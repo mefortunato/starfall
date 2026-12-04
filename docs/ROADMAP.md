@@ -1,5 +1,10 @@
 # Roadmap
 
+> **Paused (usage limit, 2026-12-04 ~21:50 UTC; resumes after 23:30 UTC).** In flight, backed up on origin:
+> `wp/P1.4-abilities` (programs and utilities, the wave's only `match.js` editor) and `wp/P1.7-client-inventory`
+> (client inventory UI). Both are based on `claude/roadmap-orchestrator`; check each branch's last commit (may be WIP)
+> and continue it. Next after those: P1.4b, P1.9 (Opus), P1.10, V.2, then the Phase 1 gate and PR.
+
 How the mechanics in `docs/DESIGN.md` get built, step by step, and how the work splits into packages that
 sub-agents can take in parallel (`docs/AGENTS.md` says how to run them). Update the **Status** column in the same
 PR that changes it.
