@@ -2,16 +2,38 @@
 // client runs it to fire instantly; the simulation runs the same code to check every shot.
 
 import { WEAPONS, PROJECTILES } from './data.js';
+import { NEUTRAL_STATS } from './stats.js';
 
-/** A fresh arsenal for a loadout ({ primary, mender, grenades }). */
-export function makeArsenal(loadout) {
+/**
+ * A fresh arsenal for a loadout ({ primary, mender, grenades }). stats: the soldier's stats
+ * (fireRate, reload and magazine are read from it; kept by reference as a.stats).
+ */
+export function makeArsenal(loadout, stats = NEUTRAL_STATS) {
   const items = ['pistol'];
   if (loadout.primary) items.unshift(loadout.primary);
   if (loadout.mender) items.push('mender');
   if (loadout.grenades) items.push('grenade');
   const ammo = {};
-  for (const id of items) ammo[id] = WEAPONS[id].count ?? WEAPONS[id].mag ?? Infinity;
-  return { items, cur: items[0], ammo, nextFire: 0, reloadUntil: 0, reloading: null };
+  const a = { items, cur: items[0], ammo, nextFire: 0, reloadUntil: 0, reloading: null, stats };
+  for (const id of items) ammo[id] = WEAPONS[id].count ?? magSize(a, id) ?? Infinity;
+  return a;
+}
+
+/** Magazine size of weapon id with the arsenal's stats (undefined for weapons without one). */
+export function magSize(a, id) {
+  const mag = WEAPONS[id].mag;
+  if (!mag) return mag;
+  const mul = a.stats?.magazine ?? 1;
+  return mul === 1 ? mag : Math.max(1, Math.round(mag * mul));
+}
+
+/** New stats for an arsenal (equipment changed): loaded rounds above a smaller magazine are lost. */
+export function setArsenalStats(a, stats = NEUTRAL_STATS) {
+  a.stats = stats;
+  for (const id of a.items) {
+    const mag = magSize(a, id);
+    if (mag && a.ammo[id] > mag) a.ammo[id] = mag;
+  }
 }
 
 export function selectWeapon(a, id) {
@@ -34,23 +56,23 @@ export function canFire(a, now, slack = 0) {
 /** Spends one shot of the current weapon. Starts a reload when the magazine runs dry. */
 export function consume(a, now) {
   const id = a.cur, w = WEAPONS[id];
-  a.nextFire = now + 1 / w.rate;
+  a.nextFire = now + 1 / (w.rate * (a.stats?.fireRate ?? 1));
   if (Number.isFinite(a.ammo[id])) a.ammo[id]--;
   if (a.ammo[id] <= 0 && w.mag) startReload(a, now);
 }
 
 export function startReload(a, now) {
   const id = a.cur, w = WEAPONS[id];
-  if (!w.mag || a.ammo[id] >= w.mag || a.reloading === id) return false;
+  if (!w.mag || a.ammo[id] >= magSize(a, id) || a.reloading === id) return false;
   a.reloading = id;
-  a.reloadUntil = now + w.reload;
+  a.reloadUntil = now + w.reload * (a.stats?.reload ?? 1);
   return true;
 }
 
 /** Finishes a reload whose time has come. */
 export function update(a, now) {
   if (a.reloading && now >= a.reloadUntil) {
-    a.ammo[a.reloading] = WEAPONS[a.reloading].mag;
+    a.ammo[a.reloading] = magSize(a, a.reloading);
     a.reloading = null;
   }
 }

@@ -3,20 +3,21 @@
 
 import { SEA_LEVEL, WALK_SPEED, SPRINT_SPEED, JUMP_VELOCITY, GRAVITY } from '../constants.js';
 import { settleBody, PLAYER } from '../collision.js';
+import { NEUTRAL_STATS } from './stats.js';
 
 /**
  * Advances a body one step. b: { pos, vel, onGround } with {x, y, z} vectors (mutated).
  * wishX/wishZ: desired direction (unit or zero). race: race record (speed/jump/gravity).
- * Returns the horizontal speed.
+ * stats: the soldier's stats (speed and jump multipliers; see stats.js). Returns the horizontal speed.
  */
-export function moveBody(b, wishX, wishZ, sprint, jump, dt, race, terrain, colliders, body = PLAYER, arenaRadius = 0) {
+export function moveBody(b, wishX, wishZ, sprint, jump, dt, race, terrain, colliders, body = PLAYER, arenaRadius = 0, stats = NEUTRAL_STATS) {
   const ground = terrain.heightAt(b.pos.x, b.pos.z);
   const wading = ground < SEA_LEVEL - 0.6;
-  const speed = (sprint ? SPRINT_SPEED : WALK_SPEED) * race.speed * (wading ? 0.55 : 1);
+  const speed = (sprint ? SPRINT_SPEED : WALK_SPEED) * race.speed * (wading ? 0.55 : 1) * stats.speed;
   const k = 1 - Math.exp(-dt * (b.onGround ? 12 : 2.5));
   b.vel.x += (wishX * speed - b.vel.x) * k;
   b.vel.z += (wishZ * speed - b.vel.z) * k;
-  if (b.onGround && jump) { b.vel.y = JUMP_VELOCITY * race.jump; b.onGround = false; }
+  if (b.onGround && jump) { b.vel.y = JUMP_VELOCITY * race.jump * stats.jump; b.onGround = false; }
   b.vel.y -= GRAVITY * race.gravity * dt;
   const steps = Math.max(1, Math.ceil(Math.hypot(b.vel.x, b.vel.z) * dt / 0.3));
   for (let i = 0; i < steps; i++) {
