@@ -124,6 +124,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 
 | System | Client → match | Match → client |
 |---|---|---|
+| stats (P1.2) | — | stats (your combined stat multipliers, sent when they change) |
 | inventory (P1) | pickup, drop, equip, program, utility | inv, loot, lootdel |
 | aliens (P2) | — | (aliens ride in snap.sys.aliens) alienadd, aliendel |
 | perks (P2) | perk | perks, xp |
