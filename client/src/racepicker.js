@@ -86,10 +86,12 @@ export function createRacePicker(container, canvas, initial) {
     character = new Character(id, PREVIEW_COLOR, null);
     character.group.rotation.y = 0.5;
     scene.add(character.group);
-    // Frame the whole model, whatever its size.
+  }
+
+  // Frame the whole model, whatever its size (it changes when the full model finishes loading).
+  function frameCamera() {
     const h = character.height;
-    const dist = h * 2.4 + 1.2;
-    camera.position.set(0, h * 0.62, dist);
+    camera.position.set(0, h * 0.62, h * 2.4 + 1.2);
     camera.lookAt(0, h * 0.48, 0);
   }
 
@@ -103,6 +105,7 @@ export function createRacePicker(container, canvas, initial) {
     // Mostly idle, with a short walk every few seconds to show off the gait.
     const walking = t % 8 > 5.5;
     character.animate(dt, walking ? 6 : 0, false);
+    frameCamera();
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }

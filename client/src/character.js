@@ -21,6 +21,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { getRace } from '../../shared/races.js';
+import { HumanModel, loadRaceModel } from './humanmodel.js';
 
 // ------------------------------------------------------------------ Materials
 
@@ -644,6 +645,17 @@ function makeLabel(text, color) {
   return sprite;
 }
 
+// ------------------------------------------------------------------ Skeleton gaits
+// Gait profiles for the realistic GLB models (see humanmodel.js). Angles in radians; all joint
+// rest angles on the real skeleton are zero, so these are offsets from a neutral stance.
+const HUMAN_GAITS = {
+  terran: { stride: 0.55, cadence: 3, cadenceScale: 0.75, knee: 1.0, armSwing: 0.8, elbowRest: 0.1, elbowRun: 0.9, bob: 0.05, sway: 0, leanRest: 0, runLean: 0.2 },
+  graven: { stride: 0.42, cadence: 2.4, cadenceScale: 0.6, knee: 0.75, armSwing: 0.9, elbowRest: 0.3, elbowRun: 0.5, bob: 0.07, sway: 0.05, leanRest: 0.12, runLean: 0.2 },
+  lumen: { stride: 0.38, cadence: 2.6, cadenceScale: 0.55, knee: 0.7, armSwing: 0.35, elbowRest: 0.2, elbowRun: 0.4, bob: 0.03, sway: 0, leanRest: -0.02, runLean: 0.15 },
+  kestrel: { stride: 0.7, cadence: 3.5, cadenceScale: 0.85, knee: 1.15, armSwing: 1.0, elbowRest: 0.2, elbowRun: 1.2, bob: 0.06, sway: 0, leanRest: 0.04, runLean: 0.35 },
+};
+const AIR = { hip: [-0.6, 0.3], knee: [0.9, 0.5], shoulder: -0.5, elbow: 0.6 };
+
 // ------------------------------------------------------------------ Character
 
 export class Character {
@@ -677,10 +689,80 @@ export class Character {
     }
     this.phase = 0;
     this.time = 0;
+
+    // Swap in the realistic model as soon as it has loaded; the built-in one is the placeholder
+    // (and the fallback if the file is missing).
+    this.model = null;
+    this.disposed = false;
+    loadRaceModel(this.race.id).then((gltf) => {
+      if (gltf && !this.disposed) this.useModel(gltf);
+    });
+  }
+
+  useModel(gltf) {
+    this.model = new HumanModel(gltf);
+    this.hgait = HUMAN_GAITS[this.race.id];
+    this.pose = {
+      legs: [{ hip: 0, knee: 0, ankle: 0 }, { hip: 0, knee: 0, ankle: 0 }],
+      arms: [{ shoulder: 0, elbow: 0 }, { shoulder: 0, elbow: 0 }],
+      lean: this.hgait.leanRest, sway: 0, headPitch: 0,
+    };
+    this.group.remove(this.root);
+    this.disposeProcedural();
+    this.hbody = group(this.group);
+    this.hbody.add(this.model.scene);
+    this.height = this.model.height;
+    if (this.label) this.label.position.y = this.height + 0.35;
+  }
+
+  /** Drive the realistic model's skeleton. Same gait logic as the built-in rig. */
+  animateModel(dt, speed, airborne) {
+    const g = this.hgait, p = this.pose;
+    const k = 1 - Math.exp(-dt * 12);
+    const ease = (o, key, v) => { o[key] += (v - o[key]) * k; };
+    const moving = !airborne && speed > 0.5;
+    const moveF = moving ? Math.min(speed / 8, 1.6) : 0;
+    let s = 0, c = 0, amp = 0;
+    if (moving) {
+      this.phase += dt * (g.cadence + speed * g.cadenceScale);
+      s = Math.sin(this.phase);
+      c = Math.cos(this.phase);
+      amp = Math.min(moveF, 1.3) * g.stride;
+    }
+    for (let side = 0; side < 2; side++) {
+      const sign = side === 0 ? 1 : -1;
+      let hip = 0, knee = 0.04, shoulder = Math.sin(this.time * 1.3 + side) * 0.025, elbow = -g.elbowRest;
+      if (airborne) {
+        hip = AIR.hip[side]; knee = AIR.knee[side];
+        shoulder = AIR.shoulder; elbow = -AIR.elbow;
+      } else if (moving) {
+        hip = sign * s * amp;
+        knee = 0.08 + g.knee * Math.min(moveF, 1.2) * Math.max(0, -sign * c);
+        shoulder = -sign * s * amp * g.armSwing;
+        elbow = -(g.elbowRest + g.elbowRun * Math.min(moveF, 1) * (0.7 + 0.3 * Math.max(0, sign * s)));
+      }
+      const L = p.legs[side], A = p.arms[side];
+      ease(L, 'hip', hip);
+      ease(L, 'knee', knee);
+      ease(L, 'ankle', -(hip + knee) * (airborne ? 0.3 : 0.85));
+      ease(A, 'shoulder', shoulder);
+      ease(A, 'elbow', elbow);
+    }
+    ease(p, 'lean', g.leanRest + g.runLean * Math.min(speed / 16, 1) * (airborne ? 0.5 : 1));
+    ease(p, 'sway', moving ? s * g.sway : 0);
+    p.headPitch = 0;
+    let y = moving ? Math.abs(c) * g.bob * Math.min(moveF, 1.5) - g.bob * 0.5 * Math.min(moveF, 1) : Math.sin(this.time * 2) * 0.006;
+    this.hbody.position.y += (y - this.hbody.position.y) * k;
+    this.model.apply(p);
   }
 
   /** speed: horizontal speed in units/s; airborne: true while jumping/falling. */
   animate(dt, speed, airborne) {
+    if (this.model) {
+      this.time += dt;
+      this.animateModel(dt, speed, airborne);
+      return;
+    }
     const g = this.gait, rig = this.rig;
     this.time += dt;
     const k = 1 - Math.exp(-dt * 12);
@@ -742,12 +824,16 @@ export class Character {
     rig.update?.({ time: this.time, phase: this.phase, moveF, airborne, speed });
   }
 
-  dispose() {
-    this.group.traverse((o) => {
-      if (o.isMesh) o.geometry.dispose();
-      if (o.isSprite) { o.material.map.dispose(); o.material.dispose(); }
-    });
+  disposeProcedural() {
+    this.root.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
     this.accent.dispose();
     this.glow.dispose();
+  }
+
+  dispose() {
+    this.disposed = true;
+    if (this.model) this.model.dispose();
+    else this.disposeProcedural();
+    if (this.label) { this.label.material.map.dispose(); this.label.material.dispose(); }
   }
 }
