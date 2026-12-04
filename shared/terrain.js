@@ -4,6 +4,7 @@
 
 import { createNoise2D } from 'simplex-noise';
 import { SEA_LEVEL } from './constants.js';
+import { CITIES } from './cities.js';
 
 /** Small, fast seeded PRNG. */
 export function mulberry32(seed) {
@@ -42,6 +43,35 @@ export class Terrain {
     this.nBiome = createNoise2D(rnd);
     this.nMesa = createNoise2D(rnd);
     this.nTint = createNoise2D(rnd);
+
+    // Each city sits on flat ground at roughly the height the land already had there,
+    // kept above the acid sea and below the high peaks.
+    this.cities = CITIES.map((c) => {
+      let sum = 0, n = 0;
+      for (let a = 0; a < 8; a++) {
+        const r = c.radius * 0.6;
+        sum += this.baseHeightAt(c.x + Math.cos(a * Math.PI / 4) * r, c.z + Math.sin(a * Math.PI / 4) * r);
+        n++;
+      }
+      sum += this.baseHeightAt(c.x, c.z) * 2; n += 2;
+      const ground = Math.min(40, Math.max(SEA_LEVEL + 3, sum / n));
+      return { ...c, ground };
+    });
+  }
+
+  /** 0 in the wilds, 1 on a city's flat ground; eases between over the city's blend ring. */
+  cityInfluence(x, z) {
+    for (const c of this.cities) {
+      const d2 = (x - c.x) ** 2 + (z - c.z) ** 2;
+      const outer = c.radius + c.blend;
+      if (d2 < outer * outer) return { city: c, t: 1 - smoothstep(c.radius, outer, Math.sqrt(d2)) };
+    }
+    return null;
+  }
+
+  /** Ground height of a city's plateau, by city id. */
+  cityGround(id) {
+    return this.cities.find((c) => c.id === id)?.ground ?? 0;
   }
 
   fbm(noise, x, z, octaves) {
@@ -71,6 +101,13 @@ export class Terrain {
   }
 
   heightAt(x, z) {
+    const h = this.baseHeightAt(x, z);
+    const ci = this.cityInfluence(x, z);
+    return ci ? h + (ci.city.ground - h) * ci.t : h;
+  }
+
+  /** Wild terrain height, before cities flatten it. */
+  baseHeightAt(x, z) {
     const w = this.weights(x, z);
 
     // Rolling base shared by every biome.
@@ -126,6 +163,18 @@ export class Terrain {
     // Dark shore and seabed near/under the acid sea.
     const shore = smoothstep(SEA_LEVEL + 1.5, SEA_LEVEL - 0.5, h);
     r += (0.12 - r) * shore; g += (0.2 - g) * shore; b += (0.19 - b) * shore;
+
+    // City ground: pale poured stone for Aurex, packed ash-dirt for the Unbound.
+    const ci = this.cityInfluence(x, z);
+    if (ci) {
+      const c = ci.city;
+      const d = Math.hypot(x - c.x, z - c.z);
+      const k = 1 - smoothstep(c.radius - 6, c.radius + 30, d);
+      const [cr, cg, cb] = c.faction === 'aurex'
+        ? [0.5 + tint * 0.06, 0.52 + tint * 0.06, 0.58 + tint * 0.06]
+        : [0.3 + tint * 0.12, 0.22 + tint * 0.08, 0.18 + tint * 0.05];
+      r += (cr - r) * k; g += (cg - g) * k; b += (cb - b) * k;
+    }
 
     out[0] = r; out[1] = g; out[2] = b;
     return out;

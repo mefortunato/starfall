@@ -6,6 +6,8 @@ import {
 import { World } from './world.js';
 import { createSky, HORIZON, SUN_DIR } from './sky.js';
 import { Character } from './character.js';
+import { Cities } from './cities/index.js';
+import { cityAt } from '../../shared/cities.js';
 
 const INTERP_DELAY = 120; // ms: remote players are drawn slightly in the past, between two snapshots
 
@@ -14,7 +16,7 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('game');
 const ui = {
   login: $('login'), form: $('login-form'), name: $('name'), status: $('login-status'),
-  hud: $('hud'), who: $('who'), where: $('where'), net: $('net'),
+  hud: $('hud'), who: $('who'), where: $('where'), nav: $('nav'), net: $('net'),
   chatLog: $('chat-log'), chatInput: $('chat-input'),
 };
 ui.name.value = localStorage.getItem('starfall.name') || '';
@@ -29,7 +31,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(HORIZON, 110, 330);
-const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1500);
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 2600);
 
 scene.add(new THREE.HemisphereLight('#b49cf0', '#8a4a30', 1.7));
 const sun = new THREE.DirectionalLight('#ffd2a8', 3.2);
@@ -48,7 +50,7 @@ window.addEventListener('resize', () => {
 });
 
 // ------------------------------------------------------------------ Game state
-let terrain, world, myId = null, myName = '';
+let terrain, world, cities, myId = null, myName = '';
 const me = {
   pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, onGround: true, anim: ANIM.IDLE,
   character: null,
@@ -66,7 +68,9 @@ function connect(name) {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   ws = new WebSocket(`${proto}://${location.host}/ws`);
   ui.status.textContent = 'Establishing uplink…';
-  ws.onopen = () => send({ t: 'join', name });
+  // ?at=aurex-prime or ?at=cinderhold makes planetfall in a city instead of the wilds.
+  const at = new URLSearchParams(location.search).get('at') || undefined;
+  ws.onopen = () => send({ t: 'join', name, at });
   ws.onerror = () => { ui.status.textContent = 'Could not reach the server.'; };
   ws.onclose = () => {
     if (myId !== null) addChat(null, 'Connection lost. Refresh to reconnect.', 'sys');
@@ -92,11 +96,13 @@ function onWelcome(msg) {
   myName = msg.name;
   terrain = new Terrain(msg.seed);
   world = new World(scene, terrain);
+  cities = new Cities(scene, terrain);
   me.pos.fromArray(msg.spawn);
   me.character = new Character(msg.color, null);
   scene.add(me.character.group);
   for (const p of msg.players) addRemote(p);
   world.warmUp(me.pos);
+  cities.warmUp(me.pos);
 
   ui.who.innerHTML = '';
   const nameEl = document.createElement('span');
@@ -303,7 +309,20 @@ function updateCamera(dt) {
 
 function updateHud() {
   const p = me.pos;
-  ui.where.textContent = `${terrain.biomeAt(p.x, p.z)} · ${p.x.toFixed(0)}, ${p.y.toFixed(0)}, ${p.z.toFixed(0)}`;
+  const city = cityAt(p.x, p.z);
+  const place = city ? city.name : terrain.biomeAt(p.x, p.z);
+  ui.where.textContent = `${place} · ${p.x.toFixed(0)}, ${p.y.toFixed(0)}, ${p.z.toFixed(0)}`;
+  ui.nav.innerHTML = '';
+  for (const b of cities.bearings(p, cam.yaw)) {
+    if (b.def.id === city?.id) continue;
+    const el = document.createElement('div');
+    const dot = document.createElement('span');
+    dot.style.color = b.faction.color;
+    dot.textContent = '◆ ';
+    const km = b.dist >= 1000 ? `${(b.dist / 1000).toFixed(1)} km` : `${Math.round(b.dist / 10) * 10} m`;
+    el.append(dot, `${b.arrow} ${b.def.name} · ${km}`);
+    ui.nav.append(el);
+  }
   ui.net.textContent = `${remotes.size + 1} online · ${ping} ms`;
 }
 
@@ -314,6 +333,7 @@ function frame(now) {
   updateLocal(dt);
   updateRemotes(dt, now);
   world.update(me.pos);
+  cities.update(dt, me.pos);
   updateCamera(dt);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);

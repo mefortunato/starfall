@@ -151,6 +151,8 @@ export class World {
         const z = (gz + hash2(gx, gz, seed + 2)) * PROP_CELL;
         const h = t.heightAt(x, z);
         if (h < SEA_LEVEL + 0.5) continue;
+        const ci = t.cityInfluence(x, z);
+        if (ci && ci.t > 0.05) continue; // cities bring their own props
         const s = hash2(gx, gz, seed + 3);
         const rot = hash2(gx, gz, seed + 4) * Math.PI * 2;
 

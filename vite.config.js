@@ -7,6 +7,12 @@ export default defineConfig({
     outDir: path.resolve(import.meta.dirname, 'dist'),
     emptyOutDir: true,
     chunkSizeWarningLimit: 1000,
+    rollupOptions: {
+      input: {
+        main: path.resolve(import.meta.dirname, 'client/index.html'),
+        gallery: path.resolve(import.meta.dirname, 'client/gallery.html'),
+      },
+    },
   },
   server: {
     fs: { allow: [import.meta.dirname] }, // client imports ../shared
