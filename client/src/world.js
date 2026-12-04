@@ -4,9 +4,11 @@
 import * as THREE from 'three';
 import { CHUNK_SIZE, SEA_LEVEL } from '../../shared/constants.js';
 import { hash2 } from '../../shared/terrain.js';
+import { getQuality, viewRadiusFor } from './quality.js';
 
-const SEGMENTS = 32;         // quads per chunk edge (2 world units per quad)
-const VIEW_RADIUS = 5;       // chunks in each direction
+// View radius (chunks in each direction) and mesh detail (quads per chunk edge) come from the
+// graphics preset; applyToGame() calls setDetail() when it changes.
+const MAX_VIEW_RADIUS = 8;   // sizes the sea plane
 const BUILDS_PER_FRAME = 2;  // limits stutter while moving fast
 const PROP_CELL = 8;         // prop scatter grid inside a chunk
 
@@ -17,6 +19,8 @@ export class World {
     this.chunks = new Map();
     this.pending = [];
     this.center = null;
+    this.viewRadius = viewRadiusFor(getQuality());
+    this.segments = getQuality().terrainSegments;
 
     this.groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
 
@@ -35,13 +39,26 @@ export class World {
 
     // Acid sea: one large plane that follows the player.
     this.sea = new THREE.Mesh(
-      new THREE.PlaneGeometry(CHUNK_SIZE * (VIEW_RADIUS * 2 + 4), CHUNK_SIZE * (VIEW_RADIUS * 2 + 4)).rotateX(-Math.PI / 2),
+      new THREE.PlaneGeometry(CHUNK_SIZE * (MAX_VIEW_RADIUS * 2 + 4), CHUNK_SIZE * (MAX_VIEW_RADIUS * 2 + 4)).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({
         color: '#3fd99a', emissive: '#147a55', transparent: true, opacity: 0.72, roughness: 0.15, metalness: 0.4,
       }),
     );
     this.sea.position.y = SEA_LEVEL;
     scene.add(this.sea);
+  }
+
+  /** Changes draw distance and mesh detail; chunks are rebuilt or streamed on the next update(). */
+  setDetail({ viewRadius = this.viewRadius, segments = this.segments } = {}) {
+    viewRadius = Math.min(MAX_VIEW_RADIUS, viewRadius);
+    if (viewRadius === this.viewRadius && segments === this.segments) return;
+    if (segments !== this.segments) {
+      // Keep the current chunks on screen until their replacements are built.
+      for (const chunk of this.chunks.values()) chunk.stale = true;
+    }
+    this.viewRadius = viewRadius;
+    this.segments = segments;
+    this.center = null; // re-plan on the next update
   }
 
   update(pos) {
@@ -54,17 +71,18 @@ export class World {
       this.center = { x: cx, z: cz };
       // Unload chunks that fell out of range (with one chunk of slack).
       for (const [key, chunk] of this.chunks) {
-        if (Math.max(Math.abs(chunk.cx - cx), Math.abs(chunk.cz - cz)) > VIEW_RADIUS + 1) {
+        if (Math.max(Math.abs(chunk.cx - cx), Math.abs(chunk.cz - cz)) > this.viewRadius + 1) {
           this.disposeChunk(chunk);
           this.chunks.delete(key);
         }
       }
       // Queue missing chunks, nearest first.
       this.pending = [];
-      for (let dz = -VIEW_RADIUS; dz <= VIEW_RADIUS; dz++) {
-        for (let dx = -VIEW_RADIUS; dx <= VIEW_RADIUS; dx++) {
+      const r = this.viewRadius;
+      for (let dz = -r; dz <= r; dz++) {
+        for (let dx = -r; dx <= r; dx++) {
           const key = `${cx + dx},${cz + dz}`;
-          if (!this.chunks.has(key)) this.pending.push({ cx: cx + dx, cz: cz + dz, d: dx * dx + dz * dz });
+          if (!this.chunks.has(key) || this.chunks.get(key).stale) this.pending.push({ cx: cx + dx, cz: cz + dz, d: dx * dx + dz * dz });
         }
       }
       this.pending.sort((a, b) => b.d - a.d); // pop() takes the nearest
@@ -73,7 +91,10 @@ export class World {
     for (let i = 0; i < BUILDS_PER_FRAME && this.pending.length; i++) {
       const { cx: x, cz: z } = this.pending.pop();
       const key = `${x},${z}`;
-      if (!this.chunks.has(key)) this.chunks.set(key, this.buildChunk(x, z));
+      const old = this.chunks.get(key);
+      if (old && !old.stale) continue;
+      this.chunks.set(key, this.buildChunk(x, z));
+      if (old) this.disposeChunk(old);
     }
   }
 
@@ -92,6 +113,7 @@ export class World {
     const t = this.terrain;
     const group = new THREE.Group();
     const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
+    const SEGMENTS = this.segments;
     const step = CHUNK_SIZE / SEGMENTS;
     const n = SEGMENTS + 1;
 
