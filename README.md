@@ -135,6 +135,9 @@ tools/     characters/  Blender + MPFB script that generates client/public/model
 
 ## Next steps
 
+The planned next layer (gear that carries over between matches, extraction-style risk, aliens with commander perks, and Control Fields) is designed in [docs/DESIGN.md](docs/DESIGN.md).
+
+
 - Lag compensation for hitscan (shots are checked against current, not past, positions)
 - More structures (vehicles, a research tree), more maps, area-of-interest filtering for big matches
 - Persistence: accounts, stats, unlockable cosmetics
