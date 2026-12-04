@@ -1,0 +1,23 @@
+{
+  "name": "starfall",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser-based multiplayer sci-fi exploration game: shared procedurally generated world.",
+  "scripts": {
+    "dev": "node --watch-path=server --watch-path=shared server/index.js",
+    "build": "vite build",
+    "start": "node server/index.js --prod"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "simplex-noise": "^4.0.3",
+    "three": "^0.187.0",
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "vite": "^8.4.1"
+  }
+}

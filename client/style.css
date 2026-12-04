@@ -1,0 +1,32 @@
+[hidden] { display: none !important; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0820; }
+body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: #d8f6ff; }
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+.overlay {
+  position: fixed; inset: 0; display: grid; place-items: center;
+  background: radial-gradient(ellipse at 50% 120%, #e0784f 0%, #5a2a6e 35%, #140b2e 75%);
+}
+.panel { text-align: center; padding: 40px 48px; border: 1px solid #38f2ff55; background: #0d082099; backdrop-filter: blur(6px); }
+.panel h1 { margin: 0; font-size: 52px; letter-spacing: 0.35em; color: #38f2ff; text-shadow: 0 0 18px #38f2ffaa; padding-left: 0.35em; }
+.panel .tag { margin: 6px 0 28px; color: #ffb9e9; letter-spacing: 0.15em; font-size: 13px; }
+#login-form { display: flex; gap: 8px; }
+#login-form input, #login-form button {
+  font: inherit; font-size: 16px; padding: 10px 14px; border: 1px solid #38f2ff88; background: #0d0820; color: #d8f6ff; outline: none;
+}
+#login-form input:focus { border-color: #38f2ff; }
+#login-form button { background: #38f2ff; color: #0d0820; font-weight: bold; cursor: pointer; }
+#login-form button:hover { background: #8ff8ff; }
+.status { min-height: 1.2em; margin: 14px 0 0; color: #ff8a8a; font-size: 13px; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 2px #000; }
+#info { position: absolute; top: 14px; left: 16px; font-size: 13px; line-height: 1.6; padding: 8px 12px; background: #0d082088; border-left: 2px solid #38f2ff; }
+#who { font-weight: bold; }
+#help { position: absolute; top: 14px; right: 16px; font-size: 12px; opacity: 0.7; }
+#chat { position: absolute; left: 16px; bottom: 16px; width: min(460px, 80vw); }
+#chat-log { font-size: 13px; line-height: 1.5; max-height: 30vh; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+#chat-log div { padding: 1px 8px; background: #0d082077; margin-top: 2px; transition: opacity 1s; overflow-wrap: anywhere; }
+#chat-log div.faded { opacity: 0; }
+#chat-log .sys { color: #ffb238; font-style: italic; }
+#chat-input { pointer-events: auto; width: 100%; margin-top: 6px; font: inherit; font-size: 14px; padding: 8px 10px; background: #0d0820dd; color: #d8f6ff; border: 1px solid #38f2ff; outline: none; }

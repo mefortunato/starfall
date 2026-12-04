@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Starfall</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="login" class="overlay">
+    <div class="panel">
+      <h1>STARFALL</h1>
+      <p class="tag">Frontier world K-7 · open colony</p>
+      <form id="login-form">
+        <input id="name" maxlength="16" placeholder="Callsign" autocomplete="off" autofocus />
+        <button type="submit">Make planetfall</button>
+      </form>
+      <p id="login-status" class="status"></p>
+    </div>
+  </div>
+
+  <div id="hud" hidden>
+    <div id="info">
+      <div id="who"></div>
+      <div id="where"></div>
+      <div id="net"></div>
+    </div>
+    <div id="help">Click to look · WASD move · Shift sprint · Space jump · Wheel zoom · Enter chat</div>
+    <div id="chat">
+      <div id="chat-log"></div>
+      <input id="chat-input" maxlength="200" placeholder="Say something…" autocomplete="off" hidden />
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
