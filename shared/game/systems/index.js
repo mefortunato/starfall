@@ -11,6 +11,7 @@
 //       onSpawn(p) {},                        // a soldier (bot or person) just spawned
 //       onKill(victim, killer, weapon, structure) {}, // a soldier died (not on silent removals)
 //       onStructureDestroyed(s, by) {},
+//       onFire(p, weapon) {},                 // a soldier (bot or person) fired a shot, beam or throw
 //       onFinish(over) {},                    // the match ended; over = { winner, time, stats }
 //       modifyPlayerDamage(dmg, victim, attacker, weapon, structure) { return dmg; },
 //       modifyStructureDamage(dmg, s, attacker) { return dmg; },

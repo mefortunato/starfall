@@ -394,6 +394,7 @@ export class Match {
     const a = p.arsenal, id = a.cur, w = WEAPONS[id];
     if (!canFire(a, this.time, slack)) return false;
     consume(a, this.time);
+    this.hook('onFire', p, id);
     if (w.beam) { this.mend(p, o, dirs[0]); return true; }
     if (w.projectile) {
       const kind = w.projectile, def = PROJECTILES[kind];

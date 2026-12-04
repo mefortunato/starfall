@@ -240,3 +240,15 @@ test('hooks powerCost, powerCast and onPower shape commander powers', () => {
   assert.equal(me.hp, 17, 'the cast heal amount is used');
   assert.equal(powers[1][1], 'surge');
 });
+
+test('hook onFire sees every shot by people and bots', () => {
+  const fired = [];
+  const { m } = hookMatch({ onFire(p, w) { fired.push([p.id, w]); } });
+  const foe = [...m.players.values()].find((p) => p.team === 1);
+  m.spawn(foe);
+  const o = [foe.pos.x, foe.pos.y + 1.5, foe.pos.z];
+  assert.equal(m.fire(foe, o, [[1, 0, 0]]), true);
+  assert.deepEqual(fired, [[foe.id, foe.arsenal.cur]]);
+  m.fire(foe, o, [[1, 0, 0]]); // too soon: no shot, no hook
+  assert.equal(fired.length, 1);
+});
