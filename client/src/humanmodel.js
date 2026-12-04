@@ -1,0 +1,127 @@
+// Loads the race character models (GLB files built by tools/characters/build_races.py) and
+// drives their Mixamo-standard skeletons procedurally, using the same gait parameters as the
+// rest of the character system.
+//
+// Bone rotations are expressed in model space: "swing" turns a limb about the horizontal axis
+// perpendicular to it in the character's frontal plane (positive = bottom of the limb swings
+// backwards, the same convention as the procedural rig), so the code doesn't depend on how each
+// bone's local axes happen to be oriented.
+
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+
+const MODEL_SCALE = 1.08; // models are built at real-world size; nudge up for readability
+const cache = new Map();  // race id -> Promise<gltf | null>
+const loader = new GLTFLoader();
+
+/** Start loading a race model (once). Resolves to null if the file is missing or broken. */
+export function loadRaceModel(race) {
+  if (!cache.has(race)) {
+    cache.set(race, loader.loadAsync(`/models/${race}.glb`).catch((err) => {
+      console.warn(`Character model for "${race}" unavailable, using the built-in model.`, err);
+      return null;
+    }));
+  }
+  return cache.get(race);
+}
+
+const Z = new THREE.Vector3(0, 0, 1);
+const X = new THREE.Vector3(1, 0, 0);
+const _q = new THREE.Quaternion();
+const _q2 = new THREE.Quaternion();
+const _v = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
+
+/** One driven bone: remembers its rest pose and its model-space rest orientation. */
+class Joint {
+  constructor(bone, child) {
+    this.bone = bone;
+    this.restLocal = bone.quaternion.clone();
+    this.restWorld = bone.getWorldQuaternion(new THREE.Quaternion());
+    this.restWorldInv = this.restWorld.clone().invert();
+    this.base = new THREE.Quaternion(); // fixed model-space offset (e.g. lowering A-pose arms)
+    // Swing axis: perpendicular to the bone, horizontal-ish, in the frontal plane.
+    if (child) {
+      const dir = child.getWorldPosition(_v).sub(bone.getWorldPosition(_v2)).normalize();
+      this.dir = dir.clone();
+      this.axis = new THREE.Vector3().crossVectors(Z, dir);
+      if (this.axis.lengthSq() < 1e-4) this.axis.copy(X);
+      this.axis.normalize();
+    } else {
+      this.axis = X.clone();
+    }
+  }
+
+  /** Apply base offset, then a swing about the joint's axis, then an optional extra rotation. */
+  pose(swing, extra = null) {
+    _q.setFromAxisAngle(this.axis, swing).multiply(this.base);
+    if (extra) _q.premultiply(extra);
+    // local = restLocal * (restWorld^-1 * qModel * restWorld)
+    _q2.copy(this.restWorldInv).multiply(_q).multiply(this.restWorld);
+    this.bone.quaternion.copy(this.restLocal).multiply(_q2);
+  }
+}
+
+export class HumanModel {
+  constructor(gltf) {
+    this.scene = SkeletonUtils.clone(gltf.scene);
+    this.scene.scale.setScalar(MODEL_SCALE);
+    this.scene.updateMatrixWorld(true);
+
+    const bones = new Map();
+    this.scene.traverse((o) => {
+      if (o.isBone) bones.set(o.name.replace(/^mixamorig:?/, ''), o);
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.frustumCulled = false; // skinned meshes move outside their bind-pose bounds
+      }
+    });
+    const b = (n) => bones.get(n);
+    const J = (n, child) => (b(n) ? new Joint(b(n), child && b(child)) : null);
+
+    this.legs = ['Left', 'Right'].map((s) => [J(`${s}UpLeg`, `${s}Leg`), J(`${s}Leg`, `${s}Foot`), J(`${s}Foot`)]);
+    this.arms = ['Left', 'Right'].map((s) => [J(`${s}Arm`, `${s}ForeArm`), J(`${s}ForeArm`, `${s}Hand`)]);
+    this.spine = [J('Spine'), J('Spine1'), J('Spine2')];
+    this.head = J('Head');
+
+    // Lower the arms from the modelling A-pose to hang relaxed at the sides, elbows soft.
+    for (const [upper, fore] of this.arms) {
+      const side = Math.sign(upper.dir.x) || 1;
+      const target = new THREE.Vector3(side * 0.16, -1, 0.04).normalize();
+      upper.base.setFromUnitVectors(upper.dir, target);
+      upper.axis.crossVectors(Z, target).normalize();
+      // The forearm inherits the shoulder's rotation; its flexion axis rotates with it.
+      fore.axis.crossVectors(Z, fore.dir).normalize();
+    }
+
+    this.height = new THREE.Box3().setFromObject(this.scene).max.y;
+  }
+
+  /**
+   * Pose the skeleton from the gait state computed by Character.animate():
+   * legs[side] = { hip, knee, ankle }, arms[side] = { shoulder, elbow }, lean, sway, headPitch.
+   */
+  apply(p) {
+    for (let s = 0; s < 2; s++) {
+      const [hip, knee, foot] = this.legs[s];
+      const L = p.legs[s];
+      hip?.pose(L.hip);
+      knee?.pose(L.knee);
+      foot?.pose(L.ankle);
+      const [upper, fore] = this.arms[s];
+      const A = p.arms[s];
+      upper?.pose(A.shoulder);
+      fore?.pose(A.elbow);
+    }
+    _q.setFromAxisAngle(Z, p.sway);
+    const parts = [0.4, 0.35, 0.25];
+    this.spine.forEach((j, i) => j?.pose(p.lean * parts[i], i === 0 ? _q : null));
+    this.head?.pose(-p.lean * 0.6 + p.headPitch);
+  }
+
+  dispose() {
+    // Geometry and textures are shared with the cached original; only the clone goes.
+    this.scene.removeFromParent();
+  }
+}

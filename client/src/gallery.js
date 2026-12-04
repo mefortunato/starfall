@@ -42,7 +42,7 @@ ground.receiveShadow = true;
 scene.add(ground);
 
 // A player figure for scale.
-const scaleGuy = new Character('#38f2ff', null);
+const scaleGuy = new Character('terran', '#38f2ff', null);
 scene.add(scaleGuy.group);
 
 const controls = new OrbitControls(camera, renderer.domElement);

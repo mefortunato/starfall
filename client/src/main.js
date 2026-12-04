@@ -7,8 +7,10 @@ import { World } from './world.js';
 import { createSky, HORIZON, SUN_DIR } from './sky.js';
 import { Character } from './character.js';
 import { Cities } from './cities/index.js';
-import { settleBody, bodyFromModel } from './collision.js';
+import { settleBody, bodyFromModel, PLAYER } from './collision.js';
 import { cityAt } from '../../shared/cities.js';
+import { getRace } from '../../shared/races.js';
+import { createRacePicker } from './racepicker.js';
 
 const INTERP_DELAY = 120; // ms: remote players are drawn slightly in the past, between two snapshots
 
@@ -21,6 +23,7 @@ const ui = {
   chatLog: $('chat-log'), chatInput: $('chat-input'),
 };
 ui.name.value = localStorage.getItem('starfall.name') || '';
+const picker = createRacePicker($('race-picker'), $('race-preview'), localStorage.getItem('starfall.race'));
 
 // ------------------------------------------------------------------ Renderer & scene
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -51,7 +54,7 @@ window.addEventListener('resize', () => {
 });
 
 // ------------------------------------------------------------------ Game state
-let terrain, world, cities, myId = null, myName = '';
+let terrain, world, cities, myId = null, myName = '', myRace = getRace();
 const me = {
   pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, onGround: true, anim: ANIM.IDLE,
   character: null,
@@ -71,7 +74,7 @@ function connect(name) {
   ui.status.textContent = 'Establishing uplink…';
   // ?at=aurex-prime or ?at=cinderhold makes planetfall in a city instead of the wilds.
   const at = new URLSearchParams(location.search).get('at') || undefined;
-  ws.onopen = () => send({ t: 'join', name, at });
+  ws.onopen = () => send({ t: 'join', name, race: picker.race, at });
   ws.onerror = () => { ui.status.textContent = 'Could not reach the server.'; };
   ws.onclose = () => {
     if (myId !== null) addChat(null, 'Connection lost. Refresh to reconnect.', 'sys');
@@ -95,15 +98,14 @@ function connect(name) {
 function onWelcome(msg) {
   myId = msg.id;
   myName = msg.name;
+  myRace = getRace(msg.race);
+  picker.dispose();
   terrain = new Terrain(msg.seed);
   world = new World(scene, terrain);
   cities = new Cities(scene, terrain);
   me.pos.fromArray(msg.spawn);
-  me.character = new Character(msg.color, null);
+  me.character = new Character(myRace.id, msg.color, null);
   scene.add(me.character.group);
-  // Collision body sized from the model itself, so bulkier or taller characters collide as they look.
-  const size = new THREE.Box3().setFromObject(me.character.group).getSize(new THREE.Vector3());
-  me.body = bodyFromModel(size.x, size.z, size.y);
   for (const p of msg.players) addRemote(p);
   world.warmUp(me.pos);
   cities.warmUp(me.pos);
@@ -112,7 +114,7 @@ function onWelcome(msg) {
   const nameEl = document.createElement('span');
   nameEl.style.color = msg.color;
   nameEl.textContent = myName;
-  ui.who.append(nameEl, ` · world seed ${msg.seed}`);
+  ui.who.append(nameEl, ` · ${myRace.name} · world seed ${msg.seed}`);
   ui.login.hidden = true;
   ui.hud.hidden = false;
   addChat(null, `Planetfall confirmed. Welcome to K-7, ${myName}.`, 'sys');
@@ -126,7 +128,7 @@ function onWelcome(msg) {
 
 function addRemote(p) {
   if (p.id === myId || remotes.has(p.id)) return;
-  const character = new Character(p.color, p.name);
+  const character = new Character(p.race, p.color, p.name);
   const [x, y, z] = p.pos || [0, 0, 0];
   character.group.position.set(x, y, z);
   scene.add(character.group);
@@ -220,6 +222,7 @@ ui.form.addEventListener('submit', (e) => {
   e.preventDefault();
   const name = ui.name.value.trim();
   localStorage.setItem('starfall.name', name);
+  localStorage.setItem('starfall.race', picker.race);
   ui.form.querySelector('button').disabled = true;
   connect(name);
 });
@@ -230,7 +233,34 @@ const angleLerp = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) 
 
 const groundHeight = (x, z) => terrain.heightAt(x, z);
 
+// Collision body sized from the character model as posed: races differ a lot in height and
+// bulk. Re-measured when the realistic model replaces the placeholder (its height changes).
+const _v = new THREE.Vector3(), _o = new THREE.Vector3();
+function refreshBody() {
+  const c = me.character;
+  if (me.body && me.bodyFor === c.height) return;
+  me.bodyFor = c.height;
+  c.group.updateMatrixWorld(true);
+  c.group.getWorldPosition(_o);
+  const radii = [];
+  c.group.traverse((o) => {
+    if (!o.isMesh || o.isSprite) return;
+    for (let p = o; p; p = p.parent) if (!p.visible) return;
+    const pos = o.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i += 3) {
+      _v.fromBufferAttribute(pos, i);
+      if (o.isSkinnedMesh) o.applyBoneTransform(i, _v);
+      _v.applyMatrix4(o.matrixWorld);
+      radii.push(Math.hypot(_v.x - _o.x, _v.z - _o.z));
+    }
+  });
+  radii.sort((a, b) => a - b);
+  // Most of the body, not the furthest fingertip or cloak edge.
+  me.body = bodyFromModel(radii[Math.floor(radii.length * 0.95)] || PLAYER.radius, c.height || PLAYER.height);
+}
+
 function updateLocal(dt) {
+  refreshBody();
   fwd.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw));
   right.set(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
   move.set(0, 0, 0);
@@ -244,15 +274,15 @@ function updateLocal(dt) {
   const ground = terrain.heightAt(me.pos.x, me.pos.z);
   const wading = ground < SEA_LEVEL - 0.6;
   const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
-  const speed = (sprint ? SPRINT_SPEED : WALK_SPEED) * (wading ? 0.55 : 1);
+  const speed = (sprint ? SPRINT_SPEED : WALK_SPEED) * myRace.speed * (wading ? 0.55 : 1);
 
   // Ease horizontal velocity towards the target; less control in the air.
   const k = 1 - Math.exp(-dt * (me.onGround ? 12 : 2.5));
   me.vel.x += (move.x * speed - me.vel.x) * k;
   me.vel.z += (move.z * speed - me.vel.z) * k;
 
-  if (me.onGround && keys.has('Space')) { me.vel.y = JUMP_VELOCITY; me.onGround = false; }
-  me.vel.y -= GRAVITY * dt;
+  if (me.onGround && keys.has('Space')) { me.vel.y = JUMP_VELOCITY * myRace.jump; me.onGround = false; }
+  me.vel.y -= GRAVITY * myRace.gravity * dt;
   // Integrate in small steps so a sprint or a long frame can't skip through a thin wall.
   const steps = Math.max(1, Math.ceil(Math.hypot(me.vel.x, me.vel.z) * dt / 0.3));
   for (let i = 0; i < steps; i++) {
@@ -264,7 +294,7 @@ function updateLocal(dt) {
 
   if (moving) me.yaw = angleLerp(me.yaw, Math.atan2(move.x, move.z), 1 - Math.exp(-dt * 14));
   const hSpeed = Math.hypot(me.vel.x, me.vel.z);
-  me.anim = !me.onGround ? ANIM.AIR : hSpeed > WALK_SPEED + 1 ? ANIM.RUN : hSpeed > 0.5 ? ANIM.WALK : ANIM.IDLE;
+  me.anim = !me.onGround ? ANIM.AIR : hSpeed > WALK_SPEED * myRace.speed + 1 ? ANIM.RUN : hSpeed > 0.5 ? ANIM.WALK : ANIM.IDLE;
 
   me.character.group.position.copy(me.pos);
   me.character.group.rotation.y = me.yaw;
@@ -291,7 +321,7 @@ function updateRemotes(dt, now) {
 
 const camTarget = new THREE.Vector3();
 function updateCamera(dt) {
-  camTarget.set(me.pos.x, me.pos.y + 1.8, me.pos.z);
+  camTarget.set(me.pos.x, me.pos.y + me.character.height * 0.88, me.pos.z);
   const cp = Math.cos(cam.pitch);
   const desired = new THREE.Vector3(
     camTarget.x + Math.sin(cam.yaw) * cp * cam.dist,

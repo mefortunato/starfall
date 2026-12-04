@@ -11,6 +11,7 @@ export default defineConfig({
       input: {
         main: path.resolve(import.meta.dirname, 'client/index.html'),
         gallery: path.resolve(import.meta.dirname, 'client/gallery.html'),
+        models: path.resolve(import.meta.dirname, 'client/models.html'), // race model viewer
       },
     },
   },

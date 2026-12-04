@@ -31,3 +31,35 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
 #chat-log div.faded { opacity: 0; }
 #chat-log .sys { color: #ffb238; font-style: italic; }
 #chat-input { pointer-events: auto; width: 100%; margin-top: 6px; font: inherit; font-size: 14px; padding: 8px 10px; background: #0d0820dd; color: #d8f6ff; border: 1px solid #38f2ff; outline: none; }
+
+/* Model viewer (models.html) */
+#viewer-ui { position: fixed; top: 14px; left: 16px; padding: 10px 14px; background: #0d082099; border-left: 2px solid #38f2ff; font-size: 12px; }
+#viewer-ui h2 { margin: 0 0 8px; font-size: 14px; letter-spacing: 0.2em; color: #38f2ff; }
+#viewer-ui p { margin: 8px 0 0; opacity: 0.7; }
+#anim-buttons { display: flex; gap: 4px; }
+#anim-buttons button { font: inherit; padding: 4px 10px; background: #0d0820; color: #d8f6ff; border: 1px solid #38f2ff66; cursor: pointer; }
+#anim-buttons button.on { background: #38f2ff; color: #0d0820; }
+
+/* Race selection */
+.panel { max-width: 760px; }
+#race-select { display: flex; gap: 18px; align-items: stretch; margin-bottom: 22px; text-align: left; }
+#race-preview { width: 260px; height: 300px; flex: none; border: 1px solid #38f2ff33; background: radial-gradient(ellipse at 50% 80%, #38f2ff22, transparent 70%); }
+#race-picker { flex: 1; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.race-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.race-card { font: inherit; padding: 8px 4px; border: 1px solid #38f2ff44; background: #0d0820; color: #d8f6ff; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.race-card b { font-size: 14px; }
+.race-card span { font-size: 11px; opacity: 0.65; }
+.race-card:hover { border-color: #38f2ff; }
+.race-card.on { background: #38f2ff; color: #0d0820; border-color: #38f2ff; }
+.race-card.on span { opacity: 0.8; }
+.race-blurb { margin: 0 0 6px; font-size: 12px; line-height: 1.5; color: #d8f6ffcc; min-height: 4.5em; }
+.stat { display: grid; grid-template-columns: 80px 1fr 20px; align-items: center; gap: 8px; font-size: 12px; margin: 3px 0; }
+.stat i { height: 6px; background: #ffffff14; position: relative; }
+.stat i::after { content: ''; position: absolute; inset: 0; width: calc(var(--v) * 100%); background: linear-gradient(90deg, #38f2ff, #ff4fd8); transition: width 0.25s; }
+.stat em { font-style: normal; text-align: right; color: #38f2ff; }
+.race-mods { margin: 8px 0 0; font-size: 11px; color: #ffb9e9; }
+#login-form { justify-content: center; }
+@media (max-width: 720px) {
+  #race-select { flex-direction: column; align-items: center; }
+  .race-cards { grid-template-columns: repeat(2, 1fr); }
+}

@@ -11,11 +11,11 @@
 
 // Default body. The game sizes the real one from the character model (bodyFromModel), since
 // races differ a lot in bulk and height.
-export const PLAYER = { radius: 0.45, height: 2.1, step: 0.65 };
+export const PLAYER = { radius: 0.45, height: 1.9, step: 0.65 };
 
-/** Collision body for a character of the given model size (width/depth/height in units). */
-export function bodyFromModel(width, depth, height) {
-  return { radius: Math.max(0.42, (width + depth) / 4), height: Math.max(1.5, height), step: PLAYER.step };
+/** Collision body for a character whose mesh mostly fits within `radius` and is `height` tall. */
+export function bodyFromModel(radius, height) {
+  return { radius: Math.min(0.8, Math.max(0.3, radius)), height: Math.max(1.2, height), step: PLAYER.step };
 }
 
 const CELL = 16;
@@ -95,7 +95,7 @@ export class Colliders {
    * Returns 0 if nothing was hit, 1 if it was pushed clear, 2 if it is still wedged
    * (pushed back and forth between solids without coming free).
    */
-  resolve(pos, { radius, height, step } = PLAYER) {
+  resolve(pos, { radius, height, step } = PLAYER, prevX = pos.x, prevZ = pos.z) {
     let hit = false, moved = false;
     for (let iter = 0; iter < 4; iter++) {
       moved = false;
@@ -129,9 +129,16 @@ export class Colliders {
           px = dx / d * (radius - d);
           pz = dz / d * (radius - d);
         } else {
-          // Centre inside the box: leave by the shortest way.
+          // Centre inside the box: leave on the side we came from (so a thin wall can't be
+          // crossed by landing in it), else by the shortest way.
+          const vx = prevX - c.x, vz = prevZ - c.z;
+          const plx = vx * c.c - vz * c.s, plz = vx * c.s + vz * c.c;
+          const outX = Math.abs(plx) - c.hx, outZ = Math.abs(plz) - c.hz;
           const ox = c.hx - Math.abs(lx) + radius, oz = c.hz - Math.abs(lz) + radius;
-          if (ox < oz) px = (lx < 0 ? -1 : 1) * ox;
+          if (outX > 0 || outZ > 0) {
+            if (outX > outZ) px = (plx < 0 ? -1 : 1) * (c.hx + radius) - lx;
+            else pz = (plz < 0 ? -1 : 1) * (c.hz + radius) - lz;
+          } else if (ox < oz) px = (lx < 0 ? -1 : 1) * ox;
           else pz = (lz < 0 ? -1 : 1) * oz;
         }
         pos.x += px * c.c + pz * c.s;
@@ -177,7 +184,7 @@ function topAt(c, x, z) {
  */
 export function settleBody(pos, vel, wasOnGround, heightAt, colliders, prevX = pos.x, prevZ = pos.z, body = PLAYER) {
   // Wedged between solids: stay where we were rather than end up inside one.
-  if (colliders && colliders.resolve(pos, body) === 2) { pos.x = prevX; pos.z = prevZ; }
+  if (colliders && colliders.resolve(pos, body, prevX, prevZ) === 2) { pos.x = prevX; pos.z = prevZ; }
   const terrainH = heightAt(pos.x, pos.z);
   const h = colliders ? colliders.groundAt(pos.x, pos.z, pos.y, terrainH, body.step) : terrainH;
   if (pos.y <= h || (wasOnGround && vel.y <= 0 && pos.y - h < 0.7)) {

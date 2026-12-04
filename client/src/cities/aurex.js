@@ -405,7 +405,10 @@ export function landingPad(b, { shuttle: withShuttle = true } = {}) {
   }
   b.cyl(M.white, 2, 2.4, y, 6);
   b.solidCyl(2.4, y - 1.2);
-  b.solidCyl(r * 0.86, 1.35, 0, y - 1.2, 0); // deck: walk under it, or up the ramp onto it
+  // Deck: an exact hexagon (three overlapping rectangles), flat face towards the ramp.
+  // Walk under it, or up the ramp onto it.
+  const apo = r * Math.cos(Math.PI / 6);
+  for (let k = 0; k < 3; k++) b.solid(r, 1.35, 2 * apo, 0, y - 1.2, 0, k * Math.PI / 3);
   b.cyl(M.white, r, r - 1.5, 1.2, 6, 0, y - 1.2, 0, Math.PI / 6);
   b.cyl(M.dark, r - 0.6, r - 0.6, 0.15, 6, 0, y, 0, Math.PI / 6);
   // Gold landing ring and H-free corporate marking: a chevron.
@@ -420,7 +423,8 @@ export function landingPad(b, { shuttle: withShuttle = true } = {}) {
   }
   // Stair ramp down to the ground.
   // Ramp from the ground up to the deck's front edge.
-  const z0 = r + 8, z1 = r * 0.85, rise = y + 0.15, run = z0 - z1;
+  // Gentle enough that even the widest body can step from its top onto the deck.
+  const z0 = r + 10, z1 = r * Math.cos(Math.PI / 6), rise = y + 0.15, run = z0 - z1;
   const len = Math.hypot(run, rise), tilt = Math.atan2(rise, run);
   b.box(M.panel, 2.6, 0.4, len, 0, rise / 2 - 0.2, (z0 + z1) / 2, 0, tilt);
   for (const sx of [-1, 1]) b.box(M.cyan, 0.12, 0.12, len, sx * 1.3, rise / 2 + 0.9, (z0 + z1) / 2, 0, tilt);

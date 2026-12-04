@@ -166,8 +166,8 @@ export function container(b, colorIdx = 0, { len = 12, doors = true } = {}) {
 }
 
 /** One to three containers stacked into a home, with cut windows, ladder and awning. */
-export function containerHome(b, rng = Math.random, { murals = true } = {}) {
-  const levels = 1 + Math.floor(rng() * 2.6);
+export function containerHome(b, rng = Math.random, { murals = true, maxLevels = 3 } = {}) {
+  const levels = Math.min(maxLevels, 1 + Math.floor(rng() * 2.6));
   let y = 0;
   for (let i = 0; i < levels; i++) {
     const len = i === 0 || rng() < 0.5 ? 12 : 6;
@@ -371,10 +371,11 @@ export function windTurbine(b, { h = 24 } = {}) {
 export function barricade(b, len, rng = Math.random) {
   b.block(M.sand, len + 2, 0.8, 4, 0, -0.3, 0);
   b.solid(len + 2, 0.5, 4);
-  // Wall and outer spikes as one solid, taller than any race can jump (Kestrel: ~3.8 with
-  // a step), so the spikes can't be used as a stair over the top.
-  b.solid(len + 0.5, 6, 1.4);
-  b.solid(len, 6, 3.4, 0, 0, 2.6);
+  // Wall and outer spikes as one solid, so the spikes can't be used as a stair. It reaches
+  // above the visible plates: high enough that no race can get on top of it, even with a
+  // jump from a container or shack roof nearby (Kestrel: ~3.8 above where it stands).
+  b.solid(len + 0.5, 9, 1.4);
+  b.solid(len, 9, 3.4, 0, 0, 2.6);
   let x = -len / 2;
   const mats = [M.rust, M.rust2, M.scrap, M.aurexWhite, M.boxes[0], M.boxes[1]];
   while (x < len / 2) {
@@ -642,24 +643,60 @@ export function crashedHauler(b) {
   b.box(M.wood, 3, 0.4, rampLen, -1, 2.0, 16.2, 0, Math.atan2(4.4, 7.6));
   b.ramp(3, 7.6, 4.4, 0, -1, 0, 16.2);
   for (const x of [-3, 1]) b.block(M.scrap, 0.2, 5, 0.2, x, 0, 12.6);
-  for (let i = 0; i < 8; i++) {
-    const y = i * 1.8;
-    // Flush against the sponson, so there is no gap to get wedged in.
-    b.block(M.wood, 2.4, 0.2, 2.4, 9 + (i % 2) * 2.2, y, 13.55);
-    if (i > 0) b.solid(2.4, 0.2, 2.4, 9 + (i % 2) * 2.2, y, 13.55);
-    b.block(M.scrap, 0.15, y + 0.2, 0.15, 9 + (i % 2) * 2.2 - 1.1, 0, 13.55 + 1.1);
-  }
-  b.beam(M.scrap, [9, 0, 14.75], [11.2, 14.4, 14.75], 0.15);
+  switchbackStair(b);
   // Gangway from the top landing across to the roof.
-  const gy0 = 12.8, gy1 = Y + 1.1 + AP, gLen = Math.hypot(12.8 - HS, gy1 - gy0);
-  b.box(M.wood, 1.6, 0.25, gLen, 11.2, (gy0 + gy1) / 2 - 0.12, (12.8 + HS) / 2, 0, Math.atan2(gy1 - gy0, 12.8 - HS));
-  b.ramp(1.6, 12.8 - HS + 0.6, gy1, gy0, 11.2, 0, (12.8 + HS) / 2);
+  const gy0 = 12.8, gy1 = Y + 0.5 + AP, gz0 = 13.2, gz1 = 3.4;
+  const gRun = gz0 - gz1, gLen = Math.hypot(gRun, gy1 - gy0);
+  b.box(M.wood, 1.6, 0.25, gLen, 5, (gy0 + gy1) / 2 - 0.12, (gz0 + gz1) / 2, 0, Math.atan2(gy1 - gy0, gRun));
+  for (const sx of [-0.75, 0.75]) b.box(M.scrap, 0.08, 0.08, gLen, 5 + sx, (gy0 + gy1) / 2 + 0.9, (gz0 + gz1) / 2, 0, Math.atan2(gy1 - gy0, gRun));
+  b.ramp(1.6, gRun, gy1 - 12, gy0 - 12, 5, 12, (gz0 + gz1) / 2);
   // Dish and banners on the roof.
   b.at(-8, 12, 0, 0.3, () => salvageDish(b, { s: 1.3 }));
   b.at(4, 12.3, 4.6, 0, () => banner(b, { h: 10, w: 3, len: 6, text: 'FREE K-7' }));
   b.at(4, 12.3, -4.6, Math.PI, () => banner(b, { h: 10, w: 3, len: 6, text: 'UNBOUND' }));
   b.at(-14, 1.5, 12.4, 0, () => mural(b, 'NO MASTERS', 12));
   b.at(-14, 1.5, -12.4, Math.PI, () => mural(b, 'WE FELL. WE STAYED.', 13, '#ffd06a'));
+}
+
+/**
+ * Scaffold switchback stair against the Wreck's flank: four flights of 3.2 up, alternating
+ * between two lanes, with landings at each end, to a top landing 12.8 up. Gentle enough
+ * for every race to walk, with head room for the tallest under each flight above.
+ * Lane A (z 12.4-14.2) touches the sponson so there's no gap to get wedged in.
+ */
+function switchbackStair(b) {
+  const LA = 13.3, LB = 15.3, LW = 1.8, X0 = 6, X1 = 12, RISE = 3.2, T = 0.3;
+  const run = X1 - X0, len = Math.hypot(run, RISE), tilt = Math.atan2(RISE, run);
+  const flights = [
+    [LA, 0, 1], [LB, RISE, -1], [LA, 2 * RISE, 1], [LB, 3 * RISE, -1], // [lane z, low height, direction]
+  ];
+  flights.forEach(([z, y, dir], i) => {
+    const cx = (X0 + X1) / 2;
+    b.box(M.wood, len, T, LW, cx, y + RISE / 2 - T / 2, z, 0, 0, dir * tilt);
+    for (const s of [-1, 1]) b.box(M.scrap, len, 0.08, 0.08, cx, y + RISE / 2 + 0.9, z + s * LW / 2, 0, 0, dir * tilt);
+    // Solid wedge from just under the flight's low end: open space under it stays open.
+    const base = i === 0 ? 0 : y - 0.4;
+    const lo = y - base, hi = y + RISE - base;
+    b.ramp(LW, run, dir > 0 ? lo : hi, dir > 0 ? hi : lo, cx, base, z, Math.PI / 2);
+  });
+  // Landings (both lanes) at the east end (3.2, 9.6) and west end (6.4, 12.8).
+  const landing = (x, y) => {
+    b.block(M.wood, 2, T, 3.8, x, y - T, 14.3);
+    b.solid(2, 0.4, 3.8, x, y - 0.4, 14.3);
+    b.box(M.scrap, 0.08, 0.08, 3.8, x + (x > 9 ? 1 : -1), y + 0.9, 14.3);
+  };
+  landing(13, RISE);
+  landing(13, 3 * RISE);
+  landing(5, 2 * RISE);
+  landing(5, 4 * RISE);
+  // Scaffold posts at the outer corners, and props under the flights.
+  for (const x of [4.1, 13.9]) {
+    for (const z of [12.5, 16.1]) {
+      b.block(M.scrap, 0.2, 4 * RISE + 1, 0.2, x, 0, z);
+      b.solidCyl(0.15, 4 * RISE + 1, x, 0, z);
+    }
+  }
+  for (const x of [8, 10]) for (const z of [LA, LB]) b.beam(M.rust, [x, 0, z], [x, RISE * (z === LA ? 0.3 : 1.3), z], 0.12);
 }
 
 // ------------------------------------------------------------------ city layout
@@ -689,12 +726,18 @@ export function buildCinderhold() {
     const start = g + GATE_HALF;
     const end = (i + 1 < sorted.length ? sorted[i + 1] : sorted[0] + Math.PI * 2) - GATE_HALF;
     const n = Math.ceil((end - start) / 0.2), step = (end - start) / n;
+    // Wobble in and out, but meet the gates squarely. Sections run between consecutive
+    // points, so neighbours share their end points and the ring has no gaps.
+    const point = (a) => {
+      const fade = Math.min(1, Math.min(...sorted.map((q) => angleDist(a, q))) * R / 30);
+      const r = R + (Math.sin(a * 3) * 3 + Math.sin(a * 7) * 1.5) * fade;
+      return [Math.sin(a) * r, Math.cos(a) * r];
+    };
     for (let k = 0; k < n; k++) {
-      const mid = start + (k + 0.5) * step;
-      // Wobble in and out, but meet the gates squarely.
-      const fade = Math.min(1, Math.min(...sorted.map((q) => angleDist(mid, q))) * R / 30);
-      const r = R + (Math.sin(mid * 3) * 3 + Math.sin(mid * 7) * 1.5) * fade;
-      b.at(Math.sin(mid) * r, 0, Math.cos(mid) * r, mid, () => barricade(b, step * r + 1.5, rng));
+      const [x0, z0] = point(start + k * step), [x1, z1] = point(start + (k + 1) * step);
+      const dx = x1 - x0, dz = z1 - z0;
+      // Local x runs along the chord, local +z faces outwards.
+      b.at((x0 + x1) / 2, 0, (z0 + z1) / 2, Math.atan2(-dz, dx), () => barricade(b, Math.hypot(dx, dz) + 1.5, rng));
     }
   });
 
@@ -743,7 +786,8 @@ export function buildCinderhold() {
       b.at(x, 0, z, face, () => marketStall(b, rng));
       stalls.push([x, z]);
     } else if (rng() < 0.55) {
-      b.at(x, 0, z, face, () => containerHome(b, rng));
+      // Stacked homes stay well back from the wall: their roofs would be a springboard over it.
+      b.at(x, 0, z, face, () => containerHome(b, rng, { maxLevels: Math.hypot(x, z) > R - 30 ? 1 : 3 }));
     } else {
       b.at(x, 0, z, face, () => shack(b, rng));
     }

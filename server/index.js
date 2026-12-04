@@ -13,6 +13,7 @@ import { cityById } from '../shared/cities.js';
 import {
   SEA_LEVEL, TICK_RATE, MAX_SPEED, MAX_NAME_LENGTH, MAX_CHAT_LENGTH, ANIM,
 } from '../shared/constants.js';
+import { RACES, DEFAULT_RACE, getRace } from '../shared/races.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PROD = process.argv.includes('--prod');
@@ -116,21 +117,22 @@ wss.on('connection', (ws) => {
       if (msg.t !== 'join') return;
       const id = nextId++;
       const name = cleanText(msg.name, MAX_NAME_LENGTH) || `Drifter-${id}`;
+      const race = Object.hasOwn(RACES, msg.race) ? msg.race : DEFAULT_RACE;
       me = {
-        id, ws, name,
+        id, ws, name, race,
         color: COLORS[(id - 1) % COLORS.length],
         pos: citySpawn(msg.at) || findSpawn(), yaw: 0, anim: ANIM.IDLE,
         lastUpdate: Date.now(),
       };
       players.set(id, me);
       send(ws, {
-        t: 'welcome', id, seed: SEED, name, color: me.color, spawn: me.pos,
+        t: 'welcome', id, seed: SEED, name, race, color: me.color, spawn: me.pos,
         players: [...players.values()].filter((p) => p.id !== id)
-          .map((p) => ({ id: p.id, name: p.name, color: p.color, pos: p.pos, yaw: p.yaw })),
+          .map((p) => ({ id: p.id, name: p.name, race: p.race, color: p.color, pos: p.pos, yaw: p.yaw })),
       });
-      broadcast({ t: 'join', id, name, color: me.color, pos: me.pos }, id);
-      broadcast({ t: 'sys', m: `${name} made planetfall.` });
-      console.log(`+ ${name} (#${id}) — ${players.size} online`);
+      broadcast({ t: 'join', id, name, race, color: me.color, pos: me.pos }, id);
+      broadcast({ t: 'sys', m: `${name} (${getRace(race).name}) made planetfall.` });
+      console.log(`+ ${name} (#${id}, ${race}) — ${players.size} online`);
       return;
     }
 
@@ -166,7 +168,7 @@ function handleState(p, msg) {
   if (![x, y, z].every(Number.isFinite)) return;
 
   const dx = x - p.pos[0], dz = z - p.pos[2];
-  const allowed = MAX_SPEED * dt * 1.5 + 1.5;
+  const allowed = MAX_SPEED * getRace(p.race).speed * dt * 1.5 + 1.5;
   const ground = terrain.heightAt(x, z);
   if (Math.hypot(dx, dz) > allowed || y > ground + 120) {
     send(p.ws, { t: 'correct', p: p.pos });
