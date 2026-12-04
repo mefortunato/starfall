@@ -19,6 +19,7 @@ import { Commander } from './commander.js';
 import { Hud } from './hud.js';
 import { gunModel } from './viewmodel.js';
 import { sfx, setListener } from './sfx.js';
+import { CLIENT_SYSTEMS } from './systems/index.js';
 
 const INTERP_DELAY = 110; // ms: other soldiers are drawn slightly in the past, between two snapshots
 
@@ -102,6 +103,8 @@ export class Game {
     this.chatting = false;
     this.showScores = false;
     this.bindInput();
+    this.systems = CLIENT_SYSTEMS.map((make) => make(this));
+    for (const sys of this.systems) sys.onWelcome?.(welcome.sys?.[sys.id]);
 
     const at = this.map.bases[this.team];
     this.world.warmUp(new THREE.Vector3(at.x, 0, at.z), 3);
@@ -300,6 +303,11 @@ export class Game {
       case 'err': this.hud.toast(msg.m, 'err', 3000); sfx.deny(); break;
       case 'end': this.onEnd(msg); break;
       case 'pong': this.ping = Math.round(performance.now() - msg.c); break;
+      default:
+        for (const sys of this.systems) {
+          const h = sys.messages && Object.hasOwn(sys.messages, msg.t) ? sys.messages[msg.t] : null;
+          if (h) { h(msg); break; }
+        }
     }
   }
 
@@ -335,6 +343,7 @@ export class Game {
     }
     for (const s of this.structures.values()) s.view.aim = null;
     for (const [id, aim] of msg.aims) { const s = this.structures.get(id); if (s) s.view.aim = aim; }
+    for (const sys of this.systems) sys.onSnap?.(msg.sys?.[sys.id]);
   }
 
   onSpawn(msg) {
@@ -522,6 +531,7 @@ export class Game {
     setListener(this.mode === 'soldier' ? this.soldier.pos : cam.position);
 
     this.hud.frame(dt);
+    for (const sys of this.systems) sys.frame?.(dt);
     this.hudT -= dt;
     if (this.hudT <= 0) { this.hudT = 0.12; this.hud.update(); }
     this.renderer.render(this.scene, cam);
@@ -582,6 +592,7 @@ export class Game {
     for (const u of this.unbind || []) u();
     this.net.close();
     this.hud.dispose();
+    for (const sys of this.systems || []) sys.dispose?.();
     document.exitPointerLock?.();
     for (const id of [...this.bodies.keys()]) this.removeBody(id);
     for (const id of [...this.structures.keys()]) this.removeStructure(id, false);

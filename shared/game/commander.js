@@ -252,7 +252,7 @@ export class CommanderAI {
     const enemy = [...m.structures.values()].filter((s) => s.team !== team && s.type !== 'wall');
     const outposts = enemy.filter((s) => ['extractor', 'beacon', 'sentry', 'cannon'].includes(s.type)
       && Math.hypot(s.x - enemyBase.x, s.z - enemyBase.z) > 70);
-    const pool = outposts.length && m.rnd() < (m.time < 600 ? 0.7 : 0.35) ? outposts : enemy.filter((s) => s.type === 'stronghold');
+    const pool = outposts.length && !m.lateGame && m.rnd() < (m.time < 600 ? 0.7 : 0.35) ? outposts : enemy.filter((s) => s.type === 'stronghold');
     let pick = null, best = Infinity;
     for (const s of pool) {
       const d = Math.hypot(s.x - base.x, s.z - base.z);
@@ -266,7 +266,8 @@ export class CommanderAI {
     const m = this.m, t = m.teams[this.team];
     if ((t.cooldowns.strike || 0) > m.time || t.flux < POWERS.strike.cost + 100) return;
     let best = target, bestScore = 0;
-    for (const s of m.structures.values()) {
+    // Late in the match, strikes go into the stronghold itself instead of clearing turrets first.
+    if (!(m.lateGame && target.type === 'stronghold')) for (const s of m.structures.values()) {
       if (s.team === this.team || !STRUCTURES[s.type].turret || Math.hypot(s.x - target.x, s.z - target.z) > 50) continue;
       let score = 0;
       for (const o of m.structures.values()) if (o.team === s.team && Math.hypot(o.x - s.x, o.z - s.z) < 12) score += STRUCTURES[o.type].turret ? 2 : 1;

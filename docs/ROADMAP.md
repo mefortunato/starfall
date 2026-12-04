@@ -1,0 +1,125 @@
+# Roadmap
+
+How the mechanics in `docs/DESIGN.md` get built, step by step, and how the work splits into packages that
+sub-agents can take in parallel (`docs/AGENTS.md` says how to run them). Update the **Status** column in the same
+PR that changes it.
+
+Status values: `todo`, `in progress (branch)`, `review`, `done`, `blocked (why)`.
+
+## How phases work
+
+- Phases are introduced **in order**. Each phase ends with a **gate**: `npm run check` and `npm run smoke` pass,
+  an AI-only `npm run sim` shows the new mechanic being used, the phase's acceptance checks hold, and the result is
+  merged to `main`. The game must be playable at the end of every phase.
+- Inside a phase, packages marked with the same **wave** run in parallel. A later wave starts when the packages it
+  depends on are merged into the phase's integration branch.
+- Each phase ships behind its system registration. If a phase has to be pulled, remove its line from
+  `shared/game/systems/index.js` and `client/src/systems/index.js`.
+- **Track V** (visuals) is independent of the mechanics and can run alongside any phase.
+- A package's **owns** list is the set of files it may create or change freely. Anything else is a **touch**: a
+  small, listed edit to a shared file. Two packages in the same wave must never own the same file.
+
+## Phase 0: foundations (done)
+
+| ID | Package | Status |
+|---|---|---|
+| P0.1 | RTS/FPS match: strongholds, structures, tech, weapons, bots, AI commander, solo + online | done |
+| P0.2 | System hooks in Match and Game (`shared/game/systems`, `client/src/systems`), overtime moved to a system | done |
+| P0.3 | Tooling: `npm test`, `npm run sim`, `npm run smoke`, `npm run check`; docs for agents | done |
+
+## Phase 1: items in a match (DESIGN §3–5, §10)
+
+Goal: soldiers and commanders equip gear that changes how they play; gear drops from kills and crates; bots use it.
+No persistence yet: every match draws gear from the **Sandbox Armory** (solo) or starts empty (online, as "Fresh").
+
+| ID | Wave | Package | Owns | Touches | Depends on | Status |
+|---|---|---|---|---|---|---|
+| P1.1 | 1 | **Item catalog and rolls.** Bases, tiers, traits, rolls from a seeded RNG, gear rating, `statsFor(equipment)` → stat multipliers. Pure functions, no Match. | `shared/game/items.js`, `shared/game/items-data.js`, `tests/items.test.js` | — | — | todo |
+| P1.2 | 1 | **Stat hook.** Add `playerStats(p)` hook; physics (speed, jump), arsenal (fire rate, reload, magazine), spawn (max hp) and damage (dealt/taken multipliers) read the combined stats. Default = no change. | `tests/stats.test.js` | `match.js`, `physics.js`, `arsenal.js`, `systems/index.js` doc | — | todo |
+| P1.3 | 2 | **Inventory system.** Equipment slots + 6-slot pack per player; loot crates (world items) with `pickup`/`drop`/`equip` messages; backpack crate on death holding found items; equipping only at spawn points or while dead; feeds stats through `playerStats`. | `shared/game/systems/inventory.js`, `tests/inventory.test.js` | `systems/index.js` (register) | P1.1, P1.2 | todo |
+| P1.4 | 2 | **Programs and utilities.** Active abilities (cloak, blink, wall, scan, turret jack, overdrive, field beacon) and utilities (stim, mine, decoy, flare, repair kit): `program`/`utility` messages, cooldowns, effects. | `shared/game/systems/abilities.js`, `tests/abilities.test.js` | `systems/index.js` | P1.1 | todo |
+| P1.5 | 2 | **Commander modules.** Four module slots; effects on costs, build time, turret range, income, powers. | `shared/game/systems/modules.js`, `tests/modules.test.js` | `systems/index.js`; may need `teamIncome`/cost hooks in `match.js` (coordinate with P1.2) | P1.1 | todo |
+| P1.6 | 2 | **Loot sources.** Drop tables for kills, supply crates on a timer in contested areas; budgets per match setting. | `shared/game/systems/loot.js`, `shared/game/loot-data.js`, `tests/loot.test.js` | `systems/index.js` | P1.1 | todo |
+| P1.7 | 2 | **Client: inventory and loot.** Inventory panel (I), pickup prompt (F), crate models, program key (E), utility slot, item tooltips with traits, commander module panel. | `client/src/systems/inventory.js`, `client/src/systems/inventory.css`, `client/src/items-view.js` | `client/src/systems/index.js`; `fps.js` key binding only if no hook exists | P1.1 (catalog), message formats from P1.3/P1.4 | todo |
+| P1.8 | 2 | **Sandbox Armory.** Menu screen: choose budget, equip any item/tier/traits; sent in `join` as `gear`; match honours it for solo only. | `client/src/armory.js`, `client/src/armory.css` | `client/index.html` (one button + container), `main.js` (open it, add gear to join) | P1.1 | todo |
+| P1.9 | 3 | **Bots and AI commander use gear.** Generated gear per style and budget; bots pick up loot they pass, use programs and utilities; AI commander picks modules. | `shared/game/bot-gear.js`, `tests/bot-gear.test.js` | `bots.js`, `commander.js` | P1.3–P1.6 | todo |
+| P1.10 | 3 | **Balance pass.** Run sims across seeds and budgets; tune `items-data.js`/`loot-data.js` so full gear ≈ +25% strength and match length stays 20–30 min. | `*-data.js` | — | all above | todo |
+
+**Acceptance:** in solo with a Veteran sandbox loadout, gear visibly changes play (e.g. Burst Converter, Blink);
+loot drops and can be picked up; a dead player's backpack can be looted; bots equip and pick up gear; AI-only matches
+still end within 35 minutes.
+
+## Phase 2: aliens and perks (DESIGN §7)
+
+Goal: neutral alien nests, team-wide alien XP, commander perk cards, and escalation replacing overtime.
+
+| ID | Wave | Package | Owns | Touches | Depends on | Status |
+|---|---|---|---|---|---|---|
+| P2.1 | 1 | **Alien simulation.** Alien entities (Skitter, Spitter, Carapace, Broodmother) with HP, attacks and a simple brain using `NavGrid`; damage to and from players and structures; aliens in `snap.sys.aliens`. | `shared/game/systems/aliens.js`, `shared/game/aliens-data.js`, `shared/game/alien-brain.js`, `tests/aliens.test.js` | `systems/index.js`; `match.trace` hit test may need an alien hook | — | todo |
+| P2.2 | 1 | **Nests on the map.** Mirrored nest sites in `generateMap` (home/flank/centre lair), flattened ground, regrowth timers. | `shared/game/nests.js`, `tests/nests.test.js` | `map.js` (add `nests` to the map object) | — | todo |
+| P2.3 | 1 | **Client: alien rendering.** Models (procedural, or Blender → glTF), animations, death effects, nest visuals, minimap markers. | `client/src/systems/aliens.js`, `client/src/aliens-view.js` | `client/src/systems/index.js` | snapshot format from P2.1 (agree first) | todo |
+| P2.4 | 2 | **XP and perks.** Team alien XP with catch-up, 10 levels, perk cards in 4 branches with capstones, `perk` message, 20 s auto-pick; perk effects through existing hooks. | `shared/game/systems/perks.js`, `shared/game/perks-data.js`, `tests/perks.test.js` | `systems/index.js` | P2.1 | todo |
+| P2.5 | 2 | **Escalation.** Threat levels, alien scaling, raids at threat 5, Hive Surge at 7 (sets `match.lateGame`); **remove** `systems/overtime.js` and the OT clock in `hud.js`. | `shared/game/systems/escalation.js`, `tests/escalation.test.js` | `systems/index.js`, `hud.js` (clock) | P2.1, P2.2 | todo |
+| P2.6 | 2 | **Hive Tyrant.** Centre-lair boss: wakes at threat 4, slam and summon attacks, guaranteed loot. | `shared/game/tyrant.js` | `aliens-data.js` | P2.1, P2.2 | todo |
+| P2.7 | 2 | **Client: perks and XP.** XP bar, level-up card picker for the commander, team notice of picks, threat-level display. | `client/src/systems/perks.js`, `.css` | `client/src/systems/index.js` | P2.4 message format | todo |
+| P2.8 | 3 | **AI for aliens.** Bots hunt nests when idle and defend against raids; AI commander scores perk cards and sends hunting parties. | — | `bots.js`, `commander.js` | P2.1–P2.5 | todo |
+
+**Acceptance:** AI-only sims show both teams levelling and picking perks; raids hit the field leader at threat 5;
+every match ends by ~30 min without overtime.
+
+## Phase 3: Control Fields (DESIGN §8)
+
+| ID | Wave | Package | Owns | Touches | Depends on | Status |
+|---|---|---|---|---|---|---|
+| P3.1 | 1 | **Fields on the map.** 3/5 mirrored field sites with tower, zone and 3 pads; types from the seed. | `shared/game/fields-map.js`, `tests/fields-map.test.js` | `map.js` | — | todo |
+| P3.2 | 2 | **Capture windows.** Window schedule, announcements, capture progress by soldiers in zone, contesting, extension, flips; overrun until the field's nest is cleared (uses P2 if present, else skip). | `shared/game/systems/fields.js`, `shared/game/fields-data.js`, `tests/fields.test.js` | `systems/index.js` | P3.1 | todo |
+| P3.3 | 2 | **Outposts.** Pads accept a subset of structures for the holder; field relay spawn; outpost collapse on flip. Needs `canPlace` and `spawnPoints` hooks. | `tests/outposts.test.js` | `rules.js`, `match.js` (hooks) | P3.1 | todo |
+| P3.4 | 3 | **Bonuses.** Field-type bonuses with diminishing returns, majority perk card, Bulwark on strongholds (and stronghold HP rebalance), dominance and supply caches, bounties. | `shared/game/systems/dominance.js` | `data.js` (stronghold hp, bulwark), `systems/index.js` | P3.2 (+ P1.6 caches, P2.4 perk card if present) | todo |
+| P3.5 | 2 | **Client: fields.** Tower models with owner beams, zone rings, capture bar and window timer HUD, minimap markers, announcements. | `client/src/systems/fields.js`, `.css`, `client/src/fields-view.js` | `client/src/systems/index.js` | P3.2 message format | todo |
+| P3.6 | 3 | **AI for fields.** AI commander plans around windows (waves at opening windows, defends held fields); bots hold zones spread out. | — | `bots.js`, `commander.js` | P3.2–P3.4 | todo |
+
+**Acceptance:** windows open on schedule and both AI teams contest them; holding all fields strips Bulwark; match
+length stays 20–30 min.
+
+## Phase 4: Vault Uplink (DESIGN §6)
+
+| ID | Wave | Package | Owns | Touches | Depends on | Status |
+|---|---|---|---|---|---|---|
+| P4.1 | 1 | **Vault.** New structure (both factions' names), team-shared capacity, `bank`/`withdraw` with a 4 s channel, spill on destruction, alerts. | `shared/game/systems/vault.js`, `tests/vault.test.js` | `data.js` (structure entry), `systems/index.js` | P1.3 | todo |
+| P4.2 | 1 | **Client: vault.** Building model, banking UI and progress, contents list. | `client/src/systems/vault.js`, `.css` | `structures.js` (model), `client/src/systems/index.js` | P4.1 format | todo |
+| P4.3 | 2 | **AI for vault.** AI commander builds it; bots bank their best found items when nearby. | — | `bots.js`, `commander.js` | P4.1 | todo |
+
+## Phase 5: accounts, stash and match outcomes (DESIGN §2, §5, §9, §13)
+
+Server-side only for rewards; solo never persists.
+
+| ID | Wave | Package | Owns | Touches | Depends on | Status |
+|---|---|---|---|---|---|---|
+| P5.1 | 1 | **Accounts and storage.** `node:sqlite` database, accounts (scrypt passwords, session tokens), stash and catalyst tables, HTTP JSON API (`/api/login`, `/api/stash`...). | `server/db.js`, `server/auth.js`, `server/api.js`, `tests/server-*.test.js` | `server/index.js` (mount API) | — | todo |
+| P5.2 | 1 | **Multiple matches and settings.** Server holds many Matches with settings (budget, size, skill, fields, pressure); lobby list; join by id; empty-match cleanup; reconnect grace. | `server/lobby.js` | `server/index.js` | — | todo |
+| P5.3 | 2 | **Outcomes.** Match gets brought gear on join (budget-checked by the server); `onEnd` result → draft (`draft` messages, contribution order, timer) → write kept/lost/banked/picked items. Leaving = loss. | `shared/game/systems/draft.js`, `server/outcome.js`, `tests/draft.test.js` | `server/lobby.js` | P5.1, P5.2, P1.3, P4.1 | todo |
+| P5.4 | 2 | **Client: account and lobby.** Login/register, match browser with settings, create match, pre-deploy stash screen with the budget, draft screen. | `client/src/account.js`, `client/src/lobby.js`, `client/src/predeploy.js`, `client/src/systems/draft.js`, CSS | `client/index.html`, `main.js` | P5.1, P5.2 API | todo |
+
+## Phase 6: workshop (DESIGN §11)
+
+| ID | Wave | Package | Owns | Touches | Depends on | Status |
+|---|---|---|---|---|---|---|
+| P6.1 | 1 | **Feats and catalysts.** Track feats in a match system; award catalysts (online only, cap per match) through `onEnd`. | `shared/game/systems/feats.js`, `shared/game/feats-data.js`, `tests/feats.test.js` | `server/outcome.js` | P5.3 | todo |
+| P6.2 | 1 | **Workshop API.** Merge, fuse, reroll, salvage as server transactions. | `server/workshop.js`, `shared/game/workshop.js` (pure rules), `tests/workshop.test.js` | `server/api.js` | P5.1 | todo |
+| P6.3 | 2 | **Client: workshop.** Stash grid, merge/fuse/reroll/salvage screens with previews. | `client/src/workshop.js`, CSS | `main.js`, `index.html` | P6.2 | todo |
+
+## Track V: visual quality (independent)
+
+Renderer and art upgrades that don't change rules. Can run beside any phase; touches only client files. Measure frame
+time on a low-end device (a Chromebook) before and after each step, and keep a quality setting so weak GPUs stay
+playable.
+
+| ID | Package | Owns / touches | Status |
+|---|---|---|---|
+| V.1 | **Quality settings and frame budget.** Low/Medium/High presets (pixel ratio, shadows, draw distance, effects); FPS counter (F3); auto-detect. | `client/src/quality.js`; `main.js`, `world.js` | todo |
+| V.2 | **Post-processing.** Bloom for emissives, SMAA/FXAA, colour grading LUT, vignette; tied to quality presets. | `client/src/post.js`; `game.js` render call | todo |
+| V.3 | **Lighting.** Image-based lighting (CC0 HDRI from Poly Haven), cascaded shadow maps, better fog/atmosphere. | `client/src/sky.js`, `client/src/lighting.js` | todo |
+| V.4 | **Terrain materials.** Splatted PBR textures (CC0 from ambientCG / Poly Haven) per biome with triplanar mapping on slopes; detail normals. | `client/src/world.js`, `client/src/terrain-material.js`, `client/public/textures/` | todo |
+| V.5 | **Structure and weapon art.** Blender-authored glTF models (or textured upgrades of the kit) for buildings, guns and crates. | `client/public/models/`, `structures.js`, `viewmodel.js`, `tools/` | todo |
+| V.6 | **Effects.** GPU particles for muzzle flashes, impacts, explosions, dust; decals. | `client/src/effects.js`, `client/src/particles.js` | todo |
+| V.7 | **WebGPU renderer.** three.js `WebGPURenderer` with automatic WebGL 2 fallback, once V.2–V.4 are in (ports materials and post to TSL nodes). | renderer setup in `main.js`, material modules | todo |

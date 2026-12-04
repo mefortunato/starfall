@@ -26,19 +26,24 @@ import { moveBody, raceBody } from './physics.js';
 import { Bot, BOT_NAMES } from './bots.js';
 import { terrainHit, rayCylinder } from './ray.js';
 import { CommanderAI } from './commander.js';
+import { SYSTEMS } from './systems/index.js';
 
 const ASSIST_WINDOW = 10;
 
 export class Match {
   /**
    * seed: map seed. soldiers: soldiers per team (bots fill empty slots).
-   * skill: bot skill 0..1. log: optional logger.
+   * skill: bot skill 0..1. log: optional logger. systems: mechanics to plug in (default: all,
+   * see systems/index.js). onEnd(over): called once when the match ends (the server uses it
+   * to persist results; solo play passes nothing).
    */
-  constructor({ seed, soldiers = MATCH.soldiers, skill = 0.5, log = () => {} } = {}) {
+  constructor({ seed, soldiers = MATCH.soldiers, skill = 0.5, log = () => {}, systems = SYSTEMS, onEnd = null } = {}) {
     this.seed = seed >>> 0;
     this.soldiers = soldiers;
     this.skill = skill;
     this.log = log;
+    this.onEnd = onEnd;
+    this.systems = [];
     this.rnd = mulberry32(this.seed ^ 0xbadc0de);
     this.map = generateMap(this.seed);
     this.terrain = mapTerrain(this.map);
@@ -46,6 +51,7 @@ export class Match {
     this.nav = new NavGrid(this.terrain, this.map.radius);
     this.time = 0;
     this.over = null;
+    this.lateGame = false;        // set by a system (overtime) when the match must end soon: AI commanders all-in on strongholds
 
     this.players = new Map();
     this.structures = new Map();
@@ -72,7 +78,31 @@ export class Match {
       this.refreshTech(t.id);
     }
     for (const t of this.teams) for (let i = 0; i < soldiers; i++) this.addBot(t.id);
+    this.systems = systems.map((make) => make(this));
     this.flushNav();
+  }
+
+  // ================================================================ systems
+
+  /** Calls hook `name` on every system that has it. */
+  hook(name, ...args) {
+    for (const s of this.systems) s[name]?.(...args);
+  }
+
+  /** Passes `value` through hook `name` of every system that has it (damage modifiers etc.). */
+  reduce(name, value, ...args) {
+    for (const s of this.systems) if (s[name]) value = s[name](value, ...args);
+    return value;
+  }
+
+  /** { [system id]: data } from hook `name`, or undefined when no system has anything. */
+  systemData(name, p) {
+    let out;
+    for (const s of this.systems) {
+      const d = s[name]?.(p);
+      if (d !== undefined) (out ??= {})[s.id] = d;
+    }
+    return out;
   }
 
   // ================================================================ clients
@@ -121,6 +151,11 @@ export class Match {
         break;
       }
       case 'ping': client.send({ t: 'pong', c: msg.c }); break;
+      default:
+        for (const s of this.systems) {
+          const h = s.messages && Object.hasOwn(s.messages, msg.t) ? s.messages[msg.t] : null;
+          if (h) { h(p, msg, client); break; }
+        }
     }
   }
 
@@ -142,6 +177,7 @@ export class Match {
     client.send(this.welcome(p));
     this.broadcast({ t: 'sys', m: `${name} joined ${TEAMS[team].name}${wantsCommand ? ' as commander' : ''}.` });
     this.sendTeam(team);
+    this.hook('onJoin', p, msg);
     this.log(`+ ${name} (${race}) → ${TEAMS[team].short} ${p.role}`);
     return p;
   }
@@ -154,6 +190,7 @@ export class Match {
       teams: this.teams.map((t) => this.teamEntry(t)),
       projectiles: [...this.projectiles.values()].map(projEntry),
       over: this.over,
+      sys: this.systemData('welcome', p),
     };
   }
 
@@ -281,6 +318,7 @@ export class Match {
     p.lastUpdate = this.time;
     p.spawnedAt = this.time;
     if (p.bot) p.bot.onSpawn();
+    this.hook('onSpawn', p);
     this.broadcast({ t: 'spawn', id: p.id, pos: [x, p.pos.y, z], yaw: p.yaw, items: p.arsenal.items, hp: p.hp, credits: p.credits });
   }
 
@@ -421,6 +459,7 @@ export class Match {
   damagePlayer(v, dmg, attacker, weapon, structure = null) {
     if (!v.alive || this.over) return;
     if (this.time - (v.spawnedAt || 0) < 1.5) dmg *= 0.25; // brief spawn protection
+    dmg = this.reduce('modifyPlayerDamage', dmg, v, attacker, weapon, structure);
     v.hp -= dmg;
     v.lastHurt = this.time;
     if (attacker) {
@@ -453,6 +492,7 @@ export class Match {
         q.assists++;
         q.credits = Math.min(MATCH.maxCredits, q.credits + MATCH.assistCredits);
       }
+      this.hook('onKill', v, killer, weapon, structure);
     }
     this.broadcast({
       t: 'die', id: v.id, by: killer?.id ?? null, w: weapon, s: structure ? structure.type : null,
@@ -460,16 +500,10 @@ export class Match {
     });
   }
 
-  /** Overtime: past MATCH.overtime seconds, structures take more and more damage. */
-  overtimeMul() {
-    const over = this.time - MATCH.overtime;
-    return over > 0 ? 1 + 0.5 * Math.ceil(over / MATCH.overtimeStep) : 1;
-  }
-
   damageStructure(s, dmg, attacker) {
     if (s.hp <= 0 || this.over) return;
     if (shielded(this.structures.values(), s)) dmg *= 0.5;
-    dmg *= this.overtimeMul();
+    dmg = this.reduce('modifyStructureDamage', dmg, s, attacker);
     s.hp -= dmg;
     s.lastHit = this.time;
     this.dirty.add(s.id);
@@ -596,6 +630,7 @@ export class Match {
     if (by && s.progress >= 1) by.credits = Math.min(MATCH.maxCredits, by.credits + MATCH.structureKillCredits);
     this.broadcast({ t: 'sdel', id: s.id, by: by?.id ?? null, boom: true });
     this.refreshTech(s.team);
+    this.hook('onStructureDestroyed', s, by);
     if (s.type === 'stronghold') this.finish(otherTeam(s.team));
   }
 
@@ -770,14 +805,11 @@ export class Match {
   /** Advances the simulation by dt seconds (call at a fixed rate, e.g. 20 Hz). */
   tick(dt) {
     if (this.over) return;
-    const wasOver = this.overtimeMul();
     this.time += dt;
-    if (this.overtimeMul() > wasOver) {
-      this.broadcast({ t: 'alert', m: `Overtime! Structures now take ${Math.round(this.overtimeMul() * 100)}% damage.` });
-    }
     this.flushNav();
     for (const t of this.teams) if (t.commander === null) t.ai.update(dt);
     this.updateStructures(dt);
+    this.hook('tick', dt);
     for (const p of [...this.players.values()]) {
       if (p.role !== 'soldier') continue;
       if (!p.alive) {
@@ -821,10 +853,13 @@ export class Match {
     for (const c of this.clients) {
       const p = c.player;
       if (!p) continue;
-      c.send({
+      const snap = {
         t: 'snap', time: r2(this.time), ps, st, aims, flux: flux[p.team],
         me: [Math.ceil(p.hp), Math.floor(p.credits), p.alive ? -1 : Math.max(0, r2(p.respawnAt - this.time))],
-      });
+      };
+      const sys = this.systemData('snapshot', p);
+      if (sys) snap.sys = sys;
+      c.send(snap);
     }
   }
 
@@ -837,6 +872,8 @@ export class Match {
     this.over = { winner, time: this.time, stats };
     this.broadcast({ t: 'end', winner, time: r2(this.time), stats });
     this.log(`Match over: ${TEAMS[winner].name} wins after ${Math.round(this.time)} s`);
+    this.hook('onFinish', this.over);
+    this.onEnd?.(this.over);
   }
 }
 

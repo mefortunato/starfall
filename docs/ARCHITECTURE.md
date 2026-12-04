@@ -1,0 +1,141 @@
+# Architecture
+
+How the code is organised and how a match runs. Read this before changing the simulation or the protocol.
+
+## Layout
+
+```
+shared/                 Runs on both server and client
+  terrain.js            Seeded heightfield, biomes, colours; flattens bases/wells ("flats")
+  collision.js          Colliders: boxes/cylinders/ramps in a spatial grid, movement resolution, raycasts
+  races.js, constants.js  Race stats; tick rate, speeds, limits
+  game/
+    data.js             Rule numbers: MATCH, TEAMS, STRUCTURES, POWERS, WEAPONS, PROJECTILES
+    map.js              generateMap(seed): bases, flux wells, flats; mapTerrain(map)
+    rules.js            Tech, territory, placement (canPlace), shields
+    match.js            Match: the authoritative simulation (players, combat, structures, economy, snapshots)
+    systems/            Pluggable mechanics (hooks into Match); index.js lists them
+    physics.js          moveBody(): shared movement (client prediction and bots)
+    arsenal.js          Weapons state: fire rate, ammo, reload, spread, projectile stepping
+    ray.js              Ray vs terrain, ray vs cylinder
+    nav.js              NavGrid: Dijkstra flow fields with structure costs, per team and goal
+    bots.js             Bot soldiers: styles, goals, perception, aim, movement intents
+    commander.js        CommanderAI: build order, placement, waves, powers
+server/index.js         HTTP (Vite in dev, dist/ in prod) + WebSocket; one Match, restarted after each ends
+client/
+  index.html, style.css Menu and HUD markup/styles
+  src/main.js           Renderer, menu, solo/online start, routes messages to Game
+  src/net.js            connectOnline() (WebSocket) / startSolo() (in-page Match)
+  src/game.js           Game: scene, applies match messages, input, frame loop, interpolation
+  src/fps.js            Soldier: local prediction, firing, camera
+  src/commander.js      Commander: top-down camera, placement ghost, orders, powers
+  src/hud.js            HUD, minimap, shop/respawn sheet, command bar, scoreboard, end screen
+  src/structures.js     Building models per faction (uses cities/kit.js Builder)
+  src/effects.js, sfx.js, viewmodel.js  Tracers/explosions, synthesized audio, first-person guns
+  src/systems/          Client halves of match systems; index.js lists them
+  src/world.js, sky.js, character.js, humanmodel.js, cities/  Terrain chunks, sky, characters, asset kit
+tests/                  node --test unit tests for shared code
+tools/sim.mjs           Headless AI-vs-AI match
+tools/smoke.mjs         Headless-browser smoke test
+```
+
+## A match
+
+`new Match({ seed, soldiers, skill, log, systems, onEnd })` builds the map, terrain, colliders and nav grid, places
+both strongholds, creates both AI commanders and fills each team with bots. Then:
+
+- `addClient(send)` → client handle; `message(client, msg)` for everything the client sends; `removeClient(client)`.
+- `tick(dt)` at 20 Hz. Order: time → nav refresh → AI commanders (teams without a human commander) →
+  structures (build progress, income, turrets) → **system `tick` hooks** → soldiers (respawn, regen, bots think and
+  move) → projectiles → orbital strikes → snapshot to every client.
+- `finish(winner)` sets `match.over`, broadcasts `end`, calls system `onFinish` hooks and `onEnd(over)`.
+
+The server wraps one Match in WebSockets (`server/index.js`); solo play runs the same class in the page
+(`client/src/net.js`), delivering messages through a microtask queue so it behaves like a network.
+
+### Key state
+
+- `match.players: Map<id, p>`: `{ id, name, race, team, role ('soldier'|'commander'), bot (Bot|null), client,
+  alive, hp, maxHp, pos, vel, yaw, pitch, anim, arsenal, credits, loadout, kills, deaths, assists, damage,
+  damagers, respawnAt, spawnAt, spawnedAt, lastHurt }`
+- `match.structures: Map<id, s>`: `{ id, team, type, x, y, z, rot, hp, progress (0..1), well, solids, target, aim }`
+- `match.teams[i]`: `{ id, flux, commander (player id|null), order, tech (Set), ai (CommanderAI), stronghold,
+  kills, built, lost, cooldowns }`
+- `match.lateGame`: set by a system when the match has to end soon (overtime today, Hive Surge later). The AI
+  commanders then send every wave and strike at the enemy stronghold.
+- `match.colliders` (structure solids, `owner` = structure id), `match.nav`, `match.terrain`, `match.map`.
+
+## Systems (the extension point)
+
+A system is a factory `(match) => hooks` listed in `shared/game/systems/index.js`; the full hook list is documented
+at the top of that file. Systems own their state, their message types and their data on the wire
+(`welcome.sys[id]`, `snap.sys[id]`). `systems/overtime.js` is the smallest example.
+
+The client half is a factory `(game) => hooks` in `client/src/systems/index.js`: `onWelcome`, `onSnap`, `messages`,
+`frame`, `dispose`. It builds its own DOM under `#hud` and imports its own CSS.
+
+**Hooks that exist today:** `tick`, `onJoin`, `onSpawn`, `onKill`, `onStructureDestroyed`, `onFinish`,
+`modifyPlayerDamage`, `modifyStructureDamage`, `messages`, `welcome`, `snapshot`.
+
+**Hooks the roadmap will need** (add each in its own small commit, with a test in `tests/match.test.js`):
+`playerStats(p)` (speed/jump/fire-rate/reload/max-hp multipliers read by physics, arsenal and spawn),
+`spawnPoints(team)` (extra spawn points such as field relays), `canPlace(ctx, team, type, x, z)` (extra placement
+rules such as field pads), `onStructureBuilt(s)`, `teamIncome(team)`, AI hooks for bots and the commander
+(`botGoals(bot)`, `commanderPlan(ai)`).
+
+## Protocol
+
+JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
+
+**Client → match**
+
+| t | Fields | Meaning |
+|---|---|---|
+| join | name, race, team (0/1/null), role, loadout | Enter the match (first message) |
+| s | p [x,y,z], r yaw, pi pitch, a anim | Own movement state (server checks speed/terrain) |
+| fire | w weapon, o origin, d [dirs] | Trigger pull (server validates and resolves) |
+| reload, sel | w | Reload; select weapon |
+| loadout | primary, mender, grenades, spawn | Gear to buy on next spawn; spawn structure id |
+| build | type, x, z, rot | Commander: place a structure |
+| demolish | id | Commander: remove own structure |
+| order | kind, x, z, sid | Commander: team order (attack/defend/move/clear) |
+| power | kind, x, z | Commander: use a power |
+| role | role | Take or leave the commander seat |
+| chat | m, team | Chat |
+| ping | c | Latency probe |
+
+**Match → client**
+
+| t | Meaning |
+|---|---|
+| welcome | Full state on join: you, seed, players, structures, teams, projectiles, over, sys |
+| snap | Every tick: time, ps (players), st (changed structures), aims (turrets), flux, me, sys |
+| pj / pl | Player joined / left |
+| role, team | Seat change; team state (commander, order, tech, flux, cooldowns) |
+| sadd / sdel | Structure added / removed |
+| spawn / die | Soldier spawned / died |
+| shot, mend, proj, boom, power, push | Combat events and effects |
+| hit / hurt / correct | Hit marker; damage taken; movement correction |
+| chat, sys, note, alert, err | Text: chat, system line, toast, alarm toast, error |
+| end | Match over: winner, time, stats |
+| pong | Latency reply |
+
+**Reserved for planned systems** (claim here before using; see `docs/ROADMAP.md`):
+
+| System | Client → match | Match → client |
+|---|---|---|
+| inventory (P1) | pickup, drop, equip, program, utility | inv, loot, lootdel |
+| aliens (P2) | — | (aliens ride in snap.sys.aliens) alienadd, aliendel |
+| perks (P2) | perk | perks, xp |
+| fields (P3) | — | field |
+| vault (P4) | bank, withdraw | vault |
+| draft (P5) | draft | draft |
+
+## Testing tools
+
+- `npm test`: unit tests in `tests/`. Construct a `Match`, tick it, assert on state. Pass `systems: [...]` to test a
+  system alone or with a probe system.
+- `npm run sim`: full AI-only match with a per-minute report of flux, structures, kills and orders. The quickest way
+  to see whether a mechanic works for bots and how it changes match length.
+- `npm run smoke`: real client in headless Chromium (solo soldier, solo commander, end screen, online). Screenshots
+  land in `smoke-out/`; look at them.

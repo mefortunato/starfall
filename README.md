@@ -18,6 +18,15 @@ npm run dev          # http://localhost:3000, hot reload for the client
 Pick **Solo vs AI** (the whole match runs in your browser) or **Join online battle** (the match runs on the server;
 open more tabs or machines to fill seats). `/?solo` and `/?online` skip the menu.
 
+Checks (see `CLAUDE.md` for details):
+
+```bash
+npm test             # unit tests for the shared simulation
+npm run sim          # headless AI-vs-AI match with a per-minute report
+npm run smoke        # drives the real client in headless Chromium, saves screenshots to smoke-out/
+npm run check        # tests + an AI-only match that must end + production build
+```
+
 Production:
 
 ```bash
@@ -111,6 +120,7 @@ shared/    terrain.js   Seeded noise → height, biome and colour; flattens base
            game/match.js The authoritative match: players, bots, combat, structures, economy, snapshots
            game/physics.js, arsenal.js, ray.js  Movement, weapons and hit tests shared by client and server
            game/nav.js, bots.js, commander.js   Flow-field navigation, soldier bots, AI commander
+           game/systems/ Pluggable mechanics hooked into the match (overtime today; items, aliens, fields next)
 server/    index.js     HTTP + WebSocket server running one Match; restarts after each one
 client/    src/main.js  Menu, solo/online start
            src/net.js   WebSocket connection, or the in-page Match for solo play
@@ -118,10 +128,13 @@ client/    src/main.js  Menu, solo/online start
            src/fps.js, viewmodel.js  Soldier view: prediction, firing, held weapon
            src/commander.js  Top-down camera, building placement, orders, powers
            src/structures.js Aurex and Unbound building models (built with the city kit)
+           src/systems/  Client halves of match systems
            src/hud.js, effects.js, sfx.js  HUD, minimap, shop, scoreboard; tracers/explosions; synthesized sound
            src/world.js, sky.js, character.js, humanmodel.js, racepicker.js, cities/  Terrain, sky, characters, asset kit
            src/gallery.js, models.js  Asset gallery and model viewer pages
-tools/     characters/  Blender + MPFB script that generates client/public/models/*.glb
+tests/     Unit tests (node --test)
+tools/     sim.mjs, smoke.mjs  Headless AI match and browser smoke test
+           characters/  Blender + MPFB script that generates client/public/models/*.glb
 ```
 
 - **One simulation, two hosts.** `Match` never touches the network: it takes messages and calls `send` for each client. The server wraps it in WebSockets; solo play runs the same object in the page, so bots, rules and balance are identical.
@@ -135,7 +148,7 @@ tools/     characters/  Blender + MPFB script that generates client/public/model
 
 ## Next steps
 
-The planned next layer (gear that carries over between matches, extraction-style risk, aliens with commander perks, and Control Fields) is designed in [docs/DESIGN.md](docs/DESIGN.md).
+The planned next layer (gear that carries over between matches, extraction-style risk, aliens with commander perks, and Control Fields) is designed in [docs/DESIGN.md](docs/DESIGN.md). [docs/ROADMAP.md](docs/ROADMAP.md) splits it into phases and work packages, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the code and protocol, and [docs/AGENTS.md](docs/AGENTS.md) is the playbook for building it with parallel agents.
 
 
 - Lag compensation for hitscan (shots are checked against current, not past, positions)

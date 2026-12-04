@@ -3,11 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Browser-based multiplayer sci-fi exploration game: shared procedurally generated world.",
+  "description": "Browser-based sci-fi RTS/FPS hybrid: commanders build bases, soldiers fight in first person.",
   "scripts": {
     "dev": "node --watch-path=server --watch-path=shared server/index.js",
     "build": "vite build",
-    "start": "node server/index.js --prod"
+    "start": "node server/index.js --prod",
+    "test": "node --test tests/*.test.js",
+    "sim": "node tools/sim.mjs",
+    "smoke": "node tools/smoke.mjs",
+    "check": "node --test tests/*.test.js && node tools/sim.mjs --quiet --expect-end && vite build"
   },
   "engines": {
     "node": ">=20"
