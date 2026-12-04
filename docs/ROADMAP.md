@@ -1,11 +1,5 @@
 # Roadmap
 
-> **Paused (usage limit, 2026-12-04 ~21:50 UTC; resumes after 00:50 UTC on 2026-12-05).** In flight, backed up on origin:
-> `wp/P1.4-abilities` (programs and utilities, the wave's only `match.js` editor) and `wp/P1.7-client-inventory`
-> (client inventory UI). Both are based on `claude/roadmap-orchestrator`; check each branch's last commit (may be WIP)
-> and continue it. P1.7 is finished (964bc3d, its checks passed) but not yet reviewed or merged; P1.4 stopped mid-work
-> (WIP ab4082c). Use model sonnet for new sub-agents except AI packages. Next after those: P1.4b, P1.9 (Opus), P1.10, V.2, then the Phase 1 gate and PR.
-
 How the mechanics in `docs/DESIGN.md` get built, step by step, and how the work splits into packages that
 sub-agents can take in parallel (`docs/AGENTS.md` says how to run them). Update the **Status** column in the same
 PR that changes it.
@@ -47,7 +41,7 @@ No persistence yet: every match draws gear from the **Sandbox Armory** (solo) or
 | P1.5 | 2 | **Commander modules.** Four module slots; effects on costs, build time, turret range, income, powers. | `shared/game/systems/modules.js`, `tests/modules.test.js` | `systems/index.js`; may need `teamIncome`/cost hooks in `match.js` (coordinate with P1.2) | P1.1 | done |
 | P1.4b | 3 | **Weapon mods and remaining item effects.** Burst, slug, pellets, pierce, overcharge, cluster, chain heal, sticky; headshot, self-explosive damage, steady spread, swap speed, no-sprint, repair, healer return. | `shared/game/systems/weapon-mods.js`, `tests/weapon-mods.test.js` | `match.js` (fire/heal hooks), `arsenal.js` | P1.3, P1.4 | todo |
 | P1.6 | 2 | **Loot sources.** Drop tables for kills, supply crates on a timer in contested areas; budgets per match setting. | `shared/game/systems/loot.js`, `shared/game/loot-data.js`, `tests/loot.test.js` | `systems/index.js` | P1.1 | done |
-| P1.7 | 2 | **Client: inventory and loot.** Inventory panel (I), pickup prompt (F), crate models, program key (E), utility slot, item tooltips with traits, commander module panel. | `client/src/systems/inventory.js`, `client/src/systems/inventory.css`, `client/src/items-view.js` | `client/src/systems/index.js`; `fps.js` key binding only if no hook exists | P1.1 (catalog), message formats from P1.3/P1.4 | in progress (wp/P1.7-client-inventory) |
+| P1.7 | 2 | **Client: inventory and loot.** Inventory panel (I), pickup prompt (F), crate models, program key (E), utility slot, item tooltips with traits, commander module panel. | `client/src/systems/inventory.js`, `client/src/systems/inventory.css`, `client/src/items-view.js` | `client/src/systems/index.js`; `fps.js` key binding only if no hook exists | P1.1 (catalog), message formats from P1.3/P1.4 | done |
 | P1.8 | 2 | **Sandbox Armory.** Menu screen: choose budget, equip any item/tier/traits; sent in `join` as `gear`; match honours it for solo only. | `client/src/armory.js`, `client/src/armory.css` | `client/index.html` (one button + container), `main.js` (open it, add gear to join) | P1.1 | done |
 | P1.9 | 3 | **Bots and AI commander use gear.** Generated gear per style and budget; bots pick up loot they pass, use programs and utilities; AI commander picks modules. | `shared/game/bot-gear.js`, `tests/bot-gear.test.js` | `bots.js`, `commander.js` | P1.3–P1.6 | todo |
 | P1.10 | 3 | **Balance pass.** Run sims across seeds and budgets; tune `items-data.js`/`loot-data.js` so full gear ≈ +25% strength and match length stays 20–30 min. | `*-data.js` | — | all above | todo |

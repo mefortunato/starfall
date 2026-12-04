@@ -133,7 +133,7 @@ export class Hud {
     $('lockhint').hidden = !(mode === 'soldier' && !g.locked && !g.chatting);
     $('help').textContent = mode === 'commander'
       ? 'WASD/edges pan · Q/E turn · wheel zoom · 1-9 build · R rotate · Shift+click keep building · right-click order · Z/X powers · C clear order · Space home · Tab scores'
-      : 'WASD move · Shift sprint · Space jump · LMB fire · R reload · 1-4 / wheel weapons · G grenade · V view · Tab scores · Enter chat (T: team)';
+      : 'WASD move · Shift sprint · Space jump · LMB fire · R reload · 1-4 / wheel weapons · G grenade · I gear · F pick up · E program · 4 utility · V view · Tab scores · Enter chat (T: team)';
     this.topbar();
     this.vitals();
     if (mode === 'commander') this.commandBar();
