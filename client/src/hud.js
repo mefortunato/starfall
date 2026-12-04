@@ -7,6 +7,7 @@ import {
   structureName, powerName, loadoutCost, weaponUnlocked,
 } from '../../shared/game/data.js';
 import { sfx } from './sfx.js';
+import { magSize } from '../../shared/game/arsenal.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -187,7 +188,7 @@ export class Hud {
     for (const id of a.items) {
       const w = WEAPONS[id];
       const row = el('div', `wp ${a.cur === id ? 'on' : ''}`);
-      const ammo = Number.isFinite(a.ammo[id]) ? (a.reloading === id ? 'reloading…' : `${a.ammo[id]}${w.mag ? `/${w.mag}` : ''}`) : '∞';
+      const ammo = Number.isFinite(a.ammo[id]) ? (a.reloading === id ? 'reloading…' : `${a.ammo[id]}${w.mag ? `/${magSize(a, id)}` : ''}`) : '∞';
       row.append(el('kbd', null, String(w.slot)), el('span', null, w.name), el('em', null, ammo));
       box.append(row);
     }

@@ -75,10 +75,10 @@ The client half is a factory `(game) => hooks` in `client/src/systems/index.js`:
 `frame`, `dispose`. It builds its own DOM under `#hud` and imports its own CSS.
 
 **Hooks that exist today:** `tick`, `onJoin`, `onSpawn`, `onKill`, `onStructureDestroyed`, `onFinish`,
-`modifyPlayerDamage`, `modifyStructureDamage`, `messages`, `welcome`, `snapshot`.
+`modifyPlayerDamage`, `modifyStructureDamage`, `playerStats` (reduce over a stats object from `shared/game/stats.js`;
+`match.statsOf(p)` / `match.refreshStats(p)`), `messages`, `welcome`, `snapshot`.
 
 **Hooks the roadmap will need** (add each in its own small commit, with a test in `tests/match.test.js`):
-`playerStats(p)` (speed/jump/fire-rate/reload/max-hp multipliers read by physics, arsenal and spawn),
 `spawnPoints(team)` (extra spawn points such as field relays), `canPlace(ctx, team, type, x, z)` (extra placement
 rules such as field pads), `onStructureBuilt(s)`, `teamIncome(team)`, AI hooks for bots and the commander
 (`botGoals(bot)`, `commanderPlan(ai)`).
@@ -119,12 +119,12 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | chat, sys, note, alert, err | Text: chat, system line, toast, alarm toast, error |
 | end | Match over: winner, time, stats |
 | pong | Latency reply |
+| stats | Your soldier's combined stats `s` (sent when they change; client system `stats`) |
 
 **Reserved for planned systems** (claim here before using; see `docs/ROADMAP.md`):
 
 | System | Client → match | Match → client |
 |---|---|---|
-| stats (P1.2) | — | stats (your combined stat multipliers, sent when they change) |
 | inventory (P1) | pickup, drop, equip, program, utility | inv, loot, lootdel |
 | aliens (P2) | — | (aliens ride in snap.sys.aliens) alienadd, aliendel |
 | perks (P2) | perk | perks, xp |
