@@ -288,6 +288,7 @@ export default function inventory(game) {
 
   function renderPanel() {
     if (!open) return;
+    hideTip();
     panel.replaceChildren();
     const head = h('header');
     const all = [...EQ_ORDER.flatMap((s) => inv.eq[s]), ...inv.pack, ...MODULE_SLOTS.map((s) => inv.mods[s])].filter(Boolean);
@@ -403,6 +404,7 @@ export default function inventory(game) {
     const key = JSON.stringify([inv.mods, packMods.map((m) => m.uid)]);
     if (key === cmdKey) return;
     cmdKey = key;
+    hideTip();
     cmdPanel.replaceChildren(h('h3', null, 'Modules'));
     const grid = h('div', 'inv-cmd-grid');
     for (const slot of MODULE_SLOTS) {
