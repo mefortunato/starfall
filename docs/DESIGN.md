@@ -39,6 +39,8 @@ Status: **design**. Nothing here is implemented yet. Numbers are starting points
 | When do commander modules arrive? | With the first gear phase (§12): the commander needs a reason to care about gear from day one. |
 | Do weapon mods apply to every weapon? | No: a mod (and its traits) counts only while the weapon it fits is held (`statsFor(items, { weapon })`), so a Drum Feed never grows the pistol's magazine. |
 | Base item strength by tier? | A base's upside scales with tier strength; its drawback stays fixed (§3.2). |
+| Gear budget for commanders? | Soldier gear and modules are each checked against the full budget (§5: "commanders get the same budget for modules"). |
+| Picking up your own brought item? | It becomes *found*: once dropped, it is loot like any other. |
 
 ## 3. Items
 

@@ -36,7 +36,7 @@ No persistence yet: every match draws gear from the **Sandbox Armory** (solo) or
 |---|---|---|---|---|---|---|
 | P1.1 | 1 | **Item catalog and rolls.** Bases, tiers, traits, rolls from a seeded RNG, gear rating, `statsFor(equipment)` → stat multipliers. Pure functions, no Match. | `shared/game/items.js`, `shared/game/items-data.js`, `tests/items.test.js` | — | — | done |
 | P1.2 | 1 | **Stat hook.** Add `playerStats(p)` hook; physics (speed, jump), arsenal (fire rate, reload, magazine), spawn (max hp) and damage (dealt/taken multipliers) read the combined stats. Default = no change. | `tests/stats.test.js` | `match.js`, `physics.js`, `arsenal.js`, `systems/index.js` doc | — | done |
-| P1.3 | 2 | **Inventory system.** Equipment slots + 6-slot pack per player; loot crates (world items) with `pickup`/`drop`/`equip` messages; backpack crate on death holding found items; equipping only at spawn points or while dead; feeds stats through `playerStats`. | `shared/game/systems/inventory.js`, `tests/inventory.test.js` | `systems/index.js` (register) | P1.1, P1.2 | in progress (wp/P1.3-inventory) |
+| P1.3 | 2 | **Inventory system.** Equipment slots + 6-slot pack per player; loot crates (world items) with `pickup`/`drop`/`equip` messages; backpack crate on death holding found items; equipping only at spawn points or while dead; feeds stats through `playerStats`. | `shared/game/systems/inventory.js`, `tests/inventory.test.js` | `systems/index.js` (register) | P1.1, P1.2 | done |
 | P1.4 | 2 | **Programs and utilities.** Active abilities (cloak, blink, wall, scan, turret jack, overdrive, field beacon) and utilities (stim, mine, decoy, flare, repair kit): `program`/`utility` messages, cooldowns, effects. | `shared/game/systems/abilities.js`, `tests/abilities.test.js` | `systems/index.js` | P1.1 | todo |
 | P1.5 | 2 | **Commander modules.** Four module slots; effects on costs, build time, turret range, income, powers. | `shared/game/systems/modules.js`, `tests/modules.test.js` | `systems/index.js`; may need `teamIncome`/cost hooks in `match.js` (coordinate with P1.2) | P1.1 | in progress (wp/P1.5-modules) |
 | P1.6 | 2 | **Loot sources.** Drop tables for kills, supply crates on a timer in contested areas; budgets per match setting. | `shared/game/systems/loot.js`, `shared/game/loot-data.js`, `tests/loot.test.js` | `systems/index.js` | P1.1 | in progress (wp/P1.6-loot) |
@@ -44,6 +44,14 @@ No persistence yet: every match draws gear from the **Sandbox Armory** (solo) or
 | P1.8 | 2 | **Sandbox Armory.** Menu screen: choose budget, equip any item/tier/traits; sent in `join` as `gear`; match honours it for solo only. | `client/src/armory.js`, `client/src/armory.css` | `client/index.html` (one button + container), `main.js` (open it, add gear to join) | P1.1 | todo |
 | P1.9 | 3 | **Bots and AI commander use gear.** Generated gear per style and budget; bots pick up loot they pass, use programs and utilities; AI commander picks modules. | `shared/game/bot-gear.js`, `tests/bot-gear.test.js` | `bots.js`, `commander.js` | P1.3–P1.6 | todo |
 | P1.10 | 3 | **Balance pass.** Run sims across seeds and budgets; tune `items-data.js`/`loot-data.js` so full gear ≈ +25% strength and match length stays 20–30 min. | `*-data.js` | — | all above | todo |
+
+**Follow-ups found while building** (assign to P1.4 or a small hook package before the gate):
+- Item effects not yet implemented: weapon behaviour (`burst`, `slug`, `pelletDelta`, `pierce`, `overcharge`, `cluster`,
+  `chainHeal`, `sticky`), `programCooldown`, `selfExplosiveDmg`, `headshot`, `steadySpread`, `swapSpeed`, `noSprint`,
+  `repair`, `healerReturn` (needs an `onHeal` hook). `lootChance`/`lootSpeed` go with P1.6; alien and field effects with P2/P3.
+- Found items vanish when a player leaves or switches to commander (no hook on `removePlayer`, silent kills skip `onKill`).
+- Bots ignore the `spread` stat (one line in `bots.js`, P1.9).
+- `extraCharges` is already applied by the inventory system (utility charges and +1 grenade); P1.4 must not add it again.
 
 **Acceptance:** in solo with a Veteran sandbox loadout, gear visibly changes play (e.g. Burst Converter, Blink);
 loot drops and can be picked up; a dead player's backpack can be looted; bots equip and pick up gear; AI-only matches

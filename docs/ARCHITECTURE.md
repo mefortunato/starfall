@@ -12,6 +12,7 @@ shared/                 Runs on both server and client
   game/
     data.js             Rule numbers: MATCH, TEAMS, STRUCTURES, POWERS, WEAPONS, PROJECTILES
     items.js, items-data.js  Item catalog, seeded rolls, gear rating, statsFor/itemEffects/moduleEffects (pure)
+    inventory-data.js   Inventory numbers (pickup range, equip radius, crate lifetimes)
     stats.js            Soldier stats object (multipliers) read by physics, arsenal and damage
     map.js              generateMap(seed): bases, flux wells, flats; mapTerrain(map)
     rules.js            Tech, territory, placement (canPlace), shields
@@ -71,7 +72,8 @@ The server wraps one Match in WebSockets (`server/index.js`); solo play runs the
 
 A system is a factory `(match) => hooks` listed in `shared/game/systems/index.js`; the full hook list is documented
 at the top of that file. Systems own their state, their message types and their data on the wire
-(`welcome.sys[id]`, `snap.sys[id]`). `systems/overtime.js` is the smallest example.
+(`welcome.sys[id]`, `snap.sys[id]`). `systems/overtime.js` is the smallest example. `systems/inventory.js` publishes `match.inventory` (crates, items,
+equip/pickup/drop, charges) for other systems and the AI.
 
 The client half is a factory `(game) => hooks` in `client/src/systems/index.js`: `onWelcome`, `onSnap`, `messages`,
 `frame`, `dispose`. It builds its own DOM under `#hud` and imports its own CSS.
