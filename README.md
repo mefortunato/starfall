@@ -20,6 +20,19 @@ npm start            # serves dist/ and the game server on one port
 
 Environment variables: `PORT` (default 3000) and `WORLD_SEED` (pick a new number for a new planet).
 
+## Races
+
+Pick a race on the login screen. Each has its own model, gait and movement profile; all four have the same total of attribute points.
+
+| Race | Focus | Look | Movement |
+|---|---|---|---|
+| Terran | Balanced | Baseline human colonist in field fatigues and a light plate carrier | Baseline |
+| Graven | Strength | Hunched, heavily muscled gene-forged giant in an industrial exo-frame | −8% speed, −12% jump, heavy rolling walk |
+| Lumen | Intelligence | Tall, gaunt researcher with an enlarged cranium, temple implants and a long coat | −3% speed, slow fall |
+| Kestrel | Agility | Wiry scout with gene-modded reverse-jointed legs and a respirator mask | +12% speed, +25% jump, springy sprint |
+
+Open `/models.html` to see all four side by side (buttons for idle/walk/run/jump; `?focus=graven&dist=4.5` for a close-up).
+
 ## Controls
 
 | Input | Action |
@@ -40,7 +53,10 @@ server/    index.js     HTTP + WebSocket server; players, snapshots, chat, movem
 client/    src/main.js  Renderer, input, local player, remote player interpolation, HUD/chat
            src/world.js Streams terrain chunks + crystals/spires/obelisks around the player
            src/sky.js   Dusk sky shader, stars, ringed gas giant
-           src/character.js Low-poly explorer model + procedural walk cycle
+           races.js     Race definitions: stats, speed/jump/gravity modifiers (client + server)
+           src/character.js Race models (smooth organic geometry built in code, merged per joint) on a shared joint rig + procedural gaits
+           src/racepicker.js Login-screen race cards, stat bars and turntable preview
+           src/models.js    Model viewer page (models.html)
 ```
 
 - **The world is never sent over the network.** The server sends one seed. Client and server run the same deterministic `Terrain` code, so every player sees identical hills, crystals and landmarks. The server uses the same heights to check movement.

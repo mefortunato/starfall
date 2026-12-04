@@ -6,6 +6,8 @@ import {
 import { World } from './world.js';
 import { createSky, HORIZON, SUN_DIR } from './sky.js';
 import { Character } from './character.js';
+import { getRace } from '../../shared/races.js';
+import { createRacePicker } from './racepicker.js';
 
 const INTERP_DELAY = 120; // ms: remote players are drawn slightly in the past, between two snapshots
 
@@ -18,6 +20,7 @@ const ui = {
   chatLog: $('chat-log'), chatInput: $('chat-input'),
 };
 ui.name.value = localStorage.getItem('starfall.name') || '';
+const picker = createRacePicker($('race-picker'), $('race-preview'), localStorage.getItem('starfall.race'));
 
 // ------------------------------------------------------------------ Renderer & scene
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -48,7 +51,7 @@ window.addEventListener('resize', () => {
 });
 
 // ------------------------------------------------------------------ Game state
-let terrain, world, myId = null, myName = '';
+let terrain, world, myId = null, myName = '', myRace = getRace();
 const me = {
   pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, onGround: true, anim: ANIM.IDLE,
   character: null,
@@ -66,7 +69,7 @@ function connect(name) {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   ws = new WebSocket(`${proto}://${location.host}/ws`);
   ui.status.textContent = 'Establishing uplink…';
-  ws.onopen = () => send({ t: 'join', name });
+  ws.onopen = () => send({ t: 'join', name, race: picker.race });
   ws.onerror = () => { ui.status.textContent = 'Could not reach the server.'; };
   ws.onclose = () => {
     if (myId !== null) addChat(null, 'Connection lost. Refresh to reconnect.', 'sys');
@@ -90,10 +93,12 @@ function connect(name) {
 function onWelcome(msg) {
   myId = msg.id;
   myName = msg.name;
+  myRace = getRace(msg.race);
+  picker.dispose();
   terrain = new Terrain(msg.seed);
   world = new World(scene, terrain);
   me.pos.fromArray(msg.spawn);
-  me.character = new Character(msg.color, null);
+  me.character = new Character(myRace.id, msg.color, null);
   scene.add(me.character.group);
   for (const p of msg.players) addRemote(p);
   world.warmUp(me.pos);
@@ -102,7 +107,7 @@ function onWelcome(msg) {
   const nameEl = document.createElement('span');
   nameEl.style.color = msg.color;
   nameEl.textContent = myName;
-  ui.who.append(nameEl, ` · world seed ${msg.seed}`);
+  ui.who.append(nameEl, ` · ${myRace.name} · world seed ${msg.seed}`);
   ui.login.hidden = true;
   ui.hud.hidden = false;
   addChat(null, `Planetfall confirmed. Welcome to K-7, ${myName}.`, 'sys');
@@ -116,7 +121,7 @@ function onWelcome(msg) {
 
 function addRemote(p) {
   if (p.id === myId || remotes.has(p.id)) return;
-  const character = new Character(p.color, p.name);
+  const character = new Character(p.race, p.color, p.name);
   const [x, y, z] = p.pos || [0, 0, 0];
   character.group.position.set(x, y, z);
   scene.add(character.group);
@@ -210,6 +215,7 @@ ui.form.addEventListener('submit', (e) => {
   e.preventDefault();
   const name = ui.name.value.trim();
   localStorage.setItem('starfall.name', name);
+  localStorage.setItem('starfall.race', picker.race);
   ui.form.querySelector('button').disabled = true;
   connect(name);
 });
@@ -232,15 +238,15 @@ function updateLocal(dt) {
   const ground = terrain.heightAt(me.pos.x, me.pos.z);
   const wading = ground < SEA_LEVEL - 0.6;
   const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
-  const speed = (sprint ? SPRINT_SPEED : WALK_SPEED) * (wading ? 0.55 : 1);
+  const speed = (sprint ? SPRINT_SPEED : WALK_SPEED) * myRace.speed * (wading ? 0.55 : 1);
 
   // Ease horizontal velocity towards the target; less control in the air.
   const k = 1 - Math.exp(-dt * (me.onGround ? 12 : 2.5));
   me.vel.x += (move.x * speed - me.vel.x) * k;
   me.vel.z += (move.z * speed - me.vel.z) * k;
 
-  if (me.onGround && keys.has('Space')) { me.vel.y = JUMP_VELOCITY; me.onGround = false; }
-  me.vel.y -= GRAVITY * dt;
+  if (me.onGround && keys.has('Space')) { me.vel.y = JUMP_VELOCITY * myRace.jump; me.onGround = false; }
+  me.vel.y -= GRAVITY * myRace.gravity * dt;
   me.pos.addScaledVector(me.vel, dt);
 
   const h = terrain.heightAt(me.pos.x, me.pos.z);
@@ -255,7 +261,7 @@ function updateLocal(dt) {
 
   if (moving) me.yaw = angleLerp(me.yaw, Math.atan2(move.x, move.z), 1 - Math.exp(-dt * 14));
   const hSpeed = Math.hypot(me.vel.x, me.vel.z);
-  me.anim = !me.onGround ? ANIM.AIR : hSpeed > WALK_SPEED + 1 ? ANIM.RUN : hSpeed > 0.5 ? ANIM.WALK : ANIM.IDLE;
+  me.anim = !me.onGround ? ANIM.AIR : hSpeed > WALK_SPEED * myRace.speed + 1 ? ANIM.RUN : hSpeed > 0.5 ? ANIM.WALK : ANIM.IDLE;
 
   me.character.group.position.copy(me.pos);
   me.character.group.rotation.y = me.yaw;
@@ -282,7 +288,7 @@ function updateRemotes(dt, now) {
 
 const camTarget = new THREE.Vector3();
 function updateCamera(dt) {
-  camTarget.set(me.pos.x, me.pos.y + 1.8, me.pos.z);
+  camTarget.set(me.pos.x, me.pos.y + me.character.height * 0.88, me.pos.z);
   const cp = Math.cos(cam.pitch);
   const desired = new THREE.Vector3(
     camTarget.x + Math.sin(cam.yaw) * cp * cam.dist,

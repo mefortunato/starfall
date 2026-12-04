@@ -7,6 +7,12 @@ export default defineConfig({
     outDir: path.resolve(import.meta.dirname, 'dist'),
     emptyOutDir: true,
     chunkSizeWarningLimit: 1000,
+    rollupOptions: {
+      input: {
+        main: path.resolve(import.meta.dirname, 'client/index.html'),
+        models: path.resolve(import.meta.dirname, 'client/models.html'), // race model viewer
+      },
+    },
   },
   server: {
     fs: { allow: [import.meta.dirname] }, // client imports ../shared
