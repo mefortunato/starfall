@@ -11,6 +11,8 @@ shared/                 Runs on both server and client
   races.js, constants.js  Race stats; tick rate, speeds, limits
   game/
     data.js             Rule numbers: MATCH, TEAMS, STRUCTURES, POWERS, WEAPONS, PROJECTILES
+    items.js, items-data.js  Item catalog, seeded rolls, gear rating, statsFor/itemEffects/moduleEffects (pure)
+    stats.js            Soldier stats object (multipliers) read by physics, arsenal and damage
     map.js              generateMap(seed): bases, flux wells, flats; mapTerrain(map)
     rules.js            Tech, territory, placement (canPlace), shields
     match.js            Match: the authoritative simulation (players, combat, structures, economy, snapshots)
