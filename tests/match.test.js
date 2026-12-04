@@ -240,3 +240,114 @@ test('hooks powerCost, powerCast and onPower shape commander powers', () => {
   assert.equal(me.hp, 17, 'the cast heal amount is used');
   assert.equal(powers[1][1], 'surge');
 });
+
+test('hook onFire sees every shot by people and bots', () => {
+  const fired = [];
+  const { m } = hookMatch({ onFire(p, w) { fired.push([p.id, w]); } });
+  const foe = [...m.players.values()].find((p) => p.team === 1);
+  m.spawn(foe);
+  const o = [foe.pos.x, foe.pos.y + 1.5, foe.pos.z];
+  assert.equal(m.fire(foe, o, [[1, 0, 0]]), true);
+  assert.deepEqual(fired, [[foe.id, foe.arsenal.cur]]);
+  m.fire(foe, o, [[1, 0, 0]]); // too soon: no shot, no hook
+  assert.equal(fired.length, 1);
+});
+
+// A finished sentry of team 0 and a spawned team-1 soldier 8 m away from it.
+function turretScene(probe) {
+  const { m, c } = hookMatch(probe);
+  const at = spotFor(m, 'sentry');
+  const s = m.addStructure(0, 'sentry', at.x, at.z, 0, 1);
+  const foe = [...m.players.values()].find((p) => p.team === 1);
+  m.spawn(foe);
+  foe.pos.x = s.x + 8; foe.pos.z = s.z; foe.pos.y = m.terrain.heightAt(foe.pos.x, foe.pos.z);
+  foe.spawnedAt = -99;
+  return { m, c, s, foe };
+}
+const aimTurret = (m, s) => { s.think = 0; s.cool = 0; m.updateTurret(s, STRUCTURES.sentry.turret, 0.05); };
+
+test('hook turretActive stops a turret from targeting and firing', () => {
+  let active = false;
+  const { m, s, foe } = turretScene({ turretActive: (ok, st) => (st === s ? active : ok) });
+  aimTurret(m, s);
+  assert.equal(s.target, null);
+  assert.equal(foe.hp, foe.maxHp);
+  active = true;
+  aimTurret(m, s);
+  assert.equal(s.target, foe.id);
+});
+
+test('hook turretTargets filters and reorders turret candidates', () => {
+  let mode = 'none';
+  const { m, s, foe } = turretScene({
+    turretTargets(list, st) {
+      assert.equal(st, s);
+      return mode === 'none' ? [] : list;
+    },
+  });
+  aimTurret(m, s);
+  assert.equal(s.target, null, 'filtered out');
+  mode = 'all';
+  aimTurret(m, s);
+  assert.equal(s.target, foe.id);
+});
+
+test('entities: turrets target them, shots and blasts damage them, colliders block shots', () => {
+  const { m, s, foe } = turretScene({ turretTargets: (list) => list.map((c) => ({ ...c, score: c.q.entity ? -1 : c.score })) });
+  const hits = [];
+  const x = s.x - 8, z = s.z;
+  const decoy = m.addEntity({
+    id: 'x1', entity: true, team: 1, pos: { x, y: m.terrain.heightAt(x, z), z }, vel: { x: 0, y: 0, z: 0 },
+    radius: 0.5, height: 1.8, targetable: true, damage: (dmg, by, w) => hits.push([dmg, by?.id ?? null, w]),
+  });
+  assert.equal(m.entities.get('x1'), decoy);
+  assert.equal(decoy.alive, true);
+  aimTurret(m, s);
+  assert.equal(s.target, 'x1', 'the turret prefers the entity');
+  assert.equal(m.targetById('x1'), decoy);
+  for (let i = 0; i < 20 && !hits.length; i++) aimTurret(m, s);
+  assert.ok(hits.length > 0, 'the sentry shot the entity');
+
+  // A soldier's shot hits it; same-team shots pass through.
+  hits.length = 0;
+  const me = [...m.players.values()].find((p) => p.team === 0 && p.role === 'soldier');
+  m.spawn(me);
+  me.pos.x = x - 10; me.pos.z = z; me.pos.y = m.terrain.heightAt(me.pos.x, me.pos.z);
+  const o = [me.pos.x, decoy.pos.y + 1, z];
+  assert.equal(m.trace(o, [1, 0, 0], 50, 0, me.id).entity, decoy);
+  assert.equal(m.trace(o, [1, 0, 0], 50, 1, me.id).entity, null, 'its own team skips it');
+  m.damageEntity(decoy, 10, foe);
+  assert.equal(hits.length, 0, 'no damage from its own team');
+
+  // Blasts damage it, crediting the owner.
+  m.blast([x, decoy.pos.y + 0.5, z], { dmg: 50, splash: 4, structMul: 1 }, { team: 0, owner: me, weapon: 'mine' });
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0][1], me.id);
+  assert.equal(hits[0][2], 'mine');
+
+  // An entity's colliders block shots and report the entity.
+  const wall = m.addEntity({ id: 'x2', team: 1, pos: { x: x - 5, y: decoy.pos.y, z }, vel: { x: 0, y: 0, z: 0 }, structure: true });
+  const col = m.colliders.add({ kind: 'box', x: x - 5, z, yaw: 0, hx: 0.3, hz: 2, y0: decoy.pos.y - 1, top: decoy.pos.y + 3, owner: 'x2' });
+  const h2 = m.trace(o, [1, 0, 0], 50, 0, me.id);
+  assert.equal(h2.entity, wall);
+  assert.ok(h2.t < 5.5);
+  m.colliders.remove(col);
+  m.removeEntity(decoy);
+  assert.equal(decoy.alive, false);
+  assert.equal(m.targetById('x1'), null);
+});
+
+test('blast credits kills to its owner and weapon', () => {
+  const { m, foe } = turretScene({});
+  const me = [...m.players.values()].find((p) => p.team === 0 && p.role === 'soldier');
+  m.spawn(me);
+  foe.hp = 5;
+  const dies = [];
+  const c = m.addClient((msg) => { if (msg.t === 'die') dies.push(msg); });
+  c.player = me;
+  m.blast([foe.pos.x, foe.pos.y + 0.5, foe.pos.z], { dmg: 90, splash: 4, structMul: 1 }, { team: 0, owner: me, weapon: 'mine' });
+  assert.equal(foe.alive, false);
+  assert.equal(me.kills, 1);
+  assert.equal(dies[0].by, me.id);
+  assert.equal(dies[0].w, 'mine');
+});
