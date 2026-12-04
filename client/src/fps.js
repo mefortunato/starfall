@@ -8,6 +8,7 @@ import {
   makeArsenal, canFire, consume, startReload, selectWeapon, shotDirections, update as updateArsenal,
 } from '../../shared/game/arsenal.js';
 import { moveBody, raceBody } from '../../shared/game/physics.js';
+import { NEUTRAL_STATS } from '../../shared/game/stats.js';
 import { ViewModel } from './viewmodel.js';
 import { sfx } from './sfx.js';
 
@@ -36,6 +37,9 @@ export class Soldier {
 
   get now() { return performance.now() / 1000; }
 
+  /** The local player's stats, as the match last sent them (client/src/systems/stats.js). */
+  get stats() { return this.g.stats || NEUTRAL_STATS; }
+
   spawn(pos, yaw, items) {
     this.pos.fromArray(pos);
     this.vel.set(0, 0, 0);
@@ -46,7 +50,7 @@ export class Soldier {
       primary: items.find((i) => PRIMARIES.includes(i)) || null,
       mender: items.includes('mender'), grenades: items.includes('grenade'),
     };
-    this.arsenal = makeArsenal(loadout);
+    this.arsenal = makeArsenal(loadout, this.stats);
     this.viewModel.set(this.arsenal.cur);
   }
 
@@ -111,8 +115,9 @@ export class Soldier {
     if (l > 0) { wx /= l; wz /= l; }
     const sprint = !typing && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && !g.mouse.left;
     const jump = !typing && keys.has('Space');
-    this.speed = moveBody(this, wx, wz, sprint, jump, dt, g.race, g.terrain, g.colliders, this.body, g.map.radius);
-    this.anim = !this.onGround ? ANIM.AIR : this.speed > WALK_SPEED * g.race.speed + 1 ? ANIM.RUN : this.speed > 0.5 ? ANIM.WALK : ANIM.IDLE;
+    const stats = this.stats;
+    this.speed = moveBody(this, wx, wz, sprint, jump, dt, g.race, g.terrain, g.colliders, this.body, g.map.radius, stats);
+    this.anim = !this.onGround ? ANIM.AIR : this.speed > WALK_SPEED * g.race.speed * stats.speed + 1 ? ANIM.RUN : this.speed > 0.5 ? ANIM.WALK : ANIM.IDLE;
 
     updateArsenal(this.arsenal, this.now);
     if (g.mouse.left && g.locked) {
@@ -141,7 +146,7 @@ export class Soldier {
     this.firedThisPress = true;
     const eye = this.eye(new THREE.Vector3());
     const dir = this.aimDir(eye);
-    let spread = g.race.id === 'terran' ? 0.75 : 1;
+    let spread = (g.race.id === 'terran' ? 0.75 : 1) * this.stats.spread;
     if (!this.onGround) spread *= 2; else if (this.speed > 9) spread *= 1.8; else if (this.speed > 1) spread *= 1.3;
     const dirs = shotDirections(id, [dir.x, dir.y, dir.z], Math.random, spread);
     const o = [+eye.x.toFixed(3), +eye.y.toFixed(3), +eye.z.toFixed(3)];
