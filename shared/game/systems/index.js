@@ -31,5 +31,6 @@
 
 import inventory from './inventory.js';
 import overtime from './overtime.js';
+import loot from './loot.js';
 
-export const SYSTEMS = [inventory, overtime];
+export const SYSTEMS = [inventory, loot, overtime];
