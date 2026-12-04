@@ -19,6 +19,20 @@
 //                                             // dmgPlayers, dmgStructures, dmgTaken, spread, regen, heal.
 //                                             // Read on spawn; call match.refreshStats(p) when what
 //                                             // you return for p changes (e.g. after equipping).
+//       // Economy, structures and powers (reduce-style: return the new value; commander modules use them):
+//       structureCost(cost, team, type) { return cost; },   // flux to build; read via match.structureCost(team, type)
+//       buildTime(seconds, team, type) { return seconds; }, // fixed at placement as s.buildTime
+//       structureMaxHp(hp, team, type) { return hp; },      // fixed at placement as s.maxHp
+//       demolishRefund(refund, s) { return refund; },      // flux back when the commander demolishes s
+//       teamIncome(amount, team, s) { return amount; },    // flux s (stronghold/extractor) earns this tick
+//       turretRange(range, s) { return range; },           // targeting and firing; read via match.turretRange(s)
+//       powerCost(cost, team, kind) { return cost; },      // power flux cost; read via match.powerCost(team, kind)
+//       powerCast(cast, team) { return cast; },            // reshape a power before it resolves. cast =
+//                                             // { kind, x, z, cooldown, strikes?, radius?, heal?, repair? }:
+//                                             // strike: strikes = [{ x, z, delay, scale, radius }] (scale
+//                                             //   multiplies damage; one entry at x, z by default);
+//                                             // surge: radius, heal (soldiers), repair (structures).
+//       onPower(team, kind, x, z) {},         // after a power was cast (a strike's hits land later)
 //       messages: { mytype(p, msg, client) {} }, // client → match messages this system owns
 //       welcome(p) { return data; },          // sent once on join as welcome.sys[id]
 //       snapshot(p) { return data; },         // per client, every tick, as snap.sys[id] (omit if undefined)

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
 import { generateMap } from '../shared/game/map.js';
 import { canPlace } from '../shared/game/rules.js';
-import { MATCH } from '../shared/game/data.js';
+import { MATCH, STRUCTURES } from '../shared/game/data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
 
 const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) m.tick(0.05); };
@@ -104,4 +104,139 @@ test('match settings default and merge', () => {
   assert.deepEqual(new Match({ seed: 1, soldiers: 0 }).settings, { sandbox: false, gearBudget: 0 });
   const m = new Match({ seed: 1, soldiers: 0, settings: { gearBudget: 500, extra: 1 } });
   assert.deepEqual(m.settings, { sandbox: false, gearBudget: 500, extra: 1 });
+});
+
+// ---- reduce hooks for economy, structures and powers (used by commander modules)
+
+// A match whose team 0 is led by a person (so its AI commander spends nothing), with a probe system.
+function hookMatch(probe, seed = 5) {
+  const m = new Match({ seed, soldiers: 1, systems: [() => ({ id: 'probe', ...probe })] });
+  const c = m.addClient(() => {});
+  m.message(c, { t: 'join', name: 'Cmd', team: 0, role: 'commander' });
+  return { m, c };
+}
+// First valid spot for `type` near team 0's base.
+function spotFor(m, type) {
+  const b = m.map.bases[0];
+  for (let r = 20; r < 70; r += 4) for (let a = 0; a < 6.28; a += 0.4) {
+    const res = canPlace({ ...m.placementContext(0), flux: 1e9 }, 0, type, b.x + Math.sin(a) * r, b.z + Math.cos(a) * r, 0);
+    if (res.ok) return res;
+  }
+  throw new Error(`no spot for ${type}`);
+}
+
+test('no hook systems: costs, hp, build time and range are the data values', () => {
+  const { m } = hookMatch({});
+  assert.equal(m.structureCost(0, 'sentry'), 90);
+  assert.equal(m.powerCost(0, 'strike'), 350);
+  const at = spotFor(m, 'sentry');
+  m.teams[0].flux = 1000;
+  const s = m.build(0, 'sentry', at.x, at.z, 0);
+  assert.equal(m.teams[0].flux, 910);
+  assert.equal(s.maxHp, 650);
+  assert.equal(s.buildTime, 12);
+  assert.equal(m.turretRange(s), 40);
+});
+
+test('hooks structureCost, buildTime, structureMaxHp change building', () => {
+  const calls = [];
+  const { m } = hookMatch({
+    structureCost(cost, team, type) { calls.push(['cost', team, type]); return cost * 2; },
+    buildTime(t, team, type) { calls.push(['time', team, type]); return t / 4; },
+    structureMaxHp(hp, team, type) { calls.push(['hp', team, type]); return hp + 100; },
+  });
+  assert.equal(m.structureCost(0, 'sentry'), 180);
+  const at = spotFor(m, 'sentry');
+  m.teams[0].flux = 150; // enough for the data cost, not the hooked one
+  assert.equal(m.build(0, 'sentry', at.x, at.z, 0), 'Not enough flux');
+  m.teams[0].flux = 200;
+  const s = m.build(0, 'sentry', at.x, at.z, 0);
+  assert.equal(typeof s, 'object');
+  assert.equal(m.teams[0].flux, 20);
+  assert.equal(s.maxHp, 750);
+  assert.equal(s.buildTime, 3);
+  assert.deepEqual(calls.filter((c) => c[0] !== 'cost').map((c) => c.join()), ['hp,0,sentry', 'time,0,sentry']);
+  run(m, 3.2);
+  assert.equal(s.progress, 1, 'built in a quarter of the time');
+  assert.ok(s.hp > 650, 'built up to the hooked max hp');
+});
+
+test('a cheaper structureCost lets a team build below the data cost', () => {
+  const { m } = hookMatch({ structureCost: (cost) => cost / 2 });
+  const at = spotFor(m, 'sentry');
+  m.teams[0].flux = 50;
+  assert.equal(typeof m.build(0, 'sentry', at.x, at.z, 0), 'object');
+  assert.equal(m.teams[0].flux, 5);
+});
+
+test('hook demolishRefund changes the refund', () => {
+  let seen = null;
+  const { m, c } = hookMatch({ demolishRefund(refund, s) { seen = s; return refund + 1000; } });
+  const at = spotFor(m, 'sentry');
+  const s = m.addStructure(0, 'sentry', at.x, at.z, 0, 1);
+  m.teams[0].flux = 0;
+  m.message(c, { t: 'demolish', id: s.id });
+  assert.equal(seen, s);
+  assert.ok(Math.abs(m.teams[0].flux - (45 + 1000)) < 1e-6);
+});
+
+test('hook teamIncome changes per-structure income', () => {
+  const seen = new Set();
+  const { m } = hookMatch({ teamIncome(amount, team, s) { seen.add(`${team}:${s.type}`); return team === 0 ? amount * 3 : 0; } });
+  m.teams[0].flux = 0; m.teams[1].flux = 0;
+  m.tick(0.05);
+  assert.ok(Math.abs(m.teams[0].flux - 3 * MATCH.strongholdIncome * 0.05) < 1e-9);
+  assert.equal(m.teams[1].flux, 0);
+  assert.ok(seen.has('0:stronghold') && seen.has('1:stronghold'));
+});
+
+test('hook turretRange limits turret targeting', () => {
+  for (const [range, expect] of [[undefined, true], [1, false]]) {
+    const { m } = hookMatch(range ? { turretRange: () => range } : {});
+    const at = spotFor(m, 'sentry');
+    const s = m.addStructure(0, 'sentry', at.x, at.z, 0, 1);
+    const foe = [...m.players.values()].find((p) => p.team === 1);
+    m.spawn(foe);
+    foe.pos.x = s.x + 8; foe.pos.z = s.z; foe.pos.y = m.terrain.heightAt(foe.pos.x, foe.pos.z);
+    s.think = 0;
+    m.updateTurret(s, STRUCTURES.sentry.turret, 0.05);
+    assert.equal(s.target === foe.id, expect, `range ${range}`);
+  }
+});
+
+test('hooks powerCost, powerCast and onPower shape commander powers', () => {
+  const powers = [];
+  const { m } = hookMatch({
+    powerCost: (cost, team, kind) => (kind === 'strike' ? cost * 2 : cost),
+    powerCast(cast) {
+      if (cast.kind === 'strike') {
+        cast.strikes = [-6, 6].map((dx) => ({ x: cast.x + dx, z: cast.z, delay: 1, scale: 0.5, radius: 5 }));
+        cast.cooldown = 1;
+      }
+      if (cast.kind === 'surge') cast.heal = 7;
+      return cast;
+    },
+    onPower(team, kind, x, z) { powers.push([team, kind, x, z]); },
+  });
+  const e = m.map.bases[1];
+  m.teams[0].flux = 600;
+  assert.equal(m.usePower(0, 'strike', e.x, e.z), 'Not enough flux');
+  m.teams[0].flux = 700;
+  assert.equal(m.usePower(0, 'strike', e.x, e.z), true);
+  assert.equal(m.teams[0].flux, 0);
+  assert.deepEqual(m.strikes.map((k) => [k.x - e.x, k.scale, k.radius]), [[-6, 0.5, 5], [6, 0.5, 5]]);
+  assert.ok(Math.abs(m.teams[0].cooldowns.strike - m.time - 1) < 1e-9);
+  assert.deepEqual(powers[0], [0, 'strike', e.x, e.z]);
+  const sh = m.teams[1].stronghold, before = sh.hp;
+  run(m, 1.1);
+  assert.equal(m.strikes.length, 0);
+  assert.ok(before - sh.hp > 0, 'the split strikes hit');
+
+  const me = [...m.players.values()].find((p) => p.team === 0 && p.role === 'soldier');
+  m.spawn(me);
+  me.hp = 10;
+  m.teams[0].flux = 1000;
+  assert.equal(m.usePower(0, 'surge', me.pos.x, me.pos.z), true);
+  assert.equal(me.hp, 17, 'the cast heal amount is used');
+  assert.equal(powers[1][1], 'surge');
 });
