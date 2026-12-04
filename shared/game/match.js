@@ -36,10 +36,12 @@ export class Match {
    * seed: map seed. soldiers: soldiers per team (bots fill empty slots).
    * skill: bot skill 0..1. log: optional logger. systems: mechanics to plug in (default: all,
    * see systems/index.js). onEnd(over): called once when the match ends (the server uses it
-   * to persist results; solo play passes nothing).
+   * to persist results; solo play passes nothing). settings: match options systems read
+   * (sandbox: solo gear sandbox; gearBudget: gear budget for loot, 0 = none).
    */
-  constructor({ seed, soldiers = MATCH.soldiers, skill = 0.5, log = () => {}, systems = SYSTEMS, onEnd = null } = {}) {
+  constructor({ seed, soldiers = MATCH.soldiers, skill = 0.5, log = () => {}, systems = SYSTEMS, onEnd = null, settings = {} } = {}) {
     this.seed = seed >>> 0;
+    this.settings = { sandbox: false, gearBudget: 0, ...settings };
     this.soldiers = soldiers;
     this.skill = skill;
     this.log = log;
