@@ -41,6 +41,7 @@ Status: **design**. Nothing here is implemented yet. Numbers are starting points
 | Base item strength by tier? | A base's upside scales with tier strength; its drawback stays fixed (§3.2). |
 | Gear budget for commanders? | Soldier gear and modules are each checked against the full budget (§5: "commanders get the same budget for modules"). |
 | Picking up your own brought item? | It becomes *found*: once dropped, it is loot like any other. |
+| Can soldiers find commander modules? | Yes. Any player can carry and equip modules (module slots can be changed any time); they apply while that player holds the commander seat. |
 
 ## 3. Items
 
