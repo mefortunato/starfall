@@ -20,8 +20,9 @@ import { generateMap, mapTerrain } from './map.js';
 import { canPlace, teamTech, structureGround, shielded } from './rules.js';
 import { NavGrid } from './nav.js';
 import {
-  makeArsenal, canFire, consume, startReload, selectWeapon, stepProjectile, update as updateArsenal,
+  makeArsenal, canFire, consume, startReload, selectWeapon, stepProjectile, update as updateArsenal, setArsenalStats,
 } from './arsenal.js';
+import { baseStats, sameStats } from './stats.js';
 import { moveBody, raceBody } from './physics.js';
 import { Bot, BOT_NAMES } from './bots.js';
 import { terrainHit, rayCylinder } from './ray.js';
@@ -103,6 +104,24 @@ export class Match {
       if (d !== undefined) (out ??= {})[s.id] = d;
     }
     return out;
+  }
+
+  /** p's combined stats (see stats.js), as last computed by refreshStats; neutral until then. */
+  statsOf(p) {
+    return p.stats ??= baseStats();
+  }
+
+  /**
+   * Recomputes p's stats through the systems' playerStats hooks. Called on spawn; systems call
+   * it after changing what modifies a soldier (equipping an item...). Tells p's client when they change.
+   */
+  refreshStats(p) {
+    const stats = this.reduce('playerStats', baseStats(), p);
+    const changed = !sameStats(stats, p.stats);
+    p.stats = stats;
+    if (p.arsenal) setArsenalStats(p.arsenal, stats);
+    if (changed) p.client?.send({ t: 'stats', s: { ...stats } });
+    return stats;
   }
 
   // ================================================================ clients
@@ -306,14 +325,15 @@ export class Match {
       if (!this.colliders.pointBlocked(x, y + 1, z) && !this.colliders.pointBlocked(x, y + 0.2, z)) break;
     }
     const race = getRace(p.race);
+    const stats = this.refreshStats(p);
     p.alive = true;
-    p.hp = p.maxHp = race.hp;
+    p.hp = p.maxHp = race.hp + stats.maxHp;
     p.pos = { x, y: this.terrain.heightAt(x, z) + 0.2, z };
     p.vel = { x: 0, y: 0, z: 0 };
     p.onGround = true;
     p.yaw = this.map.bases[p.team].facing + Math.PI; // the camera's yaw: forward is (-sin, -cos)
     p.pitch = 0;
-    p.arsenal = makeArsenal(want);
+    p.arsenal = makeArsenal(want, stats);
     p.damagers.clear();
     p.lastUpdate = this.time;
     p.spawnedAt = this.time;
@@ -331,7 +351,7 @@ export class Match {
     let [x, y, z] = msg.p.map(Number);
     if (![x, y, z].every(Number.isFinite)) return;
     const dx = x - p.pos.x, dz = z - p.pos.z;
-    const allowed = MAX_SPEED * getRace(p.race).speed * dt * 1.6 + 2;
+    const allowed = MAX_SPEED * getRace(p.race).speed * this.statsOf(p).speed * dt * 1.6 + 2;
     const ground = this.terrain.heightAt(x, z);
     if (Math.hypot(dx, dz) > allowed || y > ground + 60 || Math.hypot(x, z) > this.map.radius - 30) {
       p.client?.send({ t: 'correct', p: [p.pos.x, p.pos.y, p.pos.z] });
@@ -394,7 +414,7 @@ export class Match {
     let to = null;
     if (hit.player && hit.player.team === p.team && hit.player.hp < hit.player.maxHp) {
       const q = hit.player;
-      q.hp = Math.min(q.maxHp, q.hp + w.heal / w.rate * boost);
+      q.hp = Math.min(q.maxHp, q.hp + w.heal / w.rate * boost * this.statsOf(p).heal);
       p.credits = Math.min(MATCH.maxCredits, p.credits + 0.6);
       to = hit.end;
     } else if (hit.structure && hit.structure.team === p.team) {
@@ -459,6 +479,8 @@ export class Match {
   damagePlayer(v, dmg, attacker, weapon, structure = null) {
     if (!v.alive || this.over) return;
     if (this.time - (v.spawnedAt || 0) < 1.5) dmg *= 0.25; // brief spawn protection
+    if (attacker && attacker !== v) dmg *= this.statsOf(attacker).dmgPlayers;
+    dmg *= this.statsOf(v).dmgTaken;
     dmg = this.reduce('modifyPlayerDamage', dmg, v, attacker, weapon, structure);
     v.hp -= dmg;
     v.lastHurt = this.time;
@@ -503,6 +525,7 @@ export class Match {
   damageStructure(s, dmg, attacker) {
     if (s.hp <= 0 || this.over) return;
     if (shielded(this.structures.values(), s)) dmg *= 0.5;
+    if (attacker) dmg *= this.statsOf(attacker).dmgStructures;
     dmg = this.reduce('modifyStructureDamage', dmg, s, attacker);
     s.hp -= dmg;
     s.lastHit = this.time;
@@ -818,11 +841,12 @@ export class Match {
       }
       p.credits = Math.min(MATCH.maxCredits, p.credits + MATCH.creditsPerSecond * dt);
       const race = getRace(p.race);
-      if (race.regen && this.time - (p.lastHurt || 0) > 2) p.hp = Math.min(p.maxHp, p.hp + race.regen * dt);
+      const stats = this.statsOf(p);
+      if (race.regen && this.time - (p.lastHurt || 0) > 2) p.hp = Math.min(p.maxHp, p.hp + race.regen * stats.regen * dt);
       updateArsenal(p.arsenal, this.time);
       if (p.bot) {
         p.bot.update(dt);
-        const speed = moveBody(p, p.bot.wish.x, p.bot.wish.z, p.bot.sprint, p.bot.jump, dt, race, this.terrain, this.colliders, raceBody(race), this.map.radius);
+        const speed = moveBody(p, p.bot.wish.x, p.bot.wish.z, p.bot.sprint, p.bot.jump, dt, race, this.terrain, this.colliders, raceBody(race), this.map.radius, stats);
         p.anim = !p.onGround ? ANIM.AIR : speed > 9 ? ANIM.RUN : speed > 0.5 ? ANIM.WALK : ANIM.IDLE;
       }
       // Anyone who falls into a hole in the world (shouldn't happen) is put back on the ground.

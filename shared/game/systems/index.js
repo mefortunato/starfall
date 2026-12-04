@@ -14,6 +14,11 @@
 //       onFinish(over) {},                    // the match ended; over = { winner, time, stats }
 //       modifyPlayerDamage(dmg, victim, attacker, weapon, structure) { return dmg; },
 //       modifyStructureDamage(dmg, s, attacker) { return dmg; },
+//       playerStats(stats, p) { return stats; }, // change a soldier's stats (see ../stats.js):
+//                                             // speed, jump, fireRate, reload, magazine, maxHp (added),
+//                                             // dmgPlayers, dmgStructures, dmgTaken, spread, regen, heal.
+//                                             // Read on spawn; call match.refreshStats(p) when what
+//                                             // you return for p changes (e.g. after equipping).
 //       messages: { mytype(p, msg, client) {} }, // client → match messages this system owns
 //       welcome(p) { return data; },          // sent once on join as welcome.sys[id]
 //       snapshot(p) { return data; },         // per client, every tick, as snap.sys[id] (omit if undefined)
