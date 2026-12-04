@@ -81,6 +81,12 @@ take the empty commander seat.
 (Shift keeps placing) · right-click to order the team to attack, defend or move there · Z/X powers · C clear order ·
 Space back to base · click a building to inspect or demolish it · "Leave the chair" to fight.
 
+**Sandbox Armory (solo):** on the title screen, open **Armory** to practise with any gear. Pick a gear budget
+(Fresh 0 · Skirmish 8 · Veteran 24 · Unlimited), then fill your soldier slots (armor, two implants, two weapon mods, a
+program, a utility) and your four commander module slots with any item at any tier, choosing its traits and their rolls.
+Soldier gear and modules each get the full budget. Presets fill everything in one click. The loadout is remembered and
+used when you press **Solo vs AI**; it is never used online and nothing from a solo match carries over.
+
 **Graphics:** the title screen has a Low / Medium / High selector, chosen automatically on first run and saved once
 you pick one; everything applies at once except anti-aliasing, which needs a reload. F3 shows frame rate and frame time.
 
