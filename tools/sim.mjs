@@ -3,6 +3,7 @@
 // the match has no winner. Use it to check balance and catch regressions after changing rules.
 //
 //   node tools/sim.mjs [--seed 7] [--minutes 35] [--soldiers 5] [--skill 0.5] [--quiet] [--expect-end]
+//                      [--budget N] [--sandbox]   (match settings: gear budget, sandbox mode)
 
 import { Match } from '../shared/game/match.js';
 
@@ -11,8 +12,9 @@ const opt = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 
 const flag = (name) => args.includes(`--${name}`);
 const seed = opt('seed', 7), minutes = opt('minutes', 35), soldiers = opt('soldiers', 5), skill = opt('skill', 0.5);
 const quiet = flag('quiet');
+const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox') };
 
-const m = new Match({ seed, soldiers, skill, log: quiet ? () => {} : (s) => console.log(`  [match] ${s}`) });
+const m = new Match({ seed, soldiers, skill, settings, log: quiet ? () => {} : (s) => console.log(`  [match] ${s}`) });
 const counts = {};
 const client = m.addClient((msg) => { counts[msg.t] = (counts[msg.t] || 0) + 1; });
 client.player = { team: 0, id: -1 }; // a spectator: receives team-0 messages and snapshots

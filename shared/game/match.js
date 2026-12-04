@@ -36,10 +36,12 @@ export class Match {
    * seed: map seed. soldiers: soldiers per team (bots fill empty slots).
    * skill: bot skill 0..1. log: optional logger. systems: mechanics to plug in (default: all,
    * see systems/index.js). onEnd(over): called once when the match ends (the server uses it
-   * to persist results; solo play passes nothing).
+   * to persist results; solo play passes nothing). settings: match options systems read
+   * (sandbox: solo gear sandbox; gearBudget: gear budget for loot, 0 = none).
    */
-  constructor({ seed, soldiers = MATCH.soldiers, skill = 0.5, log = () => {}, systems = SYSTEMS, onEnd = null } = {}) {
+  constructor({ seed, soldiers = MATCH.soldiers, skill = 0.5, log = () => {}, systems = SYSTEMS, onEnd = null, settings = {} } = {}) {
     this.seed = seed >>> 0;
+    this.settings = { sandbox: false, gearBudget: 0, ...settings };
     this.soldiers = soldiers;
     this.skill = skill;
     this.log = log;
@@ -123,6 +125,15 @@ export class Match {
     if (changed) p.client?.send({ t: 'stats', s: { ...stats } });
     return stats;
   }
+
+  /** Flux cost of a structure type for a team, after the structureCost hooks. */
+  structureCost(team, type) { return this.reduce('structureCost', STRUCTURES[type].cost, team, type); }
+
+  /** Flux cost of a commander power for a team, after the powerCost hooks. */
+  powerCost(team, kind) { return this.reduce('powerCost', POWERS[kind].cost, team, kind); }
+
+  /** A turret's range, after the turretRange hooks. */
+  turretRange(s) { return this.reduce('turretRange', STRUCTURES[s.type].turret.range, s); }
 
   // ================================================================ clients
 
@@ -418,16 +429,16 @@ export class Match {
       p.credits = Math.min(MATCH.maxCredits, p.credits + 0.6);
       to = hit.end;
     } else if (hit.structure && hit.structure.team === p.team) {
-      const s = hit.structure, def = STRUCTURES[s.type];
+      const s = hit.structure;
       const amount = w.repair / w.rate * boost;
       if (s.progress < 1) {
         // Speeds construction: the mender's repair rate counts as building work.
-        const add = amount / def.hp;
+        const add = amount / s.maxHp;
         s.progress = Math.min(1, s.progress + add);
-        s.hp = Math.min(def.hp, s.hp + def.hp * 0.9 * add);
+        s.hp = Math.min(s.maxHp, s.hp + s.maxHp * 0.9 * add);
         if (s.progress >= 1) this.completeStructure(s);
-      } else if (s.hp < def.hp) {
-        s.hp = Math.min(def.hp, s.hp + amount);
+      } else if (s.hp < s.maxHp) {
+        s.hp = Math.min(s.maxHp, s.hp + amount);
       } else return;
       this.dirty.add(s.id);
       p.credits = Math.min(MATCH.maxCredits, p.credits + 0.4);
@@ -615,9 +626,12 @@ export class Match {
   addStructure(team, type, x, z, rot, progress = 0, well = null) {
     const def = STRUCTURES[type];
     const y = structureGround(this.terrain, type, x, z, rot);
+    // Max hp and build time are fixed at placement (systems may change them, e.g. commander modules).
+    const maxHp = this.reduce('structureMaxHp', def.hp, team, type);
+    const buildTime = this.reduce('buildTime', def.time, team, type);
     const s = {
-      id: this.nextSid++, team, type, x, y, z, rot, well,
-      hp: progress >= 1 ? def.hp : def.hp * 0.1, progress, solids: [], cool: 0, target: null, lastHit: -99,
+      id: this.nextSid++, team, type, x, y, z, rot, well, maxHp, buildTime,
+      hp: progress >= 1 ? maxHp : maxHp * 0.1, progress, solids: [], cool: 0, target: null, lastHit: -99,
     };
     for (const c of structureSolids(type, x, y, z, rot, s.id)) s.solids.push(this.colliders.add(c));
     this.structures.set(s.id, s);
@@ -639,7 +653,7 @@ export class Match {
 
   completeStructure(s) {
     s.progress = 1;
-    s.hp = Math.max(s.hp, STRUCTURES[s.type].hp * 0.999);
+    s.hp = Math.max(s.hp, s.maxHp * 0.999);
     this.dirty.add(s.id);
     this.refreshTech(s.team);
     this.toTeam(s.team, { t: 'note', m: `${structureName(s.type, s.team)} complete.` });
@@ -675,9 +689,12 @@ export class Match {
   /** Builds for a team (commander or AI). Returns the structure or an error string. */
   build(team, type, x, z, rot) {
     if (this.over) return 'The match is over';
-    const res = canPlace(this.placementContext(team), team, type, x, z, rot);
+    const ctx = this.placementContext(team), cost = STRUCTURES[type] ? this.structureCost(team, type) : 0;
+    // canPlace checks flux against the base cost: shift the flux it sees when a system changed the cost.
+    if (STRUCTURES[type] && cost !== STRUCTURES[type].cost) ctx.flux += STRUCTURES[type].cost - cost;
+    const res = canPlace(ctx, team, type, x, z, rot);
     if (!res.ok) return res.reason;
-    this.teams[team].flux -= STRUCTURES[type].cost;
+    this.teams[team].flux -= cost;
     this.teams[team].built++;
     return this.addStructure(team, type, res.x, res.z, res.rot, 0, res.well);
   }
@@ -691,8 +708,8 @@ export class Match {
   onDemolish(p, msg) {
     const s = this.structures.get(Number(msg.id));
     if (p.role !== 'commander' || !s || s.team !== p.team || s.type === 'stronghold') return;
-    const refund = STRUCTURES[s.type].cost * (s.progress >= 1 ? 0.5 : 0.8) * Math.max(0, s.hp / STRUCTURES[s.type].hp);
-    this.teams[p.team].flux += refund;
+    const refund = STRUCTURES[s.type].cost * (s.progress >= 1 ? 0.5 : 0.8) * Math.max(0, s.hp / s.maxHp);
+    this.teams[p.team].flux += this.reduce('demolishRefund', refund, s);
     this.destroyStructure(s, null);
   }
 
@@ -717,22 +734,36 @@ export class Match {
     const def = POWERS[kind], t = this.teams[team];
     if (!def || !Number.isFinite(x) || !Number.isFinite(z) || this.over) return 'Cannot do that';
     if ((t.cooldowns[kind] || 0) > this.time) return `${powerName(kind, team)} is recharging`;
-    if (t.flux < def.cost) return 'Not enough flux';
-    t.flux -= def.cost;
-    t.cooldowns[kind] = this.time + def.cooldown;
+    const cost = this.powerCost(team, kind);
+    if (t.flux < cost) return 'Not enough flux';
+    // The cast is a plain description of what the power does; systems may reshape it (powerCast hook).
+    let cast = { kind, x, z, cooldown: def.cooldown };
+    if (kind === 'strike') cast.strikes = [{ x, z, delay: def.delay, scale: 1, radius: def.radius }];
+    if (kind === 'surge') Object.assign(cast, { radius: def.radius, heal: def.heal, repair: def.repair });
+    cast = this.reduce('powerCast', cast, team);
+    t.flux -= cost;
+    t.cooldowns[kind] = this.time + cast.cooldown;
     const y = this.terrain.heightAt(x, z);
-    this.broadcast({ t: 'power', kind, team, x, y, z, delay: def.delay || 0 });
-    if (kind === 'strike') this.strikes.push({ team, x, y, z, at: this.time + def.delay });
+    const ev = { t: 'power', kind, team, x, y, z, delay: def.delay || 0 };
+    if (cast.strikes && (cast.strikes.length !== 1 || cast.strikes[0].x !== x || cast.strikes[0].z !== z)) {
+      ev.strikes = cast.strikes.map((k) => [r2(k.x), r2(k.z), k.delay, r2(k.radius)]);
+    }
+    this.broadcast(ev);
+    for (const k of cast.strikes || []) {
+      const sy = k.x === x && k.z === z ? y : this.terrain.heightAt(k.x, k.z);
+      this.strikes.push({ team, x: k.x, y: sy, z: k.z, at: this.time + k.delay, scale: k.scale, radius: k.radius });
+    }
     if (kind === 'surge') {
       for (const q of this.players.values()) {
-        if (q.alive && q.team === team && Math.hypot(q.pos.x - x, q.pos.z - z) < def.radius) q.hp = Math.min(q.maxHp, q.hp + def.heal);
+        if (q.alive && q.team === team && Math.hypot(q.pos.x - x, q.pos.z - z) < cast.radius) q.hp = Math.min(q.maxHp, q.hp + cast.heal);
       }
       for (const s of this.structures.values()) {
-        if (s.team !== team || Math.hypot(s.x - x, s.z - z) > def.radius + STRUCTURES[s.type].radius) continue;
-        s.hp = Math.min(STRUCTURES[s.type].hp, s.hp + def.repair);
+        if (s.team !== team || Math.hypot(s.x - x, s.z - z) > cast.radius + STRUCTURES[s.type].radius) continue;
+        s.hp = Math.min(s.maxHp, s.hp + cast.repair);
         this.dirty.add(s.id);
       }
     }
+    this.hook('onPower', team, kind, x, z);
     this.sendTeam(team);
     return true;
   }
@@ -745,12 +776,12 @@ export class Match {
       for (const q of [...this.players.values()]) {
         if (!q.alive || q.team === st.team) continue;
         const d = Math.hypot(q.pos.x - st.x, q.pos.z - st.z);
-        if (d < def.radius) this.damagePlayer(q, def.dmg * (1 - 0.5 * d / def.radius), null, 'strike');
+        if (d < st.radius) this.damagePlayer(q, def.dmg * st.scale * (1 - 0.5 * d / st.radius), null, 'strike');
       }
       for (const s of [...this.structures.values()]) {
         if (s.team === st.team) continue;
         const d = Math.max(0, Math.hypot(s.x - st.x, s.z - st.z) - STRUCTURES[s.type].radius);
-        if (d < def.radius) this.damageStructure(s, def.structDmg * (1 - 0.5 * d / def.radius), null);
+        if (d < st.radius) this.damageStructure(s, def.structDmg * st.scale * (1 - 0.5 * d / st.radius), null);
       }
     }
   }
@@ -759,14 +790,14 @@ export class Match {
     for (const s of this.structures.values()) {
       const def = STRUCTURES[s.type];
       if (s.progress < 1) {
-        const add = dt / def.time;
+        const add = dt / s.buildTime;
         s.progress = Math.min(1, s.progress + add);
-        s.hp = Math.min(def.hp, s.hp + def.hp * 0.9 * add);
+        s.hp = Math.min(s.maxHp, s.hp + s.maxHp * 0.9 * add);
         this.dirty.add(s.id);
         if (s.progress >= 1) this.completeStructure(s);
         continue;
       }
-      if (def.income) this.teams[s.team].flux += def.income * dt;
+      if (def.income) this.teams[s.team].flux += this.reduce('teamIncome', def.income * dt, s.team, s);
       if (def.turret) this.updateTurret(s, def.turret, dt);
     }
   }
@@ -775,10 +806,11 @@ export class Match {
     s.cool -= dt;
     s.think = (s.think || 0) - dt;
     const muzzle = [s.x, s.y + t.muzzle, s.z];
+    const range = this.turretRange(s);
     if (s.think <= 0) {
       s.think = 0.3;
       s.target = null;
-      let best = t.range * t.range;
+      let best = range * range;
       const cands = [];
       for (const q of this.players.values()) {
         if (!q.alive || q.team === s.team) continue;
@@ -811,7 +843,7 @@ export class Match {
     } else {
       const d = unit([aim[0] - muzzle[0] + (this.rnd() - 0.5) * t.spread * 40, aim[1] - muzzle[1] + (this.rnd() - 0.5) * t.spread * 30, aim[2] - muzzle[2] + (this.rnd() - 0.5) * t.spread * 40]);
       const o = [muzzle[0] + d[0] * 1.6, muzzle[1] + d[1] * 1.6, muzzle[2] + d[2] * 1.6];
-      const hit = this.trace(o, d, t.range + 5, s.team, null);
+      const hit = this.trace(o, d, range + 5, s.team, null);
       if (hit.player) this.damagePlayer(hit.player, t.dmg, null, null, s);
       this.broadcast({ t: 'shot', sid: s.id, w: 'sentry', o: o.map(r2), e: [hit.end.map(r2)] });
     }
@@ -908,7 +940,7 @@ function rosterEntry(p) {
     pos: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], yaw: p.yaw, items: p.arsenal?.items || [] };
 }
 function structureEntry(s) {
-  return { id: s.id, team: s.team, type: s.type, x: s.x, y: s.y, z: s.z, rot: s.rot, hp: Math.ceil(s.hp), progress: s.progress, well: s.well };
+  return { id: s.id, team: s.team, type: s.type, x: s.x, y: s.y, z: s.z, rot: s.rot, hp: Math.ceil(s.hp), maxHp: Math.ceil(s.maxHp), progress: s.progress, well: s.well };
 }
 function projEntry(pr) {
   return { id: pr.id, kind: pr.kind, pos: pr.pos.map(r2), vel: pr.vel.map(r2), team: pr.team, age: 0 };
