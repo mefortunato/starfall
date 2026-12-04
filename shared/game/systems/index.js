@@ -27,6 +27,11 @@
 //       demolishRefund(refund, s) { return refund; },      // flux back when the commander demolishes s
 //       teamIncome(amount, team, s) { return amount; },    // flux s (stronghold/extractor) earns this tick
 //       turretRange(range, s) { return range; },           // targeting and firing; read via match.turretRange(s)
+//       turretActive(ok, s) { return ok; },                // false: turret s neither targets nor fires this tick
+//       turretTargets(list, s) { return list; },           // turret s picking a target (every 0.3 s): list of
+//                                             // { q, d2, score } (q a soldier or a targetable entity,
+//                                             // d2 the squared distance); filter, add, or change score
+//                                             // (lowest first; default d2). Line of sight checked after.
 //       powerCost(cost, team, kind) { return cost; },      // power flux cost; read via match.powerCost(team, kind)
 //       powerCast(cast, team) { return cast; },            // reshape a power before it resolves. cast =
 //                                             // { kind, x, z, cooldown, strikes?, radius?, heal?, repair? }:
@@ -39,6 +44,10 @@
 //       snapshot(p) { return data; },         // per client, every tick, as snap.sys[id] (omit if undefined)
 //     };
 //   }
+//
+// Systems that place things in the world others can shoot (a decoy, a deployed wall) register
+// them with match.addEntity(e) / match.removeEntity(e) (see Match.addEntity): traces, turrets,
+// shots and match.blast(at, def, { team, owner, weapon }) (splash damage) then include them.
 //
 // All hooks are optional. Systems run in the order listed below. Message types a system
 // owns must not clash with the built-in ones in Match.message(). The client side of a
