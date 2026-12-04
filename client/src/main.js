@@ -6,6 +6,9 @@ import {
 import { World } from './world.js';
 import { createSky, HORIZON, SUN_DIR } from './sky.js';
 import { Character } from './character.js';
+import { Cities } from './cities/index.js';
+import { settleBody, bodyFromModel, PLAYER } from './collision.js';
+import { cityAt } from '../../shared/cities.js';
 import { getRace } from '../../shared/races.js';
 import { createRacePicker } from './racepicker.js';
 
@@ -16,7 +19,7 @@ const $ = (id) => document.getElementById(id);
 const canvas = $('game');
 const ui = {
   login: $('login'), form: $('login-form'), name: $('name'), status: $('login-status'),
-  hud: $('hud'), who: $('who'), where: $('where'), net: $('net'),
+  hud: $('hud'), who: $('who'), where: $('where'), nav: $('nav'), net: $('net'),
   chatLog: $('chat-log'), chatInput: $('chat-input'),
 };
 ui.name.value = localStorage.getItem('starfall.name') || '';
@@ -32,7 +35,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
 const scene = new THREE.Scene();
 scene.fog = new THREE.Fog(HORIZON, 110, 330);
-const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1500);
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 2600);
 
 scene.add(new THREE.HemisphereLight('#b49cf0', '#8a4a30', 1.7));
 const sun = new THREE.DirectionalLight('#ffd2a8', 3.2);
@@ -51,7 +54,7 @@ window.addEventListener('resize', () => {
 });
 
 // ------------------------------------------------------------------ Game state
-let terrain, world, myId = null, myName = '', myRace = getRace();
+let terrain, world, cities, myId = null, myName = '', myRace = getRace();
 const me = {
   pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, onGround: true, anim: ANIM.IDLE,
   character: null,
@@ -69,7 +72,9 @@ function connect(name) {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   ws = new WebSocket(`${proto}://${location.host}/ws`);
   ui.status.textContent = 'Establishing uplink…';
-  ws.onopen = () => send({ t: 'join', name, race: picker.race });
+  // ?at=aurex-prime or ?at=cinderhold makes planetfall in a city instead of the wilds.
+  const at = new URLSearchParams(location.search).get('at') || undefined;
+  ws.onopen = () => send({ t: 'join', name, race: picker.race, at });
   ws.onerror = () => { ui.status.textContent = 'Could not reach the server.'; };
   ws.onclose = () => {
     if (myId !== null) addChat(null, 'Connection lost. Refresh to reconnect.', 'sys');
@@ -97,11 +102,13 @@ function onWelcome(msg) {
   picker.dispose();
   terrain = new Terrain(msg.seed);
   world = new World(scene, terrain);
+  cities = new Cities(scene, terrain);
   me.pos.fromArray(msg.spawn);
   me.character = new Character(myRace.id, msg.color, null);
   scene.add(me.character.group);
   for (const p of msg.players) addRemote(p);
   world.warmUp(me.pos);
+  cities.warmUp(me.pos);
 
   ui.who.innerHTML = '';
   const nameEl = document.createElement('span');
@@ -224,7 +231,36 @@ ui.form.addEventListener('submit', (e) => {
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
 const angleLerp = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
+const groundHeight = (x, z) => terrain.heightAt(x, z);
+
+// Collision body sized from the character model as posed: races differ a lot in height and
+// bulk. Re-measured when the realistic model replaces the placeholder (its height changes).
+const _v = new THREE.Vector3(), _o = new THREE.Vector3();
+function refreshBody() {
+  const c = me.character;
+  if (me.body && me.bodyFor === c.height) return;
+  me.bodyFor = c.height;
+  c.group.updateMatrixWorld(true);
+  c.group.getWorldPosition(_o);
+  const radii = [];
+  c.group.traverse((o) => {
+    if (!o.isMesh || o.isSprite) return;
+    for (let p = o; p; p = p.parent) if (!p.visible) return;
+    const pos = o.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i += 3) {
+      _v.fromBufferAttribute(pos, i);
+      if (o.isSkinnedMesh) o.applyBoneTransform(i, _v);
+      _v.applyMatrix4(o.matrixWorld);
+      radii.push(Math.hypot(_v.x - _o.x, _v.z - _o.z));
+    }
+  });
+  radii.sort((a, b) => a - b);
+  // Most of the body, not the furthest fingertip or cloak edge.
+  me.body = bodyFromModel(radii[Math.floor(radii.length * 0.95)] || PLAYER.radius, c.height || PLAYER.height);
+}
+
 function updateLocal(dt) {
+  refreshBody();
   fwd.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw));
   right.set(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
   move.set(0, 0, 0);
@@ -247,16 +283,13 @@ function updateLocal(dt) {
 
   if (me.onGround && keys.has('Space')) { me.vel.y = JUMP_VELOCITY * myRace.jump; me.onGround = false; }
   me.vel.y -= GRAVITY * myRace.gravity * dt;
-  me.pos.addScaledVector(me.vel, dt);
-
-  const h = terrain.heightAt(me.pos.x, me.pos.z);
-  if (me.pos.y <= h || (me.onGround && me.vel.y <= 0 && me.pos.y - h < 0.7)) {
-    // Landed, or walking downhill: stick to the ground.
-    me.pos.y = h;
-    me.vel.y = 0;
-    me.onGround = true;
-  } else {
-    me.onGround = false;
+  // Integrate in small steps so a sprint or a long frame can't skip through a thin wall.
+  const steps = Math.max(1, Math.ceil(Math.hypot(me.vel.x, me.vel.z) * dt / 0.3));
+  for (let i = 0; i < steps; i++) {
+    const px = me.pos.x, pz = me.pos.z;
+    me.pos.addScaledVector(me.vel, dt / steps);
+    // Slide along walls, step onto low solids, land on the terrain or on roofs and ramps.
+    me.onGround = settleBody(me.pos, me.vel, me.onGround, groundHeight, cities.colliders, px, pz, me.body);
   }
 
   if (moving) me.yaw = angleLerp(me.yaw, Math.atan2(move.x, move.z), 1 - Math.exp(-dt * 14));
@@ -295,10 +328,26 @@ function updateCamera(dt) {
     camTarget.y + Math.sin(cam.pitch) * cam.dist,
     camTarget.z + Math.cos(cam.yaw) * cp * cam.dist,
   );
+  // Keep the camera out of buildings: pull it in towards the player in front of any solid.
+  let blocked = false;
+  const STEP = 0.35;
+  for (let s = 0.6; s <= cam.dist; s += STEP) {
+    const k = s / cam.dist;
+    const x = camTarget.x + (desired.x - camTarget.x) * k;
+    const y = camTarget.y + (desired.y - camTarget.y) * k;
+    const z = camTarget.z + (desired.z - camTarget.z) * k;
+    if (cities.colliders.pointBlocked(x, y, z)) {
+      desired.lerpVectors(camTarget, desired, Math.max(0.6, s - 0.5) / cam.dist);
+      blocked = true;
+      break;
+    }
+  }
   // Keep the camera above the terrain.
   const floor = terrain.heightAt(desired.x, desired.z) + 0.6;
   if (desired.y < floor) desired.y = floor;
-  camera.position.lerp(desired, 1 - Math.exp(-dt * 20));
+  // Snap in when a wall comes between; ease back out smoothly.
+  if (blocked && camera.position.distanceTo(camTarget) > desired.distanceTo(camTarget)) camera.position.copy(desired);
+  else camera.position.lerp(desired, 1 - Math.exp(-dt * 20));
   camera.lookAt(camTarget);
 
   // Shadow camera follows the player.
@@ -309,7 +358,20 @@ function updateCamera(dt) {
 
 function updateHud() {
   const p = me.pos;
-  ui.where.textContent = `${terrain.biomeAt(p.x, p.z)} · ${p.x.toFixed(0)}, ${p.y.toFixed(0)}, ${p.z.toFixed(0)}`;
+  const city = cityAt(p.x, p.z);
+  const place = city ? city.name : terrain.biomeAt(p.x, p.z);
+  ui.where.textContent = `${place} · ${p.x.toFixed(0)}, ${p.y.toFixed(0)}, ${p.z.toFixed(0)}`;
+  ui.nav.innerHTML = '';
+  for (const b of cities.bearings(p, cam.yaw)) {
+    if (b.def.id === city?.id) continue;
+    const el = document.createElement('div');
+    const dot = document.createElement('span');
+    dot.style.color = b.faction.color;
+    dot.textContent = '◆ ';
+    const km = b.dist >= 1000 ? `${(b.dist / 1000).toFixed(1)} km` : `${Math.round(b.dist / 10) * 10} m`;
+    el.append(dot, `${b.arrow} ${b.def.name} · ${km}`);
+    ui.nav.append(el);
+  }
   ui.net.textContent = `${remotes.size + 1} online · ${ping} ms`;
 }
 
@@ -320,6 +382,7 @@ function frame(now) {
   updateLocal(dt);
   updateRemotes(dt, now);
   world.update(me.pos);
+  cities.update(dt, me.pos);
   updateCamera(dt);
   renderer.render(scene, camera);
   requestAnimationFrame(frame);

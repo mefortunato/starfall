@@ -20,6 +20,19 @@ npm start            # serves dist/ and the game server on one port
 
 Environment variables: `PORT` (default 3000) and `WORLD_SEED` (pick a new number for a new planet).
 
+Open `/?at=aurex-prime` or `/?at=cinderhold` to make planetfall inside a city, and `/gallery.html` to browse every city asset (and both whole cities) with an orbit camera.
+
+## Factions and cities
+
+The wilds are procedural, but the two faction capitals are authored and sit in the same place on every seed. Players travel between them; a light column in the faction's colour marks each city from across the map, and the HUD shows the distance and direction to each one.
+
+| | **Aurex Prime** | **Cinderhold** |
+|---|---|---|
+| Faction | Aurex Consortium: the megacorp that holds the K-7 charter | The Unbound: colonists who walked out on it |
+| Look | White panels, blue glass, gold trim, cyan light; strict grid inside an octagonal wall | Rust, salvage, shipping containers, tarps, firelight and string lights, grown organically inside a scrap barricade |
+| Centrepiece | The Aurex Core HQ tower with a halo crown, a reflecting-pool plaza and holo-emblems | The Wreck: a crashed Aurex ore hauler turned town hall, with a bonfire market in front |
+| Assets | Spire towers (3 crowns), hab blocks, landing pads + shuttles, gates with scanners, wall, skybridges, holo billboards, patrol drones, pylons, lamps, planters | Container homes, scrap shacks, market stalls, watchtowers with searchlights, wind turbines, barricades, salvage dishes, bonfires, burn barrels, banners, murals, string lights |
+
 ## Races
 
 Pick a race on the login screen. Each has its own model, gait and movement profile; all four have the same total of attribute points.
@@ -52,17 +65,26 @@ Open `/models.html` to see all four side by side (buttons for idle/walk/run/jump
 ```
 shared/    terrain.js   Seeded noise → height, biome and color for any (x, z)
            constants.js Speeds, tick rate, sea level: used by both sides
+           cities.js    Faction and city definitions (position, radius, spawn point)
+           races.js     Race definitions: stats, speed/jump/gravity modifiers (client + server)
 server/    index.js     HTTP + WebSocket server; players, snapshots, chat, movement checks
 client/    src/main.js  Renderer, input, local player, remote player interpolation, HUD/chat
            src/world.js Streams terrain chunks + crystals/spires/obelisks around the player
            src/sky.js   Dusk sky shader, stars, ringed gas giant
-           races.js     Race definitions: stats, speed/jump/gravity modifiers (client + server)
            src/character.js Character: name tag, per-race gaits; built-in fallback models
            src/humanmodel.js Loads the race GLBs and drives their Mixamo-standard skeletons
-tools/     characters/  Blender + MPFB script that generates client/public/models/*.glb
            src/racepicker.js Login-screen race cards, stat bars and turntable preview
-           src/models.js    Model viewer page (models.html)
+           src/collision.js  Solids (boxes with sloped tops, cylinders), spatial grid, player sliding/stepping
+           src/cities/  kit.js (Builder: merges static parts per material, glows, solids, animators),
+                        aurex.js / unbound.js (faction assets + city layouts), index.js (placement, beacons)
+           src/gallery.js Asset gallery page (gallery.html)
+           src/models.js  Model viewer page (models.html)
+tools/     characters/  Blender + MPFB script that generates client/public/models/*.glb
 ```
+
+- **Cities flatten the terrain on both sides.** `Terrain.heightAt` eases the ground to each city's plateau height, so the server's movement checks match what players see. City assets are built on the client from a fixed seed, so every player sees the same layout.
+- **Assets are functions** that draw into a `Builder` in local space (`b.at(x, y, z, rotY, () => watchtower(b))`). Static geometry is merged per material, so a whole city costs a couple of hundred draw calls; moving parts (rotors, holograms, drones, flames, cloth) are separate objects with an animate callback.
+- **Collision.** Each asset declares invisible solids next to its visuals (`b.solid(w, h, d, …)`, `b.solidCyl(r, h, …)`, `b.ramp(…)` for walkable slopes). The player is an upright cylinder sized from their race's model (Graven and Lumen are wider and taller than Kestrel): anything within a step (0.65 m) of their feet can be walked onto, such as curbs, ramps, stairs, the landing pads and the Wreck's hull; anything taller pushes them out sideways so they slide along walls. Fast movement is split into short substeps so nothing can be skipped through, and the camera is pulled in so it never ends up inside a building. Tick **Show solids** in the gallery (or open `gallery.html?solids`) to see them in red.
 
 - **The world is never sent over the network.** The server sends one seed. Client and server run the same deterministic `Terrain` code, so every player sees identical hills, crystals and landmarks. The server uses the same heights to check movement.
 - **Three biomes** blend into each other: Rust Wastes (dunes, rock spires), Verdigris Flats (stepped mesas, glowing crystals) and Shardspine Highlands (ridged mountains with frosted peaks). There are also low basins of acid sea and rare glowing obelisks to use as landmarks.
@@ -72,7 +94,9 @@ tools/     characters/  Blender + MPFB script that generates client/public/model
 
 - Fully server-authoritative movement (clients send inputs; client-side prediction with reconciliation)
 - Day/night cycle, weather (dust storms), sound
-- Collision with props; minimap and compass
+- Server-side collision checks (collision is client-side only; the server still only checks speed and terrain); minimap and compass
+- Faction choice at login, spawn at your faction's capital, faction-coloured gear
+- Building interiors, NPCs (vendors, guards), travel services between cities
 - NPC creatures, combat, health/energy
 - Persistence (accounts, positions, inventory) in SQLite/Postgres
 - Area-of-interest filtering so each player only receives nearby players (needed for large player counts)

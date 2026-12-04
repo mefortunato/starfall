@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Terrain } from '../shared/terrain.js';
+import { cityById } from '../shared/cities.js';
 import {
   SEA_LEVEL, TICK_RATE, MAX_SPEED, MAX_NAME_LENGTH, MAX_CHAT_LENGTH, ANIM,
 } from '../shared/constants.js';
@@ -84,6 +85,13 @@ function cleanText(s, max) {
   return String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
 }
 
+function citySpawn(id) {
+  const c = cityById(String(id ?? ''));
+  if (!c) return null;
+  const x = c.x + c.arrival[0] + (Math.random() - 0.5) * 4, z = c.z + c.arrival[1] + (Math.random() - 0.5) * 4;
+  return [x, terrain.heightAt(x, z) + 0.5, z];
+}
+
 function findSpawn() {
   for (let i = 0; i < 200; i++) {
     const r = 10 + i * 4;
@@ -113,7 +121,7 @@ wss.on('connection', (ws) => {
       me = {
         id, ws, name, race,
         color: COLORS[(id - 1) % COLORS.length],
-        pos: findSpawn(), yaw: 0, anim: ANIM.IDLE,
+        pos: citySpawn(msg.at) || findSpawn(), yaw: 0, anim: ANIM.IDLE,
         lastUpdate: Date.now(),
       };
       players.set(id, me);
