@@ -29,6 +29,7 @@
 // owns must not clash with the built-in ones in Match.message(). The client side of a
 // system lives in client/src/systems/ (see the index there).
 
+import inventory from './inventory.js';
 import overtime from './overtime.js';
 
-export const SYSTEMS = [overtime];
+export const SYSTEMS = [inventory, overtime];
