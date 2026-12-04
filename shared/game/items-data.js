@@ -7,8 +7,9 @@
 //   a multiplier with neutral value 1, except maxHp which is additive with neutral value 0.
 //   reload, dmgTaken and spread are "lower is better" multipliers (0.75 = 25% less).
 // - A base item's `stats` and `effects` / `module` are its upside and scale with tier
-//   strength (TIERS[].strength). `penalty` (stats, or module keys for modules) is its fixed
-//   downside and does not scale. `drawback` is the tooltip text for that downside.
+//   strength (TIERS[].strength): increases grow linearly, 1 + (v - 1) × strength; reductions
+//   compound, v ^ strength; additive values multiply. `penalty` (stats, or module keys for
+//   modules) is its fixed downside and does not scale. `drawback` is the tooltip text for that downside.
 // - Effects (see EFFECTS) are conditional or special effects that the stats object cannot
 //   express. They are summed across items; every effect id is neutral at 0.
 // - Trait ranges are values at tier 1; TRAIT_TIER_SCALE grows them with tier.
@@ -117,7 +118,7 @@ export const EFFECTS = {
   programCooldown: { unit: 'pct', scales: true, fmt: '-{v} program cooldown' },
   // Weapon mods (only meaningful with the weapon the mod fits)
   burst: { unit: 'flag', scales: false, fmt: 'Fires 3-round bursts', params: { rounds: 3 } },
-  slug: { unit: 'hp', scales: true, fmt: 'Fires a single slug for {v} damage', params: { range: 80 } },
+  slug: { unit: 'hp', scales: true, fmt: 'Fires a single slug for {v}', params: { range: 80 } },
   pelletDelta: { unit: 'n', scales: false, fmt: '{v} pellet' },
   pierce: { unit: 'flag', scales: false, fmt: 'Shots go through the first player hit' },
   overcharge: { unit: 'pct', scales: true, fmt: 'Hold to charge for up to +{v} damage', params: { chargeTime: 1.5, overheat: 1 } },
@@ -145,13 +146,13 @@ export const MODULE_KEYS = {
   demolishRefund: { op: 'mul', scales: true, label: 'demolish refund' }, // match refunds 50% of cost; 1.5 → 75%
   vaultSlots: { op: 'add', scales: false, label: 'Vault slots' },
   uplinkCost: { op: 'add', scales: false, label: 'flux Uplink cost', lower: true },
-  strikeSplit: { op: 'add', scales: false, label: 'orbital strike splits into', flag: true }, // 0 = one strike; n = n smaller strikes
+  strikeSplit: { op: 'add', scales: false, label: 'Orbital strike splits into', flag: true }, // 0 = one strike; n = n smaller strikes
   healZone: { op: 'add', scales: true, label: 's heal-wave regeneration zone' },
   healInstant: { op: 'mul', scales: true, label: 'heal wave instant healing' },
   powerCooldown: { op: 'mul', scales: true, label: 'power cooldowns', lower: true },
   extraPerkCard: { op: 'add', scales: false, label: 'perk card choice' },
   fieldIntel: { op: 'add', scales: true, label: 's earlier field window warning' },
-  nestReveal: { op: 'add', scales: false, label: 'nests and crates on the minimap', flag: true },
+  nestReveal: { op: 'add', scales: false, label: 'Nests and crates on the minimap', flag: true },
   teamAlienXp: { op: 'mul', scales: true, label: 'team alien XP' },
 };
 
@@ -283,7 +284,7 @@ export const BASE_LIST = [
   { id: 'mod.slug', name: 'Slug Barrel', kind: 'mod', faction: 'aurex', fits: 'scatter', families: ['precision', 'assault'],
     effects: { slug: 55 }, desc: 'Single slug, accurate to 80 m.' },
   { id: 'mod.choke', name: 'Choke Flare', kind: 'mod', faction: null, fits: 'scatter', families: ['assault', 'precision'],
-    stats: { spread: 0.7 }, effects: { pelletDelta: -1 }, drawback: '-1 pellet', desc: 'Pellets spread less.' },
+    stats: { spread: 0.7 }, effects: { pelletDelta: -1 }, desc: 'Pellets spread less.' },
   { id: 'mod.pierce', name: 'Piercing Coil', kind: 'mod', faction: 'aurex', fits: 'rail', families: ['precision', 'assault'],
     effects: { pierce: 1 }, desc: 'Shots go through the first player hit.' },
   { id: 'mod.overcharge', name: 'Overcharge', kind: 'mod', faction: 'unbound', fits: 'rail', families: ['precision', 'breach'],
