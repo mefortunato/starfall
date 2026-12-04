@@ -14,6 +14,8 @@ export const ABILITIES = {
     step: 0.5,        // back off by this much while the landing spot is inside a solid
     minDistance: 1,   // shorter than this fails ("No room to blink") and costs no cooldown
     edge: 30,         // keep this far inside the map edge (as movement validation does)
+    body: 0.6,        // height above the feet of the no-walls-in-between check
+    groundAim: -0.2,  // aim y below this lands where the aim meets the terrain
   },
   wall: {
     distance: 3,      // centre of the wall in front of the soldier (m)

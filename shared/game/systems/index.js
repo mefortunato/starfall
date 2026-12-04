@@ -54,8 +54,9 @@
 // system lives in client/src/systems/ (see the index there).
 
 import inventory from './inventory.js';
+import abilities from './abilities.js';
 import overtime from './overtime.js';
 import loot from './loot.js';
 import modules from './modules.js';
 
-export const SYSTEMS = [inventory, loot, modules, overtime];
+export const SYSTEMS = [inventory, abilities, loot, modules, overtime];
