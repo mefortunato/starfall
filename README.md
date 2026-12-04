@@ -81,6 +81,9 @@ take the empty commander seat.
 (Shift keeps placing) · right-click to order the team to attack, defend or move there · Z/X powers · C clear order ·
 Space back to base · click a building to inspect or demolish it · "Leave the chair" to fight.
 
+**Graphics:** the title screen has a Low / Medium / High selector, chosen automatically on first run and saved once
+you pick one; everything applies at once except anti-aliasing, which needs a reload. F3 shows frame rate and frame time.
+
 ## Factions and cities
 
 The factions' look comes from their capitals, Aurex Prime and Cinderhold. Their asset kits now also build each side's base structures (gold-and-white spires for the Aurex Consortium, salvage and containers for the Unbound). The capitals can still be browsed in `/gallery.html`.

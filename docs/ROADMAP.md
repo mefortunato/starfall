@@ -116,7 +116,7 @@ playable.
 
 | ID | Package | Owns / touches | Status |
 |---|---|---|---|
-| V.1 | **Quality settings and frame budget.** Low/Medium/High presets (pixel ratio, shadows, draw distance, effects); FPS counter (F3); auto-detect. | `client/src/quality.js`; `main.js`, `world.js` | in progress (wp/V.1-quality) |
+| V.1 | **Quality settings and frame budget.** Low/Medium/High presets (pixel ratio, shadows, draw distance, effects); FPS counter (F3); auto-detect. | `client/src/quality.js`; `main.js`, `world.js` | done |
 | V.2 | **Post-processing.** Bloom for emissives, SMAA/FXAA, colour grading LUT, vignette; tied to quality presets. | `client/src/post.js`; `game.js` render call | todo |
 | V.3 | **Lighting.** Image-based lighting (CC0 HDRI from Poly Haven), cascaded shadow maps, better fog/atmosphere. | `client/src/sky.js`, `client/src/lighting.js` | todo |
 | V.4 | **Terrain materials.** Splatted PBR textures (CC0 from ambientCG / Poly Haven) per biome with triplanar mapping on slopes; detail normals. | `client/src/world.js`, `client/src/terrain-material.js`, `client/public/textures/` | todo |
