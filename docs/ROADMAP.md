@@ -37,7 +37,7 @@ No persistence yet: every match draws gear from the **Sandbox Armory** (solo) or
 | P1.1 | 1 | **Item catalog and rolls.** Bases, tiers, traits, rolls from a seeded RNG, gear rating, `statsFor(equipment)` → stat multipliers. Pure functions, no Match. | `shared/game/items.js`, `shared/game/items-data.js`, `tests/items.test.js` | — | — | done |
 | P1.2 | 1 | **Stat hook.** Add `playerStats(p)` hook; physics (speed, jump), arsenal (fire rate, reload, magazine), spawn (max hp) and damage (dealt/taken multipliers) read the combined stats. Default = no change. | `tests/stats.test.js` | `match.js`, `physics.js`, `arsenal.js`, `systems/index.js` doc | — | done |
 | P1.3 | 2 | **Inventory system.** Equipment slots + 6-slot pack per player; loot crates (world items) with `pickup`/`drop`/`equip` messages; backpack crate on death holding found items; equipping only at spawn points or while dead; feeds stats through `playerStats`. | `shared/game/systems/inventory.js`, `tests/inventory.test.js` | `systems/index.js` (register) | P1.1, P1.2 | done |
-| P1.4 | 2 | **Programs and utilities.** Active abilities (cloak, blink, wall, scan, turret jack, overdrive, field beacon) and utilities (stim, mine, decoy, flare, repair kit): `program`/`utility` messages, cooldowns, effects. | `shared/game/systems/abilities.js`, `tests/abilities.test.js` | `systems/index.js` | P1.1 | in progress (wp/P1.4-abilities) |
+| P1.4 | 2 | **Programs and utilities.** Active abilities (cloak, blink, wall, scan, turret jack, overdrive, field beacon) and utilities (stim, mine, decoy, flare, repair kit): `program`/`utility` messages, cooldowns, effects. | `shared/game/systems/abilities.js`, `tests/abilities.test.js` | `systems/index.js` | P1.1 | done |
 | P1.5 | 2 | **Commander modules.** Four module slots; effects on costs, build time, turret range, income, powers. | `shared/game/systems/modules.js`, `tests/modules.test.js` | `systems/index.js`; may need `teamIncome`/cost hooks in `match.js` (coordinate with P1.2) | P1.1 | done |
 | P1.4b | 3 | **Weapon mods and remaining item effects.** Burst, slug, pellets, pierce, overcharge, cluster, chain heal, sticky; headshot, self-explosive damage, steady spread, swap speed, no-sprint, repair, healer return. | `shared/game/systems/weapon-mods.js`, `tests/weapon-mods.test.js` | `match.js` (fire/heal hooks), `arsenal.js` | P1.3, P1.4 | todo |
 | P1.6 | 2 | **Loot sources.** Drop tables for kills, supply crates on a timer in contested areas; budgets per match setting. | `shared/game/systems/loot.js`, `shared/game/loot-data.js`, `tests/loot.test.js` | `systems/index.js` | P1.1 | done |
@@ -48,11 +48,14 @@ No persistence yet: every match draws gear from the **Sandbox Armory** (solo) or
 
 **Follow-ups found while building** (assign to P1.4 or a small hook package before the gate):
 - Item effects not yet implemented: weapon behaviour (`burst`, `slug`, `pelletDelta`, `pierce`, `overcharge`, `cluster`,
-  `chainHeal`, `sticky`), `programCooldown`, `selfExplosiveDmg`, `headshot`, `steadySpread`, `swapSpeed`, `noSprint`,
-  `repair`, `healerReturn` (needs an `onHeal` hook). `lootChance`/`lootSpeed` go with P1.6; alien and field effects with P2/P3.
+  `chainHeal`, `sticky`), `selfExplosiveDmg`, `headshot`, `steadySpread`, `swapSpeed`, `noSprint`,
+  `healerReturn` (needs an `onHeal` hook). `lootChance`/`lootSpeed` go with P1.6; alien and field effects with P2/P3.
 - Found items vanish when a player leaves or switches to commander (no hook on `removePlayer`, silent kills skip `onKill`).
 - Loot balance (P1.10): Fresh may drop too much once bots pick up loot; consider Tier 5 only from guaranteed sources;
   with 2 live supply crates in Veteran/Unlimited an unclaimed pair blocks the next drop.
+- P1.9 abilities for bots: `match.abilities.use(p, 'program'|'utility', aim)` (check `readyAt(p)`, `inventory.chargesOf(p)`);
+  skip `isCloaked(q)` targets; treat enemy `decoys()` as candidates. Ability gaps: scan reveals once (not for 6 s), walls are
+  not in the nav grid, commander strikes don't damage entities.
 - Bots ignore the `spread` stat (one line in `bots.js`, P1.9).
 - P1.9: the AI commander's affordability checks read `STRUCTURES[type].cost` / `POWERS.*.cost` and `STRUCTURES[type].hp`;
   switch to `match.structureCost` / `match.powerCost` / `s.maxHp`. `bots.js` repair checks should use `s.maxHp`. The AI

@@ -67,6 +67,8 @@ The server wraps one Match in WebSockets (`server/index.js`); solo play runs the
   kills, built, lost, cooldowns }`
 - `match.lateGame`: set by a system when the match has to end soon (overtime today, Hive Surge later). The AI
   commanders then send every wave and strike at the enemy stronghold.
+- `match.entities`: non-player targets owned by systems (walls, decoys): `addEntity`/`removeEntity`/`damageEntity`;
+  `trace`, splash (`match.blast`) and turrets see them.
 - `match.colliders` (structure solids, `owner` = structure id), `match.nav`, `match.terrain`, `match.map`.
 
 ## Systems (the extension point)
@@ -81,7 +83,7 @@ The client half is a factory `(game) => hooks` in `client/src/systems/index.js`:
 
 **Hooks that exist today:** `tick`, `onJoin`, `onSpawn`, `onKill`, `onStructureDestroyed`, `onFinish`,
 `modifyPlayerDamage`, `modifyStructureDamage`, `structureCost`, `buildTime`, `structureMaxHp`, `demolishRefund`,
-`teamIncome`, `turretRange`, `powerCost`, `powerCast`, `onPower`, `playerStats` (reduce over a stats object from `shared/game/stats.js`;
+`teamIncome`, `turretRange`, `powerCost`, `powerCast`, `onPower`, `onFire`, `turretActive`, `turretTargets`, `playerStats` (reduce over a stats object from `shared/game/stats.js`;
 `match.statsOf(p)` / `match.refreshStats(p)`), `messages`, `welcome`, `snapshot`.
 
 **Hooks the roadmap will need** (add each in its own small commit, with a test in `tests/match.test.js`):
@@ -132,7 +134,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | System | Client → match | Match → client |
 |---|---|---|
 | inventory (P1) | pickup, drop, equip, program, utility | inv, loot, lootdel |
-| abilities (P1.4) | program, utility (part of the inventory reservation) | ability, cooldown |
+| abilities (P1.4) | program, utility (part of the inventory reservation) | ability (optional `id`, `sid`, `to`, `seen`), cooldown; `boom` kind `mine`, `die.w` `'mine'` |
 | modules (P1.5) | — | modules (team effects `fx`/`costs`, or a heal `zone`); `power` gains `strikes` when split |
 | loot (P1.6) | — | none (uses note); exposes `match.loot` for the AI |
 | aliens (P2) | — | (aliens ride in snap.sys.aliens) alienadd, aliendel |
