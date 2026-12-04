@@ -1,0 +1,21 @@
+// Client halves of match systems (see shared/game/systems/index.js for the match side).
+// Each module default-exports a factory called once per Game, after the scene, HUD and
+// controllers exist:
+//
+//   export default function mySystem(game) {
+//     return {
+//       id: 'mySystem',             // same id as the match system: its welcome/snap data
+//       onWelcome(data) {},         // welcome.sys[id] (undefined if the match sent none)
+//       onSnap(data) {},            // snap.sys[id], every snapshot (undefined if none)
+//       messages: { mytype(msg) {} }, // match → client message types this system owns
+//       frame(dt) {},               // every rendered frame
+//       dispose() {},               // tear down DOM, meshes and listeners
+//     };
+//   }
+//
+// Put the system's DOM in its own element (create it under #hud) and its CSS in
+// client/src/systems/<id>.css imported from the module, so systems don't edit hud.js,
+// index.html or style.css. game.js routes any message type it doesn't handle itself to the
+// system that lists it.
+
+export const CLIENT_SYSTEMS = [];

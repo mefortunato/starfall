@@ -1,0 +1,291 @@
+// AI commander: runs a team that has no human in the command chair.
+//
+// It follows a build order (economy, defences, tech), places each structure with simple
+// base-building sense (labs behind the stronghold, turrets and walls facing the enemy,
+// turrets guarding extractors, pylons covering clusters, relays pushed forward) and sends
+// its soldiers on attacks: outposts first, then the stronghold, falling back to defend
+// when its own base is hit.
+
+import { STRUCTURES, POWERS } from './data.js';
+import { canPlace } from './rules.js';
+
+const CAPS = { sentry: 6, cannon: 3, pylon: 3, wall: 16, beacon: 3, armory: 1, nanolab: 1, siege: 1 };
+const OPENING = [
+  'extractor', 'sentry', 'armory', 'extractor', 'sentry', 'wall', 'wall', 'nanolab',
+  'extractor', 'beacon', 'siege', 'sentry', 'cannon', 'pylon', 'wall', 'wall', 'extractor',
+  'cannon', 'sentry', 'beacon', 'pylon', 'cannon', 'wall', 'wall',
+];
+
+export class CommanderAI {
+  constructor(match, team) {
+    this.m = match;
+    this.team = team;
+    this.step = 0;
+    this.think = 1 + team * 0.5;
+    this.orderThink = 4;
+    this.wallSlot = 0;
+    this.target = null;
+    this.wave = null; // { phase: 'gather' | 'push', rally, since }
+  }
+
+  get base() { return this.m.teams[this.team].stronghold; }
+  get facing() { return this.m.map.bases[this.team].facing; }
+  own(type) { return [...this.m.structures.values()].filter((s) => s.team === this.team && (!type || s.type === type)); }
+
+  update(dt) {
+    this.think -= dt;
+    this.orderThink -= dt;
+    if (this.think <= 0) {
+      this.think = 1.2;
+      this.buildSomething();
+    }
+    if (this.orderThink <= 0) {
+      this.orderThink = 6;
+      this.giveOrders();
+    }
+  }
+
+  // ---------------------------------------------------------------- building
+
+  nextType() {
+    let type;
+    if (this.step < OPENING.length) type = OPENING[this.step];
+    else {
+      // Keep claiming wells once the opening is done, then keep the defences topped up.
+      if (this.freeWells().length && this.own('extractor').length < 6) return 'extractor';
+      const cycle = ['sentry', 'cannon', 'wall', 'wall', 'pylon', 'beacon', 'cannon', 'sentry', 'wall'];
+      type = cycle[(this.step - OPENING.length) % cycle.length];
+    }
+    // A lost prerequisite comes first.
+    for (let k = 0; k < 3; k++) {
+      const missing = (STRUCTURES[type].req || []).find((r) => !this.own(r).length);
+      if (!missing) break;
+      type = missing;
+    }
+    return type;
+  }
+
+  buildSomething() {
+    const team = this.m.teams[this.team];
+    if (!this.base) return;
+    const type = this.nextType();
+    const def = STRUCTURES[type];
+    if (this.own(type).length >= (CAPS[type] ?? 99)) { this.step++; return; }
+    if ((def.req || []).some((r) => !team.tech.has(r)) && (def.req || []).every((r) => this.own(r).length)) return; // wait for tech
+    if (team.flux < def.cost) return;
+    const spot = this.place(type);
+    if (spot) {
+      this.m.build(this.team, type, spot.x, spot.z, spot.rot);
+    }
+    this.step++; // move on even if this one had nowhere to go
+  }
+
+  freeWells() {
+    const taken = new Set([...this.m.structures.values()].filter((s) => s.type === 'extractor').map((s) => s.well));
+    const b = this.base, e = this.m.teams[1 - this.team].stronghold;
+    return this.m.map.wells
+      .filter((w) => !taken.has(w.id))
+      .map((w) => {
+        const dOwn = Math.hypot(w.x - b.x, w.z - b.z), dEnemy = e ? Math.hypot(w.x - e.x, w.z - e.z) : 999;
+        return { w, score: dOwn - dEnemy * 0.45 };
+      })
+      .filter((c) => c.score < 120 && canPlace({ ...this.m.placementContext(this.team), flux: 1e9 }, this.team, 'extractor', c.w.x, c.w.z, 0).ok)
+      .sort((a, b) => a.score - b.score)
+      .map((c) => c.w);
+  }
+
+  /** Finds a valid spot for a structure type, or null. */
+  place(type) {
+    const m = this.m, b = this.base, f = this.facing, rnd = m.rnd;
+    const ctx = m.placementContext(this.team);
+    const tryAt = (x, z, rot = 0) => {
+      const r = canPlace(ctx, this.team, type, x, z, rot);
+      return r.ok ? { x: r.x, z: r.z, rot: r.rot } : null;
+    };
+    const polar = (angle, dist) => [b.x + Math.sin(f + angle) * dist, b.z + Math.cos(f + angle) * dist];
+
+    if (type === 'extractor') {
+      for (const w of this.freeWells()) { const s = tryAt(w.x, w.z); if (s) return s; }
+      return null;
+    }
+
+    const cands = [];
+    if (type === 'wall') {
+      // An arc of walls across the front of the base with gaps to funnel attackers, then
+      // short screens in front of exposed extractors.
+      const slots = [-0.62, -0.42, 0.42, 0.62, -0.22, 0.22, -0.82, 0.82, -1.05, 1.05];
+      for (let k = 0; k < slots.length; k++) {
+        const a = slots[(this.wallSlot + k) % slots.length];
+        const [x, z] = polar(a, 58);
+        const s = tryAt(x, z, f + a);
+        if (s) { this.wallSlot = (this.wallSlot + k + 1) % slots.length; return s; }
+      }
+      for (const ex of this.own('extractor')) {
+        const ang = Math.atan2(this.enemyPos().x - ex.x, this.enemyPos().z - ex.z);
+        const s = tryAt(ex.x + Math.sin(ang) * 12, ex.z + Math.cos(ang) * 12, ang);
+        if (s) return s;
+      }
+      return null;
+    }
+    for (let i = 0; i < 40; i++) {
+      let x, z;
+      if (type === 'armory' || type === 'nanolab' || type === 'siege') {
+        [x, z] = polar(Math.PI + (rnd() - 0.5) * 2.4, 24 + rnd() * 22); // behind the stronghold
+      } else if (type === 'sentry' || type === 'cannon') {
+        const exts = this.own('extractor').filter((e) => !this.covered(e));
+        if (exts.length && rnd() < 0.5) {
+          const e = exts[Math.floor(rnd() * exts.length)];
+          const a = rnd() * Math.PI * 2;
+          x = e.x + Math.sin(a) * (8 + rnd() * 6); z = e.z + Math.cos(a) * (8 + rnd() * 6);
+        } else {
+          [x, z] = polar((rnd() - 0.5) * 2.2, 30 + rnd() * 24); // the side facing the enemy
+        }
+      } else if (type === 'pylon') {
+        [x, z] = polar((rnd() - 0.5) * 1.6, 25 + rnd() * 20);
+      } else if (type === 'beacon') {
+        const fronts = [this.base, ...this.own('extractor'), ...this.own('beacon')];
+        const src = fronts[Math.floor(rnd() * fronts.length)];
+        const e = this.enemyPos();
+        const ang = Math.atan2(e.x - src.x, e.z - src.z) + (rnd() - 0.5) * 1.2;
+        const r = (STRUCTURES[src.type].territory || 24) - 4;
+        x = src.x + Math.sin(ang) * r * (0.6 + rnd() * 0.4); z = src.z + Math.cos(ang) * r * (0.6 + rnd() * 0.4);
+      } else {
+        [x, z] = polar(rnd() * Math.PI * 2, 20 + rnd() * 40);
+      }
+      const s = tryAt(x, z, rnd() * Math.PI * 2);
+      if (s) cands.push({ ...s, score: this.score(type, s) });
+    }
+    cands.sort((a, b) => b.score - a.score);
+    return cands[0] || null;
+  }
+
+  enemyPos() {
+    return this.m.teams[1 - this.team].stronghold || { x: -this.base.x, z: -this.base.z };
+  }
+
+  covered(ex) {
+    return this.own().some((s) => STRUCTURES[s.type].turret && Math.hypot(s.x - ex.x, s.z - ex.z) < 22);
+  }
+
+  /** Placement score: spread out, face the enemy, cover things that need covering. */
+  score(type, s) {
+    const e = this.enemyPos();
+    let score = 0;
+    const own = this.own();
+    let nearest = Infinity;
+    for (const o of own) {
+      if (o.type === 'wall') continue;
+      const d = Math.hypot(o.x - s.x, o.z - s.z);
+      nearest = Math.min(nearest, d);
+      if (type === 'pylon' && d < STRUCTURES.pylon.shield && o.type !== 'pylon') score += 6;
+      if (type === 'pylon' && o.type === 'pylon' && d < 30) score -= 30;
+      if ((type === 'sentry' || type === 'cannon') && o.type === 'extractor' && d < 22 && !this.covered(o)) score += 25;
+    }
+    if (STRUCTURES[type].turret) {
+      score -= Math.hypot(e.x - s.x, e.z - s.z) * 0.08;  // towards the enemy
+      score += Math.min(nearest, 18);                     // but not stacked on each other
+    }
+    return score + this.m.rnd() * 4;
+  }
+
+  // ---------------------------------------------------------------- orders
+
+  order(o) {
+    const cur = this.m.teams[this.team].order;
+    if (cur && cur.kind === o.kind && cur.sid === (o.sid ?? null) && Math.hypot(cur.x - o.x, cur.z - o.z) < 1) return;
+    this.m.setOrder(this.team, { sid: null, ...o });
+  }
+
+  giveOrders() {
+    const m = this.m, team = this.team;
+    const base = this.base;
+    if (!base) return;
+    // Base under real attack: everyone home until it's over.
+    const raiders = [...m.players.values()].filter((p) => p.alive && p.team !== team && Math.hypot(p.pos.x - base.x, p.pos.z - base.z) < 75);
+    const hurt = base.hp < STRUCTURES.stronghold.hp * 0.85 && m.time - base.lastHit < 8;
+    if (raiders.length >= 3 || (raiders.length && hurt)) {
+      this.order({ kind: 'defend', x: base.x, z: base.z });
+      this.trySurge();
+      return;
+    }
+    if (m.rnd() < 0.3) this.trySurge();
+    // Build up for a while before the first push.
+    if (m.time < 75) {
+      const w = this.freeWells()[0] || this.own('extractor').slice(-1)[0];
+      if (w) this.order({ kind: 'defend', x: w.x, z: w.z });
+      return;
+    }
+    // Attacks go in waves: gather at a rally point short of the target, then push together.
+    let target = this.target && m.structures.get(this.target);
+    if (!target) {
+      this.wave = null;
+      target = this.pickTarget();
+      if (!target) return;
+      this.target = target.id;
+    }
+    if (!this.wave) {
+      const ang = Math.atan2(base.x - target.x, base.z - target.z);
+      const rally = { x: target.x + Math.sin(ang) * 95, z: target.z + Math.cos(ang) * 95 };
+      this.wave = { phase: 'gather', rally, since: m.time };
+    }
+    const w = this.wave;
+    if (w.phase === 'gather') {
+      const mine = [...m.players.values()].filter((p) => p.team === team && p.alive && p.role === 'soldier');
+      const there = mine.filter((p) => Math.hypot(p.pos.x - w.rally.x, p.pos.z - w.rally.z) < 35).length;
+      if (there >= Math.max(2, Math.ceil(mine.length * 0.6)) || m.time - w.since > 40) {
+        w.phase = 'push';
+        w.since = m.time;
+      } else {
+        this.order({ kind: 'move', x: w.rally.x, z: w.rally.z });
+        return;
+      }
+    }
+    this.order({ kind: 'attack', x: target.x, z: target.z, sid: target.id });
+    // Soften the target from orbit as the wave goes in.
+    if (m.time - w.since > 4) this.tryStrike(target);
+    if (m.time - w.since > 90) { this.wave = null; this.target = null; } // regroup and rethink
+  }
+
+  pickTarget() {
+    const m = this.m, team = this.team, base = this.base;
+    const enemyBase = m.teams[1 - team].stronghold;
+    const enemy = [...m.structures.values()].filter((s) => s.team !== team && s.type !== 'wall');
+    const outposts = enemy.filter((s) => ['extractor', 'beacon', 'sentry', 'cannon'].includes(s.type)
+      && Math.hypot(s.x - enemyBase.x, s.z - enemyBase.z) > 70);
+    const pool = outposts.length && !m.lateGame && m.rnd() < (m.time < 600 ? 0.7 : 0.35) ? outposts : enemy.filter((s) => s.type === 'stronghold');
+    let pick = null, best = Infinity;
+    for (const s of pool) {
+      const d = Math.hypot(s.x - base.x, s.z - base.z);
+      if (d < best) { best = d; pick = s; }
+    }
+    return pick;
+  }
+
+  /** Orbital strike on the enemy turrets around a target (or the target itself). */
+  tryStrike(target) {
+    const m = this.m, t = m.teams[this.team];
+    if ((t.cooldowns.strike || 0) > m.time || t.flux < POWERS.strike.cost + 100) return;
+    let best = target, bestScore = 0;
+    // Late in the match, strikes go into the stronghold itself instead of clearing turrets first.
+    if (!(m.lateGame && target.type === 'stronghold')) for (const s of m.structures.values()) {
+      if (s.team === this.team || !STRUCTURES[s.type].turret || Math.hypot(s.x - target.x, s.z - target.z) > 50) continue;
+      let score = 0;
+      for (const o of m.structures.values()) if (o.team === s.team && Math.hypot(o.x - s.x, o.z - s.z) < 12) score += STRUCTURES[o.type].turret ? 2 : 1;
+      if (score > bestScore) { bestScore = score; best = s; }
+    }
+    m.usePower(this.team, 'strike', best.x, best.z);
+  }
+
+  /** Nano surge over the most damaged part of the base. */
+  trySurge() {
+    const m = this.m, t = m.teams[this.team];
+    if ((t.cooldowns.surge || 0) > m.time || t.flux < POWERS.surge.cost + 50) return;
+    let best = null, bestScore = 600;
+    for (const s of this.own()) {
+      let score = 0;
+      for (const o of this.own()) if (Math.hypot(o.x - s.x, o.z - s.z) < POWERS.surge.radius) score += STRUCTURES[o.type].hp - o.hp;
+      if (score > bestScore) { bestScore = score; best = s; }
+    }
+    if (best) m.usePower(this.team, 'surge', best.x, best.z);
+  }
+}

@@ -1,0 +1,519 @@
+# Starfall: Gear, Aliens and Control Fields
+
+Design for the next layer of Starfall: an inventory and equipment system that carries over between matches, with
+extraction-style risk; shared alien XP with commander perks; and Control Fields fought over King-of-the-Hill style.
+It builds on the current match: the commander's buildings unlock tech, soldiers fight in first person, and a team wins
+by destroying the enemy stronghold.
+
+Status: **design**. Nothing here is implemented yet. Numbers are starting points for tuning, not final values.
+
+---
+
+## 1. Principles
+
+1. **The base stays the backbone.** Gear changes *how* you use what the commander unlocks. It never unlocks weapons
+   on its own: an overcharged Rail Lance mod does nothing until your team has an Armory and a Nanotech Lab.
+2. **Trade-offs, not bigger numbers.** Most traits help one build and hurt another. Two players with the same item
+   tier should play differently.
+3. **Risk is what you chose to bring.** Your stash is never at risk. Only gear you bring into a match can be lost,
+   and the match settings cap how much you can bring.
+4. **The middle of the map matters.** Aliens, Control Fields and loot give the mid-game objectives that are worth
+   leaving the base for, and stop matches turning into turret sieges.
+5. **Every system can be driven by AI.** Bots, the AI commander and aliens must use every system here, because solo
+   play and empty seats depend on them.
+
+## 2. Decisions
+
+| Question | Decision |
+|---|---|
+| What does the losing team lose? | Only the gear its players brought into the match and did not bank. The stash is never touched. |
+| Does solo play grant permanent rewards? | No. Solo uses a **Sandbox Armory** (§10) with every item available for practice, and nothing persists. |
+| Can gear bypass tech unlocks? | No. Tech still gates every weapon; gear modifies weapons, armor and abilities. |
+| Vault Uplink? | Yes, with a small **team-shared** capacity (§6). |
+| When can fields be captured? | Only during announced **capture windows** (§8). |
+| Does holding every field weaken the enemy stronghold? | Yes: the stronghold loses its **Bulwark** damage reduction (§8.5). This is a second route to victory, but never a win on its own. |
+| How big is a held field? | An **outpost**: 3 build pads, one of which can be a relay (spawn). Not a full base. |
+| What happens to overtime? | **Alien escalation replaces it** (§7.4). |
+| What does a winner pick from? | One item each, drafted in contribution order, from a pool of everything unbanked that was found in the match plus the losers' unbanked brought-in gear (§9). |
+| What if a player leaves early? | Leaving counts as a loss for your unbanked brought-in gear. You get 60 s to reconnect. |
+| When do commander modules arrive? | With the first gear phase (§12): the commander needs a reason to care about gear from day one. |
+
+## 3. Items
+
+### 3.1 Item model
+
+```js
+{
+  uid: 'itm_8f3a…',            // server-assigned, unique for life
+  base: 'implant.breacher',    // catalog id (shared/game/items.js)
+  tier: 3,                     // 1–5
+  traits: [{ id: 'struct_dmg', roll: 0.82 }, { id: 'no_sprint_reload', roll: 0.4 }],
+  owner: 'acc_123' | null,     // null while unclaimed loot inside a match
+}
+```
+
+- `roll` (0–1) places a trait between its min and max value, so two "Breacher implant T3" items differ.
+- Items are rolled **only by the server** (or by the in-page match in solo, where nothing persists).
+
+### 3.2 Tiers
+
+| Tier | Name | Trait slots | Base strength | Gear rating |
+|---|---|---|---|---|
+| 1 | Standard | 1 | 100% | 1 |
+| 2 | Refined | 1 | 115% | 2 |
+| 3 | Superior | 2 | 130% | 4 |
+| 4 | Prototype | 2 | 145% | 6 |
+| 5 | Relic | 3 | 160% | 9 |
+
+**Gear rating** = tier rating + 1 per trait that has no drawback. Match budgets (§5) are counted in gear rating.
+
+### 3.3 Soldier equipment slots
+
+| Slot | Count | What goes there |
+|---|---|---|
+| Armor | 1 | Health, damage reduction, mobility. One armor type per weight class. |
+| Implant | 2 | Passive stat changes and conditional effects. |
+| Weapon mod | 2 | Change how a weapon behaves. Each mod names the weapon it fits; with that weapon locked by tech, the mod is dormant. |
+| Program | 1 | One active ability on a cooldown (key **F** is pickup, so programs use **E**). |
+| Utility | 1 | A stack of single-use items (key **4** replaces the grenade slot when a utility is equipped). |
+| Pack | 6 | Unequipped items carried in the match: loot, spares, items being taken to the Vault. |
+
+### 3.4 Commander modules
+
+The commander has 4 module slots and no pack. Modules apply only while that player holds the commander seat; if
+someone else takes the chair, that player's modules apply instead.
+
+| Slot | Domain |
+|---|---|
+| Doctrine | How the team fights: turret, wall and relay behaviour, build speed |
+| Logistics | Economy: income, costs, refunds, Vault capacity |
+| Ordnance | Changes to the commander's powers |
+| Uplink | Information and perks: extra perk choices, reveals, field windows |
+
+### 3.5 Trait families
+
+Every trait belongs to one family. Catalysts (§11) are tied to families, so the way you play decides which traits you
+can move or improve.
+
+| Family | Theme |
+|---|---|
+| Assault | Damage to players, fire rate, aggression |
+| Breach | Damage to structures, explosives, sieging |
+| Precision | Headshots, range, accuracy |
+| Bulwark | Health, damage reduction, defence near your structures |
+| Support | Healing, repair, team auras |
+| Hunter | Alien damage, alien XP, loot |
+| Field | Capture speed, holding zones, outposts |
+| Mobility | Speed, jumping, programs |
+
+### 3.6 Starter catalog
+
+Around 40 soldier items and 12 modules to start. Each faction has a style: **Aurex** gear is precise, shielded and
+stable, while **Unbound** gear is volatile, explosive and self-repairing. Anyone can use either faction's gear, so
+looting the enemy is worth it.
+
+**Armor**
+
+| Item | Effect | Drawback |
+|---|---|---|
+| Aurex Weave | +20 hp | none |
+| Aurex Aegis Plate | 20% damage reduction | −8% speed |
+| Unbound Scrap Mail | +35 hp | −10% jump |
+| Unbound Rig Harness | +1 grenade/utility charge, +10 hp | none |
+| Graven Bulwark | +40 hp, no speed penalty for Graven | −12% speed for other races |
+| Kestrel Shroud | +10% speed, +15% jump | −15 hp |
+| Lumen Mantle | Regeneration +60% | −10 hp |
+| Sapper Coat | −40% self-damage from explosives | −10 hp |
+
+**Implants** (examples; traits roll on top)
+
+| Item | Effect |
+|---|---|
+| Breacher Cortex | +15% damage to structures while in enemy territory |
+| Steady Optic | Rail and carbine spread −30% while crouched or still |
+| Adrenal Gland | Kills refill 25 hp over 3 s |
+| Hunter's Sense | Aliens within 40 m show through walls; +20% alien damage |
+| Field Anchor | +40% capture speed; −20% damage taken in a capture zone |
+| Reflex Booster | Weapon swaps and reloads 25% faster |
+| Scavenger Chip | Pickups in a 6 m radius; loot drop chance +15% |
+| Mender Link | Nano Mender heals also restore 20% to the healer |
+| Overclock Core | +12% fire rate; −15 hp |
+| Last Stand | Below 25 hp, take 30% less damage for 4 s (60 s cooldown) |
+
+**Weapon mods**
+
+| Item | Fits | Effect |
+|---|---|---|
+| Burst Converter | Carbine | 3-round bursts: tighter spread, +15% damage per round, slower sustained fire |
+| Drum Feed | Carbine | Magazine 30 → 50; reload +40% |
+| Slug Barrel | Scattergun | Single slug: 55 damage, accurate to 80 m |
+| Choke Flare | Scattergun | Pellets spread less; −1 pellet |
+| Piercing Coil | Rail Lance | Shots go through the first player hit |
+| Overcharge | Rail Lance | Hold to charge: up to +60% damage; overheating holds the weapon briefly |
+| Cluster Warhead | Siege Launcher | Rockets split into 4 bomblets on impact |
+| Tandem Charge | Siege Launcher | +40% damage to structures; −40% to players |
+| Chain Emitter | Nano Mender | Beam jumps to a second target at 50% strength |
+| Sticky Casing | Frag Grenade | Grenades stick to surfaces and players |
+| Hollow Point | Pulse Pistol | +25% damage to players; −50% to structures |
+
+**Programs** (active, key E)
+
+| Item | Effect | Cooldown |
+|---|---|---|
+| Phase Cloak | Near-invisible for 5 s; ends when you fire | 40 s |
+| Blink | Teleport 10 m in the aim direction | 18 s |
+| Bastion Wall | Deploy 4 m cover (300 hp) for 12 s | 35 s |
+| Pulse Scan | Reveal enemies within 50 m to your team for 6 s | 30 s |
+| Turret Jack | Disable an enemy turret within 15 m for 5 s | 45 s |
+| Overdrive | +30% speed and fire rate for 4 s | 40 s |
+| Field Beacon | Count as 2 soldiers in a capture zone for 8 s | 50 s |
+
+**Utilities** (stacks)
+
+| Item | Effect |
+|---|---|
+| Stim (×2) | Heal 50 hp over 2 s |
+| Proximity Mine (×2) | Placed; 90 damage |
+| Decoy (×2) | Fake soldier that draws turret and bot fire for 6 s |
+| Target Flare (×1) | Marks a spot; your sentries and cannons prioritise it |
+| Repair Kit (×2) | Repair 300 hp to a friendly structure |
+
+**Commander modules**
+
+| Slot | Item | Effect | Drawback |
+|---|---|---|---|
+| Doctrine | Long Watch | Turret range +20% | Turret cost +15% |
+| Doctrine | Prefab Works | Build time −30% | Structure hp −10% |
+| Doctrine | Forward Doctrine | Relays build 50% faster | Relay hp −50% |
+| Doctrine | Iron Curtain | Walls cost 50% less | Walls build 50% slower |
+| Logistics | Deep Bore | Extractors +25% income | Extractors cost +40 |
+| Logistics | Salvage Protocol | Demolishing refunds 75% | none |
+| Logistics | Secure Freight | Vault capacity +2 | Uplink costs +100 |
+| Ordnance | Split Lance | Orbital strike becomes 3 smaller strikes | none |
+| Ordnance | Lingering Surge | Heal wave leaves a 10 s regeneration zone | Heals 40% less instantly |
+| Uplink | Xenoscope | One extra perk card to choose from at every alien level | none |
+| Uplink | Window Intel | Field windows announced 30 s earlier to your team | none |
+| Uplink | Deep Scan | Alien nests and loot crates show on the team minimap | none |
+
+### 3.7 Trait pool (examples)
+
+Each base item has a list of allowed families. Roll ranges grow with tier.
+
+| Trait | Family | Range |
+|---|---|---|
+| +damage to players | Assault | 4–10% |
+| +damage to structures | Breach | 5–14% |
+| −self-damage from explosives | Breach | 20–50% |
+| +headshot multiplier | Precision | 0.1–0.3 |
+| +max hp | Bulwark | 5–20 |
+| −damage taken within 20 m of a pylon | Bulwark | 8–20% |
+| +healing done | Support | 8–25% |
+| +repair done | Support | 10–30% |
+| +alien damage | Hunter | 8–25% |
+| +alien XP for the team on your kills | Hunter | 5–15% |
+| +capture speed | Field | 8–25% |
+| +speed while carrying loot | Mobility | 5–12% |
+| −program cooldown | Mobility | 8–20% |
+
+**Drawback traits** (rarer, larger upside on the same item): "+25% fire rate, −20% magazine"; "+30 hp, cannot
+sprint"; "+20% structure damage, −20% player damage". Drawback traits don't add gear rating, which makes them the
+efficient choice under tight budgets.
+
+## 4. Item states in a match
+
+| State | Where it comes from | If you die | At match end |
+|---|---|---|---|
+| **Brought** | Your stash, chosen before deploying | Stays equipped (you respawn with it) | Kept if your team wins; lost if your team loses, unless banked |
+| **Found** | Loot, crates, caches, dropped packs | **Drops** in your backpack crate | Goes into the winners' draft pool unless banked |
+| **Banked** | Brought or found items stored in the Vault | Safe | Always kept by the player who banked it |
+
+- Death drops a **backpack crate** holding every *found* item you carried (pack and equipped). Anyone can loot it.
+  This is the extraction tension: a great find is only yours once it's banked.
+- Brought gear never drops on death, so a single death never strips a veteran's loadout. Brought gear is at risk only
+  from losing the match.
+- Pickup is **F** within 3 m. A full pack must drop an item to pick up another.
+- Gear changes (equipping, swapping) happen at any spawn point (stronghold, relay) or while dead, not mid-fight.
+
+## 5. Match settings and gear budget
+
+Every online match has settings chosen when it's created:
+
+| Setting | Values | Default |
+|---|---|---|
+| Gear budget | Fresh 0 · Skirmish 8 · Veteran 24 · Unlimited | Skirmish |
+| Team size | 2–10 | 5 |
+| Bot skill | Recruit / Veteran / Elite | Veteran |
+| Fields | 3 or 5 | 5 |
+| Alien pressure | Low / Normal / High (escalation speed) | Normal |
+
+- The budget is **per player**, in gear rating (§3.2). Commanders get the same budget for modules.
+- **Fresh** matches start everyone with no gear: all gear is found. These are the matches for new players, and the
+  best way to build a stash.
+- **Unlimited** matches show the gear rating of both teams in the lobby, so nobody is surprised.
+- Bots receive generated gear up to the budget, matching their style (a sapper bot gets Breach gear).
+- Pre-deploy screen: pick items from the stash up to the budget. The last 3 loadouts are saved as presets.
+
+## 6. The Vault Uplink
+
+A commander building that lets soldiers bank items mid-match so they're safe whatever the result.
+
+| | |
+|---|---|
+| Cost | 250 flux, 24 s build, 1200 hp |
+| Limit | One per team; anywhere in territory, including a held field's pad |
+| Names | Aurex: Vault Uplink · Unbound: Stash Drop |
+
+**Capacity is team-shared and small:** `ceil(team size × 0.6)` slots, so 3 for a 5-player team (+2 with the
+Secure Freight module, +1 from a perk card). That makes banking a team decision:
+- Do you protect your own brought-in rail mod, or the Relic armor your teammate just found?
+- Banking a *brought* item takes it out of play for the rest of the match. You keep it whatever happens, but you
+  fight without it.
+
+**Banking rules**
+- Stand at the Uplink and hold F for 4 s. Taking damage interrupts.
+- Each slot shows who banked what. You can withdraw only your own items, at the Uplink.
+- **If the Uplink is destroyed, its contents spill as loot crates** around it. Owners (or anyone) can pick them up and
+  bank them again once a new Uplink is built. That makes the Uplink a high-value raid target, and defending it a
+  priority.
+- Commander gets a team alert when the Uplink takes damage or someone banks an item.
+
+## 7. Aliens
+
+### 7.1 The Vey
+
+A native species that infests K-7, hostile to both factions. Original creatures; the game uses no names from other
+games.
+
+| Type | Role | Appears at threat |
+|---|---|---|
+| Skitter | Fast melee swarmer, low hp | 1 |
+| Spitter | Ranged acid, keeps distance | 2 |
+| Carapace | Armored brute; frontal damage −60% | 4 |
+| Broodmother | Nest core; spawns Skitters | 1 (nests only) |
+| Hive Tyrant | Boss in the centre lair; ground slam, summons | Wakes at threat 4 |
+
+Aliens attack whichever team is nearest. They use the existing flow-field navigation and a simplified bot brain
+(no loadouts, no tactics beyond swarm, kite and charge).
+
+### 7.2 Nests
+
+- 6 nests, in mirrored pairs like the flux wells: 2 close to each base (weak), 2 on the flanks (medium) and the
+  centre lair (Hive Tyrant). Each Control Field also starts with a nest on it (§8.1).
+- A nest is a Broodmother plus a pack. Killing the Broodmother clears the nest; it **regrows after 3 minutes**,
+  stronger at the current threat level.
+- Nests drop loot: weak nests mostly Tier 1–2; flank nests Tier 2–3; the Hive Tyrant one guaranteed Tier 4 plus a
+  Hunter catalyst for every player of the killing team.
+
+### 7.3 Alien XP and perks
+
+- Every alien killed gives **team-wide** alien XP, wherever the teammates are.
+- **Catch-up:** a team behind in alien level gets +40% alien XP per level behind.
+- 10 alien levels. XP to the next level rises about 20% per level, tuned so a team that hunts actively reaches level
+  5 by about 12 minutes and level 10 only late in the match.
+
+**Perk cards.** Each level, the commander picks 1 of 3 cards (4 with the Xenoscope module). 20 s to choose, or the
+best-scoring card is auto-picked (the AI commander uses the same scoring). Cards come from four branches. Taking two
+cards from a branch unlocks its capstone at level 5 or 10; capstones of different branches exclude each other, so the
+two teams end up with different perk sets.
+
+| Branch | Example cards | Capstone |
+|---|---|---|
+| Assault | +8% damage to players; respawn −2 s; +15% grenade radius | **Blitz:** relays build instantly during field windows |
+| Bastion | Turret hp +20%; walls −30% cost; pylons +8 m radius | **Fortress:** your stronghold regenerates 10 hp/s |
+| Hunter | +20% alien damage; aliens drop loot +25% more often; +1 Vault slot | **Tamer:** cleared nests near your territory fight for you until they regrow |
+| Logistics | +10% flux income; loadouts −15% credits; structure repair +25% | **Requisition:** an extra commander power: Supply Drop (a guaranteed Tier 3 cache) |
+
+### 7.4 Escalation (replaces overtime)
+
+- **Threat level** rises from 1 to 8, one step every 3 minutes (2 minutes on High pressure, 4 on Low).
+- Each step: alien hp and damage +12%, new types join nests (table above), nests regrow faster.
+- **Threat 5: alien raids.** Every 2 minutes a pack spawns at the map edge and attacks the team holding the **most
+  Control Fields**, starting at those fields. Holding many fields gets expensive.
+- **Threat 7: Hive Surge.** Raids now target both **strongholds**, which also take +50% damage from all sources,
+  rising with each further step. This is what ensures every match ends, as overtime did before.
+
+## 8. Control Fields
+
+### 8.1 Layout
+
+- 3 or 5 fields, mirrored: in a 5-field map, one **home field** near each base, one **flank field** on each side and
+  the **centre field**.
+- Each field: a 20 m capture zone around a **Control Tower** (indestructible; its beam shows the owning team's colour)
+  and 3 building pads.
+- Every field starts **overrun** with a nest. It can't be captured until its Broodmother is dead.
+
+### 8.2 Capture windows
+
+Fields change hands only during windows.
+
+- **Opening window** at 3:00: every cleared, neutral field can be claimed. 90 s.
+- After that, **one field window every 3 minutes**, announced 30 s in advance (60 s with Window Intel). The window
+  lasts 90 s.
+- **Which field opens:** the field held longest since its last window; ties are broken by the seed. Neutral fields
+  that were still overrun at the opening window join the rotation once cleared.
+- During a window:
+  - Capture speed in soldiers in the zone: 1 → 40 s, 2 → 28 s, 3 or more → 22 s (more soldiers don't speed it up).
+  - If both teams are in the zone it's **contested** and the bar freezes.
+  - The holder doesn't need to stand in the zone, but its outpost turrets and players defend it.
+  - A field can flip more than once in a window.
+- **Window end:** if the zone is contested, the window extends while it stays contested, up to 30 s. Partial progress
+  is then lost.
+- **Bots** stand in the zone spread out across it, not in a clump.
+
+### 8.3 Outposts
+
+- The holder can build on the 3 pads: Sentry Turret, Bastion Cannon, Barrier Wall, Shield Pylon, Field Relay (spawn,
+  one pad at most) or the Vault Uplink.
+- A captured field also counts as territory (radius 30 m), but only the pads accept buildings.
+- When a field flips, the losing team's outpost structures **collapse**. The attackers get the structure-kill
+  credits.
+- Outposts can be attacked at any time, but capture still needs a window.
+
+### 8.4 Field types
+
+The type of each field is shown on the minimap and the menu map preview. Types are mirrored; the centre field's type
+is chosen at random.
+
+| Type | Bonus while held |
+|---|---|
+| Flux | +1.2 flux/s |
+| Forward | Respawn −2 s for the team; relay on this field builds in 5 s |
+| Salvage | +15% team loot drop chance; a Tier 2–3 cache at capture |
+| Hive | Alien XP ×1.4; nests within 60 m regrow 50% slower |
+| Uplink | Enemies within 50 m of any held field show on your team's minimap; power cooldowns −15% |
+
+### 8.5 Holding several fields
+
+| Held | Effect |
+|---|---|
+| Majority (2 of 3, or 3 of 5) | Commander gets one extra perk card to choose from |
+| All fields | The enemy stronghold loses **Bulwark** |
+
+- **Bulwark:** every stronghold takes 30% less damage by default. Holding every field strips the enemy's Bulwark
+  while you keep them all. Stronghold hp is then rebalanced (8000 → about 6500) so a stronghold without Bulwark
+  falls as fast as one does today.
+- **Diminishing returns:** each field's bonus applies at 100%, 100%, 80%, 60%, 50% as a team holds more.
+- **Bounty:** a field held by the team ahead in dominance pays +50% capture credits and +200 alien XP to whoever
+  flips it.
+
+### 8.6 Dominance
+
+- Each held field adds 1 dominance every 10 s.
+- Every 30 dominance: a **supply cache** drops on one of the team's held fields (a loot crate with 2 Tier 1–3 items).
+  Caches can be stolen.
+- Dominance also feeds the contribution score (§9) of players who captured or defended.
+
+## 9. End of match
+
+**Contribution score** decides the draft order. Points for: damage to players and structures, kills and assists,
+field captures and window defence, alien kills, healing and repair, items banked for teammates. The commander scores
+for buildings completed, perk picks and team success (scaled so commanders land in the middle of the order).
+
+**Winners**
+- Keep all brought gear and everything banked.
+- **Draft:** in contribution order, each human winner picks **one** item from the pool. 20 s per pick (auto-picks
+  the highest gear rating). The pool is:
+  - every *found* item not banked, from both teams;
+  - every *brought* item of the losing team that was not banked.
+- Items no one picks are destroyed.
+
+**Losers**
+- Keep everything banked.
+- Lose all brought items not banked.
+
+**Everyone online, win or lose**
+- Earns catalysts from feats (§11).
+- Bots take no draft picks.
+
+## 10. Solo play and the Sandbox Armory
+
+- Solo matches never grant or remove permanent items, and never give catalysts.
+- Solo uses the **Sandbox Armory**: choose a budget, then equip **any catalog item at any tier with chosen traits**.
+  It's practice mode and a theorycrafting tool: you can try a build before investing in it online.
+- Loot, banking, the draft and the Vault all still work inside a solo match, so it plays the same. The end screen
+  states that nothing carries over.
+- Reason: solo runs in the browser, so results can't be trusted. Keeping solo reward-free removes any incentive to
+  cheat it.
+
+## 11. Between matches: catalysts and merging
+
+### 11.1 Catalysts
+
+Feats in online matches give catalysts. Each catalyst belongs to a trait family.
+
+| Catalyst | Example feats |
+|---|---|
+| Assault | 10 player kills; 3 kills without dying |
+| Breach | 2000 structure damage; destroy 3 turrets |
+| Precision | 5 headshot kills; a rail kill beyond 150 m |
+| Bulwark | Survive 500 damage in one life; win a field window as the holder |
+| Support | Heal 1000; repair 3000 |
+| Hunter | Kill 3 Broodmothers; kill blow on the Hive Tyrant |
+| Field | 2 captures; hold a zone alone for 20 s of a window |
+| Mobility | Bank 3 items; recover a dropped backpack |
+| Command | Commander feats: win as commander; win with fewer than 10 buildings; reach alien level 8 |
+
+- A player earns at most 3 catalysts per match, plus 1 for winning.
+- Command catalysts can be used on any family, but only for commander modules.
+
+### 11.2 Workshop actions
+
+| Action | Cost | Result |
+|---|---|---|
+| **Merge** | 2 copies of the same base item and tier + catalysts (1 at T1→2 up to 4 at T4→5) | One item a tier higher. Each trait keeps the better roll of the two; if the new tier has a free trait slot, a random trait is added. If there are more traits than slots, the player chooses which to keep. |
+| **Fuse** | Sacrifice an item + 2 catalysts of the trait's family | Move one trait from the sacrificed item to another item with a free slot. Only traits that item's base allows. |
+| **Reroll** | 1 catalyst of the trait's family | Reroll that trait's value. |
+| **Salvage** | An item | Breaks it into 1 catalyst of a random family it had (Tier 3+ only) |
+
+- Stash limit: 60 items, 99 of each catalyst.
+- Merge is the main upgrade path, in the style of merge games: duplicates are always useful.
+
+## 12. Implementation plan
+
+Each phase is playable and shippable on its own.
+
+1. **Items in a match.** Item catalog and rolls (`shared/game/items.js`), slots, pack and equipping, loot pickups
+   and crates, backpack drops, trait effects in damage and movement, commander modules. In solo, everything comes from
+   the Sandbox Armory. Bots equip and pick up gear.
+2. **Aliens and perks.** Vey types and AI, nests and regrowth, alien XP, perk cards and the commander picker,
+   escalation replacing overtime, Hive Tyrant.
+3. **Control Fields.** Fields, windows, capture, outposts, field types, Bulwark, dominance and caches. AI commander
+   times attacks to windows.
+4. **Vault Uplink.** Building, banking and withdrawing, capacity, spill on destruction.
+5. **Accounts and persistence.** Accounts (username + password hashed with scrypt from `node:crypto`; session
+   tokens), stash in SQLite (`node:sqlite`, available in Node 22), multiple online matches with settings and a match
+   browser, pre-deploy screen with the budget, end-of-match draft, loss of brought gear, reconnect grace.
+6. **Workshop.** Catalysts from feats, merge, fuse, reroll, salvage, the stash screen in the menu.
+
+## 13. Server and protocol changes
+
+- **Multiple matches.** The server holds a list of `Match` objects, each with its settings. Joining names a match;
+  an empty match closes after 60 s.
+- **Match code stays storage-free.** `Match` gets the joining player's equipped items in the join message (the server
+  loads them from the stash and checks the budget) and reports the result through a callback:
+  `onEnd({ winners, kept, lost, banked, draftPool, feats })`. The server writes it to the database. Solo has no such
+  callback, so nothing can persist.
+- **New client messages:** `pickup`, `drop`, `equip`, `bank`, `withdraw`, `program`, `perk`, `draft`.
+- **New server messages:** `loot` (crate added or removed), `inv` (your inventory), `vault`, `xp`, `perks` (cards
+  offered), `field` (state and window timers), `alien` (aliens go into snapshots like players), `draft`.
+- **Snapshots** add aliens, field state and the Vault contents. Aliens use the same interpolation as players.
+
+## 14. Balance targets and risks
+
+- **Power gap:** a full Unlimited loadout should be about +25% effective strength over a Fresh soldier, not more.
+  Skill and the base should still decide most fights.
+- **Snowballing** is the main risk, with gear, alien levels, fields and a strong base all compounding. Counters:
+  budget caps, catch-up XP, alien raids on the field leader, field bounties, diminishing field bonuses, and a single
+  draft pick per winner.
+- **Match length:** target 20–30 minutes. Escalation ends any match by about 30 minutes.
+- **Grief and exploits:** leaving counts as a loss; draft picks only for players present at the end; item rolls only
+  on the server; one account per seat; no trading between players in this version.
+- **New players:** Fresh matches, a free Tier 1 starter kit (one armor, one implant, one mod) and losing only what you
+  bring keep the downside small.
+
+## 15. Open for later
+
+- Trading between players
+- Seasons or periodic stash resets
+- Cosmetics earned by feats
+- More alien species and field types per map

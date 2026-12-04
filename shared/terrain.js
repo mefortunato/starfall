@@ -34,8 +34,15 @@ export const smoothstep = (a, b, x) => {
 export const BIOMES = ['Rust Wastes', 'Verdigris Flats', 'Shardspine Highlands'];
 
 export class Terrain {
-  constructor(seed) {
+  /**
+   * opts.flats: places to flatten (default: the faction capitals), each { id, x, z, radius,
+   *   blend, faction? }; the faction tints the ground.
+   * opts.arena: { radius } bounds a match map: tall peaks are tamed inside it and the land
+   *   rises into a ring of cliffs at its edge.
+   */
+  constructor(seed, opts = {}) {
     this.seed = seed >>> 0;
+    this.arena = opts.arena || null;
     const rnd = mulberry32(this.seed);
     this.nBase = createNoise2D(rnd);
     this.nRidge = createNoise2D(rnd);
@@ -46,27 +53,31 @@ export class Terrain {
 
     // Each city sits on flat ground at roughly the height the land already had there,
     // kept above the acid sea and below the high peaks.
-    this.cities = CITIES.map((c) => {
+    this.cities = (opts.flats || CITIES).map((c) => {
       let sum = 0, n = 0;
       for (let a = 0; a < 8; a++) {
         const r = c.radius * 0.6;
-        sum += this.baseHeightAt(c.x + Math.cos(a * Math.PI / 4) * r, c.z + Math.sin(a * Math.PI / 4) * r);
+        sum += this.wildHeightAt(c.x + Math.cos(a * Math.PI / 4) * r, c.z + Math.sin(a * Math.PI / 4) * r);
         n++;
       }
-      sum += this.baseHeightAt(c.x, c.z) * 2; n += 2;
-      const ground = Math.min(40, Math.max(SEA_LEVEL + 3, sum / n));
+      sum += this.wildHeightAt(c.x, c.z) * 2; n += 2;
+      const ground = Math.min(c.maxGround ?? 40, Math.max(SEA_LEVEL + (c.minAboveSea ?? 3), sum / n));
       return { ...c, ground };
     });
   }
 
   /** 0 in the wilds, 1 on a city's flat ground; eases between over the city's blend ring. */
   cityInfluence(x, z) {
+    let best = null;
     for (const c of this.cities) {
       const d2 = (x - c.x) ** 2 + (z - c.z) ** 2;
       const outer = c.radius + c.blend;
-      if (d2 < outer * outer) return { city: c, t: 1 - smoothstep(c.radius, outer, Math.sqrt(d2)) };
+      if (d2 < outer * outer) {
+        const t = 1 - smoothstep(c.radius, outer, Math.sqrt(d2));
+        if (!best || t > best.t) best = { city: c, t };
+      }
     }
-    return null;
+    return best;
   }
 
   /** Ground height of a city's plateau, by city id. */
@@ -101,9 +112,28 @@ export class Terrain {
   }
 
   heightAt(x, z) {
-    const h = this.baseHeightAt(x, z);
-    const ci = this.cityInfluence(x, z);
-    return ci ? h + (ci.city.ground - h) * ci.t : h;
+    let h = this.wildHeightAt(x, z);
+    // Each flat pulls the ground towards its level in turn, so overlapping flats blend smoothly.
+    for (const c of this.cities) {
+      const d2 = (x - c.x) ** 2 + (z - c.z) ** 2;
+      const outer = c.radius + c.blend;
+      if (d2 >= outer * outer) continue;
+      h += (c.ground - h) * (1 - smoothstep(c.radius, outer, Math.sqrt(d2)));
+    }
+    return h;
+  }
+
+  /** Wild terrain shaped by the arena (if any), before flats. */
+  wildHeightAt(x, z) {
+    let h = this.baseHeightAt(x, z);
+    if (!this.arena) return h;
+    if (h > 10) h = 10 + (h - 10) * 0.3; // tame the peaks: hills to fight over, not walls
+    const d = Math.hypot(x, z), R = this.arena.radius;
+    if (d > R - 90) {
+      const k = smoothstep(R - 90, R + 10, d);
+      h += k * (55 + this.nRidge(x * 0.02, z * 0.02) * 15);
+    }
+    return h;
   }
 
   /** Wild terrain height, before cities flatten it. */
@@ -166,7 +196,7 @@ export class Terrain {
 
     // City ground: pale poured stone for Aurex, packed ash-dirt for the Unbound.
     const ci = this.cityInfluence(x, z);
-    if (ci) {
+    if (ci && ci.city.faction) {
       const c = ci.city;
       const d = Math.hypot(x - c.x, z - c.z);
       const k = 1 - smoothstep(c.radius - 6, c.radius + 30, d);

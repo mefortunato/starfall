@@ -1,0 +1,47 @@
+// Headless AI-vs-AI match: every seat is a bot, both commanders are AI. Prints a status line
+// per minute and a summary, and exits non-zero if the simulation throws or (with --expect-end)
+// the match has no winner. Use it to check balance and catch regressions after changing rules.
+//
+//   node tools/sim.mjs [--seed 7] [--minutes 35] [--soldiers 5] [--skill 0.5] [--quiet] [--expect-end]
+
+import { Match } from '../shared/game/match.js';
+
+const args = process.argv.slice(2);
+const opt = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 ? Number(args[i + 1]) : def; };
+const flag = (name) => args.includes(`--${name}`);
+const seed = opt('seed', 7), minutes = opt('minutes', 35), soldiers = opt('soldiers', 5), skill = opt('skill', 0.5);
+const quiet = flag('quiet');
+
+const m = new Match({ seed, soldiers, skill, log: quiet ? () => {} : (s) => console.log(`  [match] ${s}`) });
+const counts = {};
+const client = m.addClient((msg) => { counts[msg.t] = (counts[msg.t] || 0) + 1; });
+client.player = { team: 0, id: -1 }; // a spectator: receives team-0 messages and snapshots
+
+const t0 = performance.now();
+let lastLog = 0, slowest = 0, slow = 0;
+for (let i = 0; i < minutes * 60 * 20 && !m.over; i++) {
+  const a = performance.now();
+  m.tick(0.05);
+  const ms = performance.now() - a;
+  slowest = Math.max(slowest, ms);
+  if (ms > 30) slow++;
+  if (!quiet && m.time - lastLog >= 60) {
+    lastLog = m.time;
+    console.log(`t=${Math.round(m.time)}s`);
+    for (const t of m.teams) {
+      const ss = [...m.structures.values()].filter((s) => s.team === t.id);
+      const tally = {};
+      for (const s of ss) tally[s.type] = (tally[s.type] || 0) + 1;
+      console.log(`  team ${t.id}: flux ${Math.floor(t.flux)} stronghold ${Math.round(t.stronghold.hp)} kills ${t.kills} ` +
+        `order ${t.order?.kind || '-'} ${Object.entries(tally).map(([k, v]) => `${k}×${v}`).join(' ')}`);
+    }
+  }
+}
+const wall = Math.round(performance.now() - t0);
+console.log(m.over ? `RESULT winner=team${m.over.winner} time=${Math.round(m.over.time)}s` : `RESULT no winner after ${minutes} min`);
+console.log(`perf: ${wall} ms wall, slowest tick ${slowest.toFixed(1)} ms, ticks over 30 ms: ${slow}`);
+if (!quiet) {
+  console.log('messages to the spectator:', counts);
+  for (const p of m.players.values()) console.log(`  ${p.name} team${p.team} ${p.bot?.style || p.role}: k${p.kills} d${p.deaths} a${p.assists} dmg${Math.round(p.damage)}`);
+}
+if (flag('expect-end') && !m.over) process.exit(1);
