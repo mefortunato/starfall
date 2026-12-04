@@ -9,34 +9,76 @@
 <body>
   <canvas id="game"></canvas>
 
-  <div id="login" class="overlay">
+  <div id="menu" class="overlay">
     <div class="panel">
       <h1>STARFALL</h1>
-      <p class="tag">Frontier world K-7 · open colony</p>
+      <p class="tag">K-7 · Aurex Consortium vs The Unbound · command the base, fight on the ground</p>
       <div id="race-select">
         <canvas id="race-preview" width="260" height="300"></canvas>
         <div id="race-picker"></div>
       </div>
+      <div class="choices">
+        <div><h4>Side</h4><div id="team-pick" class="opts"></div></div>
+        <div><h4>Seat</h4><div id="role-pick" class="opts"></div></div>
+      </div>
       <form id="login-form">
         <input id="name" maxlength="16" placeholder="Callsign" autocomplete="off" autofocus />
-        <button type="submit">Make planetfall</button>
+        <button type="button" id="play-solo">Solo vs AI</button>
+        <button type="button" id="play-online" class="ghost">Join online battle</button>
       </form>
+      <div class="solo-opts">
+        <div><h4>Bots</h4><div id="skill-pick" class="opts"></div></div>
+        <div><h4>Team size <span id="size-label"></span></h4><input id="size" type="range" min="2" max="10" step="1" /></div>
+      </div>
       <p id="login-status" class="status"></p>
+      <details class="howto">
+        <summary>How to play</summary>
+        <p>Each side has a <b>commander</b> who builds the base from a top-down view and <b>soldiers</b> who fight in first person.
+          Structures unlock weapons for the whole team: the Armory brings carbines, scatterguns and grenades; the Nanotech Lab the
+          Nano Mender (heal and repair); both together the Rail Lance; the Siege Foundry the rocket launcher and heavy cannons.
+          Turrets, walls and shield pylons make a base hard to crack, so where you put them matters.
+          Flux pays for buildings: claim the glowing flux wells with extractors. Soldiers earn credits from kills and damage and spend them on gear each time they deploy.
+          <b>Destroy the enemy stronghold to win.</b> Empty seats on both sides are filled by AI, commander included.</p>
+      </details>
     </div>
   </div>
 
   <div id="hud" hidden>
-    <div id="info">
-      <div id="who"></div>
-      <div id="where"></div>
-      <div id="nav"></div>
-      <div id="net"></div>
+    <div id="topbar"></div>
+    <div id="crosshair" hidden><i></i><b id="hitmarker"></b></div>
+    <div id="dmg-dir"></div>
+    <div id="vignette"></div>
+    <div id="order-marker" hidden></div>
+    <div id="killfeed"></div>
+    <div id="toasts"></div>
+    <div id="side">
+      <canvas id="minimap" width="220" height="220"></canvas>
+      <div id="flux"></div>
+      <div id="credits"></div>
     </div>
-    <div id="help">Click to look · WASD move · Shift sprint · Space jump · Wheel zoom · Enter chat</div>
+    <div id="vitals" hidden><div id="hp"><i id="hp-fill"></i></div><span id="hp-text"></span></div>
+    <div id="weapons" hidden></div>
+    <div id="help"></div>
     <div id="chat">
       <div id="chat-log"></div>
       <input id="chat-input" maxlength="200" placeholder="Say something…" autocomplete="off" hidden />
     </div>
+    <div id="lockhint" hidden>Click to take aim</div>
+
+    <div id="respawn" class="sheet" hidden>
+      <h2 id="respawn-timer"></h2>
+      <div id="respawn-body"></div>
+    </div>
+
+    <div id="cmdbar" hidden>
+      <div id="cmd-build"></div>
+      <div id="cmd-powers"></div>
+      <div id="cmd-selected"></div>
+      <button id="cmd-leave" class="small ghost">Leave the chair (fight)</button>
+    </div>
+
+    <div id="scoreboard" class="sb sheet" hidden></div>
+    <div id="endscreen" class="sheet" hidden></div>
   </div>
 
   <script type="module" src="./src/main.js"></script>

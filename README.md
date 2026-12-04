@@ -1,6 +1,12 @@
 # Starfall
 
-A browser-based multiplayer sci-fi exploration game. Players make planetfall on frontier world K-7 and explore one shared, procedurally generated landscape together.
+A browser-based sci-fi **RTS/FPS hybrid**. Two factions fight for frontier world K-7: on each side one player is the
+**commander**, who builds and defends a base from a top-down view, and everyone else is a **soldier** fighting in first
+person. Buildings unlock weapons and powers for the whole team; turrets, walls and shield pylons make a well-planned
+base much harder to crack. **A team wins when its soldiers destroy the enemy stronghold.**
+
+Play solo against bots or join the online battle. Every empty seat on both teams, commander included, is filled by an
+AI player, so a solo match is a full 5 v 5 (or any size from 2 v 2 to 10 v 10).
 
 ## Run it
 
@@ -9,7 +15,8 @@ npm install
 npm run dev          # http://localhost:3000, hot reload for the client
 ```
 
-Open the page in several browser tabs, or on several machines on your network, to see each other.
+Pick **Solo vs AI** (the whole match runs in your browser) or **Join online battle** (the match runs on the server;
+open more tabs or machines to fill seats). `/?solo` and `/?online` skip the menu.
 
 Production:
 
@@ -18,13 +25,56 @@ npm run build
 npm start            # serves dist/ and the game server on one port
 ```
 
-Environment variables: `PORT` (default 3000) and `WORLD_SEED` (pick a new number for a new planet).
+Environment variables: `PORT` (default 3000), `WORLD_SEED` (map of the first online match; each later match uses the
+next seed), `TEAM_SIZE` (soldiers per team online, default 5) and `BOT_SKILL` (0–1, default 0.5). The server starts a
+new match on a new map 20 s after one ends.
 
-Open `/?at=aurex-prime` or `/?at=cinderhold` to make planetfall inside a city, and `/gallery.html` to browse every city asset (and both whole cities) with an orbit camera.
+## The match
+
+| | |
+|---|---|
+| **Stronghold** | Each team starts with one (Command Spire / War Hall, 8000 hp). It is the spawn point, earns flux, claims territory. Destroy the enemy's to win. |
+| **Flux** | Team money spent by the commander. Comes from the stronghold, from **Flux Extractors** built on the glowing wells scattered over the map, and from kills. |
+| **Credits** | Personal money for soldiers, earned over time and by kills, assists and damage to structures. Spent on your loadout each time you deploy. |
+| **Territory** | Structures can only be built inside territory, which comes from the stronghold and **Field Relays** (which are also forward spawn points). |
+| **Overtime** | After 15 minutes structures take more and more damage, so every match ends. |
+
+### Structures (Aurex / Unbound names)
+
+| Structure | Cost | Needs | Does |
+|---|---|---|---|
+| Flux Extractor / Flux Rig | 120 | a flux well | +flux income |
+| Armory / Gunworks | 200 | | Carbine, Scattergun, Frag Grenades |
+| Nanotech Lab / Nano Den | 240 | | Nano Mender (heal allies, repair structures) |
+| Siege Foundry / Wrecking Yard | 300 | Armory | Siege Launcher, Bastion Cannons |
+| Field Relay / Rally Totem | 150 | | Territory + forward spawn (max 3) |
+| Sentry Turret / Scrap Sentry | 90 | | Fast short-range turret |
+| Bastion Cannon / Hellmouth | 220 | Siege Foundry | Long-range explosive turret |
+| Barrier Wall / Barricade | 30 | | 10 m wall section; blocks movement and shots |
+| Shield Pylon / Ward Pylon | 160 | Nanotech Lab | Halves damage to friendly structures nearby |
+
+Armory and Nanotech Lab together unlock the **Rail Lance**. Commander powers: **Orbital Lance / Skyfall Barrage**
+(delayed bombardment, 350 flux) and **Nano Surge / Patch Wave** (heals soldiers and repairs structures, 200 flux).
+
+### AI
+
+Bots pick a style (rifleman, breacher, marksman, sapper, medic), path with flow fields that route around (or through)
+enemy defences, defend when the base is raided and attack in waves. The AI commander follows a build order, grabs
+wells, rings the base with turrets, walls and pylons, uses powers, and switches to defence when under attack.
+
+## Controls
+
+**Soldier:** WASD move · Shift sprint · Space jump · mouse aim, LMB fire · R reload · 1–4 or wheel weapons ·
+G grenade · V third person · Tab scores · Enter chat (T team chat). While dead, pick a loadout and a spawn point, or
+take the empty commander seat.
+
+**Commander:** WASD or screen edges pan · Q/E rotate · wheel zoom · 1–9 pick a building, R rotate it, click to place
+(Shift keeps placing) · right-click to order the team to attack, defend or move there · Z/X powers · C clear order ·
+Space back to base · click a building to inspect or demolish it · "Leave the chair" to fight.
 
 ## Factions and cities
 
-The wilds are procedural, but the two faction capitals are authored and sit in the same place on every seed. Players travel between them; a light column in the faction's colour marks each city from across the map, and the HUD shows the distance and direction to each one.
+The factions' look comes from their capitals, Aurex Prime and Cinderhold. Their asset kits now also build each side's base structures (gold-and-white spires for the Aurex Consortium, salvage and containers for the Unbound). The capitals can still be browsed in `/gallery.html`.
 
 | | **Aurex Prime** | **Cinderhold** |
 |---|---|---|
@@ -35,68 +85,56 @@ The wilds are procedural, but the two faction capitals are authored and sit in t
 
 ## Races
 
-Pick a race on the login screen. Each has its own model, gait and movement profile; all four have the same total of attribute points.
+Pick a race on the menu. Each has its own model, gait, movement profile, health and hitbox size:
 
-| Race | Focus | Look | Movement |
+| Race | Focus | Look | Movement and combat |
 |---|---|---|---|
-| Terran | Balanced | Baseline human colonist in a uniform | Baseline |
-| Graven | Strength | Heavily muscled gene-forged giant (~2.6 m) in plate armour over a bodysuit | −8% speed, −12% jump, heavy rolling walk |
-| Lumen | Intelligence | Tall, gaunt researcher with an enlarged cranium, in a long robe | −3% speed, slow fall |
-| Kestrel | Agility | Lean, long-legged athletic scout in a bodysuit | +12% speed, +25% jump, quick sprint |
+| Terran | Balanced | Baseline human colonist in a uniform | Baseline, 100 hp |
+| Graven | Strength | Heavily muscled gene-forged giant (~2.6 m) in plate armour over a bodysuit | −8% speed, −12% jump, heavy rolling walk, 140 hp, big target |
+| Lumen | Intelligence | Tall, gaunt researcher with an enlarged cranium, in a long robe | −3% speed, slow fall, 90 hp, fast regeneration |
+| Kestrel | Agility | Lean, long-legged athletic scout in a bodysuit | +12% speed, +25% jump, quick sprint, 85 hp, small target |
 
 The models are realistic MakeHuman characters (CC0), generated by a Blender script; see
 [tools/characters/README.md](tools/characters/README.md) for how to rebuild or change them.
 
 Open `/models.html` to see all four side by side (buttons for idle/walk/run/jump; `?focus=graven&dist=4.5` for a close-up).
 
-## Controls
-
-| Input | Action |
-|---|---|
-| Click | Capture mouse to look around |
-| WASD / arrows | Move (camera-relative) |
-| Shift | Sprint |
-| Space | Jump |
-| Mouse wheel | Zoom camera |
-| Enter | Chat (Enter to send, Esc to cancel) |
-
 ## How it works
 
 ```
-shared/    terrain.js   Seeded noise → height, biome and color for any (x, z)
-           constants.js Speeds, tick rate, sea level: used by both sides
-           cities.js    Faction and city definitions (position, radius, spawn point)
-           races.js     Race definitions: stats, speed/jump/gravity modifiers (client + server)
-server/    index.js     HTTP + WebSocket server; players, snapshots, chat, movement checks
-client/    src/main.js  Renderer, input, local player, remote player interpolation, HUD/chat
-           src/world.js Streams terrain chunks + crystals/spires/obelisks around the player
-           src/sky.js   Dusk sky shader, stars, ringed gas giant
-           src/character.js Character: name tag, per-race gaits; built-in fallback models
-           src/humanmodel.js Loads the race GLBs and drives their Mixamo-standard skeletons
-           src/racepicker.js Login-screen race cards, stat bars and turntable preview
-           src/collision.js  Solids (boxes with sloped tops, cylinders), spatial grid, player sliding/stepping
-           src/cities/  kit.js (Builder: merges static parts per material, glows, solids, animators),
-                        aurex.js / unbound.js (faction assets + city layouts), index.js (placement, beacons)
-           src/gallery.js Asset gallery page (gallery.html)
-           src/models.js  Model viewer page (models.html)
+shared/    terrain.js   Seeded noise → height, biome and colour; flattens bases and wells (options.flats)
+           collision.js Solids (boxes with sloped tops, cylinders), spatial grid, sliding/stepping, raycasts
+           races.js     Race stats: speed/jump/gravity, health, regeneration, size
+           game/data.js Every rule number: match, teams, structures, powers, weapons, projectiles
+           game/map.js  Seeded battle map: base positions and mirrored flux wells
+           game/rules.js Tech, territory and placement checks (commander ghost and server agree)
+           game/match.js The authoritative match: players, bots, combat, structures, economy, snapshots
+           game/physics.js, arsenal.js, ray.js  Movement, weapons and hit tests shared by client and server
+           game/nav.js, bots.js, commander.js   Flow-field navigation, soldier bots, AI commander
+server/    index.js     HTTP + WebSocket server running one Match; restarts after each one
+client/    src/main.js  Menu, solo/online start
+           src/net.js   WebSocket connection, or the in-page Match for solo play
+           src/game.js  Scene, message handling, interpolation of other players, input
+           src/fps.js, viewmodel.js  Soldier view: prediction, firing, held weapon
+           src/commander.js  Top-down camera, building placement, orders, powers
+           src/structures.js Aurex and Unbound building models (built with the city kit)
+           src/hud.js, effects.js, sfx.js  HUD, minimap, shop, scoreboard; tracers/explosions; synthesized sound
+           src/world.js, sky.js, character.js, humanmodel.js, racepicker.js, cities/  Terrain, sky, characters, asset kit
+           src/gallery.js, models.js  Asset gallery and model viewer pages
 tools/     characters/  Blender + MPFB script that generates client/public/models/*.glb
 ```
 
-- **Cities flatten the terrain on both sides.** `Terrain.heightAt` eases the ground to each city's plateau height, so the server's movement checks match what players see. City assets are built on the client from a fixed seed, so every player sees the same layout.
+- **One simulation, two hosts.** `Match` never touches the network: it takes messages and calls `send` for each client. The server wraps it in WebSockets; solo play runs the same object in the page, so bots, rules and balance are identical.
+- **Bases and wells flatten the terrain.** `Terrain.heightAt` eases the ground to each flat's height, so server checks, bot navigation and what players see all agree.
 - **Assets are functions** that draw into a `Builder` in local space (`b.at(x, y, z, rotY, () => watchtower(b))`). Static geometry is merged per material, so a whole city costs a couple of hundred draw calls; moving parts (rotors, holograms, drones, flames, cloth) are separate objects with an animate callback.
 - **Collision.** Each asset declares invisible solids next to its visuals (`b.solid(w, h, d, …)`, `b.solidCyl(r, h, …)`, `b.ramp(…)` for walkable slopes). The player is an upright cylinder sized from their race's model (Graven and Lumen are wider and taller than Kestrel): anything within a step (0.65 m) of their feet can be walked onto, such as curbs, ramps, stairs, the landing pads and the Wreck's hull; anything taller pushes them out sideways so they slide along walls. Fast movement is split into short substeps so nothing can be skipped through, and the camera is pulled in so it never ends up inside a building. Tick **Show solids** in the gallery (or open `gallery.html?solids`) to see them in red.
 
-- **The world is never sent over the network.** The server sends one seed. Client and server run the same deterministic `Terrain` code, so every player sees identical hills, crystals and landmarks. The server uses the same heights to check movement.
+- **The world is never sent over the network.** The server sends one seed. Client and server run the same deterministic `Terrain` code, so every player sees identical hills, crystals and landmarks; the battle map (bases, wells) is derived from the same seed. The server uses the same heights to check movement.
 - **Three biomes** blend into each other: Rust Wastes (dunes, rock spires), Verdigris Flats (stepped mesas, glowing crystals) and Shardspine Highlands (ridged mountains with frosted peaks). There are also low basins of acid sea and rare glowing obelisks to use as landmarks.
-- **Networking:** JSON over WebSocket at 20 Hz. Each client moves itself for instant response and reports its position. The server checks each step against a speed limit and the terrain, and sends a correction if it's invalid. The server broadcasts snapshots of all players, and clients draw other players about 120 ms in the past, blending between snapshots so movement looks smooth.
+- **Networking:** JSON over WebSocket at 20 Hz. Each soldier moves itself for instant response; the server checks every step against speed, terrain and structures and corrects cheats. Hits are decided by the server (hitscan rays against terrain, structure solids and player cylinders; rockets, shells and grenades are simulated identically on both sides). Other players are drawn about 120 ms in the past, blended between snapshots.
 
 ## Next steps
 
-- Fully server-authoritative movement (clients send inputs; client-side prediction with reconciliation)
-- Day/night cycle, weather (dust storms), sound
-- Server-side collision checks (collision is client-side only; the server still only checks speed and terrain); minimap and compass
-- Faction choice at login, spawn at your faction's capital, faction-coloured gear
-- Building interiors, NPCs (vendors, guards), travel services between cities
-- NPC creatures, combat, health/energy
-- Persistence (accounts, positions, inventory) in SQLite/Postgres
-- Area-of-interest filtering so each player only receives nearby players (needed for large player counts)
+- Lag compensation for hitscan (shots are checked against current, not past, positions)
+- More structures (vehicles, a research tree), more maps, area-of-interest filtering for big matches
+- Persistence: accounts, stats, unlockable cosmetics

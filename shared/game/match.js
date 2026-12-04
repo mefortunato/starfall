@@ -1,0 +1,870 @@
+// The match: the authoritative simulation of one game of Starfall.
+//
+// Two teams, each with a commander (a person or the AI) who spends flux on structures,
+// and soldiers (people or bots) who fight in first person with the weapons those
+// structures unlock. A team wins when its soldiers destroy the enemy stronghold.
+//
+// The same class runs on the server for multiplayer and inside the browser for solo play.
+// It talks to clients only through send(msg) callbacks with plain objects, so the
+// transport (WebSocket or a direct function call) is someone else's business.
+
+import { Colliders } from '../collision.js';
+import { ANIM, MAX_SPEED, MAX_NAME_LENGTH, MAX_CHAT_LENGTH } from '../constants.js';
+import { RACES, RACE_IDS, DEFAULT_RACE, getRace } from '../races.js';
+import { mulberry32 } from '../terrain.js';
+import {
+  MATCH, TEAMS, TEAM_SHADES, STRUCTURES, WEAPONS, WEAPON_IDS, PROJECTILES, PRIMARIES, POWERS, powerName,
+  structureSolids, structureName, loadoutCost, weaponUnlocked, otherTeam,
+} from './data.js';
+import { generateMap, mapTerrain } from './map.js';
+import { canPlace, teamTech, structureGround, shielded } from './rules.js';
+import { NavGrid } from './nav.js';
+import {
+  makeArsenal, canFire, consume, startReload, selectWeapon, stepProjectile, update as updateArsenal,
+} from './arsenal.js';
+import { moveBody, raceBody } from './physics.js';
+import { Bot, BOT_NAMES } from './bots.js';
+import { terrainHit, rayCylinder } from './ray.js';
+import { CommanderAI } from './commander.js';
+
+const ASSIST_WINDOW = 10;
+
+export class Match {
+  /**
+   * seed: map seed. soldiers: soldiers per team (bots fill empty slots).
+   * skill: bot skill 0..1. log: optional logger.
+   */
+  constructor({ seed, soldiers = MATCH.soldiers, skill = 0.5, log = () => {} } = {}) {
+    this.seed = seed >>> 0;
+    this.soldiers = soldiers;
+    this.skill = skill;
+    this.log = log;
+    this.rnd = mulberry32(this.seed ^ 0xbadc0de);
+    this.map = generateMap(this.seed);
+    this.terrain = mapTerrain(this.map);
+    this.colliders = new Colliders();
+    this.nav = new NavGrid(this.terrain, this.map.radius);
+    this.time = 0;
+    this.over = null;
+
+    this.players = new Map();
+    this.structures = new Map();
+    this.projectiles = new Map();
+    this.clients = new Set();
+    this.nextPid = 1;
+    this.nextSid = 1;
+    this.nextProj = 1;
+    this.dirty = new Set();       // structures whose hp/progress changed since the last snapshot
+    this.navDirty = false;
+    this.botNames = [...BOT_NAMES].sort(() => this.rnd() - 0.5);
+
+    this.teams = TEAMS.map((t) => ({
+      id: t.id, flux: MATCH.startFlux, commander: null, order: null, tech: new Set(), ai: null,
+      stronghold: null, kills: 0, built: 0, lost: 0, cooldowns: {},
+    }));
+    this.strikes = [];
+    for (const b of this.map.bases) {
+      const s = this.addStructure(b.team, 'stronghold', b.x, b.z, b.facing, 1);
+      this.teams[b.team].stronghold = s;
+    }
+    for (const t of this.teams) {
+      t.ai = new CommanderAI(this, t.id);
+      this.refreshTech(t.id);
+    }
+    for (const t of this.teams) for (let i = 0; i < soldiers; i++) this.addBot(t.id);
+    this.flushNav();
+  }
+
+  // ================================================================ clients
+
+  /** Registers a connection. send(msg) delivers a message to it. Returns its handle. */
+  addClient(send) {
+    const client = { send, player: null };
+    this.clients.add(client);
+    return client;
+  }
+
+  removeClient(client) {
+    this.clients.delete(client);
+    const p = client.player;
+    if (!p) return;
+    this.removePlayer(p);
+    this.broadcast({ t: 'sys', m: `${p.name} left the battle.` });
+    this.balance(p.team);
+  }
+
+  broadcast(msg, filter) {
+    for (const c of this.clients) if (c.player && (!filter || filter(c.player))) c.send(msg);
+  }
+  toTeam(team, msg) { this.broadcast(msg, (p) => p.team === team); }
+
+  message(client, msg) {
+    if (!msg || typeof msg !== 'object') return;
+    const p = client.player;
+    if (!p) { if (msg.t === 'join') this.join(client, msg); return; }
+    switch (msg.t) {
+      case 's': this.onState(p, msg); break;
+      case 'fire': this.onFire(p, msg); break;
+      case 'reload': if (p.alive) startReload(p.arsenal, this.time); break;
+      case 'sel': if (p.alive && WEAPONS[msg.w]) selectWeapon(p.arsenal, msg.w); break;
+      case 'loadout': this.onLoadout(p, msg); break;
+      case 'build': this.onBuild(p, msg); break;
+      case 'order': this.onOrder(p, msg); break;
+      case 'demolish': this.onDemolish(p, msg); break;
+      case 'power': if (p.role === 'commander') { const r = this.usePower(p.team, msg.kind, Number(msg.x), Number(msg.z)); if (typeof r === 'string') p.client?.send({ t: 'err', m: r }); } break;
+      case 'role': this.onRole(p, msg); break;
+      case 'chat': {
+        const m = cleanText(msg.m, MAX_CHAT_LENGTH);
+        if (!m) break;
+        const out = { t: 'chat', id: p.id, name: p.name, color: p.color, m, team: msg.team ? p.team : null };
+        if (msg.team) this.toTeam(p.team, out); else this.broadcast(out);
+        break;
+      }
+      case 'ping': client.send({ t: 'pong', c: msg.c }); break;
+    }
+  }
+
+  join(client, msg) {
+    const name = cleanText(msg.name, MAX_NAME_LENGTH) || `Merc-${this.nextPid}`;
+    const race = Object.hasOwn(RACES, msg.race) ? msg.race : DEFAULT_RACE;
+    let team = msg.team === 0 || msg.team === 1 ? msg.team : null;
+    if (team === null) {
+      const humans = [0, 1].map((t) => [...this.players.values()].filter((q) => !q.bot && q.team === t).length);
+      team = humans[0] < humans[1] ? 0 : humans[1] < humans[0] ? 1 : (this.rnd() < 0.5 ? 0 : 1);
+    }
+    const wantsCommand = msg.role === 'commander' && this.teams[team].commander === null;
+    const p = this.addPlayer({ name, race, team, bot: null, role: wantsCommand ? 'commander' : 'soldier' });
+    p.client = client;
+    client.player = p;
+    if (wantsCommand) this.teams[team].commander = p.id;
+    if (msg.loadout) this.onLoadout(p, msg.loadout);
+    this.balance(team);
+    client.send(this.welcome(p));
+    this.broadcast({ t: 'sys', m: `${name} joined ${TEAMS[team].name}${wantsCommand ? ' as commander' : ''}.` });
+    this.sendTeam(team);
+    this.log(`+ ${name} (${race}) → ${TEAMS[team].short} ${p.role}`);
+    return p;
+  }
+
+  welcome(p) {
+    return {
+      t: 'welcome', you: p.id, seed: this.seed, time: this.time, soldiers: this.soldiers,
+      players: [...this.players.values()].map(rosterEntry),
+      structures: [...this.structures.values()].map(structureEntry),
+      teams: this.teams.map((t) => this.teamEntry(t)),
+      projectiles: [...this.projectiles.values()].map(projEntry),
+      over: this.over,
+    };
+  }
+
+  teamEntry(t) {
+    return { team: t.id, commander: t.commander, order: t.order, tech: [...t.tech], flux: Math.floor(t.flux), cooldowns: t.cooldowns };
+  }
+  sendTeam(team) { this.broadcast({ t: 'team', ...this.teamEntry(this.teams[team]) }); }
+
+  // ================================================================ players
+
+  addPlayer({ name, race, team, bot, role }) {
+    const id = this.nextPid++;
+    const shades = TEAM_SHADES[team];
+    const p = {
+      id, name, race, team, bot, role, client: null,
+      color: shades[(id * 3) % shades.length],
+      alive: false, hp: 0, maxHp: getRace(race).hp,
+      pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, onGround: true, yaw: 0, pitch: 0, anim: ANIM.IDLE,
+      arsenal: null, loadout: { primary: null, mender: false, grenades: false }, spawnAt: null,
+      credits: MATCH.startCredits, respawnAt: this.time + MATCH.firstSpawnTime,
+      kills: 0, deaths: 0, assists: 0, damage: 0, damagers: new Map(), lastUpdate: 0, lastMend: 0,
+    };
+    this.players.set(id, p);
+    this.broadcast({ t: 'pj', p: rosterEntry(p) });
+    return p;
+  }
+
+  addBot(team) {
+    const name = this.botNames.length ? this.botNames.pop() : `Unit-${this.nextPid}`;
+    const race = RACE_IDS[Math.floor(this.rnd() * RACE_IDS.length)];
+    const p = this.addPlayer({ name, race, team, bot: true, role: 'soldier' });
+    p.bot = new Bot(this, p);
+    p.respawnAt = this.time + MATCH.firstSpawnTime + this.rnd() * 2;
+    return p;
+  }
+
+  removePlayer(p) {
+    this.players.delete(p.id);
+    if (this.teams[p.team].commander === p.id) {
+      this.teams[p.team].commander = null;
+      this.sendTeam(p.team);
+    }
+    this.broadcast({ t: 'pl', id: p.id });
+  }
+
+  /** Keeps a team at its soldier count: bots step aside for people and fill in when they leave. */
+  balance(team) {
+    const soldiers = [...this.players.values()].filter((p) => p.team === team && p.role === 'soldier');
+    let excess = soldiers.length - this.soldiers;
+    if (excess > 0) {
+      const bots = soldiers.filter((p) => p.bot).sort((a, b) => Number(a.alive) - Number(b.alive));
+      for (const b of bots) { if (excess-- <= 0) break; this.removePlayer(b); }
+    } else {
+      for (let i = excess; i < 0; i++) this.addBot(team);
+    }
+  }
+
+  onRole(p, msg) {
+    const team = this.teams[p.team];
+    if (msg.role === 'commander' && p.role !== 'commander') {
+      if (team.commander !== null) return p.client?.send({ t: 'err', m: 'Your team already has a commander.' });
+      if (p.alive) this.kill(p, null, null, true);
+      p.role = 'commander';
+      team.commander = p.id;
+    } else if (msg.role === 'soldier' && p.role === 'commander') {
+      p.role = 'soldier';
+      team.commander = null;
+      p.respawnAt = this.time + 1;
+    } else return;
+    this.broadcast({ t: 'role', id: p.id, role: p.role });
+    this.broadcast({ t: 'sys', m: `${p.name} ${p.role === 'commander' ? 'took command of' : 'handed command of'} ${TEAMS[p.team].short}${p.role === 'commander' ? '' : ' back to the AI'}.` });
+    this.balance(p.team);
+    this.sendTeam(p.team);
+  }
+
+  onLoadout(p, msg) {
+    const primary = PRIMARIES.includes(msg.primary) ? msg.primary : null;
+    p.loadout = { primary, mender: !!msg.mender, grenades: !!msg.grenades };
+    const s = this.structures.get(Number(msg.spawn));
+    p.spawnAt = s && s.team === p.team && STRUCTURES[s.type].spawn ? s.id : null;
+  }
+
+  /** Where a soldier of `team` can respawn: complete spawn structures, stronghold first. */
+  spawnPoints(team) {
+    return [...this.structures.values()].filter((s) => s.team === team && STRUCTURES[s.type].spawn && s.progress >= 1);
+  }
+
+  spawn(p) {
+    const points = this.spawnPoints(p.team);
+    if (!points.length) return;
+    let at = points.find((s) => s.id === p.spawnAt) || this.teams[p.team].stronghold;
+    if (p.bot) at = p.bot.pickSpawn(points) || at;
+    if (!at || at.hp <= 0) at = points[0];
+
+    // Buy what the team has unlocked and the soldier can afford, best first.
+    const tech = this.teams[p.team].tech;
+    const want = p.bot ? p.bot.chooseLoadout(tech, p.credits) : { ...p.loadout };
+    if (want.primary && !weaponUnlocked(want.primary, tech)) want.primary = null;
+    if (want.mender && !weaponUnlocked('mender', tech)) want.mender = false;
+    if (want.grenades && !weaponUnlocked('grenade', tech)) want.grenades = false;
+    for (const drop of ['grenades', 'mender', 'primary']) {
+      if (loadoutCost(want) <= p.credits) break;
+      want[drop] = drop === 'primary' ? null : false;
+    }
+    p.credits -= loadoutCost(want);
+
+    const r = STRUCTURES[at.type].radius + 3;
+    let x = at.x, z = at.z;
+    for (let k = 0; k < 12; k++) {
+      const a = this.rnd() * Math.PI * 2, d = r + this.rnd() * 6;
+      x = at.x + Math.sin(a) * d; z = at.z + Math.cos(a) * d;
+      const y = this.terrain.heightAt(x, z);
+      if (!this.colliders.pointBlocked(x, y + 1, z) && !this.colliders.pointBlocked(x, y + 0.2, z)) break;
+    }
+    const race = getRace(p.race);
+    p.alive = true;
+    p.hp = p.maxHp = race.hp;
+    p.pos = { x, y: this.terrain.heightAt(x, z) + 0.2, z };
+    p.vel = { x: 0, y: 0, z: 0 };
+    p.onGround = true;
+    p.yaw = this.map.bases[p.team].facing + Math.PI; // the camera's yaw: forward is (-sin, -cos)
+    p.pitch = 0;
+    p.arsenal = makeArsenal(want);
+    p.damagers.clear();
+    p.lastUpdate = this.time;
+    p.spawnedAt = this.time;
+    if (p.bot) p.bot.onSpawn();
+    this.broadcast({ t: 'spawn', id: p.id, pos: [x, p.pos.y, z], yaw: p.yaw, items: p.arsenal.items, hp: p.hp, credits: p.credits });
+  }
+
+  onState(p, msg) {
+    if (!p.alive || p.bot) return;
+    const now = this.time;
+    const dt = Math.min(Math.max(now - p.lastUpdate, 0.02), 1);
+    p.lastUpdate = now;
+    if (!Array.isArray(msg.p) || msg.p.length !== 3) return;
+    let [x, y, z] = msg.p.map(Number);
+    if (![x, y, z].every(Number.isFinite)) return;
+    const dx = x - p.pos.x, dz = z - p.pos.z;
+    const allowed = MAX_SPEED * getRace(p.race).speed * dt * 1.6 + 2;
+    const ground = this.terrain.heightAt(x, z);
+    if (Math.hypot(dx, dz) > allowed || y > ground + 60 || Math.hypot(x, z) > this.map.radius - 30) {
+      p.client?.send({ t: 'correct', p: [p.pos.x, p.pos.y, p.pos.z] });
+      return;
+    }
+    if (y < ground - 1) y = ground;
+    p.pos.x = x; p.pos.y = y; p.pos.z = z;
+    if (Number.isFinite(msg.r)) p.yaw = msg.r;
+    if (Number.isFinite(msg.pi)) p.pitch = Math.max(-1.6, Math.min(1.6, msg.pi));
+    p.anim = Number.isInteger(msg.a) && msg.a >= 0 && msg.a <= 3 ? msg.a : ANIM.IDLE;
+  }
+
+  // ================================================================ combat
+
+  /** A person's trigger pull: validated, then resolved the same way as a bot's. */
+  onFire(p, msg) {
+    if (!p.alive || !WEAPONS[msg.w]) return;
+    const a = p.arsenal;
+    if (a.cur !== msg.w && !selectWeapon(a, msg.w)) return;
+    const o = vec3(msg.o), dirs = Array.isArray(msg.d) ? msg.d.slice(0, WEAPONS[msg.w].pellets || 1).map(unit) : [];
+    if (!o || !dirs.length || dirs.some((d) => !d)) return;
+    const eyeY = p.pos.y + getRace(p.race).height * 0.9;
+    if (Math.hypot(o[0] - p.pos.x, o[1] - eyeY, o[2] - p.pos.z) > 4) return;
+    this.fire(p, o, dirs, 0.12);
+  }
+
+  /** Fires p's current weapon from origin o along dirs (pellet directions). */
+  fire(p, o, dirs, slack = 0) {
+    const a = p.arsenal, id = a.cur, w = WEAPONS[id];
+    if (!canFire(a, this.time, slack)) return false;
+    consume(a, this.time);
+    if (w.beam) { this.mend(p, o, dirs[0]); return true; }
+    if (w.projectile) {
+      const kind = w.projectile, def = PROJECTILES[kind];
+      const d = dirs[0];
+      const vel = [d[0] * def.speed, d[1] * def.speed + (kind === 'grenade' ? 4 : 0), d[2] * def.speed];
+      this.launch(kind, [o[0] + d[0] * 0.8, o[1] + d[1] * 0.8, o[2] + d[2] * 0.8], vel, p.team, p.id, null);
+      return true;
+    }
+    const ends = [];
+    for (const d of dirs) {
+      const hit = this.trace(o, d, w.range, p.team, null);
+      ends.push(hit.end);
+      if (hit.player) {
+        let dmg = w.dmg;
+        if (w.headshot && hit.head) dmg *= w.headshot;
+        this.damagePlayer(hit.player, dmg, p, id);
+      } else if (hit.structure && hit.structure.team !== p.team) {
+        this.damageStructure(hit.structure, w.dmg * w.structMul, p);
+      }
+    }
+    this.broadcast({ t: 'shot', id: p.id, w: id, o: o.map(r2), e: ends.map((e) => e.map(r2)) }, (q) => q.id !== p.id);
+    return true;
+  }
+
+  /** Nano Mender: heals a friendly soldier or repairs / helps build a friendly structure. */
+  mend(p, o, d) {
+    const w = WEAPONS.mender, boost = p.race === 'lumen' ? 1.5 : 1;
+    const hit = this.trace(o, d, w.range, -1, p.id, true);
+    let to = null;
+    if (hit.player && hit.player.team === p.team && hit.player.hp < hit.player.maxHp) {
+      const q = hit.player;
+      q.hp = Math.min(q.maxHp, q.hp + w.heal / w.rate * boost);
+      p.credits = Math.min(MATCH.maxCredits, p.credits + 0.6);
+      to = hit.end;
+    } else if (hit.structure && hit.structure.team === p.team) {
+      const s = hit.structure, def = STRUCTURES[s.type];
+      const amount = w.repair / w.rate * boost;
+      if (s.progress < 1) {
+        // Speeds construction: the mender's repair rate counts as building work.
+        const add = amount / def.hp;
+        s.progress = Math.min(1, s.progress + add);
+        s.hp = Math.min(def.hp, s.hp + def.hp * 0.9 * add);
+        if (s.progress >= 1) this.completeStructure(s);
+      } else if (s.hp < def.hp) {
+        s.hp = Math.min(def.hp, s.hp + amount);
+      } else return;
+      this.dirty.add(s.id);
+      p.credits = Math.min(MATCH.maxCredits, p.credits + 0.4);
+      to = hit.end;
+    }
+    if (to && this.time - p.lastMend > 0.19) {
+      p.lastMend = this.time;
+      this.broadcast({ t: 'mend', id: p.id, o: o.map(r2), e: to.map(r2) }, (q) => q.id !== p.id);
+    }
+  }
+
+  /**
+   * First thing a ray from o along unit d hits within range: terrain, a structure or a
+   * soldier (not of team `skipTeam`, not `skipId`). Returns { end, t, player?, structure?, head? }.
+   */
+  trace(o, d, range, skipTeam, skipId, friendlyToo = false) {
+    let best = range, player = null, structure = null, head = false;
+    const ground = this.terrainHit(o, d, range);
+    if (ground !== null) best = ground;
+    const c = this.colliders.raycast(o[0], o[1], o[2], d[0], d[1], d[2], best);
+    if (c) { best = c.t; structure = this.structures.get(c.c.owner) || null; }
+    for (const q of this.players.values()) {
+      if (!q.alive || q.id === skipId || (!friendlyToo && q.team === skipTeam)) continue;
+      const race = getRace(q.race);
+      const t = rayCylinder(o, d, q.pos, race.radius + 0.1, race.height, best);
+      if (t !== null && t < best) {
+        best = t; player = q; structure = null;
+        head = o[1] + d[1] * t > q.pos.y + race.height * 0.8;
+      }
+    }
+    return { t: best, end: [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best], player, structure, head };
+  }
+
+  /** Distance along a ray to the terrain, or null. */
+  terrainHit(o, d, range) { return terrainHit(this.terrain, o, d, range); }
+
+  /** Line of sight from a to b (arrays), ignoring solids owned by structure `ignore`. */
+  los(a, b, ignore = null) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.01) return true;
+    const d = [dx / len, dy / len, dz / len];
+    const g = this.terrainHit(a, d, len - 0.3);
+    if (g !== null) return false;
+    const c = this.colliders.raycast(a[0], a[1], a[2], d[0], d[1], d[2], len - 0.3, ignore);
+    return !c;
+  }
+
+  damagePlayer(v, dmg, attacker, weapon, structure = null) {
+    if (!v.alive || this.over) return;
+    if (this.time - (v.spawnedAt || 0) < 1.5) dmg *= 0.25; // brief spawn protection
+    v.hp -= dmg;
+    v.lastHurt = this.time;
+    if (attacker) {
+      attacker.damage += dmg;
+      if (attacker.id !== v.id) v.damagers.set(attacker.id, this.time);
+      attacker.client?.send({ t: 'hit', dmg: Math.round(dmg), kill: v.hp <= 0 });
+    }
+    const from = attacker?.alive ? attacker.pos : structure;
+    v.client?.send({ t: 'hurt', dmg: Math.round(dmg), from: from ? [r2(from.x), r2(from.z)] : null });
+    v.bot?.onHurt(attacker, structure);
+    if (v.hp <= 0) this.kill(v, attacker, weapon, false, structure);
+  }
+
+  kill(v, killer, weapon, silent = false, structure = null) {
+    v.alive = false;
+    v.hp = 0;
+    v.deaths++;
+    v.respawnAt = this.time + MATCH.respawnTime;
+    if (!silent) {
+      if (killer && killer.id !== v.id && killer.team !== v.team) {
+        killer.kills++;
+        killer.credits = Math.min(MATCH.maxCredits, killer.credits + MATCH.killCredits);
+        this.teams[killer.team].flux += MATCH.killFlux;
+        this.teams[killer.team].kills++;
+      }
+      if (structure) this.teams[structure.team].kills++;
+      for (const [id, t] of v.damagers) {
+        const q = this.players.get(id);
+        if (!q || q === killer || q.team === v.team || this.time - t > ASSIST_WINDOW) continue;
+        q.assists++;
+        q.credits = Math.min(MATCH.maxCredits, q.credits + MATCH.assistCredits);
+      }
+    }
+    this.broadcast({
+      t: 'die', id: v.id, by: killer?.id ?? null, w: weapon, s: structure ? structure.type : null,
+      st: structure ? structure.team : null, silent, respawn: MATCH.respawnTime,
+    });
+  }
+
+  /** Overtime: past MATCH.overtime seconds, structures take more and more damage. */
+  overtimeMul() {
+    const over = this.time - MATCH.overtime;
+    return over > 0 ? 1 + 0.5 * Math.ceil(over / MATCH.overtimeStep) : 1;
+  }
+
+  damageStructure(s, dmg, attacker) {
+    if (s.hp <= 0 || this.over) return;
+    if (shielded(this.structures.values(), s)) dmg *= 0.5;
+    dmg *= this.overtimeMul();
+    s.hp -= dmg;
+    s.lastHit = this.time;
+    this.dirty.add(s.id);
+    if (attacker) {
+      attacker.damage += dmg;
+      attacker.credits = Math.min(MATCH.maxCredits, attacker.credits + dmg / MATCH.structureDamagePerCredit);
+      attacker.client?.send({ t: 'hit', dmg: Math.round(dmg), s: true });
+    }
+    if (s.type === 'stronghold' && this.time - (s.lastAlarm || -99) > 12) {
+      s.lastAlarm = this.time;
+      this.toTeam(s.team, { t: 'alert', m: `Your ${structureName(s.type, s.team)} is under attack!`, x: s.x, z: s.z });
+    }
+    if (s.hp <= 0) this.destroyStructure(s, attacker);
+  }
+
+  // ================================================================ projectiles
+
+  launch(kind, pos, vel, team, owner, source) {
+    const def = PROJECTILES[kind];
+    const pr = { id: this.nextProj++, kind, pos, vel, team, owner, source, born: this.time, fuse: def.fuse ?? def.life };
+    this.projectiles.set(pr.id, pr);
+    this.broadcast({ t: 'proj', ...projEntry(pr) });
+    return pr;
+  }
+
+  updateProjectiles(dt) {
+    for (const pr of this.projectiles.values()) {
+      const a = [...pr.pos];
+      const ground = stepProjectile(pr, dt, (x, z) => this.terrain.heightAt(x, z));
+      const b = pr.pos;
+      const seg = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const len = Math.hypot(...seg);
+      let hitAt = null;
+      if (len > 1e-6) {
+        const d = seg.map((v) => v / len);
+        const hit = this.trace(a, d, len, pr.team, pr.owner);
+        if (hit.player || hit.structure) hitAt = hit.end;
+      }
+      if (!hitAt && ground && pr.kind !== 'grenade') hitAt = [b[0], this.terrain.heightAt(b[0], b[2]) + 0.1, b[2]];
+      if (!hitAt && this.time - pr.born >= pr.fuse) hitAt = [...b];
+      if (hitAt) this.explode(pr, hitAt);
+    }
+  }
+
+  explode(pr, at) {
+    this.projectiles.delete(pr.id);
+    const def = PROJECTILES[pr.kind];
+    const owner = this.players.get(pr.owner) || null;
+    const source = pr.source ? this.structures.get(pr.source) || null : null;
+    this.broadcast({ t: 'boom', id: pr.id, kind: pr.kind, pos: at.map(r2) });
+    for (const q of [...this.players.values()]) {
+      if (!q.alive) continue;
+      const self = q.id === pr.owner;
+      if (q.team === pr.team && !self) continue;
+      const race = getRace(q.race);
+      const cy = Math.max(q.pos.y, Math.min(q.pos.y + race.height, at[1]));
+      const dist = Math.max(0, Math.hypot(q.pos.x - at[0], cy - at[1], q.pos.z - at[2]) - race.radius);
+      if (dist >= def.splash) continue;
+      let dmg = def.dmg * (1 - 0.6 * dist / def.splash);
+      if (self) dmg *= def.selfMul ?? 0;
+      if (dmg <= 0) continue;
+      // Knock back (rocket jumps!).
+      const k = (1 - dist / def.splash) * 9;
+      const kx = q.pos.x - at[0], kz = q.pos.z - at[2], kl = Math.hypot(kx, kz) || 1;
+      if (q.bot) { q.vel.x += kx / kl * k; q.vel.z += kz / kl * k; q.vel.y += k * 0.6; q.onGround = false; }
+      else q.client?.send({ t: 'push', v: [r2(kx / kl * k), r2(k * 0.6), r2(kz / kl * k)] });
+      this.damagePlayer(q, dmg, owner, pr.kind === 'shell' ? null : pr.kind === 'grenade' ? 'grenade' : 'launcher', source);
+    }
+    for (const s of [...this.structures.values()]) {
+      if (s.team === pr.team || s.hp <= 0) continue;
+      const def2 = STRUCTURES[s.type];
+      let best = Infinity;
+      for (const sol of def2.solids) {
+        const r = sol.kind === 'cyl' ? sol.r : Math.max(sol.hx, sol.hz) * 0.8;
+        const dxz = Math.max(0, Math.hypot(s.x - at[0], s.z - at[2]) - r);
+        const dy = at[1] < s.y ? s.y - at[1] : at[1] > s.y + sol.h ? at[1] - s.y - sol.h : 0;
+        best = Math.min(best, Math.hypot(dxz, dy));
+      }
+      if (best >= def.splash) continue;
+      this.damageStructure(s, def.dmg * def.structMul * (1 - 0.5 * best / def.splash), owner);
+    }
+  }
+
+  // ================================================================ structures
+
+  addStructure(team, type, x, z, rot, progress = 0, well = null) {
+    const def = STRUCTURES[type];
+    const y = structureGround(this.terrain, type, x, z, rot);
+    const s = {
+      id: this.nextSid++, team, type, x, y, z, rot, well,
+      hp: progress >= 1 ? def.hp : def.hp * 0.1, progress, solids: [], cool: 0, target: null, lastHit: -99,
+    };
+    for (const c of structureSolids(type, x, y, z, rot, s.id)) s.solids.push(this.colliders.add(c));
+    this.structures.set(s.id, s);
+    // Nudge out anyone standing where it goes up.
+    for (const q of this.players.values()) {
+      if (!q.alive) continue;
+      for (let k = 0; k < 8 && this.colliders.pointBlocked(q.pos.x, q.pos.y + 0.5, q.pos.z); k++) {
+        const ang = Math.atan2(q.pos.x - x, q.pos.z - z) + k * 0.7;
+        const d = Math.hypot(q.pos.x - x, q.pos.z - z) + 2;
+        q.pos.x = x + Math.sin(ang) * d; q.pos.z = z + Math.cos(ang) * d;
+        q.pos.y = this.terrain.heightAt(q.pos.x, q.pos.z);
+      }
+      if (!q.bot) q.client?.send({ t: 'correct', p: [q.pos.x, q.pos.y, q.pos.z] });
+    }
+    this.navDirty = true;
+    this.broadcast({ t: 'sadd', s: structureEntry(s) });
+    return s;
+  }
+
+  completeStructure(s) {
+    s.progress = 1;
+    s.hp = Math.max(s.hp, STRUCTURES[s.type].hp * 0.999);
+    this.dirty.add(s.id);
+    this.refreshTech(s.team);
+    this.toTeam(s.team, { t: 'note', m: `${structureName(s.type, s.team)} complete.` });
+  }
+
+  destroyStructure(s, by) {
+    this.structures.delete(s.id);
+    for (const c of s.solids) this.colliders.remove(c);
+    this.navDirty = true;
+    this.teams[s.team].lost++;
+    if (by && s.progress >= 1) by.credits = Math.min(MATCH.maxCredits, by.credits + MATCH.structureKillCredits);
+    this.broadcast({ t: 'sdel', id: s.id, by: by?.id ?? null, boom: true });
+    this.refreshTech(s.team);
+    if (s.type === 'stronghold') this.finish(otherTeam(s.team));
+  }
+
+  refreshTech(team) {
+    const t = this.teams[team];
+    const tech = teamTech(this.structures.values(), team);
+    const changed = tech.size !== t.tech.size || [...tech].some((x) => !t.tech.has(x));
+    t.tech = tech;
+    if (changed) this.sendTeam(team);
+  }
+
+  placementContext(team) {
+    return {
+      structures: this.structures.values(), wells: this.map.wells, terrain: this.terrain,
+      radius: this.map.radius, flux: this.teams[team].flux, tech: this.teams[team].tech,
+    };
+  }
+
+  /** Builds for a team (commander or AI). Returns the structure or an error string. */
+  build(team, type, x, z, rot) {
+    if (this.over) return 'The match is over';
+    const res = canPlace(this.placementContext(team), team, type, x, z, rot);
+    if (!res.ok) return res.reason;
+    this.teams[team].flux -= STRUCTURES[type].cost;
+    this.teams[team].built++;
+    return this.addStructure(team, type, res.x, res.z, res.rot, 0, res.well);
+  }
+
+  onBuild(p, msg) {
+    if (p.role !== 'commander' || !STRUCTURES[msg.type]) return;
+    const r = this.build(p.team, msg.type, Number(msg.x), Number(msg.z), Number(msg.rot) || 0);
+    if (typeof r === 'string') p.client?.send({ t: 'err', m: r });
+  }
+
+  onDemolish(p, msg) {
+    const s = this.structures.get(Number(msg.id));
+    if (p.role !== 'commander' || !s || s.team !== p.team || s.type === 'stronghold') return;
+    const refund = STRUCTURES[s.type].cost * (s.progress >= 1 ? 0.5 : 0.8) * Math.max(0, s.hp / STRUCTURES[s.type].hp);
+    this.teams[p.team].flux += refund;
+    this.destroyStructure(s, null);
+  }
+
+  /** Commander order for the team's soldiers: { kind: 'attack'|'defend'|'move', x, z, sid? }. */
+  setOrder(team, order) {
+    this.teams[team].order = order ? { ...order, time: this.time } : null;
+    this.sendTeam(team);
+  }
+
+  onOrder(p, msg) {
+    if (p.role !== 'commander') return;
+    if (msg.kind === 'clear') return this.setOrder(p.team, null);
+    if (!['attack', 'defend', 'move'].includes(msg.kind)) return;
+    const x = Number(msg.x), z = Number(msg.z);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    const s = this.structures.get(Number(msg.sid));
+    this.setOrder(p.team, { kind: msg.kind, x, z, sid: s ? s.id : null });
+  }
+
+  /** Commander power at (x, z). Returns true or an error string. */
+  usePower(team, kind, x, z) {
+    const def = POWERS[kind], t = this.teams[team];
+    if (!def || !Number.isFinite(x) || !Number.isFinite(z) || this.over) return 'Cannot do that';
+    if ((t.cooldowns[kind] || 0) > this.time) return `${powerName(kind, team)} is recharging`;
+    if (t.flux < def.cost) return 'Not enough flux';
+    t.flux -= def.cost;
+    t.cooldowns[kind] = this.time + def.cooldown;
+    const y = this.terrain.heightAt(x, z);
+    this.broadcast({ t: 'power', kind, team, x, y, z, delay: def.delay || 0 });
+    if (kind === 'strike') this.strikes.push({ team, x, y, z, at: this.time + def.delay });
+    if (kind === 'surge') {
+      for (const q of this.players.values()) {
+        if (q.alive && q.team === team && Math.hypot(q.pos.x - x, q.pos.z - z) < def.radius) q.hp = Math.min(q.maxHp, q.hp + def.heal);
+      }
+      for (const s of this.structures.values()) {
+        if (s.team !== team || Math.hypot(s.x - x, s.z - z) > def.radius + STRUCTURES[s.type].radius) continue;
+        s.hp = Math.min(STRUCTURES[s.type].hp, s.hp + def.repair);
+        this.dirty.add(s.id);
+      }
+    }
+    this.sendTeam(team);
+    return true;
+  }
+
+  updateStrikes() {
+    const def = POWERS.strike;
+    for (const st of this.strikes.filter((k) => k.at <= this.time)) {
+      this.strikes.splice(this.strikes.indexOf(st), 1);
+      this.broadcast({ t: 'boom', kind: 'strike', pos: [st.x, st.y, st.z] });
+      for (const q of [...this.players.values()]) {
+        if (!q.alive || q.team === st.team) continue;
+        const d = Math.hypot(q.pos.x - st.x, q.pos.z - st.z);
+        if (d < def.radius) this.damagePlayer(q, def.dmg * (1 - 0.5 * d / def.radius), null, 'strike');
+      }
+      for (const s of [...this.structures.values()]) {
+        if (s.team === st.team) continue;
+        const d = Math.max(0, Math.hypot(s.x - st.x, s.z - st.z) - STRUCTURES[s.type].radius);
+        if (d < def.radius) this.damageStructure(s, def.structDmg * (1 - 0.5 * d / def.radius), null);
+      }
+    }
+  }
+
+  updateStructures(dt) {
+    for (const s of this.structures.values()) {
+      const def = STRUCTURES[s.type];
+      if (s.progress < 1) {
+        const add = dt / def.time;
+        s.progress = Math.min(1, s.progress + add);
+        s.hp = Math.min(def.hp, s.hp + def.hp * 0.9 * add);
+        this.dirty.add(s.id);
+        if (s.progress >= 1) this.completeStructure(s);
+        continue;
+      }
+      if (def.income) this.teams[s.team].flux += def.income * dt;
+      if (def.turret) this.updateTurret(s, def.turret, dt);
+    }
+  }
+
+  updateTurret(s, t, dt) {
+    s.cool -= dt;
+    s.think = (s.think || 0) - dt;
+    const muzzle = [s.x, s.y + t.muzzle, s.z];
+    if (s.think <= 0) {
+      s.think = 0.3;
+      s.target = null;
+      let best = t.range * t.range;
+      const cands = [];
+      for (const q of this.players.values()) {
+        if (!q.alive || q.team === s.team) continue;
+        const d2 = (q.pos.x - s.x) ** 2 + (q.pos.z - s.z) ** 2;
+        if (d2 < best) cands.push([d2, q]);
+      }
+      cands.sort((a, b) => a[0] - b[0]);
+      for (const [, q] of cands.slice(0, 4)) {
+        const h = getRace(q.race).height;
+        if (this.los(muzzle, [q.pos.x, q.pos.y + h * 0.6, q.pos.z], s.id)) { s.target = q.id; break; }
+      }
+    }
+    const q = this.players.get(s.target);
+    if (!q || !q.alive) { s.target = null; return; }
+    const h = getRace(q.race).height;
+    const aim = [q.pos.x, q.pos.y + h * 0.55, q.pos.z];
+    s.aim = Math.atan2(aim[0] - s.x, aim[2] - s.z);
+    if (s.cool > 0) return;
+    s.cool = 1 / t.rate;
+    if (t.projectile) {
+      const def = PROJECTILES[t.projectile];
+      const dist = Math.hypot(aim[0] - muzzle[0], aim[2] - muzzle[2]);
+      const flight = dist / def.speed;
+      // Lead the target and lob to cancel gravity.
+      aim[0] += q.vel.x * flight * 0.8; aim[2] += q.vel.z * flight * 0.8;
+      aim[1] += 0.5 * def.gravity * flight * flight;
+      const d = unit([aim[0] - muzzle[0], aim[1] - muzzle[1], aim[2] - muzzle[2]]);
+      this.launch(t.projectile, [muzzle[0] + d[0] * 2.5, muzzle[1] + d[1] * 2.5, muzzle[2] + d[2] * 2.5],
+        d.map((v) => v * def.speed), s.team, null, s.id);
+    } else {
+      const d = unit([aim[0] - muzzle[0] + (this.rnd() - 0.5) * t.spread * 40, aim[1] - muzzle[1] + (this.rnd() - 0.5) * t.spread * 30, aim[2] - muzzle[2] + (this.rnd() - 0.5) * t.spread * 40]);
+      const o = [muzzle[0] + d[0] * 1.6, muzzle[1] + d[1] * 1.6, muzzle[2] + d[2] * 1.6];
+      const hit = this.trace(o, d, t.range + 5, s.team, null);
+      if (hit.player) this.damagePlayer(hit.player, t.dmg, null, null, s);
+      this.broadcast({ t: 'shot', sid: s.id, w: 'sentry', o: o.map(r2), e: [hit.end.map(r2)] });
+    }
+  }
+
+  // ================================================================ loop
+
+  flushNav() {
+    if (!this.navDirty) return;
+    this.navDirty = false;
+    this.nav.setStructures(this.structures.values());
+  }
+
+  /** Advances the simulation by dt seconds (call at a fixed rate, e.g. 20 Hz). */
+  tick(dt) {
+    if (this.over) return;
+    const wasOver = this.overtimeMul();
+    this.time += dt;
+    if (this.overtimeMul() > wasOver) {
+      this.broadcast({ t: 'alert', m: `Overtime! Structures now take ${Math.round(this.overtimeMul() * 100)}% damage.` });
+    }
+    this.flushNav();
+    for (const t of this.teams) if (t.commander === null) t.ai.update(dt);
+    this.updateStructures(dt);
+    for (const p of [...this.players.values()]) {
+      if (p.role !== 'soldier') continue;
+      if (!p.alive) {
+        if (this.time >= p.respawnAt) this.spawn(p);
+        continue;
+      }
+      p.credits = Math.min(MATCH.maxCredits, p.credits + MATCH.creditsPerSecond * dt);
+      const race = getRace(p.race);
+      if (race.regen && this.time - (p.lastHurt || 0) > 2) p.hp = Math.min(p.maxHp, p.hp + race.regen * dt);
+      updateArsenal(p.arsenal, this.time);
+      if (p.bot) {
+        p.bot.update(dt);
+        const speed = moveBody(p, p.bot.wish.x, p.bot.wish.z, p.bot.sprint, p.bot.jump, dt, race, this.terrain, this.colliders, raceBody(race), this.map.radius);
+        p.anim = !p.onGround ? ANIM.AIR : speed > 9 ? ANIM.RUN : speed > 0.5 ? ANIM.WALK : ANIM.IDLE;
+      }
+      // Anyone who falls into a hole in the world (shouldn't happen) is put back on the ground.
+      const g = this.terrain.heightAt(p.pos.x, p.pos.z);
+      if (p.pos.y < g - 3) p.pos.y = g;
+    }
+    this.updateProjectiles(dt);
+    this.updateStrikes();
+    this.snapshot();
+  }
+
+  snapshot() {
+    const ps = [];
+    for (const p of this.players.values()) {
+      if (!p.alive) continue;
+      ps.push([p.id, r2(p.pos.x), r2(p.pos.y), r2(p.pos.z), r2(p.yaw), r2(p.pitch), p.anim,
+        Math.ceil(p.hp), WEAPON_IDS.indexOf(p.arsenal.cur)]);
+    }
+    const st = [];
+    for (const id of this.dirty) {
+      const s = this.structures.get(id);
+      if (s) st.push([s.id, Math.ceil(s.hp), Math.round(s.progress * 1000) / 1000]);
+    }
+    this.dirty.clear();
+    const aims = [];
+    for (const s of this.structures.values()) if (s.target && s.aim !== undefined) aims.push([s.id, r2(s.aim)]);
+    const flux = this.teams.map((t) => Math.floor(t.flux));
+    for (const c of this.clients) {
+      const p = c.player;
+      if (!p) continue;
+      c.send({
+        t: 'snap', time: r2(this.time), ps, st, aims, flux: flux[p.team],
+        me: [Math.ceil(p.hp), Math.floor(p.credits), p.alive ? -1 : Math.max(0, r2(p.respawnAt - this.time))],
+      });
+    }
+  }
+
+  finish(winner) {
+    if (this.over) return;
+    const stats = [...this.players.values()].map((p) => ({
+      id: p.id, name: p.name, team: p.team, bot: !!p.bot, role: p.role, kills: p.kills, deaths: p.deaths,
+      assists: p.assists, damage: Math.round(p.damage),
+    }));
+    this.over = { winner, time: this.time, stats };
+    this.broadcast({ t: 'end', winner, time: r2(this.time), stats });
+    this.log(`Match over: ${TEAMS[winner].name} wins after ${Math.round(this.time)} s`);
+  }
+}
+
+// ================================================================ helpers
+
+function rosterEntry(p) {
+  return { id: p.id, name: p.name, race: p.race, team: p.team, bot: !!p.bot, role: p.role, color: p.color, alive: p.alive,
+    pos: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], yaw: p.yaw, items: p.arsenal?.items || [] };
+}
+function structureEntry(s) {
+  return { id: s.id, team: s.team, type: s.type, x: s.x, y: s.y, z: s.z, rot: s.rot, hp: Math.ceil(s.hp), progress: s.progress, well: s.well };
+}
+function projEntry(pr) {
+  return { id: pr.id, kind: pr.kind, pos: pr.pos.map(r2), vel: pr.vel.map(r2), team: pr.team, age: 0 };
+}
+
+const r2 = (v) => Math.round(v * 100) / 100;
+function cleanText(s, max) {
+  return String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
+}
+function vec3(a) {
+  if (!Array.isArray(a) || a.length !== 3) return null;
+  const v = a.map(Number);
+  return v.every(Number.isFinite) ? v : null;
+}
+function unit(a) {
+  const v = vec3(a);
+  if (!v) return null;
+  const l = Math.hypot(...v);
+  return l > 1e-6 ? v.map((x) => x / l) : null;
+}

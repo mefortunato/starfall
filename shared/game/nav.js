@@ -1,0 +1,194 @@
+// Navigation for bots: a coarse grid over the arena and Dijkstra flow fields towards goals.
+//
+// Every cell has a terrain cost (slopes and acid wading cost more). Structures add cost
+// rather than blocking: an enemy wall is a moderate detour cost (bots will blast through
+// it if going round is far), a friendly one is a big cost (go round, you can't break it).
+// So a commander's walls really do steer the enemy's bots into turret fire, and a fully
+// walled base makes attackers chew through the walls.
+
+import { SEA_LEVEL } from '../constants.js';
+import { footprintCircles } from './data.js';
+
+const CELL = 5;
+const NEIGHBOURS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
+const ENEMY_STRUCT_COST = 14;
+const OWN_STRUCT_COST = 80;
+const REFRESH = 1.5; // seconds: a stale field is rebuilt at most this often
+
+export class NavGrid {
+  constructor(terrain, radius) {
+    this.cell = CELL;
+    this.n = Math.ceil((radius * 2) / CELL);
+    this.origin = -radius;
+    const n = this.n;
+    this.base = new Float32Array(n * n);
+    this.owner = new Int32Array(n * n).fill(-1);
+    this.ownerTeam = new Int8Array(n * n).fill(-1);
+    this.version = 0;
+    this.fields = new Map();
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        const [x, z] = this.center(i, j);
+        const idx = j * n + i;
+        if (Math.hypot(x, z) > radius - 55) { this.base[idx] = Infinity; continue; }
+        const h = terrain.heightAt(x, z);
+        const gx = terrain.heightAt(x + 2, z) - terrain.heightAt(x - 2, z);
+        const gz = terrain.heightAt(x, z + 2) - terrain.heightAt(x, z - 2);
+        const slope = Math.hypot(gx, gz) / 4;
+        let cost = 1 + slope * slope * 4;
+        if (slope > 1.4) cost += 30;           // cliffs: possible only with jumps, avoid
+        if (h < SEA_LEVEL - 0.6) cost += 1.5;  // wading is slow
+        this.base[idx] = cost;
+      }
+    }
+  }
+
+  center(i, j) { return [this.origin + (i + 0.5) * CELL, this.origin + (j + 0.5) * CELL]; }
+  cellOf(x, z) {
+    const i = Math.floor((x - this.origin) / CELL), j = Math.floor((z - this.origin) / CELL);
+    if (i < 0 || j < 0 || i >= this.n || j >= this.n) return -1;
+    return j * this.n + i;
+  }
+
+  /** Re-marks every structure (after one is added or removed). */
+  setStructures(structures) {
+    this.owner.fill(-1);
+    this.ownerTeam.fill(-1);
+    for (const s of structures) {
+      for (const c of footprintCircles(s.type, s.x, s.z, s.rot)) {
+        const r = c.r + 0.8 + CELL * 0.5; // cells whose centre is within half a cell of it
+        const i0 = Math.floor((c.x - r - this.origin) / CELL), i1 = Math.floor((c.x + r - this.origin) / CELL);
+        const j0 = Math.floor((c.z - r - this.origin) / CELL), j1 = Math.floor((c.z + r - this.origin) / CELL);
+        for (let j = Math.max(0, j0); j <= Math.min(this.n - 1, j1); j++) {
+          for (let i = Math.max(0, i0); i <= Math.min(this.n - 1, i1); i++) {
+            const [cx, cz] = this.center(i, j);
+            if ((cx - c.x) ** 2 + (cz - c.z) ** 2 > r * r) continue;
+            this.owner[j * this.n + i] = s.id;
+            this.ownerTeam[j * this.n + i] = s.team;
+          }
+        }
+      }
+    }
+    this.version++;
+  }
+
+  cost(team, idx) {
+    const b = this.base[idx];
+    const t = this.ownerTeam[idx];
+    if (t < 0) return b;
+    return b + (t === team ? OWN_STRUCT_COST : ENEMY_STRUCT_COST);
+  }
+
+  /**
+   * Flow field for `team` towards a goal: { kind: 'point', x, z } or
+   * { kind: 'structure', id, cells? }. Cached; rebuilt when structures change (throttled).
+   */
+  field(team, goal, now) {
+    const key = goal.kind === 'structure' ? `${team}:s${goal.id}` : `${team}:p${this.cellOf(goal.x, goal.z)}`;
+    let f = this.fields.get(key);
+    if (f && (f.version === this.version || now - f.built < REFRESH)) { f.used = now; return f; }
+    const seeds = [];
+    if (goal.kind === 'structure') {
+      for (let i = 0; i < this.owner.length; i++) if (this.owner[i] === goal.id) seeds.push(i);
+    }
+    if (!seeds.length) {
+      const idx = this.cellOf(goal.x, goal.z);
+      if (idx >= 0) seeds.push(idx);
+    }
+    f = { key, dist: this.dijkstra(team, seeds), version: this.version, built: now, used: now, goal };
+    this.fields.set(key, f);
+    if (this.fields.size > 24) {
+      let oldest = null;
+      for (const g of this.fields.values()) if (!oldest || g.used < oldest.used) oldest = g;
+      this.fields.delete(oldest.key);
+    }
+    return f;
+  }
+
+  dijkstra(team, seeds) {
+    const n = this.n, N = n * n;
+    const dist = new Float32Array(N).fill(Infinity);
+    const heap = new Heap(N);
+    for (const s of seeds) { dist[s] = 0; heap.push(s, 0); }
+    while (heap.size) {
+      const idx = heap.pop();
+      const d = dist[idx];
+      if (heap.lastKey > d) continue; // stale duplicate
+      const i = idx % n, j = (idx - i) / n;
+      const c0 = this.cost(team, idx);
+      for (const [di, dj, len] of NEIGHBOURS) {
+        const ni = i + di, nj = j + dj;
+        if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
+        const nidx = nj * n + ni;
+        const c1 = this.cost(team, nidx);
+        if (c1 === Infinity) continue;
+        const nd = d + (c0 === Infinity ? c1 : (c0 + c1) * 0.5) * len;
+        if (nd < dist[nidx]) { dist[nidx] = nd; heap.push(nidx, nd); }
+      }
+    }
+    return dist;
+  }
+
+  /**
+   * Where to head next from (x, z) on a field: the centre of the cheapest neighbouring cell
+   * two steps ahead (smoother than one). Returns { x, z, d, idx } or null (no route).
+   */
+  next(f, x, z) {
+    let idx = this.cellOf(x, z);
+    if (idx < 0 || f.dist[idx] === Infinity) return null;
+    const d0 = f.dist[idx];
+    for (let step = 0; step < 2; step++) {
+      const n = this.n, i = idx % n, j = (idx - i) / n;
+      let best = idx, bd = f.dist[idx];
+      for (const [di, dj] of NEIGHBOURS) {
+        const ni = i + di, nj = j + dj;
+        if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
+        const nidx = nj * n + ni;
+        if (f.dist[nidx] < bd) { bd = f.dist[nidx]; best = nidx; }
+      }
+      if (best === idx) break;
+      idx = best;
+    }
+    const [cx, cz] = this.center(idx % this.n, Math.floor(idx / this.n));
+    return { x: cx, z: cz, d: d0, idx };
+  }
+}
+
+/** Binary min-heap of cell indices keyed by float priority (duplicates allowed). */
+class Heap {
+  constructor(cap) {
+    this.ids = new Int32Array(cap * 2);
+    this.keys = new Float32Array(cap * 2);
+    this.size = 0;
+  }
+  push(id, key) {
+    if (this.size >= this.ids.length) {
+      const ids = new Int32Array(this.ids.length * 2); ids.set(this.ids); this.ids = ids;
+      const keys = new Float32Array(this.keys.length * 2); keys.set(this.keys); this.keys = keys;
+    }
+    let i = this.size++;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (this.keys[p] <= key) break;
+      this.ids[i] = this.ids[p]; this.keys[i] = this.keys[p];
+      i = p;
+    }
+    this.ids[i] = id; this.keys[i] = key;
+  }
+  pop() {
+    const top = this.ids[0];
+    this.lastKey = this.keys[0];
+    const id = this.ids[--this.size], key = this.keys[this.size];
+    let i = 0;
+    for (;;) {
+      let c = i * 2 + 1;
+      if (c >= this.size) break;
+      if (c + 1 < this.size && this.keys[c + 1] < this.keys[c]) c++;
+      if (this.keys[c] >= key) break;
+      this.ids[i] = this.ids[c]; this.keys[i] = this.keys[c];
+      i = c;
+    }
+    this.ids[i] = id; this.keys[i] = key;
+    return top;
+  }
+}
