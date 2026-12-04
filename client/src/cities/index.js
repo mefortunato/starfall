@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { FACTIONS } from '../../../shared/cities.js';
 import { buildAurexPrime } from './aurex.js';
 import { buildCinderhold } from './unbound.js';
+import { Colliders } from '../collision.js';
 
 const BUILDERS = { 'aurex-prime': buildAurexPrime, cinderhold: buildCinderhold };
 const BUILD_DIST = 650;  // start building well beyond the fog so the hitch isn't on screen
@@ -21,6 +22,7 @@ export class Cities {
       return { def, beacon, city: null };
     });
     this.time = 0;
+    this.colliders = new Colliders(); // every built city's solids, in world space
   }
 
   update(dt, pos) {
@@ -31,6 +33,7 @@ export class Cities {
       if (!e.city && !built && d < BUILD_DIST) {
         e.city = BUILDERS[e.def.id]();
         e.city.group.position.set(e.def.x, e.def.ground, e.def.z);
+        this.colliders.addAll(e.city.colliders, e.def.x, e.def.ground, e.def.z);
         this.scene.add(e.city.group);
         built = true; // one city per frame at most
       }

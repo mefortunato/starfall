@@ -100,6 +100,8 @@ export function spireTower(b, { w = 14, h = 70, tiers = 3, crown = 'antenna' } =
   const shares = [[1], [0.62, 0.38], [0.5, 0.3, 0.2]][tiers - 1];
   let y = 0, cw = w;
   b.block(M.white, w + 3, 2, w + 3, 0, 0, 0); // plinth
+  b.solid(w + 3, 2, w + 3);
+  b.solid(w + 1.4, h, w + 1.4);
   b.block(M.cyan, w + 3.1, 0.25, w + 3.1, 0, 1.6, 0);
   y = 2;
   for (let i = 0; i < tiers; i++) {
@@ -149,6 +151,8 @@ export function spireTower(b, { w = 14, h = 70, tiers = 3, crown = 'antenna' } =
 /** Low, wide residential/office slab with balcony ribs and a roof garden. */
 export function habBlock(b, { w = 18, d = 12, h = 18 } = {}) {
   b.block(M.white, w, h, d, 0, 0, 0);
+  b.solid(w + 0.2, 4.5, d + 0.2);
+  b.solid(w, h - 3.9, d + 1.4, 0, 4.5, 0); // balconies stick out above the ground floor
   // Recessed glass ground floor.
   b.block(M.glassDeep, w + 0.1, 3, d + 0.1, 0, 0, 0);
   b.block(M.cyan, w + 0.2, 0.2, d + 0.2, 0, 3, 0);
@@ -172,6 +176,8 @@ function tree(b, x, y, z, s = 1) {
 /** Hexagonal planter with a stylised tree. */
 export function planter(b) {
   b.cyl(M.white, 1.8, 1.6, 1, 6);
+  b.solidCyl(1.8, 1);
+  b.solidCyl(0.5, 4, 0, 1, 0); // tree trunk and canopy
   b.cyl(M.leaf, 1.6, 1.6, 0.1, 6, 0, 1, 0);
   b.cyl(M.cyan, 1.85, 1.85, 0.12, 6, 0, 0.75, 0);
   tree(b, 0, 1, 0, 1.4);
@@ -180,6 +186,7 @@ export function planter(b) {
 export function streetLamp(b) {
   b.block(M.steel, 0.5, 0.4, 0.5);
   b.block(M.white, 0.22, 6, 0.22, 0, 0.4, 0);
+  b.solidCyl(0.3, 6.4);
   b.box(M.white, 0.2, 0.2, 2.2, 0, 6.3, 0.9);
   b.box(M.window, 0.5, 0.15, 1.2, 0, 6.15, 1.6);
   b.glow(WARM, 4, 0, 6, 1.6);
@@ -188,6 +195,7 @@ export function streetLamp(b) {
 /** Security pylon: slim hex post with a cyan scanner ring. */
 export function securityPylon(b) {
   b.cyl(M.dark, 0.6, 0.8, 0.6, 6);
+  b.solidCyl(0.7, 8);
   b.cyl(M.white, 0.25, 0.35, 7, 6, 0, 0.6, 0);
   b.cyl(M.cyan, 0.55, 0.55, 0.3, 12, 0, 6.4, 0);
   b.cyl(M.gold, 0.1, 0.25, 0.8, 6, 0, 7.6, 0);
@@ -197,7 +205,9 @@ export function securityPylon(b) {
 /** Road slab along local Z, centred on the origin, with curbs and lit lane marks. */
 export function road(b, len, w = 12) {
   b.block(M.road, w, 0.25, len, 0, 0, 0);
+  b.solid(w, 0.25, len);
   for (const sx of [-1, 1]) {
+    b.solid(0.6, 0.4, len, sx * (w / 2 - 0.3), 0, 0);
     b.block(M.white, 0.6, 0.4, len, sx * (w / 2 - 0.3), 0, 0);
     b.block(M.cyan, 0.15, 0.06, len, sx * (w / 2 - 1.2), 0.25, 0);
   }
@@ -207,6 +217,9 @@ export function road(b, len, w = 12) {
 /** Circular plaza paving with a gold inlay ring and a reflecting pool ring. */
 export function plaza(b, r = 34) {
   b.cyl(M.paving, r, r, 0.3, 32);
+  b.solidCyl(r, 0.3);
+  b.solidCyl(r - 3.5, 0.65);
+  b.solidCyl(r - 7, 0.7);
   b.cyl(M.goldGlow, r - 1, r - 1, 0.34, 32);
   b.cyl(M.paving, r - 1.4, r - 1.4, 0.38, 32);
   b.cyl(M.white, r - 3.5, r - 3.5, 0.6, 32);
@@ -219,11 +232,13 @@ export function aurexCore(b) {
   useBlink(b);
   // Podium.
   b.cyl(M.white, 25, 27, 6, 6, 0, 0, 0, Math.PI / 6);
+  b.solidCyl(25.5, 200);
   b.cyl(M.glassDeep, 25.3, 25.3, 3.2, 6, 0, 0.6, 0, Math.PI / 6);
   b.cyl(M.goldGlow, 25.4, 25.4, 0.35, 6, 0, 4.8, 0, Math.PI / 6);
   // Entrances (front and back).
   for (const s of [1, -1]) {
     b.block(M.white, 10, 8, 3, 0, 0, s * 23.5);
+    b.solid(10, 8, 3, 0, 0, s * 23.5);
     b.block(M.cyan, 7, 5, 3.2, 0, 0, s * 23.5);
   }
   // Main shaft: tapering hex tiers, each with fins and floor bands.
@@ -273,6 +288,7 @@ export function aurexCore(b) {
 /** Holo-projector: a pedestal casting the rotating Aurex mark into the air. */
 export function holoEmblem(b, { height = 12, size = 8 } = {}) {
   b.cyl(M.dark, 3, 3.6, 1.2, 6);
+  b.solidCyl(3.5, 2);
   b.cyl(M.white, 2.4, 2.8, 0.8, 6, 0, 1.2, 0);
   b.cyl(M.cyan, 1.4, 1.4, 0.2, 12, 0, 2, 0);
   b.glow(CYAN, 6, 0, 2.3, 0);
@@ -309,6 +325,7 @@ export function holoEmblem(b, { height = 12, size = 8 } = {}) {
 export function billboard(b, { title = 'AUREX', sub = 'Order. Profit. Tomorrow.', w = 12, h = 6, y = 7 } = {}) {
   for (const sx of [-1, 1]) {
     b.block(M.steel, 0.5, y + h, 0.5, sx * (w / 2 + 0.3), 0, 0);
+    b.solid(0.6, y + h, 0.6, sx * (w / 2 + 0.3), 0, 0);
     b.box(M.cyan, 0.15, h, 0.6, sx * (w / 2 + 0.3), y + h / 2, 0);
   }
   b.box(M.white, w + 1.2, 0.4, 0.6, 0, y - 0.2, 0);
@@ -327,6 +344,7 @@ export function billboard(b, { title = 'AUREX', sub = 'Order. Profit. Tomorrow.'
 /** City wall section along local X (length len), outside towards +Z. */
 export function wallSegment(b, len, { h = 14, t = 3 } = {}) {
   b.block(M.panel, len, 1.5, t + 2, 0, 0, 0);
+  b.solid(len, h + 1.2, t + 2);
   b.block(M.white, len, h, t, 0, 0, 0);
   b.box(M.cyan, len, 0.35, t + 0.1, 0, h * 0.72, 0);
   b.block(M.panel, len, 1.2, t + 1, 0, h, 0);
@@ -336,6 +354,7 @@ export function wallSegment(b, len, { h = 14, t = 3 } = {}) {
   for (let i = 0; i < n; i++) {
     const x = -len / 2 + (i + 0.5) * (len / n);
     b.block(M.panel, 2, h * 0.8, 2.5, x, 0, t / 2 + 1);
+    b.solid(2, h * 0.8 + 1.5, 3.2, x, 0, t / 2 + 1.4);
     b.box(M.white, 2, 2, 3.5, x, h * 0.8, t / 2 + 0.8, 0, -0.5);
     b.box(M.window, 1.2, 0.5, 0.3, x, h - 2, -t / 2 - 0.1);
     b.glow(CYAN, 3, x, h - 2, -t / 2 - 0.4);
@@ -349,6 +368,7 @@ export function gate(b, { width = 18, name = 'AUREX PRIME' } = {}) {
   for (const sx of [-1, 1]) {
     const x = sx * (width / 2 + 3);
     b.block(M.white, 6, h, 7, x, 0, 0);
+    b.solid(6, h + 3, 7, x, 0, 0);
     b.block(M.glassDeep, 6.1, h - 6, 3, x, 3, 0);
     b.block(M.gold, 6.4, 0.4, 7.4, x, h - 2, 0);
     b.block(M.panel, 4, 3, 5, x, h, 0);
@@ -358,6 +378,7 @@ export function gate(b, { width = 18, name = 'AUREX PRIME' } = {}) {
   b.box(M.white, width + 12, 3, 5, 0, h - 1.5, 0);
   b.box(M.cyan, width, 0.3, 5.2, 0, h - 3, 0);
   b.box(M.road, width, 0.3, 7, 0, 0.15, 0);
+  b.solid(width, 0.3, 7);
   // Name plates on both faces.
   const tex = signTexture(name, null, { w: 512, h: 96, mark: false });
   for (const s of [1, -1]) {
@@ -380,8 +401,11 @@ export function landingPad(b, { shuttle: withShuttle = true } = {}) {
   for (let k = 0; k < 3; k++) {
     const a = k * Math.PI * 2 / 3 + Math.PI / 6;
     b.cyl(M.panel, 1.2, 1.6, y, 6, Math.sin(a) * r * 0.55, 0, Math.cos(a) * r * 0.55);
+    b.solidCyl(1.6, y - 1.2, Math.sin(a) * r * 0.55, 0, Math.cos(a) * r * 0.55);
   }
   b.cyl(M.white, 2, 2.4, y, 6);
+  b.solidCyl(2.4, y - 1.2);
+  b.solidCyl(r * 0.86, 1.35, 0, y - 1.2, 0); // deck: walk under it, or up the ramp onto it
   b.cyl(M.white, r, r - 1.5, 1.2, 6, 0, y - 1.2, 0, Math.PI / 6);
   b.cyl(M.dark, r - 0.6, r - 0.6, 0.15, 6, 0, y, 0, Math.PI / 6);
   // Gold landing ring and H-free corporate marking: a chevron.
@@ -395,13 +419,19 @@ export function landingPad(b, { shuttle: withShuttle = true } = {}) {
     b.box(M.cyan, 0.6, 0.3, 0.6, Math.sin(a) * (r - 0.8), y + 0.15, Math.cos(a) * (r - 0.8));
   }
   // Stair ramp down to the ground.
-  b.beam(M.panel, [0, 0.3, r + 7], [0, y - 0.3, r - 1.5], 2.6);
-  b.box(M.cyan, 0.15, 0.15, Math.hypot(8.5, y - 0.6), 1.35, y / 2, r + 2.75, 0, Math.atan2(y - 0.6, 8.5));
+  // Ramp from the ground up to the deck's front edge.
+  const z0 = r + 8, z1 = r * 0.85, rise = y + 0.15, run = z0 - z1;
+  const len = Math.hypot(run, rise), tilt = Math.atan2(rise, run);
+  b.box(M.panel, 2.6, 0.4, len, 0, rise / 2 - 0.2, (z0 + z1) / 2, 0, tilt);
+  for (const sx of [-1, 1]) b.box(M.cyan, 0.12, 0.12, len, sx * 1.3, rise / 2 + 0.9, (z0 + z1) / 2, 0, tilt);
+  b.ramp(2.6, run, rise, 0, 0, 0, (z0 + z1) / 2);
   if (withShuttle) b.at(0, y + 0.15, 0, 0.5, () => shuttle(b));
 }
 
 /** Sleek corporate shuttle (about 11 units long), nose to +Z. */
 export function shuttle(b) {
+  b.solid(3.4, 4.2, 12.6, 0, 0, 1.1);       // fuselage, nose to tail fins
+  b.solid(12.4, 1.4, 3.6, 0, 0.9, -1.8);    // wings
   // Landing struts.
   for (const [x, z] of [[-1.6, 2.5], [1.6, 2.5], [0, -3.5]]) b.block(M.dark, 0.25, 1, 0.25, x, 0, z);
   b.box(M.white, 3.2, 2, 8, 0, 2, 0);                              // fuselage

@@ -129,14 +129,17 @@ export function mural(b, text, w = 8, color = '#ff6a3d') {
 
 export function crate(b, s = 1, x = 0, y = 0, z = 0, ry = 0) {
   b.box(M.wood, s, s, s, x, y + s / 2, z, ry);
+  b.solid(s, s, s, x, y, z, ry);
   b.box(M.dark, s * 1.02, s * 0.12, s * 1.02, x, y + s * 0.8, z, ry);
 }
 export function barrel(b, x = 0, y = 0, z = 0, color = 0) {
   b.cyl(M.boxes[color % M.boxes.length], 0.45, 0.45, 1.3, 8, x, y, z);
+  b.solidCyl(0.47, 1.3, x, y, z);
   b.cyl(M.dark, 0.47, 0.47, 0.1, 8, x, y + 0.9, z);
 }
 export function tireStack(b, n = 3, x = 0, z = 0) {
   for (let i = 0; i < n; i++) b.cyl(M.tire, 0.8, 0.8, 0.45, 10, x + (i % 2) * 0.1, i * 0.45, z);
+  b.solidCyl(0.85, n * 0.45, x, 0, z);
 }
 
 /** Warm string lights hung between two points. */
@@ -153,6 +156,7 @@ export function container(b, colorIdx = 0, { len = 12, doors = true } = {}) {
   const m = M.boxes[colorIdx % M.boxes.length];
   const H = 2.7, D = 2.5;
   b.block(m, len, H, D);
+  b.solid(len + 0.1, H, D + 0.1);
   for (let x = -len / 2 + 0.5; x < len / 2 - 0.3; x += 0.9) b.block(m, 0.25, H - 0.3, D + 0.12, x, 0.15, 0);
   for (const sx of [-1, 1]) {
     b.block(M.dark, 0.3, H + 0.04, D + 0.06, sx * (len / 2 - 0.15), -0.02, 0);
@@ -187,11 +191,17 @@ export function containerHome(b, rng = Math.random, { murals = true } = {}) {
   }
   // Tarp awning on poles over the door side.
   const tarp = [M.tarp, M.tarpRed, M.tarpTeal][Math.floor(rng() * 3)];
-  for (const x of [-4, 0]) b.block(M.wood, 0.15, 2.6, 0.15, x, 0, 3.6);
+  for (const x of [-4, 0]) {
+    b.block(M.wood, 0.15, 2.6, 0.15, x, 0, 3.6);
+    b.solidCyl(0.15, 2.6, x, 0, 3.6);
+  }
   b.box(tarp, 5.5, 0.05, 2.8, -2, 2.75, 2.5, 0, 0.22);
   b.glow(WARM, 2, -2, 2.4, 3.2);
   // Roof junk.
-  if (rng() < 0.6) b.cyl(M.rust2, 0.9, 0.9, 1.6, 8, -3, y, 0);
+  if (rng() < 0.6) {
+    b.cyl(M.rust2, 0.9, 0.9, 1.6, 8, -3, y, 0);
+    b.solidCyl(0.9, 1.6, -3, y, 0);
+  }
   if (rng() < 0.5) b.at(2.5, y, 0, rng() * 6, () => miniDish(b));
   barrel(b, 3.5, 0, 2.2, Math.floor(rng() * 7));
   if (rng() < 0.5) crate(b, 0.9, 2.5, 0, 2.6, rng());
@@ -215,6 +225,8 @@ function miniDish(b) {
 export function shack(b, rng = Math.random) {
   const w = 6 + rng() * 3, d = 5 + rng() * 2, h = 3 + rng() * 0.8;
   b.block(M.concrete, w + 0.6, 0.3, d + 0.6);
+  b.solid(w + 0.6, 0.3, d + 0.6);
+  b.solid(w + 0.4, h + 0.6, d + 0.4);
   // Walls from panels of random salvage.
   const panelMats = [M.rust, M.rust2, M.scrap, M.aurexWhite, ...M.boxes];
   const wall = (len, x, z, ry) => b.at(x, 0.3, z, ry, () => {
@@ -250,7 +262,13 @@ export function shack(b, rng = Math.random) {
 /** Market stall: posts, a counter, sloped tarp, crates of goods and a hanging lamp. */
 export function marketStall(b, rng = Math.random) {
   const tarp = [M.tarp, M.tarpRed, M.tarpTeal][Math.floor(rng() * 3)];
-  for (const x of [-2, 2]) for (const z of [-1.5, 1.5]) b.block(M.wood, 0.15, z < 0 ? 3.2 : 2.6, 0.15, x, 0, z);
+  for (const x of [-2, 2]) {
+    for (const z of [-1.5, 1.5]) {
+      b.block(M.wood, 0.15, z < 0 ? 3.2 : 2.6, 0.15, x, 0, z);
+      b.solidCyl(0.15, 2.6, x, 0, z);
+    }
+  }
+  b.solid(4, 1.1, 1.1, 0, 0, 1.1); // counter
   b.box(tarp, 4.8, 0.05, 3.8, 0, 2.95, 0, 0, 0.16);
   b.block(M.wood, 3.8, 1, 0.9, 0, 0, 1.1);
   b.block(M.scrap, 4, 0.1, 1.1, 0, 1, 1.1);
@@ -270,6 +288,7 @@ export function marketStall(b, rng = Math.random) {
 /** Scaffold watchtower with a sweeping searchlight. */
 export function watchtower(b, { h = 13 } = {}) {
   const top = 2.2, base = 3.2;
+  b.solid(6.4, h + 3.6, 6.4); // bracing on every side makes the base a closed cage
   const legs = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
   legs.forEach(([sx, sz]) => b.beam(M.scrap, [sx * base, 0, sz * base], [sx * top, h, sz * top], 0.35));
   // Cross bracing.
@@ -320,6 +339,7 @@ export function watchtower(b, { h = 13 } = {}) {
 /** Lattice-mast wind turbine with mismatched salvaged blades. */
 export function windTurbine(b, { h = 24 } = {}) {
   const legs = [0, 1, 2].map((i) => i * Math.PI * 2 / 3);
+  b.solidCyl(2.2, h + 1.2);
   legs.forEach((a) => b.beam(M.scrap, [Math.sin(a) * 2.2, 0, Math.cos(a) * 2.2], [Math.sin(a) * 0.4, h, Math.cos(a) * 0.4], 0.25));
   for (let y = 0; y < h - 2; y += 3.5) {
     const r0 = 2.2 - 1.8 * (y / h), r1 = 2.2 - 1.8 * ((y + 3.5) / h);
@@ -350,6 +370,11 @@ export function windTurbine(b, { h = 24 } = {}) {
 /** Barricade section along local X (length len), outside towards +Z. */
 export function barricade(b, len, rng = Math.random) {
   b.block(M.sand, len + 2, 0.8, 4, 0, -0.3, 0);
+  b.solid(len + 2, 0.5, 4);
+  // Wall and outer spikes as one solid, taller than any race can jump (Kestrel: ~3.8 with
+  // a step), so the spikes can't be used as a stair over the top.
+  b.solid(len + 0.5, 6, 1.4);
+  b.solid(len, 6, 3.4, 0, 0, 2.6);
   let x = -len / 2;
   const mats = [M.rust, M.rust2, M.scrap, M.aurexWhite, M.boxes[0], M.boxes[1]];
   while (x < len / 2) {
@@ -375,6 +400,7 @@ export function rebelGate(b, { width = 14, name = 'CINDERHOLD' } = {}) {
   for (const sx of [-1, 1]) {
     b.at(sx * (width / 2 + 1.35), 6, 0, Math.PI / 2, () => b.at(0, 0, 0, 0, () => container(b, sx > 0 ? 0 : 1, { len: 12, doors: false }), 0, Math.PI / 2));
     b.at(sx * (width / 2 + 1.35), 0, 3.5, 0, () => burnBarrel(b));
+    b.solid(2.8, 12.4, 2.8, sx * (width / 2 + 1.35), 0, 1.35);
   }
   b.box(M.rust, width + 6, 1, 1, 0, 11.4, 0);
   b.box(M.rust, width + 6, 0.3, 1.6, 0, 11.4, 0);
@@ -413,6 +439,7 @@ export function rebelGate(b, { width = 14, name = 'CINDERHOLD' } = {}) {
 export function burnBarrel(b) {
   useFire(b);
   b.cyl(M.rust, 0.5, 0.45, 1.2, 8);
+  b.solidCyl(0.5, 2);
   b.cyl(M.ember, 0.42, 0.42, 0.05, 8, 0, 1.15, 0);
   flames(b, 0.4, 1.15);
   b.glow(FIRE, 4, 0, 1.6, 0, true);
@@ -452,6 +479,7 @@ export function bonfire(b, rng = Math.random) {
     b.box(M.wood, 0.3, 0.3, 2.2, Math.cos(a) * 0.6, 0.35, Math.sin(a) * 0.6, a, 0.4);
   }
   b.cyl(M.ember, 1.2, 1.4, 0.2, 8);
+  b.solidCyl(2.4, 2.4); // stones and flames
   flames(b, 0.9, 0.2);
   b.glow(FIRE, 9, 0, 1.6, 0, true);
   b.glow('#ffcf6a', 4, 0, 1.1, 0, true);
@@ -460,6 +488,7 @@ export function bonfire(b, rng = Math.random) {
     const a = i * Math.PI / 2 + rng() * 0.4;
     b.at(Math.sin(a) * 5, 0, Math.cos(a) * 5, a, () => {
       b.block(M.wood, 2.6, 0.2, 0.6, 0, 0.5, 0);
+      b.solid(2.6, 0.7, 0.6);
       b.block(M.scrap, 0.2, 0.5, 0.5, -1, 0, 0);
       b.block(M.scrap, 0.2, 0.5, 0.5, 1, 0, 0);
     });
@@ -469,6 +498,7 @@ export function bonfire(b, rng = Math.random) {
 /** Banner on a leaning pole, cloth that ripples. */
 export function banner(b, { h = 9, w = 2.6, len = 5, text = 'UNBOUND' } = {}) {
   b.cyl(M.scrap, 0.12, 0.18, h, 6);
+  b.solidCyl(0.2, h);
   b.box(M.scrap, w + 0.4, 0.12, 0.12, w / 2, h - 0.2, 0);
   b.glow(WARM, 1.5, 0, h + 0.1, 0);
   const geo = new THREE.PlaneGeometry(w, len, 6, 10);
@@ -497,6 +527,7 @@ export function salvageDish(b, { s = 1 } = {}) {
   [0, 1, 2].forEach((i) => {
     const a = i * Math.PI * 2 / 3;
     b.beam(M.scrap, [Math.sin(a) * 2.4 * s, 0, Math.cos(a) * 2.4 * s], [0, H, 0], 0.22 * s);
+    b.solidCyl(0.3 * s, H * 0.5, Math.sin(a) * 2.1 * s, 0, Math.cos(a) * 2.1 * s);
   });
   // Bowl tilted up towards the +Z horizon, with a feed horn held on three struts.
   b.at(0, H, 0, 0, () => {
@@ -513,6 +544,7 @@ export function salvageDish(b, { s = 1 } = {}) {
     b.glow('#ff5040', 2 * s, 0, focus[1] + 0.5 * s, 0, true);
   }, 0.75);
   b.block(M.dark, 1.2 * s, 1 * s, 0.8 * s, 1.5 * s, 0, 0.5 * s);
+  b.solid(1.2 * s, 1 * s, 0.8 * s, 1.5 * s, 0, 0.5 * s);
   b.box(M.screen, 0.8 * s, 0.4 * s, 0.05 * s, 1.5 * s, 0.6 * s, 0.92 * s);
 }
 
@@ -591,19 +623,41 @@ export function crashedHauler(b) {
     b.box(M.hull, 6, 4, 0.3, -18, -1, 9.6, 0.2, 0, 0.5);
     b.box(M.hull, 4, 5, 0.3, 6, -2, -10.8, -0.3, 0.2, -0.3);
   }, 0, 0.1);
+  // Solids. The hull is tilted 0.1 rad (nose down) about its centre 3.5 up, so heights
+  // along it rise by ~0.1 per unit of x. Octagonal hull, radius ~10: flat roof 7.7 wide,
+  // 45° chamfers down to the flanks. Climb on via the nose, or the stairs and gangway.
+  const T = 0.1, Y = 3.5, AP = 9.24, HS = 3.83;
+  b.solid(58, Y + AP, HS * 2, 0, 0, 0, 0, T, 0);                       // roof
+  for (const sz of [-1, 1]) {
+    b.solid(58, Y + AP - 2.7, 5.41, 0, 0, sz * 6.53, 0, T, -sz);       // chamfers
+    b.solid(40, Y + 0.6 + 1, 3.1, 6, 0, sz * 10.8, 0, T, 0);           // sponsons
+  }
+  b.solid(15, (Y + AP - 2.9) / 2, 12, -36.5, 0, 0, 0, (Y + AP - 2.9) / 15, 0); // crumpled nose: a slope up from the dirt
+  b.solid(56, Y + 0.2 + 11.9, 3, 2, 0, 0, 0, T, 0);                    // dorsal spine
+  b.solid(10, Y + 2 + 18, 8, 20, 0, 0);                                // bridge tower
+  b.solid(9.5, 13.4, 19.2, 33.3, 0, 0);                                // engines
+
   // Entrance ramp and scaffold stair up the flank to the roof.
-  b.beam(M.wood, [-1, 0, 20], [-1, 4.4, 12.4], 3);
+  const rampLen = Math.hypot(7.6, 4.4);
+  b.box(M.wood, 3, 0.4, rampLen, -1, 2.0, 16.2, 0, Math.atan2(4.4, 7.6));
+  b.ramp(3, 7.6, 4.4, 0, -1, 0, 16.2);
   for (const x of [-3, 1]) b.block(M.scrap, 0.2, 5, 0.2, x, 0, 12.6);
   for (let i = 0; i < 8; i++) {
     const y = i * 1.8;
-    b.block(M.wood, 2.4, 0.2, 2.4, 9 + (i % 2) * 2.2, y, 14);
-    b.block(M.scrap, 0.15, y + 0.2, 0.15, 9 + (i % 2) * 2.2 - 1.1, 0, 14 + 1.1);
+    // Flush against the sponson, so there is no gap to get wedged in.
+    b.block(M.wood, 2.4, 0.2, 2.4, 9 + (i % 2) * 2.2, y, 13.55);
+    if (i > 0) b.solid(2.4, 0.2, 2.4, 9 + (i % 2) * 2.2, y, 13.55);
+    b.block(M.scrap, 0.15, y + 0.2, 0.15, 9 + (i % 2) * 2.2 - 1.1, 0, 13.55 + 1.1);
   }
-  b.beam(M.scrap, [9, 0, 15.2], [11.2, 14.4, 15.2], 0.15);
+  b.beam(M.scrap, [9, 0, 14.75], [11.2, 14.4, 14.75], 0.15);
+  // Gangway from the top landing across to the roof.
+  const gy0 = 12.8, gy1 = Y + 1.1 + AP, gLen = Math.hypot(12.8 - HS, gy1 - gy0);
+  b.box(M.wood, 1.6, 0.25, gLen, 11.2, (gy0 + gy1) / 2 - 0.12, (12.8 + HS) / 2, 0, Math.atan2(gy1 - gy0, 12.8 - HS));
+  b.ramp(1.6, 12.8 - HS + 0.6, gy1, gy0, 11.2, 0, (12.8 + HS) / 2);
   // Dish and banners on the roof.
   b.at(-8, 12, 0, 0.3, () => salvageDish(b, { s: 1.3 }));
-  b.at(4, 14, 5, 0, () => banner(b, { h: 10, w: 3, len: 6, text: 'FREE K-7' }));
-  b.at(4, 14, -5, Math.PI, () => banner(b, { h: 10, w: 3, len: 6, text: 'UNBOUND' }));
+  b.at(4, 12.3, 4.6, 0, () => banner(b, { h: 10, w: 3, len: 6, text: 'FREE K-7' }));
+  b.at(4, 12.3, -4.6, Math.PI, () => banner(b, { h: 10, w: 3, len: 6, text: 'UNBOUND' }));
   b.at(-14, 1.5, 12.4, 0, () => mural(b, 'NO MASTERS', 12));
   b.at(-14, 1.5, -12.4, Math.PI, () => mural(b, 'WE FELL. WE STAYED.', 13, '#ffd06a'));
 }
@@ -627,15 +681,22 @@ export function buildCinderhold() {
   const gates = gateAngles.map((a) => [Math.sin(a) * R, Math.cos(a) * R]);
   gateAngles.forEach((a, i) => b.at(gates[i][0], 0, gates[i][1], a, () => rebelGate(b)));
 
-  // Barricade ring, a little wobbly, open at the gates.
+  // Barricade ring, a little wobbly, closed right up to each gate's pillars.
   const angleDist = (a, c) => Math.abs(Math.atan2(Math.sin(a - c), Math.cos(a - c)));
-  const SEG = 0.2;
-  for (let a = 0; a < Math.PI * 2; a += SEG) {
-    const mid = a + SEG / 2;
-    if (gateAngles.some((g) => angleDist(mid, g) * R < 14)) continue;
-    const r = R + Math.sin(mid * 3) * 3 + Math.sin(mid * 7) * 1.5;
-    b.at(Math.sin(mid) * r, 0, Math.cos(mid) * r, mid, () => barricade(b, SEG * r + 1.5, rng));
-  }
+  const GATE_HALF = 9.4 / R;
+  const sorted = gateAngles.map((g) => (g + Math.PI * 2) % (Math.PI * 2)).sort((p, q) => p - q);
+  sorted.forEach((g, i) => {
+    const start = g + GATE_HALF;
+    const end = (i + 1 < sorted.length ? sorted[i + 1] : sorted[0] + Math.PI * 2) - GATE_HALF;
+    const n = Math.ceil((end - start) / 0.2), step = (end - start) / n;
+    for (let k = 0; k < n; k++) {
+      const mid = start + (k + 0.5) * step;
+      // Wobble in and out, but meet the gates squarely.
+      const fade = Math.min(1, Math.min(...sorted.map((q) => angleDist(mid, q))) * R / 30);
+      const r = R + (Math.sin(mid * 3) * 3 + Math.sin(mid * 7) * 1.5) * fade;
+      b.at(Math.sin(mid) * r, 0, Math.cos(mid) * r, mid, () => barricade(b, step * r + 1.5, rng));
+    }
+  });
 
   // Watchtowers between the gates, wind turbines just inside.
   const occupied = [];
@@ -704,6 +765,7 @@ export function buildCinderhold() {
     const a = i / 8 * Math.PI * 2;
     const p = [PLAZA[0] + Math.sin(a) * 11, PLAZA[2] + Math.cos(a) * 11];
     b.block(M.scrap, 0.2, 6, 0.2, p[0], 0, p[1]);
+    b.solidCyl(0.2, 6, p[0], 0, p[1]);
     stringLights(b, [PLAZA[0], 7.5, PLAZA[2]], [p[0], 6, p[1]], 0.6);
   }
   b.block(M.scrap, 0.3, 7.6, 0.3, PLAZA[0], 0, PLAZA[2] + 0.01);

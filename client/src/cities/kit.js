@@ -34,6 +34,7 @@ export class Builder {
     this.glows = new Map();    // "color|size|flicker" -> [x, y, z, ...]
     this.objects = [];
     this.animators = [];
+    this.colliders = [];
   }
 
   get matrix() { return this.stack[this.stack.length - 1]; }
@@ -90,6 +91,34 @@ export class Builder {
     this.geo(g, material);
   }
 
+  // ---- Solids: invisible collision shapes, declared next to the visuals they stand for.
+  // They follow the builder's position and turn (yaw); tilts about X/Z are ignored, so
+  // tilted structures declare their solids outside the tilted frame.
+
+  /** True inside a frame tipped more than ~10° from upright: solids there are skipped. */
+  tilted() { return this.matrix.elements[5] < 0.985; }
+
+  /** Solid box w×h×d standing on y (like block). gx/gz slope its top along local x/z. */
+  solid(w, h, d, x = 0, y = 0, z = 0, ry = 0, gx = 0, gz = 0) {
+    const e = this.matrix.elements;
+    if (this.tilted()) return;
+    _v.set(x, y, z).applyMatrix4(this.matrix);
+    const yaw = Math.atan2(-e[2], e[0]) + ry;
+    this.colliders.push({ kind: 'box', x: _v.x, z: _v.z, yaw, hx: w / 2, hz: d / 2, y0: _v.y, top: _v.y + h, gx, gz });
+  }
+
+  /** Walkable ramp w wide along local z (length d): top at yA at -d/2 and yB at +d/2. */
+  ramp(w, d, yA, yB, x = 0, y = 0, z = 0, ry = 0) {
+    this.solid(w, (yA + yB) / 2, d, x, y, z, ry, 0, (yB - yA) / d);
+  }
+
+  /** Solid upright cylinder of radius r and height h standing on y. */
+  solidCyl(r, h, x = 0, y = 0, z = 0) {
+    if (this.tilted()) return;
+    _v.set(x, y, z).applyMatrix4(this.matrix);
+    this.colliders.push({ kind: 'cyl', x: _v.x, z: _v.z, r, y0: _v.y, top: _v.y + h });
+  }
+
   /** Soft additive light blob: windows, lamps, fires. Cheap: all glows share a few draw calls. */
   glow(color, size, x, y, z, flicker = false) {
     const key = `${color}|${size}|${flicker ? 1 : 0}`;
@@ -144,6 +173,7 @@ export class Builder {
     }
     return {
       group,
+      colliders: this.colliders,
       update(dt, t) { for (const fn of animators) fn(dt, t); },
       dispose() {
         group.traverse((o) => {

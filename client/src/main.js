@@ -7,6 +7,7 @@ import { World } from './world.js';
 import { createSky, HORIZON, SUN_DIR } from './sky.js';
 import { Character } from './character.js';
 import { Cities } from './cities/index.js';
+import { settleBody, bodyFromModel } from './collision.js';
 import { cityAt } from '../../shared/cities.js';
 
 const INTERP_DELAY = 120; // ms: remote players are drawn slightly in the past, between two snapshots
@@ -100,6 +101,9 @@ function onWelcome(msg) {
   me.pos.fromArray(msg.spawn);
   me.character = new Character(msg.color, null);
   scene.add(me.character.group);
+  // Collision body sized from the model itself, so bulkier or taller characters collide as they look.
+  const size = new THREE.Box3().setFromObject(me.character.group).getSize(new THREE.Vector3());
+  me.body = bodyFromModel(size.x, size.z, size.y);
   for (const p of msg.players) addRemote(p);
   world.warmUp(me.pos);
   cities.warmUp(me.pos);
@@ -224,6 +228,8 @@ ui.form.addEventListener('submit', (e) => {
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3();
 const angleLerp = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
+const groundHeight = (x, z) => terrain.heightAt(x, z);
+
 function updateLocal(dt) {
   fwd.set(-Math.sin(cam.yaw), 0, -Math.cos(cam.yaw));
   right.set(Math.cos(cam.yaw), 0, -Math.sin(cam.yaw));
@@ -247,16 +253,13 @@ function updateLocal(dt) {
 
   if (me.onGround && keys.has('Space')) { me.vel.y = JUMP_VELOCITY; me.onGround = false; }
   me.vel.y -= GRAVITY * dt;
-  me.pos.addScaledVector(me.vel, dt);
-
-  const h = terrain.heightAt(me.pos.x, me.pos.z);
-  if (me.pos.y <= h || (me.onGround && me.vel.y <= 0 && me.pos.y - h < 0.7)) {
-    // Landed, or walking downhill: stick to the ground.
-    me.pos.y = h;
-    me.vel.y = 0;
-    me.onGround = true;
-  } else {
-    me.onGround = false;
+  // Integrate in small steps so a sprint or a long frame can't skip through a thin wall.
+  const steps = Math.max(1, Math.ceil(Math.hypot(me.vel.x, me.vel.z) * dt / 0.3));
+  for (let i = 0; i < steps; i++) {
+    const px = me.pos.x, pz = me.pos.z;
+    me.pos.addScaledVector(me.vel, dt / steps);
+    // Slide along walls, step onto low solids, land on the terrain or on roofs and ramps.
+    me.onGround = settleBody(me.pos, me.vel, me.onGround, groundHeight, cities.colliders, px, pz, me.body);
   }
 
   if (moving) me.yaw = angleLerp(me.yaw, Math.atan2(move.x, move.z), 1 - Math.exp(-dt * 14));
@@ -295,10 +298,26 @@ function updateCamera(dt) {
     camTarget.y + Math.sin(cam.pitch) * cam.dist,
     camTarget.z + Math.cos(cam.yaw) * cp * cam.dist,
   );
+  // Keep the camera out of buildings: pull it in towards the player in front of any solid.
+  let blocked = false;
+  const STEP = 0.35;
+  for (let s = 0.6; s <= cam.dist; s += STEP) {
+    const k = s / cam.dist;
+    const x = camTarget.x + (desired.x - camTarget.x) * k;
+    const y = camTarget.y + (desired.y - camTarget.y) * k;
+    const z = camTarget.z + (desired.z - camTarget.z) * k;
+    if (cities.colliders.pointBlocked(x, y, z)) {
+      desired.lerpVectors(camTarget, desired, Math.max(0.6, s - 0.5) / cam.dist);
+      blocked = true;
+      break;
+    }
+  }
   // Keep the camera above the terrain.
   const floor = terrain.heightAt(desired.x, desired.z) + 0.6;
   if (desired.y < floor) desired.y = floor;
-  camera.position.lerp(desired, 1 - Math.exp(-dt * 20));
+  // Snap in when a wall comes between; ease back out smoothly.
+  if (blocked && camera.position.distanceTo(camTarget) > desired.distanceTo(camTarget)) camera.position.copy(desired);
+  else camera.position.lerp(desired, 1 - Math.exp(-dt * 20));
   camera.lookAt(camTarget);
 
   // Shadow camera follows the player.

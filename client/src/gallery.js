@@ -50,6 +50,37 @@ controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI / 2 - 0.02;
 
 let current = null;
+let solids = null;
+let showSolids = new URLSearchParams(location.search).has('solids');
+
+/** Translucent red shapes for every collider of the current asset. */
+function solidsMesh(colliders) {
+  const group = new THREE.Group();
+  const fill = new THREE.MeshBasicMaterial({ color: '#ff2a2a', transparent: true, opacity: 0.25, depthWrite: false });
+  const edge = new THREE.LineBasicMaterial({ color: '#ff6a6a' });
+  for (const c of colliders) {
+    let geo;
+    if (c.kind === 'cyl') {
+      geo = new THREE.CylinderGeometry(c.r, c.r, c.top - c.y0, 16).translate(c.x, (c.top + c.y0) / 2, c.z);
+    } else {
+      geo = new THREE.BoxGeometry(c.hx * 2, 1, c.hz * 2);
+      const p = geo.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const lx = p.getX(i), lz = p.getZ(i);
+        p.setY(i, p.getY(i) > 0 ? c.top + (c.gx || 0) * lx + (c.gz || 0) * lz : c.y0);
+      }
+      geo.rotateY(c.yaw).translate(c.x, 0, c.z);
+    }
+    group.add(new THREE.Mesh(geo, fill), new THREE.LineSegments(new THREE.EdgesGeometry(geo), edge));
+  }
+  group.renderOrder = 5;
+  return group;
+}
+
+function refreshSolids() {
+  if (solids) { scene.remove(solids); solids.traverse((o) => o.geometry?.dispose()); solids = null; }
+  if (showSolids && current) { solids = solidsMesh(current.colliders); scene.add(solids); }
+}
 const buttons = [];
 
 function show(group, name, make) {
@@ -58,7 +89,8 @@ function show(group, name, make) {
   scene.add(current.group);
   groundMat.color.set(group.ground);
   for (const b of buttons) b.el.classList.toggle('on', b.group === group && b.name === name);
-  history.replaceState(null, '', `#${group.key}/${encodeURIComponent(name)}`);
+  history.replaceState(null, '', `${location.search}#${group.key}/${encodeURIComponent(name)}`);
+  refreshSolids();
 
   // Frame the asset: fit its bounding sphere, looking from the sunlit side.
   const box = new THREE.Box3().setFromObject(current.group);
@@ -81,7 +113,10 @@ function show(group, name, make) {
 }
 
 const side = document.getElementById('side');
-side.innerHTML = '<h1>STARFALL</h1><p>City asset gallery</p>';
+side.innerHTML = '<h1>STARFALL</h1><p>City asset gallery</p><label style="font-size:12px;cursor:pointer"><input type="checkbox" id="solids"> Show solids (collision)</label>';
+const solidsBox = side.querySelector('#solids');
+solidsBox.checked = showSolids;
+solidsBox.onchange = () => { showSolids = solidsBox.checked; refreshSolids(); };
 for (const g of GROUPS) {
   const h = document.createElement('h2');
   h.textContent = g.faction.name.toUpperCase();
