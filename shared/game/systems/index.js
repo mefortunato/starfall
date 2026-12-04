@@ -30,5 +30,6 @@
 // system lives in client/src/systems/ (see the index there).
 
 import overtime from './overtime.js';
+import loot from './loot.js';
 
-export const SYSTEMS = [overtime];
+export const SYSTEMS = [overtime, loot];
