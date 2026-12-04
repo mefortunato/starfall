@@ -118,9 +118,11 @@ test('drop: from pack or equipment into a new crate at the feet', () => {
   assert.equal(inv.drop(p, b.uid), null);
   assert.equal(inv.invOf(p).eq.armor[0], null);
   assert.equal(inv.drop(p, 'nope'), 'No such item');
-  // Crates despawn when their time is up.
+  // Crates despawn when their time is up (other systems' crates, e.g. supply drops, may exist meanwhile).
+  const dropped = [...inv.crates.values()].filter((c) => c.kind === 'crate').map((c) => c.id);
+  assert.equal(dropped.length, 2);
   run(m, INVENTORY.crateTtl + 1);
-  assert.equal(inv.crates.size, 0);
+  for (const id of dropped) assert.equal(inv.crates.has(id), false);
 });
 
 test('equip: while dead or at a spawn point; refused mid-field; wrong slot refused; swaps', () => {

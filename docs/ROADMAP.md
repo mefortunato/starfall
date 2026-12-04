@@ -38,7 +38,7 @@ No persistence yet: every match draws gear from the **Sandbox Armory** (solo) or
 | P1.2 | 1 | **Stat hook.** Add `playerStats(p)` hook; physics (speed, jump), arsenal (fire rate, reload, magazine), spawn (max hp) and damage (dealt/taken multipliers) read the combined stats. Default = no change. | `tests/stats.test.js` | `match.js`, `physics.js`, `arsenal.js`, `systems/index.js` doc | — | done |
 | P1.3 | 2 | **Inventory system.** Equipment slots + 6-slot pack per player; loot crates (world items) with `pickup`/`drop`/`equip` messages; backpack crate on death holding found items; equipping only at spawn points or while dead; feeds stats through `playerStats`. | `shared/game/systems/inventory.js`, `tests/inventory.test.js` | `systems/index.js` (register) | P1.1, P1.2 | done |
 | P1.4 | 2 | **Programs and utilities.** Active abilities (cloak, blink, wall, scan, turret jack, overdrive, field beacon) and utilities (stim, mine, decoy, flare, repair kit): `program`/`utility` messages, cooldowns, effects. | `shared/game/systems/abilities.js`, `tests/abilities.test.js` | `systems/index.js` | P1.1 | todo |
-| P1.5 | 2 | **Commander modules.** Four module slots; effects on costs, build time, turret range, income, powers. | `shared/game/systems/modules.js`, `tests/modules.test.js` | `systems/index.js`; may need `teamIncome`/cost hooks in `match.js` (coordinate with P1.2) | P1.1 | in progress (wp/P1.5-modules) |
+| P1.5 | 2 | **Commander modules.** Four module slots; effects on costs, build time, turret range, income, powers. | `shared/game/systems/modules.js`, `tests/modules.test.js` | `systems/index.js`; may need `teamIncome`/cost hooks in `match.js` (coordinate with P1.2) | P1.1 | done |
 | P1.6 | 2 | **Loot sources.** Drop tables for kills, supply crates on a timer in contested areas; budgets per match setting. | `shared/game/systems/loot.js`, `shared/game/loot-data.js`, `tests/loot.test.js` | `systems/index.js` | P1.1 | done |
 | P1.7 | 2 | **Client: inventory and loot.** Inventory panel (I), pickup prompt (F), crate models, program key (E), utility slot, item tooltips with traits, commander module panel. | `client/src/systems/inventory.js`, `client/src/systems/inventory.css`, `client/src/items-view.js` | `client/src/systems/index.js`; `fps.js` key binding only if no hook exists | P1.1 (catalog), message formats from P1.3/P1.4 | in progress (wp/P1.7-client-inventory) |
 | P1.8 | 2 | **Sandbox Armory.** Menu screen: choose budget, equip any item/tier/traits; sent in `join` as `gear`; match honours it for solo only. | `client/src/armory.js`, `client/src/armory.css` | `client/index.html` (one button + container), `main.js` (open it, add gear to join) | P1.1 | in progress (wp/P1.8-armory) |
@@ -53,6 +53,11 @@ No persistence yet: every match draws gear from the **Sandbox Armory** (solo) or
 - Loot balance (P1.10): Fresh may drop too much once bots pick up loot; consider Tier 5 only from guaranteed sources;
   with 2 live supply crates in Veteran/Unlimited an unclaimed pair blocks the next drop.
 - Bots ignore the `spread` stat (one line in `bots.js`, P1.9).
+- P1.9: the AI commander's affordability checks read `STRUCTURES[type].cost` / `POWERS.*.cost` and `STRUCTURES[type].hp`;
+  switch to `match.structureCost` / `match.powerCost` / `s.maxHp`. `bots.js` repair checks should use `s.maxHp`. The AI
+  commander has no modules yet: give it a generated module set (e.g. `match.inventory` modules for the AI seat).
+- Client: hp bars should use `maxHp` from structure entries; build menu could show the team's module `costs`; draw
+  Lingering Surge zones and split-strike markers (`modules` message, `power.strikes`).
 - `extraCharges` is already applied by the inventory system (utility charges and +1 grenade); P1.4 must not add it again.
 
 **Acceptance:** in solo with a Veteran sandbox loadout, gear visibly changes play (e.g. Burst Converter, Blink);
