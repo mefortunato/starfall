@@ -19,5 +19,6 @@
 // system that lists it.
 
 import stats from './stats.js';
+import inventory from './inventory.js';
 
-export const CLIENT_SYSTEMS = [stats];
+export const CLIENT_SYSTEMS = [stats, inventory];
