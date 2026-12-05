@@ -102,7 +102,7 @@ test('utility charges are spent and run out', () => {
   assert.equal(ab.use(p, 'utility', FWD), 'No utility equipped');
 });
 
-test('cloak: turrets ignore the soldier; firing ends it with an event', () => {
+test('cloak: turrets ignore the soldier; attacking ends it with an event', () => {
   const { m, p, got, ab } = setup({ base: 'program.cloak' });
   const s = turret(m, 1);
   place(m, p, s.x + 8, s.z);
@@ -113,8 +113,11 @@ test('cloak: turrets ignore the soldier; firing ends it with an event', () => {
   assert.equal(s.target, null, 'the turret drops the cloaked soldier at once');
   aimTurret(m, s);
   assert.equal(s.target, null);
-  const o = [p.pos.x, p.pos.y + 1.6, p.pos.z];
-  assert.ok(m.fire(p, o, [[-1, 0, 0]]));
+  const foe = enemy(m);
+  place(m, foe, p.pos.x + 6, p.pos.z + 8);
+  assert.equal(m.combat.setTarget(p, m.combat.idOf(foe)), null);
+  m.combat.setAttack(p, true);
+  m.combat.tick(0.05);
   assert.equal(ab.isCloaked(p), false);
   const end = last(got, 'ability');
   assert.equal(end.base, 'program.cloak');
