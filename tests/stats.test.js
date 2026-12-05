@@ -47,7 +47,8 @@ test('neutral stats change nothing: a neutral playerStats system plays out the s
   run(a, 90); run(b, 90);
   const state = (m) => [...m.players.values()].map((p) => [p.id, p.pos.x, p.pos.y, p.pos.z, p.hp, p.maxHp, p.kills, p.damage]);
   assert.deepEqual(state(a), state(b));
-  for (const p of soldiers(a)) if (p.alive) assert.ok(sameStats(a.statsOf(p), baseStats()));
+  // (Bots level up and use actions by now, so stats need not be base ones: they must match between the runs.)
+  for (const p of soldiers(a)) if (p.alive) assert.ok(sameStats(a.statsOf(p), b.statsOf(b.players.get(p.id))));
 });
 
 test('moveBody: speed 1.5 moves a body 1.5 times as fast; jump scales the jump', () => {

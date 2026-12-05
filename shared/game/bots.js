@@ -60,9 +60,9 @@ export const expectedAlienLevel = (t) => 1 + t / BH.levelPace;
 
 /** Does team's alien level lag (below the other team's, or below the expected level for the match time)? */
 export function teamLags(m, team) {
-  if (!m.perks?.level) return false;
+  if (!m.perks?.level || (m.threat ?? 1) >= BH.huntThreat || m.lateGame) return false;
   const lvl = m.perks.level(team);
-  return lvl < m.perks.level(1 - team) || lvl < Math.floor(expectedAlienLevel(m.time));
+  return lvl < m.perks.level(1 - team) || lvl < Math.min(BH.levelCap, Math.floor(expectedAlienLevel(m.time)));
 }
 
 /**
@@ -89,8 +89,8 @@ export function raidOn(m, team) {
     if (here || attacking) { near++; sx += a.pos.x; sz += a.pos.z; } else { marching++; mx += ai.march.x; mz += ai.march.z; }
   }
   if (!found.length) return null;
-  if (near) return { aliens: found, x: sx / near, z: sz / near };
-  return { aliens: found, x: mx / marching, z: mz / marching };
+  if (near) return { aliens: found, near, x: sx / near, z: sz / near };
+  return { aliens: found, near, x: mx / marching, z: mz / marching };
 }
 
 export class Bot {
@@ -106,6 +106,7 @@ export class Bot {
     this.geared = false;   // generated gear handed out (before the first spawn)
     this.lastMine = -99;
     this.hunt = null;      // { nest, kind, x, z, party } while hunting a nest
+    this.guard = null;     // { x, z } while in the AI commander's raid defence
     this.huntT = 0;
     this.used = {};        // action id → times used (tools/sim.mjs reports them)
     this.lastAt = {};      // action id → match time it was last used
@@ -347,6 +348,12 @@ export class Bot {
     return this.role === 'defend' || this.m.teams[this.p.team].order?.kind === 'defend';
   }
 
+  /** Following an attack or move order (not hunting, guarding or holding)? */
+  onTheWay() {
+    const order = this.m.teams[this.p.team].order;
+    return !this.hunt && !this.guard && this.role !== 'defend' && !!order && order.kind !== 'defend';
+  }
+
   /** An own structure hit in the last few seconds (something is attacking the base). */
   baseHit() {
     const m = this.m;
@@ -358,6 +365,7 @@ export class Bot {
   goal() {
     const m = this.m, p = this.p, team = m.teams[p.team];
     const order = team.order;
+    if (this.guard) return { kind: 'point', x: this.guard.x, z: this.guard.z, guard: true };
     const hunting = this.hunt && !(order?.kind === 'defend' && this.baseHit());
     if (hunting) return { kind: 'point', x: this.hunt.x, z: this.hunt.z, hunt: true };
     if (this.role === 'defend' || (order && order.kind === 'defend')) {
@@ -406,7 +414,11 @@ export class Bot {
   thinkHunt() {
     const m = this.m, p = this.p, team = m.teams[p.team];
     if (!m.aliens || !p.alive) return;
-    const party = team.commander === null ? team.ai?.party : null;
+    const ai = team.commander === null ? team.ai : null;
+    const def = ai?.defence;
+    this.guard = def && def.members.has(p.id) ? { x: def.x, z: def.z } : null;
+    if (this.guard) return;
+    const party = ai?.party;
     if (party && party.members.has(p.id)) {
       this.hunt = { nest: party.nest, kind: party.kind, x: party.x, z: party.z, party: true };
       return;
@@ -689,9 +701,12 @@ export class Bot {
     // Aliens: the ones coming at us, our base or our team, the nest we hunt, and raiders when defending.
     const aliens = m.aliens?.list?.() ?? [];
     if (aliens.length) {
-      const defending = this.defending();
-      const order = m.teams[p.team].order;
-      const hold = defending && order?.kind === 'defend' ? order : null;
+      const team = m.teams[p.team];
+      const order = team.order;
+      const hold = this.guard ?? (this.defending() && order?.kind === 'defend' ? order : null);
+      const raidIds = team.commander === null ? team.ai?.raid?.ids : null;
+      const watch = this.role === 'defend' || !!hold;
+      const onTheWay = this.onTheWay();
       const huntLair = this.hunt?.kind === 'lair';
       for (const a of aliens) {
         if (!a.alive || a.targetable === false || a.dormant) continue;
@@ -701,9 +716,12 @@ export class Bot {
         if (onMe && d < view) this.threats++;
         const hunted = !!this.hunt && a.nest === this.hunt.nest;
         const raider = isRaider(a);
-        const onTeam = !onMe && (ai?.tp?.team === p.team || ai?.ts?.team === p.team);
-        const holdNear = hold && raider && flatDist(a.pos, hold) < BH.raidView;
-        const near = d < (a.def?.aggro ?? 30) + TW.alienNotice;
+        // On the way somewhere, only aliens on a teammate or a structure close by are worth stopping for.
+        const buddy = !onTheWay || (ai?.tp ? flatDist(ai.tp.pos, p.pos) < TW.buddy : ai?.ts ? flatDist(ai.ts, p.pos) < TW.buddy * 1.6 : false);
+        const onTeam = !onMe && buddy && (ai?.tp?.team === p.team || ai?.ts?.team === p.team);
+        const holdNear = raider && ((hold && flatDist(a.pos, hold) < BH.raidView) || (watch && !!raidIds?.has(a.id)));
+        // Aliens merely close only matter to a bot that is not on its way somewhere (holding, hunting, idle).
+        const near = !onTheWay && d < (a.def?.aggro ?? 30) + TW.alienNotice;
         if (!(onMe || hunted || onTeam || near || holdNear)) continue;
         if (d > (holdNear || hunted ? Math.max(view, BH.raidView) : view)) continue;
         let s = w('alien') - d * TW.dist + smart * w('lowHp') * (1 - hpShare(a));
@@ -735,13 +753,14 @@ export class Bot {
     }
     cands.sort((a, b) => b[0] - a[0]);
 
-    // The best one in sight (a few line-of-sight tests); the current target is kept a while after it hides.
+    // The best one in sight (a few line-of-sight tests); the current target is kept a while after it hides, and a
+    // structure is worth walking around to (the bot moves until it can see it).
     let pick = null, seen = false;
     for (let i = 0, tests = 0; i < cands.length && tests < BOT.losChecks; i++) {
-      const [, id] = cands[i];
+      const [, id, kind] = cands[i];
       tests++;
       if (!c.canAttack(p, id, Infinity)) { pick = cands[i]; seen = true; break; }
-      if (id === this.tid && now - this.seenAt < BOT.losMemory) { pick = cands[i]; break; }
+      if (kind === 'structure' || (id === this.tid && now - this.seenAt < BOT.losMemory)) { pick = cands[i]; break; }
     }
 
     // Medics: heal a hurt ally (or mend a structure) when that matters more than the fight.

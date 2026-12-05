@@ -34,7 +34,7 @@ export const TARGETING = {
   teamThreat: 12,         // the target is attacking a teammate or one of our structures
   ar: 1.2,                // × the target's weapon AR (dangerous weapons first)
   turret: 30,             // turrets shoot back
-  goal: 15,               // the structure the bot was sent to
+  goal: 30,               // the structure the bot was sent to
   blocking: 70,           // an enemy structure blocking the bot's path
   stick: 14,              // the current target (do not flip-flop)
   noise: 40,              // ± (1 - skill) × this / 2 random noise per candidate
@@ -43,7 +43,8 @@ export const TARGETING = {
   core: 25,               // the nest's Broodmother (killing it clears the nest)
   raid: 35,               // a raiding alien near our base
   tyrant: -60,            // leave the Tyrant alone unless hunting the lair
-  alienNotice: 8,         // m beyond an alien's aggro radius: close enough to deal with it anyway
+  alienNotice: 8,         // m beyond an alien's aggro radius: close enough to deal with it anyway (when not on the way)
+  buddy: 25,              // m: on the way to an order, aliens attacking a teammate this close (structure: × 1.6) count
 };
 
 /**
@@ -122,7 +123,9 @@ export const BOT_HUNT = {
   think: 2,               // s between hunt decisions (bots) / party checks (commander)
   // Expected team alien level by match time: level = 1 + time / levelPace (the team "lags" below it or below
   // the other team's level).
-  levelPace: 140,
+  levelPace: 150,
+  levelCap: 7,            // the expected level stops here (above it only the other team's level counts)
+  huntThreat: 7,          // no hunting from this threat level (the Hive Surge: strongholds matter now)
   selfHunters: 2,         // bots per team hunting on their own (no party) at most
   selfHp: 0.6,            // and only with this much hp
   selfKinds: ['home'],    // nests a lone bot hunts
@@ -137,6 +140,9 @@ export const BOT_HUNT = {
   done: 30,               // m: a cleared nest with no aliens left this close ends the hunt
   // Raid defence: aliens without a nest marching on (or attacking) our structures.
   raidNear: 70,           // m from one of our structures
-  raidMin: 3,             // aliens before the commander calls a defence
+  raidMin: 3,             // aliens before the commander sends defenders
+  raidPer: 3,             // one defender per this many raiders ...
+  raidParty: [2, 3],      // ... at least / at most this many (the rest keep attacking)
+  raidAllIn: 8,           // this many raiders inside the base: everyone defends (not after the Hive Surge)
   raidView: 110,          // m: bots defending see raiders this far from the defend point
 };
