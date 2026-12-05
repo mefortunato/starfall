@@ -42,6 +42,7 @@ Status: **design**. Nothing here is implemented yet. Numbers are starting points
 | Gear budget for commanders? | Soldier gear and modules are each checked against the full budget (§5: "commanders get the same budget for modules"). |
 | Picking up your own brought item? | It becomes *found*: once dropped, it is loot like any other. |
 | Can soldiers find commander modules? | Yes. Any player can carry and equip modules (module slots can be changed any time); they apply while that player holds the commander seat. |
+| How do soldiers fight? | Tab/click targeting, auto-attack and an action bar, with hits decided by stat rolls, not aim (§16). Replaces first-person shooting (owner, 2026-12-05). |
 | How many nests? | 7 sites: 2 weak 'home' nests near each base, a mirrored pair of 'flank' nests, and the centre lair (§7.2 read as "2 per base + 2 flanks + lair"). |
 | Does the AI commander use modules? | Yes: its seat gets generated modules up to the budget, like bots get gear (§5). |
 | Generated bot gear tier? | At most Tier 4; Relics only come from loot, so bots never start with the largest effects. |
@@ -520,6 +521,89 @@ Each phase is playable and shippable on its own.
   on the server; one account per seat; no trading between players in this version.
 - **New players:** Fresh matches, a free Tier 1 starter kit (one armor, one implant, one mod) and losing only what you
   bring keep the downside small.
+
+## 16. Combat: tab-target (replaces first-person shooting)
+
+Decided 2026-12-05 by the owner: soldiers fight like a classic tab-target online RPG, not a shooter. You pick a target,
+your weapon auto-attacks it, and you play through positioning, target choice and an action bar. The commander layer,
+gear, programs, aliens and fields are unchanged; they now feed this model. Inspired by classic MMOs, with Starfall's own
+names and numbers.
+
+### 16.1 Targeting
+
+- **Tab** cycles hostile targets in front of you, nearest first (soldiers, structures, aliens, decoys). **Shift+Tab**
+  cycles backwards, **F1** targets yourself / **F2–F5** your squad (later), **Esc** clears. **Left-click** a body or a
+  building selects it. The cursor stays free: **right-drag** turns the camera and your soldier (MMO style); the camera
+  is third person by default, first person optional.
+- A **target frame** shows name, faction, hp, gear rating or alien type, distance, and whether you have range and line
+  of sight. Friendly targets work for healing and buffs.
+- The server owns the target: the client asks (`target`), the match validates (exists, visible to you, not cloaked
+  beyond reveal range) and every attack re-checks range and line of sight.
+
+### 16.2 Auto-attack
+
+- **Q** (or double-click a target) toggles auto-attack. While on, your held weapon attacks every *attack interval*
+  if the target is in range and line of sight; it pauses (without turning off) when either fails.
+- Moving is allowed. Facing doesn't matter for ranged weapons; it does for the few melee-range actions.
+- Weapons keep their roles and tech gates (Armory, Nanotech Lab, Siege Foundry). Each weapon has: attack interval,
+  damage range (min–max), range, base attack rating (AR), structure multiplier, ammo and reload (reload is downtime
+  in the rhythm, done automatically when empty or with R). The Nano Mender auto-heals a friendly target.
+- Projectile weapons (Siege Launcher, grenades) roll like any other attack; their splash then hits around the target.
+
+### 16.3 Hit resolution (stat rolls, no aim)
+
+For an attack by A on target T:
+- **Hit chance** = clamp(base + (AR(A) − DEF(T)) × k, 5%, 95%). AR = weapon AR × gear/perk/stat multipliers.
+  DEF = armor and gear defense + movement bonus (a target running fast is harder to hit) + cover (a structure between
+  you and the target partially blocking the line) − size (Graven are easier to hit, Kestrel harder).
+- **Crit chance** from gear/perks (default 5%), crit damage ×1.5 (Precision traits raise both).
+- **Damage** = roll in the weapon's range × damage multipliers (existing `dmgPlayers`, `dmgStructures`, `dmgTaken`,
+  alien damage) × the target's mitigation.
+- **Structures** are never missed (they're buildings); weapon structure multipliers and shields still apply.
+- Turrets use the same rolls against their targets.
+- Every resolved attack sends one small event to the players involved (`hit`: miss / hit / crit, amount) for floating
+  combat text and the log.
+
+The existing stats map over: `fireRate` → attack speed, `spread` → AR bonus (lower spread = higher AR), `magazine` and
+`reload` as before, `dmg*`, `maxHp`, `regen`, `heal` unchanged.
+
+### 16.4 The action bar
+
+Keys **1–9** (and clicks) fire actions. One **global cooldown** (1 s) between most actions, plus each action's own
+cooldown; some have a short cast (interrupted by taking a big hit or moving, as stated per action). Actions use the
+current target unless they're self or ground actions. Four sources fill the bar:
+
+1. **Weapon specials:** 2–3 per weapon type, available while that weapon is held. Examples: Carbine *Burst Volley*
+   (three quick rolls) and *Suppress* (target −AR for 6 s); Scattergun *Point Blank* (huge damage under 8 m) and
+   *Concussive Blast* (knock-back); Rail Lance *Aimed Shot* (2 s cast, high crit) and *Overload* (ignores some DEF);
+   Siege Launcher *Demolition Round* (×2 vs structures) and *Shrapnel* (splash slow); Pulse Pistol *Quick Draw*;
+   Nano Mender *Surge Heal*; Frag Grenade becomes a ground/target action.
+2. **Programs and utilities** (§3.6) become actions: Phase Cloak, Blink (toward the target or forward), Bastion Wall,
+   Pulse Scan, Turret Jack (target a turret), Overdrive, Field Beacon; Stim, Proximity Mine, Decoy, Target Flare,
+   Repair Kit (target a structure).
+3. **Personal perk actions** (§16.5).
+4. **Gear-granted actions:** some items grant an action or modify one (weapon mods now modify specials: Burst Converter
+   improves Burst Volley, Overcharge improves Aimed Shot, Cluster Warhead adds bomblets to Demolition Round...).
+
+### 16.5 Personal perks (per match)
+
+Separate from the commander's team perk cards (§7.3). Each soldier earns personal XP in the match from kills, assists,
+damage to structures, healing and repair, and objectives (alien kills, field captures). Every few levels gives a perk
+point to spend in one of four lines, each with passives and two perk actions:
+
+| Line | Theme | Example actions |
+|---|---|---|
+| Breacher | Sieging structures | *Charge Placement* (big structure damage after 3 s), *Overpressure* (next 3 attacks ×1.5 vs structures) |
+| Marksman | Single-target damage | *Called Shot* (guaranteed crit), *Mark Target* (team +AR vs target) |
+| Medic | Healing and support | *Triage Field* (area heal), *Revive Pulse* (instant respawn for a nearby dead ally) |
+| Vanguard | Holding ground | *Bulwark Stance* (−30% damage taken, slower), *Taunt* (aliens and bots target you) |
+
+Points reset each match (no persistence beyond the match); bots pick lines by style.
+
+### 16.6 What goes away
+
+The first-person shooter path: client-side aiming, the `fire` message with shot directions, spread cones, recoil,
+client hit prediction and tracers from the camera. The view model stays only as an optional first-person camera.
 
 ## 15. Open for later
 

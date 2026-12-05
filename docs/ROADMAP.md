@@ -1,8 +1,8 @@
 # Roadmap
 
 > **Paused (usage, 2026-12-05 02:28 UTC; resumes 05:55 UTC).** Nothing in flight. Next: P2.8 (bots and AI commander
-> hunt aliens, Opus) and phase 1 of the visual upgrade in `artifacts/game-progress.md` (baseline scorecard with the
-> threejs skills), then the Phase 2 gate and PR. Usage rules: no new agents at >= 85% five-hour; pause at >= 93%;
+> hunt aliens) is folded into Phase C. Next: **Phase C (tab-target combat, DESIGN §16)** starting with C.1, then the
+> Phase 2+C gate and PR, then the visual upgrade in `artifacts/game-progress.md`. Usage rules: no new agents at >= 85% five-hour; pause at >= 93%;
 > no weekly guard this week (owner).
 
 How the mechanics in `docs/DESIGN.md` get built, step by step, and how the work splits into packages that
@@ -87,7 +87,7 @@ Goal: neutral alien nests, team-wide alien XP, commander perk cards, and escalat
 | P2.5 | 2 | **Escalation.** Threat levels, alien scaling, raids at threat 5, Hive Surge at 7 (sets `match.lateGame`); **remove** `systems/overtime.js` and the OT clock in `hud.js`. | `shared/game/systems/escalation.js`, `tests/escalation.test.js` | `systems/index.js`, `hud.js` (clock) | P2.1, P2.2 | done |
 | P2.6 | 2 | **Hive Tyrant.** Centre-lair boss: wakes at threat 4, slam and summon attacks, guaranteed loot. | `shared/game/tyrant.js` | `aliens-data.js` | P2.1, P2.2 | done |
 | P2.7 | 2 | **Client: perks and XP.** XP bar, level-up card picker for the commander, team notice of picks, threat-level display. | `client/src/systems/perks.js`, `.css` | `client/src/systems/index.js` | P2.4 message format | in progress (wp/P2.7-perks-ui) |
-| P2.8 | 3 | **AI for aliens.** Bots hunt nests when idle and defend against raids; AI commander scores perk cards and sends hunting parties. | — | `bots.js`, `commander.js` | P2.1–P2.5 | todo |
+| P2.8 | 3 | **AI for aliens** (folded into C.5). Bots hunt nests when idle and defend against raids; AI commander scores perk cards and sends hunting parties. | — | `bots.js`, `commander.js` | P2.1–P2.5 | todo |
 
 **Follow-ups found while building:**
 - Bots ignore aliens (they target players and decoys only): P2.8 makes them hunt and defend.
@@ -99,6 +99,20 @@ Goal: neutral alien nests, team-wide alien XP, commander perk cards, and escalat
 
 **Acceptance:** AI-only sims show both teams levelling and picking perks; raids hit the field leader at threat 5;
 every match ends by ~30 min without overtime.
+
+## Phase C: tab-target combat (DESIGN §16) — next, before Track V and P2.8
+
+Goal: soldiers target (Tab/click), auto-attack, and play through an action bar; hits are stat rolls. Bots, turrets and
+aliens use the same rules. P2.8 (bots hunt aliens) is folded into C.5 so the AI is written once, on the new combat.
+
+| ID | Wave | Package | Owns | Touches | Depends on | Status |
+|---|---|---|---|---|---|---|
+| C.1 | 1 | **Combat core.** Server-owned targets (`target`), auto-attack loop (`attack`), hit/crit rolls (AR vs DEF, cover, movement, size), weapon combat data (interval, damage range, AR), `hit` events, turrets and aliens on rolls; remove the `fire` path. | `shared/game/combat.js`, `shared/game/combat-data.js`, `tests/combat.test.js` | `match.js`, `data.js` (weapon fields), `arsenal.js`, `systems/*` that hook firing (weapon-mods, abilities: adapt) | — | todo |
+| C.2 | 2 | **Action system.** Action registry, global cooldown, casts, `action` message; weapon specials; programs/utilities as actions; gear-granted actions and mods modifying specials. | `shared/game/actions.js`, `shared/game/actions-data.js`, `tests/actions.test.js` | `systems/abilities.js`, `systems/weapon-mods.js`, `items-data.js` (action fields) | C.1 | todo |
+| C.3 | 2 | **Personal perks.** Per-match personal XP, four lines, passives and perk actions (through C.2's registry). | `shared/game/systems/personal-perks.js`, `shared/game/personal-perks-data.js`, `tests/personal-perks.test.js` | `systems/index.js` | C.1 (C.2 contract) | todo |
+| C.4 | 2 | **Client: targeting and action bar.** Free cursor + right-drag camera, Tab/click targeting with highlight, target frame, auto-attack toggle, action bar with cooldowns, floating combat text, combat log; remove FPS aiming. | `client/src/targeting.js`, `client/src/actionbar.js`, `client/src/combat-text.js`, CSS | `fps.js`, `game.js`, `hud.js` (remove old weapon UI) | C.1, C.2 contract | todo |
+| C.5 | 3 | **Bots and AI on the new combat (+ P2.8).** Target choice, actions and perk lines per style; hunt nests, defend raids; AI commander scores perk cards. Opus. | — | `bots.js`, `commander.js`, `bot-gear.js` | C.1–C.3 | todo |
+| C.6 | 3 | **Balance.** AR/DEF/damage so matches stay 20–30 min and gear stays ≈ +25%; time-to-kill targets. | `*-data.js` | — | all above | todo |
 
 ## Phase 3: Control Fields (DESIGN §8)
 

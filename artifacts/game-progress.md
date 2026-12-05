@@ -24,3 +24,6 @@ Plan (each phase a work package on a `wp/` branch, Sonnet sub-agents unless note
 Status:
 - Skills installed (eab45d1). Phase 1 not started: paused for the usage window (5-hour 90% at 02:27 UTC Dec 5).
 - Also pending on the roadmap: P2.8 (bots and AI commander hunt aliens, Opus), then the Phase 2 gate and PR.
+
+- 2026-12-05: owner reworks combat to tab-target (DESIGN §16, roadmap Phase C). The visual upgrade waits until Phase C
+  is in, so combat VFX and HUD are built once, for the new combat.
