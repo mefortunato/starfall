@@ -1,0 +1,401 @@
+// How the Vey look: procedural alien models and their animation, nest mounds, health bars and
+// the effects (death bursts, spit arcs, slam rings). Pure presentation: positions, hp and
+// attacks all come from the match's snapshots and events (shared/game/systems/aliens.js).
+//
+// Cheap by design: every geometry is shared, materials are shared except the three "flesh"
+// materials per alien (cloned so a hit can flash one alien), particles are one InstancedMesh,
+// and effect counts scale with getQuality().particles.
+
+import * as THREE from 'three';
+import { getQuality } from './quality.js';
+
+// ------------------------------------------------------------------ view tunables (presentation only)
+
+export const TYPES = ['skitter', 'spitter', 'carapace', 'broodmother', 'tyrant'];
+
+export const VIEW = {
+  interpDelay: 110,      // ms: aliens are drawn slightly in the past, like other soldiers
+  staleAfter: 1500,      // ms without a snapshot before an alien is hidden (out of range)
+  animRange: 170,        // m: beyond this distance legs and bob are not animated
+  hurtFlash: 0.18,       // s
+  attackTime: { skitter: 0.28, spitter: 0.45, carapace: 0.55, broodmother: 0.5, tyrant: 0.9 },
+  deathTime: 0.7,        // s the corpse takes to shrink away
+  barSeconds: 0,         // health bars stay visible while damaged
+  spitSpeed: 22,         // m/s of the visual projectile
+  slamRadius: 7,         // m: ring size of a slam
+  particleCap: 480,
+  nestRadius: { home: 4.5, flank: 6, lair: 10 },
+  pipRadius: { skitter: 0.7, spitter: 0.9, carapace: 1.4, broodmother: 2, tyrant: 4 }, // m: commander-view ground marker
+  regrowTime: 3,         // s of the regrow animation
+};
+
+/** Per type: scale of the whole model, metres per leg step, bob amplitude, health bar height. */
+const SPEC = {
+  skitter: { scale: 1, step: 0.9, bob: 0.03, barY: 1.0, ichor: 5 },
+  spitter: { scale: 1, step: 1.3, bob: 0.06, barY: 2.6, ichor: 8 },
+  carapace: { scale: 1, step: 1.6, bob: 0.05, barY: 2.9, ichor: 14 },
+  broodmother: { scale: 1, step: 1.6, bob: 0.05, barY: 3.6, ichor: 22 },
+  tyrant: { scale: 1, step: 2.6, bob: 0.1, barY: 9.5, ichor: 50 },
+};
+
+const COL = {
+  chitin: '#5b3a6a', hide: '#82507f', plate: '#94809e', bone: '#ecdcc0',
+  eye: '#ff9a2e', acid: '#b6ff3c', core: '#ff4f9a', ember: '#ff3b2e',
+  fill: '#2a1238', ichor: '#9dff4a', slime: '#c8ff7a',
+};
+
+// ------------------------------------------------------------------ shared geometry and materials
+
+let G = null;
+function geos() {
+  if (G) return G;
+  G = {
+    sphere: new THREE.SphereGeometry(1, 14, 10),
+    lowSphere: new THREE.IcosahedronGeometry(1, 0),
+    box: new THREE.BoxGeometry(1, 1, 1),
+    cone: new THREE.ConeGeometry(1, 1, 7).translate(0, 0.5, 0),         // base at origin, tip at +y
+    limb: new THREE.CylinderGeometry(0.55, 1, 1, 6).translate(0, -0.5, 0), // top at origin, hangs down
+    dome: new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+    disc: new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2),
+    ring: new THREE.RingGeometry(0.9, 1, 40).rotateX(-Math.PI / 2),
+    torus: new THREE.TorusGeometry(1, 0.14, 6, 16).rotateX(Math.PI / 2),
+    plane: new THREE.PlaneGeometry(1, 1),
+  };
+  return G;
+}
+
+let M = null;
+function sharedMats() {
+  if (M) return M;
+  const glow = (c, i = 1.2) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: i, roughness: 0.35 });
+  M = {
+    eye: glow(COL.eye, 1.6),
+    acid: glow(COL.acid, 1.3),
+    core: glow(COL.core, 1.2),
+    ember: glow(COL.ember, 1.3),
+    bone: new THREE.MeshStandardMaterial({ color: COL.bone, roughness: 0.55, metalness: 0.05 }),
+    // nests
+    mound: new THREE.MeshStandardMaterial({ color: '#4a2f45', roughness: 0.85 }),
+    moundDead: new THREE.MeshStandardMaterial({ color: '#4c4549', roughness: 0.95 }),
+    rib: new THREE.MeshStandardMaterial({ color: '#2e1d2b', roughness: 0.7 }),
+    ribDead: new THREE.MeshStandardMaterial({ color: '#39343a', roughness: 0.9 }),
+    nestGlow: glow('#ff5cb0', 1.4),
+    nestDead: new THREE.MeshStandardMaterial({ color: '#2a2529', roughness: 1 }),
+    ringFx: new THREE.MeshBasicMaterial({ color: '#ffb35c', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, fog: true }),
+    barBack: new THREE.MeshBasicMaterial({ color: '#10080c', transparent: true, opacity: 0.75, depthTest: false, depthWrite: false, fog: false }),
+    barFill: new THREE.MeshBasicMaterial({ color: '#ff5a3c', depthTest: false, depthWrite: false, fog: false }),
+    pip: new THREE.MeshBasicMaterial({ color: '#d36bff', transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide }),
+    spit: new THREE.MeshBasicMaterial({ color: COL.acid, fog: false }),
+    particle: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
+  };
+  return M;
+}
+
+/** Per-alien flesh materials: clones so one alien can flash without lighting up the rest. */
+function fleshMats() {
+  const mk = (c, r) => {
+    const m = new THREE.MeshStandardMaterial({ color: c, roughness: r, emissive: COL.fill });
+    m.userData.fill = new THREE.Color(COL.fill); // faint self-light so a Vey is never a black silhouette at dusk
+    return m;
+  };
+  return { chitin: mk(COL.chitin, 0.55), hide: mk(COL.hide, 0.75), plate: mk(COL.plate, 0.5) };
+}
+
+// ------------------------------------------------------------------ model building
+
+function put(parent, geo, mat, x, y, z, sx, sy = sx, sz = sx, shadow = false) {
+  const o = new THREE.Mesh(geo, mat);
+  o.position.set(x, y, z);
+  o.scale.set(sx, sy, sz);
+  o.castShadow = shadow;
+  parent.add(o);
+  return o;
+}
+
+/** A two-segment leg: hip pivot (animated) with an upper segment angled out and a lower one down. */
+function leg(parent, mat, x, y, z, side, up, lo, th) {
+  const g = geos();
+  const hip = new THREE.Group();
+  hip.position.set(x, y, z);
+  parent.add(hip);
+  const phi = side * 1.75; // out and a little up
+  const u = put(hip, g.limb, mat, 0, 0, 0, th, up, th);
+  u.rotation.z = phi;
+  const kx = Math.sin(phi) * up, ky = -Math.cos(phi) * up;
+  const l = put(hip, g.limb, mat, kx, ky, 0, th * 0.8, lo, th * 0.8);
+  l.rotation.z = side * 0.18;
+  hip.userData.base = { y };
+  return hip;
+}
+
+const MODEL = {
+  skitter(f, S) {
+    const g = geos();
+    const root = new THREE.Group(), body = new THREE.Group();
+    root.add(body);
+    put(body, g.sphere, f.chitin, 0, 0.36, 0.05, 0.3, 0.2, 0.55, true);          // thorax
+    put(body, g.sphere, f.hide, 0, 0.42, 0.5, 0.2, 0.16, 0.3);                   // abdomen
+    put(body, g.sphere, f.chitin, 0, 0.36, -0.5, 0.17, 0.14, 0.22);              // head
+    put(body, g.cone, S.bone, -0.07, 0.38, -0.66, 0.035, 0.18, 0.035).rotation.x = -Math.PI / 2; // mandibles
+    put(body, g.cone, S.bone, 0.07, 0.38, -0.66, 0.035, 0.18, 0.035).rotation.x = -Math.PI / 2;
+    put(body, g.sphere, S.eye, -0.07, 0.42, -0.64, 0.035);
+    put(body, g.sphere, S.eye, 0.07, 0.42, -0.64, 0.035);
+    for (let i = 0; i < 3; i++) put(body, g.cone, f.plate, 0, 0.5 - i * 0.015, 0.1 + i * 0.22, 0.05, 0.1, 0.06); // back spines
+    const legs = [];
+    for (let i = 0; i < 3; i++) for (const side of [-1, 1]) {
+      const h = leg(body, f.chitin, side * 0.2, 0.36, -0.22 + i * 0.28, side, 0.34, 0.42, 0.035);
+      h.userData.ph = (i + (side > 0 ? 1 : 0)) * Math.PI; // alternating tripod gait
+      legs.push(h);
+    }
+    return { root, body, legs, amp: 0.55, lift: 0.04 };
+  },
+
+  spitter(f, S) {
+    const g = geos();
+    const root = new THREE.Group(), body = new THREE.Group();
+    root.add(body);
+    put(body, g.sphere, f.chitin, 0, 1.15, 0, 0.3, 0.45, 0.28, true);            // torso
+    put(body, g.sphere, f.hide, 0, 0.85, 0.12, 0.26, 0.28, 0.3);                 // hips
+    const neck = put(body, g.limb, f.hide, 0, 1.75, -0.08, 0.08, 0.35, 0.08);
+    neck.rotation.x = 0.3;
+    const head = new THREE.Group();
+    head.position.set(0, 1.78, -0.16);
+    body.add(head);
+    put(head, g.sphere, f.chitin, 0, 0, 0, 0.17, 0.15, 0.26);
+    put(head, g.cone, S.bone, 0, -0.05, -0.28, 0.05, 0.14, 0.05).rotation.x = -Math.PI / 2 - 0.3;
+    put(head, g.sphere, S.eye, -0.1, 0.04, -0.17, 0.04);
+    put(head, g.sphere, S.eye, 0.1, 0.04, -0.17, 0.04);
+    put(body, g.cone, f.plate, 0, 1.55, 0.18, 0.1, 0.38, 0.1).rotation.x = 0.7; // dorsal crest
+    const sac = put(body, g.sphere, S.acid, 0, 0.78, 0.42, 0.3, 0.3, 0.34);     // glowing acid sac
+    put(body, g.limb, f.hide, 0, 1.05, 0.27, 0.08, 0.22, 0.08).rotation.x = -0.7; // tube from torso to sac
+    for (const side of [-1, 1]) {
+      const arm = put(body, g.limb, f.chitin, side * 0.3, 1.5, -0.04, 0.045, 0.55, 0.045); // arms held forward
+      arm.rotation.set(-1.0, 0, side * 0.35);
+      put(body, g.cone, S.bone, side * 0.38, 1.18, -0.38, 0.04, 0.2, 0.04).rotation.x = -Math.PI / 2;
+    }
+    const legs = [];
+    for (const side of [-1, 1]) {
+      const h = new THREE.Group();
+      h.position.set(side * 0.2, 0.8, 0.1);
+      body.add(h);
+      put(h, g.limb, f.chitin, 0, 0, 0, 0.09, 0.45, 0.09).rotation.x = 0.35;
+      const knee = new THREE.Group();
+      knee.position.set(0, -0.43, 0.15);
+      h.add(knee);
+      put(knee, g.limb, f.chitin, 0, 0, 0, 0.07, 0.42, 0.07).rotation.x = -0.45;
+      h.userData.ph = side > 0 ? Math.PI : 0;
+      legs.push(h);
+    }
+    return { root, body, legs, amp: 0.5, lift: 0.05, kind: 'swing', sac, head };
+  },
+
+  carapace(f, S) {
+    const g = geos();
+    const root = new THREE.Group(), body = new THREE.Group();
+    root.add(body);
+    put(body, g.dome, f.plate, 0, 0.75, 0.15, 1.15, 1.15, 1.6, true);            // shell
+    put(body, g.sphere, f.hide, 0, 0.78, 0.1, 1.05, 0.5, 1.45);                  // underbody
+    for (let i = 0; i < 4; i++) {                                                // shell ridges
+      const z = -0.4 + i * 0.5;
+      put(body, g.cone, f.chitin, 0, 1.78 - Math.abs(i - 1.5) * 0.12, z, 0.14, 0.35, 0.14);
+    }
+    for (const side of [-1, 1]) {                                                // front plates
+      const p = put(body, g.box, f.plate, side * 0.55, 0.95, -1.45, 0.75, 0.95, 0.12, true);
+      p.rotation.set(0.1, side * 0.45, side * 0.1);
+    }
+    put(body, g.box, f.plate, 0, 0.7, -1.62, 0.55, 0.7, 0.1, true);
+    const head = put(body, g.sphere, f.chitin, 0, 0.62, -1.5, 0.3, 0.26, 0.4);
+    put(body, g.sphere, S.eye, -0.16, 0.72, -1.82, 0.06);
+    put(body, g.sphere, S.eye, 0.16, 0.72, -1.82, 0.06);
+    put(body, g.cone, S.bone, -0.15, 0.5, -1.86, 0.06, 0.3, 0.06).rotation.x = -Math.PI / 2;
+    put(body, g.cone, S.bone, 0.15, 0.5, -1.86, 0.06, 0.3, 0.06).rotation.x = -Math.PI / 2;
+    const legs = [];
+    for (let i = 0; i < 2; i++) for (const side of [-1, 1]) {
+      const h = leg(body, f.chitin, side * 0.85, 0.85, -0.7 + i * 1.3, side, 0.4, 0.6, 0.11);
+      h.userData.ph = (i + (side > 0 ? 1 : 0)) * Math.PI;
+      legs.push(h);
+    }
+    return { root, body, legs, amp: 0.35, lift: 0.06, head };
+  },
+
+  broodmother(f, S) {
+    const g = geos();
+    const root = new THREE.Group(), body = new THREE.Group();
+    root.add(body);
+    put(body, g.sphere, f.hide, 0, 1.3, 0.35, 1.5, 1.25, 1.8, true);             // bloated abdomen
+    const core = put(body, g.sphere, S.core, 0, 1.45, 0.45, 0.8, 0.7, 1.0);       // glowing core, shows through
+    core.material = S.core;
+    put(body, g.sphere, f.chitin, 0, 1.15, -1.15, 0.7, 0.6, 0.75, true);          // thorax
+    put(body, g.sphere, f.plate, 0, 1.1, -1.8, 0.4, 0.34, 0.42);                  // head
+    put(body, g.sphere, S.eye, -0.2, 1.2, -2.1, 0.07);
+    put(body, g.sphere, S.eye, 0.2, 1.2, -2.1, 0.07);
+    put(body, g.cone, S.bone, -0.2, 0.95, -2.15, 0.07, 0.4, 0.07).rotation.x = -Math.PI / 2;
+    put(body, g.cone, S.bone, 0.2, 0.95, -2.15, 0.07, 0.4, 0.07).rotation.x = -Math.PI / 2;
+    const sacs = [];
+    for (let i = 0; i < 6; i++) {                                                // egg sacs
+      const a = i * 1.05 + 0.3;
+      sacs.push(put(body, g.sphere, S.core, Math.cos(a) * 1.2, 0.9 + (i % 2) * 0.5, 0.5 + Math.sin(a) * 1.3, 0.28, 0.28, 0.28));
+    }
+    for (let i = 0; i < 5; i++) put(body, g.cone, f.chitin, 0, 2.5 - Math.abs(i - 2) * 0.2, -0.4 + i * 0.45, 0.14, 0.42, 0.14);
+    const legs = [];
+    for (let i = 0; i < 3; i++) for (const side of [-1, 1]) {
+      const h = leg(body, f.chitin, side * 0.9, 1.0, -1.0 + i * 0.85, side, 0.7, 1.05, 0.13);
+      h.userData.ph = (i + (side > 0 ? 1 : 0)) * Math.PI;
+      legs.push(h);
+    }
+    return { root, body, legs, amp: 0.3, lift: 0.07, core, sacs };
+  },
+
+  tyrant(f, S) {
+    const g = geos();
+    const root = new THREE.Group(), body = new THREE.Group();
+    root.add(body);
+    const k = 2.4; // a stretched, horned cousin of the Carapace (placeholder until P2.6)
+    put(body, g.dome, f.plate, 0, 2.0, 0.4, 3.2, 3.2, 4.2, true);
+    put(body, g.sphere, f.hide, 0, 2.1, 0.2, 2.8, 1.4, 3.8);
+    const core = put(body, g.sphere, S.ember, 0, 3.3, 0.6, 1.0, 0.8, 1.3);
+    for (let i = 0; i < 6; i++) put(body, g.cone, f.chitin, 0, 5.4 - Math.abs(i - 2.5) * 0.25, -1.4 + i * 0.9, 0.35, 1.1, 0.35);
+    put(body, g.sphere, f.chitin, 0, 2.2, -3.6, 0.85, 0.75, 1.1);
+    for (const side of [-1, 1]) {
+      const horn = put(body, g.cone, S.bone, side * 0.8, 2.9, -3.7, 0.22, 2.2, 0.22);
+      horn.rotation.set(-0.2, 0, -side * 0.7);
+      put(body, g.sphere, S.ember, side * 0.45, 2.5, -4.55, 0.15);
+      put(body, g.cone, S.bone, side * 0.4, 1.6, -4.6, 0.14, 0.9, 0.14).rotation.x = -Math.PI / 2;
+      const claw = put(body, g.cone, S.bone, side * 3.0, 1.2, -2.8, 0.18, 1.8, 0.18);
+      claw.rotation.x = -Math.PI / 2;
+    }
+    const legs = [];
+    for (let i = 0; i < 2; i++) for (const side of [-1, 1]) {
+      const h = leg(body, f.chitin, side * 2.2, 2.2, -1.6 + i * 2.8, side, 1.1, 1.9, 0.3);
+      h.userData.ph = (i + (side > 0 ? 1 : 0)) * Math.PI;
+      legs.push(h);
+    }
+    return { root, body, legs, amp: 0.25, lift: 0.18, core, k };
+  },
+};
+
+/** Build one alien view. Origin on the ground, facing -Z (like soldiers; yaw turns it). */
+export function buildAlien(type) {
+  const f = fleshMats();
+  const m = (MODEL[type] || MODEL.skitter)(f, sharedMats());
+  m.flesh = f;
+  m.type = type;
+  m.spec = SPEC[type] || SPEC.skitter;
+  m.root.traverse((o) => { if (o.isMesh) o.matrixAutoUpdate = true; });
+  return m;
+}
+
+// ------------------------------------------------------------------ nest model
+
+/** A hive mound. Rebuilt meshes are tagged with userData.role so alive/cleared can swap materials. */
+export function buildNest(kind) {
+  const g = geos(), S = sharedMats();
+  const R = VIEW.nestRadius[kind] || VIEW.nestRadius.home;
+  const root = new THREE.Group();
+  const tilt = new THREE.Group(); // scaled for regrow / sunken look
+  root.add(tilt);
+  const tag = (o, role) => { o.userData.role = role; return o; };
+  tag(put(tilt, g.dome, S.mound, 0, 0, 0, R, R * 0.5, R, true), 'mound');
+  tag(put(tilt, g.dome, S.mound, 0, R * 0.2, 0, R * 0.55, R * 0.45, R * 0.55), 'mound');
+  tag(put(tilt, g.torus, S.nestGlow, 0, R * 0.66, 0, R * 0.26, R * 0.26, R * 0.26), 'glow');
+  tag(put(tilt, g.disc, S.nestGlow, 0, R * 0.64, 0, R * 0.2, 1, R * 0.2), 'glow');
+  const spikes = kind === 'lair' ? 14 : 9;
+  for (let i = 0; i < spikes; i++) {
+    const a = (i / spikes) * Math.PI * 2 + (i % 2) * 0.2;
+    const r = R * (0.78 + (i % 3) * 0.08);
+    const s = tag(put(tilt, g.cone, S.rib, Math.cos(a) * r, R * 0.05, Math.sin(a) * r, R * 0.07, R * (0.35 + (i % 3) * 0.14), R * 0.07), 'rib');
+    s.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35);
+  }
+  const eggs = [];
+  const nEggs = kind === 'lair' ? 9 : 6;
+  for (let i = 0; i < nEggs; i++) {
+    const a = (i / nEggs) * Math.PI * 2 + 0.4;
+    const r = R * (1.02 + (i % 2) * 0.12);
+    const e = tag(put(tilt, g.sphere, S.nestGlow, Math.cos(a) * r, R * 0.08, Math.sin(a) * r, R * 0.1, R * 0.13, R * 0.1), 'egg');
+    eggs.push(e);
+  }
+  root.userData = { tilt, R, eggs };
+  return root;
+}
+
+/** Alive nests glow and bristle; cleared nests are dull husks (eggs gone, sunken). */
+export function setNestLook(root, alive) {
+  const S = sharedMats();
+  root.traverse((o) => {
+    const role = o.userData?.role;
+    if (!role) return;
+    if (role === 'mound') o.material = alive ? S.mound : S.moundDead;
+    else if (role === 'rib') o.material = alive ? S.rib : S.ribDead;
+    else if (role === 'glow') o.material = alive ? S.nestGlow : S.nestDead;
+    else if (role === 'egg') { o.visible = alive; }
+  });
+  root.userData.alive = alive;
+}
+
+// ------------------------------------------------------------------ particles (one InstancedMesh)
+
+export class Particles {
+  constructor(scene) {
+    const g = geos();
+    this.mesh = new THREE.InstancedMesh(g.lowSphere, sharedMats().particle, VIEW.particleCap);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
+    this.mesh.setColorAt(0, new THREE.Color('#ffffff'));
+    scene.add(this.mesh);
+    this.list = [];
+    this.m = new THREE.Matrix4();
+    this.q = new THREE.Quaternion();
+    this.pos = new THREE.Vector3();
+    this.sc = new THREE.Vector3();
+    this.col = new THREE.Color();
+  }
+
+  /** n scaled by quality; color hex string. speed m/s, size m. */
+  burst(x, y, z, n, color, speed, size, life = 0.7, up = 0.6) {
+    const count = Math.max(2, Math.round(n * getQuality().particles));
+    for (let i = 0; i < count && this.list.length < VIEW.particleCap; i++) {
+      const a = Math.random() * Math.PI * 2, e = Math.random() * 0.9 + up * 0.4;
+      const s = speed * (0.35 + Math.random() * 0.75);
+      this.list.push({
+        x, y, z, vx: Math.cos(a) * s * (1 - e * 0.4), vy: e * s, vz: Math.sin(a) * s * (1 - e * 0.4),
+        size: size * (0.5 + Math.random() * 0.8), life, age: 0, c: color, g: 14,
+      });
+    }
+  }
+
+  /** A single drifting droplet (spit trail). */
+  drip(x, y, z, color, size) {
+    if (this.list.length >= VIEW.particleCap || Math.random() > getQuality().particles) return;
+    this.list.push({ x, y, z, vx: (Math.random() - 0.5) * 0.8, vy: Math.random() * 0.6, vz: (Math.random() - 0.5) * 0.8, size, life: 0.45, age: 0, c: color, g: 5 });
+  }
+
+  update(dt) {
+    const L = this.list;
+    let n = 0;
+    for (let i = 0; i < L.length; i++) {
+      const p = L[i];
+      p.age += dt;
+      if (p.age >= p.life) continue;
+      p.vy -= p.g * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      L[n++] = p;
+    }
+    L.length = n;
+    for (let i = 0; i < n; i++) {
+      const p = L[i], k = 1 - p.age / p.life;
+      this.pos.set(p.x, p.y, p.z);
+      this.sc.setScalar(p.size * (0.25 + k * 0.75));
+      this.m.compose(this.pos, this.q, this.sc);
+      this.mesh.setMatrixAt(i, this.m);
+      this.mesh.setColorAt(i, this.col.set(p.c));
+    }
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+
+  dispose(scene) { scene.remove(this.mesh); this.mesh.dispose(); }
+}
+
+export { COL, SPEC, sharedMats, geos };
