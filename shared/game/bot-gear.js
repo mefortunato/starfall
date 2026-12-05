@@ -39,7 +39,7 @@ export const BOT_GEAR = {
   familyFloor: 0.25,
   preferBonus: 4,
   familyRank: [1, 0.6, 0.35],
-  sharpness: 2,         // base scores are raised to this power: higher = more on-style picks
+  sharpness: 2,         // base scores and trait family weights are raised to this power: higher = more on-style
   styles: {
     rifleman: {
       families: { assault: 3, precision: 1.5, mobility: 1.5, bulwark: 1 },
@@ -49,9 +49,9 @@ export const BOT_GEAR = {
       utilities: ['utility.stim', 'utility.decoy'],
     },
     breacher: {
-      families: { breach: 3, assault: 2, bulwark: 1.5, mobility: 1 },
+      families: { breach: 3, assault: 1.5, bulwark: 1.5, mobility: 1 },
       slots: ['implant', 'program', 'armor', 'utility', 'mod', 'implant', 'mod'],
-      weapons: ['scatter', 'carbine', 'pistol'],
+      weapons: ['scatter', 'carbine', 'grenade', 'pistol'],
       programs: ['program.jack', 'program.overdrive', 'program.cloak'],
       utilities: ['utility.mine', 'utility.stim'],
     },
@@ -168,7 +168,7 @@ function rollTraits(rng, base, tier, families) {
   const out = [];
   while (out.length < slots) {
     const choices = pool.filter((id) => !out.some((t) => t.id === id))
-      .map((id) => ({ v: id, w: familyWeight(families, getTrait(id).family) }));
+      .map((id) => ({ v: id, w: familyWeight(families, getTrait(id).family) ** BOT_GEAR.sharpness }));
     if (!choices.length) break;
     out.push({ id: pickWeighted(rng, choices), roll: Math.round(rng() * 1000) / 1000 });
   }
