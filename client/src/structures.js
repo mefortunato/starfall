@@ -14,7 +14,6 @@ import { STRUCTURES, TEAMS } from '../../shared/game/data.js';
 
 const CYAN = '#7fefff', WARM = '#ffb060', FIRE = '#ff7a2a';
 const fluxMat = glowMat('#5dffc8', 2.2);
-const doorMat = glowMat('#2fb4d4', 0.7); // big lit doorway: dim enough to keep its colour after tone mapping and bloom
 const fluxColor = '#5dffc8';
 
 // ------------------------------------------------------------------ Aurex Consortium
@@ -28,8 +27,8 @@ const AUREX = {
     b.block(AM.white, 20.4, 3, 20.4, 0, 9, 0);
     b.block(AM.gold, 20.6, 0.4, 20.6, 0, 11.6, 0);
     b.box(AM.cyan, 20.5, 0.3, 20.5, 0, 6, 0);
-    b.block(doorMat, 7, 4.5, 0.4, 0, 0, 10.1);
-    b.glow(CYAN, 3.2, 0, 2.5, 10.6);
+    b.block(AM.cyan, 7, 4.5, 0.4, 0, 0, 10.1);
+    b.glow(CYAN, 6, 0, 2.5, 10.6);
     let y = 12;
     for (const [r, h] of [[5.5, 8], [4.6, 6], [3.6, 3]]) {
       b.cyl(AM.glass, r * 0.95, r, h, 6, 0, y, 0, Math.PI / 6);
@@ -415,6 +414,5 @@ export function buildWell() {
     new THREE.MeshBasicMaterial({ color: fluxColor, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
   );
   built.group.add(beam);
-  built.beam = beam; // faded by distance (render-budget.js) so it never fills the screen up close
   return built;
 }

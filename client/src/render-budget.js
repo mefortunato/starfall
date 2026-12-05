@@ -5,7 +5,7 @@
 //
 // Everything tunable comes from the active quality preset (charLodDist, charLodMin, ...).
 
-import { Float32BufferAttribute, BufferAttribute, BufferGeometry } from 'three';
+import { Float32BufferAttribute, BufferAttribute, BufferGeometry, Vector3 } from 'three';
 import { getQuality } from './quality.js';
 import { MeshStandardMaterial, Mesh } from 'three';
 import { bakeVertexColored } from './actor-lod.js';
@@ -15,7 +15,6 @@ export const BUDGET_TUNING = Object.freeze({
   lodHysteresis: 0.08,  // fraction of a threshold a model must cross back before its tier changes again
   smallPartTris: 700,   // soldier meshes below this (eyebrows, lashes) are dropped from tiers 1 and 2
   impostorRes: 60,      // clustering grid of a batched far-away Vey (cells along its longest axis)
-  beamFade: Object.freeze([10, 40]), // m: flux-well light columns fade out from 10 m to nothing at 0, full strength at 40 m
   reportWindow: 30,     // frames the rolling renderer stats average over
 });
 
@@ -179,8 +178,6 @@ export class RenderBudget {
     const mine = g.myBody;
     if (mine?.group.visible) mine.setLod(this.tierFor(mine, mine.group.position.distanceTo(cp), q));
     this.updateStructures(cp, q);
-    this.updateWells(cp);
-    g.contact?.update(cam);
   }
 
   /** Far structures draw as one merged vertex-coloured mesh (baked once, on first need) instead of one mesh per material. */
@@ -198,19 +195,6 @@ export class RenderBudget {
       }
       if (v.lodMesh) v.lodMesh.visible = far;
       v.model.group.visible = !far;
-    }
-  }
-
-  /** Flux-well light columns fade out as the camera gets close (they fill the screen otherwise). */
-  updateWells(cp) {
-    const [near, far] = BUDGET_TUNING.beamFade;
-    for (const { v } of this.game.wells) {
-      const beam = v.beam;
-      if (!beam) continue;
-      const d = v.group.position.distanceTo(cp);
-      beam.userData.base ??= beam.material.opacity;
-      beam.material.opacity = beam.userData.base * Math.min(1, Math.max(0, (d - near) / (far - near)));
-      beam.visible = beam.material.opacity > 0.002;
     }
   }
 

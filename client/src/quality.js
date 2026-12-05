@@ -7,7 +7,6 @@
 // particles).
 
 import { BasicShadowMap, PCFShadowMap } from 'three';
-import { applyLook } from './look.js';
 
 // Styles load only in the browser, so the pure parts stay importable from Node tests.
 if (globalThis.document) import('./quality.css');
@@ -34,11 +33,8 @@ export const PRESETS = Object.freeze({
     cascades: 1,             // V.3
     particles: 0.4,          // V.6: scale on particle counts, 0..1
     // ---- render budget (V.2a): what is drawn, how detailed and how far
-    terrainNearSegments: 32, // quads per chunk edge for the chunks around the camera (terrainSegments elsewhere)
-    terrainNearRadius: 1,    // chunks around the camera that use terrainNearSegments
     propRadius: 2,           // chunks around the camera that scatter crystals, spires and obelisks
     structureLodDist: 80,    // m: structures farther than this draw as one merged vertex-coloured mesh
-    terrainDetail: 'flat',   // 'flat' (vertex colour) | 'blend' (slope/height blend) | 'full' (+ detail normal)
     charLodDist: [10, 24],   // m: soldier model tier 0 -> 1 -> 2 (full, clustered, silhouette)
     charLodMin: 1,           // best tier a soldier may use (1 = never the full 40k-triangle mesh)
     charLodRes: [0, 72, 26], // vertex-clustering grid along the model's longest axis per tier (0 = original)
@@ -47,14 +43,6 @@ export const PRESETS = Object.freeze({
     actorFarRange: 180,      // m: Vey and nests beyond this are not drawn (soldier view)
     actorFarCommander: 360,  // m: same in the commander's view
     shadowExtent: 45,        // m: half-size of the sun's shadow box
-    contactShadows: 'blob',  // 'off' | 'blob': soft ground contact under soldiers and structures
-    // ---- lighting and tone (V.2a)
-    exposure: 1.08,           // renderer tone-mapping exposure
-    sunIntensity: 3.2,
-    hemiIntensity: 1.35,
-    rimIntensity: 0.0,       // cool rim from the sky side (a second light; 0 = off)
-    fogDensity: 1.25,         // multiplier on the aerial-perspective haze (1 = art direction)
-    bloomThreshold: 1.1,     // HDR luminance above which things bloom (white stone stays below)
   }),
   medium: Object.freeze({
     name: 'medium',
@@ -73,11 +61,8 @@ export const PRESETS = Object.freeze({
     ibl: true,
     cascades: 2,
     particles: 0.7,
-    terrainNearSegments: 64,
-    terrainNearRadius: 1,
     propRadius: 4,
     structureLodDist: 140,
-    terrainDetail: 'blend',
     charLodDist: [14, 34],
     charLodMin: 0,
     charLodRes: [0, 90, 30],
@@ -86,13 +71,6 @@ export const PRESETS = Object.freeze({
     actorFarRange: 330,
     actorFarCommander: 700,
     shadowExtent: 55,
-    contactShadows: 'blob',
-    exposure: 1.08,
-    sunIntensity: 3.2,
-    hemiIntensity: 1.35,
-    rimIntensity: 0.5,
-    fogDensity: 1.25,
-    bloomThreshold: 1.1,
   }),
   high: Object.freeze({
     name: 'high',
@@ -111,11 +89,8 @@ export const PRESETS = Object.freeze({
     ibl: true,
     cascades: 3,
     particles: 1,
-    terrainNearSegments: 64,
-    terrainNearRadius: 2,
     propRadius: 8,
     structureLodDist: 220,
-    terrainDetail: 'full',
     charLodDist: [20, 46],
     charLodMin: 0,
     charLodRes: [0, 110, 36],
@@ -124,13 +99,6 @@ export const PRESETS = Object.freeze({
     actorFarRange: 420,
     actorFarCommander: 800,
     shadowExtent: 70,
-    contactShadows: 'off',   // cascaded shadows carry the contact on High
-    exposure: 1.08,
-    sunIntensity: 3.2,
-    hemiIntensity: 1.35,
-    rimIntensity: 0.8,
-    fogDensity: 1.25,
-    bloomThreshold: 1.1,
   }),
 });
 
@@ -311,17 +279,15 @@ export function applyToGame(game, preset = getQuality()) {
     game.camera.updateProjectionMatrix();
   }
 
-  applyLook(game, preset);
   game.world?.setDetail?.({
-    viewRadius: viewRadiusFor(preset), segments: preset.terrainSegments, nearSegments: preset.terrainNearSegments,
-    nearRadius: preset.terrainNearRadius, propRadius: preset.propRadius, detail: preset.terrainDetail, shadowExtent: preset.shadowExtent,
+    viewRadius: viewRadiusFor(preset), segments: preset.terrainSegments, propRadius: preset.propRadius, shadowExtent: preset.shadowExtent,
   });
 
   // Fog: Game changes fog per view (soldier vs commander). Keep its ratio, scale to the preset.
   const scene = game.scene;
   if (scene?.fog) {
     const st = scene.userData.qualityFog || (scene.userData.qualityFog = { baseNear: scene.fog.near, baseFar: scene.fog.far, near: NaN, far: NaN });
-    st.scale = preset.drawDistance / QUALITY_TUNING.fogReference / preset.fogDensity;
+    st.scale = preset.drawDistance / QUALITY_TUNING.fogReference;
     const fit = () => {
       const f = scene.fog;
       if (!f) return;

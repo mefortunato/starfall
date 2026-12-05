@@ -23,8 +23,6 @@ const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 export function mat(color, opts = {}) {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...opts });
 }
-const GLOW_OPACITY = 0.6; // additive light blobs (windows, lamps): soft halo, not a white-out
-
 export function glowMat(color, intensity = 1.6, opts = {}) {
   return new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: intensity, roughness: 0.4, flatShading: true, ...opts });
 }
@@ -156,7 +154,7 @@ export class Builder {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3));
       const m = new THREE.PointsMaterial({
-        color, size: Number(size), map: glowTexture(), transparent: true, opacity: GLOW_OPACITY, depthWrite: false,
+        color, size: Number(size), map: glowTexture(), transparent: true, depthWrite: false,
         blending: THREE.AdditiveBlending, sizeAttenuation: true,
       });
       const points = new THREE.Points(g, m);
@@ -169,7 +167,7 @@ export class Builder {
     if (flickering.length) {
       animators.push((dt, t) => {
         flickering.forEach((m, i) => {
-          m.opacity = GLOW_OPACITY * (0.75 + 0.25 * Math.sin(t * 17 + i * 3) * Math.sin(t * 7.3 + i));
+          m.opacity = 0.75 + 0.25 * Math.sin(t * 17 + i * 3) * Math.sin(t * 7.3 + i);
         });
       });
     }
