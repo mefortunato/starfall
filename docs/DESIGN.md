@@ -536,7 +536,9 @@ a third-person character you steer with the keyboard and the mouse, mouse-look o
 it's held. Confirmed from sources: Tab cycles nearest enemies, Ctrl+Tab nearest friendlies, F1 targets yourself, F2–F6
 your teammates; combat is tab-target auto-attack; the camera is a free third person with an optional first person; a
 clicked target shows its name and a health bar. The mouse and movement details below follow the owner's description and
-the standard MMO scheme of that era; they are Starfall's choices and stay rebindable.
+the standard MMO scheme of that era; they are Starfall's choices and stay rebindable. A reference study of the original's controls and HUD
+(sources cited, feel only) is in `docs/reference/movement-camera-combat.md`: it confirms A/D turn in place, Z/C strafe,
+Q toggles combat, right-button steering and left-button orbit.
 
 **Mouse**
 - **Hold right mouse button: mouse-look.** The cursor hides; moving the mouse turns the camera *and* the character
