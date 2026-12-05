@@ -141,7 +141,8 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | modules (P1.5) | — | modules (team effects `fx`/`costs`, or a heal `zone`); `power` gains `strikes` when split |
 | loot (P1.6) | — | none (uses note); exposes `match.loot` for the AI |
 | aliens (P2) | — | snap.sys.aliens `{ a: [[idNum,x,y,z,yaw,anim]…] }`; alienadd, aliendel, alienhit, alienatk, nest |
-| perks (P2) | perk | perks, xp |
+| perks (P2.4) | perk | perks (offer or picked), xp |
+| escalation (P2.5) | — | threat |
 | fields (P3) | — | field |
 | vault (P4) | bank, withdraw | vault |
 | draft (P5) | draft | draft |
