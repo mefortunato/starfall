@@ -5,9 +5,11 @@
 export const WEAPON_MODS = {
   // Burst Converter: extra wait after each burst (seconds), and the idle gap that starts a fresh burst.
   burst: { pause: 0.22, reset: 0.5 },
-  // Slug Barrel: the slug's spread relative to the weapon's (accurate out to its range).
-  slug: { spreadMul: 0.12 },
-  // Steady Optic: a soldier moving slower than this (m/s) counts as "still" (there is no crouch).
+  // Slug Barrel: the slug's damage is (its effect value / the weapon's average damage) x dmgMul, with arMul on AR.
+  slug: { dmgMul: 1, arMul: 1.3 },
+  // Pellets per attack of the weapons a pelletDelta mod fits (damage scales with the pellet count).
+  pellets: { scatter: 9 },
+  // Steady Optic (+ AR while still): a soldier moving slower than this (m/s) counts as "still" (there is no crouch).
   stillSpeed: 1.2,
   // Cluster Warhead: blast radius of one bomblet (m); its damage is the rocket's times the effect's share.
   bomblet: { splash: 2.6 },

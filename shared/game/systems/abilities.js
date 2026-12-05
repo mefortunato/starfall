@@ -203,7 +203,7 @@ export default function abilities(match) {
       const e = match.addEntity({
         id, team: p.team, owner: p.id, kind: 'decoy', decoy: true, targetable: true, race: p.race,
         pos: { x: at.x, y: at.y, z: at.z }, vel: { x: 0, y: 0, z: 0 },
-        radius: race.radius + 0.1, height: race.height, hp: A.decoy.hp,
+        radius: race.radius + 0.1, height: race.height, hp: A.decoy.hp, defense: A.decoy.defense,
         damage(dmg) { e.hp -= dmg; if (e.hp <= 0) removeDecoy(id); },
       });
       const until = now() + k.duration;
@@ -350,7 +350,7 @@ export default function abilities(match) {
       if (s.odUntil) { s.odUntil = 0; match.refreshStats(v); }
     },
 
-    onFire(p) { breakCloak(p); },
+    onAttack(attacker) { if (attacker.role === 'soldier') breakCloak(attacker); },
 
     playerStats(stats, p) {
       const s = states.get(p);

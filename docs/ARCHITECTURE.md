@@ -19,7 +19,8 @@ shared/                 Runs on both server and client
     match.js            Match: the authoritative simulation (players, combat, structures, economy, snapshots)
     systems/            Pluggable mechanics (hooks into Match); index.js lists them
     physics.js          moveBody(): shared movement (client prediction and bots)
-    arsenal.js          Weapons state: fire rate, ammo, reload, spread, projectile stepping
+    arsenal.js          Weapons state: attack interval, ammo, reload, projectile stepping
+    combat.js           Tab-target combat: targets, auto-attack, hit/crit rolls (match.combat); numbers in combat-data.js
     ray.js              Ray vs terrain, ray vs cylinder
     nav.js              NavGrid: Dijkstra flow fields with structure costs, per team and goal
     bots.js             Bot soldiers: styles, goals, perception, aim, movement intents
@@ -85,7 +86,7 @@ The client half is a factory `(game) => hooks` in `client/src/systems/index.js`:
 
 **Hooks that exist today:** `tick`, `onJoin`, `onSpawn`, `onKill`, `onStructureDestroyed`, `onFinish`,
 `modifyPlayerDamage`, `modifyStructureDamage`, `structureCost`, `buildTime`, `structureMaxHp`, `demolishRefund`,
-`teamIncome`, `turretRange`, `powerCost`, `powerCast`, `onPower`, `onFire`, `turretActive`, `turretTargets`, `modifyShot`, `onHeal`,
+`teamIncome`, `turretRange`, `powerCost`, `powerCast`, `onPower`, `beforeAttack`, `modifyAttack`, `onAttack`, `turretActive`, `turretTargets`, `onHeal`,
 `projectileImpact`, `onExplode`, `canSprint`, `playerStats` (reduce over a stats object from `shared/game/stats.js`;
 `match.statsOf(p)` / `match.refreshStats(p)`), `messages`, `welcome`, `snapshot`.
 
@@ -104,7 +105,8 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 |---|---|---|
 | join | name, race, team (0/1/null), role, loadout | Enter the match (first message) |
 | s | p [x,y,z], r yaw, pi pitch, a anim | Own movement state (server checks speed/terrain) |
-| fire | w weapon, o origin, d [dirs] | Trigger pull (server validates and resolves) |
+| target | id (string or null) | Select or clear your target (`p<id>` soldier, `s<id>` structure, or an entity's own id: `a<n>`, `d<n>`, `w<n>`). Validated by the match (exists, alive, in select range, not cloaked). |
+| attack | on (bool) | Auto-attack on or off. Off by itself when the target dies, is cleared or becomes invalid; pauses (stays on) while out of range or line of sight. |
 | reload, sel | w | Reload; select weapon |
 | loadout | primary, mender, grenades, spawn | Gear to buy on next spawn; spawn structure id |
 | build | type, x, z, rot | Commander: place a structure |
@@ -121,13 +123,16 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | t | Meaning |
 |---|---|
 | welcome | Full state on join: you, seed, players, structures, teams, projectiles, over, sys |
-| snap | Every tick: time, ps (players), st (changed structures), aims (turrets), flux, me, sys |
+| snap | Every tick: time, ps (players), st (changed structures), aims (turrets), flux, me `[hp, credits, respawn, deploy, target id or null, auto-attack 1/0]`, sys |
 | pj / pl | Player joined / left |
 | role, team | Seat change; team state (commander, order, tech, flux, cooldowns) |
 | sadd / sdel | Structure added / removed |
 | spawn / die | Soldier spawned / died |
-| shot, mend, proj, boom, power, push | Combat events and effects |
-| hit / hurt / correct | Hit marker; damage taken; movement correction |
+| target | Your target changed: `id` (or null), `ok`, `reason?` (confirmation, a refusal, or the server cleared it: `dead`, `range`, `cloaked`) |
+| hit | One resolved attack, to the attacker and a soldier victim: `a` attacker id, `v` victim id, `r` 0 miss / 1 hit / 2 crit, `n` amount, `w` weapon; `heal: 1` on a Nano Mender tick (`n` = hp restored). Projectile weapons send it at launch (`n` = the blast's rolled damage). |
+| shot | Broadcast to soldiers within `COMBAT.visualRange` of the attacker (not the attacker): `a`, `v`, `w`, `r`. Draw the tracer and muzzle flash. Turrets send it too (`a` = `s<id>`). |
+| mend, proj, boom, power, push | Combat events and effects |
+| hurt / correct | Damage taken (with direction); movement correction |
 | chat, sys, note, alert, err | Text: chat, system line, toast, alarm toast, error |
 | end | Match over: winner, time, stats |
 | pong | Latency reply |

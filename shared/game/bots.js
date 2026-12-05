@@ -11,7 +11,7 @@
 
 import { getRace } from '../races.js';
 import { STRUCTURES, WEAPONS, PROJECTILES, TEAMS, weaponUnlocked } from './data.js';
-import { selectWeapon, shotDirections, canFire, startReload } from './arsenal.js';
+import { selectWeapon, startReload } from './arsenal.js';
 import { getBase, abilityParams } from './items.js';
 import {
   BOT_GEAR, BOT_LOOT, BOT_ABILITY as BA, botGearRng, generateGear, bestCrateItem, worstPackItem, equipPlan, itemGain,
@@ -554,17 +554,11 @@ export class Bot {
     p.yaw += Math.max(-turn, Math.min(turn, dyaw));
     p.pitch += Math.max(-turn, Math.min(turn, pitch - p.pitch));
 
-    // Fire when on target and in range.
-    if (aim && this.seen && Math.abs(dyaw) < 0.12 + (1 - this.skill) * 0.08) {
-      const w = WEAPONS[p.arsenal.cur];
-      const dist = Math.hypot(aim[0] - eye[0], aim[1] - eye[1], aim[2] - eye[2]);
-      if (dist <= (w.range || 60) && canFire(p.arsenal, m.time)) {
-        const cp = Math.cos(p.pitch);
-        const dir = [-Math.sin(p.yaw) * cp, Math.sin(p.pitch), -Math.cos(p.yaw) * cp];
-        const dirs = shotDirections(p.arsenal.cur, dir, m.rnd, (1.2 - this.skill * 0.4) * m.statsOf(p).spread);
-        m.fire(p, eye, dirs);
-      }
-    }
+    // Fight through the combat API: target what we picked, and auto-attack while we can see it (combat.js
+    // pauses the attack when it is out of range; the weapon rolls to hit).
+    const tid = enemy ? m.combat.idOf(enemy) : struct ? m.combat.idOf(struct) : null;
+    if (tid !== m.combat.targetOf(p)) m.combat.setTarget(p, tid);
+    m.combat.setAttack(p, !!aim && this.seen && m.combat.targetOf(p) === tid);
   }
 
   navStep(goal) {

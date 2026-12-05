@@ -1,18 +1,22 @@
-// Weapon mods and the remaining item effects (DESIGN §3.6): burst, slug, pelletDelta, pierce,
-// overcharge, cluster, sticky, chainHeal for weapon mods (they count only for the weapon they fit:
-// itemEffects(equipped, { weapon })), and selfExplosiveDmg, headshot, steadySpread, noSprint,
-// healerReturn. Uses the match hooks modifyShot, onHeal, projectileImpact, onExplode, canSprint
-// and modifyPlayerDamage. Reads equipped items from match.inventory (the inventory system).
-//
-// The helpers exported below are pure and shared with the shooter's client prediction
-// (client/src/fps.js): the local soldier computes the same burst cadence, pellets and spread
-// from the inventory it was sent, so firing feels instant and the server's checks agree.
+// Weapon mods and the remaining item effects (DESIGN §3.6). Under tab-target combat (C.1) attacks are rolls,
+// so the effects that shaped an aimed shot became stat-style changes (modifyAttack) and the rest stayed:
+//   burst        3-round bursts (arsenal fireMode cadence, set in beforeAttack)
+//   overcharge   damage scales with how long the weapon was ready; overheats after a full charge
+//   slug         Scattergun: one big hit (damage x slug / average attack damage) with better AR
+//   pelletDelta  Scattergun: damage scaled by (pellets + delta) / pellets
+//   steadySpread carbine and rail: + AR while standing still (was: tighter spread)
+//   cluster, sticky, chainHeal, healerReturn, selfExplosiveDmg, noSprint: unchanged
+// Deferred to C.2 (mods will modify weapon specials there): pierce (no body to pass through under rolls) and
+// headshot (no hit locations; a crit-style bonus may replace it). Both are accepted and do nothing for now.
+// Uses the match hooks beforeAttack, modifyAttack, onAttack, onHeal, projectileImpact, onExplode, canSprint and
+// modifyPlayerDamage. Reads equipped items from match.inventory (the inventory system).
 //
 // Not implemented: swapSpeed (weapon switching has no delay to shorten, so it has no effect yet).
 // Overcharge is "damage scales with the time the weapon has been ready" (no hold-to-charge input).
 
 import { itemEffects, EFFECTS } from '../items.js';
-import { WEAPONS, PROJECTILES } from '../data.js';
+import { PROJECTILES } from '../data.js';
+import { WEAPON_COMBAT } from '../combat-data.js';
 import { WEAPON_MODS } from '../weapon-mods-data.js';
 import { mulberry32 } from '../../terrain.js';
 
@@ -24,26 +28,23 @@ export function weaponFx(items, weapon) {
   return items?.length ? itemEffects(items, { weapon }) : NONE;
 }
 
-/**
- * What a trigger pull does to the shot's shape: { pellets, spreadMul, range }. still: is the soldier
- * (nearly) motionless (steadySpread). Client and server both use it.
- */
-export function shotPlan(fx, id, still = false) {
-  const w = WEAPONS[id];
-  let pellets = w.pellets || 1, spreadMul = 1, range = w.range;
+/** How an attack with weapon `id` changes: { dmgMul, arMul }. still: is the soldier (nearly) motionless (steadySpread). */
+export function attackPlan(fx, id, still = false) {
+  let dmgMul = 1, arMul = 1;
   if (fx.slug) {
-    pellets = 1;
-    spreadMul *= WEAPON_MODS.slug.spreadMul;
-    range = EFFECTS.slug.params.range;
-  } else if (fx.pelletDelta && w.pellets) {
-    pellets = Math.max(1, pellets + Math.round(fx.pelletDelta));
+    const [lo, hi] = WEAPON_COMBAT[id].dmg;
+    dmgMul *= fx.slug / ((lo + hi) / 2) * WEAPON_MODS.slug.dmgMul;
+    arMul *= WEAPON_MODS.slug.arMul;
+  } else if (fx.pelletDelta && WEAPON_MODS.pellets[id]) {
+    const n = WEAPON_MODS.pellets[id];
+    dmgMul *= Math.max(1, n + Math.round(fx.pelletDelta)) / n;
   }
-  if (still && fx.steadySpread && EFFECTS.steadySpread.params.weapons.includes(id)) spreadMul *= Math.max(0, 1 - fx.steadySpread);
-  return { pellets, spreadMul, range };
+  if (still && fx.steadySpread && EFFECTS.steadySpread.params.weapons.includes(id)) arMul /= Math.max(0.2, 1 - fx.steadySpread);
+  return { dmgMul, arMul };
 }
 
 /**
- * Before a shot spends ammo: sets the arsenal's burst cadence (a.fireMode, read by consume) and
+ * Before an attack spends ammo: sets the arsenal's burst cadence (a.fireMode, read by consume) and
  * measures the overcharge (a.charge, 0..1: how long the weapon has been ready, over the charge time).
  */
 export function prepareShot(a, fx, now) {
@@ -52,7 +53,7 @@ export function prepareShot(a, fx, now) {
   a.charge = fx.overcharge ? Math.max(0, Math.min(1, (now - a.nextFire) / EFFECTS.overcharge.params.chargeTime)) : 0;
 }
 
-/** After a shot: a fully charged overcharge shot overheats and holds the weapon. */
+/** After an attack: a fully charged overcharge shot overheats and holds the weapon. */
 export function afterShot(a, fx) {
   if (fx.overcharge && a.charge >= 1) a.nextFire += EFFECTS.overcharge.params.overheat;
 }
@@ -72,23 +73,26 @@ export default function weaponMods(match) {
   return {
     id: 'weapon-mods',
 
-    /** Shot shape, damage and cadence (runs before ammo is spent). */
-    modifyShot(shot, p, id) {
-      const fx = fxOf(p, id);
-      const a = p.arsenal;
-      prepareShot(a, fx, match.time);
-      if (fx === NONE || !Object.keys(fx).length) return shot;
-      const plan = shotPlan(fx, id);
-      const out = { ...shot, dirs: shot.dirs.slice(0, plan.pellets), range: plan.range };
-      if (fx.slug) out.dmg = fx.slug;
-      if (fx.overcharge) out.dmg *= 1 + fx.overcharge * a.charge;
-      if (fx.headshot) out.headshot += fx.headshot;
-      if (fx.pierce) out.pierce = 1;
-      return out;
+    /** Burst cadence and overcharge measuring: runs just before the auto-attack spends ammo. */
+    beforeAttack(p, id) {
+      prepareShot(p.arsenal, fxOf(p, id), match.time);
     },
 
-    onFire(p, id) {
-      const fx = fxOf(p, id);
+    /** Damage and AR of an attack (stat-style effects of the mods that fit the weapon). */
+    modifyAttack(info, p) {
+      if (!p.arsenal || info.source === 'turret') return info;
+      const fx = fxOf(p, info.weapon);
+      if (fx === NONE || !Object.keys(fx).length) return info;
+      const still = Math.hypot(p.vel.x, p.vel.z) < WEAPON_MODS.stillSpeed;
+      const plan = attackPlan(fx, info.weapon, p.onGround !== false && still);
+      let dmgMul = info.dmgMul * plan.dmgMul;
+      if (fx.overcharge && info.source === 'auto') dmgMul *= 1 + fx.overcharge * (p.arsenal.charge ?? 0);
+      return { ...info, dmgMul, arMul: info.arMul * plan.arMul };
+    },
+
+    onAttack(p, targetId, result, info) {
+      if (!p.arsenal || info.source !== 'auto' || info.heal) return;
+      const fx = fxOf(p, info.weapon);
       if (fx.overcharge) afterShot(p.arsenal, fx);
     },
 

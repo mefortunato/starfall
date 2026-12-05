@@ -7,6 +7,7 @@ import { Match } from '../shared/game/match.js';
 import { generateMap } from '../shared/game/map.js';
 import { canPlace } from '../shared/game/rules.js';
 import { MATCH, STRUCTURES } from '../shared/game/data.js';
+import { WEAPON_COMBAT } from '../shared/game/combat-data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import { WALK_SPEED } from '../shared/constants.js';
 import { getRace } from '../shared/races.js';
@@ -231,16 +232,27 @@ test('hooks powerCost, powerCast and onPower shape commander powers', () => {
   assert.equal(powers[1][1], 'surge');
 });
 
-test('hook onFire sees every shot by people and bots', () => {
-  const fired = [];
-  const { m } = hookMatch({ onFire(p, w) { fired.push([p.id, w]); } });
+/** Runs one auto-attack pass of p on target q (the weapon must be ready). */
+function attackOnce(m, p, q) {
+  m.combat.setTarget(p, m.combat.idOf(q));
+  m.combat.setAttack(p, true);
+  m.combat.tick(0.05);
+}
+
+test('hook onAttack sees every attack by people and bots, hit or miss', () => {
+  const seen = [];
+  const { m } = hookMatch({ onAttack(a, id, result, info) { seen.push([a.id, id, result.r, info.weapon]); } });
   const foe = [...m.players.values()].find((p) => p.team === 1);
-  m.spawn(foe);
-  const o = [foe.pos.x, foe.pos.y + 1.5, foe.pos.z];
-  assert.equal(m.fire(foe, o, [[1, 0, 0]]), true);
-  assert.deepEqual(fired, [[foe.id, foe.arsenal.cur]]);
-  m.fire(foe, o, [[1, 0, 0]]); // too soon: no shot, no hook
-  assert.equal(fired.length, 1);
+  const mine = [...m.players.values()].find((p) => p.team === 0 && p.role === 'soldier');
+  m.spawn(foe); m.spawn(mine);
+  mine.pos.x = foe.pos.x + 6; mine.pos.z = foe.pos.z; mine.pos.y = foe.pos.y;
+  foe.bot = null; mine.bot = null;
+  attackOnce(m, foe, mine);
+  assert.equal(seen.length, 1);
+  assert.deepEqual([seen[0][0], seen[0][1], seen[0][3]], [foe.id, `p${mine.id}`, foe.arsenal.cur]);
+  assert.ok([0, 1, 2].includes(seen[0][2]));
+  m.combat.tick(0.05); // too soon: no attack, no hook
+  assert.equal(seen.length, 1);
 });
 
 // A finished sentry of team 0 and a spawned team-1 soldier 8 m away from it.
@@ -360,48 +372,30 @@ function duel(probe, gap = 10, soldiers = 1) {
   return { m, shooter, target, o };
 }
 
-test('hook modifyShot reshapes damage, pellets and range, and runs before ammo is spent', () => {
+test('hook modifyAttack reshapes damage, AR and crits before the roll', () => {
   const seen = [];
-  const { m, shooter, target, o } = duel({
-    modifyShot(shot, p, w) { seen.push([w, shooter.arsenal.ammo[w], shot.dmg, shot.dirs.length]); return { ...shot, dmg: shot.dmg * 2, headshot: 1 }; },
+  const { m, shooter, target } = duel({
+    modifyAttack(info, p) { seen.push({ ...info }); return { ...info, dmgMul: info.dmgMul * 2, noMiss: true, critAdd: -1 }; },
   });
   shooter.arsenal.cur = 'pistol';
   target.hp = target.maxHp = 100;
-  assert.equal(m.fire(shooter, o, [[1, 0, 0]]), true);
-  assert.deepEqual(seen, [['pistol', 12, 17, 1]], 'sees the data values and the magazine before the shot');
-  assert.equal(target.hp, 100 - 34);
-  // Range cut: out of reach, no damage.
-  const far = duel({ modifyShot: (s) => ({ ...s, range: 3 }) });
-  far.shooter.arsenal.cur = 'pistol';
-  far.m.fire(far.shooter, far.o, [[1, 0, 0]]);
-  assert.equal(far.target.hp, far.target.maxHp);
+  attackOnce(m, shooter, target);
+  assert.equal(seen.length, 1);
+  assert.deepEqual([seen[0].weapon, seen[0].source, seen[0].dmg, seen[0].dmgMul], ['pistol', 'auto', WEAPON_COMBAT.pistol.dmg, 1], 'sees the data values');
+  const lost = 100 - target.hp, [lo, hi] = WEAPON_COMBAT.pistol.dmg;
+  assert.ok(lost >= lo * 2 && lost <= hi * 2, `doubled damage, got ${lost}`);
 });
 
-test('hook modifyShot pierce carries a shot through the first soldier hit', () => {
-  const run1 = (pierce) => {
-    const { m, shooter, target, o } = duel({ modifyShot: (s) => ({ ...s, pierce }) }, 6, 2);
-    const back = [...m.players.values()].find((p) => p.team === 0 && p !== target && p.role === 'soldier');
-    m.spawn(back); back.spawnedAt = -99;
-    back.pos.x = target.pos.x + 8; back.pos.z = target.pos.z; back.pos.y = target.pos.y;
-    shooter.arsenal.cur = 'pistol';
-    m.fire(shooter, o, [[1, 0, 0]]);
-    return { front: target.hp < target.maxHp, back: back.hp < back.maxHp };
-  };
-  const plain = run1(0), through = run1(1);
-  assert.deepEqual(plain, { front: true, back: false });
-  assert.deepEqual(through, { front: true, back: true });
-});
-
-test('hook onHeal reports the hp a mender beam restored', () => {
+test('hook onHeal reports the hp a Nano Mender tick restored', () => {
   const heals = [];
-  const { m, shooter, target, o } = duel({ onHeal(healer, to, amount) { heals.push([healer.id, to.id, amount]); } }, 5);
+  const { m, shooter, target } = duel({ onHeal(healer, to, amount) { heals.push([healer.id, to.id, amount]); } }, 5);
   // The mender fires at a wounded team-1 soldier standing 5 m away.
   const [healer, hurt] = [shooter, target];
   hurt.team = healer.team;
   hurt.hp = hurt.maxHp - 2;
   healer.arsenal.items.push('mender'); healer.arsenal.ammo.mender = Infinity;
   healer.arsenal.cur = 'mender';
-  assert.equal(m.fire(healer, o, [[1, 0, 0]]), true);
+  attackOnce(m, healer, hurt);
   assert.equal(heals.length, 1);
   assert.deepEqual(heals[0].slice(0, 2), [healer.id, hurt.id]);
   assert.ok(Math.abs(heals[0][2] - 2) < 1e-9, 'the actual hp restored, not the nominal heal');

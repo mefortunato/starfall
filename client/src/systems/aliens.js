@@ -11,6 +11,7 @@ import {
   TYPES, VIEW, SPEC, COL, buildAlien, buildNest, setNestLook, Particles, sharedMats, geos,
 } from '../aliens-view.js';
 import { getQuality } from '../quality.js';
+import { ALIENS } from '../../../shared/game/aliens-data.js';
 
 const HURT = new THREE.Color();
 const idNum = (id) => (typeof id === 'number' ? id : parseInt(String(id).replace(/\D/g, ''), 10));
@@ -394,6 +395,16 @@ export default function aliens(game) {
 
   return {
     id: 'aliens',
+
+    /** Living aliens for targeting: [{ id ('a<n>'), name, x, y, z, radius, height, hp (0..1) }]. */
+    targets() {
+      const out = [];
+      for (const e of ents.values()) {
+        const d = ALIENS[e.name];
+        if (e.shown !== false && d) out.push({ id: `a${e.key}`, name: d.name, x: e.x, y: e.y, z: e.z, radius: d.radius, height: d.height, hp: e.hp });
+      }
+      return out;
+    },
 
     onWelcome(data) {
       if (!data) return;
