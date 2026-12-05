@@ -1,21 +1,23 @@
-// Soldier bots. They follow their commander's orders over the nav grid's flow fields, fight
-// whatever they can see with the weapons their team has unlocked, blast through enemy walls
-// that stand in their way, and patch up friendly structures when they carry a Nano Mender.
-// They bring generated gear up to the match's gear budget, detour for loot that beats what they
-// carry (supply crates draw scavengers to the middle), and use their programs and utilities
-// (see bot-gear.js for the tables and thresholds).
+// Soldier bots. They follow their commander's orders over the nav grid's flow fields and fight tab-target like a
+// person (DESIGN §16): pick a target, let the held weapon auto-attack it (match.combat), keep the range their weapon
+// likes while strafing (moving raises DEF), and fire actions (match.actions.use: weapon specials, programs and
+// utilities, gear and perk actions) when simple per-action triggers hold. They hunt alien nests when their team's
+// alien level lags (alone, or in the AI commander's hunting parties), turn on raids marching at their base, blast
+// through enemy walls in their way, heal and repair with a Nano Mender, and detour for loot (bot-gear.js).
 //
-// A bot only decides where it wants to go (wish), whether to sprint or jump, where to aim
-// and when to pull the trigger. The match moves it with the same physics as a person and
-// resolves its shots with the same code.
+// A bot only decides where it wants to go (wish), whether to sprint or jump, what to target and which actions to
+// use. The match moves it with the same physics as a person, and combat.js / actions.js resolve what it does with
+// the same code. skill (0..1) scales decision quality: reaction time, how cleverly it picks targets, how promptly
+// it uses actions and how well it strafes. Numbers: bots-data.js (combat, actions, hunting), bot-gear.js (gear).
 
-import { getRace } from '../races.js';
-import { STRUCTURES, WEAPONS, PROJECTILES, TEAMS, weaponUnlocked } from './data.js';
-import { selectWeapon, startReload } from './arsenal.js';
-import { getBase, abilityParams } from './items.js';
+import { STRUCTURES, WEAPONS, TEAMS, weaponUnlocked } from './data.js';
+import { WEAPON_COMBAT } from './combat-data.js';
+import { selectWeapon, startReload, magSize } from './arsenal.js';
+import { abilityParams } from './items.js';
 import {
   BOT_GEAR, BOT_LOOT, BOT_ABILITY as BA, botGearRng, generateGear, bestCrateItem, worstPackItem, equipPlan, itemGain,
 } from './bot-gear.js';
+import { BOT, TARGETING as TW, STYLE_COMBAT, KEEP, BOT_ACTIONS as BX, BOT_HUNT as BH } from './bots-data.js';
 
 export const BOT_NAMES = [
   'Vex', 'Rook', 'Sable', 'Juno', 'Kade', 'Orrin', 'Talon', 'Mira', 'Brask', 'Ilya', 'Corvin', 'Nyx',
@@ -23,24 +25,73 @@ export const BOT_NAMES = [
   'Hollis', 'Ione', 'Jett', 'Kira', 'Lorne', 'Maddox', 'Nova', 'Oskar', 'Pike', 'Riven', 'Sloane', 'Thane',
 ];
 
-// Personalities decide what a bot buys and how it likes to fight.
-const STYLES = {
-  rifleman: { primary: ['carbine', 'scatter'], range: 24 },
-  breacher: { primary: ['scatter', 'carbine'], range: 9 },
-  marksman: { primary: ['rail', 'carbine'], range: 55 },
-  sapper: { primary: ['launcher', 'carbine'], range: 28 },
-  medic: { primary: ['carbine', 'scatter'], range: 18, mender: true },
-};
-const STYLE_IDS = Object.keys(STYLES);
-
-const VIEW = 85;        // how far bots notice enemies
-const STRUCT_VIEW = 50; // how far they pick structures to shoot
+const STYLE_IDS = Object.keys(STYLE_COMBAT);
+const ENEMY_KINDS = new Set(['player', 'decoy', 'alien', 'structure']);
+const flatDist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const hpShare = (o) => (o && o.maxHp > 0 ? o.hp / o.maxHp : 1);
 
 /** match.inventory when it is the full inventory system (tests may stub parts of it), else null. */
 const gearInv = (m) => {
   const inv = m.inventory;
   return inv && typeof inv.invOf === 'function' && typeof inv.canEquipNow === 'function' && typeof inv.give === 'function' ? inv : null;
 };
+
+/** Is alien a a raider (no nest, nobody's brood)? */
+const isRaider = (a) => !a.nest && !a.parent && a.type !== 'tyrant';
+
+/** The nest record on the map for a nest id, or null. */
+export function nestSite(m, id) {
+  return m.map.nests?.find((n) => n.id === id) ?? null;
+}
+
+/** Alive nests with their map sites: [{ id, kind, side, x, z, alive }]. */
+export function nestSites(m) {
+  if (!m.aliens?.nests) return [];
+  const out = [];
+  for (const n of m.aliens.nests()) {
+    const site = nestSite(m, n.id);
+    if (site) out.push({ id: n.id, kind: n.kind, side: site.side ?? null, x: site.x, z: site.z, alive: n.alive });
+  }
+  return out;
+}
+
+/** The expected team alien level at match time t (a team below it, or below the other team, lags). */
+export const expectedAlienLevel = (t) => 1 + t / BH.levelPace;
+
+/** Does team's alien level lag (below the other team's, or below the expected level for the match time)? */
+export function teamLags(m, team) {
+  if (!m.perks?.level) return false;
+  const lvl = m.perks.level(team);
+  return lvl < m.perks.level(1 - team) || lvl < Math.floor(expectedAlienLevel(m.time));
+}
+
+/**
+ * Raiders threatening team `team`: aliens without a nest marching on, standing near or attacking its structures.
+ * Returns { aliens, x, z } (where to meet them) or null.
+ */
+export function raidOn(m, team) {
+  const list = m.aliens?.list?.() ?? [];
+  const own = [];
+  for (const s of m.structures.values()) if (s.team === team && s.hp > 0) own.push(s);
+  if (!own.length) return null;
+  const R2 = BH.raidNear * BH.raidNear;
+  const nearOwn = (x, z) => own.some((s) => (s.x - x) ** 2 + (s.z - z) ** 2 < R2);
+  const found = [];
+  let near = 0, sx = 0, sz = 0, mx = 0, mz = 0, marching = 0;
+  for (const a of list) {
+    if (!a.alive || !isRaider(a)) continue;
+    const ai = a.ai;
+    const attacking = ai?.ts?.team === team || ai?.tp?.team === team;
+    const here = nearOwn(a.pos.x, a.pos.z);
+    const coming = !!ai?.march && nearOwn(ai.march.x, ai.march.z);
+    if (!attacking && !here && !coming) continue;
+    found.push(a);
+    if (here || attacking) { near++; sx += a.pos.x; sz += a.pos.z; } else { marching++; mx += ai.march.x; mz += ai.march.z; }
+  }
+  if (!found.length) return null;
+  if (near) return { aliens: found, x: sx / near, z: sz / near };
+  return { aliens: found, x: mx / marching, z: mz / marching };
+}
 
 export class Bot {
   constructor(match, p) {
@@ -54,25 +105,71 @@ export class Bot {
     this.jump = false;
     this.geared = false;   // generated gear handed out (before the first spawn)
     this.lastMine = -99;
+    this.hunt = null;      // { nest, kind, x, z, party } while hunting a nest
+    this.huntT = 0;
+    this.used = {};        // action id → times used (tools/sim.mjs reports them)
+    this.lastAt = {};      // action id → match time it was last used
     this.reset();
   }
 
   reset() {
-    this.target = null;       // enemy player id
-    this.structTarget = null; // structure id to shoot (enemy) or mend (friendly)
+    this.tid = null;          // combat target id (enemy, or a friendly soldier / structure to mend)
+    this.tkind = null;        // 'player' | 'decoy' | 'alien' | 'structure' | 'ally' | 'mend'
+    this.tscore = 0;
+    this.seen = false;        // the target was in line of sight at the last look
+    this.seenAt = -99;
+    this.forced = null;       // { id, until }: a target set from outside (Taunt)
+    this.blocker = null;      // { id, until }: an enemy structure in the way
+    this.threats = 0;         // foes attacking this bot (at the last look)
     this.think = 0;
-    this.err = { yaw: 0, pitch: 0 };
     this.strafe = this.m.rnd() < 0.5 ? 1 : -1;
     this.strafeT = 0;
     this.stuckT = 0;
     this.unstick = 0;
     this.check = { x: this.p.pos.x, z: this.p.pos.z, t: 0 };
     this.wander = null;
-    this.seen = false;
-    this.decoy = null;        // enemy decoy entity id being shot at (bots can't tell it from a soldier)
     this.loot = null;         // { id: crate, uid, since }
     this.equipAt = null;      // a spawn point to walk to and equip better gear from the pack
     this.lootT = 0;
+    this.hurtBy = null;       // { id, at }
+  }
+
+  // ---------------------------------------------------------------- the target (compatible views)
+
+  /** The enemy soldier it fights (player id), or null. Setting it from outside (a Taunt) forces it briefly. */
+  get target() { return this.tkind === 'player' ? +this.tid.slice(1) : null; }
+  set target(id) {
+    if (id === null || id === undefined) { if (this.inFight()) this.clearTarget(); return; }
+    this.setTid(`p${id}`, 'player');
+    if (!this.perceiving) this.forced = { id: `p${id}`, until: this.m.time + BOT.forcedHold };
+  }
+  /** The enemy decoy it shoots at (bots can't tell it from a soldier), or null. */
+  get decoy() { return this.tkind === 'decoy' ? this.tid : null; }
+  set decoy(id) {
+    if (id === null || id === undefined) { if (this.tkind === 'decoy') this.clearTarget(); return; }
+    this.setTid(id, 'decoy');
+  }
+  /** The alien it fights (alien id), or null. */
+  get alien() { return this.tkind === 'alien' ? this.tid : null; }
+  /** The structure it attacks or mends (structure id), or null. */
+  get structTarget() { return this.tkind === 'structure' || this.tkind === 'mend' ? +this.tid.slice(1) : null; }
+
+  setTid(id, kind, score = 0) { this.tid = id; this.tkind = kind; this.tscore = score; }
+  clearTarget() { this.tid = null; this.tkind = null; this.tscore = 0; this.seen = false; }
+
+  /** Carries a primary weapon (not just the pistol)? */
+  armed() { return this.p.arsenal?.items.some((w) => WEAPONS[w]?.slot === 1 && w !== 'mender' && w !== 'grenade'); }
+
+  /** Fighting an enemy (soldier, decoy, alien or structure)? */
+  engaged() { return !!this.tid && ENEMY_KINDS.has(this.tkind); }
+  /** Fighting something that fights back (not a structure)? */
+  inFight() { return !!this.tid && (this.tkind === 'player' || this.tkind === 'decoy' || this.tkind === 'alien'); }
+
+  /** The enemy it fights: a soldier, an enemy decoy or an alien (objects with pos), or null. */
+  enemy() {
+    if (!this.inFight()) return null;
+    const r = this.m.combat.resolve(this.tid);
+    return r && r.alive ? r.obj : null;
   }
 
   /** Spawning: pick a role and a goal for this life. */
@@ -84,14 +181,18 @@ export class Bot {
     if (this.p.arsenal.items.includes('mender') && this.m.rnd() < 0.5) this.role = 'support';
     this.goalBias = this.m.rnd();
     this.scavenger = this.m.rnd() < BOT_LOOT.scavengerChance;
+    if (this.hunt && !this.hunt.party) this.hunt = null;
     team.lastSpawnRole = this.role;
   }
 
   onHurt(attacker) {
-    if (attacker && attacker.alive && attacker.team !== this.p.team && !this.target) {
-      this.target = attacker.id;
-      this.decoy = null;
-      this.think = Math.min(this.think, 0.15);
+    if (!attacker || !attacker.alive || attacker.team === this.p.team) return;
+    this.hurtBy = { id: `p${attacker.id}`, at: this.m.time };
+    if (!this.inFight()) {
+      this.setTid(`p${attacker.id}`, 'player');
+      this.seen = true;
+      this.seenAt = this.m.time;
+      this.think = Math.min(this.think, 0.15 + (1 - this.skill) * 0.2);
     }
   }
 
@@ -128,7 +229,7 @@ export class Bot {
     // Better gear in the pack: equip it at a spawn point (go to a close one first).
     this.equipAt = null;
     if (inv.canEquipNow(p)) this.sortGear();
-    else if (!this.target && !this.decoy && equipPlan(mine, weapons).length) {
+    else if (!this.engaged() && equipPlan(mine, weapons).length) {
       let bd = BOT_LOOT.equipDetour;
       for (const s of m.spawnPoints(p.team)) {
         const d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z);
@@ -140,7 +241,7 @@ export class Bot {
       const it = c?.items.find((x) => x.uid === this.loot.uid);
       if (!it || m.time - this.loot.since > BOT_LOOT.giveUp || itemGain(it, mine, weapons) < BOT_LOOT.minGain) this.loot = null;
     }
-    if (this.loot || this.target || this.decoy || p.hp < p.maxHp * BOT_LOOT.minHp) return;
+    if (this.loot || this.engaged() || p.hp < p.maxHp * BOT_LOOT.minHp) return;
     if (!mine.pack.includes(null) && !worstPackItem(mine, weapons)) return; // full of gear it wants
     let best = null, bs = -Infinity;
     for (const c of inv.crates.values()) {
@@ -186,129 +287,6 @@ export class Bot {
     return c ? { kind: 'point', x: c.x, z: c.z, loot: true } : this.equipAt || null;
   }
 
-  /** The enemy it fights: a soldier or an enemy decoy, or null. */
-  enemy() {
-    if (this.decoy) {
-      const e = this.m.entities.get(this.decoy);
-      if (e && e.alive) return e;
-      this.decoy = null;
-    }
-    const q = this.target ? this.m.players.get(this.target) : null;
-    return q && q.alive ? q : null;
-  }
-
-  eye() {
-    const p = this.p;
-    return [p.pos.x, p.pos.y + getRace(p.race).height * 0.9, p.pos.z];
-  }
-
-  /** Unit aim vector from the eye to a point. */
-  aimAt(x, y, z) {
-    const e = this.eye();
-    const d = [x - e[0], y - e[1], z - e[2]];
-    const l = Math.hypot(...d) || 1;
-    return d.map((v) => v / l);
-  }
-
-  /** Flat unit vector towards (x, z), or away from it when sign is -1, tilted up by lift. */
-  flatTo(x, z, sign = 1, lift = 0.05) {
-    const p = this.p;
-    let dx = (x - p.pos.x) * sign, dz = (z - p.pos.z) * sign;
-    const l = Math.hypot(dx, dz);
-    if (l < 1e-3) { dx = -Math.sin(p.yaw); dz = -Math.cos(p.yaw); } else { dx /= l; dz /= l; }
-    const n = Math.hypot(dx, lift, dz);
-    return [dx / n, lift / n, dz / n];
-  }
-
-  /** Unit vector along the bot's facing, tilted by lift. */
-  forward(lift = 0) {
-    const p = this.p;
-    return this.flatTo(p.pos.x - Math.sin(p.yaw), p.pos.z - Math.cos(p.yaw), 1, lift);
-  }
-
-  /** Uses its program and utility when their triggers hold (BOT_ABILITY in bot-gear.js). */
-  useGear() {
-    const m = this.m, p = this.p, inv = gearInv(m), ab = m.abilities;
-    if (!inv || !ab || !p.alive || p.role !== 'soldier') return;
-    const hp = p.hp / p.maxHp;
-    const enemy = this.enemy();
-    const ed = enemy ? Math.hypot(enemy.pos.x - p.pos.x, enemy.pos.z - p.pos.z) : Infinity;
-    const g = enemy ? null : this.lootGoal() || this.goal();
-    const gd = g ? Math.hypot(g.x - p.pos.x, g.z - p.pos.z) : Infinity;
-    const goalStruct = g?.id ? m.structures.get(g.id) : null;
-    const pushing = !!goalStruct && goalStruct.team !== p.team && gd >= BA.pushRange[0] && gd <= BA.pushRange[1];
-    const holding = !enemy && !!g && g.kind === 'point' && !g.loot;
-    const fleeing = !!enemy && hp < BA.fleeHp && ed < BA.engageRange;
-    const struct = this.structTarget ? m.structures.get(this.structTarget) : null;
-    const enemyStruct = struct && struct.team !== p.team ? struct : null;
-
-    const prog = inv.programOf(p);
-    if (prog && ab.readyAt(p) <= m.time) {
-      let d = null;
-      switch (prog.base) {
-        case 'program.cloak':
-          if (fleeing || (pushing && !enemyStruct)) d = this.forward();
-          break;
-        case 'program.blink':
-          if (fleeing) d = this.flatTo(enemy.pos.x, enemy.pos.z, -1);
-          else if (pushing && Math.hypot(this.wish.x, this.wish.z) > 0.5) d = this.flatTo(p.pos.x + this.wish.x, p.pos.z + this.wish.z);
-          break;
-        case 'program.overdrive':
-          if ((enemy && ed < BA.engageRange) || pushing) d = this.forward();
-          break;
-        case 'program.wall':
-          if (enemy && this.seen && m.time - (p.lastHurt ?? -99) < BA.wallHurtWindow && hp < BA.wallHp) d = this.flatTo(enemy.pos.x, enemy.pos.z, 1, 0);
-          break;
-        case 'program.scan':
-          if (!enemy && this.nearestEnemyStructure(BA.scanRange)) d = this.forward();
-          break;
-        case 'program.jack': {
-          const range = (abilityParams(prog).range || 0) - BA.jackMargin;
-          const t = this.nearestEnemyStructure(range, (s) => !!STRUCTURES[s.type].turret && s.progress >= 1 && !ab.isJacked(s));
-          if (t) d = this.flatTo(t.x, t.z);
-          break;
-        }
-        case 'program.beacon':
-          if (holding && gd < BA.beaconHold) d = this.forward();
-          break;
-        default:
-      }
-      if (d) ab.use(p, 'program', d);
-    }
-
-    const util = inv.utilityOf(p);
-    if (util && inv.chargesOf(p) > 0) {
-      let d = null;
-      switch (util.base) {
-        case 'utility.stim':
-          if (hp < BA.stimHp) d = this.forward();
-          break;
-        case 'utility.mine': {
-          const defending = this.role === 'defend' || m.teams[p.team].order?.kind === 'defend';
-          if (defending && holding && gd < BA.mineHold && m.time - this.lastMine > BA.mineCooldown) d = this.forward(-0.6);
-          break;
-        }
-        case 'utility.decoy':
-          if (enemyStruct && STRUCTURES[enemyStruct.type].turret && Math.hypot(enemyStruct.x - p.pos.x, enemyStruct.z - p.pos.z) < BA.decoyRange) {
-            d = this.flatTo(enemyStruct.x, enemyStruct.z, 1, 0);
-          }
-          break;
-        case 'utility.flare':
-          if (enemyStruct && this.seen && Math.hypot(enemyStruct.x - p.pos.x, enemyStruct.z - p.pos.z) < BA.flareRange) {
-            d = this.aimAt(enemyStruct.x, enemyStruct.y + 1, enemyStruct.z);
-          }
-          break;
-        case 'utility.repair': {
-          const s = this.damagedFriendly();
-          if (s) d = this.aimAt(s.x, s.y + 1, s.z);
-          break;
-        }
-        default:
-      }
-      if (d && !ab.use(p, 'utility', d) && util.base === 'utility.mine') this.lastMine = m.time;
-    }
-  }
-
   /** Range of its Turret Jack when equipped and ready, else 0. */
   jackRange() {
     const m = this.m, inv = gearInv(m), prog = inv?.programOf(this.p);
@@ -338,9 +316,10 @@ export class Bot {
     return null;
   }
 
+
   chooseLoadout(tech, credits) {
     this.prepareGear();
-    const st = STYLES[this.style];
+    const st = STYLE_COMBAT[this.style];
     const out = { primary: null, mender: false, grenades: false };
     for (const w of st.primary) if (weaponUnlocked(w, tech) && WEAPONS[w].cost <= credits) { out.primary = w; break; }
     let left = credits - (out.primary ? WEAPONS[out.primary].cost : 0);
@@ -363,10 +342,24 @@ export class Bot {
 
   // ---------------------------------------------------------------- goals
 
+  /** Is the bot (or its team) defending? */
+  defending() {
+    return this.role === 'defend' || this.m.teams[this.p.team].order?.kind === 'defend';
+  }
+
+  /** An own structure hit in the last few seconds (something is attacking the base). */
+  baseHit() {
+    const m = this.m;
+    for (const s of m.structures.values()) if (s.team === this.p.team && m.time - (s.lastHit ?? -99) < 10) return true;
+    return false;
+  }
+
   /** Where this bot is trying to go: { kind, x, z, id? } for the nav grid. */
   goal() {
     const m = this.m, p = this.p, team = m.teams[p.team];
     const order = team.order;
+    const hunting = this.hunt && !(order?.kind === 'defend' && this.baseHit());
+    if (hunting) return { kind: 'point', x: this.hunt.x, z: this.hunt.z, hunt: true };
     if (this.role === 'defend' || (order && order.kind === 'defend')) {
       const hurt = [...m.structures.values()].filter((s) => s.team === p.team && m.time - s.lastHit < 10);
       const near = hurt.sort((a, b) => b.lastHit - a.lastHit)[0];
@@ -407,84 +400,121 @@ export class Bot {
     return { kind: 'point', x: this.wander.x, z: this.wander.z };
   }
 
+  // ---------------------------------------------------------------- hunting (P2.8)
+
+  /** Every BOT_HUNT.think s: join the AI commander's hunting party, hunt a home nest when idle and behind, or stop. */
+  thinkHunt() {
+    const m = this.m, p = this.p, team = m.teams[p.team];
+    if (!m.aliens || !p.alive) return;
+    const party = team.commander === null ? team.ai?.party : null;
+    if (party && party.members.has(p.id)) {
+      this.hunt = { nest: party.nest, kind: party.kind, x: party.x, z: party.z, party: true };
+      return;
+    }
+    if (this.hunt?.party) this.hunt = null;
+    const sites = nestSites(m);
+    if (this.hunt) {
+      const n = sites.find((s) => s.id === this.hunt.nest);
+      const left = (m.aliens.list() ?? []).some((a) => a.nest === this.hunt.nest && flatDist(a.pos, this.hunt) < BH.done);
+      if (!n || (!n.alive && !left) || hpShare(p) < BH.selfHp * 0.5) this.hunt = null;
+      return;
+    }
+    // Idle (no orders, or holding with nothing attacking the base), healthy and the team's alien level lags.
+    const order = team.order;
+    const idle = (!order || (order.kind === 'defend' && !this.baseHit())) && this.role !== 'support' && !this.engaged();
+    if (!idle || m.time < BH.minTime || hpShare(p) < BH.selfHp || !m.perks?.level || !this.armed()) return;
+    if (!teamLags(m, p.team)) return;
+    let hunters = 0;
+    for (const q of m.players.values()) if (q.team === p.team && q.bot?.hunt && !q.bot.hunt.party) hunters++;
+    if (hunters >= BH.selfHunters) return;
+    let best = null, bd = Infinity;
+    for (const n of sites) {
+      if (!n.alive || n.side !== p.team || !BH.selfKinds.includes(n.kind)) continue;
+      const d = flatDist(n, p.pos);
+      if (d < bd) { bd = d; best = n; }
+    }
+    if (best) this.hunt = { nest: best.id, kind: best.kind, x: best.x, z: best.z, party: false };
+  }
+
   // ---------------------------------------------------------------- per tick
 
   update(dt) {
-    const m = this.m, p = this.p;
+    const m = this.m, p = this.p, c = m.combat;
     this.think -= dt;
     if (this.think <= 0) {
-      this.think = 0.25 + m.rnd() * 0.12;
+      this.think = BOT.think[0] + m.rnd() * BOT.think[1] + (1 - this.skill) * BOT.thinkSlow;
       this.perceive();
-      this.useGear();
+      if (m.rnd() < BOT.actChance[0] + this.skill * BOT.actChance[1]) this.act();
     }
+    this.huntT -= dt;
+    if (this.huntT <= 0) { this.huntT = BH.think; this.thinkHunt(); }
     this.lootT -= dt;
     if (this.lootT <= 0) { this.lootT = BOT_LOOT.think; this.thinkLoot(); }
     this.jump = false;
-    const race = getRace(p.race);
-    const eye = [p.pos.x, p.pos.y + race.height * 0.9, p.pos.z];
-
-    // What to shoot at (or mend), and where to stand.
-    let aim = null, want = null, moveTo = null, keep = 0, struct = null;
-    const enemy = this.enemy();
-    if (enemy) {
-      const h = getRace(enemy.race).height;
-      aim = [enemy.pos.x, enemy.pos.y + h * 0.62, enemy.pos.z];
-      const dist = Math.hypot(aim[0] - eye[0], aim[2] - eye[2]);
-      want = this.weaponFor(dist, false);
-      if (WEAPONS[want].projectile) {
-        const def = PROJECTILES[WEAPONS[want].projectile];
-        const t = dist / def.speed;
-        aim[0] += enemy.vel.x * t; aim[2] += enemy.vel.z * t;
-        aim[1] += 0.5 * def.gravity * t * t - h * 0.45; // splash at the feet
-      }
-      moveTo = enemy.pos;
-      keep = want === 'scatter' ? 7 : STYLES[this.style].range;
-    } else if (this.structTarget && m.structures.has(this.structTarget)) {
-      struct = m.structures.get(this.structTarget);
-      const def = STRUCTURES[struct.type];
-      const top = Math.min(...def.solids.map((s) => s.h));
-      aim = [struct.x, struct.y + Math.min(top * 0.5, 3), struct.z];
-      const friendly = struct.team === p.team;
-      const dist = Math.hypot(aim[0] - eye[0], aim[2] - eye[2]);
-      want = friendly ? 'mender' : this.weaponFor(dist, true);
-      if (want === 'grenade' || WEAPONS[want].projectile === 'grenade') {
-        const def2 = PROJECTILES.grenade;
-        const t = dist / def2.speed;
-        aim[1] += 0.5 * def2.gravity * t * t - 4 * t;
-      }
-      moveTo = struct;
-      keep = friendly ? 4 + def.radius : Math.max(def.radius + 6, want === 'launcher' ? 44 : want === 'rail' ? 36 : 14);
-      // A ready Turret Jack: close in to jack range.
-      const jack = !friendly && def.turret ? this.jackRange() : 0;
-      if (jack > 0) keep = Math.min(keep, def.radius + jack * BA.jackApproach);
-    }
-    if (want && p.arsenal.cur !== want) selectWeapon(p.arsenal, want);
-    if (p.arsenal.cur && p.arsenal.ammo[p.arsenal.cur] === 0 && !p.arsenal.reloading && !aim) startReload(p.arsenal, m.time);
-
-    // Movement.
-    let wx = 0, wz = 0;
     this.sprint = false;
-    if (moveTo) {
-      const dx = moveTo.x - p.pos.x, dz = moveTo.z - p.pos.z;
-      const d = Math.hypot(dx, dz) || 1;
-      const fx = dx / d, fz = dz / d;
-      let fwd = 0;
-      if (d > keep + 4) fwd = 1; else if (d < keep - 4) fwd = -0.7;
-      if (fwd > 0 && d > keep + 20) {
-        // Far: go by the nav grid rather than straight at it.
-        const step = this.navStep(struct ? { kind: 'structure', id: struct.id, x: struct.x, z: struct.z } : { kind: 'point', x: moveTo.x, z: moveTo.z });
-        if (step) { wx = step.x; wz = step.z; }
-        else { wx = fx; wz = fz; }
-      } else {
-        this.strafeT -= dt;
-        if (this.strafeT <= 0) { this.strafeT = 0.7 + m.rnd() * 1.6; this.strafe = -this.strafe; if (m.rnd() < 0.15 * this.skill) this.jump = true; }
-        const s = struct && struct.team === p.team ? 0 : this.strafe * (0.5 + this.skill * 0.5);
-        wx = fx * fwd - fz * s;
-        wz = fz * fwd + fx * s;
+    const casting = m.actions?.casting(p) ?? null;
+
+    // What to fight (or mend), with what, and how far from it to stand.
+    let t = this.tid ? c.resolve(this.tid) : null;
+    if (t && !t.alive) { this.clearTarget(); t = null; }
+    let wx = 0, wz = 0, faceTo = null;
+    if (t) {
+      const friendly = this.tkind === 'ally' || this.tkind === 'mend';
+      const isStruct = t.kind === 'structure';
+      const radius = isStruct ? STRUCTURES[t.obj.type].radius : 0;
+      const d = flatDist(t.pos, p.pos), edge = d - radius;
+      const want = friendly ? 'mender' : this.weaponFor(d, t.kind, t.obj);
+      if (!casting && want && p.arsenal.cur !== want) selectWeapon(p.arsenal, want);
+      const held = p.arsenal.cur;
+      let keep;
+      if (friendly) keep = isStruct ? KEEP.vsStructure.mender + 1 : KEEP.mender;
+      else if (isStruct) {
+        keep = KEEP.vsStructure[held] ?? KEEP.vsStructure.carbine;
+        if (this.chargeReady) keep = Math.min(keep, KEEP.charge);
+        const jack = STRUCTURES[t.obj.type].turret ? this.jackRange() : 0;
+        if (jack > 0) keep = Math.min(keep, jack * BA.jackApproach);
+      } else keep = KEEP[held] ?? KEEP.carbine;
+      keep = Math.min(keep, (WEAPON_COMBAT[held]?.range ?? 30) * 0.9);
+      faceTo = t.pos;
+      if (!casting) {
+        const blocked = c.canAttack(p, this.tid, WEAPON_COMBAT[held]?.range ?? 30);
+        const dx = (t.pos.x - p.pos.x) / (d || 1), dz = (t.pos.z - p.pos.z) / (d || 1);
+        const retreat = this.retreating();
+        let fwd = 0;
+        if (retreat) {
+          const home = m.teams[p.team].stronghold;
+          const step = home ? this.navStep({ kind: 'point', x: home.x, z: home.z }) : null;
+          if (step) { wx = step.x; wz = step.z; } else { wx = -dx; wz = -dz; }
+          this.sprint = !this.seen;
+        } else {
+          if (blocked === 'los' || edge > keep + BOT.keepBand) fwd = 1;
+          else if (edge < keep - BOT.keepBand) fwd = -BOT.backOff;
+          if (fwd > 0 && (edge > keep + 20 || blocked === 'los')) {
+            // Far, or out of sight: go by the nav grid rather than straight at it.
+            const step = this.navStep(isStruct ? { kind: 'structure', id: t.obj.id, x: t.pos.x, z: t.pos.z } : { kind: 'point', x: t.pos.x, z: t.pos.z });
+            if (step) { wx = step.x; wz = step.z; } else { wx = dx; wz = dz; }
+            this.sprint = edge > keep + 30 && !this.threats;
+          } else {
+            // In range: strafe or circle (moving raises DEF), closing in or backing off to the wanted range.
+            this.strafeT -= dt;
+            if (this.strafeT <= 0) {
+              this.strafeT = BOT.strafeFlip[0] + m.rnd() * BOT.strafeFlip[1];
+              this.strafe = -this.strafe;
+              if (m.rnd() < BOT.jumpChance * this.skill) this.jump = true;
+            }
+            const s = friendly && isStruct ? 0 : this.strafe * (BOT.strafe[0] + this.skill * BOT.strafe[1]);
+            wx = dx * fwd - dz * s;
+            wz = dz * fwd + dx * s;
+            const l = Math.hypot(wx, wz);
+            const mag = Math.max(Math.abs(fwd), Math.abs(s));
+            if (l > 1e-3) { wx = wx / l * mag; wz = wz / l * mag; }
+          }
+        }
       }
     } else {
+      if (p.arsenal.cur && p.arsenal.ammo[p.arsenal.cur] === 0 && !p.arsenal.reloading) startReload(p.arsenal, m.time);
       const g = this.lootGoal() || this.goal();
-      if (g) {
+      if (g && !casting) {
         const step = this.navStep(g);
         const dist = Math.hypot(g.x - p.pos.x, g.z - p.pos.z);
         if (g.loot && dist < 9) {
@@ -523,42 +553,43 @@ export class Bot {
       }
       this.check = { x: p.pos.x, z: p.pos.z, t: 0 };
     }
-    if (this.unstick > 0) {
+    if (this.unstick > 0 && !casting) {
       this.unstick -= dt;
       const l = Math.hypot(wx, wz) || 1;
       const sx = -wz / l * this.strafe, sz = wx / l * this.strafe;
       wx = wx * 0.3 + sx; wz = wz * 0.3 + sz;
     }
+    if (casting) { wx = 0; wz = 0; this.jump = false; this.sprint = false; } // stand still while casting
     const l = Math.hypot(wx, wz);
     this.wish.x = l > 1 ? wx / l : wx;
     this.wish.z = l > 1 ? wz / l : wz;
 
-    // Aim: turn towards the target at a skill-limited rate, with a wandering error.
-    let yaw = p.yaw, pitch = p.pitch;
-    if (aim) {
-      const dx = aim[0] - eye[0], dy = aim[1] - eye[1], dz = aim[2] - eye[2];
-      const flat = Math.hypot(dx, dz);
-      const k = 1 - this.skill;
-      this.err.yaw += (m.rnd() - 0.5) * dt * 1.2 * k;
-      this.err.pitch += (m.rnd() - 0.5) * dt * 0.8 * k;
-      this.err.yaw *= 0.94; this.err.pitch *= 0.94;
-      const errScale = 0.6 + 6 / Math.max(6, flat); // harder to stay on a close, fast target
-      yaw = Math.atan2(-dx, -dz) + this.err.yaw * errScale;
-      pitch = Math.atan2(dy, flat) + this.err.pitch * errScale;
-    } else if (Math.hypot(this.wish.x, this.wish.z) > 0.2) {
-      yaw = Math.atan2(-this.wish.x, -this.wish.z);
-      pitch = 0;
-    }
+    // Face the target (the upper body in combat), else where it walks: programs without a target go that way.
+    let yaw = p.yaw;
+    if (faceTo) yaw = Math.atan2(-(faceTo.x - p.pos.x), -(faceTo.z - p.pos.z));
+    else if (Math.hypot(this.wish.x, this.wish.z) > 0.2) yaw = Math.atan2(-this.wish.x, -this.wish.z);
     const turn = (3.5 + this.skill * 6) * dt;
     const dyaw = Math.atan2(Math.sin(yaw - p.yaw), Math.cos(yaw - p.yaw));
     p.yaw += Math.max(-turn, Math.min(turn, dyaw));
-    p.pitch += Math.max(-turn, Math.min(turn, pitch - p.pitch));
+    p.pitch += Math.max(-turn, Math.min(turn, -p.pitch));
 
-    // Fight through the combat API: target what we picked, and auto-attack while we can see it (combat.js
-    // pauses the attack when it is out of range; the weapon rolls to hit).
-    const tid = enemy ? m.combat.idOf(enemy) : struct ? m.combat.idOf(struct) : null;
-    if (tid !== m.combat.targetOf(p)) m.combat.setTarget(p, tid);
-    m.combat.setAttack(p, !!aim && this.seen && m.combat.targetOf(p) === tid);
+    // Fight through the combat API: target what we picked and auto-attack while it is a valid target for the
+    // weapon in hand (combat.js pauses the attack out of range or sight). A cast owns the attack state.
+    if (casting) return;
+    const tid = t ? this.tid : null;
+    if (tid !== c.targetOf(p)) c.setTarget(p, tid);
+    const held = p.arsenal.cur;
+    const friendly = t && t.team === p.team;
+    const valid = !!tid && c.targetOf(p) === tid && (friendly ? held === 'mender' && t.kind !== 'entity' : held !== 'mender');
+    c.setAttack(p, valid);
+  }
+
+  /** Low on health with a foe on it: fall back towards the stronghold (still shooting while in range). */
+  retreating() {
+    const p = this.p, st = STYLE_COMBAT[this.style];
+    if (!this.inFight() || hpShare(p) >= st.retreatHp) return false;
+    if (!this.threats && !(this.hurtBy && this.m.time - this.hurtBy.at < BOT.retreatThreat)) return false;
+    return !this.hunt?.party || hpShare(p) < st.retreatHp * 0.6;
   }
 
   navStep(goal) {
@@ -568,9 +599,12 @@ export class Bot {
     if (!nx) return null;
     // An enemy structure in the way: shoot through it.
     const owner = m.nav.owner[nx.idx];
-    if (owner >= 0 && m.nav.ownerTeam[nx.idx] !== p.team && !this.target && !this.decoy) {
+    if (owner >= 0 && m.nav.ownerTeam[nx.idx] !== p.team) {
       const s = m.structures.get(owner);
-      if (s) this.structTarget = s.id;
+      if (s) {
+        this.blocker = { id: s.id, until: m.time + 3 };
+        if (!this.tid) this.setTid(`s${s.id}`, 'structure');
+      }
     }
     const dx = nx.x - p.pos.x, dz = nx.z - p.pos.z;
     const d = Math.hypot(dx, dz);
@@ -578,90 +612,397 @@ export class Bot {
     return { x: dx / d, z: dz / d };
   }
 
-  /** Best weapon carried for a target at distance d. */
-  weaponFor(d, structure) {
-    const items = this.p.arsenal.items, ammo = this.p.arsenal.ammo;
-    const has = (w) => items.includes(w) && ammo[w] > 0;
-    if (has('grenade') && d > 8 && d < 28 && this.m.rnd() < (structure ? 0.08 : 0.03)) return 'grenade';
-    if (structure) {
+  /** Best weapon carried for a target of kind ('player'|'entity'|'structure') at distance d. */
+  weaponFor(d, kind) {
+    const a = this.p.arsenal, items = a.items, ammo = a.ammo;
+    const has = (w) => items.includes(w) && ammo[w] > 0 && a.reloading !== w;
+    // Keep a reloading primary in hand when the foe is not close (switching cancels the reload).
+    if (a.reloading && a.reloading === a.cur && a.cur !== 'pistol' && WEAPONS[a.cur]?.slot === 1 && d > 10) return a.cur;
+    if (kind === 'structure') {
       if (has('launcher')) return 'launcher';
+      if (has('scatter') && d < KEEP.scatterUse) return 'scatter';
     } else {
-      if (has('scatter') && d < 16) return 'scatter';
-      if (has('launcher') && d > 7 && d < 50) return 'launcher';
-      if (has('rail') && d > 14) return 'rail';
+      if (has('scatter') && d < KEEP.scatterUse) return 'scatter';
+      if (has('rail') && d > KEEP.railUse) return 'rail';
+      if (has('launcher') && d > KEEP.launcherUse[0] && d < KEEP.launcherUse[1]) return 'launcher';
     }
-    for (const w of items) if (w !== 'mender' && w !== 'grenade' && WEAPONS[w].slot === 1 && ammo[w] > 0) return w;
-    if (items.includes(this.p.arsenal.cur) && this.p.arsenal.reloading && this.p.arsenal.cur !== 'pistol' && d > 10) return this.p.arsenal.cur;
-    return 'pistol';
+    for (const w of items) if (w !== 'mender' && w !== 'grenade' && WEAPONS[w].slot === 1 && has(w)) return w;
+    if (has('pistol')) return 'pistol';
+    return items.includes(a.cur) && a.cur !== 'mender' && a.cur !== 'grenade' ? a.cur : 'pistol';
   }
 
-  /** Looks around: picks the enemy to fight, or a structure to attack or repair. */
+  // ---------------------------------------------------------------- looking around
+
+  /** Is foe (a soldier or an alien) attacking soldier q? */
+  attacks(foe, q) {
+    if (foe.kind === 'alien') return foe.ai?.tp === q;
+    const c = this.m.combat;
+    return c.attacking(foe) && c.targetOf(foe) === `p${q.id}`;
+  }
+
+  /** Looks around and picks the target: the best-scoring enemy in sight, a hurt ally to heal, or a structure. */
   perceive() {
-    const m = this.m, p = this.p, race = getRace(p.race);
-    const eye = [p.pos.x, p.pos.y + race.height * 0.9, p.pos.z];
-    const view = VIEW * (0.75 + this.skill * 0.35);
-    // Enemies, nearest first; keep the current target while it stays visible.
-    // Cloaked enemies only show up very close; enemy decoys look like soldiers.
-    const cands = [];
+    const m = this.m, p = this.p, c = m.combat, now = m.time;
+    const st = STYLE_COMBAT[this.style], W = st.weights;
+    const w = (k) => (TW.base[k] ?? TW[k]) + (W[k] ?? 0);
+    const smart = TW.smart[0] + this.skill * TW.smart[1];
+    const noise = () => (m.rnd() - 0.5) * TW.noise * (1 - this.skill);
+    const view = (st.view ?? BOT.view) * (BOT.viewSkill[0] + this.skill * BOT.viewSkill[1]);
     const ab = m.abilities;
-    for (const q of m.players.values()) {
-      if (!q.alive || q.team === p.team) continue;
-      const d = Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z);
-      if (ab?.isCloaked(q) && d > BA.cloakSeeRange) continue;
-      if (d < view) cands.push([q.id === this.target ? d * 0.6 : d, q]);
-    }
-    if (ab) for (const dc of ab.decoys()) {
-      if (dc.team === p.team) continue;
-      const e = m.entities.get(dc.id);
-      const d = Math.hypot(dc.x - p.pos.x, dc.z - p.pos.z);
-      if (e && d < view) cands.push([dc.id === this.decoy ? d * 0.6 : d, e]);
-    }
-    cands.sort((a, b) => a[0] - b[0]);
-    this.target = null;
-    this.decoy = null;
-    this.seen = false;
-    for (const [, q] of cands.slice(0, 3)) {
-      const h = q.height ?? getRace(q.race).height;
-      if (m.los(eye, [q.pos.x, q.pos.y + h * 0.6, q.pos.z])) {
-        if (typeof q.id === 'string') this.decoy = q.id; else this.target = q.id;
-        this.seen = true;
+    const myId = `p${p.id}`;
+    const cands = [];
+    this.threats = 0;
+
+    // A taunt (or any target set from outside) wins while it lasts.
+    if (this.forced && this.forced.until > now) {
+      const r = c.resolve(this.forced.id);
+      if (r && r.alive && r.team !== p.team) {
+        this.setTid(this.forced.id, r.kind === 'player' ? 'player' : 'decoy', 1e6);
+        this.seen = !c.canAttack(p, this.tid, Infinity);
+        if (this.seen) this.seenAt = now;
         return;
       }
     }
+    this.forced = null;
 
-    // Medics: repair or finish building nearby friendly structures when no one is shooting.
-    if (p.arsenal.items.includes('mender')) {
-      let best = null, bd = this.role === 'support' ? 45 : 22;
-      for (const s of m.structures.values()) {
-        if (s.team !== p.team) continue;
-        const def = STRUCTURES[s.type];
-        if (s.progress >= 1 && s.hp >= s.maxHp * 0.97) continue;
-        const d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z) - def.radius;
-        if (d < bd) { bd = d; best = s; }
+    // Enemy soldiers (cloaked ones only very close).
+    for (const q of m.players.values()) {
+      if (!q.alive || q.team === p.team || q.role !== 'soldier') continue;
+      const d = flatDist(q.pos, p.pos);
+      if (d > view || (ab?.isCloaked(q) && d > BA.cloakSeeRange)) continue;
+      const tid = c.targetOf(q);
+      const onMe = tid === myId && c.attacking(q);
+      if (onMe) this.threats++;
+      const onTeam = !onMe && !!tid && c.resolve(tid)?.team === p.team;
+      const ar = WEAPON_COMBAT[q.arsenal?.cur]?.ar ?? 10;
+      let s = w('player') - d * TW.dist + smart * (w('lowHp') * (1 - hpShare(q)) + (q.arsenal?.items.includes('mender') ? w('healer') : 0) + ar * TW.ar);
+      if (onMe) s += w('threat');
+      if (onTeam) s += TW.teamThreat;
+      cands.push([s, `p${q.id}`, 'player']);
+    }
+    // Enemy decoys look like soldiers.
+    if (ab) for (const dc of ab.decoys()) {
+      if (dc.team === p.team) continue;
+      const d = Math.hypot(dc.x - p.pos.x, dc.z - p.pos.z);
+      if (d < view) cands.push([w('player') - d * TW.dist + smart * 10 * TW.ar, dc.id, 'decoy']);
+    }
+    // Aliens: the ones coming at us, our base or our team, the nest we hunt, and raiders when defending.
+    const aliens = m.aliens?.list?.() ?? [];
+    if (aliens.length) {
+      const defending = this.defending();
+      const order = m.teams[p.team].order;
+      const hold = defending && order?.kind === 'defend' ? order : null;
+      const huntLair = this.hunt?.kind === 'lair';
+      for (const a of aliens) {
+        if (!a.alive || a.targetable === false || a.dormant) continue;
+        const d = flatDist(a.pos, p.pos);
+        const ai = a.ai;
+        const onMe = ai?.tp === p;
+        if (onMe && d < view) this.threats++;
+        const hunted = !!this.hunt && a.nest === this.hunt.nest;
+        const raider = isRaider(a);
+        const onTeam = !onMe && (ai?.tp?.team === p.team || ai?.ts?.team === p.team);
+        const holdNear = hold && raider && flatDist(a.pos, hold) < BH.raidView;
+        const near = d < (a.def?.aggro ?? 30) + TW.alienNotice;
+        if (!(onMe || hunted || onTeam || near || holdNear)) continue;
+        if (d > (holdNear || hunted ? Math.max(view, BH.raidView) : view)) continue;
+        let s = w('alien') - d * TW.dist + smart * w('lowHp') * (1 - hpShare(a));
+        if (onMe) s += w('threat');
+        if (onTeam) s += TW.teamThreat;
+        if (hunted) s += TW.huntNest + (a.type === 'broodmother' ? TW.core : 0);
+        if (raider && (holdNear || onTeam)) s += TW.raid;
+        if (a.type === 'tyrant' && !huntLair && !onMe) s += TW.tyrant;
+        cands.push([s, a.id, 'alien']);
       }
-      if (best) { this.structTarget = best.id; this.seen = bd < WEAPONS.mender.range + 1; return; }
+    }
+    // Enemy structures in reach: turrets shoot back, the goal and anything blocking the way matter.
+    const g = this.goal();
+    if (this.blocker && this.blocker.until < now) this.blocker = null;
+    for (const s of m.structures.values()) {
+      if (s.team === p.team || s.hp <= 0) continue;
+      const def = STRUCTURES[s.type];
+      const d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z) - def.radius;
+      if (d > BOT.structView) continue;
+      let sc = (def.wall ? TW.base.wall : w('structure')) - d * TW.dist;
+      if (def.turret) sc += w('turret');
+      if (g && g.id === s.id) sc += TW.goal;
+      if (this.blocker?.id === s.id) sc += TW.blocking;
+      cands.push([sc, `s${s.id}`, 'structure']);
+    }
+    for (const cd of cands) {
+      cd[0] += noise();
+      if (cd[1] === this.tid) cd[0] += TW.stick;
+    }
+    cands.sort((a, b) => b[0] - a[0]);
+
+    // The best one in sight (a few line-of-sight tests); the current target is kept a while after it hides.
+    let pick = null, seen = false;
+    for (let i = 0, tests = 0; i < cands.length && tests < BOT.losChecks; i++) {
+      const [, id] = cands[i];
+      tests++;
+      if (!c.canAttack(p, id, Infinity)) { pick = cands[i]; seen = true; break; }
+      if (id === this.tid && now - this.seenAt < BOT.losMemory) { pick = cands[i]; break; }
     }
 
-    // Enemy structures in sight and in range: turrets first (they shoot back), then the goal.
-    const keepStruct = this.structTarget && m.structures.get(this.structTarget);
-    this.structTarget = null;
-    let best = null, bs = Infinity;
+    // Medics: heal a hurt ally (or mend a structure) when that matters more than the fight.
+    const heal = p.arsenal.items.includes('mender') ? this.healTarget(view) : null;
+    if (heal && (!pick || heal[0] > pick[0])) {
+      this.setTid(heal[1], heal[2], heal[0]);
+      this.seen = !c.canAttack(p, heal[1], Infinity);
+      if (this.seen) this.seenAt = now;
+      return;
+    }
+    if (!pick) { this.clearTarget(); return; }
+    this.setTid(pick[1], pick[2], pick[0]);
+    this.seen = seen;
+    if (seen) this.seenAt = now;
+    this.chargeReady = pick[2] === 'structure' && this.ready('perk.breacher.charge');
+  }
+
+  /** A medic's best heal: [score, id, 'ally'|'mend'] for a hurt ally or a friendly structure, or null. */
+  healTarget(view) {
+    const m = this.m, p = this.p;
+    const support = this.role === 'support';
+    let best = null;
+    for (const q of m.players.values()) {
+      if (q === p || !q.alive || q.team !== p.team || q.role !== 'soldier') continue;
+      const h = hpShare(q);
+      if (h >= BOT.healHp) continue;
+      const d = flatDist(q.pos, p.pos);
+      if (d > Math.min(view, BOT.healRange)) continue;
+      const s = TW.base.player - 5 + (1 - h) * 90 - d * TW.dist + (support ? 25 : 0);
+      if (!best || s > best[0]) best = [s, `p${q.id}`, 'ally'];
+    }
+    if (best) return best;
+    let bd = BOT.mendRange[support ? 1 : 0], mend = null;
     for (const s of m.structures.values()) {
-      if (s.team === p.team) continue;
+      if (s.team !== p.team) continue;
+      if (s.progress >= 1 && s.hp >= s.maxHp * 0.97) continue;
       const d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z) - STRUCTURES[s.type].radius;
-      if (d > STRUCT_VIEW) continue;
-      const g = this.goal();
-      let score = d;
-      if (STRUCTURES[s.type].turret) score -= 25;
-      if (g && g.id === s.id) score -= 15;
-      if (keepStruct === s) score -= 10;
-      if (s.type === 'wall' && keepStruct !== s) score += 30; // walls only when they're in the way
-      if (score < bs) { bs = score; best = s; }
+      if (d < bd) { bd = d; mend = s; }
     }
-    if (best) {
-      const top = Math.min(...STRUCTURES[best.type].solids.map((s) => s.h));
-      this.structTarget = best.id;
-      this.seen = m.los(eye, [best.x, best.y + Math.min(top * 0.5, 3), best.z], best.id);
+    return mend ? [TW.base.structure - bd * TW.dist, `s${mend.id}`, 'mend'] : null;
+  }
+
+  // ---------------------------------------------------------------- actions
+
+  /** Is action id available to it and off cooldown? */
+  ready(id) {
+    const A = this.m.actions;
+    if (!A?.get(id)) return false;
+    return A.available(this.p).includes(id) && A.readyAt(this.p, id) <= this.m.time;
+  }
+
+  /** Programs, utilities and gear only (the old entry point; act() covers every action). */
+  useGear() { this.act(); }
+
+  /** Uses one action whose trigger holds (BOT_ACTIONS order), plus any without a global cooldown. */
+  act() {
+    const m = this.m, p = this.p, A = m.actions;
+    if (!A || !p.alive || p.role !== 'soldier' || A.casting(p)) return;
+    const list = A.available(p);
+    if (!list.length) return;
+    const have = new Set(list);
+    const now = m.time;
+    let gcd = A.gcdUntil(p) > now;
+    const S = this.situation();
+    for (const id of BX.priority) {
+      if (!have.has(id)) continue;
+      const rec = A.get(id);
+      if ((rec.gcd && gcd) || A.readyAt(p, id) > now) continue;
+      if (rec.cost?.charge && (m.inventory?.chargesOf?.(p) ?? 0) < 1) continue;
+      const args = this.trigger(id, S);
+      if (!args) continue;
+      const err = A.use(p, id, args.target ?? null, args.ground ?? null);
+      if (err) continue;
+      this.used[id] = (this.used[id] || 0) + 1;
+      this.lastAt[id] = now;
+      if (id === 'utility.mine') this.lastMine = now;
+      if (rec.gcd) gcd = true;
+      if (A.casting(p)) return;
     }
+  }
+
+  /** What act() looks at: the current foe and its distance, hp, foes on the bot, the goal. */
+  situation() {
+    const m = this.m, p = this.p, c = m.combat;
+    const t = this.tid ? c.resolve(this.tid) : null;
+    const live = t && t.alive ? t : null;
+    const enemyT = live && live.team !== p.team ? live : null;
+    const foe = enemyT && enemyT.kind !== 'structure' ? enemyT : null;
+    const struct = enemyT && enemyT.kind === 'structure' ? enemyT.obj : null;
+    const fd = foe ? flatDist(foe.pos, p.pos) : Infinity;
+    const hp = hpShare(p);
+    const g = foe ? null : this.lootGoal() || this.goal();
+    const gd = g ? Math.hypot(g.x - p.pos.x, g.z - p.pos.z) : Infinity;
+    const goalStruct = g?.id ? m.structures.get(g.id) : null;
+    return {
+      t: live, foe, struct, fd, hp, g, gd,
+      pushing: !!goalStruct && goalStruct.team !== p.team && gd >= BA.pushRange[0] && gd <= BA.pushRange[1],
+      holding: !foe && !!g && g.kind === 'point' && !g.loot,
+      fleeing: !!foe && hp < BA.fleeHp && fd < BA.engageRange,
+    };
+  }
+
+  /** Enemies (soldiers and aliens) within r of (x, z): [{ id, obj, pos }]. */
+  enemiesNear(x, z, r) {
+    const m = this.m, p = this.p, out = [];
+    for (const q of m.players.values()) {
+      if (q.alive && q.team !== p.team && q.role === 'soldier' && Math.hypot(q.pos.x - x, q.pos.z - z) < r) out.push({ id: `p${q.id}`, obj: q, pos: q.pos });
+    }
+    for (const a of m.aliens?.list?.() ?? []) {
+      if (a.alive && a.targetable !== false && !a.dormant && Math.hypot(a.pos.x - x, a.pos.z - z) < r) out.push({ id: a.id, obj: a, pos: a.pos });
+    }
+    return out;
+  }
+
+  /** Teammates within r of the bot (soldiers, the bot included when self). */
+  alliesNear(r, self = false) {
+    const p = this.p, out = [];
+    for (const q of this.m.players.values()) {
+      if (!q.alive || q.team !== p.team || q.role !== 'soldier' || (!self && q === p)) continue;
+      if (flatDist(q.pos, p.pos) < r) out.push(q);
+    }
+    return out;
+  }
+
+  /** The arguments for action id if its trigger holds now ({ target?, ground? }), else null. */
+  trigger(id, S) {
+    const m = this.m, p = this.p, c = m.combat, A = m.actions, now = m.time;
+    const { foe, struct, fd, hp } = S;
+    const inRange = (tid, range) => !c.canAttack(p, tid, range);
+    const range = WEAPON_COMBAT[p.arsenal.cur]?.range ?? 0;
+    const fid = this.tid;
+    const foeOk = !!foe && inRange(fid, range);
+    switch (id) {
+      case 'perk.medic.revive': {
+        for (const q of m.players.values()) {
+          if (q.alive || q.team !== p.team || q.role !== 'soldier' || q === p || !q.pos) continue;
+          if ((q.respawnAt ?? 0) - now > 1.5 && flatDist(q.pos, p.pos) < BX.reviveRange && !this.threats) return {};
+        }
+        return null;
+      }
+      case 'gear.field_patch': return hp < BX.patchHp ? {} : null;
+      case 'utility.stim': return hp < BA.stimHp && now - (this.lastAt[id] ?? -99) > BX.stimGap ? {} : null;
+      case 'perk.vanguard.bulwark': return this.threats >= BX.bulwarkFocus || (this.threats >= 1 && hp < BX.bulwarkHp) ? {} : null;
+      case 'gear.adrenal_surge': return (foe && hp < BX.adrenalHp && fd < BA.engageRange) || S.fleeing ? {} : null;
+      case 'perk.medic.triage': {
+        const hurt = this.alliesNear(BX.triageRange, true).filter((q) => hpShare(q) < BX.triageHp);
+        return hurt.length >= BX.triageCount && !this.threats ? {} : null;
+      }
+      case 'mender.surge': {
+        if (this.tkind === 'ally' && S.t && hpShare(S.t.obj) < BX.surgeHp) return { target: fid };
+        if (this.tkind === 'mend' && S.t && (S.t.obj.progress < 1 || hpShare(S.t.obj) < BX.surgeHp)) return { target: fid };
+        const q = this.alliesNear(WEAPON_COMBAT.mender.range).find((a) => hpShare(a) < BX.surgeHp);
+        return q ? { target: `p${q.id}` } : null;
+      }
+      case 'perk.vanguard.taunt': {
+        if (hp < BX.tauntHp) return null;
+        let n = 0, medic = false;
+        for (const q of this.alliesNear(BX.tauntRange)) {
+          for (const e of this.enemiesNear(q.pos.x, q.pos.z, BX.tauntRange)) {
+            if (!this.attacks(e.obj, q)) continue;
+            n++;
+            if (q.arsenal?.items.includes('mender')) medic = true;
+          }
+        }
+        return medic || n >= BX.tauntCount ? {} : null;
+      }
+      case 'gear.shockwave':
+        return [...m.players.values()].some((q) => q.alive && q.team !== p.team && flatDist(q.pos, p.pos) < BX.shockwave) ? {} : null;
+      case 'program.cloak': return S.fleeing || (S.pushing && !struct) ? {} : null;
+      case 'program.blink': {
+        if (S.fleeing) {
+          const dx = p.pos.x - foe.pos.x, dz = p.pos.z - foe.pos.z, l = Math.hypot(dx, dz) || 1;
+          return { ground: this.clampGround(p.pos.x + dx / l * BX.blinkFlee, p.pos.z + dz / l * BX.blinkFlee) };
+        }
+        if (S.pushing && Math.hypot(this.wish.x, this.wish.z) > 0.5) return { ground: this.clampGround(p.pos.x + this.wish.x * 15, p.pos.z + this.wish.z * 15) };
+        return null;
+      }
+      case 'program.wall':
+        return foe && this.seen && now - (p.lastHurt ?? -99) < BA.wallHurtWindow && hp < BA.wallHp ? { target: fid } : null;
+      case 'scatter.pointblank': {
+        if (!S.t || S.t.team === p.team) return null;
+        const r = S.t.kind === 'structure' ? STRUCTURES[S.t.obj.type].radius : 0;
+        return flatDist(S.t.pos, p.pos) - r <= BX.pointBlank && inRange(fid, 8) ? { target: fid } : null;
+      }
+      case 'scatter.concuss':
+        return foe && foe.kind === 'player' && fd < BX.concussRange && (hp < BX.concussHp || foe.obj.arsenal?.cur === 'scatter') && inRange(fid, 14) ? { target: fid } : null;
+      case 'perk.breacher.charge':
+        return struct && !this.threats && flatDist(struct, p.pos) - STRUCTURES[struct.type].radius <= BX.charge ? { target: fid } : null;
+      case 'perk.breacher.overpressure':
+        return struct && c.attacking(p) && inRange(fid, range) ? {} : null;
+      case 'launcher.demolition': return struct && inRange(fid, range) ? { target: fid } : null;
+      case 'launcher.shrapnel':
+        return foeOk && this.enemiesNear(foe.pos.x, foe.pos.z, BX.clusterRadius).length >= BX.cluster ? { target: fid } : null;
+      case 'grenade.throw': {
+        let best = null, bn = BX.cluster - 1;
+        for (const e of this.enemiesNear(p.pos.x, p.pos.z, BX.grenadeRange)) {
+          const n = this.enemiesNear(e.pos.x, e.pos.z, BX.clusterRadius).length;
+          if (n > bn) { bn = n; best = e.id; }
+        }
+        if (best) return { target: best };
+        const breach = this.style === 'breacher' || this.style === 'sapper';
+        return breach && struct && flatDist(struct, p.pos) < BX.grenadeRange ? { target: fid } : null;
+      }
+      case 'perk.marksman.mark':
+        return foeOk && hpShare(foe.obj) > BX.markHp && (this.alliesNear(BX.markAllies).length || foe.obj.type === 'tyrant' || foe.obj.type === 'broodmother') ? { target: fid } : null;
+      case 'perk.marksman.called':
+        return foeOk && (hpShare(foe.obj) < BX.calledHp || m.rnd() < this.skill * 0.5) ? {} : null;
+      case 'rail.aimed': {
+        if (!foeOk || this.threats || hp < BX.aimedHp) return null;
+        for (const e of this.enemiesNear(p.pos.x, p.pos.z, BX.aimedSafe)) if (this.attacks(e.obj, p)) return null;
+        return { target: fid };
+      }
+      case 'rail.overload':
+        return foeOk && (c.hitChance(p, fid) < BX.overloadHit || hpShare(foe.obj) < 0.5) ? { target: fid } : null;
+      case 'carbine.suppress': {
+        let best = null, bar = BX.suppressAr - 1e-6;
+        for (const q of m.players.values()) {
+          if (!q.alive || q.team === p.team || q.role !== 'soldier' || A.hasStatus(q, 'suppressed')) continue;
+          const ar = WEAPON_COMBAT[q.arsenal?.cur]?.ar ?? 0;
+          if (ar <= bar || flatDist(q.pos, p.pos) > range || !inRange(`p${q.id}`, range)) continue;
+          bar = ar; best = `p${q.id}`;
+        }
+        return best ? { target: best } : null;
+      }
+      case 'carbine.burst':
+      case 'pistol.quickdraw': {
+        if (!S.t || S.t.team === p.team || !inRange(fid, range)) return null;
+        const h = S.t.kind === 'structure' ? 1 : hpShare(S.t.obj);
+        return h < BX.burstHp || (foe?.kind === 'player' && m.rnd() < this.skill * 0.5) ? { target: fid } : null;
+      }
+      case 'program.overdrive': return (foe && fd < BA.engageRange) || S.pushing ? {} : null;
+      case 'program.jack': {
+        const prog = m.inventory?.programOf?.(p);
+        const r = (prog ? abilityParams(prog).range || 0 : 0) - BA.jackMargin;
+        const tur = this.nearestEnemyStructure(r, (s) => !!STRUCTURES[s.type].turret && s.progress >= 1 && !m.abilities?.isJacked(s));
+        return tur ? { target: `s${tur.id}` } : null;
+      }
+      case 'program.scan': return !foe && this.nearestEnemyStructure(BA.scanRange) ? {} : null;
+      case 'program.beacon': return S.holding && S.gd < BA.beaconHold ? {} : null;
+      case 'utility.mine': {
+        if (!(this.defending() && S.holding && S.gd < BA.mineHold && now - this.lastMine > BA.mineCooldown)) return null;
+        return { ground: this.clampGround(p.pos.x - Math.sin(p.yaw) * BX.mineAhead, p.pos.z - Math.cos(p.yaw) * BX.mineAhead) };
+      }
+      case 'utility.decoy':
+        return struct && STRUCTURES[struct.type].turret && flatDist(struct, p.pos) < BA.decoyRange ? { target: fid } : null;
+      case 'utility.flare': return struct && this.seen && flatDist(struct, p.pos) < BA.flareRange ? { target: fid } : null;
+      case 'utility.repair': {
+        const s = this.damagedFriendly();
+        return s ? { target: `s${s.id}` } : null;
+      }
+      case 'basic.reload': {
+        const a = p.arsenal, mag = magSize(a, a.cur);
+        return !this.inFight() && !a.reloading && mag && a.ammo[a.cur] < mag * BX.reloadBelow ? {} : null;
+      }
+      default: return null;
+    }
+  }
+
+  /** A ground point kept inside the arena. */
+  clampGround(x, z) {
+    const R = this.m.map.radius - 2, l = Math.hypot(x, z);
+    return l > R ? [x / l * R, z / l * R] : [x, z];
   }
 }

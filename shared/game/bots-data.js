@@ -1,0 +1,142 @@
+// Tunables of the soldier bots' combat brain and of alien hunting (C.5 + P2.8). Logic: bots.js (soldiers) and
+// commander.js (the AI commander's hunting parties and raid defence). Gear generation, loot detours and the
+// program/utility triggers live in bot-gear.js. Distances in m, times in s, hp as a fraction of max hp.
+
+/** Thinking: how often a bot looks around and decides, and how skill (0..1) shapes it. */
+export const BOT = {
+  think: [0.22, 0.1],     // s between decisions: first + random × second ...
+  thinkSlow: 0.35,        // ... + (1 - skill) × this (slow reactions)
+  view: 85,               // m: how far bots notice enemies (× viewSkill[0] + skill × viewSkill[1])
+  viewSkill: [0.8, 0.3],
+  structView: 50,         // m: enemy structures this close (to the edge) are candidates
+  losChecks: 3,           // line-of-sight tests per decision (best candidates first)
+  losMemory: 2.5,         // s: keep a target that went out of sight this long (and move to see it again)
+  forcedHold: 0.45,       // s: a target set from outside (a Taunt) overrides the bot's own choice this long
+  actChance: [0.45, 0.55], // chance per decision to consider actions: first + skill × second
+  strafe: [0.55, 0.45],   // sideways share of the wish while fighting: first + skill × second
+  strafeFlip: [0.7, 1.6], // s between strafe direction flips: first + random × second
+  jumpChance: 0.15,       // × skill, per strafe flip
+  keepBand: 5,            // m around the wanted range where the bot only strafes
+  backOff: 0.8,           // speed share when backing off (kiting)
+  healRange: 40,          // m: medics look this far for hurt allies
+  healHp: 0.75,           // an ally below this is worth healing
+  mendRange: [22, 45],    // m: medics mend friendly structures this far (other roles / support role)
+  retreatThreat: 2,       // s: a foe that hurt the bot this recently counts as a threat
+};
+
+/** Target scoring (higher = better). Applies to every style; STYLE_COMBAT adds per-style weights. */
+export const TARGETING = {
+  base: { player: 100, decoy: 100, alien: 70, structure: 30, wall: -10 },
+  dist: 0.55,             // score lost per m
+  lowHp: 35,              // × (1 - hp share) of the target (soldiers, aliens)
+  healer: 18,             // a soldier holding a Nano Mender
+  threat: 28,             // the target is attacking this bot
+  teamThreat: 12,         // the target is attacking a teammate or one of our structures
+  ar: 1.2,                // × the target's weapon AR (dangerous weapons first)
+  turret: 30,             // turrets shoot back
+  goal: 15,               // the structure the bot was sent to
+  blocking: 70,           // an enemy structure blocking the bot's path
+  stick: 14,              // the current target (do not flip-flop)
+  noise: 40,              // ± (1 - skill) × this / 2 random noise per candidate
+  smart: [0.3, 0.7],      // low-hp / healer / AR weights count × (first + skill × second)
+  huntNest: 45,           // an alien of the nest the bot is hunting
+  core: 25,               // the nest's Broodmother (killing it clears the nest)
+  raid: 35,               // a raiding alien near our base
+  tyrant: -60,            // leave the Tyrant alone unless hunting the lair
+  alienNotice: 8,         // m beyond an alien's aggro radius: close enough to deal with it anyway
+};
+
+/**
+ * Per style: weapons it buys (first affordable), how it weighs targets (added to TARGETING), its view, when it
+ * retreats, and which personal-perk line it prefers.
+ */
+export const STYLE_COMBAT = {
+  rifleman: { primary: ['carbine', 'scatter'], weights: { threat: 10, player: 10 }, retreatHp: 0.25 },
+  breacher: { primary: ['scatter', 'carbine'], weights: { structure: 45, turret: 10, alien: 5 }, retreatHp: 0.2 },
+  marksman: { primary: ['rail', 'carbine'], weights: { lowHp: 25, healer: 20, player: 5 }, retreatHp: 0.4, view: 115 },
+  sapper: { primary: ['launcher', 'carbine'], weights: { structure: 50, turret: 15 }, retreatHp: 0.3 },
+  medic: { primary: ['carbine', 'scatter'], mender: true, weights: { threat: 15, healer: 10 }, retreatHp: 0.35 },
+};
+
+/**
+ * Range keeping by held weapon: the distance (to the target) a bot tries to hold. Rail kites at long range, scatter
+ * closes in. vsStructure: distance from a structure's edge.
+ */
+export const KEEP = {
+  pistol: 32, carbine: 38, scatter: 6, rail: 82, launcher: 48, grenade: 22, mender: 7,
+  vsStructure: { pistol: 18, carbine: 20, scatter: 8, rail: 36, launcher: 44, grenade: 18, mender: 3 },
+  charge: 4,              // m from a structure's edge with Charge Placement ready
+  scatterUse: 16,         // m: switch to the scattergun under this
+  railUse: 22,            // m: switch to the rail lance over this
+  launcherUse: [8, 70],   // m: launcher band against soldiers and aliens
+};
+
+/** When bots use actions (match.actions.use). Checked on a decision (see BOT.actChance). */
+export const BOT_ACTIONS = {
+  // Considered in this order; one action per decision except those without a global cooldown.
+  priority: [
+    'perk.medic.revive', 'gear.field_patch', 'utility.stim', 'perk.vanguard.bulwark', 'gear.adrenal_surge',
+    'perk.medic.triage', 'mender.surge', 'perk.vanguard.taunt', 'gear.shockwave', 'program.cloak', 'program.blink',
+    'program.wall', 'scatter.pointblank', 'scatter.concuss', 'perk.breacher.charge', 'perk.breacher.overpressure',
+    'launcher.demolition', 'launcher.shrapnel', 'grenade.throw', 'perk.marksman.mark', 'perk.marksman.called',
+    'rail.aimed', 'rail.overload', 'carbine.suppress', 'carbine.burst', 'pistol.quickdraw', 'program.overdrive',
+    'program.jack', 'program.scan', 'program.beacon', 'utility.mine', 'utility.decoy', 'utility.flare',
+    'utility.repair', 'basic.reload',
+  ],
+  reloadBelow: 0.4,       // manual reload with no foe when the magazine is below this share
+  burstHp: 0.55,          // Burst Volley / Quick Draw on a target below this hp (or any soldier with skill)
+  suppressAr: 11,         // Suppress the highest-AR enemy soldier in sight, if its AR is at least this
+  pointBlank: 7.5,        // m (edge): Point Blank
+  concussRange: 12,       // m: Concussive Blast on a soldier this close ...
+  concussHp: 0.6,         // ... when the bot is below this hp or the soldier holds a scattergun
+  aimedSafe: 35,          // m: Aimed Shot only when nothing within this is attacking the bot
+  aimedHp: 0.6,
+  overloadHit: 0.6,       // Overload when the hit chance on the target is below this (high DEF), or it is under 50% hp
+  cluster: 2,             // enemies (soldiers or aliens) around a point for grenades / Shrapnel
+  clusterRadius: 6,
+  grenadeRange: 36,
+  surgeHp: 0.55,          // Surge Heal on an ally (or a structure) below this
+  patchHp: 0.5,           // Field Patch below this
+  stimGap: 8,             // s: no second stim this soon (the first one is still healing)
+  adrenalHp: 0.55,        // Adrenal Surge in a fight below this, or when fleeing
+  shockwave: 5.5,         // m: Shockwave with an enemy soldier this close
+  charge: 7.5,            // m (edge): Charge Placement on an enemy structure this close
+  markHp: 0.4,            // Mark Target on a target above this hp with an ally fighting near
+  markAllies: 30,         // m: allies this close count
+  calledHp: 0.7,          // Called Shot on a non-structure target below this hp (or any with skill)
+  triageHp: 0.7,          // Triage Field with this many hurt allies (incl. self) under triageHp near
+  triageCount: 2,
+  triageRange: 11,
+  reviveRange: 16,        // m: a fallen ally this close
+  bulwarkFocus: 2,        // Bulwark when this many foes are attacking the bot ...
+  bulwarkHp: 0.45,        // ... or hp below this with one
+  tauntRange: 22,         // Taunt when foes attack a medic (or tauntCount allies) this close
+  tauntCount: 2,
+  tauntHp: 0.5,           // and the bot has this much hp
+  blinkFlee: 12,          // m: blink this far away from a foe when fleeing
+  mineAhead: 3,           // m: mines go this far ahead
+};
+
+/** Alien hunting and raid defence (P2.8). */
+export const BOT_HUNT = {
+  think: 2,               // s between hunt decisions (bots) / party checks (commander)
+  // Expected team alien level by match time: level = 1 + time / levelPace (the team "lags" below it or below
+  // the other team's level).
+  levelPace: 140,
+  selfHunters: 2,         // bots per team hunting on their own (no party) at most
+  selfHp: 0.6,            // and only with this much hp
+  selfKinds: ['home'],    // nests a lone bot hunts
+  party: { home: 2, flank: 3, lair: 4 },   // hunting party size by nest kind (the AI commander)
+  partyTime: 150,         // s: a party gives up after this long
+  partyCooldown: 25,      // s between parties
+  minTime: 30,            // s into the match before the first party
+  tyrantThreat: 4,        // the lair only from this threat level ...
+  tyrantGroup: 4,         // ... with at least this many soldiers alive on the team
+  tyrantLevel: 4,         // ... and a team alien level of at least this
+  arrive: 25,             // m from a nest: the hunters are there and fight its aliens
+  done: 30,               // m: a cleared nest with no aliens left this close ends the hunt
+  // Raid defence: aliens without a nest marching on (or attacking) our structures.
+  raidNear: 70,           // m from one of our structures
+  raidMin: 3,             // aliens before the commander calls a defence
+  raidView: 110,          // m: bots defending see raiders this far from the defend point
+};
