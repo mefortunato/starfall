@@ -216,7 +216,8 @@ test('bots use programs and utilities when their triggers hold', () => {
   p.hp = p.maxHp * (BOT_ABILITY.stimHp - 0.1);
   p.bot.useGear();
   assert.equal(inv.chargesOf(p), 1, 'hurt: stim used');
-  // Scan when approaching enemy structures with no enemy in sight.
+  // Scan when approaching enemy structures with no enemy in sight (bots use actions: wait out the global cooldown).
+  m.time = m.actions.gcdUntil(p);
   inv.give(p, inv.newItem(makeItem('program.scan', 1), { found: false }), { equip: true });
   p.bot.target = null; p.bot.decoy = null;
   p.bot.useGear();

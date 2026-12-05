@@ -2,13 +2,18 @@
 // per minute and a summary, and exits non-zero if the simulation throws or (with --expect-end)
 // the match has no winner. Use it to check balance and catch regressions after changing rules.
 // Gear lines (also with --quiet) show crates spawned and looted, items picked up, abilities used,
-// each team's average bot gear rating and the AI commanders' modules.
+// each team's average bot gear rating and the AI commanders' modules. Alien lines show, per team, aliens killed
+// (raiders among them), nests cleared, the team alien level and perk cards, the AI commander's hunting parties and
+// raid defences, personal perk levels and ranks by line, and the Tyrant's kill time; the actions line counts the
+// actions bots used, by id.
 //
 //   node tools/sim.mjs [--seed 7] [--minutes 35] [--soldiers 5] [--skill 0.5] [--quiet] [--expect-end]
 //                      [--budget N] [--sandbox]   (match settings: gear budget, sandbox mode)
 
 import { Match } from '../shared/game/match.js';
+import { SYSTEMS } from '../shared/game/systems/index.js';
 import { loadoutRating } from '../shared/game/items.js';
+import { PERKS_BY_ID } from '../shared/game/personal-perks-data.js';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 ? Number(args[i + 1]) : def; };
@@ -17,9 +22,32 @@ const seed = opt('seed', 7), minutes = opt('minutes', 35), soldiers = opt('soldi
 const quiet = flag('quiet');
 const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox') };
 
-const m = new Match({ seed, soldiers, skill, settings, log: quiet ? () => {} : (s) => console.log(`  [match] ${s}`) });
+// Alien instrumentation: a probe system that watches alien kills (nests cleared, raiders, the Tyrant).
+const alien = { kills: [0, 0], raiders: [0, 0], nests: [{}, {}], tyrant: null, nestAlive: new Map() };
+const probe = (match) => ({
+  id: 'sim-probe',
+  onAlienKilled(a, killer, team) {
+    if (team !== 0 && team !== 1) return;
+    alien.kills[team]++;
+    if (!a.nest && !a.parent && a.type !== 'tyrant') alien.raiders[team]++;
+    if (a.type === 'tyrant') alien.tyrant = { team, time: match.time };
+    if (a.nest && alien.nestAlive.get(a.nest) !== false && match.aliens.nests().find((n) => n.id === a.nest)?.alive === false) {
+      alien.nestAlive.set(a.nest, false);
+      const kind = match.aliens.nests().find((n) => n.id === a.nest).kind;
+      alien.nests[team][kind] = (alien.nests[team][kind] || 0) + 1;
+    }
+  },
+  tick() {
+    if (match.tickCount % 20 || !match.aliens) return;
+    for (const n of match.aliens.nests()) if (n.alive) alien.nestAlive.set(n.id, true);
+  },
+});
+const m = new Match({ seed, soldiers, skill, settings, systems: [...SYSTEMS, probe], log: quiet ? () => {} : (s) => console.log(`  [match] ${s}`) });
 const counts = {};
-const client = m.addClient((msg) => { counts[msg.t] = (counts[msg.t] || 0) + 1; });
+const client = m.addClient((msg) => {
+  counts[msg.t] = (counts[msg.t] || 0) + 1;
+  if (msg.t === 'alert' && /raid/i.test(msg.m)) counts.raid = (counts.raid || 0) + 1;
+});
 client.player = { team: 0, id: -1 }; // a spectator: receives team-0 messages and snapshots
 
 // Gear instrumentation: wrap the inventory and abilities calls the bots make.
@@ -56,6 +84,24 @@ const modulesLine = () => m.teams.map((t) => {
   return `  AI modules team ${t.id}: ${mods.map((it) => `${it.base.split('.')[1]}:T${it.tier}`).join(' ') || '-'} (rating ${loadoutRating(mods)})`;
 }).join('\n');
 
+const alienLines = () => m.teams.map((t) => {
+  const id = t.id, ai = t.ai?.stats ?? {};
+  const cards = m.perks ? m.perks.owned(id).join(' ') || '-' : '-';
+  const soldiersOf = [...m.players.values()].filter((p) => p.team === id && p.role === 'soldier');
+  const lv = m.pperks ? soldiersOf.map((p) => m.pperks.level(p)) : [];
+  const ranks = {};
+  if (m.pperks) for (const p of soldiersOf) for (const pid of m.pperks.owned(p)) ranks[PERKS_BY_ID[pid].line] = (ranks[PERKS_BY_ID[pid].line] || 0) + 1;
+  return `  aliens team ${id}: killed ${alien.kills[id]} (raiders ${alien.raiders[id]}) | nests cleared ${fmt(alien.nests[id])} `
+    + `| alien level ${m.perks?.level(id) ?? '-'} | cards ${cards}\n`
+    + `  AI team ${id}: hunting parties ${fmt(ai.parties || {})} | raid defences ${ai.raids || 0}\n`
+    + `  pperks team ${id}: levels ${lv.join(' ') || '-'} (avg ${lv.length ? (lv.reduce((a, b) => a + b, 0) / lv.length).toFixed(1) : 0}) | ranks ${fmt(ranks)}`;
+}).join('\n') + `\n  tyrant: ${alien.tyrant ? `killed by team ${alien.tyrant.team} at ${Math.round(alien.tyrant.time)}s` : 'alive'} | raids ${counts.raid || 0} | threat ${m.threat ?? '-'}`;
+const actionsLine = () => {
+  const used = {};
+  for (const p of m.players.values()) for (const [id, n] of Object.entries(p.bot?.used ?? {})) used[id] = (used[id] || 0) + n;
+  return `  actions: ${fmt(used)}`;
+};
+
 const t0 = performance.now();
 let lastLog = 0, slowest = 0, slow = 0, lastCrate = 0;
 for (let i = 0; i < minutes * 60 * 20 && !m.over; i++) {
@@ -76,12 +122,15 @@ for (let i = 0; i < minutes * 60 * 20 && !m.over; i++) {
         + `order ${t.order?.kind || '-'} ${Object.entries(tally).map(([k, v]) => `${k}×${v}`).join(' ')}`);
     }
     console.log(gearLine());
+    console.log(alienLines());
   }
 }
 const wall = Math.round(performance.now() - t0);
 console.log(m.over ? `RESULT winner=team${m.over.winner} time=${Math.round(m.over.time)}s` : `RESULT no winner after ${minutes} min`);
 console.log(gearLine());
 console.log(modulesLine());
+console.log(alienLines());
+console.log(actionsLine());
 console.log(`perf: ${wall} ms wall, slowest tick ${slowest.toFixed(1)} ms, ticks over 30 ms: ${slow}`);
 if (!quiet) {
   console.log('messages to the spectator:', counts);
