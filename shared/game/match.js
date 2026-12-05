@@ -701,7 +701,8 @@ export class Match {
       if (!e.alive || e.team === team) continue;
       const dist = Math.max(0, Math.hypot(e.pos.x - at[0], e.pos.y - at[1], e.pos.z - at[2]) - (e.radius || 0));
       if (dist >= def.splash) continue;
-      this.damageEntity(e, def.dmg * (e.structure ? def.structMul : 1) * (1 - 0.5 * dist / def.splash), owner, weapon);
+      // weapon ?? source: a turret shell's blast carries its structure, so systems know whose it was.
+      this.damageEntity(e, def.dmg * (e.structure ? def.structMul : 1) * (1 - 0.5 * dist / def.splash), owner, weapon ?? source);
     }
   }
 

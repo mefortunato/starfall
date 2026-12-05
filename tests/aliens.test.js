@@ -253,3 +253,16 @@ test('a turret kill credits the turret\'s team in onAlienKilled', async () => {
   assert.equal(target.alive, false);
   assert.deepEqual(seen, [0]);
 });
+
+test('a turret shell\'s blast credits the turret\'s team in onAlienKilled', async () => {
+  const { Match } = await import('../shared/game/match.js');
+  const m = new Match({ seed: 7, soldiers: 0 });
+  const seen = [];
+  m.systems.push({ id: 'probe', onAlienKilled: (a, k, team) => { if (a === target) seen.push(team); } });
+  const base = m.teams[1].stronghold;
+  const target = m.aliens.spawn('skitter', base.x + 60, base.z);
+  const at = [target.pos.x, target.pos.y, target.pos.z];
+  for (let i = 0; i < 20 && target.alive; i++) m.blast(at, { dmg: 200, splash: 5, structMul: 1 }, { team: 1, source: base });
+  assert.equal(target.alive, false);
+  assert.deepEqual(seen, [1]);
+});
