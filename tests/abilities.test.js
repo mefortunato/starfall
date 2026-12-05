@@ -17,7 +17,7 @@ function setup({ base = null, tier = 1, traits = [], seed = 9 } = {}) {
   const m = new Match({ seed, soldiers: 1 });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
-  m.message(c, { t: 'join', name: 'Tester', race: 'terran', team: 0, role: 'soldier' });
+  m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier' });
   const p = c.player;
   run(m, MATCH.firstSpawnTime + 0.5);
   const [a, b] = m.map.bases;

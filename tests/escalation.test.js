@@ -33,7 +33,7 @@ test('welcome carries level and next', () => {
   const m = mk();
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
-  m.message(c, { t: 'join', name: 'A', race: 'terran', team: 0, role: 'soldier' });
+  m.message(c, { t: 'join', deploy: true, name: 'A', race: 'terran', team: 0, role: 'soldier' });
   const w = got.find((x) => x.t === 'welcome');
   assert.deepEqual(w.sys.escalation, { level: 1, next: 180 });
 });

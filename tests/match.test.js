@@ -50,7 +50,7 @@ test('a human can join, spawn and receive snapshots', () => {
   const m = new Match({ seed: 9, soldiers: 2 });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
-  m.message(c, { t: 'join', name: 'Tester', race: 'terran', team: 1, role: 'soldier' });
+  m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 1, role: 'soldier' });
   run(m, MATCH.firstSpawnTime + 1);
   assert.ok(got.some((g) => g.t === 'welcome'));
   assert.ok(got.some((g) => g.t === 'spawn' && g.id === c.player.id));
@@ -73,7 +73,7 @@ test('system hooks: tick, spawn, messages, data, damage, finish', () => {
   const m = new Match({ seed: 4, soldiers: 1, systems: [...SYSTEMS, probe], onEnd: (o) => { ended = o; } });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
-  m.message(c, { t: 'join', name: 'P', team: 0, role: 'soldier' });
+  m.message(c, { t: 'join', deploy: true, name: 'P', team: 0, role: 'soldier' });
   assert.deepEqual(got.find((g) => g.t === 'welcome').sys.probe, { hello: 1 });
   m.message(c, { t: 'probe', v: 7 });
   assert.equal(seen.msg, 7);
@@ -102,7 +102,7 @@ test('match settings default and merge', () => {
 function hookMatch(probe, seed = 5, soldiers = 1) {
   const m = new Match({ seed, soldiers, systems: [() => ({ id: 'probe', ...probe })] });
   const c = m.addClient(() => {});
-  m.message(c, { t: 'join', name: 'Cmd', team: 0, role: 'commander' });
+  m.message(c, { t: 'join', deploy: true, name: 'Cmd', team: 0, role: 'commander' });
   return { m, c };
 }
 // First valid spot for `type` near team 0's base.
@@ -456,7 +456,7 @@ test('a structure placed on a soldier pushes their whole body out, and the clien
   const m = new Match({ seed: 7, soldiers: 0 });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
-  m.message(c, { t: 'join', name: 'T', race: 'graven', team: 0, role: 'soldier' });
+  m.message(c, { t: 'join', deploy: true, name: 'T', race: 'graven', team: 0, role: 'soldier' });
   for (let i = 0; i < 80; i++) m.tick(0.05);
   const p = [...m.players.values()].find((q) => !q.bot);
   assert.ok(p.alive);
@@ -493,4 +493,30 @@ test('hook respawnDelay changes how long a dead soldier waits (at least 1 s)', (
   assert.equal(delayOf((s) => s - 2)[0], MATCH.respawnTime - 2);
   assert.equal(delayOf((s) => s - 100)[0], 1, 'never below one second');
   assert.equal(delayOf((s) => s - 2)[1], MATCH.respawnTime - 2);
+});
+
+test('people deploy when they choose (not before the respawn wait); bots deploy at once', () => {
+  const m = new Match({ seed: 7, soldiers: 1 });
+  const c = m.addClient(() => {});
+  m.message(c, { t: 'join', name: 'T', race: 'terran', team: 0, role: 'soldier' });
+  const p = c.player;
+  for (let i = 0; i < (MATCH.firstSpawnTime + 5) * 20; i++) m.tick(0.05);
+  assert.equal(p.alive, false, 'no auto-deploy for people');
+  assert.ok([...m.players.values()].some((q) => q.bot && q.alive), 'bots deploy by themselves');
+  m.message(c, { t: 'deploy' });
+  m.tick(0.05);
+  assert.equal(p.alive, true);
+  // Queued early: deploys only once the wait is over.
+  m.kill(p, null, null, true);
+  m.message(c, { t: 'deploy' });
+  m.tick(0.05);
+  assert.equal(p.alive, false);
+  for (let i = 0; i < (MATCH.respawnTime + 0.5) * 20; i++) m.tick(0.05);
+  assert.equal(p.alive, true);
+  // Cancelling a queued deploy.
+  m.kill(p, null, null, true);
+  m.message(c, { t: 'deploy' });
+  m.message(c, { t: 'deploy', on: false });
+  for (let i = 0; i < (MATCH.respawnTime + 1) * 20; i++) m.tick(0.05);
+  assert.equal(p.alive, false);
 });

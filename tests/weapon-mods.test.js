@@ -21,7 +21,7 @@ function scene({ gear = [], foes = 1, friends = 0, gap = 10, weapon = 'carbine' 
   const m = new Match({ seed: 9, soldiers: 4, systems: SYSTEMS });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
-  m.message(c, { t: 'join', name: 'Tester', race: 'terran', team: 0, role: 'soldier' });
+  m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier' });
   const p = c.player;
   tick(m, MATCH.firstSpawnTime * 20 + 10);
   const flat = (x0, z0) => [0, 6, 12, 18, 24, 30, 36].every((d) => Math.abs(m.terrain.heightAt(x0 + d, z0) - m.terrain.heightAt(x0, z0)) < 0.15);

@@ -76,7 +76,8 @@ wells, rings the base with turrets, walls and pylons, uses powers, and switches 
 
 **Soldier:** WASD move · Shift sprint · Space jump · mouse aim, LMB fire · R reload · 1–4 or wheel weapons ·
 G grenade · V third person · Tab scores · Enter chat (T team chat). While dead, pick a loadout and a spawn point, or
-take the empty commander seat.
+take the empty commander seat; press **Deploy** (or Space) when you're ready. You can deploy once the respawn wait is
+over, and pressing it earlier queues the deploy.
 
 **Gear:** I opens your gear (equipment, pack, commander modules): click to equip or unequip, drag between slots,
 right-click to drop. Soldier gear can only be changed near a spawn point or while dead. F picks up the item shown next

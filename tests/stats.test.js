@@ -178,7 +178,7 @@ test('refreshStats sends stats to the client only when they change', () => {
   const m = new Match({ seed: 9, soldiers: 1, systems: [statProbe(mods)] });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
-  m.message(c, { t: 'join', name: 'P', team: 0, role: 'soldier' });
+  m.message(c, { t: 'join', deploy: true, name: 'P', team: 0, role: 'soldier' });
   const p = c.player;
   const sent = () => got.filter((g) => g.t === 'stats');
   run(m, MATCH.firstSpawnTime + 1);

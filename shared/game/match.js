@@ -169,6 +169,7 @@ export class Match {
       case 'reload': if (p.alive) startReload(p.arsenal, this.time); break;
       case 'sel': if (p.alive && WEAPONS[msg.w]) selectWeapon(p.arsenal, msg.w); break;
       case 'loadout': this.onLoadout(p, msg); break;
+      case 'deploy': if (!p.alive && p.role === 'soldier') p.deployReady = msg.on !== false; break;
       case 'build': this.onBuild(p, msg); break;
       case 'order': this.onOrder(p, msg); break;
       case 'demolish': this.onDemolish(p, msg); break;
@@ -208,6 +209,7 @@ export class Match {
     client.send(this.welcome(p));
     this.broadcast({ t: 'sys', m: `${name} joined ${TEAMS[team].name}${wantsCommand ? ' as commander' : ''}.` });
     this.sendTeam(team);
+    if (msg.deploy === true) p.deployReady = true; // deploy as soon as allowed (tests, tools)
     this.hook('onJoin', p, msg);
     this.log(`+ ${name} (${race}) → ${TEAMS[team].short} ${p.role}`);
     return p;
@@ -312,6 +314,7 @@ export class Match {
   spawn(p) {
     const points = this.spawnPoints(p.team);
     if (!points.length) return;
+    p.deployReady = false;
     let at = points.find((s) => s.id === p.spawnAt) || this.teams[p.team].stronghold;
     if (p.bot) at = p.bot.pickSpawn(points) || at;
     if (!at || at.hp <= 0) at = points[0];
@@ -992,7 +995,8 @@ export class Match {
     for (const p of [...this.players.values()]) {
       if (p.role !== 'soldier') continue;
       if (!p.alive) {
-        if (this.time >= p.respawnAt) this.spawn(p);
+        // Bots deploy as soon as they may; people when they say so (time to pick a loadout and spawn point).
+        if (this.time >= p.respawnAt && (p.bot || p.deployReady)) this.spawn(p);
         continue;
       }
       p.credits = Math.min(MATCH.maxCredits, p.credits + MATCH.creditsPerSecond * dt);
@@ -1037,7 +1041,7 @@ export class Match {
       if (!p) continue;
       const snap = {
         t: 'snap', time: r2(this.time), ps, st, aims, flux: flux[p.team],
-        me: [Math.ceil(p.hp), Math.floor(p.credits), p.alive ? -1 : Math.max(0, r2(p.respawnAt - this.time))],
+        me: [Math.ceil(p.hp), Math.floor(p.credits), p.alive ? -1 : Math.max(0, r2(p.respawnAt - this.time)), p.deployReady ? 1 : 0],
       };
       const sys = this.systemData('snapshot', p);
       if (sys) snap.sys = sys;

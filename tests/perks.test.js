@@ -19,7 +19,7 @@ function setup({ commanders = [], seed = 5 } = {}) {
   for (const team of commanders) {
     const got = [];
     const c = m.addClient((msg) => got.push(msg));
-    m.message(c, { t: 'join', name: `Cmd${team}`, team, role: 'commander' });
+    m.message(c, { t: 'join', deploy: true, name: `Cmd${team}`, team, role: 'commander' });
     people[team] = { c, p: c.player, got };
   }
   return { m, people };

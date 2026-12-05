@@ -77,6 +77,8 @@ try {
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await page.waitForTimeout(4000);
+    await page.screenshot({ path: path.join(out, 'deploy-sheet.png') }); // people choose when to deploy
+    await page.keyboard.press('Space');
     await fastForward(page, 60);
     await page.waitForTimeout(1500);
   });
@@ -118,6 +120,8 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto' });
     await page.goto(`${base}/?online`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(1500);
+    await page.keyboard.press('Space');
     await page.waitForTimeout(5000);
   });
 

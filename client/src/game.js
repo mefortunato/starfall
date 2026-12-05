@@ -316,10 +316,11 @@ export class Game {
   onSnap(msg) {
     this.time = msg.time;
     this.flux = msg.flux;
-    const [hp, credits, respawn] = msg.me;
+    const [hp, credits, respawn, deploy] = msg.me;
     this.hp = hp;
     this.credits = credits;
     this.respawnIn = respawn;
+    this.deployQueued = deploy === 1;
     const now = performance.now();
     for (const [id, x, y, z, r, pi, a, , w] of msg.ps) {
       if (id === this.myId) continue;

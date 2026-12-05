@@ -16,7 +16,7 @@ function setup({ nests = [], teams = [0], threat } = {}) {
   const got = [];
   const players = teams.map((team) => {
     const c = m.addClient((msg) => got.push(msg));
-    m.message(c, { t: 'join', name: `T${team}`, race: 'terran', team, role: 'soldier' });
+    m.message(c, { t: 'join', deploy: true, name: `T${team}`, race: 'terran', team, role: 'soldier' });
     return c.player;
   });
   run(m, MATCH.firstSpawnTime + 0.5);

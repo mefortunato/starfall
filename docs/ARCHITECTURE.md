@@ -112,6 +112,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | order | kind, x, z, sid | Commander: team order (attack/defend/move/clear) |
 | power | kind, x, z | Commander: use a power |
 | role | role | Take or leave the commander seat |
+| deploy | on (default true) | Dead soldier: deploy as soon as the respawn wait allows (`on: false` cancels). People never auto-deploy; `join` may carry `deploy: true` (tests, tools). |
 | chat | m, team | Chat |
 | ping | c | Latency probe |
 

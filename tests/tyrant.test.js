@@ -18,7 +18,7 @@ function setup({ threat = 1, offsets = [[6, 0]] } = {}) {
   const got = [];
   const players = offsets.map((_, i) => {
     const c = m.addClient((msg) => got.push(msg));
-    m.message(c, { t: 'join', name: `P${i}`, race: 'terran', team: i % 2, role: 'soldier' });
+    m.message(c, { t: 'join', deploy: true, name: `P${i}`, race: 'terran', team: i % 2, role: 'soldier' });
     return c.player;
   });
   run(m, MATCH.firstSpawnTime + 0.5);

@@ -34,9 +34,32 @@ export class Hud {
     this.minimap.onmousedown = (e) => this.onMinimap(e);
     $('vignette').style.opacity = 0;
     this.hurtT = 0;
+    // Deploy button on the respawn sheet (people choose when to go back in; bots deploy at once).
+    this.deployBtn = $('deploy-btn') || el('button', 'deploy-btn');
+    this.deployBtn.id = 'deploy-btn';
+    this.deployBtn.type = 'button';
+    $('respawn').insertBefore(this.deployBtn, $('respawn-body'));
+    this.deployBtn.onclick = () => this.toggleDeploy();
+    this.onDeployKey = (e) => {
+      if (e.code !== 'Space' || this.g.mode !== 'dead' || e.repeat) return;
+      const t = document.activeElement?.tagName;
+      if (t === 'INPUT' || t === 'TEXTAREA') return;
+      e.preventDefault();
+      this.toggleDeploy();
+    };
+    addEventListener('keydown', this.onDeployKey);
+  }
+
+  /** Queue (or cancel) deploying: the match spawns us once the respawn wait is over. */
+  toggleDeploy() {
+    const on = !this.g.deployQueued;
+    this.g.deployQueued = on; // optimistic; the next snapshot confirms
+    this.g.net.send({ t: 'deploy', on });
+    sfx.ui();
   }
 
   dispose() {
+    removeEventListener('keydown', this.onDeployKey);
     this.root.hidden = true;
     $('respawn').hidden = true;
     $('endscreen').hidden = true;
@@ -219,7 +242,13 @@ export class Hud {
     const tech = g.tech;
     const points = g.spawnPoints();
     const key = [...tech].join() + points.map((s) => s.data.id).join() + JSON.stringify(this.loadout) + this.spawnAt + Math.floor(g.credits / 10) + (g.teamInfo[g.team]?.commander ?? 'ai');
-    $('respawn-timer').textContent = g.respawnIn > 0 ? `Redeploying in ${Math.ceil(g.respawnIn)} s` : 'Redeploying…';
+    const wait = Math.ceil(g.respawnIn);
+    $('respawn-timer').textContent = g.respawnIn > 0 ? `You can deploy in ${wait} s` : 'Ready to deploy';
+    this.deployBtn.classList.toggle('queued', !!g.deployQueued);
+    this.deployBtn.classList.toggle('ready', g.respawnIn <= 0);
+    this.deployBtn.textContent = g.deployQueued
+      ? (g.respawnIn > 0 ? `Deploying in ${wait} s · Space to cancel` : 'Deploying…')
+      : (g.respawnIn > 0 ? `Deploy when ready (Space) · ${wait} s` : 'Deploy (Space)');
     if (key === this.respawnKey) return;
     this.respawnKey = key;
 
