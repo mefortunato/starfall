@@ -23,4 +23,6 @@ import inventory from './inventory.js';
 import aliens from './aliens.js';
 import escalation from './escalation.js';
 
-export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation];
+import perks from './perks.js';
+
+export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks];
