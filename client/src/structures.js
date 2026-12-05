@@ -28,7 +28,7 @@ const AUREX = {
     b.block(AM.gold, 20.6, 0.4, 20.6, 0, 11.6, 0);
     b.box(AM.cyan, 20.5, 0.3, 20.5, 0, 6, 0);
     b.block(AM.cyan, 7, 4.5, 0.4, 0, 0, 10.1);
-    b.glow(CYAN, 6, 0, 2.5, 10.6);
+    b.glow(CYAN, 2.5, 0, 2.5, 10.6);
     let y = 12;
     for (const [r, h] of [[5.5, 8], [4.6, 6], [3.6, 3]]) {
       b.cyl(AM.glass, r * 0.95, r, h, 6, 0, y, 0, Math.PI / 6);

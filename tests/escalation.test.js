@@ -8,7 +8,7 @@ import { SYSTEMS } from '../shared/game/systems/index.js';
 import { ESCALATION as E } from '../shared/game/escalation-data.js';
 
 const run = (m, seconds) => { for (let i = 0; i < Math.round(seconds * 20) && !m.over; i++) m.tick(0.05); };
-const mk = (settings = {}) => new Match({ seed: 4, soldiers: 0, settings });
+const mk = (settings = {}) => new Match({ seed: 6, soldiers: 0, settings });
 const threatAfter = (m, s) => { run(m, s); return m.threat; };
 
 test('threat steps every 3 min (2 high, 4 low) up to 8 and is announced', () => {

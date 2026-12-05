@@ -18,7 +18,7 @@ export const M = {
   paving: mat('#c2c8d3', { roughness: 0.75 }),
   leaf: mat('#3fb8a0', { roughness: 0.75 }),
   window: glowMat('#bfefff', 0.9),
-  cyan: glowMat('#38e1ff', 2.2),
+  cyan: glowMat('#38e1ff', 0.85), // was 2.2: white-out of the Spire doorway under ACES (V.2c)
   goldGlow: glowMat('#ffcf5a', 1.8),
   blink: glowMat('#ff3b3b', 3),
   water: new THREE.MeshStandardMaterial({ color: '#4fd6ff', emissive: '#0a5a7a', transparent: true, opacity: 0.75, roughness: 0.05, metalness: 0.3 }),

@@ -31,7 +31,28 @@ export const smoothstep = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 
-export const BIOMES = ['Rust Wastes', 'Verdigris Flats', 'Shardspine Highlands'];
+export const BIOMES = ['Dry Steppe', 'Green Meadows', 'Rolling Foothills'];
+
+/** Ground colours (sRGB 0..1, art-direction palette). */
+export const GRASSLAND_PALETTE = Object.freeze({
+  grassDeep: [0.31, 0.48, 0.23],   // #4f7a3a
+  grassLight: [0.44, 0.60, 0.29],  // #6f9a4a
+  dryGrass: [0.62, 0.62, 0.31],    // #a8a050 muted
+  hillOlive: [0.38, 0.5, 0.26],
+  dirt: [0.54, 0.42, 0.29],        // #8a6a4a
+  rock: [0.55, 0.54, 0.52],        // #8d8a84
+  rockHeight: 26,                  // hill crests above this lean to rock
+});
+
+/** Height shaping of the grassland world (metres). Data, so a balance pass doesn't touch the logic. */
+export const GRASSLAND = Object.freeze({
+  baseLevel: 8,      // mean ground height; keeps the lowest ground above the sea
+  rollAmp: 10,       // amplitude of the shared rolling base
+  moundAmp: 4,       // meadow mounds
+  swellAmp: 1.8,     // steppe swells
+  hillAmp: 24,       // foothill height
+  hillSoftCap: 18,   // arena: hills above this are compressed
+});
 
 export class Terrain {
   /**
@@ -127,7 +148,8 @@ export class Terrain {
   wildHeightAt(x, z) {
     let h = this.baseHeightAt(x, z);
     if (!this.arena) return h;
-    if (h > 10) h = 10 + (h - 10) * 0.3; // tame the peaks: hills to fight over, not walls
+    // Soft-compress the tallest hills so they stay places to fight over, not walls.
+    if (h > GRASSLAND.hillSoftCap) h = GRASSLAND.hillSoftCap + (h - GRASSLAND.hillSoftCap) * 0.5;
     const d = Math.hypot(x, z), R = this.arena.radius;
     if (d > R - 90) {
       const k = smoothstep(R - 90, R + 10, d);
@@ -136,31 +158,31 @@ export class Terrain {
     return h;
   }
 
-  /** Wild terrain height, before cities flatten it. */
+  /**
+   * Wild terrain height, before cities flatten it: rolling grassland. Every biome is gentle
+   * (no stepped mesas, sharp dunes or ridged peaks), so slopes are mostly walkable, and the
+   * lowest ground stays above the sea (ponds are drawn by the client, not read by any rule).
+   */
   baseHeightAt(x, z) {
     const w = this.weights(x, z);
+    const G = GRASSLAND;
 
     // Rolling base shared by every biome.
-    let h = this.fbm(this.nBase, x * 0.0035, z * 0.0035, 4) * 14 + 2;
+    let h = this.fbm(this.nBase, x * 0.0035, z * 0.0035, 4) * G.rollAmp + G.baseLevel;
 
-    // Verdigris Flats: stepped mesas.
-    if (w.plains > 0) {
-      const m = this.fbm(this.nMesa, x * 0.006, z * 0.006, 3);
-      const mesa = smoothstep(0.22, 0.3, m) * 10 + smoothstep(0.45, 0.5, m) * 8;
-      h += mesa * w.plains;
-    }
+    // Meadows: soft mounds and swales.
+    if (w.plains > 0) h += this.fbm(this.nMesa, x * 0.006, z * 0.006, 3) * G.moundAmp * w.plains;
 
-    // Rust Wastes: wind-carved dunes with sharp crests.
+    // Dry steppe: long, low swells.
     if (w.wastes > 0) {
       const warp = this.nDetail(x * 0.008, z * 0.008) * 6;
-      const crest = 1 - Math.abs(Math.sin(x * 0.045 + z * 0.02 + warp));
-      h += (crest * crest * 5 - 2) * w.wastes;
+      h += Math.sin(x * 0.02 + z * 0.01 + warp) * G.swellAmp * w.wastes;
     }
 
-    // Shardspine Highlands: ridged mountains.
+    // Foothills: broad rounded hills.
     if (w.high > 0) {
-      const r = 1 - Math.abs(this.fbm(this.nRidge, x * 0.0025, z * 0.0025, 5));
-      h += r * r * r * r * 90 * w.high;
+      const r = 1 - Math.abs(this.fbm(this.nRidge, x * 0.0025, z * 0.0025, 4));
+      h += r * r * r * G.hillAmp * w.high;
     }
 
     return h;
@@ -168,31 +190,26 @@ export class Terrain {
 
   /**
    * Surface color for a vertex (client only, but deterministic too).
-   * slope is 0 for flat ground and grows towards 1 for cliffs.
+   * Grass layer only (plus city ground); slope is kept for callers and future biomes.
    */
   colorAt(x, z, h, slope, out) {
     const w = this.weights(x, z);
     const tint = this.nTint(x * 0.02, z * 0.02) * 0.5 + 0.5;
+    const patch = this.nTint(x * 0.09 + 40, z * 0.09) * 0.5 + 0.5;
+    const P = GRASSLAND_PALETTE;
 
-    // Rust Wastes: orange sand, darker in the troughs.
-    const sr = 0.55 + tint * 0.25, sg = 0.27 + tint * 0.12, sb = 0.14 + tint * 0.05;
-    // Verdigris Flats: teal moss blending into violet lichen.
-    const pr = 0.16 + tint * 0.22, pg = 0.45 - tint * 0.17, pb = 0.4 + tint * 0.12;
-    // Shardspine Highlands: dark rock, frosted cyan on the peaks.
-    const frost = smoothstep(40, 60, h);
-    const hr = 0.22 + frost * 0.55, hg = 0.21 + frost * 0.62, hb = 0.27 + frost * 0.66;
+    // Meadow grass runs from deep to light green with the large tint noise; steppe is dry grass;
+    // foothills are olive. All muted so faction colours pop.
+    const mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+    const meadow = mix3(P.grassDeep, P.grassLight, tint * 0.8 + patch * 0.2);
+    const steppe = mix3(P.dryGrass, P.grassLight, patch * 0.5);
+    const hills = mix3(P.grassDeep, P.hillOlive, tint);
+    let r = steppe[0] * w.wastes + meadow[0] * w.plains + hills[0] * w.high;
+    let g = steppe[1] * w.wastes + meadow[1] * w.plains + hills[1] * w.high;
+    let b = steppe[2] * w.wastes + meadow[2] * w.plains + hills[2] * w.high;
 
-    let r = sr * w.wastes + pr * w.plains + hr * w.high;
-    let g = sg * w.wastes + pg * w.plains + hg * w.high;
-    let b = sb * w.wastes + pb * w.plains + hb * w.high;
-
-    // Cliffs show bare purple-grey rock.
-    const rock = smoothstep(0.45, 0.75, slope) * (1 - frost * 0.6);
-    r += (0.3 - r) * rock; g += (0.26 - g) * rock; b += (0.32 - b) * rock;
-
-    // Dark shore and seabed near/under the acid sea.
-    const shore = smoothstep(SEA_LEVEL + 1.5, SEA_LEVEL - 0.5, h);
-    r += (0.12 - r) * shore; g += (0.2 - g) * shore; b += (0.19 - b) * shore;
+    // Steep ground, dirt and rock are blended per pixel by the client's terrain shader
+    // (slope and height with a detail normal); vertex colour is the grass layer only.
 
     // City ground: pale poured stone for Aurex, packed ash-dirt for the Unbound.
     const ci = this.cityInfluence(x, z);
@@ -201,7 +218,7 @@ export class Terrain {
       const d = Math.hypot(x - c.x, z - c.z);
       const k = 1 - smoothstep(c.radius - 6, c.radius + 30, d);
       const [cr, cg, cb] = c.faction === 'aurex'
-        ? [0.5 + tint * 0.06, 0.52 + tint * 0.06, 0.58 + tint * 0.06]
+        ? [0.6 + tint * 0.06, 0.58 + tint * 0.06, 0.54 + tint * 0.06]
         : [0.3 + tint * 0.12, 0.22 + tint * 0.08, 0.18 + tint * 0.05];
       r += (cr - r) * k; g += (cg - g) * k; b += (cb - b) * k;
     }
