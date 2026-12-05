@@ -17,4 +17,13 @@ export const WEAPON_MODS = {
   maxSelfReduction: 0.9,
   // Weapons whose explosions count as "your own explosives" for selfExplosiveDmg.
   explosiveWeapons: ['grenade', 'launcher'],
+  // How gear changes the weapon specials of the action system (actions.js, systems/weapon-mods.js specialPlan):
+  specials: {
+    burstExtraRolls: 1,        // Burst Converter: Burst Volley rolls one more time
+    overchargeCrit: 0.5,       // Overcharge: Aimed Shot crit chance += effect value x this (0.6 -> +0.3)
+    headshotCrit: 0.5,         // headshot trait: every weapon special's crit chance += effect value x this
+    pierce: { range: 14, lateral: 1.6, dmgMul: 0.7 }, // Piercing Coil: one more enemy within `range` m behind the target
+                               // and `lateral` m of the line, hit with the same rolls at x dmgMul damage
+    clusterMul: { 'launcher.demolition': 2 }, // Cluster Warhead: bomblet count multiplier for these actions
+  },
 };

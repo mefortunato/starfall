@@ -136,3 +136,10 @@ Wire:
 Uses only the messages above plus `me[4]`/`me[5]`. Key bindings (DESIGN §16.1): action slots `1`–`9`, `R`, `F`, `V`,
 `B`, `G`; layout `{ [key]: actionId | itemUid | null }` saved in localStorage per player and soldier style; drag from an
 action list (from `actions` message) onto slots; a key-binding screen remaps every key.
+
+### C.2 as built
+
+- Error codes from `match.actions.use`: `over dead unknown unavailable casting gcd cooldown no_target bad_target range los ammo reloading charge no_reload bad_ground need_heal`; an effect may return its own text (e.g. abilities.js "No room to blink"). The `action` message answers failures with `{ t: 'err', m, id, code }`.
+- Handler ctx: `{ p, id, rec, t (resolved target), target / targetId (id), ground, weapon, fx, plan }`; handlers run once, when a cast completes. A handler returns an error string or nothing (`{ ammo: n }` overrides ammo spent). Cooldown and GCD start only on success; a broken cast costs nothing.
+- `match.actions` also has `cancel(p)`, `provide(fn)` (fn(p) → ids owned), `applyStatus(p, id)` / `hasStatus(p, id)`; a reduce hook `actionCooldown(seconds, p, id)` lets systems reshape cooldowns. Record extensions: `kinds`, `targetOptional`, `params`, `requires.carry`.
+- Items grant actions with an `action` field on the base (`implant.adrenal` gives `gear.adrenal_surge`, `implant.mender` gives `gear.field_patch`, `armor.graven` gives `gear.shockwave`).

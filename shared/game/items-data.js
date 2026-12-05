@@ -231,7 +231,8 @@ export const TRAIT_LIST = [
  *   penaltyExemptRace? (race id the penalty does not apply to), effects? (effect id → value),
  *   drawback? (text), fits? (weapon id, mods), program? / utility? (ability parameters;
  *   keys listed in `scale` grow with tier strength, `cooldown` shrinks with it),
- *   module? (module key → value, upside), weight? (roll weight, default 1), desc.
+ *   module? (module key → value, upside), weight? (roll weight, default 1), desc,
+ *   action? (id of a gear action in actions-data.js that wearing the item grants, e.g. 'gear.adrenal_surge').
  */
 export const BASE_LIST = [
   // ---- Armor ----
@@ -245,7 +246,7 @@ export const BASE_LIST = [
     stats: { maxHp: 10 }, effects: { extraCharges: 1 }, desc: 'Webbing with room for one more charge.' },
   { id: 'armor.graven', name: 'Graven Bulwark', kind: 'armor', faction: null, families: ['bulwark', 'assault', 'breach'],
     stats: { maxHp: 40 }, penalty: { speed: 0.88 }, penaltyExemptRace: 'graven',
-    drawback: '-12% move speed for races other than Graven', desc: 'Exo-frame armor built for Graven shoulders.' },
+    action: 'gear.shockwave', drawback: '-12% move speed for races other than Graven', desc: 'Exo-frame armor built for Graven shoulders; grants Shockwave.' },
   { id: 'armor.kestrel', name: 'Kestrel Shroud', kind: 'armor', faction: null, families: ['mobility', 'precision', 'hunter'],
     stats: { speed: 1.1, jump: 1.15 }, penalty: { maxHp: -15 }, drawback: '-15 hp', desc: 'A featherweight flight shroud.' },
   { id: 'armor.lumen', name: 'Lumen Mantle', kind: 'armor', faction: null, families: ['support', 'mobility', 'field'],
@@ -259,7 +260,7 @@ export const BASE_LIST = [
   { id: 'implant.optic', name: 'Steady Optic', kind: 'implant', faction: 'aurex', families: ['precision', 'bulwark', 'hunter'],
     effects: { steadySpread: 0.3 }, desc: 'Stabilising eye implant.' },
   { id: 'implant.adrenal', name: 'Adrenal Gland', kind: 'implant', faction: 'unbound', families: ['assault', 'support', 'mobility'],
-    effects: { killHeal: 25 }, desc: 'Floods the body after a kill.' },
+    effects: { killHeal: 25 }, action: 'gear.adrenal_surge', desc: 'Floods the body after a kill; grants Adrenal Surge.' },
   { id: 'implant.hunter', name: "Hunter's Sense", kind: 'implant', faction: null, families: ['hunter', 'precision', 'mobility'],
     effects: { alienSight: 40, alienDmg: 0.2 }, desc: 'Tuned to Vey biosignatures.' },
   { id: 'implant.anchor', name: 'Field Anchor', kind: 'implant', faction: 'aurex', families: ['field', 'bulwark', 'support'],
@@ -269,7 +270,7 @@ export const BASE_LIST = [
   { id: 'implant.scavenger', name: 'Scavenger Chip', kind: 'implant', faction: 'unbound', families: ['hunter', 'mobility', 'field'],
     effects: { pickupRadius: 6, lootChance: 0.15 }, desc: 'Magnetic pickup coil and salvage sense.' },
   { id: 'implant.mender', name: 'Mender Link', kind: 'implant', faction: 'aurex', families: ['support', 'bulwark', 'field'],
-    effects: { healerReturn: 0.2 }, desc: 'Shares the Nano Mender feedback loop.' },
+    effects: { healerReturn: 0.2 }, action: 'gear.field_patch', desc: 'Shares the Nano Mender feedback loop; grants Field Patch.' },
   { id: 'implant.overclock', name: 'Overclock Core', kind: 'implant', faction: 'unbound', families: ['assault', 'breach', 'mobility'],
     stats: { fireRate: 1.12 }, penalty: { maxHp: -15 }, drawback: '-15 hp', desc: 'Runs the nervous system hot.' },
   { id: 'implant.laststand', name: 'Last Stand', kind: 'implant', faction: null, families: ['bulwark', 'assault', 'hunter'],
