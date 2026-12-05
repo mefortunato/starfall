@@ -1,10 +1,5 @@
 # Roadmap
 
-> **Waiting for the usage window (5-hour at 88% on 2026-12-04 ~22:00 UTC; resumes after 00:50 UTC on 2026-12-05).**
-> Nothing in flight. Next: P1.4b (weapon mods) and V.2 on Sonnet, then P1.9 (bots and AI commander use gear, Opus),
-> P1.10 (balance), then the Phase 1 gate and PR. Usage rules: no new sub-agents at >= 85% five-hour; pause at >= 93%
-> five-hour or >= 95% weekly.
-
 How the mechanics in `docs/DESIGN.md` get built, step by step, and how the work splits into packages that
 sub-agents can take in parallel (`docs/AGENTS.md` says how to run them). Update the **Status** column in the same
 PR that changes it.
