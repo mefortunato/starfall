@@ -620,18 +620,26 @@ export class Match {
 
   updateProjectiles(dt) {
     for (const pr of this.projectiles.values()) {
+      if (pr.stuck) {
+        // A system froze it (sticky grenade): it only waits for its fuse; the system may move pr.pos.
+        if (this.time - pr.born >= pr.fuse) this.explode(pr, [...pr.pos]);
+        continue;
+      }
       const a = [...pr.pos];
       const ground = stepProjectile(pr, dt, (x, z) => this.terrain.heightAt(x, z));
       const b = pr.pos;
       const seg = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
       const len = Math.hypot(...seg);
-      let hitAt = null;
+      let hitAt = null, hit = null;
       if (len > 1e-6) {
         const d = seg.map((v) => v / len);
-        const hit = this.trace(a, d, len, pr.team, pr.owner);
-        if (hit.player || hit.structure || hit.entity) hitAt = hit.end;
+        hit = this.trace(a, d, len, pr.team, pr.owner);
+        if (hit.player || hit.structure || hit.entity) hitAt = hit.end; else hit = null;
       }
-      if (!hitAt && ground && pr.kind !== 'grenade') hitAt = [b[0], this.terrain.heightAt(b[0], b[2]) + 0.1, b[2]];
+      // Impact (soldier, structure, entity or ground, also where a grenade would bounce): a system may absorb it.
+      const point = hitAt ?? (ground ? [b[0], this.terrain.heightAt(b[0], b[2]) + 0.1, b[2]] : null);
+      if (point && this.reduce('projectileImpact', false, pr, point, hit)) continue;
+      if (!hitAt && ground && pr.kind !== 'grenade') hitAt = point;
       if (!hitAt && this.time - pr.born >= pr.fuse) hitAt = [...b];
       if (hitAt) this.explode(pr, hitAt);
     }
@@ -640,12 +648,14 @@ export class Match {
   explode(pr, at) {
     this.projectiles.delete(pr.id);
     this.broadcast({ t: 'boom', id: pr.id, kind: pr.kind, pos: at.map(r2) });
+    const owner = this.players.get(pr.owner) || null;
     this.blast(at, PROJECTILES[pr.kind], {
       team: pr.team,
-      owner: this.players.get(pr.owner) || null,
+      owner,
       source: pr.source ? this.structures.get(pr.source) || null : null,
       weapon: pr.kind === 'shell' ? null : pr.kind === 'grenade' ? 'grenade' : 'launcher',
     });
+    this.hook('onExplode', pr, at, owner);
   }
 
   /**

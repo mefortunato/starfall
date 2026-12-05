@@ -358,7 +358,7 @@ test('blast credits kills to its owner and weapon', () => {
 function duel(probe, gap = 10, soldiers = 1) {
   const { m } = hookMatch(probe, 5, soldiers);
   const [shooter, target] = [1, 0].map((team) => [...m.players.values()].find((p) => p.team === team && p.role === 'soldier'));
-  for (const q of [shooter, target]) { m.spawn(q); q.spawnedAt = -99; }
+  for (const q of [shooter, target]) { m.spawn(q); q.spawnedAt = -99; q.bot = null; } // stand still
   // A flat stretch of ground along +x (inside the map, away from structures).
   const flat = (x0, z0) => [0, 4, 8, 12, 16, 20].every((d) => Math.abs(m.terrain.heightAt(x0 + d, z0) - m.terrain.heightAt(x0, z0)) < 0.15);
   let x0 = 0, z0 = 0;
@@ -416,4 +416,34 @@ test('hook onHeal reports the hp a mender beam restored', () => {
   assert.deepEqual(heals[0].slice(0, 2), [healer.id, hurt.id]);
   assert.ok(Math.abs(heals[0][2] - 2) < 1e-9, 'the actual hp restored, not the nominal heal');
   assert.equal(hurt.hp, hurt.maxHp);
+});
+
+test('hooks projectileImpact and onExplode: a system can absorb an impact, freeze a projectile, and see it explode', () => {
+  const calls = [];
+  let absorb = true;
+  const { m, shooter, target } = duel({
+    projectileImpact(taken, pr, at, hit) { calls.push(['impact', pr.kind, !!hit?.player]); if (absorb) { pr.stuck = true; pr.vel = [0, 0, 0]; return true; } return taken; },
+    onExplode(pr, at, owner) { calls.push(['explode', pr.kind, owner?.id]); },
+  }, 8);
+  target.hp = target.maxHp = 500;
+  // A grenade thrown straight at the target hits it: absorbed, it stays, then blows on its fuse.
+  const o = [shooter.pos.x + 1, target.pos.y + 1.6, shooter.pos.z];
+  m.launch('grenade', [...o], [24, 3, 0], shooter.team, shooter.id, null);
+  for (let i = 0; i < 8; i++) m.tick(0.05);
+  assert.deepEqual(calls[0], ['impact', 'grenade', true]);
+  const pr = [...m.projectiles.values()][0];
+  assert.ok(pr?.stuck, 'frozen where it landed');
+  const at = [...pr.pos];
+  for (let i = 0; i < 10; i++) m.tick(0.05);
+  assert.deepEqual(pr.pos, at, 'a stuck projectile does not move');
+  assert.equal(target.hp, 500);
+  for (let i = 0; i < 40; i++) m.tick(0.05);
+  assert.equal(m.projectiles.size, 0);
+  assert.ok(target.hp < 500, 'the fuse blast hurts');
+  assert.deepEqual(calls.at(-1), ['explode', 'grenade', shooter.id]);
+  // Not absorbed: normal behaviour (rocket explodes on impact, hook still sees the explosion).
+  absorb = false; calls.length = 0;
+  m.launch('rocket', [...o], [55, 0, 0], shooter.team, shooter.id, null);
+  for (let i = 0; i < 6; i++) m.tick(0.05);
+  assert.deepEqual(calls.map((c) => c[0]), ['impact', 'explode']);
 });
