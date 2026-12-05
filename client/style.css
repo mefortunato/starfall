@@ -177,3 +177,66 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
 
 /* Narrow screens: the title is wide enough to clip the menu panel on phones. */
 @media (max-width: 480px) { .panel { padding: 20px 14px; } .panel h1 { font-size: 34px; letter-spacing: 0.25em; } }
+
+/* ---------------------------------------------------------------- mobile HUD (phones, touch)
+   Everything scales with the shortest screen side (vmin), honours safe areas, keeps the centre of the screen clear and
+   docks panels to the edges. Desktop is untouched: all of it lives inside this query. */
+#cmd-mods { display: none; }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  :root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px); --mm: 18vmin; }
+  #hud button { font-size: 11px; padding: 5px 8px; min-height: 28px; }
+  #topbar { top: calc(var(--sat) + 4px); left: calc(var(--sal) + 6px); right: calc(var(--sar) + 6px); transform: none; gap: 6px; padding: 3px 6px; font-size: 10px; }
+  #topbar .sh { flex: 1; min-width: 0; grid-template-columns: auto minmax(0, 1fr); gap: 1px 5px; }
+  #topbar .sh small { display: none; }
+  #topbar .clock { font-size: 14px; min-width: 40px; }
+  #hud #threat-badge { top: calc(var(--sat) + 36px); left: calc(var(--sal) + 6px); transform: none; font-size: 10px; padding: 0 7px; }
+  #hud #perk-xp { top: calc(var(--sat) + 37px); left: auto; right: calc(var(--sar) + 6px); width: 110px; font-size: 10px; white-space: nowrap; }
+  #hud #perk-owned { top: calc(var(--sat) + 60px); left: auto; right: calc(var(--sar) + 6px); width: min(240px, 60vw); max-height: 30vh; }
+  #killfeed { top: calc(var(--sat) + 72px); right: calc(var(--sar) + 6px); font-size: 10px; max-width: 44vw; max-height: 11vh; overflow: hidden; }
+  #toasts { top: 20vh; max-width: 80vw; }
+  .toast { font-size: 11px; padding: 3px 10px; max-width: 80vw; }
+  #hud .tg-frame { top: calc(var(--sat) + 58px); left: calc(var(--sal) + 6px); width: min(180px, 46vw); padding: 4px 7px 5px; }
+  #hud .tg-sub { overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+  #hud .tg-name { font-size: 12px; }
+  #minimap { width: var(--mm); height: var(--mm); }
+  #side { right: calc(var(--sar) + 8px); bottom: calc(var(--sab) + 8px); gap: 2px; }
+  #flux { font-size: 11px; } #credits { font-size: 11px; }
+  #vitals { bottom: calc(var(--sab) + 8px); gap: 6px; }
+  #hp { width: min(200px, 40vw); height: 10px; }
+  #hp-text { font-size: 15px; min-width: 30px; }
+  #help { display: none; }
+  #hud .ab-root { left: calc(var(--sal) + 6px); right: calc(var(--sar) + var(--mm) + 14px); transform: none; bottom: calc(var(--sab) + 32px); }
+  #hud .ab-row { gap: 2px; max-width: 100%; flex-wrap: wrap; justify-content: center; }
+  #hud .ab-slot { width: min(46px, 9.4vw); height: min(46px, 9.4vw); flex: none; }
+  #hud .ab-icon { font-size: 11px; inset: 3px 3px 9px; }
+  #hud .ab-gap { width: 4px; }
+  #hud .ab-atk { flex: 1 0 100%; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; margin: 0 0 2px; padding: 2px 6px; font-size: 10px; }
+  #hud .ab-atk b { font-size: 10px; }
+  #hud .ab-cast { width: 100%; }
+  #hud .ab-tools button { font-size: 10px; padding: 3px 6px; min-height: 24px; }
+  #hud .inv-abil { bottom: calc(var(--sab) + 90px); gap: 4px; font-size: 10px; }
+  #hud .inv-prompt { left: calc(50% + 40px); max-width: 38vw; font-size: 11px; padding: 5px 8px; }
+  #chat { left: calc(var(--sal) + 6px); bottom: calc(var(--sab) + 152px); width: 44vw; }
+  #chat-log { font-size: 10px; line-height: 1.3; max-height: 10vh; }
+  #chat-input { font-size: 14px; }
+  #chat:has(~ #cmdbar:not([hidden])) { bottom: calc(var(--sab) + 56px); }
+  .sheet { padding: 10px 12px; }
+  #respawn { width: calc(100vw - 12px); max-height: 80vh; }
+  .shop, .spawns { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+  .sb { grid-template-columns: 1fr; gap: 10px; min-width: 0; width: calc(100vw - 12px); max-height: 88vh; overflow-y: auto; }
+  #endscreen { min-width: 0; width: calc(100vw - 12px); max-height: 92vh; overflow-y: auto; }
+  #endscreen h1 { font-size: 34px; letter-spacing: 0.2em; }
+  #endscreen .sb { max-height: 50vh; }
+  /* Commander: build bar docks to the bottom as one scrolling strip; module panel hides behind a toggle. */
+  #cmdbar { left: calc(var(--sal) + 6px); right: calc(var(--sar) + var(--mm) + 16px); bottom: calc(var(--sab) + 8px); flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; align-items: stretch; gap: 6px; padding-bottom: 2px; scrollbar-width: none; }
+  #cmd-build, #cmd-powers { flex-wrap: nowrap; flex: none; gap: 3px; }
+  #hud .bb { min-width: 0; padding: 3px 6px; column-gap: 4px; flex: none; }
+  #hud .bb kbd { font-size: 11px; }
+  #hud .bb b { font-size: 10px; white-space: nowrap; }
+  #hud .bb span { font-size: 9px; }
+  #cmd-selected { min-width: 0; width: 130px; flex: none; padding: 3px 6px; font-size: 10px; }
+  #cmd-mods, #cmd-leave { flex: none; }
+  #cmd-mods { display: block; }
+  #hud .inv-cmd { display: none; }
+  #hud.show-mods .inv-cmd { display: block; left: calc(var(--sal) + 6px); top: calc(var(--sat) + 60px); width: min(230px, 62vw); max-height: 45vh; overflow-y: auto; }
+}
