@@ -1,11 +1,10 @@
 // Client half of the inventory system (shared/game/systems/inventory.js) and of the ability
-// events (P1.4): loot crates in the world, the pickup prompt (F, X for the next item), the
-// gear panel (I), the program key (E) and utility key (4), the ability widget, ability effects,
-// and the commander's module panel. Sends intents only; the match decides.
+// events (P1.4): loot crates in the world, the pickup prompt (E interacts, X for the next item), the
+// gear panel (I), ability effects, and the commander's module panel. Programs and utilities are used from
+// the action bar (client/src/actionbar.js calls useItem / itemInfo below). Sends intents only; the match decides.
 //
-// Keys are read in a capture-phase keydown listener on window so this system needs no hook in
-// game.js. 4 uses the utility when one is equipped (DESIGN §3.3) and is swallowed before
-// game.js sees it; without a utility it still selects the grenade. G always selects grenades.
+// Keys are read in a capture-phase keydown listener on window through the player's bindings
+// (client/src/keybinds.js: gear, interact, cycleLoot) so this system needs no hook in game.js.
 
 import './inventory.css';
 import * as THREE from 'three';
@@ -17,6 +16,7 @@ import {
   CrateViews, AbilityFx, tooltipElement, itemTitle, tierColor, SLOT_NAMES, KIND_GLYPH,
 } from '../items-view.js';
 import { sfx } from '../sfx.js';
+import { matches, comboLabel } from '../keybinds.js';
 
 const EQ_ORDER = Object.keys(SLOTS); // armor, implant, mod, program, utility
 const LOCK_HINT = 'Equip at a spawn point or while dead';
@@ -166,17 +166,39 @@ export default function inventory(game) {
 
   function useProgram() {
     const it = inv.eq.program[0];
-    if (!it) return deny('No program equipped (I to open your gear)');
+    if (!it) { deny('No program equipped (I to open your gear)'); return false; }
     const left = readyAt - now();
-    if (left > 0) return deny(`${getBase(it.base)?.name || 'Program'} ready in ${Math.ceil(left)} s`);
+    if (left > 0) { deny(`${getBase(it.base)?.name || 'Program'} ready in ${Math.ceil(left)} s`); return false; }
     send({ t: 'program', d: aim() });
+    return true;
   }
 
   function useUtility() {
     const it = inv.eq.utility[0];
-    if (!it) return;
-    if ((inv.charges[it.uid] ?? 1) <= 0) return deny('No charges left');
+    if (!it) return false;
+    if ((inv.charges[it.uid] ?? 1) <= 0) { deny('No charges left'); return false; }
     send({ t: 'utility', d: aim() });
+    return true;
+  }
+
+  /** The action bar uses an equipped program or utility by its item uid. True when the request was sent. */
+  function useItem(uid) {
+    if (!aliveSoldier()) return false;
+    if (inv.eq.program[0]?.uid === uid) return useProgram();
+    if (inv.eq.utility[0]?.uid === uid) return useUtility();
+    return false;
+  }
+
+  /** What the action bar shows for an equipped program or utility: name, kind, cooldown left and total, charges; null if not equipped. */
+  function itemInfo(uid) {
+    const prog = inv.eq.program[0], util = inv.eq.utility[0];
+    const it = prog?.uid === uid ? prog : util?.uid === uid ? util : null;
+    if (!it) return null;
+    const isProg = it === prog;
+    return {
+      name: getBase(it.base)?.name || (isProg ? 'Program' : 'Utility'), kind: isProg ? 'program' : 'utility',
+      left: isProg ? Math.max(0, readyAt - now()) : 0, total: isProg ? cdTotal : 0, charges: isProg ? null : inv.charges[uid] ?? 0,
+    };
   }
 
   // ---------------------------------------------------------------- pickup
@@ -226,7 +248,7 @@ export default function inventory(game) {
     promptKey = key;
     prompt.replaceChildren();
     const head = h('div', 'inv-prompt-head');
-    head.append(h('kbd', null, 'F'), h('span', null, 'Pick up '));
+    head.append(h('kbd', null, comboLabel(game.controls.bindings.interact[0]) || 'E'), h('span', null, 'Pick up '));
     const name = h('b', null, itemTitle(it));
     name.style.color = tierColor(it.tier);
     head.append(name);
@@ -239,7 +261,7 @@ export default function inventory(game) {
         li.style.setProperty('--tier', tierColor(x.tier));
         list.append(li);
       }
-      prompt.append(list, h('small', 'inv-prompt-more', `X next item (${c.items.indexOf(it) + 1}/${c.items.length})`));
+      prompt.append(list, h('small', 'inv-prompt-more', `${comboLabel(game.controls.bindings.cycleLoot[0]) || 'X'} next item (${c.items.indexOf(it) + 1}/${c.items.length})`));
     }
     prompt.append(tooltipElement(it));
   }
@@ -310,7 +332,7 @@ export default function inventory(game) {
       inv.eq[slot].forEach((it, i) => {
         const wrap = h('div', 'inv-cell');
         const n = SLOTS[slot] > 1 ? ` ${i + 1}` : '';
-        wrap.append(h('label', null, `${SLOT_NAMES[slot]}${n}${slot === 'program' ? ' · E' : slot === 'utility' ? ' · 4' : ''}`));
+        wrap.append(h('label', null, `${SLOT_NAMES[slot]}${n}${slot === 'program' || slot === 'utility' ? ' · action bar' : ''}`));
         wrap.append(slotEl(it, 'empty', { where: 'eq', slot, i }, { locked }));
         eqGrid.append(wrap);
       });
@@ -359,12 +381,10 @@ export default function inventory(game) {
     backdrop.hidden = !open;
     hideTip();
     if (open) {
-      game.keys.clear();
-      game.mouse.left = false;
-      document.exitPointerLock?.();
+      game.controls.releaseAll();
       renderPanel();
       sfx.ui();
-    } else if (game.mode === 'soldier' && !game.chatting) game.lock();
+    }
   }
 
   // ---------------------------------------------------------------- HUD widgets
@@ -429,7 +449,8 @@ export default function inventory(game) {
 
   const onKey = (e) => {
     if (game.disposed || typing(e) || e.repeat) return;
-    if (e.code === 'KeyI') {
+    const b = game.controls.bindings;
+    if (matches(b, 'gear', e)) {
       if (game.mode === 'over') return;
       toggle();
       e.preventDefault();
@@ -440,19 +461,9 @@ export default function inventory(game) {
       return;
     }
     if (game.mode !== 'soldier' || !game.soldier.alive) return;
-    if (e.code === 'KeyF') { pickupNow(); e.preventDefault(); }
-    else if (e.code === 'KeyX') cycle();
-    else if (e.code === 'KeyE') useProgram();
-    else if (e.code === 'Digit4' && inv.eq.utility[0]) {
-      // The utility takes key 4 from the grenade (G still selects grenades).
-      e.stopImmediatePropagation();
-      e.preventDefault();
-      useUtility();
-    }
+    if (matches(b, 'interact', e)) { pickupNow(); e.preventDefault(); } else if (matches(b, 'cycleLoot', e)) cycle();
   };
   window.addEventListener('keydown', onKey, true);
-  const onLock = () => { if (open && document.pointerLockElement === game.canvas) toggle(false); };
-  document.addEventListener('pointerlockchange', onLock);
 
   // ---------------------------------------------------------------- hooks
 
@@ -493,14 +504,12 @@ export default function inventory(game) {
       fx.update(now(), t);
       if (open && game.mode === 'over') toggle(false);
       renderPrompt();
-      renderWidget();
       renderCmd();
       respawnBtn.hidden = game.mode !== 'dead';
     },
 
     dispose() {
       window.removeEventListener('keydown', onKey, true);
-      document.removeEventListener('pointerlockchange', onLock);
       crates.clear();
       fx.dispose();
       for (const e of [prompt, widget, cmdPanel, backdrop, tip, respawnBtn]) e.remove();
@@ -509,5 +518,7 @@ export default function inventory(game) {
     // For tests and the console.
     get state() { return { inv, open, crates: crates.crates, readyAt }; },
     toggle,
+    useItem,
+    itemInfo,
   };
 }

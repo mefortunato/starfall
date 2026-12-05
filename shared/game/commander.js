@@ -6,6 +6,13 @@
 // its soldiers on attacks: outposts first, then the stronghold, falling back to defend
 // when its own base is hit.
 //
+// Aliens (P2.8): it calls its soldiers home when a raid marches at the base (a defend order where the raiders
+// are), and while its team's alien level lags it sends a hunting party of the soldiers nearest a nest to clear it
+// (home nests first, then the flank, the Tyrant's lair only with a big enough team after it wakes). The party is
+// `ai.party` ({ nest, kind, x, z, members: Set(player ids), since }); its members hunt instead of following the
+// attack orders (bots.js reads it). Team perk cards need nothing here: the perks system picks the best-scoring
+// card (match.perks.score) at once for a team without a human commander.
+//
 // Its seat brings commander modules like a person would: generated up to the match's gear
 // budget (bot-gear.js) and held by `seat`, a pseudo-player that only the inventory system
 // knows about (match.inventory.modulesOf(ai.seat)). Costs and hp come from the match
@@ -14,6 +21,8 @@
 import { STRUCTURES, POWERS, TEAMS } from './data.js';
 import { canPlace } from './rules.js';
 import { commanderGearRng, generateModules } from './bot-gear.js';
+import { BOT_HUNT as BH, COMMANDER_BANK } from './bots-data.js';
+import { nestSites, raidOn, teamLags } from './bots.js';
 
 const CAPS = { sentry: 6, cannon: 3, pylon: 3, wall: 16, beacon: 3, armory: 1, nanolab: 1, siege: 1 };
 const OPENING = [
@@ -35,6 +44,11 @@ export class CommanderAI {
     // The AI seat's own gear holder: never in match.players, never spawns.
     this.seat = { id: `ai${team}`, name: 'AI commander', team, role: 'commander', bot: true, ai: true, alive: false, arsenal: null };
     this.geared = false;
+    this.party = null;     // the hunting party out now
+    this.partyAt = -99;    // when the last one ended
+    this.raid = null;      // the raid marching on or in the base ({ x, z, aliens, near, ids })
+    this.defence = null;   // the soldiers sent at it ({ x, z, members: Set(player ids) })
+    this.stats = { parties: {}, raids: 0 }; // for tools/sim.mjs
   }
 
   /** Hands the seat its generated modules once (the inventory system exists after the AI is built). */
@@ -94,7 +108,8 @@ export class CommanderAI {
     if (!this.base) return;
     const type = this.nextType();
     const def = STRUCTURES[type];
-    if (this.own(type).length >= (CAPS[type] ?? 99)) { this.step++; return; }
+    const banked = team.flux >= COMMANDER_BANK.flux ? COMMANDER_BANK.extraCaps[type] ?? 0 : 0; // spend a late hoard
+    if (this.own(type).length >= (CAPS[type] ?? 99) + banked) { this.step++; return; }
     if ((def.req || []).some((r) => !team.tech.has(r)) && (def.req || []).every((r) => this.own(r).length)) return; // wait for tech
     if (team.flux < this.m.structureCost(this.team, type)) return;
     const spot = this.place(type);
@@ -230,8 +245,27 @@ export class CommanderAI {
     if (raiders.length >= 3 || (raiders.length && hurt)) {
       this.order({ kind: 'defend', x: base.x, z: base.z });
       this.trySurge();
+      this.party = null;
       return;
     }
+    // A Vey raid marching at (or into) the base: defenders meet it where the raiders are; everyone when it is in.
+    const raid = m.aliens ? raidOn(m, team) : null;
+    if (raid && raid.aliens.length >= BH.raidMin) {
+      if (!this.raid) this.stats.raids++;
+      this.raid = { ...raid, ids: new Set(raid.aliens.map((a) => a.id)) };
+      if (raid.near >= BH.raidAllIn && !m.lateGame) {
+        this.defence = null;
+        this.party = null;
+        this.order({ kind: 'defend', x: raid.x, z: raid.z });
+        this.trySurge();
+        return;
+      }
+      this.sendDefence(raid);
+    } else {
+      this.raid = null;
+      this.defence = null;
+    }
+    this.updateParty();
     if (m.rnd() < 0.3) this.trySurge();
     // Build up for a while before the first push.
     if (m.time < 75) {
@@ -254,7 +288,7 @@ export class CommanderAI {
     }
     const w = this.wave;
     if (w.phase === 'gather') {
-      const mine = [...m.players.values()].filter((p) => p.team === team && p.alive && p.role === 'soldier');
+      const mine = [...m.players.values()].filter((p) => p.team === team && p.alive && p.role === 'soldier' && !this.busy(p.id));
       const there = mine.filter((p) => Math.hypot(p.pos.x - w.rally.x, p.pos.z - w.rally.z) < 35).length;
       if (there >= Math.max(2, Math.ceil(mine.length * 0.6)) || m.time - w.since > 40) {
         w.phase = 'push';
@@ -268,6 +302,72 @@ export class CommanderAI {
     // Soften the target from orbit as the wave goes in.
     if (m.time - w.since > 4) this.tryStrike(target);
     if (m.time - w.since > 90) { this.wave = null; this.target = null; } // regroup and rethink
+  }
+
+  // ---------------------------------------------------------------- raids and hunting parties (P2.8)
+
+  /** Is soldier id away on a hunt or a raid defence? */
+  busy(id) { return !!this.party?.members.has(id) || !!this.defence?.members.has(id); }
+
+  /** Sends the soldiers nearest the raid (one per BOT_HUNT.raidPer raiders) to meet it; keeps the ones already sent. */
+  sendDefence(raid) {
+    const m = this.m, team = this.team;
+    const soldiers = [...m.players.values()].filter((p) => p.team === team && p.role === 'soldier' && p.bot);
+    const size = Math.min(Math.max(BH.raidParty[0], Math.ceil(raid.aliens.length / BH.raidPer)), BH.raidParty[1], Math.max(1, soldiers.length - 1));
+    const members = new Set([...(this.defence?.members ?? [])].filter((id) => m.players.get(id)?.alive));
+    const free = soldiers.filter((p) => p.alive && !members.has(p.id))
+      .map((p) => ({ p, d: Math.hypot(p.pos.x - raid.x, p.pos.z - raid.z) + (this.party?.members.has(p.id) ? 1e4 : 0) }))
+      .sort((a, b) => a.d - b.d);
+    for (const { p } of free) { if (members.size >= size) break; members.add(p.id); }
+    this.defence = { x: raid.x, z: raid.z, members };
+    if (this.party) for (const id of members) this.party.members.delete(id);
+    for (const id of members) { const b = m.players.get(id)?.bot; if (b) b.huntT = 0; }
+  }
+
+  /** Ends a finished or stale party, or sends a new one when the team's alien level lags. */
+  updateParty() {
+    const m = this.m, team = this.team;
+    if (!m.aliens || !m.perks) return;
+    const sites = nestSites(m);
+    const tyrant = (m.aliens.list() ?? []).find((a) => a.type === 'tyrant' && a.alive);
+    if (this.party) {
+      const P = this.party, n = sites.find((x) => x.id === P.nest);
+      const lairLive = P.kind === 'lair' && tyrant && !tyrant.dormant;
+      const members = [...P.members].filter((id) => m.players.get(id)?.team === team);
+      if (!n || (!n.alive && !lairLive) || m.time - P.since > BH.partyTime || !members.length) {
+        this.party = null;
+        this.partyAt = m.time;
+      }
+      return;
+    }
+    if (m.time < BH.minTime || m.time - this.partyAt < BH.partyCooldown || !teamLags(m, team)) return;
+    const soldiers = [...m.players.values()].filter((p) => p.team === team && p.role === 'soldier' && p.bot);
+    const alive = soldiers.filter((p) => p.alive && p.bot.armed() && !this.defence?.members.has(p.id));
+    const nest = this.pickNest(sites, alive.length, tyrant);
+    if (!nest) return;
+    const size = BH.party[nest.kind];
+    const pick = alive
+      .map((p) => ({ p, d: Math.hypot(p.pos.x - nest.x, p.pos.z - nest.z) }))
+      .sort((a, b) => a.d - b.d).slice(0, size).map((e) => e.p.id);
+    if (pick.length < Math.min(size, 2)) return;
+    this.party = { nest: nest.id, kind: nest.kind, x: nest.x, z: nest.z, members: new Set(pick), since: m.time };
+    this.stats.parties[nest.kind] = (this.stats.parties[nest.kind] || 0) + 1;
+    for (const id of pick) m.players.get(id).bot.huntT = 0; // they hear about it at once
+  }
+
+  /** The nest to hunt: our home nests, then our flank, then the lair (awake Tyrant, big team, high enough level). */
+  pickNest(sites, alive, tyrant) {
+    const m = this.m, team = this.team, b = this.base;
+    const near = (list) => list.sort((x, y) => Math.hypot(x.x - b.x, x.z - b.z) - Math.hypot(y.x - b.x, y.z - b.z))[0];
+    const live = sites.filter((n) => n.alive);
+    const home = near(live.filter((n) => n.kind === 'home' && n.side === team));
+    if (home) return home;
+    const flank = near(live.filter((n) => n.kind === 'flank' && n.side === team));
+    if (flank && alive >= BH.party.flank) return flank;
+    const lair = sites.find((n) => n.kind === 'lair');
+    if (lair && tyrant && !tyrant.dormant && (m.threat ?? 1) >= BH.tyrantThreat && alive >= BH.tyrantGroup
+      && m.perks.level(team) >= BH.tyrantLevel) return lair;
+    return null;
   }
 
   pickTarget() {

@@ -4,8 +4,8 @@
 // Neutral stats change nothing, so a match without stat-changing systems plays as before.
 
 /**
- * Neutral value of each stat. Every stat is a multiplier (1 = unchanged) except maxHp, which is
- * added to the race's health.
+ * Neutral value of each stat. Every stat is a multiplier (1 = unchanged) except maxHp (added to the
+ * race's health), def and crit (additive).
  *   speed, jump      movement speed and jump velocity
  *   fireRate         shots per second (2 = twice as fast)
  *   reload           reload time (0.75 = 25% faster)
@@ -14,17 +14,22 @@
  *   dmgPlayers       damage dealt to soldiers
  *   dmgStructures    damage dealt to structures
  *   dmgTaken         damage received
- *   spread           shot spread
+ *   spread           counts as attack rating: AR x (1 / spread) (lower spread = higher AR; retuned in C.6)
  *   regen            race health regeneration
  *   heal             healing done with the Nano Mender
+ *   ar               attack rating (multiplier on the weapon's AR)
+ *   def              defence rating (additive, against attackers' AR)
+ *   crit             crit chance (additive)
+ *   critMul          crit damage (multiplier on the crit multiplier)
  */
 export const STAT_DEFAULTS = Object.freeze({
   speed: 1, jump: 1, fireRate: 1, reload: 1, magazine: 1, maxHp: 0,
   dmgPlayers: 1, dmgStructures: 1, dmgTaken: 1, spread: 1, regen: 1, heal: 1,
+  ar: 1, def: 0, crit: 0, critMul: 1,
 });
 
 /** Stats combined by adding instead of multiplying. */
-export const ADDITIVE_STATS = Object.freeze(['maxHp']);
+export const ADDITIVE_STATS = Object.freeze(['maxHp', 'def', 'crit']);
 
 export const STAT_KEYS = Object.freeze(Object.keys(STAT_DEFAULTS));
 

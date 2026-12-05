@@ -1,0 +1,161 @@
+// Client controls that don't need a browser: key bindings and their saving, action-bar slot defaults,
+// target cycling order (client/src/keybinds.js, targeting.js).
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  COMMANDS, defaultBindings, loadBindings, saveBindings, setBinding, comboOf, comboLabel, commandFor, isDown, matches,
+  loadLayout, saveLayout, fillDefaults, kindOf, styleOf,
+} from '../client/src/keybinds.js';
+import { rankCandidates, nextInCycle, threatColor } from '../client/src/targeting.js';
+import { SLOT_NAMES } from '../client/src/controls-data.js';
+
+const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), m }; };
+const key = (code, mods = {}) => ({ code, ctrlKey: !!mods.ctrl, shiftKey: !!mods.shift, altKey: !!mods.alt });
+
+test('defaults have no duplicate combos and cover every command', () => {
+  const b = defaultBindings(), seen = new Map();
+  for (const c of COMMANDS) assert.ok(b[c.id], c.id);
+  for (const [cmd, list] of Object.entries(b)) for (const combo of list) {
+    if (!combo) continue;
+    assert.ok(!seen.has(combo), `${combo} is bound to both ${seen.get(combo)} and ${cmd}`);
+    seen.set(combo, cmd);
+  }
+  assert.equal(SLOT_NAMES.length, 14);
+  for (const n of SLOT_NAMES) assert.ok(b[`slot.${n}`], n);
+});
+
+test('the control scheme defaults (DESIGN 16.1)', () => {
+  const b = defaultBindings();
+  assert.deepEqual(b.targetNext, ['Tab', null]);
+  assert.equal(b.targetPrev[0], 'Shift+Tab');
+  assert.equal(b.friendNext[0], 'Ctrl+Tab');
+  assert.equal(b.targetSelf[0], 'F1');
+  assert.deepEqual([1, 2, 3, 4, 5].map((i) => b[`squad${i}`][0]), ['F2', 'F3', 'F4', 'F5', 'F6']);
+  assert.equal(b.attack[0], 'KeyQ');
+  assert.equal(b.interact[0], 'KeyE');
+  assert.equal(b.strafeLeft[0], 'KeyZ');
+  assert.equal(b.strafeRight[0], 'KeyC');
+  assert.equal(b.walk[0], 'ShiftLeft');
+  assert.equal(b.autorun[0], 'NumLock');
+  assert.equal(b.resetCamera[0], 'Home');
+  assert.ok(b.clearTarget.includes('Escape') && b.clearTarget.length === 2 && b.clearTarget[1], 'a second clear key');
+  assert.equal(b['slot.1'][0], 'Digit1');
+  assert.equal(b['slot.R'][0], 'KeyR');
+});
+
+test('key events map to commands, with modifiers', () => {
+  const b = defaultBindings();
+  assert.equal(commandFor(b, key('Tab')), 'targetNext');
+  assert.equal(commandFor(b, key('Tab', { shift: true })), 'targetPrev');
+  assert.equal(commandFor(b, key('Tab', { ctrl: true })), 'friendNext');
+  assert.equal(commandFor(b, key('Digit5')), 'slot.5');
+  assert.equal(commandFor(b, key('KeyB')), 'slot.B');
+  assert.equal(commandFor(b, key('KeyP')), null);
+  assert.ok(matches(b, 'walk', key('ShiftLeft', { shift: true })));
+  assert.equal(comboOf(key('ShiftLeft', { shift: true })), 'ShiftLeft');
+  assert.equal(comboOf(key('KeyQ', { ctrl: true, alt: true })), 'Ctrl+Alt+KeyQ');
+});
+
+test('held commands match by key down, ignoring modifiers', () => {
+  const b = defaultBindings();
+  assert.ok(isDown(b, 'forward', new Set(['KeyW'])));
+  assert.ok(isDown(b, 'forward', new Set(['ArrowUp'])));
+  assert.ok(!isDown(b, 'forward', new Set(['KeyS'])));
+});
+
+test('rebinding takes the combo from its old owner and refuses bad ones', () => {
+  const b = defaultBindings();
+  const r = setBinding(b, 'slot.2', 0, 'KeyQ');
+  assert.ok(r.ok);
+  assert.deepEqual(r.stolen, [{ cmd: 'attack', idx: 0 }]);
+  assert.equal(b.attack[0], null);
+  assert.equal(b['slot.2'][0], 'KeyQ');
+  assert.ok(!setBinding(b, 'forward', 0, 'Shift+KeyW').ok, 'movement cannot take a modifier combo');
+  assert.ok(!setBinding(b, 'slot.1', 0, 'Escape').ok, 'Esc is reserved for clearing');
+  assert.ok(setBinding(b, 'slot.1', 1, null).ok);
+  assert.equal(b['slot.1'][1], null);
+  assert.equal(comboLabel('Shift+Tab'), 'Shift+Tab');
+  assert.equal(comboLabel('KeyW'), 'W');
+  assert.equal(comboLabel('Digit7'), '7');
+  assert.equal(comboLabel('Backquote'), '`');
+});
+
+test('bindings save per player and load over the defaults', () => {
+  const store = memory();
+  const b = loadBindings('Ana', store);
+  setBinding(b, 'jump', 0, 'KeyJ');
+  saveBindings('Ana', b, store);
+  assert.equal(loadBindings('Ana', store).jump[0], 'KeyJ');
+  assert.equal(loadBindings('Ana', store).attack[0], 'KeyQ', 'unchanged commands keep their defaults');
+  assert.equal(loadBindings('Bo', store).jump[0], 'Space', 'another player is unaffected');
+  store.setItem('starfall.keys.ana', '{"jump": 5, "nonsense": ["x"], "attack": ["KeyY"]}');
+  const odd = loadBindings('Ana', store);
+  assert.equal(odd.jump[0], 'Space', 'malformed entries are ignored');
+  assert.equal(odd.attack[0], 'KeyY');
+  assert.equal(loadBindings('Ana', { getItem: () => '{bad json' }).jump[0], 'Space');
+});
+
+test('slot layouts save per player and soldier style', () => {
+  const store = memory();
+  saveLayout('Ana', 'carbine', { 1: 'carbine.burst', 2: null }, store);
+  assert.deepEqual(loadLayout('Ana', 'carbine', store), { 1: 'carbine.burst', 2: null });
+  assert.deepEqual(loadLayout('Ana', 'rail', store), {});
+  assert.deepEqual(loadLayout('Bo', 'carbine', store), {});
+  assert.equal(styleOf({ primary: 'scatter' }), 'scatter');
+  assert.equal(styleOf({ primary: null }), 'sidearm');
+});
+
+test('default slots fill from the available actions without touching the player\'s choices', () => {
+  const avail = ['carbine.burst', 'carbine.suppress', 'program.blink', 'utility.stim', 'perk.breacher.charge', 'basic.reload', 'grenade.throw', 'basic.attack', 'weapon.pistol', 'weapon.carbine'];
+  const l = fillDefaults({}, avail);
+  assert.equal(l['1'], 'carbine.burst');
+  assert.equal(l['2'], 'carbine.suppress');
+  assert.equal(l['4'], 'program.blink');
+  assert.equal(l['5'], 'utility.stim');
+  assert.equal(l['6'], 'perk.breacher.charge');
+  assert.equal(l.R, 'basic.reload');
+  assert.equal(l.G, 'grenade.throw');
+  const placed = Object.values(l);
+  assert.equal(new Set(placed).size, placed.length, 'no action twice');
+  for (const id of avail) assert.ok(placed.includes(id), `${id} ended up on the bar`);
+  // The player cleared slot 1 and moved the burst to B: both stay.
+  const mine = fillDefaults({ 1: null, B: 'carbine.burst' }, avail);
+  assert.equal(mine['1'], null);
+  assert.equal(mine.B, 'carbine.burst');
+  assert.equal(Object.values(mine).filter((v) => v === 'carbine.burst').length, 1);
+  // Filling again changes nothing.
+  assert.deepEqual(fillDefaults(l, avail), l);
+  assert.equal(kindOf('program.blink'), 'program');
+  assert.equal(kindOf('weapon.rail'), 'select');
+  assert.equal(kindOf('carbine.burst'), 'weapon');
+  assert.equal(kindOf('x.y', { 'x.y': { kind: 'gear' } }), 'gear');
+});
+
+test('Tab cycles nearest first, in front only, wrapping both ways', () => {
+  const list = [
+    { id: 'a1', x: 0, y: 0, z: -30, h: 1.8, radius: 0.5 },
+    { id: 'p2', x: 2, y: 0, z: -10, h: 1.8, radius: 0.5 },
+    { id: 'p3', x: 0, y: 0, z: 10, h: 1.8, radius: 0.5 },   // behind
+    { id: 'p4', x: -3, y: 0, z: -20, h: 1.8, radius: 0.5 },
+    { id: 'p5', x: 0, y: 0, z: -400, h: 1.8, radius: 0.5 }, // out of range
+  ];
+  const ranked = rankCandidates(list, { eye: [0, 1.7, 0], fwd: [0, 0, -1], maxRange: 130 });
+  assert.deepEqual(ranked.map((e) => e.id), ['p2', 'p4', 'a1']);
+  assert.equal(nextInCycle(ranked, null, 1), 'p2');
+  assert.equal(nextInCycle(ranked, null, -1), 'a1');
+  assert.equal(nextInCycle(ranked, 'p2', 1), 'p4');
+  assert.equal(nextInCycle(ranked, 'a1', 1), 'p2');
+  assert.equal(nextInCycle(ranked, 'p2', -1), 'a1');
+  assert.equal(nextInCycle(ranked, 'gone', 1), 'p2', 'a target no longer in view starts over at the nearest');
+  assert.equal(nextInCycle([], 'x', 1), null);
+  const seen = rankCandidates(list, { eye: [0, 1.7, 0], fwd: [0, 0, -1], visible: (e) => e.id !== 'p2' });
+  assert.deepEqual(seen.map((e) => e.id), ['p4', 'a1'], 'targets behind walls are skipped');
+});
+
+test('threat colour scales with the target\'s health against yours', () => {
+  assert.equal(threatColor(30, 100).label, 'trivial');
+  assert.equal(threatColor(100, 100).label, 'even');
+  assert.equal(threatColor(250, 100).label, 'tough');
+  assert.equal(threatColor(4500, 100).label, 'deadly');
+});

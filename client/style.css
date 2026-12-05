@@ -118,11 +118,6 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
 #hp { width: 260px; height: 12px; background: #ffffff1a; border: 1px solid #ffffff44; }
 #hp-fill { display: block; height: 100%; transition: width 0.2s; }
 #hp-text { font-size: 20px; font-weight: bold; min-width: 40px; }
-#weapons { position: absolute; right: 250px; bottom: 18px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
-#weapons .wp { display: grid; grid-template-columns: 18px 130px 80px; gap: 6px; padding: 3px 8px; background: #0d082088; opacity: 0.6; }
-#weapons .wp.on { opacity: 1; border-left: 2px solid #38f2ff; }
-#weapons kbd { color: #38f2ff; font: inherit; }
-#weapons em { font-style: normal; text-align: right; }
 #help { position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%); font-size: 10px; opacity: 0.55; white-space: nowrap; }
 #chat { position: absolute; left: 16px; bottom: 30px; width: min(420px, 60vw); }
 #chat-log { font-size: 12px; line-height: 1.5; max-height: 26vh; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
@@ -130,11 +125,14 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
 #chat-log div.faded { opacity: 0; }
 #chat-log .sys { color: #ffb238; font-style: italic; }
 #chat-input { width: 100%; margin-top: 6px; font: inherit; font-size: 14px; padding: 8px 10px; background: #0d0820dd; color: #d8f6ff; border: 1px solid #38f2ff; outline: none; }
-#lockhint { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); font-size: 14px; padding: 6px 14px; background: #0d0820cc; border: 1px solid #38f2ff66; }
 
 .sheet { position: absolute; background: #0d0820e8; border: 1px solid #38f2ff55; padding: 16px 20px; backdrop-filter: blur(4px); }
 #respawn { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(720px, 94vw); max-height: 86vh; overflow-y: auto; }
 #respawn h2 { margin: 0 0 8px; font-size: 18px; color: #38f2ff; letter-spacing: 0.1em; }
+#deploy-btn { display: block; width: 100%; margin: 4px 0 10px; padding: 10px; font: inherit; font-size: 15px; letter-spacing: 0.08em; cursor: pointer;
+  color: #38f2ff; background: rgba(56, 242, 255, 0.08); border: 1px solid rgba(56, 242, 255, 0.5); }
+#deploy-btn.ready { color: #0b0716; background: #38f2ff; }
+#deploy-btn.queued { color: #ffd24a; border-color: #ffd24a; background: rgba(255, 210, 74, 0.1); }
 #respawn h3 { margin: 12px 0 6px; font-size: 11px; letter-spacing: 0.2em; color: #ffb9e9; font-weight: normal; text-transform: uppercase; }
 .shop, .spawns { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
 #hud .item { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; background: #0d0820; color: #d8f6ff; border: 1px solid #38f2ff44; padding: 7px 9px; }

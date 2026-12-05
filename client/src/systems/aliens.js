@@ -1,0 +1,457 @@
+// Client half of the aliens system (shared/game/systems/aliens.js): draws the Vey and their
+// nests from welcome.sys.aliens, snap.sys.aliens and the alien* / nest messages. Sends nothing;
+// the match decides everything. See aliens-view.js for the models and effects.
+//
+// Positions are buffered per alien and drawn VIEW.interpDelay ms in the past, like soldiers.
+// The minimap has no hook for systems, so while this system lives it wraps hud.drawMinimap to
+// draw nests and aliens on top of the map (hud.js itself is untouched).
+
+import * as THREE from 'three';
+import {
+  TYPES, VIEW, SPEC, COL, buildAlien, buildNest, setNestLook, Particles, sharedMats, geos,
+} from '../aliens-view.js';
+import { getQuality } from '../quality.js';
+import { ALIENS } from '../../../shared/game/aliens-data.js';
+
+const HURT = new THREE.Color();
+const idNum = (id) => (typeof id === 'number' ? id : parseInt(String(id).replace(/\D/g, ''), 10));
+const lerpAngle = (a, b, k) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * k; };
+
+export default function aliens(game) {
+  const scene = game.scene;
+  const S = sharedMats(), g = geos();
+  const root = new THREE.Group();
+  root.name = 'aliens';
+  scene.add(root);
+  const particles = new Particles(scene);
+
+  let types = TYPES;
+  const ents = new Map();      // idNum → alien view state
+  const corpses = [];          // { group, t, model }
+  const nests = new Map();     // id → { data, obj, regrow }
+  const spits = [];            // { mesh, from, to, t, dur, h }
+  const rings = [];            // { mesh, t, dur, r }
+  let timeNow = 0;
+
+  const typeName = (t) => (typeof t === 'string' ? t : types[t]) || 'skitter';
+  const groundY = (x, z) => game.terrain?.heightAt(x, z) ?? 0;
+
+  // ---------------------------------------------------------------- aliens
+
+  function make(id, type, x, y, z, yaw = 0, hp01 = 1) {
+    const key = idNum(id);
+    if (!Number.isFinite(key)) return null;
+    let e = ents.get(key);
+    const name = typeName(type);
+    if (e && e.name !== name) { drop(e); e = null; }
+    if (e) return e;
+    const model = buildAlien(name);
+    const sc = 0.92 + ((key * 37) % 17) / 100; // slight size variety
+    model.root.scale.setScalar(sc);
+    root.add(model.root);
+    e = {
+      key, name, model, group: model.root, sc, hp: hp01, anim: 0, phase: Math.random() * 6, speed: 0, mv: 0,
+      atk: 0, atkDur: 0.3, hurt: 0, seed: key * 1.7, bar: null, lastSeen: performance.now(),
+      buf: [{ t: performance.now(), x, y, z, yaw, anim: 0 }], x, y, z, yaw, shown: true,
+    };
+    ents.set(key, e);
+    model.root.position.set(x, y, z);
+    model.root.rotation.y = yaw;
+    return e;
+  }
+
+  function drop(e) {
+    root.remove(e.group);
+    if (e.pip) root.remove(e.pip);
+    if (e.bar) root.remove(e.bar.group);
+    for (const m of Object.values(e.model.flesh)) m.dispose();
+    ents.delete(e.key);
+  }
+
+  function bar(e) {
+    if (e.bar) return e.bar;
+    const grp = new THREE.Group();
+    const back = new THREE.Mesh(g.plane, S.barBack), fill = new THREE.Mesh(g.plane, S.barFill);
+    back.scale.set(1.3, 0.16, 1);
+    fill.position.z = 0.01;
+    back.renderOrder = 20; fill.renderOrder = 21;
+    grp.add(back, fill);
+    root.add(grp);
+    e.bar = { group: grp, fill };
+    return e.bar;
+  }
+
+  function hit(e, hp01) {
+    e.hp = hp01;
+    e.hurt = VIEW.hurtFlash;
+  }
+
+  function kill(e) {
+    const p = e.group.position;
+    const sp = SPEC[e.name];
+    const q = getQuality().particles;
+    if (e.shown && q > 0) {
+      particles.burst(p.x, p.y + 0.5 * e.sc * (e.name === 'tyrant' ? 4 : 1), p.z, sp.ichor, COL.ichor, 4 + sp.ichor * 0.12, 0.13 + sp.ichor * 0.004);
+      particles.burst(p.x, p.y + 0.4, p.z, sp.ichor * 0.5, COL.hide, 3 + sp.ichor * 0.08, 0.1 + sp.ichor * 0.003, 0.9);
+      ring(p.x, p.y + 0.1, p.z, 1.2 + sp.ichor * 0.07, COL.ichor, 0.45);
+    }
+    corpses.push({ sc: e.sc, group: e.group, t: 0, model: e.model, yaw: e.group.rotation.y, tip: (e.key % 2 ? 1 : -1) * 0.5 });
+    if (e.bar) root.remove(e.bar.group);
+    if (e.pip) root.remove(e.pip);
+    ents.delete(e.key); // the corpse owns the group now
+  }
+
+  function ring(x, y, z, r, color, dur) {
+    let o = rings.find((q) => q.t >= q.dur);
+    if (!o) {
+      if (rings.length >= 10) return;
+      const mesh = new THREE.Mesh(g.ring, S.ringFx.clone());
+      mesh.renderOrder = 5;
+      root.add(mesh);
+      o = { mesh, t: 0, dur: 0, r: 1 };
+      rings.push(o);
+    }
+    o.t = 0; o.dur = dur; o.r = r;
+    o.mesh.material.color.set(color);
+    o.mesh.position.set(x, y + 0.08, z);
+    o.mesh.visible = true;
+  }
+
+  // ---------------------------------------------------------------- nests
+
+  function setNest(n) {
+    let v = nests.get(n.id);
+    if (!v) {
+      const obj = buildNest(n.kind);
+      obj.position.set(n.x, groundY(n.x, n.z), n.z);
+      obj.rotation.y = (idNum(n.id) || 0) * 1.3;
+      root.add(obj);
+      v = { data: { ...n }, obj, regrow: 0 };
+      nests.set(n.id, v);
+      setNestLook(obj, n.alive !== false);
+      obj.userData.tilt.scale.y = n.alive === false ? 0.6 : 1;
+    }
+    return v;
+  }
+
+  function nestEvent(msg) {
+    const v = nests.get(msg.id);
+    if (!v) return;
+    const alive = !!msg.alive;
+    if (alive === v.data.alive) return;
+    v.data.alive = alive;
+    setNestLook(v.obj, alive);
+    const R = v.obj.userData.R, p = v.obj.position;
+    if (alive) {
+      v.regrow = VIEW.regrowTime;
+      particles.burst(p.x, p.y + R * 0.4, p.z, 30, COL.core, 5 + R * 0.4, 0.2, 1);
+      ring(p.x, p.y, p.z, R * 1.6, COL.core, 1.2);
+    } else {
+      v.regrow = 0;
+      v.obj.userData.tilt.scale.y = 0.6;
+      particles.burst(p.x, p.y + R * 0.5, p.z, 36, COL.ichor, 6 + R * 0.5, 0.25, 1);
+      particles.burst(p.x, p.y + R * 0.3, p.z, 20, COL.hide, 4 + R * 0.4, 0.2, 1.1);
+      ring(p.x, p.y, p.z, R * 1.8, COL.ichor, 0.9);
+    }
+  }
+
+  // ---------------------------------------------------------------- attack effects
+
+  function attack(msg) {
+    const e = ents.get(idNum(msg.id));
+    if (e) {
+      e.atk = e.atkDur = VIEW.attackTime[e.name] || 0.3;
+      e.atkKind = msg.kind;
+    }
+    const tx = msg.tx, ty = msg.ty, tz = msg.tz;
+    if (msg.kind === 'spit') {
+      const dist = Math.hypot(tx - msg.x, tz - msg.z);
+      let m = spits.find((s) => s.t >= s.dur);
+      if (!m) {
+        if (spits.length >= 24) return;
+        m = { mesh: new THREE.Mesh(g.sphere, S.spit), t: 0, dur: 1 };
+        m.mesh.scale.setScalar(0.22);
+        root.add(m.mesh);
+        spits.push(m);
+      }
+      m.from = [msg.x, msg.y + 1.5, msg.z]; m.to = [tx, ty, tz];
+      m.t = 0; m.dur = Math.max(0.2, Math.hypot(dist, ty - msg.y) / VIEW.spitSpeed);
+      m.h = Math.min(7, 0.8 + dist * 0.18);
+      m.mesh.visible = true;
+    } else if (msg.kind === 'slam') {
+      ring(tx, ty, tz, VIEW.slamRadius, '#ffb35c', 0.6);
+      ring(tx, ty, tz, VIEW.slamRadius * 0.55, '#ff6a3a', 0.45);
+      particles.burst(tx, ty + 0.3, tz, 40, '#b59a86', 9, 0.3, 0.9, 0.3);
+      particles.burst(tx, ty + 0.3, tz, 14, COL.ember, 6, 0.15, 0.6);
+    } else {
+      particles.burst(tx, ty, tz, 8, '#ffb35c', 3.5, 0.08, 0.4);
+      particles.burst(tx, ty, tz, 5, COL.ichor, 2.5, 0.1, 0.5);
+    }
+  }
+
+  function updateFx(dt) {
+    for (const s of spits) {
+      if (s.t >= s.dur) { s.mesh.visible = false; continue; }
+      s.t += dt;
+      const k = Math.min(1, s.t / s.dur);
+      const x = s.from[0] + (s.to[0] - s.from[0]) * k;
+      const y = s.from[1] + (s.to[1] - s.from[1]) * k + 4 * s.h * k * (1 - k);
+      const z = s.from[2] + (s.to[2] - s.from[2]) * k;
+      s.mesh.position.set(x, y, z);
+      particles.drip(x, y, z, COL.acid, 0.12);
+      if (k >= 1) {
+        s.mesh.visible = false;
+        particles.burst(s.to[0], s.to[1] + 0.2, s.to[2], 16, COL.acid, 4, 0.12, 0.6);
+        ring(s.to[0], s.to[1], s.to[2], 1.8, COL.acid, 0.5);
+      }
+    }
+    for (const r of rings) {
+      if (r.t >= r.dur) { r.mesh.visible = false; continue; }
+      r.t += dt;
+      const k = Math.min(1, r.t / r.dur);
+      r.mesh.scale.setScalar(Math.max(0.1, r.r * (0.15 + 0.85 * Math.sqrt(k))));
+      r.mesh.material.opacity = 0.85 * (1 - k);
+    }
+    for (let i = corpses.length - 1; i >= 0; i--) {
+      const c = corpses[i];
+      c.t += dt;
+      const k = Math.min(1, c.t / VIEW.deathTime);
+      c.group.scale.set(1 + k * 0.25, Math.max(0.02, 1 - k * k), 1 + k * 0.25).multiplyScalar(c.sc || 1);
+      c.group.rotation.z = c.tip * k;
+      if (k >= 1) {
+        root.remove(c.group);
+        for (const m of Object.values(c.model.flesh)) m.dispose();
+        corpses.splice(i, 1);
+      }
+    }
+    particles.update(dt);
+  }
+
+  // ---------------------------------------------------------------- per-frame animation
+
+  const cam = game.camera;
+
+  function sample(e, renderT) {
+    const b = e.buf;
+    while (b.length > 2 && b[1].t < renderT - 400) b.shift();
+    let a = b[0], c = b[0];
+    for (let i = 0; i < b.length - 1; i++) {
+      a = b[i]; c = b[i + 1];
+      if (c.t >= renderT) break;
+    }
+    if (b.length === 1) { a = c = b[0]; }
+    const span = c.t - a.t;
+    const k = span > 0 ? Math.min(1, Math.max(0, (renderT - a.t) / span)) : 1;
+    return { a, c, k, span };
+  }
+
+  function animate(e, dt, t, near) {
+    const m = e.model, body = m.body;
+    // hurt flash
+    if (e.hurt > 0) e.hurt -= dt;
+    const fl = e.hurt > 0 ? e.hurt / VIEW.hurtFlash : 0;
+    for (const f of Object.values(m.flesh)) f.emissive.copy(f.userData.fill).add(HURT.setRGB(fl * 0.9, fl * 0.3, fl * 0.2));
+    if (!near) return;
+    const spec = SPEC[e.name];
+    const want = e.speed > 0.25 ? 1 : 0;
+    e.mv += (want - e.mv) * Math.min(1, dt * 10);
+    e.phase += (e.speed / spec.step) * Math.PI * 2 * dt;
+    for (const h of m.legs) {
+      const ph = e.phase + h.userData.ph;
+      const s = Math.sin(ph) * m.amp * e.mv;
+      if (m.kind === 'swing') h.rotation.x = s; else h.rotation.y = s;
+      h.userData.baseY ??= h.position.y;
+      h.position.y = h.userData.baseY + Math.max(0, Math.cos(ph)) * m.lift * e.mv;
+    }
+    const breathe = Math.sin(t * 1.7 + e.seed) * spec.bob * 0.4;
+    let by = breathe + Math.abs(Math.sin(e.phase)) * spec.bob * e.mv;
+    let bz = 0, rx = 0;
+    // attack lunge / rear
+    if (e.atk > 0) {
+      e.atk -= dt;
+      const k = 1 - Math.max(0, e.atk) / e.atkDur;
+      const w = Math.sin(Math.PI * k);
+      const reach = e.name === 'spitter' ? -0.15 : e.name === 'tyrant' ? 0.5 : e.name === 'skitter' ? 0.9 : 0.5;
+      if (e.atkKind === 'spit') { rx = 0.5 * w; by += 0.08 * w; } // rear back to spit
+      else if (e.atkKind === 'slam') { rx = k < 0.5 ? 0.5 * w * 1.6 : -0.3 * w; by += (k < 0.5 ? 1.4 : -0.4) * w * spec.bob * 8; }
+      else { bz = -reach * w * (e.name === 'skitter' ? 1 : 1.4); rx = -0.35 * w; }
+    } else if (e.anim === 2) rx = -0.1;
+    body.position.set(0, by, bz);
+    body.rotation.x = rx;
+    // type specials
+    if (m.sac) { const p = 1 + 0.14 * Math.sin(t * 4 + e.seed) + (e.atk > 0 ? 0.25 * Math.sin(Math.PI * (1 - e.atk / e.atkDur)) : 0); m.sac.scale.set(0.3 * p, 0.3 * p, 0.34 * p); }
+    if (e.name === 'broodmother') {
+      const p = 1 + 0.08 * Math.sin(t * 2.6 + e.seed);
+      m.core.scale.set(0.8 * p, 0.7 * p, 1.0 * p);
+      m.sacs.forEach((s, i) => s.scale.setScalar(0.28 * (1 + 0.15 * Math.sin(t * 3 + i))));
+    }
+    if (e.name === 'tyrant') { const p = 1 + 0.1 * Math.sin(t * 2 + e.seed); m.core.scale.set(1.0 * p, 0.8 * p, 1.3 * p); }
+  }
+
+  function frame(dt) {
+    const nowMs = performance.now();
+    const renderT = nowMs - VIEW.interpDelay;
+    const t = nowMs / 1000;
+    timeNow = t;
+    S.nestGlow.emissiveIntensity = 1.2 + 0.5 * Math.sin(t * 2.2);
+    S.core.emissiveIntensity = 1.1 + 0.6 * Math.sin(t * 3);
+    S.acid.emissiveIntensity = 1.2 + 0.4 * Math.sin(t * 4);
+    const cp = cam.position;
+    const cmd = game.mode === 'commander';
+    const far = cmd ? 700 : 380;
+    for (const e of ents.values()) {
+      const stale = nowMs - e.lastSeen > VIEW.staleAfter;
+      const dx = e.x - cp.x, dz = e.z - cp.z, dy = e.y - cp.y;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      const show = !stale && d2 < far * far;
+      e.group.visible = show;
+      e.shown = show;
+      if (e.pip) e.pip.visible = show && cmd;
+      if (!show) { if (e.bar) e.bar.group.visible = false; continue; }
+      const s = sample(e, renderT);
+      const x = s.a.x + (s.c.x - s.a.x) * s.k, y = s.a.y + (s.c.y - s.a.y) * s.k, z = s.a.z + (s.c.z - s.a.z) * s.k;
+      const yaw = lerpAngle(s.a.yaw, s.c.yaw, s.k);
+      e.speed = s.span > 0 ? Math.hypot(s.c.x - s.a.x, s.c.z - s.a.z) / (s.span / 1000) : 0;
+      e.anim = s.a.anim;
+      if (s.a.anim === 3 && !e.hurtSeen) { e.hurt = VIEW.hurtFlash; e.hurtSeen = true; } else if (s.a.anim !== 3) e.hurtSeen = false;
+      e.x = x; e.y = y; e.z = z; e.yaw = yaw;
+      e.group.position.set(x, y, z);
+      e.group.rotation.y = yaw;
+      if (cmd) {
+        // From the commander's height a Vey is a few pixels: a glowing ground marker keeps it readable.
+        if (!e.pip) { e.pip = new THREE.Mesh(g.disc, S.pip); e.pip.renderOrder = 4; root.add(e.pip); }
+        e.pip.visible = true;
+        e.pip.position.set(x, y + 0.2, z);
+        e.pip.scale.setScalar(VIEW.pipRadius[e.name] * Math.min(4, Math.max(1, Math.sqrt(d2) / 40)));
+      }
+      animate(e, dt, t, d2 < VIEW.animRange * VIEW.animRange);
+      // health bar when damaged
+      if (e.hp < 0.999 && e.hp > 0) {
+        const b = bar(e);
+        b.group.visible = true;
+        const dist = Math.sqrt(d2);
+        const sc = Math.min(5, Math.max(1, dist / 28)) * (e.name === 'tyrant' ? 3 : e.name === 'skitter' ? 0.7 : 1);
+        b.group.position.set(x, y + SPEC[e.name].barY * e.sc + 0.2 * sc, z);
+        b.group.quaternion.copy(cam.quaternion);
+        b.group.scale.setScalar(sc);
+        const w = 1.24, hp = Math.max(0.02, e.hp);
+        b.fill.scale.set(w * hp, 0.1, 1);
+        b.fill.position.x = -w * (1 - hp) / 2;
+      } else if (e.bar) e.bar.group.visible = false;
+    }
+    for (const v of nests.values()) {
+      v.obj.visible = v.obj.position.distanceToSquared(cp) < 900 * 900;
+      const tilt = v.obj.userData.tilt;
+      if (v.regrow > 0) {
+        v.regrow = Math.max(0, v.regrow - dt);
+        const k = 1 - v.regrow / VIEW.regrowTime;
+        tilt.scale.y = 0.6 + 0.4 * (1 - (1 - k) * (1 - k));
+      } else if (v.data.alive !== false) {
+        tilt.scale.y = 1 + Math.sin(t * 1.3 + v.obj.position.x) * 0.012;
+      }
+    }
+    updateFx(dt);
+  }
+
+  // ---------------------------------------------------------------- minimap overlay
+
+  const hud = game.hud;
+  const origDraw = hud?.drawMinimap;
+  if (origDraw && hud.mctx) {
+    hud.drawMinimap = function patched() {
+      origDraw.call(this);
+      try { drawMinimapOverlay(this); } catch { /* never break the HUD */ }
+    };
+  }
+
+  function drawMinimapOverlay(h) {
+    const c = h.minimap, ctx = h.mctx, N = c.width;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(N / 2, N / 2, N / 2, 0, Math.PI * 2);
+    ctx.clip();
+    for (const v of nests.values()) {
+      const [x, y] = h.map(v.obj.position.x, v.obj.position.z, N);
+      const r = v.data.kind === 'lair' ? 5.5 : 4;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
+      ctx.closePath();
+      if (v.data.alive !== false) { ctx.fillStyle = '#d23fa0'; ctx.fill(); ctx.strokeStyle = '#2a0a20'; } else { ctx.strokeStyle = '#9a8f98'; }
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#c86bff';
+    const nowMs = performance.now();
+    for (const e of ents.values()) {
+      if (nowMs - e.lastSeen > VIEW.staleAfter) continue;
+      const [x, y] = h.map(e.x, e.z, N);
+      const r = e.name === 'tyrant' ? 4 : e.name === 'skitter' ? 1.3 : e.name === 'spitter' ? 1.7 : 2.4;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------------- system interface
+
+  return {
+    id: 'aliens',
+
+    /** Living aliens for targeting: [{ id ('a<n>'), name, x, y, z, radius, height, hp (0..1) }]. */
+    targets() {
+      const out = [];
+      for (const e of ents.values()) {
+        const d = ALIENS[e.name];
+        if (e.shown !== false && d) out.push({ id: `a${e.key}`, name: d.name, x: e.x, y: e.y, z: e.z, radius: d.radius, height: d.height, hp: e.hp });
+      }
+      return out;
+    },
+
+    onWelcome(data) {
+      if (!data) return;
+      if (data.types?.length) types = data.types;
+      for (const n of data.nests || []) setNest(n);
+      for (const [id, type, x, y, z, yaw, hp01] of data.aliens || []) make(id, type, x, y, z, yaw, hp01);
+    },
+
+    onSnap(data) {
+      if (!data?.a) return;
+      const now = performance.now();
+      for (const [id, x, y, z, yaw, anim] of data.a) {
+        const e = ents.get(id);
+        if (!e) continue;
+        e.lastSeen = now;
+        e.buf.push({ t: now, x, y, z, yaw, anim });
+        if (e.buf.length > 12) e.buf.shift();
+      }
+    },
+
+    messages: {
+      alienadd(msg) {
+        const e = make(msg.id, msg.type, msg.x, msg.y, msg.z, 0, 1);
+        if (e) {
+          const p = e.group.position;
+          particles.burst(p.x, p.y + 0.2, p.z, 8, COL.core, 2.5, 0.1, 0.5);
+        }
+      },
+      aliendel(msg) { const e = ents.get(idNum(msg.id)); if (e) kill(e); },
+      alienhit(msg) { const e = ents.get(idNum(msg.id)); if (e) hit(e, msg.hp01); },
+      nest(msg) { nestEvent(msg); },
+      alienatk(msg) { attack(msg); },
+    },
+
+    frame,
+
+    dispose() {
+      if (origDraw && hud) hud.drawMinimap = origDraw;
+      for (const e of [...ents.values()]) drop(e);
+      for (const c of corpses) { for (const m of Object.values(c.model.flesh)) m.dispose(); }
+      for (const r of rings) r.mesh.material.dispose();
+      particles.dispose(scene);
+      scene.remove(root);
+      nests.clear(); corpses.length = 0; spits.length = 0; rings.length = 0;
+    },
+
+    // exposed for tests / console debugging
+    debug: { ents, nests, particles, get time() { return timeNow; } },
+  };
+}

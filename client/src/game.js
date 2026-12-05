@@ -1,6 +1,7 @@
 // One match on screen. Builds the scene from the server's welcome, applies everything the
-// match sends, and runs the frame loop for whichever seat the player is in: a soldier in
-// first person, the commander's top-down view, or the respawn screen in between.
+// match sends, and runs the frame loop for whichever seat the player is in: a soldier (tab-target
+// combat: Tab or a click picks a target, Q toggles auto-attack), the commander's top-down view, or
+// the respawn screen in between.
 
 import * as THREE from 'three';
 import { ANIM } from '../../shared/constants.js';
@@ -21,6 +22,13 @@ import { gunModel } from './viewmodel.js';
 import { sfx, setListener } from './sfx.js';
 import { CLIENT_SYSTEMS } from './systems/index.js';
 import { createPost } from './post.js';
+import { Controls } from './controls.js';
+import { Targeting } from './targeting.js';
+import { ActionBar } from './actionbar.js';
+import { CombatText } from './combat-text.js';
+import { PerksPanel } from './pperks-panel.js';
+import { mountKeybindScreen } from './keybinds.js';
+import './combat-ui.css';
 
 const INTERP_DELAY = 110; // ms: other soldiers are drawn slightly in the past, between two snapshots
 
@@ -97,13 +105,22 @@ export class Game {
     this.scene.add(this.myBody.group);
     this.commanderCtl = null;
     this.hud = new Hud(this);
+    this.target = null;       // my target's id (the match owns it; from snap.me[4])
+    this.attackOn = false;    // auto-attack on (snap.me[5])
     this.hud.sendLoadout();
     this.setRole(this.role);
-    this.keys = new Set();
+    this.keys = new Set();      // held keys for the commander's camera
     this.mouse = { left: false, right: false };
-    this.locked = false;
     this.chatting = false;
     this.showScores = false;
+    this.snapPerf = performance.now();
+    // The soldier's controls and combat UI (client/src/controls.js, targeting.js, actionbar.js, combat-text.js, pperks-panel.js).
+    this.targeting = new Targeting(this);
+    this.actionBar = new ActionBar(this);
+    this.combatText = new CombatText(this);
+    this.pperksPanel = new PerksPanel(this);
+    this.controls = new Controls(this);
+    this.keybindScreen = mountKeybindScreen(this.controls, document.getElementById('hud'));
     this.bindInput();
     this.systems = CLIENT_SYSTEMS.map((make) => make(this));
     for (const sys of this.systems) sys.onWelcome?.(welcome.sys?.[sys.id]);
@@ -159,7 +176,7 @@ export class Game {
     const c = this.colliders.raycast(o[0], o[1], o[2], d[0], d[1], d[2], best);
     if (c) { best = c.t; friendly = this.structures.get(c.c.owner)?.data.team === this.team; }
     if (!noBodies) {
-      for (const b of this.bodies.values()) {
+      for (const [id, b] of this.bodies) {
         if (!b.alive || id === this.myId) continue;
         const r = this.roster.get(id);
         if (!r || (!friendlyToo && r.team === this.team)) continue;
@@ -294,7 +311,12 @@ export class Game {
         else this.effects.surge(msg.x, msg.y, msg.z);
         if (msg.kind === 'strike' && msg.team !== this.team) this.hud.toast('Orbital strike incoming!', 'alert', 3000);
         break;
-      case 'hit': this.hud.hitmarker(msg.kill, msg.s); break;
+      case 'hit': this.onHit(msg); break;
+      case 'target': this.targeting.onTarget(msg); break;
+      case 'actions': this.actionBar.onActions(msg); break;
+      case 'cast': this.actionBar.onCast(msg); break;
+      case 'act': this.actionBar.onAct(msg); break;
+      case 'pperks': this.pperksPanel.onPerks(msg); break;
       case 'hurt': this.hud.hurt(msg.dmg, msg.from); break;
       case 'push': this.soldier.vel.x += msg.v[0]; this.soldier.vel.y += msg.v[1]; this.soldier.vel.z += msg.v[2]; this.soldier.onGround = false; break;
       case 'correct': this.soldier.pos.fromArray(msg.p); this.soldier.vel.set(0, 0, 0); break;
@@ -315,13 +337,17 @@ export class Game {
 
   onSnap(msg) {
     this.time = msg.time;
+    this.snapPerf = performance.now();
     this.flux = msg.flux;
-    const [hp, credits, respawn] = msg.me;
+    const [hp, credits, respawn, deploy, target, attack] = msg.me;
+    this.target = target ?? null;
+    this.attackOn = attack === 1;
     this.hp = hp;
     this.credits = credits;
     this.respawnIn = respawn;
+    this.deployQueued = deploy === 1;
     const now = performance.now();
-    for (const [id, x, y, z, r, pi, a, , w] of msg.ps) {
+    for (const [id, x, y, z, r, pi, a, hp2, w] of msg.ps) {
       if (id === this.myId) continue;
       const b = this.bodies.get(id);
       if (!b) continue;
@@ -331,6 +357,7 @@ export class Game {
         b.character.group.visible = true;
         b.character.group.rotation.x = 0;
       }
+      b.hp = hp2;
       b.buf.push({ t: now, x, y, z, r, a, pi });
       while (b.buf.length > 2 && b.buf[1].t < now - 1000) b.buf.shift();
       const weapon = WEAPON_IDS[w];
@@ -356,7 +383,8 @@ export class Game {
       this.hp = msg.hp;
       if (this.role === 'soldier') {
         this.mode = 'soldier';
-        this.lock();
+        this.soldier.rig.orbit = 0;
+        this.actionBar.refreshLayout();
       }
       return;
     }
@@ -389,10 +417,53 @@ export class Game {
     if (b) { b.alive = false; b.dying = 0.001; }
   }
 
+  // ---------------------------------------------------------------- tab-target combat (targeting.js, actionbar.js, combat-text.js)
+
+  /** World position of a target id (a chest-height point), or null if unknown here. */
+  posOf(id) {
+    if (typeof id !== 'string') return null;
+    if (/^p\d+$/.test(id)) {
+      const n = +id.slice(1), r = this.roster.get(n), h = r ? getRace(r.race).height : 1.9;
+      if (n === this.myId) return [this.soldier.pos.x, this.soldier.pos.y + h * 0.7, this.soldier.pos.z];
+      const b = this.bodies.get(n);
+      return b?.alive ? [b.pos.x, b.pos.y + h * 0.6, b.pos.z] : null;
+    }
+    if (/^s\d+$/.test(id)) {
+      const s = this.structures.get(+id.slice(1))?.data;
+      return s ? [s.x, s.y + (STRUCTURES[s.type].turret?.muzzle ?? 2.5), s.z] : null;
+    }
+    const a = this.systems.find((q) => q.id === 'aliens')?.targets().find((t) => t.id === id);
+    return a ? [a.x, a.y + a.height * 0.6, a.z] : null;
+  }
+
+  /** A `hit` event: I attacked (or healed), or I was attacked. */
+  onHit(msg) {
+    this.combatText.onHit(msg);
+    const mine = msg.a === `p${this.myId}`;
+    if (mine) {
+      this.soldier.attackMade(msg.w);
+      if (msg.heal) { sfx.mend(); } else {
+        if (msg.r > 0) this.hud.hitmarker(false, msg.v?.[0] === 's');
+        this.drawAttack(msg.a, msg.v, msg.w, msg.r, true);
+      }
+    }
+  }
+
+  /** Tracer and muzzle flash for an attack (a, v target ids). Projectile weapons show their projectile instead. */
+  drawAttack(a, v, w, r, own = false) {
+    if (w === 'mender') return;
+    const to = this.posOf(v);
+    let from = this.posOf(a);
+    if (!from || !to) return;
+    if (own) { const e = this.soldier.eye(new THREE.Vector3()); from = [e.x, e.y - 0.15, e.z]; }
+    if (r === 0) { to[0] += (Math.random() - 0.5) * 2.4; to[1] += (Math.random() - 0.5) * 1.6; to[2] += (Math.random() - 0.5) * 2.4; }
+    this.effects.muzzle(from, w);
+    sfx.shot(w, from);
+    if (!['launcher', 'grenade', 'cannon'].includes(w)) this.effects.tracer(from, to, w === 'sentry' ? 'carbine' : w);
+  }
+
   onShot(msg) {
-    for (const e of msg.e) this.effects.tracer(msg.o, e, msg.w);
-    this.effects.muzzle(msg.o, msg.w);
-    sfx.shot(msg.w, msg.o);
+    this.drawAttack(msg.a, msg.v, msg.w, msg.r);
   }
 
   onEnd(msg) {
@@ -408,27 +479,17 @@ export class Game {
   bindInput() {
     const on = (target, type, fn, opts) => { target.addEventListener(type, fn, opts); (this.unbind ||= []).push(() => target.removeEventListener(type, fn, opts)); };
     const chatInput = document.getElementById('chat-input');
-    on(this.canvas, 'click', () => { if (this.mode === 'soldier' && !this.chatting) this.lock(); });
-    on(document, 'pointerlockchange', () => { this.locked = document.pointerLockElement === this.canvas; if (!this.locked) this.mouse.left = false; });
-    on(document, 'mousemove', (e) => {
-      if (this.mode === 'soldier' && this.locked) this.soldier.look(e.movementX, e.movementY);
-      if (this.mode === 'commander' && e.target === this.canvas) this.commanderCtl.onMouseMove(e);
-      if (this.mode === 'commander' && e.target !== this.canvas) this.commanderCtl.mouseIn = false;
-    });
-    on(this.canvas, 'mousedown', (e) => {
-      if (this.mode === 'soldier' && this.locked) {
-        if (e.button === 0) this.mouse.left = true;
-        if (e.button === 2) this.soldier.thirdPerson = !this.soldier.thirdPerson;
-      }
-      if (this.mode === 'commander') this.commanderCtl.onMouseDown(e);
-    });
-    on(window, 'mouseup', (e) => { if (e.button === 0) this.mouse.left = false; });
+    // The soldier's mouse and keys are in controls.js; this is chat, the scoreboard, the commander and resizing.
+    on(this.canvas, 'mousedown', (e) => { if (this.mode === 'commander') this.commanderCtl.onMouseDown(e); });
     on(this.canvas, 'contextmenu', (e) => e.preventDefault());
     on(document.getElementById('minimap'), 'contextmenu', (e) => e.preventDefault());
     on(window, 'wheel', (e) => {
-      if (this.mode === 'soldier' && this.locked) this.soldier.cycle(Math.sign(e.deltaY));
       if (this.mode === 'commander' && e.target === this.canvas) this.commanderCtl.onWheel(e.deltaY);
     }, { passive: true });
+    on(document, 'mousemove', (e) => {
+      if (this.mode === 'commander' && e.target === this.canvas) this.commanderCtl.onMouseMove(e);
+      if (this.mode === 'commander' && e.target !== this.canvas) this.commanderCtl.mouseIn = false;
+    });
     on(window, 'keydown', (e) => {
       if (this.chatting) {
         if (e.key === 'Enter') {
@@ -439,23 +500,18 @@ export class Game {
         return;
       }
       if (e.key === 'Enter' || (e.code === 'KeyT' && this.mode !== 'commander')) { this.openChat(e.code === 'KeyT'); e.preventDefault(); return; }
-      if (e.code === 'Tab') { this.showScores = true; this.hud.update(); e.preventDefault(); return; }
+      if (e.code === 'Tab' && this.mode === 'soldier') return; // targeting (controls.js)
+      if (e.code === 'Tab' || e.code === 'Backquote') { this.showScores = true; this.hud.update(); e.preventDefault(); return; }
+      if (this.mode === 'soldier') return; // controls.js
       this.keys.add(e.code);
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
-      if (this.mode === 'soldier') {
-        const slot = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4 }[e.code];
-        if (slot) this.soldier.selectSlot(slot);
-        if (e.code === 'KeyR') this.soldier.reload();
-        if (e.code === 'KeyV') this.soldier.thirdPerson = !this.soldier.thirdPerson;
-        if (e.code === 'KeyG') this.soldier.selectSlot(4);
-        if (e.code === 'KeyQ') this.soldier.select(this.soldier.last);
-      } else if (this.mode === 'commander') this.commanderCtl.onKey(e.code);
+      if (this.mode === 'commander') this.commanderCtl.onKey(e.code);
     });
     on(window, 'keyup', (e) => {
       this.keys.delete(e.code);
-      if (e.code === 'Tab') { this.showScores = false; this.hud.update(); }
+      if (e.code === 'Tab' || e.code === 'Backquote') { this.showScores = false; this.hud.update(); }
     });
-    on(window, 'blur', () => { this.keys.clear(); this.mouse.left = false; });
+    on(window, 'blur', () => { this.keys.clear(); });
     on(window, 'resize', () => {
       this.camera.aspect = innerWidth / innerHeight;
       this.camera.updateProjectionMatrix();
@@ -464,17 +520,12 @@ export class Game {
     });
   }
 
-  lock() {
-    try { this.canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* needs a click first */ }
-  }
-
   openChat(team) {
     const input = document.getElementById('chat-input');
     this.chatting = true;
     this.chatTeam = !!team;
     this.keys.clear();
-    this.mouse.left = false;
-    document.exitPointerLock?.();
+    this.controls.releaseAll();
     input.hidden = false;
     input.placeholder = team ? 'Say to your team…' : 'Say to everyone…';
     input.value = '';
@@ -487,7 +538,6 @@ export class Game {
     this.chatting = false;
     input.hidden = true;
     input.blur();
-    if (this.mode === 'soldier') this.lock();
   }
 
   // ================================================================ frame
@@ -535,6 +585,10 @@ export class Game {
 
     this.hud.frame(dt);
     for (const sys of this.systems) sys.frame?.(dt);
+    this.targeting.update(dt);
+    this.actionBar.frame();
+    this.combatText.frame();
+    this.pperksPanel.frame();
     this.hudT -= dt;
     if (this.hudT <= 0) { this.hudT = 0.12; this.hud.update(); }
     this.post.render(cam);
@@ -571,7 +625,7 @@ export class Game {
 
   updateMyBody(dt) {
     const s = this.soldier, c = this.myBody;
-    c.group.visible = this.mode === 'soldier' && s.thirdPerson;
+    c.group.visible = this.mode === 'soldier' && s.rig.thirdPerson && s.rig.actual > 1.1;
     if (!c.group.visible) return;
     c.group.position.copy(s.pos);
     c.group.rotation.y = s.yaw + Math.PI;
@@ -595,6 +649,12 @@ export class Game {
     for (const u of this.unbind || []) u();
     this.net.close();
     this.hud.dispose();
+    this.controls.dispose();
+    this.targeting.dispose();
+    this.actionBar.dispose();
+    this.combatText.dispose();
+    this.pperksPanel.dispose();
+    this.keybindScreen.dispose();
     this.post.dispose();
     for (const sys of this.systems || []) sys.dispose?.();
     document.exitPointerLock?.();

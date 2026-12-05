@@ -8,6 +8,8 @@ import { MATCH, STRUCTURES } from '../shared/game/data.js';
 import { makeItem, abilityParams } from '../shared/game/items.js';
 import { canPlace } from '../shared/game/rules.js';
 import { ABILITIES } from '../shared/game/abilities-data.js';
+import { COMBAT } from '../shared/game/combat-data.js';
+COMBAT.pvpDamage = 1; // these tests assert raw damage numbers; the soldier-vs-soldier scale is tested in combat.test.js
 
 const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) m.tick(0.05); };
 const last = (got, t) => got.filter((g) => g.t === t).at(-1);
@@ -17,7 +19,7 @@ function setup({ base = null, tier = 1, traits = [], seed = 9 } = {}) {
   const m = new Match({ seed, soldiers: 1 });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
-  m.message(c, { t: 'join', name: 'Tester', race: 'terran', team: 0, role: 'soldier' });
+  m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier' });
   const p = c.player;
   run(m, MATCH.firstSpawnTime + 0.5);
   const [a, b] = m.map.bases;
@@ -102,7 +104,7 @@ test('utility charges are spent and run out', () => {
   assert.equal(ab.use(p, 'utility', FWD), 'No utility equipped');
 });
 
-test('cloak: turrets ignore the soldier; firing ends it with an event', () => {
+test('cloak: turrets ignore the soldier; attacking ends it with an event', () => {
   const { m, p, got, ab } = setup({ base: 'program.cloak' });
   const s = turret(m, 1);
   place(m, p, s.x + 8, s.z);
@@ -113,8 +115,11 @@ test('cloak: turrets ignore the soldier; firing ends it with an event', () => {
   assert.equal(s.target, null, 'the turret drops the cloaked soldier at once');
   aimTurret(m, s);
   assert.equal(s.target, null);
-  const o = [p.pos.x, p.pos.y + 1.6, p.pos.z];
-  assert.ok(m.fire(p, o, [[-1, 0, 0]]));
+  const foe = enemy(m);
+  place(m, foe, p.pos.x + 6, p.pos.z + 8);
+  assert.equal(m.combat.setTarget(p, m.combat.idOf(foe)), null);
+  m.combat.setAttack(p, true);
+  m.combat.tick(0.05);
   assert.equal(ab.isCloaked(p), false);
   const end = last(got, 'ability');
   assert.equal(end.base, 'program.cloak');

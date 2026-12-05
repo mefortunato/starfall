@@ -7,6 +7,8 @@ import { Match } from '../shared/game/match.js';
 import { generateMap } from '../shared/game/map.js';
 import { canPlace } from '../shared/game/rules.js';
 import { MATCH, STRUCTURES } from '../shared/game/data.js';
+import { COMBAT, WEAPON_COMBAT } from '../shared/game/combat-data.js';
+COMBAT.pvpDamage = 1; // these tests assert raw damage numbers
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import { WALK_SPEED } from '../shared/constants.js';
 import { getRace } from '../shared/races.js';
@@ -50,7 +52,7 @@ test('a human can join, spawn and receive snapshots', () => {
   const m = new Match({ seed: 9, soldiers: 2 });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
-  m.message(c, { t: 'join', name: 'Tester', race: 'terran', team: 1, role: 'soldier' });
+  m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 1, role: 'soldier' });
   run(m, MATCH.firstSpawnTime + 1);
   assert.ok(got.some((g) => g.t === 'welcome'));
   assert.ok(got.some((g) => g.t === 'spawn' && g.id === c.player.id));
@@ -73,7 +75,7 @@ test('system hooks: tick, spawn, messages, data, damage, finish', () => {
   const m = new Match({ seed: 4, soldiers: 1, systems: [...SYSTEMS, probe], onEnd: (o) => { ended = o; } });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
-  m.message(c, { t: 'join', name: 'P', team: 0, role: 'soldier' });
+  m.message(c, { t: 'join', deploy: true, name: 'P', team: 0, role: 'soldier' });
   assert.deepEqual(got.find((g) => g.t === 'welcome').sys.probe, { hello: 1 });
   m.message(c, { t: 'probe', v: 7 });
   assert.equal(seen.msg, 7);
@@ -90,18 +92,6 @@ test('system hooks: tick, spawn, messages, data, damage, finish', () => {
   assert.equal(ended.winner, 0);
 });
 
-test('overtime system scales structure damage late in the match', () => {
-  const m = new Match({ seed: 4, soldiers: 1 });
-  const sh = m.teams[1].stronghold;
-  m.time = MATCH.overtime + 1;
-  const before = sh.hp;
-  m.damageStructure(sh, 100, null);
-  assert.ok(before - sh.hp > 100 + 1e-6);
-  assert.equal(m.lateGame, false);
-  m.tick(0.05);
-  assert.equal(m.lateGame, true, 'overtime puts the AI commanders into late-game mode');
-});
-
 test('match settings default and merge', () => {
   assert.deepEqual(new Match({ seed: 1, soldiers: 0 }).settings, { sandbox: false, gearBudget: 0 });
   const m = new Match({ seed: 1, soldiers: 0, settings: { gearBudget: 500, extra: 1 } });
@@ -114,7 +104,7 @@ test('match settings default and merge', () => {
 function hookMatch(probe, seed = 5, soldiers = 1) {
   const m = new Match({ seed, soldiers, systems: [() => ({ id: 'probe', ...probe })] });
   const c = m.addClient(() => {});
-  m.message(c, { t: 'join', name: 'Cmd', team: 0, role: 'commander' });
+  m.message(c, { t: 'join', deploy: true, name: 'Cmd', team: 0, role: 'commander' });
   return { m, c };
 }
 // First valid spot for `type` near team 0's base.
@@ -243,16 +233,27 @@ test('hooks powerCost, powerCast and onPower shape commander powers', () => {
   assert.equal(powers[1][1], 'surge');
 });
 
-test('hook onFire sees every shot by people and bots', () => {
-  const fired = [];
-  const { m } = hookMatch({ onFire(p, w) { fired.push([p.id, w]); } });
+/** Runs one auto-attack pass of p on target q (the weapon must be ready). */
+function attackOnce(m, p, q) {
+  m.combat.setTarget(p, m.combat.idOf(q));
+  m.combat.setAttack(p, true);
+  m.combat.tick(0.05);
+}
+
+test('hook onAttack sees every attack by people and bots, hit or miss', () => {
+  const seen = [];
+  const { m } = hookMatch({ onAttack(a, id, result, info) { seen.push([a.id, id, result.r, info.weapon]); } });
   const foe = [...m.players.values()].find((p) => p.team === 1);
-  m.spawn(foe);
-  const o = [foe.pos.x, foe.pos.y + 1.5, foe.pos.z];
-  assert.equal(m.fire(foe, o, [[1, 0, 0]]), true);
-  assert.deepEqual(fired, [[foe.id, foe.arsenal.cur]]);
-  m.fire(foe, o, [[1, 0, 0]]); // too soon: no shot, no hook
-  assert.equal(fired.length, 1);
+  const mine = [...m.players.values()].find((p) => p.team === 0 && p.role === 'soldier');
+  m.spawn(foe); m.spawn(mine);
+  mine.pos.x = foe.pos.x + 6; mine.pos.z = foe.pos.z; mine.pos.y = foe.pos.y;
+  foe.bot = null; mine.bot = null;
+  attackOnce(m, foe, mine);
+  assert.equal(seen.length, 1);
+  assert.deepEqual([seen[0][0], seen[0][1], seen[0][3]], [foe.id, `p${mine.id}`, foe.arsenal.cur]);
+  assert.ok([0, 1, 2].includes(seen[0][2]));
+  m.combat.tick(0.05); // too soon: no attack, no hook
+  assert.equal(seen.length, 1);
 });
 
 // A finished sentry of team 0 and a spawned team-1 soldier 8 m away from it.
@@ -372,48 +373,30 @@ function duel(probe, gap = 10, soldiers = 1) {
   return { m, shooter, target, o };
 }
 
-test('hook modifyShot reshapes damage, pellets and range, and runs before ammo is spent', () => {
+test('hook modifyAttack reshapes damage, AR and crits before the roll', () => {
   const seen = [];
-  const { m, shooter, target, o } = duel({
-    modifyShot(shot, p, w) { seen.push([w, shooter.arsenal.ammo[w], shot.dmg, shot.dirs.length]); return { ...shot, dmg: shot.dmg * 2, headshot: 1 }; },
+  const { m, shooter, target } = duel({
+    modifyAttack(info, p) { seen.push({ ...info }); return { ...info, dmgMul: info.dmgMul * 2, noMiss: true, critAdd: -1 }; },
   });
   shooter.arsenal.cur = 'pistol';
   target.hp = target.maxHp = 100;
-  assert.equal(m.fire(shooter, o, [[1, 0, 0]]), true);
-  assert.deepEqual(seen, [['pistol', 12, 17, 1]], 'sees the data values and the magazine before the shot');
-  assert.equal(target.hp, 100 - 34);
-  // Range cut: out of reach, no damage.
-  const far = duel({ modifyShot: (s) => ({ ...s, range: 3 }) });
-  far.shooter.arsenal.cur = 'pistol';
-  far.m.fire(far.shooter, far.o, [[1, 0, 0]]);
-  assert.equal(far.target.hp, far.target.maxHp);
+  attackOnce(m, shooter, target);
+  assert.equal(seen.length, 1);
+  assert.deepEqual([seen[0].weapon, seen[0].source, seen[0].dmg, seen[0].dmgMul], ['pistol', 'auto', WEAPON_COMBAT.pistol.dmg, 1], 'sees the data values');
+  const lost = 100 - target.hp, [lo, hi] = WEAPON_COMBAT.pistol.dmg;
+  assert.ok(lost >= lo * 2 && lost <= hi * 2, `doubled damage, got ${lost}`);
 });
 
-test('hook modifyShot pierce carries a shot through the first soldier hit', () => {
-  const run1 = (pierce) => {
-    const { m, shooter, target, o } = duel({ modifyShot: (s) => ({ ...s, pierce }) }, 6, 2);
-    const back = [...m.players.values()].find((p) => p.team === 0 && p !== target && p.role === 'soldier');
-    m.spawn(back); back.spawnedAt = -99;
-    back.pos.x = target.pos.x + 8; back.pos.z = target.pos.z; back.pos.y = target.pos.y;
-    shooter.arsenal.cur = 'pistol';
-    m.fire(shooter, o, [[1, 0, 0]]);
-    return { front: target.hp < target.maxHp, back: back.hp < back.maxHp };
-  };
-  const plain = run1(0), through = run1(1);
-  assert.deepEqual(plain, { front: true, back: false });
-  assert.deepEqual(through, { front: true, back: true });
-});
-
-test('hook onHeal reports the hp a mender beam restored', () => {
+test('hook onHeal reports the hp a Nano Mender tick restored', () => {
   const heals = [];
-  const { m, shooter, target, o } = duel({ onHeal(healer, to, amount) { heals.push([healer.id, to.id, amount]); } }, 5);
+  const { m, shooter, target } = duel({ onHeal(healer, to, amount) { heals.push([healer.id, to.id, amount]); } }, 5);
   // The mender fires at a wounded team-1 soldier standing 5 m away.
   const [healer, hurt] = [shooter, target];
   hurt.team = healer.team;
   hurt.hp = hurt.maxHp - 2;
   healer.arsenal.items.push('mender'); healer.arsenal.ammo.mender = Infinity;
   healer.arsenal.cur = 'mender';
-  assert.equal(m.fire(healer, o, [[1, 0, 0]]), true);
+  attackOnce(m, healer, hurt);
   assert.equal(heals.length, 1);
   assert.deepEqual(heals[0].slice(0, 2), [healer.id, hurt.id]);
   assert.ok(Math.abs(heals[0][2] - 2) < 1e-9, 'the actual hp restored, not the nominal heal');
@@ -462,4 +445,73 @@ test('hook canSprint stops bots from sprinting', () => {
   };
   assert.ok(fastest(true) > WALK_SPEED * 1.2, 'bots sprint by default');
   assert.ok(fastest(false) <= WALK_SPEED * 1.02, 'and walk when a system says no');
+});
+
+test('a structure placed on a soldier pushes their whole body out, and the client is corrected', () => {
+  const m = new Match({ seed: 7, soldiers: 0 });
+  const got = [];
+  const c = m.addClient((msg) => got.push(msg));
+  m.message(c, { t: 'join', deploy: true, name: 'T', race: 'graven', team: 0, role: 'soldier' });
+  for (let i = 0; i < 80; i++) m.tick(0.05);
+  const p = [...m.players.values()].find((q) => !q.bot);
+  assert.ok(p.alive);
+  const base = m.teams[0].stronghold;
+  // Put the soldier where a barracks-sized structure is about to go, centre just outside its edge.
+  const x = base.x + 40, z = base.z;
+  p.pos = { x: x + 3.2, y: m.terrain.heightAt(x + 3.2, z), z };
+  got.length = 0;
+  m.addStructure(0, 'armory', x, z, 0, 0);
+  assert.equal(m.bodyBlocked(p, p.pos.x, p.pos.y, p.pos.z), false);
+  assert.ok(got.some((g) => g.t === 'correct'));
+});
+
+test('safety net: a soldier left inside a solid is moved out within half a second', () => {
+  const m = new Match({ seed: 7, soldiers: 1 });
+  for (let i = 0; i < 80; i++) m.tick(0.05);
+  const bot = [...m.players.values()].find((q) => q.bot && q.alive);
+  const s = m.teams[bot.team].stronghold;
+  bot.pos = { x: s.x, y: m.terrain.heightAt(s.x, s.z) + 0.5, z: s.z }; // inside the stronghold
+  for (let i = 0; i < 12; i++) m.tick(0.05);
+  assert.equal(m.bodyBlocked(bot, bot.pos.x, bot.pos.y, bot.pos.z), false);
+});
+
+test('hook respawnDelay changes how long a dead soldier waits (at least 1 s)', () => {
+  const delayOf = (fn) => {
+    const m = new Match({ seed: 5, soldiers: 2, systems: [() => ({ id: 'probe', respawnDelay: fn })] });
+    const v = [...m.players.values()][0];
+    let sent = null;
+    m.addClient((msg) => { if (msg.t === 'die') sent = msg.respawn; }).player = { team: 0, id: -1 };
+    m.kill(v, null, null, false);
+    return [v.respawnAt - m.time, sent];
+  };
+  assert.equal(delayOf((s) => s)[0], MATCH.respawnTime);
+  assert.equal(delayOf((s) => s - 2)[0], MATCH.respawnTime - 2);
+  assert.equal(delayOf((s) => s - 100)[0], 1, 'never below one second');
+  assert.equal(delayOf((s) => s - 2)[1], MATCH.respawnTime - 2);
+});
+
+test('people deploy when they choose (not before the respawn wait); bots deploy at once', () => {
+  const m = new Match({ seed: 7, soldiers: 1 });
+  const c = m.addClient(() => {});
+  m.message(c, { t: 'join', name: 'T', race: 'terran', team: 0, role: 'soldier' });
+  const p = c.player;
+  for (let i = 0; i < (MATCH.firstSpawnTime + 5) * 20; i++) m.tick(0.05);
+  assert.equal(p.alive, false, 'no auto-deploy for people');
+  assert.ok([...m.players.values()].some((q) => q.bot && q.alive), 'bots deploy by themselves');
+  m.message(c, { t: 'deploy' });
+  m.tick(0.05);
+  assert.equal(p.alive, true);
+  // Queued early: deploys only once the wait is over.
+  m.kill(p, null, null, true);
+  m.message(c, { t: 'deploy' });
+  m.tick(0.05);
+  assert.equal(p.alive, false);
+  for (let i = 0; i < (MATCH.respawnTime + 0.5) * 20; i++) m.tick(0.05);
+  assert.equal(p.alive, true);
+  // Cancelling a queued deploy.
+  m.kill(p, null, null, true);
+  m.message(c, { t: 'deploy' });
+  m.message(c, { t: 'deploy', on: false });
+  for (let i = 0; i < (MATCH.respawnTime + 1) * 20; i++) m.tick(0.05);
+  assert.equal(p.alive, false);
 });

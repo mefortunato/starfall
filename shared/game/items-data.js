@@ -17,14 +17,14 @@
 /** Tier table (DESIGN §3.2). strength scales a base item's upside; rating counts toward the gear budget. */
 export const TIER_TABLE = [
   { tier: 1, name: 'Standard', traitSlots: 1, strength: 1.0, rating: 1 },
-  { tier: 2, name: 'Refined', traitSlots: 1, strength: 1.15, rating: 2 },
-  { tier: 3, name: 'Superior', traitSlots: 2, strength: 1.3, rating: 4 },
-  { tier: 4, name: 'Prototype', traitSlots: 2, strength: 1.45, rating: 6 },
-  { tier: 5, name: 'Relic', traitSlots: 3, strength: 1.6, rating: 9 },
+  { tier: 2, name: 'Refined', traitSlots: 1, strength: 1.12, rating: 2 },
+  { tier: 3, name: 'Superior', traitSlots: 2, strength: 1.24, rating: 4 },
+  { tier: 4, name: 'Prototype', traitSlots: 2, strength: 1.36, rating: 6 },
+  { tier: 5, name: 'Relic', traitSlots: 3, strength: 1.48, rating: 9 },
 ];
 
 /** Multiplier on trait values by tier (index tier - 1): "roll ranges grow with tier". */
-export const TRAIT_TIER_SCALE = [1.0, 1.1, 1.2, 1.3, 1.4];
+export const TRAIT_TIER_SCALE = [1.0, 1.08, 1.16, 1.24, 1.32];
 
 /** Soldier equipment slots and their counts (DESIGN §3.3). */
 export const SOLDIER_SLOTS = { armor: 1, implant: 2, mod: 2, program: 1, utility: 1 };
@@ -231,7 +231,8 @@ export const TRAIT_LIST = [
  *   penaltyExemptRace? (race id the penalty does not apply to), effects? (effect id → value),
  *   drawback? (text), fits? (weapon id, mods), program? / utility? (ability parameters;
  *   keys listed in `scale` grow with tier strength, `cooldown` shrinks with it),
- *   module? (module key → value, upside), weight? (roll weight, default 1), desc.
+ *   module? (module key → value, upside), weight? (roll weight, default 1), desc,
+ *   action? (id of a gear action in actions-data.js that wearing the item grants, e.g. 'gear.adrenal_surge').
  */
 export const BASE_LIST = [
   // ---- Armor ----
@@ -245,7 +246,7 @@ export const BASE_LIST = [
     stats: { maxHp: 10 }, effects: { extraCharges: 1 }, desc: 'Webbing with room for one more charge.' },
   { id: 'armor.graven', name: 'Graven Bulwark', kind: 'armor', faction: null, families: ['bulwark', 'assault', 'breach'],
     stats: { maxHp: 40 }, penalty: { speed: 0.88 }, penaltyExemptRace: 'graven',
-    drawback: '-12% move speed for races other than Graven', desc: 'Exo-frame armor built for Graven shoulders.' },
+    action: 'gear.shockwave', drawback: '-12% move speed for races other than Graven', desc: 'Exo-frame armor built for Graven shoulders; grants Shockwave.' },
   { id: 'armor.kestrel', name: 'Kestrel Shroud', kind: 'armor', faction: null, families: ['mobility', 'precision', 'hunter'],
     stats: { speed: 1.1, jump: 1.15 }, penalty: { maxHp: -15 }, drawback: '-15 hp', desc: 'A featherweight flight shroud.' },
   { id: 'armor.lumen', name: 'Lumen Mantle', kind: 'armor', faction: null, families: ['support', 'mobility', 'field'],
@@ -259,7 +260,7 @@ export const BASE_LIST = [
   { id: 'implant.optic', name: 'Steady Optic', kind: 'implant', faction: 'aurex', families: ['precision', 'bulwark', 'hunter'],
     effects: { steadySpread: 0.3 }, desc: 'Stabilising eye implant.' },
   { id: 'implant.adrenal', name: 'Adrenal Gland', kind: 'implant', faction: 'unbound', families: ['assault', 'support', 'mobility'],
-    effects: { killHeal: 25 }, desc: 'Floods the body after a kill.' },
+    effects: { killHeal: 25 }, action: 'gear.adrenal_surge', desc: 'Floods the body after a kill; grants Adrenal Surge.' },
   { id: 'implant.hunter', name: "Hunter's Sense", kind: 'implant', faction: null, families: ['hunter', 'precision', 'mobility'],
     effects: { alienSight: 40, alienDmg: 0.2 }, desc: 'Tuned to Vey biosignatures.' },
   { id: 'implant.anchor', name: 'Field Anchor', kind: 'implant', faction: 'aurex', families: ['field', 'bulwark', 'support'],
@@ -269,7 +270,7 @@ export const BASE_LIST = [
   { id: 'implant.scavenger', name: 'Scavenger Chip', kind: 'implant', faction: 'unbound', families: ['hunter', 'mobility', 'field'],
     effects: { pickupRadius: 6, lootChance: 0.15 }, desc: 'Magnetic pickup coil and salvage sense.' },
   { id: 'implant.mender', name: 'Mender Link', kind: 'implant', faction: 'aurex', families: ['support', 'bulwark', 'field'],
-    effects: { healerReturn: 0.2 }, desc: 'Shares the Nano Mender feedback loop.' },
+    effects: { healerReturn: 0.2 }, action: 'gear.field_patch', desc: 'Shares the Nano Mender feedback loop; grants Field Patch.' },
   { id: 'implant.overclock', name: 'Overclock Core', kind: 'implant', faction: 'unbound', families: ['assault', 'breach', 'mobility'],
     stats: { fireRate: 1.12 }, penalty: { maxHp: -15 }, drawback: '-15 hp', desc: 'Runs the nervous system hot.' },
   { id: 'implant.laststand', name: 'Last Stand', kind: 'implant', faction: null, families: ['bulwark', 'assault', 'hunter'],

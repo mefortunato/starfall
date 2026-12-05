@@ -4,6 +4,7 @@
 
 import { mulberry32, Terrain } from '../terrain.js';
 import { MATCH, TEAMS } from './data.js';
+import { generateNests, nestFlats } from './nests.js';
 
 // Wells for team 0 in the map's own frame: u runs from team 0's base (u < 0) to team 1's
 // (u > 0), v across. Team 1 gets the same wells mirrored through the centre.
@@ -43,7 +44,11 @@ export function generateMap(seed) {
     })),
     ...wells.map((w) => ({ id: `well${w.id}`, x: w.x, z: w.z, radius: 9, blend: 16, minAboveSea: 1.5, maxGround: 30 })),
   ];
-  return { seed, angle, radius: MATCH.arenaRadius, bases, wells, flats };
+  // Alien nests: drawn after the wells so well positions stay the same; each adds a clearing.
+  const map = { seed, angle, radius: MATCH.arenaRadius, bases, wells, flats };
+  map.nests = generateNests(map, rnd);
+  map.flats = [...flats, ...nestFlats(map.nests)];
+  return map;
 }
 
 export function mapTerrain(map) {
