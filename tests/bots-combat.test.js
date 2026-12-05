@@ -95,7 +95,7 @@ test('target choice by style: a breacher goes for the structure, a rifleman for 
     const { m, p, foes, stand, x0, z0 } = arena({ style, weapon: style === 'breacher' ? 'scatter' : 'carbine' });
     const s = m.addStructure(1, 'beacon', x0 + 22, z0, 0, 1);
     s.hp = s.maxHp;
-    stand(foes[0], x0 + 45, z0 + 10);
+    stand(foes[0], x0 + 58, z0 + 8);
     arm(m, foes[0], 'carbine');
     assert.equal(m.combat.canAttack(p, `p${foes[0].id}`, Infinity), null, 'soldier in sight');
     p.bot.perceive();
@@ -148,6 +148,7 @@ test('range keeping: the rail kites out to long range, the scattergun closes in,
     const { m, p, foes, stand, x0, z0 } = arena({ style, weapon });
     stand(foes[0], x0 + start, z0);
     arm(m, foes[0], 'carbine');
+    foes[0].hp = foes[0].maxHp = 1e5; // it must outlive the test
     let strafed = 0;
     for (let i = 0; i < 20 * 5; i++) {
       m.tick(0.05);
