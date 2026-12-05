@@ -1,5 +1,7 @@
 # Roadmap
 
+> **Waiting (2026-12-05 16:15 UTC):** Phase 2 + C done, in PR #5 for the owner to merge. Next, after the 18:30 UTC
+> five-hour reset: the visual upgrade (`artifacts/game-progress.md`, threejs skills), then M.1.
 > **Usage rules (owner, 2026-12-05):** never go past 75% of the 5-hour window or 80% of the weekly window. Start no new
 > sub-agents at >= 50% five-hour (keep quota for the owner's other work); at >= 75% five-hour or >= 80% weekly pause (agents commit, push `wp/*`, note here, wake
 > after the reset).
