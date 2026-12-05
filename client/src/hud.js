@@ -32,6 +32,8 @@ export class Hud {
     this.respawnKey = '';
     this.cmdKey = '';
     this.minimap.onmousedown = (e) => this.onMinimap(e);
+    // Phones: the commander's module panel is docked behind this toggle so it does not cover the map.
+    $('cmd-mods').onclick = () => this.root.classList.toggle('show-mods');
     $('vignette').style.opacity = 0;
     this.hurtT = 0;
     // Deploy button on the respawn sheet (people choose when to go back in; bots deploy at once).
@@ -153,6 +155,7 @@ export class Hud {
     $('crosshair').hidden = !(mode === 'soldier' && (g.controls.right || g.controls.orbiting || g.soldier.rig.firstPerson));
     $('vitals').hidden = mode !== 'soldier';
     $('cmdbar').hidden = mode !== 'commander';
+    if (mode !== 'commander') this.root.classList.remove('show-mods');
     $('help').textContent = mode === 'commander'
       ? 'WASD/edges pan · Q/E turn · wheel zoom · 1-9 build · R rotate · Shift+click keep building · right-click order · Z/X powers · C clear order · Space home · Tab scores'
       : 'RMB look · LMB orbit · wheel zoom · WASD/ZC move · Tab/click target · Q attack · 1-9 R F V B G actions · E use · I gear · K perks · N actions · F10 keys';
