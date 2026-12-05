@@ -35,8 +35,8 @@ export const MAX_KILL_CHANCE = 0.75;
 export const BANDS = [
   {
     id: 'fresh', upTo: 0, maxItems: null,
-    kill: { chance: 0.14, items: 1, tierWeights: [64, 26, 8, 2, 0], ttl: 90, cap: 6 },
-    supply: { firstAt: 120, interval: 120, items: [2, 3], tierWeights: [34, 36, 22, 7, 1], ttl: 240, cap: 4 },
+    kill: { chance: 0.11, items: 1, tierWeights: [66, 25, 8, 1, 0], ttl: 90, cap: 5 },
+    supply: { firstAt: 120, interval: 120, items: [2, 3], tierWeights: [38, 36, 20, 5, 1], ttl: 240, cap: 4 },
   },
   {
     id: 'skirmish', upTo: 8, maxItems: null,

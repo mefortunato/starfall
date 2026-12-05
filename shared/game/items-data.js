@@ -18,9 +18,9 @@
 export const TIER_TABLE = [
   { tier: 1, name: 'Standard', traitSlots: 1, strength: 1.0, rating: 1 },
   { tier: 2, name: 'Refined', traitSlots: 1, strength: 1.1, rating: 2 },
-  { tier: 3, name: 'Superior', traitSlots: 2, strength: 1.18, rating: 4 },
-  { tier: 4, name: 'Prototype', traitSlots: 2, strength: 1.26, rating: 6 },
-  { tier: 5, name: 'Relic', traitSlots: 3, strength: 1.34, rating: 9 },
+  { tier: 3, name: 'Superior', traitSlots: 2, strength: 1.16, rating: 4 },
+  { tier: 4, name: 'Prototype', traitSlots: 2, strength: 1.22, rating: 6 },
+  { tier: 5, name: 'Relic', traitSlots: 3, strength: 1.3, rating: 9 },
 ];
 
 /** Multiplier on trait values by tier (index tier - 1): "roll ranges grow with tier". */
