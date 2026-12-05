@@ -54,7 +54,8 @@ export class Game {
     this.scene.add(this.camera);
     this.post = createPost(this);
     this.budget = new RenderBudget(this); // per-frame level of detail and renderer counts (render-budget.js)
-    this.scene.add(new THREE.HemisphereLight('#b49cf0', '#8a4a30', 1.7));
+    this.hemi = new THREE.HemisphereLight('#b49cf0', '#8a4a30', 1.7); // colours and intensity: look.js applyLook()
+    this.scene.add(this.hemi);
     this.sun = new THREE.DirectionalLight('#ffd2a8', 3.2);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);

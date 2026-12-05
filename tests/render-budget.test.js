@@ -108,7 +108,7 @@ test('mergeByKey leaves one mesh per key', () => {
 });
 
 test('every preset carries the render-budget fields, and they scale sensibly', () => {
-  const numeric = ['terrainNearSegments', 'terrainNearRadius', 'charLodMin', 'actorFullRange', 'actorFullMax', 'actorFarRange', 'actorFarCommander', 'shadowExtent', 'exposure', 'sunIntensity', 'hemiIntensity', 'rimIntensity', 'fogDensity', 'bloomThreshold'];
+  const numeric = ['terrainNearSegments', 'terrainNearRadius', 'charLodMin', 'actorFullRange', 'actorFullMax', 'actorFarRange', 'actorFarCommander', 'propRadius', 'structureLodDist', 'shadowExtent', 'exposure', 'sunIntensity', 'hemiIntensity', 'rimIntensity', 'fogDensity', 'bloomThreshold'];
   for (const name of QUALITY_NAMES) {
     const p = PRESETS[name];
     for (const f of numeric) assert.equal(typeof p[f], 'number', `${name}.${f}`);
@@ -124,7 +124,7 @@ test('every preset carries the render-budget fields, and they scale sensibly', (
     assert.ok(p.actorFarRange < p.actorFarCommander);
   }
   const [l, m, h] = QUALITY_NAMES.map((n) => PRESETS[n]);
-  for (const f of ['actorFullRange', 'actorFullMax', 'actorFarRange', 'shadowExtent', 'terrainNearSegments']) assert.ok(l[f] <= m[f] && m[f] <= h[f], f);
+  for (const f of ['actorFullRange', 'actorFullMax', 'actorFarRange', 'shadowExtent', 'terrainNearSegments', 'propRadius', 'structureLodDist']) assert.ok(l[f] <= m[f] && m[f] <= h[f], f);
   assert.ok(l.charLodMin >= 1, 'Low never draws the full-detail soldier mesh');
   assert.ok(BUDGET_TUNING.lodHysteresis > 0 && BUDGET_TUNING.lodHysteresis < 0.5);
 });

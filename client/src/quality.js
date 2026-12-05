@@ -7,6 +7,7 @@
 // particles).
 
 import { BasicShadowMap, PCFShadowMap } from 'three';
+import { applyLook } from './look.js';
 
 // Styles load only in the browser, so the pure parts stay importable from Node tests.
 if (globalThis.document) import('./quality.css');
@@ -35,6 +36,8 @@ export const PRESETS = Object.freeze({
     // ---- render budget (V.2a): what is drawn, how detailed and how far
     terrainNearSegments: 32, // quads per chunk edge for the chunks around the camera (terrainSegments elsewhere)
     terrainNearRadius: 1,    // chunks around the camera that use terrainNearSegments
+    propRadius: 2,           // chunks around the camera that scatter crystals, spires and obelisks
+    structureLodDist: 80,    // m: structures farther than this draw as one merged vertex-coloured mesh
     terrainDetail: 'flat',   // 'flat' (vertex colour) | 'blend' (slope/height blend) | 'full' (+ detail normal)
     charLodDist: [10, 24],   // m: soldier model tier 0 -> 1 -> 2 (full, clustered, silhouette)
     charLodMin: 1,           // best tier a soldier may use (1 = never the full 40k-triangle mesh)
@@ -46,11 +49,11 @@ export const PRESETS = Object.freeze({
     shadowExtent: 45,        // m: half-size of the sun's shadow box
     contactShadows: 'blob',  // 'off' | 'blob': soft ground contact under soldiers and structures
     // ---- lighting and tone (V.2a)
-    exposure: 1.0,           // renderer tone-mapping exposure
-    sunIntensity: 3.0,
-    hemiIntensity: 1.1,
+    exposure: 1.08,           // renderer tone-mapping exposure
+    sunIntensity: 3.2,
+    hemiIntensity: 1.35,
     rimIntensity: 0.0,       // cool rim from the sky side (a second light; 0 = off)
-    fogDensity: 1.0,         // multiplier on the aerial-perspective haze (1 = art direction)
+    fogDensity: 1.25,         // multiplier on the aerial-perspective haze (1 = art direction)
     bloomThreshold: 1.1,     // HDR luminance above which things bloom (white stone stays below)
   }),
   medium: Object.freeze({
@@ -72,6 +75,8 @@ export const PRESETS = Object.freeze({
     particles: 0.7,
     terrainNearSegments: 64,
     terrainNearRadius: 1,
+    propRadius: 4,
+    structureLodDist: 140,
     terrainDetail: 'blend',
     charLodDist: [14, 34],
     charLodMin: 0,
@@ -82,11 +87,11 @@ export const PRESETS = Object.freeze({
     actorFarCommander: 700,
     shadowExtent: 55,
     contactShadows: 'blob',
-    exposure: 1.0,
-    sunIntensity: 3.0,
-    hemiIntensity: 1.1,
+    exposure: 1.08,
+    sunIntensity: 3.2,
+    hemiIntensity: 1.35,
     rimIntensity: 0.5,
-    fogDensity: 1.0,
+    fogDensity: 1.25,
     bloomThreshold: 1.1,
   }),
   high: Object.freeze({
@@ -108,6 +113,8 @@ export const PRESETS = Object.freeze({
     particles: 1,
     terrainNearSegments: 64,
     terrainNearRadius: 2,
+    propRadius: 8,
+    structureLodDist: 220,
     terrainDetail: 'full',
     charLodDist: [20, 46],
     charLodMin: 0,
@@ -118,11 +125,11 @@ export const PRESETS = Object.freeze({
     actorFarCommander: 800,
     shadowExtent: 70,
     contactShadows: 'off',   // cascaded shadows carry the contact on High
-    exposure: 1.0,
-    sunIntensity: 3.0,
-    hemiIntensity: 1.1,
+    exposure: 1.08,
+    sunIntensity: 3.2,
+    hemiIntensity: 1.35,
     rimIntensity: 0.8,
-    fogDensity: 1.0,
+    fogDensity: 1.25,
     bloomThreshold: 1.1,
   }),
 });
@@ -288,6 +295,10 @@ export function applyToGame(game, preset = getQuality()) {
   if (sun) {
     sun.castShadow = preset.shadows;
     if (sun.shadow) sun.shadow.radius = QUALITY_TUNING.shadowRadius[preset.shadowType] ?? 1;
+    if (sun.shadow) {
+      const e = preset.shadowExtent, c = sun.shadow.camera;
+      if (c.right !== e) { Object.assign(c, { left: -e, right: e, top: e, bottom: -e }); c.updateProjectionMatrix(); }
+    }
     if (sun.shadow && sun.shadow.mapSize.x !== preset.shadowMapSize) {
       sun.shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
       sun.shadow.map?.dispose();
@@ -300,13 +311,17 @@ export function applyToGame(game, preset = getQuality()) {
     game.camera.updateProjectionMatrix();
   }
 
-  game.world?.setDetail?.({ viewRadius: viewRadiusFor(preset), segments: preset.terrainSegments });
+  applyLook(game, preset);
+  game.world?.setDetail?.({
+    viewRadius: viewRadiusFor(preset), segments: preset.terrainSegments, nearSegments: preset.terrainNearSegments,
+    nearRadius: preset.terrainNearRadius, propRadius: preset.propRadius, detail: preset.terrainDetail, shadowExtent: preset.shadowExtent,
+  });
 
   // Fog: Game changes fog per view (soldier vs commander). Keep its ratio, scale to the preset.
   const scene = game.scene;
   if (scene?.fog) {
     const st = scene.userData.qualityFog || (scene.userData.qualityFog = { baseNear: scene.fog.near, baseFar: scene.fog.far, near: NaN, far: NaN });
-    st.scale = preset.drawDistance / QUALITY_TUNING.fogReference;
+    st.scale = preset.drawDistance / QUALITY_TUNING.fogReference / preset.fogDensity;
     const fit = () => {
       const f = scene.fog;
       if (!f) return;

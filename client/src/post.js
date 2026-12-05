@@ -83,7 +83,7 @@ export function createPost(game) {
     composer.addPass(new RenderPass(game.scene, game.camera));
     if (preset.bloom) {
       const res = new Vector2(Math.max(2, w * t.bloomScale), Math.max(2, h * t.bloomScale));
-      composer.addPass(new UnrealBloomPass(res, t.bloomStrength, t.bloomRadius, t.bloomThreshold));
+      composer.addPass(new UnrealBloomPass(res, t.bloomStrength, t.bloomRadius, preset.bloomThreshold ?? t.bloomThreshold));
     }
     composer.addPass(new OutputPass());
     const g = POST_TUNING.grade;
@@ -96,14 +96,14 @@ export function createPost(game) {
     composer.addPass(grade);
     if (preset.aa === 'smaa') composer.addPass(new SMAAPass());
     else if (preset.aa === 'fxaa') composer.addPass(new FXAAPass());
-    key = `${preset.post}|${preset.bloom}|${preset.aa}`;
+    key = `${preset.post}|${preset.bloom}|${preset.aa}|${preset.bloomThreshold}`;
   }
 
   function setQuality(preset = getQuality()) {
     const p = typeof preset === 'string' ? { post: preset, bloom: preset !== 'off', aa: preset === 'high' ? 'smaa' : 'fxaa' } : preset;
     level = p.post;
     if (level === 'off') { dispose(); return; }
-    if (`${p.post}|${p.bloom}|${p.aa}` !== key) build(p);
+    if (`${p.post}|${p.bloom}|${p.aa}|${p.bloomThreshold}` !== key) build(p);
   }
 
   function render(cam) {

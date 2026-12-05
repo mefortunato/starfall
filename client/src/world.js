@@ -5,11 +5,13 @@ import * as THREE from 'three';
 import { CHUNK_SIZE, SEA_LEVEL } from '../../shared/constants.js';
 import { hash2 } from '../../shared/terrain.js';
 import { getQuality, viewRadiusFor } from './quality.js';
+import { chunkArrays, createTerrainMaterial, applyTerrainDetail } from './terrain-look.js';
 
 // View radius (chunks in each direction) and mesh detail (quads per chunk edge) come from the
 // graphics preset; applyToGame() calls setDetail() when it changes.
 const MAX_VIEW_RADIUS = 8;   // sizes the sea plane
-const BUILDS_PER_FRAME = 2;  // limits stutter while moving fast
+const BUILD_MS = 5;          // time budget per frame for building terrain chunks (at least one is built)
+const SHADOW_SLACK = 1.35;   // chunks within shadowExtent x this of the camera cast shadows
 const PROP_CELL = 8;         // prop scatter grid inside a chunk
 
 export class World {
@@ -22,7 +24,11 @@ export class World {
     this.viewRadius = viewRadiusFor(getQuality());
     this.segments = getQuality().terrainSegments;
 
-    this.groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
+    this.nearSegments = getQuality().terrainNearSegments;
+    this.nearRadius = getQuality().terrainNearRadius;
+    this.propRadius = getQuality().propRadius;
+    this.shadowExtent = getQuality().shadowExtent;
+    this.groundMat = createTerrainMaterial(getQuality().terrainDetail);
 
     // Shared prop geometry and materials (reused by every chunk).
     this.crystalGeo = new THREE.OctahedronGeometry(1, 0).scale(0.45, 1.6, 0.45).translate(0, 1.2, 0);
@@ -49,17 +55,25 @@ export class World {
   }
 
   /** Changes draw distance and mesh detail; chunks are rebuilt or streamed on the next update(). */
-  setDetail({ viewRadius = this.viewRadius, segments = this.segments } = {}) {
+  setDetail({ viewRadius = this.viewRadius, segments = this.segments, nearSegments = this.nearSegments, nearRadius = this.nearRadius, propRadius = this.propRadius, detail = this.groundMat.userData.terrainDetail, shadowExtent = this.shadowExtent } = {}) {
     viewRadius = Math.min(MAX_VIEW_RADIUS, viewRadius);
-    if (viewRadius === this.viewRadius && segments === this.segments) return;
-    if (segments !== this.segments) {
+    this.shadowExtent = shadowExtent;
+    if (detail !== this.groundMat.userData.terrainDetail) applyTerrainDetail(this.groundMat, detail);
+    if (viewRadius === this.viewRadius && segments === this.segments && nearSegments === this.nearSegments && nearRadius === this.nearRadius && propRadius === this.propRadius) return;
+    if (segments !== this.segments || nearSegments !== this.nearSegments || nearRadius !== this.nearRadius || propRadius !== this.propRadius) {
       // Keep the current chunks on screen until their replacements are built.
       for (const chunk of this.chunks.values()) chunk.stale = true;
     }
     this.viewRadius = viewRadius;
     this.segments = segments;
+    this.nearSegments = nearSegments;
+    this.nearRadius = nearRadius;
+    this.propRadius = propRadius;
     this.center = null; // re-plan on the next update
   }
+
+  /** Detail tier of a chunk at chunk-distance `d` (Chebyshev) from the camera's chunk: quads per edge, and whether it has props. */
+  tierFor(d) { return { segments: d <= this.nearRadius ? this.nearSegments : this.segments, props: d <= this.propRadius }; }
 
   update(pos) {
     const cx = Math.floor(pos.x / CHUNK_SIZE);
@@ -76,25 +90,41 @@ export class World {
           this.chunks.delete(key);
         }
       }
-      // Queue missing chunks, nearest first.
+      // Queue missing chunks (and ones whose detail tier changed as the camera moved), nearest first.
       this.pending = [];
       const r = this.viewRadius;
       for (let dz = -r; dz <= r; dz++) {
         for (let dx = -r; dx <= r; dx++) {
           const key = `${cx + dx},${cz + dz}`;
-          if (!this.chunks.has(key) || this.chunks.get(key).stale) this.pending.push({ cx: cx + dx, cz: cz + dz, d: dx * dx + dz * dz });
+          const c = this.chunks.get(key);
+          const want = this.tierFor(Math.max(Math.abs(dx), Math.abs(dz)));
+          if (c && !c.stale && (c.segments !== want.segments || c.hasProps !== want.props)) c.stale = true;
+          if (!c || c.stale) this.pending.push({ cx: cx + dx, cz: cz + dz, d: dx * dx + dz * dz });
         }
       }
       this.pending.sort((a, b) => b.d - a.d); // pop() takes the nearest
     }
 
-    for (let i = 0; i < BUILDS_PER_FRAME && this.pending.length; i++) {
+    const t0 = performance.now();
+    while (this.pending.length && (performance.now() - t0 < BUILD_MS)) {
       const { cx: x, cz: z } = this.pending.pop();
       const key = `${x},${z}`;
       const old = this.chunks.get(key);
       if (old && !old.stale) continue;
-      this.chunks.set(key, this.buildChunk(x, z));
+      this.chunks.set(key, this.buildChunk(x, z, this.tierFor(Math.max(Math.abs(x - cx), Math.abs(z - cz)))));
       if (old) this.disposeChunk(old);
+    }
+
+    // Only chunks near the camera need to cast shadows into the sun's box.
+    const reach = (this.shadowExtent * SHADOW_SLACK + CHUNK_SIZE * 0.71) ** 2;
+    for (const chunk of this.chunks.values()) {
+      const dx = (chunk.cx + 0.5) * CHUNK_SIZE - pos.x, dz = (chunk.cz + 0.5) * CHUNK_SIZE - pos.z;
+      const cast = dx * dx + dz * dz < reach;
+      if (cast !== chunk.casting) {
+        chunk.casting = cast;
+        chunk.ground.castShadow = cast;
+        for (const m of chunk.props) m.castShadow = cast;
+      }
     }
   }
 
@@ -104,50 +134,20 @@ export class World {
     for (let dz = -radius; dz <= radius; dz++) {
       for (let dx = -radius; dx <= radius; dx++) {
         const key = `${cx + dx},${cz + dz}`;
-        if (!this.chunks.has(key)) this.chunks.set(key, this.buildChunk(cx + dx, cz + dz));
+        if (!this.chunks.has(key)) this.chunks.set(key, this.buildChunk(cx + dx, cz + dz, this.tierFor(Math.max(Math.abs(dx), Math.abs(dz)))));
       }
     }
   }
 
-  buildChunk(cx, cz) {
-    const t = this.terrain;
+  buildChunk(cx, cz, { segments = this.segments, props = true } = {}) {
     const group = new THREE.Group();
     const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
-    const SEGMENTS = this.segments;
-    const step = CHUNK_SIZE / SEGMENTS;
-    const n = SEGMENTS + 1;
-
-    const positions = new Float32Array(n * n * 3);
-    const colors = new Float32Array(n * n * 3);
-    const col = [0, 0, 0];
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
-        const x = x0 + i * step, z = z0 + j * step;
-        const h = t.heightAt(x, z);
-        const gx = t.heightAt(x + 1, z) - t.heightAt(x - 1, z);
-        const gz = t.heightAt(x, z + 1) - t.heightAt(x, z - 1);
-        const slope = Math.min(1, Math.hypot(gx, gz) / 4);
-        const k = (j * n + i) * 3;
-        positions[k] = x; positions[k + 1] = h; positions[k + 2] = z;
-        t.colorAt(x, z, h, slope, col);
-        // colorAt works in sRGB; the renderer expects linear vertex colors.
-        colors[k] = col[0] ** 2.2; colors[k + 1] = col[1] ** 2.2; colors[k + 2] = col[2] ** 2.2;
-      }
-    }
-    const indices = new Uint32Array(SEGMENTS * SEGMENTS * 6);
-    let q = 0;
-    for (let j = 0; j < SEGMENTS; j++) {
-      for (let i = 0; i < SEGMENTS; i++) {
-        const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
-        indices[q++] = a; indices[q++] = c; indices[q++] = b;
-        indices[q++] = b; indices[q++] = c; indices[q++] = d;
-      }
-    }
+    const a = chunkArrays(this.terrain, x0, z0, CHUNK_SIZE, segments);
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geo.setIndex(new THREE.BufferAttribute(indices, 1));
-    geo.computeVertexNormals();
+    geo.setAttribute('position', new THREE.BufferAttribute(a.positions, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(a.normals, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(a.colors, 3));
+    geo.setIndex(new THREE.BufferAttribute(a.indices, 1));
     geo.computeBoundingSphere();
 
     const ground = new THREE.Mesh(geo, this.groundMat);
@@ -155,9 +155,9 @@ export class World {
     ground.castShadow = true;
     group.add(ground);
 
-    this.scatterProps(group, x0, z0);
+    if (props) this.scatterProps(group, x0, z0);
     this.scene.add(group);
-    return { cx, cz, group };
+    return { cx, cz, group, segments, hasProps: props, ground, props: group.children.filter((o) => o !== ground), casting: true };
   }
 
   /** Deterministic props: every player sees the same crystal in the same place. */

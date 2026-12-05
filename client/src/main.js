@@ -7,7 +7,7 @@ import { connectOnline, startSolo } from './net.js';
 import { Game } from './game.js';
 import { TEAMS, MATCH } from '../../shared/game/data.js';
 import { mountArmory } from './armory.js';
-import { initQuality, rendererOptions, applyToRenderer, applyToGame, onQualityChange, mountQualitySelector } from './quality.js';
+import { initQuality, rendererOptions, applyToRenderer, applyToGame, onQualityChange, mountQualitySelector, setQuality } from './quality.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -156,6 +156,8 @@ window.starfall = {
   get game() { return game; },
   /** What the renderer drew last frame (calls, triangles, ...), for budget checks: starfall.renderStats(). */
   renderStats() { return game?.budget?.stats() ?? null; },
+  /** Switch the graphics preset from the console: starfall.setQuality('low'). */
+  setQuality(name) { return setQuality(name).name; },
 };
 
 // ?solo or ?online jumps straight in (handy for testing).

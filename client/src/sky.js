@@ -2,8 +2,8 @@
 
 import * as THREE from 'three';
 
-export const HORIZON = new THREE.Color('#d9785a');
-export const SUN_DIR = new THREE.Vector3(0.55, 0.6, -0.45).normalize();
+export const HORIZON = new THREE.Color('#dc8668');                              // peach: sky horizon and aerial-perspective fog
+export const SUN_DIR = new THREE.Vector3(0.62, 0.36, -0.5).normalize();         // ~24 deg: late-dusk golden hour
 
 export function createSky(scene) {
   const root = new THREE.Group();
