@@ -27,7 +27,7 @@ function arena({ seed = 7, soldiers = 4, style = 'rifleman', weapon = 'carbine' 
   const flat = (x0, z0) => [-20, -10, 0, 10, 20, 30, 40, 50].every((d) => Math.abs(m.terrain.heightAt(x0 + d, z0) - m.terrain.heightAt(x0, z0)) < 1
     && Math.abs(m.terrain.heightAt(x0, z0 + d * 0.4) - m.terrain.heightAt(x0, z0)) < 1);
   const eye = (x, z) => [x, m.terrain.heightAt(x, z) + 1.6, z];
-  const open = (x0, z0) => [[5, 0], [25, 6], [30, -6], [45, 10], [60, 0], [35, 0]].every(([dx, dz]) => m.los(eye(x0, z0), eye(x0 + dx, z0 + dz)));
+  const open = (x0, z0) => [[5, 0], [25, 6], [30, -6], [45, 10], [60, 0], [35, 0], [85, 0]].every(([dx, dz]) => m.los(eye(x0, z0), eye(x0 + dx, z0 + dz)));
   let x0 = null, z0 = null;
   search: for (let z = -440; z <= 440; z += 10) for (let x = -440; x <= 440; x += 10) if (far(x, z) && flat(x, z) && open(x, z)) { x0 = x; z0 = z; break search; }
   assert.ok(x0 !== null, 'found an open flat spot');
@@ -93,10 +93,10 @@ test('target choice by style: a marksman finishes the wounded soldier, a riflema
 test('target choice by style: a breacher goes for the structure, a rifleman for the soldier near it', () => {
   for (const [style, want] of [['breacher', 'structure'], ['rifleman', 'player']]) {
     const { m, p, foes, stand, x0, z0 } = arena({ style, weapon: style === 'breacher' ? 'scatter' : 'carbine' });
-    const s = m.addStructure(1, 'beacon', x0 + 22, z0, 0, 1);
+    const s = m.addStructure(1, 'beacon', x0 + 12, z0 - 4, 0, 1);
     s.hp = s.maxHp;
-    stand(foes[0], x0 + 58, z0 + 8);
-    arm(m, foes[0], 'carbine');
+    stand(foes[0], x0 + 85, z0);
+    arm(m, foes[0], 'pistol');
     assert.equal(m.combat.canAttack(p, `p${foes[0].id}`, Infinity), null, 'soldier in sight');
     p.bot.perceive();
     assert.equal(p.bot.tkind, want, style);

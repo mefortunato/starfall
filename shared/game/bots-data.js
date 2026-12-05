@@ -53,9 +53,9 @@ export const TARGETING = {
  */
 export const STYLE_COMBAT = {
   rifleman: { primary: ['carbine', 'scatter'], weights: { threat: 10, player: 10 }, retreatHp: 0.25 },
-  breacher: { primary: ['scatter', 'carbine'], weights: { structure: 70, turret: 10, alien: 5 }, retreatHp: 0.2 },
+  breacher: { primary: ['scatter', 'carbine'], weights: { structure: 45, turret: 10, alien: 5 }, retreatHp: 0.2 },
   marksman: { primary: ['rail', 'carbine'], weights: { lowHp: 25, healer: 20, player: 5 }, retreatHp: 0.4, view: 115 },
-  sapper: { primary: ['launcher', 'carbine'], weights: { structure: 70, turret: 15 }, retreatHp: 0.3 },
+  sapper: { primary: ['launcher', 'carbine'], weights: { structure: 50, turret: 15 }, retreatHp: 0.3 },
   medic: { primary: ['carbine', 'scatter'], mender: true, weights: { threat: 15, healer: 10 }, retreatHp: 0.35 },
 };
 
