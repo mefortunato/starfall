@@ -1,7 +1,26 @@
 # Roadmap
 
-> **Waiting (2026-12-05 16:15 UTC):** Phase 2 + C done, in PR #5 for the owner to merge. Next, after the 18:30 UTC
-> five-hour reset: the visual upgrade (`artifacts/game-progress.md`, threejs skills), then M.1.
+## Handoff (for a fresh session)
+
+The coordinating session rewrites this note at the end of every phase, so a new session can continue from it alone.
+Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
+
+> **Last updated 2026-12-05, after Phase 2 + Phase C (PR #5, merged).**
+> - **State:** `main` = `claude/roadmap-orchestrator` = 196559a. Phases 0, 1, 2, C and Track V.1–V.2 are done; 332
+>   tests pass. Nothing is in flight.
+> - **Next:** the visual upgrade, step 1 (baseline and art direction), one Sonnet sub-agent. Plan, quality bar and
+>   steps: `artifacts/game-progress.md`; skills in `.claude/skills/` (`threejs-game-director` routes them). Then the
+>   remaining visual steps (world and look, combat VFX, UI, audio, QA), then M.1 (movement and animation feel), then
+>   Phase 3.
+> - **Contracts:** `docs/contracts/` (inventory, aliens, perks-escalation, combat). Combat controls: DESIGN §16.
+> - **Open follow-ups:** the "Known gaps" lists under each phase below.
+> - **How to work:** worktree sub-agents branch `wp/<ID>` from `origin/claude/roadmap-orchestrator`; check that the
+>   branch really has their commits before merging; `npm run check` after each merge; a PR to `main` at each phase
+>   gate, which the owner merges. Sonnet for sub-agents, Opus only for AI/bot packages. Use a unique `--port` for
+>   `npm run smoke`.
+> - **Keep usage low:** short turns; check usage (`list_events`, `rate_limit_event`) only before starting or after
+>   finishing an agent; trim command output with `tail`; agents read their own screenshots.
+
 > **Usage rules (owner, 2026-12-05):** never go past 75% of the 5-hour window or 80% of the weekly window. Start no new
 > sub-agents at >= 50% five-hour (keep quota for the owner's other work); at >= 75% five-hour or >= 80% weekly pause (agents commit, push `wp/*`, note here, wake
 > after the reset).
