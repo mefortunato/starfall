@@ -10,7 +10,12 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >   1.2/3, evidence in `artifacts/baseline/`, direction in `artifacts/art-direction.md`). Nothing is in flight.
 > - **Owner notes added:** Phase N (professions, melee/ranged, auto-attack modes, stronghold services, B.1 loadout-weapon
 >   check), DESIGN §17. Not started.
-> - **Next:** visual step 2 (world and look), one Sonnet sub-agent. Its first job is the render budget (baseline is
+> - **Done 2026-12-05:** visual step 2b (mobile HUD fit) and 2a (render budget, look-neutral: Low meets 300 calls / 400k
+>   tris desktop and 150 / 300k mobile; `render-budget.js`, `actor-lod.js`, `window.starfall.renderStats()`, F3 readout).
+>   Smoke `solo-soldier` "attacks drew no effects" is timing-flaky (fails some runs on base too).
+> - **In flight:** V.2d abandoned outposts (`wp/V.2d-outposts`). Look pivot to grassland (art-direction.md): step 2c
+>   (lighting, grass/dirt/rock terrain, instanced trees, visual-only ponds) starts after 2d merges.
+> - **Next (old text, superseded by the above):** visual step 2 (world and look), one Sonnet sub-agent. Its first job is the render budget (baseline is
 >   1.4-1.8M triangles and 400-4000 draw calls per frame vs 750k/300 desktop, 300k/150 mobile): instancing, merging,
 >   LOD, a compliant Low preset. Then lighting/IBL, terrain and structure materials, character readability. Also fix the
 >   mobile HUD (clipped top bar, minimap and commander panels covering play). Then combat VFX, UI, audio, QA, then M.1,
