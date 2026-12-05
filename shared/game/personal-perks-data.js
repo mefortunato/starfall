@@ -6,7 +6,7 @@
 
 export const PP = {
   maxLevel: 10,
-  baseXp: 150,            // XP from level 1 to 2
+  baseXp: 300,            // XP from level 1 to 2
   growth: 1.18,           // each level needs this much more than the one before (10 levels ~ 2900 XP in all)
   pointsPerLevel: 1,
   messageEvery: 1,        // s: at most one XP update per player per second (level-ups and buys go at once)

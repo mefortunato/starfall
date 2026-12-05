@@ -21,7 +21,7 @@ test('catalog matches the starter catalog in DESIGN §3.6', () => {
   assert.equal(PACK_SIZE, 6);
   assert.deepEqual(MODULE_SLOTS, ['doctrine', 'logistics', 'ordnance', 'uplink']);
   assert.deepEqual(TIERS.map((t) => [t.tier, t.traitSlots, t.strength, t.rating]),
-    [[1, 1, 1, 1], [2, 1, 1.15, 2], [3, 2, 1.3, 4], [4, 2, 1.45, 6], [5, 3, 1.6, 9]]);
+    [[1, 1, 1, 1], [2, 1, 1.12, 2], [3, 2, 1.24, 4], [4, 2, 1.36, 6], [5, 3, 1.48, 9]]);
   assert.equal(getBase('nope'), null);
   assert.equal(getBase('implant.breacher').name, 'Breacher Cortex');
   for (const slot of MODULE_SLOTS) assert.equal(Object.values(BASES).filter((b) => b.slot === slot).length >= 2, true);
@@ -181,18 +181,18 @@ test('statsFor combines items: multiplicative multipliers, additive maxHp, tier 
   assert.equal(statsFor([makeItem('armor.weave', 1, []), makeItem('implant.overclock', 1, [])]).maxHp, 5);
   // Tier strength scales the upside, not the fixed penalty.
   const t5 = statsFor([makeItem('armor.weave', 5, [])]);
-  close(t5.maxHp, 20 * 1.6);
+  close(t5.maxHp, 20 * 1.48);
   const aegis5 = statsFor([makeItem('armor.aegis', 5, [])]);
   assert.ok(aegis5.dmgTaken < 0.8 && aegis5.dmgTaken > 0);
   close(aegis5.speed, 0.92);
   const oc5 = statsFor([makeItem('implant.overclock', 5, [])]);
-  close(oc5.fireRate, 1 + 0.12 * 1.6);
+  close(oc5.fireRate, 1 + 0.12 * 1.48);
   assert.equal(oc5.maxHp, -15);
   // Traits: stat traits multiply in, drawback traits apply their fixed downside.
   const tr = statsFor([makeItem('armor.weave', 3, [{ id: 'hardened', roll: 1 }, { id: 'max_hp', roll: 0 }]),
     makeItem('armor.aegis', 1, [])]);
-  close(tr.dmgTaken, (1 - 0.06 * 1.2) * 0.8);
-  close(tr.maxHp, 20 * 1.3 + 5 * 1.2);
+  close(tr.dmgTaken, (1 - 0.06 * 1.16) * 0.8);
+  close(tr.maxHp, 20 * 1.24 + 5 * 1.16);
   const th = statsFor([makeItem('implant.overclock', 1, [{ id: 'trigger_happy', roll: 0 }])]);
   close(th.fireRate, 1.12 * 1.2);
   close(th.magazine, 0.8);
@@ -226,7 +226,7 @@ test('itemEffects aggregates conditional effects', () => {
     makeItem('armor.weave', 2, ['juggernaut']),
   ]);
   close(e.structDmgEnemyTerritory, 0.15);
-  close(e.alienDmg, 0.2 * 1.3 + 0.08 * 1.2);
+  close(e.alienDmg, 0.2 * 1.24 + 0.08 * 1.16);
   close(e.pickupRadius, 6);
   close(e.lootChance, 0.15);
   assert.equal(e.burst, 1);
@@ -247,7 +247,7 @@ test('moduleEffects combines commander modules', () => {
   assert.equal(m.uplinkCost, 100);
   assert.equal(m.strikeSplit, 3);
   const prefab = moduleEffects([makeItem('module.prefab', 3, [{ id: 'cmd_build_time', roll: 1 }, { id: 'cmd_rush', roll: 0 }])]);
-  close(prefab.buildTime, 0.7 ** 1.3 * (1 - 0.12 * 1.2) * (1 - 0.15 * 1.2));
+  close(prefab.buildTime, 0.7 ** 1.24 * (1 - 0.12 * 1.16) * (1 - 0.15 * 1.16));
   close(prefab.structHp, 0.9 * 0.88);
 });
 
@@ -256,8 +256,8 @@ test('abilityParams scales programs and utilities by tier', () => {
   assert.equal(t1.cooldown, 35);
   assert.equal(t1.hp, 300);
   const t5 = abilityParams(makeItem('program.wall', 5, []));
-  close(t5.hp, 300 * 1.6);
-  close(t5.cooldown, 35 / 1.6);
+  close(t5.hp, 300 * 1.48);
+  close(t5.cooldown, 35 / 1.48);
   assert.equal(abilityParams(makeItem('utility.stim', 1, [])).charges, 2);
   assert.equal(abilityParams(makeItem('armor.weave', 1, [])), null);
 });

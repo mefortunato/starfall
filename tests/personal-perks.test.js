@@ -436,7 +436,7 @@ test('reset per match: a new match starts everyone at level 1 with no perks', ()
 test('full system list: registered under pperks, an AI-only match still runs and bots earn and spend points', () => {
   const m = new Match({ seed: 7, soldiers: 4, systems: SYSTEMS });
   assert.ok(m.systems.some((s) => s.id === 'pperks'));
-  for (let i = 0; i < 20 * 150 && !m.over; i++) m.tick(0.05);
+  for (let i = 0; i < 20 * 400 && !m.over; i++) m.tick(0.05);
   const bots = [...m.players.values()].filter((q) => q.bot);
   assert.ok(bots.some((q) => m.pperks.level(q) > 1), 'someone levelled');
   assert.ok(bots.some((q) => m.pperks.owned(q).length > 0), 'someone spent points');

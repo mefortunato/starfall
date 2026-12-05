@@ -60,7 +60,7 @@ export const STYLE_COMBAT = {
 };
 
 /** AI commander flux sink: with this much flux banked, the build caps rise by `extraCaps` so it keeps spending. */
-export const COMMANDER_BANK = { flux: 500, extraCaps: { sentry: 4, cannon: 3, wall: 8, pylon: 2, beacon: 2 } };
+export const COMMANDER_BANK = { flux: 500, extraCaps: { sentry: 2, cannon: 1, wall: 8 } };
 
 /**
  * Range keeping by held weapon: the distance (to the target) a bot tries to hold. Rail kites at long range, scatter
