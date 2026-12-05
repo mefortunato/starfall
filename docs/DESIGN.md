@@ -42,6 +42,10 @@ Status: **design**. Nothing here is implemented yet. Numbers are starting points
 | Gear budget for commanders? | Soldier gear and modules are each checked against the full budget (§5: "commanders get the same budget for modules"). |
 | Picking up your own brought item? | It becomes *found*: once dropped, it is loot like any other. |
 | Can soldiers find commander modules? | Yes. Any player can carry and equip modules (module slots can be changed any time); they apply while that player holds the commander seat. |
+| Does the AI commander use modules? | Yes: its seat gets generated modules up to the budget, like bots get gear (§5). |
+| Generated bot gear tier? | At most Tier 4; Relics only come from loot, so bots never start with the largest effects. |
+| How long does a death backpack last? | 60 s: long enough to recover it after a fight, short enough that found gear doesn't snowball. |
+| Rail Overcharge without a hold-to-charge input? | Charge builds while the rail is ready (up to +60% after 1.5 s); a full charge adds a 1 s overheat. |
 
 ## 3. Items
 

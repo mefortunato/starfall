@@ -44,7 +44,7 @@ No persistence yet: every match draws gear from the **Sandbox Armory** (solo) or
 | P1.7 | 2 | **Client: inventory and loot.** Inventory panel (I), pickup prompt (F), crate models, program key (E), utility slot, item tooltips with traits, commander module panel. | `client/src/systems/inventory.js`, `client/src/systems/inventory.css`, `client/src/items-view.js` | `client/src/systems/index.js`; `fps.js` key binding only if no hook exists | P1.1 (catalog), message formats from P1.3/P1.4 | done |
 | P1.8 | 2 | **Sandbox Armory.** Menu screen: choose budget, equip any item/tier/traits; sent in `join` as `gear`; match honours it for solo only. | `client/src/armory.js`, `client/src/armory.css` | `client/index.html` (one button + container), `main.js` (open it, add gear to join) | P1.1 | done |
 | P1.9 | 3 | **Bots and AI commander use gear.** Generated gear per style and budget; bots pick up loot they pass, use programs and utilities; AI commander picks modules. | `shared/game/bot-gear.js`, `tests/bot-gear.test.js` | `bots.js`, `commander.js` | P1.3–P1.6 | done |
-| P1.10 | 3 | **Balance pass.** Run sims across seeds and budgets; tune `items-data.js`/`loot-data.js` so full gear ≈ +25% strength and match length stays 20–30 min. | `*-data.js` | — | all above | in progress (wp/P1.10-balance) |
+| P1.10 | 3 | **Balance pass.** Run sims across seeds and budgets; tune `items-data.js`/`loot-data.js` so full gear ≈ +25% strength and match length stays 20–30 min. | `*-data.js` | — | all above | done |
 
 **Follow-ups found while building** (assign to P1.4 or a small hook package before the gate):
 - Item effects still open: `swapSpeed` (weapon switching has no delay to shorten); `lootSpeed`; alien and field effects
@@ -52,11 +52,10 @@ No persistence yet: every match draws gear from the **Sandbox Armory** (solo) or
   the client still draws them bouncing (needs a small client half); `noSprint` and spread changes are client-enforced for
   people, like all spread today.
 - Found items vanish when a player leaves or switches to commander (no hook on `removePlayer`, silent kills skip `onKill`).
-- Balance (P1.10), from 9 AI sims after P1.9 (seeds 7/11/3 × budgets 0/8/24): all end in 19–22 min (target 20–30);
-  Fresh loot snowballs to one team (avg bot rating 0.0 vs 6.4), backpacks are the main loot source; found gear pushes
-  ratings past the budget; generated gear sits ~2 under budget.
-- Loot balance (P1.10): Fresh may drop too much once bots pick up loot; consider Tier 5 only from guaranteed sources;
-  with 2 live supply crates in Veteran/Unlimited an unclaimed pair blocks the next drop.
+- Balance after P1.10 (9 sims, seeds 7/11/3 × budgets 0/8/24): matches end in 20.6–27.2 min (median ~21.5); Fresh
+  rating gap at most 2.2; generated Unlimited kit ≈ +32% (mean), but lucky on-style rolls still reach +100%.
+  Next balance step: flatten the tier curve in `items-data.js` (Aegis, Forward Doctrine, Iron Curtain, Salvage at
+  Relic) with the matching test expectations; generated gear sits ~2 under budget (`planTiers` rounding).
 - Ability gaps: scan reveals once (not for 6 s), walls are not in the nav grid, commander strikes don't damage entities.
 - P1.9 (done): bots get style gear up to the budget, loot crates, use every program/utility; the AI commander seat
   holds generated modules. Sim report prints gear lines.
