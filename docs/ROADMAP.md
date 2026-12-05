@@ -43,7 +43,7 @@ No persistence yet: every match draws gear from the **Sandbox Armory** (solo) or
 | P1.6 | 2 | **Loot sources.** Drop tables for kills, supply crates on a timer in contested areas; budgets per match setting. | `shared/game/systems/loot.js`, `shared/game/loot-data.js`, `tests/loot.test.js` | `systems/index.js` | P1.1 | done |
 | P1.7 | 2 | **Client: inventory and loot.** Inventory panel (I), pickup prompt (F), crate models, program key (E), utility slot, item tooltips with traits, commander module panel. | `client/src/systems/inventory.js`, `client/src/systems/inventory.css`, `client/src/items-view.js` | `client/src/systems/index.js`; `fps.js` key binding only if no hook exists | P1.1 (catalog), message formats from P1.3/P1.4 | done |
 | P1.8 | 2 | **Sandbox Armory.** Menu screen: choose budget, equip any item/tier/traits; sent in `join` as `gear`; match honours it for solo only. | `client/src/armory.js`, `client/src/armory.css` | `client/index.html` (one button + container), `main.js` (open it, add gear to join) | P1.1 | done |
-| P1.9 | 3 | **Bots and AI commander use gear.** Generated gear per style and budget; bots pick up loot they pass, use programs and utilities; AI commander picks modules. | `shared/game/bot-gear.js`, `tests/bot-gear.test.js` | `bots.js`, `commander.js` | P1.3–P1.6 | in progress (wp/P1.9-bot-gear) |
+| P1.9 | 3 | **Bots and AI commander use gear.** Generated gear per style and budget; bots pick up loot they pass, use programs and utilities; AI commander picks modules. | `shared/game/bot-gear.js`, `tests/bot-gear.test.js` | `bots.js`, `commander.js` | P1.3–P1.6 | done |
 | P1.10 | 3 | **Balance pass.** Run sims across seeds and budgets; tune `items-data.js`/`loot-data.js` so full gear ≈ +25% strength and match length stays 20–30 min. | `*-data.js` | — | all above | todo |
 
 **Follow-ups found while building** (assign to P1.4 or a small hook package before the gate):
@@ -52,15 +52,14 @@ No persistence yet: every match draws gear from the **Sandbox Armory** (solo) or
   the client still draws them bouncing (needs a small client half); `noSprint` and spread changes are client-enforced for
   people, like all spread today.
 - Found items vanish when a player leaves or switches to commander (no hook on `removePlayer`, silent kills skip `onKill`).
+- Balance (P1.10), from 9 AI sims after P1.9 (seeds 7/11/3 × budgets 0/8/24): all end in 19–22 min (target 20–30);
+  Fresh loot snowballs to one team (avg bot rating 0.0 vs 6.4), backpacks are the main loot source; found gear pushes
+  ratings past the budget; generated gear sits ~2 under budget.
 - Loot balance (P1.10): Fresh may drop too much once bots pick up loot; consider Tier 5 only from guaranteed sources;
   with 2 live supply crates in Veteran/Unlimited an unclaimed pair blocks the next drop.
-- P1.9 abilities for bots: `match.abilities.use(p, 'program'|'utility', aim)` (check `readyAt(p)`, `inventory.chargesOf(p)`);
-  skip `isCloaked(q)` targets; treat enemy `decoys()` as candidates. Ability gaps: scan reveals once (not for 6 s), walls are
-  not in the nav grid, commander strikes don't damage entities.
-- Bots ignore the `spread` stat (one line in `bots.js`, P1.9).
-- P1.9: the AI commander's affordability checks read `STRUCTURES[type].cost` / `POWERS.*.cost` and `STRUCTURES[type].hp`;
-  switch to `match.structureCost` / `match.powerCost` / `s.maxHp`. `bots.js` repair checks should use `s.maxHp`. The AI
-  commander has no modules yet: give it a generated module set (e.g. `match.inventory` modules for the AI seat).
+- Ability gaps: scan reveals once (not for 6 s), walls are not in the nav grid, commander strikes don't damage entities.
+- P1.9 (done): bots get style gear up to the budget, loot crates, use every program/utility; the AI commander seat
+  holds generated modules. Sim report prints gear lines.
 - Client: hp bars should use `maxHp` from structure entries; build menu could show the team's module `costs`; draw
   Lingering Surge zones and split-strike markers (`modules` message, `power.strikes`).
 - `extraCharges` is already applied by the inventory system (utility charges and +1 grenade); P1.4 must not add it again.
