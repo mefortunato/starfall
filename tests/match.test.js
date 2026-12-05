@@ -359,10 +359,14 @@ function duel(probe, gap = 10, soldiers = 1) {
   const { m } = hookMatch(probe, 5, soldiers);
   const [shooter, target] = [1, 0].map((team) => [...m.players.values()].find((p) => p.team === team && p.role === 'soldier'));
   for (const q of [shooter, target]) { m.spawn(q); q.spawnedAt = -99; }
-  shooter.pos.x = 0; shooter.pos.z = 0; shooter.pos.y = m.terrain.heightAt(0, 0);
-  target.pos.x = gap; target.pos.z = 0; target.pos.y = m.terrain.heightAt(gap, 0);
-  shooter.pos.y = target.pos.y = Math.max(shooter.pos.y, target.pos.y);
-  const o = [0, shooter.pos.y + 1.2, 0];
+  // A flat stretch of ground along +x (inside the map, away from structures).
+  const flat = (x0, z0) => [0, 4, 8, 12, 16, 20].every((d) => Math.abs(m.terrain.heightAt(x0 + d, z0) - m.terrain.heightAt(x0, z0)) < 0.15);
+  let x0 = 0, z0 = 0;
+  search: for (let z = -150; z <= 150; z += 10) for (let x = -150; x <= 150; x += 10) if (flat(x, z)) { x0 = x; z0 = z; break search; }
+  const y = m.terrain.heightAt(x0, z0) + 0.2;
+  shooter.pos.x = x0; shooter.pos.z = z0; shooter.pos.y = y;
+  target.pos.x = x0 + gap; target.pos.z = z0; target.pos.y = y;
+  const o = [x0, y + 1.2, z0];
   return { m, shooter, target, o };
 }
 
@@ -385,10 +389,10 @@ test('hook modifyShot reshapes damage, pellets and range, and runs before ammo i
 
 test('hook modifyShot pierce carries a shot through the first soldier hit', () => {
   const run1 = (pierce) => {
-    const { m, shooter, target, o } = duel({ modifyShot: (s) => ({ ...s, pierce }) }, 10, 2);
+    const { m, shooter, target, o } = duel({ modifyShot: (s) => ({ ...s, pierce }) }, 6, 2);
     const back = [...m.players.values()].find((p) => p.team === 0 && p !== target && p.role === 'soldier');
     m.spawn(back); back.spawnedAt = -99;
-    back.pos.x = 20; back.pos.z = 0; back.pos.y = target.pos.y;
+    back.pos.x = target.pos.x + 8; back.pos.z = target.pos.z; back.pos.y = target.pos.y;
     shooter.arsenal.cur = 'pistol';
     m.fire(shooter, o, [[1, 0, 0]]);
     return { front: target.hp < target.maxHp, back: back.hp < back.maxHp };
