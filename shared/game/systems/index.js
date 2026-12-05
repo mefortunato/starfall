@@ -70,10 +70,10 @@
 
 import inventory from './inventory.js';
 import abilities from './abilities.js';
-import overtime from './overtime.js';
+import escalation from './escalation.js';
 import loot from './loot.js';
 import modules from './modules.js';
 import weaponMods from './weapon-mods.js';
 import aliens from './aliens.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, loot, modules, aliens, overtime];
+export const SYSTEMS = [inventory, abilities, weaponMods, loot, modules, aliens, escalation];

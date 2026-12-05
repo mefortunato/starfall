@@ -164,8 +164,6 @@ export class Hud {
       box.append(side);
       if (t.id === 0) {
         const mid = el('div', 'clock', fmtTime(g.time));
-        const ot = g.time - MATCH.overtime;
-        if (ot > 0) { mid.classList.add('ot'); mid.title = 'Overtime: structures take extra damage'; mid.textContent += ' OT'; }
         box.append(mid);
       }
     }
