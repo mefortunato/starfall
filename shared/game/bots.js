@@ -71,6 +71,7 @@ export class Bot {
     this.seen = false;
     this.decoy = null;        // enemy decoy entity id being shot at (bots can't tell it from a soldier)
     this.loot = null;         // { id: crate, uid, since }
+    this.equipAt = null;      // a spawn point to walk to and equip better gear from the pack
     this.lootT = 0;
   }
 
@@ -123,14 +124,24 @@ export class Bot {
   thinkLoot() {
     const m = this.m, p = this.p, inv = gearInv(m);
     if (!inv || !p.alive) { this.loot = null; return; }
-    if (inv.canEquipNow(p)) this.sortGear();
     const mine = inv.invOf(p), weapons = this.weapons();
+    // Better gear in the pack: equip it at a spawn point (go to a close one first).
+    this.equipAt = null;
+    if (inv.canEquipNow(p)) this.sortGear();
+    else if (!this.target && !this.decoy && equipPlan(mine, weapons).length) {
+      let bd = BOT_LOOT.equipDetour;
+      for (const s of m.spawnPoints(p.team)) {
+        const d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z);
+        if (d < bd) { bd = d; this.equipAt = { kind: 'point', x: s.x, z: s.z, loot: true }; }
+      }
+    }
     if (this.loot) {
       const c = inv.crates.get(this.loot.id);
       const it = c?.items.find((x) => x.uid === this.loot.uid);
       if (!it || m.time - this.loot.since > BOT_LOOT.giveUp || itemGain(it, mine, weapons) < BOT_LOOT.minGain) this.loot = null;
     }
     if (this.loot || this.target || this.decoy || p.hp < p.maxHp * BOT_LOOT.minHp) return;
+    if (!mine.pack.includes(null) && !worstPackItem(mine, weapons)) return; // full of gear it wants
     let best = null, bs = -Infinity;
     for (const c of inv.crates.values()) {
       const d = Math.hypot(c.x - p.pos.x, c.z - p.pos.z);
@@ -172,7 +183,7 @@ export class Bot {
   /** Where the crate it wants is, as a nav goal, or null. */
   lootGoal() {
     const c = this.loot && gearInv(this.m)?.crates.get(this.loot.id);
-    return c ? { kind: 'point', x: c.x, z: c.z, loot: true } : null;
+    return c ? { kind: 'point', x: c.x, z: c.z, loot: true } : this.equipAt || null;
   }
 
   /** The enemy it fights: a soldier or an enemy decoy, or null. */

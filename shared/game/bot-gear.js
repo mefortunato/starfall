@@ -94,6 +94,7 @@ export const BOT_LOOT = {
   minGain: 1,           // gear rating a pickup must add
   reach: 2.2,           // try to pick up this close to the crate (inside the pickup range)
   giveUp: 25,           // forget a crate after chasing it this long
+  equipDetour: 70,      // with better gear in the pack, walk to an own spawn point this close to equip it
 };
 
 /**
@@ -282,12 +283,18 @@ export function bestCrateItem(crate, inv, weapons) {
   return best;
 }
 
-/** uid of the pack item worth least to the bot (unusable first, then lowest rating), or null. */
+/**
+ * The pack item worth least to the bot, { uid, rating }, among those it would never equip
+ * (unusable, or not among the best of its kind); null when every pack item is wanted (then the
+ * bot should not swap it for loot, or it would come back for the dropped item).
+ */
 export function worstPackItem(inv, weapons) {
   let worst = null, ws = Infinity;
   for (const it of inv.pack) {
     if (!it) continue;
-    const s = usable(it, weapons) ? gearRating(it) : -1;
+    const ok = usable(it, weapons);
+    if (ok && ranked(inv, getBase(it.base).kind, weapons).slice(0, SLOTS[getBase(it.base).kind]).includes(it)) continue;
+    const s = ok ? gearRating(it) : -1;
     if (s < ws) { ws = s; worst = it; }
   }
   return worst ? { uid: worst.uid, rating: ws } : null;
