@@ -7,6 +7,8 @@
 // and effect counts scale with getQuality().particles.
 
 import * as THREE from 'three';
+import { bakeVertexColored, mergeByKey } from './actor-lod.js';
+import { clusterDecimate, BUDGET_TUNING } from './render-budget.js';
 import { getQuality } from './quality.js';
 
 // ------------------------------------------------------------------ view tunables (presentation only)
@@ -285,6 +287,21 @@ export function buildAlien(type) {
   return m;
 }
 
+/** One merged, vertex-coloured copy of an alien type at rest: what far-away Vey are drawn with (see actor-lod.js). */
+const impostors = new Map();
+export function impostorGeometry(type) {
+  let g = impostors.get(type);
+  if (!g) {
+    const m = buildAlien(type);
+    const baked = bakeVertexColored(m.root);
+    g = clusterDecimate(baked, BUDGET_TUNING.impostorRes);
+    baked.dispose();
+    for (const f of Object.values(m.flesh)) f.dispose();
+    impostors.set(type, g);
+  }
+  return g;
+}
+
 // ------------------------------------------------------------------ nest model
 
 /** A hive mound. Rebuilt meshes are tagged with userData.role so alive/cleared can swap materials. */
@@ -314,7 +331,9 @@ export function buildNest(kind) {
     const e = tag(put(tilt, g.sphere, S.nestGlow, Math.cos(a) * r, R * 0.08, Math.sin(a) * r, R * 0.1, R * 0.13, R * 0.1), 'egg');
     eggs.push(e);
   }
-  root.userData = { tilt, R, eggs };
+  // Static parts merge into one mesh per role (mound, glow, rib, egg): ~25 draw calls become 4.
+  mergeByKey(tilt, (o) => o.userData.role || 'part');
+  root.userData = { tilt, R, eggs: [] };
   return root;
 }
 

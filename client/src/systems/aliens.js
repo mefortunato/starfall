@@ -8,8 +8,9 @@
 
 import * as THREE from 'three';
 import {
-  TYPES, VIEW, SPEC, COL, buildAlien, buildNest, setNestLook, Particles, sharedMats, geos,
+  TYPES, VIEW, SPEC, COL, buildAlien, buildNest, setNestLook, Particles, sharedMats, geos, impostorGeometry,
 } from '../aliens-view.js';
+import { InstanceBatch } from '../actor-lod.js';
 import { getQuality } from '../quality.js';
 import { ALIENS } from '../../../shared/game/aliens-data.js';
 
@@ -24,6 +25,18 @@ export default function aliens(game) {
   root.name = 'aliens';
   scene.add(root);
   const particles = new Particles(scene);
+
+  // Far-away Vey share one InstancedMesh per type (a merged, vertex-coloured copy); the ground
+  // markers of the commander's view share one more. Only the nearest few get the animated model.
+  const impMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, emissive: COL.fill });
+  const imps = new Map();
+  const impBatch = (name) => {
+    let b = imps.get(name);
+    if (!b) imps.set(name, b = new InstanceBatch(root, impostorGeometry(name), impMat, 192));
+    return b;
+  };
+  const pipBatch = new InstanceBatch(root, g.disc, S.pip, 192);
+  pipBatch.mesh.renderOrder = 4;
 
   let types = TYPES;
   const ents = new Map();      // idNum → alien view state
@@ -298,15 +311,27 @@ export default function aliens(game) {
     S.acid.emissiveIntensity = 1.2 + 0.4 * Math.sin(t * 4);
     const cp = cam.position;
     const cmd = game.mode === 'commander';
-    const far = cmd ? 700 : 380;
+    const q = getQuality();
+    const far = cmd ? q.actorFarCommander : q.actorFarRange;
+    const fullR2 = q.actorFullRange * q.actorFullRange;
+    let cands = null;
     for (const e of ents.values()) {
-      const stale = nowMs - e.lastSeen > VIEW.staleAfter;
       const dx = e.x - cp.x, dz = e.z - cp.z, dy = e.y - cp.y;
-      const d2 = dx * dx + dy * dy + dz * dz;
-      const show = !stale && d2 < far * far;
-      e.group.visible = show;
+      e.d2 = dx * dx + dy * dy + dz * dz;
+      e.show = nowMs - e.lastSeen <= VIEW.staleAfter && e.d2 < far * far;
+      e.full = false;
+      if (e.show && e.d2 < fullR2) (cands ||= []).push(e);
+    }
+    if (cands) {
+      cands.sort((a, b) => a.d2 - b.d2);
+      for (let i = 0; i < cands.length && i < q.actorFullMax; i++) cands[i].full = true;
+    }
+    for (const b of imps.values()) b.begin();
+    pipBatch.begin();
+    for (const e of ents.values()) {
+      const d2 = e.d2, show = e.show;
+      e.group.visible = show && e.full;
       e.shown = show;
-      if (e.pip) e.pip.visible = show && cmd;
       if (!show) { if (e.bar) e.bar.group.visible = false; continue; }
       const s = sample(e, renderT);
       const x = s.a.x + (s.c.x - s.a.x) * s.k, y = s.a.y + (s.c.y - s.a.y) * s.k, z = s.a.z + (s.c.z - s.a.z) * s.k;
@@ -319,10 +344,13 @@ export default function aliens(game) {
       e.group.rotation.y = yaw;
       if (cmd) {
         // From the commander's height a Vey is a few pixels: a glowing ground marker keeps it readable.
-        if (!e.pip) { e.pip = new THREE.Mesh(g.disc, S.pip); e.pip.renderOrder = 4; root.add(e.pip); }
-        e.pip.visible = true;
-        e.pip.position.set(x, y + 0.2, z);
-        e.pip.scale.setScalar(VIEW.pipRadius[e.name] * Math.min(4, Math.max(1, Math.sqrt(d2) / 40)));
+        const pr = VIEW.pipRadius[e.name] * Math.min(4, Math.max(1, Math.sqrt(d2) / 40));
+        pipBatch.add(x, y + 0.2, z, 0, pr, pr, pr);
+      }
+      if (!e.full) {
+        impBatch(e.name).add(x, y, z, yaw, e.sc);
+        if (e.bar) e.bar.group.visible = false;
+        continue;
       }
       animate(e, dt, t, d2 < VIEW.animRange * VIEW.animRange);
       // health bar when damaged
@@ -339,8 +367,11 @@ export default function aliens(game) {
         b.fill.position.x = -w * (1 - hp) / 2;
       } else if (e.bar) e.bar.group.visible = false;
     }
+    for (const b of imps.values()) b.end();
+    pipBatch.end();
+    const nestFar = (cmd ? q.actorFarCommander : q.actorFarRange) + 120;
     for (const v of nests.values()) {
-      v.obj.visible = v.obj.position.distanceToSquared(cp) < 900 * 900;
+      v.obj.visible = v.obj.position.distanceToSquared(cp) < nestFar * nestFar;
       const tilt = v.obj.userData.tilt;
       if (v.regrow > 0) {
         v.regrow = Math.max(0, v.regrow - dt);
@@ -444,6 +475,8 @@ export default function aliens(game) {
     dispose() {
       if (origDraw && hud) hud.drawMinimap = origDraw;
       for (const e of [...ents.values()]) drop(e);
+      for (const b of imps.values()) b.dispose();
+      pipBatch.dispose(); impMat.dispose();
       for (const c of corpses) { for (const m of Object.values(c.model.flesh)) m.dispose(); }
       for (const r of rings) r.mesh.material.dispose();
       particles.dispose(scene);

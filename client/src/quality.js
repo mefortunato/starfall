@@ -32,6 +32,17 @@ export const PRESETS = Object.freeze({
     ibl: false,              // V.3
     cascades: 1,             // V.3
     particles: 0.4,          // V.6: scale on particle counts, 0..1
+    // ---- render budget (V.2a): what is drawn, how detailed and how far
+    propRadius: 2,           // chunks around the camera that scatter crystals, spires and obelisks
+    structureLodDist: 80,    // m: structures farther than this draw as one merged vertex-coloured mesh
+    charLodDist: [10, 24],   // m: soldier model tier 0 -> 1 -> 2 (full, clustered, silhouette)
+    charLodMin: 1,           // best tier a soldier may use (1 = never the full 40k-triangle mesh)
+    charLodRes: [0, 72, 26], // vertex-clustering grid along the model's longest axis per tier (0 = original)
+    actorFullRange: 16,      // m: Vey closer than this get the animated model ...
+    actorFullMax: 4,         // ... at most this many (nearest first); the rest are batched impostors
+    actorFarRange: 180,      // m: Vey and nests beyond this are not drawn (soldier view)
+    actorFarCommander: 360,  // m: same in the commander's view
+    shadowExtent: 45,        // m: half-size of the sun's shadow box
   }),
   medium: Object.freeze({
     name: 'medium',
@@ -50,6 +61,16 @@ export const PRESETS = Object.freeze({
     ibl: true,
     cascades: 2,
     particles: 0.7,
+    propRadius: 4,
+    structureLodDist: 140,
+    charLodDist: [14, 34],
+    charLodMin: 0,
+    charLodRes: [0, 90, 30],
+    actorFullRange: 30,
+    actorFullMax: 10,
+    actorFarRange: 330,
+    actorFarCommander: 700,
+    shadowExtent: 55,
   }),
   high: Object.freeze({
     name: 'high',
@@ -68,8 +89,20 @@ export const PRESETS = Object.freeze({
     ibl: true,
     cascades: 3,
     particles: 1,
+    propRadius: 8,
+    structureLodDist: 220,
+    charLodDist: [20, 46],
+    charLodMin: 0,
+    charLodRes: [0, 110, 36],
+    actorFullRange: 44,
+    actorFullMax: 18,
+    actorFarRange: 420,
+    actorFarCommander: 800,
+    shadowExtent: 70,
   }),
 });
+
+for (const p of Object.values(PRESETS)) for (const v of Object.values(p)) if (Array.isArray(v)) Object.freeze(v);
 
 export const QUALITY_NAMES = Object.freeze(['low', 'medium', 'high']);
 
@@ -230,6 +263,10 @@ export function applyToGame(game, preset = getQuality()) {
   if (sun) {
     sun.castShadow = preset.shadows;
     if (sun.shadow) sun.shadow.radius = QUALITY_TUNING.shadowRadius[preset.shadowType] ?? 1;
+    if (sun.shadow) {
+      const e = preset.shadowExtent, c = sun.shadow.camera;
+      if (c.right !== e) { Object.assign(c, { left: -e, right: e, top: e, bottom: -e }); c.updateProjectionMatrix(); }
+    }
     if (sun.shadow && sun.shadow.mapSize.x !== preset.shadowMapSize) {
       sun.shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
       sun.shadow.map?.dispose();
@@ -242,7 +279,9 @@ export function applyToGame(game, preset = getQuality()) {
     game.camera.updateProjectionMatrix();
   }
 
-  game.world?.setDetail?.({ viewRadius: viewRadiusFor(preset), segments: preset.terrainSegments });
+  game.world?.setDetail?.({
+    viewRadius: viewRadiusFor(preset), segments: preset.terrainSegments, propRadius: preset.propRadius, shadowExtent: preset.shadowExtent,
+  });
 
   // Fog: Game changes fog per view (soldier vs commander). Keep its ratio, scale to the preset.
   const scene = game.scene;
@@ -321,7 +360,7 @@ function drawOverlay(now) {
   overlayT = now;
   const s = frameStats();
   const q = getQuality();
-  const info = boundRenderer?.info?.render;
+  const info = boundRenderer?.info?.lastFrame ? { calls: boundRenderer.info.lastFrame.calls, triangles: boundRenderer.info.lastFrame.triangles } : boundRenderer?.info?.render;
   const lines = [
     `${s.fps.toFixed(0).padStart(3)} fps  ${s.ms.toFixed(1)} ms  (worst ${s.worst.toFixed(1)})`,
     `${q.label}${needsReload() ? ' (reload for AA)' : ''} · ${(boundRenderer?.getPixelRatio?.() ?? 1).toFixed(2)}x`,

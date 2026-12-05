@@ -9,6 +9,7 @@ import { getQuality, viewRadiusFor } from './quality.js';
 // View radius (chunks in each direction) and mesh detail (quads per chunk edge) come from the
 // graphics preset; applyToGame() calls setDetail() when it changes.
 const MAX_VIEW_RADIUS = 8;   // sizes the sea plane
+const SHADOW_SLACK = 1.35;   // chunks within shadowExtent x this of the camera cast shadows
 const BUILDS_PER_FRAME = 2;  // limits stutter while moving fast
 const PROP_CELL = 8;         // prop scatter grid inside a chunk
 
@@ -21,6 +22,8 @@ export class World {
     this.center = null;
     this.viewRadius = viewRadiusFor(getQuality());
     this.segments = getQuality().terrainSegments;
+    this.propRadius = getQuality().propRadius;
+    this.shadowExtent = getQuality().shadowExtent;
 
     this.groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
 
@@ -49,10 +52,13 @@ export class World {
   }
 
   /** Changes draw distance and mesh detail; chunks are rebuilt or streamed on the next update(). */
-  setDetail({ viewRadius = this.viewRadius, segments = this.segments } = {}) {
+  setDetail({ viewRadius = this.viewRadius, segments = this.segments, propRadius = this.propRadius, shadowExtent = this.shadowExtent } = {}) {
     viewRadius = Math.min(MAX_VIEW_RADIUS, viewRadius);
-    if (viewRadius === this.viewRadius && segments === this.segments) return;
-    if (segments !== this.segments) {
+    this.shadowExtent = shadowExtent;
+    if (viewRadius === this.viewRadius && segments === this.segments && propRadius === this.propRadius) return;
+    const propChanged = propRadius !== this.propRadius;
+    this.propRadius = propRadius;
+    if (segments !== this.segments || propChanged) {
       // Keep the current chunks on screen until their replacements are built.
       for (const chunk of this.chunks.values()) chunk.stale = true;
     }
@@ -82,7 +88,9 @@ export class World {
       for (let dz = -r; dz <= r; dz++) {
         for (let dx = -r; dx <= r; dx++) {
           const key = `${cx + dx},${cz + dz}`;
-          if (!this.chunks.has(key) || this.chunks.get(key).stale) this.pending.push({ cx: cx + dx, cz: cz + dz, d: dx * dx + dz * dz });
+          const c = this.chunks.get(key);
+          if (c && !c.stale && c.hasProps !== (Math.max(Math.abs(dx), Math.abs(dz)) <= this.propRadius)) c.stale = true; // crossed the prop range
+          if (!c || c.stale) this.pending.push({ cx: cx + dx, cz: cz + dz, d: dx * dx + dz * dz });
         }
       }
       this.pending.sort((a, b) => b.d - a.d); // pop() takes the nearest
@@ -93,8 +101,20 @@ export class World {
       const key = `${x},${z}`;
       const old = this.chunks.get(key);
       if (old && !old.stale) continue;
-      this.chunks.set(key, this.buildChunk(x, z));
+      this.chunks.set(key, this.buildChunk(x, z, Math.max(Math.abs(x - cx), Math.abs(z - cz)) <= this.propRadius));
       if (old) this.disposeChunk(old);
+    }
+
+    // Only chunks near the camera need to cast shadows into the sun's box.
+    const reach = (this.shadowExtent * SHADOW_SLACK + CHUNK_SIZE * 0.71) ** 2;
+    for (const chunk of this.chunks.values()) {
+      const dx = (chunk.cx + 0.5) * CHUNK_SIZE - pos.x, dz = (chunk.cz + 0.5) * CHUNK_SIZE - pos.z;
+      const cast = dx * dx + dz * dz < reach;
+      if (cast !== chunk.casting) {
+        chunk.casting = cast;
+        chunk.ground.castShadow = cast;
+        for (const m of chunk.props) m.castShadow = cast;
+      }
     }
   }
 
@@ -109,7 +129,7 @@ export class World {
     }
   }
 
-  buildChunk(cx, cz) {
+  buildChunk(cx, cz, props = true) {
     const t = this.terrain;
     const group = new THREE.Group();
     const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
@@ -155,9 +175,9 @@ export class World {
     ground.castShadow = true;
     group.add(ground);
 
-    this.scatterProps(group, x0, z0);
+    if (props) this.scatterProps(group, x0, z0);
     this.scene.add(group);
-    return { cx, cz, group };
+    return { cx, cz, group, ground, hasProps: props, props: group.children.filter((o) => o !== ground), casting: true };
   }
 
   /** Deterministic props: every player sees the same crystal in the same place. */
