@@ -17,7 +17,7 @@ function setup({ seed = 9, race = 'terran', settings, gear, spawn = true } = {})
   if (settings) m.settings = settings;
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
-  m.message(c, { t: 'join', name: 'Tester', race, team: 0, role: 'soldier', gear });
+  m.message(c, { t: 'join', deploy: true, name: 'Tester', race, team: 0, role: 'soldier', gear });
   const p = c.player;
   if (spawn) run(m, MATCH.firstSpawnTime + 0.5);
   return { m, p, got, c, inv: m.inventory };
@@ -49,7 +49,7 @@ test('the system is registered, sets match.inventory and sends inventory and cra
   const c2 = m.addClient(() => {});
   const got2 = [];
   c2.send = (msg) => got2.push(msg);
-  m.message(c2, { t: 'join', name: 'Late', team: 1 });
+  m.message(c2, { t: 'join', deploy: true, name: 'Late', team: 1 });
   const loot = got2.find((g) => g.t === 'welcome').sys.inventory.loot;
   assert.equal(loot.length, 1);
   assert.equal(loot[0].id, id);
@@ -198,6 +198,7 @@ test('equipping changes stats: refreshStats runs, stats message sent, max hp fol
   // Next spawn uses the gear.
   inv.equip(p, armor.uid, 'armor');
   m.kill(p, null, null, true);
+  m.message(p.client, { t: 'deploy' }); // people deploy when they choose
   run(m, MATCH.respawnTime + 0.5);
   assert.ok(p.alive);
   assert.equal(p.maxHp, getRace('terran').hp - 15);
@@ -325,6 +326,7 @@ test('utilities: charges, extraCharges, useCharge empties the slot', () => {
   assert.equal(inv.useCharge(p), false);
   // extraCharges also adds a grenade on spawn.
   m.kill(p, null, null, true);
+  m.message(p.client, { t: 'deploy' }); // people deploy when they choose
   p.loadout = { primary: null, mender: false, grenades: true };
   m.teams[0].tech.add('armory');
   p.credits = 999;

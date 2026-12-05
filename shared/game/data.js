@@ -86,7 +86,7 @@ export const STRUCTURES = {
   sentry: {
     names: ['Sentry Turret', 'Scrap Sentry'], hp: 650, cost: 90, time: 12, radius: 2.2,
     solids: [{ kind: 'cyl', r: 1.5, h: 3.2 }],
-    turret: { range: 40, rate: 4, dmg: 6, spread: 0.035, muzzle: 3.0 },
+    turret: { range: 40, rate: 4, dmg: 6, muzzle: 3.0 },
     blurb: 'Rapid-fire turret: 40 m range, good against soldiers.',
   },
   cannon: {
@@ -146,37 +146,38 @@ export const powerName = (id, team) => POWERS[id].names[TEAMS[team].faction === 
 
 // ------------------------------------------------------------------ Weapons
 //
-// Hitscan weapons trace a ray when fired; projectile weapons launch a rocket, shell or
-// grenade that the simulation flies until it hits something. structMul scales damage
-// against structures (bullets barely scratch walls, explosives are built for them).
+// What each weapon is and costs. Its combat numbers (attack interval, damage range, range, AR) are in
+// combat-data.js WEAPON_COMBAT. Projectile weapons launch a rocket or grenade at the target (the roll decides
+// whether it lands on it or near it). structMul scales damage against structures (bullets barely scratch
+// walls, explosives are built for them).
 
 export const WEAPONS = {
   pistol: {
-    name: 'Pulse Pistol', slot: 2, dmg: 17, rate: 3.5, spread: 0.012, range: 140, mag: 12, reload: 1.3,
+    name: 'Pulse Pistol', slot: 2, mag: 12, reload: 1.3,
     structMul: 0.3, cost: 0, auto: false, tracer: '#9ff4ff',
   },
   carbine: {
-    name: 'Assault Carbine', slot: 1, dmg: 11, rate: 9, spread: 0.022, range: 160, mag: 30, reload: 2,
+    name: 'Assault Carbine', slot: 1, mag: 30, reload: 2,
     structMul: 0.4, cost: 60, req: ['armory'], auto: true, tracer: '#fff0a0',
   },
   scatter: {
-    name: 'Scattergun', slot: 1, dmg: 9, pellets: 9, rate: 1.2, spread: 0.075, range: 45, mag: 6, reload: 2.4,
-    structMul: 0.35, cost: 80, req: ['armory'], auto: false, tracer: '#ffc080',
+    name: 'Scattergun', slot: 1, mag: 6, reload: 2.4,
+    structMul: 0.65, cost: 80, req: ['armory'], auto: false, tracer: '#ffc080',
   },
   rail: {
-    name: 'Rail Lance', slot: 1, dmg: 80, rate: 0.75, spread: 0, range: 320, mag: 5, reload: 2.6,
-    structMul: 0.4, cost: 160, req: ['armory', 'nanolab'], auto: false, tracer: '#7f9bff', headshot: 1.6,
+    name: 'Rail Lance', slot: 1, mag: 5, reload: 2.6,
+    structMul: 0.4, cost: 160, req: ['armory', 'nanolab'], auto: false, tracer: '#7f9bff',
   },
   launcher: {
-    name: 'Siege Launcher', slot: 1, projectile: 'rocket', rate: 0.9, mag: 3, reload: 3, range: 200,
+    name: 'Siege Launcher', slot: 1, projectile: 'rocket', mag: 3, reload: 3,
     cost: 200, req: ['siege'], auto: false,
   },
   mender: {
-    name: 'Nano Mender', slot: 3, beam: true, range: 9, heal: 22, repair: 75, rate: 5,
+    name: 'Nano Mender', slot: 3, beam: true, 
     cost: 90, req: ['nanolab'], auto: true,
   },
   grenade: {
-    name: 'Frag Grenade', slot: 4, projectile: 'grenade', rate: 1, count: 2, range: 60,
+    name: 'Frag Grenade', slot: 4, projectile: 'grenade', count: 2, 
     cost: 40, req: ['armory'], auto: false,
   },
 };
@@ -198,3 +199,13 @@ export function loadoutCost(l) {
 export function weaponUnlocked(id, tech) {
   return (WEAPONS[id].req || []).every((r) => tech.has(r));
 }
+
+/** Freeing soldiers caught inside solids (a structure placed on them, a wall...). */
+export const STUCK = {
+  margin: -0.15,        // m added to the body radius when testing (negative: soldiers pressed against a wall are not "stuck")
+  heights: [0.3, 1.2],  // m above the feet where the body is tested
+  searchRadius: 40,     // m: how far out to look for a free spot
+  searchStep: 1,        // m between search rings
+  angles: 16,           // directions tried per ring (nearest to the push direction first)
+  checkEvery: 10,       // ticks between safety-net checks per soldier (0.5 s at 20 Hz)
+};

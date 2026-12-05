@@ -11,12 +11,14 @@
 //       onSpawn(p) {},                        // a soldier (bot or person) just spawned
 //       onKill(victim, killer, weapon, structure) {}, // a soldier died (not on silent removals)
 //       onStructureDestroyed(s, by) {},
-//       onFire(p, weapon) {},                 // a soldier (bot or person) fired a shot, beam or throw
-//       modifyShot(shot, p, weapon) { return shot; }, // before a shot spends ammo, in Match.fire. shot =
-//                                             // { dirs (pellet directions), dmg, range, headshot (damage
-//                                             // multiplier on a head hit), pierce (soldiers it passes
-//                                             // through, 0 or 1) }; return the new shot. May set
-//                                             // p.arsenal.fireMode (see arsenal.js consume).
+//       beforeAttack(p, weapon) {},           // soldier p's auto-attack is about to spend a round (set up weapon cadence)
+//       modifyAttack(info, attacker, targetId) { return info; }, // before an attack rolls (soldier or turret; also
+//                                             // C.2 actions). info = { weapon, source ('auto' | 'turret' | an action
+//                                             // id), dmg [min, max], dmgMul, arMul, critAdd, noMiss }; return the
+//                                             // new info (change dmgMul, arMul, critAdd, noMiss).
+//       onAttack(attacker, targetId, result, info) {}, // an attack resolved: result = { r (0 miss, 1 hit, 2 crit),
+//                                             // n (damage or healing) }; attacker is a soldier or a turret
+//                                             // (structure); a Nano Mender tick passes info.heal = true.
 //       onHeal(healer, target, amount) {},    // a Nano Mender beam restored `amount` hp to soldier target
 //       projectileImpact(taken, pr, at, hit) { return taken; }, // a projectile touched a soldier,
 //                                             // structure, entity or the ground (hit = the trace result,
@@ -26,11 +28,14 @@
 //       onExplode(pr, at, owner) {},          // a projectile exploded at `at`; owner = soldier or null
 //       canSprint(ok, p) { return ok; },      // bots only (people sprint in their own client): false = walk
 //       onFinish(over) {},                    // the match ended; over = { winner, time, stats }
+//       onAlienKilled(alien, killer, team) {}, // system-to-system (called by the aliens system): an alien died;
+//                                             // killer = soldier or null, team = the killer's team or null
 //       modifyPlayerDamage(dmg, victim, attacker, weapon, structure) { return dmg; },
 //       modifyStructureDamage(dmg, s, attacker) { return dmg; },
+//       respawnDelay(seconds, p) { return seconds; }, // seconds until soldier p respawns after dying (at least 1 s)
 //       playerStats(stats, p) { return stats; }, // change a soldier's stats (see ../stats.js):
 //                                             // speed, jump, fireRate, reload, magazine, maxHp (added),
-//                                             // dmgPlayers, dmgStructures, dmgTaken, spread, regen, heal.
+//                                             // dmgPlayers, dmgStructures, dmgTaken, spread, regen, heal, ar, def, crit, critMul.
 //                                             // Read on spawn; call match.refreshStats(p) when what
 //                                             // you return for p changes (e.g. after equipping).
 //       // Economy, structures and powers (reduce-style: return the new value; commander modules use them):
@@ -60,7 +65,7 @@
 //
 // Systems that place things in the world others can shoot (a decoy, a deployed wall) register
 // them with match.addEntity(e) / match.removeEntity(e) (see Match.addEntity): traces, turrets,
-// shots and match.blast(at, def, { team, owner, weapon }) (splash damage) then include them.
+// attacks (match.combat) and match.blast(at, def, { team, owner, weapon }) (splash damage) then include them.
 //
 // All hooks are optional. Systems run in the order listed below. Message types a system
 // owns must not clash with the built-in ones in Match.message(). The client side of a
@@ -68,9 +73,11 @@
 
 import inventory from './inventory.js';
 import abilities from './abilities.js';
-import overtime from './overtime.js';
+import escalation from './escalation.js';
 import loot from './loot.js';
 import modules from './modules.js';
 import weaponMods from './weapon-mods.js';
+import aliens from './aliens.js';
+import perks from './perks.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, loot, modules, overtime];
+export const SYSTEMS = [inventory, abilities, weaponMods, loot, modules, aliens, perks, escalation];

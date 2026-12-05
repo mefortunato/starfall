@@ -8,6 +8,7 @@ import {
 } from '../../shared/game/data.js';
 import { sfx } from './sfx.js';
 import { magSize } from '../../shared/game/arsenal.js';
+import { WEAPON_COMBAT } from '../../shared/game/combat-data.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -34,9 +35,32 @@ export class Hud {
     this.minimap.onmousedown = (e) => this.onMinimap(e);
     $('vignette').style.opacity = 0;
     this.hurtT = 0;
+    // Deploy button on the respawn sheet (people choose when to go back in; bots deploy at once).
+    this.deployBtn = $('deploy-btn') || el('button', 'deploy-btn');
+    this.deployBtn.id = 'deploy-btn';
+    this.deployBtn.type = 'button';
+    $('respawn').insertBefore(this.deployBtn, $('respawn-body'));
+    this.deployBtn.onclick = () => this.toggleDeploy();
+    this.onDeployKey = (e) => {
+      if (e.code !== 'Space' || this.g.mode !== 'dead' || e.repeat) return;
+      const t = document.activeElement?.tagName;
+      if (t === 'INPUT' || t === 'TEXTAREA') return;
+      e.preventDefault();
+      this.toggleDeploy();
+    };
+    addEventListener('keydown', this.onDeployKey);
+  }
+
+  /** Queue (or cancel) deploying: the match spawns us once the respawn wait is over. */
+  toggleDeploy() {
+    const on = !this.g.deployQueued;
+    this.g.deployQueued = on; // optimistic; the next snapshot confirms
+    this.g.net.send({ t: 'deploy', on });
+    sfx.ui();
   }
 
   dispose() {
+    removeEventListener('keydown', this.onDeployKey);
     this.root.hidden = true;
     $('respawn').hidden = true;
     $('endscreen').hidden = true;
@@ -133,7 +157,7 @@ export class Hud {
     $('lockhint').hidden = !(mode === 'soldier' && !g.locked && !g.chatting);
     $('help').textContent = mode === 'commander'
       ? 'WASD/edges pan · Q/E turn · wheel zoom · 1-9 build · R rotate · Shift+click keep building · right-click order · Z/X powers · C clear order · Space home · Tab scores'
-      : 'WASD move · Shift sprint · Space jump · LMB fire · R reload · 1-4 / wheel weapons · G grenade · I gear · F pick up · E program · 4 utility · V view · Tab scores · Enter chat (T: team)';
+      : 'WASD move · Shift sprint · Space jump · Tab / Shift+Tab or click target · Q auto-attack · Esc clear target · R reload · 1-4 / wheel weapons · G grenade · I gear · F pick up · E program · V view · ` scores · Enter chat (T: team)';
     this.topbar();
     this.vitals();
     if (mode === 'commander') this.commandBar();
@@ -164,8 +188,6 @@ export class Hud {
       box.append(side);
       if (t.id === 0) {
         const mid = el('div', 'clock', fmtTime(g.time));
-        const ot = g.time - MATCH.overtime;
-        if (ot > 0) { mid.classList.add('ot'); mid.title = 'Overtime: structures take extra damage'; mid.textContent += ' OT'; }
         box.append(mid);
       }
     }
@@ -221,7 +243,13 @@ export class Hud {
     const tech = g.tech;
     const points = g.spawnPoints();
     const key = [...tech].join() + points.map((s) => s.data.id).join() + JSON.stringify(this.loadout) + this.spawnAt + Math.floor(g.credits / 10) + (g.teamInfo[g.team]?.commander ?? 'ai');
-    $('respawn-timer').textContent = g.respawnIn > 0 ? `Redeploying in ${Math.ceil(g.respawnIn)} s` : 'Redeploying…';
+    const wait = Math.ceil(g.respawnIn);
+    $('respawn-timer').textContent = g.respawnIn > 0 ? `You can deploy in ${wait} s` : 'Ready to deploy';
+    this.deployBtn.classList.toggle('queued', !!g.deployQueued);
+    this.deployBtn.classList.toggle('ready', g.respawnIn <= 0);
+    this.deployBtn.textContent = g.deployQueued
+      ? (g.respawnIn > 0 ? `Deploying in ${wait} s · Space to cancel` : 'Deploying…')
+      : (g.respawnIn > 0 ? `Deploy when ready (Space) · ${wait} s` : 'Deploy (Space)');
     if (key === this.respawnKey) return;
     this.respawnKey = key;
 
@@ -522,11 +550,10 @@ export class Hud {
 }
 
 function weaponBlurb(id) {
-  const w = WEAPONS[id];
-  if (id === 'mender') return `Heals allies ${w.heal}/s, repairs & builds ${w.repair}/s`;
+  const w = WEAPONS[id], c = WEAPON_COMBAT[id];
+  const per = (n) => Math.round(n / c.interval);
+  if (id === 'mender') return `Heals allies ~${per((c.heal[0] + c.heal[1]) / 2)}/s, repairs & builds ~${per((c.repair[0] + c.repair[1]) / 2)}/s`;
   if (id === 'grenade') return `${w.count} frags, big splash`;
   if (w.projectile) return 'Rockets: devastating vs structures';
-  if (w.pellets) return `${w.pellets}×${w.dmg} close range`;
-  return `${w.dmg} dmg · ${w.rate}/s${w.headshot ? ' · headshots' : ''}`;
+  return `${c.dmg[0]}-${c.dmg[1]} dmg · ${(1 / c.interval).toFixed(1)}/s · ${c.range} m`;
 }
-

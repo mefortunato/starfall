@@ -19,7 +19,8 @@ shared/                 Runs on both server and client
     match.js            Match: the authoritative simulation (players, combat, structures, economy, snapshots)
     systems/            Pluggable mechanics (hooks into Match); index.js lists them
     physics.js          moveBody(): shared movement (client prediction and bots)
-    arsenal.js          Weapons state: fire rate, ammo, reload, spread, projectile stepping
+    arsenal.js          Weapons state: attack interval, ammo, reload, projectile stepping
+    combat.js           Tab-target combat: targets, auto-attack, hit/crit rolls (match.combat); numbers in combat-data.js
     ray.js              Ray vs terrain, ray vs cylinder
     nav.js              NavGrid: Dijkstra flow fields with structure costs, per team and goal
     bots.js             Bot soldiers: styles, goals, perception, aim, movement intents
@@ -65,7 +66,7 @@ The server wraps one Match in WebSockets (`server/index.js`); solo play runs the
   (`maxHp`/`buildTime` are fixed at placement through the `structureMaxHp`/`buildTime` hooks)
 - `match.teams[i]`: `{ id, flux, commander (player id|null), order, tech (Set), ai (CommanderAI), stronghold,
   kills, built, lost, cooldowns }`
-- `match.lateGame`: set by a system when the match has to end soon (overtime today, Hive Surge later). The AI
+- `match.lateGame`: set by a system when the match has to end soon (the Hive Surge, from the escalation system). The AI
   commanders then send every wave and strike at the enemy stronghold.
 - `match.entities`: non-player targets owned by systems (walls, decoys): `addEntity`/`removeEntity`/`damageEntity`;
   `trace`, splash (`match.blast`) and turrets see them.
@@ -75,15 +76,17 @@ The server wraps one Match in WebSockets (`server/index.js`); solo play runs the
 
 A system is a factory `(match) => hooks` listed in `shared/game/systems/index.js`; the full hook list is documented
 at the top of that file. Systems own their state, their message types and their data on the wire
-(`welcome.sys[id]`, `snap.sys[id]`). `systems/overtime.js` is the smallest example. `systems/inventory.js` publishes `match.inventory` (crates, items,
+(`welcome.sys[id]`, `snap.sys[id]`). `systems/loot.js` is a small example. `systems/inventory.js` publishes `match.inventory` (crates, items,
 equip/pickup/drop, charges) for other systems and the AI.
 
 The client half is a factory `(game) => hooks` in `client/src/systems/index.js`: `onWelcome`, `onSnap`, `messages`,
 `frame`, `dispose`. It builds its own DOM under `#hud` and imports its own CSS.
 
+**System-to-system hooks** (called with `match.hook`, defined by systems): `onAlienKilled(alien, killer, team)` (aliens, P2.1).
+
 **Hooks that exist today:** `tick`, `onJoin`, `onSpawn`, `onKill`, `onStructureDestroyed`, `onFinish`,
 `modifyPlayerDamage`, `modifyStructureDamage`, `structureCost`, `buildTime`, `structureMaxHp`, `demolishRefund`,
-`teamIncome`, `turretRange`, `powerCost`, `powerCast`, `onPower`, `onFire`, `turretActive`, `turretTargets`, `modifyShot`, `onHeal`,
+`teamIncome`, `turretRange`, `powerCost`, `powerCast`, `onPower`, `beforeAttack`, `modifyAttack`, `onAttack`, `turretActive`, `turretTargets`, `onHeal`,
 `projectileImpact`, `onExplode`, `canSprint`, `playerStats` (reduce over a stats object from `shared/game/stats.js`;
 `match.statsOf(p)` / `match.refreshStats(p)`), `messages`, `welcome`, `snapshot`.
 
@@ -102,7 +105,8 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 |---|---|---|
 | join | name, race, team (0/1/null), role, loadout | Enter the match (first message) |
 | s | p [x,y,z], r yaw, pi pitch, a anim | Own movement state (server checks speed/terrain) |
-| fire | w weapon, o origin, d [dirs] | Trigger pull (server validates and resolves) |
+| target | id (string or null) | Select or clear your target (`p<id>` soldier, `s<id>` structure, or an entity's own id: `a<n>`, `d<n>`, `w<n>`). Validated by the match (exists, alive, in select range, not cloaked). |
+| attack | on (bool) | Auto-attack on or off. Off by itself when the target dies, is cleared or becomes invalid; pauses (stays on) while out of range or line of sight. |
 | reload, sel | w | Reload; select weapon |
 | loadout | primary, mender, grenades, spawn | Gear to buy on next spawn; spawn structure id |
 | build | type, x, z, rot | Commander: place a structure |
@@ -110,6 +114,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | order | kind, x, z, sid | Commander: team order (attack/defend/move/clear) |
 | power | kind, x, z | Commander: use a power |
 | role | role | Take or leave the commander seat |
+| deploy | on (default true) | Dead soldier: deploy as soon as the respawn wait allows (`on: false` cancels). People never auto-deploy; `join` may carry `deploy: true` (tests, tools). |
 | chat | m, team | Chat |
 | ping | c | Latency probe |
 
@@ -118,13 +123,16 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | t | Meaning |
 |---|---|
 | welcome | Full state on join: you, seed, players, structures, teams, projectiles, over, sys |
-| snap | Every tick: time, ps (players), st (changed structures), aims (turrets), flux, me, sys |
+| snap | Every tick: time, ps (players), st (changed structures), aims (turrets), flux, me `[hp, credits, respawn, deploy, target id or null, auto-attack 1/0]`, sys |
 | pj / pl | Player joined / left |
 | role, team | Seat change; team state (commander, order, tech, flux, cooldowns) |
 | sadd / sdel | Structure added / removed |
 | spawn / die | Soldier spawned / died |
-| shot, mend, proj, boom, power, push | Combat events and effects |
-| hit / hurt / correct | Hit marker; damage taken; movement correction |
+| target | Your target changed: `id` (or null), `ok`, `reason?` (confirmation, a refusal, or the server cleared it: `dead`, `range`, `cloaked`) |
+| hit | One resolved attack, to the attacker and a soldier victim: `a` attacker id, `v` victim id, `r` 0 miss / 1 hit / 2 crit, `n` amount, `w` weapon; `heal: 1` on a Nano Mender tick (`n` = hp restored). Projectile weapons send it at launch (`n` = the blast's rolled damage). |
+| shot | Broadcast to soldiers within `COMBAT.visualRange` of the attacker (not the attacker): `a`, `v`, `w`, `r`. Draw the tracer and muzzle flash. Turrets send it too (`a` = `s<id>`). |
+| mend, proj, boom, power, push | Combat events and effects |
+| hurt / correct | Damage taken (with direction); movement correction |
 | chat, sys, note, alert, err | Text: chat, system line, toast, alarm toast, error |
 | end | Match over: winner, time, stats |
 | pong | Latency reply |
@@ -137,9 +145,13 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | inventory (P1) | pickup, drop, equip, program, utility | inv, loot, lootdel |
 | abilities (P1.4) | program, utility (part of the inventory reservation) | ability (optional `id`, `sid`, `to`, `seen`), cooldown; `boom` kind `mine`, `die.w` `'mine'` |
 | modules (P1.5) | — | modules (team effects `fx`/`costs`, or a heal `zone`); `power` gains `strikes` when split |
+| combat (C.1) | target, attack (replace fire) | target, hit, shot (new shape) |
+| actions (C.2) | action, cancel | actions, cast, act |
+| pperks (C.3) | pperk | pperks |
 | loot (P1.6) | — | none (uses note); exposes `match.loot` for the AI |
-| aliens (P2) | — | (aliens ride in snap.sys.aliens) alienadd, aliendel |
-| perks (P2) | perk | perks, xp |
+| aliens (P2) | — | snap.sys.aliens `{ a: [[idNum,x,y,z,yaw,anim]…] }`; alienadd, aliendel, alienhit, alienatk, nest |
+| perks (P2.4) | perk | perks (offer or picked), xp |
+| escalation (P2.5) | — | threat |
 | fields (P3) | — | field |
 | vault (P4) | bank, withdraw | vault |
 | draft (P5) | draft | draft |

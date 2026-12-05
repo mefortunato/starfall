@@ -10,6 +10,7 @@ import { makeArsenal, consume, startReload, update, canFire, magSize, setArsenal
 import { moveBody } from '../shared/game/physics.js';
 import { Colliders } from '../shared/collision.js';
 import { WEAPONS, MATCH } from '../shared/game/data.js';
+import { WEAPON_COMBAT } from '../shared/game/combat-data.js';
 import { getRace } from '../shared/races.js';
 
 const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) m.tick(0.05); };
@@ -22,16 +23,19 @@ const statProbe = (mods, who = () => true) => () => ({
 
 const soldiers = (m) => [...m.players.values()].filter((p) => p.role === 'soldier');
 
-test('baseStats is neutral and fresh; combineStats multiplies and adds maxHp', () => {
+test('baseStats is neutral and fresh; combineStats multiplies and adds maxHp, def and crit', () => {
   const a = baseStats(), b = baseStats();
   assert.notEqual(a, b);
   assert.deepEqual(Object.keys(a).sort(), [...STAT_KEYS].sort());
-  for (const k of STAT_KEYS) assert.equal(a[k], k === 'maxHp' ? 0 : 1);
+  for (const k of STAT_KEYS) assert.equal(a[k], ['maxHp', 'def', 'crit'].includes(k) ? 0 : 1);
   const c = combineStats({ ...a, speed: 1.5, maxHp: 20 }, { ...a, speed: 2, maxHp: 5, reload: 0.75 });
   assert.equal(c.speed, 3);
   assert.equal(c.maxHp, 25);
   assert.equal(c.reload, 0.75);
   assert.equal(c.fireRate, 1);
+  const d = combineStats({ ...a, def: 2, crit: 0.05, ar: 1.5 }, { ...a, def: 3, crit: 0.1, ar: 2 });
+  assert.deepEqual([d.def, d.ar], [5, 3]);
+  assert.ok(Math.abs(d.crit - 0.15) < 1e-12);
   assert.ok(sameStats(combineStats(a, b), a));
   assert.ok(!sameStats(c, a));
 });
@@ -133,12 +137,14 @@ test('regen and heal stats scale regeneration and mender healing', () => {
     h.race = q.race = 'terran';
     q.pos = { x: h.pos.x + 2, y: h.pos.y, z: h.pos.z };
     q.hp = 10;
-    const eyeY = h.pos.y + 1;
-    mm.mend(h, [h.pos.x, eyeY, h.pos.z], [1, 0, 0]);
+    h.arsenal.items.push('mender'); h.arsenal.ammo.mender = Infinity; h.arsenal.cur = 'mender';
+    mm.combat.setTarget(h, mm.combat.idOf(q));
+    mm.combat.setAttack(h, true);
+    mm.combat.tick(0.05);
     return q.hp - 10;
   };
-  const w = WEAPONS.mender, base = mendOnce(1);
-  assert.ok(Math.abs(base - w.heal / w.rate) < 1e-9, `mender heals ${base}`);
+  const [lo, hi] = WEAPON_COMBAT.mender.heal, base = mendOnce(1);
+  assert.ok(base >= lo && base <= hi, `mender heals ${base}`);
   assert.ok(Math.abs(mendOnce(3) - 3 * base) < 1e-9, 'heal stat triples healing');
 });
 
@@ -157,8 +163,8 @@ test('arsenal honours fireRate, magazine and reload', () => {
   assert.equal(magSize(makeArsenal(loadout, { ...baseStats(), magazine: 0.001 }), 'carbine'), 1, 'at least one round');
 
   consume(a, 0); consume(plain, 0);
-  assert.ok(Math.abs(a.nextFire - 1 / (w.rate * 2)) < 1e-12);
-  assert.ok(Math.abs(plain.nextFire - 1 / w.rate) < 1e-12);
+  assert.ok(Math.abs(a.nextFire - WEAPON_COMBAT.carbine.interval / 2) < 1e-12);
+  assert.ok(Math.abs(plain.nextFire - WEAPON_COMBAT.carbine.interval) < 1e-12);
 
   a.ammo.carbine = 0;
   assert.ok(startReload(a, 10));
@@ -178,7 +184,7 @@ test('refreshStats sends stats to the client only when they change', () => {
   const m = new Match({ seed: 9, soldiers: 1, systems: [statProbe(mods)] });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
-  m.message(c, { t: 'join', name: 'P', team: 0, role: 'soldier' });
+  m.message(c, { t: 'join', deploy: true, name: 'P', team: 0, role: 'soldier' });
   const p = c.player;
   const sent = () => got.filter((g) => g.t === 'stats');
   run(m, MATCH.firstSpawnTime + 1);

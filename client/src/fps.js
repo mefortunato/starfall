@@ -1,20 +1,20 @@
-// The soldier: first-person movement, aiming and shooting. Moves itself instantly (the server
-// checks it) and fires instantly with local tracers; the server resolves the real hits.
+// The soldier: movement and camera. Moves itself instantly (the server checks it). Fighting is
+// server-side tab-target combat (shared/game/combat.js): this class only mirrors the arsenal's
+// ammo and reload timing when the server reports an attack (attackMade).
 
 import * as THREE from 'three';
 import { ANIM, TICK_RATE, WALK_SPEED } from '../../shared/constants.js';
 import { WEAPONS, PRIMARIES } from '../../shared/game/data.js';
 import {
-  makeArsenal, canFire, consume, startReload, selectWeapon, shotDirections, update as updateArsenal,
+  makeArsenal, consume, startReload, selectWeapon, update as updateArsenal,
 } from '../../shared/game/arsenal.js';
 import { moveBody, raceBody } from '../../shared/game/physics.js';
 import { NEUTRAL_STATS } from '../../shared/game/stats.js';
-import { weaponFx, shotPlan, prepareShot, afterShot } from '../../shared/game/systems/weapon-mods.js';
-import { WEAPON_MODS } from '../../shared/game/weapon-mods-data.js';
+import { weaponFx, prepareShot, afterShot } from '../../shared/game/systems/weapon-mods.js';
 import { ViewModel } from './viewmodel.js';
 import { sfx } from './sfx.js';
 
-const RECOIL = { pistol: 0.012, carbine: 0.007, scatter: 0.05, rail: 0.06, launcher: 0.045, grenade: 0, mender: 0 };
+const KICK = { pistol: 0.25, carbine: 0.15, scatter: 0.6, rail: 0.7, launcher: 0.6, grenade: 0, mender: 0 }; // view model kick
 const SENS = 0.0022;
 
 export class Soldier {
@@ -28,8 +28,8 @@ export class Soldier {
     this.anim = ANIM.IDLE;
     this.arsenal = null;
     this.alive = false;
-    this.thirdPerson = false;
-    this.firedThisPress = false;
+    // Third person by default; V or right-click switches, and the choice is remembered.
+    this.thirdPerson = (() => { try { return localStorage.getItem('starfall.view') !== 'first'; } catch { return true; } })();
     this.sendT = 0;
     this.viewModel = new ViewModel(game.camera, game.team);
     this.body = raceBody(game.race);
@@ -128,17 +128,13 @@ export class Soldier {
     }
     const l = Math.hypot(wx, wz);
     if (l > 0) { wx /= l; wz /= l; }
-    const sprint = !typing && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && !g.mouse.left && !this.fx.noSprint;
+    const sprint = !typing && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && !this.fx.noSprint;
     const jump = !typing && keys.has('Space');
     const stats = this.stats;
     this.speed = moveBody(this, wx, wz, sprint, jump, dt, g.race, g.terrain, g.colliders, this.body, g.map.radius, stats);
     this.anim = !this.onGround ? ANIM.AIR : this.speed > WALK_SPEED * g.race.speed * stats.speed + 1 ? ANIM.RUN : this.speed > 0.5 ? ANIM.WALK : ANIM.IDLE;
 
     updateArsenal(this.arsenal, this.now);
-    if (g.mouse.left && g.locked) {
-      const w = WEAPONS[this.arsenal.cur];
-      if (w.auto || !this.firedThisPress) this.tryFire();
-    } else this.firedThisPress = false;
     // Out of grenades: back to the last gun.
     if (this.arsenal.cur === 'grenade' && this.arsenal.ammo.grenade <= 0) this.select(this.arsenal.items[0]);
 
@@ -150,45 +146,22 @@ export class Soldier {
     }
   }
 
-  tryFire() {
-    const g = this.g, a = this.arsenal, now = this.now;
-    if (!canFire(a, now)) {
-      if (a.ammo[a.cur] <= 0 && !a.reloading && WEAPONS[a.cur].mag) this.reload();
-      return;
-    }
-    const id = a.cur, w = WEAPONS[id], fx = this.fx;
-    prepareShot(a, fx, now); // burst cadence and overcharge, as the match computes them
+  toggleView() {
+    this.thirdPerson = !this.thirdPerson;
+    try { localStorage.setItem('starfall.view', this.thirdPerson ? 'third' : 'first'); } catch { /* private mode */ }
+  }
+
+  /** The server resolved one of my attacks: spend the round here too (ammo display, reload, burst cadence). */
+  attackMade(weapon) {
+    const a = this.arsenal;
+    if (!this.alive || !a) return;
+    if (a.cur !== weapon) { if (!selectWeapon(a, weapon)) return; this.viewModel.set(weapon); }
+    const now = this.now, fx = this.fx;
+    updateArsenal(a, now);
+    prepareShot(a, fx, now);
     consume(a, now);
     afterShot(a, fx);
-    this.firedThisPress = true;
-    const eye = this.eye(new THREE.Vector3());
-    const dir = this.aimDir(eye);
-    let spread = (g.race.id === 'terran' ? 0.75 : 1) * this.stats.spread;
-    if (!this.onGround) spread *= 2; else if (this.speed > 9) spread *= 1.8; else if (this.speed > 1) spread *= 1.3;
-    const plan = shotPlan(fx, id, this.onGround && this.speed < WEAPON_MODS.stillSpeed); // slug, pellets, steady spread
-    const dirs = shotDirections(id, [dir.x, dir.y, dir.z], Math.random, spread * plan.spreadMul, plan.pellets);
-    const o = [+eye.x.toFixed(3), +eye.y.toFixed(3), +eye.z.toFixed(3)];
-    g.net.send({ t: 'fire', w: id, o, d: dirs.map((d) => d.map((v) => +v.toFixed(4))) });
-
-    const muzzle = this.thirdPerson ? eye.clone().addScaledVector(dir, 0.8) : this.viewModel.muzzle(new THREE.Vector3());
-    if (w.beam) {
-      const hit = g.trace(o, dirs[0], w.range, true);
-      if (hit.friendly) g.effects.beam(muzzle.toArray(), hit.end);
-      sfx.mend();
-    } else if (!w.projectile) {
-      for (const d of dirs) {
-        const hit = g.trace(o, d, plan.range);
-        g.effects.tracer(muzzle.toArray(), hit.end, id);
-      }
-      g.effects.muzzle(muzzle.toArray(), id);
-      sfx.shot(id);
-    } else {
-      sfx.shot(id);
-    }
-    const kick = RECOIL[id] * (g.race.id === 'terran' ? 0.75 : 1);
-    this.pitch = Math.min(1.5, this.pitch + kick);
-    this.yaw += (Math.random() - 0.5) * kick * 0.5;
-    this.viewModel.fire(w.beam ? 0.05 : Math.min(1, kick * 20 + 0.2));
+    this.viewModel.fire(weapon === 'mender' ? 0.05 : Math.min(1, (KICK[weapon] ?? 0.2)));
   }
 
   /** Aim direction: straight ahead in first person, at the crosshair's target in third person. */

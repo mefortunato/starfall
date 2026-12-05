@@ -1,0 +1,14 @@
+#threat-badge {
+  position: absolute; top: 44px; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 6px; padding: 2px 10px;
+  font: bold 12px/18px system-ui, sans-serif; color: #e8f0ff;
+  background: rgba(10, 14, 24, 0.6); border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px; pointer-events: none; z-index: 5; white-space: nowrap;
+}
+#threat-badge .pips { display: inline-flex; gap: 2px; }
+#threat-badge .pips i { width: 6px; height: 10px; border-radius: 1px; background: rgba(255, 255, 255, 0.2); }
+#threat-badge .pips i.on { background: #9bd84a; }
+#threat-badge.hot .pips i.on { background: #ffb040; }
+#threat-badge.surge { color: #ff8a6a; border-color: #ff6a4a; }
+#threat-badge.surge .pips i.on { background: #ff4a3a; }
+#threat-badge small { font-weight: normal; opacity: 0.75; }

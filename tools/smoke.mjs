@@ -77,7 +77,38 @@ try {
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await page.waitForTimeout(4000);
+    await page.screenshot({ path: path.join(out, 'deploy-sheet.png') }); // people choose when to deploy
+    await page.keyboard.press('Space');
     await fastForward(page, 60);
+    // Fight: target the nearest enemy and switch auto-attack on; `hit` and `shot` events must arrive and draw effects.
+    const res = await page.evaluate(async () => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      if (!me?.alive) throw new Error('the soldier did not deploy');
+      const seen = { hit: 0, shot: 0, drawn: 0 };
+      for (const k of ['onHit', 'onShot', 'drawAttack']) {
+        const orig = g[k].bind(g), key = k === 'onHit' ? 'hit' : k === 'onShot' ? 'shot' : 'drawn';
+        g[k] = (...a) => { seen[key]++; return orig(...a); };
+      }
+      // The client helpers must not throw (Tab, click, Esc), whatever they pick.
+      g.cycleTarget(1); g.cycleTarget(-1); g.pickTarget(); g.clearTarget(); g.updateTargetLine();
+      const foe = [...m.players.values()].find((q) => q.team !== me.team && q.role === 'soldier');
+      if (!foe.alive) m.spawn(foe);
+      foe.bot = null; // hold still
+      foe.pos.x = me.pos.x + 8; foe.pos.z = me.pos.z; foe.pos.y = m.terrain.heightAt(foe.pos.x, foe.pos.z) + 0.2;
+      foe.hp = foe.maxHp = 5000; foe.spawnedAt = -99;
+      const before = g.scene.children.length;
+      g.net.send({ t: 'target', id: `p${foe.id}` });
+      g.net.send({ t: 'attack', on: true });
+      for (let i = 0; i < 40; i++) m.tick(0.05);
+      await new Promise((r) => setTimeout(r, 400)); // the solo transport delivers between frames
+      g.updateTargetLine();
+      return { ...seen, target: g.target, attacking: g.attackOn, line: g.targetLine.textContent, added: g.scene.children.length - before, foeHurt: foe.maxHp - foe.hp };
+    });
+    console.log('    combat:', JSON.stringify(res));
+    if (!(res.hit > 0)) throw new Error('no hit events reached the client');
+    if (!(res.drawn > 0 && res.added > 0)) throw new Error('attacks drew no effects');
+    if (!res.target || !res.attacking) throw new Error(`target/attack state did not reach the client: ${JSON.stringify(res)}`);
+    if (!(res.foeHurt > 0)) throw new Error('the auto-attack did no damage');
     await page.waitForTimeout(1500);
   });
 
@@ -118,6 +149,8 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto' });
     await page.goto(`${base}/?online`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(1500);
+    await page.keyboard.press('Space');
     await page.waitForTimeout(5000);
   });
 

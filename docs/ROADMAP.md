@@ -1,5 +1,6 @@
 # Roadmap
 
+
 How the mechanics in `docs/DESIGN.md` get built, step by step, and how the work splits into packages that
 sub-agents can take in parallel (`docs/AGENTS.md` says how to run them). Update the **Status** column in the same
 PR that changes it.
@@ -69,21 +70,47 @@ still end within 35 minutes.
 
 ## Phase 2: aliens and perks (DESIGN §7)
 
+Contracts: wave 1 `docs/contracts/aliens.md`; wave 2 `docs/contracts/perks-escalation.md`.
+
 Goal: neutral alien nests, team-wide alien XP, commander perk cards, and escalation replacing overtime.
 
 | ID | Wave | Package | Owns | Touches | Depends on | Status |
 |---|---|---|---|---|---|---|
-| P2.1 | 1 | **Alien simulation.** Alien entities (Skitter, Spitter, Carapace, Broodmother) with HP, attacks and a simple brain using `NavGrid`; damage to and from players and structures; aliens in `snap.sys.aliens`. | `shared/game/systems/aliens.js`, `shared/game/aliens-data.js`, `shared/game/alien-brain.js`, `tests/aliens.test.js` | `systems/index.js`; `match.trace` hit test may need an alien hook | — | todo |
-| P2.2 | 1 | **Nests on the map.** Mirrored nest sites in `generateMap` (home/flank/centre lair), flattened ground, regrowth timers. | `shared/game/nests.js`, `tests/nests.test.js` | `map.js` (add `nests` to the map object) | — | todo |
-| P2.3 | 1 | **Client: alien rendering.** Models (procedural, or Blender → glTF), animations, death effects, nest visuals, minimap markers. | `client/src/systems/aliens.js`, `client/src/aliens-view.js` | `client/src/systems/index.js` | snapshot format from P2.1 (agree first) | todo |
-| P2.4 | 2 | **XP and perks.** Team alien XP with catch-up, 10 levels, perk cards in 4 branches with capstones, `perk` message, 20 s auto-pick; perk effects through existing hooks. | `shared/game/systems/perks.js`, `shared/game/perks-data.js`, `tests/perks.test.js` | `systems/index.js` | P2.1 | todo |
-| P2.5 | 2 | **Escalation.** Threat levels, alien scaling, raids at threat 5, Hive Surge at 7 (sets `match.lateGame`); **remove** `systems/overtime.js` and the OT clock in `hud.js`. | `shared/game/systems/escalation.js`, `tests/escalation.test.js` | `systems/index.js`, `hud.js` (clock) | P2.1, P2.2 | todo |
-| P2.6 | 2 | **Hive Tyrant.** Centre-lair boss: wakes at threat 4, slam and summon attacks, guaranteed loot. | `shared/game/tyrant.js` | `aliens-data.js` | P2.1, P2.2 | todo |
-| P2.7 | 2 | **Client: perks and XP.** XP bar, level-up card picker for the commander, team notice of picks, threat-level display. | `client/src/systems/perks.js`, `.css` | `client/src/systems/index.js` | P2.4 message format | todo |
-| P2.8 | 3 | **AI for aliens.** Bots hunt nests when idle and defend against raids; AI commander scores perk cards and sends hunting parties. | — | `bots.js`, `commander.js` | P2.1–P2.5 | todo |
+| P2.1 | 1 | **Alien simulation.** Alien entities (Skitter, Spitter, Carapace, Broodmother) with HP, attacks and a simple brain using `NavGrid`; damage to and from players and structures; aliens in `snap.sys.aliens`. | `shared/game/systems/aliens.js`, `shared/game/aliens-data.js`, `shared/game/alien-brain.js`, `tests/aliens.test.js` | `systems/index.js`; `match.trace` hit test may need an alien hook | — | done |
+| P2.2 | 1 | **Nests on the map.** Mirrored nest sites in `generateMap` (home/flank/centre lair), flattened ground, regrowth timers. | `shared/game/nests.js`, `tests/nests.test.js` | `map.js` (add `nests` to the map object) | — | done |
+| P2.3 | 1 | **Client: alien rendering.** Models (procedural, or Blender → glTF), animations, death effects, nest visuals, minimap markers. | `client/src/systems/aliens.js`, `client/src/aliens-view.js` | `client/src/systems/index.js` | snapshot format from P2.1 (agree first) | done |
+| P2.4 | 2 | **XP and perks.** Team alien XP with catch-up, 10 levels, perk cards in 4 branches with capstones, `perk` message, 20 s auto-pick; perk effects through existing hooks. | `shared/game/systems/perks.js`, `shared/game/perks-data.js`, `tests/perks.test.js` | `systems/index.js` | P2.1 | in progress (wp/P2.4-perks) |
+| P2.5 | 2 | **Escalation.** Threat levels, alien scaling, raids at threat 5, Hive Surge at 7 (sets `match.lateGame`); **remove** `systems/overtime.js` and the OT clock in `hud.js`. | `shared/game/systems/escalation.js`, `tests/escalation.test.js` | `systems/index.js`, `hud.js` (clock) | P2.1, P2.2 | done |
+| P2.6 | 2 | **Hive Tyrant.** Centre-lair boss: wakes at threat 4, slam and summon attacks, guaranteed loot. | `shared/game/tyrant.js` | `aliens-data.js` | P2.1, P2.2 | done |
+| P2.7 | 2 | **Client: perks and XP.** XP bar, level-up card picker for the commander, team notice of picks, threat-level display. | `client/src/systems/perks.js`, `.css` | `client/src/systems/index.js` | P2.4 message format | in progress (wp/P2.7-perks-ui) |
+| P2.8 | 3 | **AI for aliens** (folded into C.5). Bots hunt nests when idle and defend against raids; AI commander scores perk cards and sends hunting parties. | — | `bots.js`, `commander.js` | P2.1–P2.5 | todo |
+
+**Follow-ups found while building:**
+- Bots ignore aliens (they target players and decoys only): P2.8 makes them hunt and defend.
+- Turrets miss a Skitter hugging them at ~2 m (shots pass over a low target under a high muzzle).
+- Aliens don't target walls or decoys; Spitter acid doesn't hurt other aliens; alien flow fields share the 24-entry nav
+  cache with bots (eviction not measured).
+- The Tyrant has its own brain (tyrant.js, via a per-type BRAINS table). `match.aliens.spawn(type, x, z, { march })` exists for P2.5 raids
+  but is untested.
 
 **Acceptance:** AI-only sims show both teams levelling and picking perks; raids hit the field leader at threat 5;
 every match ends by ~30 min without overtime.
+
+## Phase C: tab-target combat (DESIGN §16) — next, before Track V and P2.8
+
+Contract: `docs/contracts/combat.md`.
+
+Goal: soldiers target (Tab/click), auto-attack, and play through an action bar; hits are stat rolls. Bots, turrets and
+aliens use the same rules. P2.8 (bots hunt aliens) is folded into C.5 so the AI is written once, on the new combat.
+
+| ID | Wave | Package | Owns | Touches | Depends on | Status |
+|---|---|---|---|---|---|---|
+| C.1 | 1 | **Combat core.** Server-owned targets (`target`), auto-attack loop (`attack`), hit/crit rolls (AR vs DEF, cover, movement, size), weapon combat data (interval, damage range, AR), `hit` events, turrets and aliens on rolls; remove the `fire` path. Minimal client and bot glue so the game stays playable (Tab targets nearest enemy, Q toggles attack, `shot` visuals). | `shared/game/combat.js`, `shared/game/combat-data.js`, `tests/combat.test.js` | `match.js`, `data.js`, `arsenal.js`, `stats.js`, `systems/weapon-mods.js` + `abilities.js` (adapt hooks), `bots.js` (minimal), `fps.js`/`game.js` (minimal) | — | done (wp/C.1-combat-core; mods' pierce/headshot deferred to C.2) |
+| C.2 | 2 | **Action system.** Action registry, global cooldown, casts, `action` message; weapon specials; programs/utilities as actions; gear-granted actions and mods modifying specials. | `shared/game/actions.js`, `shared/game/actions-data.js`, `tests/actions.test.js` | `systems/abilities.js`, `systems/weapon-mods.js`, `items-data.js` (action fields) | C.1 | todo |
+| C.3 | 2 | **Personal perks.** Per-match personal XP, four lines, passives and perk actions (through C.2's registry). | `shared/game/systems/personal-perks.js`, `shared/game/personal-perks-data.js`, `tests/personal-perks.test.js` | `systems/index.js` | C.1 (C.2 contract) | todo |
+| C.4 | 2 | **Client: movement, camera, targeting and action bar.** MMO controls per DESIGN §16.1 (right-button mouse-look with A/D strafe, left-button orbit, both buttons run, wheel zoom 1st↔3rd, Z/C strafe, Q auto-attack, E interact (replaces F pickup), Num Lock autorun; action slots 1–9 + R/F/V/B/G, each bindable to any action/perk/usable item, with a key-binding screen saved per player), Tab/click targeting with highlight, target frame, auto-attack toggle, action bar with cooldowns, floating combat text, combat log; remove FPS aiming. | `client/src/targeting.js`, `client/src/actionbar.js`, `client/src/combat-text.js`, CSS | `fps.js`, `game.js`, `hud.js` (remove old weapon UI) | C.1, C.2 contract | todo |
+| C.5 | 3 | **Bots and AI on the new combat (+ P2.8).** Target choice, actions and perk lines per style; hunt nests, defend raids; AI commander scores perk cards. Opus. | — | `bots.js`, `commander.js`, `bot-gear.js` | C.1–C.3 | todo |
+| C.6 | 3 | **Balance.** AR/DEF/damage so matches stay 20–30 min and gear stays ≈ +25%; time-to-kill targets. | `*-data.js` | — | all above | todo |
 
 ## Phase 3: Control Fields (DESIGN §8)
 

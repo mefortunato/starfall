@@ -25,7 +25,7 @@ function setup({ equip = {}, systems = [modules], seed = 5 } = {}) {
   for (const [i, name] of Object.keys(equip).entries()) {
     const got = [];
     const c = m.addClient((msg) => got.push(msg));
-    m.message(c, { t: 'join', name, team: 0, role: i === 0 ? 'commander' : 'soldier' });
+    m.message(c, { t: 'join', deploy: true, name, team: 0, role: i === 0 ? 'commander' : 'soldier' });
     people[name] = { c, p: c.player, got };
   }
   return { m, people };
