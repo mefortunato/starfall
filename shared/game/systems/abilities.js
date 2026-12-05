@@ -89,10 +89,10 @@ export default function abilities(match) {
       return { until: s.cloakUntil };
     },
 
-    blink(p, d, k) {
+    blink(p, d, k, fx, ctx) {
       const b = A.blink;
       const o = [p.pos.x, p.pos.y + b.eye, p.pos.z];
-      let dist = k.range;
+      let dist = Math.min(k.range, ctx?.maxDist ?? Infinity); // an action aimed at a target stops short of it
       const c = match.colliders.raycast(o[0], o[1], o[2], d[0], d[1], d[2], k.range);
       if (c) dist = Math.min(dist, c.t - b.margin);
       // Aiming into the ground lands there; otherwise the landing spot is lifted onto the terrain.
@@ -146,9 +146,14 @@ export default function abilities(match) {
       return { until: now() + k.duration, teamOnly: { seen } };
     },
 
-    jack(p, d, k) {
+    jack(p, d, k, fx, ctx) {
       let best = null, bestD = Infinity;
-      for (const s of match.structures.values()) {
+      if (ctx?.structure) {
+        // Aimed through an action: exactly that turret, if it is a finished enemy turret within range.
+        const s = ctx.structure;
+        const dist = Math.max(0, Math.hypot(s.x - p.pos.x, s.z - p.pos.z) - STRUCTURES[s.type].radius);
+        if (s.team !== p.team && s.progress >= 1 && STRUCTURES[s.type].turret && dist <= k.range) best = s;
+      } else for (const s of match.structures.values()) {
         if (s.team === p.team || s.progress < 1 || !STRUCTURES[s.type].turret) continue;
         const dist = Math.max(0, Math.hypot(s.x - p.pos.x, s.z - p.pos.z) - STRUCTURES[s.type].radius);
         if (dist <= k.range && dist < bestD) { best = s; bestD = dist; }
@@ -221,9 +226,9 @@ export default function abilities(match) {
       return { x, y, z, d, until };
     },
 
-    repair(p, d, k, fx) {
-      const hit = match.trace(eye(p), d, A.repair.range, -1, p.id, true);
-      const s = hit.structure;
+    repair(p, d, k, fx, ctx) {
+      const s = ctx?.structure ?? match.trace(eye(p), d, A.repair.range, -1, p.id, true).structure;
+      if (ctx?.structure && Math.hypot(s.x - p.pos.x, s.z - p.pos.z) - STRUCTURES[s.type].radius > A.repair.range) return 'Too far from that structure';
       if (!s || s.team !== p.team) return 'Aim at a friendly structure';
       if (s.hp >= s.maxHp) return 'That structure is not damaged';
       s.hp = Math.min(s.maxHp, s.hp + k.repair * (1 + (fx.repair || 0)));
@@ -265,8 +270,13 @@ export default function abilities(match) {
 
   // ---- use
 
-  /** Uses p's equipped program or one utility charge, aimed along d. Null on success, else an error. */
-  function use(p, kind, d) {
+  /**
+   * Uses p's equipped program or one utility charge, aimed along d. Null on success, else an error.
+   * ctx (from the action system, C.2): { structure?: a targeted structure, maxDist?: blink stops this far out }.
+   * The legacy `program` / `utility` messages (below) call this without ctx; they stay one release as aliases of
+   * the `program.*` / `utility.*` actions and skip the global cooldown.
+   */
+  function use(p, kind, d, ctx = null) {
     if (match.over) return 'The match is over';
     if (!p || p.role !== 'soldier' || !p.alive) return 'Only living soldiers can do that';
     if (kind !== 'program' && kind !== 'utility') return 'Bad ability';
@@ -284,7 +294,7 @@ export default function abilities(match) {
     if (!aim) return 'Bad aim';
     const k = abilityParams(item);
     const fx = itemEffects(inv.equipped(p));
-    const r = handler(p, aim, k, fx);
+    const r = handler(p, aim, k, fx, ctx);
     if (typeof r === 'string') return r;
     if (kind === 'program') {
       const cut = Math.min(A.maxCooldownReduction, Math.max(0, fx.programCooldown || 0));

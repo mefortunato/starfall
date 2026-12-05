@@ -6,8 +6,9 @@
 //   pelletDelta  Scattergun: damage scaled by (pellets + delta) / pellets
 //   steadySpread carbine and rail: + AR while standing still (was: tighter spread)
 //   cluster, sticky, chainHeal, healerReturn, selfExplosiveDmg, noSprint: unchanged
-// Deferred to C.2 (mods will modify weapon specials there): pierce (no body to pass through under rolls) and
-// headshot (no hit locations; a crit-style bonus may replace it). Both are accepted and do nothing for now.
+// pierce and headshot act on the weapon specials of the action system (C.2): specialPlan(fx, actionId) below says
+// how gear changes a special (extra rolls, crit chance, a second target behind, more bomblets). They do nothing
+// for auto-attacks.
 // Uses the match hooks beforeAttack, modifyAttack, onAttack, onHeal, projectileImpact, onExplode, canSprint and
 // modifyPlayerDamage. Reads equipped items from match.inventory (the inventory system).
 //
@@ -41,6 +42,21 @@ export function attackPlan(fx, id, still = false) {
   }
   if (still && fx.steadySpread && EFFECTS.steadySpread.params.weapons.includes(id)) arMul /= Math.max(0.2, 1 - fx.steadySpread);
   return { dmgMul, arMul };
+}
+
+/**
+ * How gear changes weapon special `actionId` (actions.js reads it): { extraRolls, critAdd, pierce, clusterMul }.
+ * fx: the effects with the mods of the weapon (weaponFx(items, weapon)). Numbers: weapon-mods-data.js `specials`.
+ */
+export function specialPlan(fx, actionId) {
+  const S = WEAPON_MODS.specials;
+  const plan = { extraRolls: 0, critAdd: (fx.headshot || 0) * S.headshotCrit, pierce: null, clusterMul: S.clusterMul[actionId] ?? 1 };
+  if (actionId === 'carbine.burst' && fx.burst) plan.extraRolls = S.burstExtraRolls;
+  if (actionId === 'rail.aimed') {
+    plan.critAdd += (fx.overcharge || 0) * S.overchargeCrit;
+    if (fx.pierce) plan.pierce = S.pierce;
+  }
+  return plan;
 }
 
 /**
@@ -151,10 +167,10 @@ export default function weaponMods(match) {
     onExplode(pr, at, owner) {
       if (pr.kind !== 'rocket' || !owner) return;
       const fx = fxOf(owner, 'launcher');
-      const n = Math.round(fx.cluster || 0);
+      const n = Math.round((fx.cluster || 0) * (pr.action ? specialPlan(fx, pr.action).clusterMul : 1));
       if (n <= 0) return;
       const { bombletDmgShare, spread } = EFFECTS.cluster.params, rocket = PROJECTILES.rocket;
-      const def = { dmg: rocket.dmg * bombletDmgShare, splash: WEAPON_MODS.bomblet.splash, structMul: rocket.structMul, selfMul: rocket.selfMul };
+      const def = { dmg: rocket.dmg * bombletDmgShare, splash: WEAPON_MODS.bomblet.splash, structMul: pr.def?.structMul ?? rocket.structMul, selfMul: rocket.selfMul };
       for (let i = 0; i < n; i++) {
         const ang = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * spread;
         const x = at[0] + Math.cos(ang) * r, z = at[2] + Math.sin(ang) * r;

@@ -57,6 +57,7 @@
 //                                             //   multiplies damage; one entry at x, z by default);
 //                                             // surge: radius, heal (soldiers), repair (structures).
 //       onPower(team, kind, x, z) {},         // after a power was cast (a strike's hits land later)
+//       actionCooldown(seconds, p, actionId) { return seconds; }, // cooldown a soldier's action starts with (C.2 actions)
 //       messages: { mytype(p, msg, client) {} }, // client → match messages this system owns
 //       welcome(p) { return data; },          // sent once on join as welcome.sys[id]
 //       snapshot(p) { return data; },         // per client, every tick, as snap.sys[id] (omit if undefined)
@@ -77,8 +78,9 @@ import escalation from './escalation.js';
 import loot from './loot.js';
 import modules from './modules.js';
 import weaponMods from './weapon-mods.js';
+import actions from './actions.js';
 import aliens from './aliens.js';
 import perks from './perks.js';
 import personalPerks from './personal-perks.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, loot, modules, aliens, perks, personalPerks, escalation];
+export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, escalation];
