@@ -27,3 +27,5 @@ Status:
 
 - 2026-12-05: owner reworks combat to tab-target (DESIGN §16, roadmap Phase C). The visual upgrade waits until Phase C
   is in, so combat VFX and HUD are built once, for the new combat.
+- Visual phase must include a reference study of Anarchy Online media (screenshots/footage) for character movement,
+  animation timing and camera distance/height, per the owner; study the feel only, no assets or names.

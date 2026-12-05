@@ -529,20 +529,48 @@ your weapon auto-attacks it, and you play through positioning, target choice and
 gear, programs, aliens and fields are unchanged; they now feed this model. Inspired by classic MMOs, with Starfall's own
 names and numbers.
 
-### 16.1 Targeting
+### 16.1 Movement, camera and targeting
 
-- **Tab** cycles hostile targets in front of you, nearest first (soldiers, structures, aliens, decoys). **Shift+Tab**
-  cycles backwards, **F1** targets yourself / **F2–F5** your squad (later), **Esc** clears. **Left-click** a body or a
-  building selects it. The cursor stays free: **right-drag** turns the camera and your soldier (MMO style); the camera
-  is third person by default, first person optional.
+The owner wants movement and camera control to strongly resemble Anarchy Online's (the feel, not its names or art):
+a third-person character you steer with the keyboard and the mouse, mouse-look on the right button, and strafing while
+it's held. Confirmed from sources: Tab cycles nearest enemies, Ctrl+Tab nearest friendlies, F1 targets yourself, F2–F6
+your teammates; combat is tab-target auto-attack; the camera is a free third person with an optional first person; a
+clicked target shows its name and a health bar. The mouse and movement details below follow the owner's description and
+the standard MMO scheme of that era; they are Starfall's choices and stay rebindable.
+
+**Mouse**
+- **Hold right mouse button: mouse-look.** The cursor hides; moving the mouse turns the camera *and* the character
+  (the character always faces where the camera looks). Releasing it brings the cursor back where it was.
+- **While right mouse is held, A/D strafe** (instead of turning), and W/S move along the camera's facing.
+- **Hold left mouse button: orbit the camera** around the character without turning them (look around, then let go).
+- **Both buttons held: run forward** in the camera's direction (steer with the mouse).
+- **Left click** on a character, alien or building: target it. Clicking empty ground keeps the current target.
+- **Mouse wheel:** zoom from first person (fully in) to a far third-person view; the camera pulls in when a wall is
+  behind the character so it never clips.
+
+**Keyboard**
+- **W/S** forward/back; **A/D** turn (strafe while the right button is held); **Q/E** always strafe.
+- **Space** jump; **Shift** toggles walk/run (run is the default); **Num Lock** or **R** autorun (any move key stops it).
+- **Tab / Shift+Tab** cycle nearest enemies; **Ctrl+Tab** nearest friendlies; **F1** self; **F2–F6** squad; **Esc**
+  clears the target.
+- **Q** is strafe here, so auto-attack toggles on **` (backtick)** or by double-clicking the target; actions on **1–9**.
+- **V** first / third person; **Home** resets the camera behind the character.
+
+**Character motion feel:** turn rate on A/D about 180°/s; strafing and backpedalling slower than running forward;
+walk ~40% of run speed; smooth acceleration, readable run/walk/strafe/backpedal/jump animations with the upper body
+facing the target in combat. The visual phase studies reference footage for timing and the camera's distance and
+height, without copying assets.
+
+**Targeting**
 - A **target frame** shows name, faction, hp, gear rating or alien type, distance, and whether you have range and line
-  of sight. Friendly targets work for healing and buffs.
+  of sight; the target in the world gets a ring and a name plate with a health bar. Friendly targets work for heals
+  and buffs.
 - The server owns the target: the client asks (`target`), the match validates (exists, visible to you, not cloaked
   beyond reveal range) and every attack re-checks range and line of sight.
 
 ### 16.2 Auto-attack
 
-- **Q** (or double-click a target) toggles auto-attack. While on, your held weapon attacks every *attack interval*
+- **` (backtick)** (or double-clicking a target) toggles auto-attack. While on, your held weapon attacks every *attack interval*
   if the target is in range and line of sight; it pauses (without turning off) when either fails.
 - Moving is allowed. Facing doesn't matter for ranged weapons; it does for the few melee-range actions.
 - Weapons keep their roles and tech gates (Armory, Nanotech Lab, Siege Foundry). Each weapon has: attack interval,
