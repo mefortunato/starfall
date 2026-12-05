@@ -236,3 +236,20 @@ test('the registered system builds aliens from the generated map nests', () => {
     assert.ok(m.aliens.list().length > 0);
   }
 });
+
+test('a turret kill credits the turret\'s team in onAlienKilled', async () => {
+  const { Match } = await import('../shared/game/match.js');
+  const m = new Match({ seed: 7, soldiers: 0 });
+  const seen = [];
+  m.systems.push({ id: 'probe', onAlienKilled: (a, k, team) => { if (a === target) seen.push(team); } });
+  const base = m.teams[0].stronghold;
+  const s = m.addStructure(0, 'sentry', base.x + 30, base.z, 0, 1);
+  const target = m.aliens.spawn('spitter', s.x + 15, s.z);
+  const hold = { ...target.pos };
+  for (let i = 0; i < 1200 && target.alive; i++) {
+    target.pos.x = hold.x; target.pos.z = hold.z; target.vel.x = target.vel.z = 0; // keep it in the turret's sights
+    m.tick(0.05);
+  }
+  assert.equal(target.alive, false);
+  assert.deepEqual(seen, [0]);
+});

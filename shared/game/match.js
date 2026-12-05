@@ -935,7 +935,7 @@ export class Match {
       const o = [muzzle[0] + d[0] * 1.6, muzzle[1] + d[1] * 1.6, muzzle[2] + d[2] * 1.6];
       const hit = this.trace(o, d, range + 5, s.team, null);
       if (hit.player) this.damagePlayer(hit.player, t.dmg, null, null, s);
-      else if (hit.entity && hit.entity.team !== s.team) this.damageEntity(hit.entity, t.dmg, null, null);
+      else if (hit.entity && hit.entity.team !== s.team) this.damageEntity(hit.entity, t.dmg, null, s); // weapon = the turret, so systems know whose it was
       this.broadcast({ t: 'shot', sid: s.id, w: 'sentry', o: o.map(r2), e: [hit.end.map(r2)] });
     }
   }
