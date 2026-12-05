@@ -17,14 +17,14 @@
 /** Tier table (DESIGN §3.2). strength scales a base item's upside; rating counts toward the gear budget. */
 export const TIER_TABLE = [
   { tier: 1, name: 'Standard', traitSlots: 1, strength: 1.0, rating: 1 },
-  { tier: 2, name: 'Refined', traitSlots: 1, strength: 1.1, rating: 2 },
-  { tier: 3, name: 'Superior', traitSlots: 2, strength: 1.16, rating: 4 },
-  { tier: 4, name: 'Prototype', traitSlots: 2, strength: 1.22, rating: 6 },
-  { tier: 5, name: 'Relic', traitSlots: 3, strength: 1.3, rating: 9 },
+  { tier: 2, name: 'Refined', traitSlots: 1, strength: 1.15, rating: 2 },
+  { tier: 3, name: 'Superior', traitSlots: 2, strength: 1.3, rating: 4 },
+  { tier: 4, name: 'Prototype', traitSlots: 2, strength: 1.45, rating: 6 },
+  { tier: 5, name: 'Relic', traitSlots: 3, strength: 1.6, rating: 9 },
 ];
 
 /** Multiplier on trait values by tier (index tier - 1): "roll ranges grow with tier". */
-export const TRAIT_TIER_SCALE = [1.0, 1.06, 1.12, 1.18, 1.25];
+export const TRAIT_TIER_SCALE = [1.0, 1.1, 1.2, 1.3, 1.4];
 
 /** Soldier equipment slots and their counts (DESIGN §3.3). */
 export const SOLDIER_SLOTS = { armor: 1, implant: 2, mod: 2, program: 1, utility: 1 };
@@ -168,17 +168,17 @@ export const MODULE_KEYS = {
  */
 export const TRAIT_LIST = [
   // Assault
-  { id: 'dmg_players', name: 'Ferocious', family: 'assault', target: 'soldier', stat: 'dmgPlayers', op: 'up', min: 0.03, max: 0.08 },
-  { id: 'fire_rate', name: 'Hair Trigger', family: 'assault', target: 'soldier', stat: 'fireRate', op: 'up', min: 0.025, max: 0.07 },
+  { id: 'dmg_players', name: 'Ferocious', family: 'assault', target: 'soldier', stat: 'dmgPlayers', op: 'up', min: 0.04, max: 0.10 },
+  { id: 'fire_rate', name: 'Hair Trigger', family: 'assault', target: 'soldier', stat: 'fireRate', op: 'up', min: 0.03, max: 0.08 },
   { id: 'quick_reload', name: 'Practised', family: 'assault', target: 'soldier', stat: 'reload', op: 'down', min: 0.05, max: 0.12 },
-  { id: 'trigger_happy', name: 'Trigger Happy', family: 'assault', target: 'soldier', stat: 'fireRate', op: 'up', min: 0.15, max: 0.25,
+  { id: 'trigger_happy', name: 'Trigger Happy', family: 'assault', target: 'soldier', stat: 'fireRate', op: 'up', min: 0.2, max: 0.3,
     drawback: { stat: 'magazine', value: 0.8 } },
-  { id: 'glass_cannon', name: 'Glass Cannon', family: 'assault', target: 'soldier', stat: 'dmgPlayers', op: 'up', min: 0.1, max: 0.16,
+  { id: 'glass_cannon', name: 'Glass Cannon', family: 'assault', target: 'soldier', stat: 'dmgPlayers', op: 'up', min: 0.12, max: 0.2,
     drawback: { stat: 'maxHp', value: -15 } },
   // Breach
   { id: 'struct_dmg', name: 'Sapper', family: 'breach', target: 'soldier', stat: 'dmgStructures', op: 'up', min: 0.05, max: 0.14 },
   { id: 'blast_guard', name: 'Blast Guard', family: 'breach', target: 'soldier', effect: 'selfExplosiveDmg', min: 0.2, max: 0.5 },
-  { id: 'demolisher', name: 'Demolisher', family: 'breach', target: 'soldier', stat: 'dmgStructures', op: 'up', min: 0.15, max: 0.25,
+  { id: 'demolisher', name: 'Demolisher', family: 'breach', target: 'soldier', stat: 'dmgStructures', op: 'up', min: 0.2, max: 0.3,
     drawback: { stat: 'dmgPlayers', value: 0.8 } },
   // Precision
   { id: 'headshot', name: 'Marksman', family: 'precision', target: 'soldier', effect: 'headshot', min: 0.1, max: 0.3 },
@@ -219,7 +219,7 @@ export const TRAIT_LIST = [
   { id: 'cmd_build_time', name: 'Quick Assembly', family: 'mobility', target: 'module', module: 'buildTime', op: 'down', min: 0.05, max: 0.12 },
   { id: 'cmd_rush', name: 'Rush Order', family: 'mobility', target: 'module', module: 'buildTime', op: 'down', min: 0.15, max: 0.25,
     drawback: { module: 'structHp', value: 0.88 } },
-  { id: 'cmd_glass_bastion', name: 'Overdriven Turrets', family: 'assault', target: 'module', module: 'turretDmg', op: 'up', min: 0.1, max: 0.16,
+  { id: 'cmd_glass_bastion', name: 'Overdriven Turrets', family: 'assault', target: 'module', module: 'turretDmg', op: 'up', min: 0.12, max: 0.2,
     drawback: { module: 'turretCost', value: 1.2 } },
 ];
 
@@ -238,7 +238,7 @@ export const BASE_LIST = [
   { id: 'armor.weave', name: 'Aurex Weave', kind: 'armor', faction: 'aurex', families: ['bulwark', 'support', 'precision'],
     stats: { maxHp: 20 }, desc: 'Light shielded weave.' },
   { id: 'armor.aegis', name: 'Aurex Aegis Plate', kind: 'armor', faction: 'aurex', families: ['bulwark', 'field', 'precision'],
-    stats: { dmgTaken: 0.85 }, penalty: { speed: 0.92 }, drawback: '-8% move speed', desc: 'Heavy plate that soaks hits.' },
+    stats: { dmgTaken: 0.8 }, penalty: { speed: 0.92 }, drawback: '-8% move speed', desc: 'Heavy plate that soaks hits.' },
   { id: 'armor.scrapmail', name: 'Unbound Scrap Mail', kind: 'armor', faction: 'unbound', families: ['bulwark', 'breach', 'assault'],
     stats: { maxHp: 35 }, penalty: { jump: 0.9 }, drawback: '-10% jump height', desc: 'Welded salvage plates.' },
   { id: 'armor.rig', name: 'Unbound Rig Harness', kind: 'armor', faction: 'unbound', families: ['breach', 'support', 'mobility'],
@@ -271,7 +271,7 @@ export const BASE_LIST = [
   { id: 'implant.mender', name: 'Mender Link', kind: 'implant', faction: 'aurex', families: ['support', 'bulwark', 'field'],
     effects: { healerReturn: 0.2 }, desc: 'Shares the Nano Mender feedback loop.' },
   { id: 'implant.overclock', name: 'Overclock Core', kind: 'implant', faction: 'unbound', families: ['assault', 'breach', 'mobility'],
-    stats: { fireRate: 1.1 }, penalty: { maxHp: -15 }, drawback: '-15 hp', desc: 'Runs the nervous system hot.' },
+    stats: { fireRate: 1.12 }, penalty: { maxHp: -15 }, drawback: '-15 hp', desc: 'Runs the nervous system hot.' },
   { id: 'implant.laststand', name: 'Last Stand', kind: 'implant', faction: null, families: ['bulwark', 'assault', 'hunter'],
     effects: { lastStand: 0.3 }, desc: 'Emergency damage dampers.' },
 
@@ -334,13 +334,13 @@ export const BASE_LIST = [
   { id: 'module.prefab', name: 'Prefab Works', kind: 'module', slot: 'doctrine', faction: null, families: ['mobility', 'support', 'bulwark'],
     module: { buildTime: 0.7 }, penalty: { structHp: 0.9 }, drawback: 'Structure hp -10%', desc: 'Build time -30%.' },
   { id: 'module.forward', name: 'Forward Doctrine', kind: 'module', slot: 'doctrine', faction: 'unbound', families: ['field', 'mobility', 'assault'],
-    module: { relayBuildTime: 0.6 }, penalty: { relayHp: 0.5 }, drawback: 'Relay hp -50%', desc: 'Relays build 40% faster.' },
+    module: { relayBuildTime: 0.5 }, penalty: { relayHp: 0.5 }, drawback: 'Relay hp -50%', desc: 'Relays build 50% faster.' },
   { id: 'module.curtain', name: 'Iron Curtain', kind: 'module', slot: 'doctrine', faction: 'aurex', families: ['bulwark', 'field', 'support'],
-    module: { wallCost: 0.6 }, penalty: { wallBuildTime: 1.5 }, drawback: 'Walls build 50% slower', desc: 'Walls cost 40% less.' },
+    module: { wallCost: 0.5 }, penalty: { wallBuildTime: 1.5 }, drawback: 'Walls build 50% slower', desc: 'Walls cost 50% less.' },
   { id: 'module.deepbore', name: 'Deep Bore', kind: 'module', slot: 'logistics', faction: 'unbound', families: ['support', 'breach', 'hunter'],
     module: { extractorIncome: 1.25 }, penalty: { extractorCost: 40 }, drawback: 'Extractors cost +40', desc: 'Extractors +25% income.' },
   { id: 'module.salvage', name: 'Salvage Protocol', kind: 'module', slot: 'logistics', faction: null, families: ['support', 'mobility', 'breach'],
-    module: { demolishRefund: 1.35 }, desc: 'Demolishing refunds about 68% instead of 50%.' },
+    module: { demolishRefund: 1.5 }, desc: 'Demolishing refunds 75% instead of 50%.' },
   { id: 'module.freight', name: 'Secure Freight', kind: 'module', slot: 'logistics', faction: 'aurex', families: ['hunter', 'field', 'bulwark'],
     module: { vaultSlots: 2 }, penalty: { uplinkCost: 100 }, drawback: 'Uplink costs +100', desc: 'Vault capacity +2.' },
   { id: 'module.splitlance', name: 'Split Lance', kind: 'module', slot: 'ordnance', faction: 'aurex', families: ['breach', 'precision', 'assault'],

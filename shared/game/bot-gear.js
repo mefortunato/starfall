@@ -33,9 +33,9 @@ import {
 export const BOT_GEAR = {
   seedSalt: 0x6b07a9,
   commanderSalt: 0xc0a11d,
-  unlimitedBudget: 40,
+  unlimitedBudget: 34,
   bump: 0.3,
-  maxTier: 5,
+  maxTier: 4,
   familyFloor: 0.25,
   preferBonus: 4,
   familyRank: [1, 0.6, 0.35],
