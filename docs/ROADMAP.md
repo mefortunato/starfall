@@ -1,5 +1,9 @@
 # Roadmap
 
+> **Paused (5-hour usage 95%, 2026-12-05 14:02 UTC; resumes 17:05 UTC).** In flight: C.5 (bots on the new combat +
+> P2.8) on `wp/C.5-bots-combat` (pushed; 2 working commits + a WIP test file). Resume that agent or continue the branch,
+> then C.6 (balance), then the Phase 2+C gate and PR, then the visual upgrade.
+
 
 How the mechanics in `docs/DESIGN.md` get built, step by step, and how the work splits into packages that
 sub-agents can take in parallel (`docs/AGENTS.md` says how to run them). Update the **Status** column in the same
