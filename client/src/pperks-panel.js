@@ -21,8 +21,9 @@ const title = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 export function normalizeCatalog(ns) {
   const lineOf = (id, v) => {
     const list = Array.isArray(v) ? v : v.perks || v.ranks || v.nodes || v.list || [];
-    const perks = list.map((p, i) => (typeof p === 'string' ? { id: p } : p)).filter((p) => p && p.id).map((p, i) => ({
-      id: p.id, name: p.name || title(String(p.id).split('.').pop()), desc: p.desc || p.blurb || '', cost: p.cost ?? p.points ?? 1, kind: p.kind || p.type || '', rank: p.rank ?? i + 1,
+    const perks = list.map((p, i) => (typeof p === 'string' ? { id: p } : p)).filter(Boolean).map((p, i) => ({
+      id: p.id || `${id}.${i + 1}`, name: p.name || title(String(p.id || i + 1).split('.').pop()), desc: p.desc || p.blurb || '', cost: p.cost ?? p.points ?? 1,
+      kind: p.kind || p.type || (p.action ? 'unlocks action' : 'passive'), rank: p.rank ?? i + 1,
     }));
     return { id, name: (!Array.isArray(v) && v.name) || title(id), desc: (!Array.isArray(v) && (v.desc || v.blurb)) || '', perks };
   };

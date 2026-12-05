@@ -18,7 +18,7 @@ const h = (tag, cls, text) => {
 };
 
 /** The shipped action records, if shared/game/actions-data.js exists (C.2); read defensively, it may not be there yet. */
-const dataModules = import.meta.glob('../../shared/game/actions-data.js', { eager: true });
+const dataModules = import.meta.glob(['../../shared/game/actions-data.js', '../../shared/game/personal-perks-data.js'], { eager: true });
 export function extractRecords(ns) {
   const out = {};
   const take = (v) => {
@@ -32,9 +32,7 @@ export function extractRecords(ns) {
     }
     return false;
   };
-  for (const m of Object.values(ns || {})) {
-    for (const v of [m.ACTIONS, m.ACTION_DATA, m.ACTION_LIST, m.default, ...Object.values(m)]) if (take(v)) break;
-  }
+  for (const m of Object.values(ns || {})) for (const v of [m.ACTIONS, m.PERK_ACTIONS, m.ACTION_DATA, m.ACTION_LIST]) take(v);
   return out;
 }
 
@@ -54,6 +52,7 @@ export class ActionBar {
     this.records = extractRecords(dataModules);
     this.server = new Map();     // action id → readyAt (match time), from `actions`
     this.gcdUntil = 0;
+    this.charges = new Map();    // utility charges from `actions` (entry.n)
     this.local = new Map();      // action id → readyAt set by my own use, until the match says otherwise
     this.serverGcd = null;
     this.casting = null;         // my cast: { id, start, until }
@@ -200,14 +199,12 @@ export class ActionBar {
 
   onActions(msg) {
     this.server = new Map((msg.list || []).map((a) => [a.id, a.readyAt ?? 0]));
+    this.charges = new Map((msg.list || []).filter((a) => a.n !== undefined).map((a) => [a.id, a.n]));
     for (const a of msg.list || []) {
       if (a && (a.name || a.kind || a.cooldown !== undefined) && !this.records[a.id]) this.records[a.id] = a;
     }
     this.local.clear();
-    if (typeof msg.gcd === 'number') {
-      // `gcd` is the time the global cooldown ends (match time); a bare duration (<= 5 s) is taken as its length.
-      if (msg.gcd > 5 || msg.gcd > this.now() - 1) this.gcdUntil = msg.gcd; else this.serverGcd = msg.gcd;
-    }
+    if (typeof msg.gcd === 'number') this.gcdUntil = msg.gcd; // match time the global cooldown ends
     this.refreshLayout();
   }
 
@@ -383,6 +380,7 @@ export class ActionBar {
       const out = this.rangeTint(rec, info);
       const cls = ['ab-slot', usable ? '' : 'unavailable', left > 0.05 ? 'cooling' : '', out || '', id === 'basic.attack' && g.attackOn ? 'active' : '', id === `weapon.${g.soldier.arsenal?.cur}` ? 'active' : '',
         (this.flash.get(`use:${name}`) ?? 0) > pnow ? 'used' : '', (this.flash.get(`deny:${name}`) ?? 0) > pnow ? 'denied' : '', this.casting?.id === id ? 'casting' : ''].filter(Boolean).join(' ');
+      if (charges === null && this.charges.has(id)) charges = this.charges.get(id);
       sub = charges !== null ? `×${charges}` : id.startsWith('weapon.') ? ammoText(g.soldier.arsenal, id.slice(7)) : '';
       const sig = `${id}|${cls}|${left > 0.05 ? Math.ceil(left * 10) : 0}|${Math.round((total ? Math.min(1, left / total) : 0) * 60)}|${useGcd ? Math.round(gcdLeft / gcdLen * 60) : 0}|${sub}`;
       if (sig === s.last) continue;
