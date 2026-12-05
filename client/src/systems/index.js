@@ -20,5 +20,6 @@
 
 import stats from './stats.js';
 import inventory from './inventory.js';
+import escalation from './escalation.js';
 
-export const CLIENT_SYSTEMS = [stats, inventory];
+export const CLIENT_SYSTEMS = [stats, inventory, escalation];

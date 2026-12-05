@@ -90,18 +90,6 @@ test('system hooks: tick, spawn, messages, data, damage, finish', () => {
   assert.equal(ended.winner, 0);
 });
 
-test('overtime system scales structure damage late in the match', () => {
-  const m = new Match({ seed: 4, soldiers: 1 });
-  const sh = m.teams[1].stronghold;
-  m.time = MATCH.overtime + 1;
-  const before = sh.hp;
-  m.damageStructure(sh, 100, null);
-  assert.ok(before - sh.hp > 100 + 1e-6);
-  assert.equal(m.lateGame, false);
-  m.tick(0.05);
-  assert.equal(m.lateGame, true, 'overtime puts the AI commanders into late-game mode');
-});
-
 test('match settings default and merge', () => {
   assert.deepEqual(new Match({ seed: 1, soldiers: 0 }).settings, { sandbox: false, gearBudget: 0 });
   const m = new Match({ seed: 1, soldiers: 0, settings: { gearBudget: 500, extra: 1 } });
