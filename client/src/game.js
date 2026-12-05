@@ -159,7 +159,7 @@ export class Game {
     const c = this.colliders.raycast(o[0], o[1], o[2], d[0], d[1], d[2], best);
     if (c) { best = c.t; friendly = this.structures.get(c.c.owner)?.data.team === this.team; }
     if (!noBodies) {
-      for (const b of this.bodies.values()) {
+      for (const [id, b] of this.bodies) {
         if (!b.alive || id === this.myId) continue;
         const r = this.roster.get(id);
         if (!r || (!friendlyToo && r.team === this.team)) continue;
@@ -419,7 +419,7 @@ export class Game {
     on(this.canvas, 'mousedown', (e) => {
       if (this.mode === 'soldier' && this.locked) {
         if (e.button === 0) this.mouse.left = true;
-        if (e.button === 2) this.soldier.thirdPerson = !this.soldier.thirdPerson;
+        if (e.button === 2) this.soldier.toggleView();
       }
       if (this.mode === 'commander') this.commanderCtl.onMouseDown(e);
     });
@@ -447,7 +447,7 @@ export class Game {
         const slot = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4 }[e.code];
         if (slot) this.soldier.selectSlot(slot);
         if (e.code === 'KeyR') this.soldier.reload();
-        if (e.code === 'KeyV') this.soldier.thirdPerson = !this.soldier.thirdPerson;
+        if (e.code === 'KeyV') this.soldier.toggleView();
         if (e.code === 'KeyG') this.soldier.selectSlot(4);
         if (e.code === 'KeyQ') this.soldier.select(this.soldier.last);
       } else if (this.mode === 'commander') this.commanderCtl.onKey(e.code);

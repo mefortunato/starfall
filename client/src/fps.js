@@ -28,7 +28,8 @@ export class Soldier {
     this.anim = ANIM.IDLE;
     this.arsenal = null;
     this.alive = false;
-    this.thirdPerson = false;
+    // Third person by default; V or right-click switches, and the choice is remembered.
+    this.thirdPerson = (() => { try { return localStorage.getItem('starfall.view') !== 'first'; } catch { return true; } })();
     this.firedThisPress = false;
     this.sendT = 0;
     this.viewModel = new ViewModel(game.camera, game.team);
@@ -148,6 +149,11 @@ export class Soldier {
       const p = this.pos;
       g.net.send({ t: 's', p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], r: +this.yaw.toFixed(3), pi: +this.pitch.toFixed(3), a: this.anim });
     }
+  }
+
+  toggleView() {
+    this.thirdPerson = !this.thirdPerson;
+    try { localStorage.setItem('starfall.view', this.thirdPerson ? 'third' : 'first'); } catch { /* private mode */ }
   }
 
   tryFire() {

@@ -80,6 +80,13 @@ try {
     await page.screenshot({ path: path.join(out, 'deploy-sheet.png') }); // people choose when to deploy
     await page.keyboard.press('Space');
     await fastForward(page, 60);
+    // Fire a few shots: tracers and muzzle flashes must appear (a throw here fails the scenario).
+    const added = await page.evaluate(() => {
+      const g = window.starfall.game, before = g.scene.children.length;
+      for (let i = 0; i < 3; i++) { g.soldier.arsenal.nextFire = 0; g.soldier.tryFire(); }
+      return g.scene.children.length - before;
+    });
+    if (!(added > 0)) throw new Error('firing drew no effects');
     await page.waitForTimeout(1500);
   });
 
