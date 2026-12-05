@@ -8,6 +8,7 @@ import {
 } from '../../shared/game/data.js';
 import { sfx } from './sfx.js';
 import { magSize } from '../../shared/game/arsenal.js';
+import { WEAPON_COMBAT } from '../../shared/game/combat-data.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -156,7 +157,7 @@ export class Hud {
     $('lockhint').hidden = !(mode === 'soldier' && !g.locked && !g.chatting);
     $('help').textContent = mode === 'commander'
       ? 'WASD/edges pan · Q/E turn · wheel zoom · 1-9 build · R rotate · Shift+click keep building · right-click order · Z/X powers · C clear order · Space home · Tab scores'
-      : 'WASD move · Shift sprint · Space jump · LMB fire · R reload · 1-4 / wheel weapons · G grenade · I gear · F pick up · E program · 4 utility · V view · Tab scores · Enter chat (T: team)';
+      : 'WASD move · Shift sprint · Space jump · Tab / Shift+Tab or click target · Q auto-attack · Esc clear target · R reload · 1-4 / wheel weapons · G grenade · I gear · F pick up · E program · V view · ` scores · Enter chat (T: team)';
     this.topbar();
     this.vitals();
     if (mode === 'commander') this.commandBar();
@@ -549,11 +550,10 @@ export class Hud {
 }
 
 function weaponBlurb(id) {
-  const w = WEAPONS[id];
-  if (id === 'mender') return `Heals allies ${w.heal}/s, repairs & builds ${w.repair}/s`;
+  const w = WEAPONS[id], c = WEAPON_COMBAT[id];
+  const per = (n) => Math.round(n / c.interval);
+  if (id === 'mender') return `Heals allies ~${per((c.heal[0] + c.heal[1]) / 2)}/s, repairs & builds ~${per((c.repair[0] + c.repair[1]) / 2)}/s`;
   if (id === 'grenade') return `${w.count} frags, big splash`;
   if (w.projectile) return 'Rockets: devastating vs structures';
-  if (w.pellets) return `${w.pellets}×${w.dmg} close range`;
-  return `${w.dmg} dmg · ${w.rate}/s${w.headshot ? ' · headshots' : ''}`;
+  return `${c.dmg[0]}-${c.dmg[1]} dmg · ${(1 / c.interval).toFixed(1)}/s · ${c.range} m`;
 }
-
