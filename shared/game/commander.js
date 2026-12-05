@@ -5,9 +5,15 @@
 // turrets guarding extractors, pylons covering clusters, relays pushed forward) and sends
 // its soldiers on attacks: outposts first, then the stronghold, falling back to defend
 // when its own base is hit.
+//
+// Its seat brings commander modules like a person would: generated up to the match's gear
+// budget (bot-gear.js) and held by `seat`, a pseudo-player that only the inventory system
+// knows about (match.inventory.modulesOf(ai.seat)). Costs and hp come from the match
+// (structureCost, powerCost, s.maxHp), so modules change what it can afford.
 
-import { STRUCTURES, POWERS } from './data.js';
+import { STRUCTURES, POWERS, TEAMS } from './data.js';
 import { canPlace } from './rules.js';
+import { commanderGearRng, generateModules } from './bot-gear.js';
 
 const CAPS = { sentry: 6, cannon: 3, pylon: 3, wall: 16, beacon: 3, armory: 1, nanolab: 1, siege: 1 };
 const OPENING = [
@@ -26,13 +32,31 @@ export class CommanderAI {
     this.wallSlot = 0;
     this.target = null;
     this.wave = null; // { phase: 'gather' | 'push', rally, since }
+    // The AI seat's own gear holder: never in match.players, never spawns.
+    this.seat = { id: `ai${team}`, name: 'AI commander', team, role: 'commander', bot: true, ai: true, alive: false, arsenal: null };
+    this.geared = false;
   }
+
+  /** Hands the seat its generated modules once (the inventory system exists after the AI is built). */
+  equipModules() {
+    const m = this.m, inv = m.inventory;
+    if (this.geared || typeof inv?.give !== 'function' || typeof inv.newItem !== 'function') return;
+    this.geared = true;
+    const rng = commanderGearRng(m.seed, this.team);
+    for (const it of generateModules(rng, { budget: m.settings?.gearBudget, faction: TEAMS[this.team].faction })) {
+      inv.give(this.seat, inv.newItem(it, { found: false }), { equip: true });
+    }
+  }
+
+  /** The seat's equipped modules (empty without the inventory system or a budget). */
+  modules() { return this.m.inventory?.modulesOf(this.seat) ?? []; }
 
   get base() { return this.m.teams[this.team].stronghold; }
   get facing() { return this.m.map.bases[this.team].facing; }
   own(type) { return [...this.m.structures.values()].filter((s) => s.team === this.team && (!type || s.type === type)); }
 
   update(dt) {
+    this.equipModules();
     this.think -= dt;
     this.orderThink -= dt;
     if (this.think <= 0) {
@@ -72,7 +96,7 @@ export class CommanderAI {
     const def = STRUCTURES[type];
     if (this.own(type).length >= (CAPS[type] ?? 99)) { this.step++; return; }
     if ((def.req || []).some((r) => !team.tech.has(r)) && (def.req || []).every((r) => this.own(r).length)) return; // wait for tech
-    if (team.flux < def.cost) return;
+    if (team.flux < this.m.structureCost(this.team, type)) return;
     const spot = this.place(type);
     if (spot) {
       this.m.build(this.team, type, spot.x, spot.z, spot.rot);
@@ -202,7 +226,7 @@ export class CommanderAI {
     if (!base) return;
     // Base under real attack: everyone home until it's over.
     const raiders = [...m.players.values()].filter((p) => p.alive && p.team !== team && Math.hypot(p.pos.x - base.x, p.pos.z - base.z) < 75);
-    const hurt = base.hp < STRUCTURES.stronghold.hp * 0.85 && m.time - base.lastHit < 8;
+    const hurt = base.hp < base.maxHp * 0.85 && m.time - base.lastHit < 8;
     if (raiders.length >= 3 || (raiders.length && hurt)) {
       this.order({ kind: 'defend', x: base.x, z: base.z });
       this.trySurge();
@@ -264,7 +288,7 @@ export class CommanderAI {
   /** Orbital strike on the enemy turrets around a target (or the target itself). */
   tryStrike(target) {
     const m = this.m, t = m.teams[this.team];
-    if ((t.cooldowns.strike || 0) > m.time || t.flux < POWERS.strike.cost + 100) return;
+    if ((t.cooldowns.strike || 0) > m.time || t.flux < m.powerCost(this.team, 'strike') + 100) return;
     let best = target, bestScore = 0;
     // Late in the match, strikes go into the stronghold itself instead of clearing turrets first.
     if (!(m.lateGame && target.type === 'stronghold')) for (const s of m.structures.values()) {
@@ -279,11 +303,11 @@ export class CommanderAI {
   /** Nano surge over the most damaged part of the base. */
   trySurge() {
     const m = this.m, t = m.teams[this.team];
-    if ((t.cooldowns.surge || 0) > m.time || t.flux < POWERS.surge.cost + 50) return;
+    if ((t.cooldowns.surge || 0) > m.time || t.flux < m.powerCost(this.team, 'surge') + 50) return;
     let best = null, bestScore = 600;
     for (const s of this.own()) {
       let score = 0;
-      for (const o of this.own()) if (Math.hypot(o.x - s.x, o.z - s.z) < POWERS.surge.radius) score += STRUCTURES[o.type].hp - o.hp;
+      for (const o of this.own()) if (Math.hypot(o.x - s.x, o.z - s.z) < POWERS.surge.radius) score += o.maxHp - o.hp;
       if (score > bestScore) { bestScore = score; best = s; }
     }
     if (best) m.usePower(this.team, 'surge', best.x, best.z);
