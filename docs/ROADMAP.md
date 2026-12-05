@@ -80,7 +80,7 @@ Goal: neutral alien nests, team-wide alien XP, commander perk cards, and escalat
 | P2.3 | 1 | **Client: alien rendering.** Models (procedural, or Blender → glTF), animations, death effects, nest visuals, minimap markers. | `client/src/systems/aliens.js`, `client/src/aliens-view.js` | `client/src/systems/index.js` | snapshot format from P2.1 (agree first) | in progress (wp/P2.3-alien-view) |
 | P2.4 | 2 | **XP and perks.** Team alien XP with catch-up, 10 levels, perk cards in 4 branches with capstones, `perk` message, 20 s auto-pick; perk effects through existing hooks. | `shared/game/systems/perks.js`, `shared/game/perks-data.js`, `tests/perks.test.js` | `systems/index.js` | P2.1 | in progress (wp/P2.4-perks) |
 | P2.5 | 2 | **Escalation.** Threat levels, alien scaling, raids at threat 5, Hive Surge at 7 (sets `match.lateGame`); **remove** `systems/overtime.js` and the OT clock in `hud.js`. | `shared/game/systems/escalation.js`, `tests/escalation.test.js` | `systems/index.js`, `hud.js` (clock) | P2.1, P2.2 | in progress (wp/P2.5-escalation) |
-| P2.6 | 2 | **Hive Tyrant.** Centre-lair boss: wakes at threat 4, slam and summon attacks, guaranteed loot. | `shared/game/tyrant.js` | `aliens-data.js` | P2.1, P2.2 | in progress (wp/P2.6-tyrant) |
+| P2.6 | 2 | **Hive Tyrant.** Centre-lair boss: wakes at threat 4, slam and summon attacks, guaranteed loot. | `shared/game/tyrant.js` | `aliens-data.js` | P2.1, P2.2 | done (wp/P2.6-tyrant) |
 | P2.7 | 2 | **Client: perks and XP.** XP bar, level-up card picker for the commander, team notice of picks, threat-level display. | `client/src/systems/perks.js`, `.css` | `client/src/systems/index.js` | P2.4 message format | todo |
 | P2.8 | 3 | **AI for aliens.** Bots hunt nests when idle and defend against raids; AI commander scores perk cards and sends hunting parties. | — | `bots.js`, `commander.js` | P2.1–P2.5 | todo |
 
@@ -89,7 +89,7 @@ Goal: neutral alien nests, team-wide alien XP, commander perk cards, and escalat
 - Turrets miss a Skitter hugging them at ~2 m (shots pass over a low target under a high muzzle).
 - Aliens don't target walls or decoys; Spitter acid doesn't hurt other aliens; alien flow fields share the 24-entry nav
   cache with bots (eviction not measured).
-- The Tyrant uses the generic melee brain until P2.6. `match.aliens.spawn(type, x, z, { march })` exists for P2.5 raids
+- The Tyrant has its own brain (tyrant.js, via a per-type BRAINS table). `match.aliens.spawn(type, x, z, { march })` exists for P2.5 raids
   but is untested.
 
 **Acceptance:** AI-only sims show both teams levelling and picking perks; raids hit the field leader at threat 5;

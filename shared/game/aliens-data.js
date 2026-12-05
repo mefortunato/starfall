@@ -17,7 +17,7 @@ export const ALIEN_TYPES = ['skitter', 'spitter', 'carapace', 'broodmother', 'ty
  *   front  damage multiplier for hits from the front (Carapace: -60%), frontDot: cosine of the frontal arc
  *   brood  { every, everyAlert, cap, child, spread } (Broodmother)
  *   xp     value for the alien XP system (P2.4)
- *   placeholder  stats are provisional (the Tyrant gets its real behaviour in P2.6)
+ *   brain  id of a per-type brain (the Tyrant: shared/game/tyrant.js)
  */
 export const ALIENS = {
   skitter: {
@@ -49,8 +49,28 @@ export const ALIENS = {
     name: 'Hive Tyrant', hp: 4500, speed: 4.5, radius: 2.4, height: 5, step: 1.6,
     aggro: 45, leash: 95,
     melee: { range: 2.6, dmg: 60, cooldown: 2, structMul: 3 },
-    xp: 150, placeholder: true,
+    brain: 'tyrant',   // a per-type brain in shared/game/tyrant.js (tuning in TYRANT below)
+    xp: 150,
   },
+};
+
+/** The Hive Tyrant (P2.6, shared/game/tyrant.js): the lair boss. Damage numbers × the alien's threat scale. */
+export const TYRANT = {
+  wakeThreat: 4,                    // sleeps (untargetable, still) until match.threat reaches this
+  threatScale: 0.18,                // hp and damage × (1 + this × (threat - 1)), fixed when it wakes
+  wakeMsg: 'The Hive Tyrant has awoken in the lair!',
+  deathMsg: 'The Hive Tyrant is slain! Its loot lies at the lair.',
+  slam: {
+    trigger: 7, windup: 1.3, cooldown: 7,   // starts within trigger m of its target (edge), then telegraphs for windup s
+    dmg: 75, splash: 11, structMul: 1.6,    // blast numbers (match.blast: knock-back is built in)
+  },
+  summon: {
+    every: 15, count: 3, cap: 9, child: 'skitter', spread: 4,   // while fighting; cap = live summoned kids
+  },
+  enrage: {
+    hpFrac: 0.3, speedMul: 1.3, cooldownMul: 0.7, damageMul: 1.25, summonMul: 0.6,   // below hpFrac of max hp
+  },
+  loot: { tier: 4, ttl: 600, seedXor: 0x7a47a47 },  // guaranteed crate at the body (seconds it stays; null = forever)
 };
 
 /** Brain and system numbers shared by every type. */

@@ -18,6 +18,10 @@ import { mulberry32 } from '../../terrain.js';
 import { ALIENS, ALIEN_TYPES, ALIEN_TEAM, ALIEN_SYSTEM as S, nestPack, NEST_REGROW } from '../aliens-data.js';
 import { newBrain, think, move } from '../alien-brain.js';
 import { structReach } from '../alien-brain.js';
+import tyrant from '../tyrant.js';
+
+// Per-type brains: a def with `brain: id` is driven by BRAINS[id] = { init(a, env), update(a, dt, env, step), onDeath(a, env) }.
+const BRAINS = { tyrant };
 
 const r1 = (v) => Math.round(v * 10) / 10;
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -62,10 +66,12 @@ export default function aliens(match) {
       damage(dmg, attacker, weapon) { hurt(a, dmg, attacker, weapon); },
     };
     a.ai = newBrain(ctx, x, z, march);
+    a.brain = def.brain ? BRAINS[def.brain] : null;
     match.addEntity(a);
     byId.set(a.id, a);
     dirty = true;
     match.broadcast({ t: 'alienadd', id: a.id, type: a.typeIndex, x: r1(x), y: r1(y), z: r1(z), nest });
+    a.brain?.init(a, brainEnv);
     return a;
   }
 
@@ -92,12 +98,13 @@ export default function aliens(match) {
     if (!drop(a)) return;
     a.hp = 0;
     match.broadcast({ t: 'aliendel', id: a.id, by: killer?.id ?? null });
+    a.brain?.onDeath?.(a, brainEnv);
     match.hook('onAlienKilled', a, killer ?? null, killer?.team ?? team ?? null);
   }
   const despawn = (a) => { if (drop(a)) match.broadcast({ t: 'aliendel', id: a.id, by: null }); };
 
   function hurt(a, dmg, attacker, weapon) {
-    if (!a.alive || match.over) return;
+    if (!a.alive || match.over || a.dormant) return;
     const def = a.def, ai = a.ai, t = match.time;
     if (def.front && attacker?.pos) {
       const dx = attacker.pos.x - a.pos.x, dz = attacker.pos.z - a.pos.z, l = Math.hypot(dx, dz);
@@ -306,6 +313,19 @@ export default function aliens(match) {
 
   // ---------------------------------------------------------------- the API
 
+  const brainEnv = { match, rnd, spawn, despawn: (a) => despawn(a), atkEvent };
+
+  /** The generic per-tick step; frozen = only move (with ai.moving off the alien slows to a stop). */
+  function step(a, dt, frozen = false) {
+    const ai = a.ai;
+    if (!frozen && match.time >= ai.thinkAt) think(ctx, a);
+    if (a.def.speed > 0) move(ctx, a, dt);
+    if (!frozen && ai.want && match.time >= ai.atkAt) strike(a);
+    if (a.hitPending && match.time - a.hitSent >= S.hitMsgEvery) sendHit(a);
+    if (a.def.brood) brood(a);
+  }
+
+
   match.aliens = {
     spawn, list, byId: (id) => byId.get(id) ?? null, kill: (a, killer = null) => kill(a, killer), despawn,
     nests: () => [...nestState.values()].map((n) => ({ id: n.id, kind: n.kind, alive: n.alive, regrowAt: n.regrowAt })),
@@ -329,12 +349,7 @@ export default function aliens(match) {
       for (let i = 0; i < all.length; i++) {
         const a = all[i];
         if (!a.alive) continue;
-        const ai = a.ai;
-        if (t >= ai.thinkAt) think(ctx, a);
-        if (a.def.speed > 0) move(ctx, a, dt);
-        if (ai.want && t >= ai.atkAt) strike(a);
-        if (a.hitPending && t - a.hitSent >= S.hitMsgEvery) sendHit(a);
-        if (a.def.brood) brood(a);
+        if (a.brain) a.brain.update(a, dt, brainEnv, step); else step(a, dt);
       }
       if (spits.length) stepSpits(dt);
     },
