@@ -648,3 +648,54 @@ client hit prediction and tracers from the camera. The view model stays only as 
 - Seasons or periodic stash resets
 - Cosmetics earned by feats
 - More alien species and field types per map
+
+## 17. Planned (owner notes, 2026-12-05): professions, melee/ranged, auto-attack modes, stronghold services
+
+Not built yet; scheduled as Phase N in `docs/ROADMAP.md`. Inspired by classic MMO role design (Anarchy Online among
+the references); every profession, name, ability and number here is original and must not copy any game's.
+
+### 17.1 Professions
+
+- On top of race, each soldier picks one **profession** when they first join a match and cannot change it for that
+  match (death and respawn keep it). Bots and the AI commander's squads pick one too, by style.
+- Classic roles, each with a passive set, a few signature actions on the action bar (§16.4) and role stat modifiers:
+  **Tank** (holds aggro, damage reduction, strong in melee), **Healer** (restores allies, resurrects), **Support**
+  (buffs allies, debuffs enemies, utility), **Damage** roles (burst, sustained, ranged specialist) and **pet
+  professions** (a summoner who fields and commands a companion that fights, tanks or heals; pets are shared-sim
+  entities with a cap, AI, and their own targets).
+- Names, kit and numbers live in `shared/game/professions-data.js`. Professions are **not** locked to weapon types:
+  anyone can equip anything, professions only give advantages (the Tank is better at melee, the ranged specialist at
+  range, and so on).
+- Relationship to personal perk lines (§16.5): professions define the role, perk lines become the in-match upgrade
+  tracks inside it. Reconcile when building (keep four lines or fold them into the professions).
+
+### 17.2 Melee and ranged
+
+- A real mix of melee and ranged weapons and actions. **Ranged weapons cannot be fired while moving**: starting to
+  move interrupts the next shot and the attack resumes after the character has stood still for a short settle time
+  (data: `COMBAT.rangedSettle`). This offsets the range advantage; melee keeps full mobility.
+- Melee weapons: short range (about 3 m), high damage per interval, gap-closers and stuns as actions; ranged weapons
+  get distance and line of sight. Aliens and bots obey the same rules.
+- Profession bonuses apply to both (tank melee, ranged specialist standing accuracy), via the stat hook.
+
+### 17.3 Auto-attack modes
+
+- Today (§16.2) Q toggles auto-attack per target and re-targeting or a target dying turns it off. Add two options in the
+  settings and on the action bar:
+  - **Persistent auto-attack:** once on, it stays on when you Tab to another target and when the target dies (it idles
+    until you target something). Q or the setting turns it off.
+  - **Auto-target closest:** when you have no valid target (or on Tab with the option set), the nearest hostile in
+    range and line of sight is selected (soldiers, then alien and structures by a data-driven priority). Combined with
+    persistent auto-attack this automates combat; it is deliberately suboptimal (no priority on healers, low-HP or
+    alien casters).
+- Both are intent flags in the shared sim (so bots can use them) and persist as client settings.
+
+### 17.4 Stronghold services
+
+- Soldiers can **enter the stronghold** to change loadout: a doorway that is safe inside, opens the loadout and
+  inventory UI (equipment from the pack and brought gear), and keeps the soldier protected while inside.
+- Within a short radius of own stronghold, soldiers **auto-heal** (data: rate and radius in `data.js`). The heal is
+  **disabled while an enemy (soldier or alien) is within a proximity radius**, so it cannot be used to out-sustain a
+  siege.
+- Bots return to the stronghold to heal and re-equip when low or after looting.
+

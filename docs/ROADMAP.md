@@ -8,6 +8,8 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 > **Last updated 2026-12-05, after visual step 1 (baseline).**
 > - **State:** `claude/roadmap-orchestrator` has Phases 0, 1, 2, C, Track V.1-V.2 and visual step 1 (baseline: avg
 >   1.2/3, evidence in `artifacts/baseline/`, direction in `artifacts/art-direction.md`). Nothing is in flight.
+> - **Owner notes added:** Phase N (professions, melee/ranged, auto-attack modes, stronghold services, B.1 loadout-weapon
+>   check), DESIGN §17. Not started.
 > - **Next:** visual step 2 (world and look), one Sonnet sub-agent. Its first job is the render budget (baseline is
 >   1.4-1.8M triangles and 400-4000 draw calls per frame vs 750k/300 desktop, 300k/150 mobile): instancing, merging,
 >   LOD, a compliant Low preset. Then lighting/IBL, terrain and structure materials, character readability. Also fix the
@@ -151,6 +153,21 @@ lair (alien-hunt level 10 on seed 5); Medic heal-range passive still needs a `we
 | ID | Package | Status |
 |---|---|---|
 | M.1 | **Movement and animation feel.** CC0 locomotion clips (e.g. Quaternius' animation library) retargeted to the characters: idle, walk, run, strafe, backpedal, jump, land, attack; speed/direction-blended locomotion with foot-synced playback (no sliding); acceleration and deceleration curves, smoothed turning, landing weight; upper body aims at the target while legs follow movement; better interpolation of other players. Tuned against `docs/reference/movement-camera-combat.md`; verified with motion captures, not stills. Uses the threejs-gameplay-systems game-feel guide. | todo (after the visual upgrade) |
+
+## Phase N: owner notes (2026-12-05) — professions, melee/ranged, auto-attack, stronghold (DESIGN §17)
+
+Added to the plan by the owner; not started. Order: B.1 first (it is a bug check), then N.3 and N.4 (small and
+independent), then N.1/N.2 (professions and melee/ranged, which change combat), after the visual upgrade and M.1 unless
+the owner moves them up. Every mechanic must also work for bots (CLAUDE.md), with an AI-only `npm run sim` exercising it.
+Note: P3.3 "Outposts" (control-field outposts) is a different thing from the abandoned outposts of V.2d.
+
+| ID | Package | Status |
+|---|---|---|
+| B.1 | **Loadout weapon not usable in play (owner report, maybe user error).** Reproduce: pick a weapon in the Armory/loadout, deploy, check it is equipped, shown on the action bar and fires/attacks (tech gates, weapon slot vs held weapon, brought-gear budget). Fix or document. Test in `tests/loadout-weapon.test.js`. | todo |
+| N.1 | **Professions** (§17.1). `shared/game/professions-data.js` + a `professions` system: choose at join (locked for the match), role passives and actions on the C.2 action bar (tank aggro/mitigation, healer, support buffs/debuffs, damage roles, **pet professions** with a pet entity: cap, AI, commands, snapshot data), profession picker UI, bots/AI commander choose by style. Reconcile with personal perk lines (§16.5). Likely split: N.1a data + sim, N.1b pets, N.1c client picker/HUD, N.1d AI. | todo |
+| N.2 | **Melee and ranged mix** (§17.2). Melee weapon kit and actions; ranged weapons cannot fire while moving (`COMBAT.rangedSettle`); profession advantages via the stat hook (tank better at melee); aliens and bots follow the same rules; AI uses melee vs ranged by role and kites. | todo |
+| N.3 | **Auto-attack modes** (§17.3). Persistent auto-attack across Tab and target death; auto-target-closest option; settings UI and action-bar toggle; intent flags in the sim so bots can use them. Tests for tab/kill continuity. | todo |
+| N.4 | **Stronghold services** (§17.4). Enter the stronghold to open the loadout/inventory UI safely; near-stronghold auto-heal that turns off with enemies in proximity (data in `data.js`); bots return to heal and re-equip. | todo |
 
 ## Phase 3: Control Fields (DESIGN §8)
 
