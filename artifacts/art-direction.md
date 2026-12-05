@@ -5,32 +5,54 @@ below 2, average >= 2.3). Rules from `CLAUDE.md` apply: original IP, free/open-s
 geometry and textures, CC0 assets from Poly Haven / ambientCG / Kenney, Blender), rules stay in `shared/`, and **every
 visual setting is a field of the quality presets** (`client/src/quality.js` `PRESETS`), never a constant in render code.
 
-## One-line identity
+## One-line identity (revised 2026-12-05: owner pivot from dusk desert to grassland)
 
-K-7 is a dusk planet of pale mineral plains, rust canyons and a violet sky. Two clean, built-up factions fight over it
-while a pink-violet native ecology (the Vey) pushes back. Read: **cool tidy order vs warm scavenged grit, over a dusk
-world with a hostile bioluminescent third party.**
+K-7 is a sunlit temperate world of rolling grassy plains and hills, scattered trees and still ponds, with the ruins of
+abandoned outposts to fight around. Two clean, built-up factions fight over it while a pink-violet native ecology (the
+Vey) pushes back. Read: **cool tidy order vs warm scavenged grit, in an open green landscape, with a hostile
+bioluminescent third party.** Inspired by the feel of open-field MMO and team-RTS/FPS maps; original names, forms and
+art only. The old dusk-desert palette is dropped.
 
 ## Palette per faction
 
 | Role | Aurex Consortium (team 0) | The Unbound (team 1) | Vey (aliens) | World |
 |---|---|---|---|---|
-| Base / hull | pale poured stone `#d9d4cc`, graphite trim `#2b2f38` | ash-dark scrap `#4a3f3a`, rust `#8a4a2e` | chitin `#2a1838`, bone `#cbb8a0` | plains `#9a8fa8` to `#6f6480`, canyon rust `#a8522e` |
-| Accent / team colour | gold `#ffcf5a` (existing) | ember `#ff6a3d` (existing) | magenta `#ff5cb0` glow | sky violet `#3a1d5c` to peach `#f1a97a` |
-| Energy / glow | cyan `#37e8ff` | amber `#ffb347` | magenta/acid `#ff5cb0` / `#c6f23a` | flux crystal cyan-white |
+| Base / hull | pale poured stone `#d9d4cc`, graphite trim `#2b2f38` | ash-dark scrap `#4a3f3a`, rust `#8a4a2e` | chitin `#2a1838`, bone `#cbb8a0` | grass `#6f9a4a` to `#4f7a3a`, dry grass `#a8a050`, dirt `#8a6a4a`, rock `#8d8a84`, water `#3f8fb0` |
+| Accent / team colour | gold `#ffcf5a` | ember `#ff6a3d` | magenta `#ff5cb0` glow | sky blue `#6aa8e0` to pale `#dcecf5`, tree canopy `#3f6a30` / `#5a8a3a` |
+| Energy / glow | cyan `#37e8ff` | amber `#ffb347` | magenta/acid `#ff5cb0` / `#c6f23a` | flux crystal pale teal-white |
 
-Rules: team colour appears on emissive trim, decals and banners only; large surfaces stay desaturated so the accent reads at
-a glance. Cyan is Aurex's energy colour and is **not** used for neutral world crystals (make those a pale teal-white);
-magenta belongs to the Vey so nests and spit read as threat. Never put gold and ember on the same object.
+Rules: team colour appears on emissive trim, decals and banners only; large surfaces stay desaturated so the accent reads
+at a glance. Greens stay muted (saturation <= 0.5) so gold, ember and magenta pop against them. Cyan is Aurex's energy
+colour and is not used for neutral crystals; magenta belongs to the Vey. Never put gold and ember on the same object.
 
 ## Lighting mood
 
-Late-dusk golden hour: a low warm key (sun `#ffb27a`, ~12-18 deg elevation) from the sky's bright side, a cool violet fill
-from the zenith (hemisphere `#6a4fa0` over ground `#8a5a46`), and a faint cyan rim on characters facing away from the sun.
-ACES filmic tone mapping with a fixed exposure per preset. Fog is aerial perspective (peach near the horizon), not a
-darkness mask; keep p5-p95 luminance contrast >= 100 on the ground. Bloom is selective: threshold above the sky and
-white stone, only emissive trim and effects bloom (today the Spire doorway blows out to a white slab). Contact: soft
-blob or screen-space contact shadows under characters and structures on Low, cascaded shadows on Medium/High.
+Clear mid-afternoon: warm white sun (`#fff1d6`, 40-55 deg elevation) with soft shadows, sky-blue hemisphere fill over
+green-brown ground bounce, gentle aerial-perspective fog (pale blue-grey, starting ~120 m) so hills layer in depth.
+ACES filmic tone mapping, fixed exposure per preset. Keep ground p5-p95 luminance contrast >= 100. Bloom is selective
+(only emissive trim and effects; fix the Spire doorway white-out). Contact: blob or screen-space contact shadows on Low,
+cascaded shadows on Medium/High. Water: flat plane with tinted depth, a soft shoreline fade and a cheap fresnel/sky
+reflection, no refraction or extra render pass on Low.
+
+## Landscape
+
+- **Terrain:** rolling hills, mostly walkable slopes; grass dominant, dirt on steep slopes and paths, rock on cliffs and
+  hill crests; blended by slope and height with a detail normal; no stair-stepping.
+- **Trees:** a few species silhouettes (broadleaf round, conifer, dead snag), instanced, clustered into groves with open
+  meadows between; LOD to billboards at distance. Visual-only for now (no collision); keep trunks out of base and well
+  clearings.
+- **Ponds:** visual-only water in low basins from the seed (deterministic, no gameplay rules yet: the ground under water
+  is still walkable and nothing reads it). Reeds/rocks at the edge. Pond gameplay (wading, pathing) is a later package.
+- **Abandoned outposts:** small ruined compounds (see below) that give open ground cover and objectives.
+
+## Abandoned outposts (gameplay and look)
+
+Small ruined strongholds scattered between the bases and the wells (a few per map, placed symmetrically from the seed
+so neither team benefits): broken walls with gaps, a half-collapsed tower or watch platform, crates and barricades, a
+cleared flat. They are cover and sightline breakers for soldiers and bots, a place for loot crates, and a reason to
+contest ground that is not a well. Forms are neutral-ruin (weathered stone and rust, overgrown with grass, no faction
+colour) so neither side owns them; a faint team-neutral glow marks any capturable point later. Walls and towers are
+real colliders in the shared simulation; bots path around and use them; solo `npm run sim` must exercise them.
 
 ## Material language
 
@@ -55,19 +77,15 @@ blob or screen-space contact shadows under characters and structures on Low, cas
 5. Telegraph then hit: any lethal alien or turret attack shows a 0.3-0.8 s tell (glow, wind-up pose, ground decal).
 6. Mobile is a target: UI scales with `min(w, h)`, honours safe areas, and collapses panels in commander view.
 
-## What to change first, in order
+## What to change first, in order (revised for the grassland look)
 
-1. **Budget and presets**: instancing/batching/LOD and shadow settings in `PRESETS` so Low meets budget and renderer
-   counts are reported per preset (scorecard row 10, automatic failure today).
-2. **Lighting and tone**: sun/hemisphere/rim values, exposure, selective bloom, contact shadows (rows 6-7; cheap, biggest
-   look change).
-3. **Terrain materials**: slope/height blend, detail normal, remove stair-stepping, colour per region (rows 1, 5).
-4. **Structure and prop kits**: faction silhouettes, trim/panel/wear, a rock/ruin/flora prop pass, authored crate, well and
-   pickup forms (rows 4-6).
-5. **Character readability**: faction-tinted armour variants, rim light, ground contact, hit flash (row 2).
-6. **Combat VFX**: muzzle, tracer, impact, alien attack tells, deaths (row 8; step 3 of the plan).
-7. **HUD and mobile layout**: safe areas, top-bar fit, panel collapse, minimap size (row 9; step 4).
-8. Audio and the final QA pass follow the plan in `artifacts/game-progress.md`.
+1. **Budget and presets** (step 2a, look-neutral): instancing/batching/LOD and shadow settings in `PRESETS`.
+2. **Abandoned outposts** (step 2d, shared sim + client half): map feature with colliders, bot use, sim coverage.
+3. **Grassland look** (step 2c, after 2a merges): daylight lighting and tone, grass/dirt/rock terrain blend, instanced
+   trees, visual-only ponds, aerial-perspective fog, selective bloom.
+4. **Structure and prop kits**: faction silhouettes, trim/wear, rocks/ruins/flora, authored crate, well and pickups.
+5. **Character readability**: faction-tinted armour, rim light, ground contact, hit flash.
+6. **Combat VFX**, then 7. **HUD polish** (mobile fit already done in 2b), then audio and the final QA pass.
 
 ## Reference study note: third-person camera and animation timing (feel only)
 
