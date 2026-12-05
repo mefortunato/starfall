@@ -1,4 +1,4 @@
-// Everything drawn over the 3D view: vitals, weapons, team status, kill feed, toasts, chat,
+// Everything drawn over the 3D view: vitals, team status, kill feed, toasts, chat,
 // the minimap, the respawn / loadout shop, the commander's build bar, the scoreboard and
 // the end-of-match screen. Plain DOM; the game calls in with its state.
 
@@ -7,7 +7,6 @@ import {
   structureName, powerName, loadoutCost, weaponUnlocked,
 } from '../../shared/game/data.js';
 import { sfx } from './sfx.js';
-import { magSize } from '../../shared/game/arsenal.js';
 import { WEAPON_COMBAT } from '../../shared/game/combat-data.js';
 
 const $ = (id) => document.getElementById(id);
@@ -24,7 +23,7 @@ export class Hud {
     this.g = game;
     this.root = $('hud');
     this.root.hidden = false;
-    for (const id of ['killfeed', 'toasts', 'chat-log', 'weapons', 'cmd-build', 'cmd-powers', 'cmd-selected', 'scoreboard', 'endscreen', 'respawn-body']) $(id).replaceChildren();
+    for (const id of ['killfeed', 'toasts', 'chat-log', 'cmd-build', 'cmd-powers', 'cmd-selected', 'scoreboard', 'endscreen', 'respawn-body']) $(id).replaceChildren();
     this.minimap = $('minimap');
     this.mctx = this.minimap.getContext('2d');
     this.mapBg = null;
@@ -150,14 +149,13 @@ export class Hud {
   update() {
     const g = this.g;
     const mode = g.mode;
-    $('crosshair').hidden = mode !== 'soldier';
+    // A dot while the cursor is hidden (mouse-look) or in first person; the free cursor needs no crosshair.
+    $('crosshair').hidden = !(mode === 'soldier' && (g.controls.right || g.controls.orbiting || g.soldier.rig.firstPerson));
     $('vitals').hidden = mode !== 'soldier';
-    $('weapons').hidden = mode !== 'soldier';
     $('cmdbar').hidden = mode !== 'commander';
-    $('lockhint').hidden = !(mode === 'soldier' && !g.locked && !g.chatting);
     $('help').textContent = mode === 'commander'
       ? 'WASD/edges pan · Q/E turn · wheel zoom · 1-9 build · R rotate · Shift+click keep building · right-click order · Z/X powers · C clear order · Space home · Tab scores'
-      : 'WASD move · Shift sprint · Space jump · Tab / Shift+Tab or click target · Q auto-attack · Esc clear target · R reload · 1-4 / wheel weapons · G grenade · I gear · F pick up · E program · V view · ` scores · Enter chat (T: team)';
+      : 'RMB look · LMB orbit · wheel zoom · WASD/ZC move · Tab/click target · Q attack · 1-9 R F V B G actions · E use · I gear · K perks · N actions · F10 keys';
     this.topbar();
     this.vitals();
     if (mode === 'commander') this.commandBar();
@@ -203,17 +201,6 @@ export class Hud {
     $('hp-fill').style.width = `${Math.max(0, g.hp / max) * 100}%`;
     $('hp-fill').style.background = g.hp / max > 0.5 ? '#6dff7a' : g.hp / max > 0.25 ? '#ffd24a' : '#ff4a3a';
     $('hp-text').textContent = `${Math.max(0, Math.ceil(g.hp))}`;
-    const a = g.soldier.arsenal;
-    const box = $('weapons');
-    box.replaceChildren();
-    if (!a) return;
-    for (const id of a.items) {
-      const w = WEAPONS[id];
-      const row = el('div', `wp ${a.cur === id ? 'on' : ''}`);
-      const ammo = Number.isFinite(a.ammo[id]) ? (a.reloading === id ? 'reloading…' : `${a.ammo[id]}${w.mag ? `/${magSize(a, id)}` : ''}`) : '∞';
-      row.append(el('kbd', null, String(w.slot)), el('span', null, w.name), el('em', null, ammo));
-      box.append(row);
-    }
   }
 
   orderMarker() {

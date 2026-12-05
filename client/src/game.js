@@ -8,7 +8,6 @@ import { ANIM } from '../../shared/constants.js';
 import { getRace } from '../../shared/races.js';
 import { Colliders } from '../../shared/collision.js';
 import { TEAMS, STRUCTURES, WEAPON_IDS, structureSolids, structureName } from '../../shared/game/data.js';
-import { COMBAT, WEAPON_COMBAT } from '../../shared/game/combat-data.js';
 import { generateMap, mapTerrain } from '../../shared/game/map.js';
 import { terrainHit, rayCylinder } from '../../shared/game/ray.js';
 import { World } from './world.js';
@@ -23,6 +22,13 @@ import { gunModel } from './viewmodel.js';
 import { sfx, setListener } from './sfx.js';
 import { CLIENT_SYSTEMS } from './systems/index.js';
 import { createPost } from './post.js';
+import { Controls } from './controls.js';
+import { Targeting } from './targeting.js';
+import { ActionBar } from './actionbar.js';
+import { CombatText } from './combat-text.js';
+import { PerksPanel } from './pperks-panel.js';
+import { mountKeybindScreen } from './keybinds.js';
+import './combat-ui.css';
 
 const INTERP_DELAY = 110; // ms: other soldiers are drawn slightly in the past, between two snapshots
 
@@ -101,18 +107,20 @@ export class Game {
     this.hud = new Hud(this);
     this.target = null;       // my target's id (the match owns it; from snap.me[4])
     this.attackOn = false;    // auto-attack on (snap.me[5])
-    this.targetLine = document.createElement('div');
-    this.targetLine.id = 'target-line';
-    this.targetLine.style.cssText = 'position:fixed;left:50%;bottom:92px;transform:translateX(-50%);padding:3px 10px;background:#0009;color:#e8f0ff;font:13px monospace;border-radius:4px;pointer-events:none;z-index:5';
-    this.targetLine.hidden = true;
-    document.body.append(this.targetLine);
     this.hud.sendLoadout();
     this.setRole(this.role);
-    this.keys = new Set();
+    this.keys = new Set();      // held keys for the commander's camera
     this.mouse = { left: false, right: false };
-    this.locked = false;
     this.chatting = false;
     this.showScores = false;
+    this.snapPerf = performance.now();
+    // The soldier's controls and combat UI (client/src/controls.js, targeting.js, actionbar.js, combat-text.js, pperks-panel.js).
+    this.targeting = new Targeting(this);
+    this.actionBar = new ActionBar(this);
+    this.combatText = new CombatText(this);
+    this.pperksPanel = new PerksPanel(this);
+    this.controls = new Controls(this);
+    this.keybindScreen = mountKeybindScreen(this.controls, document.getElementById('hud'));
     this.bindInput();
     this.systems = CLIENT_SYSTEMS.map((make) => make(this));
     for (const sys of this.systems) sys.onWelcome?.(welcome.sys?.[sys.id]);
@@ -304,7 +312,11 @@ export class Game {
         if (msg.kind === 'strike' && msg.team !== this.team) this.hud.toast('Orbital strike incoming!', 'alert', 3000);
         break;
       case 'hit': this.onHit(msg); break;
-      case 'target': this.onTarget(msg); break;
+      case 'target': this.targeting.onTarget(msg); break;
+      case 'actions': this.actionBar.onActions(msg); break;
+      case 'cast': this.actionBar.onCast(msg); break;
+      case 'act': this.actionBar.onAct(msg); break;
+      case 'pperks': this.pperksPanel.onPerks(msg); break;
       case 'hurt': this.hud.hurt(msg.dmg, msg.from); break;
       case 'push': this.soldier.vel.x += msg.v[0]; this.soldier.vel.y += msg.v[1]; this.soldier.vel.z += msg.v[2]; this.soldier.onGround = false; break;
       case 'correct': this.soldier.pos.fromArray(msg.p); this.soldier.vel.set(0, 0, 0); break;
@@ -325,6 +337,7 @@ export class Game {
 
   onSnap(msg) {
     this.time = msg.time;
+    this.snapPerf = performance.now();
     this.flux = msg.flux;
     const [hp, credits, respawn, deploy, target, attack] = msg.me;
     this.target = target ?? null;
@@ -370,7 +383,8 @@ export class Game {
       this.hp = msg.hp;
       if (this.role === 'soldier') {
         this.mode = 'soldier';
-        this.lock();
+        this.soldier.rig.orbit = 0;
+        this.actionBar.refreshLayout();
       }
       return;
     }
@@ -403,7 +417,7 @@ export class Game {
     if (b) { b.alive = false; b.dying = 0.001; }
   }
 
-  // ---------------------------------------------------------------- tab-target combat (minimal glue; C.4 builds the real UI)
+  // ---------------------------------------------------------------- tab-target combat (targeting.js, actionbar.js, combat-text.js)
 
   /** World position of a target id (a chest-height point), or null if unknown here. */
   posOf(id) {
@@ -422,81 +436,9 @@ export class Game {
     return a ? [a.x, a.y + a.height * 0.6, a.z] : null;
   }
 
-  /** Name, hp fraction and radius of a target id, for the target line. */
-  describe(id) {
-    if (/^p\d+$/.test(id)) {
-      const r = this.roster.get(+id.slice(1)), b = this.bodies.get(+id.slice(1));
-      if (!r) return null;
-      return { name: r.name, hp: b?.hp !== undefined ? `${b.hp}/${getRace(r.race).hp}` : '', radius: getRace(r.race).radius };
-    }
-    if (/^s\d+$/.test(id)) {
-      const s = this.structures.get(+id.slice(1))?.data;
-      return s ? { name: structureName(s.type, s.team), hp: `${s.hp}/${s.maxHp}`, radius: STRUCTURES[s.type].radius } : null;
-    }
-    const a = this.systems.find((q) => q.id === 'aliens')?.targets().find((t) => t.id === id);
-    return a ? { name: a.name, hp: `${Math.round(a.hp * 100)}%`, radius: a.radius } : null;
-  }
-
-  /** Enemy soldiers and aliens as { id, x, y, z, h, radius }: what Tab cycles through. */
-  enemies() {
-    const out = [];
-    for (const [id, b] of this.bodies) {
-      const r = this.roster.get(id);
-      if (!b.alive || !r || r.team === this.team) continue;
-      const race = getRace(r.race);
-      out.push({ id: `p${id}`, x: b.pos.x, y: b.pos.y, z: b.pos.z, h: race.height, radius: race.radius });
-    }
-    for (const a of this.systems.find((q) => q.id === 'aliens')?.targets() || []) out.push({ id: a.id, x: a.x, y: a.y, z: a.z, h: a.height, radius: a.radius });
-    return out;
-  }
-
-  /** Tab / Shift+Tab: the next (dir 1) or previous enemy in front of me, nearest first, with a clear line. */
-  cycleTarget(dir) {
-    const s = this.soldier, eye = s.eye(new THREE.Vector3()), f = s.forward(new THREE.Vector3());
-    const list = [];
-    for (const e of this.enemies()) {
-      const to = [e.x - eye.x, e.y + e.h * 0.6 - eye.y, e.z - eye.z], d = Math.hypot(...to);
-      if (d > COMBAT.selectRange || d < 0.1) continue;
-      if ((to[0] * f.x + to[1] * f.y + to[2] * f.z) / d < 0.3) continue; // in front of me
-      if (this.trace(eye.toArray(), to.map((v) => v / d), d, true, true).t < d - e.radius - 0.5) continue; // not behind a wall
-      list.push({ id: e.id, d });
-    }
-    if (!list.length) return;
-    list.sort((a, b) => a.d - b.d);
-    const i = list.findIndex((e) => e.id === this.target);
-    const next = i < 0 ? (dir > 0 ? 0 : list.length - 1) : (i + dir + list.length) % list.length;
-    this.net.send({ t: 'target', id: list[next].id });
-  }
-
-  /** Left click: target the soldier, structure or alien under the crosshair (empty ground keeps the target). */
-  pickTarget() {
-    const cam = this.camera, o = cam.position.toArray();
-    const d = cam.getWorldDirection(new THREE.Vector3()).toArray();
-    let best = COMBAT.selectRange * 1.5, id = null;
-    const wall = this.colliders.raycast(o[0], o[1], o[2], d[0], d[1], d[2], best);
-    const g = terrainHit(this.terrain, o, d, best);
-    if (g !== null) best = g;
-    if (wall && wall.t < best) {
-      best = wall.t;
-      id = this.structures.has(wall.c.owner) ? `s${wall.c.owner}` : null;
-    }
-    for (const e of this.enemies().concat([...this.bodies].filter(([k, b]) => b.alive && this.roster.get(k)?.team === this.team).map(([k, b]) => ({ id: `p${k}`, x: b.pos.x, y: b.pos.y, z: b.pos.z, h: getRace(this.roster.get(k).race).height, radius: getRace(this.roster.get(k).race).radius })))) {
-      const t = rayCylinder(o, d, { x: e.x, y: e.y, z: e.z }, e.radius + 0.15, e.h, best);
-      if (t !== null && t < best) { best = t; id = e.id; }
-    }
-    if (id) this.net.send({ t: 'target', id });
-  }
-
-  clearTarget() { if (this.target) this.net.send({ t: 'target', id: null }); }
-  toggleAttack() { if (this.target) this.net.send({ t: 'attack', on: !this.attackOn }); else this.hud.toast('Select a target first (Tab or click)', 'info', 1500); }
-
-  onTarget(msg) {
-    if (!msg.ok) this.hud.toast(`Can't target: ${msg.reason}`, 'info', 1500);
-    else if (msg.id === null && msg.reason) this.hud.toast(`Target lost (${msg.reason})`, 'info', 1500);
-  }
-
   /** A `hit` event: I attacked (or healed), or I was attacked. */
   onHit(msg) {
+    this.combatText.onHit(msg);
     const mine = msg.a === `p${this.myId}`;
     if (mine) {
       this.soldier.attackMade(msg.w);
@@ -524,20 +466,6 @@ export class Game {
     this.drawAttack(msg.a, msg.v, msg.w, msg.r);
   }
 
-  /** The plain text line under the crosshair: target, hp, range. */
-  updateTargetLine() {
-    const el = this.targetLine, s = this.soldier;
-    if (this.mode !== 'soldier' || !this.target) { el.hidden = true; return; }
-    const d = this.describe(this.target), at = this.posOf(this.target);
-    if (!d || !at) { el.hidden = true; return; }
-    const eye = s.eye(new THREE.Vector3());
-    const dist = Math.hypot(at[0] - eye.x, at[1] - eye.y, at[2] - eye.z) - d.radius;
-    const range = WEAPON_COMBAT[s.arsenal?.cur]?.range ?? 0;
-    const los = this.trace(eye.toArray(), [at[0] - eye.x, at[1] - eye.y, at[2] - eye.z].map((v) => v / (dist + d.radius)), dist + d.radius, true, true).t >= dist + d.radius - d.radius - 0.8;
-    el.hidden = false;
-    el.textContent = `${d.name}  ${d.hp}  ${Math.round(dist)} m  ${dist > range ? 'OUT OF RANGE' : !los ? 'NO LINE OF SIGHT' : 'in range'}  ${this.attackOn ? '[attacking]' : '[Q: attack]'}`;
-  }
-
   onEnd(msg) {
     this.mode = 'over';
     document.exitPointerLock?.();
@@ -551,27 +479,17 @@ export class Game {
   bindInput() {
     const on = (target, type, fn, opts) => { target.addEventListener(type, fn, opts); (this.unbind ||= []).push(() => target.removeEventListener(type, fn, opts)); };
     const chatInput = document.getElementById('chat-input');
-    on(this.canvas, 'click', () => { if (this.mode === 'soldier' && !this.chatting) this.lock(); });
-    on(document, 'pointerlockchange', () => { this.locked = document.pointerLockElement === this.canvas; if (!this.locked) this.mouse.left = false; });
-    on(document, 'mousemove', (e) => {
-      if (this.mode === 'soldier' && this.locked) this.soldier.look(e.movementX, e.movementY);
-      if (this.mode === 'commander' && e.target === this.canvas) this.commanderCtl.onMouseMove(e);
-      if (this.mode === 'commander' && e.target !== this.canvas) this.commanderCtl.mouseIn = false;
-    });
-    on(this.canvas, 'mousedown', (e) => {
-      if (this.mode === 'soldier' && this.locked) {
-        if (e.button === 0) this.pickTarget();
-        if (e.button === 2) this.soldier.toggleView();
-      }
-      if (this.mode === 'commander') this.commanderCtl.onMouseDown(e);
-    });
-    on(window, 'mouseup', (e) => { if (e.button === 0) this.mouse.left = false; });
+    // The soldier's mouse and keys are in controls.js; this is chat, the scoreboard, the commander and resizing.
+    on(this.canvas, 'mousedown', (e) => { if (this.mode === 'commander') this.commanderCtl.onMouseDown(e); });
     on(this.canvas, 'contextmenu', (e) => e.preventDefault());
     on(document.getElementById('minimap'), 'contextmenu', (e) => e.preventDefault());
     on(window, 'wheel', (e) => {
-      if (this.mode === 'soldier' && this.locked) this.soldier.cycle(Math.sign(e.deltaY));
       if (this.mode === 'commander' && e.target === this.canvas) this.commanderCtl.onWheel(e.deltaY);
     }, { passive: true });
+    on(document, 'mousemove', (e) => {
+      if (this.mode === 'commander' && e.target === this.canvas) this.commanderCtl.onMouseMove(e);
+      if (this.mode === 'commander' && e.target !== this.canvas) this.commanderCtl.mouseIn = false;
+    });
     on(window, 'keydown', (e) => {
       if (this.chatting) {
         if (e.key === 'Enter') {
@@ -582,25 +500,18 @@ export class Game {
         return;
       }
       if (e.key === 'Enter' || (e.code === 'KeyT' && this.mode !== 'commander')) { this.openChat(e.code === 'KeyT'); e.preventDefault(); return; }
-      if (e.code === 'Tab' && this.mode === 'soldier') { this.cycleTarget(e.shiftKey ? -1 : 1); e.preventDefault(); return; }
+      if (e.code === 'Tab' && this.mode === 'soldier') return; // targeting (controls.js)
       if (e.code === 'Tab' || e.code === 'Backquote') { this.showScores = true; this.hud.update(); e.preventDefault(); return; }
+      if (this.mode === 'soldier') return; // controls.js
       this.keys.add(e.code);
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
-      if (this.mode === 'soldier') {
-        const slot = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4 }[e.code];
-        if (slot) this.soldier.selectSlot(slot);
-        if (e.code === 'KeyR') this.soldier.reload();
-        if (e.code === 'KeyV') this.soldier.toggleView();
-        if (e.code === 'KeyG') this.soldier.selectSlot(4);
-        if (e.code === 'KeyQ') this.toggleAttack();
-        if (e.code === 'Escape') this.clearTarget();
-      } else if (this.mode === 'commander') this.commanderCtl.onKey(e.code);
+      if (this.mode === 'commander') this.commanderCtl.onKey(e.code);
     });
     on(window, 'keyup', (e) => {
       this.keys.delete(e.code);
       if (e.code === 'Tab' || e.code === 'Backquote') { this.showScores = false; this.hud.update(); }
     });
-    on(window, 'blur', () => { this.keys.clear(); this.mouse.left = false; });
+    on(window, 'blur', () => { this.keys.clear(); });
     on(window, 'resize', () => {
       this.camera.aspect = innerWidth / innerHeight;
       this.camera.updateProjectionMatrix();
@@ -609,17 +520,12 @@ export class Game {
     });
   }
 
-  lock() {
-    try { this.canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* needs a click first */ }
-  }
-
   openChat(team) {
     const input = document.getElementById('chat-input');
     this.chatting = true;
     this.chatTeam = !!team;
     this.keys.clear();
-    this.mouse.left = false;
-    document.exitPointerLock?.();
+    this.controls.releaseAll();
     input.hidden = false;
     input.placeholder = team ? 'Say to your team…' : 'Say to everyone…';
     input.value = '';
@@ -632,7 +538,6 @@ export class Game {
     this.chatting = false;
     input.hidden = true;
     input.blur();
-    if (this.mode === 'soldier') this.lock();
   }
 
   // ================================================================ frame
@@ -680,8 +585,12 @@ export class Game {
 
     this.hud.frame(dt);
     for (const sys of this.systems) sys.frame?.(dt);
+    this.targeting.update(dt);
+    this.actionBar.frame();
+    this.combatText.frame();
+    this.pperksPanel.frame();
     this.hudT -= dt;
-    if (this.hudT <= 0) { this.hudT = 0.12; this.hud.update(); this.updateTargetLine(); }
+    if (this.hudT <= 0) { this.hudT = 0.12; this.hud.update(); }
     this.post.render(cam);
   }
 
@@ -716,7 +625,7 @@ export class Game {
 
   updateMyBody(dt) {
     const s = this.soldier, c = this.myBody;
-    c.group.visible = this.mode === 'soldier' && s.thirdPerson;
+    c.group.visible = this.mode === 'soldier' && s.rig.thirdPerson && s.rig.actual > 1.1;
     if (!c.group.visible) return;
     c.group.position.copy(s.pos);
     c.group.rotation.y = s.yaw + Math.PI;
@@ -740,7 +649,12 @@ export class Game {
     for (const u of this.unbind || []) u();
     this.net.close();
     this.hud.dispose();
-    this.targetLine.remove();
+    this.controls.dispose();
+    this.targeting.dispose();
+    this.actionBar.dispose();
+    this.combatText.dispose();
+    this.pperksPanel.dispose();
+    this.keybindScreen.dispose();
     this.post.dispose();
     for (const sys of this.systems || []) sys.dispose?.();
     document.exitPointerLock?.();

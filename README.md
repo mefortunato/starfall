@@ -74,20 +74,37 @@ wells, rings the base with turrets, walls and pylons, uses powers, and switches 
 
 ## Controls
 
-**Soldier** (tab-target combat; no aiming): WASD move · Shift sprint · Space jump · mouse look · **Tab** / Shift+Tab
-target the nearest enemy in front / the previous one · **left click** a soldier, building or alien to target it · **Q**
-toggles auto-attack (your weapon attacks the target by itself while it is in range and sight; hits are rolls, so
-movement, cover and size matter) · **Esc** clears the target · R reload · 1–4 or wheel weapons ·
-G grenade · V or right-click switches first/third person (third by default, remembered) · ` (backquote) scores · Enter chat (T team chat). While dead, pick a loadout and a spawn point, or
-take the empty commander seat; press **Deploy** (or Space) when you're ready. You can deploy once the respawn wait is
-over, and pressing it earlier queues the deploy.
+**Soldier** (tab-target combat; no aiming; every key below is remappable in the key-binding screen, **F10** or the
+Keys button, and saved for your callsign):
+
+- **Mouse:** the cursor is free. **Hold the right button** to mouse-look: the cursor hides and the camera and character
+  turn together, and **A/D strafe** while it is held. **Hold the left button** to orbit the camera around your
+  character without turning them. **Both buttons** run forward. **Wheel** zooms from first person (fully in) to a far
+  third-person view; the camera pulls in when a wall is behind you. **Left click** a soldier, alien or building to
+  target it (clicking empty ground keeps the target); **double-click** it to toggle auto-attack.
+- **Move:** W/S forward and back (back is slower) · **A/D turn in place** · **Z/C strafe** · Space jump · **Shift**
+  toggles walk/run (run is the default) · **Num Lock** autorun (any move key stops it) · **Home** resets the camera.
+- **Target:** **Tab** / Shift+Tab nearest enemies in front of you · Ctrl+Tab (or ] and [) friendlies · **F1** yourself ·
+  **F2-F6** your nearest teammates · **Esc** (or Backspace) clears.
+- **Fight:** **Q** toggles auto-attack (your weapon attacks the target by itself while it is in range and sight; hits
+  are rolls, so movement, cover and size matter). The **action bar** has slots **1-9, R, F, V, B, G**; each holds an
+  action (weapon special, program, utility, perk action, reload, grenade, weapon switch) or a usable item. Open the
+  **action book (N)** and drag actions onto slots (or click one, then a slot); right-click a slot to clear it; layouts
+  are saved per callsign and per primary weapon. Empty slots start filled with what you have. The target frame shows
+  name, faction, health (coloured by threat), distance and whether the target is in range and sight; casts show a bar.
+- **Other keys:** **E** interacts (pick up loot, open crates; later the Vault and reviving) · **I** gear · **K**
+  personal perks · **L** combat log (damage numbers also float over targets) · ` (backquote) scores · Enter chat
+  (T team chat).
+
+While dead, pick a loadout and a spawn point, or take the empty commander seat; press **Deploy** (or Space) when you're
+ready. You can deploy once the respawn wait is over, and pressing it earlier queues the deploy.
 
 **Gear:** I opens your gear (equipment, pack, commander modules): click to equip or unequip, drag between slots,
-right-click to drop. Soldier gear can only be changed near a spawn point or while dead. F picks up the item shown next
-to a loot crate (X cycles through a crate with several). E uses your program, aimed where you look; 4 uses one charge
-of your utility (with no utility equipped, 4 selects grenades; G always does). Commanders fit modules in the panel
-top-left. Loot drops from kills and from supply crates in the middle of the map; dying drops the gear you found in a
-backpack anyone can loot, while gear you brought stays with you.
+right-click to drop. Soldier gear can only be changed near a spawn point or while dead. E picks up the item shown next
+to a loot crate (X cycles through a crate with several). Programs and utilities are used from the action bar (they
+appear in the action book once equipped). Commanders fit modules in the panel top-left. Loot drops from kills and from
+supply crates in the middle of the map; dying drops the gear you found in a backpack anyone can loot, while gear you
+brought stays with you.
 
 **Commander:** WASD or screen edges pan · Q/E rotate · wheel zoom · 1–9 pick a building, R rotate it, click to place
 (Shift keeps placing) · right-click to order the team to attack, defend or move there · Z/X powers · C clear order ·

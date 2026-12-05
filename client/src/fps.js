@@ -1,4 +1,4 @@
-// The soldier: movement and camera. Moves itself instantly (the server checks it). Fighting is
+// The soldier: movement and camera (input in controls.js, camera in camera-rig.js). Moves itself instantly (the server checks it). Fighting is
 // server-side tab-target combat (shared/game/combat.js): this class only mirrors the arsenal's
 // ammo and reload timing when the server reports an attack (attackMade).
 
@@ -12,10 +12,10 @@ import { moveBody, raceBody } from '../../shared/game/physics.js';
 import { NEUTRAL_STATS } from '../../shared/game/stats.js';
 import { weaponFx, prepareShot, afterShot } from '../../shared/game/systems/weapon-mods.js';
 import { ViewModel } from './viewmodel.js';
+import { CameraRig } from './camera-rig.js';
 import { sfx } from './sfx.js';
 
 const KICK = { pistol: 0.25, carbine: 0.15, scatter: 0.6, rail: 0.7, launcher: 0.6, grenade: 0, mender: 0 }; // view model kick
-const SENS = 0.0022;
 
 export class Soldier {
   constructor(game) {
@@ -28,8 +28,7 @@ export class Soldier {
     this.anim = ANIM.IDLE;
     this.arsenal = null;
     this.alive = false;
-    // Third person by default; V or right-click switches, and the choice is remembered.
-    this.thirdPerson = (() => { try { return localStorage.getItem('starfall.view') !== 'first'; } catch { return true; } })();
+    this.rig = new CameraRig(game, this); // third person by default; the wheel zooms to first person
     this.sendT = 0;
     this.viewModel = new ViewModel(game.camera, game.team);
     this.body = raceBody(game.race);
@@ -74,10 +73,7 @@ export class Soldier {
     this.viewModel.set(null);
   }
 
-  look(dx, dy) {
-    this.yaw -= dx * SENS;
-    this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - dy * SENS));
-  }
+  get thirdPerson() { return this.rig.thirdPerson; }
 
   select(id) {
     if (!this.alive || !this.arsenal) return;
@@ -88,18 +84,6 @@ export class Soldier {
       this.g.net.send({ t: 'sel', w: id });
       sfx.ui();
     }
-  }
-
-  selectSlot(slot) {
-    const id = this.arsenal?.items.find((i) => WEAPONS[i].slot === slot);
-    if (id) this.select(id);
-  }
-
-  cycle(dir) {
-    if (!this.arsenal) return;
-    const items = this.arsenal.items;
-    const i = items.indexOf(this.arsenal.cur);
-    this.select(items[(i + dir + items.length) % items.length]);
   }
 
   reload() {
@@ -114,24 +98,12 @@ export class Soldier {
   eye(out) { return out.set(this.pos.x, this.pos.y + this.g.race.height * 0.9, this.pos.z); }
 
   update(dt) {
-    const g = this.g, keys = g.keys;
+    const g = this.g;
     if (!this.alive) return;
-    const typing = g.chatting;
-    const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
-    const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
-    let wx = 0, wz = 0;
-    if (!typing) {
-      if (keys.has('KeyW') || keys.has('ArrowUp')) { wx += fx; wz += fz; }
-      if (keys.has('KeyS') || keys.has('ArrowDown')) { wx -= fx; wz -= fz; }
-      if (keys.has('KeyD') || keys.has('ArrowRight')) { wx += rx; wz += rz; }
-      if (keys.has('KeyA') || keys.has('ArrowLeft')) { wx -= rx; wz -= rz; }
-    }
-    const l = Math.hypot(wx, wz);
-    if (l > 0) { wx /= l; wz /= l; }
-    const sprint = !typing && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && !this.fx.noSprint;
-    const jump = !typing && keys.has('Space');
+    const m = g.controls.movement(dt, this.fx.noSprint);
+    this.rig.update(dt, m.moving);
     const stats = this.stats;
-    this.speed = moveBody(this, wx, wz, sprint, jump, dt, g.race, g.terrain, g.colliders, this.body, g.map.radius, stats);
+    this.speed = moveBody(this, m.wx, m.wz, m.run, m.jump, dt, g.race, g.terrain, g.colliders, this.body, g.map.radius, stats);
     this.anim = !this.onGround ? ANIM.AIR : this.speed > WALK_SPEED * g.race.speed * stats.speed + 1 ? ANIM.RUN : this.speed > 0.5 ? ANIM.WALK : ANIM.IDLE;
 
     updateArsenal(this.arsenal, this.now);
@@ -144,11 +116,6 @@ export class Soldier {
       const p = this.pos;
       g.net.send({ t: 's', p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], r: +this.yaw.toFixed(3), pi: +this.pitch.toFixed(3), a: this.anim });
     }
-  }
-
-  toggleView() {
-    this.thirdPerson = !this.thirdPerson;
-    try { localStorage.setItem('starfall.view', this.thirdPerson ? 'third' : 'first'); } catch { /* private mode */ }
   }
 
   /** The server resolved one of my attacks: spend the round here too (ammo display, reload, burst cadence). */
@@ -164,32 +131,9 @@ export class Soldier {
     this.viewModel.fire(weapon === 'mender' ? 0.05 : Math.min(1, (KICK[weapon] ?? 0.2)));
   }
 
-  /** Aim direction: straight ahead in first person, at the crosshair's target in third person. */
-  aimDir(eye) {
-    const f = this.forward(new THREE.Vector3());
-    if (!this.thirdPerson) return f;
-    const cam = this.g.camera.position;
-    const hit = this.g.trace(cam.toArray(), f.toArray(), 300);
-    return new THREE.Vector3().fromArray(hit.end).sub(eye).normalize();
-  }
-
-  /** Places the camera: at the eyes, or over the shoulder. */
+  /** Places the camera (camera-rig.js) and the first-person gun. */
   camera(cam, dt) {
-    const eye = this.eye(new THREE.Vector3());
-    if (!this.thirdPerson) {
-      cam.position.copy(eye);
-    } else {
-      const f = this.forward(new THREE.Vector3());
-      const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-      const want = eye.clone().addScaledVector(f, -4.2).addScaledVector(right, 0.9).add(new THREE.Vector3(0, 0.5, 0));
-      // Pull in in front of walls.
-      const dir = want.clone().sub(eye);
-      const len = dir.length();
-      dir.divideScalar(len);
-      const hit = this.g.trace(eye.toArray(), dir.toArray(), len, false, true);
-      cam.position.copy(eye).addScaledVector(dir, Math.max(0.5, hit.t - 0.4));
-    }
-    cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
-    this.viewModel.update(dt, this.speed, this.alive && !this.thirdPerson);
+    this.rig.place(cam, dt);
+    this.viewModel.update(dt, this.speed, this.alive && !this.rig.thirdPerson);
   }
 }
