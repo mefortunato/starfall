@@ -116,6 +116,12 @@ aliens use the same rules. P2.8 (bots hunt aliens) is folded into C.5 so the AI 
 | C.5 | 3 | **Bots and AI on the new combat (+ P2.8).** Target choice, actions and perk lines per style; hunt nests, defend raids; AI commander scores perk cards. Opus. | — | `bots.js`, `commander.js`, `bot-gear.js` | C.1–C.3 | done |
 | C.6 | 3 | **Balance.** From C.5's sims: personal XP far too fast (everyone hits level 10; alien kills dominate); bots should buy perk lines by style (`pperks.score` style bias: medics never reach Revive); raids always hit the alien-level leader so one team does all raid defence; team 1 wins most seeds (map/commander bias?); AI commanders bank 1–3k flux late; match length sensitive to breach-style structure weights. (Also: Medic heal-range passive needs a `weaponRange` hook in combat.js; field captures should call `match.pperks.addXp`.) AR/DEF/damage so matches stay 20–30 min and gear stays ≈ +25%; time-to-kill targets. | `*-data.js` | — | all above | in progress (wp/C.6-balance) |
 
+## After the visual upgrade: movement and animation feel (owner: visuals first)
+
+| ID | Package | Status |
+|---|---|---|
+| M.1 | **Movement and animation feel.** CC0 locomotion clips (e.g. Quaternius' animation library) retargeted to the characters: idle, walk, run, strafe, backpedal, jump, land, attack; speed/direction-blended locomotion with foot-synced playback (no sliding); acceleration and deceleration curves, smoothed turning, landing weight; upper body aims at the target while legs follow movement; better interpolation of other players. Tuned against `docs/reference/movement-camera-combat.md`; verified with motion captures, not stills. Uses the threejs-gameplay-systems game-feel guide. | todo (after the visual upgrade) |
+
 ## Phase 3: Control Fields (DESIGN §8)
 
 | ID | Wave | Package | Owns | Touches | Depends on | Status |
