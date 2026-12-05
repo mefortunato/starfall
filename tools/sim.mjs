@@ -5,7 +5,7 @@
 // each team's average bot gear rating and the AI commanders' modules. Alien lines show, per team, aliens killed
 // (raiders among them), nests cleared, the team alien level and perk cards, the AI commander's hunting parties and
 // raid defences, personal perk levels and ranks by line, and the Tyrant's kill time; the actions line counts the
-// actions bots used, by id.
+// actions bots used, by id; the outposts line counts soldier kills within 25 m of an abandoned outpost.
 //
 //   node tools/sim.mjs [--seed 7] [--minutes 35] [--soldiers 5] [--skill 0.5] [--quiet] [--expect-end]
 //                      [--budget N] [--sandbox]   (match settings: gear budget, sandbox mode)
@@ -24,8 +24,14 @@ const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox') };
 
 // Alien instrumentation: a probe system that watches alien kills (nests cleared, raiders, the Tyrant).
 const alien = { kills: [0, 0], raiders: [0, 0], nests: [{}, {}], tyrant: null, nestAlive: new Map() };
+const outpostFights = { kills: 0, total: 0, per: {} };
 const probe = (match) => ({
   id: 'sim-probe',
+  onKill(victim) {
+    outpostFights.total++;
+    const o = victim.pos && match.outposts?.near(victim.pos.x, victim.pos.z, 7); // within 25 m of an outpost's centre
+    if (o) { outpostFights.kills++; outpostFights.per[o.id] = (outpostFights.per[o.id] || 0) + 1; }
+  },
   onAlienKilled(a, killer, team) {
     if (team !== 0 && team !== 1) return;
     alien.kills[team]++;
@@ -96,6 +102,12 @@ const alienLines = () => m.teams.map((t) => {
     + `  AI team ${id}: hunting parties ${fmt(ai.parties || {})} | raid defences ${ai.raids || 0}\n`
     + `  pperks team ${id}: levels ${lv.join(' ') || '-'} (avg ${lv.length ? (lv.reduce((a, b) => a + b, 0) / lv.length).toFixed(1) : 0}) | ranks ${fmt(ranks)}`;
 }).join('\n') + `\n  tyrant: ${alien.tyrant ? `killed by team ${alien.tyrant.team} at ${Math.round(alien.tyrant.time)}s` : 'alive'} | raids ${counts.raid || 0} | threat ${m.threat ?? '-'}`;
+const outpostLine = () => {
+  const list = m.outposts?.list || [];
+  const share = list.length * 25 * 25 / ((m.map.radius - 55) ** 2); // fraction of the playable disc within 25 m of an outpost
+  return `  outposts: ${list.length} on the map | soldier kills within 25 m of one ${outpostFights.kills} of ${outpostFights.total} `
+    + `(${outpostFights.total ? Math.round(100 * outpostFights.kills / outpostFights.total) : 0}%, ${Math.round(share * 100)}% of the ground) | by outpost ${fmt(outpostFights.per)}`;
+};
 const actionsLine = () => {
   const used = {};
   for (const p of m.players.values()) for (const [id, n] of Object.entries(p.bot?.used ?? {})) used[id] = (used[id] || 0) + n;
@@ -131,6 +143,7 @@ console.log(gearLine());
 console.log(modulesLine());
 console.log(alienLines());
 console.log(actionsLine());
+console.log(outpostLine());
 console.log(`perf: ${wall} ms wall, slowest tick ${slowest.toFixed(1)} ms, ticks over 30 ms: ${slow}`);
 if (!quiet) {
   console.log('messages to the spectator:', counts);

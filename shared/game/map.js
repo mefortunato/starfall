@@ -5,6 +5,7 @@
 import { mulberry32, Terrain } from '../terrain.js';
 import { MATCH, TEAMS } from './data.js';
 import { generateNests, nestFlats } from './nests.js';
+import { generateOutposts, outpostFlats } from './outposts.js';
 
 // Wells for team 0 in the map's own frame: u runs from team 0's base (u < 0) to team 1's
 // (u > 0), v across. Team 1 gets the same wells mirrored through the centre.
@@ -16,7 +17,8 @@ const WELL_LAYOUT = [
   [0, 185],      // contested, on the edge of the middle
 ];
 
-export function generateMap(seed) {
+/** opts.outposts = false: a map without abandoned outposts (tests that need open flat ground; see match settings). */
+export function generateMap(seed, { outposts = true } = {}) {
   const rnd = mulberry32(seed ^ 0x5eed);
   const angle = rnd() * Math.PI * 2;
   const cu = Math.cos(angle), su = Math.sin(angle);
@@ -48,6 +50,9 @@ export function generateMap(seed) {
   const map = { seed, angle, radius: MATCH.arenaRadius, bases, wells, flats };
   map.nests = generateNests(map, rnd);
   map.flats = [...flats, ...nestFlats(map.nests)];
+  // Abandoned outposts: drawn after the nests so wells and nests keep their positions; each adds a clearing.
+  map.outposts = outposts ? generateOutposts(map, rnd) : [];
+  map.flats = [...map.flats, ...outpostFlats(map.outposts)];
   return map;
 }
 

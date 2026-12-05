@@ -13,6 +13,7 @@ const CELL = 5;
 const NEIGHBOURS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
 const ENEMY_STRUCT_COST = 14;
 const OWN_STRUCT_COST = 80;
+const SOLID_CELL_COST = 40; // a cell centre inside a static solid: stepping out of one is allowed, routing through is not worth it
 const REFRESH = 1.5; // seconds: a stale field is rebuilt at most this often
 
 export class NavGrid {
@@ -24,6 +25,7 @@ export class NavGrid {
     this.base = new Float32Array(n * n);
     this.owner = new Int32Array(n * n).fill(-1);
     this.ownerTeam = new Int8Array(n * n).fill(-1);
+    this.edges = new Uint8Array(n * n); // bit k set: the step from this cell to NEIGHBOURS[k] crosses a static solid
     this.version = 0;
     this.fields = new Map();
     for (let j = 0; j < n; j++) {
@@ -48,6 +50,47 @@ export class NavGrid {
     const i = Math.floor((x - this.origin) / CELL), j = Math.floor((z - this.origin) / CELL);
     if (i < 0 || j < 0 || i >= this.n || j >= this.n) return -1;
     return j * this.n + i;
+  }
+
+  /**
+   * Marks static solids (box colliders, see shared/collision.js) that bots cannot walk through: cells whose centre
+   * is within `margin` of one get a high cost, and every step between neighbouring cells that crosses
+   * one is cut, so routes go through the gaps. Called once at match start (outposts); not undone.
+   */
+  setBlockers(solids, margin = 0.7) {
+    const n = this.n;
+    const hits = (c, ax, az, bx, bz) => {
+      // Segment (a, b) against the box grown by margin, in the box's local axes (slab test).
+      const lx0 = (ax - c.x) * c.c - (az - c.z) * c.s, lz0 = (ax - c.x) * c.s + (az - c.z) * c.c;
+      const lx1 = (bx - c.x) * c.c - (bz - c.z) * c.s, lz1 = (bx - c.x) * c.s + (bz - c.z) * c.c;
+      let t0 = 0, t1 = 1;
+      for (const [o, d, h] of [[lx0, lx1 - lx0, c.hx + margin], [lz0, lz1 - lz0, c.hz + margin]]) {
+        if (Math.abs(d) < 1e-9) { if (Math.abs(o) > h) return false; continue; }
+        let a = (-h - o) / d, b = (h - o) / d;
+        if (a > b) [a, b] = [b, a];
+        t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+        if (t0 > t1) return false;
+      }
+      return true;
+    };
+    for (const c of solids) {
+      const ex = Math.abs(c.c) * c.hx + Math.abs(c.s) * c.hz + margin + CELL, ez = Math.abs(c.s) * c.hx + Math.abs(c.c) * c.hz + margin + CELL;
+      const i0 = Math.max(0, Math.floor((c.x - ex - this.origin) / CELL)), i1 = Math.min(n - 1, Math.floor((c.x + ex - this.origin) / CELL));
+      const j0 = Math.max(0, Math.floor((c.z - ez - this.origin) / CELL)), j1 = Math.min(n - 1, Math.floor((c.z + ez - this.origin) / CELL));
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const [x, z] = this.center(i, j);
+          if (hits(c, x, z, x, z)) this.base[j * n + i] += SOLID_CELL_COST;
+          NEIGHBOURS.forEach(([di, dj], k) => {
+            const ni = i + di, nj = j + dj;
+            if (ni < 0 || nj < 0 || ni >= n || nj >= n) return;
+            const [x2, z2] = this.center(ni, nj);
+            if (hits(c, x, z, x2, z2)) this.edges[j * n + i] |= 1 << k;
+          });
+        }
+      }
+    }
+    this.version++;
   }
 
   /** Re-marks every structure (after one is added or removed). */
@@ -116,7 +159,10 @@ export class NavGrid {
       if (heap.lastKey > d) continue; // stale duplicate
       const i = idx % n, j = (idx - i) / n;
       const c0 = this.cost(team, idx);
-      for (const [di, dj, len] of NEIGHBOURS) {
+      const blocked = this.edges[idx];
+      for (let k = 0; k < 8; k++) {
+        if (blocked & (1 << k)) continue;
+        const [di, dj, len] = NEIGHBOURS[k];
         const ni = i + di, nj = j + dj;
         if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
         const nidx = nj * n + ni;
@@ -129,19 +175,37 @@ export class NavGrid {
     return dist;
   }
 
+  /** A cell sealed in by static solids (a crate's cell): head for its best open neighbour, ignoring the cut steps. */
+  escape(f, idx) {
+    const n = this.n, i = idx % n, j = (idx - i) / n;
+    let best = -1, bd = Infinity;
+    for (const [di, dj] of NEIGHBOURS) {
+      const ni = i + di, nj = j + dj;
+      if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
+      const d = f.dist[nj * n + ni];
+      if (d < bd) { bd = d; best = nj * n + ni; }
+    }
+    if (best < 0) return null;
+    const [cx, cz] = this.center(best % n, Math.floor(best / n));
+    return { x: cx, z: cz, d: bd + CELL, idx: best };
+  }
+
   /**
    * Where to head next from (x, z) on a field: the centre of the cheapest neighbouring cell
    * two steps ahead (smoother than one). Returns { x, z, d, idx } or null (no route).
    */
   next(f, x, z) {
     let idx = this.cellOf(x, z);
-    if (idx < 0 || f.dist[idx] === Infinity) return null;
+    if (idx < 0) return null;
+    if (f.dist[idx] === Infinity) return this.escape(f, idx);
     const d0 = f.dist[idx];
     for (let step = 0; step < 2; step++) {
+      if (step && this.edges[idx]) break; // beside a static solid: one step at a time, so the heading never clips its corner
       const n = this.n, i = idx % n, j = (idx - i) / n;
       let best = idx, bd = f.dist[idx];
-      for (const [di, dj] of NEIGHBOURS) {
-        const ni = i + di, nj = j + dj;
+      for (let k = 0; k < 8; k++) {
+        if (this.edges[idx] & (1 << k)) continue;
+        const ni = i + NEIGHBOURS[k][0], nj = j + NEIGHBOURS[k][1];
         if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
         const nidx = nj * n + ni;
         if (f.dist[nidx] < bd) { bd = f.dist[nidx]; best = nidx; }

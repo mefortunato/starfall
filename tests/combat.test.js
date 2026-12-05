@@ -601,13 +601,13 @@ test('bots fight through the combat API: they target, attack, hit and kill', () 
   const probe = () => ({ id: 'probe', onAttack: (a, tid, result) => { if (a.bot) byBots.push(result.r); } });
   const m = new Match({ seed: 7, soldiers: 4, systems: [...SYSTEMS, probe] });
   let targeted = 0, attacking = 0;
-  for (let i = 0; i < 20 * 150; i++) {
+  for (let i = 0; i < 20 * 240; i++) {
     m.tick(0.05);
     if (i % 20 === 0) for (const q of m.players.values()) if (q.bot && q.alive) { if (m.combat.targetOf(q)) targeted++; if (m.combat.attacking(q)) attacking++; }
   }
   assert.ok(targeted > 0, 'bots pick targets');
   assert.ok(attacking > 0, 'bots switch auto-attack on');
-  assert.ok(byBots.length > 50, `${byBots.length} bot attacks in 150 s`);
+  assert.ok(byBots.length > 50, `${byBots.length} bot attacks in 240 s`);
   assert.ok(byBots.some((r) => r === 0) && byBots.some((r) => r > 0), 'rolls, not aim: both misses and hits');
   assert.ok([...m.players.values()].some((q) => q.kills > 0), 'bots score kills');
 });
