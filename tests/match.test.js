@@ -401,3 +401,19 @@ test('hook modifyShot pierce carries a shot through the first soldier hit', () =
   assert.deepEqual(plain, { front: true, back: false });
   assert.deepEqual(through, { front: true, back: true });
 });
+
+test('hook onHeal reports the hp a mender beam restored', () => {
+  const heals = [];
+  const { m, shooter, target, o } = duel({ onHeal(healer, to, amount) { heals.push([healer.id, to.id, amount]); } }, 5);
+  // The mender fires at a wounded team-1 soldier standing 5 m away.
+  const [healer, hurt] = [shooter, target];
+  hurt.team = healer.team;
+  hurt.hp = hurt.maxHp - 2;
+  healer.arsenal.items.push('mender'); healer.arsenal.ammo.mender = Infinity;
+  healer.arsenal.cur = 'mender';
+  assert.equal(m.fire(healer, o, [[1, 0, 0]]), true);
+  assert.equal(heals.length, 1);
+  assert.deepEqual(heals[0].slice(0, 2), [healer.id, hurt.id]);
+  assert.ok(Math.abs(heals[0][2] - 2) < 1e-9, 'the actual hp restored, not the nominal heal');
+  assert.equal(hurt.hp, hurt.maxHp);
+});

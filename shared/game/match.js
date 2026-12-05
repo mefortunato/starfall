@@ -468,8 +468,9 @@ export class Match {
     const hit = this.trace(o, d, w.range, -1, p.id, true);
     let to = null;
     if (hit.player && hit.player.team === p.team && hit.player.hp < hit.player.maxHp) {
-      const q = hit.player;
+      const q = hit.player, before = q.hp;
       q.hp = Math.min(q.maxHp, q.hp + w.heal / w.rate * boost * this.statsOf(p).heal);
+      this.hook('onHeal', p, q, q.hp - before);
       p.credits = Math.min(MATCH.maxCredits, p.credits + 0.6);
       to = hit.end;
     } else if (hit.structure && hit.structure.team === p.team) {
