@@ -10,7 +10,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
+import { clusterDecimate, BUDGET_TUNING } from './render-budget.js';
 
+const BOUNDS_MARGIN = 0.8; // m: how far a limb can swing outside the rest-pose bounding sphere
 const MODEL_SCALE = 1.08; // models are built at real-world size; nudge up for readability
 const cache = new Map();  // race id -> Promise<gltf | null>
 const loader = new GLTFLoader();
@@ -24,6 +26,19 @@ export function loadRaceModel(race) {
     }));
   }
   return cache.get(race);
+}
+
+// Clustered copies of a source geometry per grid resolution (shared by every clone of a race).
+const lodCache = new WeakMap();
+function lodGeometry(geo, res) {
+  let byRes = lodCache.get(geo);
+  if (!byRes) lodCache.set(geo, byRes = new Map());
+  let g = byRes.get(res);
+  if (!g) {
+    g = geo.groups?.length > 1 ? geo : clusterDecimate(geo, res);
+    byRes.set(res, g);
+  }
+  return g;
 }
 
 const Z = new THREE.Vector3(0, 0, 1);
@@ -70,11 +85,21 @@ export class HumanModel {
     this.scene.updateMatrixWorld(true);
 
     const bones = new Map();
+    this.parts = []; // skinned meshes, for level of detail
+    this.lod = 0;
     this.scene.traverse((o) => {
       if (o.isBone) bones.set(o.name.replace(/^mixamorig:?/, ''), o);
       if (o.isMesh) {
         o.castShadow = true;
-        o.frustumCulled = false; // skinned meshes move outside their bind-pose bounds
+        if (o.isSkinnedMesh) {
+          // Skinned meshes move outside their bind-pose bounds: cull against a fixed, generous sphere
+          // (computed once from the rest pose) instead of never culling.
+          o.skeleton.update();
+          o.computeBoundingSphere();
+          const sc = _v.setFromMatrixScale(o.matrixWorld).x || 1;
+          o.boundingSphere.radius += BOUNDS_MARGIN / sc;
+          this.parts.push({ mesh: o, geo0: o.geometry, small: o.geometry.index.count / 3 < BUDGET_TUNING.smallPartTris });
+        } else o.frustumCulled = false;
       }
     });
     const b = (n) => bones.get(n);
@@ -118,6 +143,24 @@ export class HumanModel {
     const parts = [0.4, 0.35, 0.25];
     this.spine.forEach((j, i) => j?.pose(p.lean * parts[i], i === 0 ? _q : null));
     this.head?.pose(-p.lean * 0.6 + p.headPitch);
+  }
+
+  /**
+   * Level of detail: 0 the original meshes, 1 and 2 vertex-clustered copies (res[level] = grid
+   * cells along the longest axis). Small parts (eyebrows, lashes) are dropped from tiers 1 and 2,
+   * and tier 2 casts no shadow.
+   */
+  setLod(level, res) {
+    if (level === this.lod && res === this.lodRes) return;
+    this.lod = level;
+    this.lodRes = res;
+    for (const p of this.parts) {
+      const m = p.mesh;
+      if (level === 0 || !res?.[level]) { m.geometry = p.geo0; m.visible = true; }
+      else if (p.small) m.visible = false;
+      else { m.geometry = lodGeometry(p.geo0, res[level]); m.visible = true; }
+      m.castShadow = level < 2;
+    }
   }
 
   dispose() {

@@ -22,6 +22,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { getRace } from '../../shared/races.js';
 import { HumanModel, loadRaceModel } from './humanmodel.js';
+import { getQuality } from './quality.js';
 
 // ------------------------------------------------------------------ Materials
 
@@ -701,6 +702,7 @@ export class Character {
 
   useModel(gltf) {
     this.model = new HumanModel(gltf);
+    if (this.lodTier) this.model.setLod(this.lodTier, getQuality().charLodRes);
     this.hgait = HUMAN_GAITS[this.race.id];
     this.pose = {
       legs: [{ hip: 0, knee: 0, ankle: 0 }, { hip: 0, knee: 0, ankle: 0 }],
@@ -713,6 +715,12 @@ export class Character {
     this.hbody.add(this.model.scene);
     this.height = this.model.height;
     if (this.label) this.label.position.y = this.height + 0.35;
+  }
+
+  /** Level of detail 0 (full) .. 2 (far), chosen each frame by RenderBudget. */
+  setLod(tier) {
+    this.lodTier = tier;
+    this.model?.setLod(tier, getQuality().charLodRes);
   }
 
   /** Drive the realistic model's skeleton. Same gait logic as the built-in rig. */

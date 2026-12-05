@@ -32,6 +32,26 @@ export const PRESETS = Object.freeze({
     ibl: false,              // V.3
     cascades: 1,             // V.3
     particles: 0.4,          // V.6: scale on particle counts, 0..1
+    // ---- render budget (V.2a): what is drawn, how detailed and how far
+    terrainNearSegments: 32, // quads per chunk edge for the chunks around the camera (terrainSegments elsewhere)
+    terrainNearRadius: 1,    // chunks around the camera that use terrainNearSegments
+    terrainDetail: 'flat',   // 'flat' (vertex colour) | 'blend' (slope/height blend) | 'full' (+ detail normal)
+    charLodDist: [10, 24],   // m: soldier model tier 0 -> 1 -> 2 (full, clustered, silhouette)
+    charLodMin: 1,           // best tier a soldier may use (1 = never the full 40k-triangle mesh)
+    charLodRes: [0, 72, 26], // vertex-clustering grid along the model's longest axis per tier (0 = original)
+    actorFullRange: 16,      // m: Vey closer than this get the animated model ...
+    actorFullMax: 4,         // ... at most this many (nearest first); the rest are batched impostors
+    actorFarRange: 180,      // m: Vey and nests beyond this are not drawn (soldier view)
+    actorFarCommander: 360,  // m: same in the commander's view
+    shadowExtent: 45,        // m: half-size of the sun's shadow box
+    contactShadows: 'blob',  // 'off' | 'blob': soft ground contact under soldiers and structures
+    // ---- lighting and tone (V.2a)
+    exposure: 1.0,           // renderer tone-mapping exposure
+    sunIntensity: 3.0,
+    hemiIntensity: 1.1,
+    rimIntensity: 0.0,       // cool rim from the sky side (a second light; 0 = off)
+    fogDensity: 1.0,         // multiplier on the aerial-perspective haze (1 = art direction)
+    bloomThreshold: 1.1,     // HDR luminance above which things bloom (white stone stays below)
   }),
   medium: Object.freeze({
     name: 'medium',
@@ -50,6 +70,24 @@ export const PRESETS = Object.freeze({
     ibl: true,
     cascades: 2,
     particles: 0.7,
+    terrainNearSegments: 64,
+    terrainNearRadius: 1,
+    terrainDetail: 'blend',
+    charLodDist: [14, 34],
+    charLodMin: 0,
+    charLodRes: [0, 90, 30],
+    actorFullRange: 30,
+    actorFullMax: 10,
+    actorFarRange: 330,
+    actorFarCommander: 700,
+    shadowExtent: 55,
+    contactShadows: 'blob',
+    exposure: 1.0,
+    sunIntensity: 3.0,
+    hemiIntensity: 1.1,
+    rimIntensity: 0.5,
+    fogDensity: 1.0,
+    bloomThreshold: 1.1,
   }),
   high: Object.freeze({
     name: 'high',
@@ -68,8 +106,28 @@ export const PRESETS = Object.freeze({
     ibl: true,
     cascades: 3,
     particles: 1,
+    terrainNearSegments: 64,
+    terrainNearRadius: 2,
+    terrainDetail: 'full',
+    charLodDist: [20, 46],
+    charLodMin: 0,
+    charLodRes: [0, 110, 36],
+    actorFullRange: 44,
+    actorFullMax: 18,
+    actorFarRange: 420,
+    actorFarCommander: 800,
+    shadowExtent: 70,
+    contactShadows: 'off',   // cascaded shadows carry the contact on High
+    exposure: 1.0,
+    sunIntensity: 3.0,
+    hemiIntensity: 1.1,
+    rimIntensity: 0.8,
+    fogDensity: 1.0,
+    bloomThreshold: 1.1,
   }),
 });
+
+for (const p of Object.values(PRESETS)) for (const v of Object.values(p)) if (Array.isArray(v)) Object.freeze(v);
 
 export const QUALITY_NAMES = Object.freeze(['low', 'medium', 'high']);
 
@@ -321,7 +379,7 @@ function drawOverlay(now) {
   overlayT = now;
   const s = frameStats();
   const q = getQuality();
-  const info = boundRenderer?.info?.render;
+  const info = boundRenderer?.info?.lastFrame ? { calls: boundRenderer.info.lastFrame.calls, triangles: boundRenderer.info.lastFrame.triangles } : boundRenderer?.info?.render;
   const lines = [
     `${s.fps.toFixed(0).padStart(3)} fps  ${s.ms.toFixed(1)} ms  (worst ${s.worst.toFixed(1)})`,
     `${q.label}${needsReload() ? ' (reload for AA)' : ''} · ${(boundRenderer?.getPixelRatio?.() ?? 1).toFixed(2)}x`,

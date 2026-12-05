@@ -22,6 +22,7 @@ import { gunModel } from './viewmodel.js';
 import { sfx, setListener } from './sfx.js';
 import { CLIENT_SYSTEMS } from './systems/index.js';
 import { createPost } from './post.js';
+import { RenderBudget } from './render-budget.js';
 import { Controls } from './controls.js';
 import { Targeting } from './targeting.js';
 import { ActionBar } from './actionbar.js';
@@ -52,6 +53,7 @@ export class Game {
     this.camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.08, 3000);
     this.scene.add(this.camera);
     this.post = createPost(this);
+    this.budget = new RenderBudget(this); // per-frame level of detail and renderer counts (render-budget.js)
     this.scene.add(new THREE.HemisphereLight('#b49cf0', '#8a4a30', 1.7));
     this.sun = new THREE.DirectionalLight('#ffd2a8', 3.2);
     this.sun.castShadow = true;
@@ -591,6 +593,7 @@ export class Game {
     this.pperksPanel.frame();
     this.hudT -= dt;
     if (this.hudT <= 0) { this.hudT = 0.12; this.hud.update(); }
+    this.budget.update(dt, cam);
     this.post.render(cam);
   }
 

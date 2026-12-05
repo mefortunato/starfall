@@ -152,7 +152,11 @@ $('login-form').onsubmit = (e) => { e.preventDefault(); playSolo(); };
 window.addEventListener('resize', () => renderer.setSize(window.innerWidth, window.innerHeight));
 
 // For poking at a running match from the browser console.
-window.starfall = { get game() { return game; } };
+window.starfall = {
+  get game() { return game; },
+  /** What the renderer drew last frame (calls, triangles, ...), for budget checks: starfall.renderStats(). */
+  renderStats() { return game?.budget?.stats() ?? null; },
+};
 
 // ?solo or ?online jumps straight in (handy for testing).
 const q = new URLSearchParams(location.search);
