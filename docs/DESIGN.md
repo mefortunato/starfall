@@ -307,7 +307,7 @@ Aliens attack whichever team is nearest. They use the existing flow-field naviga
 
 ### 7.2 Nests
 
-- 6 nests, in mirrored pairs like the flux wells: 2 close to each base (weak), 2 on the flanks (medium) and the
+- 7 nest sites, in mirrored pairs like the flux wells: 2 close to each base (weak), 2 on the flanks (medium) and the
   centre lair (Hive Tyrant). Each Control Field also starts with a nest on it (§8.1).
 - A nest is a Broodmother plus a pack. Killing the Broodmother clears the nest; it **regrows after 3 minutes**,
   stronger at the current threat level.
