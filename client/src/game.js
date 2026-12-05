@@ -20,6 +20,7 @@ import { Hud } from './hud.js';
 import { gunModel } from './viewmodel.js';
 import { sfx, setListener } from './sfx.js';
 import { CLIENT_SYSTEMS } from './systems/index.js';
+import { createPost } from './post.js';
 
 const INTERP_DELAY = 110; // ms: other soldiers are drawn slightly in the past, between two snapshots
 
@@ -42,6 +43,7 @@ export class Game {
     this.scene.fog = new THREE.Fog(HORIZON, 140, 420);
     this.camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.08, 3000);
     this.scene.add(this.camera);
+    this.post = createPost(this);
     this.scene.add(new THREE.HemisphereLight('#b49cf0', '#8a4a30', 1.7));
     this.sun = new THREE.DirectionalLight('#ffd2a8', 3.2);
     this.sun.castShadow = true;
@@ -458,6 +460,7 @@ export class Game {
       this.camera.aspect = innerWidth / innerHeight;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(innerWidth, innerHeight);
+      this.post.resize(innerWidth, innerHeight);
     });
   }
 
@@ -534,7 +537,7 @@ export class Game {
     for (const sys of this.systems) sys.frame?.(dt);
     this.hudT -= dt;
     if (this.hudT <= 0) { this.hudT = 0.12; this.hud.update(); }
-    this.renderer.render(this.scene, cam);
+    this.post.render(cam);
   }
 
   updateBodies(dt, now) {
@@ -592,6 +595,7 @@ export class Game {
     for (const u of this.unbind || []) u();
     this.net.close();
     this.hud.dispose();
+    this.post.dispose();
     for (const sys of this.systems || []) sys.dispose?.();
     document.exitPointerLock?.();
     for (const id of [...this.bodies.keys()]) this.removeBody(id);
