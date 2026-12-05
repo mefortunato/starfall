@@ -9,6 +9,8 @@ import {
 } from '../../shared/game/arsenal.js';
 import { moveBody, raceBody } from '../../shared/game/physics.js';
 import { NEUTRAL_STATS } from '../../shared/game/stats.js';
+import { weaponFx, shotPlan, prepareShot, afterShot } from '../../shared/game/systems/weapon-mods.js';
+import { WEAPON_MODS } from '../../shared/game/weapon-mods-data.js';
 import { ViewModel } from './viewmodel.js';
 import { sfx } from './sfx.js';
 
@@ -39,6 +41,19 @@ export class Soldier {
 
   /** The local player's stats, as the match last sent them (client/src/systems/stats.js). */
   get stats() { return this.g.stats || NEUTRAL_STATS; }
+
+  /**
+   * Item effects for the weapon in hand (weapon mods, steady spread, no sprint), computed from the
+   * inventory the match last sent (client/src/systems/inventory.js), cached until it changes.
+   */
+  get fx() {
+    const inv = this.g.systems?.find((s) => s.id === 'inventory')?.state?.inv, cur = this.arsenal?.cur;
+    if (this._fx?.inv !== inv || this._fx?.cur !== cur) {
+      const items = inv?.eq ? Object.values(inv.eq).flat().filter(Boolean) : [];
+      this._fx = { inv, cur, fx: weaponFx(items, cur) };
+    }
+    return this._fx.fx;
+  }
 
   spawn(pos, yaw, items) {
     this.pos.fromArray(pos);
@@ -113,7 +128,7 @@ export class Soldier {
     }
     const l = Math.hypot(wx, wz);
     if (l > 0) { wx /= l; wz /= l; }
-    const sprint = !typing && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && !g.mouse.left;
+    const sprint = !typing && (keys.has('ShiftLeft') || keys.has('ShiftRight')) && !g.mouse.left && !this.fx.noSprint;
     const jump = !typing && keys.has('Space');
     const stats = this.stats;
     this.speed = moveBody(this, wx, wz, sprint, jump, dt, g.race, g.terrain, g.colliders, this.body, g.map.radius, stats);
@@ -141,14 +156,17 @@ export class Soldier {
       if (a.ammo[a.cur] <= 0 && !a.reloading && WEAPONS[a.cur].mag) this.reload();
       return;
     }
-    const id = a.cur, w = WEAPONS[id];
+    const id = a.cur, w = WEAPONS[id], fx = this.fx;
+    prepareShot(a, fx, now); // burst cadence and overcharge, as the match computes them
     consume(a, now);
+    afterShot(a, fx);
     this.firedThisPress = true;
     const eye = this.eye(new THREE.Vector3());
     const dir = this.aimDir(eye);
     let spread = (g.race.id === 'terran' ? 0.75 : 1) * this.stats.spread;
     if (!this.onGround) spread *= 2; else if (this.speed > 9) spread *= 1.8; else if (this.speed > 1) spread *= 1.3;
-    const dirs = shotDirections(id, [dir.x, dir.y, dir.z], Math.random, spread);
+    const plan = shotPlan(fx, id, this.onGround && this.speed < WEAPON_MODS.stillSpeed); // slug, pellets, steady spread
+    const dirs = shotDirections(id, [dir.x, dir.y, dir.z], Math.random, spread * plan.spreadMul, plan.pellets);
     const o = [+eye.x.toFixed(3), +eye.y.toFixed(3), +eye.z.toFixed(3)];
     g.net.send({ t: 'fire', w: id, o, d: dirs.map((d) => d.map((v) => +v.toFixed(4))) });
 
@@ -159,7 +177,7 @@ export class Soldier {
       sfx.mend();
     } else if (!w.projectile) {
       for (const d of dirs) {
-        const hit = g.trace(o, d, w.range);
+        const hit = g.trace(o, d, plan.range);
         g.effects.tracer(muzzle.toArray(), hit.end, id);
       }
       g.effects.muzzle(muzzle.toArray(), id);

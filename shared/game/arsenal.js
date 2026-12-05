@@ -40,6 +40,7 @@ export function selectWeapon(a, id) {
   if (!a.items.includes(id) || a.cur === id) return false;
   a.cur = id;
   a.reloading = null; // switching cancels a reload
+  a.burstLeft = 0;
   a.nextFire = Math.max(a.nextFire, 0);
   return true;
 }
@@ -53,10 +54,21 @@ export function canFire(a, now, slack = 0) {
   return a.ammo[id] > 0;
 }
 
-/** Spends one shot of the current weapon. Starts a reload when the magazine runs dry. */
+/**
+ * Spends one shot of the current weapon. Starts a reload when the magazine runs dry.
+ * a.fireMode (set by a system, e.g. weapon mods; same on client and server) may be
+ * { burst, pause, reset }: after every `burst` rounds the weapon waits `pause` more seconds;
+ * a gap longer than `reset` starts a fresh burst.
+ */
 export function consume(a, now) {
   const id = a.cur, w = WEAPONS[id];
   a.nextFire = now + 1 / (w.rate * (a.stats?.fireRate ?? 1));
+  const fm = a.fireMode;
+  if (fm?.burst) {
+    if (!(a.burstLeft > 0) || now - (a.lastShot ?? -99) > (fm.reset ?? 0.5)) a.burstLeft = fm.burst;
+    if (--a.burstLeft <= 0) a.nextFire += fm.pause ?? 0;
+  }
+  a.lastShot = now;
   if (Number.isFinite(a.ammo[id])) a.ammo[id]--;
   if (a.ammo[id] <= 0 && w.mag) startReload(a, now);
 }
@@ -79,11 +91,12 @@ export function update(a, now) {
 
 /**
  * Directions of the shots for one trigger pull: one for most weapons, several pellets for a
- * scattergun. rnd: () => [0, 1). spreadMul scales the cone (race perks, bots' aim).
+ * scattergun. rnd: () => [0, 1). spreadMul scales the cone (race perks, bots' aim). pellets
+ * overrides the weapon's pellet count (weapon mods).
  */
-export function shotDirections(id, dir, rnd, spreadMul = 1) {
+export function shotDirections(id, dir, rnd, spreadMul = 1, pellets = null) {
   const w = WEAPONS[id];
-  const n = w.pellets || 1, spread = (w.spread || 0) * spreadMul;
+  const n = pellets ?? (w.pellets || 1), spread = (w.spread || 0) * spreadMul;
   const out = [];
   // An orthonormal basis around dir.
   const [dx, dy, dz] = dir;

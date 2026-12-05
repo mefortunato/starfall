@@ -429,6 +429,9 @@ export class Match {
   fire(p, o, dirs, slack = 0) {
     const a = p.arsenal, id = a.cur, w = WEAPONS[id];
     if (!canFire(a, this.time, slack)) return false;
+    // Systems reshape the shot before it spends ammo (burst cadence, pellets, damage, pierce).
+    const shot = this.reduce('modifyShot', { dirs, dmg: w.dmg, range: w.range, headshot: w.headshot ?? 1, pierce: 0 }, p, id);
+    dirs = shot.dirs;
     consume(a, this.time);
     this.hook('onFire', p, id);
     if (w.beam) { this.mend(p, o, dirs[0]); return true; }
@@ -440,18 +443,20 @@ export class Match {
       return true;
     }
     const ends = [];
+    const resolve = (hit) => {
+      if (hit.player) this.damagePlayer(hit.player, shot.dmg * (hit.head ? shot.headshot : 1), p, id);
+      else if (hit.structure && hit.structure.team !== p.team) this.damageStructure(hit.structure, shot.dmg * w.structMul, p);
+      else if (hit.entity && hit.entity.team !== p.team) this.damageEntity(hit.entity, hit.entity.structure ? shot.dmg * w.structMul : shot.dmg, p, id);
+    };
     for (const d of dirs) {
-      const hit = this.trace(o, d, w.range, p.team, null);
-      ends.push(hit.end);
-      if (hit.player) {
-        let dmg = w.dmg;
-        if (w.headshot && hit.head) dmg *= w.headshot;
-        this.damagePlayer(hit.player, dmg, p, id);
-      } else if (hit.structure && hit.structure.team !== p.team) {
-        this.damageStructure(hit.structure, w.dmg * w.structMul, p);
-      } else if (hit.entity && hit.entity.team !== p.team) {
-        this.damageEntity(hit.entity, hit.entity.structure ? w.dmg * w.structMul : w.dmg, p, id);
+      let hit = this.trace(o, d, shot.range, p.team, null);
+      resolve(hit);
+      // A piercing shot carries on past the first soldier it hit.
+      if (hit.player && shot.pierce > 0) {
+        hit = this.trace(o, d, shot.range, p.team, hit.player.id);
+        resolve(hit);
       }
+      ends.push(hit.end);
     }
     this.broadcast({ t: 'shot', id: p.id, w: id, o: o.map(r2), e: ends.map((e) => e.map(r2)) }, (q) => q.id !== p.id);
     return true;
@@ -463,8 +468,9 @@ export class Match {
     const hit = this.trace(o, d, w.range, -1, p.id, true);
     let to = null;
     if (hit.player && hit.player.team === p.team && hit.player.hp < hit.player.maxHp) {
-      const q = hit.player;
+      const q = hit.player, before = q.hp;
       q.hp = Math.min(q.maxHp, q.hp + w.heal / w.rate * boost * this.statsOf(p).heal);
+      this.hook('onHeal', p, q, q.hp - before);
       p.credits = Math.min(MATCH.maxCredits, p.credits + 0.6);
       to = hit.end;
     } else if (hit.structure && hit.structure.team === p.team) {
@@ -614,18 +620,26 @@ export class Match {
 
   updateProjectiles(dt) {
     for (const pr of this.projectiles.values()) {
+      if (pr.stuck) {
+        // A system froze it (sticky grenade): it only waits for its fuse; the system may move pr.pos.
+        if (this.time - pr.born >= pr.fuse) this.explode(pr, [...pr.pos]);
+        continue;
+      }
       const a = [...pr.pos];
       const ground = stepProjectile(pr, dt, (x, z) => this.terrain.heightAt(x, z));
       const b = pr.pos;
       const seg = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
       const len = Math.hypot(...seg);
-      let hitAt = null;
+      let hitAt = null, hit = null;
       if (len > 1e-6) {
         const d = seg.map((v) => v / len);
-        const hit = this.trace(a, d, len, pr.team, pr.owner);
-        if (hit.player || hit.structure || hit.entity) hitAt = hit.end;
+        hit = this.trace(a, d, len, pr.team, pr.owner);
+        if (hit.player || hit.structure || hit.entity) hitAt = hit.end; else hit = null;
       }
-      if (!hitAt && ground && pr.kind !== 'grenade') hitAt = [b[0], this.terrain.heightAt(b[0], b[2]) + 0.1, b[2]];
+      // Impact (soldier, structure, entity or ground, also where a grenade would bounce): a system may absorb it.
+      const point = hitAt ?? (ground ? [b[0], this.terrain.heightAt(b[0], b[2]) + 0.1, b[2]] : null);
+      if (point && this.reduce('projectileImpact', false, pr, point, hit)) continue;
+      if (!hitAt && ground && pr.kind !== 'grenade') hitAt = point;
       if (!hitAt && this.time - pr.born >= pr.fuse) hitAt = [...b];
       if (hitAt) this.explode(pr, hitAt);
     }
@@ -634,12 +648,14 @@ export class Match {
   explode(pr, at) {
     this.projectiles.delete(pr.id);
     this.broadcast({ t: 'boom', id: pr.id, kind: pr.kind, pos: at.map(r2) });
+    const owner = this.players.get(pr.owner) || null;
     this.blast(at, PROJECTILES[pr.kind], {
       team: pr.team,
-      owner: this.players.get(pr.owner) || null,
+      owner,
       source: pr.source ? this.structures.get(pr.source) || null : null,
       weapon: pr.kind === 'shell' ? null : pr.kind === 'grenade' ? 'grenade' : 'launcher',
     });
+    this.hook('onExplode', pr, at, owner);
   }
 
   /**
@@ -953,7 +969,7 @@ export class Match {
       updateArsenal(p.arsenal, this.time);
       if (p.bot) {
         p.bot.update(dt);
-        const speed = moveBody(p, p.bot.wish.x, p.bot.wish.z, p.bot.sprint, p.bot.jump, dt, race, this.terrain, this.colliders, raceBody(race), this.map.radius, stats);
+        const speed = moveBody(p, p.bot.wish.x, p.bot.wish.z, p.bot.sprint && this.reduce('canSprint', true, p), p.bot.jump, dt, race, this.terrain, this.colliders, raceBody(race), this.map.radius, stats);
         p.anim = !p.onGround ? ANIM.AIR : speed > 9 ? ANIM.RUN : speed > 0.5 ? ANIM.WALK : ANIM.IDLE;
       }
       // Anyone who falls into a hole in the world (shouldn't happen) is put back on the ground.

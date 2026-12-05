@@ -8,6 +8,8 @@ import { generateMap } from '../shared/game/map.js';
 import { canPlace } from '../shared/game/rules.js';
 import { MATCH, STRUCTURES } from '../shared/game/data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
+import { WALK_SPEED } from '../shared/constants.js';
+import { getRace } from '../shared/races.js';
 
 const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) m.tick(0.05); };
 
@@ -109,8 +111,8 @@ test('match settings default and merge', () => {
 // ---- reduce hooks for economy, structures and powers (used by commander modules)
 
 // A match whose team 0 is led by a person (so its AI commander spends nothing), with a probe system.
-function hookMatch(probe, seed = 5) {
-  const m = new Match({ seed, soldiers: 1, systems: [() => ({ id: 'probe', ...probe })] });
+function hookMatch(probe, seed = 5, soldiers = 1) {
+  const m = new Match({ seed, soldiers, systems: [() => ({ id: 'probe', ...probe })] });
   const c = m.addClient(() => {});
   m.message(c, { t: 'join', name: 'Cmd', team: 0, role: 'commander' });
   return { m, c };
@@ -350,4 +352,114 @@ test('blast credits kills to its owner and weapon', () => {
   assert.equal(me.kills, 1);
   assert.equal(dies[0].by, me.id);
   assert.equal(dies[0].w, 'mine');
+});
+
+// ---- shot, heal and projectile hooks (weapon mods)
+
+/** Two soldiers on opposite teams, `gap` m apart along +x, the shooter team 1 facing the target. */
+function duel(probe, gap = 10, soldiers = 1) {
+  const { m } = hookMatch(probe, 5, soldiers);
+  const [shooter, target] = [1, 0].map((team) => [...m.players.values()].find((p) => p.team === team && p.role === 'soldier'));
+  for (const q of [shooter, target]) { m.spawn(q); q.spawnedAt = -99; q.bot = null; } // stand still
+  // A flat stretch of ground along +x (inside the map, away from structures).
+  const flat = (x0, z0) => [0, 4, 8, 12, 16, 20].every((d) => Math.abs(m.terrain.heightAt(x0 + d, z0) - m.terrain.heightAt(x0, z0)) < 0.15);
+  let x0 = 0, z0 = 0;
+  search: for (let z = -150; z <= 150; z += 10) for (let x = -150; x <= 150; x += 10) if (flat(x, z)) { x0 = x; z0 = z; break search; }
+  const y = m.terrain.heightAt(x0, z0) + 0.2;
+  shooter.pos.x = x0; shooter.pos.z = z0; shooter.pos.y = y;
+  target.pos.x = x0 + gap; target.pos.z = z0; target.pos.y = y;
+  const o = [x0, y + 1.2, z0];
+  return { m, shooter, target, o };
+}
+
+test('hook modifyShot reshapes damage, pellets and range, and runs before ammo is spent', () => {
+  const seen = [];
+  const { m, shooter, target, o } = duel({
+    modifyShot(shot, p, w) { seen.push([w, shooter.arsenal.ammo[w], shot.dmg, shot.dirs.length]); return { ...shot, dmg: shot.dmg * 2, headshot: 1 }; },
+  });
+  shooter.arsenal.cur = 'pistol';
+  target.hp = target.maxHp = 100;
+  assert.equal(m.fire(shooter, o, [[1, 0, 0]]), true);
+  assert.deepEqual(seen, [['pistol', 12, 17, 1]], 'sees the data values and the magazine before the shot');
+  assert.equal(target.hp, 100 - 34);
+  // Range cut: out of reach, no damage.
+  const far = duel({ modifyShot: (s) => ({ ...s, range: 3 }) });
+  far.shooter.arsenal.cur = 'pistol';
+  far.m.fire(far.shooter, far.o, [[1, 0, 0]]);
+  assert.equal(far.target.hp, far.target.maxHp);
+});
+
+test('hook modifyShot pierce carries a shot through the first soldier hit', () => {
+  const run1 = (pierce) => {
+    const { m, shooter, target, o } = duel({ modifyShot: (s) => ({ ...s, pierce }) }, 6, 2);
+    const back = [...m.players.values()].find((p) => p.team === 0 && p !== target && p.role === 'soldier');
+    m.spawn(back); back.spawnedAt = -99;
+    back.pos.x = target.pos.x + 8; back.pos.z = target.pos.z; back.pos.y = target.pos.y;
+    shooter.arsenal.cur = 'pistol';
+    m.fire(shooter, o, [[1, 0, 0]]);
+    return { front: target.hp < target.maxHp, back: back.hp < back.maxHp };
+  };
+  const plain = run1(0), through = run1(1);
+  assert.deepEqual(plain, { front: true, back: false });
+  assert.deepEqual(through, { front: true, back: true });
+});
+
+test('hook onHeal reports the hp a mender beam restored', () => {
+  const heals = [];
+  const { m, shooter, target, o } = duel({ onHeal(healer, to, amount) { heals.push([healer.id, to.id, amount]); } }, 5);
+  // The mender fires at a wounded team-1 soldier standing 5 m away.
+  const [healer, hurt] = [shooter, target];
+  hurt.team = healer.team;
+  hurt.hp = hurt.maxHp - 2;
+  healer.arsenal.items.push('mender'); healer.arsenal.ammo.mender = Infinity;
+  healer.arsenal.cur = 'mender';
+  assert.equal(m.fire(healer, o, [[1, 0, 0]]), true);
+  assert.equal(heals.length, 1);
+  assert.deepEqual(heals[0].slice(0, 2), [healer.id, hurt.id]);
+  assert.ok(Math.abs(heals[0][2] - 2) < 1e-9, 'the actual hp restored, not the nominal heal');
+  assert.equal(hurt.hp, hurt.maxHp);
+});
+
+test('hooks projectileImpact and onExplode: a system can absorb an impact, freeze a projectile, and see it explode', () => {
+  const calls = [];
+  let absorb = true;
+  const { m, shooter, target } = duel({
+    projectileImpact(taken, pr, at, hit) { calls.push(['impact', pr.kind, !!hit?.player]); if (absorb) { pr.stuck = true; pr.vel = [0, 0, 0]; return true; } return taken; },
+    onExplode(pr, at, owner) { calls.push(['explode', pr.kind, owner?.id]); },
+  }, 8);
+  target.hp = target.maxHp = 500;
+  // A grenade thrown straight at the target hits it: absorbed, it stays, then blows on its fuse.
+  const o = [shooter.pos.x + 1, target.pos.y + 1.6, shooter.pos.z];
+  m.launch('grenade', [...o], [24, 3, 0], shooter.team, shooter.id, null);
+  for (let i = 0; i < 8; i++) m.tick(0.05);
+  assert.deepEqual(calls[0], ['impact', 'grenade', true]);
+  const pr = [...m.projectiles.values()][0];
+  assert.ok(pr?.stuck, 'frozen where it landed');
+  const at = [...pr.pos];
+  for (let i = 0; i < 10; i++) m.tick(0.05);
+  assert.deepEqual(pr.pos, at, 'a stuck projectile does not move');
+  assert.equal(target.hp, 500);
+  for (let i = 0; i < 40; i++) m.tick(0.05);
+  assert.equal(m.projectiles.size, 0);
+  assert.ok(target.hp < 500, 'the fuse blast hurts');
+  assert.deepEqual(calls.at(-1), ['explode', 'grenade', shooter.id]);
+  // Not absorbed: normal behaviour (rocket explodes on impact, hook still sees the explosion).
+  absorb = false; calls.length = 0;
+  m.launch('rocket', [...o], [55, 0, 0], shooter.team, shooter.id, null);
+  for (let i = 0; i < 6; i++) m.tick(0.05);
+  assert.deepEqual(calls.map((c) => c[0]), ['impact', 'explode']);
+});
+
+test('hook canSprint stops bots from sprinting', () => {
+  const fastest = (allow) => {
+    const m = new Match({ seed: 5, soldiers: 2, systems: [() => ({ id: 'probe', canSprint: () => allow })] });
+    let top = 0;
+    for (let i = 0; i < 20 * 60; i++) {
+      m.tick(0.05);
+      for (const p of m.players.values()) if (p.bot && p.alive) top = Math.max(top, Math.hypot(p.vel.x, p.vel.z) / getRace(p.race).speed);
+    }
+    return top;
+  };
+  assert.ok(fastest(true) > WALK_SPEED * 1.2, 'bots sprint by default');
+  assert.ok(fastest(false) <= WALK_SPEED * 1.02, 'and walk when a system says no');
 });

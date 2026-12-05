@@ -12,6 +12,19 @@
 //       onKill(victim, killer, weapon, structure) {}, // a soldier died (not on silent removals)
 //       onStructureDestroyed(s, by) {},
 //       onFire(p, weapon) {},                 // a soldier (bot or person) fired a shot, beam or throw
+//       modifyShot(shot, p, weapon) { return shot; }, // before a shot spends ammo, in Match.fire. shot =
+//                                             // { dirs (pellet directions), dmg, range, headshot (damage
+//                                             // multiplier on a head hit), pierce (soldiers it passes
+//                                             // through, 0 or 1) }; return the new shot. May set
+//                                             // p.arsenal.fireMode (see arsenal.js consume).
+//       onHeal(healer, target, amount) {},    // a Nano Mender beam restored `amount` hp to soldier target
+//       projectileImpact(taken, pr, at, hit) { return taken; }, // a projectile touched a soldier,
+//                                             // structure, entity or the ground (hit = the trace result,
+//                                             // null for ground). Return true to absorb it: no explosion
+//                                             // (a grenade does not bounce either). Setting pr.stuck = true
+//                                             // freezes it until its fuse; the system may move pr.pos.
+//       onExplode(pr, at, owner) {},          // a projectile exploded at `at`; owner = soldier or null
+//       canSprint(ok, p) { return ok; },      // bots only (people sprint in their own client): false = walk
 //       onFinish(over) {},                    // the match ended; over = { winner, time, stats }
 //       modifyPlayerDamage(dmg, victim, attacker, weapon, structure) { return dmg; },
 //       modifyStructureDamage(dmg, s, attacker) { return dmg; },
@@ -58,5 +71,6 @@ import abilities from './abilities.js';
 import overtime from './overtime.js';
 import loot from './loot.js';
 import modules from './modules.js';
+import weaponMods from './weapon-mods.js';
 
-export const SYSTEMS = [inventory, abilities, loot, modules, overtime];
+export const SYSTEMS = [inventory, abilities, weaponMods, loot, modules, overtime];
