@@ -9,6 +9,8 @@ import { STRUCTURES, POWERS } from '../shared/game/data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import modules from '../shared/game/systems/modules.js';
 import { MODULE_RULES } from '../shared/game/modules-data.js';
+import { COMBAT } from '../shared/game/combat-data.js';
+COMBAT.turretPlayerDamage = 1; // these tests assert raw turret damage
 
 const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) m.tick(0.05); };
 const close = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-6, `${msg ?? ''} expected ${b}, got ${a}`);
@@ -72,7 +74,7 @@ test('Long Watch: turret range +20%, turret cost +15%', () => {
   assert.equal(m.structureCost(1, 'sentry'), 90);
   // Tier strength scales the upside, not the penalty.
   const t5 = setup({ equip: { Cmd: [mod('longwatch', 5)] } }).m;
-  close(t5.turretRange(place(t5, 'sentry')), 40 * (1 + 0.2 * 1.6));
+  close(t5.turretRange(place(t5, 'sentry')), 40 * (1 + 0.2 * 1.48));
   assert.equal(t5.structureCost(0, 'sentry'), Math.round(90 * 1.15));
 });
 

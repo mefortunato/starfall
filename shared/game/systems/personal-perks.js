@@ -62,6 +62,7 @@ export default function personalPerks(match) {
     if (perk.rank !== owned + 1) return -Infinity;
     let s = S.base + S.sameLine * owned - S.rankDrop * perk.rank;
     if (S.weaponLine[p.arsenal?.cur] === perk.line) s += S.weapon;
+    if (S.styleLine[p.bot?.style] === perk.line) s += S.style;
     if (perk.action) s += 0.5;
     return s;
   }

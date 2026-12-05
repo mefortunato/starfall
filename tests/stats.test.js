@@ -10,7 +10,8 @@ import { makeArsenal, consume, startReload, update, canFire, magSize, setArsenal
 import { moveBody } from '../shared/game/physics.js';
 import { Colliders } from '../shared/collision.js';
 import { WEAPONS, MATCH } from '../shared/game/data.js';
-import { WEAPON_COMBAT } from '../shared/game/combat-data.js';
+import { COMBAT, WEAPON_COMBAT } from '../shared/game/combat-data.js';
+COMBAT.pvpDamage = 1; // these tests assert raw damage numbers
 import { getRace } from '../shared/races.js';
 
 const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) m.tick(0.05); };

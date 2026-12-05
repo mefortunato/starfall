@@ -15,6 +15,7 @@ export default function escalation(match) {
   let next = step;
   let nextRaid = Infinity;
   let surgeAt = null;
+  let lastRaided = null, streak = 0; // raid spreading: see ESCALATION.raidStreakMax
   match.threat = 1;
 
   const structCount = (t) => { let n = 0; for (const s of match.structures.values()) if (s.team === t) n++; return n; };
@@ -46,7 +47,10 @@ export default function escalation(match) {
   }
 
   function raid() {
-    const team = leader();
+    let team = leader();
+    if (team === lastRaided && streak >= E.raidStreakMax) team = 1 - team;
+    streak = team === lastRaided ? streak + 1 : 1;
+    lastRaided = team;
     const goal = target(team);
     const R = match.map.radius - E.raidMargin;
     // Edge point on the side the target lies toward, jittered a little.

@@ -17,14 +17,14 @@
 /** Tier table (DESIGN §3.2). strength scales a base item's upside; rating counts toward the gear budget. */
 export const TIER_TABLE = [
   { tier: 1, name: 'Standard', traitSlots: 1, strength: 1.0, rating: 1 },
-  { tier: 2, name: 'Refined', traitSlots: 1, strength: 1.15, rating: 2 },
-  { tier: 3, name: 'Superior', traitSlots: 2, strength: 1.3, rating: 4 },
-  { tier: 4, name: 'Prototype', traitSlots: 2, strength: 1.45, rating: 6 },
-  { tier: 5, name: 'Relic', traitSlots: 3, strength: 1.6, rating: 9 },
+  { tier: 2, name: 'Refined', traitSlots: 1, strength: 1.12, rating: 2 },
+  { tier: 3, name: 'Superior', traitSlots: 2, strength: 1.24, rating: 4 },
+  { tier: 4, name: 'Prototype', traitSlots: 2, strength: 1.36, rating: 6 },
+  { tier: 5, name: 'Relic', traitSlots: 3, strength: 1.48, rating: 9 },
 ];
 
 /** Multiplier on trait values by tier (index tier - 1): "roll ranges grow with tier". */
-export const TRAIT_TIER_SCALE = [1.0, 1.1, 1.2, 1.3, 1.4];
+export const TRAIT_TIER_SCALE = [1.0, 1.08, 1.16, 1.24, 1.32];
 
 /** Soldier equipment slots and their counts (DESIGN §3.3). */
 export const SOLDIER_SLOTS = { armor: 1, implant: 2, mod: 2, program: 1, utility: 1 };

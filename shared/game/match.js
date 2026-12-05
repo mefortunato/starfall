@@ -23,6 +23,7 @@ import {
   makeArsenal, startReload, selectWeapon, stepProjectile, update as updateArsenal, setArsenalStats,
 } from './arsenal.js';
 import { createCombat } from './combat.js';
+import { COMBAT } from './combat-data.js';
 import { baseStats, sameStats } from './stats.js';
 import { moveBody, raceBody } from './physics.js';
 import { Bot, BOT_NAMES } from './bots.js';
@@ -471,7 +472,8 @@ export class Match {
   damagePlayer(v, dmg, attacker, weapon, structure = null) {
     if (!v.alive || this.over) return 0;
     if (this.time - (v.spawnedAt || 0) < 1.5) dmg *= 0.25; // brief spawn protection
-    if (attacker && attacker !== v) dmg *= this.statsOf(attacker).dmgPlayers;
+    if (attacker && attacker !== v) dmg *= this.statsOf(attacker).dmgPlayers * (attacker.arsenal ? COMBAT.pvpDamage : 1);
+    if (structure?.type && STRUCTURES[structure.type]?.turret) dmg *= COMBAT.turretPlayerDamage;
     dmg *= this.statsOf(v).dmgTaken;
     dmg = this.reduce('modifyPlayerDamage', dmg, v, attacker, weapon, structure);
     v.hp -= dmg;

@@ -8,6 +8,8 @@ import { MATCH, STRUCTURES } from '../shared/game/data.js';
 import { makeItem, abilityParams } from '../shared/game/items.js';
 import { canPlace } from '../shared/game/rules.js';
 import { ABILITIES } from '../shared/game/abilities-data.js';
+import { COMBAT } from '../shared/game/combat-data.js';
+COMBAT.pvpDamage = 1; // these tests assert raw damage numbers; the soldier-vs-soldier scale is tested in combat.test.js
 
 const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) m.tick(0.05); };
 const last = (got, t) => got.filter((g) => g.t === t).at(-1);

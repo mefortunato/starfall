@@ -7,7 +7,8 @@ import { Match } from '../shared/game/match.js';
 import { generateMap } from '../shared/game/map.js';
 import { canPlace } from '../shared/game/rules.js';
 import { MATCH, STRUCTURES } from '../shared/game/data.js';
-import { WEAPON_COMBAT } from '../shared/game/combat-data.js';
+import { COMBAT, WEAPON_COMBAT } from '../shared/game/combat-data.js';
+COMBAT.pvpDamage = 1; // these tests assert raw damage numbers
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import { WALK_SPEED } from '../shared/constants.js';
 import { getRace } from '../shared/races.js';

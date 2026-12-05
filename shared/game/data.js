@@ -50,7 +50,7 @@ export const TEAM_SHADES = [
 
 export const STRUCTURES = {
   stronghold: {
-    names: ['Command Spire', 'War Hall'], hp: 8000, cost: 0, time: 0, radius: 15,
+    names: ['Command Spire', 'War Hall'], hp: 5500, cost: 0, time: 0, radius: 15,
     territory: 75, income: MATCH.strongholdIncome, spawn: true, buildable: false,
     solids: [{ kind: 'box', hx: 10, hz: 10, h: 12 }, { kind: 'cyl', r: 5.5, h: 28 }],
     blurb: 'Your team\'s heart. Spawns soldiers and earns flux. Lose it and you lose the match.',

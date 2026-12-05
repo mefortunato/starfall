@@ -10,6 +10,8 @@ import personalPerks, { xpToNext } from '../shared/game/systems/personal-perks.j
 import aliensSystem from '../shared/game/systems/aliens.js';
 import { PP, LINES, LINE_IDS, PERKS_BY_ID, PERK_FX, PERK_ACTIONS } from '../shared/game/personal-perks-data.js';
 import { baseStats } from '../shared/game/stats.js';
+import { COMBAT } from '../shared/game/combat-data.js';
+COMBAT.pvpDamage = 1; // these tests assert raw damage numbers; the soldier-vs-soldier scale is tested in combat.test.js
 
 const tick = (m, n = 1) => { for (let i = 0; i < n; i++) m.tick(0.05); };
 
@@ -204,14 +206,30 @@ test('bots spend their points by themselves, best score first; score is -Infinit
   const { m, p, pp } = setup();
   const bot = [...m.players.values()].find((q) => q.team === 1);
   bot.arsenal.cur = 'rail';
+  bot.bot = { style: 'marksman' }; // marksman style and a rail agree
   assert.equal(pp.score(bot, 'marksman.1') > pp.score(bot, 'medic.1'), true);
   assert.equal(pp.score(bot, 'marksman.2'), -Infinity);
   assert.equal(pp.score(bot, 'nope'), -Infinity);
-  bot.bot = {}; // marks it as a bot for autoBuy (the system only checks truthiness)
+  // (bot.bot marks it as a bot for autoBuy; the system only checks truthiness)
   levelTo(pp, bot, 5);
   assert.equal(pp.points(bot), 0);
   assert.equal(pp.owned(bot).length, 4);
   assert.ok(pp.rank(bot, 'marksman') >= 2);
+});
+
+test('bot style biases the score: medics prefer Medic, sappers Breacher, defenders Vanguard, even holding another weapon', () => {
+  const { m, pp } = setup();
+  const bot = [...m.players.values()].find((q) => q.team === 1);
+  bot.arsenal.cur = 'carbine'; // the weapon pulls towards Marksman
+  const best = (style) => {
+    bot.bot = { style };
+    return ['breacher.1', 'marksman.1', 'medic.1', 'vanguard.1'].reduce((a, b) => (pp.score(bot, b) > pp.score(bot, a) ? b : a));
+  };
+  assert.equal(best('medic'), 'medic.1');
+  assert.equal(best('sapper'), 'breacher.1');
+  assert.equal(best('breacher'), 'breacher.1');
+  assert.equal(best('rifleman'), 'vanguard.1');
+  assert.equal(best('marksman'), 'marksman.1');
 });
 
 // ------------------------------------------------------------------ actions
@@ -418,7 +436,7 @@ test('reset per match: a new match starts everyone at level 1 with no perks', ()
 test('full system list: registered under pperks, an AI-only match still runs and bots earn and spend points', () => {
   const m = new Match({ seed: 7, soldiers: 4, systems: SYSTEMS });
   assert.ok(m.systems.some((s) => s.id === 'pperks'));
-  for (let i = 0; i < 20 * 150 && !m.over; i++) m.tick(0.05);
+  for (let i = 0; i < 20 * 400 && !m.over; i++) m.tick(0.05);
   const bots = [...m.players.values()].filter((q) => q.bot);
   assert.ok(bots.some((q) => m.pperks.level(q) > 1), 'someone levelled');
   assert.ok(bots.some((q) => m.pperks.owned(q).length > 0), 'someone spent points');
