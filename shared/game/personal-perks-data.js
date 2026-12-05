@@ -7,7 +7,7 @@
 export const PP = {
   maxLevel: 10,
   baseXp: 300,            // XP from level 1 to 2
-  growth: 1.18,           // each level needs this much more than the one before (10 levels ~ 2900 XP in all)
+  growth: 1.18,           // each level needs this much more than the one before (10 levels ~ 6400 XP in all; an active soldier is level 6-8 at match end)
   pointsPerLevel: 1,
   messageEvery: 1,        // s: at most one XP update per player per second (level-ups and buys go at once)
   tauntEvery: 0.2,        // s: how often a taunt re-aims the aliens and bots it covers

@@ -11,9 +11,9 @@ export const ESCALATION = {
   raidSpread: 10,          // m scatter of pack members
   exposedDist: 120,        // m from its base: a structure this far out counts as "exposed" and is the raid target
   surgeAt: 7,              // threat level of the Hive Surge
-  surgeDamage: 1.5,        // structure damage multiplier when the surge starts
+  surgeDamage: 2,          // structure damage multiplier when the surge starts
   surgeStepSeconds: 90,    // every this many seconds after the surge ...
-  surgeStepAdd: 0.5,       // ... structures take this much more damage (additive)
+  surgeStepAdd: 0.75,      // ... structures take this much more damage (additive)
   // Raid pack by threat level: counts per alien type.
   raidPack: (threat) => {
     const t = Math.max(1, threat);
