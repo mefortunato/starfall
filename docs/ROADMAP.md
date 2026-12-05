@@ -13,7 +13,9 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 > - **Done 2026-12-05:** visual step 2b (mobile HUD fit) and 2a (render budget, look-neutral: Low meets 300 calls / 400k
 >   tris desktop and 150 / 300k mobile; `render-budget.js`, `actor-lod.js`, `window.starfall.renderStats()`, F3 readout).
 >   Smoke `solo-soldier` "attacks drew no effects" is timing-flaky (fails some runs on base too).
-> - **In flight:** V.2d abandoned outposts (`wp/V.2d-outposts`). Look pivot to grassland (art-direction.md): step 2c
+> - **Done:** V.2d abandoned outposts (6 per map, colliders, nav; bots path around but nothing draws them there yet: AI
+>   should use outposts as waypoints/cover, `match.outposts`; bots never climb the ramp; crates are props only).
+> - **In flight:** step 2c. Look pivot to grassland (art-direction.md): step 2c
 >   (lighting, grass/dirt/rock terrain, instanced trees, visual-only ponds) starts after 2d merges.
 > - **Owner exception (2026-12-05, one time):** start step 2c once V.2d merges even if five-hour usage is >= 50%. The
 >   75% five-hour / 80% weekly pause limits still apply.
