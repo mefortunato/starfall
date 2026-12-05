@@ -63,6 +63,10 @@ async function tp(page, where) {
         const n = m.map.nests.find((q) => q.kind === 'flank') ?? m.map.nests[0];
         const yaw = Math.atan2(n.x - me.pos.x, n.z - me.pos.z) || 0;
         tx = n.x - Math.sin(yaw) * 22; tz = n.z - Math.cos(yaw) * 22; look = yaw; var kind = n.kind;
+      } else if (where === 'pond') {
+        const pd = g.world.ponds.list[0];
+        const yaw = 2.4;
+        tx = pd.x - Math.sin(yaw) * 38; tz = pd.z - Math.cos(yaw) * 38; look = yaw; var kind = 'pond';
       } else {
         const s = m.teams[me.team].stronghold; const k = 28 / Math.hypot(s.x, s.z); tx = s.x - s.x * k; tz = s.z - s.z * k; look = Math.atan2(s.x - tx, s.z - tz); kind = 'base';
       }
@@ -137,6 +141,7 @@ for (const [vp, ctx] of Object.entries(VIEWPORTS).filter(([k]) => onlyVps.includ
   await ff(page, 6);
   console.log('nest', JSON.stringify(nest));
   await shot(page, vp, 'aliens-nest', `soldier 22 m from the ${nest.kind} nest`);
+  if (onlyShots?.includes('pond')) { await tp(page, 'pond'); await shot(page, vp, 'pond', 'soldier 30 m from the first pond'); }
   await page.context().close();
   page = await mk({ role: 'commander', team: 1 });
   await page.keyboard.press('Digit2');

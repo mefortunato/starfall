@@ -31,6 +31,8 @@ export const PRESETS = Object.freeze({
     treeLodDist: 50,         // m: trees nearer than this use the full mesh, the rest a tiny one
     treeDensity: 0.7,        // 0..1: share of the seed's trees kept (deterministic thinning)
     treeShadows: false,      // near trees cast shadows
+    pondStep: 4,             // m: water mesh grid (0 = no ponds); the shoreline follows the ground at this resolution
+    pondRipple: 0,           // 0..1 strength of the animated ripples in the water reflection
     cloudOctaves: 2,         // sky cloud noise octaves (the sky shader's main cost)
     terrainDetail: 0,        // 0..1 strength of the terrain detail normal (0 skips it)
     post: 'off',             // 'off' | 'low' | 'high' (V.2)
@@ -67,6 +69,8 @@ export const PRESETS = Object.freeze({
     treeLodDist: 80,
     treeDensity: 1,
     treeShadows: true,
+    pondStep: 3,
+    pondRipple: 0.6,
     cloudOctaves: 3,
     terrainDetail: 0.7,
     post: 'low',
@@ -102,6 +106,8 @@ export const PRESETS = Object.freeze({
     treeLodDist: 130,
     treeDensity: 1,
     treeShadows: true,
+    pondStep: 2.5,
+    pondRipple: 1,
     cloudOctaves: 4,
     terrainDetail: 1,
     post: 'high',

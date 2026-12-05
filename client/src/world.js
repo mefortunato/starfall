@@ -7,6 +7,7 @@ import { hash2 } from '../../shared/terrain.js';
 import { getQuality, viewRadiusFor } from './quality.js';
 import { createTerrainMaterial, setTerrainDetail } from './terrain-material.js';
 import { Trees } from './trees.js';
+import { Ponds } from './ponds.js';
 
 // View radius (chunks in each direction) and mesh detail (quads per chunk edge) come from the
 // graphics preset; applyToGame() calls setDetail() when it changes.
@@ -28,6 +29,8 @@ export class World {
     this.shadowExtent = getQuality().shadowExtent;
 
     this.trees = new Trees(scene, terrain); // visual-only groves (trees.js)
+    this.ponds = new Ponds(scene, terrain); // visual-only water in low basins (ponds.js)
+    this.trees.exclude = (x, z) => this.ponds.near(x, z);
     this.groundMat = createTerrainMaterial();
     setTerrainDetail(this.groundMat, getQuality().terrainDetail);
 
@@ -45,6 +48,7 @@ export class World {
   setDetail({ viewRadius = this.viewRadius, segments = this.segments, propRadius = this.propRadius, shadowExtent = this.shadowExtent, terrainDetail = getQuality().terrainDetail } = {}) {
     setTerrainDetail(this.groundMat, terrainDetail);
     this.trees.setDetail(getQuality());
+    this.ponds.setDetail(getQuality());
     viewRadius = Math.min(MAX_VIEW_RADIUS, viewRadius);
     this.shadowExtent = shadowExtent;
     if (viewRadius === this.viewRadius && segments === this.segments && propRadius === this.propRadius) return;
@@ -61,6 +65,7 @@ export class World {
 
   update(pos) {
     this.trees.update(pos, performance.now() / 1000);
+    this.ponds.update(performance.now() / 1000);
     const cx = Math.floor(pos.x / CHUNK_SIZE);
     const cz = Math.floor(pos.z / CHUNK_SIZE);
 
