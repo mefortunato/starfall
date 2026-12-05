@@ -113,6 +113,12 @@ function steer(c, a, tx, tz, structure) {
     const s = B.navSnap;
     goal = { kind: 'point', x: Math.round(tx / s) * s, z: Math.round(tz / s) * s };
   }
+  // At most B.fieldsPerTick flow fields are (re)built per tick across all aliens; others use a stale one or steer straight.
+  const key = structure ? `${ALIEN_TEAM}:s${structure.id}` : `${ALIEN_TEAM}:p${m.nav.cellOf(goal.x, goal.z)}`;
+  const old = m.nav.fields.get(key);
+  const fresh = old && (old.version === m.nav.version || m.time - old.built < 1.5);
+  if (!fresh && c.fieldBuilds >= B.fieldsPerTick && !old) return;
+  if (!fresh) c.fieldBuilds++;
   const f = m.nav.field(ALIEN_TEAM, goal, m.time);
   const nx = m.nav.next(f, a.pos.x, a.pos.z);
   if (nx) { ai.wx = nx.x; ai.wz = nx.z; }

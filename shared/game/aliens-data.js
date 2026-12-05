@@ -62,7 +62,8 @@ export const BRAIN = {
   guardRadius: 9,                   // m: idle roaming around the home point
   roamEvery: [3, 7],                // s between roam moves
   roamSpeed: 0.4,                   // fraction of full speed while roaming
-  directRange: 30,                  // m: closer than this to the target, steer straight at it
+  directRange: 60,                  // m: closer than this to the target, steer straight at it (a field costs ~30 ms to build)
+  fieldsPerTick: 1,                 // flow fields the aliens may build or rebuild per tick (perf)
   navSnap: 30,                      // m: far-chase flow-field goals snap to this grid (shares fields)
   returnArrive: 6,                  // m from home: the return ends
   returnHeal: 0.12,                 // fraction of max hp per second regained while returning / at home

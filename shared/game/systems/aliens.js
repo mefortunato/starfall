@@ -39,7 +39,7 @@ export default function aliens(match) {
   const cloaked = (p) => !!match.abilities?.isCloaked?.(p);
   const eyeBuf = [0, 0, 0];
   const ctx = {
-    match, rnd, cloaked,
+    match, rnd, cloaked, fieldBuilds: 0,
     eye(a) { eyeBuf[0] = a.pos.x; eyeBuf[1] = a.pos.y + a.height * 0.8; eyeBuf[2] = a.pos.z; return eyeBuf; },
   };
 
@@ -324,6 +324,7 @@ export default function aliens(match) {
       if (nestState.size) regrow();
       if (!byId.size && !spits.length) return;
       const t = match.time;
+      ctx.fieldBuilds = 0;
       const all = list();
       for (let i = 0; i < all.length; i++) {
         const a = all[i];
