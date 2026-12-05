@@ -30,6 +30,7 @@
 //                                             // killer = soldier or null, team = the killer's team or null
 //       modifyPlayerDamage(dmg, victim, attacker, weapon, structure) { return dmg; },
 //       modifyStructureDamage(dmg, s, attacker) { return dmg; },
+//       respawnDelay(seconds, p) { return seconds; }, // seconds until soldier p respawns after dying (at least 1 s)
 //       playerStats(stats, p) { return stats; }, // change a soldier's stats (see ../stats.js):
 //                                             // speed, jump, fireRate, reload, magazine, maxHp (added),
 //                                             // dmgPlayers, dmgStructures, dmgTaken, spread, regen, heal.
