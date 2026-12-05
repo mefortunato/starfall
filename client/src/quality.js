@@ -27,6 +27,10 @@ export const PRESETS = Object.freeze({
     drawDistance: 240,       // m: fog end for soldiers; terrain view radius follows it
     terrainSegments: 16,     // quads per terrain chunk edge
     exposure: 1,             // tone-mapping exposure (ACES) for this preset
+    treeRadius: 140,         // m: trees are drawn within this distance of the camera (0 = none)
+    treeLodDist: 50,         // m: trees nearer than this use the full mesh, the rest a tiny one
+    treeDensity: 0.7,        // 0..1: share of the seed's trees kept (deterministic thinning)
+    treeShadows: false,      // near trees cast shadows
     cloudOctaves: 2,         // sky cloud noise octaves (the sky shader's main cost)
     terrainDetail: 0,        // 0..1 strength of the terrain detail normal (0 skips it)
     post: 'off',             // 'off' | 'low' | 'high' (V.2)
@@ -59,6 +63,10 @@ export const PRESETS = Object.freeze({
     drawDistance: 330,
     terrainSegments: 32,
     exposure: 1,
+    treeRadius: 260,
+    treeLodDist: 80,
+    treeDensity: 1,
+    treeShadows: true,
     cloudOctaves: 3,
     terrainDetail: 0.7,
     post: 'low',
@@ -90,6 +98,10 @@ export const PRESETS = Object.freeze({
     drawDistance: 420,
     terrainSegments: 32,
     exposure: 1,
+    treeRadius: 420,
+    treeLodDist: 130,
+    treeDensity: 1,
+    treeShadows: true,
     cloudOctaves: 4,
     terrainDetail: 1,
     post: 'high',
