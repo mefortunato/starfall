@@ -39,6 +39,7 @@ export const ABILITIES = {
   decoy: {
     distance: 2,      // placed this far in front of the soldier
     hp: 80,
+    defense: 0,       // DEF against attack rolls
     priority: 0.25,   // turrets rank it as if it were this fraction of its distance away
   },
   flare: {

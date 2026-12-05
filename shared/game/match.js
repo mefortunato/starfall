@@ -1,7 +1,7 @@
 // The match: the authoritative simulation of one game of Starfall.
 //
 // Two teams, each with a commander (a person or the AI) who spends flux on structures,
-// and soldiers (people or bots) who fight in first person with the weapons those
+// and soldiers (people or bots) who fight tab-target (combat.js) with the weapons those
 // structures unlock. A team wins when its soldiers destroy the enemy stronghold.
 //
 // The same class runs on the server for multiplayer and inside the browser for solo play.
@@ -20,8 +20,9 @@ import { generateMap, mapTerrain } from './map.js';
 import { canPlace, teamTech, structureGround, shielded } from './rules.js';
 import { NavGrid } from './nav.js';
 import {
-  makeArsenal, canFire, consume, startReload, selectWeapon, stepProjectile, update as updateArsenal, setArsenalStats,
+  makeArsenal, startReload, selectWeapon, stepProjectile, update as updateArsenal, setArsenalStats,
 } from './arsenal.js';
+import { createCombat } from './combat.js';
 import { baseStats, sameStats } from './stats.js';
 import { moveBody, raceBody } from './physics.js';
 import { Bot, BOT_NAMES } from './bots.js';
@@ -47,6 +48,7 @@ export class Match {
     this.log = log;
     this.onEnd = onEnd;
     this.systems = [];
+    this.combat = createCombat(this);
     this.rnd = mulberry32(this.seed ^ 0xbadc0de);
     this.map = generateMap(this.seed);
     this.terrain = mapTerrain(this.map);
@@ -165,7 +167,8 @@ export class Match {
     if (!p) { if (msg.t === 'join') this.join(client, msg); return; }
     switch (msg.t) {
       case 's': this.onState(p, msg); break;
-      case 'fire': this.onFire(p, msg); break;
+      case 'target': this.combat.setTarget(p, msg.id ?? null); break;
+      case 'attack': this.combat.setAttack(p, msg.on === true || msg.on === 1); break;
       case 'reload': if (p.alive) startReload(p.arsenal, this.time); break;
       case 'sel': if (p.alive && WEAPONS[msg.w]) selectWeapon(p.arsenal, msg.w); break;
       case 'loadout': this.onLoadout(p, msg); break;
@@ -373,6 +376,7 @@ export class Match {
       return;
     }
     if (y < ground - 1) y = ground;
+    p.vel.x = dx / dt; p.vel.z = dz / dt; // people's velocity, for the movement bonus to DEF
     p.pos.x = x; p.pos.y = y; p.pos.z = z;
     if (Number.isFinite(msg.r)) p.yaw = msg.r;
     if (Number.isFinite(msg.pi)) p.pitch = Math.max(-1.6, Math.min(1.6, msg.pi));
@@ -403,10 +407,10 @@ export class Match {
 
   /** Damages entity e (attacker may be null): its damage callback decides what that means. */
   damageEntity(e, dmg, attacker, weapon = null) {
-    if (!e.alive || this.over || dmg <= 0) return;
+    if (!e.alive || this.over || dmg <= 0) return 0;
     if (attacker && attacker.team === e.team) return;
-    if (attacker) attacker.client?.send({ t: 'hit', dmg: Math.round(dmg), s: !!e.structure });
     e.damage?.(dmg, attacker, weapon);
+    return dmg;
   }
 
   /** A turret target by id: a soldier (number) or an entity (string). */
@@ -415,88 +419,6 @@ export class Match {
   }
 
   // ================================================================ combat
-
-  /** A person's trigger pull: validated, then resolved the same way as a bot's. */
-  onFire(p, msg) {
-    if (!p.alive || !WEAPONS[msg.w]) return;
-    const a = p.arsenal;
-    if (a.cur !== msg.w && !selectWeapon(a, msg.w)) return;
-    const o = vec3(msg.o), dirs = Array.isArray(msg.d) ? msg.d.slice(0, WEAPONS[msg.w].pellets || 1).map(unit) : [];
-    if (!o || !dirs.length || dirs.some((d) => !d)) return;
-    const eyeY = p.pos.y + getRace(p.race).height * 0.9;
-    if (Math.hypot(o[0] - p.pos.x, o[1] - eyeY, o[2] - p.pos.z) > 4) return;
-    this.fire(p, o, dirs, 0.12);
-  }
-
-  /** Fires p's current weapon from origin o along dirs (pellet directions). */
-  fire(p, o, dirs, slack = 0) {
-    const a = p.arsenal, id = a.cur, w = WEAPONS[id];
-    if (!canFire(a, this.time, slack)) return false;
-    // Systems reshape the shot before it spends ammo (burst cadence, pellets, damage, pierce).
-    const shot = this.reduce('modifyShot', { dirs, dmg: w.dmg, range: w.range, headshot: w.headshot ?? 1, pierce: 0 }, p, id);
-    dirs = shot.dirs;
-    consume(a, this.time);
-    this.hook('onFire', p, id);
-    if (w.beam) { this.mend(p, o, dirs[0]); return true; }
-    if (w.projectile) {
-      const kind = w.projectile, def = PROJECTILES[kind];
-      const d = dirs[0];
-      const vel = [d[0] * def.speed, d[1] * def.speed + (kind === 'grenade' ? 4 : 0), d[2] * def.speed];
-      this.launch(kind, [o[0] + d[0] * 0.8, o[1] + d[1] * 0.8, o[2] + d[2] * 0.8], vel, p.team, p.id, null);
-      return true;
-    }
-    const ends = [];
-    const resolve = (hit) => {
-      if (hit.player) this.damagePlayer(hit.player, shot.dmg * (hit.head ? shot.headshot : 1), p, id);
-      else if (hit.structure && hit.structure.team !== p.team) this.damageStructure(hit.structure, shot.dmg * w.structMul, p);
-      else if (hit.entity && hit.entity.team !== p.team) this.damageEntity(hit.entity, hit.entity.structure ? shot.dmg * w.structMul : shot.dmg, p, id);
-    };
-    for (const d of dirs) {
-      let hit = this.trace(o, d, shot.range, p.team, null);
-      resolve(hit);
-      // A piercing shot carries on past the first soldier it hit.
-      if (hit.player && shot.pierce > 0) {
-        hit = this.trace(o, d, shot.range, p.team, hit.player.id);
-        resolve(hit);
-      }
-      ends.push(hit.end);
-    }
-    this.broadcast({ t: 'shot', id: p.id, w: id, o: o.map(r2), e: ends.map((e) => e.map(r2)) }, (q) => q.id !== p.id);
-    return true;
-  }
-
-  /** Nano Mender: heals a friendly soldier or repairs / helps build a friendly structure. */
-  mend(p, o, d) {
-    const w = WEAPONS.mender, boost = p.race === 'lumen' ? 1.5 : 1;
-    const hit = this.trace(o, d, w.range, -1, p.id, true);
-    let to = null;
-    if (hit.player && hit.player.team === p.team && hit.player.hp < hit.player.maxHp) {
-      const q = hit.player, before = q.hp;
-      q.hp = Math.min(q.maxHp, q.hp + w.heal / w.rate * boost * this.statsOf(p).heal);
-      this.hook('onHeal', p, q, q.hp - before);
-      p.credits = Math.min(MATCH.maxCredits, p.credits + 0.6);
-      to = hit.end;
-    } else if (hit.structure && hit.structure.team === p.team) {
-      const s = hit.structure;
-      const amount = w.repair / w.rate * boost;
-      if (s.progress < 1) {
-        // Speeds construction: the mender's repair rate counts as building work.
-        const add = amount / s.maxHp;
-        s.progress = Math.min(1, s.progress + add);
-        s.hp = Math.min(s.maxHp, s.hp + s.maxHp * 0.9 * add);
-        if (s.progress >= 1) this.completeStructure(s);
-      } else if (s.hp < s.maxHp) {
-        s.hp = Math.min(s.maxHp, s.hp + amount);
-      } else return;
-      this.dirty.add(s.id);
-      p.credits = Math.min(MATCH.maxCredits, p.credits + 0.4);
-      to = hit.end;
-    }
-    if (to && this.time - p.lastMend > 0.19) {
-      p.lastMend = this.time;
-      this.broadcast({ t: 'mend', id: p.id, o: o.map(r2), e: to.map(r2) }, (q) => q.id !== p.id);
-    }
-  }
 
   /**
    * First thing a ray from o along unit d hits within range: terrain, a structure, an entity
@@ -545,8 +467,9 @@ export class Match {
     return !c;
   }
 
+  /** Hurts soldier v; returns the damage after multipliers (what the attack's `hit` event reports). */
   damagePlayer(v, dmg, attacker, weapon, structure = null) {
-    if (!v.alive || this.over) return;
+    if (!v.alive || this.over) return 0;
     if (this.time - (v.spawnedAt || 0) < 1.5) dmg *= 0.25; // brief spawn protection
     if (attacker && attacker !== v) dmg *= this.statsOf(attacker).dmgPlayers;
     dmg *= this.statsOf(v).dmgTaken;
@@ -556,12 +479,12 @@ export class Match {
     if (attacker) {
       attacker.damage += dmg;
       if (attacker.id !== v.id) v.damagers.set(attacker.id, this.time);
-      attacker.client?.send({ t: 'hit', dmg: Math.round(dmg), kill: v.hp <= 0 });
     }
     const from = attacker?.alive ? attacker.pos : structure;
     v.client?.send({ t: 'hurt', dmg: Math.round(dmg), from: from ? [r2(from.x), r2(from.z)] : null });
     v.bot?.onHurt(attacker, structure);
     if (v.hp <= 0) this.kill(v, attacker, weapon, false, structure);
+    return dmg;
   }
 
   kill(v, killer, weapon, silent = false, structure = null) {
@@ -593,7 +516,7 @@ export class Match {
   }
 
   damageStructure(s, dmg, attacker) {
-    if (s.hp <= 0 || this.over) return;
+    if (s.hp <= 0 || this.over) return 0;
     if (shielded(this.structures.values(), s)) dmg *= 0.5;
     if (attacker) dmg *= this.statsOf(attacker).dmgStructures;
     dmg = this.reduce('modifyStructureDamage', dmg, s, attacker);
@@ -603,13 +526,13 @@ export class Match {
     if (attacker) {
       attacker.damage += dmg;
       attacker.credits = Math.min(MATCH.maxCredits, attacker.credits + dmg / MATCH.structureDamagePerCredit);
-      attacker.client?.send({ t: 'hit', dmg: Math.round(dmg), s: true });
     }
     if (s.type === 'stronghold' && this.time - (s.lastAlarm || -99) > 12) {
       s.lastAlarm = this.time;
       this.toTeam(s.team, { t: 'alert', m: `Your ${structureName(s.type, s.team)} is under attack!`, x: s.x, z: s.z });
     }
     if (s.hp <= 0) this.destroyStructure(s, attacker);
+    return dmg;
   }
 
   // ================================================================ projectiles
@@ -653,7 +576,7 @@ export class Match {
     this.projectiles.delete(pr.id);
     this.broadcast({ t: 'boom', id: pr.id, kind: pr.kind, pos: at.map(r2) });
     const owner = this.players.get(pr.owner) || null;
-    this.blast(at, PROJECTILES[pr.kind], {
+    this.blast(at, pr.def ?? PROJECTILES[pr.kind], {
       team: pr.team,
       owner,
       source: pr.source ? this.structures.get(pr.source) || null : null,
@@ -955,24 +878,8 @@ export class Match {
     s.aim = Math.atan2(aim[0] - s.x, aim[2] - s.z);
     if (s.cool > 0) return;
     s.cool = 1 / t.rate;
-    if (t.projectile) {
-      const def = PROJECTILES[t.projectile];
-      const dist = Math.hypot(aim[0] - muzzle[0], aim[2] - muzzle[2]);
-      const flight = dist / def.speed;
-      // Lead the target and lob to cancel gravity.
-      aim[0] += q.vel.x * flight * 0.8; aim[2] += q.vel.z * flight * 0.8;
-      aim[1] += 0.5 * def.gravity * flight * flight;
-      const d = unit([aim[0] - muzzle[0], aim[1] - muzzle[1], aim[2] - muzzle[2]]);
-      this.launch(t.projectile, [muzzle[0] + d[0] * 2.5, muzzle[1] + d[1] * 2.5, muzzle[2] + d[2] * 2.5],
-        d.map((v) => v * def.speed), s.team, null, s.id);
-    } else {
-      const d = unit([aim[0] - muzzle[0] + (this.rnd() - 0.5) * t.spread * 40, aim[1] - muzzle[1] + (this.rnd() - 0.5) * t.spread * 30, aim[2] - muzzle[2] + (this.rnd() - 0.5) * t.spread * 40]);
-      const o = [muzzle[0] + d[0] * 1.6, muzzle[1] + d[1] * 1.6, muzzle[2] + d[2] * 1.6];
-      const hit = this.trace(o, d, range + 5, s.team, null);
-      if (hit.player) this.damagePlayer(hit.player, t.dmg, null, null, s);
-      else if (hit.entity && hit.entity.team !== s.team) this.damageEntity(hit.entity, t.dmg, null, s); // weapon = the turret, so systems know whose it was
-      this.broadcast({ t: 'shot', sid: s.id, w: 'sentry', o: o.map(r2), e: [hit.end.map(r2)] });
-    }
+    if (!this.los(muzzle, aim, s.id)) return;
+    this.combat.turretFire(s, this.combat.idOf(q));
   }
 
   // ================================================================ loop
@@ -1015,6 +922,7 @@ export class Match {
       // Safety net: anyone left inside a solid (a wall that went up on them...) is moved out.
       if ((this.tickCount + p.id) % STUCK.checkEvery === 0) this.unstick(p);
     }
+    this.combat.tick(dt);
     this.updateProjectiles(dt);
     this.updateStrikes();
     this.snapshot();
@@ -1041,7 +949,8 @@ export class Match {
       if (!p) continue;
       const snap = {
         t: 'snap', time: r2(this.time), ps, st, aims, flux: flux[p.team],
-        me: [Math.ceil(p.hp), Math.floor(p.credits), p.alive ? -1 : Math.max(0, r2(p.respawnAt - this.time)), p.deployReady ? 1 : 0],
+        me: [Math.ceil(p.hp), Math.floor(p.credits), p.alive ? -1 : Math.max(0, r2(p.respawnAt - this.time)), p.deployReady ? 1 : 0,
+          this.combat.targetOf(p), this.combat.attacking(p) ? 1 : 0],
       };
       const sys = this.systemData('snapshot', p);
       if (sys) snap.sys = sys;
@@ -1082,15 +991,4 @@ function projEntry(pr) {
 const r2 = (v) => Math.round(v * 100) / 100;
 function cleanText(s, max) {
   return String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
-}
-function vec3(a) {
-  if (!Array.isArray(a) || a.length !== 3) return null;
-  const v = a.map(Number);
-  return v.every(Number.isFinite) ? v : null;
-}
-function unit(a) {
-  const v = vec3(a);
-  if (!v) return null;
-  const l = Math.hypot(...v);
-  return l > 1e-6 ? v.map((x) => x / l) : null;
 }

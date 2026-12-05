@@ -16,6 +16,7 @@ export const ALIEN_TYPES = ['skitter', 'spitter', 'carapace', 'broodmother', 'ty
  *   spit   { range, keepMin, keepMax, speed (horizontal m/s), gravity, dmg, splash, structMul, cooldown, hitRadius }
  *   front  damage multiplier for hits from the front (Carapace: -60%), frontDot: cosine of the frontal arc
  *   brood  { every, everyAlert, cap, child, spread } (Broodmother)
+ *   defense  DEF against attack rolls (combat-data.js; higher = harder to hit)
  *   xp     value for the alien XP system (P2.4)
  *   brain  id of a per-type brain (the Tyrant: shared/game/tyrant.js)
  */
@@ -24,12 +25,14 @@ export const ALIENS = {
     name: 'Skitter', hp: 45, speed: 11, radius: 0.55, height: 1.0, step: 0.8,
     aggro: 34, leash: 80,
     melee: { range: 0.9, dmg: 9, cooldown: 0.65, structMul: 0.8 },
+    defense: 5,
     xp: 4,
   },
   spitter: {
     name: 'Spitter', hp: 95, speed: 7.5, radius: 0.8, height: 1.7, step: 0.8,
     aggro: 46, leash: 85,
     spit: { range: 38, keepMin: 14, keepMax: 28, speed: 22, gravity: 16, dmg: 20, splash: 3, structMul: 1.2, cooldown: 2.4, hitRadius: 1.3 },
+    defense: 2,
     xp: 8,
   },
   carapace: {
@@ -37,12 +40,14 @@ export const ALIENS = {
     aggro: 30, leash: 75,
     melee: { range: 1.6, dmg: 34, cooldown: 1.5, structMul: 2.2 },
     front: 0.4, frontDot: 0.5,
+    defense: 0,
     xp: 20,
   },
   broodmother: {
     name: 'Broodmother', hp: 1000, speed: 0, radius: 2.6, height: 3.4, step: 1,
     aggro: 40, leash: 0,
     brood: { every: 16, everyAlert: 7, cap: 8, child: 'skitter', spread: 5 },
+    defense: -4,
     xp: 40,
   },
   tyrant: {
@@ -50,6 +55,7 @@ export const ALIENS = {
     aggro: 45, leash: 95,
     melee: { range: 2.6, dmg: 60, cooldown: 2, structMul: 3 },
     brain: 'tyrant',   // a per-type brain in shared/game/tyrant.js (tuning in TYRANT below)
+    defense: -2,
     xp: 150,
   },
 };

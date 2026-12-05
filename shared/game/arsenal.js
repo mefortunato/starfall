@@ -1,7 +1,8 @@
-// What a soldier carries and the state of each weapon (ammo, reloads, cooldowns). The
-// client runs it to fire instantly; the simulation runs the same code to check every shot.
+// What a soldier carries and the state of each weapon (ammo, reloads, attack timing). The
+// simulation's auto-attack (combat.js) runs it; the client mirrors it for the ammo display.
 
 import { WEAPONS, PROJECTILES } from './data.js';
+import { WEAPON_COMBAT } from './combat-data.js';
 import { NEUTRAL_STATS } from './stats.js';
 
 /**
@@ -45,7 +46,7 @@ export function selectWeapon(a, id) {
   return true;
 }
 
-/** Ready to fire the current weapon at time now (seconds)? slack loosens the timing (server side). */
+/** Ready to attack with the current weapon at time now (seconds)? slack loosens the timing. */
 export function canFire(a, now, slack = 0) {
   update(a, now + slack);
   const id = a.cur;
@@ -62,7 +63,7 @@ export function canFire(a, now, slack = 0) {
  */
 export function consume(a, now) {
   const id = a.cur, w = WEAPONS[id];
-  a.nextFire = now + 1 / (w.rate * (a.stats?.fireRate ?? 1));
+  a.nextFire = now + WEAPON_COMBAT[id].interval / (a.stats?.fireRate ?? 1);
   const fm = a.fireMode;
   if (fm?.burst) {
     if (!(a.burstLeft > 0) || now - (a.lastShot ?? -99) > (fm.reset ?? 0.5)) a.burstLeft = fm.burst;
@@ -87,32 +88,6 @@ export function update(a, now) {
     a.ammo[a.reloading] = magSize(a, a.reloading);
     a.reloading = null;
   }
-}
-
-/**
- * Directions of the shots for one trigger pull: one for most weapons, several pellets for a
- * scattergun. rnd: () => [0, 1). spreadMul scales the cone (race perks, bots' aim). pellets
- * overrides the weapon's pellet count (weapon mods).
- */
-export function shotDirections(id, dir, rnd, spreadMul = 1, pellets = null) {
-  const w = WEAPONS[id];
-  const n = pellets ?? (w.pellets || 1), spread = (w.spread || 0) * spreadMul;
-  const out = [];
-  // An orthonormal basis around dir.
-  const [dx, dy, dz] = dir;
-  let ux = -dz, uy = 0, uz = dx;
-  let ul = Math.hypot(ux, uz);
-  if (ul < 1e-6) { ux = 1; uz = 0; ul = 1; }
-  ux /= ul; uz /= ul;
-  const vx = dy * uz - dz * uy, vy = dz * ux - dx * uz, vz = dx * uy - dy * ux;
-  for (let i = 0; i < n; i++) {
-    const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * spread;
-    const ca = Math.cos(a) * r, sa = Math.sin(a) * r;
-    const x = dx + ux * ca + vx * sa, y = dy + uy * ca + vy * sa, z = dz + uz * ca + vz * sa;
-    const l = Math.hypot(x, y, z);
-    out.push([x / l, y / l, z / l]);
-  }
-  return out;
 }
 
 /**
