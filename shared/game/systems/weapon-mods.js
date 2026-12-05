@@ -79,7 +79,7 @@ export default function weaponMods(match) {
       prepareShot(a, fx, match.time);
       if (fx === NONE || !Object.keys(fx).length) return shot;
       const plan = shotPlan(fx, id);
-      const out = { ...shot, dirs: shot.dirs.slice(0, plan.pellets), range: Math.min(shot.range, plan.range) };
+      const out = { ...shot, dirs: shot.dirs.slice(0, plan.pellets), range: plan.range };
       if (fx.slug) out.dmg = fx.slug;
       if (fx.overcharge) out.dmg *= 1 + fx.overcharge * a.charge;
       if (fx.headshot) out.headshot += fx.headshot;
