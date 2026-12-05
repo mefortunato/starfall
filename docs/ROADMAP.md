@@ -1,5 +1,10 @@
 # Roadmap
 
+> **Paused (usage, 2026-12-05 02:28 UTC; resumes 05:55 UTC).** Nothing in flight. Next: P2.8 (bots and AI commander
+> hunt aliens, Opus) and phase 1 of the visual upgrade in `artifacts/game-progress.md` (baseline scorecard with the
+> threejs skills), then the Phase 2 gate and PR. Usage rules: no new agents at >= 85% five-hour; pause at >= 93%;
+> no weekly guard this week (owner).
+
 How the mechanics in `docs/DESIGN.md` get built, step by step, and how the work splits into packages that
 sub-agents can take in parallel (`docs/AGENTS.md` says how to run them). Update the **Status** column in the same
 PR that changes it.
