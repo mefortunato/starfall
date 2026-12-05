@@ -1,10 +1,5 @@
 # Roadmap
 
-> **Paused (usage, 2026-12-05 02:28 UTC; resumes 05:55 UTC).** Nothing in flight. Next: P2.8 (bots and AI commander
-> hunt aliens) is folded into Phase C. Next: **Phase C (tab-target combat, DESIGN §16)** starting with C.1, then the
-> Phase 2+C gate and PR, then the visual upgrade in `artifacts/game-progress.md`. Usage rules: no new agents at >= 85% five-hour; pause at >= 93%;
-> no weekly guard this week (owner).
-
 How the mechanics in `docs/DESIGN.md` get built, step by step, and how the work splits into packages that
 sub-agents can take in parallel (`docs/AGENTS.md` says how to run them). Update the **Status** column in the same
 PR that changes it.
@@ -102,12 +97,14 @@ every match ends by ~30 min without overtime.
 
 ## Phase C: tab-target combat (DESIGN §16) — next, before Track V and P2.8
 
+Contract: `docs/contracts/combat.md`.
+
 Goal: soldiers target (Tab/click), auto-attack, and play through an action bar; hits are stat rolls. Bots, turrets and
 aliens use the same rules. P2.8 (bots hunt aliens) is folded into C.5 so the AI is written once, on the new combat.
 
 | ID | Wave | Package | Owns | Touches | Depends on | Status |
 |---|---|---|---|---|---|---|
-| C.1 | 1 | **Combat core.** Server-owned targets (`target`), auto-attack loop (`attack`), hit/crit rolls (AR vs DEF, cover, movement, size), weapon combat data (interval, damage range, AR), `hit` events, turrets and aliens on rolls; remove the `fire` path. | `shared/game/combat.js`, `shared/game/combat-data.js`, `tests/combat.test.js` | `match.js`, `data.js` (weapon fields), `arsenal.js`, `systems/*` that hook firing (weapon-mods, abilities: adapt) | — | todo |
+| C.1 | 1 | **Combat core.** Server-owned targets (`target`), auto-attack loop (`attack`), hit/crit rolls (AR vs DEF, cover, movement, size), weapon combat data (interval, damage range, AR), `hit` events, turrets and aliens on rolls; remove the `fire` path. Minimal client and bot glue so the game stays playable (Tab targets nearest enemy, Q toggles attack, `shot` visuals). | `shared/game/combat.js`, `shared/game/combat-data.js`, `tests/combat.test.js` | `match.js`, `data.js`, `arsenal.js`, `stats.js`, `systems/weapon-mods.js` + `abilities.js` (adapt hooks), `bots.js` (minimal), `fps.js`/`game.js` (minimal) | — | in progress (wp/C.1-combat-core) |
 | C.2 | 2 | **Action system.** Action registry, global cooldown, casts, `action` message; weapon specials; programs/utilities as actions; gear-granted actions and mods modifying specials. | `shared/game/actions.js`, `shared/game/actions-data.js`, `tests/actions.test.js` | `systems/abilities.js`, `systems/weapon-mods.js`, `items-data.js` (action fields) | C.1 | todo |
 | C.3 | 2 | **Personal perks.** Per-match personal XP, four lines, passives and perk actions (through C.2's registry). | `shared/game/systems/personal-perks.js`, `shared/game/personal-perks-data.js`, `tests/personal-perks.test.js` | `systems/index.js` | C.1 (C.2 contract) | todo |
 | C.4 | 2 | **Client: movement, camera, targeting and action bar.** MMO controls per DESIGN §16.1 (right-button mouse-look with A/D strafe, left-button orbit, both buttons run, wheel zoom 1st↔3rd, Z/C strafe, Q auto-attack, E interact (replaces F pickup), Num Lock autorun; action slots 1–9 + R/F/V/B/G, each bindable to any action/perk/usable item, with a key-binding screen saved per player), Tab/click targeting with highlight, target frame, auto-attack toggle, action bar with cooldowns, floating combat text, combat log; remove FPS aiming. | `client/src/targeting.js`, `client/src/actionbar.js`, `client/src/combat-text.js`, CSS | `fps.js`, `game.js`, `hud.js` (remove old weapon UI) | C.1, C.2 contract | todo |
