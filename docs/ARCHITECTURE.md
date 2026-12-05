@@ -83,7 +83,8 @@ The client half is a factory `(game) => hooks` in `client/src/systems/index.js`:
 
 **Hooks that exist today:** `tick`, `onJoin`, `onSpawn`, `onKill`, `onStructureDestroyed`, `onFinish`,
 `modifyPlayerDamage`, `modifyStructureDamage`, `structureCost`, `buildTime`, `structureMaxHp`, `demolishRefund`,
-`teamIncome`, `turretRange`, `powerCost`, `powerCast`, `onPower`, `onFire`, `turretActive`, `turretTargets`, `playerStats` (reduce over a stats object from `shared/game/stats.js`;
+`teamIncome`, `turretRange`, `powerCost`, `powerCast`, `onPower`, `onFire`, `turretActive`, `turretTargets`, `modifyShot`, `onHeal`,
+`projectileImpact`, `onExplode`, `canSprint`, `playerStats` (reduce over a stats object from `shared/game/stats.js`;
 `match.statsOf(p)` / `match.refreshStats(p)`), `messages`, `welcome`, `snapshot`.
 
 **Hooks the roadmap will need** (add each in its own small commit, with a test in `tests/match.test.js`):
