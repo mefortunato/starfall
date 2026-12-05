@@ -77,7 +77,6 @@ export const BRAIN = {
 };
 
 export const ALIEN_SYSTEM = {
-  regrowSeconds: 180,               // a nest regrows this long after its broodmother dies
   threatScale: 0.12,                // hp and damage × (1 + this × (threat - 1))
   hitMsgEvery: 0.25,                // s: alienhit throttle per alien
   hurtAnim: 0.25,                   // s the 'hurt' animation shows after a hit
@@ -90,40 +89,7 @@ export const ALIEN_SYSTEM = {
   spitSpread: 0.05,                 // radians of random aim error
 };
 
-// ---- nest packs (adapter)
-//
-// P2.2 (shared/game/nests.js) owns the real nest data. Until it lands in this branch the
-// fallback below is used. To switch, replace the two exports below with
-//   export { nestPack } from './nests.js';
-//   export { NESTS } from './nests.js'; export const NEST_REGROW = NESTS.regrowSeconds;
-// (systems/aliens.js reads only nestPack(kind, threat) and NEST_REGROW from this file.)
-
-const FALLBACK_PACKS = {
-  home: (t) => [
-    { type: 'broodmother', count: 1 },
-    { type: 'skitter', count: 3 + Math.floor((t - 1) / 2) },
-    ...(t >= 2 ? [{ type: 'spitter', count: 1 }] : []),
-    ...(t >= 4 ? [{ type: 'carapace', count: 1 }] : []),
-  ],
-  flank: (t) => [
-    { type: 'broodmother', count: 1 },
-    { type: 'skitter', count: 4 + Math.floor((t - 1) / 2) },
-    { type: 'spitter', count: 1 + (t >= 3 ? 1 : 0) },
-    ...(t >= 3 ? [{ type: 'carapace', count: 1 + (t >= 6 ? 1 : 0) }] : []),
-  ],
-  lair: (t) => [
-    { type: 'broodmother', count: 1 },
-    { type: 'tyrant', count: 1 },
-    { type: 'skitter', count: 5 + Math.floor((t - 1) / 2) },
-    { type: 'spitter', count: 2 },
-    { type: 'carapace', count: 1 + (t >= 4 ? 1 : 0) },
-  ],
-};
-
-/** [{ type, count }] for a nest of this kind at this threat level. */
-export function nestPack(kind, threat = 1) {
-  const f = FALLBACK_PACKS[kind] ?? FALLBACK_PACKS.home;
-  return f(Math.max(1, Math.floor(threat)));
-}
-
-export const NEST_REGROW = ALIEN_SYSTEM.regrowSeconds;
+// ---- nest packs: owned by nests.js (P2.2); re-exported here so the aliens code has one import point.
+import { NESTS, nestPack } from './nests.js';
+export { nestPack };
+export const NEST_REGROW = NESTS.regrowSeconds;
