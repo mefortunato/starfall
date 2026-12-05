@@ -86,7 +86,7 @@ The client half is a factory `(game) => hooks` in `client/src/systems/index.js`:
 
 **Hooks that exist today:** `tick`, `onJoin`, `onSpawn`, `onKill`, `onStructureDestroyed`, `onFinish`,
 `modifyPlayerDamage`, `modifyStructureDamage`, `structureCost`, `buildTime`, `structureMaxHp`, `demolishRefund`,
-`teamIncome`, `turretRange`, `powerCost`, `powerCast`, `onPower`, `onFire`, `turretActive`, `turretTargets`, `modifyShot`, `onHeal`,
+`teamIncome`, `turretRange`, `powerCost`, `powerCast`, `onPower`, `beforeAttack`, `modifyAttack`, `onAttack`, `turretActive`, `turretTargets`, `onHeal`,
 `projectileImpact`, `onExplode`, `canSprint`, `playerStats` (reduce over a stats object from `shared/game/stats.js`;
 `match.statsOf(p)` / `match.refreshStats(p)`), `messages`, `welcome`, `snapshot`.
 
