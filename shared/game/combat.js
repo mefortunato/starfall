@@ -218,7 +218,7 @@ export function createCombat(match) {
     const o = isStructure(a) ? { x: a.x, z: a.z } : a.pos;
     const shot = { t: 'shot', a: aid, v: targetId, w, r };
     const range2 = COMBAT.visualRange ** 2;
-    match.broadcast(shot, (q) => q !== a && (q.pos.x - o.x) ** 2 + (q.pos.z - o.z) ** 2 <= range2);
+    match.broadcast(shot, (q) => q !== a && (!q.pos || (q.pos.x - o.x) ** 2 + (q.pos.z - o.z) ** 2 <= range2));
   }
 
   /** A projectile weapon's attack: it flies to the target (hit) or lands near it (miss) and blasts there. */
