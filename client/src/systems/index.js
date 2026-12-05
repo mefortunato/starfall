@@ -18,4 +18,7 @@
 // index.html or style.css. game.js routes any message type it doesn't handle itself to the
 // system that lists it.
 
-export const CLIENT_SYSTEMS = [];
+import stats from './stats.js';
+import inventory from './inventory.js';
+
+export const CLIENT_SYSTEMS = [stats, inventory];

@@ -34,16 +34,34 @@ No persistence yet: every match draws gear from the **Sandbox Armory** (solo) or
 
 | ID | Wave | Package | Owns | Touches | Depends on | Status |
 |---|---|---|---|---|---|---|
-| P1.1 | 1 | **Item catalog and rolls.** Bases, tiers, traits, rolls from a seeded RNG, gear rating, `statsFor(equipment)` → stat multipliers. Pure functions, no Match. | `shared/game/items.js`, `shared/game/items-data.js`, `tests/items.test.js` | — | — | todo |
-| P1.2 | 1 | **Stat hook.** Add `playerStats(p)` hook; physics (speed, jump), arsenal (fire rate, reload, magazine), spawn (max hp) and damage (dealt/taken multipliers) read the combined stats. Default = no change. | `tests/stats.test.js` | `match.js`, `physics.js`, `arsenal.js`, `systems/index.js` doc | — | todo |
-| P1.3 | 2 | **Inventory system.** Equipment slots + 6-slot pack per player; loot crates (world items) with `pickup`/`drop`/`equip` messages; backpack crate on death holding found items; equipping only at spawn points or while dead; feeds stats through `playerStats`. | `shared/game/systems/inventory.js`, `tests/inventory.test.js` | `systems/index.js` (register) | P1.1, P1.2 | todo |
-| P1.4 | 2 | **Programs and utilities.** Active abilities (cloak, blink, wall, scan, turret jack, overdrive, field beacon) and utilities (stim, mine, decoy, flare, repair kit): `program`/`utility` messages, cooldowns, effects. | `shared/game/systems/abilities.js`, `tests/abilities.test.js` | `systems/index.js` | P1.1 | todo |
-| P1.5 | 2 | **Commander modules.** Four module slots; effects on costs, build time, turret range, income, powers. | `shared/game/systems/modules.js`, `tests/modules.test.js` | `systems/index.js`; may need `teamIncome`/cost hooks in `match.js` (coordinate with P1.2) | P1.1 | todo |
-| P1.6 | 2 | **Loot sources.** Drop tables for kills, supply crates on a timer in contested areas; budgets per match setting. | `shared/game/systems/loot.js`, `shared/game/loot-data.js`, `tests/loot.test.js` | `systems/index.js` | P1.1 | todo |
-| P1.7 | 2 | **Client: inventory and loot.** Inventory panel (I), pickup prompt (F), crate models, program key (E), utility slot, item tooltips with traits, commander module panel. | `client/src/systems/inventory.js`, `client/src/systems/inventory.css`, `client/src/items-view.js` | `client/src/systems/index.js`; `fps.js` key binding only if no hook exists | P1.1 (catalog), message formats from P1.3/P1.4 | todo |
-| P1.8 | 2 | **Sandbox Armory.** Menu screen: choose budget, equip any item/tier/traits; sent in `join` as `gear`; match honours it for solo only. | `client/src/armory.js`, `client/src/armory.css` | `client/index.html` (one button + container), `main.js` (open it, add gear to join) | P1.1 | todo |
-| P1.9 | 3 | **Bots and AI commander use gear.** Generated gear per style and budget; bots pick up loot they pass, use programs and utilities; AI commander picks modules. | `shared/game/bot-gear.js`, `tests/bot-gear.test.js` | `bots.js`, `commander.js` | P1.3–P1.6 | todo |
-| P1.10 | 3 | **Balance pass.** Run sims across seeds and budgets; tune `items-data.js`/`loot-data.js` so full gear ≈ +25% strength and match length stays 20–30 min. | `*-data.js` | — | all above | todo |
+| P1.1 | 1 | **Item catalog and rolls.** Bases, tiers, traits, rolls from a seeded RNG, gear rating, `statsFor(equipment)` → stat multipliers. Pure functions, no Match. | `shared/game/items.js`, `shared/game/items-data.js`, `tests/items.test.js` | — | — | done |
+| P1.2 | 1 | **Stat hook.** Add `playerStats(p)` hook; physics (speed, jump), arsenal (fire rate, reload, magazine), spawn (max hp) and damage (dealt/taken multipliers) read the combined stats. Default = no change. | `tests/stats.test.js` | `match.js`, `physics.js`, `arsenal.js`, `systems/index.js` doc | — | done |
+| P1.3 | 2 | **Inventory system.** Equipment slots + 6-slot pack per player; loot crates (world items) with `pickup`/`drop`/`equip` messages; backpack crate on death holding found items; equipping only at spawn points or while dead; feeds stats through `playerStats`. | `shared/game/systems/inventory.js`, `tests/inventory.test.js` | `systems/index.js` (register) | P1.1, P1.2 | done |
+| P1.4 | 2 | **Programs and utilities.** Active abilities (cloak, blink, wall, scan, turret jack, overdrive, field beacon) and utilities (stim, mine, decoy, flare, repair kit): `program`/`utility` messages, cooldowns, effects. | `shared/game/systems/abilities.js`, `tests/abilities.test.js` | `systems/index.js` | P1.1 | done |
+| P1.5 | 2 | **Commander modules.** Four module slots; effects on costs, build time, turret range, income, powers. | `shared/game/systems/modules.js`, `tests/modules.test.js` | `systems/index.js`; may need `teamIncome`/cost hooks in `match.js` (coordinate with P1.2) | P1.1 | done |
+| P1.4b | 3 | **Weapon mods and remaining item effects.** Burst, slug, pellets, pierce, overcharge, cluster, chain heal, sticky; headshot, self-explosive damage, steady spread, swap speed, no-sprint, repair, healer return. | `shared/game/systems/weapon-mods.js`, `tests/weapon-mods.test.js` | `match.js` (fire/heal hooks), `arsenal.js` | P1.3, P1.4 | done |
+| P1.6 | 2 | **Loot sources.** Drop tables for kills, supply crates on a timer in contested areas; budgets per match setting. | `shared/game/systems/loot.js`, `shared/game/loot-data.js`, `tests/loot.test.js` | `systems/index.js` | P1.1 | done |
+| P1.7 | 2 | **Client: inventory and loot.** Inventory panel (I), pickup prompt (F), crate models, program key (E), utility slot, item tooltips with traits, commander module panel. | `client/src/systems/inventory.js`, `client/src/systems/inventory.css`, `client/src/items-view.js` | `client/src/systems/index.js`; `fps.js` key binding only if no hook exists | P1.1 (catalog), message formats from P1.3/P1.4 | done |
+| P1.8 | 2 | **Sandbox Armory.** Menu screen: choose budget, equip any item/tier/traits; sent in `join` as `gear`; match honours it for solo only. | `client/src/armory.js`, `client/src/armory.css` | `client/index.html` (one button + container), `main.js` (open it, add gear to join) | P1.1 | done |
+| P1.9 | 3 | **Bots and AI commander use gear.** Generated gear per style and budget; bots pick up loot they pass, use programs and utilities; AI commander picks modules. | `shared/game/bot-gear.js`, `tests/bot-gear.test.js` | `bots.js`, `commander.js` | P1.3–P1.6 | done |
+| P1.10 | 3 | **Balance pass.** Run sims across seeds and budgets; tune `items-data.js`/`loot-data.js` so full gear ≈ +25% strength and match length stays 20–30 min. | `*-data.js` | — | all above | done |
+
+**Follow-ups found while building** (assign to P1.4 or a small hook package before the gate):
+- Item effects still open: `swapSpeed` (weapon switching has no delay to shorten); `lootSpeed`; alien and field effects
+  (P2/P3). Overcharge charges by time since the rail was ready (no hold input); sticky grenades are exact on the server but
+  the client still draws them bouncing (needs a small client half); `noSprint` and spread changes are client-enforced for
+  people, like all spread today.
+- Found items vanish when a player leaves or switches to commander (no hook on `removePlayer`, silent kills skip `onKill`).
+- Balance after P1.10 (9 sims, seeds 7/11/3 × budgets 0/8/24): matches end in 20.6–27.2 min (median ~21.5); Fresh
+  rating gap at most 2.2; generated Unlimited kit ≈ +32% (mean), but lucky on-style rolls still reach +100%.
+  Next balance step: flatten the tier curve in `items-data.js` (Aegis, Forward Doctrine, Iron Curtain, Salvage at
+  Relic) with the matching test expectations; generated gear sits ~2 under budget (`planTiers` rounding).
+- Ability gaps: scan reveals once (not for 6 s), walls are not in the nav grid, commander strikes don't damage entities.
+- P1.9 (done): bots get style gear up to the budget, loot crates, use every program/utility; the AI commander seat
+  holds generated modules. Sim report prints gear lines.
+- Client: hp bars should use `maxHp` from structure entries; build menu could show the team's module `costs`; draw
+  Lingering Surge zones and split-strike markers (`modules` message, `power.strikes`).
+- `extraCharges` is already applied by the inventory system (utility charges and +1 grenade); P1.4 must not add it again.
 
 **Acceptance:** in solo with a Veteran sandbox loadout, gear visibly changes play (e.g. Burst Converter, Blink);
 loot drops and can be picked up; a dead player's backpack can be looted; bots equip and pick up gear; AI-only matches
@@ -116,8 +134,8 @@ playable.
 
 | ID | Package | Owns / touches | Status |
 |---|---|---|---|
-| V.1 | **Quality settings and frame budget.** Low/Medium/High presets (pixel ratio, shadows, draw distance, effects); FPS counter (F3); auto-detect. | `client/src/quality.js`; `main.js`, `world.js` | todo |
-| V.2 | **Post-processing.** Bloom for emissives, SMAA/FXAA, colour grading LUT, vignette; tied to quality presets. | `client/src/post.js`; `game.js` render call | todo |
+| V.1 | **Quality settings and frame budget.** Low/Medium/High presets (pixel ratio, shadows, draw distance, effects); FPS counter (F3); auto-detect. | `client/src/quality.js`; `main.js`, `world.js` | done |
+| V.2 | **Post-processing.** Bloom for emissives, SMAA/FXAA, colour grading LUT, vignette; tied to quality presets. | `client/src/post.js`; `game.js` render call | done |
 | V.3 | **Lighting.** Image-based lighting (CC0 HDRI from Poly Haven), cascaded shadow maps, better fog/atmosphere. | `client/src/sky.js`, `client/src/lighting.js` | todo |
 | V.4 | **Terrain materials.** Splatted PBR textures (CC0 from ambientCG / Poly Haven) per biome with triplanar mapping on slopes; detail normals. | `client/src/world.js`, `client/src/terrain-material.js`, `client/public/textures/` | todo |
 | V.5 | **Structure and weapon art.** Blender-authored glTF models (or textured upgrades of the kit) for buildings, guns and crates. | `client/public/models/`, `structures.js`, `viewmodel.js`, `tools/` | todo |

@@ -77,9 +77,25 @@ wells, rings the base with turrets, walls and pylons, uses powers, and switches 
 G grenade · V third person · Tab scores · Enter chat (T team chat). While dead, pick a loadout and a spawn point, or
 take the empty commander seat.
 
+**Gear:** I opens your gear (equipment, pack, commander modules): click to equip or unequip, drag between slots,
+right-click to drop. Soldier gear can only be changed near a spawn point or while dead. F picks up the item shown next
+to a loot crate (X cycles through a crate with several). E uses your program, aimed where you look; 4 uses one charge
+of your utility (with no utility equipped, 4 selects grenades; G always does). Commanders fit modules in the panel
+top-left. Loot drops from kills and from supply crates in the middle of the map; dying drops the gear you found in a
+backpack anyone can loot, while gear you brought stays with you.
+
 **Commander:** WASD or screen edges pan · Q/E rotate · wheel zoom · 1–9 pick a building, R rotate it, click to place
 (Shift keeps placing) · right-click to order the team to attack, defend or move there · Z/X powers · C clear order ·
 Space back to base · click a building to inspect or demolish it · "Leave the chair" to fight.
+
+**Sandbox Armory (solo):** on the title screen, open **Armory** to practise with any gear. Pick a gear budget
+(Fresh 0 · Skirmish 8 · Veteran 24 · Unlimited), then fill your soldier slots (armor, two implants, two weapon mods, a
+program, a utility) and your four commander module slots with any item at any tier, choosing its traits and their rolls.
+Soldier gear and modules each get the full budget. Presets fill everything in one click. The loadout is remembered and
+used when you press **Solo vs AI**; it is never used online and nothing from a solo match carries over.
+
+**Graphics:** the title screen has a Low / Medium / High selector, chosen automatically on first run and saved once
+you pick one; everything applies at once except anti-aliasing, which needs a reload. F3 shows frame rate and frame time.
 
 ## Factions and cities
 

@@ -20,8 +20,9 @@ import { generateMap, mapTerrain } from './map.js';
 import { canPlace, teamTech, structureGround, shielded } from './rules.js';
 import { NavGrid } from './nav.js';
 import {
-  makeArsenal, canFire, consume, startReload, selectWeapon, stepProjectile, update as updateArsenal,
+  makeArsenal, canFire, consume, startReload, selectWeapon, stepProjectile, update as updateArsenal, setArsenalStats,
 } from './arsenal.js';
+import { baseStats, sameStats } from './stats.js';
 import { moveBody, raceBody } from './physics.js';
 import { Bot, BOT_NAMES } from './bots.js';
 import { terrainHit, rayCylinder } from './ray.js';
@@ -35,10 +36,12 @@ export class Match {
    * seed: map seed. soldiers: soldiers per team (bots fill empty slots).
    * skill: bot skill 0..1. log: optional logger. systems: mechanics to plug in (default: all,
    * see systems/index.js). onEnd(over): called once when the match ends (the server uses it
-   * to persist results; solo play passes nothing).
+   * to persist results; solo play passes nothing). settings: match options systems read
+   * (sandbox: solo gear sandbox; gearBudget: gear budget for loot, 0 = none).
    */
-  constructor({ seed, soldiers = MATCH.soldiers, skill = 0.5, log = () => {}, systems = SYSTEMS, onEnd = null } = {}) {
+  constructor({ seed, soldiers = MATCH.soldiers, skill = 0.5, log = () => {}, systems = SYSTEMS, onEnd = null, settings = {} } = {}) {
     this.seed = seed >>> 0;
+    this.settings = { sandbox: false, gearBudget: 0, ...settings };
     this.soldiers = soldiers;
     this.skill = skill;
     this.log = log;
@@ -56,6 +59,7 @@ export class Match {
     this.players = new Map();
     this.structures = new Map();
     this.projectiles = new Map();
+    this.entities = new Map();    // id (a string) → non-player entity a system owns (see addEntity)
     this.clients = new Set();
     this.nextPid = 1;
     this.nextSid = 1;
@@ -104,6 +108,33 @@ export class Match {
     }
     return out;
   }
+
+  /** p's combined stats (see stats.js), as last computed by refreshStats; neutral until then. */
+  statsOf(p) {
+    return p.stats ??= baseStats();
+  }
+
+  /**
+   * Recomputes p's stats through the systems' playerStats hooks. Called on spawn; systems call
+   * it after changing what modifies a soldier (equipping an item...). Tells p's client when they change.
+   */
+  refreshStats(p) {
+    const stats = this.reduce('playerStats', baseStats(), p);
+    const changed = !sameStats(stats, p.stats);
+    p.stats = stats;
+    if (p.arsenal) setArsenalStats(p.arsenal, stats);
+    if (changed) p.client?.send({ t: 'stats', s: { ...stats } });
+    return stats;
+  }
+
+  /** Flux cost of a structure type for a team, after the structureCost hooks. */
+  structureCost(team, type) { return this.reduce('structureCost', STRUCTURES[type].cost, team, type); }
+
+  /** Flux cost of a commander power for a team, after the powerCost hooks. */
+  powerCost(team, kind) { return this.reduce('powerCost', POWERS[kind].cost, team, kind); }
+
+  /** A turret's range, after the turretRange hooks. */
+  turretRange(s) { return this.reduce('turretRange', STRUCTURES[s.type].turret.range, s); }
 
   // ================================================================ clients
 
@@ -306,14 +337,15 @@ export class Match {
       if (!this.colliders.pointBlocked(x, y + 1, z) && !this.colliders.pointBlocked(x, y + 0.2, z)) break;
     }
     const race = getRace(p.race);
+    const stats = this.refreshStats(p);
     p.alive = true;
-    p.hp = p.maxHp = race.hp;
+    p.hp = p.maxHp = race.hp + stats.maxHp;
     p.pos = { x, y: this.terrain.heightAt(x, z) + 0.2, z };
     p.vel = { x: 0, y: 0, z: 0 };
     p.onGround = true;
     p.yaw = this.map.bases[p.team].facing + Math.PI; // the camera's yaw: forward is (-sin, -cos)
     p.pitch = 0;
-    p.arsenal = makeArsenal(want);
+    p.arsenal = makeArsenal(want, stats);
     p.damagers.clear();
     p.lastUpdate = this.time;
     p.spawnedAt = this.time;
@@ -331,7 +363,7 @@ export class Match {
     let [x, y, z] = msg.p.map(Number);
     if (![x, y, z].every(Number.isFinite)) return;
     const dx = x - p.pos.x, dz = z - p.pos.z;
-    const allowed = MAX_SPEED * getRace(p.race).speed * dt * 1.6 + 2;
+    const allowed = MAX_SPEED * getRace(p.race).speed * this.statsOf(p).speed * dt * 1.6 + 2;
     const ground = this.terrain.heightAt(x, z);
     if (Math.hypot(dx, dz) > allowed || y > ground + 60 || Math.hypot(x, z) > this.map.radius - 30) {
       p.client?.send({ t: 'correct', p: [p.pos.x, p.pos.y, p.pos.z] });
@@ -342,6 +374,41 @@ export class Match {
     if (Number.isFinite(msg.r)) p.yaw = msg.r;
     if (Number.isFinite(msg.pi)) p.pitch = Math.max(-1.6, Math.min(1.6, msg.pi));
     p.anim = Number.isInteger(msg.a) && msg.a >= 0 && msg.a <= 3 ? msg.a : ANIM.IDLE;
+  }
+
+  // ================================================================ entities
+
+  /**
+   * Registers a non-player entity a system owns (a decoy, a deployed wall...). Fields:
+   *   id (string, unique; also the owner of its colliders), team, pos {x,y,z}, vel {x,y,z},
+   *   radius?, height? (an upright cylinder that enemy shots hit, like a soldier),
+   *   targetable? (turrets consider it like an enemy soldier), structure? (takes structure damage:
+   *   weapon structMul applies), damage(dmg, attacker, weapon)? (called by damageEntity).
+   * Colliders the system adds with owner = id make it block movement and shots: any team's shots
+   * stop there, enemies' damage it. Sets e.alive; removeEntity clears it.
+   */
+  addEntity(e) {
+    e.alive = true;
+    this.entities.set(e.id, e);
+    return e;
+  }
+
+  removeEntity(e) {
+    e.alive = false;
+    this.entities.delete(e.id);
+  }
+
+  /** Damages entity e (attacker may be null): its damage callback decides what that means. */
+  damageEntity(e, dmg, attacker, weapon = null) {
+    if (!e.alive || this.over || dmg <= 0) return;
+    if (attacker && attacker.team === e.team) return;
+    if (attacker) attacker.client?.send({ t: 'hit', dmg: Math.round(dmg), s: !!e.structure });
+    e.damage?.(dmg, attacker, weapon);
+  }
+
+  /** A turret target by id: a soldier (number) or an entity (string). */
+  targetById(id) {
+    return id === null || id === undefined ? null : this.players.get(id) ?? this.entities.get(id) ?? null;
   }
 
   // ================================================================ combat
@@ -362,7 +429,11 @@ export class Match {
   fire(p, o, dirs, slack = 0) {
     const a = p.arsenal, id = a.cur, w = WEAPONS[id];
     if (!canFire(a, this.time, slack)) return false;
+    // Systems reshape the shot before it spends ammo (burst cadence, pellets, damage, pierce).
+    const shot = this.reduce('modifyShot', { dirs, dmg: w.dmg, range: w.range, headshot: w.headshot ?? 1, pierce: 0 }, p, id);
+    dirs = shot.dirs;
     consume(a, this.time);
+    this.hook('onFire', p, id);
     if (w.beam) { this.mend(p, o, dirs[0]); return true; }
     if (w.projectile) {
       const kind = w.projectile, def = PROJECTILES[kind];
@@ -372,16 +443,20 @@ export class Match {
       return true;
     }
     const ends = [];
+    const resolve = (hit) => {
+      if (hit.player) this.damagePlayer(hit.player, shot.dmg * (hit.head ? shot.headshot : 1), p, id);
+      else if (hit.structure && hit.structure.team !== p.team) this.damageStructure(hit.structure, shot.dmg * w.structMul, p);
+      else if (hit.entity && hit.entity.team !== p.team) this.damageEntity(hit.entity, hit.entity.structure ? shot.dmg * w.structMul : shot.dmg, p, id);
+    };
     for (const d of dirs) {
-      const hit = this.trace(o, d, w.range, p.team, null);
-      ends.push(hit.end);
-      if (hit.player) {
-        let dmg = w.dmg;
-        if (w.headshot && hit.head) dmg *= w.headshot;
-        this.damagePlayer(hit.player, dmg, p, id);
-      } else if (hit.structure && hit.structure.team !== p.team) {
-        this.damageStructure(hit.structure, w.dmg * w.structMul, p);
+      let hit = this.trace(o, d, shot.range, p.team, null);
+      resolve(hit);
+      // A piercing shot carries on past the first soldier it hit.
+      if (hit.player && shot.pierce > 0) {
+        hit = this.trace(o, d, shot.range, p.team, hit.player.id);
+        resolve(hit);
       }
+      ends.push(hit.end);
     }
     this.broadcast({ t: 'shot', id: p.id, w: id, o: o.map(r2), e: ends.map((e) => e.map(r2)) }, (q) => q.id !== p.id);
     return true;
@@ -393,21 +468,22 @@ export class Match {
     const hit = this.trace(o, d, w.range, -1, p.id, true);
     let to = null;
     if (hit.player && hit.player.team === p.team && hit.player.hp < hit.player.maxHp) {
-      const q = hit.player;
-      q.hp = Math.min(q.maxHp, q.hp + w.heal / w.rate * boost);
+      const q = hit.player, before = q.hp;
+      q.hp = Math.min(q.maxHp, q.hp + w.heal / w.rate * boost * this.statsOf(p).heal);
+      this.hook('onHeal', p, q, q.hp - before);
       p.credits = Math.min(MATCH.maxCredits, p.credits + 0.6);
       to = hit.end;
     } else if (hit.structure && hit.structure.team === p.team) {
-      const s = hit.structure, def = STRUCTURES[s.type];
+      const s = hit.structure;
       const amount = w.repair / w.rate * boost;
       if (s.progress < 1) {
         // Speeds construction: the mender's repair rate counts as building work.
-        const add = amount / def.hp;
+        const add = amount / s.maxHp;
         s.progress = Math.min(1, s.progress + add);
-        s.hp = Math.min(def.hp, s.hp + def.hp * 0.9 * add);
+        s.hp = Math.min(s.maxHp, s.hp + s.maxHp * 0.9 * add);
         if (s.progress >= 1) this.completeStructure(s);
-      } else if (s.hp < def.hp) {
-        s.hp = Math.min(def.hp, s.hp + amount);
+      } else if (s.hp < s.maxHp) {
+        s.hp = Math.min(s.maxHp, s.hp + amount);
       } else return;
       this.dirty.add(s.id);
       p.credits = Math.min(MATCH.maxCredits, p.credits + 0.4);
@@ -420,25 +496,35 @@ export class Match {
   }
 
   /**
-   * First thing a ray from o along unit d hits within range: terrain, a structure or a
-   * soldier (not of team `skipTeam`, not `skipId`). Returns { end, t, player?, structure?, head? }.
+   * First thing a ray from o along unit d hits within range: terrain, a structure, an entity
+   * (see addEntity) or a soldier (not of team `skipTeam`, not `skipId`).
+   * Returns { end, t, player?, structure?, entity?, head? }.
    */
   trace(o, d, range, skipTeam, skipId, friendlyToo = false) {
-    let best = range, player = null, structure = null, head = false;
+    let best = range, player = null, structure = null, entity = null, head = false;
     const ground = this.terrainHit(o, d, range);
     if (ground !== null) best = ground;
     const c = this.colliders.raycast(o[0], o[1], o[2], d[0], d[1], d[2], best);
-    if (c) { best = c.t; structure = this.structures.get(c.c.owner) || null; }
+    if (c) {
+      best = c.t;
+      structure = this.structures.get(c.c.owner) || null;
+      if (!structure) entity = this.entities.get(c.c.owner) || null;
+    }
+    for (const e of this.entities.values()) {
+      if (!e.alive || !e.radius || !e.height || (!friendlyToo && e.team === skipTeam)) continue;
+      const t = rayCylinder(o, d, e.pos, e.radius, e.height, best);
+      if (t !== null && t < best) { best = t; entity = e; structure = null; }
+    }
     for (const q of this.players.values()) {
       if (!q.alive || q.id === skipId || (!friendlyToo && q.team === skipTeam)) continue;
       const race = getRace(q.race);
       const t = rayCylinder(o, d, q.pos, race.radius + 0.1, race.height, best);
       if (t !== null && t < best) {
-        best = t; player = q; structure = null;
+        best = t; player = q; structure = null; entity = null;
         head = o[1] + d[1] * t > q.pos.y + race.height * 0.8;
       }
     }
-    return { t: best, end: [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best], player, structure, head };
+    return { t: best, end: [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best], player, structure, entity, head };
   }
 
   /** Distance along a ray to the terrain, or null. */
@@ -459,6 +545,8 @@ export class Match {
   damagePlayer(v, dmg, attacker, weapon, structure = null) {
     if (!v.alive || this.over) return;
     if (this.time - (v.spawnedAt || 0) < 1.5) dmg *= 0.25; // brief spawn protection
+    if (attacker && attacker !== v) dmg *= this.statsOf(attacker).dmgPlayers;
+    dmg *= this.statsOf(v).dmgTaken;
     dmg = this.reduce('modifyPlayerDamage', dmg, v, attacker, weapon, structure);
     v.hp -= dmg;
     v.lastHurt = this.time;
@@ -503,6 +591,7 @@ export class Match {
   damageStructure(s, dmg, attacker) {
     if (s.hp <= 0 || this.over) return;
     if (shielded(this.structures.values(), s)) dmg *= 0.5;
+    if (attacker) dmg *= this.statsOf(attacker).dmgStructures;
     dmg = this.reduce('modifyStructureDamage', dmg, s, attacker);
     s.hp -= dmg;
     s.lastHit = this.time;
@@ -531,18 +620,26 @@ export class Match {
 
   updateProjectiles(dt) {
     for (const pr of this.projectiles.values()) {
+      if (pr.stuck) {
+        // A system froze it (sticky grenade): it only waits for its fuse; the system may move pr.pos.
+        if (this.time - pr.born >= pr.fuse) this.explode(pr, [...pr.pos]);
+        continue;
+      }
       const a = [...pr.pos];
       const ground = stepProjectile(pr, dt, (x, z) => this.terrain.heightAt(x, z));
       const b = pr.pos;
       const seg = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
       const len = Math.hypot(...seg);
-      let hitAt = null;
+      let hitAt = null, hit = null;
       if (len > 1e-6) {
         const d = seg.map((v) => v / len);
-        const hit = this.trace(a, d, len, pr.team, pr.owner);
-        if (hit.player || hit.structure) hitAt = hit.end;
+        hit = this.trace(a, d, len, pr.team, pr.owner);
+        if (hit.player || hit.structure || hit.entity) hitAt = hit.end; else hit = null;
       }
-      if (!hitAt && ground && pr.kind !== 'grenade') hitAt = [b[0], this.terrain.heightAt(b[0], b[2]) + 0.1, b[2]];
+      // Impact (soldier, structure, entity or ground, also where a grenade would bounce): a system may absorb it.
+      const point = hitAt ?? (ground ? [b[0], this.terrain.heightAt(b[0], b[2]) + 0.1, b[2]] : null);
+      if (point && this.reduce('projectileImpact', false, pr, point, hit)) continue;
+      if (!hitAt && ground && pr.kind !== 'grenade') hitAt = point;
       if (!hitAt && this.time - pr.born >= pr.fuse) hitAt = [...b];
       if (hitAt) this.explode(pr, hitAt);
     }
@@ -550,14 +647,28 @@ export class Match {
 
   explode(pr, at) {
     this.projectiles.delete(pr.id);
-    const def = PROJECTILES[pr.kind];
-    const owner = this.players.get(pr.owner) || null;
-    const source = pr.source ? this.structures.get(pr.source) || null : null;
     this.broadcast({ t: 'boom', id: pr.id, kind: pr.kind, pos: at.map(r2) });
+    const owner = this.players.get(pr.owner) || null;
+    this.blast(at, PROJECTILES[pr.kind], {
+      team: pr.team,
+      owner,
+      source: pr.source ? this.structures.get(pr.source) || null : null,
+      weapon: pr.kind === 'shell' ? null : pr.kind === 'grenade' ? 'grenade' : 'launcher',
+    });
+    this.hook('onExplode', pr, at, owner);
+  }
+
+  /**
+   * Splash damage at `at` (sends no 'boom': the caller does). def = { dmg, splash, structMul,
+   * selfMul? } like a PROJECTILES entry. Hurts enemies of `team`, and `owner` itself × selfMul,
+   * with knockback; kills credit `owner` (a player or null) with `weapon`, or the structure
+   * `source`. Also damages enemy structures and entities.
+   */
+  blast(at, def, { team, owner = null, source = null, weapon = null }) {
     for (const q of [...this.players.values()]) {
       if (!q.alive) continue;
-      const self = q.id === pr.owner;
-      if (q.team === pr.team && !self) continue;
+      const self = owner !== null && q === owner;
+      if (q.team === team && !self) continue;
       const race = getRace(q.race);
       const cy = Math.max(q.pos.y, Math.min(q.pos.y + race.height, at[1]));
       const dist = Math.max(0, Math.hypot(q.pos.x - at[0], cy - at[1], q.pos.z - at[2]) - race.radius);
@@ -570,10 +681,10 @@ export class Match {
       const kx = q.pos.x - at[0], kz = q.pos.z - at[2], kl = Math.hypot(kx, kz) || 1;
       if (q.bot) { q.vel.x += kx / kl * k; q.vel.z += kz / kl * k; q.vel.y += k * 0.6; q.onGround = false; }
       else q.client?.send({ t: 'push', v: [r2(kx / kl * k), r2(k * 0.6), r2(kz / kl * k)] });
-      this.damagePlayer(q, dmg, owner, pr.kind === 'shell' ? null : pr.kind === 'grenade' ? 'grenade' : 'launcher', source);
+      this.damagePlayer(q, dmg, owner, weapon, source);
     }
     for (const s of [...this.structures.values()]) {
-      if (s.team === pr.team || s.hp <= 0) continue;
+      if (s.team === team || s.hp <= 0) continue;
       const def2 = STRUCTURES[s.type];
       let best = Infinity;
       for (const sol of def2.solids) {
@@ -585,6 +696,12 @@ export class Match {
       if (best >= def.splash) continue;
       this.damageStructure(s, def.dmg * def.structMul * (1 - 0.5 * best / def.splash), owner);
     }
+    for (const e of [...this.entities.values()]) {
+      if (!e.alive || e.team === team) continue;
+      const dist = Math.max(0, Math.hypot(e.pos.x - at[0], e.pos.y - at[1], e.pos.z - at[2]) - (e.radius || 0));
+      if (dist >= def.splash) continue;
+      this.damageEntity(e, def.dmg * (e.structure ? def.structMul : 1) * (1 - 0.5 * dist / def.splash), owner, weapon);
+    }
   }
 
   // ================================================================ structures
@@ -592,9 +709,12 @@ export class Match {
   addStructure(team, type, x, z, rot, progress = 0, well = null) {
     const def = STRUCTURES[type];
     const y = structureGround(this.terrain, type, x, z, rot);
+    // Max hp and build time are fixed at placement (systems may change them, e.g. commander modules).
+    const maxHp = this.reduce('structureMaxHp', def.hp, team, type);
+    const buildTime = this.reduce('buildTime', def.time, team, type);
     const s = {
-      id: this.nextSid++, team, type, x, y, z, rot, well,
-      hp: progress >= 1 ? def.hp : def.hp * 0.1, progress, solids: [], cool: 0, target: null, lastHit: -99,
+      id: this.nextSid++, team, type, x, y, z, rot, well, maxHp, buildTime,
+      hp: progress >= 1 ? maxHp : maxHp * 0.1, progress, solids: [], cool: 0, target: null, lastHit: -99,
     };
     for (const c of structureSolids(type, x, y, z, rot, s.id)) s.solids.push(this.colliders.add(c));
     this.structures.set(s.id, s);
@@ -616,7 +736,7 @@ export class Match {
 
   completeStructure(s) {
     s.progress = 1;
-    s.hp = Math.max(s.hp, STRUCTURES[s.type].hp * 0.999);
+    s.hp = Math.max(s.hp, s.maxHp * 0.999);
     this.dirty.add(s.id);
     this.refreshTech(s.team);
     this.toTeam(s.team, { t: 'note', m: `${structureName(s.type, s.team)} complete.` });
@@ -652,9 +772,12 @@ export class Match {
   /** Builds for a team (commander or AI). Returns the structure or an error string. */
   build(team, type, x, z, rot) {
     if (this.over) return 'The match is over';
-    const res = canPlace(this.placementContext(team), team, type, x, z, rot);
+    const ctx = this.placementContext(team), cost = STRUCTURES[type] ? this.structureCost(team, type) : 0;
+    // canPlace checks flux against the base cost: shift the flux it sees when a system changed the cost.
+    if (STRUCTURES[type] && cost !== STRUCTURES[type].cost) ctx.flux += STRUCTURES[type].cost - cost;
+    const res = canPlace(ctx, team, type, x, z, rot);
     if (!res.ok) return res.reason;
-    this.teams[team].flux -= STRUCTURES[type].cost;
+    this.teams[team].flux -= cost;
     this.teams[team].built++;
     return this.addStructure(team, type, res.x, res.z, res.rot, 0, res.well);
   }
@@ -668,8 +791,8 @@ export class Match {
   onDemolish(p, msg) {
     const s = this.structures.get(Number(msg.id));
     if (p.role !== 'commander' || !s || s.team !== p.team || s.type === 'stronghold') return;
-    const refund = STRUCTURES[s.type].cost * (s.progress >= 1 ? 0.5 : 0.8) * Math.max(0, s.hp / STRUCTURES[s.type].hp);
-    this.teams[p.team].flux += refund;
+    const refund = STRUCTURES[s.type].cost * (s.progress >= 1 ? 0.5 : 0.8) * Math.max(0, s.hp / s.maxHp);
+    this.teams[p.team].flux += this.reduce('demolishRefund', refund, s);
     this.destroyStructure(s, null);
   }
 
@@ -694,22 +817,36 @@ export class Match {
     const def = POWERS[kind], t = this.teams[team];
     if (!def || !Number.isFinite(x) || !Number.isFinite(z) || this.over) return 'Cannot do that';
     if ((t.cooldowns[kind] || 0) > this.time) return `${powerName(kind, team)} is recharging`;
-    if (t.flux < def.cost) return 'Not enough flux';
-    t.flux -= def.cost;
-    t.cooldowns[kind] = this.time + def.cooldown;
+    const cost = this.powerCost(team, kind);
+    if (t.flux < cost) return 'Not enough flux';
+    // The cast is a plain description of what the power does; systems may reshape it (powerCast hook).
+    let cast = { kind, x, z, cooldown: def.cooldown };
+    if (kind === 'strike') cast.strikes = [{ x, z, delay: def.delay, scale: 1, radius: def.radius }];
+    if (kind === 'surge') Object.assign(cast, { radius: def.radius, heal: def.heal, repair: def.repair });
+    cast = this.reduce('powerCast', cast, team);
+    t.flux -= cost;
+    t.cooldowns[kind] = this.time + cast.cooldown;
     const y = this.terrain.heightAt(x, z);
-    this.broadcast({ t: 'power', kind, team, x, y, z, delay: def.delay || 0 });
-    if (kind === 'strike') this.strikes.push({ team, x, y, z, at: this.time + def.delay });
+    const ev = { t: 'power', kind, team, x, y, z, delay: def.delay || 0 };
+    if (cast.strikes && (cast.strikes.length !== 1 || cast.strikes[0].x !== x || cast.strikes[0].z !== z)) {
+      ev.strikes = cast.strikes.map((k) => [r2(k.x), r2(k.z), k.delay, r2(k.radius)]);
+    }
+    this.broadcast(ev);
+    for (const k of cast.strikes || []) {
+      const sy = k.x === x && k.z === z ? y : this.terrain.heightAt(k.x, k.z);
+      this.strikes.push({ team, x: k.x, y: sy, z: k.z, at: this.time + k.delay, scale: k.scale, radius: k.radius });
+    }
     if (kind === 'surge') {
       for (const q of this.players.values()) {
-        if (q.alive && q.team === team && Math.hypot(q.pos.x - x, q.pos.z - z) < def.radius) q.hp = Math.min(q.maxHp, q.hp + def.heal);
+        if (q.alive && q.team === team && Math.hypot(q.pos.x - x, q.pos.z - z) < cast.radius) q.hp = Math.min(q.maxHp, q.hp + cast.heal);
       }
       for (const s of this.structures.values()) {
-        if (s.team !== team || Math.hypot(s.x - x, s.z - z) > def.radius + STRUCTURES[s.type].radius) continue;
-        s.hp = Math.min(STRUCTURES[s.type].hp, s.hp + def.repair);
+        if (s.team !== team || Math.hypot(s.x - x, s.z - z) > cast.radius + STRUCTURES[s.type].radius) continue;
+        s.hp = Math.min(s.maxHp, s.hp + cast.repair);
         this.dirty.add(s.id);
       }
     }
+    this.hook('onPower', team, kind, x, z);
     this.sendTeam(team);
     return true;
   }
@@ -722,12 +859,12 @@ export class Match {
       for (const q of [...this.players.values()]) {
         if (!q.alive || q.team === st.team) continue;
         const d = Math.hypot(q.pos.x - st.x, q.pos.z - st.z);
-        if (d < def.radius) this.damagePlayer(q, def.dmg * (1 - 0.5 * d / def.radius), null, 'strike');
+        if (d < st.radius) this.damagePlayer(q, def.dmg * st.scale * (1 - 0.5 * d / st.radius), null, 'strike');
       }
       for (const s of [...this.structures.values()]) {
         if (s.team === st.team) continue;
         const d = Math.max(0, Math.hypot(s.x - st.x, s.z - st.z) - STRUCTURES[s.type].radius);
-        if (d < def.radius) this.damageStructure(s, def.structDmg * (1 - 0.5 * d / def.radius), null);
+        if (d < st.radius) this.damageStructure(s, def.structDmg * st.scale * (1 - 0.5 * d / st.radius), null);
       }
     }
   }
@@ -736,14 +873,14 @@ export class Match {
     for (const s of this.structures.values()) {
       const def = STRUCTURES[s.type];
       if (s.progress < 1) {
-        const add = dt / def.time;
+        const add = dt / s.buildTime;
         s.progress = Math.min(1, s.progress + add);
-        s.hp = Math.min(def.hp, s.hp + def.hp * 0.9 * add);
+        s.hp = Math.min(s.maxHp, s.hp + s.maxHp * 0.9 * add);
         this.dirty.add(s.id);
         if (s.progress >= 1) this.completeStructure(s);
         continue;
       }
-      if (def.income) this.teams[s.team].flux += def.income * dt;
+      if (def.income) this.teams[s.team].flux += this.reduce('teamIncome', def.income * dt, s.team, s);
       if (def.turret) this.updateTurret(s, def.turret, dt);
     }
   }
@@ -751,26 +888,34 @@ export class Match {
   updateTurret(s, t, dt) {
     s.cool -= dt;
     s.think = (s.think || 0) - dt;
+    if (!this.reduce('turretActive', true, s)) { s.target = null; return; }
     const muzzle = [s.x, s.y + t.muzzle, s.z];
+    const range = this.turretRange(s);
     if (s.think <= 0) {
       s.think = 0.3;
       s.target = null;
-      let best = t.range * t.range;
-      const cands = [];
+      const max = range * range;
+      let cands = [];
       for (const q of this.players.values()) {
         if (!q.alive || q.team === s.team) continue;
         const d2 = (q.pos.x - s.x) ** 2 + (q.pos.z - s.z) ** 2;
-        if (d2 < best) cands.push([d2, q]);
+        if (d2 < max) cands.push({ q, d2, score: d2 });
       }
-      cands.sort((a, b) => a[0] - b[0]);
-      for (const [, q] of cands.slice(0, 4)) {
-        const h = getRace(q.race).height;
+      for (const e of this.entities.values()) {
+        if (!e.alive || !e.targetable || e.team === s.team) continue;
+        const d2 = (e.pos.x - s.x) ** 2 + (e.pos.z - s.z) ** 2;
+        if (d2 < max) cands.push({ q: e, d2, score: d2 });
+      }
+      cands = this.reduce('turretTargets', cands, s);
+      cands.sort((a, b) => a.score - b.score);
+      for (const { q } of cands.slice(0, 4)) {
+        const h = targetHeight(q);
         if (this.los(muzzle, [q.pos.x, q.pos.y + h * 0.6, q.pos.z], s.id)) { s.target = q.id; break; }
       }
     }
-    const q = this.players.get(s.target);
+    const q = this.targetById(s.target);
     if (!q || !q.alive) { s.target = null; return; }
-    const h = getRace(q.race).height;
+    const h = targetHeight(q);
     const aim = [q.pos.x, q.pos.y + h * 0.55, q.pos.z];
     s.aim = Math.atan2(aim[0] - s.x, aim[2] - s.z);
     if (s.cool > 0) return;
@@ -788,8 +933,9 @@ export class Match {
     } else {
       const d = unit([aim[0] - muzzle[0] + (this.rnd() - 0.5) * t.spread * 40, aim[1] - muzzle[1] + (this.rnd() - 0.5) * t.spread * 30, aim[2] - muzzle[2] + (this.rnd() - 0.5) * t.spread * 40]);
       const o = [muzzle[0] + d[0] * 1.6, muzzle[1] + d[1] * 1.6, muzzle[2] + d[2] * 1.6];
-      const hit = this.trace(o, d, t.range + 5, s.team, null);
+      const hit = this.trace(o, d, range + 5, s.team, null);
       if (hit.player) this.damagePlayer(hit.player, t.dmg, null, null, s);
+      else if (hit.entity && hit.entity.team !== s.team) this.damageEntity(hit.entity, t.dmg, null, null);
       this.broadcast({ t: 'shot', sid: s.id, w: 'sentry', o: o.map(r2), e: [hit.end.map(r2)] });
     }
   }
@@ -818,11 +964,12 @@ export class Match {
       }
       p.credits = Math.min(MATCH.maxCredits, p.credits + MATCH.creditsPerSecond * dt);
       const race = getRace(p.race);
-      if (race.regen && this.time - (p.lastHurt || 0) > 2) p.hp = Math.min(p.maxHp, p.hp + race.regen * dt);
+      const stats = this.statsOf(p);
+      if (race.regen && this.time - (p.lastHurt || 0) > 2) p.hp = Math.min(p.maxHp, p.hp + race.regen * stats.regen * dt);
       updateArsenal(p.arsenal, this.time);
       if (p.bot) {
         p.bot.update(dt);
-        const speed = moveBody(p, p.bot.wish.x, p.bot.wish.z, p.bot.sprint, p.bot.jump, dt, race, this.terrain, this.colliders, raceBody(race), this.map.radius);
+        const speed = moveBody(p, p.bot.wish.x, p.bot.wish.z, p.bot.sprint && this.reduce('canSprint', true, p), p.bot.jump, dt, race, this.terrain, this.colliders, raceBody(race), this.map.radius, stats);
         p.anim = !p.onGround ? ANIM.AIR : speed > 9 ? ANIM.RUN : speed > 0.5 ? ANIM.WALK : ANIM.IDLE;
       }
       // Anyone who falls into a hole in the world (shouldn't happen) is put back on the ground.
@@ -879,12 +1026,15 @@ export class Match {
 
 // ================================================================ helpers
 
+/** Height of a turret target: a soldier's race height, or an entity's own height. */
+const targetHeight = (q) => q.height ?? getRace(q.race).height;
+
 function rosterEntry(p) {
   return { id: p.id, name: p.name, race: p.race, team: p.team, bot: !!p.bot, role: p.role, color: p.color, alive: p.alive,
     pos: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], yaw: p.yaw, items: p.arsenal?.items || [] };
 }
 function structureEntry(s) {
-  return { id: s.id, team: s.team, type: s.type, x: s.x, y: s.y, z: s.z, rot: s.rot, hp: Math.ceil(s.hp), progress: s.progress, well: s.well };
+  return { id: s.id, team: s.team, type: s.type, x: s.x, y: s.y, z: s.z, rot: s.rot, hp: Math.ceil(s.hp), maxHp: Math.ceil(s.maxHp), progress: s.progress, well: s.well };
 }
 function projEntry(pr) {
   return { id: pr.id, kind: pr.kind, pos: pr.pos.map(r2), vel: pr.vel.map(r2), team: pr.team, age: 0 };

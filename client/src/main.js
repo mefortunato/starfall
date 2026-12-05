@@ -6,14 +6,15 @@ import { createRacePicker } from './racepicker.js';
 import { connectOnline, startSolo } from './net.js';
 import { Game } from './game.js';
 import { TEAMS, MATCH } from '../../shared/game/data.js';
+import { mountArmory } from './armory.js';
+import { initQuality, rendererOptions, applyToRenderer, applyToGame, onQualityChange, mountQualitySelector } from './quality.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+initQuality(); // saved or detected graphics preset, F3 overlay
+const renderer = new THREE.WebGLRenderer({ canvas, ...rendererOptions() });
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
+applyToRenderer(renderer); // pixel ratio, shadow map
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
 const store = {
@@ -58,6 +59,8 @@ toggles('role-pick', 'role', [
 toggles('skill-pick', 'skill', [[0.25, 'Recruit', 'Forgiving bots'], [0.5, 'Veteran', 'Fair fight'], [0.85, 'Elite', 'Sharp shooters']]);
 $('size').value = prefs.size;
 $('size-label').textContent = `${prefs.size} v ${prefs.size}`;
+mountQualitySelector(document.querySelector('#menu .solo-opts'));
+const armory = mountArmory($('armory'), $('open-armory'));
 $('size').oninput = () => { prefs.size = Number($('size').value); store.set('size', prefs.size); $('size-label').textContent = `${prefs.size} v ${prefs.size}`; };
 
 let game = null, net = null, previewOn = true;
@@ -80,8 +83,14 @@ function startGame(welcome, msgQueue) {
     onMenu: () => { stop(); showMenu(); },
     onAgain: () => { stop(); playSolo(); },
   });
+  applyToGame(game);
   for (const m of msgQueue) game.onMessage(m);
 }
+
+onQualityChange(() => {
+  applyToRenderer(renderer);
+  if (game) applyToGame(game);
+});
 
 function stop() {
   if (game) { game.dispose(); game = null; }
@@ -115,12 +124,15 @@ function router() {
 }
 
 async function playSolo() {
+  const problem = armory.problem();
+  if (problem) { status(problem); armory.open(); return; }
   status('Preparing the battlefield…');
   document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
   const seed = (store.get('soloSeed', 1000) + 1) >>> 0;
   store.set('soloSeed', seed);
-  net = await startSolo({ seed, soldiers: prefs.size, skill: prefs.skill }, router());
-  net.send(joinMessage());
+  net = await startSolo({ seed, soldiers: prefs.size, skill: prefs.skill, settings: armory.settings() }, router());
+  const gear = armory.gear(); // Sandbox Armory loadout: solo only, online sends none
+  net.send(gear ? { ...joinMessage(), gear } : joinMessage());
 }
 
 function playOnline() {

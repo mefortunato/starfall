@@ -23,9 +23,9 @@ export function connectOnline(onMessage, onClose) {
   };
 }
 
-export async function startSolo({ seed, soldiers, skill }, onMessage) {
+export async function startSolo({ seed, soldiers, skill, settings }, onMessage) {
   const { Match } = await import('../../shared/game/match.js');
-  const match = new Match({ seed, soldiers, skill, log: (m) => console.log(m) });
+  const match = new Match({ seed, soldiers, skill, settings, log: (m) => console.log(m) });
   // Deliver asynchronously, like a network would, so handlers never re-enter the simulation.
   const inbox = [];
   let scheduled = false;

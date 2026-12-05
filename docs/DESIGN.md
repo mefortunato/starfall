@@ -37,6 +37,15 @@ Status: **design**. Nothing here is implemented yet. Numbers are starting points
 | What does a winner pick from? | One item each, drafted in contribution order, from a pool of everything unbanked that was found in the match plus the losers' unbanked brought-in gear (§9). |
 | What if a player leaves early? | Leaving counts as a loss for your unbanked brought-in gear. You get 60 s to reconnect. |
 | When do commander modules arrive? | With the first gear phase (§12): the commander needs a reason to care about gear from day one. |
+| Do weapon mods apply to every weapon? | No: a mod (and its traits) counts only while the weapon it fits is held (`statsFor(items, { weapon })`), so a Drum Feed never grows the pistol's magazine. |
+| Base item strength by tier? | A base's upside scales with tier strength; its drawback stays fixed (§3.2). |
+| Gear budget for commanders? | Soldier gear and modules are each checked against the full budget (§5: "commanders get the same budget for modules"). |
+| Picking up your own brought item? | It becomes *found*: once dropped, it is loot like any other. |
+| Can soldiers find commander modules? | Yes. Any player can carry and equip modules (module slots can be changed any time); they apply while that player holds the commander seat. |
+| Does the AI commander use modules? | Yes: its seat gets generated modules up to the budget, like bots get gear (§5). |
+| Generated bot gear tier? | At most Tier 4; Relics only come from loot, so bots never start with the largest effects. |
+| How long does a death backpack last? | 60 s: long enough to recover it after a fight, short enough that found gear doesn't snowball. |
+| Rail Overcharge without a hold-to-charge input? | Charge builds while the rail is ready (up to +60% after 1.5 s); a full charge adds a 1 s overheat. |
 
 ## 3. Items
 

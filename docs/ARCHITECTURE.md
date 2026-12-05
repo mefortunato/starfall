@@ -11,6 +11,9 @@ shared/                 Runs on both server and client
   races.js, constants.js  Race stats; tick rate, speeds, limits
   game/
     data.js             Rule numbers: MATCH, TEAMS, STRUCTURES, POWERS, WEAPONS, PROJECTILES
+    items.js, items-data.js  Item catalog, seeded rolls, gear rating, statsFor/itemEffects/moduleEffects (pure)
+    inventory-data.js   Inventory numbers (pickup range, equip radius, crate lifetimes)
+    stats.js            Soldier stats object (multipliers) read by physics, arsenal and damage
     map.js              generateMap(seed): bases, flux wells, flats; mapTerrain(map)
     rules.js            Tech, territory, placement (canPlace), shields
     match.js            Match: the authoritative simulation (players, combat, structures, economy, snapshots)
@@ -41,7 +44,7 @@ tools/smoke.mjs         Headless-browser smoke test
 
 ## A match
 
-`new Match({ seed, soldiers, skill, log, systems, onEnd })` builds the map, terrain, colliders and nav grid, places
+`new Match({ seed, soldiers, skill, log, systems, onEnd, settings })` (settings: `{ sandbox, gearBudget }`) builds the map, terrain, colliders and nav grid, places
 both strongholds, creates both AI commanders and fills each team with bots. Then:
 
 - `addClient(send)` → client handle; `message(client, msg)` for everything the client sends; `removeClient(client)`.
@@ -58,29 +61,35 @@ The server wraps one Match in WebSockets (`server/index.js`); solo play runs the
 - `match.players: Map<id, p>`: `{ id, name, race, team, role ('soldier'|'commander'), bot (Bot|null), client,
   alive, hp, maxHp, pos, vel, yaw, pitch, anim, arsenal, credits, loadout, kills, deaths, assists, damage,
   damagers, respawnAt, spawnAt, spawnedAt, lastHurt }`
-- `match.structures: Map<id, s>`: `{ id, team, type, x, y, z, rot, hp, progress (0..1), well, solids, target, aim }`
+- `match.structures: Map<id, s>`: `{ id, team, type, x, y, z, rot, hp, maxHp, buildTime, progress (0..1), well, solids, target, aim }`
+  (`maxHp`/`buildTime` are fixed at placement through the `structureMaxHp`/`buildTime` hooks)
 - `match.teams[i]`: `{ id, flux, commander (player id|null), order, tech (Set), ai (CommanderAI), stronghold,
   kills, built, lost, cooldowns }`
 - `match.lateGame`: set by a system when the match has to end soon (overtime today, Hive Surge later). The AI
   commanders then send every wave and strike at the enemy stronghold.
+- `match.entities`: non-player targets owned by systems (walls, decoys): `addEntity`/`removeEntity`/`damageEntity`;
+  `trace`, splash (`match.blast`) and turrets see them.
 - `match.colliders` (structure solids, `owner` = structure id), `match.nav`, `match.terrain`, `match.map`.
 
 ## Systems (the extension point)
 
 A system is a factory `(match) => hooks` listed in `shared/game/systems/index.js`; the full hook list is documented
 at the top of that file. Systems own their state, their message types and their data on the wire
-(`welcome.sys[id]`, `snap.sys[id]`). `systems/overtime.js` is the smallest example.
+(`welcome.sys[id]`, `snap.sys[id]`). `systems/overtime.js` is the smallest example. `systems/inventory.js` publishes `match.inventory` (crates, items,
+equip/pickup/drop, charges) for other systems and the AI.
 
 The client half is a factory `(game) => hooks` in `client/src/systems/index.js`: `onWelcome`, `onSnap`, `messages`,
 `frame`, `dispose`. It builds its own DOM under `#hud` and imports its own CSS.
 
 **Hooks that exist today:** `tick`, `onJoin`, `onSpawn`, `onKill`, `onStructureDestroyed`, `onFinish`,
-`modifyPlayerDamage`, `modifyStructureDamage`, `messages`, `welcome`, `snapshot`.
+`modifyPlayerDamage`, `modifyStructureDamage`, `structureCost`, `buildTime`, `structureMaxHp`, `demolishRefund`,
+`teamIncome`, `turretRange`, `powerCost`, `powerCast`, `onPower`, `onFire`, `turretActive`, `turretTargets`, `modifyShot`, `onHeal`,
+`projectileImpact`, `onExplode`, `canSprint`, `playerStats` (reduce over a stats object from `shared/game/stats.js`;
+`match.statsOf(p)` / `match.refreshStats(p)`), `messages`, `welcome`, `snapshot`.
 
 **Hooks the roadmap will need** (add each in its own small commit, with a test in `tests/match.test.js`):
-`playerStats(p)` (speed/jump/fire-rate/reload/max-hp multipliers read by physics, arsenal and spawn),
 `spawnPoints(team)` (extra spawn points such as field relays), `canPlace(ctx, team, type, x, z)` (extra placement
-rules such as field pads), `onStructureBuilt(s)`, `teamIncome(team)`, AI hooks for bots and the commander
+rules such as field pads), `onStructureBuilt(s)`, AI hooks for bots and the commander
 (`botGoals(bot)`, `commanderPlan(ai)`).
 
 ## Protocol
@@ -119,12 +128,16 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | chat, sys, note, alert, err | Text: chat, system line, toast, alarm toast, error |
 | end | Match over: winner, time, stats |
 | pong | Latency reply |
+| stats | Your soldier's combined stats `s` (sent when they change; client system `stats`) |
 
 **Reserved for planned systems** (claim here before using; see `docs/ROADMAP.md`):
 
 | System | Client → match | Match → client |
 |---|---|---|
 | inventory (P1) | pickup, drop, equip, program, utility | inv, loot, lootdel |
+| abilities (P1.4) | program, utility (part of the inventory reservation) | ability (optional `id`, `sid`, `to`, `seen`), cooldown; `boom` kind `mine`, `die.w` `'mine'` |
+| modules (P1.5) | — | modules (team effects `fx`/`costs`, or a heal `zone`); `power` gains `strikes` when split |
+| loot (P1.6) | — | none (uses note); exposes `match.loot` for the AI |
 | aliens (P2) | — | (aliens ride in snap.sys.aliens) alienadd, aliendel |
 | perks (P2) | perk | perks, xp |
 | fields (P3) | — | field |

@@ -7,6 +7,7 @@ import {
   structureName, powerName, loadoutCost, weaponUnlocked,
 } from '../../shared/game/data.js';
 import { sfx } from './sfx.js';
+import { magSize } from '../../shared/game/arsenal.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -132,7 +133,7 @@ export class Hud {
     $('lockhint').hidden = !(mode === 'soldier' && !g.locked && !g.chatting);
     $('help').textContent = mode === 'commander'
       ? 'WASD/edges pan · Q/E turn · wheel zoom · 1-9 build · R rotate · Shift+click keep building · right-click order · Z/X powers · C clear order · Space home · Tab scores'
-      : 'WASD move · Shift sprint · Space jump · LMB fire · R reload · 1-4 / wheel weapons · G grenade · V view · Tab scores · Enter chat (T: team)';
+      : 'WASD move · Shift sprint · Space jump · LMB fire · R reload · 1-4 / wheel weapons · G grenade · I gear · F pick up · E program · 4 utility · V view · Tab scores · Enter chat (T: team)';
     this.topbar();
     this.vitals();
     if (mode === 'commander') this.commandBar();
@@ -187,7 +188,7 @@ export class Hud {
     for (const id of a.items) {
       const w = WEAPONS[id];
       const row = el('div', `wp ${a.cur === id ? 'on' : ''}`);
-      const ammo = Number.isFinite(a.ammo[id]) ? (a.reloading === id ? 'reloading…' : `${a.ammo[id]}${w.mag ? `/${w.mag}` : ''}`) : '∞';
+      const ammo = Number.isFinite(a.ammo[id]) ? (a.reloading === id ? 'reloading…' : `${a.ammo[id]}${w.mag ? `/${magSize(a, id)}` : ''}`) : '∞';
       row.append(el('kbd', null, String(w.slot)), el('span', null, w.name), el('em', null, ammo));
       box.append(row);
     }
