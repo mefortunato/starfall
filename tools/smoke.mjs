@@ -90,7 +90,7 @@ try {
         g[k] = (...a) => { seen[key]++; return orig(...a); };
       }
       // The client helpers must not throw (Tab, click, Esc), whatever they pick.
-      g.cycleTarget(1); g.cycleTarget(-1); g.pickTarget(); g.clearTarget(); g.updateTargetLine();
+      g.targeting.cycle(1); g.targeting.cycle(-1); g.targeting.cycle(1, 'friendly'); g.targeting.pick(0, 0); g.targeting.clear();
       const foe = [...m.players.values()].find((q) => q.team !== me.team && q.role === 'soldier');
       if (!foe.alive) m.spawn(foe);
       foe.bot = null; // hold still
@@ -101,8 +101,8 @@ try {
       g.net.send({ t: 'attack', on: true });
       for (let i = 0; i < 40; i++) m.tick(0.05);
       await new Promise((r) => setTimeout(r, 400)); // the solo transport delivers between frames
-      g.updateTargetLine();
-      return { ...seen, target: g.target, attacking: g.attackOn, line: g.targetLine.textContent, added: g.scene.children.length - before, foeHurt: foe.maxHp - foe.hp };
+      g.targeting.update(0.1); g.targeting.updateFrame(g.targeting.describe(g.target), g.posOf(g.target));
+      return { ...seen, target: g.target, attacking: g.attackOn, line: document.querySelector('.tg-frame')?.innerText.replace(/\s+/g, ' '), added: g.scene.children.length - before, foeHurt: foe.maxHp - foe.hp };
     });
     console.log('    combat:', JSON.stringify(res));
     if (!(res.hit > 0)) throw new Error('no hit events reached the client');
