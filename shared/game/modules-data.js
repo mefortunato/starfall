@@ -10,7 +10,7 @@ export const MODULE_RULES = {
   // Split Lance: the orbital strike becomes n strikes on a ring around the aim point.
   split: {
     ring: 8,          // m from the aim point to each strike
-    scale: 0.45,      // damage of each strike, as a share of a full strike
+    scale: 0.38,      // damage of each strike, as a share of a full strike
     radius: 0.7,      // blast radius of each strike, as a share of a full strike's
     stagger: 0.35,    // s between consecutive strikes (the first lands on the normal delay)
   },

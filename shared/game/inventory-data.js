@@ -11,7 +11,7 @@ export const INVENTORY = {
   equipRadius: 12,
   // Seconds a crate lies in the world before it despawns (null = until picked clean).
   crateTtl: 120,        // items dropped by hand
-  backpackTtl: 180,     // a dead soldier's found items
+  backpackTtl: 60,     // a dead soldier's found items
   // Most crates in the world at once; past it the oldest despawns.
   maxCrates: 120,
   // Flat regeneration (hp/s) per +100% of the regen stat for races with no regeneration of their

@@ -35,23 +35,23 @@ export const MAX_KILL_CHANCE = 0.75;
 export const BANDS = [
   {
     id: 'fresh', upTo: 0, maxItems: null,
-    kill: { chance: 0.22, items: 1, tierWeights: [60, 28, 10, 2, 0], ttl: 90, cap: 8 },
-    supply: { firstAt: 120, interval: 120, items: [2, 3], tierWeights: [30, 36, 24, 8, 2], ttl: 240, cap: 4 },
+    kill: { chance: 0.11, items: 1, tierWeights: [66, 25, 8, 1, 0], ttl: 90, cap: 5 },
+    supply: { firstAt: 120, interval: 120, items: [2, 3], tierWeights: [38, 36, 20, 5, 1], ttl: 240, cap: 4 },
   },
   {
     id: 'skirmish', upTo: 8, maxItems: null,
-    kill: { chance: 0.16, items: 1, tierWeights: [52, 30, 13, 4, 1], ttl: 90, cap: 6 },
-    supply: { firstAt: 150, interval: 150, items: [1, 2], tierWeights: [24, 34, 28, 11, 3], ttl: 240, cap: 4 },
+    kill: { chance: 0.08, items: 1, tierWeights: [58, 30, 10, 2, 0], ttl: 90, cap: 6 },
+    supply: { firstAt: 150, interval: 150, items: [1, 2], tierWeights: [30, 38, 25, 6, 1], ttl: 240, cap: 4 },
   },
   {
     id: 'veteran', upTo: 24, maxItems: 80,
-    kill: { chance: 0.12, items: 1, tierWeights: [40, 32, 18, 8, 2], ttl: 90, cap: 6 },
-    supply: { firstAt: 180, interval: 180, items: [1, 2], tierWeights: [14, 30, 32, 18, 6], ttl: 240, cap: 2 },
+    kill: { chance: 0.09, items: 1, tierWeights: [44, 32, 17, 6, 1], ttl: 90, cap: 6 },
+    supply: { firstAt: 180, interval: 180, items: [1, 2], tierWeights: [16, 32, 34, 15, 3], ttl: 240, cap: 2 },
   },
   {
     id: 'unlimited', upTo: Infinity, maxItems: 60,
-    kill: { chance: 0.1, items: 1, tierWeights: [30, 32, 22, 12, 4], ttl: 90, cap: 4 },
-    supply: { firstAt: 210, interval: 210, items: [1, 2], tierWeights: [8, 24, 34, 24, 10], ttl: 240, cap: 2 },
+    kill: { chance: 0.08, items: 1, tierWeights: [32, 32, 23, 11, 2], ttl: 90, cap: 4 },
+    supply: { firstAt: 210, interval: 210, items: [1, 2], tierWeights: [10, 26, 36, 22, 6], ttl: 240, cap: 2 },
   },
 ];
 
