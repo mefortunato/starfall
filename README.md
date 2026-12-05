@@ -74,8 +74,11 @@ wells, rings the base with turrets, walls and pylons, uses powers, and switches 
 
 ## Controls
 
-**Soldier:** WASD move · Shift sprint · Space jump · mouse aim, LMB fire · R reload · 1–4 or wheel weapons ·
-G grenade · V or right-click switches first/third person (third by default, remembered) · Tab scores · Enter chat (T team chat). While dead, pick a loadout and a spawn point, or
+**Soldier** (tab-target combat; no aiming): WASD move · Shift sprint · Space jump · mouse look · **Tab** / Shift+Tab
+target the nearest enemy in front / the previous one · **left click** a soldier, building or alien to target it · **Q**
+toggles auto-attack (your weapon attacks the target by itself while it is in range and sight; hits are rolls, so
+movement, cover and size matter) · **Esc** clears the target · R reload · 1–4 or wheel weapons ·
+G grenade · V or right-click switches first/third person (third by default, remembered) · ` (backquote) scores · Enter chat (T team chat). While dead, pick a loadout and a spawn point, or
 take the empty commander seat; press **Deploy** (or Space) when you're ready. You can deploy once the respawn wait is
 over, and pressing it earlier queues the deploy.
 
