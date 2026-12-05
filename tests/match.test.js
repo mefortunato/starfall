@@ -479,3 +479,18 @@ test('safety net: a soldier left inside a solid is moved out within half a secon
   for (let i = 0; i < 12; i++) m.tick(0.05);
   assert.equal(m.bodyBlocked(bot, bot.pos.x, bot.pos.y, bot.pos.z), false);
 });
+
+test('hook respawnDelay changes how long a dead soldier waits (at least 1 s)', () => {
+  const delayOf = (fn) => {
+    const m = new Match({ seed: 5, soldiers: 2, systems: [() => ({ id: 'probe', respawnDelay: fn })] });
+    const v = [...m.players.values()][0];
+    let sent = null;
+    m.addClient((msg) => { if (msg.t === 'die') sent = msg.respawn; }).player = { team: 0, id: -1 };
+    m.kill(v, null, null, false);
+    return [v.respawnAt - m.time, sent];
+  };
+  assert.equal(delayOf((s) => s)[0], MATCH.respawnTime);
+  assert.equal(delayOf((s) => s - 2)[0], MATCH.respawnTime - 2);
+  assert.equal(delayOf((s) => s - 100)[0], 1, 'never below one second');
+  assert.equal(delayOf((s) => s - 2)[1], MATCH.respawnTime - 2);
+});

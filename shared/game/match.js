@@ -565,7 +565,8 @@ export class Match {
     v.alive = false;
     v.hp = 0;
     v.deaths++;
-    v.respawnAt = this.time + MATCH.respawnTime;
+    const respawn = Math.max(1, this.reduce('respawnDelay', MATCH.respawnTime, v));
+    v.respawnAt = this.time + respawn;
     if (!silent) {
       if (killer && killer.id !== v.id && killer.team !== v.team) {
         killer.kills++;
@@ -584,7 +585,7 @@ export class Match {
     }
     this.broadcast({
       t: 'die', id: v.id, by: killer?.id ?? null, w: weapon, s: structure ? structure.type : null,
-      st: structure ? structure.team : null, silent, respawn: MATCH.respawnTime,
+      st: structure ? structure.team : null, silent, respawn,
     });
   }
 
