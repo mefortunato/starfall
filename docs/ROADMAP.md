@@ -1,5 +1,8 @@
 # Roadmap
 
+> **Paused (5-hour limit hit 2026-12-05 ~03:00 UTC; resets 05:50 UTC).** C.1 (combat core) had started but committed
+> nothing yet; restart it from `docs/contracts/combat.md`. Wave 2 contracts (C.2–C.4) are written in the same file.
+
 How the mechanics in `docs/DESIGN.md` get built, step by step, and how the work splits into packages that
 sub-agents can take in parallel (`docs/AGENTS.md` says how to run them). Update the **Status** column in the same
 PR that changes it.
