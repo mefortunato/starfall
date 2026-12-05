@@ -34,14 +34,14 @@ export const MAX_KILL_CHANCE = 0.75;
  */
 export const BANDS = [
   {
-    id: 'fresh', upTo: 0, maxItems: null,
+    id: 'fresh', upTo: 0, maxItems: 70,
     kill: { chance: 0.11, items: 1, tierWeights: [66, 25, 8, 1, 0], ttl: 90, cap: 5 },
     supply: { firstAt: 120, interval: 120, items: [2, 3], tierWeights: [38, 36, 20, 5, 1], ttl: 240, cap: 4 },
   },
   {
-    id: 'skirmish', upTo: 8, maxItems: null,
-    kill: { chance: 0.11, items: 1, tierWeights: [56, 30, 11, 3, 0], ttl: 90, cap: 6 },
-    supply: { firstAt: 150, interval: 150, items: [1, 2], tierWeights: [28, 38, 26, 7, 1], ttl: 240, cap: 4 },
+    id: 'skirmish', upTo: 8, maxItems: 40,
+    kill: { chance: 0.08, items: 1, tierWeights: [58, 30, 10, 2, 0], ttl: 90, cap: 6 },
+    supply: { firstAt: 150, interval: 150, items: [1, 2], tierWeights: [30, 38, 25, 6, 1], ttl: 240, cap: 4 },
   },
   {
     id: 'veteran', upTo: 24, maxItems: 80,
