@@ -4,7 +4,7 @@
 > P2.8) on `wp/C.5-bots-combat` (pushed; 2 working commits + a WIP test file). Resume that agent or continue the branch,
 > then C.6 (balance), then the Phase 2+C gate and PR, then the visual upgrade.
 > **Usage rules (owner, 2026-12-05):** never go past 75% of the 5-hour window or 80% of the weekly window. Start no new
-> sub-agents at >= 65% five-hour; at >= 75% five-hour or >= 80% weekly pause (agents commit, push `wp/*`, note here, wake
+> sub-agents at >= 50% five-hour (keep quota for the owner's other work); at >= 75% five-hour or >= 80% weekly pause (agents commit, push `wp/*`, note here, wake
 > after the reset).
 
 
