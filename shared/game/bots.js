@@ -298,6 +298,13 @@ export class Bot {
     }
   }
 
+  /** Range of its Turret Jack when equipped and ready, else 0. */
+  jackRange() {
+    const m = this.m, inv = gearInv(m), prog = inv?.programOf(this.p);
+    if (!prog || prog.base !== 'program.jack' || !m.abilities || m.abilities.readyAt(this.p) > m.time) return 0;
+    return abilityParams(prog).range || 0;
+  }
+
   /** Nearest enemy structure within r of its edge (optionally matching a filter), or null. */
   nearestEnemyStructure(r, filter = null) {
     const p = this.p;
@@ -436,6 +443,9 @@ export class Bot {
       }
       moveTo = struct;
       keep = friendly ? 4 + def.radius : Math.max(def.radius + 6, want === 'launcher' ? 44 : want === 'rail' ? 36 : 14);
+      // A ready Turret Jack: close in to jack range.
+      const jack = !friendly && def.turret ? this.jackRange() : 0;
+      if (jack > 0) keep = Math.min(keep, def.radius + jack * BA.jackApproach);
     }
     if (want && p.arsenal.cur !== want) selectWeapon(p.arsenal, want);
     if (p.arsenal.cur && p.arsenal.ammo[p.arsenal.cur] === 0 && !p.arsenal.reloading && !aim) startReload(p.arsenal, m.time);

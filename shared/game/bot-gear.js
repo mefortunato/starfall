@@ -110,6 +110,7 @@ export const BOT_ABILITY = {
   scanRange: 90,        // scan when an enemy structure is this close and no enemy is in sight
   scanCooldown: 12,     // and not scanned for this long
   jackMargin: 1,        // jack when an enemy turret is within the program range minus this
+  jackApproach: 0.6,    // with jack ready, attack turrets from this fraction of its range (from the edge)
   decoyRange: 45,       // decoy when attacking an enemy turret this close
   flareRange: 75,       // flare an enemy structure target this close (in sight)
   mineHold: 12,         // mine when holding within this of a defend point / hurt structure
