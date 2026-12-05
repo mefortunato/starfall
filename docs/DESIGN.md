@@ -550,13 +550,17 @@ the standard MMO scheme of that era; they are Starfall's choices and stay rebind
 
 **Keyboard**
 - **W/S** forward/back; **A/D** turn (strafe while the right button is held); **Z/C** always strafe left/right.
-- **Space** jump; **Shift** toggles walk/run (run is the default); **Num Lock** or **R** autorun (any move key stops it).
+- **Space** jump; **Shift** toggles walk/run (run is the default); **Num Lock** autorun (any move key stops it).
 - **Tab / Shift+Tab** cycle nearest enemies; **Ctrl+Tab** nearest friendlies; **F1** self; **F2–F6** squad; **Esc**
   clears the target.
-- **Q** toggles auto-attack (also double-clicking the target); actions on **1–9**.
+- **Q** toggles auto-attack (also double-clicking the target).
+- **Action keys: 1–9 plus R, F, V, B and G.** Each is a slot you fill with any action (weapon special, program,
+  utility, perk action, gear-granted action, reload, grenade, ...) or a usable item, by dragging it onto the slot or
+  from the action list; the bar shows the bound key on each slot. Every binding is remappable in a key-binding
+  screen, and layouts are saved per player and per role style (soldier loadouts differ).
 - **E** is the interaction key: pick up loot, open a crate, use the Vault, revive, and other context actions on whatever
   you face or target (it replaces F for pickup; programs move to the action bar).
-- **V** first / third person; **Home** resets the camera behind the character.
+- **Home** resets the camera behind the character; zooming fully in with the wheel is first person.
 
 **Character motion feel:** turn rate on A/D about 180°/s; strafing and backpedalling slower than running forward;
 walk ~40% of run speed; smooth acceleration, readable run/walk/strafe/backpedal/jump animations with the upper body
@@ -578,6 +582,7 @@ height, without copying assets.
 - Weapons keep their roles and tech gates (Armory, Nanotech Lab, Siege Foundry). Each weapon has: attack interval,
   damage range (min–max), range, base attack rating (AR), structure multiplier, ammo and reload (reload is downtime
   in the rhythm, done automatically when empty or with R). The Nano Mender auto-heals a friendly target.
+- Reload happens automatically when a magazine empties; a manual Reload action can be bound to a slot.
 - Projectile weapons (Siege Launcher, grenades) roll like any other attack; their splash then hits around the target.
 
 ### 16.3 Hit resolution (stat rolls, no aim)
@@ -599,7 +604,7 @@ The existing stats map over: `fireRate` → attack speed, `spread` → AR bonus 
 
 ### 16.4 The action bar
 
-Keys **1–9** (and clicks) fire actions. One **global cooldown** (1 s) between most actions, plus each action's own
+Action slots **1–9** and **R, F, V, B, G** (and clicks) fire actions (§16.1). One **global cooldown** (1 s) between most actions, plus each action's own
 cooldown; some have a short cast (interrupted by taking a big hit or moving, as stated per action). Actions use the
 current target unless they're self or ground actions. Four sources fill the bar:
 
