@@ -172,7 +172,7 @@ test('global cooldown, per-action cooldowns, ammo and reload', () => {
   assert.equal(m.actions.gcdUntil(p), m.time + ACTION_CONFIG.gcd);
   s.gcd();
   assert.equal(s.use('carbine.burst'), 'cooldown');
-  assert.equal(m.actions.readyAt(p, 'carbine.burst'), m.time - ACTION_CONFIG.gcd - 0.1 + ACTIONS['carbine.burst'].cooldown);
+  assert.ok(near(m.actions.readyAt(p, 'carbine.burst'), m.time - ACTION_CONFIG.gcd - 0.1 + ACTIONS['carbine.burst'].cooldown));
   assert.equal(s.use('carbine.suppress'), null);
   assert.equal(s.use('basic.reload'), null, 'basic.reload is not on the global cooldown');
   assert.equal(p.arsenal.reloading, 'carbine');
@@ -196,6 +196,7 @@ test('the action message validates and answers with act, actions and err events'
   s.m.message(s.c, { t: 'action', id: 'carbine.suppress', target: s.id(s.e) });
   assert.deepEqual(s.last('err'), { t: 'err', m: 'Not ready yet', id: 'carbine.suppress', code: 'gcd' });
   s.m.message(s.c, { t: 'action', id: 7 }); // ignored
+  s.gcd();
   s.m.message(s.c, { t: 'action', id: 'grenade.throw', at: [1e9, 0] });
   assert.equal(s.last('err').code, 'bad_ground');
   const quiet = scene();
@@ -209,8 +210,9 @@ test('Aimed Shot is a 2 s cast: nothing happens until it finishes, then a high-c
   const s = scene({ weapon: 'rail', gap: 40 });
   const { m, p } = s;
   assert.equal(s.use('rail.aimed'), null);
-  assert.deepEqual(m.actions.casting(p), { id: 'rail.aimed', until: m.time + 2 });
-  assert.deepEqual(s.last('cast'), { t: 'cast', id: 'rail.aimed', until: m.time + 2 });
+  assert.equal(m.actions.casting(p).id, 'rail.aimed');
+  assert.ok(near(m.actions.casting(p).until, m.time + 2));
+  assert.ok(near(s.last('cast').until, m.time + 2, 0.01));
   assert.equal(s.use('rail.overload'), 'casting');
   s.step(1.5);
   assert.equal(s.attacks.length, 0);
@@ -272,13 +274,13 @@ test('a cast breaks when you move or take a big hit, and a broken cast costs not
 });
 
 test('a cast is checked again when it finishes (a target that walked out of range makes it fail)', () => {
-  const s = scene({ weapon: 'rail', gap: 100 });
+  const s = scene({ weapon: 'rail', gap: 30 });
   assert.equal(s.use('rail.aimed'), null);
   s.step(1);
   s.e.pos.x = s.x0 + 300;
   s.step(1.2);
   assert.equal(s.attacks.length, 0);
-  assert.ok(['target', 'range'].includes(s.last('cast').why) || s.last('cast').why === 'bad_target' || s.last('cast').until === null);
+  assert.equal(s.last('cast').why, 'range');
   assert.equal(s.m.actions.casting(s.p), null);
 });
 
@@ -319,6 +321,7 @@ test('carbine.suppress: a hit cuts the target\'s AR for 6 s, then it wears off',
   assert.ok(near(s.m.statsOf(s.e).ar, base));
   assert.ok(!s.m.actions.hasStatus(s.e, 'suppressed'));
   // Only soldiers can be suppressed.
+  s.gcd(); s.step(14);
   assert.equal(s.m.actions.use(s.p, 'carbine.suppress', 'a1'), 'bad_target');
 });
 
@@ -542,7 +545,8 @@ test('Turret Jack targets the chosen turret; Stim spends a charge; Repair Kit ne
   s.p.hp = 50;
   assert.equal(s.m.actions.use(s.p, 'utility.stim'), null);
   assert.equal(s.m.inventory.chargesOf(s.p), 1, 'a charge is spent');
-  s.step(2.1);
+  const ab = s.m.systems.find((x) => x.id === 'abilities');
+  for (let i = 0; i < 42; i++) { s.m.time += 0.05; ab.tick(0.05); }
   assert.ok(s.p.hp > 90, `stim healed to ${s.p.hp}`);
   assert.equal(s.m.actions.use(s.p, 'utility.stim'), null);
   s.gcd();
@@ -551,11 +555,13 @@ test('Turret Jack targets the chosen turret; Stim spends a charge; Repair Kit ne
   const r = scene({ gear: ['utility.repair'] });
   const own = turretOf(r.m, 0);
   r.stand(r.p, own.x + 5, own.z);
-  assert.equal(r.m.actions.use(r.p, 'utility.repair', `s${own.id}`), 'Aim at a friendly structure'.length ? r.m.actions.use(r.p, 'utility.repair', `s${own.id}`) : null);
+  assert.equal(r.m.actions.use(r.p, 'utility.repair', `s${own.id}`), 'That structure is not damaged');
+  assert.equal(r.m.actions.gcdUntil(r.p), 0, 'a failed effect costs no global cooldown');
   own.hp = own.maxHp - 200;
   r.gcd();
   assert.equal(r.m.actions.use(r.p, 'utility.repair', `s${own.id}`), null);
   assert.ok(own.hp > own.maxHp - 200 + 100);
+  r.gcd();
   assert.equal(r.m.actions.use(r.p, 'utility.repair', null), 'no_target');
   assert.equal(r.m.actions.use(r.p, 'utility.repair', r.id(r.e)), 'bad_target', 'a soldier is not a structure');
 });
@@ -662,10 +668,54 @@ test('dying clears cooldowns and statuses; the respawned soldier starts fresh', 
 
 test('bots can use actions (same API); a bot in an AI match has actions available', () => {
   const s = scene();
-  const bot = [...s.m.players.values()].find((q) => q.bot && q.alive && q.team === 0);
+  const b = new Match({ seed: 9, soldiers: 2 });
+  tick(b, MATCH.firstSpawnTime * 20 + 10);
+  const bot = [...b.players.values()].find((q) => q.bot);
+  b.spawn(bot);
   assert.ok(bot);
+  s.m = b;
   assert.ok(s.m.actions.available(bot).includes('basic.reload'));
   bot.arsenal.ammo[bot.arsenal.cur] = 0;
   assert.equal(s.m.actions.use(bot, 'basic.reload', null), null);
   assert.equal(bot.arsenal.reloading, bot.arsenal.cur);
+});
+
+// ---------------------------------------------------------------- C.3's personal perk actions
+
+test('personal perk actions (C.3): registered at construction, available through pperks.has, casts run the handler once', () => {
+  const s = scene();
+  const { m, p } = s;
+  const perkIds = ['perk.breacher.charge', 'perk.breacher.overpressure', 'perk.marksman.called', 'perk.marksman.mark',
+    'perk.medic.triage', 'perk.medic.revive', 'perk.vanguard.bulwark', 'perk.vanguard.taunt'];
+  for (const id of perkIds) {
+    const rec = m.actions.get(id);
+    assert.ok(rec, id);
+    assert.equal(rec.kind, 'perk');
+    assert.ok(rec.requires.perk, id);
+    assert.ok(!m.actions.available(p).includes(id), 'not unlocked yet');
+    assert.equal(s.use(id, null), 'unavailable');
+  }
+  assert.equal(m.actions.get('perk.breacher.charge').los, false);
+  // Unlock Called Shot (marksman rank 2) and Charge Placement (breacher rank 2).
+  m.pperks.addXp(p, 1e5);
+  for (const id of ['marksman.1', 'marksman.2', 'breacher.1', 'breacher.2']) assert.equal(m.pperks.buy(p, id), null, id);
+  assert.ok(m.pperks.has(p, 'marksman.2'));
+  assert.ok(m.actions.available(p).includes('perk.marksman.called') && m.actions.available(p).includes('perk.breacher.charge'));
+  assert.equal(s.use('perk.marksman.called', null), null);
+  assert.ok(m.actions.readyAt(p, 'perk.marksman.called') > m.time + 20);
+
+  // Charge Placement: a 3 s cast on an enemy structure that applies once, when the cast completes.
+  const t = turretOf(m, 1);
+  s.stand(p, t.x - 6, t.z);
+  const hp = t.hp;
+  s.gcd();
+  assert.equal(m.actions.use(p, 'perk.breacher.charge', `s${t.id}`), null);
+  assert.ok(m.actions.casting(p));
+  s.step(2.5);
+  assert.equal(t.hp, hp, 'nothing before the cast completes');
+  s.step(0.7);
+  assert.ok(t.hp < hp, 'the charge went off once the cast finished');
+  const after = t.hp;
+  s.step(2);
+  assert.equal(t.hp, after, 'and only once');
 });

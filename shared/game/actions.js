@@ -7,8 +7,8 @@
 //   get(id) → record                      available(p) → [ids]
 //   use(p, id, targetId|null, ground|null) → null | error code (see ACTION_ERRORS) | an abilities.js message
 //   readyAt(p, id), gcdUntil(p), casting(p) → { id, until } | null, cancel(p, why)
-//   register(record, handler)             handler(p, ctx) runs the effect: returns an error string, or nothing;
-//                                         { ammo: n } overrides the ammo spent. ctx = { p, id, rec, t, target, ground,
+//   register(record, handler)             handler(p, ctx) runs the effect once (at the end of a cast): returns an error string, or nothing;
+//                                         { ammo: n } overrides the ammo spent. ctx = { p, id, rec, t, target (id), targetId (same), ground,
 //                                         weapon, fx, plan } (t = combat.resolve(target), ground = [x, z]).
 //   provide(fn)                           fn(p) → ids of registered actions p owns (perk systems, anything else)
 //   applyStatus(p, id), hasStatus(p, id)  timed stat changes (STATUSES) that specials apply
@@ -72,7 +72,7 @@ export function createActions(match) {
     if (rec.kind === 'gear') return grantedIds(p).includes(rec.id);
     if (rq.item && !equippedItems(p).some((it) => it.base === rq.item)) return false;
     if (rq.tech && !hasTech(p.team, rq.tech)) return false;
-    if (rq.perk) return !!match.pperks?.owned?.(p)?.includes(rq.perk);
+    if (rq.perk) return !!(match.pperks?.has ? match.pperks.has(p, rq.perk) : match.pperks?.owned?.(p)?.includes(rq.perk));
     if (rec.kind === 'perk') return false; // a perk action needs a perk or a provider
     return true;
   }
@@ -191,7 +191,7 @@ export function createActions(match) {
     }
     const weapon = rec.kind === 'weapon' ? wid : null;
     const fx = weapon ? weaponFx(equippedItems(p), weapon) : {};
-    return { ctx: { p, id, rec, t, target: tid, ground: gpos, weapon, fx, plan: weapon ? specialPlan(fx, id) : null } };
+    return { ctx: { p, id, rec, t, target: tid, targetId: tid, ground: gpos, weapon, fx, plan: weapon ? specialPlan(fx, id) : null } };
   }
 
   // ---------------------------------------------------------------- using
