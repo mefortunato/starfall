@@ -549,11 +549,13 @@ the standard MMO scheme of that era; they are Starfall's choices and stay rebind
   behind the character so it never clips.
 
 **Keyboard**
-- **W/S** forward/back; **A/D** turn (strafe while the right button is held); **Q/E** always strafe.
+- **W/S** forward/back; **A/D** turn (strafe while the right button is held); **Z/C** always strafe left/right.
 - **Space** jump; **Shift** toggles walk/run (run is the default); **Num Lock** or **R** autorun (any move key stops it).
 - **Tab / Shift+Tab** cycle nearest enemies; **Ctrl+Tab** nearest friendlies; **F1** self; **F2–F6** squad; **Esc**
   clears the target.
-- **Q** is strafe here, so auto-attack toggles on **` (backtick)** or by double-clicking the target; actions on **1–9**.
+- **Q** toggles auto-attack (also double-clicking the target); actions on **1–9**.
+- **E** is the interaction key: pick up loot, open a crate, use the Vault, revive, and other context actions on whatever
+  you face or target (it replaces F for pickup; programs move to the action bar).
 - **V** first / third person; **Home** resets the camera behind the character.
 
 **Character motion feel:** turn rate on A/D about 180°/s; strafing and backpedalling slower than running forward;
@@ -570,7 +572,7 @@ height, without copying assets.
 
 ### 16.2 Auto-attack
 
-- **` (backtick)** (or double-clicking a target) toggles auto-attack. While on, your held weapon attacks every *attack interval*
+- **Q** (or double-clicking a target) toggles auto-attack. While on, your held weapon attacks every *attack interval*
   if the target is in range and line of sight; it pauses (without turning off) when either fails.
 - Moving is allowed. Facing doesn't matter for ranged weapons; it does for the few melee-range actions.
 - Weapons keep their roles and tech gates (Armory, Nanotech Lab, Siege Foundry). Each weapon has: attack interval,
