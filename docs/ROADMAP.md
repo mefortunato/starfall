@@ -15,7 +15,12 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >   Smoke `solo-soldier` "attacks drew no effects" is timing-flaky (fails some runs on base too).
 > - **Done:** V.2d abandoned outposts (6 per map, colliders, nav; bots path around but nothing draws them there yet: AI
 >   should use outposts as waypoints/cover, `match.outposts`; bots never climb the ramp; crates are props only).
-> - **In flight:** step 2c. Look pivot to grassland (art-direction.md): step 2c
+> - **Done:** step 2c grassland look (rolling hills, daylight, instanced trees, visual-only ponds; scorecard avg 1.2 -> 1.65,
+>   `artifacts/step2c/`). Remaining gaps: structures are boxes and the base pad is flat stone, soldier view low detail, hero,
+>   rewards, VFX and UI unchanged, camera clips into the stronghold, mobile commander Low is 181 calls (target 150), ponds
+>   lack reeds/rocks. Docs to add to ARCHITECTURE: `render-budget.js`, `actor-lod.js`, `look-data.js`, `map.outposts`.
+> - **Next:** step 2e structure and prop kits (faction silhouettes, trim, rocks/ruins, crates/wells), then character
+>   readability, combat VFX, UI polish, audio, QA. Was: look pivot to grassland (art-direction.md): step 2c
 >   (lighting, grass/dirt/rock terrain, instanced trees, visual-only ponds) starts after 2d merges.
 > - **Owner exception (2026-12-05, one time):** start step 2c once V.2d merges even if five-hour usage is >= 50%. The
 >   75% five-hour / 80% weekly pause limits still apply.
