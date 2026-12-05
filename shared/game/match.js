@@ -969,7 +969,7 @@ export class Match {
       updateArsenal(p.arsenal, this.time);
       if (p.bot) {
         p.bot.update(dt);
-        const speed = moveBody(p, p.bot.wish.x, p.bot.wish.z, p.bot.sprint, p.bot.jump, dt, race, this.terrain, this.colliders, raceBody(race), this.map.radius, stats);
+        const speed = moveBody(p, p.bot.wish.x, p.bot.wish.z, p.bot.sprint && this.reduce('canSprint', true, p), p.bot.jump, dt, race, this.terrain, this.colliders, raceBody(race), this.map.radius, stats);
         p.anim = !p.onGround ? ANIM.AIR : speed > 9 ? ANIM.RUN : speed > 0.5 ? ANIM.WALK : ANIM.IDLE;
       }
       // Anyone who falls into a hole in the world (shouldn't happen) is put back on the ground.

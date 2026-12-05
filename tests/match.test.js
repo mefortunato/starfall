@@ -8,6 +8,8 @@ import { generateMap } from '../shared/game/map.js';
 import { canPlace } from '../shared/game/rules.js';
 import { MATCH, STRUCTURES } from '../shared/game/data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
+import { WALK_SPEED } from '../shared/constants.js';
+import { getRace } from '../shared/races.js';
 
 const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) m.tick(0.05); };
 
@@ -446,4 +448,18 @@ test('hooks projectileImpact and onExplode: a system can absorb an impact, freez
   m.launch('rocket', [...o], [55, 0, 0], shooter.team, shooter.id, null);
   for (let i = 0; i < 6; i++) m.tick(0.05);
   assert.deepEqual(calls.map((c) => c[0]), ['impact', 'explode']);
+});
+
+test('hook canSprint stops bots from sprinting', () => {
+  const fastest = (allow) => {
+    const m = new Match({ seed: 5, soldiers: 2, systems: [() => ({ id: 'probe', canSprint: () => allow })] });
+    let top = 0;
+    for (let i = 0; i < 20 * 60; i++) {
+      m.tick(0.05);
+      for (const p of m.players.values()) if (p.bot && p.alive) top = Math.max(top, Math.hypot(p.vel.x, p.vel.z) / getRace(p.race).speed);
+    }
+    return top;
+  };
+  assert.ok(fastest(true) > WALK_SPEED * 1.2, 'bots sprint by default');
+  assert.ok(fastest(false) <= WALK_SPEED * 1.02, 'and walk when a system says no');
 });
