@@ -84,3 +84,55 @@ export const WEAPON_COMBAT = { pistol: { interval, dmg: [min, max], range, ar },
 ```
 Numbers are a first pass tuned so time-to-kill with the starting pistol is about what it was, and AI matches still end in
 20–30 minutes.
+
+## Wave 2: actions (C.2), personal perks (C.3), client (C.4)
+
+### Action ids and records (C.2 `shared/game/actions.js`, data in `actions-data.js`)
+
+Every action has a string id and a record:
+```js
+{ id: 'carbine.burst', name: 'Burst Volley', kind: 'weapon'|'program'|'utility'|'perk'|'gear'|'basic',
+  icon: 'burst',              // icon key the client maps to an SVG/glyph (no image assets needed)
+  target: 'enemy'|'friendly'|'self'|'ground'|'any', range: m|null, los: true|false,
+  cooldown: s, gcd: true|false, cast: s (0 = instant), castBreak: 'move'|'damage'|'both'|null,
+  cost: { ammo?: n, charge?: 1 },   // charge: one utility charge
+  requires: { weapon?: id, item?: base id, perk?: id, tech?: structure id },
+  desc: '…' }
+```
+Ids: weapon specials `<weapon>.<name>` (`carbine.burst`, `carbine.suppress`, `scatter.pointblank`, `scatter.concuss`,
+`rail.aimed`, `rail.overload`, `launcher.demolition`, `launcher.shrapnel`, `pistol.quickdraw`, `mender.surge`,
+`grenade.throw`); programs and utilities reuse their item base ids (`program.blink`, `utility.stim`, …); perk actions
+`perk.<line>.<name>` (C.3); gear-granted actions `gear.<name>`; basics: `basic.reload`.
+
+Server API (C.2):
+```js
+match.actions = {
+  get(id) → record,  available(p) → [ids]            // what p can use now (weapon held, item equipped, perk owned…)
+  use(p, id, targetId|null, ground: [x, z]|null) → null | error string   // validates everything; bots use it too
+  readyAt(p, id) → match time,  gcdUntil(p) → match time,  casting(p) → { id, until } | null,
+  register(record, handler)                          // C.3 registers perk actions; handler(p, ctx) runs the effect
+}
+```
+Effects use `match.combat.resolveAttack` / `hitChance` and existing systems (abilities.js keeps owning the program and
+utility effects; C.2 calls into it).
+
+Wire:
+- client → match `{ t: 'action', id, target?: targetId, at?: [x, z] }`; `{ t: 'cancel' }` cancels a cast.
+- match → user `{ t: 'actions', list: [{ id, readyAt }], gcd }` when availability or cooldowns change (not per tick);
+  `{ t: 'cast', id, until }` start (until = null: cast ended or broken, with `why`).
+- match → nearby `{ t: 'act', a: attackerId, id, v?: targetId, at?: [x, z] }` for visuals (C.4 / visual phase).
+
+### Personal perks (C.3, system id `pperks`)
+
+- Per player, per match: XP from kills (`onKill`), assists, structure damage, healing/repair, alien kills
+  (`onAlienKilled`), captures later. Level curve and point grants in `personal-perks-data.js`.
+- Lines: `breacher`, `marksman`, `medic`, `vanguard`; each has ranks of passives (through `playerStats` and
+  `modifyAttack`) and two perk actions registered with `match.actions.register`.
+- `match.pperks = { level(p), points(p), owned(p) → [ids], buy(p, id) → null|error, score(p, id) }`.
+- Wire: client → match `{ t: 'pperk', id }`; match → user `{ t: 'pperks', level, xp, next, points, owned }` on change.
+
+### Client (C.4)
+
+Uses only the messages above plus `me[4]`/`me[5]`. Key bindings (DESIGN §16.1): action slots `1`–`9`, `R`, `F`, `V`,
+`B`, `G`; layout `{ [key]: actionId | itemUid | null }` saved in localStorage per player and soldier style; drag from an
+action list (from `actions` message) onto slots; a key-binding screen remaps every key.

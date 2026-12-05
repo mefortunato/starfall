@@ -140,6 +140,9 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | inventory (P1) | pickup, drop, equip, program, utility | inv, loot, lootdel |
 | abilities (P1.4) | program, utility (part of the inventory reservation) | ability (optional `id`, `sid`, `to`, `seen`), cooldown; `boom` kind `mine`, `die.w` `'mine'` |
 | modules (P1.5) | — | modules (team effects `fx`/`costs`, or a heal `zone`); `power` gains `strikes` when split |
+| combat (C.1) | target, attack (replace fire) | target, hit, shot (new shape) |
+| actions (C.2) | action, cancel | actions, cast, act |
+| pperks (C.3) | pperk | pperks |
 | loot (P1.6) | — | none (uses note); exposes `match.loot` for the AI |
 | aliens (P2) | — | snap.sys.aliens `{ a: [[idNum,x,y,z,yaw,anim]…] }`; alienadd, aliendel, alienhit, alienatk, nest |
 | perks (P2.4) | perk | perks (offer or picked), xp |
