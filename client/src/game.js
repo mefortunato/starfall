@@ -12,6 +12,7 @@ import { generateMap, mapTerrain } from '../../shared/game/map.js';
 import { terrainHit, rayCylinder } from '../../shared/game/ray.js';
 import { World } from './world.js';
 import { createSky, HORIZON, SUN_DIR } from './sky.js';
+import { LOOK } from './look-data.js';
 import { Character } from './character.js';
 import { StructureView, buildWell } from './structures.js';
 import { Effects } from './effects.js';
@@ -49,13 +50,13 @@ export class Game {
     this.terrain = mapTerrain(this.map);
     this.colliders = new Colliders();
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog(HORIZON, 140, 420);
+    this.scene.fog = new THREE.Fog(HORIZON, LOOK.fog.soldier.near, LOOK.fog.soldier.far);
     this.camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.08, 3000);
     this.scene.add(this.camera);
     this.post = createPost(this);
     this.budget = new RenderBudget(this); // per-frame level of detail and renderer counts (render-budget.js)
-    this.scene.add(new THREE.HemisphereLight('#b49cf0', '#8a4a30', 1.7));
-    this.sun = new THREE.DirectionalLight('#ffd2a8', 3.2);
+    this.scene.add(new THREE.HemisphereLight(LOOK.hemisphere.sky, LOOK.hemisphere.ground, LOOK.hemisphere.intensity));
+    this.sun = new THREE.DirectionalLight(LOOK.sun.color, LOOK.sun.intensity);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     Object.assign(this.sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 320 });
@@ -268,13 +269,13 @@ export class Game {
       this.mode = 'commander';
       if (!this.commanderCtl) this.commanderCtl = new Commander(this);
       document.exitPointerLock?.();
-      this.scene.fog.near = 260; this.scene.fog.far = 900;
+      this.scene.fog.near = LOOK.fog.commander.near; this.scene.fog.far = LOOK.fog.commander.far;
       this.hud.toast('You have command. Build up your base, give orders, call in powers.', 'info', 6000);
     } else {
       if (this.commanderCtl) { this.commanderCtl.dispose(); this.commanderCtl = null; }
       for (const s of this.structures.values()) s.view.showBar = false;
       this.mode = this.soldier.alive ? 'soldier' : 'dead';
-      this.scene.fog.near = 140; this.scene.fog.far = 420;
+      this.scene.fog.near = LOOK.fog.soldier.near; this.scene.fog.far = LOOK.fog.soldier.far;
     }
   }
 
@@ -582,7 +583,7 @@ export class Game {
     const sp = this.mode === 'commander' ? focus.setY(this.terrain.heightAt(focus.x, focus.z)) : cam.position;
     this.sun.position.copy(sp).addScaledVector(SUN_DIR, 160);
     this.sun.target.position.copy(sp);
-    this.sky.update(cam);
+    this.sky.update(cam, performance.now() / 1000);
     setListener(this.mode === 'soldier' ? this.soldier.pos : cam.position);
 
     this.hud.frame(dt);

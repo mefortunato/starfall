@@ -19,14 +19,14 @@ import { getQuality, onQualityChange } from './quality.js';
 
 /** Post tunables per level (data, not logic). */
 export const POST_TUNING = Object.freeze({
-  low: Object.freeze({ bloomStrength: 0.35, bloomRadius: 0.4, bloomThreshold: 0.95, bloomScale: 0.5, msaa: 0 }),
-  high: Object.freeze({ bloomStrength: 0.5, bloomRadius: 0.55, bloomThreshold: 0.9, bloomScale: 1, msaa: 4 }),
+  low: Object.freeze({ bloomStrength: 0.3, bloomRadius: 0.4, bloomThreshold: 1.05, bloomScale: 0.5, msaa: 0 }),
+  high: Object.freeze({ bloomStrength: 0.4, bloomRadius: 0.55, bloomThreshold: 1.0, bloomScale: 1, msaa: 4 }),
   grade: Object.freeze({
-    contrast: 1.06,        // around mid grey
-    saturation: 1.08,
-    shadowTint: [0.97, 0.98, 1.04],     // cool shadows
+    contrast: 1.04,        // around mid grey
+    saturation: 1.0,
+    shadowTint: [0.96, 0.98, 1.04],     // cool shadows (sky fill)
     highlightTint: [1.04, 1.01, 0.96],  // warm highlights
-    vignette: 0.28,        // darkening at the corners, 0..1
+    vignette: 0.2,        // darkening at the corners, 0..1
     vignetteStart: 0.55,   // distance from centre where it begins (0 centre .. ~0.7 corner)
   }),
 });

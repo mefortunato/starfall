@@ -26,6 +26,8 @@ export const PRESETS = Object.freeze({
     shadowType: 'basic',     // 'basic' | 'pcf' | 'pcfsoft'
     drawDistance: 240,       // m: fog end for soldiers; terrain view radius follows it
     terrainSegments: 16,     // quads per terrain chunk edge
+    exposure: 1,             // tone-mapping exposure (ACES) for this preset
+    cloudOctaves: 2,         // sky cloud noise octaves (the sky shader's main cost)
     terrainDetail: 0,        // 0..1 strength of the terrain detail normal (0 skips it)
     post: 'off',             // 'off' | 'low' | 'high' (V.2)
     bloom: false,            // V.2
@@ -56,6 +58,8 @@ export const PRESETS = Object.freeze({
     shadowType: 'pcf',
     drawDistance: 330,
     terrainSegments: 32,
+    exposure: 1,
+    cloudOctaves: 3,
     terrainDetail: 0.7,
     post: 'low',
     bloom: true,
@@ -85,6 +89,8 @@ export const PRESETS = Object.freeze({
     shadowType: 'pcfsoft',
     drawDistance: 420,
     terrainSegments: 32,
+    exposure: 1,
+    cloudOctaves: 4,
     terrainDetail: 1,
     post: 'high',
     bloom: true,
@@ -244,6 +250,7 @@ export function applyToRenderer(renderer, preset = getQuality()) {
     renderer.setPixelRatio(ratio);
     renderer.setSize(globalThis.innerWidth, globalThis.innerHeight);
   }
+  renderer.toneMappingExposure = preset.exposure;
   const sm = renderer.shadowMap;
   const type = SHADOW_TYPES[preset.shadowType] ?? PCFShadowMap;
   if (sm.enabled !== preset.shadows || sm.type !== type) {

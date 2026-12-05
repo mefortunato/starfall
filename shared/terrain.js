@@ -218,7 +218,7 @@ export class Terrain {
       const d = Math.hypot(x - c.x, z - c.z);
       const k = 1 - smoothstep(c.radius - 6, c.radius + 30, d);
       const [cr, cg, cb] = c.faction === 'aurex'
-        ? [0.5 + tint * 0.06, 0.52 + tint * 0.06, 0.58 + tint * 0.06]
+        ? [0.6 + tint * 0.06, 0.58 + tint * 0.06, 0.54 + tint * 0.06]
         : [0.3 + tint * 0.12, 0.22 + tint * 0.08, 0.18 + tint * 0.05];
       r += (cr - r) * k; g += (cg - g) * k; b += (cb - b) * k;
     }

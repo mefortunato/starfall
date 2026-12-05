@@ -7,8 +7,8 @@ import { GRASSLAND_PALETTE } from '../../shared/terrain.js';
 
 /** Blend tunables (data). Slopes are 1 - normal.y: 0 flat, ~0.3 = 45 degrees. */
 export const TERRAIN_LOOK = Object.freeze({
-  dirtSlope: [0.07, 0.17],    // grass gives way to dirt between these slopes
-  rockSlope: [0.17, 0.3],     // dirt gives way to rock
+  dirtSlope: [0.12, 0.26],    // grass gives way to dirt between these slopes
+  rockSlope: [0.28, 0.42],     // dirt gives way to rock
   rockHeightBlend: 8,         // m over which hill crests fade to rock above GRASSLAND_PALETTE.rockHeight
   noiseWarp: 0.05,            // slope jitter from noise so the edges between layers are not contour lines
   grassVariation: 0.28,       // brightness patchiness of grass
