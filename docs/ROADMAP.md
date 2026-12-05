@@ -81,7 +81,7 @@ Goal: neutral alien nests, team-wide alien XP, commander perk cards, and escalat
 | P2.4 | 2 | **XP and perks.** Team alien XP with catch-up, 10 levels, perk cards in 4 branches with capstones, `perk` message, 20 s auto-pick; perk effects through existing hooks. | `shared/game/systems/perks.js`, `shared/game/perks-data.js`, `tests/perks.test.js` | `systems/index.js` | P2.1 | in progress (wp/P2.4-perks) |
 | P2.5 | 2 | **Escalation.** Threat levels, alien scaling, raids at threat 5, Hive Surge at 7 (sets `match.lateGame`); **remove** `systems/overtime.js` and the OT clock in `hud.js`. | `shared/game/systems/escalation.js`, `tests/escalation.test.js` | `systems/index.js`, `hud.js` (clock) | P2.1, P2.2 | done |
 | P2.6 | 2 | **Hive Tyrant.** Centre-lair boss: wakes at threat 4, slam and summon attacks, guaranteed loot. | `shared/game/tyrant.js` | `aliens-data.js` | P2.1, P2.2 | done |
-| P2.7 | 2 | **Client: perks and XP.** XP bar, level-up card picker for the commander, team notice of picks, threat-level display. | `client/src/systems/perks.js`, `.css` | `client/src/systems/index.js` | P2.4 message format | todo |
+| P2.7 | 2 | **Client: perks and XP.** XP bar, level-up card picker for the commander, team notice of picks, threat-level display. | `client/src/systems/perks.js`, `.css` | `client/src/systems/index.js` | P2.4 message format | in progress (wp/P2.7-perks-ui) |
 | P2.8 | 3 | **AI for aliens.** Bots hunt nests when idle and defend against raids; AI commander scores perk cards and sends hunting parties. | — | `bots.js`, `commander.js` | P2.1–P2.5 | todo |
 
 **Follow-ups found while building:**
