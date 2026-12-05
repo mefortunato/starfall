@@ -46,7 +46,8 @@ new match on a new map 20 s after one ends.
 | **Flux** | Team money spent by the commander. Comes from the stronghold, from **Flux Extractors** built on the glowing wells scattered over the map, and from kills. |
 | **Credits** | Personal money for soldiers, earned over time and by kills, assists and damage to structures. Spent on your loadout each time you deploy. |
 | **Territory** | Structures can only be built inside territory, which comes from the stronghold and **Field Relays** (which are also forward spawn points). |
-| **Overtime** | After 15 minutes structures take more and more damage, so every match ends. |
+| **Alien escalation** | The Vey grow bolder: the threat level rises from 1 to 8 (a step every 3 minutes, shown under the clock). From threat 5 alien raids hit whichever team is ahead, and at threat 7 the Hive Surge makes structures take escalating damage, so every match ends. |
+| **Aliens** | Nests of the Vey sit around the map: two weak ones near each base, a pair on the flanks and the lair in the centre, where the Hive Tyrant wakes at threat 4. Aliens attack both teams; a cleared nest regrows after 3 minutes. |
 
 ### Structures (Aurex / Unbound names)
 
@@ -136,7 +137,7 @@ shared/    terrain.js   Seeded noise → height, biome and colour; flattens base
            game/match.js The authoritative match: players, bots, combat, structures, economy, snapshots
            game/physics.js, arsenal.js, ray.js  Movement, weapons and hit tests shared by client and server
            game/nav.js, bots.js, commander.js   Flow-field navigation, soldier bots, AI commander
-           game/systems/ Pluggable mechanics hooked into the match (overtime today; items, aliens, fields next)
+           game/systems/ Pluggable mechanics hooked into the match (escalation today; items, aliens, fields next)
 server/    index.js     HTTP + WebSocket server running one Match; restarts after each one
 client/    src/main.js  Menu, solo/online start
            src/net.js   WebSocket connection, or the in-page Match for solo play

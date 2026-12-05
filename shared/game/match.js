@@ -54,7 +54,7 @@ export class Match {
     this.nav = new NavGrid(this.terrain, this.map.radius);
     this.time = 0;
     this.over = null;
-    this.lateGame = false;        // set by a system (overtime) when the match must end soon: AI commanders all-in on strongholds
+    this.lateGame = false;        // set by a system (escalation's Hive Surge) when the match must end soon: AI commanders all-in on strongholds
 
     this.players = new Map();
     this.structures = new Map();

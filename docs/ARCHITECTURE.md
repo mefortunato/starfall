@@ -65,7 +65,7 @@ The server wraps one Match in WebSockets (`server/index.js`); solo play runs the
   (`maxHp`/`buildTime` are fixed at placement through the `structureMaxHp`/`buildTime` hooks)
 - `match.teams[i]`: `{ id, flux, commander (player id|null), order, tech (Set), ai (CommanderAI), stronghold,
   kills, built, lost, cooldowns }`
-- `match.lateGame`: set by a system when the match has to end soon (overtime today, Hive Surge later). The AI
+- `match.lateGame`: set by a system when the match has to end soon (the Hive Surge, from the escalation system). The AI
   commanders then send every wave and strike at the enemy stronghold.
 - `match.entities`: non-player targets owned by systems (walls, decoys): `addEntity`/`removeEntity`/`damageEntity`;
   `trace`, splash (`match.blast`) and turrets see them.
@@ -75,7 +75,7 @@ The server wraps one Match in WebSockets (`server/index.js`); solo play runs the
 
 A system is a factory `(match) => hooks` listed in `shared/game/systems/index.js`; the full hook list is documented
 at the top of that file. Systems own their state, their message types and their data on the wire
-(`welcome.sys[id]`, `snap.sys[id]`). `systems/overtime.js` is the smallest example. `systems/inventory.js` publishes `match.inventory` (crates, items,
+(`welcome.sys[id]`, `snap.sys[id]`). `systems/loot.js` is a small example. `systems/inventory.js` publishes `match.inventory` (crates, items,
 equip/pickup/drop, charges) for other systems and the AI.
 
 The client half is a factory `(game) => hooks` in `client/src/systems/index.js`: `onWelcome`, `onSnap`, `messages`,
