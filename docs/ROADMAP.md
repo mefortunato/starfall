@@ -15,6 +15,8 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >   Smoke `solo-soldier` "attacks drew no effects" is timing-flaky (fails some runs on base too).
 > - **In flight:** V.2d abandoned outposts (`wp/V.2d-outposts`). Look pivot to grassland (art-direction.md): step 2c
 >   (lighting, grass/dirt/rock terrain, instanced trees, visual-only ponds) starts after 2d merges.
+> - **Owner exception (2026-12-05, one time):** start step 2c once V.2d merges even if five-hour usage is >= 50%. The
+>   75% five-hour / 80% weekly pause limits still apply.
 > - **Next (old text, superseded by the above):** visual step 2 (world and look), one Sonnet sub-agent. Its first job is the render budget (baseline is
 >   1.4-1.8M triangles and 400-4000 draw calls per frame vs 750k/300 desktop, 300k/150 mobile): instancing, merging,
 >   LOD, a compliant Low preset. Then lighting/IBL, terrain and structure materials, character readability. Also fix the
