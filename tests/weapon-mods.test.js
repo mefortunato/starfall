@@ -11,6 +11,7 @@ import { SYSTEMS } from '../shared/game/systems/index.js';
 import { makeItem, EFFECTS } from '../shared/game/items.js';
 import { makeArsenal, consume, canFire } from '../shared/game/arsenal.js';
 import { attackPlan, weaponFx, prepareShot } from '../shared/game/systems/weapon-mods.js';
+COMBAT.pvpDamage = 1; // these tests assert raw damage numbers
 
 COMBAT.critBase = 0; // damage tests: no random crits (this file runs in its own process)
 

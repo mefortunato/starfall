@@ -28,6 +28,8 @@ export const COMBAT = {
   flightStep: 0.05,      // s: simulation step assumed when aiming a projectile's arc
   minFlight: 0.1,        // s: shortest projectile flight
   menderCredits: { heal: 1.2, repair: 0.8 }, // credits a Mender gives its user per heal / repair tick
+  pvpDamage: 0.3,        // x damage one soldier deals to another (a duel with starting weapons should last ~8-15 s, not 2)
+  turretPlayerDamage: 1, // x damage a turret deals to soldiers
   turret: { ar: 10, dmgVar: 0.2 },  // turrets roll like weapons; damage = the turret's dmg x (1 +- dmgVar)
 };
 

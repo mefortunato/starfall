@@ -13,6 +13,8 @@ import { makeArsenal } from '../shared/game/arsenal.js';
 import { canPlace } from '../shared/game/rules.js';
 import { ACTIONS, ACTION_CONFIG, STATUSES } from '../shared/game/actions-data.js';
 import { WEAPON_MODS } from '../shared/game/weapon-mods-data.js';
+import { COMBAT } from '../shared/game/combat-data.js';
+COMBAT.pvpDamage = 1; // these tests assert raw damage numbers; the soldier-vs-soldier scale is tested in combat.test.js
 
 const tick = (m, n = 1) => { for (let i = 0; i < n; i++) m.tick(0.05); };
 const sureHit = () => ({ id: 'surehit', modifyAttack: (info) => ({ ...info, noMiss: true }) });

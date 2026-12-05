@@ -5,6 +5,7 @@ export const ESCALATION = {
   // Seconds per threat step, by match.settings.pressure.
   stepSeconds: { low: 240, normal: 180, high: 120 },
   raidFrom: 5,             // threat level at which raids start
+  raidStreakMax: 2,        // the leader is raided at most this many times in a row; then the other team takes one
   raidEvery: 120,          // seconds between raids
   raidMargin: 40,          // m inside the arena edge where a raid pack appears
   raidSpread: 10,          // m scatter of pack members

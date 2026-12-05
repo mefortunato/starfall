@@ -76,6 +76,7 @@ test('raids march at the leading team: more structures, higher perk level', () =
 
 test('Hive Surge at threat 7 sets lateGame and structure damage escalates', () => {
   const m = mk();
+  m.aliens.spawn = () => null; // raids (from threat 5) would otherwise kill the empty strongholds before the surge
   const sh = m.teams[1].stronghold;
   const dmg = () => { const b = sh.hp; m.damageStructure(sh, 10, null); return b - sh.hp; };
   assert.ok(Math.abs(dmg() - 10) < 1e-6);
@@ -83,13 +84,26 @@ test('Hive Surge at threat 7 sets lateGame and structure damage escalates', () =
   run(m, 6 * 180 + 1);
   assert.equal(m.threat, 7);
   assert.equal(m.lateGame, true);
-  const d1 = dmg();
-  assert.ok(d1 > 10, 'surge damage');
+  // (the AI commanders may have built pylons by now, which shield the stronghold: compare the multiplier itself)
+  const d1 = m.escalation.damageMul();
+  assert.ok(d1 >= E.surgeDamage && dmg() > 0, 'surge damage');
   run(m, E.surgeStepSeconds * 2);
-  assert.ok(dmg() > d1, 'escalates');
+  assert.ok(m.escalation.damageMul() > d1, 'escalates');
 });
 
 test('overtime is gone', () => {
   assert.ok(!SYSTEMS.some((s) => s.name === 'overtime'));
   assert.ok(!fs.existsSync(new URL('../shared/game/systems/overtime.js', import.meta.url)));
+});
+
+test('raids are spread: the leader is raided at most raidStreakMax times in a row', () => {
+  const m = mk();
+  m.perks = { level: (t) => (t === 1 ? 3 : 1) }; // team 1 always leads
+  m.threat = 5;
+  const teams = [];
+  for (let i = 0; i < 6; i++) teams.push(m.escalation.raid().team);
+  assert.ok(teams.includes(0), 'the other team gets a raid too');
+  let run1 = 0, max = 0;
+  teams.forEach((t, i) => { run1 = i && teams[i - 1] === t ? run1 + 1 : 1; max = Math.max(max, run1); });
+  assert.ok(max <= E.raidStreakMax);
 });

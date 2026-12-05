@@ -59,6 +59,9 @@ export const STYLE_COMBAT = {
   medic: { primary: ['carbine', 'scatter'], mender: true, weights: { threat: 15, healer: 10 }, retreatHp: 0.35 },
 };
 
+/** AI commander flux sink: with this much flux banked, the build caps rise by `extraCaps` so it keeps spending. */
+export const COMMANDER_BANK = { flux: 500, extraCaps: { sentry: 4, cannon: 3, wall: 8, pylon: 2, beacon: 2 } };
+
 /**
  * Range keeping by held weapon: the distance (to the target) a bot tries to hold. Rail kites at long range, scatter
  * closes in. vsStructure: distance from a structure's edge.

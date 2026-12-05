@@ -21,7 +21,7 @@
 import { STRUCTURES, POWERS, TEAMS } from './data.js';
 import { canPlace } from './rules.js';
 import { commanderGearRng, generateModules } from './bot-gear.js';
-import { BOT_HUNT as BH } from './bots-data.js';
+import { BOT_HUNT as BH, COMMANDER_BANK } from './bots-data.js';
 import { nestSites, raidOn, teamLags } from './bots.js';
 
 const CAPS = { sentry: 6, cannon: 3, pylon: 3, wall: 16, beacon: 3, armory: 1, nanolab: 1, siege: 1 };
@@ -108,7 +108,8 @@ export class CommanderAI {
     if (!this.base) return;
     const type = this.nextType();
     const def = STRUCTURES[type];
-    if (this.own(type).length >= (CAPS[type] ?? 99)) { this.step++; return; }
+    const banked = team.flux >= COMMANDER_BANK.flux ? COMMANDER_BANK.extraCaps[type] ?? 0 : 0; // spend a late hoard
+    if (this.own(type).length >= (CAPS[type] ?? 99) + banked) { this.step++; return; }
     if ((def.req || []).some((r) => !team.tech.has(r)) && (def.req || []).every((r) => this.own(r).length)) return; // wait for tech
     if (team.flux < this.m.structureCost(this.team, type)) return;
     const spot = this.place(type);

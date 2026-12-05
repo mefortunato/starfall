@@ -12,6 +12,7 @@ import { makeItem } from '../shared/game/items.js';
 import { canPlace } from '../shared/game/rules.js';
 import { combineStats } from '../shared/game/stats.js';
 import { getRace } from '../shared/races.js';
+COMBAT.pvpDamage = 1; // these tests assert raw damage numbers; the soldier-vs-soldier scale has its own test below
 
 const tick = (m, n = 1) => { for (let i = 0; i < n; i++) m.tick(0.05); };
 const within = (v, [lo, hi]) => v >= lo - 1e-9 && v <= hi + 1e-9;

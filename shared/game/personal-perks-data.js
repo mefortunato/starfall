@@ -15,7 +15,7 @@ export const PP = {
   xp: {
     kill: 100,            // an enemy soldier killed
     assist: 40,
-    alien: 10,            // x the alien type's xp value (skitter 4 -> 40 ... apex 150 -> 1500)
+    alien: 2.5,           // x the alien type's xp value (skitter 4 -> 10 ... tyrant 150 -> 375)
     structDamage: 0.05,   // per point of damage to an enemy structure
     structDestroyed: 40,  // bonus for the soldier who destroys one, plus this fraction of its max hp
     structDestroyedHp: 0.02,
@@ -26,6 +26,8 @@ export const PP = {
   // Style weights for match.pperks.score(p, id): which line suits the weapon a soldier holds.
   score: {
     base: 1, sameLine: 0.6, rankDrop: 0.15, weapon: 1.5,
+    style: 2.5,           // bonus for the line a bot's style (p.bot.style) favours; beats the held weapon's line
+    styleLine: { rifleman: 'vanguard', breacher: 'breacher', sapper: 'breacher', marksman: 'marksman', medic: 'medic' },
     weaponLine: { pistol: 'vanguard', carbine: 'marksman', scatter: 'vanguard', rail: 'marksman', launcher: 'breacher', grenade: 'breacher', mender: 'medic' },
   },
 };
