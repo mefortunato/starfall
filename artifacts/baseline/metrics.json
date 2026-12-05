@@ -1,0 +1,205 @@
+{
+  "quality": "medium",
+  "report": [
+    {
+      "file": "desktop-soldier-third-person.png",
+      "note": "soldier, default third-person zoom, 90 s into the match",
+      "metrics": {
+        "colorBuckets": 484,
+        "colorEntropyBits": 6.42,
+        "edgeDensity": 0.243,
+        "lumMean": 104.1,
+        "lumP5": 36.1,
+        "lumP95": 202.2,
+        "contrast": 166,
+        "dominantColorShare": 0.102
+      },
+      "renderer": {
+        "calls": 1459,
+        "triangles": 1529104,
+        "geometries": 256,
+        "textures": 94
+      }
+    },
+    {
+      "file": "desktop-soldier-combat.png",
+      "note": "soldier auto-attacking a targeted enemy soldier 7 m away",
+      "metrics": {
+        "colorBuckets": 518,
+        "colorEntropyBits": 6.53,
+        "edgeDensity": 0.25,
+        "lumMean": 103.8,
+        "lumP5": 37,
+        "lumP95": 190,
+        "contrast": 153,
+        "dominantColorShare": 0.101
+      },
+      "renderer": {
+        "calls": 1473,
+        "triangles": 1529250,
+        "geometries": 266,
+        "textures": 94
+      }
+    },
+    {
+      "file": "desktop-base.png",
+      "note": "soldier beside own stronghold and structures, 2+ min into the match",
+      "metrics": {
+        "colorBuckets": 479,
+        "colorEntropyBits": 6.02,
+        "edgeDensity": 0.278,
+        "lumMean": 111.2,
+        "lumP5": 30,
+        "lumP95": 196.2,
+        "contrast": 166.2,
+        "dominantColorShare": 0.208
+      },
+      "renderer": {
+        "calls": 664,
+        "triangles": 1478756,
+        "geometries": 386,
+        "textures": 101
+      }
+    },
+    {
+      "file": "desktop-aliens-nest.png",
+      "note": "soldier 22 m from the flank nest",
+      "metrics": {
+        "colorBuckets": 407,
+        "colorEntropyBits": 6.63,
+        "edgeDensity": 0.222,
+        "lumMean": 59.9,
+        "lumP5": 18,
+        "lumP95": 100.3,
+        "contrast": 82.3,
+        "dominantColorShare": 0.065
+      },
+      "renderer": {
+        "calls": 1302,
+        "triangles": 1512784,
+        "geometries": 387,
+        "textures": 101
+      }
+    },
+    {
+      "file": "desktop-commander.png",
+      "note": "commander top-down view after building and 150 s of match",
+      "metrics": {
+        "colorBuckets": 445,
+        "colorEntropyBits": 6.31,
+        "edgeDensity": 0.277,
+        "lumMean": 64,
+        "lumP5": 14.9,
+        "lumP95": 159.8,
+        "contrast": 144.8,
+        "dominantColorShare": 0.088
+      },
+      "renderer": {
+        "calls": 3967,
+        "triangles": 1822682,
+        "geometries": 308,
+        "textures": 98
+      }
+    },
+    {
+      "file": "mobile-soldier-third-person.png",
+      "note": "soldier, default third-person zoom, 90 s into the match",
+      "metrics": {
+        "colorBuckets": 427,
+        "colorEntropyBits": 5.46,
+        "edgeDensity": 0.269,
+        "lumMean": 90.6,
+        "lumP5": 14.3,
+        "lumP95": 152.4,
+        "contrast": 138.1,
+        "dominantColorShare": 0.232
+      },
+      "renderer": {
+        "calls": 740,
+        "triangles": 1425880,
+        "geometries": 224,
+        "textures": 94
+      }
+    },
+    {
+      "file": "mobile-soldier-combat.png",
+      "note": "soldier auto-attacking a targeted enemy soldier 7 m away",
+      "metrics": {
+        "colorBuckets": 471,
+        "colorEntropyBits": 5.61,
+        "edgeDensity": 0.281,
+        "lumMean": 92.5,
+        "lumP5": 14,
+        "lumP95": 152.3,
+        "contrast": 138.3,
+        "dominantColorShare": 0.227
+      },
+      "renderer": {
+        "calls": 776,
+        "triangles": 1426672,
+        "geometries": 231,
+        "textures": 94
+      }
+    },
+    {
+      "file": "mobile-base.png",
+      "note": "soldier beside own stronghold and structures, 2+ min into the match",
+      "metrics": {
+        "colorBuckets": 478,
+        "colorEntropyBits": 6.38,
+        "edgeDensity": 0.342,
+        "lumMean": 118.6,
+        "lumP5": 26.7,
+        "lumP95": 243.4,
+        "contrast": 216.7,
+        "dominantColorShare": 0.088
+      },
+      "renderer": {
+        "calls": 576,
+        "triangles": 1403068,
+        "geometries": 340,
+        "textures": 100
+      }
+    },
+    {
+      "file": "mobile-aliens-nest.png",
+      "note": "soldier 22 m from the flank nest",
+      "metrics": {
+        "colorBuckets": 484,
+        "colorEntropyBits": 6.57,
+        "edgeDensity": 0.326,
+        "lumMean": 55.4,
+        "lumP5": 11.8,
+        "lumP95": 119.5,
+        "contrast": 107.7,
+        "dominantColorShare": 0.066
+      },
+      "renderer": {
+        "calls": 888,
+        "triangles": 1417596,
+        "geometries": 344,
+        "textures": 100
+      }
+    },
+    {
+      "file": "mobile-commander.png",
+      "note": "commander top-down view after building and 150 s of match",
+      "metrics": {
+        "colorBuckets": 429,
+        "colorEntropyBits": 6.31,
+        "edgeDensity": 0.337,
+        "lumMean": 52.6,
+        "lumP5": 10.8,
+        "lumP95": 152.9,
+        "contrast": 142.1,
+        "dominantColorShare": 0.113
+      },
+      "renderer": {
+        "calls": 416,
+        "triangles": 1354544,
+        "geometries": 187,
+        "textures": 92
+      }
+    }
+  ]
+}
