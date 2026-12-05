@@ -5,10 +5,11 @@ import * as THREE from 'three';
 import { CHUNK_SIZE, SEA_LEVEL } from '../../shared/constants.js';
 import { hash2 } from '../../shared/terrain.js';
 import { getQuality, viewRadiusFor } from './quality.js';
+import { createTerrainMaterial, setTerrainDetail } from './terrain-material.js';
 
 // View radius (chunks in each direction) and mesh detail (quads per chunk edge) come from the
 // graphics preset; applyToGame() calls setDetail() when it changes.
-const MAX_VIEW_RADIUS = 8;   // sizes the sea plane
+const MAX_VIEW_RADIUS = 8;   // chunks
 const SHADOW_SLACK = 1.35;   // chunks within shadowExtent x this of the camera cast shadows
 const BUILDS_PER_FRAME = 2;  // limits stutter while moving fast
 const PROP_CELL = 8;         // prop scatter grid inside a chunk
@@ -25,34 +26,22 @@ export class World {
     this.propRadius = getQuality().propRadius;
     this.shadowExtent = getQuality().shadowExtent;
 
-    this.groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
+    this.groundMat = createTerrainMaterial();
+    setTerrainDetail(this.groundMat, getQuality().terrainDetail);
 
     // Shared prop geometry and materials (reused by every chunk).
-    this.crystalGeo = new THREE.OctahedronGeometry(1, 0).scale(0.45, 1.6, 0.45).translate(0, 1.2, 0);
-    this.spireGeo = new THREE.ConeGeometry(1, 1, 5).translate(0, 0.5, 0);
+    // Boulders: one squashed, jittered icosahedron, instanced per chunk.
+    this.rockGeo = new THREE.IcosahedronGeometry(1, 0).scale(1, 0.62, 0.9).translate(0, 0.25, 0);
+    this.rockMat = new THREE.MeshStandardMaterial({ color: '#8d8a84', roughness: 1, flatShading: true });
     this.obeliskGeo = new THREE.BoxGeometry(2, 16, 2).translate(0, 7, 0);
     this.obeliskGlowGeo = new THREE.BoxGeometry(2.08, 0.35, 2.08);
-    this.crystalMats = [
-      new THREE.MeshStandardMaterial({ color: '#7ff9ff', emissive: '#19c8e0', emissiveIntensity: 1.2, roughness: 0.2, flatShading: true }),
-      new THREE.MeshStandardMaterial({ color: '#ff8ff0', emissive: '#d0189f', emissiveIntensity: 1.1, roughness: 0.2, flatShading: true }),
-    ];
-    this.spireMat = new THREE.MeshStandardMaterial({ color: '#7a3e2a', roughness: 1, flatShading: true });
     this.obeliskMat = new THREE.MeshStandardMaterial({ color: '#16131f', metalness: 0.6, roughness: 0.35 });
     this.obeliskGlowMat = new THREE.MeshBasicMaterial({ color: '#ffb238' });
-
-    // Acid sea: one large plane that follows the player.
-    this.sea = new THREE.Mesh(
-      new THREE.PlaneGeometry(CHUNK_SIZE * (MAX_VIEW_RADIUS * 2 + 4), CHUNK_SIZE * (MAX_VIEW_RADIUS * 2 + 4)).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({
-        color: '#3fd99a', emissive: '#147a55', transparent: true, opacity: 0.72, roughness: 0.15, metalness: 0.4,
-      }),
-    );
-    this.sea.position.y = SEA_LEVEL;
-    scene.add(this.sea);
   }
 
   /** Changes draw distance and mesh detail; chunks are rebuilt or streamed on the next update(). */
-  setDetail({ viewRadius = this.viewRadius, segments = this.segments, propRadius = this.propRadius, shadowExtent = this.shadowExtent } = {}) {
+  setDetail({ viewRadius = this.viewRadius, segments = this.segments, propRadius = this.propRadius, shadowExtent = this.shadowExtent, terrainDetail = getQuality().terrainDetail } = {}) {
+    setTerrainDetail(this.groundMat, terrainDetail);
     viewRadius = Math.min(MAX_VIEW_RADIUS, viewRadius);
     this.shadowExtent = shadowExtent;
     if (viewRadius === this.viewRadius && segments === this.segments && propRadius === this.propRadius) return;
@@ -70,8 +59,6 @@ export class World {
   update(pos) {
     const cx = Math.floor(pos.x / CHUNK_SIZE);
     const cz = Math.floor(pos.z / CHUNK_SIZE);
-    this.sea.position.x = pos.x;
-    this.sea.position.z = pos.z;
 
     if (!this.center || this.center.x !== cx || this.center.z !== cz) {
       this.center = { x: cx, z: cz };
@@ -139,6 +126,7 @@ export class World {
 
     const positions = new Float32Array(n * n * 3);
     const colors = new Float32Array(n * n * 3);
+    const normals = new Float32Array(n * n * 3);
     const col = [0, 0, 0];
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
@@ -149,6 +137,9 @@ export class World {
         const slope = Math.min(1, Math.hypot(gx, gz) / 4);
         const k = (j * n + i) * 3;
         positions[k] = x; positions[k + 1] = h; positions[k + 2] = z;
+        // Normals from the shared height function: continuous across chunk edges, smooth shading.
+        const nl = Math.hypot(gx * 0.5, 1, gz * 0.5);
+        normals[k] = -gx * 0.5 / nl; normals[k + 1] = 1 / nl; normals[k + 2] = -gz * 0.5 / nl;
         t.colorAt(x, z, h, slope, col);
         // colorAt works in sRGB; the renderer expects linear vertex colors.
         colors[k] = col[0] ** 2.2; colors[k + 1] = col[1] ** 2.2; colors[k + 2] = col[2] ** 2.2;
@@ -167,7 +158,7 @@ export class World {
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.setIndex(new THREE.BufferAttribute(indices, 1));
-    geo.computeVertexNormals();
+    geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     geo.computeBoundingSphere();
 
     const ground = new THREE.Mesh(geo, this.groundMat);
@@ -180,10 +171,10 @@ export class World {
     return { cx, cz, group, ground, hasProps: props, props: group.children.filter((o) => o !== ground), casting: true };
   }
 
-  /** Deterministic props: every player sees the same crystal in the same place. */
+  /** Deterministic props: every player sees the same boulder in the same place. */
   scatterProps(group, x0, z0) {
     const t = this.terrain, seed = t.seed;
-    const crystals = [[], []], spires = [], obelisks = [];
+    const rocks = [], obelisks = [];
     const cells = CHUNK_SIZE / PROP_CELL;
     for (let j = 0; j < cells; j++) {
       for (let i = 0; i < cells; i++) {
@@ -200,9 +191,7 @@ export class World {
 
         if (r > 0.9985) { obelisks.push({ x, y: h - 1, z, s: 1, rot }); continue; }
         const w = t.weights(x, z);
-        if (w.plains > 0.5 && r < 0.1) crystals[s < 0.5 ? 0 : 1].push({ x, y: h - 0.3, z, s: 0.7 + s * 1.6, rot });
-        else if (w.high > 0.5 && r < 0.07) crystals[0].push({ x, y: h - 0.3, z, s: 1 + s * 2.2, rot });
-        else if (w.wastes > 0.5 && r < 0.05) spires.push({ x, y: h - 0.5, z, s: 2 + s * 4, rot, tall: 6 + s * 14 });
+        if (r < 0.025 + w.high * 0.05) rocks.push({ x, y: h - 0.25, z, s: 0.5 + s * s * 1.8, rot });
       }
     }
 
@@ -221,9 +210,7 @@ export class World {
       mesh.computeBoundingSphere();
       group.add(mesh);
     };
-    addInstanced(this.crystalGeo, this.crystalMats[0], crystals[0], (sc, it) => sc.setScalar(it.s));
-    addInstanced(this.crystalGeo, this.crystalMats[1], crystals[1], (sc, it) => sc.setScalar(it.s));
-    addInstanced(this.spireGeo, this.spireMat, spires, (sc, it) => sc.set(it.s, it.tall, it.s));
+    addInstanced(this.rockGeo, this.rockMat, rocks, (sc, it) => sc.set(it.s * 1.2, it.s, it.s));
 
     // Landmark obelisks: rare, tall, with glowing bands you can see from far away.
     for (const o of obelisks) {

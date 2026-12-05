@@ -32,9 +32,10 @@ function scene({ gear = [], foes = 1, gap = 10, weapon = 'carbine', extra = [], 
   m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier' });
   const p = c.player;
   tick(m, MATCH.firstSpawnTime * 20 + 10);
-  const flat = (x0, z0) => [0, 6, 12, 18, 24, 30, 36].every((d) => Math.abs(m.terrain.heightAt(x0 + d, z0) - m.terrain.heightAt(x0, z0)) < 0.15);
-  let x0 = 0, z0 = 0;
-  search: for (let z = -150; z <= 150; z += 10) for (let x = -150; x <= 150; x += 10) if (flat(x, z)) { x0 = x; z0 = z; break search; }
+  // The flattest 36 m strip within 150 m of the centre (the rolling grassland has no perfectly flat ground).
+  const unevenness = (x0, z0) => Math.max(...[6, 12, 18, 24, 30, 36].map((d) => Math.abs(m.terrain.heightAt(x0 + d, z0) - m.terrain.heightAt(x0, z0))));
+  let x0 = 0, z0 = 0, best = Infinity;
+  for (let z = -150; z <= 150; z += 10) for (let x = -150; x <= 150; x += 10) { const u = unevenness(x, z); if (u < best) { best = u; x0 = x; z0 = z; } }
   const y = m.terrain.heightAt(x0, z0) + 0.2;
   const stand = (q, x, z) => { q.pos.x = x; q.pos.z = z; q.pos.y = m.terrain.heightAt(x, z) + 0.2; q.vel.x = q.vel.z = 0; q.spawnedAt = -99; q.bot = null; };
   const others = [...m.players.values()].filter((q) => q !== p && q.role === 'soldier');

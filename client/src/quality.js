@@ -26,6 +26,7 @@ export const PRESETS = Object.freeze({
     shadowType: 'basic',     // 'basic' | 'pcf' | 'pcfsoft'
     drawDistance: 240,       // m: fog end for soldiers; terrain view radius follows it
     terrainSegments: 16,     // quads per terrain chunk edge
+    terrainDetail: 0,        // 0..1 strength of the terrain detail normal (0 skips it)
     post: 'off',             // 'off' | 'low' | 'high' (V.2)
     bloom: false,            // V.2
     aa: 'none',              // 'none' | 'fxaa' | 'smaa' (V.2)
@@ -55,6 +56,7 @@ export const PRESETS = Object.freeze({
     shadowType: 'pcf',
     drawDistance: 330,
     terrainSegments: 32,
+    terrainDetail: 0.7,
     post: 'low',
     bloom: true,
     aa: 'fxaa',
@@ -83,6 +85,7 @@ export const PRESETS = Object.freeze({
     shadowType: 'pcfsoft',
     drawDistance: 420,
     terrainSegments: 32,
+    terrainDetail: 1,
     post: 'high',
     bloom: true,
     aa: 'smaa',
@@ -280,7 +283,7 @@ export function applyToGame(game, preset = getQuality()) {
   }
 
   game.world?.setDetail?.({
-    viewRadius: viewRadiusFor(preset), segments: preset.terrainSegments, propRadius: preset.propRadius, shadowExtent: preset.shadowExtent,
+    viewRadius: viewRadiusFor(preset), segments: preset.terrainSegments, propRadius: preset.propRadius, shadowExtent: preset.shadowExtent, terrainDetail: preset.terrainDetail,
   });
 
   // Fog: Game changes fog per view (soldier vs commander). Keep its ratio, scale to the preset.
