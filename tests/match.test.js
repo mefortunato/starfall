@@ -463,3 +463,31 @@ test('hook canSprint stops bots from sprinting', () => {
   assert.ok(fastest(true) > WALK_SPEED * 1.2, 'bots sprint by default');
   assert.ok(fastest(false) <= WALK_SPEED * 1.02, 'and walk when a system says no');
 });
+
+test('a structure placed on a soldier pushes their whole body out, and the client is corrected', () => {
+  const m = new Match({ seed: 7, soldiers: 0 });
+  const got = [];
+  const c = m.addClient((msg) => got.push(msg));
+  m.message(c, { t: 'join', name: 'T', race: 'graven', team: 0, role: 'soldier' });
+  for (let i = 0; i < 80; i++) m.tick(0.05);
+  const p = [...m.players.values()].find((q) => !q.bot);
+  assert.ok(p.alive);
+  const base = m.teams[0].stronghold;
+  // Put the soldier where a barracks-sized structure is about to go, centre just outside its edge.
+  const x = base.x + 40, z = base.z;
+  p.pos = { x: x + 3.2, y: m.terrain.heightAt(x + 3.2, z), z };
+  got.length = 0;
+  m.addStructure(0, 'armory', x, z, 0, 0);
+  assert.equal(m.bodyBlocked(p, p.pos.x, p.pos.y, p.pos.z), false);
+  assert.ok(got.some((g) => g.t === 'correct'));
+});
+
+test('safety net: a soldier left inside a solid is moved out within half a second', () => {
+  const m = new Match({ seed: 7, soldiers: 1 });
+  for (let i = 0; i < 80; i++) m.tick(0.05);
+  const bot = [...m.players.values()].find((q) => q.bot && q.alive);
+  const s = m.teams[bot.team].stronghold;
+  bot.pos = { x: s.x, y: m.terrain.heightAt(s.x, s.z) + 0.5, z: s.z }; // inside the stronghold
+  for (let i = 0; i < 12; i++) m.tick(0.05);
+  assert.equal(m.bodyBlocked(bot, bot.pos.x, bot.pos.y, bot.pos.z), false);
+});

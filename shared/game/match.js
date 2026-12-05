@@ -9,12 +9,12 @@
 // transport (WebSocket or a direct function call) is someone else's business.
 
 import { Colliders } from '../collision.js';
-import { ANIM, MAX_SPEED, MAX_NAME_LENGTH, MAX_CHAT_LENGTH } from '../constants.js';
+import { ANIM, MAX_SPEED, MAX_NAME_LENGTH, MAX_CHAT_LENGTH, SEA_LEVEL } from '../constants.js';
 import { RACES, RACE_IDS, DEFAULT_RACE, getRace } from '../races.js';
 import { mulberry32 } from '../terrain.js';
 import {
   MATCH, TEAMS, TEAM_SHADES, STRUCTURES, WEAPONS, WEAPON_IDS, PROJECTILES, PRIMARIES, POWERS, powerName,
-  structureSolids, structureName, loadoutCost, weaponUnlocked, otherTeam,
+  structureSolids, structureName, loadoutCost, weaponUnlocked, otherTeam, STUCK,
 } from './data.js';
 import { generateMap, mapTerrain } from './map.js';
 import { canPlace, teamTech, structureGround, shielded } from './rules.js';
@@ -718,20 +718,50 @@ export class Match {
     };
     for (const c of structureSolids(type, x, y, z, rot, s.id)) s.solids.push(this.colliders.add(c));
     this.structures.set(s.id, s);
-    // Nudge out anyone standing where it goes up.
-    for (const q of this.players.values()) {
-      if (!q.alive) continue;
-      for (let k = 0; k < 8 && this.colliders.pointBlocked(q.pos.x, q.pos.y + 0.5, q.pos.z); k++) {
-        const ang = Math.atan2(q.pos.x - x, q.pos.z - z) + k * 0.7;
-        const d = Math.hypot(q.pos.x - x, q.pos.z - z) + 2;
-        q.pos.x = x + Math.sin(ang) * d; q.pos.z = z + Math.cos(ang) * d;
-        q.pos.y = this.terrain.heightAt(q.pos.x, q.pos.z);
-      }
-      if (!q.bot) q.client?.send({ t: 'correct', p: [q.pos.x, q.pos.y, q.pos.z] });
-    }
+    // Move anyone it went up on to the nearest free spot (their whole body, not just their centre).
+    for (const q of this.players.values()) if (q.alive) this.unstick(q, x, z);
     this.navDirty = true;
     this.broadcast({ t: 'sadd', s: structureEntry(s) });
     return s;
+  }
+
+  /** True if a soldier's body (race radius, feet to chest) at (x, y, z) overlaps a solid. */
+  bodyBlocked(q, x, y, z) {
+    const r = raceBody(getRace(q.race)).radius + STUCK.margin;
+    for (const h of STUCK.heights) {
+      if (this.colliders.pointBlocked(x, y + h, z)) return true;
+      for (let k = 0; k < 8; k++) {
+        const a = k * Math.PI / 4;
+        if (this.colliders.pointBlocked(x + Math.cos(a) * r, y + h, z + Math.sin(a) * r)) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * If soldier q is inside a solid (a structure went up on them...), moves them to the nearest free
+   * spot, searching outward from (fromX, fromZ) (default: where they stand), and corrects their
+   * client. Returns true if they were moved.
+   */
+  unstick(q, fromX = q.pos.x, fromZ = q.pos.z) {
+    if (!this.bodyBlocked(q, q.pos.x, q.pos.y, q.pos.z)) return false;
+    const a0 = Math.atan2(q.pos.x - fromX, q.pos.z - fromZ);
+    const d0 = Math.hypot(q.pos.x - fromX, q.pos.z - fromZ);
+    for (let d = Math.max(1, Math.floor(d0)); d <= STUCK.searchRadius; d += STUCK.searchStep) {
+      for (let k = 0; k < STUCK.angles; k++) {
+        const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI * 2 / STUCK.angles);
+        const x = fromX + Math.sin(a) * d, z = fromZ + Math.cos(a) * d;
+        const y = this.terrain.heightAt(x, z);
+        if (y < SEA_LEVEL - 0.6 || Math.hypot(x, z) > this.map.radius - 45) continue;
+        if (this.bodyBlocked(q, x, y, z)) continue;
+        q.pos.x = x; q.pos.y = y + 0.05; q.pos.z = z;
+        if (q.vel) { q.vel.x = 0; q.vel.y = 0; q.vel.z = 0; }
+        q.onGround = true;
+        if (!q.bot) q.client?.send({ t: 'correct', p: [q.pos.x, q.pos.y, q.pos.z] });
+        return true;
+      }
+    }
+    return false;
   }
 
   completeStructure(s) {
@@ -952,6 +982,7 @@ export class Match {
   tick(dt) {
     if (this.over) return;
     this.time += dt;
+    this.tickCount = (this.tickCount || 0) + 1;
     this.flushNav();
     for (const t of this.teams) if (t.commander === null) t.ai.update(dt);
     this.updateStructures(dt);
@@ -975,6 +1006,8 @@ export class Match {
       // Anyone who falls into a hole in the world (shouldn't happen) is put back on the ground.
       const g = this.terrain.heightAt(p.pos.x, p.pos.z);
       if (p.pos.y < g - 3) p.pos.y = g;
+      // Safety net: anyone left inside a solid (a wall that went up on them...) is moved out.
+      if ((this.tickCount + p.id) % STUCK.checkEvery === 0) this.unstick(p);
     }
     this.updateProjectiles(dt);
     this.updateStrikes();

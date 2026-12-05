@@ -198,3 +198,13 @@ export function loadoutCost(l) {
 export function weaponUnlocked(id, tech) {
   return (WEAPONS[id].req || []).every((r) => tech.has(r));
 }
+
+/** Freeing soldiers caught inside solids (a structure placed on them, a wall...). */
+export const STUCK = {
+  margin: -0.15,        // m added to the body radius when testing (negative: soldiers pressed against a wall are not "stuck")
+  heights: [0.3, 1.2],  // m above the feet where the body is tested
+  searchRadius: 40,     // m: how far out to look for a free spot
+  searchStep: 1,        // m between search rings
+  angles: 16,           // directions tried per ring (nearest to the push direction first)
+  checkEvery: 10,       // ticks between safety-net checks per soldier (0.5 s at 20 Hz)
+};
