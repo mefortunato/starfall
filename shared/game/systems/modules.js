@@ -28,10 +28,10 @@ const isWall = (type) => !!STRUCTURES[type]?.wall;
 const isRelay = (type) => type === 'beacon';
 const isExtractor = (type) => type === 'extractor';
 
-/** The player whose modules apply to team t: its commander, or null (AI commander or empty seat). */
+/** The player whose modules apply to team t: its commander, else the AI commander's seat (or null). */
 export function commanderOf(match, t) {
   const id = match.teams[t]?.commander;
-  return id == null ? null : match.players.get(id) || null;
+  return id == null ? (match.teams[t]?.ai?.seat ?? null) : match.players.get(id) || null;
 }
 
 /** Module effects of team t right now (neutral when it has none). */

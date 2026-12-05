@@ -274,3 +274,17 @@ test('with all systems, an AI-only match still runs with the modules system', ()
   run(m, 60);
   assert.equal(m.teamModules(0).turretRange, 1, 'AI commanders have no modules yet');
 });
+
+test('the AI commander seat\'s generated modules apply to its team', () => {
+  const m = new Match({ seed: 7, soldiers: 1, settings: { gearBudget: 24 } });
+  for (let i = 0; i < 40; i++) m.tick(0.05);
+  for (const t of [0, 1]) {
+    const mods = m.teams[t].ai.modules();
+    assert.ok(mods.length > 0, 'AI seat holds modules at budget 24');
+    const fx = m.teamModules(t);
+    assert.ok(Object.values(fx).some((v) => v !== 1 && v !== 0 && v !== false), 'some module effect is active');
+  }
+  const fresh = new Match({ seed: 7, soldiers: 1, settings: { gearBudget: 0 } });
+  for (let i = 0; i < 40; i++) fresh.tick(0.05);
+  assert.equal(fresh.teams[0].ai.modules().length, 0);
+});
