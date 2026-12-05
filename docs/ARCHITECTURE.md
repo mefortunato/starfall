@@ -81,6 +81,8 @@ equip/pickup/drop, charges) for other systems and the AI.
 The client half is a factory `(game) => hooks` in `client/src/systems/index.js`: `onWelcome`, `onSnap`, `messages`,
 `frame`, `dispose`. It builds its own DOM under `#hud` and imports its own CSS.
 
+**System-to-system hooks** (called with `match.hook`, defined by systems): `onAlienKilled(alien, killer, team)` (aliens, P2.1).
+
 **Hooks that exist today:** `tick`, `onJoin`, `onSpawn`, `onKill`, `onStructureDestroyed`, `onFinish`,
 `modifyPlayerDamage`, `modifyStructureDamage`, `structureCost`, `buildTime`, `structureMaxHp`, `demolishRefund`,
 `teamIncome`, `turretRange`, `powerCost`, `powerCast`, `onPower`, `onFire`, `turretActive`, `turretTargets`, `modifyShot`, `onHeal`,
@@ -138,7 +140,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | abilities (P1.4) | program, utility (part of the inventory reservation) | ability (optional `id`, `sid`, `to`, `seen`), cooldown; `boom` kind `mine`, `die.w` `'mine'` |
 | modules (P1.5) | — | modules (team effects `fx`/`costs`, or a heal `zone`); `power` gains `strikes` when split |
 | loot (P1.6) | — | none (uses note); exposes `match.loot` for the AI |
-| aliens (P2) | — | (aliens ride in snap.sys.aliens) alienadd, aliendel |
+| aliens (P2) | — | snap.sys.aliens `{ a: [[idNum,x,y,z,yaw,anim]…] }`; alienadd, aliendel, alienhit, alienatk, nest |
 | perks (P2) | perk | perks, xp |
 | fields (P3) | — | field |
 | vault (P4) | bank, withdraw | vault |
