@@ -26,6 +26,8 @@
 //       onExplode(pr, at, owner) {},          // a projectile exploded at `at`; owner = soldier or null
 //       canSprint(ok, p) { return ok; },      // bots only (people sprint in their own client): false = walk
 //       onFinish(over) {},                    // the match ended; over = { winner, time, stats }
+//       onAlienKilled(alien, killer, team) {}, // system-to-system (called by the aliens system): an alien died;
+//                                             // killer = soldier or null, team = the killer's team or null
 //       modifyPlayerDamage(dmg, victim, attacker, weapon, structure) { return dmg; },
 //       modifyStructureDamage(dmg, s, attacker) { return dmg; },
 //       playerStats(stats, p) { return stats; }, // change a soldier's stats (see ../stats.js):
@@ -72,5 +74,6 @@ import overtime from './overtime.js';
 import loot from './loot.js';
 import modules from './modules.js';
 import weaponMods from './weapon-mods.js';
+import aliens from './aliens.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, loot, modules, overtime];
+export const SYSTEMS = [inventory, abilities, weaponMods, loot, modules, aliens, overtime];
