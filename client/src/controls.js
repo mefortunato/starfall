@@ -25,6 +25,9 @@ export class Controls {
     this.walk = false;         // Shift toggles walking (run is the default)
     this.autorun = false;
     this.walkArmed = false;
+    // Pointer lock hides the cursor and gives raw mouse deltas; `localStorage starfall.nolock = true` turns it off (the cursor
+    // is only hidden and its movement is read from its position), for remote desktops and automated tests.
+    this.noLock = (() => { try { return JSON.parse(localStorage.getItem('starfall.nolock')) === true; } catch { return false; } })();
     this.unbind = [];
     this.bind();
   }
@@ -69,7 +72,7 @@ export class Controls {
   }
 
   lock() {
-    try { this.g.canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* needs a user gesture */ }
+    if (!this.noLock) { try { this.g.canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* needs a user gesture */ } }
     this.g.canvas.style.cursor = 'none';
   }
 
@@ -87,6 +90,7 @@ export class Controls {
     if (e.button === 2) {
       this.right = true;
       this.g.mouse.right = true;
+      if (this.down) this.down.moved = 1e9; // both buttons: never a click
       this.orbiting = false;
       this.rig.orbiting = false;
       this.rig.beginSteer();
@@ -94,7 +98,7 @@ export class Controls {
     } else if (e.button === 0) {
       this.left = true;
       this.g.mouse.left = true;
-      this.down = { x: e.clientX, y: e.clientY, moved: 0 };
+      this.down = { x: e.clientX, y: e.clientY, moved: this.right ? 1e9 : 0 };
     }
     e.preventDefault();
   }

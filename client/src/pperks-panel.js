@@ -113,15 +113,17 @@ export class PerksPanel {
       for (const perk of line.perks) {
         const has = owned.has(perk.id), can = !has && s.points >= perk.cost;
         const row = h('div', `pp-perk${has ? ' owned' : can ? ' can' : ''}`);
-        row.append(h('span', 'pp-rank', has ? '✓' : String(perk.rank)), h('b', null, perk.name));
-        if (perk.kind) row.append(h('em', null, perk.kind === 'action' ? 'action' : perk.kind));
-        if (perk.desc) row.append(h('small', null, perk.desc));
+        const name = h('div', 'pp-name');
+        name.append(h('b', null, perk.name));
+        if (perk.kind) name.append(h('em', null, perk.kind));
+        row.append(h('span', 'pp-rank', has ? '✓' : String(perk.rank)), name);
         if (!has) {
           const b = h('button', 'small', can ? `Buy (${perk.cost})` : `Needs ${perk.cost}`);
           b.disabled = !can;
           b.onclick = () => this.buy(perk.id);
           row.append(b);
         }
+        if (perk.desc) row.append(h('small', null, perk.desc));
         col.append(row);
       }
       cols.append(col);

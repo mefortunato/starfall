@@ -31,7 +31,9 @@ client/
   src/main.js           Renderer, menu, solo/online start, routes messages to Game
   src/net.js            connectOnline() (WebSocket) / startSolo() (in-page Match)
   src/game.js           Game: scene, applies match messages, input, frame loop, interpolation
-  src/fps.js            Soldier: local prediction, firing, camera
+  src/fps.js            Soldier: local movement prediction, arsenal mirror, camera hand-off
+  src/controls.js, camera-rig.js, keybinds.js, controls-data.js  Soldier input (mouse, keys, remappable bindings), chase camera, tunables
+  src/targeting.js, actionbar.js, combat-text.js, pperks-panel.js, combat-ui.css  Target frame/ring/plates, action bar and book, floating text and log, perks panel
   src/commander.js      Commander: top-down camera, placement ghost, orders, powers
   src/hud.js            HUD, minimap, shop/respawn sheet, command bar, scoreboard, end screen
   src/structures.js     Building models per faction (uses cities/kit.js Builder)

@@ -73,7 +73,7 @@ try {
 
   await scenario(browser, 'solo-soldier', async (page) => {
     await page.goto(base);
-    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3 });
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true }); // headless Chromium gives bogus mouse deltas under pointer lock
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await page.waitForTimeout(4000);
@@ -109,7 +109,33 @@ try {
     if (!(res.drawn > 0 && res.added > 0)) throw new Error('attacks drew no effects');
     if (!res.target || !res.attacking) throw new Error(`target/attack state did not reach the client: ${JSON.stringify(res)}`);
     if (!(res.foeHurt > 0)) throw new Error('the auto-attack did no damage');
-    await page.waitForTimeout(1500);
+    // Real input: wheel zoom, hold right mouse + D strafes without turning, A turns in place, Esc clears the target.
+    const st = () => page.evaluate(() => { const g = window.starfall.game, s = g.soldier; return { x: s.pos.x, z: s.pos.z, yaw: s.yaw, first: s.rig.firstPerson, target: g.target }; });
+    await page.mouse.move(640, 300);
+    for (let i = 0; i < 25; i++) await page.mouse.wheel(0, -100);
+    await page.waitForTimeout(700);
+    if (!(await st()).first) throw new Error('wheel did not zoom to first person');
+    await page.mouse.wheel(0, 100);
+    await page.waitForTimeout(500);
+    if ((await st()).first) throw new Error('wheel did not zoom back out');
+    const a = await st();
+    await page.mouse.move(640, 360);
+    await page.mouse.down({ button: 'right' });
+    await page.keyboard.down('KeyD');
+    await page.waitForTimeout(500);
+    await page.keyboard.up('KeyD');
+    await page.mouse.up({ button: 'right' });
+    const b = await st();
+    if (Math.hypot(b.x - a.x, b.z - a.z) < 1) throw new Error('right mouse + D did not strafe');
+    if (Math.abs(Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw))) > 0.01) throw new Error('A/D turned the character while the right button was held');
+    await page.keyboard.down('KeyA');
+    await page.waitForTimeout(400);
+    await page.keyboard.up('KeyA');
+    if (Math.abs(Math.atan2(Math.sin((await st()).yaw - b.yaw), Math.cos((await st()).yaw - b.yaw))) < 0.3) throw new Error('A did not turn in place');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+    if ((await st()).target) throw new Error('Esc did not clear the target');
+    await page.waitForTimeout(1000);
   });
 
   await scenario(browser, 'solo-commander', async (page) => {

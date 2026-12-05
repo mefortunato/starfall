@@ -14,8 +14,8 @@ const pair = (a, b = null) => [a, b];
 export const COMMANDS = [
   { id: 'forward', label: 'Move forward', group: 'Movement', held: true, def: pair('KeyW', 'ArrowUp') },
   { id: 'back', label: 'Move back', group: 'Movement', held: true, def: pair('KeyS', 'ArrowDown') },
-  { id: 'turnLeft', label: 'Turn left (strafe with right mouse)', group: 'Movement', held: true, def: pair('KeyA', 'ArrowLeft') },
-  { id: 'turnRight', label: 'Turn right (strafe with right mouse)', group: 'Movement', held: true, def: pair('KeyD', 'ArrowRight') },
+  { id: 'turnLeft', label: 'Turn left', group: 'Movement', held: true, def: pair('KeyA', 'ArrowLeft') },
+  { id: 'turnRight', label: 'Turn right', group: 'Movement', held: true, def: pair('KeyD', 'ArrowRight') },
   { id: 'strafeLeft', label: 'Strafe left', group: 'Movement', held: true, def: pair('KeyZ') },
   { id: 'strafeRight', label: 'Strafe right', group: 'Movement', held: true, def: pair('KeyC') },
   { id: 'jump', label: 'Jump', group: 'Movement', held: true, def: pair('Space') },
@@ -222,7 +222,7 @@ export function mountKeybindScreen(ctl, root) {
     const close = h('button', 'ghost small', 'Close');
     close.onclick = () => api.close();
     head.append(close);
-    panel.append(head, h('p', 'cb-help', 'Click a key box, then press the new key. Shift/Ctrl/Alt combinations work for everything except movement. Saved for your callsign. Mouse: hold right button to mouse-look, left button to orbit the camera, both to run forward, wheel to zoom.'));
+    panel.append(head, h('p', 'cb-help', 'Click a key box, then press the new key. Shift/Ctrl/Alt combinations work for everything except movement. A/D strafe instead of turning while the right mouse button is held. Saved for your callsign. Mouse: hold right button to mouse-look, left button to orbit the camera, both to run forward, wheel to zoom.'));
     if (note) panel.append(h('p', 'cb-note', note));
     const cols = h('div', 'cb-cols');
     for (const g of GROUPS) {
