@@ -109,8 +109,8 @@ test('match settings default and merge', () => {
 // ---- reduce hooks for economy, structures and powers (used by commander modules)
 
 // A match whose team 0 is led by a person (so its AI commander spends nothing), with a probe system.
-function hookMatch(probe, seed = 5) {
-  const m = new Match({ seed, soldiers: 1, systems: [() => ({ id: 'probe', ...probe })] });
+function hookMatch(probe, seed = 5, soldiers = 1) {
+  const m = new Match({ seed, soldiers, systems: [() => ({ id: 'probe', ...probe })] });
   const c = m.addClient(() => {});
   m.message(c, { t: 'join', name: 'Cmd', team: 0, role: 'commander' });
   return { m, c };
@@ -350,4 +350,50 @@ test('blast credits kills to its owner and weapon', () => {
   assert.equal(me.kills, 1);
   assert.equal(dies[0].by, me.id);
   assert.equal(dies[0].w, 'mine');
+});
+
+// ---- shot, heal and projectile hooks (weapon mods)
+
+/** Two soldiers on opposite teams, `gap` m apart along +x, the shooter team 1 facing the target. */
+function duel(probe, gap = 10, soldiers = 1) {
+  const { m } = hookMatch(probe, 5, soldiers);
+  const [shooter, target] = [1, 0].map((team) => [...m.players.values()].find((p) => p.team === team && p.role === 'soldier'));
+  for (const q of [shooter, target]) { m.spawn(q); q.spawnedAt = -99; }
+  shooter.pos.x = 0; shooter.pos.z = 0; shooter.pos.y = m.terrain.heightAt(0, 0);
+  target.pos.x = gap; target.pos.z = 0; target.pos.y = m.terrain.heightAt(gap, 0);
+  shooter.pos.y = target.pos.y = Math.max(shooter.pos.y, target.pos.y);
+  const o = [0, shooter.pos.y + 1.2, 0];
+  return { m, shooter, target, o };
+}
+
+test('hook modifyShot reshapes damage, pellets and range, and runs before ammo is spent', () => {
+  const seen = [];
+  const { m, shooter, target, o } = duel({
+    modifyShot(shot, p, w) { seen.push([w, shooter.arsenal.ammo[w], shot.dmg, shot.dirs.length]); return { ...shot, dmg: shot.dmg * 2, headshot: 1 }; },
+  });
+  shooter.arsenal.cur = 'pistol';
+  target.hp = target.maxHp = 100;
+  assert.equal(m.fire(shooter, o, [[1, 0, 0]]), true);
+  assert.deepEqual(seen, [['pistol', 12, 17, 1]], 'sees the data values and the magazine before the shot');
+  assert.equal(target.hp, 100 - 34);
+  // Range cut: out of reach, no damage.
+  const far = duel({ modifyShot: (s) => ({ ...s, range: 3 }) });
+  far.shooter.arsenal.cur = 'pistol';
+  far.m.fire(far.shooter, far.o, [[1, 0, 0]]);
+  assert.equal(far.target.hp, far.target.maxHp);
+});
+
+test('hook modifyShot pierce carries a shot through the first soldier hit', () => {
+  const run1 = (pierce) => {
+    const { m, shooter, target, o } = duel({ modifyShot: (s) => ({ ...s, pierce }) }, 10, 2);
+    const back = [...m.players.values()].find((p) => p.team === 0 && p !== target && p.role === 'soldier');
+    m.spawn(back); back.spawnedAt = -99;
+    back.pos.x = 20; back.pos.z = 0; back.pos.y = target.pos.y;
+    shooter.arsenal.cur = 'pistol';
+    m.fire(shooter, o, [[1, 0, 0]]);
+    return { front: target.hp < target.maxHp, back: back.hp < back.maxHp };
+  };
+  const plain = run1(0), through = run1(1);
+  assert.deepEqual(plain, { front: true, back: false });
+  assert.deepEqual(through, { front: true, back: true });
 });

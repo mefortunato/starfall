@@ -429,6 +429,9 @@ export class Match {
   fire(p, o, dirs, slack = 0) {
     const a = p.arsenal, id = a.cur, w = WEAPONS[id];
     if (!canFire(a, this.time, slack)) return false;
+    // Systems reshape the shot before it spends ammo (burst cadence, pellets, damage, pierce).
+    const shot = this.reduce('modifyShot', { dirs, dmg: w.dmg, range: w.range, headshot: w.headshot ?? 1, pierce: 0 }, p, id);
+    dirs = shot.dirs;
     consume(a, this.time);
     this.hook('onFire', p, id);
     if (w.beam) { this.mend(p, o, dirs[0]); return true; }
@@ -440,18 +443,20 @@ export class Match {
       return true;
     }
     const ends = [];
+    const resolve = (hit) => {
+      if (hit.player) this.damagePlayer(hit.player, shot.dmg * (hit.head ? shot.headshot : 1), p, id);
+      else if (hit.structure && hit.structure.team !== p.team) this.damageStructure(hit.structure, shot.dmg * w.structMul, p);
+      else if (hit.entity && hit.entity.team !== p.team) this.damageEntity(hit.entity, hit.entity.structure ? shot.dmg * w.structMul : shot.dmg, p, id);
+    };
     for (const d of dirs) {
-      const hit = this.trace(o, d, w.range, p.team, null);
-      ends.push(hit.end);
-      if (hit.player) {
-        let dmg = w.dmg;
-        if (w.headshot && hit.head) dmg *= w.headshot;
-        this.damagePlayer(hit.player, dmg, p, id);
-      } else if (hit.structure && hit.structure.team !== p.team) {
-        this.damageStructure(hit.structure, w.dmg * w.structMul, p);
-      } else if (hit.entity && hit.entity.team !== p.team) {
-        this.damageEntity(hit.entity, hit.entity.structure ? w.dmg * w.structMul : w.dmg, p, id);
+      let hit = this.trace(o, d, shot.range, p.team, null);
+      resolve(hit);
+      // A piercing shot carries on past the first soldier it hit.
+      if (hit.player && shot.pierce > 0) {
+        hit = this.trace(o, d, shot.range, p.team, hit.player.id);
+        resolve(hit);
       }
+      ends.push(hit.end);
     }
     this.broadcast({ t: 'shot', id: p.id, w: id, o: o.map(r2), e: ends.map((e) => e.map(r2)) }, (q) => q.id !== p.id);
     return true;
