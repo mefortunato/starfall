@@ -12,7 +12,8 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >   check), DESIGN §17. Not started.
 > - **Done 2026-12-05:** visual step 2b (mobile HUD fit) and 2a (render budget, look-neutral: Low meets 300 calls / 400k
 >   tris desktop and 150 / 300k mobile; `render-budget.js`, `actor-lod.js`, `window.starfall.renderStats()`, F3 readout).
->   Smoke `solo-soldier` "attacks drew no effects" is timing-flaky (fails some runs on base too).
+>   Smoke `solo-soldier` flake fixed (B.2): the scenario counted scene children after a fixed 40 ticks, but attack effects expire
+>   within frames, so the count raced; it now waits on real conditions (hit event, drawn effect, peak scene count) with a timeout.
 > - **Done:** V.2d abandoned outposts (6 per map, colliders, nav; bots path around but nothing draws them there yet: AI
 >   should use outposts as waypoints/cover, `match.outposts`; bots never climb the ramp; crates are props only).
 > - **Done:** step 2c grassland look (rolling hills, daylight, instanced trees, visual-only ponds; scorecard avg 1.2 -> 1.65,
