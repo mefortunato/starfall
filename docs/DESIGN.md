@@ -957,7 +957,8 @@ applied through the existing `playerStats` hook and per-action parameters (no ne
   from the bigger frame); Lumen Beastcaller and Lumen Dronewright ("Link": the pet shares the owner's regen, summon cast
   is shorter, the drone mends as fast as a Nano Mender in Lumen hands); Kestrel Ravager ("Pounce": Frenzy speed bonus
   doubled, Rend reaches farther); Kestrel Deadeye ("Skirmisher": the ranged settle time is shorter, so it repositions and
-  fires faster). Lumen Lifewright is a natural fit too (it already has the heal boost; fold it into this table).
+  fires faster). Lumen Lifewright is core (owner decision): "Wired healer", the existing 1.5x Mending Touch boost moves into this table
+  and Renewal also ticks 15% stronger.
 - **Niche (hidden, conditional, rewards knowledge, up to about +20% when exploited, flat or slightly negative when played
   naively):** examples to tune, not a final list:
   Graven Ravager (rage: Frenzy trades the extra damage taken for damage scaled by missing hp); Graven Herald (a huge
@@ -966,22 +967,27 @@ applied through the existing `playerStats` hook and per-action parameters (no ne
   Lumen Aegis (nano plate: regen doubles during Iron Stance, so it out-sustains between camp pulls); Lumen Herald
   (chants last longer); Lumen Ravager and Lumen Deadeye (overclock: ability cooldowns shorten as hp stays full);
   Kestrel Aegis (a kiting tank: Provoke range and leash, Iron Stance without the slow, but less hp); Kestrel Herald
-  (pathfinder: Fleetfoot also doubles on the caster and its radius grows); Kestrel Lifewright (field medic: heals
-  while sprinting, shorter Resurrection cast); Kestrel Beastcaller and Dronewright (the pet moves with the owner's
+  (pathfinder: Fleetfoot also doubles on the caster and its radius grows); Kestrel Lifewright (owner: rapid healer, "Quickhands":
+  Mending Touch cast 1.2 s to 0.7 s and cooldown 20 s to 14 s, Renewal ticks every 1.1 s instead of 1.5 s, but each heal
+  is about 20% smaller and Kestrel hp is low, so it needs constant movement and target switching to out-heal a
+  Lumen or Terran Lifewright; heals while sprinting); Kestrel Beastcaller and Dronewright (the pet moves with the owner's
   speed). Each niche pair gets exactly one signature trick plus at most one small cost.
 - **Terran (always a good, neutral, balanced option):** every Terran pairing gets a small flat bonus (about +3%
   profession effectiveness, e.g. 5% shorter profession cooldowns) and no trick and no cost. Terran is never the best
   pick for any role and never the worst; spread across all seven professions stays within about +/-5% of the field.
 
-**Hidden means:** the profession picker marks only the core pairings ("natural fit") and says nothing about niche ones;
-niche effects appear on the player's own stat sheet once picked (not in the picker), and in no tooltip a new player
-sees. The README lists core fits only.
+**Skill-gated, not hidden (owner decision):** every synergy, core and niche, is written out in numbers (the picker shows
+the pairing's effects when a race and profession are selected, the player's stat sheet repeats them, the README lists
+them), so players know a niche option exists and what it does. Core pairings are marked "natural fit". Niche ones are
+not marked as good or bad: they are strong only when the trick is exploited (positioning, timing, movement, resource
+management) and merely average when played like any other pair, so picking one is a skill statement. Numbers are
+shown as plain deltas ("Mending Touch cast 0.7 s, heals 20% less").
 
 **Bots and sim:** bots choose race by profession (core fit about 60%, niche about 25%, Terran or random the rest) via a
 table in `bots-roles-data.js`; niche tricks must be passive or automatic so bots benefit without special AI. The AI-only
 sim prints win rate and damage/heal share per race x profession pair; the target is core pairs +8 to +12% over Terran,
 niche pairs -5 to +15% depending on use, Terran in the middle.
 
-**Open questions for the owner:** (1) is Lumen Lifewright core, or should healer be a niche slot? (2) how hidden: stat
-sheet only, or not shown anywhere (found by play and the community)? (3) should the picker warn about clear mismatches
-(for example Graven Deadeye) or stay silent?
+**Owner decisions (2026-12-06):** Lumen Lifewright is core; Kestrel Lifewright is a niche rapid-healer pairing; niche
+synergies are visible and explained in numbers, not hidden. **Still open:** should the picker warn about clear
+mismatches (for example Graven Deadeye), or just show the numbers and let players judge?
