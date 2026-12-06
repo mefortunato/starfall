@@ -26,5 +26,6 @@ import escalation from './escalation.js';
 import perks from './perks.js';
 import outposts from './outposts-view.js';
 import autoAttack from './auto-attack.js';
+import services from './services.js';
 
-export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks, outposts, autoAttack];
+export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks, outposts, autoAttack, services];

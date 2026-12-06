@@ -248,6 +248,41 @@ export class Hud {
     const l = this.loadout;
     const set = (patch) => { Object.assign(l, patch); this.sendLoadout(); this.respawnKey = ''; sfx.ui(); };
 
+    this.loadoutShop(body, l, set);
+    const cost = loadoutCost({
+      primary: l.primary && weaponUnlocked(l.primary, tech) ? l.primary : null,
+      mender: l.mender && weaponUnlocked('mender', tech), grenades: l.grenades && weaponUnlocked('grenade', tech),
+    });
+    const sum = el('p', `cost ${cost > g.credits ? 'short' : ''}`, `Loadout ¤ ${cost} · you have ¤ ${g.credits}${cost > g.credits ? ' — extras you can\'t afford are left behind' : ''}`);
+    body.append(sum);
+    if (l.primary && !weaponUnlocked(l.primary, tech)) {
+      body.append(el('p', 'cost short', `${WEAPONS[l.primary].name} isn't unlocked yet, so you'll deploy with the sidearm. Pick another weapon, or ask your commander to build what it needs.`));
+    }
+
+    body.append(el('h3', null, 'Deploy at'));
+    const sp = el('div', 'spawns');
+    for (const s of points) {
+      const b = el('button', `item ${(this.spawnAt ?? points[0].data.id) === s.data.id ? 'on' : ''}`);
+      const d = Math.round(Math.hypot(s.data.x - g.map.bases[1 - g.team].x, s.data.z - g.map.bases[1 - g.team].z));
+      b.append(el('b', null, structureName(s.data.type, g.team)), el('small', null, `${d} m from the enemy`));
+      b.onclick = () => { this.spawnAt = s.data.id; this.sendLoadout(); this.respawnKey = ''; sfx.ui(); };
+      sp.append(b);
+    }
+    body.append(sp);
+    if (g.teamInfo[g.team]?.commander == null) {
+      const cmd = el('button', 'take-command', 'Take command of the team');
+      cmd.onclick = () => g.net.send({ t: 'role', role: 'commander' });
+      body.append(cmd);
+    }
+  }
+
+  /**
+   * Draws the primary-weapon and extras pickers for loadout `l` into `body`; set(patch) is called
+   * with the change a click makes. Shared by the respawn screen and the stronghold services screen.
+   */
+  loadoutShop(body, l, set) {
+    const g = this.g;
+    const tech = g.tech;
     body.append(el('h3', null, 'Primary weapon'));
     const grid = el('div', 'shop');
     for (const id of [null, ...PRIMARIES]) {
@@ -280,31 +315,6 @@ export class Hud {
       extras.append(b);
     }
     body.append(extras);
-    const cost = loadoutCost({
-      primary: l.primary && weaponUnlocked(l.primary, tech) ? l.primary : null,
-      mender: l.mender && weaponUnlocked('mender', tech), grenades: l.grenades && weaponUnlocked('grenade', tech),
-    });
-    const sum = el('p', `cost ${cost > g.credits ? 'short' : ''}`, `Loadout ¤ ${cost} · you have ¤ ${g.credits}${cost > g.credits ? ' — extras you can\'t afford are left behind' : ''}`);
-    body.append(sum);
-    if (l.primary && !weaponUnlocked(l.primary, tech)) {
-      body.append(el('p', 'cost short', `${WEAPONS[l.primary].name} isn't unlocked yet, so you'll deploy with the sidearm. Pick another weapon, or ask your commander to build what it needs.`));
-    }
-
-    body.append(el('h3', null, 'Deploy at'));
-    const sp = el('div', 'spawns');
-    for (const s of points) {
-      const b = el('button', `item ${(this.spawnAt ?? points[0].data.id) === s.data.id ? 'on' : ''}`);
-      const d = Math.round(Math.hypot(s.data.x - g.map.bases[1 - g.team].x, s.data.z - g.map.bases[1 - g.team].z));
-      b.append(el('b', null, structureName(s.data.type, g.team)), el('small', null, `${d} m from the enemy`));
-      b.onclick = () => { this.spawnAt = s.data.id; this.sendLoadout(); this.respawnKey = ''; sfx.ui(); };
-      sp.append(b);
-    }
-    body.append(sp);
-    if (g.teamInfo[g.team]?.commander == null) {
-      const cmd = el('button', 'take-command', 'Take command of the team');
-      cmd.onclick = () => g.net.send({ t: 'role', role: 'commander' });
-      body.append(cmd);
-    }
   }
 
   sendLoadout() {

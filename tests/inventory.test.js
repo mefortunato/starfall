@@ -1,6 +1,7 @@
 // The inventory system: slots, pack, crates, pickup/drop/equip rules, stats, the death backpack,
 // join gear (Sandbox Armory) and the item effects it implements.
 
+import { SERVICES } from '../shared/game/services-data.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
@@ -32,6 +33,13 @@ function place(m, p, x, z) {
 function midField(m) {
   const [a, b] = m.map.bases;
   return { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 };
+}
+
+/** Turns the stronghold auto-heal (services) off for one test, restoring it afterwards. */
+function noAutoHeal(t) {
+  const was = SERVICES.heal.perSecond;
+  SERVICES.heal.perSecond = 0;
+  t.after(() => { SERVICES.heal.perSecond = was; });
 }
 
 const last = (got, t) => got.filter((g) => g.t === t).at(-1);
@@ -334,8 +342,9 @@ test('utilities: charges, extraCharges, useCharge empties the slot', () => {
   assert.equal(p.arsenal.ammo.grenade, 3);
 });
 
-test('killHeal (Adrenal Gland) heals the killer over its duration', () => {
+test('killHeal (Adrenal Gland) heals the killer over its duration', (t) => {
   const { m, p, inv } = setup();
+  noAutoHeal(t); // these assert exact hp at the stronghold, so switch the services auto-heal off
   inv.give(p, item(inv, 'implant.adrenal'), { equip: true });
   const amount = itemEffects(inv.equipped(p)).killHeal;
   const foe = [...m.players.values()].find((q) => q.team === 1 && q.role === 'soldier');
@@ -390,8 +399,9 @@ test('structDmgEnemyTerritory: more structure damage while in enemy territory', 
   assert.ok(Math.abs(hit() - 100 * (1 + bonus)) < 1e-6);
 });
 
-test('Lumen Mantle regenerates races without regeneration', () => {
+test('Lumen Mantle regenerates races without regeneration', (t) => {
   const { m, p, inv } = setup();
+  noAutoHeal(t); // these assert exact hp at the stronghold, so switch the services auto-heal off
   inv.give(p, item(inv, 'armor.lumen'), { equip: true });
   p.hp = 50;
   p.lastHurt = -99;

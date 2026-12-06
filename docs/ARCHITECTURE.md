@@ -145,6 +145,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 
 | System | Client → match | Match → client |
 |---|---|---|
+| services (N.4) | svc `{ on }`, swap `{ primary, mender, grenades }` | svc `{ on, why? }` (screen opened / closed: `left`, `dead`, `closed`, `over`), arsenal `{ items, cur, ammo, credits }` (your arsenal was rebuilt by a swap), heal `{ s }` (0 none, 1 healing, 2 blocked by enemies or a recent hit, 3 in range, unhurt; on change only). Errors as `err` |
 | inventory (P1) | pickup, drop, equip, program, utility | inv, loot, lootdel |
 | abilities (P1.4) | program, utility (part of the inventory reservation) | ability (optional `id`, `sid`, `to`, `seen`), cooldown; `boom` kind `mine`, `die.w` `'mine'` |
 | modules (P1.5) | — | modules (team effects `fx`/`costs`, or a heal `zone`); `power` gains `strikes` when split |
