@@ -28,7 +28,7 @@ import {
 } from './bot-camps.js'; // N.5b camp hunting
 import { COMBAT } from './combat-data.js';
 import { BOT_CAMPS } from './bots-camps-data.js';
-import { SPRINT_SPEED, WALK_SPEED } from '../constants.js';
+import { SPRINT_SPEED, JOG_SPEED } from '../constants.js';
 import { getRace } from '../races.js';
 
 export const BOT_NAMES = [
@@ -686,7 +686,7 @@ export class Bot {
     const o = t?.obj;
     if (!o) return false;
     const mine = SPRINT_SPEED * getRace(this.p.race).speed * BK.outrun;
-    if (t.kind === 'player') return isMelee(o.arsenal?.cur) && WALK_SPEED * getRace(o.race).speed < mine;
+    if (t.kind === 'player') return isMelee(o.arsenal?.cur) && JOG_SPEED * getRace(o.race).speed < mine;
     const def = o.def;
     return !!def?.melee && !def.spit && def.speed > 0 && def.speed < mine;
   }
