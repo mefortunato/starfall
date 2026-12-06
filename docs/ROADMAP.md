@@ -5,43 +5,57 @@
 The coordinating session rewrites this note at the end of every phase, so a new session can continue from it alone.
 Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 
-> **Last updated 2026-12-05, after visual step 1 (baseline).**
-> - **State:** `claude/roadmap-orchestrator` has Phases 0, 1, 2, C, Track V.1-V.2 and visual step 1 (baseline: avg
->   1.2/3, evidence in `artifacts/baseline/`, direction in `artifacts/art-direction.md`). Nothing is in flight.
-> - **Owner notes added:** Phase N (professions, melee/ranged, auto-attack modes, stronghold services, B.1 loadout-weapon
->   check), DESIGN §17. Not started.
-> - **Done 2026-12-05:** visual step 2b (mobile HUD fit) and 2a (render budget, look-neutral: Low meets 300 calls / 400k
->   tris desktop and 150 / 300k mobile; `render-budget.js`, `actor-lod.js`, `window.starfall.renderStats()`, F3 readout).
->   Smoke `solo-soldier` flake fixed (B.2): the scenario counted scene children after a fixed 40 ticks, but attack effects expire
->   within frames, so the count raced; it now waits on real conditions (hit event, drawn effect, peak scene count) with a timeout.
-> - **Done:** V.2d abandoned outposts (6 per map, colliders, nav; bots path around but nothing draws them there yet: AI
->   should use outposts as waypoints/cover, `match.outposts`; bots never climb the ramp; crates are props only).
-> - **Done:** step 2c grassland look (rolling hills, daylight, instanced trees, visual-only ponds; scorecard avg 1.2 -> 1.65,
->   `artifacts/step2c/`). Remaining gaps: structures are boxes and the base pad is flat stone, soldier view low detail, hero,
->   rewards, VFX and UI unchanged, camera clips into the stronghold, mobile commander Low is 181 calls (target 150), ponds
->   lack reeds/rocks. Docs to add to ARCHITECTURE: `render-budget.js`, `actor-lod.js`, `look-data.js`, `map.outposts`.
-> - **Next:** step 2e structure and prop kits (faction silhouettes, trim, rocks/ruins, crates/wells), then character
->   readability, combat VFX, UI polish, audio, QA. Was: look pivot to grassland (art-direction.md): step 2c
->   (lighting, grass/dirt/rock terrain, instanced trees, visual-only ponds) starts after 2d merges.
-> - **Owner exception (2026-12-05, one time):** start step 2c once V.2d merges even if five-hour usage is >= 50%. The
->   75% five-hour / 80% weekly pause limits still apply.
-> - **Next (old text, superseded by the above):** visual step 2 (world and look), one Sonnet sub-agent. Its first job is the render budget (baseline is
->   1.4-1.8M triangles and 400-4000 draw calls per frame vs 750k/300 desktop, 300k/150 mobile): instancing, merging,
->   LOD, a compliant Low preset. Then lighting/IBL, terrain and structure materials, character readability. Also fix the
->   mobile HUD (clipped top bar, minimap and commander panels covering play). Then combat VFX, UI, audio, QA, then M.1,
->   then Phase 3. Plan: `artifacts/game-progress.md`; skills in `.claude/skills/`.
-> - **Contracts:** `docs/contracts/` (inventory, aliens, perks-escalation, combat). Combat controls: DESIGN §16.
-> - **Open follow-ups:** the "Known gaps" lists under each phase below.
-> - **How to work:** worktree sub-agents branch `wp/<ID>` from `origin/claude/roadmap-orchestrator`; check that the
->   branch really has their commits before merging; `npm run check` after each merge; a PR to `main` at each phase
->   gate, which the owner merges. Sonnet for sub-agents, Opus only for AI/bot packages. Use a unique `--port` for
->   `npm run smoke`.
-> - **Keep usage low:** short turns; check usage (`list_events`, `rate_limit_event`) only before starting or after
->   finishing an agent; trim command output with `tail`; agents read their own screenshots.
-
-> **Usage rules (owner, 2026-12-05):** never go past 75% of the 5-hour window or 80% of the weekly window. Start no new
-> sub-agents at >= 50% five-hour (keep quota for the owner's other work); at >= 75% five-hour or >= 80% weekly pause (agents commit, push `wp/*`, note here, wake
-> after the reset).
+> **Last updated 2026-12-06, after N.7 (stamina) and N.5b/N.2b (bot camps, kiting) merged. Nothing is in flight.**
+> A fresh coordinator can start from `docs/COORDINATOR_PROMPT.md` (the paste-in prompt) and this note.
+>
+> **State of `claude/roadmap-orchestrator`** (all merged, `npm run check` 524 tests, smoke passes, pushed):
+> Phases 0, 1, 2, C; Track V.1-V.2 plus visual steps 1, 2a-2d and V.3 (green Vey); Phase N except N.6: professions
+> N.1a-e (data, system, picker, pets, client pets, bot role AI), melee/ranged N.2a, bot kiting N.2b, auto-attack N.3,
+> stronghold services N.4, Brood camps N.5 and bot camp hunting N.5b, stamina and sprint N.7; B.1, B.2 (smoke flake), B.3
+> (combat pace and 1v2); M.1 (movement and animation feel). Bug fixes: Hive Tyrant dormancy sent to client (`alienwake`),
+> loadout weapons locked/refused with a reason.
+>
+> **Owner decisions in force:** combat is slow and strategic (B.3); sprint is hold-Shift, costs stamina (N.7), no walk
+> gait; Vey are green; camps are the item source; the camp boss reflects damage while its small mobs live.
+>
+> **Next, in order (owner has not re-ordered):**
+> 1. Visual upgrade (Track V): step 2e structure and prop kits (faction silhouettes, trim, rocks/ruins, crates/wells),
+>    then character readability, combat VFX, UI polish, audio, QA and re-score (avg 1.65 vs the 2.3 bar;
+>    `artifacts/game-progress.md`, `artifacts/art-direction.md`, skills in `.claude/skills/`).
+> 2. **N.6 resource economy and workers** (DESIGN 17.7): needs a short design pass and the owner's go-ahead first; do not
+>    start it unattended. It changes construction from automatic to requiring action.
+> 3. Phase 3 (Control Fields) after the visuals.
+>
+> **Balance and bug follow-ups (small packages, from agent reports):**
+> - Resurrection almost never happens (respawn wait 8 s vs a 5 s cast): retune.
+> - A lone melee Aegis can down a stronghold in about 40 s: cap melee damage to structures.
+> - Race mix: Kestrel speed does not help in a stand-up fight, so Graven wins race duels; Arc Blade 0% vs cover in
+>   1v2; pistol Lifewright and carbine Aegis 0% in 1v2 (`node tools/duel.mjs --quick --only 1v2`).
+> - Aliens and pets were not slowed in B.3 (about 14% faster relative to soldiers).
+> - Cooldown pass for weapon specials and perk actions after the 1.5x clock.
+> - Bot camp parties often fall apart (fewer than 2 members left); bots flee reflecting bosses 170-200 times a match;
+>   ranged stall seconds are high (600-900 per match); self-formed parties (human commander) are untested in sims.
+> - Anti-cheat for sprint is a leaky bucket (5 m slack); stamina gear modifiers are not built (profession/race only).
+> - Dormant Tyrant has no nameplate label; Beastcaller/Dronewright stat text; pet click-pick untested end to end.
+> - Landing and turn-in-place still re-step the feet (M.1); camera clips into the stronghold; mobile commander Low is
+>   181 calls (target 150); ponds lack reeds/rocks; outposts V.2d are not yet used as bot waypoints.
+> - Smoke flakes: one unidentified single-scenario failure appeared once after the N.7 merge and passed on rerun;
+>   if smoke fails, rerun once and look at which scenario before changing anything.
+> - Doc debts: ARCHITECTURE entries for `render-budget.js`, `actor-lod.js`, `look-data.js`, `map.outposts`.
+>
+> **Contracts:** `docs/contracts/` (inventory, aliens, perks-escalation, combat). Combat controls: DESIGN 16.
+>
+> **How to work:** worktree sub-agents branch `wp/<ID>` from `claude/roadmap-orchestrator`; check the branch really has
+> their commits before merging (merge with `--no-ff`); `npm run check` and `npm run smoke -- --port <unique>` after each
+> merge; push only `claude/roadmap-orchestrator`; a PR to `main` only when the owner asks. Sonnet for sub-agents, Opus
+> only for AI/bot packages. Agents may hit real 429 limits: resume them with `SendMessage`. Conflicts usually occur in
+> `docs/ROADMAP.md`, `client/src/systems/index.js` and `tools/sim.mjs`: keep both sides.
+>
+> **Usage rules (owner):** never go past 75% of the 5-hour window or 80% of the weekly window. Start no new sub-agents at
+> >= 50% five-hour; at >= 75% five-hour or >= 80% weekly pause, let agents commit, and schedule a restart with
+> `send_later` after the reset. Read usage with `list_events` (kinds `["rate_limit_event"]`) on your own session.
+> Last known weekly usage about 55-60% on 2026-12-06 and rising about 10 points every few hours of heavy agent work.
+> Keep turns short and trim command output with `tail`.
 
 
 How the mechanics in `docs/DESIGN.md` get built, step by step, and how the work splits into packages that
@@ -167,7 +181,7 @@ lair (alien-hunt level 10 on seed 5); Medic heal-range passive still needs a `we
 
 | ID | Package | Status |
 |---|---|---|
-| M.1 | **Movement and animation feel.** CC0 locomotion clips (e.g. Quaternius' animation library) retargeted to the characters: idle, walk, run, strafe, backpedal, jump, land, attack; speed/direction-blended locomotion with foot-synced playback (no sliding); acceleration and deceleration curves, smoothed turning, landing weight; upper body aims at the target while legs follow movement; better interpolation of other players. Tuned against `docs/reference/movement-camera-combat.md`; verified with motion captures, not stills. Uses the threejs-gameplay-systems game-feel guide. | review: foot-locked procedural locomotion (planted-foot slide ratio 0.7-1.3 -> 0.02-0.06), direction-aware legs, camera follow lag, snapshot interpolation; `artifacts/stepM1/report.md`. Clip retargeting not done. |
+| M.1 | **Movement and animation feel.** CC0 locomotion clips (e.g. Quaternius' animation library) retargeted to the characters: idle, walk, run, strafe, backpedal, jump, land, attack; speed/direction-blended locomotion with foot-synced playback (no sliding); acceleration and deceleration curves, smoothed turning, landing weight; upper body aims at the target while legs follow movement; better interpolation of other players. Tuned against `docs/reference/movement-camera-combat.md`; verified with motion captures, not stills. Uses the threejs-gameplay-systems game-feel guide. | done: foot-locked procedural locomotion (planted-foot slide ratio 0.7-1.3 -> 0.02-0.06), direction-aware legs, camera follow lag, snapshot interpolation; `artifacts/stepM1/report.md`. Clip retargeting not done. |
 
 ## Phase N: owner notes (2026-12-05) — professions, melee/ranged, auto-attack, stronghold (DESIGN §17)
 
@@ -181,12 +195,12 @@ Note: P3.3 "Outposts" (control-field outposts) is a different thing from the aba
 | B.1 | **Loadout weapon not usable in play (owner report, maybe user error).** Reproduce: pick a weapon in the Armory/loadout, deploy, check it is equipped, shown on the action bar and fires/attacks (tech gates, weapon slot vs held weapon, brought-gear budget). Fix or document. Test in `tests/loadout-weapon.test.js`. | todo |
 | N.1 | **Professions** (§17.1). `shared/game/professions-data.js` + a `professions` system: choose at join (locked for the match), role passives and actions on the C.2 action bar (tank aggro/mitigation, healer, support buffs/debuffs, damage roles, **pet professions** with a pet entity: cap, AI, commands, snapshot data), profession picker UI, bots/AI commander choose by style. Reconcile with personal perk lines (§16.5). Likely split: N.1a data + sim, N.1b pets, N.1c client picker/HUD, N.1d AI. | N.1a review (wp/N.1a-professions: 7 professions, 17 actions, stats and attack hooks, bots via `PROFESSION_AI`); N.1b review (wp/N.1b-pets: `pets` system, Ridgeback beast and Wisp drone, modes and orders, snapshot, client models; bots do not summon yet; mouse-picking pets and a pet-mode action-bar button still todo); N.1c review (wp/N.1c-picker: menu picker, HUD badge, target frame and scoreboard names, own action-book section); N.1d review (wp/N.1d-profession-ai: role AI for every profession in `bot-roles.js` / `bots-roles-data.js`, bots summon and command pets, a healer and a tank per squad and one pet bot per team, services trips, recall home on defend; sim prints per-role usage); N.1e review (wp/N.1e-client-pets: generic `targets()` targeting so pets are Tab/click/frame/ring targets, pet-mode badge on the Command action that cycles the mode on click, picker and toast wording) |
 | N.2 | **Melee and ranged mix** (§17.2). Melee weapon kit and actions; ranged weapons cannot fire while moving (`COMBAT.rangedSettle`); profession advantages via the stat hook (tank better at melee); aliens and bots follow the same rules; AI uses melee vs ranged by role and kites. | N.2a review (wp/N.2a-melee-ranged): ranged settle (soldiers, bots, spitters, specials; drone exempt), Arc Blade and Breaker with swing visuals, Lunge and Stagger actions with stun, Aegis melee / Deadeye ranged bonuses, bots stand to shoot and some take melee; N.2b review (wp/N.5b-bot-camps-kiting): bots kite melee foes they can outrun (run towards partial cover, then stand to settle and shoot; `BOT_KITE`), a stall detector makes a ranged bot that moves without firing stand and shoot, hurt melee fighters draw the pistol on ranged foes they cannot close on; still open: melee for pets/aliens beyond today's, ranged-only actions |
-| B.3 | **Combat pacing and 1v2 balance** (owner note 2026-12-06, DESIGN §16.7). Slower fights (1v1 with starting weapons 20-30 s), slower movement, and skill able to beat numbers in small skirmishes. `tools/duel.mjs` measures it; `tests/duel-balance.test.js`. | review (wp/B.3-pacing): intervals, reloads, settle and GCD x1.5, soldier hp x1.6, movement -12.5%, cover DEF 12, Lifewright heals cut, economy per kill +30%, new `COMBAT.outnumbered` (+10 DEF per extra attacker). Measured: pistol duel 10 s to 26 s, carbine 7 to 27; scripted player beats a naive pair 23% (pistol) / 38% (carbine) / 80% (rail Deadeye), was 3% / 0%; sims end at 26.6 / 26.3 min (seeds 7 / 11) |
-| N.7 | **Stamina and sprint** (owner note 2026-12-06). Two gears: free jog (8.5 m/s) and hold-Shift sprint (13 m/s) that drains a 100-point meter (20/s; refill 12/s after 1 s; no start below 15%; auto-stop at 0); the slow walk gait is gone; the Hold/Toggle option is now the sprint key mode. `stamina-data.js` (profession and race modifiers: Aegis, Deadeye, Herald, Ravager, Kestrel, Graven), pure step `shared/game/stamina.js` shared by the match and the client prediction, system `systems/stamina.js` (honours `sp`, speed clamp via the new `moveCheck` hook, bots through `canSprint`), client half with the HUD bar. Bots and sim covered (`npm run sim` prints a stamina line). `tests/stamina.test.js`, smoke scenario `walk-key` now `sprint-key`. | review (wp/N.7-stamina) |
-| N.3 | **Auto-attack modes** (§17.3). Persistent auto-attack across Tab and target death; auto-target-closest option; settings UI and action-bar toggle; intent flags in the sim so bots can use them. Tests for tab/kill continuity. | review (wp/N.3-auto-attack) |
+| B.3 | **Combat pacing and 1v2 balance** (owner note 2026-12-06, DESIGN §16.7). Slower fights (1v1 with starting weapons 20-30 s), slower movement, and skill able to beat numbers in small skirmishes. `tools/duel.mjs` measures it; `tests/duel-balance.test.js`. | done (merged): intervals, reloads, settle and GCD x1.5, soldier hp x1.6, movement -12.5%, cover DEF 12, Lifewright heals cut, economy per kill +30%, new `COMBAT.outnumbered` (+10 DEF per extra attacker). Measured: pistol duel 10 s to 26 s, carbine 7 to 27; scripted player beats a naive pair 23% (pistol) / 38% (carbine) / 80% (rail Deadeye), was 3% / 0%; sims end at 26.6 / 26.3 min (seeds 7 / 11) |
+| N.7 | **Stamina and sprint** (owner note 2026-12-06). Two gears: free jog (8.5 m/s) and hold-Shift sprint (13 m/s) that drains a 100-point meter (20/s; refill 12/s after 1 s; no start below 15%; auto-stop at 0); the slow walk gait is gone; the Hold/Toggle option is now the sprint key mode. `stamina-data.js` (profession and race modifiers: Aegis, Deadeye, Herald, Ravager, Kestrel, Graven), pure step `shared/game/stamina.js` shared by the match and the client prediction, system `systems/stamina.js` (honours `sp`, speed clamp via the new `moveCheck` hook, bots through `canSprint`), client half with the HUD bar. Bots and sim covered (`npm run sim` prints a stamina line). `tests/stamina.test.js`, smoke scenario `walk-key` now `sprint-key`. | done (merged) |
+| N.3 | **Auto-attack modes** (§17.3). Persistent auto-attack across Tab and target death; auto-target-closest option; settings UI and action-bar toggle; intent flags in the sim so bots can use them. Tests for tab/kill continuity. | done (merged) |
 | N.4 | **Stronghold services** (§17.4). Enter the stronghold to open the loadout/inventory UI safely; near-stronghold auto-heal that turns off with enemies in proximity (data in `data.js`); bots return to heal and re-equip. | done: system `services` (screen, validated swaps, auto-heal, heal indicator; data in `services-data.js`); the bot half (return to heal / re-equip via `match.services.requestSwap`) review in N.1d (wp/N.1d-profession-ai) |
-| N.5 | **Brood camps** (§17.5). Small groups of Vey around one boss, a seeded map feature and the item source of the open land: **the boss reflects a high share of damage while its small mobs live, falling to zero as they die** (owner note), small mobs drop cheap (Tier 1, rarely 2) items, the camp boss has a chance at a higher tier (Tier 3, rarely 4). `camps-data.js`, `systems/camps.js`, client markers, bots hunt camps (Opus for the bot/AI part), `tests/camps.test.js`, an AI-only sim counter. Distinct from nests (existing loot) and from abandoned outposts (V.2d), which camps can be placed around. | review (wp/N.5-camps): `camps-data.js`, `systems/camps.js`, client markers and reflect aura; 8 camps (4 mirrored pairs, half around outposts) with a Brood Warden and a ring of 4 to 8 mobs, reflect 60% x alive/start through the new `modifyEntityDamage` hook, loot by tier, respawn 7 min; N.5b review (wp/N.5b-bot-camps-kiting): `bot-camps.js` + `bots-camps-data.js`: AI commander camp parties (and self-formed ones under a human commander) pull mobs one at a time from a stand point, clear the ring, never hit a boss above 5% reflect, kill the boss by the camp and loot the crates; every bot skips reflecting bosses and runs from one on it, non-hunters walk round camps; sim bot camps line |
-| V.3 | **Vey recolour: purple to green** (§17.6, `artifacts/art-direction.md`). `COL`, mound, rib, nest glow and the LOD `pip` in `client/src/aliens-view.js` and `alien` entries in the art direction palette; keep legibility on grass (darker saturated greens, pale bone, warm accents). Look-only. Best done together with the V.2e/character readability steps. | review (branch `wp/V.3-green-vey`; numbers and screenshots in `artifacts/stepV3/`) |
+| N.5 | **Brood camps** (§17.5). Small groups of Vey around one boss, a seeded map feature and the item source of the open land: **the boss reflects a high share of damage while its small mobs live, falling to zero as they die** (owner note), small mobs drop cheap (Tier 1, rarely 2) items, the camp boss has a chance at a higher tier (Tier 3, rarely 4). `camps-data.js`, `systems/camps.js`, client markers, bots hunt camps (Opus for the bot/AI part), `tests/camps.test.js`, an AI-only sim counter. Distinct from nests (existing loot) and from abandoned outposts (V.2d), which camps can be placed around. | done (merged): `camps-data.js`, `systems/camps.js`, client markers and reflect aura; 8 camps (4 mirrored pairs, half around outposts) with a Brood Warden and a ring of 4 to 8 mobs, reflect 60% x alive/start through the new `modifyEntityDamage` hook, loot by tier, respawn 7 min; N.5b and N.2b done (merged): `bot-camps.js` + `bots-camps-data.js`: AI commander camp parties (and self-formed ones under a human commander) pull mobs one at a time from a stand point, clear the ring, never hit a boss above 5% reflect, kill the boss by the camp and loot the crates; every bot skips reflecting bosses and runs from one on it, non-hunters walk round camps; sim bot camps line |
+| V.3 | **Vey recolour: purple to green** (§17.6, `artifacts/art-direction.md`). `COL`, mound, rib, nest glow and the LOD `pip` in `client/src/aliens-view.js` and `alien` entries in the art direction palette; keep legibility on grass (darker saturated greens, pale bone, warm accents). Look-only. Best done together with the V.2e/character readability steps. | done (merged; branch `wp/V.3-green-vey`; numbers and screenshots in `artifacts/stepV3/`) |
 | N.6 | **Resource economy and workers** (§17.7). Soldier resource gathering (nodes, carry, delivery, risk) as a strategic role; commander hires autonomous workers and commands them directly (gather, build, repair); **construction changes from automatic to requiring a worker or builder action** (construction sites). Large and cross-cutting: split into R.1 nodes/carrying/delivery, R.2 workers (entity, AI, orders, hire UI), R.3 construction sites and builder actions (incl. the AI commander), R.4 rebalance and bots. Needs a short design pass first, and a decision on where it sits relative to Phase 1/3. | todo (owner note 2026-12-06) |
 
 ## Phase 3: Control Fields (DESIGN §8)
