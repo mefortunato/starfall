@@ -38,5 +38,5 @@ export const ACTOR_LOOK = Object.freeze({
   deathFade: 1.0,               // s the dissolve takes (0.8-1.2)
   deathEdge: 0.07,              // width of the glowing dissolve edge
   // Ground contact blob (Low): radius as a share of the race radius, strength and fade-out distance.
-  blob: Object.freeze({ radiusScale: 1.25, opacity: 0.55, lift: 0.04, maxDist: 70 }),
+  blob: Object.freeze({ radiusScale: 1.25, opacity: 0.55, lift: 0.12, maxDist: 70 }),
 });

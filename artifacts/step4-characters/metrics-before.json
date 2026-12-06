@@ -1,0 +1,167 @@
+{
+  "quality": "medium",
+  "report": [
+    {
+      "file": "before-desktop-soldiers-10m.png",
+      "note": "Aurex (left) and Unbound (right) soldiers 10 m ahead",
+      "metrics": {
+        "colorBuckets": 461,
+        "colorEntropyBits": 6.79,
+        "edgeDensity": 0.278,
+        "lumMean": 140.3,
+        "lumP5": 31,
+        "lumP95": 213.2,
+        "contrast": 182.2,
+        "dominantColorShare": 0.059
+      },
+      "renderer": {
+        "calls": 265,
+        "triangles": 539289,
+        "geometries": 224,
+        "textures": 66
+      },
+      "presets": {}
+    },
+    {
+      "file": "before-desktop-soldiers-40m.png",
+      "note": "Aurex (left) and Unbound (right) soldiers 40 m ahead",
+      "metrics": {
+        "colorBuckets": 441,
+        "colorEntropyBits": 6.61,
+        "edgeDensity": 0.26,
+        "lumMean": 142.9,
+        "lumP5": 31,
+        "lumP95": 213.6,
+        "contrast": 182.6,
+        "dominantColorShare": 0.064
+      },
+      "renderer": {
+        "calls": 264,
+        "triangles": 480093,
+        "geometries": 233,
+        "textures": 66
+      },
+      "presets": {}
+    },
+    {
+      "file": "before-desktop-squad-fight.png",
+      "note": "soldier auto-attacking a targeted enemy 7 m away with two allies",
+      "metrics": {
+        "colorBuckets": 506,
+        "colorEntropyBits": 6.83,
+        "edgeDensity": 0.284,
+        "lumMean": 136.8,
+        "lumP5": 28.1,
+        "lumP95": 211.5,
+        "contrast": 183.4,
+        "dominantColorShare": 0.061
+      },
+      "renderer": {
+        "calls": 274,
+        "triangles": 761262,
+        "geometries": 246,
+        "textures": 78
+      },
+      "presets": {
+        "low": {
+          "calls": 153,
+          "triangles": 230119,
+          "geometries": 233,
+          "textures": 63
+        },
+        "medium": {
+          "calls": 274,
+          "triangles": 761262,
+          "geometries": 246,
+          "textures": 78
+        },
+        "high": {
+          "calls": 321,
+          "triangles": 909489,
+          "geometries": 284,
+          "textures": 82
+        }
+      }
+    },
+    {
+      "file": "before-desktop-vey-nest.png",
+      "note": "soldier 22 m from the flank nest",
+      "metrics": {
+        "colorBuckets": 422,
+        "colorEntropyBits": 6.55,
+        "edgeDensity": 0.323,
+        "lumMean": 112.3,
+        "lumP5": 26,
+        "lumP95": 203.6,
+        "contrast": 177.6,
+        "dominantColorShare": 0.058
+      },
+      "renderer": {
+        "calls": 378,
+        "triangles": 405577,
+        "geometries": 281,
+        "textures": 77
+      },
+      "presets": {
+        "low": {
+          "calls": 172,
+          "triangles": 144215,
+          "geometries": 264,
+          "textures": 62
+        },
+        "medium": {
+          "calls": 378,
+          "triangles": 405577,
+          "geometries": 281,
+          "textures": 77
+        },
+        "high": {
+          "calls": 258,
+          "triangles": 360281,
+          "geometries": 360,
+          "textures": 81
+        }
+      }
+    },
+    {
+      "file": "before-desktop-commander.png",
+      "note": "commander top-down view after building and 150 s of match",
+      "metrics": {
+        "colorBuckets": 363,
+        "colorEntropyBits": 5.56,
+        "edgeDensity": 0.344,
+        "lumMean": 121,
+        "lumP5": 24,
+        "lumP95": 219.6,
+        "contrast": 195.6,
+        "dominantColorShare": 0.157
+      },
+      "renderer": {
+        "calls": 343,
+        "triangles": 420467,
+        "geometries": 207,
+        "textures": 69
+      },
+      "presets": {
+        "low": {
+          "calls": 237,
+          "triangles": 214086,
+          "geometries": 225,
+          "textures": 55
+        },
+        "medium": {
+          "calls": 343,
+          "triangles": 420467,
+          "geometries": 207,
+          "textures": 69
+        },
+        "high": {
+          "calls": 416,
+          "triangles": 588150,
+          "geometries": 304,
+          "textures": 74
+        }
+      }
+    }
+  ]
+}
