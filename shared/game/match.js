@@ -419,6 +419,8 @@ export class Match {
   damageEntity(e, dmg, attacker, weapon = null) {
     if (!e.alive || this.over || dmg <= 0) return 0;
     if (attacker && attacker.team === e.team) return;
+    dmg = this.reduce('modifyEntityDamage', dmg, e, attacker, weapon);
+    if (dmg <= 0) return 0;
     e.damage?.(dmg, attacker, weapon);
     return dmg;
   }

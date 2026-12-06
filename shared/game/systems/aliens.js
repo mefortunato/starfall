@@ -122,7 +122,7 @@ export default function aliens(match) {
     // Retaliate against a soldier who hit it, and call the nest.
     if (attacker?.alive && attacker.pos && attacker.role === 'soldier' && !cloaked(attacker) && ai.state !== 'return' && def.speed > 0) {
       const dx = attacker.pos.x - a.pos.x, dz = attacker.pos.z - a.pos.z;
-      const reach = def.aggro * 1.6;
+      const reach = (a.aggro ?? def.aggro) * 1.6;
       if (dx * dx + dz * dz < reach * reach && (!ai.tp || ai.ts)) { ai.tp = attacker; ai.ts = null; ai.thinkAt = Math.min(ai.thinkAt, t + 0.05); }
     }
     const n = a.nest ? nestState.get(a.nest) : null;
