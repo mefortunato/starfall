@@ -8,6 +8,9 @@ import { getQuality, viewRadiusFor } from './quality.js';
 import { createTerrainMaterial, setTerrainDetail } from './terrain-material.js';
 import { Trees } from './trees.js';
 import { Ponds } from './ponds.js';
+import { Flora } from './flora.js';
+import { buildBasePads, grassOnly } from './base-pad.js';
+import { rockGeometry, surfaceMaterial } from './props.js';
 
 // View radius (chunks in each direction) and mesh detail (quads per chunk edge) come from the
 // graphics preset; applyToGame() calls setDetail() when it changes.
@@ -31,13 +34,20 @@ export class World {
     this.trees = new Trees(scene, terrain); // visual-only groves (trees.js)
     this.ponds = new Ponds(scene, terrain); // visual-only water in low basins (ponds.js)
     this.trees.exclude = (x, z) => this.ponds.near(x, z);
+    this.flora = new Flora(scene, terrain); // near-field tufts, flowers, pebbles, boulders (flora.js)
+    this.flora.exclude = (x, z) => this.ponds.near(x, z, 0.4);
+    // The stronghold flats are drawn as a paved pad with a grass edge (base-pad.js): the terrain under and around it
+    // stays grass, so the pad blends into the land instead of being a flat pale tint.
+    this.groundColors = grassOnly(terrain);
+    this.pads = buildBasePads(terrain);
+    if (this.pads) scene.add(this.pads);
     this.groundMat = createTerrainMaterial();
     setTerrainDetail(this.groundMat, getQuality().terrainDetail);
 
     // Shared prop geometry and materials (reused by every chunk).
     // Boulders: one squashed, jittered icosahedron, instanced per chunk.
-    this.rockGeo = new THREE.IcosahedronGeometry(1, 0).scale(1, 0.62, 0.9).translate(0, 0.25, 0);
-    this.rockMat = new THREE.MeshStandardMaterial({ color: '#8d8a84', roughness: 1, flatShading: true });
+    this.rockGeo = rockGeometry(1, 17, { detail: 1, squash: 0.62, moss: 0.4 }).translate(0, 0.1, 0);
+    this.rockMat = surfaceMaterial({ roughness: 1 });
     this.obeliskGeo = new THREE.BoxGeometry(2, 16, 2).translate(0, 7, 0);
     this.obeliskGlowGeo = new THREE.BoxGeometry(2.08, 0.35, 2.08);
     this.obeliskMat = new THREE.MeshStandardMaterial({ color: '#16131f', metalness: 0.6, roughness: 0.35 });
@@ -49,6 +59,7 @@ export class World {
     setTerrainDetail(this.groundMat, terrainDetail);
     this.trees.setDetail(getQuality());
     this.ponds.setDetail(getQuality());
+    this.flora.setDetail(getQuality());
     viewRadius = Math.min(MAX_VIEW_RADIUS, viewRadius);
     this.shadowExtent = shadowExtent;
     if (viewRadius === this.viewRadius && segments === this.segments && propRadius === this.propRadius) return;
@@ -65,7 +76,9 @@ export class World {
 
   update(pos) {
     this.trees.update(pos, performance.now() / 1000);
-    this.ponds.update(performance.now() / 1000);
+    this.ponds.update(performance.now() / 1000, pos.y === 0);
+    // The commander's view passes its ground target (y = 0); a soldier's camera is always above the terrain.
+    this.flora.update(pos, performance.now() / 1000, pos.y === 0);
     const cx = Math.floor(pos.x / CHUNK_SIZE);
     const cz = Math.floor(pos.z / CHUNK_SIZE);
 
@@ -149,7 +162,7 @@ export class World {
         // Normals from the shared height function: continuous across chunk edges, smooth shading.
         const nl = Math.hypot(gx * 0.5, 1, gz * 0.5);
         normals[k] = -gx * 0.5 / nl; normals[k + 1] = 1 / nl; normals[k + 2] = -gz * 0.5 / nl;
-        t.colorAt(x, z, h, slope, col);
+        this.groundColors.colorAt(x, z, h, slope, col);
         // colorAt works in sRGB; the renderer expects linear vertex colors.
         colors[k] = col[0] ** 2.2; colors[k + 1] = col[1] ** 2.2; colors[k + 2] = col[2] ** 2.2;
       }
