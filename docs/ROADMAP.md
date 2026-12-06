@@ -37,6 +37,17 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >   style, so switching weapon within a profession keeps the layout, and migrate existing per-style saves into the
 >   profession they were made with. Per-weapon layouts only as an opt-in, since it brings the same annoyance. Needs a test in
 >   `tests/actionbar-layout.test.js` (die, change weapon, re-open loadout: layout unchanged).
+> - **Free starter melee weapon and smart defaults (owner note 2026-12-06, do with the hotbar fix; both touch the
+>   loadout/deploy flow):** today the only free weapon is the Pulse Pistol (`cost: 0`, always in `makeArsenal`); Arc Blade
+>   (80, needs an Armory) and Breaker are gated, so a player who wants melee cannot start with it. Add a free,
+>   always-available melee weapon (e.g. a plain "Service Blade", `cost: 0`, no `req`, balanced below Arc Blade, in
+>   `WEAPONS`/`melee-data.js`; bots can use it too) selectable from the first loadout. Then choose the default
+>   primary smartly at match start and at every respawn: the player's last choice if still valid (tech, flux, budget);
+>   otherwise by profession (Aegis, designed as a melee profession, must never default to the pistol: starter melee or
+>   its best available melee weapon, pistol only as a secondary; other professions keep a ranged default); never fall
+>   back to a weapon the profession is penalised for when a better free one exists. Keep the choice in the same
+>   per-player, per-profession memory as the hotbar layout. Tests: `tests/default-loadout.test.js` (Aegis start and
+>   respawn, tech-limited respawn, remembered choice); an AI-only sim should show melee bots starting melee.
 > - Resurrection almost never happens (respawn wait 8 s vs a 5 s cast): retune.
 > - A lone melee Aegis can down a stronghold in about 40 s: cap melee damage to structures.
 > - Race mix: Kestrel speed does not help in a stand-up fight, so Graven wins race duels; Arc Blade 0% vs cover in
