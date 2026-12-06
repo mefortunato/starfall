@@ -45,6 +45,15 @@ export const PRESETS = Object.freeze({
     ibl: false,              // V.3
     cascades: 1,             // V.3
     particles: 0.4,          // V.6: scale on particle counts, 0..1
+    // ---- combat VFX (V.5): every cost of client/src/vfx.js is a field here
+    vfxDensity: 0.5,          // share of burst and spark counts kept, 0..1
+    vfxTrails: 0,             // 0 none, 1 short, 2 long: trail particles behind rockets, slashes, dashes
+    maxParticles: 320,        // pooled glow/spark billboards (one draw call)
+    vfxSmoke: 32,             // pooled soft smoke puffs (one draw call)
+    vfxStreaks: 48,           // pooled tracer and beam streaks (one draw call)
+    vfxDecals: 8,             // pooled ground scorch decals (one draw call)
+    vfxRings: 16,             // pooled rings, telegraph discs, shockwaves (one draw call)
+    vfxStructureSmoke: 2,     // damaged structures that smoke and burn at once
     // ---- render budget (V.2a): what is drawn, how detailed and how far
     propRadius: 2,           // chunks around the camera that scatter crystals, spires and obelisks
     structureLodDist: 80,    // m: structures farther than this draw as one merged vertex-coloured mesh
@@ -89,6 +98,15 @@ export const PRESETS = Object.freeze({
     ibl: true,
     cascades: 2,
     particles: 0.7,
+    // ---- combat VFX (V.5): every cost of client/src/vfx.js is a field here
+    vfxDensity: 0.8,          // share of burst and spark counts kept, 0..1
+    vfxTrails: 1,             // 0 none, 1 short, 2 long: trail particles behind rockets, slashes, dashes
+    maxParticles: 1100,       // pooled glow/spark billboards (one draw call)
+    vfxSmoke: 96,             // pooled soft smoke puffs (one draw call)
+    vfxStreaks: 64,           // pooled tracer and beam streaks (one draw call)
+    vfxDecals: 24,            // pooled ground scorch decals (one draw call)
+    vfxRings: 32,             // pooled rings, telegraph discs, shockwaves (one draw call)
+    vfxStructureSmoke: 5,     // damaged structures that smoke and burn at once
     propRadius: 4,
     structureLodDist: 140,
     trimDetail: 0.75,
@@ -132,6 +150,15 @@ export const PRESETS = Object.freeze({
     ibl: true,
     cascades: 3,
     particles: 1,
+    // ---- combat VFX (V.5): every cost of client/src/vfx.js is a field here
+    vfxDensity: 1,            // share of burst and spark counts kept, 0..1
+    vfxTrails: 2,             // 0 none, 1 short, 2 long: trail particles behind rockets, slashes, dashes
+    maxParticles: 2400,       // pooled glow/spark billboards (one draw call)
+    vfxSmoke: 192,            // pooled soft smoke puffs (one draw call)
+    vfxStreaks: 96,           // pooled tracer and beam streaks (one draw call)
+    vfxDecals: 64,            // pooled ground scorch decals (one draw call)
+    vfxRings: 48,             // pooled rings, telegraph discs, shockwaves (one draw call)
+    vfxStructureSmoke: 10,    // damaged structures that smoke and burn at once
     propRadius: 8,
     structureLodDist: 220,
     trimDetail: 1,
