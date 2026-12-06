@@ -26,6 +26,14 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 > 3. Phase 3 (Control Fields) after the visuals.
 >
 > **Balance and bug follow-ups (small packages, from agent reports):**
+> - **Hotbar resets (owner note 2026-12-06, UX, do soon):** after a death, when the loadout opens, the action bar seems
+>   to change, so a player who ordered actions by hand has to redo it. Likely causes in `client/src/actionbar.js`:
+>   the layout is saved per soldier *style* (primary weapon; `loadLayout(name, style)`), so a different weapon loads a
+>   different layout, and `fillDefaults` runs again on each load and may refill emptied slots. Fix direction: one
+>   layout that survives deaths and loadout changes; never move or refill actions the player placed (also keep
+>   deliberately emptied slots empty); only fill slots that were never touched, and only append new actions to free
+>   slots. Per-weapon layouts only as an opt-in, since it brings the same annoyance. Needs a test in
+>   `tests/actionbar-layout.test.js` (die, change weapon, re-open loadout: layout unchanged).
 > - Resurrection almost never happens (respawn wait 8 s vs a 5 s cast): retune.
 > - A lone melee Aegis can down a stronghold in about 40 s: cap melee damage to structures.
 > - Race mix: Kestrel speed does not help in a stand-up fight, so Graven wins race duels; Arc Blade 0% vs cover in
