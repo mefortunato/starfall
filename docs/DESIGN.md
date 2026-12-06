@@ -940,3 +940,48 @@ economic manager, not just a builder.
   length 20 to 30 min) and bots. Everything stays server-authoritative, deterministic from the seed, and bot-capable;
   the AI-only sim must show gathering, hiring and construction by workers.
 
+
+### 17.8 Race x profession synergies (owner note, 2026-12-06; review and proposal, not built)
+
+**Review (code as of ed31818):** race and profession do not know about each other. Race gives body numbers (hp, speed,
+jump, gravity, regen, size via `raceDef`, Terran `raceAr`) and a few stamina mods; professions give passives and actions
+from `professions-data.js`. The only crossing is `mend.boost.lumen` (Lumen heal 1.5x) and the stamina tables. So every
+pair plays as "race body + profession kit", and no pairing is obviously right or wrong (Graven Aegis is not better than
+Terran Aegis in any way a player can feel; pets ignore race entirely).
+
+**Design.** A data table `shared/game/synergies-data.js` keyed `race.profession`, each entry `{ tier, stats, tweaks }`,
+applied through the existing `playerStats` hook and per-action parameters (no new rules engine). Three tiers:
+
+- **Core (the obvious choices, always on, about +10% effectiveness in the profession's job):**
+  Graven Aegis ("Immovable": the size penalty `raceDef` is waived and Iron Stance costs no speed, Second Wind heals more
+  from the bigger frame); Lumen Beastcaller and Lumen Dronewright ("Link": the pet shares the owner's regen, summon cast
+  is shorter, the drone mends as fast as a Nano Mender in Lumen hands); Kestrel Ravager ("Pounce": Frenzy speed bonus
+  doubled, Rend reaches farther); Kestrel Deadeye ("Skirmisher": the ranged settle time is shorter, so it repositions and
+  fires faster). Lumen Lifewright is a natural fit too (it already has the heal boost; fold it into this table).
+- **Niche (hidden, conditional, rewards knowledge, up to about +20% when exploited, flat or slightly negative when played
+  naively):** examples to tune, not a final list:
+  Graven Ravager (rage: Frenzy trades the extra damage taken for damage scaled by missing hp); Graven Herald (a huge
+  banner: Battle Chant radius +50%); Graven Lifewright (a tanky caster: heals and Resurrection are not broken by
+  damage, only by stun); Graven Deadeye (entrenched: AR grows the longer it stands still, penalised while moving);
+  Lumen Aegis (nano plate: regen doubles during Iron Stance, so it out-sustains between camp pulls); Lumen Herald
+  (chants last longer); Lumen Ravager and Lumen Deadeye (overclock: ability cooldowns shorten as hp stays full);
+  Kestrel Aegis (a kiting tank: Provoke range and leash, Iron Stance without the slow, but less hp); Kestrel Herald
+  (pathfinder: Fleetfoot also doubles on the caster and its radius grows); Kestrel Lifewright (field medic: heals
+  while sprinting, shorter Resurrection cast); Kestrel Beastcaller and Dronewright (the pet moves with the owner's
+  speed). Each niche pair gets exactly one signature trick plus at most one small cost.
+- **Terran (always a good, neutral, balanced option):** every Terran pairing gets a small flat bonus (about +3%
+  profession effectiveness, e.g. 5% shorter profession cooldowns) and no trick and no cost. Terran is never the best
+  pick for any role and never the worst; spread across all seven professions stays within about +/-5% of the field.
+
+**Hidden means:** the profession picker marks only the core pairings ("natural fit") and says nothing about niche ones;
+niche effects appear on the player's own stat sheet once picked (not in the picker), and in no tooltip a new player
+sees. The README lists core fits only.
+
+**Bots and sim:** bots choose race by profession (core fit about 60%, niche about 25%, Terran or random the rest) via a
+table in `bots-roles-data.js`; niche tricks must be passive or automatic so bots benefit without special AI. The AI-only
+sim prints win rate and damage/heal share per race x profession pair; the target is core pairs +8 to +12% over Terran,
+niche pairs -5 to +15% depending on use, Terran in the middle.
+
+**Open questions for the owner:** (1) is Lumen Lifewright core, or should healer be a niche slot? (2) how hidden: stat
+sheet only, or not shown anywhere (found by play and the community)? (3) should the picker warn about clear mismatches
+(for example Graven Deadeye) or stay silent?
