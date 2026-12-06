@@ -14,8 +14,9 @@ import abilities from '../shared/game/systems/abilities.js';
 import pets from '../shared/game/systems/pets.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import { PETS, PET_KINDS, PET_MODES, PET_SYSTEM as S, PET_ERRORS as ERR } from '../shared/game/pets-data.js';
-import { ACTION_BY_ID } from '../shared/game/professions-data.js';
+import { ACTION_BY_ID, PROFESSIONS } from '../shared/game/professions-data.js';
 COMBAT.pvpDamage = 1;
+const PET_PROFS = new Set(Object.keys(PROFESSIONS).filter((id) => PROFESSIONS[id].pet));
 
 const tick = (m, n = 1) => { for (let i = 0; i < n; i++) m.tick(0.05); };
 const secs = (m, s) => tick(m, Math.ceil(s * 20) + 1);
@@ -26,6 +27,7 @@ const frozen = () => ({ target: null, wish: { x: 0, z: 0 }, sprint: false, jump:
 /** A match with the action stack + pets (+ `extra`), a person on team 0 with `profession`, every other soldier frozen. */
 function setup({ profession = 'beastcaller', extra = [], seed = 9, soldiers = 3, systems } = {}) {
   const m = new Match({ seed, soldiers, systems: systems ?? [abilities, actions, professions, ...extra, pets] });
+  for (const q of m.players.values()) if (q.bot && PET_PROFS.has(q.prof)) q.prof = 'ravager'; // only the tester has a pet here
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier', profession });

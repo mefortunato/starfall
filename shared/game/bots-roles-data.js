@@ -1,0 +1,103 @@
+// Tunables of the bots' profession role AI (work package N.1d; logic: shared/game/bot-roles.js, hooked into bots.js).
+// Every bot plays its profession's role (professions-data.js `role`): tanks lead and draw fire, healers keep the group
+// up from behind, supports buff before fights and debuff the focus target, damage dealers burst at the right moment,
+// pet professions keep their pet out and in the right mode. Any bot also makes short trips home to the stronghold
+// services (N.4) to heal and re-equip. Distances in m, times in s, hp as a share of max hp.
+// Names and numbers are original.
+
+/**
+ * Per role (and per profession where two share a role). Each action block names the trigger numbers its decision
+ * function reads (bot-roles.js decide*). Movement numbers: keepMax / keepMin clamp the distance kept from an enemy
+ * soldier or alien, strafe multiplies the sideways share while fighting (0 = stand still).
+ */
+export const ROLE_AI = {
+  settle: 0.4,            // s a bot stands still before a cast that moving would break (Mend, Resurrection, Pinpoint, summons)
+  tank: {
+    provoke: { range: 22, min: 2, minHp: 0.5, guardRange: 25 }, // 2+ foes near with an ally within guardRange to shield, or a foe on an ally healer that close
+    stance: { focus: 2, lowHp: 0.5 },                           // foes attacking the tank, or one and hp below lowHp
+    secondWind: { below: 0.45 },                                // with a foe in sight
+    keepMax: 12,          // fights up close (the Aegis close-range bonus), unless hurt below keepHp
+    keepHp: 0.35,
+    protectRange: 25,     // an attacked squishier ally this close: stand between it and its attacker ...
+    protectShare: 0.45,   // ... at this share of the way from the ally to the attacker
+    protectBand: 4,       // m off that spot before the tank walks to it
+    leadAllies: 30,       // going for an enemy structure with an ally this close ...
+    leadRange: 120,       // ... and the structure this near: sprint ahead (leads the push)
+    leadDist: 12,         // m from the goal under which it stops sprinting
+  },
+  healer: {
+    resurrect: { range: 16, safe: 20, minWait: 5.5 }, // a fallen ally this close, no foe this close, its respawn >= minWait s away (the cast is 5 s)
+    mend: { range: 28, below: 0.6, tankBonus: 0.12, again: 0.78 }, // lowest-hp ally (tanks count as this much lower)
+    renewal: { range: 28, below: 0.95, fightBelow: 1, idleBelow: 0 }, // HoT on an ally in a fight before the burst (or out of one below idleBelow; 0 = never)
+    keepMin: 26,          // stays at least this far from an enemy (behind the group)
+    trail: 7,             // out of a fight: stays this far behind the group (towards home) ...
+    groupRange: 40,       // ... the allies this close
+    aloneRange: 35,       // no ally this close with a foe on it: retreat
+  },
+  support: {
+    chant: { radius: 18, allies: 2, preFight: 60 },  // allies within radius (itself included) and an enemy within preFight
+    expose: { range: 42, focus: 2 },                  // the enemy soldier this many allies attack (or its own soldier foe)
+    fleet: { radius: 14, hp: 0.4, hurtAllies: 2 },     // disengage: itself under hp, or this many allies under hp near
+    keepMin: 18,
+  },
+  damage: {
+    ravager: {
+      frenzy: { range: 25, foeHp: 0.35 },          // open a fight with a foe this close above this hp
+      rend: { range: 33, lowHp: 0.35, early: 0.7 }, // finish under lowHp; with Frenzy up on anything under `early`
+    },
+    deadeye: {
+      steady: { range: 80 },
+      pinpoint: { range: 95, safe: 18 },            // a cast: no foe on it this close, standing still
+      keepMin: 34,          // beyond the Deadeye far bonus (30 m)
+      strafe: 0,            // stands still to aim while in range (ranged weapons will not fire on the move)
+      backOff: 12,          // m: closer than this it still backs off
+    },
+  },
+  pet: {
+    resummonSafe: 20,     // m: no summon (a cast) with a foe this close or anything attacking it
+    guardHold: 25,        // m from the hold point it defends: the pet guards there
+    beastKeep: 14,        // a Beastcaller fights this close (next to its melee beast)
+  },
+};
+
+/**
+ * Trips home to the stronghold services (DESIGN §17.4): below `hp` (or with better gear in the pack after looting) and
+ * no enemy within `safe`, a bot not in a hunting party or a raid defence walks home, re-equips once there
+ * (match.services.requestSwap with the best affordable loadout its tech allows, plus its pack gear) and stays in the
+ * auto-heal zone until `leaveHp` (or `stay` s at most), then returns to the front.
+ */
+export const BOT_SERVICES = {
+  hp: 0.35,
+  gear: true,             // also go home to equip looted gear
+  safe: 45,               // m: no enemy soldier or alien this close (the auto-heal's own enemy radius)
+  maxDist: 260,           // m from the stronghold: farther than this it is not worth the walk
+  minHp: 0.12,            // so hurt that it would not make it: keep fighting (the retreat logic takes over)
+  cooldown: 45,           // s between trips
+  giveUp: 50,             // s: abandon a trip that has not arrived by then
+  stay: 15,               // s at most in the heal zone
+  leaveHp: 0.8,
+  holdOffset: 4,          // m beyond the stronghold's edge, on the side of the front, where it waits
+  arrive: 9,              // m from that spot (inside the heal zone) counts as arrived
+  refitWait: 5,           // s it waits to get close enough to re-equip before leaving healed
+  grenadeMargin: 40,      // credits kept after buying grenades
+};
+
+/**
+ * Recall (bot-roles.js recalled): with a defend order while the base is hit, a bot farther than `range` from its
+ * stronghold stops attacking enemy structures and goes home, unless its stronghold's hp share is above the enemy's
+ * by more than `margin` (then winning the base race is the better bet).
+ */
+export const BOT_RECALL = { range: 120, margin: 0.1 };
+
+/**
+ * Team composition for bot professions (picked at join by bot-roles.js pickRoleProfession, falling back to
+ * pickBotProfession by style). A team keeps one healer per `healerEvery` bots and one tank per `tankEvery`; with the pets system loaded up to `pets`
+ * bots per team take a pet profession (from the `petAfter`-th bot on), by style.
+ */
+export const BOT_COMPOSITION = {
+  healerEvery: 4,
+  tankEvery: 5,
+  pets: 1,
+  petAfter: 2,
+  petStyles: { rifleman: 'beastcaller', breacher: 'beastcaller', marksman: 'dronewright', sapper: 'dronewright' },
+};

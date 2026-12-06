@@ -28,6 +28,7 @@ shared/                 Runs on both server and client
     ray.js              Ray vs terrain, ray vs cylinder
     nav.js              NavGrid: Dijkstra flow fields with structure costs, per team and goal
     bots.js             Bot soldiers: styles, goals, perception, aim, movement intents
+    bot-roles.js        Bots' profession role AI (tank/healer/support/damage/pet), services trips, recall, bot composition; numbers in bots-roles-data.js
     commander.js        CommanderAI: build order, placement, waves, powers
 server/index.js         HTTP (Vite in dev, dist/ in prod) + WebSocket; one Match, restarted after each ends
 client/
