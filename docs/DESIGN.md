@@ -941,6 +941,40 @@ economic manager, not just a builder.
   the AI-only sim must show gathering, hiring and construction by workers.
 
 
+**Proposal (design pass, 2026-12-06; not built, awaiting the owner's go-ahead).** Today flux comes only from the
+stronghold (2/s), extractors on flux wells (1.6/s each, 120 flux, 18 s build) and kills; structures build on their own
+from their `time`. Start flux is 450, so a match is spent early and then trickles. The proposal keeps that trickle as a
+floor and adds a gathered income that is worth more than it, so gathering is a real but optional job.
+
+1. **Nodes (R.1).** New *ore seams* (name TBD, original) placed from the seed in mirrored pairs: 2 safe near each base,
+   2 on the flanks, 2 near camps/outposts (richer, guarded by Vey). Each holds a finite stock that regrows slowly.
+   Flux wells stay as they are (extractors). All numbers in `economy-data.js`.
+2. **Carrying.** A soldier uses a *gather* action at a seam (about 4 s channel, interrupted by damage), carries up to a
+   capacity (e.g. 60 flux of ore), is slowed 15% and cannot sprint while full, and drops it on death (the enemy can pick
+   it up). Delivery at the stronghold or a new cheap *Depot* structure pays the team's flux. Payoff target: a 3-minute
+   gather loop earns about what 2 extractors earn in the same time, more at risky seams. Professions may get small
+   gathering perks via the N.8 table (a Terran Quartermaster-style niche, original names).
+3. **Workers (R.2).** The commander hires Haulers/Builders (cost about 90 flux, cap 6, hp 150, no upkeep) from the
+   stronghold. Workers are entities with simple state AI (idle, goto, gather, deliver, build, repair, flee), ordered from
+   the commander's view (select, right-click a seam or site), auto-gather when idle near a seam, and can be killed by
+   enemies and Vey (a flee-to-stronghold reflex when attacked). Server-authoritative; snapshots carry id, pos, state only.
+4. **Construction sites (R.3).** Placing a structure creates a site (flux is spent up front, refunded 50% if cancelled)
+   that progresses only while builders are in range: rate = sum of builders x data rate, diminishing past 3. Workers build;
+   a soldier with a build action (hold use at a site) builds at half rate. Stalled sites are visible and cancelable. The
+   stronghold and map-spawned outposts keep their current rules. Migration: the opening base is pre-built so a match
+   still starts playable; the AI commander hires 2 workers first and queues builds on them.
+5. **Rebalance and bots (R.4).** Passive income drops (stronghold 2 to 1.2/s, extractor 1.6 to 1.0/s) once gathering
+   pays; target match length stays 20-30 min. Bots with the gather style (a new role weight in `bots-roles-data.js`)
+   gather and deliver when the team is poor; the AI commander hires, orders and rebuilds workers. The AI-only sim
+   reports ore gathered, delivered, lost, workers hired/killed and sites built.
+6. **Order of work and risk.** R.1 and R.2 are additive and can ship behind a match option (`economy: 'classic' |
+   'gathered'`); R.3 is the cross-cutting risk (placement, outposts, repair, tests that assume auto-build) and is done
+   last, also behind the option, so classic matches keep working until R.4 proves the balance. Roughly four agent
+   packages in sequence, R.3 on Opus (AI commander changes). Default stays `classic` for Release 0.
+7. **Questions for the owner.** (a) Is the `classic`/`gathered` match option acceptable, with `gathered` becoming the
+   default after balance? (b) Should soldiers be able to build sites, or workers only? (c) Should carried ore drop
+   on death for the enemy to take (adds risk, proposed yes)? (d) Is a flux-only economy right, or a second resource?
+
 ### 17.8 Race x profession synergies (owner note, 2026-12-06; review and proposal, not built)
 
 **Review (code as of ed31818):** race and profession do not know about each other. Race gives body numbers (hp, speed,
