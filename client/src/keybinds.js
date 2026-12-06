@@ -20,7 +20,7 @@ export const COMMANDS = [
   { id: 'strafeLeft', label: 'Strafe left', group: 'Movement', held: true, def: pair('KeyZ') },
   { id: 'strafeRight', label: 'Strafe right', group: 'Movement', held: true, def: pair('KeyC') },
   { id: 'jump', label: 'Jump', group: 'Movement', held: true, def: pair('Space') },
-  { id: 'walk', label: 'Walk (hold, or toggle: see options)', group: 'Movement', def: pair('ShiftLeft', 'ShiftRight'), modifierOk: true },
+  { id: 'sprint', label: 'Sprint (hold, or toggle: see options)', group: 'Movement', def: pair('ShiftLeft', 'ShiftRight'), modifierOk: true },
   { id: 'autorun', label: 'Autorun', group: 'Movement', def: pair('NumLock') },
   { id: 'resetCamera', label: 'Reset camera', group: 'Movement', def: pair('Home') },
   { id: 'targetNext', label: 'Next enemy', group: 'Targeting', def: pair('Tab') },
@@ -133,7 +133,8 @@ export const slotsKey = (player, style) => `starfall.slots.${slug(player)}.${slu
 export function loadBindings(player, store = defaultStore()) {
   const b = defaultBindings(), saved = read(store, keysKey(player));
   if (saved && typeof saved === 'object') {
-    for (const [cmd, list] of Object.entries(saved)) {
+    for (let [cmd, list] of Object.entries(saved)) {
+      if (cmd === 'walk' && !saved.sprint) cmd = 'sprint'; // N.7: the old walk key is the sprint key now
       if (!b[cmd] || !Array.isArray(list)) continue;
       b[cmd] = [0, 1].map((i) => (typeof list[i] === 'string' || list[i] === null ? list[i] ?? null : b[cmd][i]));
     }
@@ -252,9 +253,9 @@ export function mountKeybindScreen(ctl, root) {
       const label = h('label', 'cb-opt');
       const sel = h('select');
       for (const [v, t] of [['hold', 'Hold'], ['toggle', 'Toggle']]) { const o = h('option', null, t); o.value = v; sel.append(o); }
-      sel.value = ctl.walkMode;
-      sel.onchange = () => ctl.setWalkMode(sel.value);
-      label.append(h('b', null, 'Walk key mode '), sel, h('small', null, ' Hold: you walk only while the walk key (Shift) is held. Toggle: each press switches between running and walking.'));
+      sel.value = ctl.sprintMode;
+      sel.onchange = () => ctl.setSprintMode(sel.value);
+      label.append(h('b', null, 'Sprint key mode '), sel, h('small', null, ' Hold: you sprint only while the sprint key (Shift) is held. Toggle: each press switches the sprint on or off. Sprinting drains stamina.'));
       mv.append(label);
       panel.append(mv);
     }

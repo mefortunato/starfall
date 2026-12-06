@@ -2,9 +2,8 @@
 // controls.js, camera-rig.js, targeting.js, actionbar.js and combat-text.js.
 
 export const CONTROLS = {
-  // Movement (multipliers of the run speed; walking is the Shift-toggled slow gait)
+  // Movement (multipliers of the jog speed; the gears and the stamina meter are in shared/game/stamina-data.js)
   turnRate: 3.14,        // rad/s: A/D turn in place (about 180 deg/s)
-  walkScale: 0.4,        // walk is about 40% of run speed
   backScale: 0.6,        // backpedalling
   strafeScale: 0.8,      // strafing (Z/C, or A/D while the right button is held)
   // Mouse

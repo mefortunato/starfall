@@ -36,7 +36,7 @@ test('the control scheme defaults (DESIGN 16.1)', () => {
   assert.equal(b.interact[0], 'KeyE');
   assert.equal(b.strafeLeft[0], 'KeyZ');
   assert.equal(b.strafeRight[0], 'KeyC');
-  assert.equal(b.walk[0], 'ShiftLeft');
+  assert.equal(b.sprint[0], 'ShiftLeft');
   assert.equal(b.autorun[0], 'NumLock');
   assert.equal(b.resetCamera[0], 'Home');
   assert.ok(b.clearTarget.includes('Escape') && b.clearTarget.length === 2 && b.clearTarget[1], 'a second clear key');
@@ -52,7 +52,7 @@ test('key events map to commands, with modifiers', () => {
   assert.equal(commandFor(b, key('Digit5')), 'slot.5');
   assert.equal(commandFor(b, key('KeyB')), 'slot.B');
   assert.equal(commandFor(b, key('KeyP')), null);
-  assert.ok(matches(b, 'walk', key('ShiftLeft', { shift: true })));
+  assert.ok(matches(b, 'sprint', key('ShiftLeft', { shift: true })));
   assert.equal(comboOf(key('ShiftLeft', { shift: true })), 'ShiftLeft');
   assert.equal(comboOf(key('KeyQ', { ctrl: true, alt: true })), 'Ctrl+Alt+KeyQ');
 });

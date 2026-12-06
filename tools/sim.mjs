@@ -5,7 +5,7 @@
 // each team's average bot gear rating and the AI commanders' modules. Alien lines show, per team, aliens killed
 // (raiders among them), nests cleared, the team alien level and perk cards, the AI commander's hunting parties and
 // raid defences, personal perk levels and ranks by line, and the Tyrant's kill time; the actions line counts the
-// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost; the camps line counts Brood camp kills, camps cleared, loot dropped by tier and the damage the camp bosses reflected (N.5); the bot camps line counts camp hunts, mobs pulled, camps cleared by parties, camp kills by bots, reflect flees and bot deaths right after a reflected hit, and the kiting line disengages and ranged stalls (N.5b / N.2b); the pace line gives the match length and soldier kills per minute (B.3).
+// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost; the camps line counts Brood camp kills, camps cleared, loot dropped by tier and the damage the camp bosses reflected (N.5); the bot camps line counts camp hunts, mobs pulled, camps cleared by parties, camp kills by bots, reflect flees and bot deaths right after a reflected hit, and the kiting line disengages and ranged stalls (N.5b / N.2b); the stamina line counts sprints started, sprints that ran dry and clamped reports (N.7); the pace line gives the match length and soldier kills per minute (B.3).
 // The roles lines (N.1d) show, per profession role, the bots, their kills / deaths / damage and the role's key actions
 // (taunts, heals, resurrects, buffs, bursts, pet summons and mode commands), and the bots' trips to the stronghold services.
 //
@@ -137,6 +137,11 @@ const botCampsLine = () => {
     + `| reflect: flees ${b.reflectFlees}, hits on bots ${campBots.reflectHits}, bot deaths within 8 s of one ${campBots.reflectDeaths}\n`
     + `  kiting: disengages ${b.kites} (${b.kiteCover} to cover) | ranged stalls broken ${b.stalls}, ranged stall seconds ${b.stallSeconds.toFixed(1)}`;
 };
+const staminaLine = () => {
+  const s = m.stamina?.stats;
+  if (!s) return '  stamina: none';
+  return `  stamina (N.7): ${s.sprints} sprints (bots ${s.botSprints}) | bots stopped tired ${s.botTired}, ran dry ${s.exhausted} | ${Math.round(s.sprintSeconds)} s sprinted | ${s.rejected} reports clamped`;
+};
 const servicesLine = () => `  services: ${m.healTicks || 0} stronghold auto-heal soldier-ticks (soldiers regaining hp near their own stronghold)`;
 const professionsLine = () => {
   const per = [0, 1].map((t) => fmt(m.professions?.counts(t) ?? {}));
@@ -216,6 +221,7 @@ console.log(outpostLine());
 console.log(campsLine());
 console.log(botCampsLine());
 console.log(servicesLine());
+console.log(staminaLine());
 const mins = m.time / 60;
 console.log(`  pace: ${mins.toFixed(1)} min, soldier kills ${outpostFights.total} (${(outpostFights.total / mins).toFixed(1)}/min), kills by team ${m.teams.map((t) => t.kills).join(' / ')}`);
 console.log(`perf: ${wall} ms wall, slowest tick ${slowest.toFixed(1)} ms, ticks over 30 ms: ${slow}`);
@@ -228,3 +234,4 @@ if (!quiet) {
   }
 }
 if (flag('expect-end') && !m.over) process.exit(1);
+if (flag('expect-end') && m.stamina && m.stamina.stats.botSprints === 0) { console.error('no bot ever sprinted (N.7 stamina not exercised)'); process.exit(1); }

@@ -1,19 +1,20 @@
 // Soldier movement, shared by the local player (client prediction) and the bots (simulation),
 // so a bot runs, jumps and collides exactly like a person does.
 
-import { SEA_LEVEL, WALK_SPEED, SPRINT_SPEED, JUMP_VELOCITY, GRAVITY } from '../constants.js';
+import { SEA_LEVEL, JOG_SPEED, SPRINT_SPEED, JUMP_VELOCITY, GRAVITY } from '../constants.js';
 import { settleBody, PLAYER } from '../collision.js';
 import { NEUTRAL_STATS } from './stats.js';
 
 /**
  * Advances a body one step. b: { pos, vel, onGround } with {x, y, z} vectors (mutated).
- * wishX/wishZ: desired direction (unit or zero). race: race record (speed/jump/gravity).
+ * wishX/wishZ: desired direction (unit or zero). sprint: the sprint gear (N.7: only when the stamina step allowed it, see
+ * stamina.js; otherwise the free jog). race: race record (speed/jump/gravity).
  * stats: the soldier's stats (speed and jump multipliers; see stats.js). Returns the horizontal speed.
  */
 export function moveBody(b, wishX, wishZ, sprint, jump, dt, race, terrain, colliders, body = PLAYER, arenaRadius = 0, stats = NEUTRAL_STATS) {
   const ground = terrain.heightAt(b.pos.x, b.pos.z);
   const wading = ground < SEA_LEVEL - 0.6;
-  const speed = (sprint ? SPRINT_SPEED : WALK_SPEED) * race.speed * (wading ? 0.55 : 1) * stats.speed;
+  const speed = (sprint ? SPRINT_SPEED : JOG_SPEED) * race.speed * (wading ? 0.55 : 1) * stats.speed;
   const k = 1 - Math.exp(-dt * (b.onGround ? 12 : 2.5));
   b.vel.x += (wishX * speed - b.vel.x) * k;
   b.vel.z += (wishZ * speed - b.vel.z) * k;

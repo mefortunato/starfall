@@ -1,0 +1,10 @@
+/* The stamina bar: a thin strip under the health bar (it is wrapped around #hp by systems/stamina.js). */
+.hp-col { display: flex; flex-direction: column; gap: 3px; }
+#stamina-bar { height: 5px; background: #ffffff14; border: 1px solid #ffffff2e; overflow: hidden; }
+#stamina-fill { display: block; height: 100%; width: 100%; background: #6fe3ff; transition: background 0.15s; }
+#stamina-bar.sprinting #stamina-fill { background: #b8f3ff; }
+#stamina-bar.low #stamina-fill { background: #ffb347; }
+#stamina-bar.exhausted { border-color: #ff6a4a99; }
+#stamina-bar.exhausted #stamina-fill { background: #ff6a4a; opacity: 0.55; animation: stamina-pulse 0.7s ease-in-out infinite; }
+#stamina-bar.full:not(.sprinting) { opacity: 0.45; }
+@keyframes stamina-pulse { 50% { opacity: 1; } }

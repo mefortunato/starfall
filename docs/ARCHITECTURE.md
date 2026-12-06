@@ -21,6 +21,7 @@ shared/                 Runs on both server and client
     match.js            Match: the authoritative simulation (players, combat, structures, economy, snapshots)
     systems/            Pluggable mechanics (hooks into Match); index.js lists them
     physics.js          moveBody(): shared movement (client prediction and bots)
+    stamina.js, stamina-data.js  Stamina meter (N.7): the pure step both the match and the client prediction call, and its numbers (system systems/stamina.js)
     camps-data.js       Brood camps (N.5): site, mix, aggro, leash, reflect and loot numbers; reflectFraction() (system systems/camps.js)
     melee-data.js       Melee and ranged mix (N.2a): isMelee/isRanged/settleOf, Lunge and Stagger numbers and records (system systems/melee.js)
     arsenal.js          Weapons state: attack interval, ammo, reload, projectile stepping
@@ -103,7 +104,7 @@ The client half is a factory `(game) => hooks` in `client/src/systems/index.js`:
 **Hooks that exist today:** `tick`, `onJoin`, `onSpawn`, `onKill`, `onStructureDestroyed`, `onFinish`,
 `modifyPlayerDamage`, `modifyStructureDamage`, `modifyEntityDamage` (every hit on an alien, pet or other entity, N.5), `structureCost`, `buildTime`, `structureMaxHp`, `demolishRefund`,
 `teamIncome`, `turretRange`, `powerCost`, `powerCast`, `onPower`, `beforeAttack`, `modifyAttack`, `onAttack`, `turretActive`, `turretTargets`, `onHeal`,
-`projectileImpact`, `onExplode`, `canSprint`, `rangedSettle` (seconds a ranged weapon waits after its user stops, N.2a), `playerStats` (reduce over a stats object from `shared/game/stats.js`;
+`projectileImpact`, `onExplode`, `canSprint` (bots; called every tick for each living bot), `moveCheck` (a person's movement report; N.7: the stamina system's speed limit), `rangedSettle` (seconds a ranged weapon waits after its user stops, N.2a), `playerStats` (reduce over a stats object from `shared/game/stats.js`;
 `match.statsOf(p)` / `match.refreshStats(p)`), `messages`, `welcome`, `snapshot`.
 
 **Hooks the roadmap will need** (add each in its own small commit, with a test in `tests/match.test.js`):
@@ -120,7 +121,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | t | Fields | Meaning |
 |---|---|---|
 | join | name, race, team (0/1/null), role, loadout, profession | Enter the match (first message). `profession` (N.1a): an id from `professions-data.js`; locked for the match; unknown or missing = `DEFAULT_PROFESSION` |
-| s | p [x,y,z], r yaw, pi pitch, a anim | Own movement state (server checks speed/terrain) |
+| s | p [x,y,z], r yaw, pi pitch, a anim, sp? | Own movement state (server checks speed/terrain). `sp: 1` (N.7) = the soldier is sprinting (the client's stamina meter allowed it); omit otherwise. The match honours it only while its own meter allows, and clamps the speed to the honoured gear (jog or sprint); a report that moves too fast gets `correct` |
 | target | id (string or null), or `auto: 1` | Select or clear your target (`p<id>` soldier, `s<id>` structure, or an entity's own id: `a<n>`, `d<n>`, `w<n>`). Validated by the match (exists, alive, in select range, not cloaked). `auto: 1` instead of an id selects the nearest hostile in range and sight (soldiers, aliens, structures; `shared/game/auto-attack-data.js`), passing over the current target: the Tab of the auto-target option. |
 | attack | on? (bool), persist? (bool), auto? (bool) | Auto-attack on or off (`on` absent leaves it as is). Off by itself when the target dies, is cleared or becomes invalid, unless `persist` is set; pauses (stays on) while out of range or line of sight. `persist` (N.3): it also stays on across Tab and target death, idles with no target, and may be turned on with none; Q / `on: false` or `persist: false` ends it. `auto` (N.3): with no valid target the match selects the nearest hostile in range and sight. Flags default off, are per player on the match and are sent by the client on join and when changed. |
 | reload, sel | w | Reload; select weapon |
@@ -155,6 +156,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | petadd / petdel / petmode / petatk | Pets (N.1b): a pet appeared (`id` 'k<n>', `o` owner id, `k` kind index, `x y z`, `hp`) / left (`why`: killed, owner, replaced, left, over; `by` the killer's id) / your pet's mode changed (`id`, `m` mode index, `g` [x, z] guard point) / a pet attacked (`id`, `v` target id, muzzle `x y z`, hit point `tx ty tz`) |
 | dash | Melee Lunge (N.2a): `a` attacker id, `f` start `[x, y, z]`, `to` landing `[x, y, z]`; to soldiers near the landing, for the streak |
 | pong | Latency reply |
+| sys.stamina | (N.7, inside `welcome.sys.stamina` / `snap.sys.stamina`, no new message type) welcome: `{ mods, max }` (your profession and race modifiers); snap: your meter as a whole number of points |
 | stats | Your soldier's combined stats `s` (sent when they change; client system `stats`) |
 
 **Reserved for planned systems** (claim here before using; see `docs/ROADMAP.md`):

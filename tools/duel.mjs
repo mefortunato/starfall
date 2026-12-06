@@ -24,6 +24,7 @@ import professions from '../shared/game/systems/professions.js';
 import melee from '../shared/game/systems/melee.js';
 import pets from '../shared/game/systems/pets.js';
 import services from '../shared/game/systems/services.js';
+import stamina from '../shared/game/systems/stamina.js';
 
 // No aliens, loot, escalation or outposts: just soldiers, their actions and professions.
 // A probe counts attack rolls (tries, hits) by attacker and by victim, for the report.
@@ -32,7 +33,7 @@ const probe = (m) => {
   const row = (k) => { let r = m.rolls.get(k); if (!r) m.rolls.set(k, r = { out: [0, 0], in: [0, 0] }); return r; };
   return { id: 'duel-probe', onKill(v) { v.respawnAt = 1e9; }, onAttack(a, id, res, info) { if (info?.heal || !a.arsenal) return; row(a.id).out[0]++; row(id).in[0]++; if (res.r > 0) { row(a.id).out[1]++; row(id).in[1]++; } } };
 };
-const DUEL_SYSTEMS = [inventory, abilities, weaponMods, actions, professions, melee, pets, services, probe];
+const DUEL_SYSTEMS = [inventory, abilities, weaponMods, actions, professions, melee, pets, services, stamina, probe];
 const DT = 0.05;
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const hpShare = (q) => q.hp / q.maxHp;

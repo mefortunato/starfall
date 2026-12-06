@@ -9,7 +9,7 @@
 // transport (WebSocket or a direct function call) is someone else's business.
 
 import { Colliders } from '../collision.js';
-import { ANIM, MAX_SPEED, MAX_NAME_LENGTH, MAX_CHAT_LENGTH, SEA_LEVEL } from '../constants.js';
+import { ANIM, MAX_SPEED, RUN_ANIM_SPEED, MAX_NAME_LENGTH, MAX_CHAT_LENGTH, SEA_LEVEL } from '../constants.js';
 import { RACES, RACE_IDS, DEFAULT_RACE, getRace } from '../races.js';
 import { cleanProfession } from './professions-data.js';
 import { pickRoleProfession } from './bot-roles.js';
@@ -382,6 +382,10 @@ export class Match {
     const allowed = MAX_SPEED * getRace(p.race).speed * this.statsOf(p).speed * dt * 1.6 + 2;
     const ground = this.terrain.heightAt(x, z);
     if (Math.hypot(dx, dz) > allowed || y > ground + 60 || Math.hypot(x, z) > this.map.radius - 30) {
+      p.client?.send({ t: 'correct', p: [p.pos.x, p.pos.y, p.pos.z] });
+      return;
+    }
+    if (!this.reduce('moveCheck', true, p, msg, Math.hypot(dx, dz), dt)) { // N.7: a system's own limit (stamina: the sprint gear)
       p.client?.send({ t: 'correct', p: [p.pos.x, p.pos.y, p.pos.z] });
       return;
     }
@@ -926,8 +930,9 @@ export class Match {
       updateArsenal(p.arsenal, this.time);
       if (p.bot) {
         p.bot.update(dt);
-        const speed = moveBody(p, p.bot.wish.x, p.bot.wish.z, p.bot.sprint && this.reduce('canSprint', true, p), p.bot.jump, dt, race, this.terrain, this.colliders, raceBody(race), this.map.radius, stats);
-        p.anim = !p.onGround ? ANIM.AIR : speed > 9 ? ANIM.RUN : speed > 0.5 ? ANIM.WALK : ANIM.IDLE;
+        const sprintOk = this.reduce('canSprint', true, p); // every tick (the stamina system steps its meter here)
+        const speed = moveBody(p, p.bot.wish.x, p.bot.wish.z, p.bot.sprint && sprintOk, p.bot.jump, dt, race, this.terrain, this.colliders, raceBody(race), this.map.radius, stats);
+        p.anim = !p.onGround ? ANIM.AIR : speed > RUN_ANIM_SPEED ? ANIM.RUN : speed > 0.5 ? ANIM.WALK : ANIM.IDLE;
       }
       // Anyone who falls into a hole in the world (shouldn't happen) is put back on the ground.
       const g = this.terrain.heightAt(p.pos.x, p.pos.z);

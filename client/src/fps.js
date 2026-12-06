@@ -3,7 +3,7 @@
 // ammo and reload timing when the server reports an attack (attackMade).
 
 import * as THREE from 'three';
-import { ANIM, TICK_RATE, WALK_SPEED } from '../../shared/constants.js';
+import { ANIM, TICK_RATE, RUN_ANIM_SPEED } from '../../shared/constants.js';
 import { WEAPONS, PRIMARIES } from '../../shared/game/data.js';
 import { isMelee } from '../../shared/game/melee-data.js';
 import {
@@ -35,6 +35,7 @@ export class Soldier {
     this.body = raceBody(game.race);
     this.last = 'pistol';
     this.speed = 0;
+    this.sprinting = false; // the sprint gear is on (the stamina meter allowed it), sent as `sp` in the movement report
   }
 
   get now() { return performance.now() / 1000; }
@@ -104,8 +105,10 @@ export class Soldier {
     const m = g.controls.movement(dt, this.fx.noSprint);
     this.rig.update(dt, m.moving);
     const stats = this.stats;
-    this.speed = moveBody(this, m.wx, m.wz, m.run, m.jump, dt, g.race, g.terrain, g.colliders, this.body, g.map.radius, stats);
-    this.anim = !this.onGround ? ANIM.AIR : this.speed > WALK_SPEED * g.race.speed * stats.speed + 1 ? ANIM.RUN : this.speed > 0.5 ? ANIM.WALK : ANIM.IDLE;
+    // N.7: the sprint gear is gated by the stamina meter, stepped with the same shared function the match runs.
+    this.sprinting = g.stamina ? g.stamina.step(dt, m.sprint, this.speed) : false;
+    this.speed = moveBody(this, m.wx, m.wz, this.sprinting, m.jump, dt, g.race, g.terrain, g.colliders, this.body, g.map.radius, stats);
+    this.anim = !this.onGround ? ANIM.AIR : this.speed > RUN_ANIM_SPEED ? ANIM.RUN : this.speed > 0.5 ? ANIM.WALK : ANIM.IDLE;
 
     updateArsenal(this.arsenal, this.now);
     // Out of grenades: back to the last gun.
@@ -115,7 +118,7 @@ export class Soldier {
     if (this.sendT <= 0) {
       this.sendT = 1 / TICK_RATE;
       const p = this.pos;
-      g.net.send({ t: 's', p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], r: +this.yaw.toFixed(3), pi: +this.pitch.toFixed(3), a: this.anim });
+      g.net.send({ t: 's', p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], r: +this.yaw.toFixed(3), pi: +this.pitch.toFixed(3), a: this.anim, ...(this.sprinting ? { sp: 1 } : null) });
     }
   }
 
