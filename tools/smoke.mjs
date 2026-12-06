@@ -278,7 +278,9 @@ try {
     await page.screenshot({ path: path.join(out, 'ranged-settling.png') });
   });
 
-  await scenario(browser, 'walk-key', async (page) => {
+  await scenario(browser, 'sprint-key', async (page) => {
+    // N.7: two gears. Shift sprints (hold by default, toggle option); sprinting is faster, drains the stamina bar and the
+    // meter refills once it is released; the server (the in-page match) agrees with the client's meter.
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(`${base}/?solo`);
@@ -286,16 +288,42 @@ try {
     await page.waitForTimeout(4000);
     await page.keyboard.press('Space');
     await fastForward(page, 60);
-    const state = () => page.evaluate(() => ({ walk: window.starfall.game.controls.walk, mode: window.starfall.game.controls.walkMode }));
+    await page.waitForTimeout(1500);
+    const state = () => page.evaluate(() => {
+      const g = window.starfall.game, me = g.net.match.players.get(g.myId);
+      return { sprint: g.controls.sprint, mode: g.controls.sprintMode, v: g.stamina.st.v, sprinting: g.stamina.sprinting, speed: g.soldier.speed,
+        server: me.sta ? me.sta.st.v : null, bar: document.getElementById('stamina-fill')?.style.width, cls: document.getElementById('stamina-bar')?.className };
+    });
+    // Hold / toggle key behaviour.
     const tap = async () => { await page.keyboard.down('ShiftLeft'); await page.waitForTimeout(80); const held = await state(); await page.keyboard.up('ShiftLeft'); await page.waitForTimeout(80); return { held, after: await state() }; };
     let r = await tap();
-    if (r.held.mode !== 'hold' || !r.held.walk || r.after.walk) throw new Error(`walk key should be hold by default: ${JSON.stringify(r)}`);
-    await page.evaluate(() => window.starfall.game.controls.setWalkMode('toggle'));
+    if (r.held.mode !== 'hold' || !r.held.sprint || r.after.sprint) throw new Error(`sprint key should be hold by default: ${JSON.stringify(r)}`);
+    await page.evaluate(() => window.starfall.game.controls.setSprintMode('toggle'));
     r = await tap();
-    if (!r.after.walk) throw new Error(`toggle mode: first press should leave walking on: ${JSON.stringify(r)}`);
+    if (!r.after.sprint) throw new Error(`toggle mode: first press should leave sprinting on: ${JSON.stringify(r)}`);
     r = await tap();
-    if (r.after.walk) throw new Error(`toggle mode: second press should switch walking off: ${JSON.stringify(r)}`);
-    await page.evaluate(() => window.starfall.game.controls.setWalkMode('hold'));
+    if (r.after.sprint) throw new Error(`toggle mode: second press should switch sprinting off: ${JSON.stringify(r)}`);
+    await page.evaluate(() => window.starfall.game.controls.setSprintMode('hold'));
+    // Jog: W alone costs nothing.
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(1500);
+    const jog = await state();
+    // Sprint: W + Shift is faster and drains the bar.
+    await page.keyboard.down('ShiftLeft');
+    await page.waitForTimeout(1800);
+    const sprint = await state();
+    await page.screenshot({ path: path.join(out, 'sprint-bar.png') });
+    await page.keyboard.up('ShiftLeft');
+    await page.keyboard.up('KeyW');
+    // Release: the meter refills after the delay.
+    await page.waitForTimeout(3500);
+    const rest = await state();
+    console.log('    jog', JSON.stringify(jog), '\n    sprint', JSON.stringify(sprint), '\n    rest', JSON.stringify(rest));
+    if (jog.v < 99 || jog.sprinting) throw new Error(`jogging should be free: ${JSON.stringify(jog)}`);
+    if (!sprint.sprinting || sprint.speed < jog.speed * 1.25) throw new Error(`sprinting should be faster than the jog: ${JSON.stringify({ jog, sprint })}`);
+    if (sprint.v > 85) throw new Error(`sprinting should drain the bar: ${JSON.stringify(sprint)}`);
+    if (Math.abs(sprint.server - sprint.v) > 12) throw new Error(`client and server meters disagree: ${JSON.stringify(sprint)}`);
+    if (rest.v < sprint.v + 15) throw new Error(`the meter should refill after the sprint: ${JSON.stringify({ sprint, rest })}`);
   });
 
   await scenario(browser, 'solo-commander', async (page) => {

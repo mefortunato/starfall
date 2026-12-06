@@ -31,5 +31,6 @@ import professions from './professions.js';
 import pets from './pets.js';
 import melee from './melee.js';
 import camps from './camps.js';
+import stamina from './stamina.js';
 
-export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks, outposts, autoAttack, services, professions, pets, melee, camps];
+export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks, outposts, autoAttack, services, professions, pets, melee, camps, stamina];

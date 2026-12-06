@@ -10,7 +10,7 @@ import { MATCH, STRUCTURES } from '../shared/game/data.js';
 import { COMBAT, WEAPON_COMBAT } from '../shared/game/combat-data.js';
 COMBAT.pvpDamage = 1; // these tests assert raw damage numbers
 import { SYSTEMS } from '../shared/game/systems/index.js';
-import { WALK_SPEED } from '../shared/constants.js';
+import { JOG_SPEED } from '../shared/constants.js';
 import { getRace } from '../shared/races.js';
 
 const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) m.tick(0.05); };
@@ -443,8 +443,8 @@ test('hook canSprint stops bots from sprinting', () => {
     }
     return top;
   };
-  assert.ok(fastest(true) > WALK_SPEED * 1.2, 'bots sprint by default');
-  assert.ok(fastest(false) <= WALK_SPEED * 1.02, 'and walk when a system says no');
+  assert.ok(fastest(true) > JOG_SPEED * 1.2, 'bots sprint by default');
+  assert.ok(fastest(false) <= JOG_SPEED * 1.02, 'and walk when a system says no');
 });
 
 test('a structure placed on a soldier pushes their whole body out, and the client is corrected', () => {

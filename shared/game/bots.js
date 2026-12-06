@@ -596,6 +596,7 @@ export class Bot {
       const sx = -wz / l * this.strafe, sz = wx / l * this.strafe;
       wx = wx * 0.3 + sx; wz = wz * 0.3 + sz;
     }
+    if (this.sprint && m.stamina && !m.stamina.botMay(p)) this.sprint = false; // N.7: bots obey the stamina meter (no free sprint)
     if (casting || this.settleUntil > m.time) { wx = 0; wz = 0; this.jump = false; this.sprint = false; } // stand still while casting (or about to)
     const l = Math.hypot(wx, wz);
     this.wish.x = l > 1 ? wx / l : wx;

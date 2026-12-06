@@ -26,7 +26,10 @@
 //                                             // (a grenade does not bounce either). Setting pr.stuck = true
 //                                             // freezes it until its fuse; the system may move pr.pos.
 //       onExplode(pr, at, owner) {},          // a projectile exploded at `at`; owner = soldier or null
-//       canSprint(ok, p) { return ok; },      // bots only (people sprint in their own client): false = walk
+//       canSprint(ok, p) { return ok; },      // bots only, called every tick for each living bot (N.7): false = jog instead of sprint
+//       moveCheck(ok, p, msg, dist, dt) { return ok; }, // a person's `s` movement report passed the teleport check (N.7):
+//                                             // msg = the raw report, dist = horizontal metres since the last accepted one, dt =
+//                                             // seconds between them. Return false to reject it (the client gets `correct`).
 //       onFinish(over) {},                    // the match ended; over = { winner, time, stats }
 //       onPetKilled(pet, killer, team) {},   // system-to-system (called by the pets system): a pet was killed; killer = an
 //                                             // enemy soldier or null, team = the killer's team or null
@@ -96,5 +99,6 @@ import professions from './professions.js';
 import pets from './pets.js';
 import melee from './melee.js';
 import camps from './camps.js';
+import stamina from './stamina.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, camps];
+export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, camps, stamina];

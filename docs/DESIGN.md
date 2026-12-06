@@ -552,7 +552,7 @@ Q toggles combat, right-button steering and left-button orbit.
 
 **Keyboard**
 - **W/S** forward/back; **A/D** turn (strafe while the right button is held); **Z/C** always strafe left/right.
-- **Space** jump; **Shift** toggles walk/run (run is the default); **Num Lock** autorun (any move key stops it).
+- **Space** jump; **Shift** sprints (hold, or toggle in the key options; N.7: a stamina meter limits it, see §16.1a); **Num Lock** autorun (any move key stops it).
 - **Tab / Shift+Tab** cycle nearest enemies; **Ctrl+Tab** nearest friendlies; **F1** self; **F2–F6** squad; **Esc**
   clears the target.
 - **Q** toggles auto-attack (also double-clicking the target).
@@ -564,8 +564,18 @@ Q toggles combat, right-button steering and left-button orbit.
   you face or target (it replaces F for pickup; programs move to the action bar).
 - **Home** resets the camera behind the character; zooming fully in with the wheel is first person.
 
+**Stamina and sprint (N.7, §16.1a).** Two gears only: the base jog (8.5 m/s, free) and the sprint (13 m/s, hold Shift). The
+sprint drains a stamina meter of 100 points at 20/s while you are moving; the meter refills at 12/s (20/s standing still)
+after a 1 s delay since the last sprint; a sprint cannot start below 15% and ends by itself at 0 (so it never stutters).
+Aegis drains 20% slower, Deadeye refills 50% faster standing still, Kestrel drains 15% slower (`stamina-data.js`). The match is
+authoritative: people report `sp: 1` in their movement message, the match steps the same pure function (`shared/game/stamina.js`)
+and limits the speed to the gear it honours; the client predicts with that function too. Bots obey the same meter (they
+start a sprint with at least 55% and drop to a jog under 12%). Pets and aliens have no meter. The moving-target DEF bonus
+follows the real speed (`COMBAT.moveDefFrom` 3.1 m/s, 0.9 DEF per m/s, at most 6): a jogger gets about 4.9 DEF, a sprinter the
+full 6, a soldier standing still none, so sprinting past a fight is slightly harder to hit but has no special rule.
+
 **Character motion feel:** turn rate on A/D about 180°/s; strafing and backpedalling slower than running forward;
-walk ~40% of run speed; smooth acceleration, readable run/walk/strafe/backpedal/jump animations with the upper body
+two gears (a free jog and a stamina-limited sprint, §16.1a); smooth acceleration, readable run/walk/strafe/backpedal/jump animations with the upper body
 facing the target in combat. The visual phase studies reference footage for timing and the camera's distance and
 height, without copying assets.
 
@@ -657,7 +667,7 @@ global cooldown 1 s to 1.5 s; melee a little more (Arc Blade 0.55 s to 1.6 s, Br
 settle). Soldier health x1.6 (Terran 160, Graven 225, Lumen 145 with 6 hp/s regeneration, Kestrel 135; Aegis +55 hp,
 Lifewright and Beastcaller +16), so a soldier-vs-soldier fight lasts about 2.4x longer; `COMBAT.pvpDamage` is unchanged.
 Aliens are not rescaled: soldiers hurt them 1.5x slower and they hurt soldiers 1.6x slower, so PvE slows by the same ~1.5x.
-Movement -12.5% for every race (walk 8 to 7 m/s, sprint 16 to 14, the server's sanity limit 18 to 16); the moving-DEF curve
+Movement -12.5% for every race (walk 8 to 7 m/s, sprint 16 to 14; N.7 later replaced these with a 8.5 m/s jog and a stamina-limited 13 m/s sprint, the server's sanity limit 18 to 16); the moving-DEF curve
 follows (`moveDefFrom` 3.1 m/s, `moveDefPer` 0.9) so the same share of top speed gives the same DEF. Cover matters more
 (`coverDef` 4 to 12). The Lifewright was out-healing any single attacker (Renewal alone 12 hp/s): Mending Touch 40-55 hp on a
 20 s cooldown, Renewal 4 hp / 1.5 s on a 24 s cooldown. The Nano Mender heals and repairs per attack as before (its slower

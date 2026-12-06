@@ -10,13 +10,20 @@ import {
 
 const TYPING = /^(INPUT|TEXTAREA|SELECT)$/;
 
-/** How the walk key (Shift) behaves: 'hold' (walk only while it is held, the default) or 'toggle'. Saved in the browser. */
-const WALK_MODE_KEY = 'starfall.walkMode';
-export function loadWalkMode() {
-  try { return globalThis.localStorage?.getItem(WALK_MODE_KEY) === 'toggle' ? 'toggle' : 'hold'; } catch { return 'hold'; }
+/**
+ * How the sprint key (Shift) behaves: 'hold' (sprint only while it is held, the default) or 'toggle' (each press switches the
+ * sprint on or off; it also drops when you stop or run out of stamina). Saved in the browser. N.7: Shift used to walk; the old
+ * `starfall.walkMode` setting is read as the fallback so a saved Toggle choice carries over.
+ */
+const SPRINT_MODE_KEY = 'starfall.sprintMode', LEGACY_MODE_KEY = 'starfall.walkMode';
+export function loadSprintMode() {
+  try {
+    const ls = globalThis.localStorage;
+    return (ls?.getItem(SPRINT_MODE_KEY) ?? ls?.getItem(LEGACY_MODE_KEY)) === 'toggle' ? 'toggle' : 'hold';
+  } catch { return 'hold'; }
 }
-export function saveWalkMode(mode) {
-  try { globalThis.localStorage?.setItem(WALK_MODE_KEY, mode === 'toggle' ? 'toggle' : 'hold'); } catch { /* private mode */ }
+export function saveSprintMode(mode) {
+  try { globalThis.localStorage?.setItem(SPRINT_MODE_KEY, mode === 'toggle' ? 'toggle' : 'hold'); } catch { /* private mode */ }
 }
 
 export class Controls {
@@ -31,10 +38,11 @@ export class Controls {
     this.locked = false;
     this.cursor = { x: innerWidth / 2, y: innerHeight / 2 };
     this.last = { x: 0, y: 0 };
-    this.walk = false;         // Shift walks (run is the default); held or toggled by `walkMode`
-    this.walkMode = loadWalkMode();
+    this.sprint = false;       // the sprint key (Shift) is held or toggled on (N.7); the stamina meter decides if it works
+    this.sprintMode = loadSprintMode();
     this.autorun = false;
-    this.walkArmed = false;
+    this.sprintArmed = false;
+    this.sprintMoved = false;  // toggle mode: the soldier has moved since the sprint was switched on
     // Pointer lock hides the cursor and gives raw mouse deltas; `localStorage starfall.nolock = true` turns it off (the cursor
     // is only hidden and its movement is read from its position), for remote desktops and automated tests.
     this.noLock = (() => { try { return JSON.parse(localStorage.getItem('starfall.nolock')) === true; } catch { return false; } })();
@@ -74,7 +82,7 @@ export class Controls {
   /** Let go of everything (chat opened, died, window lost focus): buttons, held keys, the locked cursor. */
   releaseAll() {
     this.keys.clear();
-    if (this.walkMode === 'hold') this.walk = false; // a held walk key is lost with the focus
+    if (this.sprintMode === 'hold') this.sprint = false; // a held sprint key is lost with the focus
     this.right = this.left = this.orbiting = false;
     this.down = null;
     this.rig && (this.rig.orbiting = false);
@@ -173,9 +181,9 @@ export class Controls {
       if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Tab') e.preventDefault();
       return;
     }
-    if (this.walkArmed && !matches(this.bindings, 'walk', e)) this.walkArmed = false;
+    if (this.sprintArmed && !matches(this.bindings, 'sprint', e)) this.sprintArmed = false;
     const cmd = commandFor(this.bindings, e);
-    if (cmd === 'walk') { if (this.walkMode === 'hold') this.walk = true; else this.walkArmed = true; }
+    if (cmd === 'sprint') { if (this.sprintMode === 'hold') this.sprint = true; else this.sprintArmed = true; }
     if (e.code === 'Space' && !g.soldier.alive) return; // the deploy key
     if (!cmd) return;
     const held = this.bindings[cmd] && /^(forward|back|turn|strafe|jump)/.test(cmd);
@@ -184,8 +192,8 @@ export class Controls {
 
   onKeyUp(e) {
     this.keys.delete(e.code);
-    if (this.walkMode === 'hold') { if (matches(this.bindings, 'walk', e)) this.walk = false; }
-    else if (this.walkArmed && matches(this.bindings, 'walk', e)) { this.walkArmed = false; if (this.active) this.walk = !this.walk; }
+    if (this.sprintMode === 'hold') { if (matches(this.bindings, 'sprint', e)) this.sprint = false; }
+    else if (this.sprintArmed && matches(this.bindings, 'sprint', e)) { this.sprintArmed = false; if (this.active) { this.sprint = !this.sprint; this.sprintMoved = false; } }
     if (isModifierCode(e.code)) { /* modifiers released: nothing to do */ }
   }
 
@@ -221,14 +229,15 @@ export class Controls {
   // ---------------------------------------------------------------- movement (called by the Soldier every frame)
 
   /**
-   * Turn in place (A/D without the right button) and work out the move: { wx, wz, run, jump, moving }. wish is
-   * scaled for walking, backpedalling and strafing; the caller passes `run` to the physics as "sprint".
+   * Turn in place (A/D without the right button) and work out the move: { wx, wz, sprint, jump, moving }. wish is scaled for
+   * backpedalling and strafing. `sprint` is only the wish to sprint (the key, unless gear forbids it): the stamina meter
+   * (client/src/systems/stamina.js, the same shared step the match runs) decides whether the body really sprints.
    */
-  setWalkMode(mode) { this.walkMode = mode === 'toggle' ? 'toggle' : 'hold'; this.walk = false; this.walkArmed = false; saveWalkMode(this.walkMode); }
+  setSprintMode(mode) { this.sprintMode = mode === 'toggle' ? 'toggle' : 'hold'; this.sprint = false; this.sprintArmed = false; saveSprintMode(this.sprintMode); }
 
   movement(dt, noSprint = false) {
     const s = this.g.soldier;
-    if (!this.active) { if (this.right || this.left) this.releaseAll(); return { wx: 0, wz: 0, run: true, jump: false, moving: false }; }
+    if (!this.active) { if (this.right || this.left) this.releaseAll(); return { wx: 0, wz: 0, sprint: false, jump: false, moving: false }; }
     const D = (c) => (this.down_(c) ? 1 : 0);
     let fwd = D('forward') - D('back');
     let strafe = D('strafeRight') - D('strafeLeft');
@@ -241,9 +250,9 @@ export class Controls {
     let wx = fx * f + rx * st, wz = fz * f + rz * st;
     const len = Math.hypot(wx, wz);
     if (len > 1) { wx /= len; wz /= len; }
-    const run = !noSprint; // physics: sprint speed is "run", plain speed is half of it (no-sprint gear caps running there)
-    const gait = this.walk ? (run ? C.walkScale : C.walkScale * 2) : 1;
-    wx *= gait; wz *= gait;
-    return { wx, wz, run, jump: this.down_('jump'), moving: len > 0 || turnKeys !== 0 };
+    if (this.sprintMode === 'toggle') { // a toggled sprint ends when you stop moving (not before you start)
+      if (len > 0) this.sprintMoved = true; else if (this.sprintMoved) { this.sprint = false; this.sprintMoved = false; }
+    }
+    return { wx, wz, sprint: this.sprint && !noSprint, jump: this.down_('jump'), moving: len > 0 || turnKeys !== 0 };
   }
 }
