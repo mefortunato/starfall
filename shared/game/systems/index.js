@@ -83,5 +83,6 @@ import aliens from './aliens.js';
 import perks from './perks.js';
 import personalPerks from './personal-perks.js';
 import outposts from './outposts.js';
+import services from './services.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, escalation, outposts];
+export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, escalation, outposts, services];

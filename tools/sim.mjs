@@ -108,6 +108,7 @@ const outpostLine = () => {
   return `  outposts: ${list.length} on the map | soldier kills within 25 m of one ${outpostFights.kills} of ${outpostFights.total} `
     + `(${outpostFights.total ? Math.round(100 * outpostFights.kills / outpostFights.total) : 0}%, ${Math.round(share * 100)}% of the ground) | by outpost ${fmt(outpostFights.per)}`;
 };
+const servicesLine = () => `  services: ${m.healTicks || 0} stronghold auto-heal soldier-ticks (soldiers regaining hp near their own stronghold)`;
 const actionsLine = () => {
   const used = {};
   for (const p of m.players.values()) for (const [id, n] of Object.entries(p.bot?.used ?? {})) used[id] = (used[id] || 0) + n;
@@ -144,6 +145,7 @@ console.log(modulesLine());
 console.log(alienLines());
 console.log(actionsLine());
 console.log(outpostLine());
+console.log(servicesLine());
 console.log(`perf: ${wall} ms wall, slowest tick ${slowest.toFixed(1)} ms, ticks over 30 ms: ${slow}`);
 if (!quiet) {
   console.log('messages to the spectator:', counts);

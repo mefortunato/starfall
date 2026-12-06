@@ -92,7 +92,7 @@ Keys button, and saved for your callsign):
   **action book (N)** and drag actions onto slots (or click one, then a slot); right-click a slot to clear it; layouts
   are saved per callsign and per primary weapon. Empty slots start filled with what you have. The target frame shows
   name, faction, health (coloured by threat), distance and whether the target is in range and sight; casts show a bar.
-- **Other keys:** **E** interacts (pick up loot, open crates; later the Vault and reviving) · **I** gear · **K**
+- **Other keys:** **E** interacts (pick up loot, open crates, open **Stronghold services** next to your own stronghold: a safe loadout and gear screen where you can't be hurt or attack; later the Vault and reviving) · **I** gear · **K**
   personal perks · **L** combat log (damage numbers also float over targets) · ` (backquote) scores · Enter chat
   (T team chat).
 
