@@ -2,7 +2,12 @@
 // Also used (smaller) as the gun in remote soldiers' hands.
 
 import * as THREE from 'three';
-import { TEAMS } from '../../shared/game/data.js';
+import { TEAMS, WEAPONS } from '../../shared/game/data.js';
+import { makeFlareTexture } from './vfx-materials.js';
+import { TEAM_FX, NEUTRAL_FX, FIRE } from './vfx-data.js';
+
+let flareTex = null;
+const MUZZLE_LIFE = 0.075;   // s the first-person flash lives; it ramps up over the first third (anticipation), then cools
 
 const cache = new Map();
 function m(color, opts = {}) {
@@ -157,23 +162,60 @@ export class ViewModel {
     this.switchT = 0;
     this.flash = new THREE.PointLight('#ffd27a', 0, 6);
     this.root.add(this.flash);
+    // Muzzle flash: a star sprite and a hot core at the barrel (additive, HDR so only the core blooms).
+    flareTex ||= makeFlareTexture();
+    const spriteMat = (hdr) => new THREE.SpriteMaterial({ map: flareTex, color: new THREE.Color(hdr, hdr, hdr), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false });
+    this.flare = new THREE.Sprite(spriteMat(1.5));
+    this.flareCore = new THREE.Sprite(spriteMat(1.9));
+    this.flare.renderOrder = this.flareCore.renderOrder = 999;
+    this.flare.visible = this.flareCore.visible = false;
+    this.flashT = 0;         // 1 -> 0 over MUZZLE_LIFE
+    this.flashSize = 0.4;
   }
 
   set(weapon) {
     if (weapon === this.weapon) return;
     this.weapon = weapon;
     if (this.current) {
+      this.flare.removeFromParent(); this.flareCore.removeFromParent();   // the sprites share a geometry: keep them out of the dispose
       this.root.remove(this.current);
       this.current.traverse((o) => o.geometry?.dispose());
     }
     this.current = weapon ? gunModel(weapon, this.team) : null;
-    if (this.current) this.root.add(this.current);
+    if (this.current) {
+      this.root.add(this.current);
+      this.flare.position.copy(this.current.userData.muzzle);
+      this.flareCore.position.copy(this.current.userData.muzzle);
+      this.current.add(this.flare, this.flareCore);
+    }
+    const tint = (TEAM_FX[this.team] || NEUTRAL_FX);
+    const c = new THREE.Color(WEAPONS[weapon]?.tracer || tint.core).lerp(new THREE.Color(tint.core), 0.5);
+    this.flare.material.color.copy(c).multiplyScalar(1.5);
+    this.flareCore.material.color.set(tint.hot).multiplyScalar(1.7);
+    this.flashSize = (FIRE[weapon] || FIRE.fallback).flash * 0.34;
     this.switchT = 0.25;
   }
 
   fire(strength = 1) {
     this.kick = Math.min(1.5, this.kick + strength);
-    this.flash.intensity = 6;
+    if (this.weapon === 'mender') return;   // a beam tool: no muzzle flash
+    this.flash.intensity = 2.5;      // a short warm light on the gun, low enough not to lift the ground
+    this.flashT = 1;
+  }
+
+  /** The muzzle star: grows from a small point for the first third of its life (the build-up), then shrinks and fades. */
+  updateFlash(dt) {
+    if (this.flashT > 0) this.flashT = Math.max(0, this.flashT - dt / MUZZLE_LIFE);
+    const on = this.flashT > 0 && !!this.current;
+    this.flare.visible = this.flareCore.visible = on;
+    if (!on) return;
+    const k = 1 - this.flashT, up = Math.min(1, k / 0.33), down = k < 0.33 ? 1 : 1 - (k - 0.33) / 0.67;
+    const size = this.flashSize * (0.35 + 0.65 * up) * (0.55 + 0.45 * down);
+    this.flare.scale.setScalar(size * 1.6);
+    this.flareCore.scale.setScalar(size * 0.7);
+    this.flare.material.opacity = down;
+    this.flareCore.material.opacity = Math.min(1, down * 1.2);
+    this.flare.material.rotation = k * 3;
   }
 
   /** A melee swing: the weapon sweeps across the view (alternating sides) and settles back. */
@@ -182,6 +224,7 @@ export class ViewModel {
     this.swingHeavy = heavy;
     this.swingDir = -this.swingDir;
     this.flash.intensity = 0;
+    this.flashT = 0;
   }
 
   /** World position of the muzzle (for tracers). */
@@ -196,6 +239,7 @@ export class ViewModel {
     this.swingT = Math.max(0, this.swingT - dt * (this.swingHeavy ? 2.6 : 4.2));
     this.switchT = Math.max(0, this.switchT - dt);
     this.flash.intensity = Math.max(0, this.flash.intensity - dt * 80);
+    this.updateFlash(dt);
     this.bob += dt * (speed > 0.5 ? 6 + speed * 0.5 : 1.5);
     const amp = speed > 0.5 ? Math.min(speed / 16, 1) * 0.018 : 0.003;
     if (this.current) {

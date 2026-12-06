@@ -40,8 +40,12 @@ const auraMaterial = () => new THREE.ShaderMaterial({
     void main() {
       float f = pow(1.0 - clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0), 2.2);
       float hex = 0.5 + 0.5 * sin(vP.y * 9.0 + uTime * 1.6) * sin(vP.x * 9.0 - uTime * 1.1) * sin(vP.z * 9.0 + uTime * 0.7);
-      float a = (0.07 + 0.75 * f) * (0.75 + 0.25 * hex) * uAlpha;
-      gl_FragColor = vec4(uColor * (0.6 + 0.9 * f), a);
+      // Polish (V.5): energy bands climbing the shell, and a bright contact rim where it meets the ground.
+      float band = smoothstep(0.82, 1.0, 0.5 + 0.5 * sin(vP.y * 7.0 - uTime * 2.2));
+      float gy = (vP.y + 0.5) * 7.0;
+      float rim = exp(-gy * gy);
+      float a = (0.07 + 0.75 * f + 0.16 * band * (0.3 + f) + 0.5 * rim) * (0.75 + 0.25 * hex) * uAlpha;
+      gl_FragColor = vec4(uColor * (0.6 + 0.9 * f + 0.5 * rim + 0.25 * band), clamp(a, 0.0, 1.0));
     }`,
 });
 
