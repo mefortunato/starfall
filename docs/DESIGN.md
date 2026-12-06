@@ -314,6 +314,12 @@ Aliens attack whichever team is nearest. They use the existing flow-field naviga
   stronger at the current threat level.
 - Nests drop loot: weak nests mostly Tier 1–2; flank nests Tier 2–3; the Hive Tyrant one guaranteed Tier 4 plus a
   Hunter catalyst for every player of the killing team.
+- **Roles (owner decisions 2026-12-06, DESIGN §17.12; planned, not built).** Nests are the **alien XP source**: nest kills
+  (Broodmother, pack members, regrown packs) give boosted team-wide alien XP for the commander's perk cards, and little or no
+  item loot. **Home nests** (weak) are an **early-game solo activity**; **flank nests** (medium) stay **hard to solo early but
+  technically possible** and become **easier to solo as the mid game arrives** (see the scaling rule in 17.12); the
+  **centre lair stays a team activity**. Home and flank nests behave the same way for Lure (17.11): flank nests are harder and
+  pay better (more alien XP and the better loot tiers) because of their pack, not because of different rules.
 
 ### 7.3 Alien XP and perks
 
@@ -736,12 +742,51 @@ ring" step but not the fight.** The camp stays hard through its reflect boss, th
   camp is a one-soldier role for bots too. The sim reports lures, pulled-and-killed mobs, add-pulls and bot deaths per camp.
 - **Presentation:** a short tether or pulse from the caster to the mob, a snarl ping on the mob, a cooldown on the bar and a
   refusal message ("only camp creatures can be lured"); look-only, in the VFX system.
-- **Later (not in this package):** extend Lure to nest guard packs once their call-for-help is gated; a niche race x
-  profession perk (N.8) such as a faster Lure for a hunter pairing.
+- **Nests (owner decision 2026-12-06):** Lure also works on nest pack members (Skitters, Spitters, Carapaces; not the
+  Broodmother, which cannot move, and not the centre lair's Tyrant or its pack), with the **same rules for home and flank
+  nests**; the difference between them stays in their packs and rewards (17.12). It needs the call-for-help change below.
+- **Later (not in this package):** a niche race x profession perk (N.8) such as a faster Lure for a hunter pairing.
 - **Files and tests:** numbers in `shared/game/camps-data.js` (`lure`), logic in `systems/camps.js` (+ the alien brain for
   the forced target), action row in `actions-data.js`, client half in `client/src/systems/camps.js`, VFX in `vfx-data.js`;
   `tests/camp-lure.test.js` (only camp mobs, no effect on the other team or boss, cooldown, neighbours stay asleep, the boss
   is not provoked by a far fight, caster death resets the mob) and the sim numbers above. Opus (bots).
+
+### 17.12 Nests and camps as one-soldier jobs; Team Locker (owner decisions 2026-12-06; plan, not built)
+
+**Division of labour.** Nests give **alien XP** (boosted; the commander spends it on perk cards); camps give **gear and items**
+and **no alien XP**; the **centre lair is a team activity**. Each of the others can be a one-soldier role, so the team assigns
+one soldier (or bot) to camps, one to nests, while the rest fight, defend or build.
+
+**Nest call-for-help (gated, not removed).** Today pack members aggro at 34-46 m and call each other, so waking one wakes the
+pack. New rule (numbers in `nests.js` / `aliens-data.js`): a pack member that is hit or lured calls only pack members within
+`callRadius` of the **fight position** (the pulled mob), after a short `callDelay`. Same radius for home and flank nests at
+first (12 m), tunable per kind in data; the Broodmother wakes only when the nest is entered or when damaged, and its Skitter
+spawning is unchanged. Pulling a mob away and fighting it far from the nest therefore works like at a camp; fighting at the
+nest still brings the pack.
+
+**Solo-ability by phase (the scaling rule).** Home nests: solo-able with starter gear in the early game (target: a lone
+starter soldier with Lure clears a threat-1 home nest in at least 60% of seeded sim runs). Flank nests: technically possible
+but hard early (target: 10-25% at threat 1-2 with starter gear), rising to at least 60% by mid game with a tier 2-3 loadout and
+some personal level. The mid-game ease comes from the player's gear and level, not from weaker packs: pack growth (already per
+threat level) must not outrun it. All of it is measured with the AI sim and tuned in data. The centre lair is never targeted by
+a solo party (bots and humans are warned; the Tyrant and its pack stay unchanged).
+
+**Rewards.** Nests: alien XP per kill raised (`axpMul` per kind: flank above home); item loot cut to a token share; flank nests
+keep the better item tiers they were designed with (Tier 2-3, more at higher threat), home nests mostly Tier 1-2, so a flank
+nest is worth the risk. Camps: alien XP 0; item loot as built (17.5). Check as part of this package that the kind-specific
+nest loot tiers exist in code; if home/flank nests only use the generic kill drop today, add the per-kind tables.
+
+**Team Locker (sharing gear).** A stronghold service: any soldier can **send an item to the locker** from the inventory at
+the stronghold (or from the field with a short channel, optional later), and any teammate can **take items from it in the
+loadout window**; bots do the same (the bot services already shop at the stronghold). The commander sees the locker, can
+**reserve** an item for a named soldier or a profession, and can set the rule: anyone / reserved only. Taking an item makes it
+an ordinary item of that soldier (lost on death as normal inventory rules say). The locker has a cap (data) and an overflow
+rule (oldest unreserved item expires). Server-authoritative; messages `lockerput`, `lockertake`, `lockerstate` (registered in the
+ARCHITECTURE table); a short design check against the current inventory and Vault rules (`inventory-data.js`) comes first.
+Bots: the AI commander assigns reservations by role; bots with the camp role send gear they cannot use to the locker.
+
+**Orders (N.10 link).** "Clear camp" and "clear nest" are commands in the N.10 set; the AI commander uses them to assign its
+one camp soldier and one nest soldier.
 
 ## 15. Open for later
 
@@ -919,6 +964,11 @@ placed out in the open land.
 - **Implementation sketch:** `shared/game/camps-data.js` (sizes, mob mix, loot tables, aggro and leash numbers, respawn
   delay), `shared/game/systems/camps.js` (placement from the map seed, spawn through the aliens system, link mob kills
   to loot), a client half for markers on the minimap, and tests in `tests/camps.test.js`.
+
+**Roles of camps and nests (owner decisions 2026-12-06; planned, see 17.11-17.12).** Camps are the **gear and item source**
+and are meant to be cleared by one soldier (Lure, 17.11). **Camp kills give no alien XP** (the camps system cancels the team
+alien XP of mob and boss kills; data flag `axp: 0`). Loot found at camps can be **shared through the Team Locker** (17.12).
+Nests are the alien XP source (7.2), so the two jobs give different rewards and the team can assign one soldier to each.
 
 **As built (N.5, `wp/N.5-camps`).** Numbers are in `shared/game/camps-data.js`; the system is `systems/camps.js`.
 - 6 to 10 camps by arena size (8 at the 520 m arena): mirrored pairs from the seed, the first two pairs 32-42 m from an
