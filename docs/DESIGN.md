@@ -1009,8 +1009,7 @@ balance test requires every flagged pair to measure clearly below Terran in the 
 - **Price:** fairly expensive in the loadout window so it is not a routine early-game buy: about 180 flux (grenade 40,
   carbine 60, rail 160, launcher 200 for reference) and it needs the Nano Lab tier, so it appears around the mid-game.
   Bots and the AI commander budget treat it as a luxury (bots buy it only with spare budget).
-- **One unique exception (owner): a race x profession combination may use it in combat** (read "in combination" as "in
-  combat"; confirm). Proposed: **Lumen Herald** ("Beacon": the recall may be started in combat and is not cancelled by
+- **One unique exception (owner): a race x profession combination may use it in combat** ("in combination" confirmed by the owner to mean "in combat"). Owner confirmed: **Lumen Herald** ("Beacon": the recall may be started in combat and is not cancelled by
   damage below a threshold, but the channel is 9 s instead of 6 s, and it takes the Herald's allies within 10 m with it
   only if they ask: no). It lives as a flag in the N.8 synergy table (`tricks.recallInCombat`), so it is one more niche
   synergy shown in numbers in the picker; exactly one entry may carry it (a test enforces it).

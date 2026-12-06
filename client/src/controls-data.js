@@ -28,7 +28,6 @@ export const CONTROLS = {
   minDist: 0.6,
   // Targeting and HUD
   tabCone: -1,           // cos of the widest angle from the facing direction Tab considers (-1 = all around: an enemy behind you can be tabbed to; line of sight still applies, see targeting.cycle)
-  tabFront: 0,           // cos of the angle that counts as "in front" for Tab order (0 = the half plane ahead); the rest are ranked after
   maxPlates: 12,         // name plates drawn at once
   plateRange: 70,        // m: hostile name plates show this close
   gcd: 1.0,              // s: global cooldown length shown on the bar when the server does not say

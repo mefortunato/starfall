@@ -86,7 +86,7 @@ Keys button, and saved for your callsign):
 - **Move:** W/S forward and back (back is slower) · **A/D turn in place** · **Z/C strafe** · Space jump · **Shift**
   sprints while held (two gears: a free jog, and a faster sprint that drains the **stamina bar** under your health bar; it
   refills after a second of not sprinting, and a sprint cannot start below 15%; the key-bindings screen has a Hold/Toggle setting) · **Num Lock** autorun (any move key stops it) · **Home** resets the camera.
-- **Target:** **Tab** / Shift+Tab nearest enemies in line of sight, in front of you first, then behind · Ctrl+Tab (or ] and [) friendlies · **F1** yourself ·
+- **Target:** **Tab** / Shift+Tab nearest enemies in line of sight, closest first, in front or behind · Ctrl+Tab (or ] and [) friendlies · **F1** yourself ·
   **F2-F6** your nearest teammates · **Esc** (or Backspace) clears.
 - **Fight:** **Q** toggles auto-attack (your weapon attacks the target by itself while it is in range and sight; hits
   are rolls, so movement, cover and size matter). Two options (key-binding screen, or action-bar buttons from the action
