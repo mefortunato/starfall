@@ -51,7 +51,7 @@ export default function aliens(game) {
 
   // ---------------------------------------------------------------- aliens
 
-  function make(id, type, x, y, z, yaw = 0, hp01 = 1) {
+  function make(id, type, x, y, z, yaw = 0, hp01 = 1, dormant = 0) {
     const key = idNum(id);
     if (!Number.isFinite(key)) return null;
     let e = ents.get(key);
@@ -65,7 +65,7 @@ export default function aliens(game) {
     e = {
       key, name, model, group: model.root, sc, hp: hp01, anim: 0, phase: Math.random() * 6, speed: 0, mv: 0,
       atk: 0, atkDur: 0.3, hurt: 0, seed: key * 1.7, bar: null, lastSeen: performance.now(),
-      buf: [{ t: performance.now(), x, y, z, yaw, anim: 0 }], x, y, z, yaw, shown: true,
+      buf: [{ t: performance.now(), x, y, z, yaw, anim: 0 }], x, y, z, yaw, shown: true, dormant: !!dormant,
     };
     ents.set(key, e);
     model.root.position.set(x, y, z);
@@ -432,7 +432,7 @@ export default function aliens(game) {
       const out = [];
       for (const e of ents.values()) {
         const d = ALIENS[e.name];
-        if (e.shown !== false && d) out.push({ id: `a${e.key}`, name: d.name, x: e.x, y: e.y, z: e.z, radius: d.radius, height: d.height, hp: e.hp });
+        if (e.shown !== false && !e.dormant && d) out.push({ id: `a${e.key}`, name: d.name, x: e.x, y: e.y, z: e.z, radius: d.radius, height: d.height, hp: e.hp });
       }
       return out;
     },
@@ -441,7 +441,7 @@ export default function aliens(game) {
       if (!data) return;
       if (data.types?.length) types = data.types;
       for (const n of data.nests || []) setNest(n);
-      for (const [id, type, x, y, z, yaw, hp01] of data.aliens || []) make(id, type, x, y, z, yaw, hp01);
+      for (const [id, type, x, y, z, yaw, hp01, dormant] of data.aliens || []) make(id, type, x, y, z, yaw, hp01, dormant);
     },
 
     onSnap(data) {
@@ -465,6 +465,7 @@ export default function aliens(game) {
         }
       },
       aliendel(msg) { const e = ents.get(idNum(msg.id)); if (e) kill(e); },
+      alienwake(msg) { const e = ents.get(idNum(msg.id)); if (e) e.dormant = false; },
       alienhit(msg) { const e = ents.get(idNum(msg.id)); if (e) hit(e, msg.hp01); },
       nest(msg) { nestEvent(msg); },
       alienatk(msg) { attack(msg); },

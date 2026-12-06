@@ -358,7 +358,7 @@ export default function aliens(match) {
       if (!byId.size && !nestState.size) return undefined;
       return {
         types: ALIEN_TYPES,
-        aliens: list().map((a) => [a.id, a.typeIndex, r1(a.pos.x), r1(a.pos.y), r1(a.pos.z), r2(a.yaw), r2(a.hp / a.maxHp)]),
+        aliens: list().map((a) => [a.id, a.typeIndex, r1(a.pos.x), r1(a.pos.y), r1(a.pos.z), r2(a.yaw), r2(a.hp / a.maxHp), a.dormant ? 1 : 0]),
         nests: [...nestState.values()].map((n) => ({ id: n.id, x: n.x, z: n.z, kind: n.kind, alive: n.alive })),
       };
     },

@@ -151,7 +151,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | actions (C.2) | action `{ id, target?, at? [x, z] }`, cancel | actions `{ list: [{ id, readyAt, n? }], gcd }` (on change), cast `{ id, until }` / `{ id, until: null, why }`, act `{ a, id, v?, at? }`; errors as `err` with `id`, `code`. The old `program` / `utility` messages stay one release as aliases (no global cooldown) |
 | pperks (C.3) | pperk | pperks |
 | loot (P1.6) | — | none (uses note); exposes `match.loot` for the AI |
-| aliens (P2) | — | snap.sys.aliens `{ a: [[idNum,x,y,z,yaw,anim]…] }`; alienadd, aliendel, alienhit, alienatk, nest |
+| aliens (P2) | — | snap.sys.aliens `{ a: [[idNum,x,y,z,yaw,anim]…] }`; alienadd, aliendel, alienhit, alienatk, alienwake `{ id }` (the Tyrant woke; welcome rows carry a trailing dormant flag), nest |
 | perks (P2.4) | perk | perks (offer or picked), xp |
 | escalation (P2.5) | — | threat |
 | fields (P3) | — | field |

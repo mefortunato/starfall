@@ -49,6 +49,10 @@ test('dormant below threat 4: stays put, ignores soldiers, cannot be hurt or tar
   m.damageEntity(ty, 500, players[0]);
   assert.equal(ty.hp, hp);
   assert.ok(!got.some((g) => g.t === 'alert'));
+  // the client must be told it is asleep (welcome row's trailing flag) so it never offers it as a target
+  const row = m.welcome(players[0]).sys.aliens.aliens.find((r) => r[0] === ty.id);
+  assert.ok(row, 'the Tyrant is in the welcome list');
+  assert.equal(row[7], 1);
 });
 
 test('wakes at threat 4 with an alert, hp scaled by threat, then goes for the nearest soldier', () => {
@@ -59,6 +63,7 @@ test('wakes at threat 4 with an alert, hp scaled by threat, then goes for the ne
   run(m, 0.2);
   assert.ok(!ty.dormant && ty.targetable);
   assert.ok(got.some((g) => g.t === 'alert' && g.m === TYRANT.wakeMsg));
+  assert.ok(got.some((g) => g.t === 'alienwake' && g.id === ty.id));
   assert.equal(ty.maxHp, ALIENS.tyrant.hp * (1 + TYRANT.threatScale * 3));
   const d0 = Math.hypot(players[0].pos.x - ty.pos.x, players[0].pos.z - ty.pos.z);
   run(m, 2);
