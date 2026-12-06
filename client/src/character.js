@@ -327,7 +327,9 @@ function hairCap(parent, y, head, m, { line = 0.62, thick = 0.004 } = {}) {
 // ------------------------------------------------------------------ Race builders
 // Each builder receives { body, accent, glow } and returns
 // { hips, upper, legs:[L,R], arms:[L,R], gait, scale, update?(state) }.
-// Side convention: side = -1 builds the left limb, +1 the right.
+// Limb order: index 0 is the character's left limb at +x (the model faces +z), index 1 the right at -x, as in the glTF
+// models and as locomotion.js expects (leg 0 = left); SIDES gives the x sign of each index.
+const SIDES = [1, -1];
 
 /** A small status LED in the player's colour. */
 const led = (parent, glow, x, y, z, s = 0.008) => add(parent, ellipsoid(s, s, s * 0.6, 8, 6), glow, x, y, z);
@@ -362,7 +364,7 @@ function buildTerran({ body, accent, glow }) {
   add(hips, cyl(0.163, 0.165, 0.045).scale(1, 1, 0.72), leather, 0, 0.06, 0);      // belt
   add(hips, rbox(0.04, 0.03, 0.015, 0.005), suitDark, 0, 0.06, 0.12);
   for (const side of [-1, 1]) add(hips, rbox(0.06, 0.07, 0.05, 0.012), suitDark, side * 0.13, 0.04, 0.06, 0, side * 0.6, 0);
-  const legs = [-1, 1].map((side) => chain(hips, side * 0.095, 0, 0, legSegs));
+  const legs = SIDES.map((side) => chain(hips, side * 0.095, 0, 0, legSegs));
 
   const upper = group(body, 0, hipY + 0.05, 0);
   add(upper, lathe([[0.15, 0], [0.138, 0.1], [0.148, 0.2], [0.172, 0.3], [0.186, 0.38], [0.18, 0.44], [0.155, 0.49], [0.1, 0.525], [0.06, 0.545], [0, 0.55]], 0.62), suit);
@@ -401,7 +403,7 @@ function buildTerran({ body, accent, glow }) {
     } },
     { len: 0, rest: 0, build: (j) => hand(j, side, leather) },
   ];
-  const arms = [-1, 1].map((side) => arm(upper, side, 0.195, 0.43, 0, 0.09, armSegs(side)));
+  const arms = SIDES.map((side) => arm(upper, side, 0.195, 0.43, 0, 0.09, armSegs(side)));
 
   return { hips, upper, legs, arms, scale: 1.05, gait: { ...DEFAULT_GAIT } };
 }
@@ -436,7 +438,7 @@ function buildGraven({ body, accent, glow }) {
   add(hips, cyl(0.27, 0.28, 0.08).scale(1, 1, 0.74), leather, 0, 0.08, 0);          // heavy belt
   add(hips, rbox(0.1, 0.07, 0.02, 0.008), steel, 0, 0.08, 0.205);
   for (const side of [-1, 1]) add(hips, rbox(0.16, 0.2, 0.025, 0.01), steel, side * 0.24, -0.04, 0.05, 0, side * 1.2, side * 0.2);
-  const legs = [-1, 1].map((side) => chain(hips, side * 0.17, -0.03, 0, legSegs));
+  const legs = SIDES.map((side) => chain(hips, side * 0.17, -0.03, 0, legSegs));
 
   // Hunched, massive upper body: a canvas vest under an exo-frame, bare muscled arms.
   const upper = group(body, 0, hipY + 0.08, 0);
@@ -474,7 +476,7 @@ function buildGraven({ body, accent, glow }) {
     } },
     { len: 0, rest: 0.1, build: (j) => hand(j, side, skin, { size: 1.6, thick: 0.013, len: 0.07, curl: 0.6 }) },
   ];
-  const arms = [-1, 1].map((side) => arm(upper, side, 0.42, 0.52, 0, 0.22, armSegs(side)));
+  const arms = SIDES.map((side) => arm(upper, side, 0.42, 0.52, 0, 0.22, armSegs(side)));
   upper.rotation.x = 0.3;
 
   return {
@@ -510,7 +512,7 @@ function buildLumen({ body, accent, glow }) {
   add(hips, lathe([[0.3, -0.64], [0.26, -0.42], [0.2, -0.16], [0.16, 0.03], [0.15, 0.08]], 0.82, 32,
     { start: Math.PI * 1.04, length: Math.PI * 1.92 }), coat);
   add(hips, cyl(0.155, 0.16, 0.04).scale(1, 1, 0.82), trim, 0, 0.06, 0);           // belt
-  const legs = [-1, 1].map((side) => chain(hips, side * 0.08, 0, 0, legSegs));
+  const legs = SIDES.map((side) => chain(hips, side * 0.08, 0, 0, legSegs));
 
   const upper = group(body, 0, hipY + 0.05, 0);
   add(upper, lathe([[0.135, 0], [0.122, 0.1], [0.13, 0.24], [0.148, 0.36], [0.148, 0.42], [0.128, 0.47], [0.085, 0.51], [0.05, 0.53], [0, 0.535]], 0.62), coat);
@@ -540,7 +542,7 @@ function buildLumen({ body, accent, glow }) {
     } },
     { len: 0, rest: 0.1, build: (j) => hand(j, side, skin, { size: 1.05, len: 0.095, thick: 0.008, curl: 0.25 }) },
   ];
-  const arms = [-1, 1].map((side) => arm(upper, side, 0.16, 0.45, 0, 0.08, armSegs(side)));
+  const arms = SIDES.map((side) => arm(upper, side, 0.16, 0.45, 0, 0.08, armSegs(side)));
 
   return {
     hips, upper, legs, arms, scale: 1,
@@ -578,7 +580,7 @@ function buildKestrel({ body, accent, glow }) {
   add(hips, ellipsoid(0.13, 0.085, 0.1), suit, 0, 0.02, 0);
   add(hips, cyl(0.13, 0.133, 0.035).scale(1, 1, 0.78), dark, 0, 0.06, 0);           // belt
   add(hips, rbox(0.07, 0.06, 0.04, 0.012), dark, 0.1, 0.02, -0.06, 0, -0.6, 0);     // hip pouch
-  const legs = [-1, 1].map((side) => chain(hips, side * 0.095, 0, 0, legSegs));
+  const legs = SIDES.map((side) => chain(hips, side * 0.095, 0, 0, legSegs));
 
   const upper = group(body, 0, hipY + 0.05, 0);
   add(upper, lathe([[0.12, 0], [0.108, 0.12], [0.125, 0.25], [0.145, 0.35], [0.142, 0.41], [0.12, 0.45], [0.08, 0.48], [0.05, 0.5], [0, 0.505]], 0.62), suit);
@@ -612,7 +614,7 @@ function buildKestrel({ body, accent, glow }) {
     } },
     { len: 0, rest: 0.1, build: (j) => hand(j, side, dark, { len: 0.07, thick: 0.009, curl: 0.4 }) },
   ];
-  const arms = [-1, 1].map((side) => arm(upper, side, 0.15, 0.41, 0, 0.08, armSegs(side)));
+  const arms = SIDES.map((side) => arm(upper, side, 0.15, 0.41, 0, 0.08, armSegs(side)));
   upper.rotation.x = 0.12;
 
   return {
