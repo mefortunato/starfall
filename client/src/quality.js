@@ -44,6 +44,8 @@ export const PRESETS = Object.freeze({
     // ---- render budget (V.2a): what is drawn, how detailed and how far
     propRadius: 2,           // chunks around the camera that scatter crystals, spires and obelisks
     structureLodDist: 80,    // m: structures farther than this draw as one merged vertex-coloured mesh
+    trimDetail: 0.4,         // V.2e: structure trim and wear shader: 0 off, below 0.5 seams/dirt/edges only, 1 adds tone, patches, rust streaks
+    kitDetail: 0,            // V.2e: 0 builds structures without small greeble parts and faction decals, 1 builds the full kit
     charLodDist: [10, 24],   // m: soldier model tier 0 -> 1 -> 2 (full, clustered, silhouette)
     charLodMin: 1,           // best tier a soldier may use (1 = never the full 40k-triangle mesh)
     charLodRes: [0, 72, 26], // vertex-clustering grid along the model's longest axis per tier (0 = original)
@@ -81,6 +83,8 @@ export const PRESETS = Object.freeze({
     particles: 0.7,
     propRadius: 4,
     structureLodDist: 140,
+    trimDetail: 0.75,
+    kitDetail: 1,
     charLodDist: [14, 34],
     charLodMin: 0,
     charLodRes: [0, 90, 30],
@@ -118,6 +122,8 @@ export const PRESETS = Object.freeze({
     particles: 1,
     propRadius: 8,
     structureLodDist: 220,
+    trimDetail: 1,
+    kitDetail: 1,
     charLodDist: [20, 46],
     charLodMin: 0,
     charLodRes: [0, 110, 36],

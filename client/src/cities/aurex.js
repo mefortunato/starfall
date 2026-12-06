@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../../shared/terrain.js';
 import { Builder, mat, glowMat, canvasTexture } from './kit.js';
+import { applyTrim } from '../structure-trim.js';
 
 export const M = {
   white: mat('#e9edf3', { roughness: 0.45, metalness: 0.05 }),
@@ -23,6 +24,9 @@ export const M = {
   blink: glowMat('#ff3b3b', 3),
   water: new THREE.MeshStandardMaterial({ color: '#4fd6ff', emissive: '#0a5a7a', transparent: true, opacity: 0.75, roughness: 0.05, metalness: 0.3 }),
 };
+// Procedural trim and wear (V.2e-a): panel seams, base dirt and edge highlights on the hull materials.
+applyTrim([M.white, M.panel], 'aurexHull');
+applyTrim([M.steel, M.dark, M.gold], 'aurexMetal');
 const CYAN = '#7fefff', GOLD = '#ffd77a', WARM = '#fff2d6';
 
 function holoMaterial(color, opacity = 0.55) {
