@@ -695,6 +695,16 @@ help a stand-up fight. The 1v2 script loses with the Arc Blade (it cannot use co
 and draws a lot as an Aegis or Lifewright (naive Lifewright bots back off out of their range band and then cannot fire while
 moving: a bot behaviour for N.2b kiting).
 
+### 16.8 Aim target and fighting target (owner note 2026-12-06; decided, not built; supersedes the Q and persist/auto rules in 16.2 and 17.3)
+
+Two target slots. **Aim target:** what Tab, clicks and the target frame select; abilities act on it (falling back to the fighting target); never attacked automatically. **Fighting target:** who you are engaged with; only auto-attack and the face assist use it; Tab does not change it. With no manual aim, the aim follows the fighting target; Tab (or a click) breaks the link, and the manual aim **stays until cleared** (its target dies or becomes invalid, or a click on empty ground), with no timeout.
+
+**Q is the only combat key:** not in combat and an aim is set: engage it; not in combat, no aim: engage the closest valid enemy (Tab's closest-first and line-of-sight rules); in combat and the aim differs from the fighting target: switch the fighting target to the aim and stay in combat; in combat and the aim is the fighting target or empty: leave combat. Double-clicking a target engages it (replaces "double-click toggles auto-attack"). Engaging an out-of-range target is allowed; attacks pause until in range and line of sight.
+
+**Persistent auto-attack is removed** (Tab no longer drops combat). **Auto-target closest becomes the one setting "Chain combat":** when the fighting target dies or becomes invalid, the closest valid enemy (the 17.3 priority list) is engaged and combat continues; off ends combat at the kill. Migration: either old option on means chain on. The permanent HUD buttons become two: Combat (Idle or the fighting target's name; key Q) and Chain (key U); the J default is removed.
+
+Display: fighting target red ring plus an "Engaged" chip; aim target white brackets; both on one target when they coincide; the target frame shows the aim with the fighting target as a chip beneath when they differ. The face assist turns toward the fighting target (and still yields to right-mouse look). "In combat" for the Recall Beacon (N.9) means a fighting target is set or the player was damaged within a few seconds. Bots use only the fighting target and the chain flag. Protocol: a combat intent message (on/off, target id) registered in the ARCHITECTURE table; the server keeps `p.engaged`.
+
 ## 15. Open for later
 
 - Trading between players
