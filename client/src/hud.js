@@ -253,11 +253,15 @@ export class Hud {
     for (const id of [null, ...PRIMARIES]) {
       const w = id ? WEAPONS[id] : null;
       const unlocked = !id || weaponUnlocked(id, tech);
-      const b = el('button', `item ${l.primary === id ? 'on' : ''} ${unlocked ? '' : 'locked'}`);
+      const picked = l.primary === id || (!id && l.primary && !weaponUnlocked(l.primary, tech));
+      const b = el('button', `item ${picked && unlocked ? 'on' : ''} ${unlocked ? '' : 'locked'}`);
       b.append(el('b', null, w ? w.name : 'Sidearm only'), el('span', null, w ? `¤ ${w.cost}` : 'free'));
       if (!unlocked) b.append(el('small', null, `Needs ${w.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ')}`));
       else b.append(el('small', null, w ? weaponBlurb(id) : 'Pulse Pistol'));
-      b.onclick = () => set({ primary: id });
+      b.onclick = () => {
+        if (!unlocked) { this.toast(`${w.name} isn't unlocked yet: your team needs ${w.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ')}`, 'info', 2500); return; }
+        set({ primary: id });
+      };
       grid.append(b);
     }
     body.append(grid);
@@ -266,10 +270,13 @@ export class Hud {
     for (const [key2, wid] of [['mender', 'mender'], ['grenades', 'grenade']]) {
       const w = WEAPONS[wid];
       const unlocked = weaponUnlocked(wid, tech);
-      const b = el('button', `item ${l[key2] ? 'on' : ''} ${unlocked ? '' : 'locked'}`);
+      const b = el('button', `item ${l[key2] && unlocked ? 'on' : ''} ${unlocked ? '' : 'locked'}`);
       b.append(el('b', null, w.name), el('span', null, `¤ ${w.cost}`));
       b.append(el('small', null, unlocked ? weaponBlurb(wid) : `Needs ${w.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ')}`));
-      b.onclick = () => set({ [key2]: !l[key2] });
+      b.onclick = () => {
+        if (!unlocked) { this.toast(`${w.name} isn't unlocked yet: your team needs ${w.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ')}`, 'info', 2500); return; }
+        set({ [key2]: !l[key2] });
+      };
       extras.append(b);
     }
     body.append(extras);
@@ -279,6 +286,9 @@ export class Hud {
     });
     const sum = el('p', `cost ${cost > g.credits ? 'short' : ''}`, `Loadout ¤ ${cost} · you have ¤ ${g.credits}${cost > g.credits ? ' — extras you can\'t afford are left behind' : ''}`);
     body.append(sum);
+    if (l.primary && !weaponUnlocked(l.primary, tech)) {
+      body.append(el('p', 'cost short', `${WEAPONS[l.primary].name} isn't unlocked yet, so you'll deploy with the sidearm. Pick another weapon, or ask your commander to build what it needs.`));
+    }
 
     body.append(el('h3', null, 'Deploy at'));
     const sp = el('div', 'spawns');
