@@ -552,7 +552,8 @@ Q toggles combat, right-button steering and left-button orbit.
 - **While right mouse is held, A/D strafe** (instead of turning), and W/S move along the camera's facing.
 - **Hold left mouse button: orbit the camera** around the character without turning them (look around, then let go).
 - **Both buttons held: run forward** in the camera's direction (steer with the mouse).
-- **Left click** on a character, alien or building: target it. Clicking empty ground keeps the current target.
+- **Left click** on a character, alien or building: aim at it; double-click: engage it; clicking empty ground clears the
+  aim (§16.8).
 - **Mouse wheel:** zoom from first person (fully in) to a far third-person view; the camera pulls in when a wall is
   behind the character so it never clips.
 
@@ -560,8 +561,8 @@ Q toggles combat, right-button steering and left-button orbit.
 - **W/S** forward/back; **A/D** turn (strafe while the right button is held); **Z/C** always strafe left/right.
 - **Space** jump; **Shift** sprints (hold, or toggle in the key options; N.7: a stamina meter limits it, see §16.1a); **Y** autorun (any move key stops it).
 - **Tab / Shift+Tab** cycle nearest enemies; **Ctrl+Tab** nearest friendlies; **F1** self; **F2–F6** squad; **Esc**
-  clears the target.
-- **Q** toggles auto-attack (also double-clicking the target).
+  clears the aim. These set the aim, never the fighting target (§16.8).
+- **Q** engages, switches or leaves combat (§16.8; also double-clicking a target engages it); **U** toggles chain combat.
 - **Action keys: 1–9 plus R, F, V, B and G.** Each is a slot you fill with any action (weapon special, program,
   utility, perk action, gear-granted action, reload, grenade, ...) or a usable item, by dragging it onto the slot or
   from the action list; the bar shows the bound key on each slot. Every binding is remappable in a key-binding
@@ -594,8 +595,9 @@ height, without copying assets.
 
 ### 16.2 Auto-attack
 
-- **Q** (or double-clicking a target) toggles auto-attack. While on, your held weapon attacks every *attack interval*
-  if the target is in range and line of sight; it pauses (without turning off) when either fails.
+- **Q** (or double-clicking a target) engages it as your fighting target (§16.8 has the full Q table; the old toggle and
+  the persist / auto-target options of §17.3 are replaced). While engaged, your held weapon attacks the fighting target
+  every *attack interval* if it is in range and line of sight; it pauses (without leaving combat) when either fails.
 - Moving is allowed. Facing doesn't matter for ranged weapons; it does for the few melee-range actions.
 - Weapons keep their roles and tech gates (Armory, Nanotech Lab, Siege Foundry). Each weapon has: attack interval,
   damage range (min–max), range, base attack rating (AR), structure multiplier, ammo and reload (reload is downtime
@@ -701,7 +703,7 @@ help a stand-up fight. The 1v2 script loses with the Arc Blade (it cannot use co
 and draws a lot as an Aegis or Lifewright (naive Lifewright bots back off out of their range band and then cannot fire while
 moving: a bot behaviour for N.2b kiting).
 
-### 16.8 Aim target and fighting target (owner note 2026-12-06; decided, not built; supersedes the Q and persist/auto rules in 16.2 and 17.3)
+### 16.8 Aim target and fighting target (owner note 2026-12-06; built in C.2; supersedes the Q and persist/auto rules in 16.2 and 17.3)
 
 Two target slots. **Aim target:** what Tab, clicks and the target frame select; abilities act on it (falling back to the fighting target); never attacked automatically. **Fighting target:** who you are engaged with; only auto-attack and the face assist use it; Tab does not change it. With no manual aim, the aim follows the fighting target; Tab (or a click) breaks the link, and the manual aim **stays until cleared** (its target dies or becomes invalid, or a click on empty ground), with no timeout.
 
@@ -710,6 +712,8 @@ Two target slots. **Aim target:** what Tab, clicks and the target frame select; 
 **Persistent auto-attack is removed** (Tab no longer drops combat). **Auto-target closest becomes the one setting "Chain combat":** when the fighting target dies or becomes invalid, the closest valid enemy (the 17.3 priority list) is engaged and combat continues; off ends combat at the kill. Migration: either old option on means chain on. The permanent HUD buttons become two: Combat (Idle or the fighting target's name; key Q) and Chain (key U); the J default is removed.
 
 Display: fighting target red ring plus an "Engaged" chip; aim target white brackets; both on one target when they coincide; the target frame shows the aim with the fighting target as a chip beneath when they differ. The face assist turns toward the fighting target (and still yields to right-mouse look). "In combat" for the Recall Beacon (N.9) means a fighting target is set or the player was damaged within a few seconds. Bots use only the fighting target and the chain flag. Protocol: a combat intent message (on/off, target id) registered in the ARCHITECTURE table; the server keeps `p.engaged`.
+
+**As built (C.2).** The match keeps both slots (`shared/game/combat.js`): the aim (`target` message, `targetOf`) and the fighting target (`engage` / `disengage` / `engagedOf`, mirrored on `p.engaged`). The `combat { on, id?, chain? }` message engages, switches or leaves; the old `attack` message is an alias for one release. A fighting target is valid while it is alive, in the match, a soldier (not a commander) or entity or structure, within select range (x1.15 once engaged), not cloaked beyond reveal range, and hostile, or a friendly soldier or structure while you hold the Nano Mender (mending is fighting for a friend). It is checked every tick; chain combat then engages the nearest hostile in weapon range and sight (`AUTO_ATTACK.priority`), else combat ends. `inCombat(p)` = engaged, or hurt within `ENGAGE.hurtWindow` (5 s), sent as `snap.me[6]`; the face assist and N.9 read these. Actions take the target the client sends (its aim), else the aim the match knows, else the fighting target, the first that fits; the match re-checks range and line of sight. Pets assist the owner's fighting target, else the owner's aim; "attack my target" uses the aim, else the fight. A cast holds the auto-attack but keeps the fight. Bots engage their own pick each decision with chain on (the next pick replaces a chained target), and the AI-only sim prints engages, switches and chains.
 
 ### 17.11 Lure: a single-mob pulling tool for camps (owner note 2026-12-06; plan, not built)
 
@@ -905,15 +909,11 @@ detector for bots (below).
 
 ### 17.3 Auto-attack modes
 
-- Today (§16.2) Q toggles auto-attack per target and re-targeting or a target dying turns it off. Add two options in the
-  settings and on the action bar:
-  - **Persistent auto-attack:** once on, it stays on when you Tab to another target and when the target dies (it idles
-    until you target something). Q or the setting turns it off.
-  - **Auto-target closest:** when you have no valid target (or on Tab with the option set), the nearest hostile in
-    range and line of sight is selected (soldiers, then alien and structures by a data-driven priority). Combined with
-    persistent auto-attack this automates combat; it is deliberately suboptimal (no priority on healers, low-HP or
-    alien casters).
-- Both are intent flags in the shared sim (so bots can use them) and persist as client settings.
+Replaced by §16.8 (C.2). Persistent auto-attack is gone (Tab never changes the fight, so there is nothing to persist), and
+auto-target closest became the one setting **Chain combat**: when the fighting target dies or becomes invalid, the nearest
+hostile in range and line of sight is engaged (soldiers, then aliens, then structures; deliberately no smart priority) and
+combat continues. It is an intent flag in the shared sim (bots use it) and a client setting; an old save with either
+option on turns it on.
 
 ### 17.4 Stronghold services
 

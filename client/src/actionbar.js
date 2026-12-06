@@ -1,9 +1,9 @@
 // The action bar (DESIGN §16.1): slots 1-9 plus R, F, V, B and G, each holding an action (from the match's
-// `actions` list, docs/contracts/combat.md), a usable item, or a client-side action (auto-attack, weapon switch).
+// `actions` list, docs/contracts/combat.md), a usable item, or a client-side action (combat like Q, weapon switch).
 // Cooldown sweeps, the global cooldown, range tint, key labels, an action book to drag from, a cast bar, and the
 // attack indicator. Layouts are saved per player and profession (keybinds.js), never per weapon, so they survive deaths and
-// loadout changes. The three combat toggles (auto-attack, persistent auto-attack, auto-target closest) are permanent HUD
-// buttons beside the bar, not slots (H.1).
+// loadout changes. The two combat buttons (Combat, Chain; C.2, DESIGN 16.8) are permanent HUD
+// buttons beside the bar, not slots.
 
 import { WEAPONS } from '../../shared/game/data.js';
 import { magSize } from '../../shared/game/arsenal.js';

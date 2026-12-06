@@ -26,8 +26,8 @@ shared/                 Runs on both server and client
     melee-data.js       Melee and ranged mix (N.2a): isMelee/isRanged/settleOf, Lunge and Stagger numbers and records (system systems/melee.js)
     default-loadout.js  Smart default loadout (H.1): chooseDefaultLoadout(profession, tech, credits, last, prefer) for people (match.spawn, hud) and bots; lists in default-loadout-data.js
     arsenal.js          Weapons state: attack interval, ammo, reload, projectile stepping
-    auto-attack.js      Auto-attack modes (persist, auto-target closest): pure candidate/priority helpers; numbers in auto-attack-data.js
-    combat.js           Tab-target combat: targets, auto-attack, hit/crit rolls (match.combat); numbers in combat-data.js
+    auto-attack.js      Chain combat (C.2, DESIGN 16.8): pure candidate/priority helpers; numbers (and ENGAGE.hurtWindow) in auto-attack-data.js
+    combat.js           Tab-target combat: the aim (target), the fighting target (engage/disengage, p.engaged, chain, inCombat), auto-attack, hit/crit rolls (match.combat); numbers in combat-data.js
     ray.js              Ray vs terrain, ray vs cylinder
     nav.js              NavGrid: Dijkstra flow fields with structure costs, per team and goal
     bots.js             Bot soldiers: styles, goals, perception, aim, movement intents
@@ -41,8 +41,9 @@ client/
   src/game.js           Game: scene, applies match messages, input, frame loop, interpolation
   src/fps.js            Soldier: local movement prediction, arsenal mirror, camera hand-off
   src/controls.js, camera-rig.js, keybinds.js, controls-data.js  Soldier input (mouse, keys, remappable bindings), chase camera, tunables
-  src/combat-toggles.js  The three permanent combat buttons (auto-attack, persistent, auto-target): data and flip functions; buttons drawn by actionbar.js, keys in keybinds.js
-  src/targeting.js, actionbar.js, combat-text.js, pperks-panel.js, combat-ui.css  Target frame/ring/plates, action bar and book, floating text and log, perks panel
+  src/combat-toggles.js  The two permanent combat buttons (Combat: Idle or the fighting target, Q; Chain, U): data and flip functions; buttons drawn by actionbar.js, keys in keybinds.js
+  src/target-slots.js   Aim vs fighting target (C.2, pure): TargetSlots (the aim follows the fight until Tab or a click), qIntent (the Q table), classifyClick (double-click engages), actionTarget
+  src/targeting.js, actionbar.js, combat-text.js, pperks-panel.js, combat-ui.css  Target frame (aim + fight chip), marks (fight ring + Engaged chip, aim brackets), plates, action bar and book, floating text and log, perks panel
   src/commander.js      Commander: top-down camera, placement ghost, orders, powers
   src/hud.js            HUD, minimap, shop/respawn sheet, command bar, scoreboard, end screen
   src/structures.js     Building models per faction (uses cities/kit.js Builder)
@@ -130,8 +131,8 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 |---|---|---|
 | join | name, race, team (0/1/null), role, loadout, profession | Enter the match (first message). `profession` (N.1a): an id from `professions-data.js`; locked for the match; unknown or missing = `DEFAULT_PROFESSION` |
 | s | p [x,y,z], r yaw, pi pitch, a anim, sp? | Own movement state (server checks speed/terrain). `sp: 1` (N.7) = the soldier is sprinting (the client's stamina meter allowed it); omit otherwise. The match honours it only while its own meter allows, and clamps the speed to the honoured gear (jog or sprint); a report that moves too fast gets `correct` |
-| target | id (string or null), or `auto: 1` | Select or clear your target (`p<id>` soldier, `s<id>` structure, or an entity's own id: `a<n>`, `d<n>`, `w<n>`). Validated by the match (exists, alive, in select range, not cloaked). `auto: 1` instead of an id selects the nearest hostile in range and sight (soldiers, aliens, structures; `shared/game/auto-attack-data.js`), passing over the current target: the Tab of the auto-target option. |
-| attack | on? (bool), persist? (bool), auto? (bool) | Auto-attack on or off (`on` absent leaves it as is). Off by itself when the target dies, is cleared or becomes invalid, unless `persist` is set; pauses (stays on) while out of range or line of sight. `persist` (N.3): it also stays on across Tab and target death, idles with no target, and may be turned on with none; Q / `on: false` or `persist: false` ends it. `auto` (N.3): with no valid target the match selects the nearest hostile in range and sight. Flags default off, are per player on the match and are sent by the client on join and when changed. |
+| target | id (string or null) | Set or clear your **aim** (DESIGN 16.8; `p<id>` soldier, `s<id>` structure, or an entity's own id: `a<n>`, `d<n>`, `w<n>`). Validated by the match (exists, alive, in select range, not cloaked). The aim never starts or changes a fight; actions without an explicit target fall back to it, then to the fighting target. Clients send it only for a manual aim (Tab, click, F-keys) and null when it is cleared. |
+| combat | on? (0/1), id? (string), chain? (0/1) | C.2 combat intent. `on: 1` engages `id` (or the aim): it becomes the **fighting target** (`p.engaged`), switching from the current one; allowed at any distance within select range (attacks wait for range and line of sight); refused (answer `combat` with `ok: false`) for yourself, the dead, a target not in the match, a commander, a cloaked target beyond reveal range, or your own team unless you hold the Nano Mender. `on: 0` leaves combat. `chain` sets chain combat (default off; the client sends it on join and when changed). Bots call `combat.engage` / `setOptions` directly. `attack { on?, persist?, auto? }` is the old name, kept one release: persist or auto on means chain on. |
 | reload, sel | w | Reload; select weapon |
 | loadout | primary, mender, grenades, spawn, auto? | Gear to buy on next spawn; spawn structure id. `auto: true` (no pick of the player's): each spawn uses the smart default (default-loadout.js); a pick that is locked or too dear falls back to it too |
 | build | type, x, z, rot | Commander: place a structure |
@@ -149,12 +150,13 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | t | Meaning |
 |---|---|
 | welcome | Full state on join: you, seed, players (roster entries `{ id, name, race, team, bot, role, color, alive, prof, pos, yaw, items }`; `prof` = profession id, N.1a), structures, teams, projectiles, over, sys |
-| snap | Every tick: time, ps (players), st (changed structures), aims (turrets), flux, me `[hp, credits, respawn, deploy, target id or null, auto-attack 0 off / 1 on / 2 on but a ranged weapon is waiting for you to stand still (N.2a)]`, sys |
+| snap | Every tick: time, ps (players), st (changed structures), aims (turrets), flux, me `[hp, credits, respawn, deploy, fighting target id or null (C.2), 0 not engaged / 1 engaged / 2 engaged but a ranged weapon is waiting for you to stand still (N.2a), in combat 0/1 (engaged or hurt within ENGAGE.hurtWindow s; N.9, the face assist)]`, sys |
 | pj / pl | Player joined (a roster entry, with `prof`) / left |
 | role, team | Seat change; team state (commander, order, tech, flux, cooldowns) |
 | sadd / sdel | Structure added / removed |
 | spawn / die | Soldier spawned / died |
-| target | Your target changed: `id` (or null), `ok`, `reason?` (confirmation, a refusal, or the server cleared it: `dead`, `range`, `cloaked`) |
+| target | Your aim changed: `id` (or null), `ok`, `reason?` (confirmation, a refusal, or the server cleared it: `dead`, `range`, `cloaked`) |
+| combat | C.2: `{ id, ok: false, reason }` an engage was refused (`id` = the fight that goes on; reasons `self`, `dead`, `invalid`, `team`, `range`, `cloaked`, `no_target`); `{ id: null, reason }` the match ended your fight (the target died or became invalid and chain found nothing); `{ id, chain: 1 }` chain combat engaged the next target. The snapshot carries the current fighting target either way. |
 | hit | One resolved attack, to the attacker and a soldier victim: `a` attacker id, `v` victim id, `r` 0 miss / 1 hit / 2 crit, `n` amount, `w` weapon; `heal: 1` on a Nano Mender tick (`n` = hp restored). Projectile weapons send it at launch (`n` = the blast's rolled damage). |
 | shot | Broadcast to soldiers within `COMBAT.visualRange` of the attacker (not the attacker): `a`, `v`, `w`, `r`. Draw the tracer and muzzle flash. Turrets send it too (`a` = `s<id>`). |
 | mend, proj, boom, power, push | Combat events and effects |
@@ -175,7 +177,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | inventory (P1) | pickup, drop, equip, program, utility | inv, loot, lootdel |
 | abilities (P1.4) | program, utility (part of the inventory reservation) | ability (optional `id`, `sid`, `to`, `seen`), cooldown; `boom` kind `mine`, `die.w` `'mine'` |
 | modules (P1.5) | — | modules (team effects `fx`/`costs`, or a heal `zone`); `power` gains `strikes` when split |
-| combat (C.1) | target, attack (replace fire) | target, hit, shot (new shape) |
+| combat (C.1, C.2) | target (the aim), combat (engage / switch / leave / chain; `attack` its old alias) | target, combat, hit, shot (new shape) |
 | actions (C.2) | action `{ id, target?, at? [x, z] }`, cancel | actions `{ list: [{ id, readyAt, n? }], gcd }` (on change), cast `{ id, until }` / `{ id, until: null, why }`, act `{ a, id, v?, at? }`; errors as `err` with `id`, `code`. The old `program` / `utility` messages stay one release as aliases (no global cooldown) |
 | pperks (C.3) | pperk | pperks |
 | professions (N.1a) | none (the choice is `join.profession`) | none: roster `prof`; its actions use the C.2 messages (ids `prof.<profession>.<name>`); effects show through `stats` |
