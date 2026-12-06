@@ -1065,7 +1065,7 @@ active mark per marker, a team cap of 3, expiring after about 20 s or on death. 
 expiry; sent as `mark` events, not per snapshot). Teammates see it; bots with the target in sight and obedience pass
 prefer it in their target choice (a data-driven weight in `bots.js` / `auto-attack.js`).
 **Unique race x profession exception (like the in-combat recall):** exactly one pair automatically re-targets onto the
-team's focus mark: proposed **Kestrel Deadeye** (the spotter-sniper: fast reposition, long range), via a flag in the N.8
+team's focus mark: **Kestrel Deadeye** (owner confirmed) (the spotter-sniper: fast reposition, long range), via a flag in the N.8
 table (`tricks.followFocus`): their combat target switches to the marked enemy whenever it is in range and line of sight
 (and the auto-attack option is on); everyone else sees the mark and must Tab/click it themselves. A test enforces that only
 one pair has the flag. (Alternatives if the owner prefers: Terran Herald; Lumen Herald already carries the recall exception.)
@@ -1081,5 +1081,5 @@ The AI-only sim prints call-outs sent, commands issued and obeyed or declined, c
 **7. Split.** N.10a data + pure command rules + permissions and field commanders + server validation + tests; N.10b
 chat call-outs and the bot/AI commander half (Opus); N.10c client: quick command menu, pings and markers, command-bar
 panel for appointing, chat filter; N.10d focus marks (server state, client chevron, bot target weight, the Kestrel Deadeye
-flag after N.8a). Open questions: (1) default permission "everyone"? (2) is Kestrel Deadeye the right auto-focus pair?
-(3) do you want voice-like audio cues for commands later (audio package)?
+flag after N.8a). Owner decisions: default permission is "everyone"; Kestrel Deadeye is the auto-focus pair (confirmed); audio cues for
+commands are wanted later, as part of the audio package.
