@@ -1052,8 +1052,8 @@ human command with their own; they only add to the call-outs.
 
 **4. Field commanders and who may command.** The commander (human or AI) may appoint zero or more **field commanders**
 (a command-bar panel or a per-player button on the scoreboard; AI commander appoints its best bot by rating); a field
-commander can emit commands (their area/squad scope and a distinct marker colour) and loses the role on death? No: it stays
-until revoked, the match ends or they leave. The commander also sets the **command permission**: *everyone*, *field
+commander can emit commands (their area/squad scope and a distinct marker colour) and keeps the role through death, until
+the commander revokes it, they leave, or the match ends. The commander also sets the **command permission**: *everyone*, *field
 commanders only*, or *nobody but the commander* (default: everyone). The setting and the field commander list are team
 state (small, sent as events), validated on the server; commands from players without permission are refused with a reason.
 
@@ -1068,7 +1068,7 @@ prefer it in their target choice (a data-driven weight in `bots.js` / `auto-atta
 team's focus mark: proposed **Kestrel Deadeye** (the spotter-sniper: fast reposition, long range), via a flag in the N.8
 table (`tricks.followFocus`): their combat target switches to the marked enemy whenever it is in range and line of sight
 (and the auto-attack option is on); everyone else sees the mark and must Tab/click it themselves. A test enforces that only
-one pair has the flag. (Alternative pairs if the owner prefers: Terran Herald, Lumen Herald is taken by recall.)
+one pair has the flag. (Alternatives if the owner prefers: Terran Herald; Lumen Herald already carries the recall exception.)
 
 **6. Protocol and files.** New messages (register in the ARCHITECTURE table): `cmd` (client to server: k, x, z, id),
 `cmdinfo` (server to team: active command and its owner, an event), `mark` (client to server: id; server to team: id,
