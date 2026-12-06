@@ -101,6 +101,7 @@ export class Bot {
     this.style = STYLE_IDS[Math.floor(rnd() * STYLE_IDS.length)];
     this.skill = Math.max(0.05, Math.min(1, match.skill + (rnd() - 0.5) * 0.35));
     this.wish = { x: 0, z: 0 };
+    match.combat.setOptions(p, BOT.autoAttack);
     this.sprint = false;
     this.jump = false;
     this.geared = false;   // generated gear handed out (before the first spawn)

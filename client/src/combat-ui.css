@@ -142,6 +142,9 @@
 /* ---- key-binding screen */
 #hud .cb-panel { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(1040px, 96vw); max-height: 92vh; overflow-y: auto; }
 .cb-help { margin: 6px 0 4px; font-size: 11px; opacity: 0.7; }
+.cb-options { margin-top: 10px; }
+.cb-opt { display: block; font-size: 12px; margin-top: 4px; cursor: pointer; }
+.cb-opt small { opacity: 0.7; }
 .cb-note { margin: 4px 0; padding: 4px 8px; font-size: 12px; color: #ffe08a; background: #ffe08a14; }
 .cb-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 8px 22px; }
 .cb-cols h3 { margin: 10px 0 4px; font-size: 11px; letter-spacing: 0.2em; color: #ffb9e9; font-weight: normal; text-transform: uppercase; }

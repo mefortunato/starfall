@@ -181,6 +181,7 @@ export class Targeting {
   /** Tab / Shift+Tab (kind 'enemy') or Ctrl+Tab (kind 'friendly'): the next one ahead of me, nearest first, in line of sight. */
   cycle(dir, kind = 'enemy') {
     const g = this.g, s = g.soldier;
+    if (kind === 'enemy' && g.autoAttack?.auto) { this.selfSel = false; g.net.send({ t: 'target', auto: 1 }); return; } // the match picks the nearest hostile (auto-target closest)
     const eye = s.eye(new THREE.Vector3()), fwd = new THREE.Vector3(-Math.sin(g.soldier.rig.yaw), 0, -Math.cos(g.soldier.rig.yaw));
     const ranked = rankCandidates(this.entities(kind), {
       eye: eye.toArray(), fwd: fwd.toArray(),
@@ -214,7 +215,7 @@ export class Targeting {
 
   toggleAttack() {
     const g = this.g;
-    if (!this.g.target) { g.hud.toast('Select a target first (Tab or click)', 'info', 1500); return; }
+    if (!g.target && !g.autoAttack?.persist) { g.hud.toast('Select a target first (Tab or click)', 'info', 1500); return; }
     g.net.send({ t: 'attack', on: !g.attackOn });
   }
 

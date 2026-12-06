@@ -87,7 +87,9 @@ Keys button, and saved for your callsign):
 - **Target:** **Tab** / Shift+Tab nearest enemies in front of you · Ctrl+Tab (or ] and [) friendlies · **F1** yourself ·
   **F2-F6** your nearest teammates · **Esc** (or Backspace) clears.
 - **Fight:** **Q** toggles auto-attack (your weapon attacks the target by itself while it is in range and sight; hits
-  are rolls, so movement, cover and size matter). The **action bar** has slots **1-9, R, F, V, B, G**; each holds an
+  are rolls, so movement, cover and size matter). Two options (key-binding screen, or action-bar buttons from the action
+  book): **persistent auto-attack** keeps it on across Tab and kills (Q turns it off) and **auto-target closest** picks
+  the nearest enemy in range and sight (soldiers, then aliens, then structures) when you have no target and on Tab. The **action bar** has slots **1-9, R, F, V, B, G**; each holds an
   action (weapon special, program, utility, perk action, reload, grenade, weapon switch) or a usable item. Open the
   **action book (N)** and drag actions onto slots (or click one, then a slot); right-click a slot to clear it; layouts
   are saved per callsign and per primary weapon. Empty slots start filled with what you have. The target frame shows
