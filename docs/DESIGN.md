@@ -656,18 +656,37 @@ the references); every profession, name, ability and number here is original and
 
 ### 17.1 Professions
 
-- On top of race, each soldier picks one **profession** when they first join a match and cannot change it for that
-  match (death and respawn keep it). Bots and the AI commander's squads pick one too, by style.
-- Classic roles, each with a passive set, a few signature actions on the action bar (§16.4) and role stat modifiers:
-  **Tank** (holds aggro, damage reduction, strong in melee), **Healer** (restores allies, resurrects), **Support**
-  (buffs allies, debuffs enemies, utility), **Damage** roles (burst, sustained, ranged specialist) and **pet
-  professions** (a summoner who fields and commands a companion that fights, tanks or heals; pets are shared-sim
-  entities with a cap, AI, and their own targets).
-- Names, kit and numbers live in `shared/game/professions-data.js`. Professions are **not** locked to weapon types:
-  anyone can equip anything, professions only give advantages (the Tank is better at melee, the ranged specialist at
-  range, and so on).
-- Relationship to personal perk lines (§16.5): professions define the role, perk lines become the in-match upgrade
-  tracks inside it. Reconcile when building (keep four lines or fold them into the professions).
+Built in N.1a (data `shared/game/professions-data.js`, system `shared/game/systems/professions.js`; numbers all in the data).
+
+- On top of race, each soldier picks one **profession** at join (`join.profession`) and cannot change it for the match
+  (death and respawn keep it). Unknown or missing = the default (Ravager, which has no passives). The roster (welcome
+  and `pj`) carries it as `prof`. Bots take one by style (`BOT_PROFESSIONS`): the one their team has fewest of among
+  the style's choices, ties by a hash of the id; never a pet profession.
+- Professions are **not** weapon-locked. Each gives passive stats (through `playerStats`), an attack tweak (tank:
+  close-range damage and accuracy; Deadeye: accuracy at range) and 2 to 3 signature actions on the action bar (registered
+  on the C.2 registry, shown under the perk actions; ids `prof.<profession>.<name>`). Effects are timed statuses owned by the
+  system (`EFFECTS`), cleared on death.
+
+| Profession | Role | Passives | Actions |
+|---|---|---|---|
+| Aegis | tank | +35 hp, -10% damage taken, +2 def, -3% speed; +25% damage and +10% AR within 12 m | *Provoke* (aliens and enemy bots within 25 m attack you for 6 s), *Iron Stance* (-35% damage taken, -15% speed, 10 s), *Second Wind* (heal 30% max hp) |
+| Lifewright | healer | +30% healing, +30% regen, +10 hp | *Mending Touch* (1.2 s cast, 60-80 hp), *Renewal* (heal over time on an ally, 14 hp / 1.5 s for 12 s), *Resurrection* (5 s cast, 180 s cooldown: the nearest fallen ally within 18 m returns at you with 50% hp) |
+| Herald | support | +4% speed, +10% healing | *Battle Chant* (allies within 20 m: +12% damage, +8% AR, +3% crit, 15 s), *Expose Weakness* (enemy soldier: +20% damage taken, -3 def, 10 s), *Fleetfoot* (allies within 15 m +25% speed, 6 s) |
+| Ravager | burst damage (default) | none | *Rend* (2.2x damage, x1.5 more under 35% hp), *Frenzy* (+20% damage, +25% fire rate, +10% speed, +10% damage taken, 8 s) |
+| Deadeye | sustained ranged | +10% AR, +4% crit; +8% damage and +12% AR beyond 30 m | *Steady Aim* (+20% AR, +10% crit, 12 s), *Pinpoint* (1.2 s cast, cannot miss, 1.7x damage) |
+| Beastcaller | pet | +10 hp, +10% regen | *Call Beast*, *Beast Command*: stubs, "Pets are not available yet." (N.1b) |
+| Dronewright | pet | +3% AR, +10% healing | *Deploy Drone*, *Drone Command*: stubs (N.1b) |
+
+- Aggro: *Provoke* reuses the targets aliens (`ai.tp`) and bots (`bot.target`, held `BOT.forcedHold`) already honour, re-aimed every
+  0.2 s while it lasts (the same mechanism as the Vanguard Taunt perk).
+- Bots (N.1a): `PROFESSION_AI` in `bots-data.js` is a short rule table (healers heal the lowest-hp ally or resurrect, tanks
+  provoke when foes are near, damage roles use their actions on the current target); N.1d replaces it with real role AI.
+- Relationship to personal perk lines (§16.5), as built: the four lines are kept unchanged and stack with the
+  profession (both feed `playerStats`). Proposed reconciliation for later: keep the lines as the in-match upgrade tracks
+  and have each profession favour two of them (Aegis: Vanguard and Breacher; Lifewright: Medic; Herald: Medic and
+  Marksman; Ravager: Breacher; Deadeye: Marksman), by weighting bots' `pperks.score` and the line costs, not by locking
+  lines. The Vanguard Taunt, Bulwark and the Medic's Triage and Revive overlap with Aegis and Lifewright actions on purpose:
+  a perk rank is an in-match unlock any profession can reach, the profession gives it from the start.
 
 ### 17.2 Melee and ranged
 

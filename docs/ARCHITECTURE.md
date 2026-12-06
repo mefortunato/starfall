@@ -11,6 +11,7 @@ shared/                 Runs on both server and client
   races.js, constants.js  Race stats; tick rate, speeds, limits
   game/
     data.js             Rule numbers: MATCH, TEAMS, STRUCTURES, POWERS, WEAPONS, PROJECTILES
+    professions-data.js Professions: roles, passives, signature actions, timed effects, bot picks (system systems/professions.js)
     items.js, items-data.js  Item catalog, seeded rolls, gear rating, statsFor/itemEffects/moduleEffects (pure)
     inventory-data.js   Inventory numbers (pickup range, equip radius, crate lifetimes)
     stats.js            Soldier stats object (multipliers) read by physics, arsenal and damage
@@ -106,7 +107,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 
 | t | Fields | Meaning |
 |---|---|---|
-| join | name, race, team (0/1/null), role, loadout | Enter the match (first message) |
+| join | name, race, team (0/1/null), role, loadout, profession | Enter the match (first message). `profession` (N.1a): an id from `professions-data.js`; locked for the match; unknown or missing = `DEFAULT_PROFESSION` |
 | s | p [x,y,z], r yaw, pi pitch, a anim | Own movement state (server checks speed/terrain) |
 | target | id (string or null), or `auto: 1` | Select or clear your target (`p<id>` soldier, `s<id>` structure, or an entity's own id: `a<n>`, `d<n>`, `w<n>`). Validated by the match (exists, alive, in select range, not cloaked). `auto: 1` instead of an id selects the nearest hostile in range and sight (soldiers, aliens, structures; `shared/game/auto-attack-data.js`), passing over the current target: the Tab of the auto-target option. |
 | attack | on? (bool), persist? (bool), auto? (bool) | Auto-attack on or off (`on` absent leaves it as is). Off by itself when the target dies, is cleared or becomes invalid, unless `persist` is set; pauses (stays on) while out of range or line of sight. `persist` (N.3): it also stays on across Tab and target death, idles with no target, and may be turned on with none; Q / `on: false` or `persist: false` ends it. `auto` (N.3): with no valid target the match selects the nearest hostile in range and sight. Flags default off, are per player on the match and are sent by the client on join and when changed. |
@@ -125,9 +126,9 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 
 | t | Meaning |
 |---|---|
-| welcome | Full state on join: you, seed, players, structures, teams, projectiles, over, sys |
+| welcome | Full state on join: you, seed, players (roster entries `{ id, name, race, team, bot, role, color, alive, prof, pos, yaw, items }`; `prof` = profession id, N.1a), structures, teams, projectiles, over, sys |
 | snap | Every tick: time, ps (players), st (changed structures), aims (turrets), flux, me `[hp, credits, respawn, deploy, target id or null, auto-attack 1/0]`, sys |
-| pj / pl | Player joined / left |
+| pj / pl | Player joined (a roster entry, with `prof`) / left |
 | role, team | Seat change; team state (commander, order, tech, flux, cooldowns) |
 | sadd / sdel | Structure added / removed |
 | spawn / die | Soldier spawned / died |
@@ -152,6 +153,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | combat (C.1) | target, attack (replace fire) | target, hit, shot (new shape) |
 | actions (C.2) | action `{ id, target?, at? [x, z] }`, cancel | actions `{ list: [{ id, readyAt, n? }], gcd }` (on change), cast `{ id, until }` / `{ id, until: null, why }`, act `{ a, id, v?, at? }`; errors as `err` with `id`, `code`. The old `program` / `utility` messages stay one release as aliases (no global cooldown) |
 | pperks (C.3) | pperk | pperks |
+| professions (N.1a) | none (the choice is `join.profession`) | none: roster `prof`; its actions use the C.2 messages (ids `prof.<profession>.<name>`, `err` text for the pet stubs); effects show through `stats` |
 | loot (P1.6) | — | none (uses note); exposes `match.loot` for the AI |
 | aliens (P2) | — | snap.sys.aliens `{ a: [[idNum,x,y,z,yaw,anim]…] }`; alienadd, aliendel, alienhit, alienatk, alienwake `{ id }` (the Tyrant woke; welcome rows carry a trailing dormant flag), nest |
 | perks (P2.4) | perk | perks (offer or picked), xp |

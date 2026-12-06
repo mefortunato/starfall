@@ -122,6 +122,42 @@ export const BOT_ACTIONS = {
   mineAhead: 3,           // m: mines go this far ahead
 };
 
+/**
+ * Profession actions for bots (N.1a; shared/game/professions-data.js; the generic rule is Bot.actProfession, N.1d
+ * replaces it with real role AI). Per profession, rules tried in order, the first that holds is used (one per decision):
+ * `when` (the trigger) with its numbers: foesNear { range, min } enemies within range of the bot; threatened { min }
+ * foes attacking the bot; selfHp { below }; allyHurt { range, below, skip? } the lowest-hp ally (or itself) under
+ * `below`, not already under effect `skip`; allyDead { range } a fallen ally in reach with nobody attacking the bot;
+ * foe { range } the current enemy target within range; foeAllies { range, min } foe within range and min allies near.
+ */
+export const PROFESSION_AI = {
+  rules: {
+    aegis: [
+      { id: 'prof.aegis.provoke', when: 'foesNear', range: 22, min: 2 },
+      { id: 'prof.aegis.stance', when: 'threatened', min: 2 },
+      { id: 'prof.aegis.secondwind', when: 'selfHp', below: 0.5 },
+    ],
+    lifewright: [
+      { id: 'prof.lifewright.resurrect', when: 'allyDead', range: 16 },
+      { id: 'prof.lifewright.mend', when: 'allyHurt', range: 28, below: 0.65 },
+      { id: 'prof.lifewright.renewal', when: 'allyHurt', range: 28, below: 0.9, skip: 'renewal' },
+    ],
+    herald: [
+      { id: 'prof.herald.chant', when: 'foeAllies', range: 45, min: 1 },
+      { id: 'prof.herald.expose', when: 'foe', range: 40 },
+      { id: 'prof.herald.fleet', when: 'foeAllies', range: 45, min: 2 },
+    ],
+    ravager: [
+      { id: 'prof.ravager.frenzy', when: 'foe', range: 25 },
+      { id: 'prof.ravager.execute', when: 'foe', range: 33 },
+    ],
+    deadeye: [
+      { id: 'prof.deadeye.steady', when: 'foe', range: 80 },
+      { id: 'prof.deadeye.pinpoint', when: 'foe', range: 90 },
+    ],
+  },
+};
+
 /** Alien hunting and raid defence (P2.8). */
 export const BOT_HUNT = {
   think: 2,               // s between hunt decisions (bots) / party checks (commander)

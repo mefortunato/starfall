@@ -41,6 +41,7 @@ function arena({ seed = 7, soldiers = 4, style = 'rifleman', weapon = 'carbine' 
   };
   stand(p, x0, z0);
   p.bot.style = style;
+  p.prof = null; m.refreshStats(p); // these tests are about the style and its weapon, not a profession (N.1a)
   p.bot.skill = 1;
   p.bot.role = 'attack';
   p.bot.hunt = null;
