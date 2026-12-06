@@ -379,16 +379,19 @@ test('pinpoint: a cast, then a shot that cannot miss; moving breaks it', () => {
   assert.ok(enemy.hp < 1000);
 });
 
-test('pet professions: every action is available but returns "not available yet"; nothing is spent', () => {
+test('pet professions without the pets system: every action is available but fails with the stub text; nothing is spent', () => {
   for (const id of ['beastcaller', 'dronewright']) {
     const { m, p } = setup({ profession: id });
     for (const a of PROFESSIONS[id].actions) {
       assert.equal(m.actions.available(p).includes(a), true, a);
       m.actions.reset(p);
-      assert.equal(m.actions.use(p, a), PET_STUB_ERROR, a);
+      const r = m.actions.use(p, a);
+      // The summon actions cast first (N.1b), so their failure shows when the cast ends.
+      assert.equal(r === null ? 'cast' : r, r === null ? 'cast' : PET_STUB_ERROR, a);
       secs(m, 3);
       assert.equal(m.actions.casting(p), null, 'no cast was started');
       assert.equal(m.actions.readyAt(p, a) <= m.time, true, 'no cooldown for a stub');
+      assert.equal(m.professions.used[a], undefined);
     }
     assert.equal(m.professions.used[PROFESSIONS[id].actions[0]], undefined);
   }

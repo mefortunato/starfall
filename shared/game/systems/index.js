@@ -28,6 +28,8 @@
 //       onExplode(pr, at, owner) {},          // a projectile exploded at `at`; owner = soldier or null
 //       canSprint(ok, p) { return ok; },      // bots only (people sprint in their own client): false = walk
 //       onFinish(over) {},                    // the match ended; over = { winner, time, stats }
+//       onPetKilled(pet, killer, team) {},   // system-to-system (called by the pets system): a pet was killed; killer = an
+//                                             // enemy soldier or null, team = the killer's team or null
 //       onAlienKilled(alien, killer, team) {}, // system-to-system (called by the aliens system): an alien died;
 //                                             // killer = soldier or null, team = the killer's team or null
 //       modifyPlayerDamage(dmg, victim, attacker, weapon, structure) { return dmg; },
@@ -85,5 +87,6 @@ import personalPerks from './personal-perks.js';
 import outposts from './outposts.js';
 import services from './services.js';
 import professions from './professions.js';
+import pets from './pets.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, escalation, outposts, services];
+export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, pets, escalation, outposts, services];
