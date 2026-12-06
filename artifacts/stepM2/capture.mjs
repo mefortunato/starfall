@@ -8,7 +8,7 @@
 //   3. records the real race picker (main menu): 80 timestamped screenshots of the preview, as fast as headless
 //      screenshots allow (about 3 per second in software GL, so it spans ~3 picker cycles): picker-<race>.png
 //   4. writes dims.json (each model's measured leg dimensions) for gait-sim.mjs
-// Usage: node artifacts/stepM2/capture.mjs [--port 3522] [--races terran,graven] [--no-picker] [--real] [--label x]
+// Usage: node artifacts/stepM2/capture.mjs [--out dir] [--port 3522] [--races terran,graven] [--no-picker] [--real] [--label x]
 // Nothing in the game is changed; the only browser-side code is capture-page.js, loaded through Vite's /@fs/.
 
 import { spawn } from 'node:child_process';
@@ -29,6 +29,8 @@ const races = opt('races', RACE_IDS.join(',')).split(',');
 const real = args.includes('--real');
 const label = opt('label', real ? 'real' : '');
 const suffix = label ? `-${label}` : '';
+const out = path.resolve(root, opt('out', path.relative(root, here)));   // --out artifacts/stepM2/after
+fs.mkdirSync(out, { recursive: true });
 const base = `http://localhost:${port}`;
 
 function loadPlaywright() {
@@ -84,6 +86,7 @@ function analyse(run, race) {
   const footY = (side) => fr.map((s) => s.P[`${side}Foot`][1]);
   const fyL = footY('Left'), fyR = footY('Right');
   const handL = fr.map((s) => s.P.LeftHand[2] - s.P.Spine2[2]), handR = fr.map((s) => s.P.RightHand[2] - s.P.Spine2[2]);
+  const handAbove = fr.map((s) => Math.max(s.P.LeftHand[1] - s.P.LeftArm[1], s.P.RightHand[1] - s.P.RightArm[1]));   // + = a hand above its shoulder joint
   const hipsY = fr.map((s) => s.P.Hips[1]);
   // contact from the solver's flags (exact) and lift-off events
   const lifts = [[], []];
@@ -99,6 +102,7 @@ function analyse(run, race) {
     thighDegL: [Math.round(Math.min(...tL) * 57.3), Math.round(Math.max(...tL) * 57.3)],
     kneeMaxDegL: Math.round(Math.max(...fr.map((s) => knee(s, 'Left'))) * 57.3),
     footLiftM: r(Math.max(...fyL) - Math.min(...fyL)), handSwingM: r(Math.max(...handL) - Math.min(...handL)),
+    handAboveShoulderM: r(Math.max(...handAbove), 3),
     pelvisBobM: r(Math.max(...hipsY) - Math.min(...hipsY), 3), leanDeg: Math.round(mean(fr.map((s) => s.pose.lean)) * 57.3),
     leftBoneAtPlusX: leftAtPlusX,
   };
@@ -111,15 +115,15 @@ for (const race of races) {
   const speeds = [{ label: 'picker', speed: 6 }, { label: 'jog', speed: JOG_SPEED * k }, { label: 'sprint', speed: SPRINT_SPEED * k }];
   const res = await page.evaluate(([race, speeds, real]) => window.M2.captureRace(race, speeds, { real }), [race, speeds, real]);
   if (!res.model) console.warn(`${race}: GLB model did not load, the built-in rig was captured`);
-  fs.writeFileSync(path.join(here, `sheet-${race}${suffix}.png`), Buffer.from(res.sheet.split(',')[1], 'base64'));
+  fs.writeFileSync(path.join(out, `sheet-${race}${suffix}.png`), Buffer.from(res.sheet.split(',')[1], 'base64'));
   dims[race] = res.dims;
   for (const run of res.runs) metrics.push(analyse(run, race));
 }
-if (!real) fs.writeFileSync(path.join(here, 'dims.json'), JSON.stringify(dims, null, 2));
-fs.writeFileSync(path.join(here, `metrics${suffix}.json`), JSON.stringify(metrics, null, 2));
-console.log('race     gait    m/s   cycle spm  stride thighPh liftPh handPh arm-vs-oppLeg flight dbl  thigh[deg]  kneeMax footLift handSwing bob   lean  L@+x');
+if (!real) fs.writeFileSync(path.join(out, 'dims.json'), JSON.stringify(dims, null, 2));
+fs.writeFileSync(path.join(out, `metrics${suffix}.json`), JSON.stringify(metrics, null, 2));
+console.log('race     gait    m/s   cycle spm  stride thighPh liftPh handPh arm-vs-oppLeg flight dbl  thigh[deg]  kneeMax footLift handSwing handAbove bob   lean  L@+x');
 for (const m of metrics) {
-  console.log(`${m.race.padEnd(8)} ${m.label.padEnd(7)}${String(m.speed).padStart(5)} ${m.cycleS.toFixed(2)} ${String(m.cadenceSpm).padStart(4)} ${m.strideM.toFixed(2).padStart(6)} ${String(m.thighPhaseDeg).padStart(6)} ${String(m.liftPhaseDeg).padStart(6)} ${String(m.handPhaseDeg).padStart(6)} ${String(m.armVsOppLegDeg).padStart(8)}      ${m.flight.toFixed(2)}  ${m.doubleSupport.toFixed(2)}  [${m.thighDegL.join(',')}]`.padEnd(120) + `${String(m.kneeMaxDegL).padStart(4)}   ${m.footLiftM.toFixed(2)}     ${m.handSwingM.toFixed(2)}   ${m.pelvisBobM.toFixed(3)}  ${m.leanDeg}   ${m.leftBoneAtPlusX}`);
+  console.log(`${m.race.padEnd(8)} ${m.label.padEnd(7)}${String(m.speed).padStart(5)} ${m.cycleS.toFixed(2)} ${String(m.cadenceSpm).padStart(4)} ${m.strideM.toFixed(2).padStart(6)} ${String(m.thighPhaseDeg).padStart(6)} ${String(m.liftPhaseDeg).padStart(6)} ${String(m.handPhaseDeg).padStart(6)} ${String(m.armVsOppLegDeg).padStart(8)}      ${m.flight.toFixed(2)}  ${m.doubleSupport.toFixed(2)}  [${m.thighDegL.join(',')}]`.padEnd(120) + `${String(m.kneeMaxDegL).padStart(4)}   ${m.footLiftM.toFixed(2)}     ${m.handSwingM.toFixed(2)}   ${String(m.handAboveShoulderM).padStart(6)}   ${m.pelvisBobM.toFixed(3)}  ${m.leanDeg}   ${m.leftBoneAtPlusX}`);
 }
 
 // ------------------------------------------------------------------ 3: the real race picker
@@ -139,7 +143,7 @@ if (!args.includes('--no-picker') && !real) {
       labels.push(`${((Date.now() - t0) / 1000).toFixed(1)}s`);
     }
     const sheet = await page.evaluate(([u, l]) => window.M2.compose(u, 16, 130, 150, l), [shots, labels]);
-    fs.writeFileSync(path.join(here, `picker-${race}.png`), Buffer.from(sheet.split(',')[1], 'base64'));
+    fs.writeFileSync(path.join(out, `picker-${race}.png`), Buffer.from(sheet.split(',')[1], 'base64'));
     await p.close();
   }
 }

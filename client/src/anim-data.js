@@ -7,38 +7,47 @@ export const REF_LEG = 0.91;
 
 /**
  * The gait as a function of ground speed. All columns line up with `speed` and are linearly interpolated.
- *   sweep:  how far behind the hip a planted foot may get before the leg steps (the foot is pinned to the ground
- *           while planted, so a step is triggered by distance travelled, never by a timer, which is what keeps the
- *           feet from sliding). A planted foot travels `sweep` relative to the hip, so stance lasts sweep / speed.
- *   swing:  seconds a stepping foot spends in the air; stance + swing is the cycle: cycle length = sweep + speed * swing
- *           (metres), e.g. 14 m/s -> 1.0 + 14 * 0.36 = 6 m.
- *   lift:   peak height of the swinging foot.
- *   crouch: pelvis lowered, as a fraction of the leg length.
- *   bounce: vertical pelvis motion per step (m); the sign flips from a walk's vault to a run's compression.
- *   arm:    shoulder swing amplitude (rad) at full swing; elbow: resting elbow bend (rad).
- *   lean:   forward lean of the torso (rad) at steady speed.
- *   roll:   pelvis roll per step (rad); yaw: pelvis yaw per step (rad), the torso counter-rotates part of it.
+ * One gait clock drives both legs (M.2a): the left leg's phase is `phi`, the right leg's `phi + 0.5`. A leg is on the
+ * ground for phase [0, duty) and in the air for [duty, 1); the foot is pinned while on the ground (no sliding).
+ *   cycle:   seconds for one full cycle (two steps) for a character whose leg is REF_LEG long. Longer legs take
+ *            sqrt(leg / REF_LEG) times as long (equal Froude number: the giants step slower). Never shorter than
+ *            needed to keep the stance within LOCO.stanceMax.
+ *   duty:    fraction of the cycle a foot is on the ground. Above 0.5 two feet are down at once (walk, double support
+ *            = 2 * duty - 1); below 0.5 both are in the air for 1 - 2 * duty of the cycle (flight).
+ *   stance:  longest stance (the foot is pinned while the hip travels this far), in leg lengths; a longer one shortens the
+ *            cycle (the pelvis would have to sag to keep a pinned foot in reach).
+ *   lift:    peak height of the swinging foot (m).
+ *   crouch:  pelvis lowered, as a fraction of the leg length.
+ *   bob:     vertical pelvis motion of a run, peak to peak (m): low at mid-stance, high in flight. (A walk's vault comes
+ *            from the straight stance legs themselves.)
+ *   heel:    how high the ankle rises over the toes at push-off (m).
+ *   arm / armBack: shoulder swing forward / backward (rad); elbow: elbow bend (rad), plus LOCO.elbowSwing as it comes forward.
+ *   lean:    forward lean of the torso (rad) at steady speed.
+ *   roll:    pelvis roll per step (rad); yaw: pelvis yaw per step (rad), the torso counter-rotates part of it.
  */
 export const GAIT = {
-  speed:  [0,   0.6,  1.5,  3,    5.6,  8.4,  11.2, 14],
-  sweep:  [0,   0.5,  0.7,  0.8,  0.8,  0.8,  0.8,  0.8],
-  swing:  [0.3, 0.3,  0.42, 0.4,  0.38, 0.38, 0.37, 0.36],
-  lift:   [0,   0.04, 0.08, 0.12, 0.16, 0.2,  0.22, 0.25],
-  crouch: [0,   0,    0,    0.02, 0.1,  0.12, 0.13, 0.14],
-  bounce: [0,   0.005, 0.015, 0.025, 0.03, 0.035, 0.035, 0.035],
-  arm:    [0,   0.15, 0.3,  0.5,  0.8,  0.95, 1.05, 1.1],
-  elbow:  [0.1, 0.12, 0.2,  0.4,  0.8,  1.05, 1.15, 1.2],
-  lean:   [0,   0,    0.02, 0.05, 0.1,  0.15, 0.2,  0.24],
-  roll:   [0,   0.01, 0.025, 0.035, 0.04, 0.04, 0.04, 0.04],
-  yaw:    [0,   0.02, 0.05, 0.08, 0.12, 0.14, 0.15, 0.15],
+  speed:   [0,    0.6,  1.5,  3,    5.6,  8.4,  11.2, 14],
+  cycle:   [1.2,  1.2,  0.85, 0.5,  0.5,  0.40, 0.375, 0.365],
+  duty:    [0.65, 0.65, 0.62, 0.58, 0.30, 0.25, 0.21, 0.185],
+  stance:  [0.6,  0.6,  0.85, 0.95, 0.9,  0.92, 0.95, 0.97],
+  lift:    [0,    0.04, 0.09, 0.14, 0.24, 0.33, 0.36, 0.38],
+  crouch:  [0,    0,    0,    0.02, 0.025, 0.035, 0.04, 0.045],
+  bob:     [0,    0,    0,    0,    0.045, 0.065, 0.07, 0.075],
+  heel:    [0,    0.02, 0.05, 0.07, 0.09, 0.11, 0.12, 0.12],
+  arm:     [0,    0.08, 0.2,  0.35, 0.6,  0.74, 0.78, 0.79],
+  armBack: [0,    0.06, 0.15, 0.25, 0.4,  0.45, 0.48, 0.5],
+  elbow:   [0.1,  0.12, 0.2,  0.45, 0.95, 1.12, 1.15, 1.16],
+  lean:    [0,    0,    0.02, 0.05, 0.1,  0.15, 0.2,  0.24],
+  roll:    [0,    0.01, 0.025, 0.035, 0.04, 0.04, 0.04, 0.04],
+  yaw:     [0,    0.02, 0.05, 0.08, 0.12, 0.14, 0.15, 0.15],
 };
 
 /** Per-race multipliers on the gait (weight, spring, how much the arms swing); 1 = the table above. */
 export const RACE_GAIT = {
-  terran: { stride: 1, lift: 1, arm: 1, bounce: 1, roll: 1, yaw: 1, lean: 1, elbow: 1, crouch: 1 },
-  graven: { stride: 0.95, lift: 0.85, arm: 1.1, bounce: 1.3, roll: 1.6, yaw: 1.2, lean: 0.8, elbow: 0.8, crouch: 1.1 },
-  lumen: { stride: 1, lift: 0.9, arm: 0.5, bounce: 0.6, roll: 0.5, yaw: 0.7, lean: 0.7, elbow: 0.7, crouch: 0.8 },
-  kestrel: { stride: 1.05, lift: 1.2, arm: 1.1, bounce: 1.1, roll: 0.8, yaw: 0.9, lean: 1.5, elbow: 1.1, crouch: 1.1 },
+  terran: { tempo: 1, stride: 1, lift: 1, arm: 1, bounce: 1, roll: 1, yaw: 1, lean: 1, elbow: 1, crouch: 1 },
+  graven: { tempo: 1, stride: 0.95, lift: 0.85, arm: 1,   bounce: 1.3, roll: 1.6, yaw: 1.2, lean: 0.8, elbow: 1, crouch: 1.1 },
+  lumen: { tempo: 1, stride: 1, lift: 0.9, arm: 0.5, bounce: 0.6, roll: 0.5, yaw: 0.7, lean: 0.7, elbow: 1, crouch: 0.8 },
+  kestrel: { tempo: 1, stride: 1.05, lift: 1.05, arm: 1,   bounce: 1.1, roll: 0.8, yaw: 0.9, lean: 1.25, elbow: 1.1, crouch: 1.1 },
 };
 
 export const LOCO = {
@@ -63,19 +72,31 @@ export const LOCO = {
   reachMax: 0.985,        // the leg is never stretched past this fraction of its length
   idleCrouch: 0.004,      // slight knee soften when standing
   settleDist: 0.14,       // m: standing still, a foot this far from under its hip takes a settle step
-  otherSwingMin: 0.45,    // the other foot must be this far through its swing before this one may lift (a run's flight phase)
-  liftShape: 0.7,         // < 1: the foot leaves and meets the ground sharply, like a real step
-  tangentOut: 0.75,       // swing-foot velocity at lift-off, as a fraction of the stance velocity (1 = continuous)
-  tangentIn: 1,           // and at touch-down (1 = the foot lands with zero speed relative to the ground)
+  otherSwingMin: 0.45,    // standing still: the other foot must be this far through its settle step before this one lifts
+  settleSwing: 0.24,      // s: duration of a settle step
+  // Gait clock (M.2a)
+  clockOn: 0.9, clockOff: 0.6, // m/s: the clock starts above `clockOn` and stops below `clockOff`
+  landFrac: 0.42,         // the foot lands this fraction of the stance ahead of the hip (the rest is behind at push-off)
+  backMax: 0.85,          // a planted foot may trail the hip this far (leg lengths) before the clock is sped up to release it
+  boostMax: 5,            // largest clock speed-up while releasing an over-stretched foot
+  // Swing path: the foot rises early (heel kick), the knee drives forward, the shin unfolds late
+  liftShape: 1.1,         // sin^shape of the lift curve (> 1: narrower)
+  liftSkew: 0.62,         // < 1 peaks the foot's height early in the swing (0.62 -> at about a third)
+  tangentOut: 0.1,        // swing-foot velocity at lift-off, as a fraction of the stance velocity (1 = continuous)
+  tangentIn: 0.55,        // and at touch-down (1 = the foot lands with zero speed relative to the ground)
+  bobPhase: 0.1,           // the run's pelvis is lowest at this fraction of the stance (of the cycle's stance length)
+  heelStart: 0.55,        // stance progress at which the heel starts to rise
   // Foot pitch (rad): toes down at push-off, up before heel strike and a little through the swing
   toeOff: 0.32, heelStrike: 0.22, swingDorsi: 0.14,
   // Arms
   armMinFrac: 0.35,       // arm swing left when moving sideways or backwards
-  elbowSwing: 0.35,       // extra elbow bend as the arm comes forward
+  elbowSwing: 0.05,       // extra elbow bend as the arm comes forward
+  armTotalMax: 0.74,      // rad: lean + forward arm swing never exceed this, so the hands stay below the shoulders
+  armLag: 0.04,           // arm swing lags the opposite leg by this fraction of a cycle
   armBlend: 0.03,
   // Torso
   twistChest: [0.4, 0.35, 0.25], // how the counter-twist is shared by Spine, Spine1, Spine2
-  torsoCounterYaw: 0.55,  // part of the pelvis's per-step yaw the chest cancels
+  torsoCounterYaw: 0.9,   // part of the pelvis's per-step yaw the chest cancels
   torsoCounterRoll: 0.5,
   rollLean: 0.12,         // lean into a sideways run (rad at full speed)
   backLean: 0.35,         // fraction of the forward lean used when going backwards
