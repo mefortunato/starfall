@@ -27,6 +27,9 @@ export function statSummary(p) {
   return out.join(' · ') || 'No passives';
 }
 
+/** The card text: the group heading already says the role, so a leading "Summoner: " is dropped from the blurb. */
+export const cardBlurb = (p) => p.blurb.replace(/^[A-Za-z]+: /, (m) => (m.slice(0, -2).toLowerCase() === (ROLE_LABEL[p.role] || '').toLowerCase() ? '' : m)).replace(/^./, (c) => c.toUpperCase());
+
 export const actionNames = (p) => p.actions.map((id) => ACTION_BY_ID[id]?.name || id);
 
 export function createProfessionPicker(container, initial) {
@@ -59,7 +62,7 @@ export function createProfessionPicker(container, initial) {
       b.dataset.prof = id;
       b.innerHTML = '<b></b><span class="pb"></span><span class="ps"></span><span class="pa"></span>';
       b.querySelector('b').textContent = p.name;
-      b.querySelector('.pb').textContent = p.blurb;
+      b.querySelector('.pb').textContent = cardBlurb(p);
       b.querySelector('.ps').textContent = statSummary(p);
       b.querySelector('.pa').textContent = `Actions: ${actionNames(p).join(', ')}`;
       b.addEventListener('click', () => select(id));

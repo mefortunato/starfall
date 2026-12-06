@@ -4,7 +4,7 @@
 
 import './professions.css';
 import { PROFESSIONS, DEFAULT_PROFESSION } from '../../../shared/game/professions-data.js';
-import { ROLE_LABEL, ROLE_COLOR } from '../profession-picker.js';
+import { ROLE_LABEL, ROLE_COLOR, cardBlurb } from '../profession-picker.js';
 
 export default function professions(game) {
   const vitals = document.getElementById('vitals');
@@ -35,7 +35,7 @@ export default function professions(game) {
       }
       if (p && !toasted && game.mode === 'soldier') {
         toasted = true;
-        game.hud.toast(`You are a ${p.name}: ${p.blurb}`, 'info', 6000);
+        game.hud.toast(`You are ${/^[AEIOU]/i.test(p.name) ? 'an' : 'a'} ${p.name}. ${cardBlurb(p)}`, 'info', 6000);
       }
     },
     dispose() { badge.remove(); },

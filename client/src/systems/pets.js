@@ -136,6 +136,9 @@ function buildDrone(accent) {
 
 // ---------------------------------------------------------------- the system
 
+/** Three-letter badge text per mode (assist, guard, follow). */
+const MODE_BADGE = ['AST', 'GRD', 'FOL'];
+
 export default function pets(game) {
   const scene = game.scene;
   const root = new THREE.Group();
@@ -323,7 +326,8 @@ export default function pets(game) {
     }
     // The badge: my pet's mode.
     const mine = myPet !== null ? ents.get(myPet) : null;
-    const text = mine && myMode !== null && game.mode === 'soldier' ? `${mine.def.name}: ${PET_MODES[myMode] ?? ''}` : '';
+    const onBar = game.actionBar?.hasBadge?.('pets');
+    const text = mine && myMode !== null && game.mode === 'soldier' && !onBar ? `${mine.def.name}: ${PET_MODES[myMode] ?? ''}` : '';
     if (text !== badgeText) {
       badgeText = text;
       badge.textContent = text;
@@ -353,9 +357,19 @@ export default function pets(game) {
     targets() {
       const out = [];
       for (const e of ents.values()) {
-        if (e.show !== false) out.push({ id: `k${e.num}`, name: e.def.name, x: e.x, y: e.y, z: e.z, radius: e.def.radius, height: e.def.height, hp: e.hp, team: game.roster?.get(e.owner)?.team ?? null, owner: e.owner });
+        if (e.show !== false) out.push({ id: `k${e.num}`, name: e.def.name, kind: 'pet', max: e.def.hp, x: e.x, y: e.y, z: e.z, radius: e.def.radius, height: e.def.height, hp: e.hp, team: game.roster?.get(e.owner)?.team ?? null, owner: e.owner });
       }
       return out;
+    },
+
+    /**
+     * Action-bar badge hook (client/src/actionbar.js): { text, tip, click } for the pet command actions while I have a pet.
+     * Clicking the badge cycles the mode (assist, guard, follow).
+     */
+    actionBadge(id) {
+      if (!/^prof\.(beastcaller|dronewright)\.command$/.test(id) || myPet === null || myMode === null) return null;
+      const mode = PET_MODES[myMode] ?? '';
+      return { text: MODE_BADGE[myMode] ?? mode.slice(0, 3), tip: `Pet mode: ${mode} (click to change)`, click: () => this.command({ cycle: true }) };
     },
 
     /** Sends an order for my pet: command({ mode: 'guard' }), command({ cycle: true }), command({ attack: true }). */

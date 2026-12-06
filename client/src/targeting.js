@@ -125,9 +125,24 @@ export class Targeting {
       const race = getRace(r.race);
       out.push({ id: `p${pid}`, kind: 'player', team: r.team, x: b.pos.x, y: b.pos.y, z: b.pos.z, h: race.height, radius: race.radius });
     }
-    if (which === 'enemy') {
-      for (const a of g.systems?.find((q) => q.id === 'aliens')?.targets() || []) {
-        out.push({ id: a.id, kind: 'alien', team: null, x: a.x, y: a.y, z: a.z, h: a.height, radius: a.radius });
+    for (const t of this.extra()) {
+      const friendly = t.team !== null && t.team === g.team;
+      if (which === 'enemy' ? friendly : which === 'friendly' ? !friendly : false) continue;
+      out.push({ id: t.id, kind: t.kind, team: t.team, x: t.x, y: t.y, z: t.z, h: t.height, radius: t.radius });
+    }
+    return out;
+  }
+
+  /**
+   * Targets other systems publish through `targets()` ({ id, name, x, y, z, radius, height, hp (0..1), team?, kind?, sub?,
+   * owner?, max? }), normalised. My own units (owner = me) are left out; team null means hostile to everyone (aliens).
+   */
+  extra() {
+    const g = this.g, out = [];
+    for (const sys of g.systems || []) {
+      for (const t of sys.targets?.() || []) {
+        if (t.owner !== undefined && t.owner === g.myId) continue;
+        out.push({ ...t, team: t.team ?? null, kind: t.kind || (sys.id === 'aliens' ? 'alien' : sys.id), sys: sys.id });
       }
     }
     return out;
@@ -161,12 +176,14 @@ export class Targeting {
         hp: Math.max(0, Math.round(s.hp)), max: def.hp, alive: s.hp > 0, radius: def.radius, height: 4, hostile: s.team !== g.team,
       };
     }
-    const a = g.systems?.find((q) => q.id === 'aliens')?.targets().find((t) => t.id === id);
+    const a = this.extra().find((t) => t.id === id);
     if (!a) return null;
-    const max = ALIEN_MAX[a.name] ?? 100;
+    const max = a.max ?? (a.sys === 'aliens' ? ALIEN_MAX[a.name] ?? 100 : 100);
+    const owner = a.owner !== undefined ? g.roster.get(a.owner) : null;
+    const hostile = a.team === null || a.team !== g.team;
     return {
-      id, kind: 'alien', name: a.name, sub: 'Alien', team: null, me: false,
-      hp: Math.max(0, Math.round(a.hp * max)), max, alive: true, radius: a.radius, height: a.height, hostile: true,
+      id, kind: a.kind, name: a.name, sub: a.sub ?? (owner ? `Pet of ${owner.name}` : a.kind === 'alien' ? 'Alien' : a.kind), team: a.team, me: false,
+      hp: Math.max(0, Math.round(a.hp * max)), max, alive: true, radius: a.radius, height: a.height, hostile,
     };
   }
 
