@@ -71,6 +71,26 @@ try {
   await waitForServer();
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 
+  await scenario(browser, 'profession-picker', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(base);
+    await page.waitForSelector('#prof-picker .prof-card', { timeout: 30000 });
+    const n = await page.locator('#prof-picker .prof-card').count();
+    if (n < 7) throw new Error(`profession picker shows ${n} cards, expected 7`);
+    await page.screenshot({ path: path.join(out, 'profession-picker.png') });
+    await page.click('#prof-picker .prof-card[data-prof="deadeye"]');
+    await page.click('#role-pick .opt:nth-child(2)');
+    if (await page.locator('#prof-picker').isVisible()) throw new Error('the picker should hide for the commander seat');
+    await page.click('#role-pick .opt:nth-child(1)');
+    await page.click('#play-solo');
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    const r = await page.evaluate(() => { const g = window.starfall.game; return { prof: g.roster.get(g.myId)?.prof, badge: document.querySelector('.prof-badge')?.innerText }; });
+    if (r.prof !== 'deadeye') throw new Error(`chosen profession did not reach the roster: ${JSON.stringify(r)}`);
+    await page.waitForTimeout(1500);
+    if (!/Deadeye/.test(await page.evaluate(() => document.querySelector('.prof-badge')?.innerText || ''))) throw new Error('the HUD shows no profession badge');
+  });
+
   await scenario(browser, 'solo-soldier', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true }); // headless Chromium gives bogus mouse deltas under pointer lock

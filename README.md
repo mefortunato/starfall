@@ -132,6 +132,10 @@ The factions' look comes from their capitals, Aurex Prime and Cinderhold. Their 
 | Centrepiece | The Aurex Core HQ tower with a halo crown, a reflecting-pool plaza and holo-emblems | The Wreck: a crashed Aurex ore hauler turned town hall, with a bonfire market in front |
 | Assets | Spire towers (3 crowns), hab blocks, landing pads + shuttles, gates with scanners, wall, skybridges, holo billboards, patrol drones, pylons, lamps, planters | Container homes, scrap shacks, market stalls, watchtowers with searchlights, wind turbines, barricades, salvage dishes, bonfires, burn barrels, banners, murals, string lights |
 
+## Professions
+
+On the menu, soldiers also pick a **profession** (tank, healer, support, damage or summoner; hidden for the Commander seat). It is locked for the match and remembered for next time. Each gives passive bonuses and 2 to 3 signature actions that fill the first perk slots of the action bar (6 to 9) and have their own section in the action book. Your profession shows by your health bar; other players' in the target frame and scoreboard. Summoner professions need pets, which are not available yet.
+
 ## Races
 
 Pick a race on the menu. Each has its own model, gait, movement profile, health and hitbox size:

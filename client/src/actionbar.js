@@ -19,7 +19,7 @@ const h = (tag, cls, text) => {
 };
 
 /** The shipped action records, if shared/game/actions-data.js exists (C.2); read defensively, it may not be there yet. */
-const dataModules = import.meta.glob(['../../shared/game/actions-data.js', '../../shared/game/personal-perks-data.js'], { eager: true });
+const dataModules = import.meta.glob(['../../shared/game/actions-data.js', '../../shared/game/personal-perks-data.js', '../../shared/game/professions-data.js'], { eager: true });
 export function extractRecords(ns) {
   const out = {};
   const take = (v) => {
@@ -38,10 +38,10 @@ export function extractRecords(ns) {
 }
 
 const KIND_COLOR = {
-  weapon: '#ffb04a', program: '#6ab8ff', utility: '#5dffc8', perk: '#d69aff', gear: '#ffe08a', basic: '#c8d0d8', select: '#9fb0c0', item: '#6ab8ff',
+  weapon: '#ffb04a', program: '#6ab8ff', utility: '#5dffc8', perk: '#d69aff', profession: '#ff9a5a', gear: '#ffe08a', basic: '#c8d0d8', select: '#9fb0c0', item: '#6ab8ff',
 };
 const KIND_NAME = {
-  weapon: 'Weapon actions', program: 'Programs', utility: 'Utilities', perk: 'Perk actions', gear: 'Gear actions', basic: 'Basic', select: 'Weapons', item: 'Items',
+  weapon: 'Weapon actions', program: 'Programs', utility: 'Utilities', perk: 'Perk actions', profession: 'Profession actions', gear: 'Gear actions', basic: 'Basic', select: 'Weapons', item: 'Items',
 };
 
 const initials = (name) => name.split(/[\s-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
@@ -474,7 +474,7 @@ class ActionBook {
     this.dirty = false;
     this.key = bar.availKey;
     const groups = {};
-    for (const id of bar.available()) (groups[bar.record(id).kind] ||= []).push(id);
+    for (const id of bar.available()) { const r = bar.record(id); (groups[r.group === 'profession' ? 'profession' : r.kind] ||= []).push(id); }
     this.el.replaceChildren();
     const head = h('header');
     head.append(h('h2', null, 'Action book'));
@@ -482,7 +482,7 @@ class ActionBook {
     close.onclick = () => this.hide();
     head.append(close);
     this.el.append(head, h('p', 'ab-help', 'Drag an action onto a slot of the bar, or click it and then click a slot. Right-click a slot to clear it.'));
-    const order = ['weapon', 'program', 'utility', 'perk', 'gear', 'basic', 'select', 'item'];
+    const order = ['profession', 'weapon', 'program', 'utility', 'perk', 'gear', 'basic', 'select', 'item'];
     for (const kind of order) {
       const ids = groups[kind];
       if (!ids?.length) continue;

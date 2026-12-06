@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { getRace } from '../../shared/races.js';
+import { PROFESSIONS } from '../../shared/game/professions-data.js';
 import { TEAMS, STRUCTURES, structureName } from '../../shared/game/data.js';
 import { ALIENS } from '../../shared/game/aliens-data.js';
 import { COMBAT, WEAPON_COMBAT } from '../../shared/game/combat-data.js';
@@ -146,7 +147,7 @@ export class Targeting {
       const max = Math.max(race.hp, seen);
       const alive = me ? g.soldier.alive : !!b?.alive;
       return {
-        id, kind: 'player', name: r.name, sub: `${TEAMS[r.team].short}${r.bot ? ' · bot' : ''} · ${race.name || race.id}`, team: r.team, me,
+        id, kind: 'player', name: r.name, sub: `${TEAMS[r.team].short}${r.bot ? ' · bot' : ''}${PROFESSIONS[r.prof] ? ` · ${PROFESSIONS[r.prof].name}` : ''} · ${race.name || race.id}`, team: r.team, me,
         hp: hp === undefined ? null : Math.max(0, Math.round(hp)), max: Math.round(max), alive,
         radius: race.radius, height: race.height, hostile: r.team !== g.team,
       };

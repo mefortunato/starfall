@@ -7,6 +7,7 @@ import {
   structureName, powerName, loadoutCost, weaponUnlocked,
 } from '../../shared/game/data.js';
 import { sfx } from './sfx.js';
+import { PROFESSIONS } from '../../shared/game/professions-data.js';
 import { WEAPON_COMBAT } from '../../shared/game/combat-data.js';
 
 const $ = (id) => document.getElementById(id);
@@ -526,7 +527,7 @@ export class Hud {
       table.append(head);
       for (const r of rows.filter((x) => x.team === t.id).sort((a, b) => (b.kills - a.kills) || (b.damage - a.damage))) {
         const tr = el('tr', r.id === g.myId ? 'me' : '');
-        const name = el('td', null, `${r.name}${r.role === 'commander' ? ' ★ cmdr' : ''}${r.bot ? ' · bot' : ''}`);
+        const name = el('td', null, `${r.name}${PROFESSIONS[r.prof] ? ` (${PROFESSIONS[r.prof].name})` : ''}${r.role === 'commander' ? ' ★ cmdr' : ''}${r.bot ? ' · bot' : ''}`);
         tr.append(name, el('td', null, r.kills ?? 0), el('td', null, r.deaths ?? 0), el('td', null, r.assists ?? 0), el('td', null, Math.round(r.damage ?? 0)));
         table.append(tr);
       }
