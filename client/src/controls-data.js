@@ -35,6 +35,7 @@ export const CONTROLS = {
   bracketMinPx: 26,      // smallest bracket box side on screen
   bracketWidth: 0.7,     // bracket box width as a share of its height (a standing body)
   bracketPad: 6,         // px around the body
+  chipGap: 6,            // px between the bottom of the fighting target's box and its "Engaged" chip (the ring shows between)
   plateRange: 70,        // m: hostile name plates show this close
   gcd: 1.0,              // s: global cooldown length shown on the bar when the server does not say
   combatLogLines: 80,

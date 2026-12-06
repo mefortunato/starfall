@@ -389,9 +389,9 @@ export class Targeting {
     if (box) {
       this.brackets.style.cssText = `width:${Math.round(box.w)}px;height:${Math.round(box.h)}px;transform:translate(${Math.round(box.x - box.w / 2)}px,${Math.round(box.y - box.h / 2)}px);--c:${CONTROLS.aimBracket}`;
     }
-    const fbox = fd && fat ? (fd === d && box ? box : this.screenBox(fd, fat)) : null;
+    const fbox = fd && fat ? (fd.id === d?.id && box ? box : this.screenBox(fd, fat)) : null;
     this.chip.hidden = !fbox;
-    if (fbox) this.chip.style.transform = `translate(${Math.round(fbox.x)}px, ${Math.round(fbox.bottom + 2)}px) translate(-50%, 0)`;
+    if (fbox) this.chip.style.transform = `translate(${Math.round(fbox.x)}px, ${Math.round(fbox.bottom + CONTROLS.chipGap)}px) translate(-50%, 0)`;
   }
 
   /** Distance, line of sight and relation of a described target from my eye (the frame's readout, the bar's range tint). */
@@ -405,14 +405,14 @@ export class Targeting {
 
   updateFrame(d, at, fd, fat) {
     const g = this.g;
-    this.fightInfo = fd && fat ? (fd === d ? null : this.measure(fd, fat)) : null;
+    this.fightInfo = fd && fat ? (fd.id === d?.id ? null : this.measure(fd, fat)) : null;
     if (!d || !at) { this.frame.hidden = true; this.info = null; return; }
     this.frame.hidden = false;
     const s = g.soldier;
     const wc = WEAPON_COMBAT[s.arsenal?.cur];
     const range = wc?.range ?? 0;
     this.info = this.measure(d, at);
-    if (fd === d) this.fightInfo = this.info;
+    if (fd && fd.id === d.id) this.fightInfo = this.info;
     const { dist, los } = this.info;
     const relation = d.hostile ? 'enemy' : 'friend';
     const color = d.me || !d.hostile ? FRIENDLY_COLOR : d.kind === 'structure' ? NEUTRAL_COLOR : threatColor(d.max, this.myMax()).color;
@@ -435,7 +435,7 @@ export class Targeting {
     this.fCast.hidden = !cast;
     if (cast) { this.fCastFill.style.width = `${cast.frac * 100}%`; this.fCastName.textContent = cast.name; }
     // The fighting target beneath, when it is not the aim.
-    const other = fd && fat && fd !== d;
+    const other = !!fd && !!fat && fd.id !== d.id;
     this.fFight.hidden = !other;
     if (other) {
       if (this.fFightName.textContent !== fd.name) this.fFightName.textContent = fd.name;

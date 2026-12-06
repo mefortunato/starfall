@@ -7,8 +7,8 @@
 .tg-frame.friend { border-color: #5bc8ff88; }
 .tg-frame.me { border-color: #6dff9a88; }
 .tg-head { display: flex; align-items: baseline; gap: 8px; }
-.tg-name { font-size: 14px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tg-sub { font-size: 10px; opacity: 0.65; white-space: nowrap; }
+.tg-name { font-size: 14px; flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-sub { flex: 1 1 0; min-width: 0; font-size: 10px; opacity: 0.65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tg-atk { font-size: 14px; opacity: 0.15; }
 .tg-atk.on { opacity: 1; color: #ff8a6a; animation: tg-pulse 0.7s infinite alternate; }
 @keyframes tg-pulse { to { opacity: 0.35; } }

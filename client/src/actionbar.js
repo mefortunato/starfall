@@ -475,7 +475,7 @@ export class ActionBar {
     }
     let state = 'idle';
     if (g.engaged) state = !info ? 'waiting' : wc && (info.dist > wc.range || !info.los) ? 'paused' : 'attacking';
-    this.atkState.textContent = state === 'idle' ? `${comboLabel(g.controls.bindings.attack[0])}: attack` : state;
+    this.atkState.textContent = state === 'idle' ? `${comboLabel(g.controls.bindings.attack[0])}: engage` : state;
     this.atk.className = `ab-atk ${state}`;
   }
 
