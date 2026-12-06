@@ -9,7 +9,7 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 > a `send_later` resume is set for 18:45 UTC (after the 18:40 reset).**
 > A fresh coordinator can start from `docs/COORDINATOR_PROMPT.md` (the paste-in prompt) and this note.
 >
-> **State of `claude/roadmap-orchestrator`** (all merged, `npm run check` 524 tests, smoke passes, pushed):
+> **State of `claude/roadmap-orchestrator`** (all merged, `npm run check` 580 tests, smoke passes, pushed):
 > Phases 0, 1, 2, C; Track V.1-V.2 plus visual steps 1, 2a-2e, V.3 (green Vey), V.4 (characters), V.5 (combat VFX); Phase N except N.6: professions
 > N.1a-e (data, system, picker, pets, client pets, bot role AI), melee/ranged N.2a, bot kiting N.2b, auto-attack N.3,
 > stronghold services N.4, Brood camps N.5 and bot camp hunting N.5b, stamina and sprint N.7; B.1, B.2 (smoke flake), B.3
