@@ -14,6 +14,7 @@ const threatAfter = (m, s) => { run(m, s); return m.threat; };
 test('threat steps every 3 min (2 high, 4 low) up to 8 and is announced', () => {
   for (const [pressure, step] of [['normal', 180], ['high', 120], ['low', 240]]) {
     const m = mk({ pressure });
+    m.finish = () => {}; // with no soldiers the AIs and raids can end the match before threat 8 (~1600 s); this test is about the schedule
     const seen = [];
     const orig = m.broadcast.bind(m);
     m.broadcast = (msg) => { if (msg.t === 'threat') seen.push(msg); orig(msg); };

@@ -23,6 +23,7 @@ import { getRace } from '../races.js';
 import { mulberry32 } from '../terrain.js';
 import { combineStats } from './stats.js';
 import { startReload } from './arsenal.js';
+import { isMelee } from './melee-data.js';
 import { ACTIONS, ACTION_CONFIG, ACTION_DEFAULTS, ACTION_NUMBERS, STATUSES } from './actions-data.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -69,6 +70,7 @@ export function createActions(match) {
     const rq = rec.requires;
     if (rq.weapon && p.arsenal.cur !== rq.weapon) return false;
     if (rq.carry && !p.arsenal.items.includes(rq.carry)) return false;
+    if (rq.melee && !isMelee(p.arsenal.cur)) return false; // melee actions (N.2a): a melee weapon in hand
     if (rec.kind === 'gear') return grantedIds(p).includes(rec.id);
     if (rq.item && !equippedItems(p).some((it) => it.base === rq.item)) return false;
     if (rq.tech && !hasTech(p.team, rq.tech)) return false;
@@ -146,6 +148,8 @@ export function createActions(match) {
     if (!entry) return { err: 'unknown' };
     const rec = entry.rec, s = st(p), a = p.arsenal, t0 = now();
     if (!isAvailable(p, rec)) return { err: 'unavailable' };
+    if (combat().stunned(p)) return { err: 'stunned' };
+    if (rec.kind === 'weapon' && combat().settleLeft(p, weaponOf(p, rec)) > 0) return { err: 'moving' }; // ranged settle (DESIGN §17.2)
     if (!resume) {
       if (s.cast) return { err: 'casting' };
       if (rec.gcd && t0 < s.gcdUntil) return { err: 'gcd' };

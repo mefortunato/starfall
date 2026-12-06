@@ -76,6 +76,35 @@ export function gunModel(weapon, team) {
       box(g, trim, 0.03, 0.03, 0.5, 0.09, 0.07, -0.3);
       muzzle = -0.82;
       break;
+    case 'arcblade': {
+      // A hilt with a blade of light, tilted up a little (the inner group keeps the tilt when the view model animates).
+      const w = new THREE.Group();
+      w.rotation.x = 0.35;
+      g.add(w);
+      box(w, dark, 0.045, 0.045, 0.22, 0, 0, 0);
+      box(w, trim, 0.07, 0.025, 0.04, 0, 0, -0.12);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.05, 0.7), glow(aurex ? '#8fe8ff' : '#ff9a5a'));
+      blade.position.set(0, 0.005, -0.5);
+      w.add(blade);
+      const core = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.03, 0.66), m('#ffffff', { emissive: '#ffffff', emissiveIntensity: 2.5, metalness: 0 }));
+      core.position.set(0, 0.005, -0.5);
+      w.add(core);
+      muzzle = -0.85;
+      break;
+    }
+    case 'breaker': {
+      // A two-handed maul: a long haft and a heavy head with a glowing band.
+      const w = new THREE.Group();
+      w.rotation.x = 0.5;
+      g.add(w);
+      tube(w, dark, 0.028, 0.028, 0.95, 0, 0, -0.3);
+      box(w, body, 0.2, 0.17, 0.2, 0, 0.02, -0.82);
+      box(w, trim, 0.215, 0.04, 0.215, 0, 0.02, -0.82);
+      box(w, dark, 0.16, 0.12, 0.05, 0, 0.02, -0.97);
+      box(w, dark, 0.05, 0.05, 0.12, 0, 0, 0.14);
+      muzzle = -0.95;
+      break;
+    }
     case 'mender':
       box(g, body, 0.08, 0.09, 0.3, 0, 0, -0.1);
       tube(g, dark, 0.03, 0.05, 0.18, 0, 0, -0.33);
@@ -97,6 +126,19 @@ export function gunModel(weapon, team) {
   return g;
 }
 
+/** Third-person swing of a remote soldier's weapon (body.swing 1 → 0 after a melee attack): the gun chops down and across. */
+export function swingGun(body, dt) {
+  const gun = body.gun;
+  if (!(body.swing > 0)) { if (gun.userData.swinging) { gun.rotation.x = 0; gun.rotation.z = 0; gun.userData.swinging = false; } return; }
+  body.swing = Math.max(0, body.swing - dt * 3.2);
+  const k = 1 - body.swing, sweep = Math.sin(k * Math.PI);
+  // The gun is turned half way round (rotation.y = PI), so its local x is mirrored: signs are for what is seen.
+  gun.rotation.x = (k < 0.3 ? -(k / 0.3) * 0.7 : -0.7 + ((k - 0.3) / 0.7) * 2.2) * 1;
+  gun.rotation.z = (k - 0.5) * 1.2;
+  gun.position.z = 0.35 + sweep * 0.25;
+  gun.userData.swinging = true;
+}
+
 /** The local player's weapon, parented to the camera. */
 export class ViewModel {
   constructor(camera, team) {
@@ -109,6 +151,8 @@ export class ViewModel {
     this.current = null;
     this.weapon = null;
     this.kick = 0;
+    this.swingT = 0;         // 1 → 0 over the swing (melee weapons)
+    this.swingDir = 1;       // alternate the stroke each swing
     this.bob = 0;
     this.switchT = 0;
     this.flash = new THREE.PointLight('#ffd27a', 0, 6);
@@ -132,6 +176,14 @@ export class ViewModel {
     this.flash.intensity = 6;
   }
 
+  /** A melee swing: the weapon sweeps across the view (alternating sides) and settles back. */
+  swing(heavy = false) {
+    this.swingT = 1;
+    this.swingHeavy = heavy;
+    this.swingDir = -this.swingDir;
+    this.flash.intensity = 0;
+  }
+
   /** World position of the muzzle (for tracers). */
   muzzle(out) {
     if (!this.current) return out.set(0, 0, 0).applyMatrix4(this.camera.matrixWorld);
@@ -141,6 +193,7 @@ export class ViewModel {
   update(dt, speed, visible) {
     this.root.visible = visible;
     this.kick = Math.max(0, this.kick - dt * 6);
+    this.swingT = Math.max(0, this.swingT - dt * (this.swingHeavy ? 2.6 : 4.2));
     this.switchT = Math.max(0, this.switchT - dt);
     this.flash.intensity = Math.max(0, this.flash.intensity - dt * 80);
     this.bob += dt * (speed > 0.5 ? 6 + speed * 0.5 : 1.5);
@@ -148,6 +201,18 @@ export class ViewModel {
     if (this.current) {
       this.current.position.set(Math.sin(this.bob) * amp, Math.abs(Math.cos(this.bob)) * amp - this.switchT * 0.6, this.kick * 0.06);
       this.current.rotation.x = this.kick * 0.12;
+      this.current.rotation.y = 0;
+      this.current.rotation.z = 0;
+      if (this.swingT > 0) {
+        // Raise, then sweep down and across: a short wind-up, then a fast stroke.
+        const k = 1 - this.swingT, sweep = Math.sin(k * Math.PI), across = (k - 0.5) * 2;
+        const a = this.swingHeavy ? 1.5 : 1;
+        this.current.rotation.x += (k < 0.25 ? (k / 0.25) * 0.6 : 0.6 - ((k - 0.25) / 0.75) * 1.9) * a;
+        this.current.rotation.y = -across * 0.9 * a * this.swingDir;
+        this.current.rotation.z = across * 0.6 * a * this.swingDir;
+        this.current.position.z -= sweep * 0.12 * a;
+        this.current.position.x += across * 0.12 * this.swingDir;
+      }
     }
   }
 }

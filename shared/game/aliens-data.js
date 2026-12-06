@@ -13,7 +13,9 @@ export const ALIEN_TYPES = ['skitter', 'spitter', 'carapace', 'broodmother', 'ty
  *   hp, speed (m/s at full pace), radius/height (hitbox cylinder, feet at pos), step (collision step)
  *   aggro  distance (m, to the target's edge) at which a target is noticed; leash: how far from home it chases
  *   melee  { range, dmg, cooldown, structMul }  (range from body edge to the target's edge)
- *   spit   { range, keepMin, keepMax, speed (horizontal m/s), gravity, dmg, splash, structMul, cooldown, hitRadius }
+ *   spit   { range, keepMin, keepMax, speed (horizontal m/s), gravity, dmg, splash, structMul, cooldown, hitRadius, settle }
+ *          settle: seconds it must stand still before it can spit (the ranged rule of DESIGN §17.2; COMBAT.movingSpeed is "moving")
+ *   stunImmune  a Stagger (melee.stagger) does not hold it
  *   front  damage multiplier for hits from the front (Carapace: -60%), frontDot: cosine of the frontal arc
  *   brood  { every, everyAlert, cap, child, spread } (Broodmother)
  *   defense  DEF against attack rolls (combat-data.js; higher = harder to hit)
@@ -31,7 +33,7 @@ export const ALIENS = {
   spitter: {
     name: 'Spitter', hp: 95, speed: 7.5, radius: 0.8, height: 1.7, step: 0.8,
     aggro: 46, leash: 85,
-    spit: { range: 38, keepMin: 14, keepMax: 28, speed: 22, gravity: 16, dmg: 20, splash: 3, structMul: 1.2, cooldown: 2.4, hitRadius: 1.3 },
+    spit: { range: 38, keepMin: 14, keepMax: 28, speed: 22, gravity: 16, dmg: 20, splash: 3, structMul: 1.2, cooldown: 2.4, hitRadius: 1.3, settle: 0.5 },
     defense: 2,
     xp: 8,
   },
@@ -54,6 +56,7 @@ export const ALIENS = {
     name: 'Hive Tyrant', hp: 4500, speed: 4.5, radius: 2.4, height: 5, step: 1.6,
     aggro: 45, leash: 95,
     melee: { range: 2.6, dmg: 60, cooldown: 2, structMul: 3 },
+    stunImmune: true,
     brain: 'tyrant',   // a per-type brain in shared/game/tyrant.js (tuning in TYRANT below)
     defense: -2,
     xp: 150,
@@ -96,6 +99,7 @@ export const BRAIN = {
   accel: 10,                        // velocity smoothing (1/s)
   turn: 9,                          // yaw smoothing (1/s)
   strafeEvery: [1.2, 2.8],          // s: spitter strafe direction flips
+  settleLead: 0.5,                  // s: a spitter stops this long before its settle time starts (it has to be still to spit)
   provokeRange: 1.6,                // a hit by someone within aggro × this makes it attack them
   alarmEvery: 2,                    // s between nest alarms
   alarmRange: 55,                   // m: nest mates that join in

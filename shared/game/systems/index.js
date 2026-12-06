@@ -60,6 +60,7 @@
 //                                             // surge: radius, heal (soldiers), repair (structures).
 //       onPower(team, kind, x, z) {},         // after a power was cast (a strike's hits land later)
 //       actionCooldown(seconds, p, actionId) { return seconds; }, // cooldown a soldier's action starts with (C.2 actions)
+//       rangedSettle(seconds, p, weaponId) { return seconds; },   // how long p must stand still before a ranged weapon may attack (N.2a; combat.js settleLeft)
 //       messages: { mytype(p, msg, client) {} }, // client → match messages this system owns
 //       welcome(p) { return data; },          // sent once on join as welcome.sys[id]
 //       snapshot(p) { return data; },         // per client, every tick, as snap.sys[id] (omit if undefined)
@@ -88,5 +89,6 @@ import outposts from './outposts.js';
 import services from './services.js';
 import professions from './professions.js';
 import pets from './pets.js';
+import melee from './melee.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, pets, escalation, outposts, services];
+export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services];

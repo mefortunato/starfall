@@ -28,7 +28,7 @@ export const PP = {
     base: 1, sameLine: 0.6, rankDrop: 0.15, weapon: 1.5,
     style: 2.5,           // bonus for the line a bot's style (p.bot.style) favours; beats the held weapon's line
     styleLine: { rifleman: 'vanguard', breacher: 'breacher', sapper: 'breacher', marksman: 'marksman', medic: 'medic' },
-    weaponLine: { pistol: 'vanguard', carbine: 'marksman', scatter: 'vanguard', rail: 'marksman', launcher: 'breacher', grenade: 'breacher', mender: 'medic' },
+    weaponLine: { pistol: 'vanguard', carbine: 'marksman', scatter: 'vanguard', rail: 'marksman', launcher: 'breacher', grenade: 'breacher', mender: 'medic', arcblade: 'vanguard', breaker: 'vanguard' },
   },
 };
 

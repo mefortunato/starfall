@@ -137,9 +137,10 @@ test('attack: the tank hits harder up close, the ranged specialist is more accur
   const d = setup({ profession: 'deadeye' });
   const dsys = d.m.systems.find((s) => s.id === 'professions');
   place(d.m, d.enemy, 5, 0);
-  assert.equal(dsys.modifyAttack(info, d.p, `p${d.enemy.id}`).arMul, 1);
+  const ranged = PROFESSIONS.deadeye.attack.ranged.arMul; // N.2a: the carbine is a ranged weapon, so the weapon-kind bonus applies at any distance
+  assert.equal(dsys.modifyAttack(info, d.p, `p${d.enemy.id}`).arMul, ranged);
   place(d.m, d.enemy, 50, 0);
-  assert.equal(dsys.modifyAttack(info, d.p, `p${d.enemy.id}`).arMul, PROFESSIONS.deadeye.attack.far.arMul);
+  assert.ok(Math.abs(dsys.modifyAttack(info, d.p, `p${d.enemy.id}`).arMul - ranged * PROFESSIONS.deadeye.attack.far.arMul) < 1e-9);
   assert.equal(d.m.statsOf(d.p).ar, PROFESSIONS.deadeye.stats.ar);
 });
 

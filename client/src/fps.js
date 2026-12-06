@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { ANIM, TICK_RATE, WALK_SPEED } from '../../shared/constants.js';
 import { WEAPONS, PRIMARIES } from '../../shared/game/data.js';
+import { isMelee } from '../../shared/game/melee-data.js';
 import {
   makeArsenal, consume, startReload, selectWeapon, update as updateArsenal,
 } from '../../shared/game/arsenal.js';
@@ -128,7 +129,8 @@ export class Soldier {
     prepareShot(a, fx, now);
     consume(a, now);
     afterShot(a, fx);
-    this.viewModel.fire(weapon === 'mender' ? 0.05 : Math.min(1, (KICK[weapon] ?? 0.2)));
+    if (isMelee(weapon)) this.viewModel.swing(WEAPONS[weapon].hands === 2); // a swing, not a recoil
+    else this.viewModel.fire(weapon === 'mender' ? 0.05 : Math.min(1, (KICK[weapon] ?? 0.2)));
   }
 
   /** Places the camera (camera-rig.js) and the first-person gun. */

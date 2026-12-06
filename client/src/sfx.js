@@ -73,12 +73,16 @@ const SHOTS = {
   launcher: () => ({ vol: 0.6, dur: 0.45, freq: 500, q: 0.5 }),
   grenade: () => ({ vol: 0.2, dur: 0.1, freq: 1200 }),
   sentry: () => ({ vol: 0.35, dur: 0.07, freq: 2600, q: 0.8 }),
+  arcblade: () => ({ vol: 0.4, dur: 0.14, freq: 3200, q: 1.2, type: 'bandpass' }),
+  breaker: () => ({ vol: 0.9, dur: 0.35, freq: 260, q: 0.6 }),
 };
 
 export const sfx = {
   shot(weapon, pos) {
     const s = SHOTS[weapon];
     if (s) burst({ ...s(), pos });
+    if (weapon === 'arcblade') tone({ vol: 0.12, dur: 0.16, from: 1400, to: 2600, type: 'sawtooth', pos });
+    if (weapon === 'breaker') tone({ vol: 0.3, dur: 0.3, from: 160, to: 50, pos });
     if (weapon === 'rail') tone({ vol: 0.25, dur: 0.4, from: 1800, to: 300, type: 'sawtooth', pos });
   },
   mend(pos) { tone({ vol: 0.05, dur: 0.15, from: 900, to: 1300, type: 'triangle', pos }); },

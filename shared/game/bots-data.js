@@ -18,6 +18,8 @@ export const BOT = {
   strafeFlip: [0.7, 1.6], // s between strafe direction flips: first + random × second
   jumpChance: 0.15,       // × skill, per strafe flip
   keepBand: 5,            // m around the wanted range where the bot only strafes
+  meleeBand: 0.9,         // m: the same for melee weapons (they have to stay inside ~3 m)
+  standToShoot: true,     // a bot holding a ranged weapon stops strafing once in its range band: ranged weapons cannot fire while moving (DESIGN §17.2)
   backOff: 0.8,           // speed share when backing off (kiting)
   healRange: 40,          // m: medics look this far for hurt allies
   healHp: 0.75,           // an ally below this is worth healing
@@ -60,6 +62,17 @@ export const STYLE_COMBAT = {
   medic: { primary: ['carbine', 'scatter'], mender: true, weights: { threat: 15, healer: 10 }, retreatHp: 0.35 },
 };
 
+/**
+ * Who takes a melee primary (N.2a): at each loadout choice a bot is a melee fighter if a hash of its id falls under its
+ * share, taken from its profession if listed there, else from its style. `weapons`: tried in order (first unlocked and affordable).
+ * A melee fighter that cannot get one of them takes its style's usual weapons.
+ */
+export const BOT_MELEE = {
+  weapons: ['breaker', 'arcblade'],
+  styleShare: { rifleman: 0.15, breacher: 0.5, marksman: 0, sapper: 0, medic: 0.1 },
+  profShare: { aegis: 0.75, ravager: 0.35, deadeye: 0 },
+};
+
 /** AI commander flux sink: with this much flux banked, the build caps rise by `extraCaps` so it keeps spending. */
 export const COMMANDER_BANK = { flux: 500, extraCaps: { sentry: 2, cannon: 1, wall: 8 } };
 
@@ -68,8 +81,8 @@ export const COMMANDER_BANK = { flux: 500, extraCaps: { sentry: 2, cannon: 1, wa
  * closes in. vsStructure: distance from a structure's edge.
  */
 export const KEEP = {
-  pistol: 32, carbine: 38, scatter: 6, rail: 82, launcher: 48, grenade: 22, mender: 7,
-  vsStructure: { pistol: 18, carbine: 20, scatter: 8, rail: 36, launcher: 44, grenade: 18, mender: 3 },
+  pistol: 32, carbine: 38, scatter: 6, rail: 82, launcher: 48, grenade: 22, mender: 7, arcblade: 1.4, breaker: 1.6,
+  vsStructure: { pistol: 18, carbine: 20, scatter: 8, rail: 36, launcher: 44, grenade: 18, mender: 3, arcblade: 1.2, breaker: 1.4 },
   charge: 4,              // m from a structure's edge with Charge Placement ready
   scatterUse: 16,         // m: switch to the scattergun under this
   railUse: 22,            // m: switch to the rail lance over this
@@ -85,9 +98,11 @@ export const BOT_ACTIONS = {
     'program.wall', 'scatter.pointblank', 'scatter.concuss', 'perk.breacher.charge', 'perk.breacher.overpressure',
     'launcher.demolition', 'launcher.shrapnel', 'grenade.throw', 'perk.marksman.mark', 'perk.marksman.called',
     'rail.aimed', 'rail.overload', 'carbine.suppress', 'carbine.burst', 'pistol.quickdraw', 'program.overdrive',
-    'program.jack', 'program.scan', 'program.beacon', 'utility.mine', 'utility.decoy', 'utility.flare',
+    'program.jack', 'program.scan', 'program.beacon', 'melee.dash', 'melee.stagger', 'utility.mine', 'utility.decoy', 'utility.flare',
     'utility.repair', 'basic.reload',
   ],
+  dashMin: 6,             // m (to the foe): Lunge at a foe farther than this (and within the action's range)
+  staggerHp: 0.35,        // Stagger a foe above this share of its hp (stunning one about to die wastes it)
   reloadBelow: 0.4,       // manual reload with no foe when the magazine is below this share
   burstHp: 0.55,          // Burst Volley / Quick Draw on a target below this hp (or any soldier with skill)
   suppressAr: 11,         // Suppress the highest-AR enemy soldier in sight, if its AR is at least this

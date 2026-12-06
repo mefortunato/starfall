@@ -180,9 +180,21 @@ export const WEAPONS = {
     name: 'Frag Grenade', slot: 4, projectile: 'grenade', count: 2, 
     cost: 40, req: ['armory'], auto: false,
   },
+  // Melee (N.2a, DESIGN §17.2): short range, no ammo, no settle time. `melee: true` is what the rules read
+  // (shared/game/melee-data.js isMelee); the swing is drawn by the client (effects.swing, viewmodel).
+  arcblade: {
+    name: 'Arc Blade', slot: 1, melee: true, hands: 1,
+    structMul: 0.5, cost: 80, req: ['armory'], auto: true, tracer: '#8fe8ff',
+    blurb: 'One-handed energy blade: fast swings. Dash closes the gap.',
+  },
+  breaker: {
+    name: 'Breaker', slot: 1, melee: true, hands: 2,
+    structMul: 0.9, cost: 140, req: ['armory', 'nanolab'], auto: false, tracer: '#ffb060',
+    blurb: 'Two-handed maul: slow, crushing swings. Stagger stuns the target.',
+  },
 };
 export const WEAPON_IDS = Object.keys(WEAPONS);
-export const PRIMARIES = ['carbine', 'scatter', 'rail', 'launcher'];
+export const PRIMARIES = ['carbine', 'scatter', 'rail', 'launcher', 'arcblade', 'breaker'];
 
 export const PROJECTILES = {
   rocket: { speed: 55, gravity: 0, dmg: 85, splash: 4.5, structMul: 2.6, life: 5, selfMul: 0.5 },
