@@ -50,6 +50,8 @@ client/
   src/structures.js, structure-trim.js, structure-trim-data.js  Faction structure kits (V.2e-a); applyTrim(material, style) patches hull materials with panel seams, wear, base dirt and edge highlights (no textures); cities/kit.js Builder has chamfer() and a trimEdge attribute
   src/props.js, props-data.js, flora.js, flora-data.js, well-model.js, base-pad.js  Prop kits (V.2e-b): shared geometry/materials, seeded instanced flora and rocks, the well (structures.js re-exports buildWell), the paved stronghold pad (one transparent mesh over the flats)
   src/quality.js, render-budget.js, actor-lod.js, look-data.js, trees.js, ponds.js, terrain-material.js  Quality PRESETS (every visual cost is a field: trimDetail, kitDetail, floraRadius, floraDensity, floraCommanderRadius, pondReeds, tree*, pond*), render budget and LOD, grassland look data, instanced trees, ponds, terrain blend shader
+  src/actor-look.js, actor-look-data.js  Character readability (V.4): faction armour tint and accents, rim light, hit flash, death dissolve, Low contact blobs, Vey silhouettes (presets rimLight, contactShadow); has its own rAF loop reading window.starfall.game (a game.js hook would be cleaner)
+  src/vfx.js, vfx-data.js, vfx-materials.js  Combat VFX (V.5): five pooled instanced meshes (glow, smoke, streaks, rings, decals), GPU-driven, seeded; effects.js keeps its API and binds the game via systems/melee.js (presets vfxDensity, vfxTrails, maxParticles, vfxSmoke, vfxStreaks, vfxDecals, vfxRings, vfxStructureSmoke)
   shared map.outposts   Abandoned outposts (V.2d): seeded ruin sites with colliders; drawn by client/src/systems/outposts-view.js
 tests/                  node --test unit tests for shared code
 tools/sim.mjs           Headless AI-vs-AI match
