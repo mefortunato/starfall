@@ -1018,3 +1018,68 @@ balance test requires every flagged pair to measure clearly below Terran in the 
   The AI-only sim prints recalls used, cancelled and refused.
 - **Tests:** `tests/recall.test.js`: refused in combat and when stunned, window expiry, cancel on damage keeps the charge,
   arrival at the spawn, price and tech gating in the loadout, the single combat-exception rule, bot use.
+
+### 17.10 Team communication, orders, field commanders and focus marks (owner note, 2026-12-06; proposal, not built)
+
+Original design (names and wording are Starfall's own). It extends today's commander order (`order`: attack, defend, move,
+clear; `match.teams[i].order`, read by `bots.js`) and team chat (`chat` with `team: 1`).
+
+**1. Callouts (bots and the AI commander talk).** A system `systems/comms.js` with `shared/game/comms-data.js` (phrase
+tables per intent and per style, cooldowns, spam caps; deterministic from the match rng, no `Math.random`). Bots and the
+AI commander post short team-chat lines when they commit to something: "Pushing the east well", "Falling back to heal",
+"Camp pull at the ridge, need two", "Raid at the north gate, defending", "Need a healer". Rules: one line per bot per 20 s,
+a team-wide cap, no line for routine movement, lines carry a tag (`intent`) so the client can filter them (chat tab
+setting: all / orders only / off). Bots hear each other: a call for help, a rally or a defend raises the chance that
+nearby bots join (a small, data-driven weight on their goal choice), so the lines are also the AI's coordination channel,
+not only flavour.
+
+**2. Commands people can give.** A fixed set, each a small intent `{ t: 'cmd', k, x, z, id }` validated on the server:
+`attack` (a place or a target), `defend` (a place or structure), `rally` (gather here), `retreat` (fall back to the
+stronghold), `hold`, `follow` (me), `focus` (see 4), `need` (help, heal). Humans issue them by a radial/quick menu key and
+a ping on the map or minimap, and by typed chat phrases (`/attack`, `/rally`); bots and the AI commander can emit the same
+commands (a field commander bot calls a rally), shown to the team as a marker, a toast, and a chat line. The existing
+team order becomes the commander-level command and is kept.
+
+**3. Following orders, and conflicts.** Bots (and AI team mates) usually obey a command from a human with their team's
+permission: a data-driven obedience chance per style and profession (default about 85%, higher for the AI commander's
+squad, lower for a bot mid-fight, below 30% hp, or already locked on a camp), and a bot that declines may say why in chat
+("Can't, low on hp"). Conflicts: every command has a priority `commander > field commander > player > bot` and a
+timestamp; a team keeps one *active command per scope* (a global order, plus one per squad/area); a new command of equal
+or higher priority replaces the old one only after a short lock (about 6 s, so two people cannot flip it every second),
+a lower priority one is ignored while a higher one is active and the sender gets "Commander order is active". Two humans
+at equal priority: the later wins after the lock, and both see who gave it (name on the marker). Bots never override a
+human command with their own; they only add to the call-outs.
+
+**4. Field commanders and who may command.** The commander (human or AI) may appoint zero or more **field commanders**
+(a command-bar panel or a per-player button on the scoreboard; AI commander appoints its best bot by rating); a field
+commander can emit commands (their area/squad scope and a distinct marker colour) and loses the role on death? No: it stays
+until revoked, the match ends or they leave. The commander also sets the **command permission**: *everyone*, *field
+commanders only*, or *nobody but the commander* (default: everyone). The setting and the field commander list are team
+state (small, sent as events), validated on the server; commands from players without permission are refused with a reason.
+
+**5. Focus marks (see an enemy others should fight).** Any player allowed to command (or any player, in "everyone" mode) can
+**mark a focus target**: a hostile soldier, alien, camp boss or structure, by a key on the current target (Tab/click then
+the mark key) or by the `focus` command. The mark is a visual identifier that follows the entity: a coloured chevron and a
+ring above it with the marker's name, visible to the whole team through walls at range, a minimap blip, and one
+active mark per marker, a team cap of 3, expiring after about 20 s or on death. Marks are server state (entity id, owner,
+expiry; sent as `mark` events, not per snapshot). Teammates see it; bots with the target in sight and obedience pass
+prefer it in their target choice (a data-driven weight in `bots.js` / `auto-attack.js`).
+**Unique race x profession exception (like the in-combat recall):** exactly one pair automatically re-targets onto the
+team's focus mark: proposed **Kestrel Deadeye** (the spotter-sniper: fast reposition, long range), via a flag in the N.8
+table (`tricks.followFocus`): their combat target switches to the marked enemy whenever it is in range and line of sight
+(and the auto-attack option is on); everyone else sees the mark and must Tab/click it themselves. A test enforces that only
+one pair has the flag. (Alternative pairs if the owner prefers: Terran Herald, Lumen Herald is taken by recall.)
+
+**6. Protocol and files.** New messages (register in the ARCHITECTURE table): `cmd` (client to server: k, x, z, id),
+`cmdinfo` (server to team: active command and its owner, an event), `mark` (client to server: id; server to team: id,
+owner, until), `fcmd` (commander: appoint/revoke field commander, set permission), `team` extension for permission and
+field commanders. Files: `shared/game/comms-data.js`, `systems/comms.js`, `shared/game/commands.js` (pure: priority, lock,
+obedience), `bot-comms.js` (the bot half, Opus), client `systems/comms.js` with `comms.css`, the radial menu, markers and
+the focus chevron in `client/src/systems/`; tests `tests/comms.test.js`, `tests/commands.test.js`, `tests/focus-mark.test.js`.
+The AI-only sim prints call-outs sent, commands issued and obeyed or declined, conflicts resolved and marks used.
+
+**7. Split.** N.10a data + pure command rules + permissions and field commanders + server validation + tests; N.10b
+chat call-outs and the bot/AI commander half (Opus); N.10c client: quick command menu, pings and markers, command-bar
+panel for appointing, chat filter; N.10d focus marks (server state, client chevron, bot target weight, the Kestrel Deadeye
+flag after N.8a). Open questions: (1) default permission "everyone"? (2) is Kestrel Deadeye the right auto-focus pair?
+(3) do you want voice-like audio cues for commands later (audio package)?
