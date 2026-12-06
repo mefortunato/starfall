@@ -11,6 +11,7 @@ import { MELEE, isMelee, isRanged, settleOf } from '../shared/game/melee-data.js
 import { BOT_MELEE } from '../shared/game/bots-data.js';
 import { ALIENS } from '../shared/game/aliens-data.js';
 import { PROFESSIONS } from '../shared/game/professions-data.js';
+import { ACTION_CONFIG } from '../shared/game/actions-data.js';
 COMBAT.pvpDamage = 1; // raw damage numbers below
 
 const tick = (m, n = 1) => { for (let i = 0; i < n; i++) m.tick(0.05); };
@@ -101,14 +102,15 @@ test('moving again interrupts it, and each weapon has its own settle time (the r
   assert.equal(run(10, true), 0, 'a step sideways and the shots stop');
   const mid = attacks.length;
   assert.equal(mid, n);
-  run(20);
+  run(Math.ceil(settleOf('carbine') * 20) + 4);
   assert.ok(attacks.length > mid, 'and resume');
   const r = arena({ weapon: 'rail' });
   r.engage();
   r.run(10, true);
-  r.run(14); // 0.7 s still: the pistol or carbine would fire, the rail (1 s) does not yet
+  r.run(14); // 0.7 s still: the pistol would fire, the rail does not yet
+  assert.ok(settleOf('pistol') < 0.7 && settleOf('rail') > 0.75);
   assert.equal(r.attacks.length, 0);
-  r.run(8);
+  r.run(Math.ceil(settleOf('rail') * 20) - 14 + 4);
   assert.ok(r.attacks.length >= 1);
 });
 
@@ -154,7 +156,7 @@ test('the melee kit: data, tech gates, loadout', () => {
 test('a melee weapon attacks within about 3 m while moving, hits for its damage, and not from farther', () => {
   const near = arena({ weapon: 'arcblade', gap: 2.2 });
   near.engage();
-  const n = near.run(40, true); // 2 s, running the whole time
+  const n = near.run(Math.ceil(3 * WEAPON_COMBAT.arcblade.interval * 20) + 4, true); // 3 swings' time, running the whole time
   assert.ok(n >= 3, `swings while moving (${n})`);
   const hits = near.attacks.filter((a) => a.r > 0);
   assert.ok(hits.length >= 2);
@@ -171,7 +173,7 @@ test('a melee weapon attacks within about 3 m while moving, hits for its damage,
 
   const heavy = arena({ weapon: 'breaker', gap: 2.5 });
   heavy.engage();
-  assert.ok(heavy.run(40) >= 1);
+  assert.ok(heavy.run(Math.ceil(WEAPON_COMBAT.breaker.interval * 20) + 4) >= 1);
   const big = heavy.attacks.find((a) => a.r > 0);
   assert.ok(big && big.n >= WEAPON_COMBAT.breaker.dmg[0] - 1, 'a Breaker swing is a big hit');
 });
@@ -194,7 +196,7 @@ test('Lunge: only with a melee weapon, closes the gap and strikes at once, then 
   assert.ok(strike && strike.w === 'arcblade', 'it strikes at once');
   assert.equal(m.melee.stats.dashes, 1);
   assert.equal(m.actions.use(p, 'melee.dash', id(e)), 'gcd');
-  m.time += 1.1;
+  m.time += ACTION_CONFIG.gcd + 0.1;
   assert.equal(m.actions.use(p, 'melee.dash', id(e)), 'cooldown');
   m.time += MELEE.dash.cooldown;
   assert.notEqual(m.actions.use(p, 'melee.dash', id(e)), 'cooldown');

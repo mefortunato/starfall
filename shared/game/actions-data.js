@@ -13,7 +13,7 @@
 // held or not: grenades).
 
 export const ACTION_CONFIG = {
-  gcd: 1,                 // s: global cooldown between actions with gcd: true
+  gcd: 1.5,               // s: global cooldown between actions with gcd: true
   castMoveTolerance: 0.8, // m: a cast breaks when the caster is this far from where it started (castBreak move/both)
   castBreakDamage: 10,    // hp: a single hit this big breaks a cast (castBreak damage/both)
 };
