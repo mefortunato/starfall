@@ -12,7 +12,8 @@ import {
 } from '../aliens-view.js';
 import { InstanceBatch } from '../actor-lod.js';
 import { getQuality } from '../quality.js';
-import { ALIENS } from '../../../shared/game/aliens-data.js';
+import { ALIENS, TYRANT } from '../../../shared/game/aliens-data.js';
+import { VEY } from '../vfx-data.js';
 
 const HURT = new THREE.Color();
 const idNum = (id) => (typeof id === 'number' ? id : parseInt(String(id).replace(/\D/g, ''), 10));
@@ -178,6 +179,7 @@ export default function aliens(game) {
     }
     const tx = msg.tx, ty = msg.ty, tz = msg.tz;
     if (msg.kind === 'spit') {
+      game.effects.vfx.flare([msg.x, msg.y, msg.z], COL.acid, 1.1, 0.25, -0.7);
       const dist = Math.hypot(tx - msg.x, tz - msg.z);
       let m = spits.find((s) => s.t >= s.dur);
       if (!m) {
@@ -192,13 +194,31 @@ export default function aliens(game) {
       m.h = Math.min(7, 0.8 + dist * 0.18);
       m.mesh.visible = true;
     } else if (msg.kind === 'slam') {
+      game.effects.vfx.slam(tx, ty, tz, TYRANT.slam.splash);
       ring(tx, ty, tz, VIEW.slamRadius, '#ffb35c', 0.6);
       ring(tx, ty, tz, VIEW.slamRadius * 0.55, '#ff6a3a', 0.45);
       particles.burst(tx, ty + 0.3, tz, 40, '#b59a86', 9, 0.3, 0.9, 0.3);
       particles.burst(tx, ty + 0.3, tz, 14, COL.ember, 6, 0.15, 0.6);
     } else {
+      // A bite or claw: an amber eye flare at the attacker as it strikes, and a hit at the target.
+      game.effects.vfx.flare([msg.x, msg.y, msg.z], VEY.flare, VEY.flareSize, VEY.flareLife, -0.5);
+      game.effects.vfx.impact([tx, ty, tz], 'flesh', [msg.x, msg.y, msg.z]);
       particles.burst(tx, ty, tz, 8, '#ffb35c', 3.5, 0.08, 0.4);
       particles.burst(tx, ty, tz, 5, COL.ichor, 2.5, 0.1, 0.5);
+    }
+  }
+
+  // The Tyrant's slam shows the 'attack' pose through its whole wind-up (shared/game/tyrant.js), but a summon shows it for
+  // 0.4 s too: when the pose has lasted that long it is the slam, so the ground disc starts then and fills to the blast moment.
+  const TELL_AFTER = 450;
+  function tyrantTell(e, x, y, z) {
+    if (e.anim !== 2) { e.teleSince = 0; e.tele = false; return; }
+    const now = performance.now();
+    if (!e.teleSince) e.teleSince = now;
+    if (!e.tele && now - e.teleSince > TELL_AFTER) {
+      e.tele = true;
+      const left = Math.max(0.3, TYRANT.slam.windup - (now - e.teleSince) / 1000);
+      game.effects.vfx.telegraph(x, y, z, TYRANT.slam.splash, left);
     }
   }
 
@@ -338,6 +358,7 @@ export default function aliens(game) {
       const yaw = lerpAngle(s.a.yaw, s.c.yaw, s.k);
       e.speed = s.span > 0 ? Math.hypot(s.c.x - s.a.x, s.c.z - s.a.z) / (s.span / 1000) : 0;
       e.anim = s.a.anim;
+      if (e.name === 'tyrant') tyrantTell(e, x, y, z);
       if (s.a.anim === 3 && !e.hurtSeen) { e.hurt = VIEW.hurtFlash; e.hurtSeen = true; } else if (s.a.anim !== 3) e.hurtSeen = false;
       e.x = x; e.y = y; e.z = z; e.yaw = yaw;
       e.group.position.set(x, y, z);

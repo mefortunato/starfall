@@ -54,6 +54,7 @@ export class CombatText {
     const mineOut = msg.a === me, mineIn = msg.v === me;
     const onMyTarget = msg.v === g.target && !mineOut;
     this.line(msg, mineOut, mineIn);
+    this.drawEffect(msg);
     if (!mineOut && !mineIn && !onMyTarget) return;
     const heal = !!msg.heal;
     let text, cls;
@@ -61,6 +62,19 @@ export class CombatText {
     if (mineIn && !mineOut) cls = heal ? 'heal' : msg.r === 0 ? 'miss in' : `${cls === 'crit' ? 'crit ' : ''}taken`;
     if (!mineOut && !mineIn) cls += ' small';
     this.spawn(mineIn && !mineOut ? me : msg.v, text, cls);
+  }
+
+  /** The look of a resolved hit that no tracer draws: heals as green and white motes, Stagger as an amber ring. */
+  drawEffect(msg) {
+    const fx = this.g.effects;
+    if (!fx || msg.r === 0) return;
+    if (msg.heal) {
+      const at = this.g.posOf(msg.v);
+      if (at) fx.heal(at);
+    } else if (msg.w === 'melee.stagger') {
+      const at = this.g.posOf(msg.v);
+      if (at) fx.stun([at[0], at[1] + 0.6, at[2]]);
+    }
   }
 
   spawn(id, text, cls) {
