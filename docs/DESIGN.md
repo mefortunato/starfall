@@ -712,6 +712,16 @@ placed out in the open land.
 - **Aggro:** small mobs aggro individually (pulling one or two at a time is possible and is the point); the boss only
   aggroes when hurt or when half the ring is dead, or if someone walks within its leash. Mobs leash back and
   re-form after a while; a cleared camp respawns after a long, data-driven delay.
+- **Boss shield (owner note, 2026-12-06): damage reflect.** While any of its small mobs are alive the camp boss has a
+  **high damage reflect** (a fraction of the damage it takes is returned to the attacker, data-driven, e.g. 60%+ at a
+  full ring, with a cap so one hit can't kill the attacker outright). **Each small mob that dies lowers the reflect**
+  in equal steps (reflect = base x alive mobs / starting mobs), so the reflect is **zero once the ring is dead**. This
+  forces "clear the ring, then kill the boss". Implement as a damage-modifier hook (the systems hook for damage
+  modifiers) in `systems/camps.js`, applying to soldiers, bots, structures and every weapon, with the reflect shown to
+  the player (a shield aura on the boss that shrinks, plus a nameplate note such as "Reflect 40%"). Bots must read the
+  same state: clear the ring first, never melee/shoot a fully reflecting boss. A leash reset that re-forms the ring
+  restores the reflect to its proper value. Tests: reflect scales with living mobs, is exactly 0 with none, and is
+  applied to every damage source.
 - **Loot (the camp is an item source):**
   - Small mobs drop **cheap items**: mostly Tier 1, rarely Tier 2, at a modest drop chance per kill.
   - The **camp boss** has a **chance** (data-driven, not guaranteed) at a **higher-tier item** (Tier 3, rarely Tier 4),
@@ -733,4 +743,32 @@ use darker, more saturated and more blue-leaning greens for bodies with pale bon
 existing amber/orange eyes and acid-lime glow stay; core and nest glow move away from magenta), so a Vey is never lost
 against the grass. Check legibility on the minimap, nameplates and at distance (the LOD impostor `pip` colour too).
 Nests, mounds and the lair follow the same palette change. This is a look change only; no stat or rules change.
+
+### 17.7 Deeper resource economy and workers (owner note, 2026-12-06)
+
+Goal: make resource gathering a **strategic choice for soldiers** (not only fighting) and make the commander an
+economic manager, not just a builder.
+
+- **Resource gathering as a role.** Beyond the passive flux income of strongholds and extractors, resources must be
+  physically gathered and delivered, so that some players choose to gather for the commander to spend instead of going
+  to battle. Needs a design pass before building: gatherable deposits on the map (flux wells and new node types, placed
+  from the seed, some in contested ground and near camps/outposts), carry capacity, a delivery point (stronghold or a
+  depot structure), a risk and time cost (the carrier is exposed and slowed), and a clear payoff to the team's treasury
+  that the commander spends. The existing kill/extractor income is rebalanced so gathering matters but nothing is
+  mandatory. Soldiers get a gather action (and, per N.1, professions can have gathering advantages).
+- **Hired workers.** The commander spends resources to **hire autonomous workers** (data: cost, cap, upkeep or none,
+  hp, speed, carry). Workers are entities with their own AI, controlled **directly by the commander** (select and
+  order: gather at a node, build or repair a structure, return, hold, follow) and they auto-gather when idle at a node.
+  They can be killed (the other team and the Vey target them), so escorts and placement matter. Also a bot-side
+  equivalent: the AI commander hires and orders workers, bots may gather by style.
+- **Construction becomes an action.** Today structures build automatically after placement. Change: placing a
+  structure creates a **construction site** that only progresses while a worker (or a soldier with a build action,
+  data-driven rate) is building it; more builders make it faster up to a cap; an abandoned site stalls (and can be
+  repaired or recalled). The commander's powers, build times (data) and the AI commander's build planner must all adapt
+  (the AI commander hires workers first and queues builds on them). This is a large, cross-cutting rules change
+  (placement, build progress, repair, spawn structures, outposts, tests that assume auto-build), so it should be split:
+  R.1 resource nodes and carrying (soldiers) + delivery and treasury, R.2 workers (entity, AI, commander orders, hire
+  UI), R.3 construction sites and builder actions (including the AI commander), R.4 rebalance (income vs costs, match
+  length 20 to 30 min) and bots. Everything stays server-authoritative, deterministic from the seed, and bot-capable;
+  the AI-only sim must show gathering, hiring and construction by workers.
 
