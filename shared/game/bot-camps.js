@@ -232,19 +232,26 @@ export function pullTarget(camp, dir) {
   return best;
 }
 
-/** A reflecting boss coming at the bot (or the bot inside its quiet zone): where to run, or null. Sticky until out. */
+/**
+ * A reflecting boss going for the bot, or the bot at its quiet zone while it rests (walking in would wake it): where to
+ * run, or null. Sticky until out, or until the boss has let go of it and it is clear of the boss's zone. A boss busy with
+ * someone (or something) else is left alone: bots never attack it, so it has no reason to turn on them.
+ */
 function fleeFrom(bot) {
   const m = bot.m, p = bot.p, F = BC.flee;
   const cur = bot.campFlee;
+  const zone = (boss, extra) => flat(boss.pos, p.pos) < CAMPS.aggro.bossZone + boss.radius + extra;
+  const resting = (boss) => !boss.ai?.tp && !boss.ai?.ts;
   if (cur) {
     const camp = m.camps.byId(cur.camp);
-    if (camp?.boss && bossReflecting(m, camp.boss) && flat(p.pos, camp) < F.dist - 2) return cur;
+    const boss = camp?.boss;
+    if (boss?.alive && bossReflecting(m, boss) && flat(p.pos, camp) < F.dist - 2
+      && (boss.ai?.tp === p || (resting(boss) && zone(boss, F.clear)))) return cur;
   }
   for (const camp of m.camps.sites) {
     const boss = camp.boss;
     if (camp.state !== 'alive' || !boss?.alive || !bossReflecting(m, boss)) continue;
-    const onMe = boss.ai?.tp === p;
-    if (!onMe && flat(boss.pos, p.pos) > CAMPS.aggro.bossZone + boss.radius + F.zone) continue;
+    if (boss.ai?.tp !== p && !(resting(boss) && zone(boss, F.zone))) continue;
     let dx = p.pos.x - camp.x, dz = p.pos.z - camp.z;
     if (Math.hypot(dx, dz) < 0.5) { const d = bot.camp?.dir ?? { x: 1, z: 0 }; dx = d.x; dz = d.z; }
     const a = Math.round(Math.atan2(dz, dx) / BC.orbit.step) * BC.orbit.step; // whole steps: shared flow fields
@@ -286,6 +293,8 @@ export function thinkCamp(bot) {
   } else if (camp.mobs.length) {
     const tgt = pullTarget(camp, P.dir);
     plan.phase = 'pull'; plan.target = tgt.id;
+    // Shot from the stand without coming over (beyond its retaliation range) also counts as pulled.
+    if (tgt.hp < tgt.maxHp && !P.pulled.has(tgt.id)) { P.pulled.add(tgt.id); botStats(m).mobsPulled++; }
     const wake = bossCanWake(camp);
     if (P.standFor !== tgt.id || wake !== P.standWake) { P.stand = pullSpot(camp, tgt, P.dir); P.standFor = tgt.id; P.standWake = wake; }
   } else if (camp.boss && !bossReflecting(m, camp.boss)) {

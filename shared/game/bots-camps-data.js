@@ -21,14 +21,14 @@ export const BOT_CAMPS = {
   },
   // Who may hunt: armed with a weapon of at least `reach` m range (no splash weapon; the late mobs are shot from past the
   // boss's leash), not a medic, healthy and levelled for the camp (personal level >= base + perMob x (starting mobs - 4)).
-  fit: { hp: 0.6, quitHp: 0.3, reach: 70, level: { base: 1, perMob: 0.5 } },
+  fit: { hp: 0.6, quitHp: 0.3, reach: 60, level: { base: 1, perMob: 0.5 } },
   // Which camp (within maxDist of the base): score = ownHalf (a camp on the team's half) - dist x the party's mean distance
   // (for a self-formed party: the first bot's) - perMob x mobs.
   pick: { maxDist: 260, dist: 0.1, ownHalf: 12, perMob: 2 },
   // Where the party stands to pull: on the ray from the camp centre through the mob to pull, `dist` m beyond that mob, moved
   // out in `step` m steps until every other live mob is farther than its aggro radius + margin and the boss cannot reach
   // (outside its quiet zone + margin; once it can be provoked, outside its leash from home + margin); never past maxStand.
-  pull: { dist: 24, step: 2, margin: 4, bossMargin: 2, maxStand: 70, spread: 3 },
+  pull: { dist: 24, step: 2, margin: 4, bossMargin: 1, maxStand: 70, spread: 3 },
   // The boss with the ring dead: ranged hunters fight it from within `radius` m of the camp centre (dragged past its leash
   // it walks home and heals), standing to shoot; the one it goes for runs round it below kite[0] m (edge) until kite[1].
   bossFight: { radius: 30, kite: [5, 11] },
@@ -44,8 +44,9 @@ export const BOT_CAMPS = {
   meleeEngage: 9,         // m: a melee hunter fights a pulled mob only this close to it (else pistol, or waits)
   meleePistol: 10,        // m: farther than this a melee hunter pulls with its pistol
   splashSafe: 12,         // m: no splash weapon (launcher, grenade) on a camp target this close to a reflecting boss
-  // A reflecting boss coming at a bot (or a bot standing in its zone): run to this far from the camp centre (its leash is 55).
-  flee: { dist: 70, zone: 6 },
+  // A reflecting boss coming at a bot (or a bot within `zone` m of its quiet zone): run to this far from the camp centre (its
+  // leash is 55); the run ends early once the boss has let go of it and it is `clear` m past the boss's zone.
+  flee: { dist: 70, zone: 6, clear: 14 },
   loot: { radius: 22, time: 25 }, // after the clear: crates this close to the camp, for at most this long
   // Bots that are not hunting a camp keep away from live camps: inside `radius` of a camp centre the inward part of their
   // walking wish turns sideways (round the camp), fully at `keep` (the ring plus a spitter's aggro and a margin); inside

@@ -880,15 +880,15 @@ placed out in the open land.
   300 s, rolled from a stream seeded by the camp and its kill index (`match.camps.dropFor`).
 - **Bots and the AI commander (N.5b, `shared/game/bot-camps.js`, numbers in `bots-camps-data.js`).** When it has no nest
   party out, from 150 s and every 75 s at most, the AI commander sends a camp party of 2-3 fit soldiers (a non-splash weapon
-  of 70 m+ range, not a medic, 60%+ hp, personal level 1 + 0.5 per mob beyond 4) to the camp near its base that its free
+  of 60 m+ range, the pistol counts, not a medic, 60%+ hp, personal level 1 + 0.5 per mob beyond 4) to the camp near its base that its free
   soldiers are nearest (own half preferred), keeping two on the attack; idle bots of a team with a human commander form one
   themselves. The party walks to a stand point outside the ring and never cuts through the camp (it walks round it). It pulls
   the mob nearest its side: it stands on the ray through that mob, 24 m beyond it and farther out until every other mob is
   out of aggro, shoots it, and the mob comes alone; once the next kill would wake the boss (half the ring dead) it stands past
-  the boss's leash (67 m) and shoots the rest from there. With the ring dead (reflect 0) it fights the boss within 30 m of
+  the boss's reach (66 m) and shoots the rest from there. With the ring dead (reflect 0) it fights the boss within 30 m of
   the camp, the boss's target circling it when too close, then picks up the crates and goes back to its orders (170 s at
   most). **Every bot:** a camp boss whose reflect is above 5% is never a target and splash weapons are not used next to it;
-  one coming at a bot sends it running 70 m out (past its leash) to let it go home. Bots not hunting a camp ignore its mobs
+  one going for a bot (or a resting one it is about to walk up to) sends it running 70 m out (past its leash), or until the boss lets go of it; a boss busy with something else is left alone. Bots not hunting a camp ignore its mobs
   unless one attacks them or a teammate, and walk round live camps (the inward part of their wish turns sideways within
   62 m, fully at 42 m). `tools/sim.mjs` prints a bot camps line (hunts, mobs pulled, camps cleared by parties, camp kills
   by bots, crates looted, reflect flees and bot deaths right after a reflected hit).
