@@ -7,6 +7,7 @@
 // and effect counts scale with getQuality().particles.
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bakeVertexColored, mergeByKey } from './actor-lod.js';
 import { clusterDecimate, BUDGET_TUNING } from './render-budget.js';
 import { getQuality } from './quality.js';
@@ -134,18 +135,28 @@ function put(parent, geo, mat, x, y, z, sx, sy = sx, sz = sx, shadow = false) {
   return o;
 }
 
-/** A two-segment leg: hip pivot (animated) with an upper segment angled out and a lower one down. */
+const legGeos = new Map();
+/** Upper and lower segment of a leg baked into ONE geometry (cached per shape): a leg is one draw call, not two. */
+function legGeometry(side, up, lo, th) {
+  const key = `${side}|${up}|${lo}|${th}`;
+  let g = legGeos.get(key);
+  if (!g) {
+    const phi = side * 1.75; // out and a little up
+    const kx = Math.sin(phi) * up, ky = -Math.cos(phi) * up;
+    const seg = (x, y, rz, sx, sy) => geos().limb.clone().applyMatrix4(new THREE.Matrix4().compose(
+      new THREE.Vector3(x, y, 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), rz), new THREE.Vector3(sx, sy, sx)));
+    g = mergeGeometries([seg(0, 0, phi, th, up), seg(kx, ky, side * 0.18, th * 0.8, lo)]);
+    legGeos.set(key, g);
+  }
+  return g;
+}
+
+/** A two-segment leg: hip pivot (animated) with an upper segment angled out and a lower one down (one mesh). */
 function leg(parent, mat, x, y, z, side, up, lo, th) {
-  const g = geos();
   const hip = new THREE.Group();
   hip.position.set(x, y, z);
   parent.add(hip);
-  const phi = side * 1.75; // out and a little up
-  const u = put(hip, g.limb, mat, 0, 0, 0, th, up, th);
-  u.rotation.z = phi;
-  const kx = Math.sin(phi) * up, ky = -Math.cos(phi) * up;
-  const l = put(hip, g.limb, mat, kx, ky, 0, th * 0.8, lo, th * 0.8);
-  l.rotation.z = side * 0.18;
+  put(hip, legGeometry(side, up, lo, th), mat, 0, 0, 0, 1);
   hip.userData.base = { y };
   return hip;
 }
