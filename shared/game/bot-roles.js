@@ -25,6 +25,7 @@ import { swapCost, loadoutOfItems, SERVICES } from './services-data.js';
 import { STYLE_COMBAT, BOT_MELEE } from './bots-data.js';
 import { isMelee } from './melee-data.js';
 import { equipPlan } from './bot-gear.js';
+import { combatException } from './recall.js';
 import { ROLE_AI as R, BOT_SERVICES as SV, BOT_COMPOSITION as BC, BOT_RECALL } from './bots-roles-data.js';
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -429,6 +430,26 @@ export function thinkTrip(bot) {
   bot.trip = { phase: 'go', since: now, x: at.x, z: at.z, why };
   bot.tripAt = now;
   bot.roleStats.trips++;
+}
+
+/**
+ * Recall Beacon (N.9): a bot carrying one uses it instead of the long walk home. Out of combat and farther than BOT_RECALL.use.far
+ * from its stronghold, when called home to defend (recalled) or hurt below use.hp with no enemy near; a bot that may recall in
+ * combat (the exception pair) also does so below use.panicHp with threats around. Counts in bot.roleStats.recalls.
+ */
+export function thinkRecall(bot) {
+  const m = bot.m, p = bot.p, rc = m.recall, U = BOT_RECALL.use, now = m.time;
+  if (!rc || !p.alive || rc.n(p) < 1 || rc.channeling(p) || now - (bot.recallAt ?? -1e9) < U.retry) return;
+  const home = m.teams[p.team]?.stronghold;
+  if (!home || flat(home, p.pos) < U.far) return;
+  const h = hpShare(p);
+  const panic = combatException(p) && h < U.panicHp && bot.threats > 0;
+  if (!panic) {
+    if (rc.inCombat(p) || bot.inFight() || bot.threats > 0) return;
+    if (!recalled(bot) && !(h < U.hp && !bot.enemiesNear(p.pos.x, p.pos.z, U.safe).length)) return;
+  }
+  bot.recallAt = now;
+  if (rc.use(p) === null) bot.roleStats.recalls = (bot.roleStats.recalls ?? 0) + 1;
 }
 
 /** While going home a bot ignores targets that are not fighting it (it still fights back). */
