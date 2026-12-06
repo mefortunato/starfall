@@ -435,8 +435,11 @@ export class Game {
       const s = this.structures.get(+id.slice(1))?.data;
       return s ? [s.x, s.y + (STRUCTURES[s.type].turret?.muzzle ?? 2.5), s.z] : null;
     }
-    const a = this.systems.find((q) => q.id === 'aliens')?.targets().find((t) => t.id === id);
-    return a ? [a.x, a.y + a.height * 0.6, a.z] : null;
+    for (const sys of this.systems) {
+      const a = sys.targets?.().find((t) => t.id === id);
+      if (a) return [a.x, a.y + a.height * 0.6, a.z];
+    }
+    return null;
   }
 
   /** A `hit` event: I attacked (or healed), or I was attacked. */

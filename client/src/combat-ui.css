@@ -156,3 +156,6 @@
 
 /* ---- crosshair: only a dot now */
 #crosshair i::before, #crosshair i::after { display: none; }
+.ab-slot .ab-badge { position: absolute; left: 2px; top: 2px; padding: 0 4px; font: 700 9px/14px system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.04em; color: #14081c; background: #d69aff; border-radius: 6px; cursor: pointer; z-index: 5; pointer-events: auto; }
+.ab-slot .ab-badge:hover { background: #fff; }
+.ab-slot .ab-badge[hidden] { display: none; }

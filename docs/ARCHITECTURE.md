@@ -84,6 +84,14 @@ at the top of that file. Systems own their state, their message types and their 
 (`welcome.sys[id]`, `snap.sys[id]`). `systems/loot.js` is a small example. `systems/inventory.js` publishes `match.inventory` (crates, items,
 equip/pickup/drop, charges) for other systems and the AI.
 
+Client halves for the profession work: `systems/professions.js` (profession badge by the hit points and the one-time "You are a ..." toast) and
+`systems/pets.js` (pet models, `targets()`, `actionBadge(id)` and `command(order)` which sends `petcmd`). The menu choice is kept in
+localStorage `starfall.profession` (a JSON string, read by `main.js` and sent as `join.profession`). Any client system may publish
+`targets()` (records `{ id, name, x, y, z, radius, height, hp 0..1, team?, kind?, sub?, owner?, max? }`): `targeting.js` and
+`Game.posOf` read them, so Tab, click, the target frame, the ring and plates work for pets and later for workers or camps (no `team`
+= hostile to all, `team` = mine is friendly, `owner` = me is left out). A system may also publish `actionBadge(id)` →
+`{ text, tip, click }` to put a small clickable badge on an action-bar slot (the pet mode on Beast / Drone Command).
+
 The client half is a factory `(game) => hooks` in `client/src/systems/index.js`: `onWelcome`, `onSnap`, `messages`,
 `frame`, `dispose`. It builds its own DOM under `#hud` and imports its own CSS.
 

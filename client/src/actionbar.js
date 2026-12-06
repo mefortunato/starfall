@@ -63,6 +63,7 @@ export class ActionBar {
     this.armed = null;           // an action picked up from the book, waiting for a slot
     this.flash = new Map();      // slot → expiry (pressed / denied flash)
     this.availKey = '';
+    this.badges = new Map();     // slot name → { text, tip, click } a system attached to the action there (system.actionBadge(id))
     this.slots = new Map();      // slot name → { el, key, icon, cd, text, ... }
     this.build();
     this.refreshLayout(true);
@@ -290,8 +291,11 @@ export class ActionBar {
   slotEl(name) {
     const el = h('div', 'ab-slot');
     el.dataset.slot = name;
-    const icon = h('b', 'ab-icon'), key = h('kbd'), cd = h('i', 'ab-cd'), gcd = h('i', 'ab-gcd'), text = h('span', 'ab-text'), sub = h('small', 'ab-sub');
-    el.append(icon, cd, gcd, key, text, sub);
+    const icon = h('b', 'ab-icon'), key = h('kbd'), cd = h('i', 'ab-cd'), gcd = h('i', 'ab-gcd'), text = h('span', 'ab-text'), sub = h('small', 'ab-sub'), badge = h('span', 'ab-badge');
+    badge.hidden = true;
+    badge.addEventListener('click', (e) => { e.stopPropagation(); this.badges.get(name)?.click?.(); });
+    badge.addEventListener('mousedown', (e) => e.stopPropagation());
+    el.append(icon, cd, gcd, key, text, sub, badge);
     el.draggable = true;
     el.addEventListener('dragstart', (e) => {
       if (!this.layout[name]) { e.preventDefault(); return; }
@@ -321,8 +325,20 @@ export class ActionBar {
     el.addEventListener('mouseenter', (e) => this.showTip(name, e));
     el.addEventListener('mousemove', (e) => this.moveTip(e));
     el.addEventListener('mouseleave', () => this.hideTip());
-    this.slots.set(name, { el, icon, key, cd, gcd, text, sub, last: '' });
+    this.slots.set(name, { el, icon, key, cd, gcd, text, sub, badge, last: '' });
     return el;
+  }
+
+  /** A small clickable badge a system attaches to an action: { text, tip?, click? } from `system.actionBadge(id)`. */
+  badgeFor(id) {
+    for (const sys of this.g.systems || []) { const b = sys.actionBadge?.(id); if (b) return b; }
+    return null;
+  }
+
+  /** True when the bar shows a badge of this system (so it can skip its own fallback display). */
+  hasBadge(sysId) {
+    const sys = this.g.systems?.find((q) => q.id === sysId);
+    return !!sys && SLOT_NAMES.some((n) => this.layout[n] && sys.actionBadge?.(this.layout[n]));
   }
 
   arm(id) {
@@ -372,7 +388,7 @@ export class ActionBar {
       const label = comboLabel(g.controls.bindings[`slot.${name}`]?.[0]) || name;
       if (s.key.textContent !== label) s.key.textContent = label;
       if (!id) {
-        if (s.last !== 'empty') { s.last = 'empty'; s.el.className = 'ab-slot empty'; s.icon.textContent = ''; s.text.textContent = ''; s.sub.textContent = ''; s.cd.style.setProperty('--cd', 0); s.gcd.style.setProperty('--cd', 0); s.icon.style.cssText = ''; }
+        if (s.last !== 'empty') { s.last = 'empty'; s.el.className = 'ab-slot empty'; s.icon.textContent = ''; s.text.textContent = ''; s.sub.textContent = ''; s.badge.hidden = true; this.badges.delete(name); s.cd.style.setProperty('--cd', 0); s.gcd.style.setProperty('--cd', 0); s.icon.style.cssText = ''; }
         continue;
       }
       const rec = this.record(id), usable = id.startsWith('item:') ? !!this.inventory()?.itemInfo?.(id.slice(5)) : (this.server.has(id) || id.startsWith('weapon.') || id === 'basic.attack' || id === 'basic.reload' || AUTO_OPTIONS.some((o) => o.action === id));
@@ -387,7 +403,9 @@ export class ActionBar {
         (this.flash.get(`use:${name}`) ?? 0) > pnow ? 'used' : '', (this.flash.get(`deny:${name}`) ?? 0) > pnow ? 'denied' : '', this.casting?.id === id ? 'casting' : ''].filter(Boolean).join(' ');
       if (charges === null && this.charges.has(id)) charges = this.charges.get(id);
       sub = charges !== null ? `×${charges}` : id.startsWith('weapon.') ? ammoText(g.soldier.arsenal, id.slice(7)) : '';
-      const sig = `${id}|${cls}|${left > 0.05 ? Math.ceil(left * 10) : 0}|${Math.round((total ? Math.min(1, left / total) : 0) * 60)}|${useGcd ? Math.round(gcdLeft / gcdLen * 60) : 0}|${sub}`;
+      const bd = this.badgeFor(id);
+      if (bd) this.badges.set(name, bd); else this.badges.delete(name);
+      const sig = `${id}|${bd?.text ?? ''}|${cls}|${left > 0.05 ? Math.ceil(left * 10) : 0}|${Math.round((total ? Math.min(1, left / total) : 0) * 60)}|${useGcd ? Math.round(gcdLeft / gcdLen * 60) : 0}|${sub}`;
       if (sig === s.last) continue;
       s.last = sig;
       s.el.className = cls;
@@ -395,6 +413,8 @@ export class ActionBar {
       s.icon.style.cssText = `--kc:${KIND_COLOR[rec.kind] || '#c8d0d8'}`;
       s.text.textContent = left > 0.05 ? (left >= 10 ? String(Math.ceil(left)) : left.toFixed(1)) : '';
       s.sub.textContent = sub;
+      s.badge.hidden = !bd;
+      if (bd) { s.badge.textContent = bd.text; s.badge.title = bd.tip || ''; }
       s.cd.style.setProperty('--cd', total && left > 0 ? Math.min(1, left / total) : 0);
       s.gcd.style.setProperty('--cd', useGcd ? Math.min(1, gcdLeft / gcdLen) : 0);
     }
