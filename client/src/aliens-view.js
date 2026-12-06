@@ -13,21 +13,21 @@ import { getQuality } from './quality.js';
 
 // ------------------------------------------------------------------ view tunables (presentation only)
 
-export const TYPES = ['skitter', 'spitter', 'carapace', 'broodmother', 'tyrant'];
+export const TYPES = ['skitter', 'spitter', 'carapace', 'broodmother', 'tyrant', 'warden'];
 
 export const VIEW = {
   interpDelay: 110,      // ms: aliens are drawn slightly in the past, like other soldiers
   staleAfter: 1500,      // ms without a snapshot before an alien is hidden (out of range)
   animRange: 170,        // m: beyond this distance legs and bob are not animated
   hurtFlash: 0.18,       // s
-  attackTime: { skitter: 0.28, spitter: 0.45, carapace: 0.55, broodmother: 0.5, tyrant: 0.9 },
+  attackTime: { skitter: 0.28, spitter: 0.45, carapace: 0.55, broodmother: 0.5, tyrant: 0.9, warden: 0.7 },
   deathTime: 0.7,        // s the corpse takes to shrink away
   barSeconds: 0,         // health bars stay visible while damaged
   spitSpeed: 22,         // m/s of the visual projectile
   slamRadius: 7,         // m: ring size of a slam
   particleCap: 480,
   nestRadius: { home: 4.5, flank: 6, lair: 10 },
-  pipRadius: { skitter: 0.7, spitter: 0.9, carapace: 1.4, broodmother: 2, tyrant: 4 }, // m: commander-view ground marker
+  pipRadius: { skitter: 0.7, spitter: 0.9, carapace: 1.4, broodmother: 2, tyrant: 4, warden: 2.4 }, // m: commander-view ground marker
   regrowTime: 3,         // s of the regrow animation
 };
 
@@ -38,6 +38,7 @@ const SPEC = {
   carapace: { scale: 1, step: 1.6, bob: 0.05, barY: 2.9, ichor: 14 },
   broodmother: { scale: 1, step: 1.6, bob: 0.05, barY: 3.6, ichor: 22 },
   tyrant: { scale: 1, step: 2.6, bob: 0.1, barY: 9.5, ichor: 50 },
+  warden: { scale: 1, step: 2.1, bob: 0.07, barY: 5.4, ichor: 32 },   // the Brood camp boss (N.5)
 };
 
 // The Vey palette (V.3, DESIGN 17.6): grass is the backdrop, so bodies are DARK, saturated, blue-leaning greens
@@ -292,6 +293,21 @@ const MODEL = {
     }
     return { root, body, legs, amp: 0.25, lift: 0.18, core, k };
   },
+};
+
+// The Brood Warden (N.5): a Carapace body scaled up, with an ember crest, horns and a glowing brood sac as its accent.
+MODEL.warden = (f, S) => {
+  const g = geos();
+  const m = MODEL.carapace(f, S);
+  m.body.scale.setScalar(1.5);
+  for (let i = 0; i < 5; i++) put(m.body, g.cone, S.ember, 0, 1.75 + 0.14 - Math.abs(i - 2) * 0.1, -0.6 + i * 0.42, 0.11, 0.55, 0.11);
+  for (const side of [-1, 1]) {
+    const horn = put(m.body, g.cone, S.bone, side * 0.32, 0.9, -1.55, 0.09, 0.9, 0.09);
+    horn.rotation.set(-0.5, 0, -side * 0.5);
+    put(m.body, g.sphere, S.ember, side * 0.9, 1.15, 0.2, 0.17);
+  }
+  m.core = put(m.body, g.sphere, S.core, 0, 1.32, 0.5, 0.36, 0.3, 0.45);
+  return m;
 };
 
 /** Build one alien view. Origin on the ground, facing -Z (like soldiers; yaw turns it). */

@@ -850,6 +850,26 @@ placed out in the open land.
   delay), `shared/game/systems/camps.js` (placement from the map seed, spawn through the aliens system, link mob kills
   to loot), a client half for markers on the minimap, and tests in `tests/camps.test.js`.
 
+**As built (N.5, `wp/N.5-camps`).** Numbers are in `shared/game/camps-data.js`; the system is `systems/camps.js`.
+- 6 to 10 camps by arena size (8 at the 520 m arena): mirrored pairs from the seed, the first two pairs 32-42 m from an
+  abandoned outpost, the rest in open dry ground at least 150 m from a base, 75 m from a nest and 95 m from each other.
+  A camp is a Brood Warden (alien type `warden`, 1500 hp, 44 melee damage, scaled up Carapace model with an ember crest)
+  and 4 mobs at threat 1 (+1 per two threat levels, up to 8; carapaces from threat 4, at most two) at 7.5 m.
+- Aggro: skitters 22 m, spitters 30 m, carapaces 18 m (nest packs use 34-46 and call each other; camps do not).
+  The boss sleeps (16 m zone) until it is hit (from any range), until half the ring is dead while the fight goes on, or
+  until someone walks into its zone; it then hunts within 75 m of itself for 12 s after the last trigger. A mob or the
+  boss farther than 50 / 55 m from the camp walks back to its slot and heals. A cleared camp (boss and ring) refills
+  after 420 s, waiting while a soldier stands within 35 m.
+- Reflect: 60% x alive mobs / starting mobs (four mobs: 60, 45, 30, 15, 0%). A reflected hit is capped at 30% of the
+  victim's max hp and 90 hp, and never takes the victim below 1 hp. The reflect goes back to the pet or turret that hit
+  when there was one, else to the soldier; a source with nobody to hit back (a commander power) is not reflected.
+- Loot: a mob kill drops one item with 10% (88% Tier 1, 12% Tier 2); the boss always drops a Tier 1-2 item (65% Tier 2)
+  and has a 40% chance at a second one of Tier 3 (88%) or Tier 4 (12%). Items go in crates of kind `crate` that lie
+  300 s, rolled from a stream seeded by the camp and its kill index (`match.camps.dropFor`).
+- Not built yet (N.5b): bots and the AI commander do not seek camps out; they meet them by chance (a bot that shoots a
+  full-reflect boss just takes the reflect). `match.camps.list()`, `reflectOf(boss)` and `nearest(pos, team)` are the
+  hooks for that package.
+
 ### 17.6 Vey colour: green, not purple (owner note, 2026-12-06)
 
 The native aliens (the Vey) change from purple and magenta to **green**. Chitin, hide and plate move to a deep to mid
