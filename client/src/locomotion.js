@@ -66,7 +66,7 @@ function hermite(p0, p1, m0, m1, w) {
 
 const mkLeg = () => ({
   planted: true, ax: 0, az: 0, hx: 0, hz: 0, ox: 0, oz: 0, lift: 0, gy: 0, w: 0, ts: 0.3,
-  o0x: 0, o0z: 0, o1x: 0, o1z: 0, mx: 0, mz: 0, nx: 0, nz: 0, e: 0, stanceW: 1, hip: 0, knee: 0, ankle: 0, abd: 0,
+  o0x: 0, o0z: 0, o1x: 0, o1z: 0, mx: 0, mz: 0, nx: 0, nz: 0, e: 0, stanceW: 1, p: 0, armed: true, clocked: false, u: 0, heel: 0, hip: 0, knee: 0, ankle: 0, abd: 0,
 });
 
 export class Locomotion {
@@ -81,6 +81,7 @@ export class Locomotion {
     this.k = this.L / REF_LEG;            // stride scale: longer legs, longer strides
     this.legs = [mkLeg(), mkLeg()];
     this.inited = false;
+    this.phi = 0; this.clockOn = false;   // the gait clock (left leg's phase, 0..1)
     this.px = 0; this.pz = 0; this.py = 0;
     this.vx = 0; this.vz = 0; this.speed = 0; this.vy = 0;
     this.heading = 0; this.hx = 0; this.hz = 1;
@@ -208,17 +209,52 @@ export class Locomotion {
     const psi = wrap(this.legWorld - aim);
 
     // ---- gait numbers for this speed
-    const S = gait('sweep', speed) * this.k * tune.stride;
-    const swing = gait('swing', speed);
+    const duty = gait('duty', speed);
+    let cyc = gait('cycle', speed) * Math.sqrt(L / REF_LEG) * tune.tempo;
+    const lsMax = gait('stance', speed) * L * tune.stride;
+    if (speed * duty * cyc > lsMax) cyc = lsMax / (speed * duty);       // the stance would not fit the leg: step faster
+    cyc = Math.max(cyc, 0.15);
+    const Ls = speed * duty * cyc;                                       // how far the hip travels over one stance
+    const ahead = Math.min(T.landFrac * Ls, 0.5 * L);                    // where the next foot lands, ahead of the hip
     const lift = gait('lift', speed) * this.k * tune.lift;
+    const heelRise = gait('heel', speed) * this.k;
+
+    // ---- the gait clock: one phase for the character, the right leg exactly half a cycle after the left
+    const wantClock = !airborne && (this.clockOn ? speed > T.clockOff : speed > T.clockOn);
+    if (airborne) this.clockOn = false;
+    else if (wantClock && !this.clockOn) this.startClock(duty);
+    else if (!wantClock && this.clockOn) {
+      this.clockOn = false;
+      for (const g of this.legs) g.clocked = false;                     // finish any step on its own timer
+    }
+    const half = Math.max(0.15 * this.k, Ls * 0.5);
+    if (this.clockOn) {
+      // a foot that would trail too far behind the hip speeds the clock up so both legs release in time, together
+      let boost = 1;
+      for (let i = 0; i < 2; i++) {
+        const g = this.legs[i];
+        if (!g.planted) continue;
+        this.hipWorld(i, this.legWorld + this.osc.yaw, inp.x, inp.z, this._h ||= {});
+        const ox = g.ax - this._h.x, oz = g.az - this._h.z;
+        const e = ox * this.hx + oz * this.hz;
+        const tRem = g.armed && g.p >= duty ? 0 : (g.p < duty ? duty - g.p : 1 - g.p + duty) * cyc;
+        boost = Math.max(boost, tRem / Math.max(0.01, (e + T.backMax * L) / Math.max(speed, 0.5)));
+        const over = Math.hypot(ox, oz) / (T.backMax * L * 1.15);
+        if (over > 1) boost = Math.max(boost, over * over * 2);
+      }
+      boost = Math.min(boost, T.boostMax);
+      this.phi += Math.min(0.4, dt / cyc * boost);
+      if (this.phi >= 1) this.phi -= 1;
+    }
+
     // pelvis step yaw / roll follow the stride (left hip forward when the left foot is ahead); worked out first because
     // the legs are solved in the pelvis's frame
     {
       const eL = this.legs[0].e, eR = this.legs[1].e;
       const stepAmt = clamp(speed / 3, 0, 1) * (1 - this.ab);
-      const yawOsc = -gait('yaw', speed) * tune.yaw * (eL - eR) * 0.5 * stepAmt;
-      const dutyNow = gait('sweep', speed) / Math.max(0.01, gait('sweep', speed) + speed * gait('swing', speed));
-      const rollOsc = gait('roll', speed) * tune.roll * ((this.legs[0].planted ? 1 : 0) - (this.legs[1].planted ? 1 : 0)) * stepAmt * (dutyNow > 0.45 ? 1 : 0.5);
+      const sig = this.clockOn ? Math.cos(Math.PI * 2 * this.phi) : (eL - eR) * 0.5;
+      const yawOsc = -gait('yaw', speed) * tune.yaw * sig * stepAmt;
+      const rollOsc = gait('roll', speed) * tune.roll * ((this.legs[0].planted ? 1 : 0) - (this.legs[1].planted ? 1 : 0)) * stepAmt * (duty > 0.45 ? 1 : 0.5);
       this.osc.yaw += (yawOsc - this.osc.yaw) * follow(dt, 0.04);
       this.osc.roll += (rollOsc - this.osc.roll) * follow(dt, 0.05);
     }
@@ -226,46 +262,38 @@ export class Locomotion {
     const fwd = [Math.sin(frame), Math.cos(frame)], left = [Math.cos(frame), -Math.sin(frame)];
     const h = this._h ||= {};
 
-    // ---- foot state machine
-    const stepSpeed = 0.7;
+    // ---- feet
     for (let i = 0; i < 2; i++) {
       const g = this.legs[i], o = this.legs[1 - i];
       this.hipWorld(i, frame, inp.x, inp.z, h);
       g.hx = h.x; g.hz = h.z;
       if (airborne) { g.ox = g.oz = 0; continue; }
+      const pPrev = g.p;
+      if (this.clockOn) g.p = (this.phi + 0.5 * i) % 1;
+      const wrapped = this.clockOn && g.p < pPrev - 1e-9;
+      if (wrapped) g.armed = true;                                      // a new cycle for this leg
+      if (!g.planted) {
+        // ---- swing
+        if (g.clocked && this.clockOn) g.w = Math.max(g.w, clamp((g.p - duty) / Math.max(0.05, 1 - duty), 0, 1));
+        else g.w += dt / g.ts;
+        if (wrapped && g.clocked) g.w = 1;
+      }
       if (g.planted) {
         g.ox = g.ax - h.x; g.oz = g.az - h.z;
-        // along the travel direction, + ahead of the hip; looked at one frame ahead so a fast step is not late
-        const e = g.ox * this.hx + g.oz * this.hz - (speed > stepSpeed ? speed * dt : 0);
-        const dist = Math.hypot(g.ox, g.oz);
-        let go = false, force = false;
-        if (speed > stepSpeed) {
-          const back = S * 0.5;
-          const lat = Math.abs(g.ox * this.hz - g.oz * this.hx);       // sideways from the travel line
-          go = e < -back || lat > 0.32 * this.k || dist > back * 1.9;
-          force = e < -back * 1.35 || dist > back * 2.1;
+        if (this.clockOn) {
+          if (g.armed && g.p >= duty) this.liftFoot(g, duty, cyc, true);
         } else {
-          go = dist > T.settleDist * this.k;
-          force = dist > T.settleDist * this.k * 2.2;
-        }
-        const otherOk = o.planted || o.w > T.otherSwingMin;
-        // alternate: the leg further behind goes first when both are due
-        const eo = o.ox * this.hx + o.oz * this.hz - (speed > stepSpeed ? speed * dt : 0);
-        const firstDue = !o.planted || (i === 0 ? e <= eo + 1e-4 : e < eo - 1e-4);
-        if (force || (go && otherOk && firstDue)) {
-          g.planted = false; g.w = 0;
-          g.ts = clamp(swing, 0.12, 0.5) * (speed > stepSpeed ? 1 : 0.8);
-          g.o0x = g.ox; g.o0z = g.oz;
-          // land ahead of where the hip will be, on the travel line (or under the hip when settling)
-          const ahead = speed > stepSpeed ? S * 0.5 : 0;
-          g.o1x = this.hx * ahead; g.o1z = this.hz * ahead;
-          g.mx = -this.vx * T.tangentOut * g.ts; g.mz = -this.vz * T.tangentOut * g.ts;
-          g.nx = -this.vx * T.tangentIn * g.ts; g.nz = -this.vz * T.tangentIn * g.ts;
-          this.debug.steps++;
+          // standing or creeping: a foot that has fallen out from under its hip takes a short settle step
+          const dist = Math.hypot(g.ox, g.oz);
+          const od = Math.hypot(o.ox, o.oz);
+          const otherOk = o.planted || o.w > T.otherSwingMin;
+          const firstDue = !o.planted || (i === 0 ? dist >= od - 1e-4 : dist > od + 1e-4);
+          if (dist > T.settleDist * this.k && otherOk && firstDue) this.liftFoot(g, duty, cyc, false);
         }
       }
       if (!g.planted) {
-        g.w += dt / g.ts;
+        // land on the travel line ahead of where the hip is by then
+        g.o1x = g.clocked ? this.hx * ahead : 0; g.o1z = g.clocked ? this.hz * ahead : 0;
         if (g.w >= 1) {                                                  // touch down and pin
           g.w = 1; g.planted = true;
           g.ox = g.o1x; g.oz = g.o1z;
@@ -275,9 +303,16 @@ export class Locomotion {
           const w = g.w;
           g.ox = hermite(g.o0x, g.o1x, g.mx, g.nx, w);
           g.oz = hermite(g.o0z, g.o1z, g.mz, g.nz, w);
-          g.lift = lift * Math.pow(Math.sin(Math.PI * w), T.liftShape);
+          g.lift = lift * Math.pow(Math.sin(Math.PI * Math.pow(w, T.liftSkew)), T.liftShape);
         }
-      } else g.lift = 0;
+      }
+      // how far through its stance the planted foot is (0 landing .. 1 push-off), for the heel and the foot pitch
+      if (g.planted) {
+        g.lift = 0;
+        const along = g.ox * this.hx + g.oz * this.hz;
+        g.u = this.clockOn ? clamp((ahead - along) / Math.max(0.05, Ls), 0, 1) : 0;
+        g.heel = heelRise * smooth01(T.heelStart, 1, g.u);
+      } else g.heel = 0;
       // ground under the foot, relative to the ground under the pelvis (steps and slopes)
       if (inp.groundAt) {
         const gc = inp.groundAt(inp.x, inp.z);
@@ -288,29 +323,24 @@ export class Locomotion {
     // ---- pelvis height
     const ah = d.ankleH;
     let target_P = -(gait('crouch', speed) * tune.crouch + T.idleCrouch) * L;
-    // bounce: a walk vaults over the stance leg (high at mid-stance), a run compresses (low at mid-stance, high in flight)
-    const dutyStance = S / Math.max(0.01, S + speed * swing);
-    const runSign = clamp((0.5 - dutyStance) / 0.12, -1, 1);
-    let vault = 0;
+    // a run compresses through the stance and rises in flight (twice per cycle); a walk vaults over the stance leg (the
+    // straight legs do that by themselves)
     for (let i = 0; i < 2; i++) {
       const g = this.legs[i];
-      const q = clamp((g.ox * this.hx + g.oz * this.hz) / Math.max(0.05, S * 0.5), -1, 1);
-      g.e = q;
-      const v1 = g.planted ? 1 - q * q : 0;
-      vault = Math.max(vault, v1);
+      g.e = clamp((g.ox * this.hx + g.oz * this.hz) / half, -1, 1);
     }
-    const bounce = gait('bounce', speed) * tune.bounce * this.k;
-    target_P += bounce * (vault - 0.5) * -runSign * (airborne ? 0 : 1);
+    const runW = smooth01(0.5, 0.4, duty) * (airborne ? 0 : 1) * (this.clockOn ? 1 : 0);
+    target_P -= 0.5 * gait('bob', speed) * tune.bounce * this.k * runW * Math.cos(Math.PI * 4 * (this.phi - duty * T.bobPhase));
     target_P -= this.sq;
     if (airborne) target_P = this.sq * -1;
     this.P += (target_P - this.P) * follow(dt, T.pelvisBlend);
     let Pc = this.P;
     // never stretch a planted leg past its reach: the pelvis comes down to meet the pinned feet
     if (!airborne) {
-      for (const g of this.legs) {
-        if (!g.planted) continue;
+      for (const g of this.legs) {                                     // (a foot about to land counts too: the pelvis settles before it)
+        if (!g.planted && g.ox * this.hx + g.oz * this.hz < 0) continue;
         const run = Math.hypot(g.ox, g.oz);
-        const capH = ah + g.gy + Math.sqrt(Math.max(0.01, (L * T.reachMax) ** 2 - run * run));
+        const capH = ah + g.gy + g.heel + g.lift + Math.sqrt(Math.max(0.01, (L * T.reachMax) ** 2 - run * run));
         Pc = Math.min(Pc, capH - d.hipH);
       }
     }
@@ -323,15 +353,14 @@ export class Locomotion {
       const g = this.legs[i];
       const fx = g.ox * fwd[0] + g.oz * fwd[1];
       const lat = g.ox * left[0] + g.oz * left[1];
-      const dy = hipNow - (ah + g.gy + g.lift);
+      const dy = hipNow - (ah + g.gy + g.lift + g.heel);
       solveLeg(d.thigh, d.shin, fx, dy, lat, T.reachMax, sol);
       if (sol.pulled && g.planted) this.debug.pulled++;
       // foot pitch around the stride
       let pitch = 0;
       const sp = smooth01(0.5, 5, speed);
       if (g.planted) {
-        const u = clamp((S * 0.5 - (g.ox * this.hx + g.oz * this.hz)) / Math.max(0.05, S), 0, 1);
-        pitch = -T.heelStrike * (1 - smooth01(0, 0.3, u)) + T.toeOff * smooth01(0.6, 1, u);
+        pitch = -T.heelStrike * (1 - smooth01(0, 0.3, g.u)) + T.toeOff * smooth01(0.6, 1, g.u);
       } else {
         pitch = lerp(T.toeOff, -T.heelStrike, smooth01(0, 0.6, g.w)) - T.swingDorsi * Math.sin(Math.PI * g.w);
       }
@@ -345,18 +374,18 @@ export class Locomotion {
       gl.ankle = lerp(-(hipS + kneeS) + pitch, AIR.ankle, this.ab);
     }
 
-    // ---- arms, torso, head
-    const swingGain = gait('arm', speed) * tune.arm;
+    // ---- arms: from the gait clock, each arm with the opposite leg, so the two are exactly half a cycle apart
+    const swingFwd = clamp(Math.min(gait('arm', speed) * tune.arm, T.armTotalMax - Math.max(0, this.lean)), 0, 2), swingBack = gait('armBack', speed) * tune.arm;
     const armDir = lerp(T.armMinFrac, 1, Math.abs(gcos));
     const elbowBase = gait('elbow', speed) * tune.elbow;
     const vt = clamp(vy / AIR.vRef, -1, 1);
     for (let i = 0; i < 2; i++) {
-      const oth = this.legs[1 - i];
-      const q = clamp(oth.e, -1.3, 1.3);
-      // the arm swings with the opposite leg: forward when that foot is ahead along the torso's forward
-      let shoulder = -swingGain * armDir * q * (gcos >= 0 ? 1 : -1) * (moving ? 1 : 0);
-      const forwardAmt = Math.max(0, -shoulder) / Math.max(0.05, swingGain * armDir);
-      const elbow = elbowBase + T.elbowSwing * Math.min(1, swingGain) * forwardAmt;
+      // c = +1 when the opposite leg is furthest forward (touch-down), -1 when it is furthest back
+      const c = this.clockOn ? Math.cos(Math.PI * 2 * (this.legs[1 - i].p - T.armLag)) : 0;
+      const dirSign = gcos >= 0 ? 1 : -1;
+      let shoulder = -c * (c > 0 ? swingFwd : swingBack) * armDir * dirSign;
+      const forwardAmt = Math.max(0, c) * armDir;
+      const elbow = elbowBase + T.elbowSwing * forwardAmt * smooth01(0, 1, swingFwd);
       shoulder += Math.sin(this.time * 1.3 + i * 2.1) * 0.02 * (1 - clamp(speed / 3, 0, 1));
       const A = this.arm[i];
       const ka = follow(dt, T.armBlend);
@@ -390,6 +419,33 @@ export class Locomotion {
     pose.pelvisY = Pc;
     this.debug.planted[0] = this.legs[0].planted; this.debug.planted[1] = this.legs[1].planted;
     return pose;
+  }
+
+  /** Start the gait clock from a standstill or a landing: the foot further behind lifts first, the other half a cycle later. */
+  startClock(duty) {
+    const [a, b] = this.legs;
+    const along = (g) => (g.planted ? (g.ax - g.hx) * this.hx + (g.az - g.hz) * this.hz : 1e3);
+    const first = along(a) <= along(b) + 1e-4 ? 0 : 1;
+    const p0 = first === 0 ? duty : (duty + 0.5) % 1;
+    this.phi = first === 0 ? duty : (duty + 0.5) % 1;
+    this.phi = p0;
+    this.clockOn = true;
+    for (let i = 0; i < 2; i++) {
+      const g = this.legs[i];
+      g.p = i === 0 ? this.phi : (this.phi + 0.5) % 1;
+      g.armed = i === first || g.p < duty;
+    }
+  }
+
+  /** A foot leaves the ground: a stride step on the clock, or a short settle step on its own timer. */
+  liftFoot(g, duty, cyc, clocked) {
+    g.planted = false; g.w = 0; g.clocked = clocked; g.armed = false;
+    g.ts = clocked ? Math.max(0.08, (1 - duty) * cyc) : LOCO.settleSwing;
+    g.o0x = g.ox; g.o0z = g.oz;
+    const vx = clocked ? this.vx : 0, vz = clocked ? this.vz : 0;
+    g.mx = -vx * LOCO.tangentOut * g.ts; g.mz = -vz * LOCO.tangentOut * g.ts;
+    g.nx = -vx * LOCO.tangentIn * g.ts; g.nz = -vz * LOCO.tangentIn * g.ts;
+    this.debug.steps++;
   }
 
   /** Air-pose angle of a leg joint: the lead leg tucks further forward; rising tucks more than falling. */
