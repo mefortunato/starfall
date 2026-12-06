@@ -88,20 +88,25 @@ Keys button, and saved for your callsign):
   refills after a second of not sprinting, and a sprint cannot start below 15%; the key-bindings screen has a Hold/Toggle setting) · **Y** autorun (any move key stops it) · **H** resets the camera.
 - **Target:** **Tab** / Shift+Tab nearest enemies in line of sight, closest first, in front or behind · Ctrl+Tab (or ] and [) friendlies · **F1** yourself ·
   **F2-F6** your nearest teammates · **Esc** (or Backspace) clears.
-- **Fight:** **Q** toggles auto-attack (your weapon attacks the target by itself while it is in range and sight; hits
-  are rolls, so movement, cover and size matter). Two options (key-binding screen, or action-bar buttons from the action
-  book): **persistent auto-attack** keeps it on across Tab and kills (Q turns it off) and **auto-target closest** picks
-  the nearest enemy in range and sight (soldiers, then aliens, then structures) when you have no target and on Tab. The **action bar** has slots **1-9, R, F, V, B, G**; each holds an
+- **Fight:** three **combat buttons** sit beside the action bar, always visible (click or tap them, or use the keys) and
+  show on or off: **Attack** (**Q**) toggles auto-attack (your weapon attacks the target by itself while it is in range and
+  sight; hits are rolls, so movement, cover and size matter), **Persist** (**J**) is persistent auto-attack, which keeps
+  attacking across Tab and kills (Q turns it off), and **Closest** (**U**) is auto-target closest, which picks the
+  nearest enemy in range and sight (soldiers, then aliens, then structures) when you have no target and on Tab. All three
+  keys are remappable in the key-binding screen. The **action bar** has slots **1-9, R, F, V, B, G**; each holds an
   action (weapon special, program, utility, perk action, reload, grenade, weapon switch) or a usable item. Open the
-  **action book (N)** and drag actions onto slots (or click one, then a slot); right-click a slot to clear it; layouts
-  are saved per callsign and per primary weapon. Empty slots start filled with what you have. The target frame shows
+  **action book (N)** and drag actions onto slots (or click one, then a slot); right-click a slot to clear it. Your bar is
+  saved per callsign and per profession, so it survives deaths and weapon changes, and it is never reordered: new actions
+  only go into slots you have never used. Empty slots start filled with what you have. The target frame shows
   name, faction, health (coloured by threat), distance and whether the target is in range and sight; casts show a bar.
 - **Other keys:** **E** interacts (pick up loot, open crates, open **Stronghold services** next to your own stronghold: a safe loadout and gear screen where you can't be hurt or attack; later the Vault and reviving) · **I** gear · **K**
   personal perks · **L** combat log (damage numbers also float over targets) · ` (backquote) scores · Enter chat
   (T team chat).
 
 While dead, pick a loadout and a spawn point, or take the empty commander seat; press **Deploy** (or Space) when you're
-ready. You can deploy once the respawn wait is over, and pressing it earlier queues the deploy.
+ready. If you pick nothing you get a sensible default for your profession (the **Aegis** carries a melee weapon, never
+just the pistol; everyone else a ranged weapon once the team has built one); your own pick is remembered per profession
+and used again at every respawn while the team and your credits allow it. You can deploy once the respawn wait is over, and pressing it earlier queues the deploy.
 
 **Gear:** I opens your gear (equipment, pack, commander modules): click to equip or unequip, drag between slots,
 right-click to drop. Soldier gear can only be changed near a spawn point or while dead. E picks up the item shown next
@@ -148,7 +153,7 @@ attacker beyond the first, so a skilled player can beat two careless ones; numbe
   have stood still for a moment it fires again. The target frame says **Settling… (moving)** while it waits. The wait is
   about 0.9 s and differs by weapon: the Pulse Pistol (0.5 s) and Scattergun are quicker, the Rail Lance and Siege Launcher take 1.5 s.
   Spitters, bots and weapon specials follow the same rule; the Nano Mender, grenades, turrets and the Wisp Drone (it hovers) do not.
-- **Melee weapons** (Armory: **Arc Blade**, a fast one-handed energy blade; Armory + Nanotech Lab: **Breaker**, a slow two-handed
+- **Melee weapons** (free from the first minute: the plain **Service Blade**; Armory: **Arc Blade**, a fast one-handed energy blade; Armory + Nanotech Lab: **Breaker**, a slow two-handed
   maul) hit hard from about 3 m, use no ammo and can attack while you move. Pick them in the loadout screen like any weapon.
   Holding one gives two extra actions on the bar: **Lunge** (dash up to 18 m to the target and strike at once) and **Stagger**
   (a blow that stuns the target for a moment, longer with the Breaker; the Hive Tyrant shrugs it off).

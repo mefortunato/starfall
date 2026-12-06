@@ -72,14 +72,14 @@
 .ab-atk.paused { border-color: #ffb04a; }
 .ab-atk.paused em { color: #ffb04a; opacity: 1; }
 /* The permanent combat toggles (H.1): three buttons beside the bar, never slots. */
-.ab-toggles { display: flex; gap: 3px; align-self: flex-end; }
-.ab-toggle { position: relative; width: 52px; height: 46px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font: inherit; color: #c8d0d8; background: #0d0820dd; border: 1px solid #ffffff33; cursor: pointer; user-select: none; touch-action: manipulation; }
-.ab-toggle:hover { border-color: #fff; }
-.ab-toggle b { font-size: 11px; }
-.ab-toggle em { font-style: normal; font-size: 10px; font-weight: bold; letter-spacing: 0.04em; opacity: 0.55; }
-.ab-toggle kbd { position: absolute; left: 3px; top: 1px; font: inherit; font-size: 9px; font-weight: bold; color: #38f2ff; text-shadow: 0 1px 2px #000; pointer-events: none; }
-.ab-toggle.on { color: #fff; border-color: #ffd24a; background: #3a2e0ee6; box-shadow: 0 0 8px #ffd24a88, inset 0 0 8px #ffd24a33; }
-.ab-toggle.on em { color: #ffd24a; opacity: 1; }
+.ab-toggles { display: flex; gap: 2px; align-self: flex-end; }
+#hud .ab-toggles .ab-toggle { position: relative; width: 46px; height: 46px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font: inherit; color: #c8d0d8; background: #0d0820dd; border: 1px solid #ffffff33; cursor: pointer; user-select: none; touch-action: manipulation; }
+#hud .ab-toggles .ab-toggle:hover { border-color: #fff; }
+#hud .ab-toggles .ab-toggle b { font-size: 11px; }
+#hud .ab-toggles .ab-toggle em { font-style: normal; font-size: 10px; font-weight: bold; letter-spacing: 0.04em; opacity: 0.55; }
+#hud .ab-toggles .ab-toggle kbd { position: absolute; left: 3px; top: 1px; font: inherit; font-size: 9px; font-weight: bold; color: #38f2ff; text-shadow: 0 1px 2px #000; pointer-events: none; }
+#hud .ab-toggles .ab-toggle.on { color: #fff; border-color: #ffd24a; background: #3a2e0ee6; box-shadow: 0 0 8px #ffd24a88, inset 0 0 8px #ffd24a33; }
+#hud .ab-toggles .ab-toggle.on em { color: #ffd24a; opacity: 1; }
 
 .ab-tip { position: fixed; z-index: 40; pointer-events: none; max-width: 240px; padding: 7px 10px; background: #0d0820f2; border: 1px solid #38f2ff66; font-size: 12px; line-height: 1.35; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 4px 18px #000a; }
 .ab-tip[hidden] { display: none; }

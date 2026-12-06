@@ -100,6 +100,29 @@ try {
     await page.screenshot({ path: path.join(out, 'deploy-sheet.png') }); // people choose when to deploy
     await page.keyboard.press('Space');
     await fastForward(page, 60);
+    // H.1: the three permanent combat buttons are on the HUD, show their state, flip by click and by key, and are not hotbar slots.
+    const tog = await page.evaluate(async () => {
+      const g = window.starfall.game, q = (id) => document.querySelector(`.ab-toggle[data-toggle="${id}"]`);
+      const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      await frame();
+      const ids = [...document.querySelectorAll('.ab-toggle')].map((b) => b.dataset.toggle);
+      const vis = ids.every((id) => { const r = q(id).getBoundingClientRect(); return r.width > 20 && r.height > 20; });
+      const before = g.autoAttack.persist;
+      q('persist').click();
+      await frame();
+      const afterClick = g.autoAttack.persist, cls = q('persist').classList.contains('on');
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyJ', bubbles: true }));
+      await frame();
+      const afterKey = g.autoAttack.persist;
+      const slotted = Object.values(g.actionBar.layout).filter((id) => /basic\.(persist|autotarget)/.test(id || ''));
+      return { ids, vis, before, afterClick, cls, afterKey, slotted };
+    });
+    if (tog.ids.join() !== 'attack,persist,auto' || !tog.vis) throw new Error(`combat buttons missing or hidden: ${JSON.stringify(tog)}`);
+    if (tog.afterClick === tog.before || !tog.cls) throw new Error(`clicking Persist did not flip it: ${JSON.stringify(tog)}`);
+    if (tog.afterKey !== tog.before) throw new Error(`the J key did not flip Persist back: ${JSON.stringify(tog)}`);
+    if (tog.slotted.length) throw new Error(`a permanent button is on the bar: ${tog.slotted}`);
+    await page.screenshot({ path: path.join(out, 'hud-combat-buttons.png') });
     // Fight: target the nearest enemy and switch auto-attack on; `hit` and `shot` events must arrive and draw effects.
     const res = await page.evaluate(async () => {
       const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);

@@ -21,8 +21,8 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >
 > **Next, in order (owner has not re-ordered; the Release 0 gate list below says what must land before the first public deploy):**
 > 1. **M.2 race models and movement review** (owner: movement looks very unnatural; diagnosis first, Opus, then fixes).
-> 2. **Hotbar per profession + free starter melee + smart default loadout + permanent combat toggle buttons/keys** (owner
->    notes under the follow-ups; one package, touches `actionbar.js`, `keybinds.js` and the loadout flow).
+> 2. ~~**Hotbar per profession + free starter melee + smart default loadout + permanent combat toggle buttons/keys**~~ **done (H.1,
+>    branch `wp/H.1-hotbar`; see the note under the follow-ups).**
 > 3. **N.8 race x profession synergies** (DESIGN 17.8, owner decisions recorded, build N.8a/b/c), then **N.9 Recall Beacon** (DESIGN 17.9), then **N.10 communication, commands, field commanders, focus marks** (DESIGN 17.10).
 > 4. Rest of the visual upgrade: UI polish (HUD, menus, mobile, **U.1 minimap redesign**), audio (synthesized WebAudio, no paid generation), QA and
 >    re-score (last scored avg 1.65 at step 2c; bar 2.3; `artifacts/game-progress.md`, `artifacts/art-direction.md`,
@@ -32,7 +32,14 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 > 3. Phase 3 (Control Fields) after the visuals.
 >
 > **Balance and bug follow-ups (small packages, from agent reports):**
-> - **Hotbar resets (owner note 2026-12-06, UX, do soon):** after a death, when the loadout opens, the action bar seems
+> - **H.1 done (hotbar package, owner notes of 2026-12-06 below are all implemented):** hotbar layout saved per (player, profession) in
+>   `starfall.hotbar.<player>.<profession>` (old per-style saves migrate; `basic.persist`/`basic.autotarget` dropped; own-profession
+>   actions no longer freed before the action list arrives, which was the real reset after death); free Service Blade (`blade`,
+>   cost 0, melee); `shared/game/default-loadout.js` (match spawn, HUD, bots; Aegis never the pistol; last pick remembered per
+>   profession, `loadout` message `auto`); permanent HUD buttons Attack/Persist/Closest (`client/src/combat-toggles.js`) with keys
+>   Q, J, U. Tests: `actionbar-layout`, `default-loadout`. Still open: F1-F6 and F10 default to function keys (alternates
+>   not added); the Armory/loadout screen lists the blade like any primary; the blade's numbers (1.8 s, 22-32) want a balance pass.
+> - ~~**Hotbar resets (owner note 2026-12-06, UX, do soon):**~~ done, see above. after a death, when the loadout opens, the action bar seems
 >   to change, so a player who ordered actions by hand has to redo it. Likely causes in `client/src/actionbar.js`:
 >   the layout is saved per soldier *style* (primary weapon; `loadLayout(name, style)`), so a different weapon loads a
 >   different layout, and `fillDefaults` runs again on each load and may refill emptied slots. Fix direction: one
@@ -43,7 +50,7 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >   style, so switching weapon within a profession keeps the layout, and migrate existing per-style saves into the
 >   profession they were made with. Per-weapon layouts only as an opt-in, since it brings the same annoyance. Needs a test in
 >   `tests/actionbar-layout.test.js` (die, change weapon, re-open loadout: layout unchanged).
-> - **Free starter melee weapon and smart defaults (owner note 2026-12-06, do with the hotbar fix; both touch the
+> - ~~**Free starter melee weapon and smart defaults**~~ done (owner note 2026-12-06, do with the hotbar fix; both touch the
 >   loadout/deploy flow):** today the only free weapon is the Pulse Pistol (`cost: 0`, always in `makeArsenal`); Arc Blade
 >   (80, needs an Armory) and Breaker are gated, so a player who wants melee cannot start with it. Add a free,
 >   always-available melee weapon (e.g. a plain "Service Blade", `cost: 0`, no `req`, balanced below Arc Blade, in
@@ -63,7 +70,7 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >   turn is the client's look direction as today (the server already trusts the reported yaw), so no protocol change.
 >   Needs an option so players who dislike it can switch it off, and a test of the pure turn step
 >   (`tests/face-assist.test.js`). Do it after M.2 (same camera and rig files) or fold it into M.2 step 2.
-> - **Permanent combat toggle buttons and key bindings (owner note 2026-12-06, do in the hotbar package):** Persistent
+> - ~~**Permanent combat toggle buttons and key bindings**~~ done (owner note 2026-12-06, hotbar package): Persistent
 >   auto-attack, Auto-target closest and Auto-attack (the Q action) become three separate, always-visible HUD buttons
 >   beside the action bar, not hotbar actions: they take no slot, cannot be removed or reordered away, show their on/off
 >   state (and cooldown-free active glow), and work by click, touch and key. Add remappable key bindings in
@@ -123,7 +130,7 @@ rolling releases. Estimate: closed testers about 1-2 weeks of sessions after the
 | Gate | Needs | Status |
 |---|---|---|
 | R0.1 | **M.2** race models and movement fixed (tester-visible first impression) | todo |
-| R0.2 | **Hotbar package**: per-profession layout, free starter melee, smart default loadout, permanent combat toggles | todo |
+| R0.2 | **Hotbar package**: per-profession layout, free starter melee, smart default loadout, permanent combat toggles | done (H.1) |
 | R0.3 | **U.1** minimap: own marker and facing readable | todo |
 | R0.4 | **Onboarding and minimal UI pass**: first-run control hints or short tutorial, settings, basic mobile check | todo |
 | R0.5 | **QA and stability**: online disconnect/rejoin/server restart, the solo-melee smoke flake investigated, perf on a mid-range laptop | todo |
