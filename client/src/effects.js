@@ -53,6 +53,7 @@ export class Effects {
       this.arcs.push({ mesh, age: 0, life: 0, on: false, heavy: false, tilt: 0, size: 1, yaw: 0, tip: [0, 0, 0], color: '#8fe8ff', trail: 0 });
     }
     this.sdt = 0;      // structure damage poll accumulator
+    this.roofs = new Map(); // structure type -> [{ h, ext }] tops of its solids (damage smoke starts there)
     this.arcCursor = 0;
   }
 
@@ -173,7 +174,7 @@ export class Effects {
   /** A shot's bolt from a to b (arrays) in the shooter's team colour, muzzle sparks and an impact where it ends. */
   tracer(a, b, weapon) {
     const team = this.teamAt(a);
-    this.vfx.muzzleSpray(a, b, weapon, team);
+    if (!this.nearCamera(a)) this.vfx.muzzleSpray(a, b, weapon, team);
     this.vfx.tracer(a, b, weapon, team);
     const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     if (len < 0.5) return;
@@ -182,7 +183,14 @@ export class Effects {
     if (weapon === 'rail') this.vfx.flare(b, '#7f9bff', 2.4, 0.25, 0.8);
   }
 
+  /** The camera's own eye (first person): the view model draws that muzzle flash, a world flash would dazzle. */
+  nearCamera(p) {
+    const c = this.game?.camera?.position;
+    return !!c && (p[0] - c.x) ** 2 + (p[1] - c.y) ** 2 + (p[2] - c.z) ** 2 < 2.25;
+  }
+
   muzzle(pos, weapon) {
+    if (this.nearCamera(pos)) return;
     this.vfx.muzzle(pos, weapon, this.teamAt(pos));
   }
 
@@ -401,11 +409,20 @@ export class Effects {
     list.sort((a, b) => a.dist - b.dist);
     for (let i = 0; i < Math.min(cap, list.length); i++) {
       const { d, f } = list[i], fire = f < D.fireBelow;
-      const rate = (fire ? D.fireRate : D.smokeRate) * (1 - f / D.smokeBelow * 0.5) * dt * vfx.q.vfxDensity;
-      const n = Math.floor(rate + vfx.rnd());
       const st = STRUCTURES[d.type];
-      const p = [d.x + vfx.r(-0.4, 0.4) * st.radius, d.y + st.radius * D.heightMul, d.z + vfx.r(-0.4, 0.4) * st.radius];
-      for (let j = 0; j < n; j++) vfx.damage(p, fire);
+      const size = Math.min(D.sizeMax, Math.max(D.sizeMin, st.radius / D.sizeRef));   // a spire burns bigger than a turret
+      const rate = (fire ? D.fireRate : D.smokeRate) * (1 - f / D.smokeBelow * 0.5) * dt * vfx.q.vfxDensity * Math.sqrt(size);
+      const n = Math.floor(rate + vfx.rnd());
+      // From the top of one of its solids (a puff inside the model would be hidden by it), over that solid's middle.
+      let tops = this.roofs.get(d.type);
+      if (!tops) {
+        tops = (st.solids || []).map((q) => ({ h: q.h || 2, ext: (q.kind === 'cyl' ? q.r : Math.min(q.hx || 2, q.hz || 2)) * 0.6 }));
+        if (!tops.length) tops.push({ h: 2, ext: st.radius * 0.3 });
+        this.roofs.set(d.type, tops);
+      }
+      const top = tops[Math.floor(vfx.rnd() * tops.length)];
+      const p = [d.x + vfx.r(-top.ext, top.ext), d.y + top.h + 1.5, d.z + vfx.r(-top.ext, top.ext)];
+      for (let j = 0; j < n; j++) vfx.damage(p, fire, size);
     }
   }
 }

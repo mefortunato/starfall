@@ -17,6 +17,8 @@ const COMMON = /* glsl */`
   }
 `;
 
+const VS_COMMON = 'float sat(float x) { return clamp(x, 0.0, 1.0); }';
+
 const DEAD = 'gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return;';
 
 /** Billboard particles: aA = pos + birth, aB = velocity + life, aC = colour + alpha, aD = size0, size1, gravity, drag, aE = stretch, shape, seed. */
@@ -24,6 +26,7 @@ const POINT_VS = /* glsl */`
   attribute vec4 aA; attribute vec4 aB; attribute vec4 aC; attribute vec4 aD; attribute vec4 aE;
   uniform float uTime;
   varying vec4 vC; varying vec2 vUv; varying float vK; varying float vShape; varying float vSeed;
+  ${VS_COMMON}
   void main() {
     float age = uTime - aA.w;
     float life = max(aB.w, 0.001);
@@ -97,6 +100,7 @@ const STREAK_VS = /* glsl */`
   attribute vec4 aA; attribute vec4 aB; attribute vec4 aC; attribute vec4 aD;
   uniform float uTime;
   varying vec4 vC; varying vec2 vUv; varying float vK; varying float vMoving;
+  ${VS_COMMON}
   void main() {
     float age = uTime - aA.w;
     float life = max(aB.w, 0.001);
@@ -148,6 +152,7 @@ const ORIENT_VS = /* glsl */`
   attribute vec4 aA; attribute vec4 aB; attribute vec4 aC; attribute vec4 aD;
   uniform float uTime;
   varying vec4 vC; varying vec2 vUv; varying float vK; varying float vShape; varying float vAux; varying float vSeed;
+  ${VS_COMMON}
   void main() {
     float age = uTime - aA.w;
     float life = max(aB.w, 0.001);

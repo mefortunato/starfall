@@ -19,15 +19,15 @@ export const TRACER_TEAM_MIX = 0.55;
  * `charge`: seconds of the inward glint before the flash; `gas`: muzzle puff and sparks count; `rail` keeps a beam.
  */
 export const FIRE = Object.freeze({
-  pistol: Object.freeze({ bolt: { width: 0.05, speed: 340, tail: 2.2 }, flash: 0.5, charge: 0.025, sparks: 3 }),
-  carbine: Object.freeze({ bolt: { width: 0.05, speed: 420, tail: 3.2 }, flash: 0.65, charge: 0.02, sparks: 4 }),
-  sentry: Object.freeze({ bolt: { width: 0.07, speed: 380, tail: 3.6 }, flash: 0.8, charge: 0.03, sparks: 4 }),
-  scatter: Object.freeze({ bolt: { width: 0.04, speed: 300, tail: 1.8, pellets: 5, spread: 0.06 }, flash: 1.1, charge: 0.04, sparks: 9 }),
-  rail: Object.freeze({ bolt: { width: 0.11, speed: 0, tail: 0, life: 0.5, grow: 2.4 }, flash: 1.5, charge: 0.09, sparks: 8 }),
-  launcher: Object.freeze({ bolt: null, flash: 1.6, charge: 0.05, sparks: 6 }),
-  grenade: Object.freeze({ bolt: null, flash: 0.6, charge: 0.02, sparks: 2 }),
-  cannon: Object.freeze({ bolt: null, flash: 1.8, charge: 0.06, sparks: 6 }),
-  fallback: Object.freeze({ bolt: { width: 0.05, speed: 360, tail: 2.4 }, flash: 0.65, charge: 0.02, sparks: 3 }),
+  pistol: Object.freeze({ bolt: { width: 0.05, speed: 340, tail: 2.2 }, flash: 0.3, charge: 0.025, sparks: 3 }),
+  carbine: Object.freeze({ bolt: { width: 0.05, speed: 420, tail: 3.2 }, flash: 0.4, charge: 0.02, sparks: 4 }),
+  sentry: Object.freeze({ bolt: { width: 0.07, speed: 380, tail: 3.6 }, flash: 0.55, charge: 0.03, sparks: 4 }),
+  scatter: Object.freeze({ bolt: { width: 0.04, speed: 300, tail: 1.8, pellets: 5, spread: 0.06 }, flash: 0.75, charge: 0.04, sparks: 9 }),
+  rail: Object.freeze({ bolt: { width: 0.11, speed: 0, tail: 0, life: 0.5, grow: 2.4 }, flash: 1.0, charge: 0.09, sparks: 8 }),
+  launcher: Object.freeze({ bolt: null, flash: 1.1, charge: 0.05, sparks: 6 }),
+  grenade: Object.freeze({ bolt: null, flash: 0.4, charge: 0.02, sparks: 2 }),
+  cannon: Object.freeze({ bolt: null, flash: 1.2, charge: 0.06, sparks: 6 }),
+  fallback: Object.freeze({ bolt: { width: 0.05, speed: 360, tail: 2.4 }, flash: 0.4, charge: 0.02, sparks: 3 }),
 });
 
 /** Impact looks by what was hit. `spark`/`puff`/`decal`: counts at density 1; colours are hex. */
@@ -56,15 +56,16 @@ export const TELEGRAPH = Object.freeze({
 });
 
 /** Healing: green and white motes rising, a soft ground ring. */
-export const HEAL = Object.freeze({ color: '#7dffb0', white: '#f0fff6', motes: 9, life: [0.8, 1.4], rise: [1.2, 2.4], ring: 0.9 });
+export const HEAL = Object.freeze({ color: '#7dffb0', white: '#f0fff6', motes: 12, life: [0.8, 1.4], rise: [1.2, 2.4], ring: 0.9 });
 
 /** Stagger and other stuns: a short amber shockwave and a halo of glints. */
 export const STUN = Object.freeze({ color: '#ffd24a', ring: 1.4, glints: 8 });
 
 /** Damaged structures: smoke from this share of hp down, fire below the second. Rates are puffs per second at density 1. */
 export const STRUCTURE_DAMAGE = Object.freeze({
-  smokeBelow: 0.6, fireBelow: 0.3, smokeRate: 2.2, fireRate: 5, poll: 0.18, maxRange: 140,
-  smokeColor: '#3a3430', fireColor: '#ff8a3a', riseSpeed: [2.2, 3.6], heightMul: 0.7,
+  smokeBelow: 0.6, fireBelow: 0.3, smokeRate: 1.6, fireRate: 6, poll: 0.18, maxRange: 140,
+  smokeColor: '#3a3430', fireColor: '#ff8a3a', riseSpeed: [2.2, 3.6],
+  sizeRef: 5, sizeMin: 0.7, sizeMax: 3.2,   // puff size and rate scale with radius / sizeRef, clamped
 });
 
 /** Melee swings: arc colour mix toward the team, spark spray at the tip, and the hit flash. */

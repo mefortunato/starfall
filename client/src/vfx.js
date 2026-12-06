@@ -216,7 +216,7 @@ export class Vfx {
     const s = spec.flash;
     // Anticipation: a small bright point that collapses into the barrel while the flash builds.
     this.put(this.glow, p[0], p[1], p[2], 0, 0, 0, spec.charge + 0.02, s * 0.9, s * 0.12, core, 1.3, 0.9, 0, 0.001, 0, 0);
-    this.put(this.glow, p[0], p[1], p[2], 0, 0, 0, 0.07 + s * 0.02, s * 0.5, s * 1.25, hot, 1.7, 1, 0, 0.001, 0, 3, spec.charge);
+    this.put(this.glow, p[0], p[1], p[2], 0, 0, 0, 0.07 + s * 0.02, s * 0.5, s * 1.25, hot, 1.4, 1, 0, 0.001, 0, 3, spec.charge);
     this.put(this.glow, p[0], p[1], p[2], 0, 0, 0, 0.09, s * 0.7, s * 1.5, core, 1.2, 0.55, 0, 0.001, 0, 0, spec.charge);
     if (s >= 1 && this.q.vfxDensity > 0.4) this.put(this.smoke, p[0], p[1], p[2], 0, 0.5, 0, 0.55, s * 0.25, s * 0.9, rgb('#bcb6aa'), 1, 0.22, -0.4, 2, 0, 2, spec.charge);
   }
@@ -394,7 +394,7 @@ export class Vfx {
     for (let i = 0; i < n; i++) {
       const a = this.r(0, 6.283), rr = this.r(0.1, 0.55);
       this.put(this.glow, p[0] + Math.cos(a) * rr, p[1] - 0.6 + this.r(0, 0.6), p[2] + Math.sin(a) * rr, this.r(-0.2, 0.2), this.r(HEAL.rise[0], HEAL.rise[1]), this.r(-0.2, 0.2),
-        this.r(HEAL.life[0], HEAL.life[1]), this.r(0.1, 0.17), 0.02, rgb(i % 3 ? HEAL.color : HEAL.white), 1.3, 0.95, 0, 0.7, 0, 0, this.r(0, 0.25));
+        this.r(HEAL.life[0], HEAL.life[1]), this.r(0.22, 0.34), 0.04, rgb(i % 3 ? HEAL.color : HEAL.white), 1.3, 0.95, 0, 0.7, 0, 0, this.r(0, 0.25));
     }
     const gy = ground ?? p[1] - 1.2;
     this.pulse(p[0], gy + 0.08, p[2], 0.2, HEAL.ring, 0.55, HEAL.color, 0.5, 0.2);
@@ -423,14 +423,14 @@ export class Vfx {
     }
   }
 
-  /** One tick of damage smoke (and fire when `fire`) from a structure at p; call at the poll rate with a rate already scaled. */
-  damage(p, fire) {
+  /** One puff of damage smoke (and fire when `fire`) from a structure at p; `scale` grows the puffs with the structure's size. */
+  damage(p, fire, scale = 1) {
     const D = STRUCTURE_DAMAGE;
     this.put(this.smoke, p[0] + this.r(-0.8, 0.8), p[1], p[2] + this.r(-0.8, 0.8), this.r(-0.4, 0.4), this.r(D.riseSpeed[0], D.riseSpeed[1]), this.r(-0.4, 0.4),
-      this.r(2, 3.4), 0.6, this.r(2, 3.2), rgb(D.smokeColor), 1, fire ? 0.55 : 0.42, -0.1, 0.8, 0, 2);
+      this.r(2, 3.4), 0.4 * scale, this.r(1.2, 1.9) * scale, rgb(D.smokeColor), 1, fire ? 0.38 : 0.28, -0.1, 0.8, 0, 2);
     if (fire) {
       this.put(this.glow, p[0] + this.r(-0.6, 0.6), p[1] - 0.2, p[2] + this.r(-0.6, 0.6), this.r(-0.3, 0.3), this.r(1.2, 2.6), this.r(-0.3, 0.3),
-        this.r(0.4, 0.8), 0.9, 0.2, rgb(D.fireColor), 1.2, 0.9, -1.5, 1.5, 0, 4);
+        this.r(0.6, 1.2), 2.4 * scale, 0.6 * scale, rgb(D.fireColor), 1.6, 1, -1.5, 1.5, 0, 4);
       if (this.rnd() < 0.5) this.put(this.glow, p[0], p[1], p[2], this.r(-1.5, 1.5), this.r(2, 5), this.r(-1.5, 1.5), this.r(0.5, 1), 0.07, 0.01, rgb('#ffc060'), 1.5, 1, 6, 0.6, 1.2, 1);
     }
   }
