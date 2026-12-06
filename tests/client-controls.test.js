@@ -96,12 +96,12 @@ test('bindings save per player and load over the defaults', () => {
   assert.equal(loadBindings('Ana', { getItem: () => '{bad json' }).jump[0], 'Space');
 });
 
-test('slot layouts save per player and soldier style', () => {
+test('slot layouts save per player and profession', () => {
   const store = memory();
-  saveLayout('Ana', 'carbine', { 1: 'carbine.burst', 2: null }, store);
-  assert.deepEqual(loadLayout('Ana', 'carbine', store), { 1: 'carbine.burst', 2: null });
-  assert.deepEqual(loadLayout('Ana', 'rail', store), {});
-  assert.deepEqual(loadLayout('Bo', 'carbine', store), {});
+  saveLayout('Ana', 'ravager', { 1: 'carbine.burst', 2: null }, store);
+  assert.deepEqual(loadLayout('Ana', 'ravager', store), { 1: 'carbine.burst', 2: null });
+  assert.deepEqual(loadLayout('Ana', 'deadeye', store), {});
+  assert.deepEqual(loadLayout('Bo', 'ravager', store), {});
   assert.equal(styleOf({ primary: 'scatter' }), 'scatter');
   assert.equal(styleOf({ primary: null }), 'sidearm');
 });

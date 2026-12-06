@@ -314,8 +314,8 @@ test('bots: melee fighters pick a melee primary by style or profession, others k
       assert.equal(p.bot.wantsMelee(), want, `${p.prof}`);
       const l = p.bot.chooseLoadout(tech, 1000);
       if (want) { assert.ok(isMelee(l.primary), `${p.prof} takes ${l.primary}`); melee++; } else { assert.ok(!isMelee(l.primary)); other++; }
-      // Without the armory there is nothing to buy: the usual fallback.
-      assert.ok(!isMelee(p.bot.chooseLoadout(new Set(), 1000).primary));
+      // Without the armory there is nothing to buy: the free blade for a melee fighter, the usual fallback for the rest.
+      assert.equal(isMelee(p.bot.chooseLoadout(new Set(), 1000).primary), want);
       // Too poor for a Breaker, rich enough for the blade.
       if (want) assert.equal(p.bot.chooseLoadout(tech, WEAPONS.arcblade.cost).primary, 'arcblade');
     }

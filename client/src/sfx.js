@@ -73,6 +73,7 @@ const SHOTS = {
   launcher: () => ({ vol: 0.6, dur: 0.45, freq: 500, q: 0.5 }),
   grenade: () => ({ vol: 0.2, dur: 0.1, freq: 1200 }),
   sentry: () => ({ vol: 0.35, dur: 0.07, freq: 2600, q: 0.8 }),
+  blade: () => ({ vol: 0.35, dur: 0.12, freq: 2600, q: 1.1, type: 'bandpass' }),
   arcblade: () => ({ vol: 0.4, dur: 0.14, freq: 3200, q: 1.2, type: 'bandpass' }),
   breaker: () => ({ vol: 0.9, dur: 0.35, freq: 260, q: 0.6 }),
 };

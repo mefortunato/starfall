@@ -8,6 +8,7 @@
 // It talks to clients only through send(msg) callbacks with plain objects, so the
 // transport (WebSocket or a direct function call) is someone else's business.
 
+import { chooseDefaultLoadout } from './default-loadout.js';
 import { Colliders } from '../collision.js';
 import { ANIM, MAX_SPEED, RUN_ANIM_SPEED, MAX_NAME_LENGTH, MAX_CHAT_LENGTH, SEA_LEVEL } from '../constants.js';
 import { RACES, RACE_IDS, DEFAULT_RACE, getRace } from '../races.js';
@@ -251,7 +252,7 @@ export class Match {
       color: shades[(id * 3) % shades.length],
       alive: false, hp: 0, maxHp: getRace(race).hp,
       pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, onGround: true, yaw: 0, pitch: 0, anim: ANIM.IDLE,
-      arsenal: null, loadout: { primary: null, mender: false, grenades: false }, spawnAt: null,
+      arsenal: null, loadout: { primary: null, mender: false, grenades: false }, loadoutChosen: false, spawnAt: null,
       credits: MATCH.startCredits, respawnAt: this.time + MATCH.firstSpawnTime,
       kills: 0, deaths: 0, assists: 0, damage: 0, damagers: new Map(), lastUpdate: 0, lastMend: 0,
     };
@@ -313,8 +314,13 @@ export class Match {
   }
 
   onLoadout(p, msg) {
-    const primary = PRIMARIES.includes(msg.primary) ? msg.primary : null;
-    p.loadout = { primary, mender: !!msg.mender, grenades: !!msg.grenades };
+    // `auto: true` (or no weapon fields at all): the player has not picked, so each spawn uses the smart default (default-loadout.js).
+    if (msg.auto === true || !('primary' in msg || 'mender' in msg || 'grenades' in msg)) p.loadoutChosen = false;
+    else {
+      const primary = PRIMARIES.includes(msg.primary) ? msg.primary : null;
+      p.loadout = { primary, mender: !!msg.mender, grenades: !!msg.grenades };
+      p.loadoutChosen = true;
+    }
     const s = this.structures.get(Number(msg.spawn));
     p.spawnAt = s && s.team === p.team && STRUCTURES[s.type].spawn ? s.id : null;
   }
@@ -334,14 +340,9 @@ export class Match {
 
     // Buy what the team has unlocked and the soldier can afford, best first.
     const tech = this.teams[p.team].tech;
-    const want = p.bot ? p.bot.chooseLoadout(tech, p.credits) : { ...p.loadout };
-    if (want.primary && !weaponUnlocked(want.primary, tech)) want.primary = null;
-    if (want.mender && !weaponUnlocked('mender', tech)) want.mender = false;
-    if (want.grenades && !weaponUnlocked('grenade', tech)) want.grenades = false;
-    for (const drop of ['grenades', 'mender', 'primary']) {
-      if (loadoutCost(want) <= p.credits) break;
-      want[drop] = drop === 'primary' ? null : false;
-    }
+    // People: their last pick if still possible, else the smart default for their profession (never the pistol for a melee one).
+    const want = p.bot ? p.bot.chooseLoadout(tech, p.credits)
+      : chooseDefaultLoadout({ profession: p.prof, tech, credits: p.credits, last: p.loadoutChosen ? p.loadout : null });
     p.credits -= loadoutCost(want);
 
     const r = STRUCTURES[at.type].radius + 3;

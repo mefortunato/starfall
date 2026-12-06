@@ -161,6 +161,7 @@ test('movement advice: healers keep back, deadeyes stand still in range, tanks c
   run(m, MATCH.firstSpawnTime + 1);
   const bots = [...m.players.values()];
   const b = bots[0];
+  b.arsenal.cur = 'pistol'; // a melee-profession bot now starts with the free blade; this test is about a ranged weapon
   b.prof = 'lifewright';
   const bot = b.bot;
   thinkRole(bot);

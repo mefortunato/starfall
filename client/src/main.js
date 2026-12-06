@@ -8,6 +8,7 @@ import { connectOnline, startSolo } from './net.js';
 import { Game } from './game.js';
 import { TEAMS, MATCH } from '../../shared/game/data.js';
 import { mountArmory } from './armory.js';
+import { loadRememberedLoadout } from './keybinds.js';
 import { initQuality, rendererOptions, applyToRenderer, applyToGame, onQualityChange, mountQualitySelector, setQuality } from './quality.js';
 
 const $ = (id) => document.getElementById(id);
@@ -74,7 +75,8 @@ function joinMessage() {
   const name = $('name').value.trim();
   localStorage.setItem('starfall.name', name);
   localStorage.setItem('starfall.race', picker.race);
-  const loadout = store.get('loadout', { primary: 'carbine', mender: false, grenades: true });
+  // The player's own pick for this profession, if any; otherwise none is sent and the match chooses the smart default.
+  const loadout = loadRememberedLoadout(name, profPicker.profession) || undefined;
   return { t: 'join', name, race: picker.race, team: prefs.team === 'auto' ? null : prefs.team, role: prefs.role, profession: profPicker.profession, loadout };
 }
 

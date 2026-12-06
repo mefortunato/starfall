@@ -7,8 +7,10 @@ import {
   structureName, powerName, loadoutCost, weaponUnlocked,
 } from '../../shared/game/data.js';
 import { sfx } from './sfx.js';
-import { PROFESSIONS } from '../../shared/game/professions-data.js';
+import { PROFESSIONS, DEFAULT_PROFESSION } from '../../shared/game/professions-data.js';
 import { WEAPON_COMBAT } from '../../shared/game/combat-data.js';
+import { chooseDefaultLoadout } from '../../shared/game/default-loadout.js';
+import { loadRememberedLoadout, saveRememberedLoadout } from './keybinds.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -28,7 +30,11 @@ export class Hud {
     this.minimap = $('minimap');
     this.mctx = this.minimap.getContext('2d');
     this.mapBg = null;
-    this.loadout = JSON.parse(localStorage.getItem('starfall.loadout') || 'null') || { primary: 'carbine', mender: false, grenades: true };
+    // The loadout: the player's own pick for this profession if they ever made one (remembered per player and profession),
+    // else the smart default (default-loadout.js), re-derived while the respawn sheet is open so it follows tech and credits.
+    const remembered = loadRememberedLoadout(game.myName, this.profession());
+    this.loadoutChosen = !!remembered;
+    this.loadout = remembered || this.defaultLoadout();
     this.spawnAt = null;
     this.respawnKey = '';
     this.cmdKey = '';
@@ -231,6 +237,7 @@ export class Hud {
     const show = g.mode === 'dead';
     panel.hidden = !show;
     if (!show) { this.respawnKey = ''; return; }
+    if (!this.loadoutChosen) this.loadout = this.defaultLoadout();
     const tech = g.tech;
     const points = g.spawnPoints();
     const key = [...tech].join() + points.map((s) => s.data.id).join() + JSON.stringify(this.loadout) + this.spawnAt + Math.floor(g.credits / 10) + (g.teamInfo[g.team]?.commander ?? 'ai');
@@ -247,7 +254,7 @@ export class Hud {
     const body = $('respawn-body');
     body.replaceChildren();
     const l = this.loadout;
-    const set = (patch) => { Object.assign(l, patch); this.sendLoadout(); this.respawnKey = ''; sfx.ui(); };
+    const set = (patch) => { this.pick(patch); this.respawnKey = ''; sfx.ui(); };
 
     this.loadoutShop(body, l, set);
     const cost = loadoutCost({
@@ -257,7 +264,8 @@ export class Hud {
     const sum = el('p', `cost ${cost > g.credits ? 'short' : ''}`, `Loadout ¤ ${cost} · you have ¤ ${g.credits}${cost > g.credits ? ' — extras you can\'t afford are left behind' : ''}`);
     body.append(sum);
     if (l.primary && !weaponUnlocked(l.primary, tech)) {
-      body.append(el('p', 'cost short', `${WEAPONS[l.primary].name} isn't unlocked yet, so you'll deploy with the sidearm. Pick another weapon, or ask your commander to build what it needs.`));
+      const fallback = chooseDefaultLoadout({ profession: this.profession(), tech, credits: g.credits }).primary;
+      body.append(el('p', 'cost short', `${WEAPONS[l.primary].name} isn't unlocked yet, so you'll deploy with ${fallback ? WEAPONS[fallback].name : 'the sidearm'}. Pick another weapon, or ask your commander to build what it needs.`));
     }
 
     body.append(el('h3', null, 'Deploy at'));
@@ -318,9 +326,23 @@ export class Hud {
     body.append(extras);
   }
 
+  /** My profession (the roster says; the key of the remembered loadout and of the action bar layout). */
+  profession() { return this.g.roster.get(this.g.myId)?.prof || DEFAULT_PROFESSION; }
+
+  /** What the match would give me with no pick of mine: the smart default for my profession, tech and credits. */
+  defaultLoadout() { return chooseDefaultLoadout({ profession: this.profession(), tech: this.g.tech, credits: this.g.credits }); }
+
+  /** The player picks (part of) a loadout: remembered for this profession, sent to the match. */
+  pick(patch) {
+    this.loadout = { ...this.loadout, ...patch };
+    this.loadoutChosen = true;
+    saveRememberedLoadout(this.g.myName, this.profession(), this.loadout);
+    this.sendLoadout();
+  }
+
+  /** Tell the match my loadout (my pick, or `auto`: use the smart default at every spawn) and spawn point. */
   sendLoadout() {
-    localStorage.setItem('starfall.loadout', JSON.stringify(this.loadout));
-    this.g.net.send({ t: 'loadout', ...this.loadout, spawn: this.spawnAt });
+    this.g.net.send({ t: 'loadout', ...(this.loadoutChosen ? this.loadout : { auto: true }), spawn: this.spawnAt });
   }
 
   // ---------------------------------------------------------------- commander

@@ -24,6 +24,7 @@ shared/                 Runs on both server and client
     stamina.js, stamina-data.js  Stamina meter (N.7): the pure step both the match and the client prediction call, and its numbers (system systems/stamina.js)
     camps-data.js       Brood camps (N.5): site, mix, aggro, leash, reflect and loot numbers; reflectFraction() (system systems/camps.js)
     melee-data.js       Melee and ranged mix (N.2a): isMelee/isRanged/settleOf, Lunge and Stagger numbers and records (system systems/melee.js)
+    default-loadout.js  Smart default loadout (H.1): chooseDefaultLoadout(profession, tech, credits, last, prefer) for people (match.spawn, hud) and bots; lists in default-loadout-data.js
     arsenal.js          Weapons state: attack interval, ammo, reload, projectile stepping
     auto-attack.js      Auto-attack modes (persist, auto-target closest): pure candidate/priority helpers; numbers in auto-attack-data.js
     combat.js           Tab-target combat: targets, auto-attack, hit/crit rolls (match.combat); numbers in combat-data.js
@@ -40,6 +41,7 @@ client/
   src/game.js           Game: scene, applies match messages, input, frame loop, interpolation
   src/fps.js            Soldier: local movement prediction, arsenal mirror, camera hand-off
   src/controls.js, camera-rig.js, keybinds.js, controls-data.js  Soldier input (mouse, keys, remappable bindings), chase camera, tunables
+  src/combat-toggles.js  The three permanent combat buttons (auto-attack, persistent, auto-target): data and flip functions; buttons drawn by actionbar.js, keys in keybinds.js
   src/targeting.js, actionbar.js, combat-text.js, pperks-panel.js, combat-ui.css  Target frame/ring/plates, action bar and book, floating text and log, perks panel
   src/commander.js      Commander: top-down camera, placement ghost, orders, powers
   src/hud.js            HUD, minimap, shop/respawn sheet, command bar, scoreboard, end screen
@@ -131,7 +133,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | target | id (string or null), or `auto: 1` | Select or clear your target (`p<id>` soldier, `s<id>` structure, or an entity's own id: `a<n>`, `d<n>`, `w<n>`). Validated by the match (exists, alive, in select range, not cloaked). `auto: 1` instead of an id selects the nearest hostile in range and sight (soldiers, aliens, structures; `shared/game/auto-attack-data.js`), passing over the current target: the Tab of the auto-target option. |
 | attack | on? (bool), persist? (bool), auto? (bool) | Auto-attack on or off (`on` absent leaves it as is). Off by itself when the target dies, is cleared or becomes invalid, unless `persist` is set; pauses (stays on) while out of range or line of sight. `persist` (N.3): it also stays on across Tab and target death, idles with no target, and may be turned on with none; Q / `on: false` or `persist: false` ends it. `auto` (N.3): with no valid target the match selects the nearest hostile in range and sight. Flags default off, are per player on the match and are sent by the client on join and when changed. |
 | reload, sel | w | Reload; select weapon |
-| loadout | primary, mender, grenades, spawn | Gear to buy on next spawn; spawn structure id |
+| loadout | primary, mender, grenades, spawn, auto? | Gear to buy on next spawn; spawn structure id. `auto: true` (no pick of the player's): each spawn uses the smart default (default-loadout.js); a pick that is locked or too dear falls back to it too |
 | build | type, x, z, rot | Commander: place a structure |
 | demolish | id | Commander: remove own structure |
 | order | kind, x, z, sid | Commander: team order (attack/defend/move/clear) |

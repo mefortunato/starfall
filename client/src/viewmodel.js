@@ -81,6 +81,17 @@ export function gunModel(weapon, team) {
       box(g, trim, 0.03, 0.03, 0.5, 0.09, 0.07, -0.3);
       muzzle = -0.82;
       break;
+    case 'blade': {
+      // The plain service blade: a steel blade on a short hilt, no glow.
+      const w = new THREE.Group();
+      w.rotation.x = 0.35;
+      g.add(w);
+      box(w, dark, 0.045, 0.045, 0.2, 0, 0, 0);
+      box(w, body, 0.09, 0.02, 0.035, 0, 0, -0.11);
+      box(w, m('#b9c2cc', { metalness: 0.8, roughness: 0.35 }), 0.02, 0.05, 0.6, 0, 0.005, -0.43);
+      muzzle = -0.75;
+      break;
+    }
     case 'arcblade': {
       // A hilt with a blade of light, tilted up a little (the inner group keeps the tilt when the view model animates).
       const w = new THREE.Group();

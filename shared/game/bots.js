@@ -15,6 +15,7 @@
 
 import { STRUCTURES, WEAPONS, TEAMS, weaponUnlocked } from './data.js';
 import { WEAPON_COMBAT } from './combat-data.js';
+import { chooseDefaultLoadout } from './default-loadout.js';
 import { isMelee, isRanged, settleOf } from './melee-data.js';
 import { selectWeapon, startReload, magSize } from './arsenal.js';
 import { abilityParams } from './items.js';
@@ -356,13 +357,9 @@ export class Bot {
   chooseLoadout(tech, credits) {
     this.prepareGear();
     const st = STYLE_COMBAT[this.style];
-    const out = { primary: null, mender: false, grenades: false };
-    if (this.wantsMelee()) out.primary = BOT_MELEE.weapons.find((w) => weaponUnlocked(w, tech) && WEAPONS[w].cost <= credits) ?? null;
-    if (!out.primary) for (const w of st.primary) if (weaponUnlocked(w, tech) && WEAPONS[w].cost <= credits) { out.primary = w; break; }
-    let left = credits - (out.primary ? WEAPONS[out.primary].cost : 0);
-    if (st.mender && weaponUnlocked('mender', tech) && left >= WEAPONS.mender.cost) { out.mender = true; left -= WEAPONS.mender.cost; }
-    if (weaponUnlocked('grenade', tech) && left >= WEAPONS.grenade.cost + 40) out.grenades = true;
-    return out;
+    // The same function people's defaults use (default-loadout.js); the bot adds its style's weapons and its melee habit.
+    const prefer = this.wantsMelee() ? [...BOT_MELEE.weapons, ...st.primary] : st.primary;
+    return chooseDefaultLoadout({ profession: this.p.prof, tech, credits, prefer, mender: !!st.mender, grenadeReserve: BOT_MELEE.grenadeReserve });
   }
 
   pickSpawn(points) {
