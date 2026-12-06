@@ -3,7 +3,10 @@
 // likes while strafing (moving raises DEF), and fire actions (match.actions.use: weapon specials, programs and
 // utilities, gear and perk actions) when simple per-action triggers hold. They hunt alien nests when their team's
 // alien level lags (alone, or in the AI commander's hunting parties), turn on raids marching at their base, blast
-// through enemy walls in their way, heal and repair with a Nano Mender, and detour for loot (bot-gear.js).
+// through enemy walls in their way, heal and repair with a Nano Mender, and detour for loot (bot-gear.js). Brood camps
+// (N.5b, bot-camps.js): camp parties pull and clear camps, no bot attacks a reflecting camp boss, and bots not hunting
+// walk round camps. Kiting (N.2b): ranged bots run from melee foes they can outrun, then stand to shoot; a stall detector
+// makes a ranged bot that keeps moving without firing stand and shoot (BOT_KITE).
 //
 // A bot only decides where it wants to go (wish), whether to sprint or jump, what to target and which actions to
 // use. The match moves it with the same physics as a person, and combat.js / actions.js resolve what it does with
@@ -733,7 +736,7 @@ export class Bot {
     const m = this.m, p = this.p, now = m.time;
     const moving = Math.hypot(p.vel.x, p.vel.z) > COMBAT.movingSpeed;
     if (!isRanged(held) || blocked || !moving || this.kite || this.campFlee || this.standUntil > now) { this.stall = null; return; }
-    const shot = p.arsenal.lastShot ?? -1, s = this.stall;
+    const shot = `${p.arsenal.lastShot ?? -1}:${p.arsenal.ammo[held]}`, s = this.stall; // an auto-attack or a special spent a round
     if (!s || s.shot !== shot || edge - s.edge > BK.stall.gain) { this.stall = { since: now, shot, edge }; return; }
     const st = botStats(m);
     if (now - s.since > settleOf(held)) st.stallSeconds += dt;

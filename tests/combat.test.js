@@ -599,7 +599,7 @@ test('modifyAttack and onAttack: systems can change dmgMul, arMul, critAdd and n
 test('bots fight through the combat API: they target, attack, hit and kill', () => {
   const byBots = [];
   const probe = () => ({ id: 'probe', onAttack: (a, tid, result) => { if (a.bot) byBots.push(result.r); } });
-  const m = new Match({ seed: 7, soldiers: 4, systems: [...SYSTEMS, probe], settings: { camps: false } }); // PvE camps would draw the bots away from each other
+  const m = new Match({ seed: 7, soldiers: 4, systems: [...SYSTEMS, probe] }); // camps on: bots walk round them and leave reflecting bosses alone (N.5b)
   let targeted = 0, attacking = 0;
   for (let i = 0; i < 20 * 240; i++) {
     m.tick(0.05);

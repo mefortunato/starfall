@@ -93,7 +93,7 @@ export const BOT_KITE = {
   resume: 16,
   run: 2.4,
   hold: 1.8,
-  outrun: 0.8,
+  outrun: 0.7,
   dirs: 7,
   spread: 1.3,
   probe: 10,

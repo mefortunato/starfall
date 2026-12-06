@@ -11,7 +11,8 @@
 // (home nests first, then the flank, the Tyrant's lair only with a big enough team after it wakes). The party is
 // `ai.party` ({ nest, kind, x, z, members: Set(player ids), since }); its members hunt instead of following the
 // attack orders (bots.js reads it). Team perk cards need nothing here: the perks system picks the best-scoring
-// card (match.perks.score) at once for a team without a human commander.
+// card (match.perks.score) at once for a team without a human commander. With no nest party out it may send a Brood
+// camp party (N.5b, bot-camps.js commanderCamps: data in bots-camps-data.js); its members are busy like hunters.
 //
 // Its seat brings commander modules like a person would: generated up to the match's gear
 // budget (bot-gear.js) and held by `seat`, a pseudo-player that only the inventory system
