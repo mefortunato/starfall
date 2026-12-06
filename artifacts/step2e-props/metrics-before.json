@@ -1,0 +1,125 @@
+{
+  "quality": "medium",
+  "report": [
+    {
+      "file": "before-desktop-well.png",
+      "note": "soldier 9 m from well 0",
+      "metrics": {
+        "colorBuckets": 363,
+        "colorEntropyBits": 5.43,
+        "edgeDensity": 0.254,
+        "lumMean": 159.9,
+        "lumP5": 44.9,
+        "lumP95": 217.4,
+        "contrast": 172.6,
+        "dominantColorShare": 0.113
+      },
+      "renderer": {
+        "calls": 314,
+        "triangles": 281560,
+        "geometries": 299,
+        "textures": 73
+      },
+      "presets": {
+        "low": {
+          "calls": 202,
+          "triangles": 105921,
+          "geometries": 292,
+          "textures": 58
+        },
+        "medium": {
+          "calls": 314,
+          "triangles": 281560,
+          "geometries": 299,
+          "textures": 73
+        },
+        "high": {
+          "calls": 350,
+          "triangles": 397404,
+          "geometries": 345,
+          "textures": 82
+        }
+      }
+    },
+    {
+      "file": "before-desktop-pond.png",
+      "note": "soldier 30 m from the first pond",
+      "metrics": {
+        "colorBuckets": 275,
+        "colorEntropyBits": 4.75,
+        "edgeDensity": 0.274,
+        "lumMean": 126,
+        "lumP5": 26.5,
+        "lumP95": 215.2,
+        "contrast": 188.7,
+        "dominantColorShare": 0.135
+      },
+      "renderer": {
+        "calls": 135,
+        "triangles": 227205,
+        "geometries": 334,
+        "textures": 78
+      },
+      "presets": {
+        "low": {
+          "calls": 68,
+          "triangles": 92548,
+          "geometries": 320,
+          "textures": 63
+        },
+        "medium": {
+          "calls": 135,
+          "triangles": 227205,
+          "geometries": 334,
+          "textures": 78
+        },
+        "high": {
+          "calls": 180,
+          "triangles": 305457,
+          "geometries": 344,
+          "textures": 82
+        }
+      }
+    },
+    {
+      "file": "before-desktop-commander.png",
+      "note": "commander top-down view after building and 150 s of match",
+      "metrics": {
+        "colorBuckets": 362,
+        "colorEntropyBits": 5.73,
+        "edgeDensity": 0.293,
+        "lumMean": 110.3,
+        "lumP5": 21.4,
+        "lumP95": 219.6,
+        "contrast": 198.1,
+        "dominantColorShare": 0.156
+      },
+      "renderer": {
+        "calls": 344,
+        "triangles": 342841,
+        "geometries": 234,
+        "textures": 68
+      },
+      "presets": {
+        "low": {
+          "calls": 248,
+          "triangles": 139320,
+          "geometries": 252,
+          "textures": 54
+        },
+        "medium": {
+          "calls": 344,
+          "triangles": 342841,
+          "geometries": 234,
+          "textures": 68
+        },
+        "high": {
+          "calls": 415,
+          "triangles": 422062,
+          "geometries": 318,
+          "textures": 73
+        }
+      }
+    }
+  ]
+}

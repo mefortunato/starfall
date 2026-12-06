@@ -33,6 +33,10 @@ export const PRESETS = Object.freeze({
     treeShadows: false,      // near trees cast shadows
     pondStep: 4,             // m: water mesh grid (0 = no ponds); the shoreline follows the ground at this resolution
     pondRipple: 0,           // 0..1 strength of the animated ripples in the water reflection
+    pondReeds: 0.5,          // pond-edge reed clumps and rocks (share of the full shoreline set, 0 = none)
+    floraRadius: 26,         // m: grass tufts, flowers, pebbles and boulders are drawn within this distance (0 = none)
+    floraDensity: 0.5,       // 0..1: share of the seed's flora kept (deterministic thinning)
+    floraCommanderRadius: 0, // m: flora radius in the commander's top-down view (0 = none; saves draw calls)
     cloudOctaves: 2,         // sky cloud noise octaves (the sky shader's main cost)
     terrainDetail: 0,        // 0..1 strength of the terrain detail normal (0 skips it)
     post: 'off',             // 'off' | 'low' | 'high' (V.2)
@@ -73,6 +77,10 @@ export const PRESETS = Object.freeze({
     treeShadows: true,
     pondStep: 3,
     pondRipple: 0.6,
+    pondReeds: 1,
+    floraRadius: 46,
+    floraDensity: 0.85,
+    floraCommanderRadius: 0,
     cloudOctaves: 3,
     terrainDetail: 0.7,
     post: 'low',
@@ -112,6 +120,10 @@ export const PRESETS = Object.freeze({
     treeShadows: true,
     pondStep: 2.5,
     pondRipple: 1,
+    pondReeds: 1.5,
+    floraRadius: 78,
+    floraDensity: 1,
+    floraCommanderRadius: 26,
     cloudOctaves: 4,
     terrainDetail: 1,
     post: 'high',

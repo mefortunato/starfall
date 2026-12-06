@@ -638,19 +638,4 @@ function makeFire(r) {
 
 // ------------------------------------------------------------------ flux wells
 
-/** A glowing crystal seam with a faint light column: a flux well waiting for an extractor. */
-export function buildWell() {
-  const b = new Builder();
-  for (let i = 0; i < 7; i++) {
-    const a = i * 0.9, r = 1 + (i % 3) * 0.9;
-    b.geo(new THREE.OctahedronGeometry(1, 0), fluxMat, Math.cos(a) * r, 0.6, Math.sin(a) * r, a, 0.3 * (i % 2), 0.2, 0.5, 1.4 + (i % 3) * 0.6, 0.5);
-  }
-  b.glow(fluxColor, 7, 0, 1.5, 0);
-  const built = b.build();
-  const beam = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.2, 2.5, 40, 10, 1, true).translate(0, 20, 0),
-    new THREE.MeshBasicMaterial({ color: fluxColor, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
-  );
-  built.group.add(beam);
-  return built;
-}
+export { buildWell } from './well-model.js'; // the resource well model lives in well-model.js (V.2e-b)

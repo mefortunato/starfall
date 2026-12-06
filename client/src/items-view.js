@@ -4,6 +4,8 @@
 
 import * as THREE from 'three';
 import { describeItem, getBase, abilityParams } from '../../shared/game/items.js';
+import { PROPS } from './props-data.js';
+import { SURF, slab, beam, prep, place, merge, surfaceMaterial } from './props.js';
 
 // ------------------------------------------------------------------ colours and names
 
@@ -66,78 +68,118 @@ export function tooltipElement(item, opts = {}) {
 
 // ------------------------------------------------------------------ loot crates
 
-const CRATE_STYLE = {
-  crate: { body: '#7a8aa6', glow: '#38f2ff' },
-  kill: { body: '#a0606a', glow: '#ff5a4a' },
-  backpack: { body: '#6f8a58', glow: '#9dff6a' },
-  supply: { body: '#b09a62', glow: '#ffcf5a' },
-};
+// Authored crate kits (V.2e-b): each kind is one merged vertex-coloured body mesh and one merged emissive trim mesh
+// (plus the ground ring and beam), so a crate costs four draw calls. Bodies are dark or pale enough to separate from
+// the grass; the glow trim carries the kind's colour; the beam carries the best item's tier colour. Tunables live in
+// props-data.js (PROPS.crates, crateGlow, crateBeam, crateRing).
 
-let shared = null;
-function geo() {
-  if (shared) return shared;
-  shared = {
-    box: new THREE.BoxGeometry(0.7, 0.45, 0.5),
-    lid: new THREE.BoxGeometry(0.74, 0.08, 0.54),
-    band: new THREE.BoxGeometry(0.72, 0.06, 0.52),
-    small: new THREE.BoxGeometry(0.5, 0.36, 0.4),
-    cross: new THREE.BoxGeometry(0.06, 0.38, 0.42),
-    pack: new THREE.BoxGeometry(0.46, 0.55, 0.28),
-    pocket: new THREE.BoxGeometry(0.34, 0.2, 0.1),
-    roll: new THREE.CylinderGeometry(0.1, 0.1, 0.5, 10).rotateZ(Math.PI / 2),
-    pod: new THREE.CylinderGeometry(0.32, 0.38, 0.8, 8),
-    podCap: new THREE.CylinderGeometry(0.2, 0.32, 0.18, 8),
-    fin: new THREE.BoxGeometry(0.06, 0.4, 0.3),
-    beam: new THREE.CylinderGeometry(0.015, 0.05, 6, 6, 1, true).translate(0, 3, 0),
-    ring: new THREE.RingGeometry(0.55, 0.7, 32).rotateX(-Math.PI / 2),
+let kits = null;
+function sharedGeo() {
+  if (kits) return kits;
+  const R = PROPS.crateRing;
+  // One additive ground marker: a bright ring around a dim filled disc (vertex colours carry the two strengths).
+  const ring = new THREE.RingGeometry(R.inner, R.outer, 40).rotateX(-Math.PI / 2);
+  const disc = new THREE.CircleGeometry(R.inner, 32).rotateX(-Math.PI / 2);
+  const tone = (g, v) => { const n = g.attributes.position.count, a = new Float32Array(n * 3).fill(v); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g; };
+  kits = {
+    marker: merge([tone(ring.toNonIndexed(), 1), tone(disc.toNonIndexed(), 0.32)]),
+    beam: new THREE.CylinderGeometry(0.02, 0.1, 6, 8, 1, true).translate(0, 3, 0),
+    models: new Map(),
   };
-  return shared;
+  return kits;
 }
+
+/** The merged { body, glow } geometries of one crate kind (built once). */
+function crateKit(kind) {
+  const k = sharedGeo();
+  let m = k.models.get(kind);
+  if (m) return m;
+  const st = PROPS.crates[kind] || PROPS.crates.crate;
+  const B = [], G = [];
+  const body = (w, h, d, color, t) => B.push(slab(w, h, d, color, SURF.plain, t));
+  const glow = (w, h, d, t) => G.push(slab(w, h, d, '#ffffff', SURF.plain, t));
+  const round = (geo, color, t, list = B) => list.push(place(prep(geo, color), t));
+  if (kind === 'backpack') {
+    round(new THREE.CapsuleGeometry(0.2, 0.32, 3, 10), st.body, { y: 0.4, sz: 0.68 });
+    body(0.46, 0.16, 0.3, st.panel, { y: 0.5 });                                  // flap
+    body(0.34, 0.22, 0.12, st.panel, { y: 0.08, z: 0.2 });                        // front pocket
+    body(0.08, 0.5, 0.34, st.trim, { x: -0.16, y: 0.12 }); body(0.08, 0.5, 0.34, st.trim, { x: 0.16, y: 0.12 });  // straps
+    body(0.12, 0.3, 0.1, st.panel, { x: -0.26, y: 0.14, z: 0.05 }); body(0.12, 0.3, 0.1, st.panel, { x: 0.26, y: 0.14, z: 0.05 }); // side pockets
+    round(new THREE.CylinderGeometry(0.11, 0.11, 0.56, 10).rotateZ(Math.PI / 2).translate(0, 0.86, 0), st.panel, {});  // bedroll
+    glow(0.3, 0.035, 0.02, { y: 0.2, z: 0.265 });                                // tag strip on the pocket
+    glow(0.05, 0.12, 0.02, { x: -0.1, y: 0.55, z: 0.155 }); glow(0.05, 0.12, 0.02, { x: 0.1, y: 0.55, z: 0.155 });  // buckles
+    round(new THREE.CylinderGeometry(0.085, 0.085, 0.04, 10).rotateZ(Math.PI / 2).translate(0.3, 0.86, 0), '#ffffff', {}, G);
+    round(new THREE.CylinderGeometry(0.085, 0.085, 0.04, 10).rotateZ(Math.PI / 2).translate(-0.3, 0.86, 0), '#ffffff', {}, G);
+  } else if (kind === 'supply') {
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; B.push(beam([Math.cos(a) * 0.42, 0, Math.sin(a) * 0.42], [Math.cos(a) * 0.2, 0.3, Math.sin(a) * 0.2], 0.05, st.trim, SURF.plain)); }
+    round(new THREE.CylinderGeometry(0.32, 0.37, 0.62, 8).translate(0, 0.52, 0), st.body, {});   // pod
+    for (const y of [0.32, 0.72]) round(new THREE.CylinderGeometry(0.385, 0.385, 0.05, 8).translate(0, y, 0), st.trim, {});  // ribs
+    round(new THREE.CylinderGeometry(0.14, 0.32, 0.22, 8).translate(0, 0.94, 0), st.panel, {});    // cap
+    round(new THREE.CylinderGeometry(0.39, 0.39, 0.07, 8).translate(0, 0.52, 0), '#ffffff', {}, G);    // glowing band
+    round(new THREE.SphereGeometry(0.13, 10, 8).translate(0, 1.1, 0), '#ffffff', {}, G);              // beacon dome
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; glow(0.03, 0.3, 0.2, { x: Math.sin(a) * 0.4, y: 0.26, z: Math.cos(a) * 0.4, ry: a }); }  // fins
+  } else if (kind === 'kill') {
+    body(0.6, 0.26, 0.42, st.body, { y: 0.02 });                                   // chest
+    body(0.64, 0.1, 0.46, st.panel, { y: 0.28, rz: 0.04 });                         // lid, slightly ajar
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) body(0.07, 0.4, 0.07, st.trim, { x: sx * 0.3, z: sz * 0.21, y: 0.02 });
+    body(0.62, 0.05, 0.44, st.trim, { y: 0.11 });                                  // band
+    glow(0.66, 0.012, 0.075, { y: 0.385, ry: 0.72 }); glow(0.66, 0.012, 0.075, { y: 0.385, ry: -0.72 });   // glowing X
+    glow(0.64, 0.03, 0.455, { y: 0.065 });                                         // base glow strip
+    body(0.025, 0.62, 0.025, st.trim, { x: 0.28, z: -0.2 });                        // marker flag
+    glow(0.2, 0.12, 0.012, { x: 0.38, y: 0.5, z: -0.2 });
+  } else {
+    body(0.9, 0.06, 0.64, st.trim, { y: 0 });                                       // skid
+    body(0.8, 0.34, 0.58, st.body, { y: 0.06 });                                    // case
+    for (const sz of [-1, 1]) body(0.54, 0.2, 0.02, st.panel, { y: 0.14, z: sz * 0.295 });   // front/back panels
+    for (const sx of [-1, 1]) body(0.02, 0.2, 0.36, st.panel, { x: sx * 0.405, y: 0.14 });   // end panels
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) body(0.075, 0.4, 0.075, st.trim, { x: sx * 0.39, z: sz * 0.28, y: 0.04 });  // corner posts
+    body(0.84, 0.08, 0.62, st.panel, { y: 0.4 });                                   // lid
+    body(0.9, 0.025, 0.66, st.trim, { y: 0.4 });                                    // lid rim
+    for (const sx of [-1, 1]) body(0.06, 0.05, 0.24, st.trim, { x: sx * 0.45, y: 0.27 });    // handles
+    glow(0.82, 0.035, 0.6, { y: 0.245 });                                           // glowing seam around the case
+    glow(0.4, 0.012, 0.05, { y: 0.488, ry: 0.5 }); glow(0.4, 0.012, 0.05, { y: 0.488, ry: -0.5 });  // lid emblem
+    for (const sz of [-1, 1]) glow(0.1, 0.1, 0.03, { y: 0.34, z: sz * 0.305 });    // latches
+  }
+  m = { body: merge(B), glow: merge(G) };
+  m.body.computeBoundingSphere(); m.glow.computeBoundingSphere();
+  k.models.set(kind, m);
+  return m;
+}
+
 const mats = new Map();
 function mat(color, kind) {
   const key = `${kind}:${color}`;
   let m = mats.get(key);
   if (!m) {
-    if (kind === 'body') m = new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.1 });
-    else if (kind === 'glow') m = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.9, roughness: 0.3 });
-    else m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: kind === 'beam' ? 0.16 : 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    if (kind === 'glow') m = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: PROPS.crateGlow, roughness: 0.3, toneMapped: true });
+    else if (kind === 'marker') m = new THREE.MeshBasicMaterial({ color, vertexColors: true, transparent: true, opacity: PROPS.crateRing.opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    else m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: PROPS.crateBeam, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     mats.set(key, m);
   }
   return m;
 }
+let bodyMat = null;
+const crateBodyMat = () => bodyMat || (bodyMat = surfaceMaterial({ space: 'object', roughness: 0.7, metalness: 0.12 }));
 
 /** A crate model for a loot kind ('crate' | 'kill' | 'backpack' | 'supply'). Origin on the ground. */
 export function crateModel(kind) {
-  const g = geo();
-  const st = CRATE_STYLE[kind] || CRATE_STYLE.crate;
-  const body = mat(st.body, 'body'), glow = mat(st.glow, 'glow');
+  const k = sharedGeo();
+  const st = PROPS.crates[kind] || PROPS.crates.crate;
+  const kit = crateKit(kind in PROPS.crates ? kind : 'crate');
   const root = new THREE.Group();
   const spin = new THREE.Group();
   root.add(spin);
-  const add = (geom, m, x, y, z, ry = 0) => { const o = new THREE.Mesh(geom, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = true; spin.add(o); return o; };
-  if (kind === 'backpack') {
-    add(g.pack, body, 0, 0.32, 0);
-    add(g.pocket, glow, 0, 0.22, 0.17);
-    add(g.roll, glow, 0, 0.66, 0);
-  } else if (kind === 'supply') {
-    add(g.pod, body, 0, 0.4, 0);
-    add(g.podCap, glow, 0, 0.89, 0);
-    for (let i = 0; i < 4; i++) add(g.fin, glow, Math.sin(i * Math.PI / 2) * 0.36, 0.25, Math.cos(i * Math.PI / 2) * 0.36, i * Math.PI / 2);
-  } else if (kind === 'kill') {
-    add(g.small, body, 0, 0.18, 0);
-    add(g.cross, glow, 0, 0.19, 0);
-    add(g.cross, glow, 0, 0.19, 0, Math.PI / 2);
-  } else {
-    add(g.box, body, 0, 0.225, 0);
-    add(g.lid, body, 0, 0.47, 0);
-    add(g.band, glow, 0, 0.3, 0);
-  }
-  const ring = new THREE.Mesh(g.ring, mat(st.glow, 'add'));
-  ring.position.y = 0.03;
+  const b = new THREE.Mesh(kit.body, crateBodyMat());
+  const g = new THREE.Mesh(kit.glow, mat(st.glow, 'glow'));
+  b.castShadow = g.castShadow = true;
+  spin.add(b, g);
+  spin.scale.setScalar(PROPS.crateScale);
+  const ring = new THREE.Mesh(k.marker, mat(st.glow, 'marker'));
+  ring.position.y = 0.04;
   root.add(ring);
-  const beam = new THREE.Mesh(g.beam, mat(st.glow, 'beam'));
-  root.add(beam);
-  root.userData = { spin, ring, beam };
+  const beamMesh = new THREE.Mesh(k.beam, mat(st.glow, 'beam'));
+  root.add(beamMesh);
+  root.userData = { spin, ring, beam: beamMesh };
   return root;
 }
 
