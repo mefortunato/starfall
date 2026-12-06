@@ -19,7 +19,7 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 > **Owner decisions in force:** combat is slow and strategic (B.3); sprint is hold-Shift, costs stamina (N.7), no walk
 > gait; Vey are green; camps are the item source; the camp boss reflects damage while its small mobs live.
 >
-> **Next, in order (owner has not re-ordered):**
+> **Next, in order (owner has not re-ordered; the Release 0 gate list below says what must land before the first public deploy):**
 > 1. **M.2 race models and movement review** (owner: movement looks very unnatural; diagnosis first, Opus, then fixes).
 > 2. **Hotbar per profession + free starter melee + smart default loadout + permanent combat toggle buttons/keys** (owner
 >    notes under the follow-ups; one package, touches `actionbar.js`, `keybinds.js` and the loadout flow).
@@ -114,6 +114,28 @@ sub-agents can take in parallel (`docs/AGENTS.md` says how to run them). Update 
 PR that changes it.
 
 Status values: `todo`, `in progress (branch)`, `review`, `done`, `blocked (why)`.
+
+## Release 0: first public deployment (owner asked 2026-12-06; gate list)
+
+Goal: a deliberately unstable "pre-alpha" that strangers can open, understand and finish a match in; a living project with
+rolling releases. Estimate: closed testers about 1-2 weeks of sessions after the gates, open link 3-4 weeks. Gates, in order:
+
+| Gate | Needs | Status |
+|---|---|---|
+| R0.1 | **M.2** race models and movement fixed (tester-visible first impression) | todo |
+| R0.2 | **Hotbar package**: per-profession layout, free starter melee, smart default loadout, permanent combat toggles | todo |
+| R0.3 | **U.1** minimap: own marker and facing readable | todo |
+| R0.4 | **Onboarding and minimal UI pass**: first-run control hints or short tutorial, settings, basic mobile check | todo |
+| R0.5 | **QA and stability**: online disconnect/rejoin/server restart, the solo-melee smoke flake investigated, perf on a mid-range laptop | todo |
+| R0.6 | **Legal and ops**: original-IP check of all content, repo and asset licence, privacy-light server log | todo |
+| R0.7 | **Hosting and ops**: one Node host serving client and `ws`, version shown in the UI, max concurrent matches, a switch that falls back to solo, deploy script | todo |
+| R0.8 | **Feedback loop**: in-game "report a bug or idea" button (version, seed, recent console errors, no personal data), public issue tracker, changelog, release notes template | todo |
+| R0.9 | **Minimum audio**: weapon, hit and UI sounds (can ship just after the first deploy) | todo |
+
+Deliberately not gates: N.8, N.9, N.10, N.6, Phase 3, remaining visual polish and the 2.3 re-score; these follow tester
+feedback. Release plan: Stage 0 private link (5-15 testers, success = a stranger finishes a match); Stage 1 public
+pre-alpha with a visible version label and resets on deploy; Stage 2 weekly rolling releases with notes asking for feedback
+on one or two things at a time. AI fills empty seats so thin player counts still give a match.
 
 ## How phases work
 
