@@ -109,6 +109,11 @@ const outpostLine = () => {
     + `(${outpostFights.total ? Math.round(100 * outpostFights.kills / outpostFights.total) : 0}%, ${Math.round(share * 100)}% of the ground) | by outpost ${fmt(outpostFights.per)}`;
 };
 const servicesLine = () => `  services: ${m.healTicks || 0} stronghold auto-heal soldier-ticks (soldiers regaining hp near their own stronghold)`;
+const professionsLine = () => {
+  const per = [0, 1].map((t) => fmt(m.professions?.counts(t) ?? {}));
+  const acts = Object.entries(m.professions?.used ?? {}).reduce((n, [, v]) => n + v, 0);
+  return `  professions: team 0 ${per[0]} | team 1 ${per[1]} | signature actions used ${acts} (${fmt(m.professions?.used ?? {})})`;
+};
 const actionsLine = () => {
   const used = {};
   for (const p of m.players.values()) for (const [id, n] of Object.entries(p.bot?.used ?? {})) used[id] = (used[id] || 0) + n;
@@ -144,6 +149,7 @@ console.log(gearLine());
 console.log(modulesLine());
 console.log(alienLines());
 console.log(actionsLine());
+console.log(professionsLine());
 console.log(outpostLine());
 console.log(servicesLine());
 console.log(`perf: ${wall} ms wall, slowest tick ${slowest.toFixed(1)} ms, ticks over 30 ms: ${slow}`);

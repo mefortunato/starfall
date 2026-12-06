@@ -11,6 +11,7 @@
 import { Colliders } from '../collision.js';
 import { ANIM, MAX_SPEED, MAX_NAME_LENGTH, MAX_CHAT_LENGTH, SEA_LEVEL } from '../constants.js';
 import { RACES, RACE_IDS, DEFAULT_RACE, getRace } from '../races.js';
+import { cleanProfession, pickBotProfession } from './professions-data.js';
 import { mulberry32 } from '../terrain.js';
 import {
   MATCH, TEAMS, TEAM_SHADES, STRUCTURES, WEAPONS, WEAPON_IDS, PROJECTILES, PRIMARIES, POWERS, powerName,
@@ -207,7 +208,7 @@ export class Match {
       team = humans[0] < humans[1] ? 0 : humans[1] < humans[0] ? 1 : (this.rnd() < 0.5 ? 0 : 1);
     }
     const wantsCommand = msg.role === 'commander' && this.teams[team].commander === null;
-    const p = this.addPlayer({ name, race, team, bot: null, role: wantsCommand ? 'commander' : 'soldier' });
+    const p = this.addPlayer({ name, race, team, bot: null, role: wantsCommand ? 'commander' : 'soldier', prof: cleanProfession(msg.profession) });
     p.client = client;
     client.player = p;
     if (wantsCommand) this.teams[team].commander = p.id;
@@ -241,11 +242,11 @@ export class Match {
 
   // ================================================================ players
 
-  addPlayer({ name, race, team, bot, role }) {
+  addPlayer({ name, race, team, bot, role, prof }) {
     const id = this.nextPid++;
     const shades = TEAM_SHADES[team];
     const p = {
-      id, name, race, team, bot, role, client: null,
+      id, name, race, team, bot, role, client: null, prof: cleanProfession(prof), // profession: chosen at join, locked for the match
       color: shades[(id * 3) % shades.length],
       alive: false, hp: 0, maxHp: getRace(race).hp,
       pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, onGround: true, yaw: 0, pitch: 0, anim: ANIM.IDLE,
@@ -254,7 +255,7 @@ export class Match {
       kills: 0, deaths: 0, assists: 0, damage: 0, damagers: new Map(), lastUpdate: 0, lastMend: 0,
     };
     this.players.set(id, p);
-    this.broadcast({ t: 'pj', p: rosterEntry(p) });
+    if (!bot) this.broadcast({ t: 'pj', p: rosterEntry(p) }); // a bot is announced by addBot once its style has chosen its profession
     return p;
   }
 
@@ -263,6 +264,10 @@ export class Match {
     const race = RACE_IDS[Math.floor(this.rnd() * RACE_IDS.length)];
     const p = this.addPlayer({ name, race, team, bot: true, role: 'soldier' });
     p.bot = new Bot(this, p);
+    const counts = {};
+    for (const q of this.players.values()) if (q.team === team && q !== p && q.bot) counts[q.prof] = (counts[q.prof] ?? 0) + 1;
+    p.prof = pickBotProfession(p.bot.style, counts, p.id);
+    this.broadcast({ t: 'pj', p: rosterEntry(p) });
     p.respawnAt = this.time + MATCH.firstSpawnTime + this.rnd() * 2;
     return p;
   }
@@ -983,7 +988,7 @@ export class Match {
 const targetHeight = (q) => q.height ?? getRace(q.race).height;
 
 function rosterEntry(p) {
-  return { id: p.id, name: p.name, race: p.race, team: p.team, bot: !!p.bot, role: p.role, color: p.color, alive: p.alive,
+  return { id: p.id, name: p.name, race: p.race, team: p.team, bot: !!p.bot, role: p.role, color: p.color, alive: p.alive, prof: p.prof,
     pos: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], yaw: p.yaw, items: p.arsenal?.items || [] };
 }
 function structureEntry(s) {

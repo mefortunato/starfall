@@ -17,7 +17,7 @@ import { abilityParams } from './items.js';
 import {
   BOT_GEAR, BOT_LOOT, BOT_ABILITY as BA, botGearRng, generateGear, bestCrateItem, worstPackItem, equipPlan, itemGain,
 } from './bot-gear.js';
-import { BOT, TARGETING as TW, STYLE_COMBAT, KEEP, BOT_ACTIONS as BX, BOT_HUNT as BH } from './bots-data.js';
+import { BOT, TARGETING as TW, STYLE_COMBAT, KEEP, BOT_ACTIONS as BX, BOT_HUNT as BH, PROFESSION_AI as PAI } from './bots-data.js';
 
 export const BOT_NAMES = [
   'Vex', 'Rook', 'Sable', 'Juno', 'Kade', 'Orrin', 'Talon', 'Mira', 'Brask', 'Ilya', 'Corvin', 'Nyx',
@@ -826,6 +826,7 @@ export class Bot {
     const now = m.time;
     let gcd = A.gcdUntil(p) > now;
     const S = this.situation();
+    if (this.actProfession(S)) return;
     for (const id of BX.priority) {
       if (!have.has(id)) continue;
       const rec = A.get(id);
@@ -841,6 +842,43 @@ export class Bot {
       if (rec.gcd) gcd = true;
       if (A.casting(p)) return;
     }
+  }
+
+  /** The generic profession rule (PROFESSION_AI, N.1a): uses the first signature action whose trigger holds. True if it used one. */
+  actProfession(S) {
+    const m = this.m, p = this.p, A = m.actions, now = m.time;
+    const have = new Set(A.available(p));
+    for (const R of PAI.rules[p.prof] ?? []) {
+      const rec = A.get(R.id);
+      if (!rec || !have.has(R.id) || A.readyAt(p, R.id) > now || (rec.gcd && A.gcdUntil(p) > now)) continue;
+      let target = null;
+      switch (R.when) {
+        case 'foesNear': if (this.enemiesNear(p.pos.x, p.pos.z, R.range).length < R.min) continue; break;
+        case 'threatened': if (this.threats < R.min) continue; break;
+        case 'selfHp': if (!S.foe || S.hp >= R.below) continue; break;
+        case 'foe': if (!S.foe || S.fd > R.range) continue; target = this.tid; break;
+        case 'foeAllies': if (!S.foe || S.fd > R.range || this.alliesNear(30).length < R.min) continue; break;
+        case 'allyHurt': {
+          let best = null, bh = R.below;
+          for (const q of this.alliesNear(R.range, true)) {
+            if (hpShare(q) < bh && !(R.skip && m.professions?.has(q, R.skip))) { bh = hpShare(q); best = q; }
+          }
+          if (!best) continue;
+          target = `p${best.id}`;
+          break;
+        }
+        case 'allyDead':
+          if (this.threats || ![...m.players.values()].some((q) => !q.alive && q.team === p.team && q.role === 'soldier' && q !== p && q.pos
+            && (q.respawnAt ?? 0) - now > 1.5 && flatDist(q.pos, p.pos) < R.range)) continue;
+          break;
+        default: continue;
+      }
+      if (A.use(p, R.id, target)) continue;
+      this.used[R.id] = (this.used[R.id] || 0) + 1;
+      this.lastAt[R.id] = now;
+      return true;
+    }
+    return false;
   }
 
   /** What act() looks at: the current foe and its distance, hp, foes on the bot, the goal. */
