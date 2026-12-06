@@ -15,7 +15,8 @@ import {
   PROFESSIONS, PROFESSION_IDS, DEFAULT_PROFESSION, ACTION_LIST, ACTION_BY_ID, EFFECTS, PROF_FX, PET_STUB_ERROR,
   BOT_PROFESSIONS, pickBotProfession,
 } from '../shared/game/professions-data.js';
-import { PROFESSION_AI } from '../shared/game/bots-data.js';
+import { DECIDE } from '../shared/game/bot-roles.js';
+import { BOT_COMPOSITION } from '../shared/game/bots-roles-data.js';
 COMBAT.pvpDamage = 1;
 
 const tick = (m, n = 1) => { for (let i = 0; i < n; i++) m.tick(0.05); };
@@ -61,7 +62,7 @@ test('data: seven professions, every role covered, 2 to 4 actions each, each wit
   assert.equal(ACTION_LIST.length, new Set(ACTION_LIST.map((a) => a.id)).size);
   for (const a of ACTION_LIST) assert.ok(PROFESSION_IDS.some((id) => PROFESSIONS[id].actions.includes(a.id)), `${a.id} belongs to a profession`);
   for (const [style, pool] of Object.entries(BOT_PROFESSIONS)) for (const id of pool) assert.ok(PROFESSIONS[id] && !PROFESSIONS[id].pet, style);
-  for (const [id, rules] of Object.entries(PROFESSION_AI.rules)) for (const r of rules) assert.ok(PROFESSIONS[id].actions.includes(r.id), r.id);
+  for (const id of PROFESSION_IDS) assert.equal(typeof DECIDE[PROFESSIONS[id].role], 'function', `role AI for ${id}`); // bot-roles.js (N.1d)
 });
 
 test('the shipped systems list includes professions after the actions system', () => {
@@ -96,12 +97,13 @@ test('locked: death and respawn keep the profession, and no message changes it',
   assert.equal(m.professions.of(p), 'lifewright');
 });
 
-test('bots get a profession from their style (never a pet one), and each team gets a spread', () => {
+test('bots get a profession from their style (a healer per squad; no pet one without the pets system), and each team gets a spread', () => {
   const m = new Match({ seed: 7, soldiers: 12, systems: [actions, professions] });
   for (const t of [0, 1]) {
     const bots = [...m.players.values()].filter((q) => q.bot && q.team === t);
     assert.equal(bots.length, 12);
-    for (const b of bots) assert.ok(BOT_PROFESSIONS[b.bot.style].includes(b.prof), `${b.bot.style} -> ${b.prof}`);
+    for (const b of bots) assert.ok(BOT_PROFESSIONS[b.bot.style].includes(b.prof) || b.prof === 'lifewright', `${b.bot.style} -> ${b.prof}`);
+    assert.ok(bots.filter((b) => b.prof === 'lifewright').length >= Math.floor(12 / BOT_COMPOSITION.healerEvery));
     const counts = m.professions.counts(t);
     assert.ok(Object.keys(counts).length >= 3, JSON.stringify(counts));
   }
@@ -414,5 +416,9 @@ test('bots use their profession actions in a real AI-only match', () => {
   const kinds = new Set(Object.keys(used).map((k) => k.split('.')[1]));
   assert.ok(Object.values(used).reduce((a, b) => a + b, 0) > 10, JSON.stringify(used));
   assert.ok(kinds.size >= 3, [...kinds].join());
-  for (const q of m.players.values()) if (q.bot) assert.ok(PROFESSIONS[q.prof] && !PROFESSIONS[q.prof].pet);
+  for (const t of [0, 1]) {
+    const bots = [...m.players.values()].filter((q) => q.bot && q.team === t);
+    assert.ok(bots.every((q) => PROFESSIONS[q.prof]));
+    assert.ok(bots.filter((q) => PROFESSIONS[q.prof].pet).length <= BOT_COMPOSITION.pets, 'a few pet bots at most (N.1d)');
+  }
 });

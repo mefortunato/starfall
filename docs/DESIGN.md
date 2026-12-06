@@ -704,7 +704,8 @@ Built in N.1a (data `shared/game/professions-data.js`, system `shared/game/syste
 - On top of race, each soldier picks one **profession** at join (`join.profession`) and cannot change it for the match
   (death and respawn keep it). Unknown or missing = the default (Ravager, which has no passives). The roster (welcome
   and `pj`) carries it as `prof`. Bots take one by style (`BOT_PROFESSIONS`): the one their team has fewest of among
-  the style's choices, ties by a hash of the id; never a pet profession.
+  the style's choices, ties by a hash of the id; on top of that (N.1d, `BOT_COMPOSITION`) a team keeps one Lifewright per 4
+  bots and one Aegis per 5, and with the pets system loaded one bot per team takes a pet profession.
 - Professions are **not** weapon-locked. Each gives passive stats (through `playerStats`), an attack tweak (tank:
   close-range damage and accuracy; Deadeye: accuracy at range) and 2 to 3 signature actions on the action bar (registered
   on the C.2 registry, shown under the perk actions; ids `prof.<profession>.<name>`). Effects are timed statuses owned by the
@@ -735,8 +736,17 @@ Built in N.1a (data `shared/game/professions-data.js`, system `shared/game/syste
   package: `match.pets.summon(owner)`, `match.pets.command(owner, order)`.
 - Aggro: *Provoke* reuses the targets aliens (`ai.tp`) and bots (`bot.target`, held `BOT.forcedHold`) already honour, re-aimed every
   0.2 s while it lasts (the same mechanism as the Vanguard Taunt perk).
-- Bots (N.1a): `PROFESSION_AI` in `bots-data.js` is a short rule table (healers heal the lowest-hp ally or resurrect, tanks
-  provoke when foes are near, damage roles use their actions on the current target); N.1d replaces it with real role AI.
+- Bots (N.1d; `shared/game/bot-roles.js`, numbers in `bots-roles-data.js`): every bot plays its profession's role, decided
+  on its normal think cadence. *Tanks* fight up close, lead pushes (sprint ahead of allies towards an enemy structure),
+  Provoke when 2+ foes are near and an ally is there to shield (or a foe is on an ally healer), hold Iron Stance when
+  focused, Second Wind when low, and step between an attacked squishier ally and its attacker. *Healers* trail the group,
+  keep 26 m from enemies, Mend the lowest ally (tanks first), put Renewal on allies in a fight before the burst, Resurrect
+  a fallen ally when nothing is near and its respawn is still over 5 s off, and fall back when left alone. *Supports* Chant
+  before a fight with allies near, Expose the enemy soldier their team focuses, Fleetfoot to disengage. *Ravagers* open
+  with Frenzy and Rend low targets (anything while frenzied); *Deadeyes* keep beyond 30 m, stand still to aim, Steady and
+  Pinpoint when nothing is on them. *Pet professions* summon when they have no pet and may (`pets.readyAt`), set it to
+  follow when retreating or going home, guard when holding a point, assist otherwise; a Beastcaller fights next to its
+  beast. Before a cast that moving would break, a bot stands still for a moment first.
 - Relationship to personal perk lines (§16.5), as built: the four lines are kept unchanged and stack with the
   profession (both feed `playerStats`). Proposed reconciliation for later: keep the lines as the in-match upgrade tracks
   and have each profession favour two of them (Aegis: Vanguard and Breacher; Lifewright: Medic; Herald: Medic and
@@ -797,7 +807,12 @@ Built in N.2a (data `shared/game/melee-data.js`, `combat-data.js`, `data.js`; sy
 - Within a short radius of own stronghold, soldiers **auto-heal** (data: rate and radius in `data.js`). The heal is
   **disabled while an enemy (soldier or alien) is within a proximity radius**, so it cannot be used to out-sustain a
   siege.
-- Bots return to the stronghold to heal and re-equip when low or after looting.
+- Bots return to the stronghold to heal and re-equip when low or after looting (N.1d, `BOT_SERVICES`): below 35% hp (or
+  with better looted gear in the pack), out of a fight and with no enemy within 45 m, a bot not in a hunting party or a
+  raid defence walks home (only fighting back on the way), buys the best affordable loadout its tech allows
+  (`match.services.requestSwap`, melee bots stay melee), equips its pack gear and waits in the heal zone until 80% hp or 15 s,
+  then returns to the front. Also (`BOT_RECALL`): with a defend order while the base is hit, bots more than 120 m from home
+  stop attacking enemy structures and come back, unless their stronghold is clearly healthier than the enemy's.
 
 ### 17.5 Brood camps (owner note, 2026-12-06)
 

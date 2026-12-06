@@ -11,7 +11,8 @@
 import { Colliders } from '../collision.js';
 import { ANIM, MAX_SPEED, MAX_NAME_LENGTH, MAX_CHAT_LENGTH, SEA_LEVEL } from '../constants.js';
 import { RACES, RACE_IDS, DEFAULT_RACE, getRace } from '../races.js';
-import { cleanProfession, pickBotProfession } from './professions-data.js';
+import { cleanProfession } from './professions-data.js';
+import { pickRoleProfession } from './bot-roles.js';
 import { mulberry32 } from '../terrain.js';
 import {
   MATCH, TEAMS, TEAM_SHADES, STRUCTURES, WEAPONS, WEAPON_IDS, PROJECTILES, PRIMARIES, POWERS, powerName,
@@ -85,8 +86,8 @@ export class Match {
       t.ai = new CommanderAI(this, t.id);
       this.refreshTech(t.id);
     }
-    for (const t of this.teams) for (let i = 0; i < soldiers; i++) this.addBot(t.id);
     this.systems = systems.map((make) => make(this));
+    for (const t of this.teams) for (let i = 0; i < soldiers; i++) this.addBot(t.id); // after the systems: bots pick professions knowing match.pets
     this.flushNav();
   }
 
@@ -266,7 +267,7 @@ export class Match {
     p.bot = new Bot(this, p);
     const counts = {};
     for (const q of this.players.values()) if (q.team === team && q !== p && q.bot) counts[q.prof] = (counts[q.prof] ?? 0) + 1;
-    p.prof = pickBotProfession(p.bot.style, counts, p.id);
+    p.prof = pickRoleProfession(p.bot.style, counts, p.id, { pets: !!this.pets }); // N.1d: a healer per squad, a pet bot
     this.broadcast({ t: 'pj', p: rosterEntry(p) });
     p.respawnAt = this.time + MATCH.firstSpawnTime + this.rnd() * 2;
     return p;

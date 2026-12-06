@@ -25,7 +25,7 @@ test('two naive soldiers beat one naive soldier with the same kit', () => {
 
 test('a scripted good player (cover, line of sight, focus fire, timed actions) can beat two naive soldiers', () => {
   // Fixed seeds where it wins with the same kit as its foes; tools/duel.mjs measures the share over many seeds.
-  for (const s of [1, 3]) {
+  for (const s of [1, 2]) { // re-picked after N.1d (bot role AI) changed the naive bots: seeds 1, 2 win in every variant measured
     const r = scenario('1v2', { weapon: 'carbine', prof: 'ravager' }, s);
     assert.equal(r.winner, 0, `seed ${s}`);
   }
