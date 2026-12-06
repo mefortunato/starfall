@@ -705,6 +705,44 @@ Two target slots. **Aim target:** what Tab, clicks and the target frame select; 
 
 Display: fighting target red ring plus an "Engaged" chip; aim target white brackets; both on one target when they coincide; the target frame shows the aim with the fighting target as a chip beneath when they differ. The face assist turns toward the fighting target (and still yields to right-mouse look). "In combat" for the Recall Beacon (N.9) means a fighting target is set or the player was damaged within a few seconds. Bots use only the fighting target and the chain flag. Protocol: a combat intent message (on/off, target id) registered in the ARCHITECTURE table; the server keeps `p.engaged`.
 
+### 17.11 Lure: a single-mob pulling tool for camps (owner note 2026-12-06; plan, not built)
+
+Problem: early on, a lone soldier cannot clear a Brood camp because walking in to aggro one mob wakes the ring (aggro radii
+are 18-30 m against a 7.5 m ring). Camps are meant to be one player's job while the team does other things, so the pull must
+be possible from range, one mob at a time. **Assessment: yes, add it, with limits so it removes the "run in and eat the whole
+ring" step but not the fight.** The camp stays hard through its reflect boss, the 420 s respawn and spitter range play.
+
+- **What it is:** an action ("Lure", original name, working title) on the action bar for every soldier from the start (no
+  tech gate, no cost, so it is available "very early in the game"). Act on the **aim target** (DESIGN §16.8, so build after
+  C.2): a Vey **camp mob** (small mob with a camp id) within lure range and line of sight.
+- **Effect:** the mob's target becomes the caster for `holdSeconds`; it leaves its slot and walks to the caster; it fights
+  alone: no half-ring or assist trigger for its neighbours, and its fight does not provoke the boss unless it is fought within
+  `provokeRadius` of the boss (so pull it away from the ring to fight). After the hold it uses normal aggro; if the caster
+  dies or gets beyond `dropRange` it returns to its slot (existing leash). Spitters stop at their own range.
+- **Limits (the pushback answer):** range 45 m (just outside the 30 m spitter aggro, inside typical weapon range); cooldown
+  ~10 s so you cannot chain-pull a whole ring while a mob is on you (while a lured mob is alive and within 25 m the next
+  lure is refused with a message); a small chance a pull alerts the mob next to it (`splashAlert` radius 6 m, chance 25%)
+  so poor placement still has a cost; **no effect on the boss, on soldiers, aliens outside camps (nest packs, Tyrant),
+  structures or pets, and never on the other team** (the server rejects any non-camp target with a reason). It does not touch
+  reflect, loot, respawn or any weapon number.
+- **Not too easy, by design:** the reflect boss still needs the whole ring dead first; the pull only lets one soldier take
+  the ring in pieces; each pulled mob still needs killing in the open (a skitter swarm that slips through the cooldown, a
+  spitter kiting you, a carapace tanking), and a solo run takes minutes of the player's time, which is the intended
+  trade for leaving the team's other activities. Measure with the AI sim: a lone soldier (starter gear) clears a threat-1
+  camp in at least 70% of seeded runs with Lure and in under 30% without; if Lure makes it above ~90%, lower the range or raise
+  the cooldown (all numbers in `camps-data.js`).
+- **Bots:** the camp party logic (`bot-camps.js`) uses Lure from the stand point, pulls one mob, retreats toward its
+  fighting spot, and the AI commander sends a single bot to a threat 1-2 camp (parties of 2-3 only for higher threat), so a
+  camp is a one-soldier role for bots too. The sim reports lures, pulled-and-killed mobs, add-pulls and bot deaths per camp.
+- **Presentation:** a short tether or pulse from the caster to the mob, a snarl ping on the mob, a cooldown on the bar and a
+  refusal message ("only camp creatures can be lured"); look-only, in the VFX system.
+- **Later (not in this package):** extend Lure to nest guard packs once their call-for-help is gated; a niche race x
+  profession perk (N.8) such as a faster Lure for a hunter pairing.
+- **Files and tests:** numbers in `shared/game/camps-data.js` (`lure`), logic in `systems/camps.js` (+ the alien brain for
+  the forced target), action row in `actions-data.js`, client half in `client/src/systems/camps.js`, VFX in `vfx-data.js`;
+  `tests/camp-lure.test.js` (only camp mobs, no effect on the other team or boss, cooldown, neighbours stay asleep, the boss
+  is not provoked by a far fight, caster death resets the mob) and the sim numbers above. Opus (bots).
+
 ## 15. Open for later
 
 - Trading between players
