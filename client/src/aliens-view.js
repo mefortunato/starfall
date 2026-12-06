@@ -40,10 +40,27 @@ const SPEC = {
   tyrant: { scale: 1, step: 2.6, bob: 0.1, barY: 9.5, ichor: 50 },
 };
 
+// The Vey palette (V.3, DESIGN 17.6): grass is the backdrop, so bodies are DARK, saturated, blue-leaning greens
+// (value contrast carries the read at 80 m), with pale bone spikes and WARM accents (amber eyes, orange core and
+// egg sacs, lime acid). No purple or magenta anywhere on a Vey. Per-type hues below keep the five types apart.
 const COL = {
-  chitin: '#5b3a6a', hide: '#82507f', plate: '#94809e', bone: '#ecdcc0',
-  eye: '#ff9a2e', acid: '#b6ff3c', core: '#ff4f9a', ember: '#ff3b2e',
-  fill: '#2a1238', ichor: '#9dff4a', slime: '#c8ff7a',
+  chitin: '#06381f', hide: '#0f5a32', plate: '#2a8052', bone: '#f3edd2',
+  eye: '#ff9a2e', acid: '#b6ff3c', core: '#ff7a1f', ember: '#ff3b2e',
+  fill: '#06201a', ichor: '#9dff4a', slime: '#c8ff7a',
+  // nests
+  mound: '#245640', rib: '#0b2a22', nestGlow: '#c2f02a',
+  moundDead: '#4c4a47', ribDead: '#393a37', nestDead: '#292a28',
+  pip: '#2ee6a6',                          // commander-view ground marker under each Vey
+  mapAlien: '#eaffb0', mapHalo: '#04241b', mapNest: '#c2f02a', mapNestEdge: '#0b2a1c', mapDead: '#9a9a96', // minimap
+};
+
+/** Per-type body greens (override chitin/hide/plate): skitter teal, spitter emerald, carapace slate, brood deep jade, tyrant near-black. */
+const TYPE_COL = {
+  skitter: { chitin: '#06463a', hide: '#0d6654', plate: '#24957f' },
+  spitter: { chitin: '#03261a', hide: '#07402a', plate: '#115a3a' },
+  carapace: { chitin: '#052e32', hide: '#0b4448', plate: '#1c6368' },
+  broodmother: { chitin: '#06381f', hide: '#0f5a32', plate: '#2a8052' },
+  tyrant: { chitin: '#03211d', hide: '#073630', plate: '#10544a' },
 };
 
 // ------------------------------------------------------------------ shared geometry and materials
@@ -77,16 +94,16 @@ function sharedMats() {
     ember: glow(COL.ember, 1.3),
     bone: new THREE.MeshStandardMaterial({ color: COL.bone, roughness: 0.55, metalness: 0.05 }),
     // nests
-    mound: new THREE.MeshStandardMaterial({ color: '#4a2f45', roughness: 0.85 }),
-    moundDead: new THREE.MeshStandardMaterial({ color: '#4c4549', roughness: 0.95 }),
-    rib: new THREE.MeshStandardMaterial({ color: '#2e1d2b', roughness: 0.7 }),
-    ribDead: new THREE.MeshStandardMaterial({ color: '#39343a', roughness: 0.9 }),
-    nestGlow: glow('#ff5cb0', 1.4),
-    nestDead: new THREE.MeshStandardMaterial({ color: '#2a2529', roughness: 1 }),
+    mound: new THREE.MeshStandardMaterial({ color: COL.mound, roughness: 0.85 }),
+    moundDead: new THREE.MeshStandardMaterial({ color: COL.moundDead, roughness: 0.95 }),
+    rib: new THREE.MeshStandardMaterial({ color: COL.rib, roughness: 0.7 }),
+    ribDead: new THREE.MeshStandardMaterial({ color: COL.ribDead, roughness: 0.9 }),
+    nestGlow: glow(COL.nestGlow, 1.4),
+    nestDead: new THREE.MeshStandardMaterial({ color: COL.nestDead, roughness: 1 }),
     ringFx: new THREE.MeshBasicMaterial({ color: '#ffb35c', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, fog: true }),
     barBack: new THREE.MeshBasicMaterial({ color: '#10080c', transparent: true, opacity: 0.75, depthTest: false, depthWrite: false, fog: false }),
     barFill: new THREE.MeshBasicMaterial({ color: '#ff5a3c', depthTest: false, depthWrite: false, fog: false }),
-    pip: new THREE.MeshBasicMaterial({ color: '#d36bff', transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide }),
+    pip: new THREE.MeshBasicMaterial({ color: COL.pip, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide }),
     spit: new THREE.MeshBasicMaterial({ color: COL.acid, fog: false }),
     particle: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
   };
@@ -94,13 +111,14 @@ function sharedMats() {
 }
 
 /** Per-alien flesh materials: clones so one alien can flash without lighting up the rest. */
-function fleshMats() {
+function fleshMats(type) {
+  const T = { ...COL, ...(TYPE_COL[type] || null) };
   const mk = (c, r) => {
     const m = new THREE.MeshStandardMaterial({ color: c, roughness: r, emissive: COL.fill });
     m.userData.fill = new THREE.Color(COL.fill); // faint self-light so a Vey is never a black silhouette at dusk
     return m;
   };
-  return { chitin: mk(COL.chitin, 0.55), hide: mk(COL.hide, 0.75), plate: mk(COL.plate, 0.5) };
+  return { chitin: mk(T.chitin, 0.55), hide: mk(T.hide, 0.75), plate: mk(T.plate, 0.5) };
 }
 
 // ------------------------------------------------------------------ model building
@@ -278,7 +296,7 @@ const MODEL = {
 
 /** Build one alien view. Origin on the ground, facing -Z (like soldiers; yaw turns it). */
 export function buildAlien(type) {
-  const f = fleshMats();
+  const f = fleshMats(type);
   const m = (MODEL[type] || MODEL.skitter)(f, sharedMats());
   m.flesh = f;
   m.type = type;
@@ -417,4 +435,4 @@ export class Particles {
   dispose(scene) { scene.remove(this.mesh); this.mesh.dispose(); }
 }
 
-export { COL, SPEC, sharedMats, geos };
+export { COL, TYPE_COL, SPEC, sharedMats, geos };
