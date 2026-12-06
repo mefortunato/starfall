@@ -21,6 +21,7 @@ shared/                 Runs on both server and client
     match.js            Match: the authoritative simulation (players, combat, structures, economy, snapshots)
     systems/            Pluggable mechanics (hooks into Match); index.js lists them
     physics.js          moveBody(): shared movement (client prediction and bots)
+    melee-data.js       Melee and ranged mix (N.2a): isMelee/isRanged/settleOf, Lunge and Stagger numbers and records (system systems/melee.js)
     arsenal.js          Weapons state: attack interval, ammo, reload, projectile stepping
     auto-attack.js      Auto-attack modes (persist, auto-target closest): pure candidate/priority helpers; numbers in auto-attack-data.js
     combat.js           Tab-target combat: targets, auto-attack, hit/crit rolls (match.combat); numbers in combat-data.js
@@ -92,7 +93,7 @@ The client half is a factory `(game) => hooks` in `client/src/systems/index.js`:
 **Hooks that exist today:** `tick`, `onJoin`, `onSpawn`, `onKill`, `onStructureDestroyed`, `onFinish`,
 `modifyPlayerDamage`, `modifyStructureDamage`, `structureCost`, `buildTime`, `structureMaxHp`, `demolishRefund`,
 `teamIncome`, `turretRange`, `powerCost`, `powerCast`, `onPower`, `beforeAttack`, `modifyAttack`, `onAttack`, `turretActive`, `turretTargets`, `onHeal`,
-`projectileImpact`, `onExplode`, `canSprint`, `playerStats` (reduce over a stats object from `shared/game/stats.js`;
+`projectileImpact`, `onExplode`, `canSprint`, `rangedSettle` (seconds a ranged weapon waits after its user stops, N.2a), `playerStats` (reduce over a stats object from `shared/game/stats.js`;
 `match.statsOf(p)` / `match.refreshStats(p)`), `messages`, `welcome`, `snapshot`.
 
 **Hooks the roadmap will need** (add each in its own small commit, with a test in `tests/match.test.js`):
@@ -129,7 +130,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | t | Meaning |
 |---|---|
 | welcome | Full state on join: you, seed, players (roster entries `{ id, name, race, team, bot, role, color, alive, prof, pos, yaw, items }`; `prof` = profession id, N.1a), structures, teams, projectiles, over, sys |
-| snap | Every tick: time, ps (players), st (changed structures), aims (turrets), flux, me `[hp, credits, respawn, deploy, target id or null, auto-attack 1/0]`, sys |
+| snap | Every tick: time, ps (players), st (changed structures), aims (turrets), flux, me `[hp, credits, respawn, deploy, target id or null, auto-attack 0 off / 1 on / 2 on but a ranged weapon is waiting for you to stand still (N.2a)]`, sys |
 | pj / pl | Player joined (a roster entry, with `prof`) / left |
 | role, team | Seat change; team state (commander, order, tech, flux, cooldowns) |
 | sadd / sdel | Structure added / removed |
@@ -142,6 +143,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | chat, sys, note, alert, err | Text: chat, system line, toast, alarm toast, error |
 | end | Match over: winner, time, stats |
 | petadd / petdel / petmode / petatk | Pets (N.1b): a pet appeared (`id` 'k<n>', `o` owner id, `k` kind index, `x y z`, `hp`) / left (`why`: killed, owner, replaced, left, over; `by` the killer's id) / your pet's mode changed (`id`, `m` mode index, `g` [x, z] guard point) / a pet attacked (`id`, `v` target id, muzzle `x y z`, hit point `tx ty tz`) |
+| dash | Melee Lunge (N.2a): `a` attacker id, `f` start `[x, y, z]`, `to` landing `[x, y, z]`; to soldiers near the landing, for the streak |
 | pong | Latency reply |
 | stats | Your soldier's combined stats `s` (sent when they change; client system `stats`) |
 
@@ -157,6 +159,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | actions (C.2) | action `{ id, target?, at? [x, z] }`, cancel | actions `{ list: [{ id, readyAt, n? }], gcd }` (on change), cast `{ id, until }` / `{ id, until: null, why }`, act `{ a, id, v?, at? }`; errors as `err` with `id`, `code`. The old `program` / `utility` messages stay one release as aliases (no global cooldown) |
 | pperks (C.3) | pperk | pperks |
 | professions (N.1a) | none (the choice is `join.profession`) | none: roster `prof`; its actions use the C.2 messages (ids `prof.<profession>.<name>`); effects show through `stats` |
+| melee (N.2a) | none (Lunge and Stagger use the C.2 `action` message: ids `melee.dash`, `melee.stagger`; errors `moving`, `stunned`, `no_room`) | dash; snap.me[5] = 2 while settling; stun shows through `stats` and `note` |
 | pets (N.1b) | petcmd `{ mode?, cycle?, attack?, at? }` (the summon and the Command action also work through the C.2 `action` message) | welcome.sys.pets `{ pets: [row…] }`, snap.sys.pets `{ p: [row…], m? }` with row `[num, ownerId, kindIdx, x, y, z, yaw, hp%, anim]` (anim 0 idle, 1 move, 2 attack, 3 hurt; `m` = your pet's mode index, owner only; pets beyond 220 m left out for soldiers), petadd, petdel, petmode, petatk |
 | loot (P1.6) | — | none (uses note); exposes `match.loot` for the AI |
 | aliens (P2) | — | snap.sys.aliens `{ a: [[idNum,x,y,z,yaw,anim]…] }`; alienadd, aliendel, alienhit, alienatk, alienwake `{ id }` (the Tyrant woke; welcome rows carry a trailing dormant flag), nest |

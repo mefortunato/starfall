@@ -317,6 +317,7 @@ export class Targeting {
     this.fDist.textContent = d.me ? 'you' : `${Math.round(dist)} m`;
     let state = 'in range', cls = 'ok';
     if (d.me) { state = 'self'; cls = 'ok'; } else if (!los) { state = 'no line of sight'; cls = 'bad'; } else if (!d.hostile && wc && !wc.heal && d.kind !== 'structure') { state = 'friendly'; cls = 'ok'; } else if (range && dist > range) { state = 'out of range'; cls = 'warn'; }
+    if (cls === 'ok' && !d.me && g.settling && g.attackOn && g.target === d.id) { state = 'Settling… (moving)'; cls = 'warn'; } // ranged weapons wait until you stand still
     this.fState.textContent = state;
     this.fState.className = `tg-state ${cls}`;
     this.fAtk.classList.toggle('on', g.attackOn && !d.me && g.target === d.id);

@@ -5,7 +5,7 @@
 // each team's average bot gear rating and the AI commanders' modules. Alien lines show, per team, aliens killed
 // (raiders among them), nests cleared, the team alien level and perk cards, the AI commander's hunting parties and
 // raid defences, personal perk levels and ranks by line, and the Tyrant's kill time; the actions line counts the
-// actions bots used, by id; the outposts line counts soldier kills within 25 m of an abandoned outpost.
+// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost.
 //
 //   node tools/sim.mjs [--seed 7] [--minutes 35] [--soldiers 5] [--skill 0.5] [--quiet] [--expect-end]
 //                      [--budget N] [--sandbox]   (match settings: gear budget, sandbox mode)
@@ -14,6 +14,7 @@ import { Match } from '../shared/game/match.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import { loadoutRating } from '../shared/game/items.js';
 import { PERKS_BY_ID } from '../shared/game/personal-perks-data.js';
+import { isMelee } from '../shared/game/melee-data.js';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 ? Number(args[i + 1]) : def; };
@@ -25,8 +26,10 @@ const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox') };
 // Alien instrumentation: a probe system that watches alien kills (nests cleared, raiders, the Tyrant).
 const alien = { kills: [0, 0], raiders: [0, 0], nests: [{}, {}], tyrant: null, nestAlive: new Map() };
 const outpostFights = { kills: 0, total: 0, per: {} };
+const meleeSpawns = [0, 0]; // soldiers that spawned with a melee primary, per team (N.2a)
 const probe = (match) => ({
   id: 'sim-probe',
+  onSpawn(p) { if (p.arsenal && isMelee(p.arsenal.items[0])) meleeSpawns[p.team]++; },
   onKill(victim) {
     outpostFights.total++;
     const o = victim.pos && match.outposts?.near(victim.pos.x, victim.pos.z, 7); // within 25 m of an outpost's centre
@@ -114,6 +117,11 @@ const professionsLine = () => {
   const acts = Object.entries(m.professions?.used ?? {}).reduce((n, [, v]) => n + v, 0);
   return `  professions: team 0 ${per[0]} | team 1 ${per[1]} | signature actions used ${acts} (${fmt(m.professions?.used ?? {})})`;
 };
+const meleeLine = () => {
+  const c = m.combat?.stats ?? {}, me = m.melee?.stats ?? {};
+  return `  melee/ranged: melee soldiers spawned t0 ${meleeSpawns[0]} t1 ${meleeSpawns[1]} | melee swings ${c.meleeSwings ?? 0} (hits ${c.meleeHits ?? 0}) `
+    + `| lunges ${me.dashes ?? 0}, staggers ${me.staggers ?? 0} (stuns ${me.stuns ?? 0}) | ranged attacks held back while moving ${c.settleBlocks ?? 0}`;
+};
 const actionsLine = () => {
   const used = {};
   for (const p of m.players.values()) for (const [id, n] of Object.entries(p.bot?.used ?? {})) used[id] = (used[id] || 0) + n;
@@ -150,6 +158,7 @@ console.log(modulesLine());
 console.log(alienLines());
 console.log(actionsLine());
 console.log(professionsLine());
+console.log(meleeLine());
 console.log(outpostLine());
 console.log(servicesLine());
 console.log(`perf: ${wall} ms wall, slowest tick ${slowest.toFixed(1)} ms, ticks over 30 ms: ${slow}`);

@@ -703,12 +703,37 @@ Built in N.1a (data `shared/game/professions-data.js`, system `shared/game/syste
 
 ### 17.2 Melee and ranged
 
-- A real mix of melee and ranged weapons and actions. **Ranged weapons cannot be fired while moving**: starting to
-  move interrupts the next shot and the attack resumes after the character has stood still for a short settle time
-  (data: `COMBAT.rangedSettle`). This offsets the range advantage; melee keeps full mobility.
-- Melee weapons: short range (about 3 m), high damage per interval, gap-closers and stuns as actions; ranged weapons
-  get distance and line of sight. Aliens and bots obey the same rules.
-- Profession bonuses apply to both (tank melee, ranged specialist standing accuracy), via the stat hook.
+Built in N.2a (data `shared/game/melee-data.js`, `combat-data.js`, `data.js`; system `shared/game/systems/melee.js`; client
+`client/src/systems/melee.js`, `effects.js swing`, `viewmodel.js`). N.2b (real kiting and melee/ranged role AI for bots) is still to do.
+
+- A real mix of melee and ranged weapons and actions. **Ranged weapons cannot be fired while moving.** A soldier counts as moving
+  when its server-tracked horizontal speed is above `COMBAT.movingSpeed` (0.8 m/s). The next attack waits until it has stood
+  still for the weapon's settle time (`COMBAT.rangedSettle` 0.6 s, or the weapon's own `WEAPON_COMBAT[id].settle`: pistol 0.35,
+  scattergun 0.4, carbine 0.6, rail lance and siege launcher 1.0; 0 = exempt: the mender and grenades). Auto-attack stays on
+  and on target; nothing is spent while it waits and the snapshot says so (`snap.me[5]` = 2) so the target frame shows
+  "Settling… (moving)". The same gate stops weapon specials (`moving` error). A system can change the wait with the
+  `rangedSettle(seconds, p, weaponId)` hook (the Deadeye's `settleMul` 0.6 uses it). Melee weapons never settle.
+- **Who it applies to:** soldiers (people and bots), spitters (`ALIENS.spitter.spit.settle` 0.5 s; the brain stops it before each spit
+  instead of strafing while it fires) and pets with ranged attacks, except the **Wisp Drone, which is exempt** (a hovering platform,
+  documented in `pets-data.js`). Turrets are structures and keep firing. Melee aliens and the Ridgeback are melee and unaffected.
+- **Melee weapons** (primaries, shown in the loadout through `PRIMARIES`): **Arc Blade** (one-handed, Armory, 80 flux: 30-42 per
+  0.55 s, AR 14, range 3 m) and **Breaker** (two-handed, Armory + Nanotech Lab, 140: 120-155 per 1.5 s, AR 12, range 3.2 m). No ammo,
+  no reload, attack while moving. `WEAPONS[id].melee` is what the rules read (`isMelee`). The client draws a swing arc, a swing of the
+  first-person model and a chop of other soldiers' held weapon instead of a tracer.
+- **Melee-only actions** (`requires: { melee: true }`, any melee weapon in hand): **Lunge** (`melee.dash`: dash from up to 18 m to
+  1.4 m from the target, never through a wall, then a strike at x1.2 damage and x1.25 AR; 8 s cooldown) and **Stagger**
+  (`melee.stagger`: a blow that stuns on a hit: Arc Blade 1.2 s, Breaker 2.2 s, x1.4 on aliens; 14 s cooldown; no second stun for
+  4 s; the Hive Tyrant, walls, decoys and pets are immune). A stunned soldier moves at 5% speed and cannot attack or use actions;
+  a stunned alien does neither. Ranged weapons get no special action in N.2a.
+- **Profession bonuses** (professions-data `attack.melee` / `attack.ranged`, applied through the `modifyAttack` hook): Aegis +15%
+  damage and +10% AR with melee weapons (on top of its 12 m close-range bonus); Deadeye +5% damage and +10% AR with ranged weapons
+  and a ranged settle of 60% of the normal.
+- **Bots:** they obey the settle rule automatically. `BOT.standToShoot`: in its range band a bot holding a ranged weapon stops
+  strafing and stands to shoot. A share of bots take a melee primary at each loadout choice (`BOT_MELEE`: by profession,
+  else style; Aegis 75%, breacher 50%), close in to ~1.5 m (`KEEP`, `BOT.meleeBand`) and use Lunge and Stagger
+  (`BOT_ACTIONS`). No kiting yet.
+- Profession and gear numbers are data; `tools/sim.mjs` prints a melee/ranged line (melee soldiers, swings, hits, lunges,
+  staggers, stuns, ranged attacks held back).
 
 ### 17.3 Auto-attack modes
 

@@ -8,6 +8,7 @@ import { ANIM } from '../../shared/constants.js';
 import { getRace } from '../../shared/races.js';
 import { Colliders } from '../../shared/collision.js';
 import { TEAMS, STRUCTURES, WEAPON_IDS, structureSolids, structureName } from '../../shared/game/data.js';
+import { isMelee } from '../../shared/game/melee-data.js';
 import { generateMap, mapTerrain } from '../../shared/game/map.js';
 import { terrainHit, rayCylinder } from '../../shared/game/ray.js';
 import { World } from './world.js';
@@ -19,7 +20,7 @@ import { Effects } from './effects.js';
 import { Soldier } from './fps.js';
 import { Commander } from './commander.js';
 import { Hud } from './hud.js';
-import { gunModel } from './viewmodel.js';
+import { gunModel, swingGun } from './viewmodel.js';
 import { sfx, setListener } from './sfx.js';
 import { CLIENT_SYSTEMS } from './systems/index.js';
 import { createPost } from './post.js';
@@ -109,7 +110,8 @@ export class Game {
     this.commanderCtl = null;
     this.hud = new Hud(this);
     this.target = null;       // my target's id (the match owns it; from snap.me[4])
-    this.attackOn = false;    // auto-attack on (snap.me[5])
+    this.settling = false;
+    this.attackOn = false;    // auto-attack on (snap.me[5]: 0 off, 1 on, 2 on and settling)
     this.hud.sendLoadout();
     this.setRole(this.role);
     this.keys = new Set();      // held keys for the commander's camera
@@ -344,7 +346,8 @@ export class Game {
     this.flux = msg.flux;
     const [hp, credits, respawn, deploy, target, attack] = msg.me;
     this.target = target ?? null;
-    this.attackOn = attack === 1;
+    this.attackOn = attack >= 1;
+    this.settling = attack === 2; // auto-attack on but a ranged weapon is waiting for me to stand still (DESIGN §17.2)
     this.hp = hp;
     this.credits = credits;
     this.respawnIn = respawn;
@@ -460,9 +463,18 @@ export class Game {
     if (!from || !to) return;
     if (own) { const e = this.soldier.eye(new THREE.Vector3()); from = [e.x, e.y - 0.15, e.z]; }
     if (r === 0) { to[0] += (Math.random() - 0.5) * 2.4; to[1] += (Math.random() - 0.5) * 1.6; to[2] += (Math.random() - 0.5) * 2.4; }
+    if (isMelee(w)) { this.drawSwing(a, from, to, w, r); return; }
     this.effects.muzzle(from, w);
     sfx.shot(w, from);
     if (!['launcher', 'grenade', 'cannon'].includes(w)) this.effects.tracer(from, to, w === 'sentry' ? 'carbine' : w);
+  }
+
+  /** A melee attack (a: attacker id): the arc effect and sound, and the attacker's third-person swing (DESIGN §17.2). */
+  drawSwing(a, from, to, w, r) {
+    this.effects.swing(from, to, w, r > 0);
+    sfx.shot(w, from);
+    const b = a?.startsWith('p') ? this.bodies.get(+a.slice(1)) : null;
+    if (b) b.swing = 1;
   }
 
   onShot(msg) {
@@ -624,6 +636,7 @@ export class Game {
       g.rotation.set(0, yaw + Math.PI, 0);
       const speed = span > 0 ? Math.hypot(c.x - a.x, c.z - a.z) / (span / 1000) : 0;
       b.character.animate(dt, speed, c.a === ANIM.AIR);
+      if (b.gun) swingGun(b, dt);
     }
   }
 

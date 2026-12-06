@@ -12,12 +12,13 @@
 
 import { STRUCTURES, WEAPONS, TEAMS, weaponUnlocked } from './data.js';
 import { WEAPON_COMBAT } from './combat-data.js';
+import { isMelee, isRanged } from './melee-data.js';
 import { selectWeapon, startReload, magSize } from './arsenal.js';
 import { abilityParams } from './items.js';
 import {
   BOT_GEAR, BOT_LOOT, BOT_ABILITY as BA, botGearRng, generateGear, bestCrateItem, worstPackItem, equipPlan, itemGain,
 } from './bot-gear.js';
-import { BOT, TARGETING as TW, STYLE_COMBAT, KEEP, BOT_ACTIONS as BX, BOT_HUNT as BH, PROFESSION_AI as PAI } from './bots-data.js';
+import { BOT, TARGETING as TW, STYLE_COMBAT, KEEP, BOT_ACTIONS as BX, BOT_HUNT as BH, PROFESSION_AI as PAI, BOT_MELEE } from './bots-data.js';
 
 export const BOT_NAMES = [
   'Vex', 'Rook', 'Sable', 'Juno', 'Kade', 'Orrin', 'Talon', 'Mira', 'Brask', 'Ilya', 'Corvin', 'Nyx',
@@ -319,11 +320,18 @@ export class Bot {
   }
 
 
+  /** A melee fighter? A fixed hash of the id against the share of its profession (else style): the same bot always chooses alike. */
+  wantsMelee() {
+    const share = BOT_MELEE.profShare[this.p.prof] ?? BOT_MELEE.styleShare[this.style] ?? 0;
+    return ((Math.imul(this.p.id + 1, 2654435761) >>> 0) % 1000) / 1000 < share;
+  }
+
   chooseLoadout(tech, credits) {
     this.prepareGear();
     const st = STYLE_COMBAT[this.style];
     const out = { primary: null, mender: false, grenades: false };
-    for (const w of st.primary) if (weaponUnlocked(w, tech) && WEAPONS[w].cost <= credits) { out.primary = w; break; }
+    if (this.wantsMelee()) out.primary = BOT_MELEE.weapons.find((w) => weaponUnlocked(w, tech) && WEAPONS[w].cost <= credits) ?? null;
+    if (!out.primary) for (const w of st.primary) if (weaponUnlocked(w, tech) && WEAPONS[w].cost <= credits) { out.primary = w; break; }
     let left = credits - (out.primary ? WEAPONS[out.primary].cost : 0);
     if (st.mender && weaponUnlocked('mender', tech) && left >= WEAPONS.mender.cost) { out.mender = true; left -= WEAPONS.mender.cost; }
     if (weaponUnlocked('grenade', tech) && left >= WEAPONS.grenade.cost + 40) out.grenades = true;
@@ -500,8 +508,9 @@ export class Bot {
           if (step) { wx = step.x; wz = step.z; } else { wx = -dx; wz = -dz; }
           this.sprint = !this.seen;
         } else {
-          if (blocked === 'los' || edge > keep + BOT.keepBand) fwd = 1;
-          else if (edge < keep - BOT.keepBand) fwd = -BOT.backOff;
+          const band = isMelee(held) ? BOT.meleeBand : BOT.keepBand;
+          if (blocked === 'los' || edge > keep + band) fwd = 1;
+          else if (edge < keep - band) fwd = -BOT.backOff;
           if (fwd > 0 && (edge > keep + 20 || blocked === 'los')) {
             // Far, or out of sight: go by the nav grid rather than straight at it.
             const step = this.navStep(isStruct ? { kind: 'structure', id: t.obj.id, x: t.pos.x, z: t.pos.z } : { kind: 'point', x: t.pos.x, z: t.pos.z });
@@ -515,7 +524,9 @@ export class Bot {
               this.strafe = -this.strafe;
               if (m.rnd() < BOT.jumpChance * this.skill) this.jump = true;
             }
-            const s = friendly && isStruct ? 0 : this.strafe * (BOT.strafe[0] + this.skill * BOT.strafe[1]);
+            // A ranged weapon cannot fire while its user moves: once in the range band, stand still and shoot (melee keeps circling).
+            const stand = BOT.standToShoot && fwd === 0 && !blocked && isRanged(held);
+            const s = friendly && isStruct || stand ? 0 : this.strafe * (BOT.strafe[0] + this.skill * BOT.strafe[1]);
             wx = dx * fwd - dz * s;
             wz = dz * fwd + dx * s;
             const l = Math.hypot(wx, wz);
@@ -986,6 +997,10 @@ export class Bot {
       }
       case 'scatter.concuss':
         return foe && foe.kind === 'player' && fd < BX.concussRange && (hp < BX.concussHp || foe.obj.arsenal?.cur === 'scatter') && inRange(fid, 14) ? { target: fid } : null;
+      case 'melee.dash':
+        return foe && fd > BX.dashMin && inRange(fid, 18) ? { target: fid } : null;
+      case 'melee.stagger':
+        return foeOk && (foe.kind === 'player' || foe.obj.ai) && hpShare(foe.obj) > BX.staggerHp ? { target: fid } : null;
       case 'perk.breacher.charge':
         return struct && !this.threats && flatDist(struct, p.pos) - STRUCTURES[struct.type].radius <= BX.charge ? { target: fid } : null;
       case 'perk.breacher.overpressure':

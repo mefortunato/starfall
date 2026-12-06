@@ -16,7 +16,9 @@ export const DEFAULT_PROFESSION = 'ravager';
 /**
  * stats: playerStats additions (multipliers multiply; maxHp, def, crit add).
  * attack: close = { range, dmgMul, arMul } applies at or under `range` m to the target; far = { range, dmgMul, arMul }
- *         at or over `range` m (both optional).
+ *         at or over `range` m (both optional). melee / ranged = { dmgMul?, arMul?, settleMul? } apply by the kind of weapon
+ *         used (N.2a: melee weapons are WEAPONS[id].melee; ranged are the rest that settle, see melee-data.js); settleMul
+ *         scales the ranged settle time (0.6 = a ranged specialist is ready 40% sooner after stopping).
  */
 export const PROFESSIONS = {
   aegis: {
@@ -24,7 +26,7 @@ export const PROFESSIONS = {
     blurb: 'Holds the line: draws enemy attention, takes less damage and hits hard up close.',
     actions: ['prof.aegis.provoke', 'prof.aegis.stance', 'prof.aegis.secondwind'],
     stats: { maxHp: 35, dmgTaken: 0.9, def: 2, speed: 0.97 },
-    attack: { close: { range: 12, dmgMul: 1.25, arMul: 1.1 } },
+    attack: { close: { range: 12, dmgMul: 1.25, arMul: 1.1 }, melee: { dmgMul: 1.15, arMul: 1.1 } },
   },
   lifewright: {
     id: 'lifewright', name: 'Lifewright', role: 'healer',
@@ -52,7 +54,7 @@ export const PROFESSIONS = {
     blurb: 'Sustained ranged specialist: steady aim and accurate shots from afar.',
     actions: ['prof.deadeye.steady', 'prof.deadeye.pinpoint'],
     stats: { ar: 1.1, crit: 0.04 },
-    attack: { far: { range: 30, dmgMul: 1.08, arMul: 1.12 } },
+    attack: { far: { range: 30, dmgMul: 1.08, arMul: 1.12 }, ranged: { dmgMul: 1.05, arMul: 1.1, settleMul: 0.6 } },
   },
   beastcaller: {
     id: 'beastcaller', name: 'Beastcaller', role: 'pet', pet: true,

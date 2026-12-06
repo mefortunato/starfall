@@ -565,6 +565,7 @@ function weaponBlurb(id) {
   const per = (n) => Math.round(n / c.interval);
   if (id === 'mender') return `Heals allies ~${per((c.heal[0] + c.heal[1]) / 2)}/s, repairs & builds ~${per((c.repair[0] + c.repair[1]) / 2)}/s`;
   if (id === 'grenade') return `${w.count} frags, big splash`;
+  if (w.melee) return `${w.blurb} ${c.dmg[0]}-${c.dmg[1]} dmg · ${(1 / c.interval).toFixed(1)}/s · ${c.range} m`;
   if (w.projectile) return 'Rockets: devastating vs structures';
   return `${c.dmg[0]}-${c.dmg[1]} dmg · ${(1 / c.interval).toFixed(1)}/s · ${c.range} m`;
 }

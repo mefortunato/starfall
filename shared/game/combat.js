@@ -12,6 +12,10 @@
 //   hitChance(attacker, id, opts)            0..1
 //   resolveAttack(attacker, id, opts)        { r, n }: damage, hit/shot events, onAttack hook
 //   turretFire(s, id)                        a turret's attack (resolveAttack with the turret's numbers)
+//   settleLeft(p, weapon?)                   seconds until p's ranged weapon may attack (0: may; ranged settle, DESIGN §17.2)
+//   settling(p)                              the settle wait if p's auto-attack was held back by moving this tick, else 0 (snap.me[5] = 2: auto-attack on but waiting)
+//   stunned(p)                               is p (a soldier or entity) stunned (p.stunUntil, set by systems/melee.js)?
+//   stats                                    counters for tools/sim.mjs: { settleBlocks, meleeHits, meleeSwings }
 //   tick(dt)                                 target upkeep and auto-attacks (called by the match each tick)
 // attacker is a soldier or a turret (structure); a player's target and auto-attack state live here, not on p.
 
@@ -22,14 +26,16 @@ import { COMBAT, WEAPON_COMBAT } from './combat-data.js';
 import { AUTO_ATTACK, AUTO_DEFAULTS } from './auto-attack-data.js';
 import { hostileCandidates, pickClosest } from './auto-attack.js';
 import { canFire, consume, startReload, update as updateArsenal } from './arsenal.js';
+import { isMelee, settleOf } from './melee-data.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const r2 = (v) => Math.round(v * 100) / 100;
 
 export function createCombat(match) {
   const rnd = mulberry32((match.seed ^ 0xc0b47) >>> 0);
-  const states = new WeakMap(); // player → { target, attack, persist, auto, scanAt }
-  const stateOf = (p) => { let s = states.get(p); if (!s) { s = { target: null, attack: false, ...AUTO_DEFAULTS, scanAt: 0 }; states.set(p, s); } return s; };
+  const states = new WeakMap(); // player → { target, attack, persist, auto, scanAt, movedAt, settleLeft, blockedAt }
+  const stateOf = (p) => { let s = states.get(p); if (!s) { s = { target: null, attack: false, ...AUTO_DEFAULTS, scanAt: 0, movedAt: -1e9, settleLeft: 0, blockedAt: -1 }; states.set(p, s); } return s; };
+  const stats = { settleBlocks: 0, meleeHits: 0, meleeSwings: 0 };
   const roll = ([lo, hi]) => lo + (hi - lo) * rnd();
 
   const isStructure = (o) => typeof o.type === 'string' && match.structures.get(o.id) === o;
@@ -143,6 +149,26 @@ export function createCombat(match) {
     return id && setTarget(p, id) === null ? id : null;
   }
 
+  // ---------------------------------------------------------------- ranged settle and stun
+
+  const stunned = (o) => (o?.stunUntil ?? 0) > match.time;
+
+  /** Remember when each soldier last moved; a ranged attack waits until it has stood still for its settle time. */
+  function trackMoves() {
+    for (const p of match.players.values()) {
+      if (!p.alive || !p.arsenal) continue;
+      if (speedOf({ kind: 'player', obj: p }) > COMBAT.movingSpeed) stateOf(p).movedAt = match.time;
+    }
+  }
+
+  function settleLeft(p, weapon = p.arsenal?.cur) {
+    const base = settleOf(weapon);
+    if (!base) return 0;
+    const need = match.reduce('rangedSettle', base, p, weapon);
+    return Math.max(0, need - (match.time - stateOf(p).movedAt));
+  }
+  const settling = (p) => { const s = states.get(p); return s && s.blockedAt === match.time ? s.settleLeft : 0; };
+
   // ---------------------------------------------------------------- rolls
 
   function speedOf(t) {
@@ -223,6 +249,7 @@ export function createCombat(match) {
       else n = match.damageEntity(t.obj, t.obj.structure ? dmg * (WEAPONS[weapon]?.structMul ?? 1) : dmg, player, turret ? a : weapon) ?? 0;
     }
     n = Math.round(n);
+    if (!turret && isMelee(weapon)) { stats.meleeSwings++; if (r > 0) stats.meleeHits++; }
     announce(a, targetId, t, { r, n, w: weapon });
     const result = { r, n };
     match.hook('onAttack', a, targetId, result, info);
@@ -314,7 +341,7 @@ export function createCombat(match) {
 
   function autoAttack(p, s, t, dt) {
     const a = p.arsenal, id = a.cur, wc = WEAPON_COMBAT[id];
-    if (!wc) return;
+    if (!wc || stunned(p)) return;
     const healing = id === 'mender', friendly = t.team === p.team;
     if (healing ? !friendly || t.kind === 'entity' : friendly) return;
     // A burst of attacks per tick when the interval is shorter than a tick.
@@ -326,6 +353,12 @@ export function createCombat(match) {
       if (!canFire(a, now)) return;
       if (healing && !needsMending(t)) return;
       if (canAttack(p, s.target, wc.range)) return;
+      const wait = settleLeft(p, id); // ranged weapons wait until the shooter has stood still (a clear state, no ammo spent)
+      if (wait > 0) {
+        if (s.blockedAt < match.time - dt * 1.5) stats.settleBlocks++; // count each stretch of waiting once
+        s.blockedAt = match.time; s.settleLeft = wait;
+        return;
+      }
       match.hook('beforeAttack', p, id);
       consume(a, clamp(a.nextFire, now - dt, now));
       if (healing) mend(p, s.target, t); else resolveAttack(p, s.target, { weapon: id, source: 'auto' });
@@ -334,6 +367,7 @@ export function createCombat(match) {
   }
 
   function tick(dt) {
+    trackMoves();
     for (const p of match.players.values()) {
       const s = states.get(p);
       if (!s || (!s.target && !s.attack && !s.auto)) continue;
@@ -353,5 +387,5 @@ export function createCombat(match) {
     }
   }
 
-  return { idOf, resolve, setTarget, targetOf, setAttack, attacking, setOptions, optionsOf, autoTarget, canAttack, hitChance, resolveAttack, turretFire, tick, clear };
+  return { idOf, resolve, setTarget, targetOf, setAttack, attacking, setOptions, optionsOf, autoTarget, canAttack, hitChance, resolveAttack, turretFire, tick, clear, settleLeft, settling, stunned, stats };
 }

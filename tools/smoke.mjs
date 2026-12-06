@@ -185,6 +185,97 @@ try {
     await page.waitForTimeout(1000);
   });
 
+  // Melee and ranged (N.2a): an Arc Blade swing (arc effect, view model, third-person swing) and the settle readout of a ranged weapon.
+  await scenario(browser, 'solo-melee', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match;
+      m.teams[g.team].tech.add('armory'); // unlock the Arc Blade for the team
+      g.hud.loadout.primary = 'arcblade';
+      g.hud.sendLoadout();
+    });
+    await page.keyboard.press('Space');
+    await fastForward(page, 30);
+    const res = await page.evaluate(async () => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      if (!me?.alive) throw new Error('the soldier did not deploy');
+      if (me.arsenal.cur !== 'arcblade') throw new Error(`holding ${me.arsenal.cur}, expected the arcblade`);
+      const seen = { swings: 0, swingFx: 0 };
+      const dg = g.drawSwing.bind(g); g.drawSwing = (...a) => { seen.swings++; return dg(...a); };
+      const fx = g.effects.swing.bind(g.effects); g.effects.swing = (...a) => { seen.swingFx++; return fx(...a); };
+      const foe = [...m.players.values()].find((q) => q.team !== me.team && q.role === 'soldier');
+      if (!foe.alive) m.spawn(foe);
+      foe.bot = null; me.bot = null;
+      const pin = (radii) => {
+        if (!foe.alive) m.spawn(foe);
+        const eye = [me.pos.x, me.pos.y + 1.5, me.pos.z];
+        for (const r of radii) for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * Math.PI * 2, x = me.pos.x + Math.cos(a) * r, z = me.pos.z + Math.sin(a) * r, y = m.terrain.heightAt(x, z) + 0.2;
+          if (Math.abs(y - me.pos.y) < 1 && m.los(eye, [x, y + 1, z], me.id)) { foe.pos.x = x; foe.pos.y = y; foe.pos.z = z; foe.vel.x = foe.vel.z = 0; foe.hp = foe.maxHp = 5000; foe.spawnedAt = -99; return true; }
+        }
+        return false;
+      };
+      if (!pin([2.2, 2.6, 2.0, 3])) throw new Error('no spot in melee reach');
+      g.net.send({ t: 'target', id: `p${foe.id}` });
+      g.net.send({ t: 'attack', on: true });
+      const t0 = performance.now();
+      while (!seen.swings && performance.now() - t0 < 10000) { pin([2.2, 2.6, 2.0, 3]); for (let i = 0; i < 4; i++) m.tick(0.05); await new Promise((r) => setTimeout(r, 50)); }
+      return { ...seen, hits: m.combat.stats.meleeHits, swingsMade: m.combat.stats.meleeSwings, foeHurt: foe.maxHp - foe.hp };
+    });
+    console.log('    melee:', JSON.stringify(res));
+    if (!(res.swings > 0 && res.swingFx > 0)) throw new Error(`no swing was drawn: ${JSON.stringify(res)}`);
+    if (!(res.foeHurt > 0)) throw new Error('the blade did no damage');
+    // Third person: freeze the effects a moment after a swing so the arc is on the screenshot.
+    await page.evaluate(() => { const g = window.starfall.game; g.effects.update = () => {}; });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(out, 'melee-swing.png') });
+    // First person: the view model mid-swing.
+    await page.evaluate(() => {
+      const g = window.starfall.game, vm = g.soldier.viewModel, upd = vm.update.bind(vm);
+      vm.swingT = 0.55; vm.swingHeavy = false;
+      vm.update = (dt, sp, vis) => { vm.swingT = 0.55; upd(0, sp, vis); };
+    });
+    await page.mouse.move(640, 300);
+    for (let i = 0; i < 25; i++) await page.mouse.wheel(0, -100);
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: path.join(out, 'melee-viewmodel.png') });
+    // The ranged settle readout: with the pistol in hand and the target in range, running shows "Settling… (moving)".
+    const settle = await page.evaluate(async () => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      g.soldier.viewModel.update = Object.getPrototypeOf(g.soldier.viewModel).update; // un-freeze
+      g.soldier.select('pistol');
+      await new Promise((r) => setTimeout(r, 300));
+      return { cur: me.arsenal.cur };
+    });
+    if (settle.cur !== 'pistol') throw new Error(`could not switch to the pistol: ${JSON.stringify(settle)}`);
+    await page.keyboard.down('KeyW');
+    const seen = await page.evaluate(async () => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      const foe = [...m.players.values()].find((q) => q.team !== me.team && q.role === 'soldier');
+      const t0 = performance.now(), out = { settling: false, text: '', attacks: m.combat.stats.settleBlocks };
+      while (performance.now() - t0 < 4000 && !out.settling) {
+        // keep the target 8 m ahead of where I run, in the open
+        const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw);
+        foe.pos.x = me.pos.x + fx * 8; foe.pos.z = me.pos.z + fz * 8; foe.pos.y = m.terrain.heightAt(foe.pos.x, foe.pos.z) + 0.2; foe.hp = foe.maxHp = 5000; foe.spawnedAt = -99; foe.vel.x = foe.vel.z = 0;
+        g.net.send({ t: 'target', id: `p${foe.id}` }); g.net.send({ t: 'attack', on: true });
+        for (let i = 0; i < 2; i++) m.tick(0.05);
+        await new Promise((r) => setTimeout(r, 60));
+        g.targeting.update(0.1); g.targeting.updateFrame(g.targeting.describe(g.target), g.posOf(g.target));
+        out.settling = g.settling; out.text = document.querySelector('.tg-state')?.innerText || '';
+      }
+      out.blocked = m.combat.stats.settleBlocks - out.attacks;
+      return out;
+    });
+    await page.keyboard.up('KeyW');
+    console.log('    settle:', JSON.stringify(seen));
+    if (!seen.settling || !/Settling/.test(seen.text)) throw new Error(`the target frame did not show the settle state: ${JSON.stringify(seen)}`);
+    await page.screenshot({ path: path.join(out, 'ranged-settling.png') });
+  });
+
   await scenario(browser, 'solo-commander', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'commander', team: 1, size: 3 });

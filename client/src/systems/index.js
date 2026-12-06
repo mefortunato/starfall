@@ -29,5 +29,6 @@ import autoAttack from './auto-attack.js';
 import services from './services.js';
 import professions from './professions.js';
 import pets from './pets.js';
+import melee from './melee.js';
 
-export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks, outposts, autoAttack, services, professions, pets];
+export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks, outposts, autoAttack, services, professions, pets, melee];

@@ -19,6 +19,7 @@ import { ALIENS, ALIEN_TYPES, ALIEN_TEAM, ALIEN_SYSTEM as S, nestPack, NEST_REGR
 import { newBrain, think, move } from '../alien-brain.js';
 import { structReach } from '../alien-brain.js';
 import tyrant from '../tyrant.js';
+import { COMBAT } from '../combat-data.js';
 
 // Per-type brains: a def with `brain: id` is driven by BRAINS[id] = { init(a, env), update(a, dt, env, step), onDeath(a, env) }.
 const BRAINS = { tyrant };
@@ -171,6 +172,7 @@ export default function aliens(match) {
     } else if (def.spit) {
       const sp = def.spit;
       if (d - a.radius > sp.range + 2) return;
+      if (sp.settle && t - (a.moveAt ?? -1e9) < sp.settle) return; // ranged rule: it spits only after standing still (alien-brain stops it to spit)
       ai.atkAt = t + sp.cooldown * jitter;
       spit(a, sp, tp, ts, d);
     }
@@ -318,8 +320,10 @@ export default function aliens(match) {
   /** The generic per-tick step; frozen = only move (with ai.moving off the alien slows to a stop). */
   function step(a, dt, frozen = false) {
     const ai = a.ai;
+    if ((a.stunUntil ?? 0) > match.time) { ai.moving = false; ai.want = false; frozen = true; } // stunned (systems/melee.js): no moving, no attacking
     if (!frozen && match.time >= ai.thinkAt) think(ctx, a);
     if (a.def.speed > 0) move(ctx, a, dt);
+    if (a.vel.x * a.vel.x + a.vel.z * a.vel.z > COMBAT.movingSpeed * COMBAT.movingSpeed) a.moveAt = match.time;
     if (!frozen && ai.want && match.time >= ai.atkAt) strike(a);
     if (a.hitPending && match.time - a.hitSent >= S.hitMsgEvery) sendHit(a);
     if (a.def.brood) brood(a);

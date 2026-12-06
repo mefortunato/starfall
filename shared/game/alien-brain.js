@@ -217,11 +217,11 @@ export function think(c, a) {
     } else if (edge > sp.keepMax || !los) {
       steer(c, a, tb[0], tb[1], ai.ts); ai.moving = true; ai.speedMul = 1;
     } else {
-      // In the sweet spot: strafe and spit.
+      // In the sweet spot: strafe, then stand still for the settle time before each spit (ranged rule, DESIGN §17.2).
       if (t >= ai.strafeAt) { ai.strafe = c.rnd() < 0.5 ? -1 : 1; ai.strafeAt = t + between(c.rnd, B.strafeEvery); }
       const l = d || 1;
       ai.wx = a.pos.x + (-dz / l) * ai.strafe * 8; ai.wz = a.pos.z + (dx / l) * ai.strafe * 8;
-      ai.moving = true; ai.speedMul = 0.5;
+      ai.moving = t < ai.atkAt - (sp.settle ?? 0) - B.settleLead; ai.speedMul = 0.5;
       ai.want = true;
     }
   }

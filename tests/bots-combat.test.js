@@ -46,6 +46,7 @@ function arena({ seed = 7, soldiers = 4, style = 'rifleman', weapon = 'carbine' 
   p.bot.role = 'attack';
   p.bot.hunt = null;
   arm(m, p, weapon);
+  m.time += 1; // the bot walked here a moment ago: let it count as having stood still (ranged settle, N.2a)
   return { m, p, foes, friends, stand, x0, z0 };
 }
 
@@ -144,7 +145,7 @@ test('bots stop attacking an invalid target and only mend friends with the mende
 
 // ---------------------------------------------------------------- range keeping
 
-test('range keeping: the rail kites out to long range, the scattergun closes in, both strafe', () => {
+test('range keeping: the rail kites out to long range, the scattergun closes in, the carbine stands to shoot', () => {
   const dist = (weapon, style, start) => {
     const { m, p, foes, stand, x0, z0 } = arena({ style, weapon });
     stand(foes[0], x0 + start, z0);
@@ -164,7 +165,7 @@ test('range keeping: the rail kites out to long range, the scattergun closes in,
   const scatter = dist('scatter', 'breacher', 30);
   assert.ok(scatter.d < KEEP.scatterUse, `scatter closes in (${scatter.d.toFixed(1)} m)`);
   const carbine = dist('carbine', 'rifleman', KEEP.carbine);
-  assert.ok(carbine.strafed > 20, `strafes while in range (${carbine.strafed} ticks)`);
+  assert.ok(carbine.strafed < 20, `stands still in range, ranged weapons cannot fire while moving (${carbine.strafed} strafing ticks)`);
 });
 
 // ---------------------------------------------------------------- actions

@@ -54,7 +54,7 @@ new match on a new map 20 s after one ends.
 | Structure | Cost | Needs | Does |
 |---|---|---|---|
 | Flux Extractor / Flux Rig | 120 | a flux well | +flux income |
-| Armory / Gunworks | 200 | | Carbine, Scattergun, Frag Grenades |
+| Armory / Gunworks | 200 | | Carbine, Scattergun, Frag Grenades, Arc Blade |
 | Nanotech Lab / Nano Den | 240 | | Nano Mender (heal allies, repair structures) |
 | Siege Foundry / Wrecking Yard | 300 | Armory | Siege Launcher, Bastion Cannons |
 | Field Relay / Rally Totem | 150 | | Territory + forward spawn (max 3) |
@@ -63,7 +63,7 @@ new match on a new map 20 s after one ends.
 | Barrier Wall / Barricade | 30 | | 10 m wall section; blocks movement and shots |
 | Shield Pylon / Ward Pylon | 160 | Nanotech Lab | Halves damage to friendly structures nearby |
 
-Armory and Nanotech Lab together unlock the **Rail Lance**. Commander powers: **Orbital Lance / Skyfall Barrage**
+Armory and Nanotech Lab together unlock the **Rail Lance** and the **Breaker**. Commander powers: **Orbital Lance / Skyfall Barrage**
 (delayed bombardment, 350 flux) and **Nano Surge / Patch Wave** (heals soldiers and repairs structures, 200 flux).
 
 ### AI
@@ -131,6 +131,19 @@ The factions' look comes from their capitals, Aurex Prime and Cinderhold. Their 
 | Look | White panels, blue glass, gold trim, cyan light; strict grid inside an octagonal wall | Rust, salvage, shipping containers, tarps, firelight and string lights, grown organically inside a scrap barricade |
 | Centrepiece | The Aurex Core HQ tower with a halo crown, a reflecting-pool plaza and holo-emblems | The Wreck: a crashed Aurex ore hauler turned town hall, with a bonfire market in front |
 | Assets | Spire towers (3 crowns), hab blocks, landing pads + shuttles, gates with scanners, wall, skybridges, holo billboards, patrol drones, pylons, lamps, planters | Container homes, scrap shacks, market stalls, watchtowers with searchlights, wind turbines, barricades, salvage dishes, bonfires, burn barrels, banners, murals, string lights |
+
+## Melee and ranged
+
+- **Ranged weapons cannot fire while you move.** Start moving and your auto-attack waits (nothing is spent or lost); once you
+  have stood still for a moment it fires again. The target frame says **Settling… (moving)** while it waits. The wait is
+  about 0.6 s and differs by weapon: the Pulse Pistol and Scattergun are quick, the Rail Lance and Siege Launcher take 1 s.
+  Spitters, bots and weapon specials follow the same rule; the Nano Mender, grenades, turrets and the Wisp Drone (it hovers) do not.
+- **Melee weapons** (Armory: **Arc Blade**, a fast one-handed energy blade; Armory + Nanotech Lab: **Breaker**, a slow two-handed
+  maul) hit hard from about 3 m, use no ammo and can attack while you move. Pick them in the loadout screen like any weapon.
+  Holding one gives two extra actions on the bar: **Lunge** (dash up to 18 m to the target and strike at once) and **Stagger**
+  (a blow that stuns the target for a moment, longer with the Breaker; the Hive Tyrant shrugs it off).
+- **Professions:** the Aegis (tank) does extra damage and is more accurate with melee weapons; the Deadeye is more accurate with
+  ranged weapons and is ready to fire sooner after stopping.
 
 ## Professions
 

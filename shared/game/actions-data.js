@@ -7,7 +7,7 @@
 // Record fields (see the contract): id, name, kind ('weapon'|'program'|'utility'|'perk'|'gear'|'basic'), icon,
 // target ('enemy'|'friendly'|'self'|'ground'|'any'), range (m; null = the weapon's range for a weapon action, no
 // check otherwise), los, cooldown (s), gcd, cast (s), castBreak ('move'|'damage'|'both'|null), cost { ammo?, charge? },
-// requires { weapon?, item?, perk?, tech?, carry? }, desc.
+// requires { weapon?, item?, perk?, tech?, carry?, melee? } (melee: any melee weapon in hand), desc.
 // Extensions: kinds (what a target may be: 'player' | 'structure' | 'entity'), targetOptional (works without a
 // target: forward / nearest), params (the numbers the effect reads), requires.carry (a weapon in the arsenal,
 // held or not: grenades).
@@ -37,6 +37,9 @@ export const ACTION_ERRORS = {
   no_reload: 'Magazine is full',
   bad_ground: 'Cannot target that spot',
   need_heal: 'Nothing to heal there',
+  moving: 'Stand still to use a ranged weapon',
+  stunned: 'You are stunned',
+  no_room: 'No room to dash',
 };
 
 // Status effects the actions apply to soldiers: `stats` are combined with the soldier's stats while the status lasts

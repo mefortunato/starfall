@@ -14,6 +14,7 @@
 
 import { combineStats } from '../stats.js';
 import { WEAPON_COMBAT } from '../combat-data.js';
+import { isMelee, isRanged } from '../melee-data.js';
 import {
   PROFESSIONS, DEFAULT_PROFESSION, EFFECTS, PROF_FX, ACTION_LIST, PET_STUB_ERROR,
 } from '../professions-data.js';
@@ -216,13 +217,25 @@ export default function professions(match) {
 
     modifyAttack(info, a, targetId) {
       const A = a?.prof && a.arsenal ? PROFESSIONS[a.prof]?.attack : null;
-      if (!A || (!A.close && !A.far)) return info;
+      if (!A || (!A.close && !A.far && !A.melee && !A.ranged)) return info;
+      let { dmgMul, arMul } = info;
+      // By weapon kind (N.2a): a tank is better with melee weapons, a ranged specialist with ranged ones.
+      const kind = isMelee(info.weapon) ? A.melee : isRanged(info.weapon) ? A.ranged : null;
+      if (kind) { dmgMul *= kind.dmgMul ?? 1; arMul *= kind.arMul ?? 1; }
+      // By distance to the target.
       const t = match.combat.resolve(targetId);
-      if (!t?.pos) return info;
-      const d = dist(t.pos, a.pos);
-      const r = A.close && d <= A.close.range ? A.close : A.far && d >= A.far.range ? A.far : null;
-      if (!r) return info;
-      return { ...info, dmgMul: info.dmgMul * (r.dmgMul ?? 1), arMul: info.arMul * (r.arMul ?? 1) };
+      if (t?.pos) {
+        const d = dist(t.pos, a.pos);
+        const r = A.close && d <= A.close.range ? A.close : A.far && d >= A.far.range ? A.far : null;
+        if (r) { dmgMul *= r.dmgMul ?? 1; arMul *= r.arMul ?? 1; }
+      }
+      return dmgMul === info.dmgMul && arMul === info.arMul ? info : { ...info, dmgMul, arMul };
+    },
+
+    /** Ranged settle time (combat.js settleLeft): a ranged specialist is ready sooner after stopping. */
+    rangedSettle(seconds, p, weapon) {
+      const m = p?.prof && isRanged(weapon) ? PROFESSIONS[p.prof]?.attack?.ranged?.settleMul : null;
+      return m ? seconds * m : seconds;
     },
   };
 }

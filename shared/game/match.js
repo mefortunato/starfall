@@ -960,7 +960,7 @@ export class Match {
       const snap = {
         t: 'snap', time: r2(this.time), ps, st, aims, flux: flux[p.team],
         me: [Math.ceil(p.hp), Math.floor(p.credits), p.alive ? -1 : Math.max(0, r2(p.respawnAt - this.time)), p.deployReady ? 1 : 0,
-          this.combat.targetOf(p), this.combat.attacking(p) ? 1 : 0],
+          this.combat.targetOf(p), this.combat.attacking(p) ? (this.combat.settling(p) > 0 ? 2 : 1) : 0],
       };
       const sys = this.systemData('snapshot', p);
       if (sys) snap.sys = sys;

@@ -68,6 +68,49 @@ export class Effects {
     this.sprite(color, weapon === 'scatter' ? 0.5 : 0.8, b, 0.18);
   }
 
+  /**
+   * A melee swing (DESIGN §17.2): a bright crescent that sweeps across the space between the attacker and its target.
+   * a: attacker's weapon-hand point, b: the target's aim point (arrays). The Arc Blade swings a thin quick arc,
+   * the Breaker a wide heavy one with a spark burst on a hit; a miss swings short of the target.
+   */
+  swing(a, b, weapon, hit = true) {
+    const heavy = weapon === 'breaker';
+    const color = WEAPONS[weapon]?.tracer || '#8fe8ff';
+    const dx = b[0] - a[0], dz = b[2] - a[2], yaw = Math.atan2(dx, dz), len = Math.max(1.2, Math.min(3.4, Math.hypot(dx, dz)));
+    const reach = hit ? len : len * 0.8;
+    const geo = new THREE.RingGeometry(0.62, 1, 28, 1, -Math.PI * (heavy ? 0.62 : 0.5), Math.PI * (heavy ? 1.24 : 1));
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    // The arc lies in a plane tilted towards the viewer's side: a slanted slash across the target's chest.
+    mesh.position.set(a[0] + Math.sin(yaw) * reach * 0.45, (a[1] + b[1]) / 2 + 0.1, a[2] + Math.cos(yaw) * reach * 0.45);
+    mesh.rotation.order = 'YXZ';
+    mesh.rotation.y = yaw + Math.PI / 2;
+    const tilt = heavy ? -0.2 : 0.55;
+    const size = reach * (heavy ? 0.62 : 0.55);
+    this.add(mesh, heavy ? 0.32 : 0.2, (o, k) => {
+      o.material.opacity = 0.9 * (1 - k * k);
+      o.rotation.x = tilt + (heavy ? -1.1 : 0.6) * (k - 0.5);
+      o.rotation.z = (heavy ? 1 : -1) * (k - 0.5) * 1.6;
+      o.scale.setScalar(size * (0.85 + k * 0.3));
+    });
+    if (hit) {
+      this.sprite(color, heavy ? 2.4 : 1.5, b, 0.18, 0.6);
+      if (heavy) this.sprite('#fff2c0', 3.2, [b[0], b[1] - 0.2, b[2]], 0.14, 0.8);
+    }
+  }
+
+  /** A dash: a bright streak along the path (a, b arrays) fading fast. */
+  streak(a, b, color = '#8fe8ff') {
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.5) return;
+    const mesh = new THREE.Mesh(this.unitCyl, additive(color, 0.6));
+    mesh.position.set(a[0], a[1] + 0.9, a[2]);
+    mesh.lookAt(b[0], b[1] + 0.9, b[2]);
+    mesh.scale.set(0.5, 0.5, len);
+    this.add(mesh, 0.25, (o, k) => { o.material.opacity = 0.6 * (1 - k); o.scale.x = o.scale.y = 0.5 * (1 - k * 0.8); });
+    this.sprite(color, 2.2, [a[0], a[1] + 0.9, a[2]], 0.2, 0.5);
+  }
+
   muzzle(pos, weapon) {
     const color = WEAPONS[weapon]?.tracer || '#ffd27a';
     this.sprite(color, weapon === 'scatter' || weapon === 'rail' ? 1.6 : 0.9, pos, 0.06);
