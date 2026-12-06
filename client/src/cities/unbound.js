@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../../shared/terrain.js';
 import { Builder, mat, glowMat, canvasTexture, catenary } from './kit.js';
+import { applyTrim } from '../structure-trim.js';
 
 const DS = { side: THREE.DoubleSide };
 export const M = {
@@ -31,6 +32,10 @@ export const M = {
   paint: glowMat('#ff6a3d', 0.5),
   screen: glowMat('#7dff9a', 1.2),
 };
+// Procedural trim and wear (V.2e-a): patched panels, rust streaks, base dirt and worn edges on the hull materials.
+applyTrim([M.rust, M.rust2, M.scrap, M.hull, M.aurexWhite, ...M.boxes], 'unboundPlate');
+applyTrim([M.concrete, M.sand], 'unboundGround');
+applyTrim(M.wood, 'unboundWood');
 const WARM = '#ffb060', FIRE = '#ff7a2a', LIGHTS = ['#ffcf6a', '#ff7a3a', '#9ff0ff', '#ff9adf', '#b7ff7a'];
 
 /** Shared animation for fire materials (one per builder). */
