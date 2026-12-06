@@ -83,7 +83,7 @@ export function roleView(bot, S) {
   for (const e of enemies) {
     if (e.obj.role !== 'soldier') continue;
     let n = 0;
-    for (const a of allies) if (c.targetOf(a.q) === e.id) n++;
+    for (const a of allies) if (c.engagedOf(a.q) === e.id) n++;
     if (n && (!focus || n > focus.n || (n === focus.n && e.d < focus.d))) focus = { id: e.id, obj: e.obj, n, d: e.d };
   }
   const dead = [];

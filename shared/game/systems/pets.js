@@ -171,7 +171,7 @@ export default function pets(match) {
     for (const q of match.players.values()) {
       if (q.team === pet.team || !q.alive || q.role !== 'soldier') continue;
       const recent = t - (o.damagers?.get(q.id) ?? -99) <= S.retaliateWindow;
-      if (recent || (combat().targetOf(q) === mine && combat().attacking(q))) out.push(`p${q.id}`);
+      if (recent || combat().engagedOf(q) === mine) out.push(`p${q.id}`);
     }
     for (const a of match.aliens?.list?.() ?? []) if (a.alive && a.ai?.tp === o) out.push(a.id);
     return out;
@@ -206,8 +206,8 @@ export default function pets(match) {
       }
       return null;
     }
-    // Assist: the owner's target, then what attacks the owner (nearest to the pet first).
-    const tid = c.targetOf(o);
+    // Assist: the owner's fighting target, else the owner's aim (DESIGN §16.8), then what attacks the owner (nearest to the pet first).
+    const tid = c.engagedOf(o) ?? c.targetOf(o);
     if (tid) { const got = ok(tid); if (got) return got; }
     let best = null, bd = Infinity;
     for (const id of threatsToOwner(pet)) {
@@ -428,7 +428,7 @@ export default function pets(match) {
       setMode(pet, mode, at);
     }
     if (o.attack) {
-      const id = o.attack === true ? combat().targetOf(owner) : o.attack;
+      const id = o.attack === true ? combat().targetOf(owner) ?? combat().engagedOf(owner) : o.attack;
       const r = typeof id === 'string' ? hostileOf(pet, id) : null;
       if (!r) return { error: ERR.badTarget };
       if (flat(r.pos, owner.pos) > S.orderRange) return { error: ERR.range };

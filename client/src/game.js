@@ -110,9 +110,10 @@ export class Game {
     this.scene.add(this.myBody.group);
     this.commanderCtl = null;
     this.hud = new Hud(this);
-    this.target = null;       // my target's id (the match owns it; from snap.me[4])
+    this.engaged = null;      // my fighting target's id (the match owns it; snap.me[4]); the aim is `target` (targeting.js)
     this.settling = false;
-    this.attackOn = false;    // auto-attack on (snap.me[5]: 0 off, 1 on, 2 on and settling)
+    this.attackOn = false;    // engaged (snap.me[5]: 0 no, 1 yes, 2 yes and a ranged weapon is settling)
+    this.inCombat = false;    // engaged or hurt lately (snap.me[6]; DESIGN §16.8)
     this.hud.sendLoadout();
     this.setRole(this.role);
     this.keys = new Set();      // held keys for the commander's camera
@@ -319,6 +320,7 @@ export class Game {
         break;
       case 'hit': this.onHit(msg); break;
       case 'target': this.targeting.onTarget(msg); break;
+      case 'combat': this.targeting.onCombat(msg); break;
       case 'actions': this.actionBar.onActions(msg); break;
       case 'cast': this.actionBar.onCast(msg); break;
       case 'act': this.actionBar.onAct(msg); break;
@@ -345,9 +347,11 @@ export class Game {
     this.time = msg.time;
     this.snapPerf = performance.now();
     this.flux = msg.flux;
-    const [hp, credits, respawn, deploy, target, attack] = msg.me;
-    this.target = target ?? null;
+    const [hp, credits, respawn, deploy, engaged, attack, inCombat] = msg.me;
+    this.engaged = engaged ?? null;
+    this.targeting.onEngaged(this.engaged);
     this.attackOn = attack >= 1;
+    this.inCombat = inCombat === 1;
     this.settling = attack === 2; // auto-attack on but a ranged weapon is waiting for me to stand still (DESIGN §17.2)
     this.hp = hp;
     this.credits = credits;
@@ -424,6 +428,9 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- tab-target combat (targeting.js, actionbar.js, combat-text.js)
+
+  /** My aim target's id (DESIGN §16.8: the manual aim, else the fighting target), or null. */
+  get target() { return this.targeting?.aim ?? null; }
 
   /** World position of a target id (a chest-height point), or null if unknown here. */
   posOf(id) {

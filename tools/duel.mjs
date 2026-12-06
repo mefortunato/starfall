@@ -132,7 +132,7 @@ class Pilot {
     this.wish = { x: 0, z: 0 }; this.sprint = false; this.jump = false;
     this.style = 'rifleman'; this.huntT = 0; this.target = null; this.used = {};
     this.t = 0; this.goal = null; this.seen = [0, 0, 0]; this.covered = 0; this.side = 1; this.sideT = 0;
-    m.combat.setOptions(p, { persist: true, auto: false });
+    m.combat.setOptions(p, { chain: false });
   }
   armed() { return true; }
   onSpawn() {}

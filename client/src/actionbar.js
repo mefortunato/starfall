@@ -1,9 +1,9 @@
 // The action bar (DESIGN §16.1): slots 1-9 plus R, F, V, B and G, each holding an action (from the match's
-// `actions` list, docs/contracts/combat.md), a usable item, or a client-side action (auto-attack, weapon switch).
+// `actions` list, docs/contracts/combat.md), a usable item, or a client-side action (combat like Q, weapon switch).
 // Cooldown sweeps, the global cooldown, range tint, key labels, an action book to drag from, a cast bar, and the
 // attack indicator. Layouts are saved per player and profession (keybinds.js), never per weapon, so they survive deaths and
-// loadout changes. The three combat toggles (auto-attack, persistent auto-attack, auto-target closest) are permanent HUD
-// buttons beside the bar, not slots (H.1).
+// loadout changes. The two combat buttons (Combat, Chain; C.2, DESIGN 16.8) are permanent HUD
+// buttons beside the bar, not slots.
 
 import { WEAPONS } from '../../shared/game/data.js';
 import { magSize } from '../../shared/game/arsenal.js';
@@ -12,8 +12,8 @@ import { CONTROLS as C, SLOT_NAMES } from './controls-data.js';
 import { comboLabel, kindOf, fillDefaults, loadLayout, saveLayout, styleOf } from './keybinds.js';
 import { DEFAULT_PROFESSION } from '../../shared/game/professions-data.js';
 import { sfx } from './sfx.js';
-import { AUTO_OPTIONS } from './systems/auto-attack.js';
 import { COMBAT_TOGGLES } from './combat-toggles.js';
+import { actionTarget } from './target-slots.js';
 
 const h = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -97,9 +97,7 @@ export class ActionBar {
   }
 
   record(id) {
-    if (id === 'basic.attack') return { id, name: 'Auto-attack', kind: 'basic', target: 'enemy', cooldown: 0, gcd: false, desc: 'Start or stop attacking your target with the weapon in hand.' };
-    const opt = AUTO_OPTIONS.find((o) => o.action === id);
-    if (opt) return { id, name: opt.name, kind: 'option', target: 'self', cooldown: 0, gcd: false, desc: opt.desc };
+    if (id === 'basic.attack') return { id, name: 'Combat', kind: 'basic', target: 'any', cooldown: 0, gcd: false, desc: 'Like Q: engage your aim (or the closest enemy), switch to your aim while fighting, or leave combat.' };
     if (id === 'basic.reload' && !this.records[id]) return { id, name: 'Reload', kind: 'basic', target: 'self', cooldown: 0, gcd: false, desc: 'Reload the weapon in hand.' };
     if (id.startsWith('weapon.')) {
       const w = WEAPONS[id.slice(7)];
@@ -177,9 +175,7 @@ export class ActionBar {
 
   use(id, slot) {
     const g = this.g, t = g.targeting;
-    if (id === 'basic.attack') return t.toggleAttack();
-    const opt = AUTO_OPTIONS.find((o) => o.action === id);
-    if (opt) return g.autoAttack.toggle(opt.key);
+    if (id === 'basic.attack') return t.engageKey();
     if (id.startsWith('weapon.')) return g.soldier.select(id.slice(7));
     if (id.startsWith('item:')) {
       const inv = this.inventory();
@@ -192,15 +188,15 @@ export class ActionBar {
     const left = this.readyIn(id);
     if (left > 0.15) return this.deny(slot, `${rec.name} ready in ${left.toFixed(1)} s`);
     if (rec.gcd !== false && this.gcdLeft() > 0.15) return this.deny(slot);
+    // The aim first, then the fighting target (DESIGN §16.8); the match checks range and line of sight again.
     const msg = { t: 'action', id };
-    const cur = t.current;
-    if (rec.target === 'self') msg.target = `p${g.myId}`;
-    else if (rec.target === 'enemy') {
-      if (!g.target) return this.deny(slot, `${rec.name} needs a target (Tab or click)`);
-      msg.target = g.target;
-    } else if (rec.target === 'friendly') msg.target = cur || `p${g.myId}`;
-    else if (rec.target === 'ground') msg.at = g.controls.groundPoint();
-    else if (cur) msg.target = cur;
+    const target = actionTarget(rec.target, {
+      aim: t.aim, engaged: g.engaged, self: `p${g.myId}`,
+      hostile: (tid) => { const d = t.describe(tid); return d ? !!d.hostile && !d.me : null; },
+    });
+    if (rec.target === 'ground') msg.at = g.controls.groundPoint();
+    else if (rec.target === 'enemy' && !target) return this.deny(slot, `${rec.name} needs an enemy target (Tab, click or Q)`);
+    if (target) msg.target = target;
     g.net.send(msg);
     const now = this.now();
     if (rec.cooldown) this.local.set(id, now + rec.cooldown);
@@ -260,8 +256,8 @@ export class ActionBar {
     this.atkAmmo = h('span');
     this.atkState = h('em');
     this.atk.append(this.atkName, this.atkAmmo, this.atkState);
-    this.atk.title = 'Auto-attack (click to toggle)';
-    this.atk.onclick = () => g.targeting.toggleAttack();
+    this.atk.title = 'Combat (click: engage, switch or leave, like Q)';
+    this.atk.onclick = () => g.targeting.engageKey();
     this.row.append(this.atk);
     for (const [i, name] of SLOT_NAMES.entries()) {
       if (i === 9) this.row.append(h('span', 'ab-gap'));
@@ -411,15 +407,15 @@ export class ActionBar {
         if (s.last !== 'empty') { s.last = 'empty'; s.el.className = 'ab-slot empty'; s.icon.textContent = ''; s.text.textContent = ''; s.sub.textContent = ''; s.badge.hidden = true; this.badges.delete(name); s.cd.style.setProperty('--cd', 0); s.gcd.style.setProperty('--cd', 0); s.icon.style.cssText = ''; }
         continue;
       }
-      const rec = this.record(id), usable = id.startsWith('item:') ? !!this.inventory()?.itemInfo?.(id.slice(5)) : (this.server.has(id) || id.startsWith('weapon.') || id === 'basic.attack' || id === 'basic.reload' || AUTO_OPTIONS.some((o) => o.action === id));
+      const rec = this.record(id), usable = id.startsWith('item:') ? !!this.inventory()?.itemInfo?.(id.slice(5)) : (this.server.has(id) || id.startsWith('weapon.') || id === 'basic.attack' || id === 'basic.reload');
       let left = this.readyIn(id), total = rec.cooldown || 0, sub = '', charges = null;
       if (id.startsWith('item:')) {
         const ii = this.inventory()?.itemInfo?.(id.slice(5));
         if (ii) { left = ii.left; total = ii.total; charges = ii.charges; }
       }
-      const useGcd = rec.gcd !== false && gcdLeft > 0 && !id.startsWith('weapon.') && !id.startsWith('item:') && id !== 'basic.attack' && !AUTO_OPTIONS.some((o) => o.action === id);
+      const useGcd = rec.gcd !== false && gcdLeft > 0 && !id.startsWith('weapon.') && !id.startsWith('item:') && id !== 'basic.attack';
       const out = this.rangeTint(rec, info);
-      const cls = ['ab-slot', usable ? '' : 'unavailable', left > 0.05 ? 'cooling' : '', out || '', id === 'basic.attack' && g.attackOn ? 'active' : '', AUTO_OPTIONS.some((o) => o.action === id && g.autoAttack?.[o.key]) ? 'active' : '', id === `weapon.${g.soldier.arsenal?.cur}` ? 'active' : '',
+      const cls = ['ab-slot', usable ? '' : 'unavailable', left > 0.05 ? 'cooling' : '', out || '', id === 'basic.attack' && g.engaged ? 'active' : '', id === `weapon.${g.soldier.arsenal?.cur}` ? 'active' : '',
         (this.flash.get(`use:${name}`) ?? 0) > pnow ? 'used' : '', (this.flash.get(`deny:${name}`) ?? 0) > pnow ? 'denied' : '', this.casting?.id === id ? 'casting' : ''].filter(Boolean).join(' ');
       if (charges === null && this.charges.has(id)) charges = this.charges.get(id);
       sub = charges !== null ? `×${charges}` : id.startsWith('weapon.') ? ammoText(g.soldier.arsenal, id.slice(7)) : '';
@@ -439,7 +435,7 @@ export class ActionBar {
       s.gcd.style.setProperty('--cd', useGcd ? Math.min(1, gcdLeft / gcdLen) : 0);
     }
     this.frameToggles();
-    this.frameAttack(info);
+    this.frameAttack(g.targeting.fightInfo);
     this.frameCast(now);
     this.book.frame();
   }
@@ -448,15 +444,15 @@ export class ActionBar {
   frameToggles() {
     const g = this.g;
     for (const t of COMBAT_TOGGLES) {
-      const v = this.toggleBtns.get(t.id), on = t.isOn(g), key = comboLabel(g.controls.bindings[t.cmd]?.[0]);
-      const sig = `${on}|${key}`;
+      const v = this.toggleBtns.get(t.id), on = t.isOn(g), key = comboLabel(g.controls.bindings[t.cmd]?.[0]), text = t.state(g);
+      const sig = `${on}|${key}|${text}`;
       if (sig === v.last) continue;
       v.last = sig;
       v.b.className = `ab-toggle${on ? ' on' : ''}`;
       v.b.setAttribute('aria-pressed', on ? 'true' : 'false');
-      v.b.title = `${t.name}: ${on ? 'on' : 'off'}${key ? ` (${key})` : ''}. ${t.desc}`;
+      v.b.title = `${t.name}: ${text}${key ? ` (${key})` : ''}. ${t.desc}`;
       v.key.textContent = key;
-      v.state.textContent = on ? 'ON' : 'OFF';
+      v.state.textContent = text;
     }
   }
 
@@ -478,8 +474,8 @@ export class ActionBar {
       this.atkAmmo.textContent = a.reloading === cur ? 'reloading…' : Number.isFinite(ammo) ? `${ammo}${w.mag ? ` / ${magSize(a, cur)}` : ''}` : '∞';
     }
     let state = 'idle';
-    if (g.attackOn) state = !info ? 'waiting' : wc && (info.dist > wc.range || !info.los) ? 'paused' : 'attacking';
-    this.atkState.textContent = state === 'idle' ? `${comboLabel(g.controls.bindings.attack[0])}: attack` : state;
+    if (g.engaged) state = !info ? 'waiting' : wc && (info.dist > wc.range || !info.los) ? 'paused' : 'attacking';
+    this.atkState.textContent = state === 'idle' ? `${comboLabel(g.controls.bindings.attack[0])}: engage` : state;
     this.atk.className = `ab-atk ${state}`;
   }
 

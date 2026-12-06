@@ -122,13 +122,13 @@ test('the remembered loadout is per player and profession', () => {
   assert.equal(loadRememberedLoadout('Ana', 'herald', store), null);
 });
 
-test('the three permanent buttons read and write the one source of truth; keys flip them', () => {
+test('the two permanent buttons (Combat, Chain) read and write the one source of truth; keys flip them', () => {
   const g = {
-    attackOn: false,
-    targeting: { toggleAttack() { g.attackOn = !g.attackOn; } },
-    autoAttack: { persist: false, auto: false, toggle(k) { this[k] = !this[k]; } },
+    engaged: null,
+    targeting: { engageKey() { g.engaged = g.engaged ? null : 'p7'; }, describe: (id) => (id === 'p7' ? { name: 'Vex' } : null) },
+    combatOptions: { chain: false, toggle() { this.chain = !this.chain; } },
   };
-  assert.deepEqual(COMBAT_TOGGLES.map((t) => t.id), ['attack', 'persist', 'auto']);
+  assert.deepEqual(COMBAT_TOGGLES.map((t) => t.id), ['combat', 'chain']);
   for (const t of COMBAT_TOGGLES) {
     assert.equal(t.isOn(g), false);
     t.flip(g);
@@ -136,6 +136,14 @@ test('the three permanent buttons read and write the one source of truth; keys f
     t.flip(g);
     assert.equal(t.isOn(g), false, t.id);
   }
+  // Combat shows Idle or the fighting target's name; Chain shows ON / OFF.
+  const combat = toggleForCommand('attack'), chain = toggleForCommand('chain');
+  assert.equal(combat.state(g), 'Idle');
+  combat.flip(g);
+  assert.equal(combat.state(g), 'Vex');
+  assert.equal(chain.state(g), 'OFF');
+  chain.flip(g);
+  assert.equal(chain.state(g), 'ON');
   // Each has a default key and a command; the key event maps to the toggle that flips it.
   const b = defaultBindings();
   for (const t of COMBAT_TOGGLES) {
@@ -143,7 +151,10 @@ test('the three permanent buttons read and write the one source of truth; keys f
     assert.equal(commandFor(b, key(b[t.cmd][0])), t.cmd);
     assert.equal(toggleForCommand(t.cmd), t);
   }
-  assert.equal(b.attack[0], 'KeyQ', 'Q stays the auto-attack key');
+  assert.equal(b.attack[0], 'KeyQ', 'Q is the combat key');
+  assert.equal(b.chain[0], 'KeyU', 'U is the chain key');
+  assert.ok(!COMMANDS.some((c) => c.id === 'persistAttack' || c.id === 'autoTarget'), 'the old option commands are gone');
+  assert.ok(!Object.values(b).some((l) => l.includes('KeyJ')), 'the J default is removed');
   assert.equal(toggleForCommand('jump'), null);
 });
 

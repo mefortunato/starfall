@@ -100,27 +100,29 @@ try {
     await page.screenshot({ path: path.join(out, 'deploy-sheet.png') }); // people choose when to deploy
     await page.keyboard.press('Space');
     await fastForward(page, 60);
-    // H.1: the three permanent combat buttons are on the HUD, show their state, flip by click and by key, and are not hotbar slots.
+    // C.2: the two permanent combat buttons (Combat, Chain) are on the HUD, show their state, flip by click and by key, and are not hotbar slots.
     const tog = await page.evaluate(async () => {
       const g = window.starfall.game, q = (id) => document.querySelector(`.ab-toggle[data-toggle="${id}"]`);
       const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
       await frame();
       const ids = [...document.querySelectorAll('.ab-toggle')].map((b) => b.dataset.toggle);
       const vis = ids.every((id) => { const r = q(id).getBoundingClientRect(); return r.width > 20 && r.height > 20; });
-      const before = g.autoAttack.persist;
-      q('persist').click();
+      const idle = q('combat').innerText.replace(/\s+/g, ' ');
+      const before = g.combatOptions.chain;
+      q('chain').click();
       await frame();
-      const afterClick = g.autoAttack.persist, cls = q('persist').classList.contains('on');
-      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyJ', bubbles: true }));
-      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyJ', bubbles: true }));
+      const afterClick = g.combatOptions.chain, cls = q('chain').classList.contains('on');
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyU', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyU', bubbles: true }));
       await frame();
-      const afterKey = g.autoAttack.persist;
+      const afterKey = g.combatOptions.chain;
       const slotted = Object.values(g.actionBar.layout).filter((id) => /basic\.(persist|autotarget)/.test(id || ''));
-      return { ids, vis, before, afterClick, cls, afterKey, slotted };
+      return { ids, vis, idle, before, afterClick, cls, afterKey, slotted };
     });
-    if (tog.ids.join() !== 'attack,persist,auto' || !tog.vis) throw new Error(`combat buttons missing or hidden: ${JSON.stringify(tog)}`);
-    if (tog.afterClick === tog.before || !tog.cls) throw new Error(`clicking Persist did not flip it: ${JSON.stringify(tog)}`);
-    if (tog.afterKey !== tog.before) throw new Error(`the J key did not flip Persist back: ${JSON.stringify(tog)}`);
+    if (tog.ids.join() !== 'combat,chain' || !tog.vis) throw new Error(`combat buttons missing or hidden: ${JSON.stringify(tog)}`);
+    if (!/Idle/.test(tog.idle)) throw new Error(`the Combat button should say Idle out of combat: ${JSON.stringify(tog)}`);
+    if (tog.afterClick === tog.before || !tog.cls) throw new Error(`clicking Chain did not flip it: ${JSON.stringify(tog)}`);
+    if (tog.afterKey !== tog.before) throw new Error(`the U key did not flip Chain back: ${JSON.stringify(tog)}`);
     if (tog.slotted.length) throw new Error(`a permanent button is on the bar: ${tog.slotted}`);
     await page.screenshot({ path: path.join(out, 'hud-combat-buttons.png') });
     // Fight: target the nearest enemy and switch auto-attack on; `hit` and `shot` events must arrive and draw effects.
@@ -132,8 +134,9 @@ try {
         const orig = g[k].bind(g), key = k === 'onHit' ? 'hit' : k === 'onShot' ? 'shot' : 'drawn';
         g[k] = (...a) => { seen[key]++; return orig(...a); };
       }
-      // The client helpers must not throw (Tab, click, Esc), whatever they pick.
+      // The client helpers must not throw (Tab, click, Esc, Q), whatever they pick.
       g.targeting.cycle(1); g.targeting.cycle(-1); g.targeting.cycle(1, 'friendly'); g.targeting.pick(0, 0); g.targeting.clear();
+      g.targeting.engageKey(); g.targeting.engage({ on: 0 });
       const foe = [...m.players.values()].find((q) => q.team !== me.team && q.role === 'soldier');
       if (!foe.alive) m.spawn(foe);
       foe.bot = null; // hold still
@@ -156,8 +159,8 @@ try {
       let hurt = 0, lastHp = foe.hp;
       const before = g.scene.children.length;
       let peak = 0;
-      g.net.send({ t: 'target', id: `p${foe.id}` });
-      g.net.send({ t: 'attack', on: true });
+      g.targeting.select(`p${foe.id}`); // aim (as a Tab or click would)
+      g.targeting.engageKey();          // Q: engage the aim
       // Wait on real conditions (a hit event delivered and an effect drawn), not a fixed sleep. The solo
       // transport delivers between frames, so tick in small steps and yield; effects expire quickly, so
       // sample the scene-child peak rather than the final count.
@@ -171,7 +174,7 @@ try {
       }
       hurt += Math.max(0, lastHp - foe.hp);
       g.targeting.update(0.1); g.targeting.updateFrame(g.targeting.describe(g.target), g.posOf(g.target));
-      return { ...seen, ticks, ms: Math.round(performance.now() - t0), target: g.target, attacking: g.attackOn, line: document.querySelector('.tg-frame')?.innerText.replace(/\s+/g, ' '), added: peak, foeHurt: hurt, losSpot: sawLos, foeDist: Math.hypot(foe.pos.x - me.pos.x, foe.pos.z - me.pos.z) };
+      return { ...seen, ticks, ms: Math.round(performance.now() - t0), target: g.target, engaged: g.engaged, attacking: g.attackOn, line: document.querySelector('.tg-frame')?.innerText.replace(/\s+/g, ' '), added: peak, foeHurt: hurt, losSpot: sawLos, foeDist: Math.hypot(foe.pos.x - me.pos.x, foe.pos.z - me.pos.z) };
     });
     console.log('    combat:', JSON.stringify(res));
     if (!res.losSpot) throw new Error(`no spot with line of sight within range of the soldier at ${JSON.stringify(res)}`);
@@ -179,10 +182,10 @@ try {
     // `added` (peak scene-child growth) is diagnostic only: other objects entering and leaving the scene (aliens,
     // pets, pooled effects) can cancel it out; `drawn` counts the effects themselves.
     if (!(res.drawn > 0)) throw new Error(`attacks drew no effects (drawn/added): ${JSON.stringify(res)}`);
-    if (!res.target || !res.attacking) throw new Error(`target/attack state did not reach the client: ${JSON.stringify(res)}`);
+    if (!res.target || !res.attacking || res.engaged !== res.target) throw new Error(`aim/engaged state did not reach the client: ${JSON.stringify(res)}`);
     if (!(res.foeHurt > 0)) throw new Error('the auto-attack did no damage');
     // Real input: wheel zoom, hold right mouse + D strafes without turning, A turns in place, Esc clears the target.
-    const st = () => page.evaluate(() => { const g = window.starfall.game, s = g.soldier; return { x: s.pos.x, z: s.pos.z, yaw: s.yaw, first: s.rig.firstPerson, target: g.target }; });
+    const st = () => page.evaluate(() => { const g = window.starfall.game, s = g.soldier; return { x: s.pos.x, z: s.pos.z, yaw: s.yaw, first: s.rig.firstPerson, target: g.target, manual: g.targeting.slots.manual, engaged: g.engaged }; });
     await page.mouse.move(640, 300);
     for (let i = 0; i < 25; i++) await page.mouse.wheel(0, -100);
     await page.waitForTimeout(700);
@@ -206,8 +209,97 @@ try {
     if (Math.abs(Math.atan2(Math.sin((await st()).yaw - b.yaw), Math.cos((await st()).yaw - b.yaw))) < 0.3) throw new Error('A did not turn in place');
     await page.keyboard.press('Escape');
     await page.waitForTimeout(500);
-    if ((await st()).target) throw new Error('Esc did not clear the target');
+    const esc = await st();
+    if (esc.manual) throw new Error(`Esc did not clear the manual aim: ${JSON.stringify(esc)}`);
+    if (esc.engaged && esc.target !== esc.engaged) throw new Error(`with no manual aim the aim should follow the fighting target: ${JSON.stringify(esc)}`);
     await page.waitForTimeout(1000);
+  });
+
+  // C.2 (DESIGN 16.8): engaged with one enemy, Tab aims at another (the fight does not change), Q switches the fight to the aim,
+  // Q again leaves combat. Screenshots show the marks: red ring + "Engaged" chip on the fight, white brackets on the aim.
+  await scenario(browser, 'engage-switch', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.keyboard.press('Space');
+    await fastForward(page, 30);
+    // Two frozen enemies in front of the soldier, in the open; every other enemy soldier far away.
+    const setup = () => page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      if (!me?.alive) throw new Error('the soldier did not deploy');
+      me.bot = null;
+      const foes = [...m.players.values()].filter((q) => q.team !== me.team && q.role === 'soldier');
+      if (foes.length < 2) throw new Error('need two enemy soldiers');
+      const eye = [me.pos.x, me.pos.y + 1.5, me.pos.z], yaw = g.soldier.yaw;
+      const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      const spot = (ahead, side) => {
+        for (const k of [0, 2, -2, 4, -4, 6, -6]) {
+          const x = me.pos.x + fx * (ahead + k) + rx * side, z = me.pos.z + fz * (ahead + k) + rz * side, y = m.terrain.heightAt(x, z) + 0.2;
+          if (m.los(eye, [x, y + 1, z], me.id)) return { x, y, z };
+        }
+        return null;
+      };
+      const where = [spot(11, -3), spot(15, 4)];
+      if (!where[0] || !where[1]) return false;
+      foes.forEach((f, i) => {
+        if (!f.alive) m.spawn(f);
+        f.bot = null; f.vel.x = f.vel.z = 0; f.hp = f.maxHp = 5000; f.spawnedAt = -99;
+        const w = where[i] ?? { x: me.pos.x + 400 + i * 20, y: m.terrain.heightAt(me.pos.x + 400 + i * 20, me.pos.z), z: me.pos.z };
+        f.pos.x = w.x; f.pos.y = w.y; f.pos.z = w.z;
+      });
+      window.__foes = foes.slice(0, 2).map((f) => `p${f.id}`);
+      return true;
+    });
+    if (!(await setup())) throw new Error('no open spots in front of the soldier');
+    const state = () => page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      g.targeting.update(0.1); g.targeting.updateFrame(...[g.target, g.engaged].flatMap((id) => [g.targeting.describe(id), g.posOf(id)]));
+      return {
+        foes: window.__foes, aim: g.target, manual: g.targeting.slots.manual, engaged: g.engaged, server: m.combat.engagedOf(me), serverAim: m.combat.targetOf(me),
+        brackets: !document.querySelector('.tg-brackets').hidden, chip: !document.querySelector('.tg-chip').hidden, ring: g.targeting.ring.visible,
+        fightChip: !document.querySelector('.tg-fight').hidden, combatBtn: document.querySelector('.ab-toggle[data-toggle="combat"]').innerText.replace(/\s+/g, ' '),
+      };
+    });
+    const settle = async () => { await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 4; i++) m.tick(0.05); }); await setup(); await page.waitForTimeout(250); };
+    // Aim at the first, Q engages it.
+    await page.evaluate(() => window.starfall.game.targeting.select(window.__foes[0]));
+    await page.keyboard.press('KeyQ');
+    await settle();
+    let s = await state();
+    console.log('    engaged:', JSON.stringify(s));
+    if (s.server !== s.foes[0] || s.engaged !== s.foes[0]) throw new Error(`Q did not engage the aim: ${JSON.stringify(s)}`);
+    if (!s.ring || !s.chip || !s.brackets || s.fightChip) throw new Error(`the marks are missing on the engaged aim (or the frame shows a separate fight chip): ${JSON.stringify(s)}`);
+    if (/Idle/.test(s.combatBtn)) throw new Error(`the Combat button should name the fight: ${JSON.stringify(s)}`);
+    // Tab until the aim is the second enemy: the fight stays.
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press('Tab');
+      await page.waitForTimeout(80);
+      if ((await state()).aim === s.foes[1]) break;
+    }
+    await settle();
+    s = await state();
+    console.log('    tabbed:', JSON.stringify(s));
+    if (s.aim !== s.foes[1]) throw new Error(`Tab did not reach the second enemy: ${JSON.stringify(s)}`);
+    if (s.server !== s.foes[0] || s.engaged !== s.foes[0]) throw new Error(`Tab changed the fighting target: ${JSON.stringify(s)}`);
+    if (!s.brackets || !s.ring || !s.chip || !s.fightChip) throw new Error(`aim brackets, fight ring/chip and the frame's fight chip should all show: ${JSON.stringify(s)}`);
+    await page.screenshot({ path: path.join(out, 'target-marks.png') });
+    // Q switches the fight to the aim and stays in combat.
+    await page.keyboard.press('KeyQ');
+    await settle();
+    s = await state();
+    console.log('    switched:', JSON.stringify(s));
+    if (s.server !== s.foes[1] || s.engaged !== s.foes[1]) throw new Error(`Q did not switch to the aim: ${JSON.stringify(s)}`);
+    if (s.fightChip) throw new Error(`the frame's fight chip should hide when aim and fight coincide: ${JSON.stringify(s)}`);
+    await page.screenshot({ path: path.join(out, 'target-switched.png') });
+    // Q again: leave combat; the manual aim stays.
+    await page.keyboard.press('KeyQ');
+    await settle();
+    s = await state();
+    if (s.server !== null || s.engaged !== null) throw new Error(`Q did not leave combat: ${JSON.stringify(s)}`);
+    if (s.aim !== s.foes[1] || s.ring || s.chip) throw new Error(`after leaving, the aim stays and the fight marks go: ${JSON.stringify(s)}`);
+    if (!/Idle/.test(s.combatBtn)) throw new Error(`the Combat button should say Idle again: ${JSON.stringify(s)}`);
   });
 
   // Melee and ranged (N.2a): an Arc Blade swing (arc effect, view model, third-person swing) and the settle readout of a ranged weapon.
@@ -244,8 +336,7 @@ try {
         return false;
       };
       if (!pin([2.2, 2.6, 2.0, 3])) throw new Error('no spot in melee reach');
-      g.net.send({ t: 'target', id: `p${foe.id}` });
-      g.net.send({ t: 'attack', on: true });
+      g.net.send({ t: 'combat', on: 1, id: `p${foe.id}` });
       const t0 = performance.now();
       while (!seen.swings && performance.now() - t0 < 10000) { pin([2.2, 2.6, 2.0, 3]); for (let i = 0; i < 4; i++) m.tick(0.05); await new Promise((r) => setTimeout(r, 50)); }
       return { ...seen, hits: m.combat.stats.meleeHits, swingsMade: m.combat.stats.meleeSwings, foeHurt: foe.maxHp - foe.hp };
@@ -285,7 +376,7 @@ try {
         // keep the target 8 m ahead of where I run, in the open
         const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw);
         foe.pos.x = me.pos.x + fx * 8; foe.pos.z = me.pos.z + fz * 8; foe.pos.y = m.terrain.heightAt(foe.pos.x, foe.pos.z) + 0.2; foe.hp = foe.maxHp = 5000; foe.spawnedAt = -99; foe.vel.x = foe.vel.z = 0;
-        g.net.send({ t: 'target', id: `p${foe.id}` }); g.net.send({ t: 'attack', on: true });
+        g.targeting.select(`p${foe.id}`); g.net.send({ t: 'combat', on: 1, id: `p${foe.id}` });
         for (let i = 0; i < 2; i++) m.tick(0.05);
         await new Promise((r) => setTimeout(r, 60));
         g.targeting.update(0.1); g.targeting.updateFrame(g.targeting.describe(g.target), g.posOf(g.target));

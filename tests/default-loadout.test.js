@@ -147,7 +147,7 @@ test('no default key binding is a numpad, navigation or function-only key; there
     assert.ok(!seen.has(combo), `${combo} is bound to both ${seen.get(combo)} and ${cmd}`);
     seen.set(combo, cmd);
   }
-  for (const id of ['persistAttack', 'autoTarget']) {
+  for (const id of ['attack', 'chain']) {
     const c = COMMANDS.find((x) => x.id === id);
     assert.ok(c, id);
     assert.match(c.def[0], /^Key[A-Z]$/, `${id} defaults to a letter key`);

@@ -82,23 +82,31 @@ Keys button, and saved for your callsign):
   turn together, and **A/D strafe** while it is held. **Hold the left button** to orbit the camera around your
   character without turning them. **Both buttons** run forward. **Wheel** zooms from first person (fully in) to a far
   third-person view; the camera pulls in when a wall is behind you. **Left click** a soldier, alien or building to
-  target it (clicking empty ground keeps the target); **double-click** it to toggle auto-attack.
+  aim at it; **double-click** it to engage it; clicking empty ground clears your aim.
 - **Move:** W/S forward and back (back is slower) · **A/D turn in place** · **Z/C strafe** · Space jump · **Shift**
   sprints while held (two gears: a free jog, and a faster sprint that drains the **stamina bar** under your health bar; it
   refills after a second of not sprinting, and a sprint cannot start below 15%; the key-bindings screen has a Hold/Toggle setting) · **Y** autorun (any move key stops it) · **H** resets the camera.
-- **Target:** **Tab** / Shift+Tab nearest enemies in line of sight, closest first, in front or behind · Ctrl+Tab (or ] and [) friendlies · **F1** yourself ·
-  **F2-F6** your nearest teammates · **Esc** (or Backspace) clears.
+- **Two targets: your aim and your fight.** The **aim** is what Tab, clicks and the target frame select (white corner
+  brackets); actions act on it. The **fighting target** is what your weapon auto-attacks (a red ring and an "Engaged"
+  tag); only Q, a double-click or Chain combat change it, never Tab. With no aim of your own the aim follows your fight;
+  once you Tab or click, your aim stays until its target dies or you clear it. When the two differ, the target frame shows
+  your aim with your fight as a small "Engaged" line beneath.
+- **Aim:** **Tab** / Shift+Tab nearest enemies in line of sight, closest first, in front or behind · Ctrl+Tab (or ] and [) friendlies · **F1** yourself ·
+  **F2-F6** your nearest teammates · **Esc** (or Backspace) clears your aim.
 - **Minimap:** you are the big cyan arrow with a white halo (it pulses for a moment when you deploy), and the cone in front of it is your field of view, turning with the camera. Teammates are pale dots, enemies red dots, camps diamonds, structures squares. **M** (or the small Fix/Turn button on the map) switches between a fixed map with your base at the bottom and a map that turns so you always face up; **O** (or the 1x button) steps the zoom 1x, 1.8x, 3x. Both are remembered, remappable in the key screen, and a white arrow on the rim points home when your base is off the map.
-- **Fight:** three **combat buttons** sit beside the action bar, always visible (click or tap them, or use the keys) and
-  show on or off: **Attack** (**Q**) toggles auto-attack (your weapon attacks the target by itself while it is in range and
-  sight; hits are rolls, so movement, cover and size matter), **Persist** (**J**) is persistent auto-attack, which keeps
-  attacking across Tab and kills (Q turns it off), and **Closest** (**U**) is auto-target closest, which picks the
-  nearest enemy in range and sight (soldiers, then aliens, then structures) when you have no target and on Tab. All three
-  keys are remappable in the key-binding screen. The **action bar** has slots **1-9, R, F, V, B, G**; each holds an
+- **Fight:** **Q** is the one combat key. Out of combat it engages your aim, or with no aim the closest enemy in sight;
+  in combat with a different target aimed it switches your fight to the aim and keeps fighting; otherwise it leaves
+  combat. Engaging works at any distance: your weapon attacks by itself while the target is in range and sight (hits
+  are rolls, so movement, cover and size matter) and waits otherwise. Two **combat buttons** sit beside the action bar,
+  always visible (click or tap them, or use the keys): **Combat** (**Q**) shows Idle or the name of your fighting
+  target, and **Chain** (**U**) is chain combat: when your fighting target dies, you engage the closest enemy in range
+  and sight (soldiers, then aliens, then structures) and stay in combat; off, combat ends at the kill (an old
+  persistent or auto-target setting turns it on). Both keys are remappable in the key-binding screen. The **action bar** has slots **1-9, R, F, V, B, G**; each holds an
   action (weapon special, program, utility, perk action, reload, grenade, weapon switch) or a usable item. Open the
   **action book (N)** and drag actions onto slots (or click one, then a slot); right-click a slot to clear it. Your bar is
   saved per callsign and per profession, so it survives deaths and weapon changes, and it is never reordered: new actions
-  only go into slots you have never used. Empty slots start filled with what you have. The target frame shows
+  only go into slots you have never used. Empty slots start filled with what you have. Hostile actions use your aim, or
+  your fighting target when you aim at nothing hostile; healing actions use an aimed friend, else yourself. The target frame shows
   name, faction, health (coloured by threat), distance and whether the target is in range and sight; casts show a bar.
 - **Other keys:** **E** interacts (pick up loot, open crates, open **Stronghold services** next to your own stronghold: a safe loadout and gear screen where you can't be hurt or attack; later the Vault and reviving) · **I** gear · **K**
   personal perks · **L** combat log (damage numbers also float over targets) · ` (backquote) scores · Enter chat

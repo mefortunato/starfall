@@ -118,7 +118,7 @@ export class Bot {
     this.style = STYLE_IDS[Math.floor(rnd() * STYLE_IDS.length)];
     this.skill = Math.max(0.05, Math.min(1, match.skill + (rnd() - 0.5) * 0.35));
     this.wish = { x: 0, z: 0 };
-    match.combat.setOptions(p, BOT.autoAttack);
+    match.combat.setOptions(p, BOT.combat);
     this.sprint = false;
     this.jump = false;
     this.geared = false;   // generated gear handed out (before the first spawn)
@@ -665,15 +665,16 @@ export class Bot {
     p.yaw += Math.max(-turn, Math.min(turn, dyaw));
     p.pitch += Math.max(-turn, Math.min(turn, -p.pitch));
 
-    // Fight through the combat API: target what we picked and auto-attack while it is a valid target for the
-    // weapon in hand (combat.js pauses the attack out of range or sight). A cast owns the attack state.
+    // Fight through the combat API (DESIGN §16.8): engage what we picked while it is a valid target for the weapon in hand
+    // (combat.js pauses the attack out of range or sight). The aim only names the target actions fall back to. With no
+    // target of its own, a fight that chain combat started goes on until the next decision.
     if (casting) return;
     const tid = t ? this.tid : null;
     if (tid !== c.targetOf(p)) c.setTarget(p, tid);
     const held = p.arsenal.cur;
     const friendly = t && t.team === p.team;
     const valid = !!tid && c.targetOf(p) === tid && (friendly ? held === 'mender' && t.kind !== 'entity' : held !== 'mender');
-    c.setAttack(p, valid);
+    if (valid) { if (c.engagedOf(p) !== tid) c.engage(p, tid); } else if (this.tid || !c.optionsOf(p).chain) c.disengage(p);
   }
 
   // ---------------------------------------------------------------- kiting (N.2b)
@@ -817,7 +818,7 @@ export class Bot {
   attacks(foe, q) {
     if (foe.kind === 'alien') return foe.ai?.tp === q;
     const c = this.m.combat;
-    return c.attacking(foe) && c.targetOf(foe) === `p${q.id}`;
+    return c.engagedOf(foe) === `p${q.id}`;
   }
 
   /** Looks around and picks the target: the best-scoring enemy in sight, a hurt ally to heal, or a structure. */
@@ -850,8 +851,8 @@ export class Bot {
       if (!q.alive || q.team === p.team || q.role !== 'soldier') continue;
       const d = flatDist(q.pos, p.pos);
       if (d > view || (ab?.isCloaked(q) && d > BA.cloakSeeRange)) continue;
-      const tid = c.targetOf(q);
-      const onMe = tid === myId && c.attacking(q);
+      const tid = c.engagedOf(q);
+      const onMe = tid === myId;
       if (onMe) this.threats++;
       const onTeam = !onMe && !!tid && c.resolve(tid)?.team === p.team;
       const ar = WEAPON_COMBAT[q.arsenal?.cur]?.ar ?? 10;

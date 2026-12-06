@@ -171,11 +171,8 @@ export class Match {
     if (!p) { if (msg.t === 'join') this.join(client, msg); return; }
     switch (msg.t) {
       case 's': this.onState(p, msg); break;
-      case 'target': if (msg.auto) this.combat.autoTarget(p, this.combat.targetOf(p)); else this.combat.setTarget(p, msg.id ?? null); break;
-      case 'attack':
-        if ('persist' in msg || 'auto' in msg) this.combat.setOptions(p, msg); // auto-attack modes (auto-attack.js)
-        if ('on' in msg) this.combat.setAttack(p, msg.on === true || msg.on === 1);
-        break;
+      case 'target': this.combat.setTarget(p, msg.id ?? null); break; // the aim (DESIGN §16.8)
+      case 'combat': case 'attack': this.combat.intent(p, msg); break; // engage / leave / chain; `attack` is the old name
       case 'reload': if (p.alive) startReload(p.arsenal, this.time); break;
       case 'sel': if (p.alive && WEAPONS[msg.w]) selectWeapon(p.arsenal, msg.w); break;
       case 'loadout': this.onLoadout(p, msg); break;
@@ -255,6 +252,7 @@ export class Match {
       arsenal: null, loadout: { primary: null, mender: false, grenades: false }, loadoutChosen: false, spawnAt: null,
       credits: MATCH.startCredits, respawnAt: this.time + MATCH.firstSpawnTime,
       kills: 0, deaths: 0, assists: 0, damage: 0, damagers: new Map(), lastUpdate: 0, lastMend: 0,
+      engaged: null, // the fighting target's id (DESIGN §16.8); kept by match.combat
     };
     this.players.set(id, p);
     if (!bot) this.broadcast({ t: 'pj', p: rosterEntry(p) }); // a bot is announced by addBot once its style has chosen its profession
@@ -969,7 +967,7 @@ export class Match {
       const snap = {
         t: 'snap', time: r2(this.time), ps, st, aims, flux: flux[p.team],
         me: [Math.ceil(p.hp), Math.floor(p.credits), p.alive ? -1 : Math.max(0, r2(p.respawnAt - this.time)), p.deployReady ? 1 : 0,
-          this.combat.targetOf(p), this.combat.attacking(p) ? (this.combat.settling(p) > 0 ? 2 : 1) : 0],
+          this.combat.engagedOf(p), this.combat.attacking(p) ? (this.combat.settling(p) > 0 ? 2 : 1) : 0, this.combat.inCombat(p) ? 1 : 0],
       };
       const sys = this.systemData('snapshot', p);
       if (sys) snap.sys = sys;
