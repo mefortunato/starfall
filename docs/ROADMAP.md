@@ -167,7 +167,7 @@ lair (alien-hunt level 10 on seed 5); Medic heal-range passive still needs a `we
 
 | ID | Package | Status |
 |---|---|---|
-| M.1 | **Movement and animation feel.** CC0 locomotion clips (e.g. Quaternius' animation library) retargeted to the characters: idle, walk, run, strafe, backpedal, jump, land, attack; speed/direction-blended locomotion with foot-synced playback (no sliding); acceleration and deceleration curves, smoothed turning, landing weight; upper body aims at the target while legs follow movement; better interpolation of other players. Tuned against `docs/reference/movement-camera-combat.md`; verified with motion captures, not stills. Uses the threejs-gameplay-systems game-feel guide. | todo (after the visual upgrade) |
+| M.1 | **Movement and animation feel.** CC0 locomotion clips (e.g. Quaternius' animation library) retargeted to the characters: idle, walk, run, strafe, backpedal, jump, land, attack; speed/direction-blended locomotion with foot-synced playback (no sliding); acceleration and deceleration curves, smoothed turning, landing weight; upper body aims at the target while legs follow movement; better interpolation of other players. Tuned against `docs/reference/movement-camera-combat.md`; verified with motion captures, not stills. Uses the threejs-gameplay-systems game-feel guide. | review: foot-locked procedural locomotion (planted-foot slide ratio 0.7-1.3 -> 0.02-0.06), direction-aware legs, camera follow lag, snapshot interpolation; `artifacts/stepM1/report.md`. Clip retargeting not done. |
 
 ## Phase N: owner notes (2026-12-05) — professions, melee/ranged, auto-attack, stronghold (DESIGN §17)
 

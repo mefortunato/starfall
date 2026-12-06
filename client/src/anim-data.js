@@ -114,9 +114,9 @@ export const INTERP = {
 
 /** Chase camera follow (camera-rig.js). */
 export const CAMERA = {
-  followLag: 0.1,         // s: the pivot trails the character (time constant); sells speed
+  followLag: 0.08,        // s: the pivot trails the character (time constant); sells speed
   followLagVertical: 0.14,
-  maxLead: 1.6,           // m: the follow lag never lets the character get further than this from the pivot
+  maxLead: 1.0,           // m: the follow lag never lets the character get further than this from the pivot
   orbitEase: 3,           // 1/s: an orbited camera swings back behind the character (90% in about 0.8 s)
   pullIn: 26,             // 1/s: how fast the camera slides in when a wall is behind it
   pullInSlack: 0.3,       // m: the camera may be this far deeper than the wall margin while sliding in
