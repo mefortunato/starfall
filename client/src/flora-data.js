@@ -5,15 +5,15 @@
 
 export const FLORA = Object.freeze({
   seedSalt: 0xf10a,
-  cell: 1.9,              // m: one candidate per cell (jittered)
+  cell: 1.6,              // m: one candidate per cell (jittered)
   rebuildMove: 5,         // m the camera moves before the instance lists are rebuilt
-  capacity: 4200,         // hard cap on instances per mesh
+  capacity: 6000,         // hard cap on instances per mesh
   cacheChunks: 60,        // chunk lists kept (farthest dropped)
   rimMargin: 22,          // m kept bare at the arena rim (cliffs)
   maxGradient: 0.8,       // no flora on steeper ground (rise over run)
   patch: Object.freeze({ scale: [0.06, 0.17], mix: 0.6 }),   // noise frequencies (1/m) of the grass density patches
   grass: Object.freeze({
-    base: 0.46, patchGain: 0.55,   // chance of a tuft in a cell: base + patchGain * (patch noise - 0.5), clamped
+    base: 0.5, patchGain: 0.55,    // chance of a tuft in a cell: base + patchGain * (patch noise - 0.5), clamped
     drySteppe: 0.55,               // tufts thin out by this much on dry steppe
     height: [0.4, 0.8],            // scale range
     blades: 14, radius: 0.26, width: 0.045,
