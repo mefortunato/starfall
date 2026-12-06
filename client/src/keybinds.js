@@ -20,7 +20,7 @@ export const COMMANDS = [
   { id: 'strafeLeft', label: 'Strafe left', group: 'Movement', held: true, def: pair('KeyZ') },
   { id: 'strafeRight', label: 'Strafe right', group: 'Movement', held: true, def: pair('KeyC') },
   { id: 'jump', label: 'Jump', group: 'Movement', held: true, def: pair('Space') },
-  { id: 'walk', label: 'Walk / run toggle', group: 'Movement', def: pair('ShiftLeft', 'ShiftRight'), modifierOk: true },
+  { id: 'walk', label: 'Walk (hold, or toggle: see options)', group: 'Movement', def: pair('ShiftLeft', 'ShiftRight'), modifierOk: true },
   { id: 'autorun', label: 'Autorun', group: 'Movement', def: pair('NumLock') },
   { id: 'resetCamera', label: 'Reset camera', group: 'Movement', def: pair('Home') },
   { id: 'targetNext', label: 'Next enemy', group: 'Targeting', def: pair('Tab') },
@@ -246,6 +246,18 @@ export function mountKeybindScreen(ctl, root) {
       cols.append(sec);
     }
     panel.append(cols);
+    { // movement options (saved in the browser)
+      const mv = h('section', 'cb-options');
+      mv.append(h('h3', null, 'Movement options'));
+      const label = h('label', 'cb-opt');
+      const sel = h('select');
+      for (const [v, t] of [['hold', 'Hold'], ['toggle', 'Toggle']]) { const o = h('option', null, t); o.value = v; sel.append(o); }
+      sel.value = ctl.walkMode;
+      sel.onchange = () => ctl.setWalkMode(sel.value);
+      label.append(h('b', null, 'Walk key mode '), sel, h('small', null, ' Hold: you walk only while the walk key (Shift) is held. Toggle: each press switches between running and walking.'));
+      mv.append(label);
+      panel.append(mv);
+    }
     if (ctl.g?.autoAttack) { // combat options (saved in the browser, sent to the match as flags)
       const opts = h('section', 'cb-options');
       opts.append(h('h3', null, 'Combat options'));

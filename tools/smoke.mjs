@@ -278,6 +278,26 @@ try {
     await page.screenshot({ path: path.join(out, 'ranged-settling.png') });
   });
 
+  await scenario(browser, 'walk-key', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(4000);
+    await page.keyboard.press('Space');
+    await fastForward(page, 60);
+    const state = () => page.evaluate(() => ({ walk: window.starfall.game.controls.walk, mode: window.starfall.game.controls.walkMode }));
+    const tap = async () => { await page.keyboard.down('ShiftLeft'); await page.waitForTimeout(80); const held = await state(); await page.keyboard.up('ShiftLeft'); await page.waitForTimeout(80); return { held, after: await state() }; };
+    let r = await tap();
+    if (r.held.mode !== 'hold' || !r.held.walk || r.after.walk) throw new Error(`walk key should be hold by default: ${JSON.stringify(r)}`);
+    await page.evaluate(() => window.starfall.game.controls.setWalkMode('toggle'));
+    r = await tap();
+    if (!r.after.walk) throw new Error(`toggle mode: first press should leave walking on: ${JSON.stringify(r)}`);
+    r = await tap();
+    if (r.after.walk) throw new Error(`toggle mode: second press should switch walking off: ${JSON.stringify(r)}`);
+    await page.evaluate(() => window.starfall.game.controls.setWalkMode('hold'));
+  });
+
   await scenario(browser, 'solo-commander', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'commander', team: 1, size: 3 });

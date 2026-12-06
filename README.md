@@ -84,7 +84,7 @@ Keys button, and saved for your callsign):
   third-person view; the camera pulls in when a wall is behind you. **Left click** a soldier, alien or building to
   target it (clicking empty ground keeps the target); **double-click** it to toggle auto-attack.
 - **Move:** W/S forward and back (back is slower) · **A/D turn in place** · **Z/C strafe** · Space jump · **Shift**
-  toggles walk/run (run is the default) · **Num Lock** autorun (any move key stops it) · **Home** resets the camera.
+  walks while held (run is the default; the key-bindings screen has a Hold/Toggle setting) · **Num Lock** autorun (any move key stops it) · **Home** resets the camera.
 - **Target:** **Tab** / Shift+Tab nearest enemies in front of you · Ctrl+Tab (or ] and [) friendlies · **F1** yourself ·
   **F2-F6** your nearest teammates · **Esc** (or Backspace) clears.
 - **Fight:** **Q** toggles auto-attack (your weapon attacks the target by itself while it is in range and sight; hits

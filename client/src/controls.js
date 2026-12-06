@@ -10,6 +10,15 @@ import {
 
 const TYPING = /^(INPUT|TEXTAREA|SELECT)$/;
 
+/** How the walk key (Shift) behaves: 'hold' (walk only while it is held, the default) or 'toggle'. Saved in the browser. */
+const WALK_MODE_KEY = 'starfall.walkMode';
+export function loadWalkMode() {
+  try { return globalThis.localStorage?.getItem(WALK_MODE_KEY) === 'toggle' ? 'toggle' : 'hold'; } catch { return 'hold'; }
+}
+export function saveWalkMode(mode) {
+  try { globalThis.localStorage?.setItem(WALK_MODE_KEY, mode === 'toggle' ? 'toggle' : 'hold'); } catch { /* private mode */ }
+}
+
 export class Controls {
   constructor(game) {
     this.g = game;
@@ -22,7 +31,8 @@ export class Controls {
     this.locked = false;
     this.cursor = { x: innerWidth / 2, y: innerHeight / 2 };
     this.last = { x: 0, y: 0 };
-    this.walk = false;         // Shift toggles walking (run is the default)
+    this.walk = false;         // Shift walks (run is the default); held or toggled by `walkMode`
+    this.walkMode = loadWalkMode();
     this.autorun = false;
     this.walkArmed = false;
     // Pointer lock hides the cursor and gives raw mouse deltas; `localStorage starfall.nolock = true` turns it off (the cursor
@@ -64,6 +74,7 @@ export class Controls {
   /** Let go of everything (chat opened, died, window lost focus): buttons, held keys, the locked cursor. */
   releaseAll() {
     this.keys.clear();
+    if (this.walkMode === 'hold') this.walk = false; // a held walk key is lost with the focus
     this.right = this.left = this.orbiting = false;
     this.down = null;
     this.rig && (this.rig.orbiting = false);
@@ -164,7 +175,7 @@ export class Controls {
     }
     if (this.walkArmed && !matches(this.bindings, 'walk', e)) this.walkArmed = false;
     const cmd = commandFor(this.bindings, e);
-    if (cmd === 'walk') this.walkArmed = true;
+    if (cmd === 'walk') { if (this.walkMode === 'hold') this.walk = true; else this.walkArmed = true; }
     if (e.code === 'Space' && !g.soldier.alive) return; // the deploy key
     if (!cmd) return;
     const held = this.bindings[cmd] && /^(forward|back|turn|strafe|jump)/.test(cmd);
@@ -173,7 +184,8 @@ export class Controls {
 
   onKeyUp(e) {
     this.keys.delete(e.code);
-    if (this.walkArmed && matches(this.bindings, 'walk', e)) { this.walkArmed = false; if (this.active) this.walk = !this.walk; }
+    if (this.walkMode === 'hold') { if (matches(this.bindings, 'walk', e)) this.walk = false; }
+    else if (this.walkArmed && matches(this.bindings, 'walk', e)) { this.walkArmed = false; if (this.active) this.walk = !this.walk; }
     if (isModifierCode(e.code)) { /* modifiers released: nothing to do */ }
   }
 
@@ -212,6 +224,8 @@ export class Controls {
    * Turn in place (A/D without the right button) and work out the move: { wx, wz, run, jump, moving }. wish is
    * scaled for walking, backpedalling and strafing; the caller passes `run` to the physics as "sprint".
    */
+  setWalkMode(mode) { this.walkMode = mode === 'toggle' ? 'toggle' : 'hold'; this.walk = false; this.walkArmed = false; saveWalkMode(this.walkMode); }
+
   movement(dt, noSprint = false) {
     const s = this.g.soldier;
     if (!this.active) { if (this.right || this.left) this.releaseAll(); return { wx: 0, wz: 0, run: true, jump: false, moving: false }; }
