@@ -114,19 +114,46 @@ try {
       const foe = [...m.players.values()].find((q) => q.team !== me.team && q.role === 'soldier');
       if (!foe.alive) m.spawn(foe);
       foe.bot = null; // hold still
-      foe.pos.x = me.pos.x + 8; foe.pos.z = me.pos.z; foe.pos.y = m.terrain.heightAt(foe.pos.x, foe.pos.z) + 0.2;
-      foe.hp = foe.maxHp = 5000; foe.spawnedAt = -99;
+      // Keep the target in range with a clear line of sight, alive and tanky (bots/knockback can move it).
+      // The ring search matters: a fixed offset can land behind a rock, outpost wall or ridge (no line of
+      // sight, so the auto-attack never fires), which is what made this scenario flaky.
+      const pin = () => {
+        if (!foe.alive) m.spawn(foe);
+        const eye = [me.pos.x, me.pos.y + 1.5, me.pos.z];
+        let best = null;
+        for (const r of [8, 6, 10, 5, 12]) for (let k = 0; k < 16 && !best; k++) {
+          const a = (k / 16) * Math.PI * 2, x = me.pos.x + Math.cos(a) * r, z = me.pos.z + Math.sin(a) * r, y = m.terrain.heightAt(x, z) + 0.2;
+          if (Math.abs(y - me.pos.y) < 2 && m.los(eye, [x, y + 1, z], me.id)) best = { x, y, z };
+        }
+        if (best) { foe.pos.x = best.x; foe.pos.y = best.y; foe.pos.z = best.z; }
+        foe.hp = Math.max(foe.hp, 4000); foe.maxHp = 5000; foe.spawnedAt = -99;
+        return !!best;
+      };
+      let sawLos = pin();
+      let hurt = 0, lastHp = foe.hp;
       const before = g.scene.children.length;
+      let peak = 0;
       g.net.send({ t: 'target', id: `p${foe.id}` });
       g.net.send({ t: 'attack', on: true });
-      for (let i = 0; i < 40; i++) m.tick(0.05);
-      await new Promise((r) => setTimeout(r, 400)); // the solo transport delivers between frames
+      // Wait on real conditions (a hit event delivered and an effect drawn), not a fixed sleep. The solo
+      // transport delivers between frames, so tick in small steps and yield; effects expire quickly, so
+      // sample the scene-child peak rather than the final count.
+      const t0 = performance.now();
+      let ticks = 0;
+      while ((!(seen.hit > 0 && seen.drawn > 0 && peak > 0)) && performance.now() - t0 < 15000) {
+        hurt += Math.max(0, lastHp - foe.hp); sawLos = pin() || sawLos; lastHp = foe.hp;
+        for (let i = 0; i < 5; i++) { m.tick(0.05); ticks++; }
+        await new Promise((r) => setTimeout(r, 50));
+        peak = Math.max(peak, g.scene.children.length - before);
+      }
+      hurt += Math.max(0, lastHp - foe.hp);
       g.targeting.update(0.1); g.targeting.updateFrame(g.targeting.describe(g.target), g.posOf(g.target));
-      return { ...seen, target: g.target, attacking: g.attackOn, line: document.querySelector('.tg-frame')?.innerText.replace(/\s+/g, ' '), added: g.scene.children.length - before, foeHurt: foe.maxHp - foe.hp };
+      return { ...seen, ticks, ms: Math.round(performance.now() - t0), target: g.target, attacking: g.attackOn, line: document.querySelector('.tg-frame')?.innerText.replace(/\s+/g, ' '), added: peak, foeHurt: hurt, losSpot: sawLos, foeDist: Math.hypot(foe.pos.x - me.pos.x, foe.pos.z - me.pos.z) };
     });
     console.log('    combat:', JSON.stringify(res));
-    if (!(res.hit > 0)) throw new Error('no hit events reached the client');
-    if (!(res.drawn > 0 && res.added > 0)) throw new Error('attacks drew no effects');
+    if (!res.losSpot) throw new Error(`no spot with line of sight within range of the soldier at ${JSON.stringify(res)}`);
+    if (!(res.hit > 0)) throw new Error(`no hit events reached the client within the timeout: ${JSON.stringify(res)}`);
+    if (!(res.drawn > 0 && res.added > 0)) throw new Error(`attacks drew no effects (drawn/added): ${JSON.stringify(res)}`);
     if (!res.target || !res.attacking) throw new Error(`target/attack state did not reach the client: ${JSON.stringify(res)}`);
     if (!(res.foeHurt > 0)) throw new Error('the auto-attack did no damage');
     // Real input: wheel zoom, hold right mouse + D strafes without turning, A turns in place, Esc clears the target.
