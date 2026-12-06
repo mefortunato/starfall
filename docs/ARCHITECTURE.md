@@ -47,6 +47,10 @@ client/
   src/effects.js, sfx.js, viewmodel.js  Tracers/explosions, synthesized audio, first-person guns
   src/systems/          Client halves of match systems; index.js lists them
   src/world.js, sky.js, character.js, humanmodel.js, cities/  Terrain chunks, sky, characters, asset kit
+  src/structures.js, structure-trim.js, structure-trim-data.js  Faction structure kits (V.2e-a); applyTrim(material, style) patches hull materials with panel seams, wear, base dirt and edge highlights (no textures); cities/kit.js Builder has chamfer() and a trimEdge attribute
+  src/props.js, props-data.js, flora.js, flora-data.js, well-model.js, base-pad.js  Prop kits (V.2e-b): shared geometry/materials, seeded instanced flora and rocks, the well (structures.js re-exports buildWell), the paved stronghold pad (one transparent mesh over the flats)
+  src/quality.js, render-budget.js, actor-lod.js, look-data.js, trees.js, ponds.js, terrain-material.js  Quality PRESETS (every visual cost is a field: trimDetail, kitDetail, floraRadius, floraDensity, floraCommanderRadius, pondReeds, tree*, pond*), render budget and LOD, grassland look data, instanced trees, ponds, terrain blend shader
+  shared map.outposts   Abandoned outposts (V.2d): seeded ruin sites with colliders; drawn by client/src/systems/outposts-view.js
 tests/                  node --test unit tests for shared code
 tools/sim.mjs           Headless AI-vs-AI match
 tools/smoke.mjs         Headless-browser smoke test
