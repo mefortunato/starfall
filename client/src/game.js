@@ -15,6 +15,7 @@ import { World } from './world.js';
 import { createSky, HORIZON, SUN_DIR } from './sky.js';
 import { LOOK } from './look-data.js';
 import { Character } from './character.js';
+import { SnapshotBuffer } from './interp.js';
 import { StructureView, buildWell } from './structures.js';
 import { Effects } from './effects.js';
 import { Soldier } from './fps.js';
@@ -33,7 +34,6 @@ import { PerksPanel } from './pperks-panel.js';
 import { mountKeybindScreen } from './keybinds.js';
 import './combat-ui.css';
 
-const INTERP_DELAY = 110; // ms: other soldiers are drawn slightly in the past, between two snapshots
 
 export class Game {
   constructor({ renderer, net, welcome, name, onMenu, onAgain }) {
@@ -49,6 +49,7 @@ export class Game {
     this.seed = welcome.seed;
     this.map = generateMap(welcome.seed);
     this.terrain = mapTerrain(this.map);
+    this.groundAt = (x, z) => this.terrain.heightAt(x, z); // for the characters' feet
     this.colliders = new Colliders();
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog(HORIZON, LOOK.fog.soldier.near, LOOK.fog.soldier.far);
@@ -208,7 +209,7 @@ export class Game {
     const [x, y, z] = p.pos || [0, 0, 0];
     character.group.position.set(x, y, z);
     const body = {
-      character, alive: !!p.alive, pos: new THREE.Vector3(x, y, z), buf: [], weapon: null, gun: null,
+      character, alive: !!p.alive, pos: new THREE.Vector3(x, y, z), snap: new SnapshotBuffer(), weapon: null, gun: null,
       dying: 0, team: p.team,
     };
     this.bodies.set(p.id, body);
@@ -359,13 +360,12 @@ export class Game {
       if (!b) continue;
       if (!b.alive) {
         // Back in the game: jump straight there instead of sliding from the last spot.
-        b.alive = true; b.dying = 0; b.buf.length = 0;
+        b.alive = true; b.dying = 0; b.snap.clear(); b.character.relocate();
         b.character.group.visible = true;
         b.character.group.rotation.x = 0;
       }
       b.hp = hp2;
-      b.buf.push({ t: now, x, y, z, r, a, pi });
-      while (b.buf.length > 2 && b.buf[1].t < now - 1000) b.buf.shift();
+      b.snap.push(now, { x, y, z, r, a, pi });
       const weapon = WEAPON_IDS[w];
       if (weapon) this.setGun(b, weapon);
     }
@@ -396,7 +396,7 @@ export class Game {
     }
     const b = this.bodies.get(msg.id);
     if (!b) return;
-    b.alive = true; b.dying = 0; b.buf.length = 0;
+    b.alive = true; b.dying = 0; b.snap.clear(); b.character.relocate();
     b.pos.fromArray(msg.pos);
     b.character.group.position.fromArray(msg.pos);
     b.character.group.rotation.set(0, msg.yaw + Math.PI, 0);
@@ -614,7 +614,6 @@ export class Game {
   }
 
   updateBodies(dt, now) {
-    const renderT = now - INTERP_DELAY;
     for (const b of this.bodies.values()) {
       const g = b.character.group;
       if (!b.alive) {
@@ -625,31 +624,25 @@ export class Game {
         }
         continue;
       }
-      const buf = b.buf;
-      if (!buf.length) continue;
-      let a = buf[0], c = buf[buf.length - 1];
-      for (let i = 0; i < buf.length - 1; i++) {
-        if (buf[i].t <= renderT && buf[i + 1].t >= renderT) { a = buf[i]; c = buf[i + 1]; break; }
-      }
-      const span = c.t - a.t;
-      const k = span > 0 ? Math.min(1, Math.max(0, (renderT - a.t) / span)) : 1;
-      b.pos.set(a.x + (c.x - a.x) * k, a.y + (c.y - a.y) * k, a.z + (c.z - a.z) * k);
+      const s = b.snap.sample(now); // drawn slightly in the past, between snapshots (interp.js)
+      if (!s) continue;
+      b.pos.set(s.x, s.y, s.z);
       g.position.copy(b.pos);
-      const yaw = a.r + Math.atan2(Math.sin(c.r - a.r), Math.cos(c.r - a.r)) * k;
-      g.rotation.set(0, yaw + Math.PI, 0);
-      const speed = span > 0 ? Math.hypot(c.x - a.x, c.z - a.z) / (span / 1000) : 0;
-      b.character.animate(dt, speed, c.a === ANIM.AIR);
+      g.rotation.set(0, s.r + Math.PI, 0);
+      b.character.animate(dt, 0, s.a === ANIM.AIR, { real: true, groundAt: this.groundAt });
       if (b.gun) swingGun(b, dt);
     }
   }
 
   updateMyBody(dt) {
     const s = this.soldier, c = this.myBody;
-    c.group.visible = this.mode === 'soldier' && s.rig.thirdPerson && s.rig.actual > 1.1;
-    if (!c.group.visible) return;
+    const show = this.mode === 'soldier' && s.rig.thirdPerson && s.rig.actual > 1.1;
+    if (show && !c.group.visible) c.relocate();
+    c.group.visible = show;
+    if (!show) return;
     c.group.position.copy(s.pos);
     c.group.rotation.y = s.yaw + Math.PI;
-    c.animate(dt, s.speed, !s.onGround);
+    c.animate(dt, s.speed, !s.onGround, { real: true, vy: s.vel.y, groundAt: this.groundAt });
   }
 
   /** While dead: circle over where you fell, then over your stronghold. */

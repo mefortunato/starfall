@@ -23,6 +23,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { getRace } from '../../shared/races.js';
 import { HumanModel, loadRaceModel } from './humanmodel.js';
 import { getQuality } from './quality.js';
+import { Locomotion } from './locomotion.js';
 
 // ------------------------------------------------------------------ Materials
 
@@ -646,17 +647,6 @@ function makeLabel(text, color) {
   return sprite;
 }
 
-// ------------------------------------------------------------------ Skeleton gaits
-// Gait profiles for the realistic GLB models (see humanmodel.js). Angles in radians; all joint
-// rest angles on the real skeleton are zero, so these are offsets from a neutral stance.
-const HUMAN_GAITS = {
-  terran: { stride: 0.55, cadence: 3, cadenceScale: 0.75, knee: 1.0, armSwing: 0.8, elbowRest: 0.1, elbowRun: 0.9, bob: 0.05, sway: 0, leanRest: 0, runLean: 0.2 },
-  graven: { stride: 0.42, cadence: 2.4, cadenceScale: 0.6, knee: 0.75, armSwing: 0.9, elbowRest: 0.3, elbowRun: 0.5, bob: 0.07, sway: 0.05, leanRest: 0.12, runLean: 0.2 },
-  lumen: { stride: 0.38, cadence: 2.6, cadenceScale: 0.55, knee: 0.7, armSwing: 0.35, elbowRest: 0.2, elbowRun: 0.4, bob: 0.03, sway: 0, leanRest: -0.02, runLean: 0.15 },
-  kestrel: { stride: 0.7, cadence: 3.5, cadenceScale: 0.85, knee: 1.15, armSwing: 1.0, elbowRest: 0.2, elbowRun: 1.2, bob: 0.06, sway: 0, leanRest: 0.04, runLean: 0.35 },
-};
-const AIR = { hip: [-0.6, 0.3], knee: [0.9, 0.5], shoulder: -0.5, elbow: 0.6 };
-
 // ------------------------------------------------------------------ Character
 
 export class Character {
@@ -690,6 +680,8 @@ export class Character {
     }
     this.phase = 0;
     this.time = 0;
+    this.loco = new Locomotion(this.rigDims(), this.race.id);
+    this.treadX = 0; this.treadZ = 0;
 
     // Swap in the realistic model as soon as it has loaded; the built-in one is the placeholder
     // (and the fallback if the file is missing).
@@ -703,12 +695,7 @@ export class Character {
   useModel(gltf) {
     this.model = new HumanModel(gltf);
     if (this.lodTier) this.model.setLod(this.lodTier, getQuality().charLodRes);
-    this.hgait = HUMAN_GAITS[this.race.id];
-    this.pose = {
-      legs: [{ hip: 0, knee: 0, ankle: 0 }, { hip: 0, knee: 0, ankle: 0 }],
-      arms: [{ shoulder: 0, elbow: 0 }, { shoulder: 0, elbow: 0 }],
-      lean: this.hgait.leanRest, sway: 0, headPitch: 0,
-    };
+    if (this.model.dims) this.loco = new Locomotion(this.model.dims, this.race.id);
     this.group.remove(this.root);
     this.disposeProcedural();
     this.hbody = group(this.group);
@@ -723,113 +710,64 @@ export class Character {
     this.model?.setLod(tier, getQuality().charLodRes);
   }
 
-  /** Drive the realistic model's skeleton. Same gait logic as the built-in rig. */
-  animateModel(dt, speed, airborne) {
-    const g = this.hgait, p = this.pose;
-    const k = 1 - Math.exp(-dt * 12);
-    const ease = (o, key, v) => { o[key] += (v - o[key]) * k; };
-    const moving = !airborne && speed > 0.5;
-    const moveF = moving ? Math.min(speed / 8, 1.6) : 0;
-    let s = 0, c = 0, amp = 0;
-    if (moving) {
-      this.phase += dt * (g.cadence + speed * g.cadenceScale);
-      s = Math.sin(this.phase);
-      c = Math.cos(this.phase);
-      amp = Math.min(moveF, 1.3) * g.stride;
-    }
-    for (let side = 0; side < 2; side++) {
-      const sign = side === 0 ? 1 : -1;
-      let hip = 0, knee = 0.04, shoulder = Math.sin(this.time * 1.3 + side) * 0.025, elbow = -g.elbowRest;
-      if (airborne) {
-        hip = AIR.hip[side]; knee = AIR.knee[side];
-        shoulder = AIR.shoulder; elbow = -AIR.elbow;
-      } else if (moving) {
-        hip = sign * s * amp;
-        knee = 0.08 + g.knee * Math.min(moveF, 1.2) * Math.max(0, -sign * c);
-        shoulder = -sign * s * amp * g.armSwing;
-        elbow = -(g.elbowRest + g.elbowRun * Math.min(moveF, 1) * (0.7 + 0.3 * Math.max(0, sign * s)));
-      }
-      const L = p.legs[side], A = p.arms[side];
-      ease(L, 'hip', hip);
-      ease(L, 'knee', knee);
-      ease(L, 'ankle', -(hip + knee) * (airborne ? 0.3 : 0.85));
-      ease(A, 'shoulder', shoulder);
-      ease(A, 'elbow', elbow);
-    }
-    ease(p, 'lean', g.leanRest + g.runLean * Math.min(speed / 16, 1) * (airborne ? 0.5 : 1));
-    ease(p, 'sway', moving ? s * g.sway : 0);
-    p.headPitch = 0;
-    let y = moving ? Math.abs(c) * g.bob * Math.min(moveF, 1.5) - g.bob * 0.5 * Math.min(moveF, 1) : Math.sin(this.time * 2) * 0.006;
-    this.hbody.position.y += (y - this.hbody.position.y) * k;
-    this.model.apply(p);
+  /** Leg measurements of the built-in rig, in metres (the joints sit in root space, which is scaled). */
+  rigDims() {
+    const rig = this.rig, k = rig.scale, leg = rig.legs[0];
+    const thigh = -leg[1].position.y, shin = -(leg[2]?.position.y ?? 0.4);
+    const a1 = leg[0].userData.rest, a2 = a1 + leg[1].userData.rest;
+    const hipH = rig.hips.position.y + this.gait.hover;
+    const ankle = Math.max(0.03, rig.hips.position.y - thigh * Math.cos(a1) - shin * Math.cos(a2));
+    return {
+      thigh: thigh * k, shin: shin * k, hipH: hipH * k, ankleH: ankle * k + this.gait.hover * k,
+      hipHalf: Math.abs(rig.legs[0][0].position.x) * k, thighRest: a1, kneeRest: leg[1].userData.rest,
+    };
   }
 
+  /**
+   * One frame of locomotion (locomotion.js): the legs reach for pinned feet, so they follow the ground, and the pose is
+   * applied to whichever skeleton is in use. motion: { real: true, vy?, groundAt? } when group.position / rotation.y
+   * are the real world position and aim (the game); without it the character walks on the spot at `speed`.
+   */
+  locomote(dt, speed, airborne, motion) {
+    const g = this.group;
+    let x = g.position.x, y = g.position.y, z = g.position.z;
+    if (!motion?.real) {
+      this.treadX += Math.sin(g.rotation.y) * speed * dt; this.treadZ += Math.cos(g.rotation.y) * speed * dt;
+      x = this.treadX; z = this.treadZ; y = 0;
+    }
+    return this.loco.update(dt, { x, y, z, aim: g.rotation.y, airborne, vy: motion?.vy, groundAt: motion?.groundAt });
+  }
+
+  /** Forget where the feet were planted (after being hidden or warped): they plant afresh under the body. */
+  relocate() { this.loco.inited = false; }
+
   /** speed: horizontal speed in units/s; airborne: true while jumping/falling. */
-  animate(dt, speed, airborne) {
+  animate(dt, speed, airborne, motion = null) {
+    this.time += dt;
+    const p = this.locomote(dt, speed, airborne, motion);
     if (this.model) {
-      this.time += dt;
-      this.animateModel(dt, speed, airborne);
+      this.hbody.position.y = p.pelvisY;
+      this.model.apply(p);
       return;
     }
-    const g = this.gait, rig = this.rig;
-    this.time += dt;
-    const k = 1 - Math.exp(-dt * 12);
-    const ease = (o, v) => { o.rotation.x += (v - o.rotation.x) * k; };
-
-    const moving = !airborne && speed > 0.5;
-    const moveF = moving ? Math.min(speed / 8, 1.6) : 0;
-    let s = 0, c = 0, amp = 0;
-    if (moving) {
-      this.phase += dt * (g.cadence + speed * g.cadenceScale);
-      s = Math.sin(this.phase);
-      c = Math.cos(this.phase);
-      amp = Math.min(moveF, 1.3) * g.stride;
-    }
-
+    const g = this.gait, rig = this.rig, k = 1 / rig.scale;
+    const set = (j, v) => { j.rotation.x = j.userData.rest + v; };
+    rig.hips.rotation.y = p.legYaw;
+    rig.hips.rotation.z = p.pelvisRoll;
+    rig.upper.rotation.y = p.chestYaw;
     for (let side = 0; side < 2; side++) {
-      const sign = side === 0 ? 1 : -1;
-      const leg = rig.legs[side];
-      let hip = 0, knee = 0;
-      if (airborne) {
-        hip = g.airHip[side];
-        knee = g.airKnee[side];
-      } else if (moving) {
-        hip = sign * s * amp + g.runHipBias * Math.min(moveF, 1);
-        knee = g.knee * Math.min(moveF, 1.2) * Math.max(0, -sign * c);
-      }
-      ease(leg[0], leg[0].userData.rest + hip);
-      ease(leg[1], leg[1].userData.rest + knee);
-      for (let i = 2; i < leg.length - 1; i++) ease(leg[i], leg[i].userData.rest);
-      // The last joint (ankle/toes) counter-rotates so feet stay roughly level.
-      const foot = leg[leg.length - 1];
-      ease(foot, foot.userData.rest - (hip + knee) * (airborne ? 0.3 : 0.8));
-
-      const armJ = rig.arms[side];
-      let shoulder = 0, elbow = 0;
-      if (airborne) {
-        shoulder = g.airArm;
-        elbow = -0.3;
-      } else if (moving) {
-        shoulder = -sign * s * amp * g.armSwing;
-        elbow = -g.elbowRun * Math.min(moveF, 1);
-      } else {
-        shoulder = Math.sin(this.time * 1.4 + side) * 0.03;
-      }
-      ease(armJ[0], armJ[0].userData.rest + shoulder);
-      ease(armJ[1], armJ[1].userData.rest + elbow);
+      const leg = rig.legs[side], L = p.legs[side], A = p.arms[side], armJ = rig.arms[side];
+      set(leg[0], L.hip);
+      set(leg[1], L.knee);
+      for (let i = 2; i < leg.length - 1; i++) set(leg[i], 0);
+      set(leg[leg.length - 1], L.ankle);
+      set(armJ[0], A.shoulder);
+      set(armJ[1], -A.elbow);
     }
-
-    let y = g.hover;
-    if (g.hoverBob) y += Math.sin(this.time * 1.7) * g.hoverBob;
-    if (moving) y += Math.abs(c) * g.bob * Math.min(moveF, 1.5);
-    else if (!g.hover) y += Math.sin(this.time * 2) * 0.01;
-    this.body.position.y += (y - this.body.position.y) * k;
-
-    const lean = g.runLean * Math.min(speed / 16, 1) * (airborne ? 0.5 : 1);
-    ease(rig.upper, rig.upper.userData.rest + lean);
-    rig.upper.rotation.z += ((moving ? s * g.sway : 0) - rig.upper.rotation.z) * k;
-
-    rig.update?.({ time: this.time, phase: this.phase, moveF, airborne, speed });
+    this.body.position.y = g.hover + p.pelvisY * k + (g.hoverBob ? Math.sin(this.time * 1.7) * g.hoverBob : 0);
+    set(rig.upper, p.lean);
+    rig.upper.rotation.z = p.sway;
+    rig.update?.({ time: this.time, phase: this.time * 3, moveF: Math.min(speed / 8, 1.6), airborne, speed });
   }
 
   disposeProcedural() {
