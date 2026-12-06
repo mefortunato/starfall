@@ -21,8 +21,8 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >
 > **Next, in order (owner has not re-ordered):**
 > 1. **M.2 race models and movement review** (owner: movement looks very unnatural; diagnosis first, Opus, then fixes).
-> 2. **Hotbar per profession + free starter melee + smart default loadout** (owner notes under the follow-ups; one
->    package, touches `actionbar.js` and the loadout flow).
+> 2. **Hotbar per profession + free starter melee + smart default loadout + permanent combat toggle buttons/keys** (owner
+>    notes under the follow-ups; one package, touches `actionbar.js`, `keybinds.js` and the loadout flow).
 > 3. **N.8 race x profession synergies** (DESIGN 17.8, owner decisions recorded, build N.8a/b/c), then **N.9 Recall Beacon** (DESIGN 17.9).
 > 4. Rest of the visual upgrade: UI polish (HUD, menus, mobile), audio (synthesized WebAudio, no paid generation), QA and
 >    re-score (last scored avg 1.65 at step 2c; bar 2.3; `artifacts/game-progress.md`, `artifacts/art-direction.md`,
@@ -63,6 +63,17 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >   turn is the client's look direction as today (the server already trusts the reported yaw), so no protocol change.
 >   Needs an option so players who dislike it can switch it off, and a test of the pure turn step
 >   (`tests/face-assist.test.js`). Do it after M.2 (same camera and rig files) or fold it into M.2 step 2.
+> - **Permanent combat toggle buttons and key bindings (owner note 2026-12-06, do in the hotbar package):** Persistent
+>   auto-attack, Auto-target closest and Auto-attack (the Q action) become three separate, always-visible HUD buttons
+>   beside the action bar, not hotbar actions: they take no slot, cannot be removed or reordered away, show their on/off
+>   state (and cooldown-free active glow), and work by click, touch and key. Add remappable key bindings in
+>   `client/src/keybinds.js` for Persistent auto-attack and Auto-target closest (defaults chosen next to Q, no clash with
+>   existing keys; Q stays the auto-attack toggle), shown in the Keys panel and the README, so they can be flipped
+>   quickly mid-fight. Remove `basic.persist` and `basic.autotarget` from the action book/default layouts (migrate saved
+>   layouts: drop them without disturbing other slots), keep the options in the settings panel in sync, and have the
+>   buttons read and write `game.autoAttack` (`systems/auto-attack.js`) so state stays one source. Mobile: the same three
+>   buttons, sized for touch. Test: layout migration keeps the player's other slots and positions; key toggles flip the
+>   state; the buttons exist at every quality preset.
 > - Resurrection almost never happens (respawn wait 8 s vs a 5 s cast): retune.
 > - A lone melee Aegis can down a stronghold in about 40 s: cap melee damage to structures.
 > - Race mix: Kestrel speed does not help in a stand-up fight, so Graven wins race duels; Arc Blade 0% vs cover in
