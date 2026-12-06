@@ -8,7 +8,7 @@ visual setting is a field of the quality presets** (`client/src/quality.js` `PRE
 ## One-line identity (revised 2026-12-05: owner pivot from dusk desert to grassland)
 
 K-7 is a sunlit temperate world of rolling grassy plains and hills, scattered trees and still ponds, with the ruins of
-abandoned outposts to fight around. Two clean, built-up factions fight over it while a pink-violet native ecology (the
+abandoned outposts to fight around. Two clean, built-up factions fight over it while a native ecology (owner note 2026-12-06: the Vey move from pink-violet to GREEN, see DESIGN §17.6) (the
 Vey) pushes back. Read: **cool tidy order vs warm scavenged grit, in an open green landscape, with a hostile
 bioluminescent third party.** Inspired by the feel of open-field MMO and team-RTS/FPS maps; original names, forms and
 art only. The old dusk-desert palette is dropped.
@@ -23,7 +23,7 @@ art only. The old dusk-desert palette is dropped.
 
 Rules: team colour appears on emissive trim, decals and banners only; large surfaces stay desaturated so the accent reads
 at a glance. Greens stay muted (saturation <= 0.5) so gold, ember and magenta pop against them. Cyan is Aurex's energy
-colour and is not used for neutral crystals; magenta belongs to the Vey. Never put gold and ember on the same object.
+colour and is not used for neutral crystals; magenta used to belong to the Vey; after the green pivot (DESIGN §17.6, ROADMAP V.3) the Vey get dark saturated greens with pale bone and warm accents, and magenta is free again. Never put gold and ember on the same object.
 
 ## Lighting mood
 

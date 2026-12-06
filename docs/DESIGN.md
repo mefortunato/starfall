@@ -699,3 +699,38 @@ the references); every profession, name, ability and number here is original and
   siege.
 - Bots return to the stronghold to heal and re-equip when low or after looting.
 
+### 17.5 Brood camps (owner note, 2026-12-06)
+
+The equivalent of a "camp" of small mobs around one stronger boss mob, inspired by MMO world camps but with our own
+names and rules. Nests (§9, the existing nest loot) stay as they are; camps are a second, mobile-feeling source of loot
+placed out in the open land.
+
+- **Layout:** a camp is 4 to 8 small Vey (skitter and spitter types, a few carapaces in late camps) standing in a ring
+  around one **camp boss** (a Broodmother-class alien, or a named variant, stronger than a normal alien, much weaker
+  than the Hive Tyrant). Sites come from the seed (`mulberry32`), mirrored fairly, away from the bases and nests,
+  using open ground or outpost surrounds (V.2d) so camps and abandoned outposts reinforce each other.
+- **Aggro:** small mobs aggro individually (pulling one or two at a time is possible and is the point); the boss only
+  aggroes when hurt or when half the ring is dead, or if someone walks within its leash. Mobs leash back and
+  re-form after a while; a cleared camp respawns after a long, data-driven delay.
+- **Loot (the camp is an item source):**
+  - Small mobs drop **cheap items**: mostly Tier 1, rarely Tier 2, at a modest drop chance per kill.
+  - The **camp boss** has a **chance** (data-driven, not guaranteed) at a **higher-tier item** (Tier 3, rarely Tier 4),
+    plus a better-than-mob Tier 1-2 drop. Camp tier and size scale a little with the match threat level (§9).
+  - Items use the existing inventory loot rules (crates via `match.inventory.spawnCrate`, seeded rolls with
+    `rollItem`, so results are deterministic per match).
+- **Bots and the AI commander:** bots treat camps as a hunting target (alongside nests and outposts): small parties pull
+  mobs one at a time, avoid the boss when under-levelled, and pick up the crates. The AI commander may send a party.
+  An AI-only `npm run sim` must show camp kills and drops.
+- **Implementation sketch:** `shared/game/camps-data.js` (sizes, mob mix, loot tables, aggro and leash numbers, respawn
+  delay), `shared/game/systems/camps.js` (placement from the map seed, spawn through the aliens system, link mob kills
+  to loot), a client half for markers on the minimap, and tests in `tests/camps.test.js`.
+
+### 17.6 Vey colour: green, not purple (owner note, 2026-12-06)
+
+The native aliens (the Vey) change from purple and magenta to **green**. Chitin, hide and plate move to a deep to mid
+green range (bio-luminous accents stay). Because the world is already grassland, the Vey must still read against it:
+use darker, more saturated and more blue-leaning greens for bodies with pale bone spikes and **warm accents** (the
+existing amber/orange eyes and acid-lime glow stay; core and nest glow move away from magenta), so a Vey is never lost
+against the grass. Check legibility on the minimap, nameplates and at distance (the LOD impostor `pip` colour too).
+Nests, mounds and the lair follow the same palette change. This is a look change only; no stat or rules change.
+
