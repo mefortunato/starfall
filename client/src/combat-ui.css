@@ -32,6 +32,22 @@
 .tg-pbar i { display: block; height: 100%; }
 .tg-plate[hidden] { display: none; }
 
+/* ---- target marks (DESIGN §16.8): the aim's white corner brackets, the fighting target's "Engaged" chip (its ring is 3D) */
+.tg-brackets { position: absolute; left: 0; top: 0; will-change: transform; --c: #fff; }
+.tg-brackets[hidden], .tg-chip[hidden], .tg-fight[hidden] { display: none; }
+.tg-brackets i { position: absolute; width: 9px; height: 9px; border: 0 solid var(--c); filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 2px #000); }
+.tg-brackets i.tl { left: 0; top: 0; border-left-width: 2px; border-top-width: 2px; }
+.tg-brackets i.tr { right: 0; top: 0; border-right-width: 2px; border-top-width: 2px; }
+.tg-brackets i.bl { left: 0; bottom: 0; border-left-width: 2px; border-bottom-width: 2px; }
+.tg-brackets i.br { right: 0; bottom: 0; border-right-width: 2px; border-bottom-width: 2px; }
+.tg-chip { position: absolute; left: 0; top: 0; padding: 0 5px; font-size: 9px; font-weight: bold; line-height: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: #fff; background: #c8231bd9; border: 1px solid #ff8a80; border-radius: 3px; white-space: nowrap; will-change: transform; }
+.tg-fight { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding: 2px 6px; font-size: 11px; background: #c8231b33; border: 1px solid #ff5a4a99; border-radius: 3px; }
+.tg-fight em { font-style: normal; font-size: 9px; font-weight: bold; letter-spacing: 0.06em; text-transform: uppercase; color: #ff8a80; }
+.tg-fight b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: normal; }
+.tg-fight-bar { width: 50px; height: 5px; background: #00000099; border: 1px solid #000; }
+.tg-fight-bar i { display: block; height: 100%; background: #ff5a4a; }
+.tg-fight.far { opacity: 0.6; }
+
 /* ---- action bar */
 .ab-root { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
 .ab-root[hidden] { display: none; }
@@ -80,6 +96,10 @@
 #hud .ab-toggles .ab-toggle kbd { position: absolute; left: 3px; top: 1px; font: inherit; font-size: 9px; font-weight: bold; color: #38f2ff; text-shadow: 0 1px 2px #000; pointer-events: none; }
 #hud .ab-toggles .ab-toggle.on { color: #fff; border-color: #ffd24a; background: #3a2e0ee6; box-shadow: 0 0 8px #ffd24a88, inset 0 0 8px #ffd24a33; }
 #hud .ab-toggles .ab-toggle.on em { color: #ffd24a; opacity: 1; }
+#hud .ab-toggles .ab-toggle[data-toggle="combat"] { width: 78px; }
+#hud .ab-toggles .ab-toggle[data-toggle="combat"] em { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: 0; }
+#hud .ab-toggles .ab-toggle[data-toggle="combat"].on { border-color: #ff5a4a; background: #3a0e0ee6; box-shadow: 0 0 8px #ff5a4a88, inset 0 0 8px #ff5a4a33; }
+#hud .ab-toggles .ab-toggle[data-toggle="combat"].on em { color: #ffb0a8; }
 
 .ab-tip { position: fixed; z-index: 40; pointer-events: none; max-width: 240px; padding: 7px 10px; background: #0d0820f2; border: 1px solid #38f2ff66; font-size: 12px; line-height: 1.35; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 4px 18px #000a; }
 .ab-tip[hidden] { display: none; }

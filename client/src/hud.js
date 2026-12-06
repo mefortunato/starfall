@@ -174,7 +174,7 @@ export class Hud {
     if (mode !== 'commander') this.root.classList.remove('show-mods');
     $('help').textContent = mode === 'commander'
       ? 'WASD/edges pan · Q/E turn · wheel zoom · 1-9 build · R rotate · Shift+click keep building · right-click order · Z/X powers · C clear order · Space home · Tab scores'
-      : 'RMB look · LMB orbit · wheel zoom · WASD/ZC move · Tab/click target · Q attack · 1-9 R F V B G actions · E use · I gear · K perks · N actions · M/O map · F10 keys';
+      : 'RMB look · LMB orbit · wheel zoom · WASD/ZC move · Tab/click aim · Q combat · U chain · 1-9 R F V B G actions · E use · I gear · K perks · N actions · M/O map · F10 keys';
     this.topbar();
     this.vitals();
     if (mode === 'commander') this.commandBar();

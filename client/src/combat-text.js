@@ -52,7 +52,7 @@ export class CombatText {
   onHit(msg) {
     const g = this.g, me = `p${g.myId}`;
     const mineOut = msg.a === me, mineIn = msg.v === me;
-    const onMyTarget = msg.v === g.target && !mineOut;
+    const onMyTarget = (msg.v === g.target || msg.v === g.engaged) && !mineOut;
     this.line(msg, mineOut, mineIn);
     this.drawEffect(msg);
     if (!mineOut && !mineIn && !onMyTarget) return;
@@ -88,7 +88,7 @@ export class CombatText {
 
   line(msg, mineOut, mineIn) {
     const g = this.g;
-    if (!mineOut && !mineIn && msg.v !== g.target) return;
+    if (!mineOut && !mineIn && msg.v !== g.target && msg.v !== g.engaged) return;
     const who = this.nameOf(msg.a), to = this.nameOf(msg.v), w = this.weaponName(msg.w);
     const act = mineOut ? '' : 's';
     const verb = msg.heal ? `heal${act}` : msg.r === 0 ? `miss${mineOut ? '' : 'es'}` : `hit${act}`;

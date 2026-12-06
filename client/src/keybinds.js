@@ -7,7 +7,7 @@
 // read as "is this key down"; the others fire once when their combo is pressed.
 
 import { SLOT_NAMES } from './controls-data.js';
-import { AUTO_OPTIONS } from './systems/auto-attack.js';
+import { CHAIN_OPTION } from './systems/auto-attack.js';
 import { PRIMARIES } from '../../shared/game/data.js';
 
 const pair = (a, b = null) => [a, b];
@@ -35,11 +35,10 @@ export const COMMANDS = [
   { id: 'squad4', label: 'Target teammate 4', group: 'Targeting', def: pair('F5') },
   { id: 'squad5', label: 'Target teammate 5', group: 'Targeting', def: pair('F6') },
   { id: 'clearTarget', label: 'Clear target', group: 'Targeting', def: pair('Escape', 'Backspace') },
-  { id: 'attack', label: 'Auto-attack on / off', group: 'Combat', def: pair('KeyQ') },
-  // H.1: the three combat toggles are permanent HUD buttons. Defaults are free letter keys (never numpad, Home/End/Page
-  // keys or function keys; T, P, Backquote and the slot keys are taken elsewhere).
-  { id: 'persistAttack', label: 'Persistent auto-attack on / off', group: 'Combat', def: pair('KeyJ') },
-  { id: 'autoTarget', label: 'Auto-target closest on / off', group: 'Combat', def: pair('KeyU') },
+  // DESIGN §16.8: Q is the only combat key; Combat and Chain are permanent HUD buttons. Defaults are free letter keys (never
+  // numpad, Home/End/Page keys or function keys; T, P, Backquote and the slot keys are taken elsewhere).
+  { id: 'attack', label: 'Combat: engage the aim (or the closest enemy), switch to the aim, or leave', group: 'Combat', def: pair('KeyQ') },
+  { id: 'chain', label: 'Chain combat on / off', group: 'Combat', def: pair('KeyU') },
   { id: 'interact', label: 'Interact (pick up, open, use)', group: 'Combat', def: pair('KeyE') },
   { id: 'cycleLoot', label: 'Next item in a crate', group: 'Combat', def: pair('KeyX') },
   { id: 'gear', label: 'Gear window', group: 'Windows', def: pair('KeyI') },
@@ -149,6 +148,7 @@ export function loadBindings(player, store = defaultStore()) {
   if (saved && typeof saved === 'object') {
     for (let [cmd, list] of Object.entries(saved)) {
       if (cmd === 'walk' && !saved.sprint) cmd = 'sprint'; // N.7: the old walk key is the sprint key now
+      if (cmd === 'autoTarget' && !saved.chain) cmd = 'chain'; // C.2: auto-target closest became chain combat (persistAttack is gone)
       if (!b[cmd] || !Array.isArray(list)) continue;
       b[cmd] = [0, 1].map((i) => (typeof list[i] === 'string' || list[i] === null ? list[i] ?? null : b[cmd][i]));
       if (LEGACY_DEFAULTS[cmd]) b[cmd] = b[cmd].map((k, i) => (LEGACY_DEFAULTS[cmd].includes(k) ? defaultBindings()[cmd][i] : k));
@@ -170,7 +170,7 @@ export const legacySlotsKey = (player, style) => `starfall.slots.${slug(player)}
 export const slotsKey = hotbarKey;
 const LEGACY_STYLES = ['sidearm', ...PRIMARIES];
 
-/** Actions that became permanent HUD buttons (H.1): never part of a saved bar any more. */
+/** Actions that became permanent HUD buttons or options (H.1, C.2): never part of a saved bar any more. basic.attack stays a valid slot (it does what Q does). */
 export const PERMANENT_ACTIONS = ['basic.persist', 'basic.autotarget'];
 
 /** A well-formed layout from anything: only known slots, string or null values, the permanent buttons dropped (other slots stay as they are). */
@@ -325,18 +325,16 @@ export function mountKeybindScreen(ctl, root) {
       mv.append(label);
       panel.append(mv);
     }
-    if (ctl.g?.autoAttack) { // combat options (saved in the browser, sent to the match as flags)
+    if (ctl.g?.combatOptions) { // the combat option (saved in the browser, sent to the match as an intent flag)
       const opts = h('section', 'cb-options');
       opts.append(h('h3', null, 'Combat options'));
-      for (const o of AUTO_OPTIONS) {
-        const label = h('label', 'cb-opt');
-        const box = h('input');
-        box.type = 'checkbox';
-        box.checked = ctl.g.autoAttack[o.key];
-        box.onchange = () => ctl.g.autoAttack.set(o.key, box.checked);
-        label.append(box, h('b', null, ` ${o.name}`), h('small', null, ` ${o.desc}`));
-        opts.append(label);
-      }
+      const label = h('label', 'cb-opt');
+      const box = h('input');
+      box.type = 'checkbox';
+      box.checked = ctl.g.combatOptions.chain;
+      box.onchange = () => ctl.g.combatOptions.set(box.checked);
+      label.append(box, h('b', null, ` ${CHAIN_OPTION.name}`), h('small', null, ` ${CHAIN_OPTION.desc}`));
+      opts.append(label);
       panel.append(opts);
     }
     const foot = h('footer');

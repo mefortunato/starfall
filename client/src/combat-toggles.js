@@ -1,28 +1,24 @@
-// The three permanent combat toggles (H.1): Auto-attack, Persistent auto-attack and Auto-target closest. They are HUD buttons
-// beside the action bar (actionbar.js), not hotbar actions: they take no slot and cannot be removed. Each reads and writes the
-// one source of truth (game.attackOn / game.targeting for auto-attack, game.autoAttack for the two options), and has a key
-// command in keybinds.js (Q, J, U by default). Pure data and small functions, so they can be tested without a browser.
+// The two permanent combat buttons (DESIGN §16.8, replacing H.1's three): Combat (shows Idle or the fighting target's name;
+// engages, switches or leaves like the Q key) and Chain (chain combat on / off). They are HUD buttons beside the action bar
+// (actionbar.js), not hotbar actions: they take no slot and cannot be removed. Each reads and writes the one source of truth
+// (game.engaged / game.targeting for combat, game.combatOptions for chain), and has a key command in keybinds.js (Q, U by
+// default). Pure data and small functions, so they can be tested without a browser.
 
-import { AUTO_OPTIONS } from './systems/auto-attack.js';
-
-const option = (key) => AUTO_OPTIONS.find((o) => o.key === key);
+import { CHAIN_OPTION } from './systems/auto-attack.js';
 
 export const COMBAT_TOGGLES = [
   {
-    id: 'attack', cmd: 'attack', label: 'Attack', name: 'Auto-attack',
-    desc: 'Start or stop attacking your target with the weapon in hand.',
-    isOn: (g) => !!g.attackOn,
-    flip: (g) => g.targeting.toggleAttack(),
+    id: 'combat', cmd: 'attack', label: 'Combat', name: 'Combat',
+    desc: 'Engage your aim (or, with none, the closest enemy in sight); with another target aimed while fighting, switch to it; otherwise leave combat.',
+    isOn: (g) => !!g.engaged,
+    state: (g) => (g.engaged ? g.targeting?.describe?.(g.engaged)?.name || 'Engaged' : 'Idle'),
+    flip: (g) => g.targeting.engageKey(),
   },
   {
-    id: 'persist', cmd: 'persistAttack', label: 'Persist', name: option('persist').name, desc: option('persist').desc,
-    isOn: (g) => !!g.autoAttack?.persist,
-    flip: (g) => g.autoAttack.toggle('persist'),
-  },
-  {
-    id: 'auto', cmd: 'autoTarget', label: 'Closest', name: option('auto').name, desc: option('auto').desc,
-    isOn: (g) => !!g.autoAttack?.auto,
-    flip: (g) => g.autoAttack.toggle('auto'),
+    id: 'chain', cmd: 'chain', label: 'Chain', name: CHAIN_OPTION.name, desc: CHAIN_OPTION.desc,
+    isOn: (g) => !!g.combatOptions?.chain,
+    state: (g) => (g.combatOptions?.chain ? 'ON' : 'OFF'),
+    flip: (g) => g.combatOptions.toggle(),
   },
 ];
 

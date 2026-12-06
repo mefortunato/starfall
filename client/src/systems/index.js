@@ -25,7 +25,7 @@ import escalation from './escalation.js';
 
 import perks from './perks.js';
 import outposts from './outposts-view.js';
-import autoAttack from './auto-attack.js';
+import chainCombat from './auto-attack.js';
 import services from './services.js';
 import professions from './professions.js';
 import pets from './pets.js';
@@ -33,4 +33,4 @@ import melee from './melee.js';
 import camps from './camps.js';
 import stamina from './stamina.js';
 
-export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks, outposts, autoAttack, services, professions, pets, melee, camps, stamina];
+export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks, outposts, chainCombat, services, professions, pets, melee, camps, stamina];

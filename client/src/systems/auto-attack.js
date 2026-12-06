@@ -1,41 +1,50 @@
-// Client half of the auto-attack modes (DESIGN §17.3, shared/game/auto-attack.js): the two options live in the player's
-// settings (localStorage), are sent to the match as flags (`attack` message: persist, auto) and shown on the action bar
-// and in the key-binding / options screen. The match decides everything; this only keeps and sends the flags.
+// Client half of chain combat (DESIGN §16.8, shared/game/auto-attack.js): the one combat option lives in the player's
+// settings (localStorage), is sent to the match as an intent flag (`combat` message: chain) and shown as the Chain HUD
+// button and in the key-binding / options screen. The match decides everything; this only keeps and sends the flag.
 //
-//   game.autoAttack.persist / .auto      current option values
-//   game.autoAttack.set(key, on), .toggle(key)   change, save and send
+//   game.combatOptions.chain               current value
+//   game.combatOptions.set(on), .toggle()  change, save and send
+//
+// Migration: the old options (persistent auto-attack, auto-target closest; key `starfall.autoAttack`) are gone. Either one
+// on means chain on, until the player saves a choice of their own.
 
-export const AUTO_OPTIONS = [
-  { key: 'persist', action: 'basic.persist', name: 'Persistent auto-attack', desc: 'Auto-attack stays on when you Tab to a new target or the target dies, and resumes on the next target. Q turns it off.' },
-  { key: 'auto', action: 'basic.autotarget', name: 'Auto-target closest', desc: 'With no target, and on Tab, the nearest hostile in range and line of sight is selected: soldiers, then aliens, then structures.' },
-];
+export const CHAIN_OPTION = {
+  key: 'chain', name: 'Chain combat',
+  desc: 'When your fighting target dies or becomes invalid, engage the closest enemy in range and line of sight (soldiers, then aliens, then structures) and stay in combat. Off: combat ends at the kill.',
+};
 
-const STORAGE_KEY = 'starfall.autoAttack';
+const STORAGE_KEY = 'starfall.combat';
+const OLD_KEY = 'starfall.autoAttack';
 const store = () => { try { return globalThis.localStorage || null; } catch { return null; } };
+const read = (st, key) => { try { return JSON.parse(st?.getItem(key) ?? 'null'); } catch { return null; } };
 
-export function loadAutoOptions(st = store()) {
-  let v = null;
-  try { v = JSON.parse(st?.getItem(STORAGE_KEY) ?? 'null'); } catch { /* corrupt: use defaults */ }
-  return { persist: v?.persist === true, auto: v?.auto === true };
+/** The saved options: { chain } (an old save with persist or auto on gives chain on). */
+export function loadCombatOptions(st = store()) {
+  const v = read(st, STORAGE_KEY);
+  if (v && typeof v === 'object' && typeof v.chain === 'boolean') return { chain: v.chain };
+  const old = read(st, OLD_KEY);
+  return { chain: old?.persist === true || old?.auto === true };
 }
 
-export default function autoAttack(game) {
-  const opts = loadAutoOptions();
+export function saveCombatOptions(opts, st = store()) {
+  try { st?.setItem(STORAGE_KEY, JSON.stringify({ chain: !!opts.chain })); } catch { /* private mode */ }
+}
+
+export default function chainCombat(game) {
+  const opts = loadCombatOptions();
   const api = {
-    get persist() { return opts.persist; },
-    get auto() { return opts.auto; },
-    set(key, on) {
-      if (!(key in opts)) return;
-      opts[key] = !!on;
-      try { store()?.setItem(STORAGE_KEY, JSON.stringify(opts)); } catch { /* private mode */ }
-      game.net.send({ t: 'attack', [key]: opts[key] });
-      game.hud?.toast?.(`${AUTO_OPTIONS.find((o) => o.key === key).name}: ${opts[key] ? 'on' : 'off'}`, 'info', 1400);
+    get chain() { return opts.chain; },
+    set(on) {
+      opts.chain = !!on;
+      saveCombatOptions(opts);
+      game.net.send({ t: 'combat', chain: opts.chain ? 1 : 0 });
+      game.hud?.toast?.(`${CHAIN_OPTION.name}: ${opts.chain ? 'on' : 'off'}`, 'info', 1400);
     },
-    toggle(key) { api.set(key, !opts[key]); },
+    toggle() { api.set(!opts.chain); },
   };
-  game.autoAttack = api;
+  game.combatOptions = api;
   return {
-    id: 'autoAttack',
-    onWelcome() { game.net.send({ t: 'attack', persist: opts.persist, auto: opts.auto }); },
+    id: 'chainCombat',
+    onWelcome() { game.net.send({ t: 'combat', chain: opts.chain ? 1 : 0 }); },
   };
 }
