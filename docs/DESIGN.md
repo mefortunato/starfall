@@ -994,3 +994,28 @@ warns on clear mismatches (for example Graven Deadeye, Graven Dronewright, Kestr
 line naming the cost in numbers ("slower than the field: -8% speed, hitbox +0.7 m, easier to hit"). The warning is
 generated from the same table: an entry flagged `mismatch` in `synergies-data.js` carries its `warn` text, and a
 balance test requires every flagged pair to measure clearly below Terran in the sim and every unflagged pair not to.
+
+### 17.9 Recall scroll: a consumable return to the stronghold (owner note, 2026-12-06; proposal, not built)
+
+- **What:** a loadout consumable ("Recall Beacon") chosen in the deploy/loadout window like grenades or the mender, one
+  charge per life, listed with its price. On use (key or action-bar slot, `item.recall`), a 6 s channel starts and then
+  the soldier is moved to their stronghold spawn (a visible ring and a rising column at the start and the end, audible to
+  nearby enemies; the channel is shown as a cast bar). Data in `shared/game/recall-data.js`, a system `systems/recall.js`
+  with a client half; all rules in `shared/`, validated on the server.
+- **Not in combat:** use is refused with a reason while "in combat": the soldier took or dealt damage (to a soldier, alien,
+  camp mob or structure) in the last 8 s, or is stunned. The channel is cancelled by taking any damage, a stun, death,
+  or using another cast; moving does not cancel it. A cancelled channel does not consume the charge. The numbers (delay,
+  combat window, cancel rules) are in the data file.
+- **Price:** fairly expensive in the loadout window so it is not a routine early-game buy: about 180 flux (grenade 40,
+  carbine 60, rail 160, launcher 200 for reference) and it needs the Nano Lab tier, so it appears around the mid-game.
+  Bots and the AI commander budget treat it as a luxury (bots buy it only with spare budget).
+- **One unique exception (owner): a race x profession combination may use it in combat** (read "in combination" as "in
+  combat"; confirm). Proposed: **Lumen Herald** ("Beacon": the recall may be started in combat and is not cancelled by
+  damage below a threshold, but the channel is 9 s instead of 6 s, and it takes the Herald's allies within 10 m with it
+  only if they ask: no). It lives as a flag in the N.8 synergy table (`tricks.recallInCombat`), so it is one more niche
+  synergy shown in numbers in the picker; exactly one entry may carry it (a test enforces it).
+- **Bots:** a bot uses it when hurt and out of combat and its stronghold is far (the existing recall-home behaviour in
+  `bot-roles.js`: `BOT_RECALL`), replacing the long walk; a Lumen Herald bot also uses it in combat when it would die.
+  The AI-only sim prints recalls used, cancelled and refused.
+- **Tests:** `tests/recall.test.js`: refused in combat and when stunned, window expiry, cancel on damage keeps the charge,
+  arrival at the spawn, price and tech gating in the loadout, the single combat-exception rule, bot use.
