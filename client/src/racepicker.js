@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { RACES, RACE_IDS, STATS, STAT_MAX, getRace } from '../../shared/races.js';
 import { Character } from './character.js';
+import { PREVIEW, newPreview, setMode, stepPreview } from './racepicker-data.js';
 
 const PREVIEW_COLOR = '#38f2ff';
 
@@ -15,7 +16,9 @@ export function createRacePicker(container, canvas, initial) {
   cards.className = 'race-cards';
   const details = document.createElement('div');
   details.className = 'race-details';
-  container.append(cards, details);
+  const modeBar = document.createElement('div');
+  modeBar.className = 'preview-modes';
+  container.append(cards, modeBar, details);
 
   const buttons = new Map();
   for (const id of RACE_IDS) {
@@ -30,6 +33,31 @@ export function createRacePicker(container, canvas, initial) {
     cards.append(b);
     buttons.set(id, b);
   }
+
+  // Preview mode buttons: Auto (loop), Idle / Jog / Sprint (hold), Slow (0.25x time).
+  const preview = newPreview();
+  const modeButtons = new Map();
+  function modeButton(id, label, title, onClick) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'preview-mode';
+    b.dataset.mode = id;
+    b.title = title;
+    b.textContent = label;
+    b.addEventListener('click', onClick);
+    modeBar.append(b);
+    modeButtons.set(id, b);
+  }
+  modeButton('auto', 'Auto', 'Cycle idle, jog and sprint', () => setMode(preview, 'auto'));
+  for (const m of PREVIEW.modes) modeButton(m, PREVIEW.labels[m], `Show the ${PREVIEW.labels[m].toLowerCase()} at this race's speed`, () => setMode(preview, m));
+  modeButton('slow', 'Slow', 'Slow motion', () => { preview.slow = !preview.slow; });
+  function syncButtons() {
+    for (const [id, b] of modeButtons) {
+      const on = id === 'slow' ? preview.slow : id === 'auto' ? preview.auto : !preview.auto && preview.mode === id;
+      b.classList.toggle('on', on);
+    }
+  }
+  syncButtons();
 
   function renderDetails() {
     const r = RACES[race];
@@ -69,12 +97,29 @@ export function createRacePicker(container, canvas, initial) {
   const rim = new THREE.DirectionalLight('#38f2ff', 2);
   rim.position.set(-3, 2, -4);
   scene.add(key, rim);
-  const pad = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.3, 1.4, 0.12, 6),
+  // A treadmill belt: the runner stays put and the stripes scroll under it, so the run reads as motion.
+  const belt = new THREE.Mesh(
+    new THREE.BoxGeometry(PREVIEW.beltWidth, 0.12, PREVIEW.beltLength),
     new THREE.MeshStandardMaterial({ color: '#1d1438', emissive: '#38f2ff', emissiveIntensity: 0.08, flatShading: true }),
   );
-  pad.position.y = -0.06;
-  scene.add(pad);
+  belt.position.y = -0.06;
+  scene.add(belt);
+  const stripeCount = Math.round(PREVIEW.beltLength / PREVIEW.stripeGap), stripeSpan = stripeCount * PREVIEW.stripeGap;
+  const stripeGeo = new THREE.BoxGeometry(PREVIEW.beltWidth * 0.92, 0.012, 0.06);
+  const stripes = [];
+  for (let i = 0; i < stripeCount; i++) {
+    const m = new THREE.Mesh(stripeGeo, new THREE.MeshBasicMaterial({ color: '#38f2ff', transparent: true, opacity: 0.4, depthWrite: false }));
+    scene.add(m);
+    stripes.push(m);
+  }
+  function moveStripes() {
+    for (let i = 0; i < stripeCount; i++) {
+      const u = (((i * PREVIEW.stripeGap - preview.ground) % stripeSpan) + stripeSpan) % stripeSpan / stripeSpan; // 0..1 along the belt
+      const m = stripes[i];
+      m.position.set(0, 0.008, (u - 0.5) * stripeSpan);
+      m.material.opacity = 0.45 * Math.sin(Math.PI * u) ** 1.5; // fade at both ends so stripes do not pop
+    }
+  }
   const camera = new THREE.PerspectiveCamera(30, canvas.width / canvas.height, 0.1, 50);
 
   let character = null;
@@ -84,27 +129,29 @@ export function createRacePicker(container, canvas, initial) {
     renderDetails();
     if (character) { scene.remove(character.group); character.dispose(); }
     character = new Character(id, PREVIEW_COLOR, null);
-    character.group.rotation.y = 0.5;
+    character.group.rotation.y = 0;
+    character.relocate();
     scene.add(character.group);
   }
 
-  // Frame the whole model, whatever its size (it changes when the full model finishes loading).
+  // Frame the whole model, whatever its size (it changes when the full model finishes loading). The camera orbits
+  // (the turntable) while idle and settles on a 3/4 side view while running; the runner itself never turns.
   function frameCamera() {
-    const h = character.height;
-    camera.position.set(0, h * 0.62, h * 2.4 + 1.2);
-    camera.lookAt(0, h * 0.48, 0);
+    const h = character.height, d = h * PREVIEW.camDist + 1.0;
+    camera.position.set(Math.sin(preview.azimuth) * d, h * PREVIEW.camHeight, Math.cos(preview.azimuth) * d);
+    camera.lookAt(0, h * PREVIEW.lookHeight, 0);
   }
 
-  let running = true, last = performance.now(), t = 0;
+  let running = true, last = performance.now();
   function frame(now) {
     if (!running) return;
-    const dt = Math.min((now - last) / 1000, 0.1);
+    const raw = Math.min((now - last) / 1000, 0.1);
     last = now;
-    t += dt;
-    character.group.rotation.y += dt * 0.5;
-    // Mostly idle, with a short walk every few seconds to show off the gait.
-    const walking = t % 8 > 5.5;
-    character.animate(dt, walking ? 6 : 0, false);
+    const dt = stepPreview(preview, raw, RACES[race].speed);
+    // The existing character animation, at the race's real jog / sprint speed (it walks on the spot).
+    character.animate(dt, preview.speed, false);
+    moveStripes();
+    syncButtons();
     frameCamera();
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
@@ -115,11 +162,14 @@ export function createRacePicker(container, canvas, initial) {
 
   return {
     get race() { return race; },
+    get preview() { return preview; },
     dispose() {
       running = false;
       if (character) character.dispose();
-      pad.geometry.dispose();
-      pad.material.dispose();
+      belt.geometry.dispose();
+      belt.material.dispose();
+      stripeGeo.dispose();
+      for (const m of stripes) m.material.dispose();
       renderer.dispose();
     },
   };

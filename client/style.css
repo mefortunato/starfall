@@ -40,6 +40,10 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
 .race-card:hover { border-color: #38f2ff; }
 .race-card.on { background: #38f2ff; color: #0d0820; border-color: #38f2ff; }
 .race-card.on span { opacity: 0.8; }
+.preview-modes { display: flex; gap: 6px; }
+.preview-mode { font: inherit; font-size: 11px; flex: 1; padding: 4px 2px; border: 1px solid #38f2ff44; background: #0d0820; color: #d8f6ff; cursor: pointer; }
+.preview-mode:hover { border-color: #38f2ff; }
+.preview-mode.on { background: #38f2ff33; border-color: #38f2ff; color: #fff; }
 .race-blurb { margin: 0 0 6px; font-size: 12px; line-height: 1.5; color: #d8f6ffcc; min-height: 4.5em; }
 .stat { display: grid; grid-template-columns: 80px 1fr 20px; align-items: center; gap: 8px; font-size: 12px; margin: 3px 0; }
 .stat i { height: 6px; background: #ffffff14; position: relative; }
