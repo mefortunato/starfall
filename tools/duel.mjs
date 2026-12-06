@@ -6,7 +6,7 @@
 // (moving targets are harder to hit; ranged weapons must settle), focuses the weakest foe and times its profession and
 // weapon actions (heals when hurt, burst on a low target).
 //
-//   node tools/duel.mjs [--runs 40] [--seed 1] [--quick] [--only ttk|2v1|1v2]
+//   node tools/duel.mjs [--runs 40] [--seed 1] [--quick] [--only ttk|2v1|1v2|1v1opt] [--kits pistol,carbine]  (kits: name filters)
 //
 // Exports runDuel / scenarios for tests/duel-balance.test.js.
 
@@ -26,16 +26,29 @@ import pets from '../shared/game/systems/pets.js';
 import services from '../shared/game/systems/services.js';
 
 // No aliens, loot, escalation or outposts: just soldiers, their actions and professions.
-const DUEL_SYSTEMS = [inventory, abilities, weaponMods, actions, professions, melee, pets, services];
+// A probe counts attack rolls (tries, hits) by attacker and by victim, for the report.
+const probe = (m) => {
+  m.rolls = new Map();
+  const row = (k) => { let r = m.rolls.get(k); if (!r) m.rolls.set(k, r = { out: [0, 0], in: [0, 0] }); return r; };
+  return { id: 'duel-probe', onKill(v) { v.respawnAt = 1e9; }, onAttack(a, id, res, info) { if (info?.heal || !a.arsenal) return; row(a.id).out[0]++; row(id).in[0]++; if (res.r > 0) { row(a.id).out[1]++; row(id).in[1]++; } } };
+};
+const DUEL_SYSTEMS = [inventory, abilities, weaponMods, actions, professions, melee, pets, services, probe];
 const DT = 0.05;
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const hpShare = (q) => q.hp / q.maxHp;
 
-/** Arena layout (m): the sides start `gap` apart along x; two pillars stand between them near side 0. */
+/**
+ * Arena layout (m): the sides start `gap` apart along x. Each side has the same features in front of it (mirrored):
+ * two tall pillars (they break line of sight) and a knee-high barricade (partial cover: COMBAT.coverDef). dx is
+ * towards the other side.
+ */
 export const ARENA = {
   gap: 42,
   spread: 4,                   // m between soldiers of one side
-  pillars: [{ dx: 9, dz: -6, hx: 1.4, hz: 1.4, h: 4.5 }, { dx: 9, dz: 6, hx: 1.4, hz: 1.4, h: 4.5 }],
+  features: process.env.DUEL_FEATURES ? JSON.parse(process.env.DUEL_FEATURES) : [
+    { dx: 9, dz: -6, hx: 1.4, hz: 1.4, h: 4.5 }, { dx: 9, dz: 6, hx: 1.4, hz: 1.4, h: 4.5 }, // pillars
+    { dx: 2.5, dz: 0, hx: 0.4, hz: 3, h: 0.9 },                                               // barricade
+  ],
   limit: 150,                  // s: a duel still going after this is a draw
   naiveSkill: 0.5,             // the bots' skill (the sim's default)
 };
@@ -61,9 +74,10 @@ function makeArena(seed, perSide) {
   for (let k = 0; k < spots.length; k++) {
     const [x, z] = spots[(k * 17 + start) % spots.length];
     if (far(x, z) && level(x, z) && open(x, z)) {
-      for (const P of ARENA.pillars) {
-        const px = x + P.dx, pz = z + P.dz, g = m.terrain.heightAt(px, pz);
-        const c = m.colliders.add({ kind: 'box', x: px, z: pz, yaw: 0, hx: P.hx, hz: P.hz, y0: g - 2, top: g + P.h, owner: 'duel-pillar' });
+      for (const [side, P] of ARENA.features.flatMap((f) => [[0, f], [1, f]])) {
+        const px = side ? x + ARENA.gap - P.dx : x + P.dx, pz = z + P.dz, g = m.terrain.heightAt(px, pz);
+        const c = m.colliders.add({ kind: 'box', x: px, z: pz, yaw: 0, hx: P.hx, hz: P.hz, y0: g - 2, top: g + P.h, owner: 'duel-arena' });
+        (m.duelCover ??= []).push({ x: px, z: pz, r: Math.max(P.hx, P.hz) });
         m.nav.setBlockers([c], 0.7);
       }
       return { m, x0: x, z0: z };
@@ -96,13 +110,17 @@ function deploy(m, q, spec, x, z, yaw) {
 /** Which actions the script uses, by profession / weapon, and when (see Pilot.act). */
 const OPT = {
   think: 0.15,           // s between decisions
-  ring: [2.5, 5, 8],     // m: candidate spots around it
-  dirs: 12,
+  ring: [1.5, 3, 5, 8],  // m: candidate spots around it ...
+  dirs: 16,
+  edge: [1.2, 2.5],      // ... and around each arena feature (m beyond its half-size: peeking past an edge)
+  edgeDirs: 24,
+  edgeReach: 14,         // m: features this close are considered
   moveGain: 1.5,         // a spot must score this much better than the current one to walk there
   extraSeen: 10,         // score per foe beyond the first that can see a spot
   noTarget: 6,           // score when the focus target cannot be attacked from a spot
   perMetre: 0.35,
-  cover: 1.2,            // bonus for a spot in partial cover from the target
+  cover: 3,              // bonus for a spot in partial cover from the target
+  chase: 1.5,            // s without any foe to attack or be seen by: walk towards the target
   hideHp: 0.45,          // under this hp with a heal ready: find a spot no foe sees, then heal
   dodgeAfterShot: 0.12,  // s: sidestep during reloads (moving raises DEF) unless the weapon is about to fire
 };
@@ -112,7 +130,7 @@ class Pilot {
     this.m = m; this.p = p;
     this.wish = { x: 0, z: 0 }; this.sprint = false; this.jump = false;
     this.style = 'rifleman'; this.huntT = 0; this.target = null; this.used = {};
-    this.t = 0; this.goal = null; this.side = 1; this.sideT = 0;
+    this.t = 0; this.goal = null; this.seen = [0, 0, 0]; this.covered = 0; this.side = 1; this.sideT = 0;
     m.combat.setOptions(p, { persist: true, auto: false });
   }
   armed() { return true; }
@@ -149,12 +167,23 @@ class Pilot {
     return s;
   }
 
+  /** Can it walk straight from here to (x, z)? (nothing in the way at knee and chest height, body width included) */
+  walkable(x, y, z) {
+    const m = this.m, p = this.p, d = Math.hypot(x - p.pos.x, z - p.pos.z) || 1;
+    const sx = -(z - p.pos.z) / d * 0.5, sz = (x - p.pos.x) / d * 0.5;
+    if (m.colliders.pointBlocked(x, y + 0.4, z) || m.colliders.pointBlocked(x, y + 1.2, z)) return false;
+    for (const h of [0.4, 1.2]) for (const o of [-1, 1]) {
+      if (!m.los([p.pos.x + sx * o, p.pos.y + h, p.pos.z + sz * o], [x + sx * o, y + h, z + sz * o])) return false;
+    }
+    return true;
+  }
+
   pickTarget(foes) {
     // Focus fire: the weakest foe it can reach; keep the current one unless another is much weaker.
     const cur = this.m.combat.resolve(this.m.combat.targetOf(this.p) ?? '')?.obj;
     let best = null, bs = Infinity;
     for (const f of foes) {
-      const s = f.hp + flat(f.pos, this.p.pos) * 0.6 - (f === cur ? 25 : 0);
+      const s = f.hp + flat(f.pos, this.p.pos) * 0.6 - (f === cur ? 25 : 0) + (this.m.combat.canAttack(this.p, `p${f.id}`) ? 80 : 0);
       if (s < bs) { bs = s; best = f; }
     }
     return best;
@@ -167,6 +196,9 @@ class Pilot {
     if (!foes.length) { this.wish.x = this.wish.z = 0; return; }
     const casting = A.casting(p);
     this.t -= dt;
+    const nSeen = foes.filter((f) => m.combat.attacking(f) && !m.combat.canAttack(f, `p${p.id}`)).length;
+    this.seen[Math.min(2, nSeen)] += dt;
+    if (nSeen && foes.some((f) => m.combat.attacking(f) && !m.los(this.eye(f), [p.pos.x, p.pos.y + 0.2, p.pos.z]))) this.covered += dt;
     if (this.t <= 0 && !casting) {
       this.t = OPT.think;
       const target = this.pickTarget(foes);
@@ -176,18 +208,31 @@ class Pilot {
       // Candidate spots: here and rings around it (reachable in a straight line, not inside a pillar).
       const here = { x: p.pos.x, y: p.pos.y, z: p.pos.z };
       let best = here, bs = this.score(here, foes, target, hide) - OPT.moveGain;
-      for (const r of OPT.ring) {
-        for (let k = 0; k < OPT.dirs; k++) {
-          const a = (k / OPT.dirs) * Math.PI * 2;
-          const x = p.pos.x + Math.cos(a) * r, z = p.pos.z + Math.sin(a) * r, y = m.terrain.heightAt(x, z);
-          if (m.colliders.pointBlocked(x, y + 1, z)) continue;
-          if (!m.los([p.pos.x, p.pos.y + 1, p.pos.z], [x, y + 1, z])) continue;
+      const cands = [];
+      for (const r of OPT.ring) for (let k = 0; k < OPT.dirs; k++) cands.push([p.pos.x + Math.cos(k / OPT.dirs * Math.PI * 2) * r, p.pos.z + Math.sin(k / OPT.dirs * Math.PI * 2) * r]);
+      for (const f of m.duelCover ?? []) {
+        if (flat(f, p.pos) > OPT.edgeReach) continue;
+        for (const r of OPT.edge) for (let k = 0; k < OPT.edgeDirs; k++) cands.push([f.x + Math.cos(k / OPT.edgeDirs * Math.PI * 2) * (f.r + r), f.z + Math.sin(k / OPT.edgeDirs * Math.PI * 2) * (f.r + r)]);
+      }
+      {
+        for (const [x, z] of cands) {
+          const y = m.terrain.heightAt(x, z);
+          if (!this.walkable(x, y, z)) continue;
           const at = { x, y, z };
           const s = this.score(at, foes, target, hide);
           if (s < bs) { bs = s; best = at; }
         }
       }
-      this.goal = best === here ? null : best;
+      this.goal = best === here || this.unstick > 0 ? null : best;
+      if (this.goal !== this.lastGoal) this.goalD = undefined;
+      this.lastGoal = this.goal;
+      // Nobody in reach for a while (the foe lost track and wandered off): go after it.
+      const idle = c.canAttack(p, `p${target.id}`) && !foes.some((f) => this.seenBy(f, p.pos));
+      this.idle = idle ? (this.idle ?? 0) + OPT.think : 0;
+      if (this.idle > OPT.chase && !hide && !(this.unstick > 0)) {
+        const d = flat(target.pos, p.pos) || 1;
+        this.goal = { x: p.pos.x + (target.pos.x - p.pos.x) / d * 6, y: p.pos.y, z: p.pos.z + (target.pos.z - p.pos.z) / d * 6 };
+      }
       this.act(target, foes);
     }
     // Walk to the chosen spot; otherwise stand still to shoot (a ranged weapon must settle), or sidestep while the
@@ -203,6 +248,14 @@ class Pilot {
     } else if (this.goal && flat(this.goal, p.pos) > 0.6) {
       const d = flat(this.goal, p.pos);
       wx = (this.goal.x - p.pos.x) / d; wz = (this.goal.z - p.pos.z) / d;
+      // Not getting closer (caught on something): give the spot up.
+      if (this.goalD !== undefined && d > this.goalD - 0.02) { if ((this.stuck = (this.stuck ?? 0) + dt) > 0.4) { this.goal = null; this.stuck = 0; this.unstick = 0.7; } } else this.stuck = 0;
+      this.goalD = d;
+    } else if (this.unstick > 0) {
+      // Caught on a pillar or barricade: sidestep and hop for a moment.
+      this.unstick -= dt; this.jump = true;
+      const f = target ?? foes[0], d = flat(f.pos, p.pos) || 1;
+      wx = -(f.pos.z - p.pos.z) / d * this.side; wz = (f.pos.x - p.pos.x) / d * this.side;
     } else if (a.reloading && a.reloadUntil - m.time > 0.5 && foes.some((f) => this.seenBy(f, p.pos))) {
       this.sideT -= dt;
       if (this.sideT <= 0) { this.sideT = 0.5; this.side = -this.side; }
@@ -237,7 +290,7 @@ class Pilot {
     const moving = !!this.goal;
     const self = `p${p.id}`;
     // Survival first.
-    if (hp < 0.4 && this.ready('prof.aegis.secondwind') && this.use('prof.aegis.secondwind')) return;
+    if (hp < OPT.hideHp && this.ready('prof.aegis.secondwind') && this.use('prof.aegis.secondwind')) return;
     if (seen >= 2 && this.ready('prof.aegis.stance') && this.use('prof.aegis.stance')) return;
     if (hp < 0.6 && !moving && this.ready('prof.lifewright.mend') && this.use('prof.lifewright.mend', self)) return;
     if (hp < 0.85 && this.ready('prof.lifewright.renewal') && !m.professions.has(p, 'renewal') && this.use('prof.lifewright.renewal', self)) return;
@@ -293,6 +346,9 @@ export function runDuel(seed, sides, { limit = ARENA.limit } = {}) {
       live[t].push(q);
     });
   }
+  // Each side's orders point at the other side's start, so a bot that loses sight of its foe comes back to the arena
+  // instead of marching on the enemy stronghold.
+  for (const t of [0, 1]) m.teams[t].order = { kind: 'attack', x: x0 + (t ? 0 : ARENA.gap), z: z0 };
   m.dirty.clear();
   const deaths = new Map(live.flat().map((q) => [q, q.deaths]));
   const up = (q) => q.alive && q.deaths === deaths.get(q); // a soldier that died is out (bots would respawn at home)
@@ -306,7 +362,9 @@ export function runDuel(seed, sides, { limit = ARENA.limit } = {}) {
     const alive = live.map((side) => side.filter(up).length);
     if (!alive[0] || !alive[1]) {
       const winner = alive[0] ? 0 : alive[1] ? 1 : null;
-      return { winner, time: m.time - start, fight: m.time - (first ?? start), hp: live.map((side) => side.reduce((s, q) => s + (up(q) ? hpShare(q) : 0), 0)) };
+      const pilot = live.flat().find((q) => q.bot instanceof Pilot)?.bot;
+      const pr = pilot && m.rolls.get(pilot.p.id), pin = pilot && m.rolls.get(`p${pilot.p.id}`);
+      return { winner, rolls: pilot && { out: pr?.out, in: pin?.in }, seen: pilot?.seen.map((v) => Math.round(v)), cover: pilot && Math.round(pilot.covered), time: m.time - start, fight: m.time - (first ?? start), hp: live.map((side) => side.reduce((s, q) => s + (up(q) ? hpShare(q) : 0), 0)) };
     }
   }
   return { winner: null, time: limit, fight: m.time - (first ?? start), hp: live.map((side) => side.reduce((s, q) => s + (up(q) ? hpShare(q) : 0), 0)) };
@@ -362,33 +420,35 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const runs = Number(opt('runs', args.includes('--quick') ? 12 : 40)), seed0 = Number(opt('seed', 1)), only = opt('only', null);
   const pct = (a, n) => `${Math.round(100 * a / n)}%`.padStart(4);
   const s1 = (v) => (Number.isFinite(v) ? v.toFixed(1) : '-').padStart(5);
+  const kits = opt('kits', null)?.split(',');
+  const pick = (o) => Object.entries(o).filter(([k]) => !kits || kits.some((x) => k.includes(x)));
   const seeds = Array.from({ length: runs }, (_, i) => seed0 + i);
   const t0 = performance.now();
   if (!only || only === 'ttk') {
     console.log(`1v1 between equals (naive bots, ${runs} seeds): fight time = first damage to the kill, s`);
     console.log('  kit                    side0 side1 draw   mean  med   p10   p90');
-    for (const [name, [a, b]] of Object.entries(TTK_CASES)) {
+    for (const [name, [a, b]] of pick(TTK_CASES)) {
       const S = summarize(seeds.map((s) => runDuel(s, [[a], [b]])));
       console.log(`  ${name.padEnd(22)} ${pct(S.wins[0], S.n)}  ${pct(S.wins[1], S.n)} ${pct(S.draws, S.n)} ${s1(S.mean)} ${s1(S.med)} ${s1(S.p10)} ${s1(S.p90)}`);
     }
   }
   if (!only || only === '2v1') {
     console.log(`\n2v1, all naive (${runs} seeds): share the pair wins`);
-    for (const [name, kit] of Object.entries(ONE_V_TWO)) {
+    for (const [name, kit] of pick(ONE_V_TWO)) {
       const S = summarize(seeds.map((s) => scenario('2v1', kit, s)));
       console.log(`  ${name.padEnd(22)} pair ${pct(S.wins[1], S.n)}  lone ${pct(S.wins[0], S.n)}  draw ${pct(S.draws, S.n)}  fight ${s1(S.mean)} s`);
     }
   }
   if (!only || only === '1v2') {
     console.log(`\n1v2, the lone soldier scripted 'optimal', the pair naive, same kit (${runs} seeds)`);
-    for (const [name, kit] of Object.entries(ONE_V_TWO)) {
+    for (const [name, kit] of pick(ONE_V_TWO)) {
       const S = summarize(seeds.map((s) => scenario('1v2', kit, s)));
       console.log(`  ${name.padEnd(22)} optimal ${pct(S.wins[0], S.n)}  pair ${pct(S.wins[1], S.n)}  draw ${pct(S.draws, S.n)}  fight ${s1(S.mean)} s`);
     }
   }
   if (only === '1v1opt') {
     console.log(`\n1v1, scripted 'optimal' vs naive, same kit (${runs} seeds)`);
-    for (const [name, kit] of Object.entries(ONE_V_TWO)) {
+    for (const [name, kit] of pick(ONE_V_TWO)) {
       const S = summarize(seeds.map((s) => scenario('1v1opt', kit, s)));
       console.log(`  ${name.padEnd(22)} optimal ${pct(S.wins[0], S.n)}  naive ${pct(S.wins[1], S.n)}  draw ${pct(S.draws, S.n)}  fight ${s1(S.mean)} s`);
     }

@@ -8,6 +8,8 @@ import { Match } from '../shared/game/match.js';
 import { MATCH, WEAPONS } from '../shared/game/data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import { makeArsenal } from '../shared/game/arsenal.js';
+import { WEAPON_COMBAT } from '../shared/game/combat-data.js';
+import { settleOf } from '../shared/game/melee-data.js';
 import { nestSites, raidOn, expectedAlienLevel } from '../shared/game/bots.js';
 import { BOT, BOT_ACTIONS, BOT_HUNT, KEEP } from '../shared/game/bots-data.js';
 
@@ -46,7 +48,7 @@ function arena({ seed = 7, soldiers = 4, style = 'rifleman', weapon = 'carbine' 
   p.bot.role = 'attack';
   p.bot.hunt = null;
   arm(m, p, weapon);
-  m.time += 1; // the bot walked here a moment ago: let it count as having stood still (ranged settle, N.2a)
+  m.time += Math.max(...Object.keys(WEAPON_COMBAT).map(settleOf)) + 0.1; // the bot walked here a moment ago: let it count as having stood still (ranged settle, N.2a)
   return { m, p, foes, friends, stand, x0, z0 };
 }
 

@@ -24,7 +24,7 @@ export const RACES = {
     speed: 1.0,     // multiplier on walk/sprint speed
     jump: 1.0,      // multiplier on jump velocity
     gravity: 1.0,   // multiplier on gravity while airborne
-    hp: 100, regen: 0, // health; health regenerated per second
+    hp: 160, regen: 0, // health; health regenerated per second
     height: 1.95, radius: 0.45, // hitbox (an upright cylinder)
     perk: 'Steady: weapons kick and spread 25% less.',
   },
@@ -37,9 +37,9 @@ export const RACES = {
     speed: 0.92,
     jump: 0.88,
     gravity: 1.1,
-    hp: 140, regen: 0,
+    hp: 225, regen: 0,
     height: 2.7, radius: 0.7,
-    perk: 'Bulwark: 140 health.',
+    perk: 'Bulwark: 225 health.',
   },
   lumen: {
     id: 'lumen',
@@ -50,9 +50,9 @@ export const RACES = {
     speed: 0.97,
     jump: 1.0,
     gravity: 0.7,   // nano-implants soften their falls
-    hp: 90, regen: 4,
+    hp: 145, regen: 6,
     height: 2.1, radius: 0.45,
-    perk: 'Nano-wired: regenerates 4 health/s; the Nano Mender works 50% faster.',
+    perk: 'Nano-wired: regenerates 6 health/s; the Nano Mender works 50% faster.',
   },
   kestrel: {
     id: 'kestrel',
@@ -63,7 +63,7 @@ export const RACES = {
     speed: 1.12,
     jump: 1.25,
     gravity: 1.0,
-    hp: 85, regen: 0,
+    hp: 135, regen: 0,
     height: 1.95, radius: 0.42,
     perk: 'Fleet: fastest runner and highest jumper.',
   },

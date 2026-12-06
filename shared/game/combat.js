@@ -15,6 +15,7 @@
 //   settleLeft(p, weapon?)                   seconds until p's ranged weapon may attack (0: may; ranged settle, DESIGN §17.2)
 //   settling(p)                              the settle wait if p's auto-attack was held back by moving this tick, else 0 (snap.me[5] = 2: auto-attack on but waiting)
 //   stunned(p)                               is p (a soldier or entity) stunned (p.stunUntil, set by systems/melee.js)?
+//   attackersOf(p)                           enemy soldiers auto-attacking soldier p (outnumbered DEF, B.3)
 //   stats                                    counters for tools/sim.mjs: { settleBlocks, meleeHits, meleeSwings }
 //   tick(dt)                                 target upkeep and auto-attacks (called by the match each tick)
 // attacker is a soldier or a turret (structure); a player's target and auto-attack state live here, not on p.
@@ -194,7 +195,23 @@ export function createCombat(match) {
     if (t.kind === 'entity') return (t.obj.defense ?? t.obj.def?.defense ?? 0) + coverOf(t, from);
     const p = t.obj;
     const move = clamp((speedOf(t) - COMBAT.moveDefFrom) * COMBAT.moveDefPer, 0, COMBAT.moveDefMax);
-    return match.statsOf(p).def + (COMBAT.raceDef[p.race] ?? 0) + move + coverOf(t, from);
+    return match.statsOf(p).def + (COMBAT.raceDef[p.race] ?? 0) + move + coverOf(t, from) + outnumbered(p);
+  }
+
+  /** Enemy soldiers auto-attacking soldier p right now (B.3: being focused by several makes each less accurate). */
+  function attackersOf(p) {
+    const id = idOf(p);
+    let n = 0;
+    for (const q of match.players.values()) {
+      if (q.alive && q.team !== p.team && q.role === 'soldier' && states.get(q)?.attack && states.get(q).target === id) n++;
+    }
+    return n;
+  }
+  /** DEF a soldier gets for being outnumbered: COMBAT.outnumbered.def per attacking enemy soldier beyond the first. */
+  function outnumbered(p) {
+    const O = COMBAT.outnumbered;
+    if (!O?.def) return 0;
+    return Math.min(O.max, Math.max(0, attackersOf(p) - 1)) * O.def;
   }
 
   function arOf(a, weapon) {
@@ -387,5 +404,5 @@ export function createCombat(match) {
     }
   }
 
-  return { idOf, resolve, setTarget, targetOf, setAttack, attacking, setOptions, optionsOf, autoTarget, canAttack, hitChance, resolveAttack, turretFire, tick, clear, settleLeft, settling, stunned, stats };
+  return { idOf, resolve, attackersOf, setTarget, targetOf, setAttack, attacking, setOptions, optionsOf, autoTarget, canAttack, hitChance, resolveAttack, turretFire, tick, clear, settleLeft, settling, stunned, stats };
 }

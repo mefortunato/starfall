@@ -11,11 +11,11 @@ export const MATCH = {
   startFlux: 450,
   strongholdIncome: 2,     // flux per second
   extractorIncome: 1.6,
-  killFlux: 10,            // team flux for an enemy soldier killed
+  killFlux: 13,            // team flux for an enemy soldier killed (B.3: kills are ~30% rarer at the slower pace)
   startCredits: 160,
   creditsPerSecond: 1,
-  killCredits: 50,
-  assistCredits: 20,
+  killCredits: 65,
+  assistCredits: 26,
   structureKillCredits: 60,
   structureDamagePerCredit: 12,
   maxCredits: 2000,
@@ -134,11 +134,11 @@ export function structureSolids(type, x, y, z, rot, owner) {
 export const POWERS = {
   strike: {
     names: ['Orbital Lance', 'Skyfall Barrage'], cost: 350, cooldown: 70, delay: 3, radius: 10,
-    dmg: 140, structDmg: 1100, blurb: 'Marks a spot; 3 s later it is hit from orbit. Wrecks structures.',
+    dmg: 225, structDmg: 1100, blurb: 'Marks a spot; 3 s later it is hit from orbit. Wrecks structures.',
   },
   surge: {
     names: ['Nano Surge', 'Patch Wave'], cost: 200, cooldown: 40, radius: 24,
-    heal: 100, repair: 450, blurb: 'Instantly heals soldiers and repairs structures around a spot.',
+    heal: 160, repair: 450, blurb: 'Instantly heals soldiers and repairs structures around a spot.',
   },
 };
 export const POWER_IDS = Object.keys(POWERS);
@@ -153,23 +153,23 @@ export const powerName = (id, team) => POWERS[id].names[TEAMS[team].faction === 
 
 export const WEAPONS = {
   pistol: {
-    name: 'Pulse Pistol', slot: 2, mag: 12, reload: 1.3,
+    name: 'Pulse Pistol', slot: 2, mag: 12, reload: 1.95,
     structMul: 0.3, cost: 0, auto: false, tracer: '#9ff4ff',
   },
   carbine: {
-    name: 'Assault Carbine', slot: 1, mag: 30, reload: 2,
+    name: 'Assault Carbine', slot: 1, mag: 30, reload: 3,
     structMul: 0.4, cost: 60, req: ['armory'], auto: true, tracer: '#fff0a0',
   },
   scatter: {
-    name: 'Scattergun', slot: 1, mag: 6, reload: 2.4,
+    name: 'Scattergun', slot: 1, mag: 6, reload: 3.6,
     structMul: 0.65, cost: 80, req: ['armory'], auto: false, tracer: '#ffc080',
   },
   rail: {
-    name: 'Rail Lance', slot: 1, mag: 5, reload: 2.6,
+    name: 'Rail Lance', slot: 1, mag: 5, reload: 3.9,
     structMul: 0.4, cost: 160, req: ['armory', 'nanolab'], auto: false, tracer: '#7f9bff',
   },
   launcher: {
-    name: 'Siege Launcher', slot: 1, projectile: 'rocket', mag: 3, reload: 3,
+    name: 'Siege Launcher', slot: 1, projectile: 'rocket', mag: 3, reload: 4.5,
     cost: 200, req: ['siege'], auto: false,
   },
   mender: {

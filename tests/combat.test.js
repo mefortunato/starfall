@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
-import { MATCH, STRUCTURES, PROJECTILES } from '../shared/game/data.js';
+import { MATCH, STRUCTURES, PROJECTILES, WEAPONS } from '../shared/game/data.js';
 import { COMBAT, WEAPON_COMBAT } from '../shared/game/combat-data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import { makeItem } from '../shared/game/items.js';
@@ -215,7 +215,7 @@ test('an empty magazine reloads by itself and attacking resumes', () => {
   engage();
   run(12);
   assert.ok(p.arsenal.reloading === 'pistol' || p.arsenal.ammo.pistol > 0, 'the pistol reloaded');
-  const made = run(60);
+  const made = run(Math.ceil((WEAPONS.pistol.reload + 8 * WEAPON_COMBAT.pistol.interval) * 20));
   assert.ok(made > 4, `attacks continue after the reload (${made})`);
   assert.equal(m.combat.attacking(p), true);
 });
