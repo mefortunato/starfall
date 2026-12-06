@@ -230,6 +230,8 @@ export function createCombat(match) {
     const need = match.reduce('rangedSettle', base, p, weapon);
     return Math.max(0, need - (match.time - stateOf(p).movedAt));
   }
+  /** Seconds p has stood still (above COMBAT.movingSpeed counts as moving); used by race x profession synergies. */
+  const stillFor = (p) => Math.max(0, match.time - stateOf(p).movedAt);
   const settling = (p) => { const s = states.get(p); return s && s.blockedAt === match.time ? s.settleLeft : 0; };
 
   // ---------------------------------------------------------------- rolls
@@ -481,6 +483,6 @@ export function createCombat(match) {
 
   return {
     idOf, resolve, attackersOf, setTarget, targetOf, engage, disengage, engagedOf, intent, inCombat, setAttack, attacking,
-    setOptions, optionsOf, closestHostile, canAttack, hitChance, resolveAttack, turretFire, tick, clear, settleLeft, settling, stunned, stats,
+    setOptions, optionsOf, closestHostile, canAttack, hitChance, resolveAttack, turretFire, tick, clear, settleLeft, stillFor, settling, stunned, stats,
   };
 }

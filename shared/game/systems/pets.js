@@ -28,6 +28,8 @@
 
 import { mulberry32 } from '../../terrain.js';
 import { MATCH } from '../data.js';
+import { getRace } from '../../races.js';
+import { petMods } from '../synergies.js';
 import {
   PETS, PET_KINDS, PET_MODES, PET_OF_PROFESSION, PET_SYSTEM as S, PET_ERRORS as ERR,
 } from '../pets-data.js';
@@ -73,12 +75,13 @@ export default function pets(match) {
     const old = byOwner.get(owner);
     if (old) { stats.replaced++; despawn(old, 'replaced'); }
     const def = PETS[kind], num = nextNum++, t = match.time;
+    const mods = petMods(owner); // race x profession synergies (§17.8), fixed when the pet is called
     const pet = {
       id: `k${num}`, num, team: owner.team, owner: owner.id, ownerP: owner, kind: 'pet', pet: true, type: kind,
       typeIndex: PET_KINDS.indexOf(kind), def, targetable: true,
       pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: owner.yaw ?? 0,
       radius: def.radius, height: def.height, body: { radius: def.radius, height: def.height, step: def.step },
-      hp: def.hp, maxHp: def.hp, defense: def.defense,
+      mods, hp: Math.round(def.hp * mods.hpMul), maxHp: Math.round(def.hp * mods.hpMul), defense: def.defense,
       mode: 'assist', guard: null, order: null, tgt: null, revenge: null,
       moving: false, wx: 0, wz: 0, speedMul: 1, face: null, want: false,
       atkAt: t + 0.5, thinkAt: t + (num % 4) * 0.05, hurtUntil: 0, attackUntil: 0, repairAt: t + 1,
@@ -304,7 +307,7 @@ export default function pets(match) {
       const dx = pet.wx - pos.x, dz = pet.wz - pos.z, d = Math.hypot(dx, dz);
       if (d > 0.6) { wx = dx / d; wz = dz / d; }
     }
-    const sp = def.speed * pet.speedMul, k = 1 - Math.exp(-S.accel * dt);
+    const sp = def.speed * pet.speedMul * pet.mods.speedMul, k = 1 - Math.exp(-S.accel * dt);
     vel.x += (wx * sp - vel.x) * k;
     vel.z += (wz * sp - vel.z) * k;
     const v2 = vel.x * vel.x + vel.z * vel.z;
@@ -352,7 +355,7 @@ export default function pets(match) {
     pet.atkAt = t + a.cooldown * (0.9 + rnd() * 0.2);
     pet.attackUntil = t + S.attackAnim;
     stats.attacks++;
-    deal(pet, tr, roll(a.dmg));
+    deal(pet, tr, roll(a.dmg) * pet.mods.dmgMul);
     const o = pet.pos, h = (r.obj.height ?? 1.8) * 0.6, R2 = 120 * 120;
     match.broadcast({
       t: 'petatk', id: pet.id, v: tr.id, x: r1(o.x), y: r1(o.y + def.height * 0.5), z: r1(o.z), tx: r1(tp.x), ty: r1(tp.y + h), tz: r1(tp.z),
@@ -366,7 +369,7 @@ export default function pets(match) {
     if (o.hp >= o.maxHp * R.below || flat(o.pos, pet.pos) > R.range) return;
     pet.repairAt = t + R.every;
     const before = o.hp;
-    o.hp = Math.min(o.maxHp, o.hp + R.amount * match.statsOf(o).heal);
+    o.hp = Math.min(o.maxHp, o.hp + R.amount * pet.mods.repairMul * match.statsOf(o).heal);
     const n = o.hp - before;
     if (n <= 0) return;
     o.client?.send({ t: 'hit', a: pet.id, v: `p${o.id}`, r: 1, n: Math.round(n), w: pet.def.weapon, heal: 1 });
@@ -485,6 +488,7 @@ export default function pets(match) {
         move(pet, dt);
         strike(pet);
         repair(pet);
+        if (pet.mods.regenShare && pet.hp < pet.maxHp) pet.hp = Math.min(pet.maxHp, pet.hp + getRace(o.race).regen * match.statsOf(o).regen * pet.mods.regenShare * dt);
       }
       if (t >= contactAt) { contactAt = t + S.contactEvery; contact(); }
     },

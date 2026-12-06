@@ -11,6 +11,7 @@ shared/                 Runs on both server and client
   races.js, constants.js  Race stats; tick rate, speeds, limits
   game/
     data.js             Rule numbers: MATCH, TEAMS, STRUCTURES, POWERS, WEAPONS, PROJECTILES
+    synergies-data.js / synergies.js Race x profession synergies (N.8a, DESIGN 17.8): the 28-entry table and the pure rules the professions and pets systems apply
     professions-data.js Professions: roles, passives, signature actions, timed effects, bot picks (system systems/professions.js)
     pets-data.js        Pets (N.1b): the beast and the drone, AI and command tunables (system systems/pets.js)
     items.js, items-data.js  Item catalog, seeded rolls, gear rating, statsFor/itemEffects/moduleEffects (pure)
@@ -113,7 +114,7 @@ The client half is a factory `(game) => hooks` in `client/src/systems/index.js`:
 **Hooks that exist today:** `tick`, `onJoin`, `onSpawn`, `onKill`, `onStructureDestroyed`, `onFinish`,
 `modifyPlayerDamage`, `modifyStructureDamage`, `modifyEntityDamage` (every hit on an alien, pet or other entity, N.5), `structureCost`, `buildTime`, `structureMaxHp`, `demolishRefund`,
 `teamIncome`, `turretRange`, `powerCost`, `powerCast`, `onPower`, `beforeAttack`, `modifyAttack`, `onAttack`, `turretActive`, `turretTargets`, `onHeal`,
-`projectileImpact`, `onExplode`, `canSprint` (bots; called every tick for each living bot), `moveCheck` (a person's movement report; N.7: the stamina system's speed limit), `rangedSettle` (seconds a ranged weapon waits after its user stops, N.2a), `playerStats` (reduce over a stats object from `shared/game/stats.js`;
+`projectileImpact`, `onExplode`, `canSprint` (bots; called every tick for each living bot), `moveCheck` (a person's movement report; N.7: the stamina system's speed limit), `rangedSettle` (seconds a ranged weapon waits after its user stops, N.2a), `actionParam` (N.8a: an action's `range`, `cast` or `castBreak` per soldier, `(value, p, actionId, key)`; used by the synergies), `playerStats` (reduce over a stats object from `shared/game/stats.js`;
 `match.statsOf(p)` / `match.refreshStats(p)`), `messages`, `welcome`, `snapshot`.
 
 **Hooks the roadmap will need** (add each in its own small commit, with a test in `tests/match.test.js`):
@@ -180,7 +181,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | combat (C.1, C.2) | target (the aim), combat (engage / switch / leave / chain; `attack` its old alias) | target, combat, hit, shot (new shape) |
 | actions (C.2) | action `{ id, target?, at? [x, z] }`, cancel | actions `{ list: [{ id, readyAt, n? }], gcd }` (on change), cast `{ id, until }` / `{ id, until: null, why }`, act `{ a, id, v?, at? }`; errors as `err` with `id`, `code`. The old `program` / `utility` messages stay one release as aliases (no global cooldown) |
 | pperks (C.3) | pperk | pperks |
-| professions (N.1a) | none (the choice is `join.profession`) | none: roster `prof`; its actions use the C.2 messages (ids `prof.<profession>.<name>`); effects show through `stats` |
+| professions (N.1a) | none (the choice is `join.profession`) | none: roster `prof`; its actions use the C.2 messages (ids `prof.<profession>.<name>`); effects show through `stats`. N.8a: `welcome.sys.professions = { syn: { key, tier, name, text, trick, cost, mismatch, warn } }` is the joining soldier's own race x profession pairing (null fields when absent). The whole table is shared code: the client imports `listSynergies()` / `describeSynergy(race, prof)` from `shared/game/synergies.js` (the picker, N.8b) and the raw data from `synergies-data.js`; the rules (`applyStats`, `cooldownFor`, `actionValue`, `fx`, `petMods`, ...) are pure functions of `{ race, prof }` |
 | melee (N.2a) | none (Lunge and Stagger use the C.2 `action` message: ids `melee.dash`, `melee.stagger`; errors `moving`, `stunned`, `no_room`) | dash; snap.me[5] = 2 while settling; stun shows through `stats` and `note` |
 | pets (N.1b) | petcmd `{ mode?, cycle?, attack?, at? }` (the summon and the Command action also work through the C.2 `action` message) | welcome.sys.pets `{ pets: [row…] }`, snap.sys.pets `{ p: [row…], m? }` with row `[num, ownerId, kindIdx, x, y, z, yaw, hp%, anim]` (anim 0 idle, 1 move, 2 attack, 3 hurt; `m` = your pet's mode index, owner only; pets beyond 220 m left out for soldiers), petadd, petdel, petmode, petatk |
 | loot (P1.6) | — | none (uses note); exposes `match.loot` for the AI |
