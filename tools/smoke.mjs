@@ -140,7 +140,7 @@ try {
       // sample the scene-child peak rather than the final count.
       const t0 = performance.now();
       let ticks = 0;
-      while ((!(seen.hit > 0 && seen.drawn > 0)) && performance.now() - t0 < 15000) {
+      while ((!(seen.hit > 0 && seen.drawn > 0 && hurt + Math.max(0, lastHp - foe.hp) > 0)) && performance.now() - t0 < 15000) {
         hurt += Math.max(0, lastHp - foe.hp); sawLos = pin() || sawLos; lastHp = foe.hp;
         for (let i = 0; i < 5; i++) { m.tick(0.05); ticks++; }
         await new Promise((r) => setTimeout(r, 50));
