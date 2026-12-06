@@ -678,6 +678,7 @@ test('bots can use actions (same API); a bot in an AI match has actions availabl
   assert.ok(bot);
   s.m = b;
   assert.ok(s.m.actions.available(bot).includes('basic.reload'));
+  bot.arsenal.cur = 'pistol'; // a melee bot starts with the blade, which has no magazine
   bot.arsenal.ammo[bot.arsenal.cur] = 0;
   assert.equal(s.m.actions.use(bot, 'basic.reload', null), null);
   assert.equal(bot.arsenal.reloading, bot.arsenal.cur);

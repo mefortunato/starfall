@@ -182,6 +182,13 @@ export const WEAPONS = {
   },
   // Melee (N.2a, DESIGN §17.2): short range, no ammo, no settle time. `melee: true` is what the rules read
   // (shared/game/melee-data.js isMelee); the swing is drawn by the client (effects.swing, viewmodel).
+  // The free starter melee weapon: always available (cost 0, no building), a notch below the Arc Blade, so a melee player
+  // can start with it from the first loadout. Numbers in combat-data.js WEAPON_COMBAT.
+  blade: {
+    name: 'Service Blade', slot: 1, melee: true, hands: 1,
+    structMul: 0.45, cost: 0, auto: true, tracer: '#c8e8ff',
+    blurb: 'Plain issue blade, free from the first minute: slower and weaker than an Arc Blade.',
+  },
   arcblade: {
     name: 'Arc Blade', slot: 1, melee: true, hands: 1,
     structMul: 0.5, cost: 80, req: ['armory'], auto: true, tracer: '#8fe8ff',
@@ -194,7 +201,7 @@ export const WEAPONS = {
   },
 };
 export const WEAPON_IDS = Object.keys(WEAPONS);
-export const PRIMARIES = ['carbine', 'scatter', 'rail', 'launcher', 'arcblade', 'breaker'];
+export const PRIMARIES = ['carbine', 'scatter', 'rail', 'launcher', 'blade', 'arcblade', 'breaker'];
 
 export const PROJECTILES = {
   rocket: { speed: 55, gravity: 0, dmg: 85, splash: 4.5, structMul: 2.6, life: 5, selfMul: 0.5 },

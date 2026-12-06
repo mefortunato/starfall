@@ -68,12 +68,13 @@ export const STYLE_COMBAT = {
  * A melee fighter that cannot get one of them takes its style's usual weapons.
  */
 export const BOT_MELEE = {
-  weapons: ['breaker', 'arcblade'],
+  weapons: ['breaker', 'arcblade', 'blade'],
   styleShare: { rifleman: 0.15, breacher: 0.5, marksman: 0, sapper: 0, medic: 0.1 },
   profShare: { aegis: 0.75, ravager: 0.35, deadeye: 0 },
   // N.2b, by situation: a melee fighter draws its pistol against a target it cannot close on: one farther than
   // `pistolBeyond` m that is itself a ranged attacker holding its distance (a spitter, a soldier with a ranged weapon)
   // while the melee fighter is hurt below `pistolHp` (else it keeps charging).
+  grenadeReserve: 40,   // a bot buys grenades only with this much to spare (default-loadout.js)
   pistolBeyond: 22,
   pistolHp: 0.45,
 };
@@ -109,8 +110,8 @@ export const COMMANDER_BANK = { flux: 500, extraCaps: { sentry: 2, cannon: 1, wa
  * closes in. vsStructure: distance from a structure's edge.
  */
 export const KEEP = {
-  pistol: 32, carbine: 38, scatter: 6, rail: 82, launcher: 48, grenade: 22, mender: 7, arcblade: 1.4, breaker: 1.6,
-  vsStructure: { pistol: 18, carbine: 20, scatter: 8, rail: 36, launcher: 44, grenade: 18, mender: 3, arcblade: 1.2, breaker: 1.4 },
+  pistol: 32, carbine: 38, scatter: 6, rail: 82, launcher: 48, grenade: 22, mender: 7, blade: 1.4, arcblade: 1.4, breaker: 1.6,
+  vsStructure: { pistol: 18, carbine: 20, scatter: 8, rail: 36, launcher: 44, grenade: 18, mender: 3, blade: 1.2, arcblade: 1.2, breaker: 1.4 },
   charge: 4,              // m from a structure's edge with Charge Placement ready
   scatterUse: 16,         // m: switch to the scattergun under this
   railUse: 22,            // m: switch to the rail lance over this

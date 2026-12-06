@@ -25,7 +25,7 @@ export const MELEE = {
   dash: { minRange: 3.5, maxRange: 18, stopShort: 1.4, step: 0.75, margin: 0.4, dmgMul: 1.2, arMul: 1.25, cooldown: 8 },
   // Stagger (a stun): a heavy blow; on a hit the target is stunned (cannot move or attack) for `stun[weapon]` seconds
   // (soldiers) or x `entityMul` (aliens). A stunned target is immune to a new stun for `immune` s afterwards (no chain stuns).
-  stagger: { dmgMul: 0.9, arMul: 1.15, cooldown: 14, stun: { arcblade: 1.2, breaker: 2.2 }, entityMul: 1.4, immune: 4, speed: 0.05 },
+  stagger: { dmgMul: 0.9, arMul: 1.15, cooldown: 14, stun: { blade: 1.0, arcblade: 1.2, breaker: 2.2 }, entityMul: 1.4, immune: 4, speed: 0.05 },
 };
 
 /** Action records for the C.2 registry (match.actions.register) and the client action bar. Both need a melee weapon in hand. */
