@@ -1,0 +1,77 @@
+[
+  {
+    "race": "lumen",
+    "label": "picker",
+    "speed": 6,
+    "cycleS": 0.533,
+    "cadenceSpm": 225,
+    "strideM": 3.2,
+    "thighPhaseDeg": 180,
+    "liftPhaseDeg": 180,
+    "handPhaseDeg": 180,
+    "armVsOppLegDeg": 101,
+    "flight": 0.44,
+    "doubleSupport": 0,
+    "thighDegL": [
+      -13,
+      47
+    ],
+    "kneeMaxDegL": 95,
+    "footLiftM": 0.36,
+    "handSwingM": 0.4,
+    "handAboveShoulderM": -0.125,
+    "pelvisBobM": 0.054,
+    "leanDeg": 5,
+    "leftBoneAtPlusX": true
+  },
+  {
+    "race": "lumen",
+    "label": "jog",
+    "speed": 8.24,
+    "cycleS": 0.45,
+    "cadenceSpm": 267,
+    "strideM": 3.71,
+    "thighPhaseDeg": 173,
+    "liftPhaseDeg": 173,
+    "handPhaseDeg": 187,
+    "armVsOppLegDeg": 120,
+    "flight": 0.52,
+    "doubleSupport": 0,
+    "thighDegL": [
+      -16,
+      53
+    ],
+    "kneeMaxDegL": 107,
+    "footLiftM": 0.46,
+    "handSwingM": 0.41,
+    "handAboveShoulderM": -0.088,
+    "pelvisBobM": 0.047,
+    "leanDeg": 7,
+    "leftBoneAtPlusX": true
+  },
+  {
+    "race": "lumen",
+    "label": "sprint",
+    "speed": 12.61,
+    "cycleS": 0.417,
+    "cadenceSpm": 288,
+    "strideM": 5.25,
+    "thighPhaseDeg": 187,
+    "liftPhaseDeg": 173,
+    "handPhaseDeg": 187,
+    "armVsOppLegDeg": 130,
+    "flight": 0.62,
+    "doubleSupport": 0,
+    "thighDegL": [
+      -18,
+      64
+    ],
+    "kneeMaxDegL": 117,
+    "footLiftM": 0.52,
+    "handSwingM": 0.43,
+    "handAboveShoulderM": -0.097,
+    "pelvisBobM": 0.05,
+    "leanDeg": 10,
+    "leftBoneAtPlusX": true
+  }
+]

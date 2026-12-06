@@ -209,7 +209,7 @@ export class Locomotion {
     const psi = wrap(this.legWorld - aim);
 
     // ---- gait numbers for this speed
-    const duty = gait('duty', speed);
+    const duty = gait('duty', speed) + (tune.duty || 0) * smooth01(3, 5.6, speed);
     let cyc = gait('cycle', speed) * Math.sqrt(L / REF_LEG) * tune.tempo;
     const lsMax = gait('stance', speed) * L * tune.stride;
     if (speed * duty * cyc > lsMax) cyc = lsMax / (speed * duty);       // the stance would not fit the leg: step faster

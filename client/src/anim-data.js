@@ -32,22 +32,25 @@ export const GAIT = {
   stance:  [0.6,  0.6,  0.85, 0.95, 0.9,  0.92, 0.95, 0.97],
   lift:    [0,    0.04, 0.09, 0.14, 0.24, 0.33, 0.36, 0.38],
   crouch:  [0,    0,    0,    0.02, 0.025, 0.035, 0.04, 0.045],
-  bob:     [0,    0,    0,    0,    0.045, 0.065, 0.07, 0.075],
+  bob:     [0,    0,    0,    0,    0.026, 0.037, 0.041, 0.043],
   heel:    [0,    0.02, 0.05, 0.07, 0.09, 0.11, 0.12, 0.12],
-  arm:     [0,    0.08, 0.2,  0.35, 0.6,  0.74, 0.78, 0.79],
-  armBack: [0,    0.06, 0.15, 0.25, 0.4,  0.45, 0.48, 0.5],
-  elbow:   [0.1,  0.12, 0.2,  0.45, 0.95, 1.12, 1.15, 1.16],
+  arm:     [0,    0.08, 0.2,  0.3,  0.44, 0.5,  0.52, 0.53],
+  armBack: [0,    0.06, 0.15, 0.3,  0.55, 0.68, 0.72, 0.74],
+  elbow:   [0.1,  0.12, 0.2,  0.4,  0.95, 1.1,  1.12, 1.14],
   lean:    [0,    0,    0.02, 0.05, 0.1,  0.15, 0.2,  0.24],
   roll:    [0,    0.01, 0.025, 0.035, 0.04, 0.04, 0.04, 0.04],
   yaw:     [0,    0.02, 0.05, 0.08, 0.12, 0.14, 0.15, 0.15],
 };
 
-/** Per-race multipliers on the gait (weight, spring, how much the arms swing); 1 = the table above. */
+/** Per-race multipliers on the gait (weight, spring, how much the arms swing); 1 = the table above. `duty` is added to the table's duty. */
 export const RACE_GAIT = {
-  terran: { tempo: 1, stride: 1, lift: 1, arm: 1, bounce: 1, roll: 1, yaw: 1, lean: 1, elbow: 1, crouch: 1 },
-  graven: { tempo: 1, stride: 0.95, lift: 0.85, arm: 1,   bounce: 1.3, roll: 1.6, yaw: 1.2, lean: 0.8, elbow: 1, crouch: 1.1 },
-  lumen: { tempo: 1, stride: 1, lift: 0.9, arm: 0.5, bounce: 0.6, roll: 0.5, yaw: 0.7, lean: 0.7, elbow: 1, crouch: 0.8 },
-  kestrel: { tempo: 1, stride: 1.05, lift: 1.05, arm: 1,   bounce: 1.1, roll: 0.8, yaw: 0.9, lean: 1.25, elbow: 1.1, crouch: 1.1 },
+  terran:  { tempo: 1,    duty: 0,     stride: 1,    lift: 1,    arm: 1,    bounce: 1,   roll: 1,   yaw: 1,   lean: 1,    elbow: 1,    crouch: 1 },
+  // heavy and planted: slow steps, long ground contact, big roll and bob, upright, deep landing crouch
+  graven:  { tempo: 1.12, duty: 0.04,  stride: 1.05, lift: 0.85, arm: 0.9,  bounce: 1.4, roll: 1.8, yaw: 1.2, lean: 0.8,  elbow: 1,    crouch: 1.3 },
+  // light and quick-footed: brisk steps, long float, soft bob, big loose arm swing
+  lumen:   { tempo: 0.93, duty: -0.01, stride: 1,    lift: 1,    arm: 1.1, bounce: 1.2, roll: 0.5, yaw: 0.8, lean: 0.8,  elbow: 0.95, crouch: 0.8 },
+  // bounding: long strides, long flight, springy bob, high knees, forward lean, reaching arms
+  kestrel: { tempo: 1,    duty: -0.01, stride: 1.0,  lift: 1.05, arm: 1.05, bounce: 1.2, roll: 0.8, yaw: 0.9, lean: 1.25, elbow: 1,    crouch: 1.1 },
 };
 
 export const LOCO = {
@@ -90,7 +93,7 @@ export const LOCO = {
   toeOff: 0.32, heelStrike: 0.22, swingDorsi: 0.14,
   // Arms
   armMinFrac: 0.35,       // arm swing left when moving sideways or backwards
-  elbowSwing: 0.05,       // extra elbow bend as the arm comes forward
+  elbowSwing: 0.6,        // elbow bend added as the arm comes forward (the elbow closes in front, opens behind: a pumping arm)
   armTotalMax: 0.74,      // rad: lean + forward arm swing never exceed this, so the hands stay below the shoulders
   armLag: 0.04,           // arm swing lags the opposite leg by this fraction of a cycle
   armBlend: 0.03,
