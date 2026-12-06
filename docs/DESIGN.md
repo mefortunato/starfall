@@ -989,5 +989,8 @@ sim prints win rate and damage/heal share per race x profession pair; the target
 niche pairs -5 to +15% depending on use, Terran in the middle.
 
 **Owner decisions (2026-12-06):** Lumen Lifewright is core; Kestrel Lifewright is a niche rapid-healer pairing; niche
-synergies are visible and explained in numbers, not hidden. **Still open:** should the picker warn about clear
-mismatches (for example Graven Deadeye), or just show the numbers and let players judge?
+synergies are visible and explained in numbers, not hidden. **Mismatch warnings (owner: yes):** the picker
+warns on clear mismatches (for example Graven Deadeye, Graven Dronewright, Kestrel Aegis if it tests weak) with a short
+line naming the cost in numbers ("slower than the field: -8% speed, hitbox +0.7 m, easier to hit"). The warning is
+generated from the same table: an entry flagged `mismatch` in `synergies-data.js` carries its `warn` text, and a
+balance test requires every flagged pair to measure clearly below Terran in the sim and every unflagged pair not to.
