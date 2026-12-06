@@ -141,6 +141,7 @@ test('Tab cycles nearest first, all around by default (a narrow cone can be set)
     { id: 'p5', x: 0, y: 0, z: -400, h: 1.8, radius: 0.5 }, // out of range
   ];
   const all = rankCandidates(list, { eye: [0, 1.7, 0], fwd: [0, 0, -1], maxRange: 130 });
+  assert.deepEqual(all.map((e) => e.id), ['p2', 'p4', 'a1', 'p3'], 'in front first (nearest first), then behind');
   assert.ok(all.some((e) => e.id === 'p3'), 'by default Tab also reaches an enemy behind you (owner: tab works all around)');
   const behindWall = rankCandidates(list, { eye: [0, 1.7, 0], fwd: [0, 0, -1], maxRange: 130, visible: (e) => e.id !== 'p3' });
   assert.ok(!behindWall.some((e) => e.id === 'p3'), 'behind you and behind a wall is still skipped (line of sight)');

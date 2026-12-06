@@ -15,19 +15,21 @@ import { CONTROLS, THREAT, FRIENDLY_COLOR, NEUTRAL_COLOR } from './controls-data
 // ---------------------------------------------------------------- pure helpers
 
 /**
- * Candidates ahead of the viewer, nearest first. list: [{ id, x, y, z, h, radius, ... }]; opts: eye [x,y,z],
+ * Candidates around the viewer: in front (cos >= `front`) nearest first, then behind nearest first. list: [{ id, x, y, z, h, radius, ... }]; opts: eye [x,y,z],
  * fwd [x,y,z] (unit), maxRange, cone (cos of the widest angle), visible(c, dist) → bool (line of sight).
  */
-export function rankCandidates(list, { eye, fwd, maxRange = COMBAT.selectRange, cone = CONTROLS.tabCone, visible = () => true }) {
+export function rankCandidates(list, { eye, fwd, maxRange = COMBAT.selectRange, cone = CONTROLS.tabCone, front = CONTROLS.tabFront, visible = () => true }) {
   const out = [];
   for (const e of list) {
     const to = [e.x - eye[0], e.y + (e.h ?? 1.8) * 0.6 - eye[1], e.z - eye[2]], d = Math.hypot(...to);
     if (d > maxRange || d < 0.1) continue;
-    if ((to[0] * fwd[0] + to[1] * fwd[1] + to[2] * fwd[2]) / d < cone) continue;
+    const dot = (to[0] * fwd[0] + to[1] * fwd[1] + to[2] * fwd[2]) / d;
+    if (dot < cone) continue;
     if (!visible(e, d, to)) continue;
-    out.push({ ...e, d });
+    out.push({ ...e, d, behind: dot < front });
   }
-  return out.sort((a, b) => a.d - b.d || (a.id < b.id ? -1 : 1));
+  // Enemies in front of me first (nearest first), then those behind (nearest first).
+  return out.sort((a, b) => (a.behind - b.behind) || a.d - b.d || (a.id < b.id ? -1 : 1));
 }
 
 /** The id Tab (dir 1) or Shift+Tab (dir -1) moves to: the one after the current in nearest-first order, or the nearest. */
@@ -196,7 +198,7 @@ export class Targeting {
 
   send(id) { this.g.net.send({ t: 'target', id }); }
 
-  /** Tab / Shift+Tab (kind 'enemy') or Ctrl+Tab (kind 'friendly'): the next one in line of sight, nearest first, all around me (CONTROLS.tabCone = -1). */
+  /** Tab / Shift+Tab (kind 'enemy') or Ctrl+Tab (kind 'friendly'): the next one in line of sight, in front first then behind, each nearest first (CONTROLS.tabCone = -1, tabFront). */
   cycle(dir, kind = 'enemy') {
     const g = this.g, s = g.soldier;
     if (kind === 'enemy' && g.autoAttack?.auto) { this.selfSel = false; g.net.send({ t: 'target', auto: 1 }); return; } // the match picks the nearest hostile (auto-target closest)
