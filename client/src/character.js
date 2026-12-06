@@ -12,7 +12,7 @@
 // Legs and arms are joint chains (hip > knee > ankle, shoulder > elbow > wrist). Each race
 // supplies rest angles and a gait profile, so one animate() drives four very different walks:
 // the Terran's even stride, the Graven's heavy rolling lope, the Lumen's measured walk and
-// the Kestrel's springy digitigrade sprint.
+// the Kestrel's springy bounding sprint.
 //
 // The model faces +Z; group.rotation.y is the facing angle. A joint rotation.x > 0 swings a
 // limb backwards, < 0 forwards. Units are metres.
@@ -551,7 +551,7 @@ function buildLumen({ body, accent, glow }) {
   };
 }
 
-// ---- Kestrel: wiry scouts with gene-modded reverse-jointed legs, in light field gear.
+// ---- Kestrel: wiry scouts with gene-modded long springy legs, in light field gear.
 function buildKestrel({ body, accent, glow }) {
   const skin = skinMat('#9a755b');
   const hair = clothMat('#1f1a17', { roughness: 0.85 });

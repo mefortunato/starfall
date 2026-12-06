@@ -58,7 +58,7 @@ export const RACES = {
     id: 'kestrel',
     name: 'Kestrel',
     focus: 'Agility',
-    blurb: 'Wiry scouts gene-tailored for low gravity. Reverse-jointed legs, fast-twitch muscle and featherweight gear make them the quickest thing on two feet.',
+    blurb: 'Wiry scouts gene-tailored for low gravity. Long springy legs, fast-twitch muscle and featherweight gear make them the quickest thing on two feet.',
     stats: { str: 4, agi: 9, sta: 5, int: 4, psy: 3 },
     speed: 1.12,
     jump: 1.25,
