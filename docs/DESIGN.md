@@ -674,9 +674,22 @@ Built in N.1a (data `shared/game/professions-data.js`, system `shared/game/syste
 | Herald | support | +4% speed, +10% healing | *Battle Chant* (allies within 20 m: +12% damage, +8% AR, +3% crit, 15 s), *Expose Weakness* (enemy soldier: +20% damage taken, -3 def, 10 s), *Fleetfoot* (allies within 15 m +25% speed, 6 s) |
 | Ravager | burst damage (default) | none | *Rend* (2.2x damage, x1.5 more under 35% hp), *Frenzy* (+20% damage, +25% fire rate, +10% speed, +10% damage taken, 8 s) |
 | Deadeye | sustained ranged | +10% AR, +4% crit; +8% damage and +12% AR beyond 30 m | *Steady Aim* (+20% AR, +10% crit, 12 s), *Pinpoint* (1.2 s cast, cannot miss, 1.7x damage) |
-| Beastcaller | pet | +10 hp, +10% regen | *Call Beast*, *Beast Command*: stubs, "Pets are not available yet." (N.1b) |
-| Dronewright | pet | +3% AR, +10% healing | *Deploy Drone*, *Drone Command*: stubs (N.1b) |
+| Beastcaller | pet | +10 hp, +10% regen | *Call Beast* (1.5 s cast, 30 s cooldown), *Beast Command* (attack my target, else cycle the pet's mode); pets below |
+| Dronewright | pet | +3% AR, +10% healing | *Deploy Drone*, *Drone Command*: the same for the drone |
 
+- **Pets** (N.1b; data `shared/game/pets-data.js`, system `shared/game/systems/pets.js`, client `client/src/systems/pets.js`): a pet is a
+  match entity (id `k<n>`) owned by a soldier of a pet profession, at most one per owner (a new call replaces the old one). The
+  **Ridgeback** (Beastcaller) is a tanky melee companion: 340 hp, 10.5 m/s, bites 15-21 per 0.9 s, walks and follows nav flow fields.
+  The **Wisp Drone** (Dronewright) is fragile (95 hp, hard to hit) and hovers 3 m up: it keeps 9-18 m from its target, shoots 6-9 per
+  0.5 s in line of sight and mends its owner 6 hp per 1.5 s under 90% hp. Both can be shot, splashed and targeted like any hostile entity
+  (turrets, bots, the auto-target, aliens in reach); killing one gives a soldier 25 credits (never a commander) and its owner a 45 s wait
+  before the next call. The pet vanishes when its owner dies, leaves or becomes a commander (no wait).
+  *Modes*: **assist** (default: attacks the owner's target if within 45 m of the owner, else whatever attacks the owner or the pet,
+  otherwise follows), **guard** (holds the owner's spot at the order, or a ground point, and attacks what comes within its aggro, never
+  farther than 24 m from the post), **follow** (never attacks). *Beast / Drone Command* with an enemy targeted sends the pet at it for
+  20 s whatever the mode; with nothing targeted it cycles the mode. The `petcmd` message does all of it directly (for the HUD).
+  Damage a pet deals is dealt through its owner, so kills count for the owner and bots hit back at the owner. The API for the AI work
+  package: `match.pets.summon(owner)`, `match.pets.command(owner, order)`.
 - Aggro: *Provoke* reuses the targets aliens (`ai.tp`) and bots (`bot.target`, held `BOT.forcedHold`) already honour, re-aimed every
   0.2 s while it lasts (the same mechanism as the Vanguard Taunt perk).
 - Bots (N.1a): `PROFESSION_AI` in `bots-data.js` is a short rule table (healers heal the lowest-hp ally or resurrect, tanks

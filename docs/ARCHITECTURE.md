@@ -12,6 +12,7 @@ shared/                 Runs on both server and client
   game/
     data.js             Rule numbers: MATCH, TEAMS, STRUCTURES, POWERS, WEAPONS, PROJECTILES
     professions-data.js Professions: roles, passives, signature actions, timed effects, bot picks (system systems/professions.js)
+    pets-data.js        Pets (N.1b): the beast and the drone, AI and command tunables (system systems/pets.js)
     items.js, items-data.js  Item catalog, seeded rolls, gear rating, statsFor/itemEffects/moduleEffects (pure)
     inventory-data.js   Inventory numbers (pickup range, equip radius, crate lifetimes)
     stats.js            Soldier stats object (multipliers) read by physics, arsenal and damage
@@ -119,6 +120,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | power | kind, x, z | Commander: use a power |
 | role | role | Take or leave the commander seat |
 | deploy | on (default true) | Dead soldier: deploy as soon as the respawn wait allows (`on: false` cancels). People never auto-deploy; `join` may carry `deploy: true` (tests, tools). |
+| petcmd | mode? ('assist'/'guard'/'follow'), cycle?, attack? (true = my target, or a target id), at? [x, z] | Order your pet (N.1b): set or cycle its mode, send it at a target, or guard a ground point. Errors as `err` |
 | chat | m, team | Chat |
 | ping | c | Latency probe |
 
@@ -139,6 +141,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | hurt / correct | Damage taken (with direction); movement correction |
 | chat, sys, note, alert, err | Text: chat, system line, toast, alarm toast, error |
 | end | Match over: winner, time, stats |
+| petadd / petdel / petmode / petatk | Pets (N.1b): a pet appeared (`id` 'k<n>', `o` owner id, `k` kind index, `x y z`, `hp`) / left (`why`: killed, owner, replaced, left, over; `by` the killer's id) / your pet's mode changed (`id`, `m` mode index, `g` [x, z] guard point) / a pet attacked (`id`, `v` target id, muzzle `x y z`, hit point `tx ty tz`) |
 | pong | Latency reply |
 | stats | Your soldier's combined stats `s` (sent when they change; client system `stats`) |
 
@@ -153,7 +156,8 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | combat (C.1) | target, attack (replace fire) | target, hit, shot (new shape) |
 | actions (C.2) | action `{ id, target?, at? [x, z] }`, cancel | actions `{ list: [{ id, readyAt, n? }], gcd }` (on change), cast `{ id, until }` / `{ id, until: null, why }`, act `{ a, id, v?, at? }`; errors as `err` with `id`, `code`. The old `program` / `utility` messages stay one release as aliases (no global cooldown) |
 | pperks (C.3) | pperk | pperks |
-| professions (N.1a) | none (the choice is `join.profession`) | none: roster `prof`; its actions use the C.2 messages (ids `prof.<profession>.<name>`, `err` text for the pet stubs); effects show through `stats` |
+| professions (N.1a) | none (the choice is `join.profession`) | none: roster `prof`; its actions use the C.2 messages (ids `prof.<profession>.<name>`); effects show through `stats` |
+| pets (N.1b) | petcmd `{ mode?, cycle?, attack?, at? }` (the summon and the Command action also work through the C.2 `action` message) | welcome.sys.pets `{ pets: [row…] }`, snap.sys.pets `{ p: [row…], m? }` with row `[num, ownerId, kindIdx, x, y, z, yaw, hp%, anim]` (anim 0 idle, 1 move, 2 attack, 3 hurt; `m` = your pet's mode index, owner only; pets beyond 220 m left out for soldiers), petadd, petdel, petmode, petatk |
 | loot (P1.6) | — | none (uses note); exposes `match.loot` for the AI |
 | aliens (P2) | — | snap.sys.aliens `{ a: [[idNum,x,y,z,yaw,anim]…] }`; alienadd, aliendel, alienhit, alienatk, alienwake `{ id }` (the Tyrant woke; welcome rows carry a trailing dormant flag), nest |
 | perks (P2.4) | perk | perks (offer or picked), xp |

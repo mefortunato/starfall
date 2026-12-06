@@ -56,14 +56,14 @@ export const PROFESSIONS = {
   },
   beastcaller: {
     id: 'beastcaller', name: 'Beastcaller', role: 'pet', pet: true,
-    blurb: 'Summoner: calls a creature companion to fight beside you (not available yet).',
+    blurb: 'Summoner: calls a creature companion: a tough melee fighter that follows, guards or attacks your target.',
     actions: ['prof.beastcaller.summon', 'prof.beastcaller.command'],
     stats: { maxHp: 10, regen: 1.1 },
     attack: {},
   },
   dronewright: {
     id: 'dronewright', name: 'Dronewright', role: 'pet', pet: true,
-    blurb: 'Summoner: deploys a machine companion that guards or heals (not available yet).',
+    blurb: 'Summoner: deploys a fragile hovering drone that shoots from range and mends you.',
     actions: ['prof.dronewright.deploy', 'prof.dronewright.command'],
     stats: { ar: 1.03, heal: 1.1 },
     attack: {},
@@ -72,7 +72,7 @@ export const PROFESSIONS = {
 
 export const PROFESSION_IDS = Object.keys(PROFESSIONS);
 
-/** Shown by a pet profession's summon and command actions until N.1b builds pets. */
+/** What a pet profession's actions return when the pets system is not loaded (N.1b: shared/game/systems/pets.js). */
 export const PET_STUB_ERROR = 'Pets are not available yet.';
 
 /**
@@ -138,15 +138,15 @@ export const ACTION_LIST = [
     desc: 'For 12 s: +20% attack rating and +10% crit chance.' }),
   pf({ id: 'prof.deadeye.pinpoint', name: 'Pinpoint', icon: 'aimed', target: 'enemy', range: 100, los: true, cooldown: 14, cast: 1.2, castBreak: 'both',
     desc: 'A 1.2 s cast: a shot that cannot miss, with 70% more damage and a better crit chance.' }),
-  // ---- pet professions (stubs until N.1b)
-  pf({ id: 'prof.beastcaller.summon', name: 'Call Beast', icon: 'decoy', target: 'self', cooldown: 30,
-    desc: 'Call a creature companion. Not available yet.' }),
-  pf({ id: 'prof.beastcaller.command', name: 'Beast Command', icon: 'flare', target: 'any', targetOptional: true, cooldown: 5,
-    desc: 'Order your companion. Not available yet.' }),
-  pf({ id: 'prof.dronewright.deploy', name: 'Deploy Drone', icon: 'jack', target: 'self', cooldown: 30,
-    desc: 'Deploy a machine companion. Not available yet.' }),
-  pf({ id: 'prof.dronewright.command', name: 'Drone Command', icon: 'flare', target: 'any', targetOptional: true, cooldown: 5,
-    desc: 'Order your companion. Not available yet.' }),
+  // ---- pet professions (handlers: systems/pets.js; numbers: pets-data.js)
+  pf({ id: 'prof.beastcaller.summon', name: 'Call Beast', icon: 'decoy', target: 'self', cooldown: 30, cast: 1.5, castBreak: 'both',
+    desc: 'A 1.5 s cast: call your Ridgeback to your side (a new call replaces the old one; 45 s wait after it was killed).' }),
+  pf({ id: 'prof.beastcaller.command', name: 'Beast Command', icon: 'flare', target: 'any', targetOptional: true, cooldown: 2,
+    desc: 'With an enemy targeted: your beast attacks it for 20 s. Otherwise: cycle assist, guard (holds your spot) and follow.' }),
+  pf({ id: 'prof.dronewright.deploy', name: 'Deploy Drone', icon: 'jack', target: 'self', cooldown: 30, cast: 1.5, castBreak: 'both',
+    desc: 'A 1.5 s cast: deploy your Wisp Drone (a new one replaces the old; 45 s wait after it was shot down).' }),
+  pf({ id: 'prof.dronewright.command', name: 'Drone Command', icon: 'flare', target: 'any', targetOptional: true, cooldown: 2,
+    desc: 'With an enemy targeted: your drone attacks it for 20 s. Otherwise: cycle assist, guard and follow.' }),
 ];
 export const ACTION_BY_ID = Object.fromEntries(ACTION_LIST.map((a) => [a.id, a]));
 

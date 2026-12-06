@@ -4,7 +4,8 @@
 //   - an attack tweak through modifyAttack (a tank hits harder up close, a ranged specialist is more accurate far away);
 //   - signature actions registered on the C.2 action registry (match.actions) and provided to the soldiers whose
 //     profession lists them: they appear on the action bar and work for bots (bots.js PROFESSION_AI).
-// Pet professions are data only: their actions return PET_STUB_ERROR until work package N.1b.
+// Pet professions' actions (summon, command) call into the pets system (systems/pets.js, N.1b: match.pets.action); without
+// it (a test that loads only this system) they return PET_STUB_ERROR.
 // Taunting reuses the targets the aliens (ai.tp) and bots (bot.target) already honour, like the Vanguard perk.
 //
 // API: match.professions = { of(p) → id, def(p), has(p, effectId), effects(p) → [ids], taunted(p), used → { actionId: n },
@@ -142,7 +143,7 @@ export default function professions(match) {
       });
     },
   };
-  for (const rec of ACTION_LIST) if (PROFESSIONS[rec.id.split('.')[1]]?.pet) handlers[rec.id] = () => PET_STUB_ERROR;
+  for (const rec of ACTION_LIST) if (PROFESSIONS[rec.id.split('.')[1]]?.pet) handlers[rec.id] = (p, ctx) => (match.pets ? match.pets.action(rec.id, p, ctx) : PET_STUB_ERROR);
 
   let registered = false;
   function register() {
