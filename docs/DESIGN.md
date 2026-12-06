@@ -704,7 +704,8 @@ Built in N.1a (data `shared/game/professions-data.js`, system `shared/game/syste
 - On top of race, each soldier picks one **profession** at join (`join.profession`) and cannot change it for the match
   (death and respawn keep it). Unknown or missing = the default (Ravager, which has no passives). The roster (welcome
   and `pj`) carries it as `prof`. Bots take one by style (`BOT_PROFESSIONS`): the one their team has fewest of among
-  the style's choices, ties by a hash of the id; never a pet profession.
+  the style's choices, ties by a hash of the id; on top of that (N.1d, `BOT_COMPOSITION`) a team keeps one Lifewright per 4
+  bots and one Aegis per 5, and with the pets system loaded one bot per team takes a pet profession.
 - Professions are **not** weapon-locked. Each gives passive stats (through `playerStats`), an attack tweak (tank:
   close-range damage and accuracy; Deadeye: accuracy at range) and 2 to 3 signature actions on the action bar (registered
   on the C.2 registry, shown under the perk actions; ids `prof.<profession>.<name>`). Effects are timed statuses owned by the
@@ -735,8 +736,17 @@ Built in N.1a (data `shared/game/professions-data.js`, system `shared/game/syste
   package: `match.pets.summon(owner)`, `match.pets.command(owner, order)`.
 - Aggro: *Provoke* reuses the targets aliens (`ai.tp`) and bots (`bot.target`, held `BOT.forcedHold`) already honour, re-aimed every
   0.2 s while it lasts (the same mechanism as the Vanguard Taunt perk).
-- Bots (N.1a): `PROFESSION_AI` in `bots-data.js` is a short rule table (healers heal the lowest-hp ally or resurrect, tanks
-  provoke when foes are near, damage roles use their actions on the current target); N.1d replaces it with real role AI.
+- Bots (N.1d; `shared/game/bot-roles.js`, numbers in `bots-roles-data.js`): every bot plays its profession's role, decided
+  on its normal think cadence. *Tanks* fight up close, lead pushes (sprint ahead of allies towards an enemy structure),
+  Provoke when 2+ foes are near and an ally is there to shield (or a foe is on an ally healer), hold Iron Stance when
+  focused, Second Wind when low, and step between an attacked squishier ally and its attacker. *Healers* trail the group,
+  keep 26 m from enemies, Mend the lowest ally (tanks first), put Renewal on allies in a fight before the burst, Resurrect
+  a fallen ally when nothing is near and its respawn is still over 5 s off, and fall back when left alone. *Supports* Chant
+  before a fight with allies near, Expose the enemy soldier their team focuses, Fleetfoot to disengage. *Ravagers* open
+  with Frenzy and Rend low targets (anything while frenzied); *Deadeyes* keep beyond 30 m, stand still to aim, Steady and
+  Pinpoint when nothing is on them. *Pet professions* summon when they have no pet and may (`pets.readyAt`), set it to
+  follow when retreating or going home, guard when holding a point, assist otherwise; a Beastcaller fights next to its
+  beast. Before a cast that moving would break, a bot stands still for a moment first.
 - Relationship to personal perk lines (§16.5), as built: the four lines are kept unchanged and stack with the
   profession (both feed `playerStats`). Proposed reconciliation for later: keep the lines as the in-match upgrade tracks
   and have each profession favour two of them (Aegis: Vanguard and Breacher; Lifewright: Medic; Herald: Medic and
@@ -797,7 +807,12 @@ Built in N.2a (data `shared/game/melee-data.js`, `combat-data.js`, `data.js`; sy
 - Within a short radius of own stronghold, soldiers **auto-heal** (data: rate and radius in `data.js`). The heal is
   **disabled while an enemy (soldier or alien) is within a proximity radius**, so it cannot be used to out-sustain a
   siege.
-- Bots return to the stronghold to heal and re-equip when low or after looting.
+- Bots return to the stronghold to heal and re-equip when low or after looting (N.1d, `BOT_SERVICES`): below 35% hp (or
+  with better looted gear in the pack), out of a fight and with no enemy within 45 m, a bot not in a hunting party or a
+  raid defence walks home (only fighting back on the way), buys the best affordable loadout its tech allows
+  (`match.services.requestSwap`, melee bots stay melee), equips its pack gear and waits in the heal zone until 80% hp or 15 s,
+  then returns to the front. Also (`BOT_RECALL`): with a defend order while the base is hit, bots more than 120 m from home
+  stop attacking enemy structures and come back, unless their stronghold is clearly healthier than the enemy's.
 
 ### 17.5 Brood camps (owner note, 2026-12-06)
 
@@ -834,6 +849,26 @@ placed out in the open land.
 - **Implementation sketch:** `shared/game/camps-data.js` (sizes, mob mix, loot tables, aggro and leash numbers, respawn
   delay), `shared/game/systems/camps.js` (placement from the map seed, spawn through the aliens system, link mob kills
   to loot), a client half for markers on the minimap, and tests in `tests/camps.test.js`.
+
+**As built (N.5, `wp/N.5-camps`).** Numbers are in `shared/game/camps-data.js`; the system is `systems/camps.js`.
+- 6 to 10 camps by arena size (8 at the 520 m arena): mirrored pairs from the seed, the first two pairs 32-42 m from an
+  abandoned outpost, the rest in open dry ground at least 150 m from a base, 75 m from a nest and 95 m from each other.
+  A camp is a Brood Warden (alien type `warden`, 1500 hp, 44 melee damage, scaled up Carapace model with an ember crest)
+  and 4 mobs at threat 1 (+1 per two threat levels, up to 8; carapaces from threat 4, at most two) at 7.5 m.
+- Aggro: skitters 22 m, spitters 30 m, carapaces 18 m (nest packs use 34-46 and call each other; camps do not).
+  The boss sleeps (16 m zone) until it is hit (from any range), until half the ring is dead while the fight goes on, or
+  until someone walks into its zone; it then hunts within 75 m of itself for 12 s after the last trigger. A mob or the
+  boss farther than 50 / 55 m from the camp walks back to its slot and heals. A cleared camp (boss and ring) refills
+  after 420 s, waiting while a soldier stands within 35 m.
+- Reflect: 60% x alive mobs / starting mobs (four mobs: 60, 45, 30, 15, 0%). A reflected hit is capped at 30% of the
+  victim's max hp and 90 hp, and never takes the victim below 1 hp. The reflect goes back to the pet or turret that hit
+  when there was one, else to the soldier; a source with nobody to hit back (a commander power) is not reflected.
+- Loot: a mob kill drops one item with 10% (88% Tier 1, 12% Tier 2); the boss always drops a Tier 1-2 item (65% Tier 2)
+  and has a 40% chance at a second one of Tier 3 (88%) or Tier 4 (12%). Items go in crates of kind `crate` that lie
+  300 s, rolled from a stream seeded by the camp and its kill index (`match.camps.dropFor`).
+- Not built yet (N.5b): bots and the AI commander do not seek camps out; they meet them by chance (a bot that shoots a
+  full-reflect boss just takes the reflect). `match.camps.list()`, `reflectOf(boss)` and `nearest(pos, team)` are the
+  hooks for that package.
 
 ### 17.6 Vey colour: green, not purple (owner note, 2026-12-06)
 

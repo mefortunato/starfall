@@ -72,7 +72,7 @@ function scan(c, a) {
   const m = c.match, ai = a.ai, def = a.def;
   const ax = a.pos.x, az = a.pos.z;
   let best = Infinity, bp = null, bs = null, nearSoldier2 = Infinity;
-  const aggro = def.aggro;
+  const aggro = a.aggro ?? def.aggro; // a.aggro: set by a system that tunes it per alien (camps, N.5)
   const leash2 = def.leash > 0 ? (def.leash - 5) * (def.leash - 5) : Infinity;
   for (const q of m.players.values()) {
     if (!q.alive || q.role !== 'soldier') continue;

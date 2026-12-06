@@ -18,7 +18,8 @@ import { abilityParams } from './items.js';
 import {
   BOT_GEAR, BOT_LOOT, BOT_ABILITY as BA, botGearRng, generateGear, bestCrateItem, worstPackItem, equipPlan, itemGain,
 } from './bot-gear.js';
-import { BOT, TARGETING as TW, STYLE_COMBAT, KEEP, BOT_ACTIONS as BX, BOT_HUNT as BH, PROFESSION_AI as PAI, BOT_MELEE } from './bots-data.js';
+import { BOT, TARGETING as TW, STYLE_COMBAT, KEEP, BOT_ACTIONS as BX, BOT_HUNT as BH, BOT_MELEE } from './bots-data.js';
+import { actRole, thinkRole, thinkTrip, tripIgnores, roleKeep, roleGoal, newRoleStats, recalled } from './bot-roles.js'; // N.1d role AI + services trips
 
 export const BOT_NAMES = [
   'Vex', 'Rook', 'Sable', 'Juno', 'Kade', 'Orrin', 'Talon', 'Mira', 'Brask', 'Ilya', 'Corvin', 'Nyx',
@@ -112,6 +113,8 @@ export class Bot {
     this.huntT = 0;
     this.used = {};        // action id → times used (tools/sim.mjs reports them)
     this.lastAt = {};      // action id → match time it was last used
+    this.roleStats = newRoleStats(); // role AI counters (bot-roles.js; tools/sim.mjs reports them)
+    this.tripAt = -1e9;    // when the last trip to the stronghold services started
     this.reset();
   }
 
@@ -135,6 +138,9 @@ export class Bot {
     this.equipAt = null;      // a spawn point to walk to and equip better gear from the pack
     this.lootT = 0;
     this.hurtBy = null;       // { id, at }
+    this.rm = null;           // role movement advice (bot-roles.js thinkRole)
+    this.trip = null;         // a trip home to the stronghold services (bot-roles.js thinkTrip)
+    this.settleUntil = 0;     // standing still until then before a cast (bot-roles.js actRole)
   }
 
   // ---------------------------------------------------------------- the target (compatible views)
@@ -465,10 +471,12 @@ export class Bot {
     if (this.think <= 0) {
       this.think = BOT.think[0] + m.rnd() * BOT.think[1] + (1 - this.skill) * BOT.thinkSlow;
       this.perceive();
+      thinkRole(this);
+      if (this.trip) thinkTrip(this);
       if (m.rnd() < BOT.actChance[0] + this.skill * BOT.actChance[1]) this.act();
     }
     this.huntT -= dt;
-    if (this.huntT <= 0) { this.huntT = BH.think; this.thinkHunt(); }
+    if (this.huntT <= 0) { this.huntT = BH.think; this.thinkHunt(); thinkTrip(this); }
     this.lootT -= dt;
     if (this.lootT <= 0) { this.lootT = BOT_LOOT.think; this.thinkLoot(); }
     this.jump = false;
@@ -478,6 +486,7 @@ export class Bot {
     // What to fight (or mend), with what, and how far from it to stand.
     let t = this.tid ? c.resolve(this.tid) : null;
     if (t && !t.alive) { this.clearTarget(); t = null; }
+    if (t && tripIgnores(this, t)) t = null; // going home to the services: only fight back
     let wx = 0, wz = 0, faceTo = null;
     if (t) {
       const friendly = this.tkind === 'ally' || this.tkind === 'mend';
@@ -495,12 +504,13 @@ export class Bot {
         const jack = STRUCTURES[t.obj.type].turret ? this.jackRange() : 0;
         if (jack > 0) keep = Math.min(keep, jack * BA.jackApproach);
       } else keep = KEEP[held] ?? KEEP.carbine;
+      if (!friendly) keep = roleKeep(this, keep, t);
       keep = Math.min(keep, (WEAPON_COMBAT[held]?.range ?? 30) * 0.9);
       faceTo = t.pos;
       if (!casting) {
         const blocked = c.canAttack(p, this.tid, WEAPON_COMBAT[held]?.range ?? 30);
         const dx = (t.pos.x - p.pos.x) / (d || 1), dz = (t.pos.z - p.pos.z) / (d || 1);
-        const retreat = this.retreating();
+        const retreat = this.retreating() || !!this.rm?.retreat;
         let fwd = 0;
         if (retreat) {
           const home = m.teams[p.team].stronghold;
@@ -526,18 +536,21 @@ export class Bot {
             }
             // A ranged weapon cannot fire while its user moves: once in the range band, stand still and shoot (melee keeps circling).
             const stand = BOT.standToShoot && fwd === 0 && !blocked && isRanged(held);
-            const s = friendly && isStruct || stand ? 0 : this.strafe * (BOT.strafe[0] + this.skill * BOT.strafe[1]);
+            const s = friendly && isStruct || stand ? 0 : this.strafe * (BOT.strafe[0] + this.skill * BOT.strafe[1]) * (friendly ? 1 : this.rm?.strafe ?? 1);
             wx = dx * fwd - dz * s;
             wz = dz * fwd + dx * s;
             const l = Math.hypot(wx, wz);
             const mag = Math.max(Math.abs(fwd), Math.abs(s));
             if (l > 1e-3) { wx = wx / l * mag; wz = wz / l * mag; }
+            const an = friendly ? null : this.rm?.anchor; // a tank stepping between an ally and its attacker
+            const ad = an ? Math.hypot(an.x - p.pos.x, an.z - p.pos.z) : 0;
+            if (ad > 1.5) { wx = (an.x - p.pos.x) / ad; wz = (an.z - p.pos.z) / ad; }
           }
         }
       }
     } else {
       if (p.arsenal.cur && p.arsenal.ammo[p.arsenal.cur] === 0 && !p.arsenal.reloading) startReload(p.arsenal, m.time);
-      const g = this.lootGoal() || this.goal();
+      const g = roleGoal(this, this.lootGoal()) || this.goal();
       if (g && !casting) {
         const step = this.navStep(g);
         const dist = Math.hypot(g.x - p.pos.x, g.z - p.pos.z);
@@ -545,14 +558,14 @@ export class Bot {
           // Walk onto the crate and pick it up.
           wx = (g.x - p.pos.x) / (dist || 1); wz = (g.z - p.pos.z) / (dist || 1);
           if (dist < BOT_LOOT.reach) this.tryPickup();
-        } else if (dist < 9 && g.kind === 'point') {
+        } else if (dist < (g.trip ? 3 : 9) && g.kind === 'point') { // a trip home walks right up to the services
           // Arrived: hold around the spot.
           this.strafeT -= dt;
           if (this.strafeT <= 0) { this.strafeT = 1.5 + m.rnd() * 3; this.idleDir = m.rnd() * Math.PI * 2; this.idleMove = m.rnd() < 0.5; }
           if (this.idleMove) { wx = Math.sin(this.idleDir) * 0.5; wz = Math.cos(this.idleDir) * 0.5; }
         } else if (step) {
           wx = step.x; wz = step.z;
-          this.sprint = dist > 40;
+          this.sprint = dist > 40 || (!!this.rm?.lead && dist > this.rm.lead); // a tank leads the push
         } else {
           const d = dist || 1;
           wx = (g.x - p.pos.x) / d; wz = (g.z - p.pos.z) / d;
@@ -583,7 +596,7 @@ export class Bot {
       const sx = -wz / l * this.strafe, sz = wx / l * this.strafe;
       wx = wx * 0.3 + sx; wz = wz * 0.3 + sz;
     }
-    if (casting) { wx = 0; wz = 0; this.jump = false; this.sprint = false; } // stand still while casting
+    if (casting || this.settleUntil > m.time) { wx = 0; wz = 0; this.jump = false; this.sprint = false; } // stand still while casting (or about to)
     const l = Math.hypot(wx, wz);
     this.wish.x = l > 1 ? wx / l : wx;
     this.wish.z = l > 1 ? wz / l : wz;
@@ -748,8 +761,9 @@ export class Bot {
     // Enemy structures in reach: turrets shoot back, the goal and anything blocking the way matter.
     const g = this.goal();
     if (this.blocker && this.blocker.until < now) this.blocker = null;
+    const recall = recalled(this); // called home to defend: leave the enemy base (bot-roles.js)
     for (const s of m.structures.values()) {
-      if (s.team === p.team || s.hp <= 0) continue;
+      if (s.team === p.team || s.hp <= 0 || (recall && this.blocker?.id !== s.id)) continue;
       const def = STRUCTURES[s.type];
       const d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z) - def.radius;
       if (d > BOT.structView) continue;
@@ -837,7 +851,7 @@ export class Bot {
     const now = m.time;
     let gcd = A.gcdUntil(p) > now;
     const S = this.situation();
-    if (this.actProfession(S)) return;
+    if (actRole(this, S)) return; // the profession's role first (bot-roles.js)
     for (const id of BX.priority) {
       if (!have.has(id)) continue;
       const rec = A.get(id);
@@ -853,43 +867,6 @@ export class Bot {
       if (rec.gcd) gcd = true;
       if (A.casting(p)) return;
     }
-  }
-
-  /** The generic profession rule (PROFESSION_AI, N.1a): uses the first signature action whose trigger holds. True if it used one. */
-  actProfession(S) {
-    const m = this.m, p = this.p, A = m.actions, now = m.time;
-    const have = new Set(A.available(p));
-    for (const R of PAI.rules[p.prof] ?? []) {
-      const rec = A.get(R.id);
-      if (!rec || !have.has(R.id) || A.readyAt(p, R.id) > now || (rec.gcd && A.gcdUntil(p) > now)) continue;
-      let target = null;
-      switch (R.when) {
-        case 'foesNear': if (this.enemiesNear(p.pos.x, p.pos.z, R.range).length < R.min) continue; break;
-        case 'threatened': if (this.threats < R.min) continue; break;
-        case 'selfHp': if (!S.foe || S.hp >= R.below) continue; break;
-        case 'foe': if (!S.foe || S.fd > R.range) continue; target = this.tid; break;
-        case 'foeAllies': if (!S.foe || S.fd > R.range || this.alliesNear(30).length < R.min) continue; break;
-        case 'allyHurt': {
-          let best = null, bh = R.below;
-          for (const q of this.alliesNear(R.range, true)) {
-            if (hpShare(q) < bh && !(R.skip && m.professions?.has(q, R.skip))) { bh = hpShare(q); best = q; }
-          }
-          if (!best) continue;
-          target = `p${best.id}`;
-          break;
-        }
-        case 'allyDead':
-          if (this.threats || ![...m.players.values()].some((q) => !q.alive && q.team === p.team && q.role === 'soldier' && q !== p && q.pos
-            && (q.respawnAt ?? 0) - now > 1.5 && flatDist(q.pos, p.pos) < R.range)) continue;
-          break;
-        default: continue;
-      }
-      if (A.use(p, R.id, target)) continue;
-      this.used[R.id] = (this.used[R.id] || 0) + 1;
-      this.lastAt[R.id] = now;
-      return true;
-    }
-    return false;
   }
 
   /** What act() looks at: the current foe and its distance, hp, foes on the bot, the goal. */

@@ -17,9 +17,9 @@ art only. The old dusk-desert palette is dropped.
 
 | Role | Aurex Consortium (team 0) | The Unbound (team 1) | Vey (aliens) | World |
 |---|---|---|---|---|
-| Base / hull | pale poured stone `#d9d4cc`, graphite trim `#2b2f38` | ash-dark scrap `#4a3f3a`, rust `#8a4a2e` | chitin `#2a1838`, bone `#cbb8a0` | grass `#6f9a4a` to `#4f7a3a`, dry grass `#a8a050`, dirt `#8a6a4a`, rock `#8d8a84`, water `#3f8fb0` |
-| Accent / team colour | gold `#ffcf5a` | ember `#ff6a3d` | magenta `#ff5cb0` glow | sky blue `#6aa8e0` to pale `#dcecf5`, tree canopy `#3f6a30` / `#5a8a3a` |
-| Energy / glow | cyan `#37e8ff` | amber `#ffb347` | magenta/acid `#ff5cb0` / `#c6f23a` | flux crystal pale teal-white |
+| Base / hull | pale poured stone `#d9d4cc`, graphite trim `#2b2f38` | ash-dark scrap `#4a3f3a`, rust `#8a4a2e` | chitin dark blue-green `#06381f` (per type `#06463a` skitter teal, `#03261a` spitter, `#052e32` carapace slate, `#06381f` broodmother, `#03211d` tyrant), hide `#0f5a32`, plate `#2a8052`, bone `#f3edd2`; nest mound `#245640` | grass `#6f9a4a` to `#4f7a3a`, dry grass `#a8a050`, dirt `#8a6a4a`, rock `#8d8a84`, water `#3f8fb0` |
+| Accent / team colour | gold `#ffcf5a` | ember `#ff6a3d` | acid-lime `#c2f02a` nest glow, amber eyes `#ff9a2e`, orange core `#ff7a1f` | sky blue `#6aa8e0` to pale `#dcecf5`, tree canopy `#3f6a30` / `#5a8a3a` |
+| Energy / glow | cyan `#37e8ff` | amber `#ffb347` | warm orange / acid `#ff7a1f` / `#b6ff3c` | flux crystal pale teal-white |
 
 Rules: team colour appears on emissive trim, decals and banners only; large surfaces stay desaturated so the accent reads
 at a glance. Greens stay muted (saturation <= 0.5) so gold, ember and magenta pop against them. Cyan is Aurex's energy

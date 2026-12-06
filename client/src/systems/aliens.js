@@ -407,17 +407,18 @@ export default function aliens(game) {
       ctx.beginPath();
       for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
       ctx.closePath();
-      if (v.data.alive !== false) { ctx.fillStyle = '#d23fa0'; ctx.fill(); ctx.strokeStyle = '#2a0a20'; } else { ctx.strokeStyle = '#9a8f98'; }
+      if (v.data.alive !== false) { ctx.fillStyle = COL.mapNest; ctx.fill(); ctx.strokeStyle = COL.mapNestEdge; } else { ctx.strokeStyle = COL.mapDead; }
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
-    ctx.fillStyle = '#c86bff';
+    ctx.fillStyle = COL.mapAlien;
     const nowMs = performance.now();
     for (const e of ents.values()) {
       if (nowMs - e.lastSeen > VIEW.staleAfter) continue;
       const [x, y] = h.map(e.x, e.z, N);
       const r = e.name === 'tyrant' ? 4 : e.name === 'skitter' ? 1.3 : e.name === 'spitter' ? 1.7 : 2.4;
-      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      ctx.fillStyle = COL.mapHalo; ctx.fillRect(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2); // dark halo so a Vey reads on green ground
+      ctx.fillStyle = COL.mapAlien; ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
     ctx.restore();
   }

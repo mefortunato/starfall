@@ -140,7 +140,7 @@ try {
       // sample the scene-child peak rather than the final count.
       const t0 = performance.now();
       let ticks = 0;
-      while ((!(seen.hit > 0 && seen.drawn > 0 && peak > 0)) && performance.now() - t0 < 15000) {
+      while ((!(seen.hit > 0 && seen.drawn > 0)) && performance.now() - t0 < 15000) {
         hurt += Math.max(0, lastHp - foe.hp); sawLos = pin() || sawLos; lastHp = foe.hp;
         for (let i = 0; i < 5; i++) { m.tick(0.05); ticks++; }
         await new Promise((r) => setTimeout(r, 50));
@@ -153,7 +153,9 @@ try {
     console.log('    combat:', JSON.stringify(res));
     if (!res.losSpot) throw new Error(`no spot with line of sight within range of the soldier at ${JSON.stringify(res)}`);
     if (!(res.hit > 0)) throw new Error(`no hit events reached the client within the timeout: ${JSON.stringify(res)}`);
-    if (!(res.drawn > 0 && res.added > 0)) throw new Error(`attacks drew no effects (drawn/added): ${JSON.stringify(res)}`);
+    // `added` (peak scene-child growth) is diagnostic only: other objects entering and leaving the scene (aliens,
+    // pets, pooled effects) can cancel it out; `drawn` counts the effects themselves.
+    if (!(res.drawn > 0)) throw new Error(`attacks drew no effects (drawn/added): ${JSON.stringify(res)}`);
     if (!res.target || !res.attacking) throw new Error(`target/attack state did not reach the client: ${JSON.stringify(res)}`);
     if (!(res.foeHurt > 0)) throw new Error('the auto-attack did no damage');
     // Real input: wheel zoom, hold right mouse + D strafes without turning, A turns in place, Esc clears the target.

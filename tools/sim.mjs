@@ -5,7 +5,9 @@
 // each team's average bot gear rating and the AI commanders' modules. Alien lines show, per team, aliens killed
 // (raiders among them), nests cleared, the team alien level and perk cards, the AI commander's hunting parties and
 // raid defences, personal perk levels and ranks by line, and the Tyrant's kill time; the actions line counts the
-// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost; the pace line gives the match length and soldier kills per minute (B.3).
+// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost; the camps line counts Brood camp kills, camps cleared, loot dropped by tier and the damage the camp bosses reflected (N.5); the pace line gives the match length and soldier kills per minute (B.3).
+// The roles lines (N.1d) show, per profession role, the bots, their kills / deaths / damage and the role's key actions
+// (taunts, heals, resurrects, buffs, bursts, pet summons and mode commands), and the bots' trips to the stronghold services.
 //
 //   node tools/sim.mjs [--seed 7] [--minutes 35] [--soldiers 5] [--skill 0.5] [--quiet] [--expect-end]
 //                      [--budget N] [--sandbox]   (match settings: gear budget, sandbox mode)
@@ -14,6 +16,7 @@ import { Match } from '../shared/game/match.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import { loadoutRating } from '../shared/game/items.js';
 import { PERKS_BY_ID } from '../shared/game/personal-perks-data.js';
+import { roleOf } from '../shared/game/bot-roles.js';
 import { isMelee } from '../shared/game/melee-data.js';
 
 const args = process.argv.slice(2);
@@ -111,11 +114,45 @@ const outpostLine = () => {
   return `  outposts: ${list.length} on the map | soldier kills within 25 m of one ${outpostFights.kills} of ${outpostFights.total} `
     + `(${outpostFights.total ? Math.round(100 * outpostFights.kills / outpostFights.total) : 0}%, ${Math.round(share * 100)}% of the ground) | by outpost ${fmt(outpostFights.per)}`;
 };
+const campsLine = () => {
+  const c = m.camps?.stats;
+  if (!c) return '  camps: none';
+  const tiers = (o) => Object.entries(o).filter(([, n]) => n).map(([k, n]) => `T${k}×${n}`).join(' ') || '-';
+  const list = m.camps.list();
+  return `  camps: ${list.length} on the map (${list.filter((x) => x.state === 'cleared').length} cleared now) | mobs killed ${c.mobKills}, bosses ${c.bossKills}, camps cleared ${c.cleared} `
+    + `| loot: mobs ${tiers(c.drops)}, bosses ${tiers(c.bossDrops)} | reflect dealt ${Math.round(c.reflected)} in ${c.reflectHits} hits (${c.reflectCapped} capped)`;
+};
 const servicesLine = () => `  services: ${m.healTicks || 0} stronghold auto-heal soldier-ticks (soldiers regaining hp near their own stronghold)`;
 const professionsLine = () => {
   const per = [0, 1].map((t) => fmt(m.professions?.counts(t) ?? {}));
   const acts = Object.entries(m.professions?.used ?? {}).reduce((n, [, v]) => n + v, 0);
   return `  professions: team 0 ${per[0]} | team 1 ${per[1]} | signature actions used ${acts} (${fmt(m.professions?.used ?? {})})`;
+};
+const rolesLines = () => {
+  const used = m.professions?.used ?? {};
+  const n = (...ids) => ids.reduce((a, id) => a + (used[id] || 0), 0);
+  const per = {};
+  const rs = { trips: 0, visits: 0, swaps: 0, refits: 0, petCommands: 0 };
+  for (const p of m.players.values()) {
+    if (!p.bot) continue;
+    const r = roleOf(p) ?? '-';
+    const o = per[r] ??= { bots: 0, k: 0, d: 0, dmg: 0 };
+    o.bots++; o.k += p.kills; o.d += p.deaths; o.dmg += p.damage;
+    for (const k of Object.keys(rs)) rs[k] += p.bot.roleStats?.[k] ?? 0;
+  }
+  const key = {
+    tank: `taunts ${n('prof.aegis.provoke')} stances ${n('prof.aegis.stance')} second winds ${n('prof.aegis.secondwind')}`,
+    healer: `heals ${n('prof.lifewright.mend')} HoTs ${n('prof.lifewright.renewal')} resurrects ${n('prof.lifewright.resurrect')}`,
+    support: `chants ${n('prof.herald.chant')} exposes ${n('prof.herald.expose')} fleetfoots ${n('prof.herald.fleet')}`,
+    damage: `frenzies ${n('prof.ravager.frenzy')} rends ${n('prof.ravager.execute')} steady ${n('prof.deadeye.steady')} pinpoints ${n('prof.deadeye.pinpoint')}`,
+    pet: `pet summons ${n('prof.beastcaller.summon', 'prof.dronewright.deploy')} (pets ${m.pets?.stats.summoned ?? 0} summoned, ${m.pets?.stats.killed ?? 0} killed) mode commands ${rs.petCommands}`,
+  };
+  const rows = Object.keys(key).map((r) => {
+    const o = per[r] ?? { bots: 0, k: 0, d: 0, dmg: 0 };
+    return `  role ${r}: ${o.bots} bots k${o.k} d${o.d} dmg${Math.round(o.dmg)} | ${key[r]}`;
+  });
+  rows.push(`  services trips: ${rs.trips} started, ${rs.visits} visits, ${rs.swaps} loadout swaps, ${rs.refits} gear refits`);
+  return rows.join('\n');
 };
 const meleeLine = () => {
   const c = m.combat?.stats ?? {}, me = m.melee?.stats ?? {};
@@ -158,8 +195,10 @@ console.log(modulesLine());
 console.log(alienLines());
 console.log(actionsLine());
 console.log(professionsLine());
+console.log(rolesLines());
 console.log(meleeLine());
 console.log(outpostLine());
+console.log(campsLine());
 console.log(servicesLine());
 const mins = m.time / 60;
 console.log(`  pace: ${mins.toFixed(1)} min, soldier kills ${outpostFights.total} (${(outpostFights.total / mins).toFixed(1)}/min), kills by team ${m.teams.map((t) => t.kills).join(' / ')}`);

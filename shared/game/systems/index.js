@@ -34,6 +34,11 @@
 //                                             // killer = soldier or null, team = the killer's team or null
 //       modifyPlayerDamage(dmg, victim, attacker, weapon, structure) { return dmg; },
 //       modifyStructureDamage(dmg, s, attacker) { return dmg; },
+//       modifyEntityDamage(dmg, e, attacker, weapon) { return dmg; }, // every hit on a match entity (aliens, pets, walls),
+//                                             // whatever its source: soldier attacks and actions, pets, turrets, splash (match.blast).
+//                                             // attacker = soldier or null; weapon = a weapon id, a pet (entity) or a turret
+//                                             // (structure) object. Return the damage the entity takes (0 = none); a system may also
+//                                             // hurt someone else here (the camp boss's reflect, systems/camps.js).
 //       respawnDelay(seconds, p) { return seconds; }, // seconds until soldier p respawns after dying (at least 1 s)
 //       playerStats(stats, p) { return stats; }, // change a soldier's stats (see ../stats.js):
 //                                             // speed, jump, fireRate, reload, magazine, maxHp (added),
@@ -90,5 +95,6 @@ import services from './services.js';
 import professions from './professions.js';
 import pets from './pets.js';
 import melee from './melee.js';
+import camps from './camps.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services];
+export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, camps];

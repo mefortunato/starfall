@@ -13,21 +13,21 @@ import { getQuality } from './quality.js';
 
 // ------------------------------------------------------------------ view tunables (presentation only)
 
-export const TYPES = ['skitter', 'spitter', 'carapace', 'broodmother', 'tyrant'];
+export const TYPES = ['skitter', 'spitter', 'carapace', 'broodmother', 'tyrant', 'warden'];
 
 export const VIEW = {
   interpDelay: 110,      // ms: aliens are drawn slightly in the past, like other soldiers
   staleAfter: 1500,      // ms without a snapshot before an alien is hidden (out of range)
   animRange: 170,        // m: beyond this distance legs and bob are not animated
   hurtFlash: 0.18,       // s
-  attackTime: { skitter: 0.28, spitter: 0.45, carapace: 0.55, broodmother: 0.5, tyrant: 0.9 },
+  attackTime: { skitter: 0.28, spitter: 0.45, carapace: 0.55, broodmother: 0.5, tyrant: 0.9, warden: 0.7 },
   deathTime: 0.7,        // s the corpse takes to shrink away
   barSeconds: 0,         // health bars stay visible while damaged
   spitSpeed: 22,         // m/s of the visual projectile
   slamRadius: 7,         // m: ring size of a slam
   particleCap: 480,
   nestRadius: { home: 4.5, flank: 6, lair: 10 },
-  pipRadius: { skitter: 0.7, spitter: 0.9, carapace: 1.4, broodmother: 2, tyrant: 4 }, // m: commander-view ground marker
+  pipRadius: { skitter: 0.7, spitter: 0.9, carapace: 1.4, broodmother: 2, tyrant: 4, warden: 2.4 }, // m: commander-view ground marker
   regrowTime: 3,         // s of the regrow animation
 };
 
@@ -38,12 +38,30 @@ const SPEC = {
   carapace: { scale: 1, step: 1.6, bob: 0.05, barY: 2.9, ichor: 14 },
   broodmother: { scale: 1, step: 1.6, bob: 0.05, barY: 3.6, ichor: 22 },
   tyrant: { scale: 1, step: 2.6, bob: 0.1, barY: 9.5, ichor: 50 },
+  warden: { scale: 1, step: 2.1, bob: 0.07, barY: 5.4, ichor: 32 },   // the Brood camp boss (N.5)
 };
 
+// The Vey palette (V.3, DESIGN 17.6): grass is the backdrop, so bodies are DARK, saturated, blue-leaning greens
+// (value contrast carries the read at 80 m), with pale bone spikes and WARM accents (amber eyes, orange core and
+// egg sacs, lime acid). No purple or magenta anywhere on a Vey. Per-type hues below keep the five types apart.
 const COL = {
-  chitin: '#5b3a6a', hide: '#82507f', plate: '#94809e', bone: '#ecdcc0',
-  eye: '#ff9a2e', acid: '#b6ff3c', core: '#ff4f9a', ember: '#ff3b2e',
-  fill: '#2a1238', ichor: '#9dff4a', slime: '#c8ff7a',
+  chitin: '#06381f', hide: '#0f5a32', plate: '#2a8052', bone: '#f3edd2',
+  eye: '#ff9a2e', acid: '#b6ff3c', core: '#ff7a1f', ember: '#ff3b2e',
+  fill: '#06201a', ichor: '#9dff4a', slime: '#c8ff7a',
+  // nests
+  mound: '#245640', rib: '#0b2a22', nestGlow: '#c2f02a',
+  moundDead: '#4c4a47', ribDead: '#393a37', nestDead: '#292a28',
+  pip: '#2ee6a6',                          // commander-view ground marker under each Vey
+  mapAlien: '#eaffb0', mapHalo: '#04241b', mapNest: '#c2f02a', mapNestEdge: '#0b2a1c', mapDead: '#9a9a96', // minimap
+};
+
+/** Per-type body greens (override chitin/hide/plate): skitter teal, spitter emerald, carapace slate, brood deep jade, tyrant near-black. */
+const TYPE_COL = {
+  skitter: { chitin: '#06463a', hide: '#0d6654', plate: '#24957f' },
+  spitter: { chitin: '#03261a', hide: '#07402a', plate: '#115a3a' },
+  carapace: { chitin: '#052e32', hide: '#0b4448', plate: '#1c6368' },
+  broodmother: { chitin: '#06381f', hide: '#0f5a32', plate: '#2a8052' },
+  tyrant: { chitin: '#03211d', hide: '#073630', plate: '#10544a' },
 };
 
 // ------------------------------------------------------------------ shared geometry and materials
@@ -77,16 +95,16 @@ function sharedMats() {
     ember: glow(COL.ember, 1.3),
     bone: new THREE.MeshStandardMaterial({ color: COL.bone, roughness: 0.55, metalness: 0.05 }),
     // nests
-    mound: new THREE.MeshStandardMaterial({ color: '#4a2f45', roughness: 0.85 }),
-    moundDead: new THREE.MeshStandardMaterial({ color: '#4c4549', roughness: 0.95 }),
-    rib: new THREE.MeshStandardMaterial({ color: '#2e1d2b', roughness: 0.7 }),
-    ribDead: new THREE.MeshStandardMaterial({ color: '#39343a', roughness: 0.9 }),
-    nestGlow: glow('#ff5cb0', 1.4),
-    nestDead: new THREE.MeshStandardMaterial({ color: '#2a2529', roughness: 1 }),
+    mound: new THREE.MeshStandardMaterial({ color: COL.mound, roughness: 0.85 }),
+    moundDead: new THREE.MeshStandardMaterial({ color: COL.moundDead, roughness: 0.95 }),
+    rib: new THREE.MeshStandardMaterial({ color: COL.rib, roughness: 0.7 }),
+    ribDead: new THREE.MeshStandardMaterial({ color: COL.ribDead, roughness: 0.9 }),
+    nestGlow: glow(COL.nestGlow, 1.4),
+    nestDead: new THREE.MeshStandardMaterial({ color: COL.nestDead, roughness: 1 }),
     ringFx: new THREE.MeshBasicMaterial({ color: '#ffb35c', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, fog: true }),
     barBack: new THREE.MeshBasicMaterial({ color: '#10080c', transparent: true, opacity: 0.75, depthTest: false, depthWrite: false, fog: false }),
     barFill: new THREE.MeshBasicMaterial({ color: '#ff5a3c', depthTest: false, depthWrite: false, fog: false }),
-    pip: new THREE.MeshBasicMaterial({ color: '#d36bff', transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide }),
+    pip: new THREE.MeshBasicMaterial({ color: COL.pip, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide }),
     spit: new THREE.MeshBasicMaterial({ color: COL.acid, fog: false }),
     particle: new THREE.MeshBasicMaterial({ color: '#ffffff' }),
   };
@@ -94,13 +112,14 @@ function sharedMats() {
 }
 
 /** Per-alien flesh materials: clones so one alien can flash without lighting up the rest. */
-function fleshMats() {
+function fleshMats(type) {
+  const T = { ...COL, ...(TYPE_COL[type] || null) };
   const mk = (c, r) => {
     const m = new THREE.MeshStandardMaterial({ color: c, roughness: r, emissive: COL.fill });
     m.userData.fill = new THREE.Color(COL.fill); // faint self-light so a Vey is never a black silhouette at dusk
     return m;
   };
-  return { chitin: mk(COL.chitin, 0.55), hide: mk(COL.hide, 0.75), plate: mk(COL.plate, 0.5) };
+  return { chitin: mk(T.chitin, 0.55), hide: mk(T.hide, 0.75), plate: mk(T.plate, 0.5) };
 }
 
 // ------------------------------------------------------------------ model building
@@ -276,9 +295,24 @@ const MODEL = {
   },
 };
 
+// The Brood Warden (N.5): a Carapace body scaled up, with an ember crest, horns and a glowing brood sac as its accent.
+MODEL.warden = (f, S) => {
+  const g = geos();
+  const m = MODEL.carapace(f, S);
+  m.body.scale.setScalar(1.5);
+  for (let i = 0; i < 5; i++) put(m.body, g.cone, S.ember, 0, 1.75 + 0.14 - Math.abs(i - 2) * 0.1, -0.6 + i * 0.42, 0.11, 0.55, 0.11);
+  for (const side of [-1, 1]) {
+    const horn = put(m.body, g.cone, S.bone, side * 0.32, 0.9, -1.55, 0.09, 0.9, 0.09);
+    horn.rotation.set(-0.5, 0, -side * 0.5);
+    put(m.body, g.sphere, S.ember, side * 0.9, 1.15, 0.2, 0.17);
+  }
+  m.core = put(m.body, g.sphere, S.core, 0, 1.32, 0.5, 0.36, 0.3, 0.45);
+  return m;
+};
+
 /** Build one alien view. Origin on the ground, facing -Z (like soldiers; yaw turns it). */
 export function buildAlien(type) {
-  const f = fleshMats();
+  const f = fleshMats(type);
   const m = (MODEL[type] || MODEL.skitter)(f, sharedMats());
   m.flesh = f;
   m.type = type;
@@ -417,4 +451,4 @@ export class Particles {
   dispose(scene) { scene.remove(this.mesh); this.mesh.dispose(); }
 }
 
-export { COL, SPEC, sharedMats, geos };
+export { COL, TYPE_COL, SPEC, sharedMats, geos };
