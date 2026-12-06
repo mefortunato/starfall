@@ -27,7 +27,7 @@ export const CONTROLS = {
   wallMargin: 0.45,      // m kept between the camera and a wall
   minDist: 0.6,
   // Targeting and HUD
-  tabCone: 0.3,          // cos of the widest angle from the facing direction Tab considers (-1 = all around)
+  tabCone: -1,           // cos of the widest angle from the facing direction Tab considers (-1 = all around: an enemy behind you can be tabbed to; line of sight still applies, see targeting.cycle)
   maxPlates: 12,         // name plates drawn at once
   plateRange: 70,        // m: hostile name plates show this close
   gcd: 1.0,              // s: global cooldown length shown on the bar when the server does not say

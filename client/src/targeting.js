@@ -196,7 +196,7 @@ export class Targeting {
 
   send(id) { this.g.net.send({ t: 'target', id }); }
 
-  /** Tab / Shift+Tab (kind 'enemy') or Ctrl+Tab (kind 'friendly'): the next one ahead of me, nearest first, in line of sight. */
+  /** Tab / Shift+Tab (kind 'enemy') or Ctrl+Tab (kind 'friendly'): the next one in line of sight, nearest first, all around me (CONTROLS.tabCone = -1). */
   cycle(dir, kind = 'enemy') {
     const g = this.g, s = g.soldier;
     if (kind === 'enemy' && g.autoAttack?.auto) { this.selfSel = false; g.net.send({ t: 'target', auto: 1 }); return; } // the match picks the nearest hostile (auto-target closest)

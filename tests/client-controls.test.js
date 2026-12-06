@@ -132,7 +132,7 @@ test('default slots fill from the available actions without touching the player\
   assert.equal(kindOf('x.y', { 'x.y': { kind: 'gear' } }), 'gear');
 });
 
-test('Tab cycles nearest first, in front only, wrapping both ways', () => {
+test('Tab cycles nearest first, all around by default (a narrow cone can be set), wrapping both ways', () => {
   const list = [
     { id: 'a1', x: 0, y: 0, z: -30, h: 1.8, radius: 0.5 },
     { id: 'p2', x: 2, y: 0, z: -10, h: 1.8, radius: 0.5 },
@@ -140,7 +140,11 @@ test('Tab cycles nearest first, in front only, wrapping both ways', () => {
     { id: 'p4', x: -3, y: 0, z: -20, h: 1.8, radius: 0.5 },
     { id: 'p5', x: 0, y: 0, z: -400, h: 1.8, radius: 0.5 }, // out of range
   ];
-  const ranked = rankCandidates(list, { eye: [0, 1.7, 0], fwd: [0, 0, -1], maxRange: 130 });
+  const all = rankCandidates(list, { eye: [0, 1.7, 0], fwd: [0, 0, -1], maxRange: 130 });
+  assert.ok(all.some((e) => e.id === 'p3'), 'by default Tab also reaches an enemy behind you (owner: tab works all around)');
+  const behindWall = rankCandidates(list, { eye: [0, 1.7, 0], fwd: [0, 0, -1], maxRange: 130, visible: (e) => e.id !== 'p3' });
+  assert.ok(!behindWall.some((e) => e.id === 'p3'), 'behind you and behind a wall is still skipped (line of sight)');
+  const ranked = rankCandidates(list, { eye: [0, 1.7, 0], fwd: [0, 0, -1], maxRange: 130, cone: 0.3 });
   assert.deepEqual(ranked.map((e) => e.id), ['p2', 'p4', 'a1']);
   assert.equal(nextInCycle(ranked, null, 1), 'p2');
   assert.equal(nextInCycle(ranked, null, -1), 'a1');
@@ -149,7 +153,7 @@ test('Tab cycles nearest first, in front only, wrapping both ways', () => {
   assert.equal(nextInCycle(ranked, 'p2', -1), 'a1');
   assert.equal(nextInCycle(ranked, 'gone', 1), 'p2', 'a target no longer in view starts over at the nearest');
   assert.equal(nextInCycle([], 'x', 1), null);
-  const seen = rankCandidates(list, { eye: [0, 1.7, 0], fwd: [0, 0, -1], visible: (e) => e.id !== 'p2' });
+  const seen = rankCandidates(list, { eye: [0, 1.7, 0], fwd: [0, 0, -1], cone: 0.3, visible: (e) => e.id !== 'p2' });
   assert.deepEqual(seen.map((e) => e.id), ['p4', 'a1'], 'targets behind walls are skipped');
 });
 
