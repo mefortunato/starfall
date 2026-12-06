@@ -25,14 +25,14 @@ export const PROFESSIONS = {
     id: 'aegis', name: 'Aegis', role: 'tank',
     blurb: 'Holds the line: draws enemy attention, takes less damage and hits hard up close.',
     actions: ['prof.aegis.provoke', 'prof.aegis.stance', 'prof.aegis.secondwind'],
-    stats: { maxHp: 35, dmgTaken: 0.9, def: 2, speed: 0.97 },
+    stats: { maxHp: 55, dmgTaken: 0.9, def: 2, speed: 0.97 },
     attack: { close: { range: 12, dmgMul: 1.25, arMul: 1.1 }, melee: { dmgMul: 1.15, arMul: 1.1 } },
   },
   lifewright: {
     id: 'lifewright', name: 'Lifewright', role: 'healer',
     blurb: 'Mends allies, keeps them healing over time and calls fallen allies back.',
     actions: ['prof.lifewright.mend', 'prof.lifewright.renewal', 'prof.lifewright.resurrect'],
-    stats: { heal: 1.3, regen: 1.3, maxHp: 10 },
+    stats: { heal: 1.3, regen: 1.3, maxHp: 16 },
     attack: {},
   },
   herald: {
@@ -60,7 +60,7 @@ export const PROFESSIONS = {
     id: 'beastcaller', name: 'Beastcaller', role: 'pet', pet: true,
     blurb: 'Summoner: calls a creature companion: a tough melee fighter that follows, guards or attacks your target.',
     actions: ['prof.beastcaller.summon', 'prof.beastcaller.command'],
-    stats: { maxHp: 10, regen: 1.1 },
+    stats: { maxHp: 16, regen: 1.1 },
     attack: {},
   },
   dronewright: {
@@ -83,7 +83,7 @@ export const PET_STUB_ERROR = 'Pets are not available yet.';
  */
 export const EFFECTS = {
   stance: { name: 'Iron Stance', duration: 10, stats: { dmgTaken: 0.65, speed: 0.85 } },
-  renewal: { name: 'Renewal', duration: 12, hot: { every: 1.5, heal: 14 } },
+  renewal: { name: 'Renewal', duration: 12, hot: { every: 1.5, heal: 4 } },   // B.3: was 14 (out-healed any single attacker)
   chant: { name: 'Battle Chant', duration: 15, stats: { dmgPlayers: 1.12, ar: 1.08, crit: 0.03 } },
   fleet: { name: 'Fleetfoot', duration: 6, stats: { speed: 1.25 } },
   exposed: { name: 'Exposed', duration: 10, stats: { dmgTaken: 1.2, def: -3 } },
@@ -95,7 +95,7 @@ export const EFFECTS = {
 export const PROF_FX = {
   provoke: { radius: 25, duration: 6, every: 0.2 },   // aliens and enemy bots in reach attack the caster; re-aimed every 0.2 s
   secondWind: { frac: 0.3 },                          // share of max hp restored to the caster
-  mend: { heal: [60, 80], boost: { lumen: 1.5 } },    // direct heal (x the heal stat; Lumen heal better, as with the Nano Mender)
+  mend: { heal: [40, 55], boost: { lumen: 1.5 } },  // direct heal (x the heal stat; Lumen heal better, as with the Nano Mender)
   resurrect: { radius: 18, hpFrac: 0.5 },             // the nearest dead ally returns at the caster with this share of hp
   chant: { radius: 20 },                              // allies (the caster too) within reach
   fleet: { radius: 15 },
@@ -116,11 +116,11 @@ export const ACTION_LIST = [
     desc: 'Restore 30% of your health at once.' }),
   // ---- Lifewright (healer)
   pf({ id: 'prof.lifewright.mend', name: 'Mending Touch', icon: 'surge', target: 'friendly', kinds: ['player'], targetOptional: true,
-    range: 30, los: true, cooldown: 6, cast: 1.2, castBreak: 'move',
-    desc: 'A 1.2 s cast: heal an ally (or yourself) for 60 to 80 hp.' }),
+    range: 30, los: true, cooldown: 20, cast: 1.2, castBreak: 'move',
+    desc: 'A 1.2 s cast: heal an ally (or yourself) for 40 to 55 hp.' }),
   pf({ id: 'prof.lifewright.renewal', name: 'Renewal', icon: 'stim', target: 'friendly', kinds: ['player'], targetOptional: true,
-    range: 30, los: true, cooldown: 10,
-    desc: 'Heal an ally over 12 s: 14 hp every 1.5 s.' }),
+    range: 30, los: true, cooldown: 24,
+    desc: 'Heal an ally over 12 s: 4 hp every 1.5 s.' }),
   pf({ id: 'prof.lifewright.resurrect', name: 'Resurrection', icon: 'revive', target: 'self', cooldown: 180, cast: 5, castBreak: 'both',
     desc: 'A 5 s cast: bring the nearest fallen ally within 18 m back at your position with half health.' }),
   // ---- Herald (support)

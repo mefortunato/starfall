@@ -5,9 +5,9 @@
 // each team's average bot gear rating and the AI commanders' modules. Alien lines show, per team, aliens killed
 // (raiders among them), nests cleared, the team alien level and perk cards, the AI commander's hunting parties and
 // raid defences, personal perk levels and ranks by line, and the Tyrant's kill time; the actions line counts the
-// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost. The roles lines
-// (N.1d) show, per profession role, the bots, their kills / deaths / damage and the role's key actions (taunts, heals,
-// resurrects, buffs, bursts, pet summons and mode commands), and the bots' trips to the stronghold services.
+// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost; the pace line gives the match length and soldier kills per minute (B.3).
+// The roles lines (N.1d) show, per profession role, the bots, their kills / deaths / damage and the role's key actions
+// (taunts, heals, resurrects, buffs, bursts, pet summons and mode commands), and the bots' trips to the stronghold services.
 //
 //   node tools/sim.mjs [--seed 7] [--minutes 35] [--soldiers 5] [--skill 0.5] [--quiet] [--expect-end]
 //                      [--budget N] [--sandbox]   (match settings: gear budget, sandbox mode)
@@ -191,6 +191,8 @@ console.log(rolesLines());
 console.log(meleeLine());
 console.log(outpostLine());
 console.log(servicesLine());
+const mins = m.time / 60;
+console.log(`  pace: ${mins.toFixed(1)} min, soldier kills ${outpostFights.total} (${(outpostFights.total / mins).toFixed(1)}/min), kills by team ${m.teams.map((t) => t.kills).join(' / ')}`);
 console.log(`perf: ${wall} ms wall, slowest tick ${slowest.toFixed(1)} ms, ticks over 30 ms: ${slow}`);
 if (!quiet) {
   console.log('messages to the spectator:', counts);

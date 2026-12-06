@@ -67,7 +67,7 @@ test('healer: resurrects when safe, mends the lowest (the tank first), HoTs alli
   assert.equal(heal({}), null, 'everyone healthy');
   const dead = [{ q: { id: 4 }, d: 8, wait: 7 }];
   assert.equal(heal({ dead }).id, 'prof.lifewright.resurrect');
-  assert.equal(heal({ dead, enemies: [enemy(5, 12)] }), null, 'not with a foe near');
+  assert.equal(heal({ dead, enemies: [enemy(5, R.healer.resurrect.safe - 2)] }), null, 'not with a foe near');
   assert.equal(heal({ dead, threats: 1 }), null, 'not while attacked');
   assert.equal(heal({ dead: [{ q: { id: 4 }, d: 8, wait: 2 }] }), null, 'it respawns before the cast ends');
   assert.equal(heal({ dead: [{ q: { id: 4 }, d: 30, wait: 7 }] }), null, 'too far');

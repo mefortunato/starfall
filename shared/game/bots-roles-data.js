@@ -26,7 +26,7 @@ export const ROLE_AI = {
     leadDist: 12,         // m from the goal under which it stops sprinting
   },
   healer: {
-    resurrect: { range: 16, safe: 20, minWait: 5.5 }, // a fallen ally this close, no foe this close, its respawn >= minWait s away (the cast is 5 s)
+    resurrect: { range: 16, safe: 12, minWait: 5.2 }, // a fallen ally this close, no foe this close, its respawn >= minWait s away (the cast is 5 s)
     mend: { range: 28, below: 0.6, tankBonus: 0.12, again: 0.78 }, // lowest-hp ally (tanks count as this much lower)
     renewal: { range: 28, below: 0.95, fightBelow: 1, idleBelow: 0 }, // HoT on an ally in a fight before the burst (or out of one below idleBelow; 0 = never)
     keepMin: 26,          // stays at least this far from an enemy (behind the group)

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
 import { MATCH } from '../shared/game/data.js';
 import { COMBAT } from '../shared/game/combat-data.js';
+import { ACTION_CONFIG } from '../shared/game/actions-data.js';
 import actions from '../shared/game/systems/actions.js';
 import professions from '../shared/game/systems/professions.js';
 import aliensSystem from '../shared/game/systems/aliens.js';
@@ -326,7 +327,7 @@ test('frenzy and steady aim: self buffs with a duration and a cooldown', () => {
   const b = { ...r.m.statsOf(r.p) };
   assert.equal(use(r.m, r.p, 'prof.ravager.frenzy'), null);
   assert.ok(Math.abs(r.m.statsOf(r.p).fireRate - b.fireRate * EFFECTS.frenzy.stats.fireRate) < 1e-9);
-  secs(r.m, 1.2);
+  secs(r.m, ACTION_CONFIG.gcd + 0.2);
   assert.equal(r.m.actions.use(r.p, 'prof.ravager.frenzy'), 'cooldown');
   secs(r.m, EFFECTS.frenzy.duration);
   assert.equal(r.m.statsOf(r.p).fireRate, b.fireRate);

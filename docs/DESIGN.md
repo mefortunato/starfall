@@ -606,7 +606,7 @@ The existing stats map over: `fireRate` → attack speed, `spread` → AR bonus 
 
 ### 16.4 The action bar
 
-Action slots **1–9** and **R, F, V, B, G** (and clicks) fire actions (§16.1). One **global cooldown** (1 s) between most actions, plus each action's own
+Action slots **1–9** and **R, F, V, B, G** (and clicks) fire actions (§16.1). One **global cooldown** (1.5 s since B.3) between most actions, plus each action's own
 cooldown; some have a short cast (interrupted by taking a big hit or moving, as stated per action). Actions use the
 current target unless they're self or ground actions. Four sources fill the bar:
 
@@ -642,6 +642,49 @@ Points reset each match (no persistence beyond the match); bots pick lines by st
 The first-person shooter path: client-side aiming, the `fire` message with shot directions, spread cones, recoil,
 client hit prediction and tracers from the camera. The view model stays only as an optional first-person camera.
 
+### 16.7 Pacing and skill vs numbers (B.3, owner note 2026-12-06)
+
+The owner found combat too fast ("numbers always win in small skirmishes") and movement too quick. Targets: a 1v1 between
+equals with starting weapons lasts 20 to 30 s; equals stay near 50%; two naive soldiers clearly beat one; a soldier playing
+well can beat two careless ones in a meaningful share of fights. Measured with `tools/duel.mjs` (headless, fixed seeds, a
+mirrored arena with two pillars and a knee-high barricade per side; "naive" = the real bots, "optimal" = a small script in
+the tool that uses only legal actions: cover, line of sight to fight one at a time, moving only while not firing, focus fire,
+timed profession and weapon actions). `tests/duel-balance.test.js` is its fast version.
+
+**What changed (data, plus one small rule).** The combat clock is 1.5x slower: every `WEAPON_COMBAT` interval and every
+`WEAPONS` reload x1.5, ranged settle times x1.5 (default 0.9 s, pistol 0.5, scattergun 0.6, rail and launcher 1.5), the
+global cooldown 1 s to 1.5 s; melee a little more (Arc Blade 0.55 s to 1.6 s, Breaker 1.5 s to 4.2 s: they have no reload or
+settle). Soldier health x1.6 (Terran 160, Graven 225, Lumen 145 with 6 hp/s regeneration, Kestrel 135; Aegis +55 hp,
+Lifewright and Beastcaller +16), so a soldier-vs-soldier fight lasts about 2.4x longer; `COMBAT.pvpDamage` is unchanged.
+Aliens are not rescaled: soldiers hurt them 1.5x slower and they hurt soldiers 1.6x slower, so PvE slows by the same ~1.5x.
+Movement -12.5% for every race (walk 8 to 7 m/s, sprint 16 to 14, the server's sanity limit 18 to 16); the moving-DEF curve
+follows (`moveDefFrom` 3.1 m/s, `moveDefPer` 0.9) so the same share of top speed gives the same DEF. Cover matters more
+(`coverDef` 4 to 12). The Lifewright was out-healing any single attacker (Renewal alone 12 hp/s): Mending Touch 40-55 hp on a
+20 s cooldown, Renewal 4 hp / 1.5 s on a 24 s cooldown. The Nano Mender heals and repairs per attack as before (its slower
+interval keeps healing in step with damage; repair per attack x1.5 so construction is not slowed). Commander powers scale
+with health (Orbital Lance 225 to soldiers, Nano Surge heals 160). Kills are ~30% rarer, so `killFlux` 13, `killCredits` 65,
+`assistCredits` 26. Stronghold auto-heal is a share of max hp and needs no change.
+
+**Outnumbered (the one rule change, `COMBAT.outnumbered`).** In a tab-target game damage does not depend on how many people
+shoot at you, so two equal soldiers always deal twice the damage of one and the lone soldier needs a 2:1 hit exchange to win;
+data alone (cover, settle, moving DEF) only reached ~1.5:1 for the scripted player. A soldier that several enemy soldiers
+are auto-attacking now gets +10 DEF per attacker beyond the first (at most two): each of the pair hits 20% less often. Two
+still beat one whenever both sides play alike (100% below); good positioning and timing can now turn it.
+
+| Measured (40 seeds, `node tools/duel.mjs`) | before | after |
+|---|---|---|
+| 1v1 equals, fight time pistol / carbine / scatter / rail / Arc Blade (s, mean) | 10.0 / 7.0 / 8.7 / 8.0 / 5.4 | 25.8 / 27.0 / 21.1 / 28.7 / 20.4 |
+| 1v1 equals, side 0 wins (pistol / carbine) | 43% / 53% | 55% / 55% |
+| 2v1 all naive, the pair wins (pistol / carbine Ravager) | 100% / 100% | 100% / 100% |
+| 1v2 scripted vs naive pair, same kit: pistol Ravager / carbine Ravager / rail Deadeye | 3% / 0% / - | 23% / 38% / 80% |
+| AI-only `npm run sim` seed 7 / 11: match length, soldier kills per minute | 28.5 / 26.4 min, 7.5 / 6.4 | 26.6 / 26.3 min, 5.3 / 4.0 |
+
+Known gaps: equal 2v1s never go to the lone soldier (a 25 s fight averages out luck; only skill turns it). Race balance is
+off in duels (a Graven beats a Kestrel with pistols 83%; a Graven beats a Lumen with carbines 85%): Kestrel's speed does not
+help a stand-up fight. The 1v2 script loses with the Arc Blade (it cannot use cover while it must stand next to its target)
+and draws a lot as an Aegis or Lifewright (naive Lifewright bots back off out of their range band and then cannot fire while
+moving: a bot behaviour for N.2b kiting).
+
 ## 15. Open for later
 
 - Trading between players
@@ -670,12 +713,12 @@ Built in N.1a (data `shared/game/professions-data.js`, system `shared/game/syste
 
 | Profession | Role | Passives | Actions |
 |---|---|---|---|
-| Aegis | tank | +35 hp, -10% damage taken, +2 def, -3% speed; +25% damage and +10% AR within 12 m | *Provoke* (aliens and enemy bots within 25 m attack you for 6 s), *Iron Stance* (-35% damage taken, -15% speed, 10 s), *Second Wind* (heal 30% max hp) |
-| Lifewright | healer | +30% healing, +30% regen, +10 hp | *Mending Touch* (1.2 s cast, 60-80 hp), *Renewal* (heal over time on an ally, 14 hp / 1.5 s for 12 s), *Resurrection* (5 s cast, 180 s cooldown: the nearest fallen ally within 18 m returns at you with 50% hp) |
+| Aegis | tank | +55 hp, -10% damage taken, +2 def, -3% speed; +25% damage and +10% AR within 12 m | *Provoke* (aliens and enemy bots within 25 m attack you for 6 s), *Iron Stance* (-35% damage taken, -15% speed, 10 s), *Second Wind* (heal 30% max hp) |
+| Lifewright | healer | +30% healing, +30% regen, +16 hp | *Mending Touch* (1.2 s cast, 40-55 hp, 20 s cooldown), *Renewal* (heal over time on an ally, 4 hp / 1.5 s for 12 s, 24 s cooldown), *Resurrection* (5 s cast, 180 s cooldown: the nearest fallen ally within 18 m returns at you with 50% hp) |
 | Herald | support | +4% speed, +10% healing | *Battle Chant* (allies within 20 m: +12% damage, +8% AR, +3% crit, 15 s), *Expose Weakness* (enemy soldier: +20% damage taken, -3 def, 10 s), *Fleetfoot* (allies within 15 m +25% speed, 6 s) |
 | Ravager | burst damage (default) | none | *Rend* (2.2x damage, x1.5 more under 35% hp), *Frenzy* (+20% damage, +25% fire rate, +10% speed, +10% damage taken, 8 s) |
 | Deadeye | sustained ranged | +10% AR, +4% crit; +8% damage and +12% AR beyond 30 m | *Steady Aim* (+20% AR, +10% crit, 12 s), *Pinpoint* (1.2 s cast, cannot miss, 1.7x damage) |
-| Beastcaller | pet | +10 hp, +10% regen | *Call Beast* (1.5 s cast, 30 s cooldown), *Beast Command* (attack my target, else cycle the pet's mode); pets below |
+| Beastcaller | pet | +16 hp, +10% regen | *Call Beast* (1.5 s cast, 30 s cooldown), *Beast Command* (attack my target, else cycle the pet's mode); pets below |
 | Dronewright | pet | +3% AR, +10% healing | *Deploy Drone*, *Drone Command*: the same for the drone |
 
 - **Pets** (N.1b; data `shared/game/pets-data.js`, system `shared/game/systems/pets.js`, client `client/src/systems/pets.js`): a pet is a
@@ -698,7 +741,7 @@ Built in N.1a (data `shared/game/professions-data.js`, system `shared/game/syste
   Provoke when 2+ foes are near and an ally is there to shield (or a foe is on an ally healer), hold Iron Stance when
   focused, Second Wind when low, and step between an attacked squishier ally and its attacker. *Healers* trail the group,
   keep 26 m from enemies, Mend the lowest ally (tanks first), put Renewal on allies in a fight before the burst, Resurrect
-  a fallen ally when nothing is near and its respawn is still 5.5 s off, and fall back when left alone. *Supports* Chant
+  a fallen ally when nothing is near and its respawn is still over 5 s off, and fall back when left alone. *Supports* Chant
   before a fight with allies near, Expose the enemy soldier their team focuses, Fleetfoot to disengage. *Ravagers* open
   with Frenzy and Rend low targets (anything while frenzied); *Deadeyes* keep beyond 30 m, stand still to aim, Steady and
   Pinpoint when nothing is on them. *Pet professions* summon when they have no pet and may (`pets.readyAt`), set it to
@@ -718,8 +761,8 @@ Built in N.2a (data `shared/game/melee-data.js`, `combat-data.js`, `data.js`; sy
 
 - A real mix of melee and ranged weapons and actions. **Ranged weapons cannot be fired while moving.** A soldier counts as moving
   when its server-tracked horizontal speed is above `COMBAT.movingSpeed` (0.8 m/s). The next attack waits until it has stood
-  still for the weapon's settle time (`COMBAT.rangedSettle` 0.6 s, or the weapon's own `WEAPON_COMBAT[id].settle`: pistol 0.35,
-  scattergun 0.4, carbine 0.6, rail lance and siege launcher 1.0; 0 = exempt: the mender and grenades). Auto-attack stays on
+  still for the weapon's settle time (`COMBAT.rangedSettle` 0.9 s, or the weapon's own `WEAPON_COMBAT[id].settle`: pistol 0.5,
+  scattergun 0.6, carbine 0.9, rail lance and siege launcher 1.5 (B.3); 0 = exempt: the mender and grenades). Auto-attack stays on
   and on target; nothing is spent while it waits and the snapshot says so (`snap.me[5]` = 2) so the target frame shows
   "Settling… (moving)". The same gate stops weapon specials (`moving` error). A system can change the wait with the
   `rangedSettle(seconds, p, weaponId)` hook (the Deadeye's `settleMul` 0.6 uses it). Melee weapons never settle.
@@ -727,7 +770,7 @@ Built in N.2a (data `shared/game/melee-data.js`, `combat-data.js`, `data.js`; sy
   instead of strafing while it fires) and pets with ranged attacks, except the **Wisp Drone, which is exempt** (a hovering platform,
   documented in `pets-data.js`). Turrets are structures and keep firing. Melee aliens and the Ridgeback are melee and unaffected.
 - **Melee weapons** (primaries, shown in the loadout through `PRIMARIES`): **Arc Blade** (one-handed, Armory, 80 flux: 30-42 per
-  0.55 s, AR 14, range 3 m) and **Breaker** (two-handed, Armory + Nanotech Lab, 140: 120-155 per 1.5 s, AR 12, range 3.2 m). No ammo,
+  1.6 s, AR 14, range 3 m) and **Breaker** (two-handed, Armory + Nanotech Lab, 140: 120-155 per 4.2 s, AR 12, range 3.2 m). No ammo,
   no reload, attack while moving. `WEAPONS[id].melee` is what the rules read (`isMelee`). The client draws a swing arc, a swing of the
   first-person model and a chop of other soldiers' held weapon instead of a tracer.
 - **Melee-only actions** (`requires: { melee: true }`, any melee weapon in hand): **Lunge** (`melee.dash`: dash from up to 18 m to
