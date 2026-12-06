@@ -757,7 +757,8 @@ Built in N.1a (data `shared/game/professions-data.js`, system `shared/game/syste
 ### 17.2 Melee and ranged
 
 Built in N.2a (data `shared/game/melee-data.js`, `combat-data.js`, `data.js`; system `shared/game/systems/melee.js`; client
-`client/src/systems/melee.js`, `effects.js swing`, `viewmodel.js`). N.2b (real kiting and melee/ranged role AI for bots) is still to do.
+`client/src/systems/melee.js`, `effects.js swing`, `viewmodel.js`). N.2b (`wp/N.5b-bot-camps-kiting`) added kiting and the stall
+detector for bots (below).
 
 - A real mix of melee and ranged weapons and actions. **Ranged weapons cannot be fired while moving.** A soldier counts as moving
   when its server-tracked horizontal speed is above `COMBAT.movingSpeed` (0.8 m/s). The next attack waits until it has stood
@@ -784,7 +785,18 @@ Built in N.2a (data `shared/game/melee-data.js`, `combat-data.js`, `data.js`; sy
 - **Bots:** they obey the settle rule automatically. `BOT.standToShoot`: in its range band a bot holding a ranged weapon stops
   strafing and stands to shoot. A share of bots take a melee primary at each loadout choice (`BOT_MELEE`: by profession,
   else style; Aegis 75%, breacher 50%), close in to ~1.5 m (`KEEP`, `BOT.meleeBand`) and use Lunge and Stagger
-  (`BOT_ACTIONS`). No kiting yet.
+  (`BOT_ACTIONS`).
+- **Bot kiting (N.2b, `BOT_KITE` in `bots-data.js`, `bots.js kiteStep / watchStall`):** a bot holding a ranged weapon whose foe is
+  a melee fighter it can outrun (a soldier with a melee weapon in hand, a Carapace, the Brood Warden, the Tyrant; not a Skitter:
+  foes slower than 70% of its sprint) closer than a per-weapon range (pistol 7, carbine 8, launcher 10, rail 12 m; the
+  scattergun never kites) disengages: it sprints away for up to 2.4 s or until 16 m off, choosing among 7 directions within
+  ±75° of straight away the one that is partly hidden from the foe (the cover rule of combat.js, tested with line of sight at
+  head, chest and feet height) and walkable straight, then stands at least 1.8 s to settle and shoot before it may run again.
+  **Stall detector:** a bot moving with a ranged weapon and its target in range and sight that has not fired for 2.2 s while
+  the gap grew less than 3 m (backing off from a foe that follows) stands 2.2 s to shoot. Melee bots keep closing in and
+  circling; a hurt melee fighter (under 45% hp) draws its pistol on a ranged foe it cannot close on (farther than 22 m).
+  Role movement (N.1d) is unchanged: the Deadeye stands still in range, healers trail. `tools/sim.mjs` prints a kiting line
+  (disengages, how many to cover, stalls broken and the ranged stall seconds).
 - Profession and gear numbers are data; `tools/sim.mjs` prints a melee/ranged line (melee soldiers, swings, hits, lunges,
   staggers, stuns, ranged attacks held back).
 
@@ -866,9 +878,20 @@ placed out in the open land.
 - Loot: a mob kill drops one item with 10% (88% Tier 1, 12% Tier 2); the boss always drops a Tier 1-2 item (65% Tier 2)
   and has a 40% chance at a second one of Tier 3 (88%) or Tier 4 (12%). Items go in crates of kind `crate` that lie
   300 s, rolled from a stream seeded by the camp and its kill index (`match.camps.dropFor`).
-- Not built yet (N.5b): bots and the AI commander do not seek camps out; they meet them by chance (a bot that shoots a
-  full-reflect boss just takes the reflect). `match.camps.list()`, `reflectOf(boss)` and `nearest(pos, team)` are the
-  hooks for that package.
+- **Bots and the AI commander (N.5b, `shared/game/bot-camps.js`, numbers in `bots-camps-data.js`).** When it has no nest
+  party out, from 150 s and every 75 s at most, the AI commander sends a camp party of 2-3 fit soldiers (a non-splash weapon
+  of 60 m+ range, the pistol counts, not a medic, 60%+ hp, personal level 1 + 0.5 per mob beyond 4) to the camp near its base that its free
+  soldiers are nearest (own half preferred), keeping two on the attack; idle bots of a team with a human commander form one
+  themselves. The party walks to a stand point outside the ring and never cuts through the camp (it walks round it). It pulls
+  the mob nearest its side: it stands on the ray through that mob, 24 m beyond it and farther out until every other mob is
+  out of aggro, shoots it, and the mob comes alone; once the next kill would wake the boss (half the ring dead) it stands past
+  the boss's reach (66 m) and shoots the rest from there. With the ring dead (reflect 0) it fights the boss within 30 m of
+  the camp, the boss's target circling it when too close, then picks up the crates and goes back to its orders (170 s at
+  most). **Every bot:** a camp boss whose reflect is above 5% is never a target and splash weapons are not used next to it;
+  one going for a bot (or a resting one it is about to walk up to) sends it running 70 m out (past its leash), or until the boss lets go of it; a boss busy with something else is left alone. Bots not hunting a camp ignore its mobs
+  unless one attacks them or a teammate, and walk round live camps (the inward part of their wish turns sideways within
+  62 m, fully at 42 m). `tools/sim.mjs` prints a bot camps line (hunts, mobs pulled, camps cleared by parties, camp kills
+  by bots, crates looted, reflect flees and bot deaths right after a reflected hit).
 
 ### 17.6 Vey colour: green, not purple (owner note, 2026-12-06)
 

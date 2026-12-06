@@ -71,6 +71,34 @@ export const BOT_MELEE = {
   weapons: ['breaker', 'arcblade'],
   styleShare: { rifleman: 0.15, breacher: 0.5, marksman: 0, sapper: 0, medic: 0.1 },
   profShare: { aegis: 0.75, ravager: 0.35, deadeye: 0 },
+  // N.2b, by situation: a melee fighter draws its pistol against a target it cannot close on: one farther than
+  // `pistolBeyond` m that is itself a ranged attacker holding its distance (a spitter, a soldier with a ranged weapon)
+  // while the melee fighter is hurt below `pistolHp` (else it keeps charging).
+  pistolBeyond: 22,
+  pistolHp: 0.45,
+};
+
+/**
+ * Kiting and the stall detector (N.2b, DESIGN §17.2). A bot holding a ranged weapon whose foe is a melee fighter (a soldier
+ * with a melee weapon in hand, or a melee alien) closer than min[weapon] m (edge) disengages: it sprints away for up to
+ * `run` s or until the foe is `resume` m off, picking among `dirs` directions within ±`spread` rad of straight away the one
+ * with the best score (cos of the turn + `coverBonus` when the spot `probe` m out is partly hidden from the foe, the cover
+ * rule of combat.js), then stands at least `hold` s to settle and shoot before it may run again. Only foes slower than
+ * `outrun` x its own sprint speed are worth running from (a Skitter is not).
+ * Stall: holding a ranged weapon with its target in range and sight, moving, no shot for `stall.time` s and the gap grew
+ * less than `stall.gain` m: it stands `stall.stand` s to shoot (the settle rule stops any ranged attack on the move).
+ */
+export const BOT_KITE = {
+  min: { pistol: 7, carbine: 8, rail: 12, launcher: 10, scatter: 0 },
+  resume: 16,
+  run: 2.4,
+  hold: 1.8,
+  outrun: 0.7,
+  dirs: 7,
+  spread: 1.3,
+  probe: 10,
+  coverBonus: 0.8,
+  stall: { time: 2.2, gain: 3, stand: 2.2 },
 };
 
 /** AI commander flux sink: with this much flux banked, the build caps rise by `extraCaps` so it keeps spending. */
