@@ -265,7 +265,7 @@ export class Bot {
     if (this.loot) {
       const c = inv.crates.get(this.loot.id);
       const it = c?.items.find((x) => x.uid === this.loot.uid);
-      const min = this.loot.camp ? 1e-9 : BOT_LOOT.minGain; // after a camp clear any gain will do (N.5b)
+      const min = this.loot.camp ? -1 : BOT_LOOT.minGain; // after a camp clear the party takes the loot home (N.5b)
       if (!it || m.time - this.loot.since > BOT_LOOT.giveUp || itemGain(it, mine, weapons) < min) this.loot = null;
     }
     if (this.loot || this.engaged() || p.hp < p.maxHp * BOT_LOOT.minHp) return;
@@ -540,7 +540,7 @@ export class Bot {
         const cm = !friendly && !retreat ? campMove(this, t, edge, held, blocked) : null; // a camp hunter holds its stand point
         const kite = !friendly && !retreat && !cm && !isStruct ? this.kiteStep(t, edge, held) : null; // N.2b disengage
         if (cm) {
-          const step = cm.nav ? this.navStep({ kind: 'point', x: cm.to.x, z: cm.to.z }) : null;
+          const step = cm.to ? this.steer(cm.to.x, cm.to.z, cm.to.far) : null;
           wx = step ? step.x : cm.x; wz = step ? step.z : cm.z;
           this.sprint = cm.sprint;
         } else if (kite) {
@@ -591,7 +591,7 @@ export class Bot {
       avoidGoal = g;
       this.stall = null;
       if (g && !casting) {
-        const step = this.navStep(g);
+        const step = g.camp && g.near ? null : this.navStep(g); // camp waypoints steer by line of sight (steer)
         const dist = Math.hypot(g.x - p.pos.x, g.z - p.pos.z);
         if (g.loot && dist < 9) {
           // Walk onto the crate and pick it up.
@@ -599,6 +599,11 @@ export class Bot {
           if (dist < BOT_LOOT.reach) this.tryPickup();
         } else if (g.camp && g.stand && dist < BC_ARRIVE) {
           // A camp hunter at its stand point: stand still (it shoots from here).
+        } else if (g.camp && g.near) {
+          // Round the camp to it (campWaypoint): straight while nothing is in the way.
+          const st = this.steer(g.x, g.z);
+          if (st) { wx = st.x; wz = st.z; }
+          this.sprint = dist > 25;
         } else if (dist < (g.trip ? 3 : 9) && g.kind === 'point') { // a trip home walks right up to the services
           // Arrived: hold around the spot.
           this.strafeT -= dt;
@@ -619,7 +624,7 @@ export class Bot {
     const fl = this.campFlee;
     if (fl && !casting) {
       const fd = Math.hypot(fl.x - p.pos.x, fl.z - p.pos.z);
-      const step = fd > 1 ? this.navStep({ kind: 'point', x: fl.x, z: fl.z }) : null; // round walls (outpost surrounds)
+      const step = fd > 1 ? this.steer(fl.x, fl.z) : null; // round walls (outpost surrounds)
       if (fd > 1) { wx = step ? step.x : (fl.x - p.pos.x) / fd; wz = step ? step.z : (fl.z - p.pos.z) / fd; this.sprint = true; }
     } else if (!this.camp && !casting) [wx, wz] = campAvoid(this, wx, wz, avoidGoal);
 
@@ -741,6 +746,26 @@ export class Bot {
     if (!this.inFight() || hpShare(p) >= st.retreatHp) return false;
     if (!this.threats && !(this.hurtBy && this.m.time - this.hurtBy.at < BOT.retreatThreat)) return false;
     return !(this.hunt?.party || this.camp) || hpShare(p) < st.retreatHp * 0.6;
+  }
+
+  /**
+   * A step towards (x, z): straight while the way is clear (a line-of-sight test, kept for half a second), else by the nav
+   * grid. `nav`: always by the nav grid. Saves flow fields (the grid caches only a few) for goals that change often.
+   */
+  steer(x, z, nav = false) {
+    const m = this.m, p = this.p;
+    const dx = x - p.pos.x, dz = z - p.pos.z, d = Math.hypot(dx, dz);
+    if (d < 0.5) return null;
+    const straight = { x: dx / d, z: dz / d };
+    if (!nav) {
+      let c = this.steerLos;
+      if (!c || c.x !== x || c.z !== z || m.time - c.at > 0.5) {
+        const y = m.terrain.heightAt(x, z);
+        c = this.steerLos = { x, z, at: m.time, ok: d < 6 || m.los([p.pos.x, p.pos.y + 1, p.pos.z], [x, y + 1, z]) };
+      }
+      if (c.ok) return straight;
+    }
+    return this.navStep({ kind: 'point', x, z }) ?? straight;
   }
 
   navStep(goal) {

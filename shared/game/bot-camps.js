@@ -118,7 +118,7 @@ export function updateParty(m, team) {
     botStats(m).campsCleared++;
   }
   const few = P.members.size < BC.party.size[0] && !P.cleared && camp.mobs.length > 0;
-  const why = P.cleared && m.time > P.lootUntil ? 'done' : !P.members.size || few ? 'members' : m.time - P.since > BC.party.maxTime ? 'time' : null;
+  const why = P.cleared && m.time > P.lootUntil ? 'done' : !P.members.size || few ? 'members' : !P.cleared && m.time - P.since > BC.party.maxTime ? 'time' : null;
   if (why) { endParty(m, team, why); return null; }
   return P;
 }
@@ -136,14 +136,22 @@ export function commanderCamps(ai) {
   if (updateParty(m, team)) return;
   if (ai.party || !partyTime(m, team) || !ai.base) return;
   const bots = [...m.players.values()].filter((p) => p.team === team && p.role === 'soldier' && p.bot && p.alive && !ai.defence?.members.has(p.id));
-  const camp = pickCamp(m, team, ai.base);
-  if (!camp) return;
   const size = Math.min(BC.party.size[1], bots.length - BC.party.keepBack);
   if (size < BC.party.size[0]) return;
-  const ids = bots.filter((p) => fitFor(m, p, camp) && flat(p.pos, camp) < BC.memberRange)
-    .map((p) => ({ id: p.id, d: flat(p.pos, camp) })).sort((a, b) => a.d - b.d || a.id - b.id).slice(0, size).map((e) => e.id);
-  if (ids.length < BC.party.size[0]) return;
-  startParty(m, team, camp, ids, 'ai');
+  // The camp with the best score for the fit soldiers nearest it (the party's mean distance stands for `dist`).
+  const K = BC.pick, other = partyOf(m, 1 - team);
+  let best = null;
+  for (const camp of m.camps.list()) {
+    if (camp.state !== 'alive' || !camp.boss || other?.camp === camp.id || flat(camp, ai.base) > K.maxDist) continue;
+    const near = bots.filter((p) => fitFor(m, p, camp) && flat(p.pos, camp) < BC.memberRange)
+      .map((p) => ({ id: p.id, d: flat(p.pos, camp) })).sort((a, b) => a.d - b.d || a.id - b.id).slice(0, size);
+    if (near.length < BC.party.size[0]) continue;
+    const mean = near.reduce((t, e) => t + e.d, 0) / near.length;
+    const score = (camp.side === team ? K.ownHalf : 0) - mean * K.dist - camp.mobs.length * K.perMob;
+    if (!best || score > best.score) best = { camp, score, ids: near.map((e) => e.id) };
+  }
+  if (!best) return;
+  startParty(m, team, best.camp, best.ids, 'ai');
   ai.stats.camps = (ai.stats.camps || 0) + 1;
 }
 
@@ -240,7 +248,7 @@ function fleeFrom(bot) {
     let dx = p.pos.x - camp.x, dz = p.pos.z - camp.z;
     if (Math.hypot(dx, dz) < 0.5) { const d = bot.camp?.dir ?? { x: 1, z: 0 }; dx = d.x; dz = d.z; }
     const a = Math.round(Math.atan2(dz, dx) / BC.orbit.step) * BC.orbit.step; // whole steps: shared flow fields
-    botStats(m).reflectFlees++;
+    if (cur?.camp !== camp.id) botStats(m).reflectFlees++;
     return { camp: camp.id, x: camp.x + Math.cos(a) * F.dist, z: camp.z + Math.sin(a) * F.dist };
   }
   return null;
@@ -309,17 +317,23 @@ export function thinkCamp(bot) {
   }
 }
 
-/** In the loot phase: the best crate item by the camp (any gain at all), through the bots' usual loot pickup. */
+/**
+ * In the loot phase: the best crate item by the camp, through the bots' usual loot pickup: one it would use, else (with a
+ * free pack slot) any, so the camp's loot goes home with the party.
+ */
 function lootPick(bot, camp) {
   const m = bot.m, inv = m.inventory;
   if (bot.loot || !inv || typeof inv.invOf !== 'function') return;
-  const mine = inv.invOf(bot.p), weapons = bot.weapons();
+  const mine = inv.invOf(bot.p), weapons = bot.weapons(), room = mine.pack.includes(null);
+  const taken = new Set();
+  for (const q of m.players.values()) if (q !== bot.p && q.bot?.loot) taken.add(q.bot.loot.uid); // a teammate went for it
   let best = null, bs = -Infinity;
   for (const c of inv.crates.values()) {
     const d = flat(c, camp);
     if (d > BC.loot.radius) continue;
-    const pick = bestCrateItem(c, mine, weapons);
-    if (!pick) continue;
+    let pick = bestCrateItem(c, mine, weapons);
+    if (!pick && room) pick = c.items.find((it) => !taken.has(it.uid)) ? { uid: c.items.find((it) => !taken.has(it.uid)).uid, gain: 0 } : null;
+    if (!pick || taken.has(pick.uid)) continue;
     const score = pick.gain - d / BOT_LOOT.detour;
     if (score > bs) { bs = score; best = { id: c.id, uid: pick.uid, since: m.time, camp: true }; }
   }
@@ -343,7 +357,7 @@ export function campWaypoint(bot, s) {
   const at = (a, r) => ({ x: P.x + Math.cos(a) * r, z: P.z + Math.sin(a) * r });
   const aq = Math.round(ap / O.step) * O.step;
   if (d < R - O.slack) return at(aq, R + 2);
-  if (d > R + O.slack * 3) return at(aq, R + 1);
+  if (d > R + O.slack * 3) return { x: P.x, z: P.z, far: true }; // far off: by the nav grid towards the camp (one shared field)
   return at(aq + Math.sign(diff) * O.step, R + 2);
 }
 
@@ -355,7 +369,7 @@ export function campGoal(bot) {
   if (plan?.phase === 'loot') return { kind: 'point', x: P.x, z: P.z, hunt: true, camp: true };
   const s = plan?.stand ?? { x: P.x + P.dir.x * BC.pull.maxStand, z: P.z + P.dir.z * BC.pull.maxStand };
   const w = campWaypoint(bot, s);
-  return { kind: 'point', x: w.x, z: w.z, hunt: true, camp: true, stand: w === s };
+  return { kind: 'point', x: w.x, z: w.z, hunt: true, camp: true, stand: w === s, near: !w.far };
 }
 
 /** Should perceive() pass over alien a? A reflecting boss always; another camp's mob unless it attacks us or a teammate. */
@@ -382,16 +396,30 @@ export function campTarget(bot, pick) {
  */
 export function campMove(bot, t, edge, held, blocked = null) {
   const plan = bot.campPlan, p = bot.p;
-  // The boss with the ring dead: fight it by the camp (backing off would drag it past its leash, home to heal).
+  // The boss with the ring dead: fight it by the camp (backing off would drag it past its leash, home to heal): come
+  // within bossFight.radius of the camp and stand to shoot; with the boss on it and too close, run round it (tangentially).
   if (plan?.phase === 'boss' && t?.obj === plan.camp.boss) {
-    if (isMelee(held) || blocked === 'los') return null;
+    bot.campKite = bot.campKite && edge < BC.bossFight.kite[1] && t.obj.ai?.tp === p;
+    if (isMelee(held)) return null;
+    const camp = plan.camp, dc = flat(p.pos, camp);
+    if (!bot.campKite && edge < BC.bossFight.kite[0] && t.obj.ai?.tp === p) { bot.campKite = true; botStats(bot.m).kites++; }
+    if (bot.campKite) {
+      const ax = p.pos.x - t.pos.x, az = p.pos.z - t.pos.z, l = Math.hypot(ax, az) || 1;
+      let tx = -az / l, tz = ax / l;
+      if ((p.pos.x + tx - camp.x) ** 2 + (p.pos.z + tz - camp.z) ** 2 > dc * dc) { tx = -tx; tz = -tz; } // the side that stays near
+      return { x: tx * 0.7 + ax / l * 0.3, z: tz * 0.7 + az / l * 0.3, sprint: true };
+    }
+    if (dc > BC.bossFight.radius || blocked === 'los') {
+      const d = dc || 1;
+      return { x: (camp.x - p.pos.x) / d, z: (camp.z - p.pos.z) / d, sprint: dc > BC.bossFight.radius + 20 };
+    }
     return edge < (WEAPON_COMBAT[held]?.range ?? 30) * 0.9 ? { x: 0, z: 0, sprint: false } : null;
   }
   if (!plan?.stand || !t?.obj?.camp || t.obj.camp !== plan.camp.id || (plan.phase !== 'pull' && plan.phase !== 'fight')) return null;
   if (isMelee(held) && edge < BC.meleeEngage) return null;
   if (flat(plan.stand, p.pos) <= BC.arrive) return { x: 0, z: 0, sprint: false };
   const w = campWaypoint(bot, plan.stand), d = flat(w, p.pos) || 1;
-  return { x: (w.x - p.pos.x) / d, z: (w.z - p.pos.z) / d, sprint: d > 25, nav: true, to: w };
+  return { x: (w.x - p.pos.x) / d, z: (w.z - p.pos.z) / d, sprint: d > 25 || !!w.far, to: w };
 }
 
 /** A hunter's weapon against a camp target: the pistol for a melee fighter pulling from afar; no splash by a reflecting boss. */
@@ -426,8 +454,9 @@ export function splashRisk(m, pos) {
 }
 
 /**
- * Steering round live camps for a bot that is not hunting it: inside BOT_CAMPS.avoid.radius of a camp centre the wish
- * (wx, wz) gets a push outwards and round the camp, unless the goal point is inside that radius too. Returns [wx, wz].
+ * Steering round live camps for a bot that is not hunting it: inside BOT_CAMPS.avoid.radius of a camp centre the inward
+ * part of the wish (wx, wz) turns into a sideways one (more so the deeper it is, fully at avoid.keep), and inside keep it
+ * is pushed out too; not when the goal point is inside the radius itself. Returns [wx, wz].
  */
 export function campAvoid(bot, wx, wz, goal) {
   const m = bot.m, p = bot.p, A = BC.avoid;
@@ -435,12 +464,16 @@ export function campAvoid(bot, wx, wz, goal) {
   for (const camp of m.camps.sites) {
     if (camp.state !== 'alive' || bot.camp?.camp === camp.id) continue;
     const d = flat(camp, p.pos);
-    if (d >= A.radius || (goal && flat(goal, camp) < A.radius)) continue;
+    if (d >= A.radius || (goal && flat(goal, camp) < A.radius)) { if (bot.avoidSide) delete bot.avoidSide[camp.id]; continue; }
     const ox = (p.pos.x - camp.x) / (d || 1), oz = (p.pos.z - camp.z) / (d || 1);
-    let tx = -oz, tz = ox;
-    if (tx * wx + tz * wz < 0) { tx = -tx; tz = -tz; }
-    const w = A.push * (1 - d / A.radius);
-    wx += (ox + tx) * w; wz += (oz + tz) * w;
+    // Which way round: chosen on the way in and kept (a head-on approach would flip it every tick).
+    const sides = (bot.avoidSide ??= {});
+    if (!sides[camp.id]) sides[camp.id] = -oz * wx + ox * wz < 0 ? -1 : 1;
+    const tx = -oz * sides[camp.id], tz = ox * sides[camp.id];
+    const k = Math.min(1, (A.radius - d) / (A.radius - A.keep));
+    const inward = wx * ox + wz * oz;
+    if (inward < 0) { wx += (tx + ox) * -inward * k; wz += (tz + oz) * -inward * k; }
+    if (d < A.keep) { const w = A.push * (1 - d / A.keep); wx += ox * w; wz += oz * w; }
   }
   return [wx, wz];
 }
