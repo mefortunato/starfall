@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { clusterDecimate, BUDGET_TUNING } from './render-budget.js';
+import { dimsFromRest } from './locomotion.js';
 
 const BOUNDS_MARGIN = 0.8; // m: how far a limb can swing outside the rest-pose bounding sphere
 const MODEL_SCALE = 1.08; // models are built at real-world size; nudge up for readability
@@ -43,10 +44,14 @@ function lodGeometry(geo, res) {
 
 const Z = new THREE.Vector3(0, 0, 1);
 const X = new THREE.Vector3(1, 0, 0);
+const Y = new THREE.Vector3(0, 1, 0);
 const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 const _v = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
+const _qy = new THREE.Quaternion();
+const _qz = new THREE.Quaternion();
+const _qpost = new THREE.Quaternion();
 
 /** One driven bone: remembers its rest pose and its model-space rest orientation. */
 class Joint {
@@ -68,9 +73,13 @@ class Joint {
     }
   }
 
-  /** Apply base offset, then a swing about the joint's axis, then an optional extra rotation. */
-  pose(swing, extra = null) {
+  /**
+   * Apply base offset, then a swing about the joint's axis, then an optional extra rotation (`extra` is applied
+   * after the swing, `post` before it; both are model-space rotations in the parent's frame).
+   */
+  pose(swing, extra = null, post = null) {
     _q.setFromAxisAngle(this.axis, swing).multiply(this.base);
+    if (post) _q.multiply(post);
     if (extra) _q.premultiply(extra);
     // local = restLocal * (restWorld^-1 * qModel * restWorld)
     _q2.copy(this.restWorldInv).multiply(_q).multiply(this.restWorld);
@@ -109,6 +118,7 @@ export class HumanModel {
     this.arms = ['Left', 'Right'].map((s) => [J(`${s}Arm`, `${s}ForeArm`), J(`${s}ForeArm`, `${s}Hand`)]);
     this.spine = [J('Spine'), J('Spine1'), J('Spine2')];
     this.head = J('Head');
+    this.hips = J('Hips');
 
     // Lower the arms from the modelling A-pose to hang relaxed at the sides, elbows soft.
     for (const [upper, fore] of this.arms) {
@@ -121,27 +131,44 @@ export class HumanModel {
     }
 
     this.height = new THREE.Box3().setFromObject(this.scene).max.y;
+    // Leg measurements in the rest pose, for the locomotion solver (metres, y up from the soles).
+    const wp = (n) => b(n)?.getWorldPosition(new THREE.Vector3());
+    const pos = { upLegL: wp('LeftUpLeg'), upLegR: wp('RightUpLeg'), kneeL: wp('LeftLeg'), footL: wp('LeftFoot') };
+    this.dims = pos.upLegL && pos.upLegR && pos.kneeL && pos.footL ? dimsFromRest((n) => pos[n]) : null;
   }
 
   /**
-   * Pose the skeleton from the gait state computed by Character.animate():
-   * legs[side] = { hip, knee, ankle }, arms[side] = { shoulder, elbow }, lean, sway, headPitch.
+   * Pose the skeleton from the locomotion state (locomotion.js): legYaw (the pelvis's turn away from where the torso
+   * aims), pelvisRoll, legs[side] = { hip, knee, ankle, abd }, arms[side] = { shoulder, elbow }, lean, sway, chestYaw
+   * (the chest's own yaw, which the spine reaches by counter-twisting the pelvis), headPitch.
    */
   apply(p) {
+    const yaw = p.legYaw || 0;
+    if (this.hips) {
+      _qy.setFromAxisAngle(Y, yaw);
+      _qz.setFromAxisAngle(Z, p.pelvisRoll || 0);
+      this.hips.pose(0, _qy.multiply(_qz));
+    }
     for (let s = 0; s < 2; s++) {
       const [hip, knee, foot] = this.legs[s];
-      const L = p.legs[s];
-      hip?.pose(L.hip);
+      const L = p.legs[s], abd = L.abd || 0;
+      _qz.setFromAxisAngle(Z, abd);
+      hip?.pose(L.hip, _qz);
       knee?.pose(L.knee);
-      foot?.pose(L.ankle);
+      _qpost.setFromAxisAngle(Z, -abd);
+      foot?.pose(L.ankle, null, _qpost);
       const [upper, fore] = this.arms[s];
       const A = p.arms[s];
       upper?.pose(A.shoulder);
-      fore?.pose(A.elbow);
+      fore?.pose(-A.elbow);                                // elbow bends forwards (negative swing)
     }
-    _q.setFromAxisAngle(Z, p.sway);
-    const parts = [0.4, 0.35, 0.25];
-    this.spine.forEach((j, i) => j?.pose(p.lean * parts[i], i === 0 ? _q : null));
+    // The spine carries the pelvis's turn back round to where the chest should face.
+    const parts = [0.4, 0.35, 0.25], twist = (p.chestYaw || 0) - yaw;
+    this.spine.forEach((j, i) => {
+      _qy.setFromAxisAngle(Y, twist * (p.twistShare?.[i] ?? parts[i]));
+      if (i === 0) { _q.setFromAxisAngle(Z, p.sway); _qy.multiply(_q); }
+      j?.pose(p.lean * parts[i], _qy);
+    });
     this.head?.pose(-p.lean * 0.6 + p.headPitch);
   }
 

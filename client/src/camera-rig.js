@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { CONTROLS as C } from './controls-data.js';
+import { CAMERA as K } from './anim-data.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -21,6 +22,8 @@ export class CameraRig {
     this.orbiting = false;
     this._v = new THREE.Vector3();
     this._w = new THREE.Vector3();
+    this.pv = null;      // smoothed pivot: trails the character a little (anim-data CAMERA)
+    this.floorCorr = 0;  // smoothed ground clamp
   }
 
   get yaw() { return this.s.yaw + this.orbit; }
@@ -63,7 +66,7 @@ export class CameraRig {
 
   /** Called every frame before placing the camera. moving: the character is walking, which pulls an orbited camera back. */
   update(dt, moving) {
-    if (moving && !this.orbiting) this.orbit *= Math.exp(-C.orbitEase * dt);
+    if (moving && !this.orbiting) this.orbit *= Math.exp(-K.orbitEase * dt);
     this.dist += (this.zoomTarget - this.dist) * (1 - Math.exp(-C.zoomSmooth * dt));
     if (Math.abs(this.dist - this.zoomTarget) < 0.01) this.dist = this.zoomTarget;
     this.s.pitch = clamp(this.pitch, -1.4, 1.4); // what other soldiers see
@@ -84,15 +87,25 @@ export class CameraRig {
       return;
     }
     const pivot = this.pivot(this._v);
+    // Follow lag: the pivot trails the character (never further than maxLead), so speed reads and steps do not jerk the view.
+    if (!this.pv || this.pv.distanceToSquared(pivot) > 400) this.pv = pivot.clone();
+    const kh = 1 - Math.exp(-dt / K.followLag), kv = 1 - Math.exp(-dt / K.followLagVertical);
+    this.pv.x += (pivot.x - this.pv.x) * kh; this.pv.z += (pivot.z - this.pv.z) * kh; this.pv.y += (pivot.y - this.pv.y) * kv;
+    const lead = Math.hypot(pivot.x - this.pv.x, pivot.z - this.pv.z);
+    if (lead > K.maxLead) { const f = K.maxLead / lead; this.pv.x = pivot.x + (this.pv.x - pivot.x) * f; this.pv.z = pivot.z + (this.pv.z - pivot.z) * f; }
+    pivot.copy(this.pv);
     const cp = Math.cos(pitch);
     const back = this._w.set(Math.sin(yaw) * cp, -Math.sin(pitch), Math.cos(yaw) * cp); // from the pivot to the camera
     let want = Math.max(C.minDist, this.dist);
     const hit = g.trace(pivot.toArray(), back.toArray(), want + C.wallMargin, false, true);
     want = Math.max(C.minDist, Math.min(want, hit.t - C.wallMargin));
-    // Walls pull the camera in at once; leaving them lets it ease back out.
-    this.actual = want < this.actual ? want : this.actual + (want - this.actual) * (1 - Math.exp(-8 * dt));
+    // Walls pull the camera in quickly (never more than pullInSlack inside the margin); leaving them eases it back out.
+    if (want < this.actual) this.actual = Math.max(want, (this.actual + (want - this.actual) * (1 - Math.exp(-K.pullIn * dt))));
+    else this.actual += (want - this.actual) * (1 - Math.exp(-K.pullOut * dt));
     cam.position.copy(pivot).addScaledVector(back, this.actual);
-    const floor = g.terrain.heightAt(cam.position.x, cam.position.z) + 0.35;
-    if (cam.position.y < floor) cam.position.y = floor;
+    const floor = g.terrain.heightAt(cam.position.x, cam.position.z) + K.floorMargin;
+    const need = Math.max(0, floor - cam.position.y);
+    this.floorCorr += (need - this.floorCorr) * (1 - Math.exp(-K.floorSmooth * dt));
+    cam.position.y += this.floorCorr;
   }
 }

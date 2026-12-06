@@ -1,0 +1,1493 @@
+{
+  "label": "before",
+  "restFootH": 0.07788501761945084,
+  "spot": {
+    "x": -181.65859488514175,
+    "z": -211.3740564196234,
+    "yaw": 0.5235987755982988,
+    "worst": 0
+  },
+  "scenarios": {
+    "idle": {
+      "frames": 120,
+      "seconds": 2,
+      "speedMax": 0,
+      "distance": 0,
+      "foot": {
+        "plantedFraction": 1,
+        "slideMean": 0,
+        "slideP95": 0,
+        "slideMax": 0,
+        "ankleLiftMax": 0.005,
+        "groundClipMax": 0.006,
+        "slideRatioMovingMean": 0,
+        "slideRatioMovingP95": 0
+      },
+      "angularSpeed": {
+        "hipL": {
+          "max": 0,
+          "p95": 0
+        },
+        "hipR": {
+          "max": 0,
+          "p95": 0
+        },
+        "kneeL": {
+          "max": 0.011,
+          "p95": 0.011
+        },
+        "kneeR": {
+          "max": 0.018,
+          "p95": 0.018
+        },
+        "armL": {
+          "max": 0.032,
+          "p95": 0.032
+        },
+        "armR": {
+          "max": 0.03,
+          "p95": 0.029
+        },
+        "foreL": {
+          "max": 0.035,
+          "p95": 0.035
+        },
+        "foreR": {
+          "max": 0.017,
+          "p95": 0.015
+        },
+        "spine": {
+          "max": 0.002,
+          "p95": 0.002
+        },
+        "head": {
+          "max": 0,
+          "p95": 0
+        }
+      },
+      "popJerkMax": 0.213,
+      "popAtFrame": 100,
+      "maxGroupTurnRate": 0,
+      "camera": {
+        "speedMax": 0,
+        "distFromCharMin": 6.667,
+        "distFromCharMax": 6.667,
+        "distJumpMax": 0
+      },
+      "restAnkleHeight": 0.078,
+      "segmentStarts": [
+        0
+      ],
+      "blendTimes": [],
+      "speedSeries": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "walk": {
+      "frames": 180,
+      "seconds": 3,
+      "speedMax": 5.6,
+      "distance": 13.578,
+      "foot": {
+        "plantedFraction": 0.673,
+        "slideMean": 3.651,
+        "slideP95": 8.11,
+        "slideMax": 8.443,
+        "ankleLiftMax": 0.157,
+        "groundClipMax": 0.005,
+        "slideRatioMovingMean": 0.919,
+        "slideRatioMovingP95": 1.503
+      },
+      "stride": {
+        "speed": 5.6,
+        "footOffsetP2P": 0.646,
+        "cyclesPerSec": 1.333,
+        "strideLengthPerCycle": 4.2,
+        "handSwingP2P": 0.179,
+        "pelvisBobP2P": 0.019
+      },
+      "angularSpeed": {
+        "hipL": {
+          "max": 2.377,
+          "p95": 2.358
+        },
+        "hipR": {
+          "max": 2.377,
+          "p95": 2.358
+        },
+        "kneeL": {
+          "max": 4.941,
+          "p95": 4.659
+        },
+        "kneeR": {
+          "max": 4.946,
+          "p95": 4.441
+        },
+        "armL": {
+          "max": 1.902,
+          "p95": 1.891
+        },
+        "armR": {
+          "max": 1.902,
+          "p95": 1.886
+        },
+        "foreL": {
+          "max": 3.219,
+          "p95": 2.716
+        },
+        "foreR": {
+          "max": 2.729,
+          "p95": 2.652
+        },
+        "spine": {
+          "max": 0.248,
+          "p95": 0.181
+        },
+        "head": {
+          "max": 0.248,
+          "p95": 0.181
+        }
+      },
+      "popJerkMax": 104.808,
+      "popAtFrame": 29,
+      "maxGroupTurnRate": 0,
+      "camera": {
+        "speedMax": 5.6,
+        "distFromCharMin": 6.667,
+        "distFromCharMax": 6.667,
+        "distJumpMax": 0
+      },
+      "restAnkleHeight": 0.078,
+      "segmentStarts": [
+        0,
+        30
+      ],
+      "blendTimes": [
+        0.3
+      ],
+      "speedSeries": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1.015,
+        4.219,
+        5.184,
+        5.475,
+        5.562,
+        5.589,
+        5.597,
+        5.599,
+        5.6,
+        5.6,
+        5.6,
+        5.6,
+        5.6,
+        5.6,
+        5.6,
+        5.6,
+        5.6,
+        5.6,
+        5.6,
+        5.6,
+        5.6,
+        5.6,
+        5.6,
+        5.6,
+        5.6
+      ]
+    },
+    "run": {
+      "frames": 210,
+      "seconds": 3.5,
+      "speedMax": 14,
+      "distance": 40.946,
+      "foot": {
+        "plantedFraction": 0.251,
+        "slideMean": 3.645,
+        "slideP95": 8.997,
+        "slideMax": 10.291,
+        "ankleLiftMax": 0.325,
+        "groundClipMax": 0.006,
+        "slideRatioMovingMean": 0.692,
+        "slideRatioMovingP95": 1.38
+      },
+      "stride": {
+        "speed": 14,
+        "footOffsetP2P": 0.851,
+        "cyclesPerSec": 1.944,
+        "strideLengthPerCycle": 7.2,
+        "handSwingP2P": 0.23,
+        "pelvisBobP2P": 0.026
+      },
+      "angularSpeed": {
+        "hipL": {
+          "max": 6.468,
+          "p95": 6.397
+        },
+        "hipR": {
+          "max": 6.468,
+          "p95": 6.397
+        },
+        "kneeL": {
+          "max": 12.175,
+          "p95": 10.979
+        },
+        "kneeR": {
+          "max": 12.14,
+          "p95": 10.925
+        },
+        "armL": {
+          "max": 5.259,
+          "p95": 5.117
+        },
+        "armR": {
+          "max": 5.13,
+          "p95": 5.114
+        },
+        "foreL": {
+          "max": 6.75,
+          "p95": 6.634
+        },
+        "foreR": {
+          "max": 7.011,
+          "p95": 6.704
+        },
+        "spine": {
+          "max": 0.62,
+          "p95": 0.367
+        },
+        "head": {
+          "max": 0.62,
+          "p95": 0.367
+        }
+      },
+      "popJerkMax": 231.776,
+      "popAtFrame": 29,
+      "maxGroupTurnRate": 0,
+      "camera": {
+        "speedMax": 14,
+        "distFromCharMin": 6.667,
+        "distFromCharMax": 6.667,
+        "distJumpMax": 0
+      },
+      "restAnkleHeight": 0.078,
+      "segmentStarts": [
+        0,
+        30
+      ],
+      "blendTimes": [
+        0.283
+      ],
+      "speedSeries": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        2.538,
+        10.548,
+        12.96,
+        13.687,
+        13.906,
+        13.972,
+        13.991,
+        13.997,
+        13.999,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14
+      ]
+    },
+    "strafe": {
+      "frames": 270,
+      "seconds": 4.5,
+      "speedMax": 11.2,
+      "distance": 42.672,
+      "foot": {
+        "plantedFraction": 0.242,
+        "slideMean": 5.627,
+        "slideP95": 12.326,
+        "slideMax": 12.336,
+        "ankleLiftMax": 0.345,
+        "groundClipMax": 0,
+        "slideRatioMovingMean": 1.088,
+        "slideRatioMovingP95": 1.155
+      },
+      "stride": {
+        "speed": 10.802,
+        "footOffsetP2P": 0.02,
+        "cyclesPerSec": 1.678,
+        "strideLengthPerCycle": 6.436,
+        "handSwingP2P": 0.034,
+        "pelvisBobP2P": 0.035
+      },
+      "angularSpeed": {
+        "hipL": {
+          "max": 5.923,
+          "p95": 5.878
+        },
+        "hipR": {
+          "max": 5.923,
+          "p95": 5.878
+        },
+        "kneeL": {
+          "max": 11.517,
+          "p95": 10.166
+        },
+        "kneeR": {
+          "max": 11.419,
+          "p95": 10.217
+        },
+        "armL": {
+          "max": 4.755,
+          "p95": 4.707
+        },
+        "armR": {
+          "max": 4.748,
+          "p95": 4.702
+        },
+        "foreL": {
+          "max": 7.458,
+          "p95": 6.184
+        },
+        "foreR": {
+          "max": 6.237,
+          "p95": 6.086
+        },
+        "spine": {
+          "max": 0.888,
+          "p95": 0.362
+        },
+        "head": {
+          "max": 0.888,
+          "p95": 0.362
+        }
+      },
+      "popJerkMax": 233.823,
+      "popAtFrame": 151,
+      "maxGroupTurnRate": 0,
+      "camera": {
+        "speedMax": 11.2,
+        "distFromCharMin": 6.667,
+        "distFromCharMax": 6.667,
+        "distJumpMax": 0
+      },
+      "restAnkleHeight": 0.078,
+      "segmentStarts": [
+        0,
+        30,
+        150
+      ],
+      "blendTimes": [
+        0.167,
+        null
+      ],
+      "speedSeries": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        2.03,
+        8.438,
+        10.368,
+        10.949,
+        11.125,
+        11.177,
+        11.193,
+        11.198,
+        11.199,
+        11.2,
+        11.2,
+        11.2,
+        11.2,
+        11.2,
+        11.2,
+        11.2,
+        11.2,
+        11.2,
+        11.2,
+        11.2,
+        7.14,
+        5.676,
+        9.536,
+        10.699,
+        11.049,
+        11.155,
+        11.186,
+        11.196,
+        11.199,
+        11.2,
+        11.2,
+        11.2,
+        11.2,
+        11.2,
+        11.2,
+        11.2,
+        11.2,
+        11.2,
+        11.2,
+        11.2
+      ]
+    },
+    "backpedal": {
+      "frames": 180,
+      "seconds": 3,
+      "speedMax": 8.4,
+      "distance": 20.368,
+      "foot": {
+        "plantedFraction": 0.383,
+        "slideMean": 5.784,
+        "slideP95": 12.115,
+        "slideMax": 12.127,
+        "ankleLiftMax": 0.281,
+        "groundClipMax": 0.006,
+        "slideRatioMovingMean": 1.302,
+        "slideRatioMovingP95": 1.444
+      },
+      "stride": {
+        "speed": 8.4,
+        "footOffsetP2P": 0.847,
+        "cyclesPerSec": 1.667,
+        "strideLengthPerCycle": 5.04,
+        "handSwingP2P": 0.2,
+        "pelvisBobP2P": 0.025
+      },
+      "angularSpeed": {
+        "hipL": {
+          "max": 4.245,
+          "p95": 4.223
+        },
+        "hipR": {
+          "max": 4.245,
+          "p95": 4.223
+        },
+        "kneeL": {
+          "max": 8.717,
+          "p95": 8.051
+        },
+        "kneeR": {
+          "max": 8.773,
+          "p95": 7.89
+        },
+        "armL": {
+          "max": 3.396,
+          "p95": 3.379
+        },
+        "armR": {
+          "max": 3.396,
+          "p95": 3.379
+        },
+        "foreL": {
+          "max": 5.543,
+          "p95": 4.716
+        },
+        "foreR": {
+          "max": 4.755,
+          "p95": 4.676
+        },
+        "spine": {
+          "max": 0.372,
+          "p95": 0.271
+        },
+        "head": {
+          "max": 0.372,
+          "p95": 0.271
+        }
+      },
+      "popJerkMax": 116.302,
+      "popAtFrame": 29,
+      "maxGroupTurnRate": 0,
+      "camera": {
+        "speedMax": 8.4,
+        "distFromCharMin": 6.667,
+        "distFromCharMax": 6.667,
+        "distJumpMax": 0
+      },
+      "restAnkleHeight": 0.078,
+      "segmentStarts": [
+        0,
+        30
+      ],
+      "blendTimes": [
+        0.2
+      ],
+      "speedSeries": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        1.523,
+        6.329,
+        7.776,
+        8.212,
+        8.343,
+        8.383,
+        8.395,
+        8.398,
+        8.4,
+        8.4,
+        8.4,
+        8.4,
+        8.4,
+        8.4,
+        8.4,
+        8.4,
+        8.4,
+        8.4,
+        8.4,
+        8.4,
+        8.4,
+        8.4,
+        8.4,
+        8.4,
+        8.4
+      ]
+    },
+    "diagonal": {
+      "frames": 180,
+      "seconds": 3,
+      "speedMax": 14,
+      "distance": 33.946,
+      "foot": {
+        "plantedFraction": 0.263,
+        "slideMean": 3.531,
+        "slideP95": 10.431,
+        "slideMax": 11.2,
+        "ankleLiftMax": 0.323,
+        "groundClipMax": 0.003,
+        "slideRatioMovingMean": 0.833,
+        "slideRatioMovingP95": 1.41
+      },
+      "stride": {
+        "speed": 14,
+        "footOffsetP2P": 0.666,
+        "cyclesPerSec": 2,
+        "strideLengthPerCycle": 7,
+        "handSwingP2P": 0.18,
+        "pelvisBobP2P": 0.026
+      },
+      "angularSpeed": {
+        "hipL": {
+          "max": 6.457,
+          "p95": 6.383
+        },
+        "hipR": {
+          "max": 6.457,
+          "p95": 6.383
+        },
+        "kneeL": {
+          "max": 12.39,
+          "p95": 11.335
+        },
+        "kneeR": {
+          "max": 12.36,
+          "p95": 11.285
+        },
+        "armL": {
+          "max": 5.227,
+          "p95": 5.11
+        },
+        "armR": {
+          "max": 5.13,
+          "p95": 5.104
+        },
+        "foreL": {
+          "max": 6.771,
+          "p95": 6.565
+        },
+        "foreR": {
+          "max": 7.998,
+          "p95": 6.638
+        },
+        "spine": {
+          "max": 0.62,
+          "p95": 0.452
+        },
+        "head": {
+          "max": 0.62,
+          "p95": 0.452
+        }
+      },
+      "popJerkMax": 230.85,
+      "popAtFrame": 29,
+      "maxGroupTurnRate": 0,
+      "camera": {
+        "speedMax": 14,
+        "distFromCharMin": 6.667,
+        "distFromCharMax": 6.667,
+        "distJumpMax": 0
+      },
+      "restAnkleHeight": 0.078,
+      "segmentStarts": [
+        0,
+        30
+      ],
+      "blendTimes": [
+        0.317
+      ],
+      "speedSeries": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        2.538,
+        10.548,
+        12.96,
+        13.687,
+        13.906,
+        13.972,
+        13.991,
+        13.997,
+        13.999,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14
+      ]
+    },
+    "jump_run": {
+      "frames": 210,
+      "seconds": 3.5,
+      "speedMax": 14,
+      "distance": 47.904,
+      "foot": {
+        "plantedFraction": 0.079,
+        "slideMean": 8.403,
+        "slideP95": 18.686,
+        "slideMax": 20.329,
+        "ankleLiftMax": 0.334,
+        "groundClipMax": 0,
+        "slideRatioMovingMean": 0.702,
+        "slideRatioMovingP95": 1.335
+      },
+      "stride": {
+        "speed": 14,
+        "footOffsetP2P": 0.853,
+        "cyclesPerSec": 1.429,
+        "strideLengthPerCycle": 9.8,
+        "handSwingP2P": 0.289,
+        "pelvisBobP2P": 1.926
+      },
+      "angularSpeed": {
+        "hipL": {
+          "max": 12.559,
+          "p95": 6.409
+        },
+        "hipR": {
+          "max": 9.297,
+          "p95": 6.406
+        },
+        "kneeL": {
+          "max": 12.449,
+          "p95": 11.172
+        },
+        "kneeR": {
+          "max": 12.31,
+          "p95": 10.241
+        },
+        "armL": {
+          "max": 7.055,
+          "p95": 5.129
+        },
+        "armR": {
+          "max": 11.582,
+          "p95": 5.128
+        },
+        "foreL": {
+          "max": 7.221,
+          "p95": 6.607
+        },
+        "foreR": {
+          "max": 10.178,
+          "p95": 6.657
+        },
+        "spine": {
+          "max": 0.761,
+          "p95": 0.51
+        },
+        "head": {
+          "max": 0.761,
+          "p95": 0.51
+        }
+      },
+      "popJerkMax": 753.548,
+      "popAtFrame": 131,
+      "maxGroupTurnRate": 0,
+      "camera": {
+        "speedMax": 17.5,
+        "distFromCharMin": 6.667,
+        "distFromCharMax": 6.667,
+        "distJumpMax": 0
+      },
+      "restAnkleHeight": 0.078,
+      "segmentStarts": [
+        0,
+        90,
+        95
+      ],
+      "blendTimes": [
+        null,
+        null
+      ],
+      "speedSeries": [
+        2.538,
+        10.548,
+        12.96,
+        13.687,
+        13.906,
+        13.972,
+        13.991,
+        13.997,
+        13.999,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14
+      ]
+    },
+    "jump_stand": {
+      "frames": 180,
+      "seconds": 3,
+      "speedMax": 0,
+      "distance": 0,
+      "foot": {
+        "plantedFraction": 0.74,
+        "slideMean": 0.067,
+        "slideP95": 0.401,
+        "slideMax": 2.265,
+        "ankleLiftMax": 0.077,
+        "groundClipMax": 0.006,
+        "slideRatioMovingMean": 0,
+        "slideRatioMovingP95": 0
+      },
+      "angularSpeed": {
+        "hipL": {
+          "max": 6.526,
+          "p95": 2.932
+        },
+        "hipR": {
+          "max": 3.263,
+          "p95": 1.466
+        },
+        "kneeL": {
+          "max": 2.83,
+          "p95": 1.272
+        },
+        "kneeR": {
+          "max": 8.266,
+          "p95": 3.714
+        },
+        "armL": {
+          "max": 5.657,
+          "p95": 2.542
+        },
+        "armR": {
+          "max": 5.422,
+          "p95": 2.436
+        },
+        "foreL": {
+          "max": 11.083,
+          "p95": 4.98
+        },
+        "foreR": {
+          "max": 10.849,
+          "p95": 4.875
+        },
+        "spine": {
+          "max": 0.002,
+          "p95": 0.002
+        },
+        "head": {
+          "max": 0.001,
+          "p95": 0
+        }
+      },
+      "popJerkMax": 663.649,
+      "popAtFrame": 59,
+      "maxGroupTurnRate": 0,
+      "camera": {
+        "speedMax": 10.5,
+        "distFromCharMin": 6.667,
+        "distFromCharMax": 6.667,
+        "distJumpMax": 0
+      },
+      "restAnkleHeight": 0.078,
+      "segmentStarts": [
+        0,
+        60,
+        65
+      ],
+      "blendTimes": [
+        null,
+        null
+      ],
+      "speedSeries": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "turn_run": {
+      "frames": 210,
+      "seconds": 3.5,
+      "speedMax": 14,
+      "distance": 47.256,
+      "foot": {
+        "plantedFraction": 0.098,
+        "slideMean": 8.021,
+        "slideP95": 9.089,
+        "slideMax": 9.313,
+        "ankleLiftMax": 0.33,
+        "groundClipMax": 0,
+        "slideRatioMovingMean": 0.661,
+        "slideRatioMovingP95": 1.03
+      },
+      "stride": {
+        "speed": 13.739,
+        "footOffsetP2P": 0.412,
+        "cyclesPerSec": 1.905,
+        "strideLengthPerCycle": 7.213,
+        "handSwingP2P": 0.345,
+        "pelvisBobP2P": 0.027
+      },
+      "angularSpeed": {
+        "hipL": {
+          "max": 7.391,
+          "p95": 6.937
+        },
+        "hipR": {
+          "max": 7.391,
+          "p95": 6.937
+        },
+        "kneeL": {
+          "max": 12.386,
+          "p95": 11.26
+        },
+        "kneeR": {
+          "max": 12.877,
+          "p95": 11.396
+        },
+        "armL": {
+          "max": 6.354,
+          "p95": 6.044
+        },
+        "armR": {
+          "max": 6.374,
+          "p95": 6.044
+        },
+        "foreL": {
+          "max": 7.156,
+          "p95": 6.926
+        },
+        "foreR": {
+          "max": 7.871,
+          "p95": 7.3
+        },
+        "spine": {
+          "max": 3.14,
+          "p95": 3.14
+        },
+        "head": {
+          "max": 3.14,
+          "p95": 3.14
+        }
+      },
+      "popJerkMax": 188.4,
+      "popAtFrame": 59,
+      "maxGroupTurnRate": 3.14,
+      "camera": {
+        "speedMax": 25.033,
+        "distFromCharMin": 6.667,
+        "distFromCharMax": 6.667,
+        "distJumpMax": 0
+      },
+      "restAnkleHeight": 0.078,
+      "segmentStarts": [
+        0,
+        60,
+        150
+      ],
+      "blendTimes": [
+        null,
+        null
+      ],
+      "speedSeries": [
+        2.538,
+        10.548,
+        12.96,
+        13.687,
+        13.906,
+        13.972,
+        13.991,
+        13.997,
+        13.999,
+        14,
+        13.997,
+        13.867,
+        13.701,
+        13.607,
+        13.567,
+        13.552,
+        13.547,
+        13.546,
+        13.546,
+        13.546,
+        13.546,
+        13.546,
+        13.546,
+        13.546,
+        13.546,
+        13.573,
+        13.821,
+        13.942,
+        13.982,
+        13.995,
+        13.998,
+        14,
+        14,
+        14,
+        14
+      ]
+    },
+    "turn_idle": {
+      "frames": 240,
+      "seconds": 4,
+      "speedMax": 0,
+      "distance": 0,
+      "foot": {
+        "plantedFraction": 1,
+        "slideMean": 0.33,
+        "slideP95": 0.657,
+        "slideMax": 0.657,
+        "ankleLiftMax": 0.005,
+        "groundClipMax": 0.006,
+        "slideRatioMovingMean": 0,
+        "slideRatioMovingP95": 0
+      },
+      "angularSpeed": {
+        "hipL": {
+          "max": 3.14,
+          "p95": 3.14
+        },
+        "hipR": {
+          "max": 3.14,
+          "p95": 3.14
+        },
+        "kneeL": {
+          "max": 3.14,
+          "p95": 3.14
+        },
+        "kneeR": {
+          "max": 3.14,
+          "p95": 3.14
+        },
+        "armL": {
+          "max": 3.145,
+          "p95": 3.145
+        },
+        "armR": {
+          "max": 3.141,
+          "p95": 3.139
+        },
+        "foreL": {
+          "max": 3.145,
+          "p95": 3.145
+        },
+        "foreR": {
+          "max": 3.14,
+          "p95": 3.139
+        },
+        "spine": {
+          "max": 3.14,
+          "p95": 3.14
+        },
+        "head": {
+          "max": 3.14,
+          "p95": 3.14
+        }
+      },
+      "popJerkMax": 188.43,
+      "popAtFrame": 89,
+      "maxGroupTurnRate": 3.14,
+      "camera": {
+        "speedMax": 18.462,
+        "distFromCharMin": 6.667,
+        "distFromCharMax": 6.667,
+        "distJumpMax": 0
+      },
+      "restAnkleHeight": 0.078,
+      "segmentStarts": [
+        0,
+        30,
+        90,
+        150,
+        210
+      ],
+      "blendTimes": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "speedSeries": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "transitions": {
+      "frames": 435,
+      "seconds": 7.25,
+      "speedMax": 14,
+      "distance": 49.029,
+      "foot": {
+        "plantedFraction": 0.521,
+        "slideMean": 1.778,
+        "slideP95": 10.613,
+        "slideMax": 16.106,
+        "ankleLiftMax": 0.33,
+        "groundClipMax": 0.006,
+        "slideRatioMovingMean": 0.904,
+        "slideRatioMovingP95": 1.469
+      },
+      "stride": {
+        "speed": 10.753,
+        "footOffsetP2P": 0.421,
+        "cyclesPerSec": 1.548,
+        "strideLengthPerCycle": 6.945,
+        "handSwingP2P": 0.112,
+        "pelvisBobP2P": 0.041
+      },
+      "angularSpeed": {
+        "hipL": {
+          "max": 6.444,
+          "p95": 6.262
+        },
+        "hipR": {
+          "max": 6.444,
+          "p95": 6.262
+        },
+        "kneeL": {
+          "max": 12.156,
+          "p95": 9.015
+        },
+        "kneeR": {
+          "max": 12.19,
+          "p95": 9.174
+        },
+        "armL": {
+          "max": 5.158,
+          "p95": 5.018
+        },
+        "armR": {
+          "max": 5.41,
+          "p95": 5.042
+        },
+        "foreL": {
+          "max": 8.83,
+          "p95": 6.318
+        },
+        "foreR": {
+          "max": 7.959,
+          "p95": 6.336
+        },
+        "spine": {
+          "max": 0.969,
+          "p95": 0.545
+        },
+        "head": {
+          "max": 0.969,
+          "p95": 0.545
+        }
+      },
+      "popJerkMax": 245.956,
+      "popAtFrame": 319,
+      "maxGroupTurnRate": 0,
+      "camera": {
+        "speedMax": 14,
+        "distFromCharMin": 6.667,
+        "distFromCharMax": 6.667,
+        "distJumpMax": 0
+      },
+      "restAnkleHeight": 0.078,
+      "segmentStarts": [
+        0,
+        45,
+        135,
+        225,
+        315,
+        375
+      ],
+      "blendTimes": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "speedSeries": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        7.709,
+        12.105,
+        13.429,
+        13.828,
+        13.948,
+        13.984,
+        13.995,
+        13.999,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        6.291,
+        1.895,
+        0.571,
+        0.172,
+        0.052,
+        0.016,
+        0.005,
+        0.001,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        7.709,
+        12.105,
+        13.429,
+        13.828,
+        13.948,
+        13.984,
+        13.995,
+        13.999,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        1.665,
+        5.368,
+        7.487,
+        8.125,
+        8.317,
+        8.375,
+        8.392,
+        8.398,
+        8.399,
+        8.4,
+        3.774,
+        1.137,
+        0.342,
+        0.103,
+        0.031,
+        0.009,
+        0.003,
+        0.001,
+        0,
+        0
+      ]
+    },
+    "walk_run_toggle": {
+      "frames": 210,
+      "seconds": 3.5,
+      "speedMax": 14,
+      "distance": 31.762,
+      "foot": {
+        "plantedFraction": 0.359,
+        "slideMean": 5.254,
+        "slideP95": 8.646,
+        "slideMax": 10.407,
+        "ankleLiftMax": 0.324,
+        "groundClipMax": 0,
+        "slideRatioMovingMean": 0.864,
+        "slideRatioMovingP95": 1.501
+      },
+      "stride": {
+        "speed": 10.299,
+        "footOffsetP2P": 0.852,
+        "cyclesPerSec": 1.905,
+        "strideLengthPerCycle": 5.407,
+        "handSwingP2P": 0.237,
+        "pelvisBobP2P": 0.041
+      },
+      "angularSpeed": {
+        "hipL": {
+          "max": 6.408,
+          "p95": 6.103
+        },
+        "hipR": {
+          "max": 6.408,
+          "p95": 6.103
+        },
+        "kneeL": {
+          "max": 11.855,
+          "p95": 9.247
+        },
+        "kneeR": {
+          "max": 11.927,
+          "p95": 9.332
+        },
+        "armL": {
+          "max": 5.137,
+          "p95": 5.076
+        },
+        "armR": {
+          "max": 5.177,
+          "p95": 4.925
+        },
+        "foreL": {
+          "max": 6.766,
+          "p95": 6.022
+        },
+        "foreR": {
+          "max": 6.764,
+          "p95": 6.028
+        },
+        "spine": {
+          "max": 0.372,
+          "p95": 0.327
+        },
+        "head": {
+          "max": 0.372,
+          "p95": 0.327
+        }
+      },
+      "popJerkMax": 152.16,
+      "popAtFrame": 110,
+      "maxGroupTurnRate": 0,
+      "camera": {
+        "speedMax": 14,
+        "distFromCharMin": 6.667,
+        "distFromCharMax": 6.667,
+        "distJumpMax": 0
+      },
+      "restAnkleHeight": 0.078,
+      "segmentStarts": [
+        0,
+        60,
+        150
+      ],
+      "blendTimes": [
+        0,
+        null
+      ],
+      "speedSeries": [
+        1.015,
+        4.219,
+        5.184,
+        5.475,
+        5.562,
+        5.589,
+        5.597,
+        5.599,
+        5.6,
+        5.6,
+        7.123,
+        11.929,
+        13.376,
+        13.812,
+        13.943,
+        13.983,
+        13.995,
+        13.998,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        14,
+        12.477,
+        7.671,
+        6.224,
+        5.788,
+        5.657,
+        5.617,
+        5.605,
+        5.602,
+        5.6,
+        5.6
+      ]
+    },
+    "remote": [
+      {
+        "id": 2,
+        "samples": 31,
+        "speedMean": 6.056,
+        "speedMax": 7.059
+      },
+      {
+        "id": 4,
+        "samples": 40,
+        "speedMean": 12.474,
+        "speedMax": 12.526
+      },
+      {
+        "id": 5,
+        "samples": 40,
+        "speedMean": 15.634,
+        "speedMax": 15.687
+      },
+      {
+        "id": 6,
+        "samples": 40,
+        "speedMean": 13.091,
+        "speedMax": 14.573
+      }
+    ]
+  }
+}
