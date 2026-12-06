@@ -12,6 +12,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { clusterDecimate, BUDGET_TUNING } from './render-budget.js';
 import { dimsFromRest } from './locomotion.js';
+import { ActorLook } from './actor-look.js';
 
 const BOUNDS_MARGIN = 0.8; // m: how far a limb can swing outside the rest-pose bounding sphere
 const MODEL_SCALE = 1.08; // models are built at real-world size; nudge up for readability
@@ -88,7 +89,8 @@ class Joint {
 }
 
 export class HumanModel {
-  constructor(gltf) {
+  /** faction: 'aurex' | 'unbound' | null picks the armour tint and accent trim (actor-look.js). */
+  constructor(gltf, faction = null) {
     this.scene = SkeletonUtils.clone(gltf.scene);
     this.scene.scale.setScalar(MODEL_SCALE);
     this.scene.updateMatrixWorld(true);
@@ -131,6 +133,8 @@ export class HumanModel {
     }
 
     this.height = new THREE.Box3().setFromObject(this.scene).max.y;
+    // Own, patched copies of the materials: faction tint, accent trim, rim light, hit flash and dissolve (V.4).
+    this.look = new ActorLook(this, faction);
     // Leg measurements in the rest pose, for the locomotion solver (metres, y up from the soles).
     const wp = (n) => b(n)?.getWorldPosition(new THREE.Vector3());
     const pos = { upLegL: wp('LeftUpLeg'), upLegR: wp('RightUpLeg'), kneeL: wp('LeftLeg'), footL: wp('LeftFoot') };
@@ -191,7 +195,8 @@ export class HumanModel {
   }
 
   dispose() {
-    // Geometry and textures are shared with the cached original; only the clone goes.
+    // Geometry and textures are shared with the cached original; only the clone and its materials go.
+    this.look.dispose();
     this.scene.removeFromParent();
   }
 }

@@ -53,6 +53,8 @@ export const PRESETS = Object.freeze({
     charLodDist: [10, 24],   // m: soldier model tier 0 -> 1 -> 2 (full, clustered, silhouette)
     charLodMin: 1,           // best tier a soldier may use (1 = never the full 40k-triangle mesh)
     charLodRes: [0, 72, 26], // vertex-clustering grid along the model's longest axis per tier (0 = original)
+    rimLight: 0.4,           // V.4: fresnel rim on soldiers and bots, 0 off .. 1 strong (separates them from grass and sky)
+    contactShadow: 'blob',   // V.4: 'blob' = one batched soft disc under every actor (presets without real shadows), 'none'
     actorFullRange: 16,      // m: Vey closer than this get the animated model ...
     actorFullMax: 4,         // ... at most this many (nearest first); the rest are batched impostors
     actorFarRange: 180,      // m: Vey and nests beyond this are not drawn (soldier view)
@@ -96,6 +98,8 @@ export const PRESETS = Object.freeze({
     charLodDist: [14, 34],
     charLodMin: 0,
     charLodRes: [0, 90, 30],
+    rimLight: 0.5,
+    contactShadow: 'none',
     actorFullRange: 30,
     actorFullMax: 10,
     actorFarRange: 330,
@@ -139,6 +143,8 @@ export const PRESETS = Object.freeze({
     charLodDist: [20, 46],
     charLodMin: 0,
     charLodRes: [0, 110, 36],
+    rimLight: 0.6,
+    contactShadow: 'none',
     actorFullRange: 44,
     actorFullMax: 18,
     actorFarRange: 420,
