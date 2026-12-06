@@ -552,7 +552,7 @@ Q toggles combat, right-button steering and left-button orbit.
 
 **Keyboard**
 - **W/S** forward/back; **A/D** turn (strafe while the right button is held); **Z/C** always strafe left/right.
-- **Space** jump; **Shift** sprints (hold, or toggle in the key options; N.7: a stamina meter limits it, see §16.1a); **Num Lock** autorun (any move key stops it).
+- **Space** jump; **Shift** sprints (hold, or toggle in the key options; N.7: a stamina meter limits it, see §16.1a); **Y** autorun (any move key stops it).
 - **Tab / Shift+Tab** cycle nearest enemies; **Ctrl+Tab** nearest friendlies; **F1** self; **F2–F6** squad; **Esc**
   clears the target.
 - **Q** toggles auto-attack (also double-clicking the target).
@@ -562,7 +562,7 @@ Q toggles combat, right-button steering and left-button orbit.
   screen, and layouts are saved per player and per role style (soldier loadouts differ).
 - **E** is the interaction key: pick up loot, open a crate, use the Vault, revive, and other context actions on whatever
   you face or target (it replaces F for pickup; programs move to the action bar).
-- **Home** resets the camera behind the character; zooming fully in with the wheel is first person.
+- **H** resets the camera behind the character; zooming fully in with the wheel is first person.
 
 **Stamina and sprint (N.7, §16.1a).** Two gears only: the base jog (8.5 m/s, free) and the sprint (13 m/s, hold Shift). The
 sprint drains a stamina meter of 100 points at 20/s while you are moving; the meter refills at 12/s (20/s standing still)

@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  COMMANDS, defaultBindings, loadBindings, saveBindings, setBinding, comboOf, comboLabel, commandFor, isDown, matches,
+  COMMANDS, keysKey, defaultBindings, loadBindings, saveBindings, setBinding, comboOf, comboLabel, commandFor, isDown, matches,
   loadLayout, saveLayout, fillDefaults, kindOf, styleOf,
 } from '../client/src/keybinds.js';
 import { rankCandidates, nextInCycle, threatColor } from '../client/src/targeting.js';
@@ -37,8 +37,8 @@ test('the control scheme defaults (DESIGN 16.1)', () => {
   assert.equal(b.strafeLeft[0], 'KeyZ');
   assert.equal(b.strafeRight[0], 'KeyC');
   assert.equal(b.sprint[0], 'ShiftLeft');
-  assert.equal(b.autorun[0], 'NumLock');
-  assert.equal(b.resetCamera[0], 'Home');
+  assert.equal(b.autorun[0], 'KeyY');
+  assert.equal(b.resetCamera[0], 'KeyH');
   assert.ok(b.clearTarget.includes('Escape') && b.clearTarget.length === 2 && b.clearTarget[1], 'a second clear key');
   assert.equal(b['slot.1'][0], 'Digit1');
   assert.equal(b['slot.R'][0], 'KeyR');
@@ -163,4 +163,19 @@ test('threat colour scales with the target\'s health against yours', () => {
   assert.equal(threatColor(100, 100).label, 'even');
   assert.equal(threatColor(250, 100).label, 'tough');
   assert.equal(threatColor(4500, 100).label, 'deadly');
+});
+
+test('default key bindings never need a numpad or navigation keys (Home, End, Page Up/Down, Insert, Delete, NumLock)', () => {
+  const bad = /^(Numpad|NumLock|Home|End|PageUp|PageDown|Insert|Delete|Pause|ScrollLock|PrintScreen|ContextMenu)/;
+  for (const [id, keys] of Object.entries(defaultBindings())) {
+    for (const k of keys) if (k) assert.ok(!bad.test(k.split('+').pop()), `${id} defaults to ${k}`);
+  }
+});
+
+test('saved bindings that still hold an old numpad/Home default move to the new default; custom ones are kept', () => {
+  const store = { d: {}, getItem(k) { return this.d[k] ?? null; }, setItem(k, v) { this.d[k] = v; } };
+  store.setItem(keysKey('Ann'), JSON.stringify({ autorun: ['NumLock', null], resetCamera: ['KeyM', null] }));
+  const b = loadBindings('Ann', store);
+  assert.equal(b.autorun[0], 'KeyY');
+  assert.equal(b.resetCamera[0], 'KeyM', 'a key the player chose stays');
 });

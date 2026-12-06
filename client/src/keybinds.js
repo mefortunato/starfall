@@ -21,8 +21,8 @@ export const COMMANDS = [
   { id: 'strafeRight', label: 'Strafe right', group: 'Movement', held: true, def: pair('KeyC') },
   { id: 'jump', label: 'Jump', group: 'Movement', held: true, def: pair('Space') },
   { id: 'sprint', label: 'Sprint (hold, or toggle: see options)', group: 'Movement', def: pair('ShiftLeft', 'ShiftRight'), modifierOk: true },
-  { id: 'autorun', label: 'Autorun', group: 'Movement', def: pair('NumLock') },
-  { id: 'resetCamera', label: 'Reset camera', group: 'Movement', def: pair('Home') },
+  { id: 'autorun', label: 'Autorun', group: 'Movement', def: pair('KeyY') },
+  { id: 'resetCamera', label: 'Reset camera', group: 'Movement', def: pair('KeyH') },
   { id: 'targetNext', label: 'Next enemy', group: 'Targeting', def: pair('Tab') },
   { id: 'targetPrev', label: 'Previous enemy', group: 'Targeting', def: pair('Shift+Tab') },
   { id: 'friendNext', label: 'Next friendly', group: 'Targeting', def: pair('Ctrl+Tab', 'BracketRight') },
@@ -129,6 +129,13 @@ const slug = (s) => String(s || 'player').toLowerCase().replace(/[^a-z0-9_-]+/g,
 export const keysKey = (player) => `starfall.keys.${slug(player)}`;
 export const slotsKey = (player, style) => `starfall.slots.${slug(player)}.${slug(style)}`;
 
+/**
+ * Old defaults that needed keys a standard keyboard may lack (numpad, Home/End/Page keys). A saved binding still equal to
+ * one of these was never changed by the player, so it moves to the new default (owner: defaults use only letters,
+ * digits, modifiers and standard special characters).
+ */
+const LEGACY_DEFAULTS = { autorun: ['NumLock'], resetCamera: ['Home'] };
+
 /** Saved bindings merged over the defaults (unknown commands and malformed entries are ignored). */
 export function loadBindings(player, store = defaultStore()) {
   const b = defaultBindings(), saved = read(store, keysKey(player));
@@ -137,6 +144,7 @@ export function loadBindings(player, store = defaultStore()) {
       if (cmd === 'walk' && !saved.sprint) cmd = 'sprint'; // N.7: the old walk key is the sprint key now
       if (!b[cmd] || !Array.isArray(list)) continue;
       b[cmd] = [0, 1].map((i) => (typeof list[i] === 'string' || list[i] === null ? list[i] ?? null : b[cmd][i]));
+      if (LEGACY_DEFAULTS[cmd]) b[cmd] = b[cmd].map((k, i) => (LEGACY_DEFAULTS[cmd].includes(k) ? defaultBindings()[cmd][i] : k));
     }
   }
   return b;

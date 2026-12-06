@@ -74,6 +74,10 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >   buttons read and write `game.autoAttack` (`systems/auto-attack.js`) so state stays one source. Mobile: the same three
 >   buttons, sized for touch. Test: layout migration keeps the player's other slots and positions; key toggles flip the
 >   state; the buttons exist at every quality preset.
+> - **Key defaults rule (owner, done 2026-12-06):** defaults use only letters, digits, modifiers, F-keys and standard
+>   special characters; never numpad, Home/End/PageUp/PageDown, NumLock, Insert. Autorun is now Y, reset camera H; saved
+>   old defaults migrate. New bindings must follow this (a test enforces it). Open: F1-F6 (self/teammates) and F10
+>   (key bindings) still default to function keys; give them letter/number alternates if the owner wants no F-keys.
 > - Resurrection almost never happens (respawn wait 8 s vs a 5 s cast): retune.
 > - A lone melee Aegis can down a stronghold in about 40 s: cap melee damage to structures.
 > - Race mix: Kestrel speed does not help in a stand-up fight, so Graven wins race duels; Arc Blade 0% vs cover in

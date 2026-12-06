@@ -57,7 +57,7 @@ export class CameraRig {
     }
   }
 
-  /** Home: straight behind the character at the default distance and tilt. */
+  /** H (reset camera): straight behind the character at the default distance and tilt. */
   reset() {
     this.orbit = 0;
     this.pitch = C.pitchDefault;
