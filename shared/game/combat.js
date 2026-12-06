@@ -5,7 +5,9 @@
 // match.combat = createCombat(match):
 //   idOf(obj), resolve(id)                   target ids ('p12', 's34', or an entity's own id)
 //   setTarget(p, id), targetOf(p)            validated; sends `target` to p's client
-//   setAttack(p, on), attacking(p)           auto-attack
+//   setAttack(p, on), attacking(p)           auto-attack (on needs a target unless the `persist` option is set)
+//   setOptions(p, { persist?, auto? }), optionsOf(p)   auto-attack modes (auto-attack.js, DESIGN §17.3)
+//   autoTarget(p, skip?)                     select the nearest hostile in range and sight; its id or null
 //   canAttack(p, id, range)                  null | 'range' | 'los' | 'invalid'
 //   hitChance(attacker, id, opts)            0..1
 //   resolveAttack(attacker, id, opts)        { r, n }: damage, hit/shot events, onAttack hook
@@ -17,6 +19,8 @@ import { getRace } from '../races.js';
 import { mulberry32 } from '../terrain.js';
 import { STRUCTURES, WEAPONS, PROJECTILES, MATCH } from './data.js';
 import { COMBAT, WEAPON_COMBAT } from './combat-data.js';
+import { AUTO_ATTACK, AUTO_DEFAULTS } from './auto-attack-data.js';
+import { hostileCandidates, pickClosest } from './auto-attack.js';
 import { canFire, consume, startReload, update as updateArsenal } from './arsenal.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -24,8 +28,8 @@ const r2 = (v) => Math.round(v * 100) / 100;
 
 export function createCombat(match) {
   const rnd = mulberry32((match.seed ^ 0xc0b47) >>> 0);
-  const states = new WeakMap(); // player → { target, attack }
-  const stateOf = (p) => { let s = states.get(p); if (!s) { s = { target: null, attack: false }; states.set(p, s); } return s; };
+  const states = new WeakMap(); // player → { target, attack, persist, auto, scanAt }
+  const stateOf = (p) => { let s = states.get(p); if (!s) { s = { target: null, attack: false, ...AUTO_DEFAULTS, scanAt: 0 }; states.set(p, s); } return s; };
   const roll = ([lo, hi]) => lo + (hi - lo) * rnd();
 
   const isStructure = (o) => typeof o.type === 'string' && match.structures.get(o.id) === o;
@@ -94,7 +98,7 @@ export function createCombat(match) {
     const s = stateOf(p);
     const had = s.target !== null;
     s.target = null;
-    s.attack = false;
+    if (!s.persist || !p.alive) s.attack = false; // persistent auto-attack idles until the next target
     if (tell && had) notify(p, null, true, reason);
   }
 
@@ -119,7 +123,24 @@ export function createCombat(match) {
   const attacking = (p) => !!states.get(p)?.attack;
   function setAttack(p, on) {
     const s = stateOf(p);
-    s.attack = !!on && s.target !== null && !!p.alive;
+    s.attack = !!on && (s.target !== null || s.persist) && !!p.alive;
+  }
+  const optionsOf = (p) => { const s = stateOf(p); return { persist: s.persist, auto: s.auto }; };
+  function setOptions(p, o = {}) {
+    const s = stateOf(p);
+    if (o.persist !== undefined) s.persist = o.persist === true || o.persist === 1;
+    if (o.auto !== undefined) s.auto = o.auto === true || o.auto === 1;
+    if (!s.persist && s.target === null) s.attack = false;
+  }
+
+  /** Select the nearest hostile in range and line of sight (kinds by AUTO_ATTACK.priority); skip: an id to pass over. */
+  function autoTarget(p, skip = null) {
+    const range = weaponRange(p);
+    if (!p.alive || !range || p.arsenal.cur === 'mender') return null;
+    const cands = hostileCandidates(match, p, range + AUTO_ATTACK.prefilterSlack);
+    const ok = (c) => { const t = resolve(c.id); return !!t && !(cloaked(t) && c.d > COMBAT.cloakReveal) && canAttack(p, c.id, range) === null; };
+    const id = pickClosest(cands, ok, { skip });
+    return id && setTarget(p, id) === null ? id : null;
   }
 
   // ---------------------------------------------------------------- rolls
@@ -315,16 +336,22 @@ export function createCombat(match) {
   function tick(dt) {
     for (const p of match.players.values()) {
       const s = states.get(p);
-      if (!s || (!s.target && !s.attack)) continue;
+      if (!s || (!s.target && !s.attack && !s.auto)) continue;
       if (!p.alive) { clear(p, true); continue; }
-      const t = resolve(s.target);
-      if (!t || !t.alive) { clear(p, true, 'dead'); continue; }
-      const d = flat(p, t);
-      if (d > COMBAT.selectRange * COMBAT.selectSlack) { clear(p, true, 'range'); continue; }
-      if (cloaked(t) && d > COMBAT.cloakReveal) { clear(p, true, 'cloaked'); continue; }
-      if (s.attack) autoAttack(p, s, t, dt);
+      if (s.target !== null) {
+        const t = resolve(s.target);
+        if (!t || !t.alive) clear(p, true, 'dead');
+        else {
+          const d = flat(p, t);
+          if (d > COMBAT.selectRange * COMBAT.selectSlack) clear(p, true, 'range');
+          else if (cloaked(t) && d > COMBAT.cloakReveal) clear(p, true, 'cloaked');
+        }
+      }
+      if (s.target === null && s.auto && match.time >= s.scanAt) { s.scanAt = match.time + AUTO_ATTACK.scanInterval; autoTarget(p); }
+      if (s.target === null) continue;
+      if (s.attack) autoAttack(p, s, resolve(s.target), dt);
     }
   }
 
-  return { idOf, resolve, setTarget, targetOf, setAttack, attacking, canAttack, hitChance, resolveAttack, turretFire, tick, clear };
+  return { idOf, resolve, setTarget, targetOf, setAttack, attacking, setOptions, optionsOf, autoTarget, canAttack, hitChance, resolveAttack, turretFire, tick, clear };
 }

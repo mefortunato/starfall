@@ -20,6 +20,7 @@ shared/                 Runs on both server and client
     systems/            Pluggable mechanics (hooks into Match); index.js lists them
     physics.js          moveBody(): shared movement (client prediction and bots)
     arsenal.js          Weapons state: attack interval, ammo, reload, projectile stepping
+    auto-attack.js      Auto-attack modes (persist, auto-target closest): pure candidate/priority helpers; numbers in auto-attack-data.js
     combat.js           Tab-target combat: targets, auto-attack, hit/crit rolls (match.combat); numbers in combat-data.js
     ray.js              Ray vs terrain, ray vs cylinder
     nav.js              NavGrid: Dijkstra flow fields with structure costs, per team and goal
@@ -107,8 +108,8 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 |---|---|---|
 | join | name, race, team (0/1/null), role, loadout | Enter the match (first message) |
 | s | p [x,y,z], r yaw, pi pitch, a anim | Own movement state (server checks speed/terrain) |
-| target | id (string or null) | Select or clear your target (`p<id>` soldier, `s<id>` structure, or an entity's own id: `a<n>`, `d<n>`, `w<n>`). Validated by the match (exists, alive, in select range, not cloaked). |
-| attack | on (bool) | Auto-attack on or off. Off by itself when the target dies, is cleared or becomes invalid; pauses (stays on) while out of range or line of sight. |
+| target | id (string or null), or `auto: 1` | Select or clear your target (`p<id>` soldier, `s<id>` structure, or an entity's own id: `a<n>`, `d<n>`, `w<n>`). Validated by the match (exists, alive, in select range, not cloaked). `auto: 1` instead of an id selects the nearest hostile in range and sight (soldiers, aliens, structures; `shared/game/auto-attack-data.js`), passing over the current target: the Tab of the auto-target option. |
+| attack | on? (bool), persist? (bool), auto? (bool) | Auto-attack on or off (`on` absent leaves it as is). Off by itself when the target dies, is cleared or becomes invalid, unless `persist` is set; pauses (stays on) while out of range or line of sight. `persist` (N.3): it also stays on across Tab and target death, idles with no target, and may be turned on with none; Q / `on: false` or `persist: false` ends it. `auto` (N.3): with no valid target the match selects the nearest hostile in range and sight. Flags default off, are per player on the match and are sent by the client on join and when changed. |
 | reload, sel | w | Reload; select weapon |
 | loadout | primary, mender, grenades, spawn | Gear to buy on next spawn; spawn structure id |
 | build | type, x, z, rot | Commander: place a structure |

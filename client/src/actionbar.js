@@ -9,6 +9,7 @@ import { WEAPON_COMBAT } from '../../shared/game/combat-data.js';
 import { CONTROLS as C, SLOT_NAMES } from './controls-data.js';
 import { comboLabel, kindOf, fillDefaults, loadLayout, saveLayout, styleOf } from './keybinds.js';
 import { sfx } from './sfx.js';
+import { AUTO_OPTIONS } from './systems/auto-attack.js';
 
 const h = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -87,11 +88,13 @@ export class ActionBar {
   available() {
     const server = [...this.server.keys()];
     const hasProgs = server.some((id) => /^(program|utility)\./.test(id));
-    return [...server, ...(hasProgs ? [] : this.itemActions()), 'basic.attack', ...(this.server.has('basic.reload') ? [] : ['basic.reload']), ...this.weaponActions()];
+    return [...server, ...(hasProgs ? [] : this.itemActions()), 'basic.attack', 'basic.persist', 'basic.autotarget', ...(this.server.has('basic.reload') ? [] : ['basic.reload']), ...this.weaponActions()];
   }
 
   record(id) {
     if (id === 'basic.attack') return { id, name: 'Auto-attack', kind: 'basic', target: 'enemy', cooldown: 0, gcd: false, desc: 'Start or stop attacking your target with the weapon in hand.' };
+    const opt = AUTO_OPTIONS.find((o) => o.action === id);
+    if (opt) return { id, name: opt.name, kind: 'option', target: 'self', cooldown: 0, gcd: false, desc: opt.desc };
     if (id === 'basic.reload' && !this.records[id]) return { id, name: 'Reload', kind: 'basic', target: 'self', cooldown: 0, gcd: false, desc: 'Reload the weapon in hand.' };
     if (id.startsWith('weapon.')) {
       const w = WEAPONS[id.slice(7)];
@@ -167,6 +170,8 @@ export class ActionBar {
   use(id, slot) {
     const g = this.g, t = g.targeting;
     if (id === 'basic.attack') return t.toggleAttack();
+    const opt = AUTO_OPTIONS.find((o) => o.action === id);
+    if (opt) return g.autoAttack.toggle(opt.key);
     if (id.startsWith('weapon.')) return g.soldier.select(id.slice(7));
     if (id.startsWith('item:')) {
       const inv = this.inventory();
@@ -370,15 +375,15 @@ export class ActionBar {
         if (s.last !== 'empty') { s.last = 'empty'; s.el.className = 'ab-slot empty'; s.icon.textContent = ''; s.text.textContent = ''; s.sub.textContent = ''; s.cd.style.setProperty('--cd', 0); s.gcd.style.setProperty('--cd', 0); s.icon.style.cssText = ''; }
         continue;
       }
-      const rec = this.record(id), usable = id.startsWith('item:') ? !!this.inventory()?.itemInfo?.(id.slice(5)) : (this.server.has(id) || id.startsWith('weapon.') || id === 'basic.attack' || id === 'basic.reload');
+      const rec = this.record(id), usable = id.startsWith('item:') ? !!this.inventory()?.itemInfo?.(id.slice(5)) : (this.server.has(id) || id.startsWith('weapon.') || id === 'basic.attack' || id === 'basic.reload' || AUTO_OPTIONS.some((o) => o.action === id));
       let left = this.readyIn(id), total = rec.cooldown || 0, sub = '', charges = null;
       if (id.startsWith('item:')) {
         const ii = this.inventory()?.itemInfo?.(id.slice(5));
         if (ii) { left = ii.left; total = ii.total; charges = ii.charges; }
       }
-      const useGcd = rec.gcd !== false && gcdLeft > 0 && !id.startsWith('weapon.') && !id.startsWith('item:') && id !== 'basic.attack';
+      const useGcd = rec.gcd !== false && gcdLeft > 0 && !id.startsWith('weapon.') && !id.startsWith('item:') && id !== 'basic.attack' && !AUTO_OPTIONS.some((o) => o.action === id);
       const out = this.rangeTint(rec, info);
-      const cls = ['ab-slot', usable ? '' : 'unavailable', left > 0.05 ? 'cooling' : '', out || '', id === 'basic.attack' && g.attackOn ? 'active' : '', id === `weapon.${g.soldier.arsenal?.cur}` ? 'active' : '',
+      const cls = ['ab-slot', usable ? '' : 'unavailable', left > 0.05 ? 'cooling' : '', out || '', id === 'basic.attack' && g.attackOn ? 'active' : '', AUTO_OPTIONS.some((o) => o.action === id && g.autoAttack?.[o.key]) ? 'active' : '', id === `weapon.${g.soldier.arsenal?.cur}` ? 'active' : '',
         (this.flash.get(`use:${name}`) ?? 0) > pnow ? 'used' : '', (this.flash.get(`deny:${name}`) ?? 0) > pnow ? 'denied' : '', this.casting?.id === id ? 'casting' : ''].filter(Boolean).join(' ');
       if (charges === null && this.charges.has(id)) charges = this.charges.get(id);
       sub = charges !== null ? `×${charges}` : id.startsWith('weapon.') ? ammoText(g.soldier.arsenal, id.slice(7)) : '';
@@ -416,7 +421,7 @@ export class ActionBar {
       this.atkAmmo.textContent = a.reloading === cur ? 'reloading…' : Number.isFinite(ammo) ? `${ammo}${w.mag ? ` / ${magSize(a, cur)}` : ''}` : '∞';
     }
     let state = 'idle';
-    if (g.attackOn) state = info && wc && (info.dist > wc.range || !info.los) ? 'paused' : 'attacking';
+    if (g.attackOn) state = !info ? 'waiting' : wc && (info.dist > wc.range || !info.los) ? 'paused' : 'attacking';
     this.atkState.textContent = state === 'idle' ? `${comboLabel(g.controls.bindings.attack[0])}: attack` : state;
     this.atk.className = `ab-atk ${state}`;
   }

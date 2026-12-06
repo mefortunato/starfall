@@ -7,6 +7,7 @@
 // read as "is this key down"; the others fire once when their combo is pressed.
 
 import { SLOT_NAMES } from './controls-data.js';
+import { AUTO_OPTIONS } from './systems/auto-attack.js';
 
 const pair = (a, b = null) => [a, b];
 
@@ -159,7 +160,7 @@ export function saveLayout(player, style, layout, store = defaultStore()) { writ
 export function kindOf(id, records = {}) {
   if (records[id]?.kind) return records[id].kind;
   const head = String(id).split(/[.:]/)[0];
-  return { item: 'item', program: 'program', utility: 'utility', perk: 'perk', gear: 'gear', basic: 'basic', grenade: 'weapon', weapon: 'select' }[head] || 'weapon';
+  return { item: 'item', program: 'program', utility: 'utility', perk: 'perk', gear: 'gear', basic: 'basic', option: 'option', grenade: 'weapon', weapon: 'select' }[head] || 'weapon';
 }
 
 /**
@@ -242,6 +243,20 @@ export function mountKeybindScreen(ctl, root) {
       cols.append(sec);
     }
     panel.append(cols);
+    if (ctl.g?.autoAttack) { // combat options (saved in the browser, sent to the match as flags)
+      const opts = h('section', 'cb-options');
+      opts.append(h('h3', null, 'Combat options'));
+      for (const o of AUTO_OPTIONS) {
+        const label = h('label', 'cb-opt');
+        const box = h('input');
+        box.type = 'checkbox';
+        box.checked = ctl.g.autoAttack[o.key];
+        box.onchange = () => ctl.g.autoAttack.set(o.key, box.checked);
+        label.append(box, h('b', null, ` ${o.name}`), h('small', null, ` ${o.desc}`));
+        opts.append(label);
+      }
+      panel.append(opts);
+    }
     const foot = h('footer');
     const reset = h('button', 'ghost small', 'Reset to defaults');
     reset.onclick = () => { ctl.resetBindings(); note = 'Defaults restored.'; render(); };

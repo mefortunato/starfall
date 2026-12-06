@@ -168,8 +168,11 @@ export class Match {
     if (!p) { if (msg.t === 'join') this.join(client, msg); return; }
     switch (msg.t) {
       case 's': this.onState(p, msg); break;
-      case 'target': this.combat.setTarget(p, msg.id ?? null); break;
-      case 'attack': this.combat.setAttack(p, msg.on === true || msg.on === 1); break;
+      case 'target': if (msg.auto) this.combat.autoTarget(p, this.combat.targetOf(p)); else this.combat.setTarget(p, msg.id ?? null); break;
+      case 'attack':
+        if ('persist' in msg || 'auto' in msg) this.combat.setOptions(p, msg); // auto-attack modes (auto-attack.js)
+        if ('on' in msg) this.combat.setAttack(p, msg.on === true || msg.on === 1);
+        break;
       case 'reload': if (p.alive) startReload(p.arsenal, this.time); break;
       case 'sel': if (p.alive && WEAPONS[msg.w]) selectWeapon(p.arsenal, msg.w); break;
       case 'loadout': this.onLoadout(p, msg); break;
