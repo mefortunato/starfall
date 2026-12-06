@@ -323,6 +323,12 @@ export function mountKeybindScreen(ctl, root) {
       sel.onchange = () => ctl.setSprintMode(sel.value);
       label.append(h('b', null, 'Sprint key mode '), sel, h('small', null, ' Hold: you sprint only while the sprint key (Shift) is held. Toggle: each press switches the sprint on or off. Sprinting drains stamina.'));
       mv.append(label);
+      const fa = h('label', 'cb-opt'), faBox = h('input');
+      faBox.type = 'checkbox';
+      faBox.checked = ctl.faceAssist;
+      faBox.onchange = () => ctl.setFaceAssist(faBox.checked);
+      fa.append(faBox, h('b', null, ' Combat face assist'), h('small', null, ' In combat your view eases back toward your fighting target about once a second, so you keep facing an enemy that circles. It never turns the camera while you hold the right mouse button.'));
+      mv.append(fa);
       panel.append(mv);
     }
     if (ctl.g?.combatOptions) { // the combat option (saved in the browser, sent to the match as an intent flag)
