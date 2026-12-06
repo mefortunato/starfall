@@ -47,6 +47,9 @@ export const COMMANDS = [
   { id: 'perksPanel', label: 'Personal perks', group: 'Windows', def: pair('KeyK') },
   { id: 'combatLog', label: 'Combat log', group: 'Windows', def: pair('KeyL') },
   { id: 'keybinds', label: 'Key bindings', group: 'Windows', def: pair('F10') },
+  // U.1: the minimap options also have small buttons on the map. Free letter / punctuation keys, never numpad or function keys.
+  { id: 'minimapTurn', label: 'Minimap: fixed or turns with you', group: 'Minimap', def: pair('KeyM') },
+  { id: 'minimapZoom', label: 'Minimap: next zoom level', group: 'Minimap', def: pair('KeyO') },
   ...SLOT_NAMES.map((n) => ({
     id: `slot.${n}`, label: `Action slot ${n}`, group: 'Action bar', def: pair(/^\d$/.test(n) ? `Digit${n}` : `Key${n}`),
   })),

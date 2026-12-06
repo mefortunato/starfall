@@ -115,7 +115,15 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
 .toast.faded { opacity: 0; }
 
 #side { position: absolute; right: 16px; bottom: 16px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-#minimap { width: 220px; height: 220px; cursor: crosshair; }
+#minimap { width: 220px; height: 220px; cursor: crosshair; display: block; }
+/* On windows up to 1440px wide the action bar (with the combat buttons at its right end) reaches under the map, so the map sits above the bar row; flux and credits stay at the corner. */
+@media (min-width: 761px) and (max-width: 1440px) { #mm-wrap { margin-bottom: 84px; } }
+#mm-wrap { position: relative; }
+/* Corner buttons of the round map: they sit in the square's empty corners on the right, clear of the combat buttons on the left. */
+#hud .mm-btn { position: absolute; right: -2px; min-width: 30px; height: 20px; padding: 0 4px; font-size: 10px; line-height: 18px; background: #0d0820dd; color: #cfe; border: 1px solid #ffffff55; border-radius: 3px; cursor: pointer; }
+#hud .mm-btn.on { border-color: #38f2ff; color: #38f2ff; }
+#mm-orient { top: -2px; }
+#mm-zoom { bottom: -2px; }
 #flux { font-weight: bold; font-size: 14px; }
 #credits { font-size: 13px; color: #ffe9a6; }
 #vitals { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; }
@@ -203,6 +211,7 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
   #hud .tg-sub { overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
   #hud .tg-name { font-size: 12px; }
   #minimap { width: var(--mm); height: var(--mm); }
+  #hud .mm-btn { min-width: 22px; height: 16px; padding: 0 2px; font-size: 9px; line-height: 14px; right: -4px; }
   #side { right: calc(var(--sar) + 8px); bottom: calc(var(--sab) + 8px); gap: 2px; }
   #flux { font-size: 11px; } #credits { font-size: 11px; }
   #vitals { bottom: calc(var(--sab) + 8px); gap: 6px; }

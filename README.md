@@ -88,6 +88,7 @@ Keys button, and saved for your callsign):
   refills after a second of not sprinting, and a sprint cannot start below 15%; the key-bindings screen has a Hold/Toggle setting) · **Y** autorun (any move key stops it) · **H** resets the camera.
 - **Target:** **Tab** / Shift+Tab nearest enemies in line of sight, closest first, in front or behind · Ctrl+Tab (or ] and [) friendlies · **F1** yourself ·
   **F2-F6** your nearest teammates · **Esc** (or Backspace) clears.
+- **Minimap:** you are the big cyan arrow with a white halo (it pulses for a moment when you deploy), and the cone in front of it is your field of view, turning with the camera. Teammates are pale dots, enemies red dots, camps diamonds, structures squares. **M** (or the small Fix/Turn button on the map) switches between a fixed map with your base at the bottom and a map that turns so you always face up; **O** (or the 1x button) steps the zoom 1x, 1.8x, 3x. Both are remembered, remappable in the key screen, and a white arrow on the rim points home when your base is off the map.
 - **Fight:** three **combat buttons** sit beside the action bar, always visible (click or tap them, or use the keys) and
   show on or off: **Attack** (**Q**) toggles auto-attack (your weapon attacks the target by itself while it is in range and
   sight; hits are rolls, so movement, cover and size matter), **Persist** (**J**) is persistent auto-attack, which keeps

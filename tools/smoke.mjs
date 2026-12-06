@@ -43,8 +43,8 @@ async function waitForServer() {
 }
 
 const failures = [];
-async function scenario(browser, name, fn) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+async function scenario(browser, name, fn, pageOpts = { viewport: { width: 1280, height: 720 } }) {
+  const page = await browser.newPage(pageOpts);
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
@@ -347,6 +347,60 @@ try {
     if (Math.abs(sprint.server - sprint.v) > 12) throw new Error(`client and server meters disagree: ${JSON.stringify(sprint)}`);
     if (rest.v < sprint.v + 15) throw new Error(`the meter should refill after the sprint: ${JSON.stringify({ sprint, rest })}`);
   });
+
+  // U.1: the minimap shows you as a big own-colour arrow with a view cone, turns and zooms by key and button, remembers the
+  // options, and clear of the combat buttons. Run on a desktop and a phone-sized touch viewport.
+  const minimapCheck = async (page, tag) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.evaluate(() => localStorage.removeItem('starfall.minimap'));
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(4000);
+    await page.keyboard.press('Space');
+    await fastForward(page, 20);
+    await page.waitForTimeout(400);
+    const probe = () => page.evaluate(() => {
+      const c = document.getElementById('minimap'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let own = 0, ring = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 250) continue;
+        if (d[i] > 20 && d[i] < 90 && d[i + 1] > 215 && d[i + 2] > 230) own++;   // the cyan arrow fill
+        if (d[i] > 245 && d[i + 1] > 245 && d[i + 2] > 245) ring++;            // its white halo
+      }
+      const R = (q) => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+      return { own, ring, w: c.getBoundingClientRect().width, map: R('#minimap'), btns: [R('#mm-orient'), R('#mm-zoom')], toggles: [...document.querySelectorAll('.ab-toggle')].map((b) => { const r = b.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }),
+        prefs: JSON.parse(localStorage.getItem('starfall.minimap') || 'null'), label: [document.getElementById('mm-orient').textContent, document.getElementById('mm-zoom').textContent] };
+    });
+    const a = await probe();
+    console.log('    ' + tag, JSON.stringify({ own: a.own, ring: a.ring, w: a.w, label: a.label }));
+    if (a.own < 40 || a.ring < 20) throw new Error(tag + ': your marker is not drawn on the minimap: ' + JSON.stringify({ own: a.own, ring: a.ring }));
+    const hit = (p, q) => p && q && p.l < q.r && q.l < p.r && p.t < q.b && q.t < p.b;
+    // The map is a circle: compare with the circle, not its square (the combat buttons may sit in the square's empty corner).
+    const cx = (a.map.l + a.map.r) / 2, cy = (a.map.t + a.map.b) / 2, rad = (a.map.r - a.map.l) / 2;
+    for (const t of a.toggles) {
+      const nx = Math.max(t.l, Math.min(cx, t.r)), ny = Math.max(t.t, Math.min(cy, t.b));
+      if (Math.hypot(nx - cx, ny - cy) < rad) throw new Error(tag + ': a combat button overlaps the minimap: ' + JSON.stringify({ t, map: a.map }));
+      for (const o of a.btns) if (hit(t, o)) throw new Error(tag + ': a combat button overlaps a minimap button: ' + JSON.stringify({ t, o }));
+    }
+    if (hit(a.btns[0], a.btns[1])) throw new Error(tag + ': the minimap buttons overlap');
+    await page.screenshot({ path: path.join(out, 'minimap-' + tag + '-fixed.png') });
+    // Keys: M turns the map with you, O zooms; both are remembered.
+    await page.keyboard.press('KeyM');
+    await page.keyboard.press('KeyO');
+    await page.waitForTimeout(300);
+    const b = await probe();
+    if (b.prefs?.orient !== 'rotate' || b.prefs?.zoom !== 1) throw new Error(tag + ': M / O did not change and save the options: ' + JSON.stringify(b.prefs));
+    if (b.own < 40) throw new Error(tag + ': the marker vanished on the turned, zoomed map');
+    await page.screenshot({ path: path.join(out, 'minimap-' + tag + '-rotate-zoom.png') });
+    // Buttons do the same; then a reload keeps the choice.
+    await page.click('#mm-zoom');
+    await page.click('#mm-orient');
+    const c = await probe();
+    if (c.prefs?.orient !== 'fixed' || c.prefs?.zoom !== 2) throw new Error(tag + ': the minimap buttons did not work: ' + JSON.stringify(c.prefs));
+  };
+  await scenario(browser, 'minimap', (page) => minimapCheck(page, 'desktop'));
+  await scenario(browser, 'minimap-mobile', (page) => minimapCheck(page, 'mobile'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 
   await scenario(browser, 'solo-commander', async (page) => {
     await page.goto(base);

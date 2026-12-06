@@ -207,6 +207,8 @@ export class Controls {
       case 'perksPanel': g.pperksPanel.toggle(); return true;
       case 'combatLog': g.combatText.toggleLog(); return true;
       case 'keybinds': g.keybindScreen.toggle(); return true;
+      case 'minimapTurn': g.hud.mapToggleOrient(); return true;
+      case 'minimapZoom': g.hud.mapNextZoom(); return true;
       case 'forward': case 'back': case 'strafeLeft': case 'strafeRight': case 'turnLeft': case 'turnRight': return false;
       default: break;
     }

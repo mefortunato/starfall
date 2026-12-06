@@ -10,6 +10,8 @@ import { sfx } from './sfx.js';
 import { PROFESSIONS, DEFAULT_PROFESSION } from '../../shared/game/professions-data.js';
 import { WEAPON_COMBAT } from '../../shared/game/combat-data.js';
 import { chooseDefaultLoadout } from '../../shared/game/default-loadout.js';
+import { makeView, worldToMap, mapToWorld, yawToArrow, horizontalFov, coneHalf, markScale, pulseRings, rimDirection, nextZoom, toggleOrient, loadPrefs, savePrefs } from './minimap.js';
+import { ZOOMS, ORIENT_LABEL, ORIENT_BUTTON, SIZES, COLORS, PULSE } from './minimap-data.js';
 import { loadRememberedLoadout, saveRememberedLoadout } from './keybinds.js';
 
 const $ = (id) => document.getElementById(id);
@@ -30,6 +32,11 @@ export class Hud {
     this.minimap = $('minimap');
     this.mctx = this.minimap.getContext('2d');
     this.mapBg = null;
+    this.mapView = null;
+    this.mmPrefs = loadPrefs(localStorage);
+    $('mm-orient').onclick = () => this.mapToggleOrient();
+    $('mm-zoom').onclick = () => this.mapNextZoom();
+    this.mapButtons();
     // The loadout: the player's own pick for this profession if they ever made one (remembered per player and profession),
     // else the smart default (default-loadout.js), re-derived while the respawn sheet is open so it follows tech and credits.
     const remembered = loadRememberedLoadout(game.myName, this.profession());
@@ -152,6 +159,8 @@ export class Hud {
     const lowHp = this.g.mode === 'soldier' && this.g.hp < 30 ? 0.35 + Math.sin(performance.now() / 200) * 0.1 : 0;
     $('vignette').style.opacity = Math.max(this.hurtT, lowHp);
     this.orderMarker();
+    this.drawMinimap(); // every frame: the arrow and a turning map must follow the camera smoothly
+    this.drawMinimapSelf();
   }
 
   /** Slower updates (about 8 per second). */
@@ -165,12 +174,11 @@ export class Hud {
     if (mode !== 'commander') this.root.classList.remove('show-mods');
     $('help').textContent = mode === 'commander'
       ? 'WASD/edges pan · Q/E turn · wheel zoom · 1-9 build · R rotate · Shift+click keep building · right-click order · Z/X powers · C clear order · Space home · Tab scores'
-      : 'RMB look · LMB orbit · wheel zoom · WASD/ZC move · Tab/click target · Q attack · 1-9 R F V B G actions · E use · I gear · K perks · N actions · F10 keys';
+      : 'RMB look · LMB orbit · wheel zoom · WASD/ZC move · Tab/click target · Q attack · 1-9 R F V B G actions · E use · I gear · K perks · N actions · M/O map · F10 keys';
     this.topbar();
     this.vitals();
     if (mode === 'commander') this.commandBar();
     this.respawnPanel();
-    this.drawMinimap();
     if (g.showScores) this.scoreboard();
     $('scoreboard').hidden = !g.showScores;
   }
@@ -399,10 +407,11 @@ export class Hud {
     $('cmd-leave').onclick = () => g.net.send({ t: 'role', role: 'soldier' });
   }
 
-  // ---------------------------------------------------------------- minimap
+  // ---------------------------------------------------------------- minimap (maths in minimap.js, numbers in minimap-data.js)
 
+  /** The terrain as one image in world orientation (x right, z down), drawn turned and scaled by drawMinimap. */
   buildMapBg() {
-    const g = this.g, N = 110, R = g.map.radius;
+    const g = this.g, N = 220, R = g.map.radius;
     const c = document.createElement('canvas');
     c.width = c.height = N;
     const ctx = c.getContext('2d');
@@ -410,16 +419,16 @@ export class Hud {
     const col = [0, 0, 0];
     for (let j = 0; j < N; j++) {
       for (let i = 0; i < N; i++) {
-        const [x, z] = this.unmap(i + 0.5, j + 0.5, N);
+        const x = ((i + 0.5) / N * 2 - 1) * R, z = ((j + 0.5) / N * 2 - 1) * R;
         const h = g.terrain.heightAt(x, z);
         const gx = g.terrain.heightAt(x + 3, z) - h;
         g.terrain.colorAt(x, z, h, Math.min(1, Math.abs(gx) / 3), col);
         const shade = 0.75 + Math.max(-0.3, Math.min(0.3, gx * 0.15));
         const k = (j * N + i) * 4;
-        const out = Math.hypot(x, z) > R - 50;
-        img.data[k] = col[0] * 255 * shade * (out ? 0.4 : 1);
-        img.data[k + 1] = col[1] * 255 * shade * (out ? 0.4 : 1);
-        img.data[k + 2] = col[2] * 255 * shade * (out ? 0.4 : 1);
+        const out = Math.hypot(x, z) > R - 50 ? 0.4 : 1;
+        img.data[k] = col[0] * 255 * shade * out;
+        img.data[k + 1] = col[1] * 255 * shade * out;
+        img.data[k + 2] = col[2] * 255 * shade * out;
         img.data[k + 3] = 255;
       }
     }
@@ -427,92 +436,126 @@ export class Hud {
     this.mapBg = c;
   }
 
-  /** Map pixel → world, with the player's base at the bottom of the map. */
-  unmap(px, py, N) {
-    const g = this.g, R = g.map.radius;
-    const u = (px / N) * 2 - 1, v = (py / N) * 2 - 1;
-    const a = this.mapAngle();
-    const lx = u * R, lz = v * R;
-    return [lx * Math.cos(a) + lz * Math.sin(a), -lx * Math.sin(a) + lz * Math.cos(a)];
+  /** What the map is centred on and which way it faces: your soldier, or the commander's camera. */
+  mapSubject() {
+    const g = this.g;
+    if (g.mode === 'commander') return { pos: { x: g.commanderCtl.target.x, z: g.commanderCtl.target.y }, yaw: g.commanderCtl.yaw, shown: true };
+    return { pos: g.soldier.pos, yaw: g.soldier.yaw, shown: g.mode === 'soldier' };
   }
-  map(x, z, N) {
-    const g = this.g, R = g.map.radius, a = this.mapAngle();
-    const lx = x * Math.cos(a) - z * Math.sin(a), lz = x * Math.sin(a) + z * Math.cos(a);
-    return [(lx / R + 1) / 2 * N, (lz / R + 1) / 2 * N];
+
+  /** The current view (refreshed every frame by drawMinimap); the systems' overlays map through hud.map(). */
+  mapViewNow() {
+    const g = this.g, s = this.mapSubject();
+    this.mapView = makeView({ orient: this.mmPrefs.orient, zoom: this.mmPrefs.zoom, radius: g.map.radius, base: g.map.bases[g.team], pos: s.pos, yaw: s.yaw });
+    return this.mapView;
   }
-  /** Rotation that puts the player's base at the bottom. */
-  mapAngle() {
-    const b = this.g.map.bases[this.g.team];
-    return Math.atan2(b.x, b.z);
+
+  /** World to minimap pixels (the canvas is N pixels wide). */
+  map(x, z, N) { return worldToMap(x, z, this.mapView || this.mapViewNow(), N); }
+  /** Minimap pixels to world. */
+  unmap(px, py, N) { return mapToWorld(px, py, this.mapView || this.mapViewNow(), N); }
+
+  mapSetPrefs(p) {
+    this.mmPrefs = { ...this.mmPrefs, ...p };
+    savePrefs(localStorage, this.mmPrefs);
+    this.mapView = null;
+    this.mapButtons();
+  }
+  mapToggleOrient() { this.mapSetPrefs({ orient: toggleOrient(this.mmPrefs.orient) }); }
+  mapNextZoom() { this.mapSetPrefs({ zoom: nextZoom(this.mmPrefs.zoom) }); }
+
+  /** The two small buttons on the map's corners: label and tooltip follow the options. */
+  mapButtons() {
+    const o = $('mm-orient'), z = $('mm-zoom');
+    if (o) { o.textContent = ORIENT_BUTTON[this.mmPrefs.orient]; o.title = ORIENT_LABEL[this.mmPrefs.orient]; o.classList.toggle('on', this.mmPrefs.orient === 'rotate'); }
+    if (z) { z.textContent = `${ZOOMS[this.mmPrefs.zoom]}x`; z.title = 'Minimap zoom: click for the next level'; z.classList.toggle('on', this.mmPrefs.zoom > 0); }
   }
 
   drawMinimap() {
     const g = this.g;
     if (!this.mapBg) this.buildMapBg();
-    const c = this.minimap, ctx = this.mctx, N = c.width;
+    const c = this.minimap, ctx = this.mctx, N = c.width, R = g.map.radius;
+    const v = this.mapViewNow();
+    // Marker sizes follow the displayed size of the map (smaller on phones), measured now and then, not every frame.
+    if (!this.mmScale || (this.mmFrames = (this.mmFrames || 0) + 1) % 40 === 0) this.mmScale = markScale(N, c.clientWidth);
+    const s = this.mmScale;
     ctx.clearRect(0, 0, N, N);
     ctx.save();
     ctx.beginPath();
     ctx.arc(N / 2, N / 2, N / 2, 0, Math.PI * 2);
     ctx.clip();
-    ctx.drawImage(this.mapBg, 0, 0, N, N);
-    const k = N / (g.map.radius * 2);
+    ctx.fillStyle = '#070511';
+    ctx.fillRect(0, 0, N, N);
+    ctx.save();
+    ctx.translate(N / 2, N / 2);
+    ctx.scale(N / (2 * v.span), N / (2 * v.span));
+    ctx.rotate(v.angle);
+    ctx.translate(-v.cx, -v.cz);
+    ctx.drawImage(this.mapBg, -R, -R, R * 2, R * 2);
+    ctx.restore();
+    const k = N / (v.span * 2);
     for (const w of g.map.wells) {
       const [x, y] = this.map(w.x, w.z, N);
       ctx.fillStyle = '#5dffc8';
-      ctx.fillRect(x - 2, y - 2, 4, 4);
+      ctx.fillRect(x - 2 * s, y - 2 * s, 4 * s, 4 * s);
     }
-    for (const s of g.structures.values()) {
-      const d = s.data, [x, y] = this.map(d.x, d.z, N);
-      const r = Math.max(2, STRUCTURES[d.type].radius * k * 1.4);
+    ctx.lineWidth = Math.max(1, s * 0.9);
+    ctx.strokeStyle = COLORS.allyEdge;
+    for (const st of g.structures.values()) {
+      const d = st.data, [x, y] = this.map(d.x, d.z, N);
+      const r = d.type === 'stronghold' ? SIZES.strongholdHalf * s : Math.max(2 * s, STRUCTURES[d.type].radius * k * 1.4);
       ctx.fillStyle = TEAMS[d.team].color;
       ctx.globalAlpha = d.progress < 1 ? 0.5 : 1;
-      if (d.type === 'stronghold') { ctx.fillRect(x - 5, y - 5, 10, 10); ctx.strokeStyle = '#000'; ctx.strokeRect(x - 5, y - 5, 10, 10); } else ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      if (d.type === 'stronghold' || d.progress >= 1) ctx.strokeRect(x - r, y - r, r * 2, r * 2);
       ctx.globalAlpha = 1;
     }
     // Soldiers: allies always, enemies when someone on the team can see them (close to an ally or a structure).
     const allies = [];
     for (const [id, b] of g.bodies) if (b.alive && g.roster.get(id)?.team === g.team) allies.push(b.pos);
     if (g.mode === 'soldier') allies.push(g.soldier.pos);
-    const ownStructs = [...g.structures.values()].filter((s) => s.data.team === g.team).map((s) => s.data);
+    const ownStructs = [...g.structures.values()].filter((st) => st.data.team === g.team).map((st) => st.data);
+    ctx.lineWidth = SIZES.dotOutline * s;
     for (const [id, b] of g.bodies) {
       const r = g.roster.get(id);
       if (!b.alive || !r) continue;
       const enemy = r.team !== g.team;
       if (enemy) {
-        const seen = allies.some((p) => Math.hypot(p.x - b.pos.x, p.z - b.pos.z) < 70) || ownStructs.some((s) => Math.hypot(s.x - b.pos.x, s.z - b.pos.z) < 55);
+        const seen = allies.some((p) => Math.hypot(p.x - b.pos.x, p.z - b.pos.z) < 70) || ownStructs.some((st) => Math.hypot(st.x - b.pos.x, st.z - b.pos.z) < 55);
         if (!seen) continue;
       }
       const [x, y] = this.map(b.pos.x, b.pos.z, N);
-      ctx.fillStyle = enemy ? '#ff3040' : TEAMS[r.team].light;
+      ctx.fillStyle = enemy ? COLORS.enemy : TEAMS[r.team].light;
+      ctx.strokeStyle = enemy ? COLORS.enemyEdge : COLORS.allyEdge;
       ctx.beginPath();
-      ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+      ctx.arc(x, y, (enemy ? SIZES.enemy : SIZES.ally) * s, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
     }
     // Order.
     const o = g.teamInfo[g.team]?.order;
     if (o) {
       const [x, y] = this.map(o.x, o.z, N);
       ctx.strokeStyle = o.kind === 'attack' ? '#ff6a4a' : o.kind === 'defend' ? '#6ab8ff' : '#ffffff';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2 * s;
       ctx.beginPath();
-      ctx.arc(x, y, 6, 0, Math.PI * 2);
+      ctx.arc(x, y, 6 * s, 0, Math.PI * 2);
       ctx.stroke();
     }
-    // Me / camera.
-    if (g.mode === 'soldier' || g.mode === 'commander') {
-      const pos = g.mode === 'soldier' ? g.soldier.pos : { x: g.commanderCtl.target.x, z: g.commanderCtl.target.y };
-      const yaw = g.mode === 'soldier' ? g.soldier.yaw : g.commanderCtl.yaw;
-      const [x, y] = this.map(pos.x, pos.z, N);
-      const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-      const [ax, ay] = this.map(pos.x + fx * 30, pos.z + fz * 30, N);
-      const ang = Math.atan2(ay - y, ax - x);
-      ctx.fillStyle = '#ffffff';
+    // Home: when the map is turned or zoomed and your base is off it, a small arrow on the rim points the way.
+    const hb = g.map.bases[g.team], [hx, hy] = this.map(hb.x, hb.z, N), dir = rimDirection(hx, hy, N);
+    if (dir) {
+      const px = N / 2 + dir[0] * (N / 2 - 7 * s), py = N / 2 + dir[1] * (N / 2 - 7 * s), a = Math.atan2(dir[1], dir[0]);
       ctx.beginPath();
-      ctx.moveTo(x + Math.cos(ang) * 7, y + Math.sin(ang) * 7);
-      ctx.lineTo(x + Math.cos(ang + 2.5) * 5, y + Math.sin(ang + 2.5) * 5);
-      ctx.lineTo(x + Math.cos(ang - 2.5) * 5, y + Math.sin(ang - 2.5) * 5);
+      ctx.moveTo(px + Math.cos(a) * 5 * s, py + Math.sin(a) * 5 * s);
+      ctx.lineTo(px + Math.cos(a + 2.3) * 5 * s, py + Math.sin(a + 2.3) * 5 * s);
+      ctx.lineTo(px + Math.cos(a - 2.3) * 5 * s, py + Math.sin(a - 2.3) * 5 * s);
+      ctx.closePath();
+      ctx.fillStyle = g.teamDef.color;
+      ctx.strokeStyle = COLORS.homeArrow;
+      ctx.lineWidth = 1.2 * s;
       ctx.fill();
+      ctx.stroke();
     }
     ctx.restore();
     ctx.strokeStyle = g.teamDef.color;
@@ -520,6 +563,70 @@ export class Hud {
     ctx.beginPath();
     ctx.arc(N / 2, N / 2, N / 2 - 1, 0, Math.PI * 2);
     ctx.stroke();
+  }
+
+  /**
+   * You: drawn after everything else, including the systems' overlays (camps, Vey), so nothing covers it. A big
+   * outlined arrow in its own colour, a view cone showing where you look and how wide, and a pulse right after spawning.
+   */
+  drawMinimapSelf() {
+    const g = this.g, ctx = this.mctx, N = this.minimap.width, s = this.mmScale || 1;
+    const sub = this.mapSubject();
+    if (!sub.shown) { this.mmShown = false; return; }
+    const now = performance.now();
+    if (!this.mmShown) { this.mmShown = true; this.mmPulseAt = now; }
+    const v = this.mapView || this.mapViewNow();
+    const [x, y] = worldToMap(sub.pos.x, sub.pos.z, v, N);
+    const ang = yawToArrow(sub.yaw, v), half = coneHalf(horizontalFov(g.camera.fov * Math.PI / 180, g.camera.aspect));
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(N / 2, N / 2, N / 2 - 2, 0, Math.PI * 2);
+    ctx.clip();
+    // View cone.
+    const len = SIZES.cone * s;
+    const grad = ctx.createRadialGradient(x, y, 0, x, y, len);
+    grad.addColorStop(0, 'rgba(56, 242, 255, 0.55)');
+    grad.addColorStop(1, 'rgba(56, 242, 255, 0.05)');
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.arc(x, y, len, ang - half, ang + half);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.strokeStyle = COLORS.coneEdge;
+    ctx.lineWidth = 1.2 * s;
+    ctx.beginPath();
+    ctx.moveTo(x + Math.cos(ang - half) * len, y + Math.sin(ang - half) * len);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x + Math.cos(ang + half) * len, y + Math.sin(ang + half) * len);
+    ctx.stroke();
+    // Spawn pulse.
+    for (const ring of pulseRings((now - this.mmPulseAt) / 1000)) {
+      ctx.strokeStyle = COLORS.own;
+      ctx.globalAlpha = ring.alpha;
+      ctx.lineWidth = 3 * s;
+      ctx.beginPath();
+      ctx.arc(x, y, (SIZES.own + ring.r * PULSE.maxRadius) * s, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    // The arrow: white halo, dark outline, bright fill.
+    const L = SIZES.own * s, cs = Math.cos(ang), sn = Math.sin(ang);
+    const pt = (fwd, side) => [x + cs * fwd - sn * side, y + sn * fwd + cs * side];
+    const poly = [pt(L, 0), pt(-L * 0.8, L * 0.75), pt(-L * 0.35, 0), pt(-L * 0.8, -L * 0.75)];
+    ctx.beginPath();
+    poly.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+    ctx.closePath();
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = COLORS.ownRing;
+    ctx.lineWidth = (SIZES.ownOutline * 2 + 2) * s;
+    ctx.stroke();
+    ctx.strokeStyle = COLORS.ownEdge;
+    ctx.lineWidth = SIZES.ownOutline * 1.4 * s;
+    ctx.stroke();
+    ctx.fillStyle = COLORS.own;
+    ctx.fill();
+    ctx.restore();
   }
 
   onMinimap(e) {
