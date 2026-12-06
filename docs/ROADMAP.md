@@ -32,7 +32,10 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >   different layout, and `fillDefaults` runs again on each load and may refill emptied slots. Fix direction: one
 >   layout that survives deaths and loadout changes; never move or refill actions the player placed (also keep
 >   deliberately emptied slots empty); only fill slots that were never touched, and only append new actions to free
->   slots. Per-weapon layouts only as an opt-in, since it brings the same annoyance. Needs a test in
+>   slots. **Owner direction: remember the layout per profession per player** (play style and weapon types are
+>   consistent within a class), not per weapon: key `loadLayout`/`saveLayout` by (player name, profession) instead of
+>   style, so switching weapon within a profession keeps the layout, and migrate existing per-style saves into the
+>   profession they were made with. Per-weapon layouts only as an opt-in, since it brings the same annoyance. Needs a test in
 >   `tests/actionbar-layout.test.js` (die, change weapon, re-open loadout: layout unchanged).
 > - Resurrection almost never happens (respawn wait 8 s vs a 5 s cast): retune.
 > - A lone melee Aegis can down a stronghold in about 40 s: cap melee damage to structures.
