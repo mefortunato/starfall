@@ -1,4 +1,5 @@
-// Auto-attack modes (DESIGN §17.3, shared/game/auto-attack.js): persistent auto-attack and auto-target closest.
+// Chain combat helpers (DESIGN §16.8, shared/game/auto-attack.js): the closest-hostile pick chain combat uses. Engaging,
+// switching and chaining themselves are covered by tests/engage.test.js.
 // Same arena as the combat tests: soldier p on flat ground, a frozen enemy e `gap` m along +x.
 
 import test from 'node:test';
@@ -8,6 +9,7 @@ import { MATCH } from '../shared/game/data.js';
 import { COMBAT } from '../shared/game/combat-data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import { AUTO_ATTACK, AUTO_DEFAULTS } from '../shared/game/auto-attack-data.js';
+import { BOT } from '../shared/game/bots-data.js';
 import { pickClosest } from '../shared/game/auto-attack.js';
 COMBAT.pvpDamage = 1;
 
@@ -44,90 +46,6 @@ function arena({ gap = 10, seed = 9 } = {}) {
   return { m, p, c, e, friend, got, x0, z0, stand, id, run, alien };
 }
 
-test('flags default off; the attack message sets them and keeps old behaviour without them', () => {
-  const { m, p, c, e, id } = arena();
-  assert.deepEqual(m.combat.optionsOf(p), AUTO_DEFAULTS);
-  assert.deepEqual(AUTO_DEFAULTS, { persist: false, auto: false });
-  m.combat.setAttack(p, true);
-  assert.equal(m.combat.attacking(p), false, 'no target: attack refuses without persist');
-  m.message(c, { t: 'target', id: id(e) });
-  m.message(c, { t: 'attack', on: true });
-  assert.equal(m.combat.attacking(p), true);
-  m.message(c, { t: 'attack', persist: true }); // no `on`: attack state unchanged
-  assert.equal(m.combat.attacking(p), true);
-  assert.deepEqual(m.combat.optionsOf(p), { persist: true, auto: false });
-  m.message(c, { t: 'attack', auto: 1 });
-  assert.deepEqual(m.combat.optionsOf(p), { persist: true, auto: true });
-});
-
-test('without persist, clearing the target or its death turns attack off (unchanged)', () => {
-  const { m, p, e, id, run } = arena();
-  m.combat.setTarget(p, id(e));
-  m.combat.setAttack(p, true);
-  e.alive = false;
-  run(2);
-  assert.equal(m.combat.targetOf(p), null);
-  assert.equal(m.combat.attacking(p), false);
-});
-
-test('persist: attack stays on across Tab to a new target', () => {
-  const { m, p, c, e, friend, id, run, stand, x0, z0 } = arena();
-  const e2 = [...m.players.values()].find((q) => q.team === 1 && q !== e && q.role === 'soldier');
-  m.spawn(e2); e2.hp = e2.maxHp = 1e9; stand(e2, x0 + 15, z0 + 1);
-  void friend;
-  m.message(c, { t: 'attack', persist: true });
-  m.message(c, { t: 'target', id: id(e) });
-  m.message(c, { t: 'attack', on: true });
-  m.message(c, { t: 'target', id: id(e2) }); // Tab
-  assert.equal(m.combat.targetOf(p), id(e2));
-  assert.equal(m.combat.attacking(p), true);
-  m.message(c, { t: 'target', id: null }); // cleared
-  assert.equal(m.combat.attacking(p), true);
-  run(3);
-  assert.equal(m.combat.attacking(p), true);
-});
-
-test('persist: survives the target dying, idles, then resumes on the next target', () => {
-  const { m, p, c, e, id, run } = arena();
-  m.message(c, { t: 'attack', persist: true });
-  m.message(c, { t: 'target', id: id(e) });
-  m.message(c, { t: 'attack', on: true });
-  const hp0 = e.hp;
-  run(10);
-  assert.ok(e.hp < hp0, 'attacking');
-  e.alive = false;
-  run(2);
-  assert.equal(m.combat.targetOf(p), null);
-  assert.equal(m.combat.attacking(p), true, 'still on while idle');
-  const e2 = [...m.players.values()].find((q) => q.team === 1 && q !== e && q.role === 'soldier');
-  m.spawn(e2); e2.hp = e2.maxHp = 1e9; e2.pos.x = p.pos.x + 8; e2.pos.z = p.pos.z; e2.pos.y = m.terrain.heightAt(e2.pos.x, e2.pos.z) + 0.2; e2.bot = null;
-  m.message(c, { t: 'target', id: id(e2) });
-  const h = e2.hp;
-  run(10);
-  assert.ok(e2.hp < h, 'resumed without pressing Q');
-});
-
-test('persist: attack on with no target is allowed; Q (on:false) turns it off; turning the option off while idle ends it', () => {
-  const { m, p, c } = arena();
-  m.message(c, { t: 'attack', persist: true, on: true });
-  assert.equal(m.combat.attacking(p), true);
-  m.message(c, { t: 'attack', on: false });
-  assert.equal(m.combat.attacking(p), false);
-  m.message(c, { t: 'attack', on: true });
-  m.message(c, { t: 'attack', persist: false });
-  assert.equal(m.combat.attacking(p), false, 'idle attack ends with the option');
-});
-
-test('persist: dying turns attack off', () => {
-  const { m, p, c, e, id, run } = arena();
-  m.message(c, { t: 'attack', persist: true });
-  m.message(c, { t: 'target', id: id(e) });
-  m.message(c, { t: 'attack', on: true });
-  p.alive = false;
-  run(1);
-  assert.equal(m.combat.attacking(p), false);
-});
-
 test('pickClosest: kind priority first, then nearest; only candidates that pass ok; skip is passed over', () => {
   const cands = [
     { id: 's1', kind: 'structure', d: 5 }, { id: 'a1', kind: 'alien', d: 8 }, { id: 'p2', kind: 'player', d: 30 },
@@ -144,79 +62,38 @@ test('pickClosest: kind priority first, then nearest; only candidates that pass 
   assert.deepEqual(AUTO_ATTACK.priority.slice(0, 3), ['player', 'alien', 'structure']);
 });
 
-test('auto-target: with no target the nearest hostile in range and sight is selected, soldiers before aliens', () => {
-  const { m, p, c, e, id, run, alien } = arena({ gap: 14 });
+test('closestHostile: the nearest hostile in range and sight, soldiers before aliens; it selects nothing by itself', () => {
+  const { m, p, e, id, alien } = arena({ gap: 14 });
   alien(4, 0); // nearer than the soldier, but aliens rank after soldiers
-  m.message(c, { t: 'attack', auto: true });
-  run(Math.ceil(AUTO_ATTACK.scanInterval / 0.05) + 2);
-  assert.equal(m.combat.targetOf(p), id(e));
-  assert.equal(m.combat.attacking(p), false, 'selecting does not start attacking');
+  assert.equal(m.combat.closestHostile(p), id(e));
+  assert.equal(m.combat.targetOf(p), null, 'no aim is set');
+  assert.equal(m.combat.engagedOf(p), null, 'and nothing is engaged');
 });
 
-test('auto-target: aliens are taken when no soldier qualifies; out-of-range and friendly ones never are', () => {
-  const { m, p, c, e, id, run, alien, friend } = arena({ gap: 400 });
+test('closestHostile: aliens are taken when no soldier qualifies; out-of-range and friendly ones never are', () => {
+  const { m, p, e, id, alien, friend } = arena({ gap: 400 });
   alien(12, 0, 1); alien(5, 0, 2);
-  m.message(c, { t: 'attack', auto: true });
-  run(12);
-  assert.equal(m.combat.targetOf(p), 'a92', 'nearest alien');
-  assert.notEqual(m.combat.targetOf(p), id(e));
-  assert.notEqual(m.combat.targetOf(p), id(friend));
+  assert.equal(m.combat.closestHostile(p), 'a92', 'nearest alien');
+  assert.notEqual(m.combat.closestHostile(p), id(e));
+  assert.notEqual(m.combat.closestHostile(p), id(friend));
 });
 
-test('auto-target: a target behind a wall (no line of sight) is not chosen', () => {
-  const { m, p, c, run, e, id } = arena({ gap: 20 });
+test('closestHostile: a target behind a wall (no line of sight) is not chosen; skip walks outwards', () => {
+  const { m, p, e, id, stand, x0, z0 } = arena({ gap: 10 });
+  const e2 = [...m.players.values()].find((q) => q.team === 1 && q !== e && q.role === 'soldier');
+  m.spawn(e2); e2.hp = e2.maxHp = 1e9; stand(e2, x0 + 20, z0 + 1);
+  assert.equal(m.combat.closestHostile(p, id(e)), id(e2));
   m.los = () => false; // a wall everywhere
-  m.message(c, { t: 'attack', auto: true });
-  run(12);
-  assert.equal(m.combat.targetOf(p), null);
+  assert.equal(m.combat.closestHostile(p), null);
   assert.equal(m.combat.canAttack(p, id(e)), 'los');
 });
 
-test('auto-target: off by default; no re-targeting while a valid target is held', () => {
-  const { m, p, c, e, id, run, alien } = arena({ gap: 14 });
-  alien(4, 0);
-  run(20);
-  assert.equal(m.combat.targetOf(p), null, 'option off: nothing selected');
-  m.message(c, { t: 'target', id: 'a91' });
-  m.message(c, { t: 'attack', auto: true });
-  run(20);
-  assert.equal(m.combat.targetOf(p), 'a91', 'keeps the held target');
-  void e; void id;
-});
-
-test('auto-target on Tab: the {t:target, auto} message picks the nearest, then walks outwards', () => {
-  const { m, p, c, e, id, stand, x0, z0 } = arena({ gap: 10 });
-  const e2 = [...m.players.values()].find((q) => q.team === 1 && q !== e && q.role === 'soldier');
-  m.spawn(e2); e2.hp = e2.maxHp = 1e9; stand(e2, x0 + 20, z0 + 1);
-  m.message(c, { t: 'target', auto: true });
-  assert.equal(m.combat.targetOf(p), id(e));
-  m.message(c, { t: 'target', auto: true });
-  assert.equal(m.combat.targetOf(p), id(e2));
-  m.message(c, { t: 'target', auto: true });
-  assert.equal(m.combat.targetOf(p), id(e), 'wraps back to the nearest');
-});
-
-test('persist + auto together automate combat: kills one target, picks the next and keeps shooting', () => {
-  const { m, p, c, e, id, run, stand, x0, z0 } = arena({ gap: 10 });
-  const e2 = [...m.players.values()].find((q) => q.team === 1 && q !== e && q.role === 'soldier');
-  m.spawn(e2); e2.hp = e2.maxHp = 1e9; stand(e2, x0 + 20, z0 + 1);
-  m.message(c, { t: 'attack', persist: true, auto: true });
-  m.message(c, { t: 'target', auto: true });
-  m.message(c, { t: 'attack', on: true });
-  assert.equal(m.combat.targetOf(p), id(e));
-  e.alive = false;
-  run(Math.ceil(AUTO_ATTACK.scanInterval / 0.05) + 3);
-  assert.equal(m.combat.targetOf(p), id(e2));
-  const h = e2.hp;
-  run(10);
-  assert.ok(e2.hp < h);
-});
-
-test('bots keep working: they start with persist, never with auto, and still fight', () => {
+test('the old persist / auto options are gone: one chain flag, off by default; bots use it through setOptions', () => {
   const m = new Match({ seed: 5, soldiers: 3, systems: [...SYSTEMS] });
+  assert.deepEqual(AUTO_DEFAULTS, { chain: false });
   const bots = [...m.players.values()].filter((q) => q.bot);
   assert.ok(bots.length > 0);
-  for (const b of bots) assert.deepEqual(m.combat.optionsOf(b), { persist: true, auto: false });
+  for (const b of bots) assert.deepEqual(m.combat.optionsOf(b), { chain: !!BOT.combat.chain });
 });
 
 test('weapon switch: `sel` takes a weapon in the arsenal and refuses one that is not', () => {

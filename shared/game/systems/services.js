@@ -65,6 +65,7 @@ export default function services(match) {
     if (open.has(p) || !canUseServices(match, p)) return false;
     open.add(p);
     match.combat.setTarget(p, null);
+    match.combat.disengage(p);
     send(p, { t: 'svc', on: true });
     return true;
   }
@@ -131,7 +132,7 @@ export default function services(match) {
       for (const p of [...open]) {
         if (!p.alive || match.over) { exit(p, 'dead'); continue; }
         if (strongholdDistance(match, p) > S.stayRadius) { exit(p, 'left'); continue; }
-        if (S.protect.noAttack) match.combat.setTarget(p, null);
+        if (S.protect.noAttack) { match.combat.setTarget(p, null); match.combat.disengage(p); }
       }
       for (const p of match.players.values()) {
         if (!p.alive || p.role !== 'soldier') { setHeal(p, 0); continue; }

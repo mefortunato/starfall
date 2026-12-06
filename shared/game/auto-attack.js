@@ -1,8 +1,8 @@
-// Auto-attack modes (DESIGN §17.3): pure helpers. combat.js keeps the per-player flags { persist, auto } next to the
-// target and attack state and calls these; numbers are in auto-attack-data.js.
+// Chain combat (DESIGN §16.8): pure helpers. combat.js keeps the per-player `chain` flag next to the aim, the engaged
+// (fighting) target and the attack state, and calls these when a fighting target is lost; numbers are in
+// auto-attack-data.js.
 //
-//   persist  auto-attack stays on when the target changes or dies (it idles until something is targeted)
-//   auto     with no valid target (or on a Tab with the option set) the nearest hostile in range and sight is chosen
+//   chain    when the fighting target dies or becomes invalid, the nearest hostile in range and sight is engaged
 
 import { AUTO_ATTACK } from './auto-attack-data.js';
 

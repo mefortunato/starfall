@@ -4,7 +4,7 @@
 
 /** Thinking: how often a bot looks around and decides, and how skill (0..1) shapes it. */
 export const BOT = {
-  autoAttack: { persist: true, auto: false }, // auto-attack mode flags bots use (shared/game/auto-attack.js); bots pick their own targets
+  combat: { chain: true }, // combat intent flags bots use (DESIGN §16.8): chain engages the nearest hostile when the fighting target dies, until the next decision picks its own
   think: [0.22, 0.1],     // s between decisions: first + random × second ...
   thinkSlow: 0.35,        // ... + (1 - skill) × this (slow reactions)
   view: 85,               // m: how far bots notice enemies (× viewSkill[0] + skill × viewSkill[1])

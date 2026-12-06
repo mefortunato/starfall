@@ -287,13 +287,15 @@ test('a cast is checked again when it finishes (a target that walked out of rang
   assert.equal(s.m.actions.casting(s.p), null);
 });
 
-test('auto-attack pauses during a cast and comes back after it', () => {
+test('auto-attack pauses during a cast and comes back after it; the fight stays engaged (DESIGN §16.8)', () => {
   const s = scene({ weapon: 'rail', gap: 40 });
   s.m.combat.setTarget(s.p, s.id(s.e));
   s.m.combat.setAttack(s.p, true);
   assert.equal(s.use('rail.aimed'), null);
-  assert.equal(s.m.combat.attacking(s.p), false);
+  assert.ok(s.m.actions.casting(s.p));
+  assert.equal(s.m.combat.engagedOf(s.p), s.id(s.e), 'still engaged while casting');
   s.step(2.1);
+  assert.equal(s.m.actions.casting(s.p), null);
   assert.equal(s.m.combat.attacking(s.p), true);
 });
 

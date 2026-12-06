@@ -125,14 +125,15 @@ test('a cloaked soldier cannot be targeted beyond the reveal range; the server d
   assert.ok(m.abilities.isCloaked(e));
   m.combat.tick(0.05);
   assert.equal(m.combat.targetOf(p), null, 'a target that cloaks is dropped');
-  assert.equal(m.combat.attacking(p), false);
-  assert.deepEqual(got.at(-1), { t: 'target', id: null, ok: true, reason: 'cloaked' });
+  assert.equal(m.combat.attacking(p), false, 'from the aim and the fight');
+  assert.deepEqual(got.filter((g) => g.t === 'target').at(-1), { t: 'target', id: null, ok: true, reason: 'cloaked' });
+  assert.deepEqual(got.at(-1), { t: 'combat', id: null, reason: 'cloaked' });
   assert.equal(m.combat.setTarget(p, id(e)), 'cloaked');
   e.pos.x = x0 + COMBAT.cloakReveal - 1; e.pos.z = z0;
   assert.equal(m.combat.setTarget(p, id(e)), null, 'within the reveal range');
 });
 
-test('the server clears the target when it dies or drifts out of select range, and turns attack off', () => {
+test('the server clears the aim and the fighting target when it dies or drifts out of select range', () => {
   const { m, p, e, got, engage, run } = arena();
   engage();
   assert.equal(m.combat.attacking(p), true);
@@ -140,7 +141,7 @@ test('the server clears the target when it dies or drifts out of select range, a
   run(1);
   assert.equal(m.combat.targetOf(p), null);
   assert.equal(m.combat.attacking(p), false);
-  assert.deepEqual(got.at(-1), { t: 'target', id: null, ok: true, reason: 'range' });
+  assert.deepEqual(got.filter((g) => g.t === 'target').at(-1), { t: 'target', id: null, ok: true, reason: 'range' });
 
   e.pos.x = p.pos.x + 10;
   engage();
@@ -156,7 +157,7 @@ test('the server clears the target when it dies or drifts out of select range, a
   assert.equal(got.filter((g) => g.t === 'target').at(-1).reason, 'dead');
 });
 
-test('setAttack needs a target; clearing the target (Esc) turns attack off; the attack message toggles', () => {
+test('setAttack needs a target; clearing the aim (Esc) keeps the fight (DESIGN §16.8); the attack message toggles', () => {
   const { m, p, e, id, engage } = arena();
   m.combat.setAttack(p, true);
   assert.equal(m.combat.attacking(p), false, 'nothing to attack');
@@ -166,6 +167,8 @@ test('setAttack needs a target; clearing the target (Esc) turns attack off; the 
   m.message(p.client, { t: 'attack', on: true });
   assert.equal(m.combat.attacking(p), true);
   m.message(p.client, { t: 'target', id: null });
+  assert.equal(m.combat.attacking(p), true, 'the aim is not the fighting target');
+  m.message(p.client, { t: 'combat', on: 0 });
   assert.equal(m.combat.attacking(p), false);
   assert.equal(m.combat.setTarget(p, id(e)), null);
   assert.equal(m.combat.attacking(p), false, 'selecting does not start attacking');
@@ -561,20 +564,20 @@ test('hit goes to the attacker and the victim; shot to others near the attacker 
   assert.deepEqual([miss?.r, miss?.n], [0, 0]);
 });
 
-test('the snapshot me carries my target id and attack flag in me[4] and me[5]', () => {
+test('the snapshot me carries my fighting target, attack flag and in-combat flag in me[4], me[5], me[6]', () => {
   const { m, p, c, e, got, id, engage } = arena();
   m.snapshot();
   let me = got.filter((g) => g.t === 'snap').at(-1).me;
-  assert.equal(me.length, 6);
-  assert.deepEqual([me[4], me[5]], [null, 0]);
+  assert.equal(me.length, 7);
+  assert.deepEqual([me[4], me[5], me[6]], [null, 0, 0]);
   m.combat.setTarget(p, id(e));
   m.snapshot();
   me = got.filter((g) => g.t === 'snap').at(-1).me;
-  assert.deepEqual([me[4], me[5]], [id(e), 0]);
+  assert.deepEqual([me[4], me[5]], [null, 0], 'an aim is not a fight');
   engage();
   m.snapshot();
   me = got.filter((g) => g.t === 'snap').at(-1).me;
-  assert.deepEqual([me[4], me[5]], [id(e), 1]);
+  assert.deepEqual([me[4], me[5], me[6]], [id(e), 1, 1]);
   assert.ok(c);
 });
 

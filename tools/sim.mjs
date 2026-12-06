@@ -179,6 +179,10 @@ const meleeLine = () => {
   return `  melee/ranged: melee soldiers spawned t0 ${meleeSpawns[0]} t1 ${meleeSpawns[1]} | melee swings ${c.meleeSwings ?? 0} (hits ${c.meleeHits ?? 0}) `
     + `| lunges ${me.dashes ?? 0}, staggers ${me.staggers ?? 0} (stuns ${me.stuns ?? 0}) | ranged attacks held back while moving ${c.settleBlocks ?? 0}`;
 };
+const engageLine = () => {
+  const c = m.combat?.stats ?? {};
+  return `  engage (DESIGN 16.8): engages ${c.engages ?? 0}, switches ${c.switches ?? 0}, chains ${c.chains ?? 0}`;
+};
 const actionsLine = () => {
   const used = {};
   for (const p of m.players.values()) for (const [id, n] of Object.entries(p.bot?.used ?? {})) used[id] = (used[id] || 0) + n;
@@ -217,6 +221,7 @@ console.log(actionsLine());
 console.log(professionsLine());
 console.log(rolesLines());
 console.log(meleeLine());
+console.log(engageLine());
 console.log(outpostLine());
 console.log(campsLine());
 console.log(botCampsLine());
@@ -234,4 +239,5 @@ if (!quiet) {
   }
 }
 if (flag('expect-end') && !m.over) process.exit(1);
+if (flag('expect-end') && !(m.combat.stats.engages > 0 && m.combat.stats.chains > 0)) { console.error('no bot engaged or chained (C.2 engage not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.stamina && m.stamina.stats.botSprints === 0) { console.error('no bot ever sprinted (N.7 stamina not exercised)'); process.exit(1); }

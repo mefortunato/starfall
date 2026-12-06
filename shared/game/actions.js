@@ -165,8 +165,14 @@ export function createActions(match) {
     // Target and ground.
     let t = null, tid = null, gpos = null;
     if (rec.target !== 'self') {
+      // The client sends its aim; without one the aim the match knows, then the fighting target (DESIGN §16.8): the first
+      // that fits the action.
       const explicit = typeof targetId === 'string' && targetId ? targetId : null;
-      const cand = explicit ?? combat().targetOf(p);
+      let cand = explicit;
+      if (!cand) {
+        const slots = [combat().targetOf(p), combat().engagedOf?.(p)].filter(Boolean);
+        cand = slots.find((id) => fitsTarget(p, rec, combat().resolve(id))) ?? slots[0] ?? null;
+      }
       if (ground != null) {
         if (!Array.isArray(ground) || ground.length !== 2 || !ground.every(Number.isFinite)
           || Math.hypot(ground[0], ground[1]) > match.map.radius) return { err: 'bad_ground' };
@@ -243,12 +249,11 @@ export function createActions(match) {
   const sendCast = (p, id, until, why) => p.client?.send(until === null ? { t: 'cast', id, until: null, why } : { t: 'cast', id, until: r2(until) });
 
   function startCast(p, ctx) {
-    const s = st(p), c = combat();
+    const s = st(p);
     s.cast = {
       id: ctx.id, until: now() + ctx.rec.cast, target: ctx.target, ground: ctx.ground, weapon: p.arsenal.cur,
-      x: p.pos.x, z: p.pos.z, resume: c.attacking(p),
-    };
-    if (s.cast.resume) c.setAttack(p, false); // no auto-attack shots while the cast runs
+      x: p.pos.x, z: p.pos.z,
+    }; // the fighting target stays engaged; combat.js holds the auto-attack while the cast runs
     if (ctx.rec.gcd) s.gcdUntil = now() + ACTION_CONFIG.gcd;
     sendCast(p, ctx.id, s.cast.until);
     return null;
@@ -259,7 +264,6 @@ export function createActions(match) {
     if (!cast) return;
     s.cast = null;
     if (!ok) s.gcdUntil = Math.min(s.gcdUntil, now()); // a broken cast costs nothing
-    if (cast.resume && p.alive && combat().targetOf(p)) combat().setAttack(p, true);
     sendCast(p, cast.id, null, why);
   }
 
