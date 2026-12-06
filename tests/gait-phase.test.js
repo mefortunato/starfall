@@ -174,13 +174,13 @@ test('arms swing from the gait clock: 180 deg apart, shoulder 35-45 fwd / 20-30 
       const phase = (360 - (lag / cyc) * 360) % 360;
       assert.ok(Math.abs(phase - 180) <= 10, `${race} ${v.toFixed(1)} m/s: arm phase ${phase.toFixed(0)}`);
       const fwd = deg(-Math.min(...a)), back = deg(Math.max(...a)), elbow = deg(mean(rows.map((x) => x.el[0])));
-      assert.ok(fwd <= deg(0.8) && back <= fwd, `${race} ${v.toFixed(1)}: shoulder ${fwd.toFixed(0)} fwd / ${back.toFixed(0)} back`);
+      assert.ok(fwd <= deg(0.8) && back <= deg(0.6), `${race} ${v.toFixed(1)}: shoulder ${fwd.toFixed(0)} fwd / ${back.toFixed(0)} back`);
       if (v > 7 && (race === 'terran' || race === 'kestrel')) {            // (the races' own arm amplitudes are tuned in M.2e)
-        assert.ok(fwd >= 24 && fwd <= 50 && back >= 15 && back <= 32, `${race} ${v.toFixed(1)}: shoulder ${fwd.toFixed(0)} fwd / ${back.toFixed(0)} back`);
-        assert.ok(elbow >= 75 && elbow <= 105, `${race} ${v.toFixed(1)}: elbow ${elbow.toFixed(0)} deg`);
+        assert.ok(fwd >= 20 && fwd <= 50 && back >= 15 && back <= 32, `${race} ${v.toFixed(1)}: shoulder ${fwd.toFixed(0)} fwd / ${back.toFixed(0)} back`);
+        assert.ok(elbow >= 60 && elbow <= 100, `${race} ${v.toFixed(1)}: elbow ${elbow.toFixed(0)} deg`);
       }
       for (const x of rows) for (let i = 0; i < 2; i++) {
-        assert.ok(handY(x.sh[i], x.el[i], x.lean, k) <= 0.01, `${race} ${v.toFixed(1)} m/s: hand ${handY(x.sh[i], x.el[i], x.lean, k).toFixed(2)} m above the shoulder`);
+        assert.ok(handY(x.sh[i], x.el[i], x.lean, k) <= (v > 7 ? -0.04 : 0.01), `${race} ${v.toFixed(1)} m/s: hand ${handY(x.sh[i], x.el[i], x.lean, k).toFixed(2)} m above the shoulder`);
       }
     }
   }

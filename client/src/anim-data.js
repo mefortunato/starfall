@@ -36,7 +36,7 @@ export const GAIT = {
   heel:    [0,    0.02, 0.05, 0.07, 0.09, 0.11, 0.12, 0.12],
   arm:     [0,    0.08, 0.2,  0.35, 0.6,  0.74, 0.78, 0.79],
   armBack: [0,    0.06, 0.15, 0.25, 0.4,  0.45, 0.48, 0.5],
-  elbow:   [0.1,  0.12, 0.2,  0.45, 1.2,  1.45, 1.5,  1.5],
+  elbow:   [0.1,  0.12, 0.2,  0.45, 0.95, 1.12, 1.15, 1.16],
   lean:    [0,    0,    0.02, 0.05, 0.1,  0.15, 0.2,  0.24],
   roll:    [0,    0.01, 0.025, 0.035, 0.04, 0.04, 0.04, 0.04],
   yaw:     [0,    0.02, 0.05, 0.08, 0.12, 0.14, 0.15, 0.15],
@@ -90,8 +90,8 @@ export const LOCO = {
   toeOff: 0.32, heelStrike: 0.22, swingDorsi: 0.14,
   // Arms
   armMinFrac: 0.35,       // arm swing left when moving sideways or backwards
-  elbowSwing: 0.12,       // extra elbow bend as the arm comes forward
-  armTotalMax: 0.8,       // rad: lean + forward arm swing never exceed this, so the hands stay below the shoulders
+  elbowSwing: 0.05,       // extra elbow bend as the arm comes forward
+  armTotalMax: 0.74,      // rad: lean + forward arm swing never exceed this, so the hands stay below the shoulders
   armLag: 0.04,           // arm swing lags the opposite leg by this fraction of a cycle
   armBlend: 0.03,
   // Torso
