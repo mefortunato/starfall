@@ -1,0 +1,26 @@
+{
+  "quality": "low",
+  "report": [
+    {
+      "file": "low-desktop-soldiers-10m.png",
+      "note": "Aurex (left) and Unbound (right) soldiers 10 m ahead",
+      "metrics": {
+        "colorBuckets": 416,
+        "colorEntropyBits": 6.03,
+        "edgeDensity": 0.269,
+        "lumMean": 137,
+        "lumP5": 32.1,
+        "lumP95": 199,
+        "contrast": 166.9,
+        "dominantColorShare": 0.141
+      },
+      "renderer": {
+        "calls": 117,
+        "triangles": 213964,
+        "geometries": 188,
+        "textures": 51
+      },
+      "presets": {}
+    }
+  ]
+}

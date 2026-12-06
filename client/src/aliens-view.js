@@ -7,9 +7,11 @@
 // and effect counts scale with getQuality().particles.
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bakeVertexColored, mergeByKey } from './actor-lod.js';
 import { clusterDecimate, BUDGET_TUNING } from './render-budget.js';
 import { getQuality } from './quality.js';
+import { actorLooks } from './actor-look.js';
 
 // ------------------------------------------------------------------ view tunables (presentation only)
 
@@ -34,7 +36,7 @@ export const VIEW = {
 /** Per type: scale of the whole model, metres per leg step, bob amplitude, health bar height. */
 const SPEC = {
   skitter: { scale: 1, step: 0.9, bob: 0.03, barY: 1.0, ichor: 5 },
-  spitter: { scale: 1, step: 1.3, bob: 0.06, barY: 2.6, ichor: 8 },
+  spitter: { scale: 1, step: 1.3, bob: 0.06, barY: 2.0, ichor: 8 },
   carapace: { scale: 1, step: 1.6, bob: 0.05, barY: 2.9, ichor: 14 },
   broodmother: { scale: 1, step: 1.6, bob: 0.05, barY: 3.6, ichor: 22 },
   tyrant: { scale: 1, step: 2.6, bob: 0.1, barY: 9.5, ichor: 50 },
@@ -133,39 +135,50 @@ function put(parent, geo, mat, x, y, z, sx, sy = sx, sz = sx, shadow = false) {
   return o;
 }
 
-/** A two-segment leg: hip pivot (animated) with an upper segment angled out and a lower one down. */
+const legGeos = new Map();
+/** Upper and lower segment of a leg baked into ONE geometry (cached per shape): a leg is one draw call, not two. */
+function legGeometry(side, up, lo, th) {
+  const key = `${side}|${up}|${lo}|${th}`;
+  let g = legGeos.get(key);
+  if (!g) {
+    const phi = side * 1.75; // out and a little up
+    const kx = Math.sin(phi) * up, ky = -Math.cos(phi) * up;
+    const seg = (x, y, rz, sx, sy) => geos().limb.clone().applyMatrix4(new THREE.Matrix4().compose(
+      new THREE.Vector3(x, y, 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), rz), new THREE.Vector3(sx, sy, sx)));
+    g = mergeGeometries([seg(0, 0, phi, th, up), seg(kx, ky, side * 0.18, th * 0.8, lo)]);
+    legGeos.set(key, g);
+  }
+  return g;
+}
+
+/** A two-segment leg: hip pivot (animated) with an upper segment angled out and a lower one down (one mesh). */
 function leg(parent, mat, x, y, z, side, up, lo, th) {
-  const g = geos();
   const hip = new THREE.Group();
   hip.position.set(x, y, z);
   parent.add(hip);
-  const phi = side * 1.75; // out and a little up
-  const u = put(hip, g.limb, mat, 0, 0, 0, th, up, th);
-  u.rotation.z = phi;
-  const kx = Math.sin(phi) * up, ky = -Math.cos(phi) * up;
-  const l = put(hip, g.limb, mat, kx, ky, 0, th * 0.8, lo, th * 0.8);
-  l.rotation.z = side * 0.18;
+  put(hip, legGeometry(side, up, lo, th), mat, 0, 0, 0, 1);
   hip.userData.base = { y };
   return hip;
 }
 
 const MODEL = {
   skitter(f, S) {
+    // V.4 silhouette: a flat, wide, many-legged crawler (four leg pairs splayed out), the lowest thing on the field.
     const g = geos();
     const root = new THREE.Group(), body = new THREE.Group();
     root.add(body);
-    put(body, g.sphere, f.chitin, 0, 0.36, 0.05, 0.3, 0.2, 0.55, true);          // thorax
-    put(body, g.sphere, f.hide, 0, 0.42, 0.5, 0.2, 0.16, 0.3);                   // abdomen
-    put(body, g.sphere, f.chitin, 0, 0.36, -0.5, 0.17, 0.14, 0.22);              // head
-    put(body, g.cone, S.bone, -0.07, 0.38, -0.66, 0.035, 0.18, 0.035).rotation.x = -Math.PI / 2; // mandibles
-    put(body, g.cone, S.bone, 0.07, 0.38, -0.66, 0.035, 0.18, 0.035).rotation.x = -Math.PI / 2;
-    put(body, g.sphere, S.eye, -0.07, 0.42, -0.64, 0.035);
-    put(body, g.sphere, S.eye, 0.07, 0.42, -0.64, 0.035);
-    for (let i = 0; i < 3; i++) put(body, g.cone, f.plate, 0, 0.5 - i * 0.015, 0.1 + i * 0.22, 0.05, 0.1, 0.06); // back spines
+    put(body, g.sphere, f.chitin, 0, 0.3, 0.05, 0.3, 0.15, 0.58, true);          // thorax
+    put(body, g.sphere, f.hide, 0, 0.34, 0.52, 0.2, 0.12, 0.3);                  // abdomen
+    put(body, g.sphere, f.chitin, 0, 0.3, -0.52, 0.17, 0.11, 0.22);              // head
+    put(body, g.cone, S.bone, -0.07, 0.3, -0.68, 0.035, 0.18, 0.035).rotation.x = -Math.PI / 2; // mandibles
+    put(body, g.cone, S.bone, 0.07, 0.3, -0.68, 0.035, 0.18, 0.035).rotation.x = -Math.PI / 2;
+    put(body, g.sphere, S.eye, -0.07, 0.35, -0.66, 0.035);
+    put(body, g.sphere, S.eye, 0.07, 0.35, -0.66, 0.035);
+    for (let i = 0; i < 3; i++) put(body, g.cone, f.plate, 0, 0.42 - i * 0.015, 0.1 + i * 0.22, 0.05, 0.1, 0.06); // back spines
     const legs = [];
-    for (let i = 0; i < 3; i++) for (const side of [-1, 1]) {
-      const h = leg(body, f.chitin, side * 0.2, 0.36, -0.22 + i * 0.28, side, 0.34, 0.42, 0.035);
-      h.userData.ph = (i + (side > 0 ? 1 : 0)) * Math.PI; // alternating tripod gait
+    for (let i = 0; i < 4; i++) for (const side of [-1, 1]) {
+      const h = leg(body, f.chitin, side * 0.2, 0.3, -0.34 + i * 0.26, side, 0.4, 0.4, 0.035);
+      h.userData.ph = (i + (side > 0 ? 1 : 0)) * Math.PI; // alternating gait
       legs.push(h);
     }
     return { root, body, legs, amp: 0.55, lift: 0.04 };
@@ -207,6 +220,7 @@ const MODEL = {
       h.userData.ph = side > 0 ? Math.PI : 0;
       legs.push(h);
     }
+    body.scale.set(1.2, 0.74, 1.1); // V.4 silhouette: a squat, hunched, wide-bodied thrower (about 1.4 m, half a Tyrant's knee)
     return { root, body, legs, amp: 0.5, lift: 0.05, kind: 'swing', sac, head };
   },
 
@@ -274,13 +288,17 @@ const MODEL = {
     const k = 2.4; // a stretched, horned cousin of the Carapace (placeholder until P2.6)
     put(body, g.dome, f.plate, 0, 2.0, 0.4, 3.2, 3.2, 4.2, true);
     put(body, g.sphere, f.hide, 0, 2.1, 0.2, 2.8, 1.4, 3.8);
-    const core = put(body, g.sphere, S.ember, 0, 3.3, 0.6, 1.0, 0.8, 1.3);
+    // V.4: the Tyrant's telegraph glow. Its own ember material (the shared one is also on the Warden); the glow rises with
+    // the attack pose (body.rotation.x, set by the aliens system), so every slam or lunge is lit before it lands.
+    const tele = S.ember.clone();
+    const core = put(body, g.sphere, tele, 0, 3.3, 0.6, 1.0, 0.8, 1.3);
+    core.onBeforeRender = () => { tele.emissiveIntensity = 1.3 + 4.2 * Math.min(1, Math.abs(body.rotation.x) / 0.5); };
     for (let i = 0; i < 6; i++) put(body, g.cone, f.chitin, 0, 5.4 - Math.abs(i - 2.5) * 0.25, -1.4 + i * 0.9, 0.35, 1.1, 0.35);
     put(body, g.sphere, f.chitin, 0, 2.2, -3.6, 0.85, 0.75, 1.1);
     for (const side of [-1, 1]) {
       const horn = put(body, g.cone, S.bone, side * 0.8, 2.9, -3.7, 0.22, 2.2, 0.22);
       horn.rotation.set(-0.2, 0, -side * 0.7);
-      put(body, g.sphere, S.ember, side * 0.45, 2.5, -4.55, 0.15);
+      put(body, g.sphere, tele, side * 0.45, 2.5, -4.55, 0.15);
       put(body, g.cone, S.bone, side * 0.4, 1.6, -4.6, 0.14, 0.9, 0.14).rotation.x = -Math.PI / 2;
       const claw = put(body, g.cone, S.bone, side * 3.0, 1.2, -2.8, 0.18, 1.8, 0.18);
       claw.rotation.x = -Math.PI / 2;
@@ -291,7 +309,8 @@ const MODEL = {
       h.userData.ph = (i + (side > 0 ? 1 : 0)) * Math.PI;
       legs.push(h);
     }
-    return { root, body, legs, amp: 0.25, lift: 0.18, core, k };
+    for (let i = 0; i < 4; i++) put(body, g.sphere, tele, (i % 2 ? 1 : -1) * 1.5, 3.6 - Math.floor(i / 2) * 0.5, -0.2 + Math.floor(i / 2) * 1.6, 0.28); // glowing vents along the shell
+    return { root, body, legs, amp: 0.25, lift: 0.18, core, k, tele };
   },
 };
 
@@ -311,13 +330,14 @@ MODEL.warden = (f, S) => {
 };
 
 /** Build one alien view. Origin on the ground, facing -Z (like soldiers; yaw turns it). */
-export function buildAlien(type) {
+export function buildAlien(type, blob = true) {
   const f = fleshMats(type);
   const m = (MODEL[type] || MODEL.skitter)(f, sharedMats());
   m.flesh = f;
   m.type = type;
   m.spec = SPEC[type] || SPEC.skitter;
   m.root.traverse((o) => { if (o.isMesh) o.matrixAutoUpdate = true; });
+  if (blob) actorLooks.trackBlob(m.root, (VIEW.pipRadius[type] ?? 0.7) * 0.8); // V.4: contact blob on Low (batched, see actor-look.js)
   return m;
 }
 
@@ -326,7 +346,7 @@ const impostors = new Map();
 export function impostorGeometry(type) {
   let g = impostors.get(type);
   if (!g) {
-    const m = buildAlien(type);
+    const m = buildAlien(type, false);
     const baked = bakeVertexColored(m.root);
     g = clusterDecimate(baked, BUDGET_TUNING.impostorRes);
     baked.dispose();

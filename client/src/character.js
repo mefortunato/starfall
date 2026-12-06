@@ -24,6 +24,7 @@ import { getRace } from '../../shared/races.js';
 import { HumanModel, loadRaceModel } from './humanmodel.js';
 import { getQuality } from './quality.js';
 import { Locomotion } from './locomotion.js';
+import { actorLooks, factionOf } from './actor-look.js';
 
 // ------------------------------------------------------------------ Materials
 
@@ -652,10 +653,13 @@ function makeLabel(text, color) {
 export class Character {
   /**
    * race: a race id from shared/races.js. color: the player's accent colour (lights, eyes,
-   * gear trim). name: optional floating name tag.
+   * gear trim). name: optional floating name tag. opts.faction: 'aurex' | 'unbound' | null; by default it is read from the
+   * player colour (shared TEAM_SHADES are gold-ish for Aurex, ember-ish for the Unbound), see actor-look.js.
    */
-  constructor(race, color, name) {
+  constructor(race, color, name, opts = {}) {
     this.race = getRace(race);
+    this.faction = opts.faction !== undefined ? opts.faction : factionOf(color);
+    this.look = null;
     this.accent = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.6, roughness: 0.35 });
     this.glow = new THREE.MeshBasicMaterial({ color });
 
@@ -678,6 +682,7 @@ export class Character {
       this.label.position.y = this.height + 0.4;
       this.group.add(this.label);
     }
+    actorLooks.trackBlob(this.group, this.race.radius ?? 0.5, this);
     this.phase = 0;
     this.time = 0;
     this.loco = new Locomotion(this.rigDims(), this.race.id);
@@ -693,7 +698,9 @@ export class Character {
   }
 
   useModel(gltf) {
-    this.model = new HumanModel(gltf);
+    this.model = new HumanModel(gltf, this.faction);
+    this.look = this.model.look;
+    actorLooks.registerLook(this);
     if (this.lodTier) this.model.setLod(this.lodTier, getQuality().charLodRes);
     if (this.model.dims) this.loco = new Locomotion(this.model.dims, this.race.id);
     this.group.remove(this.root);
@@ -778,6 +785,8 @@ export class Character {
 
   dispose() {
     this.disposed = true;
+    actorLooks.untrackBlob(this.group);
+    actorLooks.unregisterLook(this);
     if (this.model) this.model.dispose();
     else this.disposeProcedural();
     if (this.label) { this.label.material.map.dispose(); this.label.material.dispose(); }
