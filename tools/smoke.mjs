@@ -197,8 +197,7 @@ try {
     await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match;
       m.teams[g.team].tech.add('armory'); // unlock the Arc Blade for the team
-      g.hud.loadout.primary = 'arcblade';
-      g.hud.sendLoadout();
+      g.hud.pick({ primary: 'arcblade' });
     });
     await page.keyboard.press('Space');
     await fastForward(page, 30);

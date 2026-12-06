@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import { CONTROLS as C } from './controls-data.js';
+import { toggleForCommand } from './combat-toggles.js';
 import {
   loadBindings, saveBindings, defaultBindings, isDown, commandFor, matches, isModifierCode,
 } from './keybinds.js';
@@ -217,7 +218,7 @@ export class Controls {
       case 'friendPrev': t.cycle(-1, 'friendly'); return true;
       case 'targetSelf': t.self(); return true;
       case 'clearTarget': t.clear(); return true;
-      case 'attack': t.toggleAttack(); return true;
+      case 'attack': case 'persistAttack': case 'autoTarget': toggleForCommand(cmd).flip(g); return true; // the permanent combat buttons (combat-toggles.js)
       case 'autorun': this.autorun = !this.autorun; return true;
       case 'resetCamera': this.rig.reset(); return true;
       default:

@@ -1,15 +1,19 @@
 // The action bar (DESIGN §16.1): slots 1-9 plus R, F, V, B and G, each holding an action (from the match's
 // `actions` list, docs/contracts/combat.md), a usable item, or a client-side action (auto-attack, weapon switch).
 // Cooldown sweeps, the global cooldown, range tint, key labels, an action book to drag from, a cast bar, and the
-// attack indicator. Layouts are saved per player and soldier style (keybinds.js).
+// attack indicator. Layouts are saved per player and profession (keybinds.js), never per weapon, so they survive deaths and
+// loadout changes. The three combat toggles (auto-attack, persistent auto-attack, auto-target closest) are permanent HUD
+// buttons beside the bar, not slots (H.1).
 
 import { WEAPONS } from '../../shared/game/data.js';
 import { magSize } from '../../shared/game/arsenal.js';
 import { WEAPON_COMBAT } from '../../shared/game/combat-data.js';
 import { CONTROLS as C, SLOT_NAMES } from './controls-data.js';
 import { comboLabel, kindOf, fillDefaults, loadLayout, saveLayout, styleOf } from './keybinds.js';
+import { DEFAULT_PROFESSION } from '../../shared/game/professions-data.js';
 import { sfx } from './sfx.js';
 import { AUTO_OPTIONS } from './systems/auto-attack.js';
+import { COMBAT_TOGGLES } from './combat-toggles.js';
 
 const h = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -58,7 +62,7 @@ export class ActionBar {
     this.serverGcd = null;
     this.casting = null;         // my cast: { id, start, until }
     this.casts = new Map();      // other attackers' casts: id → { id, start, until }
-    this.style = null;
+    this.prof = null;            // the profession the layout belongs to
     this.layout = {};
     this.armed = null;           // an action picked up from the book, waiting for a slot
     this.flash = new Map();      // slot → expiry (pressed / denied flash)
@@ -89,7 +93,7 @@ export class ActionBar {
   available() {
     const server = [...this.server.keys()];
     const hasProgs = server.some((id) => /^(program|utility)\./.test(id));
-    return [...server, ...(hasProgs ? [] : this.itemActions()), 'basic.attack', 'basic.persist', 'basic.autotarget', ...(this.server.has('basic.reload') ? [] : ['basic.reload']), ...this.weaponActions()];
+    return [...server, ...(hasProgs ? [] : this.itemActions()), ...(this.server.has('basic.reload') ? [] : ['basic.reload']), ...this.weaponActions()];
   }
 
   record(id) {
@@ -111,13 +115,16 @@ export class ActionBar {
 
   // ---------------------------------------------------------------- layout
 
-  /** Load the saved layout for this soldier style (the primary weapon), and fill the never-filled slots. */
+  /** The profession of the local player: the key of the saved layout. */
+  profession() { const me = this.g.roster?.get(this.g.myId); return me?.prof || DEFAULT_PROFESSION; }
+
+  /** Load the saved layout of this player's profession, and fill the never-filled slots (never the touched ones). */
   refreshLayout(force = false) {
-    const g = this.g, style = styleOf(g.hud?.loadout);
-    if (style !== this.style || force) {
-      if (this.style) saveLayout(g.myName, this.style, this.layout);
-      this.style = style;
-      this.layout = loadLayout(g.myName, style);
+    const g = this.g, prof = this.profession();
+    if (prof !== this.prof || force) {
+      if (this.prof) saveLayout(g.myName, this.prof, this.layout);
+      this.prof = prof;
+      this.layout = loadLayout(g.myName, prof, undefined, styleOf(g.hud?.loadout));
       this.availKey = '';
     }
     const avail = this.available(), key = avail.join(',');
@@ -125,15 +132,15 @@ export class ActionBar {
       this.availKey = key;
       const before = JSON.stringify(this.layout);
       const withRecords = Object.fromEntries(avail.map((id) => [id, this.record(id)]));
-      this.layout = fillDefaults(this.layout, avail, withRecords);
-      if (JSON.stringify(this.layout) !== before) saveLayout(g.myName, this.style, this.layout);
+      this.layout = fillDefaults(this.layout, avail, withRecords, this.prof);
+      if (JSON.stringify(this.layout) !== before) saveLayout(g.myName, this.prof, this.layout);
       this.book.dirty = true;
     }
   }
 
   setSlot(name, value) {
     this.layout[name] = value;
-    saveLayout(this.g.myName, this.style, this.layout);
+    saveLayout(this.g.myName, this.prof, this.layout);
     this.book.dirty = true;
     sfx.ui();
   }
@@ -260,6 +267,19 @@ export class ActionBar {
       if (i === 9) this.row.append(h('span', 'ab-gap'));
       this.row.append(this.slotEl(name));
     }
+    // The permanent combat toggles: always there, not slots, one source of truth with the keys and the options screen.
+    this.togglesEl = h('div', 'ab-toggles');
+    this.toggleBtns = new Map();
+    for (const t of COMBAT_TOGGLES) {
+      const b = h('button', 'ab-toggle'), key = h('kbd'), label = h('b', null, t.label), state = h('em');
+      b.type = 'button';
+      b.dataset.toggle = t.id;
+      b.append(key, label, state);
+      b.onclick = () => { t.flip(g); sfx.ui(); b.blur(); };
+      this.toggleBtns.set(t.id, { b, key, state, last: '' });
+      this.togglesEl.append(b);
+    }
+    this.row.append(h('span', 'ab-gap'), this.togglesEl);
     this.tools = h('div', 'ab-tools');
     for (const [label, fn, tip] of [
       ['Actions', () => this.book.toggle(), 'Action book: drag actions onto the bar'],
@@ -418,9 +438,26 @@ export class ActionBar {
       s.cd.style.setProperty('--cd', total && left > 0 ? Math.min(1, left / total) : 0);
       s.gcd.style.setProperty('--cd', useGcd ? Math.min(1, gcdLeft / gcdLen) : 0);
     }
+    this.frameToggles();
     this.frameAttack(info);
     this.frameCast(now);
     this.book.frame();
+  }
+
+  /** The permanent combat buttons: key label, on/off state. */
+  frameToggles() {
+    const g = this.g;
+    for (const t of COMBAT_TOGGLES) {
+      const v = this.toggleBtns.get(t.id), on = t.isOn(g), key = comboLabel(g.controls.bindings[t.cmd]?.[0]);
+      const sig = `${on}|${key}`;
+      if (sig === v.last) continue;
+      v.last = sig;
+      v.b.className = `ab-toggle${on ? ' on' : ''}`;
+      v.b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      v.b.title = `${t.name}: ${on ? 'on' : 'off'}${key ? ` (${key})` : ''}. ${t.desc}`;
+      v.key.textContent = key;
+      v.state.textContent = on ? 'ON' : 'OFF';
+    }
   }
 
   /** Tint classes for an action that needs a target in range. */
