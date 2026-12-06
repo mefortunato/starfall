@@ -5,7 +5,7 @@
 // each team's average bot gear rating and the AI commanders' modules. Alien lines show, per team, aliens killed
 // (raiders among them), nests cleared, the team alien level and perk cards, the AI commander's hunting parties and
 // raid defences, personal perk levels and ranks by line, and the Tyrant's kill time; the actions line counts the
-// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost; the camps line counts Brood camp kills, camps cleared, loot dropped by tier and the damage the camp bosses reflected (N.5); the pace line gives the match length and soldier kills per minute (B.3).
+// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost; the camps line counts Brood camp kills, camps cleared, loot dropped by tier and the damage the camp bosses reflected (N.5); the bot camps line counts camp hunts, mobs pulled, camps cleared by parties, camp kills by bots, reflect flees and bot deaths right after a reflected hit, and the kiting line disengages and ranged stalls (N.5b / N.2b); the pace line gives the match length and soldier kills per minute (B.3).
 // The roles lines (N.1d) show, per profession role, the bots, their kills / deaths / damage and the role's key actions
 // (taunts, heals, resurrects, buffs, bursts, pet summons and mode commands), and the bots' trips to the stronghold services.
 //
@@ -18,6 +18,7 @@ import { loadoutRating } from '../shared/game/items.js';
 import { PERKS_BY_ID } from '../shared/game/personal-perks-data.js';
 import { roleOf } from '../shared/game/bot-roles.js';
 import { isMelee } from '../shared/game/melee-data.js';
+import { botStats } from '../shared/game/bot-camps.js';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 ? Number(args[i + 1]) : def; };
@@ -30,15 +31,22 @@ const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox') };
 const alien = { kills: [0, 0], raiders: [0, 0], nests: [{}, {}], tyrant: null, nestAlive: new Map() };
 const outpostFights = { kills: 0, total: 0, per: {} };
 const meleeSpawns = [0, 0]; // soldiers that spawned with a melee primary, per team (N.2a)
+const campBots = { bossKills: 0, mobKills: 0, reflectDeaths: 0, reflectHits: 0 }; // N.5b: camp kills by bots, bot deaths soon after a reflected hit
 const probe = (match) => ({
   id: 'sim-probe',
+  modifyPlayerDamage(dmg, v, attacker, weapon) {
+    if (weapon === 'reflect' && v.bot) { v.simReflectAt = match.time; campBots.reflectHits++; }
+    return dmg;
+  },
   onSpawn(p) { if (p.arsenal && isMelee(p.arsenal.items[0])) meleeSpawns[p.team]++; },
   onKill(victim) {
+    if (victim.bot && match.time - (victim.simReflectAt ?? -99) < 8) campBots.reflectDeaths++;
     outpostFights.total++;
     const o = victim.pos && match.outposts?.near(victim.pos.x, victim.pos.z, 7); // within 25 m of an outpost's centre
     if (o) { outpostFights.kills++; outpostFights.per[o.id] = (outpostFights.per[o.id] || 0) + 1; }
   },
   onAlienKilled(a, killer, team) {
+    if (a.camp && killer?.bot) { if (a.campRole === 'boss') campBots.bossKills++; else campBots.mobKills++; }
     if (team !== 0 && team !== 1) return;
     alien.kills[team]++;
     if (!a.nest && !a.parent && a.type !== 'tyrant') alien.raiders[team]++;
@@ -122,6 +130,13 @@ const campsLine = () => {
   return `  camps: ${list.length} on the map (${list.filter((x) => x.state === 'cleared').length} cleared now) | mobs killed ${c.mobKills}, bosses ${c.bossKills}, camps cleared ${c.cleared} `
     + `| loot: mobs ${tiers(c.drops)}, bosses ${tiers(c.bossDrops)} | reflect dealt ${Math.round(c.reflected)} in ${c.reflectHits} hits (${c.reflectCapped} capped)`;
 };
+const botCampsLine = () => {
+  const b = botStats(m), parties = m.teams.map((t) => t.ai?.stats?.camps ?? 0).join(' / ');
+  return `  bot camps: hunts started ${b.campHunts} (AI commander parties ${parties}, self-formed ${b.campHuntsSelf}; ended: ${fmt(b.ends)}) | mobs pulled ${b.mobsPulled} `
+    + `| camps cleared by hunting parties ${b.campsCleared} | camp kills by bots: mobs ${campBots.mobKills}, bosses ${campBots.bossKills} | camp crates looted ${b.campLoot} `
+    + `| reflect: flees ${b.reflectFlees}, hits on bots ${campBots.reflectHits}, bot deaths within 8 s of one ${campBots.reflectDeaths}\n`
+    + `  kiting: disengages ${b.kites} (${b.kiteCover} to cover) | ranged stalls broken ${b.stalls}, ranged stall seconds ${b.stallSeconds.toFixed(1)}`;
+};
 const servicesLine = () => `  services: ${m.healTicks || 0} stronghold auto-heal soldier-ticks (soldiers regaining hp near their own stronghold)`;
 const professionsLine = () => {
   const per = [0, 1].map((t) => fmt(m.professions?.counts(t) ?? {}));
@@ -199,6 +214,7 @@ console.log(rolesLines());
 console.log(meleeLine());
 console.log(outpostLine());
 console.log(campsLine());
+console.log(botCampsLine());
 console.log(servicesLine());
 const mins = m.time / 60;
 console.log(`  pace: ${mins.toFixed(1)} min, soldier kills ${outpostFights.total} (${(outpostFights.total / mins).toFixed(1)}/min), kills by team ${m.teams.map((t) => t.kills).join(' / ')}`);

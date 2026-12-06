@@ -405,7 +405,7 @@ function refit(bot) {
 export function thinkTrip(bot) {
   const m = bot.m, p = bot.p, svc = m.services, now = m.time;
   const home = m.teams[p.team]?.stronghold;
-  if (!svc || !p.alive || !home || !m.structures.has(home.id) || home.hp <= 0 || bot.guard || bot.hunt?.party) { endTrip(bot); return; }
+  if (!svc || !p.alive || !home || !m.structures.has(home.id) || home.hp <= 0 || bot.guard || bot.hunt?.party || bot.camp) { endTrip(bot); return; }
   const tr = bot.trip;
   if (tr) {
     if (tr.phase === 'go') {

@@ -23,6 +23,7 @@ import { canPlace } from './rules.js';
 import { commanderGearRng, generateModules } from './bot-gear.js';
 import { BOT_HUNT as BH, COMMANDER_BANK } from './bots-data.js';
 import { nestSites, raidOn, teamLags } from './bots.js';
+import { commanderCamps, campBusy, endParty as endCampParty, partyOf as campParty } from './bot-camps.js';
 
 const CAPS = { sentry: 6, cannon: 3, pylon: 3, wall: 16, beacon: 3, armory: 1, nanolab: 1, siege: 1 };
 const OPENING = [
@@ -246,6 +247,7 @@ export class CommanderAI {
       this.order({ kind: 'defend', x: base.x, z: base.z });
       this.trySurge();
       this.party = null;
+      endCampParty(m, team);
       return;
     }
     // A Vey raid marching at (or into) the base: defenders meet it where the raiders are; everyone when it is in.
@@ -256,6 +258,7 @@ export class CommanderAI {
       if (raid.near >= BH.raidAllIn && !m.lateGame) {
         this.defence = null;
         this.party = null;
+        endCampParty(m, team);
         this.order({ kind: 'defend', x: raid.x, z: raid.z });
         this.trySurge();
         return;
@@ -266,6 +269,7 @@ export class CommanderAI {
       this.defence = null;
     }
     this.updateParty();
+    commanderCamps(this); // N.5b: a camp party when its soldiers are free (bot-camps.js)
     if (m.rnd() < 0.3) this.trySurge();
     // Build up for a while before the first push.
     if (m.time < 75) {
@@ -307,7 +311,7 @@ export class CommanderAI {
   // ---------------------------------------------------------------- raids and hunting parties (P2.8)
 
   /** Is soldier id away on a hunt or a raid defence? */
-  busy(id) { return !!this.party?.members.has(id) || !!this.defence?.members.has(id); }
+  busy(id) { return !!this.party?.members.has(id) || !!this.defence?.members.has(id) || campBusy(this.m, this.team, id); }
 
   /** Sends the soldiers nearest the raid (one per BOT_HUNT.raidPer raiders) to meet it; keeps the ones already sent. */
   sendDefence(raid) {
@@ -321,6 +325,8 @@ export class CommanderAI {
     for (const { p } of free) { if (members.size >= size) break; members.add(p.id); }
     this.defence = { x: raid.x, z: raid.z, members };
     if (this.party) for (const id of members) this.party.members.delete(id);
+    const cp = campParty(m, team);
+    if (cp) for (const id of members) cp.members.delete(id);
     for (const id of members) { const b = m.players.get(id)?.bot; if (b) b.huntT = 0; }
   }
 
@@ -342,7 +348,7 @@ export class CommanderAI {
     }
     if (m.time < BH.minTime || m.time - this.partyAt < BH.partyCooldown || !teamLags(m, team)) return;
     const soldiers = [...m.players.values()].filter((p) => p.team === team && p.role === 'soldier' && p.bot);
-    const alive = soldiers.filter((p) => p.alive && p.bot.armed() && !this.defence?.members.has(p.id));
+    const alive = soldiers.filter((p) => p.alive && p.bot.armed() && !this.defence?.members.has(p.id) && !campBusy(m, team, p.id));
     const nest = this.pickNest(sites, alive.length, tyrant);
     if (!nest) return;
     const size = BH.party[nest.kind];
