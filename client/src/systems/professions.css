@@ -1,0 +1,8 @@
+/* Next to the health bar: left of it on desktop, in the bottom-left corner (name only) on phones. */
+.prof-badge { position: absolute; right: calc(50% + 175px); bottom: 24px; display: flex; flex-direction: column; align-items: flex-end; padding: 2px 10px; font-size: 13px; line-height: 1.2; background: #0d0820b0; border-right: 3px solid var(--rc, #38f2ff); pointer-events: auto; white-space: nowrap; }
+.prof-badge b { letter-spacing: 0.08em; }
+.prof-badge i { font-style: normal; font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--rc, #38f2ff); }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  .prof-badge { right: auto; left: calc(var(--sal, 0px) + 6px); bottom: calc(var(--sab, 0px) + 8px); font-size: 10px; padding: 0 6px; max-width: calc(50vw - 110px); overflow: hidden; text-overflow: ellipsis; }
+  .prof-badge i { display: none; }
+}

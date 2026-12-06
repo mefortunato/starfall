@@ -171,13 +171,16 @@ export function kindOf(id, records = {}) {
  */
 export function fillDefaults(layout, available, records = {}) {
   const out = { ...layout };
+  // A profession is locked per match but not per layout: free the slots of another profession's actions.
+  for (const [slot, id] of Object.entries(out)) if (typeof id === 'string' && id.startsWith('prof.') && !available.includes(id)) delete out[slot];
   const placed = new Set(Object.values(out).filter(Boolean));
   const by = (kind) => available.filter((id) => kindOf(id, records) === kind && !placed.has(id));
   const put = (slot, id) => { if (id && !(slot in out) && !placed.has(id)) { out[slot] = id; placed.add(id); } };
   by('weapon').filter((id) => id !== 'grenade.throw').slice(0, 3).forEach((id, i) => put(String(i + 1), id));
   put('4', by('program')[0]);
   put('5', by('utility')[0] || by('item')[0]);
-  by('perk').slice(0, 4).forEach((id, i) => put(String(6 + i), id));
+  // The profession's own actions come first among the perk slots (6-9).
+  [...by('perk').filter((id) => records[id]?.group === 'profession'), ...by('perk').filter((id) => records[id]?.group !== 'profession')].slice(0, 4).forEach((id, i) => put(String(6 + i), id));
   put('R', available.find((id) => id === 'basic.reload'));
   put('G', available.find((id) => id === 'grenade.throw' || id === 'weapon.grenade'));
   const rest = ['F', 'V', 'B'];

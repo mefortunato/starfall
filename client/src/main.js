@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import { createRacePicker } from './racepicker.js';
+import { createProfessionPicker } from './profession-picker.js';
 import { connectOnline, startSolo } from './net.js';
 import { Game } from './game.js';
 import { TEAMS, MATCH } from '../../shared/game/data.js';
@@ -29,6 +30,9 @@ const prefs = {
   skill: store.get('skill', 0.5),
 };
 $('name').value = localStorage.getItem('starfall.name') || '';
+const profPicker = createProfessionPicker($('prof-picker'), store.get('profession', null));
+profPicker.onChange((id) => store.set('profession', id));
+const syncProf = () => profPicker.show(prefs.role === 'soldier');
 const picker = createRacePicker($('race-picker'), $('race-preview'), localStorage.getItem('starfall.race'));
 
 // Faction and seat toggles.
@@ -43,7 +47,7 @@ function toggles(id, key, options) {
     b.querySelector('b').textContent = label;
     b.querySelector('span').textContent = sub;
     if (color) b.style.setProperty('--c', color);
-    b.onclick = () => { prefs[key] = value; store.set(key, value); toggles(id, key, options); };
+    b.onclick = () => { prefs[key] = value; store.set(key, value); toggles(id, key, options); syncProf(); };
     box.append(b);
   }
 }
@@ -56,6 +60,7 @@ toggles('role-pick', 'role', [
   ['soldier', 'Soldier', 'Fight in first person'],
   ['commander', 'Commander', 'Build the base, lead the team'],
 ]);
+syncProf();
 toggles('skill-pick', 'skill', [[0.25, 'Recruit', 'Forgiving bots'], [0.5, 'Veteran', 'Fair fight'], [0.85, 'Elite', 'Sharp shooters']]);
 $('size').value = prefs.size;
 $('size-label').textContent = `${prefs.size} v ${prefs.size}`;
@@ -70,7 +75,7 @@ function joinMessage() {
   localStorage.setItem('starfall.name', name);
   localStorage.setItem('starfall.race', picker.race);
   const loadout = store.get('loadout', { primary: 'carbine', mender: false, grenades: true });
-  return { t: 'join', name, race: picker.race, team: prefs.team === 'auto' ? null : prefs.team, role: prefs.role, loadout };
+  return { t: 'join', name, race: picker.race, team: prefs.team === 'auto' ? null : prefs.team, role: prefs.role, profession: profPicker.profession, loadout };
 }
 
 function status(text) { $('login-status').textContent = text; }
