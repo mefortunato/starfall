@@ -98,7 +98,7 @@ export default function botComms(match) {
       const q = match.players.get(rec.to);
       if (!q?.bot || !q.alive) return;
       const assigned = rec.role === 'ai' && (rec.k === 'clearcamp' ? !!partyOf(match, team)?.members.has(q.id) : rec.k === 'clearnest' ? !!match.teams[team].ai?.party?.members.has(q.id) : false);
-      if (assigned) { stats.obeyed++; say(team, q, 'ack', pickLine(rng, 'ack'), { line: 'ack' }); return; } // the AI already sent it
+      if (assigned) { stats.heard++; stats.obeyed++; say(team, q, 'ack', pickLine(rng, 'ack'), { line: 'ack' }); return; } // the AI already sent it
       respond(q, rec, scope, { acks: 1, declines: 1 });
     } else if (scope === 'call') {
       const range = rec.k === 'need' ? BCM.needRange : BCM.hear.range;
@@ -144,7 +144,7 @@ export default function botComms(match) {
     const trip = !!bot.trip;
     if (trip && !was.trip && !recall && chance()) say(team, q, 'callout', pickLine(rng, 'trip'), { line: 'trip' });
     // Pushing an enemy structure of its own choosing (not the team's order target): once per structure per team a while.
-    const g = !bot.inFight() && !P && !bot.hunt && !bot.guard && !bot.cmd ? bot.goal() : null;
+    const g = !bot.inFight() && !P && !bot.hunt && !bot.guard && !bot.cmd && !bot.defending() ? bot.goal() : null; // (a defender's goal draws match.rnd)
     const gs = g?.kind === 'structure' ? match.structures.get(g.id) : null;
     const order = match.teams[team].order;
     if (gs && gs.team !== team && gs.id !== order?.sid && now - (T.pushed.get(gs.id) ?? -1e9) > LR.perBot * 3 && chance()) {

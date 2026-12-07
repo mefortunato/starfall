@@ -249,7 +249,7 @@ const commsLine = () => {
   const roles = Object.entries(s.byRole).filter(([, n]) => n).map(([k, n]) => `${k} ${n}`).join(', ') || 'none';
   const lines = b ? Object.entries(b.byLine).map(([k, n]) => `${k} ${n}`).join(', ') || 'none' : '';
   return `  comms (N.10a/b): ${s.issued} commands issued (${kinds}; by ${roles}; ${s.direct} direct, ${s.calls} bot calls), conflicts resolved: ${s.replaced} replaced, ${s.ignored} ignored, ${s.refused} refused | field commanders ${s.appointed} appointed, ${s.revoked} revoked | permission ${m.teams.map((t) => m.comms.permOf(t.id)).join(' / ')}`
-    + (b ? `\n  bot comms (N.10b): call-outs sent ${b.callouts}, order lines ${b.orderLines}, acks ${b.acks} (declines said ${b.declineLines}), dropped by rate ${b.dropped} (${lines}) | bots heard ${b.heard}: obeyed ${b.obeyed}, declined ${b.declined}, joined a call ${b.joined} | bot calls ${b.botCalls}, field commander commands ${b.fieldCmds} | AI commander commands ${b.aiCommands} (clearcamp ${b.aiAssign.camp}, clearnest ${b.aiAssign.nest}), orders mirrored ${b.mirrored}` : '');
+    + (b ? `\n  bot comms (N.10b): call-outs sent ${b.callouts}, order lines ${b.orderLines}, acks ${b.acks} (declines said ${b.declineLines}), dropped by rate ${b.dropped} | lines by type: ${lines} | bots heard ${b.heard}: obeyed ${b.obeyed}, declined ${b.declined}, joined a call ${b.joined} | bot calls ${b.botCalls}, field commander commands ${b.fieldCmds} | AI commander commands ${b.aiCommands} (clearcamp ${b.aiAssign.camp}, clearnest ${b.aiAssign.nest}), orders mirrored ${b.mirrored}` : '');
 };
 console.log(staminaLine());
 console.log(recallLine());
