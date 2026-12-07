@@ -21,7 +21,7 @@ that adds an asset. The original-IP rule (`CLAUDE.md`) applies to names as well 
 | Textures (signs, cloth, spray marks, glows, sky) | `client/src/cities/`, `sky.js` | Painted on a canvas at runtime from code; no image files | Own work, MIT |
 | Map and terrain | `shared/terrain.js`, `shared/game/map.js` | Generated from the seed (simplex noise, `mulberry32`) | Own work, MIT |
 | Fonts | `client/style.css` | None shipped: the system monospace stack is used | n/a |
-| Audio | | None yet (R0.9 will synthesize it with WebAudio) | n/a |
+| Audio | `client/src/sfx-data.js`, `sfx.js` | Synthesized at play time with WebAudio oscillators and filtered noise from the recipes in code (weapons, impacts, footsteps, UI, creatures, stingers, ambient wind and drone). No audio files, samples or external services | Own work, MIT |
 
 ## In the repo, not shipped
 

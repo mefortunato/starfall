@@ -6,6 +6,7 @@
 // The top half is pure (importable in node for tests): cycling order and threat colour. The class needs the running Game.
 
 import * as THREE from 'three';
+import { sfx } from './sfx.js';
 import { getRace } from '../../shared/races.js';
 import { PROFESSIONS } from '../../shared/game/professions-data.js';
 import { TEAMS, STRUCTURES, structureName } from '../../shared/game/data.js';
@@ -222,6 +223,7 @@ export class Targeting {
 
   /** A manual aim (breaks the link to the fighting target); the match validates it and may refuse. */
   select(id) {
+    if (id && id !== this.slots.manual) sfx.switchTarget();
     this.slots.select(id);
     this.send(id);
   }
@@ -257,7 +259,7 @@ export class Targeting {
   }
 
   /** The fighting target changed (snap.me[4]). */
-  onEngaged(id) { this.slots.setEngaged(id); }
+  onEngaged(id) { if (id && id !== this.slots.engaged) sfx.engage(); this.slots.setEngaged(id); }
 
   /** Q (and the Combat button, and the basic.attack slot): engage, switch or leave (target-slots.js qIntent). */
   engageKey() {

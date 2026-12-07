@@ -253,7 +253,7 @@ export class Game {
     this.structures.delete(id);
     if (boom) {
       this.effects.collapse([s.data.x, s.data.y, s.data.z], STRUCTURES[s.data.type].radius);
-      sfx.boom([s.data.x, s.data.y, s.data.z], true);
+      sfx.destroyed([s.data.x, s.data.y, s.data.z]);
     }
     if (s.data.type === 'extractor') this.refreshWells();
     if (this.commanderCtl?.selected === id) this.commanderCtl.selected = null;
@@ -476,6 +476,7 @@ export class Game {
     if (isMelee(w)) { this.drawSwing(a, from, to, w, r); return; }
     this.effects.muzzle(from, w);
     sfx.shot(w, from);
+    if (r > 0) sfx.impact(v?.[0] === 's', to);
     if (!['launcher', 'grenade', 'cannon'].includes(w)) this.effects.tracer(from, to, w === 'sentry' ? 'carbine' : w);
   }
 
@@ -483,6 +484,7 @@ export class Game {
   drawSwing(a, from, to, w, r) {
     this.effects.swing(from, to, w, r > 0);
     sfx.shot(w, from);
+    if (r > 0) sfx.impact(false, to);
     const b = a?.startsWith('p') ? this.bodies.get(+a.slice(1)) : null;
     if (b) b.swing = 1;
   }
@@ -496,7 +498,7 @@ export class Game {
     document.exitPointerLock?.();
     this.soldier.die();
     this.hud.end(msg.winner, msg.time, msg.stats, this.net.online, () => this.onAgain(), () => this.onMenu());
-    sfx.alarm();
+    sfx.stinger(msg.winner === this.team);
   }
 
   // ================================================================ input
@@ -606,7 +608,7 @@ export class Game {
     this.sun.position.copy(sp).addScaledVector(SUN_DIR, 160);
     this.sun.target.position.copy(sp);
     this.sky.update(cam, performance.now() / 1000);
-    setListener(this.mode === 'soldier' ? this.soldier.pos : cam.position);
+    setListener(this.mode === 'soldier' ? this.soldier.pos : cam.position, this.mode === 'soldier' ? this.soldier.rig.yaw : null);
 
     this.hud.frame(dt);
     for (const sys of this.systems) sys.frame?.(dt);

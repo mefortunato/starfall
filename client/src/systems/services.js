@@ -73,7 +73,7 @@ export default function services(game) {
     panel.append(h('h2', null, 'Stronghold services'));
     panel.append(h('p', 'svc-note', 'You are safe while this is open: you cannot be hurt, and cannot attack. Stay near the stronghold.'));
     const body = h('div', 'svc-body');
-    game.hud.loadoutShop(body, draft, (patch) => { Object.assign(draft, patch); panelKey = ''; sfx.ui(); });
+    game.hud.loadoutShop(body, draft, (patch) => { Object.assign(draft, patch); panelKey = ''; sfx.buy(); });
     panel.append(body);
     const q = swapCost(have, draft);
     const same = have.primary === draft.primary && have.mender === draft.mender && have.grenades === draft.grenades;
@@ -83,7 +83,7 @@ export default function services(game) {
     const row = h('div', 'svc-actions');
     const apply = h('button', 'svc-apply', same ? 'Nothing to change' : 'Apply loadout');
     apply.disabled = same || !afford;
-    apply.onclick = () => { send({ t: 'swap', ...draft }); sfx.ui(); };
+    apply.onclick = () => { send({ t: 'swap', ...draft }); sfx.confirm(); };
     const gear = h('button', 'ghost', 'Gear & pack (I)');
     gear.onclick = () => inventory()?.toggle(true);
     const done = h('button', 'ghost', 'Close (Esc)');
