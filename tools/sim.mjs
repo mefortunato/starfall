@@ -5,7 +5,7 @@
 // each team's average bot gear rating and the AI commanders' modules. Alien lines show, per team, aliens killed
 // (raiders among them), nests cleared, the team alien level and perk cards, the AI commander's hunting parties and
 // raid defences, personal perk levels and ranks by line, and the Tyrant's kill time; the actions line counts the
-// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost; the camps line counts Brood camp kills, camps cleared, loot dropped by tier and the damage the camp bosses reflected (N.5); the bot camps line counts camp hunts, mobs pulled, camps cleared by parties, camp kills by bots, reflect flees and bot deaths right after a reflected hit, and the kiting line disengages and ranged stalls (N.5b / N.2b); the lure and nests lines count Lures (by site), lured kills, splash alerts, drops, quiet camp kills, camp assists, bot nest hunts, gated nest calls and nest loot (N.5c); the stamina line counts sprints started, sprints that ran dry and clamped reports (N.7); the recall line counts Recall Beacons bought, used, arrived, cancelled and refused (N.9); the pace line gives the match length and soldier kills per minute (B.3).
+// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost; the camps line counts Brood camp kills, camps cleared, loot dropped by tier and the damage the camp bosses reflected (N.5); the bot camps line counts camp hunts, mobs pulled, camps cleared by parties, camp kills by bots, reflect flees and bot deaths right after a reflected hit, and the kiting line disengages and ranged stalls (N.5b / N.2b); the lure and nests lines count Lures (by site), lured kills, splash alerts, drops, quiet camp kills, camp assists, bot nest hunts, gated nest calls and nest loot (N.5c); the stamina line counts sprints started, sprints that ran dry and clamped reports (N.7); the recall line counts Recall Beacons bought, used, arrived, cancelled and refused (N.9); the comms line counts team commands issued, replaced, ignored and refused and field commanders (N.10a; bots issue none until N.10b); the pace line gives the match length and soldier kills per minute (B.3).
 // The roles lines (N.1d) show, per profession role, the bots, their kills / deaths / damage and the role's key actions
 // (taunts, heals, resurrects, buffs, bursts, pet summons and mode commands), and the bots' trips to the stronghold services.
 //
@@ -241,8 +241,15 @@ const recallLine = () => {
   if (!s) return '  recall: none';
   return `  recall (N.9): ${s.bought} beacons bought (bots ${s.bot.bought}) | ${s.started} used (bots ${s.bot.started}), ${s.completed} arrived (bots ${s.bot.completed}), ${s.cancelled} cancelled, ${s.refused} refused | ${s.combatUses} started in combat`;
 };
+const commsLine = () => {
+  const s = m.comms?.stats;
+  if (!s) return '  comms: none';
+  const kinds = Object.entries(s.byKind).map(([k, n]) => `${k} ${n}`).join(', ') || 'none';
+  return `  comms (N.10a): ${s.issued} commands issued (${kinds}), ${s.replaced} replaced, ${s.ignored} ignored, ${s.refused} refused | field commanders ${s.appointed} appointed, ${s.revoked} revoked | permission ${m.teams.map((t) => m.comms.permOf(t.id)).join(' / ')}`;
+};
 console.log(staminaLine());
 console.log(recallLine());
+console.log(commsLine());
 const mins = m.time / 60;
 console.log(`  pace: ${mins.toFixed(1)} min, soldier kills ${outpostFights.total} (${(outpostFights.total / mins).toFixed(1)}/min), kills by team ${m.teams.map((t) => t.kills).join(' / ')}`);
 console.log(`perf: ${wall} ms wall, slowest tick ${slowest.toFixed(1)} ms, ticks over 30 ms: ${slow}`);

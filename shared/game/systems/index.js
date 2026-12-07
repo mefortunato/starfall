@@ -105,5 +105,6 @@ import stamina from './stamina.js';
 import recall from './recall.js';
 import nestRewards from './nest-rewards.js';
 import lure from './lure.js';
+import comms from './comms.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, camps, stamina, recall, nestRewards, lure];
+export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, camps, stamina, recall, nestRewards, lure, comms];
