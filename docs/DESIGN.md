@@ -1179,6 +1179,39 @@ balance test requires every flagged pair to measure clearly below Terran in the 
 
 **As built (N.8a, data + rules + tests).** `shared/game/synergies-data.js` holds all 28 entries (`tier`, `name`, `stats`, `tweaks`, `text`, `trick`/`cost`, `mismatch`/`warn`); `shared/game/synergies.js` has the pure rules; the professions system applies them through `playerStats`, `actionCooldown`, the new generic `actionParam` hook (range, cast, cast break; wired in `actions.js`), `rangedSettle` and `modifyAttack`, and the pets system through `petMods` (copied onto the pet when it is called). The old `mend.boost.lumen` is gone: Lumen Lifewright is the table entry `fx.mendHeal: 1.5` (identical behaviour). Core: Graven Aegis, Lumen Beastcaller, Lumen Dronewright, Lumen Lifewright, Kestrel Ravager, Kestrel Deadeye. Niche (15): Graven Lifewright, Herald, Ravager, Deadeye (mismatch), Beastcaller, Dronewright (mismatch); Lumen Aegis, Herald, Ravager, Deadeye; Kestrel Aegis (mismatch), Herald, Lifewright, Beastcaller, Dronewright. Terran: 7 neutral entries, profession cooldowns x0.95. The `bonus` field (0.10 core, 0.03 Terran) is the design target the picker may show; the real effects are the tweaks. Deviations: Kestrel Herald's Fleetfoot grows in radius (21 m) and duration (8 s) rather than doubling on the caster; Lumen Ravager and Deadeye share Overclock (cooldowns x0.8 when used at 90% hp or more); Graven Aegis waives the size penalty as +2.5 DEF. N.8b (client): the menu Pairing panel, the in-match panel behind the profession badge and the action bar's effective cast, cooldown and range are built (`client/src/pairing-view.js`, `action-effective.js`). Not yet: the sim win-rate-per-pair table and the balance requirement on flagged pairs are N.8c.
 
+**As built (N.8c, bots and balance).** Bots pick the profession first, then a race from `BOT_RACE` in `bots-roles-data.js`
+(`pickBotRace`, one seeded roll: 60% a natural fit, 25% a specialist race that is not a mismatch, 10% Terran, 5% any race;
+Herald has no core race and gives that share to its specialists). `tools/pair-balance.mjs` is the win-rate table: a squad
+mirror on the duel arena (the subject plus a Terran Ravager against the same pair with a Terran of the subject's
+profession, 24 seeds x 2 sides, about 3 minutes on 4 cores) prints win%, the difference to Terran, hp edge, damage,
+kills and healing per pair, the race means, each pair's synergy share (win% minus its race's mean) and the targets;
+`--matches N` runs full AI matches with races assigned round-robin (per pair: win%, kills/min, damage and healing share;
+far too noisy per pair at a minute a match). Last squad table after the balance pass (win% over Terran; a row's standard
+error is about 7 points): core Graven Aegis +12, Lumen Lifewright +17, Lumen Beastcaller +2, Lumen Dronewright 0, Kestrel
+Ravager -6, Kestrel Deadeye -1; niche Graven Lifewright -7..-12, Herald +10, Ravager +17, Deadeye +22, Beastcaller +12,
+Dronewright +10, Lumen Aegis +2, Herald -4, Ravager +2, Deadeye 0, Kestrel Lifewright +6, Herald -6, Beastcaller +4,
+Dronewright -10; mismatch Kestrel Aegis -15. Race means: Graven 61%, Lumen 53%, Kestrel 46% (Terran 50 by construction).
+The targets are only roughly met: the race bodies (`races.js`: Graven 225 hp, Kestrel 135 hp) move every pair of a race
+by more than the synergies do, and the measurement noise is wider than the target bands, so tuning stopped there. A
+race-body pass is the follow-up (outside the synergy table). In full matches (8 seeds) Kestrel is not behind (kills/min
+Terran 0.04, Graven 0.11, Lumen 0.13, Kestrel 0.12), so the squad fight overweights hp. Balance changes (all in
+`synergies-data.js`, texts and README regenerated): Lumen Lifewright Renewal x1.25 (was 1.15) and Mending Touch cooldown
+18 s; Lumen Beastcaller bite x1.2; Lumen Dronewright drone hp x1.5 and shots x1.3; Kestrel Ravager +12% damage to soldiers,
++5% crit, Frenzy without its extra damage taken; Kestrel Deadeye settle x0.7, +10% AR, +4% crit; Graven Ravager Rage up to
++22% (was 30%); Graven Deadeye Entrenched +2%/s up to +5% (was 3%/s to 15%), -15% moving; Graven Lifewright cost 21 s (was
+23 s); Lumen Aegis regen x1.35 always and Iron Stance 40% damage cut; Kestrel Herald Battle Chant x1.2 duration; Kestrel
+Beastcaller and Dronewright lost their costs and gained pet damage (and drone hp). **Mismatch flags follow the
+measurement**: Graven Deadeye and Graven Dronewright measure above Terran (the Graven body), so the flag is off for them;
+only Kestrel Aegis stays flagged. `tests/pair-balance.test.js` checks the flag rule and a small fixed-seed sample (Kestrel
+Aegis below its mirror, Graven Aegis and Kestrel Lifewright not); the full rule over all 21 pairs is the tool's check. The
+Lumen Herald recall exception now lives in the table as `tricks.recallInCombat: { channel: 9, damageBelow: 12 }`
+(`recall-data.js` derives `combatPairs` / `pairTricks` from it; a test enforces exactly one carrier); N.10's auto-focus
+flag will be another `tricks` entry. Bot Recall Beacon (`BOT_RECALL`): buy with 600 spare credits (was 250), use from 55 m
+(was 90) when below 95% hp (was 55%) with no enemy within 25 m (was 45). Purchases fell (18 to 3-15 a match by seed) but
+uses stay at 1-6: a bot carrying one is "in combat" (damage in the last 8 s) about two thirds of the time, so the beacon
+mostly dies with it; a reserve of 800-900 leaves some seeds with no recall at all (the sim gate needs one). Matching
+purchases to uses needs a bot that disengages to recall, a behaviour change left for later.
+
 ### 17.9 Recall scroll: a consumable return to the stronghold (owner note, 2026-12-06; proposal, not built)
 
 - **What:** a loadout consumable ("Recall Beacon") chosen in the deploy/loadout window like grenades or the mender, one
