@@ -68,6 +68,7 @@
 //                                             // surge: radius, heal (soldiers), repair (structures).
 //       onPower(team, kind, x, z) {},         // after a power was cast (a strike's hits land later)
 //       actionCooldown(seconds, p, actionId) { return seconds; }, // cooldown a soldier's action starts with (C.2 actions)
+//       alienXp(xp, alien, team) { return xp; },          // team alien XP of an alien kill before catch-up and perks (N.5c: camps 0, nests boosted)
 //       actionParam(value, p, actionId, key) { return value; }, // an action's `range`, `cast` (seconds) or `castBreak` for soldier p (synergies, DESIGN §17.8)
 //       rangedSettle(seconds, p, weaponId) { return seconds; },   // how long p must stand still before a ranged weapon may attack (N.2a; combat.js settleLeft)
 //       messages: { mytype(p, msg, client) {} }, // client → match messages this system owns
@@ -102,5 +103,7 @@ import melee from './melee.js';
 import camps from './camps.js';
 import stamina from './stamina.js';
 import recall from './recall.js';
+import nestRewards from './nest-rewards.js';
+import lure from './lure.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, camps, stamina, recall];
+export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, camps, stamina, recall, nestRewards, lure];

@@ -158,6 +158,10 @@ export function think(c, a) {
     else { steer(c, a, ai.hx, ai.hz, null); ai.moving = true; ai.speedMul = 1; ai.face = null; ai.thinkAt = t + interval; return; }
   }
 
+  // Lured (systems/lure.js, N.5c): for the hold the caster is the target, whoever else is nearer.
+  const lure = a.lure;
+  if (lure && t < lure.until && lure.by?.alive && !c.cloaked(lure.by)) { ai.tp = lure.by; ai.ts = null; ai.rescanAt = Math.max(ai.rescanAt, t + 0.5); }
+
   // Keep or find a target. A held target is re-checked for something nearer once a second.
   const had = targetValid(c, ai);
   if (!had || t >= ai.rescanAt) { scan(c, a); ai.rescanAt = t + 1; }
