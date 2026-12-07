@@ -27,6 +27,7 @@ import perks from './perks.js';
 import outposts from './outposts-view.js';
 import chainCombat from './auto-attack.js';
 import services from './services.js';
+import locker from './locker.js';
 import professions from './professions.js';
 import pets from './pets.js';
 import melee from './melee.js';
@@ -37,4 +38,4 @@ import audio from './audio.js';
 import comms from './comms.js';
 import focusMarks from './focus-marks.js';
 
-export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks, outposts, chainCombat, services, professions, pets, melee, camps, stamina, recall, audio, comms, focusMarks];
+export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks, outposts, chainCombat, services, locker, professions, pets, melee, camps, stamina, recall, audio, comms, focusMarks];

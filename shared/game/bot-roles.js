@@ -21,6 +21,7 @@
 import { PROFESSIONS, pickBotProfession } from './professions-data.js';
 import { STRUCTURES, weaponUnlocked } from './data.js';
 import { WEAPON_COMBAT } from './combat-data.js';
+import { lockerVisit, lockerWork } from './bot-locker.js';
 import { swapCost, loadoutOfItems, SERVICES } from './services-data.js';
 import { STYLE_COMBAT, BOT_MELEE } from './bots-data.js';
 import { isMelee } from './melee-data.js';
@@ -411,6 +412,7 @@ function refit(bot) {
     const r = svc.requestSwap(p, want);
     if (r.ok && !r.unchanged) bot.roleStats.swaps++;
   }
+  lockerVisit(bot, true); // Team Locker (N.5d): leave spares, take what is free or reserved for it
   const before = gearPending(bot);
   bot.sortGear();
   if (before && !gearPending(bot)) bot.roleStats.refits++;
@@ -426,6 +428,7 @@ export function thinkTrip(bot) {
   const home = m.teams[p.team]?.stronghold;
   if (!svc || !p.alive || !home || !m.structures.has(home.id) || home.hp <= 0 || bot.guard || bot.hunt?.party || bot.camp) { endTrip(bot); return; }
   const tr = bot.trip;
+  if (!tr) lockerVisit(bot); // at the stronghold without a trip (just spawned, or back from one): the locker, self-throttled
   if (tr) {
     if (tr.phase === 'go') {
       const near = Math.hypot(tr.x - p.pos.x, tr.z - p.pos.z) < SV.arrive && svc.inHealZone(p);
@@ -440,7 +443,7 @@ export function thinkTrip(bot) {
   }
   if (now - (bot.tripAt ?? -1e9) < SV.cooldown || bot.inFight() || bot.threats) return;
   const h = hpShare(p);
-  const why = h < SV.hp && h >= SV.minHp ? 'hp' : SV.gear && gearPending(bot) && !bot.equipAt ? 'gear' : null;
+  const why = h < SV.hp && h >= SV.minHp ? 'hp' : SV.gear && gearPending(bot) && !bot.equipAt ? 'gear' : lockerWork(bot) ? 'locker' : null;
   if (!why) return;
   if (svc.strongholdDistance(p) > SV.maxDist) return;
   if (bot.enemiesNear(p.pos.x, p.pos.z, SV.safe).length) return;

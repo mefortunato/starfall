@@ -152,6 +152,12 @@ const staminaLine = () => {
   return `  stamina (N.7): ${s.sprints} sprints (bots ${s.botSprints}) | bots stopped tired ${s.botTired}, ran dry ${s.exhausted} | ${Math.round(s.sprintSeconds)} s sprinted | ${s.rejected} reports clamped`;
 };
 const servicesLine = () => `  services: ${m.healTicks || 0} stronghold auto-heal soldier-ticks (soldiers regaining hp near their own stronghold)`;
+const lockerLine = () => {
+  const L = m.locker?.stats;
+  if (!L) return '  locker: none';
+  const t = L.teams.map((x) => `${x.put}/${x.taken}`).join(' | ');
+  return `  locker (N.5d): ${L.put} put, ${L.taken} taken, ${L.reserved} reserved, ${L.expired} expired | per team put/taken ${t} | in lockers now ${m.locker.list(0).length} + ${m.locker.list(1).length}`;
+};
 const professionsLine = () => {
   const per = [0, 1].map((t) => fmt(m.professions?.counts(t) ?? {}));
   const acts = Object.entries(m.professions?.used ?? {}).reduce((n, [, v]) => n + v, 0);
@@ -238,6 +244,7 @@ console.log(campsLine());
 console.log(botCampsLine());
 console.log(lureLine());
 console.log(servicesLine());
+console.log(lockerLine());
 const recallLine = () => {
   const s = m.recall?.stats;
   if (!s) return '  recall: none';
