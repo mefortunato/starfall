@@ -46,12 +46,12 @@ export const NESTS = {
   // hit member's position `delay` s later). A soldier within the nest radius + `enter` m wakes the whole pack and the
   // Broodmother (its aggro); damage to the Broodmother wakes the pack within `coreRadius` (as before the change), at most every `every` s. A called member keeps its target `hold` s (its own aggro is short).
   call: {
-    home: { radius: 12, delay: 1.2, enter: 8, coreRadius: 55, every: 2, hold: 6 },
-    flank: { radius: 12, delay: 1.2, enter: 8, coreRadius: 55, every: 2, hold: 6 },
+    home: { radius: 12, delay: 1.2, enter: 8, coreRadius: 55, every: 2, hold: 2.5 },
+    flank: { radius: 12, delay: 1.2, enter: 8, coreRadius: 55, every: 2, hold: 2.5 },
   },
   // Pack toughness per kind (N.5c): hp and damage multipliers on top of the threat scale for pack members (the Broodmother
-  // too). Flank Vey are veterans: hard for starter gear early, fine for a Tier 2-3 loadout by mid game (DESIGN §17.12).
-  scale: { flank: { hp: 1.3, dmg: 1.3 } },
+  // too). Flank Vey hit harder (DESIGN §17.12; measured with tools/solo-clear.mjs).
+  scale: { flank: { hp: 1, dmg: 1.2 } },
   lure: ['home', 'flank'],         // nest kinds whose pack members (not the Broodmother) can be lured (camps-data.js lure)
   // Team alien XP of a nest kill (pack member, regrown pack, Broodmother) x this; raiders without a nest keep x1.
   axpMul: { home: 1.6, flank: 2.4, lair: 1.15 },
