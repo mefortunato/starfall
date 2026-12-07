@@ -10,7 +10,7 @@
 
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 const args = process.argv.slice(2);
@@ -19,6 +19,8 @@ const out = path.resolve(opt('out', 'smoke-out'));
 const port = Number(opt('port', 3199));
 const base = `http://localhost:${port}`;
 mkdirSync(out, { recursive: true });
+const feedbackDir = path.join(out, 'feedback-data'); // reports sent by the feedback scenario land here, not in ./data
+rmSync(feedbackDir, { recursive: true, force: true });
 
 let chromium;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch {
@@ -27,7 +29,7 @@ try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch {
 }
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const server = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(port), FEEDBACK_DIR: feedbackDir }, stdio: ['ignore', 'pipe', 'pipe'] });
 let serverLog = '';
 server.stdout.on('data', (d) => { serverLog += d; });
 server.stderr.on('data', (d) => { serverLog += d; });
@@ -665,6 +667,33 @@ try {
   await scenario(browser, 'onboarding', (page) => onboardingCheck(page, 'desktop'));
   await scenario(browser, 'onboarding-phone', (page) => onboardingCheck(page, 'phone'), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   await scenario(browser, 'onboarding-landscape', (page) => onboardingCheck(page, 'landscape'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  // R0.8: the Report a bug or idea form, opened from the menu footer, submitted to the local server, confirmation shown.
+  const feedbackCheck = async (page, label) => {
+    await page.goto(base);
+    await setPrefs(page, {});
+    await page.goto(base);
+    await page.waitForSelector('#open-feedback', { timeout: 30000 });
+    await page.click('#open-feedback');
+    await page.waitForSelector('.fb-form textarea', { timeout: 5000 });
+    await page.screenshot({ path: path.join(out, `feedback-form-${label}.png`) });
+    const box = await page.evaluate(() => { const r = document.querySelector('.fb-form').getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: innerWidth, h: innerHeight }; });
+    if (box.l < 0 || box.r > box.w + 1 || box.t < 0 || box.b > box.h + 1) throw new Error(`the form does not fit the ${label} screen: ${JSON.stringify(box)}`);
+    await page.click('.fb-form button[type=submit]'); // empty: asks for a few words
+    if (!/few words/.test(await page.innerText('.fb-status'))) throw new Error('an empty report was not refused in the form');
+    const marker = `smoke ${label} ${Date.now()}`;
+    await page.check('.fb-form input[value=idea]');
+    await page.fill('.fb-form textarea', `Idea from the ${label} smoke run: ${marker}`);
+    await page.click('.fb-form button[type=submit]');
+    await page.waitForSelector('.fb-done', { timeout: 5000 });
+    if (!/Thank you/.test(await page.innerText('.fb-done'))) throw new Error('no confirmation shown');
+    await page.screenshot({ path: path.join(out, `feedback-done-${label}.png`) });
+    const lines = readFileSync(path.join(feedbackDir, 'feedback.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    const rec = lines.find((r) => r.text.includes(marker));
+    if (!rec || rec.category !== 'idea' || !rec.diag?.version || rec.contact) throw new Error(`stored report is wrong: ${JSON.stringify(rec)}`);
+  };
+  await scenario(browser, 'feedback', (page) => feedbackCheck(page, 'desktop'));
+  await scenario(browser, 'feedback-phone', (page) => feedbackCheck(page, 'phone'), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   await scenario(browser, 'solo-commander', async (page) => {
     await page.goto(base);

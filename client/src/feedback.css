@@ -1,0 +1,25 @@
+/* Report a bug or idea (R0.8). Reuses the How to play panel look (.ob-backdrop, .ob-howto, .ob-btn from onboarding.css). */
+.fb-back { z-index: 70; }
+.fb-form { width: min(520px, 100%); margin: 0; }
+.fb-body { padding-bottom: 8px; }
+.fb-cats { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
+.fb-cat { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; min-height: 30px; border: 1px solid #38f2ff55; cursor: pointer; font-size: 12px; }
+.fb-cat:has(input:checked) { background: #38f2ff22; border-color: #38f2ff; color: #38f2ff; }
+.fb-field { display: block; margin: 0 0 10px; }
+.fb-field > span { display: block; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: #ffb9e9; margin-bottom: 3px; }
+.fb-field textarea, .fb-field input { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; padding: 6px 8px; background: #05030c; color: #d8f6ff; border: 1px solid #38f2ff55; resize: vertical; }
+.fb-field small, .fb-attach small { display: block; margin-top: 3px; font-size: 11px; opacity: 0.7; line-height: 1.35; }
+.fb-attach { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 8px; cursor: pointer; }
+.fb-attach input { margin-top: 3px; }
+.fb-attach b { font-size: 12px; }
+.fb-status { min-height: 1.4em; margin: 0; font-size: 12px; }
+.fb-status[data-kind=error] { color: #ff8f8f; }
+.fb-done { font-size: 15px; color: #38f2ff; margin: 16px 0; }
+.fb-link { text-decoration: underline; }
+
+@media (max-height: 520px) {
+  .fb-body { font-size: 12px; }
+  .fb-field textarea { max-height: 4.5em; }
+  .fb-field { margin-bottom: 6px; }
+  .fb-cats { margin: 2px 0 6px; }
+}

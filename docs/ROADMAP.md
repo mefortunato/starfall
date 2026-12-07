@@ -14,9 +14,7 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >    then **N.10c** client UI (quick command menu, pings, appoint panel, chat filter) and **N.10d** focus marks (+ Kestrel Deadeye
 >    auto-focus flag in the synergy table, same style as `tricks.recallInCombat`).
 > 2. **Release 0 gates left:** R0.5 QA and stability (online disconnect/rejoin/restart, perf on a mid-range laptop, smoke flake
->    watch), R0.6 legal and ops (original-IP check, licences, privacy-light log), R0.7 hosting and ops (one Node host, version
->    label done, max concurrent matches, solo fallback, deploy script), R0.8 feedback loop (in-game report button, issue
->    tracker, changelog), R0.9 minimum audio (synthesized WebAudio; command cues later).
+>    watch), R0.9 minimum audio (synthesized WebAudio; command cues later).
 > 3. **N.5d Team Locker** (DESIGN 17.12; design check first), N.5c-f tuning after human play, race-body pass in `races.js`
 >    (Graven 225 hp vs Kestrel 135 hp skews every pair), bot disengage-to-recall, pet-focused balance measure.
 > 4. QA and re-score (last avg 1.65 vs bar 2.3), remaining visual polish, M.2g only if the owner says movement is still bad.
@@ -179,9 +177,9 @@ rolling releases. Estimate: closed testers about 1-2 weeks of sessions after the
 | R0.3 | **U.1** minimap: own marker and facing readable | done |
 | R0.4 | **Onboarding and minimal UI pass**: first-run control hints or short tutorial, settings, basic mobile check | done (`client/src/onboarding*.js`: 6 soldier / 4 commander tips once, How to play panel, version label; smoke `onboarding*`) |
 | R0.5 | **QA and stability**: online disconnect/rejoin/server restart, the solo-melee smoke flake investigated, perf on a mid-range laptop | todo |
-| R0.6 | **Legal and ops**: original-IP check of all content, repo and asset licence, privacy-light server log | todo |
-| R0.7 | **Hosting and ops**: one Node host serving client and `ws`, version shown in the UI, max concurrent matches, a switch that falls back to solo, deploy script | todo |
-| R0.8 | **Feedback loop**: in-game "report a bug or idea" button (version, seed, recent console errors, no personal data), public issue tracker, changelog, release notes template | todo |
+| R0.6 | **Legal and ops**: original-IP check of all content, repo and asset licence, privacy-light server log | done (branch `wp/R0.678-ops`: `tools/ip-check.mjs` + `tests/ip-check.test.js`, MIT `LICENSE`, `docs/ASSETS.md`, `server/log.js`, Privacy in README). Owner: confirm MIT and the MakeHuman CC0 pack notes |
+| R0.7 | **Hosting and ops**: one Node host serving client and `ws`, version shown in the UI, max concurrent matches, a switch that falls back to solo, deploy script | done (`server/app.js` module + `config.js` + `limits-data.js`: caps, rate and size limits, `refused` message, `/healthz`, `DISABLE_ONLINE=1`, clean shutdown; `Dockerfile`, `Procfile`, `docs/DEPLOY.md`; `tests/server-limits.test.js`). The server runs one shared match, so max matches is 1. Owner: host, domain, TLS |
+| R0.8 | **Feedback loop**: in-game "report a bug or idea" button (version, seed, recent console errors, no personal data), public issue tracker, changelog, release notes template | done (`client/src/feedback*.js`, `server/feedback.js`, `docs/FEEDBACK.md`, `.github/ISSUE_TEMPLATE/`, `CHANGELOG.md`, `docs/RELEASE_NOTES_TEMPLATE.md`; `tests/feedback.test.js`; smoke `feedback`, `feedback-phone`) |
 | R0.9 | **Minimum audio**: weapon, hit and UI sounds (can ship just after the first deploy) | todo |
 
 Deliberately not gates: N.8, N.9, N.10, N.6, Phase 3, remaining visual polish and the 2.3 re-score; these follow tester

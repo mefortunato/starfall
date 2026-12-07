@@ -35,8 +35,23 @@ npm start            # serves dist/ and the game server on one port
 ```
 
 Environment variables: `PORT` (default 3000), `WORLD_SEED` (map of the first online match; each later match uses the
-next seed), `TEAM_SIZE` (soldiers per team online, default 5) and `BOT_SKILL` (0–1, default 0.5). The server starts a
-new match on a new map 20 s after one ends.
+next seed), `TEAM_SIZE` (soldiers per team online, default 5), `BOT_SKILL` (0–1, default 0.5), and for public hosting
+`DISABLE_ONLINE=1`, `MAX_PLAYERS`, `MAX_CONNECTIONS`, `MSG_RATE`, `FEEDBACK_DIR` and more (all in `docs/DEPLOY.md`, with a
+Dockerfile, a systemd unit and TLS notes). The server starts a new match on a new map 20 s after one ends. `GET /healthz`
+reports its state. If a server is full or online is off, the menu says so and solo still works.
+
+## Feedback, privacy and licence
+
+- **Report a bug or idea:** the link in the menu footer (and a button on the key-binding screen) opens a short form.
+  Contact is optional, and "Attach diagnostics" adds only the game version, browser, graphics preset, map seed, the last
+  20 console errors and the last 5 server notes. Reports are appended to a size-capped file on the server
+  (`docs/FEEDBACK.md`).
+- **Privacy:** the server logs only match start and end, connection counts, refusals and errors, as JSON lines on stdout.
+  It never records IP addresses (they are used in memory for rate limits and forgotten), player names or chat. Your
+  callsign, race and settings stay in your browser's local storage; there are no accounts, cookies or analytics. A
+  report stores only what you type, plus the diagnostics if you ticked the box.
+- **Licence:** the code is MIT (`LICENSE`). Where every asset comes from is in `docs/ASSETS.md`. Starfall uses only its
+  own names, factions and designs (`npm test` runs an original-IP check). Changes per release: `CHANGELOG.md`.
 
 ## The match
 
