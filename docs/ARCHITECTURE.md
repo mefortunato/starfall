@@ -36,7 +36,7 @@ shared/                 Runs on both server and client
     bots.js             Bot soldiers: styles, goals, perception, aim, movement intents
     bot-roles.js        Bots' profession role AI (tank/healer/support/damage/pet), services trips, recall, bot composition; numbers in bots-roles-data.js
     commander.js        CommanderAI: build order, placement, waves, powers
-server/index.js         HTTP (Vite in dev, dist/ in prod) + WebSocket; one Match, restarted after each ends
+server/index.js         entry: env, signals; server/app.js is the server (HTTP, /healthz, POST /feedback, WebSocket, limits); one Match, restarted after each ends
 client/
   index.html, style.css Menu and HUD markup/styles
   src/main.js           Renderer, menu, solo/online start, routes messages to Game
@@ -173,6 +173,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | petadd / petdel / petmode / petatk | Pets (N.1b): a pet appeared (`id` 'k<n>', `o` owner id, `k` kind index, `x y z`, `hp`) / left (`why`: killed, owner, replaced, left, over; `by` the killer's id) / your pet's mode changed (`id`, `m` mode index, `g` [x, z] guard point) / a pet attacked (`id`, `v` target id, muzzle `x y z`, hit point `tx ty tz`) |
 | dash | Melee Lunge (N.2a): `a` attacker id, `f` start `[x, y, z]`, `to` landing `[x, y, z]`; to soldiers near the landing, for the streak |
 | pong | Latency reply |
+| refused | R0.7: the server will not take this connection: `reason` (`off` online disabled, `closed` shutting down, `full`, `busy`, `rate`) and `m` (text to show). Sent just before the socket closes (code 1013, or 1008 for `rate`, 1001 on shutdown); the client shows `m` and stays on the menu |
 | sys.stamina | (N.7, inside `welcome.sys.stamina` / `snap.sys.stamina`, no new message type) welcome: `{ mods, max }` (your profession and race modifiers); snap: your meter as a whole number of points |
 | stats | Your soldier's combined stats `s` (sent when they change; client system `stats`) |
 

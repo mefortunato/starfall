@@ -1,6 +1,7 @@
 // Title screen and match bootstrap: pick a callsign, race, faction and seat, then play solo
 // against bots (the match runs in this page) or join the online battle on the server.
 
+import { mountFeedback, noteSeen } from './feedback.js'; // first: it starts the console-error buffer
 import * as THREE from 'three';
 import { createRacePicker } from './racepicker.js';
 import { createProfessionPicker } from './profession-picker.js';
@@ -79,8 +80,19 @@ $('size').oninput = () => { prefs.size = Number($('size').value); store.set('siz
 const howTo = mountHowTo(() => $('name').value.trim());
 $('open-howto').onclick = () => howTo.open();
 $('version').textContent = versionLabel();
+const feedback = mountFeedback({ seed: () => game?.seed });
+$('open-feedback').onclick = () => feedback.open();
 
-let game = null, net = null, previewOn = true, tips = null;
+// Ask the server whether online play is on (R0.7). A static host without /healthz just keeps the button as it is.
+fetch('/healthz').then((r) => r.json()).then((j) => {
+  if (j?.online === false) {
+    $('play-online').disabled = true;
+    $('play-online').textContent = 'Online is off, play solo';
+    $('play-online').dataset.off = '1';
+  }
+}).catch(() => {});
+
+let game = null, net = null, previewOn = true, tips = null, refusedText = '';
 
 function joinMessage() {
   const name = $('name').value.trim();
@@ -122,7 +134,7 @@ function stop() {
 function showMenu() {
   $('menu').hidden = false;
   $('hud').hidden = true;
-  document.querySelectorAll('#menu button').forEach((b) => { b.disabled = false; });
+  document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; });
   status('');
   location.hash = '';
 }
@@ -130,6 +142,13 @@ function showMenu() {
 /** Routes messages to the game; a new welcome (next match) rebuilds it. */
 function router() {
   return (msg) => {
+    if (msg.t === 'note') noteSeen(msg.m);
+    if (msg.t === 'refused') { // the server cannot take us (full, off, restarting): say so, stay on the menu
+      refusedText = msg.m || 'The server cannot take you right now.';
+      if (game) game.hud.chat(null, refusedText, 'sys');
+      else { status(refusedText); document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; }); }
+      return;
+    }
     if (msg.t === 'welcome') {
       if (game) {
         // The server started the next match: rebuild the scene around the same connection.
@@ -158,10 +177,11 @@ async function playSolo() {
 
 function playOnline() {
   status('Establishing uplink…');
+  refusedText = '';
   document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
   net = connectOnline(router(), () => {
     if (game) game.hud.chat(null, 'Connection lost. Refresh to reconnect.', 'sys');
-    else { status('Could not reach the server.'); document.querySelectorAll('#menu button').forEach((b) => { b.disabled = false; }); }
+    else { status(refusedText || 'Could not reach the server. You can play solo.'); document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; }); }
   });
   net.send(joinMessage());
 }
