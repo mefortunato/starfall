@@ -98,7 +98,7 @@ test('tricks.recallInCombat: exactly one pair (Lumen Herald) carries it, and the
 
 test('mismatches: the flagged pairs carry a warning in numbers, others do not', () => {
   const flagged = Object.entries(SYNERGIES).filter(([, e]) => e.mismatch).map(([k]) => k).sort();
-  assert.deepEqual(flagged, ['graven.deadeye', 'graven.dronewright', 'kestrel.aegis']);
+  assert.deepEqual(flagged, ['kestrel.aegis']); // N.8c: Graven Deadeye and Dronewright unflagged (they measure above Terran, tools/pair-balance.mjs)
   for (const [k, e] of Object.entries(SYNERGIES)) {
     if (e.mismatch) assert.ok(/\d/.test(e.warn ?? ''), `${k} warn has numbers`);
     else assert.equal(e.warn, undefined, k);
@@ -116,7 +116,7 @@ test('pure rules: stats, cooldowns, action values, Rage and Entrenched', () => {
   // stats
   assert.equal(syn.applyStats(baseStats(), as('graven', 'aegis')).def, 2.5);
   assert.equal(syn.applyStats(baseStats(), as('kestrel', 'aegis')).maxHp, -20);
-  assert.ok(Math.abs(syn.applyStats(baseStats(), as('kestrel', 'deadeye')).crit - 0.02) < 1e-9);
+  assert.ok(Math.abs(syn.applyStats(baseStats(), as('kestrel', 'deadeye')).crit - SYNERGIES['kestrel.deadeye'].stats.crit) < 1e-9);
   const s = baseStats(); assert.equal(syn.applyStats(s, as('terran', 'aegis')), s, 'no stats: untouched');
   // cooldowns: Terran -5% on profession actions only
   assert.ok(Math.abs(syn.cooldownFor(40, as('terran', 'aegis'), 'prof.aegis.stance') - 38) < 1e-9);
@@ -135,13 +135,15 @@ test('pure rules: stats, cooldowns, action values, Rage and Entrenched', () => {
   assert.equal(syn.actionValue(as('terran', 'lifewright'), 'prof.lifewright.mend', 'cast', 1.2), 1.2);
   // Rage and Entrenched
   assert.equal(syn.rageMul(as('graven', 'ravager'), 1), 1);
-  assert.ok(Math.abs(syn.rageMul(as('graven', 'ravager'), 0) - 1.3) < 1e-9);
+  assert.ok(Math.abs(syn.rageMul(as('graven', 'ravager'), 0) - (1 + SYNERGIES['graven.ravager'].tweaks.rage.max)) < 1e-9);
   assert.equal(syn.rageMul(as('terran', 'ravager'), 0), 1);
   assert.equal(syn.entrenchMul(as('graven', 'deadeye'), 0, false), 1);
-  assert.ok(Math.abs(syn.entrenchMul(as('graven', 'deadeye'), 99, false) - 1.15) < 1e-9);
-  assert.equal(syn.entrenchMul(as('graven', 'deadeye'), 99, true), 0.9);
+  const E = SYNERGIES['graven.deadeye'].tweaks.entrench;
+  assert.ok(Math.abs(syn.entrenchMul(as('graven', 'deadeye'), 1, false) - (1 + E.perSec)) < 1e-9);
+  assert.ok(Math.abs(syn.entrenchMul(as('graven', 'deadeye'), 99, false) - (1 + E.max)) < 1e-9);
+  assert.equal(syn.entrenchMul(as('graven', 'deadeye'), 99, true), E.moving);
   // settle and pets
-  assert.equal(syn.settleMul(as('kestrel', 'deadeye')), 0.8);
+  assert.equal(syn.settleMul(as('kestrel', 'deadeye')), SYNERGIES['kestrel.deadeye'].tweaks.settleMul);
   assert.equal(syn.petMods(as('lumen', 'dronewright')).repairMul, 1.5);
   assert.equal(syn.petMods(as('terran', 'beastcaller')).hpMul, 1);
 });
@@ -163,7 +165,7 @@ test('playerStats: a pairing changes the soldier stats as written', () => {
   assert.equal(g.stats.def + COMBAT.raceDef.graven, t.stats.def, 'the size penalty is waived');
   const k = setup('kestrel', 'aegis').p;
   assert.equal(k.stats.maxHp, PROFESSIONS.aegis.stats.maxHp - 20);
-  assert.ok(Math.abs(setup('kestrel', 'deadeye').p.stats.crit - (PROFESSIONS.deadeye.stats.crit + 0.02)) < 1e-9);
+  assert.ok(Math.abs(setup('kestrel', 'deadeye').p.stats.crit - (PROFESSIONS.deadeye.stats.crit + SYNERGIES['kestrel.deadeye'].stats.crit)) < 1e-9);
 });
 
 test('Iron Stance: Graven Aegis and Kestrel Aegis keep their speed, Lumen Aegis doubles regen, Terran is slowed', () => {
@@ -184,7 +186,7 @@ test('Frenzy: Kestrel Ravager +20% speed, Graven Ravager takes 21% more and gain
   assert.ok(Math.abs(g.a.dmgTaken / g.b.dmgTaken - 1.21) < 1e-6);
   const info = { weapon: 'carbine', dmgMul: 1, arMul: 1 };
   g.p.hp = g.p.maxHp / 2;
-  assert.ok(Math.abs(g.m.reduce('modifyAttack', info, g.p, 'p1').dmgMul - 1.15) < 1e-6, 'half hp: +15%');
+  assert.ok(Math.abs(g.m.reduce('modifyAttack', info, g.p, 'p1').dmgMul - (1 + SYNERGIES['graven.ravager'].tweaks.rage.max / 2)) < 1e-6, 'half hp: half the Rage');
   g.p.hp = g.p.maxHp;
   assert.equal(g.m.reduce('modifyAttack', info, g.p, 'p1').dmgMul, 1);
   t.p.hp = 1;
@@ -276,7 +278,8 @@ test('Resurrection: Graven Lifewright is not broken by damage, Terran is', () =>
 test('pets: Link, Heavy Handler, Hardened Frame, Packrunner and Swift Wisp change the pet as written', () => {
   const pet = (race, prof) => { const t = setup(race, prof); const r = t.m.pets.summon(t.p); assert.ok(r.pet); return { ...t, pet: r.pet }; };
   assert.equal(pet('terran', 'beastcaller').pet.maxHp, PETS.beast.hp);
-  assert.equal(pet('kestrel', 'beastcaller').pet.maxHp, Math.round(PETS.beast.hp * 0.9));
+  assert.equal(pet('kestrel', 'beastcaller').pet.maxHp, Math.round(PETS.beast.hp * (SYNERGIES['kestrel.beastcaller'].tweaks.pet.hpMul ?? 1)));
+  assert.equal(pet('lumen', 'dronewright').pet.maxHp, Math.round(PETS.drone.hp * SYNERGIES['lumen.dronewright'].tweaks.pet.hpMul));
   assert.equal(pet('graven', 'dronewright').pet.maxHp, Math.round(PETS.drone.hp * 1.5));
   assert.equal(pet('graven', 'beastcaller').pet.mods.dmgMul, 1.15);
   assert.equal(pet('kestrel', 'dronewright').pet.mods.speedMul, 1.12);
@@ -297,11 +300,11 @@ test('pets: Link, Heavy Handler, Hardened Frame, Packrunner and Swift Wisp chang
 test('Entrenched and Skirmisher change ranged settle and aim', () => {
   const k = setup('kestrel', 'deadeye'), t = setup('terran', 'deadeye');
   const sk = k.m.reduce('rangedSettle', 1, k.p, 'rail'), st = t.m.reduce('rangedSettle', 1, t.p, 'rail');
-  assert.ok(Math.abs(sk / st - 0.8) < 1e-9);
+  assert.ok(Math.abs(sk / st - SYNERGIES['kestrel.deadeye'].tweaks.settleMul) < 1e-9);
   const g = setup('graven', 'deadeye');
   g.m.time += 10;
   const info = { weapon: 'rail', dmgMul: 1, arMul: 1 };
-  assert.ok(g.m.reduce('modifyAttack', info, g.p, 'p1').arMul > 1.14, 'standing still: +15% AR');
+  assert.ok(g.m.reduce('modifyAttack', info, g.p, 'p1').arMul > 1 + SYNERGIES['graven.deadeye'].tweaks.entrench.max - 0.01, 'standing still: the full Entrenched AR');
 });
 
 test('the welcome carries the soldier own pairing for the stat sheet', () => {

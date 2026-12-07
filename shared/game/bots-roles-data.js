@@ -128,8 +128,8 @@ export const BOT_RACE = {
     lifewright: { core: ['lumen'], niche: ['kestrel', 'graven'] },
     herald: { core: [], niche: ['lumen', 'kestrel', 'graven'] },
     ravager: { core: ['kestrel'], niche: ['graven', 'lumen'] },
-    deadeye: { core: ['kestrel'], niche: ['lumen'] },
+    deadeye: { core: ['kestrel'], niche: ['lumen', 'graven'] },
     beastcaller: { core: ['lumen'], niche: ['graven', 'kestrel'] },
-    dronewright: { core: ['lumen'], niche: ['kestrel'] },
+    dronewright: { core: ['lumen'], niche: ['kestrel', 'graven'] },
   },
 };

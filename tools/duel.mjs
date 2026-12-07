@@ -31,7 +31,7 @@ import stamina from '../shared/game/systems/stamina.js';
 const probe = (m) => {
   m.rolls = new Map();
   const row = (k) => { let r = m.rolls.get(k); if (!r) m.rolls.set(k, r = { out: [0, 0], in: [0, 0] }); return r; };
-  return { id: 'duel-probe', onKill(v) { v.respawnAt = 1e9; }, onAttack(a, id, res, info) { if (info?.heal || !a.arsenal) return; row(a.id).out[0]++; row(id).in[0]++; if (res.r > 0) { row(a.id).out[1]++; row(id).in[1]++; } } };
+  return { id: 'duel-probe', onKill(v) { v.respawnAt = 1e9; }, onHeal(h, q, n) { if (h && q !== h) h.duelHeal = (h.duelHeal ?? 0) + n; else if (h) h.duelSelfHeal = (h.duelSelfHeal ?? 0) + n; }, onAttack(a, id, res, info) { if (info?.heal || !a.arsenal) return; row(a.id).out[0]++; row(id).in[0]++; if (res.r > 0) { row(a.id).out[1]++; row(id).in[1]++; } } };
 };
 const DUEL_SYSTEMS = [inventory, abilities, weaponMods, actions, professions, melee, pets, services, stamina, probe];
 const DT = 0.05;
@@ -357,6 +357,12 @@ export function runDuel(seed, sides, { limit = ARENA.limit } = {}) {
   const start = m.time;
   const dmg0 = () => live.flat().reduce((s, q) => s + q.damage, 0);
   const base = dmg0();
+  const at0 = new Map(live.flat().map((q) => [q, { damage: q.damage, kills: q.kills, heal: q.duelHeal ?? 0, self: q.duelSelfHeal ?? 0 }]));
+  // Per soldier (side order as given): { race, prof, damage, kills, heal (on allies), selfHeal, up } during this fight.
+  const per = () => live.map((side) => side.map((q) => {
+    const z = at0.get(q);
+    return { race: q.race, prof: q.prof, damage: q.damage - z.damage, kills: q.kills - z.kills, heal: (q.duelHeal ?? 0) - z.heal, selfHeal: (q.duelSelfHeal ?? 0) - z.self, up: up(q) };
+  }));
   while (m.time - start < limit) {
     m.tick(DT);
     if (first === null && dmg0() > base) first = m.time;
@@ -365,10 +371,10 @@ export function runDuel(seed, sides, { limit = ARENA.limit } = {}) {
       const winner = alive[0] ? 0 : alive[1] ? 1 : null;
       const pilot = live.flat().find((q) => q.bot instanceof Pilot)?.bot;
       const pr = pilot && m.rolls.get(pilot.p.id), pin = pilot && m.rolls.get(`p${pilot.p.id}`);
-      return { winner, rolls: pilot && { out: pr?.out, in: pin?.in }, seen: pilot?.seen.map((v) => Math.round(v)), cover: pilot && Math.round(pilot.covered), time: m.time - start, fight: m.time - (first ?? start), hp: live.map((side) => side.reduce((s, q) => s + (up(q) ? hpShare(q) : 0), 0)) };
+      return { winner, rolls: pilot && { out: pr?.out, in: pin?.in }, seen: pilot?.seen.map((v) => Math.round(v)), cover: pilot && Math.round(pilot.covered), time: m.time - start, fight: m.time - (first ?? start), hp: live.map((side) => side.reduce((s, q) => s + (up(q) ? hpShare(q) : 0), 0)), soldiers: per() };
     }
   }
-  return { winner: null, time: limit, fight: m.time - (first ?? start), hp: live.map((side) => side.reduce((s, q) => s + (up(q) ? hpShare(q) : 0), 0)) };
+  return { winner: null, time: limit, fight: m.time - (first ?? start), hp: live.map((side) => side.reduce((s, q) => s + (up(q) ? hpShare(q) : 0), 0)), soldiers: per() };
 }
 
 // ---------------------------------------------------------------- scenarios

@@ -185,31 +185,31 @@ Every race and profession pair has an effect, written out in plain numbers. The 
 | Pairing | Name | Effects |
 |---|---|---|
 | Graven Aegis | Immovable | No size penalty (+2.5 DEF, Graven Aegis are not easier to hit). Iron Stance costs no speed. Second Wind heals 34.5% of max hp (30% base). |
-| Lumen Lifewright | Wired Healer | Mending Touch heals 50% more. Renewal ticks 15% stronger. |
-| Lumen Beastcaller | Link | Your Ridgeback regenerates 6 hp/s like you. Call Beast casts 1.2 s (1.5 s base). |
-| Lumen Dronewright | Link | Your Wisp Drone regenerates 6 hp/s like you and mends 50% more (9 hp per tick). Deploy Drone casts 1.2 s (1.5 s base). |
-| Kestrel Ravager | Pounce | Frenzy gives +20% speed (+10% base). Rend reaches 40 m (35 m base). |
-| Kestrel Deadeye | Skirmisher | Ranged weapons ready 20% sooner after you stop (on top of the Deadeye 40%). +2% crit. |
+| Lumen Lifewright | Wired Healer | Mending Touch heals 50% more and its cooldown is 18 s (20 s base). Renewal ticks 25% stronger. |
+| Lumen Beastcaller | Link | Your Ridgeback regenerates 6 hp/s like you and bites 20% harder. Call Beast casts 1.2 s (1.5 s base). |
+| Lumen Dronewright | Link | Your Wisp Drone regenerates 6 hp/s like you, has 142 hp (95 base), shoots 30% harder and mends 50% more (9 hp per tick). Deploy Drone casts 1.2 s (1.5 s base). |
+| Kestrel Ravager | Pounce | +12% damage to soldiers, +5% crit. Frenzy gives +20% speed (+10% base) and no extra damage taken (+10% base). Rend reaches 40 m (35 m base). |
+| Kestrel Deadeye | Skirmisher | Ranged weapons ready 30% sooner after you stop (on top of the Deadeye 40%). +10% attack rating, +4% crit. |
 
 **Specialists** (one signature trick and at most one small cost; not better or worse, strong when you play to the trick; marked "Specialist"). A pairing that is clearly weaker than the field carries a warning in the picker:
 
 | Pairing | Name | Effects |
 |---|---|---|
-| Graven Lifewright | Steadfast | Resurrection is not broken by damage, only by moving or stun. Mending Touch cooldown 23 s (20 s base). |
+| Graven Lifewright | Steadfast | Resurrection is not broken by damage, only by moving or stun. Mending Touch cooldown 21 s (20 s base). |
 | Graven Herald | Great Banner | Battle Chant reaches 30 m (20 m base). Battle Chant cooldown 50 s (45 s base). |
-| Graven Ravager | Rage | Frenzy adds up to +30% damage dealt as your hp falls (full at 0 hp, none at full hp). Frenzy: 21% more damage taken (10% base). |
-| Graven Deadeye | Entrenched | Attack rating +3% per second standing still, up to +15%; -10% while moving. **Warning:** Slowest and biggest shooter: -8% speed, -12% jump, -2.5 DEF (easier to hit). Attack rating +3% per second standing still (up to +15%), -10% while moving. |
+| Graven Ravager | Rage | Frenzy adds up to +22% damage dealt as your hp falls (full at 0 hp, none at full hp). Frenzy: 21% more damage taken (10% base). |
+| Graven Deadeye | Entrenched | Attack rating +2% per second standing still, up to +5%; -15% while moving. |
 | Graven Beastcaller | Heavy Handler | Your Ridgeback hits 15% harder. Call Beast cooldown 36 s (30 s base). |
-| Graven Dronewright | Hardened Frame | Your Wisp Drone has 142 hp (95 base). **Warning:** Slowest and biggest drone-handler: -8% speed, -2.5 DEF. The drone mends only within 16 m and fires from 24 m; its armour is the only help: 142 hp (95 base). |
-| Lumen Aegis | Nano Plate | Regeneration doubles (12 hp/s) while Iron Stance lasts. |
+| Graven Dronewright | Hardened Frame | Your Wisp Drone has 142 hp (95 base). |
+| Lumen Aegis | Nano Plate | Regeneration 8.1 hp/s (6 base). While Iron Stance lasts it doubles (16.2 hp/s) and you take 40% less damage (35% base). |
 | Lumen Herald | Long Chant | Battle Chant lasts 21 s (15 s base). Beacon: the Recall Beacon works in combat (9 s channel instead of 6 s; hits under 12 hp do not break it). |
 | Lumen Ravager | Overclock | Profession cooldowns 20% shorter when you use them at 90% hp or more. |
 | Lumen Deadeye | Overclock | Profession cooldowns 20% shorter when you use them at 90% hp or more. |
 | Kestrel Aegis | Kiting Tank | Iron Stance costs no speed. -20 hp. **Warning:** Thin tank: 170 hp against 215 for a Terran Aegis (135 base race hp). Iron Stance costs no speed. |
 | Kestrel Lifewright | Quickhands | Mending Touch cast 0.7 s (1.2 s base) and cooldown 14 s (20 s base), and it works while you move. Renewal ticks every 1.1 s (1.5 s base). Every heal is 20% smaller. |
-| Kestrel Herald | Pathfinder | Fleetfoot reaches 21 m (15 m base) and lasts 8 s (6 s base). |
-| Kestrel Beastcaller | Packrunner | Your Ridgeback runs 12% faster (11.8 m/s). Ridgeback has 306 hp (340 base). |
-| Kestrel Dronewright | Swift Wisp | Your Wisp Drone flies 12% faster (13.4 m/s). The drone mends 10% less (5.4 hp per tick). |
+| Kestrel Herald | Pathfinder | Fleetfoot reaches 21 m (15 m base) and lasts 8 s (6 s base). Battle Chant lasts 18 s (15 s base). |
+| Kestrel Beastcaller | Packrunner | Your Ridgeback runs 12% faster (11.8 m/s) and bites 20% harder. |
+| Kestrel Dronewright | Swift Wisp | Your Wisp Drone flies 12% faster (13.4 m/s), has 114 hp (95 base) and shoots 20% harder. |
 
 **Terran** pairs with every profession and is always "Balanced": Profession cooldowns 5% shorter. No trick, no cost.
 <!-- pairings:end -->

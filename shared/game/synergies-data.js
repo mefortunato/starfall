@@ -58,9 +58,9 @@ export const SYNERGIES = {
   },
   'graven.lifewright': {
     tier: 'niche', name: 'Steadfast', stats: {},
-    tweaks: { action: { 'prof.lifewright.resurrect': { castBreak: 'move' }, 'prof.lifewright.mend': { cooldown: 23 } } },
-    trick: 'Steadfast', cost: 'Mending Touch cooldown 23 s (20 s base).',
-    text: 'Resurrection is not broken by damage, only by moving or stun. Mending Touch cooldown 23 s (20 s base).',
+    tweaks: { action: { 'prof.lifewright.resurrect': { castBreak: 'move' }, 'prof.lifewright.mend': { cooldown: 21 } } },   // N.8c: cost 23 s -> 21 s
+    trick: 'Steadfast', cost: 'Mending Touch cooldown 21 s (20 s base).',
+    text: 'Resurrection is not broken by damage, only by moving or stun. Mending Touch cooldown 21 s (20 s base).',
   },
   'graven.herald': {
     tier: 'niche', name: 'Great Banner', stats: {},
@@ -70,16 +70,17 @@ export const SYNERGIES = {
   },
   'graven.ravager': {
     tier: 'niche', name: 'Rage', stats: {},
-    tweaks: { rage: { max: 0.3 }, effectStats: { frenzy: { dmgTaken: 1.1 } } },
+    tweaks: { rage: { max: 0.22 }, effectStats: { frenzy: { dmgTaken: 1.1 } } },   // N.8c: max 0.3 -> 0.22 (+17 over Terran)
     trick: 'Rage', cost: 'Frenzy: 21% more damage taken (10% base).',
-    text: 'Frenzy adds up to +30% damage dealt as your hp falls (full at 0 hp, none at full hp). Frenzy: 21% more damage taken (10% base).',
+    text: 'Frenzy adds up to +22% damage dealt as your hp falls (full at 0 hp, none at full hp). Frenzy: 21% more damage taken (10% base).',
   },
   'graven.deadeye': {
     tier: 'niche', name: 'Entrenched', stats: {},
-    tweaks: { entrench: { perSec: 0.03, max: 0.15, moving: 0.9 } },
-    trick: 'Entrenched', mismatch: true,
-    warn: 'Slowest and biggest shooter: -8% speed, -12% jump, -2.5 DEF (easier to hit). Attack rating +3% per second standing still (up to +15%), -10% while moving.',
-    text: 'Attack rating +3% per second standing still, up to +15%; -10% while moving.',
+    // N.8c: was +3%/s up to +15%, -10% moving. Not flagged as a mismatch any more: the Graven body (225 hp) outweighs its
+    // size penalty in the squad table (tools/pair-balance.mjs: +28 win% over Terran before, the flag rule needs clearly below).
+    tweaks: { entrench: { perSec: 0.02, max: 0.05, moving: 0.85 } },
+    trick: 'Entrenched', cost: 'Attack rating -15% while moving.',
+    text: 'Attack rating +2% per second standing still, up to +5%; -15% while moving.',
   },
   'graven.beastcaller': {
     tier: 'niche', name: 'Heavy Handler', stats: {},
@@ -89,33 +90,32 @@ export const SYNERGIES = {
   },
   'graven.dronewright': {
     tier: 'niche', name: 'Hardened Frame', stats: {},
-    tweaks: { pet: { hpMul: 1.5 } },
-    trick: 'Hardened Frame', mismatch: true,
-    warn: 'Slowest and biggest drone-handler: -8% speed, -2.5 DEF. The drone mends only within 16 m and fires from 24 m; its armour is the only help: 142 hp (95 base).',
+    tweaks: { pet: { hpMul: 1.5 } },   // N.8c: not a mismatch any more (+12 win% over Terran in tools/pair-balance.mjs: the Graven body)
+    trick: 'Hardened Frame',
     text: 'Your Wisp Drone has 142 hp (95 base).',
   },
 
   // ------------------------------------------------------------------ Lumen (intellect, regenerating and fragile)
   'lumen.lifewright': {
     tier: 'core', name: 'Wired Healer', bonus: 0.10, stats: {},
-    tweaks: { fx: { mendHeal: 1.5, renewalHeal: 1.15 } },
-    text: 'Mending Touch heals 50% more. Renewal ticks 15% stronger.',
+    tweaks: { fx: { mendHeal: 1.5, renewalHeal: 1.25 }, action: { 'prof.lifewright.mend': { cooldown: 18 } } },   // N.8c: Renewal 1.15 -> 1.25, Mend cooldown 18 s
+    text: 'Mending Touch heals 50% more and its cooldown is 18 s (20 s base). Renewal ticks 25% stronger.',
   },
   'lumen.beastcaller': {
     tier: 'core', name: 'Link', bonus: 0.10, stats: {},
-    tweaks: { pet: { regenShare: 1 }, action: { 'prof.beastcaller.summon': { cast: 1.2 } } },
-    text: 'Your Ridgeback regenerates 6 hp/s like you. Call Beast casts 1.2 s (1.5 s base).',
+    tweaks: { pet: { regenShare: 1, dmgMul: 1.2 }, action: { 'prof.beastcaller.summon': { cast: 1.2 } } },   // N.8c: + bite x1.2
+    text: 'Your Ridgeback regenerates 6 hp/s like you and bites 20% harder. Call Beast casts 1.2 s (1.5 s base).',
   },
   'lumen.dronewright': {
     tier: 'core', name: 'Link', bonus: 0.10, stats: {},
-    tweaks: { pet: { regenShare: 1, repairMul: 1.5 }, action: { 'prof.dronewright.deploy': { cast: 1.2 } } },
-    text: 'Your Wisp Drone regenerates 6 hp/s like you and mends 50% more (9 hp per tick). Deploy Drone casts 1.2 s (1.5 s base).',
+    tweaks: { pet: { regenShare: 1, repairMul: 1.5, hpMul: 1.5, dmgMul: 1.3 }, action: { 'prof.dronewright.deploy': { cast: 1.2 } } },   // N.8c: + hp x1.5, shots x1.3
+    text: 'Your Wisp Drone regenerates 6 hp/s like you, has 142 hp (95 base), shoots 30% harder and mends 50% more (9 hp per tick). Deploy Drone casts 1.2 s (1.5 s base).',
   },
   'lumen.aegis': {
-    tier: 'niche', name: 'Nano Plate', stats: {},
-    tweaks: { effectStats: { stance: { regen: 2 } } },
+    tier: 'niche', name: 'Nano Plate', stats: { regen: 1.35 },   // N.8c: + regen x1.35 always, stance dmgTaken x0.92 (-8 under Terran)
+    tweaks: { effectStats: { stance: { regen: 2, dmgTaken: 0.92 } } },
     trick: 'Nano Plate',
-    text: 'Regeneration doubles (12 hp/s) while Iron Stance lasts.',
+    text: 'Regeneration 8.1 hp/s (6 base). While Iron Stance lasts it doubles (16.2 hp/s) and you take 40% less damage (35% base).',
   },
   'lumen.herald': {
     tier: 'niche', name: 'Long Chant', stats: {},
@@ -139,14 +139,14 @@ export const SYNERGIES = {
 
   // ------------------------------------------------------------------ Kestrel (agility, fast and light)
   'kestrel.ravager': {
-    tier: 'core', name: 'Pounce', bonus: 0.10, stats: {},
-    tweaks: { effectStats: { frenzy: { speed: 1.0909 } }, action: { 'prof.ravager.execute': { range: 40 } } },
-    text: 'Frenzy gives +20% speed (+10% base). Rend reaches 40 m (35 m base).',
+    tier: 'core', name: 'Pounce', bonus: 0.10, stats: { crit: 0.05, dmgPlayers: 1.12 },   // N.8c: + crit, + damage, Frenzy without the extra damage taken (-15 under Terran)
+    tweaks: { effectStats: { frenzy: { speed: 1.0909, dmgTaken: 0.9091 } }, action: { 'prof.ravager.execute': { range: 40 } } },
+    text: '+12% damage to soldiers, +5% crit. Frenzy gives +20% speed (+10% base) and no extra damage taken (+10% base). Rend reaches 40 m (35 m base).',
   },
   'kestrel.deadeye': {
-    tier: 'core', name: 'Skirmisher', bonus: 0.10, stats: { crit: 0.02 },
-    tweaks: { settleMul: 0.8 },
-    text: 'Ranged weapons ready 20% sooner after you stop (on top of the Deadeye 40%). +2% crit.',
+    tier: 'core', name: 'Skirmisher', bonus: 0.10, stats: { crit: 0.04, ar: 1.1 },   // N.8c: crit 0.02 -> 0.04, + AR x1.1, settle 0.8 -> 0.7
+    tweaks: { settleMul: 0.7 },
+    text: 'Ranged weapons ready 30% sooner after you stop (on top of the Deadeye 40%). +10% attack rating, +4% crit.',
   },
   'kestrel.lifewright': {
     tier: 'niche', name: 'Quickhands', stats: {},
@@ -166,20 +166,20 @@ export const SYNERGIES = {
   },
   'kestrel.herald': {
     tier: 'niche', name: 'Pathfinder', stats: {},
-    tweaks: { fx: { fleetRadius: 1.4 }, effectDuration: { fleet: 1.33 } },
+    tweaks: { fx: { fleetRadius: 1.4 }, effectDuration: { fleet: 1.33, chant: 1.2 } },   // N.8c: + Battle Chant x1.2 duration
     trick: 'Pathfinder',
-    text: 'Fleetfoot reaches 21 m (15 m base) and lasts 8 s (6 s base).',
+    text: 'Fleetfoot reaches 21 m (15 m base) and lasts 8 s (6 s base). Battle Chant lasts 18 s (15 s base).',
   },
   'kestrel.beastcaller': {
     tier: 'niche', name: 'Packrunner', stats: {},
-    tweaks: { pet: { speedMul: 1.12, hpMul: 0.9 } },
-    trick: 'Packrunner', cost: 'Ridgeback has 306 hp (340 base).',
-    text: 'Your Ridgeback runs 12% faster (11.8 m/s). Ridgeback has 306 hp (340 base).',
+    tweaks: { pet: { speedMul: 1.12, dmgMul: 1.2 } },   // N.8c: the hp cost (x0.9) gone, + bite x1.2
+    trick: 'Packrunner',
+    text: 'Your Ridgeback runs 12% faster (11.8 m/s) and bites 20% harder.',
   },
   'kestrel.dronewright': {
     tier: 'niche', name: 'Swift Wisp', stats: {},
-    tweaks: { pet: { speedMul: 1.12, repairMul: 0.9 } },
-    trick: 'Swift Wisp', cost: 'The drone mends 10% less.',
-    text: 'Your Wisp Drone flies 12% faster (13.4 m/s). The drone mends 10% less (5.4 hp per tick).',
+    tweaks: { pet: { speedMul: 1.12, dmgMul: 1.2, hpMul: 1.2 } },   // N.8c: the mend cost (x0.9) gone, + shots x1.2, + hp x1.2
+    trick: 'Swift Wisp',
+    text: 'Your Wisp Drone flies 12% faster (13.4 m/s), has 114 hp (95 base) and shoots 20% harder.',
   },
 };
