@@ -549,6 +549,7 @@ export function campGoal(bot) {
 export function campSkip(bot, a, onMe, onTeam) {
   if (!a.camp) return false;
   if (bossReflecting(bot.m, a)) return true;
+  if (CAMPS.evade && a.ai?.state === 'return' && !a.lure) return true; // walking home it takes no damage (N.5c evade)
   if (bot.camp?.camp === a.camp) return false;
   return !onMe && !onTeam;
 }
@@ -559,6 +560,7 @@ export function campSkip(bot, a, onMe, onTeam) {
  */
 export function campHold(bot, t) {
   const plan = bot.campPlan, a = t?.obj;
+  if (a?.camp && CAMPS.evade && a.ai?.state === 'return' && !a.lure) return true; // walking home: shots are wasted (evade)
   if (!plan || plan.phase !== 'pull' || !a || a.id !== plan.target || !lureOn(bot) || !bot.m.lure) return false;
   if (a.ai?.tp || a.ai?.ts || a.lure) return false;
   return !bot.m.lure.check(bot.p, a);
