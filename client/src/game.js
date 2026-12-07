@@ -528,7 +528,7 @@ export class Game {
       }
       if (e.key === 'Enter' || (e.code === 'KeyT' && this.mode !== 'commander')) { this.openChat(e.code === 'KeyT'); e.preventDefault(); return; }
       if (e.code === 'Tab' && this.mode === 'soldier') return; // targeting (controls.js)
-      if (e.code === 'Tab' || e.code === 'Backquote') { this.showScores = true; this.hud.update(); e.preventDefault(); return; }
+      if (e.code === 'Tab' || e.code === 'Semicolon') { this.showScores = true; this.hud.update(); e.preventDefault(); return; }
       if (this.mode === 'soldier') return; // controls.js
       this.keys.add(e.code);
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
@@ -536,7 +536,7 @@ export class Game {
     });
     on(window, 'keyup', (e) => {
       this.keys.delete(e.code);
-      if (e.code === 'Tab' || e.code === 'Backquote') { this.showScores = false; this.hud.update(); }
+      if (e.code === 'Tab' || e.code === 'Semicolon') { this.showScores = false; this.hud.update(); }
     });
     on(window, 'blur', () => { this.keys.clear(); });
     on(window, 'resize', () => {

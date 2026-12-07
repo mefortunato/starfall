@@ -21,7 +21,7 @@ export const PHRASES = {
 };
 
 /** The key that opens the menu (every letter already has a use). Rebindable as the `commandMenu` command in the key screen. */
-export const MENU_KEY = 'Semicolon';
+export const MENU_KEY = 'Backquote';
 
 export const MARKER = {
   fadeSeconds: 8,          // the marker fades out over the last seconds of the command

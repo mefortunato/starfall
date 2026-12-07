@@ -10,7 +10,8 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 > watch, cap 80%; be economical: Sonnet, tight prompts, at most two agents at a time).** Start from `docs/COORDINATOR_PROMPT.md`.
 >
 > **Next, in order:**
-> 1. **Command menu key (owner decision pending).** Hold `;` today (`MENU_KEY` in `client/src/command-ui-data.js`). Owner wants a
+> 1. ~~**Command menu key**~~ **done:** hold `` ` `` (`MENU_KEY`); the soldier scoreboard moved to hold `;` (commander keeps Tab).
+>    (Original note follows.) Owner wanted a
 >    left-hand key. `` ` `` is the soldier's only scoreboard key (Tab is targeting for soldiers), so options are: scoreboard
 >    to Shift+Tab for soldiers and menu on `` ` `` (recommended), or menu on CapsLock/Alt. Touches `game.js`, `keybinds.js`,
 >    `tests/default-loadout.test.js` (allow-list), `tests/command-ui.test.js`, README, smoke `commands*` (they press `Semicolon`).

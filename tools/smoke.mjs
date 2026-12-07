@@ -744,7 +744,7 @@ try {
     const rects = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => e.offsetParent !== null || getComputedStyle(e).position === 'fixed').map((e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }), sel);
     const hit = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
     // 1. hold the menu key: the list opens, clear of the minimap, the combat buttons and the tip card
-    await page.keyboard.down('Semicolon');
+    await page.keyboard.down('Backquote');
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(out, `commands-menu-${label}.png`) });
     const [menu] = await rects('.cu-menu:not([hidden])');
@@ -752,7 +752,7 @@ try {
     for (const sel of ['#mm-wrap', '.ab-toggle', '.ob-card', '#vitals']) for (const r of await rects(sel)) if (r.r - r.l > 4 && hit(menu, r)) throw new Error(`the command menu overlaps ${sel} at ${label}: ${JSON.stringify({ menu, r })}`);
     if (menu.l < 0 || menu.r > (phone ? 390 : 1280) + 1 || menu.t < 0 || menu.b > (phone ? 844 : 720) + 1) throw new Error(`the menu does not fit the ${label} screen: ${JSON.stringify(menu)}`);
     await page.keyboard.press('Digit3'); // rally at the crosshair
-    await page.keyboard.up('Semicolon');
+    await page.keyboard.up('Backquote');
     await page.waitForTimeout(700);
     const st = await page.evaluate(() => { const g = window.starfall.game; return { s: g.commsUi.state(), log: document.getElementById('chat-log').innerText, marker: !document.querySelector('.cu-marker:not(.direct)').hidden, open: !document.querySelector('.cu-menu').hidden }; });
     if (st.s.active?.k !== 'rally' || st.s.active.role !== 'player') throw new Error(`the rally did not become the team command: ${JSON.stringify(st.s.active)}`);
@@ -783,9 +783,9 @@ try {
     // 4. a minimap click with the menu key held pings a rally at that point
     await fastForward(page, 8);
     const mm = await page.evaluate(() => { const r = document.getElementById('minimap').getBoundingClientRect(); return { x: r.left + r.width * 0.7, y: r.top + r.height * 0.4 }; });
-    await page.keyboard.down('Semicolon');
+    await page.keyboard.down('Backquote');
     await page.mouse.click(mm.x, mm.y);
-    await page.keyboard.up('Semicolon');
+    await page.keyboard.up('Backquote');
     await page.waitForTimeout(700);
     const ping = await page.evaluate(() => ({ ...window.starfall.game.commsUi.state().active, me: window.starfall.game.myId }));
     if (ping.k !== 'rally' || ping.by !== ping.me) throw new Error(`the minimap ping did not become a rally: ${JSON.stringify(ping)}`);
