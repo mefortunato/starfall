@@ -96,5 +96,11 @@ export const sfx = {
   ui() { tone({ vol: 0.15, dur: 0.08, from: 880, to: 1320, type: 'triangle' }); },
   deny() { tone({ vol: 0.15, dur: 0.15, from: 300, to: 200, type: 'square' }); },
   build() { tone({ vol: 0.2, dur: 0.25, from: 400, to: 900, type: 'triangle' }); },
+  /** The Recall Beacon: a rising hum at the start, a sweep at the arrival, a short fizzle when interrupted (positional). */
+  recall(kind, pos) {
+    if (kind === 'start') tone({ vol: 0.12, dur: 0.6, from: 300, to: 900, type: 'sine', pos });
+    else if (kind === 'end') { tone({ vol: 0.22, dur: 0.5, from: 1500, to: 400, type: 'triangle', pos }); burst({ vol: 0.2, dur: 0.3, freq: 3000, q: 1, pos }); }
+    else tone({ vol: 0.1, dur: 0.2, from: 700, to: 200, type: 'square', pos });
+  },
   alarm() { tone({ vol: 0.25, dur: 0.5, from: 700, to: 500, type: 'sawtooth' }); },
 };

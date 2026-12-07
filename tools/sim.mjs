@@ -5,7 +5,7 @@
 // each team's average bot gear rating and the AI commanders' modules. Alien lines show, per team, aliens killed
 // (raiders among them), nests cleared, the team alien level and perk cards, the AI commander's hunting parties and
 // raid defences, personal perk levels and ranks by line, and the Tyrant's kill time; the actions line counts the
-// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost; the camps line counts Brood camp kills, camps cleared, loot dropped by tier and the damage the camp bosses reflected (N.5); the bot camps line counts camp hunts, mobs pulled, camps cleared by parties, camp kills by bots, reflect flees and bot deaths right after a reflected hit, and the kiting line disengages and ranged stalls (N.5b / N.2b); the stamina line counts sprints started, sprints that ran dry and clamped reports (N.7); the pace line gives the match length and soldier kills per minute (B.3).
+// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost; the camps line counts Brood camp kills, camps cleared, loot dropped by tier and the damage the camp bosses reflected (N.5); the bot camps line counts camp hunts, mobs pulled, camps cleared by parties, camp kills by bots, reflect flees and bot deaths right after a reflected hit, and the kiting line disengages and ranged stalls (N.5b / N.2b); the stamina line counts sprints started, sprints that ran dry and clamped reports (N.7); the recall line counts Recall Beacons bought, used, arrived, cancelled and refused (N.9); the pace line gives the match length and soldier kills per minute (B.3).
 // The roles lines (N.1d) show, per profession role, the bots, their kills / deaths / damage and the role's key actions
 // (taunts, heals, resurrects, buffs, bursts, pet summons and mode commands), and the bots' trips to the stronghold services.
 //
@@ -226,7 +226,13 @@ console.log(outpostLine());
 console.log(campsLine());
 console.log(botCampsLine());
 console.log(servicesLine());
+const recallLine = () => {
+  const s = m.recall?.stats;
+  if (!s) return '  recall: none';
+  return `  recall (N.9): ${s.bought} beacons bought (bots ${s.bot.bought}) | ${s.started} used (bots ${s.bot.started}), ${s.completed} arrived (bots ${s.bot.completed}), ${s.cancelled} cancelled, ${s.refused} refused | ${s.combatUses} started in combat`;
+};
 console.log(staminaLine());
+console.log(recallLine());
 const mins = m.time / 60;
 console.log(`  pace: ${mins.toFixed(1)} min, soldier kills ${outpostFights.total} (${(outpostFights.total / mins).toFixed(1)}/min), kills by team ${m.teams.map((t) => t.kills).join(' / ')}`);
 console.log(`perf: ${wall} ms wall, slowest tick ${slowest.toFixed(1)} ms, ticks over 30 ms: ${slow}`);
@@ -240,4 +246,5 @@ if (!quiet) {
 }
 if (flag('expect-end') && !m.over) process.exit(1);
 if (flag('expect-end') && !(m.combat.stats.engages > 0 && m.combat.stats.chains > 0)) { console.error('no bot engaged or chained (C.2 engage not exercised)'); process.exit(1); }
+if (flag('expect-end') && m.recall && m.recall.stats.bot.completed === 0) { console.error('no bot ever recalled (N.9 Recall Beacon not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.stamina && m.stamina.stats.botSprints === 0) { console.error('no bot ever sprinted (N.7 stamina not exercised)'); process.exit(1); }

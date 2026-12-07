@@ -101,5 +101,6 @@ import pets from './pets.js';
 import melee from './melee.js';
 import camps from './camps.js';
 import stamina from './stamina.js';
+import recall from './recall.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, camps, stamina];
+export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, camps, stamina, recall];

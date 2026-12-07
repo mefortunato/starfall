@@ -23,7 +23,7 @@ import {
   BOT_GEAR, BOT_LOOT, BOT_ABILITY as BA, botGearRng, generateGear, bestCrateItem, worstPackItem, equipPlan, itemGain,
 } from './bot-gear.js';
 import { BOT, TARGETING as TW, STYLE_COMBAT, KEEP, BOT_ACTIONS as BX, BOT_HUNT as BH, BOT_MELEE, BOT_KITE as BK } from './bots-data.js';
-import { actRole, thinkRole, thinkTrip, tripIgnores, roleKeep, roleGoal, newRoleStats, recalled } from './bot-roles.js'; // N.1d role AI + services trips
+import { actRole, thinkRole, thinkTrip, thinkRecall, tripIgnores, roleKeep, roleGoal, newRoleStats, recalled } from './bot-roles.js'; // N.1d role AI + services trips
 import {
   botStats, thinkCampHunt, thinkCamp, campGoal, campSkip, campTarget, campMove, campWeapon, campAvoid, splashRisk,
 } from './bot-camps.js'; // N.5b camp hunting
@@ -499,7 +499,7 @@ export class Bot {
       if (m.rnd() < BOT.actChance[0] + this.skill * BOT.actChance[1]) this.act();
     }
     this.huntT -= dt;
-    if (this.huntT <= 0) { this.huntT = BH.think; this.thinkHunt(); thinkTrip(this); }
+    if (this.huntT <= 0) { this.huntT = BH.think; this.thinkHunt(); thinkTrip(this); thinkRecall(this); }
     this.lootT -= dt;
     if (this.lootT <= 0) { this.lootT = BOT_LOOT.think; this.thinkLoot(); }
     this.jump = false;

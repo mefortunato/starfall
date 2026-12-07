@@ -331,6 +331,7 @@ export class Hud {
       };
       extras.append(b);
     }
+    for (const sys of g.systems || []) sys.loadoutExtras?.(extras, l, set); // systems add their own consumables (N.9 Recall Beacon)
     body.append(extras);
   }
 

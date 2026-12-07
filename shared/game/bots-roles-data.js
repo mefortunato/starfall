@@ -87,7 +87,16 @@ export const BOT_SERVICES = {
  * stronghold stops attacking enemy structures and goes home, unless its stronghold's hp share is above the enemy's
  * by more than `margin` (then winning the base race is the better bet).
  */
-export const BOT_RECALL = { range: 120, margin: 0.1 };
+export const BOT_RECALL = {
+  range: 120,
+  margin: 0.1,
+  // Recall Beacon (N.9, bot-roles.js thinkRecall): a luxury a bot buys at spawn only with `reserve` credits to spare after its loadout.
+  buy: { reserve: 250 },
+  // It uses the beacon instead of the long walk home: farther than `far` m from the stronghold and out of combat, when called
+  // home to defend (see recalled above), or hurt below `hp` of its health with no enemy within `safe` m. A bot that may use it
+  // in combat (the exception pair) also does when below `panicHp` with threats around. `retry` s between attempts.
+  use: { far: 90, hp: 0.55, safe: 45, panicHp: 0.3, retry: 3 },
+};
 
 /**
  * Team composition for bot professions (picked at join by bot-roles.js pickRoleProfession, falling back to
