@@ -932,6 +932,7 @@ export class Bot {
       if (this.blocker?.id === s.id) sc += TW.blocking;
       cands.push([sc, `s${s.id}`, 'structure']);
     }
+    m.focus?.prefer(this, cands, view); // N.10d: the team's focus marks (obedience roll; the auto-focus pair)
     for (const cd of cands) {
       cd[0] += noise();
       if (cd[1] === this.tid) cd[0] += TW.stick;

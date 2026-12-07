@@ -92,7 +92,7 @@ test('tricks.recallInCombat: exactly one pair (Lumen Herald) carries it, and the
   assert.deepEqual(RECALL.combatPairs, carriers);
   assert.deepEqual(RECALL.pairTricks['lumen.herald'], t);
   assert.match(SYNERGIES['lumen.herald'].text, new RegExp(`${t.channel} s`), 'the picker text names the channel');
-  const known = new Set(['recallInCombat']); // N.10 adds autoFocus in the same style
+  const known = new Set(['recallInCombat', 'followFocus']); // N.10d: followFocus (tests/focus-mark.test.js)
   for (const [k, e] of Object.entries(SYNERGIES)) for (const id of Object.keys(e.tricks ?? {})) assert.ok(known.has(id), `${k}: unknown trick ${id}`);
 });
 

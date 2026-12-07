@@ -19,6 +19,7 @@
 //    in the team slot, so a bot never replaces anyone's command. Field commander bots still use the team slot.
 //  - The AI commander's seat (commander.js `seat`, no client) issues as role 'ai' (priority between bot and player).
 // Every accepted command is passed to the `listen` callbacks as (record, scope 'team' | 'direct' | 'call', sender).
+// N.10d: a valid `focus` command also places the sender's focus mark (match.focus.fromCommand), whatever the slot says.
 
 import { COMMS, AI_COMMS } from '../comms-data.js';
 import { checkCommand, resolveConflict, makeActive, permissionError, rateAllow, roleOf as roleFor, priorityOf, isActive } from '../commands.js';
@@ -88,6 +89,8 @@ export default function comms(match) {
     }, p.pos ? { x: p.pos.x, z: p.pos.z } : null);
     if (!shape.ok) return refuse(p, shape.why);
     if (shape.cmd.id !== null) shape.cmd.idk = ref.kind ?? (match.players.has(shape.cmd.id) ? 'player' : match.entities.has(shape.cmd.id) ? 'entity' : 'structure');
+    // N.10d: a focus command also places the sender's focus mark (systems/focus-mark.js), even when the command slot is busy.
+    const marked = shape.cmd.k === 'focus' && !!match.focus?.fromCommand(p, shape.cmd.id, shape.cmd.idk, role);
     let scope = 'team', to = null;
     if (msg.to !== undefined && msg.to !== null) {
       to = match.players.get(msg.to);
@@ -96,7 +99,7 @@ export default function comms(match) {
     } else if (role === 'bot' || (p.bot && msg.call)) scope = 'call'; // a field commander bot may still call (msg.call)
     const slot = scope === 'direct' ? direct.get(to.id) : scope === 'call' ? null : T.active;
     const res = resolveConflict(slot, { priority: priorityOf(role) }, now);
-    if (!res.ok) { stats.ignored++; err(p, res.why); return res; }
+    if (!res.ok) { stats.ignored++; if (!marked) err(p, res.why); return { ...res, marked }; }
     const rec = makeActive(shape.cmd, p, role, now);
     if (scope === 'direct') { rec.to = to.id; direct.set(to.id, rec); stats.direct++; }
     else if (scope === 'call') { rec.call = true; calls.set(p.id, rec); stats.calls++; }

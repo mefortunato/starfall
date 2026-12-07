@@ -812,6 +812,47 @@ try {
     await page.screenshot({ path: path.join(out, 'commands-commander.png') });
   });
 
+  // N.10d: focus marks. An enemy soldier is put in front of me; I aim at it and press the mark key (Alt+Q): the team mark
+  // arrives, the chevron with my name shows over it, and pressing it again clears it.
+  await scenario(browser, 'focus-mark', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(4000);
+    await page.keyboard.press('Space');
+    await fastForward(page, 20);
+    await page.waitForFunction(() => window.starfall.game.mode === 'soldier' && window.starfall.game.soldier.alive, null, { timeout: 15000 });
+    const id = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = g.soldier.pos, e = g.camera.matrixWorld.elements;
+      const f = [-e[8], -e[10]], n = Math.hypot(...f) || 1;
+      const q = [...m.players.values()].find((p) => p.team !== g.team && p.role === 'soldier' && p.alive);
+      q.bot = null; q.hp = q.maxHp = 1e9;
+      const x = me.x + (f[0] / n) * 16, z = me.z + (f[1] / n) * 16;
+      q.pos.x = x; q.pos.z = z; q.pos.y = m.terrain.heightAt(x, z) + 0.2;
+      for (let i = 0; i < 6; i++) m.tick(0.05);
+      return `p${q.id}`;
+    });
+    await page.waitForTimeout(500);
+    await page.evaluate((t) => window.starfall.game.targeting.select(t), id);
+    await page.waitForTimeout(300);
+    await page.keyboard.press('Alt+KeyQ');
+    await page.waitForTimeout(800);
+    const st = await page.evaluate(() => {
+      const g = window.starfall.game, mine = g.focusMarks.marks().find((x) => x.by === g.myId);
+      const node = [...document.querySelectorAll('.fm-mark')].find((n) => !n.hidden);
+      return { mine, server: g.net.match.focus.marksOf(g.team).map((x) => x.id), chevron: node ? node.innerText : null, log: document.getElementById('chat-log').innerText };
+    });
+    if (st.mine?.id !== id || !st.server.includes(id)) throw new Error(`the mark key did not mark the target: ${JSON.stringify(st)}`);
+    if (!st.chevron || !/Your mark/.test(st.chevron)) throw new Error(`no chevron over the marked enemy: ${JSON.stringify(st)}`);
+    if (!/You marked/.test(st.log)) throw new Error('no log line for the mark');
+    await page.screenshot({ path: path.join(out, 'focus-mark-on.png') });
+    await page.keyboard.press('Alt+KeyQ'); // again on my own mark: cleared
+    await page.waitForTimeout(600);
+    const after = await page.evaluate(() => window.starfall.game.focusMarks.marks().filter((x) => x.by === window.starfall.game.myId).length);
+    if (after !== 0) throw new Error('pressing the mark key on my own mark should clear it');
+  });
+
   await scenario(browser, 'solo-commander', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'commander', team: 1, size: 3 });

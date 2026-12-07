@@ -1,7 +1,8 @@
 // Team command UI numbers and tables (N.10c, DESIGN §17.10): the quick menu, slash phrases, marker looks, chat filter.
 // The rules are in shared/game/comms-data.js; the logic in command-ui.js; the DOM in systems/comms.js.
 
-/** The quick command menu, in order (the digit keys pick while the menu is open). `at`: what the command needs from the world. */
+/** The quick command menu, in order (the digit keys pick while the menu is open). `at`: what the command needs from the world
+ * ('aim': a hostile aim, 'aim-or-ground', 'ground', 'none'). */
 export const MENU = [
   { k: 'attack',    key: '1', glyph: '✦', color: '#ff6a4a', at: 'aim-or-ground' },
   { k: 'defend',    key: '2', glyph: '◈', color: '#4ab8ff', at: 'aim-or-ground' },
@@ -12,12 +13,13 @@ export const MENU = [
   { k: 'need',      key: '7', glyph: '+', color: '#ff7ab8', at: 'none' },
   { k: 'clearcamp', key: '8', glyph: '◎', color: '#ffa04a', at: 'ground' },
   { k: 'clearnest', key: '9', glyph: '◉', color: '#9aff5a', at: 'ground' },
+  { k: 'focus',     key: '0', glyph: '▼', color: '#ff3d6e', at: 'aim' },   // N.10d: also places the sender's focus mark
 ];
 
 /** Typed words (after a slash) and what they mean. */
 export const PHRASES = {
   attack: 'attack', atk: 'attack', defend: 'defend', def: 'defend', rally: 'rally', retreat: 'retreat', fallback: 'retreat',
-  hold: 'hold', follow: 'follow', need: 'need', help: 'need', camp: 'clearcamp', clearcamp: 'clearcamp', nest: 'clearnest', clearnest: 'clearnest',
+  hold: 'hold', follow: 'follow', need: 'need', help: 'need', camp: 'clearcamp', clearcamp: 'clearcamp', nest: 'clearnest', clearnest: 'clearnest', focus: 'focus', mark: 'focus',
 };
 
 /** The key that opens the menu (every letter already has a use). Rebindable as the `commandMenu` command in the key screen. */

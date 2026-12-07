@@ -1,0 +1,7 @@
+/* Focus marks (N.10d): the chevron and the marker's name above a marked enemy, drawn over everything (seen through walls). */
+.fm-mark { position: fixed; z-index: 5; transform: translate(-50%, -100%); display: grid; justify-items: center; pointer-events: none; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+.fm-mark[hidden] { display: none; }
+.fm-mark i { font-style: normal; font-size: 22px; line-height: 1; color: var(--c); filter: drop-shadow(0 0 3px #000) drop-shadow(0 0 6px var(--c)); animation: fm-bob 0.9s ease-in-out infinite alternate; }
+.fm-mark b { font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--c); order: -1; }
+.fm-mark small { font-size: 11px; color: #f4f0ff; order: -1; }
+@keyframes fm-bob { from { transform: translateY(-2px); } to { transform: translateY(3px); } }

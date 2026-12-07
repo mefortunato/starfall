@@ -104,7 +104,7 @@ function nestAt(m, x, z, r = 30) {
 
 /**
  * What an accepted command does to a bot. clearcamp: it joins (or starts) its team's camp party on the camp at x, z;
- * clearnest: it hunts the nest at x, z (the Lure hunt of bot-camps.js); focus: nothing yet (N.10d); anything else steers
+ * clearnest: it hunts the nest at x, z (the Lure hunt of bot-camps.js); focus: nothing here (the focus mark it places steers bots, N.10d); anything else steers
  * it (bot.cmd, read by cmdGoal) for BOT_COMMS.hold[k] seconds at most. Returns false when there is nothing to do.
  */
 export function applyCommand(bot, rec, scope) {
@@ -130,7 +130,7 @@ export function applyCommand(bot, rec, scope) {
     bot.huntT = 0;
     return true;
   }
-  if (k === 'focus') return true; // the mark and its target weight are N.10d
+  if (k === 'focus') return true; // the mark itself steers bots (systems/focus-mark.js prefer, N.10d)
   freeBot(bot);
   const hold = BCM.hold[k] ?? 30;
   bot.cmd = { k, x: rec.x, z: rec.z, id: rec.id, from: rec.by, scope, rec, since: now, until: Math.min(rec.until, now + hold), arrivedAt: null };
