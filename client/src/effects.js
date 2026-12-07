@@ -8,7 +8,7 @@ import { WEAPONS, PROJECTILES, POWERS, TEAMS, STRUCTURES } from '../../shared/ga
 import { stepProjectile } from '../../shared/game/arsenal.js';
 import { getQuality, onQualityChange } from './quality.js';
 import { Vfx, teamFx, mixRgb } from './vfx.js';
-import { SWING, swingDrawable, EXHAUST, STRUCTURE_DAMAGE, ACTION_FX, ACTION_DEFAULT, ACTION_SKIP } from './vfx-data.js';
+import { SWING, EXHAUST, STRUCTURE_DAMAGE, ACTION_FX, ACTION_DEFAULT, ACTION_SKIP } from './vfx-data.js';
 
 let _spark = null;
 /** Soft round sprite texture for the projectile bodies (a DataTexture: no canvas, safe in tests). */
@@ -215,7 +215,6 @@ export class Effects {
    * the Breaker a wide heavy one with a spark burst on a hit; a miss swings short of the target.
    */
   swing(a, b, weapon, hit = true) {
-    if (!swingDrawable(a, b)) return; // a stale attacker position: no stray arc (vfx-data SWING.maxDrawGap)
     const heavy = weapon === 'breaker';
     const team = this.teamAt(a);
     const baseColor = WEAPONS[weapon]?.tracer || '#8fe8ff';

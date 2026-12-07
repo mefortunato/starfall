@@ -71,16 +71,7 @@ export const STRUCTURE_DAMAGE = Object.freeze({
 /** Melee swings: arc colour mix toward the team, spark spray at the tip, and the hit flash. */
 export const SWING = Object.freeze({
   teamMix: 0.35, sparks: 7, heavySparks: 12, hitFlash: Object.freeze({ light: 1.4, heavy: 2.6 }), hot: '#ffffff',
-  // The longest attacker-to-target distance (m, between the hand and the aim point) for which a swing arc is drawn. Melee range
-  // is 3 m plus a structure's radius; a longer gap means the attacker's body has since moved (a teleport, a knockback, snapshot
-  // lag), and the arc would be a stray crescent hanging in the air between two bodies (F.1).
-  maxDrawGap: 9,
 });
-
-/** Is a swing between these two points (arrays) close enough to draw its arc? */
-export function swingDrawable(a, b) {
-  return Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) <= SWING.maxDrawGap;
-}
 
 /** Projectile exhaust (rocket and shell) and the grenade's fuse sparks. */
 export const EXHAUST = Object.freeze({ interval: [0, 0.03, 0.02], smokeLife: 0.9, glint: '#ffd9a0' });

@@ -181,11 +181,3 @@ test('data: weapons used by the game have a fire spec, colours parse, action tab
   for (const id of Object.keys(ACTION_FX)) assert.ok(!ACTION_SKIP.test(id), id);
   assert.ok(ACTION_SKIP.test('weapon.carbine') && ACTION_SKIP.test('melee.dash'));
 });
-
-test('F.1: a swing arc is only drawn between points a melee reach apart (no stray crescent from a stale position)', async () => {
-  const { swingDrawable, SWING } = await import('../client/src/vfx-data.js');
-  assert.equal(swingDrawable([0, 1, 0], [2, 1, 1]), true);
-  assert.equal(swingDrawable([0, 1, 0], [SWING.maxDrawGap, 1, 0]), true);
-  assert.equal(swingDrawable([0, 1, 0], [13, 1, 0]), false, 'the smoke case: 12.9 m between hand and target');
-  assert.equal(swingDrawable([-150, 7.5, -288], [239, 13, 226]), false);
-});

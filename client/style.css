@@ -98,7 +98,10 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
 #hitmarker.kill { color: #ff3b3b; transform: scale(1.4); }
 #hitmarker.struct { color: #ffcf5a; }
 #vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 45%, #c0000088 100%); opacity: 0; }
-#dmg-dir { position: absolute; left: 50%; top: 50%; width: 260px; height: 260px; border-radius: 50%; border-top: 6px solid #ff3030cc; opacity: 0; transition: opacity 0.4s; }
+/* A short arc (a masked wedge of a ring) around the soldier; size, span and colour mirror damage-dir.js. */
+#dmg-dir { position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; box-sizing: border-box; border-radius: 50%; border: 5px solid #ff3030cc;
+  -webkit-mask: conic-gradient(from -35deg, #000 0 70deg, transparent 0); mask: conic-gradient(from -35deg, #000 0 70deg, transparent 0);
+  opacity: 0; transition: opacity 0.4s; pointer-events: none; }
 
 #order-marker { position: absolute; transform: translate(-50%, -100%); font-size: 11px; font-weight: bold; padding: 2px 8px; border: 1px solid; background: #0d0820aa; letter-spacing: 0.1em; }
 #order-marker.attack { color: #ff8a6a; border-color: #ff6a4a; }
