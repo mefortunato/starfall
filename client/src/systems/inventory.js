@@ -225,7 +225,7 @@ export default function inventory(game) {
     if (!it) return;
     if (!inv.pack.includes(null)) return deny('Pack full: drop something first (I)');
     send({ t: 'pickup', id: c.id, uid: it.uid });
-    sfx.ui();
+    sfx.pickup();
   }
 
   function cycle() {

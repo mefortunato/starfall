@@ -265,7 +265,7 @@ export class Hud {
     const body = $('respawn-body');
     body.replaceChildren();
     const l = this.loadout;
-    const set = (patch) => { this.pick(patch); this.respawnKey = ''; sfx.ui(); };
+    const set = (patch) => { this.pick(patch); this.respawnKey = ''; sfx.buy(); };
 
     this.loadoutShop(body, l, set);
     const cost = loadoutCost({

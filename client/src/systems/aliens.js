@@ -11,6 +11,7 @@ import {
   TYPES, VIEW, SPEC, COL, buildAlien, buildNest, setNestLook, Particles, sharedMats, geos, impostorGeometry,
 } from '../aliens-view.js';
 import { InstanceBatch } from '../actor-lod.js';
+import { sfx } from '../sfx.js';
 import { getQuality } from '../quality.js';
 import { ALIENS, TYRANT } from '../../../shared/game/aliens-data.js';
 import { VEY } from '../vfx-data.js';
@@ -102,6 +103,7 @@ export default function aliens(game) {
 
   function kill(e) {
     const p = e.group.position;
+    if (e.shown) sfx.alien('die', [p.x, p.y, p.z]);
     const sp = SPEC[e.name];
     const q = getQuality().particles;
     if (e.shown && q > 0) {
@@ -173,6 +175,7 @@ export default function aliens(game) {
 
   function attack(msg) {
     const e = ents.get(idNum(msg.id));
+    sfx.alien('growl', [msg.x, msg.y, msg.z]);
     if (e) {
       e.atk = e.atkDur = VIEW.attackTime[e.name] || 0.3;
       e.atkKind = msg.kind;
@@ -487,7 +490,7 @@ export default function aliens(game) {
         }
       },
       aliendel(msg) { const e = ents.get(idNum(msg.id)); if (e) kill(e); },
-      alienwake(msg) { const e = ents.get(idNum(msg.id)); if (e) e.dormant = false; },
+      alienwake(msg) { const e = ents.get(idNum(msg.id)); if (e) { e.dormant = false; sfx.alien('aggro', [e.x, e.y, e.z]); } },
       alienhit(msg) { const e = ents.get(idNum(msg.id)); if (e) hit(e, msg.hp01); },
       nest(msg) { nestEvent(msg); },
       alienatk(msg) { attack(msg); },
