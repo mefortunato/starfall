@@ -82,7 +82,8 @@ export const VEY = Object.freeze({ flare: '#ffb35c', flareLife: 0.22, flareSize:
 /**
  * Action-bar actions (C.2 `act` message: { a, id, v?, at? }) by action id: what they draw. `kind`: ring (a ground pulse
  * around the actor), dome (stacked pulses, a shield), heal (green and white motes on the target or the actor), mark
- * (a flare on the target), strike (sparks and a flash on the target), pillar (a column of light over the actor).
+ * (a flare on the target), strike (sparks and a flash on the target), pillar (a column of light over the actor), tether (a
+ * thin beam from the actor to the target with a flare and a ground pulse on the target: the Lure).
  * Any id not listed gets `ACTION_DEFAULT`.
  */
 export const ACTION_FX = Object.freeze({
@@ -102,6 +103,8 @@ export const ACTION_FX = Object.freeze({
   'prof.deadeye.pinpoint': Object.freeze({ kind: 'strike', color: '#9fc0ff' }),
   'prof.beastcaller.summon': Object.freeze({ kind: 'ring', color: '#9affb0', r: 4 }),
   'prof.dronewright.deploy': Object.freeze({ kind: 'ring', color: '#9ff4ff', r: 4 }),
+  // The Lure (N.5c): a thin tether from the caster to the pulled Vey, a snarl flare and a small pulse at its feet.
+  'basic.lure': Object.freeze({ kind: 'tether', color: '#ffb35c', r: 2.2 }),
 });
 export const ACTION_DEFAULT = Object.freeze({ kind: 'ring', color: '#ffffff', r: 1.8 });
 /** Actions with their own drawing elsewhere (weapon fire, Lunge's `dash`, pet commands): no cast pulse. */

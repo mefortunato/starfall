@@ -92,6 +92,14 @@ export class Effects {
       case 'strike':
         if (tgt) { vfx.slashHit(tgt, Math.atan2(tgt[0] - who[0], tgt[2] - who[2]), true, color); vfx.beam(who, tgt, color, 0.18, 0.04, 0, 1.4); }
         break;
+      case 'tether':
+        if (tgt) {
+          const at = [tgt[0], tgt[1] + 0.9, tgt[2]];
+          vfx.beam([who[0], who[1] + 1.2, who[2]], at, color, 0.45, 0.035, 0, 1.6, 0.9);
+          vfx.flare(at, color, 1.1, 0.4, 0.5);
+          vfx.pulse(tgt[0], this.terrain.heightAt(tgt[0], tgt[2]) + 0.15, tgt[2], 0.3, fx.r, 0.5, color, 0.8, 0.14);
+        }
+        break;
       case 'pillar':
         vfx.beam([who[0], feet, who[2]], [who[0], feet + 14, who[2]], color, 1.2, fx.r * 0.25, -0.5, 1.4, 0.8);
         vfx.pulse(who[0], feet, who[2], 0.4, fx.r, 1, color, 0.8, 0.12);
