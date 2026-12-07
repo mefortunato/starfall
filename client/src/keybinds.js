@@ -9,6 +9,7 @@
 import { SLOT_NAMES } from './controls-data.js';
 import { CHAIN_OPTION } from './systems/auto-attack.js';
 import { PRIMARIES } from '../../shared/game/data.js';
+import { sfx, getMix, setMix } from './sfx.js';
 
 const pair = (a, b = null) => [a, b];
 
@@ -330,6 +331,26 @@ export function mountKeybindScreen(ctl, root) {
       fa.append(faBox, h('b', null, ' Combat face assist'), h('small', null, ' In combat your view eases back toward your fighting target about once a second, so you keep facing an enemy that circles. It never turns the camera while you hold the right mouse button.'));
       mv.append(fa);
       panel.append(mv);
+    }
+    { // sound options (saved in the browser; sfx.js)
+      const snd = h('section', 'cb-options');
+      snd.append(h('h3', null, 'Sound'));
+      const mix = getMix();
+      for (const [k, label] of [['master', 'Master volume'], ['effects', 'Effects'], ['ambient', 'Ambient']]) {
+        const row = h('label', 'cb-opt'), r = h('input');
+        r.type = 'range'; r.min = 0; r.max = 100; r.step = 1; r.value = Math.round(mix[k] * 100);
+        r.dataset.sound = k;
+        r.oninput = () => { setMix({ [k]: r.value / 100 }); };
+        r.onchange = () => sfx.ui();
+        row.append(h('b', null, `${label} `), r);
+        snd.append(row);
+      }
+      const mute = h('label', 'cb-opt'), mb = h('input');
+      mb.type = 'checkbox'; mb.checked = mix.muted; mb.dataset.sound = 'muted';
+      mb.onchange = () => setMix({ muted: mb.checked });
+      mute.append(mb, h('b', null, ' Mute all sound'));
+      snd.append(mute);
+      panel.append(snd);
     }
     if (ctl.g?.combatOptions) { // the combat option (saved in the browser, sent to the match as an intent flag)
       const opts = h('section', 'cb-options');
