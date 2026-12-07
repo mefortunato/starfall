@@ -11,9 +11,9 @@
 import { chooseDefaultLoadout } from './default-loadout.js';
 import { Colliders } from '../collision.js';
 import { ANIM, MAX_SPEED, RUN_ANIM_SPEED, MAX_NAME_LENGTH, MAX_CHAT_LENGTH, SEA_LEVEL } from '../constants.js';
-import { RACES, RACE_IDS, DEFAULT_RACE, getRace } from '../races.js';
+import { RACES, DEFAULT_RACE, getRace } from '../races.js';
 import { cleanProfession } from './professions-data.js';
-import { pickRoleProfession } from './bot-roles.js';
+import { pickRoleProfession, pickBotRace } from './bot-roles.js';
 import { mulberry32 } from '../terrain.js';
 import {
   MATCH, TEAMS, TEAM_SHADES, STRUCTURES, WEAPONS, WEAPON_IDS, PROJECTILES, PRIMARIES, POWERS, powerName,
@@ -261,12 +261,14 @@ export class Match {
 
   addBot(team) {
     const name = this.botNames.length ? this.botNames.pop() : `Unit-${this.nextPid}`;
-    const race = RACE_IDS[Math.floor(this.rnd() * RACE_IDS.length)];
-    const p = this.addPlayer({ name, race, team, bot: true, role: 'soldier' });
+    const raceRoll = this.rnd(); // drawn where the old random race was, so the seeded stream is unchanged
+    const p = this.addPlayer({ name, race: DEFAULT_RACE, team, bot: true, role: 'soldier' });
     p.bot = new Bot(this, p);
     const counts = {};
     for (const q of this.players.values()) if (q.team === team && q !== p && q.bot) counts[q.prof] = (counts[q.prof] ?? 0) + 1;
     p.prof = pickRoleProfession(p.bot.style, counts, p.id, { pets: !!this.pets }); // N.1d: a healer per squad, a pet bot
+    p.race = pickBotRace(p.prof, raceRoll); // N.8c: a race that suits the profession (bots-roles-data.js BOT_RACE)
+    p.maxHp = getRace(p.race).hp;
     this.broadcast({ t: 'pj', p: rosterEntry(p) });
     p.respawnAt = this.time + MATCH.firstSpawnTime + this.rnd() * 2;
     return p;

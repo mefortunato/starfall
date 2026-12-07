@@ -91,11 +91,11 @@ export const BOT_RECALL = {
   range: 120,
   margin: 0.1,
   // Recall Beacon (N.9, bot-roles.js thinkRecall): a luxury a bot buys at spawn only with `reserve` credits to spare after its loadout.
-  buy: { reserve: 250 },
+  buy: { reserve: 600 },
   // It uses the beacon instead of the long walk home: farther than `far` m from the stronghold and out of combat, when called
   // home to defend (see recalled above), or hurt below `hp` of its health with no enemy within `safe` m. A bot that may use it
   // in combat (the exception pair) also does when below `panicHp` with threats around. `retry` s between attempts.
-  use: { far: 90, hp: 0.55, safe: 45, panicHp: 0.3, retry: 3 },
+  use: { far: 55, hp: 0.95, safe: 25, panicHp: 0.3, retry: 3 },
 };
 
 /**
@@ -109,4 +109,27 @@ export const BOT_COMPOSITION = {
   pets: 1,
   petAfter: 2,
   petStyles: { rifleman: 'beastcaller', breacher: 'beastcaller', marksman: 'dronewright', sapper: 'dronewright' },
+};
+
+/**
+ * Race by profession (N.8c, DESIGN §17.8; bot-roles.js pickBotRace): a bot picks its profession first, then a race that
+ * suits it. With one seeded roll in [0, 1): below `core` a natural-fit race (synergies-data.js tier 'core'), then up to
+ * `core + niche` a specialist race, then up to `core + niche + terran` Terran, the rest any race (mismatches included,
+ * so they still turn up now and then). A profession without a core race gives that share to its specialists. The lists
+ * name the races; tests/bot-roles.test.js checks them against the synergy table (core = the core pairs, niche = niche
+ * pairs that are not flagged `mismatch`).
+ */
+export const BOT_RACE = {
+  core: 0.6,
+  niche: 0.25,
+  terran: 0.1,
+  byProf: {
+    aegis: { core: ['graven'], niche: ['lumen'] },
+    lifewright: { core: ['lumen'], niche: ['kestrel', 'graven'] },
+    herald: { core: [], niche: ['lumen', 'kestrel', 'graven'] },
+    ravager: { core: ['kestrel'], niche: ['graven', 'lumen'] },
+    deadeye: { core: ['kestrel'], niche: ['lumen', 'graven'] },
+    beastcaller: { core: ['lumen'], niche: ['graven', 'kestrel'] },
+    dronewright: { core: ['lumen'], niche: ['kestrel', 'graven'] },
+  },
 };

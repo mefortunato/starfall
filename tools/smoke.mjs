@@ -444,14 +444,19 @@ try {
       if (!pin([2.2, 2.6, 2.0, 3])) throw new Error('no spot in melee reach');
       g.net.send({ t: 'combat', on: 1, id: `p${foe.id}` });
       const t0 = performance.now();
-      let lowest = foe.maxHp; // the deepest the foe's hp went: a hit may land and be healed again before we look
-      while (!seen.swings && performance.now() - t0 < 10000) { pin([2.2, 2.6, 2.0, 3]); for (let i = 0; i < 4; i++) { m.tick(0.05); lowest = Math.min(lowest, foe.hp); } await new Promise((r) => setTimeout(r, 50)); }
-      return { ...seen, hits: m.combat.stats.meleeHits, swingsMade: m.combat.stats.meleeSwings, foeHurt: foe.maxHp - Math.min(foe.hp, lowest) };
+      // Count only this soldier's blade damage on the foe (the match's meleeHits counter includes every bot's swings, and the
+      // foe's hp can be healed, regenerated or reset to its max by a stats refresh between looks).
+      const mine = { hits: 0, dmg: 0 };
+      const dp = m.damagePlayer.bind(m);
+      m.damagePlayer = (v, dmg, a, w, ...rest) => { const n = dp(v, dmg, a, w, ...rest); if (v === foe && a === me && w === 'arcblade') { mine.hits++; mine.dmg += n; } return n; };
+      while (!(seen.swings && mine.hits) && performance.now() - t0 < 10000) { pin([2.2, 2.6, 2.0, 3]); for (let i = 0; i < 4; i++) m.tick(0.05); await new Promise((r) => setTimeout(r, 50)); }
+      m.damagePlayer = dp;
+      return { ...seen, myHits: mine.hits, myDamage: Math.round(mine.dmg * 10) / 10, foe: `${foe.race}.${foe.prof}`, swingsMade: m.combat.stats.meleeSwings };
     });
     console.log('    melee:', JSON.stringify(res));
     if (!(res.swings > 0 && res.swingFx > 0)) throw new Error(`no swing was drawn: ${JSON.stringify(res)}`);
-    // The foe is whichever enemy bot comes first (often an Aegis, which can shrug a blade hit off completely), so count landed hits when its hp did not move.
-    if (!(res.foeHurt > 0 || res.hits > 0)) throw new Error('the blade did no damage');
+    // Any foe, an Aegis in Iron Stance included, takes real blade damage (tests/aegis-melee.test.js).
+    if (!(res.myHits > 0 && res.myDamage > 0)) throw new Error(`the blade did no damage: ${JSON.stringify(res)}`);
     // Third person: freeze the effects a moment after a swing so the arc is on the screenshot.
     await page.evaluate(() => { const g = window.starfall.game; g.effects.update = () => {}; });
     await page.waitForTimeout(400);
