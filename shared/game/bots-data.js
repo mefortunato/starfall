@@ -179,7 +179,7 @@ export const BOT_HUNT = {
   selfHunters: 2,         // bots per team hunting on their own (no party) at most
   selfHp: 0.6,            // and only with this much hp
   selfKinds: ['home'],    // nests a lone bot hunts
-  party: { home: 2, flank: 3, lair: 4 },   // hunting party size by nest kind (the AI commander)
+  party: { home: 1, flank: 3, lair: 4 },   // hunting party size by nest kind (the AI commander; N.5c: one soldier with the Lure for a home nest)
   partyTime: 150,         // s: a party gives up after this long
   partyCooldown: 25,      // s between parties
   minTime: 30,            // s into the match before the first party
