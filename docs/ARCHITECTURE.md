@@ -126,7 +126,7 @@ The client half is a factory `(game) => hooks` in `client/src/systems/index.js`:
 **Hooks the roadmap will need** (add each in its own small commit, with a test in `tests/match.test.js`):
 `spawnPoints(team)` (extra spawn points such as field relays), `canPlace(ctx, team, type, x, z)` (extra placement
 rules such as field pads), `onStructureBuilt(s)`, AI hooks for bots and the commander
-(`botGoals(bot)`, `commanderPlan(ai)`).
+(`botGoals(bot)`, `commanderPlan(ai)`), `onLeave(p)` (a person or bot was removed; drop per-player state). On a clean server stop clients get `refused` reason `closed` (close code 1001); on a kill the socket drops; either way the client returns to the menu ("Connection lost"), and the match is not persisted.
 
 ## Protocol
 
