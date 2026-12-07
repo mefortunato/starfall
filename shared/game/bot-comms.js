@@ -138,10 +138,10 @@ export function applyCommand(bot, rec, scope) {
 }
 
 /** The point a target id stands at for an attack command: an enemy structure, else a soldier or entity, else null. */
-function attackPoint(m, team, id) {
-  const s = m.structures.get(id);
+function attackPoint(m, team, id, idk) {
+  const s = idk === 'player' || idk === 'entity' ? null : m.structures.get(id);
   if (s && s.team !== team && s.hp > 0) return { kind: 'structure', id: s.id, x: s.x, z: s.z };
-  const q = m.players.get(id) ?? m.entities.get(id);
+  const q = idk === 'structure' ? null : idk === 'entity' ? m.entities.get(id) : idk === 'player' ? m.players.get(id) : m.players.get(id) ?? m.entities.get(id);
   if (q && q.alive !== false && q.pos) return { kind: 'point', x: q.pos.x, z: q.pos.z };
   return null;
 }
@@ -156,7 +156,7 @@ export function cmdGoal(bot) {
   const m = bot.m, p = bot.p, now = m.time;
   if (now > c.until) { bot.cmd = null; return null; }
   let g = null;
-  if (c.k === 'attack') g = c.id !== null && c.id !== undefined ? attackPoint(m, p.team, c.id) : null;
+  if (c.k === 'attack') g = c.id !== null && c.id !== undefined ? attackPoint(m, p.team, c.id, c.rec?.idk) : null;
   if (!g && (c.k === 'attack' || c.k === 'defend' || c.k === 'rally' || c.k === 'hold')) g = Number.isFinite(c.x) ? { kind: 'point', x: c.x, z: c.z } : null;
   if (c.k === 'retreat') { const h = m.teams[p.team].stronghold; g = h ? { kind: 'point', x: h.x, z: h.z } : null; }
   if (c.k === 'follow' || c.k === 'need') {

@@ -212,3 +212,33 @@ test('direct commands (to): own slot per receiver, team slot untouched, bots can
   assert.equal(m.comms.issue(A.p, { k: 'hold', to: D.p.id }).ok, false, 'not an enemy');
   assert.equal(m.comms.issue(A.p, { k: 'hold', to: A.p.id }).ok, false, 'not a commander');
 });
+
+test('typed target ids: attack with s<id> resolves the structure even when a soldier has the same number', () => {
+  const { m, A, B, C, D, cmd } = setup();
+  // Find an enemy structure whose number is also a living soldier's id (both id spaces are small integers).
+  const clash = [...m.structures.values()].find((s) => s.team === 1 && s.hp > 0 && m.players.has(s.id));
+  assert.ok(clash, 'a structure id that is also a player id exists');
+  const pl = m.players.get(clash.id);
+  cmd(B, { k: 'attack', id: `s${clash.id}` });
+  let a = m.comms.activeOf(0);
+  assert.equal(a.k, 'attack');
+  assert.equal(a.idk, 'structure');
+  assert.deepEqual([a.x, a.z], [Math.round(clash.x * 10) / 10, Math.round(clash.z * 10) / 10]);
+  assert.equal(last(C.got, 'cmdinfo').idk, 'structure');
+  run(m, COMMS.rate.perSender.window + COMMS.lockSeconds + 0.1);
+  // The same number as a player id resolves the player, and the explicit kind works for plain numbers.
+  if (pl.alive && pl.pos) {
+    cmd(B, { k: 'attack', id: `p${pl.id}` });
+    a = m.comms.activeOf(0);
+    assert.equal(a.idk, 'player');
+    assert.deepEqual([a.x, a.z], [Math.round(pl.pos.x * 10) / 10, Math.round(pl.pos.z * 10) / 10]);
+    run(m, COMMS.rate.perSender.window + COMMS.lockSeconds + 0.1);
+  }
+  cmd(B, { k: 'attack', id: clash.id, kind: 'structure' });
+  assert.equal(m.comms.activeOf(0).idk, 'structure');
+  // A typed id never falls through to the other space: s<player id that is no structure> is refused.
+  run(m, COMMS.rate.perSender.window + COMMS.lockSeconds + 0.1);
+  const before = m.comms.stats.issued;
+  cmd(D, { k: 'attack', id: 's99999' });
+  assert.equal(m.comms.stats.issued, before);
+});
