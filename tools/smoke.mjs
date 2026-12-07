@@ -302,6 +302,62 @@ try {
     if (!/Idle/.test(s.combatBtn)) throw new Error(`the Combat button should say Idle again: ${JSON.stringify(s)}`);
   });
 
+  // N.9 Recall Beacon: the loadout entry on the respawn screen, buying it, the hotbar action, the channel bar and the arrival.
+  await scenario(browser, 'recall-beacon', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; m.teams[g.team].tech.add('nanolab'); m.players.get(g.myId).credits = 900; });
+    await page.waitForTimeout(600);
+    const btn = page.locator('button[data-recall]');
+    if ((await btn.count()) !== 1) throw new Error('the Recall Beacon entry is missing from the loadout window');
+    await btn.click(); // locked at first (no Nano Lab yet): a toast
+    await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; m.teams[g.team].tech.add('nanolab'); g.hud.respawnKey = ''; });
+    await page.waitForTimeout(400);
+    await page.locator('button[data-recall]').click();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(out, 'recall-loadout.png') });
+    // The match recomputes tech from the built structures, so give the team its Nano Lab again just before the spawn.
+    await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; m.teams[g.team].tech.add('nanolab'); m.players.get(g.myId).credits = 900; });
+    await page.keyboard.press('Space');
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
+    await fastForward(page, 30);
+    const pre = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      if (!me?.alive) throw new Error('the soldier did not deploy');
+      const s = m.teams[me.team].stronghold;
+      const n = m.recall.n(me);
+      // 140 m from the stronghold, nobody hurt us: out of combat.
+      me.pos.x = s.x + 140; me.pos.z = s.z; me.pos.y = m.terrain.heightAt(me.pos.x, me.pos.z) + 0.2; me.lastHurt = -99;
+      for (const q of m.players.values()) if (q.team !== me.team) { q.hp = q.maxHp; }
+      return { n, actions: g.actionBar.server.has('item.recall'), slot: Object.entries(g.actionBar.layout).find(([, id]) => id === 'item.recall')?.[0] ?? null, carried: g.systems.find((x) => x.id === 'recall').state.n };
+    });
+    console.log('    before:', JSON.stringify(pre));
+    if (pre.n !== 1 || !pre.actions || pre.carried !== 1 || !pre.slot) throw new Error(`the beacon was not bought or listed on the action bar: ${JSON.stringify(pre)}`);
+    await page.evaluate(() => window.starfall.game.net.send({ t: 'action', id: 'item.recall' }));
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 40; i++) m.tick(0.05); });
+    await page.waitForTimeout(600);
+    const mid = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      return { channeling: m.recall.channeling(me), bar: !g.actionBar.castEl.hidden, fx: g.systems.find((x) => x.id === 'recall').state.channels };
+    });
+    console.log('    channel:', JSON.stringify(mid));
+    if (!mid.channeling || !mid.bar) throw new Error(`the channel or its cast bar did not start: ${JSON.stringify(mid)}`);
+    await page.screenshot({ path: path.join(out, 'recall-channel.png') });
+    await fastForward(page, 6);
+    await page.waitForTimeout(500);
+    const post = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), s = m.teams[me.team].stronghold;
+      return { dist: Math.round(Math.hypot(me.pos.x - s.x, me.pos.z - s.z)), n: m.recall.n(me), channeling: m.recall.channeling(me) };
+    });
+    console.log('    after:', JSON.stringify(post));
+    if (post.channeling || post.n !== 0 || post.dist > 40) throw new Error(`the recall did not bring the soldier home: ${JSON.stringify(post)}`);
+    await page.screenshot({ path: path.join(out, 'recall-arrival.png') });
+  });
+
   // Melee and ranged (N.2a): an Arc Blade swing (arc effect, view model, third-person swing) and the settle readout of a ranged weapon.
   await scenario(browser, 'solo-melee', async (page) => {
     await page.goto(base);
