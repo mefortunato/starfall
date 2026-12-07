@@ -1236,7 +1236,7 @@ purchases to uses needs a bot that disengages to recall, a behaviour change left
 - **Tests:** `tests/recall.test.js`: refused in combat and when stunned, window expiry, cancel on damage keeps the charge,
   arrival at the spawn, price and tech gating in the loadout, the single combat-exception rule, bot use.
 
-### 17.10 Team communication, orders, field commanders and focus marks (owner note, 2026-12-06; proposal, not built)
+### 17.10 Team communication, orders, field commanders and focus marks (owner note, 2026-12-06; built)
 
 Original design (names and wording are Starfall's own). It extends today's commander order (`order`: attack, defend, move,
 clear; `match.teams[i].order`, read by `bots.js`) and team chat (`chat` with `team: 1`).
@@ -1340,3 +1340,5 @@ retreat → defend at the stronghold). The AI commander's own team commands are 
 (4) Bots call `need` (hurt in a fight with a medic on the team; medics nearby answer first) and `rally` (pushing an enemy structure
 nearly alone); nearby bots get +0.1 and at most two join. `focus` is acknowledged but does nothing until N.10d. Typed `/attack`
 phrases are left to the client (N.10c sends `cmd`). The sim prints a `bot comms` line.
+
+**As built (N.10d).** `focus-data.js`, `focus.js` (pure), `systems/focus-mark.js`; client `systems/focus-marks.js`, `focus-ui.js`. (1) Mark key is **Alt+Q** (`markFocus`; bare letters are taken, Shift+Q is sprint); it marks the aim or fighting target, again clears. (2) A valid `cmd` focus places the same mark even when a higher-priority command holds the team slot (no refusal). (3) Bots add +45 to the marked target's score after one seeded obedience roll per bot and mark, and place their own marks (chance 0.35, cooldown 25 s). (4) Kestrel Deadeye (`tricks.followFocus`, one carrier enforced by test) switches its fighting target to the nearest mark in range and line of sight when chain combat is on, with a 4 s grace after leaving a mark by hand. (5) Ring has no depth test; the chevron is a DOM overlay. Not built: commander command-bar marking, AI commander marks. Sim seed 7: 70 marks, 19 targets killed, 51 expired (consider a lower bot chance); 0 auto-focus switches (no Deadeye on the roster).
