@@ -1,7 +1,11 @@
 import { defineConfig } from 'vite';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
+
+const { version } = JSON.parse(readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf8'));
 
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(version) }, // shown on the menu (client/src/version.js)
   root: path.resolve(import.meta.dirname, 'client'),
   build: {
     outDir: path.resolve(import.meta.dirname, 'dist'),
