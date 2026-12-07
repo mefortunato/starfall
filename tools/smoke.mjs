@@ -728,6 +728,90 @@ try {
     await page.screenshot({ path: path.join(out, 'audio-options.png') });
   });
 
+  // N.10c: the team command UI. A soldier opens the menu (hold ;), rallies by digit, sees the marker and log line, types a
+  // slash command, flips the chat filter; the commander appoints a field commander and sets the permission.
+  const commandsCheck = async (page, label) => {
+    const phone = label === 'phone';
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(4000);
+    await page.keyboard.press('Space');
+    await fastForward(page, 20);
+    await page.waitForFunction(() => window.starfall.game.mode === 'soldier' && window.starfall.game.soldier.alive, null, { timeout: 15000 });
+    await page.waitForTimeout(800);
+    const rects = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => e.offsetParent !== null || getComputedStyle(e).position === 'fixed').map((e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }), sel);
+    const hit = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+    // 1. hold the menu key: the list opens, clear of the minimap, the combat buttons and the tip card
+    await page.keyboard.down('Semicolon');
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: path.join(out, `commands-menu-${label}.png`) });
+    const [menu] = await rects('.cu-menu:not([hidden])');
+    if (!menu) throw new Error('the command menu did not open on the key');
+    for (const sel of ['#mm-wrap', '.ab-toggle', '.ob-card', '#vitals']) for (const r of await rects(sel)) if (r.r - r.l > 4 && hit(menu, r)) throw new Error(`the command menu overlaps ${sel} at ${label}: ${JSON.stringify({ menu, r })}`);
+    if (menu.l < 0 || menu.r > (phone ? 390 : 1280) + 1 || menu.t < 0 || menu.b > (phone ? 844 : 720) + 1) throw new Error(`the menu does not fit the ${label} screen: ${JSON.stringify(menu)}`);
+    await page.keyboard.press('Digit3'); // rally at the crosshair
+    await page.keyboard.up('Semicolon');
+    await page.waitForTimeout(700);
+    const st = await page.evaluate(() => { const g = window.starfall.game; return { s: g.commsUi.state(), log: document.getElementById('chat-log').innerText, marker: !document.querySelector('.cu-marker:not(.direct)').hidden, open: !document.querySelector('.cu-menu').hidden }; });
+    if (st.s.active?.k !== 'rally' || st.s.active.role !== 'player') throw new Error(`the rally did not become the team command: ${JSON.stringify(st.s.active)}`);
+    if (st.open) throw new Error('the menu stayed open after the key was released');
+    if (!/You: Rally/.test(st.log)) throw new Error(`no log line for the command: ${st.log}`);
+    if (!st.marker) throw new Error('no world marker for the active command (the point may be off screen)');
+    await page.screenshot({ path: path.join(out, `commands-marker-${label}.png`) });
+    // 2. a typed phrase becomes a command (after the 6 s lock); the chat line is not sent as text
+    await fastForward(page, 8);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(200); // the chat box takes focus a tick later
+    await page.keyboard.type('/defend');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(700);
+    const k2 = await page.evaluate(() => window.starfall.game.commsUi.state().active?.k);
+    if (k2 !== 'defend') throw new Error(`/defend did not become the team command: ${k2}`);
+    // 3. the chat filter: all, orders, bots off; saved
+    const chip = await page.innerText('.cu-chip');
+    if (chip !== 'Commands: everyone') throw new Error(`permission chip says "${chip}"`);
+    await page.click('.cu-filter');
+    const f1 = await page.evaluate(() => ({ hide: document.getElementById('chat-log').dataset.hide, saved: localStorage.getItem('starfall.chatfilter') }));
+    if (f1.saved !== 'orders' || f1.hide !== 'callout') throw new Error(`orders-only filter wrong: ${JSON.stringify(f1)}`);
+    await page.click('.cu-filter');
+    const f2 = await page.evaluate(() => ({ hide: document.getElementById('chat-log').dataset.hide, saved: localStorage.getItem('starfall.chatfilter') }));
+    if (f2.saved !== 'off' || f2.hide !== 'callout order ack') throw new Error(`filter off wrong: ${JSON.stringify(f2)}`);
+    await page.click('.cu-filter'); // back to all
+    await page.screenshot({ path: path.join(out, `commands-filter-${label}.png`) });
+    // 4. a minimap click with the menu key held pings a rally at that point
+    await fastForward(page, 8);
+    const mm = await page.evaluate(() => { const r = document.getElementById('minimap').getBoundingClientRect(); return { x: r.left + r.width * 0.7, y: r.top + r.height * 0.4 }; });
+    await page.keyboard.down('Semicolon');
+    await page.mouse.click(mm.x, mm.y);
+    await page.keyboard.up('Semicolon');
+    await page.waitForTimeout(700);
+    const ping = await page.evaluate(() => ({ ...window.starfall.game.commsUi.state().active, me: window.starfall.game.myId }));
+    if (ping.k !== 'rally' || ping.by !== ping.me) throw new Error(`the minimap ping did not become a rally: ${JSON.stringify(ping)}`);
+  };
+  await scenario(browser, 'commands', (page) => commandsCheck(page, 'desktop'));
+  await scenario(browser, 'commands-phone', (page) => commandsCheck(page, 'phone'), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  await scenario(browser, 'commands-commander', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 1, size: 3 });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await fastForward(page, 15);
+    await page.waitForTimeout(500);
+    await page.click('.cu-chip');
+    await page.waitForSelector('.cu-panel:not([hidden]) .cu-row button', { timeout: 5000 });
+    await page.click('.cu-panel .cu-row button:not(.on)'); // appoint the first soldier
+    await page.waitForTimeout(600);
+    await page.click('.cu-perms button:nth-of-type(2)'); // field commanders only
+    await page.waitForTimeout(600);
+    const s = await page.evaluate(() => ({ s: window.starfall.game.commsUi.state(), chip: document.querySelector('.cu-chip').textContent, row: document.querySelector('.cu-panel .cu-row b').textContent }));
+    if (s.s.fields.length !== 1 || s.s.perm !== 'field' || s.chip !== 'Commands: field commanders' || !s.row.startsWith('◆')) throw new Error(`appoint or permission did not stick: ${JSON.stringify(s)}`);
+    await page.screenshot({ path: path.join(out, 'commands-commander.png') });
+  });
+
   await scenario(browser, 'solo-commander', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'commander', team: 1, size: 3 });

@@ -1,0 +1,56 @@
+/* Team command UI (N.10c): the quick menu, the world marker, the permission chip and chat filter, the commander's panel. */
+
+/* chat filter: the system sets data-hide on #chat-log; hud.chat tags bot lines with data-kind */
+#chat-log[data-hide~="callout"] > [data-kind="callout"],
+#chat-log[data-hide~="order"] > [data-kind="order"],
+#chat-log[data-hide~="ack"] > [data-kind="ack"] { display: none; }
+#chat-log .cmdline { color: #ffcf5a; }
+
+.cu-bar { display: flex; gap: 6px; align-items: center; margin-bottom: 3px; }
+.cu-bar[hidden] { display: none; }
+#hud .cu-chip, #hud .cu-filter { white-space: nowrap; flex: 0 1 auto; font: inherit; font-size: 10px; padding: 1px 7px; min-height: 0; line-height: 16px; background: #0d0820bb; color: #cfe; border: 1px solid #ffffff44; border-radius: 3px; cursor: pointer; }
+#hud .cu-chip:disabled { cursor: default; opacity: 0.85; }
+#hud .cu-chip:not(:disabled) { border-color: #ffcf5a; color: #ffcf5a; }
+#hud .cu-filter { opacity: 0.85; }
+
+/* hold-to-open menu: a list beside the crosshair */
+.cu-menu { position: fixed; left: calc(50% + 48px); top: 50%; transform: translateY(-50%); z-index: 20; width: 188px; padding: 6px; display: flex; flex-direction: column; gap: 2px; background: #0d0820ee; border: 1px solid #38f2ff88; pointer-events: auto; }
+.cu-menu[hidden] { display: none; }
+.cu-head { font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: #38f2ff; padding: 0 4px 3px; }
+#hud .cu-item { display: grid; grid-template-columns: 18px 20px 1fr; align-items: center; gap: 4px; text-align: left; font: inherit; font-size: 12px; min-height: 24px; padding: 2px 6px; background: transparent; color: #d8f6ff; border: 1px solid transparent; cursor: pointer; }
+#hud .cu-item kbd { font: inherit; font-size: 10px; color: #38f2ff; opacity: 0.8; }
+#hud .cu-item i { font-style: normal; color: var(--c); text-align: center; }
+#hud .cu-item.hot, #hud .cu-item:hover { background: #38f2ff22; border-color: var(--c); }
+.cu-foot { font-size: 9px; opacity: 0.55; padding: 3px 4px 0; }
+
+/* the active command in the world */
+.cu-marker { position: fixed; z-index: 4; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 0; pointer-events: none; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+.cu-marker[hidden] { display: none; }
+.cu-marker i { font-style: normal; font-size: 26px; line-height: 1; color: var(--c); filter: drop-shadow(0 0 4px #000); }
+.cu-marker b { font-size: 12px; color: var(--c); letter-spacing: 0.06em; }
+.cu-marker small { font-size: 11px; color: var(--r); }
+.cu-marker.direct { margin-top: 0; outline: 1px dashed var(--c); outline-offset: 6px; }
+
+/* commander's panel: appoint field commanders, set who may command */
+.cu-panel { position: fixed; left: calc(min(420px, 60vw) + 28px); bottom: 150px; z-index: 12; width: min(300px, 92vw); max-height: 55vh; overflow: auto; padding: 8px 10px; background: #0d0820f2; border: 1px solid #ffcf5a88; font-size: 12px; pointer-events: auto; }
+.cu-panel[hidden] { display: none; }
+.cu-panel h4 { margin: 0 0 6px; font-size: 13px; color: #ffcf5a; letter-spacing: 0.1em; text-transform: uppercase; }
+.cu-panel h5 { margin: 8px 0 3px; font-size: 11px; opacity: 0.7; }
+.cu-perms { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.cu-perms span { width: 100%; font-size: 11px; opacity: 0.7; }
+.cu-list { display: flex; flex-direction: column; gap: 2px; }
+.cu-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#hud .cu-panel button { font: inherit; font-size: 11px; min-height: 22px; padding: 1px 8px; background: #0d0820; color: #d8f6ff; border: 1px solid #ffffff55; cursor: pointer; }
+#hud .cu-panel button.on { border-color: #ffcf5a; color: #ffcf5a; }
+#hud .cu-panel .cu-close { position: absolute; right: 4px; top: 4px; min-width: 22px; padding: 0; }
+
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  .cu-menu { left: calc(50% + 28px); width: 150px; padding: 4px; }
+  #hud .cu-item { font-size: 11px; min-height: 22px; }
+  .cu-foot { display: none; }
+  .cu-marker i { font-size: 20px; }
+  .cu-marker b { font-size: 10px; }
+  .cu-marker small { font-size: 9px; }
+  .cu-panel { top: calc(var(--sat, 0px) + 64px); bottom: auto; left: calc(var(--sal, 0px) + 6px); max-height: 60vh; width: min(260px, 70vw); }
+  #hud .cu-chip, #hud .cu-filter { font-size: 9px; padding: 0 5px; }
+}

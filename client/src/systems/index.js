@@ -34,5 +34,6 @@ import camps from './camps.js';
 import stamina from './stamina.js';
 import recall from './recall.js';
 import audio from './audio.js';
+import comms from './comms.js';
 
-export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks, outposts, chainCombat, services, professions, pets, melee, camps, stamina, recall, audio];
+export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks, outposts, chainCombat, services, professions, pets, melee, camps, stamina, recall, audio, comms];

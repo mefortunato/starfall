@@ -136,7 +136,8 @@ test('bots use the same function: Aegis bots always start with a melee weapon, e
 
 test('no default key binding is a numpad, navigation or function-only key; there are no duplicate defaults', () => {
   const b = defaultBindings(), seen = new Map();
-  const allowed = /^(Key[A-Z]|Digit\d|Space|Tab|Escape|Backspace|Backquote|Bracket(Left|Right)|Arrow(Up|Down|Left|Right)|(Shift|Control|Alt)(Left|Right))$/;
+  // Semicolon: the team command menu (N.10c); all 26 letter keys already have a use.
+  const allowed = /^(Key[A-Z]|Digit\d|Space|Tab|Escape|Backspace|Backquote|Semicolon|Bracket(Left|Right)|Arrow(Up|Down|Left|Right)|(Shift|Control|Alt)(Left|Right))$/;
   for (const [cmd, list] of Object.entries(b)) for (const combo of list) {
     if (!combo) continue;
     const code = combo.split('+').pop();

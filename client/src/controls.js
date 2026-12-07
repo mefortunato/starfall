@@ -194,6 +194,7 @@ export class Controls {
       if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Tab') e.preventDefault();
       return;
     }
+    if (g.commsUi?.menuKey(e)) { e.preventDefault(); return; } // the command menu is open: digits pick, Esc closes
     if (this.sprintArmed && !matches(this.bindings, 'sprint', e)) this.sprintArmed = false;
     const cmd = commandFor(this.bindings, e);
     if (cmd === 'sprint') { if (this.sprintMode === 'hold') this.sprint = true; else this.sprintArmed = true; }
@@ -207,6 +208,7 @@ export class Controls {
     this.keys.delete(e.code);
     if (this.sprintMode === 'hold') { if (matches(this.bindings, 'sprint', e)) this.sprint = false; }
     else if (this.sprintArmed && matches(this.bindings, 'sprint', e)) { this.sprintArmed = false; if (this.active) { this.sprint = !this.sprint; this.sprintMoved = false; } }
+    if (matches(this.bindings, 'commandMenu', e)) this.g.commsUi?.release();
     if (isModifierCode(e.code)) { /* modifiers released: nothing to do */ }
   }
 
@@ -221,6 +223,7 @@ export class Controls {
       case 'keybinds': g.keybindScreen.toggle(); return true;
       case 'minimapTurn': g.hud.mapToggleOrient(); return true;
       case 'minimapZoom': g.hud.mapNextZoom(); return true;
+      case 'commandMenu': g.commsUi?.open(); return true; // held: released in onKeyUp
       case 'forward': case 'back': case 'strafeLeft': case 'strafeRight': case 'turnLeft': case 'turnRight': return false;
       default: break;
     }

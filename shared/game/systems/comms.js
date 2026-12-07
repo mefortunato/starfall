@@ -4,7 +4,7 @@
 // One active command per team (scope 'team' for now). A command has a sender role (commander > field > player > bot);
 // lower priority is ignored while a higher one is active, equal priority replaces only after the lock, higher at once.
 //
-// Messages: cmd { k, x?, z?, id? } (client → server; refusals come back as `err` with id 'cmd'), cmdinfo { k, x, z, id, by,
+// Messages: cmd { k, x?, z?, id? (typed: 'p3' soldier, 's12' structure, an entity's string id; or a number with `kind`) } (client → server; refusals come back as `err` with id 'cmd'), cmdinfo { k, x, z, id, by,
 // name, role, since, until } / { k: null } (server → own team only: the active command, or cleared; an event), fcmd
 // { op: 'appoint' | 'revoke' | 'perm', id?, perm? } (commander → server) and fcmd { perm, fields: [ids] } (server → own
 // team, on change). welcome.sys.comms = { perm, fields, active } for the receiver's team.
@@ -37,7 +37,22 @@ export default function comms(match) {
 
   const isCommander = (p) => p.role === 'commander';
   const isSoldier = (p) => p.role === 'soldier' && !!p.alive;
-  const thing = (id) => match.players.get(id) ?? match.entities.get(id) ?? match.structures.get(id) ?? null;
+  // Player and structure ids are both small integers, so a target id is typed: 'p3' (soldier), 's12' (structure), or an
+  // entity's own string id ('a5'); `kind` ('player' | 'structure' | 'entity') with a plain number does the same. A bare number
+  // with no kind keeps the old order (player, entity, structure) for old clients.
+  const KIND = { p: 'player', s: 'structure', player: 'player', structure: 'structure', entity: 'entity' };
+  function parseRef(id, kind) {
+    if (id === undefined || id === null) return { id: null, kind: null };
+    const m = typeof id === 'string' ? /^([ps])(\d+)$/.exec(id) : null;
+    if (m) return { id: Number(m[2]), kind: KIND[m[1]] };
+    return { id, kind: Object.hasOwn(KIND, kind) ? KIND[kind] : null };
+  }
+  const thing = (id, kind) => {
+    if (kind === 'player') return match.players.get(id) ?? null;
+    if (kind === 'structure') return match.structures.get(id) ?? null;
+    if (kind === 'entity') return match.entities.get(id) ?? null;
+    return match.players.get(id) ?? match.entities.get(id) ?? match.structures.get(id) ?? null;
+  };
   const at = (e) => (e.pos ? { x: e.pos.x, z: e.pos.z } : { x: e.x, z: e.z });
 
   const roleOf = (p) => (p.ai ? 'ai' : roleFor({ isCommander: isCommander(p), isField: teams[p.team].fields.has(p.id), isBot: !!p.bot }));
@@ -46,7 +61,7 @@ export default function comms(match) {
 
   function info(team) {
     const a = teams[team].active;
-    return a && isActive(a, match.time) ? { k: a.k, x: a.x, z: a.z, id: a.id, by: a.by, name: a.name, role: a.role, since: a.since, until: a.until } : { k: null };
+    return a && isActive(a, match.time) ? { k: a.k, x: a.x, z: a.z, id: a.id, idk: a.idk, by: a.by, name: a.name, role: a.role, since: a.since, until: a.until } : { k: null };
   }
   const sendInfo = (team) => match.toTeam(team, { t: 'cmdinfo', ...info(team) });
   const teamState = (team) => ({ perm: teams[team].perm, fields: [...teams[team].fields] });
@@ -63,14 +78,16 @@ export default function comms(match) {
     if (!own) senderStamps.set(p.id, own = []);
     if (!rateAllow(own, now, COMMS.rate.perSender)) return refuse(p, R.rate);
     if (!rateAllow(T.stamps, now, COMMS.rate.perTeam)) return refuse(p, R.rate);
-    const shape = checkCommand(msg, MATCH.arenaRadius, (id, k) => {
-      const e = thing(id);
+    const ref = parseRef(msg.id, msg.kind);
+    const shape = checkCommand({ ...msg, id: ref.id }, MATCH.arenaRadius, (id, k) => {
+      const e = thing(id, ref.kind);
       if (!e || e.alive === false || (e.hp !== undefined && e.hp <= 0)) return null;
       if (k === 'follow') return e.role === 'soldier' && e.team === p.team ? at(e) : null;
       if (k === 'focus') return e.team !== p.team ? at(e) : null;
       return at(e);
     }, p.pos ? { x: p.pos.x, z: p.pos.z } : null);
     if (!shape.ok) return refuse(p, shape.why);
+    if (shape.cmd.id !== null) shape.cmd.idk = ref.kind ?? (match.players.has(shape.cmd.id) ? 'player' : match.entities.has(shape.cmd.id) ? 'entity' : 'structure');
     let scope = 'team', to = null;
     if (msg.to !== undefined && msg.to !== null) {
       to = match.players.get(msg.to);
@@ -89,7 +106,7 @@ export default function comms(match) {
     stats.byKind[shape.cmd.k] = (stats.byKind[shape.cmd.k] ?? 0) + 1;
     stats.byRole[role]++;
     if (scope === 'team') sendInfo(p.team);
-    else if (scope === 'direct') to.client?.send({ t: 'cmdinfo', k: rec.k, x: rec.x, z: rec.z, id: rec.id, by: rec.by, name: rec.name, role, since: rec.since, until: rec.until, to: to.id });
+    else if (scope === 'direct') to.client?.send({ t: 'cmdinfo', k: rec.k, x: rec.x, z: rec.z, id: rec.id, idk: rec.idk, by: rec.by, name: rec.name, role, since: rec.since, until: rec.until, to: to.id });
     for (const fn of listeners) fn(rec, scope, p);
     return { ...res, scope };
   }
