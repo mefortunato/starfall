@@ -40,6 +40,8 @@ client/
   src/main.js           Renderer, menu, solo/online start, routes messages to Game
   src/net.js            connectOnline() (WebSocket) / startSolo() (in-page Match)
   src/game.js           Game: scene, applies match messages, input, frame loop, interpolation
+  src/pairing-view.js   Race x profession pairing text and panel (N.8b): the menu picker panel and the in-match profession badge panel
+  src/action-effective.js  The action bar's cast / cooldown / range with the player's pairing applied (N.8b)
   src/fps.js            Soldier: local movement prediction, arsenal mirror, camera hand-off
   src/controls.js, camera-rig.js, keybinds.js, controls-data.js  Soldier input (mouse, keys, remappable bindings), chase camera, tunables
   src/combat-toggles.js  The two permanent combat buttons (Combat: Idle or the fighting target, Q; Chain, U): data and flip functions; buttons drawn by actionbar.js, keys in keybinds.js
@@ -60,6 +62,7 @@ client/
 tests/                  node --test unit tests for shared code
 tools/sim.mjs           Headless AI-vs-AI match
 tools/smoke.mjs         Headless-browser smoke test
+tools/pairing-table.mjs Generates the README pairing tables from synergies-data.js (--write; tests/pairing-ui.test.js checks it is current)
 ```
 
 ## A match
