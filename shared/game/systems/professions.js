@@ -211,6 +211,7 @@ export default function professions(match) {
     },
 
     onSpawn(p) { register(); clear(p); },
+    onLeave(p) { fx.delete(p); taunts.delete(p); },
     onKill(victim) { clear(victim); },
 
     playerStats(stats, p) {

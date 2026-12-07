@@ -46,12 +46,12 @@ async function waitForServer() {
 
 const failures = [];
 const only = opt('only', '');   // --only <scenario[,scenario]> runs just those scenarios
-async function scenario(browser, name, fn, pageOpts = { viewport: { width: 1280, height: 720 } }) {
+async function scenario(browser, name, fn, pageOpts = { viewport: { width: 1280, height: 720 } }, expected = null) { // expected: regexp of console errors the scenario causes on purpose
   if (only && !only.split(',').includes(name)) return;
   const page = await browser.newPage(pageOpts);
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+  page.on('console', (m) => { if (m.type() === 'error' && !expected?.test(m.text())) errors.push(`console: ${m.text()}`); });
   try {
     await fn(page);
   } catch (e) {
@@ -894,6 +894,32 @@ try {
     await page.keyboard.press('Space');
     await page.waitForTimeout(5000);
   });
+
+  // R0.5: the server goes away mid-match (restart): the client says so and returns to the menu, then rejoins when it is back.
+  await scenario(browser, 'online-reconnect', async (page) => {
+    const spare = port + 1; // its own server so the others keep theirs
+    const boot = () => spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(spare), FEEDBACK_DIR: feedbackDir }, stdio: 'ignore' });
+    const up = async () => { for (let i = 0; i < 60; i++) { try { if ((await fetch(`http://localhost:${spare}/healthz`)).ok) return; } catch { /* not up */ } await new Promise((r) => setTimeout(r, 250)); } throw new Error('spare server did not start'); };
+    let srv = boot();
+    try {
+      await up();
+      await page.goto(`http://localhost:${spare}/`);
+      await setPrefs(page, { role: 'soldier', team: 'auto' });
+      await page.goto(`http://localhost:${spare}/?online`);
+      await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+      await page.waitForTimeout(1000);
+      srv.kill('SIGKILL'); // abrupt: no goodbye message
+      await page.waitForFunction(() => !document.getElementById('menu').hidden, null, { timeout: 15000 });
+      const text = await page.textContent('#login-status');
+      if (!/lost|server/i.test(text)) throw new Error(`no lost-connection message on the menu: "${text}"`);
+      if (await page.evaluate(() => !!window.starfall.game)) throw new Error('the dead game is still running');
+      srv = boot();
+      await up();
+      await page.click('#play-online');
+      await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+      await page.waitForTimeout(1500);
+    } finally { srv.kill('SIGKILL'); }
+  }, { viewport: { width: 1280, height: 720 } }, /ERR_CONNECTION_REFUSED|WebSocket connection/);
 
   await browser.close();
 } catch (e) {

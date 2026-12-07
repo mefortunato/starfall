@@ -147,6 +147,7 @@ export default function services(match) {
     },
 
     onKill(victim) { exit(victim, 'dead'); },
+    onLeave(p) { open.delete(p); },
     onFinish() { for (const p of [...open]) exit(p, 'over'); },
 
     modifyPlayerDamage(dmg, victim) { return S.protect.invulnerable && open.has(victim) ? 0 : dmg; },

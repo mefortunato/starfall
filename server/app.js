@@ -113,7 +113,7 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
     match = createMatch();
     for (const c of conns) {
       c.client = match.addClient(c.send);
-      if (c.join) match.message(c.client, c.join);
+      try { if (c.join) match.message(c.client, c.join); } catch (e) { log.error('rejoin', e); } // never let one bad join take the process down
     }
   }
 

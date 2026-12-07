@@ -500,6 +500,12 @@ export default function pets(match) {
 
     onFinish() { for (const pet of [...byId.values()]) despawn(pet, 'over'); },
 
+    onLeave(p) {
+      const pet = byOwner.get(p);
+      if (pet) despawn(pet, 'left');
+      readyAt.delete(p);
+    },
+
     messages: {
       petcmd(p, msg) {
         const o = {};
