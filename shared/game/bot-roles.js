@@ -434,7 +434,7 @@ export function thinkTrip(bot) {
 
 /**
  * Recall Beacon (N.9): a bot carrying one uses it instead of the long walk home. Out of combat and farther than BOT_RECALL.use.far
- * from its stronghold, when called home to defend (recalled) or hurt below use.hp with no enemy near; a bot that may recall in
+ * from its stronghold, when called home to defend (recalled), on a trip home to the services, or hurt below use.hp with no enemy near; a bot that may recall in
  * combat (the exception pair) also does so below use.panicHp with threats around. Counts in bot.roleStats.recalls.
  */
 export function thinkRecall(bot) {
@@ -445,8 +445,8 @@ export function thinkRecall(bot) {
   const h = hpShare(p);
   const panic = combatException(p) && h < U.panicHp && bot.threats > 0;
   if (!panic) {
-    if (rc.inCombat(p) || bot.inFight() || bot.threats > 0) return;
-    if (!recalled(bot) && !(h < U.hp && !bot.enemiesNear(p.pos.x, p.pos.z, U.safe).length)) return;
+    if (rc.inCombat(p) || bot.threats > 0) return;
+    if (!recalled(bot) && bot.trip?.phase !== 'go' && !(h < U.hp && !bot.enemiesNear(p.pos.x, p.pos.z, U.safe).length)) return;
   }
   bot.recallAt = now;
   if (rc.use(p) === null) bot.roleStats.recalls = (bot.roleStats.recalls ?? 0) + 1;
