@@ -5,7 +5,7 @@
 // each team's average bot gear rating and the AI commanders' modules. Alien lines show, per team, aliens killed
 // (raiders among them), nests cleared, the team alien level and perk cards, the AI commander's hunting parties and
 // raid defences, personal perk levels and ranks by line, and the Tyrant's kill time; the actions line counts the
-// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost; the camps line counts Brood camp kills, camps cleared, loot dropped by tier and the damage the camp bosses reflected (N.5); the bot camps line counts camp hunts, mobs pulled, camps cleared by parties, camp kills by bots, reflect flees and bot deaths right after a reflected hit, and the kiting line disengages and ranged stalls (N.5b / N.2b); the stamina line counts sprints started, sprints that ran dry and clamped reports (N.7); the recall line counts Recall Beacons bought, used, arrived, cancelled and refused (N.9); the pace line gives the match length and soldier kills per minute (B.3).
+// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost; the camps line counts Brood camp kills, camps cleared, loot dropped by tier and the damage the camp bosses reflected (N.5); the bot camps line counts camp hunts, mobs pulled, camps cleared by parties, camp kills by bots, reflect flees and bot deaths right after a reflected hit, and the kiting line disengages and ranged stalls (N.5b / N.2b); the lure and nests lines count Lures (by site), lured kills, splash alerts, drops, quiet camp kills, camp assists, bot nest hunts, gated nest calls and nest loot (N.5c); the stamina line counts sprints started, sprints that ran dry and clamped reports (N.7); the recall line counts Recall Beacons bought, used, arrived, cancelled and refused (N.9); the pace line gives the match length and soldier kills per minute (B.3).
 // The roles lines (N.1d) show, per profession role, the bots, their kills / deaths / damage and the role's key actions
 // (taunts, heals, resurrects, buffs, bursts, pet summons and mode commands), and the bots' trips to the stronghold services.
 //
@@ -137,6 +137,15 @@ const botCampsLine = () => {
     + `| reflect: flees ${b.reflectFlees}, hits on bots ${campBots.reflectHits}, bot deaths within 8 s of one ${campBots.reflectDeaths}\n`
     + `  kiting: disengages ${b.kites} (${b.kiteCover} to cover) | ranged stalls broken ${b.stalls}, ranged stall seconds ${b.stallSeconds.toFixed(1)}`;
 };
+const lureLine = () => {
+  const L = m.lure?.stats;
+  if (!L) return '  lure: none';
+  const b = botStats(m), cs = m.aliens?.callStats ?? {}, cm = m.camps?.stats ?? {}, nr = m.nestRewards?.stats ?? {};
+  return `  lure (N.5c): ${L.lures} lures (bots ${L.botLures}; camp ${L.byKind.camp}, home ${L.byKind.home}, flank ${L.byKind.flank}) | lured kills ${L.kills} (bots ${L.botKills}) `
+    + `| alerts ${L.alerts}, drops ${L.drops}, bot refusals ${b.lureRefused} | quiet camp kills ${cm.quietKills ?? 0}, camp assists ${cm.assists ?? 0}, evaded hits ${cm.evaded ?? 0}\n`
+    + `  nests (N.5c): bot nest hunts ${b.nestHunts}, nests cleared by them ${b.nestsCleared}, solo camp parties ${b.soloParties} | calls ${cs.calls ?? 0}, joined ${cs.joined ?? 0}, nest entries ${cs.entered ?? 0} `
+    + `| nest kills ${JSON.stringify(nr.kills ?? {})}, nest crates ${nr.crates ?? 0}`;
+};
 const staminaLine = () => {
   const s = m.stamina?.stats;
   if (!s) return '  stamina: none';
@@ -225,6 +234,7 @@ console.log(engageLine());
 console.log(outpostLine());
 console.log(campsLine());
 console.log(botCampsLine());
+console.log(lureLine());
 console.log(servicesLine());
 const recallLine = () => {
   const s = m.recall?.stats;
