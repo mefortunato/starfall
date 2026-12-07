@@ -276,6 +276,7 @@ export class Match {
 
   removePlayer(p) {
     this.players.delete(p.id);
+    this.hook('onLeave', p); // systems drop whatever they keyed by this player
     if (this.teams[p.team].commander === p.id) {
       this.teams[p.team].commander = null;
       this.sendTeam(p.team);
