@@ -16,8 +16,11 @@ export const COMMANDS = {
 };
 export const COMMAND_KINDS = Object.keys(COMMANDS);
 
-/** Who gave a command. Higher wins a conflict. */
-export const PRIORITY = { commander: 3, field: 2, player: 1, bot: 0 };
+/**
+ * Who gave a command. Higher wins a conflict. `ai` is the AI commander's seat (N.10b): above bots, below every person, so
+ * a person on a team with an AI commander (solo play) can still command the bots.
+ */
+export const PRIORITY = { commander: 3, field: 2, player: 1, ai: 0.5, bot: 0 };
 
 export const PERMISSIONS = ['everyone', 'field', 'commander']; // who may command: all / field commanders (and the commander) / only the commander
 export const COMMS = {
@@ -36,6 +39,7 @@ export const COMMS = {
     kind: 'Unknown command.',
     place: 'That place is outside the arena.',
     target: 'That target is not valid.',
+    to: 'Give that to a teammate soldier.',
     over: 'The match is over.',
     fcmd: 'Only the commander can do that.',
     fcmdTarget: 'Pick a teammate.',
@@ -47,7 +51,7 @@ export const COMMS = {
 /** Obedience of an AI soldier to a command (a chance 0..1). Multipliers apply for each condition that holds. */
 export const OBEDIENCE = {
   base: 0.85,
-  byPriority: { commander: 0.1, field: 0.05, player: 0, bot: -0.2 }, // added to base
+  byPriority: { commander: 0.1, field: 0.05, player: 0, ai: 0.1, bot: -0.2 }, // added to base
   hurtBelow: 0.3, hurtMul: 0.5,   // hp fraction under this
   midFightMul: 0.7,               // engaged or recently hurt
   campLockedMul: 0.5,             // committed to a camp or nest party

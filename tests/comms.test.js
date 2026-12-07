@@ -176,19 +176,39 @@ test('the AI commander appoints its best bot as a field commander and keeps the 
   assert.equal(m.comms.fieldsOf(1).length, 1);
 });
 
-test('a small deterministic script: bots and the commander issue commands, counted in stats', () => {
+test('a small deterministic script: bots call, the AI commander and a field commander use the team slot (N.10b scopes)', () => {
   const m = new Match({ seed: 11, soldiers: 4 });
   run(m, MATCH.firstSpawnTime + 1);
-  const bots = [...m.players.values()].filter((p) => p.team === 0 && p.bot && p.alive);
+  const fields = new Set(m.comms.fieldsOf(0));
+  const bots = [...m.players.values()].filter((p) => p.team === 0 && p.bot && p.alive && !fields.has(p.id));
   assert.ok(bots.length >= 3);
   const [a, b, c] = bots;
-  assert.equal(m.comms.issue(a, { k: 'rally', x: 10, z: 10 }).action, 'set');
-  assert.equal(m.comms.issue(b, { k: 'need' }).ok, false, 'bot vs bot inside the lock');
+  const before = { ...m.comms.stats, byRole: { ...m.comms.stats.byRole } };
+  assert.equal(m.comms.issue(a, { k: 'rally', x: 10, z: 10 }).scope, 'call', 'a plain bot calls, it never takes the team slot');
+  assert.equal(m.comms.callOf(a.id).k, 'rally');
+  assert.equal(m.comms.issue(b, { k: 'need' }).scope, 'call', 'calls never conflict');
   const seat = m.teams[0].ai.seat;
-  assert.equal(m.comms.issue(seat, { k: 'attack', x: 200, z: 0 }).action, 'replace', 'the AI commander outranks a bot');
-  assert.equal(m.comms.issue(c, { k: 'hold' }).ok, false, 'a bot cannot override the commander');
+  m.comms.issue(seat, { k: 'attack', x: 200, z: 0 });
+  assert.equal(m.comms.activeOf(0).k, 'attack');
+  assert.equal(m.comms.activeOf(0).role, 'ai');
+  assert.equal(m.comms.issue(c, { k: 'hold' }).scope, 'call');
+  assert.equal(m.comms.activeOf(0).k, 'attack', 'a bot call leaves the AI commander\'s command in place');
   const s = m.comms.stats;
-  assert.deepEqual([s.issued, s.replaced, s.ignored], [2, 1, 2]);
-  assert.equal(s.byRole.bot, 1);
-  assert.equal(s.byRole.commander, 1);
+  assert.equal(s.calls - before.calls, 3);
+  assert.equal(s.byRole.bot - before.byRole.bot, 3);
+  assert.ok(s.byRole.ai > before.byRole.ai);
+});
+
+test('direct commands (to): own slot per receiver, team slot untouched, bots cannot send them', () => {
+  const { m, A, B, C, D } = setup();
+  assert.equal(m.comms.issue(A.p, { k: 'rally', x: 5, z: 5 }).scope, 'team');
+  B.got.length = 0;
+  const r = m.comms.issue(A.p, { k: 'clearcamp', x: 20, z: 20, to: B.p.id });
+  assert.equal(r.scope, 'direct');
+  assert.equal(m.comms.directOf(B.p.id).k, 'clearcamp');
+  assert.equal(m.comms.activeOf(0).k, 'rally');
+  assert.equal(last(B.got, 'cmdinfo').to, B.p.id);
+  assert.equal(m.comms.issue(C.p, { k: 'hold', to: B.p.id }).ok, false, 'a player cannot override the commander\'s direct command');
+  assert.equal(m.comms.issue(A.p, { k: 'hold', to: D.p.id }).ok, false, 'not an enemy');
+  assert.equal(m.comms.issue(A.p, { k: 'hold', to: A.p.id }).ok, false, 'not a commander');
 });
