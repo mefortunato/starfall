@@ -110,3 +110,26 @@ export const BOT_COMPOSITION = {
   petAfter: 2,
   petStyles: { rifleman: 'beastcaller', breacher: 'beastcaller', marksman: 'dronewright', sapper: 'dronewright' },
 };
+
+/**
+ * Race by profession (N.8c, DESIGN §17.8; bot-roles.js pickBotRace): a bot picks its profession first, then a race that
+ * suits it. With one seeded roll in [0, 1): below `core` a natural-fit race (synergies-data.js tier 'core'), then up to
+ * `core + niche` a specialist race, then up to `core + niche + terran` Terran, the rest any race (mismatches included,
+ * so they still turn up now and then). A profession without a core race gives that share to its specialists. The lists
+ * name the races; tests/bot-roles.test.js checks them against the synergy table (core = the core pairs, niche = niche
+ * pairs that are not flagged `mismatch`).
+ */
+export const BOT_RACE = {
+  core: 0.6,
+  niche: 0.25,
+  terran: 0.1,
+  byProf: {
+    aegis: { core: ['graven'], niche: ['lumen'] },
+    lifewright: { core: ['lumen'], niche: ['kestrel', 'graven'] },
+    herald: { core: [], niche: ['lumen', 'kestrel', 'graven'] },
+    ravager: { core: ['kestrel'], niche: ['graven', 'lumen'] },
+    deadeye: { core: ['kestrel'], niche: ['lumen'] },
+    beastcaller: { core: ['lumen'], niche: ['graven', 'kestrel'] },
+    dronewright: { core: ['lumen'], niche: ['kestrel'] },
+  },
+};

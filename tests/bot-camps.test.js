@@ -26,7 +26,7 @@ function arena({ seed = 7, n = 2 } = {}) {
   for (const q of all) if (!bots.includes(q)) { q.alive = false; q.respawnAt = 1e9; }
   for (const q of bots) {
     if (!q.alive) m.spawn(q);
-    q.prof = null; m.refreshStats(q);
+    q.prof = null; q.race = 'terran'; m.refreshStats(q); // a plain body: the test is about the party's decisions
     q.arsenal = makeArsenal({ primary: 'carbine' }, m.statsOf(q));
     for (const w of q.arsenal.items) q.arsenal.ammo[w] = WEAPONS[w].count ?? WEAPONS[w].mag ?? Infinity;
     q.arsenal.cur = 'carbine';

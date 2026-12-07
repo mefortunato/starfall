@@ -26,7 +26,8 @@ import { STYLE_COMBAT, BOT_MELEE } from './bots-data.js';
 import { isMelee } from './melee-data.js';
 import { equipPlan } from './bot-gear.js';
 import { combatException } from './recall.js';
-import { ROLE_AI as R, BOT_SERVICES as SV, BOT_COMPOSITION as BC, BOT_RECALL } from './bots-roles-data.js';
+import { ROLE_AI as R, BOT_SERVICES as SV, BOT_COMPOSITION as BC, BOT_RECALL, BOT_RACE } from './bots-roles-data.js';
+import { RACE_IDS } from '../races.js';
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const hpShare = (o) => (o && o.maxHp > 0 ? o.hp / o.maxHp : 1);
@@ -53,6 +54,23 @@ export function pickRoleProfession(style, counts, id, { pets = false } = {}) {
   const petCount = Object.entries(counts).reduce((s, [k, v]) => s + (PROFESSIONS[k]?.pet ? v : 0), 0);
   if (pets && petProf && n >= BC.petAfter && petCount < BC.pets) return petProf;
   return pickBotProfession(style, counts, id);
+}
+
+/**
+ * The race a new bot takes for its profession (match.js addBot, N.8c): roll in [0, 1) from the match's seeded generator.
+ * A natural fit (BOT_RACE.core share), else a specialist race, else Terran, else any race. Deterministic for a roll.
+ */
+export function pickBotRace(prof, roll, T = BOT_RACE) {
+  const by = T.byProf[prof] ?? { core: [], niche: [] };
+  const r = Math.min(Math.max(roll, 0), 0.999999);
+  const pick = (list, from, width) => list[Math.min(list.length - 1, Math.floor(((r - from) / width) * list.length))];
+  const core = by.core.length ? T.core : 0;
+  const niche = by.niche.length ? T.niche + (by.core.length ? 0 : T.core) : 0;
+  if (r < core) return pick(by.core, 0, core);
+  if (r < core + niche) return pick(by.niche, core, niche);
+  const terran = core + niche + T.terran;
+  if (r < terran) return 'terran';
+  return terran < 1 ? pick(RACE_IDS, terran, 1 - terran) : 'terran';
 }
 
 // ================================================================ the view a decision looks at

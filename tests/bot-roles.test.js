@@ -290,3 +290,54 @@ test('roles are deterministic and every role acts in a short AI-only match', () 
   const present = new Set([...a.players.values()].map((q) => roleOf(q)));
   for (const r of present) assert.ok(roles.has(r), `role ${r} used its actions: ${JSON.stringify(used)}`);
 });
+
+// ---------------------------------------------------------------- race by profession (N.8c)
+
+test('bot race table matches the synergy table: core lists are the core pairs, niche lists niche pairs without a mismatch flag', async () => {
+  const { BOT_RACE } = await import('../shared/game/bots-roles-data.js');
+  const { SYNERGIES } = await import('../shared/game/synergies-data.js');
+  const { PROFESSION_IDS } = await import('../shared/game/professions-data.js');
+  assert.deepEqual(Object.keys(BOT_RACE.byProf).sort(), [...PROFESSION_IDS].sort());
+  assert.ok(BOT_RACE.core + BOT_RACE.niche + BOT_RACE.terran <= 1);
+  for (const prof of PROFESSION_IDS) {
+    const core = Object.keys(SYNERGIES).filter((k) => k.endsWith(`.${prof}`) && SYNERGIES[k].tier === 'core').map((k) => k.split('.')[0]);
+    assert.deepEqual([...BOT_RACE.byProf[prof].core].sort(), core.sort(), prof);
+    for (const r of BOT_RACE.byProf[prof].niche) {
+      const e = SYNERGIES[`${r}.${prof}`];
+      assert.equal(e.tier, 'niche', `${r}.${prof}`);
+      assert.ok(!e.mismatch, `${r}.${prof} is a mismatch: bots do not pick it on purpose`);
+    }
+  }
+});
+
+test('pickBotRace: about 60% natural fit, 25% specialist, the rest Terran or any race; deterministic', async () => {
+  const { pickBotRace } = await import('../shared/game/bot-roles.js');
+  const { SYNERGIES } = await import('../shared/game/synergies-data.js');
+  const { PROFESSION_IDS } = await import('../shared/game/professions-data.js');
+  const N = 1000;
+  for (const prof of PROFESSION_IDS) {
+    const tiers = { core: 0, niche: 0, neutral: 0 };
+    for (let i = 0; i < N; i++) tiers[SYNERGIES[`${pickBotRace(prof, (i + 0.5) / N)}.${prof}`].tier]++;
+    if (prof === 'herald') assert.ok(tiers.core === 0 && tiers.niche / N > 0.8, `${prof} ${JSON.stringify(tiers)}`);
+    else {
+      assert.ok(Math.abs(tiers.core / N - 0.6) < 0.03, `${prof} core ${JSON.stringify(tiers)}`);
+      assert.ok(tiers.niche / N > 0.2 && tiers.niche / N < 0.32, `${prof} niche ${JSON.stringify(tiers)}`);
+      assert.ok(tiers.neutral / N > 0.08, `${prof} terran ${JSON.stringify(tiers)}`);
+    }
+    assert.equal(pickBotRace(prof, 0.42), pickBotRace(prof, 0.42));
+  }
+  assert.equal(pickBotRace('aegis', 0), 'graven');
+  assert.equal(pickBotRace('aegis', 0.999999), 'kestrel', 'the last sliver is any race, mismatches included');
+});
+
+test('addBot: bots pick their race by profession, the same for the same seed', () => {
+  const races = (seed) => {
+    const m = new Match({ seed, soldiers: 6, systems: SYSTEMS });
+    return [...m.players.values()].filter((p) => p.bot).map((p) => `${p.race}.${p.prof}`);
+  };
+  const a = races(21);
+  assert.deepEqual(a, races(21));
+  const all = [21, 22, 23, 24, 25].flatMap(races);
+  const core = all.filter((k) => ['graven.aegis', 'lumen.lifewright', 'lumen.beastcaller', 'lumen.dronewright', 'kestrel.ravager', 'kestrel.deadeye'].includes(k)).length;
+  assert.ok(core / all.length > 0.35, `natural fits ${core} of ${all.length}: ${all.join(' ')}`);
+});

@@ -27,7 +27,7 @@ const frozen = () => ({ target: null, wish: { x: 0, z: 0 }, sprint: false, jump:
 /** A match with the action stack + pets (+ `extra`), a person on team 0 with `profession`, every other soldier frozen. */
 function setup({ profession = 'beastcaller', extra = [], seed = 9, soldiers = 3, systems } = {}) {
   const m = new Match({ seed, soldiers, systems: systems ?? [abilities, actions, professions, ...extra, pets] });
-  for (const q of m.players.values()) if (q.bot && PET_PROFS.has(q.prof)) q.prof = 'ravager'; // only the tester has a pet here
+  for (const q of m.players.values()) { if (q.bot && PET_PROFS.has(q.prof)) q.prof = 'ravager'; if (q.bot) q.race = 'terran'; } // only the tester has a pet here; plain Terran bodies (no regen)
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier', profession });
