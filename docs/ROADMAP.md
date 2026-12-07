@@ -5,10 +5,26 @@
 The coordinating session rewrites this note at the end of every phase, so a new session can continue from it alone.
 Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 
-> **Last updated 2026-12-06 (evening), after V.2e, V.4 and V.5 merged. Nothing is in flight; usage hit ~73% five-hour,
-> a `send_later` resume is set for 18:45 UTC (after the 18:40 reset).**
-> A fresh coordinator can start from `docs/COORDINATOR_PROMPT.md` (the paste-in prompt) and this note.
+> **Last updated 2026-12-07 (early), after M.2 (a-f), H.1, U.1, C.2, N.8a/b, N.9, F.1 and N.5c merged. Nothing is in flight;
+> five-hour usage hit ~93% (an Opus agent ran long), so no agents until the reset at 04:40 UTC; a `send_later` resume is set
+> for 04:45 UTC.** A fresh coordinator can start from `docs/COORDINATOR_PROMPT.md` and this note.
 >
+> **Next, in order (this replaces the older list below where it differs; 706 tests, 12 smoke scenarios):**
+> 1. **N.8c** (Opus): bot race picking by profession, win-rate-per-pair sim table, balance pass on `synergies-data.js` (then
+>    `node tools/pairing-table.mjs --write` to refresh the README table or `tests/pairing-ui.test.js` fails), bot recall tuning
+>    (18 bought for 3 used), check melee vs an Aegis foe (see the follow-up), move the Lumen Herald recall flag into the table.
+> 2. **N.10** team communication, commands, field commanders, focus marks (DESIGN 17.10; owner answered: default permission
+>    everyone, Kestrel Deadeye auto-focus, command audio cues later).
+> 3. **N.5d Team Locker** (DESIGN 17.12; short design check against the inventory rules first), then the N.5c-f tuning
+>    follow-ups after human play (camp without Lure too easy; flank nests do not get easier mid game).
+> 4. M.2g only if the owner says the new gait is still not good; Kestrel legs: owner chose to keep the model and change the lore (done).
+> 5. UI polish and onboarding (R0.4), audio (synthesized WebAudio; command cues later), QA and re-score, then the Release 0
+>    gate list. Owner: no release timing pressure.
+> 6. **N.6** (design proposal in DESIGN 17.7, waiting for the owner's answers) and **Phase 3** need the owner's go-ahead.
+> Open owner questions: should pets follow only the fighting target (C.2 kept an aim fallback)? N.6 questions in 17.7.
+> Owner is going to look at the movement (M.2) after the merge.
+>
+> **(Older note below, kept for reference.)**
 > **State of `claude/roadmap-orchestrator`** (all merged, `npm run check` 580 tests, smoke passes, pushed):
 > Phases 0, 1, 2, C; Track V.1-V.2 plus visual steps 1, 2a-2e, V.3 (green Vey), V.4 (characters), V.5 (combat VFX); Phase N except N.6: professions
 > N.1a-e (data, system, picker, pets, client pets, bot role AI), melee/ranged N.2a, bot kiting N.2b, auto-attack N.3,
