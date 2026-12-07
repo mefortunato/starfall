@@ -279,3 +279,17 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
   .prof-role { align-self: start; }
   .prof-cards { grid-template-columns: 1fr; }
 }
+
+/* ---------------------------------------------------------------- race x profession pairing panel (N.8b) */
+#pairing, .prof-pair { text-align: left; min-width: 0; padding: 7px 10px; border: 1px solid #38f2ff44; border-left: 3px solid var(--pc, #38f2ff); background: #0d0820; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+#pairing { margin: 0 0 12px; }
+#pairing[hidden], .prof-pair[hidden] { display: none; }
+#pairing[data-tier="core"], .prof-pair[data-tier="core"] { --pc: #5dffc8; }
+#pairing[data-tier="niche"], .prof-pair[data-tier="niche"] { --pc: #ffe08a; }
+#pairing[data-tier="neutral"], .prof-pair[data-tier="neutral"] { --pc: #8fb4ff; }
+.pair-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.pair-label { font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: #ffb9e9; }
+.pair-head b { font-size: 14px; color: var(--pc); }
+.pair-badge { font-style: normal; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; padding: 1px 6px; border: 1px solid var(--pc); color: var(--pc); }
+.pair-text { margin: 3px 0 0; color: #d8f6ffcc; }
+.pair-warn { margin: 5px 0 0; padding: 3px 6px; color: #ffb4a8; background: #ff6a5a1f; border-left: 3px solid #ff6a5a; }

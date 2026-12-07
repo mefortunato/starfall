@@ -10,6 +10,7 @@ const PREVIEW_COLOR = '#38f2ff';
 
 export function createRacePicker(container, canvas, initial) {
   let race = getRace(initial).id;
+  const onChange = [];
 
   // ---------------------------------------------------------------- DOM
   const cards = document.createElement('div');
@@ -127,6 +128,7 @@ export function createRacePicker(container, canvas, initial) {
     race = id;
     for (const [rid, b] of buttons) b.classList.toggle('on', rid === id);
     renderDetails();
+    for (const f of onChange) f(id);
     if (character) { scene.remove(character.group); character.dispose(); }
     character = new Character(id, PREVIEW_COLOR, null);
     character.group.rotation.y = 0;
@@ -162,6 +164,7 @@ export function createRacePicker(container, canvas, initial) {
 
   return {
     get race() { return race; },
+    onChange: (f) => onChange.push(f),
     get preview() { return preview; },
     dispose() {
       running = false;
