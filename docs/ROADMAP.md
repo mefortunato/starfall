@@ -15,7 +15,7 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >    left-hand key. `` ` `` is the soldier's only scoreboard key (Tab is targeting for soldiers), so options are: scoreboard
 >    to Shift+Tab for soldiers and menu on `` ` `` (recommended), or menu on CapsLock/Alt. Touches `game.js`, `keybinds.js`,
 >    `tests/default-loadout.test.js` (allow-list), `tests/command-ui.test.js`, README, smoke `commands*` (they press `Semicolon`).
-> 2. ~~**N.10d focus marks:**~~ **done (816 tests-ish, smoke 24 scenarios); command bar in the commander build row still open.** Original:  server state, client chevron following the enemy, bot target weight, Kestrel Deadeye auto-focus flag
+> 2. ~~**N.10d focus marks:**~~ **done (811 tests, 24 smoke scenarios); command bar in the commander build row still open.** Original:  server state, client chevron following the enemy, bot target weight, Kestrel Deadeye auto-focus flag
 >    in the synergy table (same style as `tricks.recallInCombat`, with a one-carrier test), `playCue('command'/'ping')` and the
 >    `starfall:commandHeard` event for command audio cues. Then a command bar in the commander build row.
 > 3. **Release 0 gates left:** R0.1 (M.2 race models and movement; M.2abc merged, owner re-looks after M.2ef) and R0.5 QA and
