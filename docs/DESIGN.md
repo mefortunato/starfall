@@ -715,7 +715,7 @@ Display: fighting target red ring plus an "Engaged" chip; aim target white brack
 
 **As built (C.2).** The match keeps both slots (`shared/game/combat.js`): the aim (`target` message, `targetOf`) and the fighting target (`engage` / `disengage` / `engagedOf`, mirrored on `p.engaged`). The `combat { on, id?, chain? }` message engages, switches or leaves; the old `attack` message is an alias for one release. A fighting target is valid while it is alive, in the match, a soldier (not a commander) or entity or structure, within select range (x1.15 once engaged), not cloaked beyond reveal range, and hostile, or a friendly soldier or structure while you hold the Nano Mender (mending is fighting for a friend). It is checked every tick; chain combat then engages the nearest hostile in weapon range and sight (`AUTO_ATTACK.priority`), else combat ends. `inCombat(p)` = engaged, or hurt within `ENGAGE.hurtWindow` (5 s), sent as `snap.me[6]`; the face assist and N.9 read these. Actions take the target the client sends (its aim), else the aim the match knows, else the fighting target, the first that fits; the match re-checks range and line of sight. Pets assist the owner's fighting target, else the owner's aim; "attack my target" uses the aim, else the fight. A cast holds the auto-attack but keeps the fight. Bots engage their own pick each decision with chain on (the next pick replaces a chained target), and the AI-only sim prints engages, switches and chains.
 
-### 17.11 Lure: a single-mob pulling tool for camps (owner note 2026-12-06; plan, not built)
+### 17.11 Lure: a single-mob pulling tool for camps (owner note 2026-12-06; built in N.5c, as-built note at the end)
 
 Problem: early on, a lone soldier cannot clear a Brood camp because walking in to aggro one mob wakes the ring (aggro radii
 are 18-30 m against a 7.5 m ring). Camps are meant to be one player's job while the team does other things, so the pull must
@@ -755,7 +755,46 @@ ring" step but not the fight.** The camp stays hard through its reflect boss, th
   `tests/camp-lure.test.js` (only camp mobs, no effect on the other team or boss, cooldown, neighbours stay asleep, the boss
   is not provoked by a far fight, caster death resets the mob) and the sim numbers above. Opus (bots).
 
-### 17.12 Nests and camps as one-soldier jobs; Team Locker (owner decisions 2026-12-06; plan, not built)
+**As built (N.5c).** `basic.lure` (a `basic` action every soldier has from the start, on the bar's free F/V/B slots for a
+never-touched layout) acts on the aim target through the C.2 engine (range 45 m to the edge and line of sight there, a 10 s
+cooldown and the global cooldown). Rules in `shared/game/systems/lure.js` (`match.lure.check/pull`), numbers in
+`camps-data.js` `CAMPS.lure` (hold 9 s, busy 25 m, drop 72 m from the mob's slot, provoke radius 22 m, splash alert 6 m /
+25%, seeded). The forced target lives in `alien-brain.js` (`alien.lure`). A lured mob counts as the camp's fight only within
+22 m of the boss (by the caster's position) and its death far from the boss is a quiet kill (no fight time, no half-ring
+wake). Refusals carry a reason (`LURE_TEXT`): not a creature, bosses, a Broodmother, the centre lair, wild Vey, already lured,
+walking home, busy. Two camp rules came with it so that the Lure is the difference and not a convenience: **assist** (a ring
+mob hit while not lured and still at the ring, within 18 m of the centre, calls its ring mates within 16 m after 0.6 s and
+provokes the Warden; a one-shot kill calls no one) and **evade** (a camp creature walking home after its leash takes no
+damage). The Warden was eased for one soldier: 1100 hp (was 1500) and 4.8 m/s (was 5.4), so a starter can kite it.
+Bots: `bot-camps.js` finds a stand that sees the mob from beyond its own aggro (`seeingSpot`), holds fire on the idle mob and
+lures it (`campLure`, `campHold`), fights it at `fightSpot` 52 m out, kites the Warden round the camp (`bossFight`), and the
+AI commander sends ONE bot at threat 1-2 (`BOT_CAMPS.party.soloThreat`; `BOT_HUNT.party.home` is 1). Client: the tether
+(`ACTION_FX['basic.lure']`, kind `tether`), a "Lured" line on the target's plate and frame for the hold, toasts when a
+neighbour noticed or a lured mob went home (client `systems/camps.js`, the `lure` message).
+
+Measured (`node tools/solo-clear.mjs --runs 20`, seeds 1-20, one bot soldier at skill 0.6, 8 minutes, a run counts when the
+site is cleared before the first death; early = threat 1, starter carbine and pistol; mid = threat 3, Tier 2-3 rifleman items
+and personal level 5):
+
+| Site (20 seeded runs) | Phase | With Lure | Without Lure | Target |
+|---|---|---|---|---|
+| Camp (threat 1, 4 mobs + Warden) | early | 70% | 70% | >= 70% with, < 30% without |
+| Camp (threat 3) | mid | 70% | 50% | - |
+| Home nest | early | 70% | 90% | >= 60% |
+| Home nest | mid | 60% | 60% | - |
+| Flank nest | early | 45% | 50% | 10-25% |
+| Flank nest | mid | 35% | 5% | >= 60% |
+
+Read it as: the Lure makes a camp and a home nest one-soldier jobs (those targets met), and it is what makes a mid-game
+flank nest possible (35% against 5% without). Not met: (1) a camp without the Lure still clears 70% at threat 1, because the
+bots' pre-Lure pull already shoots one ring mob from 60 m and Tier-1 ring mobs (skitter 45 hp) die before they arrive; making
+ring mobs more dangerous to separate the two also cut the Lure rate (tried: ring hp x1.8 / dmg x1.4 gave 35% / 30%), so this
+is left to a balance pass with human play. (2) Flank nests do not get easier from early to mid: the mid loadout (Tier 2-3
+items, personal level 5) adds little against Vey (items mostly raise player-versus-player stats) while the pack grows with
+threat, so the 10-25% / >= 60% split needs a gear-versus-Vey stat or a phase-aware flank scale. Home nests without the Lure
+clear easily because one starter can out-shoot a threat-1 home pack (3 skitters) even when it all comes.
+
+### 17.12 Nests and camps as one-soldier jobs; Team Locker (owner decisions 2026-12-06; nests and rewards built in N.5c, Team Locker is N.5d)
 
 **Division of labour.** Nests give **alien XP** (boosted; the commander spends it on perk cards); camps give **gear and items**
 and **no alien XP**; the **centre lair is a team activity**. Each of the others can be a one-soldier role, so the team assigns
@@ -788,6 +827,17 @@ an ordinary item of that soldier (lost on death as normal inventory rules say). 
 rule (oldest unreserved item expires). Server-authoritative; messages `lockerput`, `lockertake`, `lockerstate` (registered in the
 ARCHITECTURE table); a short design check against the current inventory and Vault rules (`inventory-data.js`) comes first.
 Bots: the AI commander assigns reservations by role; bots with the camp role send gear they cannot use to the locker.
+
+**As built (N.5c), nests.** `nests.js` `NESTS`: home and flank pack aggro is short like a camp ring (skitter 22, spitter
+28, carapace 18 m; the lair keeps its type aggro). `call` per kind: a hit or lured walking member queues one call; after 1.2 s
+the idle members within 12 m of the caller's position then join and keep the attacker for 2.5 s (`systems/aliens.js` callHelp,
+runCalls); a soldier within the nest radius + 8 m wakes the whole pack, and a hit Broodmother wakes the pack within 55 m (at
+most every 2 s); Skitter brood spawning is unchanged; the lair keeps the old alarm. `NESTS.scale.flank`
+makes flank Vey hit harder (damage x1.2). Rewards: the `alienXp` reduce hook (perks.js) gives camps 0 and nests x`NESTS.axpMul` (home 1.6,
+flank 2.4, lair 1.15; `systems/nest-rewards.js`); the generic kill drop never applied to nests, so token per-kind tables were
+added (`NESTS.loot`: home members 4% Tier 1-2, home Broodmother 50% Tier 1-2; flank members 5% Tier 2-3, flank Broodmother
+80% Tier 2-3, more Tier 3 from threat 4). Bots hunting a home or flank nest pull it one member at a time like a camp
+(`thinkNestLure`); the centre lair is never a solo party.
 
 **Orders (N.10 link).** "Clear camp" and "clear nest" are commands in the N.10 set; the AI commander uses them to assign its
 one camp soldier and one nest soldier.
