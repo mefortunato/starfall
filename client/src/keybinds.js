@@ -8,6 +8,7 @@
 
 import { SLOT_NAMES } from './controls-data.js';
 import { CHAIN_OPTION } from './systems/auto-attack.js';
+import { MENU_KEY } from './command-ui-data.js';
 import { PRIMARIES } from '../../shared/game/data.js';
 
 const pair = (a, b = null) => [a, b];
@@ -47,6 +48,8 @@ export const COMMANDS = [
   { id: 'combatLog', label: 'Combat log', group: 'Windows', def: pair('KeyL') },
   { id: 'keybinds', label: 'Key bindings', group: 'Windows', def: pair('F10') },
   // U.1: the minimap options also have small buttons on the map. Free letter / punctuation keys, never numpad or function keys.
+  // N.10c: hold to open the team command menu (every letter is taken); with it held a minimap click pings a command there.
+  { id: 'commandMenu', label: 'Team command menu (hold; digits pick; click the minimap to ping)', group: 'Combat', def: pair(MENU_KEY) },
   { id: 'minimapTurn', label: 'Minimap: fixed or turns with you', group: 'Minimap', def: pair('KeyM') },
   { id: 'minimapZoom', label: 'Minimap: next zoom level', group: 'Minimap', def: pair('KeyO') },
   ...SLOT_NAMES.map((n) => ({

@@ -474,7 +474,8 @@ export class Targeting {
       pl.el.hidden = false;
       pl.el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(-50%, -100%)`;
       pl.el.className = `tg-plate${sel ? ' sel' : ''}${d.hostile ? ' hostile' : ''}`;
-      if (pl.name.textContent !== d.name) pl.name.textContent = d.name;
+      const label = g.commsUi?.badge(w.e.id) ? `◆ ${d.name}` : d.name; // ◆ = a field commander
+      if (pl.name.textContent !== label) pl.name.textContent = label;
       const frac = d.hp === null ? 1 : Math.min(1, d.hp / Math.max(1, d.max));
       pl.fill.style.width = `${frac * 100}%`;
       pl.fill.style.background = d.hostile && d.kind !== 'structure' ? threatColor(d.max, this.myMax()).color : FRIENDLY_COLOR;

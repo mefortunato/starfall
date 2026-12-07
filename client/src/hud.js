@@ -97,6 +97,7 @@ export class Hud {
   chat(from, text, cls, team) {
     const log = $('chat-log');
     const e = el('div', cls);
+    if (from?.kind) e.dataset.kind = from.kind; // callout / order / ack: the chat filter hides by it (systems/comms.js)
     if (from) {
       const n = el('b', null, `${team ? '[team] ' : ''}${from.name}: `);
       n.style.color = from.color;
@@ -228,7 +229,7 @@ export class Hud {
     const g = this.g;
     const o = g.teamInfo[g.team]?.order;
     const m = $('order-marker');
-    if (!o || g.mode === 'over') { m.hidden = true; return; }
+    if (!o || g.mode === 'over' || g.commsUi?.hasMarker()) { m.hidden = true; return; }
     const p = g.project(o.x, g.terrain.heightAt(o.x, o.z) + 4, o.z);
     if (!p) { m.hidden = true; return; }
     m.hidden = false;
@@ -635,10 +636,12 @@ export class Hud {
 
   onMinimap(e) {
     const g = this.g;
-    if (g.mode !== 'commander') return;
+    if (g.mode !== 'commander' && !g.commsUi) return;
     const r = this.minimap.getBoundingClientRect();
     const N = this.minimap.width;
     const [x, z] = this.unmap((e.clientX - r.left) / r.width * N, (e.clientY - r.top) / r.height * N, N);
+    if (g.commsUi?.onMinimap(e, [x, z])) return; // the command key held: ping a team command there
+    if (g.mode !== 'commander') return;
     if (e.button === 2) g.net.send({ t: 'order', kind: 'move', x, z });
     else g.commanderCtl.focus(x, z);
   }
@@ -660,7 +663,7 @@ export class Hud {
       table.append(head);
       for (const r of rows.filter((x) => x.team === t.id).sort((a, b) => (b.kills - a.kills) || (b.damage - a.damage))) {
         const tr = el('tr', r.id === g.myId ? 'me' : '');
-        const name = el('td', null, `${r.name}${PROFESSIONS[r.prof] ? ` (${PROFESSIONS[r.prof].name})` : ''}${r.role === 'commander' ? ' ★ cmdr' : ''}${r.bot ? ' · bot' : ''}`);
+        const name = el('td', null, `${r.name}${PROFESSIONS[r.prof] ? ` (${PROFESSIONS[r.prof].name})` : ''}${r.role === 'commander' ? ' ★ cmdr' : ''}${g.commsUi?.isField(r.id) ? ' ◆ field cmdr' : ''}${r.bot ? ' · bot' : ''}`);
         tr.append(name, el('td', null, r.kills ?? 0), el('td', null, r.deaths ?? 0), el('td', null, r.assists ?? 0), el('td', null, Math.round(r.damage ?? 0)));
         table.append(tr);
       }
