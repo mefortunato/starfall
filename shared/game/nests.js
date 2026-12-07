@@ -44,10 +44,10 @@ export const NESTS = {
   },
   // Call for help, gated: a hit (or lured) pack member calls only the idle members within `radius` m of the fight (the
   // hit member's position `delay` s later). A soldier within the nest radius + `enter` m wakes the whole pack and the
-  // Broodmother (its aggro); damage to the Broodmother wakes the pack within `coreRadius` (as before the change).
+  // Broodmother (its aggro); damage to the Broodmother wakes the pack within `coreRadius` (as before the change), at most every `every` s. A called member keeps its target `hold` s (its own aggro is short).
   call: {
-    home: { radius: 12, delay: 1.2, enter: 8, coreRadius: 55, every: 2 },
-    flank: { radius: 12, delay: 1.2, enter: 8, coreRadius: 55, every: 2 },
+    home: { radius: 12, delay: 1.2, enter: 8, coreRadius: 55, every: 2, hold: 6 },
+    flank: { radius: 12, delay: 1.2, enter: 8, coreRadius: 55, every: 2, hold: 6 },
   },
   // Pack toughness per kind (N.5c): hp and damage multipliers on top of the threat scale for pack members (the Broodmother
   // too). Flank Vey are veterans: hard for starter gear early, fine for a Tier 2-3 loadout by mid game (DESIGN §17.12).

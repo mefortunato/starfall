@@ -138,7 +138,7 @@ export default function aliens(match) {
     for (const m of n.members) {
       if (m === a || m.def.speed <= 0 || m.ai.state === 'return' || (m.ai.tp || m.ai.ts)) continue;
       if ((m.pos.x - a.pos.x) ** 2 + (m.pos.z - a.pos.z) ** 2 > R) continue;
-      if (attacker.role === 'soldier') { m.ai.tp = attacker; m.ai.thinkAt = Math.min(m.ai.thinkAt, t + 0.1 + rnd() * 0.3); }
+      if (attacker.role === 'soldier') { m.ai.tp = attacker; m.ai.thinkAt = Math.min(m.ai.thinkAt, t + 0.1 + rnd() * 0.3); if (C) m.ai.rescanAt = t + C.hold; }
     }
   }
 
@@ -167,7 +167,7 @@ export default function aliens(match) {
       for (const m of n.members) {
         if (m === c.from || m.def.speed <= 0 || m.ai.state === 'return' || m.ai.tp || m.ai.ts) continue;
         if ((m.pos.x - x) ** 2 + (m.pos.z - z) ** 2 > R2) continue;
-        m.ai.tp = c.by; m.ai.thinkAt = Math.min(m.ai.thinkAt, t + 0.1 + rnd() * 0.3);
+        m.ai.tp = c.by; m.ai.thinkAt = Math.min(m.ai.thinkAt, t + 0.1 + rnd() * 0.3); m.ai.rescanAt = t + C.hold; // short aggro: hold the call
         callStats.joined++;
       }
     }
@@ -189,7 +189,7 @@ export default function aliens(match) {
     callStats.entered++;
     for (const m of n.members) {
       if (m.def.speed <= 0 || m.ai.state === 'return' || m.ai.tp || m.ai.ts) continue;
-      m.ai.tp = who; m.ai.thinkAt = Math.min(m.ai.thinkAt, t + 0.1 + rnd() * 0.3);
+      m.ai.tp = who; m.ai.thinkAt = Math.min(m.ai.thinkAt, t + 0.1 + rnd() * 0.3); m.ai.rescanAt = t + C.hold;
     }
   }
 

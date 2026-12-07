@@ -14,8 +14,9 @@
 //
 // API (match.lure): check(p, alien) → null | refusal text, luredBy(p) → [aliens], isLured(a), stats.
 // Messages: the action goes out as the C.2 `action` message (refusals as `err` with `id: 'basic.lure'`); the pull itself is
-//   the `act` event of the action engine; lure { k: 'alert' | 'drop', v (alien id), a? (caster id) } to soldiers near the mob
-//   (a neighbour woke; a lured mob gave up and walks home).
+//   the `act` event of the action engine (its tether look) plus lure { k: 'pull', v (alien id), a (caster id), s (hold
+//   seconds) } for the "Lured" nameplate; lure { k: 'alert' | 'drop', v, a? | why? } to soldiers near the mob (a neighbour
+//   woke; a lured mob gave up and walks home: why 'dead' | 'far' | 'idle').
 
 import { mulberry32 } from '../../terrain.js';
 import { CAMPS, ACTION_LIST, LURE_ID, LURE_TEXT as T } from '../camps-data.js';
@@ -82,6 +83,7 @@ export default function lure(match) {
     ai.tp = p; ai.ts = null; ai.state = 'chase'; ai.thinkAt = t; ai.rescanAt = t + 0.5;
     stats.lures++;
     if (p.bot) stats.botLures++;
+    broadcastNear({ t: 'lure', k: 'pull', v: a.id, a: match.combat.idOf(p), s: D.holdSeconds }, a.pos);
     const kind = a.campRole === 'mob' ? 'camp' : nestOf(a)?.kind;
     if (kind in stats.byKind) stats.byKind[kind]++;
     // Poor placement still has a cost: a chance the nearest idle neighbour notices.
@@ -104,13 +106,14 @@ export default function lure(match) {
   }
 
   function release(a, home, why) {
+    const L0 = a.lure ?? { by: null };
     lured.delete(a);
     a.lure = null;
     if (!home || !a.alive) return;
     const ai = a.ai;
     ai.tp = null; ai.ts = null; ai.state = 'return'; ai.thinkAt = match.time;
     stats.drops++;
-    broadcastNear({ t: 'lure', k: 'drop', v: a.id, why }, a.pos);
+    broadcastNear({ t: 'lure', k: 'drop', v: a.id, a: L0.by ? match.combat.idOf(L0.by) : undefined, why }, a.pos);
   }
 
   /** Upkeep: drops a lured mob whose caster died or went beyond dropRange; forgets one that went home or died. */

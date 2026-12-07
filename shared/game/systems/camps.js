@@ -276,7 +276,7 @@ export default function camps(match) {
     for (const m of camp.mobs) {
       if (m === mob || !m.alive || m.lure || m.ai.tp || m.ai.ts || m.ai.state === 'return') continue;
       if ((m.pos.x - mob.pos.x) ** 2 + (m.pos.z - mob.pos.z) ** 2 > R2) continue;
-      m.ai.tp = attacker; m.ai.ts = null; m.ai.state = 'chase'; m.ai.thinkAt = t + D.assist.delay; m.ai.rescanAt = t + D.assist.delay + 0.5;
+      m.ai.tp = attacker; m.ai.ts = null; m.ai.state = 'chase'; m.ai.thinkAt = t + D.assist.delay; m.ai.rescanAt = t + D.assist.delay + D.assist.hold;
       stats.assists++;
     }
   }

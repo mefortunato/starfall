@@ -46,7 +46,7 @@ export const CAMPS = {
   // Assist (N.5c): a ring mob hit by a soldier while NOT lured and still at the ring (within `atRing` m of the camp centre)
   // calls the ring mates within `radius` m of it onto the attacker after `delay` s, and (boss: true) provokes the boss, so
   // shooting into a ring brings the camp; the Lure (below) pulls one without it, and a mob fought away from the ring calls no one.
-  assist: { radius: 16, delay: 0.6, atRing: 18, boss: true },
+  assist: { radius: 16, delay: 0.6, atRing: 18, boss: true, hold: 6 }, // hold: s a called mate keeps the attacker as its target
   evade: true,                     // N.5c: a camp creature walking home after its leash (not a lured one) takes no damage
   halfRing: 0.5,                   // the boss joins in once this share of the ring is dead
   provokeSeconds: 12,              // the boss stays provoked this long after the last hit it took or fight in the ring
