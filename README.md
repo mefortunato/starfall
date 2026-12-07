@@ -76,6 +76,10 @@ wells, rings the base with turrets, walls and pylons, uses powers, and switches 
 
 ## Controls
 
+**First run:** a small tips card walks you through the soldier controls (6 steps) or the commander's (4 steps) once; it never
+blocks play, and **Skip tips** ends it. The same text is under **How to play** on the menu and in the key-binding screen
+(**F10** or the Keys button), which also has **Show tips again** to replay it. The menu shows the game version (Release 0).
+
 **Soldier** (tab-target combat; no aiming; every key below is remappable in the key-binding screen, **F10** or the
 Keys button, and saved for your callsign):
 

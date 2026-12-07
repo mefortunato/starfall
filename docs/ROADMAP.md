@@ -173,7 +173,7 @@ rolling releases. Estimate: closed testers about 1-2 weeks of sessions after the
 | R0.1 | **M.2** race models and movement fixed (tester-visible first impression) | todo |
 | R0.2 | **Hotbar package**: per-profession layout, free starter melee, smart default loadout, permanent combat toggles | done (H.1) |
 | R0.3 | **U.1** minimap: own marker and facing readable | done |
-| R0.4 | **Onboarding and minimal UI pass**: first-run control hints or short tutorial, settings, basic mobile check | todo |
+| R0.4 | **Onboarding and minimal UI pass**: first-run control hints or short tutorial, settings, basic mobile check | done (`client/src/onboarding*.js`: 6 soldier / 4 commander tips once, How to play panel, version label; smoke `onboarding*`) |
 | R0.5 | **QA and stability**: online disconnect/rejoin/server restart, the solo-melee smoke flake investigated, perf on a mid-range laptop | todo |
 | R0.6 | **Legal and ops**: original-IP check of all content, repo and asset licence, privacy-light server log | todo |
 | R0.7 | **Hosting and ops**: one Node host serving client and `ws`, version shown in the UI, max concurrent matches, a switch that falls back to solo, deploy script | todo |

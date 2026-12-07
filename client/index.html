@@ -34,15 +34,10 @@
         <div><h4>Team size <span id="size-label"></span></h4><input id="size" type="range" min="2" max="10" step="1" /></div>
       </div>
       <p id="login-status" class="status"></p>
-      <details class="howto">
-        <summary>How to play</summary>
-        <p>Each side has a <b>commander</b> who builds the base from a top-down view and <b>soldiers</b> who fight in first person.
-          Structures unlock weapons for the whole team: the Armory brings carbines, scatterguns and grenades; the Nanotech Lab the
-          Nano Mender (heal and repair); both together the Rail Lance; the Siege Foundry the rocket launcher and heavy cannons.
-          Turrets, walls and shield pylons make a base hard to crack, so where you put them matters.
-          Flux pays for buildings: claim the glowing flux wells with extractors. Soldiers earn credits from kills and damage and spend them on gear each time they deploy.
-          <b>Destroy the enemy stronghold to win.</b> Empty seats on both sides are filled by AI, commander included.</p>
-      </details>
+      <div class="menu-foot">
+        <button type="button" id="open-howto" class="ob-btn ghost">How to play</button>
+        <span id="version"></span>
+      </div>
     </div>
     <div id="armory"></div>
   </div>

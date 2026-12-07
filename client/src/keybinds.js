@@ -346,7 +346,11 @@ export function mountKeybindScreen(ctl, root) {
     const foot = h('footer');
     const reset = h('button', 'ghost small', 'Reset to defaults');
     reset.onclick = () => { ctl.resetBindings(); note = 'Defaults restored.'; render(); };
-    foot.append(reset, h('small', null, 'Right-click a key box to clear it.'));
+    const howto = h('button', 'ghost small', 'How to play');
+    howto.onclick = () => window.dispatchEvent(new CustomEvent('starfall:howto'));
+    const tipsAgain = h('button', 'ghost small', 'Show tips again');
+    tipsAgain.onclick = () => { window.dispatchEvent(new CustomEvent('starfall:tips-again')); api.close(); };
+    foot.append(reset, howto, tipsAgain, h('small', null, 'Right-click a key box to clear it.'));
     panel.append(foot);
   };
 
