@@ -8,6 +8,7 @@
 //       id: 'mySystem',                       // unique; also the key of its data on the wire
 //       tick(dt) {},                          // every simulation tick, after structures update
 //       onJoin(p, joinMsg) {},                // a person joined (p.client is set)
+//       onLeave(p) {},                        // player p (person or bot) was removed from the match: drop state keyed by p
 //       onSpawn(p) {},                        // a soldier (bot or person) just spawned
 //       onKill(victim, killer, weapon, structure) {}, // a soldier died (not on silent removals)
 //       onStructureDestroyed(s, by) {},

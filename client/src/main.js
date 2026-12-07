@@ -179,9 +179,13 @@ function playOnline() {
   status('Establishing uplink…');
   refusedText = '';
   document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
-  net = connectOnline(router(), () => {
-    if (game) game.hud.chat(null, 'Connection lost. Refresh to reconnect.', 'sys');
-    else { status(refusedText || 'Could not reach the server. You can play solo.'); document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; }); }
+  const mine = net = connectOnline(router(), () => {
+    if (net !== mine) return; // a stale or repeated close (the socket reports both error and close)
+    if (game) { // the server went away mid-match (restart, network): back to the menu with a reason, not a frozen game
+      const why = refusedText || 'Connection lost.';
+      stop(); showMenu();
+      status(`${why} Back at the menu: play online again or solo.`);
+    } else { status(refusedText || 'Could not reach the server. You can play solo.'); document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; }); }
   });
   net.send(joinMessage());
 }

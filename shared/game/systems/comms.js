@@ -184,6 +184,12 @@ export default function comms(match) {
 
   return {
     id: 'comms',
+    onLeave(p) {
+      senderStamps.delete(p.id); fcmdStamps.delete(p.id); direct.delete(p.id); calls.delete(p.id);
+      const T = teams[p.team];
+      if (T.fields.delete(p.id)) sendState(p.team);
+      if (T.active?.by === p.id) { T.active = null; sendInfo(p.team); }
+    },
     tick(dt) {
       for (const map of [direct, calls]) for (const id of map.keys()) if (!match.players.has(id)) map.delete(id);
       for (let i = 0; i < teams.length; i++) {

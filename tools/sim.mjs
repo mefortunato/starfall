@@ -200,12 +200,14 @@ const actionsLine = () => {
 
 const t0 = performance.now();
 let lastLog = 0, slowest = 0, slow = 0, lastCrate = 0;
+const tickMs = [];
 for (let i = 0; i < minutes * 60 * 20 && !m.over; i++) {
   const a = performance.now();
   m.tick(0.05);
   const ms = performance.now() - a;
   if (inv) for (const c of inv.crates.values()) if (c.id > lastCrate) { lastCrate = c.id; inc(gear.spawned, c.kind); }
   slowest = Math.max(slowest, ms);
+  tickMs.push(ms);
   if (ms > 30) slow++;
   if (!quiet && m.time - lastLog >= 60) {
     lastLog = m.time;
@@ -258,7 +260,8 @@ console.log(recallLine());
 console.log(commsLine());
 const mins = m.time / 60;
 console.log(`  pace: ${mins.toFixed(1)} min, soldier kills ${outpostFights.total} (${(outpostFights.total / mins).toFixed(1)}/min), kills by team ${m.teams.map((t) => t.kills).join(' / ')}`);
-console.log(`perf: ${wall} ms wall, slowest tick ${slowest.toFixed(1)} ms, ticks over 30 ms: ${slow}`);
+tickMs.sort((a, b) => a - b);
+console.log(`perf: ${wall} ms wall, tick p95 ${(tickMs[Math.floor(tickMs.length * 0.95)] ?? 0).toFixed(1)} ms, slowest tick ${slowest.toFixed(1)} ms, ticks over 30 ms: ${slow}`);
 if (!quiet) {
   console.log('messages to the spectator:', counts);
   for (const p of m.players.values()) {

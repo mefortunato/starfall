@@ -209,6 +209,7 @@ export default function focusMark(match) {
 
   return {
     id: 'focus',
+    onLeave(p) { stamps.delete(p.id); },
     tick(dt) {
       const now = match.time;
       for (let i = 0; i < teams.length; i++) {
