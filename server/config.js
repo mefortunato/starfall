@@ -1,0 +1,35 @@
+// Server settings: defaults from limits-data.js, overridden by environment variables. See docs/DEPLOY.md for the list.
+
+import { LIMITS, FEEDBACK } from './limits-data.js';
+import { MATCH } from '../shared/game/data.js';
+
+const num = (v, d, lo, hi) => {
+  const n = Number(v);
+  return Number.isFinite(n) && v !== undefined && v !== '' ? Math.max(lo, Math.min(hi, n)) : d;
+};
+const flag = (v) => v === '1' || v === 'true' || v === 'yes';
+
+/** Builds the config from an env-like object; `over` wins (tests pass small limits). */
+export function loadConfig(env = process.env, over = {}) {
+  const cfg = {
+    port: num(env.PORT, 3000, 0, 65535),
+    seed: (Number(env.WORLD_SEED) || 20261204) >>> 0,
+    soldiers: Math.round(num(env.TEAM_SIZE, MATCH.soldiers, 1, 16)),
+    skill: num(env.BOT_SKILL, 0.5, 0, 1),
+    disableOnline: flag(env.DISABLE_ONLINE),
+    trustProxy: flag(env.TRUST_PROXY), // read the client address from X-Forwarded-For (only behind your own proxy)
+    feedbackDir: env.FEEDBACK_DIR || FEEDBACK.dir,
+    feedbackEnabled: !flag(env.DISABLE_FEEDBACK),
+    ...LIMITS,
+    maxPlayers: Math.round(num(env.MAX_PLAYERS, LIMITS.maxPlayers, 1, 200)),
+    maxConnections: Math.round(num(env.MAX_CONNECTIONS, LIMITS.maxConnections, 1, 1000)),
+    maxMatches: 1, // the server runs one shared match; the number is reported by /healthz
+    messagesPerSec: num(env.MSG_RATE, LIMITS.messagesPerSec, 1, 1000),
+    messageBurst: num(env.MSG_BURST, LIMITS.messageBurst, 1, 5000),
+    maxMessageBytes: Math.round(num(env.MAX_MESSAGE_BYTES, LIMITS.maxMessageBytes, 256, 65536)),
+    restartDelay: MATCH.restartDelay,
+    ...over,
+  };
+  cfg.maxConnections = Math.max(cfg.maxConnections, cfg.maxPlayers);
+  return cfg;
+}
