@@ -5,23 +5,45 @@
 The coordinating session rewrites this note at the end of every phase, so a new session can continue from it alone.
 Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 
-> **Last updated 2026-12-07 (morning), after N.8c, N.10a and R0.4 merged (739 tests, 15 smoke scenarios, pushed). Nothing is
-> in flight. Five-hour usage ~48% and weekly ~44% at this point (weekly is the one to watch: cap 80%), so the next window
-> starts slowly; a `send_later` resume is set for 09:45 UTC (after the 09:40 reset).** Start from `docs/COORDINATOR_PROMPT.md`.
+> **Last updated 2026-12-07 (midday), after C.2, N.8, N.9, N.10a-c, U.1, M.2abc(+F.1), R0.4, R0.6-R0.9 merged (795 tests, 21 smoke
+> scenarios, pushed at `ec8378c`). Nothing is in flight. Usage at last check: five-hour ~35%, weekly ~50% (weekly is the one to
+> watch, cap 80%; be economical: Sonnet, tight prompts, at most two agents at a time).** Start from `docs/COORDINATOR_PROMPT.md`.
 >
 > **Next, in order:**
-> 1. **N.10b** bot and AI-commander chat call-outs and commands (Opus; bots obey ~85%, priority/lock rules are built in N.10a),
->    then **N.10c** client UI (quick command menu, pings, appoint panel, chat filter) and **N.10d** focus marks (+ Kestrel Deadeye
->    auto-focus flag in the synergy table, same style as `tricks.recallInCombat`).
-> 2. **Release 0 gates left:** R0.5 QA and stability (online disconnect/rejoin/restart, perf on a mid-range laptop, smoke flake
->    watch), R0.9 minimum audio (synthesized WebAudio; command cues later).
-> 3. **N.5d Team Locker** (DESIGN 17.12; design check first), N.5c-f tuning after human play, race-body pass in `races.js`
->    (Graven 225 hp vs Kestrel 135 hp skews every pair), bot disengage-to-recall, pet-focused balance measure.
-> 4. QA and re-score (last avg 1.65 vs bar 2.3), remaining visual polish, M.2g only if the owner says movement is still bad.
-> 5. **N.6** (proposal in DESIGN 17.7) and **Phase 3** need the owner's go-ahead.
-> Open owner questions: pets follow only the fighting target? Graven Deadeye/Dronewright mismatch warnings were dropped by the
-> balance rule (only Kestrel Aegis is flagged): restore with retuned numbers? Lumen Lifewright Renewal is +25% (spec said 15%): ok?
-> N.6 questions in 17.7. The owner will look at the new movement.
+> 1. **Command menu key (owner decision pending).** Hold `;` today (`MENU_KEY` in `client/src/command-ui-data.js`). Owner wants a
+>    left-hand key. `` ` `` is the soldier's only scoreboard key (Tab is targeting for soldiers), so options are: scoreboard
+>    to Shift+Tab for soldiers and menu on `` ` `` (recommended), or menu on CapsLock/Alt. Touches `game.js`, `keybinds.js`,
+>    `tests/default-loadout.test.js` (allow-list), `tests/command-ui.test.js`, README, smoke `commands*` (they press `Semicolon`).
+> 2. **N.10d focus marks:** server state, client chevron following the enemy, bot target weight, Kestrel Deadeye auto-focus flag
+>    in the synergy table (same style as `tricks.recallInCombat`, with a one-carrier test), `playCue('command'/'ping')` and the
+>    `starfall:commandHeard` event for command audio cues. Then a command bar in the commander build row.
+> 3. **Release 0 gates left:** R0.1 (M.2 race models and movement; M.2abc merged, owner re-looks after M.2ef) and R0.5 QA and
+>    stability (online disconnect/rejoin/server restart, perf on a mid-range laptop, smoke flake watch, a stranger-proof online run).
+> 4. **N.5d Team Locker** (DESIGN 17.12; design check against the inventory rules first), N.5c-f tuning after human play, race-body
+>    pass in `races.js` (Graven 225 hp vs Kestrel 135 hp skews every pair; Graven Ravager +17 and Deadeye +22 above the niche
+>    band), bot disengage-to-recall (bot recall buys far exceed uses), pet-focused balance measure.
+> 5. Smaller: footsteps surface-aware, audio sliders on the title screen, a human listening pass on audio (never listened to),
+>    chat rate tuning (retreat/raid-guard call-outs are chattiest), field-commander bots never got the free team slot,
+>    Terran sprint (62% flight at 340 steps/min), QA and re-score (last avg 1.65 vs bar 2.3).
+> 6. **N.6** (proposal in DESIGN 17.7) and **Phase 3** need the owner's go-ahead; do not start them unattended.
+>
+> **Open measured misses (N.5c):** a camp without Lure is still 70% solo-clear; flank nest early 45% / mid 35% (targets 10-25% /
+> at least 60%): tune now or after human play?
+>
+> **Open owner questions:** pets follow only the fighting target (C.2 left them on the aim target)? Restore Graven
+> Deadeye/Dronewright mismatch warnings with retuned numbers (only Kestrel Aegis is flagged)? Lumen Lifewright Renewal is +25%
+> (spec said 15%): ok? N.6 questions in DESIGN 17.7 (classic/gathered match option, soldiers build sites or workers only, carried
+> ore drops on death, flux-only economy). Release 0 decisions: licence (MIT "The Starfall contributors" chosen by an agent),
+> CC0 licence files for the MakeHuman race models, host/domain/TLS (max concurrent matches is 1), trim
+> `docs/reference/movement-camera-combat.md` (allowlisted mention of another game).
+>
+> **Owner decisions in force (recent):** Kestrel model kept, lore says long springy legs; F-keys stay; Service Blade ok for now;
+> face assist never turns the camera while right mouse is held; default command permission everyone; Kestrel Deadeye is the
+> auto-focus pair; command audio cues come with the audio package; Team Locker is the item-sharing model; camp kills give no
+> alien XP; home nests early-game solo-able, flank nests hard early and easier mid game, centre lair a team activity; abilities use
+> the aim target and fall back to the fighting target, double-click engages, a manual aim stays until cleared; no release-timing
+> pressure. When smoke fails once, rerun with `--only <name>` to see which scenario before changing code. After synergy numbers
+> change run `node tools/pairing-table.mjs --write`.
 >
 > **(Older note below, kept for reference.)**
 > **State of `claude/roadmap-orchestrator`** (all merged, `npm run check` 580 tests, smoke passes, pushed):
