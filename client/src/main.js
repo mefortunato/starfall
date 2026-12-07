@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { createRacePicker } from './racepicker.js';
 import { createProfessionPicker } from './profession-picker.js';
+import { pairingModel, renderPairing } from './pairing-view.js';
 import { connectOnline, startSolo } from './net.js';
 import { Game } from './game.js';
 import { TEAMS, MATCH } from '../../shared/game/data.js';
@@ -33,8 +34,12 @@ const prefs = {
 $('name').value = localStorage.getItem('starfall.name') || '';
 const profPicker = createProfessionPicker($('prof-picker'), store.get('profession', null));
 profPicker.onChange((id) => store.set('profession', id));
-const syncProf = () => profPicker.show(prefs.role === 'soldier');
 const picker = createRacePicker($('race-picker'), $('race-preview'), localStorage.getItem('starfall.race'));
+// The race x profession pairing panel (DESIGN §17.8): follows both pickers, soldier seat only.
+const syncPairing = () => renderPairing($('pairing'), prefs.role === 'soldier' ? pairingModel(picker.race, profPicker.profession) : null);
+profPicker.onChange(syncPairing);
+picker.onChange(syncPairing);
+const syncProf = () => { profPicker.show(prefs.role === 'soldier'); syncPairing(); };
 
 // Faction and seat toggles.
 function toggles(id, key, options) {

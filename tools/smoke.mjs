@@ -81,8 +81,26 @@ try {
     const n = await page.locator('#prof-picker .prof-card').count();
     if (n < 7) throw new Error(`profession picker shows ${n} cards, expected 7`);
     await page.screenshot({ path: path.join(out, 'profession-picker.png') });
+    // N.8b: the Pairing panel follows race and profession: core, niche and a flagged mismatch.
+    const pairing = async (race, prof) => {
+      await page.click(`.race-card:nth-child(${['terran', 'graven', 'lumen', 'kestrel'].indexOf(race) + 1})`);
+      await page.click(`#prof-picker .prof-card[data-prof="${prof}"]`);
+      return page.evaluate(() => { const el = document.getElementById('pairing'); return { hidden: el.hidden, text: el.innerText, tier: el.dataset.tier, warn: !!el.querySelector('.pair-warn') }; });
+    };
+    let pr = await pairing('lumen', 'lifewright');
+    if (pr.hidden || !/Wired Healer/.test(pr.text) || !/Natural fit/i.test(pr.text) || pr.warn) throw new Error(`core pairing panel wrong: ${JSON.stringify(pr)}`);
+    pr = await pairing('kestrel', 'lifewright');
+    if (!/Quickhands/.test(pr.text) || !/Specialist/i.test(pr.text) || !/0\.7 s/.test(pr.text) || pr.warn) throw new Error(`niche pairing panel wrong: ${JSON.stringify(pr)}`);
+    await page.screenshot({ path: path.join(out, 'pairing-niche.png') });
+    pr = await pairing('kestrel', 'aegis');
+    if (!pr.warn || !/Kiting Tank/.test(pr.text) || !/170 hp/.test(pr.text)) throw new Error(`mismatch pairing panel has no warning: ${JSON.stringify(pr)}`);
+    await page.screenshot({ path: path.join(out, 'pairing-mismatch.png') });
+    pr = await pairing('terran', 'aegis');
+    if (!/Balanced/i.test(pr.text)) throw new Error(`terran pairing panel wrong: ${JSON.stringify(pr)}`);
+    await page.click('.race-card:nth-child(4)');
     await page.click('#prof-picker .prof-card[data-prof="deadeye"]');
     await page.click('#role-pick .opt:nth-child(2)');
+    if (!(await page.locator('#pairing').isHidden())) throw new Error('the pairing panel should hide for the commander seat');
     if (await page.locator('#prof-picker').isVisible()) throw new Error('the picker should hide for the commander seat');
     await page.click('#role-pick .opt:nth-child(1)');
     await page.click('#play-solo');
@@ -91,7 +109,30 @@ try {
     if (r.prof !== 'deadeye') throw new Error(`chosen profession did not reach the roster: ${JSON.stringify(r)}`);
     await page.waitForTimeout(1500);
     if (!/Deadeye/.test(await page.evaluate(() => document.querySelector('.prof-badge')?.innerText || ''))) throw new Error('the HUD shows no profession badge');
+    await page.click('.prof-badge');
+    const inMatch = await page.evaluate(() => document.querySelector('.prof-pair-panel')?.innerText || '');
+    if (!/Skirmisher/.test(inMatch) || !/Natural fit/i.test(inMatch)) throw new Error(`the profession panel does not show the pairing: ${inMatch}`);
+    await page.screenshot({ path: path.join(out, 'pairing-in-match.png') });
   });
+
+  // N.8b: the pairing panel on a phone-sized menu: visible, inside the viewport width, not overlapping the pickers.
+  await scenario(browser, 'pairing-mobile', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(base);
+    await page.waitForSelector('#prof-picker .prof-card', { timeout: 30000 });
+    await page.click('.race-card:nth-child(4)');
+    await page.click('#prof-picker .prof-card[data-prof="aegis"]');
+    const r = await page.evaluate(() => {
+      const box = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right }; };
+      return { p: box('#pairing'), race: box('#race-select'), prof: box('#prof-picker'), w: innerWidth, sw: document.querySelector('.panel').scrollWidth, cw: document.querySelector('.panel').clientWidth, warn: !!document.querySelector('#pairing .pair-warn') };
+    });
+    if (!r.warn) throw new Error('mobile: no mismatch warning');
+    if (r.p.left < 0 || r.p.right > r.w + 1 || r.sw > r.cw + 1) throw new Error(`mobile: pairing panel overflows: ${JSON.stringify(r)}`);
+    if (r.p.top < r.race.bottom - 1 || r.p.bottom > r.prof.top + 1) throw new Error(`mobile: pairing panel overlaps a picker: ${JSON.stringify(r)}`);
+    await page.locator('#pairing').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(out, 'pairing-mobile.png') });
+  }, { viewport: { width: 390, height: 844 }, hasTouch: true });
 
   await scenario(browser, 'solo-soldier', async (page) => {
     await page.goto(base);

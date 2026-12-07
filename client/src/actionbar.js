@@ -14,6 +14,7 @@ import { DEFAULT_PROFESSION } from '../../shared/game/professions-data.js';
 import { sfx } from './sfx.js';
 import { COMBAT_TOGGLES } from './combat-toggles.js';
 import { actionTarget } from './target-slots.js';
+import { effectiveRecord } from './action-effective.js';
 
 const h = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -108,7 +109,15 @@ export class ActionBar {
       return { id, name: info?.name || 'Item', kind: info?.kind || 'item', target: 'any', cooldown: 0, gcd: false, desc: info?.kind === 'utility' ? 'A utility with limited charges.' : 'An equipped program.', item: true };
     }
     const r = this.records[id];
-    return { id, name: humanize(id), kind: kindOf(id, this.records), target: 'any', cooldown: 0, gcd: true, ...(r || {}) };
+    return this.effective({ id, name: humanize(id), kind: kindOf(id, this.records), target: 'any', cooldown: 0, gcd: true, ...(r || {}) });
+  }
+
+  /** The record with my race x profession pairing applied (cast, cooldown, range), so the text and the range greying match the server. */
+  effective(rec) {
+    const g = this.g, me = g.roster?.get(g.myId);
+    if (!me?.prof || !rec.id?.startsWith('prof.')) return rec;
+    const max = g.targeting?.myMax?.();
+    return effectiveRecord(rec, me, max > 0 ? Math.min(1, g.hp / max) : 1);
   }
 
   // ---------------------------------------------------------------- layout
