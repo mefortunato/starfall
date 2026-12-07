@@ -5,26 +5,25 @@
 The coordinating session rewrites this note at the end of every phase, so a new session can continue from it alone.
 Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 
-> **Last updated 2026-12-07 (early), after M.2 (a-f), H.1, U.1, C.2, N.8a/b, N.9, F.1 and N.5c merged. Nothing is in flight;
-> five-hour usage hit ~93% (an Opus agent ran long), so no agents until the reset at 04:40 UTC; a `send_later` resume is set
-> for 04:45 UTC.** A fresh coordinator can start from `docs/COORDINATOR_PROMPT.md` and this note.
+> **Last updated 2026-12-07 (morning), after N.8c, N.10a and R0.4 merged (739 tests, 15 smoke scenarios, pushed). Nothing is
+> in flight. Five-hour usage ~48% and weekly ~44% at this point (weekly is the one to watch: cap 80%), so the next window
+> starts slowly; a `send_later` resume is set for 09:45 UTC (after the 09:40 reset).** Start from `docs/COORDINATOR_PROMPT.md`.
 >
-> **Next, in order (this replaces the older list below where it differs; 706 tests, 12 smoke scenarios):**
-> 1. ~~**N.8c**~~ **done** (branch `wp/N.8c-balance`, DESIGN 17.8 as-built): bots pick race by profession, `tools/pair-balance.mjs`
->    win-rate-per-pair table, synergy balance pass, bot recall tuning, melee vs Aegis checked (it was a smoke measuring
->    artifact), Lumen Herald recall flag in the table. Follow-up: a race-body pass (`races.js`, not in N.8c's scope): in the
->    squad table Graven pairs average +11 win% over Terran and Kestrel -4..-6, which no synergy number should paper over. Also open: bots buy more Recall Beacons than they use (they are in
->    combat most of the time they carry one; DESIGN 17.8 as-built), so a bot that disengages to recall is the next step.
-> 2. **N.10** team communication, commands, field commanders, focus marks (DESIGN 17.10; owner answered: default permission
->    everyone, Kestrel Deadeye auto-focus, command audio cues later).
-> 3. **N.5d Team Locker** (DESIGN 17.12; short design check against the inventory rules first), then the N.5c-f tuning
->    follow-ups after human play (camp without Lure too easy; flank nests do not get easier mid game).
-> 4. M.2g only if the owner says the new gait is still not good; Kestrel legs: owner chose to keep the model and change the lore (done).
-> 5. UI polish and onboarding (R0.4), audio (synthesized WebAudio; command cues later), QA and re-score, then the Release 0
->    gate list. Owner: no release timing pressure.
-> 6. **N.6** (design proposal in DESIGN 17.7, waiting for the owner's answers) and **Phase 3** need the owner's go-ahead.
-> Open owner questions: should pets follow only the fighting target (C.2 kept an aim fallback)? N.6 questions in 17.7.
-> Owner is going to look at the movement (M.2) after the merge.
+> **Next, in order:**
+> 1. **N.10b** bot and AI-commander chat call-outs and commands (Opus; bots obey ~85%, priority/lock rules are built in N.10a),
+>    then **N.10c** client UI (quick command menu, pings, appoint panel, chat filter) and **N.10d** focus marks (+ Kestrel Deadeye
+>    auto-focus flag in the synergy table, same style as `tricks.recallInCombat`).
+> 2. **Release 0 gates left:** R0.5 QA and stability (online disconnect/rejoin/restart, perf on a mid-range laptop, smoke flake
+>    watch), R0.6 legal and ops (original-IP check, licences, privacy-light log), R0.7 hosting and ops (one Node host, version
+>    label done, max concurrent matches, solo fallback, deploy script), R0.8 feedback loop (in-game report button, issue
+>    tracker, changelog), R0.9 minimum audio (synthesized WebAudio; command cues later).
+> 3. **N.5d Team Locker** (DESIGN 17.12; design check first), N.5c-f tuning after human play, race-body pass in `races.js`
+>    (Graven 225 hp vs Kestrel 135 hp skews every pair), bot disengage-to-recall, pet-focused balance measure.
+> 4. QA and re-score (last avg 1.65 vs bar 2.3), remaining visual polish, M.2g only if the owner says movement is still bad.
+> 5. **N.6** (proposal in DESIGN 17.7) and **Phase 3** need the owner's go-ahead.
+> Open owner questions: pets follow only the fighting target? Graven Deadeye/Dronewright mismatch warnings were dropped by the
+> balance rule (only Kestrel Aegis is flagged): restore with retuned numbers? Lumen Lifewright Renewal is +25% (spec said 15%): ok?
+> N.6 questions in 17.7. The owner will look at the new movement.
 >
 > **(Older note below, kept for reference.)**
 > **State of `claude/roadmap-orchestrator`** (all merged, `npm run check` 580 tests, smoke passes, pushed):
