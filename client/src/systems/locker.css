@@ -1,0 +1,31 @@
+/* Team locker sheet and its buttons (client/src/systems/locker.js). */
+.lk-panel {
+  left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, 94vw);
+  max-height: 80vh; overflow-y: auto; z-index: 22;
+}
+.lk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lk-panel h2 { margin: 0; font-size: 16px; color: #38f2ff; letter-spacing: 0.1em; }
+.lk-panel h3 { margin: 12px 0 6px; font-size: 11px; letter-spacing: 0.2em; color: #ffb9e9; font-weight: normal; text-transform: uppercase; }
+.lk-note { margin: 6px 0; font-size: 11px; opacity: 0.7; }
+.lk-rule { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; font-size: 12px; }
+.lk-list { display: flex; flex-direction: column; gap: 4px; }
+.lk-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 4px 8px; background: rgba(255, 255, 255, 0.05); border: 1px solid #ffffff1a; border-radius: 3px;
+}
+.lk-info { display: flex; flex-direction: column; min-width: 0; }
+.lk-name { font: bold 13px/18px system-ui, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lk-info small { font-size: 10px; opacity: 0.65; }
+.lk-empty { margin: 4px 0; font-size: 11px; opacity: 0.55; }
+.lk-take, .lk-put { flex: none; }
+.lk-take:disabled { opacity: 0.4; cursor: default; }
+.lk-res { flex: none; max-width: 52%; min-width: 0; background: #0d0820; color: inherit; border: 1px solid #38f2ff55; border-radius: 3px; font-size: 11px; }
+.lk-tip { z-index: 30; pointer-events: none; }
+.svc-actions .lk-open { margin-left: 0; }
+.inv-cmd .lk-open { margin-top: 6px; margin-left: 6px; }
+
+@media (max-width: 640px) {
+  .lk-panel { max-height: 86vh; padding: 8px 10px; }
+  .lk-row { flex-wrap: wrap; }
+  .lk-res { max-width: 100%; width: 100%; }
+}

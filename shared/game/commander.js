@@ -24,6 +24,8 @@ import { canPlace } from './rules.js';
 import { commanderGearRng, generateModules } from './bot-gear.js';
 import { BOT_HUNT as BH, COMMANDER_BANK } from './bots-data.js';
 import { nestSites, raidOn, teamLags } from './bots.js';
+import { commanderReserve } from './bot-locker.js';
+import { BOT_LOCKER } from './locker-data.js';
 import { commanderCamps, campBusy, endParty as endCampParty, partyOf as campParty } from './bot-camps.js';
 
 const CAPS = { sentry: 6, cannon: 3, pylon: 3, wall: 16, beacon: 3, armory: 1, nanolab: 1, siege: 1 };
@@ -40,6 +42,7 @@ export class CommanderAI {
     this.step = 0;
     this.think = 1 + team * 0.5;
     this.orderThink = 4;
+    this.lockerThink = 6;  // Team Locker reservations (bot-locker.js commanderReserve)
     this.wallSlot = 0;
     this.target = null;
     this.wave = null; // { phase: 'gather' | 'push', rally, since }
@@ -75,6 +78,11 @@ export class CommanderAI {
     this.equipModules();
     this.think -= dt;
     this.orderThink -= dt;
+    this.lockerThink -= dt;
+    if (this.lockerThink <= 0) {
+      this.lockerThink = BOT_LOCKER.commanderThink;
+      commanderReserve(this.m, this.team);
+    }
     if (this.think <= 0) {
       this.think = 1.2;
       this.buildSomething();

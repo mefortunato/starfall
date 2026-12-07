@@ -853,6 +853,99 @@ try {
     if (after !== 0) throw new Error('pressing the mark key on my own mark should clear it');
   });
 
+  // N.5d: the Team Locker button in the services screen, put and take, and the commander's panel.
+  await scenario(browser, 'locker', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.keyboard.press('Space');
+    await fastForward(page, 6);
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, p = m.players.get(g.myId), inv = m.inventory;
+      for (const tier of [1, 2]) inv.give(p, inv.newItem({ base: 'armor.weave', tier }));
+      inv.give(p, inv.newItem({ base: 'armor.weave', tier: 1 }, { found: false }));
+    });
+    const near = await page.evaluate(() => { const m = window.starfall.game.net.match; return m.services.canUseServices(m.players.get(window.starfall.game.myId)); });
+    if (!near) throw new Error('the soldier did not spawn within the services range');
+    await page.evaluate(() => window.starfall.game.net.send({ t: 'svc', on: true }));
+    await page.waitForTimeout(600);
+    if (!(await page.locator('.svc-actions .lk-open').count())) {
+      const dbg = await page.evaluate(() => { const g = window.starfall.game, m = g.net.match, p = m.players.get(g.myId); return JSON.stringify({ open: m.services.isOpen(p), d: m.services.strongholdDistance(p), alive: p.alive, svc: g.systems.find((x) => x.id === 'services').state, mode: g.mode, panel: !!document.querySelector('.svc-panel:not([hidden])') }); });
+      throw new Error(`services screen not open: ${dbg}`);
+    }
+    await page.locator('.svc-actions .lk-open').click();
+    await page.waitForTimeout(400);
+    const puts = await page.locator('.lk-put').count();
+    if (puts !== 2) throw new Error(`expected 2 found pack items to put in the locker, got ${puts}`);
+    await page.locator('.lk-put').first().click();
+    await page.waitForTimeout(500);
+    const inLocker = await page.evaluate(() => window.starfall.game.net.match.locker.list(window.starfall.game.team).length);
+    if (inLocker !== 1) throw new Error(`the locker should hold 1 item, holds ${inLocker}`);
+    await page.screenshot({ path: path.join(out, 'locker.png') });
+    await page.locator('.lk-take').first().click();
+    await page.waitForTimeout(500);
+    const after = await page.evaluate(() => window.starfall.game.net.match.locker.list(window.starfall.game.team).length);
+    if (after !== 0) throw new Error('taking the item left it in the locker');
+  });
+
+  await scenario(browser, 'locker-phone', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.keyboard.press('Space');
+    await fastForward(page, 6);
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, p = m.players.get(g.myId), inv = m.inventory;
+      m.locker.setRule(g.team, 'reserved');
+      inv.give(p, inv.newItem({ base: 'armor.weave', tier: 2 }));
+      m.locker.put(p, inv.invOf(p).pack.find(Boolean).uid);
+      inv.give(p, inv.newItem({ base: 'armor.weave', tier: 1 }));
+      g.net.send({ t: 'svc', on: true });
+    });
+    await page.waitForTimeout(600);
+    await page.locator('.svc-actions .lk-open').click();
+    await page.waitForTimeout(400);
+    const box = await page.evaluate(() => { const r = document.querySelector('.lk-panel').getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth }; });
+    if (box.l < -1 || box.r > box.w + 1) throw new Error(`the locker sheet overflows the phone screen: ${JSON.stringify(box)}`);
+    await page.screenshot({ path: path.join(out, 'locker-phone.png') });
+  }, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  await scenario(browser, 'locker-commander', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 1, size: 3 });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await fastForward(page, 15);
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, bot = [...m.players.values()].find((q) => q.bot && q.team === g.team && q.role === 'soldier' && q.alive);
+      const s = m.teams[bot.team].stronghold;
+      for (let d = 0; d < 80 && !(m.services.strongholdDistance(bot) <= 5); d++) { const x = s.x + d; bot.pos = { x, y: m.terrain.heightAt(x, s.z), z: s.z }; }
+      m.inventory.give(bot, m.inventory.newItem({ base: 'armor.weave', tier: 2 }));
+      m.locker.setRule(g.team, 'reserved'); // else a bot at the stronghold takes the item at once
+      const r = m.locker.put(bot, m.inventory.invOf(bot).pack.find(Boolean).uid);
+      if (r) throw new Error(`bot put refused: ${r} (distance ${m.services.strongholdDistance(bot)})`);
+    });
+    await page.waitForTimeout(800);
+    const btn = page.locator('.inv-cmd .lk-open');
+    if ((await btn.count()) !== 1) throw new Error('the commander has no Team locker button');
+    await btn.click();
+    await page.waitForTimeout(400);
+    if ((await page.locator('.lk-res').count()) !== 1) {
+      const dbg = await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; return JSON.stringify({ list: m.locker.list(g.team).length, st: g.systems.find((x) => x.id === 'locker').state.items.length, open: g.systems.find((x) => x.id === 'locker').state.open, mode: g.mode }); });
+      throw new Error(`the commander should see one reserve dropdown: ${dbg}`);
+    }
+    await page.selectOption('.lk-res', 'prof:lifewright');
+    await page.waitForTimeout(500);
+    const res = await page.evaluate(() => JSON.stringify(window.starfall.game.net.match.locker.list(window.starfall.game.team)[0]?.res));
+    if (!/lifewright/.test(res)) throw new Error(`reservation not applied: ${res}`);
+    await page.screenshot({ path: path.join(out, 'locker-commander.png') });
+  });
+
   await scenario(browser, 'solo-commander', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'commander', team: 1, size: 3 });
