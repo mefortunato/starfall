@@ -1267,3 +1267,12 @@ chat call-outs and the bot/AI commander half (Opus); N.10c client: quick command
 panel for appointing, chat filter; N.10d focus marks (server state, client chevron, bot target weight, the Kestrel Deadeye
 flag after N.8a). Owner decisions: default permission is "everyone"; Kestrel Deadeye is the auto-focus pair (confirmed); audio cues for
 commands are wanted later, as part of the audio package.
+
+**As built (N.10a).** `comms-data.js` (command table, priorities, `lockSeconds` 6, expiry 90 s, max 2 field commanders, rate limits, obedience and
+AI field-commander numbers), `commands.js` (pure: permission, shape check, conflict, rate window, seeded obedience roll), `systems/comms.js` (`cmd`,
+`fcmd`, `cmdinfo`, welcome data, `match.comms` API with stats). Decisions: one active command per team for now (squad scopes later);
+a higher priority replaces the active command at once, only equal priority waits for the lock; `focus` needs an enemy id (the mark itself is
+N.10d), `follow` a living teammate soldier, clear camp / clear nest an explicit x, z (not yet checked against camp or nest sites); the existing
+`order` message and `team.order` are untouched (bots read them), so commander commands are not yet mirrored into `team.order` (N.10b);
+the AI commander appoints its best-rated bot (kills, assists, deaths, damage weights) and keeps the `everyone` permission; field commanders keep the
+role through death and lose it when they leave. Bots issue none until N.10b; `npm run sim` prints a `comms` line.
