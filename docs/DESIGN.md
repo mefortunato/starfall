@@ -1310,6 +1310,17 @@ N.10d), `follow` a living teammate soldier, clear camp / clear nest an explicit 
 the AI commander appoints its best-rated bot (kills, assists, deaths, damage weights) and keeps the `everyone` permission; field commanders keep the
 role through death and lose it when they leave. Bots issue none until N.10b; `npm run sim` prints a `comms` line.
 
+**As built (N.10c).** Client only (plus the typed-id fix in `systems/comms.js`). `client/src/systems/comms.js` with `command-ui.js` (pure: phrase parsing,
+menu choice to `cmd`, marker fade, chat filter, log lines; `tests/command-ui.test.js`) and `command-ui-data.js` (menu table, key, colours, labels).
+Decisions: (1) the menu key is **hold `;`** (`Semicolon`, remappable as `commandMenu`): every letter key is already taken; digits 1-9 pick while it is
+open, hovering and releasing also picks, and the point and aim are captured when it opens. (2) **Typed ids** fix the player/structure id clash found in
+N.10b: `cmd.id` is `p3` / `s12` / an entity's own string id (or a number with `kind`); records and `cmdinfo` carry `idk`; `bot-comms` reads it so a bot
+attacks the structure it was told to. (3) Minimap ping: command key held + click = Rally, right-click = Attack. (4) One world marker per scope
+(team, and a dashed one for a direct command to me) following its target; while one is shown the older team-order marker steps aside. (5) The chat
+filter hides bot lines by `kind` with CSS (`#chat-log[data-hide]`); people's lines always show; saved in `localStorage` `starfall.chatfilter`. (6) The commander's
+panel opens from the "Commands: ..." chip above the chat (everyone sees the chip); soldiers see a diamond on field commanders in nameplates and the
+scoreboard. (7) Audio cue hook: a `starfall:commandHeard` event on `document`.
+
 **As built (N.10b).** `comms-lines-data.js` (line templates with a few variants each, team-relative place words, rate limits, answer and
 call numbers, the AI commander's order mirror), `bot-comms.js` (pure-ish bot half: line fill and pick by the seeded comms rng, place
 words, obedience answer with a decline reason, what an accepted command does, `cmdGoal` read first by `bots.js goal()`) and
