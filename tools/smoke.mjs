@@ -43,7 +43,9 @@ async function waitForServer() {
 }
 
 const failures = [];
+const only = opt('only', '');   // --only <scenario[,scenario]> runs just those scenarios
 async function scenario(browser, name, fn, pageOpts = { viewport: { width: 1280, height: 720 } }) {
+  if (only && !only.split(',').includes(name)) return;
   const page = await browser.newPage(pageOpts);
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
@@ -324,6 +326,9 @@ try {
     await page.keyboard.press('Space');
     await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
     await fastForward(page, 30);
+    // The match recomputes tech from the built structures at any tick, so buy in one step: tech, credits and the want together (the soldier is at its stronghold, which buys at once).
+    await page.evaluate(() => { const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId); if (me?.alive) { m.teams[me.team].tech.add('nanolab'); me.credits = 900; g.net.send({ t: 'recall', op: 'want', on: true }); } });
+    await page.waitForTimeout(800); // the action list and the bar follow the buy a moment later
     const pre = await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
       if (!me?.alive) throw new Error('the soldier did not deploy');
@@ -382,24 +387,27 @@ try {
       const foe = [...m.players.values()].find((q) => q.team !== me.team && q.role === 'soldier');
       if (!foe.alive) m.spawn(foe);
       foe.bot = null; me.bot = null;
+      let pinned = false; // reset the foe's hp once, so damage dealt between pins is kept (it used to be wiped each loop: flaky)
       const pin = (radii) => {
         if (!foe.alive) m.spawn(foe);
         const eye = [me.pos.x, me.pos.y + 1.5, me.pos.z];
         for (const r of radii) for (let k = 0; k < 16; k++) {
           const a = (k / 16) * Math.PI * 2, x = me.pos.x + Math.cos(a) * r, z = me.pos.z + Math.sin(a) * r, y = m.terrain.heightAt(x, z) + 0.2;
-          if (Math.abs(y - me.pos.y) < 1 && m.los(eye, [x, y + 1, z], me.id)) { foe.pos.x = x; foe.pos.y = y; foe.pos.z = z; foe.vel.x = foe.vel.z = 0; foe.hp = foe.maxHp = 5000; foe.spawnedAt = -99; return true; }
+          if (Math.abs(y - me.pos.y) < 1 && m.los(eye, [x, y + 1, z], me.id)) { foe.pos.x = x; foe.pos.y = y; foe.pos.z = z; foe.vel.x = foe.vel.z = 0; if (!pinned) { foe.hp = foe.maxHp = 5000; pinned = true; } foe.spawnedAt = -99; return true; }
         }
         return false;
       };
       if (!pin([2.2, 2.6, 2.0, 3])) throw new Error('no spot in melee reach');
       g.net.send({ t: 'combat', on: 1, id: `p${foe.id}` });
       const t0 = performance.now();
-      while (!seen.swings && performance.now() - t0 < 10000) { pin([2.2, 2.6, 2.0, 3]); for (let i = 0; i < 4; i++) m.tick(0.05); await new Promise((r) => setTimeout(r, 50)); }
-      return { ...seen, hits: m.combat.stats.meleeHits, swingsMade: m.combat.stats.meleeSwings, foeHurt: foe.maxHp - foe.hp };
+      let lowest = foe.maxHp; // the deepest the foe's hp went: a hit may land and be healed again before we look
+      while (!seen.swings && performance.now() - t0 < 10000) { pin([2.2, 2.6, 2.0, 3]); for (let i = 0; i < 4; i++) { m.tick(0.05); lowest = Math.min(lowest, foe.hp); } await new Promise((r) => setTimeout(r, 50)); }
+      return { ...seen, hits: m.combat.stats.meleeHits, swingsMade: m.combat.stats.meleeSwings, foeHurt: foe.maxHp - Math.min(foe.hp, lowest) };
     });
     console.log('    melee:', JSON.stringify(res));
     if (!(res.swings > 0 && res.swingFx > 0)) throw new Error(`no swing was drawn: ${JSON.stringify(res)}`);
-    if (!(res.foeHurt > 0)) throw new Error('the blade did no damage');
+    // The foe is whichever enemy bot comes first (often an Aegis, which can shrug a blade hit off completely), so count landed hits when its hp did not move.
+    if (!(res.foeHurt > 0 || res.hits > 0)) throw new Error('the blade did no damage');
     // Third person: freeze the effects a moment after a swing so the arc is on the screenshot.
     await page.evaluate(() => { const g = window.starfall.game; g.effects.update = () => {}; });
     await page.waitForTimeout(400);
