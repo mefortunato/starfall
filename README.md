@@ -106,6 +106,7 @@ Keys button, and saved for your callsign):
 - **Move:** W/S forward and back (back is slower) · **A/D turn in place** · **Z/C strafe** · Space jump · **Shift**
   sprints while held (two gears: a free jog, and a faster sprint that drains the **stamina bar** under your health bar; it
   refills after a second of not sprinting, and a sprint cannot start below 15%; the key-bindings screen has a Hold/Toggle setting) · **combat face assist** (key-bindings screen, on by default): in combat your view eases toward your fighting target about once a second, never while you hold the right mouse button to look around · **Y** autorun (any move key stops it) · **H** resets the camera.
+- **Sound:** all sound is synthesized in your browser (no downloads). The key-bindings screen has **Master**, **Effects** and **Ambient** volume sliders and a **Mute** box, remembered in your browser. Audio starts after your first click or key press (browser rule). World sounds fade and pan with distance, and Low graphics keeps fewer simultaneous sounds.
 - **Two targets: your aim and your fight.** The **aim** is what Tab, clicks and the target frame select (white corner
   brackets); actions act on it. The **fighting target** is what your weapon auto-attacks (a red ring and an "Engaged"
   tag); only Q, a double-click or Chain combat change it, never Tab. With no aim of your own the aim follows your fight;

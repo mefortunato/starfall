@@ -695,6 +695,39 @@ try {
   await scenario(browser, 'feedback', (page) => feedbackCheck(page, 'desktop'));
   await scenario(browser, 'feedback-phone', (page) => feedbackCheck(page, 'phone'), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
+  await scenario(browser, 'audio', async (page) => {
+    // R0.9: the synthesized audio. The context starts on the first gesture, a weapon shot and a footstep play without errors
+    // (the scenario's console-error check covers them), the mixer saves, and with no AudioContext at all nothing throws.
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game && window.starfallAudio, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.keyboard.press('Space'); // a user gesture: the audio context may start now (and the soldier deploys)
+    await fastForward(page, 30);
+    await page.waitForTimeout(800);
+    const r = await page.evaluate(async () => {
+      const a = window.starfallAudio, state = a.audioState();
+      const shot = a.sfx.play('shot.pistol'), step = a.sfx.play('step.ground', null, { scale: 1 }), cue = a.sfx.playCue('ping');
+      a.sfx.shot('rail', [0, 0, 0]); a.sfx.step(1); a.sfx.land(true);
+      const saved = a.setMix({ master: 0.5, ambient: 0.2 });
+      const stored = JSON.parse(localStorage.getItem('starfall.audio'));
+      a.setMix({ master: 0.8, ambient: 0.6 });
+      return { state, shot, step, cue, saved, stored };
+    });
+    if (r.state === 'unavailable') console.log('  (no AudioContext in this browser: checked graceful degrade only)');
+    else if (r.state !== 'running') throw new Error(`the audio context should be running after a gesture: ${JSON.stringify(r)}`);
+    else if (!r.shot || !r.cue) throw new Error(`sounds did not start while the context runs: ${JSON.stringify(r)}`);
+    if (r.stored?.master !== 0.5) throw new Error(`the mixer did not save: ${JSON.stringify(r)}`);
+    // The options screen has the sliders and the mute box.
+    const ui = await page.evaluate(() => {
+      window.starfall.game.keybindScreen.open();
+      return { sliders: document.querySelectorAll('input[data-sound]').length };
+    });
+    if (ui.sliders !== 4) throw new Error(`the options screen should have 3 sliders and a mute box: ${JSON.stringify(ui)}`);
+    await page.screenshot({ path: path.join(out, 'audio-options.png') });
+  });
+
   await scenario(browser, 'solo-commander', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'commander', team: 1, size: 3 });
