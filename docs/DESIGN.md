@@ -1309,3 +1309,23 @@ N.10d), `follow` a living teammate soldier, clear camp / clear nest an explicit 
 `order` message and `team.order` are untouched (bots read them), so commander commands are not yet mirrored into `team.order` (N.10b);
 the AI commander appoints its best-rated bot (kills, assists, deaths, damage weights) and keeps the `everyone` permission; field commanders keep the
 role through death and lose it when they leave. Bots issue none until N.10b; `npm run sim` prints a `comms` line.
+
+**As built (N.10b).** `comms-lines-data.js` (line templates with a few variants each, team-relative place words, rate limits, answer and
+call numbers, the AI commander's order mirror), `bot-comms.js` (pure-ish bot half: line fill and pick by the seeded comms rng, place
+words, obedience answer with a decline reason, what an accepted command does, `cmdGoal` read first by `bots.js goal()`) and
+`systems/bot-comms.js` (after `comms`; `match.botComms = { say, clear, stats }`). Lines are team `chat` with `kind` `callout` / `order` /
+`ack` (one call-out per bot per 20 s, 3 call-outs and 6 lines per team per 10 s, acks skip the per-bot limit). Call-outs: camp, nest,
+raid guard, retreat, recall, trip home, pushing a structure of its own choosing. Decisions: (1) **scopes** added to `systems/comms.js`:
+a `to` field makes a *direct* command with its own slot per receiver (the team slot is untouched); a plain bot's command is a *call*
+kept per sender and heard only by bots nearby (so bots never replace anyone's command, as §3 says); field-commander bots use the team
+slot only while it is free. (2) The AI commander issues as role `ai`, priority 0.5 (above bots, below every person), so in solo play
+a person can command the bots over the AI's standing order; its order changes (defend/move/attack) become team commands (`defend`,
+`rally`, `attack`) and it gives its camp soldier `clearcamp` and its nest party `clearnest` as direct commands (the N.5b/N.5c
+assignment code still picks them; the command is the announcement and an ack). (3) A person's team command: every living bot rolls
+obedience; obeying bots leave their camp, hunt or raid guard and follow it (`bot.cmd`, for `BOT_COMMS.hold[k]` s at most, until
+replaced, reached for a rally or retreat, or the one to follow is gone); two ack, one decliner says why (hurt, fight, camp). A direct
+command is always answered. A *person commander's* command is also mirrored into `team.order` (rally → move, hold → defend there,
+retreat → defend at the stronghold). The AI commander's own team commands are not rolled (bots follow `team.order` already).
+(4) Bots call `need` (hurt in a fight with a medic on the team; medics nearby answer first) and `rally` (pushing an enemy structure
+nearly alone); nearby bots get +0.1 and at most two join. `focus` is acknowledged but does nothing until N.10d. Typed `/attack`
+phrases are left to the client (N.10c sends `cmd`). The sim prints a `bot comms` line.

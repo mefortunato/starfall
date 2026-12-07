@@ -9,7 +9,16 @@
 // { op: 'appoint' | 'revoke' | 'perm', id?, perm? } (commander → server) and fcmd { perm, fields: [ids] } (server → own
 // team, on change). welcome.sys.comms = { perm, fields, active } for the receiver's team.
 // API: match.comms = { issue(p, msg), activeOf(team), permOf(team), fieldsOf(team), roleOf(p), appoint(p, id), revoke(p, id),
-// setPerm(p, perm), stats }.
+// setPerm(p, perm), directOf(pid), callOf(pid), listen(fn), stats }.
+//
+// N.10b scopes (besides the team's one active command):
+//  - `to` (a teammate soldier's id): a direct command to one soldier ({ t: 'cmd', k, ..., to }). It has its own slot per
+//    receiver with the same priority and lock rules and never touches the team's command; the receiver (a person) gets
+//    `cmdinfo { ..., to }`. Bots do not send direct commands. The AI commander uses them for its camp and nest soldiers.
+//  - A plain bot's command (role 'bot') is a call: kept per sender (`callOf`), heard by nearby teammates (bot-comms), never
+//    in the team slot, so a bot never replaces anyone's command. Field commander bots still use the team slot.
+//  - The AI commander's seat (commander.js `seat`, no client) issues as role 'ai' (priority between bot and player).
+// Every accepted command is passed to the `listen` callbacks as (record, scope 'team' | 'direct' | 'call', sender).
 
 import { COMMS, AI_COMMS } from '../comms-data.js';
 import { checkCommand, resolveConflict, makeActive, permissionError, rateAllow, roleOf as roleFor, priorityOf, isActive } from '../commands.js';
@@ -21,14 +30,17 @@ export default function comms(match) {
   const teams = match.teams.map(() => ({ active: null, perm: COMMS.defaultPermission, fields: new Set(), stamps: [], aiThink: AI_COMMS.think }));
   const senderStamps = new Map(); // player id → timestamps
   const fcmdStamps = new Map();
-  const stats = { issued: 0, replaced: 0, ignored: 0, refused: 0, appointed: 0, revoked: 0, byKind: {}, byRole: { commander: 0, field: 0, player: 0, bot: 0 } };
+  const stats = { issued: 0, replaced: 0, ignored: 0, refused: 0, appointed: 0, revoked: 0, direct: 0, calls: 0, byKind: {}, byRole: { commander: 0, field: 0, player: 0, ai: 0, bot: 0 } };
+  const direct = new Map(); // receiver id → active direct command
+  const calls = new Map();  // bot id → its last call
+  const listeners = [];
 
   const isCommander = (p) => p.role === 'commander';
   const isSoldier = (p) => p.role === 'soldier' && !!p.alive;
   const thing = (id) => match.players.get(id) ?? match.entities.get(id) ?? match.structures.get(id) ?? null;
   const at = (e) => (e.pos ? { x: e.pos.x, z: e.pos.z } : { x: e.x, z: e.z });
 
-  const roleOf = (p) => roleFor({ isCommander: isCommander(p), isField: teams[p.team].fields.has(p.id), isBot: !!p.bot });
+  const roleOf = (p) => (p.ai ? 'ai' : roleFor({ isCommander: isCommander(p), isField: teams[p.team].fields.has(p.id), isBot: !!p.bot }));
   const err = (p, m) => p.client?.send({ t: 'err', m, id: 'cmd' });
   const refuse = (p, why) => { stats.refused++; err(p, why); return { ok: false, action: 'refuse', why }; };
 
@@ -59,15 +71,27 @@ export default function comms(match) {
       return at(e);
     }, p.pos ? { x: p.pos.x, z: p.pos.z } : null);
     if (!shape.ok) return refuse(p, shape.why);
-    const res = resolveConflict(T.active, { priority: priorityOf(role) }, now);
+    let scope = 'team', to = null;
+    if (msg.to !== undefined && msg.to !== null) {
+      to = match.players.get(msg.to);
+      if (role === 'bot' || !to || to === p || to.team !== p.team || to.role !== 'soldier') return refuse(p, R.to);
+      scope = 'direct';
+    } else if (role === 'bot' || (p.bot && msg.call)) scope = 'call'; // a field commander bot may still call (msg.call)
+    const slot = scope === 'direct' ? direct.get(to.id) : scope === 'call' ? null : T.active;
+    const res = resolveConflict(slot, { priority: priorityOf(role) }, now);
     if (!res.ok) { stats.ignored++; err(p, res.why); return res; }
-    T.active = makeActive(shape.cmd, p, role, now);
+    const rec = makeActive(shape.cmd, p, role, now);
+    if (scope === 'direct') { rec.to = to.id; direct.set(to.id, rec); stats.direct++; }
+    else if (scope === 'call') { rec.call = true; calls.set(p.id, rec); stats.calls++; }
+    else T.active = rec;
     stats.issued++;
     if (res.action === 'replace') stats.replaced++;
     stats.byKind[shape.cmd.k] = (stats.byKind[shape.cmd.k] ?? 0) + 1;
     stats.byRole[role]++;
-    sendInfo(p.team);
-    return res;
+    if (scope === 'team') sendInfo(p.team);
+    else if (scope === 'direct') to.client?.send({ t: 'cmdinfo', k: rec.k, x: rec.x, z: rec.z, id: rec.id, by: rec.by, name: rec.name, role, since: rec.since, until: rec.until, to: to.id });
+    for (const fn of listeners) fn(rec, scope, p);
+    return { ...res, scope };
   }
 
   function commanderOnly(p) {
@@ -132,11 +156,16 @@ export default function comms(match) {
     }
   }
 
-  match.comms = { issue, activeOf: (team) => (isActive(teams[team].active, match.time) ? teams[team].active : null), permOf: (team) => teams[team].perm, fieldsOf: (team) => [...teams[team].fields], roleOf, appoint, revoke, setPerm, stats };
+  const live = (r) => (isActive(r, match.time) ? r : null);
+  match.comms = {
+    issue, activeOf: (team) => live(teams[team].active), permOf: (team) => teams[team].perm, fieldsOf: (team) => [...teams[team].fields], roleOf,
+    appoint, revoke, setPerm, stats, directOf: (pid) => live(direct.get(pid)), callOf: (pid) => live(calls.get(pid)), listen: (fn) => listeners.push(fn),
+  };
 
   return {
     id: 'comms',
     tick(dt) {
+      for (const map of [direct, calls]) for (const id of map.keys()) if (!match.players.has(id)) map.delete(id);
       for (let i = 0; i < teams.length; i++) {
         const T = teams[i];
         if (T.active && !isActive(T.active, match.time)) { T.active = null; sendInfo(i); }
