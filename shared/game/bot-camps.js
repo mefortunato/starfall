@@ -90,7 +90,7 @@ export const levelFor = (start) => BC.fit.level.base + BC.fit.level.perMob * Mat
 
 /** May soldier p hunt this camp (armed, healthy, levelled)? */
 export function fitFor(m, p, camp) {
-  if (!p?.alive || p.role !== 'soldier' || !p.bot?.armed?.() || p.bot.role === 'support' || hpShare(p) < BC.fit.hp) return false;
+  if (!p?.alive || p.role !== 'soldier' || !p.bot?.armed?.() || p.bot.role === 'support' || p.bot.cmd || hpShare(p) < BC.fit.hp) return false; // N.10b: not while following a command
   // A weapon that reaches the ring from past the boss's leash (no splash weapon: the boss stands in the ring).
   const a = p.arsenal;
   if (!a?.items.some((w) => !SPLASH.has(w) && w !== 'mender' && (WEAPON_COMBAT[w]?.range ?? 0) >= BC.fit.reach && a.ammo[w] > 0)) return false;
@@ -200,7 +200,7 @@ export function commanderCamps(ai) {
 /** Idle enough to start a hunt of its own (no orders, or holding with the base quiet; not a medic; not fighting)? */
 function idle(bot) {
   const order = bot.m.teams[bot.p.team].order;
-  return (!order || (order.kind === 'defend' && !bot.baseHit())) && bot.role !== 'support' && !bot.engaged() && !bot.hunt && !bot.guard && !bot.trip;
+  return (!order || (order.kind === 'defend' && !bot.baseHit())) && bot.role !== 'support' && !bot.engaged() && !bot.hunt && !bot.guard && !bot.trip && !bot.cmd;
 }
 
 /** On the bot's hunt cadence: follow its team's camp party, or (no AI commander) form one with idle teammates. */

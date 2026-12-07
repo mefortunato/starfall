@@ -30,6 +30,7 @@ import {
 } from './bot-camps.js'; // N.5b camp hunting, N.5c Lure and one-soldier nests
 import { COMBAT } from './combat-data.js';
 import { BOT_CAMPS } from './bots-camps-data.js';
+import { cmdGoal } from './bot-comms.js'; // N.10b: an accepted team command steers the bot
 import { SPRINT_SPEED, JOG_SPEED } from '../constants.js';
 import { getRace } from '../races.js';
 
@@ -128,6 +129,7 @@ export class Bot {
     this.guard = null;     // { x, z } while in the AI commander's raid defence
     this.huntT = 0;
     this.camp = null;      // the team's camp party while this bot is in it (bot-camps.js, N.5b)
+    this.cmd = null;       // an accepted command { k, x, z, id, from, scope, rec, since, until, arrivedAt } (bot-comms.js, N.10b)
     this.used = {};        // action id → times used (tools/sim.mjs reports them)
     this.lastAt = {};      // action id → match time it was last used
     this.roleStats = newRoleStats(); // role AI counters (bot-roles.js; tools/sim.mjs reports them)
@@ -399,6 +401,8 @@ export class Bot {
   goal() {
     const m = this.m, p = this.p, team = m.teams[p.team];
     const order = team.order;
+    const cg = cmdGoal(this); // N.10b: a command it accepted comes first
+    if (cg) return cg;
     if (this.guard) return { kind: 'point', x: this.guard.x, z: this.guard.z, guard: true };
     const camp = this.camp && !(order?.kind === 'defend' && this.baseHit()) ? campGoal(this) : null;
     if (camp) return camp;
@@ -456,6 +460,7 @@ export class Bot {
   pickHunt() {
     const m = this.m, p = this.p, team = m.teams[p.team];
     if (!m.aliens || !p.alive) return;
+    if (this.cmd) { this.hunt = null; this.guard = null; this.camp = null; return; } // N.10b: following a command
     const ai = team.commander === null ? team.ai : null;
     const def = ai?.defence;
     this.guard = def && def.members.has(p.id) ? { x: def.x, z: def.z } : null;
@@ -753,6 +758,7 @@ export class Bot {
   /** Low on health with a foe on it: fall back towards the stronghold (still shooting while in range). */
   retreating() {
     const p = this.p, st = STYLE_COMBAT[this.style];
+    if (this.cmd?.k === 'retreat' && this.inFight()) return true; // N.10b: told to fall back
     if (!this.inFight() || hpShare(p) >= st.retreatHp) return false;
     if (!this.threats && !(this.hurtBy && this.m.time - this.hurtBy.at < BOT.retreatThreat)) return false;
     return !(this.hunt?.party || this.camp) || hpShare(p) < st.retreatHp * 0.6;

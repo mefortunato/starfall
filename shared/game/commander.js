@@ -349,7 +349,7 @@ export class CommanderAI {
     }
     if (m.time < BH.minTime || m.time - this.partyAt < BH.partyCooldown || !teamLags(m, team)) return;
     const soldiers = [...m.players.values()].filter((p) => p.team === team && p.role === 'soldier' && p.bot);
-    const alive = soldiers.filter((p) => p.alive && p.bot.armed() && !this.defence?.members.has(p.id) && !campBusy(m, team, p.id));
+    const alive = soldiers.filter((p) => p.alive && p.bot.armed() && !p.bot.cmd && !this.defence?.members.has(p.id) && !campBusy(m, team, p.id)); // N.10b: not one following a command
     const nest = this.pickNest(sites, alive.length, tyrant);
     if (!nest) return;
     const size = BH.party[nest.kind];

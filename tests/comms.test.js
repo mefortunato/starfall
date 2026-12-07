@@ -146,7 +146,7 @@ test('rate limit per sender, and rejected senders and shapes', () => {
   const E = { ...D };
   D.p.alive = false;
   cmd(D, { k: 'hold' });
-  assert.equal(m.comms.activeOf(1), null);
+  assert.notEqual(m.comms.activeOf(1)?.by, D.p.id, 'refused (the AI commander may hold the slot: N.10b mirrors its order)');
   assert.match(errs(D).at(-1), /cannot give commands/);
   D.p.alive = true;
   // bad kind, outside the arena, bad target, own-team focus

@@ -76,7 +76,7 @@ export default function comms(match) {
       to = match.players.get(msg.to);
       if (role === 'bot' || !to || to === p || to.team !== p.team || to.role !== 'soldier') return refuse(p, R.to);
       scope = 'direct';
-    } else if (role === 'bot') scope = 'call';
+    } else if (role === 'bot' || (p.bot && msg.call)) scope = 'call'; // a field commander bot may still call (msg.call)
     const slot = scope === 'direct' ? direct.get(to.id) : scope === 'call' ? null : T.active;
     const res = resolveConflict(slot, { priority: priorityOf(role) }, now);
     if (!res.ok) { stats.ignored++; err(p, res.why); return res; }
