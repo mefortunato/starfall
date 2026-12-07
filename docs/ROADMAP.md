@@ -62,8 +62,31 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >   per-player, per-profession memory as the hotbar layout. Tests: `tests/default-loadout.test.js` (Aegis start and
 >   respawn, tech-limited respawn, remembered choice); an AI-only sim should show melee bots starting melee.
 > - **Check melee vs an Aegis foe (found 2026-12-07 while fixing smoke flakes):** in the `solo-melee` scenario the Arc Blade registered 8 hits but the foe's hp never moved when the foe was an Aegis (pistol hits on the same foe do damage). Possibly Iron Stance or Aegis DEF swallowing melee entirely; confirm with a duel (`tools/` or a unit test) that melee deals damage to Aegis, and tune if not. The smoke check now accepts landed hits.
-> - **Stray red arc (found 2026-12-06 in `smoke-out/target-switched.png`, solo Ravager with the pistol):** a large red curved line sweeps from the player's feet past the targets. Not a target ring. Likely a V.5 melee arc or tracer drawn at the wrong place; find which effect draws it and fix. Also decide whether pets may act on a bare aim target (C.2 kept the aim fallback in `systems/pets.js`).
-> - **Combat face assist (owner note 2026-12-06; decision: while right mouse is held for camera look the assist must NOT turn the camera; otherwise the camera eases back toward the target about every second, so right-click is the look-around tool in combat):** in combat, automatically turn the character toward the actively
+> - ~~**Stray red arc**~~ done (F.1, `wp/F.1-faceassist`: it was the damage-direction indicator `#dmg-dir` (hud.js `hurt`), a 260 px circle's top edge pinned to the screen centre; now a 70 degree arc on a 150 px ring centred on the soldier, `client/src/damage-dir.js`, `tests/damage-dir.test.js`). Still open: F1-F6 and F10 default to function keys (alternates
+>   not added); the Armory/loadout screen lists the blade like any primary; the blade's numbers (1.8 s, 22-32) want a balance pass.
+> - ~~**Hotbar resets (owner note 2026-12-06, UX, do soon):**~~ done, see above. after a death, when the loadout opens, the action bar seems
+>   to change, so a player who ordered actions by hand has to redo it. Likely causes in `client/src/actionbar.js`:
+>   the layout is saved per soldier *style* (primary weapon; `loadLayout(name, style)`), so a different weapon loads a
+>   different layout, and `fillDefaults` runs again on each load and may refill emptied slots. Fix direction: one
+>   layout that survives deaths and loadout changes; never move or refill actions the player placed (also keep
+>   deliberately emptied slots empty); only fill slots that were never touched, and only append new actions to free
+>   slots. **Owner direction: remember the layout per profession per player** (play style and weapon types are
+>   consistent within a class), not per weapon: key `loadLayout`/`saveLayout` by (player name, profession) instead of
+>   style, so switching weapon within a profession keeps the layout, and migrate existing per-style saves into the
+>   profession they were made with. Per-weapon layouts only as an opt-in, since it brings the same annoyance. Needs a test in
+>   `tests/actionbar-layout.test.js` (die, change weapon, re-open loadout: layout unchanged).
+> - ~~**Free starter melee weapon and smart defaults**~~ done (owner note 2026-12-06, do with the hotbar fix; both touch the
+>   loadout/deploy flow):** today the only free weapon is the Pulse Pistol (`cost: 0`, always in `makeArsenal`); Arc Blade
+>   (80, needs an Armory) and Breaker are gated, so a player who wants melee cannot start with it. Add a free,
+>   always-available melee weapon (e.g. a plain "Service Blade", `cost: 0`, no `req`, balanced below Arc Blade, in
+>   `WEAPONS`/`melee-data.js`; bots can use it too) selectable from the first loadout. Then choose the default
+>   primary smartly at match start and at every respawn: the player's last choice if still valid (tech, flux, budget);
+>   otherwise by profession (Aegis, designed as a melee profession, must never default to the pistol: starter melee or
+>   its best available melee weapon, pistol only as a secondary; other professions keep a ranged default); never fall
+>   back to a weapon the profession is penalised for when a better free one exists. Keep the choice in the same
+>   per-player, per-profession memory as the hotbar layout. Tests: `tests/default-loadout.test.js` (Aegis start and
+>   respawn, tech-limited respawn, remembered choice); an AI-only sim should show melee bots starting melee.
+> - ~~**Combat face assist**~~ done (F.1: `client/src/face-assist.js`, hooked in `controls.js`, tunables in `controls-data.js`, option in the key-bindings screen, `tests/face-assist.test.js`; also stops while the left button orbits). Original note: (owner note 2026-12-06; decision: while right mouse is held for camera look the assist must NOT turn the camera; otherwise the camera eases back toward the target about every second, so right-click is the look-around tool in combat):** in combat, automatically turn the character toward the actively
 >   targeted enemy about once a second, so running is directed at an enemy that circles. Proposal: a soft assist in the
 >   soldier's rig (`client/src/controls.js` / `camera-rig.js`, tunables in `controls-data.js`: `faceAssist` on/off in the
 >   settings (default on), `faceAssistEvery` 1 s, `faceAssistEase` 0.25 s, only while a target is set and in combat

@@ -7,6 +7,7 @@ import {
   structureName, powerName, loadoutCost, weaponUnlocked,
 } from '../../shared/game/data.js';
 import { sfx } from './sfx.js';
+import { DAMAGE_DIR, damageAngle, damageCenter } from './damage-dir.js';
 import { PROFESSIONS, DEFAULT_PROFESSION } from '../../shared/game/professions-data.js';
 import { WEAPON_COMBAT } from '../../shared/game/combat-data.js';
 import { chooseDefaultLoadout } from '../../shared/game/default-loadout.js';
@@ -142,13 +143,15 @@ export class Hud {
     sfx.hurt();
     if (from) {
       const g = this.g, s = g.soldier;
-      const ang = Math.atan2(from[0] - s.pos.x, from[1] - s.pos.z);
-      const rel = ang - Math.atan2(-Math.sin(s.yaw), -Math.cos(s.yaw));
-      const d = $('dmg-dir');
-      d.style.transform = `translate(-50%, -50%) rotate(${-rel}rad)`;
+      const d = $('dmg-dir'), K = DAMAGE_DIR;
+      const body = s.rig.firstPerson ? null : g.project(s.pos.x, s.pos.y + g.race.height * K.chestFrac, s.pos.z);
+      const c = damageCenter(s.rig.firstPerson, body, innerWidth, innerHeight);
+      d.style.left = `${Math.round(c.x)}px`;
+      d.style.top = `${Math.round(c.y)}px`;
+      d.style.transform = `translate(-50%, -50%) rotate(${damageAngle(s.pos, s.yaw, from)}rad)`;
       d.style.opacity = 1;
       clearTimeout(this.ddT);
-      this.ddT = setTimeout(() => { d.style.opacity = 0; }, 700);
+      this.ddT = setTimeout(() => { d.style.opacity = 0; }, K.holdMs);
     }
   }
 

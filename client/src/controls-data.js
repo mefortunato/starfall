@@ -26,6 +26,11 @@ export const CONTROLS = {
   orbitEase: 5,          // 1/s: how fast an orbited camera swings back behind you once you move
   wallMargin: 0.45,      // m kept between the camera and a wall
   minDist: 0.6,
+  // Combat face assist (face-assist.js): in combat the look direction eases toward the fighting target on a pulse
+  faceAssistEvery: 1,    // s between pulses
+  faceAssistEase: 0.25,  // s a pulse takes to turn
+  faceAssistMaxStep: 0.7, // rad: the most one pulse turns (about 40 deg)
+  faceAssistMin: 0.05,   // rad: a smaller error is left alone
   // Targeting and HUD
   tabCone: -1,           // cos of the widest angle from the facing direction Tab considers (-1 = all around: an enemy behind you can be tabbed to; line of sight still applies, see targeting.cycle)
   maxPlates: 12,         // name plates drawn at once

@@ -195,14 +195,15 @@ try {
     await page.mouse.wheel(0, 100);
     await page.waitForTimeout(500);
     if ((await st()).first) throw new Error('wheel did not zoom back out');
-    const a = await st();
     await page.mouse.move(640, 360);
     await page.mouse.down({ button: 'right' });
+    await page.waitForTimeout(80); // let a combat face-assist turn that began before the press end (it is cancelled by the press)
+    const a = await st();
     await page.keyboard.down('KeyD');
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(1300); // longer than a face-assist pulse (1 s): it must not turn while the right button is held
+    const b = await st();
     await page.keyboard.up('KeyD');
     await page.mouse.up({ button: 'right' });
-    const b = await st();
     if (Math.hypot(b.x - a.x, b.z - a.z) < 1) throw new Error('right mouse + D did not strafe');
     if (Math.abs(Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw))) > 0.01) throw new Error('A/D turned the character while the right button was held');
     await page.keyboard.down('KeyA');

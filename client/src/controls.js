@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { CONTROLS as C } from './controls-data.js';
 import { toggleForCommand } from './combat-toggles.js';
+import { newFaceAssist, stepFaceAssist, yawToward, wrap } from './face-assist.js';
 import {
   loadBindings, saveBindings, defaultBindings, isDown, commandFor, matches, isModifierCode,
 } from './keybinds.js';
@@ -27,6 +28,15 @@ export function saveSprintMode(mode) {
   try { globalThis.localStorage?.setItem(SPRINT_MODE_KEY, mode === 'toggle' ? 'toggle' : 'hold'); } catch { /* private mode */ }
 }
 
+/** Combat face assist on/off (default on), saved in the browser. */
+const FACE_ASSIST_KEY = 'starfall.faceAssist';
+export function loadFaceAssist() {
+  try { return globalThis.localStorage?.getItem(FACE_ASSIST_KEY) !== 'off'; } catch { return true; }
+}
+export function saveFaceAssist(on) {
+  try { globalThis.localStorage?.setItem(FACE_ASSIST_KEY, on ? 'on' : 'off'); } catch { /* private mode */ }
+}
+
 export class Controls {
   constructor(game) {
     this.g = game;
@@ -42,6 +52,8 @@ export class Controls {
     this.sprint = false;       // the sprint key (Shift) is held or toggled on (N.7); the stamina meter decides if it works
     this.sprintMode = loadSprintMode();
     this.autorun = false;
+    this.faceAssist = loadFaceAssist();
+    this.assist = newFaceAssist();
     this.sprintArmed = false;
     this.sprintMoved = false;  // toggle mode: the soldier has moved since the sprint was switched on
     // Pointer lock hides the cursor and gives raw mouse deltas; `localStorage starfall.nolock = true` turns it off (the cursor
@@ -238,6 +250,21 @@ export class Controls {
    */
   setSprintMode(mode) { this.sprintMode = mode === 'toggle' ? 'toggle' : 'hold'; this.sprint = false; this.sprintArmed = false; saveSprintMode(this.sprintMode); }
 
+  setFaceAssist(on) { this.faceAssist = !!on; saveFaceAssist(this.faceAssist); }
+
+  /** Combat face assist (face-assist.js): ease the facing toward the fighting target; never while the right button looks around. */
+  assistFace(dt, turnKey) {
+    const g = this.g, s = g.soldier;
+    const at = g.engaged ? g.posOf(g.engaged) : null;
+    const yaw = stepFaceAssist(this.assist, dt, {
+      enabled: this.faceAssist, soldier: g.mode === 'soldier', rightHeld: this.right, turnKey, orbiting: this.orbiting,
+      hasTarget: !!at,
+      los: () => { const t = g.targeting, info = t.describe(g.engaged); return !!info && info.hostile && t.measure(info, at).los; },
+      error: () => wrap(yawToward(s.pos.x, s.pos.z, at[0], at[2]) - s.yaw),
+    });
+    if (yaw) s.yaw = wrap(s.yaw + yaw);
+  }
+
   movement(dt, noSprint = false) {
     const s = this.g.soldier;
     if (!this.active) { if (this.right || this.left) this.releaseAll(); return { wx: 0, wz: 0, sprint: false, jump: false, moving: false }; }
@@ -246,6 +273,7 @@ export class Controls {
     let strafe = D('strafeRight') - D('strafeLeft');
     const turnKeys = D('turnRight') - D('turnLeft');
     if (this.right) strafe += turnKeys; else s.yaw -= turnKeys * C.turnRate * dt;
+    this.assistFace(dt, turnKeys !== 0);
     if (fwd !== 0 || strafe !== 0) this.autorun = false;
     if (this.autorun || (this.left && this.right)) fwd = Math.max(fwd, 1);
     const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), rx = Math.cos(s.yaw), rz = -Math.sin(s.yaw);
