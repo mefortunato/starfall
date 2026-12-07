@@ -9,6 +9,7 @@
 import { SLOT_NAMES } from './controls-data.js';
 import { CHAIN_OPTION } from './systems/auto-attack.js';
 import { MENU_KEY } from './command-ui-data.js';
+import { FOCUS_UI } from './focus-ui-data.js';
 import { PRIMARIES } from '../../shared/game/data.js';
 import { sfx, getMix, setMix } from './sfx.js';
 
@@ -51,6 +52,8 @@ export const COMMANDS = [
   // U.1: the minimap options also have small buttons on the map. Free letter / punctuation keys, never numpad or function keys.
   // N.10c: hold to open the team command menu (every letter is taken); with it held a minimap click pings a command there.
   { id: 'commandMenu', label: 'Team command menu (hold; digits pick; click the minimap to ping)', group: 'Combat', def: pair(MENU_KEY) },
+  // N.10d: mark the aim (else the fighting target) as the team's focus; again on your own mark clears it. Q engages, Alt+Q marks.
+  { id: 'markFocus', label: 'Mark the target for team focus', group: 'Combat', def: pair(FOCUS_UI.key) },
   { id: 'minimapTurn', label: 'Minimap: fixed or turns with you', group: 'Minimap', def: pair('KeyM') },
   { id: 'minimapZoom', label: 'Minimap: next zoom level', group: 'Minimap', def: pair('KeyO') },
   ...SLOT_NAMES.map((n) => ({

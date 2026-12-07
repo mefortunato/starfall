@@ -28,6 +28,10 @@ export function cmdPayload(k, ctx = {}) {
   const g = ctx.ground && Number.isFinite(ctx.ground[0]) && Number.isFinite(ctx.ground[1]) ? [round1(ctx.ground[0]), round1(ctx.ground[1])] : null;
   const id = typedId(ctx.aim?.id);
   if (def.at === 'none') return { msg };
+  if (def.at === 'aim') { // focus: a hostile target only
+    if (id && ctx.aim.hostile) { msg.id = id; return { msg }; }
+    return { error: 'Target an enemy first.' };
+  }
   if (def.at === 'aim-or-ground') {
     // attack takes a hostile target, defend a structure; the server resolves the id by its type prefix
     if (id && (k === 'attack' ? ctx.aim.hostile : id.startsWith('s'))) { msg.id = id; return { msg }; }

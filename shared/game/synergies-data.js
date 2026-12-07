@@ -14,6 +14,8 @@
 //   tricks    rare rule exceptions other systems read by name (tests enforce how many entries may carry each):
 //               recallInCombat { channel, damageBelow }: the Recall Beacon may be started in combat (recall-data.js reads
 //               it); the channel lasts `channel` s and a hit smaller than `damageBelow` hp does not break it. Exactly one pair.
+//               followFocus {}: with chain combat on, the fighting target switches to a team focus mark in weapon range and
+//               line of sight (focus-data.js reads it, systems/focus-mark.js applies it, N.10d). Exactly one pair.
 //
 // tweaks:
 //   cooldownMul        x the cooldown of every profession action (`prof.*`)
@@ -146,7 +148,8 @@ export const SYNERGIES = {
   'kestrel.deadeye': {
     tier: 'core', name: 'Skirmisher', bonus: 0.10, stats: { crit: 0.04, ar: 1.1 },   // N.8c: crit 0.02 -> 0.04, + AR x1.1, settle 0.8 -> 0.7
     tweaks: { settleMul: 0.7 },
-    text: 'Ranged weapons ready 30% sooner after you stop (on top of the Deadeye 40%). +10% attack rating, +4% crit.',
+    tricks: { followFocus: {} },   // the one auto-focus exception (DESIGN §17.10, N.10d)
+    text: 'Ranged weapons ready 30% sooner after you stop (on top of the Deadeye 40%). +10% attack rating, +4% crit. Spotter: with chain combat on, you switch to a team focus mark in range and sight.',
   },
   'kestrel.lifewright': {
     tier: 'niche', name: 'Quickhands', stats: {},

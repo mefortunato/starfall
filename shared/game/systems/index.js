@@ -107,5 +107,6 @@ import nestRewards from './nest-rewards.js';
 import lure from './lure.js';
 import comms from './comms.js';
 import botComms from './bot-comms.js';
+import focusMark from './focus-mark.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, camps, stamina, recall, nestRewards, lure, comms, botComms];
+export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, camps, stamina, recall, nestRewards, lure, comms, botComms, focusMark];

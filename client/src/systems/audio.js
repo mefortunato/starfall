@@ -1,14 +1,20 @@
 // Client-only audio system (R0.9): the sounds that come from watching the game state rather than from a message.
 // Footsteps, jump and landing follow the soldier's motion (sfx-data.js stepGait, pure and tested), the low-health heartbeat,
 // death and respawn follow the seat's mode, and a finished structure of my team chimes. Presentation only.
+// N.10d: the command cues (sfx.playCue, through the mixer like every sound): 'command' when a team command arrives (the
+// `starfall:commandHeard` event of systems/comms.js) and 'ping' for a new focus mark (`starfall:focusMark`, systems/focus-marks.js).
 
-import { sfx } from '../sfx.js';
+import { sfx, playCue } from '../sfx.js';
 import { FOOTSTEP, makeGait, stepGait } from '../sfx-data.js';
 
 export default function audio(game) {
   const gait = makeGait();
   let lastMode = game.mode, beat = 0, scan = 0;
   const done = new Map(); // structure id -> was complete
+  const onCommand = () => playCue('command');
+  const onMark = () => playCue('ping');
+  document.addEventListener('starfall:commandHeard', onCommand);
+  document.addEventListener('starfall:focusMark', onMark);
 
   return {
     id: 'audio',
@@ -38,6 +44,10 @@ export default function audio(game) {
         }
         for (const id of done.keys()) if (!game.structures.has(id)) done.delete(id);
       }
+    },
+    dispose() {
+      document.removeEventListener('starfall:commandHeard', onCommand);
+      document.removeEventListener('starfall:focusMark', onMark);
     },
   };
 }
