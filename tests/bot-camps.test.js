@@ -10,7 +10,7 @@ import { makeArsenal } from '../shared/game/arsenal.js';
 import { CAMPS } from '../shared/game/camps-data.js';
 import { BOT_CAMPS as BC } from '../shared/game/bots-camps-data.js';
 import {
-  pullSpot, pullTarget, bossCanWake, startParty, partyOf, endParty, fitFor, campSkip, campAvoid, botStats, commanderCamps,
+  pullSpot, pullTarget, bossCanWake, startParty, partyOf, endParty, fitFor, campSkip, campAvoid, botStats, commanderCamps, partySize,
 } from '../shared/game/bot-camps.js';
 
 const run = (m, seconds, each) => { for (let i = 0; i < Math.round(seconds * 20) && !m.over; i++) { m.tick(0.05); each?.(); } };
@@ -188,7 +188,8 @@ test('the AI commander sends a party of fit soldiers to a camp when free, and ca
   commanderCamps(ai);
   const P = partyOf(m, 0);
   assert.ok(P, 'a party');
-  assert.ok(P.members.size >= BC.party.size[0] && P.members.size <= Math.min(BC.party.size[1], bots.length - BC.party.keepBack));
+  const [lo, hi] = partySize(m); // one soldier up to BC.party.soloThreat (N.5c), else BC.party.size
+  assert.ok(P.members.size >= lo && P.members.size <= Math.min(hi, bots.length - BC.party.keepBack), `party of ${P.members.size}`);
   for (const id of P.members) assert.ok(fitFor(m, m.players.get(id), camp));
   assert.ok(ai.busy([...P.members][0]), 'members do not join the attack waves');
   for (const id of P.members) m.players.get(id).bot.thinkHunt();

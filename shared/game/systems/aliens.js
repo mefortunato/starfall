@@ -15,7 +15,8 @@
 //   yaw, radius, height, body, targetable, hp, maxHp, nest, scale (threat multiplier), ai, damage() }.
 
 import { mulberry32 } from '../../terrain.js';
-import { ALIENS, ALIEN_TYPES, ALIEN_TEAM, ALIEN_SYSTEM as S, nestPack, NEST_REGROW } from '../aliens-data.js';
+import { ALIENS, ALIEN_TYPES, ALIEN_TEAM, ALIEN_SYSTEM as S, BRAIN as B, nestPack, NEST_REGROW } from '../aliens-data.js';
+import { NESTS } from '../nests.js';
 import { newBrain, think, move } from '../alien-brain.js';
 import { structReach } from '../alien-brain.js';
 import tyrant from '../tyrant.js';
@@ -36,6 +37,7 @@ export default function aliens(match) {
   let dirty = false;
   let nextNum = 1;
   let seenNests = null;
+  const callStats = { calls: 0, joined: 0, entered: 0 };
 
   const list = () => {
     if (dirty) { cache = [...byId.values()]; dirty = false; }
@@ -126,15 +128,76 @@ export default function aliens(match) {
       if (dx * dx + dz * dz < reach * reach && (!ai.tp || ai.ts)) { ai.tp = attacker; ai.ts = null; ai.thinkAt = Math.min(ai.thinkAt, t + 0.05); }
     }
     const n = a.nest ? nestState.get(a.nest) : null;
-    if (n && attacker?.alive && t - n.alarmAt >= 2) {
-      n.alarmAt = t;
-      const R = 55 * 55;
+    if (!n || !attacker?.alive) return;
+    const C = NESTS.call[n.kind];
+    if (C && def.speed > 0) { callHelp(a, attacker); return; } // gated (N.5c): only mates near the fight, after a delay
+    // The lair (old rule), or the Broodmother hurt: the whole pack within reach joins.
+    const every = C?.every ?? B.alarmEvery, R = (C?.coreRadius ?? B.alarmRange) ** 2;
+    if (t - n.alarmAt < every) return;
+    n.alarmAt = t;
+    for (const m of n.members) {
+      if (m === a || m.def.speed <= 0 || m.ai.state === 'return' || (m.ai.tp || m.ai.ts)) continue;
+      if ((m.pos.x - a.pos.x) ** 2 + (m.pos.z - a.pos.z) ** 2 > R) continue;
+      if (attacker.role === 'soldier') { m.ai.tp = attacker; m.ai.thinkAt = Math.min(m.ai.thinkAt, t + 0.1 + rnd() * 0.3); if (C) m.ai.rescanAt = t + C.hold; }
+    }
+  }
+
+  // ---------------------------------------------------------------- the gated nest call for help (N.5c, DESIGN §17.12)
+
+  /** Pack member a (hit or lured) calls for help: after the kind's delay, idle mates within its radius of a's position then. */
+  function callHelp(a, by) {
+    const n = a.nest ? nestState.get(a.nest) : null;
+    const C = n ? NESTS.call[n.kind] : null;
+    if (!C || !by?.alive || by.role !== 'soldier') return false;
+    if (n.calls.some((c) => c.from === a)) return false; // one pending call per member
+    n.calls.push({ from: a, by, at: match.time + C.delay, x: a.pos.x, z: a.pos.z });
+    callStats.calls++;
+    return true;
+  }
+
+  function runCalls(n) {
+    const C = NESTS.call[n.kind], t = match.time;
+    for (let i = n.calls.length - 1; i >= 0; i--) {
+      const c = n.calls[i];
+      if (t < c.at) continue;
+      n.calls.splice(i, 1);
+      if (!c.by.alive || cloaked(c.by)) continue;
+      const x = c.from.alive ? c.from.pos.x : c.x, z = c.from.alive ? c.from.pos.z : c.z; // the fight position now
+      const R2 = C.radius * C.radius;
       for (const m of n.members) {
-        if (m === a || m.def.speed <= 0 || m.ai.state === 'return' || (m.ai.tp || m.ai.ts)) continue;
-        if ((m.pos.x - a.pos.x) ** 2 + (m.pos.z - a.pos.z) ** 2 > R) continue;
-        if (attacker.role === 'soldier') { m.ai.tp = attacker; m.ai.thinkAt = Math.min(m.ai.thinkAt, t + 0.1 + rnd() * 0.3); }
+        if (m === c.from || m.def.speed <= 0 || m.ai.state === 'return' || m.ai.tp || m.ai.ts) continue;
+        if ((m.pos.x - x) ** 2 + (m.pos.z - z) ** 2 > R2) continue;
+        m.ai.tp = c.by; m.ai.thinkAt = Math.min(m.ai.thinkAt, t + 0.1 + rnd() * 0.3); m.ai.rescanAt = t + C.hold; // short aggro: hold the call
+        callStats.joined++;
       }
     }
+  }
+
+  /** A soldier inside a gated nest (its radius + enter): the whole pack wakes, as walking into a nest always did. */
+  function enterWake(n) {
+    const C = NESTS.call[n.kind], t = match.time;
+    if (t - n.enterAt < C.every) return;
+    const R = (n.radius ?? S.defaultNestRadius) + C.enter;
+    let who = null, best = R * R;
+    for (const q of match.players.values()) {
+      if (!q.alive || q.role !== 'soldier' || cloaked(q)) continue;
+      const d2 = (q.pos.x - n.x) ** 2 + (q.pos.z - n.z) ** 2;
+      if (d2 < best) { best = d2; who = q; }
+    }
+    if (!who) return;
+    n.enterAt = t;
+    callStats.entered++;
+    for (const m of n.members) {
+      if (m.def.speed <= 0 || m.ai.state === 'return' || m.ai.tp || m.ai.ts) continue;
+      m.ai.tp = who; m.ai.thinkAt = Math.min(m.ai.thinkAt, t + 0.1 + rnd() * 0.3); m.ai.rescanAt = t + C.hold;
+    }
+  }
+
+  /** The aggro a nest member of type `type` uses (gated kinds: short, the Broodmother sees the nest's edge), or undefined. */
+  function nestAggro(n, type) {
+    if (!n) return undefined;
+    if (type === 'broodmother') return NESTS.call[n.kind] ? (n.radius ?? S.defaultNestRadius) + NESTS.call[n.kind].enter : undefined;
+    return NESTS.aggro[n.kind]?.[type];
   }
 
   function sendHit(a) {
@@ -264,11 +327,18 @@ export default function aliens(match) {
     kid.ai.hx = a.pos.x; kid.ai.hz = a.pos.z;
     a.kids.add(kid);
     const n = a.nest ? nestState.get(a.nest) : null;
-    if (n) n.members.add(kid);
+    if (n) { n.members.add(kid); toughen(n, kid); const ag = nestAggro(n, kid.type); if (ag !== undefined) kid.aggro = ag; }
     if (a.ai.tp) { kid.ai.tp = a.ai.tp; kid.ai.thinkAt = t + 0.1; }
   }
 
   // ---------------------------------------------------------------- nests
+
+  /** A nest kind's pack toughness (NESTS.scale, N.5c) on a member just spawned. */
+  function toughen(n, a) {
+    const k = NESTS.scale?.[n.kind];
+    if (!k) return;
+    a.maxHp *= k.hp; a.hp = a.maxHp; a.scale *= k.dmg;
+  }
 
   function fillNest(n, threat) {
     const have = {};
@@ -283,6 +353,9 @@ export default function aliens(match) {
         }
         const a = spawn(type, x, z, { nest: n.id, threat });
         a.ai.hx = n.x; a.ai.hz = n.z;
+        toughen(n, a);
+        const ag = nestAggro(n, type);
+        if (ag !== undefined) a.aggro = ag;
         n.members.add(a);
         if (type === 'broodmother' && !n.core) n.core = a;
       }
@@ -297,7 +370,7 @@ export default function aliens(match) {
     seenNests = nests;
     for (const d of nests) {
       if (nestState.has(d.id)) continue;
-      const n = { id: d.id, kind: d.kind, x: d.x, z: d.z, radius: d.radius, side: d.side ?? null, members: new Set(), core: null, alive: false, regrowAt: null, alarmAt: -9 };
+      const n = { id: d.id, kind: d.kind, x: d.x, z: d.z, radius: d.radius, side: d.side ?? null, members: new Set(), core: null, alive: false, regrowAt: null, alarmAt: -9, calls: [], enterAt: -9 };
       nestState.set(n.id, n);
       fillNest(n, match.threat ?? 1);
     }
@@ -333,6 +406,10 @@ export default function aliens(match) {
   match.aliens = {
     spawn, list, byId: (id) => byId.get(id) ?? null, kill: (a, killer = null) => kill(a, killer), despawn,
     nests: () => [...nestState.values()].map((n) => ({ id: n.id, kind: n.kind, alive: n.alive, regrowAt: n.regrowAt })),
+    /** The nest an alien belongs to: { id, kind, x, z, radius, side, core (the Broodmother or null), members (live Set, read-only) } or null. */
+    nestOf: (a) => (a?.nest ? nestState.get(a.nest) ?? null : null),
+    nestById: (id) => nestState.get(id) ?? null,
+    callHelp, callStats,
     get count() { return byId.size; },
   };
   syncNests();
@@ -345,7 +422,14 @@ export default function aliens(match) {
     tick(dt) {
       if (match.over) return;
       syncNests();
-      if (nestState.size) regrow();
+      if (nestState.size) {
+        regrow();
+        for (const n of nestState.values()) {
+          if (!NESTS.call[n.kind]) continue;
+          if (n.calls.length) runCalls(n);
+          if (n.alive) enterWake(n);
+        }
+      }
       if (!byId.size && !spits.length) return;
       const t = match.time;
       ctx.fieldBuilds = 0;

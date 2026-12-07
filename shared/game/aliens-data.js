@@ -64,7 +64,7 @@ export const ALIENS = {
   // The camp boss of the Brood camps (N.5, systems/camps.js, numbers in ../camps-data.js): a heavy melee Vey, far
   // above a Carapace, far below the Tyrant. aggro is its quiet zone (the camps system raises it when it is hurt).
   warden: {
-    name: 'Brood Warden', hp: 1500, speed: 5.4, radius: 1.9, height: 3.6, step: 1.3,
+    name: 'Brood Warden', hp: 1100, speed: 4.8, radius: 1.9, height: 3.6, step: 1.3,
     aggro: 16, leash: 70,
     melee: { range: 2.2, dmg: 44, cooldown: 1.7, structMul: 2.4 },
     defense: 0,

@@ -43,6 +43,11 @@ export const CAMPS = {
   // ring is dead (while the fight lasts), or when someone walks into its zone.
   aggro: { skitter: 22, spitter: 30, carapace: 18, bossZone: 16, bossProvoked: 75 },
   leash: { mob: 50, boss: 55 },    // m from the camp: a mob farther out walks back and re-forms (the boss uses its type's leash)
+  // Assist (N.5c): a ring mob hit by a soldier while NOT lured and still at the ring (within `atRing` m of the camp centre)
+  // calls the ring mates within `radius` m of it onto the attacker after `delay` s, and (boss: true) provokes the boss, so
+  // shooting into a ring brings the camp; the Lure (below) pulls one without it, and a mob fought away from the ring calls no one.
+  assist: { radius: 16, delay: 0.6, atRing: 18, boss: true, hold: 6 }, // hold: s a called mate keeps the attacker as its target
+  evade: true,                     // N.5c: a camp creature walking home after its leash (not a lured one) takes no damage
   halfRing: 0.5,                   // the boss joins in once this share of the ring is dead
   provokeSeconds: 12,              // the boss stays provoked this long after the last hit it took or fight in the ring
   tickEvery: 0.25,                 // s between camp checks (leash, boss aggro, respawn)
@@ -51,6 +56,21 @@ export const CAMPS = {
     base: 0.6,                     // share of damage returned at a full ring
     maxHpFrac: 0.3,                // one reflected hit never takes more than this share of the victim's max hp ...
     maxPerHit: 90,                 // ... or this many hit points, and never leaves it below 1 hp
+  },
+  // Camps are the gear source, nests the alien XP source (DESIGN §17.12): a camp kill (mob or boss) gives this share of
+  // its type's team alien XP (the alienXp hook in systems/camps.js). 0 = none.
+  axp: 0,
+  // Lure (N.5c, DESIGN §17.11): a free action of every soldier that pulls ONE camp mob (or nest pack member, the same rules;
+  // nest numbers in nests.js NESTS.lure) at range. Logic: systems/lure.js; the action record is LURE_ACTION below.
+  lure: {
+    range: 45,                     // m (to the mob's edge, the actions engine's range check) with line of sight
+    cooldown: 10,                  // s between lures
+    holdSeconds: 9,                // s the mob is forced onto the caster; after that it uses normal aggro
+    busyRange: 25,                 // m: refused while a mob you lured is alive this close to you
+    dropRange: 72,                 // m from the mob's slot: the caster farther out (or dead) and the mob walks back home
+    provokeRadius: 22,             // m from the boss: a lured mob fought (or killed) farther out does not wake the camp boss
+    splashAlert: { radius: 6, chance: 0.25 }, // a lure may wake the nearest idle neighbour this close to the pulled mob
+    seedXor: 0x10e5a1,             // XOR-ed into the match seed for the splash rolls
   },
   // Loot: crates through match.inventory.spawnCrate, items from items.js rollItem, seeded per camp and kill index.
   loot: {
@@ -62,6 +82,27 @@ export const CAMPS = {
       common: { tierWeights: [35, 65, 0, 0, 0] },                               // plus a better Tier 1-2 item every time
     },
   },
+};
+
+/** The Lure action record (C.2 action engine; the client action bar reads ACTION_LIST). kind 'basic': every soldier has it. */
+export const LURE_ID = 'basic.lure';
+export const ACTION_LIST = [{
+  id: LURE_ID, name: 'Lure', kind: 'basic', icon: 'lure', target: 'any', range: CAMPS.lure.range, los: true,
+  cooldown: CAMPS.lure.cooldown, gcd: true,
+  desc: `Pull one Vey from a Brood camp or a home or flank nest (your aim, within ${CAMPS.lure.range} m): it comes for you alone. Not bosses, Broodmothers or the centre lair. ${CAMPS.lure.cooldown} s cooldown.`,
+}];
+
+/** Refusal texts of the Lure (the server sends them as the `err` message). */
+export const LURE_TEXT = {
+  notAlien: 'Only Vey camp and nest creatures can be lured',
+  boss: 'Bosses cannot be lured',
+  core: 'A Broodmother cannot be lured',
+  lair: 'The centre lair is a team job: its creatures cannot be lured',
+  wild: 'Only camp and nest creatures can be lured',
+  already: 'That creature is already lured',
+  returning: 'That creature is heading home',
+  busy: 'Deal with the creature you lured first',
+  dormant: 'That creature is asleep',
 };
 
 /** Reflect share (0..base) of a camp boss with `alive` of `start` small mobs left: exactly 0 with none. */

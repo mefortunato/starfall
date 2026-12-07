@@ -6,6 +6,11 @@
 // (n starting mobs, a alive, b boss alien number or 0). The reflect share is shared/game/camps-data.js
 // reflectFraction(a, n), the same function the match uses, so no per-tick data is needed.
 //
+// The Lure (N.5c, shared/game/systems/lure.js): the `lure` message { k: 'pull' | 'alert' | 'drop', v, a?, s?, why? } marks a
+// pulled Vey "Lured" on its nameplate and target frame for the hold, and tells the caster when a neighbour noticed or the
+// lured one gave up. The tether itself is the action's look (vfx-data.js ACTION_FX['basic.lure']); refusals arrive as the
+// action engine's `err` with the reason text.
+//
 // Like the aliens half it wraps hud.drawMinimap (the minimap has no hook for systems) and, to put the reflect on the
 // boss's target record, wraps the aliens system's targets() once all systems exist (onWelcome).
 
@@ -58,6 +63,7 @@ export default function camps(game) {
   const mat = auraMaterial();
 
   const byId = new Map();       // id → { id, x, z, side, kind, n, a, b, aura }
+  const lured = new Map();      // alien target id → performance.now() when its Lure hold ends
   const base = CAMPS.reflect.base;
   const pct = (c) => Math.round(reflectFraction(c.a, c.n, base) * 100);
   const cleared = (c) => c.b === 0 && c.a === 0;
@@ -81,6 +87,15 @@ export default function camps(game) {
     al.sys = sys; al.orig = sys.targets;
     sys.targets = function targets() {
       const out = al.orig.call(this);
+      if (lured.size) {
+        const now = performance.now();
+        for (const r of out) {
+          const until = lured.get(r.id);
+          if (until === undefined) continue;
+          if (now > until) { lured.delete(r.id); continue; }
+          r.sub = r.sub ? `Lured · ${r.sub}` : 'Lured';
+        }
+      }
       for (const c of byId.values()) {
         if (!c.b) continue;
         const r = out.find((t) => t.id === `a${c.b}`);
@@ -181,11 +196,21 @@ export default function camps(game) {
 
     messages: {
       camp(msg) { setCamp(msg); wrapTargets(); },
+      lure(msg) {
+        if (typeof msg?.v !== 'string') return;
+        const mine = msg.a === `p${game.myId}`;
+        if (msg.k === 'pull') { lured.set(msg.v, performance.now() + (msg.s ?? CAMPS.lure.holdSeconds) * 1000); wrapTargets(); }
+        else if (msg.k === 'drop') {
+          lured.delete(msg.v);
+          if (mine) game.hud?.toast(msg.why === 'far' ? 'Too far: the lured creature went home.' : 'The lured creature went home.', 'info', 2500);
+        } else if (msg.k === 'alert' && mine) game.hud?.toast('A neighbour noticed the Lure!', 'alert', 2500);
+      },
     },
 
     frame,
 
     /** For tests and the console: the camps as the client knows them. */
+    lured: () => [...lured.keys()],
     list: () => [...byId.values()].map((c) => ({ id: c.id, x: c.x, z: c.z, side: c.side, kind: c.kind, n: c.n, a: c.a, b: c.b, reflect: pct(c) / 100, cleared: cleared(c) })),
 
     dispose() {

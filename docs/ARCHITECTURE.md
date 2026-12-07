@@ -23,7 +23,9 @@ shared/                 Runs on both server and client
     systems/            Pluggable mechanics (hooks into Match); index.js lists them
     physics.js          moveBody(): shared movement (client prediction and bots)
     stamina.js, stamina-data.js  Stamina meter (N.7): the pure step both the match and the client prediction call, and its numbers (system systems/stamina.js)
-    camps-data.js       Brood camps (N.5): site, mix, aggro, leash, reflect and loot numbers; reflectFraction() (system systems/camps.js)
+    camps-data.js       Brood camps (N.5): site, mix, aggro, leash, reflect and loot numbers; reflectFraction() (system systems/camps.js);
+                        the Lure (N.5c): CAMPS.lure, the basic.lure action record, refusal texts (system systems/lure.js;
+                        nest call, aggro, axpMul and token loot in nests.js NESTS, system systems/nest-rewards.js)
     melee-data.js       Melee and ranged mix (N.2a): isMelee/isRanged/settleOf, Lunge and Stagger numbers and records (system systems/melee.js)
     default-loadout.js  Smart default loadout (H.1): chooseDefaultLoadout(profession, tech, credits, last, prefer) for people (match.spawn, hud) and bots; lists in default-loadout-data.js
     arsenal.js          Weapons state: attack interval, ammo, reload, projectile stepping
@@ -61,6 +63,7 @@ client/
   shared map.outposts   Abandoned outposts (V.2d): seeded ruin sites with colliders; drawn by client/src/systems/outposts-view.js
 tests/                  node --test unit tests for shared code
 tools/sim.mjs           Headless AI-vs-AI match
+tools/solo-clear.mjs    Seeded solo clear rates (N.5c): one bot soldier vs a camp, home nest or flank nest, with and without the Lure
 tools/smoke.mjs         Headless-browser smoke test
 tools/pairing-table.mjs Generates the README pairing tables from synergies-data.js (--write; tests/pairing-ui.test.js checks it is current)
 ```
@@ -112,7 +115,7 @@ localStorage `starfall.profession` (a JSON string, read by `main.js` and sent as
 The client half is a factory `(game) => hooks` in `client/src/systems/index.js`: `onWelcome`, `onSnap`, `messages`,
 `frame`, `dispose`. It builds its own DOM under `#hud` and imports its own CSS.
 
-**System-to-system hooks** (called with `match.hook`, defined by systems): `onAlienKilled(alien, killer, team)` (aliens, P2.1).
+**System-to-system hooks** (called with `match.hook`, defined by systems): `onAlienKilled(alien, killer, team)` (aliens, P2.1). Reduce hook `alienXp(xp, alien, team)` (N.5c): the team alien XP of a kill before catch-up and perks; camps return 0, `systems/nest-rewards.js` multiplies by `NESTS.axpMul[kind]`.
 
 **Hooks that exist today:** `tick`, `onJoin`, `onSpawn`, `onKill`, `onStructureDestroyed`, `onFinish`,
 `modifyPlayerDamage`, `modifyStructureDamage`, `modifyEntityDamage` (every hit on an alien, pet or other entity, N.5), `structureCost`, `buildTime`, `structureMaxHp`, `demolishRefund`,
@@ -190,6 +193,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | pets (N.1b) | petcmd `{ mode?, cycle?, attack?, at? }` (the summon and the Command action also work through the C.2 `action` message) | welcome.sys.pets `{ pets: [row…] }`, snap.sys.pets `{ p: [row…], m? }` with row `[num, ownerId, kindIdx, x, y, z, yaw, hp%, anim]` (anim 0 idle, 1 move, 2 attack, 3 hurt; `m` = your pet's mode index, owner only; pets beyond 220 m left out for soldiers), petadd, petdel, petmode, petatk |
 | loot (P1.6) | — | none (uses note); exposes `match.loot` for the AI |
 | camps (N.5) | — | welcome.sys.camps `{ camps: [{ id, x, z, side, kind ('open'/'outpost'), n, a, b, r }] }` (n starting mobs, a alive, b boss alien number or 0, r respawn time or null); camp `{ id, n, a, b, r }` on every change (a mob or the boss died, the camp refilled); no snapshot data (the client works out the reflect share with `reflectFraction(a, n)`); the boss is the alien type `warden` (alienadd type 5) |
+| lure (N.5c) | the action `basic.lure` (C.2 `action` message on the aim target: a camp mob or a home/flank nest pack member; range and line of sight checked by the action engine) | the engine's `act` (the tether look); lure `{ k: 'pull', v, a, s }` (v alien id, a caster id, s hold seconds: the "Lured" plate), lure `{ k: 'alert', v, a }` (a neighbour noticed), lure `{ k: 'drop', v, a?, why }` (a lured mob walks home: `dead`, `far`, `idle`), all to soldiers within `COMBAT.visualRange` of the mob; a refusal is an `err` with `id: 'basic.lure'` and the reason text (`LURE_TEXT`). Numbers in `camps-data.js` `CAMPS.lure` (and `assist`, `evade`), nest kinds in `nests.js` `NESTS.lure`; rules in `systems/lure.js` (`match.lure`), the forced target in `alien-brain.js` |
 | aliens (P2) | — | snap.sys.aliens `{ a: [[idNum,x,y,z,yaw,anim]…] }`; alienadd, aliendel, alienhit, alienatk, alienwake `{ id }` (the Tyrant woke; welcome rows carry a trailing dormant flag), nest |
 | perks (P2.4) | perk | perks (offer or picked), xp |
 | escalation (P2.5) | — | threat |

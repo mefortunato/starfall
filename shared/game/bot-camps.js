@@ -14,26 +14,66 @@
 // Everything runs on the bots' own think and hunt cadences; nothing here draws random numbers (deterministic).
 
 import { BOT_CAMPS as BC } from './bots-camps-data.js';
-import { CAMPS } from './camps-data.js';
+import { CAMPS, LURE_ID } from './camps-data.js';
+import { NESTS } from './nests.js';
 import { isMelee } from './melee-data.js';
 import { WEAPON_COMBAT } from './combat-data.js';
+import { WEAPONS } from './data.js';
+import { startReload } from './arsenal.js';
 import { bestCrateItem, BOT_LOOT } from './bot-gear.js';
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const hpShare = (o) => (o && o.maxHp > 0 ? o.hp / o.maxHp : 1);
 const SPLASH = new Set(['launcher', 'grenade']);
+/** The camp or nest an alien belongs to (a hunt site id), or null. */
+export const siteOf = (a) => a?.camp ?? a?.nest ?? null;
 
 /** Counters tools/sim.mjs reports (camp hunting and kiting), per match. */
 export function botStats(m) {
   return (m.botStats ??= {
     campHunts: 0, campHuntsSelf: 0, mobsPulled: 0, campsCleared: 0, campLoot: 0, reflectFlees: 0,
     kites: 0, kiteCover: 0, stalls: 0, stallSeconds: 0, ends: {},
+    lures: 0, lureRefused: 0, nestHunts: 0, nestsCleared: 0, soloParties: 0,
   });
 }
 
 function state(m) {
-  return (m.botCampState ??= { parties: [null, null], lastAt: [-1e9, -1e9] });
+  return (m.botCampState ??= { parties: [null, null], lastAt: [-1e9, -1e9], nests: new Map() });
 }
+
+/** Party size [min, max] for a camp at the current threat: one soldier up to BOT_CAMPS.party.soloThreat (N.5c, Lure). */
+export function partySize(m) {
+  return (m.threat ?? 1) <= BC.party.soloThreat ? [1, 1] : BC.party.size;
+}
+
+/** Is party P still the live one of its kind (the team's camp party, or the team's party on that nest)? */
+function partyLive(m, P) {
+  const st = state(m);
+  return P.site === 'nest' ? st.nests.get(`${P.team}:${P.camp}`) === P : st.parties[P.team] === P;
+}
+
+/** May this bot use the Lure (N.5c)? Off for tools/solo-clear.mjs's control runs (bot.lureOff) and without the action. */
+export const lureOn = (bot) => !bot.lureOff && !!bot.m.lure && BC.lure.use;
+
+/**
+ * A camp-like view of nest `id` for the hunt planner: { id, x, z, side, kind 'nest', state, boss (the Broodmother) | null,
+ * mobs (pack members that walk), start, nest: true, keepOut (m from the centre that wakes the whole pack) }, or null.
+ */
+export function nestView(m, id) {
+  const n = m.aliens?.nestById?.(id);
+  if (!n) return null;
+  const C = NESTS.call[n.kind];
+  const mobs = [];
+  for (const a of n.members) if (a.alive && a.def.speed > 0) mobs.push(a);
+  return {
+    id: n.id, x: n.x, z: n.z, side: n.side, kind: 'nest', nestKind: n.kind, state: n.alive ? 'alive' : 'cleared',
+    boss: n.core?.alive ? n.core : null, mobs, start: mobs.length, reflect: 0, nest: true,
+    keepOut: (n.radius ?? 12) + (C?.enter ?? 0),
+  };
+}
+
+/** The site a party hunts, as a camp view (camps) or a nest view. */
+const siteView = (m, P) => (P.site === 'nest' ? nestView(m, P.camp) : m.camps?.byId(P.camp));
 
 /** The camp party of a team, or null. */
 export const partyOf = (m, team) => state(m).parties[team] ?? null;
@@ -79,13 +119,14 @@ export function startParty(m, team, camp, ids, by = 'ai') {
   let dx = cx - camp.x, dz = cz - camp.z, l = Math.hypot(dx, dz);
   if (l < 1) { const h = m.teams[team].stronghold ?? { x: 0, z: 0 }; dx = h.x - camp.x; dz = h.z - camp.z; l = Math.hypot(dx, dz) || 1; }
   const P = {
-    team, camp: camp.id, x: camp.x, z: camp.z, dir: { x: dx / l, z: dz / l }, members: new Set(ids), since: m.time, by,
-    pulled: new Set(), cleared: false, lootUntil: 0, stand: null, standFor: null,
+    team, site: 'camp', camp: camp.id, x: camp.x, z: camp.z, dir: { x: dx / l, z: dz / l }, members: new Set(ids), since: m.time, by,
+    pulled: new Set(), cleared: false, lootUntil: 0, stand: null, standFor: null, minSize: Math.min(BC.party.size[0], ids.length),
   };
   state(m).parties[team] = P;
   const st = botStats(m);
   st.campHunts++;
   if (by === 'self') st.campHuntsSelf++;
+  if (ids.length === 1) st.soloParties++;
   for (const id of ids) { const b = m.players.get(id)?.bot; if (b) { b.camp = P; b.huntT = 0; b.hunt = null; b.campTurn = null; } }
   return P;
 }
@@ -117,7 +158,7 @@ export function updateParty(m, team) {
     P.cleared = true; P.lootUntil = m.time + BC.loot.time;
     botStats(m).campsCleared++;
   }
-  const few = P.members.size < BC.party.size[0] && !P.cleared && camp.mobs.length > 0;
+  const few = P.members.size < (P.minSize ?? BC.party.size[0]) && !P.cleared && camp.mobs.length > 0;
   const why = P.cleared && m.time > P.lootUntil ? 'done' : !P.members.size || few ? 'members' : !P.cleared && m.time - P.since > BC.party.maxTime ? 'time' : null;
   if (why) { endParty(m, team, why); return null; }
   return P;
@@ -136,8 +177,9 @@ export function commanderCamps(ai) {
   if (updateParty(m, team)) return;
   if (ai.party || !partyTime(m, team) || !ai.base) return;
   const bots = [...m.players.values()].filter((p) => p.team === team && p.role === 'soldier' && p.bot && p.alive && !ai.defence?.members.has(p.id));
-  const size = Math.min(BC.party.size[1], bots.length - BC.party.keepBack);
-  if (size < BC.party.size[0]) return;
+  const [lo, hi] = partySize(m);
+  const size = Math.min(hi, bots.length - BC.party.keepBack);
+  if (size < lo) return;
   // The camp with the best score for the fit soldiers nearest it (the party's mean distance stands for `dist`).
   const K = BC.pick, other = partyOf(m, 1 - team);
   let best = null;
@@ -145,7 +187,7 @@ export function commanderCamps(ai) {
     if (camp.state !== 'alive' || !camp.boss || other?.camp === camp.id || flat(camp, ai.base) > K.maxDist) continue;
     const near = bots.filter((p) => fitFor(m, p, camp) && flat(p.pos, camp) < BC.memberRange)
       .map((p) => ({ id: p.id, d: flat(p.pos, camp) })).sort((a, b) => a.d - b.d || a.id - b.id).slice(0, size);
-    if (near.length < BC.party.size[0]) continue;
+    if (near.length < lo) continue;
     const mean = near.reduce((t, e) => t + e.d, 0) / near.length;
     const score = (camp.side === team ? K.ownHalf : 0) - mean * K.dist - camp.mobs.length * K.perMob;
     if (!best || score > best.score) best = { camp, score, ids: near.map((e) => e.id) };
@@ -172,8 +214,9 @@ export function thinkCampHunt(bot) {
     if (camp && fitFor(m, p, camp)) {
       const mates = [...m.players.values()].filter((q) => q !== p && q.team === p.team && q.bot && fitFor(m, q, camp) && idle(q.bot)
         && flat(q.pos, p.pos) < BC.party.joinRange).sort((a, b) => flat(a.pos, p.pos) - flat(b.pos, p.pos) || a.id - b.id);
-      const ids = [p.id, ...mates.slice(0, BC.party.size[1] - 1).map((q) => q.id)];
-      if (ids.length >= BC.party.size[0]) P = startParty(m, p.team, camp, ids, 'self');
+      const [lo, hi] = partySize(m);
+      const ids = [p.id, ...mates.slice(0, hi - 1).map((q) => q.id)];
+      if (ids.length >= lo) P = startParty(m, p.team, camp, ids, 'self');
     }
   }
   bot.camp = P && P.members.has(p.id) ? P : null;
@@ -188,10 +231,12 @@ const homeOf = (a) => ({ x: a.ai?.hx ?? a.pos.x, z: a.ai?.hz ?? a.pos.z });
  * Can the camp's boss be awake by the time the next mob dies (hurt lately, or that kill makes half the ring dead)? It then
  * hunts anyone within its leash of home, so the party pulls from beyond it.
  */
-export function bossCanWake(camp) {
+export function bossCanWake(camp, lure = false) {
   const b = camp.boss;
-  if (!b) return false;
-  return (b.aggro ?? CAMPS.aggro.bossZone) > CAMPS.aggro.bossZone || camp.start - camp.mobs.length + 1 >= Math.ceil(camp.start * CAMPS.halfRing);
+  if (!b || camp.nest) return false; // a Broodmother cannot walk
+  if ((b.aggro ?? CAMPS.aggro.bossZone) > CAMPS.aggro.bossZone) return true;
+  // With the Lure (N.5c) a mob fought out at the stand point is no longer the camp's fight: the half-ring rule does not wake it.
+  return !lure && camp.start - camp.mobs.length + 1 >= Math.ceil(camp.start * CAMPS.halfRing);
 }
 
 /**
@@ -199,13 +244,15 @@ export function bossCanWake(camp) {
  * BOT_CAMPS.pull.dist beyond it, moved out until every other live mob and the boss are out of reach (bossCanWake: past
  * the boss's leash from home). `dir` (the party's side) is used when the mob stands on the centre. Pure.
  */
-export function pullSpot(camp, mob, dir = { x: 1, z: 0 }) {
+export function pullSpot(camp, mob, dir = { x: 1, z: 0 }, lure = false) {
   const P = BC.pull, h = homeOf(mob);
   let ux = h.x - camp.x, uz = h.z - camp.z;
   const l = Math.hypot(ux, uz);
   if (l < 0.5) { ux = dir.x; uz = dir.z; } else { ux /= l; uz /= l; }
   const boss = camp.boss;
-  const bossNeed = !boss ? 0 : bossCanWake(camp) ? (boss.def?.leash ?? 70) - 5 + P.bossMargin : CAMPS.aggro.bossZone + (boss.radius ?? 2) + P.margin;
+  const zone = camp.nest ? (boss?.aggro ?? 0) : CAMPS.aggro.bossZone;
+  let bossNeed = !boss ? 0 : bossCanWake(camp, lure) ? (boss.def?.leash ?? 70) - 5 + P.bossMargin : zone + (boss.radius ?? 2) + P.margin;
+  if (camp.keepOut) bossNeed = Math.max(bossNeed, camp.keepOut + P.margin); // a nest: never inside the radius that wakes the pack
   for (let k = P.dist; ; k += P.step) {
     const s = { x: h.x + ux * k, z: h.z + uz * k };
     const r = flat(s, camp);
@@ -218,6 +265,57 @@ export function pullSpot(camp, mob, dir = { x: 1, z: 0 }) {
     }
     if (ok) return s;
   }
+}
+
+/**
+ * A stand point from which the hunter SEES mob `mob` (line of sight from eye height, match.los: terrain and walls) and can
+ * lure it (within `reach` m), under the pullSpot rules (the other mobs out of aggro, the boss out of reach, outside a nest's
+ * wake radius). The plain pullSpot first; then turns round the site and other distances; then, if nothing sees it, the
+ * same without the other mobs' aggro rule (a nest on a raised clearing is only seen from its rim). Falls back to pullSpot.
+ */
+export function seeingSpot(m, camp, mob, dir, lure, reach = CAMPS.lure.range - 3) {
+  const P = BC.pull, S = BC.see, first = pullSpot(camp, mob, dir, lure);
+  if (!m?.los || !m.terrain) return first;
+  const tgt = [mob.pos.x, mob.pos.y + (mob.height ?? 1) * 0.6, mob.pos.z];
+  const sees = (s) => m.los([s.x, m.terrain.heightAt(s.x, s.z) + S.eye, s.z], tgt);
+  const own = lure ? (mob.aggro ?? mob.def?.aggro ?? 22) + S.ownMargin : 0;
+  if (flat(first, mob.pos) <= reach && flat(first, mob.pos) >= Math.min(own, reach) && sees(first)) return first;
+  const h = homeOf(mob);
+  let ux = h.x - camp.x, uz = h.z - camp.z;
+  const l = Math.hypot(ux, uz);
+  if (l < 0.5) { ux = dir.x; uz = dir.z; } else { ux /= l; uz /= l; }
+  const boss = camp.boss;
+  const zone = camp.nest ? (boss?.aggro ?? 0) : CAMPS.aggro.bossZone;
+  let bossNeed = !boss ? 0 : bossCanWake(camp, lure) ? (boss.def?.leash ?? 70) - 5 + P.bossMargin : zone + (boss.radius ?? 2) + P.margin;
+  if (camp.keepOut) bossNeed = Math.max(bossNeed, camp.keepOut + S.rimMargin);
+  for (const strict of [true, false]) {
+    for (const turn of S.turns) {
+      const c = Math.cos(turn), sn = Math.sin(turn), vx = ux * c - uz * sn, vz = ux * sn + uz * c;
+      // Luring: from beyond the mob's own aggro (else it notices the hunter and comes unlured, a loud pull).
+      const near = lure ? Math.max(S.near, (mob.aggro ?? mob.def?.aggro ?? 22) + S.ownMargin) : S.near;
+      for (let k = near; k <= reach; k += S.step) {
+        const s = { x: mob.pos.x + vx * k, z: mob.pos.z + vz * k };
+        const r = flat(s, camp);
+        if (r < bossNeed || r > P.maxStand) continue;
+        if (strict && camp.mobs.some((o) => o !== mob && o.alive && flat(s, o.pos) <= (o.aggro ?? o.def?.aggro ?? 30) + P.margin)) continue;
+        if (sees(s)) return s;
+      }
+    }
+  }
+  return first;
+}
+
+/**
+ * Where a hunter fights the mob it lured (N.5c): out on the ray from the site centre through the mob's home, at
+ * BOT_CAMPS.lure.fightDist from the centre, so the fight is far from the boss (no provoke) and the nest (no call).
+ */
+export function fightSpot(camp, mob, dir = { x: 1, z: 0 }) {
+  const h = homeOf(mob);
+  let ux = h.x - camp.x, uz = h.z - camp.z;
+  const l = Math.hypot(ux, uz);
+  if (l < 0.5) { ux = dir.x; uz = dir.z; } else { ux /= l; uz /= l; }
+  const R = BC.lure.fightDist;
+  return { x: camp.x + ux * R, z: camp.z + uz * R };
 }
 
 /** The mob a party pulls next: the live one whose home is nearest the party's side of the camp. */
@@ -271,9 +369,11 @@ export function thinkCamp(bot) {
   if (!m.camps || !p.alive) { bot.campFlee = null; return; }
   bot.campFlee = fleeFrom(bot);
   const P = bot.camp;
-  if (!P || partyOf(m, p.team) !== P || !P.members.has(p.id)) { bot.camp = null; return; }
-  const camp = m.camps.byId(P.camp);
+  if (!P || !partyLive(m, P) || !P.members.has(p.id)) { bot.camp = null; return; }
+  const camp = siteView(m, P);
   if (!camp) return;
+  const lure = lureOn(bot);
+  if (P.site === 'nest' && !P.cleared && camp.state === 'cleared') { P.cleared = true; P.lootUntil = m.time + BC.loot.time; botStats(m).nestsCleared++; }
   const plan = { camp, phase: 'wait', target: null, stand: null };
   bot.campPlan = plan;
   if (P.cleared) { plan.phase = 'loot'; lootPick(bot, camp); return; }
@@ -288,15 +388,18 @@ export function thinkCamp(bot) {
     plan.phase = 'fight'; plan.target = eng.id;
     if (!P.pulled.has(eng.id)) { P.pulled.add(eng.id); botStats(m).mobsPulled++; }
     // Its death would wake the boss: back out past the boss's reach first (the mob gives up at its leash; shoot it from there).
-    const wake = bossCanWake(camp);
-    if (!P.stand || wake !== P.standWake) { P.stand = pullSpot(camp, eng, P.dir); P.standFor = eng.id; P.standWake = wake; }
+    const wake = bossCanWake(camp, lure);
+    if ((eng.lure?.by?.team === p.team && m.lure?.isLured(eng)) || (lure && eng.ai?.tp === p)) {
+      // Lured: fight it out away from the ring or nest (N.5c), from wherever the hunter stood when it lured.
+      if (P.standFor !== eng.id || !P.fightStand) { P.stand = fightSpot(camp, eng, P.dir); P.standFor = eng.id; P.fightStand = true; P.standWake = wake; }
+    } else if (!P.stand || wake !== P.standWake) { P.stand = pullSpot(camp, eng, P.dir, lure); P.standFor = eng.id; P.standWake = wake; P.fightStand = false; }
   } else if (camp.mobs.length) {
     const tgt = pullTarget(camp, P.dir);
     plan.phase = 'pull'; plan.target = tgt.id;
     // Shot from the stand without coming over (beyond its retaliation range) also counts as pulled.
     if (tgt.hp < tgt.maxHp && !P.pulled.has(tgt.id)) { P.pulled.add(tgt.id); botStats(m).mobsPulled++; }
-    const wake = bossCanWake(camp);
-    if (P.standFor !== tgt.id || wake !== P.standWake) { P.stand = pullSpot(camp, tgt, P.dir); P.standFor = tgt.id; P.standWake = wake; }
+    const wake = bossCanWake(camp, lure);
+    if (P.standFor !== tgt.id || wake !== P.standWake || P.fightStand) { P.stand = seeingSpot(m, camp, tgt, P.dir, lure); P.standFor = tgt.id; P.standWake = wake; P.fightStand = false; }
   } else if (camp.boss && !bossReflecting(m, camp.boss)) {
     plan.phase = 'boss'; plan.target = camp.boss.id;
     return;
@@ -318,6 +421,15 @@ export function thinkCamp(bot) {
   };
   plan.stand = turned();
   const there = flat(plan.stand, p.pos) <= BC.arrive * 2;
+  // Stuck on the way (a rock, a steep bank): no progress towards the stand for B.stuck s, try the next spot round the camp.
+  const ds = flat(plan.stand, p.pos), pr = bot.campProg;
+  if (there || !pr || ds < pr.d - B.stuckGain) bot.campProg = { d: ds, at: m.time };
+  else if (m.time - pr.at > B.stuck) {
+    bot.campTurn = ((bot.campTurn ?? B.turns.length - 1) + 1) % B.turns.length;
+    botStats(m).stuckTurns = (botStats(m).stuckTurns ?? 0) + 1;
+    plan.stand = turned();
+    bot.campProg = { d: flat(plan.stand, p.pos), at: m.time };
+  }
   if (!there || bot.seen || bot.tid !== plan.target) bot.campSeenAt = m.time;
   else if (m.time - (bot.campSeenAt ?? m.time) > B.time) {
     bot.campTurn = ((bot.campTurn ?? B.turns.length - 1) + 1) % B.turns.length;
@@ -347,6 +459,58 @@ function lootPick(bot, camp) {
     if (score > bs) { bs = score; best = { id: c.id, uid: pick.uid, since: m.time, camp: true }; }
   }
   if (best) bot.loot = best;
+}
+
+// ---------------------------------------------------------------- the Lure and nest hunts (N.5c)
+
+/**
+ * On each think, after thinkCamp: a hunter at (or near) its stand point in the pull phase lures the mob it is to pull, so
+ * only that mob comes and its fight stays away from the ring (or nest). Uses the ordinary action (match.actions.use), so the
+ * range, sight, cooldown and every Lure rule apply as for a person. Returns true when it lured.
+ */
+export function campLure(bot) {
+  const m = bot.m, p = bot.p, plan = bot.campPlan;
+  if (!plan || plan.phase !== 'pull' || !plan.target || !lureOn(bot) || !m.actions) return false;
+  if (plan.stand && flat(plan.stand, p.pos) > BC.lure.nearStand) return false;
+  const a = m.combat.resolve(plan.target)?.obj;
+  if (!a?.alive || a.ai?.tp || a.ai?.ts) return false;
+  if ((m.actions.readyAt(p, LURE_ID) ?? 0) > m.time || m.actions.gcdUntil(p) > m.time || m.actions.casting(p)) return false;
+  if (m.lure.check(p, a)) return false;
+  if (m.combat.canAttack(p, plan.target, CAMPS.lure.range)) return false; // out of range or sight: shoot it from the stand instead
+  const err = m.actions.use(p, LURE_ID, plan.target);
+  if (err) { botStats(m).lureRefused++; return false; }
+  botStats(m).lures++;
+  return true;
+}
+
+/**
+ * On the bot's hunt cadence (bots.js thinkHunt): a bot hunting a home or flank nest (alone or in the AI commander's party)
+ * hunts it like a camp: one party per team and nest ({ site: 'nest', camp: nest id, ... }, the camp party shape), pulling
+ * the pack one member at a time from a stand point outside the nest, then the Broodmother. Sets bot.camp, or clears a nest
+ * party it no longer belongs to. Not for the centre lair (a team job) nor while guarding.
+ */
+export function thinkNestLure(bot) {
+  const m = bot.m, p = bot.p, h = bot.hunt, st = state(m);
+  const want = h && p.alive && !bot.guard && BC.nest.kinds.includes(h.kind) && m.aliens?.nestById?.(h.nest);
+  if (!want) { if (bot.camp?.site === 'nest') { bot.camp.members.delete(p.id); bot.camp = null; bot.campPlan = null; } return; }
+  const key = `${p.team}:${h.nest}`;
+  let P = st.nests.get(key);
+  if (P && P.cleared && (!P.members.size || m.aliens.nestById(h.nest).alive)) { st.nests.delete(key); P = null; } // done, or regrown
+  if (!P) {
+    const n = m.aliens.nestById(h.nest);
+    let dx = p.pos.x - n.x, dz = p.pos.z - n.z, l = Math.hypot(dx, dz);
+    if (l < 1) { dx = 1; dz = 0; l = 1; }
+    P = {
+      team: p.team, site: 'nest', camp: n.id, kind: n.kind, x: n.x, z: n.z, dir: { x: dx / l, z: dz / l }, members: new Set(), since: m.time,
+      by: h.party ? 'ai' : 'self', pulled: new Set(), cleared: false, lootUntil: 0, stand: null, standFor: null, minSize: 1,
+    };
+    st.nests.set(key, P);
+    botStats(m).nestHunts++;
+  }
+  if (bot.camp && bot.camp !== P && bot.camp.site === 'nest') bot.camp.members.delete(p.id);
+  for (const id of [...P.members]) { const q = m.players.get(id); if (!q?.alive || q.bot?.hunt?.nest !== P.camp) P.members.delete(id); }
+  P.members.add(p.id);
+  bot.camp = P;
 }
 
 // ---------------------------------------------------------------- hooks read by bots.js
@@ -385,8 +549,21 @@ export function campGoal(bot) {
 export function campSkip(bot, a, onMe, onTeam) {
   if (!a.camp) return false;
   if (bossReflecting(bot.m, a)) return true;
+  if (CAMPS.evade && a.ai?.state === 'return' && !a.lure) return true; // walking home it takes no damage (N.5c evade)
   if (bot.camp?.camp === a.camp) return false;
   return !onMe && !onTeam;
+}
+
+/**
+ * A Lure hunter does not shoot the idle mob it means to pull (N.5c): a shot is a loud pull (the ring's assist, the boss's
+ * half-ring rule); it waits at its stand for the Lure instead. True = hold fire on target t this tick.
+ */
+export function campHold(bot, t) {
+  const plan = bot.campPlan, a = t?.obj;
+  if (a?.camp && CAMPS.evade && a.ai?.state === 'return' && !a.lure) return true; // walking home: shots are wasted (evade)
+  if (!plan || plan.phase !== 'pull' || !a || a.id !== plan.target || !lureOn(bot) || !bot.m.lure) return false;
+  if (a.ai?.tp || a.ai?.ts || a.lure) return false;
+  return !bot.m.lure.check(bot.p, a);
 }
 
 /** perceive(): a hunter's target is its plan's (unless an enemy soldier is attacking it). Returns [id, seen] or null. */
@@ -405,26 +582,48 @@ export function campTarget(bot, pick) {
  */
 export function campMove(bot, t, edge, held, blocked = null) {
   const plan = bot.campPlan, p = bot.p;
+  if (!bot.camp || !plan) return null;
   // The boss with the ring dead: fight it by the camp (backing off would drag it past its leash, home to heal): come
   // within bossFight.radius of the camp and stand to shoot; with the boss on it and too close, run round it (tangentially).
   if (plan?.phase === 'boss' && t?.obj === plan.camp.boss) {
     bot.campKite = bot.campKite && edge < BC.bossFight.kite[1] && t.obj.ai?.tp === p;
+    if (!bot.campKite) bot.kiteSide = 0;
     if (isMelee(held)) return null;
     const camp = plan.camp, dc = flat(p.pos, camp);
     if (!bot.campKite && edge < BC.bossFight.kite[0] && t.obj.ai?.tp === p) { bot.campKite = true; botStats(bot.m).kites++; }
     if (bot.campKite) {
-      const ax = p.pos.x - t.pos.x, az = p.pos.z - t.pos.z, l = Math.hypot(ax, az) || 1;
-      let tx = -az / l, tz = ax / l;
-      if ((p.pos.x + tx - camp.x) ** 2 + (p.pos.z + tz - camp.z) ** 2 > dc * dc) { tx = -tx; tz = -tz; } // the side that stays near
-      return { x: tx * 0.7 + ax / l * 0.3, z: tz * 0.7 + az / l * 0.3, sprint: true };
+      // Straight away from the boss while well inside its leash; farther out, round the camp (dragged past its leash
+      // it walks home and heals), on the side the run already goes.
+      // A pursuer slower than the runner never catches it on a circle, so beyond kiteFree it circles the camp at kiteRing
+      // (the side picked when the run starts and kept), drifting in or out towards the ring.
+      const F = BC.bossFight;
+      const ax = (p.pos.x - t.pos.x) / (edge || 1), az = (p.pos.z - t.pos.z) / (edge || 1), al = Math.hypot(ax, az) || 1;
+      const ox = (p.pos.x - camp.x) / (dc || 1), oz = (p.pos.z - camp.z) / (dc || 1);
+      if (!bot.kiteSide) bot.kiteSide = (-oz * ax + ox * az) >= 0 ? 1 : -1;
+      const tx = -oz * bot.kiteSide, tz = ox * bot.kiteSide;
+      const k = Math.max(0, Math.min(1, (dc - F.kiteFree) / (F.kiteRing - F.kiteFree)));
+      const pull = Math.max(-1, Math.min(1, (F.kiteRing - dc) / 10)); // > 0: out towards the ring, < 0: back in
+      const wx = ax / al * (1 - k) * 0.9 + (tx + ox * pull * 0.6 + ax / al * 0.25) * k, wz = az / al * (1 - k) * 0.9 + (tz + oz * pull * 0.6 + az / al * 0.25) * k;
+      let wl = Math.hypot(wx, wz) || 1, rx = wx / wl, rz = wz / wl;
+      // Pinned (a wall, a rock): slide sideways along it for a moment, the other way round.
+      const now = bot.m.time, kl = bot.kiteLast;
+      if (!kl || flat(kl, p.pos) > F.pinMove) bot.kiteLast = { x: p.pos.x, z: p.pos.z, at: now };
+      else if (now - kl.at > F.pinTime) { bot.kiteSide = -(bot.kiteSide || 1); bot.kiteSlideUntil = now + F.slide; bot.kiteLast = { x: p.pos.x, z: p.pos.z, at: now }; }
+      if (now < (bot.kiteSlideUntil ?? 0)) return { x: -az / al * bot.kiteSide, z: ax / al * bot.kiteSide, sprint: true };
+      // Never a heading that closes on the boss (it cuts the chord of the circle): keep at least F.away of "straight away".
+      const dot = rx * ax / al + rz * az / al;
+      if (dot < F.away) { const add = F.away - dot + 0.1; rx += ax / al * add * 1.5; rz += az / al * add * 1.5; wl = Math.hypot(rx, rz) || 1; rx /= wl; rz /= wl; }
+      return { x: rx, z: rz, sprint: true };
     }
-    if (dc > BC.bossFight.radius || blocked === 'los') {
+    // Coming in to the camp, unless the boss is already on its way to us (walking at it would only give the gap away).
+    if (blocked === 'los') return null; // blind: the usual fighting movement finds a line (walking at the centre can stick on a rock)
+    if (dc > BC.bossFight.radius && (t.obj.ai?.tp !== p || dc > BC.bossFight.kiteRing + 8)) {
       const d = dc || 1;
       return { x: (camp.x - p.pos.x) / d, z: (camp.z - p.pos.z) / d, sprint: dc > BC.bossFight.radius + 20 };
     }
     return edge < (WEAPON_COMBAT[held]?.range ?? 30) * 0.9 ? { x: 0, z: 0, sprint: false } : null;
   }
-  if (!plan?.stand || !t?.obj?.camp || t.obj.camp !== plan.camp.id || (plan.phase !== 'pull' && plan.phase !== 'fight')) return null;
+  if (!plan?.stand || siteOf(t?.obj) !== plan.camp.id || (plan.phase !== 'pull' && plan.phase !== 'fight')) return null;
   if (isMelee(held) && edge < BC.meleeEngage) return null;
   if (flat(plan.stand, p.pos) <= BC.arrive) return { x: 0, z: 0, sprint: false };
   const w = campWaypoint(bot, plan.stand), d = flat(w, p.pos) || 1;
@@ -434,8 +633,18 @@ export function campMove(bot, t, edge, held, blocked = null) {
 /** A hunter's weapon against a camp target: the pistol for a melee fighter pulling from afar; no splash by a reflecting boss. */
 export function campWeapon(bot, want, t, edge) {
   const m = bot.m, a = bot.p.arsenal;
-  if (!t?.obj?.camp) return want;
+  if (!siteOf(t?.obj) || (!t.obj.camp && !bot.camp)) return want;
   const has = (w) => a.items.includes(w) && a.ammo[w] > 0 && a.reloading !== w;
+  // A hunter whose primary ran dry (it switched away mid-reload) takes it back out and reloads while the foe is not close.
+  const prim = bot.camp ? a.items.find((w) => WEAPONS[w]?.slot === 1 && !SPLASH.has(w) && w !== 'mender' && !isMelee(w)) : null;
+  // Running from the boss: let the primary finish its reload (a swap would cancel it and leave it empty).
+  if (prim && want === 'pistol' && a.reloading === prim && bot.campKite) return prim;
+  if (bot.camp && edge > BC.reloadSafe) {
+    if (prim && a.ammo[prim] === 0 && (want === 'pistol' || want === prim)) {
+      if (a.cur === prim && a.reloading !== prim) startReload(a, m.time);
+      return prim;
+    }
+  }
   if (bot.camp && isMelee(want) && edge > BC.meleePistol && has('pistol')) return 'pistol';
   if (bot.camp && (WEAPON_COMBAT[want]?.range ?? 0) < edge + 1) { // pulling from afar: the weapon that reaches
     let best = want, br = WEAPON_COMBAT[want]?.range ?? 0;

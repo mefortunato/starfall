@@ -25,8 +25,9 @@ import {
 import { BOT, TARGETING as TW, STYLE_COMBAT, KEEP, BOT_ACTIONS as BX, BOT_HUNT as BH, BOT_MELEE, BOT_KITE as BK } from './bots-data.js';
 import { actRole, thinkRole, thinkTrip, thinkRecall, tripIgnores, roleKeep, roleGoal, newRoleStats, recalled } from './bot-roles.js'; // N.1d role AI + services trips
 import {
-  botStats, thinkCampHunt, thinkCamp, campGoal, campSkip, campTarget, campMove, campWeapon, campAvoid, splashRisk,
-} from './bot-camps.js'; // N.5b camp hunting
+  botStats, thinkCampHunt, thinkCamp, campGoal, campSkip, campTarget, campHold, campMove, campWeapon, campAvoid, splashRisk,
+  campLure, thinkNestLure,
+} from './bot-camps.js'; // N.5b camp hunting, N.5c Lure and one-soldier nests
 import { COMBAT } from './combat-data.js';
 import { BOT_CAMPS } from './bots-camps-data.js';
 import { SPRINT_SPEED, JOG_SPEED } from '../constants.js';
@@ -445,8 +446,14 @@ export class Bot {
 
   // ---------------------------------------------------------------- hunting (P2.8)
 
-  /** Every BOT_HUNT.think s: join the AI commander's hunting party, hunt a home nest when idle and behind, or stop. */
+  /** Every BOT_HUNT.think s: pick a hunt (pickHunt), then hunt a home or flank nest with the Lure like a camp (N.5c). */
   thinkHunt() {
+    this.pickHunt();
+    if (!this.camp || this.camp.site === 'nest') thinkNestLure(this);
+  }
+
+  /** Join the AI commander's hunting party, hunt a home nest when idle and behind, or stop. */
+  pickHunt() {
     const m = this.m, p = this.p, team = m.teams[p.team];
     if (!m.aliens || !p.alive) return;
     const ai = team.commander === null ? team.ai : null;
@@ -493,6 +500,7 @@ export class Bot {
     if (this.think <= 0) {
       this.think = BOT.think[0] + m.rnd() * BOT.think[1] + (1 - this.skill) * BOT.thinkSlow;
       thinkCamp(this);
+      campLure(this); // N.5c: a hunter at its stand point lures the mob it pulls
       this.perceive();
       thinkRole(this);
       if (this.trip) thinkTrip(this);
@@ -673,7 +681,7 @@ export class Bot {
     if (tid !== c.targetOf(p)) c.setTarget(p, tid);
     const held = p.arsenal.cur;
     const friendly = t && t.team === p.team;
-    const valid = !!tid && c.targetOf(p) === tid && (friendly ? held === 'mender' && t.kind !== 'entity' : held !== 'mender');
+    const valid = !!tid && c.targetOf(p) === tid && (friendly ? held === 'mender' && t.kind !== 'entity' : held !== 'mender') && !campHold(this, t);
     if (valid) { if (c.engagedOf(p) !== tid) c.engage(p, tid); } else if (this.tid || !c.optionsOf(p).chain) c.disengage(p);
   }
 

@@ -36,6 +36,40 @@ export const NESTS = {
     maxSlope: 10,      // height spread over the clearing
     step: 6, maxRadius: 72, angles: 12,
   },
+  // ---- One-soldier nests (N.5c, DESIGN §17.12). Kinds without an entry (the centre lair) keep the old rules.
+  // Pack aggro (m to the target's edge) of home and flank packs: short like a camp ring, so one member can be pulled.
+  aggro: {
+    home: { skitter: 22, spitter: 28, carapace: 18 },
+    flank: { skitter: 22, spitter: 28, carapace: 18 },
+  },
+  // Call for help, gated: a hit (or lured) pack member calls only the idle members within `radius` m of the fight (the
+  // hit member's position `delay` s later). A soldier within the nest radius + `enter` m wakes the whole pack and the
+  // Broodmother (its aggro); damage to the Broodmother wakes the pack within `coreRadius` (as before the change), at most every `every` s. A called member keeps its target `hold` s (its own aggro is short).
+  call: {
+    home: { radius: 12, delay: 1.2, enter: 8, coreRadius: 55, every: 2, hold: 2.5 },
+    flank: { radius: 12, delay: 1.2, enter: 8, coreRadius: 55, every: 2, hold: 2.5 },
+  },
+  // Pack toughness per kind (N.5c): hp and damage multipliers on top of the threat scale for pack members (the Broodmother
+  // too). Flank Vey hit harder (DESIGN §17.12; measured with tools/solo-clear.mjs).
+  scale: { flank: { hp: 1, dmg: 1.2 } },
+  lure: ['home', 'flank'],         // nest kinds whose pack members (not the Broodmother) can be lured (camps-data.js lure)
+  // Team alien XP of a nest kill (pack member, regrown pack, Broodmother) x this; raiders without a nest keep x1.
+  axpMul: { home: 1.6, flank: 2.4, lair: 1.15 },
+  // Item loot: a token share (camps are the item source). Per kill a chance at one item; the core is the Broodmother.
+  // Tiers: home mostly 1-2, flank 2-3 (more Tier 3 from `late.threat`). The lair keeps the Tyrant's own drop (TYRANT.loot).
+  loot: {
+    seedXor: 0x4e57100,
+    ttl: 240,
+    home: {
+      member: { chance: 0.04, tierWeights: [70, 30, 0, 0, 0] },
+      core: { chance: 0.5, tierWeights: [45, 55, 0, 0, 0] },
+    },
+    flank: {
+      member: { chance: 0.05, tierWeights: [0, 75, 25, 0, 0] },
+      core: { chance: 0.8, tierWeights: [0, 50, 50, 0, 0] },
+      late: { threat: 4, member: [0, 60, 40, 0, 0], core: [0, 30, 65, 5, 0] },
+    },
+  },
   // Pack tables. count = base + floor(perThreat * (threat - 1)), capped by max; an entry applies from minThreat.
   packs: {
     home: [

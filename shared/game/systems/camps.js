@@ -94,7 +94,7 @@ export function campSites(map, terrain) {
 }
 
 export default function camps(match) {
-  const stats = { cleared: 0, bossKills: 0, mobKills: 0, spawned: 0, drops: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, bossDrops: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, reflected: 0, reflectHits: 0, reflectCapped: 0, pulls: 0 };
+  const stats = { cleared: 0, bossKills: 0, mobKills: 0, spawned: 0, drops: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, bossDrops: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, reflected: 0, reflectHits: 0, reflectCapped: 0, pulls: 0, quietKills: 0, assists: 0, evaded: 0 };
   const byId = new Map();
   let list = [];
   const enabled = match.settings.camps !== false && !!match.aliens;
@@ -244,8 +244,9 @@ export default function camps(match) {
       for (const m of camp.mobs) {
         if (!m.alive) continue;
         const ai = m.ai;
-        if (ai.tp || ai.ts) engaged = true;
-        if (ai.state !== 'return' && (m.pos.x - camp.x) ** 2 + (m.pos.z - camp.z) ** 2 > D.leash.mob ** 2) sendHome(m);
+        // A lured mob (N.5c) fought away from the boss is not "the camp's fight", and the Lure keeps its own leash (dropRange).
+        if ((ai.tp || ai.ts) && !(m.lure && farFromBoss(camp, m.lure.by?.pos ?? m.pos))) engaged = true; // its fight is where the caster is
+        if (!m.lure && ai.state !== 'return' && (m.pos.x - camp.x) ** 2 + (m.pos.z - camp.z) ** 2 > D.leash.mob ** 2) sendHome(m);
       }
       if (engaged) camp.fightAt = t;
       const boss = camp.boss;
@@ -256,6 +257,27 @@ export default function camps(match) {
         const provoked = t - camp.bossHurtAt < D.provokeSeconds || (half && t - camp.fightAt < D.provokeSeconds);
         boss.aggro = provoked ? D.aggro.bossProvoked : D.aggro.bossZone;
       }
+    }
+  }
+
+  /** Is point `at` farther than the Lure's provokeRadius from its camp's boss (or the camp centre without one)? */
+  function farFromBoss(camp, at) {
+    const b = camp.boss?.alive ? camp.boss.pos : camp;
+    return (at.x - b.x) ** 2 + (at.z - b.z) ** 2 > D.lure.provokeRadius ** 2;
+  }
+
+  /** A ring mob hit while not lured (N.5c): its ring mates within assist.radius join the fight on the attacker. */
+  function assist(mob, attacker) {
+    if (mob.lure || !attacker?.alive || attacker.role !== 'soldier') return;
+    const camp = byId.get(mob.camp);
+    if (!camp || (mob.pos.x - camp.x) ** 2 + (mob.pos.z - camp.z) ** 2 > D.assist.atRing ** 2) return;
+    const R2 = D.assist.radius ** 2, t = match.time;
+    if (D.assist.boss && camp.boss?.alive && camp.boss.ai.state !== 'return') onBossHurt(camp.boss, camp, attacker);
+    for (const m of camp.mobs) {
+      if (m === mob || !m.alive || m.lure || m.ai.tp || m.ai.ts || m.ai.state === 'return') continue;
+      if ((m.pos.x - mob.pos.x) ** 2 + (m.pos.z - mob.pos.z) ** 2 > R2) continue;
+      m.ai.tp = attacker; m.ai.ts = null; m.ai.state = 'chase'; m.ai.thinkAt = t + D.assist.delay; m.ai.rescanAt = t + D.assist.delay + D.assist.hold;
+      stats.assists++;
     }
   }
 
@@ -322,6 +344,8 @@ export default function camps(match) {
     },
 
     modifyEntityDamage(dmg, e, attacker, weapon) {
+      if (D.evade && e.camp && e.alive && e.ai?.state === 'return' && !e.lure) { stats.evaded++; return 0; } // walking home: no hits
+      if (e.campRole === 'mob' && e.alive && dmg > 0) { if (dmg < e.hp) assist(e, attacker); return dmg; } // a one-shot kill calls no one
       if (e.campRole !== 'boss' || !e.alive) return dmg;
       const camp = byId.get(e.camp);
       if (!camp) return dmg;
@@ -343,12 +367,20 @@ export default function camps(match) {
         const dead = camp.start - aliveMobs(camp);
         if (dead === 1 && !camp.boss?.ai?.tp) stats.pulls++;
         drop(camp, alien, 'mob', camp.kills++);
-        camp.fightAt = match.time;
-        if (camp.boss?.alive && dead >= Math.ceil(camp.start * D.halfRing)) { camp.boss.aggro = D.aggro.bossProvoked; camp.boss.ai.rescanAt = 0; camp.boss.ai.thinkAt = match.time; }
+        // A lured mob killed away from the boss does not provoke it (N.5c): pulling it out is the point of the Lure.
+        const quiet = alien.lure && farFromBoss(camp, alien.pos);
+        if (quiet) stats.quietKills++;
+        else {
+          camp.fightAt = match.time;
+          if (camp.boss?.alive && dead >= Math.ceil(camp.start * D.halfRing)) { camp.boss.aggro = D.aggro.bossProvoked; camp.boss.ai.rescanAt = 0; camp.boss.ai.thinkAt = match.time; }
+        }
       }
       checkCleared(camp);
       send(camp);
     },
+
+    // Camps are the item source, not the alien XP source (DESIGN §17.12): a camp kill gives CAMPS.axp x its XP (0).
+    alienXp(xp, alien) { return alien?.camp ? xp * D.axp : xp; },
 
     welcome() {
       if (!list.length) return undefined;

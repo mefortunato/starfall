@@ -204,7 +204,7 @@ export default function perks(match) {
 
     onAlienKilled(alien, killer, team) {
       if (team === null || team === undefined || !teams[team]) return;
-      const base = alien.def?.xp ?? 0;
+      const base = match.reduce('alienXp', alien.def?.xp ?? 0, alien, team); // camps (0) and nests (boosted) scale it, N.5c
       const behind = Math.max(0, teams[1 - team].level - teams[team].level);
       const mods = (match.teamModules?.(team)?.teamAlienXp ?? 1) * value(team, 'alienXp');
       addXp(team, base * (1 + PERKS.catchUp * behind) * mods);
