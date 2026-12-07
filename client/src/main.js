@@ -9,6 +9,8 @@ import { connectOnline, startSolo } from './net.js';
 import { Game } from './game.js';
 import { TEAMS, MATCH } from '../../shared/game/data.js';
 import { mountArmory } from './armory.js';
+import { mountHowTo, mountTips } from './onboarding.js';
+import { versionLabel } from './version.js';
 import { loadRememberedLoadout } from './keybinds.js';
 import { initQuality, rendererOptions, applyToRenderer, applyToGame, onQualityChange, mountQualitySelector, setQuality } from './quality.js';
 
@@ -74,7 +76,11 @@ mountQualitySelector(document.querySelector('#menu .solo-opts'));
 const armory = mountArmory($('armory'), $('open-armory'));
 $('size').oninput = () => { prefs.size = Number($('size').value); store.set('size', prefs.size); $('size-label').textContent = `${prefs.size} v ${prefs.size}`; };
 
-let game = null, net = null, previewOn = true;
+const howTo = mountHowTo(() => $('name').value.trim());
+$('open-howto').onclick = () => howTo.open();
+$('version').textContent = versionLabel();
+
+let game = null, net = null, previewOn = true, tips = null;
 
 function joinMessage() {
   const name = $('name').value.trim();
@@ -96,6 +102,8 @@ function startGame(welcome, msgQueue) {
     onAgain: () => { stop(); playSolo(); },
   });
   applyToGame(game);
+  tips?.dispose();
+  tips = mountTips(game);
   for (const m of msgQueue) game.onMessage(m);
 }
 
@@ -105,6 +113,7 @@ onQualityChange(() => {
 });
 
 function stop() {
+  tips?.dispose(); tips = null;
   if (game) { game.dispose(); game = null; }
   else if (net) net.close();
   net = null;

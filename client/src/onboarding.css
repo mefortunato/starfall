@@ -1,0 +1,48 @@
+/* First-run tips card and How to play panel (R0.4). Both live on <body>, above the HUD and the menu. */
+.ob-btn { font: inherit; font-size: 12px; padding: 6px 12px; min-height: 30px; background: #38f2ff; color: #0d0820; border: 1px solid #38f2ff; cursor: pointer; pointer-events: auto; }
+.ob-btn.ghost { background: #0d0820; color: #38f2ff; }
+.ob-btn:disabled { opacity: 0.6; cursor: default; }
+
+.ob-card {
+  position: fixed; z-index: 40; left: 12px; top: 40%; width: min(300px, calc(100vw - 24px)); padding: 10px 12px 10px;
+  background: #0d0820ee; border: 1px solid #38f2ff88; border-left: 3px solid #38f2ff; color: #d8f6ff; text-align: left;
+  font-size: 12px; line-height: 1.45; pointer-events: auto; overflow-wrap: anywhere;
+}
+.ob-card small { display: block; font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: #ffb9e9; }
+.ob-card b { display: block; margin: 2px 0 4px; font-size: 14px; color: #38f2ff; }
+.ob-card p { margin: 0 0 8px; }
+.ob-row { display: flex; gap: 6px; justify-content: flex-end; }
+.ob-row .ob-btn:first-child { margin-right: auto; }
+
+.ob-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #05030ccc; padding: 12px; }
+.ob-backdrop[hidden] { display: none; }
+.ob-howto { width: min(640px, 100%); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); min-height: 0; display: flex; flex-direction: column; background: #0d0820; border: 1px solid #38f2ff88; color: #d8f6ff; text-align: left; }
+.ob-howto header, .ob-howto footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; }
+.ob-howto h2 { margin: 0; font-size: 18px; letter-spacing: 0.2em; color: #38f2ff; }
+.ob-body { overflow-y: auto; padding: 0 14px; font-size: 13px; line-height: 1.5; }
+.ob-body h3 { margin: 12px 0 4px; font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: #ffb9e9; font-weight: normal; }
+.ob-body p { margin: 0 0 6px; }
+.ob-body ol { margin: 0; padding-left: 20px; }
+.ob-body li { margin: 0 0 6px; overflow-wrap: anywhere; }
+.ob-body li b { color: #38f2ff; }
+.ob-howto footer { border-top: 1px solid #38f2ff33; margin-top: 8px; }
+
+/* Menu footer: the How to play button and the version label. */
+/* Sticky, so both stay in view while the long menu scrolls. */
+.menu-foot { position: sticky; bottom: -36px; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 14px -48px -40px; padding: 8px 48px; background: #0d0820ee; border-top: 1px solid #38f2ff33; font-size: 11px; }
+.menu-foot .ob-btn { pointer-events: auto; }
+#version { opacity: 0.55; letter-spacing: 0.1em; }
+
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  .ob-card { top: 34%; left: calc(env(safe-area-inset-left, 0px) + 6px); width: min(250px, 52vw); font-size: 11px; padding: 6px 8px; }
+  .ob-card b { font-size: 12px; margin: 1px 0 2px; }
+  .ob-card p { margin-bottom: 5px; }
+  .ob-backdrop { padding: 6px; }
+  .ob-howto { max-height: calc(100vh - 12px); max-height: calc(100dvh - 12px); }
+}
+@media (max-height: 520px) { .ob-card { top: 20%; width: min(240px, 44vw); } }
+@media (max-width: 480px) { .menu-foot { margin: 14px -14px -20px; padding: 8px 14px; bottom: -16px; } }
+@media (max-height: 520px) {
+  .ob-body { font-size: 12px; }
+  .ob-howto header, .ob-howto footer { padding: 6px 12px; }
+}

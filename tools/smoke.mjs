@@ -61,8 +61,10 @@ async function scenario(browser, name, fn, pageOpts = { viewport: { width: 1280,
   if (errors.length) failures.push(name);
 }
 
+// Prefs go into localStorage. The first-run tips are marked as seen unless a scenario asks for them (R0.4), so the
+// overlay never covers the screen the other scenarios drive.
 const setPrefs = (page, prefs) => page.evaluate((p) => {
-  for (const [k, v] of Object.entries(p)) localStorage.setItem(`starfall.${k}`, JSON.stringify(v));
+  for (const [k, v] of Object.entries({ tips: { soldier: 1, commander: 1 }, ...p })) localStorage.setItem(`starfall.${k}`, JSON.stringify(v));
 }, prefs);
 const fastForward = (page, seconds) => page.evaluate((s) => {
   const m = window.starfall.game.net.match;
@@ -598,6 +600,66 @@ try {
   };
   await scenario(browser, 'minimap', (page) => minimapCheck(page, 'desktop'));
   await scenario(browser, 'minimap-mobile', (page) => minimapCheck(page, 'mobile'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  // R0.4: first run shows the soldier tips, dismissal persists across a reload, tips can be shown again; the menu has a
+  // How to play panel and a version label that fit the viewport. Run on a desktop and phone-sized viewports.
+  const onboardingCheck = async (page, tag) => {
+    await page.goto(base);
+    await page.evaluate(() => localStorage.clear());
+    await page.evaluate((p) => { for (const [k, v] of Object.entries(p)) localStorage.setItem(`starfall.${k}`, JSON.stringify(v)); }, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(base);
+    await page.waitForSelector('#prof-picker .prof-card', { timeout: 30000 });
+    const fits = (sel) => page.evaluate((s) => {
+      const b = document.querySelector(s).getBoundingClientRect();
+      return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: innerWidth, h: innerHeight };
+    }, sel);
+    const version = await page.textContent('#version');
+    if (!/Release 0 · v\d+\.\d+\.\d+/.test(version)) throw new Error(`${tag}: version label is "${version}"`);
+    await page.locator('#open-howto').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(out, `onboarding-menu-${tag}.png`) });
+    await page.click('#open-howto');
+    await page.waitForSelector('.ob-howto', { state: 'visible' });
+    const hp = await fits('.ob-howto');
+    if (hp.l < 0 || hp.r > hp.w + 1 || hp.t < 0 || hp.b > hp.h + 1) throw new Error(`${tag}: How to play overflows ${JSON.stringify(hp)}`);
+    await page.screenshot({ path: path.join(out, `onboarding-howto-${tag}.png`) });
+    await page.keyboard.press('Escape');
+    if (await page.isVisible('.ob-howto')) throw new Error(`${tag}: Escape did not close How to play`);
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(4000);
+    await page.keyboard.press('Space'); // deploy
+    await page.waitForSelector('.ob-card', { timeout: 20000 });
+    const first = await page.textContent('.ob-card');
+    if (!/Soldier tips 1 of 6/.test(first)) throw new Error(`${tag}: first card is "${first}"`);
+    const cr = await fits('.ob-card');
+    if (cr.l < 0 || cr.r > cr.w + 1 || cr.t < 0 || cr.b > cr.h + 1) throw new Error(`${tag}: tip card overflows ${JSON.stringify(cr)}`);
+    await page.screenshot({ path: path.join(out, `onboarding-tip-${tag}.png`) });
+    await page.click('.ob-card .ob-btn:last-child'); // Next
+    if (!/tips 2 of 6/.test(await page.textContent('.ob-card'))) throw new Error(`${tag}: Next did not advance`);
+    // The game keeps running under the card: a movement key still reaches it.
+    const before = await page.evaluate(() => ({ ...window.starfall.game.soldier.pos }));
+    await page.keyboard.down('KeyW'); await page.waitForTimeout(600); await page.keyboard.up('KeyW');
+    const after = await page.evaluate(() => ({ ...window.starfall.game.soldier.pos }));
+    if (Math.hypot(after.x - before.x, after.z - before.z) < 0.2) throw new Error(`${tag}: the tips card blocked movement`);
+    await page.click('.ob-card .ob-btn:first-child'); // Skip tips
+    if (await page.isVisible('.ob-card')) throw new Error(`${tag}: card still visible after Skip`);
+    await page.reload();
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(4000);
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(2500);
+    if (await page.isVisible('.ob-card')) throw new Error(`${tag}: tips came back after a reload`);
+    // Show tips again from the key bindings screen.
+    await page.keyboard.press('F10');
+    await page.waitForSelector('.cb-panel', { state: 'visible' });
+    await page.screenshot({ path: path.join(out, `onboarding-keys-${tag}.png`) });
+    await page.click('.cb-panel footer button:has-text("Show tips again")');
+    await page.waitForSelector('.ob-card', { timeout: 5000 });
+    if (!/tips 1 of 6/.test(await page.textContent('.ob-card'))) throw new Error(`${tag}: tips did not restart`);
+  };
+  await scenario(browser, 'onboarding', (page) => onboardingCheck(page, 'desktop'));
+  await scenario(browser, 'onboarding-phone', (page) => onboardingCheck(page, 'phone'), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await scenario(browser, 'onboarding-landscape', (page) => onboardingCheck(page, 'landscape'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 
   await scenario(browser, 'solo-commander', async (page) => {
     await page.goto(base);
