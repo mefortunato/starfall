@@ -13,11 +13,14 @@
 // No messages of its own: the choice is the `profession` field of join, the roster entries carry `prof`.
 
 import { combineStats } from '../stats.js';
+
 import { WEAPON_COMBAT } from '../combat-data.js';
 import { isMelee, isRanged } from '../melee-data.js';
 import {
   PROFESSIONS, DEFAULT_PROFESSION, EFFECTS, PROF_FX, ACTION_LIST, PET_STUB_ERROR,
 } from '../professions-data.js';
+import * as syn from '../synergies.js';
+import { describeSynergy } from '../synergies.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -34,7 +37,10 @@ export default function professions(match) {
     if (!live(q) || !EFFECTS[id]) return;
     let m = fx.get(q);
     if (!m) fx.set(q, m = new Map());
-    m.set(id, { until: match.time + EFFECTS[id].duration, next: match.time + (EFFECTS[id].hot?.every ?? 0), by });
+    // Race x profession synergies (§17.8): the caster's pairing may stretch the effect or change its ticks.
+    const every = id === 'renewal' && by ? syn.fx(by, 'renewalEvery', EFFECTS[id].hot.every) : EFFECTS[id].hot?.every ?? 0;
+    const heal = id === 'renewal' && by ? syn.fx(by, 'renewalHeal') : 1;
+    m.set(id, { until: match.time + EFFECTS[id].duration * (by ? syn.effectDuration(by, id) : 1), next: match.time + every, every, heal, by });
     match.refreshStats(q);
   }
   const has = (q, id) => (fx.get(q)?.get(id)?.until ?? 0) > match.time;
@@ -85,14 +91,14 @@ export default function professions(match) {
     'prof.aegis.stance'(p) { apply(p, 'stance', p); },
     'prof.aegis.secondwind'(p) {
       if (p.hp >= p.maxHp) return 'need_heal';
-      heal(p, p, p.maxHp * PROF_FX.secondWind.frac, 'prof.aegis.secondwind');
+      heal(p, p, p.maxHp * PROF_FX.secondWind.frac * syn.fx(p, 'secondWindFrac'), 'prof.aegis.secondwind');
     },
     'prof.lifewright.mend'(p, ctx) {
       const q = friendOf(p, ctx);
       if (!live(q)) return 'bad_target';
       if (q.hp >= q.maxHp) return 'need_heal';
       const F = PROF_FX.mend;
-      heal(p, q, rnd(F.heal[0], F.heal[1], match.rnd) * (F.boost[p.race] ?? 1) * match.statsOf(p).heal, ctx.id);
+      heal(p, q, rnd(F.heal[0], F.heal[1], match.rnd) * syn.fx(p, 'mendHeal') * match.statsOf(p).heal, ctx.id);
     },
     'prof.lifewright.renewal'(p, ctx) {
       const q = friendOf(p, ctx);
@@ -120,12 +126,12 @@ export default function professions(match) {
       match.broadcast({ t: 'spawn', id: best.id, pos: [best.pos.x, best.pos.y, best.pos.z].map((v) => Math.round(v * 100) / 100), yaw: best.yaw, items: best.arsenal.items, hp: best.hp, credits: best.credits });
       match.hook('onAttack', p, `p${best.id}`, { r: 1, n: best.hp }, { weapon: 'mender', source: ctx.id, heal: true });
     },
-    'prof.herald.chant'(p) { for (const q of allies(p, PROF_FX.chant.radius)) apply(q, 'chant', p); },
+    'prof.herald.chant'(p) { for (const q of allies(p, PROF_FX.chant.radius * syn.fx(p, 'chantRadius'))) apply(q, 'chant', p); },
     'prof.herald.expose'(p, ctx) {
       if (ctx.t?.kind !== 'player') return 'bad_target';
       apply(ctx.t.obj, 'exposed', p);
     },
-    'prof.herald.fleet'(p) { for (const q of allies(p, PROF_FX.fleet.radius)) apply(q, 'fleet', p); },
+    'prof.herald.fleet'(p) { for (const q of allies(p, PROF_FX.fleet.radius * syn.fx(p, 'fleetRadius'))) apply(q, 'fleet', p); },
     'prof.ravager.execute'(p, ctx) {
       const F = PROF_FX.execute, t = ctx.t;
       if (!t) return 'no_target';
@@ -190,8 +196,8 @@ export default function professions(match) {
         for (const [id, e] of m) {
           const hot = EFFECTS[id].hot;
           if (hot && q.alive) while (e.next <= t && e.next < e.until) {
-            e.next += hot.every;
-            heal(e.by ?? q, q, hot.heal * match.statsOf(e.by ?? q).heal, `prof.${id}`);
+            e.next += e.every;
+            heal(e.by ?? q, q, hot.heal * e.heal * match.statsOf(e.by ?? q).heal, `prof.${id}`);
           }
           if (e.until <= t) { m.delete(id); changed = true; }
         }
@@ -209,16 +215,25 @@ export default function professions(match) {
 
     playerStats(stats, p) {
       if (!p?.prof || !PROFESSIONS[p.prof]) return stats;
-      let out = combineStats(stats, PROFESSIONS[p.prof].stats);
+      let out = syn.applyStats(combineStats(stats, PROFESSIONS[p.prof].stats), p);
       const m = fx.get(p);
-      if (m) for (const [id, e] of m) if (e.until > match.time && EFFECTS[id].stats) out = combineStats(out, EFFECTS[id].stats);
+      if (m) for (const [id, e] of m) {
+        if (e.until <= match.time || !EFFECTS[id].stats) continue;
+        out = combineStats(out, EFFECTS[id].stats);
+        const extra = syn.effectStats(p, id);   // the holder's pairing may reshape its own Iron Stance / Frenzy
+        if (extra) out = combineStats(out, extra);
+      }
       return out;
     },
 
     modifyAttack(info, a, targetId) {
-      const A = a?.prof && a.arsenal ? PROFESSIONS[a.prof]?.attack : null;
-      if (!A || (!A.close && !A.far && !A.melee && !A.ranged)) return info;
       let { dmgMul, arMul } = info;
+      if (a?.prof && a.arsenal) {   // race x profession synergies (§17.8): Rage while Frenzy lasts, Entrenched aim
+        if (has(a, 'frenzy')) dmgMul *= syn.rageMul(a, a.hp / a.maxHp);
+        if (isRanged(info.weapon)) arMul *= syn.entrenchMul(a, match.combat.stillFor(a), match.combat.stillFor(a) < 0.1);
+      }
+      const A = a?.prof && a.arsenal ? PROFESSIONS[a.prof]?.attack : null;
+      if (!A || (!A.close && !A.far && !A.melee && !A.ranged)) return dmgMul === info.dmgMul && arMul === info.arMul ? info : { ...info, dmgMul, arMul };
       // By weapon kind (N.2a): a tank is better with melee weapons, a ranged specialist with ranged ones.
       const kind = isMelee(info.weapon) ? A.melee : isRanged(info.weapon) ? A.ranged : null;
       if (kind) { dmgMul *= kind.dmgMul ?? 1; arMul *= kind.arMul ?? 1; }
@@ -234,8 +249,18 @@ export default function professions(match) {
 
     /** Ranged settle time (combat.js settleLeft): a ranged specialist is ready sooner after stopping. */
     rangedSettle(seconds, p, weapon) {
-      const m = p?.prof && isRanged(weapon) ? PROFESSIONS[p.prof]?.attack?.ranged?.settleMul : null;
-      return m ? seconds * m : seconds;
+      if (!p?.prof || !isRanged(weapon)) return seconds;
+      return seconds * (PROFESSIONS[p.prof]?.attack?.ranged?.settleMul ?? 1) * syn.settleMul(p);
+    },
+
+    /** Race x profession synergies (§17.8): cooldowns and the cast, range and cast break of profession actions. */
+    actionCooldown(seconds, p, id) { return p?.prof ? syn.cooldownFor(seconds, p, id, p.maxHp > 0 ? p.hp / p.maxHp : 1) : seconds; },
+    actionParam(value, p, id, key) { return p?.prof ? syn.actionValue(p, id, key, value) : value; },
+
+    /** This soldier's own pairing, for the stat sheet: welcome.sys.professions = { syn: { key, tier, name, text, ... } }. */
+    welcome(p) {
+      const d = p?.prof ? describeSynergy(p.race, p.prof) : null;
+      return d ? { syn: d } : undefined;
     },
   };
 }

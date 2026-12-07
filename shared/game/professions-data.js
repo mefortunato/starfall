@@ -95,7 +95,7 @@ export const EFFECTS = {
 export const PROF_FX = {
   provoke: { radius: 25, duration: 6, every: 0.2 },   // aliens and enemy bots in reach attack the caster; re-aimed every 0.2 s
   secondWind: { frac: 0.3 },                          // share of max hp restored to the caster
-  mend: { heal: [40, 55], boost: { lumen: 1.5 } },  // direct heal (x the heal stat; Lumen heal better, as with the Nano Mender)
+  mend: { heal: [40, 55] },                           // direct heal (x the heal stat; race x profession synergies scale it: synergies-data.js)
   resurrect: { radius: 18, hpFrac: 0.5 },             // the nearest dead ally returns at the caster with this share of hp
   chant: { radius: 20 },                              // allies (the caster too) within reach
   fleet: { radius: 15 },

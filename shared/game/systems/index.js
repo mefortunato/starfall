@@ -68,6 +68,7 @@
 //                                             // surge: radius, heal (soldiers), repair (structures).
 //       onPower(team, kind, x, z) {},         // after a power was cast (a strike's hits land later)
 //       actionCooldown(seconds, p, actionId) { return seconds; }, // cooldown a soldier's action starts with (C.2 actions)
+//       actionParam(value, p, actionId, key) { return value; }, // an action's `range`, `cast` (seconds) or `castBreak` for soldier p (synergies, DESIGN §17.8)
 //       rangedSettle(seconds, p, weaponId) { return seconds; },   // how long p must stand still before a ranged weapon may attack (N.2a; combat.js settleLeft)
 //       messages: { mytype(p, msg, client) {} }, // client → match messages this system owns
 //       welcome(p) { return data; },          // sent once on join as welcome.sys[id]

@@ -126,7 +126,9 @@ export function createActions(match) {
   // ---------------------------------------------------------------- validation
 
   const weaponOf = (p, rec) => rec.requires.weapon ?? rec.requires.carry ?? p.arsenal.cur;
-  const rangeOf = (p, rec) => rec.range ?? (rec.kind === 'weapon' ? WEAPON_COMBAT[weaponOf(p, rec)]?.range ?? 0 : null);
+  // actionParam hook (race x profession synergies, DESIGN §17.8): a system may change an action's range, cast time or cast break per soldier.
+  const rangeOf = (p, rec) => (rec.range != null ? match.reduce('actionParam', rec.range, p, rec.id, 'range')
+    : rec.kind === 'weapon' ? WEAPON_COMBAT[weaponOf(p, rec)]?.range ?? 0 : null);
 
   function fitsTarget(p, rec, r) {
     if (!r || !r.alive || r.obj === p) return rec.target === 'friendly' && r?.obj === p && r.alive && (!rec.kinds || rec.kinds.includes('player'));
@@ -250,8 +252,9 @@ export function createActions(match) {
 
   function startCast(p, ctx) {
     const s = st(p);
+    const seconds = match.reduce('actionParam', ctx.rec.cast, p, ctx.id, 'cast');
     s.cast = {
-      id: ctx.id, until: now() + ctx.rec.cast, target: ctx.target, ground: ctx.ground, weapon: p.arsenal.cur,
+      id: ctx.id, until: now() + seconds, br: match.reduce('actionParam', ctx.rec.castBreak, p, ctx.id, 'castBreak'), target: ctx.target, ground: ctx.ground, weapon: p.arsenal.cur,
       x: p.pos.x, z: p.pos.z,
     }; // the fighting target stays engaged; combat.js holds the auto-attack while the cast runs
     if (ctx.rec.gcd) s.gcdUntil = now() + ACTION_CONFIG.gcd;
@@ -277,7 +280,7 @@ export function createActions(match) {
     for (const p of match.players.values()) {
       const s = states.get(p), cast = s?.cast;
       if (!cast) continue;
-      const rec = get(cast.id), br = rec.castBreak;
+      const br = cast.br;
       if (!p.alive) { endCast(p, 'dead', false); continue; }
       if (p.arsenal.cur !== cast.weapon) { endCast(p, 'weapon', false); continue; }
       if ((br === 'move' || br === 'both') && Math.hypot(p.pos.x - cast.x, p.pos.z - cast.z) > ACTION_CONFIG.castMoveTolerance) { endCast(p, 'move', false); continue; }
@@ -293,7 +296,7 @@ export function createActions(match) {
   function onDamage(dmg, victim, attacker) {
     const cast = states.get(victim)?.cast;
     if (!cast || attacker === victim || dmg < ACTION_CONFIG.castBreakDamage) return;
-    const br = get(cast.id).castBreak;
+    const br = cast.br;
     if (br === 'damage' || br === 'both') endCast(victim, 'damage', false);
   }
 
