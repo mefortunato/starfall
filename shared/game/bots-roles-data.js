@@ -91,11 +91,11 @@ export const BOT_RECALL = {
   range: 120,
   margin: 0.1,
   // Recall Beacon (N.9, bot-roles.js thinkRecall): a luxury a bot buys at spawn only with `reserve` credits to spare after its loadout.
-  buy: { reserve: 250 },
+  buy: { reserve: 600 },
   // It uses the beacon instead of the long walk home: farther than `far` m from the stronghold and out of combat, when called
   // home to defend (see recalled above), or hurt below `hp` of its health with no enemy within `safe` m. A bot that may use it
   // in combat (the exception pair) also does when below `panicHp` with threats around. `retry` s between attempts.
-  use: { far: 90, hp: 0.55, safe: 45, panicHp: 0.3, retry: 3 },
+  use: { far: 55, hp: 0.95, safe: 25, panicHp: 0.3, retry: 3 },
 };
 
 /**
