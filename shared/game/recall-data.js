@@ -1,6 +1,12 @@
 // Numbers and texts of the Recall Beacon (N.9, DESIGN §17.9; system: systems/recall.js, rules: recall.js). Every tunable
 // lives here: price and tech, the channel, the "in combat" window, what cancels it, the combat exception, the bots' rules.
 
+import { SYNERGIES } from './synergies-data.js';
+
+/** { 'race.profession': { channel, damageBelow } } of the synergy entries that carry `tricks.recallInCombat`. */
+const RECALL_TRICKS = Object.fromEntries(Object.entries(SYNERGIES)
+  .filter(([, e]) => e.tricks?.recallInCombat).map(([k, e]) => [k, { ...e.tricks.recallInCombat }]));
+
 export const RECALL = {
   // Price and gating: bought in the loadout window (respawn screen, or at the stronghold services). Luxury: about a rail lance.
   cost: 180,
@@ -16,10 +22,11 @@ export const RECALL = {
   cancelOnMove: false,         // moving does not cancel (DESIGN §17.9); flip to make it stand-still
   moveTolerance: 1.5,          // m: how far a soldier may drift before cancelOnMove breaks it
 
-  // One race x profession combination may use it in combat ("race.profession"). N.8's synergy table may own this later.
-  combatPairs: ['lumen.herald'],
+  // One race x profession combination may use it in combat ("race.profession"): read from the synergy table
+  // (synergies-data.js `tricks.recallInCombat`, N.8c), so the pairing's numbers live in one place.
+  combatPairs: Object.keys(RECALL_TRICKS),
   // Per pair: `channel` (s) replaces the normal channel, `damageBelow` (hp): a hit smaller than this does not cancel it.
-  pairTricks: { 'lumen.herald': { channel: 9, damageBelow: 12 } },
+  pairTricks: RECALL_TRICKS,
 
   // Arrival: a spot on the side of the stronghold facing the map centre, `offset` m beyond its edge (spread as a spawn is).
   arrive: { offset: 4, spread: 5, tries: 12 },

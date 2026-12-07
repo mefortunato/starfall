@@ -11,6 +11,9 @@
 //   tweaks    see below. All of them are passive or automatic, so bots benefit without special AI.
 //   text      the effect in plain numbers, as the picker shows it.
 //   mismatch  true when the pairing is clearly weaker than the field; `warn` is the one-line warning in numbers.
+//   tricks    rare rule exceptions other systems read by name (tests enforce how many entries may carry each):
+//               recallInCombat { channel, damageBelow }: the Recall Beacon may be started in combat (recall-data.js reads
+//               it); the channel lasts `channel` s and a hit smaller than `damageBelow` hp does not break it. Exactly one pair.
 //
 // tweaks:
 //   cooldownMul        x the cooldown of every profession action (`prof.*`)
@@ -117,8 +120,9 @@ export const SYNERGIES = {
   'lumen.herald': {
     tier: 'niche', name: 'Long Chant', stats: {},
     tweaks: { effectDuration: { chant: 1.4 } },
+    tricks: { recallInCombat: { channel: 9, damageBelow: 12 } },   // the one Recall Beacon exception (DESIGN §17.9)
     trick: 'Long Chant',
-    text: 'Battle Chant lasts 21 s (15 s base).',
+    text: 'Battle Chant lasts 21 s (15 s base). Beacon: the Recall Beacon works in combat (9 s channel instead of 6 s; hits under 12 hp do not break it).',
   },
   'lumen.ravager': {
     tier: 'niche', name: 'Overclock', stats: {},

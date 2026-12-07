@@ -14,6 +14,7 @@ import { PROFESSION_IDS, PROFESSIONS, PROF_FX, EFFECTS, ACTION_BY_ID } from '../
 import { PETS } from '../shared/game/pets-data.js';
 import { SYNERGIES, SYNERGY_TIERS } from '../shared/game/synergies-data.js';
 import * as syn from '../shared/game/synergies.js';
+import { RECALL } from '../shared/game/recall-data.js';
 import { baseStats } from '../shared/game/stats.js';
 
 const pairs = RACE_IDS.flatMap((r) => PROFESSION_IDS.map((p) => [r, p]));
@@ -81,6 +82,18 @@ test('niche pairs: exactly one named trick, at most one cost', () => {
     assert.ok(e.cost === undefined || (typeof e.cost === 'string' && e.cost.length > 0), k);
     assert.ok(Object.keys(e.tweaks).length + Object.keys(e.stats).length > 0, k);
   }
+});
+
+test('tricks.recallInCombat: exactly one pair (Lumen Herald) carries it, and the Recall Beacon reads it from the table', () => {
+  const carriers = Object.entries(SYNERGIES).filter(([, e]) => e.tricks?.recallInCombat).map(([k]) => k);
+  assert.deepEqual(carriers, ['lumen.herald']);
+  const t = SYNERGIES['lumen.herald'].tricks.recallInCombat;
+  assert.ok(t.channel > RECALL.channel && t.damageBelow > 0);
+  assert.deepEqual(RECALL.combatPairs, carriers);
+  assert.deepEqual(RECALL.pairTricks['lumen.herald'], t);
+  assert.match(SYNERGIES['lumen.herald'].text, new RegExp(`${t.channel} s`), 'the picker text names the channel');
+  const known = new Set(['recallInCombat']); // N.10 adds autoFocus in the same style
+  for (const [k, e] of Object.entries(SYNERGIES)) for (const id of Object.keys(e.tricks ?? {})) assert.ok(known.has(id), `${k}: unknown trick ${id}`);
 });
 
 test('mismatches: the flagged pairs carry a warning in numbers, others do not', () => {

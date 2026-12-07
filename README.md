@@ -202,7 +202,7 @@ Every race and profession pair has an effect, written out in plain numbers. The 
 | Graven Beastcaller | Heavy Handler | Your Ridgeback hits 15% harder. Call Beast cooldown 36 s (30 s base). |
 | Graven Dronewright | Hardened Frame | Your Wisp Drone has 142 hp (95 base). **Warning:** Slowest and biggest drone-handler: -8% speed, -2.5 DEF. The drone mends only within 16 m and fires from 24 m; its armour is the only help: 142 hp (95 base). |
 | Lumen Aegis | Nano Plate | Regeneration doubles (12 hp/s) while Iron Stance lasts. |
-| Lumen Herald | Long Chant | Battle Chant lasts 21 s (15 s base). |
+| Lumen Herald | Long Chant | Battle Chant lasts 21 s (15 s base). Beacon: the Recall Beacon works in combat (9 s channel instead of 6 s; hits under 12 hp do not break it). |
 | Lumen Ravager | Overclock | Profession cooldowns 20% shorter when you use them at 90% hp or more. |
 | Lumen Deadeye | Overclock | Profession cooldowns 20% shorter when you use them at 90% hp or more. |
 | Kestrel Aegis | Kiting Tank | Iron Stance costs no speed. -20 hp. **Warning:** Thin tank: 170 hp against 215 for a Terran Aegis (135 base race hp). Iron Stance costs no speed. |
