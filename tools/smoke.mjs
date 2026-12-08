@@ -539,7 +539,9 @@ try {
     // Sprint: W + Shift is faster and drains the bar.
     await page.keyboard.down('ShiftLeft');
     await page.waitForTimeout(1800);
-    const sprint = await state();
+    let sprint = await state();
+    // The game clock runs slower than real time on a loaded machine: give the bar up to 8 s of sprinting to drain.
+    for (let i = 0; i < 16 && sprint.v > 85; i++) { await page.waitForTimeout(500); sprint = await state(); }
     await page.screenshot({ path: path.join(out, 'sprint-bar.png') });
     await page.keyboard.up('ShiftLeft');
     await page.keyboard.up('KeyW');
