@@ -34,6 +34,7 @@ import { cmdGoal } from './bot-comms.js'; // N.10b: an accepted team command ste
 import { SPRINT_SPEED, JOG_SPEED } from '../constants.js';
 import { getRace } from '../races.js';
 import { NAV } from './nav-data.js';
+import { SCOUT } from './vision-data.js';
 
 export const BOT_NAMES = [
   'Vex', 'Rook', 'Sable', 'Juno', 'Kade', 'Orrin', 'Talon', 'Mira', 'Brask', 'Ilya', 'Corvin', 'Nyx',
@@ -854,6 +855,7 @@ export class Bot {
     const myId = `p${p.id}`;
     const cands = [];
     this.threats = 0;
+    const sees = (o) => !m.vision || m.vision.canSee(p.team, o); // B.1: bots see through the team's fog like people
 
     // A taunt (or any target set from outside) wins while it lasts.
     if (this.forced && this.forced.until > now) {
@@ -871,7 +873,7 @@ export class Bot {
     for (const q of m.players.values()) {
       if (!q.alive || q.team === p.team || q.role !== 'soldier') continue;
       const d = flatDist(q.pos, p.pos);
-      if (d > view || (ab?.isCloaked(q) && d > BA.cloakSeeRange)) continue;
+      if (d > view || (ab?.isCloaked(q) && d > BA.cloakSeeRange) || !sees(q)) continue;
       const tid = c.engagedOf(q);
       const onMe = tid === myId;
       if (onMe) this.threats++;
@@ -884,7 +886,7 @@ export class Bot {
     }
     // Enemy decoys look like soldiers.
     if (ab) for (const dc of ab.decoys()) {
-      if (dc.team === p.team) continue;
+      if (dc.team === p.team || (m.vision && !m.vision.visibleTo(p.team, dc.x, dc.z))) continue;
       const d = Math.hypot(dc.x - p.pos.x, dc.z - p.pos.z);
       if (d < view) cands.push([w('player') - d * TW.dist + smart * 10 * TW.ar, dc.id, 'decoy']);
     }
@@ -899,7 +901,7 @@ export class Bot {
       const onTheWay = this.onTheWay();
       const huntLair = this.hunt?.kind === 'lair';
       for (const a of aliens) {
-        if (!a.alive || a.targetable === false || a.dormant) continue;
+        if (!a.alive || a.targetable === false || a.dormant || !sees(a)) continue;
         const d = flatDist(a.pos, p.pos);
         const ai = a.ai;
         const onMe = ai?.tp === p;
@@ -932,12 +934,17 @@ export class Bot {
       if (s.team === p.team || s.hp <= 0 || (recall && this.blocker?.id !== s.id)) continue;
       const def = STRUCTURES[s.type];
       const d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z) - def.radius;
-      if (d > BOT.structView) continue;
+      if (d > BOT.structView || !sees(s)) continue;
       let sc = (def.wall ? TW.base.wall : w('structure')) - d * TW.dist;
       if (def.turret) sc += w('turret');
       if (g && g.id === s.id) sc += TW.goal;
       if (this.blocker?.id === s.id) sc += TW.blocking;
       cands.push([sc, `s${s.id}`, 'structure']);
+    }
+    // Enemy Scout Beacons the team has found (B.1 default: worth a few shots when close; B.3 hunts them).
+    for (const b of m.vision?.detected(p.team) ?? []) {
+      const d = flatDist(b.pos, p.pos);
+      if (d < Math.min(view, SCOUT.bot.hunt)) cands.push([w('structure') - d * TW.dist, b.id, 'entity']);
     }
     m.focus?.prefer(this, cands, view); // N.10d: the team's focus marks (obedience roll; the auto-focus pair)
     for (const cd of cands) {

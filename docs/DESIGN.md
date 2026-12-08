@@ -1348,3 +1348,105 @@ phrases are left to the client (N.10c sends `cmd`). The sim prints a `bot comms`
 **As built (N.10d).** `focus-data.js`, `focus.js` (pure), `systems/focus-mark.js`; client `systems/focus-marks.js`, `focus-ui.js`. (1) Mark key is **Alt+Q** (`markFocus`; bare letters are taken, Shift+Q is sprint); it marks the aim or fighting target, again clears. (2) A valid `cmd` focus places the same mark even when a higher-priority command holds the team slot (no refusal). (3) Bots add +45 to the marked target's score after one seeded obedience roll per bot and mark, and place their own marks (chance 0.35, cooldown 25 s). (4) Kestrel Deadeye (`tricks.followFocus`, one carrier enforced by test) switches its fighting target to the nearest mark in range and line of sight when chain combat is on, with a 4 s grace after leaving a mark by hand. (5) Ring has no depth test; the chevron is a DOM overlay. Not built: commander command-bar marking, AI commander marks. Sim seed 7: 70 marks, 19 targets killed, 51 expired (consider a lower bot chance); 0 auto-focus switches (no Deadeye on the roster).
 
 **As built (L.1, K.1).** The human commander marks from the top-down view with Alt+Q or the Mark enemy button (the enemy under the cursor, else the last one clicked; again clears). The AI commander marks too (`CommanderAI.markThink`; numbers in `FOCUS.ai`: cooldown 30 s, none while the team holds 2, front range 60 m, base range 75 m), counted in the sim marks line. K.1: the command key is tap or hold for soldiers (`PRESS` in `command-ui-data.js`, tap under 0.25 s): a tap attacks the fighting target when in combat, else rallies at the soldier's position; a hold opens the menu, whose point commands use the soldier's own position (Attack, Defend, Follow and Focus still use the aim); the minimap ping and typed phrases are unchanged; the commander is unchanged. Commander keys: A/D turn the camera, Z/C strafe, Q/X powers, E clears the order.
+
+### 17.13 Vision beacons and the fog of war (owner note 2026-12-08; B.1 built: design, data, server system; client B.2 and AI B.3 to come)
+
+**Owner note.** "The commander should not be able to see the whole map. Add an item that soldiers can place on the map that
+reveals the map and events occurring on the map to the team. The enemy can destroy these items, so gameplay involves trying
+to place them in trees, shrubs, etc. hidden from the enemy. Soldiers and commanders should see the general shape of the map,
+but player indicators and events occurring should only be revealed if there is one of these items within range."
+
+**1. What everyone always knows (the map shape).** The terrain, both strongholds (their place is part of the map), flux
+wells, camp and nest sites, abandoned outposts. Global info stays global: scores and the scoreboard (kills, deaths:
+`die` still reaches everyone, but without weapon or place when unseen), the roster, the match end, chat, threat level, perk
+picks, alerts the game announces to all (the Tyrant waking). Own team info is never filtered: own soldiers, structures,
+beacons, pets, team state (`team` with its order, flux, cooldowns), commands and marks. The enemy's `team` message loses its
+`order` (the rest of it, tech and flux, stays as before: a later decision whether enemy tech should be hidden).
+
+**2. Vision sources (what a team sees without any beacon).** A point is in a team's vision when it is within the radius of one
+of its living sources (flat distance; no line of sight, so the test is cheap and predictable):
+
+| Source | Radius | Why |
+|---|---|---|
+| Each living soldier | 80 m | about a carbine's reach plus a margin: a fight in front of you is always visible |
+| Each living pet | 40 m | pets scout a little |
+| Stronghold | 140 m | past its 75 m territory: the base is never blind |
+| Field Relay (structure `beacon`) | 70 m | forward spawns see their surroundings |
+| Turrets (sentry, cannon) | range + 15 m (55 / 83 m) | a turret always sees what it shoots |
+| Any other own structure | 50 m | building or complete |
+| Scout Beacon | 90 m | the item below |
+
+Structures count as seen when the edge of their placement radius is in vision. **The commander has no sources of their own**:
+the top-down view and the minimap show exactly what the team's sources show. Dead soldiers see nothing.
+
+**3. Fighting gives you away.** An attacker (soldier, turret, pet attack via the attack hooks; any damage to a soldier or
+structure) is revealed to its victim's team, and the victim to the attacker's team, for 3 s after each attack, wherever they
+are (so a rail sniper at 120 m is seen while firing, and no one is shot by an invisible enemy).
+
+**4. What is hidden outside vision (the filter).** The server filters per receiver team; the client never gets hidden data.
+Snapshots keep only the enemy soldiers, aliens, enemy pets, enemy structure updates and turret aims in vision. Events: shots,
+mends, action and ability effects, lunges, recall rings, projectiles and their explosions (an explosion of a projectile the
+team was told about always follows it), commander powers of the enemy, heal zones, enemy spawns, pet arrivals and attacks,
+alien attacks and hits, lures: dropped when unseen. Enemy structures: **known once seen** (sent as `sadd` then; the
+enemy stronghold is known from the start); their hp and progress only while in vision; a known structure destroyed out of
+sight stays as a ghost until its spot is seen again (then `sdel` with `boom: false`). Aliens: known once seen (`alienadd`
+with its current hp); positions only while in vision. **Deferred events**: camp state (`camp`), nest state (`nest`) and loot
+crates (`loot`) about unseen places are held and told when the place is next seen (the latest per camp, nest or crate).
+Welcome: unseen enemies come with `pos: null, alive: false, hid: 1`; only known enemy structures and seen aliens and pets.
+Not filtered yet (small leaks, see open questions): the camp and nest rows in the welcome (state at join), `alienwake`,
+`petdel`, people's `target` answers by id.
+
+**5. The Scout Beacon (the item).** Original name; a small dark spike with a faint lens.
+
+| Number | Value | Note |
+|---|---|---|
+| Price | 35 credits per charge | cheap: vision is basic; no tech needed |
+| Carried | 2 charges | lost on death (planted beacons stay) |
+| Buying | at the stronghold services at once, or ticked in the loadout window (bought at the next spawn) | like the Recall Beacon |
+| Planting | action `item.scout`, 1.2 s channel, broken by a hit of 10+ hp (the charge is kept); a ground point within 3 m (2 m drift allowed) or the soldier's feet | the hotbar shows it while a charge is carried |
+| Placement | dry ground, no solid there, 30 m from the arena edge, 18 m from another beacon of the team | |
+| Hit points | 60 | a few hits; splash (grenades, launcher, strikes) hurts it even unfound |
+| Vision | 90 m around it | |
+| Limits | 2 planted per soldier (a third replaces that soldier's oldest), 8 per team (refused beyond) | |
+| Life | 300 s, then it burns out | 0 = no expiry |
+| Destroying one | 15 credits to the soldier | |
+| Leaving | a leaver's beacons go with them | |
+
+**Low signature.** Planting is quiet (no `act` event to the enemy). The enemy finds a beacon only: any living enemy soldier
+within 14 m; within 32 m with a clear line from the eye (1.6 m) to its top (terrain, structures and outposts hide it); an
+enemy turret within its range with a clear line. Once found it stays known to that team for 4 s after the last sighting.
+Only a team that has found it can aim at it (chain combat, turrets and bots too); splash still hurts it. So placing it behind a
+ridge, in a hollow or behind ruins keeps it alive; trees and shrubs are client-side decoration today, so they do not hide it
+yet (see open questions).
+
+**6. Bots and the AI commander.** Bots perceive through the same filter (`bots.js perceive`: enemy soldiers, decoys,
+aliens and structures must be visible to the bot's team; found enemy beacons within 40 m become targets). B.1 gives bots a
+trivial default: a bot buys one charge at spawn with 250 credits to spare, and plants it on the approach, 110-260 m from its
+stronghold toward the centre, when no team beacon is within 18 m. The AI commander still reads full state (B.3). The sim
+prints a `vision` line.
+
+**7. Settings.** `VISION.enabled` (data, default true); a match setting `settings.vision` (true / false) overrides it; the solo
+gear sandbox has the fog off (`VISION.sandbox`). With the fog off nothing is filtered and the item still works.
+
+**8. Protocol.** `scout { op: 'want', on }` (client → match); `scout { k: 'state', want, n }` (own, on change); `vis { k: 'add',
+b: [row] }`, `vis { k: 'del', id, why, by? }` (why: destroyed, expired, replaced, left, lost = the enemy no longer sees it),
+`vis { k: 'hp', id, hp }`, beacon row `{ id ('v<n>'), team, x, y, z, hp, max, by (planter id), until (match time or null) }`:
+own team always, the enemy only while it has found the beacon; `welcome.sys.vision = { on, r: { soldier, pet, beacon,
+structure: { [type]: m } }, pad, scout: { cost, carry, channel, placeRange, hp, life, perSoldier, perTeam }, beacons: [row],
+state: { want, n } }`. The client draws the fog from its own team's sources (own soldiers from snapshots, own structures,
+beacons, pets) and these radii; an enemy, alien or pet missing from a snapshot is out of vision (hide it, or keep a faded
+last-known marker). No per-tick vision data.
+
+**Open questions for the owner.** (1) Numbers: 80 m soldier vision, 90 m beacon, 35 credits, 2 carried, 5 min life. (2) Should
+trees and shrubs hide a beacon? That needs the tree placement in shared code (today `client/src/trees.js` and `flora.js` are
+client-only, seeded); then "within 2 m of a trunk" could halve the enemy's sight range. (3) Hide enemy tech in the `team`
+message too? (4) Should the commander's own top-down camera reveal anything (a small radius around the camera, or nothing as
+built)? (5) Should a found beacon show on the enemy minimap (as built: yes, while found)? (6) Line of sight for soldier vision
+(a cliff blocks it) is more realistic but costs ray casts every tick; as built it is radius only.
+
+**As built (B.1).** `shared/game/vision-data.js` (all numbers and texts, the `item.scout` record), `vision.js` (pure: radii,
+sources, point test, beacon detection, placement, buying), `systems/vision.js` (`match.vision = { on, visibleTo, canSee, seenId,
+sources, beacons, detected, beaconById, place, plant, plantError, buy, want, n, stats }`), a generic match hook `filterMessage`
+(every broadcast, welcome and snapshot per receiver), the bots' perception filter and default use in `bots.js` and
+`systems/vision.js`, `tests/vision.test.js`. Client (fog drawing, beacon model and placement, loadout entry) is B.2; the AI
+plan (where to plant, hunting beacons, the AI commander under fog) is B.3.
