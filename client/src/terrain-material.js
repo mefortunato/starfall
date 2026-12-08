@@ -4,6 +4,9 @@
 
 import * as THREE from 'three';
 import { GRASSLAND_PALETTE } from '../../shared/terrain.js';
+import { VISION_UI } from './vision-ui-data.js';
+
+const FOG_LOOK = VISION_UI.fog;
 
 /** Blend tunables (data). Slopes are 1 - normal.y: 0 flat, ~0.3 = 45 degrees. */
 export const TERRAIN_LOOK = Object.freeze({
@@ -32,6 +35,9 @@ export function createTerrainMaterial() {
     uRock: { value: toVec3(GRASSLAND_PALETTE.rock).multiplyScalar(L.rockTint) },
     uRockHeight: { value: GRASSLAND_PALETTE.rockHeight },
     uDetail: { value: 1 },
+    // The commander's fog of war (B.2, systems/vision.js): a texture whose alpha is the fog over the whole map square.
+    uFogTex: { value: null }, uFogR: { value: 600 }, uFogA: { value: 0.6 }, uFogOn: { value: 0 },
+    uFogK: { value: FOG_LOOK.terrainDarken }, uFogTint: { value: new THREE.Vector3(...FOG_LOOK.terrainTint) }, uFogDesat: { value: FOG_LOOK.terrainDesat },
   };
   mat.userData.uniforms = uniforms;
   mat.onBeforeCompile = (sh) => {
@@ -46,7 +52,9 @@ export function createTerrainMaterial() {
         varying vec3 vWPos;
         varying vec3 vWNrm;
         uniform vec3 uDirt, uRock;
-        uniform float uRockHeight, uDetail;
+        uniform float uRockHeight, uDetail, uFogR, uFogA, uFogOn, uFogK, uFogDesat;
+        uniform vec3 uFogTint;
+        uniform sampler2D uFogTex;
         float sfHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float sfNoise(vec2 p) {
           vec2 i = floor(p), f = fract(p);
@@ -73,6 +81,11 @@ export function createTerrainMaterial() {
           vec3 col = mix(grass, dirt, dirtK);
           col = mix(col, rock, rockK);
           diffuseColor.rgb = col;
+          if (uFogOn > 0.5) {
+            float fa = clamp(texture2D(uFogTex, wp * (0.5 / uFogR) + 0.5).a / uFogA, 0.0, 1.0);
+            float lum = dot(col, vec3(0.299, 0.587, 0.114));
+            diffuseColor.rgb = mix(col, mix(col, vec3(lum), uFogDesat) * uFogTint * uFogK, fa);
+          }
         }`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         if (uDetail > 0.001) {

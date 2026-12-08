@@ -24,7 +24,7 @@ const h = (tag, cls, text) => {
 };
 
 /** The shipped action records, if shared/game/actions-data.js exists (C.2); read defensively, it may not be there yet. */
-const dataModules = import.meta.glob(['../../shared/game/actions-data.js', '../../shared/game/personal-perks-data.js', '../../shared/game/professions-data.js', '../../shared/game/melee-data.js', '../../shared/game/recall-data.js', '../../shared/game/camps-data.js'], { eager: true });
+const dataModules = import.meta.glob(['../../shared/game/actions-data.js', '../../shared/game/personal-perks-data.js', '../../shared/game/professions-data.js', '../../shared/game/melee-data.js', '../../shared/game/recall-data.js', '../../shared/game/vision-data.js', '../../shared/game/camps-data.js'], { eager: true });
 export function extractRecords(ns) {
   const out = {};
   const take = (v) => {
@@ -197,6 +197,7 @@ export class ActionBar {
     const left = this.readyIn(id);
     if (left > 0.15) return this.deny(slot, `${rec.name} ready in ${left.toFixed(1)} s`);
     if (rec.gcd !== false && this.gcdLeft() > 0.15) return this.deny(slot);
+    if (id === 'item.scout' && g.vision) return g.vision.useScout(); // placement mode: a ghost, planted by a click or this key again (B.2)
     // The aim first, then the fighting target (DESIGN §16.8); the match checks range and line of sight again.
     const msg = { t: 'action', id };
     const target = actionTarget(rec.target, {

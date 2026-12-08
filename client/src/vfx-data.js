@@ -108,4 +108,4 @@ export const ACTION_FX = Object.freeze({
 });
 export const ACTION_DEFAULT = Object.freeze({ kind: 'ring', color: '#ffffff', r: 1.8 });
 /** Actions with their own drawing elsewhere (weapon fire, Lunge's `dash`, pet commands): no cast pulse. */
-export const ACTION_SKIP = /^(weapon\.|melee\.dash|item\.recall|prof\.[a-z]+\.command)/;
+export const ACTION_SKIP = /^(weapon\.|melee\.dash|item\.recall|item\.scout|prof\.[a-z]+\.command)/;

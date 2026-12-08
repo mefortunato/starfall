@@ -118,7 +118,7 @@ export class Hud {
       return b;
     };
     const how = structure ? structureName(structure.type, structure.team) : weapon === 'strike' ? 'orbital strike' : WEAPONS[weapon]?.name || weapon || '';
-    if (killer && killer !== victim) e.append(name(killer), ` [${how}] `, name(victim));
+    if (killer && killer !== victim) e.append(name(killer), how ? ` [${how}] ` : ' ✕ ', name(victim)); // no weapon when the kill was out of sight (die.hid)
     else if (structure) {
       const sb = el('b', null, structureName(structure.type, structure.team));
       sb.style.color = TEAMS[structure.team].color;
@@ -498,6 +498,7 @@ export class Hud {
     ctx.rotate(v.angle);
     ctx.translate(-v.cx, -v.cz);
     ctx.drawImage(this.mapBg, -R, -R, R * 2, R * 2);
+    g.vision?.drawFog(ctx, R); // fog of war over the terrain (systems/vision.js); the sites and markers below stay clear
     ctx.restore();
     const k = N / (v.span * 2);
     for (const w of g.map.wells) {
@@ -527,7 +528,7 @@ export class Hud {
       if (!b.alive || !r) continue;
       const enemy = r.team !== g.team;
       if (enemy) {
-        const seen = allies.some((p) => Math.hypot(p.x - b.pos.x, p.z - b.pos.z) < 70) || ownStructs.some((st) => Math.hypot(st.x - b.pos.x, st.z - b.pos.z) < 55);
+        const seen = g.vision?.on ? !b.hidden : allies.some((p) => Math.hypot(p.x - b.pos.x, p.z - b.pos.z) < 70) || ownStructs.some((st) => Math.hypot(st.x - b.pos.x, st.z - b.pos.z) < 55);
         if (!seen) continue;
       }
       const [x, y] = this.map(b.pos.x, b.pos.z, N);

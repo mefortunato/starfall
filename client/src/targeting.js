@@ -15,6 +15,7 @@ import { COMBAT, WEAPON_COMBAT } from '../../shared/game/combat-data.js';
 import { terrainHit, rayCylinder } from '../../shared/game/ray.js';
 import { CONTROLS, THREAT, FRIENDLY_COLOR, NEUTRAL_COLOR } from './controls-data.js';
 import { TargetSlots, qIntent, classifyClick } from './target-slots.js';
+import { VISION_UI } from './vision-ui-data.js';
 
 // ---------------------------------------------------------------- pure helpers
 
@@ -144,7 +145,7 @@ export class Targeting {
     const g = this.g, out = [];
     for (const [pid, b] of g.bodies) {
       const r = g.roster.get(pid);
-      if (!b.alive || !r || r.role === 'commander') continue;
+      if (!b.alive || b.hidden || !r || r.role === 'commander') continue;
       const friendly = r.team === g.team;
       if (which === 'enemy' ? friendly : which === 'friendly' ? !friendly : false) continue;
       const race = getRace(r.race);
@@ -346,7 +347,7 @@ export class Targeting {
   update(dt) {
     const g = this.g, soldier = g.mode === 'soldier';
     // A manual aim whose target is gone (dead, left, out of sight of the snapshots) is cleared: the aim follows the fight again.
-    if (soldier && this.slots.validate((id) => !!this.posOf(id) && this.describe(id)?.alive !== false) && !this.selfSel) this.send(null);
+    if (soldier && this.slots.validate((id) => (!!this.posOf(id) || g.isHiddenId(id)) && this.describe(id)?.alive !== false) && !this.selfSel) this.send(null);
     const aimId = soldier ? this.aim : null, fightId = soldier ? g.engaged : null;
     const d = aimId ? this.describe(aimId) : null;
     const at = aimId ? this.posOf(aimId) : null;
@@ -408,6 +409,7 @@ export class Targeting {
   updateFrame(d, at, fd, fat) {
     const g = this.g;
     this.fightInfo = fd && fat ? (fd.id === d?.id ? null : this.measure(fd, fat)) : null;
+    if (d && !at && g.isHiddenId(d.id)) { this.frameOutOfSight(d); return; } // fog of war: the aimed enemy left vision
     if (!d || !at) { this.frame.hidden = true; this.info = null; return; }
     this.frame.hidden = false;
     const s = g.soldier;
@@ -445,6 +447,23 @@ export class Targeting {
       this.fFightFill.style.width = `${ff * 100}%`;
       this.fFight.classList.toggle('far', !!this.fightInfo && (!this.fightInfo.los || (range && this.fightInfo.dist > range)));
     }
+  }
+
+  /** The target frame for an aimed enemy that is out of sight: its name, no hp, no range, and "out of sight". */
+  frameOutOfSight(d) {
+    this.frame.hidden = false;
+    this.info = null;
+    this.frame.className = 'tg-frame enemy';
+    this.fName.textContent = d.name;
+    this.fSub.textContent = d.sub;
+    this.fFill.style.width = '0%';
+    this.fHp.textContent = '';
+    this.fDist.textContent = '';
+    this.fState.textContent = VISION_UI.text.outOfSight;
+    this.fState.className = 'tg-state warn';
+    this.fAtk.classList.remove('on');
+    this.fCast.hidden = true;
+    this.fFight.hidden = true;
   }
 
   updatePlates(selected) {

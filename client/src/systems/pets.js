@@ -14,7 +14,7 @@ import { TEAMS } from '../../../shared/game/data.js';
 
 const PET_VIEW = {
   interpDelay: 110,       // ms drawn in the past
-  staleAfter: 1500,       // ms without a row: the pet is out of range, hide it
+  staleAfter: 500,        // ms without a row: the pet is out of range, hide it
   farRange: 200,          // m: not drawn beyond this from the camera (commander: farRangeCommander)
   farRangeCommander: 420,
   blinkJump: 25,          // m: a jump bigger than this between two rows is a teleport, not interpolated

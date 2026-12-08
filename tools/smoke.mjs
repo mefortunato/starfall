@@ -409,6 +409,144 @@ try {
     await page.screenshot({ path: path.join(out, 'recall-arrival.png') });
   });
 
+  // B.2 vision: the fog on the minimap, an enemy outside vision is hidden (body, dot) and one inside is shown, and a planted Scout
+  // Beacon opens the fog around it (placement ghost, hotbar key, channel, beacon in the world).
+  const visionStart = async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.evaluate(() => localStorage.removeItem('starfall.minimap'));
+    await page.goto(`${base}/?solo&fog`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.keyboard.press('Space');
+    await fastForward(page, 20);
+    await page.waitForTimeout(700);
+  };
+  // In-page helpers: a spot outside every vision source, the minimap/terrain brightness ratio, red enemy dots on the minimap.
+  const visionHelpers = () => {
+    const g = window.starfall.game, m = g.net.match, v = g.systems.find((x) => x.id === 'vision'), R = g.map.radius;
+    const me = m.players.get(g.myId);
+    const clear = (x, z, pad = 40) => !v.debug.sources.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + pad);
+    const foes = [...m.players.values()].filter((q) => q.team !== me.team && q.role === 'soldier');
+    const put = (q, x, z) => { q.pos.x = x; q.pos.z = z; q.pos.y = m.terrain.heightAt(x, z) + 0.2; if (q.vel) { q.vel.x = 0; q.vel.z = 0; } };
+    const shade = (x, z) => { // minimap brightness over the terrain image's brightness at a world point (1 = no fog)
+      const mm = document.getElementById('minimap'), N = mm.width, [px, py] = g.hud.map(x, z, N);
+      const a = mm.getContext('2d').getImageData(Math.round(px) - 1, Math.round(py) - 1, 3, 3).data;
+      const bg = g.hud.mapBg, i = Math.round((x + R) / (2 * R) * bg.width), j = Math.round((z + R) / (2 * R) * bg.height);
+      const b = bg.getContext('2d').getImageData(i - 1, j - 1, 3, 3).data;
+      let s1 = 0, s2 = 0;
+      for (let k = 0; k < a.length; k += 4) { s1 += a[k] + a[k + 1] + a[k + 2]; s2 += b[k] + b[k + 1] + b[k + 2]; }
+      return s1 / Math.max(1, s2);
+    };
+    const redDot = (x, z) => { // enemy dot pixels (#ff3040) within a few pixels of the point
+      const mm = document.getElementById('minimap'), N = mm.width, [px, py] = g.hud.map(x, z, N);
+      const d = mm.getContext('2d').getImageData(Math.round(px) - 7, Math.round(py) - 7, 15, 15).data;
+      let n = 0;
+      for (let k = 0; k < d.length; k += 4) if (d[k] > 220 && d[k + 1] < 90 && d[k + 2] < 100) n++;
+      return n;
+    };
+    const spots = () => { // points on the map's flank that nothing of the team sees
+      const b = g.map.bases[me.team], len = Math.hypot(b.x, b.z) || 1, px = -b.z / len, pz = b.x / len, out = [];
+      for (const side of [1, -1]) for (const d of [200, 260, 320, 140, 230]) { const x = px * d * side, z = pz * d * side; if (clear(x, z) && Math.hypot(x, z) < R - 80) out.push([x, z]); }
+      return out;
+    };
+    const spot = () => spots()[0] ?? null;
+    const medianShade = () => { const r = spots().map(([x, z]) => shade(x, z)).sort((a, b) => a - b); return r.length ? r[Math.floor(r.length / 2)] : null; };
+    const fogAlpha = (x, z) => { const c = v.debug.fogCanvas; return c.getContext('2d').getImageData(Math.min(c.width - 1, Math.floor((x + R) / (2 * R) * c.width)), Math.min(c.height - 1, Math.floor((z + R) / (2 * R) * c.height)), 1, 1).data[3]; };
+    return { g, m, v, R, me, foes, put, shade, redDot, spot, spots, medianShade, clear, fogAlpha };
+  };
+  const visionHelperSrc = `(${visionHelpers.toString()})()`;
+  const inPage = (page, fn, arg = null) => page.evaluate(`(() => { const H = ${visionHelperSrc}; return (${fn.toString()})(H, ${JSON.stringify(arg)}); })()`);
+  await scenario(browser, 'vision-fog', async (page) => {
+    await visionStart(page);
+    const a = await inPage(page, (H) => {
+      const { g, v, me, spot } = H;
+      if (!me?.alive) throw new Error('the soldier did not deploy');
+      const p = spot(), b = g.map.bases[g.team];
+      return { on: v.state.on, spot: p, sources: v.state.sources, shadeFog: H.medianShade(), alphaFog: p ? H.fogAlpha(p[0], p[1]) : null, alphaOwn: H.fogAlpha(g.soldier.pos.x, g.soldier.pos.z) };
+    });
+    console.log('    fog:', JSON.stringify(a));
+    if (!a.on || !a.spot || a.sources < 2) throw new Error(`the fog is not on or has no dark spot: ${JSON.stringify(a)}`);
+    if (!(a.shadeFog < 0.85 && a.alphaFog > 120 && a.alphaOwn < 10)) throw new Error(`the minimap should be darker outside vision: ${JSON.stringify(a)}`);
+    await page.screenshot({ path: path.join(out, 'vision-fog-minimap.png') });
+    // An enemy next to me is seen; the same enemy at the dark spot is hidden: not drawn, no dot, no frozen body.
+    await inPage(page, (H) => { const { g, foes, put } = H; const q = foes[0]; q.alive = true; q.hp = q.maxHp; put(q, g.soldier.pos.x + 40, g.soldier.pos.z + 25); });
+    await page.waitForTimeout(900);
+    const near = await inPage(page, (H) => { const { g, foes, redDot } = H, b = g.bodies.get(foes[0].id); return { hidden: b.hidden, visible: b.character.group.visible, dot: redDot(b.pos.x, b.pos.z) }; });
+    console.log('    enemy near:', JSON.stringify(near));
+    if (near.hidden || !near.visible || near.dot < 3) throw new Error(`an enemy in vision should be drawn: ${JSON.stringify(near)}`);
+    await inPage(page, (H) => { const { foes, put, spot } = H; const [x, z] = spot(); put(foes[0], x, z); });
+    await page.waitForTimeout(1200);
+    const far = await inPage(page, (H) => { const { g, v, foes, redDot, spot } = H, b = g.bodies.get(foes[0].id), [x, z] = spot(); return { hidden: b.hidden, visible: b.character.group.visible, dot: redDot(x, z), ghosts: v.state.ghosts, posOf: g.posOf(`p${foes[0].id}`) }; });
+    console.log('    enemy far:', JSON.stringify(far));
+    if (!far.hidden || far.visible || far.dot > 0 || far.posOf) throw new Error(`an enemy outside vision should be hidden: ${JSON.stringify(far)}`);
+    if (far.ghosts < 1) throw new Error('a last-seen ghost should remain on the minimap');
+    // Buy a beacon at the stronghold, go to the dark spot, plant by the hotbar key (the ghost first, then the confirm).
+    await inPage(page, (H) => { const { g, me } = H; me.credits = 900; g.net.send({ t: 'scout', op: 'want', on: true }); });
+    await page.waitForTimeout(900);
+    const buy = await inPage(page, (H) => { const { g, v } = H; return { n: v.state.n, slot: Object.entries(g.actionBar.layout).find(([, id]) => id === 'item.scout')?.[0] ?? null, listed: g.actionBar.server.has('item.scout') }; });
+    console.log('    bought:', JSON.stringify(buy));
+    if (buy.n < 1 || !buy.listed || !buy.slot) throw new Error(`the Scout Beacon was not bought or put on the hotbar: ${JSON.stringify(buy)}`);
+    const spotXZ = await inPage(page, (H) => { const { g, me, foes, spot, put } = H; const [x, z] = spot(); const fb = g.map.bases[1 - g.team]; for (const q of foes) put(q, fb.x, fb.z); put(me, x, z); me.lastHurt = -99; me.hp = me.maxHp; return [x, z]; }); // the enemy goes home: nothing breaks the channel
+    await page.waitForTimeout(600);
+    await page.mouse.move(640, 360);
+    const key = /^\d$/.test(buy.slot) ? `Digit${buy.slot}` : `Key${buy.slot}`;
+    await page.keyboard.press(key);
+    await page.waitForTimeout(400);
+    const ghost = await inPage(page, (H) => ({ placing: H.v.state.placing, hint: document.querySelector('.vz-hint')?.textContent ?? null, shown: !document.querySelector('.vz-hint')?.hidden }));
+    console.log('    ghost:', JSON.stringify(ghost));
+    if (!ghost.placing || !ghost.shown) throw new Error(`the placement ghost did not appear: ${JSON.stringify(ghost)}`);
+    await page.screenshot({ path: path.join(out, 'vision-place-ghost.png') });
+    await page.keyboard.press(key);
+    await page.waitForTimeout(300);
+    await fastForward(page, 3);
+    await page.waitForTimeout(700);
+    const planted = await inPage(page, (H) => ({ own: H.v.state.own, n: H.v.state.n, placing: H.v.state.placing, toasts: [...document.querySelectorAll('#toasts .toast')].map((t) => t.textContent).slice(0, 3), server: H.m.vision?.beacons(H.me.team).length, dist: Math.hypot(H.g.soldier.pos.x - H.me.pos.x, H.g.soldier.pos.z - H.me.pos.z) }));
+    console.log('    planted:', JSON.stringify(planted));
+    if (planted.own !== 1 || planted.n !== buy.n - 1 || planted.placing) throw new Error(`the beacon was not planted: ${JSON.stringify(planted)}`);
+    // Walk home: the beacon keeps the fog open around it, and an enemy standing there is seen.
+    await inPage(page, (H) => { const { g, me, put } = H; const b = g.map.bases[g.team]; put(me, b.x * 0.9, b.z * 0.9); });
+    await inPage(page, (H, at) => { H.put(H.foes[0], at[0] + 35, at[1] + 10); }, spotXZ);
+    await page.waitForTimeout(1500);
+    const open = await inPage(page, (H, at) => ({ alpha: H.fogAlpha(at[0], at[1]), hidden: H.g.bodies.get(H.foes[0].id).hidden, visible: H.g.bodies.get(H.foes[0].id).character.group.visible }), spotXZ);
+    console.log('    beacon opens the fog:', JSON.stringify(open));
+    if (open.alpha > 40) throw new Error(`the fog should be open around the beacon: ${JSON.stringify(open)}`);
+    if (open.hidden || !open.visible) throw new Error(`an enemy near the beacon should be seen: ${JSON.stringify(open)}`);
+    await page.screenshot({ path: path.join(out, 'vision-fog-beacon.png') });
+    await page.locator('#minimap').screenshot({ path: path.join(out, 'vision-minimap-beacon.png') });
+  });
+  // The commander sees the terrain fogged outside the team's vision (a shader uniform) and the same on the minimap; no placing.
+  await scenario(browser, 'vision-commander', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 1, size: 3 });
+    await page.goto(`${base}/?solo&fog`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3500);
+    const s = await page.evaluate(() => {
+      const g = window.starfall.game, v = g.systems.find((x) => x.id === 'vision'), u = g.world.groundMat.userData.uniforms;
+      const mm = document.getElementById('minimap'), ctx = mm.getContext('2d');
+      const lum = () => { g.hud.drawMinimap(); const d = ctx.getImageData(0, 0, mm.width, mm.height).data; let t = 0; for (let k = 0; k < d.length; k += 4) t += d[k] + d[k + 1] + d[k + 2]; return t; };
+      const fogged = lum(); v.debug.noFog = true; const clear = lum(); v.debug.noFog = false;
+      return { mode: g.mode, on: v.state.on, fogOn: u.uFogOn.value, sources: v.state.sources, minimap: fogged / clear };
+    });
+    console.log('    commander fog:', JSON.stringify(s));
+    if (s.mode !== 'commander' || !s.on || s.fogOn !== 1 || s.sources < 1 || !(s.minimap < 0.9)) throw new Error(`the commander's view should be fogged: ${JSON.stringify(s)}`);
+    await page.screenshot({ path: path.join(out, 'vision-commander.png') });
+  });
+  // The same on a phone-sized touch viewport: the fog shows on the small map.
+  await scenario(browser, 'vision-phone', async (page) => {
+    await visionStart(page);
+    const r = await inPage(page, (H) => {
+      const mm = document.getElementById('minimap'), ctx = mm.getContext('2d');
+      const lum = () => { H.g.hud.drawMinimap(); const d = ctx.getImageData(0, 0, mm.width, mm.height).data; let s = 0; for (let k = 0; k < d.length; k += 4) s += d[k] + d[k + 1] + d[k + 2]; return s; };
+      const fogged = lum(); H.v.debug.noFog = true; const clear = lum(); H.v.debug.noFog = false;
+      return { on: H.v.state.on, shade: fogged / clear, w: mm.getBoundingClientRect().width, hint: !!document.querySelector('.vz-hint') };
+    });
+    console.log('    phone:', JSON.stringify(r));
+    if (!r.on || !(r.shade < 0.85) || !r.hint) throw new Error(`the fog should show on the phone map: ${JSON.stringify(r)}`);
+    await page.screenshot({ path: path.join(out, 'vision-phone.png') });
+  }, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
   // Melee and ranged (N.2a): an Arc Blade swing (arc effect, view model, third-person swing) and the settle readout of a ranged weapon.
   await scenario(browser, 'solo-melee', async (page) => {
     await page.goto(base);
