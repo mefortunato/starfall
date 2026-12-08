@@ -91,6 +91,9 @@ test('setTarget validates: unknown id, dead, yourself, out of select range, cloa
   e.pos.x = p.pos.x + COMBAT.selectRange + 5;
   assert.equal(m.combat.setTarget(p, id(e)), 'range');
   e.pos.x = p.pos.x + COMBAT.selectRange - 5;
+  assert.equal(m.combat.setTarget(p, id(e)), 'invalid', 'in select range but unseen by the team: refused like a missing target (B.3)');
+  const fx = friend.pos.x, fz = friend.pos.z;
+  friend.pos.x = e.pos.x - 10; friend.pos.z = e.pos.z; // a teammate near it: now the team sees it
   assert.equal(m.combat.setTarget(p, id(e)), null);
 
   // Null clears; so does the message.
@@ -99,6 +102,7 @@ test('setTarget validates: unknown id, dead, yourself, out of select range, cloa
   assert.deepEqual(got.at(-1), { t: 'target', id: null, ok: true });
   m.message(p.client, { t: 'target', id: id(e) });
   assert.equal(m.combat.targetOf(p), id(e), 'the target message goes through the same validation');
+  friend.pos.x = fx; friend.pos.z = fz;
 });
 
 test('structures, walls, decoys and aliens are targets with their own ids', () => {

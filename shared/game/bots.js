@@ -34,7 +34,8 @@ import { cmdGoal } from './bot-comms.js'; // N.10b: an accepted team command ste
 import { SPRINT_SPEED, JOG_SPEED } from '../constants.js';
 import { getRace } from '../races.js';
 import { NAV } from './nav-data.js';
-import { SCOUT } from './vision-data.js';
+import { AI_VISION } from './ai-vision-data.js';
+import { intelOf } from './ai-vision.js';
 
 export const BOT_NAMES = [
   'Vex', 'Rook', 'Sable', 'Juno', 'Kade', 'Orrin', 'Talon', 'Mira', 'Brask', 'Ilya', 'Corvin', 'Nyx',
@@ -100,7 +101,7 @@ export function raidOn(m, team) {
   const found = [];
   let near = 0, sx = 0, sz = 0, mx = 0, mz = 0, marching = 0;
   for (const a of list) {
-    if (!a.alive || !isRaider(a)) continue;
+    if (!a.alive || !isRaider(a) || (m.vision && !m.vision.canSee(team, a))) continue; // B.3: only raiders the team sees
     const ai = a.ai;
     const attacking = ai?.ts?.team === team || ai?.tp?.team === team;
     const here = nearOwn(a.pos.x, a.pos.z);
@@ -300,10 +301,13 @@ export class Bot {
 
   enemyNear(x, z, r) {
     for (const q of this.m.players.values()) {
-      if (q.alive && q.team !== this.p.team && Math.hypot(q.pos.x - x, q.pos.z - z) < r) return true;
+      if (q.alive && q.team !== this.p.team && Math.hypot(q.pos.x - x, q.pos.z - z) < r && this.sees(q)) return true;
     }
     return false;
   }
+
+  /** Does the bot's team see obj (B.3: every enemy read goes through the fog)? */
+  sees(o) { return !this.m.vision || this.m.vision.canSee(this.p.team, o); }
 
   /** Picks up the crate item it came for once close enough; drops the worst pack item when full. */
   tryPickup() {
@@ -343,7 +347,7 @@ export class Bot {
     for (const s of this.m.structures.values()) {
       if (s.team === p.team || (filter && !filter(s))) continue;
       const d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z) - STRUCTURES[s.type].radius;
-      if (d < bd) { bd = d; best = s; }
+      if (d < bd && this.sees(s)) { bd = d; best = s; }
     }
     return best;
   }
@@ -395,6 +399,7 @@ export class Bot {
   /** Following an attack or move order (not hunting, guarding or holding)? */
   onTheWay() {
     const order = this.m.teams[this.p.team].order;
+    if (this.m.aiVision?.errand(this)) return true; // B.3: walking to plant a beacon or scouting: aliens merely near can wait
     return !this.hunt && !this.camp && !this.guard && this.role !== 'defend' && !!order && order.kind !== 'defend';
   }
 
@@ -411,6 +416,8 @@ export class Bot {
     const order = team.order;
     const cg = cmdGoal(this); // N.10b: a command it accepted comes first
     if (cg) return cg;
+    const vg = m.aiVision?.goal(this); // B.3: a scouting trip, a beacon to plant or an enemy beacon to hunt
+    if (vg) return vg;
     if (this.guard) return { kind: 'point', x: this.guard.x, z: this.guard.z, guard: true };
     const camp = this.camp && !(order?.kind === 'defend' && this.baseHit()) ? campGoal(this) : null;
     if (camp) return camp;
@@ -432,12 +439,12 @@ export class Bot {
     const enemy = m.teams[1 - p.team].stronghold;
     if (this.goalBias < 0.4) {
       let best = null, bd = Infinity;
-      for (const s of m.structures.values()) {
-        if (s.team === p.team || (s.type !== 'extractor' && s.type !== 'beacon')) continue;
+      for (const s of intelOf(m, p.team).structures()) { // B.3: what the team has seen, not the full state
+        if (s.type !== 'extractor' && s.type !== 'beacon') continue;
         const d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z);
         if (d < bd) { bd = d; best = s; }
       }
-      if (best) return { kind: 'structure', id: best.id, x: best.x, z: best.z };
+      if (best) return m.structures.has(best.id) && this.sees(m.structures.get(best.id)) ? { kind: 'structure', id: best.id, x: best.x, z: best.z } : { kind: 'point', x: best.x, z: best.z };
     }
     if (enemy && m.structures.has(enemy.id)) return { kind: 'structure', id: enemy.id, x: enemy.x, z: enemy.z };
     return null;
@@ -625,7 +632,7 @@ export class Bot {
           const st = this.steer(g.x, g.z);
           if (st) { wx = st.x; wz = st.z; }
           this.sprint = dist > 25;
-        } else if (dist < (g.trip ? 3 : 9) && g.kind === 'point') { // a trip home walks right up to the services
+        } else if (dist < (g.trip || g.beacon ? 2 : 9) && g.kind === 'point') { // a trip home walks right up to the services (B.3: and a beacon spot)
           // Arrived: hold around the spot.
           this.strafeT -= dt;
           if (this.strafeT <= 0) { this.strafeT = 1.5 + m.rnd() * 3; this.idleDir = m.rnd() * Math.PI * 2; this.idleMove = m.rnd() < 0.5; }
@@ -941,10 +948,11 @@ export class Bot {
       if (this.blocker?.id === s.id) sc += TW.blocking;
       cands.push([sc, `s${s.id}`, 'structure']);
     }
-    // Enemy Scout Beacons the team has found (B.1 default: worth a few shots when close; B.3 hunts them).
+    // Enemy Scout Beacons the team has found: targets like a structure, preferred when nothing threatens the bot (B.3).
+    const BH3 = AI_VISION.bot.hunt;
     for (const b of m.vision?.detected(p.team) ?? []) {
       const d = flatDist(b.pos, p.pos);
-      if (d < Math.min(view, SCOUT.bot.hunt)) cands.push([w('structure') - d * TW.dist, b.id, 'entity']);
+      if (d < Math.max(view, BH3.range)) cands.push([w('structure') - d * TW.dist + (this.threats ? 0 : BH3.bonus), b.id, 'entity']);
     }
     m.focus?.prefer(this, cands, view); // N.10d: the team's focus marks (obedience roll; the auto-focus pair)
     for (const cd of cands) {
@@ -1070,10 +1078,10 @@ export class Bot {
   enemiesNear(x, z, r) {
     const m = this.m, p = this.p, out = [];
     for (const q of m.players.values()) {
-      if (q.alive && q.team !== p.team && q.role === 'soldier' && Math.hypot(q.pos.x - x, q.pos.z - z) < r) out.push({ id: `p${q.id}`, obj: q, pos: q.pos });
+      if (q.alive && q.team !== p.team && q.role === 'soldier' && Math.hypot(q.pos.x - x, q.pos.z - z) < r && this.sees(q)) out.push({ id: `p${q.id}`, obj: q, pos: q.pos });
     }
     for (const a of m.aliens?.list?.() ?? []) {
-      if (a.alive && a.targetable !== false && !a.dormant && Math.hypot(a.pos.x - x, a.pos.z - z) < r) out.push({ id: a.id, obj: a, pos: a.pos });
+      if (a.alive && a.targetable !== false && !a.dormant && Math.hypot(a.pos.x - x, a.pos.z - z) < r && this.sees(a)) out.push({ id: a.id, obj: a, pos: a.pos });
     }
     return out;
   }
@@ -1131,7 +1139,7 @@ export class Bot {
         return medic || n >= BX.tauntCount ? {} : null;
       }
       case 'gear.shockwave':
-        return [...m.players.values()].some((q) => q.alive && q.team !== p.team && flatDist(q.pos, p.pos) < BX.shockwave) ? {} : null;
+        return [...m.players.values()].some((q) => q.alive && q.team !== p.team && flatDist(q.pos, p.pos) < BX.shockwave && this.sees(q)) ? {} : null;
       case 'program.cloak': return S.fleeing || (S.pushing && !struct) ? {} : null;
       case 'program.blink': {
         if (S.fleeing) {
@@ -1186,7 +1194,7 @@ export class Bot {
       case 'carbine.suppress': {
         let best = null, bar = BX.suppressAr - 1e-6;
         for (const q of m.players.values()) {
-          if (!q.alive || q.team === p.team || q.role !== 'soldier' || A.hasStatus(q, 'suppressed')) continue;
+          if (!q.alive || q.team === p.team || q.role !== 'soldier' || A.hasStatus(q, 'suppressed') || !this.sees(q)) continue;
           const ar = WEAPON_COMBAT[q.arsenal?.cur]?.ar ?? 0;
           if (ar <= bar || flatDist(q.pos, p.pos) > range || !inRange(`p${q.id}`, range)) continue;
           bar = ar; best = `p${q.id}`;

@@ -142,7 +142,7 @@ function attackPoint(m, team, id, idk) {
   const s = idk === 'player' || idk === 'entity' ? null : m.structures.get(id);
   if (s && s.team !== team && s.hp > 0) return { kind: 'structure', id: s.id, x: s.x, z: s.z };
   const q = idk === 'structure' ? null : idk === 'entity' ? m.entities.get(id) : idk === 'player' ? m.players.get(id) : m.players.get(id) ?? m.entities.get(id);
-  if (q && q.alive !== false && q.pos) return { kind: 'point', x: q.pos.x, z: q.pos.z };
+  if (q && q.alive !== false && q.pos && (!m.vision || m.vision.canSee(team, q))) return { kind: 'point', x: q.pos.x, z: q.pos.z }; // B.3: not an unseen enemy
   return null;
 }
 

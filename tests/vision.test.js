@@ -390,7 +390,7 @@ test('leaving takes the leaver\'s beacons and state with it', () => {
   assert.ok(!got[1].some((g) => g.t === 'vis' && g.id === b.id), 'the enemy never knew of it');
 });
 
-test('bots: buy with spare credits, plant one on the approach, and see through the fog', () => {
+test('bots: buy with spare credits, plant one on the approach (B.3 plays it: ai-vision), and see through the fog', () => {
   const m = new Match({ seed: 7, soldiers: 1 });
   run(m, MATCH.firstSpawnTime + 1);
   const bot = [...m.players.values()].find((q) => q.bot && q.team === 0 && q.alive);
@@ -398,20 +398,11 @@ test('bots: buy with spare credits, plant one on the approach, and see through t
   bot.credits = SCOUT.bot.reserve + SCOUT.cost * 3;
   m.vision.buy(bot, 1);
   const home = m.teams[0].stronghold, L = Math.hypot(home.x, home.z);
-  let placed = false;
-  for (let d = SCOUT.bot.min + 5; d < SCOUT.bot.max && !placed; d += 9) {
-    const x = home.x - home.x / L * d, z = home.z - home.z / L * d;
-    if (m.vision.plantError(bot, x, z)) continue;
-    bot.pos.x = x; bot.pos.z = z; bot.pos.y = m.terrain.heightAt(x, z);
-    bot.lastHurt = -99;
-    for (let i = 0; i < 2 * 20 && !placed; i++) {
-      bot.pos.x = x; bot.pos.z = z; bot.pos.y = m.terrain.heightAt(x, z); // hold it still for the test
-      m.tick(0.05);
-      placed = m.vision.beacons(0).length > 0;
-    }
-  }
-  assert.ok(placed, 'a bot planted a beacon');
-  assert.equal(m.vision.stats.bot.planted, 1);
+  const d = (SCOUT.bot.min + SCOUT.bot.max) / 2, x = home.x - home.x / L * d, z = home.z - home.z / L * d;
+  bot.pos.x = x; bot.pos.z = z; bot.pos.y = m.terrain.heightAt(x, z) + 0.2;
+  for (let i = 0; i < 60 * 20 && !m.vision.beacons(0).length; i++) m.tick(0.05);
+  assert.ok(m.vision.beacons(0).length > 0, 'a bot planted a beacon');
+  assert.ok(m.vision.stats.bot.planted >= 1);
   // Perception: an enemy the team cannot see is never a bot's pick.
   const enemy = [...m.players.values()].find((q) => q.team === 1 && q.alive);
   if (enemy && !m.vision.canSee(0, enemy)) {

@@ -18,6 +18,12 @@
 // budget (bot-gear.js) and held by `seat`, a pseudo-player that only the inventory system
 // knows about (match.inventory.modulesOf(ai.seat)). Costs and hp come from the match
 // (structureCost, powerCost, s.maxHp), so modules change what it can afford.
+//
+// Under the fog (B.3, DESIGN §17.13) it plans only from what its team sees and remembers (ai-vision.js intelOf: enemy
+// structures as last seen, soldiers seen lately, never the full state): wave targets and strikes go at remembered
+// positions (strikes only on fresh information), raiders count only when seen, and a wave target not seen for a while
+// gets a scout sent ahead (`ai.scoutTrip` = { id, x, z, sid, since }: that bot walks to a point short of the target,
+// systems/ai-vision.js goal()). Its flank scouts (`ai.flankScouts`) carry Scout Beacons to the flanks (systems/ai-vision.js).
 
 import { STRUCTURES, POWERS, TEAMS } from './data.js';
 import { canPlace } from './rules.js';
@@ -28,6 +34,8 @@ import { commanderReserve } from './bot-locker.js';
 import { BOT_LOCKER } from './locker-data.js';
 import { FOCUS } from './focus-data.js';
 import { commanderCamps, campBusy, endParty as endCampParty, partyOf as campParty } from './bot-camps.js';
+import { intelOf } from './ai-vision.js';
+import { AI_VISION } from './ai-vision-data.js';
 
 const CAPS = { sentry: 6, cannon: 3, pylon: 3, wall: 16, beacon: 3, armory: 1, nanolab: 1, siege: 1 };
 const OPENING = [
@@ -55,6 +63,8 @@ export class CommanderAI {
     this.raid = null;      // the raid marching on or in the base ({ x, z, aliens, near, ids })
     this.defence = null;   // the soldiers sent at it ({ x, z, members: Set(player ids) })
     this.markAt = -1e9;    // when it last marked an enemy (focus.js, FOCUS.ai)
+    this.scoutTrip = null; // B.3: the bot sent to look at the wave target ({ id, x, z, sid, since })
+    this.scoutAt = -1e9;   // when the last scouting trip ended
     this.stats = { parties: {}, raids: 0, marks: 0 }; // for tools/sim.mjs
   }
 
@@ -252,7 +262,8 @@ export class CommanderAI {
     const base = this.base;
     if (!base) return;
     // Base under real attack: everyone home until it's over.
-    const raiders = [...m.players.values()].filter((p) => p.alive && p.team !== team && Math.hypot(p.pos.x - base.x, p.pos.z - base.z) < 75);
+    const intel = intelOf(m, team);
+    const raiders = [...m.players.values()].filter((p) => p.alive && p.team !== team && Math.hypot(p.pos.x - base.x, p.pos.z - base.z) < 75 && intel.sees(p));
     const hurt = base.hp < base.maxHp * 0.85 && m.time - base.lastHit < 8;
     if (raiders.length >= 3 || (raiders.length && hurt)) {
       this.order({ kind: 'defend', x: base.x, z: base.z });
@@ -289,14 +300,16 @@ export class CommanderAI {
       if (w) this.order({ kind: 'defend', x: w.x, z: w.z });
       return;
     }
-    // Attacks go in waves: gather at a rally point short of the target, then push together.
-    let target = this.target && m.structures.get(this.target);
+    // Attacks go in waves: gather at a rally point short of the target, then push together. The target is a remembered
+    // enemy structure (B.3): it stays one until the team sees its spot empty.
+    let target = this.target !== null ? intel.structure(this.target) : null;
     if (!target) {
       this.wave = null;
-      target = this.pickTarget();
+      target = this.pickTarget(intel);
       if (!target) return;
       this.target = target.id;
     }
+    this.scoutThink(intel, target);
     if (!this.wave) {
       const ang = Math.atan2(base.x - target.x, base.z - target.z);
       const rally = { x: target.x + Math.sin(ang) * 95, z: target.z + Math.cos(ang) * 95 };
@@ -317,7 +330,7 @@ export class CommanderAI {
     this.order({ kind: 'attack', x: target.x, z: target.z, sid: target.id });
     this.markThink(target);
     // Soften the target from orbit as the wave goes in.
-    if (m.time - w.since > 4) this.tryStrike(target);
+    if (m.time - w.since > 4) this.tryStrike(target, intel);
     if (m.time - w.since > 90) { this.wave = null; this.target = null; } // regroup and rethink
   }
 
@@ -339,11 +352,11 @@ export class CommanderAI {
       if (d <= range && !marks.some((k) => k.id === id)) cands.push([F.weight[kind] - d * F.dist, id]);
     };
     if (goal) {
-      add(`s${goal.id}`, 'goal', goal.x, goal.z, Infinity);
-      for (const s of m.structures.values()) if (s.team !== this.team && s.hp > 0 && STRUCTURES[s.type].turret) add(`s${s.id}`, 'turret', s.x, s.z, F.front);
+      if (m.structures.has(goal.id)) add(`s${goal.id}`, 'goal', goal.x, goal.z, Infinity); // a remembered goal (B.3); not a ghost
+      for (const s of m.structures.values()) if (s.team !== this.team && s.hp > 0 && STRUCTURES[s.type].turret && intelOf(m, this.team).sees(s)) add(`s${s.id}`, 'turret', s.x, s.z, F.front);
     }
     for (const p of m.players.values()) {
-      if (p.team !== this.team && p.alive && p.role === 'soldier') add(`p${p.id}`, goal ? 'soldier' : 'raider', p.pos.x, p.pos.z, goal ? F.front : F.base);
+      if (p.team !== this.team && p.alive && p.role === 'soldier' && intelOf(m, this.team).sees(p)) add(`p${p.id}`, goal ? 'soldier' : 'raider', p.pos.x, p.pos.z, goal ? F.front : F.base);
     }
     cands.sort((a, b) => b[0] - a[0]);
     for (const [, id] of cands) {
@@ -354,7 +367,30 @@ export class CommanderAI {
   // ---------------------------------------------------------------- raids and hunting parties (P2.8)
 
   /** Is soldier id away on a hunt or a raid defence? */
-  busy(id) { return !!this.party?.members.has(id) || !!this.defence?.members.has(id) || campBusy(this.m, this.team, id); }
+  busy(id) { return !!this.party?.members.has(id) || !!this.defence?.members.has(id) || campBusy(this.m, this.team, id) || this.scoutTrip?.id === id; }
+
+  // ---------------------------------------------------------------- scouting (B.3)
+
+  /** Ends a scouting trip that saw its target (or failed), or sends one when the wave target has not been seen for long. */
+  scoutThink(intel, target) {
+    const m = this.m, C = AI_VISION.commander, st = m.aiVision?.stats.scouting;
+    const trip = this.scoutTrip;
+    if (trip) {
+      const e = intel.structure(trip.sid), q = m.players.get(trip.id);
+      if (!e || e.at > trip.since) { if (st) st.seen++; this.scoutTrip = null; this.scoutAt = m.time; }
+      else if (!q?.alive || q.team !== this.team || m.time - trip.since > trip.time) { if (st) st.failed++; this.scoutTrip = null; this.scoutAt = m.time; }
+      return;
+    }
+    if (!m.vision?.on || m.time - this.scoutAt < C.scoutCooldown || m.time - target.at < C.scoutAge) return;
+    const scout = [...m.players.values()]
+      .filter((p) => p.team === this.team && p.bot && p.alive && p.role === 'soldier' && !p.bot.cmd && !this.busy(p.id))
+      .sort((a, b) => Math.hypot(a.pos.x - target.x, a.pos.z - target.z) - Math.hypot(b.pos.x - target.x, b.pos.z - target.z) || a.id - b.id)[0];
+    if (!scout) return;
+    const b = this.base, l = Math.hypot(b.x - target.x, b.z - target.z) || 1;
+    const x = target.x + (b.x - target.x) / l * C.scoutStand, z = target.z + (b.z - target.z) / l * C.scoutStand;
+    this.scoutTrip = { id: scout.id, x, z, sid: target.id, since: m.time, time: C.scoutTime + Math.hypot(x - scout.pos.x, z - scout.pos.z) / C.scoutPace };
+    if (st) st.trips++;
+  }
 
   /** Sends the soldiers nearest the raid (one per BOT_HUNT.raidPer raiders) to meet it; keeps the ones already sent. */
   sendDefence(raid) {
@@ -419,31 +455,36 @@ export class CommanderAI {
     return null;
   }
 
-  pickTarget() {
-    const m = this.m, team = this.team, base = this.base;
-    const enemyBase = m.teams[1 - team].stronghold;
-    const enemy = [...m.structures.values()].filter((s) => s.team !== team && s.type !== 'wall');
+  /** The next wave target among the enemy structures the team remembers (B.3): an outpost, else the stronghold. */
+  pickTarget(intel = intelOf(this.m, this.team)) {
+    const m = this.m, team = this.team, base = this.base, C = AI_VISION.commander;
+    const enemyBase = m.teams[1 - team].stronghold ?? m.map.bases[1 - team];
+    const enemy = intel.structures().filter((s) => s.type !== 'wall');
     const outposts = enemy.filter((s) => ['extractor', 'beacon', 'sentry', 'cannon'].includes(s.type)
-      && Math.hypot(s.x - enemyBase.x, s.z - enemyBase.z) > 70);
+      && Math.hypot(s.x - enemyBase.x, s.z - enemyBase.z) > 70 && intel.conf(s) >= C.targetConf);
     const pool = outposts.length && !m.lateGame && m.rnd() < (m.time < 600 ? 0.7 : 0.35) ? outposts : enemy.filter((s) => s.type === 'stronghold');
     let pick = null, best = Infinity;
     for (const s of pool) {
       const d = Math.hypot(s.x - base.x, s.z - base.z);
       if (d < best) { best = d; pick = s; }
     }
+    const st = m.aiVision?.stats.memory;
+    if (pick && st) { st.picks++; if (pick.at < m.time) st.hits++; } // a hit: a target from memory, not in sight now
     return pick;
   }
 
-  /** Orbital strike on the enemy turrets around a target (or the target itself). */
-  tryStrike(target) {
-    const m = this.m, t = m.teams[this.team];
+  /** Orbital strike on the remembered enemy turrets around a target (or the target itself); only on fresh information (B.3). */
+  tryStrike(target, intel = intelOf(this.m, this.team)) {
+    const m = this.m, t = m.teams[this.team], fresh = AI_VISION.commander.strikeConf;
     if ((t.cooldowns.strike || 0) > m.time || t.flux < m.powerCost(this.team, 'strike') + 100) return;
+    if (!(m.lateGame && target.type === 'stronghold') && intel.conf(target) < fresh) return; // no strike into the blue
     let best = target, bestScore = 0;
     // Late in the match, strikes go into the stronghold itself instead of clearing turrets first.
-    if (!(m.lateGame && target.type === 'stronghold')) for (const s of m.structures.values()) {
-      if (s.team === this.team || !STRUCTURES[s.type].turret || Math.hypot(s.x - target.x, s.z - target.z) > 50) continue;
+    const known = intel.structures().filter((s) => intel.conf(s) >= fresh);
+    if (!(m.lateGame && target.type === 'stronghold')) for (const s of known) {
+      if (!STRUCTURES[s.type].turret || Math.hypot(s.x - target.x, s.z - target.z) > 50) continue;
       let score = 0;
-      for (const o of m.structures.values()) if (o.team === s.team && Math.hypot(o.x - s.x, o.z - s.z) < 12) score += STRUCTURES[o.type].turret ? 2 : 1;
+      for (const o of known) if (Math.hypot(o.x - s.x, o.z - s.z) < 12) score += STRUCTURES[o.type].turret ? 2 : 1;
       if (score > bestScore) { bestScore = score; best = s; }
     }
     m.usePower(this.team, 'strike', best.x, best.z);

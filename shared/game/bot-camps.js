@@ -21,6 +21,13 @@ import { WEAPON_COMBAT } from './combat-data.js';
 import { WEAPONS } from './data.js';
 import { startReload } from './arsenal.js';
 import { bestCrateItem, BOT_LOOT } from './bot-gear.js';
+import { intelOf } from './ai-vision.js';
+import { AI_VISION } from './ai-vision-data.js';
+
+/** What `team` believes of a camp (B.3): the truth while it is in vision, else what it last saw (ai-vision.js). */
+const seenCamp = (m, team, c) => (m.vision ? intelOf(m, team).camp(c) : { state: c.state, boss: !!c.boss, mobs: c.mobs.length });
+/** Is the enemy at a camp? Under the fog: an enemy soldier seen near it lately; else the enemy party's camp. */
+const contested = (m, team, c) => (m.vision ? intelOf(m, team).soldiers().some((e) => flat(e, c) < AI_VISION.bot.campContest) : partyOf(m, 1 - team)?.camp === c.id);
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const hpShare = (o) => (o && o.maxHp > 0 ? o.hp / o.maxHp : 1);
@@ -99,13 +106,14 @@ export function fitFor(m, p, camp) {
 
 /** The camp a team's party should hunt from `from` (a position), or null. */
 export function pickCamp(m, team, from) {
-  const P = BC.pick, other = partyOf(m, 1 - team);
+  const P = BC.pick;
   let best = null, bs = -Infinity;
   for (const c of m.camps?.list() ?? []) {
-    if (c.state !== 'alive' || !c.boss || other?.camp === c.id) continue;
+    const v = seenCamp(m, team, c);
+    if (v.state !== 'alive' || !v.boss || contested(m, team, c)) continue;
     const d = flat(c, from);
     if (d > P.maxDist) continue;
-    const s = (c.side === team ? P.ownHalf : 0) - d * P.dist - c.mobs.length * P.perMob;
+    const s = (c.side === team ? P.ownHalf : 0) - d * P.dist - v.mobs * P.perMob;
     if (s > bs) { bs = s; best = c; }
   }
   return best;
@@ -154,11 +162,12 @@ export function updateParty(m, team) {
     if (q?.bot?.camp === P) { q.bot.camp = null; q.bot.campPlan = null; }
   }
   if (!camp) { endParty(m, team, 'gone'); return null; }
-  if (!P.cleared && (camp.state === 'cleared' || (!camp.boss && !camp.mobs.length))) {
+  const v = seenCamp(m, team, camp);
+  if (!P.cleared && (v.state === 'cleared' || (!v.boss && !v.mobs))) {
     P.cleared = true; P.lootUntil = m.time + BC.loot.time;
     botStats(m).campsCleared++;
   }
-  const few = P.members.size < (P.minSize ?? BC.party.size[0]) && !P.cleared && camp.mobs.length > 0;
+  const few = P.members.size < (P.minSize ?? BC.party.size[0]) && !P.cleared && v.mobs > 0;
   const why = P.cleared && m.time > P.lootUntil ? 'done' : !P.members.size || few ? 'members' : !P.cleared && m.time - P.since > BC.party.maxTime ? 'time' : null;
   if (why) { endParty(m, team, why); return null; }
   return P;
@@ -181,15 +190,16 @@ export function commanderCamps(ai) {
   const size = Math.min(hi, bots.length - BC.party.keepBack);
   if (size < lo) return;
   // The camp with the best score for the fit soldiers nearest it (the party's mean distance stands for `dist`).
-  const K = BC.pick, other = partyOf(m, 1 - team);
+  const K = BC.pick;
   let best = null;
   for (const camp of m.camps.list()) {
-    if (camp.state !== 'alive' || !camp.boss || other?.camp === camp.id || flat(camp, ai.base) > K.maxDist) continue;
+    const v = seenCamp(m, team, camp);
+    if (v.state !== 'alive' || !v.boss || contested(m, team, camp) || flat(camp, ai.base) > K.maxDist) continue;
     const near = bots.filter((p) => fitFor(m, p, camp) && flat(p.pos, camp) < BC.memberRange)
       .map((p) => ({ id: p.id, d: flat(p.pos, camp) })).sort((a, b) => a.d - b.d || a.id - b.id).slice(0, size);
     if (near.length < lo) continue;
     const mean = near.reduce((t, e) => t + e.d, 0) / near.length;
-    const score = (camp.side === team ? K.ownHalf : 0) - mean * K.dist - camp.mobs.length * K.perMob;
+    const score = (camp.side === team ? K.ownHalf : 0) - mean * K.dist - v.mobs * K.perMob;
     if (!best || score > best.score) best = { camp, score, ids: near.map((e) => e.id) };
   }
   if (!best) return;
