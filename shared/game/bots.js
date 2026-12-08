@@ -1139,7 +1139,7 @@ export class Bot {
         return medic || n >= BX.tauntCount ? {} : null;
       }
       case 'gear.shockwave':
-        return [...m.players.values()].some((q) => q.alive && q.team !== p.team && flatDist(q.pos, p.pos) < BX.shockwave) ? {} : null;
+        return [...m.players.values()].some((q) => q.alive && q.team !== p.team && flatDist(q.pos, p.pos) < BX.shockwave && this.sees(q)) ? {} : null;
       case 'program.cloak': return S.fleeing || (S.pushing && !struct) ? {} : null;
       case 'program.blink': {
         if (S.fleeing) {
