@@ -2,7 +2,7 @@
 // the chosen model, rendered with its own small renderer until the player makes planetfall.
 
 import * as THREE from 'three';
-import { RACES, RACE_IDS, STATS, STAT_MAX, getRace } from '../../shared/races.js';
+import { RACES, RACE_IDS, getRace } from '../../shared/races.js';
 import { Character } from './character.js';
 import { PREVIEW, newPreview, setMode, stepPreview } from './racepicker-data.js';
 
@@ -67,15 +67,23 @@ export function createRacePicker(container, canvas, initial) {
     blurb.className = 'race-blurb';
     blurb.textContent = r.blurb;
     details.append(blurb);
-    for (const s of STATS) {
+    // The numbers that really differ between races, each as a bar against the best of the four.
+    const best = (f) => Math.max(...RACE_IDS.map((id) => f(RACES[id])));
+    const rows = [
+      ['Health', (x) => x.hp, (v) => `${v}`],
+      ['Run speed', (x) => x.speed, (v) => `${Math.round(v * 100)}%`],
+      ['Jump', (x) => x.jump, (v) => `${Math.round(v * 100)}%`],
+      ['Regeneration', (x) => x.regen, (v) => (v ? `${v}/s` : 'none')],
+    ];
+    for (const [name, get, fmt] of rows) {
       const row = document.createElement('div');
       row.className = 'stat';
       const label = document.createElement('span');
-      label.textContent = s.label;
+      label.textContent = name;
       const bar = document.createElement('i');
-      bar.style.setProperty('--v', r.stats[s.id] / STAT_MAX);
+      bar.style.setProperty('--v', best(get) ? get(r) / best(get) : 0);
       const val = document.createElement('em');
-      val.textContent = r.stats[s.id];
+      val.textContent = fmt(get(r));
       row.append(label, bar, val);
       details.append(row);
     }
@@ -84,6 +92,12 @@ export function createRacePicker(container, canvas, initial) {
     const pct = (v) => `${v >= 1 ? '+' : ''}${Math.round((v - 1) * 100)}%`;
     mods.textContent = `Run speed ${pct(r.speed)} · Jump ${pct(r.jump)}${r.gravity < 1 ? ' · Slow fall' : ''}`;
     details.append(mods);
+    if (r.perk) {
+      const perk = document.createElement('p');
+      perk.className = 'race-mods';
+      perk.textContent = r.perk;
+      details.append(perk);
+    }
   }
 
   // ---------------------------------------------------------------- Turntable preview

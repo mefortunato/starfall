@@ -47,8 +47,8 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
 .race-blurb { margin: 0 0 6px; font-size: 12px; line-height: 1.5; color: #d8f6ffcc; min-height: 4.5em; }
 .stat { display: grid; grid-template-columns: 80px 1fr 20px; align-items: center; gap: 8px; font-size: 12px; margin: 3px 0; }
 .stat i { height: 6px; background: #ffffff14; position: relative; }
-.stat i::after { content: ''; position: absolute; inset: 0; width: calc(var(--v) * 100%); background: linear-gradient(90deg, #38f2ff, #ff4fd8); transition: width 0.25s; }
-.stat em { font-style: normal; text-align: right; color: #38f2ff; }
+.stat i::after { content: ''; position: absolute; inset: 0; width: calc(var(--v) * 100%); background: linear-gradient(90deg, #7ac74f, #c9a227); transition: width 0.25s; }
+.stat em { font-style: normal; text-align: right; color: #9ad66a; }
 .race-mods { margin: 8px 0 0; font-size: 11px; color: #ffb9e9; }
 #login-form { justify-content: center; flex-wrap: wrap; }
 @media (max-width: 720px) {

@@ -3,7 +3,7 @@
 //
 // Mouse: left click places / selects, right click orders (enemy structure: attack it; own
 // structure: defend it; ground: move there) or cancels placement. Keys: W/S (up/down arrows) pan forward and back,
-// A/D (left/right arrows) turn the camera like the soldier, Q/E strafe, wheel zooms, R rotates the ghost, 1-9 build, Z/X powers, C clears the order,
+// A/D (left/right arrows) turn the camera like the soldier, Z/C strafe (like the soldier), wheel zooms, R rotates the ghost, 1-9 build, Q/X powers, E clears the order,
 // Space jumps to the stronghold, Delete demolishes the selected structure. Alt+Q (remappable `markFocus`, or the Mark
 // button in the command bar) marks the enemy under the cursor (soldier, creature, structure) or the one last clicked as the
 // team's focus; Alt+L (`locker`) opens the Team Locker.
@@ -68,9 +68,9 @@ export class Commander {
     if (code.startsWith('Digit') && BUILD_MENU[i]) return this.startPlacing(BUILD_MENU[i]);
     switch (code) {
       case 'KeyR': if (this.placing) this.placing.rot += STRUCTURES[this.placing.type].wall ? Math.PI / 8 : Math.PI / 4; break;
-      case 'KeyZ': this.startPower('strike'); break;
+      case 'KeyQ': this.startPower('strike'); break;
       case 'KeyX': this.startPower('surge'); break;
-      case 'KeyC': this.g.net.send({ t: 'order', kind: 'clear' }); break;
+      case 'KeyE': this.g.net.send({ t: 'order', kind: 'clear' }); break;
       case 'Space': { const b = this.g.map.bases[this.g.team]; this.target.set(b.x, b.z); break; }
       case 'Delete': case 'Backspace': this.demolish(); break;
       case 'Escape': this.cancel(); this.selected = null; break;
@@ -204,10 +204,9 @@ export class Commander {
       let mx = 0, mz = 0;
       if (keys.has('KeyW') || keys.has('ArrowUp')) { mx += fx; mz += fz; }
       if (keys.has('KeyS') || keys.has('ArrowDown')) { mx -= fx; mz -= fz; }
-      // Q/E strafe (A/D and the left/right arrows turn the camera, like the soldier's).
-      if (keys.has('KeyE')) { mx += rx; mz += rz; }
-      const alt = keys.has('AltLeft') || keys.has('AltRight'); // Alt+Q is the mark key, not a strafe
-      if (keys.has('KeyQ') && !alt) { mx -= rx; mz -= rz; }
+      // Z/C strafe, like the soldier (A/D and the left/right arrows turn the camera).
+      if (keys.has('KeyC')) { mx += rx; mz += rz; }
+      if (keys.has('KeyZ')) { mx -= rx; mz -= rz; }
       // Edge scrolling.
       if (this.mouseIn && this.screen && document.hasFocus()) {
         const [sx, sy] = this.screen, e = 8;
