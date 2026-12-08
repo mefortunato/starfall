@@ -22,6 +22,7 @@ export const CAMPS = {
     outpostMin: 32,                // from an outpost's centre (open ground): its compound is 18 m across
     campMin: 95,                   // between camps
     pairMin: 120,                  // between the two halves of a pair
+    fieldMin: 62,                  // from a Control Field (P3.1): its clearing reaches 43 m, a ring 10 m
     edgeMargin: 80,                // from the arena edge
     maxSlope: 5,                   // height spread over the camp's ground (ring radius + 2)
     minAboveSea: 1.5,

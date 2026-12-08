@@ -133,3 +133,20 @@ export const BOT_RACE = {
     dronewright: { core: ['lumen'], niche: ['kestrel', 'graven'] },
   },
 };
+
+/**
+ * Bots and Control Fields (P3.2, DESIGN §8.2; logic: shared/game/bot-fields.js, hooked into Bot.goal). Shortly before and
+ * during a capture window a share of a team's idle bots walks to the field and holds its zone, each on its own spot so they
+ * spread out instead of clumping. Which bots answer is a seeded roll per (bot, window) times the role's weight. The AI
+ * commander's planning around windows is P3.6.
+ */
+export const FIELD_AI = {
+  joinBefore: 90,         // s: bots start walking this long before an announced window opens
+  maxDist: 340,           // m: only bots this near a field answer its window
+  share: { attack: 0.65, defend: 0.45 }, // of the team's bots, for a window of a field the enemy holds (or nobody) / the team's own
+  roleWeight: { tank: 1.25, damage: 1, support: 0.9, healer: 0.9, pet: 0.8 }, // times the share (tanks hold the zone, pets lag)
+  minSend: 2,             // a team sends at least this many if it has them
+  slotRadius: [2.5, 11],  // m from the tower: a bot's holding spot (by its id, spread over the zone)
+  hpMin: 0.3,             // below this hp share a bot does not walk to a zone (it heals first)
+  stayBack: 4,            // m kept inside the zone edge: a bot holds this far inside the ring, not on the line
+};

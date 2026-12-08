@@ -424,6 +424,8 @@ export class Bot {
     if (camp) return camp;
     const hunting = this.hunt && !(order?.kind === 'defend' && this.baseHit());
     if (hunting) return { kind: 'point', x: this.hunt.x, z: this.hunt.z, hunt: true };
+    const fg = m.fields?.botGoal(this); // P3.2: an announced or open Control Field window it answers
+    if (fg) return fg;
     if (this.role === 'defend' || (order && order.kind === 'defend')) {
       const hurt = [...m.structures.values()].filter((s) => s.team === p.team && m.time - s.lastHit < 10);
       const near = hurt.sort((a, b) => b.lastHit - a.lastHit)[0];
@@ -633,7 +635,7 @@ export class Bot {
           const st = this.steer(g.x, g.z);
           if (st) { wx = st.x; wz = st.z; }
           this.sprint = dist > 25;
-        } else if (dist < (g.trip || g.beacon ? 2 : 9) && g.kind === 'point') { // a trip home walks right up to the services (B.3: and a beacon spot)
+        } else if (dist < (g.trip || g.beacon || g.field !== undefined ? 2 : 9) && g.kind === 'point') { // a trip home walks right up to the services (B.3: and a beacon spot)
           // Arrived: hold around the spot.
           this.strafeT -= dt;
           if (this.strafeT <= 0) { this.strafeT = 1.5 + m.rnd() * 3; this.idleDir = m.rnd() * Math.PI * 2; this.idleMove = m.rnd() < 0.5; }

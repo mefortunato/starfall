@@ -6,6 +6,7 @@ import { mulberry32, Terrain } from '../terrain.js';
 import { MATCH, TEAMS } from './data.js';
 import { generateNests, nestFlats } from './nests.js';
 import { generateOutposts, outpostFlats } from './outposts.js';
+import { generateFields, fieldFlats } from './fields-map.js';
 
 // Wells for team 0 in the map's own frame: u runs from team 0's base (u < 0) to team 1's
 // (u > 0), v across. Team 1 gets the same wells mirrored through the centre.
@@ -17,8 +18,11 @@ const WELL_LAYOUT = [
   [0, 185],      // contested, on the edge of the middle
 ];
 
-/** opts.outposts = false: a map without abandoned outposts (tests that need open flat ground; see match settings). */
-export function generateMap(seed, { outposts = true } = {}) {
+/**
+ * opts.outposts = false: a map without abandoned outposts (tests that need open flat ground; see match settings).
+ * opts.fields: 3 | 5 forces the number of Control Fields, true (default) lets the seed pick, false = a map without fields.
+ */
+export function generateMap(seed, { outposts = true, fields = true } = {}) {
   const rnd = mulberry32(seed ^ 0x5eed);
   const angle = rnd() * Math.PI * 2;
   const cu = Math.cos(angle), su = Math.sin(angle);
@@ -53,6 +57,9 @@ export function generateMap(seed, { outposts = true } = {}) {
   // Abandoned outposts: drawn after the nests so wells and nests keep their positions; each adds a clearing.
   map.outposts = outposts ? generateOutposts(map, rnd) : [];
   map.flats = [...map.flats, ...outpostFlats(map.outposts)];
+  // Control Fields (P3.1): drawn from a stream of their own, last, clear of everything above (and of the camps).
+  map.fields = fields ? generateFields(map, { count: fields === true ? null : fields }) : [];
+  map.flats = [...map.flats, ...fieldFlats(map.fields)];
   return map;
 }
 

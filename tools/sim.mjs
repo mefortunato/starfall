@@ -11,7 +11,7 @@
 //
 //   node tools/sim.mjs [--seed 7] [--minutes 35] [--soldiers 5] [--skill 0.5] [--quiet] [--expect-end]
 //                      [--profile]   (per-phase p95/max and the slowest ticks' phase breakdown)
-//                      [--budget N] [--sandbox]   (match settings: gear budget, sandbox mode)
+//                      [--budget N] [--sandbox] [--fields 0|3|5]   (match settings: gear budget, sandbox mode, Control Fields off / forced size)
 
 import { Match } from '../shared/game/match.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
@@ -28,6 +28,7 @@ const flag = (name) => args.includes(`--${name}`);
 const seed = opt('seed', 7), minutes = opt('minutes', 35), soldiers = opt('soldiers', 5), skill = opt('skill', 0.5);
 const quiet = flag('quiet'), profile = flag('profile');
 const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox') };
+if (args.includes('--fields')) settings.fields = opt('fields', 1) === 0 ? false : opt('fields', 1) === 3 || opt('fields', 1) === 5 ? opt('fields', 1) : true; // P3.1: --fields 0 = no Control Fields, 3 or 5 = that many
 
 // Alien instrumentation: a probe system that watches alien kills (nests cleared, raiders, the Tyrant).
 const alien = { kills: [0, 0], raiders: [0, 0], nests: [{}, {}], tyrant: null, nestAlive: new Map() };
@@ -310,6 +311,17 @@ const aiVisionLine = () => {
 };
 console.log(aiVisionLine());
 console.log(commsLine());
+const fieldsLine = () => {
+  const s = m.fields?.stats;
+  if (!s || !s.fields) return '  fields: none';
+  const fl = m.fields.list();
+  const own = [0, 1].map((t) => m.fields.owned(t));
+  const bz = s.botZoneSeconds.map((v) => Math.round(v)), pz = s.zoneSeconds.map((v) => Math.round(v));
+  return `  fields (P3.1/P3.2): ${s.fields} fields (${fl.map((f) => `${f.name.split(' ')[0]} ${f.type}`).join(', ')}) | windows opened ${s.windows} (opening ${s.opening}, extended ${s.extended}, bars lost ${s.lostBars}), announced ${s.announced} | `
+    + `flips ${s.flips[0]} / ${s.flips[1]} (first at ${s.firstFlipAt === null ? 'never' : `${(s.firstFlipAt / 60).toFixed(1)} min`}, flipped again in the same window ${s.reflips}), held at the end ${own[0]} / ${own[1]} (neutral ${s.fields - own[0] - own[1]}) | `
+    + `zone seconds ${pz[0]} / ${pz[1]} (bots ${bz[0]} / ${bz[1]}), contested ${Math.round(s.contestedSeconds)} s | bots sent ${(s.botSent ?? [0, 0]).join(' / ')} | capture credits ${s.credits} (bots ${s.bySeat.bot}, people ${s.bySeat.person} paid)`;
+};
+console.log(fieldsLine());
 const mins = m.time / 60;
 console.log(`  pace: ${mins.toFixed(1)} min, soldier kills ${outpostFights.total} (${(outpostFights.total / mins).toFixed(1)}/min), kills by team ${m.teams.map((t) => t.kills).join(' / ')}`);
 tickMs.sort((a, b) => a - b);
@@ -338,4 +350,5 @@ if (flag('expect-end') && !(m.combat.stats.engages > 0 && m.combat.stats.chains 
 if (flag('expect-end') && m.recall && m.recall.stats.bot.completed === 0) { console.error('no bot ever recalled (N.9 Recall Beacon not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.redeploy && m.redeploy.stats.bot.completed === 0) { console.error('no bot ever redeployed (R.1 not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.vision?.on && m.vision.stats.bot.planted === 0) { console.error('no bot ever planted a Scout Beacon (B.1 vision not exercised)'); process.exit(1); }
+if (flag('expect-end') && m.fields?.stats.fields && m.fields.stats.flips[0] + m.fields.stats.flips[1] === 0) { console.error('no Control Field ever changed hands (P3.2 not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.stamina && m.stamina.stats.botSprints === 0) { console.error('no bot ever sprinted (N.7 stamina not exercised)'); process.exit(1); }
