@@ -43,6 +43,8 @@ export const COMMANDS = [
   { id: 'attack', label: 'Combat: engage the aim (or the closest enemy), switch to the aim, or leave', group: 'Combat', def: pair('KeyQ') },
   { id: 'chain', label: 'Chain combat on / off', group: 'Combat', def: pair('KeyU') },
   { id: 'interact', label: 'Interact (pick up, open, use)', group: 'Combat', def: pair('KeyE') },
+  // R.1: redeploy to another spawn point from next to the stronghold or a Field Relay (plain E also does it at a relay).
+  { id: 'redeploy', label: 'Redeploy to another spawn point (at the stronghold or a Field Relay)', group: 'Combat', def: pair('Alt+KeyE') },
   { id: 'cycleLoot', label: 'Next item in a crate', group: 'Combat', def: pair('KeyX') },
   { id: 'gear', label: 'Gear window', group: 'Windows', def: pair('KeyI') },
   { id: 'actionBook', label: 'Action book', group: 'Windows', def: pair('KeyN') },
