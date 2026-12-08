@@ -744,22 +744,44 @@ try {
     const rects = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => e.offsetParent !== null || getComputedStyle(e).position === 'fixed').map((e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }), sel);
     const hit = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
     // 1. hold the menu key: the list opens, clear of the minimap, the combat buttons and the tip card
+    const t0 = Date.now();
     await page.keyboard.down('Backquote');
-    await page.waitForTimeout(300);
+    const early = await rects('.cu-menu:not([hidden])');
+    if (early.length && Date.now() - t0 < 200) throw new Error(`the command menu flashed open on a quick press (${Date.now() - t0} ms)`); // slower than that is a real long press
+    await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(out, `commands-menu-${label}.png`) });
     const [menu] = await rects('.cu-menu:not([hidden])');
     if (!menu) throw new Error('the command menu did not open on the key');
     for (const sel of ['#mm-wrap', '.ab-toggle', '.ob-card', '#vitals']) for (const r of await rects(sel)) if (r.r - r.l > 4 && hit(menu, r)) throw new Error(`the command menu overlaps ${sel} at ${label}: ${JSON.stringify({ menu, r })}`);
     if (menu.l < 0 || menu.r > (phone ? 390 : 1280) + 1 || menu.t < 0 || menu.b > (phone ? 844 : 720) + 1) throw new Error(`the menu does not fit the ${label} screen: ${JSON.stringify(menu)}`);
-    await page.keyboard.press('Digit3'); // rally at the crosshair
+    await page.keyboard.press('Digit3'); // long press: rally at where I stand
     await page.keyboard.up('Backquote');
     await page.waitForTimeout(700);
+    const here = await page.evaluate(() => { const g = window.starfall.game, a = g.commsUi.state().active, p = g.soldier.pos; return { a, d: a ? Math.hypot(a.x - p.x, a.z - p.z) : null }; });
+    if (here.a?.k !== 'rally' || here.d > 2) throw new Error(`the long-press rally is not at the soldier's position: ${JSON.stringify(here)}`);
     const st = await page.evaluate(() => { const g = window.starfall.game; return { s: g.commsUi.state(), log: document.getElementById('chat-log').innerText, marker: !document.querySelector('.cu-marker:not(.direct)').hidden, open: !document.querySelector('.cu-menu').hidden }; });
     if (st.s.active?.k !== 'rally' || st.s.active.role !== 'player') throw new Error(`the rally did not become the team command: ${JSON.stringify(st.s.active)}`);
     if (st.open) throw new Error('the menu stayed open after the key was released');
     if (!/You: Rally/.test(st.log)) throw new Error(`no log line for the command: ${st.log}`);
     if (!st.marker) throw new Error('no world marker for the active command (the point may be off screen)');
     await page.screenshot({ path: path.join(out, `commands-marker-${label}.png`) });
+    // 1b. a tap rallies at my own position (not in combat), and attacks the fighting target when engaged
+    await fastForward(page, 8);
+    await page.evaluate(() => { const g = window.starfall.game; g.attackOn = false; g.engaged = null; });
+    await page.keyboard.press('Backquote'); // down and up at once: a tap
+    await page.waitForTimeout(700);
+    const tapR = await page.evaluate(() => { const g = window.starfall.game, a = g.commsUi.state().active, p = g.soldier.pos; return { a, d: a ? Math.hypot(a.x - p.x, a.z - p.z) : null, menu: !document.querySelector('.cu-menu').hidden }; });
+    if (tapR.a?.k !== 'rally' || tapR.d > 2 || tapR.menu) throw new Error(`a tap did not rally at the soldier: ${JSON.stringify(tapR)}`);
+    await fastForward(page, 8);
+    const foe = await page.evaluate(() => { const m = window.starfall.game.net.match; const e = [...m.players.values()].find((p) => p.team !== window.starfall.game.team && p.alive); return e ? `p${e.id}` : null; });
+    if (foe) {
+      await page.evaluate((id) => { const g = window.starfall.game; g.attackOn = true; g.engaged = id; }, foe);
+      await page.keyboard.press('Backquote');
+      await page.waitForTimeout(700);
+      const tapA = await page.evaluate(() => window.starfall.game.commsUi.state().active);
+      if (tapA?.k !== 'attack' || `p${tapA.id}` !== foe) throw new Error(`a tap in combat did not attack the fighting target ${foe}: ${JSON.stringify(tapA)}`);
+      await page.evaluate(() => { const g = window.starfall.game; g.attackOn = false; g.engaged = null; });
+    }
     // 2. a typed phrase becomes a command (after the 6 s lock); the chat line is not sent as text
     await fastForward(page, 8);
     await page.keyboard.press('Enter');

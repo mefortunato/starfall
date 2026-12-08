@@ -2,8 +2,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePhrase, cmdPayload, typedId, markerState, recTarget, chatVisible, nextFilter, loadFilter, saveFilter, cmdLine, permText } from '../client/src/command-ui.js';
-import { MENU, MENU_KEY, MARKER } from '../client/src/command-ui-data.js';
+import { classifyPress, tapIntent, ownGround, menuSnapshotAt, parsePhrase, cmdPayload, typedId, markerState, recTarget, chatVisible, nextFilter, loadFilter, saveFilter, cmdLine, permText } from '../client/src/command-ui.js';
+import { MENU, MENU_KEY, MARKER, PRESS } from '../client/src/command-ui-data.js';
 import { COMMANDS } from '../shared/game/comms-data.js';
 import { COMMANDS as KEYS } from '../client/src/keybinds.js';
 
@@ -116,4 +116,37 @@ test('permission chip text', () => {
   assert.equal(permText('field'), 'Commands: field commanders');
   assert.equal(permText('commander'), 'Commands: commander only');
   assert.equal(permText('???'), 'Commands: everyone');
+});
+
+test('K.1 command key: a press shorter than the threshold is a tap, longer opens the menu', () => {
+  assert.ok(PRESS.tapSeconds > 0.1 && PRESS.tapSeconds < 0.5);
+  assert.equal(classifyPress(0), 'tap');
+  assert.equal(classifyPress(PRESS.tapSeconds - 0.01), 'tap');
+  assert.equal(classifyPress(PRESS.tapSeconds), 'hold');
+  assert.equal(classifyPress(2), 'hold');
+});
+
+test('K.1 tap: in combat attack the fighting target, otherwise rally at my own position', () => {
+  const pos = { x: 10.26, y: 3, z: -4.04 };
+  assert.deepEqual(tapIntent({ attackOn: true, engaged: 'a5', pos }).msg, { t: 'cmd', k: 'attack', id: 'a5' });
+  assert.deepEqual(tapIntent({ attackOn: true, engaged: 'p3', pos }).msg, { t: 'cmd', k: 'attack', id: 'p3' });
+  assert.deepEqual(tapIntent({ attackOn: false, engaged: null, pos }).msg, { t: 'cmd', k: 'rally', x: 10.3, z: -4 });
+  // a remembered target without the combat toggle on is not "in combat"
+  assert.equal(tapIntent({ attackOn: false, engaged: 'a5', pos }).msg.k, 'rally');
+  // combat on but no usable target id: rally here
+  assert.equal(tapIntent({ attackOn: true, engaged: null, pos }).msg.k, 'rally');
+  assert.ok(tapIntent({ attackOn: false, pos: null }).error);
+});
+
+test('K.1 long press: point commands use the soldier position, target commands keep the aim', () => {
+  const pos = { x: 5, z: 7 };
+  assert.deepEqual(ownGround(pos), [5, 7]);
+  assert.equal(ownGround({ x: NaN, z: 1 }), null);
+  const snap = menuSnapshotAt({ ground: [99, 99], aim: { id: 's12', hostile: true } }, pos);
+  assert.deepEqual(snap.ground, [5, 7]);
+  assert.deepEqual(cmdPayload('rally', snap).msg, { t: 'cmd', k: 'rally', x: 5, z: 7 });
+  assert.deepEqual(cmdPayload('clearcamp', snap).msg, { t: 'cmd', k: 'clearcamp', x: 5, z: 7 });
+  assert.deepEqual(cmdPayload('attack', snap).msg, { t: 'cmd', k: 'attack', id: 's12' });
+  assert.deepEqual(cmdPayload('attack', menuSnapshotAt({ ground: [99, 99], aim: null }, pos)).msg, { t: 'cmd', k: 'attack', x: 5, z: 7 });
+  assert.deepEqual(menuSnapshotAt({ ground: [1, 2], aim: null }, null).ground, [1, 2]); // no position: keep the crosshair point
 });

@@ -1,4 +1,5 @@
-// Client half of team commands (shared/game/systems/comms.js, N.10c, DESIGN §17.10): the hold-to-open quick command menu,
+// Client half of team commands (shared/game/systems/comms.js, N.10c, DESIGN §17.10): the command key (K.1: tap = attack the
+// fighting target or rally here; hold = the quick command menu, point commands at my own position),
 // typed /phrases, a minimap ping, the world marker and minimap marker of the active command, the toast and log line when a
 // command arrives, the "Commands: everyone" chip, the commander's field-commander panel, the field commander badge and the
 // chat filter. The pure logic is in command-ui.js, numbers in command-ui-data.js.
@@ -10,8 +11,8 @@
 
 import './comms.css';
 import * as THREE from 'three';
-import { MENU, MARKER, CHAT_FILTER_LABEL, PERMS, PERM_LABEL } from '../command-ui-data.js';
-import { parsePhrase, cmdPayload, markerState, recTarget, chatVisible, nextFilter, loadFilter, saveFilter, cmdLine, permText } from '../command-ui.js';
+import { MENU, MARKER, PRESS, CHAT_FILTER_LABEL, PERMS, PERM_LABEL } from '../command-ui-data.js';
+import { parsePhrase, cmdPayload, classifyPress, menuSnapshotAt, tapIntent, markerState, recTarget, chatVisible, nextFilter, loadFilter, saveFilter, cmdLine, permText } from '../command-ui.js';
 import { COMMANDS } from '../../../shared/game/comms-data.js';
 import { TEAMS } from '../../../shared/game/data.js';
 
@@ -30,6 +31,8 @@ export default function comms(game) {
   let direct = null;     // a command given to me alone
   let filter = loadFilter(localStorage);
   let menuOpen = false, hovered = -1, snap = null;
+  let pressAt = null, pinged = false, lastTap = -1e9; // K.1: the command key's press time (performance.now seconds)
+  const clock = () => performance.now() / 1000;
   const hud = document.getElementById('hud');
   const chat = document.getElementById('chat');
   const log = document.getElementById('chat-log');
@@ -49,7 +52,7 @@ export default function comms(game) {
     b.onclick = () => { choose(m.k); close(); };
     menu.append(b);
   });
-  menu.append(el('small', 'cu-foot', 'Digit or click · release to close'));
+  menu.append(el('small', 'cu-foot', 'Digit or click · acts at your position · release to close'));
   hud.append(menu);
 
   const bar = el('div', 'cu-bar');
@@ -142,18 +145,34 @@ export default function comms(game) {
   }
 
   function canMenu() { return game.mode === 'soldier' && game.soldier.alive && !game.chatting; }
+  /** The command key went down: a tap or a hold is decided when it comes up (or the threshold passes: frame() opens the menu). */
   function open() {
-    if (menuOpen || !canMenu()) return false;
-    menuOpen = true; hovered = -1;
-    snap = aimSnapshot();
-    paintMenu();
-    menu.hidden = false;
+    if (pressAt !== null || menuOpen || !canMenu()) return false;
+    pressAt = clock(); pinged = false;
     return true;
   }
+  function openMenu() {
+    menuOpen = true; hovered = -1;
+    snap = menuSnapshotAt(aimSnapshot(), game.soldier.pos); // point commands use where I stand, targets keep the aim
+    paintMenu();
+    menu.hidden = false;
+  }
   function close() { menuOpen = false; menu.hidden = true; hovered = -1; }
-  /** The menu key was let go: pick the highlighted entry, if any. */
+  /** Quick press: attack the fighting target in combat, else rally at my own position. */
+  function tap() {
+    const t = clock();
+    if (t - lastTap < PRESS.tapCooldown || !canMenu()) return;
+    const r = tapIntent({ attackOn: game.attackOn, engaged: game.engaged, pos: game.soldier.pos });
+    if (r.error) { game.hud.toast(r.error, 'err', 2200); return; }
+    lastTap = t;
+    game.net.send(r.msg);
+  }
+  /** The menu key was let go: a quick press is a tap; after a long press pick the highlighted entry, if any. */
   function release() {
-    if (!menuOpen) return;
+    if (pressAt === null) return;
+    const held = clock() - pressAt;
+    pressAt = null;
+    if (!menuOpen) { if (!pinged && classifyPress(held) === 'tap') tap(); return; }
     const k = hovered >= 0 ? MENU[hovered].k : null;
     close();
     if (k) choose(k);
@@ -186,6 +205,7 @@ export default function comms(game) {
   /** A minimap click (hud.onMinimap): with the menu key held, left = rally there, right = attack there. True when handled. */
   function onMinimap(e, world) {
     if (!game.controls?.down_('commandMenu') || game.mode !== 'soldier') return false;
+    pinged = true; // the ping is this press's command: its release is not also a tap
     choose(e.button === 2 ? 'attack' : 'rally', { ground: world, aim: null });
     return true;
   }
@@ -311,8 +331,9 @@ export default function comms(game) {
       if (active && !markerState(active, now())) active = null;
       place(marker, active, '');
       place(dmarker, direct, 'for you:');
+      if (pressAt !== null && !menuOpen && !pinged && classifyPress(clock() - pressAt) === 'hold') { if (canMenu()) openMenu(); else pressAt = null; }
       if (!menuOpen && !menu.hidden) menu.hidden = true;
-      if (menuOpen && !canMenu()) close();
+      if (menuOpen && !canMenu()) { close(); pressAt = null; }
       const showChip = game.mode !== 'over';
       if (bar.hidden === showChip) bar.hidden = !showChip;
       if (chip.disabled !== !iAmCommander()) paintChip();

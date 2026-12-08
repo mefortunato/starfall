@@ -25,6 +25,11 @@ export const PHRASES = {
 /** The key that opens the menu (every letter already has a use). Rebindable as the `commandMenu` command in the key screen. */
 export const MENU_KEY = 'Backquote';
 
+/** K.1: the command key has two behaviours. Released within `tapSeconds` it is a tap (attack the fighting target in combat,
+ * else rally at my own position); held longer it opens the menu, whose point commands use my own position. `tapCooldown`:
+ * minimum seconds between taps (the server rate limits too). */
+export const PRESS = { tapSeconds: 0.25, tapCooldown: 0.8 };
+
 export const MARKER = {
   fadeSeconds: 8,          // the marker fades out over the last seconds of the command
   minAlpha: 0.15,
