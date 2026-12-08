@@ -39,5 +39,6 @@ import comms from './comms.js';
 import focusMarks from './focus-marks.js';
 import vision from './vision.js';
 import redeploy from './redeploy.js';
+import fields from './fields.js';
 
-export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks, outposts, chainCombat, services, locker, professions, pets, melee, camps, stamina, recall, audio, comms, focusMarks, vision, redeploy];
+export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks, outposts, chainCombat, services, locker, professions, pets, melee, camps, stamina, recall, audio, comms, focusMarks, vision, redeploy, fields];

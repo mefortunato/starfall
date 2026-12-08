@@ -91,7 +91,7 @@ export const BOT_RECALL = {
   range: 120,
   margin: 0.1,
   // Recall Beacon (N.9, bot-roles.js thinkRecall): a luxury a bot buys at spawn only with `reserve` credits to spare after its loadout.
-  buy: { reserve: 450 },  // B.3: 600 → 450 (bots earn less under the fog; the N.9 sim check needs a few recalls)
+  buy: { reserve: 400 },  // B.3: 600 → 450, P3.2: → 400 (bots answering field windows walk farther and fight more; the N.9 sim check needs a few recalls)
   // It uses the beacon instead of the long walk home: farther than `far` m from the stronghold and out of combat, when called
   // home to defend (see recalled above), or hurt below `hp` of its health with no enemy within `safe` m. A bot that may use it
   // in combat (the exception pair) also does when below `panicHp` with threats around. `retry` s between attempts.
@@ -143,10 +143,10 @@ export const BOT_RACE = {
 export const FIELD_AI = {
   joinBefore: 90,         // s: bots start walking this long before an announced window opens
   maxDist: 340,           // m: only bots this near a field answer its window
-  share: { attack: 0.65, defend: 0.45 }, // of the team's bots, for a window of a field the enemy holds (or nobody) / the team's own
+  share: { attack: 0.4, defend: 0.25 }, // of the team's bots, for a window of a field the enemy holds (or nobody) / the team's own
   roleWeight: { tank: 1.25, damage: 1, support: 0.9, healer: 0.9, pet: 0.8 }, // times the share (tanks hold the zone, pets lag)
   minSend: 2,             // a team sends at least this many if it has them
   slotRadius: [2.5, 11],  // m from the tower: a bot's holding spot (by its id, spread over the zone)
-  hpMin: 0.3,             // below this hp share a bot does not walk to a zone (it heals first)
+  hpMin: 0.5,             // below this hp share a bot does not walk to a zone (it heals first)
   stayBack: 4,            // m kept inside the zone edge: a bot holds this far inside the ring, not on the line
 };
