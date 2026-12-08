@@ -6,7 +6,7 @@ import { RACES, RACE_IDS, getRace } from '../../shared/races.js';
 import { Character } from './character.js';
 import { PREVIEW, newPreview, setMode, stepPreview } from './racepicker-data.js';
 
-const PREVIEW_COLOR = '#38f2ff';
+const PREVIEW_COLOR = '#ffcf5a'; // Aurex gold trim, so the preview matches the grassland look
 
 export function createRacePicker(container, canvas, initial) {
   let race = getRace(initial).id;
@@ -106,16 +106,16 @@ export function createRacePicker(container, canvas, initial) {
   renderer.setSize(canvas.width, canvas.height, false);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight('#c9b6ff', '#8a4a30', 2.2));
+  scene.add(new THREE.HemisphereLight('#cfe6ff', '#7a6a3a', 2.2));
   const key = new THREE.DirectionalLight('#ffd2a8', 3);
   key.position.set(2, 4, 5);
-  const rim = new THREE.DirectionalLight('#38f2ff', 2);
+  const rim = new THREE.DirectionalLight('#ffe9b8', 2);
   rim.position.set(-3, 2, -4);
   scene.add(key, rim);
   // A treadmill belt: the runner stays put and the stripes scroll under it, so the run reads as motion.
   const belt = new THREE.Mesh(
     new THREE.BoxGeometry(PREVIEW.beltWidth, 0.12, PREVIEW.beltLength),
-    new THREE.MeshStandardMaterial({ color: '#1d1438', emissive: '#38f2ff', emissiveIntensity: 0.08, flatShading: true }),
+    new THREE.MeshStandardMaterial({ color: '#5a6a36', emissive: '#8fc257', emissiveIntensity: 0.06, flatShading: true }),
   );
   belt.position.y = -0.06;
   scene.add(belt);
@@ -123,7 +123,7 @@ export function createRacePicker(container, canvas, initial) {
   const stripeGeo = new THREE.BoxGeometry(PREVIEW.beltWidth * 0.92, 0.012, 0.06);
   const stripes = [];
   for (let i = 0; i < stripeCount; i++) {
-    const m = new THREE.Mesh(stripeGeo, new THREE.MeshBasicMaterial({ color: '#38f2ff', transparent: true, opacity: 0.4, depthWrite: false }));
+    const m = new THREE.Mesh(stripeGeo, new THREE.MeshBasicMaterial({ color: '#e8dca4', transparent: true, opacity: 0.4, depthWrite: false }));
     scene.add(m);
     stripes.push(m);
   }
