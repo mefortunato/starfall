@@ -134,7 +134,7 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
 #hp-fill { display: block; height: 100%; transition: width 0.2s; }
 #hp-text { font-size: 20px; font-weight: bold; min-width: 40px; }
 #help { position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%); font-size: 10px; opacity: 0.55; white-space: nowrap; }
-#chat { position: absolute; left: 16px; bottom: 30px; width: min(420px, 60vw); }
+#chat { position: absolute; left: 16px; bottom: 156px; width: min(420px, calc(50vw - 110px)); }
 #chat-log { font-size: 12px; line-height: 1.5; max-height: 26vh; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
 #chat-log div { padding: 1px 8px; background: #0d082077; margin-top: 2px; transition: opacity 1s; overflow-wrap: anywhere; }
 #chat-log div.faded { opacity: 0; }
