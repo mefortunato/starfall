@@ -44,7 +44,7 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >    screen (menu, onboarding, loadout entry, `client/index.html` and its CSS) should be restyled to match (grass greens, earth tones,
 >    the V.2c palette); check the phone layout and the smoke `menu*`/`onboarding*` screenshots.
 > 6. **N.6** (proposal in DESIGN 17.7) and **Phase 3** need the owner's go-ahead; do not start them unattended.
-> 9. **Redeploy at any spawn point (owner request 2026-12-08, next after B.3):** `Match.spawnPoints(team)` and `p.spawnAt` already let a dead soldier pick a complete
+> 9. ~~**Redeploy at any spawn point**~~ **R.1 done (branch `wp/R.1-redeploy`, DESIGN §17.14; `systems/redeploy.js`, `redeploy-data.js`, `bot-redeploy.js`, client `systems/redeploy.js`, Alt+E / E at a relay, message `rdp`; sim prints a `redeploy (R.1)` line, the AI commander already built relays). Original request (2026-12-08):** `Match.spawnPoints(team)` and `p.spawnAt` already let a dead soldier pick a complete
 >    spawn structure (stronghold or Field Relay). Add: a living soldier who walks into a spawn structure (stronghold or relay, a short
 >    channel, not in combat, like the services screen) can **redeploy**: choose any valid spawn point of their team and respawn there (the
 >    stronghold from a relay, a relay from the stronghold, or between relays), keeping or re-choosing the loadout and with the normal

@@ -1463,3 +1463,26 @@ team cannot see with `'invalid'` (counted in `combat.stats.blind`). Numbers in `
 `match.aiVision = { intel, goal, botState, errand, planted, stats }`; tests `tests/vision-ai.test.js`; `sim` prints an `ai vision (B.3)`
 line. Trees and bushes are not in shared data, so "cover" means low ground plus nearby rocks or ruins. Bot recall buy reserve is
 450 (was 600) because bots earn less under the fog.
+
+### 17.14 Redeploy at any spawn point (owner request 2026-12-08; R.1 built)
+
+**Owner request.** "You should be able to enter stronghold and respawn at any valid spawn point. Similarly, there should be commander built forward spawn points that you can enter and respawn back at the stronghold."
+
+**Rule.** A living soldier standing next to one of their team's spawn structures (the stronghold or a finished Field Relay) may redeploy: pick any other finished spawn structure of the team (stronghold from a relay, a relay from the stronghold, or between relays) and, after a short channel, they are moved there. It is a move, not a respawn: loadout, ammo, gear, hp and the Recall Beacon charge are kept and there is no respawn timer. Dead soldiers keep choosing a spawn point on the respawn sheet as before.
+
+**Numbers** (all in `shared/game/redeploy-data.js`):
+
+| What | Value | Why |
+|---|---|---|
+| Entry range | 10 m from the structure's edge | Same as the services screen. |
+| Price | ¤ 25, paid on arrival (a cancelled channel is free) | Cheap, but not free: it is a shortcut worth about half a minute of walking, and bots need budget. |
+| Channel | 4 s standing still | Short enough to use, long enough that a fight at the relay ends it. |
+| Cooldown | 20 s after an arrival | Stops hopping back and forth to dodge a fight or farm the heal zone. |
+| Not allowed | engaged on a target, or hurt or dealing damage within 6 s; stunned; casting; recalling | Same spirit as the Recall Beacon. |
+| Cancelled by | damage, a stun, another cast, walking more than 1.5 m, death, the target or the origin being destroyed | |
+| Not listed | spawn points closer than 40 m to where you stand, unfinished or destroyed ones | Walking is as good. |
+
+**AI.** The AI commander already builds Field Relays (build order and cap 3 in `commander.js`; the sim shows how many were finished). Bots (`bot-redeploy.js`, called from the bots' slow think): a bot standing at a spawn structure (after a services trip, or when a new order arrives while it idles at base), out of combat, with the credits to spare, redeploys to the spawn point nearest its goal when that is at least 70 m nearer than its own position. It stands still while channelling.
+
+**Client.** Alt+E (or plain E next to a relay; at the stronghold E stays the services screen) opens a small destination sheet; a bar shows the channel; a ring and column mark both ends. Protocol in `docs/ARCHITECTURE.md` (`rdp`). Tests `tests/redeploy.test.js`; `npm run sim` prints a `redeploy (R.1)` line.
+

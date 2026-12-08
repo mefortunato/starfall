@@ -409,6 +409,59 @@ try {
     await page.screenshot({ path: path.join(out, 'recall-arrival.png') });
   });
 
+  // R.1 redeploy: next to the stronghold the prompt shows, Alt+E opens the destination sheet, picking a Field Relay starts the
+  // channel (bar), and after it the soldier stands at the relay with the same gear.
+  await scenario(browser, 'redeploy', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.keyboard.press('Space');
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
+    await fastForward(page, 30);
+    const setup = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      if (!me?.alive) throw new Error('the soldier did not deploy');
+      const s = m.teams[me.team].stronghold, dir = s.x > 0 ? -1 : 1;
+      const relay = m.addStructure(me.team, 'beacon', s.x + dir * 110, s.z, 0, 1);
+      me.credits = 400; me.lastHurt = -99;
+      for (const q of m.players.values()) if (q.team !== me.team) q.hp = q.maxHp;
+      const x = s.x + 17, z = s.z;
+      me.pos.x = x; me.pos.z = z; me.pos.y = m.terrain.heightAt(x, z) + 0.2;
+      g.soldier.pos.set(x, me.pos.y, z);
+      return { relay: relay.id, items: me.arsenal.items.join() };
+    });
+    await page.waitForTimeout(800);
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 4; i++) m.tick(0.05); });
+    await page.waitForTimeout(500);
+    await page.keyboard.press('Alt+KeyE');
+    await page.waitForTimeout(400);
+    const btn = page.locator(`.rdp-panel button[data-to="${setup.relay}"]`);
+    if ((await btn.count()) !== 1) throw new Error('the Field Relay is not listed in the redeploy sheet');
+    await page.screenshot({ path: path.join(out, 'redeploy-sheet.png') });
+    await btn.click();
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 20; i++) m.tick(0.05); });
+    await page.waitForTimeout(400);
+    const mid = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      return { channeling: m.redeploy.channeling(me), bar: !document.querySelector('.rdp-bar').hidden };
+    });
+    console.log('    channel:', JSON.stringify(mid));
+    if (!mid.channeling || !mid.bar) throw new Error(`the redeploy channel or its bar did not start: ${JSON.stringify(mid)}`);
+    await page.screenshot({ path: path.join(out, 'redeploy-channel.png') });
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 80; i++) m.tick(0.05); });
+    await page.waitForTimeout(600);
+    const post = await page.evaluate((r) => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), s = m.structures.get(r);
+      return { dist: Math.round(Math.hypot(me.pos.x - s.x, me.pos.z - s.z)), mine: Math.round(Math.hypot(g.soldier.pos.x - s.x, g.soldier.pos.z - s.z)), channeling: m.redeploy.channeling(me), items: me.arsenal.items.join(), alive: me.alive };
+    }, setup.relay);
+    console.log('    after:', JSON.stringify(post));
+    if (!post.alive || post.channeling || post.dist > 20 || post.mine > 25 || post.items !== setup.items) throw new Error(`the redeploy did not move the soldier to the relay: ${JSON.stringify(post)}`);
+    await page.screenshot({ path: path.join(out, 'redeploy-arrival.png') });
+  });
+
   // B.2 vision: the fog on the minimap, an enemy outside vision is hidden (body, dot) and one inside is shown, and a planted Scout
   // Beacon opens the fog around it (placement ghost, hotbar key, channel, beacon in the world).
   const visionStart = async (page) => {

@@ -287,6 +287,12 @@ const commsLine = () => {
 };
 console.log(staminaLine());
 console.log(recallLine());
+const redeployLine = () => {
+  const s = m.redeploy?.stats;
+  if (!s) return '  redeploy: none';
+  return `  redeploy (R.1): ${s.relaysBuilt} Field Relays finished | ${s.started} started (bots ${s.bot.started}), ${s.completed} arrived (bots ${s.bot.completed}; ${s.toRelay} to a relay, ${s.toStronghold} to the stronghold), ${s.cancelled} cancelled, ${s.refused} refused`;
+};
+console.log(redeployLine());
 const visionLine = () => {
   const s = m.vision?.stats;
   if (!s) return '  vision: none';
@@ -330,5 +336,6 @@ if (!quiet) {
 if (flag('expect-end') && !m.over) process.exit(1);
 if (flag('expect-end') && !(m.combat.stats.engages > 0 && m.combat.stats.chains > 0)) { console.error('no bot engaged or chained (C.2 engage not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.recall && m.recall.stats.bot.completed === 0) { console.error('no bot ever recalled (N.9 Recall Beacon not exercised)'); process.exit(1); }
+if (flag('expect-end') && m.redeploy && m.redeploy.stats.bot.completed === 0) { console.error('no bot ever redeployed (R.1 not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.vision?.on && m.vision.stats.bot.planted === 0) { console.error('no bot ever planted a Scout Beacon (B.1 vision not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.stamina && m.stamina.stats.botSprints === 0) { console.error('no bot ever sprinted (N.7 stamina not exercised)'); process.exit(1); }
