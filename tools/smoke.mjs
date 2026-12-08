@@ -775,6 +775,7 @@ try {
     await fastForward(page, 8);
     const foe = await page.evaluate(() => { const m = window.starfall.game.net.match; const e = [...m.players.values()].find((p) => p.team !== window.starfall.game.team && p.alive); return e ? `p${e.id}` : null; });
     if (foe) {
+      await page.waitForTimeout(1000); // past the local tap cooldown (PRESS.tapCooldown 0.8 s), or the second tap is ignored on a fast machine
       await page.evaluate((id) => { const g = window.starfall.game; g.attackOn = true; g.engaged = id; }, foe);
       await page.keyboard.press('Backquote');
       await page.waitForTimeout(700);
