@@ -946,6 +946,55 @@ try {
     await page.screenshot({ path: path.join(out, 'locker-commander.png') });
   });
 
+  // L.1: the commander marks an enemy from the top-down view (key and button), the chevron draws there, and J opens the locker.
+  await scenario(browser, 'commander-mark', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 1, size: 3 });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await fastForward(page, 8);
+    const id = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, c = g.commanderCtl.target;
+      g.commanderCtl.height = 60;
+      const q = [...m.players.values()].find((p) => p.team !== g.team && p.role === 'soldier' && p.alive);
+      q.bot = null; q.hp = q.maxHp = 1e9;
+      const x = c.x + 40, z = c.y + 12; // beside the stronghold, in the open
+      q.pos.x = x; q.pos.z = z; q.pos.y = m.terrain.heightAt(x, z) + 0.2;
+      for (let i = 0; i < 6; i++) m.tick(0.05);
+      return `p${q.id}`;
+    });
+    await page.waitForTimeout(1200);
+    const at = await page.evaluate((t) => { const g = window.starfall.game, a = g.posOf(t), p = a && g.project(a[0], a[1], a[2]); return p; }, id);
+    if (!at) throw new Error('the enemy soldier is not on screen in the commander view');
+    await page.mouse.move(at.x, at.y);
+    await page.waitForTimeout(300);
+    await page.keyboard.press('Alt+KeyQ');
+    await page.waitForTimeout(800);
+    const st = await page.evaluate(() => {
+      const g = window.starfall.game, mine = g.focusMarks.marks().find((x) => x.by === g.myId);
+      const node = [...document.querySelectorAll('.fm-mark')].find((n) => !n.hidden);
+      const b = document.querySelector('#cmdbar .fm-btn');
+      return { mine, server: g.net.match.focus.marksOf(g.team).map((x) => x.id), chevron: node ? node.innerText : null, btn: b ? b.textContent : null };
+    });
+    if (st.mine?.id !== id || !st.server.includes(id)) throw new Error(`the mark key did not mark the hovered enemy: ${JSON.stringify(st)}`);
+    if (!st.chevron || !/Your mark/.test(st.chevron)) throw new Error(`no chevron in the commander view: ${JSON.stringify(st)}`);
+    if (!/Clear mark/.test(st.btn ?? '')) throw new Error(`the command bar button should offer to clear: ${JSON.stringify(st)}`);
+    await page.screenshot(); // headless software rendering: the first capture after the mark can show the previous paint
+    await page.screenshot({ path: path.join(out, 'commander-mark.png') });
+    await page.mouse.move(40, 360); // off the enemy: the button clears my own mark
+    await page.locator('#cmdbar .fm-btn').click();
+    await page.waitForTimeout(600);
+    const left = await page.evaluate(() => window.starfall.game.focusMarks.marks().filter((x) => x.by === window.starfall.game.myId).length);
+    if (left !== 0) throw new Error('the Mark button on my own mark should clear it');
+    await page.keyboard.press('Alt+KeyL');
+    await page.waitForTimeout(400);
+    if (!(await page.evaluate(() => window.starfall.game.systems.find((x) => x.id === 'locker').state.open))) throw new Error('Alt+L should open the Team Locker for the commander');
+    await page.keyboard.press('Alt+KeyL');
+    await page.waitForTimeout(300);
+    if (await page.evaluate(() => window.starfall.game.systems.find((x) => x.id === 'locker').state.open)) throw new Error('Alt+L again should close it');
+  });
+
   await scenario(browser, 'solo-commander', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'commander', team: 1, size: 3 });

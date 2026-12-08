@@ -5,3 +5,5 @@
 .fm-mark b { font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--c); order: -1; }
 .fm-mark small { font-size: 11px; color: #f4f0ff; order: -1; }
 @keyframes fm-bob { from { transform: translateY(-2px); } to { transform: translateY(3px); } }
+
+.fm-btn { white-space: nowrap; }

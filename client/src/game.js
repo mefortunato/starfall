@@ -532,7 +532,7 @@ export class Game {
       if (this.mode === 'soldier') return; // controls.js
       this.keys.add(e.code);
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
-      if (this.mode === 'commander') this.commanderCtl.onKey(e.code);
+      if (this.mode === 'commander') this.commanderCtl.onKey(e.code, e);
     });
     on(window, 'keyup', (e) => {
       this.keys.delete(e.code);

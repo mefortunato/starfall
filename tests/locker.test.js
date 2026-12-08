@@ -9,6 +9,7 @@ import { SERVICES } from '../shared/game/services-data.js';
 import { LOCKER, BOT_LOCKER } from '../shared/game/locker-data.js';
 import { PACK_SIZE } from '../shared/game/items.js';
 import { itemRole, commanderReserve } from '../shared/game/bot-locker.js';
+import { COMMANDS, defaultBindings, commandFor, setBinding } from '../client/src/keybinds.js';
 
 const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) m.tick(0.05); };
 const errs = (got) => got.filter((g) => g.t === 'err' && g.id === 'locker');
@@ -294,4 +295,21 @@ test('bots in an AI-only match put spares in and take items out', () => {
   const s = m.locker.stats;
   assert.ok(s.put > 0, `puts: ${s.put}`);
   assert.ok(s.taken > 0, `takes: ${s.taken}`);
+});
+
+// ---------------------------------------------------------------- L.1: the locker key
+
+test('the locker key: one remappable command, a free default, resolvable by the key events of both views', () => {
+  const cmd = COMMANDS.filter((c) => c.id === 'locker');
+  assert.equal(cmd.length, 1);
+  assert.equal(cmd[0].group, 'Windows');
+  const b = defaultBindings();
+  assert.deepEqual(b.locker, ['Alt+KeyL', null]);
+  const owners = Object.entries(b).filter(([, l]) => l.includes('Alt+KeyL')).map(([k]) => k);
+  assert.deepEqual(owners, ['locker'], 'no other command shares it');
+  assert.equal(commandFor(b, { code: 'KeyL', altKey: true }), 'locker');
+  const re = defaultBindings();
+  assert.ok(setBinding(re, 'locker', 0, 'KeyB').ok, 'remappable');
+  assert.equal(commandFor(re, { code: 'KeyB' }), 'locker');
+  assert.equal(commandFor(re, { code: 'KeyL', altKey: true }), null);
 });

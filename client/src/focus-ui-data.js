@@ -11,5 +11,7 @@ export const FOCUS_UI = {
   minAlpha: 0.3,
   maxLabelDistance: 400,    // m: the marker's name and distance show within this (the chevron always does)
   toastMs: 2200,
+  pick: { px: 24, tie: 4 }, // commander view: an enemy soldier or creature within this many px of the cursor can be marked (ties: the nearer, then the first listed)
+  buttonHint: 'Point at an enemy soldier, creature or structure (or click one), then mark it.',
   mini: { radius: 5.5, dot: 2 }, // minimap blip (× the minimap scale)
 };

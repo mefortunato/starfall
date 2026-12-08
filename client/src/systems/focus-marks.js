@@ -5,10 +5,13 @@
 //
 // Receives mark { id, idk, by, name, role, since, until } / { id: null, by, was, why } and welcome.sys.focus = { marks }.
 // Sends mark { id } (the aim, else the fighting target; again on my own mark clears it). Hook: game.focusMarks.markCurrent().
+// The commander marks from the top-down view too: the key (or the command bar's Mark button, added here) acts on the enemy under
+// the cursor or the last one clicked (commander.js markTargetId); the chevron, ring and blip draw in that view as well.
 
 import './focus-marks.css';
 import * as THREE from 'three';
 import { FOCUS_UI as U } from '../focus-ui-data.js';
+import { comboLabel } from '../keybinds.js';
 import { applyMarkEvent, pruneMarks, markAlpha, markIntent, markLine } from '../focus-ui.js';
 
 const el = (tag, cls, text) => {
@@ -59,9 +62,14 @@ export default function focusMarks(game) {
 
   const nameOf = (id) => game.targeting?.describe(id)?.name ?? null;
   function markCurrent() {
-    if (game.mode !== 'soldier' || !game.soldier?.alive) return false;
+    const cmdr = game.mode === 'commander';
+    if (!cmdr && !(game.mode === 'soldier' && game.soldier?.alive)) return false;
     const t = game.targeting;
-    const r = markIntent({ aim: t?.current ?? null, engaged: game.engaged ?? null, hostile: (id) => !!t?.describe(id)?.hostile, mine: marks.get(game.myId) ?? null });
+    const pointed = cmdr ? game.commanderCtl?.markTargetId() ?? null : null;
+    if (cmdr && !pointed && marks.get(game.myId)) { game.net.send({ t: 'mark', id: null }); return true; } // nothing pointed at: the button clears mine
+    const r = markIntent({
+      aim: cmdr ? pointed : t?.current ?? null, engaged: cmdr ? null : game.engaged ?? null,
+      hostile: (id) => !!t?.describe(id)?.hostile, mine: marks.get(game.myId) ?? null, hint: cmdr ? U.buttonHint : undefined });
     if (r.error) { game.hud?.toast(r.error, 'err', 2000); return false; }
     game.net.send(r.msg);
     return true;
@@ -101,6 +109,22 @@ export default function focusMarks(game) {
     ctx.restore();
   }
 
+  // The commander's Mark button (one persistent element in #cmdbar; the command bar rebuilds only its own children).
+  let btn = null;
+  function commandButton() {
+    const host = game.mode === 'commander' ? document.getElementById('cmdbar') : null;
+    if (!host) { btn?.remove(); return; }
+    if (!btn) {
+      btn = el('button', 'small ghost fm-btn');
+      btn.onclick = () => markCurrent();
+    }
+    const key = game.controls?.bindings?.markFocus?.find(Boolean);
+    const mine = marks.get(game.myId);
+    const text = `${mine ? 'Clear mark' : 'Mark enemy'}${key ? ` (${comboLabel(key)})` : ''}`;
+    if (btn.textContent !== text) { btn.textContent = text; btn.title = U.buttonHint; }
+    if (btn.parentNode !== host) host.insertBefore(btn, document.getElementById('cmd-mods') ?? null);
+  }
+
   const api = {
     id: 'focus',
     markCurrent,
@@ -123,6 +147,7 @@ export default function focusMarks(game) {
     },
 
     frame() {
+      commandButton();
       const t = now();
       pruneMarks(marks, t);
       for (const by of [...views.keys()]) if (!marks.has(by)) drop(by);
@@ -157,6 +182,7 @@ export default function focusMarks(game) {
       for (const by of [...views.keys()]) drop(by);
       game.scene?.remove(root);
       geo.dispose();
+      btn?.remove();
       if (game.focusMarks === api) delete game.focusMarks;
     },
   };
