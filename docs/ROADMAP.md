@@ -23,7 +23,14 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 > 4. Smaller: footsteps surface-aware, audio sliders on the title screen, a human listening pass on audio (never listened to), chat
 >    rate tuning, field-commander bots never got the free team slot, Terran sprint (62% flight at 340 steps/min), QA and re-score
 >    (last avg 1.65 vs bar 2.3).
-> 5. **N.6** (proposal in DESIGN 17.7) and **Phase 3** need the owner's go-ahead; do not start them unattended.
+> 5. **Home screen restyle (owner note 2026-12-08):** the neon look was replaced by the grassland look in the game, so the home/title
+>    screen (menu, onboarding, loadout entry, `client/index.html` and its CSS) should be restyled to match (grass greens, earth tones,
+>    the V.2c palette); check the phone layout and the smoke `menu*`/`onboarding*` screenshots.
+> 7. **Race attribute bars (owner question 2026-12-08):** Strength, Agility, Stamina, Intellect and Psyche (`STATS` in `shared/races.js`) are
+>    display only: nothing in the sim, bots or balance reads them (real race differences are speed, jump, gravity, hp, regen, size, the
+>    perk line and the race x profession synergies). Proposal: remove the five bars from the race picker and show the real numbers (hp,
+>    speed, jump, regen, size, perk) plus a line on what the pairing with each profession does; drop `stats`/`STATS`/`STAT_MAX`. Waiting for the owner's yes.
+> 6. **N.6** (proposal in DESIGN 17.7) and **Phase 3** need the owner's go-ahead; do not start them unattended.
 >
 > **As built this phase:** N.10d focus marks (Alt+Q, chevron and ring, bot weight 45, Kestrel Deadeye `tricks.followFocus`, audio cues
 > `command`/`ping`; DESIGN 17.10). R0.5: `onLeave(p)` hook, lost-connection returns to the menu, `stability-*` tests, smoke

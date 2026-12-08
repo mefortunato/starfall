@@ -106,3 +106,18 @@ export function loadPrefs(store) {
 export function savePrefs(store, prefs) {
   try { store?.setItem(PREF_KEY, JSON.stringify({ orient: prefs.orient, zoom: prefs.zoom })); } catch { /* private mode: not saved */ }
 }
+
+/**
+ * The targeted entities to mark on the map: the fighting target (`fight`, drawn strongest) and the aim (`aim`) when it is a
+ * different one. An id that is both is one `fight` mark. Ids that are not strings are ignored.
+ */
+export function targetMarks(aim, engaged) {
+  const ok = (id) => typeof id === 'string' && id.length > 0;
+  const out = [];
+  if (ok(engaged)) out.push({ id: engaged, kind: 'fight' });
+  if (ok(aim) && aim !== engaged) out.push({ id: aim, kind: 'aim' });
+  return out;
+}
+
+/** 0..1 pulse phase of the fighting-target ring at `seconds`, repeating every `period`. */
+export const targetPulse = (seconds, period) => ((seconds % period) + period) % period / period;

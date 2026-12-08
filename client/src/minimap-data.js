@@ -30,6 +30,12 @@ export const COLORS = {
   homeArrow: '#ffffff',
 };
 
+/** Targeted enemies (the fighting target: a pulsing red double ring with cross ticks; the aim: a white ring), css px. */
+export const TARGET = {
+  fight: '#ff3040', aim: '#ffffff', edge: '#240208',
+  ringInner: 7, ringOuter: 11, tick: 4, pulseSeconds: 1.1, pulseGrow: 4, width: 2, rim: 6,
+};
+
 /** Spawn pulse: two rings that grow from the marker. */
 export const PULSE = { seconds: 1.8, rings: 2, gap: 0.25, maxRadius: 30 };
 

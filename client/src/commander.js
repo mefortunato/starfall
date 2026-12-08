@@ -2,8 +2,8 @@
 // team orders and call down powers.
 //
 // Mouse: left click places / selects, right click orders (enemy structure: attack it; own
-// structure: defend it; ground: move there) or cancels placement. Keys: WASD / arrows pan,
-// Q/E turn, wheel zooms, R rotates the ghost, 1-9 build, Z/X powers, C clears the order,
+// structure: defend it; ground: move there) or cancels placement. Keys: W/S (up/down arrows) pan forward and back,
+// A/D (left/right arrows) turn the camera like the soldier, Q/E strafe, wheel zooms, R rotates the ghost, 1-9 build, Z/X powers, C clears the order,
 // Space jumps to the stronghold, Delete demolishes the selected structure.
 
 import * as THREE from 'three';
@@ -169,8 +169,9 @@ export class Commander {
       let mx = 0, mz = 0;
       if (keys.has('KeyW') || keys.has('ArrowUp')) { mx += fx; mz += fz; }
       if (keys.has('KeyS') || keys.has('ArrowDown')) { mx -= fx; mz -= fz; }
-      if (keys.has('KeyD') || keys.has('ArrowRight')) { mx += rx; mz += rz; }
-      if (keys.has('KeyA') || keys.has('ArrowLeft')) { mx -= rx; mz -= rz; }
+      // Q/E strafe (A/D and the left/right arrows turn the camera, like the soldier's).
+      if (keys.has('KeyE')) { mx += rx; mz += rz; }
+      if (keys.has('KeyQ')) { mx -= rx; mz -= rz; }
       // Edge scrolling.
       if (this.mouseIn && this.screen && document.hasFocus()) {
         const [sx, sy] = this.screen, e = 8;
@@ -179,8 +180,8 @@ export class Commander {
       }
       this.target.x += mx * speed;
       this.target.y += mz * speed;
-      if (keys.has('KeyQ')) this.yaw += dt * 1.6;
-      if (keys.has('KeyE')) this.yaw -= dt * 1.6;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) this.yaw += dt * 1.6;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) this.yaw -= dt * 1.6;
     }
     const r = g.map.radius - 60, d = this.target.length();
     if (d > r) this.target.multiplyScalar(r / d);

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   makeView, worldToMap, mapToWorld, yawToArrow, horizontalFov, coneHalf, markScale, pulseRings, rimDirection,
-  nextZoom, clampZoom, toggleOrient, loadPrefs, savePrefs, forwardOf,
+  nextZoom, clampZoom, toggleOrient, loadPrefs, savePrefs, forwardOf, targetMarks, targetPulse,
 } from '../client/src/minimap.js';
 import { ZOOMS, PREF_KEY, PULSE } from '../client/src/minimap-data.js';
 import { COMMANDS } from '../client/src/keybinds.js';
@@ -133,6 +133,15 @@ test('the spawn pulse starts, ends and fades', () => {
   const a = pulseRings(0.4)[0], b = pulseRings(0.9)[0];
   assert.ok(b.r > a.r && b.alpha < a.alpha);
   assert.equal(pulseRings(PULSE.seconds + PULSE.gap * PULSE.rings + 0.1).length, 0);
+});
+
+test('targetMarks: the fighting target first, the aim only when it differs, junk ignored', () => {
+  assert.deepEqual(targetMarks('p3', 'p3'), [{ id: 'p3', kind: 'fight' }]);
+  assert.deepEqual(targetMarks('a5', 'p3'), [{ id: 'p3', kind: 'fight' }, { id: 'a5', kind: 'aim' }]);
+  assert.deepEqual(targetMarks('a5', null), [{ id: 'a5', kind: 'aim' }]);
+  assert.deepEqual(targetMarks(null, undefined), []);
+  assert.deepEqual(targetMarks(7, ''), []);
+  near(targetPulse(0.55, 1.1), 0.5); near(targetPulse(-0.1, 1), 0.9);
 });
 
 test('rimDirection points at things beyond the circle only', () => {

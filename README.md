@@ -148,7 +148,7 @@ appear in the action book once equipped). Commanders fit modules in the panel to
 supply crates in the middle of the map; dying drops the gear you found in a backpack anyone can loot, while gear you
 brought stays with you.
 
-**Commander:** WASD or screen edges pan · Q/E rotate · wheel zoom · 1–9 pick a building, R rotate it, click to place
+**Commander:** W/S or screen edges pan · A/D (or the left/right arrows) turn the camera, like the soldier · Q/E strafe · wheel zoom · 1–9 pick a building, R rotate it, click to place
 (Shift keeps placing) · right-click to order the team to attack, defend or move there · Z/X powers · C clear order ·
 Space back to base · click a building to inspect or demolish it · "Leave the chair" to fight.
 

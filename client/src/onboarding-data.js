@@ -49,7 +49,7 @@ export function commanderTips() {
     { id: 'build', title: 'Place buildings', text: 'Press 1-9 to pick a building, click the ground to place it and R to rotate it. Shift+click keeps building.' },
     { id: 'flux', title: 'Spend flux', text: 'Buildings cost flux. Claim the glowing flux wells with extractors, and watch the flux counter at the lower right.' },
     { id: 'orders', title: 'Give orders', text: 'Right-click the ground or an enemy to order your soldiers there. Z and X call powers; C clears the order.' },
-    { id: 'view', title: 'Switch the view', text: 'WASD pans, Q and E turn, the wheel zooms, Space returns to your base. "Leave the chair" puts you on the ground as a soldier.' },
+    { id: 'view', title: 'Switch the view', text: 'W and S pan, A and D turn the camera, Q and E strafe, the wheel zooms, Space returns to your base. "Leave the chair" puts you on the ground as a soldier.' },
   ];
 }
 

@@ -11,8 +11,8 @@ import { DAMAGE_DIR, damageAngle, damageCenter } from './damage-dir.js';
 import { PROFESSIONS, DEFAULT_PROFESSION } from '../../shared/game/professions-data.js';
 import { WEAPON_COMBAT } from '../../shared/game/combat-data.js';
 import { chooseDefaultLoadout } from '../../shared/game/default-loadout.js';
-import { makeView, worldToMap, mapToWorld, yawToArrow, horizontalFov, coneHalf, markScale, pulseRings, rimDirection, nextZoom, toggleOrient, loadPrefs, savePrefs } from './minimap.js';
-import { ZOOMS, ORIENT_LABEL, ORIENT_BUTTON, SIZES, COLORS, PULSE } from './minimap-data.js';
+import { targetMarks, targetPulse, makeView, worldToMap, mapToWorld, yawToArrow, horizontalFov, coneHalf, markScale, pulseRings, rimDirection, nextZoom, toggleOrient, loadPrefs, savePrefs } from './minimap.js';
+import { ZOOMS, ORIENT_LABEL, ORIENT_BUTTON, SIZES, COLORS, PULSE, TARGET } from './minimap-data.js';
 import { loadRememberedLoadout, saveRememberedLoadout } from './keybinds.js';
 
 const $ = (id) => document.getElementById(id);
@@ -164,6 +164,7 @@ export class Hud {
     $('vignette').style.opacity = Math.max(this.hurtT, lowHp);
     this.orderMarker();
     this.drawMinimap(); // every frame: the arrow and a turning map must follow the camera smoothly
+    this.drawMinimapTargets();
     this.drawMinimapSelf();
   }
 
@@ -177,7 +178,7 @@ export class Hud {
     $('cmdbar').hidden = mode !== 'commander';
     if (mode !== 'commander') this.root.classList.remove('show-mods');
     $('help').textContent = mode === 'commander'
-      ? 'WASD/edges pan · Q/E turn · wheel zoom · 1-9 build · R rotate · Shift+click keep building · right-click order · Z/X powers · C clear order · Space home · Tab scores'
+      ? 'W/S pan · A/D turn · Q/E strafe · edges pan · wheel zoom · 1-9 build · R rotate · Shift+click keep building · right-click order · Z/X powers · C clear order · Space home · Tab scores'
       : 'RMB look · LMB orbit · wheel zoom · WASD/ZC move · Tab/click aim · Q combat · U chain · 1-9 R F V B G actions · E use · I gear · K perks · N actions · M/O map · F10 keys';
     this.topbar();
     this.vitals();
@@ -574,6 +575,65 @@ export class Hud {
    * You: drawn after everything else, including the systems' overlays (camps, Vey), so nothing covers it. A big
    * outlined arrow in its own colour, a view cone showing where you look and how wide, and a pulse right after spawning.
    */
+  /** Targeted enemies, drawn over the dots and the systems' overlays: the fighting target gets a pulsing red double ring with
+   *  cross ticks, the aim a white ring; one off the map's edge shows as a coloured arrow on the rim. */
+  drawMinimapTargets() {
+    const g = this.g, t = g.targeting;
+    if (g.mode !== 'soldier' || !t) return;
+    const marks = targetMarks(t.slots.aim, t.slots.engaged);
+    if (!marks.length) return;
+    const ctx = this.mctx, N = this.minimap.width, s = this.mmScale || 1;
+    const phase = targetPulse(performance.now() / 1000, TARGET.pulseSeconds);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(N / 2, N / 2, N / 2 - 1, 0, Math.PI * 2);
+    ctx.clip();
+    for (const m of marks) {
+      const p = g.posOf(m.id);
+      if (!p) continue;
+      const [x, y] = this.map(p[0], p[2], N);
+      const col = m.kind === 'fight' ? TARGET.fight : TARGET.aim;
+      const dir = rimDirection(x, y, N);
+      ctx.lineWidth = TARGET.width * s;
+      ctx.strokeStyle = col;
+      if (dir) { // off the map: an arrow on the rim
+        const px = N / 2 + dir[0] * (N / 2 - TARGET.rim * s * 1.6), py = N / 2 + dir[1] * (N / 2 - TARGET.rim * s * 1.6), a = Math.atan2(dir[1], dir[0]);
+        ctx.beginPath();
+        ctx.moveTo(px + Math.cos(a) * TARGET.rim * s, py + Math.sin(a) * TARGET.rim * s);
+        ctx.lineTo(px + Math.cos(a + 2.4) * TARGET.rim * s, py + Math.sin(a + 2.4) * TARGET.rim * s);
+        ctx.lineTo(px + Math.cos(a - 2.4) * TARGET.rim * s, py + Math.sin(a - 2.4) * TARGET.rim * s);
+        ctx.closePath();
+        ctx.fillStyle = col;
+        ctx.strokeStyle = TARGET.edge;
+        ctx.fill();
+        ctx.stroke();
+        continue;
+      }
+      const r = TARGET.ringInner * s;
+      // Dark halo under the ring so it reads on any terrain.
+      ctx.strokeStyle = TARGET.edge;
+      ctx.lineWidth = (TARGET.width + 2) * s;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = TARGET.width * s;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+      if (m.kind === 'fight') {
+        ctx.globalAlpha = 1 - phase;
+        ctx.beginPath(); ctx.arc(x, y, r + (TARGET.ringOuter - TARGET.ringInner + TARGET.pulseGrow * phase) * s, 0, Math.PI * 2); ctx.stroke();
+        ctx.globalAlpha = 1;
+        const a0 = r + 1 * s, a1 = r + TARGET.tick * s;
+        ctx.beginPath();
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(x + dx * a0, y + dz * a0); ctx.lineTo(x + dx * a1, y + dz * a1); }
+        ctx.stroke();
+      } else {
+        ctx.setLineDash([3 * s, 2 * s]);
+        ctx.beginPath(); ctx.arc(x, y, r + 2 * s, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    ctx.restore();
+  }
+
   drawMinimapSelf() {
     const g = this.g, ctx = this.mctx, N = this.minimap.width, s = this.mmScale || 1;
     const sub = this.mapSubject();
