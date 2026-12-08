@@ -17,7 +17,7 @@ const fixed = (v) => () => v;
 
 /** A match with `soldiers` bots per team, plus a person on team 0 (soldier or commander) and an observer client on team 1. */
 function setup({ soldiers = 4, role = 'soldier', seed = 5 } = {}) {
-  const m = new Match({ seed, soldiers });
+  const m = new Match({ seed, soldiers, settings: { workers: false } });
   const mk = (team, r, name) => {
     const got = [];
     const c = m.addClient((msg) => got.push(msg));

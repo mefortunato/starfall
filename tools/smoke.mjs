@@ -482,6 +482,80 @@ try {
     if (after.carry !== 0 || after.delivered < 100) throw new Error(`the load was not delivered: ${JSON.stringify({ before, after })}`);
   });
 
+  // N.6b workers: the commander hires Haulers from the build bar, selects one by clicking, right-clicks a seam to send it gathering,
+  // and the team is paid for what it delivers; the panel and the minimap show them.
+  await scenario(browser, 'workers', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 1, size: 3 });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await fastForward(page, 5);
+    const btn = page.locator('#cmd-build .wk-hire');
+    if ((await btn.count()) !== 1) throw new Error('there is no Hire button in the commander build bar');
+    await page.evaluate(() => { const g = window.starfall.game; g.net.match.teams[g.team].flux = 900; });
+    await page.waitForTimeout(400);
+    await btn.click();
+    await fastForward(page, 3);
+    await btn.click();
+    await fastForward(page, 1);
+    await page.waitForTimeout(700);
+    const hired = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, v = g.systems.find((x) => x.id === 'workers');
+      const b = g.commanderCtl.target, s = m.teams[g.team].stronghold;
+      g.commanderCtl.focus(s.x, s.z);
+      return { server: m.workers.count(g.team), client: v.state, panel: document.querySelector('.wk-panel')?.textContent };
+    });
+    console.log('    hired:', JSON.stringify(hired));
+    if (hired.server !== 2 || hired.client.mine !== 2 || !hired.client.panel || !hired.client.button) throw new Error(`two workers should be hired and shown: ${JSON.stringify(hired)}`);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(out, 'workers-hired.png') });
+    // Click the first worker on screen: it becomes the selection.
+    const spot = await page.evaluate(() => {
+      const g = window.starfall.game, v = g.systems.find((x) => x.id === 'workers'), e = [...v.debug.ents.values()].find((q) => q.mine && q.show !== false);
+      const p = e && g.project(e.x, e.y + 0.9, e.z);
+      return p && { x: p.x, y: p.y, num: e.num };
+    });
+    if (!spot) throw new Error('no own worker is on screen');
+    await page.mouse.move(spot.x, spot.y);
+    await page.mouse.click(spot.x, spot.y);
+    await page.waitForTimeout(300);
+    let selected = await page.evaluate(() => window.starfall.game.systems.find((x) => x.id === 'workers').state.selected);
+    if (selected.length !== 1) throw new Error(`clicking a worker should select it: ${JSON.stringify(selected)}`);
+    // Right-click the nearest safe seam: that worker is ordered to gather there.
+    const seam = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, s = m.gathering.seams.find((q) => q.side === g.team && q.kind === 'safe');
+      g.commanderCtl.focus(s.x, s.z);
+      return { id: s.id, x: s.x, z: s.z };
+    });
+    await page.waitForTimeout(500);
+    const at = await page.evaluate((s) => { const p = window.starfall.game.project(s.x, window.starfall.game.terrain.heightAt(s.x, s.z), s.z); return p && { x: p.x, y: p.y }; }, seam);
+    await page.mouse.move(at.x, at.y);
+    await page.waitForTimeout(150);
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    await page.waitForTimeout(300);
+    const ordered = await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; return m.workers.of(g.team).map((w) => w.order?.k ?? 'auto'); });
+    console.log('    orders:', JSON.stringify(ordered));
+    if (ordered.filter((k) => k === 'gather').length !== 1) throw new Error(`exactly the selected worker should be sent to gather: ${JSON.stringify(ordered)}`);
+    await fastForward(page, 150);
+    await page.waitForTimeout(600);
+    const done = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, s = m.workers.stats.byTeam[g.team];
+      return { delivered: s.delivered, deliveries: s.deliveries, gathered: s.gathered, states: g.systems.find((x) => x.id === 'workers').state.states, panel: document.querySelector('.wk-panel')?.textContent };
+    });
+    console.log('    after 150 s:', JSON.stringify(done));
+    if (done.deliveries < 2 || done.delivered < 100) throw new Error(`the workers should have delivered ore: ${JSON.stringify(done)}`);
+    await page.screenshot({ path: path.join(out, 'workers-working.png') });
+    // A close look at one of them (the model, the selection ring).
+    await page.evaluate(() => {
+      const g = window.starfall.game, v = g.systems.find((x) => x.id === 'workers'), e = [...v.debug.ents.values()].find((q) => q.mine);
+      g.commanderCtl.height = 38; g.commanderCtl.focus(e.x, e.z);
+    });
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: path.join(out, 'workers-closeup.png') });
+    await page.locator('#minimap').screenshot({ path: path.join(out, 'workers-minimap.png') });
+  });
+
   // R.1 redeploy: next to the stronghold the prompt shows, Alt+E opens the destination sheet, picking a Field Relay starts the
   // channel (bar), and after it the soldier stands at the relay with the same gear.
   await scenario(browser, 'redeploy', async (page) => {

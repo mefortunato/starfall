@@ -43,7 +43,7 @@ test('placement rules: territory and flux', () => {
 
 test('AI-only match runs, builds and fights without throwing', () => {
   const m = new Match({ seed: 11, soldiers: 3 });
-  run(m, 240);
+  run(m, 360); // (the AI commanders' workers (N.6b) shift the opening: first blood on this seed came at 322 s)
   for (const t of m.teams) assert.ok(t.built > 0 || [...m.structures.values()].some((s) => s.team === t.id && s.type !== 'stronghold'), `team ${t.id} built something`);
   assert.ok([...m.players.values()].some((p) => p.kills > 0 || p.damage > 0), 'someone dealt damage');
 });

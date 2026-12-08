@@ -4,7 +4,8 @@
 // Mouse: left click places / selects, right click orders (enemy structure: attack it; own
 // structure: defend it; ground: move there) or cancels placement. Keys: W/S (up/down arrows) pan forward and back,
 // A/D (left/right arrows) turn the camera like the soldier, Z/C strafe (like the soldier), wheel zooms, R rotates the ghost, 1-9 build, Q/X powers, E clears the order,
-// Space jumps to the stronghold, Delete demolishes the selected structure. Alt+Q (remappable `markFocus`, or the Mark
+// Space jumps to the stronghold, Delete demolishes the selected structure. Workers (N.6b, systems/workers.js): click selects one,
+// right-click orders the selected ones (a seam: gather; one of your soldiers: follow; the ground: go and hold), B hires, V all, G auto, T return, H hold, F follow. Alt+Q (remappable `markFocus`, or the Mark
 // button in the command bar) marks the enemy under the cursor (soldier, creature, structure) or the one last clicked as the
 // team's focus; Alt+L (`locker`) opens the Team Locker.
 
@@ -64,6 +65,7 @@ export class Commander {
     const cmd = e ? commandFor(this.g.controls.bindings, e) : null;
     if (cmd === 'markFocus') { this.g.focusMarks?.markCurrent(); return; }
     if (cmd === 'locker') { this.g.lockerUi?.toggleKey(); return; }
+    if (this.g.workersUi?.key(code)) return; // N.6b: B hire, V G T H F orders for the selected workers (systems/workers.js)
     const i = Number(code.replace('Digit', '')) - 1;
     if (code.startsWith('Digit') && BUILD_MENU[i]) return this.startPlacing(BUILD_MENU[i]);
     switch (code) {
@@ -100,6 +102,7 @@ export class Commander {
       if (!e.shiftKey) this.cancel();
       return;
     }
+    if (this.g.workersUi?.click(e.shiftKey)) { this.selected = null; return; } // a worker under the cursor: select it (systems/workers.js)
     const s = this.pick();
     this.selected = s ? s.id : null;
     const h = this.hoverEnemy();
@@ -165,6 +168,7 @@ export class Commander {
   }
 
   order() {
+    if (this.g.workersUi?.order()) return; // workers selected: they take the order (gather a seam, follow a soldier, go there)
     const s = this.pick();
     const g = this.g;
     if (s) {

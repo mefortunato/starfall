@@ -1,0 +1,23 @@
+/* Workers (client/src/systems/workers.js): the commander's worker panel and the hire button in the build bar. */
+.wk-panel {
+  position: absolute; right: 16px; top: 112px; width: 232px; padding: 6px 8px 8px;
+  font: 12px/1.35 system-ui, sans-serif; color: #d8f6ff;
+  background: #0d0820dd; border: 1px solid #7fe9ff55; border-radius: 4px; pointer-events: auto; z-index: 6;
+}
+.wk-panel[hidden] { display: none; }
+.wk-title { font-weight: bold; color: #7fe9ff; margin-bottom: 4px; }
+.wk-empty, .wk-hint { font-size: 11px; color: #9fb7c0; }
+.wk-hint { margin-top: 5px; }
+#hud .wk-panel .wk-row {
+  display: grid; grid-template-columns: 1fr auto auto; gap: 8px; width: 100%; padding: 2px 6px; margin-bottom: 2px;
+  text-align: left; font-size: 11px; color: #d8f6ff; background: #1b2438cc; border: 1px solid #38f2ff22; border-radius: 3px;
+}
+#hud .wk-panel .wk-row.on { border-color: #fff; background: #38f2ff44; }
+.wk-state { color: #5dffc8; }
+.wk-hp { min-width: 30px; text-align: right; color: #ffd36a; }
+.wk-btns { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+#hud .wk-panel .wk-btns button { padding: 2px 6px; font-size: 11px; color: #d8f6ff; background: #1b2438cc; border: 1px solid #38f2ff55; }
+#hud .bb.wk-hire { border-color: #7fe9ff88; }
+@media (max-width: 760px) {
+  .wk-panel { top: 96px; right: 6px; width: 190px; font-size: 11px; }
+}

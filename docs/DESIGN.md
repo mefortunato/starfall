@@ -1147,6 +1147,25 @@ human choice. Sim, seed 3, 12 min: 88 gathers, 2035 ore delivered (170 flux/min)
 structure kit, a build-menu entry, an AI placement rule and client models; the stronghold is the only drop-off, a candidate for N6d), a match-menu control for the
 option (set `settings.economy` by hand for now), professions' gathering perks, and ore on the AI commander's plan. Seam stock regrowth is told to clients every 2 s.
 
+**As built (N6b, hired workers).** `shared/game/workers-data.js` (numbers, state and order lists, texts, `BOT_WORKERS`), `systems/workers.js` (`match.workers`), the AI
+commander's hiring in `commander.js`; client `systems/workers.js` (+ css), the `hire` / `wcmd` / `wk` messages (ARCHITECTURE table); tests `tests/workers.test.js`; the sim prints a
+`workers (N.6b)` line and `--expect-end` needs a worker delivery (`--no-workers` switches them off for comparisons); smoke scenario `workers`. Only the Hauler exists (the
+Builder of the proposal is the same body in N6c: `build` and `repair` are states of the machine and `buildRate` / `repairRate` are in the data, unused until then).
+Numbers: hire 90 flux (no upkeep), cap 6 per team, 2.5 s between hires, hp 150, speed 6.4 m/s (a soldier jogs 8.5), carry 80, a 5 s gather per chunk at a seam within
+4 m. A worker is a match entity `h<n>` (shots, splash, turrets and bots treat the other team's as enemies; bots see them like decoys). States: idle, goto, gather,
+deliver, flee, build, repair. Orders (`wcmd`): auto (none: idle workers pick the nearest own-side safe or flank seam with stock >= 20 and no enemy soldier or Vey within 38
+m, at most 3 per seam, so the guarded rich seams are never an auto choice), gather a seam (any seam, guarded included), goto (then holds), return (deliver, then hold),
+hold, follow one of the team's soldiers (holds when it dies). Delivery: walking within 8 m of the stronghold's edge pays the carried ore as flux, as for soldiers; ore
+gathered by workers uses the same seam stock (`match.gathering.seams`) and a killed worker's load drops as an ordinary drop (`gathering.drop`). Flee reflex: any
+enemy hit sends the worker to the stronghold at x1.2 speed; it waits there until 4 s have passed without a hit and no enemy soldier or Vey is within 30 m, then resumes its
+order. Vey: the alien brain does not know workers, so (like pets) aliens within reach hit them (`contact`, x0.8 damage; spitters at 18 m). A kill by a soldier pays that
+soldier 15 credits. Fog: snapshots carry `[num, x, z, state]` rows only (hp comes as `wk hp` events to the own team); enemy rows go to a client only while its team sees the
+worker (`match.vision.canSee`), soldiers get enemy rows within 240 m. Workers are not vision sources (a candidate for N6c). The AI commander (`BOT_WORKERS`): once its
+opening has done 2 build steps and it has an own seam with stock, it keeps 2 workers, waits 8 s after a loss, and while a hire is due the build order saves 90 + 30 flux
+for it first; it leaves them on auto (flee reflex included). Sim, seed 3, 12 min: 4 hired, 198 gathers, 3840 ore delivered (320 flux/min for both teams: about 80
+flux/min per worker, below an extractor's 96); full matches at seeds 3 and 7 end at 20.8 and 21.1 min (without workers 21.3 and 26.4). Not built in N6b: workers
+building or repairing, a Builder variant, box selection (click, shift-click, the panel and V select), Depots, worker upkeep, workers as vision sources, an escort command.
+
 ### 17.8 Race x profession synergies (owner note, 2026-12-06; review and proposal, not built)
 
 **Review (code as of ed31818):** race and profession do not know about each other. Race gives body numbers (hp, speed,
