@@ -181,6 +181,7 @@ export default function recall(match) {
     const from = spot(p), at = arrival(h);
     s.ch = null;
     s.n = 0;
+    s.want = false; // used up: the entry shows empty and one click buys a new one (bots decide by budget at spawn)
     stats.completed++;
     if (p.bot) stats.bot.completed++;
     p.pos.x = at.x; p.pos.z = at.z; p.pos.y = match.terrain.heightAt(at.x, at.z) + 0.2;

@@ -133,6 +133,11 @@ test('the channel completes and returns the soldier to the right stronghold, con
   assert.equal(t.m.recall.stats.completed, 1);
   assert.ok(last(t.got, 'recall', 'end'));
   assert.ok(use(t) !== null, 'nothing left to use');
+  // Used up: the state says not wanted and not carried, so the loadout entry shows empty and one click buys a new one.
+  assert.deepEqual(last(t.got, 'recall', 'state'), { t: 'recall', k: 'state', want: false, n: 0 });
+  t.m.message(t.c, { t: 'recall', op: 'want', on: true });
+  assert.equal(t.m.recall.n(t.p), 1, 'back at the stronghold, one click buys a new one');
+  assert.deepEqual(last(t.got, 'recall', 'state'), { t: 'recall', k: 'state', want: true, n: 1 });
 });
 
 test('refused in combat with a clear message, allowed again once the window passes', () => {
