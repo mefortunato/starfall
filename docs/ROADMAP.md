@@ -5,13 +5,23 @@
 The coordinating session rewrites this note at the end of every phase, so a new session can continue from it alone.
 Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 
-> **Last updated 2026-12-08, after N.10d (focus marks), R0.5 (stability) and N.5d (Team Locker) merged on top of the 2026-12-07 work
-> (843 tests, 27 smoke scenarios, `npm run check` and `npm run smoke` green). Nothing is in flight. Usage at last check: five-hour
-> ~27%, weekly ~55% (weekly cap 80%; be economical: Sonnet, tight prompts, at most two agents at a time, Opus only for AI/bot
-> packages).** Start from `docs/COORDINATOR_PROMPT.md`. Integration branch: `claude/roadmap-orchestrator`.
+> **Last updated 2026-12-08 (evening), after N.10d, R0.5, N.5d, L.1, K.1 and the commander/recall/attribute fixes merged and pushed
+> (852 tests, 27+ smoke scenarios, `npm run check` and a full `npm run smoke` green at `dbc9c50`). In flight: L.2 (`wp/L.2-tickspikes`,
+> tick-spike profiling and client auto-reconnect; told to commit and report; merge when it reports). Usage at last check: five-hour 73%
+> (hit the stop line; window resets 04:00 UTC), weekly 66% (cap 80%); be economical: Sonnet, tight prompts, at most two agents at a
+> time, Opus only for AI/bot packages. Smoke flakes (`minimap`, `sprint-key`, `recall-beacon`) appear when agents load the machine:
+> rerun with `--only <name>` when it is quiet before changing code.** Start from `docs/COORDINATOR_PROMPT.md`. Integration branch:
+> `claude/roadmap-orchestrator`.
+>
+> **Owner said (2026-12-08): movement is good for now (R0.1 closed). Do next, in this order:**
+> A. **Home screen restyle** (item 5 below): one Sonnet agent, `wp/H.2-homestyle`; smoke `menu*` and `onboarding*` screenshots, phone layout.
+> B. **Vision beacons** (item 8 below), as one design package first (Opus: DESIGN 17.13 plus `shared/game/vision-data.js`, `systems/vision.js`,
+>    welcome/event contract, tests, no client), merge, then the client half (Sonnet: fog on minimap and top-down view, beacon item, placement,
+>    enemy-visible rules) and the AI half (Opus: bots and the AI commander obey the same fog, place and hunt beacons). Do not send hidden data
+>    to clients that must not see it (filter in the server, not in the client).
 >
 > **Next, in order:**
-> 1. **R0.1** (M.2 race models and movement): waiting for the owner to re-look at movement after M.2abc; ask before starting M.2ef.
+> 1. ~~R0.1~~ movement accepted by the owner for now (M.2ef only if the owner asks again).
 > 2. **Small leftovers from this phase:** (done 2026-12-08: L.1 commander marking, AI commander marks, locker key Alt+L; K.1 command key tap/hold; commander Z/C strafe; recall beacon reset after use; attribute bars removed) a field channel for the locker (DESIGN 17.12 "optional later"), core tick spikes of 30-165 ms outside the systems
 >    (profile match core and bots; p95 is 14-16 ms), no client auto-reconnect, the solo-melee smoke flake (did not reproduce),
 >    perf on a mid-range laptop and a stranger-proof online run (need a human).
