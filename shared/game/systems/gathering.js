@@ -167,6 +167,8 @@ export default function gathering(match) {
     full: (p) => isFull(oreOf(p)),
     canGather, seamFor, deliver,
     drops: () => [...drops.values()],
+    /** A load lies at (x, z): anyone walks onto it (a killed worker's ore, systems/workers.js). team = whose ore it is. */
+    drop: (x, y, z, n, team) => dropAt(x, y, z, n, team),
     /** Instant gather (tests, tools): the cast's effect without the channel. Null or the reason. */
     gather: (p) => gatherNow(p) ?? null,
     setCarry: (p, ore) => setOre(p, Math.min(E.carry.capacity, ore)),

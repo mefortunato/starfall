@@ -11,7 +11,7 @@
 //
 //   node tools/sim.mjs [--seed 7] [--minutes 35] [--soldiers 5] [--skill 0.5] [--quiet] [--expect-end]
 //                      [--profile]   (per-phase p95/max and the slowest ticks' phase breakdown)
-//                      [--budget N] [--sandbox] [--fields 0|3|5]   (match settings: gear budget, sandbox mode, Control Fields off / forced size)
+//                      [--budget N] [--sandbox] [--fields 0|3|5] [--no-workers]   (match settings: gear budget, sandbox mode, Control Fields off / forced size, no hired workers)
 
 import { Match } from '../shared/game/match.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
@@ -27,7 +27,7 @@ const opt = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 
 const flag = (name) => args.includes(`--${name}`);
 const seed = opt('seed', 7), minutes = opt('minutes', 35), soldiers = opt('soldiers', 5), skill = opt('skill', 0.5);
 const quiet = flag('quiet'), profile = flag('profile');
-const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox') };
+const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox'), workers: !flag('no-workers') };
 if (args.includes('--fields')) settings.fields = opt('fields', 1) === 0 ? false : opt('fields', 1) === 3 || opt('fields', 1) === 5 ? opt('fields', 1) : true; // P3.1: --fields 0 = no Control Fields, 3 or 5 = that many
 
 // Alien instrumentation: a probe system that watches alien kills (nests cleared, raiders, the Tyrant).
@@ -297,8 +297,18 @@ const gatherLine = () => {
     + `delivered ${s.delivered} in ${s.deliveries} trips (bots ${s.bot.delivered}; team 0 ${s.byTeam[0].delivered} / team 1 ${s.byTeam[1].delivered}; ${(s.delivered / mins).toFixed(0)} flux/min) | `
     + `lost on death ${s.lost} (bots ${s.bot.lost}), recovered ${s.recovered} (${s.stolen} stolen), expired ${s.expired}, interrupted ${s.interrupted} | stock left ${left}`;
 };
+const workersLine = () => {
+  const s = m.workers?.stats;
+  if (!s) return '  workers: none';
+  if (!s.on) return '  workers (N.6b): off';
+  const mins = Math.max(0.1, m.time / 60), b = s.byTeam;
+  const hires = m.teams.map((t) => t.ai?.stats.hires ?? 0);
+  return `  workers (N.6b): hired ${s.hired} (team 0 ${b[0].hired} / team 1 ${b[1].hired}; AI commanders ${hires[0]} / ${hires[1]}), killed ${s.killed} (${s.alienHits} Vey hits), fled ${s.fled}, alive ${m.workers.count(0)} / ${m.workers.count(1)} | `
+    + `${s.gathers} gathers, ore ${s.gathered} (team 0 ${b[0].gathered} / team 1 ${b[1].gathered}) | delivered ${s.delivered} in ${s.deliveries} trips (team 0 ${b[0].delivered} / team 1 ${b[1].delivered}; ${(s.delivered / mins).toFixed(0)} flux/min) | lost on death ${s.lostOre}`;
+};
 console.log(staminaLine());
 console.log(gatherLine());
+console.log(workersLine());
 console.log(recallLine());
 const redeployLine = () => {
   const s = m.redeploy?.stats;
@@ -361,6 +371,7 @@ if (flag('expect-end') && !m.over) process.exit(1);
 if (flag('expect-end') && !(m.combat.stats.engages > 0 && m.combat.stats.chains > 0)) { console.error('no bot engaged or chained (C.2 engage not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.recall && m.recall.stats.bot.completed === 0) { console.error('no bot ever recalled (N.9 Recall Beacon not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.gathering?.on && m.gathering.stats.bot.delivered === 0) { console.error('no bot ever delivered ore (N.6a gathering not exercised)'); process.exit(1); }
+if (flag('expect-end') && m.workers?.on && m.workers.stats.deliveries === 0) { console.error('no worker ever delivered ore (N.6b workers not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.redeploy && m.redeploy.stats.bot.completed === 0) { console.error('no bot ever redeployed (R.1 not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.vision?.on && m.vision.stats.bot.planted === 0) { console.error('no bot ever planted a Scout Beacon (B.1 vision not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.fields?.stats.fields && m.fields.stats.flips[0] + m.fields.stats.flips[1] === 0) { console.error('no Control Field ever changed hands (P3.2 not exercised)'); process.exit(1); }

@@ -36,6 +36,7 @@ import { FOCUS } from './focus-data.js';
 import { commanderCamps, campBusy, endParty as endCampParty, partyOf as campParty } from './bot-camps.js';
 import { intelOf } from './ai-vision.js';
 import { AI_VISION } from './ai-vision-data.js';
+import { BOT_WORKERS as BW } from './workers-data.js';
 
 const CAPS = { sentry: 6, cannon: 3, pylon: 3, wall: 16, beacon: 3, armory: 1, nanolab: 1, siege: 1 };
 const OPENING = [
@@ -52,6 +53,7 @@ export class CommanderAI {
     this.think = 1 + team * 0.5;
     this.orderThink = 4;
     this.lockerThink = 6;  // Team Locker reservations (bot-locker.js commanderReserve)
+    this.workerThink = 5;  // N.6b: hiring workers (workers-data.js BOT_WORKERS)
     this.wallSlot = 0;
     this.target = null;
     this.wave = null; // { phase: 'gather' | 'push', rally, since }
@@ -91,6 +93,11 @@ export class CommanderAI {
     this.think -= dt;
     this.orderThink -= dt;
     this.lockerThink -= dt;
+    this.workerThink -= dt;
+    if (this.workerThink <= 0) {
+      this.workerThink = BW.think;
+      this.hireWorkers();
+    }
     if (this.lockerThink <= 0) {
       this.lockerThink = BOT_LOCKER.commanderThink;
       commanderReserve(this.m, this.team);
@@ -103,6 +110,27 @@ export class CommanderAI {
       this.orderThink = 6;
       this.giveOrders();
     }
+  }
+
+  // ---------------------------------------------------------------- workers (N.6b)
+
+  /**
+   * Keeps BOT_WORKERS.target haulers alive (and re-hires lost ones after a pause) once the opening is under way, the team has a
+   * seam of its own with stock and the flux for a hire. They gather by themselves (auto); the flee reflex keeps them out of fights.
+   * N6c puts them on construction sites.
+   */
+  hireWorkers() {
+    if (this.wantsWorker() && this.m.teams[this.team].flux >= this.m.workers.cost(this.team) + BW.reserve) {
+      if (this.m.workers.hire(this.team).worker) this.stats.hires = (this.stats.hires ?? 0) + 1;
+    }
+  }
+
+  /** Is a hire due: the opening under way, fewer than the target alive (a loss waits), an own seam with stock to work? */
+  wantsWorker() {
+    const w = this.m.workers, gs = this.m.gathering;
+    if (!w?.on || !gs?.on || !this.base || this.step < BW.afterStep) return false;
+    if (w.count(this.team) >= BW.target || this.m.time - w.lastLoss(this.team) < BW.rehireDelay) return false;
+    return gs.seams.some((s) => s.side === this.team && s.kind !== 'camp' && s.stock >= BW.minSeamStock);
   }
 
   // ---------------------------------------------------------------- building
@@ -133,7 +161,8 @@ export class CommanderAI {
     const banked = team.flux >= COMMANDER_BANK.flux ? COMMANDER_BANK.extraCaps[type] ?? 0 : 0; // spend a late hoard
     if (this.own(type).length >= (CAPS[type] ?? 99) + banked) { this.step++; return; }
     if ((def.req || []).some((r) => !team.tech.has(r)) && (def.req || []).every((r) => this.own(r).length)) return; // wait for tech
-    if (team.flux < this.m.structureCost(this.team, type)) return;
+    // A due hire comes first: the build order waits until the flux covers the hire as well (the saving is a few seconds of income).
+    if (team.flux < this.m.structureCost(this.team, type) + (this.wantsWorker() ? this.m.workers.cost(this.team) + BW.reserve : 0)) return;
     const spot = this.place(type);
     if (spot) {
       this.m.build(this.team, type, spot.x, spot.z, spot.rot);

@@ -18,7 +18,7 @@ function put(m, p, x, z) { p.pos.x = x; p.pos.z = z; p.pos.y = m.terrain.heightA
 
 /** One human soldier on team 0 (no bots), spawned. */
 function setup({ seed = 5, settings } = {}) {
-  const m = new Match({ seed, soldiers: 0, settings });
+  const m = new Match({ seed, soldiers: 0, settings: { workers: false, ...settings } });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', team: 0, role: 'soldier', loadout: { primary: 'carbine', mender: false, grenades: false } });

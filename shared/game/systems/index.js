@@ -36,6 +36,8 @@
 //                                             // (field = a view from match.fields.get(n); from = the old owner -1 | 0 | 1, to = the new team)
 //       onPetKilled(pet, killer, team) {},   // system-to-system (called by the pets system): a pet was killed; killer = an
 //                                             // enemy soldier or null, team = the killer's team or null
+//       onWorkerKilled(worker, killer, team) {}, // system-to-system (called by the workers system, N.6b): a hired worker was
+//                                             // killed; killer = an enemy soldier or null, team = the killer's team or null
 //       onAlienKilled(alien, killer, team) {}, // system-to-system (called by the aliens system): an alien died;
 //                                             // killer = soldier or null, team = the killer's team or null
 //       modifyPlayerDamage(dmg, victim, attacker, weapon, structure) { return dmg; },
@@ -110,6 +112,7 @@ import pets from './pets.js';
 import melee from './melee.js';
 import camps from './camps.js';
 import gathering from './gathering.js';
+import workers from './workers.js';
 import stamina from './stamina.js';
 import recall from './recall.js';
 import nestRewards from './nest-rewards.js';
@@ -122,4 +125,4 @@ import aiVision from './ai-vision.js';
 import redeploy from './redeploy.js';
 import fields from './fields.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, camps, gathering, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields];
+export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, camps, gathering, workers, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields];
