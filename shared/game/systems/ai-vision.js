@@ -18,7 +18,7 @@ const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export default function aiVision(match) {
   const stats = {
     memory: { hits: 0, picks: 0 }, scouting: { trips: 0, seen: 0, failed: 0 }, flankScouts: 0,
-    plans: 0, abandoned: { time: 0, refused: 0, broken: 0 }, placed: { good: 0, fair: 0, poor: 0 }, bought: 0, huntTrips: 0,
+    plans: 0, abandoned: { time: 0, refused: 0, broken: 0 }, why: {}, placed: { good: 0, fair: 0, poor: 0 }, bought: 0, huntTrips: 0,
   };
   const st = new WeakMap(); // bot player → { at, plan, walk, hunt, duty, rng }
   const stateOf = (p) => {
@@ -56,9 +56,9 @@ export default function aiVision(match) {
     if (s.plan) {
       if (bot.inFight()) return;
       if (flat(s.plan, p.pos) > B.reach) return;
-      const r = V.place(p, s.plan.x, s.plan.z);
+      const r = V.place(p); // at its feet, at most `reach` m from the scored spot (no range refusal if it drifts a little)
       if (r == null) s.plan.hold = now + SCOUT.channel + 0.5;
-      else { s.plan = null; stats.abandoned.refused++; stats.why = r; }
+      else { s.plan = null; stats.abandoned.refused++; stats.why[r] = (stats.why[r] ?? 0) + 1; }
       return;
     }
     s.walk = null;
@@ -66,12 +66,11 @@ export default function aiVision(match) {
     const own = V.beacons(p.team);
     s.skip ??= new Map();
     const open = purposes(match, p.team).filter((q) => !covered(own, q.x, q.z) && !((s.skip.get(`${q.kind}${Math.round(q.x)}`) ?? -1) > now));
-    let target = null;
-    if (s.duty) target = open.find((q) => q.kind === s.duty.side) ?? null;
-    if (!target) {
-      let bd = B.zone;
-      for (const q of open) { const d = flat(q, p.pos); if (d < bd) { bd = d; target = q; } }
-    }
+    // The nearest open purpose point in its zone; a flank scout keeps its last charge for its flank.
+    const flank = s.duty ? open.find((q) => q.kind === s.duty.side) ?? null : null;
+    let target = null, bd = B.zone;
+    if (!flank || V.n(p) > 1) for (const q of open) { const d = flat(q, p.pos); if (d < bd) { bd = d; target = q; } }
+    target ??= flank;
     if (!target) return;
     if (flat(target, p.pos) > B.zone) { s.walk = { x: target.x, z: target.z }; return; } // a flank scout on its way
     const spot = bestSpot(match, p, target, s.rng, (x, z) => V.plantError(p, x, z));

@@ -33,15 +33,15 @@ export const AI_VISION = {
   // ---------------------------------------------------------------- bots and the Scout Beacon
   bot: {
     think: 1.5,                // s between two beacon thoughts of a bot
-    reserve: 220,              // credits a bot keeps after buying a charge at spawn (a flank scout: scoutReserve)
+    reserve: 250,              // credits a bot keeps after buying a charge at spawn (a flank scout: scoutReserve)
     scoutReserve: 60,
     buy: 1, scoutBuy: 2,       // charges bought at spawn
-    teamCap: 7,                // the team stops buying when its planted + carried beacons reach this (SCOUT.perTeam is 8)
+    teamCap: 6,                // the team stops buying when its planted + carried beacons reach this (SCOUT.perTeam is 8)
     zone: 60,                  // m: a bot considers a beacon for a purpose point this close to it
     covered: 50,               // m: a purpose point with an own beacon this close needs none
     samples: 12,               // candidate spots scored per plan
     sampleR: 24,               // m around the purpose point
-    reach: 2.2,                // m: close enough to plant at the chosen spot
+    reach: 2.5,                // m: close enough to the chosen spot to plant at its feet
     planTime: 40,              // s a plan lasts before the bot gives up on it
     detour: 90,                // m: the farthest a bot leaves its way for a plan
     retry: 40,                 // s before a bot tries again a purpose point it found no spot for
