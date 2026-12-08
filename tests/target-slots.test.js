@@ -147,3 +147,12 @@ test('key migration: a rebound auto-target key becomes the chain key; the old pe
   assert.equal(b.attack[0], 'KeyQ');
   assert.deepEqual(loadBindings('Bo', s).chain, defaultBindings().chain);
 });
+
+test('dying clears the manual aim and the fighting target', () => {
+  const s = new TargetSlots();
+  s.select('p3'); s.setEngaged('p4');
+  s.onDeath();
+  assert.equal(s.manual, null);
+  assert.equal(s.engaged, null);
+  assert.equal(s.aim, null);
+});

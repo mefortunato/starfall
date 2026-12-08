@@ -416,6 +416,9 @@ export class Game {
     if (!msg.silent) this.hud.kill(k, v, msg.w, msg.s ? { type: msg.s, team: msg.st } : null);
     if (msg.id === this.myId) {
       this.soldier.die();
+      this.targeting?.slots.onDeath();
+      this.engaged = null;
+      this.attackOn = false;
       if (this.role === 'soldier') {
         this.mode = 'dead';
         this.deathAt = this.soldier.pos.clone();

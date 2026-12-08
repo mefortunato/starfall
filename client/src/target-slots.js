@@ -27,6 +27,9 @@ export class TargetSlots {
   /** The fighting target from the match. */
   setEngaged(id) { this.engaged = typeof id === 'string' && id ? id : null; }
 
+  /** My soldier died: no aim and no fighting target are carried into the next life. */
+  onDeath() { this.manual = null; this.engaged = null; }
+
   /** Drop a manual aim for which valid(id) is false (dead, gone). True when it was dropped. */
   validate(valid) {
     if (this.manual === null || valid(this.manual)) return false;
