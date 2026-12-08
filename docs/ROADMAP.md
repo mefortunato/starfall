@@ -12,8 +12,7 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >
 > **Next, in order:**
 > 1. **R0.1** (M.2 race models and movement): waiting for the owner to re-look at movement after M.2abc; ask before starting M.2ef.
-> 2. **Small leftovers from this phase:** command-bar marking for the commander build row (N.10d), AI commander marks, a locker key
->    binding and a field channel for the locker (DESIGN 17.12 "optional later"), core tick spikes of 30-165 ms outside the systems
+> 2. **Small leftovers from this phase:** (done 2026-12-08: L.1 commander marking, AI commander marks, locker key Alt+L; K.1 command key tap/hold; commander Z/C strafe; recall beacon reset after use; attribute bars removed) a field channel for the locker (DESIGN 17.12 "optional later"), core tick spikes of 30-165 ms outside the systems
 >    (profile match core and bots; p95 is 14-16 ms), no client auto-reconnect, the solo-melee smoke flake (did not reproduce),
 >    perf on a mid-range laptop and a stranger-proof online run (need a human).
 > 3. **Tuning after human play:** N.5c-f, race-body pass in `races.js` (Graven 225 hp vs Kestrel 135 hp skews every pair; Graven
@@ -27,7 +26,7 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >    screen (menu, onboarding, loadout entry, `client/index.html` and its CSS) should be restyled to match (grass greens, earth tones,
 >    the V.2c palette); check the phone layout and the smoke `menu*`/`onboarding*` screenshots.
 > 6. **N.6** (proposal in DESIGN 17.7) and **Phase 3** need the owner's go-ahead; do not start them unattended.
-> 7. ~~**Race attribute bars**~~ **owner said yes 2026-12-08, removal in progress** (display-only `STATS`; the picker shows the real numbers instead).
+> 7. ~~**Race attribute bars**~~ **done:** removed; the race picker shows health, speed, jump and regeneration bars plus the perk line.
 > 8. **Vision beacons / fog of war (owner note 2026-12-08, design first, needs the owner's go-ahead on numbers):** the commander must not see the whole
 >    map. Everyone (soldiers and commander) sees the terrain and the general shape of the map, but player indicators, minimap dots and
 >    events (fights, structures going up, camps and nests changing, marks and commands from others) show only inside the range of one of the team's
