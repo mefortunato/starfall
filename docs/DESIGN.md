@@ -1093,7 +1093,7 @@ economic manager, not just a builder.
   the AI-only sim must show gathering, hiring and construction by workers.
 
 
-**Proposal (design pass, 2026-12-06; not built, awaiting the owner's go-ahead).** Today flux comes only from the
+**Proposal (design pass, 2026-12-06; the owner approved building it; N6a built, see the as-built note below).** Today flux comes only from the
 stronghold (2/s), extractors on flux wells (1.6/s each, 120 flux, 18 s build) and kills; structures build on their own
 from their `time`. Start flux is 450, so a match is spent early and then trickles. The proposal keeps that trickle as a
 floor and adds a gathered income that is worth more than it, so gathering is a real but optional job.
@@ -1126,6 +1126,26 @@ floor and adds a gathered income that is worth more than it, so gathering is a r
 7. **Questions for the owner.** (a) Is the `classic`/`gathered` match option acceptable, with `gathered` becoming the
    default after balance? (b) Should soldiers be able to build sites, or workers only? (c) Should carried ore drop
    on death for the enemy to take (adds risk, proposed yes)? (d) Is a flux-only economy right, or a second resource?
+
+**As built (N6a, soldier gathering).** `shared/game/economy-data.js` (all numbers and texts, the `item.gather` record), `economy.js` (pure: `generateSeams`,
+amounts, regrowth), `systems/gathering.js` (`match.gathering`), `bot-gather.js` (weights in `bots-roles-data.js` `BOT_GATHER`); client
+`systems/gathering.js`; tests `tests/gathering.test.js`; the sim prints a `gathering (N.6a)` line and `--expect-end` needs a bot delivery. Choices where
+the open questions stayed open (proposal defaults): (a) match option `settings.economy` `'gathered'` (default, N6a) or `'classic'` (no seams, no action); passive
+income is NOT reduced yet (N6d). (b) Soldiers only gather; building by soldiers is for N6c. (c) Carried ore drops on death for anyone to take (yes). (d) Flux only.
+Numbers: seams are `safe` (stock 600, chunk 25, regrow 0.9/s, two per side near the base), `flank` (800, 32, 0.8/s, two per side) and `camp` (1200, 45, 0.7/s,
+two per side beside the nearest team-side camps, then outposts, 17-22 m from their centre, so inside a camp's aggro); the stock is in flux-worth of ore, so ore
+delivered = flux paid, 1:1. Gather: item.gather, a 4 s cast within 5 m of a seam, broken by moving or any damage (the system also cancels on hits under the
+action engine's 10 hp limit); it takes min(chunk, stock, room). Carry 100 (about 4 safe gathers); full = speed x0.85 (`playerStats`) and no sprint (the
+`canSprint` hook: the system sits before `stamina` in `SYSTEMS` so bots obey it, the client gate reads `game.carryFull`). Delivery is automatic when within 8 m of
+the own stronghold's edge. A death drops the load (lives 90 s, picked up by walking within 2.6 m, 40 live drops at most); the picker may be the enemy and pays their
+own team. Payoff check (a safe loop of about 34 s per 100 ore): roughly 5 loads in 3 minutes, about 530 flux, against 2 extractors' 576 in the same time; a
+risky camp seam pays more per trip (45 per gather). Seams use their own seed stream (`seed ^ ECONOMY.seedSalt`), validated for dry, flat ground and clearance from
+bases, wells, nests, outposts and each other, and mirrored through the centre; they never move wells, nests, camps or outposts and add no flats to the terrain.
+Bots: a poor team (flux below 330, after 40 s) sends up to 2 volunteers (a fixed roll on the bot id against role + style weights: supports and medics most,
+tanks and breachers rarely) to the nearest safe or flank seam with no enemy within 38 m; a threat ends the job, a loaded bot heads home; guarded camp seams stay a
+human choice. Sim, seed 3, 12 min: 88 gathers, 2035 ore delivered (170 flux/min) by 2 bots, none lost. Not built in N6a: the Depot structure (it needs a
+structure kit, a build-menu entry, an AI placement rule and client models; the stronghold is the only drop-off, a candidate for N6d), a match-menu control for the
+option (set `settings.economy` by hand for now), professions' gathering perks, and ore on the AI commander's plan. Seam stock regrowth is told to clients every 2 s.
 
 ### 17.8 Race x profession synergies (owner note, 2026-12-06; review and proposal, not built)
 

@@ -24,6 +24,7 @@ import {
 } from './bot-gear.js';
 import { BOT, TARGETING as TW, STYLE_COMBAT, KEEP, BOT_ACTIONS as BX, BOT_HUNT as BH, BOT_MELEE, BOT_KITE as BK } from './bots-data.js';
 import { thinkRedeploy } from './bot-redeploy.js'; // R.1
+import { thinkGather } from './bot-gather.js'; // N.6a: gathering ore for the team's flux
 import { actRole, thinkRole, thinkTrip, thinkRecall, tripIgnores, roleKeep, roleGoal, newRoleStats, recalled } from './bot-roles.js'; // N.1d role AI + services trips
 import {
   botStats, thinkCampHunt, thinkCamp, campGoal, campSkip, campTarget, campHold, campMove, campWeapon, campAvoid, splashRisk,
@@ -168,6 +169,7 @@ export class Bot {
     this.lootT = 0;
     this.hurtBy = null;       // { id, at }
     this.rm = null;           // role movement advice (bot-roles.js thinkRole)
+    this.gather = null;       // a gather job { phase, seam, since, x, z } (bot-gather.js, N.6a)
     this.trip = null;         // a trip home to the stronghold services (bot-roles.js thinkTrip)
     this.settleUntil = 0;     // standing still until then before a cast (bot-roles.js actRole)
     this.campPlan = null;     // camp hunt plan, recomputed each think (bot-camps.js thinkCamp)
@@ -524,6 +526,7 @@ export class Bot {
       campLure(this); // N.5c: a hunter at its stand point lures the mob it pulls
       this.perceive();
       thinkRole(this);
+      thinkGather(this);
       if (this.trip) thinkTrip(this);
       if (m.rnd() < BOT.actChance[0] + this.skill * BOT.actChance[1]) this.act();
     }
@@ -633,11 +636,11 @@ export class Bot {
           const st = this.steer(g.x, g.z);
           if (st) { wx = st.x; wz = st.z; }
           this.sprint = dist > 25;
-        } else if (dist < (g.trip || g.beacon ? 2 : 9) && g.kind === 'point') { // a trip home walks right up to the services (B.3: and a beacon spot)
+        } else if (dist < (g.trip || g.beacon || g.gather ? 2 : 9) && g.kind === 'point') { // a trip home walks right up to the services (B.3: and a beacon spot)
           // Arrived: hold around the spot.
           this.strafeT -= dt;
           if (this.strafeT <= 0) { this.strafeT = 1.5 + m.rnd() * 3; this.idleDir = m.rnd() * Math.PI * 2; this.idleMove = m.rnd() < 0.5; }
-          if (this.idleMove) { wx = Math.sin(this.idleDir) * 0.5; wz = Math.cos(this.idleDir) * 0.5; }
+          if (this.idleMove && !g.gather) { wx = Math.sin(this.idleDir) * 0.5; wz = Math.cos(this.idleDir) * 0.5; }
         } else if (step) {
           wx = step.x; wz = step.z;
           this.sprint = dist > 40 || (!!this.rm?.lead && dist > this.rm.lead); // a tank leads the push

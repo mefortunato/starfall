@@ -19,6 +19,7 @@ export default function stamina(game) {
     get mods() { return mods; },
     /** Advances the local meter; returns whether the body sprints this frame. speed = horizontal speed of last frame. */
     step(dt, want, speed) {
+      if (game.carryFull) want = false; // a full ore pack cannot sprint (gathering.js, N.6a)
       const was = api.sprinting;
       api.sprinting = stepStamina(api.st, want, speed > STAMINA.movingSpeed, dt, mods);
       // A toggled sprint ends when the meter runs out (so it does not restart by itself at the start threshold).
