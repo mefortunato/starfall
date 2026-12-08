@@ -26,11 +26,17 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 > 5. **Home screen restyle (owner note 2026-12-08):** the neon look was replaced by the grassland look in the game, so the home/title
 >    screen (menu, onboarding, loadout entry, `client/index.html` and its CSS) should be restyled to match (grass greens, earth tones,
 >    the V.2c palette); check the phone layout and the smoke `menu*`/`onboarding*` screenshots.
-> 7. **Race attribute bars (owner question 2026-12-08):** Strength, Agility, Stamina, Intellect and Psyche (`STATS` in `shared/races.js`) are
->    display only: nothing in the sim, bots or balance reads them (real race differences are speed, jump, gravity, hp, regen, size, the
->    perk line and the race x profession synergies). Proposal: remove the five bars from the race picker and show the real numbers (hp,
->    speed, jump, regen, size, perk) plus a line on what the pairing with each profession does; drop `stats`/`STATS`/`STAT_MAX`. Waiting for the owner's yes.
 > 6. **N.6** (proposal in DESIGN 17.7) and **Phase 3** need the owner's go-ahead; do not start them unattended.
+> 7. ~~**Race attribute bars**~~ **owner said yes 2026-12-08, removal in progress** (display-only `STATS`; the picker shows the real numbers instead).
+> 8. **Vision beacons / fog of war (owner note 2026-12-08, design first, needs the owner's go-ahead on numbers):** the commander must not see the whole
+>    map. Everyone (soldiers and commander) sees the terrain and the general shape of the map, but player indicators, minimap dots and
+>    events (fights, structures going up, camps and nests changing, marks and commands from others) show only inside the range of one of the team's
+>    own **scout beacons**. A beacon is an item a soldier places on the map (a carried consumable like the Recall Beacon); it reveals map
+>    and events to the team in a radius; the enemy can destroy it, so play is about hiding it in trees, shrubs and folds of ground (small, low
+>    signature, shown to the enemy only when they come near or see it). Open points: radius, hp, cost and carry limit, whether strongholds,
+>    turrets and teammates give their own vision, what the commander sees with no beacon, bots and the AI commander placing and hunting beacons
+>    (the AI must obey the same fog), snapshot size (send only revealed data), minimap and top-down rendering. Draft it as DESIGN 17.13, then split into a system
+>    (`systems/vision.js`), client half, AI half.
 >
 > **As built this phase:** N.10d focus marks (Alt+Q, chevron and ring, bot weight 45, Kestrel Deadeye `tricks.followFocus`, audio cues
 > `command`/`ping`; DESIGN 17.10). R0.5: `onLeave(p)` hook, lost-connection returns to the menu, `stability-*` tests, smoke
