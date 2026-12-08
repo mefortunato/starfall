@@ -36,6 +36,14 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >    screen (menu, onboarding, loadout entry, `client/index.html` and its CSS) should be restyled to match (grass greens, earth tones,
 >    the V.2c palette); check the phone layout and the smoke `menu*`/`onboarding*` screenshots.
 > 6. **N.6** (proposal in DESIGN 17.7) and **Phase 3** need the owner's go-ahead; do not start them unattended.
+> 9. **Redeploy at any spawn point (owner request 2026-12-08, next after B.3):** `Match.spawnPoints(team)` and `p.spawnAt` already let a dead soldier pick a complete
+>    spawn structure (stronghold or Field Relay). Add: a living soldier who walks into a spawn structure (stronghold or relay, a short
+>    channel, not in combat, like the services screen) can **redeploy**: choose any valid spawn point of their team and respawn there (the
+>    stronghold from a relay, a relay from the stronghold, or between relays), keeping or re-choosing the loadout and with the normal
+>    respawn timer rules decided in a short design note (cost, delay, cooldown to stop abuse). The commander's build bar already places Field
+>    Relays: make sure relays are enterable and show up in the choice, and that the AI commander builds them and bots redeploy through them (every
+>    mechanic works for bots). Touches `match.js` spawn hooks, `systems/services.js`, client deploy sheet; tests `tests/redeploy.test.js`, sim line,
+>    smoke scenario.
 > 7. ~~**Race attribute bars**~~ **done:** removed; the race picker shows health, speed, jump and regeneration bars plus the perk line.
 > 8. **Vision beacons / fog of war (owner note 2026-12-08, design first, needs the owner's go-ahead on numbers):** the commander must not see the whole
 >    map. Everyone (soldiers and commander) sees the terrain and the general shape of the map, but player indicators, minimap dots and
