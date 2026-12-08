@@ -258,11 +258,11 @@ export class Controls {
   setFaceAssist(on) { this.faceAssist = !!on; saveFaceAssist(this.faceAssist); }
 
   /** Combat face assist (face-assist.js): ease the facing toward the fighting target; never while the right button looks around. */
-  assistFace(dt, turnKey) {
+  assistFace(dt, turnKey, moving = false) {
     const g = this.g, s = g.soldier;
     const at = g.engaged ? g.posOf(g.engaged) : null;
     const yaw = stepFaceAssist(this.assist, dt, {
-      enabled: this.faceAssist, soldier: g.mode === 'soldier', rightHeld: this.right, turnKey, orbiting: this.orbiting,
+      enabled: this.faceAssist, soldier: g.mode === 'soldier', rightHeld: this.right, turnKey, moving, orbiting: this.orbiting,
       hasTarget: !!at,
       los: () => { const t = g.targeting, info = t.describe(g.engaged); return !!info && info.hostile && t.measure(info, at).los; },
       error: () => wrap(yawToward(s.pos.x, s.pos.z, at[0], at[2]) - s.yaw),
@@ -278,8 +278,8 @@ export class Controls {
     let strafe = D('strafeRight') - D('strafeLeft');
     const turnKeys = D('turnRight') - D('turnLeft');
     if (this.right) strafe += turnKeys; else s.yaw -= turnKeys * C.turnRate * dt;
-    this.assistFace(dt, turnKeys !== 0);
     if (fwd !== 0 || strafe !== 0) this.autorun = false;
+    this.assistFace(dt, turnKeys !== 0, fwd !== 0 || strafe !== 0 || this.autorun || (this.left && this.right));
     if (this.autorun || (this.left && this.right)) fwd = Math.max(fwd, 1);
     const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), rx = Math.cos(s.yaw), rz = -Math.sin(s.yaw);
     const f = fwd >= 0 ? fwd : fwd * C.backScale, st = strafe * C.strafeScale;

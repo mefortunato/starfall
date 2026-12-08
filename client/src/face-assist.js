@@ -18,6 +18,7 @@ export function newFaceAssist() {
  *   enabled        the option is on
  *   soldier        false in the commander view (or dead)
  *   rightHeld      the right mouse button is down (camera look: the assist must not turn the camera)
+ *   moving         the soldier is moving (move keys or autorun): the camera is never redirected while running
  *   turnKey        a turn key is held; `orbiting` the left button drags the camera
  *   hasTarget      a fighting target exists
  *   error()        yaw still to turn to face it (radians, signed); called only when a pulse is due
@@ -25,7 +26,7 @@ export function newFaceAssist() {
  * Returns the yaw change to apply this frame (0 when nothing). Any blocker cancels a turn in progress.
  */
 export function stepFaceAssist(s, dt, i, cfg = C) {
-  const blocked = !i.enabled || !i.soldier || i.rightHeld || i.turnKey || i.orbiting || !i.hasTarget;
+  const blocked = !i.enabled || !i.soldier || i.rightHeld || i.turnKey || i.orbiting || i.moving || !i.hasTarget;
   if (blocked) {
     s.left = 0; s.easeLeft = 0;
     if (!i.hasTarget || !i.enabled || !i.soldier) s.wait = cfg.faceAssistEvery; // a fresh fight starts a second in

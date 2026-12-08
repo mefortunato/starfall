@@ -51,3 +51,11 @@ test('a tiny error is left alone and line of sight is only asked on a pulse', ()
   run(newFaceAssist(), 0.5, base({ los: () => { calls++; return true; } }));
   assert.equal(calls, 0);
 });
+
+test('face assist never redirects the camera while the soldier is moving, and resumes when they stop', () => {
+  const s = newFaceAssist();
+  const mv = { ...base(), moving: true };
+  assert.equal(run(s, 3, mv), 0, 'running: no redirect');
+  const d = run(s, 2, { ...base(), moving: false });
+  assert.ok(Math.abs(d) > 0, 'standing still: the assist works again');
+});
