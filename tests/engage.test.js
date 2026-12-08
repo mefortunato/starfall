@@ -44,7 +44,7 @@ function arena({ gap = 10, seed = 9 } = {}) {
 }
 
 test('engage: Q with an aim engages it; p.engaged mirrors it; out of weapon range is allowed and attacks wait', () => {
-  const { m, p, e, id, run, send } = arena({ gap: 90 }); // pistol range is 60 m
+  const { m, p, e, id, run, send } = arena({ gap: 72 }); // pistol range is 60 m; soldiers see 80 m (an unseen enemy cannot be engaged, B.3)
   assert.equal(p.engaged, null);
   send({ t: 'target', id: id(e) });
   assert.equal(m.combat.engagedOf(p), null, 'aiming alone never fights');

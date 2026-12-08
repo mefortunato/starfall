@@ -115,5 +115,6 @@ import comms from './comms.js';
 import botComms from './bot-comms.js';
 import focusMark from './focus-mark.js';
 import vision from './vision.js';
+import aiVision from './ai-vision.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, camps, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision];
+export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, camps, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision];

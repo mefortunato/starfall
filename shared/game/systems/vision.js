@@ -40,7 +40,7 @@ export default function vision(match) {
   const stats = {
     on, bought: 0, planted: 0, refused: 0, destroyed: 0, expired: 0, replaced: 0, left: 0, found: 0, lost: 0, killedBy: { soldier: 0, other: 0 },
     revealedStructures: 0, revealedAliens: 0, deferred: 0, flushed: 0, dropped: 0, trimmed: 0, rowsCut: 0,
-    bot: { bought: 0, planted: 0, tries: 0 },
+    bot: { bought: 0, planted: 0, tries: 0, killed: 0 },
   };
 
   // ---------------------------------------------------------------- state
@@ -202,7 +202,7 @@ export default function vision(match) {
     beacons.delete(b.id);
     match.removeEntity(b);
     invalidate();
-    if (why === 'destroyed') { stats.destroyed++; if (by?.role === 'soldier') stats.killedBy.soldier++; else stats.killedBy.other++; }
+    if (why === 'destroyed') { stats.destroyed++; if (by?.role === 'soldier') stats.killedBy.soldier++; else stats.killedBy.other++; if (by?.bot) stats.bot.killed++; }
     else if (why === 'expired') stats.expired++;
     else if (why === 'replaced') stats.replaced++;
     else if (why === 'left') stats.left++;
@@ -261,7 +261,7 @@ export default function vision(match) {
     beacons.set(b.id, b);
     invalidate();
     stats.planted++;
-    if (p.bot) stats.bot.planted++;
+    if (p.bot) { stats.bot.planted++; match.aiVision?.planted(p, b); }
     toTeam(p.team, { t: 'vis', k: 'add', b: [rowOf(b)] });
     sync(p);
     return b;
@@ -508,6 +508,7 @@ export default function vision(match) {
   // ---------------------------------------------------------------- bots: the trivial default (B.3 replaces it)
 
   function botThink(p) {
+    if (match.aiVision) return; // B.3 plays the beacon for bots (systems/ai-vision.js)
     const c = carry.get(p);
     if (!c?.n || match.actions?.casting(p)) return;
     const t = match.time;
@@ -551,7 +552,7 @@ export default function vision(match) {
       invalidate();
       const c = cs(p);
       c.n = 0;
-      if (p.bot) { const k = botBuys(p.credits, 0); if (k > 0) buy(p, k); }
+      if (p.bot) { if (!match.aiVision) { const k = botBuys(p.credits, 0); if (k > 0) buy(p, k); } }
       else if (c.want) buy(p);
       sync(p);
     },

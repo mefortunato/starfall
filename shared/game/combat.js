@@ -23,7 +23,7 @@
 //   settling(p)                              the settle wait if p's auto-attack was held back by moving this tick, else 0 (snap.me[5] = 2: engaged but waiting)
 //   stunned(p)                               is p (a soldier or entity) stunned (p.stunUntil, set by systems/melee.js)?
 //   attackersOf(p)                           enemy soldiers engaged with soldier p (outnumbered DEF, B.3)
-//   stats                                    counters for tools/sim.mjs: { settleBlocks, meleeHits, meleeSwings, engages, switches, chains }
+//   stats                                    counters for tools/sim.mjs: { settleBlocks, meleeHits, meleeSwings, engages, switches, chains, blind } (blind: aims and engages refused on an enemy the team does not see, B.3)
 //   tick(dt)                                 aim and fighting-target upkeep, chain, auto-attacks (called by the match each tick)
 // attacker is a soldier or a turret (structure); a player's aim and fighting target live here (p.engaged is only a mirror).
 
@@ -43,7 +43,7 @@ export function createCombat(match) {
   const rnd = mulberry32((match.seed ^ 0xc0b47) >>> 0);
   const states = new WeakMap(); // player → { target (aim), engaged, chain, movedAt, settleLeft, blockedAt }
   const stateOf = (p) => { let s = states.get(p); if (!s) { s = { target: null, engaged: null, ...AUTO_DEFAULTS, movedAt: -1e9, settleLeft: 0, blockedAt: -1 }; states.set(p, s); } return s; };
-  const stats = { settleBlocks: 0, meleeHits: 0, meleeSwings: 0, engages: 0, switches: 0, chains: 0 };
+  const stats = { settleBlocks: 0, meleeHits: 0, meleeSwings: 0, engages: 0, switches: 0, chains: 0, blind: 0 };
   const roll = ([lo, hi]) => lo + (hi - lo) * rnd();
 
   const isStructure = (o) => typeof o.type === 'string' && match.structures.get(o.id) === o;
@@ -116,6 +116,13 @@ export function createCombat(match) {
     if (tellIt && had) notify(p, null, true, reason);
   }
 
+  /** An enemy p's team does not see (B.3): aiming at or engaging it by id (in select range) is refused like a missing target. */
+  function blind(p, t) {
+    if (!t || !match.vision || t.team === p.team || match.vision.canSee(p.team, t.obj)) return false;
+    stats.blind++;
+    return true;
+  }
+
   function setTarget(p, id) {
     const s = stateOf(p);
     if (id === null || id === undefined) { clear(p, true); return null; }
@@ -128,6 +135,7 @@ export function createCombat(match) {
     const d = flat(p, t);
     if (d > COMBAT.selectRange) return fail('range');
     if (cloaked(t) && d > COMBAT.cloakReveal) return fail('cloaked');
+    if (blind(p, t)) return fail('invalid');
     s.target = id;
     notify(p, id, true);
     return null;
@@ -160,7 +168,7 @@ export function createCombat(match) {
   function engage(p, id) {
     if (id === null || id === undefined) { disengage(p); return null; }
     const s = stateOf(p);
-    const err = typeof id === 'string' ? engageError(p, id) : 'invalid';
+    const err = typeof id === 'string' ? engageError(p, id) || (blind(p, resolve(id)) ? 'invalid' : null) : 'invalid';
     if (err) { tell(p, { id: s.engaged, ok: false, reason: err }); return err; }
     if (s.engaged === id) return null;
     if (s.engaged !== null) stats.switches++; else stats.engages++;

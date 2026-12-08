@@ -345,6 +345,9 @@ test('AI commander: marks its wave goal, spaced by the cooldown, capped by the t
   m.focus.marksOf(0).length = 0;
   ai.markAt = -1e9;
   const marks = () => m.focus.marksOf(0).filter((x) => x.by === ai.seat.id);
+  // Under the fog (B.3) the AI marks only what its team sees, besides its goal: a scout of team 0 stands near the goal.
+  const scout = [...m.players.values()].find((q) => q.team === 0 && q.alive && q.role === 'soldier');
+  scout.pos.x = goal.x + 40; scout.pos.z = goal.z; scout.pos.y = m.terrain.heightAt(scout.pos.x, scout.pos.z) + 0.2;
   ai.markThink(goal);
   assert.equal(marks().length, 1, 'one mark placed');
   assert.equal(marks()[0].role, 'ai');
