@@ -1059,7 +1059,8 @@ try {
     await page.waitForTimeout(5000);
   });
 
-  // R0.5: the server goes away mid-match (restart): the client says so and returns to the menu, then rejoins when it is back.
+  // R0.5 / L.2: the server goes away mid-match (restart): the client says so, retries by itself (3 bounded attempts) and is back in
+  // the match when the server returns; when the server stays away it falls back to the menu message and the buttons work again.
   await scenario(browser, 'online-reconnect', async (page) => {
     const spare = port + 1; // its own server so the others keep theirs
     const boot = () => spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(spare), FEEDBACK_DIR: feedbackDir }, stdio: 'ignore' });
@@ -1077,6 +1078,14 @@ try {
       const text = await page.textContent('#login-status');
       if (!/lost|server/i.test(text)) throw new Error(`no lost-connection message on the menu: "${text}"`);
       if (await page.evaluate(() => !!window.starfall.game)) throw new Error('the dead game is still running');
+      srv = boot(); // back: the client's retries (or the dev server's page reload) put it back in the match without a click
+      await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+      await page.waitForTimeout(1500);
+      // And when it does not come back: after the attempts the menu says so and online play can be started again by hand.
+      srv.kill('SIGKILL');
+      // (the dev server's own page-reload on reconnect can pre-empt the client's retries, so either text is the menu fallback)
+      await page.waitForFunction(() => /Back at the menu|Could not reach/.test(document.getElementById('login-status').textContent), null, { timeout: 45000 });
+      if (await page.evaluate(() => document.getElementById('play-online').disabled)) throw new Error('the menu buttons stay disabled after the attempts ran out');
       srv = boot();
       await up();
       await page.click('#play-online');

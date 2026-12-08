@@ -8,13 +8,15 @@
 
 import { SEA_LEVEL } from '../constants.js';
 import { footprintCircles } from './data.js';
+import { NAV } from './nav-data.js';
 
 const CELL = 5;
 const NEIGHBOURS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
+const DI = NEIGHBOURS.map((e) => e[0]), DJ = NEIGHBOURS.map((e) => e[1]), LEN = NEIGHBOURS.map((e) => e[2]);
 const ENEMY_STRUCT_COST = 14;
 const OWN_STRUCT_COST = 80;
 const SOLID_CELL_COST = 40; // a cell centre inside a static solid: stepping out of one is allowed, routing through is not worth it
-const REFRESH = 1.5; // seconds: a stale field is rebuilt at most this often
+const REFRESH = NAV.refresh; // seconds: a stale field is rebuilt at most this often
 
 export class NavGrid {
   constructor(terrain, radius) {
@@ -28,6 +30,8 @@ export class NavGrid {
     this.edges = new Uint8Array(n * n); // bit k set: the step from this cell to NEIGHBOURS[k] crosses a static solid
     this.version = 0;
     this.fields = new Map();
+    this.costs = new Map(); // team -> { version, cost: Float64Array } (per-team cell costs, rebuilt when the structures change)
+    this.stamp = -1; this.builds = 0; // builds so far at game time `stamp` (fieldBudgeted)
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
         const [x, z] = this.center(i, j);
@@ -130,6 +134,24 @@ export class NavGrid {
     const key = goal.kind === 'structure' ? `${team}:s${goal.id}` : `${team}:p${this.cellOf(goal.x, goal.z)}`;
     let f = this.fields.get(key);
     if (f && (f.version === this.version || now - f.built < REFRESH)) { f.used = now; return f; }
+    return this.build(team, goal, key, now);
+  }
+
+  /**
+   * Like field(), but a build counts against NAV.buildsPerTick per game time `now`: over budget it returns the stale field
+   * it has, or null (the caller steers straight for a tick) when there is none. Keeps bursts of re-pathing off one tick.
+   */
+  fieldBudgeted(team, goal, now) {
+    const key = goal.kind === 'structure' ? `${team}:s${goal.id}` : `${team}:p${this.cellOf(goal.x, goal.z)}`;
+    const f = this.fields.get(key);
+    if (f && (f.version === this.version || now - f.built < REFRESH)) { f.used = now; return f; }
+    if (this.stamp !== now) { this.stamp = now; this.builds = 0; }
+    if (this.builds >= NAV.buildsPerTick) { if (f) f.used = now; return f ?? null; }
+    this.builds++;
+    return this.build(team, goal, key, now);
+  }
+
+  build(team, goal, key, now) {
     const seeds = [];
     if (goal.kind === 'structure') {
       for (let i = 0; i < this.owner.length; i++) if (this.owner[i] === goal.id) seeds.push(i);
@@ -138,9 +160,9 @@ export class NavGrid {
       const idx = this.cellOf(goal.x, goal.z);
       if (idx >= 0) seeds.push(idx);
     }
-    f = { key, dist: this.dijkstra(team, seeds), version: this.version, built: now, used: now, goal };
+    const f = { key, dist: this.dijkstra(team, seeds), version: this.version, built: now, used: now, goal };
     this.fields.set(key, f);
-    if (this.fields.size > 24) {
+    if (this.fields.size > NAV.cacheMax) {
       let oldest = null;
       for (const g of this.fields.values()) if (!oldest || g.used < oldest.used) oldest = g;
       this.fields.delete(oldest.key);
@@ -148,27 +170,38 @@ export class NavGrid {
     return f;
   }
 
+  /** Every cell's cost for `team` (same numbers as cost(team, idx)), cached until the structures or solids change. */
+  costsFor(team) {
+    let c = this.costs.get(team);
+    if (c && c.version === this.version) return c.cost;
+    const N = this.n * this.n, cost = c?.cost ?? new Float64Array(N);
+    for (let i = 0; i < N; i++) cost[i] = this.cost(team, i);
+    this.costs.set(team, { version: this.version, cost });
+    return cost;
+  }
+
   dijkstra(team, seeds) {
     const n = this.n, N = n * n;
     const dist = new Float32Array(N).fill(Infinity);
-    const heap = new Heap(N);
+    const heap = this.heap ??= new Heap(N); // one heap for every build (no per-build allocation)
+    heap.size = 0;
+    const cost = this.costsFor(team), edges = this.edges;
     for (const s of seeds) { dist[s] = 0; heap.push(s, 0); }
     while (heap.size) {
       const idx = heap.pop();
       const d = dist[idx];
       if (heap.lastKey > d) continue; // stale duplicate
       const i = idx % n, j = (idx - i) / n;
-      const c0 = this.cost(team, idx);
-      const blocked = this.edges[idx];
+      const c0 = cost[idx];
+      const blocked = edges[idx];
       for (let k = 0; k < 8; k++) {
         if (blocked & (1 << k)) continue;
-        const [di, dj, len] = NEIGHBOURS[k];
-        const ni = i + di, nj = j + dj;
+        const ni = i + DI[k], nj = j + DJ[k];
         if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
         const nidx = nj * n + ni;
-        const c1 = this.cost(team, nidx);
+        const c1 = cost[nidx];
         if (c1 === Infinity) continue;
-        const nd = d + (c0 === Infinity ? c1 : (c0 + c1) * 0.5) * len;
+        const nd = d + (c0 === Infinity ? c1 : (c0 + c1) * 0.5) * LEN[k];
         if (nd < dist[nidx]) { dist[nidx] = nd; heap.push(nidx, nd); }
       }
     }
