@@ -9,7 +9,7 @@ import { MATCH } from '../shared/game/data.js';
 import { SYNERGIES } from '../shared/game/synergies-data.js';
 import { FOCUS } from '../shared/game/focus-data.js';
 import { parseMarkRef, admitMark, preferMarks, followsFocus, markWire } from '../shared/game/focus.js';
-import { applyMarkEvent, pruneMarks, markAlpha, markIntent } from '../client/src/focus-ui.js';
+import { applyMarkEvent, pruneMarks, markAlpha, markIntent, pickNearest } from '../client/src/focus-ui.js';
 import { cmdPayload } from '../client/src/command-ui.js';
 import { COMMANDS as KEYS } from '../client/src/keybinds.js';
 
@@ -332,4 +332,76 @@ test('client: mark events keyed by marker, prune, fade, the mark key intent, the
   assert.ok(cmdPayload('focus', { aim: { id: 'p2', hostile: false }, ground: [1, 2] }).error);
   const key = KEYS.find((c) => c.id === 'markFocus');
   assert.ok(key && key.def[0] === 'Alt+KeyQ', 'a left-hand default, remappable');
+});
+
+// ---------------------------------------------------------------- L.1: the AI commander marks, the commander marks from the top-down view
+
+test('AI commander: marks its wave goal, spaced by the cooldown, capped by the team count, never with a human in the chair', () => {
+  const m = new Match({ seed: 9, soldiers: 4 });
+  run(m, MATCH.firstSpawnTime + 2);
+  const ai = m.teams[0].ai, A = FOCUS.ai;
+  assert.ok(ai && m.teams[0].commander === null);
+  const goal = [...m.structures.values()].find((s) => s.team === 1 && s.type === 'stronghold');
+  m.focus.marksOf(0).length = 0;
+  ai.markAt = -1e9;
+  const marks = () => m.focus.marksOf(0).filter((x) => x.by === ai.seat.id);
+  ai.markThink(goal);
+  assert.equal(marks().length, 1, 'one mark placed');
+  assert.equal(marks()[0].role, 'ai');
+  const first = m.focus.stats.byRole.ai;
+  m.time += A.cooldown - 1; ai.markThink(goal);
+  assert.equal(m.focus.stats.byRole.ai, first, 'the cooldown holds');
+  m.time += 2; ai.markThink(goal);
+  assert.equal(m.focus.stats.byRole.ai, first + 1, 'after the cooldown it marks again');
+  // The cap: the team already holds teamMax marks (from others), so the AI places none.
+  const before = m.focus.stats.byRole.ai;
+  const T = m.focus.marksOf(0);
+  T.length = 0;
+  while (T.length < A.teamMax) T.push({ id: `p9${T.length}`, idk: 'player', by: 900 + T.length, role: 'bot', since: m.time, until: m.time + 99, seq: 900 + T.length });
+  ai.markAt = -1e9; ai.markThink(goal);
+  assert.equal(m.focus.stats.byRole.ai, before, 'the cap holds');
+  // A human in the chair: no marks from the AI.
+  T.length = 0; m.teams[0].commander = 77; ai.markAt = -1e9; ai.markThink(goal);
+  assert.equal(m.focus.stats.byRole.ai, before, 'a person holds the seat');
+});
+
+test('AI-only match: the AI commanders mark (counted apart from bots) and nothing is refused', () => {
+  const m = new Match({ seed: 4, soldiers: 5 });
+  run(m, 600);
+  const f = m.focus.stats;
+  assert.ok(f.byRole.ai > 0, `AI commander marks ${f.byRole.ai}`);
+  assert.ok(f.botMarks > 0, 'bots still mark');
+  assert.equal(f.refused, 0);
+  const per = m.teams.map((t) => t.ai.stats.marks);
+  assert.equal(per.reduce((a, b) => a + b, 0), f.byRole.ai);
+  for (const n of per) assert.ok(n <= Math.ceil(600 / FOCUS.ai.cooldown) + 1, `marks ${n}`);
+});
+
+test('commander view: the commander marks an enemy soldier or structure through the same message', () => {
+  const x = setup();
+  const s = enemyStructures(x.m)[0];
+  x.mark(x.A, `s${s.id}`);
+  x.mark(x.A, `p${x.D.p.id}`); // one mark per marker: this replaces the structure mark
+  const mine = x.m.focus.marksOf(0).filter((k) => k.by === x.A.p.id);
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].role, 'commander');
+  assert.equal(mine[0].id, `p${x.D.p.id}`);
+  x.mark(x.A, null);
+  assert.equal(x.m.focus.marksOf(0).filter((k) => k.by === x.A.p.id).length, 0, 'clearing works for the commander');
+  x.mark(x.A, `p${x.B.p.id}`); // a teammate
+  assert.ok(errs(x.A).length > 0, 'a friendly is refused');
+});
+
+test('client: pickNearest, the commander hint, and the locker key', () => {
+  const c = [{ id: 'p1', x: 100, y: 100 }, { id: 'a2', x: 110, y: 100 }];
+  assert.equal(pickNearest(c, 108, 100), 'a2');
+  assert.equal(pickNearest(c, 300, 300), null);
+  assert.equal(pickNearest([{ id: 'x', x: 0, y: 0, r: 60 }], 50, 0), 'x', 'a big radius widens the pick');
+  assert.equal(markIntent({ hostile: () => true, hint: 'Point at an enemy.' }).error, 'Point at an enemy.');
+  assert.deepEqual(markIntent({ aim: 's4', hostile: () => true, hint: 'x' }), { msg: { t: 'mark', id: 's4' } });
+  const lk = KEYS.filter((k) => k.id === 'locker');
+  assert.equal(lk.length, 1);
+  assert.equal(lk[0].def[0], 'Alt+KeyL');
+  const all = KEYS.flatMap((k) => k.def).filter(Boolean);
+  assert.equal(all.filter((d) => d === lk[0].def[0]).length, 1, 'the locker key is unique among defaults');
 });

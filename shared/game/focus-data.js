@@ -39,6 +39,18 @@ export const FOCUS = {
     },
   },
 
+  // The AI commander marks too (commander.js markThink, N.10d follow-up L.1) through the same API as a person, only on a team
+  // with no human in the chair. It marks the wave's goal, a turret guarding it, or an enemy soldier near the front, and
+  // raiders in its base. A marker holds one mark, so `cooldown` spaces new ones and `teamMax` keeps room for bots and field marks.
+  ai: {
+    cooldown: 30,             // s between two marks of the AI commander
+    teamMax: 2,               // it places no mark while its team already has this many active
+    front: 60,                // m: a turret or soldier this close to the wave's goal counts as the front
+    base: 75,                 // m: raiders this close to its stronghold count (defence)
+    weight: { goal: 50, turret: 70, soldier: 60, raider: 90 }, // base score by kind of candidate
+    dist: 0.3,                // score lost per m from the goal (or the stronghold)
+  },
+
   // The unique auto-focus pair (DESIGN §17.10: Kestrel Deadeye). With the chain option (the auto-attack option) on, its
   // fighting target switches to a team mark in weapon range and line of sight (the nearest such mark).
   follow: {

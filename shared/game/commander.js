@@ -26,6 +26,7 @@ import { BOT_HUNT as BH, COMMANDER_BANK } from './bots-data.js';
 import { nestSites, raidOn, teamLags } from './bots.js';
 import { commanderReserve } from './bot-locker.js';
 import { BOT_LOCKER } from './locker-data.js';
+import { FOCUS } from './focus-data.js';
 import { commanderCamps, campBusy, endParty as endCampParty, partyOf as campParty } from './bot-camps.js';
 
 const CAPS = { sentry: 6, cannon: 3, pylon: 3, wall: 16, beacon: 3, armory: 1, nanolab: 1, siege: 1 };
@@ -53,7 +54,8 @@ export class CommanderAI {
     this.partyAt = -99;    // when the last one ended
     this.raid = null;      // the raid marching on or in the base ({ x, z, aliens, near, ids })
     this.defence = null;   // the soldiers sent at it ({ x, z, members: Set(player ids) })
-    this.stats = { parties: {}, raids: 0 }; // for tools/sim.mjs
+    this.markAt = -1e9;    // when it last marked an enemy (focus.js, FOCUS.ai)
+    this.stats = { parties: {}, raids: 0, marks: 0 }; // for tools/sim.mjs
   }
 
   /** Hands the seat its generated modules once (the inventory system exists after the AI is built). */
@@ -254,6 +256,7 @@ export class CommanderAI {
     const hurt = base.hp < base.maxHp * 0.85 && m.time - base.lastHit < 8;
     if (raiders.length >= 3 || (raiders.length && hurt)) {
       this.order({ kind: 'defend', x: base.x, z: base.z });
+      this.markThink(null);
       this.trySurge();
       this.party = null;
       endCampParty(m, team);
@@ -312,9 +315,40 @@ export class CommanderAI {
       }
     }
     this.order({ kind: 'attack', x: target.x, z: target.z, sid: target.id });
+    this.markThink(target);
     // Soften the target from orbit as the wave goes in.
     if (m.time - w.since > 4) this.tryStrike(target);
     if (m.time - w.since > 90) { this.wave = null; this.target = null; } // regroup and rethink
+  }
+
+  /**
+   * Marks the most dangerous enemy near the front for the team's focus (match.focus, the API a person's `mark` uses; DESIGN
+   * §17.10): the base's raiders when it is under attack (goal null), else the wave's goal, a turret guarding it or a
+   * soldier near it. Spaced by FOCUS.ai.cooldown, never over FOCUS.ai.teamMax marks; never with a human in the chair.
+   */
+  markThink(goal) {
+    const m = this.m, F = FOCUS.ai, T = m.teams[this.team];
+    if (!m.focus || T.commander !== null || m.time - this.markAt < F.cooldown) return;
+    const marks = m.focus.marksOf(this.team);
+    if (marks.length >= F.teamMax) return;
+    const at = goal ?? this.base;
+    if (!at) return;
+    const cands = [];
+    const add = (id, kind, x, z, range) => {
+      const d = Math.hypot(x - at.x, z - at.z);
+      if (d <= range && !marks.some((k) => k.id === id)) cands.push([F.weight[kind] - d * F.dist, id]);
+    };
+    if (goal) {
+      add(`s${goal.id}`, 'goal', goal.x, goal.z, Infinity);
+      for (const s of m.structures.values()) if (s.team !== this.team && s.hp > 0 && STRUCTURES[s.type].turret) add(`s${s.id}`, 'turret', s.x, s.z, F.front);
+    }
+    for (const p of m.players.values()) {
+      if (p.team !== this.team && p.alive && p.role === 'soldier') add(`p${p.id}`, goal ? 'soldier' : 'raider', p.pos.x, p.pos.z, goal ? F.front : F.base);
+    }
+    cands.sort((a, b) => b[0] - a[0]);
+    for (const [, id] of cands) {
+      if (m.focus.mark(this.seat, { id }).ok) { this.markAt = m.time; this.stats.marks++; return; }
+    }
   }
 
   // ---------------------------------------------------------------- raids and hunting parties (P2.8)

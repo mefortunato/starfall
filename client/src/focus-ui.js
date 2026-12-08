@@ -36,9 +36,9 @@ export function markAlpha(mk, now) {
  * The mark key: { msg } to send or { error }. aim: the aim id, engaged: the fighting target id (used when there is no aim),
  * hostile(id) → bool, mine: my current mark (pressing the key on it again clears it).
  */
-export function markIntent({ aim = null, engaged = null, hostile = () => false, mine = null } = {}) {
+export function markIntent({ aim = null, engaged = null, hostile = () => false, mine = null, hint = 'Target an enemy to mark it.' } = {}) {
   const id = aim && hostile(aim) ? aim : engaged && hostile(engaged) ? engaged : null;
-  if (!id) return { error: 'Target an enemy to mark it.' };
+  if (!id) return { error: hint };
   if (mine && mine.id === id) return { msg: { t: 'mark', id: null } };
   return { msg: { t: 'mark', id } };
 }
@@ -47,4 +47,18 @@ export function markIntent({ aim = null, engaged = null, hostile = () => false, 
 export function markLine(mk, targetName, myId) {
   const who = mk.by === myId ? 'You' : mk.name || 'A teammate';
   return `${who} marked ${targetName || 'a target'} for focus.`;
+}
+
+/**
+ * The commander's pick: the candidate ({ id, x, y }: screen px, r: its own radius in px, default 0) nearest the cursor
+ * (sx, sy) within max(r, minPx) of it; soldiers and creatures are listed before structures by the caller, so on a tie
+ * (within `tie` px) the first listed wins. Returns the id or null.
+ */
+export function pickNearest(cands, sx, sy, minPx = FOCUS_UI.pick.px) {
+  let best = null, bd = Infinity;
+  for (const c of cands) {
+    const d = Math.hypot(c.x - sx, c.y - sy);
+    if (d <= Math.max(c.r ?? 0, minPx) && d < bd - FOCUS_UI.pick.tie) { bd = d; best = c.id; }
+  }
+  return best;
 }

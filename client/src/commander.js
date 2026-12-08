@@ -4,7 +4,9 @@
 // Mouse: left click places / selects, right click orders (enemy structure: attack it; own
 // structure: defend it; ground: move there) or cancels placement. Keys: WASD / arrows pan,
 // Q/E turn, wheel zooms, R rotates the ghost, 1-9 build, Z/X powers, C clears the order,
-// Space jumps to the stronghold, Delete demolishes the selected structure.
+// Space jumps to the stronghold, Delete demolishes the selected structure. Alt+Q (remappable `markFocus`, or the Mark
+// button in the command bar) marks the enemy under the cursor (soldier, creature, structure) or the one last clicked as the
+// team's focus; Alt+L (`locker`) opens the Team Locker.
 
 import * as THREE from 'three';
 import { STRUCTURES, BUILD_MENU, POWERS, structureName } from '../../shared/game/data.js';
@@ -12,6 +14,8 @@ import { canPlace, structureGround } from '../../shared/game/rules.js';
 import { terrainHit } from '../../shared/game/ray.js';
 import { buildModel } from './structures.js';
 import { sfx } from './sfx.js';
+import { commandFor } from './keybinds.js';
+import { pickNearest } from './focus-ui.js';
 
 const ghostOk = new THREE.MeshBasicMaterial({ color: '#5dff8a', transparent: true, opacity: 0.45, depthWrite: false });
 const ghostBad = new THREE.MeshBasicMaterial({ color: '#ff4a3a', transparent: true, opacity: 0.45, depthWrite: false });
@@ -26,6 +30,7 @@ export class Commander {
     this.placing = null;   // { type, rot, ghost, ok, reason, x, z }
     this.power = null;     // 'strike' | 'surge' while targeting
     this.selected = null;  // structure id
+    this.markSel = null;   // an enemy soldier or creature (mark id) clicked last: the Mark button's target when nothing is under the cursor
     this.mouse = new THREE.Vector2(0, 0); // NDC
     this.mouseIn = false;
     this.ground = null;    // world point under the mouse
@@ -54,7 +59,11 @@ export class Commander {
 
   onWheel(dy) { this.height = Math.min(260, Math.max(35, this.height * (dy > 0 ? 1.12 : 0.89))); }
 
-  onKey(code) {
+  /** `e`: the key event (game.js), used for the remappable commands shared with the soldier (markFocus, locker). */
+  onKey(code, e) {
+    const cmd = e ? commandFor(this.g.controls.bindings, e) : null;
+    if (cmd === 'markFocus') { this.g.focusMarks?.markCurrent(); return; }
+    if (cmd === 'locker') { this.g.lockerUi?.toggleKey(); return; }
     const i = Number(code.replace('Digit', '')) - 1;
     if (code.startsWith('Digit') && BUILD_MENU[i]) return this.startPlacing(BUILD_MENU[i]);
     switch (code) {
@@ -93,7 +102,33 @@ export class Commander {
     }
     const s = this.pick();
     this.selected = s ? s.id : null;
+    const h = this.hoverEnemy();
+    this.markSel = h && !h.startsWith('s') ? h : null;
     if (s) sfx.ui();
+  }
+
+  /** The enemy soldier or creature nearest the cursor, else the enemy structure under it: a mark id ('p3', 's12', 'a5') or null. */
+  hoverEnemy() {
+    const g = this.g, t = g.targeting;
+    if (!this.mouseIn || !this.screen || !t) return null;
+    const cands = [];
+    const add = (id) => {
+      const d = t.describe(id), at = d?.hostile && d.alive ? g.posOf(id) : null, p = at && g.project(at[0], at[1], at[2]);
+      if (p) cands.push({ id, x: p.x, y: p.y });
+    };
+    for (const r of g.roster.values()) if (r.team !== g.team && r.role === 'soldier') add(`p${r.id}`);
+    for (const a of t.extra()) if (a.kind === 'alien') add(a.id);
+    const e = pickNearest(cands, this.screen[0], this.screen[1]);
+    if (e) return e;
+    const s = this.pick();
+    return s && s.data.team !== g.team ? `s${s.data.id}` : null;
+  }
+
+  /** What the mark key and button act on: the enemy under the cursor, else the last one clicked (soldier, creature or structure). */
+  markTargetId() {
+    const g = this.g;
+    const sel = this.selected && g.structures.get(this.selected);
+    return this.hoverEnemy() ?? this.markSel ?? (sel && sel.data.team !== g.team ? `s${sel.data.id}` : null);
   }
 
   startPlacing(type) {
@@ -179,7 +214,8 @@ export class Commander {
       }
       this.target.x += mx * speed;
       this.target.y += mz * speed;
-      if (keys.has('KeyQ')) this.yaw += dt * 1.6;
+      const alt = keys.has('AltLeft') || keys.has('AltRight'); // Alt+Q is the mark key, not a turn
+      if (keys.has('KeyQ') && !alt) this.yaw += dt * 1.6;
       if (keys.has('KeyE')) this.yaw -= dt * 1.6;
     }
     const r = g.map.radius - 60, d = this.target.length();

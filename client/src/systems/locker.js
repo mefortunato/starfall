@@ -179,7 +179,14 @@ export default function locker(game) {
     else ensureButton('.svc-actions', '', 'Team locker');
   }
 
-  return {
+  /** May the sheet be open now: the commander in the chair, or a soldier with the services screen open? */
+  const canOpen = () => {
+    if (game.mode === 'over') return false;
+    if (commander()) { const host = document.querySelector('.inv-cmd'); return !!host && host.getClientRects().length > 0; }
+    return game.mode === 'soldier' && !!services()?.state.open;
+  };
+
+  const api = {
     id: 'locker',
 
     onWelcome(data) { if (data) state = { items: data.items ?? [], rule: data.rule ?? 'anyone', cap: data.cap ?? 12 }; },
@@ -201,11 +208,20 @@ export default function locker(game) {
     },
 
     dispose() {
+      if (game.lockerUi === api) delete game.lockerUi;
       for (const e of [panel, tip]) e.remove();
       for (const b of buttons.values()) b.remove();
     },
 
     get state() { return { open, ...state }; },
     toggle: setOpen,
+    /** The `locker` key: opens or closes the sheet where its button is offered. Returns true when it did something. */
+    toggleKey() {
+      if (!open && !canOpen()) return false;
+      setOpen(!open);
+      return true;
+    },
   };
+  game.lockerUi = api;
+  return api;
 }

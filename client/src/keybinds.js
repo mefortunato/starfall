@@ -48,6 +48,8 @@ export const COMMANDS = [
   { id: 'actionBook', label: 'Action book', group: 'Windows', def: pair('KeyN') },
   { id: 'perksPanel', label: 'Personal perks', group: 'Windows', def: pair('KeyK') },
   { id: 'combatLog', label: 'Combat log', group: 'Windows', def: pair('KeyL') },
+  // L.1: the Team Locker sheet, where its button is (stronghold services screen, or the commander's module panel). every bare letter is taken (J was retired, see tests/actionbar-layout.test.js), so it is Alt+L, like Alt+Q.
+  { id: 'locker', label: 'Team locker (at the services screen, or as commander)', group: 'Windows', def: pair('Alt+KeyL') },
   { id: 'keybinds', label: 'Key bindings', group: 'Windows', def: pair('F10') },
   // U.1: the minimap options also have small buttons on the map. Free letter / punctuation keys, never numpad or function keys.
   // N.10c: hold to open the team command menu (every letter is taken); with it held a minimap click pings a command there.
