@@ -161,7 +161,24 @@ export class Match {
   }
 
   broadcast(msg, filter) {
-    for (const c of this.clients) if (c.player && (!filter || filter(c.player))) c.send(msg);
+    for (const c of this.clients) {
+      if (!c.player || (filter && !filter(c.player))) continue;
+      const out = this.outgoing(msg, c.player);
+      if (out) c.send(out);
+    }
+  }
+
+  /**
+   * A message (broadcast, welcome or snapshot) about to go to p's client, after the systems' filterMessage hooks: the
+   * message to send (the same object or a trimmed copy; never change the original), or null to send nothing to p.
+   */
+  outgoing(msg, p) {
+    for (const s of this.systems) {
+      if (!s.filterMessage) continue;
+      msg = s.filterMessage(msg, p);
+      if (!msg) return null;
+    }
+    return msg;
   }
   toTeam(team, msg) { this.broadcast(msg, (p) => p.team === team); }
 
@@ -223,7 +240,7 @@ export class Match {
   }
 
   welcome(p) {
-    return {
+    return this.outgoing({
       t: 'welcome', you: p.id, seed: this.seed, time: this.time, soldiers: this.soldiers,
       players: [...this.players.values()].map(rosterEntry),
       structures: [...this.structures.values()].map(structureEntry),
@@ -231,7 +248,7 @@ export class Match {
       projectiles: [...this.projectiles.values()].map(projEntry),
       over: this.over,
       sys: this.systemData('welcome', p),
-    };
+    }, p);
   }
 
   teamEntry(t) {
@@ -974,7 +991,8 @@ export class Match {
       };
       const sys = this.systemData('snapshot', p);
       if (sys) snap.sys = sys;
-      c.send(snap);
+      const out = this.outgoing(snap, p);
+      if (out) c.send(out);
     }
   }
 

@@ -5,7 +5,7 @@
 // each team's average bot gear rating and the AI commanders' modules. Alien lines show, per team, aliens killed
 // (raiders among them), nests cleared, the team alien level and perk cards, the AI commander's hunting parties and
 // raid defences, personal perk levels and ranks by line, and the Tyrant's kill time; the actions line counts the
-// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost; the camps line counts Brood camp kills, camps cleared, loot dropped by tier and the damage the camp bosses reflected (N.5); the bot camps line counts camp hunts, mobs pulled, camps cleared by parties, camp kills by bots, reflect flees and bot deaths right after a reflected hit, and the kiting line disengages and ranged stalls (N.5b / N.2b); the lure and nests lines count Lures (by site), lured kills, splash alerts, drops, quiet camp kills, camp assists, bot nest hunts, gated nest calls and nest loot (N.5c); the stamina line counts sprints started, sprints that ran dry and clamped reports (N.7); the recall line counts Recall Beacons bought, used, arrived, cancelled and refused (N.9); the comms line counts team commands issued (by kind and sender role; direct commands, bot calls), conflicts (replaced, ignored, refused) and field commanders (N.10a), and the bot comms line call-outs, order lines and acks sent, commands obeyed and declined, and the AI commander's commands (N.10b), and the marks line focus marks placed (by role, by bots, by the AI commander, from focus commands), how they ended, marked targets killed, bot obedience rolls and the auto-focus switches (N.10d); the pace line gives the match length and soldier kills per minute (B.3).
+// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost; the camps line counts Brood camp kills, camps cleared, loot dropped by tier and the damage the camp bosses reflected (N.5); the bot camps line counts camp hunts, mobs pulled, camps cleared by parties, camp kills by bots, reflect flees and bot deaths right after a reflected hit, and the kiting line disengages and ranged stalls (N.5b / N.2b); the lure and nests lines count Lures (by site), lured kills, splash alerts, drops, quiet camp kills, camp assists, bot nest hunts, gated nest calls and nest loot (N.5c); the stamina line counts sprints started, sprints that ran dry and clamped reports (N.7); the recall line counts Recall Beacons bought, used, arrived, cancelled and refused (N.9); the vision line counts Scout Beacons bought, planted, found by the enemy, destroyed and expired, and what the fog filter kept from the team-0 spectator (B.1); the comms line counts team commands issued (by kind and sender role; direct commands, bot calls), conflicts (replaced, ignored, refused) and field commanders (N.10a), and the bot comms line call-outs, order lines and acks sent, commands obeyed and declined, and the AI commander's commands (N.10b), and the marks line focus marks placed (by role, by bots, by the AI commander, from focus commands), how they ended, marked targets killed, bot obedience rolls and the auto-focus switches (N.10d); the pace line gives the match length and soldier kills per minute (B.3).
 // The roles lines (N.1d) show, per profession role, the bots, their kills / deaths / damage and the role's key actions
 // (taunts, heals, resurrects, buffs, bursts, pet summons and mode commands), and the bots' trips to the stronghold services.
 //
@@ -287,6 +287,14 @@ const commsLine = () => {
 };
 console.log(staminaLine());
 console.log(recallLine());
+const visionLine = () => {
+  const s = m.vision?.stats;
+  if (!s) return '  vision: none';
+  return `  vision (B.1): fog ${s.on ? 'on' : 'off'} | scout beacons bought ${s.bought} (bots ${s.bot.bought}), planted ${s.planted} (bots ${s.bot.planted}), refused ${s.refused} | `
+    + `found by the enemy ${s.found}, lost again ${s.lost}, destroyed ${s.destroyed} (by soldiers ${s.killedBy.soldier}, other ${s.killedBy.other}), expired ${s.expired}, replaced ${s.replaced}, left ${s.left} | `
+    + `spectator filter: structures revealed ${s.revealedStructures}, aliens revealed ${s.revealedAliens}, events dropped ${s.dropped}, deferred ${s.deferred} (told later ${s.flushed}), snapshots trimmed ${s.trimmed} (${s.rowsCut} rows cut)`;
+};
+console.log(visionLine());
 console.log(commsLine());
 const mins = m.time / 60;
 console.log(`  pace: ${mins.toFixed(1)} min, soldier kills ${outpostFights.total} (${(outpostFights.total / mins).toFixed(1)}/min), kills by team ${m.teams.map((t) => t.kills).join(' / ')}`);
@@ -314,4 +322,5 @@ if (!quiet) {
 if (flag('expect-end') && !m.over) process.exit(1);
 if (flag('expect-end') && !(m.combat.stats.engages > 0 && m.combat.stats.chains > 0)) { console.error('no bot engaged or chained (C.2 engage not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.recall && m.recall.stats.bot.completed === 0) { console.error('no bot ever recalled (N.9 Recall Beacon not exercised)'); process.exit(1); }
+if (flag('expect-end') && m.vision?.on && m.vision.stats.bot.planted === 0) { console.error('no bot ever planted a Scout Beacon (B.1 vision not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.stamina && m.stamina.stats.botSprints === 0) { console.error('no bot ever sprinted (N.7 stamina not exercised)'); process.exit(1); }

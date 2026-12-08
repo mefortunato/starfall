@@ -515,3 +515,28 @@ test('people deploy when they choose (not before the respawn wait); bots deploy 
   for (let i = 0; i < (MATCH.respawnTime + 1) * 20; i++) m.tick(0.05);
   assert.equal(p.alive, false);
 });
+
+test('hook filterMessage trims or drops broadcasts, welcomes and snapshots per receiver', () => {
+  const probe = () => ({
+    id: 'probe',
+    filterMessage(msg, p) {
+      if (msg.t === 'sys' && p.team === 1) return null;            // dropped for team 1
+      if (msg.t === 'snap') return { ...msg, ps: [] };              // trimmed copy
+      if (msg.t === 'welcome') return { ...msg, probed: p.id };
+      return msg;
+    },
+  });
+  const m = new Match({ seed: 4, soldiers: 1, systems: [...SYSTEMS, probe], settings: { vision: false } });
+  const got = [[], []];
+  const c0 = m.addClient((msg) => got[0].push(msg)), c1 = m.addClient((msg) => got[1].push(msg));
+  m.message(c0, { t: 'join', name: 'A', team: 0 });
+  m.message(c1, { t: 'join', name: 'B', team: 1 });
+  assert.equal(got[0].find((g) => g.t === 'welcome').probed, c0.player.id);
+  m.broadcast({ t: 'sys', m: 'hello' });
+  assert.ok(got[0].some((g) => g.t === 'sys' && g.m === 'hello'));
+  assert.ok(!got[1].some((g) => g.t === 'sys' && g.m === 'hello'));
+  run(m, MATCH.firstSpawnTime + 1);
+  const snap = got[0].filter((g) => g.t === 'snap').at(-1);
+  assert.deepEqual(snap.ps, []);
+  assert.equal(m.outgoing({ t: 'x' }, c0.player).t, 'x');
+});

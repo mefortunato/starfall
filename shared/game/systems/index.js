@@ -75,6 +75,10 @@
 //       messages: { mytype(p, msg, client) {} }, // client → match messages this system owns
 //       welcome(p) { return data; },          // sent once on join as welcome.sys[id]
 //       snapshot(p) { return data; },         // per client, every tick, as snap.sys[id] (omit if undefined)
+//       filterMessage(msg, p) { return msg; }, // every broadcast, welcome and snapshot on its way to p's client (not direct
+//                                             // client.send calls): return msg, a trimmed copy (never change msg itself: other
+//                                             // clients get it too), or null to send p nothing (B.1: the vision system's fog).
+//                                             // A welcome must not be dropped.
 //     };
 //   }
 //
@@ -110,5 +114,6 @@ import lure from './lure.js';
 import comms from './comms.js';
 import botComms from './bot-comms.js';
 import focusMark from './focus-mark.js';
+import vision from './vision.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, camps, stamina, recall, nestRewards, lure, comms, botComms, focusMark];
+export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, camps, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision];
