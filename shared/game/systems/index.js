@@ -107,6 +107,7 @@ import professions from './professions.js';
 import pets from './pets.js';
 import melee from './melee.js';
 import camps from './camps.js';
+import gathering from './gathering.js';
 import stamina from './stamina.js';
 import recall from './recall.js';
 import nestRewards from './nest-rewards.js';
@@ -118,4 +119,4 @@ import vision from './vision.js';
 import aiVision from './ai-vision.js';
 import redeploy from './redeploy.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, camps, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy];
+export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, camps, gathering, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy];

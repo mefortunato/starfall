@@ -1,0 +1,227 @@
+// The gathering system (N.6a, DESIGN §17.7): soldiers physically gather ore at seams and carry it home to pay the team's flux.
+//
+//  * Seams: 6 mirrored pairs at most (economy.js generateSeams: 2 safe near each base, 2 on the flanks, 2 beside camps or
+//    outposts, richer and guarded). Each holds a finite stock that regrows slowly (economy-data.js ECONOMY.kinds).
+//  * Gather: the action `item.gather` (C.2 action message; listed by this system only within ECONOMY.gather.range of a seam
+//    with stock, while not full). A cast of ECONOMY.gather.cast s; moving or any damage breaks it; at its end the soldier
+//    takes up to one chunk (the stock and the room in the pack limit it).
+//  * Carry: up to ECONOMY.carry.capacity. Full = the speed stat x ECONOMY.carry.fullSpeed and no sprint (canSprint hook:
+//    people through the stamina system's moveCheck, bots through their meter, the client predicts the same).
+//  * Delivery: walking within ECONOMY.deliver.range of the own stronghold's edge pays the carried ore as team flux at once.
+//    (A Depot structure is not built yet: the stronghold is the only delivery point in N6a.)
+//  * Risk: a killed carrier drops the load where they fell (ECONOMY.drop); anyone walks onto it to take it, the enemy too, and
+//    delivers it to their own stronghold. Drops expire.
+//  * Match option `settings.economy`: 'gathered' (default) or 'classic' (no seams, no action; nothing else changes). Passive
+//    income is not reduced in N6a (N6d).
+//
+// Messages (match -> client, no new client -> match type: gathering uses the C.2 `action` and `cast` messages):
+//   ore { k: 'stock', s: [[seamIndex, whole stock], ...] }   changed seam stocks, at most every ECONOMY.sync.stock s
+//   ore { k: 'drop', id, x, z, n, until? }                    a load lies there (n ore)
+//   ore { k: 'drop', id, n }                                  its amount changed
+//   ore { k: 'gone', id, why }                                it was taken, emptied or expired
+//   ore { k: 'deliver', id, n }                               own soldier: you delivered n (also the team gets +n flux)
+//   ore { k: 'lost', n }                                      own soldier: you died carrying n (it dropped)
+// welcome.sys.gathering = { on, seams: [{ id, x, z, kind, stock }], drops: [{ id, x, z, n }], cap, range }.
+// snap.sys.gathering = your carry as a whole number (absent while 0).
+// API: match.gathering = { on, seams, stockOf(id), carryOf(p), full(p), canGather(p) -> null | reason, seamFor(p), drops(),
+//   deliver(p), gather(p) (instant, tests and tools), stats }.
+
+import { ECONOMY as E, ECONOMY_TEXT as T, GATHER_ID, ACTION_LIST } from '../economy-data.js';
+import { generateSeams, gatherAmount, regrown, stockOf, carrySpeed, isFull, seamNear } from '../economy.js';
+import { STRUCTURES } from '../data.js';
+import { combineStats } from '../stats.js';
+
+const r1 = (v) => Math.round(v * 10) / 10;
+const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+export default function gathering(match) {
+  const on = (match.settings?.economy ?? 'gathered') !== 'classic';
+  const stats = {
+    on, gathers: 0, gathered: 0, delivered: 0, deliveries: 0, dropped: 0, lost: 0, recovered: 0, expired: 0, interrupted: 0,
+    byTeam: [{ gathered: 0, delivered: 0 }, { gathered: 0, delivered: 0 }],
+    bot: { gathers: 0, gathered: 0, delivered: 0, deliveries: 0, lost: 0 },
+    stolen: 0, // ore picked up by the team that did not gather it (a killed carrier's load)
+  };
+  const carry = new WeakMap(); // soldier -> { ore, team (of the gatherer, for the steal count) }
+  const seams = on ? generateSeams(match.map, match.terrain).map((s) => ({ ...s, stock: stockOf(s.kind), sent: -1 })) : [];
+  match.map.seams = seams.map(({ id, x, z, kind, side, pair }) => ({ id, x, z, kind, side, pair }));
+  const drops = new Map(); // id -> { id, x, y, z, n, until, team }
+  let nextDrop = 1, syncAt = 0, lastTick = null;
+
+  const live = (p) => !!p && p.alive && p.role === 'soldier' && !!p.pos;
+  const st = (p) => { let c = carry.get(p); if (!c) { c = { ore: 0, from: null }; carry.set(p, c); } return c; };
+  const oreOf = (p) => carry.get(p)?.ore ?? 0;
+  const homeOf = (p) => {
+    const s = match.teams[p.team]?.stronghold;
+    return s && s.hp > 0 && s.progress >= 1 && match.structures.has(s.id) ? s : null;
+  };
+  const seamFor = (p) => (on && live(p) ? seamNear(seams.filter((s) => s.stock >= 1), p.pos.x, p.pos.z) : null);
+
+  /** Why p cannot gather here now, or null. */
+  function canGather(p) {
+    if (!on) return T.off;
+    if (match.over) return T.over;
+    if (!live(p)) return T.far;
+    if (isFull(oreOf(p))) return T.full;
+    if (!seamNear(seams, p.pos.x, p.pos.z)) return T.far;
+    if (!seamFor(p)) return T.empty;
+    return null;
+  }
+
+  function setOre(p, ore) {
+    const c = st(p), wasFull = isFull(c.ore);
+    c.ore = Math.max(0, ore);
+    if (c.ore <= 0) c.from = null;
+    if (wasFull !== isFull(c.ore) && p.alive) match.refreshStats(p);
+  }
+
+  /** The effect of a finished gather cast: takes the ore. Returns an error text or nothing. */
+  function gatherNow(p) {
+    const err = canGather(p);
+    if (err) return err;
+    const seam = seamFor(p), c = st(p);
+    const n = gatherAmount(seam.kind, seam.stock, c.ore);
+    if (n <= 0) return T.empty;
+    seam.stock -= n;
+    if (c.ore <= 0) c.from = p.team;
+    setOre(p, c.ore + n);
+    stats.gathers++; stats.gathered += n; stats.byTeam[p.team].gathered += n;
+    if (p.bot) { stats.bot.gathers++; stats.bot.gathered += n; }
+    return undefined;
+  }
+
+  /** Pays the carried ore to the team if p is at its stronghold. Returns the amount paid. */
+  function deliver(p) {
+    const c = carry.get(p);
+    if (!c || c.ore < E.deliver.minCarry || !live(p)) return 0;
+    const h = homeOf(p);
+    if (!h || flat(p.pos, h) - STRUCTURES[h.type].radius > E.deliver.range) return 0;
+    const n = Math.floor(c.ore);
+    match.teams[p.team].flux += n;
+    stats.delivered += n; stats.deliveries++; stats.byTeam[p.team].delivered += n;
+    if (p.bot) { stats.bot.delivered += n; stats.bot.deliveries++; }
+    setOre(p, 0);
+    p.client?.send({ t: 'ore', k: 'deliver', id: p.id, n });
+    return n;
+  }
+
+  // ---------------------------------------------------------------- drops
+
+  function dropAt(x, y, z, n, team) {
+    if (n < 1) return;
+    // Spread a new drop off any lying within the scatter distance, so loads do not stack unseen.
+    for (const d of drops.values()) if (Math.hypot(d.x - x, d.z - z) < E.drop.scatter) { x += E.drop.scatter; z += E.drop.scatter * 0.5; }
+    while (drops.size >= E.drop.maxLive) removeDrop(drops.keys().next().value, 'expired');
+    const d = { id: nextDrop++, x: r1(x), y, z: r1(z), n: Math.floor(n), until: match.time + E.drop.ttl, team };
+    drops.set(d.id, d);
+    match.broadcast({ t: 'ore', k: 'drop', id: d.id, x: d.x, z: d.z, n: d.n });
+  }
+  function removeDrop(id, why) {
+    if (!drops.delete(id)) return;
+    if (why === 'expired') stats.expired++;
+    match.broadcast({ t: 'ore', k: 'gone', id, why });
+  }
+  function dropLoad(p) {
+    const c = carry.get(p);
+    if (!c || c.ore < 1) { if (c) c.ore = 0; return 0; }
+    const n = Math.floor(c.ore);
+    dropAt(p.pos.x, p.pos.y ?? match.terrain.heightAt(p.pos.x, p.pos.z), p.pos.z, n, c.from ?? p.team);
+    stats.dropped += n; stats.lost += n;
+    if (p.bot) stats.bot.lost += n;
+    c.ore = 0; c.from = null;
+    p.client?.send({ t: 'ore', k: 'lost', n });
+    return n;
+  }
+
+  function pickups() {
+    if (!drops.size) return;
+    for (const p of match.players.values()) {
+      if (!live(p)) continue;
+      for (const d of drops.values()) {
+        if (flat(p.pos, d) > E.drop.pickup) continue;
+        const c = st(p), room = E.carry.capacity - c.ore;
+        if (room < 1) break;
+        const n = Math.min(room, d.n);
+        if (c.ore <= 0) c.from = d.team;
+        setOre(p, c.ore + n);
+        stats.recovered += n;
+        if (d.team !== p.team) stats.stolen += n;
+        d.n -= n;
+        if (d.n < 1) removeDrop(d.id, 'taken'); else match.broadcast({ t: 'ore', k: 'drop', id: d.id, n: d.n });
+        p.client?.send({ t: 'note', m: T.picked(n) });
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- the action
+
+  if (on && match.actions?.register) {
+    match.actions.register(ACTION_LIST[0], (p) => gatherNow(p));
+    match.actions.provide((p) => (canGather(p) === null ? [GATHER_ID] : null));
+  }
+
+  match.gathering = {
+    on, seams, stats,
+    stockOf: (id) => seams.find((s) => s.id === id)?.stock ?? 0,
+    carryOf: oreOf,
+    full: (p) => isFull(oreOf(p)),
+    canGather, seamFor, deliver,
+    drops: () => [...drops.values()],
+    /** Instant gather (tests, tools): the cast's effect without the channel. Null or the reason. */
+    gather: (p) => gatherNow(p) ?? null,
+    setCarry: (p, ore) => setOre(p, Math.min(E.carry.capacity, ore)),
+  };
+
+  return {
+    id: 'gathering',
+
+    onSpawn(p) { if (p.role === 'soldier') { const c = st(p); c.ore = 0; c.from = null; } },
+    onLeave(p) { if (carry.has(p)) { if (p.alive && p.pos) dropLoad(p); carry.delete(p); } },
+
+    onKill(victim) { if (carry.has(victim)) dropLoad(victim); },
+
+    tick() {
+      if (!on) return;
+      const dt = lastTick === null ? 0 : match.time - lastTick;
+      lastTick = match.time;
+      for (const s of seams) if (s.stock < stockOf(s.kind)) s.stock = regrown(s.kind, s.stock, dt);
+      for (const d of [...drops.values()]) if (match.time >= d.until) removeDrop(d.id, 'expired');
+      for (const p of match.players.values()) if (carry.get(p)?.ore >= E.deliver.minCarry) deliver(p);
+      pickups();
+      if (match.time >= syncAt) {
+        syncAt = match.time + E.sync.stock;
+        const rows = [];
+        seams.forEach((s, i) => { const v = Math.round(s.stock); if (v !== s.sent) { s.sent = v; rows.push([i, v]); } });
+        if (rows.length) match.broadcast({ t: 'ore', k: 'stock', s: rows });
+      }
+    },
+
+    // Any damage that lands breaks the channel (the action engine's own break needs a 10 hp hit).
+    modifyPlayerDamage(dmg, victim, attacker) {
+      if (dmg > 0 && attacker !== victim && match.actions?.casting(victim)?.id === GATHER_ID) {
+        match.actions.cancel(victim, 'damage');
+        stats.interrupted++;
+        if (T.cancelled.damage) victim.client?.send({ t: 'note', m: T.cancelled.damage });
+      }
+      return dmg;
+    },
+
+    playerStats(s, p) {
+      const v = carrySpeed(oreOf(p));
+      return v < 1 ? combineStats(s, { speed: v }) : s;
+    },
+
+    canSprint(ok, p) { return ok && !(E.carry.fullNoSprint && isFull(oreOf(p))); },
+
+    welcome() {
+      return {
+        on, cap: E.carry.capacity, range: E.gather.range,
+        seams: seams.map((s) => ({ id: s.id, x: r1(s.x), z: r1(s.z), kind: s.kind, side: s.side, stock: Math.round(s.stock) })),
+        drops: [...drops.values()].map((d) => ({ id: d.id, x: d.x, z: d.z, n: d.n })),
+      };
+    },
+
+    snapshot(p) { const n = Math.round(oreOf(p)); return n > 0 ? n : undefined; },
+
+  };
+}

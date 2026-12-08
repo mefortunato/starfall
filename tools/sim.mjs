@@ -285,7 +285,19 @@ const commsLine = () => {
     + (b ? `\n  bot comms (N.10b): call-outs sent ${b.callouts}, order lines ${b.orderLines}, acks ${b.acks} (declines said ${b.declineLines}), dropped by rate ${b.dropped} | lines by type: ${lines} | bots heard ${b.heard}: obeyed ${b.obeyed}, declined ${b.declined}, joined a call ${b.joined} | bot calls ${b.botCalls}, field commander commands ${b.fieldCmds} | AI commander commands ${b.aiCommands} (clearcamp ${b.aiAssign.camp}, clearnest ${b.aiAssign.nest}), orders mirrored ${b.mirrored}` : '')
     + (f ? `\n  marks (N.10d): ${f.placed} placed (${fr}; ${f.botMarks} by bots, ${f.byRole.ai ?? 0} by the AI commander, ${f.fromCmd} from focus commands), ${f.refused} refused | ended: ${Object.entries(f.ended).map(([k, n]) => `${k} ${n}`).join(', ')} | marked targets killed ${f.markedKills} | bot obedience rolls ${f.rolls} (obeyed ${f.obeyed}), target picks raised ${f.preferred} | auto-focus switches ${f.follows}` : '');
 };
+const gatherLine = () => {
+  const s = m.gathering?.stats;
+  if (!s) return '  gathering: none';
+  if (!s.on) return '  gathering (N.6a): off (classic economy)';
+  const mins = Math.max(0.1, m.time / 60);
+  const left = Math.round(m.gathering.seams.reduce((a, x) => a + x.stock, 0)), seamN = m.gathering.seams.length;
+  const jobs = [...m.players.values()].reduce((a, q) => a + (q.bot?.roleStats?.gatherJobs ?? 0), 0);
+  return `  gathering (N.6a): ${seamN} seams (${m.gathering.seams.filter((x) => x.kind === 'camp').length} rich), ${s.gathers} gathers (bots ${s.bot.gathers}, ${jobs} bot jobs), ore gathered ${s.gathered} (team 0 ${s.byTeam[0].gathered} / team 1 ${s.byTeam[1].gathered}) | `
+    + `delivered ${s.delivered} in ${s.deliveries} trips (bots ${s.bot.delivered}; team 0 ${s.byTeam[0].delivered} / team 1 ${s.byTeam[1].delivered}; ${(s.delivered / mins).toFixed(0)} flux/min) | `
+    + `lost on death ${s.lost} (bots ${s.bot.lost}), recovered ${s.recovered} (${s.stolen} stolen), expired ${s.expired}, interrupted ${s.interrupted} | stock left ${left}`;
+};
 console.log(staminaLine());
+console.log(gatherLine());
 console.log(recallLine());
 const redeployLine = () => {
   const s = m.redeploy?.stats;
@@ -336,6 +348,7 @@ if (!quiet) {
 if (flag('expect-end') && !m.over) process.exit(1);
 if (flag('expect-end') && !(m.combat.stats.engages > 0 && m.combat.stats.chains > 0)) { console.error('no bot engaged or chained (C.2 engage not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.recall && m.recall.stats.bot.completed === 0) { console.error('no bot ever recalled (N.9 Recall Beacon not exercised)'); process.exit(1); }
+if (flag('expect-end') && m.gathering?.on && m.gathering.stats.bot.delivered === 0) { console.error('no bot ever delivered ore (N.6a gathering not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.redeploy && m.redeploy.stats.bot.completed === 0) { console.error('no bot ever redeployed (R.1 not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.vision?.on && m.vision.stats.bot.planted === 0) { console.error('no bot ever planted a Scout Beacon (B.1 vision not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.stamina && m.stamina.stats.botSprints === 0) { console.error('no bot ever sprinted (N.7 stamina not exercised)'); process.exit(1); }

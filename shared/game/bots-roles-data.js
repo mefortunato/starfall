@@ -133,3 +133,27 @@ export const BOT_RACE = {
     dronewright: { core: ['lumen'], niche: ['kestrel', 'graven'] },
   },
 };
+
+/**
+ * Gathering (N.6a, DESIGN §17.7; bot-gather.js): when the team is poor, a few bots walk to a seam on their side of the map,
+ * gather until full (or the seam is spent), carry the ore to the stronghold (it pays the team's flux on arrival) and go back to
+ * their orders. Who volunteers is a deterministic roll on the bot id against `roleWeight` + `styleWeight` (supports and
+ * medics first, front-line fighters rarely). At most `maxPerTeam` gather at once; a threat ends the job (a loaded bot heads home).
+ */
+export const BOT_GATHER = {
+  minTime: 40,            // s of match time before any bot volunteers
+  poorFlux: 330,          // team flux below this: bots gather
+  maxPerTeam: 2,          // bots on a gather job at once
+  roleWeight: { support: 0.45, healer: 0.3, pet: 0.35, damage: 0.1, tank: 0.05 },
+  styleWeight: { medic: 0.25, sapper: 0.2, marksman: 0.1, rifleman: 0.08, breacher: 0.04 },
+  kinds: ['safe', 'flank'],  // seam kinds a bot uses (the guarded rich seams stay a human choice for now)
+  minHp: 0.55,            // hp share to start a job
+  safe: 38,               // m: no enemy within this of the seam to go there
+  maxDist: 230,           // m: the seam may not be farther from the stronghold than this
+  cooldown: 35,           // s between a bot's jobs
+  checkEvery: 3,          // s between a bot's start checks
+  giveUp: 75,             // s: a job that has not finished by then ends
+  minLoad: 40,            // ore: a spent seam sends the bot home only with at least this much; else it quits
+  homeOffset: 5,          // m beyond the stronghold's edge it walks to (inside the delivery range)
+  richness: 0.04,         // seam choice: distance minus stock x this
+};

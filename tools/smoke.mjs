@@ -409,6 +409,79 @@ try {
     await page.screenshot({ path: path.join(out, 'recall-arrival.png') });
   });
 
+  // N.6a gathering: ore seams on the map, the prompt at one, the E key starts the gather channel, the carry bar, a full pack
+  // (slow, no sprint), and delivery at the stronghold paying the team's flux.
+  await scenario(browser, 'gathering', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.keyboard.press('Space');
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
+    await fastForward(page, 30);
+    const at = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      if (!me?.alive) throw new Error('the soldier did not deploy');
+      const seam = m.gathering.seams.find((s) => s.side === me.team && s.kind === 'safe');
+      me.pos.x = seam.x; me.pos.z = seam.z; me.pos.y = m.terrain.heightAt(seam.x, seam.z) + 0.2; me.lastHurt = -99;
+      g.soldier.pos.set(seam.x, me.pos.y, seam.z);
+      for (const q of m.players.values()) if (q.team !== me.team) { q.hp = q.maxHp; q.pos.x = -seam.x; q.pos.z = -seam.z; }
+      return { id: seam.id, seams: m.gathering.seams.length, client: g.systems.find((x) => x.id === 'gathering').state.seams };
+    });
+    console.log('    at the seam:', JSON.stringify(at));
+    if (at.client !== at.seams || at.seams < 8) throw new Error(`the client does not know the seams: ${JSON.stringify(at)}`);
+    await page.waitForTimeout(700);
+    const prompt = await page.evaluate(() => { const v = window.starfall.game.systems.find((x) => x.id === 'gathering'); return { ...v.state, text: document.querySelector('.gth-prompt')?.textContent }; });
+    console.log('    prompt:', JSON.stringify(prompt));
+    if (!prompt.prompt) throw new Error(`no gather prompt at the seam: ${JSON.stringify(prompt)}`);
+    await page.screenshot({ path: path.join(out, 'gathering-prompt.png') });
+    await page.keyboard.press('KeyE');
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 40; i++) m.tick(0.05); });
+    await page.waitForTimeout(500);
+    const mid = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      return { cast: !!m.actions.casting(me), bar: !g.actionBar.castEl.hidden, carry: m.gathering.carryOf(me) };
+    });
+    console.log('    channel:', JSON.stringify(mid));
+    if (!mid.cast || !mid.bar) throw new Error(`the gather channel or its cast bar did not start: ${JSON.stringify(mid)}`);
+    await fastForward(page, 1.5);
+    await page.waitForTimeout(500);
+    const got = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      return { carry: m.gathering.carryOf(me), client: g.systems.find((x) => x.id === 'gathering').state.carry, bar: !document.querySelector('.gth-carry').hidden };
+    });
+    console.log('    gathered:', JSON.stringify(got));
+    if (got.carry < 20 || got.client !== got.carry || !got.bar) throw new Error(`the load did not arrive: ${JSON.stringify(got)}`);
+    await page.screenshot({ path: path.join(out, 'gathering-carry.png') });
+    // A full pack: slowed, no sprint (server and the client's gate).
+    const full = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      m.gathering.setCarry(me, 100);
+      return { speed: m.statsOf(me).speed, sprint: m.reduce('canSprint', true, me) };
+    });
+    await page.waitForTimeout(700);
+    const gate = await page.evaluate(() => { const g = window.starfall.game; return { carryFull: g.carryFull, stepped: g.stamina.step(0.05, true, 5), stats: g.stats?.speed }; });
+    console.log('    full:', JSON.stringify({ ...full, ...gate }));
+    if (!(full.speed < 0.9) || full.sprint !== false || !gate.carryFull || gate.stepped !== false) throw new Error(`a full pack is not slowed or can sprint: ${JSON.stringify({ full, gate })}`);
+    await page.screenshot({ path: path.join(out, 'gathering-full.png') });
+    // Delivery at the stronghold.
+    const before = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), s = m.teams[me.team].stronghold;
+      me.pos.x = s.x + 15 + 4; me.pos.z = s.z; me.pos.y = m.terrain.heightAt(me.pos.x, me.pos.z) + 0.2;
+      return m.teams[me.team].flux;
+    });
+    await fastForward(page, 0.5);
+    await page.waitForTimeout(500);
+    const after = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      return { flux: m.teams[me.team].flux, carry: m.gathering.carryOf(me), delivered: m.gathering.stats.delivered };
+    });
+    console.log('    delivered:', JSON.stringify({ before, ...after }));
+    if (after.carry !== 0 || after.delivered < 100) throw new Error(`the load was not delivered: ${JSON.stringify({ before, after })}`);
+  });
+
   // R.1 redeploy: next to the stronghold the prompt shows, Alt+E opens the destination sheet, picking a Field Relay starts the
   // channel (bar), and after it the soldier stands at the relay with the same gear.
   await scenario(browser, 'redeploy', async (page) => {

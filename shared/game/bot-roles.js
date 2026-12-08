@@ -29,6 +29,7 @@ import { equipPlan } from './bot-gear.js';
 import { combatException } from './recall.js';
 import { ROLE_AI as R, BOT_SERVICES as SV, BOT_COMPOSITION as BC, BOT_RECALL, BOT_RACE } from './bots-roles-data.js';
 import { RACE_IDS } from '../races.js';
+import { gatherGoal } from './bot-gather.js';
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const hpShare = (o) => (o && o.maxHp > 0 ? o.hp / o.maxHp : 1);
@@ -475,13 +476,14 @@ export function thinkRecall(bot) {
 
 /** While going home a bot ignores targets that are not fighting it (it still fights back). */
 export function tripIgnores(bot, t) {
-  return !!t && bot.trip?.phase === 'go' && !bot.threats && t.team !== bot.p.team
+  return !!t && (bot.trip?.phase === 'go' || !!bot.gather) && !bot.threats && t.team !== bot.p.team
     && !(bot.hurtBy && bot.m.time - bot.hurtBy.at < 3);
 }
 
 /** The goal a role gives a bot out of a fight (before its loot and orders), or null: the trip home, else loot, else the healer's trail. */
 export function roleGoal(bot, loot) {
   if (bot.trip) return { kind: 'point', x: bot.trip.x, z: bot.trip.z, trip: true };
+  if (bot.gather) return gatherGoal(bot); // N.6a: a gather job (to a seam, or home with the load)
   if (loot) return loot;
   const tr = bot.rm?.trail;
   return tr ? { kind: 'point', x: tr.x, z: tr.z, trail: true } : null;
