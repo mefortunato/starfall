@@ -240,6 +240,8 @@ export const sfx = {
   alien(kind, pos) { play(`alien.${kind}`, pos); },
   /** The Recall Beacon: 'start' | 'end' | 'cancel'. */
   recall(kind, pos) { play(`recall.${kind === 'start' || kind === 'end' ? kind : 'cancel'}`, pos); },
+  /** The Scout Beacon: 'plant' | 'found' | 'break' | 'expire'. */
+  scout(kind, pos) { play(`scout.${kind}`, pos); },
   alarm() { play('alarm'); },
   stinger(win) { play(win ? 'stinger.victory' : 'stinger.defeat'); },
 };

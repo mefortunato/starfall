@@ -184,7 +184,7 @@ export class Game {
     if (c) { best = c.t; friendly = this.structures.get(c.c.owner)?.data.team === this.team; }
     if (!noBodies) {
       for (const [id, b] of this.bodies) {
-        if (!b.alive || id === this.myId) continue;
+        if (!b.alive || b.hidden || id === this.myId) continue;
         const r = this.roster.get(id);
         if (!r || (!friendlyToo && r.team === this.team)) continue;
         const race = getRace(r.race);
@@ -211,7 +211,7 @@ export class Game {
     character.group.position.set(x, y, z);
     const body = {
       character, alive: !!p.alive, pos: new THREE.Vector3(x, y, z), snap: new SnapshotBuffer(), weapon: null, gun: null,
-      dying: 0, team: p.team,
+      dying: 0, team: p.team, seenAt: performance.now(), hidden: false, // seenAt/hidden: the fog of war (systems/vision.js)
     };
     this.bodies.set(p.id, body);
     this.setGun(body, p.items?.[0] || 'pistol');
@@ -369,6 +369,7 @@ export class Game {
         b.character.group.rotation.x = 0;
       }
       b.hp = hp2;
+      b.seenAt = now;
       b.snap.push(now, { x, y, z, r, a, pi });
       const weapon = WEAPON_IDS[w];
       if (weapon) this.setGun(b, weapon);
@@ -400,7 +401,7 @@ export class Game {
     }
     const b = this.bodies.get(msg.id);
     if (!b) return;
-    b.alive = true; b.dying = 0; b.snap.clear(); b.character.relocate();
+    b.alive = true; b.dying = 0; b.snap.clear(); b.character.relocate(); b.seenAt = performance.now();
     b.pos.fromArray(msg.pos);
     b.character.group.position.fromArray(msg.pos);
     b.character.group.rotation.set(0, msg.yaw + Math.PI, 0);
@@ -424,7 +425,10 @@ export class Game {
       return;
     }
     const b = this.bodies.get(msg.id);
-    if (b) { b.alive = false; b.dying = 0.001; }
+    if (b) {
+      b.alive = false; b.dying = 0.001;
+      if (msg.hid || b.hidden) { b.dying = 0; b.character.group.visible = false; } // died out of sight: no corpse to give the spot away
+    }
   }
 
   // ---------------------------------------------------------------- tab-target combat (targeting.js, actionbar.js, combat-text.js)
@@ -439,7 +443,7 @@ export class Game {
       const n = +id.slice(1), r = this.roster.get(n), h = r ? getRace(r.race).height : 1.9;
       if (n === this.myId) return [this.soldier.pos.x, this.soldier.pos.y + h * 0.7, this.soldier.pos.z];
       const b = this.bodies.get(n);
-      return b?.alive ? [b.pos.x, b.pos.y + h * 0.6, b.pos.z] : null;
+      return b?.alive && !b.hidden ? [b.pos.x, b.pos.y + h * 0.6, b.pos.z] : null;
     }
     if (/^s\d+$/.test(id)) {
       const s = this.structures.get(+id.slice(1))?.data;
@@ -451,6 +455,9 @@ export class Game {
     }
     return null;
   }
+
+  /** Is this target id an enemy soldier the team cannot see right now (fog of war)? */
+  isHiddenId(id) { return typeof id === 'string' && /^p\d+$/.test(id) && !!this.bodies.get(+id.slice(1))?.hidden; }
 
   /** A `hit` event: I attacked (or healed), or I was attacked. */
   onHit(msg) {
@@ -625,6 +632,9 @@ export class Game {
   updateBodies(dt, now) {
     for (const b of this.bodies.values()) {
       const g = b.character.group;
+      // Fog of war: an enemy absent from the snapshots is out of vision: not drawn, not frozen at its last spot.
+      if (this.vision?.hidesBody(b, now)) { if (!b.hidden) { b.hidden = true; b.snap.clear(); } g.visible = false; continue; }
+      if (b.hidden) { b.hidden = false; b.character.relocate(); g.visible = b.alive; } // it comes back at its new spot, not sliding from the old one
       if (!b.alive) {
         if (b.dying > 0) {
           b.dying += dt;

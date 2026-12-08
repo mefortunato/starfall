@@ -19,7 +19,7 @@ export const TYPES = ['skitter', 'spitter', 'carapace', 'broodmother', 'tyrant',
 
 export const VIEW = {
   interpDelay: 110,      // ms: aliens are drawn slightly in the past, like other soldiers
-  staleAfter: 1500,      // ms without a snapshot before an alien is hidden (out of range)
+  staleAfter: 500,       // ms without a snapshot before an alien is hidden (out of range)
   animRange: 170,        // m: beyond this distance legs and bob are not animated
   hurtFlash: 0.18,       // s
   attackTime: { skitter: 0.28, spitter: 0.45, carapace: 0.55, broodmother: 0.5, tyrant: 0.9, warden: 0.7 },
