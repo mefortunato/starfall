@@ -1,7 +1,7 @@
 // Pure logic of the team command UI (N.10c): typed phrases, menu choice to a `cmd` payload, marker fade, chat filter,
 // log lines. No DOM; tests/command-ui.test.js covers it. The DOM half is client/src/systems/comms.js.
 
-import { MENU, PHRASES, MARKER, CHAT_FILTERS, CHAT_FILTER_KEY, CHAT_ORDER_KINDS, PERM_LABEL } from './command-ui-data.js';
+import { MENU, PHRASES, MARKER, PRESS, CHAT_FILTERS, CHAT_FILTER_KEY, CHAT_ORDER_KINDS, PERM_LABEL } from './command-ui-data.js';
 import { COMMANDS } from '../../shared/game/comms-data.js';
 
 /** "/rally now" -> 'rally'; anything that is not a known slash command -> null (it goes to chat as typed). */
@@ -42,6 +42,24 @@ export function cmdPayload(k, ctx = {}) {
   if (!g) return { error: 'Aim at the ground first.' };
   msg.x = g[0]; msg.z = g[1];
   return { msg };
+}
+
+/** K.1: a command-key press of `heldSeconds` is a 'tap' (quick) or a 'hold' (opens the menu). */
+export const classifyPress = (heldSeconds) => (heldSeconds < PRESS.tapSeconds ? 'tap' : 'hold');
+
+/** The soldier's own ground point [x, z] from a position ({ x, z }), or null. */
+export const ownGround = (pos) => (pos && Number.isFinite(pos.x) && Number.isFinite(pos.z) ? [pos.x, pos.z] : null);
+
+/** The menu snapshot for a long press: the crosshair's ground point is replaced by where I stand; the aim stays. */
+export const menuSnapshotAt = (snap, pos) => ({ ...snap, ground: ownGround(pos) ?? snap?.ground ?? null });
+
+/**
+ * The quick-press command: in active combat (attackOn, with a typed fighting target) attack that target; otherwise rally at
+ * my own position. Returns { msg } or { error } like cmdPayload.
+ */
+export function tapIntent({ attackOn = false, engaged = null, pos = null } = {}) {
+  if (attackOn && typedId(engaged)) return cmdPayload('attack', { aim: { id: engaged, hostile: true } });
+  return cmdPayload('rally', { ground: ownGround(pos), aim: null });
 }
 
 /** Marker state at match time `now`: null once expired, else { alpha (0..1), remain (s) }. */

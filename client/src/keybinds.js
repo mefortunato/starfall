@@ -53,7 +53,7 @@ export const COMMANDS = [
   { id: 'keybinds', label: 'Key bindings', group: 'Windows', def: pair('F10') },
   // U.1: the minimap options also have small buttons on the map. Free letter / punctuation keys, never numpad or function keys.
   // N.10c: hold to open the team command menu (every letter is taken); with it held a minimap click pings a command there.
-  { id: 'commandMenu', label: 'Team command menu (hold; digits pick; click the minimap to ping)', group: 'Combat', def: pair(MENU_KEY) },
+  { id: 'commandMenu', label: 'Team command (tap: rally here / attack target; hold: menu, digits pick; + minimap click pings)', group: 'Combat', def: pair(MENU_KEY) },
   // N.10d: mark the aim (else the fighting target) as the team's focus; again on your own mark clears it. Q engages, Alt+Q marks.
   { id: 'markFocus', label: 'Mark the target for team focus', group: 'Combat', def: pair(FOCUS_UI.key) },
   { id: 'minimapTurn', label: 'Minimap: fixed or turns with you', group: 'Minimap', def: pair('KeyM') },
