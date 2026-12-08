@@ -828,6 +828,8 @@ rule (oldest unreserved item expires). Server-authoritative; messages `lockerput
 ARCHITECTURE table); a short design check against the current inventory and Vault rules (`inventory-data.js`) comes first.
 Bots: the AI commander assigns reservations by role; bots with the camp role send gear they cannot use to the locker.
 
+**As built (N.5d).** `locker-data.js`, `systems/locker.js`, `bot-locker.js`; client `systems/locker.js`. Only found pack items go in (equipped or Vault gear cannot); put and take need a living soldier within the services range of their own stronghold; taking gives an ordinary found item. Capacity 12; a put into a full locker expires the oldest unreserved item (refused if all are reserved). Only the commander reserves (for a soldier or a profession) and sets the rule (anyone / reserved). Reservations for a leaver are dropped; the AI commander releases a reservation untouched for 240 s. The sheet opens from a button in the services screen (soldiers) or the module panel (commander). Not built: field channel, key binding.
+
 **As built (N.5c), nests.** `nests.js` `NESTS`: home and flank pack aggro is short like a camp ring (skitter 22, spitter
 28, carapace 18 m; the lair keeps its type aggro). `call` per kind: a hit or lured walking member queues one call; after 1.2 s
 the idle members within 12 m of the caller's position then join and keep the attacker for 2.5 s (`systems/aliens.js` callHelp,
