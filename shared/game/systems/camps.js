@@ -61,7 +61,7 @@ export function campSites(map, terrain) {
   };
   const okAt = (p) => Math.hypot(p.x, p.z) <= map.radius - P.edgeMargin
     && far(p, map.bases, P.baseMin) && far(p, map.wells, P.wellMin) && far(p, map.nests || [], P.nestMin)
-    && far(p, supply, P.supplyMin) && far(p, map.outposts || [], P.outpostMin) && far(p, placed, P.campMin) && dry(p);
+    && far(p, supply, P.supplyMin) && far(p, map.outposts || [], P.outpostMin) && far(p, map.fields || [], P.fieldMin) && far(p, placed, P.campMin) && dry(p);
   const ok = (p) => Math.hypot(p.x * 2, p.z * 2) >= P.pairMin && okAt(p) && okAt({ x: -p.x, z: -p.z });
 
   const half0 = (map.outposts || []).filter((o) => o.side === 0);

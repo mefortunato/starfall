@@ -535,6 +535,89 @@ try {
     await page.screenshot({ path: path.join(out, 'redeploy-arrival.png') });
   });
 
+  // P3.1/P3.2 Control Fields: the window list announces the opening window, the towers stand on the map, standing in an open zone
+  // shows the capture bar, the bar fills while the enemy is away, and the flip turns the tower to our colour (and counts on the list).
+  await scenario(browser, 'fields', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.keyboard.press('Space');
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
+    await fastForward(page, 100);
+    await page.waitForTimeout(800);
+    const ann = await page.evaluate(() => {
+      const g = window.starfall.game, f = g.systems.find((s) => s.id === 'fields');
+      return { n: f.list().length, windows: f.list().filter((x) => x.window === 'announced').length, state: f.state, text: document.querySelector('.fld-list')?.textContent || '' };
+    });
+    console.log('    announced:', JSON.stringify(ann));
+    if (ann.n < 3 || ann.windows !== ann.n || !ann.state.listShown || !/opens/.test(ann.text)) throw new Error(`the opening window was not announced on the HUD: ${JSON.stringify(ann)}`);
+    await fastForward(page, 82);
+    await page.waitForTimeout(600);
+    const setup = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), f = m.map.fields[0];
+      if (!me?.alive) throw new Error('the soldier did not deploy');
+      const dx = me.team === 0 ? 14 : -14;
+      const x = f.x + dx, z = f.z + 4;
+      me.pos.x = x; me.pos.z = z; me.pos.y = m.terrain.heightAt(x, z) + 0.2;
+      g.soldier.pos.set(x, me.pos.y, z);
+      g.soldier.yaw = me.yaw = Math.atan2(-(f.x - x), -(f.z - z));
+      g.soldier.pitch = 0.18;
+      return { team: me.team, field: f.id };
+    });
+    // Keep the enemy out of the zone and the soldier alive while the bar fills (the real contest is the sim's job).
+    const clear = () => page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), f = m.map.fields[0];
+      me.hp = me.maxHp;
+      for (const q of m.players.values()) {
+        if (q === me || q.role !== 'soldier' || !q.alive || !q.pos) continue;
+        if (Math.hypot(q.pos.x - f.x, q.pos.z - f.z) < 60) { const b = m.map.bases[q.team]; q.pos.x = b.x + 10; q.pos.z = b.z; q.pos.y = m.terrain.heightAt(q.pos.x, q.pos.z) + 0.2; }
+      }
+    });
+    for (let i = 0; i < 3; i++) { await clear(); await page.evaluate(() => { const m = window.starfall.game.net.match; for (let k = 0; k < 20; k++) m.tick(0.05); }); }
+    await page.waitForTimeout(900);
+    const open = await page.evaluate(() => {
+      const g = window.starfall.game, f = g.systems.find((s) => s.id === 'fields');
+      return { windows: f.list().filter((x) => x.window === 'open').length, state: f.state, cap: document.querySelector('.fld-cap')?.textContent || '' };
+    });
+    console.log('    open:', JSON.stringify(open));
+    if (open.windows < 3 || !open.state.capShown || !/Capture|capturing/i.test(open.cap)) throw new Error(`the open window or the capture bar is not shown: ${JSON.stringify(open)}`);
+    await page.screenshot({ path: path.join(out, 'fields-zone.png') });
+    for (let i = 0; i < 20; i++) { await clear(); await page.evaluate(() => { const m = window.starfall.game.net.match; for (let k = 0; k < 20; k++) m.tick(0.05); }); }
+    await page.waitForTimeout(600);
+    const mid = await page.evaluate(() => {
+      const g = window.starfall.game, f = g.systems.find((s) => s.id === 'fields');
+      const x = f.list()[0];
+      return { progress: x.progress, team: x.progressTeam, owner: x.owner, cap: document.querySelector('.fld-cap')?.textContent || '' };
+    });
+    console.log('    after 20 s:', JSON.stringify(mid));
+    if (!(mid.progress > 0.3) || mid.team !== setup.team) throw new Error(`the capture bar did not fill for our team: ${JSON.stringify(mid)}`);
+    await page.screenshot({ path: path.join(out, 'fields-capturing.png') });
+    for (let i = 0; i < 25; i++) { await clear(); await page.evaluate(() => { const m = window.starfall.game.net.match; for (let k = 0; k < 20; k++) m.tick(0.05); }); }
+    await page.waitForTimeout(800);
+    const post = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, f = g.systems.find((s) => s.id === 'fields');
+      return { owner: f.list()[0].owner, mine: g.team, server: m.fields.get(0).owner, held: m.fields.owned(g.team), text: document.querySelector('.fld-list')?.textContent || '' };
+    });
+    console.log('    captured:', JSON.stringify(post));
+    if (post.owner !== post.mine || post.server !== post.mine) throw new Error(`the field did not flip to our team: ${JSON.stringify(post)}`);
+    await page.screenshot({ path: path.join(out, 'fields-captured.png') });
+    // The towers are in the world: look at a different field from a distance for a screenshot.
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), f = m.map.fields[1];
+      const dx = f.x > 0 ? -60 : 60, x = f.x + dx, z = f.z;
+      for (const q of m.players.values()) if (q !== me && q.pos && Math.hypot(q.pos.x - f.x, q.pos.z - f.z) < 90) q.pos.x = f.x + 400;
+      me.pos.x = x; me.pos.z = z; me.pos.y = m.terrain.heightAt(x, z) + 0.2;
+      g.soldier.pos.set(x, me.pos.y, z);
+      g.soldier.yaw = me.yaw = Math.atan2(-(f.x - x), -(f.z - z));
+      g.soldier.pitch = 0.2;
+      me.hp = me.maxHp;
+    });
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: path.join(out, 'fields-tower.png') });
+  });
+
   // B.2 vision: the fog on the minimap, an enemy outside vision is hidden (body, dot) and one inside is shown, and a planted Scout
   // Beacon opens the fog around it (placement ghost, hotbar key, channel, beacon in the world).
   const visionStart = async (page) => {

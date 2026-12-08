@@ -420,6 +420,28 @@ is chosen at random.
   Caches can be stolen.
 - Dominance also feeds the contribution score (§9) of players who captured or defended.
 
+**As built (P3.1, P3.2).** Fields exist on the map and can be captured; the rest of §8 waits for its packages.
+- *Layout* (`shared/game/fields-map.js`, numbers `fields-data.js`): the seed picks 3 or 5 fields (a 50% chance of 5; the match setting
+  `fields` = 3 | 5 | false forces it or turns them off). Fields 0-2 are the centre field and the flank pair; 3-4 the home pair. The
+  centre field cannot be point-mirrored, so it sits on the centre line (equally far from both bases) and slides along it, on the side
+  the seed picks. Sites keep clear of bases (120 m), wells (50), nests (65), supply sites (40), outposts (62) and each other (90); the
+  camps are drawn afterwards and keep 62 m from fields (the one change to existing camp placement; `fields: false` gives the old
+  camps). Each field adds a level clearing (25 m + 18 m blend), so the zone stands on level ground. Types: each pair shares one,
+  the centre's is random, distinct while there are enough. Towers are solid colliders and nav blockers, not structures.
+- *Windows* (`systems/fields.js`, `WINDOWS`): as §8.2, with three differences. Fields start neutral and every field is claimable at the
+  opening window (the nest/Broodmother "overrun" rule needs P2). The opening window is announced from 1:30 (the map is large and
+  fresh), field windows 30 s ahead. The next field is the one whose last window is oldest, then the one held longest (neutral
+  first), then a seeded rank. Capture: a lone team that is not the holder builds the bar at 1/40, 1/28 or 1/22 per second; an
+  opposing bar is undone first (1.5x as fast); the holder alone in the zone undoes the attackers' bar; an empty zone loses 1/120 per
+  second; both teams in the zone freezes it. A contested window stays open up to 30 s past its end and closes as soon as the contest
+  ends; progress is lost at the close. Window Intel (60 s) does not exist yet. A flip pays each capturer 120 credits and calls
+  the system hook `onFieldFlip`. Fields are not yet reflected in anything except `match.fields.owned(team)` (the escalation system's
+  leader check already reads it).
+- *Bots* (`bot-fields.js`, `FIELD_AI` in `bots-roles-data.js`): from announcement, 40% of a team's free bots (25% for a window of a
+  field the team already holds; roles weighted, at least 2) walk to the nearest announced or open field they are within 340 m of
+  and hold a personal spot in the zone, spread by id. Bots on a hunt, camp party, guard, services trip, command, hurt or in the base
+  defender role are not sent. The AI commander does not plan around windows yet (P3.6).
+
 ## 9. End of match
 
 **Contribution score** decides the draft order. Points for: damage to players and structures, kills and assists,

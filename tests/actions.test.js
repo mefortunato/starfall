@@ -26,7 +26,7 @@ const sureHit = () => ({ id: 'surehit', modifyAttack: (info) => ({ ...info, noMi
 function scene({ gear = [], foes = 1, gap = 10, weapon = 'carbine', extra = [], sure = true } = {}) {
   const attacks = [];
   const probe = () => ({ id: 'probe', onAttack: (a, id, result, info) => { if (!info.heal) attacks.push({ a, id, ...result, info }); } });
-  const m = new Match({ seed: 9, soldiers: 4, systems: [...SYSTEMS, ...(sure ? [sureHit] : []), probe, ...extra], settings: { outposts: false } });
+  const m = new Match({ seed: 9, soldiers: 4, systems: [...SYSTEMS, ...(sure ? [sureHit] : []), probe, ...extra], settings: { outposts: false, fields: false } });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier' });

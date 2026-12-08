@@ -42,7 +42,7 @@ export class Match {
    * skill: bot skill 0..1. log: optional logger. systems: mechanics to plug in (default: all,
    * see systems/index.js). onEnd(over): called once when the match ends (the server uses it
    * to persist results; solo play passes nothing). settings: match options systems read
-   * (sandbox: solo gear sandbox; gearBudget: gear budget for loot, 0 = none; outposts: false = a map without outposts).
+   * (sandbox: solo gear sandbox; gearBudget: gear budget for loot, 0 = none; outposts: false = a map without outposts; fields: false = no Control Fields, 3 or 5 = that many).
    */
   constructor({ seed, soldiers = MATCH.soldiers, skill = 0.5, log = () => {}, systems = SYSTEMS, onEnd = null, settings = {} } = {}) {
     this.seed = seed >>> 0;
@@ -54,7 +54,7 @@ export class Match {
     this.systems = [];
     this.combat = createCombat(this);
     this.rnd = mulberry32(this.seed ^ 0xbadc0de);
-    this.map = generateMap(this.seed, { outposts: this.settings.outposts !== false });
+    this.map = generateMap(this.seed, { outposts: this.settings.outposts !== false, fields: this.settings.fields === false ? false : (this.settings.fields === 3 || this.settings.fields === 5 ? this.settings.fields : true) });
     this.terrain = mapTerrain(this.map);
     this.colliders = new Colliders();
     this.nav = new NavGrid(this.terrain, this.map.radius);

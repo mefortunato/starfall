@@ -1,0 +1,266 @@
+// Control Fields (DESIGN §8, roadmap P3.1 + P3.2): the match half. Sites come from the map (shared/game/fields-map.js,
+// match.map.fields); this system owns the towers (indestructible solids), the capture windows and the capture itself.
+// Numbers: ../fields-data.js. Bots: ../bots-roles-data.js FIELD_AI and ../bot-fields.js (the AI commander's planning is P3.6).
+//
+// - Fields start neutral and change hands only during windows. The opening window (3:00, 90 s) opens EVERY field; after that one
+//   field window every 3 minutes (90 s), announced 30 s ahead. The field that opens is the one whose last window is oldest, then
+//   the one held longest (neutral = longest), then a seeded rank. (Fields start overrun by a nest in DESIGN §8.1: that part waits
+//   for the nests/Broodmother work, so every field is claimable at the opening window.)
+// - In an open window the soldiers standing in the 20 m zone capture it: 1 soldier 40 s, 2 28 s, 3+ 22 s. Both teams in the zone =
+//   contested, the bar freezes. A lone team that is not the holder builds its bar (or undoes the other team's first); the holder
+//   alone in the zone undoes the attackers' bar; an empty zone loses progress slowly. A field can flip again in the same window.
+//   The holder need not stand in the zone. At the end of a window the bar is lost; a window still contested then stays open while
+//   it stays contested, up to 30 s more.
+// - A flip pays each soldier of the new owner in the zone WINDOWS.captureCredits and calls match.hook('onFieldFlip', view, from, to)
+//   (P3.3 outposts, P3.4 bonuses). A field's owner and a held-since time are all the other systems need: match.fields.owned(team).
+//
+// API (match.fields): list() → field views, get(n), at(x, z, extra) → view | null, owned(team) → number of fields team holds,
+//   windows() → views with a window (announced, open or extended), nextWindow() → { at, kind } | null, zone(n) → { counts, contested },
+//   botGoal(bot) → a goal for Bot.goal or null, stats.
+//   View: { id, n, name, kind, side, type, x, z, radius, owner (-1 | 0 | 1), since, win: null | { state ('announced' | 'open' |
+//   'extended'), openAt, closeAt, seq }, prog { team, v }, counts [n0, n1], contested, pads [{ id, x, z, r }], tower }.
+// Wire (messages: contracts in docs/ARCHITECTURE.md): fld { k: 'ann' | 'open' | 'ext' | 'close' | 'flip' | 'next', ... } on each
+//   change; welcome.sys.fields = { f: [field rows], o: [owner per field], w: [window rows], nx: { in, kind } | null }; snapshot
+//   sys.fields = { w: [[n, state, left, pct, team, contested, n0, n1]] } for fields with a window (omitted when none).
+
+import { mulberry32 } from '../../terrain.js';
+import { MATCH, TEAMS } from '../data.js';
+import { FIELDS as F, WINDOWS as W } from '../fields-data.js';
+import { fieldAt } from '../fields-map.js';
+import { fieldBotGoal } from '../bot-fields.js';
+
+const r1 = (v) => Math.round(v * 10) / 10;
+const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const STATE = { announced: 0, open: 1, extended: 2 };
+
+export default function fields(match) {
+  const enabled = match.settings.fields !== false && (match.map.fields?.length ?? 0) > 0;
+  const rnd = mulberry32((match.seed ^ F.seedSalt ^ 0x77a1) >>> 0);
+  const list = enabled ? match.map.fields.map((f) => ({
+    f, owner: -1, since: 0, lastWindow: -1e9, win: null, prog: { team: -1, v: 0 }, counts: [0, 0], contested: false, rank: rnd(),
+    firstContestAt: null,
+  })) : [];
+  const stats = {
+    fields: list.length, windows: 0, opening: 0, announced: 0, extended: 0, closed: 0, flips: [0, 0], reflips: 0, firstFlipAt: null,
+    contestedSeconds: 0, zoneSeconds: [0, 0], botZoneSeconds: [0, 0], held: [0, 0], credits: 0, lostBars: 0, bySeat: { bot: 0, person: 0 },
+  };
+  let seq = 0;
+  let next = enabled ? { at: W.openingAt, kind: 'opening', announced: false, ids: [] } : null;
+  let acc = 0;
+  let windowsLive = false;   // some field has a window (announced, open or extended): bots look at it
+
+  // ---------------------------------------------------------------- the towers
+
+  if (enabled) {
+    const solids = [];
+    for (const e of list) {
+      const t = e.f.tower, ground = match.terrain.heightAt(t.x, t.z);
+      solids.push(match.colliders.add({
+        kind: 'box', x: t.x, z: t.z, yaw: 0, hx: t.r, hz: t.r, y0: ground - 1.5, top: ground + t.h, owner: `field:${e.f.n}`, piece: 'tower', nav: F.tower.nav,
+      }));
+    }
+    match.nav.setBlockers(solids.filter((c) => c.nav), 0.7);
+  }
+
+  // ---------------------------------------------------------------- helpers
+
+  const soldierIn = (p, f) => p.role === 'soldier' && p.alive && !!p.pos && flat(p.pos, f) <= f.radius;
+  const view = (e) => ({
+    id: e.f.id, n: e.f.n, name: e.f.name, kind: e.f.kind, side: e.f.side, type: e.f.type, x: e.f.x, z: e.f.z, radius: e.f.radius,
+    owner: e.owner, since: e.since, win: e.win ? { ...e.win } : null, prog: { ...e.prog }, counts: [...e.counts], contested: e.contested,
+    pads: e.f.pads, tower: e.f.tower,
+  });
+  const winRow = (e) => (e.win ? [
+    e.f.n, STATE[e.win.state], Math.max(0, Math.ceil(
+      e.win.state === 'announced' ? e.win.openAt - match.time : e.win.state === 'open' ? e.win.closeAt - match.time : e.win.closeAt + W.extendMax - match.time)),
+    Math.round(e.prog.v * 100), e.prog.team, e.contested ? 1 : 0, e.counts[0], e.counts[1],
+  ] : null);
+  const count = (e) => {
+    const c = [0, 0];
+    for (const p of match.players.values()) if (soldierIn(p, e.f)) c[p.team]++;
+    return c;
+  };
+  const say = (m) => match.broadcast({ t: 'alert', m });
+  const secs = (v) => `${Math.round(v)} s`;
+
+  // ---------------------------------------------------------------- the schedule
+
+  /** The fields of the next field window: oldest last window, then held longest (neutral first), then the seeded rank. */
+  function pick() {
+    let best = null;
+    for (const e of list) {
+      if (e.win) continue;
+      if (!best || e.lastWindow < best.lastWindow || (e.lastWindow === best.lastWindow && (e.since < best.since || (e.since === best.since && e.rank < best.rank)))) best = e;
+    }
+    return best;
+  }
+
+  function announce() {
+    next.announced = true;
+    const opening = next.kind === 'opening';
+    const chosen = opening ? list.filter((e) => !e.win) : [pick()].filter(Boolean);
+    const dur = opening ? W.openingSeconds : W.seconds;
+    seq++;
+    for (const e of chosen) e.win = { state: 'announced', openAt: next.at, closeAt: next.at + dur, seq, kind: next.kind };
+    next.ids = chosen.map((e) => e.f.n);
+    stats.announced++;
+    match.broadcast({ t: 'fld', k: 'ann', f: next.ids, in: r1(Math.max(0, next.at - match.time)), dur, w: next.kind });
+    say(opening ? `Control Fields open for capture in ${secs(next.at - match.time)}: every field can be claimed.`
+      : `${chosen[0]?.f.name ?? 'A field'} opens for capture in ${secs(next.at - match.time)}.`);
+  }
+
+  function open() {
+    const opening = next.kind === 'opening';
+    for (const n of next.ids) {
+      const e = list[n];
+      if (!e?.win) continue;
+      e.win.state = 'open';
+      e.lastWindow = match.time;
+      e.prog = { team: -1, v: 0 };
+      e.firstContestAt = null;
+    }
+    stats.windows++;
+    if (opening) stats.opening++;
+    match.broadcast({ t: 'fld', k: 'open', f: next.ids, left: r1(opening ? W.openingSeconds : W.seconds), w: next.kind });
+    say(opening ? 'The Control Fields are open: hold a zone to claim it!' : `${list[next.ids[0]].f.name} is open: hold the zone to capture it!`);
+    // The window after this one: one field window `every` s after this window opened (the opening window counts).
+    next = { at: next.at + W.every, kind: 'field', announced: false, ids: [] };
+    match.broadcast({ t: 'fld', k: 'next', in: r1(Math.max(0, next.at - match.time)), w: next.kind });
+  }
+
+  function close(e) {
+    if (e.prog.v > 0) stats.lostBars++;
+    e.win = null;
+    e.prog = { team: -1, v: 0 };
+    e.contested = false;
+    stats.closed++;
+    match.broadcast({ t: 'fld', k: 'close', f: [e.f.n], o: e.owner });
+  }
+
+  // ---------------------------------------------------------------- capture
+
+  function flip(e, team, inZone) {
+    const from = e.owner;
+    if (e.win && e.flippedIn === e.win.seq) stats.reflips++;
+    e.flippedIn = e.win?.seq;
+    e.owner = team;
+    e.since = match.time;
+    e.prog = { team: -1, v: 0 };
+    stats.flips[team]++;
+    stats.firstFlipAt ??= match.time;
+    for (const p of inZone) {
+      if (p.team !== team) continue;
+      p.credits = Math.min(MATCH.maxCredits, p.credits + W.captureCredits);
+      stats.credits += W.captureCredits;
+      stats.bySeat[p.bot ? 'bot' : 'person']++;
+    }
+    match.broadcast({ t: 'fld', k: 'flip', f: e.f.n, o: team, from, n: inZone.filter((p) => p.team === team).length });
+    say(`${TEAMS[team].short} captured ${e.f.name}!`);
+    match.hook('onFieldFlip', view(e), from, team);
+  }
+
+  /** One zone step of an open (or extended) window: dt seconds of presence. */
+  function capture(e, dt) {
+    const inZone = [];
+    const c = [0, 0];
+    for (const p of match.players.values()) if (soldierIn(p, e.f)) { c[p.team]++; inZone.push(p); }
+    e.counts = c;
+    e.contested = c[0] > 0 && c[1] > 0;
+    if (c[0] + c[1] > 0) for (const p of inZone) { stats.zoneSeconds[p.team] += dt; if (p.bot) stats.botZoneSeconds[p.team] += dt; }
+    if (e.contested) { stats.contestedSeconds += dt; return; }
+    const team = c[0] > 0 ? 0 : c[1] > 0 ? 1 : -1;
+    if (team < 0) {
+      e.prog.v = Math.max(0, e.prog.v - W.idleDecay * dt);
+      if (e.prog.v === 0) e.prog.team = -1;
+      return;
+    }
+    const n = c[team];
+    const rate = 1 / W.captureSeconds[Math.min(n, W.captureSeconds.length) - 1];
+    if (e.owner === team) {
+      // The holder alone in the zone: it undoes the attackers' bar.
+      if (e.prog.v > 0) e.prog.v = Math.max(0, e.prog.v - rate * W.holderBack * dt);
+      if (e.prog.v === 0) e.prog.team = -1;
+      return;
+    }
+    if (e.prog.v <= 0 || e.prog.team === team) {
+      e.prog.team = team;
+      e.prog.v += rate * dt;
+      if (e.prog.v >= 1) flip(e, team, inZone);
+      return;
+    }
+    // Another team's bar stands (a neutral field): undo it first.
+    e.prog.v = Math.max(0, e.prog.v - rate * W.holderBack * dt);
+    if (e.prog.v === 0) e.prog.team = -1;
+  }
+
+  /** Window bookkeeping for an open field: capture, then end or extend the window. */
+  function step(e, dt) {
+    capture(e, dt);
+    if (match.time < e.win.closeAt) return;
+    if (e.contested && match.time < e.win.closeAt + W.extendMax) {
+      if (e.win.state !== 'extended') {
+        e.win.state = 'extended';
+        stats.extended++;
+        match.broadcast({ t: 'fld', k: 'ext', f: e.f.n, left: r1(e.win.closeAt + W.extendMax - match.time) });
+        say(`${e.f.name} is contested: the window stays open.`);
+      }
+      return;
+    }
+    close(e);
+  }
+
+  // ---------------------------------------------------------------- bots
+
+  const api = {
+    list: () => list.map(view),
+    get: (n) => (list[n] ? view(list[n]) : null),
+    at: (x, z, extra = 0) => { const f = fieldAt(list.map((e) => e.f), x, z, extra); return f ? view(list[f.n]) : null; },
+    owned: (team) => list.reduce((n, e) => n + (e.owner === team ? 1 : 0), 0),
+    windows: () => list.filter((e) => e.win).map(view),
+    nextWindow: () => (next ? { at: next.at, kind: next.kind, announced: next.announced } : null),
+    zone: (n) => ({ counts: [...list[n].counts], contested: list[n].contested }),
+    botGoal: (bot) => (enabled && windowsLive ? fieldBotGoal(match, bot, () => list.filter((e) => e.win).map(view)) : null),
+    stats,
+  };
+  match.fields = api;
+
+  // ---------------------------------------------------------------- hooks
+
+  return {
+    id: 'fields',
+
+    tick(dt) {
+      if (!enabled) return;
+      if (next && !next.announced && match.time >= next.at - (next.kind === 'opening' ? W.openingAnnounce : W.announce)) announce();
+      if (next && next.announced && match.time >= next.at) open();
+      windowsLive = list.some((e) => e.win);
+      acc += dt;
+      if (acc < W.tick) return;
+      const step_ = acc;
+      acc = 0;
+      for (const e of list) {
+        if (e.owner >= 0) stats.held[e.owner] += step_;
+        if (e.win && e.win.state !== 'announced') step(e, step_);
+      }
+    },
+
+    welcome() {
+      if (!enabled) return undefined;
+      const rows = list.map((e) => ({
+        n: e.f.n, id: e.f.id, nm: e.f.name, k: e.f.kind, s: e.f.side, ty: e.f.type, x: r1(e.f.x), z: r1(e.f.z), r: e.f.radius,
+        t: [r1(e.f.tower.r), e.f.tower.h], pads: e.f.pads.map((p) => [r1(p.x), r1(p.z), p.r]),
+      }));
+      return {
+        f: rows, o: list.map((e) => e.owner), w: list.map(winRow).filter(Boolean),
+        nx: next ? { in: r1(Math.max(0, next.at - match.time)), kind: next.kind, announced: next.announced } : null,
+      };
+    },
+
+    snapshot() {
+      if (!enabled) return undefined;
+      let w;
+      for (const e of list) { const row = winRow(e); if (row) (w ??= []).push(row); }
+      return w ? { w } : undefined;
+    },
+  };
+}
