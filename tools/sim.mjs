@@ -10,6 +10,7 @@
 // (taunts, heals, resurrects, buffs, bursts, pet summons and mode commands), and the bots' trips to the stronghold services.
 //
 //   node tools/sim.mjs [--seed 7] [--minutes 35] [--soldiers 5] [--skill 0.5] [--quiet] [--expect-end]
+//                      [--profile]   (per-phase p95/max and the slowest ticks' phase breakdown)
 //                      [--budget N] [--sandbox]   (match settings: gear budget, sandbox mode)
 
 import { Match } from '../shared/game/match.js';
@@ -19,12 +20,13 @@ import { PERKS_BY_ID } from '../shared/game/personal-perks-data.js';
 import { roleOf } from '../shared/game/bot-roles.js';
 import { isMelee } from '../shared/game/melee-data.js';
 import { botStats } from '../shared/game/bot-camps.js';
+import { Bot } from '../shared/game/bots.js';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 ? Number(args[i + 1]) : def; };
 const flag = (name) => args.includes(`--${name}`);
 const seed = opt('seed', 7), minutes = opt('minutes', 35), soldiers = opt('soldiers', 5), skill = opt('skill', 0.5);
-const quiet = flag('quiet');
+const quiet = flag('quiet'), profile = flag('profile');
 const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox') };
 
 // Alien instrumentation: a probe system that watches alien kills (nests cleared, raiders, the Tyrant).
@@ -63,6 +65,26 @@ const probe = (match) => ({
   },
 });
 const m = new Match({ seed, soldiers, skill, settings, systems: [...SYSTEMS, probe], log: quiet ? () => {} : (s) => console.log(`  [match] ${s}`) });
+
+// --profile: per-phase timing. Wraps the match phases on the instance; each tick's phase times are kept so the report can
+// show per-phase p95 / max and the phase breakdown of the slowest ticks.
+const phase = {}; // name -> ms this tick
+const phaseAll = {}; // name -> [ms per tick]
+if (profile) {
+  const timed = (obj, key, name) => {
+    const f = obj[key];
+    obj[key] = function (...a) { const t = performance.now(); try { return f.apply(this, a); } finally { phase[name] = (phase[name] || 0) + performance.now() - t; } };
+  };
+  for (const k of ['flushNav', 'updateStructures', 'updateProjectiles', 'updateStrikes', 'snapshot', 'unstick']) timed(m, k, k);
+  timed(m.combat, 'tick', 'combat.tick');
+  for (const t of m.teams) timed(t.ai, 'update', 'ai.update');
+  timed(Bot.prototype, 'update', 'bot.update');
+  const hook = m.hook;
+  m.hook = function (name, ...a) {
+    if (name !== 'tick') return hook.call(this, name, ...a);
+    for (const s of this.systems) if (s.tick) { const t = performance.now(); s.tick(...a); phase[`sys.${s.id}`] = (phase[`sys.${s.id}`] || 0) + performance.now() - t; }
+  };
+}
 const counts = {};
 const client = m.addClient((msg) => {
   counts[msg.t] = (counts[msg.t] || 0) + 1;
@@ -206,7 +228,7 @@ const actionsLine = () => {
 
 const t0 = performance.now();
 let lastLog = 0, slowest = 0, slow = 0, lastCrate = 0;
-const tickMs = [];
+const tickMs = [], spikes = [];
 for (let i = 0; i < minutes * 60 * 20 && !m.over; i++) {
   const a = performance.now();
   m.tick(0.05);
@@ -214,6 +236,7 @@ for (let i = 0; i < minutes * 60 * 20 && !m.over; i++) {
   if (inv) for (const c of inv.crates.values()) if (c.id > lastCrate) { lastCrate = c.id; inc(gear.spawned, c.kind); }
   slowest = Math.max(slowest, ms);
   tickMs.push(ms);
+  if (profile) { for (const k of new Set([...Object.keys(phase), ...Object.keys(phaseAll)])) (phaseAll[k] ??= new Float32Array(minutes * 1200 + 1))[i] = phase[k] || 0; if (ms > (spikes[spikes.length - 1]?.[0] ?? 0) || spikes.length < 12) { spikes.push([ms, i, { ...phase }]); spikes.sort((x, y) => y[0] - x[0]); spikes.length = Math.min(spikes.length, 12); } for (const k in phase) delete phase[k]; }
   if (ms > 30) slow++;
   if (!quiet && m.time - lastLog >= 60) {
     lastLog = m.time;
@@ -269,6 +292,17 @@ const mins = m.time / 60;
 console.log(`  pace: ${mins.toFixed(1)} min, soldier kills ${outpostFights.total} (${(outpostFights.total / mins).toFixed(1)}/min), kills by team ${m.teams.map((t) => t.kills).join(' / ')}`);
 tickMs.sort((a, b) => a - b);
 console.log(`perf: ${wall} ms wall, tick p95 ${(tickMs[Math.floor(tickMs.length * 0.95)] ?? 0).toFixed(1)} ms, slowest tick ${slowest.toFixed(1)} ms, ticks over 30 ms: ${slow}`);
+if (profile) {
+  const q = (a, f) => { const b = Float32Array.from(a).sort(); return b[Math.min(b.length - 1, Math.floor(b.length * f))] ?? 0; };
+  console.log('profile: phase p50 / p95 / p99 / max (ms), total ms spent');
+  for (const [k, a] of Object.entries(phaseAll).map(([k, v]) => [k, v.subarray(0, tickMs.length)]).sort((x, y) => q(y[1], 0.99) - q(x[1], 0.99))) {
+    console.log(`  ${k.padEnd(28)} ${q(a, 0.5).toFixed(2).padStart(7)} ${q(a, 0.95).toFixed(2).padStart(7)} ${q(a, 0.99).toFixed(2).padStart(7)} ${a.reduce((x, y) => Math.max(x, y), 0).toFixed(1).padStart(7)} ${a.reduce((x, y) => x + y, 0).toFixed(0).padStart(7)}`);
+  }
+  console.log('  slowest ticks (tick#, ms, top phases):');
+  for (const [ms, i, ph] of spikes) {
+    console.log(`    #${i} ${ms.toFixed(1)} ms: ${Object.entries(ph).sort((x, y) => y[1] - x[1]).slice(0, 6).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ')}`);
+  }
+}
 if (!quiet) {
   console.log('messages to the spectator:', counts);
   for (const p of m.players.values()) {

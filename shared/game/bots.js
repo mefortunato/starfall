@@ -33,6 +33,7 @@ import { BOT_CAMPS } from './bots-camps-data.js';
 import { cmdGoal } from './bot-comms.js'; // N.10b: an accepted team command steers the bot
 import { SPRINT_SPEED, JOG_SPEED } from '../constants.js';
 import { getRace } from '../races.js';
+import { NAV } from './nav-data.js';
 
 export const BOT_NAMES = [
   'Vex', 'Rook', 'Sable', 'Juno', 'Kade', 'Orrin', 'Talon', 'Mira', 'Brask', 'Ilya', 'Corvin', 'Nyx',
@@ -110,6 +111,12 @@ export function raidOn(m, team) {
   if (!found.length) return null;
   if (near) return { aliens: found, near, x: sx / near, z: sz / near };
   return { aliens: found, near, x: mx / marching, z: mz / marching };
+}
+
+/** A far chase goal for a moving target: snapped to a coarse grid so bots chasing the same area share one flow field. */
+function chaseGoal(pos, edge) {
+  const s = NAV.botSnap;
+  return edge > NAV.botSnapFrom ? { kind: 'point', x: Math.round(pos.x / s) * s, z: Math.round(pos.z / s) * s } : { kind: 'point', x: pos.x, z: pos.z };
 }
 
 export class Bot {
@@ -570,7 +577,7 @@ export class Bot {
           else if (edge < keep - band) fwd = -BOT.backOff;
           if (fwd > 0 && (edge > keep + 20 || blocked === 'los')) {
             // Far, or out of sight: go by the nav grid rather than straight at it.
-            const step = this.navStep(isStruct ? { kind: 'structure', id: t.obj.id, x: t.pos.x, z: t.pos.z } : { kind: 'point', x: t.pos.x, z: t.pos.z });
+            const step = this.navStep(isStruct ? { kind: 'structure', id: t.obj.id, x: t.pos.x, z: t.pos.z } : chaseGoal(t.pos, edge));
             if (step) { wx = step.x; wz = step.z; } else { wx = dx; wz = dz; }
             this.sprint = edge > keep + 30 && !this.threats;
           } else {
@@ -786,8 +793,8 @@ export class Bot {
 
   navStep(goal) {
     const m = this.m, p = this.p;
-    const f = m.nav.field(p.team, goal, m.time);
-    const nx = m.nav.next(f, p.pos.x, p.pos.z);
+    const f = m.nav.fieldBudgeted(p.team, goal, m.time); // over the per-tick build budget: a stale field, or none (the caller heads straight)
+    const nx = f && m.nav.next(f, p.pos.x, p.pos.z);
     if (!nx) return null;
     // An enemy structure in the way: shoot through it.
     const owner = m.nav.owner[nx.idx];

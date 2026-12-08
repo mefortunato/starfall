@@ -14,6 +14,8 @@ import { mountHowTo, mountTips } from './onboarding.js';
 import { versionLabel } from './version.js';
 import { loadRememberedLoadout } from './keybinds.js';
 import { initQuality, rendererOptions, applyToRenderer, applyToGame, onQualityChange, mountQualitySelector, setQuality } from './quality.js';
+import { createReconnect } from './reconnect.js';
+import { RECONNECT } from './reconnect-data.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -92,7 +94,7 @@ fetch('/healthz').then((r) => r.json()).then((j) => {
   }
 }).catch(() => {});
 
-let game = null, net = null, previewOn = true, tips = null, refusedText = '';
+let game = null, net = null, previewOn = true, tips = null, refusedText = '', reconnect = null;
 
 function joinMessage() {
   const name = $('name').value.trim();
@@ -150,6 +152,7 @@ function router() {
       return;
     }
     if (msg.t === 'welcome') {
+      reconnect?.succeeded(); reconnect = null;
       if (game) {
         // The server started the next match: rebuild the scene around the same connection.
         game.net = { ...net, close() {} };
@@ -164,6 +167,7 @@ function router() {
 }
 
 async function playSolo() {
+  reconnect?.cancel(); reconnect = null;
   const problem = armory.problem();
   if (problem) { status(problem); armory.open(); return; }
   status('Preparing the battlefield…');
@@ -175,19 +179,41 @@ async function playSolo() {
   net.send(gear ? { ...joinMessage(), gear } : joinMessage());
 }
 
-function playOnline() {
-  status('Establishing uplink…');
-  refusedText = '';
-  document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
+function playOnline(retry = false) {
+  if (!retry) {
+    reconnect?.cancel(); reconnect = null;
+    status('Establishing uplink…');
+    refusedText = '';
+    document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
+  }
+  let closed = false;
   const mine = net = connectOnline(router(), () => {
-    if (net !== mine) return; // a stale or repeated close (the socket reports both error and close)
-    if (game) { // the server went away mid-match (restart, network): back to the menu with a reason, not a frozen game
-      const why = refusedText || 'Connection lost.';
+    if (net !== mine || closed) return; // a stale or repeated close (the socket reports both error and close)
+    closed = true;
+    if (game) { // the server went away mid-match (restart, network): back to the menu, then try to get back in
       stop(); showMenu();
-      status(`${why} Back at the menu: play online again or solo.`);
-    } else { status(refusedText || 'Could not reach the server. You can play solo.'); document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; }); }
+      if (refusedText || !RECONNECT.delaysMs.length) status(`${refusedText || RECONNECT.lostText} ${RECONNECT.giveUpSuffix}`);
+      else startReconnect();
+    } else if (reconnect) reconnect.failed(refusedText); // an attempt that never got a welcome
+    else { status(refusedText || 'Could not reach the server. You can play solo.'); document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; }); }
   });
-  net.send(joinMessage());
+  net.send(joinMessage()); // the same name as before: the server seats us as a fresh player in whatever match it has now
+}
+
+/** Up to RECONNECT.delaysMs.length attempts to rejoin; otherwise the menu message. */
+function startReconnect() {
+  document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
+  status(RECONNECT.tryText(1, RECONNECT.delaysMs.length));
+  reconnect = createReconnect({
+    delays: RECONNECT.delaysMs,
+    onAttempt: (n, total) => { status(RECONNECT.tryText(n, total)); playOnline(true); },
+    onGiveUp: (why) => {
+      reconnect = null;
+      status(`${why || RECONNECT.lostText} ${RECONNECT.giveUpSuffix}`);
+      document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; });
+    },
+  });
+  reconnect.begin();
 }
 
 $('play-solo').onclick = () => playSolo();
