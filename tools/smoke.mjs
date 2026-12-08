@@ -916,10 +916,10 @@ try {
     const foe = await page.evaluate(() => { const m = window.starfall.game.net.match; const e = [...m.players.values()].find((p) => p.team !== window.starfall.game.team && p.alive); return e ? `p${e.id}` : null; });
     if (foe) {
       await page.waitForTimeout(1000); // past the local tap cooldown (PRESS.tapCooldown 0.8 s), or the second tap is ignored on a fast machine
-      await page.evaluate((id) => { const g = window.starfall.game; g.attackOn = true; g.engaged = id; }, foe);
+      await page.evaluate((id) => { const g = window.starfall.game; const f = () => { g.attackOn = true; g.engaged = id; }; f(); window.__forceEngaged = setInterval(f, 5); }, foe); // snapshots overwrite these at 20 Hz: keep forcing them through the tap
       await page.keyboard.press('Backquote');
       await page.waitForTimeout(700);
-      const tapA = await page.evaluate(() => window.starfall.game.commsUi.state().active);
+      const tapA = await page.evaluate(() => { clearInterval(window.__forceEngaged); const g = window.starfall.game; return { ...g.commsUi.state().active, dbg: { mode: g.mode, alive: g.soldier.alive, chatting: g.chatting, atk: g.attackOn, eng: g.engaged } }; });
       if (tapA?.k !== 'attack' || `p${tapA.id}` !== foe) throw new Error(`a tap in combat did not attack the fighting target ${foe}: ${JSON.stringify(tapA)}`);
       await page.evaluate(() => { const g = window.starfall.game; g.attackOn = false; g.engaged = null; });
     }
