@@ -1450,3 +1450,16 @@ sources, beacons, detected, beaconById, place, plant, plantError, buy, want, n, 
 (every broadcast, welcome and snapshot per receiver), the bots' perception filter and default use in `bots.js` and
 `systems/vision.js`, `tests/vision.test.js`. Client (fog drawing, beacon model and placement, loadout entry) is B.2; the AI
 plan (where to plant, hunting beacons, the AI commander under fog) is B.3.
+
+**As built (B.3, the AI half).** The AI never reads hidden state. `shared/game/ai-vision.js` keeps one team memory (enemy structures
+as last seen with confidence falling linearly, destroyed-unseen structures stay as ghosts, soldiers and found beacons forgotten after
+a while, camps remembered from the last sighting, an unseen camp assumed alive with 6 mobs); `systems/ai-vision.js` refreshes it every
+0.5 s, gives the AI commander one flank scout per side, and drives bots: buy Scout Beacons at spawn (team cap on planted + carried),
+plant at scored spots (low ground, rocks or ruins beside it, away from the lane, remembered turrets and camps; rewards new vision),
+and hunt found enemy beacons. The AI commander counts only seen raiders, takes wave targets from memory, needs confidence >= 0.55 for
+a strike (except the late stronghold strike) and sends the nearest free bot 45 m short of a target not seen for 70 s (`ai.scoutTrip`).
+`bots.js`, `bot-camps.js` and `bot-comms.js` go through the fog or memory. `combat.js` refuses aiming at or engaging an enemy the
+team cannot see with `'invalid'` (counted in `combat.stats.blind`). Numbers in `ai-vision-data.js`; API
+`match.aiVision = { intel, goal, botState, errand, planted, stats }`; tests `tests/vision-ai.test.js`; `sim` prints an `ai vision (B.3)`
+line. Trees and bushes are not in shared data, so "cover" means low ground plus nearby rocks or ruins. Bot recall buy reserve is
+450 (was 600) because bots earn less under the fog.

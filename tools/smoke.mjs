@@ -497,13 +497,14 @@ try {
     console.log('    ghost:', JSON.stringify(ghost));
     if (!ghost.placing || !ghost.shown) throw new Error(`the placement ghost did not appear: ${JSON.stringify(ghost)}`);
     await page.screenshot({ path: path.join(out, 'vision-place-ghost.png') });
+    const ownBefore = await inPage(page, (H) => H.v.state.own); // the team's bots plant beacons too (B.3)
     await page.keyboard.press(key);
     await page.waitForTimeout(300);
     await fastForward(page, 3);
     await page.waitForTimeout(700);
     const planted = await inPage(page, (H) => ({ own: H.v.state.own, n: H.v.state.n, placing: H.v.state.placing, toasts: [...document.querySelectorAll('#toasts .toast')].map((t) => t.textContent).slice(0, 3), server: H.m.vision?.beacons(H.me.team).length, dist: Math.hypot(H.g.soldier.pos.x - H.me.pos.x, H.g.soldier.pos.z - H.me.pos.z) }));
     console.log('    planted:', JSON.stringify(planted));
-    if (planted.own !== 1 || planted.n !== buy.n - 1 || planted.placing) throw new Error(`the beacon was not planted: ${JSON.stringify(planted)}`);
+    if (planted.own < ownBefore + 1 || planted.n !== buy.n - 1 || planted.placing) throw new Error(`the beacon was not planted: ${JSON.stringify(planted)}`);
     // Walk home: the beacon keeps the fog open around it, and an enemy standing there is seen.
     await inPage(page, (H) => { const { g, me, put } = H; const b = g.map.bases[g.team]; put(me, b.x * 0.9, b.z * 0.9); });
     await inPage(page, (H, at) => { H.put(H.foes[0], at[0] + 35, at[1] + 10); }, spotXZ);

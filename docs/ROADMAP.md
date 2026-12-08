@@ -5,6 +5,14 @@
 The coordinating session rewrites this note at the end of every phase, so a new session can continue from it alone.
 Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 
+> **Update (after B.3):** vision beacons B.1, B.2 and B.3 are all merged (893 tests; `npm run check` green; full smoke only flaked
+> `commands-phone`/`sprint-key` under load, both pass alone). Open vision questions for the owner: numbers (radii, beacon cost), whether
+> trees and shrubs should hide beacons (needs tree placement in shared code), hide enemy tech in the `team` message, commander camera
+> reveal, line-of-sight vision, small leaks (camp/nest welcome state, `alienwake`, `petdel`), fog in the solo sandbox
+> (`VISION.sandbox`), scout survival (most trips fail), the fragile N.9 bot-recall check (seed 7 gets 1 recall), and the minimap
+> red fighting-target ring was not confirmed visually. Item 9 (redeploy) is the next feature. Weekly usage was 78% of the 80% cap
+> (resets Sat 2026-12-12 07:00 UTC): check `list_events` rate limits before starting agents.
+>
 > **Last updated 2026-12-08 (evening), after N.10d, R0.5, N.5d, L.1, K.1 and the commander/recall/attribute fixes merged and pushed
 > (852 tests, 27+ smoke scenarios, `npm run check` and a full `npm run smoke` green at `dbc9c50`). In flight: L.2 (`wp/L.2-tickspikes`,
 > tick-spike profiling and client auto-reconnect; told to commit and report; merge when it reports). Usage at last check: five-hour 73%
