@@ -17,7 +17,7 @@ const run = (m, seconds) => { for (let i = 0; i < Math.round(seconds * 20) && !m
 
 /** Both teams get a human commander (so no AI builds) and team 0 one soldier; plenty of flux; fields forced to 5 on seed 7. */
 function setup({ seed = 7, count = 5 } = {}) {
-  const m = new Match({ seed, soldiers: 0, settings: { fields: count } });
+  const m = new Match({ seed, soldiers: 0, settings: { fields: count, construction: 'auto' } });
   const got = [];
   const cmds = [0, 1].map((team) => {
     const c = m.addClient((msg) => { if (team === 0) got.push(msg); });
