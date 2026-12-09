@@ -744,6 +744,27 @@ try {
     await page.screenshot({ path: path.join(out, 'redeploy-arrival.png') });
   });
 
+  // P3.5: the field banner stack must not sit on the target frame, chat, hotbar, minimap, window list, capture bar or the other HUD blocks.
+  const bannerClear = (page) => page.evaluate(() => {
+    const box = document.querySelector('.fld-banners');
+    const kids = [...(box?.children || [])];
+    if (!kids.length) return { shown: 0, hits: [] };
+    const rs = kids.map((k) => k.getBoundingClientRect());
+    const hits = [];
+    for (const sel of ['.tg-frame', '#chat', '#chat-log', '#chat-input', '.ab-root', '#minimap', '#mm-wrap', '#side', '.fld-list', '.fld-cap', '#topbar', '#perk-xp', '#perk-owned', '#killfeed', '#vitals', '#cmdbar', '.inv-cmd', '#toasts .toast', '.threat', '#threat-badge']) {
+      for (const e of document.querySelectorAll(sel)) {
+        if (e.hidden || e.closest('[hidden]')) continue;
+        const cs = getComputedStyle(e);
+        if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+        const b = e.getBoundingClientRect();
+        if (b.width < 2 || b.height < 2 || (e.children.length === 0 && !e.textContent.trim() && sel.startsWith('#chat'))) continue;
+        for (const r of rs) if (r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1) hits.push(`${sel} ${Math.round(b.left)},${Math.round(b.top)} ${Math.round(b.width)}x${Math.round(b.height)}`);
+      }
+    }
+    const first = rs[0], last = rs[rs.length - 1];
+    return { shown: kids.length, hits: [...new Set(hits)], box: `${Math.round(first.left)},${Math.round(first.top)} to ${Math.round(first.right)},${Math.round(last.bottom)}`, inside: first.left >= 0 && first.right <= innerWidth && last.bottom <= innerHeight };
+  });
+
   // P3.1/P3.2 Control Fields: the window list announces the opening window, the towers stand on the map, standing in an open zone
   // shows the capture bar, the bar fills while the enemy is away, and the flip turns the tower to our colour (and counts on the list).
   await scenario(browser, 'fields', async (page) => {
@@ -762,6 +783,11 @@ try {
     });
     console.log('    announced:', JSON.stringify(ann));
     if (ann.n < 3 || ann.windows !== ann.n || !ann.state.listShown || !/opens/.test(ann.text)) throw new Error(`the opening window was not announced on the HUD: ${JSON.stringify(ann)}`);
+    if (!ann.state.banners.includes('warn')) throw new Error(`no banner announced the opening window: ${JSON.stringify(ann.state.banners)}`);
+    const bc = await bannerClear(page);
+    console.log('    banner:', JSON.stringify(bc));
+    if (bc.hits.length || !bc.inside) throw new Error(`the field banner overlaps the HUD: ${JSON.stringify(bc)}`);
+    await page.screenshot({ path: path.join(out, 'fields-banner.png') });
     await fastForward(page, 82);
     await page.waitForTimeout(600);
     const setup = await page.evaluate(() => {
@@ -812,6 +838,10 @@ try {
     console.log('    captured:', JSON.stringify(post));
     if (post.owner !== post.mine || post.server !== post.mine) throw new Error(`the field did not flip to our team: ${JSON.stringify(post)}`);
     await page.screenshot({ path: path.join(out, 'fields-captured.png') });
+    const capBanner = await page.evaluate(() => window.starfall.game.systems.find((s) => s.id === 'fields').state.banners);
+    if (!capBanner.includes('captured')) throw new Error(`no captured banner after the flip: ${JSON.stringify(capBanner)}`);
+    const bc2 = await bannerClear(page);
+    if (bc2.hits.length || !bc2.inside) throw new Error(`the field banners overlap the HUD after the capture: ${JSON.stringify(bc2)}`);
     // The towers are in the world: look at a different field from a distance for a screenshot.
     await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), f = m.map.fields[1];
@@ -825,6 +855,75 @@ try {
     });
     await page.waitForTimeout(1200);
     await page.screenshot({ path: path.join(out, 'fields-tower.png') });
+    // One tower of each type (the second field is re-typed in the client only), seen from the same spot: a distinct model each.
+    const models = [];
+    for (const ty of ['forward', 'flux', 'salvage', 'hive', 'uplink']) {
+      const got = await page.evaluate((ty) => {
+        const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), f = m.map.fields[1], sys = g.systems.find((s) => s.id === 'fields');
+        const w = JSON.parse(JSON.stringify(m.systemData('welcome', me).fields));
+        w.f[1].ty = ty;
+        w.o[1] = ty === 'flux' || ty === 'hive' ? -1 : me.team;
+        sys.onWelcome(w);
+        const dx = f.x > 0 ? -21 : 21, x = f.x + dx, z = f.z + 4;
+        me.pos.x = x; me.pos.z = z; me.pos.y = m.terrain.heightAt(x, z) + 0.2;
+        g.soldier.pos.set(x, me.pos.y, z);
+        g.soldier.yaw = me.yaw = Math.atan2(-(f.x - x), -(f.z - z));
+        g.soldier.pitch = 0.5;
+        me.hp = me.maxHp;
+        return sys.list().find((q) => q.n === 1)?.model;
+      }, ty);
+      models.push(got);
+      await page.waitForTimeout(700);
+      await page.screenshot({ path: path.join(out, `fields-tower-${ty}.png`), clip: { x: 340, y: 0, width: 600, height: 480 } });
+    }
+    console.log('    models:', models.join());
+    if (models.join() !== 'forward,flux,salvage,hive,uplink') throw new Error(`the towers did not take their type's model: ${models.join()}`);
+  });
+
+  // P3.5 on a phone-sized touch screen: the banner stack and the window list fit and stay off the other HUD blocks.
+  await scenario(browser, 'fields-phone', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.keyboard.press('Space');
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
+    await fastForward(page, 100);
+    await page.waitForTimeout(800);
+    const r = await page.evaluate(() => {
+      const g = window.starfall.game, f = g.systems.find((s) => s.id === 'fields');
+      const box = document.querySelector('.fld-list')?.getBoundingClientRect();
+      return { banners: f.state.banners, list: box ? { l: Math.round(box.left), r: Math.round(box.right), b: Math.round(box.bottom) } : null, w: innerWidth, h: innerHeight };
+    });
+    const bc = await bannerClear(page);
+    console.log('    phone:', JSON.stringify({ ...r, ...bc }));
+    if (!r.banners.includes('warn') || !r.list || r.list.r > r.w) throw new Error(`the banner or window list is missing or off the phone screen: ${JSON.stringify(r)}`);
+    if (bc.hits.length || !bc.inside) throw new Error(`the field banner overlaps the phone HUD: ${JSON.stringify(bc)}`);
+    await page.screenshot({ path: path.join(out, 'fields-phone.png') });
+  }, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  // P3.5: in the commander view the window list stays clear of the Modules panel (and the banner stack).
+  await scenario(browser, 'fields-commander', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 'auto', size: 3 });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
+    await fastForward(page, 100);
+    await page.waitForTimeout(900);
+    const r = await page.evaluate(() => {
+      const rect = (sel) => { const e = document.querySelector(sel); if (!e || e.hidden) return null; const b = e.getBoundingClientRect(); return b.width ? { l: b.left, t: b.top, r: b.right, b: b.bottom } : null; };
+      return { mode: window.starfall.game.mode, list: rect('.fld-list'), mods: rect('.inv-cmd'), banners: rect('.fld-banners'), bar: rect('#cmdbar'), mm: rect('#minimap') };
+    });
+    console.log('    commander:', JSON.stringify(r));
+    const hit = (a, b) => a && b && a.l < b.r - 1 && a.r > b.l + 1 && a.t < b.b - 1 && a.b > b.t + 1;
+    if (r.mode !== 'commander' || !r.list || !r.mods) throw new Error(`not in the commander view with the list and the Modules panel: ${JSON.stringify(r)}`);
+    for (const k of ['mods', 'banners', 'bar', 'mm']) if (hit(r.list, r[k])) throw new Error(`the field list overlaps ${k}: ${JSON.stringify(r)}`);
+    const bc = await bannerClear(page);
+    if (bc.hits.length) throw new Error(`the field banner overlaps the commander HUD: ${JSON.stringify(bc)}`);
+    await page.screenshot({ path: path.join(out, 'fields-commander.png') });
   });
 
   // P3.3 / P3.4 outposts and bonuses: the commander of the holding team builds on a pad (the ghost snaps onto it; a foreign field and the

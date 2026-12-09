@@ -13,16 +13,21 @@
 // why. welcome.sys.fields.dom and the `dom` message { d: [dominance per team], fx: [{ type: weight } per team], bw: [Bulwark reduction per team's
 // stronghold], mj: [majority 0|1], cd: [points to the next cache] } feed the bonus lines under the field list: what your held fields give
 // (at their diminishing-returns weight), your Bulwark and the enemy's, dominance and the next cache.
+//
+// P3.5: the towers are the procedural models of client/src/fields-view.js (one silhouette per type; owner colour, capture glow and the
+// contested pulse come from here), announcements are a short stack of banners (client/src/fields-view-data.js builds them from the `fld`
+// messages; the server's `alert` text for fields carries b: 1 and is not shown as a toast), type icons mark the window list, the banners
+// and the minimap, and the cues (sfx-data.js CUES field.*) sound the warning, opening, capture start, capture, loss and contest.
 
 import './fields.css';
 import * as THREE from 'three';
 import { TEAMS } from '../../../shared/game/data.js';
 import { BONUSES as B, BULWARK as BW, DOMINANCE as D, OUTPOSTS as OUT } from '../../../shared/game/fields-data.js';
 import { padRules } from '../../../shared/game/field-pads.js';
+import { createFieldsKit } from '../fields-view.js';
+import { NEUTRAL, CONTEST, ICONS, lookOf, typeName, iconSvg, bannerForMessage, contestedBanner, BannerQueue, BANNER_KINDS, cueOf } from '../fields-view-data.js';
+import { playCue } from '../sfx.js';
 
-const NEUTRAL = '#cfe8ff';
-const GLYPH = { flux: 'F', forward: 'R', salvage: 'S', hive: 'H', uplink: 'U' };
-const TYPE_NAME = { flux: 'Flux', forward: 'Forward', salvage: 'Salvage', hive: 'Hive', uplink: 'Uplink' };
 const STATE = ['announced', 'open', 'extended'];
 const colorOf = (owner) => (owner === 0 || owner === 1 ? TEAMS[owner].color : NEUTRAL);
 const fmt = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -53,7 +58,10 @@ export default function fields(game) {
   capBar.append(capFill);
   cap.append(capTitle, capBar, capNote);
   list.hidden = cap.hidden = true;
-  hudRoot.append(list, cap);
+  const bannersEl = h('div', 'fld-banners');
+  hudRoot.append(list, cap, bannersEl);
+  const queue = new BannerQueue();
+  let bannerKey = '';
 
   const byN = new Map();
   let dom = null;                   // the last `dom` state
@@ -62,19 +70,13 @@ export default function fields(game) {
   let padAt = 0;
   let next = null;                  // { until (now() s), kind, announced }
   let listKey = '', capKey = '';
+  const kit = createFieldsKit();
   const geo = {
-    base: new THREE.CylinderGeometry(2.6, 3.1, 1.1, 10),
-    shaft: new THREE.CylinderGeometry(0.85, 1.45, 1, 10),
-    crystal: new THREE.OctahedronGeometry(1.5),
-    torus: new THREE.TorusGeometry(1.5, 0.12, 6, 20),
     beam: new THREE.CylinderGeometry(0.45, 0.45, 80, 10, 1, true),
-    pad: new THREE.CylinderGeometry(1, 1.06, 0.34, 8),
-    padRing: new THREE.RingGeometry(0.8, 1, 32),
     zone: new THREE.RingGeometry(19.2, 20, 96),
     disc: new THREE.CircleGeometry(20, 64),
+    baseRing: new THREE.RingGeometry(3.2, 4.1, 40),
   };
-  const metal = new THREE.MeshStandardMaterial({ color: 0x8a94a8, roughness: 0.5, metalness: 0.35, emissive: 0x1a2230 });
-  const padMat = new THREE.MeshStandardMaterial({ color: 0x5a6378, roughness: 0.8, metalness: 0.2, emissive: 0x10141c });
 
   function build(row, owner) {
     const f = {
@@ -89,15 +91,26 @@ export default function fields(game) {
     root.add(grp);
     f.group = grp;
     f.glow = [];                   // materials tinted by the owner
-    f.towerH = g;
-    const tint = () => { const m = new THREE.MeshBasicMaterial({ color: NEUTRAL, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }); f.glow.push(m); return m; };
-    const base = new THREE.Mesh(geo.base, metal); base.position.y = 0.45; grp.add(base);
-    const shaft = new THREE.Mesh(geo.shaft, metal); shaft.scale.y = g; shaft.position.y = g / 2 + 0.6; grp.add(shaft);
-    const crystalMat = new THREE.MeshBasicMaterial({ color: NEUTRAL }); f.glow.push(crystalMat); f.crystalMat = crystalMat;
-    const crystal = new THREE.Mesh(geo.crystal, crystalMat); crystal.position.y = g + 2.4; grp.add(crystal); f.crystal = crystal;
-    for (const ty of [g * 0.35, g * 0.7]) { const t = new THREE.Mesh(geo.torus, tint()); t.rotation.x = Math.PI / 2; t.position.y = ty; t.material.opacity = 0.9; grp.add(t); }
+    f.mats = [];                   // every material of this field (disposed with it)
+    const tint = (vertexColors = false) => {
+      const m = new THREE.MeshBasicMaterial({ color: NEUTRAL, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexColors });
+      f.glow.push(m); f.mats.push(m); return m;
+    };
+    f.accentMat = new THREE.MeshBasicMaterial({ color: NEUTRAL, vertexColors: true, side: THREE.DoubleSide });
+    f.mats.push(f.accentMat);
+    const tower = kit.tower(row.ty, f.accentMat, g);
+    grp.add(tower.group);
+    f.spin = tower.spin;
+    f.towerH = tower.top;
+    f.look = tower.look;
+    f.model = tower.group.name.replace('tower:', '');
+    f.tint = new THREE.Color(NEUTRAL);
+    const haloMat = tint(); haloMat.opacity = 0; f.haloMat = haloMat;
+    f.halo = new THREE.Mesh(kit.halo, haloMat); f.halo.position.y = tower.top - 1.2; f.halo.renderOrder = 5; grp.add(f.halo);
+    const baseMat = tint(); baseMat.opacity = 0.3; f.baseMat = baseMat;
+    const baseRing = new THREE.Mesh(geo.baseRing, baseMat); baseRing.rotation.x = -Math.PI / 2; baseRing.position.y = 0.2; baseRing.renderOrder = 3; grp.add(baseRing);
     const beamMat = tint(); beamMat.opacity = 0.3; beamMat.side = THREE.DoubleSide;
-    const beam = new THREE.Mesh(geo.beam, beamMat); beam.position.y = g + 40; grp.add(beam); f.beam = beam;
+    const beam = new THREE.Mesh(geo.beam, beamMat); beam.position.y = tower.top + 40; grp.add(beam); f.beam = beam;
     // The zone: a ring on the level ground, a faint disc while a window is open, and the progress arc inside it.
     const zoneMat = tint(); zoneMat.opacity = 0.55; f.zoneMat = zoneMat;
     const zone = new THREE.Mesh(geo.zone, zoneMat); zone.rotation.x = -Math.PI / 2; zone.position.y = 0.14; zone.renderOrder = 3; grp.add(zone);
@@ -108,13 +121,15 @@ export default function fields(game) {
     f.radius = row.r;
     f.pads = row.pads.map(([px, pz, pr]) => ({ x: px, z: pz, r: pr }));
     f.padRings = [];
+    const pg = kit.padGeometry();
     for (const [px, pz, pr] of row.pads) {
-      const pad = new THREE.Mesh(geo.pad, padMat);
+      const pad = new THREE.Mesh(pg.slab, kit.stone);
       pad.scale.set(pr, 1, pr);
-      pad.position.set(px - f.x, game.terrain.heightAt(px, pz) - y + 0.17, pz - f.z);
+      pad.position.set(px - f.x, game.terrain.heightAt(px, pz) - y - 0.02, pz - f.z);
+      pad.receiveShadow = true;
       grp.add(pad);
-      const ring = new THREE.Mesh(geo.padRing, tint()); ring.material.opacity = 0.6;
-      ring.scale.set(pr, pr, 1); ring.rotation.x = -Math.PI / 2; ring.position.set(px - f.x, pad.position.y + 0.2, pz - f.z); grp.add(ring);
+      const ring = new THREE.Mesh(pg.ring, tint(true)); ring.material.opacity = 0.6;
+      ring.scale.set(pr, 1, pr); ring.position.set(px - f.x, pad.position.y + 0.37, pz - f.z); ring.renderOrder = 3; grp.add(ring);
       f.padRings.push({ ring, x: px, z: pz, pad });
     }
     byN.set(f.n, f);
@@ -150,13 +165,71 @@ export default function fields(game) {
   }
 
   function paint(f) {
-    const c = new THREE.Color(colorOf(f.owner));
-    for (const m of f.glow) m.color.copy(c);
+    f.tint.set(colorOf(f.owner));
+    for (const m of f.glow) m.color.copy(f.tint);
   }
+
+  const freeField = (f) => {
+    root.remove(f.group);
+    for (const m of f.mats) m.dispose();
+    f.arc.geometry.dispose();
+  };
+
+  // ---------------------------------------------------------------- announcements and cues
+
+  const teamLabel = (t) => (t === 0 || t === 1 ? TEAMS[t].short : 'nobody');
+  const mineNow = () => (game.team === 0 || game.team === 1 ? game.team : -1);
+
+  function renderBanners() {
+    const key = queue.items.map((i) => i.id).join();
+    if (key === bannerKey) return;
+    bannerKey = key;
+    bannersEl.replaceChildren();
+    const has = queue.items.length > 0;
+    hudRoot.classList.toggle('fld-has', has);
+    if (!has) hudRoot.style.removeProperty('--fld-hh');
+    const t = now();
+    for (const b of queue.items) {
+      const k = BANNER_KINDS[b.kind];
+      const e = h('div', `fld-banner k-${b.kind}`);
+      e.style.setProperty('--c', k.color);
+      e.style.setProperty('--t', b.team === 0 || b.team === 1 ? TEAMS[b.team].color : k.color);
+      e.style.animationDelay = `0s, ${Math.max(0, b.until - t - 0.6).toFixed(2)}s`;
+      const ic = h('span', 'ic');
+      if (b.type) ic.innerHTML = iconSvg(b.type, 22, 'currentColor');
+      else ic.append(h('i'));
+      const tx = h('span', 'tx');
+      tx.append(h('b', null, b.title), h('small', null, b.sub));
+      e.append(ic, tx);
+      bannersEl.append(e);
+    }
+    if (has) hudRoot.style.setProperty('--fld-hh', `${bannersEl.offsetHeight}px`);
+  }
+
+  /** Shows a banner (a repeat within a second or two is dropped) and sounds its cue. */
+  function announce(b) {
+    if (!b) return;
+    const item = queue.push(b, now());
+    if (!item) return;
+    const cue = cueOf(item.kind);
+    if (cue) playCue(cue);
+    renderBanners();
+  }
+  const ctx = {
+    get mine() { return mineNow(); },
+    field: (n) => { const f = byN.get(n); return f ? { name: f.name, type: f.type, owner: f.owner } : null; },
+    teamName: teamLabel,
+  };
 
   function setWindow(f, state, left) {
     if (!f.win || f.win.state !== STATE[state]) f.win = { state: STATE[state], until: 0 };
     f.win.until = now() + left;
+  }
+
+  /** Is the viewing soldier within `pad` m of the field's zone? */
+  function nearZone(f, pad) {
+    const p = game.mode === 'soldier' && game.soldier?.alive ? game.soldier.pos : null;
+    return !!p && Math.hypot(p.x - f.x, p.z - f.z) <= f.r + pad;
   }
 
   function applyRows(rows) {
@@ -166,9 +239,12 @@ export default function fields(game) {
       if (!f) continue;
       seen.add(n);
       setWindow(f, st, left);
+      const was = f.prog.v, wasContested = f.contested;
       f.prog = { team, v: pct / 100 };
       f.contested = !!con;
       f.counts = [n0, n1];
+      if (was <= 0 && f.prog.v > 0 && team === mineNow() && st !== 0 && nearZone(f, 12)) playCue('field.tick');
+      if (f.contested && !wasContested && st !== 0 && now() - (f.conAt ?? -99) > 15) { f.conAt = now(); announce(contestedBanner(f)); }
     }
     for (const f of byN.values()) {
       if (seen.has(f.n)) continue;
@@ -180,6 +256,8 @@ export default function fields(game) {
 
   const me = () => (game.mode === 'soldier' && game.soldier?.alive ? game.soldier.pos : null);
   const teamName = (t) => (t === 0 || t === 1 ? TEAMS[t].short : 'nobody');
+
+  const iconEl = (type) => { const e = h('span', 'fld-ico'); e.innerHTML = iconSvg(type, 13, 'currentColor'); return e; };
 
   function renderList() {
     const fs = [...byN.values()];
@@ -196,7 +274,9 @@ export default function fields(game) {
     for (const f of fs) if (f.owner === 0 || f.owner === 1) own[f.owner]++;
     const nextLine = next ? `${next.announced ? 'Opens' : 'Next window'} in ${fmt(Math.max(0, next.until - t))}` : '';
     const bonus = bonusLines();
-    const key = `${own}|${nextLine}|${bonus.map((b) => b.join('~')).join('|')}|${padKey}|${rows.map((r) => `${r.f.n}${r.f.win.state}${Math.ceil(r.left)}${r.f.owner}`).join()}`;
+    const cmdr = game.mode === 'commander';
+    list.classList.toggle('cmdr', cmdr);
+    const key = `${cmdr}|${own}|${nextLine}|${bonus.map((b) => b.join('~')).join('|')}|${padKey}|${rows.map((r) => `${r.f.n}${r.f.win.state}${Math.ceil(r.left)}${r.f.owner}`).join()}`;
     if (key === listKey) return;
     listKey = key;
     list.hidden = false;
@@ -209,7 +289,7 @@ export default function fields(game) {
       const row = h('div', `fld-row ${r.f.win.state === 'announced' ? 'soon' : 'open'}`);
       row.style.setProperty('--c', colorOf(r.f.owner));
       const nm = h('span');
-      nm.append(h('i'), document.createTextNode(`${r.f.name} · ${TYPE_NAME[r.f.type] ?? r.f.type}`));
+      nm.append(iconEl(r.f.type), document.createTextNode(`${r.f.name} · ${typeName(r.f.type)}`));
       row.append(nm, h('em', null, r.f.win.state === 'announced' ? `opens ${fmt(r.left)}` : r.f.win.state === 'extended' ? `contested +${fmt(r.left)}` : `OPEN ${fmt(r.left)}`));
       list.append(row);
     }
@@ -217,7 +297,7 @@ export default function fields(game) {
       const row = h('div', 'fld-row');
       row.style.setProperty('--c', colorOf(f.owner));
       const nm = h('span');
-      nm.append(h('i'), document.createTextNode(`${f.name} · ${TYPE_NAME[f.type] ?? f.type}`));
+      nm.append(iconEl(f.type), document.createTextNode(`${f.name} · ${typeName(f.type)}`));
       row.append(nm, h('em', null, f.owner < 0 ? 'neutral' : teamName(f.owner)));
       list.append(row);
     }
@@ -285,6 +365,13 @@ export default function fields(game) {
     hud.drawMinimap = patched;
   }
 
+  const iconPaths = new Map();
+  const iconPath = (type) => {
+    const key = lookOf(type).icon;
+    if (!iconPaths.has(key)) iconPaths.set(key, typeof Path2D === 'function' ? new Path2D(ICONS[key]) : null);
+    return iconPaths.get(key);
+  };
+
   function drawMinimap(m) {
     if (!byN.size) return;
     const ctx = m.mctx, N = m.minimap.width, t = performance.now() / 1000;
@@ -318,10 +405,14 @@ export default function fields(game) {
         ctx.arc(x, y, r + 1.4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f.prog.v);
         ctx.strokeStyle = colorOf(f.prog.team); ctx.lineWidth = 2; ctx.stroke();
       }
-      ctx.fillStyle = '#0d0820';
-      ctx.font = 'bold 8px system-ui, sans-serif';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(GLYPH[f.type] ?? '?', x, y + 0.5);
+      const ic = iconPath(f.type);
+      if (ic) {
+        ctx.save();
+        ctx.translate(x - 4.4, y - 4.4); ctx.scale(8.8 / 24, 8.8 / 24);
+        ctx.fillStyle = '#0d0820';
+        ctx.fill(ic, 'evenodd');
+        ctx.restore();
+      }
     }
     ctx.restore();
   }
@@ -329,23 +420,42 @@ export default function fields(game) {
   // ---------------------------------------------------------------- frame
 
   const t0 = now();
+  const _c = new THREE.Color(), _con = new THREE.Color(CONTEST);
   function frame() {
     const t = now() - t0;
     const cam = game.camera.position;
+    if (queue.prune(now())) renderBanners();
     for (const f of byN.values()) {
       const open = !!f.win && f.win.state !== 'announced';
       const soon = !!f.win && f.win.state === 'announced';
+      const prog = open ? f.prog.v : 0;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 11);          // the contested pulse (fast)
+      const con = open && f.contested;
+      // The owner's colour, flashing to the contest colour while both teams stand in the zone; the capture glow rises with the bar.
+      _c.copy(f.tint);
+      if (con) _c.lerp(_con, 0.35 + 0.65 * pulse);
+      f.zoneMat.color.copy(_c);
+      f.arcMat.color.copy(con ? _c : _c.set(colorOf(f.prog.team >= 0 ? f.prog.team : f.owner)));
+      _c.copy(f.tint);
+      if (con) _c.lerp(_con, 0.35 + 0.65 * pulse);
+      const rest = f.owner === 0 || f.owner === 1 ? 0.9 : 0.55;           // an unowned tower is dim and pale
+      const level = (rest + 0.9 * prog + (open ? 0.2 : 0) + (con ? 0.6 * pulse : 0)) * f.look.glow;
+      f.accentMat.color.copy(_c).multiplyScalar(level);
+      f.beam.material.color.copy(_c);
+      f.baseMat.color.copy(_c);
+      f.baseMat.opacity = 0.3 + 0.5 * prog + (open ? 0.15 : 0);
+      f.haloMat.color.copy(prog > 0 && !con ? _c.set(colorOf(f.prog.team)) : _c);
+      f.haloMat.opacity = Math.min(0.75, 0.08 * (open ? 1 : 0) + 0.55 * prog + (con ? 0.3 * pulse : 0) + 0.04 * Math.sin(t * 2 + f.n));
+      f.halo.scale.setScalar(1 + 0.5 * prog + (con ? 0.25 * pulse : 0));
       f.zoneMat.opacity = open ? 0.9 : soon ? 0.45 + 0.25 * Math.sin(t * 4) : 0.4;
-      f.discMat.opacity = open ? 0.1 + 0.05 * Math.sin(t * 3) : 0;
-      f.beam.material.opacity = open ? 0.5 + 0.1 * Math.sin(t * 4) : 0.28;
-      f.crystal.rotation.y = t * 0.8;
-      f.crystal.position.y = f.towerH + 2.4 + 0.25 * Math.sin(t * 1.6 + f.n);
+      f.discMat.opacity = open ? 0.1 + 0.05 * Math.sin(t * 3) + (con ? 0.08 * pulse : 0) : 0;
+      f.beam.material.opacity = open ? 0.5 + 0.1 * Math.sin(t * 4) + (con ? 0.25 * pulse : 0) : 0.28;
+      if (f.spin) f.spin.rotation.y = t * (f.look.spin === 'dish' ? 0.5 : 0.9) + f.n;
       const show = open && f.prog.v > 0;
       f.arc.visible = show;
       if (show) {
         const frac = Math.round(f.prog.v * 50) / 50;
         if (frac !== f.arcFrac) { f.arcFrac = frac; f.arc.geometry.dispose(); f.arc.geometry = arcGeometry(17.4, 18.6, frac); }
-        f.arcMat.color.set(colorOf(f.prog.team));
       }
       const dx = f.x - cam.x, dz = f.z - cam.z;
       f.group.visible = dx * dx + dz * dz < 900 * 900;
@@ -371,8 +481,9 @@ export default function fields(game) {
     id: 'fields',
 
     onWelcome(d) {
-      for (const f of byN.values()) { root.remove(f.group); f.group.traverse((o) => { if (o.material && o.material !== metal && o.material !== padMat) o.material.dispose(); }); }
+      for (const f of byN.values()) freeField(f);
       byN.clear();
+      queue.clear(); bannerKey = ''; bannersEl.replaceChildren();
       next = null;
       dom = d?.dom ?? null;
       fieldArr = [];
@@ -390,13 +501,16 @@ export default function fields(game) {
     messages: {
       dom(msg) { dom = msg; listKey = ''; },
       fld(msg) {
+        // The banner is made from the state before the message is applied (a flip needs the old owner).
+        let b = null;
+        try { b = bannerForMessage(msg, ctx); } catch { /* never break the HUD */ }
         if (msg.k === 'ann') {
           for (const n of msg.f || []) { const f = byN.get(n); if (f) setWindow(f, 0, msg.in); }
           next = { until: now() + msg.in, kind: msg.w, announced: true };
         } else if (msg.k === 'open') {
           for (const n of msg.f || []) { const f = byN.get(n); if (f) { setWindow(f, 1, msg.left); flash(f, false); } }
         } else if (msg.k === 'ext') {
-          const f = byN.get(msg.f); if (f) setWindow(f, 2, msg.left);
+          const f = byN.get(msg.f); if (f) { setWindow(f, 2, msg.left); if (now() - (f.conAt ?? -99) <= 15) b = null; else f.conAt = now(); }
         } else if (msg.k === 'close') {
           for (const n of msg.f || []) { const f = byN.get(n); if (f) { f.win = null; f.prog = { team: -1, v: 0 }; f.contested = false; } }
         } else if (msg.k === 'flip') {
@@ -405,6 +519,7 @@ export default function fields(game) {
         } else if (msg.k === 'next') {
           next = { until: now() + msg.in, kind: msg.w, announced: false };
         }
+        announce(b);
         listKey = '';
       },
     },
@@ -413,19 +528,20 @@ export default function fields(game) {
 
     /** For tests and the console: the fields as the client knows them. */
     list: () => [...byN.values()].map((f) => ({
-      n: f.n, id: f.id, name: f.name, kind: f.kind, type: f.type, x: f.x, z: f.z, owner: f.owner, window: f.win ? f.win.state : null,
+      n: f.n, id: f.id, name: f.name, kind: f.kind, type: f.type, model: f.model, x: f.x, z: f.z, owner: f.owner, window: f.win ? f.win.state : null,
       left: f.win ? Math.max(0, f.win.until - now()) : null, progress: f.prog.v, progressTeam: f.prog.team, contested: f.contested, counts: [...f.counts],
     })),
-    get state() { return { fields: byN.size, dominance: dom, pads: [...byN.values()].map((f) => f.padRings.map((r) => !!r.used)), bonusLines: bonusLines().map((b) => b[1]), listShown: !list.hidden, capShown: !cap.hidden, capTitle: capTitle.textContent, next: next ? { in: Math.max(0, next.until - now()), kind: next.kind, announced: next.announced } : null }; },
+    get state() { return { fields: byN.size, dominance: dom, pads: [...byN.values()].map((f) => f.padRings.map((r) => !!r.used)), bonusLines: bonusLines().map((b) => b[1]), listShown: !list.hidden, banners: queue.items.map((b) => b.kind), capShown: !cap.hidden, capTitle: capTitle.textContent, next: next ? { in: Math.max(0, next.until - now()), kind: next.kind, announced: next.announced } : null }; },
 
     dispose() {
       if (game.fieldPads === rules) game.fieldPads = null;
       if (hud && patched && hud.drawMinimap === patched) hud.drawMinimap = origDraw;
-      for (const f of byN.values()) f.group.traverse((o) => { if (o.material && o.material !== metal && o.material !== padMat) o.material.dispose(); });
+      for (const f of byN.values()) freeField(f);
       for (const g of Object.values(geo)) g.dispose();
-      metal.dispose(); padMat.dispose();
+      kit.dispose();
       scene.remove(root);
-      list.remove(); cap.remove();
+      list.remove(); cap.remove(); bannersEl.remove();
+      hudRoot.classList.remove('fld-has'); hudRoot.style.removeProperty('--fld-hh');
       byN.clear();
     },
   };

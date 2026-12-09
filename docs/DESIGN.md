@@ -490,6 +490,20 @@ hooks (its own 2 s timer, one line in `giveOrders`, one in `buildOutpost`, `busy
 - *Sim* (`field AI` line): seeds 3 / 7 / 11 end at 22.5 / 21.7 / 28.4 min with 4 / 3 / 1 flips. Waves mostly arrive late: most bots are busy with
   raid defence, hunts, commands or the base-defender role when a window opens, which this package left as it was.
 
+**As built (P3.5, the client look).** Presentation only; no rule or number changed. `client/src/fields-view.js` builds the towers procedurally in the prop-kit
+style (merged vertex-coloured geometry, the shared surface material, no assets): *Forward* a stepped stone-and-timber watchtower with banners and a mast
+flag, *Flux* a pale obelisk with glowing veins crowned by a ring and three spinning shards, *Salvage* a rust-red scrap hut with a crane boom and a lamp on
+the hook, *Hive* a swollen chitin pod on creeping roots with three horns and glowing spores, *Uplink* a lattice mast with a slowly scanning dish and four
+whip antennas. Each is two meshes per field (a shared stone body, and an accent mesh with its own material that carries the owner's colour; unowned
+towers are pale and dim) plus the spinning part; pads are a matching low octagonal paving with a tinted ring. The capture bar also drives a glow: the accent
+brightens, a halo and the plinth ring grow with the progress (in the capturing team's colour), and while both teams stand in the zone everything pulses
+towards red. `fields-view-data.js` holds the look and icon tables (one inline-SVG / Path2D icon per type, used in the window list, the banners and on the
+minimap hexagons) and the pure banner logic. Announcements are a stack of at most 3 banners at the top centre (warning 30 s ahead, open, captured, lost,
+taken by the enemy, contested) built from the `fld` messages; the server's field `alert` text now carries `b: 1` and the client shows no toast or alarm
+for it (older text path unchanged for every other alert). Six procedural cues (`field.warn`, `field.open`, `field.tick` as your capture starts within
+12 m of the zone, `field.captured`, `field.lost`, `field.contested`; sfx-data.js CUES) follow the effects slider. In the commander view the window list sits
+on the right under the perk bar, clear of the Modules panel; on phone-sized screens it loses its bonus lines (they stay in the desktop list).
+
 ## 9. End of match
 
 **Contribution score** decides the draft order. Points for: damage to players and structures, kills and assists,
