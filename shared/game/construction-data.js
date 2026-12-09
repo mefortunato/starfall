@@ -17,12 +17,15 @@ export const CONSTRUCTION_DEFAULT = 'sites';
 export const CONSTRUCTION = {
   // ---- Builders. A builder works on a site while within `range` m of the structure's edge. A site's speed is `sum of builder
   // rates / buildTime` (progress per second): one worker (rate 1) takes a structure's `time` seconds, as the automatic build did.
-  rate: { worker: 'buildRate', soldier: 0.5 },   // worker: read from workers-data.js (WORKERS[kind].buildRate); soldier: a flat rate
+  rate: { worker: 'buildRate', soldier: 0.5, mender: 0.5 }, // worker: read from workers-data.js (WORKERS[kind].buildRate); soldier: a flat rate
+  // N6d: a Nano Mender beam (or a mending action) on a site makes its holder a builder at rate.mender for `window` s after each hit, so it
+  // counts with the other builders (diminishing returns) instead of adding progress on its own.
+  mender: { window: 1.2 },
   range: 5,                // m from the structure's edge a builder may be (workers walk to `standAt` m)
   standAt: 2.6,            // m from the edge a worker walks to
   diminish: { full: 3, extra: 0.55, max: 6 }, // the first `full` builders count fully, each further one `extra`, at most `max` count at all
   // ---- Repair: hp per second = repairFrac x maxHp x (diminished sum of builders' repairRate).
-  repair: { frac: 0.012, below: 0.995 },
+  repair: { frac: 0.012, below: 0.995, fluxPerHp: 0.02 }, // N6d: repairs cost the team fluxPerHp flux per hp restored (1000 hp = 20 flux); no flux, no repair
   // ---- Sites.
   refund: 0.5,             // share of the price paid back when a site is cancelled (demolish message)
   startHp: 0.3,            // share of its max hp a new site starts with (it rises to full with the progress; the automatic build starts at 10%)
@@ -90,6 +93,7 @@ export const CONSTRUCTION_TEXT = {
   cancelled: (name, n) => `${name} cancelled: ${n} flux refunded`,
   noSite: 'No unfinished structure of yours there',
   noRepair: 'That structure is not damaged',
+  noRepairFlux: 'Repairs need flux',
   noWorkers: 'This site needs a builder: hire a worker (B) or build it yourself as a soldier (hold E)',
   prompt: 'Build',
   cancelHint: 'Delete cancels a site (50% refund)',

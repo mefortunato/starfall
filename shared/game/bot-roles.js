@@ -469,7 +469,9 @@ export function thinkRecall(bot) {
   const panic = combatException(p) && h < U.panicHp && bot.threats > 0;
   if (!panic) {
     if (rc.inCombat(p) || bot.threats > 0) return;
-    if (!recalled(bot) && bot.trip?.phase !== 'go' && !(h < U.hp && !bot.enemiesNear(p.pos.x, p.pos.z, U.safe).length)) return;
+    // N.6d: a gatherer walking its load to the stronghold (not to a depot) may recall too, like a trip home.
+    const oreHome = bot.gather?.phase === 'back' && Math.hypot(bot.gather.x - home.x, bot.gather.z - home.z) < 40;
+    if (!recalled(bot) && bot.trip?.phase !== 'go' && !oreHome && !(h < U.hp && !bot.enemiesNear(p.pos.x, p.pos.z, U.safe).length)) return;
   }
   bot.recallAt = now;
   if (rc.use(p) === null) bot.roleStats.recalls = (bot.roleStats.recalls ?? 0) + 1;
@@ -477,7 +479,7 @@ export function thinkRecall(bot) {
 
 /** While going home a bot ignores targets that are not fighting it (it still fights back). */
 export function tripIgnores(bot, t) {
-  return !!t && (bot.trip?.phase === 'go' || !!bot.gather) && !bot.threats && t.team !== bot.p.team
+  return !!t && (bot.trip?.phase === 'go' || (!!bot.gather && bot.gather.phase !== 'escort')) && !bot.threats && t.team !== bot.p.team // N6d: an escort fights
     && !(bot.hurtBy && bot.m.time - bot.hurtBy.at < 3);
 }
 

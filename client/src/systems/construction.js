@@ -164,6 +164,7 @@ export default function construction(game) {
 
     onWelcome(d) {
       on = !!d?.on;
+      game.sitesOn = on; // N.6d: unfinished structures are sites and claim no territory (game.placementContext, rules.js inTerritory)
       rows.clear();
       for (const [id, n, stall] of d?.sites ?? []) rows.set(id, { n, stall });
     },

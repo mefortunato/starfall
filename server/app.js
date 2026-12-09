@@ -103,7 +103,7 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
   function createMatch() {
     log.matchStart({ seed, soldiers: cfg.soldiers, skill: cfg.skill });
     // The match's own log lines carry player names, so they are not forwarded.
-    const m = new Match({ seed, soldiers: cfg.soldiers, skill: cfg.skill, log: () => {} });
+    const m = new Match({ seed, soldiers: cfg.soldiers, skill: cfg.skill, log: () => {}, settings: { economy: cfg.economy ?? 'gathered', construction: cfg.construction ?? 'sites' } });
     m.reported = false;
     return m;
   }

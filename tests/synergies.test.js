@@ -2,6 +2,7 @@
 // how the professions and pets systems apply them.
 
 import test from 'node:test';
+import { GATHER_ID } from '../shared/game/economy-data.js';
 import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
 import { MATCH } from '../shared/game/data.js';
@@ -106,7 +107,8 @@ test('mismatches: the flagged pairs carry a warning in numbers, others do not', 
 });
 
 test('action overrides name real profession actions', () => {
-  for (const [k, e] of Object.entries(SYNERGIES)) for (const id of Object.keys(e.tweaks.action ?? {})) assert.ok(ACTION_BY_ID[id], `${k} ${id}`);
+  // item.gather (the N.6d Terran gathering perk) is the gathering system's action record (economy-data.js), not in actions-data.js.
+  for (const [k, e] of Object.entries(SYNERGIES)) for (const id of Object.keys(e.tweaks.action ?? {})) assert.ok(ACTION_BY_ID[id] || id === GATHER_ID, `${k} ${id}`);
 });
 
 // ------------------------------------------------------------------ pure rules

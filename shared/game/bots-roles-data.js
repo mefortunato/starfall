@@ -156,6 +156,18 @@ export const BOT_GATHER = {
   minLoad: 40,            // ore: a spent seam sends the bot home only with at least this much; else it quits
   homeOffset: 5,          // m beyond the stronghold's edge it walks to (inside the delivery range)
   richness: 0.04,         // seam choice: distance minus stock x this
+  // N6d: every team has at least this many volunteers (its bots with the highest weight over their roll), so one team's line-up
+  // cannot leave it with no gatherers at all (the seed 3 / 7 / 11 imbalance of N6a-c).
+  minVolunteers: 2,
+  // N6d: the rich camp seams, in a group. A gatherer may pick a camp seam (once the camp beside it is cleared) only when it can take `minEscorts` escorts along (idle team
+  // bots within `recruitDist` m of it whose fixed roll on their id is under their escort weight: role + style). Escorts walk to the
+  // seam, stand guard `guard` m off it and fight what comes; they leave when the gatherer's job ends.
+  camp: {
+    escorts: 2, minEscorts: 1, recruitDist: 90, guard: 7, maxDist: 280, richness: 0.06,
+    campNear: 45,         // m: a camp seam is used only while no living camp stands within this (cleared camps regrow later)
+    roleWeight: { tank: 0.5, damage: 0.45, support: 0.2, healer: 0.25, pet: 0.3 },
+    styleWeight: { breacher: 0.25, rifleman: 0.2, marksman: 0.1, sapper: 0.05, medic: 0.1 },
+  },
 };
 
 /**

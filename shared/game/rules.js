@@ -3,6 +3,7 @@
 
 import { SEA_LEVEL } from '../constants.js';
 import { STRUCTURES, footprintCircles } from './data.js';
+import { DEPOT, ECONOMY_TEXT } from './economy-data.js';
 
 /** Completed structure types of a team, as a Set. structures: iterable of structure records. */
 export function teamTech(structures, team) {
@@ -14,7 +15,7 @@ export function teamTech(structures, team) {
 /** True if (x, z) is inside the team's territory. */
 export function inTerritory(structures, team, x, z) {
   for (const s of structures) {
-    if (s.team !== team) continue;
+    if (s.team !== team || (s.site && s.progress < 1)) continue; // N6d: an unfinished construction site claims no ground yet
     const r = STRUCTURES[s.type].territory;
     if (r && (s.x - x) ** 2 + (s.z - z) ** 2 <= r * r) return true;
   }
@@ -36,7 +37,7 @@ export function wellAt(wells, structures, x, z, snap = 6) {
 /**
  * Can `team` build `type` at (x, z) turned by rot? Returns { ok, reason, x, z } (an
  * extractor snaps onto its well, so x/z may change).
- * ctx: { structures (iterable), wells, terrain, radius (arena), flux, tech (Set), pads? }. ctx.pads (field-pads.js padRules, P3.3) lets
+ * ctx: { structures (iterable), wells, terrain, radius (arena), flux, tech (Set), pads?, seams? }. ctx.seams (N6d): the ore seams a depot must stand near. ctx.pads (field-pads.js padRules, P3.3) lets
  * Control Field pads take buildings: a pad ignores the territory rule and the team limit, and the rest of a field's zone takes none.
  */
 export function canPlace(ctx, team, type, x, z, rot) {
@@ -59,7 +60,11 @@ export function canPlace(ctx, team, type, x, z, rot) {
     x = well.x; z = well.z; rot = 0;
   }
   if (Math.hypot(x, z) > ctx.radius - 75) return { ok: false, reason: 'Too close to the edge of the map' };
-  if (!def.onWell && !pad && !inTerritory(structures, team, x, z)) return { ok: false, reason: 'Outside your territory' };
+  // N6d: a depot (STRUCTURES.depot.depot) must stand near an ore seam (ctx.seams: the map's seams, economy-data.js DEPOT.seamRange) and
+  // then needs no territory: it is the forward drop-off.
+  const nearSeam = def.depot && (ctx.seams ?? []).some((q) => (q.x - x) ** 2 + (q.z - z) ** 2 <= DEPOT.seamRange ** 2);
+  if (def.depot && !nearSeam) return { ok: false, reason: ECONOMY_TEXT.nearSeam };
+  if (!def.onWell && !pad && !nearSeam && !inTerritory(structures, team, x, z)) return { ok: false, reason: 'Outside your territory' };
 
   const circles = footprintCircles(type, x, z, rot);
   // Ground: dry, and level enough under the footprint.

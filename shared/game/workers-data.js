@@ -51,7 +51,9 @@ export const WORKER_SYSTEM = {
   // left alone for `calm` s with no enemy soldier or Vey within `safe` m. Its order is kept (auto-gather picks a seam that is safe).
   flee: { speedMul: 1.2, calm: 4, safe: 30, minTime: 3 },
   // Auto-gather: the nearest seam on the own side of the kinds listed that has `minStock` and no enemy within `safe` m.
-  auto: { kinds: ['safe', 'flank'], safe: 38, minStock: 20, maxDist: 260, recheck: 2 },
+  // maxDist: the loaded walk from the seam to the nearest drop-off (stronghold or depot, N6d); tripWeight: how much that walk counts
+  // against the walk to the seam when choosing one (a depot beside a flank seam makes it the better pick).
+  auto: { kinds: ['safe', 'flank'], safe: 38, minStock: 20, maxDist: 260, recheck: 2, tripWeight: 0.5 },
   // Aliens in reach of a worker hit it (the alien brain only knows soldiers and structures): a melee alien at its feet, a spitter at range.
   alien: { dmgMul: 0.8, spitRange: 18, contactEvery: 0.25, reach: 0.5 },
   snapshotRange: 240,    // m: enemy workers farther than this from a soldier are left out of its snapshot (commanders get all they see)

@@ -398,7 +398,9 @@ export function createActions(match) {
       const s = t.obj;
       if (s.progress >= 1 && s.hp >= s.maxHp) return 'need_heal';
       amount = roll(P.repair) * boost;
-      if (s.progress < 1) {
+      if (s.progress < 1 && match.construction?.assist?.(s, p)) {
+        // N6d: on a construction site a mend makes the caster a builder for a moment (systems/construction.js assist)
+      } else if (s.progress < 1) {
         const add = amount / s.maxHp;
         s.progress = Math.min(1, s.progress + add);
         s.hp = Math.min(s.maxHp, s.hp + s.maxHp * 0.9 * add);

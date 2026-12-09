@@ -38,6 +38,7 @@ import { intelOf } from './ai-vision.js';
 import { AI_VISION } from './ai-vision-data.js';
 import { BOT_WORKERS as BW, WS } from './workers-data.js';
 import { BOT_SITES as BS } from './construction-data.js';
+import { BOT_ORE as BO } from './economy-data.js';
 import { OUTPOSTS as OUT, FIELD_PLAN } from './fields-data.js';
 import { fieldThink, fieldOrders, fieldBusy, fieldWaveDue, padBuildBlocked, padBuilt } from './commander-fields.js';
 
@@ -60,6 +61,8 @@ export class CommanderAI {
     this.outpostAt = {};   // field n → when the AI last built on it
     this.outpostThink = 8; // P3.3: building on the pads of held fields (fields-data.js OUTPOSTS.ai)
     this.siteThink = 6;    // N.6c: assigning builders (construction-data.js BOT_SITES)
+    this.oreThink = 7;     // N.6d: the ore plan (economy-data.js BOT_ORE): depots, gatherers off contested seams
+    this.depotAt = -1e9;   // N.6d: when it last placed a depot
     this.sites = new Map(); // N.6c: open sites it has seen (id -> { type, x, z }), to notice one lost before it was finished
     this.avoid = [];       // N.6c: spots where a site was lost ({ x, z, until }): it does not build there for a while
     this.fieldPlanAt = 3;  // P3.6: planning around Control Field windows (commander-fields.js); fieldOp / fieldGuard / padLog live there
@@ -106,6 +109,11 @@ export class CommanderAI {
     this.lockerThink -= dt;
     this.workerThink -= dt;
     this.siteThink -= dt;
+    this.oreThink -= dt;
+    if (this.oreThink <= 0) {
+      this.oreThink = BO.think;
+      this.orePlan();
+    }
     if (this.siteThink <= 0) {
       this.siteThink = BS.think;
       this.assignBuilders();
@@ -156,8 +164,81 @@ export class CommanderAI {
     const w = this.m.workers, gs = this.m.gathering, sites = !!this.m.construction?.on;
     if (!w?.on || !this.base || this.step < BW.afterStep) return false;
     if (!sites && !gs?.on) return false;
-    if (w.count(this.team) >= (sites ? BW.targetSites : BW.target) || this.m.time - w.lastLoss(this.team) < BW.rehireDelay) return false;
+    if (w.count(this.team) >= this.workerTarget() || this.m.time - w.lastLoss(this.team) < BW.rehireDelay) return false;
     return sites || gs.seams.some((s) => s.side === this.team && s.kind !== 'camp' && s.stock >= BW.minSeamStock); // sites: builders are needed even without a seam
+  }
+
+  /** N.6d: how many workers it wants: the base target, one more while poor, one per finished depot (BOT_ORE), within the cap. */
+  workerTarget() {
+    const m = this.m, base = m.construction?.on ? BW.targetSites : BW.target;
+    if (!m.gathering?.on) return base;
+    const poor = m.teams[this.team].flux < BO.poorFlux ? BO.extraPoor : 0;
+    const depots = this.own('depot').filter((s) => s.progress >= 1).length;
+    return Math.min(m.workers?.cap ?? base, BO.maxWorkers, base + poor + depots * BO.perDepot);
+  }
+
+  // ---------------------------------------------------------------- the ore plan (N.6d)
+
+  /** Depots near its far seams, and gatherers moved off seams the enemy contests. */
+  orePlan() {
+    const m = this.m, gs = m.gathering;
+    if (!gs?.on || !this.base || m.over) return;
+    this.moveGatherers();
+    this.placeDepot();
+  }
+
+  /** A worker on a gather order whose seam has an enemy soldier near goes to the safest own seam (or back to auto). */
+  moveGatherers() {
+    const m = this.m, wk = m.workers, team = this.team;
+    if (!wk?.on) return;
+    const enemyNear = (x, z, r) => [...m.players.values()].some((q) => q.alive && q.team !== team && q.role === 'soldier' && q.pos && Math.hypot(q.pos.x - x, q.pos.z - z) < r);
+    for (const w of wk.of(team)) {
+      if (w.order?.k !== 'gather') continue;
+      const seam = m.gathering.seams.find((q) => q.id === w.order.seam);
+      if (!seam || !enemyNear(seam.x, seam.z, BO.contested.threat)) continue;
+      const alt = m.gathering.seams.filter((q) => q.side === team && q.kind !== 'camp' && q.id !== seam.id && q.stock >= 100 && !enemyNear(q.x, q.z, BO.contested.threat))
+        .sort((a, b) => Math.hypot(a.x - this.base.x, a.z - this.base.z) - Math.hypot(b.x - this.base.x, b.z - this.base.z))[0];
+      wk.order(team, [w.num], alt ? { k: 'gather', seam: alt.id } : { k: 'auto' });
+      this.stats.oreMoves = (this.stats.oreMoves ?? 0) + 1;
+    }
+  }
+
+  /** A seam fit for a depot: no live camp beside it, no awake Vey or enemy soldier near (true positions: the AI's own ground). */
+  depotSafe(q) {
+    const m = this.m, D = BO.depot, near = (o, r) => Math.hypot(o.x - q.x, o.z - q.z) < r;
+    if ((m.camps?.sites ?? []).some((c) => c.state === 'alive' && near(c, D.campClear))) return false;
+    if ((m.aliens?.list?.() ?? []).some((a) => a.alive && !a.dormant && a.pos && near(a.pos, D.hostileSafe))) return false;
+    return ![...m.players.values()].some((p) => p.alive && p.team !== this.team && p.role === 'soldier' && p.pos && near(p.pos, D.hostileSafe));
+  }
+
+  /** One depot at a time beside the nearest own far seam that no drop-off covers (BOT_ORE.depot). */
+  placeDepot() {
+    const m = this.m, D = BO.depot, team = this.team, t = m.teams[team];
+    if (this.step < D.afterStep || m.time - this.depotAt < D.every || !STRUCTURES.depot) return;
+    if (this.own('depot').length >= (STRUCTURES.depot.max ?? 99)) return;
+    const cs = m.construction;
+    if (cs?.on && cs.openSites(team).length >= this.openAllowed()) return;
+    if (t.flux < m.structureCost(team, 'depot') + D.reserve) return;
+    const drops = [this.base, ...this.own('depot')];
+    const seams = m.gathering.seams
+      .filter((q) => q.side === team && D.kinds.includes(q.kind) && q.stock > 0 && Math.hypot(q.x - this.base.x, q.z - this.base.z) > D.minHomeDist
+        && !drops.some((s) => Math.hypot(s.x - q.x, s.z - q.z) < D.coverDist) && !this.avoided(q.x, q.z) && this.depotSafe(q))
+      .sort((a, b) => Math.hypot(a.x - this.base.x, a.z - this.base.z) - Math.hypot(b.x - this.base.x, b.z - this.base.z));
+    const ctx = { ...m.placementContext(team), flux: 1e9 };
+    for (const q of seams) {
+      // A fixed sweep of spots around the seam (no dice): the one nearest the stronghold that is valid, off the gathering spot.
+      const toBase = Math.atan2(this.base.x - q.x, this.base.z - q.z);
+      let spot = null;
+      for (let i = 0; i < D.tries && !spot; i++) {
+        const a = toBase + (i % 2 ? 1 : -1) * Math.floor((i + 1) / 2) * 0.5, r = 10 + (Math.floor(i / 8) % 3) * 5;
+        const res = canPlace(ctx, team, 'depot', q.x + Math.sin(a) * r, q.z + Math.cos(a) * r, a);
+        if (res.ok && !this.avoided(res.x, res.z)) spot = res;
+      }
+      if (!spot) continue;
+      const r = m.build(team, 'depot', spot.x, spot.z, spot.rot ?? 0);
+      if (typeof r !== 'string') { this.depotAt = m.time; this.stats.depots = (this.stats.depots ?? 0) + 1; }
+      return;
+    }
   }
 
   // ---------------------------------------------------------------- construction sites (N.6c)

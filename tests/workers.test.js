@@ -4,6 +4,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { BOT_ORE } from '../shared/game/economy-data.js';
 import { Match } from '../shared/game/match.js';
 import { MATCH, STRUCTURES } from '../shared/game/data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
@@ -409,16 +410,18 @@ test('the AI commander hires its workers once the opening is under way and re-hi
   const ai = m.teams[0].ai;
   assert.equal(m.workers.count(0), 0);
   secs(m, 90);
-  assert.equal(m.workers.count(0), BOT_WORKERS.target);
-  assert.equal(m.workers.count(1), BOT_WORKERS.target);
+  // N.6d: the target grows by one while the team is poor and by one per depot (economy-data.js BOT_ORE; commander.js workerTarget)
+  const lo = BOT_WORKERS.target, hi = BOT_WORKERS.target + BOT_ORE.extraPoor;
+  for (const t of [0, 1]) assert.ok(m.workers.count(t) >= lo && m.workers.count(t) <= hi, `team ${t}: ${m.workers.count(t)} workers`);
   assert.ok(ai.stats.hires >= BOT_WORKERS.target);
+  const had = m.workers.count(0);
   const lost = m.workers.of(0)[0];
   m.workers.kill(lost, null);
-  assert.equal(m.workers.count(0), BOT_WORKERS.target - 1);
+  assert.equal(m.workers.count(0), had - 1);
   secs(m, BOT_WORKERS.rehireDelay - 2);
-  assert.equal(m.workers.count(0), BOT_WORKERS.target - 1, 'it waits a little before re-hiring');
+  assert.equal(m.workers.count(0), had - 1, 'it waits a little before re-hiring');
   secs(m, 45);
-  assert.equal(m.workers.count(0), BOT_WORKERS.target, 're-hired');
+  assert.ok(m.workers.count(0) >= Math.min(had, lo), 're-hired');
   secs(m, 150);
   assert.ok(m.workers.stats.deliveries > 0, 'they gather and deliver');
   assert.ok(m.workers.stats.byTeam[0].delivered > 0 && m.workers.stats.byTeam[1].delivered > 0);

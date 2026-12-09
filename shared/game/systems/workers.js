@@ -24,7 +24,7 @@
 
 import { mulberry32 } from '../../terrain.js';
 import { STRUCTURES, MATCH } from '../data.js';
-import { ECONOMY as E } from '../economy-data.js';
+import { ECONOMY as E, DEPOT } from '../economy-data.js';
 import { CONSTRUCTION as CN, CONSTRUCTION_TEXT as CT } from '../construction-data.js';
 import { edgeDist, standPoint } from '../construction.js';
 import {
@@ -44,8 +44,8 @@ export default function workers(match) {
   const lastLoss = [-1e9, -1e9];     // team -> time a worker was last killed (the AI waits before re-hiring)
   const teamSent = [{ n: -1 }, { n: -1 }];
   const stats = {
-    on, hired: 0, killed: 0, fled: 0, orders: 0, gathers: 0, gathered: 0, delivered: 0, deliveries: 0, lostOre: 0, refused: 0, alienHits: 0,
-    byTeam: [0, 1].map(() => ({ hired: 0, killed: 0, gathered: 0, delivered: 0, deliveries: 0 })),
+    on, hired: 0, killed: 0, fled: 0, orders: 0, gathers: 0, gathered: 0, delivered: 0, deliveries: 0, lostOre: 0, refused: 0, alienHits: 0, depot: 0,
+    byTeam: [0, 1].map(() => ({ hired: 0, killed: 0, gathered: 0, delivered: 0, deliveries: 0, depot: 0 })),
   };
   let cache = [], dirty = false, nextNum = 1, contactAt = 0, rowsKey = -1, rowsCache = null;
   const alienBite = new WeakMap();
@@ -189,12 +189,14 @@ export default function workers(match) {
     let best = null, bs = Infinity;
     for (const s of gs.seams) {
       if (s.side !== w.team || !A.kinds.includes(s.kind) || s.stock < A.minStock) continue;
-      if (flat(s, home) > A.maxDist) continue;
+      const drop = g().nearestDropOff?.(w.team, s.x, s.z);
+      const trip = drop ? drop.d : flat(s, home); // N6d: the walk with the load (a depot near the seam shortens it)
+      if (trip > A.maxDist) continue;
       let crowd = 0;
       for (const o of byId.values()) if (o !== w && o.team === w.team && o.seamId === s.id && (o.state === WS.GATHER || o.state === WS.GOTO)) crowd++;
       if (crowd >= S.seamQueue - 1) continue;
       if (threatNear(w.team, s.x, s.z, A.safe)) continue;
-      const score = flat(s, w.pos) - s.stock * 0.03;
+      const score = flat(s, w.pos) + trip * A.tripWeight - s.stock * 0.03;
       if (score < bs) { bs = score; best = s; }
     }
     return best;
@@ -264,7 +266,7 @@ export default function workers(match) {
     const keep = cur && cur.team === w.team && cur.progress >= 1 && cur.hp > 0 && cur.hp < cur.maxHp - 0.5 && CN.auto.repair ? cur : null;
     const s = pickSite(w) ?? keep ?? pickRepair(w);
     if (!s) return false;
-    if (w.ore >= 1) { w.seamId = null; goHome(w, home, WS.DELIVER); return true; }
+    if (w.ore >= 1) { w.seamId = null; goDrop(w, home); return true; }
     workOn(w, s);
     return true;
   }
@@ -308,13 +310,28 @@ export default function workers(match) {
     return false;
   }
 
-  /** Pays the carried ore to the team when the worker is at the stronghold. */
+  /** N6d: walks the load to the nearest drop-off (the stronghold or a finished own depot). True when it is already in range. */
+  function goDrop(w, home) {
+    const gs = g();
+    if (gs?.dropOffAt?.(w.team, w.pos.x, w.pos.z)) { stop(w, WS.IDLE); return true; }
+    const n = gs?.nearestDropOff?.(w.team, w.pos.x, w.pos.z);
+    if (!n || n.s === home || !n.depot) return goHome(w, home, WS.DELIVER);
+    const s = n.s, dx = w.pos.x - s.x, dz = w.pos.z - s.z, l = Math.hypot(dx, dz) || 1;
+    const r = STRUCTURES[s.type].radius + DEPOT.deliverRange * 0.5;
+    go(w, s.x + dx / l * r, s.z + dz / l * r, WS.DELIVER);
+    return false;
+  }
+
+  /** Pays the carried ore to the team when the worker is at a drop-off (the stronghold, or a depot: N6d). */
   function payIfHome(w) {
     if (w.ore < E.deliver.minCarry) return 0;
-    const home = homeOf(w.team);
-    if (!home || !inHome(w, home)) return 0;
+    const gs = g(), home = homeOf(w.team);
+    const at = gs?.dropOffAt ? gs.dropOffAt(w.team, w.pos.x, w.pos.z) : (home && inHome(w, home) ? home : null);
+    if (!at) return 0;
     const n = Math.floor(w.ore);
     match.teams[w.team].flux += n;
+    gs?.credit?.(w.team, n, 'worker', at);
+    if (STRUCTURES[at.type]?.depot) { stats.depot += n; stats.byTeam[w.team].depot += n; }
     stats.delivered += n; stats.deliveries++;
     stats.byTeam[w.team].delivered += n; stats.byTeam[w.team].deliveries++;
     w.ore = 0;
@@ -339,13 +356,13 @@ export default function workers(match) {
       else if (t < w.castEnd) return;
       else { finishGather(w, seam); stop(w); }
     }
-    if (w.ore >= def.carry - 0.5) { goHome(w, home, WS.DELIVER); w.seamId = null; return; }
+    if (w.ore >= def.carry - 0.5) { goDrop(w, home); w.seamId = null; return; }
     if (!fixed) {
       if (!seam || seam.stock < S.auto.minStock * 0.5 || threatNear(w.team, seam.x, seam.z, S.auto.safe)) seam = pickSeam(w);
       w.seamId = seam?.id ?? null;
     } else w.seamId = fixed.id;
     if (!seam || seam.stock < 1) {
-      if (w.ore >= 1) { goHome(w, home, WS.DELIVER); return; }
+      if (w.ore >= 1) { goDrop(w, home); return; }
       stop(w);
       w.thinkAt = t + S.auto.recheck;
       return;

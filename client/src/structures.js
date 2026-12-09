@@ -273,6 +273,19 @@ const AUREX = {
     b.animate((dt, t) => { orb.position.y = 6.2 + Math.sin(t * 2) * 0.2; orb.rotation.y += dt; });
     b.glow(CYAN, 6, 0, 6.2, 0);
   },
+  depot(b) { // N6d Ore Depot: a squat receiving bay with an open ore hopper on top
+    b.chamfer(AM.panel, 5.2, 0.5, 4.4, 0, 0, 0, 0.2);
+    b.chamfer(AM.white, 4.6, 2.4, 3.8, 0, 0.5, 0, 0.3);
+    b.box(AM.cyan, 4.7, 0.18, 3.9, 0, 2.2, 0);
+    b.box(AM.gold, 4.75, 0.12, 3.95, 0, 2.9, 0);
+    b.block(AM.dark, 2.4, 1.6, 0.25, 0, 0.5, 1.9);          // the intake door at the front
+    b.box(AM.goldGlow, 2.5, 0.16, 0.3, 0, 2.15, 1.95);
+    b.cyl(AM.glass, 1.3, 1.0, 0.9, 10, 0, 2.9, 0);           // the hopper
+    b.cyl(fluxMat, 0.85, 0.85, 0.2, 10, 0, 3.55, 0);
+    for (const sx of [-1, 1]) spire(b, AM.steel, 0.24, 1.4, sx * 2, 2.9, -1.5);
+    decal(b, 'aurex', 0, 1.2, 1.2, 0, 1.4, 1.92);
+    b.glow(fluxColor, 3, 0, 3.8, 0);
+  },
 };
 
 // ------------------------------------------------------------------ The Unbound
@@ -473,6 +486,20 @@ const UNBOUND = {
     b.object(orb);
     b.animate((dt, t) => { orb.position.y = 6.6 + Math.sin(t * 2.3) * 0.2; orb.rotation.y -= dt * 1.4; });
     b.glow('#b7ff7a', 6, 0, 6.6, 0, true);
+  },
+  depot(b) { // N6d Scrap Cache: a rusted ore bin on a slab, crates stacked beside it, a lamp on a pole
+    b.block(UM.concrete, 5.2, 0.4, 4.4);
+    b.block(UM.rust, 3.4, 2.2, 3.2, -0.7, 0.4, 0);
+    b.box(UM.rust2, 3.6, 0.16, 3.4, -0.7, 2.7, 0.1, 0, 0, 0.12); // a lopsided lid
+    b.cyl(fluxMat, 0.7, 0.7, 0.15, 8, -0.7, 2.62, 0);
+    b.at(1.7, 0.4, -0.8, 0.3, () => crate(b, 1.1));
+    b.at(1.8, 0.4, 0.8, -0.2, () => crate(b, 0.9));
+    b.at(1.75, 1.5, -0.7, 0.5, () => crate(b, 0.8));
+    patch(b, UM.aurexWhite, 1.2, 0.8, -1.2, 1.3, 1.62, 0, 0.08);
+    b.box(UM.paint, 1.4, 0.25, 0.08, -0.4, 2.0, 1.63);
+    decal(b, 'unbound', 0, 1.1, 1.1, -0.2, 1.2, 1.64);
+    b.cyl(UM.scrap, 0.06, 0.09, 4.6, 5, 2.3, 0.4, 1.8, 0, 0.05, -0.04);
+    b.glow(WARM, 3, 2.3, 4.9, 1.8, true);
   },
 };
 

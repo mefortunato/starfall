@@ -3,6 +3,7 @@
 // 'auto' compat mode, the AI commander's planner (hires first, waits on builders, re-hires), bots helping, the wire and determinism.
 
 import test from 'node:test';
+import { INCOME } from '../shared/game/economy-data.js';
 import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
 import { STRUCTURES } from '../shared/game/data.js';
@@ -263,14 +264,14 @@ test('the opening base is pre-built (complete, paid for) in sites mode only, and
     const mine = [...m.structures.values()].filter((s) => s.team === team);
     assert.deepEqual(mine.map((s) => s.type).sort(), ['extractor', 'sentry', 'stronghold']);
     assert.ok(mine.every((s) => s.progress === 1 && !s.site && s.hp === s.maxHp));
-    assert.equal(m.teams[team].flux, 450 - STRUCTURES.extractor.cost - STRUCTURES.sentry.cost);
+    assert.equal(m.teams[team].flux, INCOME.gathered.startFlux - STRUCTURES.extractor.cost - STRUCTURES.sentry.cost); // N.6d: a gathered match starts richer
     assert.equal(m.teams[team].ai.step, 2);
     assert.ok(m.teams[team].tech.has('extractor'));
   }
   assert.equal(m.construction.stats.opening, 4);
   const auto = new Match({ seed: 7, soldiers: 0, settings: { construction: 'auto' } });
   assert.equal([...auto.structures.values()].length, 2, 'classic play starts with the strongholds only');
-  assert.equal(auto.teams[0].flux, 450);
+  assert.equal(auto.teams[0].flux, INCOME.gathered.startFlux);
 });
 
 test('a Nano Mender-free soldier builds with the Build action at half a worker\'s rate; hits and moving stop it', () => {

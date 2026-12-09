@@ -160,8 +160,9 @@ export class Game {
 
   placementContext() {
     return {
-      structures: [...this.structures.values()].map((s) => s.data), wells: this.map.wells, terrain: this.terrain,
+      structures: [...this.structures.values()].map((s) => (this.sitesOn && s.data.progress < 1 ? { ...s.data, site: true } : s.data)), wells: this.map.wells, terrain: this.terrain,
       radius: this.map.radius, flux: this.flux, tech: this.tech, pads: this.fieldPads ?? null, // P3.3: Control Field pads (client/src/systems/fields.js)
+      seams: this.map.seams ?? [], // N6d: depots stand near ore seams (client/src/systems/gathering.js fills map.seams from the welcome)
     };
   }
 
