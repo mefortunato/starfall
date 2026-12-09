@@ -7,12 +7,12 @@
 //    takes up to one chunk (the stock and the room in the pack limit it).
 //  * Carry: up to ECONOMY.carry.capacity. Full = the speed stat x ECONOMY.carry.fullSpeed and no sprint (canSprint hook:
 //    people through the stamina system's moveCheck, bots through their meter, the client predicts the same).
-//  * Delivery: walking within ECONOMY.deliver.range of the own stronghold's edge pays the carried ore as team flux at once.
-//    (A Depot structure is not built yet: the stronghold is the only delivery point in N6a.)
+//  * Delivery: walking within ECONOMY.deliver.range of the own stronghold's edge, or DEPOT.deliverRange of a finished own Ore Depot
+//    (N6d, STRUCTURES.depot), pays the carried ore as team flux at once. Workers use the same drop-offs (dropOffAt / nearestDropOff).
 //  * Risk: a killed carrier drops the load where they fell (ECONOMY.drop); anyone walks onto it to take it, the enemy too, and
 //    delivers it to their own stronghold. Drops expire.
-//  * Match option `settings.economy`: 'gathered' (default) or 'classic' (no seams, no action; nothing else changes). Passive
-//    income is not reduced in N6a (N6d).
+//  * Match option `settings.economy`: 'gathered' (default) or 'classic' (no seams, no action, no depots). N6d: in a gathered economy
+//    the passive income of strongholds and extractors drops to economy-data.js INCOME.gathered (the teamIncome hook scales it).
 //
 // Messages (match -> client, no new client -> match type: gathering uses the C.2 `action` and `cast` messages):
 //   ore { k: 'stock', s: [[seamIndex, whole stock], ...] }   changed seam stocks, at most every ECONOMY.sync.stock s
@@ -24,9 +24,11 @@
 // welcome.sys.gathering = { on, seams: [{ id, x, z, kind, stock }], drops: [{ id, x, z, n }], cap, range }.
 // snap.sys.gathering = your carry as a whole number (absent while 0).
 // API: match.gathering = { on, seams, stockOf(id), carryOf(p), full(p), canGather(p) -> null | reason, seamFor(p), drops(),
-//   deliver(p), gather(p) (instant, tests and tools), stats }.
+//   deliver(p), gather(p) (instant, tests and tools), dropOffs(team), dropOffAt(team, x, z), nearestDropOff(team, x, z),
+//   credit(team, n, who, point) (a delivery's bookkeeping: workers call it too), stats }. stats.income = per team { passive,
+//   soldier, worker } flux earned (passive before modules and perks), stats.points = deliveries by drop-off kind.
 
-import { ECONOMY as E, ECONOMY_TEXT as T, GATHER_ID, ACTION_LIST } from '../economy-data.js';
+import { ECONOMY as E, ECONOMY_TEXT as T, GATHER_ID, ACTION_LIST, INCOME, DEPOT } from '../economy-data.js';
 import { generateSeams, gatherAmount, regrown, stockOf, carrySpeed, isFull, seamNear } from '../economy.js';
 import { STRUCTURES } from '../data.js';
 import { combineStats } from '../stats.js';
@@ -41,10 +43,15 @@ export default function gathering(match) {
     byTeam: [{ gathered: 0, delivered: 0 }, { gathered: 0, delivered: 0 }],
     bot: { gathers: 0, gathered: 0, delivered: 0, deliveries: 0, lost: 0 },
     stolen: 0, // ore picked up by the team that did not gather it (a killed carrier's load)
+    // N6d: where the flux came from (passive = structure income after the mode's ratio, before modules and perks) and where ore was delivered.
+    income: [0, 1].map(() => ({ passive: 0, soldier: 0, worker: 0 })),
+    byKind: {}, // ore soldiers gathered by seam kind
+    points: { stronghold: { soldier: 0, worker: 0, n: 0 }, depot: { soldier: 0, worker: 0, n: 0 } },
   };
   const carry = new WeakMap(); // soldier -> { ore, team (of the gatherer, for the steal count) }
   const seams = on ? generateSeams(match.map, match.terrain).map((s) => ({ ...s, stock: stockOf(s.kind), sent: -1 })) : [];
   match.map.seams = seams.map(({ id, x, z, kind, side, pair }) => ({ id, x, z, kind, side, pair }));
+  if (on) for (const t of match.teams) t.flux += INCOME.gathered.startFlux - INCOME.classic.startFlux; // N6d: a richer start (economy-data.js INCOME)
   const drops = new Map(); // id -> { id, x, y, z, n, until, team }
   let nextDrop = 1, syncAt = 0, lastTick = null;
 
@@ -55,6 +62,39 @@ export default function gathering(match) {
     const s = match.teams[p.team]?.stronghold;
     return s && s.hp > 0 && s.progress >= 1 && match.structures.has(s.id) ? s : null;
   };
+
+  // ---------------------------------------------------------------- drop-offs (the stronghold, finished own depots: N6d)
+
+  const reachOf = (s) => STRUCTURES[s.type].radius + (STRUCTURES[s.type].depot ? DEPOT.deliverRange : E.deliver.range);
+  /** The team's drop-off points: its stronghold (if standing) and its finished depots. */
+  function dropOffs(team) {
+    const out = [];
+    const h = homeOf({ team });
+    if (h) out.push(h);
+    if (!on) return out;
+    for (const s of match.structures.values()) if (s.team === team && STRUCTURES[s.type].depot && s.progress >= 1 && s.hp > 0) out.push(s);
+    return out;
+  }
+  /** The drop-off of `team` that (x, z) is within delivery range of, or null. */
+  function dropOffAt(team, x, z) {
+    for (const s of dropOffs(team)) if (Math.hypot(s.x - x, s.z - z) <= reachOf(s)) return s;
+    return null;
+  }
+  /** The nearest drop-off of `team` to (x, z) and its distance to the edge of its delivery range: { s, d } or null. */
+  function nearestDropOff(team, x, z) {
+    let best = null, bd = Infinity;
+    for (const s of dropOffs(team)) {
+      const d = Math.hypot(s.x - x, s.z - z) - reachOf(s);
+      if (d < bd) { bd = d; best = s; }
+    }
+    return best ? { s: best, d: Math.max(0, bd), reach: reachOf(best), depot: !!STRUCTURES[best.type].depot } : null;
+  }
+  /** Books n delivered ore for `team` (who: 'soldier' | 'worker', at: the drop-off structure). The caller pays the flux. */
+  function credit(team, n, who, at) {
+    stats.income[team][who] += n;
+    const k = at && STRUCTURES[at.type]?.depot ? 'depot' : 'stronghold';
+    stats.points[k][who] += n; stats.points[k].n++;
+  }
   const seamFor = (p) => (on && live(p) ? seamNear(seams.filter((s) => s.stock >= 1), p.pos.x, p.pos.z) : null);
 
   /** Why p cannot gather here now, or null. */
@@ -86,6 +126,7 @@ export default function gathering(match) {
     if (c.ore <= 0) c.from = p.team;
     setOre(p, c.ore + n);
     stats.gathers++; stats.gathered += n; stats.byTeam[p.team].gathered += n;
+    stats.byKind[seam.kind] = (stats.byKind[seam.kind] ?? 0) + n;
     if (p.bot) { stats.bot.gathers++; stats.bot.gathered += n; }
     return undefined;
   }
@@ -94,10 +135,11 @@ export default function gathering(match) {
   function deliver(p) {
     const c = carry.get(p);
     if (!c || c.ore < E.deliver.minCarry || !live(p)) return 0;
-    const h = homeOf(p);
-    if (!h || flat(p.pos, h) - STRUCTURES[h.type].radius > E.deliver.range) return 0;
+    const h = dropOffAt(p.team, p.pos.x, p.pos.z);
+    if (!h) return 0;
     const n = Math.floor(c.ore);
     match.teams[p.team].flux += n;
+    credit(p.team, n, 'soldier', h);
     stats.delivered += n; stats.deliveries++; stats.byTeam[p.team].delivered += n;
     if (p.bot) { stats.bot.delivered += n; stats.bot.deliveries++; }
     setOre(p, 0);
@@ -165,7 +207,7 @@ export default function gathering(match) {
     stockOf: (id) => seams.find((s) => s.id === id)?.stock ?? 0,
     carryOf: oreOf,
     full: (p) => isFull(oreOf(p)),
-    canGather, seamFor, deliver,
+    canGather, seamFor, deliver, dropOffs, dropOffAt, nearestDropOff, credit,
     drops: () => [...drops.values()],
     /** A load lies at (x, z): anyone walks onto it (a killed worker's ore, systems/workers.js). team = whose ore it is. */
     drop: (x, y, z, n, team) => dropAt(x, y, z, n, team),
@@ -211,6 +253,15 @@ export default function gathering(match) {
     playerStats(s, p) {
       const v = carrySpeed(oreOf(p));
       return v < 1 ? combineStats(s, { speed: v }) : s;
+    },
+
+    // N6d: a gathered economy lowers the passive income (economy-data.js INCOME); modules and perks multiply on top.
+    teamIncome(amount, team, s) {
+      if (!s) return amount;
+      const base = STRUCTURES[s.type]?.income, want = INCOME.gathered[s.type];
+      const v = on && base && want !== undefined ? amount * want / base : amount;
+      if (stats.income[team]) stats.income[team].passive += v;
+      return v;
     },
 
     canSprint(ok, p) { return ok && !(E.carry.fullNoSprint && isFull(oreOf(p))); },

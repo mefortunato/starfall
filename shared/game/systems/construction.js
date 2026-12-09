@@ -6,8 +6,11 @@
 //    it was placed (`s.paid`); cancelling it (the commander's demolish) pays back CONSTRUCTION.refund of that.
 //  * Builders: a hired worker in the build state within reach of the site (rate WORKERS[kind].buildRate), a soldier casting the Build
 //    action (`item.build`, listed within reach of an own site) at CONSTRUCTION.rate.soldier. The site's speed is builderRate(rates) /
-//    s.buildTime progress per second (diminishing returns past 3 builders, construction.js). A Nano Mender still adds progress on its own.
-//  * Repair: workers in the repair state restore hp of a damaged finished structure (CONSTRUCTION.repair).
+//    s.buildTime progress per second (diminishing returns past 3 builders, construction.js). N6d: a Nano Mender beam on a site makes
+//    its holder a builder at CONSTRUCTION.rate.mender for CONSTRUCTION.mender.window s (assist), under the same rules.
+//  * Repair: workers in the repair state restore hp of a damaged finished structure (CONSTRUCTION.repair); N6d: it costs the team
+//    CONSTRUCTION.repair.fluxPerHp flux per hp (no flux, no repair).
+//  * Territory (N6d): an open site claims no ground (rules.js inTerritory skips `s.site`) until it is finished.
 //  * Stalled: no builder for CONSTRUCTION.stallAfter s. The client shows a progress bar and "Needs a builder".
 //  * The opening base is pre-built: CONSTRUCTION.opening types are placed complete (and paid for) at the start; the AI commander's build
 //    order skips those steps.
@@ -33,7 +36,7 @@ export default function construction(match) {
   const sites = new Map();      // structure id -> { s, n, since (last time it had a builder), sent: { n, stall }, sentAt, work: { worker, soldier } }
   const stats = {
     on, mode: on ? 'sites' : 'auto', placed: 0, finished: 0, finishedByWorkers: 0, finishedBySoldiers: 0, finishedOther: 0, cancelled: 0, refunded: 0,
-    stallSeconds: 0, workerSeconds: 0, soldierSeconds: 0, repaired: 0, openMax: 0, opening: 0,
+    stallSeconds: 0, workerSeconds: 0, soldierSeconds: 0, menderSeconds: 0, repaired: 0, repairFlux: 0, openMax: 0, opening: 0,
     byTeam: [0, 1].map(() => ({ placed: 0, finished: 0, cancelled: 0 })),
   };
 
@@ -60,7 +63,7 @@ export default function construction(match) {
     s.site = true;
     s.paid = cost ?? STRUCTURES[s.type].cost;
     s.hp = Math.max(s.hp, s.maxHp * C.startHp);
-    const rec = { s, n: 0, since: match.time, sent: { n: 0, stall: 0 }, sentAt: match.time, work: { worker: 0, soldier: 0 } };
+    const rec = { s, n: 0, since: match.time, sent: { n: 0, stall: 0 }, sentAt: match.time, work: { worker: 0, soldier: 0 }, assist: new Map() };
     sites.set(s.id, rec);
     stats.placed++; stats.byTeam[s.team].placed++;
     sendSite(s.team, { k: 'st', id: s.id, n: 0, stall: 0 });
@@ -116,6 +119,14 @@ export default function construction(match) {
     openSites,
     site: (id) => { const s = match.structures.get(Number(id)); return open(s) ? s : null; },
     cancel, siteFor,
+    /** N6d: soldier p's mender hit structure s. On an own open site p counts as a builder for a moment; true when it was a site. */
+    assist(s, p) {
+      if (!on || !p || s.team !== p.team) return false;
+      const rec = sites.get(s.id);
+      if (!rec || !open(s)) return false;
+      rec.assist.set(p.id, match.time + C.mender.window);
+      return true;
+    },
     builders: (id) => sites.get(Number(id))?.n ?? 0,
     /** Seconds the site has had no builder (0 while it has one). */
     idleFor: (id) => { const r = sites.get(Number(id)); return r && r.n === 0 ? Math.max(0, match.time - r.since) : 0; },
@@ -142,6 +153,14 @@ export default function construction(match) {
       if (!p.alive || p.role !== 'soldier' || match.actions?.casting(p)?.id !== BUILD_ID) continue;
       const s = siteFor(p);
       if (s) push(build, s.id, C.rate.soldier, 'soldier');
+    }
+    for (const rec of sites.values()) { // N6d: mender beams on sites (assist), not on top of the same soldier's Build cast
+      for (const [pid, until] of rec.assist) {
+        const q = match.players.get(pid);
+        if (until < match.time || !q?.alive) { rec.assist.delete(pid); continue; }
+        if (match.actions?.casting(q)?.id === BUILD_ID) continue;
+        push(build, rec.s.id, C.rate.mender, 'mender');
+      }
     }
     return { build, repair };
   }
@@ -182,8 +201,8 @@ export default function construction(match) {
             s.hp = Math.min(s.maxHp, s.hp + s.maxHp * (1 - C.startHp) * add);
             match.dirty.add(s.id);
             const raw = list.reduce((a, b) => a + b.rate, 0) || 1;
-            for (const b of list) rec.work[b.who] += add * b.rate / raw;
-            for (const b of list) stats[b.who === 'worker' ? 'workerSeconds' : 'soldierSeconds'] += dt;
+            for (const b of list) rec.work[b.who === 'worker' ? 'worker' : 'soldier'] += add * b.rate / raw;
+            for (const b of list) stats[`${b.who}Seconds`] += dt;
             if (s.progress >= 1 - 1e-9) { s.progress = 1; match.completeStructure(s); finish(rec, id); continue; }
           }
         } else if (now - rec.since >= C.stallAfter) stats.stallSeconds += dt;
@@ -197,7 +216,12 @@ export default function construction(match) {
       for (const [id, list] of repair) {
         const s = match.structures.get(id);
         if (!s || s.hp >= s.maxHp) continue;
-        const hp = Math.min(s.maxHp - s.hp, s.maxHp * C.repair.frac * builderRate(list.map((b) => b.rate)) * dt);
+        let hp = Math.min(s.maxHp - s.hp, s.maxHp * C.repair.frac * builderRate(list.map((b) => b.rate)) * dt);
+        const t = match.teams[s.team]; // N6d: repairs cost flux (a broke team's workers stand idle at the structure)
+        if (C.repair.fluxPerHp > 0) hp = Math.max(0, Math.min(hp, t.flux / C.repair.fluxPerHp));
+        if (hp <= 0) continue;
+        t.flux -= hp * C.repair.fluxPerHp;
+        stats.repairFlux += hp * C.repair.fluxPerHp;
         s.hp += hp;
         stats.repaired += hp;
         match.dirty.add(s.id);

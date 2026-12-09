@@ -36,9 +36,10 @@
 export const SYNERGY_TIERS = ['core', 'niche', 'neutral'];
 
 /** Terran: the same neutral entry for every profession (balanced, never the best or the worst). */
+// N.6d: the small gathering perk of DESIGN §17.7 (a quartermaster's knack) lives here, so every Terran pairing gathers ore a little faster.
 const terran = () => ({
-  tier: 'neutral', name: 'Adaptable', bonus: 0.03, stats: {}, tweaks: { cooldownMul: 0.95 },
-  text: 'Profession cooldowns 5% shorter. No trick, no cost.',
+  tier: 'neutral', name: 'Adaptable', bonus: 0.03, stats: {}, tweaks: { cooldownMul: 0.95, action: { 'item.gather': { cast: 3.2 } } },
+  text: 'Profession cooldowns 5% shorter; Gather Ore takes 3.2 s (4 s base). No trick, no cost.',
 });
 
 export const SYNERGIES = {

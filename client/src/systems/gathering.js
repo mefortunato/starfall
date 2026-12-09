@@ -176,6 +176,7 @@ export default function gathering(game) {
       cap = d?.cap ?? cap; range = d?.range ?? range;
       for (const s of d?.seams ?? []) setSeam(s);
       index = (d?.seams ?? []).map((s) => s.id);
+      game.map.seams = (d?.seams ?? []).map((s) => ({ id: s.id, x: s.x, z: s.z, kind: s.kind, side: s.side })); // N6d: the depot ghost (rules.js canPlace)
       for (const r of d?.drops ?? []) setDrop(r);
     },
 

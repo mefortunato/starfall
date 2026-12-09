@@ -760,6 +760,7 @@ export class Match {
     return {
       structures: this.structures.values(), wells: this.map.wells, terrain: this.terrain,
       radius: this.map.radius, flux: this.teams[team].flux, tech: this.teams[team].tech, pads: this.fieldPads ?? null,
+      seams: this.map.seams ?? [], // N6d: a depot must stand near an ore seam (systems/gathering.js fills map.seams)
     };
   }
 

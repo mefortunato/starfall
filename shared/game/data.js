@@ -59,7 +59,7 @@ export const STRUCTURES = {
     names: ['Flux Extractor', 'Flux Rig'], hp: 1000, cost: 120, time: 18, radius: 4.5,
     territory: 24, income: MATCH.extractorIncome, onWell: true,
     solids: [{ kind: 'box', hx: 3.5, hz: 3.5, h: 6 }],
-    blurb: 'Must sit on a flux well. +1.6 flux/s. Claims a little ground around it.',
+    blurb: 'Must sit on a flux well. +1.0 flux/s (1.6 in a classic economy). Claims a little ground around it.',
   },
   armory: {
     names: ['Armory', 'Gunworks'], hp: 1800, cost: 200, time: 28, radius: 7.5,
@@ -107,9 +107,16 @@ export const STRUCTURES = {
     solids: [{ kind: 'cyl', r: 1.2, h: 7 }],
     blurb: 'Friendly structures within 26 m take half damage.',
   },
+  // N6d: the Ore Depot, a cheap forward drop-off for carried ore (economy-data.js DEPOT: near a seam, no territory needed; the
+  // gathering system counts it as a delivery point once finished). Only useful in a gathered economy (no seams in classic).
+  depot: {
+    names: ['Ore Depot', 'Scrap Cache'], hp: 700, cost: 80, time: 14, radius: 3.2, depot: true, max: 3,
+    solids: [{ kind: 'box', hx: 2.6, hz: 2.2, h: 3.4 }],
+    blurb: 'Forward drop-off for ore: soldiers and workers deliver here. Must be near an ore seam; needs no territory.',
+  },
 };
 export const STRUCTURE_IDS = Object.keys(STRUCTURES);
-export const BUILD_MENU = ['extractor', 'armory', 'nanolab', 'siege', 'beacon', 'sentry', 'cannon', 'wall', 'pylon'];
+export const BUILD_MENU = ['extractor', 'armory', 'nanolab', 'siege', 'beacon', 'sentry', 'cannon', 'wall', 'pylon', 'depot']; // key 0 = the 10th
 export const structureName = (type, team) => STRUCTURES[type].names[TEAMS[team].faction === 'aurex' ? 0 : 1];
 
 /** Circles (in world space) that a structure occupies, for overlap tests and navigation. */

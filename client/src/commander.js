@@ -3,7 +3,7 @@
 //
 // Mouse: left click places / selects, right click orders (enemy structure: attack it; own
 // structure: defend it; ground: move there) or cancels placement. Keys: W/S (up/down arrows) pan forward and back,
-// A/D (left/right arrows) turn the camera like the soldier, Z/C strafe (like the soldier), wheel zooms, R rotates the ghost, 1-9 build, Q/X powers, E clears the order,
+// A/D (left/right arrows) turn the camera like the soldier, Z/C strafe (like the soldier), wheel zooms, R rotates the ghost, 1-9 and 0 build, Q/X powers, E clears the order,
 // Space jumps to the stronghold, Delete demolishes the selected structure. Workers (N.6b, systems/workers.js): click selects one,
 // right-click orders the selected ones (a seam: gather; one of your soldiers: follow; the ground: go and hold), B hires, V all, G auto, T return, H hold, F follow. Alt+Q (remappable `markFocus`, or the Mark
 // button in the command bar) marks the enemy under the cursor (soldier, creature, structure) or the one last clicked as the
@@ -66,7 +66,7 @@ export class Commander {
     if (cmd === 'markFocus') { this.g.focusMarks?.markCurrent(); return; }
     if (cmd === 'locker') { this.g.lockerUi?.toggleKey(); return; }
     if (this.g.workersUi?.key(code)) return; // N.6b: B hire, V G T H F orders for the selected workers (systems/workers.js)
-    const i = Number(code.replace('Digit', '')) - 1;
+    const i = code === 'Digit0' ? 9 : Number(code.replace('Digit', '')) - 1; // N.6d: 0 is the 10th entry (the depot)
     if (code.startsWith('Digit') && BUILD_MENU[i]) return this.startPlacing(BUILD_MENU[i]);
     switch (code) {
       case 'KeyR': if (this.placing) this.placing.rot += STRUCTURES[this.placing.type].wall ? Math.PI / 8 : Math.PI / 4; break;

@@ -178,7 +178,7 @@ export class Hud {
     $('cmdbar').hidden = mode !== 'commander';
     if (mode !== 'commander') this.root.classList.remove('show-mods');
     $('help').textContent = mode === 'commander'
-      ? 'W/S pan · A/D turn · Z/C strafe · edges pan · wheel zoom · 1-9 build · R rotate · Shift+click keep building · right-click order · Q/X powers · E clear order · Space home · Tab scores'
+      ? 'W/S pan · A/D turn · Z/C strafe · edges pan · wheel zoom · 1-0 build · R rotate · Shift+click keep building · right-click order · Q/X powers · E clear order · Space home · Tab scores'
       : 'RMB look · LMB orbit · wheel zoom · WASD/ZC move · Tab/click aim · Q combat · U chain · 1-9 R F V B G actions · E use · I gear · K perks · N actions · M/O map · F10 keys';
     this.topbar();
     this.vitals();
@@ -376,8 +376,10 @@ export class Hud {
     BUILD_MENU.forEach((type, i) => {
       const def = STRUCTURES[type];
       const missing = (def.req || []).filter((r) => !tech.has(r));
-      const b = el('button', `bb ${cmd.placing?.type === type ? 'on' : ''} ${missing.length ? 'locked' : g.flux < def.cost ? 'poor' : ''}`);
-      b.append(el('kbd', null, String(i + 1)), el('b', null, structureName(type, g.team)), el('span', null, `◆ ${def.cost}`));
+      const noSeams = def.depot && !g.map.seams?.length; // N.6d: a depot needs ore seams (none in a classic economy)
+      const b = el('button', `bb ${cmd.placing?.type === type ? 'on' : ''} ${missing.length || noSeams ? 'locked' : g.flux < def.cost ? 'poor' : ''}`);
+      b.dataset.type = type;
+      b.append(el('kbd', null, String((i + 1) % 10)), el('b', null, structureName(type, g.team)), el('span', null, `◆ ${def.cost}`));
       b.title = `${def.blurb}${missing.length ? `\nRequires: ${missing.map((r) => structureName(r, g.team)).join(', ')}` : ''}\nHealth ${def.hp} · builds in ${def.time} s`;
       b.onclick = () => { cmd.startPlacing(type); sfx.ui(); };
       build.append(b);

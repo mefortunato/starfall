@@ -115,8 +115,9 @@ test('the channel: 4 s at the seam takes one chunk, the stock goes down', () => 
   assert.equal(t.m.actions.use(t.p, GATHER_ID), null);
   const cast = last(t.got, 'cast');
   assert.equal(cast.id, GATHER_ID);
-  assert.ok(Math.abs(cast.until - t.m.time - E.gather.cast) < 0.2);
-  run(t.m, E.gather.cast - 0.5);
+  const castTime = t.m.reduce('actionParam', E.gather.cast, t.p, GATHER_ID, 'cast'); // N.6d: Terran pairings gather faster (synergies-data.js)
+  assert.ok(Math.abs(cast.until - t.m.time - castTime) < 0.2);
+  run(t.m, castTime - 0.5);
   assert.equal(t.m.gathering.carryOf(t.p), 0, 'nothing yet');
   run(t.m, 1);
   assert.equal(t.m.gathering.carryOf(t.p), E.kinds.safe.chunk);

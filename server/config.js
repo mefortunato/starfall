@@ -2,12 +2,15 @@
 
 import { LIMITS, FEEDBACK } from './limits-data.js';
 import { MATCH } from '../shared/game/data.js';
+import { ECONOMY_MODES, ECONOMY_DEFAULT } from '../shared/game/economy-data.js';
+import { CONSTRUCTION_MODES, CONSTRUCTION_DEFAULT } from '../shared/game/construction-data.js';
 
 const num = (v, d, lo, hi) => {
   const n = Number(v);
   return Number.isFinite(n) && v !== undefined && v !== '' ? Math.max(lo, Math.min(hi, n)) : d;
 };
 const flag = (v) => v === '1' || v === 'true' || v === 'yes';
+const pick = (v, allowed, d) => (allowed.includes(String(v ?? '').toLowerCase()) ? String(v).toLowerCase() : d);
 
 /** Builds the config from an env-like object; `over` wins (tests pass small limits). */
 export function loadConfig(env = process.env, over = {}) {
@@ -16,6 +19,8 @@ export function loadConfig(env = process.env, over = {}) {
     seed: (Number(env.WORLD_SEED) || 20261204) >>> 0,
     soldiers: Math.round(num(env.TEAM_SIZE, MATCH.soldiers, 1, 16)),
     skill: num(env.BOT_SKILL, 0.5, 0, 1),
+    economy: pick(env.ECONOMY, ECONOMY_MODES, ECONOMY_DEFAULT),              // N.6d: 'gathered' | 'classic'
+    construction: pick(env.CONSTRUCTION, CONSTRUCTION_MODES, CONSTRUCTION_DEFAULT), // N.6d: 'sites' | 'auto'
     disableOnline: flag(env.DISABLE_ONLINE),
     trustProxy: flag(env.TRUST_PROXY), // read the client address from X-Forwarded-For (only behind your own proxy)
     feedbackDir: env.FEEDBACK_DIR || FEEDBACK.dir,

@@ -46,7 +46,7 @@ export function soldierTips(k, touch = false) {
 /** Tips for the commander seat (its keys are fixed, see client/src/commander.js). */
 export function commanderTips() {
   return [
-    { id: 'build', title: 'Place buildings', text: 'Press 1-9 to pick a building, click the ground to place it and R to rotate it. Shift+click keeps building.' },
+    { id: 'build', title: 'Place buildings', text: 'Press 1-9 or 0 to pick a building, click the ground to place it and R to rotate it. Shift+click keeps building.' },
     { id: 'flux', title: 'Spend flux', text: 'Buildings cost flux. Claim the glowing flux wells with extractors, and watch the flux counter at the lower right.' },
     { id: 'orders', title: 'Give orders', text: 'Right-click the ground or an enemy to order your soldiers there. Q and X call powers; E clears the order.' },
     { id: 'view', title: 'Switch the view', text: 'W and S pan, A and D turn the camera, Z and C strafe, the wheel zooms, Space returns to your base. "Leave the chair" puts you on the ground as a soldier.' },

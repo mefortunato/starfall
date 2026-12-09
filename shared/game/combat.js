@@ -409,7 +409,9 @@ export function createCombat(match) {
     } else {
       const s = t.obj;
       amount = roll(w.repair) * boost;
-      if (s.progress < 1) {
+      if (s.progress < 1 && match.construction?.assist?.(s, p)) {
+        // N6d: on a construction site the mender's beam makes its holder a builder for a moment (builder rules, diminishing returns).
+      } else if (s.progress < 1) {
         // Speeds construction: the mender's repair rate counts as building work.
         const add = amount / s.maxHp;
         s.progress = Math.min(1, s.progress + add);

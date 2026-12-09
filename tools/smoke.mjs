@@ -633,6 +633,64 @@ try {
     if (after.open !== 0 || after.cancelled !== 1 || after.flux < before + 14) throw new Error(`cancelling should remove the site and refund half: ${JSON.stringify({ before, after })}`);
   });
 
+  // N.6d: the match setup toggles (economy, construction) on the title screen, and the Ore Depot: key 0 picks it in the
+  // commander's build bar, a placed depot is a site a worker builds, then a worker delivers its ore there (not at the far stronghold).
+  await scenario(browser, 'economy-depot', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 1, size: 3 });
+    await page.goto(base);
+    await page.waitForSelector('#opt-economy button');
+    await page.click('#opt-economy button[data-value="classic"]');
+    const classic = await page.evaluate(() => ({
+      stored: localStorage.getItem('starfall.economy'),
+      sites: document.querySelector('#opt-construction button[data-value="sites"]').disabled,
+      auto: document.querySelector('#opt-construction button[data-value="auto"]').classList.contains('on'),
+    }));
+    console.log('    classic picked:', JSON.stringify(classic));
+    if (classic.stored !== '"classic"' || !classic.sites || !classic.auto) throw new Error(`classic should force automatic construction: ${JSON.stringify(classic)}`);
+    await page.click('#opt-economy button[data-value="gathered"]');
+    await page.click('#opt-construction button[data-value="sites"]');
+    await page.locator('.solo-opts').screenshot({ path: path.join(out, 'economy-menu.png') });
+    await page.click('#play-solo');
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    const mode = await page.evaluate(() => { const m = window.starfall.game.net.match; return { economy: m.settings.economy, construction: m.construction.mode, seams: window.starfall.game.placementContext().seams.length }; });
+    console.log('    match:', JSON.stringify(mode));
+    if (mode.economy !== 'gathered' || mode.construction !== 'sites' || !mode.seams) throw new Error(`the menu options should reach the match: ${JSON.stringify(mode)}`);
+    await page.keyboard.press('Digit0');
+    const picking = await page.evaluate(() => window.starfall.game.commanderCtl.placing?.type ?? null);
+    await page.keyboard.press('Escape');
+    if (picking !== 'depot') throw new Error(`key 0 should pick the depot: ${picking}`);
+    // Place one beside the team's nearest flank seam with match.build (the rules the build message and the ghost use), then a worker builds it.
+    const placed = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, team = g.team, home = m.teams[team].stronghold;
+      m.teams[team].flux = 2000;
+      const seams = m.gathering.seams.filter((q) => q.side === team && q.kind === 'flank').sort((a, b) => Math.hypot(a.x - home.x, a.z - home.z) - Math.hypot(b.x - home.x, b.z - home.z));
+      for (const q of seams) for (let i = 0; i < 36; i++) {
+        const a = i * 0.7, r = 9 + (i % 3) * 5, s = m.build(team, 'depot', q.x + Math.sin(a) * r, q.z + Math.cos(a) * r, 0);
+        if (typeof s === 'object') return { id: s.id, x: s.x, z: s.z, seam: q.id, site: !!s.site };
+      }
+      return null;
+    });
+    console.log('    depot:', JSON.stringify(placed));
+    if (!placed?.site) throw new Error('a depot site should be placed near a seam');
+    await page.locator('#cmd-build .wk-hire').click();
+    await fastForward(page, 3);
+    await page.evaluate((d) => { const g = window.starfall.game, m = g.net.match; m.workers.order(g.team, null, { k: 'build', sid: d.id }); }, placed);
+    await fastForward(page, 70);
+    await page.evaluate((d) => { const g = window.starfall.game, m = g.net.match; m.workers.order(g.team, null, { k: 'gather', seam: d.seam }); g.commanderCtl.focus(d.x, d.z); g.commanderCtl.height = 45; g.commanderCtl.selected = d.id; }, placed);
+    await fastForward(page, 60);
+    await page.waitForTimeout(1200);
+    const res = await page.evaluate((d) => {
+      const g = window.starfall.game, m = g.net.match, s = m.structures.get(d.id);
+      return { progress: s?.progress ?? null, depot: m.gathering.stats.points.depot, view: !!g.structures.get(d.id), box: document.getElementById('cmd-selected')?.textContent };
+    }, placed);
+    console.log('    after:', JSON.stringify(res));
+    if (res.progress !== 1 || !res.view) throw new Error(`the worker should have finished the depot: ${JSON.stringify(res)}`);
+    if (!(res.depot.worker > 0)) throw new Error(`the worker should deliver at the depot: ${JSON.stringify(res.depot)}`);
+    await page.screenshot({ path: path.join(out, 'economy-depot.png') });
+  });
+
   // R.1 redeploy: next to the stronghold the prompt shows, Alt+E opens the destination sheet, picking a Field Relay starts the
   // channel (bar), and after it the soldier stands at the relay with the same gear.
   await scenario(browser, 'redeploy', async (page) => {
