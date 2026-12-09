@@ -40,11 +40,12 @@ shared/                 Runs on both server and client
     bot-gather.js       Bots gather ore for a poor team (N.6a): volunteer roll, job to a seam and home; weights in bots-roles-data.js BOT_GATHER
     fields-map.js       Control Fields on the map (P3.1): generateFields(map) (3 or 5 mirrored sites with tower, 20 m zone, 3 pads, type), fieldFlats, fieldAt; numbers in fields-data.js (FIELDS, WINDOWS); the camps keep clear of them
     field-pads.js       Building on Control Field pads (P3.3): padRules (the rule canPlace asks through ctx.pads: holder only, snap, one structure per pad, one relay per field, nothing else in the zone); numbers in fields-data.js OUTPOSTS
-    bot-fields.js       Bots answer capture windows (P3.2): planFields (who goes where), holdSpot (spread over the zone), fieldBotGoal (Bot.goal hook); numbers in bots-roles-data.js FIELD_AI
+    bot-fields.js       Bots answer capture windows (P3.2): planFields (who goes where; the AI commander's chosen window gets a bigger share), holdSpot (spread over the zone), fieldBotGoal (Bot.goal hook; the field guard first); numbers in bots-roles-data.js FIELD_AI
     workers-data.js     Hired workers (N.6b, DESIGN 17.7): the Hauler (cost, hp, speed, carry), the cap, hire cooldown, flee reflex, auto-gather rules, Vey contact, the AI commander's hiring (BOT_WORKERS) and the texts; the state and order lists (system systems/workers.js)
     construction-data.js, construction.js  Construction sites (N.6c, DESIGN 17.7): the match option, builder rates and diminishing returns, repair, refund, the opening base, the Build action record, the AI commander's planner numbers (BOT_SITES) and bots' (BOT_BUILD), texts; the pure rules (builderRate, edgeDist, standPoint); system systems/construction.js
     bot-build.js        Bots help build a stalled own site (N.6c): volunteer roll, job to the site, the Build action; weights in construction-data.js BOT_BUILD
     commander.js        CommanderAI: build order, placement, waves, powers
+    commander-fields.js The AI commander and Control Fields (P3.6): field scores, the next window predicted from public data, staged waves and powers at windows, the field guard, pad spending rules; numbers in fields-data.js FIELD_PLAN and OUTPOSTS.ai
 server/index.js         entry: env, signals; server/app.js is the server (HTTP, /healthz, POST /feedback, WebSocket, limits); one Match, restarted after each ends
 client/
   index.html, style.css Menu and HUD markup/styles
