@@ -1,3 +1,4 @@
+@import './hpbars.css';
 /* The soldier's combat UI: target frame, name plates, action bar, action book, combat text and log, perks panel,
    key-binding screen (client/src/targeting.js, actionbar.js, combat-text.js, pperks-panel.js, keybinds.js). */
 
@@ -22,15 +23,6 @@
 .tg-cast { position: relative; height: 12px; margin-top: 5px; background: #ffffff1a; border: 1px solid #ffffff44; }
 .tg-cast i { position: absolute; left: 0; top: 0; bottom: 0; background: #ffd24a; }
 .tg-cast span { position: absolute; inset: 0; text-align: center; font-size: 10px; line-height: 11px; text-shadow: 0 1px 2px #000; }
-
-.tg-plate { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 3px #000; opacity: 0.8; will-change: transform; }
-.tg-plate.hostile b { color: #ffb0a8; }
-.tg-plate.sel { opacity: 1; }
-.tg-plate.sel b { font-size: 12px; color: #fff; }
-.tg-pbar { width: 54px; height: 5px; background: #00000099; border: 1px solid #000; }
-.tg-plate.sel .tg-pbar { width: 70px; height: 6px; border-color: #fff; }
-.tg-pbar i { display: block; height: 100%; }
-.tg-plate[hidden] { display: none; }
 
 /* ---- target marks (DESIGN §16.8): the aim's white corner brackets, the fighting target's "Engaged" chip (its ring is 3D) */
 .tg-brackets { position: absolute; left: 0; top: 0; will-change: transform; --c: #fff; }

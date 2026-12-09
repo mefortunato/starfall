@@ -10,6 +10,7 @@ import { SLOT_NAMES } from './controls-data.js';
 import { CHAIN_OPTION } from './systems/auto-attack.js';
 import { MENU_KEY } from './command-ui-data.js';
 import { FOCUS_UI } from './focus-ui-data.js';
+import { HPBARS } from './hpbars-data.js';
 import { PRIMARIES } from '../../shared/game/data.js';
 import { sfx, getMix, setMix } from './sfx.js';
 
@@ -31,6 +32,7 @@ export const COMMANDS = [
   { id: 'targetPrev', label: 'Previous enemy', group: 'Targeting', def: pair('Shift+Tab') },
   { id: 'friendNext', label: 'Next friendly', group: 'Targeting', def: pair('Ctrl+Tab', 'BracketRight') },
   { id: 'friendPrev', label: 'Previous friendly', group: 'Targeting', def: pair('Ctrl+Shift+Tab', 'BracketLeft') },
+  { id: 'healNext', label: 'Target the next teammate by lowest hp (healers)', group: 'Targeting', def: pair('Alt+KeyH') },
   { id: 'targetSelf', label: 'Target yourself', group: 'Targeting', def: pair('F1') },
   { id: 'squad1', label: 'Target teammate 1', group: 'Targeting', def: pair('F2') },
   { id: 'squad2', label: 'Target teammate 2', group: 'Targeting', def: pair('F3') },
@@ -341,6 +343,30 @@ export function mountKeybindScreen(ctl, root) {
       fa.append(faBox, h('b', null, ' Combat face assist'), h('small', null, ' In combat your view eases back toward your fighting target about once a second, so you keep facing an enemy that circles. It never turns the camera while you hold the right mouse button.'));
       mv.append(fa);
       panel.append(mv);
+    }
+    if (ctl.g?.targeting?.bars) { // display options: health bars over characters, the team window (saved in the browser)
+      const bars = ctl.g.targeting.bars, tw = ctl.g.teamWindow;
+      const dsp = h('section', 'cb-options');
+      dsp.append(h('h3', null, 'Display'));
+      const on = h('label', 'cb-opt'), onBox = h('input');
+      onBox.type = 'checkbox'; onBox.checked = bars.on; onBox.dataset.opt = 'hpbars';
+      onBox.onchange = () => bars.setOptions({ on: onBox.checked });
+      on.append(onBox, h('b', null, ' Health bars over characters'), h('small', null, ' A thin bar over every soldier, pet, hired hand and creature you can see. The targeted ones always get a big framed plate.'));
+      const dist = h('label', 'cb-opt'), dsel = h('select');
+      dsel.dataset.opt = 'hpbars-range';
+      for (const r of HPBARS.ranges) { const o = h('option', null, r.label); o.value = r.m; dsel.append(o); }
+      dsel.value = bars.range;
+      dsel.onchange = () => bars.setOptions({ range: +dsel.value });
+      dist.append(h('b', null, 'Health bar distance '), dsel);
+      dsp.append(on, dist);
+      if (tw) {
+        const t = h('label', 'cb-opt'), tBox = h('input');
+        tBox.type = 'checkbox'; tBox.checked = tw.prefs.on; tBox.dataset.opt = 'teamwindow';
+        tBox.onchange = () => tw.setOptions({ on: tBox.checked });
+        t.append(tBox, h('b', null, ' Team window'), h('small', null, ' Every teammate with their hp; click a name to target them (healers). Sort and collapse buttons on its header.'));
+        dsp.append(t);
+      }
+      panel.append(dsp);
     }
     { // sound options (saved in the browser; sfx.js)
       const snd = h('section', 'cb-options');

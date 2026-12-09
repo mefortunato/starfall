@@ -378,7 +378,7 @@ export default function aliens(game) {
       }
       animate(e, dt, t, d2 < VIEW.animRange * VIEW.animRange);
       // health bar when damaged
-      if (e.hp < 0.999 && e.hp > 0) {
+      if (e.hp < 0.999 && e.hp > 0 && !game.targeting?.bars?.replaces3d()) {
         const b = bar(e);
         b.group.visible = true;
         const dist = Math.sqrt(d2);

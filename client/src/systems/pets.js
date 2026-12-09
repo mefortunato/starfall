@@ -297,7 +297,7 @@ export default function pets(game) {
       e.group.position.set(x, y, z);
       e.group.rotation.y = e.yaw;
       animate(e, dt, t);
-      if (e.hp < 0.999 && e.hp > 0) {
+      if (e.hp < 0.999 && e.hp > 0 && !game.targeting?.bars?.replaces3d()) {
         const b = bar(e);
         b.group.visible = true;
         const sc = Math.min(4, Math.max(1, Math.sqrt(d2) / 30));

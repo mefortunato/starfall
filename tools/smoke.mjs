@@ -350,6 +350,123 @@ try {
     if (!/Idle/.test(s.combatBtn)) throw new Error(`the Combat button should say Idle again: ${JSON.stringify(s)}`);
   });
 
+  // HP bars over characters (a bar for every visible one, a targeted one is bigger and framed) and the team window.
+  const hpbarsCheck = async (page, tag) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.keyboard.press('Space');
+    await fastForward(page, 30);
+    for (let i = 0; i < 6 && !(await page.evaluate(() => window.starfall.game.mode === 'soldier')); i++) { await page.keyboard.press('Space'); await page.waitForTimeout(1200); }
+    await page.waitForFunction(() => window.starfall.game.mode === 'soldier' && window.starfall.game.soldier.alive, null, { timeout: 15000 });
+    const setup = () => page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      if (!me?.alive) throw new Error('the soldier did not deploy');
+      me.bot = null;
+      const foes = [...m.players.values()].filter((q) => q.team !== me.team && q.role === 'soldier');
+      const eye = [me.pos.x, me.pos.y + 1.5, me.pos.z], yaw = g.soldier.yaw;
+      const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      const spot = (ahead, side) => {
+        for (const k of [0, 2, -2, 4, -4, 6, -6]) {
+          const x = me.pos.x + fx * (ahead + k) + rx * side, z = me.pos.z + fz * (ahead + k) + rz * side, y = m.terrain.heightAt(x, z) + 0.2;
+          if (m.los(eye, [x, y + 1, z], me.id)) return { x, y, z };
+        }
+        return null;
+      };
+      const where = [spot(11, -3), spot(15, 4)];
+      if (!where[0] || !where[1]) return false;
+      foes.forEach((f, i) => {
+        if (!f.alive) m.spawn(f);
+        f.bot = null; f.vel.x = f.vel.z = 0; f.hp = Math.round(f.maxHp * (i === 0 ? 0.6 : 1)); f.spawnedAt = -99;
+        const w = where[i] ?? { x: me.pos.x + 400 + i * 20, y: m.terrain.heightAt(me.pos.x + 400 + i * 20, me.pos.z), z: me.pos.z };
+        f.pos.x = w.x; f.pos.y = w.y; f.pos.z = w.z;
+      });
+      window.__foes = foes.slice(0, 2).map((f) => `p${f.id}`);
+      return true;
+    });
+    if (!(await setup())) throw new Error('no open spots in front of the soldier');
+    const settle = async () => { await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 4; i++) m.tick(0.05); }); await setup(); await page.waitForTimeout(400); };
+    const read = () => page.evaluate(() => {
+      const box = (n) => { const r = n.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; };
+      const vis = (sel) => [...document.querySelectorAll(sel)].filter((n) => !n.hidden && n.offsetParent !== null);
+      const plate = (k) => { const n = vis(`.hb-plate.${k}`)[0]; return n ? { ...box(n), border: getComputedStyle(n).borderTopColor, text: n.innerText.replace(/\s+/g, ' ') } : null; };
+      const bar = vis('.hb')[0];
+      return { plain: vis('.hb').length, bar: bar ? box(bar.querySelector('.hb-track')) : null, aim: plate('aim'), fight: plate('fight'), oldPlates: document.querySelectorAll('.tg-plate').length };
+    });
+    await settle();
+    let s = await read();
+    console.log(`    ${tag} plain:`, JSON.stringify(s));
+    if (s.plain < 2 || !s.bar) throw new Error(`a persistent bar should show over each visible enemy: ${JSON.stringify(s)}`);
+    if (s.aim || s.fight) throw new Error(`no plate without a target: ${JSON.stringify(s)}`);
+    await page.screenshot({ path: path.join(out, `hpbars-${tag}-plain.png`) });
+    // The aim: a bigger framed plate with the name and numbers; the other enemy keeps its thin bar.
+    await page.evaluate(() => window.starfall.game.targeting.select(window.__foes[0]));
+    await settle();
+    s = await read();
+    console.log(`    ${tag} aim:`, JSON.stringify(s));
+    if (!s.aim || s.aim.w < s.bar.w * 1.5 || !/\d+ \/ \d+/.test(s.aim.text) || !/target/i.test(s.aim.text)) throw new Error(`the aimed enemy needs a bigger plate with name and numbers: ${JSON.stringify(s)}`);
+    if (s.plain < 1) throw new Error(`the other enemy should keep its thin bar: ${JSON.stringify(s)}`);
+    if (s.oldPlates) throw new Error('the old name plates should be gone');
+    await page.screenshot({ path: path.join(out, `hpbars-${tag}-aim.png`) });
+    // Q engages the aim: the plate turns to the fight style (red).
+    await page.keyboard.press('KeyQ');
+    await settle();
+    s = await read();
+    console.log(`    ${tag} fight:`, JSON.stringify(s));
+    if (!s.fight || s.aim || !/engaged/i.test(s.fight.text) || s.fight.border === 'rgb(255, 255, 255)') throw new Error(`the fighting target needs its own (red) plate: ${JSON.stringify(s)}`);
+    await page.screenshot({ path: path.join(out, `hpbars-${tag}-fight.png`) });
+    // The option: off removes the thin bars, the plate stays.
+    await page.evaluate(() => window.starfall.game.targeting.bars.setOptions({ on: false }));
+    await page.waitForTimeout(300);
+    s = await read();
+    if (s.plain !== 0 || !s.fight) throw new Error(`with the option off only the targeted plate remains: ${JSON.stringify(s)}`);
+    await page.evaluate(() => window.starfall.game.targeting.bars.setOptions({ on: true }));
+  };
+  await scenario(browser, 'hpbars', (page) => hpbarsCheck(page, 'desktop'));
+  await scenario(browser, 'hpbars-phone', (page) => hpbarsCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  const teamWindowCheck = async (page, tag) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.keyboard.press('Space');
+    await fastForward(page, 20);
+    for (let i = 0; i < 6 && !(await page.evaluate(() => window.starfall.game.mode === 'soldier')); i++) { await page.keyboard.press('Space'); await page.waitForTimeout(1200); }
+    await page.waitForFunction(() => window.starfall.game.mode === 'soldier', null, { timeout: 15000 });
+    if (tag === 'phone') await page.click('.tw-panel .tw-btn:last-child'); // collapsed on a phone until opened
+    await page.waitForFunction(() => document.querySelectorAll('.tw-row:not([hidden])').length >= 2, null, { timeout: 10000 });
+    const st = await page.evaluate(() => {
+      const g = window.starfall.game;
+      const mates = [...g.roster.values()].filter((r) => r.team === g.team && r.role !== 'commander').length;
+      const rows = [...document.querySelectorAll('.tw-row')].filter((n) => !n.hidden);
+      const panel = document.querySelector('.tw-panel').getBoundingClientRect();
+      const frame = document.querySelector('.tg-frame').getBoundingClientRect();
+      return { mates, rows: rows.length, first: rows[0]?.className, ids: rows.map((n) => n.dataset.id), left: Math.round(panel.left), frameRight: Math.round(frame.right), top: Math.round(panel.top), bottom: Math.round(panel.bottom), vh: innerHeight };
+    });
+    console.log(`    ${tag} team:`, JSON.stringify(st));
+    if (st.rows !== st.mates || st.mates < 2) throw new Error(`the team window should list every teammate: ${JSON.stringify(st)}`);
+    if (!/\bme\b/.test(st.first)) throw new Error('my own row comes first');
+    if (st.left < st.frameRight) throw new Error(`the team window overlaps the target frame: ${JSON.stringify(st)}`);
+    await page.screenshot({ path: path.join(out, `team-window-${tag}.png`) });
+    const mate = st.ids[1];
+    await page.click(`.tw-row[data-id="${mate}"]`);
+    await page.waitForTimeout(500);
+    const after = await page.evaluate(() => { const g = window.starfall.game; return { aim: g.target, lit: document.querySelector('.tw-row.aim, .tw-row.fight')?.dataset.id, plate: !!document.querySelector('.hb-plate:not([hidden])') }; });
+    console.log(`    ${tag} click:`, JSON.stringify(after));
+    if (after.aim !== mate || after.lit !== mate) throw new Error(`clicking a name should aim that teammate and light its row: ${JSON.stringify(after)}`);
+    await page.screenshot({ path: path.join(out, `team-window-${tag}-aimed.png`) });
+    // The hp sort is remembered.
+    await page.click('.tw-panel .tw-btn:first-of-type');
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('starfall.teamwindow')));
+    if (saved?.sort !== 'hp') throw new Error(`the sort should be saved: ${JSON.stringify(saved)}`);
+  };
+  await scenario(browser, 'team-window', (page) => teamWindowCheck(page, 'desktop'));
+  await scenario(browser, 'team-window-phone', (page) => teamWindowCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
   // N.9 Recall Beacon: the loadout entry on the respawn screen, buying it, the hotbar action, the channel bar and the arrival.
   await scenario(browser, 'recall-beacon', async (page) => {
     await page.goto(base);
