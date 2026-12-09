@@ -345,7 +345,7 @@ export class Match {
 
   /** Where a soldier of `team` can respawn: complete spawn structures, stronghold first. */
   spawnPoints(team) {
-    return [...this.structures.values()].filter((s) => s.team === team && STRUCTURES[s.type].spawn && s.progress >= 1);
+    return this.reduce('spawnPoints', [...this.structures.values()].filter((s) => s.team === team && STRUCTURES[s.type].spawn && s.progress >= 1), team);
   }
 
   spawn(p) {
@@ -759,7 +759,7 @@ export class Match {
   placementContext(team) {
     return {
       structures: this.structures.values(), wells: this.map.wells, terrain: this.terrain,
-      radius: this.map.radius, flux: this.teams[team].flux, tech: this.teams[team].tech,
+      radius: this.map.radius, flux: this.teams[team].flux, tech: this.teams[team].tech, pads: this.fieldPads ?? null,
     };
   }
 

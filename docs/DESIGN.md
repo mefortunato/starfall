@@ -442,6 +442,29 @@ is chosen at random.
   and hold a personal spot in the zone, spread by id. Bots on a hunt, camp party, guard, services trip, command, hurt or in the base
   defender role are not sent. The AI commander does not plan around windows yet (P3.6).
 
+**As built (P3.3, P3.4).** Outposts and the field bonuses work (the numbers are in `fields-data.js` OUTPOSTS, BONUSES, BULWARK, DOMINANCE).
+- *Outposts* (`field-pads.js`, `systems/field-outposts.js`): `canPlace` asks the pad rule through `ctx.pads`. The holder builds a Sentry Turret, Bastion
+  Cannon, Barrier Wall, Shield Pylon or Field Relay (the usual tech and flux rules) by clicking within 6 m of a pad, which snaps the building onto the pad
+  centre; a pad takes one structure and a field one relay. Pads need no territory and do not count towards the team's relay limit; everything else
+  inside a zone (plus 6 m) refuses buildings; a neutral or enemy field refuses everything, with its own message. The Vault Uplink waits for the vault
+  (Phase 4). The relay is the ordinary Field Relay (`beacon`), so it is a spawn point and a redeploy target for the holder (reduce hook
+  `spawnPoints`); a relay on a Forward field builds in 5 s. When a field flips from a team, all the structures on its pads collapse and the capturers take
+  turns collecting the structure-kill credits. A relay's territory (42 m) still extends past the zone; only the zone itself is pads-only. The AI commander
+  (`commander.js buildOutpost`) builds sentry, relay, cannon on the pads of the fields it holds once its opening has 8 steps done, with a 25 s pause
+  between two builds on a field; bots spawn at the relay nearest their goal.
+- *Bonuses* (`systems/dominance.js`): each type's bonus is weighted by the field's place in the team's held list (longest held first) at 100, 100, 80,
+  60, 50 %. Flux +1.2/s, Forward respawn -2 s, Salvage kill-drop chance x1.15 and a Tier 2-3 cache at the capture, Hive alien XP x1.4, Uplink: the team
+  sees 50 m around every held field (vision source) and power cooldowns x0.85. A majority (2 of 3, 3 of 5) adds one perk card to the commander's offers.
+  *Not built:* Hive's slower nest regrow (fields keep 65 m from nests, so no nest lies within 60 m; it waits for nests on fields) and the dominance share
+  of the contribution score (§9; the score does not exist yet). Window Intel and the Requisition card still wait for their own packages.
+- *Bulwark:* strongholds take 30% less damage; the reduction halves while the enemy holds a majority and is gone while it holds every field. The
+  stronghold's hp is scaled by 0.75 (5500 to 4125): with its Bulwark it lasts about 7% longer than before, stripped 25% shorter (the §8.5
+  figures 8000 and 6500 are for a different base hp). AI-only matches: seed 7 21.4 min, seed 11 24.4 min. With fields off there is no Bulwark and the old hp.
+- *Dominance:* 1 point per held field per 10 s; every 30 points a supply cache (2 Tier 1-3 items, a normal crate anyone can take) drops on one of the
+  team's held fields. A flip of a field held by the team ahead in dominance pays its capturers +60 credits and the capturing team +200 alien XP.
+- *Client* (`client/src/systems/fields.js`): free and built pads, the placement ghost snapping onto pads, and bonus lines under the field list (what your
+  held fields give, both Bulwarks, dominance and the next cache).
+
 ## 9. End of match
 
 **Contribution score** decides the draft order. Points for: damage to players and structures, kills and assists,

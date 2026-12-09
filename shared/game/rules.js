@@ -36,7 +36,8 @@ export function wellAt(wells, structures, x, z, snap = 6) {
 /**
  * Can `team` build `type` at (x, z) turned by rot? Returns { ok, reason, x, z } (an
  * extractor snaps onto its well, so x/z may change).
- * ctx: { structures (iterable), wells, terrain, radius (arena), flux, tech (Set) }.
+ * ctx: { structures (iterable), wells, terrain, radius (arena), flux, tech (Set), pads? }. ctx.pads (field-pads.js padRules, P3.3) lets
+ * Control Field pads take buildings: a pad ignores the territory rule and the team limit, and the rest of a field's zone takes none.
  */
 export function canPlace(ctx, team, type, x, z, rot) {
   const def = STRUCTURES[type];
@@ -45,7 +46,10 @@ export function canPlace(ctx, team, type, x, z, rot) {
   if (missing.length) return { ok: false, reason: `Requires ${missing.map((m) => STRUCTURES[m].names[0]).join(', ')}` };
   if (ctx.flux < def.cost) return { ok: false, reason: 'Not enough flux' };
   const structures = [...ctx.structures];
-  if (def.max && structures.filter((s) => s.team === team && s.type === type).length >= def.max) {
+  const pad = ctx.pads?.rule(team, type, x, z) ?? null; // P3.3: null = no field here
+  if (pad && !pad.ok) return { ok: false, reason: pad.reason };
+  if (pad) { x = pad.x; z = pad.z; }
+  if (def.max && !pad && structures.filter((s) => s.team === team && s.type === type && !ctx.pads?.on(s)).length >= def.max) {
     return { ok: false, reason: `Limit of ${def.max}` };
   }
   let well = null;
@@ -55,7 +59,7 @@ export function canPlace(ctx, team, type, x, z, rot) {
     x = well.x; z = well.z; rot = 0;
   }
   if (Math.hypot(x, z) > ctx.radius - 75) return { ok: false, reason: 'Too close to the edge of the map' };
-  if (!def.onWell && !inTerritory(structures, team, x, z)) return { ok: false, reason: 'Outside your territory' };
+  if (!def.onWell && !pad && !inTerritory(structures, team, x, z)) return { ok: false, reason: 'Outside your territory' };
 
   const circles = footprintCircles(type, x, z, rot);
   // Ground: dry, and level enough under the footprint.

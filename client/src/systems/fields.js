@@ -7,10 +7,18 @@
 // field], w: [window row], nx: { in, kind, announced } } and the `fld` messages { k: 'ann' | 'open' | 'ext' | 'close' | 'flip' |
 // 'next', ... }; snapshots carry sys.fields = { w: [[n, state (0 announced, 1 open, 2 extended), left s, pct, team, contested,
 // n0, n1]] } for the fields that have a window (none: the field has none).
+//
+// P3.3 / P3.4: the pads show whether they are free or built on (and, to the commander placing something, whether they are theirs to use);
+// game.fieldPads (shared/game/field-pads.js) is what the commander's ghost asks through placementContext, so a pad snaps and a refusal says
+// why. welcome.sys.fields.dom and the `dom` message { d: [dominance per team], fx: [{ type: weight } per team], bw: [Bulwark reduction per team's
+// stronghold], mj: [majority 0|1], cd: [points to the next cache] } feed the bonus lines under the field list: what your held fields give
+// (at their diminishing-returns weight), your Bulwark and the enemy's, dominance and the next cache.
 
 import './fields.css';
 import * as THREE from 'three';
 import { TEAMS } from '../../../shared/game/data.js';
+import { BONUSES as B, BULWARK as BW, DOMINANCE as D, OUTPOSTS as OUT } from '../../../shared/game/fields-data.js';
+import { padRules } from '../../../shared/game/field-pads.js';
 
 const NEUTRAL = '#cfe8ff';
 const GLYPH = { flux: 'F', forward: 'R', salvage: 'S', hive: 'H', uplink: 'U' };
@@ -48,6 +56,10 @@ export default function fields(game) {
   hudRoot.append(list, cap);
 
   const byN = new Map();
+  let dom = null;                   // the last `dom` state
+  let fieldArr = [];                // field records for the pad rules
+  let padKey = '';
+  let padAt = 0;
   let next = null;                  // { until (now() s), kind, announced }
   let listKey = '', capKey = '';
   const geo = {
@@ -93,6 +105,9 @@ export default function fields(game) {
     const disc = new THREE.Mesh(geo.disc, discMat); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.1; disc.renderOrder = 2; grp.add(disc);
     const arcMat = tint(); arcMat.opacity = 0.85; f.arcMat = arcMat;
     f.arc = new THREE.Mesh(arcGeometry(17.4, 18.6, 0.001), arcMat); f.arc.rotation.x = -Math.PI / 2; f.arc.position.y = 0.17; f.arc.renderOrder = 4; f.arc.visible = false; grp.add(f.arc);
+    f.radius = row.r;
+    f.pads = row.pads.map(([px, pz, pr]) => ({ x: px, z: pz, r: pr }));
+    f.padRings = [];
     for (const [px, pz, pr] of row.pads) {
       const pad = new THREE.Mesh(geo.pad, padMat);
       pad.scale.set(pr, 1, pr);
@@ -100,10 +115,38 @@ export default function fields(game) {
       grp.add(pad);
       const ring = new THREE.Mesh(geo.padRing, tint()); ring.material.opacity = 0.6;
       ring.scale.set(pr, pr, 1); ring.rotation.x = -Math.PI / 2; ring.position.set(px - f.x, pad.position.y + 0.2, pz - f.z); grp.add(ring);
+      f.padRings.push({ ring, x: px, z: pz, pad });
     }
     byN.set(f.n, f);
     paint(f);
     return f;
+  }
+
+  const rules = padRules({
+    fields: () => fieldArr,
+    structures: function* structures() { for (const s of game.structures.values()) yield s.data; },
+  });
+
+  /** Which pads stand free (every 0.4 s): a built pad dims, a free pad of the holder's team glows while the commander is placing. */
+  function paintPads(t) {
+    if (t - padAt < 0.4) return;
+    padAt = t;
+    const taken = new Set();
+    for (const s of game.structures.values()) {
+      const at = rules.on(s.data);
+      if (at) taken.add(`${at.field.n}:${at.field.pads.indexOf(at.pad)}`);
+    }
+    const placing = game.mode === 'commander' && !!game.commanderCtl?.placing;
+    for (const f of byN.values()) {
+      f.padRings.forEach((r, i) => {
+        const used = taken.has(`${f.n}:${i}`);
+        r.used = used;
+        r.ring.material.opacity = used ? 0.12 : placing && f.owner === game.team ? 1 : f.owner === game.team ? 0.8 : 0.5;
+        r.pad.visible = true;
+      });
+    }
+    const key = [...taken].sort().join();
+    if (key !== padKey) { padKey = key; listKey = ''; }
   }
 
   function paint(f) {
@@ -152,7 +195,8 @@ export default function fields(game) {
     const own = [0, 0];
     for (const f of fs) if (f.owner === 0 || f.owner === 1) own[f.owner]++;
     const nextLine = next ? `${next.announced ? 'Opens' : 'Next window'} in ${fmt(Math.max(0, next.until - t))}` : '';
-    const key = `${own}|${nextLine}|${rows.map((r) => `${r.f.n}${r.f.win.state}${Math.ceil(r.left)}${r.f.owner}`).join()}`;
+    const bonus = bonusLines();
+    const key = `${own}|${nextLine}|${bonus.map((b) => b.join('~')).join('|')}|${padKey}|${rows.map((r) => `${r.f.n}${r.f.win.state}${Math.ceil(r.left)}${r.f.owner}`).join()}`;
     if (key === listKey) return;
     listKey = key;
     list.hidden = false;
@@ -178,6 +222,29 @@ export default function fields(game) {
       list.append(row);
     }
     if (nextLine) list.append(h('div', 'fld-next', nextLine));
+    for (const [cls, text, tip] of bonus) { const e = h('div', `fld-sec ${cls}`, text); if (tip) e.title = tip; list.append(e); }
+  }
+
+  const pct = (v) => `${v > 0 ? '+' : '-'}${Math.round(Math.abs(v) * 100)}%`;
+
+  /** What the held fields give the viewer's team (at their weights), both Bulwarks and dominance: [class, text, tooltip] lines. */
+  function bonusLines() {
+    if (!dom) return [];
+    const mine = game.team, theirs = 1 - mine, out = [];
+    const w = dom.fx?.[mine] ?? {};
+    const wt = (v) => (v < 0.995 ? ` x${Math.round(v * 100)}%` : '');
+    if (w.flux) out.push(['good', `Flux +${(B.flux.perSecond * w.flux).toFixed(1)}/s`, `Flux fields: ${B.flux.perSecond} flux/s each, weighted${wt(w.flux)}`]);
+    if (w.forward) out.push(['good', `Respawn ${(B.forward.respawn * w.forward).toFixed(1)} s`, `Forward fields: respawn ${B.forward.respawn} s, relays there build in ${OUT.forwardRelaySeconds} s${wt(w.forward)}`]);
+    if (w.salvage) out.push(['good', `Loot drops ${pct(B.salvage.lootChance * w.salvage)}`, `Salvage fields: kill-drop chance ${pct(B.salvage.lootChance)}${wt(w.salvage)}`]);
+    if (w.hive) out.push(['good', `Alien XP ${pct(B.hive.alienXp * w.hive)}`, `Hive fields: alien XP ${pct(B.hive.alienXp)}${wt(w.hive)}`]);
+    if (w.uplink) out.push(['good', `Uplink: sight ${B.uplink.reveal} m, powers ${pct(B.uplink.powerCooldown * w.uplink)}`, `Uplink fields: enemies within ${B.uplink.reveal} m of a held field are seen, power cooldowns ${pct(B.uplink.powerCooldown)}${wt(w.uplink)}`]);
+    if (dom.mj?.[mine]) out.push(['good', 'Majority: +1 perk card', 'Holding most fields: the commander is offered one more perk card']);
+    const bw = (r) => (r <= 0 ? 'broken' : `-${Math.round(r * 100)}% damage`);
+    out.push([dom.bw[mine] < BW.reduction ? 'warn' : '', `Your Bulwark: ${bw(dom.bw[mine])}`, 'Strongholds take less damage; holding fields wears the enemy\'s Bulwark down (a majority halves it, every field strips it)']);
+    out.push([dom.bw[theirs] < BW.reduction ? 'good' : '', `Enemy Bulwark: ${bw(dom.bw[theirs])}`, 'Hold a majority of the fields to halve it, every field to strip it']);
+    const held = [dom.d[0], dom.d[1]];
+    out.push(['', `Dominance ${held[mine]} : ${held[theirs]}`, `Each held field adds 1 point per ${D.every} s; a supply cache drops on a held field every ${D.cacheEvery} points (next in ${Math.ceil(dom.cd?.[mine] ?? D.cacheEvery)} points)`]);
+    return out;
   }
 
   function renderCap() {
@@ -283,6 +350,7 @@ export default function fields(game) {
       const dx = f.x - cam.x, dz = f.z - cam.z;
       f.group.visible = dx * dx + dz * dz < 900 * 900;
     }
+    paintPads(now());
     renderList();
     renderCap();
   }
@@ -306,8 +374,13 @@ export default function fields(game) {
       for (const f of byN.values()) { root.remove(f.group); f.group.traverse((o) => { if (o.material && o.material !== metal && o.material !== padMat) o.material.dispose(); }); }
       byN.clear();
       next = null;
+      dom = d?.dom ?? null;
+      fieldArr = [];
+      game.fieldPads = null;
       if (!d?.f) { list.hidden = cap.hidden = true; return; }
       d.f.forEach((row, i) => build(row, d.o?.[i] ?? -1));
+      fieldArr = [...byN.values()];
+      game.fieldPads = rules;
       applyRows(d.w);
       if (d.nx) next = { until: now() + d.nx.in, kind: d.nx.kind, announced: !!d.nx.announced };
     },
@@ -315,6 +388,7 @@ export default function fields(game) {
     onSnap(d) { if (byN.size) applyRows(d?.w); },
 
     messages: {
+      dom(msg) { dom = msg; listKey = ''; },
       fld(msg) {
         if (msg.k === 'ann') {
           for (const n of msg.f || []) { const f = byN.get(n); if (f) setWindow(f, 0, msg.in); }
@@ -342,9 +416,10 @@ export default function fields(game) {
       n: f.n, id: f.id, name: f.name, kind: f.kind, type: f.type, x: f.x, z: f.z, owner: f.owner, window: f.win ? f.win.state : null,
       left: f.win ? Math.max(0, f.win.until - now()) : null, progress: f.prog.v, progressTeam: f.prog.team, contested: f.contested, counts: [...f.counts],
     })),
-    get state() { return { fields: byN.size, listShown: !list.hidden, capShown: !cap.hidden, capTitle: capTitle.textContent, next: next ? { in: Math.max(0, next.until - now()), kind: next.kind, announced: next.announced } : null }; },
+    get state() { return { fields: byN.size, dominance: dom, pads: [...byN.values()].map((f) => f.padRings.map((r) => !!r.used)), bonusLines: bonusLines().map((b) => b[1]), listShown: !list.hidden, capShown: !cap.hidden, capTitle: capTitle.textContent, next: next ? { in: Math.max(0, next.until - now()), kind: next.kind, announced: next.announced } : null }; },
 
     dispose() {
+      if (game.fieldPads === rules) game.fieldPads = null;
       if (hud && patched && hud.drawMinimap === patched) hud.drawMinimap = origDraw;
       for (const f of byN.values()) f.group.traverse((o) => { if (o.material && o.material !== metal && o.material !== padMat) o.material.dispose(); });
       for (const g of Object.values(geo)) g.dispose();

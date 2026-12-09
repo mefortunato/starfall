@@ -52,3 +52,61 @@ export const WINDOWS = {
   captureCredits: 120,             // credits to each soldier of the team in the zone when it flips a field
   tick: 0.25,                      // s between zone checks (progress integrates the real elapsed time)
 };
+
+// Outposts on the pads (DESIGN §8.3, P3.3). The holder of a field builds on its 3 pads; the pad structures collapse when the field flips.
+// A click within `snap` m of a pad's centre snaps onto it (pads are 3.6 m across); everything else inside a field's zone (grown by
+// `keepOut`) refuses buildings. The Vault Uplink of §8.3 waits for the vault (Phase 4); the other §8.3 structures are listed here.
+export const OUTPOSTS = {
+  types: ['sentry', 'cannon', 'wall', 'pylon', 'beacon'], // Sentry Turret, Bastion Cannon, Barrier Wall, Shield Pylon, Field Relay (spawn)
+  maxPerField: { beacon: 1 },      // a field takes at most one relay; each pad holds one structure
+  snap: 6,                         // m from a pad centre
+  keepOut: 6,                      // m beyond the zone ring where plain buildings are refused
+  forwardRelaySeconds: 5,          // a relay on a Forward field builds in this long
+  // When a field flips, each structure that collapses pays one capturer MATCH.structureKillCredits (they take turns).
+  // The AI commander (commander.js buildOutpost): builds on the pads of fields its team holds, once its opening is under way.
+  ai: {
+    minStep: 8,                    // build-order steps done before it spends flux on pads
+    reserve: 40,                   // flux kept back on top of the structure's cost
+    order: ['sentry', 'beacon', 'cannon', 'sentry', 'pylon', 'wall'], // what goes on a field's pads, in turn (a type it cannot afford yet waits)
+    perField: 3,
+    every: 25,                     // s between two builds on one field (a field under attack does not eat the whole treasury)
+    think: 2.4,                    // s between looks
+  },
+  text: {
+    notHeld: 'Hold this field to build on its pads',
+    taken: 'This pad is taken',
+    keepOut: 'Only the pads accept buildings at a field',
+    type: 'Pads take turrets, walls, pylons and relays',
+    limit: (n) => `A field takes ${n} of those`,
+    collapsed: (name) => `${name}: your outpost collapsed.`,
+  },
+};
+
+// Field-type bonuses while held (DESIGN §8.4) and holding several fields (§8.5). Each field's bonus is multiplied by the
+// diminishing-returns weight of its place in the team's list of held fields (the field held longest first): 100%, 100%, 80%, 60%, 50%.
+export const BONUSES = {
+  returns: [1, 1, 0.8, 0.6, 0.5],
+  flux: { perSecond: 1.2 },                 // team flux per second
+  forward: { respawn: -2 },                 // seconds off the team's respawn delay (the match keeps at least 1 s)
+  salvage: { lootChance: 0.15, cache: { items: 2, tierWeights: [0, 60, 40, 0, 0], ttl: 240 } }, // x(1 + this) kill-drop chance; a Tier 2-3 cache at capture
+  hive: { alienXp: 0.4 },                   // alien XP x(1 + this); DESIGN's "nests within 60 m regrow slower" waits for nests on fields (they keep 65 m away)
+  uplink: { reveal: 50, powerCooldown: -0.15 }, // enemies within `reveal` m of any held field are seen by the team; power cooldowns x(1 + this)
+  tick: 0.25,                               // s between recomputations
+};
+
+// Bulwark (DESIGN §8.5): strongholds take less damage, and holding fields wears it down. `stages` multiply the reduction by how much of the map
+// the enemy holds: a majority (3 of 5, 2 of 3) halves it, every field strips it. Stronghold hp is rebalanced by hpMul so a default
+// match keeps its length. Fields off: no Bulwark and the old hp.
+export const BULWARK = {
+  reduction: 0.3,
+  stages: { majority: 0.5, all: 0 },
+  hpMul: 0.75,                              // stronghold max hp x this when fields are on (5500 -> 4125): a Bulwark stronghold lasts 1.07x as long as before, a stripped one 0.75x. Sim seeds 7 / 11: 21.4 / 24.4 min
+};
+
+// Dominance, bounties and caches (DESIGN §8.5, §8.6).
+export const DOMINANCE = {
+  every: 10,                                // each held field adds 1 dominance this often (seconds per point)
+  cacheEvery: 30,                           // a supply cache per this much dominance, on one of the team's held fields
+  cache: { items: 2, tierWeights: [40, 40, 20, 0, 0], ttl: 240, offset: 6, note: (name) => `A supply cache dropped at ${name}.` },
+  bounty: { creditsMul: 0.5, alienXp: 200 }, // a flip of a field held by the team ahead in dominance: +50% capture credits, +200 alien XP
+};

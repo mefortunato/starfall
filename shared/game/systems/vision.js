@@ -88,8 +88,8 @@ export default function vision(match) {
     }
     for (const b of beacons.values()) if (b.team === team && b.alive) out.push({ o: b.pos, r: S.reveal });
     for (const e of match.entities.values()) if (e.pet && e.alive && e.team === team) out.push({ o: e.pos, r: R.pet });
-    f.src = out;
-    return out;
+    f.src = match.reduce('visionSources', out, team); // P3.4: systems add places (the Uplink fields)
+    return f.src;
   }
   const sources = (team) => liveSources(team).map(({ o, r }) => ({ x: o.x, z: o.z, r }));
 

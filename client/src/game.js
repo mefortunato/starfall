@@ -161,7 +161,7 @@ export class Game {
   placementContext() {
     return {
       structures: [...this.structures.values()].map((s) => s.data), wells: this.map.wells, terrain: this.terrain,
-      radius: this.map.radius, flux: this.flux, tech: this.tech,
+      radius: this.map.radius, flux: this.flux, tech: this.tech, pads: this.fieldPads ?? null, // P3.3: Control Field pads (client/src/systems/fields.js)
     };
   }
 
