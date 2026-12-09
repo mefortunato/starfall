@@ -72,10 +72,22 @@ export const RECIPES = {
   'stinger.defeat': { vol: 0.3, cool: 3000, prio: 3, vary: 0, layers: [o('triangle', 392, 0.35, 1, { f2: 370 }), o('triangle', 311, 0.35, 1, { f2: 293, delay: 0.3 }), o('triangle', 233, 1.1, 1, { f2: 196, delay: 0.6 }), o('sine', 117, 1.1, 0.6, { f2: 98, delay: 0.6 })] },
   'cue.command': { vol: 0.16, cool: 80, prio: 3, vary: 0, layers: [o('square', 440, 0.07, 0.6), o('square', 660, 0.1, 0.6, { delay: 0.08 })] },
   'cue.ping': { vol: 0.16, cool: 120, prio: 3, vary: 0, layers: [o('sine', 1320, 0.35, 1, { f2: 1200 }), o('sine', 1980, 0.25, 0.3, { f2: 1800 })] },
+  // Control Fields (P3.5, systems/fields.js): a soft double chime before a window opens, a rising triad when it opens, a tick as a capture starts,
+  // a bright fanfare when your team takes a field, a falling pair when it is lost, a rough buzz when the zone is contested.
+  'cue.field.warn': { vol: 0.14, cool: 1500, prio: 2, vary: 0, layers: [o('sine', 660, 0.25, 1), o('sine', 660, 0.3, 0.8, { delay: 0.22 })] },
+  'cue.field.open': { vol: 0.2, cool: 800, prio: 3, vary: 0, layers: [o('triangle', 392, 0.14, 1), o('triangle', 523, 0.14, 1, { delay: 0.12 }), o('triangle', 784, 0.4, 1, { delay: 0.24 })] },
+  'cue.field.tick': { vol: 0.12, cool: 400, prio: 2, vary: 0.03, layers: [o('square', 1500, 0.04, 0.7), n('bandpass', 3200, 2, 0.05, 0.4)] },
+  'cue.field.captured': { vol: 0.24, cool: 600, prio: 3, vary: 0, layers: [o('triangle', 523, 0.14, 1), o('triangle', 659, 0.14, 1, { delay: 0.12 }), o('triangle', 784, 0.14, 1, { delay: 0.24 }), o('triangle', 1047, 0.6, 1, { delay: 0.36 }), o('sine', 523, 0.6, 0.5, { delay: 0.36 })] },
+  'cue.field.lost': { vol: 0.22, cool: 600, prio: 3, vary: 0, layers: [o('triangle', 523, 0.2, 1, { f2: 494 }), o('triangle', 392, 0.5, 1, { f2: 330, delay: 0.2 }), o('sine', 196, 0.5, 0.6, { f2: 165, delay: 0.2 })] },
+  'cue.field.contested': { vol: 0.16, cool: 900, prio: 3, vary: 0, layers: [o('sawtooth', 300, 0.12, 0.8), o('sawtooth', 300, 0.12, 0.8, { delay: 0.18 }), n('bandpass', 900, 1.5, 0.1, 0.3, { delay: 0.18 })] },
 };
 
-/** Command cue names (sfx.playCue(name)) to recipes. The command UI package calls these by name. */
-export const CUES = { command: 'cue.command', ping: 'cue.ping' };
+/** Cue names (sfx.playCue(name)) to recipes: the command UI (command, ping) and the Control Fields system (field.*) call these by name. */
+export const CUES = {
+  command: 'cue.command', ping: 'cue.ping',
+  'field.warn': 'cue.field.warn', 'field.open': 'cue.field.open', 'field.tick': 'cue.field.tick',
+  'field.captured': 'cue.field.captured', 'field.lost': 'cue.field.lost', 'field.contested': 'cue.field.contested',
+};
 
 /** Weapon id to the recipe of its fire (or swing) sound; null = silent (the mender has its own beam sound). */
 export const WEAPON_SOUND = {

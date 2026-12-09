@@ -332,7 +332,7 @@ export class Game {
       case 'chat': this.hud.chat(msg, msg.m, null, msg.team !== null); break;
       case 'sys': this.hud.chat(null, msg.m, 'sys'); break;
       case 'note': this.hud.toast(msg.m, 'info', 3000); break;
-      case 'alert': this.hud.toast(msg.m, 'alert', 4000); sfx.alarm(); break;
+      case 'alert': if (msg.b) break; this.hud.toast(msg.m, 'alert', 4000); sfx.alarm(); break; // b: 1: the sender's client system shows it (field banners)
       case 'err': this.hud.toast(msg.m, 'err', 3000); sfx.deny(); break;
       case 'end': this.onEnd(msg); break;
       case 'pong': this.ping = Math.round(performance.now() - msg.c); break;

@@ -9,7 +9,8 @@
 .fld-list h3 { margin: 0 0 3px; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: #cfe8ff; display: flex; justify-content: space-between; }
 .fld-list h3 b { font-weight: bold; }
 .fld-row { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; }
-.fld-row i { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background: var(--c, #cfd8dc); box-shadow: 0 0 4px var(--c, #cfd8dc); }
+.fld-ico { display: inline-block; vertical-align: -2px; margin-right: 5px; color: var(--c, #cfd8dc); filter: drop-shadow(0 0 3px var(--c, #cfd8dc)); line-height: 0; }
+.fld-ico svg { display: inline-block; }
 .fld-row.open { font-weight: bold; color: #fff4d6; }
 .fld-row.open em { color: #ffd45a; }
 .fld-row.soon em { color: #9fe8ff; }
@@ -29,7 +30,47 @@
 .fld-cap .bar i { position: absolute; inset: 0; transform-origin: left center; transform: scaleX(0); background: var(--c, #ffd45a); }
 .fld-cap.contested { border-color: #ff6a4a; }
 .fld-cap.contested .bar i { background: repeating-linear-gradient(45deg, #ff6a4a, #ff6a4a 6px, #7a2a1a 6px, #7a2a1a 12px); }
-@media (max-width: 760px) {
+/* The commander's Modules panel stands top left (inventory.css: left 16, top 60, 230 wide, as tall as the pack), so the list moves to the right edge, under the perk bar. */
+.fld-list.cmdr { left: auto; right: 14px; top: 96px; }
+/* Announcements: a short stack at the top centre, clear of the target frame and window list (left), the perk/kill feed (right), the chat, hotbar and minimap (bottom).
+   The plain toasts (hud.toast, same centre column) move down below the stack while it shows (the class and --fld-hh are set by the system). */
+#hud.fld-has #toasts { top: calc(84px + var(--fld-hh, 0px)); }
+.fld-banners { position: absolute; top: 76px; left: 50%; transform: translateX(-50%); width: min(340px, 36vw); display: flex; flex-direction: column; gap: 5px; pointer-events: none; z-index: 6; }
+.fld-banner {
+  --c: #ffd45a; --t: #ffd45a;
+  display: flex; align-items: center; gap: 9px; padding: 5px 12px 5px 8px; min-height: 34px;
+  background: linear-gradient(90deg, rgba(10, 14, 24, 0.86), rgba(10, 14, 24, 0.68)); border: 1px solid rgba(255, 255, 255, 0.16);
+  border-left: 4px solid var(--c); border-radius: 6px; color: #f2f6ff; text-shadow: none;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45), inset 0 0 18px -8px var(--c);
+  animation: fld-in 0.28s ease-out both, fld-out 0.6s ease-in both;
+}
+.fld-banner .ic { flex: none; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; color: var(--t); filter: drop-shadow(0 0 4px var(--t)); }
+.fld-banner .ic i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 6px var(--c); }
+.fld-banner .tx { display: flex; flex-direction: column; min-width: 0; line-height: 15px; }
+.fld-banner b { font: bold 13px/16px system-ui, sans-serif; color: var(--c); letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fld-banner small { font: 11px/14px system-ui, sans-serif; opacity: 0.85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fld-banner.k-contested { animation: fld-in 0.28s ease-out both, fld-out 0.6s ease-in both, fld-warn 0.7s ease-in-out 0.3s 3; }
+@keyframes fld-in { from { opacity: 0; transform: translateY(-10px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes fld-out { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes fld-warn { 50% { box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45), inset 0 0 22px 0 var(--c); } }
+@media (prefers-reduced-motion: reduce) { .fld-banner { animation: fld-out 0.6s ease-in both; } }
+@media (max-width: 1100px) and (min-width: 761px) { .fld-banners { width: min(300px, 30vw); } }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
   .fld-list { top: calc(var(--sat, 0px) + 124px); left: calc(var(--sal, 0px) + 6px); width: min(190px, 46vw); font-size: 10px; line-height: 13px; padding: 3px 6px; }
   .fld-cap { bottom: 36%; font-size: 11px; }
+  .fld-sec { display: none; }   /* the bonus lines would run into the chat and hotbar on a short screen; they are on the tooltips of the held fields' list */
+  .fld-list.cmdr { top: calc(var(--sat) + 124px); right: calc(var(--sar) + 6px); left: auto; }
+  #hud.fld-has #toasts { top: calc(var(--sat) + 48px + var(--fld-hh, 0px)); }
+  #hud:has(#respawn:not([hidden])) .fld-list { display: none; }
+  .fld-banners { top: calc(var(--sat) + 40px); width: min(290px, calc(100vw - 440px)); min-width: 200px; gap: 3px; }
+  .fld-banner { min-height: 26px; padding: 3px 8px 3px 6px; gap: 6px; }
+  .fld-banner .ic { width: 18px; height: 18px; }
+  .fld-banner .ic svg { width: 17px; height: 17px; }
+  .fld-banner b { font-size: 11px; line-height: 13px; }
+  .fld-banner small { font-size: 9px; line-height: 11px; }
+}
+/* A narrow portrait phone has no free strip at the top: the stack sits mid-screen, above the capture bar and below the window list. */
+@media (max-width: 560px) and (orientation: portrait) {
+  .fld-banners { top: 46vh; width: min(290px, calc(100vw - 12px)); }
+  #hud.fld-has #toasts { top: 20vh; }
 }

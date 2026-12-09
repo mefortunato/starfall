@@ -80,7 +80,7 @@ export default function fields(match) {
     for (const p of match.players.values()) if (soldierIn(p, e.f)) c[p.team]++;
     return c;
   };
-  const say = (m) => match.broadcast({ t: 'alert', m });
+  const say = (m) => match.broadcast({ t: 'alert', m, b: 1 }); // b: 1 = the client shows a banner for this (client/src/systems/fields.js), no toast
   const secs = (v) => `${Math.round(v)} s`;
 
   // ---------------------------------------------------------------- the schedule
