@@ -16,6 +16,7 @@ import { terrainHit, rayCylinder } from '../../shared/game/ray.js';
 import { CONTROLS, THREAT, FRIENDLY_COLOR, NEUTRAL_COLOR } from './controls-data.js';
 import { TargetSlots, qIntent, classifyClick } from './target-slots.js';
 import { VISION_UI } from './vision-ui-data.js';
+import { HpBars } from './hpbars.js';
 
 // ---------------------------------------------------------------- pure helpers
 
@@ -120,13 +121,14 @@ export class Targeting {
     this.ring.visible = false;
     game.scene.add(this.ring);
 
-    this.plates = [];
+    this.bars = new HpBars(game, this.root, this); // the health bars over characters and the targeted plates (hpbars.js)
     this.info = null;         // { id, dist, los, hostile } of the aim, refreshed ten times a second
     this.fightInfo = null;    // the same for the fighting target
     this.slowT = 0;
   }
 
   dispose() {
+    this.bars.dispose();
     this.root.remove();
     this.g.scene.remove(this.ring);
     this.ring.geometry.dispose();
@@ -183,9 +185,7 @@ export class Targeting {
       if (!r) return null;
       const race = getRace(r.race), me = n === g.myId, b = g.bodies.get(n);
       const hp = me ? g.hp : b?.hp;
-      const seen = Math.max(this.seenMax.get(n) || 0, hp || 0);
-      this.seenMax.set(n, seen);
-      const max = Math.max(race.hp, seen);
+      const max = this.playerMax(n, race, hp);
       const alive = me ? g.soldier.alive : !!b?.alive;
       return {
         id, kind: 'player', name: r.name, sub: `${TEAMS[r.team].short}${r.bot ? ' · bot' : ''}${PROFESSIONS[r.prof] ? ` · ${PROFESSIONS[r.prof].name}` : ''} · ${race.name || race.id}`, team: r.team, me,
@@ -211,6 +211,13 @@ export class Targeting {
       id, kind: a.kind, name: a.name, sub: a.sub ?? (owner ? `Pet of ${owner.name}` : a.kind === 'alien' ? 'Alien' : a.kind), team: a.team, me: false,
       hp: Math.max(0, Math.round(a.hp * max)), max, alive: true, radius: a.radius, height: a.height, hostile,
     };
+  }
+
+  /** A soldier's max hp: the race's, or the most hp seen in snapshots when that is more (their max is not sent). */
+  playerMax(n, race, hp) {
+    const seen = Math.max(this.seenMax.get(n) || 0, hp || 0);
+    this.seenMax.set(n, seen);
+    return Math.max(race.hp, seen);
   }
 
   /** World point (chest) of a target id as [x, y, z], or null when it is not here. */
@@ -357,7 +364,7 @@ export class Targeting {
     this.updateMarks(d, at, fd, fat);
     this.slowT -= dt;
     if (this.slowT <= 0) { this.slowT = 0.1; this.updateFrame(d, at, fd, fat); }
-    this.updatePlates(soldier ? d : null);
+    this.bars.update(soldier, aimId, d, at, fightId, fd, fat);
   }
 
   /** The fighting target's ring: red for a foe (a friend you mend keeps the friendly colour). */
@@ -464,52 +471,5 @@ export class Targeting {
     this.fAtk.classList.remove('on');
     this.fCast.hidden = true;
     this.fFight.hidden = true;
-  }
-
-  updatePlates(selected) {
-    const g = this.g;
-    const want = [];
-    if (g.mode === 'soldier') {
-      const eye = g.soldier.pos;
-      for (const e of this.entities('enemy')) {
-        const dist = Math.hypot(e.x - eye.x, e.z - eye.z);
-        if (dist <= CONTROLS.plateRange || e.id === g.target || e.id === g.engaged) want.push({ e, dist });
-      }
-      for (const id of [g.target, g.engaged]) {
-        if (!id || want.some((w) => w.e.id === id)) continue;
-        const d = this.describe(id), at = this.posOf(id);
-        if (d && at) want.push({ e: { id, x: at[0], y: at[1] - d.height * 0.6, z: at[2], h: d.height, kind: d.kind }, dist: 0 });
-      }
-    }
-    const rank = (id) => (id === g.target ? 2 : id === g.engaged ? 1 : 0);
-    want.sort((a, b) => rank(b.e.id) - rank(a.e.id) || a.dist - b.dist);
-    const shown = want.slice(0, CONTROLS.maxPlates);
-    let used = 0;
-    for (const w of shown) {
-      const p = g.project(w.e.x, w.e.y + w.e.h + 0.45, w.e.z);
-      if (!p) continue;
-      const d = this.describe(w.e.id);
-      if (!d) continue;
-      const pl = this.plate(used++);
-      const sel = w.e.id === this.current;
-      pl.el.hidden = false;
-      pl.el.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y)}px) translate(-50%, -100%)`;
-      pl.el.className = `tg-plate${sel ? ' sel' : ''}${d.hostile ? ' hostile' : ''}`;
-      const label = g.commsUi?.badge(w.e.id) ? `◆ ${d.name}` : d.name; // ◆ = a field commander
-      if (pl.name.textContent !== label) pl.name.textContent = label;
-      const frac = d.hp === null ? 1 : Math.min(1, d.hp / Math.max(1, d.max));
-      pl.fill.style.width = `${frac * 100}%`;
-      pl.fill.style.background = d.hostile && d.kind !== 'structure' ? threatColor(d.max, this.myMax()).color : FRIENDLY_COLOR;
-    }
-    for (let i = used; i < this.plates.length; i++) this.plates[i].el.hidden = true;
-  }
-
-  plate(i) {
-    if (this.plates[i]) return this.plates[i];
-    const el = h('div', 'tg-plate'), name = h('b'), bar = h('div', 'tg-pbar'), fill = h('i');
-    bar.append(fill);
-    el.append(name, bar);
-    this.root.append(el);
-    return (this.plates[i] = { el, name, fill });
   }
 }
