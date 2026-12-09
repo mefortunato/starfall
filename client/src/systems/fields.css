@@ -1,6 +1,7 @@
 /* Control Fields (client/src/systems/fields.js): window list and capture bar. */
+/* top 176px keeps it under the target frame (combat-ui.css: top 56px, up to about 110px tall); phone 124px under its smaller frame */
 .fld-list {
-  position: absolute; top: 74px; left: 14px; width: 232px; padding: 5px 8px 6px;
+  position: absolute; top: 176px; left: 14px; width: 232px; padding: 5px 8px 6px;
   font: 12px/16px system-ui, sans-serif; color: #e8f0ff;
   background: rgba(10, 14, 24, 0.62); border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 6px;
   pointer-events: none; z-index: 5;
@@ -29,6 +30,6 @@
 .fld-cap.contested { border-color: #ff6a4a; }
 .fld-cap.contested .bar i { background: repeating-linear-gradient(45deg, #ff6a4a, #ff6a4a 6px, #7a2a1a 6px, #7a2a1a 12px); }
 @media (max-width: 760px) {
-  .fld-list { top: calc(var(--sat, 0px) + 92px); left: calc(var(--sal, 0px) + 6px); width: min(190px, 46vw); font-size: 10px; line-height: 13px; padding: 3px 6px; }
+  .fld-list { top: calc(var(--sat, 0px) + 124px); left: calc(var(--sal, 0px) + 6px); width: min(190px, 46vw); font-size: 10px; line-height: 13px; padding: 3px 6px; }
   .fld-cap { bottom: 36%; font-size: 11px; }
 }
