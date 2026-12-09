@@ -440,7 +440,7 @@ is chosen at random.
 - *Bots* (`bot-fields.js`, `FIELD_AI` in `bots-roles-data.js`): from announcement, 40% of a team's free bots (25% for a window of a
   field the team already holds; roles weighted, at least 2) walk to the nearest announced or open field they are within 340 m of
   and hold a personal spot in the zone, spread by id. Bots on a hunt, camp party, guard, services trip, command, hurt or in the base
-  defender role are not sent. The AI commander does not plan around windows yet (P3.6).
+  defender role are not sent. The AI commander's planning is P3.6 (as-built note below).
 
 **As built (P3.3, P3.4).** Outposts and the field bonuses work (the numbers are in `fields-data.js` OUTPOSTS, BONUSES, BULWARK, DOMINANCE).
 - *Outposts* (`field-pads.js`, `systems/field-outposts.js`): `canPlace` asks the pad rule through `ctx.pads`. The holder builds a Sentry Turret, Bastion
@@ -464,6 +464,31 @@ is chosen at random.
   team's held fields. A flip of a field held by the team ahead in dominance pays its capturers +60 credits and the capturing team +200 alien XP.
 - *Client* (`client/src/systems/fields.js`): free and built pads, the placement ghost snapping onto pads, and bonus lines under the field list (what your
   held fields give, both Bulwarks, dominance and the next cache).
+
+**As built (P3.6, the AI).** `shared/game/commander-fields.js` (numbers `fields-data.js` FIELD_PLAN and OUTPOSTS.ai); `commander.js` calls it from small
+hooks (its own 2 s timer, one line in `giveOrders`, one in `buildOutpost`, `busy`).
+- *Under the fog:* the AI knows the owners, held-since times, windows and their zone counts (everyone is told those) and, of the enemy near a field, only
+  what its team saw (`intelOf`: soldiers seen in the last 15 s within 45 m, turrets remembered on the pads).
+- *Scores:* a field is worth its type (flux 1, forward 0.85, uplink 0.7, salvage 0.6, hive 0.45), +0.4 for a first field, +0.8 when it gives a majority,
+  +1.2 when it gives every field (the enemy's Bulwark), +0.5 when it breaks the enemy's majority, +0.3 for a bounty, less 0.0015 per m from the base and
+  0.15 per remembered enemy soldier, 0.25 per remembered pad turret. A held field is defended: +0.7 when losing it costs the majority (again when it
+  holds them all); quiet it scores half, threatened +0.15 per enemy seen near or standing in the zone.
+- *Windows:* it plans for every announced or open window and, 100 s ahead, for the predicted next one (oldest last window, then held longest; on a
+  tie the seed decides, so it waits for the announcement before committing). The best one is its op; a window scoring 0.9 or more takes the main
+  wave (and keeps it down to 0.6, at most 45% of the time since the opening window, never in the Hive Surge). The wave moves to a staging point 38 m
+  short of the field when the median free soldier needs that long to arrive 12 s before the opening (4.2 m/s), calls off the hunting and camp parties
+  and starts no new ones, then attacks into the zone once it opens; there the AI marks enemies, strikes a clump of 2+ seen enemy soldiers (or a fresh
+  enemy pad turret) and surges 2+ hurt holders. The chosen window's bot share grows by 20% (80% once a committed window is open), so most of the wave
+  holds spread-out spots (`bot-fields.js`).
+- *Field guard:* a held field with a pad structure that was hit in the last 10 s, or 2+ enemy soldiers seen at it, gets 2-3 free bots (within 420 m)
+  that hold its zone until 20 s pass quietly (90 s at most).
+- *Pads:* at most 6 live pad structures per team, 4 builds per field per hold (rebuilds count), 60 s after a loss, none while the field is under
+  attack (a pad structure hit in the last 12 s, an enemy seen within 45 m in the last 12 s). Sim seeds 3 / 7 / 11 built 4-9 pad structures per team
+  (the 22 seen before is gone).
+- *Bots:* `FIELD_AI.maxDist` 400 (the centre field sits ~330 m from the bases, so bots healed at home were out of reach at 340); a bot that leaves a
+  window hurt or for a services trip answers it again once healed (counted in the sim).
+- *Sim* (`field AI` line): seeds 3 / 7 / 11 end at 22.5 / 21.7 / 28.4 min with 4 / 3 / 1 flips. Waves mostly arrive late: most bots are busy with
+  raid defence, hunts, commands or the base-defender role when a window opens, which this package left as it was.
 
 ## 9. End of match
 

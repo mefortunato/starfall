@@ -17,7 +17,7 @@
 // API (match.fields): list() → field views, get(n), at(x, z, extra) → view | null, owned(team) → number of fields team holds,
 //   windows() → views with a window (announced, open or extended), nextWindow() → { at, kind } | null, zone(n) → { counts, contested },
 //   botGoal(bot) → a goal for Bot.goal or null, stats.
-//   View: { id, n, name, kind, side, type, x, z, radius, owner (-1 | 0 | 1), since, win: null | { state ('announced' | 'open' |
+//   View: { id, n, name, kind, side, type, x, z, radius, owner (-1 | 0 | 1), since, last (when its last window opened, public), win: null | { state ('announced' | 'open' |
 //   'extended'), openAt, closeAt, seq }, prog { team, v }, counts [n0, n1], contested, pads [{ id, x, z, r }], tower }.
 // Wire (messages: contracts in docs/ARCHITECTURE.md): fld { k: 'ann' | 'open' | 'ext' | 'close' | 'flip' | 'next', ... } on each
 //   change; welcome.sys.fields = { f: [field rows], o: [owner per field], w: [window rows], nx: { in, kind } | null }; snapshot
@@ -67,7 +67,7 @@ export default function fields(match) {
   const soldierIn = (p, f) => p.role === 'soldier' && p.alive && !!p.pos && flat(p.pos, f) <= f.radius;
   const view = (e) => ({
     id: e.f.id, n: e.f.n, name: e.f.name, kind: e.f.kind, side: e.f.side, type: e.f.type, x: e.f.x, z: e.f.z, radius: e.f.radius,
-    owner: e.owner, since: e.since, win: e.win ? { ...e.win } : null, prog: { ...e.prog }, counts: [...e.counts], contested: e.contested,
+    owner: e.owner, since: e.since, last: e.lastWindow, win: e.win ? { ...e.win } : null, prog: { ...e.prog }, counts: [...e.counts], contested: e.contested,
     pads: e.f.pads, tower: e.f.tower,
   });
   const winRow = (e) => (e.win ? [
@@ -221,7 +221,7 @@ export default function fields(match) {
     zone: (n) => ({ counts: [...list[n].counts], contested: list[n].contested }),
     /** Hands field n to `team` as a capture would (tests, tools): the flip pays `by` (soldiers of that team) and calls onFieldFlip. */
     capture: (n, team, by = []) => { if (list[n] && list[n].owner !== team) flip(list[n], team, by); },
-    botGoal: (bot) => (enabled && windowsLive ? fieldBotGoal(match, bot, () => list.filter((e) => e.win).map(view)) : null),
+    botGoal: (bot) => (enabled ? fieldBotGoal(match, bot, () => list.filter((e) => e.win).map(view), windowsLive) : null),
     stats,
   };
   match.fields = api;

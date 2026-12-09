@@ -71,6 +71,12 @@ export const OUTPOSTS = {
     perField: 3,
     every: 25,                     // s between two builds on one field (a field under attack does not eat the whole treasury)
     think: 2.4,                    // s between looks
+    // P3.6: cap and rebuild rules, so a field under attack does not eat the treasury (one run saw 22 pad structures built by one team).
+    maxLive: 6,                    // pad structures of the team standing on all its fields at once
+    perHold: 4,                    // builds on one field while the team holds it (rebuilds count; a new hold starts afresh)
+    rebuildDelay: 60,              // s after a pad structure of the team on that field was lost before it builds there again
+    hitAge: 12,                    // s: no build on a field whose pad structures were hit this lately (it is under attack)
+    foeNear: 45, foeAge: 12,       // m, s: nor while an enemy soldier was seen this near the field this lately
   },
   text: {
     notHeld: 'Hold this field to build on its pads',
@@ -109,4 +115,41 @@ export const DOMINANCE = {
   cacheEvery: 30,                           // a supply cache per this much dominance, on one of the team's held fields
   cache: { items: 2, tierWeights: [40, 40, 20, 0, 0], ttl: 240, offset: 6, note: (name) => `A supply cache dropped at ${name}.` },
   bounty: { creditsMul: 0.5, alienXp: 200 }, // a flip of a field held by the team ahead in dominance: +50% capture credits, +200 alien XP
+};
+
+// The AI commander's planning around Control Fields (P3.6, ../commander-fields.js). It works under the fog: what it knows of the enemy near a
+// field is what its team saw (ai-vision.js intelOf) plus what everyone is told (owners, windows, the zone counts of open windows).
+export const FIELD_PLAN = {
+  think: 2,                        // s between looks
+  // What a field is worth to take or keep, by type (the bonus of DESIGN §8.4 as the AI sees it).
+  value: { flux: 1, forward: 0.85, uplink: 0.7, salvage: 0.6, hive: 0.45 },
+  majority: 0.8,                   // taking it gives the team a majority (an extra perk card, the enemy's Bulwark halved)
+  all: 1.2,                        // taking it gives the team every field (strips the enemy's Bulwark)
+  breakMajority: 0.5,              // taking it from the enemy ends the enemy's majority
+  bounty: 0.3,                     // its holder is ahead in dominance (the flip pays a bounty)
+  keep: 0.7,                       // defending it: losing it would cost the team its majority (x2 for all fields)
+  none: 0.4,                       // the team holds no field yet (any first field is worth more)
+  distPer: 0.0015,                 // per m from the own stronghold, subtracted
+  near: 45,                        // m from the field's centre where remembered enemy soldiers and turrets count
+  foeAge: 15,                      // s: an enemy soldier seen this lately counts (the memory keeps them 20 s)
+  foePer: 0.15,                    // attack: per enemy soldier remembered near it, subtracted; defend: per one, added (it is under threat)
+  turretPer: 0.25,                 // attack: per remembered enemy turret on its pads, subtracted
+  defendCalm: 0.5,                 // defend with no enemy seen near or in the zone: the score is this share (a quiet hold needs few)
+  commit: 0.9,                     // the main wave goes to a window that scores at least this (below: only the bot share)...
+  commitHold: 0.3,                 // ...and stays committed while it scores at least commit - this (one enemy seen does not call it off)
+  boost: 0.2,                      // the chosen window's share of the team's bots grows by this (bot-fields.js planFields)...
+  boostMin: 0.3,                   // ...when it scores at least this
+  commitShare: 0.8,                // a committed wave's window, once open: this share of the team's bots hold spots in the zone (spread out)
+  prepare: 100,                    // s before a window opens the AI starts planning for it (it predicts the field before the announcement)
+  pace: 4.2,                       // m/s: the wave's travel estimate
+  lead: 12,                        // s: the wave aims to stand at the staging point this long before the window opens
+  stage: 38,                       // m short of the field (toward the own stronghold) the wave stages before the window opens
+  lateGame: false,                 // plan around fields in the late game (Hive Surge) too (false: no ops, guards or boosts then)
+  maxCommitShare: 0.45,            // the main wave goes to fields at most this share of the match time since the opening window
+  // Orbital strikes and Nano Surges on a contested field (a window the wave is committed to).
+  strike: { minFoes: 2, turret: true, reserve: 120, reach: 12 }, // enemy soldiers seen within the strike radius of one spot, or a seen enemy pad turret; flux kept; m past the zone
+  surge: { minAllies: 2, hurt: 0.6, reserve: 80 },              // own soldiers in the zone below this hp share
+  // A small guard for a held field outside its window (pad structures under attack, or enemy soldiers seen at it).
+  // Sent when a pad structure there was hit within hitAge s, or minFoes enemy soldiers were seen at it; ends after calm s without either.
+  guard: { size: 2, sizeMax: 3, minPads: 1, minFoes: 2, hitAge: 10, calm: 20, max: 90, maxDist: 420 },
 };

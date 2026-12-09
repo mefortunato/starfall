@@ -37,7 +37,8 @@ import { commanderCamps, campBusy, endParty as endCampParty, partyOf as campPart
 import { intelOf } from './ai-vision.js';
 import { AI_VISION } from './ai-vision-data.js';
 import { BOT_WORKERS as BW } from './workers-data.js';
-import { OUTPOSTS as OUT } from './fields-data.js';
+import { OUTPOSTS as OUT, FIELD_PLAN } from './fields-data.js';
+import { fieldThink, fieldOrders, fieldBusy, fieldWaveDue, padBuildBlocked, padBuilt } from './commander-fields.js';
 
 const CAPS = { sentry: 6, cannon: 3, pylon: 3, wall: 16, beacon: 3, armory: 1, nanolab: 1, siege: 1 };
 const OPENING = [
@@ -57,6 +58,9 @@ export class CommanderAI {
     this.workerThink = 5;  // N.6b: hiring workers (workers-data.js BOT_WORKERS)
     this.outpostAt = {};   // field n → when the AI last built on it
     this.outpostThink = 8; // P3.3: building on the pads of held fields (fields-data.js OUTPOSTS.ai)
+    this.fieldPlanAt = 3;  // P3.6: planning around Control Field windows (commander-fields.js); fieldOp / fieldGuard / padLog live there
+    this.fieldOp = null;
+    this.fieldGuard = null;
     this.wallSlot = 0;
     this.target = null;
     this.wave = null; // { phase: 'gather' | 'push', rally, since }
@@ -105,6 +109,11 @@ export class CommanderAI {
     if (this.outpostThink <= 0) {
       this.outpostThink = OUT.ai.think;
       this.buildOutpost();
+    }
+    this.fieldPlanAt -= dt;
+    if (this.fieldPlanAt <= 0) {
+      this.fieldPlanAt = FIELD_PLAN.think;
+      fieldThink(this);
     }
     if (this.lockerThink <= 0) {
       this.lockerThink = BOT_LOCKER.commanderThink;
@@ -191,6 +200,7 @@ export class CommanderAI {
       const free = fo.free(f.n);
       const have = fo.onPads(this.team).filter((o) => o.field.n === f.n).map((o) => o.s.type);
       if (!free.length || have.length >= A.perField || this.m.time - (this.outpostAt[f.n] ?? -1e9) < A.every) continue;
+      if (padBuildBlocked(this, f, have)) continue; // P3.6: live cap, per-hold budget, pause after a loss, not under attack
       // The first type of the order the field still lacks (a lost cannon is rebuilt as a cannon, not as whatever comes next).
       const left = [...have];
       const type = A.order.find((t) => { const i = left.indexOf(t); if (i >= 0) { left.splice(i, 1); return false; } return true; });
@@ -200,7 +210,7 @@ export class CommanderAI {
       if (team.flux < this.m.structureCost(this.team, type) + A.reserve) return;
       const pad = free[0];
       const r = this.m.build(this.team, type, pad.x, pad.z, this.facing);
-      if (typeof r !== 'string') { this.stats.outposts = (this.stats.outposts ?? 0) + 1; this.outpostAt[f.n] = this.m.time; }
+      if (typeof r !== 'string') { this.stats.outposts = (this.stats.outposts ?? 0) + 1; this.outpostAt[f.n] = this.m.time; padBuilt(this, f); }
       return;
     }
   }
@@ -355,8 +365,10 @@ export class CommanderAI {
       this.raid = null;
       this.defence = null;
     }
-    this.updateParty();
-    commanderCamps(this); // N.5b: a camp party when its soldiers are free (bot-camps.js)
+    if (!fieldWaveDue(this)) { // P3.6: no new party while the wave heads for a Control Field window
+      this.updateParty();
+      commanderCamps(this); // N.5b: a camp party when its soldiers are free (bot-camps.js)
+    }
     if (m.rnd() < 0.3) this.trySurge();
     // Build up for a while before the first push.
     if (m.time < 75) {
@@ -364,6 +376,7 @@ export class CommanderAI {
       if (w) this.order({ kind: 'defend', x: w.x, z: w.z });
       return;
     }
+    if (fieldOrders(this, intel)) return; // P3.6: the wave is committed to a Control Field window (commander-fields.js)
     // Attacks go in waves: gather at a rally point short of the target, then push together. The target is a remembered
     // enemy structure (B.3): it stays one until the team sees its spot empty.
     let target = this.target !== null ? intel.structure(this.target) : null;
@@ -431,7 +444,7 @@ export class CommanderAI {
   // ---------------------------------------------------------------- raids and hunting parties (P2.8)
 
   /** Is soldier id away on a hunt or a raid defence? */
-  busy(id) { return !!this.party?.members.has(id) || !!this.defence?.members.has(id) || campBusy(this.m, this.team, id) || this.scoutTrip?.id === id; }
+  busy(id) { return !!this.party?.members.has(id) || !!this.defence?.members.has(id) || campBusy(this.m, this.team, id) || this.scoutTrip?.id === id || fieldBusy(this, id); }
 
   // ---------------------------------------------------------------- scouting (B.3)
 
