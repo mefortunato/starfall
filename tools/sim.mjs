@@ -344,6 +344,18 @@ const fieldsLine = () => {
     + `zone seconds ${pz[0]} / ${pz[1]} (bots ${bz[0]} / ${bz[1]}), contested ${Math.round(s.contestedSeconds)} s | bots sent ${(s.botSent ?? [0, 0]).join(' / ')} | capture credits ${s.credits} (bots ${s.bySeat.bot}, people ${s.bySeat.person} paid)`;
 };
 console.log(fieldsLine());
+const fieldOutpostsLine = () => {
+  const o = m.fieldOutposts?.stats, d = m.dominance?.stats;
+  if (!o || !m.fields?.stats?.fields) return '  field outposts: none';
+  const f1 = (v) => Math.round(v);
+  const types = Object.entries(o.byType).map(([k, v]) => `${k} ${v}`).join(', ') || 'none';
+  return `  field outposts (P3.3): built ${o.built[0]} / ${o.built[1]} (${types}), first at ${o.firstAt === null ? 'never' : `${(o.firstAt / 60).toFixed(1)} min`}, collapsed ${o.collapsed[0]} / ${o.collapsed[1]} (credits ${o.credits}), `
+    + `spawns at field relays ${o.relaySpawns.bot} bots / ${o.relaySpawns.person} people, Forward relays fast-built ${o.forwardRelays}, AI commander builds ${m.teams.map((t) => t.ai?.stats?.outposts ?? 0).join(' / ')}\n`
+    + `  field bonuses (P3.4): flux gained ${f1(d.flux[0])} / ${f1(d.flux[1])}, peak held ${d.peakHeld.join(' / ')}, weighted field-seconds ${f1(d.weighted[0])} / ${f1(d.weighted[1])}, majority seconds ${f1(d.majoritySeconds[0])} / ${f1(d.majoritySeconds[1])}, `
+    + `dominance ${f1(d.dominance[0])} / ${f1(d.dominance[1])}, caches ${d.caches[0]} / ${d.caches[1]} (salvage captures ${d.salvageCaches[0]} / ${d.salvageCaches[1]}), bounties ${d.bounties} (credits ${d.bountyCredits}, xp ${d.bountyXp}), `
+    + `Bulwark blocked ${f1(d.bulwarkBlocked[0])} / ${f1(d.bulwarkBlocked[1])} dmg (halved ${f1(d.halvedSeconds[0])} / ${f1(d.halvedSeconds[1])} s, stripped ${f1(d.strippedSeconds[0])} / ${f1(d.strippedSeconds[1])} s), stronghold max hp ${m.teams.map((t) => Math.round(t.stronghold?.maxHp ?? 0)).join(' / ')}`;
+};
+console.log(fieldOutpostsLine());
 const mins = m.time / 60;
 console.log(`  pace: ${mins.toFixed(1)} min, soldier kills ${outpostFights.total} (${(outpostFights.total / mins).toFixed(1)}/min), kills by team ${m.teams.map((t) => t.kills).join(' / ')}`);
 tickMs.sort((a, b) => a - b);

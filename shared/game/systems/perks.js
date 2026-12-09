@@ -84,7 +84,7 @@ export default function perks(match) {
 
   /** Cards to offer team t for the level-up to `level`. */
   function makeOffer(t, level) {
-    const size = PERKS.offerSize + Math.max(0, Math.round(match.teamModules?.(t)?.extraPerkCard ?? 0));
+    const size = PERKS.offerSize + Math.max(0, Math.round((match.teamModules?.(t)?.extraPerkCard ?? 0) + (match.dominance?.extraCard(t) ?? 0))); // P3.4: a majority of fields
     const picks = [];
     if (PERKS.capstoneLevels.includes(level) && !capstoneOf(t)) {
       const caps = CARDS.filter((c) => c.capstone && available(c) && branchCount(t, c.branch) >= PERKS.capstoneNeeds);
@@ -171,6 +171,7 @@ export default function perks(match) {
     offer: (t) => (teams[t]?.offer ? teams[t].offer.cards.map(wire) : null),
     score,
     value,
+    addXp: (t, v) => addXp(t, v), // P3.4: field bounties
     // Gives a card without an offer (tests, sandbox tools); not on the wire as a request.
     grant: (t, id) => { if (CARD_BY_ID[id] && !owns(t, id)) take(t, id, teams[t].level); },
   };

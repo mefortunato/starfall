@@ -692,6 +692,67 @@ try {
     await page.screenshot({ path: path.join(out, 'fields-tower.png') });
   });
 
+  // P3.3 / P3.4 outposts and bonuses: the commander of the holding team builds on a pad (the ghost snaps onto it; a foreign field and the
+  // rest of the zone refuse), the held-field bonuses and Bulwark show in the field list, the outpost collapses when the field flips.
+  await scenario(browser, 'outposts', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 1, size: 3 });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await fastForward(page, 5);
+    const setup = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, f = m.fields.get(0), pad = f.pads[0], other = m.fields.get(1);
+      m.teams[g.team].flux = 3000;
+      m.fields.capture(0, g.team, []);
+      const ctx = g.placementContext();
+      g.commanderCtl.height = 46; g.commanderCtl.focus(f.x, f.z);
+      return { team: g.team, pad: { x: pad.x, z: pad.z }, field: f.name, type: f.type, zone: { x: f.x, z: f.z }, other: other.pads[0], hasPads: !!ctx.pads };
+    });
+    await page.waitForTimeout(600);
+    const rules = await page.evaluate((s) => {
+      const g = window.starfall.game, pr = g.fieldPads;
+      return {
+        snap: pr.rule(s.team, 'sentry', s.pad.x + 1.5, s.pad.z - 1),
+        zone: pr.rule(s.team, 'sentry', s.zone.x, s.zone.z),
+        foreign: pr.rule(s.team, 'sentry', s.other.x, s.other.z),
+        wrong: pr.rule(s.team, 'extractor', s.pad.x, s.pad.z),
+        away: pr.rule(s.team, 'sentry', 0, 0),
+      };
+    }, setup);
+    console.log('    rules:', JSON.stringify(rules));
+    if (!setup.hasPads || !rules.snap?.ok || Math.abs(rules.snap.x - setup.pad.x) > 0.1 || rules.zone?.ok !== false || rules.foreign?.ok !== false || rules.wrong?.ok !== false || rules.away !== null) throw new Error(`the pad rules are wrong on the client: ${JSON.stringify(rules)}`);
+    await page.screenshot({ path: path.join(out, 'outposts-pads.png') });
+    // Build a sentry and a relay on two pads through the real message.
+    await page.evaluate((s) => {
+      const g = window.starfall.game, f = g.net.match.fields.get(0);
+      g.net.send({ t: 'build', type: 'sentry', x: s.pad.x + 1, z: s.pad.z, rot: 0 });
+      g.net.send({ t: 'build', type: 'beacon', x: f.pads[1].x, z: f.pads[1].z, rot: 0 });
+    }, setup);
+    await fastForward(page, 30);
+    await page.waitForTimeout(900);
+    const built = await page.evaluate((s) => {
+      const g = window.starfall.game, m = g.net.match, f = g.systems.find((x) => x.id === 'fields');
+      const on = [...m.structures.values()].filter((q) => q.team === s.team && m.fieldOutposts.rules.on(q)).map((q) => q.type);
+      return { on, spawn: m.spawnPoints(s.team).length, clientHas: [...g.structures.values()].filter((q) => q.data.team === s.team && g.fieldPads.on(q.data)).length, state: f.state, text: document.querySelector('.fld-list')?.textContent || '' };
+    }, setup);
+    console.log('    built:', JSON.stringify({ ...built, text: built.text.slice(0, 160) }));
+    if (built.on.length !== 2 || built.clientHas !== 2 || built.spawn < 2) throw new Error(`the outpost was not built on the pads: ${JSON.stringify(built)}`);
+    if (!/Bulwark/.test(built.text) || !/Dominance/.test(built.text)) throw new Error(`the field list lacks the Bulwark and dominance lines: ${built.text}`);
+    await page.screenshot({ path: path.join(out, 'outposts-built.png') });
+    // The field flips to the enemy: the outpost collapses on both sides.
+    await page.evaluate((s) => { const m = window.starfall.game.net.match; m.fields.capture(0, 1 - s.team, []); }, setup);
+    await fastForward(page, 1);
+    await page.waitForTimeout(700);
+    const gone = await page.evaluate((s) => {
+      const g = window.starfall.game, m = g.net.match;
+      return { server: [...m.structures.values()].filter((q) => q.team === s.team && m.fieldOutposts.rules.on(q)).length, client: [...g.structures.values()].filter((q) => q.data.team === s.team && g.fieldPads.on(q.data)).length };
+    }, setup);
+    console.log('    after the flip:', JSON.stringify(gone));
+    if (gone.server !== 0 || gone.client !== 0) throw new Error(`the outpost did not collapse: ${JSON.stringify(gone)}`);
+    await page.screenshot({ path: path.join(out, 'outposts-collapsed.png') });
+  });
+
   // B.2 vision: the fog on the minimap, an enemy outside vision is hidden (body, dot) and one inside is shown, and a planted Scout
   // Beacon opens the fog around it (placement ghost, hotbar key, channel, beacon in the world).
   const visionStart = async (page) => {

@@ -390,6 +390,7 @@ test('pylonGuard reduces damage near an own complete pylon', () => {
 
 test('structDmgEnemyTerritory: more structure damage while in enemy territory', () => {
   const { m, p, inv } = setup();
+  m.settings.bulwark = false; // exact stronghold damage: no Bulwark (P3.4)
   inv.give(p, item(inv, 'implant.breacher'), { equip: true });
   const bonus = itemEffects(inv.equipped(p)).structDmgEnemyTerritory;
   const sh = m.teams[1].stronghold;

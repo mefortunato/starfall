@@ -37,6 +37,7 @@ import { commanderCamps, campBusy, endParty as endCampParty, partyOf as campPart
 import { intelOf } from './ai-vision.js';
 import { AI_VISION } from './ai-vision-data.js';
 import { BOT_WORKERS as BW } from './workers-data.js';
+import { OUTPOSTS as OUT } from './fields-data.js';
 
 const CAPS = { sentry: 6, cannon: 3, pylon: 3, wall: 16, beacon: 3, armory: 1, nanolab: 1, siege: 1 };
 const OPENING = [
@@ -54,6 +55,8 @@ export class CommanderAI {
     this.orderThink = 4;
     this.lockerThink = 6;  // Team Locker reservations (bot-locker.js commanderReserve)
     this.workerThink = 5;  // N.6b: hiring workers (workers-data.js BOT_WORKERS)
+    this.outpostAt = {};   // field n → when the AI last built on it
+    this.outpostThink = 8; // P3.3: building on the pads of held fields (fields-data.js OUTPOSTS.ai)
     this.wallSlot = 0;
     this.target = null;
     this.wave = null; // { phase: 'gather' | 'push', rally, since }
@@ -97,6 +100,11 @@ export class CommanderAI {
     if (this.workerThink <= 0) {
       this.workerThink = BW.think;
       this.hireWorkers();
+    }
+    this.outpostThink -= dt;
+    if (this.outpostThink <= 0) {
+      this.outpostThink = OUT.ai.think;
+      this.buildOutpost();
     }
     if (this.lockerThink <= 0) {
       this.lockerThink = BOT_LOCKER.commanderThink;
@@ -168,6 +176,33 @@ export class CommanderAI {
       this.m.build(this.team, type, spot.x, spot.z, spot.rot);
     }
     this.step++; // move on even if this one had nowhere to go
+  }
+
+  /**
+   * P3.3: puts the next structure of OUTPOSTS.ai.order on a free pad of a Control Field the team holds (the field nearest its base first), once the
+   * opening is under way and the flux covers it with a reserve. The pad rules are the match's (canPlace through ctx.pads), so a refusal just waits.
+   */
+  buildOutpost() {
+    const fo = this.m.fieldOutposts, A = OUT.ai;
+    if (!fo?.rules || !this.base || this.step < A.minStep || this.m.over) return;
+    const team = this.m.teams[this.team];
+    const held = this.m.fields.list().filter((f) => f.owner === this.team).sort((a, b) => Math.hypot(a.x - this.base.x, a.z - this.base.z) - Math.hypot(b.x - this.base.x, b.z - this.base.z));
+    for (const f of held) {
+      const free = fo.free(f.n);
+      const have = fo.onPads(this.team).filter((o) => o.field.n === f.n).map((o) => o.s.type);
+      if (!free.length || have.length >= A.perField || this.m.time - (this.outpostAt[f.n] ?? -1e9) < A.every) continue;
+      // The first type of the order the field still lacks (a lost cannon is rebuilt as a cannon, not as whatever comes next).
+      const left = [...have];
+      const type = A.order.find((t) => { const i = left.indexOf(t); if (i >= 0) { left.splice(i, 1); return false; } return true; });
+      if (!type) continue;
+      const def = STRUCTURES[type];
+      if ((def.req || []).some((r) => !team.tech.has(r))) continue;
+      if (team.flux < this.m.structureCost(this.team, type) + A.reserve) return;
+      const pad = free[0];
+      const r = this.m.build(this.team, type, pad.x, pad.z, this.facing);
+      if (typeof r !== 'string') { this.stats.outposts = (this.stats.outposts ?? 0) + 1; this.outpostAt[f.n] = this.m.time; }
+      return;
+    }
   }
 
   freeWells() {

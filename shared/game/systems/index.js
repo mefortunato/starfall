@@ -124,5 +124,7 @@ import vision from './vision.js';
 import aiVision from './ai-vision.js';
 import redeploy from './redeploy.js';
 import fields from './fields.js';
+import fieldOutposts from './field-outposts.js';
+import dominance from './dominance.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, camps, gathering, workers, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields];
+export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, camps, gathering, workers, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance];

@@ -76,7 +76,7 @@ test('raids march at the leading team: more structures, higher perk level', () =
 });
 
 test('Hive Surge at threat 7 sets lateGame and structure damage escalates', () => {
-  const m = mk();
+  const m = mk({ bulwark: false }); // exact stronghold damage: no Bulwark (P3.4)
   m.aliens.spawn = () => null; // raids (from threat 5) would otherwise kill the empty strongholds before the surge
   const sh = m.teams[1].stronghold;
   const dmg = () => { const b = sh.hp; m.damageStructure(sh, 10, null); return b - sh.hp; };

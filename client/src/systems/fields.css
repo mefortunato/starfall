@@ -14,6 +14,9 @@
 .fld-row.soon em { color: #9fe8ff; }
 .fld-row em { font-style: normal; opacity: 0.9; }
 .fld-next { margin-top: 3px; font-size: 11px; opacity: 0.75; }
+.fld-sec { margin-top: 2px; font-size: 11px; line-height: 14px; opacity: 0.88; white-space: nowrap; }
+.fld-sec.good { color: #b8f0c0; }
+.fld-sec.warn { color: #ffcf8a; }
 .fld-cap {
   position: absolute; left: 50%; bottom: 27%; transform: translateX(-50%); width: min(340px, 80vw);
   padding: 6px 12px 8px; text-align: center; font: bold 13px/18px system-ui, sans-serif; color: #fff4d6;

@@ -11,8 +11,8 @@
 //   alone in the zone undoes the attackers' bar; an empty zone loses progress slowly. A field can flip again in the same window.
 //   The holder need not stand in the zone. At the end of a window the bar is lost; a window still contested then stays open while
 //   it stays contested, up to 30 s more.
-// - A flip pays each soldier of the new owner in the zone WINDOWS.captureCredits and calls match.hook('onFieldFlip', view, from, to)
-//   (P3.3 outposts, P3.4 bonuses). A field's owner and a held-since time are all the other systems need: match.fields.owned(team).
+// - A flip pays each soldier of the new owner in the zone WINDOWS.captureCredits and calls match.hook('onFieldFlip', view, from, to, capturers)
+//   (capturers: the soldiers of the new owner in the zone; P3.3 field-outposts.js collapses the pad structures, P3.4 dominance.js pays bounties). A field's owner and a held-since time are all the other systems need: match.fields.owned(team).
 //
 // API (match.fields): list() → field views, get(n), at(x, z, extra) → view | null, owned(team) → number of fields team holds,
 //   windows() → views with a window (announced, open or extended), nextWindow() → { at, kind } | null, zone(n) → { counts, contested },
@@ -156,7 +156,7 @@ export default function fields(match) {
     }
     match.broadcast({ t: 'fld', k: 'flip', f: e.f.n, o: team, from, n: inZone.filter((p) => p.team === team).length });
     say(`${TEAMS[team].short} captured ${e.f.name}!`);
-    match.hook('onFieldFlip', view(e), from, team);
+    match.hook('onFieldFlip', view(e), from, team, inZone.filter((p) => p.team === team));
   }
 
   /** One zone step of an open (or extended) window: dt seconds of presence. */
@@ -219,6 +219,8 @@ export default function fields(match) {
     windows: () => list.filter((e) => e.win).map(view),
     nextWindow: () => (next ? { at: next.at, kind: next.kind, announced: next.announced } : null),
     zone: (n) => ({ counts: [...list[n].counts], contested: list[n].contested }),
+    /** Hands field n to `team` as a capture would (tests, tools): the flip pays `by` (soldiers of that team) and calls onFieldFlip. */
+    capture: (n, team, by = []) => { if (list[n] && list[n].owner !== team) flip(list[n], team, by); },
     botGoal: (bot) => (enabled && windowsLive ? fieldBotGoal(match, bot, () => list.filter((e) => e.win).map(view)) : null),
     stats,
   };
@@ -253,6 +255,7 @@ export default function fields(match) {
       return {
         f: rows, o: list.map((e) => e.owner), w: list.map(winRow).filter(Boolean),
         nx: next ? { in: r1(Math.max(0, next.at - match.time)), kind: next.kind, announced: next.announced } : null,
+        dom: match.dominance?.state(), // P3.4: bonuses, Bulwark, dominance (dom message shape)
       };
     },
 

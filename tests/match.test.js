@@ -72,7 +72,7 @@ test('system hooks: tick, spawn, messages, data, damage, finish', () => {
     onFinish(over) { seen.finish = over.winner; },
   });
   let ended = null;
-  const m = new Match({ seed: 4, soldiers: 1, systems: [...SYSTEMS, probe], onEnd: (o) => { ended = o; } });
+  const m = new Match({ seed: 4, soldiers: 1, systems: [...SYSTEMS, probe], settings: { bulwark: false }, onEnd: (o) => { ended = o; } }); // no Bulwark: exact damage (P3.4)
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'P', team: 0, role: 'soldier' });
