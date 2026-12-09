@@ -36,7 +36,8 @@ import { FOCUS } from './focus-data.js';
 import { commanderCamps, campBusy, endParty as endCampParty, partyOf as campParty } from './bot-camps.js';
 import { intelOf } from './ai-vision.js';
 import { AI_VISION } from './ai-vision-data.js';
-import { BOT_WORKERS as BW } from './workers-data.js';
+import { BOT_WORKERS as BW, WS } from './workers-data.js';
+import { BOT_SITES as BS } from './construction-data.js';
 
 const CAPS = { sentry: 6, cannon: 3, pylon: 3, wall: 16, beacon: 3, armory: 1, nanolab: 1, siege: 1 };
 const OPENING = [
@@ -54,6 +55,9 @@ export class CommanderAI {
     this.orderThink = 4;
     this.lockerThink = 6;  // Team Locker reservations (bot-locker.js commanderReserve)
     this.workerThink = 5;  // N.6b: hiring workers (workers-data.js BOT_WORKERS)
+    this.siteThink = 6;    // N.6c: assigning builders (construction-data.js BOT_SITES)
+    this.sites = new Map(); // N.6c: open sites it has seen (id -> { type, x, z }), to notice one lost before it was finished
+    this.avoid = [];       // N.6c: spots where a site was lost ({ x, z, until }): it does not build there for a while
     this.wallSlot = 0;
     this.target = null;
     this.wave = null; // { phase: 'gather' | 'push', rally, since }
@@ -94,6 +98,11 @@ export class CommanderAI {
     this.orderThink -= dt;
     this.lockerThink -= dt;
     this.workerThink -= dt;
+    this.siteThink -= dt;
+    if (this.siteThink <= 0) {
+      this.siteThink = BS.think;
+      this.assignBuilders();
+    }
     if (this.workerThink <= 0) {
       this.workerThink = BW.think;
       this.hireWorkers();
@@ -127,10 +136,89 @@ export class CommanderAI {
 
   /** Is a hire due: the opening under way, fewer than the target alive (a loss waits), an own seam with stock to work? */
   wantsWorker() {
-    const w = this.m.workers, gs = this.m.gathering;
-    if (!w?.on || !gs?.on || !this.base || this.step < BW.afterStep) return false;
-    if (w.count(this.team) >= BW.target || this.m.time - w.lastLoss(this.team) < BW.rehireDelay) return false;
-    return gs.seams.some((s) => s.side === this.team && s.kind !== 'camp' && s.stock >= BW.minSeamStock);
+    const w = this.m.workers, gs = this.m.gathering, sites = !!this.m.construction?.on;
+    if (!w?.on || !this.base || this.step < BW.afterStep) return false;
+    if (!sites && !gs?.on) return false;
+    if (w.count(this.team) >= (sites ? BW.targetSites : BW.target) || this.m.time - w.lastLoss(this.team) < BW.rehireDelay) return false;
+    return sites || gs.seams.some((s) => s.side === this.team && s.kind !== 'camp' && s.stock >= BW.minSeamStock); // sites: builders are needed even without a seam
+  }
+
+  // ---------------------------------------------------------------- construction sites (N.6c)
+
+  /** How many open sites it lets itself have: it waits on its builders (none alive: nothing new until a hire). */
+  openAllowed() {
+    const n = this.m.workers.count(this.team);
+    return n ? Math.max(BS.openMin, Math.min(BS.openMax, Math.round(n * BS.perWorker))) : 0;
+  }
+
+  /** A site that vanished before it was finished (and was not cancelled by the AI) was destroyed: keep away from that spot for a while. */
+  noteLostSites(open) {
+    const now = this.m.time, ids = new Set(open.map((s) => s.id));
+    for (const [id, rec] of this.sites) {
+      if (ids.has(id)) continue;
+      this.sites.delete(id);
+      if (!this.m.structures.has(id) && !rec.cancelled) this.avoid.push({ x: rec.x, z: rec.z, until: now + BS.avoidFor });
+    }
+    for (const s of open) if (!this.sites.has(s.id)) this.sites.set(s.id, { x: s.x, z: s.z });
+    this.avoid = this.avoid.filter((a) => a.until > now);
+  }
+
+  /** Is (x, z) near a spot where one of its sites was lost lately? */
+  avoided(x, z) {
+    return this.avoid.some((a) => this.m.time < a.until && Math.hypot(a.x - x, a.z - z) < BS.avoidRadius);
+  }
+
+  /**
+   * Sends free workers (no order: gathering or idle) to the open sites, BS.buildersPerSite each, oldest site first, then to badly
+   * damaged finished structures; a worker already ordered to a site counts. Cancels a site nobody can build when it has no worker and
+   * no flux to hire one (the refund pays for the hire).
+   */
+  assignBuilders() {
+    const m = this.m, cs = m.construction, wk = m.workers, team = this.team;
+    if (!cs?.on || !wk?.on || !this.base) return;
+    const sites = cs.openSites(team).sort((a, b) => a.id - b.id);
+    this.noteLostSites(sites);
+    const mine = wk.of(team);
+    if (!mine.length) {
+      const poor = m.teams[team].flux < wk.cost(team) + BW.reserve;
+      const old = sites.find((s) => cs.idleFor(s.id) > BS.cancelAfter);
+      if (old && poor) {
+        const rec = this.sites.get(old.id);
+        if (rec) rec.cancelled = true;
+        if (cs.cancel(team, old.id).refund !== undefined) this.stats.cancels = (this.stats.cancels ?? 0) + 1;
+      }
+      return;
+    }
+    const has = new Map();
+    for (const w of mine) if (w.order?.k === 'build') has.set(w.order.sid, (has.get(w.order.sid) ?? 0) + 1);
+    // A standing gatherer: with enough workers and a poor team, the lowest-numbered worker works a seam on a gather order (so it does
+    // not auto-help); it goes back to auto when the team is rich, short of workers, or a site has stood unstaffed for long.
+    const gatherer = mine.length >= BS.gatherMinWorkers && m.teams[team].flux < BS.gatherBelowFlux && m.gathering?.on
+      && !sites.some((s) => cs.idleFor(s.id) > BS.stallBoost) ? [...mine].sort((a, b) => a.num - b.num).slice(0, BS.keepGather) : [];
+    for (const w of mine) {
+      const g = gatherer.includes(w);
+      if (g && !w.order) {
+        const seam = m.gathering.seams.filter((q) => q.side === team && q.kind === 'safe' && q.stock >= 100)
+          .sort((a, b) => Math.hypot(a.x - this.base.x, a.z - this.base.z) - Math.hypot(b.x - this.base.x, b.z - this.base.z))[0];
+        if (seam) wk.order(team, [w.num], { k: 'gather', seam: seam.id });
+      } else if (!g && w.order?.k === 'gather') wk.order(team, [w.num], { k: 'auto' });
+    }
+    const free = mine.filter((w) => !w.order && w.state !== WS.FLEE);
+    const send = (s, want) => {
+      let n = has.get(s.id) ?? 0;
+      while (n < want && free.length) {
+        let bi = 0, bd = Infinity;
+        free.forEach((w, i) => { const d = Math.hypot(w.pos.x - s.x, w.pos.z - s.z) + w.ore * 0.5; if (d < bd) { bd = d; bi = i; } });
+        const [w] = free.splice(bi, 1);
+        if (wk.order(team, [w.num], { k: 'build', sid: s.id }).n) { n++; this.stats.assigned = (this.stats.assigned ?? 0) + 1; }
+      }
+      has.set(s.id, n);
+    };
+    for (const s of sites) send(s, BS.buildersPerSite);
+    for (const s of this.own()) {
+      if (!free.length) break;
+      if (s.progress >= 1 && s.hp > 0 && s.hp < s.maxHp * BS.repairBelow) send(s, BS.repairWorkers);
+    }
   }
 
   // ---------------------------------------------------------------- building
@@ -161,6 +249,10 @@ export class CommanderAI {
     const banked = team.flux >= COMMANDER_BANK.flux ? COMMANDER_BANK.extraCaps[type] ?? 0 : 0; // spend a late hoard
     if (this.own(type).length >= (CAPS[type] ?? 99) + banked) { this.step++; return; }
     if ((def.req || []).some((r) => !team.tech.has(r)) && (def.req || []).every((r) => this.own(r).length)) return; // wait for tech
+    // Sites on: it waits on its builders (open sites within what its workers can staff), and on a site that has stood stalled for long.
+    const cs = this.m.construction;
+    if (cs?.on) this.noteLostSites(cs.openSites(this.team));
+    if (cs?.on && (cs.openSites(this.team).length >= this.openAllowed() || cs.openSites(this.team).some((s) => cs.idleFor(s.id) > BS.stallBoost))) return;
     // A due hire comes first: the build order waits until the flux covers the hire as well (the saving is a few seconds of income).
     if (team.flux < this.m.structureCost(this.team, type) + (this.wantsWorker() ? this.m.workers.cost(this.team) + BW.reserve : 0)) return;
     const spot = this.place(type);
@@ -179,7 +271,7 @@ export class CommanderAI {
         const dOwn = Math.hypot(w.x - b.x, w.z - b.z), dEnemy = e ? Math.hypot(w.x - e.x, w.z - e.z) : 999;
         return { w, score: dOwn - dEnemy * 0.45 };
       })
-      .filter((c) => c.score < 120 && canPlace({ ...this.m.placementContext(this.team), flux: 1e9 }, this.team, 'extractor', c.w.x, c.w.z, 0).ok)
+      .filter((c) => c.score < 120 && !this.avoided(c.w.x, c.w.z) && canPlace({ ...this.m.placementContext(this.team), flux: 1e9 }, this.team, 'extractor', c.w.x, c.w.z, 0).ok)
       .sort((a, b) => a.score - b.score)
       .map((c) => c.w);
   }
@@ -190,7 +282,7 @@ export class CommanderAI {
     const ctx = m.placementContext(this.team);
     const tryAt = (x, z, rot = 0) => {
       const r = canPlace(ctx, this.team, type, x, z, rot);
-      return r.ok ? { x: r.x, z: r.z, rot: r.rot } : null;
+      return r.ok && !this.avoided(r.x, r.z) ? { x: r.x, z: r.z, rot: r.rot } : null; // N.6c: not where a site was just lost
     };
     const polar = (angle, dist) => [b.x + Math.sin(f + angle) * dist, b.z + Math.cos(f + angle) * dist];
 

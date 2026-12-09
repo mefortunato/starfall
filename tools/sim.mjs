@@ -28,6 +28,7 @@ const flag = (name) => args.includes(`--${name}`);
 const seed = opt('seed', 7), minutes = opt('minutes', 35), soldiers = opt('soldiers', 5), skill = opt('skill', 0.5);
 const quiet = flag('quiet'), profile = flag('profile');
 const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox'), workers: !flag('no-workers') };
+if (args.includes('--construction')) settings.construction = args[args.indexOf('--construction') + 1] === 'auto' ? 'auto' : 'sites'; // N.6c: --construction auto = structures build themselves
 if (args.includes('--fields')) settings.fields = opt('fields', 1) === 0 ? false : opt('fields', 1) === 3 || opt('fields', 1) === 5 ? opt('fields', 1) : true; // P3.1: --fields 0 = no Control Fields, 3 or 5 = that many
 
 // Alien instrumentation: a probe system that watches alien kills (nests cleared, raiders, the Tyrant).
@@ -309,6 +310,16 @@ const workersLine = () => {
 console.log(staminaLine());
 console.log(gatherLine());
 console.log(workersLine());
+const constructionLine = () => {
+  const s = m.construction?.stats;
+  if (!s) return '  construction: none';
+  if (!s.on) return '  construction sites (N.6c): off (structures build themselves)';
+  const ai = m.teams.map((t) => t.ai?.stats ?? {});
+  const bots = [...m.players.values()].reduce((a, p) => a + (p.bot?.roleStats.builds ?? 0), 0);
+  return `  construction sites (N.6c): ${s.placed} placed (${s.opening} pre-built opening), ${s.finished} finished (${s.finishedByWorkers} by workers, ${s.finishedBySoldiers} by soldiers, ${s.finishedOther} other), ${s.cancelled} cancelled (${s.refunded} flux back) | `
+    + `builder time ${s.workerSeconds.toFixed(0)} s workers / ${s.soldierSeconds.toFixed(0)} s soldiers (${bots} bot build casts), stalled ${s.stallSeconds.toFixed(0)} site-s, repaired ${s.repaired.toFixed(0)} hp | AI assigned ${ai[0].assigned ?? 0} / ${ai[1].assigned ?? 0}, open now ${m.construction.sites().length}`;
+};
+console.log(constructionLine());
 console.log(recallLine());
 const redeployLine = () => {
   const s = m.redeploy?.stats;
@@ -372,6 +383,7 @@ if (flag('expect-end') && !(m.combat.stats.engages > 0 && m.combat.stats.chains 
 if (flag('expect-end') && m.recall && m.recall.stats.bot.completed === 0) { console.error('no bot ever recalled (N.9 Recall Beacon not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.gathering?.on && m.gathering.stats.bot.delivered === 0) { console.error('no bot ever delivered ore (N.6a gathering not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.workers?.on && m.workers.stats.deliveries === 0) { console.error('no worker ever delivered ore (N.6b workers not exercised)'); process.exit(1); }
+if (flag('expect-end') && m.construction?.on && m.construction.stats.finishedByWorkers === 0) { console.error('no site was ever finished by a worker (N.6c construction sites not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.redeploy && m.redeploy.stats.bot.completed === 0) { console.error('no bot ever redeployed (R.1 not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.vision?.on && m.vision.stats.bot.planted === 0) { console.error('no bot ever planted a Scout Beacon (B.1 vision not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.fields?.stats.fields && m.fields.stats.flips[0] + m.fields.stats.flips[1] === 0) { console.error('no Control Field ever changed hands (P3.2 not exercised)'); process.exit(1); }

@@ -401,9 +401,10 @@ export class Hud {
       const d = sel.data, def = STRUCTURES[d.type];
       const name = el('b', null, structureName(d.type, d.team));
       name.style.color = TEAMS[d.team].color;
-      selBox.append(name, el('div', null, d.progress < 1 ? `Building ${Math.round(d.progress * 100)}%` : `Health ${Math.max(0, Math.ceil(d.hp))} / ${def.hp}`));
+      selBox.append(name, el('div', null, d.progress < 1 ? (g.constructionUi?.status(d) ?? `Building ${Math.round(d.progress * 100)}%`) : `Health ${Math.max(0, Math.ceil(d.hp))} / ${def.hp}`));
+      if (d.team === g.team) selBox.append(...(g.constructionUi?.buttons(d, el) ?? [])); // N.6c: send workers to a site, repair
       if (d.team === g.team && d.type !== 'stronghold') {
-        const del = el('button', 'small', 'Demolish (Del)');
+        const del = el('button', 'small', g.constructionUi?.cancelLabel(d) ?? 'Demolish (Del)');
         del.onclick = () => cmd.demolish();
         selBox.append(del);
       }

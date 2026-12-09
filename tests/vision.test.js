@@ -18,7 +18,8 @@ const has = (snap, id) => snap.ps.some((r) => r[0] === id);
 
 /** Two people, one per team, spawned (no bots); A and B are far from each other and from both strongholds. */
 function duel(settings = {}) {
-  const m = new Match({ seed: 5, soldiers: 0, settings });
+  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
+  const m = new Match({ seed: 5, soldiers: 0, settings: { construction: 'auto', ...settings } });
   const got = [[], []], c = [];
   for (const team of [0, 1]) {
     c[team] = m.addClient((msg) => got[team].push(msg));
@@ -181,7 +182,8 @@ test('aliens: added when first seen, out of snapshots unseen; camp and nest news
 });
 
 test('the commander sees only what the team sees (no sources of its own)', () => {
-  const m = new Match({ seed: 5, soldiers: 0 });
+  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
+  const m = new Match({ settings: { construction: 'auto' }, seed: 5, soldiers: 0 });
   const gotC = [], gotE = [];
   const cc = m.addClient((msg) => gotC.push(msg));
   m.message(cc, { t: 'join', name: 'Boss', team: 0, role: 'commander' });
@@ -391,7 +393,8 @@ test('leaving takes the leaver\'s beacons and state with it', () => {
 });
 
 test('bots: buy with spare credits, plant one on the approach (B.3 plays it: ai-vision), and see through the fog', () => {
-  const m = new Match({ seed: 7, soldiers: 1 });
+  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
+  const m = new Match({ settings: { construction: 'auto' }, seed: 7, soldiers: 1 });
   run(m, MATCH.firstSpawnTime + 1);
   const bot = [...m.players.values()].find((q) => q.bot && q.team === 0 && q.alive);
   assert.ok(bot);

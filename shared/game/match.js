@@ -773,7 +773,9 @@ export class Match {
     if (!res.ok) return res.reason;
     this.teams[team].flux -= cost;
     this.teams[team].built++;
-    return this.addStructure(team, type, res.x, res.z, res.rot, 0, res.well);
+    const placed = this.addStructure(team, type, res.x, res.z, res.rot, 0, res.well);
+    this.hook('onPlaced', placed, cost); // a commander or the AI placed a structure (N.6c: the construction system turns it into a site)
+    return placed;
   }
 
   onBuild(p, msg) {
@@ -867,6 +869,7 @@ export class Match {
     for (const s of this.structures.values()) {
       const def = STRUCTURES[s.type];
       if (s.progress < 1) {
+        if (s.site) continue; // a construction site (N.6c, systems/construction.js) advances only while builders work on it
         const add = dt / s.buildTime;
         s.progress = Math.min(1, s.progress + add);
         s.hp = Math.min(s.maxHp, s.hp + s.maxHp * 0.9 * add);

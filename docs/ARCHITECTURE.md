@@ -41,6 +41,8 @@ shared/                 Runs on both server and client
     fields-map.js       Control Fields on the map (P3.1): generateFields(map) (3 or 5 mirrored sites with tower, 20 m zone, 3 pads, type), fieldFlats, fieldAt; numbers in fields-data.js (FIELDS, WINDOWS); the camps keep clear of them
     bot-fields.js       Bots answer capture windows (P3.2): planFields (who goes where), holdSpot (spread over the zone), fieldBotGoal (Bot.goal hook); numbers in bots-roles-data.js FIELD_AI
     workers-data.js     Hired workers (N.6b, DESIGN 17.7): the Hauler (cost, hp, speed, carry), the cap, hire cooldown, flee reflex, auto-gather rules, Vey contact, the AI commander's hiring (BOT_WORKERS) and the texts; the state and order lists (system systems/workers.js)
+    construction-data.js, construction.js  Construction sites (N.6c, DESIGN 17.7): the match option, builder rates and diminishing returns, repair, refund, the opening base, the Build action record, the AI commander's planner numbers (BOT_SITES) and bots' (BOT_BUILD), texts; the pure rules (builderRate, edgeDist, standPoint); system systems/construction.js
+    bot-build.js        Bots help build a stalled own site (N.6c): volunteer roll, job to the site, the Build action; weights in construction-data.js BOT_BUILD
     commander.js        CommanderAI: build order, placement, waves, powers
 server/index.js         entry: env, signals; server/app.js is the server (HTTP, /healthz, POST /feedback, WebSocket, limits); one Match, restarted after each ends
 client/
@@ -121,10 +123,10 @@ localStorage `starfall.profession` (a JSON string, read by `main.js` and sent as
 The client half is a factory `(game) => hooks` in `client/src/systems/index.js`: `onWelcome`, `onSnap`, `messages`,
 `frame`, `dispose`. It builds its own DOM under `#hud` and imports its own CSS.
 
-**System-to-system hooks** (called with `match.hook`, defined by systems): `onAlienKilled(alien, killer, team)` (aliens, P2.1). `onWorkerKilled(worker, killer, team)` (workers, N.6b: a hired worker was killed; killer is an enemy soldier or null). `onFieldFlip(field, from, to)` (fields, P3.2): a Control Field changed hands. Reduce hook `alienXp(xp, alien, team)` (N.5c): the team alien XP of a kill before catch-up and perks; camps return 0, `systems/nest-rewards.js` multiplies by `NESTS.axpMul[kind]`.
+**System-to-system hooks** (called with `match.hook`, defined by systems): `onAlienKilled(alien, killer, team)` (aliens, P2.1). `onWorkerKilled(worker, killer, team)` (workers, N.6b: a hired worker was killed; killer is an enemy soldier or null). `onSiteFinished(s, work)` (construction, N.6c: a site was finished; work = { worker, soldier } shares of the builders). `onFieldFlip(field, from, to)` (fields, P3.2): a Control Field changed hands. Reduce hook `alienXp(xp, alien, team)` (N.5c): the team alien XP of a kill before catch-up and perks; camps return 0, `systems/nest-rewards.js` multiplies by `NESTS.axpMul[kind]`.
 
 **Hooks that exist today:** `tick`, `onJoin`, `onSpawn`, `onKill`, `onStructureDestroyed`, `onFinish`,
-`modifyPlayerDamage`, `modifyStructureDamage`, `modifyEntityDamage` (every hit on an alien, pet or other entity, N.5), `structureCost`, `buildTime`, `structureMaxHp`, `demolishRefund`,
+`modifyPlayerDamage`, `modifyStructureDamage`, `modifyEntityDamage` (every hit on an alien, pet or other entity, N.5), `structureCost`, `buildTime`, `structureMaxHp`, `demolishRefund`, `onPlaced(s, cost)` (a commander or the AI placed a structure through `match.build`, N.6c: the construction system makes it a site), 
 `teamIncome`, `turretRange`, `powerCost`, `powerCast`, `onPower`, `beforeAttack`, `modifyAttack`, `onAttack`, `turretActive`, `turretTargets`, `onHeal`,
 `projectileImpact`, `onExplode`, `filterMessage` (B.1: every broadcast, welcome and snapshot per receiver; return the message, a trimmed copy or null), `canSprint` (bots; called every tick for each living bot), `moveCheck` (a person's movement report; N.7: the stamina system's speed limit), `rangedSettle` (seconds a ranged weapon waits after its user stops, N.2a), `actionParam` (N.8a: an action's `range`, `cast` or `castBreak` per soldier, `(value, p, actionId, key)`; used by the synergies), `playerStats` (reduce over a stats object from `shared/game/stats.js`;
 `match.statsOf(p)` / `match.refreshStats(p)`), `messages`, `welcome`, `snapshot`.
@@ -149,14 +151,14 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | reload, sel | w | Reload; select weapon |
 | loadout | primary, mender, grenades, spawn, auto? | Gear to buy on next spawn; spawn structure id. `auto: true` (no pick of the player's): each spawn uses the smart default (default-loadout.js); a pick that is locked or too dear falls back to it too |
 | build | type, x, z, rot | Commander: place a structure |
-| demolish | id | Commander: remove own structure |
+| demolish | id | Commander: remove own structure (a construction site is cancelled and 50% of its price comes back, N.6c) |
 | order | kind, x, z, sid | Commander: team order (attack/defend/move/clear) |
 | power | kind, x, z | Commander: use a power |
 | role | role | Take or leave the commander seat |
 | deploy | on (default true) | Dead soldier: deploy as soon as the respawn wait allows (`on: false` cancels). People never auto-deploy; `join` may carry `deploy: true` (tests, tools). |
 | petcmd | mode? ('assist'/'guard'/'follow'), cycle?, attack? (true = my target, or a target id), at? [x, z] | Order your pet (N.1b): set or cycle its mode, send it at a target, or guard a ground point. Errors as `err` |
 | hire | kind? ('hauler') | Commander (N.6b): hire a worker at the stronghold (costs flux; refusals come back as `err`) |
-| wcmd | k ('auto'/'gather'/'goto'/'return'/'hold'/'follow'), ids? (worker numbers; omitted = all), seam? (seam id), x, z, pid? (a soldier of the team) | Commander (N.6b): order workers. Only the team's own workers are touched; errors as `err` |
+| wcmd | k ('auto'/'gather'/'goto'/'return'/'hold'/'follow'/'build'/'repair'), ids? (worker numbers; omitted = all), seam? (seam id), x, z, pid? (a soldier of the team), sid? (an own structure: `build` and `repair` are one order, N.6c) | Commander (N.6b): order workers. Only the team's own workers are touched; errors as `err` |
 | chat | m, team | Chat |
 | ping | c | Latency probe |
 
@@ -180,6 +182,7 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | end | Match over: winner, time, stats |
 | petadd / petdel / petmode / petatk | Pets (N.1b): a pet appeared (`id` 'k<n>', `o` owner id, `k` kind index, `x y z`, `hp`) / left (`why`: killed, owner, replaced, left, over; `by` the killer's id) / your pet's mode changed (`id`, `m` mode index, `g` [x, z] guard point) / a pet attacked (`id`, `v` target id, muzzle `x y z`, hit point `tx ty tz`) |
 | wk | Workers (N.6b), own team only unless noted: `{ k: 'add', id 'h<n>', x, z, hp }` a worker was hired; `{ k: 'del', id, why: 'killed', by, x, z }` it died (also to a team that sees it); `{ k: 'hp', id, hp }` its hp in percent (at most every 0.5 s); `{ k: 'team', n, cap, cost, at }` the team's worker count, cap, hire price and the time the next hire may happen |
+| site | Construction sites (N.6c), own team only: `{ k: 'st', id, n, stall }` a site's builder count and stalled flag (1 = no builder for 3 s: "needs a builder") changed; `{ k: 'done', id }` it was finished. The site's progress and hp ride the normal `st` rows of the snapshot. `welcome.sys.construction = { on, mode, sites: [[id, n, stall]] }` |
 | dash | Melee Lunge (N.2a): `a` attacker id, `f` start `[x, y, z]`, `to` landing `[x, y, z]`; to soldiers near the landing, for the streak |
 | pong | Latency reply |
 | refused | R0.7: the server will not take this connection: `reason` (`off` online disabled, `closed` shutting down, `full`, `busy`, `rate`) and `m` (text to show). Sent just before the socket closes (code 1013, or 1008 for `rate`, 1001 on shutdown); the client shows `m` and stays on the menu |
