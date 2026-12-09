@@ -774,7 +774,7 @@ try {
   await scenario(browser, 'outposts', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'commander', team: 1, size: 3 });
-    await page.goto(`${base}/?solo`);
+    await page.goto(`${base}/?solo&construction=auto`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await page.waitForTimeout(3000);
     await fastForward(page, 5);
@@ -891,7 +891,13 @@ try {
     if (!(a.shadeFog < 0.85 && a.alphaFog > 120 && a.alphaOwn < 10)) throw new Error(`the minimap should be darker outside vision: ${JSON.stringify(a)}`);
     await page.screenshot({ path: path.join(out, 'vision-fog-minimap.png') });
     // An enemy next to me is seen; the same enemy at the dark spot is hidden: not drawn, no dot, no frozen body.
-    await inPage(page, (H) => { const { g, foes, put } = H; const q = foes[0]; q.alive = true; q.hp = q.maxHp; put(q, g.soldier.pos.x + 40, g.soldier.pos.z + 25); });
+    await inPage(page, (H) => { const { g, m, me, foes, put } = H; const q = foes[0]; q.alive = true; q.hp = q.maxHp;
+      // Near me, but on a spot no own worker or structure marker sits on (those squares are drawn over the enemy's dot on the minimap).
+      const own = [...(m.workers?.of?.(me.team) ?? [])].map((w) => w.pos ?? w), cover = [...m.structures.values()].filter((s) => s.team === me.team);
+      const at = [[40, 25], [-40, 25], [40, -25], [-40, -25], [55, 0], [-55, 0], [0, 55], [0, -55]].map(([dx, dz]) => [g.soldier.pos.x + dx, g.soldier.pos.z + dz])
+        .map((p) => ({ p, d: Math.min(1e9, ...own.map((w) => Math.hypot(w.x - p[0], w.z - p[1])), ...cover.map((s) => Math.hypot(s.x - p[0], s.z - p[1]) - 6)) }))
+        .sort((a, b) => b.d - a.d)[0].p;
+      put(q, at[0], at[1]); });
     await page.waitForTimeout(900);
     const near = await inPage(page, (H) => { const { g, foes, redDot } = H, b = g.bodies.get(foes[0].id); return { hidden: b.hidden, visible: b.character.group.visible, dot: redDot(b.pos.x, b.pos.z) }; });
     console.log('    enemy near:', JSON.stringify(near));
