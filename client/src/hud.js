@@ -14,6 +14,10 @@ import { chooseDefaultLoadout } from '../../shared/game/default-loadout.js';
 import { targetMarks, targetPulse, makeView, worldToMap, mapToWorld, yawToArrow, horizontalFov, coneHalf, markScale, pulseRings, rimDirection, nextZoom, toggleOrient, loadPrefs, savePrefs } from './minimap.js';
 import { ZOOMS, ORIENT_LABEL, ORIENT_BUTTON, SIZES, COLORS, PULSE, TARGET } from './minimap-data.js';
 import { loadRememberedLoadout, saveRememberedLoadout } from './keybinds.js';
+import { DeployMap, renderSpecials } from './deploy-ui.js';
+import { weaponSpecials, specialsSummary, specialsText } from './special-info.js';
+import { DEPLOY_TEXT } from './deploy-map-data.js';
+import { SPECIAL_TEXT } from './special-info-data.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -44,6 +48,8 @@ export class Hud {
     this.loadoutChosen = !!remembered;
     this.loadout = remembered || this.defaultLoadout();
     this.spawnAt = null;
+    this.deployMap = new DeployMap(this); // the map on the deploy screen and the spawn marker on the minimap (deploy-ui.js)
+    this.specPin = null;  // the weapon whose special attacks the player pinned open (info button), else the hovered or picked one
     this.respawnKey = '';
     this.cmdKey = '';
     this.minimap.onmousedown = (e) => this.onMinimap(e);
@@ -166,6 +172,7 @@ export class Hud {
     this.drawMinimap(); // every frame: the arrow and a turning map must follow the camera smoothly
     this.drawMinimapTargets();
     this.drawMinimapSelf();
+    this.deployMap.frame(); // the chosen spawn point on the deploy map and the minimap while dead
   }
 
   /** Slower updates (about 8 per second). */
@@ -249,10 +256,18 @@ export class Hud {
     const panel = $('respawn');
     const show = g.mode === 'dead';
     panel.hidden = !show;
-    if (!show) { this.respawnKey = ''; return; }
+    if (!show) { // deployed: the deploy map and its marker go with the sheet
+      this.respawnKey = '';
+      this.deployMap.clear();
+      const body = $('respawn-body');
+      if (body.firstChild) body.replaceChildren();
+      return;
+    }
     if (!this.loadoutChosen) this.loadout = this.defaultLoadout();
     const tech = g.tech;
     const points = g.spawnPoints();
+    const chooseSpawn = (id) => { this.spawnAt = id; this.deployMap.hover = null; this.sendLoadout(); this.respawnKey = ''; sfx.ui(); };
+    this.deployMap.setPoints(points, this.spawnAt, chooseSpawn);
     const key = [...tech].join() + points.map((s) => s.data.id).join() + JSON.stringify(this.loadout) + this.spawnAt + Math.floor(g.credits / 10) + (g.teamInfo[g.team]?.commander ?? 'ai');
     const wait = Math.ceil(g.respawnIn);
     $('respawn-timer').textContent = g.respawnIn > 0 ? `You can deploy in ${wait} s` : 'Ready to deploy';
@@ -281,16 +296,22 @@ export class Hud {
       body.append(el('p', 'cost short', `${WEAPONS[l.primary].name} isn't unlocked yet, so you'll deploy with ${fallback ? WEAPONS[fallback].name : 'the sidearm'}. Pick another weapon, or ask your commander to build what it needs.`));
     }
 
-    body.append(el('h3', null, 'Deploy at'));
+    body.append(el('h3', null, DEPLOY_TEXT.heading));
+    body.append(el('p', 'dm-hint', DEPLOY_TEXT.hint));
+    const dm = this.deployMap, deployAt = el('div', 'deploy-at');
     const sp = el('div', 'spawns');
     for (const s of points) {
-      const b = el('button', `item ${(this.spawnAt ?? points[0].data.id) === s.data.id ? 'on' : ''}`);
-      const d = Math.round(Math.hypot(s.data.x - g.map.bases[1 - g.team].x, s.data.z - g.map.bases[1 - g.team].z));
-      b.append(el('b', null, structureName(s.data.type, g.team)), el('small', null, `${d} m from the enemy`));
-      b.onclick = () => { this.spawnAt = s.data.id; this.sendLoadout(); this.respawnKey = ''; sfx.ui(); };
+      const b = el('button', `item ${dm.chosenId === s.data.id ? 'on' : ''}`);
+      b.dataset.spawn = s.data.id;
+      b.append(el('b', null, dm.nameOf(s.data.id)), el('small', null, DEPLOY_TEXT.option(dm.fromEnemy(s.data))));
+      b.onclick = () => chooseSpawn(s.data.id);
+      // Pointing at or focusing an option shows it on the map before it is picked (touch: the tap that picks it also shows it).
+      b.onmouseenter = b.onfocus = () => dm.setHover(s.data.id);
+      b.onmouseleave = b.onblur = () => dm.setHover(null);
       sp.append(b);
     }
-    body.append(sp);
+    deployAt.append(dm.mount(), sp);
+    body.append(deployAt);
     if (g.teamInfo[g.team]?.commander == null) {
       const cmd = el('button', 'take-command', 'Take command of the team');
       cmd.onclick = () => g.net.send({ t: 'role', role: 'commander' });
@@ -305,6 +326,39 @@ export class Hud {
   loadoutShop(body, l, set) {
     const g = this.g;
     const tech = g.tech;
+    // Special attacks (special-info.js): a short line on each card, the full explanation in a panel under the extras that
+    // follows what you point at (hover or focus), else the weapon you pinned with its info button, else your primary.
+    const me = g.roster.get(g.myId);
+    const detail = el('div', 'spec-detail');
+    let hovered = null;
+    const showSpecials = () => {
+      const id = hovered ?? this.specPin ?? l.primary ?? 'pistol';
+      if (detail.dataset.weapon !== id || detail.dataset.race !== `${me?.race}.${me?.prof}`) { renderSpecials(detail, weaponSpecials(id, me)); detail.dataset.race = `${me?.race}.${me?.prof}`; }
+    };
+    /** The card for weapon `wid` (null = the sidearm): the pick button, its special-attack line and an info button for touch. */
+    const cell = (b, wid) => {
+      const sid = wid || 'pistol', w = el('div', 'cell');
+      b.append(el('small', 'spec', specialsSummary(sid, me)));
+      b.title = specialsText(sid, me);
+      const info = el('button', `info ${this.specPin === sid ? 'on' : ''}`, SPECIAL_TEXT.infoButton);
+      info.type = 'button';
+      info.title = SPECIAL_TEXT.infoTitle(WEAPONS[sid].name);
+      info.setAttribute('aria-label', info.title);
+      info.onclick = (e) => {
+        e.stopPropagation();
+        this.specPin = this.specPin === sid ? null : sid;
+        hovered = null;
+        for (const i of body.querySelectorAll('.cell .info')) i.classList.toggle('on', i === info && this.specPin === sid);
+        showSpecials();
+        detail.scrollIntoView?.({ block: 'nearest' });
+        sfx.ui();
+      };
+      const enter = () => { hovered = sid; showSpecials(); }, leave = () => { hovered = null; showSpecials(); };
+      w.onmouseenter = enter; w.onmouseleave = leave;
+      b.addEventListener('focus', enter); b.addEventListener('blur', leave);
+      w.append(b, info);
+      return w;
+    };
     body.append(el('h3', null, 'Primary weapon'));
     const grid = el('div', 'shop');
     for (const id of [null, ...PRIMARIES]) {
@@ -317,9 +371,10 @@ export class Hud {
       else b.append(el('small', null, w ? weaponBlurb(id) : 'Pulse Pistol'));
       b.onclick = () => {
         if (!unlocked) { this.toast(`${w.name} isn't unlocked yet: your team needs ${w.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ')}`, 'info', 2500); return; }
+        this.specPin = null;
         set({ primary: id });
       };
-      grid.append(b);
+      grid.append(cell(b, id));
     }
     body.append(grid);
     body.append(el('h3', null, 'Extras'));
@@ -334,10 +389,12 @@ export class Hud {
         if (!unlocked) { this.toast(`${w.name} isn't unlocked yet: your team needs ${w.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ')}`, 'info', 2500); return; }
         set({ [key2]: !l[key2] });
       };
-      extras.append(b);
+      extras.append(cell(b, wid));
     }
     for (const sys of g.systems || []) sys.loadoutExtras?.(extras, l, set); // systems add their own consumables (N.9 Recall Beacon)
     body.append(extras);
+    showSpecials();
+    body.append(detail);
   }
 
   /** My profession (the roster says; the key of the remembered loadout and of the action bar layout). */
