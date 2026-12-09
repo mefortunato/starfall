@@ -556,6 +556,83 @@ try {
     await page.locator('#minimap').screenshot({ path: path.join(out, 'workers-minimap.png') });
   });
 
+  // N.6c construction sites: a placed structure is a site that stalls ("Needs a builder") until hired workers build it, the commander's
+  // selection box offers Send workers and Cancel site (50% back), and a worker finishes it.
+  await scenario(browser, 'construction', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 1, size: 3 });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await fastForward(page, 5);
+    const placed = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match;
+      m.teams[g.team].flux = 900;
+      const spot = m.teams[g.team].ai.place('sentry');
+      g.net.send({ t: 'build', type: 'sentry', x: spot.x, z: spot.z, rot: spot.rot });
+      return { spot, mode: m.construction.mode, opening: [...m.structures.values()].filter((s) => s.team === g.team).map((s) => `${s.type}${s.progress >= 1 ? '' : '*'}`) };
+    });
+    console.log('    placed:', JSON.stringify(placed));
+    if (placed.mode !== 'sites') throw new Error(`solo play should use construction sites: ${placed.mode}`);
+    if (!placed.opening.includes('extractor') || !placed.opening.includes('sentry')) throw new Error(`the opening base should be pre-built: ${placed.opening}`);
+    await fastForward(page, 6);
+    await page.evaluate(() => { const g = window.starfall.game, s = [...g.structures.values()].find((q) => q.data.team === g.team && q.data.progress < 1); g.commanderCtl.focus(s.data.x, s.data.z); g.commanderCtl.height = 60; g.commanderCtl.selected = s.data.id; });
+    await page.waitForTimeout(900);
+    const stalled = await page.evaluate(() => {
+      const g = window.starfall.game, v = g.systems.find((x) => x.id === 'construction'), m = g.net.match;
+      return { client: v.state, server: m.construction.sites().map((s) => ({ id: s.id, p: s.progress, stalled: m.construction.stalled(s.id) })), box: document.getElementById('cmd-selected')?.textContent };
+    });
+    console.log('    stalled:', JSON.stringify(stalled));
+    if (stalled.server.length !== 1 || !stalled.server[0].stalled || stalled.server[0].p > 0) throw new Error(`the site should stand stalled at 0%: ${JSON.stringify(stalled.server)}`);
+    if (stalled.client.labels !== 1 || !stalled.client.sites.some((r) => r.stall === 1)) throw new Error(`the client should label the stalled site: ${JSON.stringify(stalled.client)}`);
+    if (!/Needs a builder/.test(stalled.box) || !/Cancel site/.test(stalled.box) || !/Send workers/.test(stalled.box)) throw new Error(`the selection box should offer the site actions: ${stalled.box}`);
+    await page.screenshot({ path: path.join(out, 'construction-stalled.png') });
+    // Hire two workers: they help the site by themselves, and the commander can send them with the button as well.
+    await page.locator('#cmd-build .wk-hire').click();
+    await fastForward(page, 3);
+    await page.locator('#cmd-build .wk-hire').click();
+    await fastForward(page, 2);
+    await page.waitForTimeout(500);
+    await page.evaluate(() => [...document.querySelectorAll('#cmd-selected button')].find((b) => /Send workers/.test(b.textContent)).click()); // the selection box is rebuilt every frame: click in one go
+    await fastForward(page, 4);
+    await page.waitForTimeout(500);
+    const working = await page.evaluate(() => {
+      const g = window.starfall.game, v = g.systems.find((x) => x.id === 'construction'), m = g.net.match, s = m.construction.sites()[0];
+      return { client: v.state, builders: s ? m.construction.builders(s.id) : null, progress: s?.progress ?? 1, orders: m.workers.of(g.team).map((w) => w.order?.k ?? 'auto') };
+    });
+    console.log('    building:', JSON.stringify(working));
+    if (working.progress >= 1) throw new Error('the site finished before the builders were seen working');
+    await page.screenshot({ path: path.join(out, 'construction-building.png') });
+    await fastForward(page, 50);
+    await page.waitForTimeout(500);
+    const done = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, st = m.construction.stats;
+      const mine = [...m.structures.values()].filter((s) => s.team === g.team && s.type === 'sentry');
+      return { finished: st.finished, byWorkers: st.finishedByWorkers, sentries: mine.map((s) => s.progress), labels: g.systems.find((x) => x.id === 'construction').state.labels };
+    });
+    console.log('    after 50 s:', JSON.stringify(done));
+    if (done.byWorkers < 1 || done.sentries.some((p) => p < 1) || done.labels !== 0) throw new Error(`a worker should have finished the site: ${JSON.stringify(done)}`);
+    // A second site, cancelled from the selection box: half the price comes back.
+    const cancel = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match;
+      m.teams[g.team].flux = 600;
+      let spot = null, type = null;
+      for (type of ['sentry', 'pylon', 'wall', 'armory']) if ((spot = m.teams[g.team].ai.place(type))) break;
+      m.workers.order(g.team, null, { k: 'hold' }); // nobody takes it before the click
+      g.net.send({ t: 'build', type, x: spot.x, z: spot.z, rot: spot.rot });
+      return { flux: 600 };
+    });
+    await fastForward(page, 1);
+    await page.evaluate(() => { const g = window.starfall.game, s = [...g.structures.values()].find((q) => q.data.team === g.team && q.data.progress < 1); g.commanderCtl.focus(s.data.x, s.data.z); g.commanderCtl.selected = s.data.id; });
+    await page.waitForTimeout(600);
+    const before = await page.evaluate(() => { const g = window.starfall.game; return g.net.match.teams[g.team].flux; });
+    await page.evaluate(() => [...document.querySelectorAll('#cmd-selected button')].find((b) => /Cancel site/.test(b.textContent)).click());
+    await fastForward(page, 1);
+    const after = await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; return { flux: m.teams[g.team].flux, open: m.construction.openSites(g.team).length, cancelled: m.construction.stats.cancelled }; });
+    console.log('    cancel:', JSON.stringify({ cancel, before, after }));
+    if (after.open !== 0 || after.cancelled !== 1 || after.flux < before + 14) throw new Error(`cancelling should remove the site and refund half: ${JSON.stringify({ before, after })}`);
+  });
+
   // R.1 redeploy: next to the stronghold the prompt shows, Alt+E opens the destination sheet, picking a Field Relay starts the
   // channel (bar), and after it the soldier stands at the relay with the same gear.
   await scenario(browser, 'redeploy', async (page) => {

@@ -12,7 +12,8 @@ const last = (got, t) => got.filter((g) => g.t === t).at(-1);
 
 /** Team 0: a human commander A, soldiers B and C; team 1: soldier D. No bots. */
 function setup() {
-  const m = new Match({ seed: 5, soldiers: 0 });
+  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
+  const m = new Match({ settings: { construction: 'auto' }, seed: 5, soldiers: 0 });
   const mk = (team, role, name) => {
     const got = [];
     const c = m.addClient((msg) => got.push(msg));
@@ -163,7 +164,8 @@ test('rate limit per sender, and rejected senders and shapes', () => {
 });
 
 test('the AI commander appoints its best bot as a field commander and keeps the default permission', () => {
-  const m = new Match({ seed: 7, soldiers: 4 });
+  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
+  const m = new Match({ settings: { construction: 'auto' }, seed: 7, soldiers: 4 });
   run(m, 2);
   m.players.forEach((p) => { if (p.team === 0 && p.bot) { p.kills = p.id; } });
   run(m, 6);
@@ -177,7 +179,8 @@ test('the AI commander appoints its best bot as a field commander and keeps the 
 });
 
 test('a small deterministic script: bots call, the AI commander and a field commander use the team slot (N.10b scopes)', () => {
-  const m = new Match({ seed: 11, soldiers: 4 });
+  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
+  const m = new Match({ settings: { construction: 'auto' }, seed: 11, soldiers: 4 });
   run(m, MATCH.firstSpawnTime + 1);
   const fields = new Set(m.comms.fieldsOf(0));
   const bots = [...m.players.values()].filter((p) => p.team === 0 && p.bot && p.alive && !fields.has(p.id));

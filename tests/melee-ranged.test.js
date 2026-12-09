@@ -20,7 +20,8 @@ const tick = (m, n = 1) => { for (let i = 0; i < n; i++) m.tick(0.05); };
 function arena({ gap = 10, weapon = 'carbine', seed = 9 } = {}) {
   const attacks = [];
   const probe = () => ({ id: 'probe', onAttack: (a, id, result, info) => attacks.push({ a, id, ...result, w: info.weapon, source: info.source }) });
-  const m = new Match({ seed, soldiers: 3, systems: [...SYSTEMS, probe] });
+  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
+  const m = new Match({ settings: { construction: 'auto' }, seed, soldiers: 3, systems: [...SYSTEMS, probe] });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier' });
@@ -301,7 +302,8 @@ test('professions: the tank is better with melee weapons, the Deadeye with range
 // ---------------------------------------------------------------- bots
 
 test('bots: melee fighters pick a melee primary by style or profession, others keep their usual weapons', () => {
-  const m = new Match({ seed: 7, soldiers: 5, systems: [...SYSTEMS] });
+  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
+  const m = new Match({ settings: { construction: 'auto' }, seed: 7, soldiers: 5, systems: [...SYSTEMS] });
   const bots = [...m.players.values()].filter((p) => p.bot);
   const tech = new Set(['armory', 'nanolab', 'siege']);
   const saved = JSON.stringify(BOT_MELEE);
@@ -336,7 +338,8 @@ test('bots obey the settle rule: every ranged auto-attack in a real AI match com
       if (speed > COMBAT.movingSpeed + 1e-6) violations.push({ who: a.name, w: info.weapon, speed, t: match.time });
     },
   });
-  const m = new Match({ seed: 7, soldiers: 5, systems: [...SYSTEMS, probe] });
+  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
+  const m = new Match({ settings: { construction: 'auto' }, seed: 7, soldiers: 5, systems: [...SYSTEMS, probe] });
   for (let i = 0; i < 20 * 60 * 4; i++) m.tick(0.05);
   assert.deepEqual(violations.slice(0, 3), []);
   assert.ok(seen.ranged > 30, `bots shot ${seen.ranged} times`);
@@ -348,7 +351,8 @@ test('bots with a melee weapon close in and swing; melee bots use Lunge and Stag
   try {
     BOT_MELEE.styleShare = { rifleman: 1, breacher: 1, marksman: 1, sapper: 1, medic: 1 };
     BOT_MELEE.profShare = {};
-    const m = new Match({ seed: 7, soldiers: 5, systems: [...SYSTEMS] });
+    // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
+    const m = new Match({ settings: { construction: 'auto' }, seed: 7, soldiers: 5, systems: [...SYSTEMS] });
     for (let i = 0; i < 20 * 60 * 6; i++) m.tick(0.05);
     assert.ok(m.combat.stats.meleeSwings > 20, `swings ${m.combat.stats.meleeSwings}`);
     assert.ok(m.combat.stats.meleeHits > 5, `hits ${m.combat.stats.meleeHits}`);

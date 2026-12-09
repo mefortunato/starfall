@@ -24,7 +24,7 @@ const h = (tag, cls, text) => {
 };
 
 /** The shipped action records, if shared/game/actions-data.js exists (C.2); read defensively, it may not be there yet. */
-const dataModules = import.meta.glob(['../../shared/game/actions-data.js', '../../shared/game/personal-perks-data.js', '../../shared/game/professions-data.js', '../../shared/game/melee-data.js', '../../shared/game/recall-data.js', '../../shared/game/vision-data.js', '../../shared/game/camps-data.js', '../../shared/game/economy-data.js'], { eager: true });
+const dataModules = import.meta.glob(['../../shared/game/actions-data.js', '../../shared/game/personal-perks-data.js', '../../shared/game/professions-data.js', '../../shared/game/melee-data.js', '../../shared/game/recall-data.js', '../../shared/game/vision-data.js', '../../shared/game/camps-data.js', '../../shared/game/economy-data.js', '../../shared/game/construction-data.js'], { eager: true });
 export function extractRecords(ns) {
   const out = {};
   const take = (v) => {

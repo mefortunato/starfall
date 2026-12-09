@@ -13,7 +13,8 @@ import { mulberry32 } from '../shared/terrain.js';
 
 const run = (m, seconds) => { for (let i = 0; i < Math.round(seconds * 20) && !m.over; i++) m.tick(0.05); };
 const stand = (m, q, x, z) => { q.pos.x = x; q.pos.z = z; q.pos.y = m.terrain.heightAt(x, z) + 0.2; q.vel.x = q.vel.z = 0; };
-const live = (m) => { const m2 = new Match({ seed: 7, soldiers: 1 }); run(m2, MATCH.firstSpawnTime + 1); return m2; };
+// N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
+const live = (m) => { const m2 = new Match({ settings: { construction: 'auto' }, seed: 7, soldiers: 1 }); run(m2, MATCH.firstSpawnTime + 1); return m2; };
 
 /** A soldier of `team`, alive (bots included). */
 const soldierOf = (m, team) => [...m.players.values()].find((q) => q.team === team && q.alive && q.role === 'soldier');
@@ -61,7 +62,8 @@ test('the commander plans only from what its team sees: a hidden outpost is unkn
 });
 
 test('memory decays: confidence falls linearly, soldiers are forgotten, unseen enemy soldiers are never in it', () => {
-  const m = new Match({ seed: 7, soldiers: 2 });
+  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
+  const m = new Match({ settings: { construction: 'auto' }, seed: 7, soldiers: 2 });
   run(m, MATCH.firstSpawnTime + 1);
   const intel = intelOf(m, 0);
   const D = AV.memory.decay;
@@ -170,7 +172,8 @@ test('bots plant at a scored spot near a purpose point, and hunt a found enemy b
 });
 
 test('leak closure: aiming at or engaging an unseen enemy by id is refused like a missing target', () => {
-  const m = new Match({ seed: 9, soldiers: 2 });
+  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
+  const m = new Match({ settings: { construction: 'auto' }, seed: 9, soldiers: 2 });
   const c = m.addClient(() => {});
   m.message(c, { t: 'join', deploy: true, name: 'T', race: 'terran', team: 0, role: 'soldier' });
   run(m, MATCH.firstSpawnTime + 1);
@@ -193,7 +196,8 @@ test('leak closure: aiming at or engaging an unseen enemy by id is refused like 
 
 test('determinism: the same seed gives the same AI vision stats', () => {
   const once = () => {
-    const m = new Match({ seed: 5, soldiers: 3 });
+    // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
+    const m = new Match({ settings: { construction: 'auto' }, seed: 5, soldiers: 3 });
     run(m, 240);
     return JSON.stringify([m.aiVision.stats, m.vision.stats.bot, m.combat.stats.blind, m.teams.map((t) => t.ai?.scoutTrip ?? null)]);
   };

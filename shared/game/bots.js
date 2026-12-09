@@ -25,6 +25,7 @@ import {
 import { BOT, TARGETING as TW, STYLE_COMBAT, KEEP, BOT_ACTIONS as BX, BOT_HUNT as BH, BOT_MELEE, BOT_KITE as BK } from './bots-data.js';
 import { thinkRedeploy } from './bot-redeploy.js'; // R.1
 import { thinkGather } from './bot-gather.js'; // N.6a: gathering ore for the team's flux
+import { thinkBuild } from './bot-build.js'; // N.6c: helping to build the team's construction sites
 import { actRole, thinkRole, thinkTrip, thinkRecall, tripIgnores, roleKeep, roleGoal, newRoleStats, recalled } from './bot-roles.js'; // N.1d role AI + services trips
 import {
   botStats, thinkCampHunt, thinkCamp, campGoal, campSkip, campTarget, campHold, campMove, campWeapon, campAvoid, splashRisk,
@@ -170,6 +171,7 @@ export class Bot {
     this.hurtBy = null;       // { id, at }
     this.rm = null;           // role movement advice (bot-roles.js thinkRole)
     this.gather = null;       // a gather job { phase, seam, since, x, z } (bot-gather.js, N.6a)
+    this.build = null;        // a build job { site, since, x, z } (bot-build.js, N.6c)
     this.trip = null;         // a trip home to the stronghold services (bot-roles.js thinkTrip)
     this.settleUntil = 0;     // standing still until then before a cast (bot-roles.js actRole)
     this.campPlan = null;     // camp hunt plan, recomputed each think (bot-camps.js thinkCamp)
@@ -529,6 +531,7 @@ export class Bot {
       this.perceive();
       thinkRole(this);
       thinkGather(this);
+      thinkBuild(this);
       if (this.trip) thinkTrip(this);
       if (m.rnd() < BOT.actChance[0] + this.skill * BOT.actChance[1]) this.act();
     }

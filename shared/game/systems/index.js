@@ -36,6 +36,9 @@
 //                                             // (field = a view from match.fields.get(n); from = the old owner -1 | 0 | 1, to = the new team)
 //       onPetKilled(pet, killer, team) {},   // system-to-system (called by the pets system): a pet was killed; killer = an
 //                                             // enemy soldier or null, team = the killer's team or null
+//       onPlaced(s, cost) {},                 // a commander or the AI commander placed structure s through match.build (flux paid: cost, s.progress 0);
+//                                             // not called for the stronghold, the map's outposts or addStructure calls. N.6c: construction.js makes it a site
+//       onSiteFinished(s, work) {},           // system-to-system (called by the construction system, N.6c): construction site s was finished; work = { worker, soldier } shares
 //       onWorkerKilled(worker, killer, team) {}, // system-to-system (called by the workers system, N.6b): a hired worker was
 //                                             // killed; killer = an enemy soldier or null, team = the killer's team or null
 //       onAlienKilled(alien, killer, team) {}, // system-to-system (called by the aliens system): an alien died;
@@ -113,6 +116,7 @@ import melee from './melee.js';
 import camps from './camps.js';
 import gathering from './gathering.js';
 import workers from './workers.js';
+import construction from './construction.js';
 import stamina from './stamina.js';
 import recall from './recall.js';
 import nestRewards from './nest-rewards.js';
@@ -127,4 +131,4 @@ import fields from './fields.js';
 import fieldOutposts from './field-outposts.js';
 import dominance from './dominance.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, camps, gathering, workers, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance];
+export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, camps, gathering, workers, construction, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance];

@@ -1,7 +1,7 @@
 // Numbers, records and texts of hired workers (N.6b, DESIGN §17.7 proposal item 3). The commander spends flux to hire Haulers at
 // the stronghold (a cap per team, no upkeep). A worker is a match entity ('h<n>') with a small state machine (WORKER_STATES):
 // it gathers ore at a seam, walks it home, flees to the stronghold when hurt, and obeys the commander's orders. Build and repair
-// exist as states but only N6c uses them. Logic: systems/workers.js (match.workers); client half client/src/systems/workers.js;
+// (N6c) work construction sites and damaged structures (construction-data.js has the rates and ranges). Logic: systems/workers.js (match.workers); client half client/src/systems/workers.js;
 // the AI commander's hiring is in commander.js (BOT_WORKERS here). Nothing random: the only rolls are seeded (mulberry32).
 
 /** Match option `settings.workers` (default on). Workers also need `settings.economy` 'gathered' (they work seams). */
@@ -12,7 +12,7 @@ export const WORKER_STATES = ['idle', 'goto', 'gather', 'deliver', 'flee', 'buil
 export const WS = Object.fromEntries(WORKER_STATES.map((s, i) => [s.toUpperCase(), i]));
 
 /** The commander's orders (the `wcmd` message `k`). 'auto' clears any order: idle workers gather by themselves again. */
-export const WORKER_ORDERS = ['auto', 'gather', 'goto', 'return', 'hold', 'follow'];
+export const WORKER_ORDERS = ['auto', 'gather', 'goto', 'return', 'hold', 'follow', 'build', 'repair']; // build / repair (N.6c) take a structure id `sid`
 
 export const WORKERS = {
   hauler: {
@@ -24,8 +24,8 @@ export const WORKERS = {
     carry: 80,           // flux-worth of ore per trip
     gatherCast: 5,       // s at a seam per gather (a soldier needs 4)
     gatherRange: 4,      // m from the seam's centre
-    buildRate: 1,        // N6c: used by construction sites (not read in N6b)
-    repairRate: 1,       // N6c
+    buildRate: 1,        // N6c: progress per second per 1/buildTime of a site (1 = a structure's `time` seconds alone; construction-data.js)
+    repairRate: 1,       // N6c: x CONSTRUCTION.repair.frac of a structure's max hp per second
   },
 };
 export const WORKER_KINDS = Object.keys(WORKERS);
@@ -62,7 +62,8 @@ export const WORKER_SYSTEM = {
 
 /** The AI commander's hiring (shared/game/commander.js): before construction sites exist it keeps this many workers gathering. */
 export const BOT_WORKERS = {
-  target: 2,             // workers it keeps alive
+  target: 2,             // workers it keeps alive (gathering only)
+  targetSites: 3,        // N6c: with construction sites on it keeps this many (they are its builders too)
   afterStep: 2,          // build-order steps done before the first hire (the first extractor and sentry come first)
   reserve: 30,           // flux it leaves after a hire
   minSeamStock: 80,      // an own seam with this much stock must exist
@@ -78,6 +79,7 @@ export const WORKER_TEXT = {
   wait: 'The stronghold is still processing the last hire',
   unknown: 'Unknown order',
   noSeam: 'No ore seam there',
+  noSite: 'Nothing to build or repair there',
   noSoldier: 'No soldier to follow',
   none: 'Select workers first',
   hired: (name) => `${name} hired`,

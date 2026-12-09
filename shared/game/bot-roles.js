@@ -30,6 +30,7 @@ import { combatException } from './recall.js';
 import { ROLE_AI as R, BOT_SERVICES as SV, BOT_COMPOSITION as BC, BOT_RECALL, BOT_RACE } from './bots-roles-data.js';
 import { RACE_IDS } from '../races.js';
 import { gatherGoal } from './bot-gather.js';
+import { buildGoal } from './bot-build.js';
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const hpShare = (o) => (o && o.maxHp > 0 ? o.hp / o.maxHp : 1);
@@ -484,6 +485,7 @@ export function tripIgnores(bot, t) {
 export function roleGoal(bot, loot) {
   if (bot.trip) return { kind: 'point', x: bot.trip.x, z: bot.trip.z, trip: true };
   if (bot.gather) return gatherGoal(bot); // N.6a: a gather job (to a seam, or home with the load)
+  if (bot.build) return buildGoal(bot); // N.6c: a build job (to the site)
   if (loot) return loot;
   const tr = bot.rm?.trail;
   return tr ? { kind: 'point', x: tr.x, z: tr.z, trail: true } : null;

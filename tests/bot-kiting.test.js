@@ -18,7 +18,8 @@ const flatD = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** A frozen match: `p` is a skill-1 team-0 bot on open flat ground, `foes` are brainless team-1 soldiers to place. */
 function arena({ seed = 7, weapon = 'carbine' } = {}) {
-  const m = new Match({ seed, soldiers: 4, settings: { outposts: false, camps: false } });
+  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
+  const m = new Match({ seed, soldiers: 4, settings: { construction: 'auto', outposts: false, camps: false } });
   run(m, MATCH.firstSpawnTime + 1);
   for (const t of m.teams) { t.ai.update = () => {}; t.order = null; }
   const far = (x, z) => Math.hypot(x, z) < m.map.radius - 80 && (m.map.nests ?? []).every((n) => Math.hypot(n.x - x, n.z - z) > 110)

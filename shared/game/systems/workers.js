@@ -2,7 +2,8 @@
 // at the seams (systems/gathering.js owns the seams and their stock), carry it home and pay the team's flux. A worker is a match
 // entity 'h<n>' (match.addEntity: shots, splash, turrets and bots treat it as an enemy of the other team), so enemy soldiers and
 // the Vey can kill it; a hit sends it running to the stronghold (the flee reflex). Numbers: ../workers-data.js. Build and repair
-// are states of the machine but only N6c gives them work. Deterministic: no Math.random (the only roll is the seeded spawn jitter).
+// (N6c) work the construction sites of systems/construction.js and damaged structures. Deterministic: no Math.random (the only roll is
+// the seeded spawn jitter).
 //
 // States (workers-data.js WORKER_STATES): idle, goto, gather, deliver, flee, build, repair. Orders (the commander's, WORKER_ORDERS):
 //   auto (none)  idle workers gather by themselves: the nearest seam of the own side that is safe and has stock, carry it home
@@ -11,6 +12,9 @@
 //   return       walk home, deliver, hold
 //   hold         stand still (no auto-gather); the flee reflex still works
 //   follow pid   walk behind one of the team's soldiers; hold when it dies
+//   build sid    (N6c; `repair` is the same order) walk to that own structure and work on it: build it while it is a site, repair it while it is
+//                damaged; the order ends (auto again) when there is nothing left to do. Idle workers on auto help the nearest own site that
+//                needs builders by themselves, before they gather (CONSTRUCTION.auto), and repair badly damaged structures.
 //
 // API (match.workers): hire(team, kind?) → { worker } | { error }, order(team, ids|null, order) → { n } | { error },
 //   list(), of(team), count(team), byId(id), byNum(n), kill(w, killer?), cost(team), cap, on, stats.
@@ -21,6 +25,8 @@
 import { mulberry32 } from '../../terrain.js';
 import { STRUCTURES, MATCH } from '../data.js';
 import { ECONOMY as E } from '../economy-data.js';
+import { CONSTRUCTION as CN, CONSTRUCTION_TEXT as CT } from '../construction-data.js';
+import { edgeDist, standPoint } from '../construction.js';
 import {
   WORKERS, WORKER_KINDS, DEFAULT_KIND, WORKER_SYSTEM as S, WORKER_TEXT as T, WORKER_ORDERS, WORKERS_DEFAULT, WS,
 } from '../workers-data.js';
@@ -93,7 +99,7 @@ export default function workers(match) {
       pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: 0,
       radius: def.radius, height: def.height, body: { radius: def.radius, height: def.height, step: def.step },
       hp: def.hp, maxHp: def.hp, defense: def.defense,
-      state: WS.IDLE, order: null, ore: 0, seamId: null, castEnd: 0,
+      state: WS.IDLE, order: null, ore: 0, seamId: null, siteId: null, castEnd: 0,
       thinkAt: now + (num % 7) * 0.04, moving: false, wx: 0, wz: 0, speedMul: 1,
       fleeUntil: 0, hurtUntil: 0, hpSentAt: 0, hpSent: 100, stuckT: 0, lpx: 0, lpz: 0, sidestep: 0, hurtAt: -99,
       damage(dmg, attacker, weapon) { hurt(w, dmg, attacker, weapon); },
@@ -194,6 +200,75 @@ export default function workers(match) {
     return best;
   }
 
+  // ---------------------------------------------------------------- sites (N6c)
+
+  /** Workers (other than w) busy on structure id. */
+  function crowdAt(w, id) {
+    let n = 0;
+    for (const o of byId.values()) if (o !== w && o.team === w.team && o.siteId === id && (o.state === WS.BUILD || o.state === WS.REPAIR || o.state === WS.GOTO)) n++;
+    return n;
+  }
+
+  /** The own site an idle worker helps by itself: nearest with room for a builder and nothing hostile near. */
+  function pickSite(w) {
+    const cs = match.construction;
+    if (!cs?.on) return null;
+    const A = CN.auto;
+    let best = null, bs = Infinity;
+    for (const s of cs.openSites(w.team)) {
+      const d = flat(s, w.pos);
+      if (d > A.maxDist) continue;
+      const crowd = crowdAt(w, s.id);
+      if (crowd >= A.maxBuilders) continue;
+      if (threatNear(w.team, s.x, s.z, A.safe)) continue;
+      const score = d + crowd * 30;
+      if (score < bs) { bs = score; best = s; }
+    }
+    return best;
+  }
+
+  /** A badly damaged finished structure of the team that nobody is repairing (auto-repair). */
+  function pickRepair(w) {
+    const A = CN.auto;
+    if (!A.repair || !match.construction?.on) return null;
+    let best = null, bs = Infinity;
+    for (const s of match.structures.values()) {
+      if (s.team !== w.team || s.progress < 1 || s.hp >= s.maxHp * A.repairBelow || s.hp <= 0) continue;
+      const d = flat(s, w.pos);
+      if (d > A.maxDist || crowdAt(w, s.id) >= A.repairWorkers) continue;
+      if (threatNear(w.team, s.x, s.z, A.safe)) continue;
+      if (d < bs) { bs = d; best = s; }
+    }
+    return best;
+  }
+
+  /** Walks to structure s and works on it (build while a site, repair while damaged). True once it stands within reach (state set). */
+  function workOn(w, s) {
+    const state = s.progress < 1 ? WS.BUILD : WS.REPAIR;
+    w.siteId = s.id;
+    if (edgeDist(s, w.pos.x, w.pos.z) <= CN.range - 1) {
+      stop(w, state);
+      w.yaw = Math.atan2(-(s.x - w.pos.x), -(s.z - w.pos.z));
+      return true;
+    }
+    const p = standPoint(s, w.pos.x, w.pos.z);
+    go(w, p.x, p.z, WS.GOTO);
+    return false;
+  }
+
+  /** Idle worker on auto: help a site (deliver the ore first), else repair. True when it took a job. */
+  function autoHelp(w, home, prevSite) {
+    if (w.state === WS.GATHER && match.time < w.castEnd) return false;
+    // A repair it has started goes on until the structure is whole (the pick only starts one below CONSTRUCTION.auto.repairBelow).
+    const cur = w.state === WS.REPAIR && prevSite ? match.structures.get(prevSite) : null;
+    const keep = cur && cur.team === w.team && cur.progress >= 1 && cur.hp > 0 && cur.hp < cur.maxHp - 0.5 && CN.auto.repair ? cur : null;
+    const s = pickSite(w) ?? keep ?? pickRepair(w);
+    if (!s) return false;
+    if (w.ore >= 1) { w.seamId = null; goHome(w, home, WS.DELIVER); return true; }
+    workOn(w, s);
+    return true;
+  }
+
   // ---------------------------------------------------------------- brain
 
   /** Sets the waypoint towards (tx, tz): far away a worker follows a nav flow field (shared by goal), near it steers straight. */
@@ -292,6 +367,8 @@ export default function workers(match) {
     if (w.moving && mx * mx + mz * mz < (w.def.speed * S.thinkEvery * 0.1) ** 2) w.stuckT += S.thinkEvery; else w.stuckT = 0;
     if (w.stuckT >= S.stuckTime) { w.stuckT = 0; w.sidestep = t + 1.2 * (w.num % 2 ? 1 : -1); }
 
+    const prevSite = w.siteId;
+    w.siteId = null; // set again by workOn while it builds or repairs
     if (w.state === WS.FLEE) { // runs all the way home, then waits there until it has been left alone for a while
       if (!inHome(w, home) || t < w.fleeUntil || threatNear(w.team, pos.x, pos.z, S.flee.safe)) { goHome(w, home, WS.FLEE, S.flee.speedMul); return; }
       stop(w);
@@ -318,9 +395,17 @@ export default function workers(match) {
           gatherLoop(w, home, seam);
           return;
         }
+        case 'build': {
+          const s = match.structures.get(o.sid);
+          const todo = s && s.team === w.team && (s.progress < 1 ? match.construction?.site(s.id) : s.hp < s.maxHp - 0.5);
+          if (!todo) { w.order = null; stop(w); w.thinkAt = t; return; } // done (or gone): back to auto at once
+          workOn(w, s);
+          return;
+        }
         default: break;
       }
     }
+    if (autoHelp(w, home, prevSite)) return;
     gatherLoop(w, home, null);
   }
 
@@ -417,12 +502,19 @@ export default function workers(match) {
         rec = { k: 'follow', pid: q.id };
         break;
       }
+      case 'build': case 'repair': { // N6c: one order for both (a site is built, a damaged structure repaired)
+        const s = match.structures.get(Number(ord.sid));
+        if (!s || s.team !== team || s.hp <= 0) return { error: T.noSite };
+        if (s.progress < 1 ? !match.construction?.site(s.id) : s.hp >= s.maxHp - 0.5) return { error: s.progress < 1 ? T.noSite : CT.noRepair };
+        rec = { k: 'build', sid: s.id };
+        break;
+      }
       default: return { error: T.unknown };
     }
     for (const w of pick) {
       w.order = rec ? { ...rec } : null;
       w.seamId = null;
-      if (w.state === WS.GATHER) stop(w);
+      if (w.state === WS.GATHER || w.state === WS.BUILD || w.state === WS.REPAIR) stop(w);
       w.thinkAt = match.time;
     }
     stats.orders++;
@@ -509,7 +601,7 @@ export default function workers(match) {
       wcmd(p, msg) {
         if (p.role !== 'commander') return;
         const ids = Array.isArray(msg.ids) ? msg.ids.slice(0, S.cap * 2).map((i) => (typeof i === 'string' ? i : Number(i))) : null;
-        const r = order(p.team, ids, { k: msg.k, seam: msg.seam, x: msg.x, z: msg.z, pid: msg.pid });
+        const r = order(p.team, ids, { k: msg.k, seam: msg.seam, x: msg.x, z: msg.z, pid: msg.pid, sid: msg.sid });
         if (r.error) p.client?.send({ t: 'err', m: r.error });
       },
     },

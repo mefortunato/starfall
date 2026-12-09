@@ -11,7 +11,7 @@
 import * as THREE from 'three';
 import './workers.css';
 import { WORKERS, WORKER_SYSTEM as S, WORKER_TEXT as T, WS, DEFAULT_KIND } from '../../../shared/game/workers-data.js';
-import { TEAMS } from '../../../shared/game/data.js';
+import { TEAMS, STRUCTURES } from '../../../shared/game/data.js';
 import { sfx } from '../sfx.js';
 
 const VIEW = {
@@ -206,8 +206,8 @@ export default function workers(game) {
     for (const hm of m.hit) hm.emissive?.setRGB(flash * 0.9, flash * 0.15, flash * 0.1);
     const sw = Math.sin(e.phase) * 0.7 * e.mv;
     m.legs[0].rotation.x = sw; m.legs[1].rotation.x = -sw;
-    const digging = e.state === WS.GATHER;
-    const dig = digging ? Math.sin(t * 5 + e.num) * 0.5 : 0;
+    const digging = e.state === WS.GATHER || e.state === WS.BUILD || e.state === WS.REPAIR; // N.6c: building and repairing swing the arms like digging
+    const dig = digging ? Math.sin(t * (e.state === WS.GATHER ? 5 : 8) + e.num) * 0.5 : 0;
     m.arms[0].rotation.x = -sw * 0.8 + (digging ? -1.1 + dig : 0);
     m.arms[1].rotation.x = sw * 0.8 + (digging ? -1.1 - dig : 0);
     m.body.rotation.x = (digging ? 0.35 : 0) + (e.state === WS.FLEE ? 0.15 : 0);
@@ -297,6 +297,10 @@ export default function workers(game) {
     const q = pickSoldier();
     if (q) { wcmd('follow', { pid: q.id }); flashAt(game.bodies.get(q.id)?.pos.x ?? at?.x ?? 0, game.bodies.get(q.id)?.pos.z ?? at?.z ?? 0, '#9fffb0'); return true; }
     if (!at) return false;
+    const st = cmd.pick?.(); // N.6c: an own unfinished or damaged structure: build or repair it
+    if (st && st.data.team === game.team && (st.data.progress < 1 || st.data.hp < (STRUCTURES[st.data.type]?.hp ?? st.data.maxHp) - 1)) {
+      wcmd('build', { sid: st.data.id }); flashAt(st.data.x, st.data.z, '#ffcf5a'); return true;
+    }
     const s = seamAt(at.x, at.z);
     if (s) { wcmd('gather', { seam: s.id }); flashAt(s.x, s.z, '#7fe9ff'); return true; }
     wcmd('goto', { x: Math.round(at.x * 10) / 10, z: Math.round(at.z * 10) / 10 });
@@ -324,7 +328,7 @@ export default function workers(game) {
     }
   }
 
-  game.workersUi = { click, order, key, select: (nums) => { sel.clear(); for (const k of nums) if (ents.get(k)?.mine) sel.add(k); }, hire };
+  game.workersUi = { click, order, key, build: (sid) => wcmd('build', { sid }), select: (nums) => { sel.clear(); for (const k of nums) if (ents.get(k)?.mine) sel.add(k); }, hire };
 
   // ---------------------------------------------------------------- the hire button (in the commander's build bar) and the panel
 
@@ -381,7 +385,7 @@ export default function workers(game) {
       add('Auto', 'G', () => wcmd('auto'), 'Gather by themselves again');
       add('Return', 'T', () => wcmd('return'), 'Walk home, deliver, hold');
       add('Hold', 'H', () => wcmd('hold'), 'Stand still');
-      panel.append(btns, h('div', 'wk-hint', sel.size ? `${sel.size} selected: right-click a seam to gather, one of your soldiers to follow, the ground to move` : 'Click a worker (shift adds). With none selected the buttons act on all'));
+      panel.append(btns, h('div', 'wk-hint', sel.size ? `${sel.size} selected: right-click a seam to gather, an unfinished or damaged structure to build or repair it, one of your soldiers to follow, the ground to move` : 'Click a worker (shift adds). With none selected the buttons act on all'));
     }
   }
 
