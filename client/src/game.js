@@ -15,7 +15,7 @@ import { World } from './world.js';
 import { createSky, HORIZON, SUN_DIR } from './sky.js';
 import { LOOK } from './look-data.js';
 import { Character } from './character.js';
-import { SnapshotBuffer } from './interp.js';
+import { SnapshotBuffer, ServerClock } from './interp.js';
 import { StructureView, buildWell } from './structures.js';
 import { Effects } from './effects.js';
 import { Soldier } from './fps.js';
@@ -85,6 +85,7 @@ export class Game {
     this.myId = welcome.you;
     this.roster = new Map();
     this.bodies = new Map();
+    this.serverClock = new ServerClock(); // snapshots are stamped with the server's time, not their arrival (M.3a)
     this.structures = new Map();
     this.teamInfo = [];
     this.time = welcome.time;
@@ -359,6 +360,7 @@ export class Game {
     this.respawnIn = respawn;
     this.deployQueued = deploy === 1;
     const now = performance.now();
+    const stamp = this.serverClock.stamp(msg.time * 1000, now);
     for (const [id, x, y, z, r, pi, a, hp2, w] of msg.ps) {
       if (id === this.myId) continue;
       const b = this.bodies.get(id);
@@ -371,7 +373,7 @@ export class Game {
       }
       b.hp = hp2;
       b.seenAt = now;
-      b.snap.push(now, { x, y, z, r, a, pi });
+      b.snap.push(stamp, { x, y, z, r, a, pi }, now);
       const weapon = WEAPON_IDS[w];
       if (weapon) this.setGun(b, weapon);
     }
