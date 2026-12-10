@@ -127,13 +127,23 @@ export const AIR = {
 
 /** Remote players, bots and aliens: drawn slightly in the past between two snapshots. */
 export const INTERP = {
-  delay: 100,             // ms behind the newest data (the least; it grows with measured jitter)
+  delay: 130,             // ms behind the newest data (the least; it grows with measured jitter)
   jitterGain: 2,          // extra delay = this x the smoothed deviation of the snapshot interval
   maxDelay: 220,
+  delaySlewUp: 0.1,       // the delay in use grows at most this fast (ms per ms: drawn time runs 10 % slow) ...
+  delaySlewDown: 0.02,    // ... and shrinks at most this fast (drawn time 2 % fast), so speed does not wobble when it adapts
   extrapolate: 150,       // ms: how long a missing snapshot is bridged at the last velocity
   teleport: 30,           // m: a bigger step between snapshots is a respawn or warp: snap, do not slide
   velSmooth: 0.06,        // s: low-pass on the velocity handed to the animation
   keep: 1000,             // ms of history
+  // Server-time stamping (M.3a): the offset between the server's clock and ours follows the fastest deliveries
+  clockDown: 0.1,         // share of a smaller offset (a faster delivery) taken at once
+  clockUp: 0.003,         // share of a larger one taken per snapshot (about 17 s to follow a real change)
+  clockReset: 1000,       // ms: the server time jumping back by more than this means a new match: start the clock again
+  // The in-page Match of a solo game (net.js): ticks that fell behind are caught up at most this many at a time, so a
+  // long frame does not release a burst of ticks into one callback, and no more than maxDebt ticks of lag are kept
+  soloCatchUp: 2,
+  soloMaxDebt: 10,
 };
 
 /** Chase camera follow (camera-rig.js). */

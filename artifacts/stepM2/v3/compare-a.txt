@@ -1,0 +1,23 @@
+others/local ratios (1.00 = identical; target within 0.9-1.1): handSwingM, pelvisBobM, cycleS
+terran jog: before 2.65 / 1.59 / 1.00   after 0.96 / 1.00 / 1.00
+terran sprint: before 1.08 / 1.21 / 0.96   after 1.00 / 1.00 / 0.99
+graven jog: before 2.81 / 1.19 / 1.05   after 1.00 / 1.01 / 1.00
+graven sprint: before 1.08 / 1.07 / 0.97   after 1.00 / 1.00 / 0.98
+lumen jog: before 2.51 / 1.83 / 1.00   after 1.00 / 1.00 / 1.00
+lumen sprint: before 1.02 / 1.34 / 0.96   after 1.00 / 1.02 / 1.00
+kestrel jog: before 1.54 / 1.74 / 1.01   after 1.00 / 1.02 / 1.01
+kestrel sprint: before 1.11 / 1.13 / 0.88   after 1.00 / 1.00 / 1.00
+
+local body: handSwingM / pelvisBobM / stepsAfterRelease / maxBackLeanDeg / turn pivotSteps, slideM (before -> after)
+terran jog: 0.23/0.056/2/-3 -> 0.23/0.056/2/-3
+terran sprint: 0.24/0.07/1/-3 -> 0.24/0.07/1/-3
+terran turn: steps 4, slide 0.664 m -> steps 4, slide 0.664 m
+graven jog: 0.36/0.094/1/-4 -> 0.36/0.094/1/-4
+graven sprint: 0.38/0.104/1/-3 -> 0.38/0.104/1/-3
+graven turn: steps 0, slide 1.123 m -> steps 0, slide 1.123 m
+lumen jog: 0.41/0.047/0/-3 -> 0.41/0.047/0/-3
+lumen sprint: 0.43/0.05/2/-3 -> 0.43/0.05/2/-3
+lumen turn: steps 0, slide 1.024 m -> steps 0, slide 1.024 m
+kestrel jog: 0.26/0.05/1/-4 -> 0.26/0.05/1/-4
+kestrel sprint: 0.28/0.084/0/-3 -> 0.28/0.084/0/-3
+kestrel turn: steps 0, slide 0.965 m -> steps 0, slide 0.965 m

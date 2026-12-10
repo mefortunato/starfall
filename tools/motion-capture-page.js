@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { Character } from '/src/character.js';
 import { loadRaceModel } from '/src/humanmodel.js';
 import { CameraRig } from '/src/camera-rig.js';
-import { SnapshotBuffer } from '/src/interp.js';
+import { SnapshotBuffer, ServerClock } from '/src/interp.js';
 import { gunModel, swingGun } from '/src/viewmodel.js';
 import { moveBody, raceBody } from '../shared/game/physics.js';
 import { RACES } from '../shared/races.js';
@@ -155,14 +155,17 @@ export const SCENARIOS = {
 const flat = { heightAt: () => 0 };
 
 /**
- * When each 20 Hz snapshot reaches the page (ms), for tick times ts (ms). game.js stamps a snapshot with
- * performance.now() on arrival (b.snap.push(now, ...)), not with the server time, so arrival jitter becomes motion.
- *  - 'ideal':  evenly spaced (what stamping with the server's msg.time would give).
+ * When each 20 Hz snapshot reaches the page (ms), for tick times ts (ms). Since M.3a game.js stamps a snapshot with the
+ * server's msg.time mapped onto the local clock (ServerClock), so arrival jitter only sizes the interpolation delay;
+ * before that it stamped with performance.now() on arrival and the jitter became motion.
+ *  - 'ideal':  evenly spaced.
  *  - 'online': 40 ms latency, |N| about 6 ms of jitter, 1 in 12 late by 40-90 ms (in order: one socket).
  *  - 'solo':   net.js runs the in-page Match from setInterval(25 ms) with an accumulator; timers only fire between
  *              frames, the page renders a frame every 16.7 ms that keeps the main thread busy for 9-14 ms, and one frame
- *              in 40 hitches (45-90 ms). Ticks that pile up run back to back in one callback and arrive together.
+ *              in 40 hitches (45-90 ms). Ticks that pile up are caught up two at a
+ *              time (net.js planSoloTicks).
  */
+const SOLO_CATCH_UP = 2;   // INTERP.soloCatchUp
 export function arrivalTimes(ts, model, seed) {
   const rand = rng(seed);
   if (model === 'ideal') return ts.map((t) => t + 40);
@@ -182,7 +185,7 @@ export function arrivalTimes(ts, model, seed) {
     sched += 25;
     const fire = Math.max(free(sched), last);
     acc = Math.min(acc + (fire - last), 500); last = fire;
-    while (acc >= 50 && out.length < ts.length) { acc -= 50; out.push(fire); }   // ticks that piled up arrive together
+    for (let n = 0; acc >= 50 && n < SOLO_CATCH_UP && out.length < ts.length; n++) { acc -= 50; out.push(fire); }   // net.js planSoloTicks: a few at a time
     if (fire > sched) sched = fire - ((fire - sched) % 25);                     // setInterval does not repeat missed calls
   }
   return out;
@@ -238,10 +241,10 @@ export async function captureRace(race, names = Object.keys(SCENARIOS), { seed =
       }
     }
     const arrivals = arrivalTimes(snaps.map((s) => s.t), arrival, seed + name.length * 31);
-    const buf = new SnapshotBuffer();
+    const buf = new SnapshotBuffer(), clock = new ServerClock();
     let nextSnap = 0;
     // pre-roll the snapshot clock so the buffer has history (the body was standing for a while before t = 0)
-    for (let k = -20; k < 0; k++) buf.push(k * 50 + 40, { ...snaps[0], t: k * 50 });
+    for (let k = -20; k < 0; k++) buf.push(clock.stamp(k * 50, k * 50 + 40), { ...snaps[0], t: k * 50 }, k * 50 + 40);
 
     // ---- local body
     const b = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, onGround: true };
@@ -304,7 +307,7 @@ export async function captureRace(race, names = Object.keys(SCENARIOS), { seed =
       lc.group.updateMatrixWorld(true);
       // ---- others: snapshots that have arrived by now, sampled at render time
       const now = t * 1000;
-      while (nextSnap < snaps.length && arrivals[nextSnap] <= now) { buf.push(arrivals[nextSnap], snaps[nextSnap]); nextSnap++; }
+      while (nextSnap < snaps.length && arrivals[nextSnap] <= now) { buf.push(clock.stamp(snaps[nextSnap].t, arrivals[nextSnap]), snaps[nextSnap], arrivals[nextSnap]); nextSnap++; }
       const oc = others.c;
       const s = buf.sample(now);
       if (s && !dead) {
