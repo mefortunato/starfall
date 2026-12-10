@@ -467,6 +467,167 @@ try {
   await scenario(browser, 'team-window', (page) => teamWindowCheck(page, 'desktop'));
   await scenario(browser, 'team-window-phone', (page) => teamWindowCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 
+  // U.2 Deploy screen: the chosen spawn point is marked on the deploy map and the minimap (with a label), the map pans to it,
+  // hovering or focusing an option shows it, picking on the map works, and the marker is gone after deploying.
+  const startSolo = async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+  };
+  const deployMapCheck = async (page, tag) => {
+    await startSolo(page);
+    await page.evaluate(() => { // two Field Relays on the way to the front, ready at once
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), s = m.teams[me.team].stronghold, dir = s.x > 0 ? -1 : 1;
+      m.addStructure(me.team, 'beacon', s.x + dir * 110, s.z, 0, 1);
+      m.addStructure(me.team, 'beacon', s.x + dir * 60, s.z + 120, 0, 1);
+    });
+    await page.waitForFunction(() => window.starfall.game.spawnPoints().length >= 3, null, { timeout: 10000 });
+    await page.waitForTimeout(800);
+    const read = () => page.evaluate(() => {
+      const hud = window.starfall.game.hud, st = hud.deployMap.state();
+      const c = document.querySelector('.dm-canvas');
+      let px = null;
+      if (c && st.deploy) { const d = c.getContext('2d').getImageData(Math.round(st.deploy.x), Math.round(st.deploy.y), 1, 1).data; px = [d[0], d[1], d[2]]; }
+      const r = c?.getBoundingClientRect();
+      return { ...st, px, caption: document.querySelector('.dm-caption')?.textContent, spawnAt: hud.spawnAt, on: document.querySelector('.spawns .item.on')?.dataset.spawn, box: r ? { l: r.left, r: r.right, w: r.width, vw: innerWidth } : null };
+    });
+    const gold = (p) => p && Math.abs(p[0] - 255) < 40 && Math.abs(p[1] - 210) < 40 && Math.abs(p[2] - 74) < 60;
+    const buttons = page.locator('.spawns button.item');
+    if ((await buttons.count()) < 3) throw new Error('the deploy screen should list the stronghold and two relays');
+    await page.locator('.dm-canvas').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    let s = await read();
+    console.log(`    ${tag} default:`, JSON.stringify({ id: s.id, name: s.name, label: s.label, deploy: s.deploy, minimap: s.minimap, px: s.px, caption: s.caption }));
+    if (!s.active || !s.deploy?.inside || !gold(s.px)) throw new Error(`the first spawn point needs a gold marker on the deploy map: ${JSON.stringify(s)}`);
+    if (!s.minimap?.inside) throw new Error(`the minimap needs the marker too: ${JSON.stringify(s.minimap)}`);
+    if (!s.name || s.label !== s.name || !s.caption.includes(s.name)) throw new Error(`label and caption should name the spawn point: ${s.label} / ${s.caption}`);
+    if (!s.box || s.box.l < -1 || s.box.r > s.box.vw + 1 || s.box.w < 100) throw new Error(`the deploy map must fit the screen: ${JSON.stringify(s.box)}`);
+    const first = s.id;
+    // Pointing at (desktop) or focusing (phone, no hover) another option moves the marker to it before it is picked.
+    const second = await buttons.nth(1).getAttribute('data-spawn');
+    if (tag === 'desktop') await buttons.nth(1).hover(); else await buttons.nth(1).focus();
+    await page.waitForTimeout(1500); // the map pans and zooms to it
+    s = await read();
+    console.log(`    ${tag} hover:`, JSON.stringify({ id: s.id, hover: s.hover, label: s.label, view: s.view, world: s.world, px: s.px, spawnAt: s.spawnAt }));
+    if (String(s.id) !== second || String(s.hover) !== second) throw new Error(`hovering an option should highlight it: ${JSON.stringify(s)}`);
+    if (!/ 1$/.test(s.label) || !gold(s.px) || !s.minimap) throw new Error(`the hovered relay needs its marker and label: ${JSON.stringify(s)}`);
+    if (Math.abs(s.view.cx - s.world.x) > 2 || Math.abs(s.view.cz - s.world.z) > 2) throw new Error(`the map should have panned to the point: ${JSON.stringify({ view: s.view, world: s.world })}`);
+    if (String(s.spawnAt) === second) throw new Error('hovering must not pick');
+    await page.screenshot({ path: path.join(out, `deploy-map-${tag}-hover.png`) });
+    if (tag === 'desktop') await page.mouse.move(5, 5); else await buttons.nth(1).blur();
+    await page.waitForTimeout(300);
+    s = await read();
+    if (s.id !== first) throw new Error(`without the pointer the pick shows again: ${s.id} !== ${first}`);
+    // Pick the second relay by clicking its option, then the stronghold by clicking its spot on the map.
+    await buttons.nth(2).click();
+    await page.waitForTimeout(1500);
+    s = await read();
+    const third = s.spawnAt;
+    if (!third || s.id !== third || s.on !== String(third) || !/ 2$/.test(s.label) || !gold(s.px)) throw new Error(`the picked relay should be marked: ${JSON.stringify(s)}`);
+    await page.screenshot({ path: path.join(out, `deploy-map-${tag}-picked.png`) });
+    const px = await page.evaluate(() => {
+      const dm = window.starfall.game.hud.deployMap, v = dm.view, p = dm.point(dm.points[0].id);
+      const dx = p.x - v.cx, dz = p.z - v.cz, lx = dx * v.cos - dz * v.sin, lz = dx * v.sin + dz * v.cos;
+      return [(lx / v.span + 1) / 2, (lz / v.span + 1) / 2];
+    });
+    if (px[0] > 0.05 && px[0] < 0.95 && px[1] > 0.05 && px[1] < 0.95) {
+      await page.locator('.dm-canvas').click({ position: { x: px[0] * s.box.w, y: px[1] * s.box.w } });
+      await page.waitForTimeout(600);
+      s = await read();
+      if (s.spawnAt !== first) throw new Error(`clicking the stronghold on the map should pick it: ${JSON.stringify({ spawnAt: s.spawnAt, first })}`);
+    }
+    // Deploy at the second relay: the marker is gone and the soldier stands there.
+    await buttons.nth(2).click();
+    await page.waitForTimeout(300);
+    const target = await page.evaluate(() => { const hud = window.starfall.game.hud, p = hud.deployMap.point(hud.spawnAt); return { x: p.x, z: p.z }; });
+    await page.keyboard.press('Space');
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 4; i++) m.tick(0.05); });
+    await fastForward(page, 20);
+    await page.waitForTimeout(500);
+    const after = await page.evaluate(() => { const g = window.starfall.game, hud = g.hud, me = g.net.match.players.get(g.myId); return { mode: g.mode, state: hud.deployMap.state(), sheet: document.getElementById('respawn').hidden, canvas: !!document.querySelector('.dm-canvas'), pos: me ? { x: me.pos.x, z: me.pos.z } : null }; });
+    console.log(`    ${tag} after:`, JSON.stringify({ mode: after.mode, active: after.state.active, deploy: after.state.deploy, minimap: after.state.minimap, sheet: after.sheet, pos: after.pos, target }));
+    if (after.mode === 'dead' || !after.sheet || after.canvas || after.state.active || after.state.deploy || after.state.minimap) throw new Error(`the marker should be cleared after deploying: ${JSON.stringify(after)}`);
+    const dist = Math.hypot(after.pos.x - target.x, after.pos.z - target.z);
+    if (dist > 80) throw new Error(`the soldier should appear at the chosen relay, but is ${Math.round(dist)} m from it`);
+  };
+  await scenario(browser, 'deploy-map', (page) => deployMapCheck(page, 'desktop'));
+  await scenario(browser, 'deploy-map-phone', (page) => deployMapCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  // U.2 Loadout: each weapon card names its special attacks, and the detail panel gives cost, cooldown, cast, range and what
+  // the race x profession pairing changes; hover or focus (desktop) and the info button (touch) choose the weapon explained.
+  const loadoutSpecialsCheck = async (page, tag) => {
+    await startSolo(page);
+    await page.locator('#respawn-body .shop').first().scrollIntoViewIfNeeded();
+    const cards = await page.evaluate(() => [...document.querySelectorAll('#respawn-body .cell')].map((c) => ({ name: c.querySelector('b')?.textContent, spec: c.querySelector('small.spec')?.textContent, info: !!c.querySelector('.info'), title: c.querySelector('.item')?.title?.length || 0 })));
+    console.log(`    ${tag} cards:`, JSON.stringify(cards));
+    if (cards.length < 9) throw new Error(`expected the sidearm, 7 primaries and 2 extras as cards, got ${cards.length}`);
+    for (const c of cards) if (!c.spec || !c.info || !c.title) throw new Error(`card without its special-attack line, info button or tooltip: ${JSON.stringify(c)}`);
+    if (!cards.some((c) => /Burst Volley, Suppress/.test(c.spec))) throw new Error('the carbine card should name its specials');
+    const rec = await page.evaluate(() => { const r = window.starfall.game.actionBar.records; return { point: r['scatter.pointblank'].cooldown, concuss: r['scatter.concuss'].cooldown, aimed: r['rail.aimed'].cast }; });
+    const detail = page.locator('.spec-detail');
+    const card = (name) => page.locator('#respawn-body .cell', { hasText: name });
+    const explain = async (name) => {
+      if (tag === 'desktop') await card(name).hover(); else await card(name).locator('.info').tap();
+      await page.waitForTimeout(300);
+      return detail.textContent();
+    };
+    let text = await explain('Scattergun');
+    console.log(`    ${tag} scatter:`, JSON.stringify(text));
+    for (const want of ['Scattergun: special attacks', 'Point Blank', 'Concussive Blast', `Cooldown: ${rec.point} s`, `Cooldown: ${rec.concuss} s`, 'Cost: 1 round', 'Cast: instant', 'Range:', 'Your pairing:']) if (!text.includes(want)) throw new Error(`the Scattergun explanation lacks "${want}": ${text}`);
+    await detail.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(out, `loadout-specials-${tag}.png`) });
+    const box = await page.evaluate(() => { const r = document.querySelector('.spec-detail').getBoundingClientRect(); return { l: r.left, r: r.right, vw: innerWidth }; });
+    if (box.l < -1 || box.r > box.vw + 1) throw new Error(`the explanation overflows the screen: ${JSON.stringify(box)}`);
+    text = await explain('Rail Lance'); // a cast with a break rule
+    if (!text.includes(`Cast: ${rec.aimed} s (`) || !/breaks/.test(text)) throw new Error(`Aimed Shot should explain its cast: ${text}`);
+    text = await explain('Breaker'); // melee
+    if (!/Lunge/.test(text) || !/Stagger/.test(text) || !/Stuns the target/.test(text)) throw new Error(`the Breaker explanation lacks its melee specials: ${text}`);
+    text = await explain('Frag Grenade'); // an extra
+    if (!/Throw Grenade/.test(text) || !/1 grenade/.test(text)) throw new Error(`the grenade explanation lacks Throw Grenade: ${text}`);
+    if (!/Your pairing: \w+ \w+/.test(text)) throw new Error(`no pairing line: ${text}`);
+  };
+  await scenario(browser, 'loadout-specials', (page) => loadoutSpecialsCheck(page, 'desktop'));
+  await scenario(browser, 'loadout-specials-phone', (page) => loadoutSpecialsCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  // U.2 Stronghold services: the buttons are a header that stays put; the weapon list scrolls under it.
+  const servicesStickyCheck = async (page, tag) => {
+    await startSolo(page);
+    await page.keyboard.press('Space');
+    await fastForward(page, 6);
+    await page.evaluate(() => window.starfall.game.net.send({ t: 'svc', on: true }));
+    await page.waitForTimeout(800);
+    if (!(await page.locator('.svc-panel:not([hidden]) .svc-actions').count())) throw new Error('the services screen did not open');
+    const measure = () => page.evaluate(() => {
+      const p = document.querySelector('.svc-panel').getBoundingClientRect(), sc = document.querySelector('.svc-scroll');
+      const btns = [...document.querySelectorAll('.svc-actions button')].map((b) => { const r = b.getBoundingClientRect(); return { t: Math.round(r.top), b: Math.round(r.bottom), l: Math.round(r.left), r: Math.round(r.right), text: b.textContent }; });
+      return { panel: { t: Math.round(p.top), b: Math.round(p.bottom), l: Math.round(p.left), r: Math.round(p.right) }, scrollTop: sc.scrollTop, scrollMax: sc.scrollHeight - sc.clientHeight, btns, vw: innerWidth, vh: innerHeight };
+    });
+    const before = await measure();
+    console.log(`    ${tag} before:`, JSON.stringify(before));
+    if (before.btns.length < 3) throw new Error(`expected apply, gear and close buttons: ${JSON.stringify(before.btns)}`);
+    if (before.scrollMax <= 0) throw new Error('the weapon list should be taller than its area, so the test can scroll it');
+    await page.screenshot({ path: path.join(out, `services-sticky-${tag}-top.png`) });
+    await page.evaluate(() => { document.querySelector('.svc-scroll').scrollTop = 9999; });
+    await page.waitForTimeout(200);
+    const after = await measure();
+    console.log(`    ${tag} after:`, JSON.stringify(after));
+    if (after.scrollTop <= 0) throw new Error('the list did not scroll');
+    for (const [i, b] of after.btns.entries()) {
+      const o = before.btns[i];
+      if (b.t !== o.t || b.b !== o.b) throw new Error(`button "${b.text}" moved when the list scrolled: ${o.t} -> ${b.t}`);
+      if (b.t < after.panel.t || b.b > after.panel.b || b.l < 0 || b.r > after.vw || b.t < 0 || b.b > after.vh) throw new Error(`button "${b.text}" is not fully visible: ${JSON.stringify(b)} in ${JSON.stringify(after.panel)} / ${after.vw}x${after.vh}`);
+    }
+    await page.screenshot({ path: path.join(out, `services-sticky-${tag}-scrolled.png`) });
+    // The buttons still work with the list scrolled: close it.
+    await page.locator('.svc-actions button', { hasText: 'Close' }).click();
+    await page.waitForTimeout(400);
+    if (await page.locator('.svc-panel:not([hidden])').count()) throw new Error('the Close button did not close the services screen');
+  };
+  await scenario(browser, 'services-sticky', (page) => servicesStickyCheck(page, 'desktop'));
+  await scenario(browser, 'services-sticky-phone', (page) => servicesStickyCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
   // N.9 Recall Beacon: the loadout entry on the respawn screen, buying it, the hotbar action, the channel bar and the arrival.
   await scenario(browser, 'recall-beacon', async (page) => {
     await page.goto(base);

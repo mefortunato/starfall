@@ -151,6 +151,12 @@ ready. If you pick nothing you get a sensible default for your profession (the *
 just the pistol; everyone else a ranged weapon once the team has built one); your own pick is remembered per profession
 and used again at every respawn while the team and your credits allow it. You can deploy once the respawn wait is over, and pressing it earlier queues the deploy.
 
+Pointing at (or tapping) a **Deploy at** option shows where it is: a round map on the sheet and the minimap both mark the spawn
+point with a gold ring and its name, and the sheet's map pans to it; you can also click a spawn point on that map. The marker
+goes away once you deploy. Every weapon card lists its **special attacks**; hover a card (or tap its **i** button on a phone) to
+read what each does: effect, cost, cooldown, cast time, range and what your race and profession change. In the Stronghold
+services screen the buttons stay at the top while the weapon list scrolls.
+
 **Gear:** I opens your gear (equipment, pack, commander modules): click to equip or unequip, drag between slots,
 right-click to drop. Soldier gear can only be changed near a spawn point or while dead. E picks up the item shown next
 to a loot crate (X cycles through a crate with several). Programs and utilities are used from the action bar (they

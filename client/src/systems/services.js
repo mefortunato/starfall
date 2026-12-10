@@ -69,17 +69,16 @@ export default function services(game) {
     const key = `${JSON.stringify(draft)}|${a.items.join()}|${Math.floor(game.credits)}|${[...game.tech].join()}`;
     if (key === panelKey) return;
     panelKey = key;
+    // The buttons and the cost sit in a header that stays put; only the weapon list under it scrolls (U.2).
+    const scrollTop = panel.querySelector('.svc-scroll')?.scrollTop ?? 0;
     panel.replaceChildren();
-    panel.append(h('h2', null, 'Stronghold services'));
-    panel.append(h('p', 'svc-note', 'You are safe while this is open: you cannot be hurt, and cannot attack. Stay near the stronghold.'));
-    const body = h('div', 'svc-body');
-    game.hud.loadoutShop(body, draft, (patch) => { Object.assign(draft, patch); panelKey = ''; sfx.buy(); });
-    panel.append(body);
+    const head = h('div', 'svc-head');
+    const body = h('div', 'svc-scroll');
+    panel.append(head, body);
     const q = swapCost(have, draft);
     const same = have.primary === draft.primary && have.mender === draft.mender && have.grenades === draft.grenades;
     const afford = q.net <= game.credits;
     const line = same ? 'No change' : q.net >= 0 ? `Cost ¤ ${q.net}` : `Refund ¤ ${-q.net}`;
-    panel.append(h('p', `cost ${afford ? '' : 'short'}`, `${line} · you have ¤ ${Math.floor(game.credits)}${afford ? '' : ' — you can\'t afford this'}`));
     const row = h('div', 'svc-actions');
     const apply = h('button', 'svc-apply', same ? 'Nothing to change' : 'Apply loadout');
     apply.disabled = same || !afford;
@@ -89,7 +88,10 @@ export default function services(game) {
     const done = h('button', 'ghost', 'Close (Esc)');
     done.onclick = close;
     row.append(apply, gear, done);
-    panel.append(row);
+    head.append(h('h2', null, 'Stronghold services'), row, h('p', `cost ${afford ? '' : 'short'}`, `${line} · you have ¤ ${Math.floor(game.credits)}${afford ? '' : ' — you can\'t afford this'}`));
+    body.append(h('p', 'svc-note', 'You are safe while this is open: you cannot be hurt, and cannot attack. Stay near the stronghold.'));
+    game.hud.loadoutShop(body, draft, (patch) => { Object.assign(draft, patch); panelKey = ''; sfx.buy(); });
+    body.scrollTop = scrollTop; // a pick rebuilds the screen: keep the place in the list
   }
 
   // ---------------------------------------------------------------- input
