@@ -1,0 +1,17 @@
+race	mode	look	speed	slidePct	flightPct	doubleFlightPct	contactPct	stepsPerMin	stepLenM	stepRhythm	pelvisBobCm
+terran	jog	Sprinter	8.5	0	50	50	25	299	1.71	0.99	5.6
+terran	sprint	Sprinter	13	0	61	58	20	341	2.29	0.99	7
+terran	jog	Runner	8.5	6.2	28	38	36	368	1.39	1	7.1
+terran	sprint	Runner	13	9.5	37	41	32	427	1.83	1	8.2
+graven	jog	Sprinter	7.82	0	40	48	30	214	2.19	1	9.4
+graven	sprint	Sprinter	11.96	0	52	55	24	254	2.82	1	10.3
+graven	jog	Runner	7.82	6.1	20	34	40	250	1.88	0.99	11.6
+graven	sprint	Runner	11.96	10.4	27	41	37	298	2.41	1	12.5
+lumen	jog	Sprinter	8.24	0	51	57	24	267	1.85	1	4.7
+lumen	sprint	Sprinter	12.61	0	63	61	19	293	2.58	0.99	5
+lumen	jog	Runner	8.24	5.7	31	44	34	281	1.76	0.99	8.1
+lumen	sprint	Runner	12.61	8.9	41	49	30	305	2.48	0.99	10.9
+kestrel	jog	Sprinter	9.52	0	55	55	23	298	1.92	1	5
+kestrel	sprint	Sprinter	14.56	0	65	61	18	326	2.68	1	8.3
+kestrel	jog	Runner	9.52	6.9	33	41	34	323	1.77	0.99	9.7
+kestrel	sprint	Runner	14.56	9.7	41	45	30	388	2.25	1	9.4

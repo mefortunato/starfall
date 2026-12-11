@@ -13,6 +13,10 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { clusterDecimate, BUDGET_TUNING } from './render-budget.js';
 import { dimsFromRest } from './locomotion.js';
 import { ActorLook } from './actor-look.js';
+import { fitRaceModel } from './race-fit.js';
+import { RACE_FIT } from './race-fit-data.js';
+import { COAT } from './coat-data.js';
+import { Coat, addTrousers } from './coat.js';
 
 const BOUNDS_MARGIN = 0.8; // m: how far a limb can swing outside the rest-pose bounding sphere
 const MODEL_SCALE = 1.08; // models are built at real-world size; nudge up for readability
@@ -22,7 +26,11 @@ const loader = new GLTFLoader();
 /** Start loading a race model (once). Resolves to null if the file is missing or broken. */
 export function loadRaceModel(race) {
   if (!cache.has(race)) {
-    cache.set(race, loader.loadAsync(`/models/${race}.glb`).catch((err) => {
+    cache.set(race, loader.loadAsync(`/models/${race}.glb`).then((gltf) => {
+      gltf.scene.userData.race = race;
+      fitRaceModel(gltf.scene, race);          // M.3f: per-race proportions (race-fit-data.js), once per cached model
+      return gltf;
+    }).catch((err) => {
       console.warn(`Character model for "${race}" unavailable, using the built-in model.`, err);
       return null;
     }));
@@ -92,7 +100,9 @@ export class HumanModel {
   /** faction: 'aurex' | 'unbound' | null picks the armour tint and accent trim (actor-look.js). */
   constructor(gltf, faction = null) {
     this.scene = SkeletonUtils.clone(gltf.scene);
-    this.scene.scale.setScalar(MODEL_SCALE);
+    const race = gltf.scene.userData.race;
+    this.scale = MODEL_SCALE * (RACE_FIT[race]?.scale ?? 1);
+    this.scene.scale.setScalar(this.scale);
     this.scene.updateMatrixWorld(true);
 
     const bones = new Map();
@@ -133,6 +143,24 @@ export class HumanModel {
       fore.axis.crossVectors(Z, fore.dir).normalize();
     }
 
+    // Lumen: the procedural coat skirt and trousers replace the sculpted robe's lower half (race-fit.js cuts it).
+    this.coat = null;
+    if (COAT[race] && this.legs[0][0] && this.legs[0][1] && this.hips) {
+      const k = 1 / this.scale, wpos = (n) => b(n).getWorldPosition(new THREE.Vector3());
+      const hipsW = wpos('Hips'), upL = wpos('LeftUpLeg'), kneeL = wpos('LeftLeg'), upR = wpos('RightUpLeg'), kneeR = wpos('RightLeg');
+      const q = (n) => b(n).getWorldQuaternion(new THREE.Quaternion());
+      const rest = { hipsY: hipsW.y * k, kneeY: kneeL.y * k, thigh: upL.distanceTo(kneeL) * k };
+      this.coat = new Coat(race, b('Hips'), q('Hips'), rest);
+      const trouser = new THREE.MeshStandardMaterial({ color: COAT[race].trouserColor, roughness: 0.8, metalness: 0.05 });
+      trouser.name = 'Human.coat-trousers';
+      this.coat.trouser = trouser;
+      const e = (side, up, knee, foot, kind, closeEnd) => ({ bone: b(`${side}${kind === 'thigh' ? 'UpLeg' : 'Leg'}`), restQ: q(`${side}${kind === 'thigh' ? 'UpLeg' : 'Leg'}`), vec: (kind === 'thigh' ? knee.clone().sub(up) : foot.clone().sub(knee)).multiplyScalar(k), kind, closeEnd });
+      this.coat.legMeshes = addTrousers(race, [
+        e('Left', upL, kneeL, wpos('LeftFoot'), 'thigh', true), e('Left', upL, kneeL, wpos('LeftFoot'), 'shin', false),
+        e('Right', upR, kneeR, wpos('RightFoot'), 'thigh', true), e('Right', upR, kneeR, wpos('RightFoot'), 'shin', false),
+      ], trouser);
+    }
+
     this.height = new THREE.Box3().setFromObject(this.scene).max.y;
     // Own, patched copies of the materials: faction tint, accent trim, rim light, hit flash and dissolve (V.4).
     this.look = new ActorLook(this, faction);
@@ -147,7 +175,7 @@ export class HumanModel {
    * aims), pelvisRoll, legs[side] = { hip, knee, ankle, abd }, arms[side] = { shoulder, elbow }, lean, sway, chestYaw
    * (the chest's own yaw, which the spine reaches by counter-twisting the pelvis), headPitch.
    */
-  apply(p) {
+  apply(p, ctx = null) {
     const yaw = p.legYaw || 0;
     if (this.hips) {
       _qy.setFromAxisAngle(Y, yaw);
@@ -176,6 +204,10 @@ export class HumanModel {
       j?.pose(p.lean * parts[i], _qy);
     });
     this.head?.pose(-p.lean * 0.6 + p.headPitch);
+    if (this.coat && this.dims) {
+      const d = this.dims, legs = p.legs.map((L) => ({ a: -(L.hip + d.thighRest), kf: L.knee + d.kneeRest }));
+      this.coat.update(ctx?.dt ?? 0, { x: ctx?.vx ?? 0, z: ctx?.vz ?? 0 }, legs);
+    }
   }
 
   /** World position of a hand (0 left, 1 right) once the pose has been applied and the matrices updated. */
@@ -205,6 +237,8 @@ export class HumanModel {
   dispose() {
     // Geometry and textures are shared with the cached original; only the clone and its materials go.
     this.look.dispose();
+    this.coat?.dispose();
+    this.coat?.trouser?.dispose();
     this.scene.removeFromParent();
   }
 }

@@ -866,7 +866,10 @@ export class Character {
   poseBody(p, speed, airborne) {
     if (this.model) {
       this.hbody.position.y = p.pelvisY;
-      this.model.apply(p);
+      const dt = Math.min(0.1, Math.max(0, this.time - (this._coatT ?? this.time)));
+      this._coatT = this.time;
+      const a = this.group.rotation.y, l = this.loco;                  // the visual velocity, into the model's own axes
+      this.model.apply(p, { dt, vx: l.vx * Math.cos(a) - l.vz * Math.sin(a), vz: l.vx * Math.sin(a) + l.vz * Math.cos(a) });
       return;
     }
     const g = this.gait, rig = this.rig, k = 1 / rig.scale;
