@@ -932,7 +932,7 @@ export class Match {
 
   /** Advances the simulation by dt seconds (call at a fixed rate, e.g. 20 Hz). */
   tick(dt) {
-    if (this.over) return;
+    if (this.over) { this.hook('tickOver', dt); return; } // the end-of-match draft keeps its clock (P5.3)
     this.time += dt;
     this.tickCount = (this.tickCount || 0) + 1;
     this.flushNav();

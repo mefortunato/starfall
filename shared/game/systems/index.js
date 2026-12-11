@@ -32,6 +32,7 @@
 //                                             // msg = the raw report, dist = horizontal metres since the last accepted one, dt =
 //                                             // seconds between them. Return false to reject it (the client gets `correct`).
 //       onFinish(over) {},                    // the match ended; over = { winner, time, stats }
+//       tickOver(dt) {},                      // every tick AFTER the match ended (tick() no longer runs): the end-of-match draft's clock (P5.3)
 //       onFieldFlip(field, from, to) {},      // system-to-system (called by the fields system): a Control Field changed hands
 //                                             // (field = a view from match.fields.get(n); from = the old owner -1 | 0 | 1, to = the new team)
 //       onPetKilled(pet, killer, team) {},   // system-to-system (called by the pets system): a pet was killed; killer = an
@@ -131,5 +132,6 @@ import redeploy from './redeploy.js';
 import fields from './fields.js';
 import fieldOutposts from './field-outposts.js';
 import dominance from './dominance.js';
+import draft from './draft.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, vault, camps, gathering, workers, construction, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance];
+export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, vault, camps, gathering, workers, construction, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, draft];

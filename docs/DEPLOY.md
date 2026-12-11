@@ -32,7 +32,7 @@ Needs Node 20 or newer (22.13 or newer if you use a local SQLite file for accoun
 | `GEAR_BUDGET` | fresh | Gear budget of the default public match: `fresh`, `skirmish`, `veteran`, `unlimited` (created matches pick their own) |
 | `ALIEN_PRESSURE` | normal | Alien escalation of the default public match: `low`, `normal`, `high` |
 | `EMPTY_CLOSE_SECONDS` | 60 | A created match nobody is connected to closes after this long (also the time to rejoin it) |
-| `ENDED_CLOSE_SECONDS` | 30 | A finished created match closes this long after it ended (the end screen) |
+| `ENDED_CLOSE_SECONDS` | 30 | A finished created match closes this long after it ended (the end screen). With a database the clock starts when the draft is over and the result is saved, not at the end of the game (P5.3) |
 | `TICK_BUDGET_MS` | 40 | One scheduler pass runs matches until this much time has passed; the rest owe their tick to the next pass |
 | `MSG_RATE` / `MSG_BURST` | 60 / 120 | Messages per second a socket may send (a client sends about 20) and the burst; extra messages are dropped, a socket that keeps flooding is closed |
 | `MAX_MESSAGE_BYTES` | 8192 | Largest message; bigger ones close the socket |
@@ -94,6 +94,14 @@ STARFALL_DB_URL=./data/starfall.db npm run dev     # creates the file and schema
 - Login and register rate limits are in memory per process, so several instances each keep their own counts.
 - Do not point two processes at one local SQLite file; use Turso for anything beyond a single host.
 - scrypt costs are in `server/account-data.js` and stored in each hash, so they can be raised later.
+- Match results (P5.3, migration `003-match-results.sql`): with a database, online lobby matches run the end-of-match draft and write
+  each signed-in player's result (brought gear lost, banked finds and the drafted pick added) in one transaction per account;
+  the `match_results` row (match id + account) makes a repeat harmless. Brought gear is never taken from the stash when a match
+  starts, so a crash or a restart loses nothing; items are only locked in memory while a match runs. A shutdown (`SIGTERM`) waits
+  for results being written, then closes the database. A match nobody finished, closed because everybody left, counts as a loss
+  of unbanked brought gear; a server shutdown does not. No new environment variables (`DRAFT` numbers are in
+  `shared/game/draft-data.js`; the draft can hold a finished match for up to `LOBBY.draftMaxSeconds`, 400 s, in `server/lobby-data.js`).
+  Failed writes are retried three times, then logged as `outcome` errors (message only) and the player is told it was not saved.
 
 ## Health, logs, shutdown
 

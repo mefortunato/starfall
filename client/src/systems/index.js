@@ -45,5 +45,6 @@ import fields from './fields.js';
 import workers from './workers.js';
 import construction from './construction.js';
 import teamWindow from './team-window.js';
+import draft from './draft.js';
 
-export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks, outposts, chainCombat, services, locker, vault, professions, pets, melee, camps, stamina, recall, audio, comms, focusMarks, vision, redeploy, gathering, workers, construction, fields, teamWindow];
+export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks, outposts, chainCombat, services, locker, vault, professions, pets, melee, camps, stamina, recall, audio, comms, focusMarks, vision, redeploy, gathering, workers, construction, fields, teamWindow, draft];

@@ -45,6 +45,7 @@ export const LOBBY = {
   tickBudgetMs: 40,           // one scheduler pass runs matches until this much time has passed (a tick period is 50 ms)
   maxOwedTicks: 3,            // ticks a starved match may owe; more are dropped (it runs slower than real time, never in a burst)
   listMax: 50,                // rows in a listing
+  draftMaxSeconds: 400,       // a finished match whose draft is still running after this long is drafted out with automatic picks and saved
 };
 
 /** Texts the client shows for a lobby `err` (field `code`). */
@@ -59,4 +60,5 @@ export const LOBBY_TEXT = {
   closed: 'That match has closed.',
   busyself: 'Leave your current match first.',
   bad: 'That request makes no sense.',
+  bring: 'Your gear could not be brought.',
 };

@@ -19,6 +19,7 @@ import { openStorage } from './storage/index.js';
 import { createAuth } from './auth.js';
 import { createApi, baseHeaders, isHttps } from './api.js';
 import { createLobby } from './lobby.js';
+import { createOutcomes } from './outcome.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -93,6 +94,7 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
   }
   log.event('accounts', { enabled: Boolean(db), driver: db?.kind ?? 'none', db: describeDb(cfg.db) });
   const auth = db ? createAuth(db) : null;
+  if (db) lobby.setOutcomes(createOutcomes({ db, log })); // P5.3: brought gear, the end-of-match draft and result persistence
   const accountApi = createApi({ db, auth, config: cfg, log });
   if (auth) timers.push(setInterval(() => auth.sweep().catch(() => {}), 3600e3));
   const feedback = createFeedbackHandler({
@@ -179,14 +181,14 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
     // behind it wait with it.
     const queue = [];
     let busy = false;
-    const handle = (msg) => {
+    const handle = (msg, bring = null) => {
       try {
         if (msg.t === 'lobby') { lobby.handle(conn, msg); return; }
         if (msg.t === 'join') {
           if (conn.join) return;
-          if (joined() >= cfg.maxPlayers) return refuse(ws, 'full');
+          if (joined() >= cfg.maxPlayers) { lobby.unbring(conn, bring); return refuse(ws, 'full'); }
         }
-        lobby.route(conn, msg); // a join names no match: it lands in the default public match; all else goes to the connection's own match
+        lobby.route(conn, msg, bring); // a join names no match: it lands in the default public match; all else goes to the connection's own match
       } catch (e) { log.error('message', e); }
     };
     const drain = async () => {
@@ -202,7 +204,14 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
           conn.account = acct && { id: acct.id, username: acct.username };
           send({ t: 'acct', ok: Boolean(acct), name: acct?.username ?? null });
         }
-        handle(msg);
+        let bring = null;
+        if (msg.t === 'join' && !conn.join && msg.bring !== undefined) { // P5.3: the stash is read before the seat is taken
+          let r = { ok: false };
+          try { r = await lobby.prepareBring(conn, msg); } catch (e) { log.error('bring', e); }
+          if (!r.ok) continue;
+          bring = r.items;
+        }
+        handle(msg, bring);
       }
       busy = false;
     };
@@ -250,6 +259,8 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
   const api = {
     server, log, stats, cfg,
     lobby,
+    /** The open storage (null without a database); tests and tools read stashes through it. */
+    get db() { return db; },
     /** The default public match (the one-click flow). */
     get match() { return lobby.main?.match ?? null; },
     get closing() { return closing; },
@@ -279,6 +290,7 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
       wss.close();
       server.closeIdleConnections?.();
       await new Promise((resolve) => server.close(() => resolve()));
+      await lobby.idle().catch(() => {}); // results being written finish before the database closes
       await db?.close().catch(() => {});
       log.stop();
     },

@@ -115,7 +115,7 @@ const lobbyUi = mountLobby($('lobby'), {
   onBack: () => lobbyUi.close(),
 });
 const predeploy = mountPredeploy($('predeploy'), {
-  onDeploy: () => net?.send(onlineJoin()),
+  onDeploy: (bring) => net?.send({ ...onlineJoin(), ...(bring?.length ? { bring } : {}) }), // P5.3: stash uids chosen to bring (the server validates)
   onLeave: () => { net?.send({ t: 'lobby', op: 'leave' }); net?.close(); net = null; lobbyReset(''); lobbyUi.open(); },
 });
 $('open-lobby').onclick = () => lobbyUi.open();
@@ -145,6 +145,7 @@ function serverNotice(msg) {
     else { lobbyUi.close(); predeploy.show(msg, { account }); }
   } else if (msg.k === 'err') {
     const text = errorText(msg);
+    if (msg.code === 'bring' && !game && predeploy.isOpen()) { predeploy.refused(text); return; } // P5.3: the gear was refused: stay and change it
     if (game) { game.hud.chat(null, text, 'sys'); return; }
     refusedText = text;
     if (reconnect) { net?.close(); reconnect.failed(text); return; }
