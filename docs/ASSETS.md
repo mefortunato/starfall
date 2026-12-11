@@ -31,6 +31,23 @@ that adds an asset. The original-IP rule (`CLAUDE.md`) applies to names as well 
 | Feel research note | `docs/reference/movement-camera-combat.md` | Own notes on how another game's controls feel (no names, art or assets reused); allowlisted in `tools/ip-check.mjs` | Consider trimming before the public release if the owner wants no mention of other games |
 | Agent skills | `.claude/skills/` | Third-party tooling for the coding agent (see `.claude/skills/LICENSE-threejs-game-skills`) | Not part of the game or its build |
 
+## Planned ready-made assets (not yet in the repo; Track Q)
+
+Decided or proposed 2026-12-11. Licence is the pack page's statement; re-check at download time and record the exact line here when a pack is added. The repo is public, so raw files are committed only when the page says CC0.
+
+| Pack | Use | Licence per page | Task |
+|---|---|---|---|
+| Quaternius Stylized Nature MegaKit (116 models) | vegetation | check on page when fetched | Q.6 (decided) |
+| Quaternius Universal Base Characters + Universal Animation Library | characters, clips | CC0 | Q.1 spike, Q.2 to Q.5 |
+| Quaternius Ultimate Monsters (50 animated) | creatures | CC0 | Q.7 |
+| Quaternius Sci-Fi Essentials Kit (65 models; OpenGameArt mirror) | enemies, 4 guns, grenade, mine, health pack, props | CC0 | Q.7, Q.8, Q.10 |
+| Quaternius Sci-Fi Modular Gun Pack (78 models) | guns | CC0 | Q.8 |
+| Quaternius Modular Weapons Pack (24, FBX/OBJ/Blend) | melee | CC0 | Q.9 |
+| itch `joe345` Low Poly Simple Melee Weapon Pack; `3dmodelscc0` Free CC0 Melee Weapons Pack | melee | CC0 1.0 | Q.9 |
+| Quaternius Modular Sci-Fi MegaKit (277 interior pieces) | not planned (indoor only) | CC0 | none |
+
+Quaternius' site also publishes the Quaternius Asset Licence v1.0 for newer releases (free, commercial use, no credit, no redistribution of the assets as assets): such files stay out of git and are fetched by script.
+
 ## Unclear or to confirm
 
 - **MakeHuman packs**: the CC0 status of each pack is taken from the MakeHuman download page and the pack
