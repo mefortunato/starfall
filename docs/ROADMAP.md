@@ -5,7 +5,22 @@
 The coordinating session rewrites this note at the end of every phase, so a new session can continue from it alone.
 Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 
-> **Update (P5.3, branch `wp/P5.3-outcomes`, unmerged):** brought gear, the end-of-match draft and result persistence are built (see the P5.3 row); P6.1 feats/catalysts hook into `server/outcome.js` `settle`. Merge after P5.1, P5.2 and P5.4 (the branch is based on `claude/roadmap-orchestrator` and touches `server/lobby.js`, `server/app.js`, `predeploy.js` and `main.js`).
+> **Update 2026-12-11 (latest, read this first): Phases 4 and 5 are built and merged** (1295 tests, 58 smoke scenarios, `npm run check` and a full
+> `npm run smoke` green at `b5fe355`, pushed on `claude/roadmap-orchestrator`). Merged this session: M.3a-f (motion fixes, gait presets, action
+> animations, Lumen/Graven proportions and coat), P4.1-P4.3 (Vault server, client, AI), P5.1 (accounts/storage), P5.2 (lobby, many matches),
+> P5.3 (brought gear, draft, result persistence; P6.1 hooks into `server/outcome.js` `settle`), P5.4 (account and lobby client), plus HUD fixes
+> (own HP bar max, combat log above the chat, Control Fields list on short windows). **Owner decisions pending:** (1) running look, Sprinter
+> (today's) or Runner (`starfall.gait`; both shown side by side in the race picker, click a label to choose; then make the choice the
+> default and decide whether to keep the other as an option); (2) whether bots may take draft picks (P5.3 lets bots draft after every human
+> and never stores their picks, which deviates from DESIGN §9); (3) the Turso database must be created by the owner before accounts work in
+> production (`docs/DEPLOY.md`; secrets only via env vars). **Next:** Track U (HUD layout regions and movable windows, planned, DESIGN §17.15:
+> do it before more panels are added), Phase 6 workshop (P6.1-P6.3), R0.1 first public release gate list, diagnosis of the `vision-fog` and
+> `gathering` smoke flakes, the `CommanderAI.place()` one-shot-iterator bug (see the Phase 4 note below), loadout presets (last 3), the
+> `?online` default match has a Fresh budget so nothing can be brought, hand-check the vault models and the race picker/deploy previews with
+> the new Lumen/Graven rigs, refresh stale Track V and P2.4/P2.7 rows. Usage rules: 50% five-hour start line, 80% weekly cap, at most two agents,
+> Sonnet by default, Opus only for AI packages; agents must begin with `git checkout -B wp/<ID> claude/roadmap-orchestrator`.
+>
+> **Update (P5.3, now merged):** brought gear, the end-of-match draft and result persistence are built (see the P5.3 row).
 >
 > **Update 2026-12-11 (latest, read this first): Phase 4 (Vault Uplink) is complete:** P4.1 vault system, P4.2 client, P4.3 AI
 > (`commander-vault.js`, `bot-vault.js`; AI-only sims build a Vault per team and bank items, `npm run check` fails if they do not). P4.3
