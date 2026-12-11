@@ -28,6 +28,7 @@ that adds an asset. The original-IP rule (`CLAUDE.md`) applies to names as well 
 
 | Asset | Where | Origin | Note |
 |---|---|---|---|
+| Quaternius Universal Base Characters [Standard]: `Superhero_Male_FullBody.glb`, `Superhero_Female_FullBody.glb` (body, eyes, brows), 6 hairstyles, 2 eyebrow sets, 4 skin textures (light, dark) | `client/public/models/q/base/` | Downloaded by the owner from the Quaternius itch.io page (free Standard zip; the Source zip has 6 bodies and 20 hairstyles). Converted with `@gltf-transform/cli optimize --compress meshopt --texture-compress webp --texture-size 1024` (hair 512). 65-bone Unreal-style rig (`pelvis`, `spine_01`, `upperarm_l`, ...); the body is one mesh | CC0 1.0, per the pack's own `License_Standard.txt` (copied next to the models) |
 | Screenshots and motion captures | `screenshot.png`, `artifacts/` | Captured from the game itself by `tools/smoke.mjs` and capture scripts | Own work. Not in the build |
 | Feel research note | `docs/reference/movement-camera-combat.md` | Own notes on how another game's controls feel (no names, art or assets reused); allowlisted in `tools/ip-check.mjs` | Consider trimming before the public release if the owner wants no mention of other games |
 | Agent skills | `.claude/skills/` | Third-party tooling for the coding agent (see `.claude/skills/LICENSE-threejs-game-skills`) | Not part of the game or its build |
