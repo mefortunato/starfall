@@ -8,7 +8,9 @@
 //   proportions.json          rest-pose proportions of each race model
 //   metrics.json, metrics.txt per race and scenario measurements (see analyse())
 // Usage: node tools/motion-capture.mjs [--out artifacts/stepM2/v2] [--port 3523] [--races terran,graven] [--scenarios jog,sprint]
+//          [--qchar]   (Q.1 spike: the Terran is the Quaternius-rig soldier; output files get a -q suffix)
 //          [--arrival solo|online|ideal]   (snapshot arrival model for the others' view, default solo; see motion-capture-page.js)
+//          [--qchar]   (Q.1 spike: the Terran is the Quaternius-rig soldier, see client/src/q-character.js; output files get a -q suffix)
 // Playwright is taken from node_modules or the global install (npm root -g). Game code is not changed.
 
 import { spawn, execSync } from 'node:child_process';
@@ -27,6 +29,8 @@ const races = opt('races', RACE_IDS.join(',')).split(',');
 const scen = opt('scenarios', null)?.split(',');
 const arrival = opt('arrival', 'solo');   // how snapshots reach the page for the others' view: solo | online | ideal
 const gaitLook = opt('gait', 'sprinter');   // gait look (M.3e): sprinter | runner, set as the starfall.gait setting
+const qchar = args.includes('--qchar');     // Q.1 spike: Terran = QCharacter (client/src/q-character.js); files get a -q suffix
+const sfx = qchar ? '-q' : '';
 const out = path.resolve(root, opt('out', 'artifacts/stepM2/v2'));
 fs.mkdirSync(path.join(out, 'dump'), { recursive: true });
 const base = `http://localhost:${port}`;
@@ -44,7 +48,7 @@ for (let i = 0; i < 120; i++) { try { if ((await fetch(base)).ok) break; } catch
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
-await page.addInitScript((g) => { try { localStorage.setItem('starfall.gait', g); } catch { /* none */ } }, gaitLook);
+await page.addInitScript(([g, q]) => { window.__QCHAR = q; try { localStorage.setItem('starfall.gait', g); localStorage.setItem('starfall.qchar', q ? '1' : '0'); } catch { /* none */ } }, [gaitLook, qchar]);
 page.on('pageerror', (e) => console.error('page error:', e.message));
 page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
 await page.route(`${base}/__mocap.html`, (route) => route.fulfill({
@@ -242,7 +246,7 @@ for (const race of races) {
   if (!res.model) console.warn(`${race}: GLB did not load; the built-in rig was captured`);
   const csv = ['scenario,view,t,px,py,pz,aim,speed,lspeed,phi,clock,backward,plL,plR,footYL,footYR,thighL,thighR,kneeL,kneeR,handFwdL,handFwdR,hipsY,headY,leanDeg,twistDeg'];
   for (const [name, fr] of Object.entries(res.frames)) {
-    fs.writeFileSync(path.join(out, `${race}-${name}.png`), Buffer.from(res.sheets[name].split(',')[1], 'base64'));
+    fs.writeFileSync(path.join(out, `${race}-${name}${sfx}.png`), Buffer.from(res.sheets[name].split(',')[1], 'base64'));
     for (const view of ['L', 'O']) {
       for (const d of derive(fr, view)) {
         csv.push([name, view === 'L' ? 'local' : 'others', d.t, r(d.gx, 3), r(d.py, 3), r(d.gz, 3), r(d.aim, 3), r(d.speedPhys, 3), r(d.lspeed, 3), r(d.phi, 3), d.clock ? 1 : 0, d.back ? 1 : 0,
@@ -251,11 +255,11 @@ for (const race of races) {
     }
     metrics.push(analyse(race, name, fr));
   }
-  fs.writeFileSync(path.join(out, 'dump', `${race}.csv`), csv.join('\n') + '\n');
+  fs.writeFileSync(path.join(out, 'dump', `${race}${sfx}.csv`), csv.join('\n') + '\n');
   console.log(`${race}: ${Object.keys(res.frames).length} scenarios in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 }
-fs.writeFileSync(path.join(out, 'proportions.json'), JSON.stringify(proportions, null, 2));
-fs.writeFileSync(path.join(out, 'metrics.json'), JSON.stringify(metrics, null, 2));
+fs.writeFileSync(path.join(out, `proportions${sfx}.json`), JSON.stringify(proportions, null, 2));
+fs.writeFileSync(path.join(out, `metrics${sfx}.json`), JSON.stringify(metrics, null, 2));
 
 // text report
 const lines = [];
@@ -270,7 +274,7 @@ for (const m of metrics) {
   const rest = Object.fromEntries(Object.entries(m).filter(([k]) => !['race', 'scenario', 'local', 'others'].includes(k)));
   if (Object.keys(rest).length) lines.push(`${m.race} ${m.scenario}: ${JSON.stringify(rest)}`);
 }
-fs.writeFileSync(path.join(out, 'metrics.txt'), lines.join('\n') + '\n');
+fs.writeFileSync(path.join(out, `metrics${sfx}.txt`), lines.join('\n') + '\n');
 console.log(lines.join('\n'));
 await browser.close();
 server.kill();

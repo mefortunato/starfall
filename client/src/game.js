@@ -14,7 +14,7 @@ import { terrainHit, rayCylinder } from '../../shared/game/ray.js';
 import { World } from './world.js';
 import { createSky, HORIZON, SUN_DIR } from './sky.js';
 import { LOOK } from './look-data.js';
-import { Character } from './character.js';
+import { makeCharacter } from './q-character.js';   // the old Character, or the Quaternius soldier when the qchar switch is on (Q.1 spike)
 import { SnapshotBuffer, ServerClock } from './interp.js';
 import { StructureView, buildWell } from './structures.js';
 import { Effects } from './effects.js';
@@ -109,7 +109,7 @@ export class Game {
 
     // ---- controllers & UI
     this.soldier = new Soldier(this);
-    this.myBody = new Character(this.race.id, me.color, null);
+    this.myBody = makeCharacter(this.race.id, me.color, null);
     this.myBody.group.visible = false;
     this.myBodyRec = { character: this.myBody, weapon: null, gun: null, team: this.team };   // so setGun treats my body like the others
     this.scene.add(this.myBody.group);
@@ -210,7 +210,7 @@ export class Game {
 
   makeBody(p) {
     const ally = p.team === this.team;
-    const character = new Character(p.race, p.color, ally ? p.name : null);
+    const character = makeCharacter(p.race, p.color, ally ? p.name : null);
     character.group.visible = !!p.alive;
     this.scene.add(character.group);
     const [x, y, z] = p.pos || [0, 0, 0];

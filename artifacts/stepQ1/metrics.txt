@@ -1,0 +1,16 @@
+PROPORTIONS (rest pose, metres)
+terran   model 1.874 hitbox 1.95 hip 0.992 (0.53 of h) thigh 0.459 shin 0.463 upperArm 0.27 foreArm 0.28 shoulderW 0.406 hipW 0.231
+
+GAIT (steady windows). view: local = my third-person body, others = through 20 Hz snapshots + interp
+race	scenario	view	speed	cycleS	cadenceSpm	stepM	liftPhaseDeg	rhythm	thighPhaseDeg	footYPhaseDeg	footYcorr	flightSolver	bothFeetUp5cm	doubleSupport	slidePlanted	slideGround	thighFwdBackDeg	kneeMaxDeg	footLiftM	handSwingM	handFwdOfChestM	upperArmFwdBackDeg	handAboveShoulderM	armVsOppThighDeg	pelvisBobM	headBobM	torsoTwistP2PDeg	leanDeg	loSpeedStd	accelRms	extrapFrames	backward
+terran	jog	local	8.5	0.4	300	1.72	180	1	180	180	-0.95	0.52	0.4	0	0.009	0.005	[64,19]	111	0.36	0.49	[-0.08,0.41]	[23,69]	0.08	120	0.056	0.056	26	7	0	0	0	0
+terran	jog	others	8.49	0.4	300	1.71	180	1	180	180	-0.95	0.48	0.32	0	0.009	0.005	[64,19]	111	0.36	0.49	[-0.08,0.41]	[23,69]	0.08	120	0.056	0.056	26	7	0.059	6.3	0	0
+terran	sprint	local	13	0.358	335	2.3	179	0.93	180	180	-0.93	0.63	0.52	0	0.005	0.002	[72,38]	120	0.4	0.49	[-0.1,0.39]	[19,76]	0.062	131	0.07	0.07	26	10	0	0	0	0
+terran	sprint	others	12.99	0.356	338	2.3	186	0.96	189	189	-0.93	0.6	0.47	0	0.005	0.002	[72,19]	120	0.4	0.49	[-0.1,0.39]	[19,76]	0.062	137	0.07	0.07	27	10	0.018	2	1	0
+
+OTHER
+terran idle: {"idle":{"hipsMoveMm":0,"headMoveMm":1,"twistDeg":0}}
+terran jog: {"chaseCam":{"hipsScreenJitterPx1080":1.17,"hipsScreenYRangePx1080":5.6,"hipsScreenXRangePx1080":0},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[0.017,0.1,0.3],"stopTo05ms":0.233,"stepsAfterRelease":2,"feetSettledAfterS":0.817,"maxBackLeanDeg":-6,"maxFwdLeanStartDeg":11,"stopSlide":0.153},"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+terran sprint: {"chaseCam":{"hipsScreenJitterPx1080":1.36,"hipsScreenYRangePx1080":6.6,"hipsScreenXRangePx1080":0},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[0,0.067,0.233],"stopTo05ms":0.267,"stepsAfterRelease":3,"feetSettledAfterS":null,"maxBackLeanDeg":-4,"maxFwdLeanStartDeg":14,"stopSlide":0.076},"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+terran melee: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+terran death: {"death":{"headEndY":0.15,"fallDirVsFacingDeg":180,"legsMovedAfterDeathM":0.717}}

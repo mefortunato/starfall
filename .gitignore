@@ -1,6 +1,7 @@
 node_modules/
 dist/
 smoke-out/
+assets-src/
 data/
 *.db
 *.db-wal
