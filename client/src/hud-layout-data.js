@@ -15,6 +15,7 @@
 //   priority        who keeps room: when the column is too short, the lowest priority gives way first
 //   steps           how it gives way, in order: 'title' (only its title bar stays), 'hide' (gone). [] = never gives way
 //   titleH          height of its title bar in px (a first guess; measured once it has been folded)
+//   movable         the player may drag it out of its region (U.2; the window's title bar and limits: hud-windows-data.js)
 //   sel             a selector for panels that already exist in index.html (moved at start); other panels call placePanel(el, id)
 // Where the folded look of a panel is written: hud-layout.css, rules `[data-hl="title"]` / `[data-hl="hide"]`.
 
@@ -36,15 +37,15 @@ export const PANELS = {
 
   // ---- left column
   'target-frame': { region: 'left', order: 10, priority: 100, steps: [] },
-  'fields-list': { region: 'left', order: 20, priority: 20, steps: ['title', 'hide'], titleH: 22, modes: { commander: { region: 'right', order: 15 } } },
+  'fields-list': { region: 'left', order: 20, priority: 20, steps: ['title', 'hide'], titleH: 22, movable: true, modes: { commander: { region: 'right', order: 15 } } },
   modules: { region: 'left', order: 25, priority: 60, steps: ['title'], titleH: 30 },
-  'combat-log': { region: 'left', order: 60, priority: 35, steps: ['title', 'hide'], titleH: 30 },
-  chat: { sel: '#chat', region: 'left', order: 70, priority: 50, steps: ['hide'] },
+  'combat-log': { region: 'left', order: 60, priority: 35, steps: ['title', 'hide'], titleH: 30, movable: true },
+  chat: { sel: '#chat', region: 'left', order: 70, priority: 50, steps: ['hide'], movable: true },
 
   // ---- right column
-  killfeed: { sel: '#killfeed', region: 'right', order: 10, priority: 10, steps: ['hide'] },
+  killfeed: { sel: '#killfeed', region: 'right', order: 10, priority: 10, steps: ['hide'], movable: true },
   workers: { region: 'right', order: 20, priority: 30, steps: ['title'], titleH: 26 },
-  'team-window': { region: 'right', order: 30, priority: 25, steps: ['title', 'hide'], titleH: 24 },
+  'team-window': { region: 'right', order: 30, priority: 25, steps: ['title', 'hide'], titleH: 24, movable: true },
   minimap: { sel: '#side', region: 'right', order: 90, priority: 100, steps: [] },
 
   // ---- centre column (start: toasts and banners; end, from order 60: prompts)

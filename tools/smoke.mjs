@@ -468,6 +468,73 @@ try {
   await scenario(browser, 'team-window', (page) => teamWindowCheck(page, 'desktop'));
   await scenario(browser, 'team-window-phone', (page) => teamWindowCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 
+  // U.2 (Track U) movable HUD windows: drag the combat log next to the team window, it snaps flush within the gap, the place is
+  // saved and survives a reload, Alt turns snapping off, and Reset layout (Controls screen) restores the default place.
+  await scenario(browser, 'hud-windows', async (page) => {
+    const { SNAP } = await import('../client/src/hud-windows-data.js');
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    const enter = async () => {
+      await page.goto(`${base}/?solo`);
+      await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+      await page.waitForTimeout(3000);
+      await page.keyboard.press('Space');
+      await fastForward(page, 20);
+      for (let i = 0; i < 6 && !(await page.evaluate(() => window.starfall.game.mode === 'soldier')); i++) { await page.keyboard.press('Space'); await page.waitForTimeout(1200); }
+      await page.waitForFunction(() => window.starfall.game.mode === 'soldier', null, { timeout: 15000 });
+      await page.evaluate(() => window.starfall.game.combatText.toggleLog(true));
+      await page.waitForFunction(() => document.querySelectorAll('.tw-row:not([hidden])').length >= 2 && window.starfall.hudWindows.rectOf('team-window'), null, { timeout: 10000 });
+      await page.waitForTimeout(400);
+    };
+    const rects = () => page.evaluate(() => { const w = window.starfall.hudWindows; return { log: w.rectOf('combat-log'), team: w.rectOf('team-window'), floating: w.isFloating('combat-log') }; });
+    const dragNextToTeam = async (alt) => {
+      const st = await page.evaluate(() => { const w = window.starfall.hudWindows; return { log: w.rectOf('combat-log'), team: w.rectOf('team-window'), h: w.handlePoint('combat-log') }; });
+      const dx = st.team.l - 7 - st.log.r, dy = st.team.t + 100 - st.log.t; // drop 7 px left of the team window, 100 px lower (clear of the toasts at the top)
+      if (alt) await page.keyboard.down('Alt');
+      await page.mouse.move(st.h.x, st.h.y);
+      await page.mouse.down();
+      await page.mouse.move(st.h.x + dx / 2, st.h.y + dy / 2, { steps: 6 });
+      await page.mouse.move(st.h.x + dx, st.h.y + dy, { steps: 6 });
+      await page.screenshot({ path: path.join(out, alt ? 'hud-windows-alt-drag.png' : 'hud-windows-drag.png') });
+      st.pre = await rects(); // the team window may move up when kill feed rows fade: judge the snap against what it snapped to
+      await page.mouse.up();
+      if (alt) await page.keyboard.up('Alt');
+      await page.waitForTimeout(250);
+      return st;
+    };
+    await enter();
+    const before = await rects();
+    if (before.floating) throw new Error('the log starts in its region');
+    await page.screenshot({ path: path.join(out, 'hud-windows-before.png') });
+    const dragged = await dragNextToTeam(false);
+    const after = await rects();
+    const gap = dragged.pre.team.l - dragged.pre.log.r;
+    const rows = Math.min(dragged.pre.team.b, dragged.pre.log.b) - Math.max(dragged.pre.team.t, dragged.pre.log.t); // they face each other
+    console.log('    hud-windows snapped:', JSON.stringify({ gap, rows, floating: after.floating }));
+    if (!after.floating) throw new Error('a dragged window leaves its region');
+    if (Math.abs(gap - SNAP.gap) > 1 || rows < 20) throw new Error(`the log should attach flush to the team window (gap ${SNAP.gap}): gap ${gap}, shared rows ${rows}`);
+    await page.screenshot({ path: path.join(out, 'hud-windows-snapped.png') });
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('starfall.hudlayout')));
+    if (!saved?.classes?.desktop?.['combat-log']?.ax) throw new Error(`the place should be saved per viewport class: ${JSON.stringify(saved)}`);
+    // reload: it stands in the same place
+    await enter();
+    const again = await rects();
+    if (!again.floating || Math.abs(again.log.l - after.log.l) > 1.5 || Math.abs(again.log.t - after.log.t) > 1.5) throw new Error(`the moved log should persist: ${JSON.stringify(after.log)} -> ${JSON.stringify(again.log)}`);
+    // Reset layout in the Controls screen restores the default
+    await page.keyboard.press('F10');
+    await page.click('text=Reset layout');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    const reset = await rects();
+    if (reset.floating || Math.abs(reset.log.l - before.log.l) > 1.5 || Math.abs(reset.log.t - before.log.t) > 1.5) throw new Error(`Reset layout should restore the default place: ${JSON.stringify(before.log)} -> ${JSON.stringify(reset.log)}`);
+    if (await page.evaluate(() => localStorage.getItem('starfall.hudlayout')) !== '{"v":1,"classes":{}}') throw new Error('reset clears the saved layout');
+    // Alt disables snapping
+    const altDrag = await dragNextToTeam(true);
+    const altGap = altDrag.pre.team.l - altDrag.pre.log.r;
+    console.log('    hud-windows alt gap:', altGap);
+    if (Math.abs(altGap - SNAP.gap) < 1.5) throw new Error('with Alt held the window should not snap');
+  });
+
   // U.2 Deploy screen: the chosen spawn point is marked on the deploy map and the minimap (with a label), the map pans to it,
   // hovering or focusing an option shows it, picking on the map works, and the marker is gone after deploying.
   const startSolo = async (page) => {

@@ -307,6 +307,16 @@ intersecting pair or panel clipped by the viewport; run it after touching any HU
 tested in `tests/hud-audit-lib.test.js`) also backs the `hud-layout` and `hud-layout-phone` smoke scenarios, so `npm run smoke` fails when a new panel overlaps
 another or leaves the viewport. A new panel must pass the audit: if it opens on demand, add it to `forceOpen` in the lib so the guard opens it too.
 
+### Movable windows (U.2)
+
+Panels flagged `movable: true` in `hud-layout-data.js` are windows (`client/src/hud-windows.js`; numbers in `hud-windows-data.js`, maths in
+`hud-windows-logic.js`). Dragging one calls `floatPanel(id, true)`: it moves to the `.hl-float` layer inside `#hud-layout`, positioned by
+`left/right/top/bottom` offsets from the nearest viewport edges, and its region re-flows. Snapping, clamping and overlap resolution are pure
+functions (rects in viewport px); the layout is saved in `localStorage` `starfall.hudlayout` as `{ v, classes: { desktop | phone-landscape |
+phone-portrait: { <panel id>: { ax, ox, ay, oy, w?, h?, fold? } } } }`. A new movable panel: add `movable: true` to its `PANELS` entry and a `WINDOWS`
+entry (title bar selector, size limits, fold). Never make the action bar, vitals, minimap, target frame or modal sheets movable.
+`window.starfall.hudWindows` (reset, setUnlocked, handlePoint, rectOf, rects) is for tests; `node tools/hud-overlap.mjs --moved` uses it.
+
 ## Testing tools
 
 - `npm test`: unit tests in `tests/`. Construct a `Match`, tick it, assert on state. Pass `systems: [...]` to test a

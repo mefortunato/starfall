@@ -11,6 +11,8 @@ import { planColumn, placeFor, FULL, TITLE } from './hud-layout-logic.js';
 
 const entries = new Map();      // id -> { id, def, el, region, h, titleH }
 const regions = new Map();      // region name -> element
+const placedFns = [];           // callbacks for newly placed panels (the movable windows, U.2)
+let floatEl = null;
 let layout = null, mode = 'soldier', ro = null, queued = false;
 
 const schedule = () => {
@@ -38,11 +40,14 @@ export function initHudLayout(hud = document.getElementById('hud')) {
       }
       layout.append(r);
     }
+    floatEl = document.createElement('div'); // where windows the player moved stand (hud-windows.js); same box as the HUD
+    floatEl.className = 'hl-float';
+    layout.append(floatEl);
     hud.prepend(layout);
     addEventListener('resize', schedule);
     if (typeof ResizeObserver !== 'undefined') ro = new ResizeObserver((list) => onResize(list));
   }
-  for (const r of layout.children) regions.set(r.dataset.hudRegion, r);
+  for (const r of layout.children) if (r.dataset.hudRegion) regions.set(r.dataset.hudRegion, r);
   for (const [id, def] of Object.entries(PANELS)) {
     if (!def.sel) continue;
     const el = document.querySelector(def.sel);
@@ -58,12 +63,13 @@ export function placePanel(el, id) {
   if (!layout) initHudLayout();
   const old = entries.get(id);
   if (old && old.el !== el) ro?.unobserve(old.el);
-  const ent = { id, def, el, region: null, h: 0, titleH: def.titleH ?? 0 };
+  const ent = { id, def, el, region: null, h: 0, titleH: def.titleH ?? 0, floating: old?.floating ?? false };
   entries.set(id, ent);
   el.classList.add('hl-panel');
   el.dataset.hudPanel = id;
   put(ent);
   ro?.observe(el);
+  for (const fn of placedFns) fn(ent);
   schedule();
   return el;
 }
@@ -71,6 +77,12 @@ export function placePanel(el, id) {
 function put(ent) {
   const { region, order } = placeFor(ent.def, mode);
   ent.el.style.order = order;
+  if (ent.floating && floatEl) { // moved by the player: stands in the float layer, out of its region's flow
+    if (ent.el.parentElement !== floatEl) floatEl.append(ent.el);
+    delete ent.el.dataset.hl;
+    ent.region = 'float';
+    return;
+  }
   const host = regions.get(region);
   if (host && ent.el.parentElement !== host) host.append(ent.el);
   ent.region = region;
@@ -82,6 +94,31 @@ export function setHudMode(next) {
   mode = next;
   for (const ent of entries.values()) if (ent.def.modes) put(ent);
   schedule();
+}
+
+/** U.2: a panel leaves its region for the float layer (on) or goes back to its place in the region (off). */
+export function floatPanel(id, on) {
+  const ent = entries.get(id);
+  if (!ent || ent.floating === !!on) return;
+  ent.floating = !!on;
+  put(ent);
+  schedule();
+}
+
+/** U.2: calls fn for every panel placed from now on and for those already placed. */
+export function onPanelPlaced(fn) {
+  placedFns.push(fn);
+  for (const ent of entries.values()) fn(ent);
+}
+
+/** U.2: boxes of the layout regions (top, left, centre, right, bottom), for windows that snap to region edges. */
+export function regionRects() {
+  const out = {};
+  for (const [name, el] of regions) {
+    const b = el.getBoundingClientRect();
+    if (b.width && b.height) out[name] = { l: b.left, t: b.top, r: b.right, b: b.bottom };
+  }
+  return out;
 }
 
 /** Boxes of every panel by id, for the movable windows (U.2) and the overlap tool. */
