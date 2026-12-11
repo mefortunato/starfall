@@ -321,7 +321,7 @@ export class Game {
       case 'target': this.targeting.onTarget(msg); break;
       case 'combat': this.targeting.onCombat(msg); break;
       case 'actions': this.actionBar.onActions(msg); break;
-      case 'cast': this.actionBar.onCast(msg); break;
+      case 'cast': this.actionBar.onCast(msg); this.vaultUi?.onCast(msg); break;
       case 'act': this.actionBar.onAct(msg); break;
       case 'pperks': this.pperksPanel.onPerks(msg); break;
       case 'hurt': this.hud.hurt(msg.dmg, msg.from); break;

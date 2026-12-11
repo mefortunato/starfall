@@ -13,6 +13,7 @@ import { WEAPON_COMBAT } from '../../shared/game/combat-data.js';
 import { chooseDefaultLoadout } from '../../shared/game/default-loadout.js';
 import { targetMarks, targetPulse, makeView, worldToMap, mapToWorld, yawToArrow, horizontalFov, coneHalf, markScale, pulseRings, rimDirection, nextZoom, toggleOrient, loadPrefs, savePrefs } from './minimap.js';
 import { ZOOMS, ORIENT_LABEL, ORIENT_BUTTON, SIZES, COLORS, PULSE, TARGET } from './minimap-data.js';
+import { BUILD_EXTRA_KEYS } from './vault-view-data.js';
 import { loadRememberedLoadout, saveRememberedLoadout } from './keybinds.js';
 import { DeployMap, renderSpecials } from './deploy-ui.js';
 import { weaponSpecials, specialsSummary, specialsText } from './special-info.js';
@@ -436,7 +437,7 @@ export class Hud {
       const noSeams = def.depot && !g.map.seams?.length; // N.6d: a depot needs ore seams (none in a classic economy)
       const b = el('button', `bb ${cmd.placing?.type === type ? 'on' : ''} ${missing.length || noSeams ? 'locked' : g.flux < def.cost ? 'poor' : ''}`);
       b.dataset.type = type;
-      b.append(el('kbd', null, String((i + 1) % 10)), el('b', null, structureName(type, g.team)), el('span', null, `◆ ${def.cost}`));
+      b.append(el('kbd', null, i < 10 ? String((i + 1) % 10) : BUILD_EXTRA_KEYS[type]?.label ?? ''), el('b', null, structureName(type, g.team)), el('span', null, `◆ ${def.cost}`));
       b.title = `${def.blurb}${missing.length ? `\nRequires: ${missing.map((r) => structureName(r, g.team)).join(', ')}` : ''}\nHealth ${def.hp} · builds in ${def.time} s`;
       b.onclick = () => { cmd.startPlacing(type); sfx.ui(); };
       build.append(b);

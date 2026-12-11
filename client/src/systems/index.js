@@ -28,6 +28,7 @@ import outposts from './outposts-view.js';
 import chainCombat from './auto-attack.js';
 import services from './services.js';
 import locker from './locker.js';
+import vault from './vault.js';
 import professions from './professions.js';
 import pets from './pets.js';
 import melee from './melee.js';
@@ -45,4 +46,4 @@ import workers from './workers.js';
 import construction from './construction.js';
 import teamWindow from './team-window.js';
 
-export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks, outposts, chainCombat, services, locker, professions, pets, melee, camps, stamina, recall, audio, comms, focusMarks, vision, redeploy, gathering, workers, construction, fields, teamWindow];
+export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks, outposts, chainCombat, services, locker, vault, professions, pets, melee, camps, stamina, recall, audio, comms, focusMarks, vision, redeploy, gathering, workers, construction, fields, teamWindow];

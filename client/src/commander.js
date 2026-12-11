@@ -16,6 +16,7 @@ import { terrainHit } from '../../shared/game/ray.js';
 import { buildModel } from './structures.js';
 import { sfx } from './sfx.js';
 import { commandFor } from './keybinds.js';
+import { BUILD_EXTRA_KEYS } from './vault-view-data.js';
 import { pickNearest } from './focus-ui.js';
 
 const ghostOk = new THREE.MeshBasicMaterial({ color: '#5dff8a', transparent: true, opacity: 0.45, depthWrite: false });
@@ -67,7 +68,9 @@ export class Commander {
     if (cmd === 'locker') { this.g.lockerUi?.toggleKey(); return; }
     if (this.g.workersUi?.key(code)) return; // N.6b: B hire, V G T H F orders for the selected workers (systems/workers.js)
     const i = code === 'Digit0' ? 9 : Number(code.replace('Digit', '')) - 1; // N.6d: 0 is the 10th entry (the depot)
-    if (code.startsWith('Digit') && BUILD_MENU[i]) return this.startPlacing(BUILD_MENU[i]);
+    if (code.startsWith('Digit') && BUILD_MENU[i] && i < 10) return this.startPlacing(BUILD_MENU[i]);
+    const extra = BUILD_MENU.find((type) => BUILD_EXTRA_KEYS[type]?.code === code); // entries past the tenth (the Vault)
+    if (extra) return this.startPlacing(extra);
     switch (code) {
       case 'KeyR': if (this.placing) this.placing.rot += STRUCTURES[this.placing.type].wall ? Math.PI / 8 : Math.PI / 4; break;
       case 'KeyQ': this.startPower('strike'); break;

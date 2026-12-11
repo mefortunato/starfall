@@ -1978,6 +1978,100 @@ try {
     await page.screenshot({ path: path.join(out, 'locker-commander.png') });
   });
 
+  // P4.2: the Vault. A soldier next to the team's finished Vault gets the prompt, banks an item through the sheet (4 s channel) and
+  // withdraws it again; the commander sees the contents in a sheet of his own. Desktop and phone.
+  const vaultCheck = async (page, kind) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.keyboard.press('Space');
+    await fastForward(page, 6);
+    const placed = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, team = g.team, p = m.players.get(g.myId), home = m.teams[team].stronghold;
+      m.teams[team].flux = 3000;
+      for (let i = 0; i < 60; i++) {
+        const a = i * 0.9, r = 16 + (i % 4) * 4, s = m.build(team, 'vault', home.x + Math.sin(a) * r, home.z + Math.cos(a) * r, 0);
+        if (typeof s === 'object') { s.progress = 1; s.site = null; s.hp = s.max ?? s.hp; return { id: s.id, x: s.x, z: s.z, ok: !!m.vault.structure(team) }; }
+      }
+      return null;
+    });
+    if (!placed?.ok) throw new Error(`could not place a Vault: ${JSON.stringify(placed)}`);
+    await page.evaluate((v) => {
+      const g = window.starfall.game, m = g.net.match, p = m.players.get(g.myId), inv = m.inventory;
+      const x = v.x + 5, z = v.z; p.pos = { x, y: m.terrain.heightAt(x, z), z };
+      inv.give(p, inv.newItem({ base: 'armor.weave', tier: 2 }));
+      inv.give(p, inv.newItem({ base: 'armor.weave', tier: 1 }));
+    }, placed);
+    await fastForward(page, 1);
+    await page.waitForTimeout(800);
+    const prompt = await page.evaluate(() => ({ shown: !!document.querySelector('.vt-prompt:not([hidden])'), st: window.starfall.game.systems.find((x) => x.id === 'vault').state.up }));
+    if (!prompt.shown) throw new Error(`the Vault prompt should show next to the Vault: ${JSON.stringify(prompt)}`);
+    if (kind === 'phone') await page.locator('.vt-prompt').click(); else await page.keyboard.press('Alt+KeyV');
+    await page.waitForTimeout(400);
+    if ((await page.locator('.vt-bank').count()) < 2) throw new Error('the Vault sheet should list the pack items with Bank buttons');
+    const box = await page.evaluate(() => { const r = document.querySelector('.vt-panel').getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: innerWidth, h: innerHeight }; });
+    if (box.l < -1 || box.r > box.w + 1 || box.t < -1 || box.b > box.h + 1) throw new Error(`the Vault sheet overflows the screen: ${JSON.stringify(box)}`);
+    await page.screenshot({ path: path.join(out, `vault-${kind}-sheet.png`) });
+    await page.locator('.vt-bank').first().click();
+    await page.waitForTimeout(300);
+    if (!(await page.locator('.vt-chan').count())) throw new Error('the 4 s channel should show in the sheet');
+    await page.screenshot({ path: path.join(out, `vault-${kind}-channel.png`) });
+    await fastForward(page, 5);
+    await page.waitForTimeout(500);
+    const banked = await page.evaluate(() => window.starfall.game.net.match.vault.list(window.starfall.game.team).length);
+    if (banked !== 1) throw new Error(`one item should be banked, got ${banked}`);
+    if ((await page.locator('.vt-take').count()) !== 1) throw new Error('the banked item should offer Withdraw');
+    await page.screenshot({ path: path.join(out, `vault-${kind}-banked.png`) });
+    await page.locator('.vt-take').click();
+    await fastForward(page, 5);
+    await page.waitForTimeout(500);
+    const back = await page.evaluate(() => window.starfall.game.net.match.vault.list(window.starfall.game.team).length);
+    if (back !== 0) throw new Error(`the withdrawn item should leave the Vault, ${back} left`);
+    if ((await page.locator('.vt-take').count()) !== 0) throw new Error('the sheet should be empty again');
+  };
+  await scenario(browser, 'vault', (page) => vaultCheck(page, 'desktop'));
+  await scenario(browser, 'vault-phone', (page) => vaultCheck(page, 'phone'), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  await scenario(browser, 'vault-commander', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 1, size: 3 });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.evaluate(() => { window.starfall.game.net.match.teams[window.starfall.game.team].flux = 3000; });
+    await page.keyboard.press('Minus');
+    const picking = await page.evaluate(() => window.starfall.game.commanderCtl.placing?.type ?? null);
+    await page.keyboard.press('Escape');
+    if (picking !== 'vault') throw new Error(`the - key should pick the Vault: ${picking}`);
+    if (!(await page.locator('#cmd-build .bb[data-type="vault"]').count())) throw new Error('the Vault is missing from the build menu');
+    const tip = await page.locator('#cmd-build .bb[data-type="vault"]').getAttribute('title');
+    if (!/250|Team stash/.test(`${tip}`)) throw new Error(`the Vault button needs its blurb: ${tip}`);
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, team = g.team, home = m.teams[team].stronghold;
+      for (let i = 0; i < 60; i++) {
+        const a = i * 0.9, r = 16 + (i % 4) * 4, s = m.build(team, 'vault', home.x + Math.sin(a) * r, home.z + Math.cos(a) * r, 0);
+        if (typeof s === 'object') { s.progress = 1; s.site = null; g.commanderCtl.focus(s.x, s.z); g.commanderCtl.height = 45; g.commanderCtl.selected = s.id; break; }
+      }
+      const bot = [...m.players.values()].find((q) => q.bot && q.team === team && q.role === 'soldier' && q.alive);
+      const v = m.vault.structure(team), x = v.x + 4;
+      bot.pos = { x, y: m.terrain.heightAt(x, v.z), z: v.z };
+      m.inventory.give(bot, m.inventory.newItem({ base: 'armor.weave', tier: 2 }));
+      const r = m.vault.bank(bot, m.inventory.invOf(bot).pack.find(Boolean).uid);
+      if (r) throw new Error(`bot bank refused: ${r}`);
+      const at = { ...bot.pos }; // the bot would walk off and break the channel: hold it there
+      for (let i = 0; i < 100; i++) { bot.pos = { ...at }; m.tick(0.05); }
+    });
+    await page.waitForTimeout(1200);
+    const btn = page.locator('.inv-cmd .vt-open');
+    if ((await btn.count()) !== 1) throw new Error('the commander has no Vault button');
+    await btn.click();
+    await page.waitForTimeout(400);
+    if ((await page.locator('.vt-row').count()) !== 1 || (await page.locator('.vt-bank, .vt-take').count()) !== 0) throw new Error('the commander should see one read-only Vault row');
+    await page.screenshot({ path: path.join(out, 'vault-commander.png') });
+  });
+
   // L.1: the commander marks an enemy from the top-down view (key and button), the chevron draws there, and J opens the locker.
   await scenario(browser, 'commander-mark', async (page) => {
     await page.goto(base);

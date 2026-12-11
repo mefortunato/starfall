@@ -48,6 +48,8 @@ export const COMMANDS = [
   { id: 'chain', label: 'Chain combat on / off', group: 'Combat', def: pair('KeyU') },
   { id: 'interact', label: 'Interact (pick up, open, use)', group: 'Combat', def: pair('KeyE') },
   // R.1: redeploy to another spawn point from next to the stronghold or a Field Relay (plain E also does it at a relay).
+  // P4.2: the Vault sheet within reach of the own Vault. Plain interact (E) also opens it, unless a crate, the services screen or a seam owns E there.
+  { id: 'vault', label: 'Use the Vault (when near it; also E where nothing else uses E)', group: 'Combat', def: pair('Alt+KeyV') },
   { id: 'redeploy', label: 'Redeploy to another spawn point (at the stronghold or a Field Relay)', group: 'Combat', def: pair('Alt+KeyE') },
   { id: 'cycleLoot', label: 'Next item in a crate', group: 'Combat', def: pair('KeyX') },
   { id: 'gear', label: 'Gear window', group: 'Windows', def: pair('KeyI') },

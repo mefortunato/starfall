@@ -115,7 +115,7 @@ export const STRUCTURES = {
     blurb: 'Forward drop-off for ore: soldiers and workers deliver here. Must be near an ore seam; needs no territory.',
   },
   // P4.1: the Vault (DESIGN section 6, vault-data.js): the team's shared stash; soldiers bank and withdraw items standing near it. One
-  // per team (also counting one on a field pad), anywhere in territory or on a held field's pad. Not in BUILD_MENU until the client half (P4.2).
+  // per team (also counting one on a field pad), anywhere in territory or on a held field's pad. In BUILD_MENU (P4.2).
   vault: {
     names: ['Vault Uplink', 'Stash Drop'], hp: 1200, cost: 250, time: 24, radius: 3.4, max: 1, unique: true, vault: true,
     solids: [{ kind: 'box', hx: 2.6, hz: 2.6, h: 4.2 }],
@@ -123,7 +123,7 @@ export const STRUCTURES = {
   },
 };
 export const STRUCTURE_IDS = Object.keys(STRUCTURES);
-export const BUILD_MENU = ['extractor', 'armory', 'nanolab', 'siege', 'beacon', 'sentry', 'cannon', 'wall', 'pylon', 'depot']; // key 0 = the 10th
+export const BUILD_MENU = ['extractor', 'armory', 'nanolab', 'siege', 'beacon', 'sentry', 'cannon', 'wall', 'pylon', 'depot', 'vault']; // key 0 = the 10th; the 11th (vault) has no digit, client BUILD_EXTRA_KEYS (client/src/vault-view-data.js)
 export const structureName = (type, team) => STRUCTURES[type].names[TEAMS[team].faction === 'aurex' ? 0 : 1];
 
 /** Circles (in world space) that a structure occupies, for overlap tests and navigation. */
