@@ -214,7 +214,7 @@ function analyse(race, name, frames) {
     const lag = frames.map((f) => Math.abs(Math.atan2(Math.sin(f.L.legWorld - f.aim), Math.cos(f.L.legWorld - f.aim))));
     res.turn = { pivotSteps: steps, maxPelvisLagDeg: deg(Math.max(...lag)), settledLagDeg: deg(lag[lag.length - 1]), slideM: r(gaitStats(L, 0, 2.6)?.slidePlanted * 0 + (() => { let s = 0; for (let i = 1; i < L.length; i++) for (const k of ['L', 'R']) if (L[i - 1][`pl${k}`] && L[i][`pl${k}`]) s += Math.hypot(L[i][`f${k}`][0] - L[i - 1][`f${k}`][0], L[i][`f${k}`][2] - L[i - 1][`f${k}`][2]); return s; })(), 3) };
   }
-  if (['melee', 'ranged', 'jog', 'sprint', 'strafe', 'backpedal', 'aim'].includes(name)) {
+  if (['melee', 'heavy', 'lunge', 'stagger', 'ranged', 'recoilheavy', 'jog', 'sprint', 'strafe', 'backpedal', 'aim'].includes(name)) {
     const G = L.filter((d) => d.gun);
     const dist = (d, s) => Math.hypot(d.gun[0] - d[`hand${s}w`][0], d.gun[1] - d[`hand${s}w`][1], d.gun[2] - d[`hand${s}w`][2]);
     const near = G.map((d) => Math.min(dist(d, 'L'), dist(d, 'R')));
