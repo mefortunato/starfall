@@ -181,13 +181,13 @@
 .ab-slot .ab-badge:hover { background: #fff; }
 .ab-slot .ab-badge[hidden] { display: none; }
 
-/* The log sits bottom left, under the chat window. */
+/* The log stacks directly above the chat window (left column). Below it there is no room: the action bar and the weapon
+   box run from x 168 across the bottom. 156px = the chat's bottom, 26vh = its tallest log, 30px = its channel row. */
+#hud .ct-log { left: 16px; bottom: calc(156px + 26vh + 20px); width: min(420px, calc(50vw - 110px)); height: 80px; }
+#hud:has(#cmdbar:not([hidden])) .ct-log { bottom: calc(140px + 26vh + 20px); }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
-  #hud .ct-log { left: calc(var(--sal, 0px) + 6px); bottom: calc(var(--sab, 0px) + 4px); width: 44vw; height: 110px; font-size: 10px; }
+  #hud .ct-log { left: calc(var(--sal, 0px) + 6px); bottom: calc(var(--sab, 0px) + 152px + 10vh + 30px); width: 44vw; height: 90px; font-size: 10px; }
+  #hud:has(#cmdbar:not([hidden])) .ct-log { bottom: calc(var(--sab, 0px) + 56px + 10vh + 30px); }
 }
-
-/* Commander view: the command bar owns the bottom left, so the log goes above the chat instead. */
-#hud:has(#cmdbar:not([hidden])) .ct-log { bottom: 290px; }
-@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
-  #hud:has(#cmdbar:not([hidden])) .ct-log { bottom: calc(var(--sab, 0px) + 120px); }
-}
+/* Very short windows: the log and the Control Fields list would share the left column; the list yields while the log is open. */
+@media (max-height: 640px) { #hud:has(.ct-log:not([hidden])) .fld-list { display: none; } }
