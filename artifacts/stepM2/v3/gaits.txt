@@ -1,0 +1,38 @@
+M.3e gait looks A (Sprinter, physics-true) vs B (Runner): browser bone measurements, local body, steady windows (tools/motion-capture.mjs --gait <look>; same metric definitions as diagnosis.md)
+flightSolver = neither foot planted; bothUp3cm = both soles >3 cm above the lowest sole; slidePlanted = planted-foot motion / distance travelled (the runner look's price); slideGround = soles within 2 cm of the ground moving / distance
+race	mode	look	speed	cadenceSpm	stepM	cycleS	rhythm	flightSolver	bothFeetUp5cm	doubleSupport	slidePlanted	slideGround	pelvisBobM	kneeMaxDeg	footLiftM	leanDeg
+terran	jog	A Sprinter	8.5	300	1.72	0.4	1	0.52	0.4	0	0.009	0.005	0.056	111	0.36	7
+terran	jog	B Runner	8.5	369	1.4	0.325	0.99	0.3	0.26	0	0.056	0.028	0.071	116	0.41	7
+terran	sprint	A Sprinter	13	335	2.3	0.358	0.93	0.63	0.52	0	0.005	0.002	0.07	120	0.4	10
+terran	sprint	B Runner	13	436	1.8	0.275	1	0.37	0.3	0	0.086	0.038	0.081	128	0.46	10
+graven	jog	A Sprinter	7.82	218	2.2	0.55	0.97	0.37	0.47	0	0.024	0.01	0.094	99	0.43	5
+graven	jog	B Runner	7.82	253	1.9	0.475	0.99	0.22	0.24	0	0.067	0.029	0.116	106	0.48	5
+graven	sprint	A Sprinter	11.96	248	2.85	0.483	0.98	0.52	0.54	0	0.015	0.005	0.104	113	0.5	7
+graven	sprint	B Runner	11.96	300	2.41	0.4	1	0.26	0.43	0	0.102	0.035	0.125	116	0.57	7
+lumen	jog	A Sprinter	8.24	267	1.88	0.45	0.93	0.51	0.62	0	0.006	0.002	0.047	107	0.49	5
+lumen	jog	B Runner	8.24	281	1.78	0.428	0.97	0.3	0.35	0	0.055	0.022	0.081	115	0.56	5
+lumen	sprint	A Sprinter	12.61	294	2.61	0.408	1	0.64	0.75	0	0.003	0	0.05	117	0.58	7
+lumen	sprint	B Runner	12.61	306	2.5	0.392	0.97	0.4	0.47	0	0.084	0.028	0.109	129	0.64	7
+kestrel	jog	A Sprinter	9.52	300	1.94	0.4	0.98	0.55	0.54	0	0.009	0.003	0.05	116	0.4	7
+kestrel	jog	B Runner	9.52	322	1.77	0.372	0.98	0.31	0.3	0	0.069	0.041	0.097	127	0.48	7
+kestrel	sprint	A Sprinter	14.56	322	2.72	0.372	0.97	0.67	0.78	0	0.005	0	0.084	129	0.47	10
+kestrel	sprint	B Runner	14.56	400	2.19	0.3	1	0.44	0.33	0	0.083	0.041	0.094	135	0.53	10
+
+Pure-Node frame-by-frame check of the same looks (tools/gait-metrics.mjs; flight and double-flight from the solver, slide = planted anchors):
+race	mode	look	speed	slidePct	flightPct	doubleFlightPct	contactPct	stepsPerMin	stepLenM	stepRhythm	pelvisBobCm
+terran	jog	Sprinter	8.5	0	50	50	25	299	1.71	0.99	5.6
+terran	sprint	Sprinter	13	0	61	58	20	341	2.29	0.99	7
+terran	jog	Runner	8.5	6.2	28	38	36	368	1.39	1	7.1
+terran	sprint	Runner	13	9.5	37	41	32	427	1.83	1	8.2
+graven	jog	Sprinter	7.82	0	40	48	30	214	2.19	1	9.4
+graven	sprint	Sprinter	11.96	0	52	55	24	254	2.82	1	10.3
+graven	jog	Runner	7.82	6.1	20	34	40	250	1.88	0.99	11.6
+graven	sprint	Runner	11.96	10.4	27	41	37	298	2.41	1	12.5
+lumen	jog	Sprinter	8.24	0	51	57	24	267	1.85	1	4.7
+lumen	sprint	Sprinter	12.61	0	63	61	19	293	2.58	0.99	5
+lumen	jog	Runner	8.24	5.7	31	44	34	281	1.76	0.99	8.1
+lumen	sprint	Runner	12.61	8.9	41	49	30	305	2.48	0.99	10.9
+kestrel	jog	Sprinter	9.52	0	55	55	23	298	1.92	1	5
+kestrel	sprint	Sprinter	14.56	0	65	61	18	326	2.68	1	8.3
+kestrel	jog	Runner	9.52	6.9	33	41	34	323	1.77	0.99	9.7
+kestrel	sprint	Runner	14.56	9.7	41	45	30	388	2.25	1	9.4

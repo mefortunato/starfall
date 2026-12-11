@@ -13,7 +13,7 @@
 // character.group.rotation.y is the aim heading. Limb angles are deltas from the model's rest pose, positive swings the
 // end of the limb backwards (like the rest of the character code).
 
-import { GAIT, RACE_GAIT, LOCO, AIR, REF_LEG } from './anim-data.js';
+import { GAIT, LOCO, AIR, REF_LEG, gaitTable, gaitTune, DEFAULT_GAIT } from './anim-data.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -22,8 +22,8 @@ const smooth01 = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return
 const follow = (dt, tau) => (tau <= 0 ? 1 : 1 - Math.exp(-dt / tau));
 
 /** Linear interpolation in a GAIT column at ground speed v. */
-export function gait(col, v) {
-  const xs = GAIT.speed, ys = GAIT[col];
+export function gait(col, v, G = GAIT) {
+  const xs = G.speed, ys = G[col];
   if (v <= xs[0]) return ys[0];
   for (let i = 1; i < xs.length; i++) {
     if (v <= xs[i]) return lerp(ys[i - 1], ys[i], (v - xs[i - 1]) / (xs[i] - xs[i - 1]));
@@ -75,10 +75,12 @@ export class Locomotion {
    * ground), hipHalf (half the distance between the hip joints), thighRest, kneeRest (rest-pose angles, rad), abdRest (the
    * rest pose's sideways splay of the left leg, rad) }.
    */
-  constructor(dims, race = 'terran') {
+  constructor(dims, race = 'terran', look = DEFAULT_GAIT) {
     this.d = { thighRest: 0, kneeRest: 0, hipHalf: 0.09, ...dims };
     this.L = this.d.thigh + this.d.shin;
-    this.tune = RACE_GAIT[race] || RACE_GAIT.terran;
+    this.look = look;                      // gait preset (anim-data.js GAIT_LOOKS): 'sprinter' (physics-true) or 'runner'
+    this.G = gaitTable(look);
+    this.tune = gaitTune(look, race);
     this.k = this.L / REF_LEG;            // stride scale: longer legs, longer strides
     this.legs = [mkLeg(), mkLeg()];
     this.inited = false;
@@ -159,7 +161,7 @@ export class Locomotion {
 
   /** One short step of the animation (update() splits long frames into these). */
   step(dt, inp) {
-    const T = LOCO, tune = this.tune, d = this.d, L = this.L;
+    const T = LOCO, tune = this.tune, G = this.G, d = this.d, L = this.L;
     this.time += dt;
     if (!this.inited) { this.reset(inp.x, inp.z, inp.aim); this.py = inp.y; }
     // ---- velocity from what was actually drawn
@@ -247,15 +249,16 @@ export class Locomotion {
     const psi = wrap(this.legWorld - aim);
 
     // ---- gait numbers for this speed
-    const duty = gait('duty', speed) + (tune.duty || 0) * smooth01(3, 5.6, speed);
-    let cyc = gait('cycle', speed) * Math.sqrt(L / REF_LEG) * tune.tempo;
-    const lsMax = gait('stance', speed) * L * tune.stride;
-    if (speed * duty * cyc > lsMax) cyc = lsMax / (speed * duty);       // the stance would not fit the leg: step faster
+    const duty = gait('duty', speed, G) + (tune.duty || 0) * smooth01(3, 5.6, speed);
+    let cyc = gait('cycle', speed, G) * Math.sqrt(L / REF_LEG) * tune.tempo;
+    const lsMax = gait('stance', speed, G) * L * tune.stride;
+    const slip = gait('slip', speed, G);                                  // share of the body's speed a planted foot slides along with it (the runner look)
+    if (speed * duty * cyc * (1 - slip) > lsMax) cyc = lsMax / (speed * duty * (1 - slip));   // the stance would not fit the leg: step faster
     cyc = Math.max(cyc, 0.15);
-    const Ls = speed * duty * cyc;                                       // how far the hip travels over one stance
-    const ahead = Math.min(T.landFrac * Ls, 0.5 * L);                    // where the next foot lands, ahead of the hip
-    const lift = gait('lift', speed) * this.k * tune.lift;
-    const heelRise = gait('heel', speed) * this.k;
+    const Ls = speed * duty * cyc * (1 - slip);                          // how far the hip travels over one stance, relative to the foot
+    const ahead = Math.min(T.landFrac * (tune.land ?? 1) * Ls, 0.5 * L);                    // where the next foot lands, ahead of the hip
+    const lift = gait('lift', speed, G) * this.k * tune.lift;
+    const heelRise = gait('heel', speed, G) * this.k;
 
     // ---- the gait clock: one phase for the character, the right leg exactly half a cycle after the left
     const wantClock = !airborne && (this.clockOn ? speed > T.clockOff : speed > T.clockOn);
@@ -291,8 +294,8 @@ export class Locomotion {
       const eL = this.legs[0].e, eR = this.legs[1].e;
       const stepAmt = clamp(speed / 3, 0, 1) * (1 - this.ab);
       const sig = this.clockOn ? Math.cos(Math.PI * 2 * this.phi) : (eL - eR) * 0.5;
-      const yawOsc = -gait('yaw', speed) * tune.yaw * sig * stepAmt;
-      const rollOsc = gait('roll', speed) * tune.roll * ((this.legs[0].planted ? 1 : 0) - (this.legs[1].planted ? 1 : 0)) * stepAmt * (duty > 0.45 ? 1 : 0.5);
+      const yawOsc = -gait('yaw', speed, G) * tune.yaw * sig * stepAmt;
+      const rollOsc = gait('roll', speed, G) * tune.roll * ((this.legs[0].planted ? 1 : 0) - (this.legs[1].planted ? 1 : 0)) * stepAmt * (duty > 0.45 ? 1 : 0.5);
       this.osc.yaw += (yawOsc - this.osc.yaw) * follow(dt, 0.04);
       this.osc.roll += (rollOsc - this.osc.roll) * follow(dt, 0.05);
     }
@@ -317,6 +320,7 @@ export class Locomotion {
         if (wrapped && g.clocked) g.w = 1;
       }
       if (g.planted) {
+        if (slip > 0 && this.clockOn) { g.ax += this.vx * slip * dt; g.az += this.vz * slip * dt; }   // controlled foot slide
         g.ox = g.ax - h.x; g.oz = g.az - h.z;
         if (this.clockOn) {
           if (g.armed && g.p >= duty) this.liftFoot(g, duty, cyc, true);
@@ -364,7 +368,7 @@ export class Locomotion {
 
     // ---- pelvis height
     const ah = d.ankleH;
-    let target_P = -(gait('crouch', speed) * tune.crouch + T.idleCrouch) * L;
+    let target_P = -(gait('crouch', speed, G) * tune.crouch + T.idleCrouch) * L;
     // a run compresses through the stance and rises in flight (twice per cycle); a walk vaults over the stance leg (the
     // straight legs do that by themselves)
     for (let i = 0; i < 2; i++) {
@@ -372,7 +376,7 @@ export class Locomotion {
       g.e = clamp((g.ox * this.hx + g.oz * this.hz) / half, -1, 1);
     }
     const runW = smooth01(0.5, 0.4, duty) * (airborne ? 0 : 1) * (this.clockOn ? 1 : 0);
-    target_P -= 0.5 * gait('bob', speed) * tune.bounce * this.k * runW * Math.cos(Math.PI * 4 * (this.phi - duty * T.bobPhase));
+    target_P -= 0.5 * gait('bob', speed, G) * tune.bounce * this.k * runW * Math.cos(Math.PI * 4 * (this.phi - duty * T.bobPhase));
     target_P -= this.sq;
     if (airborne) target_P = this.sq * -1;
     this.P += (target_P - this.P) * follow(dt, T.pelvisBlend);
@@ -418,9 +422,9 @@ export class Locomotion {
     }
 
     // ---- arms: from the gait clock, each arm with the opposite leg, so the two are exactly half a cycle apart
-    const swingFwd = clamp(Math.min(gait('arm', speed) * tune.arm, T.armTotalMax - Math.max(0, this.lean)), 0, 2), swingBack = gait('armBack', speed) * tune.arm;
+    const swingFwd = clamp(Math.min(gait('arm', speed, G) * tune.arm, T.armTotalMax - Math.max(0, this.lean)), 0, 2), swingBack = gait('armBack', speed, G) * tune.arm;
     const armDir = lerp(T.armMinFrac, 1, Math.abs(gcos));
-    const elbowBase = gait('elbow', speed) * tune.elbow;
+    const elbowBase = gait('elbow', speed, G) * tune.elbow;
     const vt = clamp(vy / AIR.vRef, -1, 1);
     this.aimPitch += (clamp(inp.pitch || 0, -1.4, 1.4) - this.aimPitch) * follow(dt, T.pitchBlend);
     this.carryK += ((this.carry ? 1 : 0) - this.carryK) * follow(dt, T.carryBlend);
@@ -455,7 +459,7 @@ export class Locomotion {
     }
 
     const speedFrac = clamp(speed / 14, 0, 1.2);
-    const leanFwd = gait('lean', speed) * tune.lean * (gcos >= 0 ? gcos : gcos * T.backLean);
+    const leanFwd = gait('lean', speed, G) * tune.lean * (gcos >= 0 ? gcos : gcos * T.backLean);
     const accelLean = clamp(this.accel * T.accelLean, -T.brakeLeanMax, T.accelLeanMax) * (gcos >= 0 ? 1 : -1) * Math.min(1, speed / 2 + Math.abs(this.accel) / 20);
     const leanT = leanFwd + accelLean * (1 - this.ab * 0.5) + (this.sq > 0 ? this.sq * 0.9 : 0) + (airborne ? 0.08 : 0);
     this.lean += (leanT - this.lean) * follow(dt, this.accel < -T.brakeAccel && leanT < this.lean ? T.brakeLeanBlend : T.leanBlend);

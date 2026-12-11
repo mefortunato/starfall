@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { RACES, RACE_IDS, getRace } from '../../shared/races.js';
 import { Character } from './character.js';
 import { PREVIEW, newPreview, setMode, stepPreview } from './racepicker-data.js';
+import { GAIT_LOOKS, GAIT_LABELS } from './anim-data.js';
+import { loadGait, saveGait } from './gait-look.js';
 
 const PREVIEW_COLOR = '#ffcf5a'; // Aurex gold trim, so the preview matches the grassland look
 
@@ -51,6 +53,7 @@ export function createRacePicker(container, canvas, initial) {
   }
   modeButton('auto', 'Auto', 'Cycle idle, jog and sprint', () => setMode(preview, 'auto'));
   for (const m of PREVIEW.modes) modeButton(m, PREVIEW.labels[m], `Show the ${PREVIEW.labels[m].toLowerCase()} at this race's speed`, () => setMode(preview, m));
+  modeButton('stopgo', 'Stop/go', 'Jog, stop, jog again: starts and stops', () => setMode(preview, 'stopgo'));
   modeButton('slow', 'Slow', 'Slow motion', () => { preview.slow = !preview.slow; });
   function syncButtons() {
     for (const [id, b] of modeButtons) {
@@ -100,62 +103,107 @@ export function createRacePicker(container, canvas, initial) {
     }
   }
 
-  // ---------------------------------------------------------------- Turntable preview
+  // ---------------------------------------------------------------- A/B preview (M.3e)
+  // Two figures side by side, each on its own treadmill in its own half of the canvas: the same race, the same speed, the two
+  // gait looks (anim-data.js GAIT_LOOKS) driven by the real locomotion. The camera stays on the side view (no turntable), so the
+  // legs can be compared. Clicking a label picks that look for the game (`starfall.gait`, also in Controls).
+  preview.fixed = true;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(canvas.width, canvas.height, false);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight('#cfe6ff', '#7a6a3a', 2.2));
-  const key = new THREE.DirectionalLight('#ffd2a8', 3);
-  key.position.set(2, 4, 5);
-  const rim = new THREE.DirectionalLight('#ffe9b8', 2);
-  rim.position.set(-3, 2, -4);
-  scene.add(key, rim);
-  // A treadmill belt: the runner stays put and the stripes scroll under it, so the run reads as motion.
-  const belt = new THREE.Mesh(
-    new THREE.BoxGeometry(PREVIEW.beltWidth, 0.12, PREVIEW.beltLength),
-    new THREE.MeshStandardMaterial({ color: '#5a6a36', emissive: '#8fc257', emissiveIntensity: 0.06, flatShading: true }),
-  );
-  belt.position.y = -0.06;
-  scene.add(belt);
-  const stripeCount = Math.round(PREVIEW.beltLength / PREVIEW.stripeGap), stripeSpan = stripeCount * PREVIEW.stripeGap;
-  const stripeGeo = new THREE.BoxGeometry(PREVIEW.beltWidth * 0.92, 0.012, 0.06);
-  const stripes = [];
-  for (let i = 0; i < stripeCount; i++) {
-    const m = new THREE.Mesh(stripeGeo, new THREE.MeshBasicMaterial({ color: '#e8dca4', transparent: true, opacity: 0.4, depthWrite: false }));
-    scene.add(m);
-    stripes.push(m);
+  renderer.setScissorTest(true);
+  const wrap = document.createElement('div');
+  wrap.className = 'preview-wrap';
+  canvas.replaceWith(wrap);
+  const labels = document.createElement('div');
+  labels.className = 'preview-labels';
+  wrap.append(canvas, labels);
+  let chosen = loadGait();
+  const labelButtons = new Map();
+  for (const look of GAIT_LOOKS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'preview-look';
+    b.dataset.look = look;
+    b.title = look === 'sprinter' ? 'Physics-true gait: both feet leave the ground for much of each stride' : 'Feet stay down longer (a little foot slide): reads as running. Click to use this look in the game.';
+    b.innerHTML = '<b></b><i></i>';
+    b.querySelector('b').textContent = GAIT_LABELS[look];
+    b.addEventListener('click', () => { chosen = look; saveGait(look); syncLooks(); });
+    labels.append(b);
+    labelButtons.set(look, b);
   }
-  function moveStripes() {
-    for (let i = 0; i < stripeCount; i++) {
-      const u = (((i * PREVIEW.stripeGap - preview.ground) % stripeSpan) + stripeSpan) % stripeSpan / stripeSpan; // 0..1 along the belt
-      const m = stripes[i];
-      m.position.set(0, 0.008, (u - 0.5) * stripeSpan);
-      m.material.opacity = 0.45 * Math.sin(Math.PI * u) ** 1.5; // fade at both ends so stripes do not pop
+  function syncLooks() {
+    for (const [look, b] of labelButtons) {
+      b.classList.toggle('on', look === chosen);
+      b.querySelector('i').textContent = look === chosen ? 'in use' : 'use';
     }
   }
-  const camera = new THREE.PerspectiveCamera(30, canvas.width / canvas.height, 0.1, 50);
+  syncLooks();
 
-  let character = null;
+  function makeStage() {
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight('#cfe6ff', '#7a6a3a', 2.2));
+    const key = new THREE.DirectionalLight('#ffd2a8', 3);
+    key.position.set(2, 4, 5);
+    const rim = new THREE.DirectionalLight('#ffe9b8', 2);
+    rim.position.set(-3, 2, -4);
+    scene.add(key, rim);
+    // A treadmill belt: the runner stays put and the stripes scroll under it, so the run reads as motion.
+    const belt = new THREE.Mesh(
+      new THREE.BoxGeometry(PREVIEW.beltWidth, 0.12, PREVIEW.beltLength),
+      new THREE.MeshStandardMaterial({ color: '#5a6a36', emissive: '#8fc257', emissiveIntensity: 0.06, flatShading: true }),
+    );
+    belt.position.y = -0.06;
+    scene.add(belt);
+    const stripeCount = Math.round(PREVIEW.beltLength / PREVIEW.stripeGap), stripeSpan = stripeCount * PREVIEW.stripeGap;
+    const stripeGeo = new THREE.BoxGeometry(PREVIEW.beltWidth * 0.92, 0.012, 0.06);
+    const stripes = [];
+    for (let i = 0; i < stripeCount; i++) {
+      const m = new THREE.Mesh(stripeGeo, new THREE.MeshBasicMaterial({ color: '#e8dca4', transparent: true, opacity: 0.4, depthWrite: false }));
+      scene.add(m);
+      stripes.push(m);
+    }
+    const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+    return {
+      scene, camera, character: null,
+      move() {
+        for (let i = 0; i < stripeCount; i++) {
+          const u = (((i * PREVIEW.stripeGap - preview.ground) % stripeSpan) + stripeSpan) % stripeSpan / stripeSpan; // 0..1 along the belt
+          const m = stripes[i];
+          m.position.set(0, 0.008, (u - 0.5) * stripeSpan);
+          m.material.opacity = 0.45 * Math.sin(Math.PI * u) ** 1.5; // fade at both ends so stripes do not pop
+        }
+      },
+      dispose() {
+        this.character?.dispose();
+        belt.geometry.dispose(); belt.material.dispose(); stripeGeo.dispose();
+        for (const m of stripes) m.material.dispose();
+      },
+    };
+  }
+  const stages = GAIT_LOOKS.map((look) => ({ look, ...makeStage() }));
+
   function select(id) {
     race = id;
     for (const [rid, b] of buttons) b.classList.toggle('on', rid === id);
     renderDetails();
     for (const f of onChange) f(id);
-    if (character) { scene.remove(character.group); character.dispose(); }
-    character = new Character(id, PREVIEW_COLOR, null);
-    character.group.rotation.y = 0;
-    character.relocate();
-    scene.add(character.group);
+    for (const st of stages) {
+      if (st.character) { st.scene.remove(st.character.group); st.character.dispose(); }
+      st.character = new Character(id, PREVIEW_COLOR, null, { gait: st.look });
+      st.character.group.rotation.y = 0;
+      st.character.relocate();
+      st.scene.add(st.character.group);
+    }
   }
 
-  // Frame the whole model, whatever its size (it changes when the full model finishes loading). The camera orbits
-  // (the turntable) while idle and settles on a 3/4 side view while running; the runner itself never turns.
-  function frameCamera() {
-    const h = character.height, d = h * PREVIEW.camDist + 1.0;
-    camera.position.set(Math.sin(preview.azimuth) * d, h * PREVIEW.camHeight, Math.cos(preview.azimuth) * d);
-    camera.lookAt(0, h * PREVIEW.lookHeight, 0);
+  // Frame the whole model, whatever its size (it changes when the full model finishes loading). The camera stays on the 3/4
+  // side view; the runner itself never turns.
+  function frameCamera(st) {
+    const h = st.character.height, d = h * PREVIEW.camDist + 1.0;
+    st.camera.position.set(Math.sin(preview.azimuth) * d, h * PREVIEW.camHeight, Math.cos(preview.azimuth) * d);
+    st.camera.lookAt(0, h * PREVIEW.lookHeight, 0);
   }
 
   let running = true, last = performance.now();
@@ -164,12 +212,23 @@ export function createRacePicker(container, canvas, initial) {
     const raw = Math.min((now - last) / 1000, 0.1);
     last = now;
     const dt = stepPreview(preview, raw, RACES[race].speed);
-    // The existing character animation, at the race's real jog / sprint speed (it walks on the spot).
-    character.animate(dt, preview.speed, false);
-    moveStripes();
+    const W = canvas.width, H = canvas.height, half = Math.floor(W / 2);
+    renderer.setClearColor(0x000000, 0);
+    renderer.setScissor(0, 0, W, H);
+    renderer.clear();
+    stages.forEach((st, i) => {
+      // The existing character animation, at the race's real jog / sprint speed (it walks on the spot).
+      st.character.animate(dt, preview.speed, false);
+      st.move();
+      frameCamera(st);
+      st.camera.aspect = half / H;
+      st.camera.updateProjectionMatrix();
+      const x = i * half, w = i === stages.length - 1 ? W - x : half;
+      renderer.setViewport(x, 0, w, H);
+      renderer.setScissor(x, 0, w, H);
+      renderer.render(st.scene, st.camera);
+    });
     syncButtons();
-    frameCamera();
-    renderer.render(scene, camera);
     requestAnimationFrame(frame);
   }
 
@@ -180,13 +239,10 @@ export function createRacePicker(container, canvas, initial) {
     get race() { return race; },
     onChange: (f) => onChange.push(f),
     get preview() { return preview; },
+    get gait() { return chosen; },
     dispose() {
       running = false;
-      if (character) character.dispose();
-      belt.geometry.dispose();
-      belt.material.dispose();
-      stripeGeo.dispose();
-      for (const m of stripes) m.material.dispose();
+      for (const st of stages) st.dispose();
       renderer.dispose();
     },
   };

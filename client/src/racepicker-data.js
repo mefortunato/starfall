@@ -19,6 +19,9 @@ export const PREVIEW = {
   camDist: 2.7, camHeight: 0.55, lookHeight: 0.5,
   // Moving ground: stripe spacing and belt size (m).
   stripeGap: 0.6, beltLength: 7, beltWidth: 2.6,
+  // Stop-and-go (M.3e): jog for `run` seconds, stand for `stand`, repeat: shows starts and stops in both gait looks.
+  stopGo: { run: 1.8, stand: 1.4 },
+  // The A/B comparison view: two figures side by side, each in its own half of the canvas.
 };
 
 /** The speed a mode aims for, in m/s, for a race speed multiplier. */
@@ -29,7 +32,13 @@ export function modeSpeed(mode, raceSpeed = 1) {
 }
 
 export function newPreview() {
-  return { auto: true, mode: 'idle', t: 0, speed: 0, slow: false, azimuth: 0, ground: 0 };
+  return { auto: true, mode: 'idle', t: 0, speed: 0, slow: false, azimuth: 0, ground: 0, fixed: false };
+}
+
+/** Target speed of the stop-and-go mode at preview time t: jog first, then stand, repeating. */
+export function stopGoSpeed(t, raceSpeed = 1, P = PREVIEW) {
+  const period = P.stopGo.run + P.stopGo.stand;
+  return (((t % period) + period) % period) < P.stopGo.run ? modeSpeed('jog', raceSpeed) : 0;
 }
 
 /** Mode the automatic loop is in at loop time t. */
@@ -51,11 +60,11 @@ export function stepPreview(st, rawDt, raceSpeed = 1, P = PREVIEW) {
   const dt = rawDt * (st.slow ? P.slowFactor : 1);
   st.t += dt;
   if (st.auto) st.mode = cycleMode(st.t, P.cycle);
-  const target = modeSpeed(st.mode, raceSpeed);
+  const target = st.mode === 'stopgo' ? stopGoSpeed(st.t, raceSpeed, P) : modeSpeed(st.mode, raceSpeed);
   st.speed += (target - st.speed) * (1 - Math.exp(-P.easeRate * dt));
   if (Math.abs(st.speed - target) < 0.02) st.speed = target;
   // Turntable only when still; otherwise settle on the side view (shortest way round).
-  const moving = st.mode !== 'idle' || st.speed > P.moving;
+  const moving = st.fixed || st.mode !== 'idle' || st.speed > P.moving;
   if (!moving) st.azimuth += rawDt * P.turnRate;
   else {
     const tau = Math.PI * 2;

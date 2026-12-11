@@ -40,7 +40,44 @@ export const GAIT = {
   lean:    [0,    0,    0.02, 0.05, 0.1,  0.15, 0.2,  0.24],
   roll:    [0,    0.01, 0.025, 0.035, 0.04, 0.04, 0.04, 0.04],
   yaw:     [0,    0.02, 0.05, 0.08, 0.12, 0.14, 0.15, 0.15],
+  slip:    [0,    0,    0,    0,    0,    0,    0,    0],      // controlled foot slide (share of the ground speed): 0 = the foot is locked (look A)
 };
+
+/*
+ * Gait looks (M.3e). The game's speeds (jog 8.5 m/s, sprint 13 m/s) put a foot-locked gait in a sprinter's bound: both
+ * feet are off the ground in 42-78 % of the frames, which reads as leaping (artifacts/stepM2/diagnosis.md, cause 3).
+ *   sprinter (look A, the default): the tables above, exact physics, the foot never slides.
+ *   runner   (look B): feet stay down longer than the speed allows. Each foot is pinned for a longer stance (duty up, flight
+ *            down) and slides forward with the body by `slip` of the ground speed while it is down (the price: about
+ *            5-15 % foot slide), the cycle is shorter (higher cadence), the knee drives higher and the foot lands closer
+ *            under the hip (`land` < 1).
+ * A look is a set of GAIT columns that replace the base table's and a per-race tune table; both are data. Numbers were
+ * tuned with tools/gait-metrics.mjs (foot slide, double-flight fraction, step timing), see artifacts/stepM2/v3/gaits.txt.
+ * The player's choice is the `starfall.gait` setting (gait-look.js); the race picker shows both.
+ */
+export const GAIT_LOOKS = ['sprinter', 'runner'];
+export const DEFAULT_GAIT = 'sprinter';
+export const GAIT_LABELS = { sprinter: 'Sprinter', runner: 'Runner' };
+
+/** Columns of the runner look (same speed breakpoints as GAIT; columns not listed come from GAIT). */
+export const GAIT_RUNNER = {
+  cycle:   [1.2,  1.2,  0.85, 0.5,  0.48, 0.38, 0.36, 0.35],
+  duty:    [0.65, 0.65, 0.62, 0.58, 0.38, 0.36, 0.33, 0.31],
+  stance:  [0.6,  0.6,  0.85, 0.95, 0.95, 0.98, 1.03, 1.06],
+  lift:    [0,    0.04, 0.09, 0.14, 0.26, 0.38, 0.42, 0.44],
+  slip:    [0,    0,    0,    0,    0.04, 0.09, 0.14, 0.18],
+  crouch:  [0,    0,    0,    0.02, 0.03, 0.045, 0.05, 0.055],
+  bob:     [0,    0,    0,    0,    0.022, 0.030, 0.034, 0.036],
+};
+
+const LOOK_TABLES = { sprinter: null, runner: GAIT_RUNNER };
+const _tables = {};
+/** The GAIT table of a look (the base table with the look's columns on top). Unknown looks give the default. */
+export function gaitTable(look) {
+  const ov = LOOK_TABLES[look];
+  if (!ov) return GAIT;
+  return (_tables[look] ||= { ...GAIT, ...ov });
+}
 
 /** Per-race multipliers on the gait (weight, spring, how much the arms swing); 1 = the table above. `duty` is added to the table's duty. */
 export const RACE_GAIT = {
@@ -52,6 +89,27 @@ export const RACE_GAIT = {
   // bounding: long strides, long flight, springy bob, high knees, forward lean, reaching arms
   kestrel: { tempo: 1,    duty: -0.01, stride: 1.0,  lift: 1.05, arm: 1.05, bounce: 1.2, roll: 0.8, yaw: 0.9, lean: 1.25, elbow: 1,    crouch: 1.1 },
 };
+
+/**
+ * Per-race tunes of the runner look (same keys as RACE_GAIT, plus `land`: how far ahead of the hip the foot lands, 1 = as
+ * the table). Terran is the baseline; the others follow diagnosis.md "Race gaits".
+ */
+export const RACE_GAIT_RUNNER = {
+  terran:  { tempo: 1,    duty: 0,     stride: 1,    lift: 1,    arm: 1,    bounce: 1,   roll: 1,   yaw: 1,   lean: 1,    elbow: 1,    crouch: 1,    land: 1.1 },
+  // heavy and wide: more ground contact, slower steps, big bob and roll, upright, deep landing crouch
+  graven:  { tempo: 1.12, duty: 0.04,  stride: 1.05, lift: 0.85, arm: 0.9,  bounce: 1.4, roll: 1.8, yaw: 1.2, lean: 0.8,  elbow: 1,    crouch: 1.3,  land: 1.1 },
+  // light and floaty (gravity 0.7): longer flight than the others, soft bob, loose arms
+  lumen:   { tempo: 0.93, duty: -0.02, stride: 1,    lift: 1,    arm: 1.1, bounce: 1.2, roll: 0.5, yaw: 0.8, lean: 0.8,  elbow: 0.95, crouch: 0.8,  land: 1.1 },
+  // long bounding stride: longest step, highest knees, strong forward lean, pumping arms
+  kestrel: { tempo: 1,    duty: -0.01, stride: 1.1,  lift: 1.1,  arm: 1.05, bounce: 1.2, roll: 0.8, yaw: 0.9, lean: 1.25, elbow: 1,    crouch: 1.1,  land: 1.1 },
+};
+
+const LOOK_TUNES = { sprinter: RACE_GAIT, runner: RACE_GAIT_RUNNER };
+/** The per-race tune of a look. */
+export function gaitTune(look, race) {
+  const t = LOOK_TUNES[look] || RACE_GAIT;
+  return t[race] || t.terran;
+}
 
 export const LOCO = {
   // Direction-aware locomotion: the legs face the movement direction (or away from it when going backwards)

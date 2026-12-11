@@ -24,6 +24,7 @@ import { getRace } from '../../shared/races.js';
 import { HumanModel, loadRaceModel } from './humanmodel.js';
 import { getQuality } from './quality.js';
 import { Locomotion } from './locomotion.js';
+import { loadGait } from './gait-look.js';
 import { actorLooks, factionOf } from './actor-look.js';
 
 // ------------------------------------------------------------------ Materials
@@ -689,7 +690,8 @@ export class Character {
     actorLooks.trackBlob(this.group, this.race.radius ?? 0.5, this);
     this.phase = 0;
     this.time = 0;
-    this.loco = new Locomotion(this.rigDims(), this.race.id);
+    this.gaitLook = opts.gait || loadGait();   // 'sprinter' | 'runner' (M.3e; the `starfall.gait` setting unless given)
+    this.loco = new Locomotion(this.rigDims(), this.race.id, this.gaitLook);
     this.treadX = 0; this.treadZ = 0;
 
     // Swap in the realistic model as soon as it has loaded; the built-in one is the placeholder
@@ -708,7 +710,7 @@ export class Character {
     this.look = this.model.look;
     actorLooks.registerLook(this);
     if (this.lodTier) this.model.setLod(this.lodTier, getQuality().charLodRes);
-    if (this.model.dims) this.loco = new Locomotion(this.model.dims, this.race.id);
+    if (this.model.dims) this.loco = new Locomotion(this.model.dims, this.race.id, this.gaitLook);
     this.group.remove(this.root);
     this.disposeProcedural();
     this.hbody = group(this.group);
