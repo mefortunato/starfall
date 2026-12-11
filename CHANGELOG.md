@@ -17,6 +17,7 @@ online.
 - Online play on one shared match, with a "server full" and "online is off" message instead of a dead button.
 
 ### For hosts
+- Several matches per server (`MAX_MATCHES`, default 4): the default public match plus matches created through the lobby protocol; `GET /api/matches` lists them. Lobby screen to follow.
 - `/healthz`, limits on connections, players, message rate and size, clean shutdown, `DISABLE_ONLINE=1` solo fallback,
   a privacy-light JSON log. See `docs/DEPLOY.md`.
 

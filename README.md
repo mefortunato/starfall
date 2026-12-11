@@ -47,7 +47,7 @@ never grants permanent items. Setup steps, every variable and backups are in `do
 Environment variables: `PORT` (default 3000), `WORLD_SEED` (map of the first online match; each later match uses the
 next seed), `TEAM_SIZE` (soldiers per team online, default 5), `BOT_SKILL` (0–1, default 0.5), and for public hosting
 `DISABLE_ONLINE=1`, `MAX_PLAYERS`, `MAX_CONNECTIONS`, `MSG_RATE`, `FEEDBACK_DIR` and more (all in `docs/DEPLOY.md`, with a
-Dockerfile, a systemd unit and TLS notes). The server starts a new match on a new map 20 s after one ends. `GET /healthz`
+Dockerfile, a systemd unit and TLS notes). The server starts a new default match on a new map 20 s after one ends. It can hold several matches at once (`MAX_MATCHES`, default 4): the default public match that **Join online battle** enters, plus matches created with the lobby protocol (budget, team size, bot skill, fields, alien pressure); `GET /api/matches` lists them. The in-game lobby screen comes with P5.4. `GET /healthz`
 reports its state. If a server is full or online is off, the menu says so and solo still works.
 
 ## Feedback, privacy and licence
@@ -288,7 +288,7 @@ shared/    terrain.js   Seeded noise → height, biome and colour; flattens base
            game/physics.js, arsenal.js, ray.js  Movement, weapons and hit tests shared by client and server
            game/nav.js, bots.js, commander.js   Flow-field navigation, soldier bots, AI commander
            game/systems/ Pluggable mechanics hooked into the match (escalation today; items, aliens, fields next)
-server/    index.js     HTTP + WebSocket server running one Match; restarts after each one
+server/    index.js     HTTP + WebSocket server; lobby.js holds the Matches (a default public one that restarts after each game, plus created ones)
 client/    src/main.js  Menu, solo/online start
            src/net.js   WebSocket connection, or the in-page Match for solo play
            src/game.js  Scene, message handling, interpolation of other players, input

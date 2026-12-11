@@ -1,6 +1,7 @@
 // Server settings: defaults from limits-data.js, overridden by environment variables. See docs/DEPLOY.md for the list.
 
 import { LIMITS, FEEDBACK } from './limits-data.js';
+import { LOBBY, SETTING_OPTIONS } from './lobby-data.js';
 import { MATCH } from '../shared/game/data.js';
 import { ECONOMY_MODES, ECONOMY_DEFAULT } from '../shared/game/economy-data.js';
 import { CONSTRUCTION_MODES, CONSTRUCTION_DEFAULT } from '../shared/game/construction-data.js';
@@ -28,7 +29,16 @@ export function loadConfig(env = process.env, over = {}) {
     ...LIMITS,
     maxPlayers: Math.round(num(env.MAX_PLAYERS, LIMITS.maxPlayers, 1, 200)),
     maxConnections: Math.round(num(env.MAX_CONNECTIONS, LIMITS.maxConnections, 1, 1000)),
-    maxMatches: 1, // the server runs one shared match; the number is reported by /healthz
+    // Lobby (P5.2): how many matches one process holds, who may create them, and when they are cleaned up. The default
+    // public match (the one-click flow) is one of them. Gear budget and alien pressure are those of the default match.
+    budget: pick(env.GEAR_BUDGET, Object.keys(SETTING_OPTIONS.budget), 'fresh'),
+    pressure: pick(env.ALIEN_PRESSURE, Object.keys(SETTING_OPTIONS.pressure), 'normal'),
+    maxMatches: Math.round(num(env.MAX_MATCHES, LOBBY.maxMatches, 1, 16)),
+    guestCreate: env.LOBBY_GUEST_CREATE === undefined ? LOBBY.guestCreate : flag(env.LOBBY_GUEST_CREATE),
+    perAddressMatches: Math.round(num(env.MATCHES_PER_ADDRESS, LOBBY.perAddressMatches, 1, 16)),
+    emptyCloseSeconds: num(env.EMPTY_CLOSE_SECONDS, LOBBY.emptyCloseSeconds, 1, 3600),
+    endedCloseSeconds: num(env.ENDED_CLOSE_SECONDS, LOBBY.endedCloseSeconds, 1, 3600),
+    tickBudgetMs: num(env.TICK_BUDGET_MS, LOBBY.tickBudgetMs, 5, 200),
     messagesPerSec: num(env.MSG_RATE, LIMITS.messagesPerSec, 1, 1000),
     messageBurst: num(env.MSG_BURST, LIMITS.messageBurst, 1, 5000),
     maxMessageBytes: Math.round(num(env.MAX_MESSAGE_BYTES, LIMITS.maxMessageBytes, 256, 65536)),

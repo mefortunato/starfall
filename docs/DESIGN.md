@@ -588,7 +588,7 @@ Each phase is playable and shippable on its own.
 
 ## 13. Server and protocol changes
 
-- **Multiple matches.** The server holds a list of `Match` objects, each with its settings. Joining names a match;
+- **Multiple matches.** (As built in P5.2 below.) The server holds a list of `Match` objects, each with its settings. Joining names a match;
   an empty match closes after 60 s.
 - **Match code stays storage-free.** `Match` gets the joining player's equipped items in the join message (the server
   loads them from the stash and checks the budget) and reports the result through a callback:
@@ -607,6 +607,23 @@ hashed, expiring session tokens; the stash holds items as validated JSON rows (6
 catalysts per family (99 cap). The stash is read-only over HTTP; only server code writes it. `join` may carry a session
 token to bind a connection to an account; guests are still allowed. Multiple matches, the budget check, `onEnd`
 persistence and the draft are later packages (P5.2 and P5.3). See `docs/ARCHITECTURE.md` for the API table.
+
+**As built (P5.2, multiple matches and settings).** `server/lobby.js` holds every Match; `server/lobby-data.js` has the
+allowed settings and caps. Settings are the §5 table (budget Fresh/Skirmish/Veteran/Unlimited, team size 2-10, bot skill
+Recruit 0.25 / Veteran 0.5 / Elite 0.8, fields 3 or 5, alien pressure) plus economy and construction, validated field by
+field (unknown values are refused, never changed) and passed into `Match` (`soldiers`, `skill`, `settings.gearBudget`,
+`fields`, `pressure`, `economy`, `construction`). Created matches default to Skirmish; the default public match (what the
+one-click `?online` flow joins, never closed, restarted on a new seed after each game) keeps the server's own settings
+(Fresh budget, the seed picks the fields) so nothing changes for people who just press play. A server holds `MAX_MATCHES`
+(default 4); a create past it is answered `busy`, and one address or account may have one created match at a time.
+Created matches are closed 60 s after the last person leaves (that is also the reconnect grace) and 30 s after the
+end screen; a match with nobody connected does not tick. Seats: each team takes at most `size` human soldiers, a full
+team sends the player to the other, both full is `full`; commanders are extra. One scheduler pass ticks every occupied
+match once, most-owed first, within a 40 ms budget; a match that does not fit owes its tick to the next pass (debt capped
+at 3), so load slows matches evenly. Measured headless on the dev box: one 5v5 match 2.1 ms per pass, four matches 8 ms
+(p95 21 ms), over 9000 ticks, so the default of 4 leaves most of the 50 ms period free. No module-level state leaks
+between matches (`tests/lobby.test.js` runs two matches interleaved and solo and compares them). The brought-gear check,
+`onEnd` persistence and the draft are still P5.3; the lobby screen is P5.4.
 
 ## 14. Balance targets and risks
 

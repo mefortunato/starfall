@@ -1,0 +1,365 @@
+// The lobby (P5.2): many Matches in one process. It owns the registry (create, list, join, leave, close), the settings
+// validation, the seat rules and the one tick scheduler. It knows nothing about sockets: app.js hands it connection
+// objects { send(msg), addr, account, join, bucket... } and the lobby sets conn.entry and conn.client.
+//
+// Guarantees: every field of a create request is validated against server/lobby-data.js; a connection is in at most one
+// match and its messages only reach that match; list rows carry no addresses, accounts or player names; matches are
+// bounded (LOBBY.maxMatches, per-address creation limits) and the server says `busy` instead of degrading.
+// Protocol (docs/ARCHITECTURE.md): client `lobby { op: 'list' | 'create' | 'join' | 'leave' }`, server `lobby { k }`.
+
+import { randomBytes, randomInt } from 'node:crypto';
+import { TICK_RATE } from '../shared/constants.js';
+import { Match } from '../shared/game/match.js';
+import { TokenBucket, RateTable } from './limiter.js';
+import { SETTING_OPTIONS, CREATOR_FIELDS, SIZE, SETTING_DEFAULTS, NAME, LOBBY, LOBBY_TEXT } from './lobby-data.js';
+
+const DT = 1 / TICK_RATE;
+const ID = /^[a-z0-9]{1,12}$/;
+export const MAIN_ID = 'main';
+
+/** Name from a request: printable text, trimmed, capped; '' when nothing usable is left. */
+export function cleanName(s, max = NAME.max) {
+  if (typeof s !== 'string') return '';
+  let out = '';
+  for (const ch of s) {
+    const c = ch.codePointAt(0);
+    const bad = c < 32 || (c >= 0x7f && c <= 0x9f) || (c >= 0x200b && c <= 0x200f) || (c >= 0x2028 && c <= 0x202f) || (c >= 0x2060 && c <= 0x206f) || c === 0xfeff;
+    out += bad ? ' ' : ch;
+  }
+  return out.replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+const own = (o, k) => Object.hasOwn(o, k);
+
+/**
+ * Validates a create request's settings. Missing keys take the defaults; an unknown key or value is refused (never
+ * silently changed). Returns { ok: true, settings } with public ids, or { ok: false, field }.
+ */
+export function validateSettings(input) {
+  if (input === undefined || input === null) input = {};
+  if (typeof input !== 'object' || Array.isArray(input)) return { ok: false, field: 'settings' };
+  for (const k of Object.keys(input)) if (!own(SETTING_DEFAULTS, k)) return { ok: false, field: k };
+  const s = { ...SETTING_DEFAULTS };
+  for (const k of ['budget', 'skill', 'pressure', 'economy', 'construction', 'fields']) {
+    if (input[k] === undefined) continue;
+    const v = input[k];
+    if (typeof v !== 'string' && typeof v !== 'number') return { ok: false, field: k };
+    const id = String(v);
+    if (!own(SETTING_OPTIONS[k], id) || (k === 'fields' && !CREATOR_FIELDS.includes(id))) return { ok: false, field: k };
+    s[k] = id;
+  }
+  if (input.size !== undefined) {
+    const n = input.size;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < SIZE.min || n > SIZE.max) return { ok: false, field: 'size' };
+    s.size = n;
+  }
+  if (s.economy === 'classic') s.construction = 'auto'; // no workers without gathering: structures build themselves
+  return { ok: true, settings: s };
+}
+
+/** What `new Match` gets for a public settings object. */
+export function matchArgs(s) {
+  return {
+    soldiers: s.size,
+    skill: SETTING_OPTIONS.skill[s.skill],
+    settings: {
+      gearBudget: SETTING_OPTIONS.budget[s.budget], fields: SETTING_OPTIONS.fields[s.fields],
+      pressure: SETTING_OPTIONS.pressure[s.pressure], economy: s.economy, construction: s.construction,
+    },
+  };
+}
+
+const nearest = (table, v) => Object.keys(table).reduce((a, b) => (Math.abs(table[b] - v) < Math.abs(table[a] - v) ? b : a));
+
+/** The default public match's settings from the server config (the one-click ?online flow), as public ids plus raw Match args. */
+export function defaultMatchSettings(cfg) {
+  const budgetId = own(SETTING_OPTIONS.budget, String(cfg.budget)) ? String(cfg.budget) : 'fresh';
+  const s = {
+    budget: budgetId, size: cfg.soldiers, skill: nearest(SETTING_OPTIONS.skill, cfg.skill), fields: 'auto',
+    pressure: own(SETTING_OPTIONS.pressure, String(cfg.pressure)) ? String(cfg.pressure) : 'normal',
+    economy: cfg.economy ?? SETTING_DEFAULTS.economy, construction: cfg.construction ?? SETTING_DEFAULTS.construction,
+  };
+  const args = matchArgs(s);
+  args.skill = cfg.skill; // the exact number, not the nearest preset
+  return { settings: s, args };
+}
+
+/**
+ * @param {{ cfg: object, log?: object, now?: () => number }} o
+ * cfg fields used: seed, soldiers, skill, economy, construction, budget, pressure, maxMatches, restartDelay, guestCreate,
+ * perAddressMatches, emptyCloseSeconds, endedCloseSeconds, createBurst, createPerMin, tickBudgetMs, maxOwedTicks.
+ */
+export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error() {}, event() {} }, now = () => performance.now() }) {
+  const entries = new Map();
+  const createRate = new RateTable(cfg.createBurst ?? LOBBY.createBurst, (cfg.createPerMin ?? LOBBY.createPerMin) / 60);
+  const maxMatches = Math.max(1, cfg.maxMatches ?? LOBBY.maxMatches);
+  const tickBudget = cfg.tickBudgetMs ?? LOBBY.tickBudgetMs;
+  const maxOwed = cfg.maxOwedTicks ?? LOBBY.maxOwedTicks;
+  let main = null, mainSeed = cfg.seed >>> 0, pass = 0;
+  const stats = { passes: 0, ticks: 0, skipped: 0, passMs: 0, passMsMax: 0, tickMsMax: 0 };
+  const wall = () => Date.now();
+
+  const err = (conn, code, extra = {}) => {
+    conn.send({ t: 'lobby', k: 'err', code, m: LOBBY_TEXT[code] || LOBBY_TEXT.bad, ...extra });
+    return { ok: false, code, ...extra };
+  };
+
+  function newId() {
+    for (let i = 0; i < 20; i++) {
+      const id = randomBytes(4).toString('hex').slice(0, 6);
+      if (!entries.has(id) && id !== MAIN_ID) return id;
+    }
+    return randomBytes(6).toString('hex');
+  }
+
+  function makeMatch(entry) {
+    log.matchStart?.({ seed: entry.seed, soldiers: entry.args.soldiers, skill: entry.args.skill });
+    const m = new Match({ seed: entry.seed, soldiers: entry.args.soldiers, skill: entry.args.skill, log: () => {}, settings: { ...entry.args.settings } });
+    m.reported = false;
+    return m;
+  }
+
+  function addEntry({ id, name, settings, args, seed, owner, isMain }) {
+    const entry = {
+      id, name, settings, args, seed, owner, isMain, createdAt: wall(), conns: new Set(), emptySince: wall(), endedAt: null,
+      owed: 0, lastPass: 0, tickMs: 0, match: null, closed: false,
+    };
+    entry.match = makeMatch(entry);
+    entries.set(id, entry);
+    return entry;
+  }
+
+  /** The default public match (created on first need; it is never closed, only restarted when it ends). */
+  function ensureMain() {
+    if (main && !main.closed) return main;
+    const d = defaultMatchSettings(cfg);
+    main = addEntry({ id: MAIN_ID, name: 'Public match', settings: d.settings, args: d.args, seed: mainSeed, owner: null, isMain: true });
+    return main;
+  }
+
+  const humans = (e) => { let n = 0; for (const p of e.match.players.values()) if (!p.bot) n++; return n; };
+  const seatsOf = (e) => e.settings.size * 2;
+  const stateOf = (e) => (e.match.over ? 'ended' : e.conns.size ? 'playing' : 'waiting');
+
+  function publicRow(e) {
+    return {
+      id: e.id, name: e.name, main: e.isMain, settings: { ...e.settings }, players: humans(e), connected: e.conns.size, seats: seatsOf(e),
+      state: stateOf(e), age: Math.round((wall() - e.createdAt) / 1000), time: Math.round(e.match.time),
+    };
+  }
+
+  function attach(conn, e, announce = true) {
+    conn.entry = e;
+    conn.client = e.match.addClient(conn.send);
+    e.conns.add(conn);
+    e.emptySince = null;
+    if (announce) conn.send({ t: 'lobby', k: 'joined', ...publicRow(e) }); // the one-click flow stays silent: its first message is `welcome`, as before
+  }
+
+  function detach(conn) {
+    const e = conn.entry;
+    if (!e) return null;
+    try { e.match.removeClient(conn.client); } catch (x) { log.error?.('leave', x); }
+    e.conns.delete(conn);
+    if (!e.conns.size) e.emptySince = wall();
+    conn.entry = null; conn.client = null; conn.join = null;
+    return e;
+  }
+
+  /** Closes an entry: everybody still in it is told and put back outside any match. */
+  function close(e, why) {
+    if (e.closed) return;
+    e.closed = true;
+    for (const conn of [...e.conns]) {
+      detach(conn);
+      conn.send({ t: 'lobby', k: 'left', id: e.id, why });
+    }
+    entries.delete(e.id);
+    if (e === main) main = null;
+  }
+
+  function canJoin(e) {
+    if (e.closed) return 'closed';
+    if (e.conns.size >= seatsOf(e) + 2) return 'full'; // every soldier seat and both commander seats
+    return null;
+  }
+
+  const ownerKey = (conn) => ({ addr: conn.addr || '', account: conn.account?.id ?? null });
+
+  function create(conn, msg) {
+    if (conn.entry) return err(conn, 'busyself');
+    if (!conn.account && !(cfg.guestCreate ?? LOBBY.guestCreate)) return err(conn, 'guest');
+    const v = validateSettings(msg.settings);
+    if (!v.ok) return err(conn, 'invalid', { field: v.field });
+    if (msg.name !== undefined && typeof msg.name !== 'string') return err(conn, 'invalid', { field: 'name' });
+    if (!createRate.take(conn.addr || '?')) return err(conn, 'rate');
+    if (entries.size >= maxMatches) return err(conn, 'busy');
+    const o = ownerKey(conn);
+    let mine = 0;
+    for (const e of entries.values()) if (e.owner && ((o.addr && e.owner.addr === o.addr) || (o.account !== null && e.owner.account === o.account))) mine++;
+    if (mine >= (cfg.perAddressMatches ?? LOBBY.perAddressMatches)) return err(conn, 'limit');
+    const name = cleanName(msg.name) || `${NAME.fallback} ${newId().slice(0, 3)}`;
+    const e = addEntry({ id: newId(), name, settings: v.settings, args: matchArgs(v.settings), seed: randomInt(1, 2 ** 31), owner: o, isMain: false });
+    attach(conn, e);
+    return { ok: true, entry: e };
+  }
+
+  function join(conn, msg) {
+    if (conn.entry) return err(conn, 'busyself');
+    const id = typeof msg.id === 'string' ? msg.id.toLowerCase() : '';
+    if (!ID.test(id)) return err(conn, 'unknown');
+    const e = entries.get(id);
+    if (!e) return err(conn, 'unknown');
+    const no = canJoin(e);
+    if (no) return err(conn, no);
+    attach(conn, e);
+    return { ok: true, entry: e };
+  }
+
+  /** The one-click flow: a plain `join` with no lobby op lands in the default public match. */
+  function quickJoin(conn) {
+    if (conn.entry) return { ok: true, entry: conn.entry };
+    const e = ensureMain();
+    const no = canJoin(e);
+    if (no) return err(conn, no);
+    attach(conn, e, false);
+    return { ok: true, entry: e };
+  }
+
+  function leave(conn) {
+    const e = detach(conn);
+    conn.send({ t: 'lobby', k: 'left', id: e?.id ?? null, why: 'leave' });
+    return { ok: true };
+  }
+
+  const list = () => [...entries.values()].filter((e) => !e.closed).sort((a, b) => Number(b.isMain) - Number(a.isMain) || a.createdAt - b.createdAt).slice(0, LOBBY.listMax).map(publicRow);
+
+  /** Handles one `lobby` message. Lobby messages have their own, smaller rate limit (conn.lobbyBucket). */
+  function handle(conn, msg) {
+    conn.lobbyBucket ??= new TokenBucket(cfg.lobbyBurst ?? LOBBY.messageBurst, cfg.lobbyPerSec ?? LOBBY.messagesPerSec);
+    if (!conn.lobbyBucket.take()) return err(conn, 'rate');
+    switch (msg.op) {
+      case 'list': conn.send({ t: 'lobby', k: 'list', matches: list(), max: maxMatches }); return { ok: true };
+      case 'create': return create(conn, msg);
+      case 'join': return join(conn, msg);
+      case 'leave': return leave(conn);
+      default: return err(conn, 'bad');
+    }
+  }
+
+  /**
+   * A game message from a connection. `join` is the seat rule: an entry is found (the default match when none was named),
+   * the human limit per team is enforced and a team that is full sends the player to the other one. Everything else goes to
+   * the connection's own match, and only to it. Returns false when the message was refused.
+   */
+  function route(conn, msg) {
+    if (msg.t === 'join') {
+      if (!conn.entry && !quickJoin(conn).ok) return false;
+      const e = conn.entry;
+      const place = seatFor(e, msg);
+      if (!place) { err(conn, 'full'); detach(conn); return false; }
+      conn.join = { t: 'join', name: msg.name, race: msg.race, team: place.team, role: place.role, loadout: msg.loadout, profession: msg.profession, deploy: msg.deploy };
+      e.match.message(conn.client, { ...msg, team: place.team, role: place.role });
+      return true;
+    }
+    if (!conn.entry) {
+      if (msg.t === 'ping') conn.send({ t: 'pong', c: msg.c });
+      return false;
+    }
+    conn.entry.match.message(conn.client, msg);
+    return true;
+  }
+
+  /** Team and role for a joining person: the asked team when it has a free human soldier seat, else the other, else null (full). */
+  function seatFor(e, msg) {
+    const size = e.settings.size;
+    const soldiers = [0, 0];
+    for (const p of e.match.players.values()) if (!p.bot && p.role === 'soldier') soldiers[p.team]++;
+    const commanderFree = (t) => e.match.teams[t].commander === null;
+    const wantsTeam = msg.team === 0 || msg.team === 1 ? msg.team : null;
+    const order = wantsTeam === null ? (soldiers[0] <= soldiers[1] ? [0, 1] : [1, 0]) : [wantsTeam, 1 - wantsTeam];
+    for (const t of order) {
+      if (msg.role === 'commander' && commanderFree(t)) return { team: t, role: 'commander' };
+      if (soldiers[t] < size) return { team: wantsTeam === null && soldiers[0] === soldiers[1] ? null : t, role: 'soldier' }; // a tie: the Match picks (seeded)
+    }
+    return null;
+  }
+
+  /** The connection went away. */
+  function drop(conn) { detach(conn); }
+
+  // ------------------------------------------------------------ scheduler
+  function restartMain(e) {
+    mainSeed = (mainSeed + 1) >>> 0;
+    e.seed = mainSeed;
+    e.endedAt = null;
+    e.match = makeMatch(e);
+    for (const c of e.conns) {
+      c.client = e.match.addClient(c.send);
+      try { if (c.join) e.match.message(c.client, c.join); } catch (x) { log.error?.('rejoin', x); } // one bad join must not take the process down
+    }
+  }
+
+  /**
+   * One scheduler pass (call it TICK_RATE times a second). Every match somebody is connected to is owed one tick; they run
+   * most-owed first (ties: least recently run) until the pass budget is spent. A match that does not fit owes the tick to the
+   * next pass, and a debt past maxOwedTicks is dropped, so a crowded server slows every match a little instead of letting one
+   * starve or bursting to catch up. Also the end-of-match bookkeeping and garbage collection.
+   */
+  function step() {
+    const t0 = now();
+    pass++;
+    const active = [];
+    for (const e of entries.values()) if (e.conns.size) { e.owed = Math.min(maxOwed, e.owed + 1); active.push(e); }
+    active.sort((a, b) => b.owed - a.owed || a.lastPass - b.lastPass);
+    for (let i = 0; i < active.length; i++) {
+      const e = active[i];
+      if (i > 0 && now() - t0 >= tickBudget) { stats.skipped += active.length - i; break; }
+      const t1 = now();
+      try {
+        e.match.tick(DT);
+        if (e.match.over && !e.match.reported) {
+          e.match.reported = true;
+          e.endedAt = wall();
+          log.matchEnd?.({ seed: e.seed, winner: e.match.over.winner, seconds: e.match.over.time, humans: humans(e) });
+        }
+      } catch (x) { log.error?.('tick', x); }
+      const ms = now() - t1;
+      e.tickMs = e.tickMs ? e.tickMs * 0.95 + ms * 0.05 : ms;
+      stats.tickMsMax = Math.max(stats.tickMsMax, ms);
+      e.owed = Math.max(0, e.owed - 1);
+      e.lastPass = pass;
+      stats.ticks++;
+    }
+    const spent = now() - t0;
+    stats.passes++; stats.passMs += spent; stats.passMsMax = Math.max(stats.passMsMax, spent);
+    sweep();
+  }
+
+  /** Garbage collection: empty matches (after the rejoin grace) and finished ones (after the end screen) close; the default restarts. */
+  function sweep(t = wall()) {
+    for (const e of [...entries.values()]) {
+      if (e.isMain) {
+        if (e.match.over && e.endedAt !== null && t - e.endedAt >= cfg.restartDelay * 1000) restartMain(e);
+        continue;
+      }
+      if (e.match.over && e.endedAt !== null && t - e.endedAt >= (cfg.endedCloseSeconds ?? LOBBY.endedCloseSeconds) * 1000) close(e, 'ended');
+      else if (!e.conns.size && e.emptySince !== null && t - e.emptySince >= (cfg.emptyCloseSeconds ?? LOBBY.emptyCloseSeconds) * 1000) close(e, 'empty');
+    }
+  }
+
+  return {
+    handle, route, quickJoin, create, join, leave, drop, list, step, sweep, close, ensureMain, stats,
+    get(id) { return entries.get(id) ?? null; },
+    get size() { return entries.size; },
+    get main() { return main; },
+    get max() { return maxMatches; },
+    entries: () => [...entries.values()],
+    humans,
+    timing() {
+      const per = [...entries.values()].filter((e) => e.conns.size).map((e) => ({ id: e.id, tickMs: e.tickMs }));
+      return { ...stats, avgPassMs: stats.passes ? stats.passMs / stats.passes : 0, matches: per };
+    },
+    closeAll(why = 'closed') { for (const e of [...entries.values()]) close(e, why); },
+  };
+}
