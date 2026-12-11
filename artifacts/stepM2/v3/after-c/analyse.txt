@@ -1,0 +1,48 @@
+1. FRAME RATE (my own body, real positions; jog then sprint, Terran and Kestrel)
+race     gear    fps        cycle  liftPhase(+-sd) rhythm stepCV
+terran   jog     144        0.402  181 (+-0)       1   0.01
+terran   jog     60         0.403  180 (+-4)       1   0.02
+terran   jog     30         0.403  179 (+-0)       0.99   0.03
+terran   jog     20         0.404  178 (+-0)       0.98   0.05
+terran   jog     60-hitch   0.402  183 (+-27)       0.91   0.12
+terran   sprint  144        0.352  179 (+-3)       0.99   0.02
+terran   sprint  60         0.352  181 (+-8)       0.99   0.05
+terran   sprint  30         0.352  182 (+-16)       1   0.09
+terran   sprint  20         0.35  206 (+-0)       0.75   0.14
+terran   sprint  60-hitch   0.352  176 (+-32)       0.94   0.1
+kestrel  jog     144        0.402  180 (+-0)       1   0.01
+kestrel  jog     60         0.403  180 (+-4)       0.99   0.02
+kestrel  jog     30         0.403  179 (+-0)       1   0
+kestrel  jog     20         0.404  182 (+-12)       1   0
+kestrel  jog     60-hitch   0.402  182 (+-26)       0.91   0.13
+kestrel  sprint  144        0.369  180 (+-3)       1   0.02
+kestrel  sprint  60         0.369  180 (+-4)       1   0.02
+kestrel  sprint  30         0.369  180 (+-16)       0.97   0.09
+kestrel  sprint  20         0.365  182 (+-23)       0.98   0.13
+kestrel  sprint  60-hitch   0.367  185 (+-30)       0.91   0.11
+
+2. OTHERS' VIEW: a steady jog sent as 20 Hz snapshots, stamped with arrival time (game.js), played at 60 Hz
+race     model   arrival-gap sd/max(ms)  locoSpeed mean sd [min,max]   cycle  liftPhase(+-sd) rhythm stepCV  frames drawn standing still while running
+terran   ideal       0 / 50               8.5 0.06 [8.42, 8.58]   0.402  180 (+-3)     1   0.02   0
+terran   online   27.4 / 140              8.5 0.07 [8.13, 8.64]   0.402  180 (+-3)     0.99   0.02   0
+terran   solo     14.2 / 112              8.5 0.06 [8.4, 8.63]   0.402  180 (+-3)     0.99   0.02   0
+graven   ideal       0 / 50               7.82 0.05 [7.78, 7.98]   0.56  179 (+-5)     0.99   0.02   0
+graven   online   27.4 / 140              7.82 0.06 [7.42, 8.03]   0.56  179 (+-5)     1   0.02   0
+graven   solo     14.2 / 112              7.82 0.05 [7.77, 8.01]   0.559  180 (+-4)     0.99   0.02   0
+lumen    ideal       0 / 50               8.25 0.06 [8.18, 8.38]   0.45  181 (+-7)     0.98   0.04   0
+lumen    online   27.4 / 140              8.25 0.08 [7.8, 8.44]   0.45  179 (+-7)     0.99   0.04   0
+lumen    solo     14.2 / 112              8.25 0.07 [8.15, 8.43]   0.449  176 (+-5)     0.97   0.04   0
+kestrel  ideal       0 / 50               9.52 0.07 [9.42, 9.61]   0.402  180 (+-3)     0.99   0.02   0
+kestrel  online   27.4 / 140              9.52 0.08 [9.07, 9.69]   0.403  181 (+-5)     1   0.02   0
+kestrel  solo     14.2 / 112              9.52 0.07 [9.4, 9.68]   0.403  180 (+-3)     1   0.02   0
+
+3. BOTS (headless Match seed 7, 5v5, minutes 3-8; 20 Hz streams as a client sees them)
+bot-seconds alive 2955; moving >2 m/s 0.66 of the time: forward 0.79, sideways 0.11, backwards 0.1 (of moving time)
+per bot-minute: 1.1 jumps (airborne 0.01 of the time), 16.9 starts from standing, 9.8 direction reversals (>108 deg within 0.6 s of the last change), aim turns 1961 deg
+playback of the longest 3 bot streams (60 s each): loco speed noise and gait regularity while running
+  lumen    ideal  loco speed sd 4.05 max 16.32; cycle 0.492; liftPhase 179 +-252; stepCV 0.47; runCV 0.11 over 233 steps
+  lumen    solo   loco speed sd 4.06 max 16.34; cycle 0.492; liftPhase 179 +-252; stepCV 0.47; runCV 0.12 over 233 steps
+  lumen    ideal  loco speed sd 3.94 max 12; cycle 0.702; liftPhase 116 +-46; stepCV 0.52; runCV 0.2 over 137 steps
+  lumen    solo   loco speed sd 3.94 max 11.94; cycle 0.699; liftPhase 172 +-424; stepCV 2.07; runCV 0.22 over 137 steps
+  lumen    ideal  loco speed sd 3.77 max 12.75; cycle 1.694; liftPhase 55 +-42; stepCV 0.12; runCV 0.12 over 64 steps
+  lumen    solo   loco speed sd 3.77 max 12.75; cycle 1.694; liftPhase 55 +-42; stepCV 0.12; runCV 0.12 over 64 steps

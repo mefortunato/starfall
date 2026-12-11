@@ -3,12 +3,41 @@
 // (cubic Hermite) path so there is no visible change of direction at each snapshot. When a snapshot is late the body
 // carries on at its last velocity for a short while instead of stopping; a jump of more than INTERP.teleport metres
 // (respawn, warp) snaps rather than sliding across the map. The delay adapts to the measured arrival jitter.
-// Pure functions of their inputs, so it is tested in tests/interp.test.js.
+// Pure functions of their inputs, so it is tested in tests/interp-clock.test.js.
+//
+// Snapshots are stamped with the server's own time (M.3a), mapped onto the local clock by ServerClock, not with the
+// moment they happened to arrive: arrival jitter (network, a busy frame, ticks of the in-page Match that piled up behind
+// a long frame) would otherwise become position-timing error, and the animation, which reads speed off the drawn motion,
+// would see 3-28 m/s on a steady 8.5 m/s jog. The arrival time is still used to size the delay.
 
 import { INTERP } from './anim-data.js';
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/**
+ * Maps the server's clock (ms) onto the local one. offset = arrival - server time is the transit time plus a constant,
+ * so the smallest offsets seen are the fastest deliveries: the estimate drops towards a smaller offset quickly and
+ * climbs back only slowly, which keeps it on the undelayed deliveries and lets late ones (jitter) show up as late.
+ */
+export class ServerClock {
+  constructor(cfg = INTERP) {
+    this.cfg = cfg;
+    this.offset = null;   // ms: local time = server time + offset
+    this.last = -Infinity;
+  }
+
+  /** The local stamp (ms) for a snapshot made at server time `serverMs` that arrived at local time `arrivalMs`. */
+  stamp(serverMs, arrivalMs) {
+    if (!Number.isFinite(serverMs)) return arrivalMs;                       // an old server without a time: arrival stamping
+    if (serverMs < this.last - this.cfg.clockReset) this.offset = null;     // a new match or a reconnect: the clock restarted
+    this.last = serverMs;
+    const o = arrivalMs - serverMs;
+    if (this.offset === null) this.offset = o;
+    else this.offset += (o - this.offset) * (o < this.offset ? this.cfg.clockDown : this.cfg.clockUp);
+    return serverMs + this.offset;
+  }
+}
 
 export class SnapshotBuffer {
   constructor(cfg = INTERP) {
@@ -16,21 +45,28 @@ export class SnapshotBuffer {
     this.buf = [];
     this.interval = 50;     // ms, smoothed time between arrivals
     this.dev = 0;           // ms, smoothed deviation of that
-    this.delay = cfg.delay; // ms, how far behind the newest data bodies are drawn
+    this.delay = cfg.delay; // ms, the wanted delay: how far behind the newest data bodies are drawn
+    this.shown = cfg.delay; // ms, the delay in use: it follows `delay` at a limited rate, because a delay that jumps
+    this.lastNow = null;    // makes the drawn time run fast or slow, which shows as a change of speed
     this.out = { x: 0, y: 0, z: 0, r: 0, pi: 0, a: 0, extrapolated: false };
   }
 
   get length() { return this.buf.length; }
   clear() { this.buf.length = 0; }
 
-  /** Add a snapshot received at time t (ms): { x, y, z, r (yaw), pi (pitch), a (anim) }. */
-  push(t, s) {
+  /**
+   * Add a snapshot stamped t (ms, local clock; see ServerClock): { x, y, z, r (yaw), pi (pitch), a (anim) }.
+   * `arrival` (ms) is when it reached the page, for the jitter estimate; it defaults to t (arrival stamping).
+   */
+  push(t, s, arrival = t) {
     const buf = this.buf, last = buf[buf.length - 1];
+    const lastArrival = this.lastArrival;
+    this.lastArrival = arrival;
     if (last) {
       if (t <= last.t) t = last.t + 1;
       if (Math.hypot(s.x - last.x, s.z - last.z) > this.cfg.teleport) buf.length = 0;
-      else {
-        const gap = t - last.t;
+      else if (lastArrival !== undefined) {
+        const gap = Math.max(1, arrival - lastArrival);
         this.dev += (Math.abs(gap - this.interval) - this.dev) * 0.1;
         this.interval += (gap - this.interval) * 0.1;
         const want = clamp(Math.max(this.cfg.delay, this.interval * 1.5 + this.dev * this.cfg.jitterGain), this.cfg.delay, this.cfg.maxDelay);
@@ -45,7 +81,12 @@ export class SnapshotBuffer {
   sample(now) {
     const buf = this.buf, n = buf.length, o = this.out;
     if (!n) return null;
-    const rt = now - this.delay;
+    if (this.lastNow !== null && now > this.lastNow) {
+      const dt = now - this.lastNow, d = this.delay - this.shown;
+      this.shown += clamp(d, -this.cfg.delaySlewDown * dt, this.cfg.delaySlewUp * dt);
+    }
+    this.lastNow = now;
+    const rt = now - this.shown;
     o.extrapolated = false;
     if (n === 1 || rt <= buf[0].t) return set(o, buf[0], buf[0], 0);
     const last = buf[n - 1];

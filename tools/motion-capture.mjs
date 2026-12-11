@@ -87,8 +87,9 @@ function derive(fr, view) {
       const A = [k[0] - h[0], k[1] - h[1], k[2] - h[2]], B = [f[0] - k[0], f[1] - k[1], f[2] - k[2]];
       return Math.acos(Math.max(-1, Math.min(1, (A[0] * B[0] + A[1] * B[1] + A[2] * B[2]) / Math.hypot(...A) / Math.hypot(...B))));
     };
-    const uarm = (s) => { const a = P[`${s}Arm`], b = P[`${s}ForeArm`]; const fwd = (b[0] - a[0]) * hx + (b[2] - a[2]) * hz; return Math.atan2(fwd, a[1] - b[1]); };
-    const hand = (s) => (P[`${s}Hand`][0] - P.Spine2[0]) * hx + (P[`${s}Hand`][2] - P.Spine2[2]) * hz;
+    const ax = Math.sin(aim), az = Math.cos(aim);   // arms swing in the body's frame: measured along the aim, not along the travel
+    const uarm = (s) => { const a = P[`${s}Arm`], b = P[`${s}ForeArm`]; const fwd = (b[0] - a[0]) * ax + (b[2] - a[2]) * az; return Math.atan2(fwd, a[1] - b[1]); };
+    const hand = (s) => (P[`${s}Hand`][0] - P.Spine2[0]) * ax + (P[`${s}Hand`][2] - P.Spine2[2]) * az;
     const lineYaw = (a, b) => Math.atan2(P[a][0] - P[b][0], P[a][2] - P[b][2]);
     let twist = lineYaw('LeftArm', 'RightArm') - lineYaw('LeftUpLeg', 'RightUpLeg');
     twist = Math.atan2(Math.sin(twist), Math.cos(twist));
@@ -211,7 +212,7 @@ function analyse(race, name, frames) {
     const lag = frames.map((f) => Math.abs(Math.atan2(Math.sin(f.L.legWorld - f.aim), Math.cos(f.L.legWorld - f.aim))));
     res.turn = { pivotSteps: steps, maxPelvisLagDeg: deg(Math.max(...lag)), settledLagDeg: deg(lag[lag.length - 1]), slideM: r(gaitStats(L, 0, 2.6)?.slidePlanted * 0 + (() => { let s = 0; for (let i = 1; i < L.length; i++) for (const k of ['L', 'R']) if (L[i - 1][`pl${k}`] && L[i][`pl${k}`]) s += Math.hypot(L[i][`f${k}`][0] - L[i - 1][`f${k}`][0], L[i][`f${k}`][2] - L[i - 1][`f${k}`][2]); return s; })(), 3) };
   }
-  if (name === 'melee' || name === 'ranged') {
+  if (['melee', 'ranged', 'jog', 'sprint', 'strafe', 'backpedal', 'aim'].includes(name)) {
     const G = L.filter((d) => d.gun);
     const dist = (d, s) => Math.hypot(d.gun[0] - d[`hand${s}w`][0], d.gun[1] - d[`hand${s}w`][1], d.gun[2] - d[`hand${s}w`][2]);
     const near = G.map((d) => Math.min(dist(d, 'L'), dist(d, 'R')));

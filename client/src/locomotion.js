@@ -66,13 +66,14 @@ function hermite(p0, p1, m0, m1, w) {
 
 const mkLeg = () => ({
   planted: true, ax: 0, az: 0, hx: 0, hz: 0, ox: 0, oz: 0, lift: 0, gy: 0, w: 0, ts: 0.3,
-  o0x: 0, o0z: 0, o1x: 0, o1z: 0, mx: 0, mz: 0, nx: 0, nz: 0, e: 0, stanceW: 1, p: 0, armed: true, clocked: false, u: 0, heel: 0, hip: 0, knee: 0, ankle: 0, abd: 0,
+  o0x: 0, o0z: 0, o1x: 0, o1z: 0, mx: 0, mz: 0, nx: 0, nz: 0, e: 0, stanceW: 1, p: 0, armed: true, clocked: false, u: 0, heel: 0, fw: 0, liftH: 0, hip: 0, knee: 0, ankle: 0, abd: 0,
 });
 
 export class Locomotion {
   /**
    * dims: { thigh, shin, hipH (hip joint height above the ground in the rest pose), ankleH (ankle height above the
-   * ground), hipHalf (half the distance between the hip joints), thighRest, kneeRest (rest-pose angles, rad) }.
+   * ground), hipHalf (half the distance between the hip joints), thighRest, kneeRest (rest-pose angles, rad), abdRest (the
+   * rest pose's sideways splay of the left leg, rad) }.
    */
   constructor(dims, race = 'terran') {
     this.d = { thighRest: 0, kneeRest: 0, hipHalf: 0.09, ...dims };
@@ -83,7 +84,10 @@ export class Locomotion {
     this.inited = false;
     this.phi = 0; this.clockOn = false;   // the gait clock (left leg's phase, 0..1)
     this.px = 0; this.pz = 0; this.py = 0;
-    this.vx = 0; this.vz = 0; this.speed = 0; this.vy = 0;
+    this.vx = 0; this.vz = 0; this.speed = 0; this.vy = 0;   // the visual velocity (M.3b): what the gait is drawn for
+    this.mx = 0; this.mz = 0; this.mspeed = 0;                // the velocity measured from the drawn motion
+    this.pv = null;                                           // the pivot step in progress { foot, from, d }
+    this.aimPrev = 0;
     this.heading = 0; this.hx = 0; this.hz = 1;
     this.backward = false;
     this.pivoting = false;
@@ -94,9 +98,11 @@ export class Locomotion {
     this.P = 0;                         // pelvis offset (m, negative lowers it), smoothed
     this.lean = 0; this.sway = 0; this.accel = 0; this.accelLean = 0;
     this.arm = [{ shoulder: 0, elbow: 0 }, { shoulder: 0, elbow: 0 }];
+    this.carry = false; this.carryK = 0;  // a weapon is carried in the right hand (set by the Character), and how far the arm is in the carry pose
+    this.aimPitch = 0;                    // smoothed aim pitch (rad, + up)
     this.time = 0; this.vyPrev = 0; this.Pc = 0;
     this.pose = {
-      legYaw: 0, legs: [{ hip: 0, knee: 0, ankle: 0, abd: 0 }, { hip: 0, knee: 0, ankle: 0, abd: 0 }],
+      legYaw: 0, legs: [{ hip: 0, knee: 0, ankle: 0, abd: 0, yaw: 0 }, { hip: 0, knee: 0, ankle: 0, abd: 0, yaw: 0 }],
       arms: [{ shoulder: 0, elbow: 0, abd: 0 }, { shoulder: 0, elbow: 0, abd: 0 }],
       lean: 0, sway: 0, headPitch: 0, pelvisY: 0, pelvisYaw: 0, pelvisRoll: 0, chestYaw: 0, chestRoll: 0,
     };
@@ -106,23 +112,27 @@ export class Locomotion {
 
   /** World position of leg i's hip joint for a given leg-frame yaw. */
   hipWorld(i, frameYaw, x, z, out) {
-    const side = i === 0 ? 1 : -1;                                     // left leg is at +x of the character
-    out.x = x + Math.cos(frameYaw) * this.d.hipHalf * side;
-    out.z = z - Math.sin(frameYaw) * this.d.hipHalf * side;
+    const side = i === 0 ? 1 : -1, d = this.d;                         // left leg is at +x of the character
+    const lat = d.hipHalf * side, fwd = d.hipFwd || 0, a = this.aimPrev, cx = d.hipsX || 0, cz = d.hipsZ || 0;
+    // the pelvis turns about its own bone, which sits (hipsX, hipsZ) from the feet in the aim's frame; the hip joints are
+    // beside it in the leg frame. (The model's bone is a centimetre or two off the middle, which a pinned foot notices.)
+    out.x = x + Math.cos(a) * cx + Math.sin(a) * cz + Math.cos(frameYaw) * lat + Math.sin(frameYaw) * fwd;
+    out.z = z - Math.sin(a) * cx + Math.cos(a) * cz - Math.sin(frameYaw) * lat + Math.cos(frameYaw) * fwd;
     return out;
   }
 
   reset(x, z, aim) {
-    this.inited = true;
+    this.inited = true; this.aimPrev = aim;
     this.px = x; this.pz = z;
-    this.vx = this.vz = this.speed = 0;
+    this.vx = this.vz = this.speed = this.mx = this.mz = this.mspeed = 0;
+    this.pv = null; this.pivoting = false;
     this.legWorld = aim;
     this.heading = aim; this.hx = Math.sin(aim); this.hz = Math.cos(aim);
     const h = {};
     for (let i = 0; i < 2; i++) {
       const L = this.legs[i];
       this.hipWorld(i, aim, x, z, h);
-      Object.assign(L, { planted: true, ax: h.x, az: h.z, lift: 0, w: 0 });
+      Object.assign(L, { planted: true, ax: h.x, az: h.z, lift: 0, w: 0, fw: aim });
     }
   }
 
@@ -131,21 +141,47 @@ export class Locomotion {
    * groundAt?(x, z) -> terrain height }. Returns the pose to apply.
    */
   update(dt, inp) {
-    dt = clamp(dt, 1e-4, 0.1);
+    const T = LOCO;
+    dt = clamp(dt, 1e-4, T.maxFrame);
+    // a hitching frame is run as several short ones (the input moves in a straight line across it): the clock and the
+    // feet then behave as they do at a steady frame rate instead of jumping half a cycle
+    if (this.inited && dt > T.maxStep && Math.hypot(inp.x - this.px, inp.z - this.pz) <= 8) {
+      const n = Math.ceil(dt / T.maxStep), a = { ...inp }, x0 = this.px, y0 = this.py, z0 = this.pz, r0 = this.aimPrev;
+      for (let i = 1; i < n; i++) {
+        const f = i / n;
+        a.x = x0 + (inp.x - x0) * f; a.y = y0 + (inp.y - y0) * f; a.z = z0 + (inp.z - z0) * f; a.aim = r0 + wrap(inp.aim - r0) * f;
+        this.step(dt / n, a);
+      }
+      return this.step(dt / n, inp);
+    }
+    return this.step(dt, inp);
+  }
+
+  /** One short step of the animation (update() splits long frames into these). */
+  step(dt, inp) {
     const T = LOCO, tune = this.tune, d = this.d, L = this.L;
     this.time += dt;
     if (!this.inited) { this.reset(inp.x, inp.z, inp.aim); this.py = inp.y; }
     // ---- velocity from what was actually drawn
+    this.aimPrev = inp.aim;
     const dx = inp.x - this.px, dz = inp.z - this.pz;
     if (Math.hypot(dx, dz) > 8) this.reset(inp.x, inp.z, inp.aim);     // teleport (respawn): plant afresh
     const rvx = (inp.x - this.px) / dt, rvz = (inp.z - this.pz) / dt;
     const vy = inp.vy ?? (inp.y - this.py) / dt;
     this.px = inp.x; this.pz = inp.z; this.py = inp.y;
     const kv = follow(dt, 0.025);
-    this.vx += (rvx - this.vx) * kv; this.vz += (rvz - this.vz) * kv;
+    this.mx += (rvx - this.mx) * kv; this.mz += (rvz - this.mz) * kv;
+    const mspeed = Math.hypot(this.mx, this.mz);
+    this.accel += ((mspeed - this.mspeed) / dt - this.accel) * follow(dt, T.accelSmooth);   // the real braking, for the lean
+    this.mspeed = mspeed;
+    // the visual velocity follows the measured one with its own limits: the body may stop in 0.2 s but the legs take
+    // steps to do it (a runner cannot brake like a car), and a spike of noise cannot restart the gait
+    {
+      const ex = this.mx - this.vx, ez = this.mz - this.vz, e = Math.hypot(ex, ez);
+      const lim = (mspeed < this.speed ? T.visDecel : T.visAccel) * dt;
+      if (e > lim) { this.vx += ex * lim / e; this.vz += ez * lim / e; } else { this.vx = this.mx; this.vz = this.mz; }
+    }
     const speed = Math.hypot(this.vx, this.vz);
-    const ax = (speed - this.speed) / dt;
-    this.accel += (ax - this.accel) * follow(dt, T.accelSmooth);
     this.speed = speed;
     const aim = inp.aim;
     const moving = speed > T.minHeadingSpeed;
@@ -193,18 +229,20 @@ export class Locomotion {
       this.backward = false;
     }
     let target = this.legWorld, rate = T.yawRate, cap = T.yawMax;
-    if (moving) {
+    let stepYaw = null;
+    if (moving || airborne) this.pv = null;
+    if (!moving && !airborne) stepYaw = this.pivotSteps(dt, aim);
+    this.pivoting = !!this.pv;
+    if (stepYaw !== null) { this.legWorld = stepYaw; rate = 0; }
+    else if (moving) {
       const psi = clamp(this.backward ? wrap(rel + Math.PI) : rel, -T.maxTwist, T.maxTwist);
       target = aim + psi;
-    } else {
-      const r0 = wrap(this.legWorld - aim);
-      if (!this.pivoting && Math.abs(r0) > T.idleTwist) this.pivoting = true;
-      if (this.pivoting && Math.abs(r0) < T.pivotDone) this.pivoting = false;
-      if (this.pivoting) target = aim;
-      rate = T.pivotRate; cap = T.pivotMax;
+    } else if (airborne) { target = aim; rate = T.pivotRate; cap = T.pivotMax; }
+    else rate = 0;                                                    // standing: the pelvis turns only with a pivot step
+    if (rate > 0) {
+      const step = clamp(wrap(target - this.legWorld) * (1 - Math.exp(-rate * dt)), -cap * dt, cap * dt);
+      this.legWorld = wrap(this.legWorld + step);
     }
-    const step = clamp(wrap(target - this.legWorld) * (1 - Math.exp(-rate * dt)), -cap * dt, cap * dt);
-    this.legWorld = wrap(this.legWorld + step);
     // the chest follows the aim within the twist the spine can take; beyond it the legs have to turn
     const psi = wrap(this.legWorld - aim);
 
@@ -267,7 +305,7 @@ export class Locomotion {
       const g = this.legs[i], o = this.legs[1 - i];
       this.hipWorld(i, frame, inp.x, inp.z, h);
       g.hx = h.x; g.hz = h.z;
-      if (airborne) { g.ox = g.oz = 0; continue; }
+      if (airborne) { g.ox = g.oz = 0; g.fw = wrap(g.fw + wrap(frame - g.fw) * follow(dt, T.footYawFollow)); continue; }
       const pPrev = g.p;
       if (this.clockOn) g.p = (this.phi + 0.5 * i) % 1;
       const wrapped = this.clockOn && g.p < pPrev - 1e-9;
@@ -288,7 +326,7 @@ export class Locomotion {
           const od = Math.hypot(o.ox, o.oz);
           const otherOk = o.planted || o.w > T.otherSwingMin;
           const firstDue = !o.planted || (i === 0 ? dist >= od - 1e-4 : dist > od + 1e-4);
-          if (dist > T.settleDist * this.k && otherOk && firstDue) this.liftFoot(g, duty, cyc, false);
+          if (dist > T.settleDist * this.k && otherOk && firstDue && !this.pv) this.liftFoot(g, duty, cyc, false);
         }
       }
       if (!g.planted) {
@@ -303,9 +341,13 @@ export class Locomotion {
           const w = g.w;
           g.ox = hermite(g.o0x, g.o1x, g.mx, g.nx, w);
           g.oz = hermite(g.o0z, g.o1z, g.mz, g.nz, w);
-          g.lift = lift * Math.pow(Math.sin(Math.PI * Math.pow(w, T.liftSkew)), T.liftShape);
+          g.lift = (g.clocked ? lift : g.liftH) * Math.pow(Math.sin(Math.PI * Math.pow(w, T.liftSkew)), T.liftShape);
         }
       }
+      // the foot's own yaw (world): held while it is planted and the body turns on the spot, turned during a pivot step,
+      // and following the leg frame when running
+      if (this.pv && this.pv.foot === i && !g.planted) g.fw = g.fw0 + wrap(this.pv.from + this.pv.d - g.fw0) * smooth01(0, 1, g.w);
+      else if (moving) g.fw = wrap(g.fw + wrap(frame - g.fw) * follow(dt, T.footYawFollow));
       // how far through its stance the planted foot is (0 landing .. 1 push-off), for the heel and the foot pitch
       if (g.planted) {
         g.lift = 0;
@@ -370,7 +412,8 @@ export class Locomotion {
       const hipA = this.legAir(i, vy, 'hip'), kneeA = this.legAir(i, vy, 'knee');
       gl.hip = lerp(hipS, hipA, this.ab);
       gl.knee = lerp(kneeS, kneeA, this.ab);
-      gl.abd = lerp(sol.abd, 0, this.ab);
+      gl.abd = lerp(sol.abd - (i === 0 ? 1 : -1) * (d.abdRest || 0), 0, this.ab);   // sideways tilt from the rest pose (which may splay the legs)
+      gl.yaw = wrap(g.fw - frame) * (1 - this.ab);
       gl.ankle = lerp(-(hipS + kneeS) + pitch, AIR.ankle, this.ab);
     }
 
@@ -379,30 +422,43 @@ export class Locomotion {
     const armDir = lerp(T.armMinFrac, 1, Math.abs(gcos));
     const elbowBase = gait('elbow', speed) * tune.elbow;
     const vt = clamp(vy / AIR.vRef, -1, 1);
+    this.aimPitch += (clamp(inp.pitch || 0, -1.4, 1.4) - this.aimPitch) * follow(dt, T.pitchBlend);
+    this.carryK += ((this.carry ? 1 : 0) - this.carryK) * follow(dt, T.carryBlend);
     for (let i = 0; i < 2; i++) {
       // c = +1 when the opposite leg is furthest forward (touch-down), -1 when it is furthest back
       const c = this.clockOn ? Math.cos(Math.PI * 2 * (this.legs[1 - i].p - T.armLag)) : 0;
       const dirSign = gcos >= 0 ? 1 : -1;
-      let shoulder = -c * (c > 0 ? swingFwd : swingBack) * armDir * dirSign;
+      // running backwards the swing is the mirror image, kept smaller so the hands do not fly up in front
+      const amp = dirSign > 0 ? (c > 0 ? swingFwd : swingBack) : (c > 0 ? swingBack : swingFwd) * T.backArm;
+      let shoulder = -c * amp * armDir * dirSign;
       const forwardAmt = Math.max(0, c) * armDir;
       const elbow = elbowBase + T.elbowSwing * forwardAmt * smooth01(0, 1, swingFwd);
       shoulder += Math.sin(this.time * 1.3 + i * 2.1) * 0.02 * (1 - clamp(speed / 3, 0, 1));
+      let elbowT = elbow;
+      if (i === 1 && this.carryK > 0.001) {
+        // the right hand holds the weapon: the arm is held forward with the elbow bent, swings a little with the step and
+        // rises and falls with the aim, so the weapon points where the soldier looks
+        const cs = T.carryShoulder - c * T.carrySwing * clamp(speed / 6, 0, 1) - this.aimPitch * T.carryPitch;
+        shoulder = lerp(shoulder, cs, this.carryK);
+        elbowT = lerp(elbow, T.carryElbow + 0.1 * Math.max(0, c) * clamp(speed / 6, 0, 1), this.carryK);
+      }
       const A = this.arm[i];
       const ka = follow(dt, T.armBlend);
       A.shoulder += (shoulder - A.shoulder) * ka;
-      A.elbow += (elbow - A.elbow) * ka;
+      A.elbow += (elbowT - A.elbow) * ka;
       const airS = lerp(AIR.fall.shoulder, AIR.rise.shoulder, Math.max(0, vt)) + (i ? -0.1 : 0.1);
       const airE = lerp(AIR.fall.elbow, AIR.rise.elbow, Math.max(0, vt));
-      pose.arms[i].shoulder = lerp(A.shoulder, airS, this.ab);
-      pose.arms[i].elbow = lerp(A.elbow, airE, this.ab);
+      const airK = this.ab * (i === 1 ? 1 - T.carryAir * this.carryK : 1);          // the weapon arm stays up in a jump
+      pose.arms[i].shoulder = lerp(A.shoulder, airS, airK);
+      pose.arms[i].elbow = lerp(A.elbow, airE, airK);
       pose.arms[i].abd = 0;
     }
 
     const speedFrac = clamp(speed / 14, 0, 1.2);
     const leanFwd = gait('lean', speed) * tune.lean * (gcos >= 0 ? gcos : gcos * T.backLean);
-    const accelLean = clamp(this.accel * T.accelLean, -T.accelLeanMax, T.accelLeanMax) * (gcos >= 0 ? 1 : -1) * Math.min(1, speed / 2 + Math.abs(this.accel) / 20);
+    const accelLean = clamp(this.accel * T.accelLean, -T.brakeLeanMax, T.accelLeanMax) * (gcos >= 0 ? 1 : -1) * Math.min(1, speed / 2 + Math.abs(this.accel) / 20);
     const leanT = leanFwd + accelLean * (1 - this.ab * 0.5) + (this.sq > 0 ? this.sq * 0.9 : 0) + (airborne ? 0.08 : 0);
-    this.lean += (leanT - this.lean) * follow(dt, T.leanBlend);
+    this.lean += (leanT - this.lean) * follow(dt, this.accel < -T.brakeAccel && leanT < this.lean ? T.brakeLeanBlend : T.leanBlend);
     const swayT = -T.rollLean * speedFrac * gsin * (moving ? 1 : 0);
     this.sway += (swayT - this.sway) * follow(dt, T.leanBlend);
     const breath = Math.sin(this.time * (Math.PI * 2 / T.breathPeriod)) * T.breath * (1 - clamp(speed / 2, 0, 1));
@@ -411,14 +467,46 @@ export class Locomotion {
     pose.legYaw = psi + this.osc.yaw;
     pose.pelvisYaw = this.osc.yaw;
     pose.pelvisRoll = this.osc.roll + shift * 0.4;
-    pose.lean = this.lean + breath;
+    pose.lean = this.lean + breath - this.aimPitch * T.torsoPitch;
     pose.sway = this.sway - this.osc.roll * T.torsoCounterRoll - shift * 0.2;
     pose.chestYaw = -this.osc.yaw * T.torsoCounterYaw;
     pose.twistShare = T.twistChest;
-    pose.headPitch = 0;
+    pose.headPitch = -this.aimPitch * T.headPitch;
     pose.pelvisY = Pc;
     this.debug.planted[0] = this.legs[0].planted; this.debug.planted[1] = this.legs[1].planted;
     return pose;
+  }
+
+  /**
+   * Standing and turning: the pelvis turns in pivot steps, a foot at a time, instead of twisting over feet that stay
+   * pinned. A step lifts one foot (the one on the side being turned towards first), turns the pelvis by up to
+   * LOCO.pivotStepMax while that foot swings, and plants it square to the new heading; then the other foot squares up.
+   * Returns the leg-frame yaw to use while a step is in progress, else null.
+   */
+  pivotSteps(dt, aim) {
+    const T = LOCO, pv = this.pv;
+    if (pv) {
+      const g = this.legs[pv.foot];
+      if (!g.planted) return wrap(pv.from + pv.d * smooth01(0, 1, g.w));
+      this.legWorld = wrap(pv.from + pv.d);
+      this.pv = null;
+    }
+    if (this.clockOn || !this.legs[0].planted || !this.legs[1].planted) return null;   // settle steps first
+    const r0 = wrap(aim - this.legWorld), frame = this.legWorld + this.osc.yaw;
+    const mis = this.legs.map((g) => Math.abs(wrap(g.fw - frame)));
+    let foot = -1, d = 0;
+    if (Math.abs(r0) > T.pivotStart) {
+      const lead = r0 > 0 ? 0 : 1;
+      foot = mis[1 - lead] > T.pivotAlign && mis[1 - lead] > mis[lead] ? 1 - lead : lead;
+      d = clamp(r0, -T.pivotStepMax, T.pivotStepMax);
+    } else if (Math.max(mis[0], mis[1]) > T.pivotAlign) {
+      foot = mis[0] >= mis[1] ? 0 : 1;
+      d = Math.abs(r0) > T.pivotDone ? r0 : 0;
+    }
+    if (foot < 0) return null;
+    this.pv = { foot, from: this.legWorld, d };
+    this.liftFoot(this.legs[foot], 0, 0, false, T.pivotSwing, T.pivotLift * this.k);
+    return this.legWorld;
   }
 
   /** Start the gait clock from a standstill or a landing: the foot further behind lifts first, the other half a cycle later. */
@@ -438,9 +526,9 @@ export class Locomotion {
   }
 
   /** A foot leaves the ground: a stride step on the clock, or a short settle step on its own timer. */
-  liftFoot(g, duty, cyc, clocked) {
-    g.planted = false; g.w = 0; g.clocked = clocked; g.armed = false;
-    g.ts = clocked ? Math.max(0.08, (1 - duty) * cyc) : LOCO.settleSwing;
+  liftFoot(g, duty, cyc, clocked, ts = LOCO.settleSwing, liftH = LOCO.settleLift * this.k) {
+    g.planted = false; g.w = 0; g.clocked = clocked; g.armed = false; g.fw0 = g.fw; g.liftH = liftH;
+    g.ts = clocked ? Math.max(0.08, (1 - duty) * cyc) : ts;
     g.o0x = g.ox; g.o0z = g.oz;
     const vx = clocked ? this.vx : 0, vz = clocked ? this.vz : 0;
     g.mx = -vx * LOCO.tangentOut * g.ts; g.mz = -vz * LOCO.tangentOut * g.ts;
@@ -463,12 +551,14 @@ export class Locomotion {
  * { x, y, z } (y up, z forward); names: upLegL, upLegR, kneeL, footL.
  */
 export function dimsFromRest(p) {
-  const up = p('upLegL'), up2 = p('upLegR'), kn = p('kneeL'), ft = p('footL');
+  const up = p('upLegL'), up2 = p('upLegR'), kn = p('kneeL'), ft = p('footL'), hips = p('hips');
   const len = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
   const ang = (a, b) => Math.atan2(-(b.z - a.z), -(b.y - a.y));      // from straight down, positive: lower end backwards
   const t1 = ang(up, kn), t2 = ang(kn, ft);
   return {
     thigh: len(up, kn), shin: len(kn, ft), hipH: up.y, ankleH: ft.y,
     hipHalf: Math.abs(up.x - up2.x) / 2, thighRest: t1, kneeRest: t2 - t1,
+    abdRest: Math.atan2(ft.x - up.x, up.y - ft.y),
+    ...(hips ? { hipsX: hips.x, hipsZ: hips.z, hipFwd: up.z - hips.z } : {}),   // where the pelvis bone is, and the hip joints beside it     // how far the rest-pose foot is outside the hip (rad, + towards the left)
   };
 }

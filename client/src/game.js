@@ -15,7 +15,7 @@ import { World } from './world.js';
 import { createSky, HORIZON, SUN_DIR } from './sky.js';
 import { LOOK } from './look-data.js';
 import { Character } from './character.js';
-import { SnapshotBuffer } from './interp.js';
+import { SnapshotBuffer, ServerClock } from './interp.js';
 import { StructureView, buildWell } from './structures.js';
 import { Effects } from './effects.js';
 import { Soldier } from './fps.js';
@@ -85,6 +85,7 @@ export class Game {
     this.myId = welcome.you;
     this.roster = new Map();
     this.bodies = new Map();
+    this.serverClock = new ServerClock(); // snapshots are stamped with the server's time, not their arrival (M.3a)
     this.structures = new Map();
     this.teamInfo = [];
     this.time = welcome.time;
@@ -107,6 +108,7 @@ export class Game {
     this.soldier = new Soldier(this);
     this.myBody = new Character(this.race.id, me.color, null);
     this.myBody.group.visible = false;
+    this.myBodyRec = { character: this.myBody, weapon: null, gun: null, team: this.team };   // so setGun treats my body like the others
     this.scene.add(this.myBody.group);
     this.commanderCtl = null;
     this.hud = new Hud(this);
@@ -221,12 +223,8 @@ export class Game {
   setGun(body, weapon) {
     if (body.weapon === weapon) return;
     body.weapon = weapon;
-    if (body.gun) body.character.group.remove(body.gun);
-    body.gun = gunModel(weapon, body.team);
-    body.gun.scale.setScalar(1.5);
-    body.gun.rotation.y = Math.PI; // model guns point -Z; characters face +Z
-    body.gun.position.set(-0.28, body.character.height * 0.58, 0.35);
-    body.character.group.add(body.gun);
+    body.gun = weapon ? gunModel(weapon, body.team) : null;
+    body.character.setWeapon(body.gun);        // parented to the hand and pointed along the aim (character.js)
   }
 
   removeBody(id) {
@@ -359,6 +357,7 @@ export class Game {
     this.respawnIn = respawn;
     this.deployQueued = deploy === 1;
     const now = performance.now();
+    const stamp = this.serverClock.stamp(msg.time * 1000, now);
     for (const [id, x, y, z, r, pi, a, hp2, w] of msg.ps) {
       if (id === this.myId) continue;
       const b = this.bodies.get(id);
@@ -371,7 +370,7 @@ export class Game {
       }
       b.hp = hp2;
       b.seenAt = now;
-      b.snap.push(now, { x, y, z, r, a, pi });
+      b.snap.push(stamp, { x, y, z, r, a, pi }, now);
       const weapon = WEAPON_IDS[w];
       if (weapon) this.setGun(b, weapon);
     }
@@ -652,7 +651,7 @@ export class Game {
       b.pos.set(s.x, s.y, s.z);
       g.position.copy(b.pos);
       g.rotation.set(0, s.r + Math.PI, 0);
-      b.character.animate(dt, 0, s.a === ANIM.AIR, { real: true, groundAt: this.groundAt });
+      b.character.animate(dt, 0, s.a === ANIM.AIR, { real: true, groundAt: this.groundAt, pitch: s.pi });
       if (b.gun) swingGun(b, dt);
     }
   }
@@ -665,7 +664,8 @@ export class Game {
     if (!show) return;
     c.group.position.copy(s.pos);
     c.group.rotation.y = s.yaw + Math.PI;
-    c.animate(dt, s.speed, !s.onGround, { real: true, vy: s.vel.y, groundAt: this.groundAt });
+    this.setGun(this.myBodyRec, s.arsenal?.cur || null);   // my own body carries what I carry
+    c.animate(dt, s.speed, !s.onGround, { real: true, vy: s.vel.y, groundAt: this.groundAt, pitch: s.pitch });
   }
 
   /** While dead: circle over where you fell, then over your stronghold. */

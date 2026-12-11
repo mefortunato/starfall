@@ -2,7 +2,7 @@
 // client/src/interp.js) in Node to measure what the browser capture cannot sweep cheaply.
 //   1. frame rate: the same jog / sprint at fixed 144, 60, 30, 20 fps and at a hitching 60 fps (gait phase, rhythm, slide)
 //   2. others' view: a steady jog sent as 20 Hz snapshots under three arrival models (ideal = stamped with server time,
-//      online = latency jitter, solo = the in-page Match on setInterval), stamped on arrival as game.js does, played
+//      online = latency jitter, solo = the in-page Match on setInterval), stamped with the server time as game.js does since M.3a (--arrival-stamp: the old way, on arrival), played
 //      back through SnapshotBuffer at 60 Hz into Locomotion: speed-estimate noise, cadence, phase, foot slide
 //   3. bots: a real headless AI match (shared Match, seed 7), every bot's 20 Hz stream for minutes 3-8, played back the
 //      same way: how often bodies change direction, run backwards or sideways, jump, start and stop.
@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Locomotion } from '../client/src/locomotion.js';
-import { SnapshotBuffer } from '../client/src/interp.js';
+import { SnapshotBuffer, ServerClock } from '../client/src/interp.js';
 import { moveBody } from '../shared/game/physics.js';
 import { RACES } from '../shared/races.js';
 import { Match } from '../shared/game/match.js';
@@ -23,6 +23,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] : d; };
+const ARRIVAL_STAMP = args.includes('--arrival-stamp');   // the pre-M.3a behaviour, for comparison
 const out = path.resolve(root, opt('out', 'artifacts/stepM2/v2'));
 const seed = Number(opt('seed', 7)), minutes = Number(opt('minutes', 8));
 const props = JSON.parse(fs.readFileSync(path.join(out, 'proportions.json'), 'utf8'));
@@ -53,8 +54,8 @@ function tracker(L) {
       const tds = [...st.lands[0].filter((t) => t >= from).map((t) => ({ t, s: 0 })), ...st.lands[1].filter((t) => t >= from).map((t) => ({ t, s: 1 }))].sort((p, q) => p.t - q.t);
       const iv = [[], []];
       for (let i = 1; i < tds.length; i++) if (tds[i].s !== tds[i - 1].s) iv[tds[i - 1].s].push(tds[i].t - tds[i - 1].t);
-      const all = [...iv[0], ...iv[1]];
-      return { cycleS: r(cyc, 3), liftPhaseDeg: Math.round(mean(ph)), phaseStd: Math.round(std(ph)), rhythm: r(Math.min(mean(iv[0]), mean(iv[1])) / Math.max(mean(iv[0]), mean(iv[1]))), stepIntervalCV: r(std(all) / mean(all)) };
+      const all = [...iv[0], ...iv[1]], run = all.filter((x) => x <= 0.8);   // runCV: only the steps of continuous running (a pause is not an irregular step)
+      return { cycleS: r(cyc, 3), liftPhaseDeg: Math.round(mean(ph)), phaseStd: Math.round(std(ph)), rhythm: r(Math.min(mean(iv[0]), mean(iv[1])) / Math.max(mean(iv[0]), mean(iv[1]))), stepIntervalCV: r(std(all) / mean(all)), runCV: r(std(run) / mean(run)), runSteps: run.length };
     },
   };
 }
@@ -102,7 +103,7 @@ function arrivals(ts, model, s) {
     sched += 25;
     const fire = Math.max(free(sched), last);
     acc = Math.min(acc + (fire - last), 500); last = fire;
-    while (acc >= 50 && o.length < ts.length) { acc -= 50; o.push(fire); }
+    for (let n = 0; acc >= 50 && (n < 2 || acc >= 150) && o.length < ts.length; n++) { acc -= 50; o.push(fire); }
     if (fire > sched) sched = fire - ((fire - sched) % 25);
   }
   return o;
@@ -111,13 +112,13 @@ function arrivals(ts, model, s) {
 /** Play a list of 20 Hz states {t (ms), x, y, z, r, a} through SnapshotBuffer (stamped on arrival) into Locomotion. */
 function playback(race, snaps, model, s, from = 2000) {
   const arr = arrivals(snaps.map((q) => q.t), model, s);
-  const buf = new SnapshotBuffer(), L = new Locomotion(DIMS[race], race), T = tracker(L);
+  const buf = new SnapshotBuffer(), clock = new ServerClock(), L = new Locomotion(DIMS[race], race), T = tracker(L);
   let k = 0;
   const sp = [], gap = [];
   let pulls = 0, prevStep = 0, xPrev = null;
   const end = snaps[snaps.length - 1].t;
   for (let now = snaps[0].t; now < end; now += 1000 / 60) {
-    while (k < snaps.length && arr[k] <= now) { if (k) gap.push(arr[k] - arr[k - 1]); buf.push(arr[k], snaps[k]); k++; }
+    while (k < snaps.length && arr[k] <= now) { if (k) gap.push(arr[k] - arr[k - 1]); buf.push(ARRIVAL_STAMP ? arr[k] : clock.stamp(snaps[k].t, arr[k]), snaps[k], arr[k]); k++; }
     const q = buf.sample(now);
     if (!q) continue;
     L.update(1 / 60, { x: q.x, y: q.y, z: q.z, aim: q.r, airborne: q.a === 3 });
@@ -192,7 +193,7 @@ const longest = [...streams.values()].map((x) => ({ race: x.race, s: x.s.slice(0
 for (const st of longest) {
   for (const model of ['ideal', 'solo']) {
     const m = playback(st.race, st.s, model, 9, st.s[0].t + 1000);
-    log(`  ${st.race.padEnd(8)} ${model.padEnd(6)} loco speed sd ${m.speedStd} max ${m.speedMax}; cycle ${m.cycleS}; liftPhase ${m.liftPhaseDeg} +-${m.phaseStd}; stepCV ${m.stepIntervalCV}`);
+    log(`  ${st.race.padEnd(8)} ${model.padEnd(6)} loco speed sd ${m.speedStd} max ${m.speedMax}; cycle ${m.cycleS}; liftPhase ${m.liftPhaseDeg} +-${m.phaseStd}; stepCV ${m.stepIntervalCV}; runCV ${m.runCV} over ${m.runSteps} steps`);
   }
 }
 fs.writeFileSync(path.join(out, 'analyse.txt'), lines.join('\n') + '\n');

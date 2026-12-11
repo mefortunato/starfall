@@ -34,9 +34,9 @@ export const GAIT = {
   crouch:  [0,    0,    0,    0.02, 0.025, 0.035, 0.04, 0.045],
   bob:     [0,    0,    0,    0,    0.026, 0.037, 0.041, 0.043],
   heel:    [0,    0.02, 0.05, 0.07, 0.09, 0.11, 0.12, 0.12],
-  arm:     [0,    0.08, 0.2,  0.3,  0.44, 0.5,  0.52, 0.53],
-  armBack: [0,    0.06, 0.15, 0.3,  0.55, 0.68, 0.72, 0.74],
-  elbow:   [0.1,  0.12, 0.2,  0.4,  0.95, 1.1,  1.12, 1.14],
+  arm:     [0,    0.1,  0.25, 0.4,  0.5,  0.55, 0.58, 0.6],
+  armBack: [0,    0.08, 0.2,  0.45, 0.9,  1.2,  1.25, 1.3],
+  elbow:   [0.1,  0.12, 0.2,  0.35, 0.7,  0.8,  0.85, 0.9],
   lean:    [0,    0,    0.02, 0.05, 0.1,  0.15, 0.2,  0.24],
   roll:    [0,    0.01, 0.025, 0.035, 0.04, 0.04, 0.04, 0.04],
   yaw:     [0,    0.02, 0.05, 0.08, 0.12, 0.14, 0.15, 0.15],
@@ -62,10 +62,22 @@ export const LOCO = {
   minHeadingSpeed: 0.6,   // m/s: slower than this the movement direction is not trusted
   yawRate: 12,            // 1/s: how quickly the pelvis follows its target heading
   yawMax: 14,             // rad/s cap on pelvis turning (a 60 deg pivot takes about 0.15 s)
-  idleTwist: 0.95,        // rad: standing still, the pelvis stays put until the aim is this far away, then pivots
-  pivotDone: 0.12,        // rad: the pivot ends when the pelvis is this close to the aim
-  pivotRate: 7,           // 1/s: pivot smoothing (a 60 deg turn in about 0.3 s)
+  // Turning on the spot (M.3b): pivot steps. The pelvis turns only while a foot swings, the feet keep their own yaw.
+  pivotStart: 0.5,        // rad: standing, the pelvis stays put (the chest twists) until the aim is this far away, then a step turns it
+  pivotStepMax: 1.0,      // rad: the most one step turns the pelvis
+  pivotDone: 0.12,        // rad: a step is not worth taking for less
+  pivotAlign: 0.35,       // rad: a foot turned further than this from the pelvis takes a step to square up
+  pivotSwing: 0.24,       // s: duration of a pivot step
+  pivotLift: 0.07,        // m: how high the swinging foot is lifted (scaled by the leg)
+  settleLift: 0.035,      // m: and in a settle step
+  footYawFollow: 0.06,    // s: a foot follows the pelvis's heading with this time constant when the body moves
+  pivotRate: 7,           // 1/s: in the air, the pelvis follows the aim with this smoothing
   pivotMax: 6.5,          // rad/s
+  // Visual velocity (M.3b): the gait is drawn for this velocity, which follows the measured one at limited rates
+  visAccel: 150,          // m/s^2 (the shared physics starts at about 100 and stops at about 37)
+  visDecel: 14,           // m/s^2: 8.5 m/s is run down over 0.6 s, which takes steps
+  maxStep: 1 / 40,        // s: a longer frame is animated as several steps this long
+  maxFrame: 0.25,         // s: and a longer one than this is treated as this long
   // Blends (seconds): time constants (63%); 90% takes 2.3 times as long.
   airBlend: 0.045,        // ground pose <-> air pose
   poseBlend: 0.07,        // limbs follow the gait target
@@ -92,19 +104,33 @@ export const LOCO = {
   // Foot pitch (rad): toes down at push-off, up before heel strike and a little through the swing
   toeOff: 0.32, heelStrike: 0.22, swingDorsi: 0.14,
   // Arms
-  armMinFrac: 0.35,       // arm swing left when moving sideways or backwards
-  elbowSwing: 0.6,        // elbow bend added as the arm comes forward (the elbow closes in front, opens behind: a pumping arm)
-  armTotalMax: 0.74,      // rad: lean + forward arm swing never exceed this, so the hands stay below the shoulders
+  armMinFrac: 0.8,        // arm swing left when moving sideways or backwards
+  backArm: 0.7,           // running backwards: the arm swing is this share of the mirror image
+  elbowSwing: 0.7,        // elbow bend added as the arm comes forward (the elbow closes in front, opens behind: a pumping arm)
+  armTotalMax: 0.8,       // rad: lean + forward arm swing never exceed this, so the hands stay below the shoulders
   armLag: 0.04,           // arm swing lags the opposite leg by this fraction of a cycle
   armBlend: 0.03,
+  // Carrying a weapon (M.3c): the right arm holds it forward, the left arm swings freely
+  carryShoulder: -0.8,    // rad: the weapon arm's shoulder (negative: forward)
+  carryElbow: 1.3,        // rad
+  carrySwing: 0.1,        // rad: how much the weapon arm still swings with the step
+  carryPitch: 0.9,        // rad of shoulder per rad of aim pitch
+  carryBlend: 0.12,       // s: arm into / out of the carry pose
+  carryAir: 0.8,          // share of the carry pose kept in a jump
+  pitchBlend: 0.05,       // s: smoothing of the aim pitch
+  headPitch: 0.5,         // the head follows this share of the aim pitch (looking up is negative head swing)
+  torsoPitch: 0.15,       // and the torso this much, leaning back to look up
   // Torso
   twistChest: [0.4, 0.35, 0.25], // how the counter-twist is shared by Spine, Spine1, Spine2
   torsoCounterYaw: 0.9,   // part of the pelvis's per-step yaw the chest cancels
   torsoCounterRoll: 0.5,
   rollLean: 0.12,         // lean into a sideways run (rad at full speed)
   backLean: 0.35,         // fraction of the forward lean used when going backwards
-  accelLean: 0.012,       // rad per m/s^2 of acceleration (leans into a start, back on a stop), clamped
-  accelLeanMax: 0.14,
+  accelLean: 0.014,       // rad per m/s^2 of acceleration (leans into a start, back on a stop), clamped
+  accelLeanMax: 0.14,     // rad: lean into a start
+  brakeLeanMax: 0.3,      // rad: lean back when braking
+  brakeAccel: 8,          // m/s^2: braking harder than this leans back quickly
+  brakeLeanBlend: 0.06,   // s: the lean follows a braking target this fast
   accelSmooth: 0.08,      // s: acceleration is measured over this window
   // Idle
   breath: 0.012, breathPeriod: 3.2, shift: 0.03, shiftPeriod: 5.5,
@@ -127,13 +153,24 @@ export const AIR = {
 
 /** Remote players, bots and aliens: drawn slightly in the past between two snapshots. */
 export const INTERP = {
-  delay: 100,             // ms behind the newest data (the least; it grows with measured jitter)
+  delay: 130,             // ms behind the newest data (the least; it grows with measured jitter)
   jitterGain: 2,          // extra delay = this x the smoothed deviation of the snapshot interval
   maxDelay: 220,
+  delaySlewUp: 0.1,       // the delay in use grows at most this fast (ms per ms: drawn time runs 10 % slow) ...
+  delaySlewDown: 0.02,    // ... and shrinks at most this fast (drawn time 2 % fast), so speed does not wobble when it adapts
   extrapolate: 150,       // ms: how long a missing snapshot is bridged at the last velocity
   teleport: 30,           // m: a bigger step between snapshots is a respawn or warp: snap, do not slide
   velSmooth: 0.06,        // s: low-pass on the velocity handed to the animation
   keep: 1000,             // ms of history
+  // Server-time stamping (M.3a): the offset between the server's clock and ours follows the fastest deliveries
+  clockDown: 0.1,         // share of a smaller offset (a faster delivery) taken at once
+  clockUp: 0.003,         // share of a larger one taken per snapshot (about 17 s to follow a real change)
+  clockReset: 1000,       // ms: the server time jumping back by more than this means a new match: start the clock again
+  // The in-page Match of a solo game (net.js): ticks that fell behind are caught up at most this many at a time, so a
+  // long frame does not release a burst of ticks into one callback, and no more than maxDebt ticks of lag are kept
+  soloCatchUp: 2,
+  soloLagTicks: 3,        // ... unless the backlog is this many ticks or more: then it is caught up at once, so a slow device keeps real time
+  soloMaxDebt: 10,
 };
 
 /** Chase camera follow (camera-rig.js). */
