@@ -288,6 +288,16 @@ Secure Freight module, +1 from a perk card). That makes banking a team decision:
   priority.
 - Commander gets a team alert when the Uplink takes damage or someone banks an item.
 
+**As built (P4.3, AI).** The AI commander (`commander-vault.js`, numbers in `vault-data.js` AI_VAULT) places one Vault once the build
+order is past step 10 and 150 s have passed, saving up for it for at most 45 s (the build order waits), on the first valid spot of a
+fixed sweep beside the stronghold (22-38 m, out of the line of attack, no enemy its team sees within 45 m), else on a free pad of a held
+field; a lost Vault is rebuilt after 60 s. Bots (`bot-vault.js`, BOT_VAULT) passing within 60 m of their finished Vault, out of a fight,
+not hurt for 6 s and with no enemy they see near, walk up and use the same 4 s channel: they bank their most valuable spare find (a
+pack item they would not equip, rating 1+), from 12 min (or the late game) also their best equipped finds (rating 3+), at most
+`ceil(capacity / team soldiers)` items each; before 12 min they withdraw their own banked items that would improve their gear. Nobody
+starts or keeps a channel while the Vault took damage in the last 12 s or an enemy is seen within 30 m of it. Fix found on the way: a
+Vault finished as a construction site (N.6c leaves `site` set) now counts as finished.
+
 ## 7. Aliens
 
 ### 7.1 The Vey
