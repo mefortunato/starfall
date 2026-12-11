@@ -223,7 +223,8 @@ export class Targeting {
   /** World point (chest) of a target id as [x, y, z], or null when it is not here. */
   posOf(id) { return this.g.posOf(id); }
 
-  myMax() { return this.g.race.hp * (this.g.stats?.maxHp || 1); }
+  /** Max hp: the race's plus the stat bonus (maxHp is added on the server, inventory.js). Never below the hp last seen. */
+  myMax() { return Math.max(this.g.race.hp + (this.g.stats?.maxHp || 0), this.g.hp || 0); }
 
   // ---------------------------------------------------------------- commands
 
