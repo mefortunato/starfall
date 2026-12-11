@@ -770,6 +770,7 @@ export class Character {
       set(leg[1], L.knee);
       for (let i = 2; i < leg.length - 1; i++) set(leg[i], 0);
       set(leg[leg.length - 1], L.ankle);
+      leg[leg.length - 1].rotation.y = L.yaw || 0;
       set(armJ[0], A.shoulder);
       set(armJ[1], -A.elbow);
     }

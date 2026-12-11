@@ -137,7 +137,7 @@ export class HumanModel {
     this.look = new ActorLook(this, faction);
     // Leg measurements in the rest pose, for the locomotion solver (metres, y up from the soles).
     const wp = (n) => b(n)?.getWorldPosition(new THREE.Vector3());
-    const pos = { upLegL: wp('LeftUpLeg'), upLegR: wp('RightUpLeg'), kneeL: wp('LeftLeg'), footL: wp('LeftFoot') };
+    const pos = { upLegL: wp('LeftUpLeg'), upLegR: wp('RightUpLeg'), kneeL: wp('LeftLeg'), footL: wp('LeftFoot'), hips: wp('Hips') };
     this.dims = pos.upLegL && pos.upLegR && pos.kneeL && pos.footL ? dimsFromRest((n) => pos[n]) : null;
   }
 
@@ -160,7 +160,8 @@ export class HumanModel {
       hip?.pose(L.hip, _qz);
       knee?.pose(L.knee);
       _qpost.setFromAxisAngle(Z, -abd);
-      foot?.pose(L.ankle, null, _qpost);
+      _qy.setFromAxisAngle(Y, L.yaw || 0);                 // the foot's own yaw: pinned while the body pivots over it
+      foot?.pose(L.ankle, _qy, _qpost);
       const [upper, fore] = this.arms[s];
       const A = p.arms[s];
       upper?.pose(A.shoulder);

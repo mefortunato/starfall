@@ -323,7 +323,7 @@ export async function captureRace(race, names = Object.keys(SCENARIOS), { seed =
       const lo = lc.loco, oo = oc.loco;
       out.push({
         t: +t.toFixed(4), aim, speed, vy: b.vel.y, ground: b.onGround, px: b.pos.x, py: b.pos.y, pz: b.pos.z,
-        L: { P: PL, pl: lo.legs.map((g) => g.planted), phi: lo.phi, clock: lo.clockOn, back: lo.backward, legWorld: lo.legWorld, lspeed: lo.speed, lean: lo.pose.lean, pelvisY: lo.pose.pelvisY, chestYaw: lo.pose.chestYaw, legYaw: lo.pose.legYaw },
+        L: { P: PL, anc: lo.legs.map((g) => [g.ax, g.az, g.ox, g.oz, g.hx, g.hz]), pl: lo.legs.map((g) => g.planted), phi: lo.phi, clock: lo.clockOn, back: lo.backward, legWorld: lo.legWorld, lspeed: lo.speed, lean: lo.pose.lean, pelvisY: lo.pose.pelvisY, chestYaw: lo.pose.chestYaw, legYaw: lo.pose.legYaw },
         O: { P: PO, pl: oo.legs.map((g) => g.planted), phi: oo.phi, clock: oo.clockOn, back: oo.backward, lspeed: oo.speed, gx: oc.group.position.x, gz: oc.group.position.z, aim: oc.group.rotation.y, extrap: buf.out.extrapolated },
         gun: gun ? gun.getWorldPosition(v).toArray() : null, dying,
         cam: { px: chaseCam.position.x, py: chaseCam.position.y, pz: chaseCam.position.z, sx: camScreen[0], sy: camScreen[1] },

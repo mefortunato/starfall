@@ -97,7 +97,7 @@ test('standing starts and gear changes keep the legs alternating', () => {
       let alt = 0, bad = 0;
       for (let i = 1; i < ev.length; i++) { if (ev[i][1] === ev[i - 1][1]) bad++; else alt++; }
       assert.ok(alt > 8, `${race} ${name}: steps`);
-      assert.ok(bad <= 1, `${race} ${name}: the same leg stepped twice in a row ${bad} times`);
+      assert.ok(bad <= (name.includes('stop') ? 2 : 1), `${race} ${name}: the same leg stepped twice in a row ${bad} times`);   // a stop ends in a settle step, and the start picks the lagging foot
       const seps = [];
       for (let i = 1; i < ev.length; i++) seps.push(ev[i][0] - ev[i - 1][0]);
       assert.ok(Math.min(...seps) > 0.04, `${race} ${name}: two lift-offs only ${Math.min(...seps).toFixed(3)} s apart`);

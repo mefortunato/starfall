@@ -62,10 +62,22 @@ export const LOCO = {
   minHeadingSpeed: 0.6,   // m/s: slower than this the movement direction is not trusted
   yawRate: 12,            // 1/s: how quickly the pelvis follows its target heading
   yawMax: 14,             // rad/s cap on pelvis turning (a 60 deg pivot takes about 0.15 s)
-  idleTwist: 0.95,        // rad: standing still, the pelvis stays put until the aim is this far away, then pivots
-  pivotDone: 0.12,        // rad: the pivot ends when the pelvis is this close to the aim
-  pivotRate: 7,           // 1/s: pivot smoothing (a 60 deg turn in about 0.3 s)
+  // Turning on the spot (M.3b): pivot steps. The pelvis turns only while a foot swings, the feet keep their own yaw.
+  pivotStart: 0.5,        // rad: standing, the pelvis stays put (the chest twists) until the aim is this far away, then a step turns it
+  pivotStepMax: 1.0,      // rad: the most one step turns the pelvis
+  pivotDone: 0.12,        // rad: a step is not worth taking for less
+  pivotAlign: 0.35,       // rad: a foot turned further than this from the pelvis takes a step to square up
+  pivotSwing: 0.24,       // s: duration of a pivot step
+  pivotLift: 0.07,        // m: how high the swinging foot is lifted (scaled by the leg)
+  settleLift: 0.035,      // m: and in a settle step
+  footYawFollow: 0.06,    // s: a foot follows the pelvis's heading with this time constant when the body moves
+  pivotRate: 7,           // 1/s: in the air, the pelvis follows the aim with this smoothing
   pivotMax: 6.5,          // rad/s
+  // Visual velocity (M.3b): the gait is drawn for this velocity, which follows the measured one at limited rates
+  visAccel: 150,          // m/s^2 (the shared physics starts at about 100 and stops at about 37)
+  visDecel: 14,           // m/s^2: 8.5 m/s is run down over 0.6 s, which takes steps
+  maxStep: 1 / 40,        // s: a longer frame is animated as several steps this long
+  maxFrame: 0.25,         // s: and a longer one than this is treated as this long
   // Blends (seconds): time constants (63%); 90% takes 2.3 times as long.
   airBlend: 0.045,        // ground pose <-> air pose
   poseBlend: 0.07,        // limbs follow the gait target
@@ -103,8 +115,11 @@ export const LOCO = {
   torsoCounterRoll: 0.5,
   rollLean: 0.12,         // lean into a sideways run (rad at full speed)
   backLean: 0.35,         // fraction of the forward lean used when going backwards
-  accelLean: 0.012,       // rad per m/s^2 of acceleration (leans into a start, back on a stop), clamped
-  accelLeanMax: 0.14,
+  accelLean: 0.014,       // rad per m/s^2 of acceleration (leans into a start, back on a stop), clamped
+  accelLeanMax: 0.14,     // rad: lean into a start
+  brakeLeanMax: 0.3,      // rad: lean back when braking
+  brakeAccel: 8,          // m/s^2: braking harder than this leans back quickly
+  brakeLeanBlend: 0.06,   // s: the lean follows a braking target this fast
   accelSmooth: 0.08,      // s: acceleration is measured over this window
   // Idle
   breath: 0.012, breathPeriod: 3.2, shift: 0.03, shiftPeriod: 5.5,
