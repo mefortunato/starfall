@@ -142,19 +142,6 @@ export function gunModel(weapon, team) {
   return g;
 }
 
-/** Third-person swing of a remote soldier's weapon (body.swing 1 → 0 after a melee attack): the gun chops down and across. */
-export function swingGun(body, dt) {
-  const gun = body.gun;
-  if (!(body.swing > 0)) { if (gun.userData.swinging) { gun.rotation.x = 0; gun.rotation.z = 0; gun.userData.swinging = false; } return; }
-  body.swing = Math.max(0, body.swing - dt * 3.2);
-  const k = 1 - body.swing, sweep = Math.sin(k * Math.PI);
-  // The gun is turned half way round (rotation.y = PI), so its local x is mirrored: signs are for what is seen.
-  gun.rotation.x = (k < 0.3 ? -(k / 0.3) * 0.7 : -0.7 + ((k - 0.3) / 0.7) * 2.2) * 1;
-  gun.rotation.z = (k - 0.5) * 1.2;
-  gun.position.z = (gun.userData.baseZ ?? 0.35) + sweep * 0.25;
-  gun.userData.swinging = true;
-}
-
 /** The local player's weapon, parented to the camera. */
 export class ViewModel {
   constructor(camera, team) {

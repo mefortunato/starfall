@@ -7,8 +7,8 @@
 //   - 'others': the same inputs run on the server's 20 Hz tick, sent as rounded snapshots that arrive with seeded jitter,
 //     played back through client/src/interp.js SnapshotBuffer at 60 Hz and animated like game.updateBodies (speed 0,
 //     airborne from the anim flag, no vy), seen from the side camera.
-// Melee swing, hit and death replay what game.js does to a remote body (swingGun on the group-attached gun, the
-// ActorLook hit flash, the dying tip-over + dissolve), because those are the only body reactions the game has.
+// Melee swing, recoil, hit and death call the same Character API as game.js (M.3d: swing, recoil, flinch, die; the ActorLook
+// hit flash and the dissolve from the dying timer are replayed as before). Scenario `events` are { t, kind, ... }.
 // Every frame it samples bone world positions for the numeric dump; on chosen frames it renders tiles for contact sheets.
 
 import * as THREE from 'three';
@@ -16,7 +16,7 @@ import { Character } from '/src/character.js';
 import { loadRaceModel } from '/src/humanmodel.js';
 import { CameraRig } from '/src/camera-rig.js';
 import { SnapshotBuffer, ServerClock } from '/src/interp.js';
-import { gunModel, swingGun } from '/src/viewmodel.js';
+import { gunModel } from '/src/viewmodel.js';
 import { moveBody, raceBody } from '../shared/game/physics.js';
 import { RACES } from '../shared/races.js';
 
@@ -134,25 +134,51 @@ export const SCENARIOS = {
     dur: 3.0, input: (t) => (t >= 0.3 && t < 2.8 ? { ...fwd(t), jump: t >= 1.3 && t < 1.32 } : {}),
     rows: [{ name: 'running jump (side)', view: 'side', from: 1.25, to: 2.35, every: 6 }, { name: 'running jump others', view: 'others', from: 1.25, to: 2.35, every: 6 }],
   },
-  melee: {   // the only melee reaction on a body: game.js swingGun on the group-attached weapon (no arm motion)
-    dur: 2.6, weapon: 'blade', input: (t) => (t >= 1.2 && t < 2.6 ? fwd(t) : {}), swings: [0.3, 1.9],
-    rows: [{ name: 'melee swing standing (front)', view: 'front3q', from: 0.25, to: 0.69, every: 3 }, { name: 'melee swing jogging (side)', view: 'side', from: 1.85, to: 2.29, every: 3 }],
+  melee: {   // blade slash standing and while jogging (M.3d: wind-up, strike, recover on the weapon arm)
+    dur: 2.8, weapon: 'blade', input: (t) => (t >= 1.5 && t < 2.8 ? fwd(t) : {}), events: [{ t: 0.3, kind: 'swing' }, { t: 1.9, kind: 'swing' }],
+    rows: [{ name: 'blade slash standing (front 3/4)', view: 'front3q', from: 0.25, to: 0.85, every: 3 }, { name: 'blade slash standing (side)', view: 'side', from: 0.25, to: 0.85, every: 3 }, { name: 'blade slash jogging (side)', view: 'side', from: 1.85, to: 2.45, every: 3 }],
   },
-  ranged: {   // jog, release (ranged settle: the weapon may fire only after standing still), fire 3 shots
+  heavy: {   // Breaker: the slow overhead blow
+    dur: 2.0, weapon: 'breaker', input: () => ({}), events: [{ t: 0.3, kind: 'swing' }],
+    rows: [{ name: 'breaker heavy blow (front 3/4)', view: 'front3q', from: 0.25, to: 1.25, every: 5 }, { name: 'breaker heavy blow (side)', view: 'side', from: 0.25, to: 1.25, every: 5 }],
+  },
+  lunge: {   // melee.dash: a quick thrust
+    dur: 1.6, weapon: 'blade', input: () => ({}), events: [{ t: 0.3, kind: 'swing', special: 'melee.dash' }],
+    rows: [{ name: 'lunge thrust (front 3/4)', view: 'front3q', from: 0.25, to: 0.85, every: 3 }, { name: 'lunge thrust (side)', view: 'side', from: 0.25, to: 0.85, every: 3 }],
+  },
+  stagger: {   // melee.stagger: a crushing blow
+    dur: 2.0, weapon: 'arcblade', input: () => ({}), events: [{ t: 0.3, kind: 'swing', special: 'melee.stagger' }],
+    rows: [{ name: 'stagger blow (front 3/4)', view: 'front3q', from: 0.25, to: 1.05, every: 4 }, { name: 'stagger blow (side)', view: 'side', from: 0.25, to: 1.05, every: 4 }],
+  },
+  ranged: {   // jog, release (ranged settle), fire 3 carbine shots at 6 shots/s, then a pistol
     dur: 2.8, weapon: 'carbine', input: (t) => (t >= 0.3 && t < 1.3 ? fwd(t) : {}), aimPitch: -0.35,
-    rows: [{ name: 'ranged settle: stop + fire (front 3/4)', view: 'front3q', from: 1.2, to: 2.75, every: 8 }],
+    events: [1.5, 1.667, 1.833].map((t) => ({ t, kind: 'recoil' })),
+    rows: [{ name: 'carbine recoil, 3 shots (side)', view: 'side', from: 1.45, to: 2.2, every: 3 }, { name: 'carbine recoil (front 3/4)', view: 'front3q', from: 1.45, to: 2.2, every: 3 }],
+  },
+  recoilheavy: {   // one rail shot
+    dur: 2.0, weapon: 'rail', input: () => ({}), events: [{ t: 0.5, kind: 'recoil' }],
+    rows: [{ name: 'rail recoil (side)', view: 'side', from: 0.45, to: 1.05, every: 3 }],
   },
   aim: {   // standing, the aim sweeps up 50 deg and down 50 deg: the weapon arm, head and torso follow the pitch
     dur: 2.4, weapon: 'carbine', input: () => ({}), pitchAt: (t) => (t < 0.4 ? 0 : t < 1.0 ? ((t - 0.4) / 0.6) * 0.9 : t < 1.8 ? 0.9 - ((t - 1.0) / 0.8) * 1.8 : -0.9),
     rows: [{ name: 'aim pitch up then down (side)', view: 'side', from: 0.3, to: 2.3, every: 10 }, { name: 'aim pitch (front 3/4)', view: 'front3q', from: 0.3, to: 2.3, every: 10 }],
   },
-  hit: {
-    dur: 1.6, input: (t) => (t >= 0.6 ? fwd(t) : {}), hits: [0.3, 1.2],
-    rows: [{ name: 'hit (flash only) standing + jogging', view: 'front3q', from: 0.25, to: 1.5, every: 6 }],
+  hit: {   // standing, a light hit from the front (attacker at +z) and a heavy hit from the left while jogging
+    dur: 2.0, input: (t) => (t >= 1.0 ? fwd(t) : {}), hits: [0.3, 1.5],
+    events: [{ t: 0.3, kind: 'flinch', frac: 0.07, from: [0, 5] }, { t: 1.5, kind: 'flinch', frac: 0.3, from: [4, 0] }],
+    rows: [{ name: 'light hit from the front, standing (side)', view: 'side', from: 0.25, to: 0.85, every: 3 }, { name: 'heavy hit from the left, jogging (front 3/4)', view: 'front3q', from: 1.45, to: 2.0, every: 3 }, { name: 'heavy hit from the left, jogging (fixed far)', view: 'fixedFar', from: 1.45, to: 2.0, every: 3 }],
   },
-  death: {   // jog, then die: game.updateBodies stops animating and tips the whole group about world X, then dissolves
-    dur: 2.4, input: (t) => (t < 0.8 ? fwd(t) : {}), dieAt: 0.8,
-    rows: [{ name: 'death while jogging (side)', view: 'side', from: 0.75, to: 2.3, every: 8 }, { name: 'death (front 3/4)', view: 'front3q', from: 0.75, to: 2.3, every: 8 }],
+  death: {   // jog, then die from a hit from the front: falls onto its back
+    dur: 3.0, input: (t) => (t < 0.8 ? fwd(t) : {}), dieAt: 0.8, dieFrom: [0, 6],
+    rows: [{ name: 'death from the front (side)', view: 'side', from: 0.75, to: 2.2, every: 6 }, { name: 'death from the front (front 3/4)', view: 'front3q', from: 0.75, to: 2.2, every: 6 }],
+  },
+  deathback: {   // shot in the back while standing: falls forward
+    dur: 3.0, input: () => ({}), dieAt: 0.5, dieFrom: [0, -6],
+    rows: [{ name: 'death from behind (side)', view: 'side', from: 0.45, to: 1.9, every: 6 }],
+  },
+  deathside: {   // hit from the left while jogging
+    dur: 3.0, input: (t) => (t < 0.8 ? fwd(t) : {}), dieAt: 0.8, dieFrom: [5, 0],
+    rows: [{ name: 'death from the left (front 3/4)', view: 'front3q', from: 0.75, to: 2.2, every: 6 }, { name: 'death from the left (fixed far)', view: 'fixedFar', from: 0.75, to: 2.2, every: 6 }],
   },
 };
 
@@ -253,17 +279,22 @@ export async function captureRace(race, names = Object.keys(SCENARIOS), { seed =
     // ---- local body
     const b = { pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, onGround: true };
     let aim = 0, pitch = 0;
-    for (const C of [local.c, others.c]) { C.group.position.set(0, 0, 0); C.group.rotation.set(0, 0, 0); C.group.visible = true; C.relocate(); }
+    for (const C of [local.c, others.c]) { C.group.position.set(0, 0, 0); C.group.rotation.set(0, 0, 0); C.group.visible = true; C.revive(); }
     if (local.c.look) { local.c.look.flashT = Infinity; local.c.look.update(0, 0); }
     const soldier = { pos: new THREE.Vector3(), yaw: Math.PI, pitch: 0 };
     const game = { trace: () => ({ t: 1e9 }), terrain: flat, race: R };
     const rig = new CameraRig(game, soldier);
     // the weapon in the right hand, as game.setGun does (Character.setWeapon); every scenario carries one (default carbine)
     const wid = S.weapon || 'carbine';
-    const gun = gunModel(wid, 0), bodyRec = { swing: 0, gun };
+    const gun = gunModel(wid, 0);
     local.c.setWeapon(gun);
     others.c.setWeapon(gunModel(wid, 0));
     let dying = 0;
+    const fire = (C, e) => {
+      if (e.kind === 'swing') C.swing(wid, e.special || null);
+      else if (e.kind === 'recoil') C.recoil(wid);
+      else if (e.kind === 'flinch') C.flinch(e.frac, [C.group.position.x + e.from[0], C.group.position.z + e.from[1]]);
+    };
     // sheet layout
     const rows = S.rows.map((r) => { const fs = []; for (let f = Math.round(r.from / DT); f <= Math.round(r.to / DT) && f < n; f += r.every) fs.push(f); return { ...r, fs }; });
     const cols = Math.max(...rows.map((r) => r.fs.length));
@@ -293,12 +324,12 @@ export async function captureRace(race, names = Object.keys(SCENARIOS), { seed =
         lc.group.rotation.y = aim;
         lc.animate(DT, speed, !b.onGround, { real: true, vy: b.vel.y, groundAt: flat.heightAt, pitch });
       } else {
-        // game.updateBodies for a dead body: no animate; tip over about world X; dissolve from the dying timer
+        // game.updateBodies for a dead body: Character.die once, then animate folds it down; dissolve from the dying timer
+        if (!dying) lc.die([b.pos.x + S.dieFrom[0], b.pos.z + S.dieFrom[1]]);
         dying += DT;
-        lc.group.rotation.x = -Math.min(1, dying * 2.5) * Math.PI / 2;
+        lc.animate(DT, 0, false);
       }
-      if (S.swings?.some((s) => Math.abs(s - t) < DT / 2)) bodyRec.swing = 1;
-      if (gun) swingGun(bodyRec, DT);
+      for (const e of S.events || []) if (Math.abs(e.t - t) < DT / 2) { fire(lc, e); if (!dead) fire(others.c, e); }
       if (S.hits?.some((s) => Math.abs(s - t) < DT / 2)) lc.look?.hit();
       lc.look?.update(DT, dying);
       // the chase camera (soldier.yaw is the camera's; the body faces yaw + PI)
@@ -316,6 +347,9 @@ export async function captureRace(race, names = Object.keys(SCENARIOS), { seed =
         oc.group.position.set(s.x, s.y, s.z);
         oc.group.rotation.set(0, s.r, 0);
         oc.animate(DT, 0, s.a === 3, { real: true, groundAt: flat.heightAt, pitch: s.pi });
+      } else if (dead) {
+        if (!oc.act.dead) oc.die([oc.group.position.x + S.dieFrom[0], oc.group.position.z + S.dieFrom[1]]);
+        oc.animate(DT, 0, false);
       }
       oc.group.updateMatrixWorld(true);
       // ---- sample

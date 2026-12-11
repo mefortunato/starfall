@@ -1,0 +1,38 @@
+PROPORTIONS (rest pose, metres)
+terran   model 1.874 hitbox 1.95 hip 0.992 (0.53 of h) thigh 0.459 shin 0.463 upperArm 0.27 foreArm 0.28 shoulderW 0.406 hipW 0.231
+graven   model 2.654 hitbox 2.7 hip 1.469 (0.55 of h) thigh 0.741 shin 0.626 upperArm 0.416 foreArm 0.391 shoulderW 0.581 hipW 0.311
+lumen    model 2.584 hitbox 2.1 hip 1.389 (0.54 of h) thigh 0.71 shin 0.582 upperArm 0.401 foreArm 0.348 shoulderW 0.473 hipW 0.278
+kestrel  model 1.852 hitbox 1.95 hip 1.032 (0.56 of h) thigh 0.487 shin 0.482 upperArm 0.258 foreArm 0.237 shoulderW 0.327 hipW 0.191
+
+GAIT (steady windows). view: local = my third-person body, others = through 20 Hz snapshots + interp
+race	scenario	view	speed	cycleS	cadenceSpm	stepM	liftPhaseDeg	rhythm	thighPhaseDeg	footYPhaseDeg	footYcorr	flightSolver	bothFeetUp5cm	doubleSupport	slidePlanted	slideGround	thighFwdBackDeg	kneeMaxDeg	footLiftM	handSwingM	handFwdOfChestM	upperArmFwdBackDeg	handAboveShoulderM	armVsOppThighDeg	pelvisBobM	headBobM	torsoTwistP2PDeg	leanDeg	loSpeedStd	accelRms	extrapFrames	backward
+
+OTHER
+terran melee: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+terran heavy: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":null}}
+terran lunge: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":null}}
+terran stagger: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":null}}
+terran ranged: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+terran recoilheavy: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":null}}
+terran death: {"death":{"headEndY":0.15,"fallDirVsFacingDeg":-180,"legsMovedAfterDeathM":0.717}}
+graven melee: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+graven heavy: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":null}}
+graven lunge: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":null}}
+graven stagger: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":null}}
+graven ranged: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+graven recoilheavy: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":null}}
+graven death: {"death":{"headEndY":0.13,"fallDirVsFacingDeg":-180,"legsMovedAfterDeathM":1.071}}
+lumen melee: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+lumen heavy: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":null}}
+lumen lunge: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":null}}
+lumen stagger: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":null}}
+lumen ranged: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+lumen recoilheavy: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":null}}
+lumen death: {"death":{"headEndY":0.24,"fallDirVsFacingDeg":180,"legsMovedAfterDeathM":0.546}}
+kestrel melee: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+kestrel heavy: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":null}}
+kestrel lunge: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":null}}
+kestrel stagger: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":null}}
+kestrel ranged: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+kestrel recoilheavy: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":null}}
+kestrel death: {"death":{"headEndY":0.18,"fallDirVsFacingDeg":-180,"legsMovedAfterDeathM":0.756}}

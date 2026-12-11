@@ -25,6 +25,8 @@ import { HumanModel, loadRaceModel } from './humanmodel.js';
 import { getQuality } from './quality.js';
 import { Locomotion } from './locomotion.js';
 import { loadGait } from './gait-look.js';
+import { ActionLayer, clonePose, copyPose, fallDirection, toLocal } from './action-anim.js';
+import { SWING } from './action-anim-data.js';
 import { actorLooks, factionOf } from './actor-look.js';
 
 // ------------------------------------------------------------------ Materials
@@ -654,6 +656,7 @@ function makeLabel(text, color) {
 // ------------------------------------------------------------------ Character
 
 const _hand = new THREE.Vector3();
+const _axis = new THREE.Vector3();
 
 export class Character {
   /**
@@ -692,6 +695,9 @@ export class Character {
     this.time = 0;
     this.gaitLook = opts.gait || loadGait();   // 'sprinter' | 'runner' (M.3e; the `starfall.gait` setting unless given)
     this.loco = new Locomotion(this.rigDims(), this.race.id, this.gaitLook);
+    this.act = new ActionLayer(this.race.id);   // melee swing, recoil, flinch and death (action-anim.js)
+    this._actPose = clonePose(this.loco.pose);
+    this._tilt = new THREE.Quaternion();
     this.treadX = 0; this.treadZ = 0;
 
     // Swap in the realistic model as soon as it has loaded; the built-in one is the placeholder
@@ -769,7 +775,6 @@ export class Character {
     if (!obj) return;
     obj.scale.setScalar(scale);
     obj.position.set(0, 0, 0);
-    obj.userData.baseZ = 0;                            // (viewmodel.swingGun moves it from here)
     this.weaponRig = new THREE.Group();
     this.weaponRig.rotation.order = 'YXZ';
     this.weaponRig.rotation.y = Math.PI;               // gun models point -Z; characters face +Z
@@ -787,24 +792,81 @@ export class Character {
       this.model.handWorld(1, _hand);
       g.worldToLocal(_hand);
       rig.position.copy(_hand);
-      rig.rotation.x = this.loco.aimPitch;
     } else {
       rig.position.set(-0.28, this.height * 0.58, 0.35);   // the built-in rig has no hand to follow
-      rig.rotation.x = this.loco.aimPitch;
     }
+    rig.rotation.set(this.loco.aimPitch + (this.act.dead ? 0 : this.act.weaponPitch()), Math.PI, 0);
+    if (this.act.dead) rig.quaternion.premultiply(this._tilt);   // the weapon lies where the body fell
   }
 
   /** Forget where the feet were planted (after being hidden or warped): they plant afresh under the body. */
   relocate() { this.loco.inited = false; }
 
+  // ---------------------------------------------------------------- actions (action-anim.js)
+
+  /** A melee swing of weapon `w`; `special` is the action id of a Lunge or Stagger ('melee.dash' / 'melee.stagger') or null. */
+  swing(w, special = null) {
+    this.act.swing(w, SWING.specials[special] || null);
+  }
+
+  /** A ranged shot of weapon `w`: a small kick that settles back. */
+  recoil(w) { this.act.recoil(w); }
+
+  /** Took damage worth `frac` of the maximum health from world position `from` ([x, z] or null): a brief flinch. */
+  flinch(frac, from = null) {
+    const g = this.group.position;
+    const a = from ? toLocal(this.group.rotation.y, from[0] - g.x, from[1] - g.z) : [null, null];
+    this.act.flinch(frac, a[0], a[1]);
+  }
+
+  /** Die, falling away from the attacker at world position `from` ([x, z] or null: onto the back). */
+  die(from = null) {
+    if (this.act.dead) return;
+    const g = this.group.position;
+    const dir = from ? fallDirection(this.group.rotation.y, from[0] - g.x, from[1] - g.z) : null;
+    this.act.die(dir, this.loco.pose);
+    this._deadPose = clonePose(this.loco.pose);
+  }
+
+  /** Back in the game: stand up, forget the fall and where the feet were. */
+  revive() {
+    this.act.reset();
+    this._tilt.identity();
+    const n = this.hbody || this.root;
+    n.quaternion.identity();
+    this.root.position.y = 0;
+    this.relocate();
+  }
+
+  /** The dead body folds down and topples away from where it was hit, then holds (dt from game.updateBodies). */
+  animateDead(dt) {
+    const a = this.act;
+    a.update(dt);
+    const p = a.applyDeath(this._deadPose);
+    this.poseBody(p, 0, false);
+    const n = this.hbody || this.root, d = a.fallDir;
+    this._tilt.setFromAxisAngle(_axis.set(d[1], 0, -d[0]), a.view.tilt);
+    n.quaternion.copy(this._tilt);
+    n.position.y = (n === this.hbody ? p.pelvisY : 0) + a.P.lift * a.view.fall;
+    this.placeWeapon();
+  }
+
   /** speed: horizontal speed in units/s; airborne: true while jumping/falling. */
   animate(dt, speed, airborne, motion = null) {
     this.time += dt;
-    const p = this.locomote(dt, speed, airborne, motion);
+    if (this.act.dead) { this.animateDead(dt); return; }
+    let p = this.locomote(dt, speed, airborne, motion);
+    this.act.update(dt);
+    if (this.act.active) { p = this.act.apply(copyPose(this._actPose, p)); }
+    this.poseBody(p, speed, airborne);
+    this.placeWeapon();
+  }
+
+  /** Put the skeleton in the pose `p` (locomotion.js pose + actions). */
+  poseBody(p, speed, airborne) {
     if (this.model) {
       this.hbody.position.y = p.pelvisY;
       this.model.apply(p);
-      this.placeWeapon();
       return;
     }
     const g = this.gait, rig = this.rig, k = 1 / rig.scale;
@@ -826,7 +888,6 @@ export class Character {
     set(rig.upper, p.lean);
     rig.upper.rotation.z = p.sway;
     rig.update?.({ time: this.time, phase: this.time * 3, moveF: Math.min(speed / 8, 1.6), airborne, speed });
-    this.placeWeapon();
   }
 
   disposeProcedural() {

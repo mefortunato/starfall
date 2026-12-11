@@ -21,7 +21,8 @@ import { Effects } from './effects.js';
 import { Soldier } from './fps.js';
 import { Commander } from './commander.js';
 import { Hud } from './hud.js';
-import { gunModel, swingGun } from './viewmodel.js';
+import { gunModel } from './viewmodel.js';
+import { DEATH, FLINCH, SWING } from './action-anim-data.js';
 import { sfx, setListener } from './sfx.js';
 import { CLIENT_SYSTEMS } from './systems/index.js';
 import { createPost } from './post.js';
@@ -214,7 +215,7 @@ export class Game {
     character.group.position.set(x, y, z);
     const body = {
       character, alive: !!p.alive, pos: new THREE.Vector3(x, y, z), snap: new SnapshotBuffer(), weapon: null, gun: null,
-      dying: 0, team: p.team, seenAt: performance.now(), hidden: false, // seenAt/hidden: the fog of war (systems/vision.js)
+      dying: 0, team: p.team, maxHp: getRace(p.race).hp, hp: undefined, hitFrom: null, seenAt: performance.now(), hidden: false, // seenAt/hidden: the fog of war (systems/vision.js)
     };
     this.bodies.set(p.id, body);
     this.setGun(body, p.items?.[0] || 'pistol');
@@ -322,9 +323,9 @@ export class Game {
       case 'combat': this.targeting.onCombat(msg); break;
       case 'actions': this.actionBar.onActions(msg); break;
       case 'cast': this.actionBar.onCast(msg); break;
-      case 'act': this.actionBar.onAct(msg); break;
+      case 'act': this.actionBar.onAct(msg); this.onActEvent(msg); break;
       case 'pperks': this.pperksPanel.onPerks(msg); break;
-      case 'hurt': this.hud.hurt(msg.dmg, msg.from); break;
+      case 'hurt': this.hud.hurt(msg.dmg, msg.from); this.myBody.flinch(msg.dmg / this.race.hp, msg.from); break;
       case 'push': this.soldier.vel.x += msg.v[0]; this.soldier.vel.y += msg.v[1]; this.soldier.vel.z += msg.v[2]; this.soldier.onGround = false; break;
       case 'correct': this.soldier.pos.fromArray(msg.p); this.soldier.vel.set(0, 0, 0); break;
       case 'chat': this.hud.chat(msg, msg.m, null, msg.team !== null); break;
@@ -366,7 +367,11 @@ export class Game {
         // Back in the game: jump straight there instead of sliding from the last spot.
         b.alive = true; b.dying = 0; b.snap.clear(); b.character.relocate();
         b.character.group.visible = true;
-        b.character.group.rotation.x = 0;
+        b.character.revive();
+      }
+      if (typeof b.hp === 'number' && hp2 < b.hp - 0.5) {           // took damage: a brief flinch away from the last attacker seen
+        const f = b.hitFrom;
+        b.character.flinch((b.hp - hp2) / b.maxHp, f && now - f.at < FLINCH.fromAge * 1000 ? f.xz : null);
       }
       b.hp = hp2;
       b.seenAt = now;
@@ -401,7 +406,8 @@ export class Game {
     }
     const b = this.bodies.get(msg.id);
     if (!b) return;
-    b.alive = true; b.dying = 0; b.snap.clear(); b.character.relocate(); b.seenAt = performance.now();
+    b.alive = true; b.dying = 0; b.snap.clear(); b.character.revive(); b.seenAt = performance.now();
+    b.hitFrom = null;
     b.pos.fromArray(msg.pos);
     b.character.group.position.fromArray(msg.pos);
     b.character.group.rotation.set(0, msg.yaw + Math.PI, 0);
@@ -430,6 +436,7 @@ export class Game {
     const b = this.bodies.get(msg.id);
     if (b) {
       b.alive = false; b.dying = 0.001;
+      b.character.die(this.fallFrom(b, msg.by));
       if (msg.hid || b.hidden) { b.dying = 0; b.character.group.visible = false; } // died out of sight: no corpse to give the spot away
     }
   }
@@ -478,6 +485,12 @@ export class Game {
   /** Tracer and muzzle flash for an attack (a, v target ids). Projectile weapons show their projectile instead. */
   drawAttack(a, v, w, r, own = false) {
     if (w === 'mender') return;
+    const shooter = this.bodyOf(a);
+    if (shooter && !isMelee(w)) shooter.character.recoil(w);       // a small kick on every shot (action-anim.js)
+    if (r > 0 && typeof v === 'string' && v !== a) {                 // remember where the blow came from, for the flinch and the fall
+      const victim = this.bodyOf(v), at = victim && this.posOf(a);
+      if (victim && at) victim.hitFrom = { xz: [at[0], at[2]], at: performance.now() };
+    }
     const to = this.posOf(v);
     let from = this.posOf(a);
     if (!from || !to) return;
@@ -495,8 +508,31 @@ export class Game {
     this.effects.swing(from, to, w, r > 0);
     sfx.shot(w, from);
     if (r > 0) sfx.impact(false, to);
-    const b = a?.startsWith('p') ? this.bodies.get(+a.slice(1)) : null;
-    if (b) b.swing = 1;
+    const b = this.bodyOf(a);
+    if (b && !(performance.now() - (b.specialAt ?? -1e9) < 150)) b.character.swing(w);   // a Lunge / Stagger `act` just started its own
+  }
+
+  /** The body record of soldier id `p<N>` (mine too), or null. */
+  bodyOf(id) {
+    if (typeof id !== 'string' || !/^p\d+$/.test(id)) return null;
+    const n = +id.slice(1);
+    return n === this.myId ? this.myBodyRec : this.bodies.get(n) || null;
+  }
+
+  /** An `act` event: a melee special (Lunge, Stagger) swings in its own style. */
+  onActEvent(msg) {
+    if (!SWING.specials[msg.id]) return;
+    const b = this.bodyOf(msg.a);
+    if (!b?.weapon) return;
+    b.specialAt = performance.now();
+    b.character.swing(b.weapon, msg.id);
+  }
+
+  /** Where the body's killer was ([x, z]): the last attacker seen hitting it, else the killer's body, else unknown. */
+  fallFrom(b, killerId) {
+    if (b.hitFrom && performance.now() - b.hitFrom.at < DEATH.fromAge * 1000) return b.hitFrom.xz;
+    const k = killerId != null ? this.bodyOf(`p${killerId}`) : null;
+    return k?.character ? [k.character.group.position.x, k.character.group.position.z] : null;
   }
 
   onShot(msg) {
@@ -641,7 +677,7 @@ export class Game {
       if (!b.alive) {
         if (b.dying > 0) {
           b.dying += dt;
-          g.rotation.x = -Math.min(1, b.dying * 2.5) * Math.PI / 2;
+          b.character.animate(dt, 0, false);     // folds down and topples away from the killing blow (action-anim.js)
           if (b.dying > 3) { b.dying = 0; g.visible = false; }
         }
         continue;
@@ -652,7 +688,6 @@ export class Game {
       g.position.copy(b.pos);
       g.rotation.set(0, s.r + Math.PI, 0);
       b.character.animate(dt, 0, s.a === ANIM.AIR, { real: true, groundAt: this.groundAt, pitch: s.pi });
-      if (b.gun) swingGun(b, dt);
     }
   }
 
