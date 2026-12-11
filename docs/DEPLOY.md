@@ -26,6 +26,14 @@ Needs Node 20 or newer (22.13 or newer if you use a local SQLite file for accoun
 | `DISABLE_ONLINE` | off | `1` refuses online joins with a clear message; the menu shows "Online is off, play solo". Solo play is unaffected (it runs in the browser) |
 | `MAX_PLAYERS` | 20 | People in the match; the next person is told the server is full |
 | `MAX_CONNECTIONS` | 40 | Open sockets, joined or not |
+| `MAX_MATCHES` | 4 | Matches held at once, the default public match included (P5.2). A create past it is answered `busy`. Each running match costs about 2 ms of CPU per tick in a 5v5 (50 ms tick period), so 4 fit comfortably on one small core |
+| `MATCHES_PER_ADDRESS` | 1 | Live matches one address or account may have created |
+| `LOBBY_GUEST_CREATE` | on | `0` requires an account to create a match (guests can still join) |
+| `GEAR_BUDGET` | fresh | Gear budget of the default public match: `fresh`, `skirmish`, `veteran`, `unlimited` (created matches pick their own) |
+| `ALIEN_PRESSURE` | normal | Alien escalation of the default public match: `low`, `normal`, `high` |
+| `EMPTY_CLOSE_SECONDS` | 60 | A created match nobody is connected to closes after this long (also the time to rejoin it) |
+| `ENDED_CLOSE_SECONDS` | 30 | A finished created match closes this long after it ended (the end screen) |
+| `TICK_BUDGET_MS` | 40 | One scheduler pass runs matches until this much time has passed; the rest owe their tick to the next pass |
 | `MSG_RATE` / `MSG_BURST` | 60 / 120 | Messages per second a socket may send (a client sends about 20) and the burst; extra messages are dropped, a socket that keeps flooding is closed |
 | `MAX_MESSAGE_BYTES` | 8192 | Largest message; bigger ones close the socket |
 | `TRUST_PROXY` | off | `1` reads the client address from `X-Forwarded-For` (set it only behind your own proxy, which must append the real address). Addresses are used for in-memory rate limits only and are never logged or stored |
@@ -39,8 +47,11 @@ Needs Node 20 or newer (22.13 or newer if you use a local SQLite file for accoun
 | `DISABLE_FEEDBACK` | off | `1` switches `POST /feedback` off |
 
 Other limits (per-address connections, connection rate, rotation sizes, shutdown wait) are in `server/limits-data.js`.
-The server runs one shared match at a time, so "max concurrent matches" is 1; more capacity means more processes behind
-a proxy, each with its own URL.
+One process holds several matches (P5.2, `server/lobby.js`): the default public match that `?online` joins, plus matches
+people create with the lobby protocol, up to `MAX_MATCHES`. They share one timer loop, so more matches slow every match a
+little (a pass is capped by `TICK_BUDGET_MS`) instead of starving one; beyond one core, run more processes behind a proxy,
+each with its own URL. A match with nobody connected does not tick. `GET /api/matches` lists the matches without
+addresses or player names.
 
 ## Accounts and the database (P5.1)
 
@@ -86,7 +97,7 @@ STARFALL_DB_URL=./data/starfall.db npm run dev     # creates the file and schema
 
 ## Health, logs, shutdown
 
-- `GET /healthz` returns JSON (`ok`, `version`, `online`, `connections`, `players`, `maxPlayers`, `full`, `matches`) and
+- `GET /healthz` returns JSON (`ok`, `version`, `online`, `connections`, `players`, `maxPlayers`, `full`, `matches`, `maxMatches`) and
   status 503 while shutting down. It contains nothing about players.
 - Logs are JSON lines on stdout: `start`, `stop`, `match_start`, `match_end`, `connections`, `refused`, `feedback`
   (result only), `error`. They never hold addresses, names, chat or report text. Let the host (systemd, Docker) keep them.

@@ -4,7 +4,6 @@
 export const LIMITS = {
   maxPlayers: 20,          // people in the match (bots fill the rest); MAX_PLAYERS
   maxConnections: 40,      // open sockets, joined or not; MAX_CONNECTIONS
-  maxMatches: 1,           // this server runs one shared match; MAX_MATCHES (1 is the only supported value for now)
   perAddressConnections: 6, // open sockets from one address (kept in memory only)
   connectBurst: 8,         // new connections one address may open at once...
   connectPerMin: 20,       // ...then this many per minute

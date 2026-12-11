@@ -46,7 +46,9 @@ shared/                 Runs on both server and client
     bot-build.js        Bots help build a stalled own site (N.6c): volunteer roll, job to the site, the Build action; weights in construction-data.js BOT_BUILD
     commander.js        CommanderAI: build order, placement, waves, powers
     commander-fields.js The AI commander and Control Fields (P3.6): field scores, the next window predicted from public data, staged waves and powers at windows, the field guard, pad spending rules; numbers in fields-data.js FIELD_PLAN and OUTPOSTS.ai
-server/index.js         entry: env, signals; server/app.js is the server (HTTP, /healthz, POST /feedback, WebSocket, limits); one Match, restarted after each ends
+server/index.js         entry: env, signals; server/app.js is the server (HTTP, /healthz, POST /feedback, GET /api/matches, WebSocket, limits)
+server/lobby.js         P5.2 the lobby: many Matches in one process (registry, settings validation, seats, garbage collection, one tick scheduler with a per-pass budget); socket-free, app.js hands it connection objects
+server/lobby-data.js    Allowed match settings and defaults (budget, size, bot skill, fields, pressure, economy, construction), caps and texts
 server/config.js        Environment variables -> config (database URL/token, proxy and CORS settings); never logs secrets
 server/account-data.js  Tunables: stash and catalyst caps, username/password rules, scrypt cost, session life, rate limits
 server/storage/         Async storage interface: index.js (picks driver, migrates), sqlite.js (node:sqlite), libsql.js
@@ -99,7 +101,7 @@ both strongholds, creates both AI commanders and fills each team with bots. Then
   move) → projectiles → orbital strikes → snapshot to every client.
 - `finish(winner)` sets `match.over`, broadcasts `end`, calls system `onFinish` hooks and `onEnd(over)`.
 
-The server wraps one Match in WebSockets (`server/index.js`); solo play runs the same class in the page
+The server wraps its Matches (`server/lobby.js`: a default public match plus player-created ones) in WebSockets (`server/app.js`); solo play runs the same class in the page
 (`client/src/net.js`), delivering messages through a microtask queue so it behaves like a network.
 
 ### Key state
@@ -212,7 +214,14 @@ database configured) play as before.
 
 | t | Fields | Meaning |
 |---|---|---|
-| acct | ok (bool), name (string or null) | Reply to a `join` that carried `token` |
+| acct | ok (bool), name (string or null) | Reply to a `join` or `lobby` message that carried `token` |
+| lobby | k `'list'` (`matches`, `max`), `'joined'` (a match row), `'left'` (`id`, `why`: `leave`, `empty`, `ended`, `closed`), `'err'` (`code`, `m`, `field?`) | P5.2 answers to `lobby` below |
+
+**Client → server only (never reaches a Match):**
+
+| t | Fields | Meaning |
+|---|---|---|
+| lobby | op `'list'` (no fields) / `'create'` (`name?`, `settings?`) / `'join'` (`id`) / `'leave'`, `token?` | P5.2 lobby. A connection is in at most one match. `create` makes a match from validated settings, puts you in it and answers `joined`; `join` answers `joined` or `err`; after `joined` send the ordinary `join` message (name, race, team, role...). A plain `join` with no lobby op still lands in the default public match (the one-click `?online` flow; it sends no `lobby` message). `settings` keys, all optional: `budget` (`fresh` / `skirmish` / `veteran` / `unlimited`), `size` (integer 2-10, soldiers per team), `skill` (`recruit` / `veteran` / `elite`), `fields` (`3` / `5`), `pressure` (`low` / `normal` / `high`), `economy`, `construction`; defaults in `server/lobby-data.js` (skirmish, 5, veteran, 5, normal). An unknown key or value is refused (`err` with `code: 'invalid'`, `field`), never changed. A listing row is `{ id, name, main, settings, players, connected, seats, state ('waiting' / 'playing' / 'ended'), age (s), time (match s) }`: no addresses, accounts or player names. `err` codes: `invalid`, `busy` (the server holds `MAX_MATCHES` already), `limit` (you already created one), `guest` (accounts required), `rate`, `unknown`, `full`, `closed`, `busyself`, `bad`. Lobby messages have their own rate limit on top of the socket's. Names are text: render with `textContent`. |
 
 **Reserved for planned systems** (claim here before using; see `docs/ROADMAP.md`):
 
@@ -261,6 +270,7 @@ JSON in and out; every response is `Cache-Control: no-store` with security heade
 | POST /api/login | `{ username, password }` | `{ account, token, expiresAt }` + cookie; 401 with one generic message, 429 with `Retry-After` |
 | POST /api/logout | — | `{ ok }`, clears the cookie, ends that session |
 | GET /api/me | — | `{ account }` or 401 |
+| GET /api/matches | — | `{ matches: [row...], max, online }`, the lobby listing (same rows as `lobby { k: 'list' }`); public, read-only, no accounts needed, 405 for other methods |
 | GET /api/stash | — | `{ cap: 60, catalystCap: 99, items: [{ uid, base, tier, traits }], catalysts: { family: n } }` |
 
 The stash is read-only over HTTP: items and catalysts are written only by server code (`server/stash.js`, used by P5.3

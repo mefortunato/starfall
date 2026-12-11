@@ -1,7 +1,7 @@
 // The Starfall game server as a module (R0.7). createApp(config) returns { start, stop, server, stats, ... }; index.js is the
 // thin command-line entry and tests/server-limits.test.js drives this module directly.
 //  - Serves the client (Vite in dev, dist/ with prod) plus /healthz and POST /feedback.
-//  - Runs the one shared match at TICK_RATE and relays it to players over /ws.
+//  - Runs the matches (server/lobby.js: a default public match plus player-created ones) at TICK_RATE and relays them over /ws.
 //  - Protects itself: caps on connections and players, per-socket message rate and size limits, refusing politely.
 
 import http from 'node:http';
@@ -10,7 +10,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { TICK_RATE } from '../shared/constants.js';
-import { Match } from '../shared/game/match.js';
 import { REFUSED_TEXT } from './limits-data.js';
 import { TokenBucket, RateTable } from './limiter.js';
 import { createLogger } from './log.js';
@@ -19,6 +18,7 @@ import { describeDb } from './config.js';
 import { openStorage } from './storage/index.js';
 import { createAuth } from './auth.js';
 import { createApi, baseHeaders, isHttps } from './api.js';
+import { createLobby } from './lobby.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -54,7 +54,8 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
   const conns = new Set();
   const connRate = new RateTable(cfg.connectBurst, cfg.connectPerMin / 60);
   const perAddress = new Map(); // address -> open sockets (memory only, never logged)
-  let peak = 0, closing = false, seed = cfg.seed, match = null, restartTimer = null;
+  let peak = 0, closing = false;
+  const lobby = createLobby({ cfg, log });
   const timers = [];
 
   const addressOf = (req) => {
@@ -98,10 +99,27 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
     store: createStore({ dir: path.resolve(cfg.feedbackDir) }), log, addressOf, enabled: cfg.feedbackEnabled,
   });
 
+  /** GET /api/matches (P5.2): the public listing, read-only, no addresses, accounts or player names. */
+  function matchesApi(req, res) {
+    if ((req.url || '').split('?')[0] !== '/api/matches') return false;
+    const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Vary': 'Origin' };
+    const origin = req.headers.origin;
+    if (origin && cfg.corsOrigins.includes(origin)) headers['Access-Control-Allow-Origin'] = origin;
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { ...headers, Allow: 'GET, HEAD' });
+      res.end(JSON.stringify({ error: 'Method not allowed', code: 'method' }));
+      return true;
+    }
+    res.writeHead(200, headers);
+    res.end(req.method === 'HEAD' ? undefined : JSON.stringify({ matches: lobby.list(), max: lobby.max, online: online() }));
+    return true;
+  }
+
   server.on('request', async (req, res) => {
     try {
       new URL(req.url || '/', 'http://x'); // a malformed target (e.g. "//") is a 400, never a crash
       baseHeaders(res, { https: isHttps(req, cfg.trustProxy) });
+      if (matchesApi(req, res)) return;
       if (await accountApi(req, res)) return;
     } catch (e) {
       log.error('request', e);
@@ -117,31 +135,13 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
       res.end(JSON.stringify({
         ok: !closing, version: VERSION, online: online(), feedback: cfg.feedbackEnabled, uptime: Math.round(process.uptime()),
         connections: s.open, players: s.joined, maxPlayers: cfg.maxPlayers, full: s.joined >= cfg.maxPlayers || s.open >= cfg.maxConnections,
-        matches: match ? 1 : 0, maxMatches: cfg.maxMatches,
+        matches: lobby.size, maxMatches: cfg.maxMatches,
       }));
       return;
     }
     if (url === '/feedback') { feedback(req, res).catch((e) => { log.error('feedback', e); if (!res.headersSent) { res.statusCode = 500; res.end('{"ok":false}'); } }); return; }
     staticFiles(req, res, () => { res.statusCode = 404; res.end('Not found'); });
   });
-
-  // ------------------------------------------------------------ match
-  function createMatch() {
-    log.matchStart({ seed, soldiers: cfg.soldiers, skill: cfg.skill });
-    // The match's own log lines carry player names, so they are not forwarded.
-    const m = new Match({ seed, soldiers: cfg.soldiers, skill: cfg.skill, log: () => {}, settings: { economy: cfg.economy ?? 'gathered', construction: cfg.construction ?? 'sites' } });
-    m.reported = false;
-    return m;
-  }
-  function restart() {
-    restartTimer = null;
-    seed = (seed + 1) >>> 0;
-    match = createMatch();
-    for (const c of conns) {
-      c.client = match.addClient(c.send);
-      try { if (c.join) match.message(c.client, c.join); } catch (e) { log.error('rejoin', e); } // never let one bad join take the process down
-    }
-  }
 
   // ------------------------------------------------------------ sockets
   const wss = new WebSocketServer({ noServer: true, maxPayload: cfg.maxMessageBytes });
@@ -170,7 +170,8 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
     ws.on('pong', () => { ws.isAlive = true; });
     const send = (msg) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); };
     // account: { id, username } once a join carried a valid session token; null for guests. The Match never sees it.
-    const conn = { ws, send, join: null, account: null, client: match.addClient(send), bucket: new TokenBucket(cfg.messageBurst, cfg.messagesPerSec), drops: 0 };
+    // entry/client: the match this connection is in (set by the lobby; null until it joins or names one).
+    const conn = { ws, send, addr, join: null, account: null, entry: null, client: null, bucket: new TokenBucket(cfg.messageBurst, cfg.messagesPerSec), drops: 0 };
     conns.add(conn);
     peak = Math.max(peak, conns.size);
 
@@ -179,19 +180,22 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
     const queue = [];
     let busy = false;
     const handle = (msg) => {
-      if (msg.t === 'join') {
-        if (conn.join) return;
-        if (joined() >= cfg.maxPlayers) return refuse(ws, 'full');
-        conn.join = { t: 'join', name: msg.name, race: msg.race, team: msg.team, role: msg.role, loadout: msg.loadout };
-      }
-      try { match.message(conn.client, msg); } catch (e) { log.error('message', e); }
+      try {
+        if (msg.t === 'lobby') { lobby.handle(conn, msg); return; }
+        if (msg.t === 'join') {
+          if (conn.join) return;
+          if (joined() >= cfg.maxPlayers) return refuse(ws, 'full');
+        }
+        lobby.route(conn, msg); // a join names no match: it lands in the default public match; all else goes to the connection's own match
+      } catch (e) { log.error('message', e); }
     };
     const drain = async () => {
       if (busy) return;
       busy = true;
       while (queue.length) {
         const msg = queue.shift();
-        if (msg.t === 'join' && !conn.join && typeof msg.token === 'string') {
+        if ((msg.t === 'join' || msg.t === 'lobby') && !conn.account && !conn.authTried && typeof msg.token === 'string') {
+          conn.authTried = true;
           let acct = null;
           try { acct = auth ? await auth.verify(msg.token) : null; } catch { /* storage hiccup: join as a guest */ }
           if (ws.readyState !== ws.OPEN) break;
@@ -221,21 +225,13 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
       conns.delete(conn);
       const left = (perAddress.get(addr) || 1) - 1;
       if (left <= 0) perAddress.delete(addr); else perAddress.set(addr, left);
-      match.removeClient(conn.client);
+      lobby.drop(conn);
     });
   });
 
   // ------------------------------------------------------------ loops
   const tick = () => {
-    if (!conns.size) return; // nobody watching: pause
-    try {
-      match.tick(1 / TICK_RATE);
-      if (match.over && !match.reported) {
-        match.reported = true;
-        log.matchEnd({ seed, winner: match.over.winner, seconds: match.over.time, humans: joined() });
-      }
-      if (match.over && !restartTimer) restartTimer = setTimeout(restart, cfg.restartDelay * 1000);
-    } catch (e) { log.error('tick', e); }
+    try { lobby.step(); } catch (e) { log.error('tick', e); }
   };
   const heartbeat = () => {
     for (const ws of wss.clients) {
@@ -253,11 +249,13 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
 
   const api = {
     server, log, stats, cfg,
-    get match() { return match; },
+    lobby,
+    /** The default public match (the one-click flow). */
+    get match() { return lobby.main?.match ?? null; },
     get closing() { return closing; },
     /** Starts listening (port 0 picks a free one). Resolves with the port. */
     start() {
-      match = createMatch();
+      lobby.ensureMain();
       timers.push(setInterval(tick, 1000 / TICK_RATE), setInterval(heartbeat, cfg.idleMs), setInterval(summary, cfg.logEveryMs));
       return new Promise((resolve, reject) => {
         server.once('error', reject);
@@ -274,7 +272,6 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
       if (closing) return;
       closing = true;
       for (const t of timers) { if (t.close) await t.close(); else clearInterval(t); }
-      clearTimeout(restartTimer);
       for (const c of conns) { c.send({ t: 'refused', reason: 'closed', m: REFUSED_TEXT.closed }); c.ws.close(1001, 'closed'); }
       const forced = setTimeout(() => { for (const ws of wss.clients) ws.terminate(); }, cfg.shutdownMs);
       while (wss.clients.size) await new Promise((r) => setTimeout(r, 20));

@@ -53,7 +53,7 @@ test('/healthz reports state and no personal data', async () => {
     assert.equal(j.online, true);
     assert.equal(j.maxPlayers, s.app.cfg.maxPlayers);
     assert.equal(j.matches, 1);
-    assert.equal(j.maxMatches, 1);
+    assert.equal(j.maxMatches, s.app.cfg.maxMatches);
     assert.match(j.version, /^\d/);
   } finally { await s.app.stop(); }
 });
