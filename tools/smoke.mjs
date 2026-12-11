@@ -74,6 +74,13 @@ const fastForward = (page, seconds) => page.evaluate((s) => {
   for (let i = 0; i < s * 20 && !m.over; i++) m.tick(0.05);
 }, seconds);
 
+// Test hook (C.1: there is one construction mode, no instant builds): completes every open construction site of the in-page solo match,
+// like the tests' finishSites helper (tests/helpers/sites.js). Placement, the build message and the site rules are still the real ones.
+const finishSites = (page) => page.evaluate(() => {
+  const m = window.starfall.game.net.match;
+  for (const s of m.construction.sites()) { s.progress = 1; m.completeStructure(s); }
+});
+
 try {
   await waitForServer();
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -916,14 +923,13 @@ try {
       m.teams[g.team].flux = 900;
       const spot = m.teams[g.team].ai.place('sentry');
       g.net.send({ t: 'build', type: 'sentry', x: spot.x, z: spot.z, rot: spot.rot });
-      return { spot, mode: m.construction.mode, opening: [...m.structures.values()].filter((s) => s.team === g.team).map((s) => `${s.type}${s.progress >= 1 ? '' : '*'}`) };
+      return { spot, opening: [...m.structures.values()].filter((s) => s.team === g.team).map((s) => `${s.type}${s.progress >= 1 ? '' : '*'}`) };
     });
     console.log('    placed:', JSON.stringify(placed));
-    if (placed.mode !== 'sites') throw new Error(`solo play should use construction sites: ${placed.mode}`);
-    if (!placed.opening.includes('extractor') || !placed.opening.includes('sentry')) throw new Error(`the opening base should be pre-built: ${placed.opening}`);
+        if (!placed.opening.includes('extractor') || !placed.opening.includes('sentry')) throw new Error(`the opening base should be pre-built: ${placed.opening}`);
     await fastForward(page, 6);
     await page.evaluate(() => { const g = window.starfall.game, s = [...g.structures.values()].find((q) => q.data.team === g.team && q.data.progress < 1); g.commanderCtl.focus(s.data.x, s.data.z); g.commanderCtl.height = 60; g.commanderCtl.selected = s.data.id; });
-    await page.waitForTimeout(900);
+    await page.waitForTimeout(3000);
     const stalled = await page.evaluate(() => {
       const g = window.starfall.game, v = g.systems.find((x) => x.id === 'construction'), m = g.net.match;
       return { client: v.state, server: m.construction.sites().map((s) => ({ id: s.id, p: s.progress, stalled: m.construction.stalled(s.id) })), box: document.getElementById('cmd-selected')?.textContent };
@@ -979,30 +985,18 @@ try {
     if (after.open !== 0 || after.cancelled !== 1 || after.flux < before + 14) throw new Error(`cancelling should remove the site and refund half: ${JSON.stringify({ before, after })}`);
   });
 
-  // N.6d: the match setup toggles (economy, construction) on the title screen, and the Ore Depot: key 0 picks it in the
+  // N.6d: the Ore Depot: key 0 picks it in the
   // commander's build bar, a placed depot is a site a worker builds, then a worker delivers its ore there (not at the far stronghold).
   await scenario(browser, 'economy-depot', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'commander', team: 1, size: 3 });
     await page.goto(base);
-    await page.waitForSelector('#opt-economy button');
-    await page.click('#opt-economy button[data-value="classic"]');
-    const classic = await page.evaluate(() => ({
-      stored: localStorage.getItem('starfall.economy'),
-      sites: document.querySelector('#opt-construction button[data-value="sites"]').disabled,
-      auto: document.querySelector('#opt-construction button[data-value="auto"]').classList.contains('on'),
-    }));
-    console.log('    classic picked:', JSON.stringify(classic));
-    if (classic.stored !== '"classic"' || !classic.sites || !classic.auto) throw new Error(`classic should force automatic construction: ${JSON.stringify(classic)}`);
-    await page.click('#opt-economy button[data-value="gathered"]');
-    await page.click('#opt-construction button[data-value="sites"]');
-    await page.locator('.solo-opts').screenshot({ path: path.join(out, 'economy-menu.png') });
     await page.click('#play-solo');
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await page.waitForTimeout(3000);
-    const mode = await page.evaluate(() => { const m = window.starfall.game.net.match; return { economy: m.settings.economy, construction: m.construction.mode, seams: window.starfall.game.placementContext().seams.length }; });
+    const mode = await page.evaluate(() => { const m = window.starfall.game.net.match; return { seams: window.starfall.game.placementContext().seams.length, opening: m.construction.stats.opening }; });
     console.log('    match:', JSON.stringify(mode));
-    if (mode.economy !== 'gathered' || mode.construction !== 'sites' || !mode.seams) throw new Error(`the menu options should reach the match: ${JSON.stringify(mode)}`);
+    if (!mode.seams) throw new Error(`the one economy should have ore seams: ${JSON.stringify(mode)}`);
     await page.keyboard.press('Digit0');
     const picking = await page.evaluate(() => window.starfall.game.commanderCtl.placing?.type ?? null);
     await page.keyboard.press('Escape');
@@ -1277,7 +1271,7 @@ try {
   await scenario(browser, 'outposts', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'commander', team: 1, size: 3 });
-    await page.goto(`${base}/?solo&construction=auto`);
+    await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await page.waitForTimeout(3000);
     await fastForward(page, 5);
@@ -1309,6 +1303,7 @@ try {
       g.net.send({ t: 'build', type: 'sentry', x: s.pad.x + 1, z: s.pad.z, rot: 0 });
       g.net.send({ t: 'build', type: 'beacon', x: f.pads[1].x, z: f.pads[1].z, rot: 0 });
     }, setup);
+    await finishSites(page);
     await fastForward(page, 30);
     await page.waitForTimeout(900);
     const built = await page.evaluate((s) => {

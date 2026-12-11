@@ -137,8 +137,8 @@ test('composition: a healer per squad, a tank, at most a pet bot when the pets s
   assert.equal(pickRoleProfession('rifleman', { ravager: 1 }, 5, { pets: true }), BC.petStyles.rifleman);
   assert.ok(!PROFESSIONS[pickRoleProfession('rifleman', { ravager: 1 }, 5)].pet, 'no pets without the system');
   assert.ok(!PROFESSIONS[pickRoleProfession('rifleman', { ravager: 1, beastcaller: BC.pets }, 5, { pets: true })].pet, 'cap');
-  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
-  const m = new Match({ settings: { construction: 'auto' }, seed: 5, soldiers: 5, systems: SYSTEMS });
+  // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
+  const m = new Match({ settings: { opening: false }, seed: 5, soldiers: 5, systems: SYSTEMS });
   for (const t of [0, 1]) {
     const profs = [...m.players.values()].filter((q) => q.team === t).map((q) => q.prof);
     assert.ok(profs.includes('lifewright'), `team ${t} has a healer: ${profs}`);
@@ -158,8 +158,8 @@ test('services loadout: the best affordable upgrade its tech allows, nothing whe
 });
 
 test('movement advice: healers keep back, deadeyes stand still in range, tanks close in; melee keeps its reach', () => {
-  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
-  const m = new Match({ settings: { construction: 'auto' }, seed: 7, soldiers: 3, systems: SYSTEMS });
+  // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
+  const m = new Match({ settings: { opening: false }, seed: 7, soldiers: 3, systems: SYSTEMS });
   run(m, MATCH.firstSpawnTime + 1);
   const bots = [...m.players.values()];
   const b = bots[0];
@@ -186,8 +186,8 @@ test('movement advice: healers keep back, deadeyes stand still in range, tanks c
 
 /** A match where one team-0 bot is the only thing that moves (others frozen), the AI commanders asleep. */
 function quiet(seed = 7) {
-  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
-  const m = new Match({ settings: { construction: 'auto' }, seed, soldiers: 3, systems: SYSTEMS });
+  // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
+  const m = new Match({ settings: { opening: false }, seed, soldiers: 3, systems: SYSTEMS });
   run(m, MATCH.firstSpawnTime + 1);
   for (const t of m.teams) { t.ai.update = () => {}; t.order = null; }
   const all = [...m.players.values()];
@@ -280,8 +280,8 @@ test('recall: a team holding while its base is hit calls far bots home unless it
 
 test('roles are deterministic and every role acts in a short AI-only match', () => {
   const play = () => {
-    // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
-    const m = new Match({ settings: { construction: 'auto' }, seed: 11, soldiers: 5, systems: SYSTEMS });
+    // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
+    const m = new Match({ settings: { opening: false }, seed: 11, soldiers: 5, systems: SYSTEMS });
     run(m, 300);
     return m;
   };
@@ -336,8 +336,8 @@ test('pickBotRace: about 60% natural fit, 25% specialist, the rest Terran or any
 
 test('addBot: bots pick their race by profession, the same for the same seed', () => {
   const races = (seed) => {
-    // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
-    const m = new Match({ settings: { construction: 'auto' }, seed, soldiers: 6, systems: SYSTEMS });
+    // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
+    const m = new Match({ settings: { opening: false }, seed, soldiers: 6, systems: SYSTEMS });
     return [...m.players.values()].filter((p) => p.bot).map((p) => `${p.race}.${p.prof}`);
   };
   const a = races(21);

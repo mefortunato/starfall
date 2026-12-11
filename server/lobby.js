@@ -11,7 +11,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { TICK_RATE } from '../shared/constants.js';
 import { Match } from '../shared/game/match.js';
 import { TokenBucket, RateTable } from './limiter.js';
-import { SETTING_OPTIONS, CREATOR_FIELDS, SIZE, SETTING_DEFAULTS, NAME, LOBBY, LOBBY_TEXT } from './lobby-data.js';
+import { SETTING_OPTIONS, CREATOR_FIELDS, SIZE, SETTING_DEFAULTS, RETIRED_SETTINGS, NAME, LOBBY, LOBBY_TEXT } from './lobby-data.js';
 
 const DT = 1 / TICK_RATE;
 const ID = /^[a-z0-9]{1,12}$/;
@@ -38,9 +38,9 @@ const own = (o, k) => Object.hasOwn(o, k);
 export function validateSettings(input) {
   if (input === undefined || input === null) input = {};
   if (typeof input !== 'object' || Array.isArray(input)) return { ok: false, field: 'settings' };
-  for (const k of Object.keys(input)) if (!own(SETTING_DEFAULTS, k)) return { ok: false, field: k };
+  for (const k of Object.keys(input)) if (!own(SETTING_DEFAULTS, k) && !RETIRED_SETTINGS.includes(k)) return { ok: false, field: k };
   const s = { ...SETTING_DEFAULTS };
-  for (const k of ['budget', 'skill', 'pressure', 'economy', 'construction', 'fields']) {
+  for (const k of ['budget', 'skill', 'pressure', 'fields']) {
     if (input[k] === undefined) continue;
     const v = input[k];
     if (typeof v !== 'string' && typeof v !== 'number') return { ok: false, field: k };
@@ -53,7 +53,6 @@ export function validateSettings(input) {
     if (typeof n !== 'number' || !Number.isInteger(n) || n < SIZE.min || n > SIZE.max) return { ok: false, field: 'size' };
     s.size = n;
   }
-  if (s.economy === 'classic') s.construction = 'auto'; // no workers without gathering: structures build themselves
   return { ok: true, settings: s };
 }
 
@@ -64,7 +63,7 @@ export function matchArgs(s) {
     skill: SETTING_OPTIONS.skill[s.skill],
     settings: {
       gearBudget: SETTING_OPTIONS.budget[s.budget], fields: SETTING_OPTIONS.fields[s.fields],
-      pressure: SETTING_OPTIONS.pressure[s.pressure], economy: s.economy, construction: s.construction,
+      pressure: SETTING_OPTIONS.pressure[s.pressure],
     },
   };
 }
@@ -77,7 +76,6 @@ export function defaultMatchSettings(cfg) {
   const s = {
     budget: budgetId, size: cfg.soldiers, skill: nearest(SETTING_OPTIONS.skill, cfg.skill), fields: 'auto',
     pressure: own(SETTING_OPTIONS.pressure, String(cfg.pressure)) ? String(cfg.pressure) : 'normal',
-    economy: cfg.economy ?? SETTING_DEFAULTS.economy, construction: cfg.construction ?? SETTING_DEFAULTS.construction,
   };
   const args = matchArgs(s);
   args.skill = cfg.skill; // the exact number, not the nearest preset
@@ -86,7 +84,7 @@ export function defaultMatchSettings(cfg) {
 
 /**
  * @param {{ cfg: object, log?: object, now?: () => number }} o
- * cfg fields used: seed, soldiers, skill, economy, construction, budget, pressure, maxMatches, restartDelay, guestCreate,
+ * cfg fields used: seed, soldiers, skill, budget, pressure, maxMatches, restartDelay, guestCreate,
  * perAddressMatches, emptyCloseSeconds, endedCloseSeconds, createBurst, createPerMin, tickBudgetMs, maxOwedTicks.
  */
 export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error() {}, event() {} }, now = () => performance.now(), outcomes: outcomes0 = null }) {

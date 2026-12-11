@@ -203,6 +203,7 @@ test('lobby: gear brought, the match played out, the winner keeps and drafts, th
   const m = e.match;
   assert.equal(m.draft.brought(owner.client.player).length, 2);
   for (let i = 0; i < 80; i++) lobby.step();
+  owner.client.player.damage = 100; // contributes more than the zero-score bots, so it drafts first (bots draft in contribution order too)
   m.finish(0); // team 0 wins
   const done = play(lobby, e);
   assert.ok(done, 'the draft finished and the result is being written');

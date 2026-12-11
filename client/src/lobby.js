@@ -23,7 +23,6 @@ export function validateCreate(form = {}) {
     if (options.some(([id]) => id === v)) settings[key] = key === 'fields' ? Number(v) : v;
     else errors[key] = LOBBY_UI.errors.option;
   }
-  if (settings.economy === 'classic') settings.construction = 'auto'; // a classic economy has no workers (the server does the same)
   return { ok: Object.keys(errors).length === 0, name, settings, errors };
 }
 
@@ -117,7 +116,7 @@ export function mountLobby(host, { onJoin, onCreate, onBack }) {
       for (const [id, label, sub] of options) {
         const b = el('button', `opt ${String(form[key]) === id ? 'on' : ''}`); b.type = 'button'; b.dataset.value = id;
         b.append(el('b', null, label), el('span', null, sub));
-        b.onclick = () => { form[key] = id; if (key === 'economy' && id === 'classic') form.construction = 'auto'; renderOptions(); };
+        b.onclick = () => { form[key] = id; renderOptions(); };
         box.append(b);
       }
     }

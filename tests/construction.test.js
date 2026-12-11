@@ -1,18 +1,17 @@
 // Construction sites (N.6c, DESIGN §17.7): placing creates a site that only builders advance (workers, a soldier holding Build at half rate,
 // diminishing returns), the 50% refund on cancel, stalled sites, worker build / repair orders and auto-help, the pre-built opening, the
-// 'auto' compat mode, the AI commander's planner (hires first, waits on builders, re-hires), bots helping, the wire and determinism.
+// one mode (no instant builds), the AI commander's planner (hires first, waits on builders, re-hires), bots helping, the wire and determinism.
 
 import test from 'node:test';
-import { INCOME } from '../shared/game/economy-data.js';
 import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
-import { STRUCTURES } from '../shared/game/data.js';
+import { STRUCTURES, MATCH } from '../shared/game/data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import gathering from '../shared/game/systems/gathering.js';
 import workers from '../shared/game/systems/workers.js';
 import construction from '../shared/game/systems/construction.js';
 import {
-  CONSTRUCTION as C, BOT_SITES, BOT_BUILD, BUILD_ID, CONSTRUCTION_DEFAULT, CONSTRUCTION_MODES, ACTION_LIST,
+  CONSTRUCTION as C, BOT_SITES, BOT_BUILD, BUILD_ID, ACTION_LIST,
 } from '../shared/game/construction-data.js';
 import { builderRate, edgeDist, standPoint } from '../shared/game/construction.js';
 import { WORKERS, WORKER_SYSTEM as WS_, WS, BOT_WORKERS } from '../shared/game/workers-data.js';
@@ -45,9 +44,7 @@ function placeSite(t, type = 'sentry') {
 }
 const put = (m, q, x, z) => { q.pos.x = x; q.pos.z = z; q.pos.y = m.terrain.heightAt(x, z) + 0.2; q.vel.x = q.vel.z = 0; };
 
-test('data: modes, numbers the design asks for, the diminishing rule', () => {
-  assert.deepEqual(CONSTRUCTION_MODES, ['auto', 'sites']);
-  assert.equal(CONSTRUCTION_DEFAULT, 'sites');
+test('data: numbers the design asks for, the diminishing rule', () => {
   assert.equal(C.refund, 0.5);
   assert.equal(C.rate.soldier, 0.5, 'a soldier builds at half rate');
   assert.equal(C.diminish.full, 3, 'diminishing past 3 builders');
@@ -61,35 +58,25 @@ test('data: modes, numbers the design asks for, the diminishing rule', () => {
   assert.ok(SYSTEMS.includes(construction));
   assert.ok(SYSTEMS.indexOf(workers) < SYSTEMS.indexOf(construction), 'after the workers it reads');
   assert.equal(ACTION_LIST[0].id, BUILD_ID);
-  assert.ok(BOT_SITES.buildersPerSite >= 1 && BOT_BUILD.maxPerTeam >= 1 && BOT_WORKERS.targetSites >= BOT_WORKERS.target);
+  assert.ok(BOT_SITES.buildersPerSite >= 1 && BOT_BUILD.maxPerTeam >= 1 && BOT_WORKERS.targetSites >= 1);
 });
 
-test("'auto' keeps the old rule: a placed structure builds itself from its time, no site, no builders", () => {
-  const t = setup({ settings: { construction: 'auto' } });
-  const { m } = t;
-  assert.equal(m.construction.on, false);
-  const s = placeSite(t, 'sentry');
-  assert.equal(s.site, undefined);
-  secs(m, STRUCTURES.sentry.time + 1);
-  assert.equal(s.progress, 1);
-  assert.equal(m.construction.stats.placed, 0);
-  assert.equal(m.systems.find((x) => x.id === 'construction').welcome(t.p).on, false);
-});
-
-test('no hired workers means no sites: the mode falls back to auto (classic economy or workers off)', () => {
-  for (const settings of [{ workers: false }, { economy: 'classic' }]) {
+test('there is one mode: with no hired workers a placed structure is still a site and waits for a builder', () => {
+  for (const settings of [undefined, { workers: false }]) {
     const t = setup({ settings });
-    assert.equal(t.m.construction.on, false);
-    const s = placeSite(t);
-    secs(t.m, STRUCTURES.sentry.time + 1);
-    assert.equal(s.progress, 1);
+    const { m } = t;
+    const s = placeSite(t, 'sentry');
+    assert.equal(s.site, true);
+    secs(m, STRUCTURES.sentry.time + 1);
+    assert.equal(s.progress, 0, 'nothing builds itself');
+    assert.equal(m.construction.stats.placed, 1);
+    assert.deepEqual(m.systems.find((x) => x.id === 'construction').welcome(t.p).sites.map((r) => r[0]), [s.id]);
   }
 });
 
 test('placing a site spends the flux up front and nothing advances without a builder; it shows as stalled', () => {
   const t = setup();
   const { m, got } = t;
-  assert.equal(m.construction.on, true);
   m.teams[0].flux = 1000;
   const spot = m.teams[0].ai.place('sentry');
   const s = m.build(0, 'sentry', spot.x, spot.z, spot.rot);
@@ -257,21 +244,20 @@ test('cancelling a site (the demolish message) refunds 50% of what was paid and 
   assert.equal(Math.round(m.teams[0].flux - f3), Math.round(STRUCTURES.sentry.cost * 0.5));
 });
 
-test('the opening base is pre-built (complete, paid for) in sites mode only, and the AI skips those steps', () => {
+test('the opening base is pre-built (complete, paid for) and the AI skips those steps', () => {
   const m = new Match({ seed: 7, soldiers: 0 });
-  assert.equal(m.construction.on, true);
   for (const team of [0, 1]) {
     const mine = [...m.structures.values()].filter((s) => s.team === team);
     assert.deepEqual(mine.map((s) => s.type).sort(), ['extractor', 'sentry', 'stronghold']);
     assert.ok(mine.every((s) => s.progress === 1 && !s.site && s.hp === s.maxHp));
-    assert.equal(m.teams[team].flux, INCOME.gathered.startFlux - STRUCTURES.extractor.cost - STRUCTURES.sentry.cost); // N.6d: a gathered match starts richer
+    assert.equal(m.teams[team].flux, MATCH.startFlux - STRUCTURES.extractor.cost - STRUCTURES.sentry.cost);
     assert.equal(m.teams[team].ai.step, 2);
     assert.ok(m.teams[team].tech.has('extractor'));
   }
   assert.equal(m.construction.stats.opening, 4);
-  const auto = new Match({ seed: 7, soldiers: 0, settings: { construction: 'auto' } });
-  assert.equal([...auto.structures.values()].length, 2, 'classic play starts with the strongholds only');
-  assert.equal(auto.teams[0].flux, INCOME.gathered.startFlux);
+  const bare = new Match({ seed: 7, soldiers: 0, settings: { opening: false } });
+  assert.equal([...bare.structures.values()].length, 2, 'without the opening a match starts with the strongholds only');
+  assert.equal(bare.teams[0].flux, MATCH.startFlux);
 });
 
 test('a Nano Mender-free soldier builds with the Build action at half a worker\'s rate; hits and moving stop it', () => {

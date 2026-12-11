@@ -12,12 +12,13 @@ import fieldOutposts from '../shared/game/systems/field-outposts.js';
 import { OUTPOSTS as O, FIELDS as F } from '../shared/game/fields-data.js';
 import { canPlace } from '../shared/game/rules.js';
 import { padRules } from '../shared/game/field-pads.js';
+import { finishSites } from './helpers/sites.js';
 
 const run = (m, seconds) => { for (let i = 0; i < Math.round(seconds * 20) && !m.over; i++) m.tick(0.05); };
 
 /** Both teams get a human commander (so no AI builds) and team 0 one soldier; plenty of flux; fields forced to 5 on seed 7. */
 function setup({ seed = 7, count = 5 } = {}) {
-  const m = new Match({ seed, soldiers: 0, settings: { fields: count, construction: 'auto' } });
+  const m = new Match({ seed, soldiers: 0, settings: { fields: count, opening: false } });
   const got = [];
   const cmds = [0, 1].map((team) => {
     const c = m.addClient((msg) => { if (team === 0) got.push(msg); });
@@ -119,7 +120,8 @@ test('only one relay per field, a relay on a pad is a spawn point for its holder
   assert.equal(typeof relay, 'object');
   assert.match(build(m, 0, 'beacon', 0, 1), /takes 1/);
   assert.ok(!m.spawnPoints(0).includes(relay), 'not yet complete');
-  run(m, STRUCTURES.beacon.time * 1.3 + 1);
+  finishSites(m);
+  run(m, 0.1);
   assert.ok(relay.progress >= 1);
   assert.ok(m.spawnPoints(0).includes(relay));
   assert.ok(!m.spawnPoints(1).includes(relay));
@@ -144,7 +146,8 @@ test('a field that flips takes the old owner\'s outpost with it; the capturers c
   const s1 = build(m, 0, 'sentry', 0, 0), s2 = build(m, 0, 'cannon', 0, 1), s3 = build(m, 0, 'beacon', 0, 2);
   const other = build(m, 0, 'sentry', 0, 0);
   assert.equal(typeof other, 'string');
-  run(m, 40);
+  finishSites(m);
+  run(m, 1);
   assert.ok(s1.progress >= 1 && s2.progress >= 1);
   const home = m.teams[0].stronghold;
   const mine = m.addStructure(0, 'sentry', home.x + 30, home.z + 10, 0, 1);
@@ -180,7 +183,8 @@ test('a relay on a Forward field builds in 5 seconds, elsewhere at its normal ti
   const r1 = build(m, 0, 'beacon', fwd.n);
   run(m, 0.6);
   assert.equal(r1.buildTime, O.forwardRelaySeconds);
-  run(m, O.forwardRelaySeconds + 0.5);
+  finishSites(m);
+  run(m, 0.1);
   assert.ok(r1.progress >= 1);
   flip(m, other.n, 0);
   const r2 = build(m, 0, 'beacon', other.n);

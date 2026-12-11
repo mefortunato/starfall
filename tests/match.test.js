@@ -148,8 +148,8 @@ test('hooks structureCost, buildTime, structureMaxHp change building', () => {
   assert.equal(s.maxHp, 750);
   assert.equal(s.buildTime, 3);
   assert.deepEqual(calls.filter((c) => c[0] !== 'cost').map((c) => c.join()), ['hp,0,sentry', 'time,0,sentry']);
-  run(m, 3.2);
-  assert.equal(s.progress, 1, 'built in a quarter of the time');
+  m.completeStructure(s); // (sites advance only with builders: construction.test.js)
+  assert.equal(s.progress, 1);
   assert.ok(s.hp > 650, 'built up to the hooked max hp');
 });
 

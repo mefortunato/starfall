@@ -99,7 +99,7 @@ function end(bot) { bot.gather = null; bot.gatherAt = bot.m.time; }
 /** On each bot think: start, advance or end a gather job. */
 export function thinkGather(bot) {
   const m = bot.m, p = bot.p, g = m.gathering, now = m.time;
-  if (!g?.on) { bot.gather = null; return; }
+  if (!g) { bot.gather = null; return; }
   const home = m.teams[p.team]?.stronghold;
   const job = bot.gather;
   if (!p.alive || !home || home.hp <= 0 || !m.structures.has(home.id)) { bot.gather = null; return; }

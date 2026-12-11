@@ -39,7 +39,7 @@ function pickSite(bot) {
 /** On each bot think: start, advance or end a build job. */
 export function thinkBuild(bot) {
   const m = bot.m, p = bot.p, cs = m.construction, now = m.time;
-  if (!cs?.on) { bot.build = null; return; }
+  if (!cs) { bot.build = null; return; }
   const job = bot.build;
   if (!p.alive) { bot.build = null; return; }
 

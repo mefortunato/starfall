@@ -129,7 +129,7 @@ test('create form: defaults pass the server validator; bad input is named', () =
     assert.equal(validateSettings(r.settings).ok, true, `server ${key}=${id}`);
   }
   assert.equal(validateCreate({ ...D.DEFAULT_SETTINGS, fields: '3' }).settings.fields, 3);
-  assert.equal(validateCreate({ ...D.DEFAULT_SETTINGS, economy: 'classic', construction: 'sites' }).settings.construction, 'auto');
+  assert.equal('economy' in validateCreate({ ...D.DEFAULT_SETTINGS, economy: 'classic', construction: 'auto' }).settings, false, 'retired settings are ignored');
   assert.ok(validateCreate({ ...D.DEFAULT_SETTINGS, size: 1 }).errors.size);
   assert.ok(validateCreate({ ...D.DEFAULT_SETTINGS, size: 11 }).errors.size);
   assert.ok(validateCreate({ ...D.DEFAULT_SETTINGS, size: 4.5 }).errors.size);

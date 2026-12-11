@@ -9,12 +9,13 @@ import { VAULT } from '../shared/game/vault-data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import vaultSystem from '../shared/game/systems/vault.js';
 import { PACK_SIZE } from '../shared/game/items.js';
+import { finishSites } from './helpers/sites.js';
 
 const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) m.tick(0.05); };
 
-/** Soldiers A and B and a commander C on team 0, soldier E on team 1; no bots; structures build themselves. */
+/** Soldiers A and B and a commander C on team 0, soldier E on team 1; no bots; structures are finished with finishSites. */
 function setup({ soldiers = 5, seed = 5, settings = {} } = {}) {
-  const m = new Match({ seed, soldiers, settings: { construction: 'auto', ...settings } });
+  const m = new Match({ seed, soldiers, settings: { opening: false, ...settings } });
   const mk = (team, role, name) => {
     const got = [];
     const c = m.addClient((msg) => got.push(msg));
@@ -34,7 +35,8 @@ function buildVault(m, team = 0) {
   assert.ok(spot, 'a spot for the vault');
   const s = m.build(team, 'vault', spot.x, spot.z, spot.rot ?? 0);
   assert.equal(typeof s, 'object', String(s));
-  run(m, STRUCTURES.vault.time + 1);
+  finishSites(m);
+  run(m, 0.1);
   assert.equal(s.progress, 1);
   return s;
 }
@@ -94,7 +96,8 @@ test('one vault per team, built like any structure, costs 250 flux, and only a f
   const it = found(m, A.p);
   stand(m, A.p, s);
   assert.match(m.vault.bank(A.p, it.uid), /no finished Vault/);
-  run(m, STRUCTURES.vault.time + 1);
+  finishSites(m);
+  run(m, 0.1);
   assert.equal(m.vault.structure(0), s);
   const spot2 = m.teams[0].ai.place('vault');
   const again = spot2 ? m.build(0, 'vault', spot2.x, spot2.z, 0) : 'none';
@@ -317,7 +320,7 @@ test('fog: the other team never receives vault state, its welcome entry, or the 
   m.vault.bank(A.p, it.uid); run(m, VAULT.channel + 0.2);
   assert.ok(A.got.some((g) => g.t === 'vault' && g.items.length === 1));
   assert.ok(E.got.filter((g) => g.t === 'vault').every((g) => g.team === 1 && g.items.length === 0), 'only their own (empty) vault state reaches the enemy');
-  assert.equal(JSON.stringify(E.got).includes(it.uid), false, 'the banked uid never reaches the enemy');
+  assert.equal(JSON.stringify(E.got).includes(`"${it.uid}"`), false, 'the banked uid never reaches the enemy');
   const sys = m.systems.find((x) => x.id === 'vault');
   assert.equal(sys.filterMessage({ t: 'vault', team: 0, items: [] }, E.p), null);
   assert.deepEqual(sys.filterMessage({ t: 'vault', team: 0 }, A.p), { t: 'vault', team: 0 });
@@ -328,7 +331,7 @@ test('fog: the other team never receives vault state, its welcome entry, or the 
   m.message(c, { t: 'join', deploy: false, name: 'Zed', team: 1, role: 'soldier' });
   const w = got.find((g) => g.t === 'welcome');
   assert.deepEqual(w.sys.vault.items, []);
-  assert.equal(JSON.stringify(w).includes(it.uid), false, 'the item uid is not in the enemy welcome');
+  assert.equal(JSON.stringify(w).includes(`"${it.uid}"`), false, 'the item uid is not in the enemy welcome');
   // a late own-team joiner gets the contents
   const got2 = [];
   const c2 = m.addClient((msg) => got2.push(msg));

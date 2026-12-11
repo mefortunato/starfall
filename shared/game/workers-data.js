@@ -4,7 +4,7 @@
 // (N6c) work construction sites and damaged structures (construction-data.js has the rates and ranges). Logic: systems/workers.js (match.workers); client half client/src/systems/workers.js;
 // the AI commander's hiring is in commander.js (BOT_WORKERS here). Nothing random: the only rolls are seeded (mulberry32).
 
-/** Match option `settings.workers` (default on). Workers also need `settings.economy` 'gathered' (they work seams). */
+/** Match option `settings.workers` (default on). */
 export const WORKERS_DEFAULT = true;
 
 /** The state codes on the wire (snap.sys.workers rows carry the index) and in the AI. */
@@ -62,9 +62,8 @@ export const WORKER_SYSTEM = {
   killCredits: 15,       // credits to a soldier who kills an enemy worker (never to a commander)
 };
 
-/** The AI commander's hiring (shared/game/commander.js): before construction sites exist it keeps this many workers gathering. */
+/** The AI commander's hiring (shared/game/commander.js): its hiring numbers. */
 export const BOT_WORKERS = {
-  target: 2,             // workers it keeps alive (gathering only)
   targetSites: 3,        // N6c: with construction sites on it keeps this many (they are its builders too)
   afterStep: 2,          // build-order steps done before the first hire (the first extractor and sentry come first)
   reserve: 30,           // flux it leaves after a hire

@@ -1,5 +1,5 @@
-// The Ore Depot (N.6d, DESIGN §17.7): a cheap forward drop-off. Placement (near a seam, no territory needed, the per-team limit, none in
-// a classic economy), delivery by soldiers and workers at the nearest finished depot (not at an unfinished site), the bots' trip to it,
+// The Ore Depot (N.6d, DESIGN §17.7): a cheap forward drop-off. Placement (near a seam, no territory needed, the per-team limit),
+// delivery by soldiers and workers at the nearest finished depot (not at an unfinished site), the bots' trip to it,
 // the AI commander placing one beside a far seam, and the client model.
 
 import test from 'node:test';
@@ -80,8 +80,10 @@ test('placement: only near an ore seam, and there it needs no territory; far fro
   assert.equal(typeof m.build(0, 'depot', spot.x, spot.z, 0), 'object');
 });
 
-test('the per-team limit holds, and a classic economy (no seams) cannot place one', () => {
+test('the per-team limit holds, and a depot must stand near a seam', () => {
   const { m } = setup();
+  const r = m.build(0, 'depot', m.teams[0].stronghold.x, m.teams[0].stronghold.z + 30, 0);
+  assert.equal(r, ECONOMY_TEXT.nearSeam);
   let placed = 0;
   for (const q of m.gathering.seams.filter((s) => s.side === 0)) {
     const ctx = { ...m.placementContext(0), flux: 1e9 };
@@ -92,10 +94,6 @@ test('the per-team limit holds, and a classic economy (no seams) cannot place on
     }
   }
   assert.equal(placed, STRUCTURES.depot.max, 'stops at the limit');
-  const c = setup({ settings: { economy: 'classic' } });
-  assert.equal(c.m.gathering.seams.length, 0);
-  const r = c.m.build(0, 'depot', c.home.x, c.home.z + 30, 0);
-  assert.equal(r, ECONOMY_TEXT.nearSeam);
 });
 
 test('a soldier delivers at a finished depot (not at an unfinished site) and the delivery is booked as a depot delivery', () => {
@@ -141,7 +139,7 @@ test('a loaded worker walks to the nearest drop-off: the depot beside its seam, 
 });
 
 test('bots carry their load to the nearest drop-off (a depot near their seam)', () => {
-  const m = new Match({ seed: 3, soldiers: 2, settings: { workers: false } });
+  const m = new Match({ seed: 3, soldiers: 2, settings: { workers: false, opening: false } });
   const { s, seam } = finishedDepot(m);
   const bot = [...m.players.values()].find((q) => q.team === 0 && q.bot);
   for (let i = 0; i < 20 * 30 && !bot.alive; i++) m.tick(0.05);

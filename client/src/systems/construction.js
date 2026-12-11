@@ -4,7 +4,7 @@
 // (game.constructionUi: send workers to a site, repair a damaged structure, cancel a site). The progress bar itself is the structure's own
 // bar (structures.js shows it for every unfinished structure).
 //
-// Receives welcome.sys.construction { on, mode, sites: [[id, n, stall]] } and the `site` messages { k: 'st', id, n, stall } / { k: 'done', id }.
+// Receives welcome.sys.construction { sites: [[id, n, stall]] } and the `site` messages { k: 'st', id, n, stall } / { k: 'done', id }.
 // Sends the C.2 action message { t: 'action', id: 'item.build' }, `wcmd` k 'build' (through game.workersUi) and `demolish` (cancels a site).
 
 import * as THREE from 'three';
@@ -163,7 +163,7 @@ export default function construction(game) {
     id: 'construction',
 
     onWelcome(d) {
-      on = !!d?.on;
+      on = !!d;
       game.sitesOn = on; // N.6d: unfinished structures are sites and claim no territory (game.placementContext, rules.js inTerritory)
       rows.clear();
       for (const [id, n, stall] of d?.sites ?? []) rows.set(id, { n, stall });

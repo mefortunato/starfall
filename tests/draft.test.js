@@ -17,7 +17,7 @@ const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) 
 const over = (m, seconds) => { for (let i = 0; i < seconds * 20; i++) m.tick(0.05); };
 
 function setup({ budget = 24, seed = 5, soldiers = 3, bring = {}, draft = true } = {}) {
-  const m = new Match({ seed, soldiers, settings: { gearBudget: budget, draft, construction: 'auto' } });
+  const m = new Match({ seed, soldiers, settings: { gearBudget: budget, draft, opening: false } });
   const mk = (team, role, name, b) => {
     const got = [];
     const c = m.addClient((msg) => got.push(msg));
@@ -196,7 +196,7 @@ test('a winner who left during the draft is auto-picked at once; finishNow compl
 });
 
 test('an AI-only match drafts through to the end (bots pick, nothing is saved for them)', () => {
-  const m = new Match({ seed: 9, soldiers: 2, settings: { gearBudget: 8, draft: true, construction: 'auto' } });
+  const m = new Match({ seed: 9, soldiers: 2, settings: { gearBudget: 8, draft: true, opening: false } });
   const x = m.teams[0].stronghold;
   for (const tier of [1, 2, 3]) m.inventory.spawnCrate({ x: x.x + tier, z: x.z, items: [m.inventory.newItem({ base: 'armor.weave', tier }, { found: true })] });
   m.finish(1);

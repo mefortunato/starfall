@@ -26,8 +26,8 @@ const sureHit = () => ({ id: 'surehit', modifyAttack: (info) => ({ ...info, noMi
 function scene({ gear = [], foes = 1, gap = 10, weapon = 'carbine', extra = [], sure = true } = {}) {
   const attacks = [];
   const probe = () => ({ id: 'probe', onAttack: (a, id, result, info) => { if (!info.heal) attacks.push({ a, id, ...result, info }); } });
-  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
-  const m = new Match({ seed: 9, soldiers: 4, systems: [...SYSTEMS, ...(sure ? [sureHit] : []), probe, ...extra], settings: { construction: 'auto', outposts: false, fields: false } });
+  // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
+  const m = new Match({ seed: 9, soldiers: 4, systems: [...SYSTEMS, ...(sure ? [sureHit] : []), probe, ...extra], settings: { opening: false, outposts: false, fields: false } });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier' });
@@ -674,8 +674,8 @@ test('dying clears cooldowns and statuses; the respawned soldier starts fresh', 
 
 test('bots can use actions (same API); a bot in an AI match has actions available', () => {
   const s = scene();
-  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
-  const b = new Match({ settings: { construction: 'auto' }, seed: 9, soldiers: 2 });
+  // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
+  const b = new Match({ settings: { opening: false }, seed: 9, soldiers: 2 });
   tick(b, MATCH.firstSpawnTime * 20 + 10);
   const bot = [...b.players.values()].find((q) => q.bot);
   b.spawn(bot);

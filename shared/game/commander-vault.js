@@ -100,8 +100,8 @@ export function commanderVault(ai) {
   if (!vaultDue(ai)) { ai.vaultDueAt = null; return; }
   if (m.teams[team].flux < m.structureCost(team, 'vault') + A.reserve) { ai.vaultDueAt ??= m.time; return; } // saving up (vaultSaving)
   const cs = m.construction;
-  if (cs?.on && cs.openSites(team).length >= ai.openAllowed()) return; // waits on its builders like the build order
-  if (cs?.on && cs.openSites(team).some((s) => cs.idleFor(s.id) > BS.stallBoost)) return;
+  if (cs && cs.openSites(team).length >= ai.openAllowed()) return; // waits on its builders like the build order
+  if (cs && cs.openSites(team).some((s) => cs.idleFor(s.id) > BS.stallBoost)) return;
   const spot = vaultSpot(ai) ?? vaultPad(ai);
   if (!spot) return;
   const r = m.build(team, 'vault', spot.x, spot.z, spot.rot);

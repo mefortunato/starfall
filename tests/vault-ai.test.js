@@ -11,11 +11,12 @@ import { AI_VAULT, BOT_VAULT, VAULT } from '../shared/game/vault-data.js';
 import { commanderVault, vaultDue, vaultSaving, vaultSpot, vaultStats } from '../shared/game/commander-vault.js';
 import { bankPick, withdrawPick, thinkVault, vaultGoal, vaultBotStats, securing } from '../shared/game/bot-vault.js';
 import { inTerritory } from '../shared/game/rules.js';
+import { finishSites } from './helpers/sites.js';
 
 const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) m.tick(0.05); };
 
-function match({ seed = 7, construction = 'auto' } = {}) {
-  const m = new Match({ seed, soldiers: 5, skill: 0.5, settings: { gearBudget: 0, construction } });
+function match({ seed = 7 } = {}) {
+  const m = new Match({ seed, soldiers: 5, skill: 0.5, settings: { gearBudget: 0, opening: false } });
   run(m, MATCH.firstSpawnTime + 2);
   return m;
 }
@@ -23,6 +24,8 @@ function match({ seed = 7, construction = 'auto' } = {}) {
 /** Makes the AI commander of team t consider a vault due now (the build order and the clock far enough, rich). */
 function due(m, t = 0, flux = 5000) {
   const ai = m.teams[t].ai;
+  finishSites(m); // the AI commander waits on its open construction sites, and on workers to build them
+  if (!m.workers.count(t)) { m.teams[t].flux = 5000; m.workers.hire(t); }
   ai.step = Math.max(ai.step, AI_VAULT.afterStep);
   m.time = Math.max(m.time, AI_VAULT.minTime);
   m.teams[t].flux = flux;
@@ -35,7 +38,8 @@ function vaultUp(m, t = 0) {
   commanderVault(ai);
   const s = ai.own('vault')[0];
   assert.ok(s, 'the AI placed a vault');
-  run(m, STRUCTURES.vault.time + 1);
+  finishSites(m);
+  run(m, 0.1);
   assert.ok(m.vault.usable(t), 'the vault is finished');
   return s;
 }
@@ -77,7 +81,8 @@ test('the AI commander waits for its core economy, then places one vault beside 
   commanderVault(ai);
   assert.equal(ai.own('vault').length, 1, 'one per team');
   assert.equal(vaultStats(ai).placed, 1);
-  run(m, STRUCTURES.vault.time + AI_VAULT.think + 1);
+  finishSites(m);
+  run(m, AI_VAULT.think + 1);
   assert.equal(vaultStats(ai).built.length, 1, 'its finishing is noted');
 });
 
@@ -103,7 +108,8 @@ test('the AI saves up for a due vault (the build order holds back), places it wh
   commanderVault(ai);
   const [s] = ai.own('vault');
   assert.ok(s);
-  run(m, STRUCTURES.vault.time + 1);
+  finishSites(m);
+  run(m, 0.1);
   m.destroyStructure(s, null);
   commanderVault(ai);
   assert.equal(vaultStats(ai).lost, 1);
@@ -116,7 +122,7 @@ test('the AI saves up for a due vault (the build order holds back), places it wh
 });
 
 test('a vault finished as a construction site is usable (the site flag stays on finished structures)', () => {
-  const m = match({ construction: 'sites' });
+  const m = match();
   const ai = due(m);
   const spot = vaultSpot(ai);
   const s = m.build(0, 'vault', spot.x, spot.z, spot.rot);

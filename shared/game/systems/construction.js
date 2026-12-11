@@ -1,7 +1,7 @@
 // Construction sites (N.6c, DESIGN §17.7 proposal item 4): placing a structure creates a site that advances only while builders work on it.
 //
-//  * Mode: `settings.construction` 'sites' (default) or 'auto' (the old behaviour: structures build themselves from their `time`). Sites
-//    need hired workers (systems/workers.js); without them the mode is 'auto'. The stronghold and the map's outposts are never sites.
+//  * One mode (C.1, owner decision): every structure a commander or the AI places is a site (nothing builds itself). The stronghold
+//    and the map's outposts are never sites.
 //  * A site is an ordinary structure with progress < 1 and `s.site = true` (match.updateStructures skips it). The flux was spent when
 //    it was placed (`s.paid`); cancelling it (the commander's demolish) pays back CONSTRUCTION.refund of that.
 //  * Builders: a hired worker in the build state within reach of the site (rate WORKERS[kind].buildRate), a soldier casting the Build
@@ -17,25 +17,23 @@
 //
 // Messages (match -> client, own team only): site { k: 'st', id, n, stall }  a site's builder count and stalled flag changed (stall 1 =
 // needs a builder); site { k: 'done', id }  it was finished. Client -> match: none new (`demolish` cancels, `wcmd` k build/repair orders
-// workers, `action` item.build is the soldier's Build). welcome.sys.construction = { on, mode, sites: [[id, n, stall]] } for the team.
-// API (match.construction): { on, mode, sites(), openSites(team), site(id), cancel(team, id) -> { refund } | { error }, siteFor(p), builders(id),
+// workers, `action` item.build is the soldier's Build). welcome.sys.construction = { sites: [[id, n, stall]] } for the team.
+// API (match.construction): { sites(), openSites(team), site(id), cancel(team, id) -> { refund } | { error }, siteFor(p), builders(id),
 //   stalled(id), stats }.
 
 import { STRUCTURES, structureName } from '../data.js';
 import { WS } from '../workers-data.js';
 import {
-  CONSTRUCTION as C, CONSTRUCTION_DEFAULT, CONSTRUCTION_TEXT as T, BUILD_ID, ACTION_LIST,
+  CONSTRUCTION as C, CONSTRUCTION_TEXT as T, BUILD_ID, ACTION_LIST,
 } from '../construction-data.js';
 import { builderRate, inReach } from '../construction.js';
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export default function construction(match) {
-  const mode = match.settings?.construction ?? CONSTRUCTION_DEFAULT;
-  const on = mode === 'sites' && !!match.workers?.on;
   const sites = new Map();      // structure id -> { s, n, since (last time it had a builder), sent: { n, stall }, sentAt, work: { worker, soldier } }
   const stats = {
-    on, mode: on ? 'sites' : 'auto', placed: 0, finished: 0, finishedByWorkers: 0, finishedBySoldiers: 0, finishedOther: 0, cancelled: 0, refunded: 0,
+    placed: 0, finished: 0, finishedByWorkers: 0, finishedBySoldiers: 0, finishedOther: 0, cancelled: 0, refunded: 0,
     stallSeconds: 0, workerSeconds: 0, soldierSeconds: 0, menderSeconds: 0, repaired: 0, repairFlux: 0, openMax: 0, opening: 0,
     byTeam: [0, 1].map(() => ({ placed: 0, finished: 0, cancelled: 0 })),
   };
@@ -45,7 +43,7 @@ export default function construction(match) {
 
   /** The nearest open site of soldier p's team within the Build action's reach, or null. */
   function siteFor(p) {
-    if (!on || !p?.pos || p.role !== 'soldier') return null;
+    if (!p?.pos || p.role !== 'soldier') return null;
     let best = null, bd = Infinity;
     for (const r of sites.values()) {
       const s = r.s;
@@ -87,7 +85,7 @@ export default function construction(match) {
   // ---------------------------------------------------------------- the opening base
 
   function prebuild() {
-    if (!on || !C.opening.length || match.settings?.opening === false) return;
+    if (!C.opening.length || match.settings?.opening === false) return;
     for (const t of match.teams) {
       const ai = t.ai;
       if (!ai || !t.stronghold) continue;
@@ -108,20 +106,20 @@ export default function construction(match) {
 
   // ---------------------------------------------------------------- the Build action
 
-  if (on && match.actions?.register) {
+  if (match.actions?.register) {
     match.actions.register(ACTION_LIST[0], () => undefined); // the work happens in tick() while the cast runs
     match.actions.provide((p) => (siteFor(p) ? [BUILD_ID] : null));
   }
 
   match.construction = {
-    on, mode: stats.mode, stats,
+    stats,
     sites: () => openSites(),
     openSites,
     site: (id) => { const s = match.structures.get(Number(id)); return open(s) ? s : null; },
     cancel, siteFor,
     /** N6d: soldier p's mender hit structure s. On an own open site p counts as a builder for a moment; true when it was a site. */
     assist(s, p) {
-      if (!on || !p || s.team !== p.team) return false;
+      if (!p || s.team !== p.team) return false;
       const rec = sites.get(s.id);
       if (!rec || !open(s)) return false;
       rec.assist.set(p.id, match.time + C.mender.window);
@@ -168,19 +166,19 @@ export default function construction(match) {
   return {
     id: 'construction',
 
-    onPlaced(s, cost) { if (on) register(s, cost); },
+    onPlaced(s, cost) { register(s, cost); },
 
     onStructureDestroyed(s) { sites.delete(s.id); },
 
     demolishRefund(refund, s) {
-      if (!on || !s.site || s.progress >= 1) return refund;
+      if (!s.site || s.progress >= 1) return refund;
       const back = (s.paid ?? STRUCTURES[s.type].cost) * C.refund; // cancelling a site pays back half the price (not the hp-scaled demolish rule)
       stats.cancelled++; stats.refunded += Math.round(back); stats.byTeam[s.team].cancelled++; // the commander's demolish message (the AI uses cancel())
       return back;
     },
 
     tick(dt) {
-      if (!on || match.over) return;
+      if (match.over) return;
       const now = match.time;
       const { build, repair } = collect();
       for (const [id, rec] of [...sites]) {
@@ -229,12 +227,11 @@ export default function construction(match) {
     },
 
     welcome(p) {
-      if (!on) return { on: false, mode: 'auto' };
       const rows = [];
       for (const r of sites.values()) {
         if (r.s.team === p.team && open(r.s)) rows.push([r.s.id, r.n, r.n === 0 && match.time - r.since >= C.stallAfter ? 1 : 0]);
       }
-      return { on, mode: 'sites', sites: rows };
+      return { sites: rows };
     },
   };
 

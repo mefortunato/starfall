@@ -1,11 +1,11 @@
 // Soldier gathering (N.6a, DESIGN §17.7): seam placement, the Gather action and its channel, the carry (slow, no sprint), delivery,
-// the drop on death, regrowth, the classic option, the wire data and the bots' gather jobs.
+// the drop on death, regrowth, the wire data and the bots' gather jobs.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
 import { MATCH, STRUCTURES } from '../shared/game/data.js';
-import { ECONOMY as E, GATHER_ID, ECONOMY_MODES, ECONOMY_DEFAULT } from '../shared/game/economy-data.js';
+import { ECONOMY as E, GATHER_ID } from '../shared/game/economy-data.js';
 import { generateSeams, gatherAmount, regrown, carrySpeed, isFull, seamNear } from '../shared/game/economy.js';
 import { generateMap, mapTerrain } from '../shared/game/map.js';
 import { BOT_GATHER } from '../shared/game/bots-roles-data.js';
@@ -30,9 +30,7 @@ function setup({ seed = 5, settings } = {}) {
 }
 const gatherFull = (t) => { while (!t.m.gathering.full(t.p)) assert.equal(t.m.gathering.gather(t.p), null); };
 
-test('data: the option, the numbers the design asks for', () => {
-  assert.deepEqual(ECONOMY_MODES, ['classic', 'gathered']);
-  assert.equal(ECONOMY_DEFAULT, 'gathered');
+test('data: the numbers the design asks for', () => {
   assert.equal(E.gather.cast, 4);
   assert.equal(E.carry.fullSpeed, 0.85);
   assert.ok(E.carry.fullNoSprint);
@@ -249,7 +247,6 @@ test('regrowth: a worked seam fills up again, slowly', () => {
 test('the wire: welcome lists the seams, the snapshot carries your load', () => {
   const t = setup();
   const w = t.got.find((g) => g.t === 'welcome').sys.gathering;
-  assert.equal(w.on, true);
   assert.equal(w.seams.length, t.m.gathering.seams.length);
   assert.equal(w.cap, E.carry.capacity);
   assert.ok(w.seams.every((s) => s.id && Number.isFinite(s.x) && s.kind && s.stock > 0));
@@ -269,13 +266,12 @@ test('the action message works end to end', () => {
   assert.equal(t.m.gathering.carryOf(t.p), E.kinds.safe.chunk);
 });
 
-test('classic: no seams, no action, no carry', () => {
-  const t = setup({ settings: { economy: 'classic' } });
-  assert.equal(t.m.gathering.on, false);
-  assert.equal(t.m.gathering.seams.length, 0);
-  assert.equal(t.got.find((g) => g.t === 'welcome').sys.gathering.on, false);
-  assert.ok(!t.m.actions.available(t.p).includes(GATHER_ID));
-  assert.equal(t.m.map.seams.length, 0);
+test('the one economy: seams on the map and in the welcome, the Gather action only beside one', () => {
+  const t = setup();
+  assert.ok(t.m.gathering.seams.length > 0);
+  assert.equal(t.got.find((g) => g.t === 'welcome').sys.gathering.seams.length, t.m.gathering.seams.length);
+  assert.ok(!t.m.actions.available(t.p).includes(GATHER_ID), 'not away from a seam');
+  assert.equal(t.m.map.seams.length, t.m.gathering.seams.length);
 });
 
 test('bots: a deterministic volunteer roll from role and style weights, and a poor team sends bots that deliver', () => {

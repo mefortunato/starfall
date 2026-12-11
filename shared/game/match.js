@@ -869,15 +869,7 @@ export class Match {
   updateStructures(dt) {
     for (const s of this.structures.values()) {
       const def = STRUCTURES[s.type];
-      if (s.progress < 1) {
-        if (s.site) continue; // a construction site (N.6c, systems/construction.js) advances only while builders work on it
-        const add = dt / s.buildTime;
-        s.progress = Math.min(1, s.progress + add);
-        s.hp = Math.min(s.maxHp, s.hp + s.maxHp * 0.9 * add);
-        this.dirty.add(s.id);
-        if (s.progress >= 1) this.completeStructure(s);
-        continue;
-      }
+      if (s.progress < 1) continue; // a construction site (systems/construction.js) advances only while builders work on it: nothing builds itself
       if (def.income) this.teams[s.team].flux += this.reduce('teamIncome', def.income * dt, s.team, s);
       if (def.turret) this.updateTurret(s, def.turret, dt);
     }
