@@ -18,7 +18,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
-import { prepareView, openAndMeasure, describeProblems, measure } from './hud-audit-lib.mjs';
+import { prepareView, openAndMeasure, describeProblems, measure, findProblems } from './hud-audit-lib.mjs';
 
 // The audit core (open every window, measure, find overlaps) lives in tools/hud-audit-lib.mjs; smoke.mjs reuses it.
 import { SNAP } from '../client/src/hud-windows-data.js';
@@ -171,7 +171,8 @@ async function moveWindows(page, view, size) {
       prev = after;
     }
     await page.waitForTimeout(250);
-    const m = await page.evaluate(measure);
+    const raw = await page.evaluate(measure);
+    const m = { count: raw.boxes.length, ...findProblems(raw.boxes, raw.vw, raw.vh) };
     m.overlaps = m.overlaps.filter((o) => WINDOW_LABELS.has(o.a) || WINDOW_LABELS.has(o.b)); // panels that are not windows are the default audit's business
     await page.screenshot({ path: path.join(out, `moved-${view}-${size.name}-${arr.name}.png`) });
     results.push({ name: arr.name, ...m });
