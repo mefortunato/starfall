@@ -55,10 +55,10 @@ export const WINDOWS = {
 
 // Outposts on the pads (DESIGN §8.3, P3.3). The holder of a field builds on its 3 pads; the pad structures collapse when the field flips.
 // A click within `snap` m of a pad's centre snaps onto it (pads are 3.6 m across); everything else inside a field's zone (grown by
-// `keepOut`) refuses buildings. The Vault Uplink of §8.3 waits for the vault (Phase 4); the other §8.3 structures are listed here.
+// `keepOut`) refuses buildings. The Vault Uplink of §8.3 is the Vault (P4.1) and is listed here too.
 export const OUTPOSTS = {
-  types: ['sentry', 'cannon', 'wall', 'pylon', 'beacon'], // Sentry Turret, Bastion Cannon, Barrier Wall, Shield Pylon, Field Relay (spawn)
-  maxPerField: { beacon: 1 },      // a field takes at most one relay; each pad holds one structure
+  types: ['sentry', 'cannon', 'wall', 'pylon', 'beacon', 'vault'], // Sentry Turret, Bastion Cannon, Barrier Wall, Shield Pylon, Field Relay (spawn), Vault (P4.1; one per team, rules.js `unique`)
+  maxPerField: { beacon: 1, vault: 1 },      // a field takes at most one relay; each pad holds one structure
   snap: 6,                         // m from a pad centre
   keepOut: 6,                      // m beyond the zone ring where plain buildings are refused
   forwardRelaySeconds: 5,          // a relay on a Forward field builds in this long

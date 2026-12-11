@@ -50,7 +50,7 @@ export function canPlace(ctx, team, type, x, z, rot) {
   const pad = ctx.pads?.rule(team, type, x, z) ?? null; // P3.3: null = no field here
   if (pad && !pad.ok) return { ok: false, reason: pad.reason };
   if (pad) { x = pad.x; z = pad.z; }
-  if (def.max && !pad && structures.filter((s) => s.team === team && s.type === type && !ctx.pads?.on(s)).length >= def.max) {
+  if (def.max && (!pad || def.unique) && structures.filter((s) => s.team === team && s.type === type && (def.unique || !ctx.pads?.on(s))).length >= def.max) {
     return { ok: false, reason: `Limit of ${def.max}` };
   }
   let well = null;
