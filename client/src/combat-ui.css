@@ -185,3 +185,9 @@
 @media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
   #hud .ct-log { left: calc(var(--sal, 0px) + 6px); bottom: calc(var(--sab, 0px) + 4px); width: 44vw; height: 110px; font-size: 10px; }
 }
+
+/* Commander view: the command bar owns the bottom left, so the log goes above the chat instead. */
+#hud:has(#cmdbar:not([hidden])) .ct-log { bottom: 290px; }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  #hud:has(#cmdbar:not([hidden])) .ct-log { bottom: calc(var(--sab, 0px) + 120px); }
+}
