@@ -26,6 +26,7 @@ import { BOT, TARGETING as TW, STYLE_COMBAT, KEEP, BOT_ACTIONS as BX, BOT_HUNT a
 import { thinkRedeploy } from './bot-redeploy.js'; // R.1
 import { thinkGather } from './bot-gather.js'; // N.6a: gathering ore for the team's flux
 import { thinkBuild } from './bot-build.js'; // N.6c: helping to build the team's construction sites
+import { thinkVault, vaultGoal } from './bot-vault.js'; // P4.3: banking at the team's Vault
 import { actRole, thinkRole, thinkTrip, thinkRecall, tripIgnores, roleKeep, roleGoal, newRoleStats, recalled } from './bot-roles.js'; // N.1d role AI + services trips
 import {
   botStats, thinkCampHunt, thinkCamp, campGoal, campSkip, campTarget, campHold, campMove, campWeapon, campAvoid, splashRisk,
@@ -172,6 +173,7 @@ export class Bot {
     this.rm = null;           // role movement advice (bot-roles.js thinkRole)
     this.gather = null;       // a gather job { phase, seam, since, x, z } (bot-gather.js, N.6a)
     this.build = null;        // a build job { site, since, x, z } (bot-build.js, N.6c)
+    this.vault = null;        // a vault job { op, ref, x, z, since, started } (bot-vault.js, P4.3)
     this.trip = null;         // a trip home to the stronghold services (bot-roles.js thinkTrip)
     this.settleUntil = 0;     // standing still until then before a cast (bot-roles.js actRole)
     this.campPlan = null;     // camp hunt plan, recomputed each think (bot-camps.js thinkCamp)
@@ -532,6 +534,7 @@ export class Bot {
       thinkRole(this);
       thinkGather(this);
       thinkBuild(this);
+      thinkVault(this);
       if (this.trip) thinkTrip(this);
       if (m.rnd() < BOT.actChance[0] + this.skill * BOT.actChance[1]) this.act();
     }
@@ -541,7 +544,7 @@ export class Bot {
     if (this.lootT <= 0) { this.lootT = BOT_LOOT.think; this.thinkLoot(); }
     this.jump = false;
     this.sprint = false;
-    const casting = m.actions?.casting(p) ?? (m.redeploy?.channeling(p) ? { id: 'redeploy' } : null); // R.1: stands still while redeploying
+    const casting = m.actions?.casting(p) ?? (m.redeploy?.channeling(p) ? { id: 'redeploy' } : m.vault?.channeling(p) ? { id: 'vault' } : null); // R.1 / P4.3: stands still while redeploying or at the Vault
 
     // What to fight (or mend), with what, and how far from it to stand.
     let t = this.tid ? c.resolve(this.tid) : null;
@@ -624,7 +627,7 @@ export class Bot {
       }
     } else {
       if (p.arsenal.cur && p.arsenal.ammo[p.arsenal.cur] === 0 && !p.arsenal.reloading) startReload(p.arsenal, m.time);
-      const g = roleGoal(this, this.lootGoal()) || this.goal();
+      const g = vaultGoal(this) || roleGoal(this, this.lootGoal()) || this.goal();
       avoidGoal = g;
       this.stall = null;
       if (g && !casting) {
@@ -641,11 +644,11 @@ export class Bot {
           const st = this.steer(g.x, g.z);
           if (st) { wx = st.x; wz = st.z; }
           this.sprint = dist > 25;
-        } else if (dist < (g.trip || g.beacon || (g.gather || g.field !== undefined) ? 2 : 9) && g.kind === 'point') { // a trip home walks right up to the services (B.3: and a beacon spot)
+        } else if (dist < (g.trip || g.beacon || g.vault || (g.gather || g.field !== undefined) ? 2 : 9) && g.kind === 'point') { // a trip home walks right up to the services (B.3: and a beacon spot)
           // Arrived: hold around the spot.
           this.strafeT -= dt;
           if (this.strafeT <= 0) { this.strafeT = 1.5 + m.rnd() * 3; this.idleDir = m.rnd() * Math.PI * 2; this.idleMove = m.rnd() < 0.5; }
-          if (this.idleMove && !g.gather) { wx = Math.sin(this.idleDir) * 0.5; wz = Math.cos(this.idleDir) * 0.5; }
+          if (this.idleMove && !g.gather && !g.vault) { wx = Math.sin(this.idleDir) * 0.5; wz = Math.cos(this.idleDir) * 0.5; }
         } else if (step) {
           wx = step.x; wz = step.z;
           this.sprint = dist > 40 || (!!this.rm?.lead && dist > this.rm.lead); // a tank leads the push

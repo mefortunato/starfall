@@ -8,7 +8,7 @@ const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export function thinkRedeploy(bot) {
   const m = bot.m, p = bot.p, rd = m.redeploy, now = m.time;
   if (!rd || !p.alive || rd.channeling(p) || now - (bot.redeployAt ?? -1e9) < B.retry) return;
-  if (bot.trip || bot.threats > 0 || bot.inFight() || p.credits < R.cost + B.reserve || rd.cooldownLeft(p) > 0) return;
+  if (bot.trip || bot.vault || bot.threats > 0 || bot.inFight() || p.credits < R.cost + B.reserve || rd.cooldownLeft(p) > 0) return;
   if (!rd.here(p)) return;
   const g = bot.goal();
   if (!g) return;

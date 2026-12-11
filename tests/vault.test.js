@@ -410,9 +410,9 @@ test('a vault on a held field pad counts toward the one-per-team limit', async (
   void s;
 });
 
-test('an AI-only match keeps the vault system quiet: no vault, no state traffic, no errors', () => {
+test('an AI-only match keeps the vault system quiet early on: no vault, no state traffic, no errors', () => {
   const m = new Match({ seed: 7, soldiers: 3 });
-  run(m, 60);
+  run(m, 60); // before the AI commander's earliest vault (P4.3, vault-data.js AI_VAULT.minTime; tests/vault-ai.test.js)
   assert.equal(m.vault.stats.banked, 0);
   assert.equal(m.vault.structure(0), null);
 });

@@ -5,7 +5,7 @@
 // each team's average bot gear rating and the AI commanders' modules. Alien lines show, per team, aliens killed
 // (raiders among them), nests cleared, the team alien level and perk cards, the AI commander's hunting parties and
 // raid defences, personal perk levels and ranks by line, and the Tyrant's kill time; the actions line counts the
-// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost; the camps line counts Brood camp kills, camps cleared, loot dropped by tier and the damage the camp bosses reflected (N.5); the bot camps line counts camp hunts, mobs pulled, camps cleared by parties, camp kills by bots, reflect flees and bot deaths right after a reflected hit, and the kiting line disengages and ranged stalls (N.5b / N.2b); the lure and nests lines count Lures (by site), lured kills, splash alerts, drops, quiet camp kills, camp assists, bot nest hunts, gated nest calls and nest loot (N.5c); the stamina line counts sprints started, sprints that ran dry and clamped reports (N.7); the recall line counts Recall Beacons bought, used, arrived, cancelled and refused (N.9); the vision line counts Scout Beacons bought, planted, found by the enemy, destroyed and expired, and what the fog filter kept from the team-0 spectator (B.1); the ai vision line counts the AI commander's wave targets taken from memory, its scouting trips, flank scouts, the bots' beacon plans and plantings by spot quality, enemy beacons killed by bots and aims or engages refused on unseen enemies (B.3); the comms line counts team commands issued (by kind and sender role; direct commands, bot calls), conflicts (replaced, ignored, refused) and field commanders (N.10a), and the bot comms line call-outs, order lines and acks sent, commands obeyed and declined, and the AI commander's commands (N.10b), and the marks line focus marks placed (by role, by bots, by the AI commander, from focus commands), how they ended, marked targets killed, bot obedience rolls and the auto-focus switches (N.10d); the field AI line counts the AI commander's field decisions per team: window ops (attack, defend, predicted before the announcement and right), waves committed (on time when 2+ soldiers stood at the field as it opened), field guards, strikes, surges and marks at fields, pad builds and the pad builds it held back, and the bots that left a window to heal and came back to it (P3.6); the pace line gives the match length and soldier kills per minute (B.3).
+// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost; the camps line counts Brood camp kills, camps cleared, loot dropped by tier and the damage the camp bosses reflected (N.5); the bot camps line counts camp hunts, mobs pulled, camps cleared by parties, camp kills by bots, reflect flees and bot deaths right after a reflected hit, and the kiting line disengages and ranged stalls (N.5b / N.2b); the lure and nests lines count Lures (by site), lured kills, splash alerts, drops, quiet camp kills, camp assists, bot nest hunts, gated nest calls and nest loot (N.5c); the stamina line counts sprints started, sprints that ran dry and clamped reports (N.7); the recall line counts Recall Beacons bought, used, arrived, cancelled and refused (N.9); the vision line counts Scout Beacons bought, planted, found by the enemy, destroyed and expired, and what the fog filter kept from the team-0 spectator (B.1); the ai vision line counts the AI commander's wave targets taken from memory, its scouting trips, flank scouts, the bots' beacon plans and plantings by spot quality, enemy beacons killed by bots and aims or engages refused on unseen enemies (B.3); the comms line counts team commands issued (by kind and sender role; direct commands, bot calls), conflicts (replaced, ignored, refused) and field commanders (N.10a), and the bot comms line call-outs, order lines and acks sent, commands obeyed and declined, and the AI commander's commands (N.10b), and the marks line focus marks placed (by role, by bots, by the AI commander, from focus commands), how they ended, marked targets killed, bot obedience rolls and the auto-focus switches (N.10d); the field AI line counts the AI commander's field decisions per team: window ops (attack, defend, predicted before the announcement and right), waves committed (on time when 2+ soldiers stood at the field as it opened), field guards, strikes, surges and marks at fields, pad builds and the pad builds it held back, and the bots that left a window to heal and came back to it (P3.6); the pace line gives the match length and soldier kills per minute (B.3); the vault line shows, per team, when the AI commander's Vault was finished, how many it placed (on field pads) and lost, what it holds, items banked, withdrawn and spilled, and the bots' vault jobs (P4.3).
 // The roles lines (N.1d) show, per profession role, the bots, their kills / deaths / damage and the role's key actions
 // (taunts, heals, resurrects, buffs, bursts, pet summons and mode commands), and the bots' trips to the stronghold services.
 //
@@ -22,6 +22,7 @@ import { roleOf } from '../shared/game/bot-roles.js';
 import { isMelee } from '../shared/game/melee-data.js';
 import { botStats } from '../shared/game/bot-camps.js';
 import { Bot } from '../shared/game/bots.js';
+import { vaultBotStats } from '../shared/game/bot-vault.js';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 ? Number(args[i + 1]) : def; };
@@ -224,6 +225,18 @@ const engageLine = () => {
   const c = m.combat?.stats ?? {};
   return `  engage (DESIGN 16.8): engages ${c.engages ?? 0}, switches ${c.switches ?? 0}, chains ${c.chains ?? 0}`;
 };
+// P4.3: each team's Vault (built when, placed / lost by the AI commander, items in it now) and the bots' banking.
+const vaultLine = () => {
+  const v = m.vault?.stats;
+  if (!v) return '  vault: none';
+  const b = vaultBotStats(m);
+  const team = (t) => {
+    const a = m.teams[t].ai?.stats?.vault ?? { placed: 0, pads: 0, lost: 0, built: [] }, x = v.byTeam[t];
+    const built = a.built.map((s) => `${(s / 60).toFixed(1)} min`).join(', ') || 'never';
+    return `team ${t} built ${built} (placed ${a.placed}, on pads ${a.pads}, lost ${a.lost}), ${m.vault.usable(t) ? 'up' : 'down'}, holds ${m.vault.list(t).length}/${m.vault.cap(t)}, banked ${x.banked}, withdrawn ${x.withdrawn}, spilled ${x.spilledItems}`;
+  };
+  return `  vault (P4.3): ${team(0)} | ${team(1)} | destroyed ${v.destroyed} | bot jobs ${b.jobs} (banks ${b.banks}, withdraws ${b.withdraws}, refused ${b.refused}, gave up ${b.gaveUp}, called off ${b.calledOff}), channels broken ${v.cancelled} (${fmt(v.why)})`;
+};
 const actionsLine = () => {
   const used = {};
   for (const p of m.players.values()) for (const [id, n] of Object.entries(p.bot?.used ?? {})) used[id] = (used[id] || 0) + n;
@@ -253,6 +266,7 @@ for (let i = 0; i < minutes * 60 * 20 && !m.over; i++) {
         + `order ${t.order?.kind || '-'} ${Object.entries(tally).map(([k, v]) => `${k}×${v}`).join(' ')}`);
     }
     console.log(gearLine());
+    console.log(vaultLine());
     console.log(alienLines());
   }
 }
@@ -272,6 +286,7 @@ console.log(botCampsLine());
 console.log(lureLine());
 console.log(servicesLine());
 console.log(lockerLine());
+console.log(vaultLine());
 const recallLine = () => {
   const s = m.recall?.stats;
   if (!s) return '  recall: none';
@@ -437,4 +452,6 @@ if (flag('expect-end') && m.construction?.on && m.gathering.stats.points.depot.n
 if (flag('expect-end') && m.redeploy && m.redeploy.stats.bot.completed === 0) { console.error('no bot ever redeployed (R.1 not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.vision?.on && m.vision.stats.bot.planted === 0) { console.error('no bot ever planted a Scout Beacon (B.1 vision not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.fields?.stats.fields && m.fields.stats.flips[0] + m.fields.stats.flips[1] === 0) { console.error('no Control Field ever changed hands (P3.2 not exercised)'); process.exit(1); }
+if (flag('expect-end') && m.vault?.on && m.teams.every((t) => !(t.ai?.stats?.vault?.built.length))) { console.error('no AI commander ever built a Vault (P4.3 not exercised)'); process.exit(1); }
+if (flag('expect-end') && m.vault?.on && vaultBotStats(m).banks === 0) { console.error('no bot ever banked an item in the Vault (P4.3 not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.stamina && m.stamina.stats.botSprints === 0) { console.error('no bot ever sprinted (N.7 stamina not exercised)'); process.exit(1); }

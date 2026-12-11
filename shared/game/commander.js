@@ -24,6 +24,9 @@
 // positions (strikes only on fresh information), raiders count only when seen, and a wave target not seen for a while
 // gets a scout sent ahead (`ai.scoutTrip` = { id, x, z, sid, since }: that bot walks to a point short of the target,
 // systems/ai-vision.js goal()). Its flank scouts (`ai.flankScouts`) carry Scout Beacons to the flanks (systems/ai-vision.js).
+//
+// The Vault (P4.3): one per team beside the stronghold once the core economy stands, saved up for and rebuilt after a loss
+// (commander-vault.js; numbers in vault-data.js AI_VAULT).
 
 import { STRUCTURES, POWERS, TEAMS } from './data.js';
 import { canPlace } from './rules.js';
@@ -41,6 +44,8 @@ import { BOT_SITES as BS } from './construction-data.js';
 import { BOT_ORE as BO } from './economy-data.js';
 import { OUTPOSTS as OUT, FIELD_PLAN } from './fields-data.js';
 import { fieldThink, fieldOrders, fieldBusy, fieldWaveDue, padBuildBlocked, padBuilt } from './commander-fields.js';
+import { commanderVault, vaultSaving } from './commander-vault.js';
+import { AI_VAULT } from './vault-data.js';
 
 const CAPS = { sentry: 6, cannon: 3, pylon: 3, wall: 16, beacon: 3, armory: 1, nanolab: 1, siege: 1 };
 const OPENING = [
@@ -68,6 +73,7 @@ export class CommanderAI {
     this.fieldPlanAt = 3;  // P3.6: planning around Control Field windows (commander-fields.js); fieldOp / fieldGuard / padLog live there
     this.fieldOp = null;
     this.fieldGuard = null;
+    this.vaultThink = 4;   // P4.3: the team's Vault (commander-vault.js; vaultId / vaultDone / vaultLostAt live there)
     this.wallSlot = 0;
     this.target = null;
     this.wave = null; // { phase: 'gather' | 'push', rally, since }
@@ -126,6 +132,11 @@ export class CommanderAI {
     if (this.outpostThink <= 0) {
       this.outpostThink = OUT.ai.think;
       this.buildOutpost();
+    }
+    this.vaultThink -= dt;
+    if (this.vaultThink <= 0) {
+      this.vaultThink = AI_VAULT.think;
+      commanderVault(this);
     }
     this.fieldPlanAt -= dt;
     if (this.fieldPlanAt <= 0) {
@@ -342,6 +353,7 @@ export class CommanderAI {
   buildSomething() {
     const team = this.m.teams[this.team];
     if (!this.base) return;
+    if (vaultSaving(this)) return; // P4.3: saving up for the team's Vault (commander-vault.js)
     const type = this.nextType();
     const def = STRUCTURES[type];
     const banked = team.flux >= COMMANDER_BANK.flux ? COMMANDER_BANK.extraCaps[type] ?? 0 : 0; // spend a late hoard

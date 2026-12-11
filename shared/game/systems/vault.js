@@ -52,7 +52,7 @@ export default function vault(match) {
   /** The team's finished, living Vault (or null). */
   function structure(team) {
     for (const s of match.structures.values()) {
-      if (s.team === team && s.type === 'vault' && s.progress >= 1 && s.hp > 0 && !s.site) return s;
+      if (s.team === team && s.type === 'vault' && s.progress >= 1 && s.hp > 0) return s; // a finished construction site keeps `site` set (N.6c)
     }
     return null;
   }
