@@ -9,6 +9,9 @@ import { createTerrainMaterial, setTerrainDetail } from './terrain-material.js';
 import { Trees } from './trees.js';
 import { Ponds } from './ponds.js';
 import { Flora } from './flora.js';
+import { VEGETATION as VEG } from './vegetation-data.js';
+import { pickWeighted } from './vegetation-logic.js';
+import { onNatureKit } from './vegetation.js';
 import { buildBasePads, grassOnly } from './base-pad.js';
 import { rockGeometry, surfaceMaterial } from './props.js';
 
@@ -48,6 +51,15 @@ export class World {
     // Boulders: one squashed, jittered icosahedron, instanced per chunk.
     this.rockGeo = rockGeometry(1, 17, { detail: 1, squash: 0.62, moss: 0.4 }).translate(0, 0.1, 0);
     this.rockMat = surfaceMaterial({ roughness: 1 });
+    this.rockVariants = null;   // Q.6: the nature kit's boulders once loaded (geometry + material per model)
+    onNatureKit((kit) => {
+      const list = VEG.propRocks.map((e) => ({ name: e.name, lod: kit.variant(e.name, e.scale, null)?.lods[0] }));
+      if (list.some((r) => !r.lod)) return;
+      this.rockVariants = list.map((r) => ({ geometry: r.lod.geometry, material: r.lod.materials }));
+      // Chunks built before the kit arrived are rebuilt with the new boulders.
+      for (const chunk of this.chunks.values()) chunk.stale = true;
+      this.center = null;
+    });
     this.obeliskGeo = new THREE.BoxGeometry(2, 16, 2).translate(0, 7, 0);
     this.obeliskGlowGeo = new THREE.BoxGeometry(2.08, 0.35, 2.08);
     this.obeliskMat = new THREE.MeshStandardMaterial({ color: '#16131f', metalness: 0.6, roughness: 0.35 });
@@ -213,7 +225,7 @@ export class World {
 
         if (r > 0.9985) { obelisks.push({ x, y: h - 1, z, s: 1, rot }); continue; }
         const w = t.weights(x, z);
-        if (r < 0.025 + w.high * 0.05) rocks.push({ x, y: h - 0.25, z, s: 0.5 + s * s * 1.8, rot });
+        if (r < 0.025 + w.high * 0.05) rocks.push({ x, y: h - 0.25, z, s: 0.5 + s * s * 1.8, rot, pick: hash2(gx, gz, seed + 5) });
       }
     }
 
@@ -232,7 +244,10 @@ export class World {
       mesh.computeBoundingSphere();
       group.add(mesh);
     };
-    addInstanced(this.rockGeo, this.rockMat, rocks, (sc, it) => sc.set(it.s * 1.2, it.s, it.s));
+    const stretch = (sc, it) => sc.set(it.s * 1.2, it.s, it.s);
+    if (this.rockVariants) {
+      this.rockVariants.forEach((rv, i) => addInstanced(rv.geometry, rv.material, rocks.filter((r) => pickWeighted(VEG.propRocks, r.pick) === i), stretch));
+    } else addInstanced(this.rockGeo, this.rockMat, rocks, stretch);
 
     // Landmark obelisks: rare, tall, with glowing bands you can see from far away.
     for (const o of obelisks) {

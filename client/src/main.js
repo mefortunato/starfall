@@ -22,6 +22,9 @@ import { mountLobby, errorText } from './lobby.js';
 import { mountPredeploy } from './predeploy.js';
 import { hudWindows } from './hud-windows.js';
 import { ACCOUNT_TEXT, LOBBY_UI } from './lobby-data.js';
+import { startNatureKit } from './vegetation.js';
+
+startNatureKit(); // Q.6: trees, bushes, rocks and ground cover from the nature kit; the procedural ones stay if it fails
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
