@@ -13,6 +13,8 @@ import { FOCUS_UI } from './focus-ui-data.js';
 import { HPBARS } from './hpbars-data.js';
 import { PRIMARIES } from '../../shared/game/data.js';
 import { sfx, getMix, setMix } from './sfx.js';
+import { GAIT_LOOKS, GAIT_LABELS } from './anim-data.js';
+import { loadGait, saveGait } from './gait-look.js';
 
 const pair = (a, b = null) => [a, b];
 
@@ -342,6 +344,12 @@ export function mountKeybindScreen(ctl, root) {
       faBox.onchange = () => ctl.setFaceAssist(faBox.checked);
       fa.append(faBox, h('b', null, ' Combat face assist'), h('small', null, ' In combat your view eases back toward your fighting target about once a second, so you keep facing an enemy that circles. It never turns the camera while you hold the right mouse button.'));
       mv.append(fa);
+      const gl = h('label', 'cb-opt'), gsel = h('select');
+      for (const look of GAIT_LOOKS) { const o = h('option', null, GAIT_LABELS[look]); o.value = look; gsel.append(o); }
+      gsel.value = loadGait();
+      gsel.onchange = () => saveGait(gsel.value);
+      gl.append(h('b', null, 'Running look '), gsel, h('small', null, ' How running bodies are drawn. Sprinter: true to the game speeds, both feet leave the ground for much of a stride. Runner: feet stay down longer (a little foot slide). The race picker shows both side by side; applies to bodies spawned from now on.'));
+      mv.append(gl);
       panel.append(mv);
     }
     if (ctl.g?.targeting?.bars) { // display options: health bars over characters, the team window (saved in the browser)
