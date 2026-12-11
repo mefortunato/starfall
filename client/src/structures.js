@@ -542,7 +542,7 @@ export function buildModel(type, team) {
   const b = new Builder();
   b.full = getQuality().kitDetail >= 0.5; // greebles and decals (preset kitDetail)
   const v = {};
-  BUILD[TEAMS[team].faction][type](b, v);
+  (BUILD[TEAMS[team].faction][type] ?? BUILD[TEAMS[team].faction].depot)(b, v); // P4.1: the Vault has no model until P4.2 (a depot stands in)
   const built = b.build();
   return { ...built, head: v.head || null };
 }
