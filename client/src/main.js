@@ -17,6 +17,10 @@ import { loadRememberedLoadout } from './keybinds.js';
 import { initQuality, rendererOptions, applyToRenderer, applyToGame, onQualityChange, mountQualitySelector, setQuality } from './quality.js';
 import { createReconnect } from './reconnect.js';
 import { RECONNECT } from './reconnect-data.js';
+import { createAccount, mountAccount } from './account.js';
+import { mountLobby, errorText } from './lobby.js';
+import { mountPredeploy } from './predeploy.js';
+import { ACCOUNT_TEXT, LOBBY_UI } from './lobby-data.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -90,6 +94,7 @@ $('open-feedback').onclick = () => feedback.open();
 // Ask the server whether online play is on (R0.7). A static host without /healthz just keeps the button as it is.
 fetch('/healthz').then((r) => r.json()).then((j) => {
   if (j?.online === false) {
+    $('open-lobby').disabled = true; $('open-lobby').dataset.off = '1';
     $('play-online').disabled = true;
     $('play-online').textContent = 'Online is off, play solo';
     $('play-online').dataset.off = '1';
@@ -97,6 +102,28 @@ fetch('/healthz').then((r) => r.json()).then((j) => {
 }).catch(() => {});
 
 let game = null, net = null, previewOn = true, tips = null, refusedText = '', reconnect = null;
+let lobbyVia = null; // P5.4: { msg: the lobby create/join message, id: the match we are in } while playing a lobby match
+
+// Accounts, match browser and pre-deploy screen (P5.4). Guests keep working: no token is sent.
+const account = createAccount();
+const accountUi = mountAccount($('account'), account);
+account.onChange(() => { const n = account.state().username; if (n && !$('name').value.trim()) $('name').value = n.slice(0, 16); });
+account.init();
+const lobbyUi = mountLobby($('lobby'), {
+  onJoin: (id) => playOnline(false, { msg: { op: 'join', id } }),
+  onCreate: ({ name, settings }) => playOnline(false, { msg: { op: 'create', name, settings } }),
+  onBack: () => lobbyUi.close(),
+});
+const predeploy = mountPredeploy($('predeploy'), {
+  onDeploy: () => net?.send(onlineJoin()),
+  onLeave: () => { net?.send({ t: 'lobby', op: 'leave' }); net?.close(); net = null; lobbyReset(''); lobbyUi.open(); },
+});
+$('open-lobby').onclick = () => lobbyUi.open();
+const enableButtons = () => document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; });
+/** Back to the browser after a lobby attempt ended without a game. */
+function lobbyReset(text) {
+  predeploy.hide(); lobbyVia = null; enableButtons(); lobbyUi.setBusy(false); lobbyUi.setStatus(text);
+}
 
 function joinMessage() {
   const name = $('name').value.trim();
@@ -107,9 +134,30 @@ function joinMessage() {
   return { t: 'join', name, race: picker.race, team: prefs.team === 'auto' ? null : prefs.team, role: prefs.role, profession: profPicker.profession, loadout };
 }
 
+const onlineJoin = () => ({ ...joinMessage(), token: account.token() || undefined }); // the session token rides the join (guests send none)
+
+/** `acct` and `lobby` answers from the server (P5.4). */
+function serverNotice(msg) {
+  if (msg.t === 'acct') { if (!msg.ok && account.token()) { account.expire(); accountUi.setNote(ACCOUNT_TEXT.expired); } return; }
+  if (msg.k === 'joined') {
+    if (lobbyVia) lobbyVia.id = msg.id;
+    if (reconnect) net.send(onlineJoin()); // a reconnect into the same match: no pre-deploy screen
+    else { lobbyUi.close(); predeploy.show(msg, { account }); }
+  } else if (msg.k === 'err') {
+    const text = errorText(msg);
+    if (game) { game.hud.chat(null, text, 'sys'); return; }
+    refusedText = text;
+    if (reconnect) { net?.close(); reconnect.failed(text); return; }
+    net?.close(); net = null; lobbyReset(text);
+  } else if (msg.k === 'left' && game && msg.why !== 'ended' && msg.why !== 'leave') {
+    stop(); showMenu(); status(LOBBY_UI.lost);
+  }
+}
+
 function status(text) { $('login-status').textContent = text; }
 
 function startGame(welcome, msgQueue) {
+  predeploy.hide();
   if (previewOn) { picker.dispose(); previewOn = false; }
   $('menu').hidden = true;
   game = new Game({
@@ -147,6 +195,7 @@ function showMenu() {
 function router() {
   return (msg) => {
     if (msg.t === 'note') noteSeen(msg.m);
+    if (msg.t === 'acct' || msg.t === 'lobby') { serverNotice(msg); return; }
     if (msg.t === 'refused') { // the server cannot take us (full, off, restarting): say so, stay on the menu
       refusedText = msg.m || 'The server cannot take you right now.';
       if (game) game.hud.chat(null, refusedText, 'sys');
@@ -169,7 +218,7 @@ function router() {
 }
 
 async function playSolo() {
-  reconnect?.cancel(); reconnect = null;
+  reconnect?.cancel(); reconnect = null; lobbyVia = null;
   const problem = armory.problem();
   if (problem) { status(problem); armory.open(); return; }
   status('Preparing the battlefield…');
@@ -181,8 +230,10 @@ async function playSolo() {
   net.send(gear ? { ...joinMessage(), gear } : joinMessage());
 }
 
-function playOnline(retry = false) {
+function playOnline(retry = false, via = null) {
+  if (via) lobbyVia = via; else if (!retry) lobbyVia = null;
   if (!retry) {
+    if (via) { lobbyUi.setBusy(true); lobbyUi.setStatus('Establishing uplink…'); }
     reconnect?.cancel(); reconnect = null;
     status('Establishing uplink…');
     refusedText = '';
@@ -197,9 +248,12 @@ function playOnline(retry = false) {
       if (refusedText || !RECONNECT.delaysMs.length) status(`${refusedText || RECONNECT.lostText} ${RECONNECT.giveUpSuffix}`);
       else startReconnect();
     } else if (reconnect) reconnect.failed(refusedText); // an attempt that never got a welcome
-    else { status(refusedText || 'Could not reach the server. You can play solo.'); document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; }); }
+    else { status(refusedText || 'Could not reach the server. You can play solo.'); enableButtons(); if (lobbyVia) { net = null; lobbyReset(refusedText || 'Could not reach the server.'); } }
   });
-  net.send(joinMessage()); // the same name as before: the server seats us as a fresh player in whatever match it has now
+  // The same name as before: the server seats us as a fresh player in whatever match it has now. A lobby match is entered
+  // with a `lobby` message first; its `joined` answer (serverNotice) leads to the pre-deploy screen and then the join.
+  if (lobbyVia) net.send({ t: 'lobby', ...(retry && lobbyVia.id ? { op: 'join', id: lobbyVia.id } : lobbyVia.msg), token: account.token() || undefined });
+  else net.send(onlineJoin());
 }
 
 /** Up to RECONNECT.delaysMs.length attempts to rejoin; otherwise the menu message. */

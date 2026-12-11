@@ -46,6 +46,9 @@ shared/                 Runs on both server and client
     bot-build.js        Bots help build a stalled own site (N.6c): volunteer roll, job to the site, the Build action; weights in construction-data.js BOT_BUILD
     commander.js        CommanderAI: build order, placement, waves, powers
     commander-fields.js The AI commander and Control Fields (P3.6): field scores, the next window predicted from public data, staged waves and powers at windows, the field guard, pad spending rules; numbers in fields-data.js FIELD_PLAN and OUTPOSTS.ai
+client/src/account.js   P5.4 account panel: session token in localStorage, /api/register|login|logout|me|status|stash (DOM-free controller + panel); texts and allowed values in lobby-data.js
+client/src/lobby.js     P5.4 match browser: GET /api/matches polling, join, create form (validateCreate), lobby `err` texts; lobby.css styles it, the account panel and the pre-deploy screen
+client/src/predeploy.js P5.4 pre-deploy screen: match, gear budget and the read-only stash before the `join` (placeholder for the P5.3 draft)
 server/index.js         entry: env, signals; server/app.js is the server (HTTP, /healthz, POST /feedback, GET /api/matches, WebSocket, limits)
 server/lobby.js         P5.2 the lobby: many Matches in one process (registry, settings validation, seats, garbage collection, one tick scheduler with a per-pass budget); socket-free, app.js hands it connection objects
 server/lobby-data.js    Allowed match settings and defaults (budget, size, bot skill, fields, pressure, economy, construction), caps and texts

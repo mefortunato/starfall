@@ -13,6 +13,7 @@
     <div class="panel">
       <h1>STARFALL</h1>
       <p class="tag">K-7 · Aurex Consortium vs The Unbound · command the base, fight on the ground</p>
+      <div id="account" hidden></div>
       <div id="race-select">
         <canvas id="race-preview" width="400" height="300"></canvas>
         <div id="race-picker"></div>
@@ -27,6 +28,7 @@
         <input id="name" maxlength="16" placeholder="Callsign" autocomplete="off" autofocus />
         <button type="button" id="play-solo">Solo vs AI</button>
         <button type="button" id="play-online" class="ghost">Join online battle</button>
+        <button type="button" id="open-lobby" class="ghost">Match browser</button>
         <button type="button" id="open-armory" class="ghost" title="Sandbox Armory: gear for solo play">Armory</button>
       </form>
       <div class="solo-opts">
@@ -41,6 +43,8 @@
       </div>
     </div>
     <div id="armory"></div>
+    <div id="lobby" hidden></div>
+    <div id="predeploy" hidden></div>
   </div>
 
   <div id="hud" hidden>

@@ -2104,6 +2104,129 @@ try {
     } finally { srv.kill('SIGKILL'); }
   }, { viewport: { width: 1280, height: 720 } }, /ERR_CONNECTION_REFUSED|WebSocket connection/);
 
+  // P5.4: accounts and the lobby. A guest on the plain server (no database: "guests only"), then an account on a server with
+  // a temporary local SQLite database; both at desktop and phone size. No sideways overflow on any screen.
+  const noOverflow = (page, what) => page.evaluate((w) => {
+    const bad = [];
+    if (document.documentElement.scrollWidth > window.innerWidth) bad.push('page');
+    for (const sel of ['#menu .panel', '#lobby .lob-sheet', '#predeploy .lob-sheet']) {
+      const e = document.querySelector(sel);
+      if (e && e.offsetParent !== null && e.scrollWidth > e.clientWidth + 1) bad.push(sel);
+    }
+    return bad.length ? `${w}: sideways overflow in ${bad.join(', ')}` : '';
+  }, what).then((m) => { if (m) throw new Error(m); });
+
+  // Lobby scenarios share one address, and a server allows one created match per address; a short empty-match grace lets the next scenario start clean.
+  const spareUp = async (p) => { for (let i = 0; i < 60; i++) { try { if ((await fetch(`http://localhost:${p}/healthz`)).ok) return; } catch { /* not up */ } await new Promise((r) => setTimeout(r, 250)); } throw new Error(`spare server ${p} did not start`); };
+  const onlyMain = async (p) => { for (let i = 0; i < 60; i++) { try { if ((await (await fetch(`http://localhost:${p}/api/matches`)).json()).matches.length <= 1) return; } catch { /* retry */ } await new Promise((r) => setTimeout(r, 250)); } };
+  // (a server also limits create attempts per address, so each lobby scenario gets its own server)
+  const lobbyPort = { desktop: port + 3, phone: port + 4 };
+  const lobbyServers = Object.values(lobbyPort).map((p) => spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(p), FEEDBACK_DIR: feedbackDir, EMPTY_CLOSE_SECONDS: '3' }, stdio: 'ignore' }));
+
+  async function lobbyGuestCheck(page, tag) {
+    const lobbyBase = `http://localhost:${lobbyPort[tag]}`;
+    await page.goto(lobbyBase);
+    await setPrefs(page, { role: 'soldier', team: 'auto' });
+    await page.goto(lobbyBase);
+    await page.waitForFunction(() => document.querySelector('#account')?.dataset.state, null, { timeout: 10000 });
+    const acct = await page.textContent('#account');
+    if (!/guests only/i.test(acct)) throw new Error(`no guests-only note without a database: "${acct}"`);
+    if (await page.$('#account input')) throw new Error('sign-in fields shown without a database');
+    await noOverflow(page, `${tag} menu`);
+    await page.click('#open-lobby');
+    await page.waitForSelector('#lobby-list .lob-row', { timeout: 10000 }); // the default public match
+    await noOverflow(page, `${tag} lobby`);
+    await page.screenshot({ path: path.join(out, `lobby-${tag}-list.png`) });
+    // The create form refuses what the server would refuse (a name that is too long), then makes a match.
+    await page.evaluate(() => { document.querySelector('#lobby-create input[name=name]').maxLength = 100; });
+    await page.fill('#lobby-create input[name=name]', 'x'.repeat(30));
+    await page.click('#lobby-create-go');
+    if (!/at most 24/.test(await page.textContent('#lobby-form-err'))) throw new Error('long match name was not refused');
+    await page.fill('#lobby-create input[name=name]', 'Smoke <i>match</i>');
+    await page.click('#lob-budget button[data-value=veteran]');
+    await page.click('#lob-fields button[data-value="3"]');
+    await page.click('#lobby-create-go');
+    await page.waitForSelector('#predeploy:not([hidden]) #predeploy-deploy', { timeout: 10000 });
+    const pd = await page.textContent('#predeploy');
+    if (!/Smoke <i>match<\/i>/.test(pd) || !/Veteran/.test(pd) || !/Guests have no stash/.test(pd)) throw new Error(`pre-deploy screen wrong: "${pd.slice(0, 200)}"`);
+    await noOverflow(page, `${tag} predeploy`);
+    await page.screenshot({ path: path.join(out, `lobby-${tag}-predeploy.png`) });
+    // Leaving puts us back in the browser; a second create is refused by the server (one match per address) with its text.
+    await page.click('#predeploy-leave');
+    await page.waitForSelector('#lobby:not([hidden])');
+    await page.click('#lobby-create-go');
+    await page.waitForFunction(() => /already have a match/.test(document.getElementById('lobby-status').textContent), null, { timeout: 10000 });
+    await page.waitForSelector('#lobby-list .lob-row');
+    if (await page.evaluate(() => [...document.querySelectorAll('#lobby-list .lob-row b')].some((b) => b.querySelector('i')))) throw new Error('a match name was rendered as markup');
+    // Join the first listed match and deploy into it.
+    await page.click('#lobby-list .lob-row .lob-join');
+    await page.waitForSelector('#predeploy:not([hidden]) #predeploy-deploy', { timeout: 10000 });
+    await page.click('#predeploy-deploy');
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(1000);
+  }
+  try {
+    if (!only || /lobby/.test(only)) for (const p of Object.values(lobbyPort)) await spareUp(p);
+    await scenario(browser, 'lobby-guest', (page) => lobbyGuestCheck(page, 'desktop'));
+    await scenario(browser, 'lobby-guest-phone', (page) => lobbyGuestCheck(page, 'phone'), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  } finally { for (const sv of lobbyServers) sv.kill('SIGKILL'); }
+
+  async function accountCheck(page, tag, url) {
+    await onlyMain(dbPort);
+    const user = `smoke${tag}${Date.now() % 100000}`, pass = 'a long smoke pass 42';
+    await page.goto(url);
+    await setPrefs(page, { role: 'soldier', team: 'auto' });
+    await page.goto(url);
+    await page.waitForSelector('#account[data-state=out]', { timeout: 10000 });
+    await noOverflow(page, `${tag} account menu`);
+    await page.click('#account button:has-text("Create account")');
+    await page.fill('#account input[name=username]', user);
+    await page.fill('#account input[name=password]', 'short');
+    await page.click('#account .acct-go');
+    if (!/at least|10/.test(await page.textContent('#account .acct-note'))) throw new Error('short password was not refused');
+    await noOverflow(page, `${tag} account form`);
+    await page.screenshot({ path: path.join(out, `account-${tag}-form.png`) });
+    await page.fill('#account input[name=password]', pass);
+    await page.click('#account .acct-go');
+    await page.waitForSelector('#account[data-state=in]', { timeout: 10000 });
+    if (!(await page.textContent('#account')).includes(user)) throw new Error('signed-in name not shown');
+    await page.reload(); // the session survives a reload
+    await page.waitForSelector('#account[data-state=in]', { timeout: 10000 });
+    await page.click('#open-lobby');
+    await page.click('#lobby-create-go');
+    await page.waitForSelector('#predeploy:not([hidden]) #predeploy-deploy', { timeout: 10000 });
+    await page.waitForFunction(() => /of 60 items/.test(document.getElementById('predeploy-stash').textContent), null, { timeout: 10000 });
+    await noOverflow(page, `${tag} account predeploy`);
+    await page.screenshot({ path: path.join(out, `account-${tag}-predeploy.png`) });
+    await page.click('#predeploy-deploy');
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(800);
+    // Sign out and in again with a wrong and then the right password.
+    await page.goto(url);
+    await page.waitForSelector('#account[data-state=in]');
+    await page.click('#account button:has-text("Sign out")');
+    await page.waitForSelector('#account[data-state=out]');
+    await page.click('#account button:has-text("Sign in")');
+    await page.fill('#account input[name=username]', user);
+    await page.fill('#account input[name=password]', 'not the password!');
+    await page.click('#account .acct-go');
+    await page.waitForFunction(() => document.querySelector('#account .acct-note')?.textContent, null, { timeout: 10000 });
+    await page.fill('#account input[name=password]', pass);
+    await page.click('#account .acct-go');
+    await page.waitForSelector('#account[data-state=in]', { timeout: 10000 });
+  }
+  const dbDir = path.join(out, 'account-db');
+  rmSync(dbDir, { recursive: true, force: true });
+  mkdirSync(dbDir, { recursive: true });
+  const dbPort = port + 2;
+  const dbServer = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(dbPort), FEEDBACK_DIR: feedbackDir, EMPTY_CLOSE_SECONDS: '3', STARFALL_DB_URL: path.join(dbDir, 'smoke.db') }, stdio: 'ignore' });
+  try {
+    if (!only || /account/.test(only)) await spareUp(dbPort);
+    const rejected = /401 \(Unauthorized\)/; // the wrong-password sign-in is refused on purpose
+    await scenario(browser, 'account', (page) => accountCheck(page, 'desktop', `http://localhost:${dbPort}/`), undefined, rejected);
+    await scenario(browser, 'account-phone', (page) => accountCheck(page, 'phone', `http://localhost:${dbPort}/`), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, rejected);
+  } finally { dbServer.kill('SIGKILL'); }
+
   await browser.close();
 } catch (e) {
   console.error(e.message);

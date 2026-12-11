@@ -16,7 +16,7 @@ npm run dev          # http://localhost:3000, hot reload for the client
 ```
 
 Pick **Solo vs AI** (the whole match runs in your browser) or **Join online battle** (the match runs on the server;
-open more tabs or machines to fill seats). `/?solo` and `/?online` skip the menu. Under the solo options, **Economy**
+open more tabs or machines to fill seats). `/?solo` and `/?online` skip the menu. **Match browser** (online) lists the running matches, joins one or creates your own (gear budget, team size 2-10, bot skill, 3 or 5 Control Fields, alien pressure, economy, construction); a pre-deploy screen shows the match, its budget and, when signed in, your stash (read only for now). When the server has accounts, the menu offers **Sign in / Create account** (username and password); otherwise it says guests only. Under the solo options, **Economy**
 (**Gathered**: ore seams, workers and a lower passive income; **Classic**: passive income only) and **Construction** (**Sites**: workers
 build what the commander places; **Auto**: structures build themselves) set up a solo match; the server uses its `ECONOMY` and
 `CONSTRUCTION` settings (`docs/DEPLOY.md`).
@@ -47,7 +47,7 @@ never grants permanent items. Setup steps, every variable and backups are in `do
 Environment variables: `PORT` (default 3000), `WORLD_SEED` (map of the first online match; each later match uses the
 next seed), `TEAM_SIZE` (soldiers per team online, default 5), `BOT_SKILL` (0–1, default 0.5), and for public hosting
 `DISABLE_ONLINE=1`, `MAX_PLAYERS`, `MAX_CONNECTIONS`, `MSG_RATE`, `FEEDBACK_DIR` and more (all in `docs/DEPLOY.md`, with a
-Dockerfile, a systemd unit and TLS notes). The server starts a new default match on a new map 20 s after one ends. It can hold several matches at once (`MAX_MATCHES`, default 4): the default public match that **Join online battle** enters, plus matches created with the lobby protocol (budget, team size, bot skill, fields, alien pressure); `GET /api/matches` lists them. The in-game lobby screen comes with P5.4. `GET /healthz`
+Dockerfile, a systemd unit and TLS notes). The server starts a new default match on a new map 20 s after one ends. It can hold several matches at once (`MAX_MATCHES`, default 4): the default public match that **Join online battle** enters, plus matches created with the lobby protocol (budget, team size, bot skill, fields, alien pressure); `GET /api/matches` lists them. The menu's **Match browser** lists them, joins one by id and creates one. `GET /healthz`
 reports its state. If a server is full or online is off, the menu says so and solo still works.
 
 ## Feedback, privacy and licence
