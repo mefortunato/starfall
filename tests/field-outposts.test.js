@@ -36,7 +36,7 @@ const build = (m, team, type, n, i = 0) => { const pad = padOf(m, n, i); return 
 const flip = (m, n, team, by = []) => m.fields.capture(n, team, by);
 
 test('the data: which structures a pad takes, one relay per field, the systems are registered', () => {
-  assert.deepEqual([...O.types].sort(), ['beacon', 'cannon', 'pylon', 'sentry', 'wall']);
+  assert.deepEqual([...O.types].sort(), ['beacon', 'cannon', 'pylon', 'sentry', 'vault', 'wall']);
   for (const t of O.types) assert.ok(STRUCTURES[t], t);
   assert.equal(O.maxPerField.beacon, 1);
   assert.equal(F.pads.count, 3);
