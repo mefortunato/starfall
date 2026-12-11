@@ -33,8 +33,28 @@ export function loadConfig(env = process.env, over = {}) {
     messageBurst: num(env.MSG_BURST, LIMITS.messageBurst, 1, 5000),
     maxMessageBytes: Math.round(num(env.MAX_MESSAGE_BYTES, LIMITS.maxMessageBytes, 256, 65536)),
     restartDelay: MATCH.restartDelay,
+    // Accounts and storage (P5.1). Unset STARFALL_DB_URL = no database: guests only, accounts off. A plain path or file:
+    // URL = local SQLite (node:sqlite); libsql:// or https:// = Turso (libSQL) through @libsql/client. Secrets come
+    // from the environment only and are never logged.
+    db: { url: env.STARFALL_DB_URL || '', token: env.STARFALL_DB_TOKEN || '', driver: env.STARFALL_DB_DRIVER || '' },
+    // Origins allowed to call /api/ from another site (bearer token only, no cookies). Same-origin needs none.
+    corsOrigins: String(env.STARFALL_CORS_ORIGINS ?? '').split(',').map((x) => x.trim()).filter(Boolean),
+    cookieSecure: env.STARFALL_COOKIE_SECURE === undefined ? 'auto' : flag(env.STARFALL_COOKIE_SECURE),
+    maxBodyBytes: Math.round(num(env.STARFALL_MAX_BODY, 4096, 256, 65536)),
     ...over,
   };
   cfg.maxConnections = Math.max(cfg.maxConnections, cfg.maxPlayers);
   return cfg;
+}
+
+/** The database URL in a form safe to log: scheme and host or file name only, never credentials or query. */
+export function describeDb(db) {
+  if (!db.url) return 'none (guest play only)';
+  try {
+    const u = new URL(db.url);
+    if (u.protocol === 'file:') return `file ${u.pathname}`;
+    return `${u.protocol}//${u.hostname}`;
+  } catch {
+    return `file ${db.url.replace(/[?#].*$/, '')}`;
+  }
 }

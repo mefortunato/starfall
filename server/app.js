@@ -15,6 +15,10 @@ import { REFUSED_TEXT } from './limits-data.js';
 import { TokenBucket, RateTable } from './limiter.js';
 import { createLogger } from './log.js';
 import { createStore, createFeedbackHandler } from './feedback.js';
+import { describeDb } from './config.js';
+import { openStorage } from './storage/index.js';
+import { createAuth } from './auth.js';
+import { createApi, baseHeaders, isHttps } from './api.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -29,7 +33,7 @@ function staticHandler(dir) {
     let urlPath;
     try { urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { return next(); }
     let file = path.join(dir, urlPath === '/' ? 'index.html' : urlPath);
-    if (!file.startsWith(dir)) return next();
+    if (path.relative(dir, file).startsWith('..') || urlPath.includes('\0')) return next();
     fs.stat(file, (err, st) => {
       if (err || !st.isFile()) file = path.join(dir, 'index.html');
       fs.readFile(file, (err2, data) => {
@@ -77,11 +81,33 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
     staticFiles = vite.middlewares;
     timers.push({ close: () => vite.close() });
   }
+
+  // Accounts and storage (P5.1). Optional: with no STARFALL_DB_URL the server is guest-only and never touches a database.
+  // Solo play runs in the page and never reaches the server (DESIGN §10).
+  let db = null;
+  try {
+    db = await openStorage(cfg.db);
+  } catch (e) {
+    log.error('storage', e); // message only; the URL and token are never logged
+  }
+  log.event('accounts', { enabled: Boolean(db), driver: db?.kind ?? 'none', db: describeDb(cfg.db) });
+  const auth = db ? createAuth(db) : null;
+  const accountApi = createApi({ db, auth, config: cfg, log });
+  if (auth) timers.push(setInterval(() => auth.sweep().catch(() => {}), 3600e3));
   const feedback = createFeedbackHandler({
     store: createStore({ dir: path.resolve(cfg.feedbackDir) }), log, addressOf, enabled: cfg.feedbackEnabled,
   });
 
-  server.on('request', (req, res) => {
+  server.on('request', async (req, res) => {
+    try {
+      new URL(req.url || '/', 'http://x'); // a malformed target (e.g. "//") is a 400, never a crash
+      baseHeaders(res, { https: isHttps(req, cfg.trustProxy) });
+      if (await accountApi(req, res)) return;
+    } catch (e) {
+      log.error('request', e);
+      if (!res.headersSent) { res.statusCode = 400; res.end('Bad request'); } else res.end();
+      return;
+    }
     const url = (req.url || '/').split('?')[0];
     if (url === '/healthz') {
       const s = stats();
@@ -143,9 +169,39 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
     const send = (msg) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); };
-    const conn = { ws, send, join: null, client: match.addClient(send), bucket: new TokenBucket(cfg.messageBurst, cfg.messagesPerSec), drops: 0 };
+    // account: { id, username } once a join carried a valid session token; null for guests. The Match never sees it.
+    const conn = { ws, send, join: null, account: null, client: match.addClient(send), bucket: new TokenBucket(cfg.messageBurst, cfg.messagesPerSec), drops: 0 };
     conns.add(conn);
     peak = Math.max(peak, conns.size);
+
+    // Messages are handled in order. Only a join that carries a token waits (for the database lookup); the messages
+    // behind it wait with it.
+    const queue = [];
+    let busy = false;
+    const handle = (msg) => {
+      if (msg.t === 'join') {
+        if (conn.join) return;
+        if (joined() >= cfg.maxPlayers) return refuse(ws, 'full');
+        conn.join = { t: 'join', name: msg.name, race: msg.race, team: msg.team, role: msg.role, loadout: msg.loadout };
+      }
+      try { match.message(conn.client, msg); } catch (e) { log.error('message', e); }
+    };
+    const drain = async () => {
+      if (busy) return;
+      busy = true;
+      while (queue.length) {
+        const msg = queue.shift();
+        if (msg.t === 'join' && !conn.join && typeof msg.token === 'string') {
+          let acct = null;
+          try { acct = auth ? await auth.verify(msg.token) : null; } catch { /* storage hiccup: join as a guest */ }
+          if (ws.readyState !== ws.OPEN) break;
+          conn.account = acct && { id: acct.id, username: acct.username };
+          send({ t: 'acct', ok: Boolean(acct), name: acct?.username ?? null });
+        }
+        handle(msg);
+      }
+      busy = false;
+    };
 
     ws.on('message', (raw, isBinary) => {
       if (isBinary) return;
@@ -156,12 +212,9 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
       let msg;
       try { msg = JSON.parse(raw); } catch { return; }
       if (!msg || typeof msg !== 'object') return;
-      if (msg.t === 'join') {
-        if (conn.join) return;
-        if (joined() >= cfg.maxPlayers) return refuse(ws, 'full');
-        conn.join = { t: 'join', name: msg.name, race: msg.race, team: msg.team, role: msg.role, loadout: msg.loadout };
-      }
-      try { match.message(conn.client, msg); } catch (e) { log.error('message', e); }
+      queue.push(msg);
+      if (queue.length > 200) queue.length = 0; // a flood behind a slow lookup is dropped, not buffered
+      drain();
     });
 
     ws.on('close', () => {
@@ -229,6 +282,7 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
       wss.close();
       server.closeIdleConnections?.();
       await new Promise((resolve) => server.close(() => resolve()));
+      await db?.close().catch(() => {});
       log.stop();
     },
   };

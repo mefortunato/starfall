@@ -47,6 +47,14 @@ shared/                 Runs on both server and client
     commander.js        CommanderAI: build order, placement, waves, powers
     commander-fields.js The AI commander and Control Fields (P3.6): field scores, the next window predicted from public data, staged waves and powers at windows, the field guard, pad spending rules; numbers in fields-data.js FIELD_PLAN and OUTPOSTS.ai
 server/index.js         entry: env, signals; server/app.js is the server (HTTP, /healthz, POST /feedback, WebSocket, limits); one Match, restarted after each ends
+server/config.js        Environment variables -> config (database URL/token, proxy and CORS settings); never logs secrets
+server/account-data.js  Tunables: stash and catalyst caps, username/password rules, scrypt cost, session life, rate limits
+server/storage/         Async storage interface: index.js (picks driver, migrates), sqlite.js (node:sqlite), libsql.js
+                        (@libsql/client: Turso or local file), migrate.js, migrations/NNN-name.sql
+server/auth.js          Register/login/logout/verify: scrypt passwords, hashed session tokens, rate limits (ratelimit.js)
+server/stash.js         Stash items and catalysts (server-side writes; GET /api/stash is read-only)
+server/api.js           HTTP JSON API under /api/ (table below)
+                        (server/app.js opens the storage, mounts the API and binds a token on join)
 client/
   index.html, style.css Menu and HUD markup/styles
   src/main.js           Renderer, menu, solo/online start, routes messages to Game
@@ -193,6 +201,17 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | sys.stamina | (N.7, inside `welcome.sys.stamina` / `snap.sys.stamina`, no new message type) welcome: `{ mods, max }` (your profession and race modifiers); snap: your meter as a whole number of points |
 | stats | Your soldier's combined stats `s` (sent when they change; client system `stats`) |
 
+**Join may also carry** `token` (a session token from `/api/login`). The server verifies it before the join is processed
+and answers `{ t: 'acct', ok, name }` (`ok: false` = unknown or expired token; the player is still admitted as a guest).
+The bound account stays on the server connection (`conn.account`); the Match never sees it. Guests (no token, or no
+database configured) play as before.
+
+**Server → client (server only, not the Match):**
+
+| t | Fields | Meaning |
+|---|---|---|
+| acct | ok (bool), name (string or null) | Reply to a `join` that carried `token` |
+
 **Reserved for planned systems** (claim here before using; see `docs/ROADMAP.md`):
 
 | System | Client → match | Match → client |
@@ -226,6 +245,25 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 | fields (P3) | — | field |
 | vault (P4) | bank, withdraw | vault |
 | draft (P5) | draft | draft |
+
+## HTTP API (accounts and stash, `server/api.js`)
+
+JSON in and out; every response is `Cache-Control: no-store` with security headers. Auth is the `sf_session` cookie
+(HttpOnly, SameSite=Strict, Secure on https) or `Authorization: Bearer <token>`. Errors are `{ error, code }`. Without
+`STARFALL_DB_URL` everything except `/api/status` returns 503 `accounts_unavailable` and the game is guest-only.
+
+| Method and path | Body | Returns |
+|---|---|---|
+| GET /api/status | — | `{ accounts }` |
+| POST /api/register | `{ username, password }` | 201 `{ account: { id, username }, token, expiresAt }` + cookie; 400 invalid, 409 taken, 429 |
+| POST /api/login | `{ username, password }` | `{ account, token, expiresAt }` + cookie; 401 with one generic message, 429 with `Retry-After` |
+| POST /api/logout | — | `{ ok }`, clears the cookie, ends that session |
+| GET /api/me | — | `{ account }` or 401 |
+| GET /api/stash | — | `{ cap: 60, catalystCap: 99, items: [{ uid, base, tier, traits }], catalysts: { family: n } }` |
+
+The stash is read-only over HTTP: items and catalysts are written only by server code (`server/stash.js`, used by P5.3
+outcomes and P6 workshop), never from client-supplied item data. Bodies over 4 KB are refused (413). Cross-origin
+callers must be listed in `STARFALL_CORS_ORIGINS` and use the bearer token.
 
 ## Testing tools
 

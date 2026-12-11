@@ -2,3 +2,6 @@ node_modules/
 dist/
 smoke-out/
 data/
+*.db
+*.db-wal
+*.db-shm

@@ -1,7 +1,7 @@
 # Deploying Starfall (one Node host)
 
 One Node process serves the built client, the `/healthz` and `/feedback` endpoints and the game WebSocket (`/ws`). There
-is no database. Nothing here deploys anything by itself: pick a host, then follow the recipe.
+is no database unless you set `STARFALL_DB_URL` (accounts and stash, below); without it everyone plays as a guest. Nothing here deploys anything by itself: pick a host, then follow the recipe.
 
 ## Build and run
 
@@ -11,7 +11,7 @@ npm run build          # writes dist/
 PORT=8080 npm start    # node server/index.js --prod
 ```
 
-Needs Node 20 or newer. Check it is up: `curl http://localhost:8080/healthz`.
+Needs Node 20 or newer (22.13 or newer if you use a local SQLite file for accounts; Turso or no database works on 20). Check it is up: `curl http://localhost:8080/healthz`.
 
 ## Environment variables
 
@@ -29,12 +29,60 @@ Needs Node 20 or newer. Check it is up: `curl http://localhost:8080/healthz`.
 | `MSG_RATE` / `MSG_BURST` | 60 / 120 | Messages per second a socket may send (a client sends about 20) and the burst; extra messages are dropped, a socket that keeps flooding is closed |
 | `MAX_MESSAGE_BYTES` | 8192 | Largest message; bigger ones close the socket |
 | `TRUST_PROXY` | off | `1` reads the client address from `X-Forwarded-For` (set it only behind your own proxy, which must append the real address). Addresses are used for in-memory rate limits only and are never logged or stored |
+| `STARFALL_DB_URL` | unset | Unset = **no database**: guests only, accounts disabled. A path or `file:` URL = local SQLite (`node:sqlite`). `libsql://...` or `https://...` = Turso. |
+| `STARFALL_DB_TOKEN` | unset | Turso auth token. Secret. Never logged; the log shows only the scheme and host. |
+| `STARFALL_DB_DRIVER` | auto | Force `sqlite` or `libsql` (for example `libsql` with a `file:` URL). |
+| `STARFALL_COOKIE_SECURE` | auto | `1` / `0` to force the Secure flag on the session cookie. Auto = on when the request is https (`TRUST_PROXY=1` lets `X-Forwarded-Proto` count). |
+| `STARFALL_CORS_ORIGINS` | none | Comma-separated origins allowed to call `/api/` from another site (bearer token only, no cookies). Same-origin needs nothing. |
+| `STARFALL_MAX_BODY` | 4096 | Largest JSON request body of the account API, in bytes. |
 | `FEEDBACK_DIR` | `./data` | Where `feedback.jsonl` is written (see `docs/FEEDBACK.md`) |
 | `DISABLE_FEEDBACK` | off | `1` switches `POST /feedback` off |
 
 Other limits (per-address connections, connection rate, rotation sizes, shutdown wait) are in `server/limits-data.js`.
 The server runs one shared match at a time, so "max concurrent matches" is 1; more capacity means more processes behind
 a proxy, each with its own URL.
+
+## Accounts and the database (P5.1)
+
+Accounts (username and password, no email), sessions and the stash live in a SQL database behind a thin storage layer
+(`server/storage/`). Production uses **Turso** (hosted libSQL, `@libsql/client`); development and tests use a local
+SQLite file (`node:sqlite`). Both run the same migrations (`server/storage/migrations/NNN-name.sql`, applied in order
+and recorded in `schema_version`) and the same queries. The server creates the schema itself on start. Solo play never
+uses the database.
+
+### Turso setup (owner steps)
+
+1. Create an account at turso.tech, install the CLI (`curl -sSfL https://get.tur.so/install.sh | bash`), `turso auth login`.
+2. `turso db create starfall`.
+3. `turso db show starfall --url` gives the URL (`libsql://starfall-<org>.turso.io`).
+4. `turso db tokens create starfall` gives the token (shown once; add `--read-only` for backup jobs only).
+5. On the host set `STARFALL_DB_URL` to the URL and `STARFALL_DB_TOKEN` to the token, in the host's secret store (never
+   the repo). Set `TRUST_PROXY=1` if a proxy sits in front, so rate limits see the real client address.
+6. Start the server. The `accounts` log line shows `"enabled":true` and the driver. If the database is unreachable the
+   server logs why and keeps running guest-only. To rotate the token, create a new one and restart.
+
+### Local development
+
+```bash
+STARFALL_DB_URL=./data/starfall.db npm run dev     # creates the file and schema on first start
+```
+
+`data/` and `*.db` are git-ignored. Tests use in-memory and temp-file databases and need no network.
+
+### Backup and export
+
+- Turso: `turso db shell starfall .dump > starfall-backup.sql` exports schema and data as SQL; restore with
+  `turso db create starfall-restore --from-dump starfall-backup.sql` (check Turso's current docs for the exact flags;
+  paid plans also have point-in-time recovery).
+- Local file: copy `starfall.db` with the server stopped, or `sqlite3 data/starfall.db ".backup backup.db"`.
+- Backups hold password hashes (scrypt) and hashed session tokens: treat them as sensitive.
+
+### Notes
+
+- Sessions last 30 days, at most 10 per account; expired rows are pruned hourly and on login.
+- Login and register rate limits are in memory per process, so several instances each keep their own counts.
+- Do not point two processes at one local SQLite file; use Turso for anything beyond a single host.
+- scrypt costs are in `server/account-data.js` and stored in each hash, so they can be raised later.
 
 ## Health, logs, shutdown
 
