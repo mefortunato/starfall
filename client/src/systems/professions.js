@@ -3,6 +3,7 @@
 // The profession comes from the roster (`prof`); the actions arrive through the action bar (actions-data records).
 
 import './professions.css';
+import { placePanel } from '../hud-layout.js';
 import { PROFESSIONS, DEFAULT_PROFESSION } from '../../../shared/game/professions-data.js';
 import { ROLE_LABEL, ROLE_COLOR, cardBlurb, statSummary } from '../profession-picker.js';
 import { pairingModel, renderPairing } from '../pairing-view.js';
@@ -15,7 +16,7 @@ export default function professions(game) {
   const name = document.createElement('b');
   const role = document.createElement('i');
   badge.append(name, role);
-  vitals?.before(badge);
+  placePanel(badge, 'profession-badge');
   // Click (or tap) the badge: the profession's passives and, from welcome.sys.professions.syn, the race x profession
   // pairing in numbers (DESIGN §17.8).
   const panel = document.createElement('div');
@@ -26,7 +27,7 @@ export default function professions(game) {
   const pair = document.createElement('div');
   pair.className = 'prof-pair';
   panel.append(passives, pair);
-  badge.after(panel);
+  placePanel(panel, 'profession-panel');
   badge.addEventListener('click', () => { panel.hidden = !panel.hidden; });
   let shown = null, toasted = false, syn = null;
   const showPair = (p) => {

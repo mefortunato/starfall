@@ -7,6 +7,7 @@
 // (client/src/keybinds.js: gear, interact, cycleLoot) so this system needs no hook in game.js.
 
 import './inventory.css';
+import { placePanel } from '../hud-layout.js';
 import * as THREE from 'three';
 import {
   SLOTS, PACK_SIZE, MODULE_SLOTS, getBase, itemEffects, loadoutRating,
@@ -84,7 +85,8 @@ export default function inventory(game) {
   const respawnBtn = h('button', 'inv-respawn-btn ghost', 'Gear & pack (I)');
   respawnBtn.onclick = () => toggle(true);
 
-  hudRoot.append(prompt, widget, cmdPanel, backdrop, tip);
+  hudRoot.append(prompt, widget, backdrop, tip);
+  placePanel(cmdPanel, 'modules');
   document.getElementById('respawn')?.append(respawnBtn);
 
   backdrop.addEventListener('mousedown', (e) => { if (e.target === backdrop) toggle(false); });

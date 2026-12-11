@@ -77,6 +77,7 @@ client/
   src/targeting.js, actionbar.js, combat-text.js, pperks-panel.js, combat-ui.css  Target frame (aim + fight chip), marks (fight ring + Engaged chip, aim brackets), plates, action bar and book, floating text and log, perks panel
   src/commander.js      Commander: top-down camera, placement ghost, orders, powers
   src/hud.js            HUD, minimap, shop/respawn sheet, command bar, scoreboard, end screen
+  src/hud-layout.js     HUD regions: where every panel stands (data: hud-layout-data.js, logic: hud-layout-logic.js, css: hud-layout.css)
   src/structures.js     Building models per faction (uses cities/kit.js Builder)
   src/effects.js, sfx.js, viewmodel.js  Tracers/explosions, synthesized audio, first-person guns
   src/systems/          Client halves of match systems; index.js lists them
@@ -281,11 +282,35 @@ The stash is read-only over HTTP: items and catalysts are written only by server
 outcomes and P6 workshop), never from client-supplied item data. Bodies over 4 KB are refused (413). Cross-origin
 callers must be listed in `STARFALL_CORS_ORIGINS` and use the bearer token.
 
+## HUD layout (Track U, DESIGN §17.15)
+
+The HUD is laid out in named regions, not per-panel pixel offsets. `#hud-layout` (built by `client/src/hud-layout.js`) is a grid of
+five containers, each with `pointer-events: none` (panels set their own):
+
+```
+top     top     top        top: clock and score, threat badge, perk bar
+left    centre  right      left: target frame, then (bottom-aligned) Control Fields list, log, chat
+bottom  bottom  right      centre: toasts and banners at the top, prompts at the bottom; right: kill feed, team window, minimap
+                           bottom (never shared): action bar or command bar, vitals row, key hints
+```
+
+Panels stack by flow inside their region, so two cannot overlap. A column that runs out of room folds its lowest-priority panel
+to its title bar, then hides it if it is optional (`planColumn` in `hud-layout-logic.js`, unit-tested; `hud-layout.js` measures and applies
+`data-hl="title"` / `data-hl="hide"`; the folded look of each panel is a rule in `hud-layout.css`).
+
+**Rule for new panels:** a panel is one element with a stable id. Add it to `PANELS` in `client/src/hud-layout-data.js` (region, order,
+priority, how it gives way) and call `placePanel(el, id)` where it is created (or give it a `sel` when it is in `index.html`). Never give
+a panel its own `position`, `top`, `left`, `right`, `bottom` or `transform`; the region reset overrides them. Pop-up panels
+that open on demand take the centre column (prompts end). `panelRects()` returns every panel's box by id (the movable windows, U.2,
+snap against it). `node tools/hud-overlap.mjs --port 6021` opens every optional window at six viewport sizes in both views and fails on any
+intersecting pair or panel clipped by the viewport; run it after touching any HUD panel.
+
 ## Testing tools
 
 - `npm test`: unit tests in `tests/`. Construct a `Match`, tick it, assert on state. Pass `systems: [...]` to test a
   system alone or with a probe system.
 - `npm run sim`: full AI-only match with a per-minute report of flux, structures, kills and orders. The quickest way
   to see whether a mechanic works for bots and how it changes match length.
+- `node tools/hud-overlap.mjs --port 6021`: HUD overlap audit (see HUD layout above); screenshots in `smoke-out/hud/`.
 - `npm run smoke`: real client in headless Chromium (solo soldier, solo commander, end screen, online). Screenshots
   land in `smoke-out/`; look at them.

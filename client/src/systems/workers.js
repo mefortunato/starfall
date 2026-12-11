@@ -10,6 +10,7 @@
 
 import * as THREE from 'three';
 import './workers.css';
+import { placePanel } from '../hud-layout.js';
 import { WORKERS, WORKER_SYSTEM as S, WORKER_TEXT as T, WS, DEFAULT_KIND } from '../../../shared/game/workers-data.js';
 import { TEAMS, STRUCTURES } from '../../../shared/game/data.js';
 import { sfx } from '../sfx.js';
@@ -338,7 +339,7 @@ export default function workers(game) {
   hireBtn.onclick = () => hire();
   const panel = h('div', 'wk-panel');
   panel.hidden = true;
-  hudRoot.append(panel);
+  placePanel(panel, 'workers');
   let panelKey = '';
 
   const origBar = hud?.commandBar;

@@ -1,0 +1,70 @@
+// HUD layout data (Track U, DESIGN §17.15): which region every panel stands in, in what order, and how it gives way
+// when the region runs out of room. This is the one place a new panel declares itself: never its own coordinates.
+//
+// Regions (client/src/hud-layout.css lays them out on a grid; panels inside stack by flow, so two cannot overlap):
+//   top     banner strip across the top: clock and score, threat badge, perk bar
+//   left    column under the strip, above the bottom row: target frame, then (bottom-aligned) log, chat
+//   centre  column between the side columns: toasts and banners at the top, prompts and pop-up panels at the bottom
+//   right   column under the strip, beside the bottom row: kill feed, team window, minimap at the corner
+//   bottom  never shared: action bar (or the commander's build bar), vitals row, key hints
+//
+// Panel fields:
+//   region, order   where it stands and its place in the stack (CSS `order`; 50 is the spacer: below it, panels stick
+//                   to the bottom of a column). Break entries (BREAKS) end a row in the wrapping regions.
+//   modes           per game mode overrides ({ commander: { region, order } })
+//   priority        who keeps room: when the column is too short, the lowest priority gives way first
+//   steps           how it gives way, in order: 'title' (only its title bar stays), 'hide' (gone). [] = never gives way
+//   titleH          height of its title bar in px (a first guess; measured once it has been folded)
+//   sel             a selector for panels that already exist in index.html (moved at start); other panels call placePanel(el, id)
+// Where the folded look of a panel is written: hud-layout.css, rules `[data-hl="title"]` / `[data-hl="hide"]`.
+
+export const HL = {
+  gap: 6,          // px between stacked panels in a column
+  regionOrderSpacer: 50, // `order` of the flexible spacer inside left and right
+  resizeDebounceMs: 0,
+};
+
+export const REGIONS = ['top', 'left', 'centre', 'right', 'bottom'];
+/** The regions whose panels give way to each other by height (columns; the centre column folds toasts and banners first). */
+export const COLUMN_REGIONS = ['left', 'centre', 'right'];
+
+export const PANELS = {
+  // ---- top strip
+  topbar: { sel: '#topbar', region: 'top', order: 10, priority: 100, steps: [] },
+  'threat-badge': { region: 'top', order: 30, priority: 60, steps: [] },
+  'perk-xp': { region: 'top', order: 31, priority: 60, steps: [] },
+
+  // ---- left column
+  'target-frame': { region: 'left', order: 10, priority: 100, steps: [] },
+  'fields-list': { region: 'left', order: 20, priority: 20, steps: ['title', 'hide'], titleH: 22, modes: { commander: { region: 'right', order: 15 } } },
+  modules: { region: 'left', order: 25, priority: 60, steps: ['title'], titleH: 30 },
+  'combat-log': { region: 'left', order: 60, priority: 35, steps: ['title', 'hide'], titleH: 30 },
+  chat: { sel: '#chat', region: 'left', order: 70, priority: 50, steps: ['hide'] },
+
+  // ---- right column
+  killfeed: { sel: '#killfeed', region: 'right', order: 10, priority: 10, steps: ['hide'] },
+  workers: { region: 'right', order: 20, priority: 30, steps: ['title'], titleH: 26 },
+  'team-window': { region: 'right', order: 30, priority: 25, steps: ['title', 'hide'], titleH: 24 },
+  minimap: { sel: '#side', region: 'right', order: 90, priority: 100, steps: [] },
+
+  // ---- centre column (start: toasts and banners; end, from order 60: prompts)
+  toasts: { sel: '#toasts', region: 'centre', order: 10, priority: 30, steps: ['hide'] },
+  'field-banners': { region: 'centre', order: 20, priority: 40, steps: ['hide'] },
+  'field-capture': { region: 'centre', order: 60, priority: 100, steps: [] },
+  'services-prompt': { region: 'centre', order: 61, priority: 100, steps: [] },
+  'profession-panel': { region: 'centre', order: 63, priority: 90, steps: [] },
+
+  // ---- bottom row (never shared)
+  'action-bar': { region: 'bottom', order: 10, priority: 100, steps: [] },
+  'command-bar': { sel: '#cmdbar', region: 'bottom', order: 11, priority: 100, steps: [] },
+  'profession-badge': { region: 'bottom', order: 21, priority: 100, steps: [] },
+  vitals: { sel: '#vitals', region: 'bottom', order: 22, priority: 100, steps: [] },
+  'services-heal': { region: 'bottom', order: 23, priority: 100, steps: [] },
+  help: { sel: '#help', region: 'bottom', order: 31, priority: 0, steps: [] },
+};
+
+/** Row breaks inside the wrapping regions (an empty full-width item at that `order`). */
+export const BREAKS = {
+  top: [20],
+  bottom: [20, 30],
+};
