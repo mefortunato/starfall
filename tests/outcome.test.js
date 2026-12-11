@@ -231,6 +231,7 @@ test('lobby: leaving a running match early loses the brought gear when the match
   await enter(lobby, other, [h.uid], 1);
   lobby.leave(owner); // acc1 walks out mid-match
   assert.equal((await listItems(db, 'acc1')).length, 1, 'nothing is written until the match is over');
+  other.client.player.damage = 100; // contributes more than the zero-score bots, so it drafts first (bots draft in contribution order too)
   e.match.finish(1);
   await play(lobby, e);
   assert.deepEqual(await listItems(db, 'acc1'), [], 'the leaver forfeited it');

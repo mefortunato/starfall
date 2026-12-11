@@ -10,8 +10,8 @@
 //    pool (carried by the owner on the losing team, or dropped / taken: it becomes loot), forfeit (the owner left early: lost,
 //    to the pool when their team lost), spent (a used-up utility). Found items that are not banked go to the pool. Found
 //    items banked go to whoever banked them.
-//  * The draft. The winning team drafts the pool, one item each, in contribution order (persons first, bots and the AI commander
-//    after them, so a bot never takes a person's pick). A turn lasts DRAFT.pickSeconds; a winner who does not pick in time, or
+//  * The draft. The winning team drafts the pool, one item each, in contribution order (people, bots and the AI commander together, by score; DRAFT.botsLast puts bots after
+//    every person). A turn lasts DRAFT.pickSeconds; a winner who does not pick in time, or
 //    who left, gets the best item (value: gear rating, tier, lowest pool id). Everything is seeded: same match, same order.
 //  * Persistence is not here: `match.draft.result()` is a plain object the server turns into stash writes.
 //

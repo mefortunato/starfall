@@ -9,8 +9,7 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 > `npm run smoke` green at `b5fe355`, pushed on `claude/roadmap-orchestrator`). Merged this session: M.3a-f (motion fixes, gait presets, action
 > animations, Lumen/Graven proportions and coat), P4.1-P4.3 (Vault server, client, AI), P5.1 (accounts/storage), P5.2 (lobby, many matches),
 > P5.3 (brought gear, draft, result persistence; P6.1 hooks into `server/outcome.js` `settle`), P5.4 (account and lobby client), plus HUD fixes
-> (own HP bar max, combat log above the chat, Control Fields list on short windows). **Owner decisions pending:** (1) running look: **decided 2026-12-11, Sprinter** (`DEFAULT_GAIT`; Runner stays as an option in Controls and the race picker for now, remove later if unused); (2) whether bots may take draft picks (P5.3 lets bots draft after every human
-> and never stores their picks, which deviates from DESIGN §9); (3) the Turso database must be created by the owner before accounts work in
+> (own HP bar max, combat log above the chat, Control Fields list on short windows). **Owner decisions pending:** (1) running look: **decided 2026-12-11, Sprinter** (`DEFAULT_GAIT`; Runner stays as an option in Controls and the race picker for now, remove later if unused); (2) bots drafting: **decided 2026-12-11, bots may take picks in contribution order with the people** (`DRAFT.botsLast: false`; their picks are never stored); (3) the Turso database must be created by the owner before accounts work in
 > production (`docs/DEPLOY.md`; secrets only via env vars). **Next:** Track U (HUD layout regions and movable windows, planned, DESIGN §17.15:
 > do it before more panels are added), Phase 6 workshop (P6.1-P6.3), R0.1 first public release gate list, diagnosis of the `vision-fog` and
 > `gathering` smoke flakes, the `CommanderAI.place()` one-shot-iterator bug (see the Phase 4 note below), loadout presets (last 3), the

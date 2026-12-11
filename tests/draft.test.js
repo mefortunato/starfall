@@ -125,7 +125,7 @@ test('a leaver forfeits brought gear; to the pool when their team lost', () => {
   assert.equal(win.m.draft.stats.poolBrought, 0);
 });
 
-test('turns follow contribution order: people first, ties by a seeded hash, commander in the middle; bots last', () => {
+test('turns follow contribution order: people and bots together, ties by a seeded hash, commander in the middle', () => {
   const run1 = () => {
     const { m, A, B, mk } = setup({ soldiers: 3 });
     const C = mk(0, 'commander', 'Cy');
@@ -138,8 +138,8 @@ test('turns follow contribution order: people first, ties by a seeded hash, comm
   const humans = a.order.filter((o) => !o.bot);
   assert.equal(humans.length, 3);
   assert.equal(humans[0].name, 'Ann', 'most points first (3 kills and damage)');
-  const firstBot = a.order.findIndex((o) => o.bot);
-  assert.ok(firstBot < 0 || a.order.slice(firstBot).every((o) => o.bot), 'every bot after every person');
+  const all = a.order.map((o) => o.score);
+  assert.deepEqual([...all].sort((x, y) => y - x), all, 'people and bots share one descending order (owner decision: a bot that out-contributes a person drafts first)');
   const scores = humans.map((o) => o.score);
   assert.deepEqual([...scores].sort((x, y) => y - x), scores, 'descending');
   const cy = humans.find((o) => o.role === 'commander');
@@ -148,7 +148,7 @@ test('turns follow contribution order: people first, ties by a seeded hash, comm
 
 test('picks: only on your turn, from the pool; a timeout auto-picks the best item; the clock runs after the match ended', () => {
   const { m, A, B, E } = setup({ bring: { E: [it(4, 'armor.weave', 3), it(5, 'implant.reflex', 2), it(6, 'implant.reflex', 1)] } });
-  A.p.damage = 5000;
+  A.p.damage = 5000; B.p.damage = 100; // people ahead of the zero-score bots, so the turns come in a known order
   m.finish(0);
   const start = msgs(A, 'start')[0];
   assert.equal(start.order[0].id, A.p.id);
@@ -181,7 +181,7 @@ test('picks: only on your turn, from the pool; a timeout auto-picks the best ite
 
 test('a winner who left during the draft is auto-picked at once; finishNow completes everything', () => {
   const { m, A, B } = setup({ bring: { E: [it(4, 'armor.weave', 3), it(5, 'armor.weave', 2)] } });
-  A.p.damage = 5000;
+  A.p.damage = 5000; B.p.damage = 100;
   m.finish(0);
   over(m, DRAFT.startDelay + 0.5);
   m.removeClient(B.c);

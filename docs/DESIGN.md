@@ -641,9 +641,10 @@ ids; the server checks them against the stash and the budget (soldier gear and m
 in-memory lock so one item is in one running match, and the stash is only changed when the match is over. At the end each brought item is
 kept (carried by its owner on the winning team), banked (kept always), lost (to the pool when carried on the losing team; dropped
 or taken items are loot), forfeit (the owner left) or spent (a used-up utility). Winners draft one item each in contribution order
-(§9), 20 s per turn, the best item on a timeout or for a leaver. Deviation from §9 "bots take no draft picks": bots and the AI
-commander draft too, after every person, so an AI-only `npm run sim` runs the whole flow and a bot never takes a person's pick;
-their picks are never stored. Results are written once per match and account in one transaction; guests and solo keep nothing;
+(§9), 20 s per turn, the best item on a timeout or for a leaver. Bots and the AI
+commander draft too, in contribution order together with the people (owner decision 2026-12-11: a player who is out-contributed
+by a bot loses that pick, so outplaying the bots matters, and an AI-only `npm run sim` runs the whole flow); their picks are
+never stored. `DRAFT.botsLast` in `shared/game/draft-data.js` switches back to bots-after-people. Results are written once per match and account in one transaction; guests and solo keep nothing;
 leaving early forfeits brought gear at the end of the match (or when it closes unfinished), a server restart loses nothing.
 
 ## 14. Balance targets and risks

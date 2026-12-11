@@ -9,9 +9,10 @@ export const DRAFT = {
   // pick in time, or who left, gets the best item of the pool (autoPick).
   startDelay: 6,
   pickSeconds: 20,
-  // Bots and the AI commander draft too (so an AI-only match runs the whole flow), but only after every person has had a turn,
-  // so a bot never takes a person's pick; they take this long per pick. Their picks belong to nobody and are never stored.
-  botsLast: true,
+  // Bots and the AI commander draft too, in contribution order together with the people (owner decision 2026-12-11: a player
+  // who is out-contributed by a bot loses that pick, so outplaying the bots matters). true would put every bot after every
+  // person instead. Bots take botPickSeconds per pick; their picks belong to nobody and are never stored.
+  botsLast: false,
   botPickSeconds: 0.8,
   // Most items in the pool; a larger pool keeps its best items (the rest are destroyed).
   poolMax: 48,
