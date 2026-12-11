@@ -1,0 +1,42 @@
+/* The end-of-match draft (client/src/systems/draft.js): a sheet over the end screen with the pool, the order and the result. */
+.dft {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 40;
+  width: min(760px, calc(100vw - 12px)); max-height: 92vh; overflow-y: auto; box-sizing: border-box;
+  padding: 14px 16px 16px; border: 1px solid var(--sf-line-soft, #56603a); border-radius: 14px;
+  background: var(--sf-panel, #1d2214f2); box-shadow: var(--sf-shadow, 0 8px 30px #000a); color: var(--sf-text, #e8efd8); font: 14px/1.35 system-ui, sans-serif;
+}
+.dft[hidden] { display: none; }
+.dft h2 { margin: 0; font-family: var(--sf-font-title, inherit); font-size: 22px; letter-spacing: 0.08em; color: var(--sf-gold, #ffe08a); }
+.dft h3 { margin: 14px 0 6px; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; font-weight: normal; color: var(--sf-grass-hi, #b6e08a); }
+.dft-turn { margin: 6px 0; font-size: 15px; min-height: 1.4em; }
+.dft-turn.mine { color: var(--sf-grass-hi, #b6e08a); font-weight: bold; }
+.dft-clock { display: inline-block; min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
+.dft-pool { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; max-height: 38vh; overflow-y: auto; padding: 2px; }
+.dft button, #hud .dft button { font: inherit; cursor: pointer; color: inherit; background: var(--sf-soil, #2a2a1a); border: 1px solid var(--sf-line, #56603a); border-radius: 6px; padding: 6px 10px; }
+#hud .dft button:hover:not(:disabled) { border-color: var(--sf-grass, #8fc257); }
+#hud .dft button:disabled { opacity: 0.55; cursor: default; }
+#hud .dft .dft-item { --tier: #c9d3dc; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; border-left: 3px solid var(--tier); min-width: 0; }
+#hud .dft .dft-item b { color: var(--tier); overflow-wrap: anywhere; }
+#hud .dft .dft-item span, #hud .dft .dft-item small { font-size: 11px; opacity: 0.8; overflow-wrap: anywhere; }
+#hud .dft .dft-item.mine:not(:disabled) { border-color: var(--sf-grass, #8fc257); }
+.dft-order { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 3px 10px; font-size: 13px; }
+.dft-order li { display: flex; gap: 6px; align-items: baseline; padding: 2px 4px; border-radius: 4px; min-width: 0; }
+.dft-order li.now { background: #ffe08a22; outline: 1px solid #ffe08a88; }
+.dft-order li.me b { color: var(--sf-grass-hi, #b6e08a); }
+.dft-order li span { margin-left: auto; opacity: 0.75; font-size: 12px; text-align: right; overflow-wrap: anywhere; }
+.dft-order li b { font-weight: normal; overflow-wrap: anywhere; }
+.dft-result { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--sf-line-soft, #56603a); }
+.dft-result ul { margin: 4px 0; padding-left: 18px; font-size: 13px; }
+.dft-result li { overflow-wrap: anywhere; }
+.dft-result .lost { color: var(--sf-clay, #e8896a); }
+.dft-result .kept { color: var(--sf-grass-hi, #b6e08a); }
+.dft-note { margin: 6px 0; font-size: 12px; opacity: 0.8; }
+.dft-actions { display: flex; gap: 8px; margin-top: 12px; }
+.dft-tab { position: fixed; right: 8px; bottom: 8px; z-index: 40; }
+.dft-tab[hidden] { display: none; }
+@media (max-width: 480px) {
+  .dft { padding: 10px 10px 12px; }
+  .dft h2 { font-size: 18px; }
+  .dft-pool { grid-template-columns: 1fr 1fr; max-height: 34vh; }
+  .dft-order { grid-template-columns: 1fr; }
+}

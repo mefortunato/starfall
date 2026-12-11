@@ -40,6 +40,36 @@ export async function readStash(db, owner) {
 }
 
 /**
+ * The write halves of addItems / removeItems for code that already holds a transaction (the outcome writer, P5.3): a
+ * transaction on the local SQLite driver holds the queue, so opening a second one from inside would never return.
+ * addItemsIn inserts as many items as fit under the cap when `partial` (returns { stored, dropped }), else throws StashError('stash_full').
+ */
+export async function addItemsIn(tx, owner, items, { now = Date.now, partial = false } = {}) {
+  for (const item of items) {
+    const e = itemError(item);
+    if (e) throw new StashError('bad_item', `invalid item: ${e}`);
+  }
+  const { n } = await tx.get('SELECT COUNT(*) AS n FROM stash_items WHERE owner = ?', [owner]);
+  if (!partial && n + items.length > STASH_CAP) throw new StashError('stash_full', `The stash holds at most ${STASH_CAP} items`);
+  const room = Math.max(0, STASH_CAP - n);
+  const stored = [];
+  for (const item of items.slice(0, partial ? room : items.length)) {
+    const uid = newUid();
+    const doc = clean(item);
+    await tx.run('INSERT INTO stash_items (uid, owner, item, created_at) VALUES (?, ?, ?, ?)', [uid, owner, JSON.stringify(doc), now()]);
+    stored.push({ uid, ...doc });
+  }
+  return { stored, dropped: items.length - stored.length };
+}
+
+/** Delete the owner's items with these uids inside a transaction; uids the owner does not hold are skipped. Returns how many were deleted. */
+export async function removeItemsIn(tx, owner, uids) {
+  let n = 0;
+  for (const uid of uids) n += (await tx.run('DELETE FROM stash_items WHERE uid = ? AND owner = ?', [uid, owner])).changes;
+  return n;
+}
+
+/**
  * Add items to a stash, all or nothing. Each is validated against the catalog; a uid is assigned here.
  * Throws StashError('stash_full' | 'bad_item'). Returns the stored items with their uids.
  */
@@ -49,18 +79,7 @@ export async function addItems(db, owner, items, now = Date.now) {
     const e = itemError(item);
     if (e) throw new StashError('bad_item', `invalid item: ${e}`);
   }
-  return db.transaction(async (tx) => {
-    const { n } = await tx.get('SELECT COUNT(*) AS n FROM stash_items WHERE owner = ?', [owner]);
-    if (n + items.length > STASH_CAP) throw new StashError('stash_full', `The stash holds at most ${STASH_CAP} items`);
-    const stored = [];
-    for (const item of items) {
-      const uid = newUid();
-      const doc = clean(item);
-      await tx.run('INSERT INTO stash_items (uid, owner, item, created_at) VALUES (?, ?, ?, ?)', [uid, owner, JSON.stringify(doc), now()]);
-      stored.push({ uid, ...doc });
-    }
-    return stored;
-  });
+  return db.transaction(async (tx) => (await addItemsIn(tx, owner, items, { now })).stored);
 }
 
 /** Remove items by uid, only if the owner holds all of them; otherwise nothing changes. Returns the removed count. */

@@ -29,7 +29,7 @@ const opt = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 
 const flag = (name) => args.includes(`--${name}`);
 const seed = opt('seed', 7), minutes = opt('minutes', 35), soldiers = opt('soldiers', 5), skill = opt('skill', 0.5);
 const quiet = flag('quiet'), profile = flag('profile');
-const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox'), workers: !flag('no-workers') };
+const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox'), workers: !flag('no-workers'), draft: true }; // draft: the end-of-match draft runs after the result (P5.3)
 if (args.includes('--economy')) settings.economy = args[args.indexOf('--economy') + 1] === 'classic' ? 'classic' : 'gathered'; // N.6d: --economy classic = the old passive income, no seams
 if (args.includes('--construction')) settings.construction = args[args.indexOf('--construction') + 1] === 'auto' ? 'auto' : 'sites'; // N.6c: --construction auto = structures build themselves
 if (args.includes('--fields')) settings.fields = opt('fields', 1) === 0 ? false : opt('fields', 1) === 3 || opt('fields', 1) === 5 ? opt('fields', 1) : true; // P3.1: --fields 0 = no Control Fields, 3 or 5 = that many
@@ -270,6 +270,9 @@ for (let i = 0; i < minutes * 60 * 20 && !m.over; i++) {
     console.log(alienLines());
   }
 }
+// P5.3: after the result the winners draft the pool (bots and the AI commander pick by value); the match clock stops, so tick it until the draft is done.
+let draftTicks = 0;
+while (m.over && m.draft?.on && !m.draft.done && draftTicks++ < 20 * 60 * 30) m.tick(0.05);
 const wall = Math.round(performance.now() - t0);
 console.log(m.over ? `RESULT winner=team${m.over.winner} time=${Math.round(m.over.time)}s` : `RESULT no winner after ${minutes} min`);
 console.log(gearLine());
@@ -287,6 +290,17 @@ console.log(lureLine());
 console.log(servicesLine());
 console.log(lockerLine());
 console.log(vaultLine());
+const draftLine = () => {
+  const d = m.draft;
+  if (!d?.on) return '  draft: off';
+  const s = d.stats, r = d.result();
+  const rated = (r?.picks ?? []).length;
+  const fates = {};
+  for (const b of r?.brought ?? []) fates[b.fate] = (fates[b.fate] || 0) + 1;
+  return `  draft (P5.3): ${d.done ? 'done' : `STUCK in ${d.phase}`} in ${s.seconds} s | pool ${s.pool} (found ${s.poolFound}, brought ${s.poolBrought}) | drafters ${s.drafters} (${s.humans} people, ${s.bots} bots) `
+    + `| picks ${s.picks} (${s.auto} automatic, ${s.botPicks} by bots, ${rated} to keep) | brought items ${s.brought} (fates ${fmt(fates)}) | winner order ${m.draft.state().order.slice(0, 3).map((o) => `${o.name}:${o.score}`).join(' ') || '-'}`;
+};
+console.log(draftLine());
 const recallLine = () => {
   const s = m.recall?.stats;
   if (!s) return '  recall: none';
@@ -443,6 +457,8 @@ if (!quiet) {
   }
 }
 if (flag('expect-end') && !m.over) process.exit(1);
+if (flag('expect-end') && m.draft?.on && !m.draft.done) { console.error('the end-of-match draft never finished (P5.3)'); process.exit(1); }
+if (flag('expect-end') && m.draft?.on && m.draft.stats.picks === 0 && m.draft.stats.pool > 0) { console.error('nobody drafted from a non-empty pool (P5.3 not exercised)'); process.exit(1); }
 if (flag('expect-end') && !(m.combat.stats.engages > 0 && m.combat.stats.chains > 0)) { console.error('no bot engaged or chained (C.2 engage not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.recall && m.recall.stats.bot.completed === 0) { console.error('no bot ever recalled (N.9 Recall Beacon not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.gathering?.on && m.gathering.stats.bot.delivered === 0) { console.error('no bot ever delivered ore (N.6a gathering not exercised)'); process.exit(1); }

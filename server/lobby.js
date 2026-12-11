@@ -89,7 +89,8 @@ export function defaultMatchSettings(cfg) {
  * cfg fields used: seed, soldiers, skill, economy, construction, budget, pressure, maxMatches, restartDelay, guestCreate,
  * perAddressMatches, emptyCloseSeconds, endedCloseSeconds, createBurst, createPerMin, tickBudgetMs, maxOwedTicks.
  */
-export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error() {}, event() {} }, now = () => performance.now() }) {
+export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error() {}, event() {} }, now = () => performance.now(), outcomes: outcomes0 = null }) {
+  let outcomes = outcomes0; // P5.3 (server/outcome.js): with it matches run the end-of-match draft and persist results; without it they never do
   const entries = new Map();
   const createRate = new RateTable(cfg.createBurst ?? LOBBY.createBurst, (cfg.createPerMin ?? LOBBY.createPerMin) / 60);
   const maxMatches = Math.max(1, cfg.maxMatches ?? LOBBY.maxMatches);
@@ -114,15 +115,19 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
 
   function makeMatch(entry) {
     log.matchStart?.({ seed: entry.seed, soldiers: entry.args.soldiers, skill: entry.args.skill });
-    const m = new Match({ seed: entry.seed, soldiers: entry.args.soldiers, skill: entry.args.skill, log: () => {}, settings: { ...entry.args.settings } });
+    const m = new Match({ seed: entry.seed, soldiers: entry.args.soldiers, skill: entry.args.skill, log: () => {}, settings: { ...entry.args.settings, draft: Boolean(outcomes) } });
     m.reported = false;
+    entry.matchId = randomBytes(8).toString('hex'); // one id per game: results are written once per match and account
+    entry.seats = new Map();                         // player id -> { account | null, bring: [stash uids] }
+    entry.settle = null;
+    entry.overAt = null;
     return m;
   }
 
   function addEntry({ id, name, settings, args, seed, owner, isMain }) {
     const entry = {
       id, name, settings, args, seed, owner, isMain, createdAt: wall(), conns: new Set(), emptySince: wall(), endedAt: null,
-      owed: 0, lastPass: 0, tickMs: 0, match: null, closed: false,
+      owed: 0, lastPass: 0, tickMs: 0, match: null, closed: false, matchId: null, seats: null, settle: null, overAt: null,
     };
     entry.match = makeMatch(entry);
     entries.set(id, entry);
@@ -170,6 +175,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
   function close(e, why) {
     if (e.closed) return;
     e.closed = true;
+    if (why !== 'closed') settleOnClose(e); // a server shutdown ('closed') saves nothing: gear brought is never lost to a restart
     for (const conn of [...e.conns]) {
       detach(conn);
       conn.send({ t: 'lobby', k: 'left', id: e.id, why });
@@ -252,14 +258,19 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
    * the human limit per team is enforced and a team that is full sends the player to the other one. Everything else goes to
    * the connection's own match, and only to it. Returns false when the message was refused.
    */
-  function route(conn, msg) {
+  function route(conn, msg, bring = null) {
     if (msg.t === 'join') {
       if (!conn.entry && !quickJoin(conn).ok) return false;
       const e = conn.entry;
+      const ids = (bring ?? []).map((b) => b.suid);
       const place = seatFor(e, msg);
-      if (!place) { err(conn, 'full'); detach(conn); return false; }
+      if (!place) { outcomes?.release(ids, e.matchId); err(conn, 'full'); detach(conn); return false; }
       conn.join = { t: 'join', name: msg.name, race: msg.race, team: place.team, role: place.role, loadout: msg.loadout, profession: msg.profession, deploy: msg.deploy };
-      e.match.message(conn.client, { ...msg, team: place.team, role: place.role });
+      const { bring: _ignored, ...clean } = msg; // a client's own `bring` never reaches the match: only what prepareBring validated does
+      e.match.message(conn.client, { ...clean, team: place.team, role: place.role, ...(bring?.length ? { bring } : {}) });
+      const pid = conn.client?.player?.id;
+      if (pid !== undefined) e.seats.set(pid, { account: conn.account?.id ?? null, bring: ids });
+      else outcomes?.release(ids, e.matchId);
       return true;
     }
     if (!conn.entry) {
@@ -268,6 +279,24 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     }
     conn.entry.match.message(conn.client, msg);
     return true;
+  }
+
+  /**
+   * A `join` that asks to bring stash items (P5.3): reads the stash, checks the items against the match's budget and commits
+   * them. Async (a database read); app.js awaits it before route(). Returns { ok: true, items } or { ok: false } (the client got
+   * a lobby `err` with code `bring`). A join with nothing to bring answers { ok: true, items: [] } without touching the database.
+   */
+  async function prepareBring(conn, msg) {
+    if (msg.t !== 'join' || msg.bring === undefined || msg.bring === null || (Array.isArray(msg.bring) && !msg.bring.length)) return { ok: true, items: [] };
+    if (!conn.entry && !quickJoin(conn).ok) return { ok: false };
+    const e = conn.entry;
+    if (!outcomes) return err(conn, 'bring', { m: 'Gear can only be brought to matches on a server with accounts.' });
+    const budget = SETTING_OPTIONS.budget[e.settings.budget];
+    let r;
+    try { r = await outcomes.checkBring(conn.account?.id ?? null, msg.bring, { budget, matchId: e.matchId }); } catch (x) { log.error?.('bring', x); r = { ok: false, m: LOBBY_TEXT.bad }; }
+    if (!r.ok) return err(conn, 'bring', { m: r.m });
+    if (conn.entry !== e || e.closed) { outcomes.release(r.items.map((i) => i.suid), e.matchId); return { ok: false }; } // left while we waited
+    return { ok: true, items: r.items };
   }
 
   /** Team and role for a joining person: the asked team when it has a free human soldier seat, else the other, else null (full). */
@@ -293,7 +322,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     mainSeed = (mainSeed + 1) >>> 0;
     e.seed = mainSeed;
     e.endedAt = null;
-    e.match = makeMatch(e);
+    e.match = makeMatch(e); // a new matchId and seats: the next game's gear is a fresh request
     for (const c of e.conns) {
       c.client = e.match.addClient(c.send);
       try { if (c.join) e.match.message(c.client, c.join); } catch (x) { log.error?.('rejoin', x); } // one bad join must not take the process down
@@ -320,9 +349,10 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
         e.match.tick(DT);
         if (e.match.over && !e.match.reported) {
           e.match.reported = true;
-          e.endedAt = wall();
+          if (e.match.draft?.on) e.overAt = wall(); else e.endedAt = wall(); // with a draft the end screen starts when it is saved
           log.matchEnd?.({ seed: e.seed, winner: e.match.over.winner, seconds: e.match.over.time, humans: humans(e) });
         }
+        if (e.match.draft?.on && e.match.draft.done && !e.settle) settle(e);
       } catch (x) { log.error?.('tick', x); }
       const ms = now() - t1;
       e.tickMs = e.tickMs ? e.tickMs * 0.95 + ms * 0.05 : ms;
@@ -336,9 +366,38 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     sweep();
   }
 
+  /**
+   * Writes the match's result (once): the drafted match from its result, or an abandoned one (everybody left before the end).
+   * Resolves when the stash is written and the players told; the entry's end screen timer starts then.
+   */
+  function settle(e, result = null) {
+    if (e.settle) return e.settle;
+    const m = e.match;
+    const res = result ?? m.draft?.result();
+    if (!outcomes || !res) return null;
+    const seats = new Map(e.seats);
+    const notify = (pids, msg) => {
+      for (const c of e.conns) if (c.client?.player && pids.includes(c.client.player.id)) c.send(msg);
+    };
+    e.settle = outcomes.settle({ matchId: e.matchId, result: res, seats, notify })
+      .catch((x) => { log.error?.('settle', x); })
+      .then(() => { e.endedAt = wall(); });
+    return e.settle;
+  }
+
+  /** A match is closing: save what can be saved. A finished one is drafted out and written; one nobody finished is an abandoned loss. */
+  function settleOnClose(e) {
+    if (!outcomes || e.settle || !e.match.draft?.on) return;
+    const d = e.match.draft;
+    if (e.match.over) { d.finishNow(); settle(e); return; }
+    if (![...e.seats.values()].some((s) => s.account)) return; // nobody to save for
+    settle(e, d.abandon());
+  }
+
   /** Garbage collection: empty matches (after the rejoin grace) and finished ones (after the end screen) close; the default restarts. */
   function sweep(t = wall()) {
     for (const e of [...entries.values()]) {
+      if (e.match.over && e.overAt !== null && !e.settle && t - e.overAt >= (cfg.draftMaxSeconds ?? LOBBY.draftMaxSeconds) * 1000) { e.match.draft.finishNow(); settle(e); }
       if (e.isMain) {
         if (e.match.over && e.endedAt !== null && t - e.endedAt >= cfg.restartDelay * 1000) restartMain(e);
         continue;
@@ -349,7 +408,12 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
   }
 
   return {
-    handle, route, quickJoin, create, join, leave, drop, list, step, sweep, close, ensureMain, stats,
+    handle, route, prepareBring, quickJoin, create, join, leave, drop, list, step, sweep, close, ensureMain, stats,
+    setOutcomes(o) { outcomes = o; },
+    /** Give back the commitment of items prepareBring validated for a join that did not happen. */
+    unbring(conn, items) { if (items?.length) outcomes?.release(items.map((i) => i.suid), conn.entry?.matchId); },
+    /** Resolves when every result being written has been (before the database is closed). */
+    async idle() { await Promise.allSettled([...entries.values()].map((x) => x.settle).filter(Boolean)); await outcomes?.idle(); },
     get(id) { return entries.get(id) ?? null; },
     get size() { return entries.size; },
     get main() { return main; },

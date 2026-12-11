@@ -63,13 +63,16 @@ export const LOBBY_ERRORS = {
   closed: 'That match has closed.',
   busyself: 'Leave your current match first.',
   bad: 'That request makes no sense.',
+  bring: 'Your gear could not be brought.',
 };
 
 export const PREDEPLOY = {
   title: 'Pre-deploy',
   budgetLine: (label, value) => (value === Infinity ? `Gear budget: ${label} (no limit)` : `Gear budget: ${label} (rating ${value})`),
   stashTitle: 'Your stash',
-  stashNote: 'Read only for now. Choosing gear to bring comes with the draft.',
+  bringNote: 'Pick gear to bring: win and you keep it; lose and it is gone, unless you bank it in the Vault. Leaving early counts as a loss.',
+  bringFresh: 'This match starts everyone without gear: you cannot bring any. Everything you find can be drafted if your team wins.',
+  meter: (used, budget, n, max) => `Gear ${used.gear} of ${budget === Infinity ? 'no limit' : budget} | modules ${used.modules} of ${budget === Infinity ? 'no limit' : budget} | ${n} of ${max} items`,
   stashGuest: 'Guests have no stash. Sign in to keep what you win.',
   stashEmpty: 'Your stash is empty.',
   stashError: 'Could not load your stash.',

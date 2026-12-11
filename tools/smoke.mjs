@@ -2203,7 +2203,7 @@ try {
   const noOverflow = (page, what) => page.evaluate((w) => {
     const bad = [];
     if (document.documentElement.scrollWidth > window.innerWidth) bad.push('page');
-    for (const sel of ['#menu .panel', '#lobby .lob-sheet', '#predeploy .lob-sheet']) {
+    for (const sel of ['#menu .panel', '#lobby .lob-sheet', '#predeploy .lob-sheet', '#draft']) {
       const e = document.querySelector(sel);
       if (e && e.offsetParent !== null && e.scrollWidth > e.clientWidth + 1) bad.push(sel);
     }
@@ -2320,6 +2320,81 @@ try {
     await scenario(browser, 'account', (page) => accountCheck(page, 'desktop', `http://localhost:${dbPort}/`), undefined, rejected);
     await scenario(browser, 'account-phone', (page) => accountCheck(page, 'phone', `http://localhost:${dbPort}/`), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, rejected);
   } finally { dbServer.kill('SIGKILL'); }
+
+  // P5.3: brought gear and the draft. An in-process server with a temporary SQLite database, an account with a stash: pick gear
+  // on the pre-deploy screen, deploy, end the match from the server side (the winners or the losers), then look at the draft screen,
+  // pick, and check the result on screen and in the stash. Desktop (a win and a pick) and phone (a loss).
+  async function draftCheck(page, tag, url, app, { win }) {
+    const { listItems, addItems } = await import('../server/stash.js');
+    const { makeItem } = await import('../shared/game/items.js');
+    const user = `drf${tag}${Date.now() % 100000}`, pass = 'a long smoke pass 42';
+    const reg = await (await fetch(`${url}api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: user, password: pass }) })).json();
+    if (!reg.token) throw new Error(`register failed: ${JSON.stringify(reg)}`);
+    const acct = reg.account.id;
+    const mine = await addItems(app.db, acct, [makeItem('armor.weave', 2), makeItem('implant.reflex', 1), makeItem('armor.weave', 5)]);
+    await page.addInitScript(([key, session]) => { localStorage.setItem(key, JSON.stringify(session)); }, ['starfall.session', { token: reg.token, username: user, expiresAt: reg.expiresAt }]);
+    await page.goto(url);
+    await setPrefs(page, { role: 'soldier', team: 'auto' });
+    await page.goto(url);
+    await page.waitForSelector('#account[data-state=in]', { timeout: 10000 });
+    await page.click('#open-lobby');
+    await page.click('#lobby-create-go');
+    await page.waitForSelector('#predeploy:not([hidden]) #predeploy-bring .pd-item', { timeout: 10000 });
+    if ((await page.locator('#predeploy-bring .pd-item').count()) !== 3) throw new Error('the stash should list three items');
+    if (!(await page.locator('#predeploy-bring .pd-item[data-uid="' + mine[2].uid + '"]').isDisabled())) throw new Error('a Relic must not be selectable on a Skirmish budget');
+    await page.click(`#predeploy-bring .pd-item[data-uid="${mine[0].uid}"]`);
+    await page.click(`#predeploy-bring .pd-item[data-uid="${mine[1].uid}"]`);
+    const meter = await page.textContent('#predeploy-meter');
+    if (!/2 of 11 items/.test(meter) || !/Gear [1-8] of 8/.test(meter)) throw new Error(`budget meter wrong: "${meter}"`);
+    await noOverflow(page, `${tag} bring gear`);
+    await page.screenshot({ path: path.join(out, `draft-${tag}-bring.png`) });
+    await page.click('#predeploy-deploy');
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(1500);
+    const entry = app.lobby.entries().find((e) => !e.isMain);
+    const human = [...entry.match.players.values()].find((p) => !p.bot);
+    if (entry.match.draft.brought(human).length !== 2) throw new Error('the server did not hand over the brought gear');
+    // Something to draft: two finds on the ground. Then the match ends for the chosen side.
+    const spawn = entry.match.teams[0].stronghold;
+    for (const [base, tier] of [['implant.reflex', 3], ['armor.weave', 4]]) entry.match.inventory.spawnCrate({ x: spawn.x + 6, z: spawn.z + 6, items: [entry.match.inventory.newItem({ base, tier }, { found: true })] });
+    entry.match.finish(win ? human.team : 1 - human.team);
+    await page.waitForSelector('#draft:not([hidden]) #draft-pool .dft-item', { timeout: 15000 });
+    await noOverflow(page, `${tag} draft`);
+    await page.screenshot({ path: path.join(out, `draft-${tag}-pool.png`) });
+    if (win) {
+      await page.waitForFunction(() => /Your pick/.test(document.getElementById('draft-turn')?.textContent || ''), null, { timeout: 20000 });
+      await page.screenshot({ path: path.join(out, `draft-${tag}-turn.png`) });
+      await page.click('#draft-pool .dft-item:not([disabled])');
+    }
+    await page.waitForFunction(() => /Saved to your stash/.test(document.getElementById('draft-result')?.textContent || ''), null, { timeout: 60000 });
+    await noOverflow(page, `${tag} draft result`);
+    await page.screenshot({ path: path.join(out, `draft-${tag}-result.png`) });
+    const text = await page.textContent('#draft-result');
+    const stash = await listItems(app.db, acct);
+    if (win) {
+      if (!/You picked/.test(text) || stash.length !== 4) throw new Error(`a winner keeps the brought gear and the pick: "${text}" / ${stash.length} items`);
+    } else if (!/Lost/.test(text) || stash.length !== 1 || stash[0].uid !== mine[2].uid) throw new Error(`a loser loses the brought gear only: "${text}" / ${stash.length} items`);
+    await page.click('#draft-hide');
+    if (!(await page.locator('#draft').isHidden())) throw new Error('the draft sheet should hide');
+    await page.screenshot({ path: path.join(out, `draft-${tag}-hidden.png`) });
+  }
+  const draftDir = path.join(out, 'draft-db');
+  rmSync(draftDir, { recursive: true, force: true });
+  mkdirSync(draftDir, { recursive: true });
+  let draftApp = null;
+  try {
+    if (!only || /draft/.test(only)) {
+      const { createApp } = await import('../server/app.js');
+      const { loadConfig } = await import('../server/config.js');
+      const cfg = loadConfig({ STARFALL_DB_URL: path.join(draftDir, 'draft.db'), EMPTY_CLOSE_SECONDS: '3' }, { port: 0, soldiers: 2, feedbackDir, createBurst: 10, createPerMin: 60 });
+      draftApp = await createApp(cfg, { prod: false, quiet: true });
+      const draftPort = await draftApp.start();
+      const draftUrl = `http://localhost:${draftPort}/`;
+      await scenario(browser, 'draft', (page) => draftCheck(page, 'desktop', draftUrl, draftApp, { win: true }));
+      for (const e of draftApp.lobby.entries()) if (!e.isMain) draftApp.lobby.close(e, 'closed');
+      await scenario(browser, 'draft-phone', (page) => draftCheck(page, 'phone', draftUrl, draftApp, { win: false }), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    }
+  } finally { await draftApp?.stop().catch(() => {}); }
 
   await browser.close();
 } catch (e) {

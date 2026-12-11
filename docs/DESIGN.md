@@ -635,6 +635,17 @@ at 3), so load slows matches evenly. Measured headless on the dev box: one 5v5 m
 between matches (`tests/lobby.test.js` runs two matches interleaved and solo and compares them). The brought-gear check,
 `onEnd` persistence and the draft are still P5.3; the lobby screen is P5.4.
 
+**As built (P5.3, outcomes and the draft).** Brought gear, the end-of-match result and the draft are `shared/game/systems/draft.js`
+(numbers in `draft-data.js`) plus `server/outcome.js`; the Match still knows nothing about accounts. A `join` may carry stash item
+ids; the server checks them against the stash and the budget (soldier gear and modules each against the full budget) and an
+in-memory lock so one item is in one running match, and the stash is only changed when the match is over. At the end each brought item is
+kept (carried by its owner on the winning team), banked (kept always), lost (to the pool when carried on the losing team; dropped
+or taken items are loot), forfeit (the owner left) or spent (a used-up utility). Winners draft one item each in contribution order
+(§9), 20 s per turn, the best item on a timeout or for a leaver. Deviation from §9 "bots take no draft picks": bots and the AI
+commander draft too, after every person, so an AI-only `npm run sim` runs the whole flow and a bot never takes a person's pick;
+their picks are never stored. Results are written once per match and account in one transaction; guests and solo keep nothing;
+leaving early forfeits brought gear at the end of the match (or when it closes unfinished), a server restart loses nothing.
+
 ## 14. Balance targets and risks
 
 - **Power gap:** a full Unlimited loadout should be about +25% effective strength over a Fresh soldier, not more.
