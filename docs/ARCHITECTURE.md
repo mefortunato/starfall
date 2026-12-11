@@ -303,7 +303,9 @@ priority, how it gives way) and call `placePanel(el, id)` where it is created (o
 a panel its own `position`, `top`, `left`, `right`, `bottom` or `transform`; the region reset overrides them. Pop-up panels
 that open on demand take the centre column (prompts end). `panelRects()` returns every panel's box by id (the movable windows, U.2,
 snap against it). `node tools/hud-overlap.mjs --port 6021` opens every optional window at six viewport sizes in both views and fails on any
-intersecting pair or panel clipped by the viewport; run it after touching any HUD panel.
+intersecting pair or panel clipped by the viewport; run it after touching any HUD panel. The audit core (`tools/hud-audit-lib.mjs`: open every window, measure, find intersecting or clipped boxes; geometry
+tested in `tests/hud-audit-lib.test.js`) also backs the `hud-layout` and `hud-layout-phone` smoke scenarios, so `npm run smoke` fails when a new panel overlaps
+another or leaves the viewport. A new panel must pass the audit: if it opens on demand, add it to `forceOpen` in the lib so the guard opens it too.
 
 ## Testing tools
 
