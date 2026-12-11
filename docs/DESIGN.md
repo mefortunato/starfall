@@ -1666,7 +1666,7 @@ line. Trees and bushes are not in shared data, so "cover" means low ground plus 
 
 **Client.** Alt+E (or plain E next to a relay; at the stronghold E stays the services screen) opens a small destination sheet; a bar shows the channel; a ring and column mark both ends. Protocol in `docs/ARCHITECTURE.md` (`rdp`). Tests `tests/redeploy.test.js`; `npm run sim` prints a `redeploy (R.1)` line.
 
-### 17.15 HUD layout and movable windows (owner request 2026-12-11; planned, not built)
+### 17.15 HUD layout and movable windows (owner request 2026-12-11; built in U.1 and U.2, see the ROADMAP as-built notes)
 
 **Problem.** Each HUD element positions itself with its own fixed offsets, so any new or tall panel collides with something (seen: Control Fields list over the target frame and the chat, combat log over the hotbar and the Control Fields list). The bottom row (action bar and weapon box, from x 168 across at 1280 wide) leaves no free space under the chat.
 

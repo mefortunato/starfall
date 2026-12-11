@@ -8,6 +8,7 @@ import {
 } from '../../shared/game/data.js';
 import { sfx } from './sfx.js';
 import { initHudLayout, setHudMode } from './hud-layout.js';
+import { initHudWindows } from './hud-windows.js';
 import { DAMAGE_DIR, damageAngle, damageCenter } from './damage-dir.js';
 import { PROFESSIONS, DEFAULT_PROFESSION } from '../../shared/game/professions-data.js';
 import { WEAPON_COMBAT } from '../../shared/game/combat-data.js';
@@ -36,6 +37,7 @@ export class Hud {
     this.root = $('hud');
     this.root.hidden = false;
     initHudLayout(this.root);
+    initHudWindows(this.root);
     for (const id of ['killfeed', 'toasts', 'chat-log', 'cmd-build', 'cmd-powers', 'cmd-selected', 'scoreboard', 'endscreen', 'respawn-body']) $(id).replaceChildren();
     this.minimap = $('minimap');
     this.mctx = this.minimap.getContext('2d');

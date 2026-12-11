@@ -35,6 +35,7 @@ import { PerksPanel } from './pperks-panel.js';
 import { mountKeybindScreen } from './keybinds.js';
 import './combat-ui.css';
 import './hud-layout.css';
+import './hud-windows.css';
 
 
 export class Game {

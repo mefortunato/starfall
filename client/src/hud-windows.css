@@ -1,0 +1,51 @@
+/* Movable HUD windows (client/src/hud-windows.js, hud-windows-data.js; DESIGN §17.15, U.2).
+   A moved window stands in .hl-float (the HUD-sized layer hud-layout.js adds) with left/right/top/bottom offsets from the viewport
+   edges; the region it left re-flows. Title bars are the panels' own headers (the grip glyph is a ::before); the chat and the
+   kill feed have none, so their ::before is a small tab (the rest of the panel stays click-through for gameplay). */
+.hl-float { position: absolute; inset: 0; pointer-events: none; }
+.hl-float > .hl-panel { position: absolute !important; inset: auto; margin: 0 !important; transform: none !important; max-width: none; }
+.hw-win.hw-dragging { opacity: 0.92; outline: 1px dashed #38f2ffaa; user-select: none; }
+
+/* Title bars: grab cursor, grip glyph. */
+.ct-log header, .tw-head, .fld-list h3 { cursor: grab; touch-action: none; }
+.ct-log header::before, .tw-head::before, .fld-list h3::before { content: '\2807'; opacity: 0.55; margin-right: 6px; letter-spacing: 0; }
+.ct-log header b { margin-right: auto; }
+.fld-list h3 { pointer-events: auto; justify-content: flex-start; gap: 0; }
+.fld-list h3 > span { margin-right: auto; }
+.hw-fold { padding: 0 6px !important; margin-right: 4px; }
+.hw-dragging header, .hw-dragging .tw-head, .hw-dragging h3 { cursor: grabbing; }
+
+/* Panels without a title bar: a small tab on top (a pseudo-element receives the pointer, the panel body does not). */
+#killfeed::before, #chat::before {
+  display: none; content: '\2807  ' attr(data-hw-title); pointer-events: auto; cursor: grab; touch-action: none;
+  font-size: 10px; line-height: 14px; letter-spacing: 0.12em; text-transform: uppercase; color: #cfe8ff; width: max-content;
+  padding: 0 6px; background: #0d0820aa; border: 1px solid #ffffff22;
+}
+#killfeed::before { align-self: flex-end; margin-bottom: 2px; }
+#killfeed:has(.kf)::before { display: block; }
+#chat:has(#chat-log > div)::before, #chat:has(#chat-input:not([hidden]))::before { display: block; }
+#killfeed[data-hw-fold] > .kf, #chat[data-hw-fold] #chat-log, .fld-list[data-hw-fold] > :not(h3) { display: none; }
+.ct-log[data-hw-fold] .ct-lines { display: none; }
+.ct-log[data-hw-fold] { height: auto !important; }
+.ct-log[data-hw-fold] header { margin-bottom: 0; }
+
+/* The chat's size is the height of its log. */
+#chat[data-hw-h] #chat-log { max-height: none; height: var(--hw-h); }
+
+/* Resize corner (log, chat). */
+.hw-resize { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: nwse-resize; pointer-events: auto; opacity: 0.35; touch-action: none; z-index: 3;
+  background: linear-gradient(135deg, transparent 55%, #cfe8ff 55%, #cfe8ff 62%, transparent 62%, transparent 74%, #cfe8ff 74%, #cfe8ff 81%, transparent 81%); }
+.hw-win:hover > .hw-resize, .hw-dragging > .hw-resize { opacity: 0.9; }
+.ct-log[data-hw-fold] > .hw-resize, #chat[data-hw-fold] > .hw-resize { display: none; }
+
+/* Snap guide while dragging: a faint line on the snapped edge and an outline on the target. */
+.hw-guide { position: absolute; pointer-events: none; z-index: 40; border-left: 1px solid #38f2ffcc; border-top: 1px solid #38f2ffcc; box-shadow: 0 0 4px #38f2ff88; }
+.hw-target { position: absolute; pointer-events: none; z-index: 39; border: 1px dashed #38f2ff77; background: #38f2ff10; box-sizing: border-box; }
+
+/* Touch screens: no grips and no drags until "Unlock layout" (Controls). */
+#hud.hw-touch:not(.hw-unlocked) .ct-log header, #hud.hw-touch:not(.hw-unlocked) .tw-head, #hud.hw-touch:not(.hw-unlocked) .fld-list h3 { cursor: auto; touch-action: auto; }
+#hud.hw-touch:not(.hw-unlocked) :is(.ct-log header, .tw-head, .fld-list h3)::before { display: none; }
+#hud.hw-touch:not(.hw-unlocked) .fld-list h3 { pointer-events: none; }
+#hud.hw-touch:not(.hw-unlocked) :is(#killfeed, #chat)::before { display: none !important; }
+#hud.hw-touch:not(.hw-unlocked) .hw-resize, #hud.hw-touch:not(.hw-unlocked) .hw-fold { display: none; }
+#hud.hw-touch.hw-unlocked .hw-win { outline: 1px dotted #38f2ff66; }

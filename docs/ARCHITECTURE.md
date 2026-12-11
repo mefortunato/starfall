@@ -305,6 +305,16 @@ that open on demand take the centre column (prompts end). `panelRects()` returns
 snap against it). `node tools/hud-overlap.mjs --port 6021` opens every optional window at six viewport sizes in both views and fails on any
 intersecting pair or panel clipped by the viewport; run it after touching any HUD panel.
 
+### Movable windows (U.2)
+
+Panels flagged `movable: true` in `hud-layout-data.js` are windows (`client/src/hud-windows.js`; numbers in `hud-windows-data.js`, maths in
+`hud-windows-logic.js`). Dragging one calls `floatPanel(id, true)`: it moves to the `.hl-float` layer inside `#hud-layout`, positioned by
+`left/right/top/bottom` offsets from the nearest viewport edges, and its region re-flows. Snapping, clamping and overlap resolution are pure
+functions (rects in viewport px); the layout is saved in `localStorage` `starfall.hudlayout` as `{ v, classes: { desktop | phone-landscape |
+phone-portrait: { <panel id>: { ax, ox, ay, oy, w?, h?, fold? } } } }`. A new movable panel: add `movable: true` to its `PANELS` entry and a `WINDOWS`
+entry (title bar selector, size limits, fold). Never make the action bar, vitals, minimap, target frame or modal sheets movable.
+`window.starfall.hudWindows` (reset, setUnlocked, handlePoint, rectOf, rects) is for tests; `node tools/hud-overlap.mjs --moved` uses it.
+
 ## Testing tools
 
 - `npm test`: unit tests in `tests/`. Construct a `Match`, tick it, assert on state. Pass `systems: [...]` to test a

@@ -15,6 +15,8 @@ import { PRIMARIES } from '../../shared/game/data.js';
 import { sfx, getMix, setMix } from './sfx.js';
 import { GAIT_LOOKS, GAIT_LABELS } from './anim-data.js';
 import { loadGait, saveGait } from './gait-look.js';
+import { hudWindows } from './hud-windows.js';
+import { TEXT as HUDW_TEXT } from './hud-windows-data.js';
 
 const pair = (a, b = null) => [a, b];
 
@@ -409,6 +411,23 @@ export function mountKeybindScreen(ctl, root) {
       label.append(box, h('b', null, ` ${CHAIN_OPTION.name}`), h('small', null, ` ${CHAIN_OPTION.desc}`));
       opts.append(label);
       panel.append(opts);
+    }
+    { // HUD windows (U.2): where the windows stand is saved per viewport class; Reset layout puts them back
+      const sec = h('section', 'cb-options');
+      sec.append(h('h3', null, 'HUD windows'));
+      sec.append(h('small', null, 'Drag the combat log, team window, Control Fields list, chat and kill feed by their title bars. They snap to each other and to the screen edges; hold Alt to turn snapping off, Esc cancels a drag, double-click a title bar to fold it. '));
+      const row = h('div', 'cb-opt');
+      const resetL = h('button', 'ghost small', HUDW_TEXT.reset);
+      resetL.onclick = () => { hudWindows.reset(); note = HUDW_TEXT.resetNote; render(); };
+      row.append(resetL);
+      if (hudWindows.touch) {
+        const un = h('button', 'ghost small', hudWindows.unlocked ? HUDW_TEXT.lock : HUDW_TEXT.unlock);
+        un.dataset.hudUnlock = '1';
+        un.onclick = () => { hudWindows.setUnlocked(!hudWindows.unlocked); render(); };
+        row.append(un, h('small', null, ` ${HUDW_TEXT.unlockHint}`));
+      }
+      sec.append(row);
+      panel.append(sec);
     }
     const foot = h('footer');
     const reset = h('button', 'ghost small', 'Reset to defaults');

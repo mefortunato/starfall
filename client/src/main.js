@@ -20,6 +20,7 @@ import { RECONNECT } from './reconnect-data.js';
 import { createAccount, mountAccount } from './account.js';
 import { mountLobby, errorText } from './lobby.js';
 import { mountPredeploy } from './predeploy.js';
+import { hudWindows } from './hud-windows.js';
 import { ACCOUNT_TEXT, LOBBY_UI } from './lobby-data.js';
 
 const $ = (id) => document.getElementById(id);
@@ -281,6 +282,8 @@ window.addEventListener('resize', () => renderer.setSize(window.innerWidth, wind
 
 // For poking at a running match from the browser console.
 window.starfall = {
+  /** Movable HUD windows (U.2): starfall.hudWindows.reset(), .setUnlocked(true) ... */
+  hudWindows,
   get game() { return game; },
   /** What the renderer drew last frame (calls, triangles, ...), for budget checks: starfall.renderStats(). */
   renderStats() { return game?.budget?.stats() ?? null; },
