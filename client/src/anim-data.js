@@ -34,9 +34,9 @@ export const GAIT = {
   crouch:  [0,    0,    0,    0.02, 0.025, 0.035, 0.04, 0.045],
   bob:     [0,    0,    0,    0,    0.026, 0.037, 0.041, 0.043],
   heel:    [0,    0.02, 0.05, 0.07, 0.09, 0.11, 0.12, 0.12],
-  arm:     [0,    0.08, 0.2,  0.3,  0.44, 0.5,  0.52, 0.53],
-  armBack: [0,    0.06, 0.15, 0.3,  0.55, 0.68, 0.72, 0.74],
-  elbow:   [0.1,  0.12, 0.2,  0.4,  0.95, 1.1,  1.12, 1.14],
+  arm:     [0,    0.1,  0.25, 0.4,  0.5,  0.55, 0.58, 0.6],
+  armBack: [0,    0.08, 0.2,  0.45, 0.9,  1.2,  1.25, 1.3],
+  elbow:   [0.1,  0.12, 0.2,  0.35, 0.7,  0.8,  0.85, 0.9],
   lean:    [0,    0,    0.02, 0.05, 0.1,  0.15, 0.2,  0.24],
   roll:    [0,    0.01, 0.025, 0.035, 0.04, 0.04, 0.04, 0.04],
   yaw:     [0,    0.02, 0.05, 0.08, 0.12, 0.14, 0.15, 0.15],
@@ -104,11 +104,22 @@ export const LOCO = {
   // Foot pitch (rad): toes down at push-off, up before heel strike and a little through the swing
   toeOff: 0.32, heelStrike: 0.22, swingDorsi: 0.14,
   // Arms
-  armMinFrac: 0.35,       // arm swing left when moving sideways or backwards
-  elbowSwing: 0.6,        // elbow bend added as the arm comes forward (the elbow closes in front, opens behind: a pumping arm)
-  armTotalMax: 0.74,      // rad: lean + forward arm swing never exceed this, so the hands stay below the shoulders
+  armMinFrac: 0.8,        // arm swing left when moving sideways or backwards
+  backArm: 0.7,           // running backwards: the arm swing is this share of the mirror image
+  elbowSwing: 0.7,        // elbow bend added as the arm comes forward (the elbow closes in front, opens behind: a pumping arm)
+  armTotalMax: 0.8,       // rad: lean + forward arm swing never exceed this, so the hands stay below the shoulders
   armLag: 0.04,           // arm swing lags the opposite leg by this fraction of a cycle
   armBlend: 0.03,
+  // Carrying a weapon (M.3c): the right arm holds it forward, the left arm swings freely
+  carryShoulder: -0.8,    // rad: the weapon arm's shoulder (negative: forward)
+  carryElbow: 1.3,        // rad
+  carrySwing: 0.1,        // rad: how much the weapon arm still swings with the step
+  carryPitch: 0.9,        // rad of shoulder per rad of aim pitch
+  carryBlend: 0.12,       // s: arm into / out of the carry pose
+  carryAir: 0.8,          // share of the carry pose kept in a jump
+  pitchBlend: 0.05,       // s: smoothing of the aim pitch
+  headPitch: 0.5,         // the head follows this share of the aim pitch (looking up is negative head swing)
+  torsoPitch: 0.15,       // and the torso this much, leaning back to look up
   // Torso
   twistChest: [0.4, 0.35, 0.25], // how the counter-twist is shared by Spine, Spine1, Spine2
   torsoCounterYaw: 0.9,   // part of the pelvis's per-step yaw the chest cancels
@@ -158,6 +169,7 @@ export const INTERP = {
   // The in-page Match of a solo game (net.js): ticks that fell behind are caught up at most this many at a time, so a
   // long frame does not release a burst of ticks into one callback, and no more than maxDebt ticks of lag are kept
   soloCatchUp: 2,
+  soloLagTicks: 3,        // ... unless the backlog is this many ticks or more: then it is caught up at once, so a slow device keeps real time
   soloMaxDebt: 10,
 };
 

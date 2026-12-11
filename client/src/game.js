@@ -108,6 +108,7 @@ export class Game {
     this.soldier = new Soldier(this);
     this.myBody = new Character(this.race.id, me.color, null);
     this.myBody.group.visible = false;
+    this.myBodyRec = { character: this.myBody, weapon: null, gun: null, team: this.team };   // so setGun treats my body like the others
     this.scene.add(this.myBody.group);
     this.commanderCtl = null;
     this.hud = new Hud(this);
@@ -222,12 +223,8 @@ export class Game {
   setGun(body, weapon) {
     if (body.weapon === weapon) return;
     body.weapon = weapon;
-    if (body.gun) body.character.group.remove(body.gun);
-    body.gun = gunModel(weapon, body.team);
-    body.gun.scale.setScalar(1.5);
-    body.gun.rotation.y = Math.PI; // model guns point -Z; characters face +Z
-    body.gun.position.set(-0.28, body.character.height * 0.58, 0.35);
-    body.character.group.add(body.gun);
+    body.gun = weapon ? gunModel(weapon, body.team) : null;
+    body.character.setWeapon(body.gun);        // parented to the hand and pointed along the aim (character.js)
   }
 
   removeBody(id) {
@@ -654,7 +651,7 @@ export class Game {
       b.pos.set(s.x, s.y, s.z);
       g.position.copy(b.pos);
       g.rotation.set(0, s.r + Math.PI, 0);
-      b.character.animate(dt, 0, s.a === ANIM.AIR, { real: true, groundAt: this.groundAt });
+      b.character.animate(dt, 0, s.a === ANIM.AIR, { real: true, groundAt: this.groundAt, pitch: s.pi });
       if (b.gun) swingGun(b, dt);
     }
   }
@@ -667,7 +664,8 @@ export class Game {
     if (!show) return;
     c.group.position.copy(s.pos);
     c.group.rotation.y = s.yaw + Math.PI;
-    c.animate(dt, s.speed, !s.onGround, { real: true, vy: s.vel.y, groundAt: this.groundAt });
+    this.setGun(this.myBodyRec, s.arsenal?.cur || null);   // my own body carries what I carry
+    c.animate(dt, s.speed, !s.onGround, { real: true, vy: s.vel.y, groundAt: this.groundAt, pitch: s.pitch });
   }
 
   /** While dead: circle over where you fell, then over your stronghold. */

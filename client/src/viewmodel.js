@@ -151,7 +151,7 @@ export function swingGun(body, dt) {
   // The gun is turned half way round (rotation.y = PI), so its local x is mirrored: signs are for what is seen.
   gun.rotation.x = (k < 0.3 ? -(k / 0.3) * 0.7 : -0.7 + ((k - 0.3) / 0.7) * 2.2) * 1;
   gun.rotation.z = (k - 0.5) * 1.2;
-  gun.position.z = 0.35 + sweep * 0.25;
+  gun.position.z = (gun.userData.baseZ ?? 0.35) + sweep * 0.25;
   gun.userData.swinging = true;
 }
 

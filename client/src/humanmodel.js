@@ -120,6 +120,7 @@ export class HumanModel {
     this.arms = ['Left', 'Right'].map((s) => [J(`${s}Arm`, `${s}ForeArm`), J(`${s}ForeArm`, `${s}Hand`)]);
     this.spine = [J('Spine'), J('Spine1'), J('Spine2')];
     this.head = J('Head');
+    this.hands = ['Left', 'Right'].map((s) => b(`${s}Hand`));   // for the weapon grip (character.js)
     this.hips = J('Hips');
 
     // Lower the arms from the modelling A-pose to hang relaxed at the sides, elbows soft.
@@ -175,6 +176,12 @@ export class HumanModel {
       j?.pose(p.lean * parts[i], _qy);
     });
     this.head?.pose(-p.lean * 0.6 + p.headPitch);
+  }
+
+  /** World position of a hand (0 left, 1 right) once the pose has been applied and the matrices updated. */
+  handWorld(side, out) {
+    const h = this.hands[side];
+    return h ? h.getWorldPosition(out) : null;
   }
 
   /**

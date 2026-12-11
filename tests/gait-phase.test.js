@@ -162,7 +162,7 @@ function handY(s, e, lean, k) {
   return -UPPER * k * Math.cos(a) - FORE * k * Math.cos(a - e);
 }
 
-test('arms swing from the gait clock: 180 deg apart, shoulder 35-45 fwd / 20-30 back, elbow about 90, hands below the shoulder', () => {
+test('arms swing from the gait clock: 180 deg apart, shoulder 15-50 fwd / 45-80 back (M.3c), elbow 40-100, hands below the shoulder', () => {
   for (const race of RACE_IDS) {
     const k = legOf(race) / REF_LEG, kr = RACES[race].speed;
     for (const v of [JOG_SPEED * kr, SPRINT_SPEED * kr, 6]) {
@@ -175,10 +175,10 @@ test('arms swing from the gait clock: 180 deg apart, shoulder 35-45 fwd / 20-30 
       const phase = (360 - (lag / cyc) * 360) % 360;
       assert.ok(Math.abs(phase - 180) <= 10, `${race} ${v.toFixed(1)} m/s: arm phase ${phase.toFixed(0)}`);
       const fwd = deg(-Math.min(...a)), back = deg(Math.max(...a)), elbow = deg(mean(rows.map((x) => x.el[0])));
-      assert.ok(fwd <= deg(0.8) && back <= deg(0.8), `${race} ${v.toFixed(1)}: shoulder ${fwd.toFixed(0)} fwd / ${back.toFixed(0)} back`);
+      assert.ok(fwd <= deg(0.8) && back <= deg(1.4), `${race} ${v.toFixed(1)}: shoulder ${fwd.toFixed(0)} fwd / ${back.toFixed(0)} back`);
       if (v > 7 && (race === 'terran' || race === 'kestrel')) {            // (the races' own arm amplitudes are tuned in M.2e)
-        assert.ok(fwd >= 20 && fwd <= 50 && back >= 15 && back <= 45, `${race} ${v.toFixed(1)}: shoulder ${fwd.toFixed(0)} fwd / ${back.toFixed(0)} back`);
-        assert.ok(elbow >= 60 && elbow <= 100, `${race} ${v.toFixed(1)}: elbow ${elbow.toFixed(0)} deg`);
+        assert.ok(fwd >= 15 && fwd <= 50 && back >= 45 && back <= 80, `${race} ${v.toFixed(1)}: shoulder ${fwd.toFixed(0)} fwd / ${back.toFixed(0)} back`);
+        assert.ok(elbow >= 40 && elbow <= 100, `${race} ${v.toFixed(1)}: elbow ${elbow.toFixed(0)} deg`);
       }
       for (const x of rows) for (let i = 0; i < 2; i++) {
         assert.ok(handY(x.sh[i], x.el[i], x.lean, k) <= (v > 7 ? -0.04 : 0.01), `${race} ${v.toFixed(1)} m/s: hand ${handY(x.sh[i], x.el[i], x.lean, k).toFixed(2)} m above the shoulder`);

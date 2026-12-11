@@ -52,6 +52,8 @@ client/
   src/main.js           Renderer, menu, solo/online start, routes messages to Game
   src/net.js            connectOnline() (WebSocket) / startSolo() (in-page Match)
   src/game.js           Game: scene, applies match messages, input, frame loop, interpolation
+  src/interp.js         SnapshotBuffer + ServerClock: remote bodies stamped with server time, drawn slightly in the past (M.3a)
+  src/locomotion.js     foot-locked gait, visual velocity, pivot steps, arms and carry pose (pure math; tests/locomotion*.test.js)
   src/pairing-view.js   Race x profession pairing text and panel (N.8b): the menu picker panel and the in-match profession badge panel
   src/action-effective.js  The action bar's cast / cooldown / range with the player's pairing applied (N.8b)
   src/fps.js            Soldier: local movement prediction, arsenal mirror, camera hand-off

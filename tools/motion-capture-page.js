@@ -142,6 +142,10 @@ export const SCENARIOS = {
     dur: 2.8, weapon: 'carbine', input: (t) => (t >= 0.3 && t < 1.3 ? fwd(t) : {}), aimPitch: -0.35,
     rows: [{ name: 'ranged settle: stop + fire (front 3/4)', view: 'front3q', from: 1.2, to: 2.75, every: 8 }],
   },
+  aim: {   // standing, the aim sweeps up 50 deg and down 50 deg: the weapon arm, head and torso follow the pitch
+    dur: 2.4, weapon: 'carbine', input: () => ({}), pitchAt: (t) => (t < 0.4 ? 0 : t < 1.0 ? ((t - 0.4) / 0.6) * 0.9 : t < 1.8 ? 0.9 - ((t - 1.0) / 0.8) * 1.8 : -0.9),
+    rows: [{ name: 'aim pitch up then down (side)', view: 'side', from: 0.3, to: 2.3, every: 10 }, { name: 'aim pitch (front 3/4)', view: 'front3q', from: 0.3, to: 2.3, every: 10 }],
+  },
   hit: {
     dur: 1.6, input: (t) => (t >= 0.6 ? fwd(t) : {}), hits: [0.3, 1.2],
     rows: [{ name: 'hit (flash only) standing + jogging', view: 'front3q', from: 0.25, to: 1.5, every: 6 }],
@@ -185,7 +189,7 @@ export function arrivalTimes(ts, model, seed) {
     sched += 25;
     const fire = Math.max(free(sched), last);
     acc = Math.min(acc + (fire - last), 500); last = fire;
-    for (let n = 0; acc >= 50 && n < SOLO_CATCH_UP && out.length < ts.length; n++) { acc -= 50; out.push(fire); }   // net.js planSoloTicks: a few at a time
+    for (let n = 0; acc >= 50 && (n < SOLO_CATCH_UP || acc >= 150) && out.length < ts.length; n++) { acc -= 50; out.push(fire); }   // net.js planSoloTicks: a few at a time
     if (fire > sched) sched = fire - ((fire - sched) % 25);                     // setInterval does not repeat missed calls
   }
   return out;
@@ -237,7 +241,7 @@ export async function captureRace(race, names = Object.keys(SCENARIOS), { seed =
         const f = inp.f || 0, l = inp.l || 0, m = Math.hypot(f, l) || 1;
         const wx = (Math.sin(aim) * f + Math.cos(aim) * l) / m, wz = (Math.cos(aim) * f - Math.sin(aim) * l) / m;
         if (!(S.dieAt && t >= S.dieAt)) moveBody(b, wx, wz, !!inp.sprint, !!inp.jump, 0.05, R, flat, null, body);
-        snaps.push({ t: k * 50, x: r2(b.pos.x), y: r2(b.pos.y), z: r2(b.pos.z), r: r2(aim), a: b.onGround ? 2 : 3 });
+        snaps.push({ t: k * 50, x: r2(b.pos.x), y: r2(b.pos.y), z: r2(b.pos.z), r: r2(aim), pi: r2(S.pitchAt ? S.pitchAt(t) : S.aimPitch !== undefined && t > 1.4 ? S.aimPitch : 0), a: b.onGround ? 2 : 3 });
       }
     }
     const arrivals = arrivalTimes(snaps.map((s) => s.t), arrival, seed + name.length * 31);
@@ -254,14 +258,11 @@ export async function captureRace(race, names = Object.keys(SCENARIOS), { seed =
     const soldier = { pos: new THREE.Vector3(), yaw: Math.PI, pitch: 0 };
     const game = { trace: () => ({ t: 1e9 }), terrain: flat, race: R };
     const rig = new CameraRig(game, soldier);
-    // gun on the group, as game.setGun does for a remote body
-    let gun = null;
-    const bodyRec = { swing: 0, gun: null };
-    if (S.weapon) {
-      gun = gunModel(S.weapon, 0); gun.scale.setScalar(1.5); gun.rotation.y = Math.PI;
-      gun.position.set(-0.28, local.c.height * 0.58, 0.35);
-      local.c.group.add(gun); bodyRec.gun = gun;
-    }
+    // the weapon in the right hand, as game.setGun does (Character.setWeapon); every scenario carries one (default carbine)
+    const wid = S.weapon || 'carbine';
+    const gun = gunModel(wid, 0), bodyRec = { swing: 0, gun };
+    local.c.setWeapon(gun);
+    others.c.setWeapon(gunModel(wid, 0));
     let dying = 0;
     // sheet layout
     const rows = S.rows.map((r) => { const fs = []; for (let f = Math.round(r.from / DT); f <= Math.round(r.to / DT) && f < n; f += r.every) fs.push(f); return { ...r, fs }; });
@@ -278,7 +279,8 @@ export async function captureRace(race, names = Object.keys(SCENARIOS), { seed =
       const t = f * DT;
       const inp = S.input(t);
       aim += inp.aimDelta || 0;
-      if (S.aimPitch !== undefined && t > 1.4) pitch = S.aimPitch;
+      if (S.pitchAt) pitch = S.pitchAt(t);
+      else if (S.aimPitch !== undefined && t > 1.4) pitch = S.aimPitch;
       const dead = S.dieAt && t >= S.dieAt;
       // ---- local: shared physics + game.updateMyBody
       const fw = inp.f || 0, lw = inp.l || 0, m = Math.hypot(fw, lw) || 1;
@@ -289,7 +291,7 @@ export async function captureRace(race, names = Object.keys(SCENARIOS), { seed =
       if (!dead) {
         lc.group.position.set(b.pos.x, b.pos.y, b.pos.z);
         lc.group.rotation.y = aim;
-        lc.animate(DT, speed, !b.onGround, { real: true, vy: b.vel.y, groundAt: flat.heightAt });
+        lc.animate(DT, speed, !b.onGround, { real: true, vy: b.vel.y, groundAt: flat.heightAt, pitch });
       } else {
         // game.updateBodies for a dead body: no animate; tip over about world X; dissolve from the dying timer
         dying += DT;
@@ -313,7 +315,7 @@ export async function captureRace(race, names = Object.keys(SCENARIOS), { seed =
       if (s && !dead) {
         oc.group.position.set(s.x, s.y, s.z);
         oc.group.rotation.set(0, s.r, 0);
-        oc.animate(DT, 0, s.a === 3, { real: true, groundAt: flat.heightAt });
+        oc.animate(DT, 0, s.a === 3, { real: true, groundAt: flat.heightAt, pitch: s.pi });
       }
       oc.group.updateMatrixWorld(true);
       // ---- sample
@@ -344,7 +346,7 @@ export async function captureRace(race, names = Object.keys(SCENARIOS), { seed =
     ctx.fillText(`${race} / ${name}: label = time, legs L R (P planted, - swinging), speed. Grid 0.5 m.`, 6, sheet.height - 6);
     sheets[name] = sheet.toDataURL('image/png');
     frames[name] = out;
-    if (gun) local.c.group.remove(gun);
+    local.c.setWeapon(null); others.c.setWeapon(null);
     local.c.group.rotation.set(0, 0, 0);
   }
   for (const C of [local.c, others.c]) { scene.remove(C.group); C.dispose(); }

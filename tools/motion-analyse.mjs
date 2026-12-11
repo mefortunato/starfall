@@ -103,7 +103,7 @@ function arrivals(ts, model, s) {
     sched += 25;
     const fire = Math.max(free(sched), last);
     acc = Math.min(acc + (fire - last), 500); last = fire;
-    for (let n = 0; acc >= 50 && n < 2 && o.length < ts.length; n++) { acc -= 50; o.push(fire); }
+    for (let n = 0; acc >= 50 && (n < 2 || acc >= 150) && o.length < ts.length; n++) { acc -= 50; o.push(fire); }
     if (fire > sched) sched = fire - ((fire - sched) % 25);
   }
   return o;

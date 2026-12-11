@@ -98,6 +98,8 @@ export class Locomotion {
     this.P = 0;                         // pelvis offset (m, negative lowers it), smoothed
     this.lean = 0; this.sway = 0; this.accel = 0; this.accelLean = 0;
     this.arm = [{ shoulder: 0, elbow: 0 }, { shoulder: 0, elbow: 0 }];
+    this.carry = false; this.carryK = 0;  // a weapon is carried in the right hand (set by the Character), and how far the arm is in the carry pose
+    this.aimPitch = 0;                    // smoothed aim pitch (rad, + up)
     this.time = 0; this.vyPrev = 0; this.Pc = 0;
     this.pose = {
       legYaw: 0, legs: [{ hip: 0, knee: 0, ankle: 0, abd: 0, yaw: 0 }, { hip: 0, knee: 0, ankle: 0, abd: 0, yaw: 0 }],
@@ -420,22 +422,35 @@ export class Locomotion {
     const armDir = lerp(T.armMinFrac, 1, Math.abs(gcos));
     const elbowBase = gait('elbow', speed) * tune.elbow;
     const vt = clamp(vy / AIR.vRef, -1, 1);
+    this.aimPitch += (clamp(inp.pitch || 0, -1.4, 1.4) - this.aimPitch) * follow(dt, T.pitchBlend);
+    this.carryK += ((this.carry ? 1 : 0) - this.carryK) * follow(dt, T.carryBlend);
     for (let i = 0; i < 2; i++) {
       // c = +1 when the opposite leg is furthest forward (touch-down), -1 when it is furthest back
       const c = this.clockOn ? Math.cos(Math.PI * 2 * (this.legs[1 - i].p - T.armLag)) : 0;
       const dirSign = gcos >= 0 ? 1 : -1;
-      let shoulder = -c * (c > 0 ? swingFwd : swingBack) * armDir * dirSign;
+      // running backwards the swing is the mirror image, kept smaller so the hands do not fly up in front
+      const amp = dirSign > 0 ? (c > 0 ? swingFwd : swingBack) : (c > 0 ? swingBack : swingFwd) * T.backArm;
+      let shoulder = -c * amp * armDir * dirSign;
       const forwardAmt = Math.max(0, c) * armDir;
       const elbow = elbowBase + T.elbowSwing * forwardAmt * smooth01(0, 1, swingFwd);
       shoulder += Math.sin(this.time * 1.3 + i * 2.1) * 0.02 * (1 - clamp(speed / 3, 0, 1));
+      let elbowT = elbow;
+      if (i === 1 && this.carryK > 0.001) {
+        // the right hand holds the weapon: the arm is held forward with the elbow bent, swings a little with the step and
+        // rises and falls with the aim, so the weapon points where the soldier looks
+        const cs = T.carryShoulder - c * T.carrySwing * clamp(speed / 6, 0, 1) - this.aimPitch * T.carryPitch;
+        shoulder = lerp(shoulder, cs, this.carryK);
+        elbowT = lerp(elbow, T.carryElbow + 0.1 * Math.max(0, c) * clamp(speed / 6, 0, 1), this.carryK);
+      }
       const A = this.arm[i];
       const ka = follow(dt, T.armBlend);
       A.shoulder += (shoulder - A.shoulder) * ka;
-      A.elbow += (elbow - A.elbow) * ka;
+      A.elbow += (elbowT - A.elbow) * ka;
       const airS = lerp(AIR.fall.shoulder, AIR.rise.shoulder, Math.max(0, vt)) + (i ? -0.1 : 0.1);
       const airE = lerp(AIR.fall.elbow, AIR.rise.elbow, Math.max(0, vt));
-      pose.arms[i].shoulder = lerp(A.shoulder, airS, this.ab);
-      pose.arms[i].elbow = lerp(A.elbow, airE, this.ab);
+      const airK = this.ab * (i === 1 ? 1 - T.carryAir * this.carryK : 1);          // the weapon arm stays up in a jump
+      pose.arms[i].shoulder = lerp(A.shoulder, airS, airK);
+      pose.arms[i].elbow = lerp(A.elbow, airE, airK);
       pose.arms[i].abd = 0;
     }
 
@@ -452,11 +467,11 @@ export class Locomotion {
     pose.legYaw = psi + this.osc.yaw;
     pose.pelvisYaw = this.osc.yaw;
     pose.pelvisRoll = this.osc.roll + shift * 0.4;
-    pose.lean = this.lean + breath;
+    pose.lean = this.lean + breath - this.aimPitch * T.torsoPitch;
     pose.sway = this.sway - this.osc.roll * T.torsoCounterRoll - shift * 0.2;
     pose.chestYaw = -this.osc.yaw * T.torsoCounterYaw;
     pose.twistShare = T.twistChest;
-    pose.headPitch = 0;
+    pose.headPitch = -this.aimPitch * T.headPitch;
     pose.pelvisY = Pc;
     this.debug.planted[0] = this.legs[0].planted; this.debug.planted[1] = this.legs[1].planted;
     return pose;

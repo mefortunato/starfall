@@ -670,6 +670,11 @@ two gears (a free jog and a stamina-limited sprint, §16.1a); smooth acceleratio
 facing the target in combat. The visual phase studies reference footage for timing and the camera's distance and
 height, without copying assets.
 
+**Animation rules (M.3):** other players and bots are drawn from snapshots stamped with the server's time, so their gait
+is as steady as one's own. The legs are drawn for a visual velocity that eases down at 14 m/s^2 (a stop takes steps and
+leans back) while the shared physics is untouched; standing turns are made in pivot steps; the weapon is held in the
+right hand and follows the aim pitch, the other arm swings freely. These are visual only: no rule depends on them.
+
 **Targeting**
 - A **target frame** shows name, faction, hp, gear rating or alien type, distance, and whether you have range and line
   of sight; the target in the world gets a ring and a framed plate (name, hp numbers, a chevron; white for the aim, red for the

@@ -92,7 +92,7 @@ test('the delay in use changes slowly, so adapting to jitter does not make bodie
   }
 });
 
-test('solo ticks: never a burst in one callback, no drift, a long freeze does not fast-forward', () => {
+test('solo ticks: never a burst in one callback, no drift, a freeze is caught up and a slow device keeps real time', () => {
   const step = 0.05;
   const rand = rng(9);
   let acc = 0, ran = 0, elapsedTotal = 0, maxBurst = 0;
@@ -106,5 +106,9 @@ test('solo ticks: never a burst in one callback, no drift, a long freeze does no
   assert.ok(maxBurst <= INTERP.soloCatchUp, `burst of ${maxBurst} ticks`);
   assert.ok(Math.abs(ran * step - elapsedTotal) <= step * (INTERP.soloMaxDebt + 1), `ran ${ran * step} s of ${elapsedTotal.toFixed(1)} s`);
   const frozen = planSoloTicks(0, 0.5, step);
-  assert.ok(frozen.ticks <= INTERP.soloCatchUp && frozen.acc <= step * INTERP.soloMaxDebt, 'a half-second freeze is caught up a few ticks at a time');
+  assert.ok(frozen.acc < step * INTERP.soloLagTicks, 'a half-second freeze is caught up at once (game time keeps up with the clock)');
+  // a slow device (a frame every 200 ms) still runs in real time
+  let acc2 = 0, ran2 = 0;
+  for (let i = 0; i < 100; i++) { const p = planSoloTicks(acc2, 0.2, step); acc2 = p.acc; ran2 += p.ticks; }
+  assert.ok(Math.abs(ran2 * step - 20) < step * INTERP.soloLagTicks + 1e-6, `slow device ran ${ran2 * step} s of 20 s`);
 });

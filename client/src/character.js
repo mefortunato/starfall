@@ -652,6 +652,8 @@ function makeLabel(text, color) {
 
 // ------------------------------------------------------------------ Character
 
+const _hand = new THREE.Vector3();
+
 export class Character {
   /**
    * race: a race id from shared/races.js. color: the player's accent colour (lights, eyes,
@@ -693,6 +695,8 @@ export class Character {
     // Swap in the realistic model as soon as it has loaded; the built-in one is the placeholder
     // (and the fallback if the file is missing).
     this.model = null;
+    this.weapon = null;       // the weapon model carried in the right hand (setWeapon)
+    this.weaponRig = null;
     this.disposed = false;
     loadRaceModel(this.race.id).then((gltf) => {
       if (gltf && !this.disposed) this.useModel(gltf);
@@ -744,7 +748,48 @@ export class Character {
       this.treadX += Math.sin(g.rotation.y) * speed * dt; this.treadZ += Math.cos(g.rotation.y) * speed * dt;
       x = this.treadX; z = this.treadZ; y = 0;
     }
-    return this.loco.update(dt, { x, y, z, aim: g.rotation.y, airborne, vy: motion?.vy, groundAt: motion?.groundAt });
+    this.loco.carry = !!this.weapon;
+    return this.loco.update(dt, { x, y, z, aim: g.rotation.y, airborne, vy: motion?.vy, groundAt: motion?.groundAt, pitch: motion?.pitch });
+  }
+
+  /**
+   * Put a weapon (a gunModel group, barrel along -Z) in the right hand, or take it away (null). Each frame the weapon
+   * is placed at the hand and points where the soldier aims (yaw and pitch), and the right arm holds the carry pose
+   * (locomotion.js), so the grip stays in the hand whatever the arm does.
+   */
+  setWeapon(obj, scale = 1.5) {
+    if (this.weaponRig) {
+      this.group.remove(this.weaponRig);
+      this.weaponRig.traverse((o) => o.geometry?.dispose());
+      this.weaponRig = null;
+    }
+    this.weapon = obj;
+    if (!obj) return;
+    obj.scale.setScalar(scale);
+    obj.position.set(0, 0, 0);
+    obj.userData.baseZ = 0;                            // (viewmodel.swingGun moves it from here)
+    this.weaponRig = new THREE.Group();
+    this.weaponRig.rotation.order = 'YXZ';
+    this.weaponRig.rotation.y = Math.PI;               // gun models point -Z; characters face +Z
+    this.weaponRig.add(obj);
+    this.group.add(this.weaponRig);
+  }
+
+  /** Move the weapon to the hand (after the pose is applied). */
+  placeWeapon() {
+    const rig = this.weaponRig;
+    if (!rig) return;
+    if (this.model && this.model.hands[1]) {
+      const g = this.group;
+      g.updateMatrixWorld(true);
+      this.model.handWorld(1, _hand);
+      g.worldToLocal(_hand);
+      rig.position.copy(_hand);
+      rig.rotation.x = this.loco.aimPitch;
+    } else {
+      rig.position.set(-0.28, this.height * 0.58, 0.35);   // the built-in rig has no hand to follow
+      rig.rotation.x = this.loco.aimPitch;
+    }
   }
 
   /** Forget where the feet were planted (after being hidden or warped): they plant afresh under the body. */
@@ -757,6 +802,7 @@ export class Character {
     if (this.model) {
       this.hbody.position.y = p.pelvisY;
       this.model.apply(p);
+      this.placeWeapon();
       return;
     }
     const g = this.gait, rig = this.rig, k = 1 / rig.scale;
@@ -778,6 +824,7 @@ export class Character {
     set(rig.upper, p.lean);
     rig.upper.rotation.z = p.sway;
     rig.update?.({ time: this.time, phase: this.time * 3, moveF: Math.min(speed / 8, 1.6), airborne, speed });
+    this.placeWeapon();
   }
 
   disposeProcedural() {
@@ -788,6 +835,7 @@ export class Character {
 
   dispose() {
     this.disposed = true;
+    this.setWeapon(null);
     actorLooks.untrackBlob(this.group);
     actorLooks.unregisterLook(this);
     if (this.model) this.model.dispose();

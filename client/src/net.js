@@ -8,14 +8,14 @@ import { INTERP } from './anim-data.js';
 
 /**
  * How many simulation ticks a solo timer callback runs. The timer fires every half tick; ticks that fell behind (a long
- * frame held the timer up) are caught up at most `soloCatchUp` per callback and at most `soloMaxDebt` ticks of lag are
- * kept, so a hitch no longer releases a burst of snapshots into one callback (they would all arrive at the same
+ * frame held the timer up) are caught up at most `soloCatchUp` per callback (unless the backlog is `soloLagTicks` or more:
+ * a slow device or a stalled tab keeps real time) and at most `soloMaxDebt` ticks of lag are kept, so a hitch no longer releases a burst of snapshots into one callback (they would all arrive at the same
  * instant and the bodies would be drawn lurching). Returns { ticks, acc } (acc: the remaining debt in seconds).
  */
 export function planSoloTicks(acc, elapsed, step, cfg = INTERP) {
   acc = Math.min(acc + elapsed, step * cfg.soloMaxDebt);
   let ticks = 0;
-  while (acc >= step && ticks < cfg.soloCatchUp) { acc -= step; ticks++; }
+  while (acc >= step && (ticks < cfg.soloCatchUp || acc >= step * cfg.soloLagTicks)) { acc -= step; ticks++; }   // a real backlog is still caught up at once
   return { ticks, acc };
 }
 
