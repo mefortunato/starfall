@@ -24,13 +24,13 @@ test('settings: defaults, every value checked, nothing silently changed', () => 
   assert.equal(d.ok, true);
   assert.deepEqual(d.settings, SETTING_DEFAULTS);
   assert.equal(validateSettings(undefined).ok, true);
-  const all = validateSettings({ budget: 'unlimited', size: 10, skill: 'elite', fields: 3, pressure: 'high', economy: 'classic', construction: 'sites' });
-  assert.equal(all.ok, true);
+  const all = validateSettings({ budget: 'unlimited', size: 10, skill: 'elite', fields: 3, pressure: 'high', economy: 'classic', construction: 'auto' });
+  assert.equal(all.ok, true, 'an old client may still send the retired economy and construction settings');
   assert.equal(all.settings.fields, '3');
-  assert.equal(all.settings.construction, 'auto', 'a classic economy has no workers');
+  assert.equal('economy' in all.settings || 'construction' in all.settings, false, 'they are dropped, not kept');
   for (const bad of [
     { size: 1 }, { size: 11 }, { size: 2.5 }, { size: '5' }, { size: NaN }, { size: null }, { budget: 'rich' }, { budget: 8 }, { skill: 'god' },
-    { fields: 4 }, { fields: 'auto' }, { pressure: 'extreme' }, { economy: {} }, { construction: ['auto'] }, { budget: '__proto__' }, { budget: 'constructor' },
+    { fields: 4 }, { fields: 'auto' }, { pressure: 'extreme' }, { budget: '__proto__' }, { budget: 'constructor' },
     { surprise: 1 }, { sandbox: true }, 'x', [], 5,
   ]) assert.equal(validateSettings(bad).ok, false, JSON.stringify(bad));
   assert.equal(validateSettings({ size: 99 }).field, 'size');
@@ -48,14 +48,13 @@ test('names are capped and cleaned', () => {
 test('settings flow into the Match', () => {
   const lobby = createLobby({ cfg: cfgOf() });
   const c = conn();
-  create(lobby, c, { budget: 'veteran', size: 3, skill: 'elite', fields: 3, pressure: 'high', economy: 'classic' });
+  create(lobby, c, { budget: 'veteran', size: 3, skill: 'elite', fields: 3, pressure: 'high', economy: 'classic', construction: 'auto' });
   const m = c.entry.match;
   assert.equal(m.soldiers, 3);
   assert.equal(m.skill, SETTING_OPTIONS.skill.elite);
   assert.equal(m.settings.gearBudget, 24);
   assert.equal(m.settings.pressure, 'high');
-  assert.equal(m.settings.economy, 'classic');
-  assert.equal(m.settings.construction, 'auto');
+  assert.equal('economy' in m.settings || 'construction' in m.settings, false);
   assert.equal(m.map.fields.length, 3);
   assert.equal([...m.players.values()].filter((p) => p.team === 0).length, 3, 'a team of 3 bots');
   const u = createLobby({ cfg: cfgOf() });

@@ -58,7 +58,7 @@ test('data: the numbers the design asks for, the states and orders', () => {
   assert.equal(T.states.length, WORKER_STATES.length);
   assert.ok(H.carry > 0 && H.gatherCast > 0 && H.buildRate > 0 && H.repairRate > 0);
   assert.ok(S.flee.speedMul > 1);
-  assert.equal(BOT_WORKERS.target, 2);
+  assert.ok(BOT_WORKERS.targetSites >= 2);
   assert.ok(SYSTEMS.includes(workers), 'registered in the system list');
   assert.ok(SYSTEMS.indexOf(gathering) < SYSTEMS.indexOf(workers));
 });
@@ -90,7 +90,7 @@ test('hiring: spends the flux, appears at the stronghold, respects the cap, the 
   assert.equal(m.workers.count(1), 0, 'the other team has none (its AI waits for its opening)');
 });
 
-test('hiring: only the commander, through the `hire` message; refusals come back as err; classic and no-workers matches have none', () => {
+test('hiring: only the commander, through the `hire` message; refusals come back as err; a no-workers match has none', () => {
   const t = setup();
   const { m, c, got } = t;
   m.teams[0].flux = 1000;
@@ -104,7 +104,7 @@ test('hiring: only the commander, through the `hire` message; refusals come back
   secs(m, S.hireCooldown);
   m.message(s, { t: 'hire' });
   assert.equal(m.workers.count(0), 1);
-  for (const settings of [{ economy: 'classic' }, { workers: false }]) {
+  for (const settings of [{ workers: false }]) {
     const x = setup({ settings });
     assert.equal(x.m.workers.on, false);
     assert.equal(x.m.workers.hire(0).error, T.off);
@@ -405,15 +405,14 @@ test('fog: an enemy worker is in a team\'s data only while that team sees it', (
 });
 
 test('the AI commander hires its workers once the opening is under way and re-hires lost ones', () => {
-  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
-  const m = new Match({ settings: { construction: 'auto' }, seed: 3, soldiers: 0, systems: SYSTEMS });
+  const m = new Match({ seed: 3, soldiers: 0, systems: SYSTEMS });
   const ai = m.teams[0].ai;
   assert.equal(m.workers.count(0), 0);
   secs(m, 90);
   // N.6d: the target grows by one while the team is poor and by one per depot (economy-data.js BOT_ORE; commander.js workerTarget)
-  const lo = BOT_WORKERS.target, hi = BOT_WORKERS.target + BOT_ORE.extraPoor;
+  const lo = BOT_WORKERS.targetSites, hi = BOT_WORKERS.targetSites + BOT_ORE.extraPoor;
   for (const t of [0, 1]) assert.ok(m.workers.count(t) >= lo && m.workers.count(t) <= hi, `team ${t}: ${m.workers.count(t)} workers`);
-  assert.ok(ai.stats.hires >= BOT_WORKERS.target);
+  assert.ok(ai.stats.hires >= BOT_WORKERS.targetSites);
   const had = m.workers.count(0);
   const lost = m.workers.of(0)[0];
   m.workers.kill(lost, null);
@@ -427,13 +426,8 @@ test('the AI commander hires its workers once the opening is under way and re-hi
   assert.ok(m.workers.stats.byTeam[0].delivered > 0 && m.workers.stats.byTeam[1].delivered > 0);
 });
 
-test('the AI commander with no seams (classic) or no flux hires nobody', () => {
-  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
-  const m = new Match({ seed: 3, soldiers: 0, systems: SYSTEMS, settings: { construction: 'auto', economy: 'classic' } });
-  secs(m, 60);
-  assert.equal(m.workers.count(0) + m.workers.count(1), 0);
-  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
-  const x = new Match({ settings: { construction: 'auto' }, seed: 3, soldiers: 0, systems: SYSTEMS });
+test('the AI commander with no flux hires nobody', () => {
+  const x = new Match({ seed: 3, soldiers: 0, systems: SYSTEMS });
   x.teams[0].flux = 0; x.teams[1].flux = 0;
   x.teams[0].ai.step = 0; x.teams[1].ai.step = 0;
   secs(x, 3);
@@ -442,8 +436,7 @@ test('the AI commander with no seams (classic) or no flux hires nobody', () => {
 
 test('determinism: the same seed gives the same workers at the same places', () => {
   const run = () => {
-    // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
-    const m = new Match({ settings: { construction: 'auto' }, seed: 11, soldiers: 0, systems: SYSTEMS });
+      const m = new Match({ seed: 11, soldiers: 0, systems: SYSTEMS });
     secs(m, 120);
     return m.workers.list().map((w) => [w.id, Math.round(w.pos.x * 10), Math.round(w.pos.z * 10), w.state, Math.round(w.ore)]);
   };

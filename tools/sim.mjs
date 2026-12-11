@@ -11,7 +11,7 @@
 //
 //   node tools/sim.mjs [--seed 7] [--minutes 35] [--soldiers 5] [--skill 0.5] [--quiet] [--expect-end]
 //                      [--profile]   (per-phase p95/max and the slowest ticks' phase breakdown)
-//                      [--budget N] [--sandbox] [--fields 0|3|5] [--no-workers] [--economy classic|gathered] [--construction auto|sites]   (match settings: gear budget, sandbox mode, Control Fields off / forced size, no hired workers)
+//                      [--budget N] [--sandbox] [--fields 0|3|5] [--no-workers]   (match settings: gear budget, sandbox mode, Control Fields off / forced size, no hired workers)
 
 import { Match } from '../shared/game/match.js';
 import { MATCH } from '../shared/game/data.js';
@@ -30,8 +30,6 @@ const flag = (name) => args.includes(`--${name}`);
 const seed = opt('seed', 7), minutes = opt('minutes', 35), soldiers = opt('soldiers', 5), skill = opt('skill', 0.5);
 const quiet = flag('quiet'), profile = flag('profile');
 const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox'), workers: !flag('no-workers'), draft: true }; // draft: the end-of-match draft runs after the result (P5.3)
-if (args.includes('--economy')) settings.economy = args[args.indexOf('--economy') + 1] === 'classic' ? 'classic' : 'gathered'; // N.6d: --economy classic = the old passive income, no seams
-if (args.includes('--construction')) settings.construction = args[args.indexOf('--construction') + 1] === 'auto' ? 'auto' : 'sites'; // N.6c: --construction auto = structures build themselves
 if (args.includes('--fields')) settings.fields = opt('fields', 1) === 0 ? false : opt('fields', 1) === 3 || opt('fields', 1) === 5 ? opt('fields', 1) : true; // P3.1: --fields 0 = no Control Fields, 3 or 5 = that many
 
 // Alien instrumentation: a probe system that watches alien kills (nests cleared, raiders, the Tyrant).
@@ -321,7 +319,6 @@ const commsLine = () => {
 const gatherLine = () => {
   const s = m.gathering?.stats;
   if (!s) return '  gathering: none';
-  if (!s.on) return '  gathering (N.6a): off (classic economy)';
   const mins = Math.max(0.1, m.time / 60);
   const left = Math.round(m.gathering.seams.reduce((a, x) => a + x.stock, 0)), seamN = m.gathering.seams.length;
   const jobs = [...m.players.values()].reduce((a, q) => a + (q.bot?.roleStats?.gatherJobs ?? 0), 0);
@@ -344,7 +341,6 @@ console.log(workersLine());
 const constructionLine = () => {
   const s = m.construction?.stats;
   if (!s) return '  construction: none';
-  if (!s.on) return '  construction sites (N.6c): off (structures build themselves)';
   const ai = m.teams.map((t) => t.ai?.stats ?? {});
   const bots = [...m.players.values()].reduce((a, p) => a + (p.bot?.roleStats.builds ?? 0), 0);
   return `  construction sites (N.6c): ${s.placed} placed (${s.opening} pre-built opening), ${s.finished} finished (${s.finishedByWorkers} by workers, ${s.finishedBySoldiers} by soldiers, ${s.finishedOther} other), ${s.cancelled} cancelled (${s.refunded} flux back) | `
@@ -355,7 +351,7 @@ console.log(constructionLine());
 const economyLine = () => {
   const g = m.gathering?.stats;
   if (!g) return '  economy: none';
-  const mode = g.on ? 'gathered' : 'classic', r = (v) => Math.round(v);
+  const r = (v) => Math.round(v);
   const fieldFlux = m.dominance?.stats?.flux ?? [0, 0];
   const inc = [0, 1].map((t) => {
     const i = g.income[t], kills = m.teams[t].kills * MATCH.killFlux, f = fieldFlux[t] ?? 0;
@@ -367,7 +363,7 @@ const economyLine = () => {
   const rs = { campSeamJobs: 0, escorts: 0 };
   for (const p of m.players.values()) for (const k of Object.keys(rs)) rs[k] += p.bot?.roleStats?.[k] ?? 0;
   const pt = g.points, cs = m.construction?.stats ?? {};
-  return `  economy (N.6d): ${mode} | income ${inc.join(' | ')}\n`
+  return `  economy (N.6d): income ${inc.join(' | ')}\n`
     + `  depots (N.6d): AI placed ${ai[0].depots ?? 0} / ${ai[1].depots ?? 0}, standing ${depots.join(' / ')} | delivered at depots: soldiers ${pt.depot.soldier}, workers ${pt.depot.worker} (${pt.depot.n} trips) | at strongholds: soldiers ${pt.stronghold.soldier}, workers ${pt.stronghold.worker} (${pt.stronghold.n} trips) | `
     + `camp seams: ${rs.campSeamJobs} bot jobs, ${rs.escorts} escorts, ${r(g.byKind.camp ?? 0)} ore | AI worker target now ${m.teams.map((t) => t.ai?.workerTarget?.() ?? '-').join(' / ')}, gatherers moved ${ai[0].oreMoves ?? 0} / ${ai[1].oreMoves ?? 0} | repairs ${r(cs.repairFlux ?? 0)} flux for ${r(cs.repaired ?? 0)} hp, mender build ${r(cs.menderSeconds ?? 0)} s`;
 };
@@ -461,10 +457,10 @@ if (flag('expect-end') && m.draft?.on && !m.draft.done) { console.error('the end
 if (flag('expect-end') && m.draft?.on && m.draft.stats.picks === 0 && m.draft.stats.pool > 0) { console.error('nobody drafted from a non-empty pool (P5.3 not exercised)'); process.exit(1); }
 if (flag('expect-end') && !(m.combat.stats.engages > 0 && m.combat.stats.chains > 0)) { console.error('no bot engaged or chained (C.2 engage not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.recall && m.recall.stats.bot.completed === 0) { console.error('no bot ever recalled (N.9 Recall Beacon not exercised)'); process.exit(1); }
-if (flag('expect-end') && m.gathering?.on && m.gathering.stats.bot.delivered === 0) { console.error('no bot ever delivered ore (N.6a gathering not exercised)'); process.exit(1); }
+if (flag('expect-end') && m.gathering && m.gathering.stats.bot.delivered === 0) { console.error('no bot ever delivered ore (N.6a gathering not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.workers?.on && m.workers.stats.deliveries === 0) { console.error('no worker ever delivered ore (N.6b workers not exercised)'); process.exit(1); }
-if (flag('expect-end') && m.construction?.on && m.construction.stats.finishedByWorkers === 0) { console.error('no site was ever finished by a worker (N.6c construction sites not exercised)'); process.exit(1); }
-if (flag('expect-end') && m.construction?.on && m.gathering.stats.points.depot.n === 0) { console.error('no ore was ever delivered at a depot (N.6d depots not exercised)'); process.exit(1); }
+if (flag('expect-end') && m.construction && m.construction.stats.finishedByWorkers === 0) { console.error('no site was ever finished by a worker (N.6c construction sites not exercised)'); process.exit(1); }
+if (flag('expect-end') && m.construction && m.gathering.stats.points.depot.n === 0) { console.error('no ore was ever delivered at a depot (N.6d depots not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.redeploy && m.redeploy.stats.bot.completed === 0) { console.error('no bot ever redeployed (R.1 not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.vision?.on && m.vision.stats.bot.planted === 0) { console.error('no bot ever planted a Scout Beacon (B.1 vision not exercised)'); process.exit(1); }
 if (flag('expect-end') && m.fields?.stats.fields && m.fields.stats.flips[0] + m.fields.stats.flips[1] === 0) { console.error('no Control Field ever changed hands (P3.2 not exercised)'); process.exit(1); }

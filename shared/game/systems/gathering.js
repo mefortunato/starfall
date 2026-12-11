@@ -11,8 +11,8 @@
 //    (N6d, STRUCTURES.depot), pays the carried ore as team flux at once. Workers use the same drop-offs (dropOffAt / nearestDropOff).
 //  * Risk: a killed carrier drops the load where they fell (ECONOMY.drop); anyone walks onto it to take it, the enemy too, and
 //    delivers it to their own stronghold. Drops expire.
-//  * Match option `settings.economy`: 'gathered' (default) or 'classic' (no seams, no action, no depots). N6d: in a gathered economy
-//    the passive income of strongholds and extractors drops to economy-data.js INCOME.gathered (the teamIncome hook scales it).
+//  * One economy (C.1, owner decision): this system is always on. The passive income of strongholds and extractors is lower than a
+//    pure-passive game would give (data.js MATCH, STRUCTURES.extractor.income) because gathered ore pays for the rest.
 //
 // Messages (match -> client, no new client -> match type: gathering uses the C.2 `action` and `cast` messages):
 //   ore { k: 'stock', s: [[seamIndex, whole stock], ...] }   changed seam stocks, at most every ECONOMY.sync.stock s
@@ -21,14 +21,14 @@
 //   ore { k: 'gone', id, why }                                it was taken, emptied or expired
 //   ore { k: 'deliver', id, n }                               own soldier: you delivered n (also the team gets +n flux)
 //   ore { k: 'lost', n }                                      own soldier: you died carrying n (it dropped)
-// welcome.sys.gathering = { on, seams: [{ id, x, z, kind, stock }], drops: [{ id, x, z, n }], cap, range }.
+// welcome.sys.gathering = { seams: [{ id, x, z, kind, stock }], drops: [{ id, x, z, n }], cap, range }.
 // snap.sys.gathering = your carry as a whole number (absent while 0).
-// API: match.gathering = { on, seams, stockOf(id), carryOf(p), full(p), canGather(p) -> null | reason, seamFor(p), drops(),
+// API: match.gathering = { seams, stockOf(id), carryOf(p), full(p), canGather(p) -> null | reason, seamFor(p), drops(),
 //   deliver(p), gather(p) (instant, tests and tools), dropOffs(team), dropOffAt(team, x, z), nearestDropOff(team, x, z),
 //   credit(team, n, who, point) (a delivery's bookkeeping: workers call it too), stats }. stats.income = per team { passive,
 //   soldier, worker } flux earned (passive before modules and perks), stats.points = deliveries by drop-off kind.
 
-import { ECONOMY as E, ECONOMY_TEXT as T, GATHER_ID, ACTION_LIST, INCOME, DEPOT } from '../economy-data.js';
+import { ECONOMY as E, ECONOMY_TEXT as T, GATHER_ID, ACTION_LIST, DEPOT } from '../economy-data.js';
 import { generateSeams, gatherAmount, regrown, stockOf, carrySpeed, isFull, seamNear } from '../economy.js';
 import { STRUCTURES } from '../data.js';
 import { combineStats } from '../stats.js';
@@ -37,9 +37,8 @@ const r1 = (v) => Math.round(v * 10) / 10;
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export default function gathering(match) {
-  const on = (match.settings?.economy ?? 'gathered') !== 'classic';
   const stats = {
-    on, gathers: 0, gathered: 0, delivered: 0, deliveries: 0, dropped: 0, lost: 0, recovered: 0, expired: 0, interrupted: 0,
+    gathers: 0, gathered: 0, delivered: 0, deliveries: 0, dropped: 0, lost: 0, recovered: 0, expired: 0, interrupted: 0,
     byTeam: [{ gathered: 0, delivered: 0 }, { gathered: 0, delivered: 0 }],
     bot: { gathers: 0, gathered: 0, delivered: 0, deliveries: 0, lost: 0 },
     stolen: 0, // ore picked up by the team that did not gather it (a killed carrier's load)
@@ -49,9 +48,8 @@ export default function gathering(match) {
     points: { stronghold: { soldier: 0, worker: 0, n: 0 }, depot: { soldier: 0, worker: 0, n: 0 } },
   };
   const carry = new WeakMap(); // soldier -> { ore, team (of the gatherer, for the steal count) }
-  const seams = on ? generateSeams(match.map, match.terrain).map((s) => ({ ...s, stock: stockOf(s.kind), sent: -1 })) : [];
+  const seams = generateSeams(match.map, match.terrain).map((s) => ({ ...s, stock: stockOf(s.kind), sent: -1 }));
   match.map.seams = seams.map(({ id, x, z, kind, side, pair }) => ({ id, x, z, kind, side, pair }));
-  if (on) for (const t of match.teams) t.flux += INCOME.gathered.startFlux - INCOME.classic.startFlux; // N6d: a richer start (economy-data.js INCOME)
   const drops = new Map(); // id -> { id, x, y, z, n, until, team }
   let nextDrop = 1, syncAt = 0, lastTick = null;
 
@@ -71,7 +69,6 @@ export default function gathering(match) {
     const out = [];
     const h = homeOf({ team });
     if (h) out.push(h);
-    if (!on) return out;
     for (const s of match.structures.values()) if (s.team === team && STRUCTURES[s.type].depot && s.progress >= 1 && s.hp > 0) out.push(s);
     return out;
   }
@@ -95,11 +92,10 @@ export default function gathering(match) {
     const k = at && STRUCTURES[at.type]?.depot ? 'depot' : 'stronghold';
     stats.points[k][who] += n; stats.points[k].n++;
   }
-  const seamFor = (p) => (on && live(p) ? seamNear(seams.filter((s) => s.stock >= 1), p.pos.x, p.pos.z) : null);
+  const seamFor = (p) => (live(p) ? seamNear(seams.filter((s) => s.stock >= 1), p.pos.x, p.pos.z) : null);
 
   /** Why p cannot gather here now, or null. */
   function canGather(p) {
-    if (!on) return T.off;
     if (match.over) return T.over;
     if (!live(p)) return T.far;
     if (isFull(oreOf(p))) return T.full;
@@ -197,13 +193,13 @@ export default function gathering(match) {
 
   // ---------------------------------------------------------------- the action
 
-  if (on && match.actions?.register) {
+  if (match.actions?.register) {
     match.actions.register(ACTION_LIST[0], (p) => gatherNow(p));
     match.actions.provide((p) => (canGather(p) === null ? [GATHER_ID] : null));
   }
 
   match.gathering = {
-    on, seams, stats,
+    seams, stats,
     stockOf: (id) => seams.find((s) => s.id === id)?.stock ?? 0,
     carryOf: oreOf,
     full: (p) => isFull(oreOf(p)),
@@ -225,7 +221,6 @@ export default function gathering(match) {
     onKill(victim) { if (carry.has(victim)) dropLoad(victim); },
 
     tick() {
-      if (!on) return;
       const dt = lastTick === null ? 0 : match.time - lastTick;
       lastTick = match.time;
       for (const s of seams) if (s.stock < stockOf(s.kind)) s.stock = regrown(s.kind, s.stock, dt);
@@ -255,20 +250,17 @@ export default function gathering(match) {
       return v < 1 ? combineStats(s, { speed: v }) : s;
     },
 
-    // N6d: a gathered economy lowers the passive income (economy-data.js INCOME); modules and perks multiply on top.
+    // Bookkeeping only: where the flux came from (passive = structure income before modules and perks multiply on top).
     teamIncome(amount, team, s) {
-      if (!s) return amount;
-      const base = STRUCTURES[s.type]?.income, want = INCOME.gathered[s.type];
-      const v = on && base && want !== undefined ? amount * want / base : amount;
-      if (stats.income[team]) stats.income[team].passive += v;
-      return v;
+      if (s && stats.income[team]) stats.income[team].passive += amount;
+      return amount;
     },
 
     canSprint(ok, p) { return ok && !(E.carry.fullNoSprint && isFull(oreOf(p))); },
 
     welcome() {
       return {
-        on, cap: E.carry.capacity, range: E.gather.range,
+        cap: E.carry.capacity, range: E.gather.range,
         seams: seams.map((s) => ({ id: s.id, x: r1(s.x), z: r1(s.z), kind: s.kind, side: s.side, stock: Math.round(s.stock) })),
         drops: [...drops.values()].map((d) => ({ id: d.id, x: d.x, z: d.z, n: d.n })),
       };

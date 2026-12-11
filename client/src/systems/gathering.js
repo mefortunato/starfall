@@ -3,7 +3,7 @@
 // E, the interact binding, or a click; the channel bar is the action bar's cast bar), the carry bar, and seam and drop blips on
 // the minimap. game.carryFull tells the sprint gate (stamina.js) that a full pack cannot sprint; the slow comes in `stats`.
 //
-// Receives welcome.sys.gathering { on, seams, drops, cap, range }, snap.sys.gathering (your carry; absent = 0) and the `ore`
+// Receives welcome.sys.gathering { seams, drops, cap, range }, snap.sys.gathering (your carry; absent = 0) and the `ore`
 // messages (stock, drop, gone, deliver, lost). Sends the C.2 action message { t: 'action', id: 'item.gather' }.
 
 import * as THREE from 'three';
@@ -172,7 +172,7 @@ export default function gathering(game) {
 
     onWelcome(d) {
       clear();
-      on = !!d?.on;
+      on = !!d;
       cap = d?.cap ?? cap; range = d?.range ?? range;
       for (const s of d?.seams ?? []) setSeam(s);
       index = (d?.seams ?? []).map((s) => s.id);

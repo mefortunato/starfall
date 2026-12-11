@@ -25,13 +25,11 @@ export const OPTIONS = {
   skill: [['recruit', 'Recruit', 'Forgiving'], ['veteran', 'Veteran', 'Fair fight'], ['elite', 'Elite', 'Sharp']],
   fields: [['3', 'Three', 'Short match'], ['5', 'Five', 'Full map']],
   pressure: [['low', 'Low', 'Slow aliens'], ['normal', 'Normal', 'Standard'], ['high', 'High', 'Fast aliens']],
-  economy: [['gathered', 'Gathered', 'Ore and workers'], ['classic', 'Classic', 'Passive income']],
-  construction: [['sites', 'Sites', 'Workers build'], ['auto', 'Auto', 'Builds itself']],
 };
-export const OPTION_TITLES = { budget: 'Gear budget', skill: 'Bot skill', fields: 'Control Fields', pressure: 'Alien pressure', economy: 'Economy', construction: 'Construction' };
+export const OPTION_TITLES = { budget: 'Gear budget', skill: 'Bot skill', fields: 'Control Fields', pressure: 'Alien pressure' };
 export const SIZE = { min: 2, max: 10 };
 export const NAME_MAX = 24;
-export const DEFAULT_SETTINGS = { budget: 'skirmish', size: 5, skill: 'veteran', fields: '5', pressure: 'normal', economy: 'gathered', construction: 'sites' };
+export const DEFAULT_SETTINGS = { budget: 'skirmish', size: 5, skill: 'veteran', fields: '5', pressure: 'normal' };
 
 export const LOBBY_UI = {
   pollMs: 3000,

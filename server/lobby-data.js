@@ -2,9 +2,6 @@
 // caps on how many matches a server holds. Balance and ops numbers live here, not in lobby.js. Every cap can be
 // overridden by an environment variable (see config.js and docs/DEPLOY.md).
 
-import { ECONOMY_MODES, ECONOMY_DEFAULT } from '../shared/game/economy-data.js';
-import { CONSTRUCTION_MODES, CONSTRUCTION_DEFAULT } from '../shared/game/construction-data.js';
-
 /**
  * Settings a match can be created with. Each key maps public ids (what travels in messages and listings) to the value
  * the Match gets. `gearBudget` Infinity (Unlimited) cannot travel in JSON, so the public id is 'unlimited'.
@@ -14,8 +11,6 @@ export const SETTING_OPTIONS = {
   skill: { recruit: 0.25, veteran: 0.5, elite: 0.8 },                            // bot skill 0..1
   fields: { 3: 3, 5: 5, auto: true },                                            // Control Fields; 'auto' = the seed picks (the default public match)
   pressure: { low: 'low', normal: 'normal', high: 'high' },                      // alien escalation speed
-  economy: Object.fromEntries(ECONOMY_MODES.map((m) => [m, m])),
-  construction: Object.fromEntries(CONSTRUCTION_MODES.map((m) => [m, m])),
 };
 // 'auto' fields is for the server's default match only; a creator picks 3 or 5.
 export const CREATOR_FIELDS = ['3', '5'];
@@ -25,8 +20,13 @@ export const SIZE = { min: 2, max: 10 };   // soldiers per team (humans and bots
 /** Defaults for a created match (DESIGN §5). */
 export const SETTING_DEFAULTS = {
   budget: 'skirmish', size: 5, skill: 'veteran', fields: '5', pressure: 'normal',
-  economy: ECONOMY_DEFAULT, construction: CONSTRUCTION_DEFAULT,
 };
+
+/**
+ * Settings that older clients still send (C.1 removed the economy and construction options: there is one of each). They are
+ * accepted and ignored, so an old client's create message is not refused.
+ */
+export const RETIRED_SETTINGS = ['economy', 'construction'];
 
 /** Fields a create message may carry besides `settings`. Anything else is ignored. */
 export const NAME = { max: 24, fallback: 'Match' };

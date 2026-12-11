@@ -2,25 +2,10 @@
 // Gather action, the carry (slow, no sprint while full), the drop on death and delivery at the stronghold. Logic:
 // shared/game/economy.js (pure: seam placement, amounts) and systems/gathering.js; the client half is
 // client/src/systems/gathering.js; the bots' rules are bot-gather.js with their weights in bots-roles-data.js BOT_GATHER.
-// Later steps (workers, construction sites, rebalance) add their numbers here. N6d: the passive income of a gathered economy
-// (INCOME), the Ore Depot drop-off (DEPOT; the structure record is STRUCTURES.depot in data.js), the AI commander's ore plan
-// (BOT_ORE) and the match-menu options (MATCH_OPTIONS).
-
-/** Match option `settings.economy` ('classic' | 'gathered'). Classic = no seams and no gathering (only the passive income). */
-export const ECONOMY_MODES = ['classic', 'gathered'];
-export const ECONOMY_DEFAULT = 'gathered'; // gathered income is on by default; N6d lowers the passive income in this mode (INCOME)
-
-/**
- * Passive income (flux per second per structure) by economy mode (N6d). 'classic' keeps the old numbers (data.js MATCH,
- * STRUCTURES[type].income); 'gathered' lowers them because ore delivered by soldiers and workers now pays for the rest. The
- * gathering system applies the ratio through the teamIncome hook, so modules and perks still multiply on top.
- */
-export const INCOME = {
-  classic: { stronghold: 2, extractor: 1.6, startFlux: 450 },
-  // startFlux: a gathered match starts a little richer so the opening (two hires and a first build after the pre-built base) is
-  // not slower than a classic one while the workers get going.
-  gathered: { stronghold: 1.2, extractor: 1.0, startFlux: 560 },
-};
+// Later steps (workers, construction sites, rebalance) add their numbers here. N6d: the Ore Depot drop-off (DEPOT; the structure
+// record is STRUCTURES.depot in data.js) and the AI commander's ore plan (BOT_ORE). C.1 (owner decision): there is ONE economy, the
+// gathered one: the passive income (data.js MATCH.strongholdIncome 1.2, STRUCTURES.extractor.income 1.0, MATCH.startFlux 560) is
+// low because ore delivered by soldiers and workers pays for the rest. No option selects another.
 
 /**
  * The Ore Depot (N6d): a cheap forward drop-off. Soldiers and workers deliver carried ore at the nearest finished own depot or the
@@ -118,25 +103,12 @@ export const ACTION_LIST = [{
   desc: `Stand at an ore seam for ${ECONOMY.gather.cast} s to take a load of ore. Carry up to ${ECONOMY.carry.capacity}, slowed ${Math.round((1 - ECONOMY.carry.fullSpeed) * 100)}% and unable to sprint while full; walk it to your stronghold to pay the team's flux. Moving or being hit stops it; a killed carrier drops the ore.`,
 }];
 
-/** The match-menu options (client/src/match-options.js): solo games pass them as Match settings; the server reads ECONOMY / CONSTRUCTION. */
-export const MATCH_OPTIONS = {
-  economy: {
-    title: 'Economy', store: 'economy', default: 'gathered',
-    options: [['gathered', 'Gathered', 'Ore seams, workers, lower passive income'], ['classic', 'Classic', 'Passive income only']],
-  },
-  construction: {
-    title: 'Construction', store: 'construction', default: 'sites',
-    options: [['sites', 'Sites', 'Workers build what you place'], ['auto', 'Auto', 'Structures build themselves']],
-  },
-};
-
 export const ECONOMY_TEXT = {
   full: 'You cannot carry any more ore: deliver it at your stronghold or a depot',
   nearSeam: 'Must be placed near an ore seam',
   empty: 'This seam is spent for now; it regrows slowly',
   far: 'Move to an ore seam to gather',
   over: 'The match is over',
-  off: 'Ore gathering is off in this match',
   delivered: (n) => `Delivered ${n} ore: +${n} flux`,
   picked: (n) => `Picked up ${n} ore`,
   dropped: 'You dropped your ore',

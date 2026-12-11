@@ -160,7 +160,7 @@ export class CommanderAI {
   // ---------------------------------------------------------------- workers (N.6b)
 
   /**
-   * Keeps BOT_WORKERS.target haulers alive (and re-hires lost ones after a pause) once the opening is under way, the team has a
+   * Keeps BOT_WORKERS.targetSites haulers alive (and re-hires lost ones after a pause) once the opening is under way, the team has a
    * seam of its own with stock and the flux for a hire. They gather by themselves (auto); the flee reflex keeps them out of fights.
    * N6c puts them on construction sites.
    */
@@ -172,17 +172,15 @@ export class CommanderAI {
 
   /** Is a hire due: the opening under way, fewer than the target alive (a loss waits), an own seam with stock to work? */
   wantsWorker() {
-    const w = this.m.workers, gs = this.m.gathering, sites = !!this.m.construction?.on;
+    const w = this.m.workers;
     if (!w?.on || !this.base || this.step < BW.afterStep) return false;
-    if (!sites && !gs?.on) return false;
     if (w.count(this.team) >= this.workerTarget() || this.m.time - w.lastLoss(this.team) < BW.rehireDelay) return false;
-    return sites || gs.seams.some((s) => s.side === this.team && s.kind !== 'camp' && s.stock >= BW.minSeamStock); // sites: builders are needed even without a seam
+    return true; // builders are needed even without a seam
   }
 
   /** N.6d: how many workers it wants: the base target, one more while poor, one per finished depot (BOT_ORE), within the cap. */
   workerTarget() {
-    const m = this.m, base = m.construction?.on ? BW.targetSites : BW.target;
-    if (!m.gathering?.on) return base;
+    const m = this.m, base = BW.targetSites;
     const poor = m.teams[this.team].flux < BO.poorFlux ? BO.extraPoor : 0;
     const depots = this.own('depot').filter((s) => s.progress >= 1).length;
     return Math.min(m.workers?.cap ?? base, BO.maxWorkers, base + poor + depots * BO.perDepot);
@@ -193,7 +191,7 @@ export class CommanderAI {
   /** Depots near its far seams, and gatherers moved off seams the enemy contests. */
   orePlan() {
     const m = this.m, gs = m.gathering;
-    if (!gs?.on || !this.base || m.over) return;
+    if (!gs || !this.base || m.over) return;
     this.moveGatherers();
     this.placeDepot();
   }
@@ -228,7 +226,7 @@ export class CommanderAI {
     if (this.step < D.afterStep || m.time - this.depotAt < D.every || !STRUCTURES.depot) return;
     if (this.own('depot').length >= (STRUCTURES.depot.max ?? 99)) return;
     const cs = m.construction;
-    if (cs?.on && cs.openSites(team).length >= this.openAllowed()) return;
+    if (cs && cs.openSites(team).length >= this.openAllowed()) return;
     if (t.flux < m.structureCost(team, 'depot') + D.reserve) return;
     const drops = [this.base, ...this.own('depot')];
     const seams = m.gathering.seams
@@ -284,7 +282,7 @@ export class CommanderAI {
    */
   assignBuilders() {
     const m = this.m, cs = m.construction, wk = m.workers, team = this.team;
-    if (!cs?.on || !wk?.on || !this.base) return;
+    if (!cs || !wk?.on || !this.base) return;
     const sites = cs.openSites(team).sort((a, b) => a.id - b.id);
     this.noteLostSites(sites);
     const mine = wk.of(team);
@@ -302,7 +300,7 @@ export class CommanderAI {
     for (const w of mine) if (w.order?.k === 'build') has.set(w.order.sid, (has.get(w.order.sid) ?? 0) + 1);
     // A standing gatherer: with enough workers and a poor team, the lowest-numbered worker works a seam on a gather order (so it does
     // not auto-help); it goes back to auto when the team is rich, short of workers, or a site has stood unstaffed for long.
-    const gatherer = mine.length >= BS.gatherMinWorkers && m.teams[team].flux < BS.gatherBelowFlux && m.gathering?.on
+    const gatherer = mine.length >= BS.gatherMinWorkers && m.teams[team].flux < BS.gatherBelowFlux && m.gathering
       && !sites.some((s) => cs.idleFor(s.id) > BS.stallBoost) ? [...mine].sort((a, b) => a.num - b.num).slice(0, BS.keepGather) : [];
     for (const w of mine) {
       const g = gatherer.includes(w);
@@ -361,8 +359,8 @@ export class CommanderAI {
     if ((def.req || []).some((r) => !team.tech.has(r)) && (def.req || []).every((r) => this.own(r).length)) return; // wait for tech
     // Sites on: it waits on its builders (open sites within what its workers can staff), and on a site that has stood stalled for long.
     const cs = this.m.construction;
-    if (cs?.on) this.noteLostSites(cs.openSites(this.team));
-    if (cs?.on && (cs.openSites(this.team).length >= this.openAllowed() || cs.openSites(this.team).some((s) => cs.idleFor(s.id) > BS.stallBoost))) return;
+    if (cs) this.noteLostSites(cs.openSites(this.team));
+    if (cs && (cs.openSites(this.team).length >= this.openAllowed() || cs.openSites(this.team).some((s) => cs.idleFor(s.id) > BS.stallBoost))) return;
     // A due hire comes first: the build order waits until the flux covers the hire as well (the saving is a few seconds of income).
     if (team.flux < this.m.structureCost(this.team, type) + (this.wantsWorker() ? this.m.workers.cost(this.team) + BW.reserve : 0)) return;
     const spot = this.place(type);

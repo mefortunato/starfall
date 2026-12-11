@@ -104,7 +104,7 @@ test('Prefab Works: build time -30%, structure hp -10%', () => {
   const s = place(m, 'armory', 0, 0);
   close(s.buildTime, 28 * 0.7);
   close(s.maxHp, 1800 * 0.9);
-  run(m, 28 * 0.7 + 0.2);
+  m.completeStructure(s); // (the build rate itself is covered in construction.test.js: sites advance only with builders)
   assert.equal(s.progress, 1);
   assert.ok(s.hp >= 1800 * 0.9 * 0.999 && s.hp <= 1800 * 0.9 + 1e-6, 'completes at its own max hp');
 });

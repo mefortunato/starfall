@@ -8,9 +8,9 @@ export const MATCH = {
   soldiers: 5,             // soldiers per team (humans + bots); commanders are extra
   respawnTime: 8,          // seconds
   firstSpawnTime: 2,
-  startFlux: 450,
-  strongholdIncome: 2,     // flux per second
-  extractorIncome: 1.6,
+  startFlux: 560,         // a little richer than a no-gathering start: the opening (two hires and a first build after the pre-built base) must not crawl while workers get going
+  strongholdIncome: 1.2,   // flux per second (passive; ore delivered by soldiers and workers pays for the rest)
+  extractorIncome: 1.0,
   killFlux: 13,            // team flux for an enemy soldier killed (B.3: kills are ~30% rarer at the slower pace)
   startCredits: 160,
   creditsPerSecond: 1,
@@ -59,7 +59,7 @@ export const STRUCTURES = {
     names: ['Flux Extractor', 'Flux Rig'], hp: 1000, cost: 120, time: 18, radius: 4.5,
     territory: 24, income: MATCH.extractorIncome, onWell: true,
     solids: [{ kind: 'box', hx: 3.5, hz: 3.5, h: 6 }],
-    blurb: 'Must sit on a flux well. +1.0 flux/s (1.6 in a classic economy). Claims a little ground around it.',
+    blurb: 'Must sit on a flux well. +1.0 flux/s. Claims a little ground around it.',
   },
   armory: {
     names: ['Armory', 'Gunworks'], hp: 1800, cost: 200, time: 28, radius: 7.5,
@@ -108,7 +108,7 @@ export const STRUCTURES = {
     blurb: 'Friendly structures within 26 m take half damage.',
   },
   // N6d: the Ore Depot, a cheap forward drop-off for carried ore (economy-data.js DEPOT: near a seam, no territory needed; the
-  // gathering system counts it as a delivery point once finished). Only useful in a gathered economy (no seams in classic).
+  // gathering system counts it as a delivery point once finished).
   depot: {
     names: ['Ore Depot', 'Scrap Cache'], hp: 700, cost: 80, time: 14, radius: 3.2, depot: true, max: 3,
     solids: [{ kind: 'box', hx: 2.6, hz: 2.2, h: 3.4 }],

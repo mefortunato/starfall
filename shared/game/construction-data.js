@@ -1,4 +1,4 @@
-// Numbers, records and texts of construction sites (N.6c, DESIGN §17.7 proposal item 4). In `sites` mode (the default) placing a
+// Numbers, records and texts of construction sites (N.6c, DESIGN §17.7 proposal item 4). Placing a
 // structure spends its flux up front and creates a *site*: an unfinished structure (progress < 1) that only advances while builders
 // work on it. Workers build (their `buildRate` in workers-data.js), a soldier holding the Build action builds at half rate, more
 // builders are faster with diminishing returns past `full`. Workers also repair damaged structures. A stalled site (no builder) shows
@@ -6,13 +6,8 @@
 // construction.js (pure rules); the workers' build/repair states are in systems/workers.js; the AI commander's planner is in
 // commander.js (BOT_SITES below); bots help in bot-build.js (BOT_BUILD below). Nothing random.
 //
-// Compat: `settings.construction` 'auto' keeps the old automatic build (tests, classic play); the stronghold and the outposts the map
-// spawns are never sites. Without hired workers (settings.workers false or economy 'classic') there is nobody to build, so the mode
-// falls back to 'auto' (soldiers could still build, but a commander with nobody to order would stall the whole game).
-
-/** Match option `settings.construction`. */
-export const CONSTRUCTION_MODES = ['auto', 'sites'];
-export const CONSTRUCTION_DEFAULT = 'sites';
+// One construction mode (C.1, owner decision): structures are always sites; the stronghold and the outposts the map spawns are
+// never sites. No option selects instant building.
 
 export const CONSTRUCTION = {
   // ---- Builders. A builder works on a site while within `range` m of the structure's edge. A site's speed is `sum of builder

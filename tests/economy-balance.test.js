@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
 import { MATCH, STRUCTURES } from '../shared/game/data.js';
 import { inTerritory } from '../shared/game/rules.js';
-import { INCOME, BOT_ORE, MATCH_OPTIONS, ECONOMY_MODES, GATHER_ID } from '../shared/game/economy-data.js';
-import { CONSTRUCTION as C, CONSTRUCTION_MODES } from '../shared/game/construction-data.js';
+import { BOT_ORE, GATHER_ID } from '../shared/game/economy-data.js';
+import { CONSTRUCTION as C } from '../shared/game/construction-data.js';
 import { BOT_WORKERS, WS } from '../shared/game/workers-data.js';
 import { BOT_GATHER } from '../shared/game/bots-roles-data.js';
 import { volunteers, gatherRoll, gatherWeight, escortWeight, thinkGather } from '../shared/game/bot-gather.js';
@@ -31,34 +31,24 @@ function commanderMatch({ seed = 5, settings = {} } = {}) {
   return m;
 }
 
-test('data: classic keeps the old income, gathered lowers it as the design asks, and both modes are menu options', () => {
-  assert.equal(INCOME.classic.stronghold, MATCH.strongholdIncome);
-  assert.equal(INCOME.classic.extractor, MATCH.extractorIncome);
-  assert.equal(INCOME.classic.startFlux, MATCH.startFlux);
-  assert.ok(INCOME.gathered.stronghold >= 1 && INCOME.gathered.stronghold <= 1.4, 'stronghold about 1.2/s');
-  assert.ok(INCOME.gathered.extractor >= 0.8 && INCOME.gathered.extractor <= 1.2, 'extractor about 1.0/s');
-  assert.deepEqual(MATCH_OPTIONS.economy.options.map(([v]) => v).sort(), [...ECONOMY_MODES].sort());
-  assert.deepEqual(MATCH_OPTIONS.construction.options.map(([v]) => v).sort(), [...CONSTRUCTION_MODES].sort());
+test('data: the one economy has the lowered passive income the design asks for, and a richer start', () => {
+  assert.ok(MATCH.strongholdIncome >= 1 && MATCH.strongholdIncome <= 1.4, 'stronghold about 1.2/s');
+  assert.ok(MATCH.extractorIncome >= 0.8 && MATCH.extractorIncome <= 1.2, 'extractor about 1.0/s');
+  assert.equal(STRUCTURES.extractor.income, MATCH.extractorIncome);
+  assert.equal(MATCH.startFlux, 560);
 });
 
-test('passive income per mode: the teamIncome hook scales stronghold and extractor income; the gathered start is richer', () => {
-  const g = new Match({ seed: 4, soldiers: 0, settings: { construction: 'auto' } });
-  const c = new Match({ seed: 4, soldiers: 0, settings: { economy: 'classic' } });
-  for (const m of [g, c]) for (const team of [0, 1]) m.message(m.addClient(() => {}), { t: 'join', name: `Boss${team}`, team, role: 'commander' }); // no AI spending
-  const sg = g.teams[0].stronghold, sc = c.teams[0].stronghold;
-  assert.ok(Math.abs(g.reduce('teamIncome', MATCH.strongholdIncome, 0, sg) - INCOME.gathered.stronghold) < 1e-9);
-  assert.ok(Math.abs(c.reduce('teamIncome', MATCH.strongholdIncome, 0, sc) - INCOME.classic.stronghold) < 1e-9);
-  const ex = { type: 'extractor', team: 0 };
-  assert.ok(Math.abs(g.reduce('teamIncome', MATCH.extractorIncome, 0, ex) - INCOME.gathered.extractor) < 1e-9);
-  assert.equal(g.teams[0].flux, INCOME.gathered.startFlux, 'no pre-built base in auto mode: the whole start');
-  assert.equal(c.teams[0].flux, INCOME.classic.startFlux);
-  // Over 10 s the stronghold alone pays 12 (gathered) against 20 (classic); the stats book the passive share.
-  const f0 = g.teams[0].flux, f1 = c.teams[0].flux;
+test('passive income: strongholds pay MATCH.strongholdIncome and the stats book the passive share', () => {
+  const g = new Match({ seed: 4, soldiers: 0, settings: { opening: false } });
+  for (const team of [0, 1]) g.message(g.addClient(() => {}), { t: 'join', name: `Boss${team}`, team, role: 'commander' }); // no AI spending
+  const sg = g.teams[0].stronghold;
+  assert.ok(Math.abs(g.reduce('teamIncome', MATCH.strongholdIncome, 0, sg) - MATCH.strongholdIncome) < 1e-9);
+  assert.equal(g.teams[0].flux, MATCH.startFlux, 'no pre-built opening: the whole start');
+  const f0 = g.teams[0].flux;
   const before = g.gathering.stats.income[0].passive;
-  secs(g, 10); secs(c, 10);
-  const dg = g.teams[0].flux - f0, dc = c.teams[0].flux - f1;
-  assert.ok(Math.abs(dg - 10 * INCOME.gathered.stronghold) < 1, `gathered +${dg.toFixed(1)}`);
-  assert.ok(Math.abs(dc - 10 * INCOME.classic.stronghold) < 1, `classic +${dc.toFixed(1)}`);
+  secs(g, 10);
+  const dg = g.teams[0].flux - f0;
+  assert.ok(Math.abs(dg - 10 * MATCH.strongholdIncome) < 1, `+${dg.toFixed(1)}`);
   assert.ok(g.gathering.stats.income[0].passive - before > 10);
 });
 
@@ -209,12 +199,10 @@ test('the Terran gathering perk (the N.8 synergy table): Gather Ore casts faster
   assert.equal(m.reduce('actionParam', 4, g, GATHER_ID, 'cast'), 4);
 });
 
-test('server config: ECONOMY and CONSTRUCTION environment variables, validated', () => {
-  assert.equal(loadConfig({}).economy, 'gathered');
-  assert.equal(loadConfig({}).construction, 'sites');
-  assert.equal(loadConfig({ ECONOMY: 'classic', CONSTRUCTION: 'AUTO' }).economy, 'classic');
-  assert.equal(loadConfig({ ECONOMY: 'classic', CONSTRUCTION: 'AUTO' }).construction, 'auto');
-  assert.equal(loadConfig({ ECONOMY: 'gold' }).economy, 'gathered');
+test('server config: the retired ECONOMY and CONSTRUCTION environment variables are ignored', () => {
+  const c = loadConfig({ ECONOMY: 'classic', CONSTRUCTION: 'AUTO' });
+  assert.equal('economy' in c, false);
+  assert.equal('construction' in c, false);
 });
 
 test('AI-only balance (seed 3, 10 min): both teams earn a real share from gathering, workers on both sides deliver comparably', () => {

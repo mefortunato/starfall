@@ -3,8 +3,6 @@
 import { LIMITS, FEEDBACK } from './limits-data.js';
 import { LOBBY, SETTING_OPTIONS } from './lobby-data.js';
 import { MATCH } from '../shared/game/data.js';
-import { ECONOMY_MODES, ECONOMY_DEFAULT } from '../shared/game/economy-data.js';
-import { CONSTRUCTION_MODES, CONSTRUCTION_DEFAULT } from '../shared/game/construction-data.js';
 
 const num = (v, d, lo, hi) => {
   const n = Number(v);
@@ -20,8 +18,6 @@ export function loadConfig(env = process.env, over = {}) {
     seed: (Number(env.WORLD_SEED) || 20261204) >>> 0,
     soldiers: Math.round(num(env.TEAM_SIZE, MATCH.soldiers, 1, 16)),
     skill: num(env.BOT_SKILL, 0.5, 0, 1),
-    economy: pick(env.ECONOMY, ECONOMY_MODES, ECONOMY_DEFAULT),              // N.6d: 'gathered' | 'classic'
-    construction: pick(env.CONSTRUCTION, CONSTRUCTION_MODES, CONSTRUCTION_DEFAULT), // N.6d: 'sites' | 'auto'
     disableOnline: flag(env.DISABLE_ONLINE),
     trustProxy: flag(env.TRUST_PROXY), // read the client address from X-Forwarded-For (only behind your own proxy)
     feedbackDir: env.FEEDBACK_DIR || FEEDBACK.dir,

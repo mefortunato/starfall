@@ -385,8 +385,8 @@ test('bots hold spots spread over the zone, inside it and clear of the tower', (
 });
 
 test('AI only: windows open on schedule, bots of both teams answer them and a field changes hands', () => {
-  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
-  const m = new Match({ settings: { construction: 'auto' }, seed: 7, soldiers: 5, skill: 0.5, systems: SYSTEMS });
+  // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
+  const m = new Match({ settings: { opening: false }, seed: 7, soldiers: 5, skill: 0.5, systems: SYSTEMS });
   const got = [];
   m.broadcast = ((orig) => (msg, f) => { if (msg.t === 'fld') got.push({ ...msg, at: m.time }); return orig.call(m, msg, f); })(m.broadcast);
   while (m.time < 7.5 * 60 && !m.over) m.tick(0.05);

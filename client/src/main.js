@@ -10,7 +10,6 @@ import { connectOnline, startSolo } from './net.js';
 import { Game } from './game.js';
 import { TEAMS, MATCH } from '../../shared/game/data.js';
 import { mountArmory } from './armory.js';
-import { mountMatchOptions } from './match-options.js';
 import { mountHowTo, mountTips } from './onboarding.js';
 import { versionLabel } from './version.js';
 import { loadRememberedLoadout } from './keybinds.js';
@@ -82,7 +81,6 @@ toggles('skill-pick', 'skill', [[0.25, 'Recruit', 'Forgiving bots'], [0.5, 'Vete
 $('size').value = prefs.size;
 $('size-label').textContent = `${prefs.size} v ${prefs.size}`;
 mountQualitySelector(document.querySelector('#menu .solo-opts'));
-const matchOptions = mountMatchOptions(document.querySelector('#menu .solo-opts')); // N.6d: economy and construction for solo matches
 const armory = mountArmory($('armory'), $('open-armory'));
 $('size').oninput = () => { prefs.size = Number($('size').value); store.set('size', prefs.size); $('size-label').textContent = `${prefs.size} v ${prefs.size}`; };
 
@@ -227,7 +225,7 @@ async function playSolo() {
   document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
   const seed = (store.get('soloSeed', 1000) + 1) >>> 0;
   store.set('soloSeed', seed);
-  net = await startSolo({ seed, soldiers: prefs.size, skill: prefs.skill, settings: { ...matchOptions.settings(), ...armory.settings(), ...(new URLSearchParams(location.search).has('fog') ? { vision: true } : {}), ...(new URLSearchParams(location.search).get('construction') === 'auto' ? { construction: 'auto' } : {}) } }, router()); // ?fog: the fog of war in solo (off in the gear sandbox by default, vision-data.js)
+  net = await startSolo({ seed, soldiers: prefs.size, skill: prefs.skill, settings: { ...armory.settings(), ...(new URLSearchParams(location.search).has('fog') ? { vision: true } : {}) } }, router()); // ?fog: the fog of war in solo (off in the gear sandbox by default, vision-data.js)
   const gear = armory.gear(); // Sandbox Armory loadout: solo only, online sends none
   net.send(gear ? { ...joinMessage(), gear } : joinMessage());
 }

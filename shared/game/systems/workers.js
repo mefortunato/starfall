@@ -38,7 +38,7 @@ const angleDiff = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) 
 export default function workers(match) {
   const rnd = mulberry32((match.seed ^ 0x0b0c3a) >>> 0);
   const g = () => match.gathering;
-  const on = (match.settings?.workers ?? WORKERS_DEFAULT) !== false && (match.settings?.economy ?? 'gathered') !== 'classic';
+  const on = (match.settings?.workers ?? WORKERS_DEFAULT) !== false;
   const byId = new Map();            // 'h<n>' -> worker
   const readyAt = [0, 0];            // team -> match time the next hire may happen
   const lastLoss = [-1e9, -1e9];     // team -> time a worker was last killed (the AI waits before re-hiring)
@@ -183,7 +183,7 @@ export default function workers(match) {
   /** The seam an idle worker picks: own side, safe kind, stock, nothing hostile near, not crowded; nearest (stock breaks ties). */
   function pickSeam(w) {
     const gs = g();
-    if (!gs?.on) return null;
+    if (!gs) return null;
     const home = homeOf(w.team), A = S.auto;
     if (!home) return null;
     let best = null, bs = Infinity;
@@ -214,7 +214,7 @@ export default function workers(match) {
   /** The own site an idle worker helps by itself: nearest with room for a builder and nothing hostile near. */
   function pickSite(w) {
     const cs = match.construction;
-    if (!cs?.on) return null;
+    if (!cs) return null;
     const A = CN.auto;
     let best = null, bs = Infinity;
     for (const s of cs.openSites(w.team)) {
@@ -232,7 +232,7 @@ export default function workers(match) {
   /** A badly damaged finished structure of the team that nobody is repairing (auto-repair). */
   function pickRepair(w) {
     const A = CN.auto;
-    if (!A.repair || !match.construction?.on) return null;
+    if (!A.repair || !match.construction) return null;
     let best = null, bs = Infinity;
     for (const s of match.structures.values()) {
       if (s.team !== w.team || s.progress < 1 || s.hp >= s.maxHp * A.repairBelow || s.hp <= 0) continue;

@@ -24,8 +24,8 @@ const homeDist = (m, p) => { const s = m.teams[p.team].stronghold; return Math.h
 
 /** One human soldier on team 0 (no bots), spawned, with the Nano Lab and credits. */
 function setup({ nanolab = true, credits = 1000, race, prof } = {}) {
-  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
-  const m = new Match({ settings: { construction: 'auto' }, seed: 5, soldiers: 0 });
+  // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
+  const m = new Match({ settings: { opening: false }, seed: 5, soldiers: 0 });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', team: 0, role: 'soldier', loadout: { primary: 'carbine', mender: false, grenades: false } });
@@ -294,8 +294,8 @@ test('the stronghold gone: a running channel fails without consuming, and use is
 });
 
 test('bots: buy at spawn with spare budget (not without); use it when far, hurt and out of combat; not in combat', () => {
-  // N.6c: this test assumes structures build themselves and a bare start (construction 'auto'); sites have their own tests in construction.test.js
-  const m = new Match({ settings: { construction: 'auto' }, seed: 9, soldiers: 1, skill: 0.5 });
+  // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
+  const m = new Match({ settings: { opening: false }, seed: 9, soldiers: 1, skill: 0.5 });
   m.teams[0].tech.add('nanolab');
   const bot = [...m.players.values()].find((q) => q.bot && q.team === 0);
   run(m, 8);
