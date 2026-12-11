@@ -12,6 +12,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
+import { prepareView, openAndMeasure, describeProblems } from './hud-audit-lib.mjs';
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
@@ -1610,6 +1611,25 @@ try {
   };
   await scenario(browser, 'minimap', (page) => minimapCheck(page, 'desktop'));
   await scenario(browser, 'minimap-mobile', (page) => minimapCheck(page, 'mobile'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  // U.3: HUD layout guard. Every optional window is forced open at once (combat log, team window, fields list, chat with
+  // messages, kill feed, toasts, capture bar, profession panel / module panel; the services prompt is modal and left out)
+  // and no two HUD boxes may intersect and none may stick out of the viewport. Same core as tools/hud-overlap.mjs
+  // (tools/hud-audit-lib.mjs); that tool covers all six sizes, this covers desktop and phone landscape in both views.
+  const hudLayoutCheck = async (page, tag) => {
+    const bad = [];
+    for (const view of ['soldier', 'commander']) {
+      await prepareView(page, base, view);
+      const r = await openAndMeasure(page, view);
+      console.log(`    ${tag} ${view}: ${r.count} boxes, ${r.overlaps.length} overlaps, ${r.clipped.length} clipped${r.notes.length ? `, not opened: ${r.notes.join(', ')}` : ''}`);
+      if (r.count < 8) bad.push(`[${tag} ${view}] only ${r.count} HUD boxes measured, the audit is not seeing the HUD`);
+      bad.push(...describeProblems(r, `${tag} ${view}`));
+      if (bad.length) await page.screenshot({ path: path.join(out, `hud-layout-${tag}-${view}.png`) });
+    }
+    if (bad.length) throw new Error(`HUD layout:\n    ${bad.join('\n    ')}`);
+  };
+  await scenario(browser, 'hud-layout', (page) => hudLayoutCheck(page, 'desktop'));
+  await scenario(browser, 'hud-layout-phone', (page) => hudLayoutCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 
   // R0.4: first run shows the soldier tips, dismissal persists across a reload, tips can be shown again; the menu has a
   // How to play panel and a version label that fit the viewport. Run on a desktop and phone-sized viewports.
