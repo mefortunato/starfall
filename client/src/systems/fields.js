@@ -20,6 +20,7 @@
 // and the minimap, and the cues (sfx-data.js CUES field.*) sound the warning, opening, capture start, capture, loss and contest.
 
 import './fields.css';
+import { placePanel } from '../hud-layout.js';
 import * as THREE from 'three';
 import { TEAMS } from '../../../shared/game/data.js';
 import { BONUSES as B, BULWARK as BW, DOMINANCE as D, OUTPOSTS as OUT } from '../../../shared/game/fields-data.js';
@@ -59,7 +60,7 @@ export default function fields(game) {
   cap.append(capTitle, capBar, capNote);
   list.hidden = cap.hidden = true;
   const bannersEl = h('div', 'fld-banners');
-  hudRoot.append(list, cap, bannersEl);
+  placePanel(list, 'fields-list'); placePanel(cap, 'field-capture'); placePanel(bannersEl, 'field-banners');
   const queue = new BannerQueue();
   let bannerKey = '';
 

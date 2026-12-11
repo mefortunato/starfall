@@ -7,6 +7,7 @@
 // Keys are read in a capture-phase keydown listener through the player's bindings (interact).
 
 import './services.css';
+import { placePanel } from '../hud-layout.js';
 import { STRUCTURES } from '../../../shared/game/data.js';
 import { makeArsenal } from '../../../shared/game/arsenal.js';
 import { SERVICES, swapCost, loadoutOfItems } from '../../../shared/game/services-data.js';
@@ -30,7 +31,8 @@ export default function services(game) {
   const indicator = h('div', 'svc-heal');
   const panel = h('div', 'svc-panel sheet');
   prompt.hidden = indicator.hidden = panel.hidden = true;
-  hudRoot.append(prompt, indicator, panel);
+  hudRoot.append(panel);
+  placePanel(prompt, 'services-prompt'); placePanel(indicator, 'services-heal');
 
   const aliveSoldier = () => game.mode === 'soldier' && game.soldier.alive && !!game.soldier.arsenal;
   const send = (msg) => game.net.send(msg);

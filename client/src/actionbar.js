@@ -6,6 +6,7 @@
 // buttons beside the bar, not slots.
 
 import { WEAPONS } from '../../shared/game/data.js';
+import { placePanel } from './hud-layout.js';
 import { magSize } from '../../shared/game/arsenal.js';
 import { WEAPON_COMBAT } from '../../shared/game/combat-data.js';
 import { CONTROLS as C, SLOT_NAMES } from './controls-data.js';
@@ -299,7 +300,7 @@ export class ActionBar {
       this.tools.append(b);
     }
     this.root.append(this.castEl, this.row, this.tools);
-    hud.append(this.root);
+    placePanel(this.root, 'action-bar');
     this.book = new ActionBook(this);
     this.tip = h('div', 'ab-tip');
     this.tip.hidden = true;

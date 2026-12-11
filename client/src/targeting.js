@@ -6,6 +6,7 @@
 // The top half is pure (importable in node for tests): cycling order and threat colour. The class needs the running Game.
 
 import * as THREE from 'three';
+import { placePanel } from './hud-layout.js';
 import { sfx } from './sfx.js';
 import { getRace } from '../../shared/races.js';
 import { PROFESSIONS } from '../../shared/game/professions-data.js';
@@ -102,7 +103,7 @@ export class Targeting {
     fightBar.append(this.fFightFill);
     this.fFight.append(h('em', null, 'Engaged'), this.fFightName, fightBar);
     this.frame.append(head, this.fBar, meta, this.fCast, this.fFight);
-    this.root.append(this.frame);
+    placePanel(this.frame, 'target-frame');
 
     // The aim's corner brackets and the fighting target's "Engaged" chip, drawn over the world.
     this.brackets = h('div', 'tg-brackets');
@@ -130,6 +131,7 @@ export class Targeting {
   dispose() {
     this.bars.dispose();
     this.root.remove();
+    this.frame.remove();
     this.g.scene.remove(this.ring);
     this.ring.geometry.dispose();
     this.ring.material.dispose();

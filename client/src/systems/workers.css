@@ -1,6 +1,6 @@
 /* Workers (client/src/systems/workers.js): the commander's worker panel and the hire button in the build bar. */
 .wk-panel {
-  position: absolute; right: 16px; top: 112px; width: 232px; padding: 6px 8px 8px;
+  width: 232px; padding: 6px 8px 8px;
   font: 12px/1.35 system-ui, sans-serif; color: #d8f6ff;
   background: #0d0820dd; border: 1px solid #7fe9ff55; border-radius: 4px; pointer-events: auto; z-index: 6;
 }
@@ -19,5 +19,5 @@
 #hud .wk-panel .wk-btns button { padding: 2px 6px; font-size: 11px; color: #d8f6ff; background: #1b2438cc; border: 1px solid #38f2ff55; }
 #hud .bb.wk-hire { border-color: #7fe9ff88; }
 @media (max-width: 760px) {
-  .wk-panel { top: 96px; right: 6px; width: 190px; font-size: 11px; }
+  .wk-panel { width: 190px; font-size: 11px; }
 }

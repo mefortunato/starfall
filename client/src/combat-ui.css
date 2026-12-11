@@ -4,7 +4,7 @@
 
 /* ---- target frame and name plates */
 .tg-root { position: absolute; inset: 0; pointer-events: none; }
-.tg-frame { position: absolute; left: 16px; top: 56px; width: 250px; padding: 7px 10px 8px; background: #0d0820dd; border: 1px solid #ff5a4a88; border-left-width: 3px; }
+.tg-frame { width: 250px; padding: 7px 10px 8px; background: #0d0820dd; border: 1px solid #ff5a4a88; border-left-width: 3px; }
 .tg-frame.friend { border-color: #5bc8ff88; }
 .tg-frame.me { border-color: #6dff9a88; }
 .tg-head { display: flex; align-items: baseline; gap: 8px; }
@@ -41,9 +41,9 @@
 .tg-fight.far { opacity: 0.6; }
 
 /* ---- action bar */
-.ab-root { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
+.ab-root { display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
 .ab-root[hidden] { display: none; }
-.ab-row { display: flex; align-items: flex-end; gap: 3px; pointer-events: auto; }
+.ab-row { display: flex; flex-wrap: wrap; justify-content: center; max-width: 100%; align-items: flex-end; gap: 3px; pointer-events: auto; }
 .ab-gap { width: 10px; }
 .ab-tools { display: flex; gap: 4px; pointer-events: auto; }
 .ab-tools button { opacity: 0.8; }
@@ -125,7 +125,7 @@
 .ct-float.taken { color: #ff5a4a; }
 .ct-float.taken.crit { font-size: 30px; color: #ff2a1a; }
 .ct-float.small { font-size: 13px; opacity: 0.8; font-weight: normal; }
-#hud .ct-log { left: 16px; bottom: 14px; width: min(420px, calc(50vw - 110px)); height: 118px; padding: 6px 8px; display: flex; flex-direction: column; pointer-events: auto; z-index: 15; }
+#hud .ct-log { width: 100%; height: 118px; padding: 6px 8px; display: flex; flex-direction: column; pointer-events: auto; z-index: 15; }
 .ct-log[hidden] { display: none; }
 .ct-log header { display: flex; justify-content: space-between; align-items: center; font-size: 11px; letter-spacing: 0.15em; color: #38f2ff; margin-bottom: 4px; }
 .ct-log header button { padding: 0 6px !important; }
@@ -181,13 +181,8 @@
 .ab-slot .ab-badge:hover { background: #fff; }
 .ab-slot .ab-badge[hidden] { display: none; }
 
-/* The log stacks directly above the chat window (left column). Below it there is no room: the action bar and the weapon
-   box run from x 168 across the bottom. 156px = the chat's bottom, 26vh = its tallest log, 30px = its channel row. */
-#hud .ct-log { left: 16px; bottom: calc(156px + 26vh + 20px); width: min(420px, calc(50vw - 110px)); height: 80px; }
-#hud:has(#cmdbar:not([hidden])) .ct-log { bottom: calc(140px + 26vh + 20px); }
+/* The log stands in the left column (hud-layout.js), above the chat; it folds to its title bar when the column is short. */
+#hud .ct-log { height: 80px; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
-  #hud .ct-log { left: calc(var(--sal, 0px) + 6px); bottom: calc(var(--sab, 0px) + 152px + 10vh + 30px); width: 44vw; height: 90px; font-size: 10px; }
-  #hud:has(#cmdbar:not([hidden])) .ct-log { bottom: calc(var(--sab, 0px) + 56px + 10vh + 30px); }
+  #hud .ct-log { height: 90px; font-size: 10px; }
 }
-/* Very short windows: the log and the Control Fields list would share the left column; the list yields while the log is open. */
-@media (max-height: 640px) { #hud:has(.ct-log:not([hidden])) .fld-list { display: none; } }

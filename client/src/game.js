@@ -34,6 +34,7 @@ import { CombatText } from './combat-text.js';
 import { PerksPanel } from './pperks-panel.js';
 import { mountKeybindScreen } from './keybinds.js';
 import './combat-ui.css';
+import './hud-layout.css';
 
 
 export class Game {

@@ -2,6 +2,7 @@
 // driven by welcome.sys.escalation and the `threat` message.
 
 import './escalation.css';
+import { placePanel } from '../hud-layout.js';
 
 const NAMES = ['', 'Quiet', 'Stirring', 'Restless', 'Hostile', 'Swarming', 'Rampant', 'Hive Surge', 'Extinction'];
 const MAX = 8, RAID_FROM = 5, SURGE_AT = 7;
@@ -18,7 +19,7 @@ export default function escalation(game) {
   for (let i = 0; i < MAX; i++) pips.append(document.createElement('i'));
   const eta = document.createElement('small');
   badge.append(label, pips, eta);
-  root.append(badge);
+  placePanel(badge, 'threat-badge');
   let shown = '';
 
   function render() {

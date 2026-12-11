@@ -9,6 +9,7 @@
 // teammate (game.bodies), my own hp. Nothing is sent. Pure rules: team-window-logic.js; numbers: team-window-data.js.
 
 import './team-window.css';
+import { placePanel } from '../hud-layout.js';
 import { getRace } from '../../../shared/races.js';
 import { PROFESSIONS } from '../../../shared/game/professions-data.js';
 import { TEAMWIN } from '../team-window-data.js';
@@ -38,7 +39,7 @@ export default function teamWindow(game) {
   const list = el('div', 'tw-list');
   root.append(head, list);
   root.hidden = true;
-  hud?.append(root);
+  placePanel(root, 'team-window');
 
   const rows = []; // pooled row elements
   let clock = 0, shown = [];

@@ -1,16 +1,16 @@
-/* Next to the health bar: left of it on desktop, in the bottom-left corner (name only) on phones. */
-.prof-badge { position: absolute; right: calc(50% + 175px); bottom: 24px; display: flex; flex-direction: column; align-items: flex-end; padding: 2px 10px; font-size: 13px; line-height: 1.2; background: #0d0820b0; border-right: 3px solid var(--rc, #38f2ff); pointer-events: auto; white-space: nowrap; }
+/* Next to the health bar (bottom row, hud-layout.js); name only on phones. */
+.prof-badge { display: flex; flex-direction: column; align-items: flex-end; padding: 2px 10px; font-size: 13px; line-height: 1.2; background: #0d0820b0; border-right: 3px solid var(--rc, #38f2ff); pointer-events: auto; white-space: nowrap; }
 .prof-badge b { letter-spacing: 0.08em; }
 .prof-badge i { font-style: normal; font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--rc, #38f2ff); }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
-  .prof-badge { right: auto; left: calc(var(--sal, 0px) + 6px); bottom: calc(var(--sab, 0px) + 8px); font-size: 10px; padding: 0 6px; max-width: calc(50vw - 110px); overflow: hidden; text-overflow: ellipsis; }
+  .prof-badge { font-size: 10px; padding: 0 6px; max-width: calc(50vw - 110px); overflow: hidden; text-overflow: ellipsis; }
   .prof-badge i { display: none; }
 }
 .prof-badge { cursor: pointer; }
-/* The profession and pairing panel above the badge (click it); never wider than the space beside the health bar. */
-.prof-pair-panel { position: absolute; right: calc(50% + 175px); bottom: 58px; width: 300px; max-width: calc(50vw - 190px); min-width: 220px; padding: 6px 8px; background: #0d0820e8; border: 1px solid #38f2ff55; font-size: 11px; line-height: 1.4; pointer-events: auto; z-index: 5; }
+/* The profession and pairing panel above the badge (click it): its own row of the bottom region. */
+.prof-pair-panel { width: 300px; min-width: 0; padding: 6px 8px; background: #0d0820e8; border: 1px solid #38f2ff55; font-size: 11px; line-height: 1.4; pointer-events: auto; z-index: 5; }
 .prof-pair-panel .pair-passives { margin: 0 0 5px; color: #ffb9e9; }
 .prof-pair-panel .prof-pair { padding: 5px 7px; font-size: 11px; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
-  .prof-pair-panel { right: auto; left: calc(var(--sal, 0px) + 6px); bottom: calc(var(--sab, 0px) + 34px); width: min(300px, calc(100vw - 20px)); max-width: none; max-height: 45vh; overflow-y: auto; }
+  .prof-pair-panel { width: min(300px, calc(100vw - 20px)); max-height: 45vh; overflow-y: auto; }
 }

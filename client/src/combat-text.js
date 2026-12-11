@@ -4,6 +4,7 @@
 
 import { WEAPONS, structureName } from '../../shared/game/data.js';
 import { CONTROLS as C } from './controls-data.js';
+import { placePanel } from './hud-layout.js';
 
 const h = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -27,7 +28,8 @@ export class CombatText {
     this.lines = h('div', 'ct-lines');
     this.log.append(head, this.lines);
     const hud = document.getElementById('hud');
-    hud.append(this.layer, this.log);
+    hud.append(this.layer);
+    placePanel(this.log, 'combat-log');
   }
 
   dispose() { this.layer.remove(); this.log.remove(); }
