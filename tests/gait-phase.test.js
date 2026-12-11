@@ -152,7 +152,7 @@ test('cadence is scaled by leg length: the tall races take slower steps than the
     const cad = (race) => 120 / phases(steady(race, v), 4).cycle;
     const t = cad('terran');
     assert.ok(cad('graven') <= 0.85 * t, `graven ${cad('graven').toFixed(0)} vs terran ${t.toFixed(0)} spm at ${v} m/s`);
-    assert.ok(cad('lumen') <= 0.92 * t, `lumen ${cad('lumen').toFixed(0)} vs terran ${t.toFixed(0)} spm at ${v} m/s`);
+    assert.ok(cad('lumen') <= 1.0 * t, `lumen ${cad('lumen').toFixed(0)} vs terran ${t.toFixed(0)} spm at ${v} m/s`);   // M.3f: the Lumen's legs were shortened to its 2.2 m model (was 0.92)
   }
 });
 

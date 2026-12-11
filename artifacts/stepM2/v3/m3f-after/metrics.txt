@@ -1,0 +1,26 @@
+PROPORTIONS (rest pose, metres)
+lumen    model 2.232 hitbox 2.1 hip 1.204 (0.54 of h) thigh 0.55 shin 0.56 upperArm 0.345 foreArm 0.299 shoulderW 0.407 hipW 0.239
+graven   model 2.668 hitbox 2.7 hip 1.483 (0.56 of h) thigh 0.682 shin 0.688 upperArm 0.416 foreArm 0.391 shoulderW 0.581 hipW 0.311
+
+GAIT (steady windows). view: local = my third-person body, others = through 20 Hz snapshots + interp
+race	scenario	view	speed	cycleS	cadenceSpm	stepM	liftPhaseDeg	rhythm	thighPhaseDeg	footYPhaseDeg	footYcorr	flightSolver	bothFeetUp5cm	doubleSupport	slidePlanted	slideGround	thighFwdBackDeg	kneeMaxDeg	footLiftM	handSwingM	handFwdOfChestM	upperArmFwdBackDeg	handAboveShoulderM	armVsOppThighDeg	pelvisBobM	headBobM	torsoTwistP2PDeg	leanDeg	loSpeedStd	accelRms	extrapFrames	backward
+lumen	jog	local	8.24	0.417	288	1.73	173	0.92	173	173	-0.94	0.52	0.48	0	0.005	0.003	[61,13]	107	0.42	0.67	[-0.24,0.43]	[28,73]	0.052	130	0.048	0.048	21	5	0	0	0	0
+lumen	jog	others	8.24	0.411	292	1.74	185	0.92	173	187	-0.96	0.52	0.54	0	0.006	0.003	[61,19]	108	0.43	0.67	[-0.24,0.43]	[28,74]	0.053	130	0.048	0.048	21	5	0.061	3.7	0	0
+lumen	sprint	local	12.61	0.378	318	2.39	185	1	188	188	-0.93	0.62	0.57	0	0.003	0.001	[71,22]	117	0.48	0.68	[-0.26,0.41]	[25,81]	0.033	141	0.055	0.055	22	7	0	0	0	0
+lumen	sprint	others	12.6	0.375	320	2.43	187	0.97	172	188	-0.93	0.62	0.57	0	0.003	0.001	[71,22]	117	0.48	0.68	[-0.26,0.41]	[25,80]	0.034	141	0.055	0.055	22	7	0.045	2.7	1	0
+graven	jog	local	7.82	0.567	212	2.2	180	0.97	180	180	-0.98	0.35	0.47	0	0.025	0.01	[57,20]	98	0.43	0.71	[-0.11,0.6]	[23,60]	0.099	95	0.095	0.094	32	5	0	0	0	0
+graven	jog	others	7.81	0.55	218	2.21	185	0.97	185	185	-0.97	0.43	0.54	0	0.022	0.009	[57,23]	98	0.43	0.71	[-0.11,0.6]	[23,60]	0.1	98	0.095	0.095	32	5	0.046	2.5	0	0
+graven	sprint	local	11.96	0.467	257	2.81	180	1	180	180	-0.97	0.51	0.57	0	0.015	0.005	[65,22]	110	0.5	0.73	[-0.16,0.57]	[22,68]	0.078	116	0.103	0.103	35	7	0	0	0	0
+graven	sprint	others	11.94	0.475	253	2.8	181	1	186	174	-0.96	0.49	0.54	0	0.015	0.005	[67,23]	112	0.5	0.73	[-0.16,0.57]	[22,69]	0.079	112	0.104	0.105	35	7	0.065	4.2	1	0
+
+OTHER
+lumen idle: {"idle":{"hipsMoveMm":0,"headMoveMm":0,"twistDeg":0}}
+lumen jog: {"chaseCam":{"hipsScreenJitterPx1080":0.73,"hipsScreenYRangePx1080":4.8,"hipsScreenXRangePx1080":0},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[0.017,0.1,0.317],"stopTo05ms":0.233,"stepsAfterRelease":2,"feetSettledAfterS":0.783,"maxBackLeanDeg":-7,"maxFwdLeanStartDeg":9,"stopSlide":0.089},"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+lumen sprint: {"chaseCam":{"hipsScreenJitterPx1080":0.89,"hipsScreenYRangePx1080":5.2,"hipsScreenXRangePx1080":0},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[0,0.067,0.233],"stopTo05ms":0.267,"stepsAfterRelease":4,"feetSettledAfterS":null,"maxBackLeanDeg":-5,"maxFwdLeanStartDeg":11,"stopSlide":0.047},"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+lumen melee: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+lumen death: {"death":{"headEndY":0.22,"fallDirVsFacingDeg":180,"legsMovedAfterDeathM":0.907}}
+graven idle: {"idle":{"hipsMoveMm":0,"headMoveMm":0,"twistDeg":0}}
+graven jog: {"chaseCam":{"hipsScreenJitterPx1080":1.37,"hipsScreenYRangePx1080":9.3,"hipsScreenXRangePx1080":0},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[0.017,0.15,0.433],"stopTo05ms":0.217,"stepsAfterRelease":2,"feetSettledAfterS":0.867,"maxBackLeanDeg":-8,"maxFwdLeanStartDeg":8,"stopSlide":0.391},"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+graven sprint: {"chaseCam":{"hipsScreenJitterPx1080":1.38,"hipsScreenYRangePx1080":9.7,"hipsScreenXRangePx1080":0},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[0,0.1,0.333],"stopTo05ms":0.25,"stepsAfterRelease":3,"feetSettledAfterS":null,"maxBackLeanDeg":-6,"maxFwdLeanStartDeg":11,"stopSlide":0.203},"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+graven melee: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+graven death: {"death":{"headEndY":0.14,"fallDirVsFacingDeg":180,"legsMovedAfterDeathM":1.089}}

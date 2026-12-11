@@ -1,0 +1,26 @@
+PROPORTIONS (rest pose, metres)
+lumen    model 2.584 hitbox 2.1 hip 1.389 (0.54 of h) thigh 0.71 shin 0.582 upperArm 0.401 foreArm 0.348 shoulderW 0.473 hipW 0.278
+graven   model 2.654 hitbox 2.7 hip 1.469 (0.55 of h) thigh 0.741 shin 0.626 upperArm 0.416 foreArm 0.391 shoulderW 0.581 hipW 0.311
+
+GAIT (steady windows). view: local = my third-person body, others = through 20 Hz snapshots + interp
+race	scenario	view	speed	cycleS	cadenceSpm	stepM	liftPhaseDeg	rhythm	thighPhaseDeg	footYPhaseDeg	footYcorr	flightSolver	bothFeetUp5cm	doubleSupport	slidePlanted	slideGround	thighFwdBackDeg	kneeMaxDeg	footLiftM	handSwingM	handFwdOfChestM	upperArmFwdBackDeg	handAboveShoulderM	armVsOppThighDeg	pelvisBobM	headBobM	torsoTwistP2PDeg	leanDeg	loSpeedStd	accelRms	extrapFrames	backward
+lumen	jog	local	8.24	0.45	267	1.88	173	0.93	173	173	-0.95	0.51	0.62	0	0.006	0.002	[53,16]	107	0.49	0.79	[-0.28,0.5]	[28,74]	0.061	133	0.047	0.047	21	5	0	0	0	0
+lumen	jog	others	8.24	0.45	267	1.87	173	0.93	173	173	-0.94	0.53	0.63	0	0.005	0.002	[53,16]	107	0.49	0.79	[-0.28,0.5]	[28,73]	0.062	133	0.047	0.047	21	5	0.061	3.7	0	0
+lumen	sprint	local	12.61	0.408	294	2.61	181	1	173	173	-0.93	0.64	0.75	0	0.003	0	[64,18]	117	0.58	0.79	[-0.31,0.48]	[25,81]	0.039	130	0.05	0.05	22	7	0	0	0	0
+lumen	sprint	others	12.6	0.408	294	2.6	176	0.95	173	173	-0.93	0.6	0.7	0	0.003	0	[64,18]	117	0.59	0.79	[-0.31,0.48]	[26,81]	0.04	130	0.051	0.051	22	7	0.045	2.7	1	0
+graven	jog	local	7.82	0.55	218	2.2	185	0.97	185	175	-0.97	0.37	0.47	0	0.024	0.01	[53,23]	99	0.43	0.71	[-0.11,0.6]	[23,60]	0.099	98	0.094	0.094	32	5	0	0	0	0
+graven	jog	others	7.81	0.55	218	2.21	180	0.98	175	185	-0.97	0.43	0.54	0	0.022	0.009	[53,29]	98	0.43	0.71	[-0.11,0.6]	[23,60]	0.1	98	0.095	0.095	32	5	0.046	2.5	0	0
+graven	sprint	local	11.96	0.483	248	2.85	180	0.98	186	186	-0.96	0.52	0.54	0	0.015	0.005	[63,23]	113	0.5	0.73	[-0.16,0.57]	[22,68]	0.078	112	0.104	0.103	35	7	0	0	0	0
+graven	sprint	others	11.94	0.475	253	2.81	177	1	174	174	-0.96	0.51	0.54	0	0.014	0.005	[60,27]	111	0.5	0.73	[-0.16,0.57]	[22,69]	0.08	112	0.104	0.104	35	7	0.065	4.2	1	0
+
+OTHER
+lumen idle: {"idle":{"hipsMoveMm":0,"headMoveMm":0,"twistDeg":0}}
+lumen jog: {"chaseCam":{"hipsScreenJitterPx1080":0.61,"hipsScreenYRangePx1080":4.7,"hipsScreenXRangePx1080":0},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[0.017,0.117,0.333],"stopTo05ms":0.233,"stepsAfterRelease":2,"feetSettledAfterS":0.783,"maxBackLeanDeg":-7,"maxFwdLeanStartDeg":9,"stopSlide":0.083},"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+lumen sprint: {"chaseCam":{"hipsScreenJitterPx1080":0.67,"hipsScreenYRangePx1080":4.9,"hipsScreenXRangePx1080":0},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[0,0.083,0.25],"stopTo05ms":0.267,"stepsAfterRelease":4,"feetSettledAfterS":null,"maxBackLeanDeg":-5,"maxFwdLeanStartDeg":11,"stopSlide":0.069},"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+lumen melee: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+lumen death: {"death":{"headEndY":0.24,"fallDirVsFacingDeg":180,"legsMovedAfterDeathM":0.546}}
+graven idle: {"idle":{"hipsMoveMm":0,"headMoveMm":0,"twistDeg":0}}
+graven jog: {"chaseCam":{"hipsScreenJitterPx1080":1.27,"hipsScreenYRangePx1080":9.2,"hipsScreenXRangePx1080":0},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[0.017,0.15,0.433],"stopTo05ms":0.217,"stepsAfterRelease":2,"feetSettledAfterS":0.867,"maxBackLeanDeg":-8,"maxFwdLeanStartDeg":8,"stopSlide":0.413},"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+graven sprint: {"chaseCam":{"hipsScreenJitterPx1080":1.36,"hipsScreenYRangePx1080":9.7,"hipsScreenXRangePx1080":0},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[0,0.1,0.333],"stopTo05ms":0.25,"stepsAfterRelease":3,"feetSettledAfterS":null,"maxBackLeanDeg":-6,"maxFwdLeanStartDeg":11,"stopSlide":0.202},"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+graven melee: {"weapon":{"gunToNearestHandM":[0,0],"whileMovingM":[0,0]}}
+graven death: {"death":{"headEndY":0.13,"fallDirVsFacingDeg":180,"legsMovedAfterDeathM":1.071}}
