@@ -74,3 +74,7 @@
   .fld-banners { top: 46vh; width: min(290px, calc(100vw - 12px)); }
   #hud.fld-has #toasts { top: 20vh; }
 }
+
+/* Short desktop windows: the bonus lines would run into the chat; they stay on the tooltips. Never taller than the room above the chat. */
+.fld-list { max-height: calc(100vh - 176px - 170px - 26vh); overflow: hidden; }
+@media (max-height: 860px) and (min-width: 761px) { .fld-sec { display: none; } }

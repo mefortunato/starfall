@@ -466,6 +466,16 @@ Server-side only for rewards; solo never persists.
 | P6.2 | 1 | **Workshop API.** Merge, fuse, reroll, salvage as server transactions. | `server/workshop.js`, `shared/game/workshop.js` (pure rules), `tests/workshop.test.js` | `server/api.js` | P5.1 | todo |
 | P6.3 | 2 | **Client: workshop.** Stash grid, merge/fuse/reroll/salvage screens with previews. | `client/src/workshop.js`, CSS | `main.js`, `index.html` | P6.2 | todo |
 
+## Track U: HUD layout and movable windows (owner request 2026-12-11; planned, not started; DESIGN §17.15)
+
+Why: the HUD grew one panel at a time and every panel picked its own corner with fixed pixel offsets. Overlaps keep appearing (Control Fields list vs target frame, vs chat, vs combat log; log vs hotbar), and each fix moved the problem. Do this as one package, after the current phase, not as more one-off CSS patches.
+
+| ID | Wave | Package | Owns | Touches | Depends on | Status |
+|---|---|---|---|---|---|---|
+| U.1 | 1 | **Layout audit and anchor regions.** Measure every HUD element at 5 viewport sizes (1920x1080, 1280x720, 1000x700, 800x600, phone landscape and portrait) with a script that fails on any overlap; replace per-panel pixel offsets with named regions (see DESIGN §17.15). | `client/src/hud-layout.js`, `client/src/hud-layout.css`, `tools/hud-overlap.mjs`, `tests/hud-layout.test.js` | each system's CSS (positions only) | none | todo |
+| U.2 | 2 | **Movable windows.** Drag by the title bar, optional resize, snap to region edges, clamp to the viewport, per-window collapse; positions saved per profile (`starfall.hudlayout`, per viewport class); "Reset layout" in Controls and a long-press/gear unlock on phones. | `client/src/hud-windows.js`, CSS | `team-window.js`, `fields.js`, `combat-text.js` (log), chat, minimap | U.1 | todo |
+| U.3 | 2 | **Smoke guard.** A smoke scenario opens every optional window at once (log, team, fields, chat, services) and asserts no overlaps and none clipped by the viewport, desktop and phone; part of `npm run smoke`. | `tools/smoke.mjs` | | U.1 | todo |
+
 ## Track V: visual quality (independent)
 
 Renderer and art upgrades that don't change rules. Can run beside any phase; touches only client files. Measure frame

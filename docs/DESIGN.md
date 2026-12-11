@@ -1645,3 +1645,12 @@ line. Trees and bushes are not in shared data, so "cover" means low ground plus 
 
 **Client.** Alt+E (or plain E next to a relay; at the stronghold E stays the services screen) opens a small destination sheet; a bar shows the channel; a ring and column mark both ends. Protocol in `docs/ARCHITECTURE.md` (`rdp`). Tests `tests/redeploy.test.js`; `npm run sim` prints a `redeploy (R.1)` line.
 
+### 17.15 HUD layout and movable windows (owner request 2026-12-11; planned, not built)
+
+**Problem.** Each HUD element positions itself with its own fixed offsets, so any new or tall panel collides with something (seen: Control Fields list over the target frame and the chat, combat log over the hotbar and the Control Fields list). The bottom row (action bar and weapon box, from x 168 across at 1280 wide) leaves no free space under the chat.
+
+**Plan.**
+1. **Regions, not offsets.** The HUD is laid out in named regions: top-left (target frame), left column (fields list, then log, then chat, stacked by flow, not by pixel), right column (kill feed, team window, minimap), top-centre (banners, score), bottom-centre (vitals, action bar, weapon box, never shared), centre (prompts). Panels are placed into a region and stack in order, so two panels cannot overlap; a region that runs out of room collapses its lowest-priority panel to its title bar.
+2. **Movable windows.** The optional windows (combat log, team window, Control Fields list, chat, kill feed, stronghold sheets that are not modal) get a title-bar handle: drag to move, snap to region edges, clamp inside the viewport and away from the bottom-centre block, collapse button, optional resize for the log and chat. Positions are saved per profile and per viewport class (desktop, phone landscape, phone portrait). A "Reset layout" button sits in the Controls screen; on touch devices windows move only after an explicit unlock so a swipe never drags one.
+3. **A test that fails on overlap.** `tools/hud-overlap.mjs` opens every optional window at the listed viewport sizes and fails if any two visible HUD boxes intersect or one leaves the viewport; it runs in smoke (U.3) so the next panel cannot regress this.
+4. **Rules for new panels.** A new panel declares its region and priority in one place (`hud-layout.js`), never its own `position: absolute` coordinates.

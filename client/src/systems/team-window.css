@@ -1,7 +1,6 @@
 /* Team window (client/src/systems/team-window.js): right edge, under the kill feed, above the minimap. */
 .tw-panel { position: absolute; right: 16px; top: 170px; width: 196px; max-height: calc(100vh - 170px - 330px); display: flex; flex-direction: column; background: #0d0820cc; border: 1px solid #5bc8ff44; border-right-width: 3px; font-size: 12px; pointer-events: auto; z-index: 6; }
 .tw-panel[hidden] { display: none; }
-#hud:has(.ct-log:not([hidden])) .tw-panel { top: 340px; max-height: calc(100vh - 340px - 330px); }
 .tw-head { display: flex; align-items: center; gap: 4px; padding: 3px 6px; border-bottom: 1px solid #ffffff1f; }
 .tw-head b { flex: 1; font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: #5bc8ff; font-weight: normal; }
 #hud .tw-btn { min-width: 22px; min-height: 0; padding: 0 5px; font-size: 11px; line-height: 16px; background: #ffffff12; color: #cfe; border: 1px solid #ffffff33; cursor: pointer; }
