@@ -10,7 +10,7 @@
 
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { prepareView, openAndMeasure, describeProblems } from './hud-audit-lib.mjs';
 
@@ -138,6 +138,29 @@ try {
     await page.locator('#pairing').scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(out, 'pairing-mobile.png') });
   }, { viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  // Q.1 spike: the Quaternius-rig Terran (client/src/q-character.js) behind the starfall.qchar switch, off in every other scenario.
+  if (!existsSync(path.join(root, 'client/public/models/q/ual-mannequin.glb'))) console.log('skip qchar-spike: client/public/models/q/ual-mannequin.glb is missing (run node tools/characters/fetch-quaternius.mjs)');
+  else await scenario(browser, 'qchar-spike', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true, race: 'terran' });
+    await page.evaluate(() => localStorage.setItem('starfall.race', 'terran'));
+    await page.goto(base);
+    await page.waitForSelector('[data-mode="qchar-preview"]', { timeout: 30000 });
+    await page.click('[data-mode="qchar-preview"]');
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: path.join(out, 'qchar-picker.png') });
+    await page.evaluate(() => localStorage.setItem('starfall.qchar', '1'));
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(4000);
+    await page.keyboard.press('Space');
+    await fastForward(page, 15);
+    await page.waitForTimeout(2500);
+    const n = await page.evaluate(() => [...window.starfall.game.bodies.values()].filter((b) => b.character.q).length);
+    if (!n) throw new Error('no body is using the Quaternius model with starfall.qchar on');
+    await page.screenshot({ path: path.join(out, 'qchar-solo.png') });
+  });
 
   await scenario(browser, 'solo-soldier', async (page) => {
     await page.goto(base);

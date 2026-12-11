@@ -1,0 +1,276 @@
+[
+  {
+    "race": "terran",
+    "scenario": "idle",
+    "idle": {
+      "hipsMoveMm": 0,
+      "headMoveMm": 1,
+      "twistDeg": 0
+    }
+  },
+  {
+    "race": "terran",
+    "scenario": "jog",
+    "local": {
+      "speed": 8.5,
+      "cycleS": 0.4,
+      "cadenceSpm": 300,
+      "liftPhaseDeg": 180,
+      "rhythm": 1,
+      "thighPhaseDeg": 180,
+      "footYPhaseDeg": 180,
+      "footYcorr": -0.95,
+      "flightSolver": 0.52,
+      "doubleSupport": 0,
+      "bothFeetUp5cm": 0.4,
+      "stepM": 1.72,
+      "strideM": 3.43,
+      "slidePlanted": 0.009,
+      "slideGround": 0.005,
+      "maxSlideFrameCm": 0.5,
+      "thighFwdBackDeg": [
+        64,
+        19
+      ],
+      "kneeMaxDeg": 111,
+      "footLiftM": 0.36,
+      "handSwingM": 0.49,
+      "handAboveShoulderM": 0.08,
+      "armVsOppThighDeg": 120,
+      "upperArmFwdBackDeg": [
+        23,
+        69
+      ],
+      "handFwdOfChestM": [
+        -0.08,
+        0.41
+      ],
+      "handLRDeg": 165,
+      "pelvisBobM": 0.056,
+      "headBobM": 0.056,
+      "torsoTwistP2PDeg": 26,
+      "leanDeg": 7,
+      "loSpeedStd": 0,
+      "accelRms": 0,
+      "extrapFrames": 0,
+      "backward": 0
+    },
+    "others": {
+      "speed": 8.49,
+      "cycleS": 0.4,
+      "cadenceSpm": 300,
+      "liftPhaseDeg": 180,
+      "rhythm": 1,
+      "thighPhaseDeg": 180,
+      "footYPhaseDeg": 180,
+      "footYcorr": -0.95,
+      "flightSolver": 0.48,
+      "doubleSupport": 0,
+      "bothFeetUp5cm": 0.32,
+      "stepM": 1.71,
+      "strideM": 3.43,
+      "slidePlanted": 0.009,
+      "slideGround": 0.005,
+      "maxSlideFrameCm": 0.5,
+      "thighFwdBackDeg": [
+        64,
+        19
+      ],
+      "kneeMaxDeg": 111,
+      "footLiftM": 0.36,
+      "handSwingM": 0.49,
+      "handAboveShoulderM": 0.08,
+      "armVsOppThighDeg": 120,
+      "upperArmFwdBackDeg": [
+        23,
+        69
+      ],
+      "handFwdOfChestM": [
+        -0.08,
+        0.41
+      ],
+      "handLRDeg": 165,
+      "pelvisBobM": 0.056,
+      "headBobM": 0.056,
+      "torsoTwistP2PDeg": 26,
+      "leanDeg": 7,
+      "loSpeedStd": 0.059,
+      "accelRms": 6.3,
+      "extrapFrames": 0,
+      "backward": 0
+    },
+    "chaseCam": {
+      "hipsScreenJitterPx1080": 1.17,
+      "hipsScreenYRangePx1080": 5.6,
+      "hipsScreenXRangePx1080": 0
+    },
+    "startStop": {
+      "accel10to90s": 0.183,
+      "firstLiftsAfterPress": [
+        0.017,
+        0.1,
+        0.3
+      ],
+      "stopTo05ms": 0.233,
+      "stepsAfterRelease": 2,
+      "feetSettledAfterS": 0.817,
+      "maxBackLeanDeg": -6,
+      "maxFwdLeanStartDeg": 11,
+      "stopSlide": 0.153
+    },
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "race": "terran",
+    "scenario": "sprint",
+    "local": {
+      "speed": 13,
+      "cycleS": 0.358,
+      "cadenceSpm": 335,
+      "liftPhaseDeg": 179,
+      "rhythm": 0.93,
+      "thighPhaseDeg": 180,
+      "footYPhaseDeg": 180,
+      "footYcorr": -0.93,
+      "flightSolver": 0.63,
+      "doubleSupport": 0,
+      "bothFeetUp5cm": 0.52,
+      "stepM": 2.3,
+      "strideM": 4.6,
+      "slidePlanted": 0.005,
+      "slideGround": 0.002,
+      "maxSlideFrameCm": 0.5,
+      "thighFwdBackDeg": [
+        72,
+        38
+      ],
+      "kneeMaxDeg": 120,
+      "footLiftM": 0.4,
+      "handSwingM": 0.49,
+      "handAboveShoulderM": 0.062,
+      "armVsOppThighDeg": 131,
+      "upperArmFwdBackDeg": [
+        19,
+        76
+      ],
+      "handFwdOfChestM": [
+        -0.1,
+        0.39
+      ],
+      "handLRDeg": 164,
+      "pelvisBobM": 0.07,
+      "headBobM": 0.07,
+      "torsoTwistP2PDeg": 26,
+      "leanDeg": 10,
+      "loSpeedStd": 0,
+      "accelRms": 0,
+      "extrapFrames": 0,
+      "backward": 0
+    },
+    "others": {
+      "speed": 12.99,
+      "cycleS": 0.356,
+      "cadenceSpm": 338,
+      "liftPhaseDeg": 186,
+      "rhythm": 0.96,
+      "thighPhaseDeg": 189,
+      "footYPhaseDeg": 189,
+      "footYcorr": -0.93,
+      "flightSolver": 0.6,
+      "doubleSupport": 0,
+      "bothFeetUp5cm": 0.47,
+      "stepM": 2.3,
+      "strideM": 4.6,
+      "slidePlanted": 0.005,
+      "slideGround": 0.002,
+      "maxSlideFrameCm": 0.5,
+      "thighFwdBackDeg": [
+        72,
+        19
+      ],
+      "kneeMaxDeg": 120,
+      "footLiftM": 0.4,
+      "handSwingM": 0.49,
+      "handAboveShoulderM": 0.062,
+      "armVsOppThighDeg": 137,
+      "upperArmFwdBackDeg": [
+        19,
+        76
+      ],
+      "handFwdOfChestM": [
+        -0.1,
+        0.39
+      ],
+      "handLRDeg": 171,
+      "pelvisBobM": 0.07,
+      "headBobM": 0.07,
+      "torsoTwistP2PDeg": 27,
+      "leanDeg": 10,
+      "loSpeedStd": 0.018,
+      "accelRms": 2,
+      "extrapFrames": 1,
+      "backward": 0
+    },
+    "chaseCam": {
+      "hipsScreenJitterPx1080": 1.36,
+      "hipsScreenYRangePx1080": 6.6,
+      "hipsScreenXRangePx1080": 0
+    },
+    "startStop": {
+      "accel10to90s": 0.183,
+      "firstLiftsAfterPress": [
+        0,
+        0.067,
+        0.233
+      ],
+      "stopTo05ms": 0.267,
+      "stepsAfterRelease": 3,
+      "feetSettledAfterS": null,
+      "maxBackLeanDeg": -4,
+      "maxFwdLeanStartDeg": 14,
+      "stopSlide": 0.076
+    },
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "race": "terran",
+    "scenario": "melee",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "race": "terran",
+    "scenario": "death",
+    "death": {
+      "headEndY": 0.15,
+      "fallDirVsFacingDeg": 180,
+      "legsMovedAfterDeathM": 0.717
+    }
+  }
+]

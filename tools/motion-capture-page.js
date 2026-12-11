@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { Character } from '/src/character.js';
 import { loadRaceModel } from '/src/humanmodel.js';
+import { QCharacter, loadQ } from '/src/q-character.js';   // --qchar (Q.1 spike)
 import { CameraRig } from '/src/camera-rig.js';
 import { SnapshotBuffer, ServerClock } from '/src/interp.js';
 import { gunModel } from '/src/viewmodel.js';
@@ -51,7 +52,21 @@ function rng(seed) {
   return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
+// Mixamo-style names used by the numeric dump, on the Quaternius rig (glTF-sanitised node names).
+const Q_NAMES = { Hips: 'DEF-hips', LeftUpLeg: 'DEF-thighL', LeftLeg: 'DEF-shinL', LeftFoot: 'DEF-footL', LeftToeBase: 'DEF-toeL', RightUpLeg: 'DEF-thighR', RightLeg: 'DEF-shinR', RightFoot: 'DEF-footR', RightToeBase: 'DEF-toeR',
+  Spine2: 'DEF-spine002', Head: 'DEF-head', LeftArm: 'DEF-upper_armL', LeftForeArm: 'DEF-forearmL', LeftHand: 'DEF-handL', RightArm: 'DEF-upper_armR', RightForeArm: 'DEF-forearmR', RightHand: 'DEF-handR' };
+
 async function make(race) {
+  const useQ = !!window.__QCHAR && race === 'terran';
+  if (useQ) {
+    await loadQ();
+    const c = new QCharacter(race, '#38f2ff', null);
+    for (let i = 0; i < 200 && !c.q; i++) await new Promise((r) => setTimeout(r, 20));
+    scene.add(c.group);
+    const bones = {};
+    if (c.q) for (const [n, q] of Object.entries(Q_NAMES)) bones[n] = c.q.bones.get(q);
+    return { c, bones };
+  }
   await loadRaceModel(race);
   const c = new Character(race, '#38f2ff', null);
   for (let i = 0; i < 100 && !c.model; i++) await new Promise((r) => setTimeout(r, 20));
@@ -384,5 +399,5 @@ export async function captureRace(race, names = Object.keys(SCENARIOS), { seed =
     local.c.group.rotation.set(0, 0, 0);
   }
   for (const C of [local.c, others.c]) { scene.remove(C.group); C.dispose(); }
-  return { sheets, frames, model: !!local.c.model };
+  return { sheets, frames, model: !!(local.c.model || local.c.q) };
 }
