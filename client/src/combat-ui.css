@@ -125,7 +125,7 @@
 .ct-float.taken { color: #ff5a4a; }
 .ct-float.taken.crit { font-size: 30px; color: #ff2a1a; }
 .ct-float.small { font-size: 13px; opacity: 0.8; font-weight: normal; }
-#hud .ct-log { right: 228px; top: 170px; width: 320px; height: 180px; padding: 6px 8px; display: flex; flex-direction: column; pointer-events: auto; z-index: 15; }
+#hud .ct-log { left: 16px; bottom: 14px; width: min(420px, calc(50vw - 110px)); height: 118px; padding: 6px 8px; display: flex; flex-direction: column; pointer-events: auto; z-index: 15; }
 .ct-log[hidden] { display: none; }
 .ct-log header { display: flex; justify-content: space-between; align-items: center; font-size: 11px; letter-spacing: 0.15em; color: #38f2ff; margin-bottom: 4px; }
 .ct-log header button { padding: 0 6px !important; }
@@ -181,7 +181,7 @@
 .ab-slot .ab-badge:hover { background: #fff; }
 .ab-slot .ab-badge[hidden] { display: none; }
 
-/* The log sits left of the team window so both can stay open (phone: the team window is narrower). */
+/* The log sits bottom left, under the chat window. */
 @media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
-  #hud .ct-log { right: calc(var(--sar, 0px) + min(136px, 33vw)); top: calc(var(--sat, 0px) + 104px); width: min(320px, calc(100vw - min(136px, 33vw) - 12px)); height: 150px; }
+  #hud .ct-log { left: calc(var(--sal, 0px) + 6px); bottom: calc(var(--sab, 0px) + 4px); width: 44vw; height: 110px; font-size: 10px; }
 }
