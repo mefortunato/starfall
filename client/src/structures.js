@@ -286,6 +286,25 @@ const AUREX = {
     decal(b, 'aurex', 0, 1.2, 1.2, 0, 1.4, 1.92);
     b.glow(fluxColor, 3, 0, 3.8, 0);
   },
+  vault(b) { // P4.2 Vault Uplink: a sealed strongbox on a plinth, a gold-banded door and an uplink dish
+    b.chamfer(AM.panel, 5.6, 0.5, 5.6, 0, 0, 0, 0.25);
+    b.chamfer(AM.white, 4.8, 3.2, 4.8, 0, 0.5, 0, 0.35);
+    b.box(AM.gold, 4.9, 0.14, 4.9, 0, 1.2, 0);
+    b.box(AM.gold, 4.9, 0.14, 4.9, 0, 3.0, 0);
+    b.block(AM.dark, 2.2, 2.0, 0.25, 0, 0.8, 2.4);            // the door at the front
+    b.box(AM.cyan, 1.9, 0.12, 0.3, 0, 2.75, 2.45);
+    b.cyl(AM.steel, 0.45, 0.45, 0.25, 12, 0, 1.7, 2.58, 0, PI / 2); // the lock wheel
+    for (const sx of [-1, 1]) b.chamfer(AM.panel, 0.5, 3.3, 0.5, sx * 2.5, 0.5, 2.5, 0.1);
+    b.chamfer(AM.panel, 4.9, 0.45, 4.9, 0, 3.7, 0, 0.2);
+    b.cyl(AM.steel, 0.2, 0.3, 1.4, 6, 0, 4.1, 0);              // the uplink mast
+    const dish = new THREE.Mesh(new THREE.SphereGeometry(1.1, 12, 6, 0, PI * 2, 0, PI / 2.4), AM.glass);
+    dish.position.y = 5.5; dish.rotation.x = PI;
+    b.object(dish);
+    b.animate((dt) => { dish.rotation.y += dt * 0.6; });
+    b.cyl(fluxMat, 0.22, 0.22, 0.5, 8, 0, 5.1, 0);
+    decal(b, 'aurex', 0, 1.2, 1.2, 0, 2.2, 2.42);
+    b.glow(CYAN, 5, 0, 5.2, 0);
+  },
 };
 
 // ------------------------------------------------------------------ The Unbound
@@ -501,6 +520,24 @@ const UNBOUND = {
     b.cyl(UM.scrap, 0.06, 0.09, 4.6, 5, 2.3, 0.4, 1.8, 0, 0.05, -0.04);
     b.glow(WARM, 3, 2.3, 4.9, 1.8, true);
   },
+  vault(b) { // P4.2 Stash Drop: a welded strongbox of plate under a sagging tarp, a drop chute and a stack of crates
+    b.block(UM.concrete, 5.6, 0.4, 5.2);
+    b.block(UM.rust, 4.0, 3.0, 3.8, -0.3, 0.4, 0);
+    b.box(UM.rust2, 4.2, 0.16, 4.0, -0.3, 3.45, 0.1, 0, 0, 0.06);
+    b.box(UM.tarpRed, 3.4, 0.1, 3.0, -0.4, 3.6, 0.2, 0.1, 0, -0.08);   // a tarp thrown over the lid
+    for (const y of [1.1, 2.4]) b.box(UM.scrap, 4.1, 0.14, 3.9, -0.3, y, 0);
+    b.block(UM.dark, 1.8, 1.8, 0.2, -0.3, 0.6, 1.95);                // the hatch
+    b.box(UM.ember, 0.35, 0.35, 0.12, -0.3, 1.45, 2.1);
+    b.cyl(UM.scrap, 0.5, 0.5, 1.2, 8, 1.3, 3.5, -0.8);              // the drop chute
+    b.beam(UM.rust2, [1.3, 3.5, -0.8], [1.7, 1.2, 1.4], 0.1);
+    b.at(2.0, 0.4, -1.2, 0.3, () => crate(b, 1.0));
+    b.at(2.1, 0.4, 0.3, -0.25, () => crate(b, 0.9));
+    b.at(2.05, 1.4, -0.5, 0.5, () => crate(b, 0.7));
+    patch(b, UM.aurexWhite, 1.1, 0.7, -1.4, 2.0, 1.92, 0, 0.1);
+    decal(b, 'unbound', 0, 1.1, 1.1, 1.0, 2.0, 1.94);
+    b.cyl(UM.scrap, 0.06, 0.09, 5.2, 5, -2.6, 2.6, 2.0, 0, 0.05, -0.04);
+    b.glow(WARM, 3, -2.6, 5.4, 2.0, true);
+  },
 };
 
 /**
@@ -542,7 +579,7 @@ export function buildModel(type, team) {
   const b = new Builder();
   b.full = getQuality().kitDetail >= 0.5; // greebles and decals (preset kitDetail)
   const v = {};
-  (BUILD[TEAMS[team].faction][type] ?? BUILD[TEAMS[team].faction].depot)(b, v); // P4.1: the Vault has no model until P4.2 (a depot stands in)
+  (BUILD[TEAMS[team].faction][type] ?? BUILD[TEAMS[team].faction].depot)(b, v); // the depot stands in for a type without a model
   const built = b.build();
   return { ...built, head: v.head || null };
 }
