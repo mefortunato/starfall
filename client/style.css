@@ -105,7 +105,9 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
 #login-form { justify-content: center; flex-wrap: wrap; }
 @media (max-width: 720px) {
   #race-select { flex-direction: column; align-items: center; }
-  #race-preview { height: auto; aspect-ratio: 4 / 3; }
+  #race-select > * { min-width: 0; }
+  .preview-wrap, #race-picker { width: 100%; }
+  #race-preview { width: 100%; height: auto; aspect-ratio: 4 / 3; }
   .preview-modes { flex-wrap: wrap; }
   .race-cards { grid-template-columns: repeat(2, 1fr); }
 }

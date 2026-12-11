@@ -26,6 +26,7 @@ const port = Number(opt('port', 3523));
 const races = opt('races', RACE_IDS.join(',')).split(',');
 const scen = opt('scenarios', null)?.split(',');
 const arrival = opt('arrival', 'solo');   // how snapshots reach the page for the others' view: solo | online | ideal
+const gaitLook = opt('gait', 'sprinter');   // gait look (M.3e): sprinter | runner, set as the starfall.gait setting
 const out = path.resolve(root, opt('out', 'artifacts/stepM2/v2'));
 fs.mkdirSync(path.join(out, 'dump'), { recursive: true });
 const base = `http://localhost:${port}`;
@@ -43,6 +44,7 @@ for (let i = 0; i < 120; i++) { try { if ((await fetch(base)).ok) break; } catch
 
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const page = await browser.newPage({ viewport: { width: 800, height: 600 } });
+await page.addInitScript((g) => { try { localStorage.setItem('starfall.gait', g); } catch { /* none */ } }, gaitLook);
 page.on('pageerror', (e) => console.error('page error:', e.message));
 page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
 await page.route(`${base}/__mocap.html`, (route) => route.fulfill({
