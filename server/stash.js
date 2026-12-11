@@ -1,0 +1,98 @@
+// The stash: items and catalysts stored per account (DESIGN §2, §11). All of it is written by the server only;
+// clients can read their stash over HTTP but never send item data to be stored. P5.3 (outcomes) and P6 (workshop)
+// call these functions inside their own transactions.
+
+import crypto from 'node:crypto';
+import { itemError } from '../shared/game/items.js';
+import { STASH_CAP, CATALYST_CAP, CATALYST_FAMILIES } from './account-data.js';
+
+export class StashError extends Error {
+  constructor(code, message) { super(message); this.code = code; }
+}
+
+const newUid = () => `itm_${crypto.randomBytes(12).toString('hex')}`;
+const clean = (item) => ({ base: item.base, tier: item.tier, traits: item.traits.map((t) => ({ id: t.id, roll: t.roll })) });
+
+/** Items in an account's stash, oldest first: [{ uid, base, tier, traits }]. Unreadable rows are skipped. */
+export async function listItems(db, owner) {
+  const out = [];
+  for (const row of await db.query('SELECT uid, item FROM stash_items WHERE owner = ? ORDER BY created_at, rowid', [owner])) {
+    try {
+      const item = JSON.parse(row.item);
+      if (!itemError(item)) out.push({ uid: row.uid, ...clean(item) });
+    } catch { /* a corrupt row must not take the whole stash down */ }
+  }
+  return out;
+}
+
+/** Catalyst counts for every family (0 when none). */
+export async function listCatalysts(db, owner) {
+  const out = Object.fromEntries(CATALYST_FAMILIES.map((f) => [f, 0]));
+  for (const row of await db.query('SELECT family, count FROM catalysts WHERE owner = ?', [owner])) {
+    if (row.family in out) out[row.family] = row.count;
+  }
+  return out;
+}
+
+/** The whole stash view returned by GET /api/stash. */
+export async function readStash(db, owner) {
+  return { cap: STASH_CAP, catalystCap: CATALYST_CAP, items: await listItems(db, owner), catalysts: await listCatalysts(db, owner) };
+}
+
+/**
+ * Add items to a stash, all or nothing. Each is validated against the catalog; a uid is assigned here.
+ * Throws StashError('stash_full' | 'bad_item'). Returns the stored items with their uids.
+ */
+export async function addItems(db, owner, items, now = Date.now) {
+  if (!Array.isArray(items)) throw new StashError('bad_item', 'items must be an array');
+  for (const item of items) {
+    const e = itemError(item);
+    if (e) throw new StashError('bad_item', `invalid item: ${e}`);
+  }
+  return db.transaction(async (tx) => {
+    const { n } = await tx.get('SELECT COUNT(*) AS n FROM stash_items WHERE owner = ?', [owner]);
+    if (n + items.length > STASH_CAP) throw new StashError('stash_full', `The stash holds at most ${STASH_CAP} items`);
+    const stored = [];
+    for (const item of items) {
+      const uid = newUid();
+      const doc = clean(item);
+      await tx.run('INSERT INTO stash_items (uid, owner, item, created_at) VALUES (?, ?, ?, ?)', [uid, owner, JSON.stringify(doc), now()]);
+      stored.push({ uid, ...doc });
+    }
+    return stored;
+  });
+}
+
+/** Remove items by uid, only if the owner holds all of them; otherwise nothing changes. Returns the removed count. */
+export async function removeItems(db, owner, uids) {
+  if (!Array.isArray(uids) || new Set(uids).size !== uids.length) throw new StashError('bad_item', 'uids must be a list without repeats');
+  return db.transaction(async (tx) => {
+    for (const uid of uids) {
+      if (typeof uid !== 'string' || !(await tx.get('SELECT 1 AS x FROM stash_items WHERE uid = ? AND owner = ?', [uid, owner]))) {
+        throw new StashError('not_found', 'Item not in this stash');
+      }
+    }
+    for (const uid of uids) await tx.run('DELETE FROM stash_items WHERE uid = ? AND owner = ?', [uid, owner]);
+    return uids.length;
+  });
+}
+
+/** Add catalysts, clamped at the cap. Returns how many were actually added. */
+export async function addCatalysts(db, owner, family, n) {
+  if (!CATALYST_FAMILIES.includes(family) || !Number.isInteger(n) || n < 1) throw new StashError('bad_catalyst', 'bad catalyst');
+  return db.transaction(async (tx) => {
+    const row = await tx.get('SELECT count FROM catalysts WHERE owner = ? AND family = ?', [owner, family]);
+    const have = row?.count ?? 0;
+    const next = Math.min(CATALYST_CAP, have + n);
+    if (row) await tx.run('UPDATE catalysts SET count = ? WHERE owner = ? AND family = ?', [next, owner, family]);
+    else await tx.run('INSERT INTO catalysts (owner, family, count) VALUES (?, ?, ?)', [owner, family, next]);
+    return next - have;
+  });
+}
+
+/** Spend catalysts; throws StashError('short') and changes nothing if the owner has fewer than n. */
+export async function spendCatalysts(db, owner, family, n) {
+  if (!CATALYST_FAMILIES.includes(family) || !Number.isInteger(n) || n < 1) throw new StashError('bad_catalyst', 'bad catalyst');
+  const r = await db.run('UPDATE catalysts SET count = count - ? WHERE owner = ? AND family = ? AND count >= ?', [n, owner, family, n]);
+  if (!r.changes) throw new StashError('short', 'Not enough catalysts');
+}

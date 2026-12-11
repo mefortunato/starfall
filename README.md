@@ -37,6 +37,13 @@ npm run build
 npm start            # serves dist/ and the game server on one port
 ```
 
+### Hosting and accounts
+
+Online play works with no setup: everyone joins as a guest. To enable accounts (username and password, no email) and a
+persistent stash, set `STARFALL_DB_URL`: a local file path (`./data/starfall.db`, needs Node 22.13+) for development,
+or a Turso database (`libsql://...` plus `STARFALL_DB_TOKEN`) in production. Solo play never uses the database and
+never grants permanent items. Setup steps, every variable and backups are in `docs/DEPLOY.md`.
+
 Environment variables: `PORT` (default 3000), `WORLD_SEED` (map of the first online match; each later match uses the
 next seed), `TEAM_SIZE` (soldiers per team online, default 5), `BOT_SKILL` (0–1, default 0.5), and for public hosting
 `DISABLE_ONLINE=1`, `MAX_PLAYERS`, `MAX_CONNECTIONS`, `MSG_RATE`, `FEEDBACK_DIR` and more (all in `docs/DEPLOY.md`, with a

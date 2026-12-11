@@ -599,6 +599,15 @@ Each phase is playable and shippable on its own.
   offered), `field` (state and window timers), `alien` (aliens go into snapshots like players), `draft`.
 - **Snapshots** add aliens, field state and the Vault contents. Aliens use the same interpolation as players.
 
+**As built (P5.1, accounts and storage).** Storage is a thin async interface in `server/storage/` with two drivers over
+one SQLite dialect: Turso (libSQL, `@libsql/client`) in production and a local SQLite file (`node:sqlite`) for
+development and tests; the choice and credentials come only from `STARFALL_DB_URL` / `STARFALL_DB_TOKEN`. With no
+database configured the server runs guest-only and solo play never touches storage. Accounts use scrypt passwords and
+hashed, expiring session tokens; the stash holds items as validated JSON rows (60 per account, a unique uid each) and
+catalysts per family (99 cap). The stash is read-only over HTTP; only server code writes it. `join` may carry a session
+token to bind a connection to an account; guests are still allowed. Multiple matches, the budget check, `onEnd`
+persistence and the draft are later packages (P5.2 and P5.3). See `docs/ARCHITECTURE.md` for the API table.
+
 ## 14. Balance targets and risks
 
 - **Power gap:** a full Unlimited loadout should be about +25% effective strength over a Fresh soldier, not more.

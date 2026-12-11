@@ -1,0 +1,174 @@
+// HTTP JSON API for accounts and the stash. Mounted by server/index.js under /api/.
+//
+//   GET  /api/status    { accounts: bool }                         (always available)
+//   POST /api/register  { username, password }  → { account, token, expiresAt }   + session cookie
+//   POST /api/login     { username, password }  → { account, token, expiresAt }   + session cookie
+//   POST /api/logout                             → { ok: true }                    clears the cookie
+//   GET  /api/me                                 → { account }
+//   GET  /api/stash                              → { cap, catalystCap, items, catalysts }   (read-only)
+//
+// Authentication is the `sf_session` cookie (HttpOnly, SameSite=Strict, same-origin) or `Authorization: Bearer <token>`.
+// Cross-origin callers need the origin in STARFALL_CORS_ORIGINS and must use the bearer token; cookies are never sent
+// cross-site. Every response is JSON, uncacheable and carries security headers. Without a database, everything except
+// /api/status answers 503 and the game runs guest-only.
+
+import { SESSION } from './account-data.js';
+import { AuthError } from './auth.js';
+import { readStash } from './stash.js';
+
+const SECURITY_HEADERS = {
+  'Content-Type': 'application/json; charset=utf-8',
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+  'Cross-Origin-Resource-Policy': 'same-origin',
+};
+
+/** Headers for non-API (static/Vite) responses. Kept light: no CSP, since Vite dev and the client use inline code. */
+export function baseHeaders(res, { https = false } = {}) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  if (https) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+}
+
+/** The client address used for rate limiting. X-Forwarded-For is believed only behind a trusted proxy (the last hop's entry). */
+export function clientIp(req, trustProxy) {
+  if (trustProxy) {
+    const xff = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
+    if (xff.length) return xff[xff.length - 1].slice(0, 64);
+  }
+  return req.socket?.remoteAddress || '';
+}
+
+export function isHttps(req, trustProxy) {
+  return Boolean(req.socket?.encrypted) || (trustProxy && String(req.headers['x-forwarded-proto'] || '').split(',').pop().trim() === 'https');
+}
+
+function parseCookies(header) {
+  const out = {};
+  for (const part of String(header || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim();
+  }
+  return out;
+}
+
+/** The session token on a request: bearer header first, then the cookie. */
+export function tokenFrom(req) {
+  const h = String(req.headers.authorization || '');
+  if (/^bearer /i.test(h)) return h.slice(7).trim();
+  return parseCookies(req.headers.cookie)[SESSION.cookie] || '';
+}
+
+class HttpError extends Error {
+  constructor(status, code, message, headers = {}) { super(message); Object.assign(this, { status, code, headers }); }
+}
+
+async function readJson(req, limit) {
+  const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  if (type !== 'application/json') throw new HttpError(415, 'bad_type', 'Send application/json');
+  if (Number(req.headers['content-length']) > limit) throw new HttpError(413, 'too_large', 'Request too large');
+  const chunks = [];
+  let size = 0;
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new HttpError(408, 'timeout', 'Request timed out')), 10000);
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > limit) { clearTimeout(timer); chunks.length = 0; reject(new HttpError(413, 'too_large', 'Request too large', { Connection: 'close' })); return; }
+      if (size <= limit) chunks.push(c);
+    });
+    req.on('end', () => { clearTimeout(timer); resolve(); });
+    req.on('error', (e) => { clearTimeout(timer); reject(e); });
+  });
+  let body;
+  try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new HttpError(400, 'bad_json', 'Invalid JSON'); }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'bad_json', 'Expected a JSON object');
+  return body;
+}
+
+/**
+ * Build the API handler. `db` and `auth` are null when no database is configured.
+ * Returns handle(req, res) → true if the request was for /api/ (and has been answered), false otherwise.
+ */
+export function createApi({ db, auth, config, log = null }) {
+  const secureCookie = (req) => (config.cookieSecure === 'auto' ? isHttps(req, config.trustProxy) : config.cookieSecure);
+  const cookie = (req, value, maxAgeS) =>
+    `${SESSION.cookie}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeS}${secureCookie(req) ? '; Secure' : ''}`;
+
+  function send(res, status, body, extra = {}) {
+    const headers = { ...SECURITY_HEADERS, ...extra };
+    res.writeHead(status, headers);
+    res.end(JSON.stringify(body));
+  }
+
+  /** Same-origin, or an allowed cross-origin caller. Requests with no Origin (curl, bearer tools) pass: they carry no ambient cookies. */
+  function originOk(req) {
+    const origin = req.headers.origin;
+    if (!origin) return { ok: true };
+    if (config.corsOrigins.includes(origin)) return { ok: true, cors: origin };
+    try { if (new URL(origin).host === req.headers.host) return { ok: true }; } catch { /* malformed */ }
+    return { ok: false };
+  }
+
+  const routes = {
+    'GET /api/status': async () => ({ body: { accounts: Boolean(auth) } }),
+
+    'POST /api/register': async (req) => {
+      const out = await auth.register(await readJson(req, config.maxBodyBytes), clientIp(req, config.trustProxy));
+      return { status: 201, body: session(out), cookie: out };
+    },
+    'POST /api/login': async (req) => {
+      const out = await auth.login(await readJson(req, config.maxBodyBytes), clientIp(req, config.trustProxy));
+      return { body: session(out), cookie: out };
+    },
+    'POST /api/logout': async (req) => {
+      await auth.logout(tokenFrom(req));
+      return { body: { ok: true }, clearCookie: true };
+    },
+    'GET /api/me': async (req) => ({ body: { account: pub(await need(req)) } }),
+    'GET /api/stash': async (req) => ({ body: await readStash(db, (await need(req)).id) }),
+  };
+  const session = (out) => ({ account: pub(out.account), token: out.token, expiresAt: out.expiresAt });
+  const pub = (a) => ({ id: a.id, username: a.username });
+  async function need(req) {
+    const acct = await auth.verify(tokenFrom(req));
+    if (!acct) throw new HttpError(401, 'unauthorized', 'Sign in first');
+    return acct;
+  }
+
+  return async function handle(req, res) {
+    const url = new URL(req.url, 'http://x');
+    if (url.pathname !== '/api' && !url.pathname.startsWith('/api/')) return false;
+    const o = originOk(req);
+    const cors = o.cors ? {
+      'Access-Control-Allow-Origin': o.cors, 'Vary': 'Origin',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Max-Age': '600',
+    } : { Vary: 'Origin' };
+    try {
+      if (!o.ok) throw new HttpError(403, 'bad_origin', 'Cross-origin request refused');
+      if (req.method === 'OPTIONS') { res.writeHead(204, { ...SECURITY_HEADERS, ...cors }); res.end(); return true; }
+      const route = routes[`${req.method} ${url.pathname}`];
+      if (!route) {
+        const allowed = Object.keys(routes).filter((k) => k.endsWith(` ${url.pathname}`)).map((k) => k.split(' ')[0]);
+        if (allowed.length) throw new HttpError(405, 'method', 'Method not allowed', { Allow: allowed.join(', ') });
+        throw new HttpError(404, 'not_found', 'Not found');
+      }
+      if (!auth && url.pathname !== '/api/status') throw new HttpError(503, 'accounts_unavailable', 'Accounts are not enabled on this server');
+      const out = await route(req);
+      const headers = { ...cors };
+      if (out.cookie) headers['Set-Cookie'] = cookie(req, out.cookie.token, Math.floor(SESSION.ttlMs / 1000));
+      if (out.clearCookie) headers['Set-Cookie'] = cookie(req, '', 0);
+      send(res, out.status || 200, out.body, headers);
+    } catch (e) {
+      const known = e instanceof HttpError || e instanceof AuthError;
+      if (!known) { if (log) log.error('api', e); else console.error(`api failed: ${e?.message || e}`); } // error text only: never request bodies or tokens
+      const status = known ? e.status : 500;
+      const headers = { ...cors, ...(e.headers || {}) };
+      if (e.headers?.Connection === 'close') res.on('finish', () => req.destroy());
+      if (e instanceof AuthError && e.retryAfterMs) headers['Retry-After'] = String(Math.ceil(e.retryAfterMs / 1000));
+      send(res, status, { error: known ? e.message : 'Server error', code: known ? e.code : 'server_error' }, headers);
+    }
+    return true;
+  };
+}
