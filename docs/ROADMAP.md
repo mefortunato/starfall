@@ -5,7 +5,9 @@
 The coordinating session rewrites this note at the end of every phase, so a new session can continue from it alone.
 Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 
-> **Update 2026-12-12 (latest, read this first): art, economy and gate work merged for the next PR to main** (1418 tests, 65 smoke
+> **Owner decision 2026-12-12: character direction = Quaternius base characters.** `?qchar` becomes the default; Q.2-Q.5 build on it.
+>
+> **Update 2026-12-12 (read this first): art, economy and gate work merged for the next PR to main** (1418 tests, 65 smoke
 > scenarios; run `npm run gate`, see `docs/GATES.md`). Merged since the Phase 4/5 note below: **C.1** one economy (gathered + construction
 > sites only, options removed); **U.2** snapping windows; **U.4** minimap fog/exploration and solo fog; **T1** flake fixes; **T.2** parallel
 > smoke (`--jobs`), `npm run gate`, `npm run check:quick`; **D.1** death penalty (one random mid-quality *unattuned* item drops; attune time by
@@ -15,7 +17,7 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 > Q.9 melee weapons (FBX in `assets-src/melee/` must be converted to glTF; no Blender here, use three.js FBXLoader + GLTFExporter), Q.2-Q.5
 > (rig port, gear sockets, four races/two factions, tier visuals) once the owner picks the character direction and makes `?qchar` the default, Phase 6
 > workshop (P6.1-P6.3), R0.1 first public release gate list, loadout presets, the `CommanderAI.place()` iterator bug (Phase 4 note below), stale Track V
-> rows. **Known issues:** `services-sticky` fails alone under load (also on the pre-D.1 commit; unexplained); smoke flakes pass alone (list in
+> rows. **Known issues:** `services-sticky` rechecked 2026-12-12 on a quiet machine: 10/10 passes (with `-phone`) and 3/3 alone under a synthetic load of 3.6, so it is a load flake like the others, not a bug; smoke flakes pass alone (list in
 > `docs/GATES.md`; many scenarios still use fixed sleeps that should be `waitForFunction`); art leftovers: Q.8 remote soldiers show tier-1 guns
 > and no casings, Q.10 saturated blue crates and no key card/syringe/health pack, Q.7 cartoony monsters, Q.1b weapon not hand-locked in melee, no recoil,
 > foot-slide untuned, stale "Quaternius rig" labels in the race picker, Q.6 forest +78% triangles. **Owner items:** create the Turso DB

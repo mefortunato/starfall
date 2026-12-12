@@ -58,7 +58,7 @@ Under load from other sessions (load average 5 to 10) 4 to 7 scenarios failed pe
 when rerun alone (`--retry 1` or `--only`): fields, gathering, commands, services-sticky(-phone), deploy-map(-phone), vault-commander,
 construction, vision-fog, minimap-explore, locker, hud-layout, online-reconnect, qchar-spike (once, under a gate with HUD overlapping). Those are
 fixed-wait scenarios (`waitForTimeout(800)` after a fast-forward, polling UI) that need a quiet machine; the known leftovers (vision-fog, gathering,
-commands, minimap, services-sticky, redeploy, sprint-key) are among them. The runner prints the load average and warns when the machine is busy.
+commands, minimap, services-sticky, redeploy, sprint-key) are among them. The runner prints the load average and warns when the machine is busy. `services-sticky` was rechecked on 2026-12-12: 10/10 passes quiet and 3/3 under a synthetic load of 3.6.
 `fields` failed most often under load but passes alone every time (42s).
 
 ## Leftovers
