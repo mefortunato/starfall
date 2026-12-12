@@ -14,6 +14,7 @@ shared/                 Runs on both server and client
     synergies-data.js / synergies.js Race x profession synergies (N.8a, DESIGN 17.8): the 28-entry table and the pure rules the professions and pets systems apply
     professions-data.js Professions: roles, passives, signature actions, timed effects, bot picks (system systems/professions.js)
     pets-data.js        Pets (N.1b): the beast and the drone, AI and command tunables (system systems/pets.js)
+    commander-data.js   AI commander tunables: structure caps (walls 8), opening build order, defence cycle (read by commander.js)
     items.js, items-data.js  Item catalog, seeded rolls, gear rating, statsFor/itemEffects/moduleEffects (pure)
     inventory-data.js   Inventory numbers (pickup range, equip radius, crate lifetimes)
     stats.js            Soldier stats object (multipliers) read by physics, arsenal and damage

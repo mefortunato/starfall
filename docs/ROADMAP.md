@@ -18,7 +18,7 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 > **Q.10** props (CC0 packs; raw zips stay in gitignored `assets-src/`, processed glbs are committed; `docs/ASSETS.md` lists each). **Next:**
 > Q.9 melee weapons (FBX in `assets-src/melee/` must be converted to glTF; no Blender here, use three.js FBXLoader + GLTFExporter), Q.2-Q.5
 > (rig port, gear sockets, four races/two factions, tier visuals) once the owner picks the character direction and makes `?qchar` the default, Phase 6
-> workshop (P6.1-P6.3), R0.1 first public release gate list, loadout presets, the `CommanderAI.place()` iterator bug (Phase 4 note below), stale Track V
+> workshop (P6.1-P6.3), R0.1 first public release gate list, loadout presets, stale Track V
 > rows. **Known issues:** `services-sticky` rechecked 2026-12-12 on a quiet machine: 10/10 passes (with `-phone`) and 3/3 alone under a synthetic load of 3.6, so it is a load flake like the others, not a bug; smoke flakes pass alone (list in
 > `docs/GATES.md`; many scenarios still use fixed sleeps that should be `waitForFunction`); art leftovers: Q.8 remote soldiers show tier-1 guns
 > and no casings, Q.10 saturated blue crates and no key card/syringe/health pack, Q.7 cartoony monsters, Q.1b weapon not hand-locked in melee, no recoil,
@@ -45,7 +45,7 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 > (`commander-vault.js`, `bot-vault.js`; AI-only sims build a Vault per team and bank items, `npm run check` fails if they do not). P4.3
 > also fixed a P4.1 bug: with construction sites on (the default) a finished Vault never became usable. Noticed, not fixed:
 > `match.placementContext().structures` is a one-shot Map iterator, so `CommanderAI.place()` (one ctx, many `canPlace` calls) only
-> sees the structures on its first try (later tries see no territory or collisions); worth a small package with a balance check. Next:
+> sees the structures on its first try (later tries see no territory or collisions); worth a small package with a balance check. **Fixed 2026-12-12 (AI.place-ctx):** `placementContext` now hands out `structures` as an array; the bug had made every `place()` try after the first fail the territory rule, so the AI built only when its first try fit and almost never built walls. AI commander caps, opening and defence cycle moved to `shared/game/commander-data.js`; the wall cap went 16 to 8 (16 made seed 11 run past 35 min). Sims after: seeds 7/11/23 end at 28.0/27.1/24.8 min; walls per team 8-12 (were 2-6). Tests `tests/placement-context.test.js`. Next:
 > Phase 5 (accounts, stash, outcomes: P5.3 uses `match.vault.list(team)`), Phase 6, R0.1, Track V.
 >
 > **Smoke and unit flake audit (T1, 2026-12-12).** Root causes found by running scenarios alone 5-8 times and two full smokes at once:
