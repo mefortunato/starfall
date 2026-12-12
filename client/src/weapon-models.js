@@ -41,7 +41,7 @@ export function startGunKit(url = GUN_KIT.url) {
 }
 
 /** Float copy of a (possibly quantised) geometry in the world space of its mesh. */
-function bake(mesh) {
+export function bake(mesh) {
   mesh.updateWorldMatrix(true, false);
   const src = mesh.geometry, n = src.attributes.position.count;
   const g = new THREE.BufferGeometry();

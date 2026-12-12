@@ -23,6 +23,7 @@ import { Commander } from './commander.js';
 import { Hud } from './hud.js';
 import { gunModel } from './viewmodel.js';
 import { onGunKit } from './weapon-models.js';
+import { onMeleeKit } from './melee-models.js';
 import { DEATH, FLINCH, SWING } from './action-anim-data.js';
 import { sfx, setListener } from './sfx.js';
 import { CLIENT_SYSTEMS } from './systems/index.js';
@@ -89,7 +90,9 @@ export class Game {
     this.myId = welcome.you;
     this.roster = new Map();
     this.bodies = new Map();
-    this.offGunKit = onGunKit(() => { for (const b of this.bodies.values()) { const w = b.weapon; b.weapon = null; this.setGun(b, w); } });   // Q.8: the gun kit loaded after the guns were drawn
+    const redraw = () => { for (const b of this.bodies.values()) { const w = b.weapon; b.weapon = null; this.setGun(b, w); } };
+    const offGun = onGunKit(redraw), offMelee = onMeleeKit(redraw);
+    this.offGunKit = () => { offGun(); offMelee(); };   // Q.8: the gun kit loaded after the guns were drawn
     this.serverClock = new ServerClock(); // snapshots are stamped with the server's time, not their arrival (M.3a)
     this.structures = new Map();
     this.teamInfo = [];

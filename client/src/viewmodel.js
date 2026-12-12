@@ -6,6 +6,7 @@ import { TEAMS, WEAPONS } from '../../shared/game/data.js';
 import { makeFlareTexture } from './vfx-materials.js';
 import { TEAM_FX, NEUTRAL_FX, FIRE } from './vfx-data.js';
 import { kitGun, onGunKit } from './weapon-models.js';
+import { kitMelee, onMeleeKit } from './melee-models.js';
 
 let flareTex = null;
 const MUZZLE_LIFE = 0.075;   // s the first-person flash lives; it ramps up over the first third (anticipation), then cools
@@ -38,7 +39,7 @@ function tube(g, mat, r1, r2, len, x, y, z) {
  * below (kit missing or `?procgun`). Kit models share geometry and materials: dispose with `disposeGun`.
  */
 export function gunModel(weapon, team, tier = 1) {
-  return kitGun(weapon, team, tier) || procGunModel(weapon, team);
+  return kitGun(weapon, team, tier) || kitMelee(weapon, team, tier) || procGunModel(weapon, team);
 }
 
 /** Free a gun made by gunModel (the kit's geometry and materials are shared and stay). */
@@ -188,6 +189,7 @@ export class ViewModel {
     this.tier = 1;           // gear tier shown on the gun (sights, trim glow); setTier
     this.viewPlace = null;   // the kit gun's first-person placement (weapon-models-data.js view)
     onGunKit(() => this.refresh());   // the kit finished loading after the gun was drawn: swap it in
+    onMeleeKit(() => this.refresh()); // Q.9: same for the melee kit
   }
 
   /** Show the gun for gear tier `tier` (1..5): upgrades add a sight or scope and brighten the trim. */
