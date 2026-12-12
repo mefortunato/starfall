@@ -1,0 +1,56 @@
+// usage: node spin.mjs <outjson> [port]; real keyboard input in solo with ?qchar, records per-frame yaws
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+const root = process.cwd();
+const port = Number(process.argv[3] || 6410), base = `http://localhost:${port}`;
+const pw = createRequire(import.meta.url)('/opt/node22/lib/node_modules/playwright');
+const server = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(port) }, stdio: 'ignore' });
+for (let i = 0; i < 120; i++) { try { if ((await fetch(base)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 500)); }
+const browser = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+page.on('pageerror', (e) => console.error('page error:', e.message));
+await page.goto(base);
+await page.evaluate(() => { for (const [k, v] of Object.entries({ tips: { soldier: 1, commander: 1 }, role: 'soldier', team: 'auto', size: 3, nolock: true, race: 'terran' })) localStorage.setItem(`starfall.${k}`, JSON.stringify(v)); localStorage.setItem('starfall.race', 'terran'); localStorage.setItem('starfall.qchar', '1'); });
+await page.goto(`${base}/?solo`);
+await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+await page.waitForTimeout(3000);
+await page.keyboard.press('Space');
+await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 300; i++) m.tick(0.05); });
+await page.waitForTimeout(2000);
+// recorder: wrap myBody.animate
+await page.evaluate(() => {
+  const g = window.starfall.game, c = g.myBody;
+  window.__rec = []; window.__turn = 0;
+  const orig = c.animate.bind(c);
+  const T = window.starfall.THREE || null;
+  c.animate = (...a) => {
+    const r = orig(...a);
+    if (c.q) {
+      c.group.updateMatrixWorld(true);
+      const Q = c.q.bones, V = (b) => { const v = { x: 0, y: 0, z: 0 }; b.getWorldPosition(window.__v ||= new (c.group.position.constructor)()); return window.__v.clone(); };
+      const face = (l, r) => { const A = V(Q.get(l)), B = V(Q.get(r)); return Math.atan2(A.x - B.x, A.z - B.z) - Math.PI / 2; };
+      const xAxis = (bone) => { const e = bone.matrixWorld.elements; return Math.atan2(e[0], e[2]) - Math.PI / 2; };
+      const ge = c.weaponRig ? c.weaponRig.matrixWorld.elements : null;
+      window.__rec.push({ aim: c.group.rotation.y, pelvis: face('thigh_l', 'thigh_r'), chest: face('upperarm_l', 'upperarm_r'), head: xAxis(Q.get('Head')), gun: ge ? Math.atan2(ge[0], ge[2]) - Math.PI / 2 : null, legs: c.offset, vf: c.vel.f, vl: c.vel.l, mode: c.reverse ? -1 : 1 });
+    }
+    return r;
+  };
+  if (window.__turnTimer) clearInterval(window.__turnTimer);
+  window.__turnTimer = setInterval(() => { if (window.__turn) g.soldier.yaw += window.__turn * 0.016; }, 16);
+});
+const sets = { _a: null, strafeL: ['KeyZ'], strafeR: ['KeyC'], back: ['KeyS'], fwdL: ['KeyW', 'KeyZ'], backR: ['KeyS', 'KeyC'], strafeLturn: ['KeyZ'], strafeRturn: ['KeyC'], backturn: ['KeyS'], fwd: ['KeyW'], flick: null };
+const _old = { strafeL: ['KeyA'], strafeR: ['KeyD'], back: ['KeyS'], fwdL: ['KeyW', 'KeyA'], backR: ['KeyS', 'KeyD'], fwd: ['KeyW'], flick: null, turnL: ['KeyA'], turnR: ['KeyD'] };
+const out = {};
+delete sets._a;
+for (const [name, keys] of Object.entries(sets)) {
+  await page.evaluate(() => { window.__rec.length = 0; window.__turn = 0; });
+  if (name.endsWith('turn')) await page.evaluate((s) => { window.__turn = s; }, 2.5);
+  if (keys) { for (const k of keys) await page.keyboard.down(k); await page.waitForTimeout(2200); for (const k of keys) await page.keyboard.up(k); }
+  else { for (const seq of [['KeyZ'], ['KeyC'], ['KeyW', 'KeyZ'], ['KeyS'], ['KeyC', 'KeyS']]) { for (const k of seq) await page.keyboard.down(k); await page.waitForTimeout(500); for (const k of seq) await page.keyboard.up(k); } }
+  await page.evaluate(() => { window.__turn = 0; });
+  await page.waitForTimeout(500);
+  out[name] = await page.evaluate(() => window.__rec.slice());
+}
+fs.writeFileSync(process.argv[2], JSON.stringify(out));
+await browser.close(); server.kill();

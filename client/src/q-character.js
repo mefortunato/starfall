@@ -18,6 +18,7 @@ import { Character } from './character.js';
 import { getRace } from '../../shared/races.js';
 import { Q_MODEL, Q_LOOKS, Q_BODIES, Q_HAIR, Q_CLIPS, Q_MOTION, Q_BONES, Q_WEAPON, Q_RETARGET, Q_RETARGET_ROOT, Q_LOOK_BY_RACE, Q_SKIN_BONES, Q_FACTIONS } from './q-character-data.js';
 import { makeLocoState, locoStep, torsoTwist } from './q-locomotion.js';
+import { makeTwister, releaseTwist, applyTwist } from './q-twist.js';
 import { san, wearArmour } from './q-armour.js';
 
 // ------------------------------------------------------------------ the switch
@@ -213,16 +214,7 @@ export function loadQ(lookId = Q_DEFAULT_LOOK) {
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const follow = (dt, rate) => 1 - Math.exp(-rate * dt);
-const _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _y = new THREE.Quaternion(), _v = new THREE.Vector3();
-const _Y = new THREE.Vector3(0, 1, 0);
-
-/** Turn `bone` by `ang` about the world vertical, whatever its own axes are. Children follow. */
-function yawBone(bone, ang) {
-  bone.parent.getWorldQuaternion(_p);
-  _y.setFromAxisAngle(_Y, ang);
-  bone.quaternion.premultiply(_q.copy(_p).invert().multiply(_y).multiply(_p));
-  bone.updateMatrixWorld(true);
-}
+const _v = new THREE.Vector3();
 
 const LOCO = ['idle', 'walk', 'jog', 'sprint'];
 const AIR = ['jumpStart', 'jumpLoop', 'jumpLand'];
@@ -292,7 +284,7 @@ export class QCharacter extends Character {
     for (const a of [acts.lower.jumpStart, acts.lower.jumpLand, acts.melee, acts.hit, acts.death]) a.paused = true;   // started on demand
 
     this.q = {
-      scene, mixer, acts, faction, hand: get(Q_BONES.handR), spine: Q_BONES.spine.map(get), hips: get(Q_BONES.hips), bones, asset,
+      twist: makeTwister(), scene, mixer, acts, faction, hand: get(Q_BONES.handR), spine: Q_BONES.spine.map(get), hips: get(Q_BONES.hips), bones, asset,
       meleeLen: asset.clips.upper[Q_CLIPS.melee].duration,
     };
     this.bodyH = raw.max.y;
@@ -439,15 +431,16 @@ export class QCharacter extends Character {
     if (swinging) { this.swingT += dt; if (this.swingT > this.q.meleeLen / M.swingSpeed) { this.swingT = -1; A.melee.paused = true; } }
     if (hit) { this.hitT += dt; if (this.hitT > M.hitTime) { this.hitT = -1; A.hit.paused = true; } }
 
+    // undo last frame's chest twist first: the mixer does not rewrite a bone on every frame (zero-weight layers, paused actions),
+    // so a twist applied on top of the bone would pile up frame after frame (the spin seen in play)
+    releaseTwist(Q.twist, Q.spine);
     Q.mixer.update(dt);
 
     // --- legs turn toward the travel direction, the chest takes it back so the weapon keeps aiming where the player looks
     this.yaw.rotation.y = this.dead ? 0 : this.offset;
-    if (!this.dead && Math.abs(this.offset) > 0.01) {
-      this.yaw.updateMatrixWorld(true);
-      const tw = torsoTwist(this.offset, M.chestShare);
-      Q.spine.forEach((b, i) => b && yawBone(b, tw[i]));
-    }
+    const twisting = !this.dead && Math.abs(this.offset) > 0.01;
+    if (twisting) this.yaw.updateMatrixWorld(true);
+    applyTwist(Q.twist, Q.spine, twisting ? torsoTwist(this.offset, M.chestShare) : null);
 
     this.placeWeapon();
   }
