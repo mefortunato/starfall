@@ -46,6 +46,7 @@ async function waitForServer() {
 }
 
 const failures = [];
+const SCENARIO_LIMIT_MS = 240000;
 const only = opt('only', '');   // --only <scenario[,scenario]> runs just those scenarios
 async function scenario(browser, name, fn, pageOpts = { viewport: { width: 1280, height: 720 } }, expected = null) { // expected: regexp of console errors the scenario causes on purpose
   if (only && !only.split(',').includes(name)) return;
@@ -53,13 +54,16 @@ async function scenario(browser, name, fn, pageOpts = { viewport: { width: 1280,
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !expected?.test(m.text())) errors.push(`console: ${m.text()}`); });
+  // One scenario can neither hang the run nor take the later ones down: a hard per-scenario limit, and closing the page never throws.
+  let timer;
   try {
-    await fn(page);
+    await Promise.race([fn(page), new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`scenario exceeded ${SCENARIO_LIMIT_MS / 1000} s`)), SCENARIO_LIMIT_MS); })]);
   } catch (e) {
     errors.push(`scenario threw: ${e.message}`);
   }
-  await page.screenshot({ path: path.join(out, `${name}.png`) }).catch(() => {});
-  await page.close();
+  clearTimeout(timer);
+  await page.screenshot({ path: path.join(out, `${name}.png`), timeout: 5000 }).catch(() => {});
+  await Promise.race([page.close().catch(() => {}), new Promise((r) => setTimeout(r, 10000))]);
   console.log(`${errors.length ? 'FAIL' : 'ok  '} ${name}${errors.length ? `\n  ${errors.slice(0, 8).join('\n  ')}` : ''}`);
   if (errors.length) failures.push(name);
 }
@@ -1750,7 +1754,12 @@ try {
         me.pos.x = x; me.pos.z = z; me.pos.y = m.terrain.heightAt(x, z) + 0.3; me.vel.x = me.vel.y = me.vel.z = 0;
         g.soldier.pos.x = x; g.soldier.pos.z = z;
       }, i);
-      await fastForward(page, 1.5);
+      // The scenario is about discovery, not combat: the scout is kept at full health (bots, aliens and turrets on the way killed it
+      // in about 2 runs in 3, and a dead scout sees nothing; the old 'minimap-explore' flake).
+      await page.evaluate(() => {
+        const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+        for (let k = 0; k < 30 && !m.over; k++) { me.hp = me.maxHp; m.tick(0.05); }
+      });
       await page.waitForTimeout(250);
     }
     await page.waitForTimeout(600);
@@ -2541,7 +2550,11 @@ try {
     if (entry.match.draft.brought(human).length !== 2) throw new Error('the server did not hand over the brought gear');
     // Something to draft: two finds on the ground. Then the match ends for the chosen side.
     const spawn = entry.match.teams[0].stronghold;
-    for (const [base, tier] of [['implant.reflex', 3], ['armor.weave', 4]]) entry.match.inventory.spawnCrate({ x: spawn.x + 6, z: spawn.z + 6, items: [entry.match.inventory.newItem({ base, tier }, { found: true })] });
+    // Bots and the AI commander draft in contribution order together with the person (DRAFT.botsLast is false), and the person's
+    // place in that order depends on the match seed: with fewer items than teammates the pool can run dry before the person's turn
+    // (the old 'draft' flake, 1 run in 3). So the pool always holds more items than the winning team has drafters.
+    const drafters = [...entry.match.players.values()].filter((p) => p.team === human.team).length;
+    for (let i = 0; i < drafters + 1; i++) entry.match.inventory.spawnCrate({ x: spawn.x + 6, z: spawn.z + 6, items: [entry.match.inventory.newItem({ base: i % 2 ? 'armor.weave' : 'implant.reflex', tier: 3 + (i % 2) }, { found: true })] });
     entry.match.finish(win ? human.team : 1 - human.team);
     await page.waitForSelector('#draft:not([hidden]) #draft-pool .dft-item', { timeout: 15000 });
     await noOverflow(page, `${tag} draft`);
