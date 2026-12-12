@@ -13,6 +13,8 @@ import { moveBody, raceBody } from '../../shared/game/physics.js';
 import { NEUTRAL_STATS } from '../../shared/game/stats.js';
 import { weaponFx, prepareShot, afterShot } from '../../shared/game/systems/weapon-mods.js';
 import { ViewModel } from './viewmodel.js';
+import { weaponTier } from './weapon-models-logic.js';
+import { getBase } from '../../shared/game/items.js';
 import { CameraRig } from './camera-rig.js';
 import { sfx } from './sfx.js';
 
@@ -139,6 +141,11 @@ export class Soldier {
   /** Places the camera (camera-rig.js) and the first-person gun. */
   camera(cam, dt) {
     this.rig.place(cam, dt);
+    const inv = this.g.systems?.find((x) => x.id === 'inventory')?.state?.inv;
+    if (this._tierInv !== inv || this._tierCur !== this.arsenal?.cur) {   // equipped weapon mods change: show their tier on the gun (cheap, cached on the inventory object)
+      this._tierInv = inv; this._tierCur = this.arsenal?.cur;
+      this.viewModel.setTier(weaponTier(inv?.eq ? Object.values(inv.eq).flat() : [], this.arsenal?.cur, getBase));
+    }
     this.viewModel.update(dt, this.speed, this.alive && !this.rig.thirdPerson);
   }
 }

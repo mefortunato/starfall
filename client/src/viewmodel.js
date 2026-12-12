@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { TEAMS, WEAPONS } from '../../shared/game/data.js';
 import { makeFlareTexture } from './vfx-materials.js';
 import { TEAM_FX, NEUTRAL_FX, FIRE } from './vfx-data.js';
+import { kitGun, onGunKit } from './weapon-models.js';
 
 let flareTex = null;
 const MUZZLE_LIFE = 0.075;   // s the first-person flash lives; it ramps up over the first third (anticipation), then cools
@@ -31,8 +32,22 @@ function tube(g, mat, r1, r2, len, x, y, z) {
   return o;
 }
 
-/** Gun model for a weapon id; the muzzle is at the returned group's userData.muzzle (local). */
-export function gunModel(weapon, team) {
+/**
+ * Gun model for a weapon id (and gear tier 1..5); the muzzle is at the returned group's userData.muzzle and the ejection port
+ * at userData.eject (local). A Quaternius gun-kit model when the kit has loaded (weapon-models.js), else the procedural gun
+ * below (kit missing or `?procgun`). Kit models share geometry and materials: dispose with `disposeGun`.
+ */
+export function gunModel(weapon, team, tier = 1) {
+  return kitGun(weapon, team, tier) || procGunModel(weapon, team);
+}
+
+/** Free a gun made by gunModel (the kit's geometry and materials are shared and stay). */
+export function disposeGun(obj) {
+  obj?.traverse((o) => { if (o.geometry && !o.userData.shared) o.geometry.dispose(); });
+}
+
+/** The procedural gun (the fallback and the `?procgun` look). */
+export function procGunModel(weapon, team) {
   const g = new THREE.Group();
   const aurex = TEAMS[team].faction === 'aurex';
   const body = m(aurex ? '#dfe4ec' : '#6b5a4a');
@@ -139,6 +154,7 @@ export function gunModel(weapon, team) {
       box(g, body, 0.06, 0.08, 0.3, 0, 0, -0.1);
   }
   g.userData.muzzle = new THREE.Vector3(0, 0, muzzle);
+  g.userData.eject = new THREE.Vector3(0.04, 0.03, muzzle * 0.35);
   return g;
 }
 
@@ -169,6 +185,25 @@ export class ViewModel {
     this.flare.visible = this.flareCore.visible = false;
     this.flashT = 0;         // 1 -> 0 over MUZZLE_LIFE
     this.flashSize = 0.4;
+    this.tier = 1;           // gear tier shown on the gun (sights, trim glow); setTier
+    this.viewPlace = null;   // the kit gun's first-person placement (weapon-models-data.js view)
+    onGunKit(() => this.refresh());   // the kit finished loading after the gun was drawn: swap it in
+  }
+
+  /** Show the gun for gear tier `tier` (1..5): upgrades add a sight or scope and brighten the trim. */
+  setTier(tier) {
+    if (tier === this.tier) return;
+    this.tier = tier;
+    this.refresh();
+  }
+
+  /** Rebuild the held gun (after the kit loaded or the tier changed). */
+  refresh() {
+    const w = this.weapon;
+    if (!w) return;
+    this.weapon = null;
+    this.set(w);
+    this.switchT = 0;
   }
 
   set(weapon) {
@@ -177,10 +212,12 @@ export class ViewModel {
     if (this.current) {
       this.flare.removeFromParent(); this.flareCore.removeFromParent();   // the sprites share a geometry: keep them out of the dispose
       this.root.remove(this.current);
-      this.current.traverse((o) => o.geometry?.dispose());
+      disposeGun(this.current);
     }
-    this.current = weapon ? gunModel(weapon, this.team) : null;
+    this.current = weapon ? gunModel(weapon, this.team, this.tier) : null;
+    this.viewPlace = this.current?.userData.view ?? null;
     if (this.current) {
+      if (this.viewPlace) this.current.scale.setScalar(this.viewPlace.scale);
       this.root.add(this.current);
       this.flare.position.copy(this.current.userData.muzzle);
       this.flareCore.position.copy(this.current.userData.muzzle);
@@ -228,7 +265,15 @@ export class ViewModel {
   /** World position of the muzzle (for tracers). */
   muzzle(out) {
     if (!this.current) return out.set(0, 0, 0).applyMatrix4(this.camera.matrixWorld);
+    this.current.updateWorldMatrix(true, false);
     return out.copy(this.current.userData.muzzle).applyMatrix4(this.current.matrixWorld);
+  }
+
+  /** World position of the ejection port (for shell casings). */
+  eject(out) {
+    if (!this.current) return out.set(0, 0, 0).applyMatrix4(this.camera.matrixWorld);
+    this.current.updateWorldMatrix(true, false);
+    return out.copy(this.current.userData.eject).applyMatrix4(this.current.matrixWorld);
   }
 
   update(dt, speed, visible) {
@@ -241,10 +286,11 @@ export class ViewModel {
     this.bob += dt * (speed > 0.5 ? 6 + speed * 0.5 : 1.5);
     const amp = speed > 0.5 ? Math.min(speed / 16, 1) * 0.018 : 0.003;
     if (this.current) {
-      this.current.position.set(Math.sin(this.bob) * amp, Math.abs(Math.cos(this.bob)) * amp - this.switchT * 0.6, this.kick * 0.06);
-      this.current.rotation.x = this.kick * 0.12;
-      this.current.rotation.y = 0;
-      this.current.rotation.z = 0;
+      const vp = this.viewPlace;
+      this.current.position.set(Math.sin(this.bob) * amp + (vp ? vp.pos[0] : 0), Math.abs(Math.cos(this.bob)) * amp - this.switchT * 0.6 + (vp ? vp.pos[1] : 0), this.kick * 0.06 + (vp ? vp.pos[2] : 0));
+      this.current.rotation.x = this.kick * 0.12 + (vp ? vp.rot[0] : 0);
+      this.current.rotation.y = vp ? vp.rot[1] : 0;
+      this.current.rotation.z = vp ? vp.rot[2] : 0;
       if (this.swingT > 0) {
         // Raise, then sweep down and across: a short wind-up, then a fast stroke.
         const k = 1 - this.swingT, sweep = Math.sin(k * Math.PI), across = (k - 0.5) * 2;

@@ -22,6 +22,7 @@ import { Soldier } from './fps.js';
 import { Commander } from './commander.js';
 import { Hud } from './hud.js';
 import { gunModel } from './viewmodel.js';
+import { onGunKit } from './weapon-models.js';
 import { DEATH, FLINCH, SWING } from './action-anim-data.js';
 import { sfx, setListener } from './sfx.js';
 import { CLIENT_SYSTEMS } from './systems/index.js';
@@ -88,6 +89,7 @@ export class Game {
     this.myId = welcome.you;
     this.roster = new Map();
     this.bodies = new Map();
+    this.offGunKit = onGunKit(() => { for (const b of this.bodies.values()) { const w = b.weapon; b.weapon = null; this.setGun(b, w); } });   // Q.8: the gun kit loaded after the guns were drawn
     this.serverClock = new ServerClock(); // snapshots are stamped with the server's time, not their arrival (M.3a)
     this.structures = new Map();
     this.teamInfo = [];
@@ -497,12 +499,27 @@ export class Game {
     let from = this.posOf(a);
     if (!from || !to) return;
     if (own) { const e = this.soldier.eye(new THREE.Vector3()); from = [e.x, e.y - 0.15, e.z]; }
+    const sock = !isMelee(w) && this.muzzleOf(a, own, from);   // the gun's muzzle socket: flash, tracer and sound start there
+    if (sock) from = sock;
     if (r === 0) { to[0] += (Math.random() - 0.5) * 2.4; to[1] += (Math.random() - 0.5) * 1.6; to[2] += (Math.random() - 0.5) * 2.4; }
     if (isMelee(w)) { this.drawSwing(a, from, to, w, r); return; }
     this.effects.muzzle(from, w);
     sfx.shot(w, from);
     if (r > 0) sfx.impact(v?.[0] === 's', to);
     if (!['launcher', 'grenade', 'cannon'].includes(w)) this.effects.tracer(from, to, w === 'sentry' ? 'carbine' : w);
+  }
+
+  /** World [x, y, z] of the muzzle socket of shooter `a`'s gun (the view model for the local player), or null if it is not near `near` (a sanity check against stale matrices). */
+  muzzleOf(a, own, near) {
+    const out = new THREE.Vector3();
+    if (own && !this.soldier.rig.thirdPerson) { if (!this.soldier.viewModel.current) return null; this.soldier.viewModel.muzzle(out); }
+    else {
+      const gun = this.bodyOf(a)?.gun;
+      if (!gun?.userData.muzzle) return null;
+      gun.updateWorldMatrix(true, false);
+      out.copy(gun.userData.muzzle).applyMatrix4(gun.matrixWorld);
+    }
+    return Math.hypot(out.x - near[0], out.y - near[1], out.z - near[2]) < 3 ? [out.x, out.y, out.z] : null;
   }
 
   /** A melee attack (a: attacker id): the arc effect and sound, and the attacker's third-person swing (DESIGN §17.2). */
@@ -716,6 +733,7 @@ export class Game {
   }
 
   dispose() {
+    this.offGunKit?.();
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     clearInterval(this.pingTimer);
