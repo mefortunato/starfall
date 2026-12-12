@@ -238,8 +238,22 @@ efficient choice under tight budgets.
 | **Found** | Loot, crates, caches, dropped packs | **Drops** in your backpack crate | Goes into the winners' draft pool unless banked |
 | **Banked** | Brought or found items stored in the Vault | Safe | Always kept by the player who banked it |
 
-- Death drops a **backpack crate** holding every *found* item you carried (pack and equipped). Anyone can loot it.
-  This is the extraction tension: a great find is only yours once it's banked.
+- Death drops a **backpack crate** holding **one** *found* item you carried (pack or equipped), chosen at random from the
+  **inner quartile range** of your found gear by rating (neither the best nor the worst quarter; owner decision
+  2026-12-12, replacing "every found item"). Anyone can loot it. Rules, all numbers in data (`DEATH_DROP`):
+  - Candidates are found items that are not **attuned**. An item becomes attuned after you have carried it for
+    `attuneSeconds` (180 s, counted while alive); attuned items never drop on death, so a death costs you something
+    recent and unproven, never a long-held item.
+  - Rank the candidates by gear rating; with 4 or more, the pick is uniform over the middle half (indices from the
+    25th to the 75th percentile); with 2 or 3, the highest-rated candidate is excluded and the pick is uniform over
+    the rest; with 1, that item drops. No candidates: nothing drops. Ties break by pickup time (older first), never by
+    `Math.random` (the match's seeded stream decides the pick, so it is deterministic and testable).
+  - Carried ore, utilities and programs follow the same rule (they are found items); brought and banked gear are
+    unchanged (never dropped).
+  - Bots and the AI commander follow the same rule; the AI-only sim prints a death-drop line (drops per death, rating
+    dropped, share recovered).
+  This still carries the extraction tension (a great find is only yours once it is banked or attuned) without making
+  one death wipe a run.
 - Brought gear never drops on death, so a single death never strips a veteran's loadout. Brought gear is at risk only
   from losing the match.
 - Pickup is **F** within 3 m. A full pack must drop an item to pick up another.
