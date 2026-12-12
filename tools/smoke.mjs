@@ -2124,6 +2124,12 @@ try {
     const inLocker = await page.evaluate(() => window.starfall.game.net.match.locker.list(window.starfall.game.team).length);
     if (inLocker !== 1) throw new Error(`the locker should hold 1 item, holds ${inLocker}`);
     await page.screenshot({ path: path.join(out, 'locker.png') });
+    // The AI commander may already have reserved the item for a teammate (commander-locker): clear it, so this soldier may take it.
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match;
+      for (const e of m.locker.list(g.team)) if (e.res) m.locker.reserve(g.team, e.id, null);
+    });
+    await page.waitForFunction(() => { const b = document.querySelector('.lk-take'); return b && !b.disabled; }, null, { timeout: 5000 });
     await page.locator('.lk-take').first().click();
     await page.waitForTimeout(500);
     const after = await page.evaluate(() => window.starfall.game.net.match.locker.list(window.starfall.game.team).length);
