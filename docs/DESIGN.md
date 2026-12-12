@@ -242,7 +242,7 @@ efficient choice under tight budgets.
   **inner quartile range** of your found gear by rating (neither the best nor the worst quarter; owner decision
   2026-12-12, replacing "every found item"). Anyone can loot it. Rules, all numbers in data (`DEATH_DROP`):
   - Candidates are found items that are not **attuned**. An item becomes attuned after you have carried it for
-    `attuneSeconds` (180 s, counted while alive); attuned items never drop on death, so a death costs you something
+    `attuneSeconds` (300 s, counted while alive); attuned items never drop on death, so a death costs you something
     recent and unproven, never a long-held item.
   - Rank the candidates by gear rating; with 4 or more, the pick is uniform over the middle half (indices from the
     25th to the 75th percentile); with 2 or 3, the highest-rated candidate is excluded and the pick is uniform over
