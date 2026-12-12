@@ -1,0 +1,434 @@
+[
+  {
+    "label": "picker",
+    "race": "terran",
+    "speed": 6,
+    "cycle": 0.473,
+    "cadenceSpm": 254,
+    "strideM": 2.84,
+    "liftPhaseDeg": 181,
+    "hipPhaseDeg": 183,
+    "armPhaseDeg": 183,
+    "stepRhythm": 0.99,
+    "flight": 0.41,
+    "doubleSupport": 0,
+    "single": 0.59,
+    "dutyL": 0.29,
+    "dutyR": 0.29,
+    "hipRangeL": [
+      -0.86,
+      0.53
+    ],
+    "kneeMaxL": 1.56,
+    "armRangeL": [
+      -0.58,
+      0.38
+    ],
+    "pelvisBobM": 0.065
+  },
+  {
+    "label": "walk",
+    "race": "terran",
+    "speed": 3,
+    "cycle": 0.504,
+    "cadenceSpm": 238,
+    "strideM": 1.51,
+    "liftPhaseDeg": 181,
+    "hipPhaseDeg": 181,
+    "armPhaseDeg": 181,
+    "stepRhythm": 0.99,
+    "flight": 0,
+    "doubleSupport": 0.16,
+    "single": 0.84,
+    "dutyL": 0.57,
+    "dutyR": 0.59,
+    "hipRangeL": [
+      -0.61,
+      0.46
+    ],
+    "kneeMaxL": 1.06,
+    "armRangeL": [
+      -0.33,
+      0.23
+    ],
+    "pelvisBobM": 0.063
+  },
+  {
+    "label": "jog",
+    "race": "terran",
+    "speed": 8.5,
+    "cycle": 0.401,
+    "cadenceSpm": 299,
+    "strideM": 3.41,
+    "liftPhaseDeg": 181,
+    "hipPhaseDeg": 181,
+    "armPhaseDeg": 181,
+    "stepRhythm": 0.99,
+    "flight": 0.51,
+    "doubleSupport": 0,
+    "single": 0.49,
+    "dutyL": 0.25,
+    "dutyR": 0.24,
+    "hipRangeL": [
+      -1.08,
+      0.41
+    ],
+    "kneeMaxL": 1.86,
+    "armRangeL": [
+      -0.53,
+      0.41
+    ],
+    "pelvisBobM": 0.064
+  },
+  {
+    "label": "sprint",
+    "race": "terran",
+    "speed": 13,
+    "cycle": 0.353,
+    "cadenceSpm": 340,
+    "strideM": 4.58,
+    "liftPhaseDeg": 179,
+    "hipPhaseDeg": 190,
+    "armPhaseDeg": 173,
+    "stepRhythm": 1,
+    "flight": 0.62,
+    "doubleSupport": 0,
+    "single": 0.38,
+    "dutyL": 0.19,
+    "dutyR": 0.19,
+    "hipRangeL": [
+      -1.19,
+      0.74
+    ],
+    "kneeMaxL": 1.97,
+    "armRangeL": [
+      -0.46,
+      0.44
+    ],
+    "pelvisBobM": 0.078
+  },
+  {
+    "label": "picker",
+    "race": "graven",
+    "speed": 6,
+    "cycle": 0.596,
+    "cadenceSpm": 201,
+    "strideM": 3.58,
+    "liftPhaseDeg": 180,
+    "hipPhaseDeg": 179,
+    "armPhaseDeg": 179,
+    "stepRhythm": 1,
+    "flight": 0.39,
+    "doubleSupport": 0,
+    "single": 0.61,
+    "dutyL": 0.32,
+    "dutyR": 0.28,
+    "hipRangeL": [
+      -0.74,
+      0.39
+    ],
+    "kneeMaxL": 1.44,
+    "armRangeL": [
+      -0.59,
+      0.39
+    ],
+    "pelvisBobM": 0.074
+  },
+  {
+    "label": "walk",
+    "race": "graven",
+    "speed": 3,
+    "cycle": 0.612,
+    "cadenceSpm": 196,
+    "strideM": 1.84,
+    "liftPhaseDeg": 179,
+    "hipPhaseDeg": 184,
+    "armPhaseDeg": 184,
+    "stepRhythm": 0.98,
+    "flight": 0,
+    "doubleSupport": 0.16,
+    "single": 0.84,
+    "dutyL": 0.57,
+    "dutyR": 0.59,
+    "hipRangeL": [
+      -0.54,
+      0.34
+    ],
+    "kneeMaxL": 0.99,
+    "armRangeL": [
+      -0.33,
+      0.24
+    ],
+    "pelvisBobM": 0.054
+  },
+  {
+    "label": "jog",
+    "race": "graven",
+    "speed": 7.82,
+    "cycle": 0.517,
+    "cadenceSpm": 232,
+    "strideM": 4.04,
+    "liftPhaseDeg": 178,
+    "hipPhaseDeg": 186,
+    "armPhaseDeg": 186,
+    "stepRhythm": 0.96,
+    "flight": 0.48,
+    "doubleSupport": 0,
+    "single": 0.52,
+    "dutyL": 0.24,
+    "dutyR": 0.27,
+    "hipRangeL": [
+      -0.84,
+      0.32
+    ],
+    "kneeMaxL": 1.61,
+    "armRangeL": [
+      -0.59,
+      0.41
+    ],
+    "pelvisBobM": 0.076
+  },
+  {
+    "label": "sprint",
+    "race": "graven",
+    "speed": 11.96,
+    "cycle": 0.457,
+    "cadenceSpm": 263,
+    "strideM": 5.46,
+    "liftPhaseDeg": 181,
+    "hipPhaseDeg": 176,
+    "armPhaseDeg": 176,
+    "stepRhythm": 1,
+    "flight": 0.6,
+    "doubleSupport": 0,
+    "single": 0.4,
+    "dutyL": 0.2,
+    "dutyR": 0.2,
+    "hipRangeL": [
+      -1.02,
+      0.41
+    ],
+    "kneeMaxL": 1.77,
+    "armRangeL": [
+      -0.53,
+      0.45
+    ],
+    "pelvisBobM": 0.083
+  },
+  {
+    "label": "picker",
+    "race": "lumen",
+    "speed": 6,
+    "cycle": 0.579,
+    "cadenceSpm": 207,
+    "strideM": 3.48,
+    "liftPhaseDeg": 180,
+    "hipPhaseDeg": 184,
+    "armPhaseDeg": 184,
+    "stepRhythm": 1,
+    "flight": 0.41,
+    "doubleSupport": 0,
+    "single": 0.59,
+    "dutyL": 0.28,
+    "dutyR": 0.31,
+    "hipRangeL": [
+      -0.74,
+      0.41
+    ],
+    "kneeMaxL": 1.45,
+    "armRangeL": [
+      -0.3,
+      0.19
+    ],
+    "pelvisBobM": 0.068
+  },
+  {
+    "label": "walk",
+    "race": "lumen",
+    "speed": 3,
+    "cycle": 0.595,
+    "cadenceSpm": 202,
+    "strideM": 1.79,
+    "liftPhaseDeg": 179,
+    "hipPhaseDeg": 179,
+    "armPhaseDeg": 179,
+    "stepRhythm": 0.99,
+    "flight": 0,
+    "doubleSupport": 0.16,
+    "single": 0.84,
+    "dutyL": 0.6,
+    "dutyR": 0.57,
+    "hipRangeL": [
+      -0.53,
+      0.36
+    ],
+    "kneeMaxL": 0.98,
+    "armRangeL": [
+      -0.17,
+      0.12
+    ],
+    "pelvisBobM": 0.063
+  },
+  {
+    "label": "jog",
+    "race": "lumen",
+    "speed": 8.24,
+    "cycle": 0.483,
+    "cadenceSpm": 248,
+    "strideM": 3.99,
+    "liftPhaseDeg": 174,
+    "hipPhaseDeg": 186,
+    "armPhaseDeg": 186,
+    "stepRhythm": 0.94,
+    "flight": 0.48,
+    "doubleSupport": 0,
+    "single": 0.52,
+    "dutyL": 0.28,
+    "dutyR": 0.23,
+    "hipRangeL": [
+      -0.86,
+      0.39
+    ],
+    "kneeMaxL": 1.67,
+    "armRangeL": [
+      -0.34,
+      0.21
+    ],
+    "pelvisBobM": 0.06
+  },
+  {
+    "label": "sprint",
+    "race": "lumen",
+    "speed": 12.61,
+    "cycle": 0.442,
+    "cadenceSpm": 272,
+    "strideM": 5.57,
+    "liftPhaseDeg": 180,
+    "hipPhaseDeg": 183,
+    "armPhaseDeg": 183,
+    "stepRhythm": 0.99,
+    "flight": 0.6,
+    "doubleSupport": 0,
+    "single": 0.4,
+    "dutyL": 0.21,
+    "dutyR": 0.19,
+    "hipRangeL": [
+      -1,
+      0.48
+    ],
+    "kneeMaxL": 1.83,
+    "armRangeL": [
+      -0.36,
+      0.23
+    ],
+    "pelvisBobM": 0.075
+  },
+  {
+    "label": "picker",
+    "race": "kestrel",
+    "speed": 6,
+    "cycle": 0.502,
+    "cadenceSpm": 239,
+    "strideM": 3.01,
+    "liftPhaseDeg": 181,
+    "hipPhaseDeg": 181,
+    "armPhaseDeg": 181,
+    "stepRhythm": 1,
+    "flight": 0.41,
+    "doubleSupport": 0,
+    "single": 0.59,
+    "dutyL": 0.3,
+    "dutyR": 0.29,
+    "hipRangeL": [
+      -0.92,
+      0.44
+    ],
+    "kneeMaxL": 1.63,
+    "armRangeL": [
+      -0.57,
+      0.38
+    ],
+    "pelvisBobM": 0.069
+  },
+  {
+    "label": "walk",
+    "race": "kestrel",
+    "speed": 3,
+    "cycle": 0.515,
+    "cadenceSpm": 233,
+    "strideM": 1.54,
+    "liftPhaseDeg": 181,
+    "hipPhaseDeg": 185,
+    "armPhaseDeg": 185,
+    "stepRhythm": 0.99,
+    "flight": 0,
+    "doubleSupport": 0.16,
+    "single": 0.84,
+    "dutyL": 0.57,
+    "dutyR": 0.59,
+    "hipRangeL": [
+      -0.64,
+      0.42
+    ],
+    "kneeMaxL": 1.09,
+    "armRangeL": [
+      -0.33,
+      0.23
+    ],
+    "pelvisBobM": 0.06
+  },
+  {
+    "label": "jog",
+    "race": "kestrel",
+    "speed": 9.52,
+    "cycle": 0.401,
+    "cadenceSpm": 299,
+    "strideM": 3.82,
+    "liftPhaseDeg": 179,
+    "hipPhaseDeg": 181,
+    "armPhaseDeg": 181,
+    "stepRhythm": 0.99,
+    "flight": 0.52,
+    "doubleSupport": 0,
+    "single": 0.48,
+    "dutyL": 0.25,
+    "dutyR": 0.23,
+    "hipRangeL": [
+      -1.15,
+      0.44
+    ],
+    "kneeMaxL": 1.92,
+    "armRangeL": [
+      -0.48,
+      0.42
+    ],
+    "pelvisBobM": 0.066
+  },
+  {
+    "label": "sprint",
+    "race": "kestrel",
+    "speed": 14.56,
+    "cycle": 0.367,
+    "cadenceSpm": 327,
+    "strideM": 5.34,
+    "liftPhaseDeg": 180,
+    "hipPhaseDeg": 180,
+    "armPhaseDeg": 180,
+    "stepRhythm": 1,
+    "flight": 0.64,
+    "doubleSupport": 0,
+    "single": 0.36,
+    "dutyL": 0.17,
+    "dutyR": 0.19,
+    "hipRangeL": [
+      -1.28,
+      0.43
+    ],
+    "kneeMaxL": 2.06,
+    "armRangeL": [
+      -0.39,
+      0.44
+    ],
+    "pelvisBobM": 0.101
+  }
+]

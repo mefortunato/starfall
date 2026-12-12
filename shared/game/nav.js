@@ -8,12 +8,19 @@
 
 import { SEA_LEVEL } from '../constants.js';
 import { footprintCircles } from './data.js';
+import { NAV } from './nav-data.js';
 
 const CELL = 5;
 const NEIGHBOURS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
+const DI = NEIGHBOURS.map((e) => e[0]), DJ = NEIGHBOURS.map((e) => e[1]), LEN = NEIGHBOURS.map((e) => e[2]);
 const ENEMY_STRUCT_COST = 14;
 const OWN_STRUCT_COST = 80;
-const REFRESH = 1.5; // seconds: a stale field is rebuilt at most this often
+const SOLID_CELL_COST = 40; // a cell centre inside a static solid: stepping out of one is allowed, routing through is not worth it
+const REFRESH = NAV.refresh; // seconds: a stale field is rebuilt at most this often
+
+const BASE_CACHE = new Map(); // baseKey -> Float32Array of terrain costs (insertion order = age; NAV.baseCacheMax entries)
+/** Everything the terrain costs depend on: the seed, the arena, the flats (with the ground height each settled at) and the radius. */
+const baseKey = (terrain, radius) => `${terrain.seed}|${terrain.arena?.radius ?? ''}|${radius}|${JSON.stringify(terrain.cities.map((c) => [c.x, c.z, c.radius, c.blend, c.ground]))}`;
 
 export class NavGrid {
   constructor(terrain, radius) {
@@ -24,8 +31,16 @@ export class NavGrid {
     this.base = new Float32Array(n * n);
     this.owner = new Int32Array(n * n).fill(-1);
     this.ownerTeam = new Int8Array(n * n).fill(-1);
+    this.edges = new Uint8Array(n * n); // bit k set: the step from this cell to NEIGHBOURS[k] crosses a static solid
     this.version = 0;
     this.fields = new Map();
+    this.costs = new Map(); // team -> { version, cost: Float64Array } (per-team cell costs, rebuilt when the structures change)
+    this.stamp = -1; this.builds = 0; // builds so far at game time `stamp` (fieldBudgeted)
+    // The terrain cost of every cell is a pure function of the terrain (seed, flats, arena) and the radius, and sampling it is
+    // most of a match's start-up time: matches on the same map copy it from a small cache (the copy is ours to change: setBlockers).
+    const key = baseKey(terrain, radius);
+    const hit = BASE_CACHE.get(key);
+    if (hit) { this.base.set(hit); return; }
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
         const [x, z] = this.center(i, j);
@@ -41,6 +56,8 @@ export class NavGrid {
         this.base[idx] = cost;
       }
     }
+    BASE_CACHE.set(key, this.base.slice());
+    if (BASE_CACHE.size > NAV.baseCacheMax) BASE_CACHE.delete(BASE_CACHE.keys().next().value);
   }
 
   center(i, j) { return [this.origin + (i + 0.5) * CELL, this.origin + (j + 0.5) * CELL]; }
@@ -48,6 +65,47 @@ export class NavGrid {
     const i = Math.floor((x - this.origin) / CELL), j = Math.floor((z - this.origin) / CELL);
     if (i < 0 || j < 0 || i >= this.n || j >= this.n) return -1;
     return j * this.n + i;
+  }
+
+  /**
+   * Marks static solids (box colliders, see shared/collision.js) that bots cannot walk through: cells whose centre
+   * is within `margin` of one get a high cost, and every step between neighbouring cells that crosses
+   * one is cut, so routes go through the gaps. Called once at match start (outposts); not undone.
+   */
+  setBlockers(solids, margin = 0.7) {
+    const n = this.n;
+    const hits = (c, ax, az, bx, bz) => {
+      // Segment (a, b) against the box grown by margin, in the box's local axes (slab test).
+      const lx0 = (ax - c.x) * c.c - (az - c.z) * c.s, lz0 = (ax - c.x) * c.s + (az - c.z) * c.c;
+      const lx1 = (bx - c.x) * c.c - (bz - c.z) * c.s, lz1 = (bx - c.x) * c.s + (bz - c.z) * c.c;
+      let t0 = 0, t1 = 1;
+      for (const [o, d, h] of [[lx0, lx1 - lx0, c.hx + margin], [lz0, lz1 - lz0, c.hz + margin]]) {
+        if (Math.abs(d) < 1e-9) { if (Math.abs(o) > h) return false; continue; }
+        let a = (-h - o) / d, b = (h - o) / d;
+        if (a > b) [a, b] = [b, a];
+        t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+        if (t0 > t1) return false;
+      }
+      return true;
+    };
+    for (const c of solids) {
+      const ex = Math.abs(c.c) * c.hx + Math.abs(c.s) * c.hz + margin + CELL, ez = Math.abs(c.s) * c.hx + Math.abs(c.c) * c.hz + margin + CELL;
+      const i0 = Math.max(0, Math.floor((c.x - ex - this.origin) / CELL)), i1 = Math.min(n - 1, Math.floor((c.x + ex - this.origin) / CELL));
+      const j0 = Math.max(0, Math.floor((c.z - ez - this.origin) / CELL)), j1 = Math.min(n - 1, Math.floor((c.z + ez - this.origin) / CELL));
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const [x, z] = this.center(i, j);
+          if (hits(c, x, z, x, z)) this.base[j * n + i] += SOLID_CELL_COST;
+          NEIGHBOURS.forEach(([di, dj], k) => {
+            const ni = i + di, nj = j + dj;
+            if (ni < 0 || nj < 0 || ni >= n || nj >= n) return;
+            const [x2, z2] = this.center(ni, nj);
+            if (hits(c, x, z, x2, z2)) this.edges[j * n + i] |= 1 << k;
+          });
+        }
+      }
+    }
+    this.version++;
   }
 
   /** Re-marks every structure (after one is added or removed). */
@@ -87,6 +145,24 @@ export class NavGrid {
     const key = goal.kind === 'structure' ? `${team}:s${goal.id}` : `${team}:p${this.cellOf(goal.x, goal.z)}`;
     let f = this.fields.get(key);
     if (f && (f.version === this.version || now - f.built < REFRESH)) { f.used = now; return f; }
+    return this.build(team, goal, key, now);
+  }
+
+  /**
+   * Like field(), but a build counts against NAV.buildsPerTick per game time `now`: over budget it returns the stale field
+   * it has, or null (the caller steers straight for a tick) when there is none. Keeps bursts of re-pathing off one tick.
+   */
+  fieldBudgeted(team, goal, now) {
+    const key = goal.kind === 'structure' ? `${team}:s${goal.id}` : `${team}:p${this.cellOf(goal.x, goal.z)}`;
+    const f = this.fields.get(key);
+    if (f && (f.version === this.version || now - f.built < REFRESH)) { f.used = now; return f; }
+    if (this.stamp !== now) { this.stamp = now; this.builds = 0; }
+    if (this.builds >= NAV.buildsPerTick) { if (f) f.used = now; return f ?? null; }
+    this.builds++;
+    return this.build(team, goal, key, now);
+  }
+
+  build(team, goal, key, now) {
     const seeds = [];
     if (goal.kind === 'structure') {
       for (let i = 0; i < this.owner.length; i++) if (this.owner[i] === goal.id) seeds.push(i);
@@ -95,9 +171,9 @@ export class NavGrid {
       const idx = this.cellOf(goal.x, goal.z);
       if (idx >= 0) seeds.push(idx);
     }
-    f = { key, dist: this.dijkstra(team, seeds), version: this.version, built: now, used: now, goal };
+    const f = { key, dist: this.dijkstra(team, seeds), version: this.version, built: now, used: now, goal };
     this.fields.set(key, f);
-    if (this.fields.size > 24) {
+    if (this.fields.size > NAV.cacheMax) {
       let oldest = null;
       for (const g of this.fields.values()) if (!oldest || g.used < oldest.used) oldest = g;
       this.fields.delete(oldest.key);
@@ -105,28 +181,57 @@ export class NavGrid {
     return f;
   }
 
+  /** Every cell's cost for `team` (same numbers as cost(team, idx)), cached until the structures or solids change. */
+  costsFor(team) {
+    let c = this.costs.get(team);
+    if (c && c.version === this.version) return c.cost;
+    const N = this.n * this.n, cost = c?.cost ?? new Float64Array(N);
+    for (let i = 0; i < N; i++) cost[i] = this.cost(team, i);
+    this.costs.set(team, { version: this.version, cost });
+    return cost;
+  }
+
   dijkstra(team, seeds) {
     const n = this.n, N = n * n;
     const dist = new Float32Array(N).fill(Infinity);
-    const heap = new Heap(N);
+    const heap = this.heap ??= new Heap(N); // one heap for every build (no per-build allocation)
+    heap.size = 0;
+    const cost = this.costsFor(team), edges = this.edges;
     for (const s of seeds) { dist[s] = 0; heap.push(s, 0); }
     while (heap.size) {
       const idx = heap.pop();
       const d = dist[idx];
       if (heap.lastKey > d) continue; // stale duplicate
       const i = idx % n, j = (idx - i) / n;
-      const c0 = this.cost(team, idx);
-      for (const [di, dj, len] of NEIGHBOURS) {
-        const ni = i + di, nj = j + dj;
+      const c0 = cost[idx];
+      const blocked = edges[idx];
+      for (let k = 0; k < 8; k++) {
+        if (blocked & (1 << k)) continue;
+        const ni = i + DI[k], nj = j + DJ[k];
         if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
         const nidx = nj * n + ni;
-        const c1 = this.cost(team, nidx);
+        const c1 = cost[nidx];
         if (c1 === Infinity) continue;
-        const nd = d + (c0 === Infinity ? c1 : (c0 + c1) * 0.5) * len;
+        const nd = d + (c0 === Infinity ? c1 : (c0 + c1) * 0.5) * LEN[k];
         if (nd < dist[nidx]) { dist[nidx] = nd; heap.push(nidx, nd); }
       }
     }
     return dist;
+  }
+
+  /** A cell sealed in by static solids (a crate's cell): head for its best open neighbour, ignoring the cut steps. */
+  escape(f, idx) {
+    const n = this.n, i = idx % n, j = (idx - i) / n;
+    let best = -1, bd = Infinity;
+    for (const [di, dj] of NEIGHBOURS) {
+      const ni = i + di, nj = j + dj;
+      if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
+      const d = f.dist[nj * n + ni];
+      if (d < bd) { bd = d; best = nj * n + ni; }
+    }
+    if (best < 0) return null;
+    const [cx, cz] = this.center(best % n, Math.floor(best / n));
+    return { x: cx, z: cz, d: bd + CELL, idx: best };
   }
 
   /**
@@ -135,13 +240,16 @@ export class NavGrid {
    */
   next(f, x, z) {
     let idx = this.cellOf(x, z);
-    if (idx < 0 || f.dist[idx] === Infinity) return null;
+    if (idx < 0) return null;
+    if (f.dist[idx] === Infinity) return this.escape(f, idx);
     const d0 = f.dist[idx];
     for (let step = 0; step < 2; step++) {
+      if (step && this.edges[idx]) break; // beside a static solid: one step at a time, so the heading never clips its corner
       const n = this.n, i = idx % n, j = (idx - i) / n;
       let best = idx, bd = f.dist[idx];
-      for (const [di, dj] of NEIGHBOURS) {
-        const ni = i + di, nj = j + dj;
+      for (let k = 0; k < 8; k++) {
+        if (this.edges[idx] & (1 << k)) continue;
+        const ni = i + NEIGHBOURS[k][0], nj = j + NEIGHBOURS[k][1];
         if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
         const nidx = nj * n + ni;
         if (f.dist[nidx] < bd) { bd = f.dist[nidx]; best = nidx; }

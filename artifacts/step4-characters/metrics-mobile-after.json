@@ -1,0 +1,61 @@
+{
+  "quality": "low",
+  "report": [
+    {
+      "file": "mobile-after-mobile-squad-fight.png",
+      "note": "soldier auto-attacking a targeted enemy 7 m away with two allies",
+      "metrics": {
+        "colorBuckets": 391,
+        "colorEntropyBits": 5.61,
+        "edgeDensity": 0.263,
+        "lumMean": 132.5,
+        "lumP5": 31.5,
+        "lumP95": 181.6,
+        "contrast": 150.1,
+        "dominantColorShare": 0.14
+      },
+      "renderer": {
+        "calls": 87,
+        "triangles": 167554,
+        "geometries": 146,
+        "textures": 50
+      },
+      "presets": {
+        "low": {
+          "calls": 87,
+          "triangles": 167554,
+          "geometries": 146,
+          "textures": 50
+        }
+      }
+    },
+    {
+      "file": "mobile-after-mobile-commander.png",
+      "note": "commander top-down view after building and 150 s of match",
+      "metrics": {
+        "colorBuckets": 329,
+        "colorEntropyBits": 5.65,
+        "edgeDensity": 0.349,
+        "lumMean": 110,
+        "lumP5": 42.7,
+        "lumP95": 179.8,
+        "contrast": 137.1,
+        "dominantColorShare": 0.146
+      },
+      "renderer": {
+        "calls": 140,
+        "triangles": 155368,
+        "geometries": 140,
+        "textures": 53
+      },
+      "presets": {
+        "low": {
+          "calls": 140,
+          "triangles": 155368,
+          "geometries": 140,
+          "textures": 53
+        }
+      }
+    }
+  ]
+}

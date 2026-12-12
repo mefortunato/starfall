@@ -22,7 +22,7 @@ Plan (each phase a work package on a `wp/` branch, Sonnet sub-agents unless note
 6. QA/debug: inspector re-run, motion captures, perf on Low/Medium/High, re-score, `artifacts/final-evidence.md`.
 
 Status:
-- Skills installed (eab45d1). Phase 1 not started: paused for the usage window (5-hour 90% at 02:27 UTC Dec 5).
+- Skills installed. Step 1 (baseline) done 2026-12-05: avg 1.2, see artifacts/baseline/scorecard.md. Step 2 next.
 - Also pending on the roadmap: P2.8 (bots and AI commander hunt aliens, Opus), then the Phase 2 gate and PR.
 
 - 2026-12-05: owner reworks combat to tab-target (DESIGN §16, roadmap Phase C). The visual upgrade waits until Phase C

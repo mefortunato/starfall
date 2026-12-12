@@ -1,13 +1,35 @@
 // Title screen and match bootstrap: pick a callsign, race, faction and seat, then play solo
 // against bots (the match runs in this page) or join the online battle on the server.
 
+import { mountFeedback, noteSeen } from './feedback.js'; // first: it starts the console-error buffer
 import * as THREE from 'three';
 import { createRacePicker } from './racepicker.js';
+import { createProfessionPicker } from './profession-picker.js';
+import { pairingModel, renderPairing } from './pairing-view.js';
 import { connectOnline, startSolo } from './net.js';
 import { Game } from './game.js';
 import { TEAMS, MATCH } from '../../shared/game/data.js';
 import { mountArmory } from './armory.js';
-import { initQuality, rendererOptions, applyToRenderer, applyToGame, onQualityChange, mountQualitySelector } from './quality.js';
+import { mountHowTo, mountTips } from './onboarding.js';
+import { versionLabel } from './version.js';
+import { loadRememberedLoadout } from './keybinds.js';
+import { initQuality, rendererOptions, applyToRenderer, applyToGame, onQualityChange, mountQualitySelector, setQuality } from './quality.js';
+import { createReconnect } from './reconnect.js';
+import { RECONNECT } from './reconnect-data.js';
+import { createAccount, mountAccount } from './account.js';
+import { mountLobby, errorText } from './lobby.js';
+import { mountPredeploy } from './predeploy.js';
+import { hudWindows } from './hud-windows.js';
+import { ACCOUNT_TEXT, LOBBY_UI } from './lobby-data.js';
+import { startNatureKit } from './vegetation.js';
+import { startPropKit } from './propkit.js';
+import { startGunKit } from './weapon-models.js';
+import { startCreatureKit } from './creatures.js';
+
+startPropKit(); // Q.10: crates, barrels, lockers, mines and more from the Essentials Kit; the procedural props stay if it fails or with ?procprops
+startGunKit(); // Q.8: held guns from the Modular Gun Pack; the procedural guns stay if it fails or with ?procgun
+startCreatureKit(); // Q.7: animated creature models (Vey and pets) from Ultimate Monsters and the Essentials Kit; the procedural creatures stay if it fails or with ?proccreatures
+startNatureKit(); // Q.6: trees, bushes, rocks and ground cover from the nature kit; the procedural ones stay if it fails
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -29,7 +51,14 @@ const prefs = {
   skill: store.get('skill', 0.5),
 };
 $('name').value = localStorage.getItem('starfall.name') || '';
+const profPicker = createProfessionPicker($('prof-picker'), store.get('profession', null));
+profPicker.onChange((id) => store.set('profession', id));
 const picker = createRacePicker($('race-picker'), $('race-preview'), localStorage.getItem('starfall.race'));
+// The race x profession pairing panel (DESIGN §17.8): follows both pickers, soldier seat only.
+const syncPairing = () => renderPairing($('pairing'), prefs.role === 'soldier' ? pairingModel(picker.race, profPicker.profession) : null);
+profPicker.onChange(syncPairing);
+picker.onChange(syncPairing);
+const syncProf = () => { profPicker.show(prefs.role === 'soldier'); syncPairing(); };
 
 // Faction and seat toggles.
 function toggles(id, key, options) {
@@ -43,7 +72,7 @@ function toggles(id, key, options) {
     b.querySelector('b').textContent = label;
     b.querySelector('span').textContent = sub;
     if (color) b.style.setProperty('--c', color);
-    b.onclick = () => { prefs[key] = value; store.set(key, value); toggles(id, key, options); };
+    b.onclick = () => { prefs[key] = value; store.set(key, value); toggles(id, key, options); syncProf(); };
     box.append(b);
   }
 }
@@ -56,6 +85,7 @@ toggles('role-pick', 'role', [
   ['soldier', 'Soldier', 'Fight in first person'],
   ['commander', 'Commander', 'Build the base, lead the team'],
 ]);
+syncProf();
 toggles('skill-pick', 'skill', [[0.25, 'Recruit', 'Forgiving bots'], [0.5, 'Veteran', 'Fair fight'], [0.85, 'Elite', 'Sharp shooters']]);
 $('size').value = prefs.size;
 $('size-label').textContent = `${prefs.size} v ${prefs.size}`;
@@ -63,19 +93,80 @@ mountQualitySelector(document.querySelector('#menu .solo-opts'));
 const armory = mountArmory($('armory'), $('open-armory'));
 $('size').oninput = () => { prefs.size = Number($('size').value); store.set('size', prefs.size); $('size-label').textContent = `${prefs.size} v ${prefs.size}`; };
 
-let game = null, net = null, previewOn = true;
+const howTo = mountHowTo(() => $('name').value.trim());
+$('open-howto').onclick = () => howTo.open();
+$('version').textContent = versionLabel();
+const feedback = mountFeedback({ seed: () => game?.seed });
+$('open-feedback').onclick = () => feedback.open();
+
+// Ask the server whether online play is on (R0.7). A static host without /healthz just keeps the button as it is.
+fetch('/healthz').then((r) => r.json()).then((j) => {
+  if (j?.online === false) {
+    $('open-lobby').disabled = true; $('open-lobby').dataset.off = '1';
+    $('play-online').disabled = true;
+    $('play-online').textContent = 'Online is off, play solo';
+    $('play-online').dataset.off = '1';
+  }
+}).catch(() => {});
+
+let game = null, net = null, previewOn = true, tips = null, refusedText = '', reconnect = null;
+let lobbyVia = null; // P5.4: { msg: the lobby create/join message, id: the match we are in } while playing a lobby match
+
+// Accounts, match browser and pre-deploy screen (P5.4). Guests keep working: no token is sent.
+const account = createAccount();
+const accountUi = mountAccount($('account'), account);
+account.onChange(() => { const n = account.state().username; if (n && !$('name').value.trim()) $('name').value = n.slice(0, 16); });
+account.init();
+const lobbyUi = mountLobby($('lobby'), {
+  onJoin: (id) => playOnline(false, { msg: { op: 'join', id } }),
+  onCreate: ({ name, settings }) => playOnline(false, { msg: { op: 'create', name, settings } }),
+  onBack: () => lobbyUi.close(),
+});
+const predeploy = mountPredeploy($('predeploy'), {
+  onDeploy: (bring) => net?.send({ ...onlineJoin(), ...(bring?.length ? { bring } : {}) }), // P5.3: stash uids chosen to bring (the server validates)
+  onLeave: () => { net?.send({ t: 'lobby', op: 'leave' }); net?.close(); net = null; lobbyReset(''); lobbyUi.open(); },
+});
+$('open-lobby').onclick = () => lobbyUi.open();
+const enableButtons = () => document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; });
+/** Back to the browser after a lobby attempt ended without a game. */
+function lobbyReset(text) {
+  predeploy.hide(); lobbyVia = null; enableButtons(); lobbyUi.setBusy(false); lobbyUi.setStatus(text);
+}
 
 function joinMessage() {
   const name = $('name').value.trim();
   localStorage.setItem('starfall.name', name);
   localStorage.setItem('starfall.race', picker.race);
-  const loadout = store.get('loadout', { primary: 'carbine', mender: false, grenades: true });
-  return { t: 'join', name, race: picker.race, team: prefs.team === 'auto' ? null : prefs.team, role: prefs.role, loadout };
+  // The player's own pick for this profession, if any; otherwise none is sent and the match chooses the smart default.
+  const loadout = loadRememberedLoadout(name, profPicker.profession) || undefined;
+  return { t: 'join', name, race: picker.race, team: prefs.team === 'auto' ? null : prefs.team, role: prefs.role, profession: profPicker.profession, loadout };
+}
+
+const onlineJoin = () => ({ ...joinMessage(), token: account.token() || undefined }); // the session token rides the join (guests send none)
+
+/** `acct` and `lobby` answers from the server (P5.4). */
+function serverNotice(msg) {
+  if (msg.t === 'acct') { if (!msg.ok && account.token()) { account.expire(); accountUi.setNote(ACCOUNT_TEXT.expired); } return; }
+  if (msg.k === 'joined') {
+    if (lobbyVia) lobbyVia.id = msg.id;
+    if (reconnect) net.send(onlineJoin()); // a reconnect into the same match: no pre-deploy screen
+    else { lobbyUi.close(); predeploy.show(msg, { account }); }
+  } else if (msg.k === 'err') {
+    const text = errorText(msg);
+    if (msg.code === 'bring' && !game && predeploy.isOpen()) { predeploy.refused(text); return; } // P5.3: the gear was refused: stay and change it
+    if (game) { game.hud.chat(null, text, 'sys'); return; }
+    refusedText = text;
+    if (reconnect) { net?.close(); reconnect.failed(text); return; }
+    net?.close(); net = null; lobbyReset(text);
+  } else if (msg.k === 'left' && game && msg.why !== 'ended' && msg.why !== 'leave') {
+    stop(); showMenu(); status(LOBBY_UI.lost);
+  }
 }
 
 function status(text) { $('login-status').textContent = text; }
 
 function startGame(welcome, msgQueue) {
+  predeploy.hide();
   if (previewOn) { picker.dispose(); previewOn = false; }
   $('menu').hidden = true;
   game = new Game({
@@ -84,6 +175,8 @@ function startGame(welcome, msgQueue) {
     onAgain: () => { stop(); playSolo(); },
   });
   applyToGame(game);
+  tips?.dispose();
+  tips = mountTips(game);
   for (const m of msgQueue) game.onMessage(m);
 }
 
@@ -93,6 +186,7 @@ onQualityChange(() => {
 });
 
 function stop() {
+  tips?.dispose(); tips = null;
   if (game) { game.dispose(); game = null; }
   else if (net) net.close();
   net = null;
@@ -101,7 +195,7 @@ function stop() {
 function showMenu() {
   $('menu').hidden = false;
   $('hud').hidden = true;
-  document.querySelectorAll('#menu button').forEach((b) => { b.disabled = false; });
+  document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; });
   status('');
   location.hash = '';
 }
@@ -109,7 +203,16 @@ function showMenu() {
 /** Routes messages to the game; a new welcome (next match) rebuilds it. */
 function router() {
   return (msg) => {
+    if (msg.t === 'note') noteSeen(msg.m);
+    if (msg.t === 'acct' || msg.t === 'lobby') { serverNotice(msg); return; }
+    if (msg.t === 'refused') { // the server cannot take us (full, off, restarting): say so, stay on the menu
+      refusedText = msg.m || 'The server cannot take you right now.';
+      if (game) game.hud.chat(null, refusedText, 'sys');
+      else { status(refusedText); document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; }); }
+      return;
+    }
     if (msg.t === 'welcome') {
+      reconnect?.succeeded(); reconnect = null;
       if (game) {
         // The server started the next match: rebuild the scene around the same connection.
         game.net = { ...net, close() {} };
@@ -124,25 +227,58 @@ function router() {
 }
 
 async function playSolo() {
+  reconnect?.cancel(); reconnect = null; lobbyVia = null;
   const problem = armory.problem();
   if (problem) { status(problem); armory.open(); return; }
   status('Preparing the battlefield…');
   document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
   const seed = (store.get('soloSeed', 1000) + 1) >>> 0;
   store.set('soloSeed', seed);
-  net = await startSolo({ seed, soldiers: prefs.size, skill: prefs.skill, settings: armory.settings() }, router());
+  net = await startSolo({ seed, soldiers: prefs.size, skill: prefs.skill, settings: { ...armory.settings(), ...(new URLSearchParams(location.search).has('fog') ? { vision: true } : new URLSearchParams(location.search).has('nofog') ? { vision: false } : {}) } }, router()); // ?fog / ?nofog: force the fog of war on or off in solo (U.4: on by default, VISION.sandbox in vision-data.js; ?nofog is for smoke scenarios that need a fully visible map)
   const gear = armory.gear(); // Sandbox Armory loadout: solo only, online sends none
   net.send(gear ? { ...joinMessage(), gear } : joinMessage());
 }
 
-function playOnline() {
-  status('Establishing uplink…');
-  document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
-  net = connectOnline(router(), () => {
-    if (game) game.hud.chat(null, 'Connection lost. Refresh to reconnect.', 'sys');
-    else { status('Could not reach the server.'); document.querySelectorAll('#menu button').forEach((b) => { b.disabled = false; }); }
+function playOnline(retry = false, via = null) {
+  if (via) lobbyVia = via; else if (!retry) lobbyVia = null;
+  if (!retry) {
+    if (via) { lobbyUi.setBusy(true); lobbyUi.setStatus('Establishing uplink…'); }
+    reconnect?.cancel(); reconnect = null;
+    status('Establishing uplink…');
+    refusedText = '';
+    document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
+  }
+  let closed = false;
+  const mine = net = connectOnline(router(), () => {
+    if (net !== mine || closed) return; // a stale or repeated close (the socket reports both error and close)
+    closed = true;
+    if (game) { // the server went away mid-match (restart, network): back to the menu, then try to get back in
+      stop(); showMenu();
+      if (refusedText || !RECONNECT.delaysMs.length) status(`${refusedText || RECONNECT.lostText} ${RECONNECT.giveUpSuffix}`);
+      else startReconnect();
+    } else if (reconnect) reconnect.failed(refusedText); // an attempt that never got a welcome
+    else { status(refusedText || 'Could not reach the server. You can play solo.'); enableButtons(); if (lobbyVia) { net = null; lobbyReset(refusedText || 'Could not reach the server.'); } }
   });
-  net.send(joinMessage());
+  // The same name as before: the server seats us as a fresh player in whatever match it has now. A lobby match is entered
+  // with a `lobby` message first; its `joined` answer (serverNotice) leads to the pre-deploy screen and then the join.
+  if (lobbyVia) net.send({ t: 'lobby', ...(retry && lobbyVia.id ? { op: 'join', id: lobbyVia.id } : lobbyVia.msg), token: account.token() || undefined });
+  else net.send(onlineJoin());
+}
+
+/** Up to RECONNECT.delaysMs.length attempts to rejoin; otherwise the menu message. */
+function startReconnect() {
+  document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
+  status(RECONNECT.tryText(1, RECONNECT.delaysMs.length));
+  reconnect = createReconnect({
+    delays: RECONNECT.delaysMs,
+    onAttempt: (n, total) => { status(RECONNECT.tryText(n, total)); playOnline(true); },
+    onGiveUp: (why) => {
+      reconnect = null;
+      status(`${why || RECONNECT.lostText} ${RECONNECT.giveUpSuffix}`);
+      document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; });
+    },
+  });
+  reconnect.begin();
 }
 
 $('play-solo').onclick = () => playSolo();
@@ -152,7 +288,15 @@ $('login-form').onsubmit = (e) => { e.preventDefault(); playSolo(); };
 window.addEventListener('resize', () => renderer.setSize(window.innerWidth, window.innerHeight));
 
 // For poking at a running match from the browser console.
-window.starfall = { get game() { return game; } };
+window.starfall = {
+  /** Movable HUD windows (U.2): starfall.hudWindows.reset(), .setUnlocked(true) ... */
+  hudWindows,
+  get game() { return game; },
+  /** What the renderer drew last frame (calls, triangles, ...), for budget checks: starfall.renderStats(). */
+  renderStats() { return game?.budget?.stats() ?? null; },
+  /** Switch the graphics preset from the console: starfall.setQuality('low'). */
+  setQuality(name) { return setQuality(name).name; },
+};
 
 // ?solo or ?online jumps straight in (handy for testing).
 const q = new URLSearchParams(location.search);

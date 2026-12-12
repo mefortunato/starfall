@@ -1,0 +1,188 @@
+{
+  "quality": "medium",
+  "report": [
+    {
+      "file": "after-desktop-soldiers-10m.png",
+      "note": "Aurex (left) and Unbound (right) soldiers 10 m ahead",
+      "metrics": {
+        "colorBuckets": 459,
+        "colorEntropyBits": 6.78,
+        "edgeDensity": 0.294,
+        "lumMean": 141.1,
+        "lumP5": 31.7,
+        "lumP95": 213.4,
+        "contrast": 181.7,
+        "dominantColorShare": 0.064
+      },
+      "renderer": {
+        "calls": 248,
+        "triangles": 543016,
+        "geometries": 225,
+        "textures": 66
+      },
+      "presets": {}
+    },
+    {
+      "file": "after-desktop-soldiers-5m.png",
+      "note": "Aurex (left) and Unbound (right) soldiers 5 m ahead (close-up of the armour)",
+      "metrics": {
+        "colorBuckets": 478,
+        "colorEntropyBits": 6.74,
+        "edgeDensity": 0.273,
+        "lumMean": 143.2,
+        "lumP5": 32.2,
+        "lumP95": 213.6,
+        "contrast": 181.3,
+        "dominantColorShare": 0.065
+      },
+      "renderer": {
+        "calls": 266,
+        "triangles": 744900,
+        "geometries": 242,
+        "textures": 78
+      },
+      "presets": {}
+    },
+    {
+      "file": "after-desktop-soldiers-40m.png",
+      "note": "Aurex (left) and Unbound (right) soldiers 40 m ahead",
+      "metrics": {
+        "colorBuckets": 468,
+        "colorEntropyBits": 6.72,
+        "edgeDensity": 0.261,
+        "lumMean": 141.8,
+        "lumP5": 31.7,
+        "lumP95": 213.5,
+        "contrast": 181.8,
+        "dominantColorShare": 0.06
+      },
+      "renderer": {
+        "calls": 254,
+        "triangles": 454908,
+        "geometries": 250,
+        "textures": 78
+      },
+      "presets": {}
+    },
+    {
+      "file": "after-desktop-squad-fight.png",
+      "note": "soldier auto-attacking a targeted enemy 7 m away with two allies",
+      "metrics": {
+        "colorBuckets": 552,
+        "colorEntropyBits": 6.61,
+        "edgeDensity": 0.34,
+        "lumMean": 137.5,
+        "lumP5": 29.4,
+        "lumP95": 214.4,
+        "contrast": 185.1,
+        "dominantColorShare": 0.075
+      },
+      "renderer": {
+        "calls": 255,
+        "triangles": 744596,
+        "geometries": 255,
+        "textures": 78
+      },
+      "presets": {
+        "low": {
+          "calls": 151,
+          "triangles": 240542,
+          "geometries": 246,
+          "textures": 64
+        },
+        "medium": {
+          "calls": 255,
+          "triangles": 744596,
+          "geometries": 255,
+          "textures": 78
+        },
+        "high": {
+          "calls": 306,
+          "triangles": 896401,
+          "geometries": 300,
+          "textures": 83
+        }
+      }
+    },
+    {
+      "file": "after-desktop-vey-nest.png",
+      "note": "soldier 22 m from the flank nest",
+      "metrics": {
+        "colorBuckets": 434,
+        "colorEntropyBits": 6.51,
+        "edgeDensity": 0.33,
+        "lumMean": 112.2,
+        "lumP5": 26.6,
+        "lumP95": 206.2,
+        "contrast": 179.6,
+        "dominantColorShare": 0.056
+      },
+      "renderer": {
+        "calls": 337,
+        "triangles": 404138,
+        "geometries": 304,
+        "textures": 78
+      },
+      "presets": {
+        "low": {
+          "calls": 157,
+          "triangles": 142072,
+          "geometries": 288,
+          "textures": 63
+        },
+        "medium": {
+          "calls": 337,
+          "triangles": 404138,
+          "geometries": 304,
+          "textures": 78
+        },
+        "high": {
+          "calls": 247,
+          "triangles": 361632,
+          "geometries": 383,
+          "textures": 82
+        }
+      }
+    },
+    {
+      "file": "after-desktop-commander.png",
+      "note": "commander top-down view after building and 150 s of match",
+      "metrics": {
+        "colorBuckets": 367,
+        "colorEntropyBits": 5.55,
+        "edgeDensity": 0.345,
+        "lumMean": 119.4,
+        "lumP5": 24,
+        "lumP95": 219.6,
+        "contrast": 195.6,
+        "dominantColorShare": 0.157
+      },
+      "renderer": {
+        "calls": 355,
+        "triangles": 430182,
+        "geometries": 205,
+        "textures": 69
+      },
+      "presets": {
+        "low": {
+          "calls": 237,
+          "triangles": 215906,
+          "geometries": 223,
+          "textures": 55
+        },
+        "medium": {
+          "calls": 355,
+          "triangles": 430182,
+          "geometries": 205,
+          "textures": 69
+        },
+        "high": {
+          "calls": 417,
+          "triangles": 594827,
+          "geometries": 302,
+          "textures": 74
+        }
+      }
+    }
+  ]
+}

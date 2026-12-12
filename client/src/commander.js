@@ -2,9 +2,12 @@
 // team orders and call down powers.
 //
 // Mouse: left click places / selects, right click orders (enemy structure: attack it; own
-// structure: defend it; ground: move there) or cancels placement. Keys: WASD / arrows pan,
-// Q/E turn, wheel zooms, R rotates the ghost, 1-9 build, Z/X powers, C clears the order,
-// Space jumps to the stronghold, Delete demolishes the selected structure.
+// structure: defend it; ground: move there) or cancels placement. Keys: W/S (up/down arrows) pan forward and back,
+// A/D (left/right arrows) turn the camera like the soldier, Z/C strafe (like the soldier), wheel zooms, R rotates the ghost, 1-9 and 0 build, Q/X powers, E clears the order,
+// Space jumps to the stronghold, Delete demolishes the selected structure. Workers (N.6b, systems/workers.js): click selects one,
+// right-click orders the selected ones (a seam: gather; one of your soldiers: follow; the ground: go and hold), B hires, V all, G auto, T return, H hold, F follow. Alt+Q (remappable `markFocus`, or the Mark
+// button in the command bar) marks the enemy under the cursor (soldier, creature, structure) or the one last clicked as the
+// team's focus; Alt+L (`locker`) opens the Team Locker.
 
 import * as THREE from 'three';
 import { STRUCTURES, BUILD_MENU, POWERS, structureName } from '../../shared/game/data.js';
@@ -12,6 +15,9 @@ import { canPlace, structureGround } from '../../shared/game/rules.js';
 import { terrainHit } from '../../shared/game/ray.js';
 import { buildModel } from './structures.js';
 import { sfx } from './sfx.js';
+import { commandFor } from './keybinds.js';
+import { BUILD_EXTRA_KEYS } from './vault-view-data.js';
+import { pickNearest } from './focus-ui.js';
 
 const ghostOk = new THREE.MeshBasicMaterial({ color: '#5dff8a', transparent: true, opacity: 0.45, depthWrite: false });
 const ghostBad = new THREE.MeshBasicMaterial({ color: '#ff4a3a', transparent: true, opacity: 0.45, depthWrite: false });
@@ -26,6 +32,7 @@ export class Commander {
     this.placing = null;   // { type, rot, ghost, ok, reason, x, z }
     this.power = null;     // 'strike' | 'surge' while targeting
     this.selected = null;  // structure id
+    this.markSel = null;   // an enemy soldier or creature (mark id) clicked last: the Mark button's target when nothing is under the cursor
     this.mouse = new THREE.Vector2(0, 0); // NDC
     this.mouseIn = false;
     this.ground = null;    // world point under the mouse
@@ -54,14 +61,21 @@ export class Commander {
 
   onWheel(dy) { this.height = Math.min(260, Math.max(35, this.height * (dy > 0 ? 1.12 : 0.89))); }
 
-  onKey(code) {
-    const i = Number(code.replace('Digit', '')) - 1;
-    if (code.startsWith('Digit') && BUILD_MENU[i]) return this.startPlacing(BUILD_MENU[i]);
+  /** `e`: the key event (game.js), used for the remappable commands shared with the soldier (markFocus, locker). */
+  onKey(code, e) {
+    const cmd = e ? commandFor(this.g.controls.bindings, e) : null;
+    if (cmd === 'markFocus') { this.g.focusMarks?.markCurrent(); return; }
+    if (cmd === 'locker') { this.g.lockerUi?.toggleKey(); return; }
+    if (this.g.workersUi?.key(code)) return; // N.6b: B hire, V G T H F orders for the selected workers (systems/workers.js)
+    const i = code === 'Digit0' ? 9 : Number(code.replace('Digit', '')) - 1; // N.6d: 0 is the 10th entry (the depot)
+    if (code.startsWith('Digit') && BUILD_MENU[i] && i < 10) return this.startPlacing(BUILD_MENU[i]);
+    const extra = BUILD_MENU.find((type) => BUILD_EXTRA_KEYS[type]?.code === code); // entries past the tenth (the Vault)
+    if (extra) return this.startPlacing(extra);
     switch (code) {
       case 'KeyR': if (this.placing) this.placing.rot += STRUCTURES[this.placing.type].wall ? Math.PI / 8 : Math.PI / 4; break;
-      case 'KeyZ': this.startPower('strike'); break;
+      case 'KeyQ': this.startPower('strike'); break;
       case 'KeyX': this.startPower('surge'); break;
-      case 'KeyC': this.g.net.send({ t: 'order', kind: 'clear' }); break;
+      case 'KeyE': this.g.net.send({ t: 'order', kind: 'clear' }); break;
       case 'Space': { const b = this.g.map.bases[this.g.team]; this.target.set(b.x, b.z); break; }
       case 'Delete': case 'Backspace': this.demolish(); break;
       case 'Escape': this.cancel(); this.selected = null; break;
@@ -91,9 +105,36 @@ export class Commander {
       if (!e.shiftKey) this.cancel();
       return;
     }
+    if (this.g.workersUi?.click(e.shiftKey)) { this.selected = null; return; } // a worker under the cursor: select it (systems/workers.js)
     const s = this.pick();
     this.selected = s ? s.id : null;
+    const h = this.hoverEnemy();
+    this.markSel = h && !h.startsWith('s') ? h : null;
     if (s) sfx.ui();
+  }
+
+  /** The enemy soldier or creature nearest the cursor, else the enemy structure under it: a mark id ('p3', 's12', 'a5') or null. */
+  hoverEnemy() {
+    const g = this.g, t = g.targeting;
+    if (!this.mouseIn || !this.screen || !t) return null;
+    const cands = [];
+    const add = (id) => {
+      const d = t.describe(id), at = d?.hostile && d.alive ? g.posOf(id) : null, p = at && g.project(at[0], at[1], at[2]);
+      if (p) cands.push({ id, x: p.x, y: p.y });
+    };
+    for (const r of g.roster.values()) if (r.team !== g.team && r.role === 'soldier') add(`p${r.id}`);
+    for (const a of t.extra()) if (a.kind === 'alien') add(a.id);
+    const e = pickNearest(cands, this.screen[0], this.screen[1]);
+    if (e) return e;
+    const s = this.pick();
+    return s && s.data.team !== g.team ? `s${s.data.id}` : null;
+  }
+
+  /** What the mark key and button act on: the enemy under the cursor, else the last one clicked (soldier, creature or structure). */
+  markTargetId() {
+    const g = this.g;
+    const sel = this.selected && g.structures.get(this.selected);
+    return this.hoverEnemy() ?? this.markSel ?? (sel && sel.data.team !== g.team ? `s${sel.data.id}` : null);
   }
 
   startPlacing(type) {
@@ -130,6 +171,7 @@ export class Commander {
   }
 
   order() {
+    if (this.g.workersUi?.order()) return; // workers selected: they take the order (gather a seam, follow a soldier, go there)
     const s = this.pick();
     const g = this.g;
     if (s) {
@@ -169,8 +211,9 @@ export class Commander {
       let mx = 0, mz = 0;
       if (keys.has('KeyW') || keys.has('ArrowUp')) { mx += fx; mz += fz; }
       if (keys.has('KeyS') || keys.has('ArrowDown')) { mx -= fx; mz -= fz; }
-      if (keys.has('KeyD') || keys.has('ArrowRight')) { mx += rx; mz += rz; }
-      if (keys.has('KeyA') || keys.has('ArrowLeft')) { mx -= rx; mz -= rz; }
+      // Z/C strafe, like the soldier (A/D and the left/right arrows turn the camera).
+      if (keys.has('KeyC')) { mx += rx; mz += rz; }
+      if (keys.has('KeyZ')) { mx -= rx; mz -= rz; }
       // Edge scrolling.
       if (this.mouseIn && this.screen && document.hasFocus()) {
         const [sx, sy] = this.screen, e = 8;
@@ -179,8 +222,8 @@ export class Commander {
       }
       this.target.x += mx * speed;
       this.target.y += mz * speed;
-      if (keys.has('KeyQ')) this.yaw += dt * 1.6;
-      if (keys.has('KeyE')) this.yaw -= dt * 1.6;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) this.yaw += dt * 1.6;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) this.yaw -= dt * 1.6;
     }
     const r = g.map.radius - 60, d = this.target.length();
     if (d > r) this.target.multiplyScalar(r / d);

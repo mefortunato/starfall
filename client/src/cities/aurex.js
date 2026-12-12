@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../../shared/terrain.js';
 import { Builder, mat, glowMat, canvasTexture } from './kit.js';
+import { applyTrim } from '../structure-trim.js';
 
 export const M = {
   white: mat('#e9edf3', { roughness: 0.45, metalness: 0.05 }),
@@ -18,11 +19,14 @@ export const M = {
   paving: mat('#c2c8d3', { roughness: 0.75 }),
   leaf: mat('#3fb8a0', { roughness: 0.75 }),
   window: glowMat('#bfefff', 0.9),
-  cyan: glowMat('#38e1ff', 2.2),
+  cyan: glowMat('#38e1ff', 0.85), // was 2.2: white-out of the Spire doorway under ACES (V.2c)
   goldGlow: glowMat('#ffcf5a', 1.8),
   blink: glowMat('#ff3b3b', 3),
   water: new THREE.MeshStandardMaterial({ color: '#4fd6ff', emissive: '#0a5a7a', transparent: true, opacity: 0.75, roughness: 0.05, metalness: 0.3 }),
 };
+// Procedural trim and wear (V.2e-a): panel seams, base dirt and edge highlights on the hull materials.
+applyTrim([M.white, M.panel], 'aurexHull');
+applyTrim([M.steel, M.dark, M.gold], 'aurexMetal');
 const CYAN = '#7fefff', GOLD = '#ffd77a', WARM = '#fff2d6';
 
 function holoMaterial(color, opacity = 0.55) {
@@ -387,6 +391,7 @@ export function gate(b, { width = 18, name = 'AUREX PRIME' } = {}) {
     if (s < 0) sign.rotation.y = Math.PI;
     b.object(sign);
   }
+  b.at(width / 2 + 10, 0, -6, 0, () => b.kitCluster('aurexGate'));   // Q.10: a guard post inside the gate (lockers, a desk)
   // Scanner plane sweeping up and down the gateway.
   const scan = new THREE.Mesh(new THREE.PlaneGeometry(width, 0.5), holoMaterial('#38e1ff', 0.5));
   scan.rotation.x = -Math.PI / 2;
@@ -430,6 +435,7 @@ export function landingPad(b, { shuttle: withShuttle = true } = {}) {
   for (const sx of [-1, 1]) b.box(M.cyan, 0.12, 0.12, len, sx * 1.3, rise / 2 + 0.9, (z0 + z1) / 2, 0, tilt);
   b.ramp(2.6, run, rise, 0, 0, 0, (z0 + z1) / 2);
   if (withShuttle) b.at(0, y + 0.15, 0, 0.5, () => shuttle(b));
+  b.at(5.5, 0, r + 5, 0, () => b.kitCluster('aurexPad'));   // Q.10: freight stacked beside the ramp
 }
 
 /** Sleek corporate shuttle (about 11 units long), nose to +Z. */

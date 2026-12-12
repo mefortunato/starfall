@@ -11,18 +11,41 @@
 // (home nests first, then the flank, the Tyrant's lair only with a big enough team after it wakes). The party is
 // `ai.party` ({ nest, kind, x, z, members: Set(player ids), since }); its members hunt instead of following the
 // attack orders (bots.js reads it). Team perk cards need nothing here: the perks system picks the best-scoring
-// card (match.perks.score) at once for a team without a human commander.
+// card (match.perks.score) at once for a team without a human commander. With no nest party out it may send a Brood
+// camp party (N.5b, bot-camps.js commanderCamps: data in bots-camps-data.js); its members are busy like hunters.
 //
 // Its seat brings commander modules like a person would: generated up to the match's gear
 // budget (bot-gear.js) and held by `seat`, a pseudo-player that only the inventory system
 // knows about (match.inventory.modulesOf(ai.seat)). Costs and hp come from the match
 // (structureCost, powerCost, s.maxHp), so modules change what it can afford.
+//
+// Under the fog (B.3, DESIGN §17.13) it plans only from what its team sees and remembers (ai-vision.js intelOf: enemy
+// structures as last seen, soldiers seen lately, never the full state): wave targets and strikes go at remembered
+// positions (strikes only on fresh information), raiders count only when seen, and a wave target not seen for a while
+// gets a scout sent ahead (`ai.scoutTrip` = { id, x, z, sid, since }: that bot walks to a point short of the target,
+// systems/ai-vision.js goal()). Its flank scouts (`ai.flankScouts`) carry Scout Beacons to the flanks (systems/ai-vision.js).
+//
+// The Vault (P4.3): one per team beside the stronghold once the core economy stands, saved up for and rebuilt after a loss
+// (commander-vault.js; numbers in vault-data.js AI_VAULT).
 
 import { STRUCTURES, POWERS, TEAMS } from './data.js';
 import { canPlace } from './rules.js';
 import { commanderGearRng, generateModules } from './bot-gear.js';
 import { BOT_HUNT as BH, COMMANDER_BANK } from './bots-data.js';
 import { nestSites, raidOn, teamLags } from './bots.js';
+import { commanderReserve } from './bot-locker.js';
+import { BOT_LOCKER } from './locker-data.js';
+import { FOCUS } from './focus-data.js';
+import { commanderCamps, campBusy, endParty as endCampParty, partyOf as campParty } from './bot-camps.js';
+import { intelOf, knows } from './ai-vision.js';
+import { AI_VISION } from './ai-vision-data.js';
+import { BOT_WORKERS as BW, WS } from './workers-data.js';
+import { BOT_SITES as BS } from './construction-data.js';
+import { BOT_ORE as BO } from './economy-data.js';
+import { OUTPOSTS as OUT, FIELD_PLAN } from './fields-data.js';
+import { fieldThink, fieldOrders, fieldBusy, fieldWaveDue, padBuildBlocked, padBuilt } from './commander-fields.js';
+import { commanderVault, vaultSaving } from './commander-vault.js';
+import { AI_VAULT } from './vault-data.js';
 
 const CAPS = { sentry: 6, cannon: 3, pylon: 3, wall: 16, beacon: 3, armory: 1, nanolab: 1, siege: 1 };
 const OPENING = [
@@ -38,6 +61,19 @@ export class CommanderAI {
     this.step = 0;
     this.think = 1 + team * 0.5;
     this.orderThink = 4;
+    this.lockerThink = 6;  // Team Locker reservations (bot-locker.js commanderReserve)
+    this.workerThink = 5;  // N.6b: hiring workers (workers-data.js BOT_WORKERS)
+    this.outpostAt = {};   // field n → when the AI last built on it
+    this.outpostThink = 8; // P3.3: building on the pads of held fields (fields-data.js OUTPOSTS.ai)
+    this.siteThink = 6;    // N.6c: assigning builders (construction-data.js BOT_SITES)
+    this.oreThink = 7;     // N.6d: the ore plan (economy-data.js BOT_ORE): depots, gatherers off contested seams
+    this.depotAt = -1e9;   // N.6d: when it last placed a depot
+    this.sites = new Map(); // N.6c: open sites it has seen (id -> { type, x, z }), to notice one lost before it was finished
+    this.avoid = [];       // N.6c: spots where a site was lost ({ x, z, until }): it does not build there for a while
+    this.fieldPlanAt = 3;  // P3.6: planning around Control Field windows (commander-fields.js); fieldOp / fieldGuard / padLog live there
+    this.fieldOp = null;
+    this.fieldGuard = null;
+    this.vaultThink = 4;   // P4.3: the team's Vault (commander-vault.js; vaultId / vaultDone / vaultLostAt live there)
     this.wallSlot = 0;
     this.target = null;
     this.wave = null; // { phase: 'gather' | 'push', rally, since }
@@ -48,7 +84,10 @@ export class CommanderAI {
     this.partyAt = -99;    // when the last one ended
     this.raid = null;      // the raid marching on or in the base ({ x, z, aliens, near, ids })
     this.defence = null;   // the soldiers sent at it ({ x, z, members: Set(player ids) })
-    this.stats = { parties: {}, raids: 0 }; // for tools/sim.mjs
+    this.markAt = -1e9;    // when it last marked an enemy (focus.js, FOCUS.ai)
+    this.scoutTrip = null; // B.3: the bot sent to look at the wave target ({ id, x, z, sid, since })
+    this.scoutAt = -1e9;   // when the last scouting trip ended
+    this.stats = { parties: {}, raids: 0, marks: 0 }; // for tools/sim.mjs
   }
 
   /** Hands the seat its generated modules once (the inventory system exists after the AI is built). */
@@ -73,6 +112,41 @@ export class CommanderAI {
     this.equipModules();
     this.think -= dt;
     this.orderThink -= dt;
+    this.lockerThink -= dt;
+    this.workerThink -= dt;
+    this.siteThink -= dt;
+    this.oreThink -= dt;
+    if (this.oreThink <= 0) {
+      this.oreThink = BO.think;
+      this.orePlan();
+    }
+    if (this.siteThink <= 0) {
+      this.siteThink = BS.think;
+      this.assignBuilders();
+    }
+    if (this.workerThink <= 0) {
+      this.workerThink = BW.think;
+      this.hireWorkers();
+    }
+    this.outpostThink -= dt;
+    if (this.outpostThink <= 0) {
+      this.outpostThink = OUT.ai.think;
+      this.buildOutpost();
+    }
+    this.vaultThink -= dt;
+    if (this.vaultThink <= 0) {
+      this.vaultThink = AI_VAULT.think;
+      commanderVault(this);
+    }
+    this.fieldPlanAt -= dt;
+    if (this.fieldPlanAt <= 0) {
+      this.fieldPlanAt = FIELD_PLAN.think;
+      fieldThink(this);
+    }
+    if (this.lockerThink <= 0) {
+      this.lockerThink = BOT_LOCKER.commanderThink;
+      commanderReserve(this.m, this.team);
+    }
     if (this.think <= 0) {
       this.think = 1.2;
       this.buildSomething();
@@ -80,6 +154,177 @@ export class CommanderAI {
     if (this.orderThink <= 0) {
       this.orderThink = 6;
       this.giveOrders();
+    }
+  }
+
+  // ---------------------------------------------------------------- workers (N.6b)
+
+  /**
+   * Keeps BOT_WORKERS.targetSites haulers alive (and re-hires lost ones after a pause) once the opening is under way, the team has a
+   * seam of its own with stock and the flux for a hire. They gather by themselves (auto); the flee reflex keeps them out of fights.
+   * N6c puts them on construction sites.
+   */
+  hireWorkers() {
+    if (this.wantsWorker() && this.m.teams[this.team].flux >= this.m.workers.cost(this.team) + BW.reserve) {
+      if (this.m.workers.hire(this.team).worker) this.stats.hires = (this.stats.hires ?? 0) + 1;
+    }
+  }
+
+  /** Is a hire due: the opening under way, fewer than the target alive (a loss waits), an own seam with stock to work? */
+  wantsWorker() {
+    const w = this.m.workers;
+    if (!w?.on || !this.base || this.step < BW.afterStep) return false;
+    if (w.count(this.team) >= this.workerTarget() || this.m.time - w.lastLoss(this.team) < BW.rehireDelay) return false;
+    return true; // builders are needed even without a seam
+  }
+
+  /** N.6d: how many workers it wants: the base target, one more while poor, one per finished depot (BOT_ORE), within the cap. */
+  workerTarget() {
+    const m = this.m, base = BW.targetSites;
+    const poor = m.teams[this.team].flux < BO.poorFlux ? BO.extraPoor : 0;
+    const depots = this.own('depot').filter((s) => s.progress >= 1).length;
+    return Math.min(m.workers?.cap ?? base, BO.maxWorkers, base + poor + depots * BO.perDepot);
+  }
+
+  // ---------------------------------------------------------------- the ore plan (N.6d)
+
+  /** Depots near its far seams, and gatherers moved off seams the enemy contests. */
+  orePlan() {
+    const m = this.m, gs = m.gathering;
+    if (!gs || !this.base || m.over) return;
+    this.moveGatherers();
+    this.placeDepot();
+  }
+
+  /** A worker on a gather order whose seam has an enemy soldier near goes to the safest own seam (or back to auto). */
+  moveGatherers() {
+    const m = this.m, wk = m.workers, team = this.team;
+    if (!wk?.on) return;
+    const enemyNear = (x, z, r) => [...m.players.values()].some((q) => q.alive && q.team !== team && q.role === 'soldier' && q.pos && Math.hypot(q.pos.x - x, q.pos.z - z) < r);
+    for (const w of wk.of(team)) {
+      if (w.order?.k !== 'gather') continue;
+      const seam = m.gathering.seams.find((q) => q.id === w.order.seam);
+      if (!seam || !enemyNear(seam.x, seam.z, BO.contested.threat)) continue;
+      const alt = m.gathering.seams.filter((q) => knows(m, team, 'seam', q.id) && q.side === team && q.kind !== 'camp' && q.id !== seam.id && q.stock >= 100 && !enemyNear(q.x, q.z, BO.contested.threat))
+        .sort((a, b) => Math.hypot(a.x - this.base.x, a.z - this.base.z) - Math.hypot(b.x - this.base.x, b.z - this.base.z))[0];
+      wk.order(team, [w.num], alt ? { k: 'gather', seam: alt.id } : { k: 'auto' });
+      this.stats.oreMoves = (this.stats.oreMoves ?? 0) + 1;
+    }
+  }
+
+  /** A seam fit for a depot: no live camp beside it, no awake Vey or enemy soldier near (true positions: the AI's own ground). */
+  depotSafe(q) {
+    const m = this.m, D = BO.depot, near = (o, r) => Math.hypot(o.x - q.x, o.z - q.z) < r;
+    if ((m.camps?.sites ?? []).some((c) => c.state === 'alive' && near(c, D.campClear))) return false;
+    if ((m.aliens?.list?.() ?? []).some((a) => a.alive && !a.dormant && a.pos && near(a.pos, D.hostileSafe))) return false;
+    return ![...m.players.values()].some((p) => p.alive && p.team !== this.team && p.role === 'soldier' && p.pos && near(p.pos, D.hostileSafe));
+  }
+
+  /** One depot at a time beside the nearest own far seam that no drop-off covers (BOT_ORE.depot). */
+  placeDepot() {
+    const m = this.m, D = BO.depot, team = this.team, t = m.teams[team];
+    if (this.step < D.afterStep || m.time - this.depotAt < D.every || !STRUCTURES.depot) return;
+    if (this.own('depot').length >= (STRUCTURES.depot.max ?? 99)) return;
+    const cs = m.construction;
+    if (cs && cs.openSites(team).length >= this.openAllowed()) return;
+    if (t.flux < m.structureCost(team, 'depot') + D.reserve) return;
+    const drops = [this.base, ...this.own('depot')];
+    const seams = m.gathering.seams
+      .filter((q) => knows(m, team, 'seam', q.id) && q.side === team && D.kinds.includes(q.kind) && q.stock > 0 && Math.hypot(q.x - this.base.x, q.z - this.base.z) > D.minHomeDist
+        && !drops.some((s) => Math.hypot(s.x - q.x, s.z - q.z) < D.coverDist) && !this.avoided(q.x, q.z) && this.depotSafe(q))
+      .sort((a, b) => Math.hypot(a.x - this.base.x, a.z - this.base.z) - Math.hypot(b.x - this.base.x, b.z - this.base.z));
+    const ctx = { ...m.placementContext(team), flux: 1e9 };
+    for (const q of seams) {
+      // A fixed sweep of spots around the seam (no dice): the one nearest the stronghold that is valid, off the gathering spot.
+      const toBase = Math.atan2(this.base.x - q.x, this.base.z - q.z);
+      let spot = null;
+      for (let i = 0; i < D.tries && !spot; i++) {
+        const a = toBase + (i % 2 ? 1 : -1) * Math.floor((i + 1) / 2) * 0.5, r = 10 + (Math.floor(i / 8) % 3) * 5;
+        const res = canPlace(ctx, team, 'depot', q.x + Math.sin(a) * r, q.z + Math.cos(a) * r, a);
+        if (res.ok && !this.avoided(res.x, res.z)) spot = res;
+      }
+      if (!spot) continue;
+      const r = m.build(team, 'depot', spot.x, spot.z, spot.rot ?? 0);
+      if (typeof r !== 'string') { this.depotAt = m.time; this.stats.depots = (this.stats.depots ?? 0) + 1; }
+      return;
+    }
+  }
+
+  // ---------------------------------------------------------------- construction sites (N.6c)
+
+  /** How many open sites it lets itself have: it waits on its builders (none alive: nothing new until a hire). */
+  openAllowed() {
+    const n = this.m.workers.count(this.team);
+    return n ? Math.max(BS.openMin, Math.min(BS.openMax, Math.round(n * BS.perWorker))) : 0;
+  }
+
+  /** A site that vanished before it was finished (and was not cancelled by the AI) was destroyed: keep away from that spot for a while. */
+  noteLostSites(open) {
+    const now = this.m.time, ids = new Set(open.map((s) => s.id));
+    for (const [id, rec] of this.sites) {
+      if (ids.has(id)) continue;
+      this.sites.delete(id);
+      if (!this.m.structures.has(id) && !rec.cancelled) this.avoid.push({ x: rec.x, z: rec.z, until: now + BS.avoidFor });
+    }
+    for (const s of open) if (!this.sites.has(s.id)) this.sites.set(s.id, { x: s.x, z: s.z });
+    this.avoid = this.avoid.filter((a) => a.until > now);
+  }
+
+  /** Is (x, z) near a spot where one of its sites was lost lately? */
+  avoided(x, z) {
+    return this.avoid.some((a) => this.m.time < a.until && Math.hypot(a.x - x, a.z - z) < BS.avoidRadius);
+  }
+
+  /**
+   * Sends free workers (no order: gathering or idle) to the open sites, BS.buildersPerSite each, oldest site first, then to badly
+   * damaged finished structures; a worker already ordered to a site counts. Cancels a site nobody can build when it has no worker and
+   * no flux to hire one (the refund pays for the hire).
+   */
+  assignBuilders() {
+    const m = this.m, cs = m.construction, wk = m.workers, team = this.team;
+    if (!cs || !wk?.on || !this.base) return;
+    const sites = cs.openSites(team).sort((a, b) => a.id - b.id);
+    this.noteLostSites(sites);
+    const mine = wk.of(team);
+    if (!mine.length) {
+      const poor = m.teams[team].flux < wk.cost(team) + BW.reserve;
+      const old = sites.find((s) => cs.idleFor(s.id) > BS.cancelAfter);
+      if (old && poor) {
+        const rec = this.sites.get(old.id);
+        if (rec) rec.cancelled = true;
+        if (cs.cancel(team, old.id).refund !== undefined) this.stats.cancels = (this.stats.cancels ?? 0) + 1;
+      }
+      return;
+    }
+    const has = new Map();
+    for (const w of mine) if (w.order?.k === 'build') has.set(w.order.sid, (has.get(w.order.sid) ?? 0) + 1);
+    // A standing gatherer: with enough workers and a poor team, the lowest-numbered worker works a seam on a gather order (so it does
+    // not auto-help); it goes back to auto when the team is rich, short of workers, or a site has stood unstaffed for long.
+    const gatherer = mine.length >= BS.gatherMinWorkers && m.teams[team].flux < BS.gatherBelowFlux && m.gathering
+      && !sites.some((s) => cs.idleFor(s.id) > BS.stallBoost) ? [...mine].sort((a, b) => a.num - b.num).slice(0, BS.keepGather) : [];
+    for (const w of mine) {
+      const g = gatherer.includes(w);
+      if (g && !w.order) {
+        const seam = m.gathering.seams.filter((q) => knows(m, team, 'seam', q.id) && q.side === team && q.kind === 'safe' && q.stock >= 100)
+          .sort((a, b) => Math.hypot(a.x - this.base.x, a.z - this.base.z) - Math.hypot(b.x - this.base.x, b.z - this.base.z))[0];
+        if (seam) wk.order(team, [w.num], { k: 'gather', seam: seam.id });
+      } else if (!g && w.order?.k === 'gather') wk.order(team, [w.num], { k: 'auto' });
+    }
+    const free = mine.filter((w) => !w.order && w.state !== WS.FLEE);
+    const send = (s, want) => {
+      let n = has.get(s.id) ?? 0;
+      while (n < want && free.length) {
+        let bi = 0, bd = Infinity;
+        free.forEach((w, i) => { const d = Math.hypot(w.pos.x - s.x, w.pos.z - s.z) + w.ore * 0.5; if (d < bd) { bd = d; bi = i; } });
+        const [w] = free.splice(bi, 1);
+        if (wk.order(team, [w.num], { k: 'build', sid: s.id }).n) { n++; this.stats.assigned = (this.stats.assigned ?? 0) + 1; }
+      }
+      has.set(s.id, n);
+    };
+    for (const s of sites) send(s, BS.buildersPerSite);
+    for (const s of this.own()) {
+      if (!free.length) break;
+      if (s.progress >= 1 && s.hp > 0 && s.hp < s.maxHp * BS.repairBelow) send(s, BS.repairWorkers);
     }
   }
 
@@ -106,12 +351,18 @@ export class CommanderAI {
   buildSomething() {
     const team = this.m.teams[this.team];
     if (!this.base) return;
+    if (vaultSaving(this)) return; // P4.3: saving up for the team's Vault (commander-vault.js)
     const type = this.nextType();
     const def = STRUCTURES[type];
     const banked = team.flux >= COMMANDER_BANK.flux ? COMMANDER_BANK.extraCaps[type] ?? 0 : 0; // spend a late hoard
     if (this.own(type).length >= (CAPS[type] ?? 99) + banked) { this.step++; return; }
     if ((def.req || []).some((r) => !team.tech.has(r)) && (def.req || []).every((r) => this.own(r).length)) return; // wait for tech
-    if (team.flux < this.m.structureCost(this.team, type)) return;
+    // Sites on: it waits on its builders (open sites within what its workers can staff), and on a site that has stood stalled for long.
+    const cs = this.m.construction;
+    if (cs) this.noteLostSites(cs.openSites(this.team));
+    if (cs && (cs.openSites(this.team).length >= this.openAllowed() || cs.openSites(this.team).some((s) => cs.idleFor(s.id) > BS.stallBoost))) return;
+    // A due hire comes first: the build order waits until the flux covers the hire as well (the saving is a few seconds of income).
+    if (team.flux < this.m.structureCost(this.team, type) + (this.wantsWorker() ? this.m.workers.cost(this.team) + BW.reserve : 0)) return;
     const spot = this.place(type);
     if (spot) {
       this.m.build(this.team, type, spot.x, spot.z, spot.rot);
@@ -119,16 +370,44 @@ export class CommanderAI {
     this.step++; // move on even if this one had nowhere to go
   }
 
+  /**
+   * P3.3: puts the next structure of OUTPOSTS.ai.order on a free pad of a Control Field the team holds (the field nearest its base first), once the
+   * opening is under way and the flux covers it with a reserve. The pad rules are the match's (canPlace through ctx.pads), so a refusal just waits.
+   */
+  buildOutpost() {
+    const fo = this.m.fieldOutposts, A = OUT.ai;
+    if (!fo?.rules || !this.base || this.step < A.minStep || this.m.over) return;
+    const team = this.m.teams[this.team];
+    const held = this.m.fields.list().filter((f) => f.owner === this.team).sort((a, b) => Math.hypot(a.x - this.base.x, a.z - this.base.z) - Math.hypot(b.x - this.base.x, b.z - this.base.z));
+    for (const f of held) {
+      const free = fo.free(f.n);
+      const have = fo.onPads(this.team).filter((o) => o.field.n === f.n).map((o) => o.s.type);
+      if (!free.length || have.length >= A.perField || this.m.time - (this.outpostAt[f.n] ?? -1e9) < A.every) continue;
+      if (padBuildBlocked(this, f, have)) continue; // P3.6: live cap, per-hold budget, pause after a loss, not under attack
+      // The first type of the order the field still lacks (a lost cannon is rebuilt as a cannon, not as whatever comes next).
+      const left = [...have];
+      const type = A.order.find((t) => { const i = left.indexOf(t); if (i >= 0) { left.splice(i, 1); return false; } return true; });
+      if (!type) continue;
+      const def = STRUCTURES[type];
+      if ((def.req || []).some((r) => !team.tech.has(r))) continue;
+      if (team.flux < this.m.structureCost(this.team, type) + A.reserve) return;
+      const pad = free[0];
+      const r = this.m.build(this.team, type, pad.x, pad.z, this.facing);
+      if (typeof r !== 'string') { this.stats.outposts = (this.stats.outposts ?? 0) + 1; this.outpostAt[f.n] = this.m.time; padBuilt(this, f); }
+      return;
+    }
+  }
+
   freeWells() {
     const taken = new Set([...this.m.structures.values()].filter((s) => s.type === 'extractor').map((s) => s.well));
-    const b = this.base, e = this.m.teams[1 - this.team].stronghold;
+    const b = this.base, e = intelOf(this.m, this.team).enemyBase(); // U.4: only a discovered stronghold weighs in
     return this.m.map.wells
-      .filter((w) => !taken.has(w.id))
+      .filter((w) => !taken.has(w.id) && knows(this.m, this.team, 'well', w.id))
       .map((w) => {
         const dOwn = Math.hypot(w.x - b.x, w.z - b.z), dEnemy = e ? Math.hypot(w.x - e.x, w.z - e.z) : 999;
         return { w, score: dOwn - dEnemy * 0.45 };
       })
-      .filter((c) => c.score < 120 && canPlace({ ...this.m.placementContext(this.team), flux: 1e9 }, this.team, 'extractor', c.w.x, c.w.z, 0).ok)
+      .filter((c) => c.score < 120 && !this.avoided(c.w.x, c.w.z) && canPlace({ ...this.m.placementContext(this.team), flux: 1e9 }, this.team, 'extractor', c.w.x, c.w.z, 0).ok)
       .sort((a, b) => a.score - b.score)
       .map((c) => c.w);
   }
@@ -139,7 +418,7 @@ export class CommanderAI {
     const ctx = m.placementContext(this.team);
     const tryAt = (x, z, rot = 0) => {
       const r = canPlace(ctx, this.team, type, x, z, rot);
-      return r.ok ? { x: r.x, z: r.z, rot: r.rot } : null;
+      return r.ok && !this.avoided(r.x, r.z) ? { x: r.x, z: r.z, rot: r.rot } : null; // N.6c: not where a site was just lost
     };
     const polar = (angle, dist) => [b.x + Math.sin(f + angle) * dist, b.z + Math.cos(f + angle) * dist];
 
@@ -199,7 +478,7 @@ export class CommanderAI {
   }
 
   enemyPos() {
-    return this.m.teams[1 - this.team].stronghold || { x: -this.base.x, z: -this.base.z };
+    return intelOf(this.m, this.team).enemyBase() ?? this.searchPoint() ?? { x: -this.base.x, z: -this.base.z }; // U.4: where the enemy is known to be, else where the team searches
   }
 
   covered(ex) {
@@ -240,12 +519,15 @@ export class CommanderAI {
     const base = this.base;
     if (!base) return;
     // Base under real attack: everyone home until it's over.
-    const raiders = [...m.players.values()].filter((p) => p.alive && p.team !== team && Math.hypot(p.pos.x - base.x, p.pos.z - base.z) < 75);
+    const intel = intelOf(m, team);
+    const raiders = [...m.players.values()].filter((p) => p.alive && p.team !== team && Math.hypot(p.pos.x - base.x, p.pos.z - base.z) < 75 && intel.sees(p));
     const hurt = base.hp < base.maxHp * 0.85 && m.time - base.lastHit < 8;
     if (raiders.length >= 3 || (raiders.length && hurt)) {
       this.order({ kind: 'defend', x: base.x, z: base.z });
+      this.markThink(null);
       this.trySurge();
       this.party = null;
+      endCampParty(m, team);
       return;
     }
     // A Vey raid marching at (or into) the base: defenders meet it where the raiders are; everyone when it is in.
@@ -256,6 +538,7 @@ export class CommanderAI {
       if (raid.near >= BH.raidAllIn && !m.lateGame) {
         this.defence = null;
         this.party = null;
+        endCampParty(m, team);
         this.order({ kind: 'defend', x: raid.x, z: raid.z });
         this.trySurge();
         return;
@@ -265,7 +548,10 @@ export class CommanderAI {
       this.raid = null;
       this.defence = null;
     }
-    this.updateParty();
+    if (!fieldWaveDue(this)) { // P3.6: no new party while the wave heads for a Control Field window
+      this.updateParty();
+      commanderCamps(this); // N.5b: a camp party when its soldiers are free (bot-camps.js)
+    }
     if (m.rnd() < 0.3) this.trySurge();
     // Build up for a while before the first push.
     if (m.time < 75) {
@@ -273,14 +559,21 @@ export class CommanderAI {
       if (w) this.order({ kind: 'defend', x: w.x, z: w.z });
       return;
     }
-    // Attacks go in waves: gather at a rally point short of the target, then push together.
-    let target = this.target && m.structures.get(this.target);
+    if (fieldOrders(this, intel)) return; // P3.6: the wave is committed to a Control Field window (commander-fields.js)
+    // Attacks go in waves: gather at a rally point short of the target, then push together. The target is a remembered
+    // enemy structure (B.3): it stays one until the team sees its spot empty.
+    let target = this.target !== null ? intel.structure(this.target) : null;
     if (!target) {
       this.wave = null;
-      target = this.pickTarget();
-      if (!target) return;
+      target = this.pickTarget(intel);
+      if (!target) { // U.4: nothing discovered to attack: the wave searches for the enemy stronghold
+        const sp = intel.searchPoint();
+        if (sp) { this.order({ kind: 'move', x: sp.x, z: sp.z }); const st = m.aiVision?.stats.scouting; if (st) st.searches = (st.searches ?? 0) + 1; }
+        return;
+      }
       this.target = target.id;
     }
+    this.scoutThink(intel, target);
     if (!this.wave) {
       const ang = Math.atan2(base.x - target.x, base.z - target.z);
       const rally = { x: target.x + Math.sin(ang) * 95, z: target.z + Math.cos(ang) * 95 };
@@ -299,15 +592,69 @@ export class CommanderAI {
       }
     }
     this.order({ kind: 'attack', x: target.x, z: target.z, sid: target.id });
+    this.markThink(target);
     // Soften the target from orbit as the wave goes in.
-    if (m.time - w.since > 4) this.tryStrike(target);
+    if (m.time - w.since > 4) this.tryStrike(target, intel);
     if (m.time - w.since > 90) { this.wave = null; this.target = null; } // regroup and rethink
+  }
+
+  /**
+   * Marks the most dangerous enemy near the front for the team's focus (match.focus, the API a person's `mark` uses; DESIGN
+   * §17.10): the base's raiders when it is under attack (goal null), else the wave's goal, a turret guarding it or a
+   * soldier near it. Spaced by FOCUS.ai.cooldown, never over FOCUS.ai.teamMax marks; never with a human in the chair.
+   */
+  markThink(goal) {
+    const m = this.m, F = FOCUS.ai, T = m.teams[this.team];
+    if (!m.focus || T.commander !== null || m.time - this.markAt < F.cooldown) return;
+    const marks = m.focus.marksOf(this.team);
+    if (marks.length >= F.teamMax) return;
+    const at = goal ?? this.base;
+    if (!at) return;
+    const cands = [];
+    const add = (id, kind, x, z, range) => {
+      const d = Math.hypot(x - at.x, z - at.z);
+      if (d <= range && !marks.some((k) => k.id === id)) cands.push([F.weight[kind] - d * F.dist, id]);
+    };
+    if (goal) {
+      if (m.structures.has(goal.id)) add(`s${goal.id}`, 'goal', goal.x, goal.z, Infinity); // a remembered goal (B.3); not a ghost
+      for (const s of m.structures.values()) if (s.team !== this.team && s.hp > 0 && STRUCTURES[s.type].turret && intelOf(m, this.team).sees(s)) add(`s${s.id}`, 'turret', s.x, s.z, F.front);
+    }
+    for (const p of m.players.values()) {
+      if (p.team !== this.team && p.alive && p.role === 'soldier' && intelOf(m, this.team).sees(p)) add(`p${p.id}`, goal ? 'soldier' : 'raider', p.pos.x, p.pos.z, goal ? F.front : F.base);
+    }
+    cands.sort((a, b) => b[0] - a[0]);
+    for (const [, id] of cands) {
+      if (m.focus.mark(this.seat, { id }).ok) { this.markAt = m.time; this.stats.marks++; return; }
+    }
   }
 
   // ---------------------------------------------------------------- raids and hunting parties (P2.8)
 
   /** Is soldier id away on a hunt or a raid defence? */
-  busy(id) { return !!this.party?.members.has(id) || !!this.defence?.members.has(id); }
+  busy(id) { return !!this.party?.members.has(id) || !!this.defence?.members.has(id) || campBusy(this.m, this.team, id) || this.scoutTrip?.id === id || fieldBusy(this, id); }
+
+  // ---------------------------------------------------------------- scouting (B.3)
+
+  /** Ends a scouting trip that saw its target (or failed), or sends one when the wave target has not been seen for long. */
+  scoutThink(intel, target) {
+    const m = this.m, C = AI_VISION.commander, st = m.aiVision?.stats.scouting;
+    const trip = this.scoutTrip;
+    if (trip) {
+      const e = intel.structure(trip.sid), q = m.players.get(trip.id);
+      if (!e || e.at > trip.since) { if (st) st.seen++; this.scoutTrip = null; this.scoutAt = m.time; }
+      else if (!q?.alive || q.team !== this.team || m.time - trip.since > trip.time) { if (st) st.failed++; this.scoutTrip = null; this.scoutAt = m.time; }
+      return;
+    }
+    if (!m.vision?.on || m.time - this.scoutAt < C.scoutCooldown || m.time - target.at < C.scoutAge) return;
+    const scout = [...m.players.values()]
+      .filter((p) => p.team === this.team && p.bot && p.alive && p.role === 'soldier' && !p.bot.cmd && !this.busy(p.id))
+      .sort((a, b) => Math.hypot(a.pos.x - target.x, a.pos.z - target.z) - Math.hypot(b.pos.x - target.x, b.pos.z - target.z) || a.id - b.id)[0];
+    if (!scout) return;
+    const b = this.base, l = Math.hypot(b.x - target.x, b.z - target.z) || 1;
+    const x = target.x + (b.x - target.x) / l * C.scoutStand, z = target.z + (b.z - target.z) / l * C.scoutStand;
+    this.scoutTrip = { id: scout.id, x, z, sid: target.id, since: m.time, time: C.scoutTime + Math.hypot(x - scout.pos.x, z - scout.pos.z) / C.scoutPace };
+    if (st) st.trips++;
+  }
 
   /** Sends the soldiers nearest the raid (one per BOT_HUNT.raidPer raiders) to meet it; keeps the ones already sent. */
   sendDefence(raid) {
@@ -321,6 +668,8 @@ export class CommanderAI {
     for (const { p } of free) { if (members.size >= size) break; members.add(p.id); }
     this.defence = { x: raid.x, z: raid.z, members };
     if (this.party) for (const id of members) this.party.members.delete(id);
+    const cp = campParty(m, team);
+    if (cp) for (const id of members) cp.members.delete(id);
     for (const id of members) { const b = m.players.get(id)?.bot; if (b) b.huntT = 0; }
   }
 
@@ -328,7 +677,7 @@ export class CommanderAI {
   updateParty() {
     const m = this.m, team = this.team;
     if (!m.aliens || !m.perks) return;
-    const sites = nestSites(m);
+    const sites = nestSites(m, team);
     const tyrant = (m.aliens.list() ?? []).find((a) => a.type === 'tyrant' && a.alive);
     if (this.party) {
       const P = this.party, n = sites.find((x) => x.id === P.nest);
@@ -342,7 +691,7 @@ export class CommanderAI {
     }
     if (m.time < BH.minTime || m.time - this.partyAt < BH.partyCooldown || !teamLags(m, team)) return;
     const soldiers = [...m.players.values()].filter((p) => p.team === team && p.role === 'soldier' && p.bot);
-    const alive = soldiers.filter((p) => p.alive && p.bot.armed() && !this.defence?.members.has(p.id));
+    const alive = soldiers.filter((p) => p.alive && p.bot.armed() && !p.bot.cmd && !this.defence?.members.has(p.id) && !campBusy(m, team, p.id)); // N.10b: not one following a command
     const nest = this.pickNest(sites, alive.length, tyrant);
     if (!nest) return;
     const size = BH.party[nest.kind];
@@ -370,31 +719,39 @@ export class CommanderAI {
     return null;
   }
 
-  pickTarget() {
-    const m = this.m, team = this.team, base = this.base;
-    const enemyBase = m.teams[1 - team].stronghold;
-    const enemy = [...m.structures.values()].filter((s) => s.team !== team && s.type !== 'wall');
+  /** Where the team searches for the undiscovered enemy stronghold ({ x, z }), or null once it is known (U.4). */
+  searchPoint() { return intelOf(this.m, this.team).searchPoint(); }
+
+  /** The next wave target among the enemy structures the team remembers (B.3): an outpost, else the stronghold. */
+  pickTarget(intel = intelOf(this.m, this.team)) {
+    const m = this.m, team = this.team, base = this.base, C = AI_VISION.commander;
+    const enemyBase = intel.enemyBase();
+    const enemy = intel.structures().filter((s) => s.type !== 'wall');
     const outposts = enemy.filter((s) => ['extractor', 'beacon', 'sentry', 'cannon'].includes(s.type)
-      && Math.hypot(s.x - enemyBase.x, s.z - enemyBase.z) > 70);
+      && (!enemyBase || Math.hypot(s.x - enemyBase.x, s.z - enemyBase.z) > 70) && intel.conf(s) >= C.targetConf);
     const pool = outposts.length && !m.lateGame && m.rnd() < (m.time < 600 ? 0.7 : 0.35) ? outposts : enemy.filter((s) => s.type === 'stronghold');
     let pick = null, best = Infinity;
     for (const s of pool) {
       const d = Math.hypot(s.x - base.x, s.z - base.z);
       if (d < best) { best = d; pick = s; }
     }
+    const st = m.aiVision?.stats.memory;
+    if (pick && st) { st.picks++; if (pick.at < m.time) st.hits++; } // a hit: a target from memory, not in sight now
     return pick;
   }
 
-  /** Orbital strike on the enemy turrets around a target (or the target itself). */
-  tryStrike(target) {
-    const m = this.m, t = m.teams[this.team];
+  /** Orbital strike on the remembered enemy turrets around a target (or the target itself); only on fresh information (B.3). */
+  tryStrike(target, intel = intelOf(this.m, this.team)) {
+    const m = this.m, t = m.teams[this.team], fresh = AI_VISION.commander.strikeConf;
     if ((t.cooldowns.strike || 0) > m.time || t.flux < m.powerCost(this.team, 'strike') + 100) return;
+    if (!(m.lateGame && target.type === 'stronghold') && intel.conf(target) < fresh) return; // no strike into the blue
     let best = target, bestScore = 0;
     // Late in the match, strikes go into the stronghold itself instead of clearing turrets first.
-    if (!(m.lateGame && target.type === 'stronghold')) for (const s of m.structures.values()) {
-      if (s.team === this.team || !STRUCTURES[s.type].turret || Math.hypot(s.x - target.x, s.z - target.z) > 50) continue;
+    const known = intel.structures().filter((s) => intel.conf(s) >= fresh);
+    if (!(m.lateGame && target.type === 'stronghold')) for (const s of known) {
+      if (!STRUCTURES[s.type].turret || Math.hypot(s.x - target.x, s.z - target.z) > 50) continue;
       let score = 0;
-      for (const o of m.structures.values()) if (o.team === s.team && Math.hypot(o.x - s.x, o.z - s.z) < 12) score += STRUCTURES[o.type].turret ? 2 : 1;
+      for (const o of known) if (Math.hypot(o.x - s.x, o.z - s.z) < 12) score += STRUCTURES[o.type].turret ? 2 : 1;
       if (score > bestScore) { bestScore = score; best = s; }
     }
     m.usePower(this.team, 'strike', best.x, best.z);

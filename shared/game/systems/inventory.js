@@ -1,22 +1,26 @@
 // Inventory: the authoritative state of every soldier's gear (DESIGN §3–4). Equipment slots,
 // commander module slots and a 6-slot pack per player; loot crates in the world; pickup, drop
-// and equip; a backpack crate with every found item on death; equipped items feed the
+// and equip; a backpack crate with one mid-rated, unattuned found item on death (D.1, death-drop.js); equipped items feed the
 // soldier's stats through playerStats. Also the conditional item effects that fit the match
 // hooks (see itemEffects in ../items.js): structDmgEnemyTerritory, killHeal, lastStand,
 // pylonGuard, pickupRadius, extraCharges, and a flat regeneration for races without their own.
 //
 // Other systems and the AI use the API set as match.inventory (see the bottom of the factory).
 // Messages: pickup / drop / equip (client → match); inv / loot / lootdel (match → client);
-// welcome.sys.inventory = { inv, loot }. Nothing per tick in snapshots.
+// welcome.sys.inventory = { inv, loot }. Nothing per tick in snapshots. inv carries `att`: uids of attuned found items and
+// `carry`: { uid: whole seconds carried } of the others (re-sent when one becomes attuned); invdrop { item } tells the victim what its death dropped.
 
 import {
-  SLOTS, PACK_SIZE, MODULE_SLOTS, EFFECTS, getBase, validateItem, statsFor, itemEffects, abilityParams, loadoutRating,
+  SLOTS, PACK_SIZE, MODULE_SLOTS, EFFECTS, getBase, validateItem, statsFor, itemEffects, abilityParams, loadoutRating, gearRating,
 } from '../items.js';
 import { combineStats } from '../stats.js';
 import { STRUCTURES } from '../data.js';
 import { inTerritory } from '../rules.js';
 import { getRace } from '../../races.js';
 import { INVENTORY } from '../inventory-data.js';
+import { DEATH_DROP } from '../death-drop-data.js';
+import { pickDeathDrop, isAttuned, attuneTime } from './death-drop.js';
+import { mulberry32 } from '../../terrain.js';
 
 const isSoldierSlot = (slot) => typeof slot === 'string' && Object.hasOwn(SLOTS, slot);
 const isModuleSlot = (slot) => typeof slot === 'string' && MODULE_SLOTS.includes(slot);
@@ -46,6 +50,9 @@ export default function inventory(match) {
   const states = new WeakMap(); // player → { inv, fx, weapon, canEquip, healRate, healUntil, lsUntil, lsReady }
   const crates = new Map();     // id → { id, kind, x, y, z, items, until }
   const used = new Map();       // utility uid → charges spent
+  const dropRng = mulberry32((match.seed ^ DEATH_DROP.seedSalt) >>> 0);
+  const dropped = new Map();    // uid of an item a death dropped → the victim, until it is picked up or expires
+  const stats = { deaths: 0, drops: 0, ratingSum: 0, byOthers: 0, byVictim: 0 };
   let nextUid = 1, nextCrate = 1;
 
   const settings = () => match.settings ?? {};
@@ -53,7 +60,7 @@ export default function inventory(match) {
   const state = (p) => {
     let s = states.get(p);
     if (!s) {
-      s = { inv: emptyInventory(), fx: {}, weapon: undefined, canEquip: null, healRate: 0, healUntil: 0, lsUntil: -1, lsReady: 0 };
+      s = { inv: emptyInventory(), carry: new Map(), fx: {}, weapon: undefined, canEquip: null, healRate: 0, healUntil: 0, lsUntil: -1, lsReady: 0 };
       states.set(p, s);
     }
     return s;
@@ -108,23 +115,56 @@ export default function inventory(match) {
     return u ? chargesLeft(p, u, true) : 0;
   }
 
+  /** At base: dead, or within equipRadius of the edge of an own stronghold, relay or outpost (a structure on a field pad). */
   function canEquipNow(p) {
     if (!p.alive) return true;
-    return match.spawnPoints(p.team).some((s) =>
-      Math.hypot(s.x - p.pos.x, s.z - p.pos.z) <= STRUCTURES[s.type].radius + INVENTORY.equipRadius);
+    const near = (s) => Math.hypot(s.x - p.pos.x, s.z - p.pos.z) <= STRUCTURES[s.type].radius + INVENTORY.equipRadius;
+    if (match.spawnPoints(p.team).some(near)) return true;
+    return (match.fieldOutposts?.onPads(p.team) ?? []).some(({ s }) => s.progress >= 1 && near(s));
   }
+  const freeSwap = (item) => (item?.tier ?? 1) <= INVENTORY.freeSwapMaxTier;
+  /** May p move these items into or out of equipped slots now? Tier 1-2 anywhere, any higher tier only at base or dead. */
+  function canMoveNow(p, items) {
+    return (items || []).filter(Boolean).every(freeSwap) || canEquipNow(p);
+  }
+  const ZONE_ERR = `Tier ${INVENTORY.freeSwapMaxTier + 1}+ gear can only be changed at your stronghold or an outpost, or while dead`;
 
   // ---- change notification
 
   function invMsg(p) {
     const s = state(p);
     s.canEquip = canEquipNow(p);
-    return { eq: clone(s.inv.eq), mods: clone(s.inv.mods), pack: clone(s.inv.pack), charges: { ...s.inv.charges }, canEquip: s.canEquip };
+    const att = [], carry = {};
+    for (const [uid, e] of s.carry) { if (isAttuned(e.item, e.carried)) att.push(uid); else carry[uid] = Math.floor(e.carried); }
+    return { eq: clone(s.inv.eq), mods: clone(s.inv.mods), pack: clone(s.inv.pack), charges: { ...s.inv.charges }, canEquip: s.canEquip, att, carry };
+  }
+
+  // ---- carry time (D.1): per carrier, seconds a found item has been held while the carrier is alive.
+  // Moving an item between pack and equipment keeps it; leaving the inventory (drop, locker, vault, trade, death)
+  // removes the entry, so the next carrier, or the same one picking it up again, starts from zero.
+
+  const heldItems = (s) => {
+    const out = [];
+    for (const it of s.inv.pack) if (it) out.push(it);
+    for (const arr of Object.values(s.inv.eq)) for (const it of arr) if (it) out.push(it);
+    for (const slot of MODULE_SLOTS) if (s.inv.mods[slot]) out.push(s.inv.mods[slot]);
+    return out;
+  };
+  function syncCarry(s) {
+    const held = new Set();
+    for (const it of heldItems(s)) {
+      if (!it.found) continue;
+      held.add(it.uid);
+      if (!s.carry.has(it.uid)) s.carry.set(it.uid, { item: it, since: match.time, carried: 0 });
+      else s.carry.get(it.uid).item = it;
+    }
+    for (const uid of [...s.carry.keys()]) if (!held.has(uid)) s.carry.delete(uid);
   }
 
   /** Re-send p's inventory and recompute its effects and stats (call after changing p's items). */
   function changed(p) {
     const s = state(p);
+    syncCarry(s);
     s.fx = itemEffects(equipped(p));
     s.inv.charges = {};
     const util = s.inv.eq.utility[0];
@@ -181,6 +221,8 @@ export default function inventory(match) {
     if (free < 0) return 'Pack full';
     const [item] = c.items.splice(k, 1);
     item.found = true;
+    const from = dropped.get(item.uid);
+    if (from) { dropped.delete(item.uid); if (from === p) stats.byVictim++; else stats.byOthers++; }
     s.inv.pack[free] = item;
     if (c.items.length) match.broadcast(lootMsg(c)); else removeCrate(c.id);
     changed(p);
@@ -193,6 +235,7 @@ export default function inventory(match) {
     const l = locate(s.inv, uid);
     if (!l) return 'No such item';
     const item = getAt(s.inv, l);
+    if (l.where === 'eq' && !canMoveNow(p, [item])) return ZONE_ERR;
     putAt(s.inv, l, null);
     spawnCrate({ x: p.pos.x, z: p.pos.z, items: [item], kind: 'crate', ttl: INVENTORY.crateTtl });
     changed(p);
@@ -218,9 +261,9 @@ export default function inventory(match) {
       to = { where: 'mods', slot };
     } else return 'Bad slot';
     if (to.where !== 'pack' && !fits(item, slot)) return 'That item does not fit there';
-    if ((from.where === 'eq' || to.where === 'eq') && !canEquipNow(p)) return 'Change gear at a spawn point or while dead';
     if (sameLoc(from, to)) return null;
     const displaced = getAt(s.inv, to);
+    if ((from.where === 'eq' || to.where === 'eq') && !canMoveNow(p, [item, displaced])) return ZONE_ERR;
     putAt(s.inv, to, item);
     putAt(s.inv, from, displaced);
     changed(p);
@@ -318,7 +361,7 @@ export default function inventory(match) {
 
   const api = {
     crates, newItem, spawnCrate, removeCrate, invOf: (p) => state(p).inv, equipped, modulesOf, programOf, utilityOf,
-    chargesOf, useCharge, give, pickup, drop, equip, canEquipNow, changed,
+    chargesOf, useCharge, give, pickup, drop, equip, canEquipNow, canMoveNow, changed, deathDropStats: stats,
   };
   match.inventory = api;
 
@@ -331,6 +374,13 @@ export default function inventory(match) {
         const s = peek(p);
         if (!s) continue;
         if (p.alive) {
+          let newly = false;
+          for (const e of s.carry.values()) {
+            const was = isAttuned(e.item, e.carried);
+            e.carried += dt;
+            if (!was && isAttuned(e.item, e.carried)) newly = true;
+          }
+          if (newly && p.client) p.client.send({ t: 'inv', ...invMsg(p) });
           // Weapon mods count only for the weapon in hand: refresh on a weapon switch.
           if (hasMods(s) && p.arsenal?.cur !== s.weapon) { s.weapon = p.arsenal?.cur; match.refreshStats(p); }
           if (s.healUntil > match.time) p.hp = Math.min(p.maxHp, p.hp + s.healRate * dt);
@@ -360,16 +410,24 @@ export default function inventory(match) {
     onKill(victim, killer) {
       const s = peek(victim);
       if (s) {
-        const found = [];
-        const take = (l) => { const it = getAt(s.inv, l); if (it?.found) { found.push(it); putAt(s.inv, l, null); } };
-        s.inv.pack.forEach((_, i) => take({ where: 'pack', i }));
-        for (const [slot, arr] of Object.entries(s.inv.eq)) arr.forEach((_, i) => take({ where: 'eq', slot, i }));
-        for (const slot of MODULE_SLOTS) take({ where: 'mods', slot });
-        s.healUntil = 0;
-        if (found.length) {
-          spawnCrate({ x: victim.pos.x, z: victim.pos.z, items: found, kind: 'backpack', ttl: INVENTORY.backpackTtl });
-          changed(victim);
+        syncCarry(s);
+        stats.deaths++;
+        const cands = [];
+        for (const e of s.carry.values()) cands.push({ item: e.item, carried: e.carried, pickedAt: e.since });
+        const chosen = pickDeathDrop(cands, dropRng).map((c) => c.item);
+        for (const it of chosen) {
+          const l = locate(s.inv, it.uid);
+          if (l) putAt(s.inv, l, null);
+          dropped.set(it.uid, victim);
+          stats.drops++;
+          stats.ratingSum += gearRating(it);
         }
+        s.healUntil = 0;
+        if (chosen.length) {
+          spawnCrate({ x: victim.pos.x, z: victim.pos.z, items: chosen, kind: 'backpack', ttl: INVENTORY.backpackTtl });
+          victim.client?.send({ t: 'invdrop', items: chosen.map((it) => ({ base: it.base, tier: it.tier })) });
+        }
+        changed(victim);
       }
       const ks = killer && killer !== victim && killer.team !== victim.team && killer.alive ? peek(killer) : null;
       if (ks?.fx.killHeal) {

@@ -45,6 +45,7 @@ function wake(a, env) {
   a.tyrant.summonAt = match.time + T.summon.every * 0.5;
   a.tyrant.slamReady = match.time + 2;
   a.ai.thinkAt = match.time;
+  match.broadcast({ t: 'alienwake', id: a.id });
   match.broadcast({ t: 'alert', m: T.wakeMsg, x: Math.round(a.pos.x), z: Math.round(a.pos.z) });
 }
 

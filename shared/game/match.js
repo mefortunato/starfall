@@ -8,9 +8,12 @@
 // It talks to clients only through send(msg) callbacks with plain objects, so the
 // transport (WebSocket or a direct function call) is someone else's business.
 
+import { chooseDefaultLoadout } from './default-loadout.js';
 import { Colliders } from '../collision.js';
-import { ANIM, MAX_SPEED, MAX_NAME_LENGTH, MAX_CHAT_LENGTH, SEA_LEVEL } from '../constants.js';
-import { RACES, RACE_IDS, DEFAULT_RACE, getRace } from '../races.js';
+import { ANIM, MAX_SPEED, RUN_ANIM_SPEED, MAX_NAME_LENGTH, MAX_CHAT_LENGTH, SEA_LEVEL } from '../constants.js';
+import { RACES, DEFAULT_RACE, getRace } from '../races.js';
+import { cleanProfession } from './professions-data.js';
+import { pickRoleProfession, pickBotRace } from './bot-roles.js';
 import { mulberry32 } from '../terrain.js';
 import {
   MATCH, TEAMS, TEAM_SHADES, STRUCTURES, WEAPONS, WEAPON_IDS, PROJECTILES, PRIMARIES, POWERS, powerName,
@@ -39,7 +42,7 @@ export class Match {
    * skill: bot skill 0..1. log: optional logger. systems: mechanics to plug in (default: all,
    * see systems/index.js). onEnd(over): called once when the match ends (the server uses it
    * to persist results; solo play passes nothing). settings: match options systems read
-   * (sandbox: solo gear sandbox; gearBudget: gear budget for loot, 0 = none).
+   * (sandbox: solo gear sandbox; gearBudget: gear budget for loot, 0 = none; outposts: false = a map without outposts; fields: false = no Control Fields, 3 or 5 = that many).
    */
   constructor({ seed, soldiers = MATCH.soldiers, skill = 0.5, log = () => {}, systems = SYSTEMS, onEnd = null, settings = {} } = {}) {
     this.seed = seed >>> 0;
@@ -51,7 +54,7 @@ export class Match {
     this.systems = [];
     this.combat = createCombat(this);
     this.rnd = mulberry32(this.seed ^ 0xbadc0de);
-    this.map = generateMap(this.seed);
+    this.map = generateMap(this.seed, { outposts: this.settings.outposts !== false, fields: this.settings.fields === false ? false : (this.settings.fields === 3 || this.settings.fields === 5 ? this.settings.fields : true) });
     this.terrain = mapTerrain(this.map);
     this.colliders = new Colliders();
     this.nav = new NavGrid(this.terrain, this.map.radius);
@@ -84,8 +87,8 @@ export class Match {
       t.ai = new CommanderAI(this, t.id);
       this.refreshTech(t.id);
     }
-    for (const t of this.teams) for (let i = 0; i < soldiers; i++) this.addBot(t.id);
     this.systems = systems.map((make) => make(this));
+    for (const t of this.teams) for (let i = 0; i < soldiers; i++) this.addBot(t.id); // after the systems: bots pick professions knowing match.pets
     this.flushNav();
   }
 
@@ -158,7 +161,24 @@ export class Match {
   }
 
   broadcast(msg, filter) {
-    for (const c of this.clients) if (c.player && (!filter || filter(c.player))) c.send(msg);
+    for (const c of this.clients) {
+      if (!c.player || (filter && !filter(c.player))) continue;
+      const out = this.outgoing(msg, c.player);
+      if (out) c.send(out);
+    }
+  }
+
+  /**
+   * A message (broadcast, welcome or snapshot) about to go to p's client, after the systems' filterMessage hooks: the
+   * message to send (the same object or a trimmed copy; never change the original), or null to send nothing to p.
+   */
+  outgoing(msg, p) {
+    for (const s of this.systems) {
+      if (!s.filterMessage) continue;
+      msg = s.filterMessage(msg, p);
+      if (!msg) return null;
+    }
+    return msg;
   }
   toTeam(team, msg) { this.broadcast(msg, (p) => p.team === team); }
 
@@ -168,8 +188,8 @@ export class Match {
     if (!p) { if (msg.t === 'join') this.join(client, msg); return; }
     switch (msg.t) {
       case 's': this.onState(p, msg); break;
-      case 'target': this.combat.setTarget(p, msg.id ?? null); break;
-      case 'attack': this.combat.setAttack(p, msg.on === true || msg.on === 1); break;
+      case 'target': this.combat.setTarget(p, msg.id ?? null); break; // the aim (DESIGN §16.8)
+      case 'combat': case 'attack': this.combat.intent(p, msg); break; // engage / leave / chain; `attack` is the old name
       case 'reload': if (p.alive) startReload(p.arsenal, this.time); break;
       case 'sel': if (p.alive && WEAPONS[msg.w]) selectWeapon(p.arsenal, msg.w); break;
       case 'loadout': this.onLoadout(p, msg); break;
@@ -204,7 +224,7 @@ export class Match {
       team = humans[0] < humans[1] ? 0 : humans[1] < humans[0] ? 1 : (this.rnd() < 0.5 ? 0 : 1);
     }
     const wantsCommand = msg.role === 'commander' && this.teams[team].commander === null;
-    const p = this.addPlayer({ name, race, team, bot: null, role: wantsCommand ? 'commander' : 'soldier' });
+    const p = this.addPlayer({ name, race, team, bot: null, role: wantsCommand ? 'commander' : 'soldier', prof: cleanProfession(msg.profession) });
     p.client = client;
     client.player = p;
     if (wantsCommand) this.teams[team].commander = p.id;
@@ -220,7 +240,7 @@ export class Match {
   }
 
   welcome(p) {
-    return {
+    return this.outgoing({
       t: 'welcome', you: p.id, seed: this.seed, time: this.time, soldiers: this.soldiers,
       players: [...this.players.values()].map(rosterEntry),
       structures: [...this.structures.values()].map(structureEntry),
@@ -228,7 +248,7 @@ export class Match {
       projectiles: [...this.projectiles.values()].map(projEntry),
       over: this.over,
       sys: this.systemData('welcome', p),
-    };
+    }, p);
   }
 
   teamEntry(t) {
@@ -238,34 +258,42 @@ export class Match {
 
   // ================================================================ players
 
-  addPlayer({ name, race, team, bot, role }) {
+  addPlayer({ name, race, team, bot, role, prof }) {
     const id = this.nextPid++;
     const shades = TEAM_SHADES[team];
     const p = {
-      id, name, race, team, bot, role, client: null,
+      id, name, race, team, bot, role, client: null, prof: cleanProfession(prof), // profession: chosen at join, locked for the match
       color: shades[(id * 3) % shades.length],
       alive: false, hp: 0, maxHp: getRace(race).hp,
       pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, onGround: true, yaw: 0, pitch: 0, anim: ANIM.IDLE,
-      arsenal: null, loadout: { primary: null, mender: false, grenades: false }, spawnAt: null,
+      arsenal: null, loadout: { primary: null, mender: false, grenades: false }, loadoutChosen: false, spawnAt: null,
       credits: MATCH.startCredits, respawnAt: this.time + MATCH.firstSpawnTime,
       kills: 0, deaths: 0, assists: 0, damage: 0, damagers: new Map(), lastUpdate: 0, lastMend: 0,
+      engaged: null, // the fighting target's id (DESIGN §16.8); kept by match.combat
     };
     this.players.set(id, p);
-    this.broadcast({ t: 'pj', p: rosterEntry(p) });
+    if (!bot) this.broadcast({ t: 'pj', p: rosterEntry(p) }); // a bot is announced by addBot once its style has chosen its profession
     return p;
   }
 
   addBot(team) {
     const name = this.botNames.length ? this.botNames.pop() : `Unit-${this.nextPid}`;
-    const race = RACE_IDS[Math.floor(this.rnd() * RACE_IDS.length)];
-    const p = this.addPlayer({ name, race, team, bot: true, role: 'soldier' });
+    const raceRoll = this.rnd(); // drawn where the old random race was, so the seeded stream is unchanged
+    const p = this.addPlayer({ name, race: DEFAULT_RACE, team, bot: true, role: 'soldier' });
     p.bot = new Bot(this, p);
+    const counts = {};
+    for (const q of this.players.values()) if (q.team === team && q !== p && q.bot) counts[q.prof] = (counts[q.prof] ?? 0) + 1;
+    p.prof = pickRoleProfession(p.bot.style, counts, p.id, { pets: !!this.pets }); // N.1d: a healer per squad, a pet bot
+    p.race = pickBotRace(p.prof, raceRoll); // N.8c: a race that suits the profession (bots-roles-data.js BOT_RACE)
+    p.maxHp = getRace(p.race).hp;
+    this.broadcast({ t: 'pj', p: rosterEntry(p) });
     p.respawnAt = this.time + MATCH.firstSpawnTime + this.rnd() * 2;
     return p;
   }
 
   removePlayer(p) {
     this.players.delete(p.id);
+    this.hook('onLeave', p); // systems drop whatever they keyed by this player
     if (this.teams[p.team].commander === p.id) {
       this.teams[p.team].commander = null;
       this.sendTeam(p.team);
@@ -304,15 +332,20 @@ export class Match {
   }
 
   onLoadout(p, msg) {
-    const primary = PRIMARIES.includes(msg.primary) ? msg.primary : null;
-    p.loadout = { primary, mender: !!msg.mender, grenades: !!msg.grenades };
+    // `auto: true` (or no weapon fields at all): the player has not picked, so each spawn uses the smart default (default-loadout.js).
+    if (msg.auto === true || !('primary' in msg || 'mender' in msg || 'grenades' in msg)) p.loadoutChosen = false;
+    else {
+      const primary = PRIMARIES.includes(msg.primary) ? msg.primary : null;
+      p.loadout = { primary, mender: !!msg.mender, grenades: !!msg.grenades };
+      p.loadoutChosen = true;
+    }
     const s = this.structures.get(Number(msg.spawn));
     p.spawnAt = s && s.team === p.team && STRUCTURES[s.type].spawn ? s.id : null;
   }
 
   /** Where a soldier of `team` can respawn: complete spawn structures, stronghold first. */
   spawnPoints(team) {
-    return [...this.structures.values()].filter((s) => s.team === team && STRUCTURES[s.type].spawn && s.progress >= 1);
+    return this.reduce('spawnPoints', [...this.structures.values()].filter((s) => s.team === team && STRUCTURES[s.type].spawn && s.progress >= 1), team);
   }
 
   spawn(p) {
@@ -325,14 +358,9 @@ export class Match {
 
     // Buy what the team has unlocked and the soldier can afford, best first.
     const tech = this.teams[p.team].tech;
-    const want = p.bot ? p.bot.chooseLoadout(tech, p.credits) : { ...p.loadout };
-    if (want.primary && !weaponUnlocked(want.primary, tech)) want.primary = null;
-    if (want.mender && !weaponUnlocked('mender', tech)) want.mender = false;
-    if (want.grenades && !weaponUnlocked('grenade', tech)) want.grenades = false;
-    for (const drop of ['grenades', 'mender', 'primary']) {
-      if (loadoutCost(want) <= p.credits) break;
-      want[drop] = drop === 'primary' ? null : false;
-    }
+    // People: their last pick if still possible, else the smart default for their profession (never the pistol for a melee one).
+    const want = p.bot ? p.bot.chooseLoadout(tech, p.credits)
+      : chooseDefaultLoadout({ profession: p.prof, tech, credits: p.credits, last: p.loadoutChosen ? p.loadout : null });
     p.credits -= loadoutCost(want);
 
     const r = STRUCTURES[at.type].radius + 3;
@@ -376,6 +404,10 @@ export class Match {
       p.client?.send({ t: 'correct', p: [p.pos.x, p.pos.y, p.pos.z] });
       return;
     }
+    if (!this.reduce('moveCheck', true, p, msg, Math.hypot(dx, dz), dt)) { // N.7: a system's own limit (stamina: the sprint gear)
+      p.client?.send({ t: 'correct', p: [p.pos.x, p.pos.y, p.pos.z] });
+      return;
+    }
     if (y < ground - 1) y = ground;
     p.vel.x = dx / dt; p.vel.z = dz / dt; // people's velocity, for the movement bonus to DEF
     p.pos.x = x; p.pos.y = y; p.pos.z = z;
@@ -410,6 +442,8 @@ export class Match {
   damageEntity(e, dmg, attacker, weapon = null) {
     if (!e.alive || this.over || dmg <= 0) return 0;
     if (attacker && attacker.team === e.team) return;
+    dmg = this.reduce('modifyEntityDamage', dmg, e, attacker, weapon);
+    if (dmg <= 0) return 0;
     e.damage?.(dmg, attacker, weapon);
     return dmg;
   }
@@ -725,7 +759,8 @@ export class Match {
   placementContext(team) {
     return {
       structures: this.structures.values(), wells: this.map.wells, terrain: this.terrain,
-      radius: this.map.radius, flux: this.teams[team].flux, tech: this.teams[team].tech,
+      radius: this.map.radius, flux: this.teams[team].flux, tech: this.teams[team].tech, pads: this.fieldPads ?? null,
+      seams: this.map.seams ?? [], // N6d: a depot must stand near an ore seam (systems/gathering.js fills map.seams)
     };
   }
 
@@ -739,7 +774,9 @@ export class Match {
     if (!res.ok) return res.reason;
     this.teams[team].flux -= cost;
     this.teams[team].built++;
-    return this.addStructure(team, type, res.x, res.z, res.rot, 0, res.well);
+    const placed = this.addStructure(team, type, res.x, res.z, res.rot, 0, res.well);
+    this.hook('onPlaced', placed, cost); // a commander or the AI placed a structure (N.6c: the construction system turns it into a site)
+    return placed;
   }
 
   onBuild(p, msg) {
@@ -832,14 +869,7 @@ export class Match {
   updateStructures(dt) {
     for (const s of this.structures.values()) {
       const def = STRUCTURES[s.type];
-      if (s.progress < 1) {
-        const add = dt / s.buildTime;
-        s.progress = Math.min(1, s.progress + add);
-        s.hp = Math.min(s.maxHp, s.hp + s.maxHp * 0.9 * add);
-        this.dirty.add(s.id);
-        if (s.progress >= 1) this.completeStructure(s);
-        continue;
-      }
+      if (s.progress < 1) continue; // a construction site (systems/construction.js) advances only while builders work on it: nothing builds itself
       if (def.income) this.teams[s.team].flux += this.reduce('teamIncome', def.income * dt, s.team, s);
       if (def.turret) this.updateTurret(s, def.turret, dt);
     }
@@ -894,7 +924,7 @@ export class Match {
 
   /** Advances the simulation by dt seconds (call at a fixed rate, e.g. 20 Hz). */
   tick(dt) {
-    if (this.over) return;
+    if (this.over) { this.hook('tickOver', dt); return; } // the end-of-match draft keeps its clock (P5.3)
     this.time += dt;
     this.tickCount = (this.tickCount || 0) + 1;
     this.flushNav();
@@ -915,8 +945,9 @@ export class Match {
       updateArsenal(p.arsenal, this.time);
       if (p.bot) {
         p.bot.update(dt);
-        const speed = moveBody(p, p.bot.wish.x, p.bot.wish.z, p.bot.sprint && this.reduce('canSprint', true, p), p.bot.jump, dt, race, this.terrain, this.colliders, raceBody(race), this.map.radius, stats);
-        p.anim = !p.onGround ? ANIM.AIR : speed > 9 ? ANIM.RUN : speed > 0.5 ? ANIM.WALK : ANIM.IDLE;
+        const sprintOk = this.reduce('canSprint', true, p); // every tick (the stamina system steps its meter here)
+        const speed = moveBody(p, p.bot.wish.x, p.bot.wish.z, p.bot.sprint && sprintOk, p.bot.jump, dt, race, this.terrain, this.colliders, raceBody(race), this.map.radius, stats);
+        p.anim = !p.onGround ? ANIM.AIR : speed > RUN_ANIM_SPEED ? ANIM.RUN : speed > 0.5 ? ANIM.WALK : ANIM.IDLE;
       }
       // Anyone who falls into a hole in the world (shouldn't happen) is put back on the ground.
       const g = this.terrain.heightAt(p.pos.x, p.pos.z);
@@ -952,11 +983,12 @@ export class Match {
       const snap = {
         t: 'snap', time: r2(this.time), ps, st, aims, flux: flux[p.team],
         me: [Math.ceil(p.hp), Math.floor(p.credits), p.alive ? -1 : Math.max(0, r2(p.respawnAt - this.time)), p.deployReady ? 1 : 0,
-          this.combat.targetOf(p), this.combat.attacking(p) ? 1 : 0],
+          this.combat.engagedOf(p), this.combat.attacking(p) ? (this.combat.settling(p) > 0 ? 2 : 1) : 0, this.combat.inCombat(p) ? 1 : 0],
       };
       const sys = this.systemData('snapshot', p);
       if (sys) snap.sys = sys;
-      c.send(snap);
+      const out = this.outgoing(snap, p);
+      if (out) c.send(out);
     }
   }
 
@@ -980,7 +1012,7 @@ export class Match {
 const targetHeight = (q) => q.height ?? getRace(q.race).height;
 
 function rosterEntry(p) {
-  return { id: p.id, name: p.name, race: p.race, team: p.team, bot: !!p.bot, role: p.role, color: p.color, alive: p.alive,
+  return { id: p.id, name: p.name, race: p.race, team: p.team, bot: !!p.bot, role: p.role, color: p.color, alive: p.alive, prof: p.prof,
     pos: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], yaw: p.yaw, items: p.arsenal?.items || [] };
 }
 function structureEntry(s) {

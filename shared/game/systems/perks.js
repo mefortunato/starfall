@@ -84,7 +84,7 @@ export default function perks(match) {
 
   /** Cards to offer team t for the level-up to `level`. */
   function makeOffer(t, level) {
-    const size = PERKS.offerSize + Math.max(0, Math.round(match.teamModules?.(t)?.extraPerkCard ?? 0));
+    const size = PERKS.offerSize + Math.max(0, Math.round((match.teamModules?.(t)?.extraPerkCard ?? 0) + (match.dominance?.extraCard(t) ?? 0))); // P3.4: a majority of fields
     const picks = [];
     if (PERKS.capstoneLevels.includes(level) && !capstoneOf(t)) {
       const caps = CARDS.filter((c) => c.capstone && available(c) && branchCount(t, c.branch) >= PERKS.capstoneNeeds);
@@ -171,6 +171,7 @@ export default function perks(match) {
     offer: (t) => (teams[t]?.offer ? teams[t].offer.cards.map(wire) : null),
     score,
     value,
+    addXp: (t, v) => addXp(t, v), // P3.4: field bounties
     // Gives a card without an offer (tests, sandbox tools); not on the wire as a request.
     grant: (t, id) => { if (CARD_BY_ID[id] && !owns(t, id)) take(t, id, teams[t].level); },
   };
@@ -204,7 +205,7 @@ export default function perks(match) {
 
     onAlienKilled(alien, killer, team) {
       if (team === null || team === undefined || !teams[team]) return;
-      const base = alien.def?.xp ?? 0;
+      const base = match.reduce('alienXp', alien.def?.xp ?? 0, alien, team); // camps (0) and nests (boosted) scale it, N.5c
       const behind = Math.max(0, teams[1 - team].level - teams[team].level);
       const mods = (match.teamModules?.(team)?.teamAlienXp ?? 1) * value(team, 'alienXp');
       addXp(team, base * (1 + PERKS.catchUp * behind) * mods);

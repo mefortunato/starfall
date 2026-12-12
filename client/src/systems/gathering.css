@@ -1,0 +1,21 @@
+/* Gathering (client/src/systems/gathering.js): the gather prompt, the carry bar and its "full" state. */
+.gth-prompt {
+  position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%);
+  padding: 4px 12px; font: bold 13px/20px system-ui, sans-serif; color: #e6fbff;
+  background: rgba(8, 24, 30, 0.72); border: 1px solid #7fe9ff88; border-radius: 4px;
+  pointer-events: auto; cursor: pointer; z-index: 5; white-space: nowrap;
+}
+.gth-prompt kbd {
+  display: inline-block; min-width: 18px; padding: 0 5px; margin-right: 4px; text-align: center;
+  background: #7fe9ff33; border: 1px solid #7fe9ff; border-radius: 3px;
+}
+.gth-prompt small { opacity: 0.7; font-weight: normal; margin-left: 6px; }
+.gth-prompt.blocked { opacity: 0.6; border-color: #ff9a5a88; }
+.gth-carry {
+  position: absolute; left: calc(50% + 270px); bottom: 22px; width: 150px; padding: 3px 8px 5px;
+  font: bold 11px/14px system-ui, sans-serif; color: #e6fbff; text-align: center;
+  background: rgba(8, 24, 30, 0.7); border: 1px solid #7fe9ff66; border-radius: 4px; pointer-events: none; z-index: 5;
+}
+.gth-carry i { display: block; height: 4px; margin-top: 3px; background: #7fe9ff; border-radius: 2px; transform-origin: left; }
+.gth-carry.full { border-color: #ff9a5a; color: #ffe2cf; }
+.gth-carry.full i { background: #ff9a5a; }

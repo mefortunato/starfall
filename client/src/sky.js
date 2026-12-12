@@ -1,12 +1,17 @@
-// Dusk sky dome with stars, a sun glow and a ringed gas giant on the horizon.
+// Daytime sky dome: gradient to a pale haze at the horizon, a sun disc and glow, a soft procedural
+// cloud deck (octaves per preset) and K-7's ringed gas giant as a pale ghost. Values come from look-data.js.
 
 import * as THREE from 'three';
+import { LOOK } from './look-data.js';
+import { getQuality, onQualityChange } from './quality.js';
 
-export const HORIZON = new THREE.Color('#d9785a');
-export const SUN_DIR = new THREE.Vector3(0.55, 0.6, -0.45).normalize();
+export const HORIZON = new THREE.Color(LOOK.fog.color);
+export const SUN_DIR = new THREE.Vector3(...LOOK.sun.dir).normalize();
 
 export function createSky(scene) {
   const root = new THREE.Group();
+  const S = LOOK.sky;
+  const octaves = Math.max(1, getQuality().cloudOctaves | 0);
 
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(900, 32, 16),
@@ -14,11 +19,18 @@ export function createSky(scene) {
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
+      defines: { CLOUD_OCTAVES: octaves },
       uniforms: {
-        top: { value: new THREE.Color('#120a2b') },
-        mid: { value: new THREE.Color('#5a2a6e') },
+        top: { value: new THREE.Color(S.top) },
+        mid: { value: new THREE.Color(S.mid) },
         horizon: { value: HORIZON },
         sunDir: { value: SUN_DIR },
+        sunColor: { value: new THREE.Color(S.sunColor) },
+        sunStrength: { value: new THREE.Vector2(S.sunDisc, S.sunGlow) },
+        cloudColor: { value: new THREE.Color(S.cloudColor) },
+        cloudShade: { value: new THREE.Color(S.cloudShade) },
+        cloud: { value: new THREE.Vector4(S.cloudCover, S.cloudSoftness, S.cloudHeight, S.cloudSpeed) },
+        time: { value: 0 },
       },
       vertexShader: /* glsl */ `
         varying vec3 vDir;
@@ -27,19 +39,37 @@ export function createSky(scene) {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform vec3 top, mid, horizon, sunDir;
+        uniform vec3 top, mid, horizon, sunDir, sunColor, cloudColor, cloudShade;
+        uniform vec2 sunStrength;
+        uniform vec4 cloud; // cover, softness, height of the layer, drift speed
+        uniform float time;
         varying vec3 vDir;
-        float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+        float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+        }
+        float fbm(vec2 p) {
+          float a = 0.5, s = 0.0;
+          for (int i = 0; i < CLOUD_OCTAVES; i++) { s += a * vnoise(p); p = p * 2.03 + 11.7; a *= 0.5; }
+          return s;
+        }
         void main() {
           vec3 d = normalize(vDir);
           float h = d.y;
-          vec3 col = mix(horizon, mid, smoothstep(-0.02, 0.22, h));
-          col = mix(col, top, smoothstep(0.2, 0.7, h));
+          vec3 col = mix(horizon, mid, smoothstep(-0.02, 0.28, h));
+          col = mix(col, top, smoothstep(0.25, 0.85, h));
           float s = max(dot(d, sunDir), 0.0);
-          col += vec3(1.0, 0.75, 0.5) * (pow(s, 600.0) * 4.0 + pow(s, 24.0) * 0.45 + pow(s, 4.0) * 0.12);
-          vec3 cell = floor(d * 350.0);
-          float star = step(0.9975, hash(cell)) * smoothstep(0.15, 0.6, h);
-          col += star * (0.6 + 0.4 * hash(cell + 1.0));
+          col += sunColor * (pow(s, 900.0) * sunStrength.x + pow(s, 24.0) * 0.12 + pow(s, 5.0) * sunStrength.y);
+          // Cloud deck projected on a plane above the viewer, fading into the haze at the horizon.
+          if (h > 0.02) {
+            vec2 uv = d.xz / (h + cloud.z) * 1.6 + vec2(time * cloud.w, 0.0);
+            float n = fbm(uv);
+            float c = smoothstep(1.0 - cloud.x, 1.0 - cloud.x + cloud.y, n);
+            c *= smoothstep(0.02, 0.22, h);
+            float lit = clamp(fbm(uv + sunDir.xz * 0.15) - n + 0.55, 0.0, 1.0);
+            col = mix(col, mix(cloudShade, cloudColor, lit), c * 0.92);
+          }
           gl_FragColor = vec4(col, 1.0);
         }`,
     }),
@@ -61,21 +91,26 @@ export function createSky(scene) {
   const planet = new THREE.Group();
   planet.add(new THREE.Mesh(
     new THREE.SphereGeometry(110, 48, 32),
-    new THREE.MeshLambertMaterial({ map: tex, fog: false, emissive: '#2a1240' }),
+    new THREE.MeshBasicMaterial({ map: tex, fog: false, color: S.planet.tint, transparent: true, opacity: S.planet.opacity, depthWrite: false }),
   ));
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(150, 235, 96),
-    new THREE.MeshBasicMaterial({ color: '#f1c9a0', transparent: true, opacity: 0.4, side: THREE.DoubleSide, fog: false, depthWrite: false }),
+    new THREE.MeshBasicMaterial({ color: '#f1e6f0', transparent: true, opacity: S.planet.opacity * 0.4, side: THREE.DoubleSide, fog: false, depthWrite: false }),
   );
   ring.rotation.x = Math.PI / 2 - 0.25;
   planet.add(ring);
-  planet.position.set(-420, 260, -520);
+  planet.position.set(...S.planet.position);
   planet.rotation.z = 0.35;
   root.add(planet);
 
+  const unsub = onQualityChange((q) => {
+    const o = Math.max(1, q.cloudOctaves | 0);
+    if (dome.material.defines.CLOUD_OCTAVES !== o) { dome.material.defines.CLOUD_OCTAVES = o; dome.material.needsUpdate = true; }
+  });
   scene.add(root);
   return {
+    dispose() { unsub(); },
     // The sky stays centred on the camera so it always looks infinitely far away.
-    update(camera) { root.position.copy(camera.position); },
+    update(camera, t = 0) { root.position.copy(camera.position); dome.material.uniforms.time.value = t; },
   };
 }

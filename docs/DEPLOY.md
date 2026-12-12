@@ -1,0 +1,186 @@
+# Deploying Starfall (one Node host)
+
+One Node process serves the built client, the `/healthz` and `/feedback` endpoints and the game WebSocket (`/ws`). There
+is no database unless you set `STARFALL_DB_URL` (accounts and stash, below); without it everyone plays as a guest. Nothing here deploys anything by itself: pick a host, then follow the recipe.
+
+## Build and run
+
+```bash
+npm ci
+npm run build          # writes dist/
+PORT=8080 npm start    # node server/index.js --prod
+```
+
+Needs Node 20 or newer (22.13 or newer if you use a local SQLite file for accounts; Turso or no database works on 20). Check it is up: `curl http://localhost:8080/healthz`.
+
+## Environment variables
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PORT` | 3000 | Port to listen on |
+| `WORLD_SEED` | 20261204 | Map of the first match (each later match uses the next seed) |
+| `TEAM_SIZE` | 5 | Soldiers per team (bots fill empty seats) |
+| `BOT_SKILL` | 0.5 | 0 to 1 |
+| `DISABLE_ONLINE` | off | `1` refuses online joins with a clear message; the menu shows "Online is off, play solo". Solo play is unaffected (it runs in the browser) |
+| `MAX_PLAYERS` | 20 | People in the match; the next person is told the server is full |
+| `MAX_CONNECTIONS` | 40 | Open sockets, joined or not |
+| `MAX_MATCHES` | 4 | Matches held at once, the default public match included (P5.2). A create past it is answered `busy`. Each running match costs about 2 ms of CPU per tick in a 5v5 (50 ms tick period), so 4 fit comfortably on one small core |
+| `MATCHES_PER_ADDRESS` | 1 | Live matches one address or account may have created |
+| `LOBBY_GUEST_CREATE` | on | `0` requires an account to create a match (guests can still join) |
+| `GEAR_BUDGET` | fresh | Gear budget of the default public match: `fresh`, `skirmish`, `veteran`, `unlimited` (created matches pick their own) |
+| `ALIEN_PRESSURE` | normal | Alien escalation of the default public match: `low`, `normal`, `high` |
+| `EMPTY_CLOSE_SECONDS` | 60 | A created match nobody is connected to closes after this long (also the time to rejoin it) |
+| `ENDED_CLOSE_SECONDS` | 30 | A finished created match closes this long after it ended (the end screen). With a database the clock starts when the draft is over and the result is saved, not at the end of the game (P5.3) |
+| `TICK_BUDGET_MS` | 40 | One scheduler pass runs matches until this much time has passed; the rest owe their tick to the next pass |
+| `MSG_RATE` / `MSG_BURST` | 60 / 120 | Messages per second a socket may send (a client sends about 20) and the burst; extra messages are dropped, a socket that keeps flooding is closed |
+| `MAX_MESSAGE_BYTES` | 8192 | Largest message; bigger ones close the socket |
+| `TRUST_PROXY` | off | `1` reads the client address from `X-Forwarded-For` (set it only behind your own proxy, which must append the real address). Addresses are used for in-memory rate limits only and are never logged or stored |
+| `STARFALL_DB_URL` | unset | Unset = **no database**: guests only, accounts disabled. A path or `file:` URL = local SQLite (`node:sqlite`). `libsql://...` or `https://...` = Turso. |
+| `STARFALL_DB_TOKEN` | unset | Turso auth token. Secret. Never logged; the log shows only the scheme and host. |
+| `STARFALL_DB_DRIVER` | auto | Force `sqlite` or `libsql` (for example `libsql` with a `file:` URL). |
+| `STARFALL_COOKIE_SECURE` | auto | `1` / `0` to force the Secure flag on the session cookie. Auto = on when the request is https (`TRUST_PROXY=1` lets `X-Forwarded-Proto` count). |
+| `STARFALL_CORS_ORIGINS` | none | Comma-separated origins allowed to call `/api/` from another site (bearer token only, no cookies). Same-origin needs nothing. |
+| `STARFALL_MAX_BODY` | 4096 | Largest JSON request body of the account API, in bytes. |
+| `FEEDBACK_DIR` | `./data` | Where `feedback.jsonl` is written (see `docs/FEEDBACK.md`) |
+| `DISABLE_FEEDBACK` | off | `1` switches `POST /feedback` off |
+
+Other limits (per-address connections, connection rate, rotation sizes, shutdown wait) are in `server/limits-data.js`.
+One process holds several matches (P5.2, `server/lobby.js`): the default public match that `?online` joins, plus matches
+people create with the lobby protocol, up to `MAX_MATCHES`. They share one timer loop, so more matches slow every match a
+little (a pass is capped by `TICK_BUDGET_MS`) instead of starving one; beyond one core, run more processes behind a proxy,
+each with its own URL. A match with nobody connected does not tick. `GET /api/matches` lists the matches without
+addresses or player names.
+
+## Accounts and the database (P5.1)
+
+Accounts (username and password, no email), sessions and the stash live in a SQL database behind a thin storage layer
+(`server/storage/`). Production uses **Turso** (hosted libSQL, `@libsql/client`); development and tests use a local
+SQLite file (`node:sqlite`). Both run the same migrations (`server/storage/migrations/NNN-name.sql`, applied in order
+and recorded in `schema_version`) and the same queries. The server creates the schema itself on start. Solo play never
+uses the database.
+
+### Turso setup (owner steps)
+
+1. Create an account at turso.tech, install the CLI (`curl -sSfL https://get.tur.so/install.sh | bash`), `turso auth login`.
+2. `turso db create starfall`.
+3. `turso db show starfall --url` gives the URL (`libsql://starfall-<org>.turso.io`).
+4. `turso db tokens create starfall` gives the token (shown once; add `--read-only` for backup jobs only).
+5. On the host set `STARFALL_DB_URL` to the URL and `STARFALL_DB_TOKEN` to the token, in the host's secret store (never
+   the repo). Set `TRUST_PROXY=1` if a proxy sits in front, so rate limits see the real client address.
+6. Start the server. The `accounts` log line shows `"enabled":true` and the driver. If the database is unreachable the
+   server logs why and keeps running guest-only. To rotate the token, create a new one and restart.
+
+### Local development
+
+```bash
+STARFALL_DB_URL=./data/starfall.db npm run dev     # creates the file and schema on first start
+```
+
+`data/` and `*.db` are git-ignored. Tests use in-memory and temp-file databases and need no network.
+
+### Backup and export
+
+- Turso: `turso db shell starfall .dump > starfall-backup.sql` exports schema and data as SQL; restore with
+  `turso db create starfall-restore --from-dump starfall-backup.sql` (check Turso's current docs for the exact flags;
+  paid plans also have point-in-time recovery).
+- Local file: copy `starfall.db` with the server stopped, or `sqlite3 data/starfall.db ".backup backup.db"`.
+- Backups hold password hashes (scrypt) and hashed session tokens: treat them as sensitive.
+
+### Notes
+
+- Sessions last 30 days, at most 10 per account; expired rows are pruned hourly and on login.
+- Login and register rate limits are in memory per process, so several instances each keep their own counts.
+- Do not point two processes at one local SQLite file; use Turso for anything beyond a single host.
+- scrypt costs are in `server/account-data.js` and stored in each hash, so they can be raised later.
+- Match results (P5.3, migration `003-match-results.sql`): with a database, online lobby matches run the end-of-match draft and write
+  each signed-in player's result (brought gear lost, banked finds and the drafted pick added) in one transaction per account;
+  the `match_results` row (match id + account) makes a repeat harmless. Brought gear is never taken from the stash when a match
+  starts, so a crash or a restart loses nothing; items are only locked in memory while a match runs. A shutdown (`SIGTERM`) waits
+  for results being written, then closes the database. A match nobody finished, closed because everybody left, counts as a loss
+  of unbanked brought gear; a server shutdown does not. No new environment variables (`DRAFT` numbers are in
+  `shared/game/draft-data.js`; the draft can hold a finished match for up to `LOBBY.draftMaxSeconds`, 400 s, in `server/lobby-data.js`).
+  Failed writes are retried three times, then logged as `outcome` errors (message only) and the player is told it was not saved.
+
+## Health, logs, shutdown
+
+- `GET /healthz` returns JSON (`ok`, `version`, `online`, `connections`, `players`, `maxPlayers`, `full`, `matches`, `maxMatches`) and
+  status 503 while shutting down. It contains nothing about players.
+- Logs are JSON lines on stdout: `start`, `stop`, `match_start`, `match_end`, `connections`, `refused`, `feedback`
+  (result only), `error`. They never hold addresses, names, chat or report text. Let the host (systemd, Docker) keep them.
+- `SIGTERM` or `SIGINT` shuts down cleanly: new joins are refused, players are told and disconnected, then the process
+  exits (forced after a few seconds).
+
+## Docker
+
+The `Dockerfile` in the repo root builds the client in one stage and runs `server/index.js --prod` in a slim image as the
+`node` user, with reports in the `/data` volume.
+
+```bash
+docker build -t starfall .
+docker run -d --name starfall -p 8080:8080 -v starfall-data:/data --restart unless-stopped starfall
+```
+
+(The image has not been built in CI yet; if a build fails on a missing file, copy what the error names.)
+
+## systemd
+
+`/etc/systemd/system/starfall.service`:
+
+```ini
+[Unit]
+Description=Starfall game server
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/starfall
+Environment=PORT=8080 FEEDBACK_DIR=/var/lib/starfall TRUST_PROXY=1
+ExecStart=/usr/bin/node server/index.js --prod
+Restart=on-failure
+User=starfall
+StateDirectory=starfall
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`sudo systemctl enable --now starfall`, logs with `journalctl -u starfall`.
+
+## Procfile (Heroku-style hosts)
+
+The repo's `Procfile` is `web: node server/index.js --prod`.
+
+Run `npm run build` in the build step. These hosts give `PORT`; set `TRUST_PROXY=1` and a `FEEDBACK_DIR` on a volume
+(or accept that reports vanish on restart and read them from the log's `feedback` lines, which hold no text).
+
+## TLS in front
+
+The game needs `wss://` when the page is `https://`. The client already picks `wss` from the page protocol, so put a
+TLS-terminating proxy in front and pass WebSocket upgrades through. Caddy does it in three lines:
+
+```
+play.example.com {
+    reverse_proxy localhost:8080
+}
+```
+
+nginx needs the upgrade headers on `/ws`:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header X-Forwarded-For $remote_addr;   # with TRUST_PROXY=1
+    proxy_read_timeout 120s;
+}
+```
+
+Use `$remote_addr` (not `$proxy_add_x_forwarded_for`) so a client cannot forge the header. Let's Encrypt via Caddy or
+certbot handles the certificate.
+
+## Solo fallback
+
+If the host is down or full, players can still play solo: the page is static, so any static host serving `dist/` works
+as a fallback, and `DISABLE_ONLINE=1` turns online off on purpose (for example while you restart or watch cost).

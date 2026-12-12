@@ -26,15 +26,17 @@ const sureHit = () => ({ id: 'surehit', modifyAttack: (info) => ({ ...info, noMi
 function scene({ gear = [], foes = 1, gap = 10, weapon = 'carbine', extra = [], sure = true } = {}) {
   const attacks = [];
   const probe = () => ({ id: 'probe', onAttack: (a, id, result, info) => { if (!info.heal) attacks.push({ a, id, ...result, info }); } });
-  const m = new Match({ seed: 9, soldiers: 4, systems: [...SYSTEMS, ...(sure ? [sureHit] : []), probe, ...extra] });
+  // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
+  const m = new Match({ seed: 9, soldiers: 4, systems: [...SYSTEMS, ...(sure ? [sureHit] : []), probe, ...extra], settings: { opening: false, outposts: false, fields: false } });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier' });
   const p = c.player;
   tick(m, MATCH.firstSpawnTime * 20 + 10);
-  const flat = (x0, z0) => [0, 6, 12, 18, 24, 30, 36].every((d) => Math.abs(m.terrain.heightAt(x0 + d, z0) - m.terrain.heightAt(x0, z0)) < 0.15);
-  let x0 = 0, z0 = 0;
-  search: for (let z = -150; z <= 150; z += 10) for (let x = -150; x <= 150; x += 10) if (flat(x, z)) { x0 = x; z0 = z; break search; }
+  // The flattest 36 m strip within 150 m of the centre (the rolling grassland has no perfectly flat ground).
+  const unevenness = (x0, z0) => Math.max(...[6, 12, 18, 24, 30, 36].map((d) => Math.abs(m.terrain.heightAt(x0 + d, z0) - m.terrain.heightAt(x0, z0))));
+  let x0 = 0, z0 = 0, best = Infinity;
+  for (let z = -150; z <= 150; z += 10) for (let x = -150; x <= 150; x += 10) { const u = unevenness(x, z); if (u < best) { best = u; x0 = x; z0 = z; } }
   const y = m.terrain.heightAt(x0, z0) + 0.2;
   const stand = (q, x, z) => { q.pos.x = x; q.pos.z = z; q.pos.y = m.terrain.heightAt(x, z) + 0.2; q.vel.x = q.vel.z = 0; q.spawnedAt = -99; q.bot = null; };
   const others = [...m.players.values()].filter((q) => q !== p && q.role === 'soldier');
@@ -286,13 +288,15 @@ test('a cast is checked again when it finishes (a target that walked out of rang
   assert.equal(s.m.actions.casting(s.p), null);
 });
 
-test('auto-attack pauses during a cast and comes back after it', () => {
+test('auto-attack pauses during a cast and comes back after it; the fight stays engaged (DESIGN §16.8)', () => {
   const s = scene({ weapon: 'rail', gap: 40 });
   s.m.combat.setTarget(s.p, s.id(s.e));
   s.m.combat.setAttack(s.p, true);
   assert.equal(s.use('rail.aimed'), null);
-  assert.equal(s.m.combat.attacking(s.p), false);
+  assert.ok(s.m.actions.casting(s.p));
+  assert.equal(s.m.combat.engagedOf(s.p), s.id(s.e), 'still engaged while casting');
   s.step(2.1);
+  assert.equal(s.m.actions.casting(s.p), null);
   assert.equal(s.m.combat.attacking(s.p), true);
 });
 
@@ -670,13 +674,15 @@ test('dying clears cooldowns and statuses; the respawned soldier starts fresh', 
 
 test('bots can use actions (same API); a bot in an AI match has actions available', () => {
   const s = scene();
-  const b = new Match({ seed: 9, soldiers: 2 });
+  // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
+  const b = new Match({ settings: { opening: false }, seed: 9, soldiers: 2 });
   tick(b, MATCH.firstSpawnTime * 20 + 10);
   const bot = [...b.players.values()].find((q) => q.bot);
   b.spawn(bot);
   assert.ok(bot);
   s.m = b;
   assert.ok(s.m.actions.available(bot).includes('basic.reload'));
+  bot.arsenal.cur = 'pistol'; // a melee bot starts with the blade, which has no magazine
   bot.arsenal.ammo[bot.arsenal.cur] = 0;
   assert.equal(s.m.actions.use(bot, 'basic.reload', null), null);
   assert.equal(bot.arsenal.reloading, bot.arsenal.cur);

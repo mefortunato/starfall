@@ -1,0 +1,70 @@
+/* HUD layout regions (client/src/hud-layout.js, hud-layout-data.js; DESIGN §17.15).
+   #hud-layout fills the HUD and is a grid:
+       top    top     top
+       left   centre  right
+       bottom bottom  right
+   Every region is a flex container with pointer-events none; the panels in it get their own pointer-events (auto where they take input).
+   Panels stack by flow, so they cannot overlap; a panel carries no position, top, left, right, bottom or transform of its own (the
+   reset at the end of the regions enforces it). Breakpoint sizes of the columns are the variables below; priorities and folding are data. */
+:root {
+  --hl-pad-x: 16px; --hl-pad-top: 10px; --hl-pad-bottom: 8px;
+  --hl-gap: 6px;                       /* keep in step with HL.gap in hud-layout-data.js */
+  --hl-left-w: min(420px, calc(50vw - 110px));
+  --hl-right-w: 236px;
+}
+#hud-layout {
+  position: absolute; inset: 0; box-sizing: border-box; pointer-events: none;
+  padding: var(--hl-pad-top) var(--hl-pad-x) var(--hl-pad-bottom);
+  display: grid; column-gap: 10px; row-gap: var(--hl-gap);
+  grid-template-columns: var(--hl-left-w) minmax(0, 1fr) var(--hl-right-w);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "top top top" "left centre right" "bottom bottom right";
+}
+.hl-region { display: flex; min-width: 0; min-height: 0; pointer-events: none; box-sizing: border-box; }
+.hl-region[data-hud-region="top"] { grid-area: top; flex-flow: row wrap; justify-content: center; align-items: flex-start; gap: 4px 12px; }
+.hl-region[data-hud-region="left"] { grid-area: left; flex-direction: column; align-items: flex-start; gap: var(--hl-gap); overflow: hidden; }
+.hl-region[data-hud-region="centre"] { grid-area: centre; flex-direction: column; align-items: center; gap: var(--hl-gap); overflow: hidden; }
+.hl-region[data-hud-region="right"] { grid-area: right; flex-direction: column; align-items: flex-end; gap: var(--hl-gap); overflow: hidden; }
+.hl-region[data-hud-region="bottom"] { grid-area: bottom; flex-flow: row wrap; justify-content: center; align-items: flex-end; gap: 0 10px; }
+/* The spacer between a column's top panels (order < 50) and its bottom panels (order > 50). The negative margin cancels the gap around it. */
+.hl-region[data-hud-region="left"]::before, .hl-region[data-hud-region="right"]::before, .hl-region[data-hud-region="centre"]::before {
+  content: ''; order: 50; flex: 1 1 0; min-height: 0; margin-block: calc(var(--hl-gap) * -1);
+}
+.hl-break { flex: 0 0 100%; height: 0; margin: 0; padding: 0; border: 0; }
+.hl-region[data-hud-region="bottom"] > .hl-panel { margin-top: 3px; }
+
+/* A panel is one element; the region places it. */
+.hl-region > .hl-panel { position: relative !important; inset: auto !important; transform: none !important; flex: none; box-sizing: border-box; max-width: 100%; margin-left: 0; margin-right: 0; }
+.hl-panel[data-hl="hide"] { display: none !important; }
+
+/* Folded to the title bar (data-hl="title"): what stays is the heading row. */
+.fld-list[data-hl="title"] > :not(h3) { display: none; }
+.ct-log[data-hl="title"] { height: auto !important; }
+.ct-log[data-hl="title"] .ct-lines { display: none; }
+.ct-log[data-hl="title"] header { margin-bottom: 0; }
+.tw-panel[data-hl="title"] .tw-list { display: none; }
+.tw-panel[data-hl="title"] .tw-head { border-bottom: 0; }
+.inv-cmd[data-hl="title"] > :not(h3) { display: none; }
+.inv-cmd[data-hl="title"] { max-height: none !important; }
+/* The chat gives way by hiding its lines; the input row stays while someone types. */
+#chat.hl-panel[data-hl="hide"] { display: block !important; }
+#chat[data-hl="hide"] #chat-log { display: none; }
+
+/* Phones: edges honour the safe areas; the right column is as wide as the team window; the minimap shrinks with the screen. */
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  :root {
+    --hl-pad-x: 6px; --hl-pad-top: 4px; --hl-pad-bottom: 8px; --hl-gap: 4px;
+    --hl-left-w: 44vw; --hl-right-w: min(124px, 30vw);
+  }
+  #hud-layout { padding: calc(var(--sat, 0px) + var(--hl-pad-top)) calc(var(--sar, 0px) + var(--hl-pad-x)) calc(var(--sab, 0px) + var(--hl-pad-bottom)) calc(var(--sal, 0px) + var(--hl-pad-x)); column-gap: 6px; }
+  .hl-region[data-hud-region="top"] { gap: 2px 6px; }
+}
+/* A narrow portrait phone has no room beside the columns: toasts and banners get a band of their own under the strip. */
+@media (max-width: 560px) and (orientation: portrait) {
+  #hud-layout {
+    grid-template-columns: minmax(0, 1fr) var(--hl-right-w);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "top top" "centre centre" "left right" "bottom right";
+  }
+  .hl-region[data-hud-region="left"] > .hl-panel { max-width: var(--hl-left-w); }
+}

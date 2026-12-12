@@ -2,15 +2,14 @@
 // controls.js, camera-rig.js, targeting.js, actionbar.js and combat-text.js.
 
 export const CONTROLS = {
-  // Movement (multipliers of the run speed; walking is the Shift-toggled slow gait)
+  // Movement (multipliers of the jog speed; the gears and the stamina meter are in shared/game/stamina-data.js)
   turnRate: 3.14,        // rad/s: A/D turn in place (about 180 deg/s)
-  walkScale: 0.4,        // walk is about 40% of run speed
   backScale: 0.6,        // backpedalling
   strafeScale: 0.8,      // strafing (Z/C, or A/D while the right button is held)
   // Mouse
   sens: 0.0022,          // rad per pixel of mouse-look and orbit
   clickSlop: 5,          // px: a left press that moves less than this is a click (pick a target), not an orbit
-  doubleClick: 0.4,      // s between two clicks on the same target to toggle auto-attack
+  doubleClick: 0.4,      // s between two clicks on the same target to engage it (DESIGN §16.8)
   // Camera
   zoomMin: 0,            // 0 = first person
   zoomMax: 16,           // m: furthest third-person distance
@@ -27,9 +26,21 @@ export const CONTROLS = {
   orbitEase: 5,          // 1/s: how fast an orbited camera swings back behind you once you move
   wallMargin: 0.45,      // m kept between the camera and a wall
   minDist: 0.6,
+  // Combat face assist (face-assist.js): in combat the look direction eases toward the fighting target on a pulse
+  faceAssistEvery: 1,    // s between pulses
+  faceAssistEase: 0.25,  // s a pulse takes to turn
+  faceAssistMaxStep: 0.7, // rad: the most one pulse turns (about 40 deg)
+  faceAssistMin: 0.05,   // rad: a smaller error is left alone
   // Targeting and HUD
-  tabCone: 0.3,          // cos of the widest angle from the facing direction Tab considers (-1 = all around)
+  tabCone: -1,           // cos of the widest angle from the facing direction Tab considers (-1 = all around: an enemy behind you can be tabbed to; line of sight still applies, see targeting.cycle)
   maxPlates: 12,         // name plates drawn at once
+  // Target marks (DESIGN §16.8): the fighting target gets a ring and an "Engaged" chip, the aim white corner brackets.
+  engagedRing: '#ff3b30',  // ring colour of a hostile fighting target (a friend you mend with the Mender keeps FRIENDLY_COLOR)
+  aimBracket: '#ffffff',
+  bracketMinPx: 26,      // smallest bracket box side on screen
+  bracketWidth: 0.7,     // bracket box width as a share of its height (a standing body)
+  bracketPad: 6,         // px around the body
+  chipGap: 6,            // px between the bottom of the fighting target's box and its "Engaged" chip (the ring shows between)
   plateRange: 70,        // m: hostile name plates show this close
   gcd: 1.0,              // s: global cooldown length shown on the bar when the server does not say
   combatLogLines: 80,

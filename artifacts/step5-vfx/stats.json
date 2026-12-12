@@ -1,0 +1,116 @@
+{
+  "low": {
+    "idle": {
+      "calls": 130,
+      "triangles": 151411,
+      "geometries": 297,
+      "textures": 64,
+      "programs": 79,
+      "avgCalls": 130,
+      "avgTriangles": 152060,
+      "maxCalls": 137,
+      "maxTriangles": 157283,
+      "quality": "low"
+    },
+    "peak": {
+      "calls": 140,
+      "triangles": 182411,
+      "live": 164
+    },
+    "last": {
+      "calls": 130,
+      "triangles": 151489,
+      "geometries": 296,
+      "textures": 64,
+      "programs": 79,
+      "avgCalls": 143,
+      "avgTriangles": 180422,
+      "maxCalls": 216,
+      "maxTriangles": 315634,
+      "quality": "low"
+    },
+    "pools": [
+      "320/320",
+      "32/32",
+      "48/48",
+      "16/16",
+      "8/8"
+    ]
+  },
+  "medium": {
+    "idle": {
+      "calls": 227,
+      "triangles": 374568,
+      "geometries": 298,
+      "textures": 79,
+      "programs": 92,
+      "avgCalls": 195,
+      "avgTriangles": 296574,
+      "maxCalls": 227,
+      "maxTriangles": 374568,
+      "quality": "medium"
+    },
+    "peak": {
+      "calls": 227,
+      "triangles": 363848,
+      "live": 444
+    },
+    "last": {
+      "calls": 225,
+      "triangles": 365630,
+      "geometries": 298,
+      "textures": 79,
+      "programs": 92,
+      "avgCalls": 172,
+      "avgTriangles": 245086,
+      "maxCalls": 227,
+      "maxTriangles": 365630,
+      "quality": "medium"
+    },
+    "pools": [
+      "1100/1100",
+      "96/96",
+      "64/64",
+      "32/32",
+      "24/24"
+    ]
+  },
+  "high": {
+    "idle": {
+      "calls": 262,
+      "triangles": 595124,
+      "geometries": 308,
+      "textures": 89,
+      "programs": 95,
+      "avgCalls": 245,
+      "avgTriangles": 481324,
+      "maxCalls": 266,
+      "maxTriangles": 596120,
+      "quality": "high"
+    },
+    "peak": {
+      "calls": 266,
+      "triangles": 595484,
+      "live": 397
+    },
+    "last": {
+      "calls": 266,
+      "triangles": 595484,
+      "geometries": 306,
+      "textures": 89,
+      "programs": 95,
+      "avgCalls": 236,
+      "avgTriangles": 432197,
+      "maxCalls": 266,
+      "maxTriangles": 595484,
+      "quality": "high"
+    },
+    "pools": [
+      "985/2400",
+      "113/192",
+      "45/96",
+      "19/48",
+      "27/64"
+    ]
+  }
+}

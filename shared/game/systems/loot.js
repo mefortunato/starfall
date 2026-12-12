@@ -159,7 +159,7 @@ export default function loot(match) {
       if (!inv() || !killer || killer === victim || killer.team === victim.team || !victim.pos) return;
       const k = band.kill;
       const bonus = itemEffects(inv().equipped?.(killer) || []).lootChance || 0;
-      const chance = Math.min(MAX_KILL_CHANCE, k.chance + bonus);
+      const chance = Math.min(MAX_KILL_CHANCE, match.reduce('lootChance', k.chance + bonus, killer, victim)); // P3.4: Salvage fields
       // One draw per enemy kill, whatever happens next, so the stream doesn't depend on caps.
       if (killRng() >= chance) return;
       prune();

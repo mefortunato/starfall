@@ -1,0 +1,85 @@
+{
+  "quality": "medium",
+  "report": [
+    {
+      "file": "beforem-mobile-soldier-third-person.png",
+      "note": "soldier, default third-person zoom, 90 s into the match",
+      "metrics": {
+        "colorBuckets": 342,
+        "colorEntropyBits": 5.13,
+        "edgeDensity": 0.33,
+        "lumMean": 109.7,
+        "lumP5": 21.8,
+        "lumP95": 203.4,
+        "contrast": 181.6,
+        "dominantColorShare": 0.188
+      },
+      "renderer": {
+        "calls": 183,
+        "triangles": 198154,
+        "geometries": 179,
+        "textures": 70
+      },
+      "presets": {
+        "low": {
+          "calls": 99,
+          "triangles": 65309,
+          "geometries": 173,
+          "textures": 55
+        },
+        "medium": {
+          "calls": 183,
+          "triangles": 198154,
+          "geometries": 179,
+          "textures": 70
+        },
+        "high": {
+          "calls": 207,
+          "triangles": 241573,
+          "geometries": 213,
+          "textures": 75
+        }
+      }
+    },
+    {
+      "file": "beforem-mobile-commander.png",
+      "note": "commander top-down view after building and 150 s of match",
+      "metrics": {
+        "colorBuckets": 304,
+        "colorEntropyBits": 5.05,
+        "edgeDensity": 0.245,
+        "lumMean": 95.4,
+        "lumP5": 37.2,
+        "lumP95": 219.6,
+        "contrast": 182.4,
+        "dominantColorShare": 0.204
+      },
+      "renderer": {
+        "calls": 239,
+        "triangles": 269303,
+        "geometries": 196,
+        "textures": 68
+      },
+      "presets": {
+        "low": {
+          "calls": 174,
+          "triangles": 104036,
+          "geometries": 214,
+          "textures": 54
+        },
+        "medium": {
+          "calls": 239,
+          "triangles": 269303,
+          "geometries": 196,
+          "textures": 68
+        },
+        "high": {
+          "calls": 312,
+          "triangles": 339528,
+          "geometries": 273,
+          "textures": 73
+        }
+      }
+    }
+  ]
+}

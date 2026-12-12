@@ -1,0 +1,64 @@
+// Lobby numbers and allowed values (P5.2, DESIGN §5 and §13): what a match's settings may be, their defaults, and the
+// caps on how many matches a server holds. Balance and ops numbers live here, not in lobby.js. Every cap can be
+// overridden by an environment variable (see config.js and docs/DEPLOY.md).
+
+/**
+ * Settings a match can be created with. Each key maps public ids (what travels in messages and listings) to the value
+ * the Match gets. `gearBudget` Infinity (Unlimited) cannot travel in JSON, so the public id is 'unlimited'.
+ */
+export const SETTING_OPTIONS = {
+  budget: { fresh: 0, skirmish: 8, veteran: 24, unlimited: Infinity },           // gear rating per player (DESIGN §5)
+  skill: { recruit: 0.25, veteran: 0.5, elite: 0.8 },                            // bot skill 0..1
+  fields: { 3: 3, 5: 5, auto: true },                                            // Control Fields; 'auto' = the seed picks (the default public match)
+  pressure: { low: 'low', normal: 'normal', high: 'high' },                      // alien escalation speed
+};
+// 'auto' fields is for the server's default match only; a creator picks 3 or 5.
+export const CREATOR_FIELDS = ['3', '5'];
+
+export const SIZE = { min: 2, max: 10 };   // soldiers per team (humans and bots)
+
+/** Defaults for a created match (DESIGN §5). */
+export const SETTING_DEFAULTS = {
+  budget: 'skirmish', size: 5, skill: 'veteran', fields: '5', pressure: 'normal',
+};
+
+/**
+ * Settings that older clients still send (C.1 removed the economy and construction options: there is one of each). They are
+ * accepted and ignored, so an old client's create message is not refused.
+ */
+export const RETIRED_SETTINGS = ['economy', 'construction'];
+
+/** Fields a create message may carry besides `settings`. Anything else is ignored. */
+export const NAME = { max: 24, fallback: 'Match' };
+
+/** Ops numbers. Overridable: MAX_MATCHES, LOBBY_GUEST_CREATE, MATCHES_PER_ADDRESS, EMPTY_CLOSE_SECONDS, ENDED_CLOSE_SECONDS. */
+export const LOBBY = {
+  maxMatches: 4,              // matches held at once, the default public match included
+  guestCreate: true,          // may a guest (no account) create a match
+  perAddressMatches: 1,       // live matches one address (or account) may have created at once
+  createBurst: 3,             // match creations one address may attempt at once...
+  createPerMin: 3,            // ...then this many per minute
+  emptyCloseSeconds: 60,      // a non-default match with nobody connected is closed after this long (also the rejoin grace)
+  endedCloseSeconds: 30,      // a non-default finished match is closed this long after it ended (the end screen)
+  messageBurst: 8,            // lobby messages per socket: a burst...
+  messagesPerSec: 2,          // ...then this many per second (a lobby screen polls about once every 3 s)
+  tickBudgetMs: 40,           // one scheduler pass runs matches until this much time has passed (a tick period is 50 ms)
+  maxOwedTicks: 3,            // ticks a starved match may owe; more are dropped (it runs slower than real time, never in a burst)
+  listMax: 50,                // rows in a listing
+  draftMaxSeconds: 400,       // a finished match whose draft is still running after this long is drafted out with automatic picks and saved
+};
+
+/** Texts the client shows for a lobby `err` (field `code`). */
+export const LOBBY_TEXT = {
+  busy: 'The server is hosting as many matches as it can. Join one from the list, or try again in a few minutes.',
+  limit: 'You already have a match running. Join it or wait for it to close.',
+  rate: 'Too many lobby requests. Slow down a little.',
+  guest: 'Sign in to create a match.',
+  invalid: 'Those match settings are not allowed.',
+  unknown: 'That match does not exist any more.',
+  full: 'That match is full.',
+  closed: 'That match has closed.',
+  busyself: 'Leave your current match first.',
+  bad: 'That request makes no sense.',
+  bring: 'Your gear could not be brought.',
+};

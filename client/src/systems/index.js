@@ -24,5 +24,27 @@ import aliens from './aliens.js';
 import escalation from './escalation.js';
 
 import perks from './perks.js';
+import outposts from './outposts-view.js';
+import chainCombat from './auto-attack.js';
+import services from './services.js';
+import locker from './locker.js';
+import vault from './vault.js';
+import professions from './professions.js';
+import pets from './pets.js';
+import melee from './melee.js';
+import camps from './camps.js';
+import stamina from './stamina.js';
+import recall from './recall.js';
+import audio from './audio.js';
+import comms from './comms.js';
+import focusMarks from './focus-marks.js';
+import vision from './vision.js';
+import redeploy from './redeploy.js';
+import gathering from './gathering.js';
+import fields from './fields.js';
+import workers from './workers.js';
+import construction from './construction.js';
+import teamWindow from './team-window.js';
+import draft from './draft.js';
 
-export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks];
+export const CLIENT_SYSTEMS = [stats, inventory, aliens, escalation, perks, outposts, chainCombat, services, locker, vault, professions, pets, melee, camps, stamina, recall, audio, comms, focusMarks, vision, redeploy, gathering, workers, construction, fields, teamWindow, draft];

@@ -26,7 +26,7 @@ const tick = (m, n = 1) => { for (let i = 0; i < n; i++) m.tick(0.05); };
 function scene({ gear = [], foes = 1, friends = 0, gap = 10, weapon = 'carbine' } = {}) {
   const attacks = [];
   const probe = () => ({ id: 'probe', onAttack: (a, id, result, info) => attacks.push({ id, ...result, w: info.weapon }) });
-  const m = new Match({ seed: 9, soldiers: 4, systems: [...SYSTEMS, sureHit, probe] });
+  const m = new Match({ seed: 9, soldiers: 4, systems: [...SYSTEMS, sureHit, probe], settings: { outposts: false } });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier' });

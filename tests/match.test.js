@@ -10,7 +10,7 @@ import { MATCH, STRUCTURES } from '../shared/game/data.js';
 import { COMBAT, WEAPON_COMBAT } from '../shared/game/combat-data.js';
 COMBAT.pvpDamage = 1; // these tests assert raw damage numbers
 import { SYSTEMS } from '../shared/game/systems/index.js';
-import { WALK_SPEED } from '../shared/constants.js';
+import { JOG_SPEED } from '../shared/constants.js';
 import { getRace } from '../shared/races.js';
 
 const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) m.tick(0.05); };
@@ -43,7 +43,7 @@ test('placement rules: territory and flux', () => {
 
 test('AI-only match runs, builds and fights without throwing', () => {
   const m = new Match({ seed: 11, soldiers: 3 });
-  run(m, 240);
+  run(m, 760); // (the AI commanders' workers (N.6b) shift the opening; U.4: the teams must find each other first: first blood on this seed came at 689 s, was 322 s with the map known)
   for (const t of m.teams) assert.ok(t.built > 0 || [...m.structures.values()].some((s) => s.team === t.id && s.type !== 'stronghold'), `team ${t.id} built something`);
   assert.ok([...m.players.values()].some((p) => p.kills > 0 || p.damage > 0), 'someone dealt damage');
 });
@@ -72,7 +72,7 @@ test('system hooks: tick, spawn, messages, data, damage, finish', () => {
     onFinish(over) { seen.finish = over.winner; },
   });
   let ended = null;
-  const m = new Match({ seed: 4, soldiers: 1, systems: [...SYSTEMS, probe], onEnd: (o) => { ended = o; } });
+  const m = new Match({ seed: 4, soldiers: 1, systems: [...SYSTEMS, probe], settings: { bulwark: false }, onEnd: (o) => { ended = o; } }); // no Bulwark: exact damage (P3.4)
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'P', team: 0, role: 'soldier' });
@@ -148,8 +148,8 @@ test('hooks structureCost, buildTime, structureMaxHp change building', () => {
   assert.equal(s.maxHp, 750);
   assert.equal(s.buildTime, 3);
   assert.deepEqual(calls.filter((c) => c[0] !== 'cost').map((c) => c.join()), ['hp,0,sentry', 'time,0,sentry']);
-  run(m, 3.2);
-  assert.equal(s.progress, 1, 'built in a quarter of the time');
+  m.completeStructure(s); // (sites advance only with builders: construction.test.js)
+  assert.equal(s.progress, 1);
   assert.ok(s.hp > 650, 'built up to the hooked max hp');
 });
 
@@ -443,8 +443,8 @@ test('hook canSprint stops bots from sprinting', () => {
     }
     return top;
   };
-  assert.ok(fastest(true) > WALK_SPEED * 1.2, 'bots sprint by default');
-  assert.ok(fastest(false) <= WALK_SPEED * 1.02, 'and walk when a system says no');
+  assert.ok(fastest(true) > JOG_SPEED * 1.2, 'bots sprint by default');
+  assert.ok(fastest(false) <= JOG_SPEED * 1.02, 'and walk when a system says no');
 });
 
 test('a structure placed on a soldier pushes their whole body out, and the client is corrected', () => {
@@ -514,4 +514,29 @@ test('people deploy when they choose (not before the respawn wait); bots deploy 
   m.message(c, { t: 'deploy', on: false });
   for (let i = 0; i < (MATCH.respawnTime + 1) * 20; i++) m.tick(0.05);
   assert.equal(p.alive, false);
+});
+
+test('hook filterMessage trims or drops broadcasts, welcomes and snapshots per receiver', () => {
+  const probe = () => ({
+    id: 'probe',
+    filterMessage(msg, p) {
+      if (msg.t === 'sys' && p.team === 1) return null;            // dropped for team 1
+      if (msg.t === 'snap') return { ...msg, ps: [] };              // trimmed copy
+      if (msg.t === 'welcome') return { ...msg, probed: p.id };
+      return msg;
+    },
+  });
+  const m = new Match({ seed: 4, soldiers: 1, systems: [...SYSTEMS, probe], settings: { vision: false } });
+  const got = [[], []];
+  const c0 = m.addClient((msg) => got[0].push(msg)), c1 = m.addClient((msg) => got[1].push(msg));
+  m.message(c0, { t: 'join', name: 'A', team: 0 });
+  m.message(c1, { t: 'join', name: 'B', team: 1 });
+  assert.equal(got[0].find((g) => g.t === 'welcome').probed, c0.player.id);
+  m.broadcast({ t: 'sys', m: 'hello' });
+  assert.ok(got[0].some((g) => g.t === 'sys' && g.m === 'hello'));
+  assert.ok(!got[1].some((g) => g.t === 'sys' && g.m === 'hello'));
+  run(m, MATCH.firstSpawnTime + 1);
+  const snap = got[0].filter((g) => g.t === 'snap').at(-1);
+  assert.deepEqual(snap.ps, []);
+  assert.equal(m.outgoing({ t: 'x' }, c0.player).t, 'x');
 });

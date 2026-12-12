@@ -1,0 +1,48 @@
+1. FRAME RATE (my own body, real positions; jog then sprint, Terran and Kestrel)
+race     gear    fps        cycle  liftPhase(+-sd) rhythm stepCV
+terran   jog     144        0.402  181 (+-0)       1   0.01
+terran   jog     60         0.403  180 (+-4)       1   0.02
+terran   jog     30         0.4  180 (+-0)       1   0
+terran   jog     20         0.4  180 (+-0)       1   0
+terran   jog     60-hitch   0.373  165 (+-50)       0.96   0.23
+terran   sprint  144        0.352  179 (+-3)       0.99   0.02
+terran   sprint  60         0.352  181 (+-8)       0.99   0.05
+terran   sprint  30         0.333  180 (+-0)       1   0
+terran   sprint  20         0.3  180 (+-0)       1   0
+terran   sprint  60-hitch   0.319  167 (+-51)       0.99   0.2
+kestrel  jog     144        0.402  180 (+-0)       1   0.01
+kestrel  jog     60         0.403  180 (+-4)       0.99   0.02
+kestrel  jog     30         0.403  181 (+-8)       1   0
+kestrel  jog     20         0.4  180 (+-0)       1   0
+kestrel  jog     60-hitch   0.373  161 (+-52)       0.94   0.23
+kestrel  sprint  144        0.369  180 (+-3)       1   0.02
+kestrel  sprint  60         0.369  180 (+-4)       1   0.02
+kestrel  sprint  30         0.367  196 (+-0)       0.83   0.09
+kestrel  sprint  20         0.3  180 (+-0)       1   0
+kestrel  sprint  60-hitch   0.33  187 (+-44)       1   0.24
+
+2. OTHERS' VIEW: a steady jog sent as 20 Hz snapshots, stamped with arrival time (game.js), played at 60 Hz
+race     model   arrival-gap sd/max(ms)  locoSpeed mean sd [min,max]   cycle  liftPhase(+-sd) rhythm stepCV  frames drawn standing still while running
+terran   ideal       0 / 50               8.5 0.06 [8.42, 8.58]   0.402  180 (+-3)     1   0.02   0
+terran   online   27.4 / 140              8.5 0.07 [8.06, 8.64]   0.402  180 (+-3)     1   0.02   0
+terran   solo     14.2 / 112              8.5 0.06 [8.4, 8.63]   0.402  180 (+-3)     0.99   0.02   0
+graven   ideal       0 / 50               7.82 0.05 [7.78, 7.98]   0.56  179 (+-5)     0.99   0.02   0
+graven   online   27.4 / 140              7.82 0.06 [7.42, 8.03]   0.56  179 (+-5)     1   0.02   0
+graven   solo     14.2 / 112              7.82 0.05 [7.77, 8.01]   0.559  180 (+-4)     0.99   0.02   0
+lumen    ideal       0 / 50               8.25 0.06 [8.18, 8.38]   0.45  181 (+-7)     0.98   0.04   0
+lumen    online   27.4 / 140              8.24 0.08 [7.8, 8.44]   0.45  180 (+-7)     0.99   0.04   0
+lumen    solo     14.2 / 112              8.25 0.07 [8.15, 8.43]   0.449  176 (+-5)     0.97   0.04   0
+kestrel  ideal       0 / 50               9.52 0.07 [9.42, 9.61]   0.402  179 (+-0)     1   0.02   0
+kestrel  online   27.4 / 140              9.52 0.08 [8.99, 9.69]   0.403  181 (+-5)     1   0.02   0
+kestrel  solo     14.2 / 112              9.52 0.07 [9.4, 9.68]   0.403  180 (+-3)     1   0.02   0
+
+3. BOTS (headless Match seed 7, 5v5, minutes 3-8; 20 Hz streams as a client sees them)
+bot-seconds alive 2955; moving >2 m/s 0.66 of the time: forward 0.79, sideways 0.11, backwards 0.1 (of moving time)
+per bot-minute: 1.1 jumps (airborne 0.01 of the time), 16.9 starts from standing, 9.8 direction reversals (>108 deg within 0.6 s of the last change), aim turns 1961 deg
+playback of the longest 3 bot streams (60 s each): loco speed noise and gait regularity while running
+  lumen    ideal  loco speed sd 4.08 max 16.32; cycle 0.499; liftPhase 154 +-30; stepCV 1.14
+  lumen    solo   loco speed sd 4.08 max 16.34; cycle 0.499; liftPhase 154 +-30; stepCV 1.14
+  lumen    ideal  loco speed sd 3.97 max 12; cycle 0.78; liftPhase 220 +-616; stepCV 2.53
+  lumen    solo   loco speed sd 3.97 max 11.94; cycle 0.803; liftPhase 183 +-464; stepCV 2.57
+  lumen    ideal  loco speed sd 3.73 max 12.75; cycle 1.944; liftPhase 54 +-72; stepCV 5.47
+  lumen    solo   loco speed sd 3.73 max 12.75; cycle 1.876; liftPhase 40 +-11; stepCV 5.55

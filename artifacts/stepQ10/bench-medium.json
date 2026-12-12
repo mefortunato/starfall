@@ -1,0 +1,179 @@
+{
+  "before": {
+    "errors": [
+      "[.WebGL-0x2d64003bdc00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+      "[.WebGL-0x2d64003ba000]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+      "[.WebGL-0x2d64003ba000]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+      "[.WebGL-0x2d64003ba000]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)"
+    ],
+    "kit": 0,
+    "outpostsStatic": {
+      "meshes": 6,
+      "kitMeshes": 0,
+      "triangles": 37456
+    },
+    "outpost": {
+      "id": "o0",
+      "crates": 4,
+      "extras": [
+        [
+          -117.74170300998665,
+          -112.49310194901334,
+          "Prop_Crate_Tarp"
+        ],
+        [
+          -121.42826631731215,
+          -106.82716272158498,
+          "Prop_Crate_Tarp"
+        ],
+        [
+          -106.51594472109707,
+          -125.43106590247447,
+          "Prop_Chest"
+        ],
+        [
+          -110.9099441826277,
+          -118.99843725066415,
+          "Prop_Crate_Tarp"
+        ]
+      ]
+    },
+    "camp": {
+      "calls": 262,
+      "triangles": 462943,
+      "medianMs": 323
+    },
+    "camp-dressing": {
+      "calls": 252,
+      "triangles": 533227,
+      "medianMs": 300
+    },
+    "outpost-2": {
+      "id": "o1",
+      "crates": 6,
+      "extras": [
+        [
+          -111.88608143693686,
+          -49.199125547860206,
+          "Prop_Chair"
+        ],
+        [
+          -110.10626727241751,
+          -42.136808438450316,
+          "Prop_Crate_Tarp"
+        ],
+        [
+          -97.16324090155467,
+          -41.84087256001785,
+          "Prop_Chest"
+        ],
+        [
+          -117.96149663449498,
+          -51.3621075143877,
+          "Prop_Locker"
+        ]
+      ]
+    },
+    "camp-2": {
+      "calls": 298,
+      "triangles": 459206,
+      "medianMs": 315
+    },
+    "camp-dressing-2": {
+      "calls": 303,
+      "triangles": 460434,
+      "medianMs": 306
+    },
+    "pickups": {
+      "calls": 281,
+      "triangles": 596981,
+      "medianMs": 362
+    }
+  },
+  "after": {
+    "errors": [],
+    "kit": 26,
+    "outpostsStatic": {
+      "meshes": 32,
+      "kitMeshes": 26,
+      "triangles": 110300
+    },
+    "outpost": {
+      "id": "o0",
+      "crates": 4,
+      "extras": [
+        [
+          -117.74170300998665,
+          -112.49310194901334,
+          "Prop_Crate_Tarp"
+        ],
+        [
+          -121.42826631731215,
+          -106.82716272158498,
+          "Prop_Crate_Tarp"
+        ],
+        [
+          -106.51594472109707,
+          -125.43106590247447,
+          "Prop_Chest"
+        ],
+        [
+          -110.9099441826277,
+          -118.99843725066415,
+          "Prop_Crate_Tarp"
+        ]
+      ]
+    },
+    "camp": {
+      "calls": 290,
+      "triangles": 529149,
+      "medianMs": 352
+    },
+    "camp-dressing": {
+      "calls": 267,
+      "triangles": 587158,
+      "medianMs": 350
+    },
+    "outpost-2": {
+      "id": "o1",
+      "crates": 6,
+      "extras": [
+        [
+          -111.88608143693686,
+          -49.199125547860206,
+          "Prop_Chair"
+        ],
+        [
+          -110.10626727241751,
+          -42.136808438450316,
+          "Prop_Crate_Tarp"
+        ],
+        [
+          -97.16324090155467,
+          -41.84087256001785,
+          "Prop_Chest"
+        ],
+        [
+          -117.96149663449498,
+          -51.3621075143877,
+          "Prop_Locker"
+        ]
+      ]
+    },
+    "camp-2": {
+      "calls": 316,
+      "triangles": 508854,
+      "medianMs": 324
+    },
+    "camp-dressing-2": {
+      "calls": 306,
+      "triangles": 530471,
+      "medianMs": 340
+    },
+    "pickups": {
+      "calls": 296,
+      "triangles": 664220,
+      "medianMs": 375
+    }
+  }
+}

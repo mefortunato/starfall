@@ -1,0 +1,374 @@
+[
+  {
+    "race": "terran",
+    "scenario": "melee",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "race": "terran",
+    "scenario": "heavy",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": null
+    }
+  },
+  {
+    "race": "terran",
+    "scenario": "lunge",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": null
+    }
+  },
+  {
+    "race": "terran",
+    "scenario": "stagger",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": null
+    }
+  },
+  {
+    "race": "terran",
+    "scenario": "ranged",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "race": "terran",
+    "scenario": "recoilheavy",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": null
+    }
+  },
+  {
+    "race": "terran",
+    "scenario": "hit"
+  },
+  {
+    "race": "terran",
+    "scenario": "death",
+    "death": {
+      "headEndY": 0.15,
+      "fallDirVsFacingDeg": -180,
+      "legsMovedAfterDeathM": 0.717
+    }
+  },
+  {
+    "race": "terran",
+    "scenario": "deathback"
+  },
+  {
+    "race": "terran",
+    "scenario": "deathside"
+  },
+  {
+    "race": "graven",
+    "scenario": "melee",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "race": "graven",
+    "scenario": "heavy",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": null
+    }
+  },
+  {
+    "race": "graven",
+    "scenario": "lunge",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": null
+    }
+  },
+  {
+    "race": "graven",
+    "scenario": "stagger",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": null
+    }
+  },
+  {
+    "race": "graven",
+    "scenario": "ranged",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "race": "graven",
+    "scenario": "recoilheavy",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": null
+    }
+  },
+  {
+    "race": "graven",
+    "scenario": "hit"
+  },
+  {
+    "race": "graven",
+    "scenario": "death",
+    "death": {
+      "headEndY": 0.13,
+      "fallDirVsFacingDeg": -180,
+      "legsMovedAfterDeathM": 1.071
+    }
+  },
+  {
+    "race": "graven",
+    "scenario": "deathback"
+  },
+  {
+    "race": "graven",
+    "scenario": "deathside"
+  },
+  {
+    "race": "lumen",
+    "scenario": "melee",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "race": "lumen",
+    "scenario": "heavy",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": null
+    }
+  },
+  {
+    "race": "lumen",
+    "scenario": "lunge",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": null
+    }
+  },
+  {
+    "race": "lumen",
+    "scenario": "stagger",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": null
+    }
+  },
+  {
+    "race": "lumen",
+    "scenario": "ranged",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "race": "lumen",
+    "scenario": "recoilheavy",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": null
+    }
+  },
+  {
+    "race": "lumen",
+    "scenario": "hit"
+  },
+  {
+    "race": "lumen",
+    "scenario": "death",
+    "death": {
+      "headEndY": 0.24,
+      "fallDirVsFacingDeg": 180,
+      "legsMovedAfterDeathM": 0.546
+    }
+  },
+  {
+    "race": "lumen",
+    "scenario": "deathback"
+  },
+  {
+    "race": "lumen",
+    "scenario": "deathside"
+  },
+  {
+    "race": "kestrel",
+    "scenario": "melee",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "race": "kestrel",
+    "scenario": "heavy",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": null
+    }
+  },
+  {
+    "race": "kestrel",
+    "scenario": "lunge",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": null
+    }
+  },
+  {
+    "race": "kestrel",
+    "scenario": "stagger",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": null
+    }
+  },
+  {
+    "race": "kestrel",
+    "scenario": "ranged",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "race": "kestrel",
+    "scenario": "recoilheavy",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": null
+    }
+  },
+  {
+    "race": "kestrel",
+    "scenario": "hit"
+  },
+  {
+    "race": "kestrel",
+    "scenario": "death",
+    "death": {
+      "headEndY": 0.18,
+      "fallDirVsFacingDeg": -180,
+      "legsMovedAfterDeathM": 0.756
+    }
+  },
+  {
+    "race": "kestrel",
+    "scenario": "deathback"
+  },
+  {
+    "race": "kestrel",
+    "scenario": "deathside"
+  }
+]

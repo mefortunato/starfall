@@ -5,6 +5,10 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../../shared/terrain.js';
 import { Builder, mat, glowMat, canvasTexture, catenary } from './kit.js';
+import { applyTrim } from '../structure-trim.js';
+import { PROPKIT } from '../propkit-data.js';
+import { pickName } from '../propkit-logic.js';
+import { hash2 } from '../../../shared/terrain.js';
 
 const DS = { side: THREE.DoubleSide };
 export const M = {
@@ -31,6 +35,10 @@ export const M = {
   paint: glowMat('#ff6a3d', 0.5),
   screen: glowMat('#7dff9a', 1.2),
 };
+// Procedural trim and wear (V.2e-a): patched panels, rust streaks, base dirt and worn edges on the hull materials.
+applyTrim([M.rust, M.rust2, M.scrap, M.hull, M.aurexWhite, ...M.boxes], 'unboundPlate');
+applyTrim([M.concrete, M.sand], 'unboundGround');
+applyTrim(M.wood, 'unboundWood');
 const WARM = '#ffb060', FIRE = '#ff7a2a', LIGHTS = ['#ffcf6a', '#ff7a3a', '#9ff0ff', '#ff9adf', '#b7ff7a'];
 
 /** Shared animation for fire materials (one per builder). */
@@ -127,14 +135,19 @@ export function mural(b, text, w = 8, color = '#ff6a3d') {
 
 // ------------------------------------------------------------------ small props
 
+// Q.10: the model of a repeated prop is a seeded pick from its position (same city, same props), and each keeps the
+// collision box the procedural one declared.
+const kitPick = (list, x, y, z, salt) => pickName(list, hash2(Math.round(x * 10) + Math.imul(Math.round(z * 10), 7919), Math.round(y * 10), salt));
 export function crate(b, s = 1, x = 0, y = 0, z = 0, ry = 0) {
-  b.box(M.wood, s, s, s, x, y + s / 2, z, ry);
   b.solid(s, s, s, x, y, z, ry);
+  if (b.kitProp(kitPick(PROPKIT.cityCrate, x, y, z, 0xc1), s, x, y, z, ry)) return;
+  b.box(M.wood, s, s, s, x, y + s / 2, z, ry);
   b.box(M.dark, s * 1.02, s * 0.12, s * 1.02, x, y + s * 0.8, z, ry);
 }
 export function barrel(b, x = 0, y = 0, z = 0, color = 0) {
-  b.cyl(M.boxes[color % M.boxes.length], 0.45, 0.45, 1.3, 8, x, y, z);
   b.solidCyl(0.47, 1.3, x, y, z);
+  if (b.kitProp(kitPick(PROPKIT.cityBarrel.list, x, y, z, 0xba), PROPKIT.cityBarrel.size, x, y, z, hash2(Math.round(x * 10), Math.round(z * 10), 0xbb) * 6.28)) return;
+  b.cyl(M.boxes[color % M.boxes.length], 0.45, 0.45, 1.3, 8, x, y, z);
   b.cyl(M.dark, 0.47, 0.47, 0.1, 8, x, y + 0.9, z);
 }
 export function tireStack(b, n = 3, x = 0, z = 0) {
@@ -214,6 +227,7 @@ function dishBowl(r, depth = 0.45) {
 }
 
 function miniDish(b) {
+  if (b.kitProp(PROPKIT.cityDish.model, PROPKIT.cityDish.size, 0, 0, 0, 0)) return;   // Q.10: the kit's dish on its own stand
   b.block(M.scrap, 0.15, 1.2, 0.15);
   b.at(0, 1.2, 0, 0, () => {
     b.geo(dishBowl(1.1), M.dish);
@@ -280,6 +294,7 @@ export function marketStall(b, rng = Math.random) {
   crate(b, 0.9, -1.4, 0, -0.8, rng());
   crate(b, 0.7, -1.4, 0.9, -0.8, rng());
   barrel(b, 1.4, 0, -0.9, Math.floor(rng() * 7));
+  b.kitCluster('cinderhold');
   b.block(M.dark, 0.05, 0.5, 0.05, 0, 2.4, 0);
   b.box(M.lamp, 0.3, 0.4, 0.3, 0, 2.25, 0);
   b.glow(WARM, 3.5, 0, 2.2, 0, true);

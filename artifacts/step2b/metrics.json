@@ -1,0 +1,105 @@
+{
+  "quality": "medium",
+  "report": [
+    {
+      "file": "mobile-soldier-third-person.png",
+      "note": "soldier, default third-person zoom, 90 s into the match",
+      "metrics": {
+        "colorBuckets": 385,
+        "colorEntropyBits": 5.25,
+        "edgeDensity": 0.276,
+        "lumMean": 94.5,
+        "lumP5": 21.4,
+        "lumP95": 152.4,
+        "contrast": 131,
+        "dominantColorShare": 0.255
+      },
+      "renderer": {
+        "calls": 772,
+        "triangles": 1427168,
+        "geometries": 230,
+        "textures": 94
+      }
+    },
+    {
+      "file": "mobile-soldier-combat.png",
+      "note": "soldier auto-attacking a targeted enemy soldier 7 m away",
+      "metrics": {
+        "colorBuckets": 433,
+        "colorEntropyBits": 5.39,
+        "edgeDensity": 0.285,
+        "lumMean": 95.9,
+        "lumP5": 16.1,
+        "lumP95": 152.4,
+        "contrast": 136.3,
+        "dominantColorShare": 0.25
+      },
+      "renderer": {
+        "calls": 806,
+        "triangles": 1428488,
+        "geometries": 241,
+        "textures": 94
+      }
+    },
+    {
+      "file": "mobile-base.png",
+      "note": "soldier beside own stronghold and structures, 2+ min into the match",
+      "metrics": {
+        "colorBuckets": 440,
+        "colorEntropyBits": 6.05,
+        "edgeDensity": 0.358,
+        "lumMean": 141.2,
+        "lumP5": 36.7,
+        "lumP95": 253.7,
+        "contrast": 217,
+        "dominantColorShare": 0.147
+      },
+      "renderer": {
+        "calls": 565,
+        "triangles": 1405040,
+        "geometries": 347,
+        "textures": 101
+      }
+    },
+    {
+      "file": "mobile-aliens-nest.png",
+      "note": "soldier 22 m from the flank nest",
+      "metrics": {
+        "colorBuckets": 457,
+        "colorEntropyBits": 6.55,
+        "edgeDensity": 0.318,
+        "lumMean": 53.5,
+        "lumP5": 11,
+        "lumP95": 113.4,
+        "contrast": 102.4,
+        "dominantColorShare": 0.064
+      },
+      "renderer": {
+        "calls": 888,
+        "triangles": 1417436,
+        "geometries": 348,
+        "textures": 101
+      }
+    },
+    {
+      "file": "mobile-commander.png",
+      "note": "commander top-down view after building and 150 s of match",
+      "metrics": {
+        "colorBuckets": 388,
+        "colorEntropyBits": 4.89,
+        "edgeDensity": 0.248,
+        "lumMean": 61.1,
+        "lumP5": 15.9,
+        "lumP95": 156.8,
+        "contrast": 140.9,
+        "dominantColorShare": 0.225
+      },
+      "renderer": {
+        "calls": 1813,
+        "triangles": 1550854,
+        "geometries": 278,
+        "textures": 98
+      }
+    }
+  ]
+}

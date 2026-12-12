@@ -28,7 +28,7 @@ One string id for anything that can be targeted:
 | hit | a (attacker id), v (victim id), r (0 miss, 1 hit, 2 crit), n (amount, rounded), w (weapon or action id) | Sent to the attacker and to the victim if it's a player: floating combat text and the combat log. |
 | shot | a, v, w, r | Broadcast to everyone within `COMBAT.visualRange` of the attacker (not the attacker, who has `hit`): draw the tracer/muzzle/impact. Replaces the old `shot` (o/e coordinates). Turrets send it too (a = `s<id>`). |
 
-Snapshot: `me` gains two fields: `me[4]` = your target id or null, `me[5]` = auto-attack on (1/0). Other players'
+Snapshot: `me` gains two fields: `me[4]` = your target id or null, `me[5]` = auto-attack on (1/0). (Superseded by C.2, DESIGN 16.8: `me[4]` is now the fighting target, `me[6]` the in-combat flag; see the ARCHITECTURE protocol table.) Other players'
 targets are not sent.
 
 ## Rules (C.1)

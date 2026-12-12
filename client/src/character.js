@@ -12,7 +12,7 @@
 // Legs and arms are joint chains (hip > knee > ankle, shoulder > elbow > wrist). Each race
 // supplies rest angles and a gait profile, so one animate() drives four very different walks:
 // the Terran's even stride, the Graven's heavy rolling lope, the Lumen's measured walk and
-// the Kestrel's springy digitigrade sprint.
+// the Kestrel's springy bounding sprint.
 //
 // The model faces +Z; group.rotation.y is the facing angle. A joint rotation.x > 0 swings a
 // limb backwards, < 0 forwards. Units are metres.
@@ -22,6 +22,12 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { getRace } from '../../shared/races.js';
 import { HumanModel, loadRaceModel } from './humanmodel.js';
+import { getQuality } from './quality.js';
+import { Locomotion } from './locomotion.js';
+import { loadGait } from './gait-look.js';
+import { ActionLayer, clonePose, copyPose, fallDirection, toLocal } from './action-anim.js';
+import { SWING } from './action-anim-data.js';
+import { actorLooks, factionOf } from './actor-look.js';
 
 // ------------------------------------------------------------------ Materials
 
@@ -324,7 +330,9 @@ function hairCap(parent, y, head, m, { line = 0.62, thick = 0.004 } = {}) {
 // ------------------------------------------------------------------ Race builders
 // Each builder receives { body, accent, glow } and returns
 // { hips, upper, legs:[L,R], arms:[L,R], gait, scale, update?(state) }.
-// Side convention: side = -1 builds the left limb, +1 the right.
+// Limb order: index 0 is the character's left limb at +x (the model faces +z), index 1 the right at -x, as in the glTF
+// models and as locomotion.js expects (leg 0 = left); SIDES gives the x sign of each index.
+const SIDES = [1, -1];
 
 /** A small status LED in the player's colour. */
 const led = (parent, glow, x, y, z, s = 0.008) => add(parent, ellipsoid(s, s, s * 0.6, 8, 6), glow, x, y, z);
@@ -359,7 +367,7 @@ function buildTerran({ body, accent, glow }) {
   add(hips, cyl(0.163, 0.165, 0.045).scale(1, 1, 0.72), leather, 0, 0.06, 0);      // belt
   add(hips, rbox(0.04, 0.03, 0.015, 0.005), suitDark, 0, 0.06, 0.12);
   for (const side of [-1, 1]) add(hips, rbox(0.06, 0.07, 0.05, 0.012), suitDark, side * 0.13, 0.04, 0.06, 0, side * 0.6, 0);
-  const legs = [-1, 1].map((side) => chain(hips, side * 0.095, 0, 0, legSegs));
+  const legs = SIDES.map((side) => chain(hips, side * 0.095, 0, 0, legSegs));
 
   const upper = group(body, 0, hipY + 0.05, 0);
   add(upper, lathe([[0.15, 0], [0.138, 0.1], [0.148, 0.2], [0.172, 0.3], [0.186, 0.38], [0.18, 0.44], [0.155, 0.49], [0.1, 0.525], [0.06, 0.545], [0, 0.55]], 0.62), suit);
@@ -398,7 +406,7 @@ function buildTerran({ body, accent, glow }) {
     } },
     { len: 0, rest: 0, build: (j) => hand(j, side, leather) },
   ];
-  const arms = [-1, 1].map((side) => arm(upper, side, 0.195, 0.43, 0, 0.09, armSegs(side)));
+  const arms = SIDES.map((side) => arm(upper, side, 0.195, 0.43, 0, 0.09, armSegs(side)));
 
   return { hips, upper, legs, arms, scale: 1.05, gait: { ...DEFAULT_GAIT } };
 }
@@ -433,7 +441,7 @@ function buildGraven({ body, accent, glow }) {
   add(hips, cyl(0.27, 0.28, 0.08).scale(1, 1, 0.74), leather, 0, 0.08, 0);          // heavy belt
   add(hips, rbox(0.1, 0.07, 0.02, 0.008), steel, 0, 0.08, 0.205);
   for (const side of [-1, 1]) add(hips, rbox(0.16, 0.2, 0.025, 0.01), steel, side * 0.24, -0.04, 0.05, 0, side * 1.2, side * 0.2);
-  const legs = [-1, 1].map((side) => chain(hips, side * 0.17, -0.03, 0, legSegs));
+  const legs = SIDES.map((side) => chain(hips, side * 0.17, -0.03, 0, legSegs));
 
   // Hunched, massive upper body: a canvas vest under an exo-frame, bare muscled arms.
   const upper = group(body, 0, hipY + 0.08, 0);
@@ -471,7 +479,7 @@ function buildGraven({ body, accent, glow }) {
     } },
     { len: 0, rest: 0.1, build: (j) => hand(j, side, skin, { size: 1.6, thick: 0.013, len: 0.07, curl: 0.6 }) },
   ];
-  const arms = [-1, 1].map((side) => arm(upper, side, 0.42, 0.52, 0, 0.22, armSegs(side)));
+  const arms = SIDES.map((side) => arm(upper, side, 0.42, 0.52, 0, 0.22, armSegs(side)));
   upper.rotation.x = 0.3;
 
   return {
@@ -507,7 +515,7 @@ function buildLumen({ body, accent, glow }) {
   add(hips, lathe([[0.3, -0.64], [0.26, -0.42], [0.2, -0.16], [0.16, 0.03], [0.15, 0.08]], 0.82, 32,
     { start: Math.PI * 1.04, length: Math.PI * 1.92 }), coat);
   add(hips, cyl(0.155, 0.16, 0.04).scale(1, 1, 0.82), trim, 0, 0.06, 0);           // belt
-  const legs = [-1, 1].map((side) => chain(hips, side * 0.08, 0, 0, legSegs));
+  const legs = SIDES.map((side) => chain(hips, side * 0.08, 0, 0, legSegs));
 
   const upper = group(body, 0, hipY + 0.05, 0);
   add(upper, lathe([[0.135, 0], [0.122, 0.1], [0.13, 0.24], [0.148, 0.36], [0.148, 0.42], [0.128, 0.47], [0.085, 0.51], [0.05, 0.53], [0, 0.535]], 0.62), coat);
@@ -537,7 +545,7 @@ function buildLumen({ body, accent, glow }) {
     } },
     { len: 0, rest: 0.1, build: (j) => hand(j, side, skin, { size: 1.05, len: 0.095, thick: 0.008, curl: 0.25 }) },
   ];
-  const arms = [-1, 1].map((side) => arm(upper, side, 0.16, 0.45, 0, 0.08, armSegs(side)));
+  const arms = SIDES.map((side) => arm(upper, side, 0.16, 0.45, 0, 0.08, armSegs(side)));
 
   return {
     hips, upper, legs, arms, scale: 1,
@@ -548,7 +556,7 @@ function buildLumen({ body, accent, glow }) {
   };
 }
 
-// ---- Kestrel: wiry scouts with gene-modded reverse-jointed legs, in light field gear.
+// ---- Kestrel: wiry scouts with gene-modded long springy legs, in light field gear.
 function buildKestrel({ body, accent, glow }) {
   const skin = skinMat('#9a755b');
   const hair = clothMat('#1f1a17', { roughness: 0.85 });
@@ -575,7 +583,7 @@ function buildKestrel({ body, accent, glow }) {
   add(hips, ellipsoid(0.13, 0.085, 0.1), suit, 0, 0.02, 0);
   add(hips, cyl(0.13, 0.133, 0.035).scale(1, 1, 0.78), dark, 0, 0.06, 0);           // belt
   add(hips, rbox(0.07, 0.06, 0.04, 0.012), dark, 0.1, 0.02, -0.06, 0, -0.6, 0);     // hip pouch
-  const legs = [-1, 1].map((side) => chain(hips, side * 0.095, 0, 0, legSegs));
+  const legs = SIDES.map((side) => chain(hips, side * 0.095, 0, 0, legSegs));
 
   const upper = group(body, 0, hipY + 0.05, 0);
   add(upper, lathe([[0.12, 0], [0.108, 0.12], [0.125, 0.25], [0.145, 0.35], [0.142, 0.41], [0.12, 0.45], [0.08, 0.48], [0.05, 0.5], [0, 0.505]], 0.62), suit);
@@ -609,7 +617,7 @@ function buildKestrel({ body, accent, glow }) {
     } },
     { len: 0, rest: 0.1, build: (j) => hand(j, side, dark, { len: 0.07, thick: 0.009, curl: 0.4 }) },
   ];
-  const arms = [-1, 1].map((side) => arm(upper, side, 0.15, 0.41, 0, 0.08, armSegs(side)));
+  const arms = SIDES.map((side) => arm(upper, side, 0.15, 0.41, 0, 0.08, armSegs(side)));
   upper.rotation.x = 0.12;
 
   return {
@@ -645,26 +653,21 @@ function makeLabel(text, color) {
   return sprite;
 }
 
-// ------------------------------------------------------------------ Skeleton gaits
-// Gait profiles for the realistic GLB models (see humanmodel.js). Angles in radians; all joint
-// rest angles on the real skeleton are zero, so these are offsets from a neutral stance.
-const HUMAN_GAITS = {
-  terran: { stride: 0.55, cadence: 3, cadenceScale: 0.75, knee: 1.0, armSwing: 0.8, elbowRest: 0.1, elbowRun: 0.9, bob: 0.05, sway: 0, leanRest: 0, runLean: 0.2 },
-  graven: { stride: 0.42, cadence: 2.4, cadenceScale: 0.6, knee: 0.75, armSwing: 0.9, elbowRest: 0.3, elbowRun: 0.5, bob: 0.07, sway: 0.05, leanRest: 0.12, runLean: 0.2 },
-  lumen: { stride: 0.38, cadence: 2.6, cadenceScale: 0.55, knee: 0.7, armSwing: 0.35, elbowRest: 0.2, elbowRun: 0.4, bob: 0.03, sway: 0, leanRest: -0.02, runLean: 0.15 },
-  kestrel: { stride: 0.7, cadence: 3.5, cadenceScale: 0.85, knee: 1.15, armSwing: 1.0, elbowRest: 0.2, elbowRun: 1.2, bob: 0.06, sway: 0, leanRest: 0.04, runLean: 0.35 },
-};
-const AIR = { hip: [-0.6, 0.3], knee: [0.9, 0.5], shoulder: -0.5, elbow: 0.6 };
-
 // ------------------------------------------------------------------ Character
+
+const _hand = new THREE.Vector3();
+const _axis = new THREE.Vector3();
 
 export class Character {
   /**
    * race: a race id from shared/races.js. color: the player's accent colour (lights, eyes,
-   * gear trim). name: optional floating name tag.
+   * gear trim). name: optional floating name tag. opts.faction: 'aurex' | 'unbound' | null; by default it is read from the
+   * player colour (shared TEAM_SHADES are gold-ish for Aurex, ember-ish for the Unbound), see actor-look.js.
    */
-  constructor(race, color, name) {
+  constructor(race, color, name, opts = {}) {
     this.race = getRace(race);
+    this.faction = opts.faction !== undefined ? opts.faction : factionOf(color);
+    this.look = null;
     this.accent = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.6, roughness: 0.35 });
     this.glow = new THREE.MeshBasicMaterial({ color });
 
@@ -687,12 +690,21 @@ export class Character {
       this.label.position.y = this.height + 0.4;
       this.group.add(this.label);
     }
+    actorLooks.trackBlob(this.group, this.race.radius ?? 0.5, this);
     this.phase = 0;
     this.time = 0;
+    this.gaitLook = opts.gait || loadGait();   // 'sprinter' | 'runner' (M.3e; the `starfall.gait` setting unless given)
+    this.loco = new Locomotion(this.rigDims(), this.race.id, this.gaitLook);
+    this.act = new ActionLayer(this.race.id);   // melee swing, recoil, flinch and death (action-anim.js)
+    this._actPose = clonePose(this.loco.pose);
+    this._tilt = new THREE.Quaternion();
+    this.treadX = 0; this.treadZ = 0;
 
     // Swap in the realistic model as soon as it has loaded; the built-in one is the placeholder
     // (and the fallback if the file is missing).
     this.model = null;
+    this.weapon = null;       // the weapon model carried in the right hand (setWeapon)
+    this.weaponRig = null;
     this.disposed = false;
     loadRaceModel(this.race.id).then((gltf) => {
       if (gltf && !this.disposed) this.useModel(gltf);
@@ -700,13 +712,11 @@ export class Character {
   }
 
   useModel(gltf) {
-    this.model = new HumanModel(gltf);
-    this.hgait = HUMAN_GAITS[this.race.id];
-    this.pose = {
-      legs: [{ hip: 0, knee: 0, ankle: 0 }, { hip: 0, knee: 0, ankle: 0 }],
-      arms: [{ shoulder: 0, elbow: 0 }, { shoulder: 0, elbow: 0 }],
-      lean: this.hgait.leanRest, sway: 0, headPitch: 0,
-    };
+    this.model = new HumanModel(gltf, this.faction);
+    this.look = this.model.look;
+    actorLooks.registerLook(this);
+    if (this.lodTier) this.model.setLod(this.lodTier, getQuality().charLodRes);
+    if (this.model.dims) this.loco = new Locomotion(this.model.dims, this.race.id, this.gaitLook);
     this.group.remove(this.root);
     this.disposeProcedural();
     this.hbody = group(this.group);
@@ -715,113 +725,172 @@ export class Character {
     if (this.label) this.label.position.y = this.height + 0.35;
   }
 
-  /** Drive the realistic model's skeleton. Same gait logic as the built-in rig. */
-  animateModel(dt, speed, airborne) {
-    const g = this.hgait, p = this.pose;
-    const k = 1 - Math.exp(-dt * 12);
-    const ease = (o, key, v) => { o[key] += (v - o[key]) * k; };
-    const moving = !airborne && speed > 0.5;
-    const moveF = moving ? Math.min(speed / 8, 1.6) : 0;
-    let s = 0, c = 0, amp = 0;
-    if (moving) {
-      this.phase += dt * (g.cadence + speed * g.cadenceScale);
-      s = Math.sin(this.phase);
-      c = Math.cos(this.phase);
-      amp = Math.min(moveF, 1.3) * g.stride;
+  /** Level of detail 0 (full) .. 2 (far), chosen each frame by RenderBudget. */
+  setLod(tier) {
+    this.lodTier = tier;
+    this.model?.setLod(tier, getQuality().charLodRes);
+  }
+
+  /** Leg measurements of the built-in rig, in metres (the joints sit in root space, which is scaled). */
+  rigDims() {
+    const rig = this.rig, k = rig.scale, leg = rig.legs[0];
+    const thigh = -leg[1].position.y, shin = -(leg[2]?.position.y ?? 0.4);
+    const a1 = leg[0].userData.rest, a2 = a1 + leg[1].userData.rest;
+    const hipH = rig.hips.position.y + this.gait.hover;
+    const ankle = Math.max(0.03, rig.hips.position.y - thigh * Math.cos(a1) - shin * Math.cos(a2));
+    return {
+      thigh: thigh * k, shin: shin * k, hipH: hipH * k, ankleH: ankle * k + this.gait.hover * k,
+      hipHalf: Math.abs(rig.legs[0][0].position.x) * k, thighRest: a1, kneeRest: leg[1].userData.rest,
+    };
+  }
+
+  /**
+   * One frame of locomotion (locomotion.js): the legs reach for pinned feet, so they follow the ground, and the pose is
+   * applied to whichever skeleton is in use. motion: { real: true, vy?, groundAt? } when group.position / rotation.y
+   * are the real world position and aim (the game); without it the character walks on the spot at `speed`.
+   */
+  locomote(dt, speed, airborne, motion) {
+    const g = this.group;
+    let x = g.position.x, y = g.position.y, z = g.position.z;
+    if (!motion?.real) {
+      this.treadX += Math.sin(g.rotation.y) * speed * dt; this.treadZ += Math.cos(g.rotation.y) * speed * dt;
+      x = this.treadX; z = this.treadZ; y = 0;
     }
-    for (let side = 0; side < 2; side++) {
-      const sign = side === 0 ? 1 : -1;
-      let hip = 0, knee = 0.04, shoulder = Math.sin(this.time * 1.3 + side) * 0.025, elbow = -g.elbowRest;
-      if (airborne) {
-        hip = AIR.hip[side]; knee = AIR.knee[side];
-        shoulder = AIR.shoulder; elbow = -AIR.elbow;
-      } else if (moving) {
-        hip = sign * s * amp;
-        knee = 0.08 + g.knee * Math.min(moveF, 1.2) * Math.max(0, -sign * c);
-        shoulder = -sign * s * amp * g.armSwing;
-        elbow = -(g.elbowRest + g.elbowRun * Math.min(moveF, 1) * (0.7 + 0.3 * Math.max(0, sign * s)));
-      }
-      const L = p.legs[side], A = p.arms[side];
-      ease(L, 'hip', hip);
-      ease(L, 'knee', knee);
-      ease(L, 'ankle', -(hip + knee) * (airborne ? 0.3 : 0.85));
-      ease(A, 'shoulder', shoulder);
-      ease(A, 'elbow', elbow);
+    this.loco.carry = !!this.weapon;
+    return this.loco.update(dt, { x, y, z, aim: g.rotation.y, airborne, vy: motion?.vy, groundAt: motion?.groundAt, pitch: motion?.pitch });
+  }
+
+  /**
+   * Put a weapon (a gunModel group, barrel along -Z) in the right hand, or take it away (null). Each frame the weapon
+   * is placed at the hand and points where the soldier aims (yaw and pitch), and the right arm holds the carry pose
+   * (locomotion.js), so the grip stays in the hand whatever the arm does.
+   */
+  setWeapon(obj, scale = 1.5) {
+    if (this.weaponRig) {
+      this.group.remove(this.weaponRig);
+      this.weaponRig.traverse((o) => { if (o.geometry && !o.userData.shared) o.geometry.dispose(); });   // the gun kit's geometry is shared
+      this.weaponRig = null;
     }
-    ease(p, 'lean', g.leanRest + g.runLean * Math.min(speed / 16, 1) * (airborne ? 0.5 : 1));
-    ease(p, 'sway', moving ? s * g.sway : 0);
-    p.headPitch = 0;
-    let y = moving ? Math.abs(c) * g.bob * Math.min(moveF, 1.5) - g.bob * 0.5 * Math.min(moveF, 1) : Math.sin(this.time * 2) * 0.006;
-    this.hbody.position.y += (y - this.hbody.position.y) * k;
-    this.model.apply(p);
+    this.weapon = obj;
+    if (!obj) return;
+    obj.scale.setScalar(scale);
+    obj.position.set(0, 0, 0);
+    this.weaponRig = new THREE.Group();
+    this.weaponRig.rotation.order = 'YXZ';
+    this.weaponRig.rotation.y = Math.PI;               // gun models point -Z; characters face +Z
+    this.weaponRig.add(obj);
+    this.group.add(this.weaponRig);
+  }
+
+  /** Move the weapon to the hand (after the pose is applied). */
+  placeWeapon() {
+    const rig = this.weaponRig;
+    if (!rig) return;
+    if (this.model && this.model.hands[1]) {
+      const g = this.group;
+      g.updateMatrixWorld(true);
+      this.model.handWorld(1, _hand);
+      g.worldToLocal(_hand);
+      rig.position.copy(_hand);
+    } else {
+      rig.position.set(-0.28, this.height * 0.58, 0.35);   // the built-in rig has no hand to follow
+    }
+    rig.rotation.set(this.loco.aimPitch + (this.act.dead ? 0 : this.act.weaponPitch()), Math.PI, 0);
+    if (this.act.dead) rig.quaternion.premultiply(this._tilt);   // the weapon lies where the body fell
+  }
+
+  /** Forget where the feet were planted (after being hidden or warped): they plant afresh under the body. */
+  relocate() { this.loco.inited = false; }
+
+  // ---------------------------------------------------------------- actions (action-anim.js)
+
+  /** A melee swing of weapon `w`; `special` is the action id of a Lunge or Stagger ('melee.dash' / 'melee.stagger') or null. */
+  swing(w, special = null) {
+    this.act.swing(w, SWING.specials[special] || null);
+  }
+
+  /** A ranged shot of weapon `w`: a small kick that settles back. */
+  recoil(w) { this.act.recoil(w); }
+
+  /** Took damage worth `frac` of the maximum health from world position `from` ([x, z] or null): a brief flinch. */
+  flinch(frac, from = null) {
+    const g = this.group.position;
+    const a = from ? toLocal(this.group.rotation.y, from[0] - g.x, from[1] - g.z) : [null, null];
+    this.act.flinch(frac, a[0], a[1]);
+  }
+
+  /** Die, falling away from the attacker at world position `from` ([x, z] or null: onto the back). */
+  die(from = null) {
+    if (this.act.dead) return;
+    const g = this.group.position;
+    const dir = from ? fallDirection(this.group.rotation.y, from[0] - g.x, from[1] - g.z) : null;
+    this.act.die(dir, this.loco.pose);
+    this._deadPose = clonePose(this.loco.pose);
+  }
+
+  /** Back in the game: stand up, forget the fall and where the feet were. */
+  revive() {
+    this.act.reset();
+    this._tilt.identity();
+    const n = this.hbody || this.root;
+    n.quaternion.identity();
+    this.root.position.y = 0;
+    this.relocate();
+  }
+
+  /** The dead body folds down and topples away from where it was hit, then holds (dt from game.updateBodies). */
+  animateDead(dt) {
+    const a = this.act;
+    a.update(dt);
+    const p = a.applyDeath(this._deadPose);
+    this.poseBody(p, 0, false);
+    const n = this.hbody || this.root, d = a.fallDir;
+    this._tilt.setFromAxisAngle(_axis.set(d[1], 0, -d[0]), a.view.tilt);
+    n.quaternion.copy(this._tilt);
+    n.position.y = (n === this.hbody ? p.pelvisY : 0) + a.P.lift * a.view.fall;
+    this.placeWeapon();
   }
 
   /** speed: horizontal speed in units/s; airborne: true while jumping/falling. */
-  animate(dt, speed, airborne) {
+  animate(dt, speed, airborne, motion = null) {
+    this.time += dt;
+    if (this.act.dead) { this.animateDead(dt); return; }
+    let p = this.locomote(dt, speed, airborne, motion);
+    this.act.update(dt);
+    if (this.act.active) { p = this.act.apply(copyPose(this._actPose, p)); }
+    this.poseBody(p, speed, airborne);
+    this.placeWeapon();
+  }
+
+  /** Put the skeleton in the pose `p` (locomotion.js pose + actions). */
+  poseBody(p, speed, airborne) {
     if (this.model) {
-      this.time += dt;
-      this.animateModel(dt, speed, airborne);
+      this.hbody.position.y = p.pelvisY;
+      const dt = Math.min(0.1, Math.max(0, this.time - (this._coatT ?? this.time)));
+      this._coatT = this.time;
+      const a = this.group.rotation.y, l = this.loco;                  // the visual velocity, into the model's own axes
+      this.model.apply(p, { dt, vx: l.vx * Math.cos(a) - l.vz * Math.sin(a), vz: l.vx * Math.sin(a) + l.vz * Math.cos(a) });
       return;
     }
-    const g = this.gait, rig = this.rig;
-    this.time += dt;
-    const k = 1 - Math.exp(-dt * 12);
-    const ease = (o, v) => { o.rotation.x += (v - o.rotation.x) * k; };
-
-    const moving = !airborne && speed > 0.5;
-    const moveF = moving ? Math.min(speed / 8, 1.6) : 0;
-    let s = 0, c = 0, amp = 0;
-    if (moving) {
-      this.phase += dt * (g.cadence + speed * g.cadenceScale);
-      s = Math.sin(this.phase);
-      c = Math.cos(this.phase);
-      amp = Math.min(moveF, 1.3) * g.stride;
-    }
-
+    const g = this.gait, rig = this.rig, k = 1 / rig.scale;
+    const set = (j, v) => { j.rotation.x = j.userData.rest + v; };
+    rig.hips.rotation.y = p.legYaw;
+    rig.hips.rotation.z = p.pelvisRoll;
+    rig.upper.rotation.y = p.chestYaw;
     for (let side = 0; side < 2; side++) {
-      const sign = side === 0 ? 1 : -1;
-      const leg = rig.legs[side];
-      let hip = 0, knee = 0;
-      if (airborne) {
-        hip = g.airHip[side];
-        knee = g.airKnee[side];
-      } else if (moving) {
-        hip = sign * s * amp + g.runHipBias * Math.min(moveF, 1);
-        knee = g.knee * Math.min(moveF, 1.2) * Math.max(0, -sign * c);
-      }
-      ease(leg[0], leg[0].userData.rest + hip);
-      ease(leg[1], leg[1].userData.rest + knee);
-      for (let i = 2; i < leg.length - 1; i++) ease(leg[i], leg[i].userData.rest);
-      // The last joint (ankle/toes) counter-rotates so feet stay roughly level.
-      const foot = leg[leg.length - 1];
-      ease(foot, foot.userData.rest - (hip + knee) * (airborne ? 0.3 : 0.8));
-
-      const armJ = rig.arms[side];
-      let shoulder = 0, elbow = 0;
-      if (airborne) {
-        shoulder = g.airArm;
-        elbow = -0.3;
-      } else if (moving) {
-        shoulder = -sign * s * amp * g.armSwing;
-        elbow = -g.elbowRun * Math.min(moveF, 1);
-      } else {
-        shoulder = Math.sin(this.time * 1.4 + side) * 0.03;
-      }
-      ease(armJ[0], armJ[0].userData.rest + shoulder);
-      ease(armJ[1], armJ[1].userData.rest + elbow);
+      const leg = rig.legs[side], L = p.legs[side], A = p.arms[side], armJ = rig.arms[side];
+      set(leg[0], L.hip);
+      set(leg[1], L.knee);
+      for (let i = 2; i < leg.length - 1; i++) set(leg[i], 0);
+      set(leg[leg.length - 1], L.ankle);
+      leg[leg.length - 1].rotation.y = L.yaw || 0;
+      set(armJ[0], A.shoulder);
+      set(armJ[1], -A.elbow);
     }
-
-    let y = g.hover;
-    if (g.hoverBob) y += Math.sin(this.time * 1.7) * g.hoverBob;
-    if (moving) y += Math.abs(c) * g.bob * Math.min(moveF, 1.5);
-    else if (!g.hover) y += Math.sin(this.time * 2) * 0.01;
-    this.body.position.y += (y - this.body.position.y) * k;
-
-    const lean = g.runLean * Math.min(speed / 16, 1) * (airborne ? 0.5 : 1);
-    ease(rig.upper, rig.upper.userData.rest + lean);
-    rig.upper.rotation.z += ((moving ? s * g.sway : 0) - rig.upper.rotation.z) * k;
-
-    rig.update?.({ time: this.time, phase: this.phase, moveF, airborne, speed });
+    this.body.position.y = g.hover + p.pelvisY * k + (g.hoverBob ? Math.sin(this.time * 1.7) * g.hoverBob : 0);
+    set(rig.upper, p.lean);
+    rig.upper.rotation.z = p.sway;
+    rig.update?.({ time: this.time, phase: this.time * 3, moveF: Math.min(speed / 8, 1.6), airborne, speed });
   }
 
   disposeProcedural() {
@@ -832,6 +901,9 @@ export class Character {
 
   dispose() {
     this.disposed = true;
+    this.setWeapon(null);
+    actorLooks.untrackBlob(this.group);
+    actorLooks.unregisterLook(this);
     if (this.model) this.model.dispose();
     else this.disposeProcedural();
     if (this.label) { this.label.material.map.dispose(); this.label.material.dispose(); }

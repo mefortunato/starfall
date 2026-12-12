@@ -1,14 +1,15 @@
+@import './hpbars.css';
 /* The soldier's combat UI: target frame, name plates, action bar, action book, combat text and log, perks panel,
    key-binding screen (client/src/targeting.js, actionbar.js, combat-text.js, pperks-panel.js, keybinds.js). */
 
 /* ---- target frame and name plates */
 .tg-root { position: absolute; inset: 0; pointer-events: none; }
-.tg-frame { position: absolute; left: 16px; top: 56px; width: 250px; padding: 7px 10px 8px; background: #0d0820dd; border: 1px solid #ff5a4a88; border-left-width: 3px; }
+.tg-frame { width: 250px; padding: 7px 10px 8px; background: #0d0820dd; border: 1px solid #ff5a4a88; border-left-width: 3px; }
 .tg-frame.friend { border-color: #5bc8ff88; }
 .tg-frame.me { border-color: #6dff9a88; }
 .tg-head { display: flex; align-items: baseline; gap: 8px; }
-.tg-name { font-size: 14px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tg-sub { font-size: 10px; opacity: 0.65; white-space: nowrap; }
+.tg-name { font-size: 14px; flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-sub { flex: 1 1 0; min-width: 0; font-size: 10px; opacity: 0.65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tg-atk { font-size: 14px; opacity: 0.15; }
 .tg-atk.on { opacity: 1; color: #ff8a6a; animation: tg-pulse 0.7s infinite alternate; }
 @keyframes tg-pulse { to { opacity: 0.35; } }
@@ -23,19 +24,26 @@
 .tg-cast i { position: absolute; left: 0; top: 0; bottom: 0; background: #ffd24a; }
 .tg-cast span { position: absolute; inset: 0; text-align: center; font-size: 10px; line-height: 11px; text-shadow: 0 1px 2px #000; }
 
-.tg-plate { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; white-space: nowrap; text-shadow: 0 1px 2px #000, 0 0 3px #000; opacity: 0.8; will-change: transform; }
-.tg-plate.hostile b { color: #ffb0a8; }
-.tg-plate.sel { opacity: 1; }
-.tg-plate.sel b { font-size: 12px; color: #fff; }
-.tg-pbar { width: 54px; height: 5px; background: #00000099; border: 1px solid #000; }
-.tg-plate.sel .tg-pbar { width: 70px; height: 6px; border-color: #fff; }
-.tg-pbar i { display: block; height: 100%; }
-.tg-plate[hidden] { display: none; }
+/* ---- target marks (DESIGN §16.8): the aim's white corner brackets, the fighting target's "Engaged" chip (its ring is 3D) */
+.tg-brackets { position: absolute; left: 0; top: 0; will-change: transform; --c: #fff; }
+.tg-brackets[hidden], .tg-chip[hidden], .tg-fight[hidden] { display: none; }
+.tg-brackets i { position: absolute; width: 9px; height: 9px; border: 0 solid var(--c); filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 2px #000); }
+.tg-brackets i.tl { left: 0; top: 0; border-left-width: 2px; border-top-width: 2px; }
+.tg-brackets i.tr { right: 0; top: 0; border-right-width: 2px; border-top-width: 2px; }
+.tg-brackets i.bl { left: 0; bottom: 0; border-left-width: 2px; border-bottom-width: 2px; }
+.tg-brackets i.br { right: 0; bottom: 0; border-right-width: 2px; border-bottom-width: 2px; }
+.tg-chip { position: absolute; left: 0; top: 0; padding: 0 5px; font-size: 9px; font-weight: bold; line-height: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: #fff; background: #c8231bd9; border: 1px solid #ff8a80; border-radius: 3px; white-space: nowrap; will-change: transform; }
+.tg-fight { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding: 2px 6px; font-size: 11px; background: #c8231b33; border: 1px solid #ff5a4a99; border-radius: 3px; }
+.tg-fight em { font-style: normal; font-size: 9px; font-weight: bold; letter-spacing: 0.06em; text-transform: uppercase; color: #ff8a80; }
+.tg-fight b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: normal; }
+.tg-fight-bar { width: 50px; height: 5px; background: #00000099; border: 1px solid #000; }
+.tg-fight-bar i { display: block; height: 100%; background: #ff5a4a; }
+.tg-fight.far { opacity: 0.6; }
 
 /* ---- action bar */
-.ab-root { position: absolute; left: 50%; bottom: 58px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
+.ab-root { display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
 .ab-root[hidden] { display: none; }
-.ab-row { display: flex; align-items: flex-end; gap: 3px; pointer-events: auto; }
+.ab-row { display: flex; flex-wrap: wrap; justify-content: center; max-width: 100%; align-items: flex-end; gap: 3px; pointer-events: auto; }
 .ab-gap { width: 10px; }
 .ab-tools { display: flex; gap: 4px; pointer-events: auto; }
 .ab-tools button { opacity: 0.8; }
@@ -71,6 +79,19 @@
 .ab-atk.attacking em { color: #ff8a6a; opacity: 1; animation: tg-pulse 0.7s infinite alternate; }
 .ab-atk.paused { border-color: #ffb04a; }
 .ab-atk.paused em { color: #ffb04a; opacity: 1; }
+/* The permanent combat toggles (H.1): three buttons beside the bar, never slots. */
+.ab-toggles { display: flex; gap: 2px; align-self: flex-end; }
+#hud .ab-toggles .ab-toggle { position: relative; width: 46px; height: 46px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font: inherit; color: #c8d0d8; background: #0d0820dd; border: 1px solid #ffffff33; cursor: pointer; user-select: none; touch-action: manipulation; }
+#hud .ab-toggles .ab-toggle:hover { border-color: #fff; }
+#hud .ab-toggles .ab-toggle b { font-size: 11px; }
+#hud .ab-toggles .ab-toggle em { font-style: normal; font-size: 10px; font-weight: bold; letter-spacing: 0.04em; opacity: 0.55; }
+#hud .ab-toggles .ab-toggle kbd { position: absolute; left: 3px; top: 1px; font: inherit; font-size: 9px; font-weight: bold; color: #38f2ff; text-shadow: 0 1px 2px #000; pointer-events: none; }
+#hud .ab-toggles .ab-toggle.on { color: #fff; border-color: #ffd24a; background: #3a2e0ee6; box-shadow: 0 0 8px #ffd24a88, inset 0 0 8px #ffd24a33; }
+#hud .ab-toggles .ab-toggle.on em { color: #ffd24a; opacity: 1; }
+#hud .ab-toggles .ab-toggle[data-toggle="combat"] { width: 78px; }
+#hud .ab-toggles .ab-toggle[data-toggle="combat"] em { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; letter-spacing: 0; }
+#hud .ab-toggles .ab-toggle[data-toggle="combat"].on { border-color: #ff5a4a; background: #3a0e0ee6; box-shadow: 0 0 8px #ff5a4a88, inset 0 0 8px #ff5a4a33; }
+#hud .ab-toggles .ab-toggle[data-toggle="combat"].on em { color: #ffb0a8; }
 
 .ab-tip { position: fixed; z-index: 40; pointer-events: none; max-width: 240px; padding: 7px 10px; background: #0d0820f2; border: 1px solid #38f2ff66; font-size: 12px; line-height: 1.35; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 4px 18px #000a; }
 .ab-tip[hidden] { display: none; }
@@ -104,7 +125,7 @@
 .ct-float.taken { color: #ff5a4a; }
 .ct-float.taken.crit { font-size: 30px; color: #ff2a1a; }
 .ct-float.small { font-size: 13px; opacity: 0.8; font-weight: normal; }
-#hud .ct-log { right: 16px; top: 150px; width: 320px; height: 180px; padding: 6px 8px; display: flex; flex-direction: column; pointer-events: auto; z-index: 15; }
+#hud .ct-log { width: 100%; height: 118px; padding: 6px 8px; display: flex; flex-direction: column; pointer-events: auto; z-index: 15; }
 .ct-log[hidden] { display: none; }
 .ct-log header { display: flex; justify-content: space-between; align-items: center; font-size: 11px; letter-spacing: 0.15em; color: #38f2ff; margin-bottom: 4px; }
 .ct-log header button { padding: 0 6px !important; }
@@ -142,6 +163,9 @@
 /* ---- key-binding screen */
 #hud .cb-panel { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(1040px, 96vw); max-height: 92vh; overflow-y: auto; }
 .cb-help { margin: 6px 0 4px; font-size: 11px; opacity: 0.7; }
+.cb-options { margin-top: 10px; }
+.cb-opt { display: block; font-size: 12px; margin-top: 4px; cursor: pointer; }
+.cb-opt small { opacity: 0.7; }
 .cb-note { margin: 4px 0; padding: 4px 8px; font-size: 12px; color: #ffe08a; background: #ffe08a14; }
 .cb-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 8px 22px; }
 .cb-cols h3 { margin: 10px 0 4px; font-size: 11px; letter-spacing: 0.2em; color: #ffb9e9; font-weight: normal; text-transform: uppercase; }
@@ -153,3 +177,12 @@
 
 /* ---- crosshair: only a dot now */
 #crosshair i::before, #crosshair i::after { display: none; }
+.ab-slot .ab-badge { position: absolute; left: 2px; top: 2px; padding: 0 4px; font: 700 9px/14px system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.04em; color: #14081c; background: #d69aff; border-radius: 6px; cursor: pointer; z-index: 5; pointer-events: auto; }
+.ab-slot .ab-badge:hover { background: #fff; }
+.ab-slot .ab-badge[hidden] { display: none; }
+
+/* The log stands in the left column (hud-layout.js), above the chat; it folds to its title bar when the column is short. */
+#hud .ct-log { height: 80px; }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  #hud .ct-log { height: 90px; font-size: 10px; }
+}

@@ -2,30 +2,48 @@
 // loop and the hit/crit rolls. Everything that hurts a soldier, structure or entity with a weapon goes through
 // resolveAttack, so people, bots, turrets and (in C.2) action specials roll the same way. Numbers: combat-data.js.
 //
+// Two target slots per soldier (DESIGN §16.8): the AIM (what Tab, clicks and the target frame select; actions use it,
+// never attacked automatically) and the ENGAGED or fighting target (the only thing the auto-attack hits; "in combat").
+//
 // match.combat = createCombat(match):
 //   idOf(obj), resolve(id)                   target ids ('p12', 's34', or an entity's own id)
-//   setTarget(p, id), targetOf(p)            validated; sends `target` to p's client
-//   setAttack(p, on), attacking(p)           auto-attack
+//   setTarget(p, id), targetOf(p)            the aim: validated; sends `target` to p's client
+//   engage(p, id) → null | reason            the fighting target: alive, not you, hostile (or a friend while the Mender is
+//   disengage(p, reason?), engagedOf(p)      in hand), in select range, not cloaked; p.engaged mirrors it (read-only)
+//   intent(p, msg)                           the `combat` message { on?, id?, chain? } (people; bots call engage directly)
+//   inCombat(p)                              engaged, or hurt within ENGAGE.hurtWindow s (N.9 Recall Beacon, the face assist)
+//   setOptions(p, { chain? }), optionsOf(p)  chain combat: a lost fighting target is replaced by the nearest hostile
+//   setAttack(p, on), attacking(p)           compatibility: on = engage the aim, off = disengage; attacking = engaged
+//   closestHostile(p, skip?)                 the nearest hostile in weapon range and sight (AUTO_ATTACK.priority) or null
 //   canAttack(p, id, range)                  null | 'range' | 'los' | 'invalid'
 //   hitChance(attacker, id, opts)            0..1
 //   resolveAttack(attacker, id, opts)        { r, n }: damage, hit/shot events, onAttack hook
 //   turretFire(s, id)                        a turret's attack (resolveAttack with the turret's numbers)
-//   tick(dt)                                 target upkeep and auto-attacks (called by the match each tick)
-// attacker is a soldier or a turret (structure); a player's target and auto-attack state live here, not on p.
+//   settleLeft(p, weapon?)                   seconds until p's ranged weapon may attack (0: may; ranged settle, DESIGN §17.2)
+//   settling(p)                              the settle wait if p's auto-attack was held back by moving this tick, else 0 (snap.me[5] = 2: engaged but waiting)
+//   stunned(p)                               is p (a soldier or entity) stunned (p.stunUntil, set by systems/melee.js)?
+//   attackersOf(p)                           enemy soldiers engaged with soldier p (outnumbered DEF, B.3)
+//   stats                                    counters for tools/sim.mjs: { settleBlocks, meleeHits, meleeSwings, engages, switches, chains, blind } (blind: aims and engages refused on an enemy the team does not see, B.3)
+//   tick(dt)                                 aim and fighting-target upkeep, chain, auto-attacks (called by the match each tick)
+// attacker is a soldier or a turret (structure); a player's aim and fighting target live here (p.engaged is only a mirror).
 
 import { getRace } from '../races.js';
 import { mulberry32 } from '../terrain.js';
 import { STRUCTURES, WEAPONS, PROJECTILES, MATCH } from './data.js';
 import { COMBAT, WEAPON_COMBAT } from './combat-data.js';
+import { AUTO_ATTACK, AUTO_DEFAULTS, ENGAGE } from './auto-attack-data.js';
+import { hostileCandidates, pickClosest } from './auto-attack.js';
 import { canFire, consume, startReload, update as updateArsenal } from './arsenal.js';
+import { isMelee, settleOf } from './melee-data.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const r2 = (v) => Math.round(v * 100) / 100;
 
 export function createCombat(match) {
   const rnd = mulberry32((match.seed ^ 0xc0b47) >>> 0);
-  const states = new WeakMap(); // player → { target, attack }
-  const stateOf = (p) => { let s = states.get(p); if (!s) { s = { target: null, attack: false }; states.set(p, s); } return s; };
+  const states = new WeakMap(); // player → { target (aim), engaged, chain, movedAt, settleLeft, blockedAt }
+  const stateOf = (p) => { let s = states.get(p); if (!s) { s = { target: null, engaged: null, ...AUTO_DEFAULTS, movedAt: -1e9, settleLeft: 0, blockedAt: -1 }; states.set(p, s); } return s; };
+  const stats = { settleBlocks: 0, meleeHits: 0, meleeSwings: 0, engages: 0, switches: 0, chains: 0, blind: 0 };
   const roll = ([lo, hi]) => lo + (hi - lo) * rnd();
 
   const isStructure = (o) => typeof o.type === 'string' && match.structures.get(o.id) === o;
@@ -84,23 +102,30 @@ export function createCombat(match) {
     return null;
   }
 
-  // ---------------------------------------------------------------- targets
+  // ---------------------------------------------------------------- the aim
 
   function notify(p, id, ok, reason) {
     p.client?.send(reason ? { t: 'target', id, ok, reason } : { t: 'target', id, ok });
   }
 
-  function clear(p, tell, reason) {
+  /** Clear the aim (the fighting target stays). */
+  function clear(p, tellIt, reason) {
     const s = stateOf(p);
     const had = s.target !== null;
     s.target = null;
-    s.attack = false;
-    if (tell && had) notify(p, null, true, reason);
+    if (tellIt && had) notify(p, null, true, reason);
+  }
+
+  /** An enemy p's team does not see (B.3): aiming at or engaging it by id (in select range) is refused like a missing target. */
+  function blind(p, t) {
+    if (!t || !match.vision || t.team === p.team || match.vision.canSee(p.team, t.obj)) return false;
+    stats.blind++;
+    return true;
   }
 
   function setTarget(p, id) {
     const s = stateOf(p);
-    if (id === null || id === undefined) { clear(p, true); if (!p.alive) return null; return null; }
+    if (id === null || id === undefined) { clear(p, true); return null; }
     const fail = (reason) => { notify(p, s.target, false, reason); return reason; };
     if (!p.alive) return fail('dead');
     const t = resolve(id);
@@ -110,17 +135,112 @@ export function createCombat(match) {
     const d = flat(p, t);
     if (d > COMBAT.selectRange) return fail('range');
     if (cloaked(t) && d > COMBAT.cloakReveal) return fail('cloaked');
+    if (blind(p, t)) return fail('invalid');
     s.target = id;
     notify(p, id, true);
     return null;
   }
 
   const targetOf = (p) => states.get(p)?.target ?? null;
-  const attacking = (p) => !!states.get(p)?.attack;
-  function setAttack(p, on) {
-    const s = stateOf(p);
-    s.attack = !!on && s.target !== null && !!p.alive;
+
+  // ---------------------------------------------------------------- the fighting target (DESIGN §16.8)
+
+  const tell = (p, msg) => p.client?.send({ t: 'combat', ...msg });
+
+  /** Why p cannot fight id (null: it can). Hostile, or a friendly soldier or structure while the Mender is in hand. */
+  function engageError(p, id, maxD = COMBAT.selectRange) {
+    if (!p.alive || p.role !== 'soldier') return 'dead';
+    const t = resolve(id);
+    if (!t) return 'invalid';
+    if (!t.alive) return 'dead';
+    if (t.obj === p) return 'self';
+    if (t.kind === 'player' && t.obj.role !== 'soldier') return 'invalid';
+    if (t.team === p.team && !(p.arsenal?.cur === 'mender' && t.kind !== 'entity')) return 'team';
+    const d = flat(p, t);
+    if (d > maxD) return 'range';
+    if (cloaked(t) && d > COMBAT.cloakReveal) return 'cloaked';
+    return null;
   }
+
+  function setEngaged(p, s, id) { s.engaged = id; p.engaged = id; }
+
+  /** Engage id (switching from the current fighting target, if any). Out of weapon range is fine: attacks wait for it. */
+  function engage(p, id) {
+    if (id === null || id === undefined) { disengage(p); return null; }
+    const s = stateOf(p);
+    const err = typeof id === 'string' ? engageError(p, id) || (blind(p, resolve(id)) ? 'invalid' : null) : 'invalid';
+    if (err) { tell(p, { id: s.engaged, ok: false, reason: err }); return err; }
+    if (s.engaged === id) return null;
+    if (s.engaged !== null) stats.switches++; else stats.engages++;
+    setEngaged(p, s, id);
+    return null;
+  }
+
+  /** Leave combat. A reason (the match ended it: dead, range, cloaked, team, invalid) is told to the client. */
+  function disengage(p, reason) {
+    const s = states.get(p);
+    if (!s || s.engaged === null) return;
+    setEngaged(p, s, null);
+    if (reason) tell(p, { id: null, reason });
+  }
+
+  const engagedOf = (p) => states.get(p)?.engaged ?? null;
+  const inCombat = (p) => !!p?.alive && (engagedOf(p) !== null || match.time - (p.lastHurt ?? -1e9) <= ENGAGE.hurtWindow);
+
+  /** The `combat` message: on 1 engages id (or the aim), on 0 leaves combat; chain sets the option. */
+  function intent(p, msg) {
+    if ('chain' in msg) setOptions(p, { chain: msg.chain });
+    else if ('persist' in msg || 'auto' in msg) setOptions(p, { chain: !!(msg.persist || msg.auto) }); // an old client's options
+    if (!('on' in msg)) return;
+    if (!(msg.on === true || msg.on === 1)) { disengage(p); return; }
+    const id = typeof msg.id === 'string' ? msg.id : targetOf(p);
+    if (id) engage(p, id); else tell(p, { id: engagedOf(p), ok: false, reason: 'no_target' });
+  }
+
+  // The single-target API, kept for tests and tools: on engages the aim, off leaves combat.
+  const attacking = (p) => engagedOf(p) !== null;
+  function setAttack(p, on) {
+    if (!on) { disengage(p); return; }
+    const aim = targetOf(p);
+    if (aim) engage(p, aim);
+  }
+
+  const optionsOf = (p) => ({ chain: stateOf(p).chain });
+  function setOptions(p, o = {}) {
+    const s = stateOf(p);
+    if (o.chain !== undefined) s.chain = o.chain === true || o.chain === 1;
+  }
+
+  /** The nearest hostile in weapon range and line of sight (kinds by AUTO_ATTACK.priority); skip: an id to pass over. */
+  function closestHostile(p, skip = null) {
+    const range = weaponRange(p);
+    if (!p.alive || !range || p.arsenal.cur === 'mender') return null;
+    const cands = hostileCandidates(match, p, range + AUTO_ATTACK.prefilterSlack);
+    const ok = (c) => { const t = resolve(c.id); return !!t && !(cloaked(t) && c.d > COMBAT.cloakReveal) && canAttack(p, c.id, range) === null; };
+    return pickClosest(cands, ok, { skip });
+  }
+
+  // ---------------------------------------------------------------- ranged settle and stun
+
+  const stunned = (o) => (o?.stunUntil ?? 0) > match.time;
+
+  /** Remember when each soldier last moved; a ranged attack waits until it has stood still for its settle time. */
+  function trackMoves() {
+    for (const p of match.players.values()) {
+      if (!p.alive || !p.arsenal) continue;
+      if (speedOf({ kind: 'player', obj: p }) > COMBAT.movingSpeed) stateOf(p).movedAt = match.time;
+    }
+  }
+
+  function settleLeft(p, weapon = p.arsenal?.cur) {
+    const base = settleOf(weapon);
+    if (!base) return 0;
+    const need = match.reduce('rangedSettle', base, p, weapon);
+    return Math.max(0, need - (match.time - stateOf(p).movedAt));
+  }
+  /** Seconds p has stood still (above COMBAT.movingSpeed counts as moving); used by race x profession synergies. */
+  const stillFor = (p) => Math.max(0, match.time - stateOf(p).movedAt);
+  const settling = (p) => { const s = states.get(p); return s && s.blockedAt === match.time ? s.settleLeft : 0; };
 
   // ---------------------------------------------------------------- rolls
 
@@ -147,7 +267,23 @@ export function createCombat(match) {
     if (t.kind === 'entity') return (t.obj.defense ?? t.obj.def?.defense ?? 0) + coverOf(t, from);
     const p = t.obj;
     const move = clamp((speedOf(t) - COMBAT.moveDefFrom) * COMBAT.moveDefPer, 0, COMBAT.moveDefMax);
-    return match.statsOf(p).def + (COMBAT.raceDef[p.race] ?? 0) + move + coverOf(t, from);
+    return match.statsOf(p).def + (COMBAT.raceDef[p.race] ?? 0) + move + coverOf(t, from) + outnumbered(p);
+  }
+
+  /** Enemy soldiers engaged with soldier p right now (B.3: being focused by several makes each less accurate). */
+  function attackersOf(p) {
+    const id = idOf(p);
+    let n = 0;
+    for (const q of match.players.values()) {
+      if (q.alive && q.team !== p.team && q.role === 'soldier' && states.get(q)?.engaged === id) n++;
+    }
+    return n;
+  }
+  /** DEF a soldier gets for being outnumbered: COMBAT.outnumbered.def per attacking enemy soldier beyond the first. */
+  function outnumbered(p) {
+    const O = COMBAT.outnumbered;
+    if (!O?.def) return 0;
+    return Math.min(O.max, Math.max(0, attackersOf(p) - 1)) * O.def;
   }
 
   function arOf(a, weapon) {
@@ -202,6 +338,7 @@ export function createCombat(match) {
       else n = match.damageEntity(t.obj, t.obj.structure ? dmg * (WEAPONS[weapon]?.structMul ?? 1) : dmg, player, turret ? a : weapon) ?? 0;
     }
     n = Math.round(n);
+    if (!turret && isMelee(weapon)) { stats.meleeSwings++; if (r > 0) stats.meleeHits++; }
     announce(a, targetId, t, { r, n, w: weapon });
     const result = { r, n };
     match.hook('onAttack', a, targetId, result, info);
@@ -272,7 +409,9 @@ export function createCombat(match) {
     } else {
       const s = t.obj;
       amount = roll(w.repair) * boost;
-      if (s.progress < 1) {
+      if (s.progress < 1 && match.construction?.assist?.(s, p)) {
+        // N6d: on a construction site the mender's beam makes its holder a builder for a moment (builder rules, diminishing returns).
+      } else if (s.progress < 1) {
         // Speeds construction: the mender's repair rate counts as building work.
         const add = amount / s.maxHp;
         s.progress = Math.min(1, s.progress + add);
@@ -293,7 +432,7 @@ export function createCombat(match) {
 
   function autoAttack(p, s, t, dt) {
     const a = p.arsenal, id = a.cur, wc = WEAPON_COMBAT[id];
-    if (!wc) return;
+    if (!wc || stunned(p) || match.actions?.casting(p)) return; // no auto-attack shots while a cast runs
     const healing = id === 'mender', friendly = t.team === p.team;
     if (healing ? !friendly || t.kind === 'entity' : friendly) return;
     // A burst of attacks per tick when the interval is shorter than a tick.
@@ -304,27 +443,56 @@ export function createCombat(match) {
       if (Number.isFinite(a.ammo[id]) && a.ammo[id] <= 0) { startReload(a, now); return; }
       if (!canFire(a, now)) return;
       if (healing && !needsMending(t)) return;
-      if (canAttack(p, s.target, wc.range)) return;
+      if (canAttack(p, s.engaged, wc.range)) return;
+      const wait = settleLeft(p, id); // ranged weapons wait until the shooter has stood still (a clear state, no ammo spent)
+      if (wait > 0) {
+        if (s.blockedAt < match.time - dt * 1.5) stats.settleBlocks++; // count each stretch of waiting once
+        s.blockedAt = match.time; s.settleLeft = wait;
+        return;
+      }
       match.hook('beforeAttack', p, id);
       consume(a, clamp(a.nextFire, now - dt, now));
-      if (healing) mend(p, s.target, t); else resolveAttack(p, s.target, { weapon: id, source: 'auto' });
-      if (!p.alive || !resolve(s.target)?.alive) return;
+      if (healing) mend(p, s.engaged, t); else resolveAttack(p, s.engaged, { weapon: id, source: 'auto' });
+      if (!p.alive || !resolve(s.engaged)?.alive) return;
     }
+  }
+
+  /** Upkeep of the fighting target: drop it when invalid; with chain on, engage the nearest hostile instead. */
+  function keepEngaged(p, s) {
+    const err = engageError(p, s.engaged, COMBAT.selectRange * COMBAT.selectSlack);
+    if (!err) return;
+    setEngaged(p, s, null);
+    const next = s.chain ? closestHostile(p) : null;
+    if (next && !engageError(p, next)) {
+      setEngaged(p, s, next);
+      stats.chains++;
+      tell(p, { id: next, chain: 1 });
+    } else tell(p, { id: null, reason: err });
   }
 
   function tick(dt) {
+    trackMoves();
     for (const p of match.players.values()) {
       const s = states.get(p);
-      if (!s || (!s.target && !s.attack)) continue;
-      if (!p.alive) { clear(p, true); continue; }
-      const t = resolve(s.target);
-      if (!t || !t.alive) { clear(p, true, 'dead'); continue; }
-      const d = flat(p, t);
-      if (d > COMBAT.selectRange * COMBAT.selectSlack) { clear(p, true, 'range'); continue; }
-      if (cloaked(t) && d > COMBAT.cloakReveal) { clear(p, true, 'cloaked'); continue; }
-      if (s.attack) autoAttack(p, s, t, dt);
+      if (!s || (s.target === null && s.engaged === null)) continue;
+      if (!p.alive) { clear(p, true); disengage(p); continue; }
+      if (s.target !== null) {
+        const t = resolve(s.target);
+        if (!t || !t.alive) clear(p, true, 'dead');
+        else {
+          const d = flat(p, t);
+          if (d > COMBAT.selectRange * COMBAT.selectSlack) clear(p, true, 'range');
+          else if (cloaked(t) && d > COMBAT.cloakReveal) clear(p, true, 'cloaked');
+        }
+      }
+      if (s.engaged === null) continue;
+      keepEngaged(p, s);
+      if (s.engaged !== null) autoAttack(p, s, resolve(s.engaged), dt);
     }
   }
 
-  return { idOf, resolve, setTarget, targetOf, setAttack, attacking, canAttack, hitChance, resolveAttack, turretFire, tick, clear };
+  return {
+    idOf, resolve, attackersOf, setTarget, targetOf, engage, disengage, engagedOf, intent, inCombat, setAttack, attacking,
+    setOptions, optionsOf, closestHostile, canAttack, hitChance, resolveAttack, turretFire, tick, clear, settleLeft, stillFor, settling, stunned, stats,
+  };
 }

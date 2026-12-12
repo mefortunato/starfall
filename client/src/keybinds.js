@@ -1,5 +1,5 @@
 // Key bindings of the soldier (DESIGN §16.1): the command list, defaults, saving per player, and the
-// action-bar slot layout (saved per player and soldier style). The first half is plain data and functions
+// action-bar slot layout (saved per player and profession, H.1). The first half is plain data and functions
 // (importable in node for tests); the key-binding screen at the bottom builds DOM only when opened.
 //
 // A binding is a "combo" string: a KeyboardEvent.code, optionally prefixed with Ctrl+, Shift+ and/or Alt+
@@ -7,6 +7,16 @@
 // read as "is this key down"; the others fire once when their combo is pressed.
 
 import { SLOT_NAMES } from './controls-data.js';
+import { CHAIN_OPTION } from './systems/auto-attack.js';
+import { MENU_KEY } from './command-ui-data.js';
+import { FOCUS_UI } from './focus-ui-data.js';
+import { HPBARS } from './hpbars-data.js';
+import { PRIMARIES } from '../../shared/game/data.js';
+import { sfx, getMix, setMix } from './sfx.js';
+import { GAIT_LOOKS, GAIT_LABELS } from './anim-data.js';
+import { loadGait, saveGait } from './gait-look.js';
+import { hudWindows } from './hud-windows.js';
+import { TEXT as HUDW_TEXT } from './hud-windows-data.js';
 
 const pair = (a, b = null) => [a, b];
 
@@ -19,13 +29,14 @@ export const COMMANDS = [
   { id: 'strafeLeft', label: 'Strafe left', group: 'Movement', held: true, def: pair('KeyZ') },
   { id: 'strafeRight', label: 'Strafe right', group: 'Movement', held: true, def: pair('KeyC') },
   { id: 'jump', label: 'Jump', group: 'Movement', held: true, def: pair('Space') },
-  { id: 'walk', label: 'Walk / run toggle', group: 'Movement', def: pair('ShiftLeft', 'ShiftRight'), modifierOk: true },
-  { id: 'autorun', label: 'Autorun', group: 'Movement', def: pair('NumLock') },
-  { id: 'resetCamera', label: 'Reset camera', group: 'Movement', def: pair('Home') },
+  { id: 'sprint', label: 'Sprint (hold, or toggle: see options)', group: 'Movement', def: pair('ShiftLeft', 'ShiftRight'), modifierOk: true },
+  { id: 'autorun', label: 'Autorun', group: 'Movement', def: pair('KeyY') },
+  { id: 'resetCamera', label: 'Reset camera', group: 'Movement', def: pair('KeyH') },
   { id: 'targetNext', label: 'Next enemy', group: 'Targeting', def: pair('Tab') },
   { id: 'targetPrev', label: 'Previous enemy', group: 'Targeting', def: pair('Shift+Tab') },
   { id: 'friendNext', label: 'Next friendly', group: 'Targeting', def: pair('Ctrl+Tab', 'BracketRight') },
   { id: 'friendPrev', label: 'Previous friendly', group: 'Targeting', def: pair('Ctrl+Shift+Tab', 'BracketLeft') },
+  { id: 'healNext', label: 'Target the next teammate by lowest hp (healers)', group: 'Targeting', def: pair('Alt+KeyH') },
   { id: 'targetSelf', label: 'Target yourself', group: 'Targeting', def: pair('F1') },
   { id: 'squad1', label: 'Target teammate 1', group: 'Targeting', def: pair('F2') },
   { id: 'squad2', label: 'Target teammate 2', group: 'Targeting', def: pair('F3') },
@@ -33,14 +44,30 @@ export const COMMANDS = [
   { id: 'squad4', label: 'Target teammate 4', group: 'Targeting', def: pair('F5') },
   { id: 'squad5', label: 'Target teammate 5', group: 'Targeting', def: pair('F6') },
   { id: 'clearTarget', label: 'Clear target', group: 'Targeting', def: pair('Escape', 'Backspace') },
-  { id: 'attack', label: 'Auto-attack on / off', group: 'Combat', def: pair('KeyQ') },
+  // DESIGN §16.8: Q is the only combat key; Combat and Chain are permanent HUD buttons. Defaults are free letter keys (never
+  // numpad, Home/End/Page keys or function keys; T, P, Backquote and the slot keys are taken elsewhere).
+  { id: 'attack', label: 'Combat: engage the aim (or the closest enemy), switch to the aim, or leave', group: 'Combat', def: pair('KeyQ') },
+  { id: 'chain', label: 'Chain combat on / off', group: 'Combat', def: pair('KeyU') },
   { id: 'interact', label: 'Interact (pick up, open, use)', group: 'Combat', def: pair('KeyE') },
+  // R.1: redeploy to another spawn point from next to the stronghold or a Field Relay (plain E also does it at a relay).
+  // P4.2: the Vault sheet within reach of the own Vault. Plain interact (E) also opens it, unless a crate, the services screen or a seam owns E there.
+  { id: 'vault', label: 'Use the Vault (when near it; also E where nothing else uses E)', group: 'Combat', def: pair('Alt+KeyV') },
+  { id: 'redeploy', label: 'Redeploy to another spawn point (at the stronghold or a Field Relay)', group: 'Combat', def: pair('Alt+KeyE') },
   { id: 'cycleLoot', label: 'Next item in a crate', group: 'Combat', def: pair('KeyX') },
   { id: 'gear', label: 'Gear window', group: 'Windows', def: pair('KeyI') },
   { id: 'actionBook', label: 'Action book', group: 'Windows', def: pair('KeyN') },
   { id: 'perksPanel', label: 'Personal perks', group: 'Windows', def: pair('KeyK') },
   { id: 'combatLog', label: 'Combat log', group: 'Windows', def: pair('KeyL') },
+  // L.1: the Team Locker sheet, where its button is (stronghold services screen, or the commander's module panel). every bare letter is taken (J was retired, see tests/actionbar-layout.test.js), so it is Alt+L, like Alt+Q.
+  { id: 'locker', label: 'Team locker (at the services screen, or as commander)', group: 'Windows', def: pair('Alt+KeyL') },
   { id: 'keybinds', label: 'Key bindings', group: 'Windows', def: pair('F10') },
+  // U.1: the minimap options also have small buttons on the map. Free letter / punctuation keys, never numpad or function keys.
+  // N.10c: hold to open the team command menu (every letter is taken); with it held a minimap click pings a command there.
+  { id: 'commandMenu', label: 'Team command (tap: rally here / attack target; hold: menu, digits pick; + minimap click pings)', group: 'Combat', def: pair(MENU_KEY) },
+  // N.10d: mark the aim (else the fighting target) as the team's focus; again on your own mark clears it. Q engages, Alt+Q marks.
+  { id: 'markFocus', label: 'Mark the target for team focus', group: 'Combat', def: pair(FOCUS_UI.key) },
+  { id: 'minimapTurn', label: 'Minimap: fixed or turns with you', group: 'Minimap', def: pair('KeyM') },
+  { id: 'minimapZoom', label: 'Minimap: next zoom level', group: 'Minimap', def: pair('KeyO') },
   ...SLOT_NAMES.map((n) => ({
     id: `slot.${n}`, label: `Action slot ${n}`, group: 'Action bar', def: pair(/^\d$/.test(n) ? `Digit${n}` : `Key${n}`),
   })),
@@ -126,15 +153,24 @@ const write = (store, key, v) => { try { store?.setItem(key, JSON.stringify(v));
 
 const slug = (s) => String(s || 'player').toLowerCase().replace(/[^a-z0-9_-]+/g, '_').slice(0, 24) || 'player';
 export const keysKey = (player) => `starfall.keys.${slug(player)}`;
-export const slotsKey = (player, style) => `starfall.slots.${slug(player)}.${slug(style)}`;
+
+/**
+ * Old defaults that needed keys a standard keyboard may lack (numpad, Home/End/Page keys). A saved binding still equal to
+ * one of these was never changed by the player, so it moves to the new default (owner: defaults use only letters,
+ * digits, modifiers and standard special characters).
+ */
+const LEGACY_DEFAULTS = { autorun: ['NumLock'], resetCamera: ['Home'] };
 
 /** Saved bindings merged over the defaults (unknown commands and malformed entries are ignored). */
 export function loadBindings(player, store = defaultStore()) {
   const b = defaultBindings(), saved = read(store, keysKey(player));
   if (saved && typeof saved === 'object') {
-    for (const [cmd, list] of Object.entries(saved)) {
+    for (let [cmd, list] of Object.entries(saved)) {
+      if (cmd === 'walk' && !saved.sprint) cmd = 'sprint'; // N.7: the old walk key is the sprint key now
+      if (cmd === 'autoTarget' && !saved.chain) cmd = 'chain'; // C.2: auto-target closest became chain combat (persistAttack is gone)
       if (!b[cmd] || !Array.isArray(list)) continue;
       b[cmd] = [0, 1].map((i) => (typeof list[i] === 'string' || list[i] === null ? list[i] ?? null : b[cmd][i]));
+      if (LEGACY_DEFAULTS[cmd]) b[cmd] = b[cmd].map((k, i) => (LEGACY_DEFAULTS[cmd].includes(k) ? defaultBindings()[cmd][i] : k));
     }
   }
   return b;
@@ -142,16 +178,66 @@ export function loadBindings(player, store = defaultStore()) {
 
 export function saveBindings(player, bindings, store = defaultStore()) { write(store, keysKey(player), bindings); }
 
-/** Soldier style: what kind of loadout the layout belongs to (the primary weapon, or the sidearm). */
+/** Soldier style: the primary weapon, or the sidearm. Only a hint now (H.1): layouts are saved per profession, not per weapon. */
 export const styleOf = (loadout) => (loadout?.primary || 'sidearm');
 
-/** Saved slot layout: { slotName: value | null } (a missing slot has never been filled). */
-export function loadLayout(player, style, store = defaultStore()) {
-  const saved = read(store, slotsKey(player, style)), out = {};
-  if (saved && typeof saved === 'object') for (const n of SLOT_NAMES) if (n in saved && (typeof saved[n] === 'string' || saved[n] === null)) out[n] = saved[n];
+// The hotbar layout is remembered per (player, profession), never per weapon: it survives deaths, loadout and weapon changes.
+// Old saves were per soldier style (`starfall.slots.<player>.<style>`): the first time a profession is opened with no layout of
+// its own, the best old save (the one for the hinted style, else the fullest) becomes its layout.
+export const hotbarKey = (player, profession) => `starfall.hotbar.${slug(player)}.${slug(profession)}`;
+export const legacySlotsKey = (player, style) => `starfall.slots.${slug(player)}.${slug(style)}`;
+export const slotsKey = hotbarKey;
+const LEGACY_STYLES = ['sidearm', ...PRIMARIES];
+
+/** Actions that became permanent HUD buttons or options (H.1, C.2): never part of a saved bar any more. basic.attack stays a valid slot (it does what Q does). */
+export const PERMANENT_ACTIONS = ['basic.persist', 'basic.autotarget'];
+
+/** A well-formed layout from anything: only known slots, string or null values, the permanent buttons dropped (other slots stay as they are). */
+export function sanitizeLayout(saved) {
+  const out = {};
+  if (saved && typeof saved === 'object') {
+    for (const n of SLOT_NAMES) {
+      if (!(n in saved) || !(typeof saved[n] === 'string' || saved[n] === null)) continue;
+      if (PERMANENT_ACTIONS.includes(saved[n])) continue; // the slot is untouched again: a new default may fill it
+      out[n] = saved[n];
+    }
+  }
   return out;
 }
-export function saveLayout(player, style, layout, store = defaultStore()) { write(store, slotsKey(player, style), layout); }
+
+/** Saved slot layout: { slotName: value | null } (a missing slot has never been filled). */
+export function loadLayout(player, profession, store = defaultStore(), styleHint = null) {
+  const key = hotbarKey(player, profession);
+  const saved = read(store, key);
+  if (saved && typeof saved === 'object') return sanitizeLayout(saved);
+  // Migrate an old per-style layout.
+  const order = [styleHint, ...LEGACY_STYLES].filter((x, i, a) => x && a.indexOf(x) === i);
+  let best = null, bestFilled = -1;
+  for (const st of order) {
+    const old = read(store, legacySlotsKey(player, st));
+    if (!old || typeof old !== 'object') continue;
+    const lay = sanitizeLayout(old), filled = Object.keys(lay).length;
+    if (st === styleHint) { best = lay; break; }
+    if (filled > bestFilled) { best = lay; bestFilled = filled; }
+  }
+  if (best) write(store, key, best);
+  return best || {};
+}
+export function saveLayout(player, profession, layout, store = defaultStore()) { write(store, hotbarKey(player, profession), sanitizeLayout(layout)); }
+
+// ---------------------------------------------------------------- remembered loadout (per player and profession)
+
+export const loadoutKey = (player, profession) => `starfall.loadout.${slug(player)}.${slug(profession)}`;
+
+/** The loadout the player picked last for this profession ({ primary, mender, grenades }), or null if they never picked. */
+export function loadRememberedLoadout(player, profession, store = defaultStore()) {
+  const v = read(store, loadoutKey(player, profession));
+  if (!v || typeof v !== 'object') return null;
+  return { primary: typeof v.primary === 'string' ? v.primary : null, mender: v.mender === true, grenades: v.grenades === true };
+}
+export function saveRememberedLoadout(player, profession, loadout, store = defaultStore()) {
+  write(store, loadoutKey(player, profession), { primary: loadout.primary || null, mender: !!loadout.mender, grenades: !!loadout.grenades });
+}
 
 // ---------------------------------------------------------------- slot defaults
 
@@ -159,7 +245,7 @@ export function saveLayout(player, style, layout, store = defaultStore()) { writ
 export function kindOf(id, records = {}) {
   if (records[id]?.kind) return records[id].kind;
   const head = String(id).split(/[.:]/)[0];
-  return { item: 'item', program: 'program', utility: 'utility', perk: 'perk', gear: 'gear', basic: 'basic', grenade: 'weapon', weapon: 'select' }[head] || 'weapon';
+  return { item: 'item', program: 'program', utility: 'utility', perk: 'perk', gear: 'gear', basic: 'basic', option: 'option', grenade: 'weapon', weapon: 'select' }[head] || 'weapon';
 }
 
 /**
@@ -168,15 +254,19 @@ export function kindOf(id, records = {}) {
  * Plan: 1-3 weapon actions, 4 program, 5 utility, 6-9 perk actions, R reload, G grenade, F/V/B gear actions then
  * weapon switches. Anything left over fills the remaining empty slots in order.
  */
-export function fillDefaults(layout, available, records = {}) {
+export function fillDefaults(layout, available, records = {}, profession = null) {
   const out = { ...layout };
+  // Layouts are per profession (H.1), so only a leftover of another profession's actions is freed. Never free the player's own
+  // profession actions just because the match has not listed them yet (the action list arrives after the layout loads).
+  if (profession) for (const [slot, id] of Object.entries(out)) if (typeof id === 'string' && /^prof\.[^.]+\./.test(id) && id.split('.')[1] !== profession) delete out[slot];
   const placed = new Set(Object.values(out).filter(Boolean));
   const by = (kind) => available.filter((id) => kindOf(id, records) === kind && !placed.has(id));
   const put = (slot, id) => { if (id && !(slot in out) && !placed.has(id)) { out[slot] = id; placed.add(id); } };
   by('weapon').filter((id) => id !== 'grenade.throw').slice(0, 3).forEach((id, i) => put(String(i + 1), id));
   put('4', by('program')[0]);
   put('5', by('utility')[0] || by('item')[0]);
-  by('perk').slice(0, 4).forEach((id, i) => put(String(6 + i), id));
+  // The profession's own actions come first among the perk slots (6-9).
+  [...by('perk').filter((id) => records[id]?.group === 'profession'), ...by('perk').filter((id) => records[id]?.group !== 'profession')].slice(0, 4).forEach((id, i) => put(String(6 + i), id));
   put('R', available.find((id) => id === 'basic.reload'));
   put('G', available.find((id) => id === 'grenade.throw' || id === 'weapon.grenade'));
   const rest = ['F', 'V', 'B'];
@@ -242,10 +332,113 @@ export function mountKeybindScreen(ctl, root) {
       cols.append(sec);
     }
     panel.append(cols);
+    { // movement options (saved in the browser)
+      const mv = h('section', 'cb-options');
+      mv.append(h('h3', null, 'Movement options'));
+      const label = h('label', 'cb-opt');
+      const sel = h('select');
+      for (const [v, t] of [['hold', 'Hold'], ['toggle', 'Toggle']]) { const o = h('option', null, t); o.value = v; sel.append(o); }
+      sel.value = ctl.sprintMode;
+      sel.onchange = () => ctl.setSprintMode(sel.value);
+      label.append(h('b', null, 'Sprint key mode '), sel, h('small', null, ' Hold: you sprint only while the sprint key (Shift) is held. Toggle: each press switches the sprint on or off. Sprinting drains stamina.'));
+      mv.append(label);
+      const fa = h('label', 'cb-opt'), faBox = h('input');
+      faBox.type = 'checkbox';
+      faBox.checked = ctl.faceAssist;
+      faBox.onchange = () => ctl.setFaceAssist(faBox.checked);
+      fa.append(faBox, h('b', null, ' Combat face assist'), h('small', null, ' In combat your view eases back toward your fighting target about once a second, so you keep facing an enemy that circles. It never turns the camera while you hold the right mouse button.'));
+      mv.append(fa);
+      const gl = h('label', 'cb-opt'), gsel = h('select');
+      for (const look of GAIT_LOOKS) { const o = h('option', null, GAIT_LABELS[look]); o.value = look; gsel.append(o); }
+      gsel.value = loadGait();
+      gsel.onchange = () => saveGait(gsel.value);
+      gl.append(h('b', null, 'Running look '), gsel, h('small', null, ' How running bodies are drawn. Sprinter: true to the game speeds, both feet leave the ground for much of a stride. Runner: feet stay down longer (a little foot slide). The race picker shows both side by side; applies to bodies spawned from now on.'));
+      mv.append(gl);
+      panel.append(mv);
+    }
+    if (ctl.g?.targeting?.bars) { // display options: health bars over characters, the team window (saved in the browser)
+      const bars = ctl.g.targeting.bars, tw = ctl.g.teamWindow;
+      const dsp = h('section', 'cb-options');
+      dsp.append(h('h3', null, 'Display'));
+      const on = h('label', 'cb-opt'), onBox = h('input');
+      onBox.type = 'checkbox'; onBox.checked = bars.on; onBox.dataset.opt = 'hpbars';
+      onBox.onchange = () => bars.setOptions({ on: onBox.checked });
+      on.append(onBox, h('b', null, ' Health bars over characters'), h('small', null, ' A thin bar over every soldier, pet, hired hand and creature you can see. The targeted ones always get a big framed plate.'));
+      const dist = h('label', 'cb-opt'), dsel = h('select');
+      dsel.dataset.opt = 'hpbars-range';
+      for (const r of HPBARS.ranges) { const o = h('option', null, r.label); o.value = r.m; dsel.append(o); }
+      dsel.value = bars.range;
+      dsel.onchange = () => bars.setOptions({ range: +dsel.value });
+      dist.append(h('b', null, 'Health bar distance '), dsel);
+      dsp.append(on, dist);
+      if (tw) {
+        const t = h('label', 'cb-opt'), tBox = h('input');
+        tBox.type = 'checkbox'; tBox.checked = tw.prefs.on; tBox.dataset.opt = 'teamwindow';
+        tBox.onchange = () => tw.setOptions({ on: tBox.checked });
+        t.append(tBox, h('b', null, ' Team window'), h('small', null, ' Every teammate with their hp; click a name to target them (healers). Sort and collapse buttons on its header.'));
+        dsp.append(t);
+      }
+      panel.append(dsp);
+    }
+    { // sound options (saved in the browser; sfx.js)
+      const snd = h('section', 'cb-options');
+      snd.append(h('h3', null, 'Sound'));
+      const mix = getMix();
+      for (const [k, label] of [['master', 'Master volume'], ['effects', 'Effects'], ['ambient', 'Ambient']]) {
+        const row = h('label', 'cb-opt'), r = h('input');
+        r.type = 'range'; r.min = 0; r.max = 100; r.step = 1; r.value = Math.round(mix[k] * 100);
+        r.dataset.sound = k;
+        r.oninput = () => { setMix({ [k]: r.value / 100 }); };
+        r.onchange = () => sfx.ui();
+        row.append(h('b', null, `${label} `), r);
+        snd.append(row);
+      }
+      const mute = h('label', 'cb-opt'), mb = h('input');
+      mb.type = 'checkbox'; mb.checked = mix.muted; mb.dataset.sound = 'muted';
+      mb.onchange = () => setMix({ muted: mb.checked });
+      mute.append(mb, h('b', null, ' Mute all sound'));
+      snd.append(mute);
+      panel.append(snd);
+    }
+    if (ctl.g?.combatOptions) { // the combat option (saved in the browser, sent to the match as an intent flag)
+      const opts = h('section', 'cb-options');
+      opts.append(h('h3', null, 'Combat options'));
+      const label = h('label', 'cb-opt');
+      const box = h('input');
+      box.type = 'checkbox';
+      box.checked = ctl.g.combatOptions.chain;
+      box.onchange = () => ctl.g.combatOptions.set(box.checked);
+      label.append(box, h('b', null, ` ${CHAIN_OPTION.name}`), h('small', null, ` ${CHAIN_OPTION.desc}`));
+      opts.append(label);
+      panel.append(opts);
+    }
+    { // HUD windows (U.2): where the windows stand is saved per viewport class; Reset layout puts them back
+      const sec = h('section', 'cb-options');
+      sec.append(h('h3', null, 'HUD windows'));
+      sec.append(h('small', null, 'Drag the combat log, team window, Control Fields list, chat and kill feed by their title bars. They snap to each other and to the screen edges; hold Alt to turn snapping off, Esc cancels a drag, double-click a title bar to fold it. '));
+      const row = h('div', 'cb-opt');
+      const resetL = h('button', 'ghost small', HUDW_TEXT.reset);
+      resetL.onclick = () => { hudWindows.reset(); note = HUDW_TEXT.resetNote; render(); };
+      row.append(resetL);
+      if (hudWindows.touch) {
+        const un = h('button', 'ghost small', hudWindows.unlocked ? HUDW_TEXT.lock : HUDW_TEXT.unlock);
+        un.dataset.hudUnlock = '1';
+        un.onclick = () => { hudWindows.setUnlocked(!hudWindows.unlocked); render(); };
+        row.append(un, h('small', null, ` ${HUDW_TEXT.unlockHint}`));
+      }
+      sec.append(row);
+      panel.append(sec);
+    }
     const foot = h('footer');
     const reset = h('button', 'ghost small', 'Reset to defaults');
     reset.onclick = () => { ctl.resetBindings(); note = 'Defaults restored.'; render(); };
-    foot.append(reset, h('small', null, 'Right-click a key box to clear it.'));
+    const howto = h('button', 'ghost small', 'How to play');
+    howto.onclick = () => window.dispatchEvent(new CustomEvent('starfall:howto'));
+    const report = h('button', 'ghost small', 'Report a bug or idea');
+    report.onclick = () => window.dispatchEvent(new CustomEvent('starfall:feedback'));
+    const tipsAgain = h('button', 'ghost small', 'Show tips again');
+    tipsAgain.onclick = () => { window.dispatchEvent(new CustomEvent('starfall:tips-again')); api.close(); };
+    foot.append(reset, howto, report, tipsAgain, h('small', null, 'Right-click a key box to clear it.'));
     panel.append(foot);
   };
 

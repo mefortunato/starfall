@@ -4,11 +4,38 @@
 
 import * as THREE from 'three';
 import { CONTROLS as C } from './controls-data.js';
+import { toggleForCommand } from './combat-toggles.js';
+import { newFaceAssist, stepFaceAssist, yawToward, wrap } from './face-assist.js';
 import {
   loadBindings, saveBindings, defaultBindings, isDown, commandFor, matches, isModifierCode,
 } from './keybinds.js';
 
 const TYPING = /^(INPUT|TEXTAREA|SELECT)$/;
+
+/**
+ * How the sprint key (Shift) behaves: 'hold' (sprint only while it is held, the default) or 'toggle' (each press switches the
+ * sprint on or off; it also drops when you stop or run out of stamina). Saved in the browser. N.7: Shift used to walk; the old
+ * `starfall.walkMode` setting is read as the fallback so a saved Toggle choice carries over.
+ */
+const SPRINT_MODE_KEY = 'starfall.sprintMode', LEGACY_MODE_KEY = 'starfall.walkMode';
+export function loadSprintMode() {
+  try {
+    const ls = globalThis.localStorage;
+    return (ls?.getItem(SPRINT_MODE_KEY) ?? ls?.getItem(LEGACY_MODE_KEY)) === 'toggle' ? 'toggle' : 'hold';
+  } catch { return 'hold'; }
+}
+export function saveSprintMode(mode) {
+  try { globalThis.localStorage?.setItem(SPRINT_MODE_KEY, mode === 'toggle' ? 'toggle' : 'hold'); } catch { /* private mode */ }
+}
+
+/** Combat face assist on/off (default on), saved in the browser. */
+const FACE_ASSIST_KEY = 'starfall.faceAssist';
+export function loadFaceAssist() {
+  try { return globalThis.localStorage?.getItem(FACE_ASSIST_KEY) !== 'off'; } catch { return true; }
+}
+export function saveFaceAssist(on) {
+  try { globalThis.localStorage?.setItem(FACE_ASSIST_KEY, on ? 'on' : 'off'); } catch { /* private mode */ }
+}
 
 export class Controls {
   constructor(game) {
@@ -22,9 +49,13 @@ export class Controls {
     this.locked = false;
     this.cursor = { x: innerWidth / 2, y: innerHeight / 2 };
     this.last = { x: 0, y: 0 };
-    this.walk = false;         // Shift toggles walking (run is the default)
+    this.sprint = false;       // the sprint key (Shift) is held or toggled on (N.7); the stamina meter decides if it works
+    this.sprintMode = loadSprintMode();
     this.autorun = false;
-    this.walkArmed = false;
+    this.faceAssist = loadFaceAssist();
+    this.assist = newFaceAssist();
+    this.sprintArmed = false;
+    this.sprintMoved = false;  // toggle mode: the soldier has moved since the sprint was switched on
     // Pointer lock hides the cursor and gives raw mouse deltas; `localStorage starfall.nolock = true` turns it off (the cursor
     // is only hidden and its movement is read from its position), for remote desktops and automated tests.
     this.noLock = (() => { try { return JSON.parse(localStorage.getItem('starfall.nolock')) === true; } catch { return false; } })();
@@ -64,6 +95,7 @@ export class Controls {
   /** Let go of everything (chat opened, died, window lost focus): buttons, held keys, the locked cursor. */
   releaseAll() {
     this.keys.clear();
+    if (this.sprintMode === 'hold') this.sprint = false; // a held sprint key is lost with the focus
     this.right = this.left = this.orbiting = false;
     this.down = null;
     this.rig && (this.rig.orbiting = false);
@@ -162,9 +194,10 @@ export class Controls {
       if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Tab') e.preventDefault();
       return;
     }
-    if (this.walkArmed && !matches(this.bindings, 'walk', e)) this.walkArmed = false;
+    if (g.commsUi?.menuKey(e)) { e.preventDefault(); return; } // the command menu is open: digits pick, Esc closes
+    if (this.sprintArmed && !matches(this.bindings, 'sprint', e)) this.sprintArmed = false;
     const cmd = commandFor(this.bindings, e);
-    if (cmd === 'walk') this.walkArmed = true;
+    if (cmd === 'sprint') { if (this.sprintMode === 'hold') this.sprint = true; else this.sprintArmed = true; }
     if (e.code === 'Space' && !g.soldier.alive) return; // the deploy key
     if (!cmd) return;
     const held = this.bindings[cmd] && /^(forward|back|turn|strafe|jump)/.test(cmd);
@@ -173,7 +206,9 @@ export class Controls {
 
   onKeyUp(e) {
     this.keys.delete(e.code);
-    if (this.walkArmed && matches(this.bindings, 'walk', e)) { this.walkArmed = false; if (this.active) this.walk = !this.walk; }
+    if (this.sprintMode === 'hold') { if (matches(this.bindings, 'sprint', e)) this.sprint = false; }
+    else if (this.sprintArmed && matches(this.bindings, 'sprint', e)) { this.sprintArmed = false; if (this.active) { this.sprint = !this.sprint; this.sprintMoved = false; } }
+    if (matches(this.bindings, 'commandMenu', e)) this.g.commsUi?.release();
     if (isModifierCode(e.code)) { /* modifiers released: nothing to do */ }
   }
 
@@ -186,6 +221,10 @@ export class Controls {
       case 'perksPanel': g.pperksPanel.toggle(); return true;
       case 'combatLog': g.combatText.toggleLog(); return true;
       case 'keybinds': g.keybindScreen.toggle(); return true;
+      case 'locker': return !!g.lockerUi?.toggleKey();
+      case 'minimapTurn': g.hud.mapToggleOrient(); return true;
+      case 'minimapZoom': g.hud.mapNextZoom(); return true;
+      case 'commandMenu': g.commsUi?.open(); return true; // held: released in onKeyUp
       case 'forward': case 'back': case 'strafeLeft': case 'strafeRight': case 'turnLeft': case 'turnRight': return false;
       default: break;
     }
@@ -196,8 +235,10 @@ export class Controls {
       case 'friendNext': t.cycle(1, 'friendly'); return true;
       case 'friendPrev': t.cycle(-1, 'friendly'); return true;
       case 'targetSelf': t.self(); return true;
+      case 'healNext': g.teamWindow?.aimNextLowest(); return true;
+      case 'markFocus': g.focusMarks?.markCurrent(); return true;
       case 'clearTarget': t.clear(); return true;
-      case 'attack': t.toggleAttack(); return true;
+      case 'attack': case 'chain': toggleForCommand(cmd).flip(g); return true; // the permanent combat buttons (combat-toggles.js)
       case 'autorun': this.autorun = !this.autorun; return true;
       case 'resetCamera': this.rig.reset(); return true;
       default:
@@ -209,27 +250,46 @@ export class Controls {
   // ---------------------------------------------------------------- movement (called by the Soldier every frame)
 
   /**
-   * Turn in place (A/D without the right button) and work out the move: { wx, wz, run, jump, moving }. wish is
-   * scaled for walking, backpedalling and strafing; the caller passes `run` to the physics as "sprint".
+   * Turn in place (A/D without the right button) and work out the move: { wx, wz, sprint, jump, moving }. wish is scaled for
+   * backpedalling and strafing. `sprint` is only the wish to sprint (the key, unless gear forbids it): the stamina meter
+   * (client/src/systems/stamina.js, the same shared step the match runs) decides whether the body really sprints.
    */
+  setSprintMode(mode) { this.sprintMode = mode === 'toggle' ? 'toggle' : 'hold'; this.sprint = false; this.sprintArmed = false; saveSprintMode(this.sprintMode); }
+
+  setFaceAssist(on) { this.faceAssist = !!on; saveFaceAssist(this.faceAssist); }
+
+  /** Combat face assist (face-assist.js): ease the facing toward the fighting target; never while the right button looks around. */
+  assistFace(dt, turnKey, moving = false) {
+    const g = this.g, s = g.soldier;
+    const at = g.engaged ? g.posOf(g.engaged) : null;
+    const yaw = stepFaceAssist(this.assist, dt, {
+      enabled: this.faceAssist, soldier: g.mode === 'soldier', rightHeld: this.right, turnKey, moving, orbiting: this.orbiting,
+      hasTarget: !!at,
+      los: () => { const t = g.targeting, info = t.describe(g.engaged); return !!info && info.hostile && t.measure(info, at).los; },
+      error: () => wrap(yawToward(s.pos.x, s.pos.z, at[0], at[2]) - s.yaw),
+    });
+    if (yaw) s.yaw = wrap(s.yaw + yaw);
+  }
+
   movement(dt, noSprint = false) {
     const s = this.g.soldier;
-    if (!this.active) { if (this.right || this.left) this.releaseAll(); return { wx: 0, wz: 0, run: true, jump: false, moving: false }; }
+    if (!this.active) { if (this.right || this.left) this.releaseAll(); return { wx: 0, wz: 0, sprint: false, jump: false, moving: false }; }
     const D = (c) => (this.down_(c) ? 1 : 0);
     let fwd = D('forward') - D('back');
     let strafe = D('strafeRight') - D('strafeLeft');
     const turnKeys = D('turnRight') - D('turnLeft');
     if (this.right) strafe += turnKeys; else s.yaw -= turnKeys * C.turnRate * dt;
     if (fwd !== 0 || strafe !== 0) this.autorun = false;
+    this.assistFace(dt, turnKeys !== 0, fwd !== 0 || strafe !== 0 || this.autorun || (this.left && this.right));
     if (this.autorun || (this.left && this.right)) fwd = Math.max(fwd, 1);
     const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw), rx = Math.cos(s.yaw), rz = -Math.sin(s.yaw);
     const f = fwd >= 0 ? fwd : fwd * C.backScale, st = strafe * C.strafeScale;
     let wx = fx * f + rx * st, wz = fz * f + rz * st;
     const len = Math.hypot(wx, wz);
     if (len > 1) { wx /= len; wz /= len; }
-    const run = !noSprint; // physics: sprint speed is "run", plain speed is half of it (no-sprint gear caps running there)
-    const gait = this.walk ? (run ? C.walkScale : C.walkScale * 2) : 1;
-    wx *= gait; wz *= gait;
-    return { wx, wz, run, jump: this.down_('jump'), moving: len > 0 || turnKeys !== 0 };
+    if (this.sprintMode === 'toggle') { // a toggled sprint ends when you stop moving (not before you start)
+      if (len > 0) this.sprintMoved = true; else if (this.sprintMoved) { this.sprint = false; this.sprintMoved = false; }
+    }
+    return { wx, wz, sprint: this.sprint && !noSprint, jump: this.down_('jump'), moving: len > 0 || turnKeys !== 0 };
   }
 }

@@ -3,22 +3,41 @@
 // screen, and the online path through the server. Fails on any page error or console error
 // and saves screenshots for a person (or agent) to look at.
 //
-//   node tools/smoke.mjs [--out smoke-out] [--port 3199]
+//   node tools/smoke.mjs [--out smoke-out] [--port 3199] [--jobs N] [--only a,b] [--artifacts] [--list] [--retry N [--retry-ok]]
+//
+// Scenarios run in --jobs parallel worker processes (default min(cpus, 3)), each with its own server ports (base port + 10 per
+// worker), its own Chromium and its own state directory under <out>/.w<N>; results print in the order the scenarios are declared,
+// then a summary with per-scenario times. `--jobs 1` is the old serial run. `--list` prints the scenario names.
+// `--retry N` reruns failed scenarios alone (up to N times) and marks the ones that then pass FLAKY (still a failure unless --retry-ok).
+// `--artifacts` also refreshes the tracked screenshots under artifacts/ (by default those go to <out>/ only, so a run leaves the working tree clean).
+// The scheduler and the report live in tools/smoke-run.mjs; this file holds the scenarios and runs them when started with --worker.
 //
 // Needs Playwright with Chromium (`npm i -D playwright && npx playwright install chromium`
 // if it isn't available). Cloud sessions have it preinstalled.
 
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import path from 'node:path';
+import { prepareView, openAndMeasure, describeProblems } from './hud-audit-lib.mjs';
+import { formatResultLine } from './gate-lib.mjs';
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
+const isWorker = args.includes('--worker');
+if (!isWorker) {
+  const { runSmoke } = await import('./smoke-run.mjs');
+  process.exit(await runSmoke(args, import.meta.url));
+}
 const out = path.resolve(opt('out', 'smoke-out'));
 const port = Number(opt('port', 3199));
 const base = `http://localhost:${port}`;
+const stateDir = path.resolve(opt('state-dir', out)); // per-worker scratch (feedback data, sqlite files): workers never share it
+const artifactsDir = args.includes('--artifacts') ? path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'artifacts', 'stepU4') : path.join(out, 'stepU4');
 mkdirSync(out, { recursive: true });
+mkdirSync(stateDir, { recursive: true });
+const feedbackDir = path.join(stateDir, 'feedback-data'); // reports sent by the feedback scenario land here, not in ./data
+rmSync(feedbackDir, { recursive: true, force: true });
 
 let chromium;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch {
@@ -27,12 +46,13 @@ try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch {
 }
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const server = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(port), FEEDBACK_DIR: feedbackDir }, stdio: ['ignore', 'pipe', 'pipe'] });
 let serverLog = '';
 server.stdout.on('data', (d) => { serverLog += d; });
 server.stderr.on('data', (d) => { serverLog += d; });
 const stop = () => { try { server.kill(); } catch { /* already gone */ } };
 process.on('exit', stop);
+process.on('SIGTERM', () => process.exit(143)); // the orchestrator stops a worker this way; the exit handler then stops its servers
 
 async function waitForServer() {
   for (let i = 0; i < 60; i++) {
@@ -43,33 +63,140 @@ async function waitForServer() {
 }
 
 const failures = [];
-async function scenario(browser, name, fn) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const SCENARIO_LIMIT_MS = 240000;
+const only = opt('only', '');   // --only <scenario[,scenario]> runs just those scenarios
+async function scenario(browser, name, fn, pageOpts = { viewport: { width: 1280, height: 720 } }, expected = null) { // expected: regexp of console errors the scenario causes on purpose
+  if (only && !only.split(',').includes(name)) return;
+  const t0 = Date.now();
+  const page = await browser.newPage(pageOpts);
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+  page.on('console', (m) => { if (m.type() === 'error' && !expected?.test(m.text())) errors.push(`console: ${m.text()}`); });
+  // One scenario can neither hang the run nor take the later ones down: a hard per-scenario limit, and closing the page never throws.
+  let timer;
   try {
-    await fn(page);
+    await Promise.race([fn(page), new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`scenario exceeded ${SCENARIO_LIMIT_MS / 1000} s`)), SCENARIO_LIMIT_MS); })]);
   } catch (e) {
     errors.push(`scenario threw: ${e.message}`);
   }
-  await page.screenshot({ path: path.join(out, `${name}.png`) }).catch(() => {});
-  await page.close();
-  console.log(`${errors.length ? 'FAIL' : 'ok  '} ${name}${errors.length ? `\n  ${errors.slice(0, 8).join('\n  ')}` : ''}`);
+  clearTimeout(timer);
+  await page.screenshot({ path: path.join(out, `${name}.png`), timeout: 5000 }).catch(() => {});
+  await Promise.race([page.close().catch(() => {}), new Promise((r) => setTimeout(r, 10000))]);
+  const ms = Date.now() - t0;
+  console.log(`${errors.length ? 'FAIL' : 'ok  '} ${name} (${(ms / 1000).toFixed(1)}s)${errors.length ? `\n  ${errors.slice(0, 8).join('\n  ')}` : ''}`);
+  console.log(formatResultLine({ name, ok: !errors.length, ms, errors: errors.slice(0, 8) }));
   if (errors.length) failures.push(name);
 }
 
+// Prefs go into localStorage. The first-run tips are marked as seen unless a scenario asks for them (R0.4), so the
+// overlay never covers the screen the other scenarios drive.
 const setPrefs = (page, prefs) => page.evaluate((p) => {
-  for (const [k, v] of Object.entries(p)) localStorage.setItem(`starfall.${k}`, JSON.stringify(v));
+  for (const [k, v] of Object.entries({ tips: { soldier: 1, commander: 1 }, ...p })) localStorage.setItem(`starfall.${k}`, JSON.stringify(v));
 }, prefs);
+// Deploys the solo soldier with the deploy key. Waits until the game has joined its match and shows the deploy sheet instead of a fixed
+// 3 to 4 s: under load (parallel workers, other sessions) the page can take longer than that to join, and a key pressed before that is ignored.
+const deployKey = async (page) => {
+  await page.waitForFunction(() => { const g = window.starfall?.game; return !!(g && g.myId != null && g.net?.match?.players?.get(g.myId) && g.mode === 'dead'); }, null, { timeout: 60000 });
+  await page.keyboard.press('Space');
+};
 const fastForward = (page, seconds) => page.evaluate((s) => {
   const m = window.starfall.game.net.match;
   for (let i = 0; i < s * 20 && !m.over; i++) m.tick(0.05);
 }, seconds);
 
+// Test hook (C.1: there is one construction mode, no instant builds): completes every open construction site of the in-page solo match,
+// like the tests' finishSites helper (tests/helpers/sites.js). Placement, the build message and the site rules are still the real ones.
+const finishSites = (page) => page.evaluate(() => {
+  const m = window.starfall.game.net.match;
+  for (const s of m.construction.sites()) { s.progress = 1; m.completeStructure(s); }
+});
+
 try {
   await waitForServer();
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+
+  await scenario(browser, 'profession-picker', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(base);
+    await page.waitForSelector('#prof-picker .prof-card', { timeout: 30000 });
+    const n = await page.locator('#prof-picker .prof-card').count();
+    if (n < 7) throw new Error(`profession picker shows ${n} cards, expected 7`);
+    await page.screenshot({ path: path.join(out, 'profession-picker.png') });
+    // N.8b: the Pairing panel follows race and profession: core, niche and a flagged mismatch.
+    const pairing = async (race, prof) => {
+      await page.click(`.race-card:nth-child(${['terran', 'graven', 'lumen', 'kestrel'].indexOf(race) + 1})`);
+      await page.click(`#prof-picker .prof-card[data-prof="${prof}"]`);
+      return page.evaluate(() => { const el = document.getElementById('pairing'); return { hidden: el.hidden, text: el.innerText, tier: el.dataset.tier, warn: !!el.querySelector('.pair-warn') }; });
+    };
+    let pr = await pairing('lumen', 'lifewright');
+    if (pr.hidden || !/Wired Healer/.test(pr.text) || !/Natural fit/i.test(pr.text) || pr.warn) throw new Error(`core pairing panel wrong: ${JSON.stringify(pr)}`);
+    pr = await pairing('kestrel', 'lifewright');
+    if (!/Quickhands/.test(pr.text) || !/Specialist/i.test(pr.text) || !/0\.7 s/.test(pr.text) || pr.warn) throw new Error(`niche pairing panel wrong: ${JSON.stringify(pr)}`);
+    await page.screenshot({ path: path.join(out, 'pairing-niche.png') });
+    pr = await pairing('kestrel', 'aegis');
+    if (!pr.warn || !/Kiting Tank/.test(pr.text) || !/170 hp/.test(pr.text)) throw new Error(`mismatch pairing panel has no warning: ${JSON.stringify(pr)}`);
+    await page.screenshot({ path: path.join(out, 'pairing-mismatch.png') });
+    pr = await pairing('terran', 'aegis');
+    if (!/Balanced/i.test(pr.text)) throw new Error(`terran pairing panel wrong: ${JSON.stringify(pr)}`);
+    await page.click('.race-card:nth-child(4)');
+    await page.click('#prof-picker .prof-card[data-prof="deadeye"]');
+    await page.click('#role-pick .opt:nth-child(2)');
+    if (!(await page.locator('#pairing').isHidden())) throw new Error('the pairing panel should hide for the commander seat');
+    if (await page.locator('#prof-picker').isVisible()) throw new Error('the picker should hide for the commander seat');
+    await page.click('#role-pick .opt:nth-child(1)');
+    await page.click('#play-solo');
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    const r = await page.evaluate(() => { const g = window.starfall.game; return { prof: g.roster.get(g.myId)?.prof, badge: document.querySelector('.prof-badge')?.innerText }; });
+    if (r.prof !== 'deadeye') throw new Error(`chosen profession did not reach the roster: ${JSON.stringify(r)}`);
+    await page.waitForTimeout(1500);
+    if (!/Deadeye/.test(await page.evaluate(() => document.querySelector('.prof-badge')?.innerText || ''))) throw new Error('the HUD shows no profession badge');
+    await page.click('.prof-badge');
+    const inMatch = await page.evaluate(() => document.querySelector('.prof-pair-panel')?.innerText || '');
+    if (!/Skirmisher/.test(inMatch) || !/Natural fit/i.test(inMatch)) throw new Error(`the profession panel does not show the pairing: ${inMatch}`);
+    await page.screenshot({ path: path.join(out, 'pairing-in-match.png') });
+  });
+
+  // N.8b: the pairing panel on a phone-sized menu: visible, inside the viewport width, not overlapping the pickers.
+  await scenario(browser, 'pairing-mobile', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(base);
+    await page.waitForSelector('#prof-picker .prof-card', { timeout: 30000 });
+    await page.click('.race-card:nth-child(4)');
+    await page.click('#prof-picker .prof-card[data-prof="aegis"]');
+    const r = await page.evaluate(() => {
+      const box = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right }; };
+      return { p: box('#pairing'), race: box('#race-select'), prof: box('#prof-picker'), w: innerWidth, sw: document.querySelector('.panel').scrollWidth, cw: document.querySelector('.panel').clientWidth, warn: !!document.querySelector('#pairing .pair-warn') };
+    });
+    if (!r.warn) throw new Error('mobile: no mismatch warning');
+    if (r.p.left < 0 || r.p.right > r.w + 1 || r.sw > r.cw + 1) throw new Error(`mobile: pairing panel overflows: ${JSON.stringify(r)}`);
+    if (r.p.top < r.race.bottom - 1 || r.p.bottom > r.prof.top + 1) throw new Error(`mobile: pairing panel overlaps a picker: ${JSON.stringify(r)}`);
+    await page.locator('#pairing').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(out, 'pairing-mobile.png') });
+  }, { viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  // Q.1 spike: the Quaternius-rig Terran (client/src/q-character.js) behind the starfall.qchar switch, off in every other scenario.
+  if (!existsSync(path.join(root, 'client/public/models/q/base/Superhero_Male_FullBody.glb'))) console.log(formatResultLine({ name: 'qchar-spike', skipped: true }), '\nskip qchar-spike: client/public/models/q/base/Superhero_Male_FullBody.glb is missing (Q.1b base characters)');
+  else await scenario(browser, 'qchar-spike', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true, race: 'terran' });
+    await page.evaluate(() => localStorage.setItem('starfall.race', 'terran'));
+    await page.goto(base);
+    await page.waitForSelector('[data-mode="qchar-preview"]', { timeout: 30000 });
+    await page.click('[data-mode="qchar-preview"]');
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: path.join(out, 'qchar-picker.png') });
+    await page.evaluate(() => localStorage.setItem('starfall.qchar', '1'));
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 15);
+    await page.waitForTimeout(2500);
+    const n = await page.evaluate(() => [...window.starfall.game.bodies.values()].filter((b) => b.character.q).length);
+    if (!n) throw new Error('no body is using the Quaternius model with starfall.qchar on');
+    await page.screenshot({ path: path.join(out, 'qchar-solo.png') });
+  });
 
   await scenario(browser, 'solo-soldier', async (page) => {
     await page.goto(base);
@@ -80,6 +207,31 @@ try {
     await page.screenshot({ path: path.join(out, 'deploy-sheet.png') }); // people choose when to deploy
     await page.keyboard.press('Space');
     await fastForward(page, 60);
+    // C.2: the two permanent combat buttons (Combat, Chain) are on the HUD, show their state, flip by click and by key, and are not hotbar slots.
+    const tog = await page.evaluate(async () => {
+      const g = window.starfall.game, q = (id) => document.querySelector(`.ab-toggle[data-toggle="${id}"]`);
+      const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      await frame();
+      const ids = [...document.querySelectorAll('.ab-toggle')].map((b) => b.dataset.toggle);
+      const vis = ids.every((id) => { const r = q(id).getBoundingClientRect(); return r.width > 20 && r.height > 20; });
+      const idle = q('combat').innerText.replace(/\s+/g, ' ');
+      const before = g.combatOptions.chain;
+      q('chain').click();
+      await frame();
+      const afterClick = g.combatOptions.chain, cls = q('chain').classList.contains('on');
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyU', bubbles: true }));
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyU', bubbles: true }));
+      await frame();
+      const afterKey = g.combatOptions.chain;
+      const slotted = Object.values(g.actionBar.layout).filter((id) => /basic\.(persist|autotarget)/.test(id || ''));
+      return { ids, vis, idle, before, afterClick, cls, afterKey, slotted };
+    });
+    if (tog.ids.join() !== 'combat,chain' || !tog.vis) throw new Error(`combat buttons missing or hidden: ${JSON.stringify(tog)}`);
+    if (!/Idle/.test(tog.idle)) throw new Error(`the Combat button should say Idle out of combat: ${JSON.stringify(tog)}`);
+    if (tog.afterClick === tog.before || !tog.cls) throw new Error(`clicking Chain did not flip it: ${JSON.stringify(tog)}`);
+    if (tog.afterKey !== tog.before) throw new Error(`the U key did not flip Chain back: ${JSON.stringify(tog)}`);
+    if (tog.slotted.length) throw new Error(`a permanent button is on the bar: ${tog.slotted}`);
+    await page.screenshot({ path: path.join(out, 'hud-combat-buttons.png') });
     // Fight: target the nearest enemy and switch auto-attack on; `hit` and `shot` events must arrive and draw effects.
     const res = await page.evaluate(async () => {
       const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
@@ -89,28 +241,58 @@ try {
         const orig = g[k].bind(g), key = k === 'onHit' ? 'hit' : k === 'onShot' ? 'shot' : 'drawn';
         g[k] = (...a) => { seen[key]++; return orig(...a); };
       }
-      // The client helpers must not throw (Tab, click, Esc), whatever they pick.
+      // The client helpers must not throw (Tab, click, Esc, Q), whatever they pick.
       g.targeting.cycle(1); g.targeting.cycle(-1); g.targeting.cycle(1, 'friendly'); g.targeting.pick(0, 0); g.targeting.clear();
+      g.targeting.engageKey(); g.targeting.engage({ on: 0 });
       const foe = [...m.players.values()].find((q) => q.team !== me.team && q.role === 'soldier');
       if (!foe.alive) m.spawn(foe);
       foe.bot = null; // hold still
-      foe.pos.x = me.pos.x + 8; foe.pos.z = me.pos.z; foe.pos.y = m.terrain.heightAt(foe.pos.x, foe.pos.z) + 0.2;
-      foe.hp = foe.maxHp = 5000; foe.spawnedAt = -99;
+      // Keep the target in range with a clear line of sight, alive and tanky (bots/knockback can move it).
+      // The ring search matters: a fixed offset can land behind a rock, outpost wall or ridge (no line of
+      // sight, so the auto-attack never fires), which is what made this scenario flaky.
+      const pin = () => {
+        if (!foe.alive) m.spawn(foe);
+        const eye = [me.pos.x, me.pos.y + 1.5, me.pos.z];
+        let best = null;
+        for (const r of [8, 6, 10, 5, 12]) for (let k = 0; k < 16 && !best; k++) {
+          const a = (k / 16) * Math.PI * 2, x = me.pos.x + Math.cos(a) * r, z = me.pos.z + Math.sin(a) * r, y = m.terrain.heightAt(x, z) + 0.2;
+          if (Math.abs(y - me.pos.y) < 2 && m.los(eye, [x, y + 1, z], me.id)) best = { x, y, z };
+        }
+        if (best) { foe.pos.x = best.x; foe.pos.y = best.y; foe.pos.z = best.z; }
+        foe.hp = Math.max(foe.hp, 4000); foe.maxHp = 5000; foe.spawnedAt = -99;
+        return !!best;
+      };
+      let sawLos = pin();
+      let hurt = 0, lastHp = foe.hp;
       const before = g.scene.children.length;
-      g.net.send({ t: 'target', id: `p${foe.id}` });
-      g.net.send({ t: 'attack', on: true });
-      for (let i = 0; i < 40; i++) m.tick(0.05);
-      await new Promise((r) => setTimeout(r, 400)); // the solo transport delivers between frames
+      let peak = 0;
+      g.targeting.select(`p${foe.id}`); // aim (as a Tab or click would)
+      g.targeting.engageKey();          // Q: engage the aim
+      // Wait on real conditions (a hit event delivered and an effect drawn), not a fixed sleep. The solo
+      // transport delivers between frames, so tick in small steps and yield; effects expire quickly, so
+      // sample the scene-child peak rather than the final count.
+      const t0 = performance.now();
+      let ticks = 0;
+      while ((!(seen.hit > 0 && seen.drawn > 0 && hurt + Math.max(0, lastHp - foe.hp) > 0)) && performance.now() - t0 < 15000) {
+        hurt += Math.max(0, lastHp - foe.hp); sawLos = pin() || sawLos; lastHp = foe.hp;
+        for (let i = 0; i < 5; i++) { m.tick(0.05); ticks++; }
+        await new Promise((r) => setTimeout(r, 50));
+        peak = Math.max(peak, g.scene.children.length - before);
+      }
+      hurt += Math.max(0, lastHp - foe.hp);
       g.targeting.update(0.1); g.targeting.updateFrame(g.targeting.describe(g.target), g.posOf(g.target));
-      return { ...seen, target: g.target, attacking: g.attackOn, line: document.querySelector('.tg-frame')?.innerText.replace(/\s+/g, ' '), added: g.scene.children.length - before, foeHurt: foe.maxHp - foe.hp };
+      return { ...seen, ticks, ms: Math.round(performance.now() - t0), target: g.target, engaged: g.engaged, attacking: g.attackOn, line: document.querySelector('.tg-frame')?.innerText.replace(/\s+/g, ' '), added: peak, foeHurt: hurt, losSpot: sawLos, foeDist: Math.hypot(foe.pos.x - me.pos.x, foe.pos.z - me.pos.z) };
     });
     console.log('    combat:', JSON.stringify(res));
-    if (!(res.hit > 0)) throw new Error('no hit events reached the client');
-    if (!(res.drawn > 0 && res.added > 0)) throw new Error('attacks drew no effects');
-    if (!res.target || !res.attacking) throw new Error(`target/attack state did not reach the client: ${JSON.stringify(res)}`);
+    if (!res.losSpot) throw new Error(`no spot with line of sight within range of the soldier at ${JSON.stringify(res)}`);
+    if (!(res.hit > 0)) throw new Error(`no hit events reached the client within the timeout: ${JSON.stringify(res)}`);
+    // `added` (peak scene-child growth) is diagnostic only: other objects entering and leaving the scene (aliens,
+    // pets, pooled effects) can cancel it out; `drawn` counts the effects themselves.
+    if (!(res.drawn > 0)) throw new Error(`attacks drew no effects (drawn/added): ${JSON.stringify(res)}`);
+    if (!res.target || !res.attacking || res.engaged !== res.target) throw new Error(`aim/engaged state did not reach the client: ${JSON.stringify(res)}`);
     if (!(res.foeHurt > 0)) throw new Error('the auto-attack did no damage');
     // Real input: wheel zoom, hold right mouse + D strafes without turning, A turns in place, Esc clears the target.
-    const st = () => page.evaluate(() => { const g = window.starfall.game, s = g.soldier; return { x: s.pos.x, z: s.pos.z, yaw: s.yaw, first: s.rig.firstPerson, target: g.target }; });
+    const st = () => page.evaluate(() => { const g = window.starfall.game, s = g.soldier; return { x: s.pos.x, z: s.pos.z, yaw: s.yaw, first: s.rig.firstPerson, target: g.target, manual: g.targeting.slots.manual, engaged: g.engaged }; });
     await page.mouse.move(640, 300);
     for (let i = 0; i < 25; i++) await page.mouse.wheel(0, -100);
     await page.waitForTimeout(700);
@@ -118,14 +300,15 @@ try {
     await page.mouse.wheel(0, 100);
     await page.waitForTimeout(500);
     if ((await st()).first) throw new Error('wheel did not zoom back out');
-    const a = await st();
     await page.mouse.move(640, 360);
     await page.mouse.down({ button: 'right' });
+    await page.waitForTimeout(80); // let a combat face-assist turn that began before the press end (it is cancelled by the press)
+    const a = await st();
     await page.keyboard.down('KeyD');
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(1300); // longer than a face-assist pulse (1 s): it must not turn while the right button is held
+    const b = await st();
     await page.keyboard.up('KeyD');
     await page.mouse.up({ button: 'right' });
-    const b = await st();
     if (Math.hypot(b.x - a.x, b.z - a.z) < 1) throw new Error('right mouse + D did not strafe');
     if (Math.abs(Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw))) > 0.01) throw new Error('A/D turned the character while the right button was held');
     await page.keyboard.down('KeyA');
@@ -134,8 +317,2039 @@ try {
     if (Math.abs(Math.atan2(Math.sin((await st()).yaw - b.yaw), Math.cos((await st()).yaw - b.yaw))) < 0.3) throw new Error('A did not turn in place');
     await page.keyboard.press('Escape');
     await page.waitForTimeout(500);
-    if ((await st()).target) throw new Error('Esc did not clear the target');
+    const esc = await st();
+    if (esc.manual) throw new Error(`Esc did not clear the manual aim: ${JSON.stringify(esc)}`);
+    if (esc.engaged && esc.target !== esc.engaged) throw new Error(`with no manual aim the aim should follow the fighting target: ${JSON.stringify(esc)}`);
     await page.waitForTimeout(1000);
+  });
+
+  // C.2 (DESIGN 16.8): engaged with one enemy, Tab aims at another (the fight does not change), Q switches the fight to the aim,
+  // Q again leaves combat. Screenshots show the marks: red ring + "Engaged" chip on the fight, white brackets on the aim.
+  await scenario(browser, 'engage-switch', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo&nofog`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 30);
+    // Two frozen enemies in front of the soldier, in the open; every other enemy soldier far away.
+    const setup = () => page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      if (!me?.alive) throw new Error('the soldier did not deploy');
+      me.bot = null;
+      const foes = [...m.players.values()].filter((q) => q.team !== me.team && q.role === 'soldier');
+      if (foes.length < 2) throw new Error('need two enemy soldiers');
+      const eye = [me.pos.x, me.pos.y + 1.5, me.pos.z], yaw = g.soldier.yaw;
+      const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      const spot = (ahead, side) => {
+        for (const k of [0, 2, -2, 4, -4, 6, -6]) {
+          const x = me.pos.x + fx * (ahead + k) + rx * side, z = me.pos.z + fz * (ahead + k) + rz * side, y = m.terrain.heightAt(x, z) + 0.2;
+          if (m.los(eye, [x, y + 1, z], me.id)) return { x, y, z };
+        }
+        return null;
+      };
+      const where = [spot(11, -3), spot(15, 4)];
+      if (!where[0] || !where[1]) return false;
+      foes.forEach((f, i) => {
+        if (!f.alive) m.spawn(f);
+        f.bot = null; f.vel.x = f.vel.z = 0; f.hp = f.maxHp = 5000; f.spawnedAt = -99;
+        const w = where[i] ?? { x: me.pos.x + 400 + i * 20, y: m.terrain.heightAt(me.pos.x + 400 + i * 20, me.pos.z), z: me.pos.z };
+        f.pos.x = w.x; f.pos.y = w.y; f.pos.z = w.z;
+      });
+      window.__foes = foes.slice(0, 2).map((f) => `p${f.id}`);
+      return true;
+    });
+    if (!(await setup())) throw new Error('no open spots in front of the soldier');
+    const state = () => page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      g.targeting.update(0.1); g.targeting.updateFrame(...[g.target, g.engaged].flatMap((id) => [g.targeting.describe(id), g.posOf(id)]));
+      return {
+        foes: window.__foes, aim: g.target, manual: g.targeting.slots.manual, engaged: g.engaged, server: m.combat.engagedOf(me), serverAim: m.combat.targetOf(me),
+        brackets: !document.querySelector('.tg-brackets').hidden, chip: !document.querySelector('.tg-chip').hidden, ring: g.targeting.ring.visible,
+        fightChip: !document.querySelector('.tg-fight').hidden, combatBtn: document.querySelector('.ab-toggle[data-toggle="combat"]').innerText.replace(/\s+/g, ' '),
+      };
+    });
+    const settle = async () => { await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 4; i++) m.tick(0.05); }); await setup(); await page.waitForTimeout(250); };
+    // Aim at the first, Q engages it.
+    await page.evaluate(() => window.starfall.game.targeting.select(window.__foes[0]));
+    await page.keyboard.press('KeyQ');
+    await settle();
+    let s = await state();
+    console.log('    engaged:', JSON.stringify(s));
+    if (s.server !== s.foes[0] || s.engaged !== s.foes[0]) throw new Error(`Q did not engage the aim: ${JSON.stringify(s)}`);
+    if (!s.ring || !s.chip || !s.brackets || s.fightChip) throw new Error(`the marks are missing on the engaged aim (or the frame shows a separate fight chip): ${JSON.stringify(s)}`);
+    if (/Idle/.test(s.combatBtn)) throw new Error(`the Combat button should name the fight: ${JSON.stringify(s)}`);
+    // Tab until the aim is the second enemy: the fight stays.
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press('Tab');
+      await page.waitForTimeout(80);
+      if ((await state()).aim === s.foes[1]) break;
+    }
+    await settle();
+    s = await state();
+    console.log('    tabbed:', JSON.stringify(s));
+    if (s.aim !== s.foes[1]) throw new Error(`Tab did not reach the second enemy: ${JSON.stringify(s)}`);
+    if (s.server !== s.foes[0] || s.engaged !== s.foes[0]) throw new Error(`Tab changed the fighting target: ${JSON.stringify(s)}`);
+    if (!s.brackets || !s.ring || !s.chip || !s.fightChip) throw new Error(`aim brackets, fight ring/chip and the frame's fight chip should all show: ${JSON.stringify(s)}`);
+    await page.screenshot({ path: path.join(out, 'target-marks.png') });
+    // Q switches the fight to the aim and stays in combat.
+    await page.keyboard.press('KeyQ');
+    await settle();
+    s = await state();
+    console.log('    switched:', JSON.stringify(s));
+    if (s.server !== s.foes[1] || s.engaged !== s.foes[1]) throw new Error(`Q did not switch to the aim: ${JSON.stringify(s)}`);
+    if (s.fightChip) throw new Error(`the frame's fight chip should hide when aim and fight coincide: ${JSON.stringify(s)}`);
+    await page.screenshot({ path: path.join(out, 'target-switched.png') });
+    // Q again: leave combat; the manual aim stays.
+    await page.keyboard.press('KeyQ');
+    await settle();
+    s = await state();
+    if (s.server !== null || s.engaged !== null) throw new Error(`Q did not leave combat: ${JSON.stringify(s)}`);
+    if (s.aim !== s.foes[1] || s.ring || s.chip) throw new Error(`after leaving, the aim stays and the fight marks go: ${JSON.stringify(s)}`);
+    if (!/Idle/.test(s.combatBtn)) throw new Error(`the Combat button should say Idle again: ${JSON.stringify(s)}`);
+  });
+
+  // HP bars over characters (a bar for every visible one, a targeted one is bigger and framed) and the team window.
+  const hpbarsCheck = async (page, tag) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 30);
+    for (let i = 0; i < 6 && !(await page.evaluate(() => window.starfall.game.mode === 'soldier')); i++) { await page.keyboard.press('Space'); await page.waitForTimeout(1200); }
+    await page.waitForFunction(() => window.starfall.game.mode === 'soldier' && window.starfall.game.soldier.alive, null, { timeout: 15000 });
+    const setup = () => page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      if (!me?.alive) throw new Error('the soldier did not deploy');
+      me.bot = null;
+      const foes = [...m.players.values()].filter((q) => q.team !== me.team && q.role === 'soldier');
+      const eye = [me.pos.x, me.pos.y + 1.5, me.pos.z], yaw = g.soldier.yaw;
+      const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+      const spot = (ahead, side) => {
+        for (const k of [0, 2, -2, 4, -4, 6, -6]) {
+          const x = me.pos.x + fx * (ahead + k) + rx * side, z = me.pos.z + fz * (ahead + k) + rz * side, y = m.terrain.heightAt(x, z) + 0.2;
+          if (m.los(eye, [x, y + 1, z], me.id)) return { x, y, z };
+        }
+        return null;
+      };
+      const where = [spot(11, -3), spot(15, 4)];
+      if (!where[0] || !where[1]) return false;
+      foes.forEach((f, i) => {
+        if (!f.alive) m.spawn(f);
+        f.bot = null; f.vel.x = f.vel.z = 0; f.hp = Math.round(f.maxHp * (i === 0 ? 0.6 : 1)); f.spawnedAt = -99;
+        const w = where[i] ?? { x: me.pos.x + 400 + i * 20, y: m.terrain.heightAt(me.pos.x + 400 + i * 20, me.pos.z), z: me.pos.z };
+        f.pos.x = w.x; f.pos.y = w.y; f.pos.z = w.z;
+      });
+      window.__foes = foes.slice(0, 2).map((f) => `p${f.id}`);
+      return true;
+    });
+    if (!(await setup())) throw new Error('no open spots in front of the soldier');
+    const settle = async () => { await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 4; i++) m.tick(0.05); }); await setup(); await page.waitForTimeout(400); };
+    const read = () => page.evaluate(() => {
+      const box = (n) => { const r = n.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; };
+      const vis = (sel) => [...document.querySelectorAll(sel)].filter((n) => !n.hidden && n.offsetParent !== null);
+      const plate = (k) => { const n = vis(`.hb-plate.${k}`)[0]; return n ? { ...box(n), border: getComputedStyle(n).borderTopColor, text: n.innerText.replace(/\s+/g, ' ') } : null; };
+      const bar = vis('.hb')[0];
+      return { plain: vis('.hb').length, bar: bar ? box(bar.querySelector('.hb-track')) : null, aim: plate('aim'), fight: plate('fight'), oldPlates: document.querySelectorAll('.tg-plate').length };
+    });
+    await settle();
+    let s = await read();
+    console.log(`    ${tag} plain:`, JSON.stringify(s));
+    if (s.plain < 2 || !s.bar) throw new Error(`a persistent bar should show over each visible enemy: ${JSON.stringify(s)}`);
+    if (s.aim || s.fight) throw new Error(`no plate without a target: ${JSON.stringify(s)}`);
+    await page.screenshot({ path: path.join(out, `hpbars-${tag}-plain.png`) });
+    // The aim: a bigger framed plate with the name and numbers; the other enemy keeps its thin bar.
+    await page.evaluate(() => window.starfall.game.targeting.select(window.__foes[0]));
+    await settle();
+    s = await read();
+    console.log(`    ${tag} aim:`, JSON.stringify(s));
+    if (!s.aim || s.aim.w < s.bar.w * 1.5 || !/\d+ \/ \d+/.test(s.aim.text) || !/target/i.test(s.aim.text)) throw new Error(`the aimed enemy needs a bigger plate with name and numbers: ${JSON.stringify(s)}`);
+    if (s.plain < 1) throw new Error(`the other enemy should keep its thin bar: ${JSON.stringify(s)}`);
+    if (s.oldPlates) throw new Error('the old name plates should be gone');
+    await page.screenshot({ path: path.join(out, `hpbars-${tag}-aim.png`) });
+    // Q engages the aim: the plate turns to the fight style (red).
+    await page.keyboard.press('KeyQ');
+    await settle();
+    s = await read();
+    console.log(`    ${tag} fight:`, JSON.stringify(s));
+    if (!s.fight || s.aim || !/engaged/i.test(s.fight.text) || s.fight.border === 'rgb(255, 255, 255)') throw new Error(`the fighting target needs its own (red) plate: ${JSON.stringify(s)}`);
+    await page.screenshot({ path: path.join(out, `hpbars-${tag}-fight.png`) });
+    // The option: off removes the thin bars, the plate stays.
+    await page.evaluate(() => window.starfall.game.targeting.bars.setOptions({ on: false }));
+    await page.waitForTimeout(300);
+    s = await read();
+    if (s.plain !== 0 || !s.fight) throw new Error(`with the option off only the targeted plate remains: ${JSON.stringify(s)}`);
+    await page.evaluate(() => window.starfall.game.targeting.bars.setOptions({ on: true }));
+  };
+  await scenario(browser, 'hpbars', (page) => hpbarsCheck(page, 'desktop'));
+  await scenario(browser, 'hpbars-phone', (page) => hpbarsCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  const teamWindowCheck = async (page, tag) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 20);
+    for (let i = 0; i < 6 && !(await page.evaluate(() => window.starfall.game.mode === 'soldier')); i++) { await page.keyboard.press('Space'); await page.waitForTimeout(1200); }
+    await page.waitForFunction(() => window.starfall.game.mode === 'soldier', null, { timeout: 15000 });
+    if (tag === 'phone') await page.click('.tw-panel .tw-btn:last-child'); // collapsed on a phone until opened
+    await page.waitForFunction(() => document.querySelectorAll('.tw-row:not([hidden])').length >= 2, null, { timeout: 10000 });
+    const st = await page.evaluate(() => {
+      const g = window.starfall.game;
+      const mates = [...g.roster.values()].filter((r) => r.team === g.team && r.role !== 'commander').length;
+      const rows = [...document.querySelectorAll('.tw-row')].filter((n) => !n.hidden);
+      const panel = document.querySelector('.tw-panel').getBoundingClientRect();
+      const frame = document.querySelector('.tg-frame').getBoundingClientRect();
+      return { mates, rows: rows.length, first: rows[0]?.className, ids: rows.map((n) => n.dataset.id), left: Math.round(panel.left), frameRight: Math.round(frame.right), top: Math.round(panel.top), bottom: Math.round(panel.bottom), vh: innerHeight };
+    });
+    console.log(`    ${tag} team:`, JSON.stringify(st));
+    if (st.rows !== st.mates || st.mates < 2) throw new Error(`the team window should list every teammate: ${JSON.stringify(st)}`);
+    if (!/\bme\b/.test(st.first)) throw new Error('my own row comes first');
+    if (st.left < st.frameRight) throw new Error(`the team window overlaps the target frame: ${JSON.stringify(st)}`);
+    await page.screenshot({ path: path.join(out, `team-window-${tag}.png`) });
+    const mate = st.ids[1];
+    await page.click(`.tw-row[data-id="${mate}"]`);
+    await page.waitForTimeout(500);
+    const after = await page.evaluate(() => { const g = window.starfall.game; return { aim: g.target, lit: document.querySelector('.tw-row.aim, .tw-row.fight')?.dataset.id, plate: !!document.querySelector('.hb-plate:not([hidden])') }; });
+    console.log(`    ${tag} click:`, JSON.stringify(after));
+    if (after.aim !== mate || after.lit !== mate) throw new Error(`clicking a name should aim that teammate and light its row: ${JSON.stringify(after)}`);
+    await page.screenshot({ path: path.join(out, `team-window-${tag}-aimed.png`) });
+    // The hp sort is remembered.
+    await page.click('.tw-panel .tw-btn:first-of-type');
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('starfall.teamwindow')));
+    if (saved?.sort !== 'hp') throw new Error(`the sort should be saved: ${JSON.stringify(saved)}`);
+  };
+  await scenario(browser, 'team-window', (page) => teamWindowCheck(page, 'desktop'));
+  await scenario(browser, 'team-window-phone', (page) => teamWindowCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  // U.2 (Track U) movable HUD windows: drag the combat log next to the team window, it snaps flush within the gap, the place is
+  // saved and survives a reload, Alt turns snapping off, and Reset layout (Controls screen) restores the default place.
+  await scenario(browser, 'hud-windows', async (page) => {
+    const { SNAP } = await import('../client/src/hud-windows-data.js');
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    const enter = async () => {
+      await page.goto(`${base}/?solo`);
+      await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+      await deployKey(page);
+      await fastForward(page, 20);
+      for (let i = 0; i < 6 && !(await page.evaluate(() => window.starfall.game.mode === 'soldier')); i++) { await page.keyboard.press('Space'); await page.waitForTimeout(1200); }
+      await page.waitForFunction(() => window.starfall.game.mode === 'soldier', null, { timeout: 15000 });
+      await page.evaluate(() => window.starfall.game.combatText.toggleLog(true));
+      await page.waitForFunction(() => document.querySelectorAll('.tw-row:not([hidden])').length >= 2 && window.starfall.hudWindows.rectOf('team-window'), null, { timeout: 10000 });
+      await page.waitForTimeout(400);
+    };
+    const rects = () => page.evaluate(() => { const w = window.starfall.hudWindows; return { log: w.rectOf('combat-log'), team: w.rectOf('team-window'), floating: w.isFloating('combat-log') }; });
+    const dragNextToTeam = async (alt) => {
+      const st = await page.evaluate(() => { const w = window.starfall.hudWindows; return { log: w.rectOf('combat-log'), team: w.rectOf('team-window'), h: w.handlePoint('combat-log') }; });
+      const dx = st.team.l - 7 - st.log.r, dy = st.team.t + 100 - st.log.t; // drop 7 px left of the team window, 100 px lower (clear of the toasts at the top)
+      if (alt) await page.keyboard.down('Alt');
+      await page.mouse.move(st.h.x, st.h.y);
+      await page.mouse.down();
+      await page.mouse.move(st.h.x + dx / 2, st.h.y + dy / 2, { steps: 6 });
+      await page.mouse.move(st.h.x + dx, st.h.y + dy, { steps: 6 });
+      await page.screenshot({ path: path.join(out, alt ? 'hud-windows-alt-drag.png' : 'hud-windows-drag.png') });
+      st.pre = await rects(); // the team window may move up when kill feed rows fade: judge the snap against what it snapped to
+      await page.mouse.up();
+      if (alt) await page.keyboard.up('Alt');
+      await page.waitForTimeout(250);
+      return st;
+    };
+    await enter();
+    const before = await rects();
+    if (before.floating) throw new Error('the log starts in its region');
+    await page.screenshot({ path: path.join(out, 'hud-windows-before.png') });
+    const dragged = await dragNextToTeam(false);
+    const after = await rects();
+    const gap = dragged.pre.team.l - dragged.pre.log.r;
+    const rows = Math.min(dragged.pre.team.b, dragged.pre.log.b) - Math.max(dragged.pre.team.t, dragged.pre.log.t); // they face each other
+    console.log('    hud-windows snapped:', JSON.stringify({ gap, rows, floating: after.floating }));
+    if (!after.floating) throw new Error('a dragged window leaves its region');
+    if (Math.abs(gap - SNAP.gap) > 1 || rows < 20) throw new Error(`the log should attach flush to the team window (gap ${SNAP.gap}): gap ${gap}, shared rows ${rows}`);
+    await page.screenshot({ path: path.join(out, 'hud-windows-snapped.png') });
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('starfall.hudlayout')));
+    if (!saved?.classes?.desktop?.['combat-log']?.ax) throw new Error(`the place should be saved per viewport class: ${JSON.stringify(saved)}`);
+    // reload: it stands in the same place
+    await enter();
+    const again = await rects();
+    if (!again.floating || Math.abs(again.log.l - after.log.l) > 1.5 || Math.abs(again.log.t - after.log.t) > 1.5) throw new Error(`the moved log should persist: ${JSON.stringify(after.log)} -> ${JSON.stringify(again.log)}`);
+    // Reset layout in the Controls screen restores the default
+    await page.keyboard.press('F10');
+    await page.click('text=Reset layout');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    const reset = await rects();
+    if (reset.floating || Math.abs(reset.log.l - before.log.l) > 1.5 || Math.abs(reset.log.t - before.log.t) > 1.5) throw new Error(`Reset layout should restore the default place: ${JSON.stringify(before.log)} -> ${JSON.stringify(reset.log)}`);
+    if (await page.evaluate(() => localStorage.getItem('starfall.hudlayout')) !== '{"v":1,"classes":{}}') throw new Error('reset clears the saved layout');
+    // Alt disables snapping
+    const altDrag = await dragNextToTeam(true);
+    const altGap = altDrag.pre.team.l - altDrag.pre.log.r;
+    console.log('    hud-windows alt gap:', altGap);
+    if (Math.abs(altGap - SNAP.gap) < 1.5) throw new Error('with Alt held the window should not snap');
+  });
+
+  // U.2 Deploy screen: the chosen spawn point is marked on the deploy map and the minimap (with a label), the map pans to it,
+  // hovering or focusing an option shows it, picking on the map works, and the marker is gone after deploying.
+  const startSolo = async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+  };
+  const deployMapCheck = async (page, tag) => {
+    await startSolo(page);
+    await page.evaluate(() => { // two Field Relays on the way to the front, ready at once
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), s = m.teams[me.team].stronghold, dir = s.x > 0 ? -1 : 1;
+      m.addStructure(me.team, 'beacon', s.x + dir * 110, s.z, 0, 1);
+      m.addStructure(me.team, 'beacon', s.x + dir * 60, s.z + 120, 0, 1);
+    });
+    await page.waitForFunction(() => window.starfall.game.spawnPoints().length >= 3, null, { timeout: 10000 });
+    await page.waitForTimeout(800);
+    const read = () => page.evaluate(() => {
+      const hud = window.starfall.game.hud, st = hud.deployMap.state();
+      const c = document.querySelector('.dm-canvas');
+      let px = null;
+      if (c && st.deploy) { const d = c.getContext('2d').getImageData(Math.round(st.deploy.x), Math.round(st.deploy.y), 1, 1).data; px = [d[0], d[1], d[2]]; }
+      const r = c?.getBoundingClientRect();
+      return { ...st, px, caption: document.querySelector('.dm-caption')?.textContent, spawnAt: hud.spawnAt, on: document.querySelector('.spawns .item.on')?.dataset.spawn, box: r ? { l: r.left, r: r.right, w: r.width, vw: innerWidth } : null };
+    });
+    const gold = (p) => p && Math.abs(p[0] - 255) < 40 && Math.abs(p[1] - 210) < 40 && Math.abs(p[2] - 74) < 60;
+    const buttons = page.locator('.spawns button.item');
+    if ((await buttons.count()) < 3) throw new Error('the deploy screen should list the stronghold and two relays');
+    await page.locator('.dm-canvas').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    let s = await read();
+    console.log(`    ${tag} default:`, JSON.stringify({ id: s.id, name: s.name, label: s.label, deploy: s.deploy, minimap: s.minimap, px: s.px, caption: s.caption }));
+    if (!s.active || !s.deploy?.inside || !gold(s.px)) throw new Error(`the first spawn point needs a gold marker on the deploy map: ${JSON.stringify(s)}`);
+    if (!s.minimap?.inside) throw new Error(`the minimap needs the marker too: ${JSON.stringify(s.minimap)}`);
+    if (!s.name || s.label !== s.name || !s.caption.includes(s.name)) throw new Error(`label and caption should name the spawn point: ${s.label} / ${s.caption}`);
+    if (!s.box || s.box.l < -1 || s.box.r > s.box.vw + 1 || s.box.w < 100) throw new Error(`the deploy map must fit the screen: ${JSON.stringify(s.box)}`);
+    const first = s.id;
+    // Pointing at (desktop) or focusing (phone, no hover) another option moves the marker to it before it is picked.
+    const second = await buttons.nth(1).getAttribute('data-spawn');
+    if (tag === 'desktop') await buttons.nth(1).hover(); else await buttons.nth(1).focus();
+    await page.waitForTimeout(1500); // the map pans and zooms to it
+    s = await read();
+    console.log(`    ${tag} hover:`, JSON.stringify({ id: s.id, hover: s.hover, label: s.label, view: s.view, world: s.world, px: s.px, spawnAt: s.spawnAt }));
+    if (String(s.id) !== second || String(s.hover) !== second) throw new Error(`hovering an option should highlight it: ${JSON.stringify(s)}`);
+    if (!/ 1$/.test(s.label) || !gold(s.px) || !s.minimap) throw new Error(`the hovered relay needs its marker and label: ${JSON.stringify(s)}`);
+    if (Math.abs(s.view.cx - s.world.x) > 2 || Math.abs(s.view.cz - s.world.z) > 2) throw new Error(`the map should have panned to the point: ${JSON.stringify({ view: s.view, world: s.world })}`);
+    if (String(s.spawnAt) === second) throw new Error('hovering must not pick');
+    await page.screenshot({ path: path.join(out, `deploy-map-${tag}-hover.png`) });
+    if (tag === 'desktop') await page.mouse.move(5, 5); else await buttons.nth(1).blur();
+    await page.waitForTimeout(300);
+    s = await read();
+    if (s.id !== first) throw new Error(`without the pointer the pick shows again: ${s.id} !== ${first}`);
+    // Pick the second relay by clicking its option, then the stronghold by clicking its spot on the map.
+    await buttons.nth(2).click();
+    await page.waitForTimeout(1500);
+    s = await read();
+    const third = s.spawnAt;
+    if (!third || s.id !== third || s.on !== String(third) || !/ 2$/.test(s.label) || !gold(s.px)) throw new Error(`the picked relay should be marked: ${JSON.stringify(s)}`);
+    await page.screenshot({ path: path.join(out, `deploy-map-${tag}-picked.png`) });
+    const px = await page.evaluate(() => {
+      const dm = window.starfall.game.hud.deployMap, v = dm.view, p = dm.point(dm.points[0].id);
+      const dx = p.x - v.cx, dz = p.z - v.cz, lx = dx * v.cos - dz * v.sin, lz = dx * v.sin + dz * v.cos;
+      return [(lx / v.span + 1) / 2, (lz / v.span + 1) / 2];
+    });
+    if (px[0] > 0.05 && px[0] < 0.95 && px[1] > 0.05 && px[1] < 0.95) {
+      await page.locator('.dm-canvas').click({ position: { x: px[0] * s.box.w, y: px[1] * s.box.w } });
+      await page.waitForTimeout(600);
+      s = await read();
+      if (s.spawnAt !== first) throw new Error(`clicking the stronghold on the map should pick it: ${JSON.stringify({ spawnAt: s.spawnAt, first })}`);
+    }
+    // Deploy at the second relay: the marker is gone and the soldier stands there.
+    await buttons.nth(2).click();
+    await page.waitForTimeout(300);
+    const target = await page.evaluate(() => { const hud = window.starfall.game.hud, p = hud.deployMap.point(hud.spawnAt); return { x: p.x, z: p.z }; });
+    await page.keyboard.press('Space');
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 4; i++) m.tick(0.05); });
+    await fastForward(page, 20);
+    await page.waitForTimeout(500);
+    const after = await page.evaluate(() => { const g = window.starfall.game, hud = g.hud, me = g.net.match.players.get(g.myId); return { mode: g.mode, state: hud.deployMap.state(), sheet: document.getElementById('respawn').hidden, canvas: !!document.querySelector('.dm-canvas'), pos: me ? { x: me.pos.x, z: me.pos.z } : null }; });
+    console.log(`    ${tag} after:`, JSON.stringify({ mode: after.mode, active: after.state.active, deploy: after.state.deploy, minimap: after.state.minimap, sheet: after.sheet, pos: after.pos, target }));
+    if (after.mode === 'dead' || !after.sheet || after.canvas || after.state.active || after.state.deploy || after.state.minimap) throw new Error(`the marker should be cleared after deploying: ${JSON.stringify(after)}`);
+    const dist = Math.hypot(after.pos.x - target.x, after.pos.z - target.z);
+    if (dist > 80) throw new Error(`the soldier should appear at the chosen relay, but is ${Math.round(dist)} m from it`);
+  };
+  await scenario(browser, 'deploy-map', (page) => deployMapCheck(page, 'desktop'));
+  await scenario(browser, 'deploy-map-phone', (page) => deployMapCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  // U.2 Loadout: each weapon card names its special attacks, and the detail panel gives cost, cooldown, cast, range and what
+  // the race x profession pairing changes; hover or focus (desktop) and the info button (touch) choose the weapon explained.
+  const loadoutSpecialsCheck = async (page, tag) => {
+    await startSolo(page);
+    await page.locator('#respawn-body .shop').first().scrollIntoViewIfNeeded();
+    const cards = await page.evaluate(() => [...document.querySelectorAll('#respawn-body .cell')].map((c) => ({ name: c.querySelector('b')?.textContent, spec: c.querySelector('small.spec')?.textContent, info: !!c.querySelector('.info'), title: c.querySelector('.item')?.title?.length || 0 })));
+    console.log(`    ${tag} cards:`, JSON.stringify(cards));
+    if (cards.length < 9) throw new Error(`expected the sidearm, 7 primaries and 2 extras as cards, got ${cards.length}`);
+    for (const c of cards) if (!c.spec || !c.info || !c.title) throw new Error(`card without its special-attack line, info button or tooltip: ${JSON.stringify(c)}`);
+    if (!cards.some((c) => /Burst Volley, Suppress/.test(c.spec))) throw new Error('the carbine card should name its specials');
+    const rec = await page.evaluate(() => { const r = window.starfall.game.actionBar.records; return { point: r['scatter.pointblank'].cooldown, concuss: r['scatter.concuss'].cooldown, aimed: r['rail.aimed'].cast }; });
+    const detail = page.locator('.spec-detail');
+    const card = (name) => page.locator('#respawn-body .cell', { hasText: name });
+    const explain = async (name) => {
+      if (tag === 'desktop') await card(name).hover(); else await card(name).locator('.info').tap();
+      await page.waitForTimeout(300);
+      return detail.textContent();
+    };
+    let text = await explain('Scattergun');
+    console.log(`    ${tag} scatter:`, JSON.stringify(text));
+    for (const want of ['Scattergun: special attacks', 'Point Blank', 'Concussive Blast', `Cooldown: ${rec.point} s`, `Cooldown: ${rec.concuss} s`, 'Cost: 1 round', 'Cast: instant', 'Range:', 'Your pairing:']) if (!text.includes(want)) throw new Error(`the Scattergun explanation lacks "${want}": ${text}`);
+    await detail.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(out, `loadout-specials-${tag}.png`) });
+    const box = await page.evaluate(() => { const r = document.querySelector('.spec-detail').getBoundingClientRect(); return { l: r.left, r: r.right, vw: innerWidth }; });
+    if (box.l < -1 || box.r > box.vw + 1) throw new Error(`the explanation overflows the screen: ${JSON.stringify(box)}`);
+    text = await explain('Rail Lance'); // a cast with a break rule
+    if (!text.includes(`Cast: ${rec.aimed} s (`) || !/breaks/.test(text)) throw new Error(`Aimed Shot should explain its cast: ${text}`);
+    text = await explain('Breaker'); // melee
+    if (!/Lunge/.test(text) || !/Stagger/.test(text) || !/Stuns the target/.test(text)) throw new Error(`the Breaker explanation lacks its melee specials: ${text}`);
+    text = await explain('Frag Grenade'); // an extra
+    if (!/Throw Grenade/.test(text) || !/1 grenade/.test(text)) throw new Error(`the grenade explanation lacks Throw Grenade: ${text}`);
+    if (!/Your pairing: \w+ \w+/.test(text)) throw new Error(`no pairing line: ${text}`);
+  };
+  await scenario(browser, 'loadout-specials', (page) => loadoutSpecialsCheck(page, 'desktop'));
+  await scenario(browser, 'loadout-specials-phone', (page) => loadoutSpecialsCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  // U.2 Stronghold services: the buttons are a header that stays put; the weapon list scrolls under it.
+  const servicesStickyCheck = async (page, tag) => {
+    await startSolo(page);
+    await page.keyboard.press('Space');
+    await fastForward(page, 6);
+    await page.evaluate(() => window.starfall.game.net.send({ t: 'svc', on: true }));
+    await page.waitForTimeout(800);
+    if (!(await page.locator('.svc-panel:not([hidden]) .svc-actions').count())) throw new Error('the services screen did not open');
+    const measure = () => page.evaluate(() => {
+      const p = document.querySelector('.svc-panel').getBoundingClientRect(), sc = document.querySelector('.svc-scroll');
+      const btns = [...document.querySelectorAll('.svc-actions button')].map((b) => { const r = b.getBoundingClientRect(); return { t: Math.round(r.top), b: Math.round(r.bottom), l: Math.round(r.left), r: Math.round(r.right), text: b.textContent }; });
+      return { panel: { t: Math.round(p.top), b: Math.round(p.bottom), l: Math.round(p.left), r: Math.round(p.right) }, scrollTop: sc.scrollTop, scrollMax: sc.scrollHeight - sc.clientHeight, btns, vw: innerWidth, vh: innerHeight };
+    });
+    const before = await measure();
+    console.log(`    ${tag} before:`, JSON.stringify(before));
+    if (before.btns.length < 3) throw new Error(`expected apply, gear and close buttons: ${JSON.stringify(before.btns)}`);
+    if (before.scrollMax <= 0) throw new Error('the weapon list should be taller than its area, so the test can scroll it');
+    await page.screenshot({ path: path.join(out, `services-sticky-${tag}-top.png`) });
+    await page.evaluate(() => { document.querySelector('.svc-scroll').scrollTop = 9999; });
+    await page.waitForTimeout(200);
+    const after = await measure();
+    console.log(`    ${tag} after:`, JSON.stringify(after));
+    if (after.scrollTop <= 0) throw new Error('the list did not scroll');
+    for (const [i, b] of after.btns.entries()) {
+      const o = before.btns[i];
+      if (b.t !== o.t || b.b !== o.b) throw new Error(`button "${b.text}" moved when the list scrolled: ${o.t} -> ${b.t}`);
+      if (b.t < after.panel.t || b.b > after.panel.b || b.l < 0 || b.r > after.vw || b.t < 0 || b.b > after.vh) throw new Error(`button "${b.text}" is not fully visible: ${JSON.stringify(b)} in ${JSON.stringify(after.panel)} / ${after.vw}x${after.vh}`);
+    }
+    await page.screenshot({ path: path.join(out, `services-sticky-${tag}-scrolled.png`) });
+    // The buttons still work with the list scrolled: close it.
+    await page.locator('.svc-actions button', { hasText: 'Close' }).click();
+    await page.waitForTimeout(400);
+    if (await page.locator('.svc-panel:not([hidden])').count()) throw new Error('the Close button did not close the services screen');
+  };
+  await scenario(browser, 'services-sticky', (page) => servicesStickyCheck(page, 'desktop'));
+  await scenario(browser, 'services-sticky-phone', (page) => servicesStickyCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  // N.9 Recall Beacon: the loadout entry on the respawn screen, buying it, the hotbar action, the channel bar and the arrival.
+  await scenario(browser, 'recall-beacon', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; m.teams[g.team].tech.add('nanolab'); m.players.get(g.myId).credits = 900; });
+    await page.waitForSelector('button[data-recall]', { timeout: 15000 }).catch(() => {}); // the window redraws on a timer: wait for it instead of a fixed 600 ms (the old flake under load)
+    const btn = page.locator('button[data-recall]');
+    if ((await btn.count()) !== 1) throw new Error('the Recall Beacon entry is missing from the loadout window');
+    await btn.click(); // locked at first (no Nano Lab yet): a toast
+    await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; m.teams[g.team].tech.add('nanolab'); g.hud.respawnKey = ''; });
+    await page.waitForTimeout(400);
+    await page.locator('button[data-recall]').click();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(out, 'recall-loadout.png') });
+    // The match recomputes tech from the built structures, so give the team its Nano Lab again just before the spawn.
+    await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; m.teams[g.team].tech.add('nanolab'); m.players.get(g.myId).credits = 900; });
+    await page.keyboard.press('Space');
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
+    await fastForward(page, 30);
+    // The match recomputes tech from the built structures at any tick, so buy in one step: tech, credits and the want together (the soldier is at its stronghold, which buys at once).
+    await page.evaluate(() => { const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId); if (me?.alive) { m.teams[me.team].tech.add('nanolab'); me.credits = 900; g.net.send({ t: 'recall', op: 'want', on: true }); } });
+    await page.waitForTimeout(800); // the action list and the bar follow the buy a moment later
+    const pre = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      if (!me?.alive) throw new Error('the soldier did not deploy');
+      const s = m.teams[me.team].stronghold;
+      const n = m.recall.n(me);
+      // 140 m from the stronghold, nobody hurt us: out of combat.
+      me.pos.x = s.x + 140; me.pos.z = s.z; me.pos.y = m.terrain.heightAt(me.pos.x, me.pos.z) + 0.2; me.lastHurt = -99;
+      for (const q of m.players.values()) if (q.team !== me.team) { q.hp = q.maxHp; }
+      return { n, actions: g.actionBar.server.has('item.recall'), slot: Object.entries(g.actionBar.layout).find(([, id]) => id === 'item.recall')?.[0] ?? null, carried: g.systems.find((x) => x.id === 'recall').state.n };
+    });
+    console.log('    before:', JSON.stringify(pre));
+    if (pre.n !== 1 || !pre.actions || pre.carried !== 1 || !pre.slot) throw new Error(`the beacon was not bought or listed on the action bar: ${JSON.stringify(pre)}`);
+    await page.evaluate(() => window.starfall.game.net.send({ t: 'action', id: 'item.recall' }));
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 40; i++) m.tick(0.05); });
+    await page.waitForTimeout(600);
+    const mid = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      return { channeling: m.recall.channeling(me), bar: !g.actionBar.castEl.hidden, fx: g.systems.find((x) => x.id === 'recall').state.channels };
+    });
+    console.log('    channel:', JSON.stringify(mid));
+    if (!mid.channeling || !mid.bar) throw new Error(`the channel or its cast bar did not start: ${JSON.stringify(mid)}`);
+    await page.screenshot({ path: path.join(out, 'recall-channel.png') });
+    await fastForward(page, 6);
+    await page.waitForTimeout(500);
+    const post = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), s = m.teams[me.team].stronghold;
+      return { dist: Math.round(Math.hypot(me.pos.x - s.x, me.pos.z - s.z)), n: m.recall.n(me), channeling: m.recall.channeling(me) };
+    });
+    console.log('    after:', JSON.stringify(post));
+    if (post.channeling || post.n !== 0 || post.dist > 40) throw new Error(`the recall did not bring the soldier home: ${JSON.stringify(post)}`);
+    await page.screenshot({ path: path.join(out, 'recall-arrival.png') });
+  });
+
+  // N.6a gathering: ore seams on the map, the prompt at one, the E key starts the gather channel, the carry bar, a full pack
+  // (slow, no sprint), and delivery at the stronghold paying the team's flux.
+  await scenario(browser, 'gathering', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo&nofog`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
+    await fastForward(page, 30);
+    const at = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      if (!me?.alive) throw new Error('the soldier did not deploy');
+      const seam = m.gathering.seams.find((s) => s.side === me.team && s.kind === 'safe');
+      me.pos.x = seam.x; me.pos.z = seam.z; me.pos.y = m.terrain.heightAt(seam.x, seam.z) + 0.2; me.lastHurt = -99;
+      g.soldier.pos.set(seam.x, me.pos.y, seam.z);
+      for (const q of m.players.values()) if (q.team !== me.team) { q.hp = q.maxHp; q.pos.x = -seam.x; q.pos.z = -seam.z; }
+      return { id: seam.id, seams: m.gathering.seams.length, client: g.systems.find((x) => x.id === 'gathering').state.seams };
+    });
+    console.log('    at the seam:', JSON.stringify(at));
+    if (at.client !== at.seams || at.seams < 8) throw new Error(`the client does not know the seams: ${JSON.stringify(at)}`);
+    await page.waitForTimeout(700);
+    const prompt = await page.evaluate(() => { const v = window.starfall.game.systems.find((x) => x.id === 'gathering'); return { ...v.state, text: document.querySelector('.gth-prompt')?.textContent }; });
+    console.log('    prompt:', JSON.stringify(prompt));
+    if (!prompt.prompt) throw new Error(`no gather prompt at the seam: ${JSON.stringify(prompt)}`);
+    await page.screenshot({ path: path.join(out, 'gathering-prompt.png') });
+    await page.keyboard.press('KeyE');
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 40; i++) m.tick(0.05); });
+    await page.waitForTimeout(500);
+    const mid = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      return { cast: !!m.actions.casting(me), bar: !g.actionBar.castEl.hidden, carry: m.gathering.carryOf(me) };
+    });
+    console.log('    channel:', JSON.stringify(mid));
+    if (!mid.cast || !mid.bar) throw new Error(`the gather channel or its cast bar did not start: ${JSON.stringify(mid)}`);
+    await fastForward(page, 1.5);
+    await page.waitForTimeout(500);
+    const got = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      return { carry: m.gathering.carryOf(me), client: g.systems.find((x) => x.id === 'gathering').state.carry, bar: !document.querySelector('.gth-carry').hidden };
+    });
+    console.log('    gathered:', JSON.stringify(got));
+    if (got.carry < 20 || got.client !== got.carry || !got.bar) throw new Error(`the load did not arrive: ${JSON.stringify(got)}`);
+    await page.screenshot({ path: path.join(out, 'gathering-carry.png') });
+    // A full pack: slowed, no sprint (server and the client's gate).
+    const full = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      m.gathering.setCarry(me, 100);
+      return { speed: m.statsOf(me).speed, sprint: m.reduce('canSprint', true, me) };
+    });
+    await page.waitForTimeout(700);
+    const gate = await page.evaluate(() => { const g = window.starfall.game; return { carryFull: g.carryFull, stepped: g.stamina.step(0.05, true, 5), stats: g.stats?.speed }; });
+    console.log('    full:', JSON.stringify({ ...full, ...gate }));
+    if (!(full.speed < 0.9) || full.sprint !== false || !gate.carryFull || gate.stepped !== false) throw new Error(`a full pack is not slowed or can sprint: ${JSON.stringify({ full, gate })}`);
+    await page.screenshot({ path: path.join(out, 'gathering-full.png') });
+    // Delivery at the stronghold.
+    const before = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), s = m.teams[me.team].stronghold;
+      me.pos.x = s.x + 15 + 4; me.pos.z = s.z; me.pos.y = m.terrain.heightAt(me.pos.x, me.pos.z) + 0.2;
+      return m.teams[me.team].flux;
+    });
+    await fastForward(page, 0.5);
+    await page.waitForTimeout(500);
+    const after = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      return { flux: m.teams[me.team].flux, carry: m.gathering.carryOf(me), delivered: m.gathering.stats.delivered };
+    });
+    console.log('    delivered:', JSON.stringify({ before, ...after }));
+    if (after.carry !== 0 || after.delivered < 100) throw new Error(`the load was not delivered: ${JSON.stringify({ before, after })}`);
+  });
+
+  // N.6b workers: the commander hires Haulers from the build bar, selects one by clicking, right-clicks a seam to send it gathering,
+  // and the team is paid for what it delivers; the panel and the minimap show them.
+  await scenario(browser, 'workers', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 1, size: 3 });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await fastForward(page, 5);
+    const btn = page.locator('#cmd-build .wk-hire');
+    if ((await btn.count()) !== 1) throw new Error('there is no Hire button in the commander build bar');
+    await page.evaluate(() => { const g = window.starfall.game; g.net.match.teams[g.team].flux = 900; });
+    await page.waitForTimeout(400);
+    await btn.click();
+    await fastForward(page, 3);
+    await btn.click();
+    await fastForward(page, 1);
+    await page.waitForTimeout(700);
+    const hired = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, v = g.systems.find((x) => x.id === 'workers');
+      const b = g.commanderCtl.target, s = m.teams[g.team].stronghold;
+      g.commanderCtl.focus(s.x, s.z);
+      return { server: m.workers.count(g.team), client: v.state, panel: document.querySelector('.wk-panel')?.textContent };
+    });
+    console.log('    hired:', JSON.stringify(hired));
+    if (hired.server !== 2 || hired.client.mine !== 2 || !hired.client.panel || !hired.client.button) throw new Error(`two workers should be hired and shown: ${JSON.stringify(hired)}`);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(out, 'workers-hired.png') });
+    // Click the first worker on screen: it becomes the selection.
+    const spot = await page.evaluate(() => {
+      const g = window.starfall.game, v = g.systems.find((x) => x.id === 'workers'), e = [...v.debug.ents.values()].find((q) => q.mine && q.show !== false);
+      const p = e && g.project(e.x, e.y + 0.9, e.z);
+      return p && { x: p.x, y: p.y, num: e.num };
+    });
+    if (!spot) throw new Error('no own worker is on screen');
+    await page.mouse.move(spot.x, spot.y);
+    await page.mouse.click(spot.x, spot.y);
+    await page.waitForTimeout(300);
+    let selected = await page.evaluate(() => window.starfall.game.systems.find((x) => x.id === 'workers').state.selected);
+    if (selected.length !== 1) throw new Error(`clicking a worker should select it: ${JSON.stringify(selected)}`);
+    // Right-click the nearest safe seam: that worker is ordered to gather there.
+    const seam = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, s = m.gathering.seams.find((q) => q.side === g.team && q.kind === 'safe');
+      g.commanderCtl.focus(s.x, s.z);
+      return { id: s.id, x: s.x, z: s.z };
+    });
+    await page.waitForTimeout(500);
+    const at = await page.evaluate((s) => { const p = window.starfall.game.project(s.x, window.starfall.game.terrain.heightAt(s.x, s.z), s.z); return p && { x: p.x, y: p.y }; }, seam);
+    await page.mouse.move(at.x, at.y);
+    await page.waitForTimeout(150);
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    await page.waitForTimeout(300);
+    const ordered = await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; return m.workers.of(g.team).map((w) => w.order?.k ?? 'auto'); });
+    console.log('    orders:', JSON.stringify(ordered));
+    if (ordered.filter((k) => k === 'gather').length !== 1) throw new Error(`exactly the selected worker should be sent to gather: ${JSON.stringify(ordered)}`);
+    await fastForward(page, 150);
+    await page.waitForTimeout(600);
+    const done = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, s = m.workers.stats.byTeam[g.team];
+      return { delivered: s.delivered, deliveries: s.deliveries, gathered: s.gathered, states: g.systems.find((x) => x.id === 'workers').state.states, panel: document.querySelector('.wk-panel')?.textContent };
+    });
+    console.log('    after 150 s:', JSON.stringify(done));
+    if (done.deliveries < 2 || done.delivered < 100) throw new Error(`the workers should have delivered ore: ${JSON.stringify(done)}`);
+    await page.screenshot({ path: path.join(out, 'workers-working.png') });
+    // A close look at one of them (the model, the selection ring).
+    await page.evaluate(() => {
+      const g = window.starfall.game, v = g.systems.find((x) => x.id === 'workers'), e = [...v.debug.ents.values()].find((q) => q.mine);
+      g.commanderCtl.height = 38; g.commanderCtl.focus(e.x, e.z);
+    });
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: path.join(out, 'workers-closeup.png') });
+    await page.locator('#minimap').screenshot({ path: path.join(out, 'workers-minimap.png') });
+  });
+
+  // N.6c construction sites: a placed structure is a site that stalls ("Needs a builder") until hired workers build it, the commander's
+  // selection box offers Send workers and Cancel site (50% back), and a worker finishes it.
+  await scenario(browser, 'construction', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 1, size: 3 });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await fastForward(page, 5);
+    const placed = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match;
+      m.teams[g.team].flux = 900;
+      const spot = m.teams[g.team].ai.place('sentry');
+      g.net.send({ t: 'build', type: 'sentry', x: spot.x, z: spot.z, rot: spot.rot });
+      return { spot, opening: [...m.structures.values()].filter((s) => s.team === g.team).map((s) => `${s.type}${s.progress >= 1 ? '' : '*'}`) };
+    });
+    console.log('    placed:', JSON.stringify(placed));
+        if (!placed.opening.includes('extractor') || !placed.opening.includes('sentry')) throw new Error(`the opening base should be pre-built: ${placed.opening}`);
+    await fastForward(page, 6);
+    await page.evaluate(() => { const g = window.starfall.game, s = [...g.structures.values()].find((q) => q.data.team === g.team && q.data.progress < 1); g.commanderCtl.focus(s.data.x, s.data.z); g.commanderCtl.height = 60; g.commanderCtl.selected = s.data.id; });
+    await page.waitForTimeout(3000);
+    const stalled = await page.evaluate(() => {
+      const g = window.starfall.game, v = g.systems.find((x) => x.id === 'construction'), m = g.net.match;
+      return { client: v.state, server: m.construction.sites().map((s) => ({ id: s.id, p: s.progress, stalled: m.construction.stalled(s.id) })), box: document.getElementById('cmd-selected')?.textContent };
+    });
+    console.log('    stalled:', JSON.stringify(stalled));
+    if (stalled.server.length !== 1 || !stalled.server[0].stalled || stalled.server[0].p > 0) throw new Error(`the site should stand stalled at 0%: ${JSON.stringify(stalled.server)}`);
+    if (stalled.client.labels !== 1 || !stalled.client.sites.some((r) => r.stall === 1)) throw new Error(`the client should label the stalled site: ${JSON.stringify(stalled.client)}`);
+    if (!/Needs a builder/.test(stalled.box) || !/Cancel site/.test(stalled.box) || !/Send workers/.test(stalled.box)) throw new Error(`the selection box should offer the site actions: ${stalled.box}`);
+    await page.screenshot({ path: path.join(out, 'construction-stalled.png') });
+    // Hire two workers: they help the site by themselves, and the commander can send them with the button as well.
+    await page.locator('#cmd-build .wk-hire').click();
+    await fastForward(page, 3);
+    await page.locator('#cmd-build .wk-hire').click();
+    await fastForward(page, 2);
+    await page.waitForTimeout(500);
+    await page.evaluate(() => [...document.querySelectorAll('#cmd-selected button')].find((b) => /Send workers/.test(b.textContent)).click()); // the selection box is rebuilt every frame: click in one go
+    await fastForward(page, 4);
+    await page.waitForTimeout(500);
+    const working = await page.evaluate(() => {
+      const g = window.starfall.game, v = g.systems.find((x) => x.id === 'construction'), m = g.net.match, s = m.construction.sites()[0];
+      return { client: v.state, builders: s ? m.construction.builders(s.id) : null, progress: s?.progress ?? 1, orders: m.workers.of(g.team).map((w) => w.order?.k ?? 'auto') };
+    });
+    console.log('    building:', JSON.stringify(working));
+    if (working.progress >= 1) throw new Error('the site finished before the builders were seen working');
+    await page.screenshot({ path: path.join(out, 'construction-building.png') });
+    await fastForward(page, 50);
+    await page.waitForTimeout(500);
+    const done = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, st = m.construction.stats;
+      const mine = [...m.structures.values()].filter((s) => s.team === g.team && s.type === 'sentry');
+      return { finished: st.finished, byWorkers: st.finishedByWorkers, sentries: mine.map((s) => s.progress), labels: g.systems.find((x) => x.id === 'construction').state.labels };
+    });
+    console.log('    after 50 s:', JSON.stringify(done));
+    if (done.byWorkers < 1 || done.sentries.some((p) => p < 1) || done.labels !== 0) throw new Error(`a worker should have finished the site: ${JSON.stringify(done)}`);
+    // A second site, cancelled from the selection box: half the price comes back.
+    const cancel = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match;
+      m.teams[g.team].flux = 600;
+      let spot = null, type = null;
+      for (type of ['sentry', 'pylon', 'wall', 'armory']) if ((spot = m.teams[g.team].ai.place(type))) break;
+      m.workers.order(g.team, null, { k: 'hold' }); // nobody takes it before the click
+      g.net.send({ t: 'build', type, x: spot.x, z: spot.z, rot: spot.rot });
+      return { flux: 600 };
+    });
+    await fastForward(page, 1);
+    await page.evaluate(() => { const g = window.starfall.game, s = [...g.structures.values()].find((q) => q.data.team === g.team && q.data.progress < 1); g.commanderCtl.focus(s.data.x, s.data.z); g.commanderCtl.selected = s.data.id; });
+    await page.waitForTimeout(600);
+    const before = await page.evaluate(() => { const g = window.starfall.game; return g.net.match.teams[g.team].flux; });
+    await page.evaluate(() => [...document.querySelectorAll('#cmd-selected button')].find((b) => /Cancel site/.test(b.textContent)).click());
+    await fastForward(page, 1);
+    const after = await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; return { flux: m.teams[g.team].flux, open: m.construction.openSites(g.team).length, cancelled: m.construction.stats.cancelled }; });
+    console.log('    cancel:', JSON.stringify({ cancel, before, after }));
+    if (after.open !== 0 || after.cancelled !== 1 || after.flux < before + 14) throw new Error(`cancelling should remove the site and refund half: ${JSON.stringify({ before, after })}`);
+  });
+
+  // N.6d: the Ore Depot: key 0 picks it in the
+  // commander's build bar, a placed depot is a site a worker builds, then a worker delivers its ore there (not at the far stronghold).
+  await scenario(browser, 'economy-depot', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 1, size: 3 });
+    await page.goto(base);
+    await page.click('#play-solo');
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    const mode = await page.evaluate(() => { const m = window.starfall.game.net.match; return { seams: window.starfall.game.placementContext().seams.length, opening: m.construction.stats.opening }; });
+    console.log('    match:', JSON.stringify(mode));
+    if (!mode.seams) throw new Error(`the one economy should have ore seams: ${JSON.stringify(mode)}`);
+    await page.keyboard.press('Digit0');
+    const picking = await page.evaluate(() => window.starfall.game.commanderCtl.placing?.type ?? null);
+    await page.keyboard.press('Escape');
+    if (picking !== 'depot') throw new Error(`key 0 should pick the depot: ${picking}`);
+    // Place one beside the team's nearest flank seam with match.build (the rules the build message and the ghost use), then a worker builds it.
+    const placed = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, team = g.team, home = m.teams[team].stronghold;
+      m.teams[team].flux = 2000;
+      const seams = m.gathering.seams.filter((q) => q.side === team && q.kind === 'flank').sort((a, b) => Math.hypot(a.x - home.x, a.z - home.z) - Math.hypot(b.x - home.x, b.z - home.z));
+      for (const q of seams) for (let i = 0; i < 36; i++) {
+        const a = i * 0.7, r = 9 + (i % 3) * 5, s = m.build(team, 'depot', q.x + Math.sin(a) * r, q.z + Math.cos(a) * r, 0);
+        if (typeof s === 'object') return { id: s.id, x: s.x, z: s.z, seam: q.id, site: !!s.site };
+      }
+      return null;
+    });
+    console.log('    depot:', JSON.stringify(placed));
+    if (!placed?.site) throw new Error('a depot site should be placed near a seam');
+    await page.locator('#cmd-build .wk-hire').click();
+    await fastForward(page, 3);
+    await page.evaluate((d) => { const g = window.starfall.game, m = g.net.match; m.workers.order(g.team, null, { k: 'build', sid: d.id }); }, placed);
+    await fastForward(page, 70);
+    await page.evaluate((d) => { const g = window.starfall.game, m = g.net.match; m.workers.order(g.team, null, { k: 'gather', seam: d.seam }); g.commanderCtl.focus(d.x, d.z); g.commanderCtl.height = 45; g.commanderCtl.selected = d.id; }, placed);
+    await fastForward(page, 60);
+    await page.waitForTimeout(1200);
+    const res = await page.evaluate((d) => {
+      const g = window.starfall.game, m = g.net.match, s = m.structures.get(d.id);
+      return { progress: s?.progress ?? null, depot: m.gathering.stats.points.depot, view: !!g.structures.get(d.id), box: document.getElementById('cmd-selected')?.textContent };
+    }, placed);
+    console.log('    after:', JSON.stringify(res));
+    if (res.progress !== 1 || !res.view) throw new Error(`the worker should have finished the depot: ${JSON.stringify(res)}`);
+    if (!(res.depot.worker > 0)) throw new Error(`the worker should deliver at the depot: ${JSON.stringify(res.depot)}`);
+    await page.screenshot({ path: path.join(out, 'economy-depot.png') });
+  });
+
+  // R.1 redeploy: next to the stronghold the prompt shows, Alt+E opens the destination sheet, picking a Field Relay starts the
+  // channel (bar), and after it the soldier stands at the relay with the same gear.
+  await scenario(browser, 'redeploy', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
+    await fastForward(page, 30);
+    const setup = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      if (!me?.alive) throw new Error('the soldier did not deploy');
+      const s = m.teams[me.team].stronghold, dir = s.x > 0 ? -1 : 1;
+      const relay = m.addStructure(me.team, 'beacon', s.x + dir * 110, s.z, 0, 1);
+      me.credits = 400; me.lastHurt = -99;
+      for (const q of m.players.values()) if (q.team !== me.team) q.hp = q.maxHp;
+      const x = s.x + 17, z = s.z;
+      me.pos.x = x; me.pos.z = z; me.pos.y = m.terrain.heightAt(x, z) + 0.2;
+      g.soldier.pos.set(x, me.pos.y, z);
+      return { relay: relay.id, items: me.arsenal.items.join() };
+    });
+    await page.waitForTimeout(800);
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 4; i++) m.tick(0.05); });
+    await page.waitForTimeout(500);
+    await page.keyboard.press('Alt+KeyE');
+    await page.waitForTimeout(400);
+    const btn = page.locator(`.rdp-panel button[data-to="${setup.relay}"]`);
+    if ((await btn.count()) !== 1) throw new Error('the Field Relay is not listed in the redeploy sheet');
+    await page.screenshot({ path: path.join(out, 'redeploy-sheet.png') });
+    await btn.click();
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 20; i++) m.tick(0.05); });
+    await page.waitForTimeout(400);
+    const mid = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      return { channeling: m.redeploy.channeling(me), bar: !document.querySelector('.rdp-bar').hidden };
+    });
+    console.log('    channel:', JSON.stringify(mid));
+    if (!mid.channeling || !mid.bar) throw new Error(`the redeploy channel or its bar did not start: ${JSON.stringify(mid)}`);
+    await page.screenshot({ path: path.join(out, 'redeploy-channel.png') });
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 80; i++) m.tick(0.05); });
+    await page.waitForTimeout(600);
+    const post = await page.evaluate((r) => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), s = m.structures.get(r);
+      return { dist: Math.round(Math.hypot(me.pos.x - s.x, me.pos.z - s.z)), mine: Math.round(Math.hypot(g.soldier.pos.x - s.x, g.soldier.pos.z - s.z)), channeling: m.redeploy.channeling(me), items: me.arsenal.items.join(), alive: me.alive };
+    }, setup.relay);
+    console.log('    after:', JSON.stringify(post));
+    if (!post.alive || post.channeling || post.dist > 20 || post.mine > 25 || post.items !== setup.items) throw new Error(`the redeploy did not move the soldier to the relay: ${JSON.stringify(post)}`);
+    await page.screenshot({ path: path.join(out, 'redeploy-arrival.png') });
+  });
+
+  // P3.5: the field banner stack must not sit on the target frame, chat, hotbar, minimap, window list, capture bar or the other HUD blocks.
+  const bannerClear = (page) => page.evaluate(() => {
+    const box = document.querySelector('.fld-banners');
+    const kids = [...(box?.children || [])];
+    if (!kids.length) return { shown: 0, hits: [] };
+    const rs = kids.map((k) => k.getBoundingClientRect());
+    const hits = [];
+    for (const sel of ['.tg-frame', '#chat', '#chat-log', '#chat-input', '.ab-root', '#minimap', '#mm-wrap', '#side', '.fld-list', '.fld-cap', '#topbar', '#perk-xp', '#perk-owned', '#killfeed', '#vitals', '#cmdbar', '.inv-cmd', '#toasts .toast', '.threat', '#threat-badge']) {
+      for (const e of document.querySelectorAll(sel)) {
+        if (e.hidden || e.closest('[hidden]')) continue;
+        const cs = getComputedStyle(e);
+        if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+        const b = e.getBoundingClientRect();
+        if (b.width < 2 || b.height < 2 || (e.children.length === 0 && !e.textContent.trim() && sel.startsWith('#chat'))) continue;
+        for (const r of rs) if (r.left < b.right - 1 && r.right > b.left + 1 && r.top < b.bottom - 1 && r.bottom > b.top + 1) hits.push(`${sel} ${Math.round(b.left)},${Math.round(b.top)} ${Math.round(b.width)}x${Math.round(b.height)}`);
+      }
+    }
+    const first = rs[0], last = rs[rs.length - 1];
+    return { shown: kids.length, hits: [...new Set(hits)], box: `${Math.round(first.left)},${Math.round(first.top)} to ${Math.round(first.right)},${Math.round(last.bottom)}`, inside: first.left >= 0 && first.right <= innerWidth && last.bottom <= innerHeight };
+  });
+
+  // P3.1/P3.2 Control Fields: the window list announces the opening window, the towers stand on the map, standing in an open zone
+  // shows the capture bar, the bar fills while the enemy is away, and the flip turns the tower to our colour (and counts on the list).
+  await scenario(browser, 'fields', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo&nofog`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
+    await fastForward(page, 100);
+    await page.waitForTimeout(800);
+    const ann = await page.evaluate(() => {
+      const g = window.starfall.game, f = g.systems.find((s) => s.id === 'fields');
+      return { n: f.list().length, windows: f.list().filter((x) => x.window === 'announced').length, state: f.state, text: document.querySelector('.fld-list')?.textContent || '' };
+    });
+    console.log('    announced:', JSON.stringify(ann));
+    if (ann.n < 3 || ann.windows !== ann.n || !ann.state.listShown || !/opens/.test(ann.text)) throw new Error(`the opening window was not announced on the HUD: ${JSON.stringify(ann)}`);
+    if (!ann.state.banners.includes('warn')) throw new Error(`no banner announced the opening window: ${JSON.stringify(ann.state.banners)}`);
+    const bc = await bannerClear(page);
+    console.log('    banner:', JSON.stringify(bc));
+    if (bc.hits.length || !bc.inside) throw new Error(`the field banner overlaps the HUD: ${JSON.stringify(bc)}`);
+    await page.screenshot({ path: path.join(out, 'fields-banner.png') });
+    await fastForward(page, 82);
+    await page.waitForTimeout(600);
+    const setup = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), f = m.map.fields[0];
+      if (!me?.alive) throw new Error('the soldier did not deploy');
+      const dx = me.team === 0 ? 14 : -14;
+      const x = f.x + dx, z = f.z + 4;
+      me.pos.x = x; me.pos.z = z; me.pos.y = m.terrain.heightAt(x, z) + 0.2;
+      g.soldier.pos.set(x, me.pos.y, z);
+      g.soldier.yaw = me.yaw = Math.atan2(-(f.x - x), -(f.z - z));
+      g.soldier.pitch = 0.18;
+      return { team: me.team, field: f.id };
+    });
+    // Keep the enemy out of the zone and the soldier alive while the bar fills (the real contest is the sim's job).
+    const clear = () => page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), f = m.map.fields[0];
+      me.hp = me.maxHp;
+      for (const q of m.players.values()) {
+        if (q === me || q.role !== 'soldier' || !q.alive || !q.pos) continue;
+        if (Math.hypot(q.pos.x - f.x, q.pos.z - f.z) < 60) { const b = m.map.bases[q.team]; q.pos.x = b.x + 10; q.pos.z = b.z; q.pos.y = m.terrain.heightAt(q.pos.x, q.pos.z) + 0.2; }
+      }
+    });
+    for (let i = 0; i < 3; i++) { await clear(); await page.evaluate(() => { const m = window.starfall.game.net.match; for (let k = 0; k < 20; k++) m.tick(0.05); }); }
+    await page.waitForTimeout(900);
+    const open = await page.evaluate(() => {
+      const g = window.starfall.game, f = g.systems.find((s) => s.id === 'fields');
+      return { windows: f.list().filter((x) => x.window === 'open').length, state: f.state, cap: document.querySelector('.fld-cap')?.textContent || '' };
+    });
+    console.log('    open:', JSON.stringify(open));
+    if (open.windows < 3 || !open.state.capShown || !/Capture|capturing/i.test(open.cap)) throw new Error(`the open window or the capture bar is not shown: ${JSON.stringify(open)}`);
+    await page.screenshot({ path: path.join(out, 'fields-zone.png') });
+    for (let i = 0; i < 20; i++) { await clear(); await page.evaluate(() => { const m = window.starfall.game.net.match; for (let k = 0; k < 20; k++) m.tick(0.05); }); }
+    await page.waitForTimeout(600);
+    const mid = await page.evaluate(() => {
+      const g = window.starfall.game, f = g.systems.find((s) => s.id === 'fields');
+      const x = f.list()[0];
+      return { progress: x.progress, team: x.progressTeam, owner: x.owner, cap: document.querySelector('.fld-cap')?.textContent || '' };
+    });
+    console.log('    after 20 s:', JSON.stringify(mid));
+    if (!(mid.progress > 0.3) || mid.team !== setup.team) throw new Error(`the capture bar did not fill for our team: ${JSON.stringify(mid)}`);
+    await page.screenshot({ path: path.join(out, 'fields-capturing.png') });
+    for (let i = 0; i < 25; i++) { await clear(); await page.evaluate(() => { const m = window.starfall.game.net.match; for (let k = 0; k < 20; k++) m.tick(0.05); }); }
+    await page.waitForTimeout(800);
+    const post = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, f = g.systems.find((s) => s.id === 'fields');
+      return { owner: f.list()[0].owner, mine: g.team, server: m.fields.get(0).owner, held: m.fields.owned(g.team), text: document.querySelector('.fld-list')?.textContent || '' };
+    });
+    console.log('    captured:', JSON.stringify(post));
+    if (post.owner !== post.mine || post.server !== post.mine) throw new Error(`the field did not flip to our team: ${JSON.stringify(post)}`);
+    await page.screenshot({ path: path.join(out, 'fields-captured.png') });
+    const capBanner = await page.evaluate(() => window.starfall.game.systems.find((s) => s.id === 'fields').state.banners);
+    if (!capBanner.includes('captured')) throw new Error(`no captured banner after the flip: ${JSON.stringify(capBanner)}`);
+    const bc2 = await bannerClear(page);
+    if (bc2.hits.length || !bc2.inside) throw new Error(`the field banners overlap the HUD after the capture: ${JSON.stringify(bc2)}`);
+    // The towers are in the world: look at a different field from a distance for a screenshot.
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), f = m.map.fields[1];
+      const dx = f.x > 0 ? -60 : 60, x = f.x + dx, z = f.z;
+      for (const q of m.players.values()) if (q !== me && q.pos && Math.hypot(q.pos.x - f.x, q.pos.z - f.z) < 90) q.pos.x = f.x + 400;
+      me.pos.x = x; me.pos.z = z; me.pos.y = m.terrain.heightAt(x, z) + 0.2;
+      g.soldier.pos.set(x, me.pos.y, z);
+      g.soldier.yaw = me.yaw = Math.atan2(-(f.x - x), -(f.z - z));
+      g.soldier.pitch = 0.2;
+      me.hp = me.maxHp;
+    });
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: path.join(out, 'fields-tower.png') });
+    // One tower of each type (the second field is re-typed in the client only), seen from the same spot: a distinct model each.
+    const models = [];
+    for (const ty of ['forward', 'flux', 'salvage', 'hive', 'uplink']) {
+      const got = await page.evaluate((ty) => {
+        const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), f = m.map.fields[1], sys = g.systems.find((s) => s.id === 'fields');
+        const w = JSON.parse(JSON.stringify(m.systemData('welcome', me).fields));
+        w.f[1].ty = ty;
+        w.o[1] = ty === 'flux' || ty === 'hive' ? -1 : me.team;
+        sys.onWelcome(w);
+        const dx = f.x > 0 ? -21 : 21, x = f.x + dx, z = f.z + 4;
+        me.pos.x = x; me.pos.z = z; me.pos.y = m.terrain.heightAt(x, z) + 0.2;
+        g.soldier.pos.set(x, me.pos.y, z);
+        g.soldier.yaw = me.yaw = Math.atan2(-(f.x - x), -(f.z - z));
+        g.soldier.pitch = 0.5;
+        me.hp = me.maxHp;
+        return sys.list().find((q) => q.n === 1)?.model;
+      }, ty);
+      models.push(got);
+      await page.waitForTimeout(700);
+      await page.screenshot({ path: path.join(out, `fields-tower-${ty}.png`), clip: { x: 340, y: 0, width: 600, height: 480 } });
+    }
+    console.log('    models:', models.join());
+    if (models.join() !== 'forward,flux,salvage,hive,uplink') throw new Error(`the towers did not take their type's model: ${models.join()}`);
+  });
+
+  // P3.5 on a phone-sized touch screen: the banner stack and the window list fit and stay off the other HUD blocks.
+  await scenario(browser, 'fields-phone', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
+    await fastForward(page, 100);
+    await page.waitForTimeout(800);
+    const r = await page.evaluate(() => {
+      const g = window.starfall.game, f = g.systems.find((s) => s.id === 'fields');
+      const box = document.querySelector('.fld-list')?.getBoundingClientRect();
+      return { banners: f.state.banners, list: box ? { l: Math.round(box.left), r: Math.round(box.right), b: Math.round(box.bottom) } : null, w: innerWidth, h: innerHeight };
+    });
+    const bc = await bannerClear(page);
+    console.log('    phone:', JSON.stringify({ ...r, ...bc }));
+    if (!r.banners.includes('warn') || !r.list || r.list.r > r.w) throw new Error(`the banner or window list is missing or off the phone screen: ${JSON.stringify(r)}`);
+    if (bc.hits.length || !bc.inside) throw new Error(`the field banner overlaps the phone HUD: ${JSON.stringify(bc)}`);
+    await page.screenshot({ path: path.join(out, 'fields-phone.png') });
+  }, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  // P3.5: in the commander view the window list stays clear of the Modules panel (and the banner stack).
+  await scenario(browser, 'fields-commander', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 'auto', size: 3 });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
+    await fastForward(page, 100);
+    await page.waitForTimeout(900);
+    const r = await page.evaluate(() => {
+      const rect = (sel) => { const e = document.querySelector(sel); if (!e || e.hidden) return null; const b = e.getBoundingClientRect(); return b.width ? { l: b.left, t: b.top, r: b.right, b: b.bottom } : null; };
+      return { mode: window.starfall.game.mode, list: rect('.fld-list'), mods: rect('.inv-cmd'), banners: rect('.fld-banners'), bar: rect('#cmdbar'), mm: rect('#minimap') };
+    });
+    console.log('    commander:', JSON.stringify(r));
+    const hit = (a, b) => a && b && a.l < b.r - 1 && a.r > b.l + 1 && a.t < b.b - 1 && a.b > b.t + 1;
+    if (r.mode !== 'commander' || !r.list || !r.mods) throw new Error(`not in the commander view with the list and the Modules panel: ${JSON.stringify(r)}`);
+    for (const k of ['mods', 'banners', 'bar', 'mm']) if (hit(r.list, r[k])) throw new Error(`the field list overlaps ${k}: ${JSON.stringify(r)}`);
+    const bc = await bannerClear(page);
+    if (bc.hits.length) throw new Error(`the field banner overlaps the commander HUD: ${JSON.stringify(bc)}`);
+    await page.screenshot({ path: path.join(out, 'fields-commander.png') });
+  });
+
+  // P3.3 / P3.4 outposts and bonuses: the commander of the holding team builds on a pad (the ghost snaps onto it; a foreign field and the
+  // rest of the zone refuse), the held-field bonuses and Bulwark show in the field list, the outpost collapses when the field flips.
+  await scenario(browser, 'outposts', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 1, size: 3 });
+    await page.goto(`${base}/?solo&nofog`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await fastForward(page, 5);
+    const setup = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, f = m.fields.get(0), pad = f.pads[0], other = m.fields.get(1);
+      m.teams[g.team].flux = 3000;
+      m.fields.capture(0, g.team, []);
+      const ctx = g.placementContext();
+      g.commanderCtl.height = 46; g.commanderCtl.focus(f.x, f.z);
+      return { team: g.team, pad: { x: pad.x, z: pad.z }, field: f.name, type: f.type, zone: { x: f.x, z: f.z }, other: other.pads[0], hasPads: !!ctx.pads };
+    });
+    await page.waitForTimeout(600);
+    const rules = await page.evaluate((s) => {
+      const g = window.starfall.game, pr = g.fieldPads;
+      return {
+        snap: pr.rule(s.team, 'sentry', s.pad.x + 1.5, s.pad.z - 1),
+        zone: pr.rule(s.team, 'sentry', s.zone.x, s.zone.z),
+        foreign: pr.rule(s.team, 'sentry', s.other.x, s.other.z),
+        wrong: pr.rule(s.team, 'extractor', s.pad.x, s.pad.z),
+        away: pr.rule(s.team, 'sentry', 0, 0),
+      };
+    }, setup);
+    console.log('    rules:', JSON.stringify(rules));
+    if (!setup.hasPads || !rules.snap?.ok || Math.abs(rules.snap.x - setup.pad.x) > 0.1 || rules.zone?.ok !== false || rules.foreign?.ok !== false || rules.wrong?.ok !== false || rules.away !== null) throw new Error(`the pad rules are wrong on the client: ${JSON.stringify(rules)}`);
+    await page.screenshot({ path: path.join(out, 'outposts-pads.png') });
+    // Build a sentry and a relay on two pads through the real message.
+    await page.evaluate((s) => {
+      const g = window.starfall.game, f = g.net.match.fields.get(0);
+      g.net.send({ t: 'build', type: 'sentry', x: s.pad.x + 1, z: s.pad.z, rot: 0 });
+      g.net.send({ t: 'build', type: 'beacon', x: f.pads[1].x, z: f.pads[1].z, rot: 0 });
+    }, setup);
+    await finishSites(page);
+    await fastForward(page, 30);
+    await page.waitForTimeout(900);
+    const built = await page.evaluate((s) => {
+      const g = window.starfall.game, m = g.net.match, f = g.systems.find((x) => x.id === 'fields');
+      const on = [...m.structures.values()].filter((q) => q.team === s.team && m.fieldOutposts.rules.on(q)).map((q) => q.type);
+      return { on, spawn: m.spawnPoints(s.team).length, clientHas: [...g.structures.values()].filter((q) => q.data.team === s.team && g.fieldPads.on(q.data)).length, state: f.state, text: document.querySelector('.fld-list')?.textContent || '' };
+    }, setup);
+    console.log('    built:', JSON.stringify({ ...built, text: built.text.slice(0, 160) }));
+    if (built.on.length !== 2 || built.clientHas !== 2 || built.spawn < 2) throw new Error(`the outpost was not built on the pads: ${JSON.stringify(built)}`);
+    if (!/Bulwark/.test(built.text) || !/Dominance/.test(built.text)) throw new Error(`the field list lacks the Bulwark and dominance lines: ${built.text}`);
+    await page.screenshot({ path: path.join(out, 'outposts-built.png') });
+    // The field flips to the enemy: the outpost collapses on both sides.
+    await page.evaluate((s) => { const m = window.starfall.game.net.match; m.fields.capture(0, 1 - s.team, []); }, setup);
+    await fastForward(page, 1);
+    await page.waitForTimeout(700);
+    const gone = await page.evaluate((s) => {
+      const g = window.starfall.game, m = g.net.match;
+      return { server: [...m.structures.values()].filter((q) => q.team === s.team && m.fieldOutposts.rules.on(q)).length, client: [...g.structures.values()].filter((q) => q.data.team === s.team && g.fieldPads.on(q.data)).length };
+    }, setup);
+    console.log('    after the flip:', JSON.stringify(gone));
+    if (gone.server !== 0 || gone.client !== 0) throw new Error(`the outpost did not collapse: ${JSON.stringify(gone)}`);
+    await page.screenshot({ path: path.join(out, 'outposts-collapsed.png') });
+  });
+
+  // B.2 vision: the fog on the minimap, an enemy outside vision is hidden (body, dot) and one inside is shown, and a planted Scout
+  // Beacon opens the fog around it (placement ghost, hotbar key, channel, beacon in the world).
+  const visionStart = async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.evaluate(() => localStorage.removeItem('starfall.minimap'));
+    await page.goto(`${base}/?solo&fog`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 20);
+    await page.waitForTimeout(700);
+  };
+  // In-page helpers: a spot outside every vision source, the minimap/terrain brightness ratio, red enemy dots on the minimap.
+  const visionHelpers = () => {
+    const g = window.starfall.game, m = g.net.match, v = g.systems.find((x) => x.id === 'vision'), R = g.map.radius;
+    const me = m.players.get(g.myId);
+    const clear = (x, z, pad = 40) => !v.debug.sources.some((s) => Math.hypot(s.x - x, s.z - z) < s.r + pad);
+    const foes = [...m.players.values()].filter((q) => q.team !== me.team && q.role === 'soldier');
+    const put = (q, x, z) => { q.pos.x = x; q.pos.z = z; q.pos.y = m.terrain.heightAt(x, z) + 0.2; if (q.vel) { q.vel.x = 0; q.vel.z = 0; } };
+    const shade = (x, z) => { // minimap brightness over the terrain image's brightness at a world point (1 = no fog)
+      const mm = document.getElementById('minimap'), N = mm.width, [px, py] = g.hud.map(x, z, N);
+      const a = mm.getContext('2d').getImageData(Math.round(px) - 1, Math.round(py) - 1, 3, 3).data;
+      const bg = g.hud.mapBg, i = Math.round((x + R) / (2 * R) * bg.width), j = Math.round((z + R) / (2 * R) * bg.height);
+      const b = bg.getContext('2d').getImageData(i - 1, j - 1, 3, 3).data;
+      let s1 = 0, s2 = 0;
+      for (let k = 0; k < a.length; k += 4) { s1 += a[k] + a[k + 1] + a[k + 2]; s2 += b[k] + b[k + 1] + b[k + 2]; }
+      return s1 / Math.max(1, s2);
+    };
+    const redDot = (x, z) => { // enemy dot pixels (#ff3040) within a few pixels of the point
+      const mm = document.getElementById('minimap'), N = mm.width, [px, py] = g.hud.map(x, z, N);
+      const d = mm.getContext('2d').getImageData(Math.round(px) - 7, Math.round(py) - 7, 15, 15).data;
+      let n = 0;
+      for (let k = 0; k < d.length; k += 4) if (d[k] > 220 && d[k + 1] < 90 && d[k + 2] < 100) n++;
+      return n;
+    };
+    const spots = () => { // points on the map's flank that nothing of the team sees
+      const b = g.map.bases[me.team], len = Math.hypot(b.x, b.z) || 1, px = -b.z / len, pz = b.x / len, out = [];
+      for (const side of [1, -1]) for (const d of [200, 260, 320, 140, 230]) { const x = px * d * side, z = pz * d * side; if (clear(x, z) && Math.hypot(x, z) < R - 80) out.push([x, z]); }
+      return out;
+    };
+    const spot = () => spots()[0] ?? null;
+    const medianShade = () => { const r = spots().map(([x, z]) => shade(x, z)).sort((a, b) => a - b); return r.length ? r[Math.floor(r.length / 2)] : null; };
+    const fogAlpha = (x, z) => { const c = v.debug.fogCanvas; return c.getContext('2d').getImageData(Math.min(c.width - 1, Math.floor((x + R) / (2 * R) * c.width)), Math.min(c.height - 1, Math.floor((z + R) / (2 * R) * c.height)), 1, 1).data[3]; };
+    return { g, m, v, R, me, foes, put, shade, redDot, spot, spots, medianShade, clear, fogAlpha };
+  };
+  const visionHelperSrc = `(${visionHelpers.toString()})()`;
+  const inPage = (page, fn, arg = null) => page.evaluate(`(() => { const H = ${visionHelperSrc}; return (${fn.toString()})(H, ${JSON.stringify(arg)}); })()`);
+  await scenario(browser, 'vision-fog', async (page) => {
+    await visionStart(page);
+    const a = await inPage(page, (H) => {
+      const { g, v, me, spot } = H;
+      if (!me?.alive) throw new Error('the soldier did not deploy');
+      const p = spot(), b = g.map.bases[g.team];
+      return { on: v.state.on, spot: p, sources: v.state.sources, shadeFog: H.medianShade(), alphaFog: p ? H.fogAlpha(p[0], p[1]) : null, alphaOwn: H.fogAlpha(g.soldier.pos.x, g.soldier.pos.z) };
+    });
+    console.log('    fog:', JSON.stringify(a));
+    if (!a.on || !a.spot || a.sources < 2) throw new Error(`the fog is not on or has no dark spot: ${JSON.stringify(a)}`);
+    if (!(a.shadeFog < 0.85 && a.alphaFog > 120 && a.alphaOwn < 10)) throw new Error(`the minimap should be darker outside vision: ${JSON.stringify(a)}`);
+    await page.screenshot({ path: path.join(out, 'vision-fog-minimap.png') });
+    // An enemy next to me is seen; the same enemy at the dark spot is hidden: not drawn, no dot, no frozen body.
+    await inPage(page, (H) => { const { g, m, me, foes, put } = H; const q = foes[0]; q.alive = true; q.hp = q.maxHp;
+      // Near me, but on a spot no own worker or structure marker sits on (those squares are drawn over the enemy's dot on the minimap).
+      const own = [...(m.workers?.of?.(me.team) ?? [])].map((w) => w.pos ?? w), cover = [...m.structures.values()].filter((s) => s.team === me.team);
+      const at = [[40, 25], [-40, 25], [40, -25], [-40, -25], [55, 0], [-55, 0], [0, 55], [0, -55]].map(([dx, dz]) => [g.soldier.pos.x + dx, g.soldier.pos.z + dz])
+        .map((p) => ({ p, d: Math.min(1e9, ...own.map((w) => Math.hypot(w.x - p[0], w.z - p[1])), ...cover.map((s) => Math.hypot(s.x - p[0], s.z - p[1]) - 6)) }))
+        .sort((a, b) => b.d - a.d)[0].p;
+      put(q, at[0], at[1]); });
+    await page.waitForTimeout(900);
+    const near = await inPage(page, (H) => { const { g, foes, redDot } = H, b = g.bodies.get(foes[0].id); return { hidden: b.hidden, visible: b.character.group.visible, dot: redDot(b.pos.x, b.pos.z) }; });
+    console.log('    enemy near:', JSON.stringify(near));
+    if (near.hidden || !near.visible || near.dot < 3) throw new Error(`an enemy in vision should be drawn: ${JSON.stringify(near)}`);
+    await inPage(page, (H) => { const { foes, put, spot } = H; const [x, z] = spot(); put(foes[0], x, z); });
+    await page.waitForTimeout(1200);
+    const far = await inPage(page, (H) => { const { g, v, foes, redDot, spot } = H, b = g.bodies.get(foes[0].id), [x, z] = spot(); return { hidden: b.hidden, visible: b.character.group.visible, dot: redDot(x, z), ghosts: v.state.ghosts, posOf: g.posOf(`p${foes[0].id}`) }; });
+    console.log('    enemy far:', JSON.stringify(far));
+    if (!far.hidden || far.visible || far.dot > 0 || far.posOf) throw new Error(`an enemy outside vision should be hidden: ${JSON.stringify(far)}`);
+    if (far.ghosts < 1) throw new Error('a last-seen ghost should remain on the minimap');
+    // Buy a beacon at the stronghold, go to the dark spot, plant by the hotbar key (the ghost first, then the confirm).
+    await inPage(page, (H) => { const { g, me } = H; me.credits = 900; g.net.send({ t: 'scout', op: 'want', on: true }); });
+    await page.waitForTimeout(900);
+    const buy = await inPage(page, (H) => { const { g, v } = H; return { n: v.state.n, slot: Object.entries(g.actionBar.layout).find(([, id]) => id === 'item.scout')?.[0] ?? null, listed: g.actionBar.server.has('item.scout') }; });
+    console.log('    bought:', JSON.stringify(buy));
+    if (buy.n < 1 || !buy.listed || !buy.slot) throw new Error(`the Scout Beacon was not bought or put on the hotbar: ${JSON.stringify(buy)}`);
+    const spotXZ = await inPage(page, (H) => { const { g, me, foes, spot, put } = H; const [x, z] = spot(); const fb = g.map.bases[1 - g.team]; for (const q of foes) put(q, fb.x, fb.z); put(me, x, z); me.lastHurt = -99; me.hp = me.maxHp; return [x, z]; }); // the enemy goes home: nothing breaks the channel
+    await page.waitForTimeout(600);
+    await page.mouse.move(640, 360);
+    const key = /^\d$/.test(buy.slot) ? `Digit${buy.slot}` : `Key${buy.slot}`;
+    await page.keyboard.press(key);
+    await page.waitForTimeout(400);
+    const ghost = await inPage(page, (H) => ({ placing: H.v.state.placing, hint: document.querySelector('.vz-hint')?.textContent ?? null, shown: !document.querySelector('.vz-hint')?.hidden }));
+    console.log('    ghost:', JSON.stringify(ghost));
+    if (!ghost.placing || !ghost.shown) throw new Error(`the placement ghost did not appear: ${JSON.stringify(ghost)}`);
+    await page.screenshot({ path: path.join(out, 'vision-place-ghost.png') });
+    const ownBefore = await inPage(page, (H) => H.v.state.own); // the team's bots plant beacons too (B.3)
+    await page.keyboard.press(key);
+    await page.waitForTimeout(300);
+    await fastForward(page, 3);
+    await page.waitForTimeout(700);
+    const planted = await inPage(page, (H) => ({ own: H.v.state.own, n: H.v.state.n, placing: H.v.state.placing, toasts: [...document.querySelectorAll('#toasts .toast')].map((t) => t.textContent).slice(0, 3), server: H.m.vision?.beacons(H.me.team).length, dist: Math.hypot(H.g.soldier.pos.x - H.me.pos.x, H.g.soldier.pos.z - H.me.pos.z) }));
+    console.log('    planted:', JSON.stringify(planted));
+    if (planted.own < ownBefore + 1 || planted.n !== buy.n - 1 || planted.placing) throw new Error(`the beacon was not planted: ${JSON.stringify(planted)}`);
+    // Walk home: the beacon keeps the fog open around it, and an enemy standing there is seen.
+    await inPage(page, (H) => { const { g, me, put } = H; const b = g.map.bases[g.team]; put(me, b.x * 0.9, b.z * 0.9); });
+    await inPage(page, (H, at) => { H.put(H.foes[0], at[0] + 35, at[1] + 10); }, spotXZ);
+    await page.waitForTimeout(1500);
+    const open = await inPage(page, (H, at) => ({ alpha: H.fogAlpha(at[0], at[1]), hidden: H.g.bodies.get(H.foes[0].id).hidden, visible: H.g.bodies.get(H.foes[0].id).character.group.visible }), spotXZ);
+    console.log('    beacon opens the fog:', JSON.stringify(open));
+    if (open.alpha > 40) throw new Error(`the fog should be open around the beacon: ${JSON.stringify(open)}`);
+    if (open.hidden || !open.visible) throw new Error(`an enemy near the beacon should be seen: ${JSON.stringify(open)}`);
+    await page.screenshot({ path: path.join(out, 'vision-fog-beacon.png') });
+    await page.locator('#minimap').screenshot({ path: path.join(out, 'vision-minimap-beacon.png') });
+  });
+  // The commander sees the terrain fogged outside the team's vision (a shader uniform) and the same on the minimap; no placing.
+  await scenario(browser, 'vision-commander', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 1, size: 3 });
+    await page.goto(`${base}/?solo&fog`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3500);
+    const s = await page.evaluate(() => {
+      const g = window.starfall.game, v = g.systems.find((x) => x.id === 'vision'), u = g.world.groundMat.userData.uniforms;
+      const mm = document.getElementById('minimap'), ctx = mm.getContext('2d');
+      const lum = () => { g.hud.drawMinimap(); const d = ctx.getImageData(0, 0, mm.width, mm.height).data; let t = 0; for (let k = 0; k < d.length; k += 4) t += d[k] + d[k + 1] + d[k + 2]; return t; };
+      const fogged = lum(); v.debug.noFog = true; const clear = lum(); v.debug.noFog = false;
+      return { mode: g.mode, on: v.state.on, fogOn: u.uFogOn.value, sources: v.state.sources, minimap: fogged / clear };
+    });
+    console.log('    commander fog:', JSON.stringify(s));
+    if (s.mode !== 'commander' || !s.on || s.fogOn !== 1 || s.sources < 1 || !(s.minimap < 0.9)) throw new Error(`the commander's view should be fogged: ${JSON.stringify(s)}`);
+    await page.screenshot({ path: path.join(out, 'vision-commander.png') });
+  });
+  // The same on a phone-sized touch viewport: the fog shows on the small map.
+  await scenario(browser, 'vision-phone', async (page) => {
+    await visionStart(page);
+    const r = await inPage(page, (H) => {
+      const mm = document.getElementById('minimap'), ctx = mm.getContext('2d');
+      const lum = () => { H.g.hud.drawMinimap(); const d = ctx.getImageData(0, 0, mm.width, mm.height).data; let s = 0; for (let k = 0; k < d.length; k += 4) s += d[k] + d[k + 1] + d[k + 2]; return s; };
+      const fogged = lum(); H.v.debug.noFog = true; const clear = lum(); H.v.debug.noFog = false;
+      return { on: H.v.state.on, shade: fogged / clear, w: mm.getBoundingClientRect().width, hint: !!document.querySelector('.vz-hint') };
+    });
+    console.log('    phone:', JSON.stringify(r));
+    if (!r.on || !(r.shade < 0.85) || !r.hint) throw new Error(`the fog should show on the phone map: ${JSON.stringify(r)}`);
+    await page.screenshot({ path: path.join(out, 'vision-phone.png') });
+  }, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  // Melee and ranged (N.2a): an Arc Blade swing (arc effect, view model, third-person swing) and the settle readout of a ranged weapon.
+  await scenario(browser, 'solo-melee', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match;
+      m.teams[g.team].tech.add('armory'); // unlock the Arc Blade for the team
+      g.hud.pick({ primary: 'arcblade' });
+    });
+    await page.keyboard.press('Space');
+    await fastForward(page, 30);
+    const res = await page.evaluate(async () => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      if (!me?.alive) throw new Error('the soldier did not deploy');
+      if (me.arsenal.cur !== 'arcblade') throw new Error(`holding ${me.arsenal.cur}, expected the arcblade`);
+      const seen = { swings: 0, swingFx: 0 };
+      const dg = g.drawSwing.bind(g); g.drawSwing = (...a) => { seen.swings++; return dg(...a); };
+      const fx = g.effects.swing.bind(g.effects); g.effects.swing = (...a) => { seen.swingFx++; return fx(...a); };
+      const foe = [...m.players.values()].find((q) => q.team !== me.team && q.role === 'soldier');
+      if (!foe.alive) m.spawn(foe);
+      foe.bot = null; me.bot = null;
+      let pinned = false; // reset the foe's hp once, so damage dealt between pins is kept (it used to be wiped each loop: flaky)
+      const pin = (radii) => {
+        if (!foe.alive) m.spawn(foe);
+        const eye = [me.pos.x, me.pos.y + 1.5, me.pos.z];
+        for (const r of radii) for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * Math.PI * 2, x = me.pos.x + Math.cos(a) * r, z = me.pos.z + Math.sin(a) * r, y = m.terrain.heightAt(x, z) + 0.2;
+          if (Math.abs(y - me.pos.y) < 1 && m.los(eye, [x, y + 1, z], me.id)) { foe.pos.x = x; foe.pos.y = y; foe.pos.z = z; foe.vel.x = foe.vel.z = 0; if (!pinned) { foe.hp = foe.maxHp = 5000; pinned = true; } foe.spawnedAt = -99; return true; }
+        }
+        return false;
+      };
+      if (!pin([2.2, 2.6, 2.0, 3])) throw new Error('no spot in melee reach');
+      g.net.send({ t: 'combat', on: 1, id: `p${foe.id}` });
+      const t0 = performance.now();
+      // Count only this soldier's blade damage on the foe (the match's meleeHits counter includes every bot's swings, and the
+      // foe's hp can be healed, regenerated or reset to its max by a stats refresh between looks).
+      const mine = { hits: 0, dmg: 0 };
+      const dp = m.damagePlayer.bind(m);
+      m.damagePlayer = (v, dmg, a, w, ...rest) => { const n = dp(v, dmg, a, w, ...rest); if (v === foe && a === me && w === 'arcblade') { mine.hits++; mine.dmg += n; } return n; };
+      while (!(seen.swings && mine.hits) && performance.now() - t0 < 10000) { pin([2.2, 2.6, 2.0, 3]); for (let i = 0; i < 4; i++) m.tick(0.05); await new Promise((r) => setTimeout(r, 50)); }
+      m.damagePlayer = dp;
+      return { ...seen, myHits: mine.hits, myDamage: Math.round(mine.dmg * 10) / 10, foe: `${foe.race}.${foe.prof}`, swingsMade: m.combat.stats.meleeSwings };
+    });
+    console.log('    melee:', JSON.stringify(res));
+    if (!(res.swings > 0 && res.swingFx > 0)) throw new Error(`no swing was drawn: ${JSON.stringify(res)}`);
+    // Any foe, an Aegis in Iron Stance included, takes real blade damage (tests/aegis-melee.test.js).
+    if (!(res.myHits > 0 && res.myDamage > 0)) throw new Error(`the blade did no damage: ${JSON.stringify(res)}`);
+    // Third person: freeze the effects a moment after a swing so the arc is on the screenshot.
+    await page.evaluate(() => { const g = window.starfall.game; g.effects.update = () => {}; });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(out, 'melee-swing.png') });
+    // First person: the view model mid-swing.
+    await page.evaluate(() => {
+      const g = window.starfall.game, vm = g.soldier.viewModel, upd = vm.update.bind(vm);
+      vm.swingT = 0.55; vm.swingHeavy = false;
+      vm.update = (dt, sp, vis) => { vm.swingT = 0.55; upd(0, sp, vis); };
+    });
+    await page.mouse.move(640, 300);
+    for (let i = 0; i < 25; i++) await page.mouse.wheel(0, -100);
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: path.join(out, 'melee-viewmodel.png') });
+    // The ranged settle readout: with the pistol in hand and the target in range, running shows "Settling… (moving)".
+    const settle = await page.evaluate(async () => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      g.soldier.viewModel.update = Object.getPrototypeOf(g.soldier.viewModel).update; // un-freeze
+      g.soldier.select('pistol');
+      await new Promise((r) => setTimeout(r, 300));
+      return { cur: me.arsenal.cur };
+    });
+    if (settle.cur !== 'pistol') throw new Error(`could not switch to the pistol: ${JSON.stringify(settle)}`);
+    await page.keyboard.down('KeyW');
+    const seen = await page.evaluate(async () => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      const foe = [...m.players.values()].find((q) => q.team !== me.team && q.role === 'soldier');
+      const t0 = performance.now(), out = { settling: false, text: '', attacks: m.combat.stats.settleBlocks };
+      while (performance.now() - t0 < 4000 && !out.settling) {
+        // keep the target 8 m ahead of where I run, in the open
+        const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw);
+        foe.pos.x = me.pos.x + fx * 8; foe.pos.z = me.pos.z + fz * 8; foe.pos.y = m.terrain.heightAt(foe.pos.x, foe.pos.z) + 0.2; foe.hp = foe.maxHp = 5000; foe.spawnedAt = -99; foe.vel.x = foe.vel.z = 0;
+        g.targeting.select(`p${foe.id}`); g.net.send({ t: 'combat', on: 1, id: `p${foe.id}` });
+        for (let i = 0; i < 2; i++) m.tick(0.05);
+        await new Promise((r) => setTimeout(r, 60));
+        g.targeting.update(0.1); g.targeting.updateFrame(g.targeting.describe(g.target), g.posOf(g.target));
+        out.settling = g.settling; out.text = document.querySelector('.tg-state')?.innerText || '';
+      }
+      out.blocked = m.combat.stats.settleBlocks - out.attacks;
+      return out;
+    });
+    await page.keyboard.up('KeyW');
+    console.log('    settle:', JSON.stringify(seen));
+    if (!seen.settling || !/Settling/.test(seen.text)) throw new Error(`the target frame did not show the settle state: ${JSON.stringify(seen)}`);
+    await page.screenshot({ path: path.join(out, 'ranged-settling.png') });
+  });
+
+  await scenario(browser, 'sprint-key', async (page) => {
+    // N.7: two gears. Shift sprints (hold by default, toggle option); sprinting is faster, drains the stamina bar and the
+    // meter refills once it is released; the server (the in-page match) agrees with the client's meter.
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 60);
+    await page.waitForTimeout(1500);
+    const state = () => page.evaluate(() => {
+      const g = window.starfall.game, me = g.net.match.players.get(g.myId);
+      return { sprint: g.controls.sprint, mode: g.controls.sprintMode, v: g.stamina.st.v, sprinting: g.stamina.sprinting, speed: g.soldier.speed,
+        server: me.sta ? me.sta.st.v : null, bar: document.getElementById('stamina-fill')?.style.width, cls: document.getElementById('stamina-bar')?.className };
+    });
+    // Hold / toggle key behaviour.
+    const tap = async () => { await page.keyboard.down('ShiftLeft'); await page.waitForTimeout(80); const held = await state(); await page.keyboard.up('ShiftLeft'); await page.waitForTimeout(80); return { held, after: await state() }; };
+    let r = await tap();
+    if (r.held.mode !== 'hold' || !r.held.sprint || r.after.sprint) throw new Error(`sprint key should be hold by default: ${JSON.stringify(r)}`);
+    await page.evaluate(() => window.starfall.game.controls.setSprintMode('toggle'));
+    r = await tap();
+    if (!r.after.sprint) throw new Error(`toggle mode: first press should leave sprinting on: ${JSON.stringify(r)}`);
+    r = await tap();
+    if (r.after.sprint) throw new Error(`toggle mode: second press should switch sprinting off: ${JSON.stringify(r)}`);
+    await page.evaluate(() => window.starfall.game.controls.setSprintMode('hold'));
+    // Jog: W alone costs nothing.
+    await page.keyboard.down('KeyW');
+    await page.waitForTimeout(1500);
+    const jog = await state();
+    // Sprint: W + Shift is faster and drains the bar.
+    await page.keyboard.down('ShiftLeft');
+    await page.waitForTimeout(1800);
+    let sprint = await state();
+    // The game clock runs slower than real time on a loaded machine: give the bar up to 8 s of sprinting to drain.
+    for (let i = 0; i < 16 && sprint.v > 85; i++) { await page.waitForTimeout(500); sprint = await state(); }
+    await page.screenshot({ path: path.join(out, 'sprint-bar.png') });
+    await page.keyboard.up('ShiftLeft');
+    await page.keyboard.up('KeyW');
+    // Release: the meter refills after the delay.
+    await page.waitForTimeout(3500);
+    const rest = await state();
+    console.log('    jog', JSON.stringify(jog), '\n    sprint', JSON.stringify(sprint), '\n    rest', JSON.stringify(rest));
+    if (jog.v < 99 || jog.sprinting) throw new Error(`jogging should be free: ${JSON.stringify(jog)}`);
+    if (!sprint.sprinting || sprint.speed < jog.speed * 1.25) throw new Error(`sprinting should be faster than the jog: ${JSON.stringify({ jog, sprint })}`);
+    if (sprint.v > 85) throw new Error(`sprinting should drain the bar: ${JSON.stringify(sprint)}`);
+    if (Math.abs(sprint.server - sprint.v) > 12) throw new Error(`client and server meters disagree: ${JSON.stringify(sprint)}`);
+    if (rest.v < sprint.v + 15) throw new Error(`the meter should refill after the sprint: ${JSON.stringify({ sprint, rest })}`);
+  });
+
+  // U.1: the minimap shows you as a big own-colour arrow with a view cone, turns and zooms by key and button, remembers the
+  // options, and clear of the combat buttons. Run on a desktop and a phone-sized touch viewport.
+  const minimapCheck = async (page, tag) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.evaluate(() => localStorage.removeItem('starfall.minimap'));
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 20);
+    await page.waitForTimeout(400);
+    const probe = () => page.evaluate(() => {
+      const c = document.getElementById('minimap'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let own = 0, ring = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 250) continue;
+        if (d[i] > 20 && d[i] < 90 && d[i + 1] > 215 && d[i + 2] > 230) own++;   // the cyan arrow fill
+        if (d[i] > 245 && d[i + 1] > 245 && d[i + 2] > 245) ring++;            // its white halo
+      }
+      const R = (q) => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+      return { own, ring, w: c.getBoundingClientRect().width, map: R('#minimap'), btns: [R('#mm-orient'), R('#mm-zoom')], toggles: [...document.querySelectorAll('.ab-toggle')].map((b) => { const r = b.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }),
+        prefs: JSON.parse(localStorage.getItem('starfall.minimap') || 'null'), label: [document.getElementById('mm-orient').textContent, document.getElementById('mm-zoom').textContent] };
+    });
+    const a = await probe();
+    console.log('    ' + tag, JSON.stringify({ own: a.own, ring: a.ring, w: a.w, label: a.label }));
+    if (a.own < 40 || a.ring < 20) throw new Error(tag + ': your marker is not drawn on the minimap: ' + JSON.stringify({ own: a.own, ring: a.ring }));
+    const hit = (p, q) => p && q && p.l < q.r && q.l < p.r && p.t < q.b && q.t < p.b;
+    // The map is a circle: compare with the circle, not its square (the combat buttons may sit in the square's empty corner).
+    const cx = (a.map.l + a.map.r) / 2, cy = (a.map.t + a.map.b) / 2, rad = (a.map.r - a.map.l) / 2;
+    for (const t of a.toggles) {
+      const nx = Math.max(t.l, Math.min(cx, t.r)), ny = Math.max(t.t, Math.min(cy, t.b));
+      if (Math.hypot(nx - cx, ny - cy) < rad) throw new Error(tag + ': a combat button overlaps the minimap: ' + JSON.stringify({ t, map: a.map }));
+      for (const o of a.btns) if (hit(t, o)) throw new Error(tag + ': a combat button overlaps a minimap button: ' + JSON.stringify({ t, o }));
+    }
+    if (hit(a.btns[0], a.btns[1])) throw new Error(tag + ': the minimap buttons overlap');
+    await page.screenshot({ path: path.join(out, 'minimap-' + tag + '-fixed.png') });
+    // Keys: M turns the map with you, O zooms; both are remembered.
+    await page.keyboard.press('KeyM');
+    await page.keyboard.press('KeyO');
+    await page.waitForTimeout(300);
+    const b = await probe();
+    if (b.prefs?.orient !== 'rotate' || b.prefs?.zoom !== 1) throw new Error(tag + ': M / O did not change and save the options: ' + JSON.stringify(b.prefs));
+    if (b.own < 40) throw new Error(tag + ': the marker vanished on the turned, zoomed map');
+    await page.screenshot({ path: path.join(out, 'minimap-' + tag + '-rotate-zoom.png') });
+    // Buttons do the same; then a reload keeps the choice.
+    await page.click('#mm-zoom');
+    await page.click('#mm-orient');
+    const c = await probe();
+    if (c.prefs?.orient !== 'fixed' || c.prefs?.zoom !== 2) throw new Error(tag + ': the minimap buttons did not work: ' + JSON.stringify(c.prefs));
+  };
+  await scenario(browser, 'minimap', (page) => minimapCheck(page, 'desktop'));
+  await scenario(browser, 'minimap-mobile', (page) => minimapCheck(page, 'mobile'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  // U.4 exploration: solo vs AI has the fog (no &fog needed); at the start the minimap shows only the own base area (a faint shade
+  // elsewhere, no remembered marks of places nobody saw), and after scouting toward the enemy the discovered marks, the explored
+  // ground and the enemy stronghold appear. Screenshots go to <out>/stepU4/ (artifacts/stepU4/ with --artifacts).
+  await scenario(browser, 'minimap-explore', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.evaluate(() => localStorage.removeItem('starfall.minimap'));
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 6);
+    await page.waitForTimeout(700);
+    const shots = artifactsDir;
+    mkdirSync(shots, { recursive: true });
+    const probe = () => page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, v = g.systems.find((x) => x.id === 'vision'), R = g.map.radius;
+      const me = m.players.get(g.myId), b = g.map.bases[me.team];
+      const mm = document.getElementById('minimap'), N = mm.width;
+      const shade = (x, z) => {
+        const [px, py] = g.hud.map(x, z, N), a = mm.getContext('2d').getImageData(Math.round(px) - 1, Math.round(py) - 1, 3, 3).data;
+        const bg = g.hud.mapBg, i = Math.round((x + R) / (2 * R) * bg.width), j = Math.round((z + R) / (2 * R) * bg.height), c = bg.getContext('2d').getImageData(i - 1, j - 1, 3, 3).data;
+        let s1 = 0, s2 = 0;
+        for (let k = 0; k < a.length; k += 4) { s1 += a[k] + a[k + 1] + a[k + 2]; s2 += c[k] + c[k + 1] + c[k + 2]; }
+        return s1 / Math.max(1, s2);
+      };
+      const enemy = m.teams[1 - me.team].stronghold;
+      return {
+        on: v.state.on, explore: v.state.explore, known: v.state.known, cells: v.state.cells, total: m.vision.locations().length, serverKnown: m.vision.discovered(me.team).length,
+        shadeBase: shade(b.x, b.z), shadeCentre: shade(0, 0), shadeEnemy: shade(enemy.x, enemy.z),
+        enemyStronghold: [...g.structures.values()].some((s) => s.data.id === enemy.id), camps: g.systems.find((x) => x.id === 'camps')?.state?.() ?? null,
+        keys: v.state.knownKeys.length,
+      };
+    });
+    const a = await probe();
+    console.log('    start:', JSON.stringify(a));
+    if (!a.on || !a.explore) throw new Error('solo should have the fog and the exploration: ' + JSON.stringify(a));
+    if (!(a.known > 0 && a.known < a.total * 0.5)) throw new Error('only the own base area should be known at the start: ' + JSON.stringify(a));
+    if (!(a.shadeBase > 0.5 && a.shadeCentre < 0.4 && a.shadeEnemy < 0.4)) throw new Error('the minimap should show the own base and a shade elsewhere: ' + JSON.stringify(a));
+    if (a.enemyStronghold) throw new Error('the enemy stronghold is not known at the start');
+    await page.screenshot({ path: path.join(shots, 'minute0-page.png') });
+    await page.locator('#minimap').screenshot({ path: path.join(shots, 'minute0-minimap.png') });
+    // Scout: walk the soldier (the match's body, put by hand) along the line to the enemy base in hops.
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), b = g.map.bases[me.team], e = g.map.bases[1 - me.team];
+      window.__hops = [0.2, 0.35, 0.5, 0.65, 0.8, 0.9, 0.9, 0.9].map((f) => [b.x + (e.x - b.x) * f, b.z + (e.z - b.z) * f]);
+    });
+    for (let i = 0; i < 8; i++) {
+      await page.evaluate((i) => {
+        const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), [x, z] = window.__hops[i];
+        me.pos.x = x; me.pos.z = z; me.pos.y = m.terrain.heightAt(x, z) + 0.3; me.vel.x = me.vel.y = me.vel.z = 0;
+        g.soldier.pos.x = x; g.soldier.pos.z = z;
+      }, i);
+      // The scenario is about discovery, not combat: the scout is kept at full health (bots, aliens and turrets on the way killed it
+      // in about 2 runs in 3, and a dead scout sees nothing; the old 'minimap-explore' flake).
+      await page.evaluate(() => {
+        const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+        for (let k = 0; k < 30 && !m.over; k++) { me.hp = me.maxHp; m.tick(0.05); }
+      });
+      await page.waitForTimeout(250);
+    }
+    await page.waitForTimeout(600);
+    const b = await probe();
+    console.log('    scouted:', JSON.stringify(b));
+    if (!(b.known > a.known && b.cells > a.cells)) throw new Error('scouting should discover more: ' + JSON.stringify({ a, b }));
+    if (!b.enemyStronghold) throw new Error('the enemy stronghold should be discovered after scouting up to it');
+    if (!(b.shadeEnemy > a.shadeEnemy)) throw new Error('the explored ground should show on the minimap');
+    await page.screenshot({ path: path.join(shots, 'scouted-page.png') });
+    await page.locator('#minimap').screenshot({ path: path.join(shots, 'scouted-minimap.png') });
+  });
+  // The commander's top-down map at the start: the terrain is shaded outside the base area (the same fog image).
+  await scenario(browser, 'explore-commander', async (page) => {
+    await prepareView(page, base, 'commander');
+    await page.waitForTimeout(1200);
+    const r = await page.evaluate(() => {
+      const g = window.starfall.game, v = g.systems.find((x) => x.id === 'vision'), u = g.world.groundMat.userData.uniforms;
+      return { mode: g.mode, fogOn: u.uFogOn.value, explore: v.state.explore, known: v.state.known, cells: v.state.cells };
+    });
+    console.log('    commander:', JSON.stringify(r));
+    if (r.mode !== 'commander' || r.fogOn !== 1 || !r.explore) throw new Error('the commander map should be fogged and exploring: ' + JSON.stringify(r));
+    const shots = artifactsDir;
+    mkdirSync(shots, { recursive: true });
+    await page.screenshot({ path: path.join(shots, 'commander-start.png') });
+  });
+
+  // U.3: HUD layout guard. Every optional window is forced open at once (combat log, team window, fields list, chat with
+  // messages, kill feed, toasts, capture bar, profession panel / module panel; the services prompt is modal and left out)
+  // and no two HUD boxes may intersect and none may stick out of the viewport. Same core as tools/hud-overlap.mjs
+  // (tools/hud-audit-lib.mjs); that tool covers all six sizes, this covers desktop and phone landscape in both views.
+  const hudLayoutCheck = async (page, tag) => {
+    const bad = [];
+    for (const view of ['soldier', 'commander']) {
+      await prepareView(page, base, view);
+      const r = await openAndMeasure(page, view);
+      console.log(`    ${tag} ${view}: ${r.count} boxes, ${r.overlaps.length} overlaps, ${r.clipped.length} clipped${r.notes.length ? `, not opened: ${r.notes.join(', ')}` : ''}`);
+      if (r.count < 8) bad.push(`[${tag} ${view}] only ${r.count} HUD boxes measured, the audit is not seeing the HUD`);
+      bad.push(...describeProblems(r, `${tag} ${view}`));
+      if (bad.length) await page.screenshot({ path: path.join(out, `hud-layout-${tag}-${view}.png`) });
+    }
+    if (bad.length) throw new Error(`HUD layout:\n    ${bad.join('\n    ')}`);
+  };
+  await scenario(browser, 'hud-layout', (page) => hudLayoutCheck(page, 'desktop'));
+  await scenario(browser, 'hud-layout-phone', (page) => hudLayoutCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  // R0.4: first run shows the soldier tips, dismissal persists across a reload, tips can be shown again; the menu has a
+  // How to play panel and a version label that fit the viewport. Run on a desktop and phone-sized viewports.
+  const onboardingCheck = async (page, tag) => {
+    await page.goto(base);
+    await page.evaluate(() => localStorage.clear());
+    await page.evaluate((p) => { for (const [k, v] of Object.entries(p)) localStorage.setItem(`starfall.${k}`, JSON.stringify(v)); }, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(base);
+    await page.waitForSelector('#prof-picker .prof-card', { timeout: 30000 });
+    const fits = (sel) => page.evaluate((s) => {
+      const b = document.querySelector(s).getBoundingClientRect();
+      return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: innerWidth, h: innerHeight };
+    }, sel);
+    const version = await page.textContent('#version');
+    if (!/Release 0 · v\d+\.\d+\.\d+/.test(version)) throw new Error(`${tag}: version label is "${version}"`);
+    await page.locator('#open-howto').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(out, `onboarding-menu-${tag}.png`) });
+    await page.click('#open-howto');
+    await page.waitForSelector('.ob-howto', { state: 'visible' });
+    const hp = await fits('.ob-howto');
+    if (hp.l < 0 || hp.r > hp.w + 1 || hp.t < 0 || hp.b > hp.h + 1) throw new Error(`${tag}: How to play overflows ${JSON.stringify(hp)}`);
+    await page.screenshot({ path: path.join(out, `onboarding-howto-${tag}.png`) });
+    await page.keyboard.press('Escape');
+    if (await page.isVisible('.ob-howto')) throw new Error(`${tag}: Escape did not close How to play`);
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page); // deploy
+    await page.waitForSelector('.ob-card', { timeout: 20000 });
+    const first = await page.textContent('.ob-card');
+    if (!/Soldier tips 1 of 6/.test(first)) throw new Error(`${tag}: first card is "${first}"`);
+    const cr = await fits('.ob-card');
+    if (cr.l < 0 || cr.r > cr.w + 1 || cr.t < 0 || cr.b > cr.h + 1) throw new Error(`${tag}: tip card overflows ${JSON.stringify(cr)}`);
+    await page.screenshot({ path: path.join(out, `onboarding-tip-${tag}.png`) });
+    await page.click('.ob-card .ob-btn:last-child'); // Next
+    if (!/tips 2 of 6/.test(await page.textContent('.ob-card'))) throw new Error(`${tag}: Next did not advance`);
+    // The game keeps running under the card: a movement key still reaches it.
+    const before = await page.evaluate(() => ({ ...window.starfall.game.soldier.pos }));
+    await page.keyboard.down('KeyW'); await page.waitForTimeout(600); await page.keyboard.up('KeyW');
+    const after = await page.evaluate(() => ({ ...window.starfall.game.soldier.pos }));
+    if (Math.hypot(after.x - before.x, after.z - before.z) < 0.2) throw new Error(`${tag}: the tips card blocked movement`);
+    await page.click('.ob-card .ob-btn:first-child'); // Skip tips
+    if (await page.isVisible('.ob-card')) throw new Error(`${tag}: card still visible after Skip`);
+    await page.reload();
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await page.waitForTimeout(2500);
+    if (await page.isVisible('.ob-card')) throw new Error(`${tag}: tips came back after a reload`);
+    // Show tips again from the key bindings screen.
+    await page.keyboard.press('F10');
+    await page.waitForSelector('.cb-panel', { state: 'visible' });
+    await page.screenshot({ path: path.join(out, `onboarding-keys-${tag}.png`) });
+    await page.click('.cb-panel footer button:has-text("Show tips again")');
+    await page.waitForSelector('.ob-card', { timeout: 5000 });
+    if (!/tips 1 of 6/.test(await page.textContent('.ob-card'))) throw new Error(`${tag}: tips did not restart`);
+  };
+  await scenario(browser, 'onboarding', (page) => onboardingCheck(page, 'desktop'));
+  await scenario(browser, 'onboarding-phone', (page) => onboardingCheck(page, 'phone'), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await scenario(browser, 'onboarding-landscape', (page) => onboardingCheck(page, 'landscape'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  // R0.8: the Report a bug or idea form, opened from the menu footer, submitted to the local server, confirmation shown.
+  const feedbackCheck = async (page, label) => {
+    await page.goto(base);
+    await setPrefs(page, {});
+    await page.goto(base);
+    await page.waitForSelector('#open-feedback', { timeout: 30000 });
+    await page.click('#open-feedback');
+    await page.waitForSelector('.fb-form textarea', { timeout: 5000 });
+    await page.screenshot({ path: path.join(out, `feedback-form-${label}.png`) });
+    const box = await page.evaluate(() => { const r = document.querySelector('.fb-form').getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: innerWidth, h: innerHeight }; });
+    if (box.l < 0 || box.r > box.w + 1 || box.t < 0 || box.b > box.h + 1) throw new Error(`the form does not fit the ${label} screen: ${JSON.stringify(box)}`);
+    await page.click('.fb-form button[type=submit]'); // empty: asks for a few words
+    if (!/few words/.test(await page.innerText('.fb-status'))) throw new Error('an empty report was not refused in the form');
+    const marker = `smoke ${label} ${Date.now()}`;
+    await page.check('.fb-form input[value=idea]');
+    await page.fill('.fb-form textarea', `Idea from the ${label} smoke run: ${marker}`);
+    await page.click('.fb-form button[type=submit]');
+    await page.waitForSelector('.fb-done', { timeout: 5000 });
+    if (!/Thank you/.test(await page.innerText('.fb-done'))) throw new Error('no confirmation shown');
+    await page.screenshot({ path: path.join(out, `feedback-done-${label}.png`) });
+    const lines = readFileSync(path.join(feedbackDir, 'feedback.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    const rec = lines.find((r) => r.text.includes(marker));
+    if (!rec || rec.category !== 'idea' || !rec.diag?.version || rec.contact) throw new Error(`stored report is wrong: ${JSON.stringify(rec)}`);
+  };
+  await scenario(browser, 'feedback', (page) => feedbackCheck(page, 'desktop'));
+  await scenario(browser, 'feedback-phone', (page) => feedbackCheck(page, 'phone'), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  await scenario(browser, 'audio', async (page) => {
+    // R0.9: the synthesized audio. The context starts on the first gesture, a weapon shot and a footstep play without errors
+    // (the scenario's console-error check covers them), the mixer saves, and with no AudioContext at all nothing throws.
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game && window.starfallAudio, null, { timeout: 30000 });
+    await deployKey(page); // a user gesture: the audio context may start now (and the soldier deploys)
+    await fastForward(page, 30);
+    await page.waitForTimeout(800);
+    const r = await page.evaluate(async () => {
+      const a = window.starfallAudio, state = a.audioState();
+      const shot = a.sfx.play('shot.pistol'), step = a.sfx.play('step.ground', null, { scale: 1 }), cue = a.sfx.playCue('ping');
+      a.sfx.shot('rail', [0, 0, 0]); a.sfx.step(1); a.sfx.land(true);
+      const saved = a.setMix({ master: 0.5, ambient: 0.2 });
+      const stored = JSON.parse(localStorage.getItem('starfall.audio'));
+      a.setMix({ master: 0.8, ambient: 0.6 });
+      return { state, shot, step, cue, saved, stored };
+    });
+    if (r.state === 'unavailable') console.log('  (no AudioContext in this browser: checked graceful degrade only)');
+    else if (r.state !== 'running') throw new Error(`the audio context should be running after a gesture: ${JSON.stringify(r)}`);
+    else if (!r.shot || !r.cue) throw new Error(`sounds did not start while the context runs: ${JSON.stringify(r)}`);
+    if (r.stored?.master !== 0.5) throw new Error(`the mixer did not save: ${JSON.stringify(r)}`);
+    // The options screen has the sliders and the mute box.
+    const ui = await page.evaluate(() => {
+      window.starfall.game.keybindScreen.open();
+      return { sliders: document.querySelectorAll('input[data-sound]').length };
+    });
+    if (ui.sliders !== 4) throw new Error(`the options screen should have 3 sliders and a mute box: ${JSON.stringify(ui)}`);
+    await page.screenshot({ path: path.join(out, 'audio-options.png') });
+  });
+
+  // N.10c: the team command UI. A soldier opens the menu (hold ;), rallies by digit, sees the marker and log line, types a
+  // slash command, flips the chat filter; the commander appoints a field commander and sets the permission.
+  const commandsCheck = async (page, label) => {
+    const phone = label === 'phone';
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 20);
+    await page.waitForFunction(() => window.starfall.game.mode === 'soldier' && window.starfall.game.soldier.alive, null, { timeout: 15000 });
+    await page.waitForTimeout(800);
+    const rects = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => e.offsetParent !== null || getComputedStyle(e).position === 'fixed').map((e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }), sel);
+    const hit = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+    // 1. hold the menu key: the list opens, clear of the minimap, the combat buttons and the tip card
+    const t0 = Date.now();
+    await page.keyboard.down('Backquote');
+    const early = await rects('.cu-menu:not([hidden])');
+    if (early.length && Date.now() - t0 < 200) throw new Error(`the command menu flashed open on a quick press (${Date.now() - t0} ms)`); // slower than that is a real long press
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: path.join(out, `commands-menu-${label}.png`) });
+    const [menu] = await rects('.cu-menu:not([hidden])');
+    if (!menu) throw new Error('the command menu did not open on the key');
+    for (const sel of ['#mm-wrap', '.ab-toggle', '.ob-card', '#vitals']) for (const r of await rects(sel)) if (r.r - r.l > 4 && hit(menu, r)) throw new Error(`the command menu overlaps ${sel} at ${label}: ${JSON.stringify({ menu, r })}`);
+    if (menu.l < 0 || menu.r > (phone ? 390 : 1280) + 1 || menu.t < 0 || menu.b > (phone ? 844 : 720) + 1) throw new Error(`the menu does not fit the ${label} screen: ${JSON.stringify(menu)}`);
+    await page.keyboard.press('Digit3'); // long press: rally at where I stand
+    await page.keyboard.up('Backquote');
+    await page.waitForTimeout(700);
+    const here = await page.evaluate(() => { const g = window.starfall.game, a = g.commsUi.state().active, p = g.soldier.pos; return { a, d: a ? Math.hypot(a.x - p.x, a.z - p.z) : null }; });
+    if (here.a?.k !== 'rally' || here.d > 2) throw new Error(`the long-press rally is not at the soldier's position: ${JSON.stringify(here)}`);
+    const st = await page.evaluate(() => { const g = window.starfall.game; return { s: g.commsUi.state(), log: document.getElementById('chat-log').innerText, marker: !document.querySelector('.cu-marker:not(.direct)').hidden, open: !document.querySelector('.cu-menu').hidden }; });
+    if (st.s.active?.k !== 'rally' || st.s.active.role !== 'player') throw new Error(`the rally did not become the team command: ${JSON.stringify(st.s.active)}`);
+    if (st.open) throw new Error('the menu stayed open after the key was released');
+    if (!/You: Rally/.test(st.log)) throw new Error(`no log line for the command: ${st.log}`);
+    if (!st.marker) throw new Error('no world marker for the active command (the point may be off screen)');
+    await page.screenshot({ path: path.join(out, `commands-marker-${label}.png`) });
+    // 1b. a tap rallies at my own position (not in combat), and attacks the fighting target when engaged
+    await fastForward(page, 8);
+    await page.evaluate(() => { const g = window.starfall.game; g.attackOn = false; g.engaged = null; });
+    await page.keyboard.press('Backquote'); // down and up at once: a tap
+    await page.waitForTimeout(700);
+    const tapR = await page.evaluate(() => { const g = window.starfall.game, a = g.commsUi.state().active, p = g.soldier.pos; return { a, d: a ? Math.hypot(a.x - p.x, a.z - p.z) : null, menu: !document.querySelector('.cu-menu').hidden }; });
+    if (tapR.a?.k !== 'rally' || tapR.d > 2 || tapR.menu) throw new Error(`a tap did not rally at the soldier: ${JSON.stringify(tapR)}`);
+    await fastForward(page, 8);
+    const foe = await page.evaluate(() => { const m = window.starfall.game.net.match; const e = [...m.players.values()].find((p) => p.team !== window.starfall.game.team && p.alive); return e ? `p${e.id}` : null; });
+    if (foe) {
+      await page.waitForTimeout(1000); // past the local tap cooldown (PRESS.tapCooldown 0.8 s), or the second tap is ignored on a fast machine
+      // Snapshots overwrite attackOn/engaged at 20 Hz and a slow headless frame can starve a forcing timer, so set them and press and
+      // release the key (real KeyboardEvents, through the page's own key handlers) in ONE synchronous task: nothing can overwrite them between.
+      await page.evaluate((id) => {
+        const g = window.starfall.game;
+        g.attackOn = true; g.engaged = id;
+        const ev = (type) => window.dispatchEvent(new KeyboardEvent(type, { code: 'Backquote', key: '`', bubbles: true, cancelable: true }));
+        ev('keydown'); ev('keyup');
+      }, foe);
+      await page.waitForTimeout(700);
+      const tapA = await page.evaluate(() => { const g = window.starfall.game; return { ...g.commsUi.state().active, dbg: { mode: g.mode, alive: g.soldier.alive, chatting: g.chatting, atk: g.attackOn, eng: g.engaged } }; });
+      if (tapA?.k !== 'attack' || `p${tapA.id}` !== foe) throw new Error(`a tap in combat did not attack the fighting target ${foe}: ${JSON.stringify(tapA)}`);
+      await page.evaluate(() => { const g = window.starfall.game; g.attackOn = false; g.engaged = null; });
+    }
+    // 2. a typed phrase becomes a command (after the 6 s lock); the chat line is not sent as text
+    await fastForward(page, 8);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(200); // the chat box takes focus a tick later
+    await page.keyboard.type('/defend');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(700);
+    const k2 = await page.evaluate(() => window.starfall.game.commsUi.state().active?.k);
+    if (k2 !== 'defend') throw new Error(`/defend did not become the team command: ${k2}`);
+    // 3. the chat filter: all, orders, bots off; saved
+    const chip = await page.innerText('.cu-chip');
+    if (chip !== 'Commands: everyone') throw new Error(`permission chip says "${chip}"`);
+    await page.click('.cu-filter');
+    const f1 = await page.evaluate(() => ({ hide: document.getElementById('chat-log').dataset.hide, saved: localStorage.getItem('starfall.chatfilter') }));
+    if (f1.saved !== 'orders' || f1.hide !== 'callout') throw new Error(`orders-only filter wrong: ${JSON.stringify(f1)}`);
+    await page.click('.cu-filter');
+    const f2 = await page.evaluate(() => ({ hide: document.getElementById('chat-log').dataset.hide, saved: localStorage.getItem('starfall.chatfilter') }));
+    if (f2.saved !== 'off' || f2.hide !== 'callout order ack') throw new Error(`filter off wrong: ${JSON.stringify(f2)}`);
+    await page.click('.cu-filter'); // back to all
+    await page.screenshot({ path: path.join(out, `commands-filter-${label}.png`) });
+    // 4. a minimap click with the menu key held pings a rally at that point
+    await fastForward(page, 8);
+    const mm = await page.evaluate(() => { const r = document.getElementById('minimap').getBoundingClientRect(); return { x: r.left + r.width * 0.7, y: r.top + r.height * 0.4 }; });
+    await page.keyboard.down('Backquote');
+    await page.mouse.click(mm.x, mm.y);
+    await page.keyboard.up('Backquote');
+    await page.waitForTimeout(700);
+    const ping = await page.evaluate(() => ({ ...window.starfall.game.commsUi.state().active, me: window.starfall.game.myId }));
+    if (ping.k !== 'rally' || ping.by !== ping.me) throw new Error(`the minimap ping did not become a rally: ${JSON.stringify(ping)}`);
+  };
+  await scenario(browser, 'commands', (page) => commandsCheck(page, 'desktop'));
+  await scenario(browser, 'commands-phone', (page) => commandsCheck(page, 'phone'), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  await scenario(browser, 'commands-commander', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 1, size: 3 });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await fastForward(page, 15);
+    await page.waitForTimeout(500);
+    await page.click('.cu-chip');
+    await page.waitForSelector('.cu-panel:not([hidden]) .cu-row button', { timeout: 5000 });
+    await page.click('.cu-panel .cu-row button:not(.on)'); // appoint the first soldier
+    await page.waitForTimeout(600);
+    await page.click('.cu-perms button:nth-of-type(2)'); // field commanders only
+    await page.waitForTimeout(600);
+    const s = await page.evaluate(() => ({ s: window.starfall.game.commsUi.state(), chip: document.querySelector('.cu-chip').textContent, row: document.querySelector('.cu-panel .cu-row b').textContent }));
+    if (s.s.fields.length !== 1 || s.s.perm !== 'field' || s.chip !== 'Commands: field commanders' || !s.row.startsWith('◆')) throw new Error(`appoint or permission did not stick: ${JSON.stringify(s)}`);
+    await page.screenshot({ path: path.join(out, 'commands-commander.png') });
+  });
+
+  // N.10d: focus marks. An enemy soldier is put in front of me; I aim at it and press the mark key (Alt+Q): the team mark
+  // arrives, the chevron with my name shows over it, and pressing it again clears it.
+  await scenario(browser, 'focus-mark', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 20);
+    await page.waitForFunction(() => window.starfall.game.mode === 'soldier' && window.starfall.game.soldier.alive, null, { timeout: 15000 });
+    const id = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = g.soldier.pos, e = g.camera.matrixWorld.elements;
+      const f = [-e[8], -e[10]], n = Math.hypot(...f) || 1;
+      const q = [...m.players.values()].find((p) => p.team !== g.team && p.role === 'soldier' && p.alive);
+      q.bot = null; q.hp = q.maxHp = 1e9;
+      const x = me.x + (f[0] / n) * 16, z = me.z + (f[1] / n) * 16;
+      q.pos.x = x; q.pos.z = z; q.pos.y = m.terrain.heightAt(x, z) + 0.2;
+      for (let i = 0; i < 6; i++) m.tick(0.05);
+      return `p${q.id}`;
+    });
+    await page.waitForTimeout(500);
+    await page.evaluate((t) => window.starfall.game.targeting.select(t), id);
+    await page.waitForTimeout(300);
+    await page.keyboard.press('Alt+KeyQ');
+    await page.waitForTimeout(800);
+    const st = await page.evaluate(() => {
+      const g = window.starfall.game, mine = g.focusMarks.marks().find((x) => x.by === g.myId);
+      const node = [...document.querySelectorAll('.fm-mark')].find((n) => !n.hidden);
+      return { mine, server: g.net.match.focus.marksOf(g.team).map((x) => x.id), chevron: node ? node.innerText : null, log: document.getElementById('chat-log').innerText };
+    });
+    if (st.mine?.id !== id || !st.server.includes(id)) throw new Error(`the mark key did not mark the target: ${JSON.stringify(st)}`);
+    if (!st.chevron || !/Your mark/.test(st.chevron)) throw new Error(`no chevron over the marked enemy: ${JSON.stringify(st)}`);
+    if (!/You marked/.test(st.log)) throw new Error('no log line for the mark');
+    await page.screenshot({ path: path.join(out, 'focus-mark-on.png') });
+    await page.keyboard.press('Alt+KeyQ'); // again on my own mark: cleared
+    await page.waitForTimeout(600);
+    const after = await page.evaluate(() => window.starfall.game.focusMarks.marks().filter((x) => x.by === window.starfall.game.myId).length);
+    if (after !== 0) throw new Error('pressing the mark key on my own mark should clear it');
+  });
+
+  // N.5d: the Team Locker button in the services screen, put and take, and the commander's panel.
+  await scenario(browser, 'locker', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 6);
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, p = m.players.get(g.myId), inv = m.inventory;
+      for (const tier of [1, 2]) inv.give(p, inv.newItem({ base: 'armor.weave', tier }));
+      inv.give(p, inv.newItem({ base: 'armor.weave', tier: 1 }, { found: false }));
+    });
+    const near = await page.evaluate(() => { const m = window.starfall.game.net.match; return m.services.canUseServices(m.players.get(window.starfall.game.myId)); });
+    if (!near) throw new Error('the soldier did not spawn within the services range');
+    await page.evaluate(() => window.starfall.game.net.send({ t: 'svc', on: true }));
+    await page.waitForTimeout(600);
+    if (!(await page.locator('.svc-actions .lk-open').count())) {
+      const dbg = await page.evaluate(() => { const g = window.starfall.game, m = g.net.match, p = m.players.get(g.myId); return JSON.stringify({ open: m.services.isOpen(p), d: m.services.strongholdDistance(p), alive: p.alive, svc: g.systems.find((x) => x.id === 'services').state, mode: g.mode, panel: !!document.querySelector('.svc-panel:not([hidden])') }); });
+      throw new Error(`services screen not open: ${dbg}`);
+    }
+    await page.locator('.svc-actions .lk-open').click();
+    await page.waitForTimeout(400);
+    const puts = await page.locator('.lk-put').count();
+    if (puts !== 2) throw new Error(`expected 2 found pack items to put in the locker, got ${puts}`);
+    await page.locator('.lk-put').first().click();
+    await page.waitForTimeout(500);
+    const inLocker = await page.evaluate(() => window.starfall.game.net.match.locker.list(window.starfall.game.team).length);
+    if (inLocker !== 1) throw new Error(`the locker should hold 1 item, holds ${inLocker}`);
+    await page.screenshot({ path: path.join(out, 'locker.png') });
+    await page.locator('.lk-take').first().click();
+    await page.waitForTimeout(500);
+    const after = await page.evaluate(() => window.starfall.game.net.match.locker.list(window.starfall.game.team).length);
+    if (after !== 0) throw new Error('taking the item left it in the locker');
+  });
+
+  // D.1: the gear panel shows the attune ring and lock, and tier 3+ gear is greyed away from base.
+  await scenario(browser, 'death-drop', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.keyboard.press('Space');
+    await fastForward(page, 6);
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, p = m.players.get(g.myId), inv = m.inventory;
+      inv.give(p, inv.newItem({ base: 'armor.weave', tier: 1 }));
+      inv.give(p, inv.newItem({ base: 'implant.optic', tier: 2 }));
+      inv.give(p, inv.newItem({ base: 'implant.breacher', tier: 4 }));
+    });
+    // the tier 1 item attunes at 120 s, the others are on their way (the soldier is kept alive: a death would drop one)
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, p = m.players.get(g.myId);
+      for (let i = 0; i < 150 * 20 && !m.over; i++) { p.hp = p.maxHp; m.tick(0.05); }
+    });
+    await page.evaluate(() => {
+      const g = window.starfall.game, p = g.net.match.players.get(g.myId);
+      p.pos.x += 150; p.pos.y = g.net.match.terrain.heightAt(p.pos.x, p.pos.z);
+    });
+    await fastForward(page, 1);
+    await page.keyboard.press('KeyI');
+    await page.waitForTimeout(500);
+    const r = await page.evaluate(() => ({ att: document.querySelectorAll('.inv-slot.attuned').length, ring: document.querySelectorAll('.inv-att.ring').length, locked: document.querySelectorAll('.inv-slot.locked').length }));
+    if (r.att < 1 || r.ring < 1 || r.locked < 1) throw new Error(`expected an attuned item, an attuning ring and a locked tier 4 item: ${JSON.stringify(r)}`);
+    await page.screenshot({ path: path.join(out, 'death-drop.png') });
+  });
+
+  await scenario(browser, 'locker-phone', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 6);
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, p = m.players.get(g.myId), inv = m.inventory;
+      m.locker.setRule(g.team, 'reserved');
+      inv.give(p, inv.newItem({ base: 'armor.weave', tier: 2 }));
+      m.locker.put(p, inv.invOf(p).pack.find(Boolean).uid);
+      inv.give(p, inv.newItem({ base: 'armor.weave', tier: 1 }));
+      g.net.send({ t: 'svc', on: true });
+    });
+    await page.waitForTimeout(600);
+    await page.locator('.svc-actions .lk-open').click();
+    await page.waitForTimeout(400);
+    const box = await page.evaluate(() => { const r = document.querySelector('.lk-panel').getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth }; });
+    if (box.l < -1 || box.r > box.w + 1) throw new Error(`the locker sheet overflows the phone screen: ${JSON.stringify(box)}`);
+    await page.screenshot({ path: path.join(out, 'locker-phone.png') });
+  }, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  await scenario(browser, 'locker-commander', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 1, size: 3 });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await fastForward(page, 15);
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, bot = [...m.players.values()].find((q) => q.bot && q.team === g.team && q.role === 'soldier' && q.alive);
+      const s = m.teams[bot.team].stronghold;
+      for (let d = 0; d < 80 && !(m.services.strongholdDistance(bot) <= 5); d++) { const x = s.x + d; bot.pos = { x, y: m.terrain.heightAt(x, s.z), z: s.z }; }
+      m.inventory.give(bot, m.inventory.newItem({ base: 'armor.weave', tier: 2 }));
+      m.locker.setRule(g.team, 'reserved'); // else a bot at the stronghold takes the item at once
+      const r = m.locker.put(bot, m.inventory.invOf(bot).pack.find(Boolean).uid);
+      if (r) throw new Error(`bot put refused: ${r} (distance ${m.services.strongholdDistance(bot)})`);
+    });
+    await page.waitForTimeout(800);
+    const btn = page.locator('.inv-cmd .lk-open');
+    if ((await btn.count()) !== 1) throw new Error('the commander has no Team locker button');
+    await btn.click();
+    await page.waitForTimeout(400);
+    if ((await page.locator('.lk-res').count()) !== 1) {
+      const dbg = await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; return JSON.stringify({ list: m.locker.list(g.team).length, st: g.systems.find((x) => x.id === 'locker').state.items.length, open: g.systems.find((x) => x.id === 'locker').state.open, mode: g.mode }); });
+      throw new Error(`the commander should see one reserve dropdown: ${dbg}`);
+    }
+    await page.selectOption('.lk-res', 'prof:lifewright');
+    await page.waitForTimeout(500);
+    const res = await page.evaluate(() => JSON.stringify(window.starfall.game.net.match.locker.list(window.starfall.game.team)[0]?.res));
+    if (!/lifewright/.test(res)) throw new Error(`reservation not applied: ${res}`);
+    await page.screenshot({ path: path.join(out, 'locker-commander.png') });
+  });
+
+  // P4.2: the Vault. A soldier next to the team's finished Vault gets the prompt, banks an item through the sheet (4 s channel) and
+  // withdraws it again; the commander sees the contents in a sheet of his own. Desktop and phone.
+  const vaultCheck = async (page, kind) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 6);
+    const placed = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, team = g.team, p = m.players.get(g.myId), home = m.teams[team].stronghold;
+      m.teams[team].flux = 3000;
+      for (let i = 0; i < 60; i++) {
+        const a = i * 0.9, r = 16 + (i % 4) * 4, s = m.build(team, 'vault', home.x + Math.sin(a) * r, home.z + Math.cos(a) * r, 0);
+        if (typeof s === 'object') { s.progress = 1; s.site = null; s.hp = s.max ?? s.hp; return { id: s.id, x: s.x, z: s.z, ok: !!m.vault.structure(team) }; }
+      }
+      return null;
+    });
+    if (!placed?.ok) throw new Error(`could not place a Vault: ${JSON.stringify(placed)}`);
+    await page.evaluate((v) => {
+      const g = window.starfall.game, m = g.net.match, p = m.players.get(g.myId), inv = m.inventory;
+      const x = v.x + 5, z = v.z; p.pos = { x, y: m.terrain.heightAt(x, z), z };
+      inv.give(p, inv.newItem({ base: 'armor.weave', tier: 2 }));
+      inv.give(p, inv.newItem({ base: 'armor.weave', tier: 1 }));
+    }, placed);
+    await fastForward(page, 1);
+    await page.waitForTimeout(800);
+    const prompt = await page.evaluate(() => ({ shown: !!document.querySelector('.vt-prompt:not([hidden])'), st: window.starfall.game.systems.find((x) => x.id === 'vault').state.up }));
+    if (!prompt.shown) throw new Error(`the Vault prompt should show next to the Vault: ${JSON.stringify(prompt)}`);
+    if (kind === 'phone') await page.locator('.vt-prompt').click(); else await page.keyboard.press('Alt+KeyV');
+    await page.waitForTimeout(400);
+    if ((await page.locator('.vt-bank').count()) < 2) throw new Error('the Vault sheet should list the pack items with Bank buttons');
+    const box = await page.evaluate(() => { const r = document.querySelector('.vt-panel').getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: innerWidth, h: innerHeight }; });
+    if (box.l < -1 || box.r > box.w + 1 || box.t < -1 || box.b > box.h + 1) throw new Error(`the Vault sheet overflows the screen: ${JSON.stringify(box)}`);
+    await page.screenshot({ path: path.join(out, `vault-${kind}-sheet.png`) });
+    await page.locator('.vt-bank').first().click();
+    await page.waitForTimeout(300);
+    if (!(await page.locator('.vt-chan').count())) throw new Error('the 4 s channel should show in the sheet');
+    await page.screenshot({ path: path.join(out, `vault-${kind}-channel.png`) });
+    await fastForward(page, 5);
+    await page.waitForTimeout(500);
+    const banked = await page.evaluate(() => window.starfall.game.net.match.vault.list(window.starfall.game.team).length);
+    if (banked !== 1) throw new Error(`one item should be banked, got ${banked}`);
+    if ((await page.locator('.vt-take').count()) !== 1) throw new Error('the banked item should offer Withdraw');
+    await page.screenshot({ path: path.join(out, `vault-${kind}-banked.png`) });
+    await page.locator('.vt-take').click();
+    await fastForward(page, 5);
+    await page.waitForTimeout(500);
+    const back = await page.evaluate(() => window.starfall.game.net.match.vault.list(window.starfall.game.team).length);
+    if (back !== 0) throw new Error(`the withdrawn item should leave the Vault, ${back} left`);
+    if ((await page.locator('.vt-take').count()) !== 0) throw new Error('the sheet should be empty again');
+  };
+  await scenario(browser, 'vault', (page) => vaultCheck(page, 'desktop'));
+  await scenario(browser, 'vault-phone', (page) => vaultCheck(page, 'phone'), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  await scenario(browser, 'vault-commander', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 1, size: 3 });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.evaluate(() => { window.starfall.game.net.match.teams[window.starfall.game.team].flux = 3000; });
+    await page.keyboard.press('Minus');
+    const picking = await page.evaluate(() => window.starfall.game.commanderCtl.placing?.type ?? null);
+    await page.keyboard.press('Escape');
+    if (picking !== 'vault') throw new Error(`the - key should pick the Vault: ${picking}`);
+    if (!(await page.locator('#cmd-build .bb[data-type="vault"]').count())) throw new Error('the Vault is missing from the build menu');
+    const tip = await page.locator('#cmd-build .bb[data-type="vault"]').getAttribute('title');
+    if (!/250|Team stash/.test(`${tip}`)) throw new Error(`the Vault button needs its blurb: ${tip}`);
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, team = g.team, home = m.teams[team].stronghold;
+      for (let i = 0; i < 60; i++) {
+        const a = i * 0.9, r = 16 + (i % 4) * 4, s = m.build(team, 'vault', home.x + Math.sin(a) * r, home.z + Math.cos(a) * r, 0);
+        if (typeof s === 'object') { s.progress = 1; s.site = null; g.commanderCtl.focus(s.x, s.z); g.commanderCtl.height = 45; g.commanderCtl.selected = s.id; break; }
+      }
+      const bot = [...m.players.values()].find((q) => q.bot && q.team === team && q.role === 'soldier' && q.alive);
+      const v = m.vault.structure(team), x = v.x + 4;
+      bot.pos = { x, y: m.terrain.heightAt(x, v.z), z: v.z };
+      m.inventory.give(bot, m.inventory.newItem({ base: 'armor.weave', tier: 2 }));
+      const r = m.vault.bank(bot, m.inventory.invOf(bot).pack.find(Boolean).uid);
+      if (r) throw new Error(`bot bank refused: ${r}`);
+      const at = { ...bot.pos }; // the bot would walk off and break the channel: hold it there
+      for (let i = 0; i < 100; i++) { bot.pos = { ...at }; m.tick(0.05); }
+    });
+    await page.waitForTimeout(1200);
+    const btn = page.locator('.inv-cmd .vt-open');
+    if ((await btn.count()) !== 1) throw new Error('the commander has no Vault button');
+    await btn.click();
+    await page.waitForTimeout(400);
+    if ((await page.locator('.vt-row').count()) !== 1 || (await page.locator('.vt-bank, .vt-take').count()) !== 0) throw new Error('the commander should see one read-only Vault row');
+    await page.screenshot({ path: path.join(out, 'vault-commander.png') });
+  });
+
+  // L.1: the commander marks an enemy from the top-down view (key and button), the chevron draws there, and J opens the locker.
+  await scenario(browser, 'commander-mark', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 1, size: 3 });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await fastForward(page, 8);
+    const id = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, c = g.commanderCtl.target;
+      g.commanderCtl.height = 60;
+      const q = [...m.players.values()].find((p) => p.team !== g.team && p.role === 'soldier' && p.alive);
+      q.bot = null; q.hp = q.maxHp = 1e9;
+      const x = c.x + 40, z = c.y + 12; // beside the stronghold, in the open
+      q.pos.x = x; q.pos.z = z; q.pos.y = m.terrain.heightAt(x, z) + 0.2;
+      for (let i = 0; i < 6; i++) m.tick(0.05);
+      return `p${q.id}`;
+    });
+    await page.waitForTimeout(1200);
+    const at = await page.evaluate((t) => { const g = window.starfall.game, a = g.posOf(t), p = a && g.project(a[0], a[1], a[2]); return p; }, id);
+    if (!at) throw new Error('the enemy soldier is not on screen in the commander view');
+    await page.mouse.move(at.x, at.y);
+    await page.waitForTimeout(300);
+    await page.keyboard.press('Alt+KeyQ');
+    await page.waitForTimeout(800);
+    const st = await page.evaluate(() => {
+      const g = window.starfall.game, mine = g.focusMarks.marks().find((x) => x.by === g.myId);
+      const node = [...document.querySelectorAll('.fm-mark')].find((n) => !n.hidden);
+      const b = document.querySelector('#cmdbar .fm-btn');
+      return { mine, server: g.net.match.focus.marksOf(g.team).map((x) => x.id), chevron: node ? node.innerText : null, btn: b ? b.textContent : null };
+    });
+    if (st.mine?.id !== id || !st.server.includes(id)) throw new Error(`the mark key did not mark the hovered enemy: ${JSON.stringify(st)}`);
+    if (!st.chevron || !/Your mark/.test(st.chevron)) throw new Error(`no chevron in the commander view: ${JSON.stringify(st)}`);
+    if (!/Clear mark/.test(st.btn ?? '')) throw new Error(`the command bar button should offer to clear: ${JSON.stringify(st)}`);
+    await page.screenshot(); // headless software rendering: the first capture after the mark can show the previous paint
+    await page.screenshot({ path: path.join(out, 'commander-mark.png') });
+    await page.mouse.move(40, 360); // off the enemy: the button clears my own mark
+    await page.locator('#cmdbar .fm-btn').click();
+    await page.waitForTimeout(600);
+    const left = await page.evaluate(() => window.starfall.game.focusMarks.marks().filter((x) => x.by === window.starfall.game.myId).length);
+    if (left !== 0) throw new Error('the Mark button on my own mark should clear it');
+    await page.keyboard.press('Alt+KeyL');
+    await page.waitForTimeout(400);
+    if (!(await page.evaluate(() => window.starfall.game.systems.find((x) => x.id === 'locker').state.open))) throw new Error('Alt+L should open the Team Locker for the commander');
+    await page.keyboard.press('Alt+KeyL');
+    await page.waitForTimeout(300);
+    if (await page.evaluate(() => window.starfall.game.systems.find((x) => x.id === 'locker').state.open)) throw new Error('Alt+L again should close it');
   });
 
   await scenario(browser, 'solo-commander', async (page) => {
@@ -179,6 +2393,243 @@ try {
     await page.keyboard.press('Space');
     await page.waitForTimeout(5000);
   });
+
+  // R0.5 / L.2: the server goes away mid-match (restart): the client says so, retries by itself (3 bounded attempts) and is back in
+  // the match when the server returns; when the server stays away it falls back to the menu message and the buttons work again.
+  await scenario(browser, 'online-reconnect', async (page) => {
+    const spare = port + 1; // its own server so the others keep theirs
+    const boot = () => spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(spare), FEEDBACK_DIR: feedbackDir }, stdio: 'ignore' });
+    const up = async () => { for (let i = 0; i < 60; i++) { try { if ((await fetch(`http://localhost:${spare}/healthz`)).ok) return; } catch { /* not up */ } await new Promise((r) => setTimeout(r, 250)); } throw new Error('spare server did not start'); };
+    let srv = boot();
+    try {
+      await up();
+      await page.goto(`http://localhost:${spare}/`);
+      await setPrefs(page, { role: 'soldier', team: 'auto' });
+      await page.goto(`http://localhost:${spare}/?online`);
+      await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+      await page.waitForTimeout(1000);
+      srv.kill('SIGKILL'); // abrupt: no goodbye message
+      await page.waitForFunction(() => !document.getElementById('menu').hidden, null, { timeout: 15000 });
+      const text = await page.textContent('#login-status');
+      if (!/lost|server/i.test(text)) throw new Error(`no lost-connection message on the menu: "${text}"`);
+      if (await page.evaluate(() => !!window.starfall.game)) throw new Error('the dead game is still running');
+      srv = boot(); // back: the client's retries (or the dev server's page reload) put it back in the match without a click
+      await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+      await page.waitForTimeout(1500);
+      // And when it does not come back: after the attempts the menu says so and online play can be started again by hand.
+      srv.kill('SIGKILL');
+      // (the dev server's own page-reload on reconnect can pre-empt the client's retries, so either text is the menu fallback)
+      await page.waitForFunction(() => /Back at the menu|Could not reach/.test(document.getElementById('login-status').textContent), null, { timeout: 45000 });
+      if (await page.evaluate(() => document.getElementById('play-online').disabled)) throw new Error('the menu buttons stay disabled after the attempts ran out');
+      srv = boot();
+      await up();
+      await page.click('#play-online');
+      await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+      await page.waitForTimeout(1500);
+    } finally { srv.kill('SIGKILL'); }
+  }, { viewport: { width: 1280, height: 720 } }, /ERR_CONNECTION_REFUSED|WebSocket connection/);
+
+  // P5.4: accounts and the lobby. A guest on the plain server (no database: "guests only"), then an account on a server with
+  // a temporary local SQLite database; both at desktop and phone size. No sideways overflow on any screen.
+  const noOverflow = (page, what) => page.evaluate((w) => {
+    const bad = [];
+    if (document.documentElement.scrollWidth > window.innerWidth) bad.push('page');
+    for (const sel of ['#menu .panel', '#lobby .lob-sheet', '#predeploy .lob-sheet', '#draft']) {
+      const e = document.querySelector(sel);
+      if (e && e.offsetParent !== null && e.scrollWidth > e.clientWidth + 1) bad.push(sel);
+    }
+    return bad.length ? `${w}: sideways overflow in ${bad.join(', ')}` : '';
+  }, what).then((m) => { if (m) throw new Error(m); });
+
+  // Lobby scenarios share one address, and a server allows one created match per address; a short empty-match grace lets the next scenario start clean.
+  const spareUp = async (p) => { for (let i = 0; i < 60; i++) { try { if ((await fetch(`http://localhost:${p}/healthz`)).ok) return; } catch { /* not up */ } await new Promise((r) => setTimeout(r, 250)); } throw new Error(`spare server ${p} did not start`); };
+  const onlyMain = async (p) => { for (let i = 0; i < 60; i++) { try { if ((await (await fetch(`http://localhost:${p}/api/matches`)).json()).matches.length <= 1) return; } catch { /* retry */ } await new Promise((r) => setTimeout(r, 250)); } };
+  // (a server also limits create attempts per address, so each lobby scenario gets its own server)
+  const lobbyPort = { desktop: port + 3, phone: port + 4 };
+  const lobbyServers = (only && !/lobby/.test(only)) ? [] : Object.values(lobbyPort).map((p) => spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(p), FEEDBACK_DIR: feedbackDir, EMPTY_CLOSE_SECONDS: '3' }, stdio: 'ignore' }));
+
+  async function lobbyGuestCheck(page, tag) {
+    const lobbyBase = `http://localhost:${lobbyPort[tag]}`;
+    await page.goto(lobbyBase);
+    await setPrefs(page, { role: 'soldier', team: 'auto' });
+    await page.goto(lobbyBase);
+    await page.waitForFunction(() => document.querySelector('#account')?.dataset.state, null, { timeout: 10000 });
+    const acct = await page.textContent('#account');
+    if (!/guests only/i.test(acct)) throw new Error(`no guests-only note without a database: "${acct}"`);
+    if (await page.$('#account input')) throw new Error('sign-in fields shown without a database');
+    await noOverflow(page, `${tag} menu`);
+    await page.click('#open-lobby');
+    await page.waitForSelector('#lobby-list .lob-row', { timeout: 10000 }); // the default public match
+    await noOverflow(page, `${tag} lobby`);
+    await page.screenshot({ path: path.join(out, `lobby-${tag}-list.png`) });
+    // The create form refuses what the server would refuse (a name that is too long), then makes a match.
+    await page.evaluate(() => { document.querySelector('#lobby-create input[name=name]').maxLength = 100; });
+    await page.fill('#lobby-create input[name=name]', 'x'.repeat(30));
+    await page.click('#lobby-create-go');
+    if (!/at most 24/.test(await page.textContent('#lobby-form-err'))) throw new Error('long match name was not refused');
+    await page.fill('#lobby-create input[name=name]', 'Smoke <i>match</i>');
+    await page.click('#lob-budget button[data-value=veteran]');
+    await page.click('#lob-fields button[data-value="3"]');
+    await page.click('#lobby-create-go');
+    await page.waitForSelector('#predeploy:not([hidden]) #predeploy-deploy', { timeout: 10000 });
+    const pd = await page.textContent('#predeploy');
+    if (!/Smoke <i>match<\/i>/.test(pd) || !/Veteran/.test(pd) || !/Guests have no stash/.test(pd)) throw new Error(`pre-deploy screen wrong: "${pd.slice(0, 200)}"`);
+    await noOverflow(page, `${tag} predeploy`);
+    await page.screenshot({ path: path.join(out, `lobby-${tag}-predeploy.png`) });
+    // Leaving puts us back in the browser; a second create is refused by the server (one match per address) with its text.
+    await page.click('#predeploy-leave');
+    await page.waitForSelector('#lobby:not([hidden])');
+    await page.click('#lobby-create-go');
+    await page.waitForFunction(() => /already have a match/.test(document.getElementById('lobby-status').textContent), null, { timeout: 10000 });
+    await page.waitForSelector('#lobby-list .lob-row');
+    if (await page.evaluate(() => [...document.querySelectorAll('#lobby-list .lob-row b')].some((b) => b.querySelector('i')))) throw new Error('a match name was rendered as markup');
+    // Join the first listed match and deploy into it.
+    await page.click('#lobby-list .lob-row .lob-join');
+    await page.waitForSelector('#predeploy:not([hidden]) #predeploy-deploy', { timeout: 10000 });
+    await page.click('#predeploy-deploy');
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(1000);
+  }
+  try {
+    if (!only || /lobby/.test(only)) for (const p of Object.values(lobbyPort)) await spareUp(p);
+    await scenario(browser, 'lobby-guest', (page) => lobbyGuestCheck(page, 'desktop'));
+    await scenario(browser, 'lobby-guest-phone', (page) => lobbyGuestCheck(page, 'phone'), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  } finally { for (const sv of lobbyServers) sv.kill('SIGKILL'); }
+
+  async function accountCheck(page, tag, url) {
+    await onlyMain(dbPort);
+    const user = `smoke${tag}${Date.now() % 100000}`, pass = 'a long smoke pass 42';
+    await page.goto(url);
+    await setPrefs(page, { role: 'soldier', team: 'auto' });
+    await page.goto(url);
+    await page.waitForSelector('#account[data-state=out]', { timeout: 10000 });
+    await noOverflow(page, `${tag} account menu`);
+    await page.click('#account button:has-text("Create account")');
+    await page.fill('#account input[name=username]', user);
+    await page.fill('#account input[name=password]', 'short');
+    await page.click('#account .acct-go');
+    if (!/at least|10/.test(await page.textContent('#account .acct-note'))) throw new Error('short password was not refused');
+    await noOverflow(page, `${tag} account form`);
+    await page.screenshot({ path: path.join(out, `account-${tag}-form.png`) });
+    await page.fill('#account input[name=password]', pass);
+    await page.click('#account .acct-go');
+    await page.waitForSelector('#account[data-state=in]', { timeout: 10000 });
+    if (!(await page.textContent('#account')).includes(user)) throw new Error('signed-in name not shown');
+    await page.reload(); // the session survives a reload
+    await page.waitForSelector('#account[data-state=in]', { timeout: 10000 });
+    await page.click('#open-lobby');
+    await page.click('#lobby-create-go');
+    await page.waitForSelector('#predeploy:not([hidden]) #predeploy-deploy', { timeout: 10000 });
+    await page.waitForFunction(() => /of 60 items/.test(document.getElementById('predeploy-stash').textContent), null, { timeout: 10000 });
+    await noOverflow(page, `${tag} account predeploy`);
+    await page.screenshot({ path: path.join(out, `account-${tag}-predeploy.png`) });
+    await page.click('#predeploy-deploy');
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(800);
+    // Sign out and in again with a wrong and then the right password.
+    await page.goto(url);
+    await page.waitForSelector('#account[data-state=in]');
+    await page.click('#account button:has-text("Sign out")');
+    await page.waitForSelector('#account[data-state=out]');
+    await page.click('#account button:has-text("Sign in")');
+    await page.fill('#account input[name=username]', user);
+    await page.fill('#account input[name=password]', 'not the password!');
+    await page.click('#account .acct-go');
+    await page.waitForFunction(() => document.querySelector('#account .acct-note')?.textContent, null, { timeout: 10000 });
+    await page.fill('#account input[name=password]', pass);
+    await page.click('#account .acct-go');
+    await page.waitForSelector('#account[data-state=in]', { timeout: 10000 });
+  }
+  const dbDir = path.join(stateDir, 'account-db');
+  rmSync(dbDir, { recursive: true, force: true });
+  mkdirSync(dbDir, { recursive: true });
+  const dbPort = port + 2;
+  const dbServer = (only && !/account/.test(only)) ? { kill() {} } : spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(dbPort), FEEDBACK_DIR: feedbackDir, EMPTY_CLOSE_SECONDS: '3', STARFALL_DB_URL: path.join(dbDir, 'smoke.db') }, stdio: 'ignore' });
+  try {
+    if (!only || /account/.test(only)) await spareUp(dbPort);
+    const rejected = /401 \(Unauthorized\)/; // the wrong-password sign-in is refused on purpose
+    await scenario(browser, 'account', (page) => accountCheck(page, 'desktop', `http://localhost:${dbPort}/`), undefined, rejected);
+    await scenario(browser, 'account-phone', (page) => accountCheck(page, 'phone', `http://localhost:${dbPort}/`), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, rejected);
+  } finally { dbServer.kill('SIGKILL'); }
+
+  // P5.3: brought gear and the draft. An in-process server with a temporary SQLite database, an account with a stash: pick gear
+  // on the pre-deploy screen, deploy, end the match from the server side (the winners or the losers), then look at the draft screen,
+  // pick, and check the result on screen and in the stash. Desktop (a win and a pick) and phone (a loss).
+  async function draftCheck(page, tag, url, app, { win }) {
+    const { listItems, addItems } = await import('../server/stash.js');
+    const { makeItem } = await import('../shared/game/items.js');
+    const user = `drf${tag}${Date.now() % 100000}`, pass = 'a long smoke pass 42';
+    const reg = await (await fetch(`${url}api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: user, password: pass }) })).json();
+    if (!reg.token) throw new Error(`register failed: ${JSON.stringify(reg)}`);
+    const acct = reg.account.id;
+    const mine = await addItems(app.db, acct, [makeItem('armor.weave', 2), makeItem('implant.reflex', 1), makeItem('armor.weave', 5)]);
+    await page.addInitScript(([key, session]) => { localStorage.setItem(key, JSON.stringify(session)); }, ['starfall.session', { token: reg.token, username: user, expiresAt: reg.expiresAt }]);
+    await page.goto(url);
+    await setPrefs(page, { role: 'soldier', team: 'auto' });
+    await page.goto(url);
+    await page.waitForSelector('#account[data-state=in]', { timeout: 10000 });
+    await page.click('#open-lobby');
+    await page.click('#lobby-create-go');
+    await page.waitForSelector('#predeploy:not([hidden]) #predeploy-bring .pd-item', { timeout: 10000 });
+    if ((await page.locator('#predeploy-bring .pd-item').count()) !== 3) throw new Error('the stash should list three items');
+    if (!(await page.locator('#predeploy-bring .pd-item[data-uid="' + mine[2].uid + '"]').isDisabled())) throw new Error('a Relic must not be selectable on a Skirmish budget');
+    await page.click(`#predeploy-bring .pd-item[data-uid="${mine[0].uid}"]`);
+    await page.click(`#predeploy-bring .pd-item[data-uid="${mine[1].uid}"]`);
+    const meter = await page.textContent('#predeploy-meter');
+    if (!/2 of 11 items/.test(meter) || !/Gear [1-8] of 8/.test(meter)) throw new Error(`budget meter wrong: "${meter}"`);
+    await noOverflow(page, `${tag} bring gear`);
+    await page.screenshot({ path: path.join(out, `draft-${tag}-bring.png`) });
+    await page.click('#predeploy-deploy');
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(1500);
+    const entry = app.lobby.entries().find((e) => !e.isMain);
+    const human = [...entry.match.players.values()].find((p) => !p.bot);
+    if (entry.match.draft.brought(human).length !== 2) throw new Error('the server did not hand over the brought gear');
+    // Something to draft: two finds on the ground. Then the match ends for the chosen side.
+    const spawn = entry.match.teams[0].stronghold;
+    // Bots and the AI commander draft in contribution order together with the person (DRAFT.botsLast is false), and the person's
+    // place in that order depends on the match seed: with fewer items than teammates the pool can run dry before the person's turn
+    // (the old 'draft' flake, 1 run in 3). So the pool always holds more items than the winning team has drafters.
+    const drafters = [...entry.match.players.values()].filter((p) => p.team === human.team).length;
+    for (let i = 0; i < drafters + 1; i++) entry.match.inventory.spawnCrate({ x: spawn.x + 6, z: spawn.z + 6, items: [entry.match.inventory.newItem({ base: i % 2 ? 'armor.weave' : 'implant.reflex', tier: 3 + (i % 2) }, { found: true })] });
+    entry.match.finish(win ? human.team : 1 - human.team);
+    await page.waitForSelector('#draft:not([hidden]) #draft-pool .dft-item', { timeout: 15000 });
+    await noOverflow(page, `${tag} draft`);
+    await page.screenshot({ path: path.join(out, `draft-${tag}-pool.png`) });
+    if (win) {
+      await page.waitForFunction(() => /Your pick/.test(document.getElementById('draft-turn')?.textContent || ''), null, { timeout: 20000 });
+      await page.screenshot({ path: path.join(out, `draft-${tag}-turn.png`) });
+      await page.click('#draft-pool .dft-item:not([disabled])');
+    }
+    await page.waitForFunction(() => /Saved to your stash/.test(document.getElementById('draft-result')?.textContent || ''), null, { timeout: 60000 });
+    await noOverflow(page, `${tag} draft result`);
+    await page.screenshot({ path: path.join(out, `draft-${tag}-result.png`) });
+    const text = await page.textContent('#draft-result');
+    const stash = await listItems(app.db, acct);
+    if (win) {
+      if (!/You picked/.test(text) || stash.length !== 4) throw new Error(`a winner keeps the brought gear and the pick: "${text}" / ${stash.length} items`);
+    } else if (!/Lost/.test(text) || stash.length !== 1 || stash[0].uid !== mine[2].uid) throw new Error(`a loser loses the brought gear only: "${text}" / ${stash.length} items`);
+    await page.click('#draft-hide');
+    if (!(await page.locator('#draft').isHidden())) throw new Error('the draft sheet should hide');
+    await page.screenshot({ path: path.join(out, `draft-${tag}-hidden.png`) });
+  }
+  const draftDir = path.join(stateDir, 'draft-db');
+  rmSync(draftDir, { recursive: true, force: true });
+  mkdirSync(draftDir, { recursive: true });
+  let draftApp = null;
+  try {
+    if (!only || /draft/.test(only)) {
+      const { createApp } = await import('../server/app.js');
+      const { loadConfig } = await import('../server/config.js');
+      const cfg = loadConfig({ STARFALL_DB_URL: path.join(draftDir, 'draft.db'), EMPTY_CLOSE_SECONDS: '3' }, { port: 0, soldiers: 2, feedbackDir, createBurst: 10, createPerMin: 60 });
+      draftApp = await createApp(cfg, { prod: false, quiet: true });
+      const draftPort = await draftApp.start();
+      const draftUrl = `http://localhost:${draftPort}/`;
+      await scenario(browser, 'draft', (page) => draftCheck(page, 'desktop', draftUrl, draftApp, { win: true }));
+      for (const e of draftApp.lobby.entries()) if (!e.isMain) draftApp.lobby.close(e, 'closed');
+      await scenario(browser, 'draft-phone', (page) => draftCheck(page, 'phone', draftUrl, draftApp, { win: false }), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    }
+  } finally { await draftApp?.stop().catch(() => {}); }
 
   await browser.close();
 } catch (e) {

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Starfall</title>
   <link rel="stylesheet" href="./style.css" />
 </head>
@@ -13,10 +13,13 @@
     <div class="panel">
       <h1>STARFALL</h1>
       <p class="tag">K-7 · Aurex Consortium vs The Unbound · command the base, fight on the ground</p>
+      <div id="account" hidden></div>
       <div id="race-select">
-        <canvas id="race-preview" width="260" height="300"></canvas>
+        <canvas id="race-preview" width="400" height="300"></canvas>
         <div id="race-picker"></div>
       </div>
+      <div id="pairing" hidden></div>
+      <div id="prof-picker"></div>
       <div class="choices">
         <div><h4>Side</h4><div id="team-pick" class="opts"></div></div>
         <div><h4>Seat</h4><div id="role-pick" class="opts"></div></div>
@@ -25,6 +28,7 @@
         <input id="name" maxlength="16" placeholder="Callsign" autocomplete="off" autofocus />
         <button type="button" id="play-solo">Solo vs AI</button>
         <button type="button" id="play-online" class="ghost">Join online battle</button>
+        <button type="button" id="open-lobby" class="ghost">Match browser</button>
         <button type="button" id="open-armory" class="ghost" title="Sandbox Armory: gear for solo play">Armory</button>
       </form>
       <div class="solo-opts">
@@ -32,17 +36,15 @@
         <div><h4>Team size <span id="size-label"></span></h4><input id="size" type="range" min="2" max="10" step="1" /></div>
       </div>
       <p id="login-status" class="status"></p>
-      <details class="howto">
-        <summary>How to play</summary>
-        <p>Each side has a <b>commander</b> who builds the base from a top-down view and <b>soldiers</b> who fight in first person.
-          Structures unlock weapons for the whole team: the Armory brings carbines, scatterguns and grenades; the Nanotech Lab the
-          Nano Mender (heal and repair); both together the Rail Lance; the Siege Foundry the rocket launcher and heavy cannons.
-          Turrets, walls and shield pylons make a base hard to crack, so where you put them matters.
-          Flux pays for buildings: claim the glowing flux wells with extractors. Soldiers earn credits from kills and damage and spend them on gear each time they deploy.
-          <b>Destroy the enemy stronghold to win.</b> Empty seats on both sides are filled by AI, commander included.</p>
-      </details>
+      <div class="menu-foot">
+        <button type="button" id="open-howto" class="ob-btn ghost">How to play</button>
+        <button type="button" id="open-feedback" class="ob-btn ghost">Report a bug or idea</button>
+        <span id="version"></span>
+      </div>
     </div>
     <div id="armory"></div>
+    <div id="lobby" hidden></div>
+    <div id="predeploy" hidden></div>
   </div>
 
   <div id="hud" hidden>
@@ -54,7 +56,11 @@
     <div id="killfeed"></div>
     <div id="toasts"></div>
     <div id="side">
-      <canvas id="minimap" width="220" height="220"></canvas>
+      <div id="mm-wrap">
+        <canvas id="minimap" width="220" height="220"></canvas>
+        <button id="mm-orient" class="mm-btn" type="button"></button>
+        <button id="mm-zoom" class="mm-btn" type="button"></button>
+      </div>
       <div id="flux"></div>
       <div id="credits"></div>
     </div>
@@ -74,6 +80,7 @@
       <div id="cmd-build"></div>
       <div id="cmd-powers"></div>
       <div id="cmd-selected"></div>
+      <button id="cmd-mods" class="small ghost">Modules</button>
       <button id="cmd-leave" class="small ghost">Leave the chair (fight)</button>
     </div>
 

@@ -4,6 +4,7 @@
 // team picks a card, and a small owned-perks list (hover the bar, click it, or press P).
 
 import './perks.css';
+import { placePanel } from '../hud-layout.js';
 
 const MAX_LEVEL = 10;
 const BRANCH = {
@@ -40,7 +41,8 @@ export default function perks(game) {
   xpEl.append(row, track);
   const ownedEl = h('div'); ownedEl.id = 'perk-owned'; ownedEl.hidden = true;
   const picker = h('div'); picker.id = 'perk-picker'; picker.hidden = true;
-  root.append(xpEl, ownedEl, picker);
+  root.append(ownedEl, picker);
+  placePanel(xpEl, 'perk-xp');
 
   const mine = () => teams[game.team] ?? teams[0];
   const isCmd = () => game.role === 'commander' && game.mode !== 'over';

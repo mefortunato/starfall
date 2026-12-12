@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  COMMANDS, defaultBindings, loadBindings, saveBindings, setBinding, comboOf, comboLabel, commandFor, isDown, matches,
+  COMMANDS, keysKey, defaultBindings, loadBindings, saveBindings, setBinding, comboOf, comboLabel, commandFor, isDown, matches,
   loadLayout, saveLayout, fillDefaults, kindOf, styleOf,
 } from '../client/src/keybinds.js';
 import { rankCandidates, nextInCycle, threatColor } from '../client/src/targeting.js';
@@ -36,9 +36,9 @@ test('the control scheme defaults (DESIGN 16.1)', () => {
   assert.equal(b.interact[0], 'KeyE');
   assert.equal(b.strafeLeft[0], 'KeyZ');
   assert.equal(b.strafeRight[0], 'KeyC');
-  assert.equal(b.walk[0], 'ShiftLeft');
-  assert.equal(b.autorun[0], 'NumLock');
-  assert.equal(b.resetCamera[0], 'Home');
+  assert.equal(b.sprint[0], 'ShiftLeft');
+  assert.equal(b.autorun[0], 'KeyY');
+  assert.equal(b.resetCamera[0], 'KeyH');
   assert.ok(b.clearTarget.includes('Escape') && b.clearTarget.length === 2 && b.clearTarget[1], 'a second clear key');
   assert.equal(b['slot.1'][0], 'Digit1');
   assert.equal(b['slot.R'][0], 'KeyR');
@@ -52,7 +52,7 @@ test('key events map to commands, with modifiers', () => {
   assert.equal(commandFor(b, key('Digit5')), 'slot.5');
   assert.equal(commandFor(b, key('KeyB')), 'slot.B');
   assert.equal(commandFor(b, key('KeyP')), null);
-  assert.ok(matches(b, 'walk', key('ShiftLeft', { shift: true })));
+  assert.ok(matches(b, 'sprint', key('ShiftLeft', { shift: true })));
   assert.equal(comboOf(key('ShiftLeft', { shift: true })), 'ShiftLeft');
   assert.equal(comboOf(key('KeyQ', { ctrl: true, alt: true })), 'Ctrl+Alt+KeyQ');
 });
@@ -96,12 +96,12 @@ test('bindings save per player and load over the defaults', () => {
   assert.equal(loadBindings('Ana', { getItem: () => '{bad json' }).jump[0], 'Space');
 });
 
-test('slot layouts save per player and soldier style', () => {
+test('slot layouts save per player and profession', () => {
   const store = memory();
-  saveLayout('Ana', 'carbine', { 1: 'carbine.burst', 2: null }, store);
-  assert.deepEqual(loadLayout('Ana', 'carbine', store), { 1: 'carbine.burst', 2: null });
-  assert.deepEqual(loadLayout('Ana', 'rail', store), {});
-  assert.deepEqual(loadLayout('Bo', 'carbine', store), {});
+  saveLayout('Ana', 'ravager', { 1: 'carbine.burst', 2: null }, store);
+  assert.deepEqual(loadLayout('Ana', 'ravager', store), { 1: 'carbine.burst', 2: null });
+  assert.deepEqual(loadLayout('Ana', 'deadeye', store), {});
+  assert.deepEqual(loadLayout('Bo', 'ravager', store), {});
   assert.equal(styleOf({ primary: 'scatter' }), 'scatter');
   assert.equal(styleOf({ primary: null }), 'sidearm');
 });
@@ -132,7 +132,7 @@ test('default slots fill from the available actions without touching the player\
   assert.equal(kindOf('x.y', { 'x.y': { kind: 'gear' } }), 'gear');
 });
 
-test('Tab cycles nearest first, in front only, wrapping both ways', () => {
+test('Tab cycles nearest first, all around by default (a narrow cone can be set), wrapping both ways', () => {
   const list = [
     { id: 'a1', x: 0, y: 0, z: -30, h: 1.8, radius: 0.5 },
     { id: 'p2', x: 2, y: 0, z: -10, h: 1.8, radius: 0.5 },
@@ -140,7 +140,12 @@ test('Tab cycles nearest first, in front only, wrapping both ways', () => {
     { id: 'p4', x: -3, y: 0, z: -20, h: 1.8, radius: 0.5 },
     { id: 'p5', x: 0, y: 0, z: -400, h: 1.8, radius: 0.5 }, // out of range
   ];
-  const ranked = rankCandidates(list, { eye: [0, 1.7, 0], fwd: [0, 0, -1], maxRange: 130 });
+  const all = rankCandidates(list, { eye: [0, 1.7, 0], fwd: [0, 0, -1], maxRange: 130 });
+  assert.deepEqual(all.map((e) => e.id), ['p3', 'p2', 'p4', 'a1'], 'nearest first, an enemy right behind you comes before ones far ahead');
+  assert.ok(all.some((e) => e.id === 'p3'), 'by default Tab also reaches an enemy behind you (owner: tab works all around)');
+  const behindWall = rankCandidates(list, { eye: [0, 1.7, 0], fwd: [0, 0, -1], maxRange: 130, visible: (e) => e.id !== 'p3' });
+  assert.ok(!behindWall.some((e) => e.id === 'p3'), 'behind you and behind a wall is still skipped (line of sight)');
+  const ranked = rankCandidates(list, { eye: [0, 1.7, 0], fwd: [0, 0, -1], maxRange: 130, cone: 0.3 });
   assert.deepEqual(ranked.map((e) => e.id), ['p2', 'p4', 'a1']);
   assert.equal(nextInCycle(ranked, null, 1), 'p2');
   assert.equal(nextInCycle(ranked, null, -1), 'a1');
@@ -149,7 +154,7 @@ test('Tab cycles nearest first, in front only, wrapping both ways', () => {
   assert.equal(nextInCycle(ranked, 'p2', -1), 'a1');
   assert.equal(nextInCycle(ranked, 'gone', 1), 'p2', 'a target no longer in view starts over at the nearest');
   assert.equal(nextInCycle([], 'x', 1), null);
-  const seen = rankCandidates(list, { eye: [0, 1.7, 0], fwd: [0, 0, -1], visible: (e) => e.id !== 'p2' });
+  const seen = rankCandidates(list, { eye: [0, 1.7, 0], fwd: [0, 0, -1], cone: 0.3, visible: (e) => e.id !== 'p2' });
   assert.deepEqual(seen.map((e) => e.id), ['p4', 'a1'], 'targets behind walls are skipped');
 });
 
@@ -158,4 +163,19 @@ test('threat colour scales with the target\'s health against yours', () => {
   assert.equal(threatColor(100, 100).label, 'even');
   assert.equal(threatColor(250, 100).label, 'tough');
   assert.equal(threatColor(4500, 100).label, 'deadly');
+});
+
+test('default key bindings never need a numpad or navigation keys (Home, End, Page Up/Down, Insert, Delete, NumLock)', () => {
+  const bad = /^(Numpad|NumLock|Home|End|PageUp|PageDown|Insert|Delete|Pause|ScrollLock|PrintScreen|ContextMenu)/;
+  for (const [id, keys] of Object.entries(defaultBindings())) {
+    for (const k of keys) if (k) assert.ok(!bad.test(k.split('+').pop()), `${id} defaults to ${k}`);
+  }
+});
+
+test('saved bindings that still hold an old numpad/Home default move to the new default; custom ones are kept', () => {
+  const store = { d: {}, getItem(k) { return this.d[k] ?? null; }, setItem(k, v) { this.d[k] = v; } };
+  store.setItem(keysKey('Ann'), JSON.stringify({ autorun: ['NumLock', null], resetCamera: ['KeyM', null] }));
+  const b = loadBindings('Ann', store);
+  assert.equal(b.autorun[0], 'KeyY');
+  assert.equal(b.resetCamera[0], 'KeyM', 'a key the player chose stays');
 });

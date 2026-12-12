@@ -4,6 +4,7 @@
 
 /** Thinking: how often a bot looks around and decides, and how skill (0..1) shapes it. */
 export const BOT = {
+  combat: { chain: true }, // combat intent flags bots use (DESIGN §16.8): chain engages the nearest hostile when the fighting target dies, until the next decision picks its own
   think: [0.22, 0.1],     // s between decisions: first + random × second ...
   thinkSlow: 0.35,        // ... + (1 - skill) × this (slow reactions)
   view: 85,               // m: how far bots notice enemies (× viewSkill[0] + skill × viewSkill[1])
@@ -17,6 +18,8 @@ export const BOT = {
   strafeFlip: [0.7, 1.6], // s between strafe direction flips: first + random × second
   jumpChance: 0.15,       // × skill, per strafe flip
   keepBand: 5,            // m around the wanted range where the bot only strafes
+  meleeBand: 0.9,         // m: the same for melee weapons (they have to stay inside ~3 m)
+  standToShoot: true,     // a bot holding a ranged weapon stops strafing once in its range band: ranged weapons cannot fire while moving (DESIGN §17.2)
   backOff: 0.8,           // speed share when backing off (kiting)
   healRange: 40,          // m: medics look this far for hurt allies
   healHp: 0.75,           // an ally below this is worth healing
@@ -59,6 +62,46 @@ export const STYLE_COMBAT = {
   medic: { primary: ['carbine', 'scatter'], mender: true, weights: { threat: 15, healer: 10 }, retreatHp: 0.35 },
 };
 
+/**
+ * Who takes a melee primary (N.2a): at each loadout choice a bot is a melee fighter if a hash of its id falls under its
+ * share, taken from its profession if listed there, else from its style. `weapons`: tried in order (first unlocked and affordable).
+ * A melee fighter that cannot get one of them takes its style's usual weapons.
+ */
+export const BOT_MELEE = {
+  weapons: ['breaker', 'arcblade', 'blade'],
+  styleShare: { rifleman: 0.15, breacher: 0.5, marksman: 0, sapper: 0, medic: 0.1 },
+  profShare: { aegis: 0.75, ravager: 0.35, deadeye: 0 },
+  // N.2b, by situation: a melee fighter draws its pistol against a target it cannot close on: one farther than
+  // `pistolBeyond` m that is itself a ranged attacker holding its distance (a spitter, a soldier with a ranged weapon)
+  // while the melee fighter is hurt below `pistolHp` (else it keeps charging).
+  grenadeReserve: 40,   // a bot buys grenades only with this much to spare (default-loadout.js)
+  pistolBeyond: 22,
+  pistolHp: 0.45,
+};
+
+/**
+ * Kiting and the stall detector (N.2b, DESIGN §17.2). A bot holding a ranged weapon whose foe is a melee fighter (a soldier
+ * with a melee weapon in hand, or a melee alien) closer than min[weapon] m (edge) disengages: it sprints away for up to
+ * `run` s or until the foe is `resume` m off, picking among `dirs` directions within ±`spread` rad of straight away the one
+ * with the best score (cos of the turn + `coverBonus` when the spot `probe` m out is partly hidden from the foe, the cover
+ * rule of combat.js), then stands at least `hold` s to settle and shoot before it may run again. Only foes slower than
+ * `outrun` x its own sprint speed are worth running from (a Skitter is not).
+ * Stall: holding a ranged weapon with its target in range and sight, moving, no shot for `stall.time` s and the gap grew
+ * less than `stall.gain` m: it stands `stall.stand` s to shoot (the settle rule stops any ranged attack on the move).
+ */
+export const BOT_KITE = {
+  min: { pistol: 7, carbine: 8, rail: 12, launcher: 10, scatter: 0 },
+  resume: 16,
+  run: 2.4,
+  hold: 1.8,
+  outrun: 0.7,
+  dirs: 7,
+  spread: 1.3,
+  probe: 10,
+  coverBonus: 0.8,
+  stall: { time: 2.2, gain: 3, stand: 2.2 },
+};
+
 /** AI commander flux sink: with this much flux banked, the build caps rise by `extraCaps` so it keeps spending. */
 export const COMMANDER_BANK = { flux: 500, extraCaps: { sentry: 2, cannon: 1, wall: 8 } };
 
@@ -67,8 +110,8 @@ export const COMMANDER_BANK = { flux: 500, extraCaps: { sentry: 2, cannon: 1, wa
  * closes in. vsStructure: distance from a structure's edge.
  */
 export const KEEP = {
-  pistol: 32, carbine: 38, scatter: 6, rail: 82, launcher: 48, grenade: 22, mender: 7,
-  vsStructure: { pistol: 18, carbine: 20, scatter: 8, rail: 36, launcher: 44, grenade: 18, mender: 3 },
+  pistol: 32, carbine: 38, scatter: 6, rail: 82, launcher: 48, grenade: 22, mender: 7, blade: 1.4, arcblade: 1.4, breaker: 1.6,
+  vsStructure: { pistol: 18, carbine: 20, scatter: 8, rail: 36, launcher: 44, grenade: 18, mender: 3, blade: 1.2, arcblade: 1.2, breaker: 1.4 },
   charge: 4,              // m from a structure's edge with Charge Placement ready
   scatterUse: 16,         // m: switch to the scattergun under this
   railUse: 22,            // m: switch to the rail lance over this
@@ -84,9 +127,11 @@ export const BOT_ACTIONS = {
     'program.wall', 'scatter.pointblank', 'scatter.concuss', 'perk.breacher.charge', 'perk.breacher.overpressure',
     'launcher.demolition', 'launcher.shrapnel', 'grenade.throw', 'perk.marksman.mark', 'perk.marksman.called',
     'rail.aimed', 'rail.overload', 'carbine.suppress', 'carbine.burst', 'pistol.quickdraw', 'program.overdrive',
-    'program.jack', 'program.scan', 'program.beacon', 'utility.mine', 'utility.decoy', 'utility.flare',
+    'program.jack', 'program.scan', 'program.beacon', 'melee.dash', 'melee.stagger', 'utility.mine', 'utility.decoy', 'utility.flare',
     'utility.repair', 'basic.reload',
   ],
+  dashMin: 6,             // m (to the foe): Lunge at a foe farther than this (and within the action's range)
+  staggerHp: 0.35,        // Stagger a foe above this share of its hp (stunning one about to die wastes it)
   reloadBelow: 0.4,       // manual reload with no foe when the magazine is below this share
   burstHp: 0.55,          // Burst Volley / Quick Draw on a target below this hp (or any soldier with skill)
   suppressAr: 11,         // Suppress the highest-AR enemy soldier in sight, if its AR is at least this
@@ -121,6 +166,8 @@ export const BOT_ACTIONS = {
   mineAhead: 3,           // m: mines go this far ahead
 };
 
+/** Profession role AI (N.1d, replacing N.1a's PROFESSION_AI rule table): shared/game/bot-roles.js, numbers in bots-roles-data.js. */
+
 /** Alien hunting and raid defence (P2.8). */
 export const BOT_HUNT = {
   think: 2,               // s between hunt decisions (bots) / party checks (commander)
@@ -132,7 +179,7 @@ export const BOT_HUNT = {
   selfHunters: 2,         // bots per team hunting on their own (no party) at most
   selfHp: 0.6,            // and only with this much hp
   selfKinds: ['home'],    // nests a lone bot hunts
-  party: { home: 2, flank: 3, lair: 4 },   // hunting party size by nest kind (the AI commander)
+  party: { home: 1, flank: 3, lair: 4 },   // hunting party size by nest kind (the AI commander; N.5c: one soldier with the Lure for a home nest)
   partyTime: 150,         // s: a party gives up after this long
   partyCooldown: 25,      // s between parties
   minTime: 30,            // s into the match before the first party

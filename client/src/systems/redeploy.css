@@ -1,0 +1,26 @@
+/* Redeploy (client/src/systems/redeploy.js): prompt, destination sheet and channel bar. */
+.rdp-prompt {
+  position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%);
+  padding: 4px 12px; font: bold 13px/20px system-ui, sans-serif; color: #fff4d6;
+  background: rgba(24, 20, 10, 0.7); border: 1px solid #ffe08a88; border-radius: 4px;
+  pointer-events: none; z-index: 5; white-space: nowrap;
+}
+.rdp-prompt kbd {
+  display: inline-block; min-width: 18px; padding: 0 5px; margin-right: 4px; text-align: center;
+  background: #ffe08a33; border: 1px solid #ffe08a; border-radius: 3px;
+}
+.rdp-panel {
+  left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, 94vw);
+  max-height: 86vh; overflow-y: auto; z-index: 20;
+}
+.rdp-panel h2 { margin: 0 0 6px; font-size: 18px; color: #ffe08a; letter-spacing: 0.1em; }
+.rdp-note { margin: 0 0 8px; font-size: 11px; opacity: 0.75; }
+.rdp-list { display: flex; flex-direction: column; gap: 6px; }
+.rdp-list button { text-align: left; }
+.rdp-list button:disabled { opacity: 0.45; cursor: default; }
+.rdp-bar {
+  position: absolute; left: 50%; bottom: 24%; transform: translateX(-50%); width: 260px; padding: 6px 10px;
+  font: bold 12px/16px system-ui, sans-serif; color: #fff4d6; text-align: center;
+  background: rgba(24, 20, 10, 0.75); border: 1px solid #ffe08a88; border-radius: 4px; z-index: 6; pointer-events: none;
+}
+.rdp-bar i { display: block; height: 5px; margin-top: 4px; background: #ffe08a; border-radius: 3px; transform-origin: left; }

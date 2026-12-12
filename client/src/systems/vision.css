@@ -1,0 +1,4 @@
+/* Scout Beacon placement hint (B.2): a line under the crosshair while the ghost is out. */
+.vz-hint { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); z-index: 6; padding: 4px 10px; border-radius: 4px; background: rgba(8, 12, 20, 0.72); color: #bff8dc; font-size: 12px; letter-spacing: 0.04em; pointer-events: none; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+.vz-hint[hidden] { display: none; }
+.vz-hint.bad { color: #ffb0a0; }

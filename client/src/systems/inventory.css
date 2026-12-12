@@ -58,6 +58,8 @@
 .inv-slot small { font-size: 10px; color: var(--tier); opacity: 0.8; }
 .inv-slot .inv-charges { position: absolute; right: 4px; bottom: 1px; font-style: normal; font-size: 10px; color: #5dffc8; }
 .inv-slot .inv-empty { grid-column: 1 / 4; font-size: 11px; opacity: 0.3; text-align: center; }
+.inv-slot .inv-att { position: absolute; right: 4px; top: 1px; font-style: normal; font-size: 9px; color: #ffd36b; text-shadow: 0 0 4px #ffb400; }
+.inv-slot.attuned { box-shadow: inset 0 0 8px #ffd36b44; }
 .inv-slot.locked { filter: grayscale(0.9); opacity: 0.45; }
 .inv-slot.over { outline: 2px dashed #38f2ff; outline-offset: -2px; }
 .inv-dropzone { margin-top: 8px; padding: 8px; font-size: 10px; text-align: center; opacity: 0.6; border: 1px dashed #ff6a4a88; color: #ffb0a0; }
@@ -67,7 +69,7 @@
 #hud .inv-respawn-btn { margin-top: 12px; margin-left: 8px; }
 
 /* ---- commander module panel */
-#hud .inv-cmd { left: 16px; top: 60px; width: 230px; padding: 8px 10px; }
+#hud .inv-cmd { width: 230px; padding: 8px 10px; }
 .inv-cmd h3 { margin-top: 0; }
 .inv-cmd-grid { display: flex; flex-direction: column; gap: 4px; }
 .inv-cmd-grid .inv-slot { min-height: 30px; }
@@ -78,3 +80,4 @@
   .inv-cols { grid-template-columns: 1fr; }
   .inv-grid.mods { grid-template-columns: repeat(2, 1fr); }
 }
+.inv-slot .inv-att.ring { color: #ffd36b99; padding: 1px 2px; border-radius: 50%; background: conic-gradient(#ffd36b var(--p), #ffd36b22 0); text-shadow: none; filter: saturate(0.6); }

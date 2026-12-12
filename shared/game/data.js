@@ -8,14 +8,14 @@ export const MATCH = {
   soldiers: 5,             // soldiers per team (humans + bots); commanders are extra
   respawnTime: 8,          // seconds
   firstSpawnTime: 2,
-  startFlux: 450,
-  strongholdIncome: 2,     // flux per second
-  extractorIncome: 1.6,
-  killFlux: 10,            // team flux for an enemy soldier killed
+  startFlux: 560,         // a little richer than a no-gathering start: the opening (two hires and a first build after the pre-built base) must not crawl while workers get going
+  strongholdIncome: 1.2,   // flux per second (passive; ore delivered by soldiers and workers pays for the rest)
+  extractorIncome: 1.0,
+  killFlux: 13,            // team flux for an enemy soldier killed (B.3: kills are ~30% rarer at the slower pace)
   startCredits: 160,
   creditsPerSecond: 1,
-  killCredits: 50,
-  assistCredits: 20,
+  killCredits: 65,
+  assistCredits: 26,
   structureKillCredits: 60,
   structureDamagePerCredit: 12,
   maxCredits: 2000,
@@ -59,7 +59,7 @@ export const STRUCTURES = {
     names: ['Flux Extractor', 'Flux Rig'], hp: 1000, cost: 120, time: 18, radius: 4.5,
     territory: 24, income: MATCH.extractorIncome, onWell: true,
     solids: [{ kind: 'box', hx: 3.5, hz: 3.5, h: 6 }],
-    blurb: 'Must sit on a flux well. +1.6 flux/s. Claims a little ground around it.',
+    blurb: 'Must sit on a flux well. +1.0 flux/s. Claims a little ground around it.',
   },
   armory: {
     names: ['Armory', 'Gunworks'], hp: 1800, cost: 200, time: 28, radius: 7.5,
@@ -107,9 +107,23 @@ export const STRUCTURES = {
     solids: [{ kind: 'cyl', r: 1.2, h: 7 }],
     blurb: 'Friendly structures within 26 m take half damage.',
   },
+  // N6d: the Ore Depot, a cheap forward drop-off for carried ore (economy-data.js DEPOT: near a seam, no territory needed; the
+  // gathering system counts it as a delivery point once finished).
+  depot: {
+    names: ['Ore Depot', 'Scrap Cache'], hp: 700, cost: 80, time: 14, radius: 3.2, depot: true, max: 3,
+    solids: [{ kind: 'box', hx: 2.6, hz: 2.2, h: 3.4 }],
+    blurb: 'Forward drop-off for ore: soldiers and workers deliver here. Must be near an ore seam; needs no territory.',
+  },
+  // P4.1: the Vault (DESIGN section 6, vault-data.js): the team's shared stash; soldiers bank and withdraw items standing near it. One
+  // per team (also counting one on a field pad), anywhere in territory or on a held field's pad. In BUILD_MENU (P4.2).
+  vault: {
+    names: ['Vault Uplink', 'Stash Drop'], hp: 1200, cost: 250, time: 24, radius: 3.4, max: 1, unique: true, vault: true,
+    solids: [{ kind: 'box', hx: 2.6, hz: 2.6, h: 4.2 }],
+    blurb: 'Team stash: soldiers bank items here (4 s at the structure) so they survive the match. Spills its contents if destroyed.',
+  },
 };
 export const STRUCTURE_IDS = Object.keys(STRUCTURES);
-export const BUILD_MENU = ['extractor', 'armory', 'nanolab', 'siege', 'beacon', 'sentry', 'cannon', 'wall', 'pylon'];
+export const BUILD_MENU = ['extractor', 'armory', 'nanolab', 'siege', 'beacon', 'sentry', 'cannon', 'wall', 'pylon', 'depot', 'vault']; // key 0 = the 10th; the 11th (vault) has no digit, client BUILD_EXTRA_KEYS (client/src/vault-view-data.js)
 export const structureName = (type, team) => STRUCTURES[type].names[TEAMS[team].faction === 'aurex' ? 0 : 1];
 
 /** Circles (in world space) that a structure occupies, for overlap tests and navigation. */
@@ -134,11 +148,11 @@ export function structureSolids(type, x, y, z, rot, owner) {
 export const POWERS = {
   strike: {
     names: ['Orbital Lance', 'Skyfall Barrage'], cost: 350, cooldown: 70, delay: 3, radius: 10,
-    dmg: 140, structDmg: 1100, blurb: 'Marks a spot; 3 s later it is hit from orbit. Wrecks structures.',
+    dmg: 225, structDmg: 1100, blurb: 'Marks a spot; 3 s later it is hit from orbit. Wrecks structures.',
   },
   surge: {
     names: ['Nano Surge', 'Patch Wave'], cost: 200, cooldown: 40, radius: 24,
-    heal: 100, repair: 450, blurb: 'Instantly heals soldiers and repairs structures around a spot.',
+    heal: 160, repair: 450, blurb: 'Instantly heals soldiers and repairs structures around a spot.',
   },
 };
 export const POWER_IDS = Object.keys(POWERS);
@@ -153,23 +167,23 @@ export const powerName = (id, team) => POWERS[id].names[TEAMS[team].faction === 
 
 export const WEAPONS = {
   pistol: {
-    name: 'Pulse Pistol', slot: 2, mag: 12, reload: 1.3,
+    name: 'Pulse Pistol', slot: 2, mag: 12, reload: 1.95,
     structMul: 0.3, cost: 0, auto: false, tracer: '#9ff4ff',
   },
   carbine: {
-    name: 'Assault Carbine', slot: 1, mag: 30, reload: 2,
+    name: 'Assault Carbine', slot: 1, mag: 30, reload: 3,
     structMul: 0.4, cost: 60, req: ['armory'], auto: true, tracer: '#fff0a0',
   },
   scatter: {
-    name: 'Scattergun', slot: 1, mag: 6, reload: 2.4,
+    name: 'Scattergun', slot: 1, mag: 6, reload: 3.6,
     structMul: 0.65, cost: 80, req: ['armory'], auto: false, tracer: '#ffc080',
   },
   rail: {
-    name: 'Rail Lance', slot: 1, mag: 5, reload: 2.6,
+    name: 'Rail Lance', slot: 1, mag: 5, reload: 3.9,
     structMul: 0.4, cost: 160, req: ['armory', 'nanolab'], auto: false, tracer: '#7f9bff',
   },
   launcher: {
-    name: 'Siege Launcher', slot: 1, projectile: 'rocket', mag: 3, reload: 3,
+    name: 'Siege Launcher', slot: 1, projectile: 'rocket', mag: 3, reload: 4.5,
     cost: 200, req: ['siege'], auto: false,
   },
   mender: {
@@ -180,9 +194,28 @@ export const WEAPONS = {
     name: 'Frag Grenade', slot: 4, projectile: 'grenade', count: 2, 
     cost: 40, req: ['armory'], auto: false,
   },
+  // Melee (N.2a, DESIGN §17.2): short range, no ammo, no settle time. `melee: true` is what the rules read
+  // (shared/game/melee-data.js isMelee); the swing is drawn by the client (effects.swing, viewmodel).
+  // The free starter melee weapon: always available (cost 0, no building), a notch below the Arc Blade, so a melee player
+  // can start with it from the first loadout. Numbers in combat-data.js WEAPON_COMBAT.
+  blade: {
+    name: 'Service Blade', slot: 1, melee: true, hands: 1,
+    structMul: 0.45, cost: 0, auto: true, tracer: '#c8e8ff',
+    blurb: 'Plain issue blade, free from the first minute: slower and weaker than an Arc Blade.',
+  },
+  arcblade: {
+    name: 'Arc Blade', slot: 1, melee: true, hands: 1,
+    structMul: 0.5, cost: 80, req: ['armory'], auto: true, tracer: '#8fe8ff',
+    blurb: 'One-handed energy blade: fast swings. Dash closes the gap.',
+  },
+  breaker: {
+    name: 'Breaker', slot: 1, melee: true, hands: 2,
+    structMul: 0.9, cost: 140, req: ['armory', 'nanolab'], auto: false, tracer: '#ffb060',
+    blurb: 'Two-handed maul: slow, crushing swings. Stagger stuns the target.',
+  },
 };
 export const WEAPON_IDS = Object.keys(WEAPONS);
-export const PRIMARIES = ['carbine', 'scatter', 'rail', 'launcher'];
+export const PRIMARIES = ['carbine', 'scatter', 'rail', 'launcher', 'blade', 'arcblade', 'breaker'];
 
 export const PROJECTILES = {
   rocket: { speed: 55, gravity: 0, dmg: 85, splash: 4.5, structMul: 2.6, life: 5, selfMul: 0.5 },

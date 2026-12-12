@@ -23,6 +23,7 @@ import { getRace } from '../races.js';
 import { mulberry32 } from '../terrain.js';
 import { combineStats } from './stats.js';
 import { startReload } from './arsenal.js';
+import { isMelee } from './melee-data.js';
 import { ACTIONS, ACTION_CONFIG, ACTION_DEFAULTS, ACTION_NUMBERS, STATUSES } from './actions-data.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -69,6 +70,7 @@ export function createActions(match) {
     const rq = rec.requires;
     if (rq.weapon && p.arsenal.cur !== rq.weapon) return false;
     if (rq.carry && !p.arsenal.items.includes(rq.carry)) return false;
+    if (rq.melee && !isMelee(p.arsenal.cur)) return false; // melee actions (N.2a): a melee weapon in hand
     if (rec.kind === 'gear') return grantedIds(p).includes(rec.id);
     if (rq.item && !equippedItems(p).some((it) => it.base === rq.item)) return false;
     if (rq.tech && !hasTech(p.team, rq.tech)) return false;
@@ -124,7 +126,9 @@ export function createActions(match) {
   // ---------------------------------------------------------------- validation
 
   const weaponOf = (p, rec) => rec.requires.weapon ?? rec.requires.carry ?? p.arsenal.cur;
-  const rangeOf = (p, rec) => rec.range ?? (rec.kind === 'weapon' ? WEAPON_COMBAT[weaponOf(p, rec)]?.range ?? 0 : null);
+  // actionParam hook (race x profession synergies, DESIGN §17.8): a system may change an action's range, cast time or cast break per soldier.
+  const rangeOf = (p, rec) => (rec.range != null ? match.reduce('actionParam', rec.range, p, rec.id, 'range')
+    : rec.kind === 'weapon' ? WEAPON_COMBAT[weaponOf(p, rec)]?.range ?? 0 : null);
 
   function fitsTarget(p, rec, r) {
     if (!r || !r.alive || r.obj === p) return rec.target === 'friendly' && r?.obj === p && r.alive && (!rec.kinds || rec.kinds.includes('player'));
@@ -146,6 +150,8 @@ export function createActions(match) {
     if (!entry) return { err: 'unknown' };
     const rec = entry.rec, s = st(p), a = p.arsenal, t0 = now();
     if (!isAvailable(p, rec)) return { err: 'unavailable' };
+    if (combat().stunned(p)) return { err: 'stunned' };
+    if (rec.kind === 'weapon' && combat().settleLeft(p, weaponOf(p, rec)) > 0) return { err: 'moving' }; // ranged settle (DESIGN §17.2)
     if (!resume) {
       if (s.cast) return { err: 'casting' };
       if (rec.gcd && t0 < s.gcdUntil) return { err: 'gcd' };
@@ -161,8 +167,14 @@ export function createActions(match) {
     // Target and ground.
     let t = null, tid = null, gpos = null;
     if (rec.target !== 'self') {
+      // The client sends its aim; without one the aim the match knows, then the fighting target (DESIGN §16.8): the first
+      // that fits the action.
       const explicit = typeof targetId === 'string' && targetId ? targetId : null;
-      const cand = explicit ?? combat().targetOf(p);
+      let cand = explicit;
+      if (!cand) {
+        const slots = [combat().targetOf(p), combat().engagedOf?.(p)].filter(Boolean);
+        cand = slots.find((id) => fitsTarget(p, rec, combat().resolve(id))) ?? slots[0] ?? null;
+      }
       if (ground != null) {
         if (!Array.isArray(ground) || ground.length !== 2 || !ground.every(Number.isFinite)
           || Math.hypot(ground[0], ground[1]) > match.map.radius) return { err: 'bad_ground' };
@@ -239,12 +251,12 @@ export function createActions(match) {
   const sendCast = (p, id, until, why) => p.client?.send(until === null ? { t: 'cast', id, until: null, why } : { t: 'cast', id, until: r2(until) });
 
   function startCast(p, ctx) {
-    const s = st(p), c = combat();
+    const s = st(p);
+    const seconds = match.reduce('actionParam', ctx.rec.cast, p, ctx.id, 'cast');
     s.cast = {
-      id: ctx.id, until: now() + ctx.rec.cast, target: ctx.target, ground: ctx.ground, weapon: p.arsenal.cur,
-      x: p.pos.x, z: p.pos.z, resume: c.attacking(p),
-    };
-    if (s.cast.resume) c.setAttack(p, false); // no auto-attack shots while the cast runs
+      id: ctx.id, until: now() + seconds, br: match.reduce('actionParam', ctx.rec.castBreak, p, ctx.id, 'castBreak'), target: ctx.target, ground: ctx.ground, weapon: p.arsenal.cur,
+      x: p.pos.x, z: p.pos.z,
+    }; // the fighting target stays engaged; combat.js holds the auto-attack while the cast runs
     if (ctx.rec.gcd) s.gcdUntil = now() + ACTION_CONFIG.gcd;
     sendCast(p, ctx.id, s.cast.until);
     return null;
@@ -255,7 +267,6 @@ export function createActions(match) {
     if (!cast) return;
     s.cast = null;
     if (!ok) s.gcdUntil = Math.min(s.gcdUntil, now()); // a broken cast costs nothing
-    if (cast.resume && p.alive && combat().targetOf(p)) combat().setAttack(p, true);
     sendCast(p, cast.id, null, why);
   }
 
@@ -269,7 +280,7 @@ export function createActions(match) {
     for (const p of match.players.values()) {
       const s = states.get(p), cast = s?.cast;
       if (!cast) continue;
-      const rec = get(cast.id), br = rec.castBreak;
+      const br = cast.br;
       if (!p.alive) { endCast(p, 'dead', false); continue; }
       if (p.arsenal.cur !== cast.weapon) { endCast(p, 'weapon', false); continue; }
       if ((br === 'move' || br === 'both') && Math.hypot(p.pos.x - cast.x, p.pos.z - cast.z) > ACTION_CONFIG.castMoveTolerance) { endCast(p, 'move', false); continue; }
@@ -285,7 +296,7 @@ export function createActions(match) {
   function onDamage(dmg, victim, attacker) {
     const cast = states.get(victim)?.cast;
     if (!cast || attacker === victim || dmg < ACTION_CONFIG.castBreakDamage) return;
-    const br = get(cast.id).castBreak;
+    const br = cast.br;
     if (br === 'damage' || br === 'both') endCast(victim, 'damage', false);
   }
 
@@ -387,7 +398,9 @@ export function createActions(match) {
       const s = t.obj;
       if (s.progress >= 1 && s.hp >= s.maxHp) return 'need_heal';
       amount = roll(P.repair) * boost;
-      if (s.progress < 1) {
+      if (s.progress < 1 && match.construction?.assist?.(s, p)) {
+        // N6d: on a construction site a mend makes the caster a builder for a moment (systems/construction.js assist)
+      } else if (s.progress < 1) {
         const add = amount / s.maxHp;
         s.progress = Math.min(1, s.progress + add);
         s.hp = Math.min(s.maxHp, s.hp + s.maxHp * 0.9 * add);

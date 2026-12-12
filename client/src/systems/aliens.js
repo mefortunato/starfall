@@ -8,10 +8,16 @@
 
 import * as THREE from 'three';
 import {
-  TYPES, VIEW, SPEC, COL, buildAlien, buildNest, setNestLook, Particles, sharedMats, geos,
+  TYPES, VIEW, SPEC, COL, buildAlien, buildNest, setNestLook, Particles, sharedMats, geos, impostorFor, disposeAlien, resetImpostors,
 } from '../aliens-view.js';
+import { onCreatureKit } from '../creatures.js';
+import { mixerRate } from '../creature-models-logic.js';
+import { CREATURE_VIEW } from '../creature-models-data.js';
+import { InstanceBatch } from '../actor-lod.js';
+import { sfx } from '../sfx.js';
 import { getQuality } from '../quality.js';
-import { ALIENS } from '../../../shared/game/aliens-data.js';
+import { ALIENS, TYRANT } from '../../../shared/game/aliens-data.js';
+import { VEY } from '../vfx-data.js';
 
 const HURT = new THREE.Color();
 const idNum = (id) => (typeof id === 'number' ? id : parseInt(String(id).replace(/\D/g, ''), 10));
@@ -24,6 +30,18 @@ export default function aliens(game) {
   root.name = 'aliens';
   scene.add(root);
   const particles = new Particles(scene);
+
+  // Far-away Vey share one InstancedMesh per type (a merged, vertex-coloured copy); the ground
+  // markers of the commander's view share one more. Only the nearest few get the animated model.
+  const impMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, emissive: COL.fill });
+  const imps = new Map();
+  const impBatch = (name) => {
+    let b = imps.get(name);
+    if (!b) { const im = impostorFor(name); imps.set(name, b = new InstanceBatch(root, im.geometry, im.material || impMat, 192)); }
+    return b;
+  };
+  const pipBatch = new InstanceBatch(root, g.disc, S.pip, 192);
+  pipBatch.mesh.renderOrder = 4;
 
   let types = TYPES;
   const ents = new Map();      // idNum → alien view state
@@ -38,7 +56,7 @@ export default function aliens(game) {
 
   // ---------------------------------------------------------------- aliens
 
-  function make(id, type, x, y, z, yaw = 0, hp01 = 1) {
+  function make(id, type, x, y, z, yaw = 0, hp01 = 1, dormant = 0) {
     const key = idNum(id);
     if (!Number.isFinite(key)) return null;
     let e = ents.get(key);
@@ -52,7 +70,7 @@ export default function aliens(game) {
     e = {
       key, name, model, group: model.root, sc, hp: hp01, anim: 0, phase: Math.random() * 6, speed: 0, mv: 0,
       atk: 0, atkDur: 0.3, hurt: 0, seed: key * 1.7, bar: null, lastSeen: performance.now(),
-      buf: [{ t: performance.now(), x, y, z, yaw, anim: 0 }], x, y, z, yaw, shown: true,
+      buf: [{ t: performance.now(), x, y, z, yaw, anim: 0 }], x, y, z, yaw, shown: true, dormant: !!dormant,
     };
     ents.set(key, e);
     model.root.position.set(x, y, z);
@@ -64,7 +82,7 @@ export default function aliens(game) {
     root.remove(e.group);
     if (e.pip) root.remove(e.pip);
     if (e.bar) root.remove(e.bar.group);
-    for (const m of Object.values(e.model.flesh)) m.dispose();
+    disposeAlien(e.model);
     ents.delete(e.key);
   }
 
@@ -84,10 +102,12 @@ export default function aliens(game) {
   function hit(e, hp01) {
     e.hp = hp01;
     e.hurt = VIEW.hurtFlash;
+    e.model.kit?.hit();
   }
 
   function kill(e) {
     const p = e.group.position;
+    if (e.shown) sfx.alien('die', [p.x, p.y, p.z]);
     const sp = SPEC[e.name];
     const q = getQuality().particles;
     if (e.shown && q > 0) {
@@ -95,7 +115,8 @@ export default function aliens(game) {
       particles.burst(p.x, p.y + 0.4, p.z, sp.ichor * 0.5, COL.hide, 3 + sp.ichor * 0.08, 0.1 + sp.ichor * 0.003, 0.9);
       ring(p.x, p.y + 0.1, p.z, 1.2 + sp.ichor * 0.07, COL.ichor, 0.45);
     }
-    corpses.push({ sc: e.sc, group: e.group, t: 0, model: e.model, yaw: e.group.rotation.y, tip: (e.key % 2 ? 1 : -1) * 0.5 });
+    const clip = !!e.model.kit?.die(VIEW.deathTime * CREATURE_VIEW.deathClipShare);   // the model's death clip, fitted to the corpse time
+    corpses.push({ sc: e.sc, group: e.group, t: 0, model: e.model, yaw: e.group.rotation.y, tip: clip ? 0 : (e.key % 2 ? 1 : -1) * 0.5, clip, y0: e.group.position.y });
     if (e.bar) root.remove(e.bar.group);
     if (e.pip) root.remove(e.pip);
     ents.delete(e.key); // the corpse owns the group now
@@ -116,6 +137,26 @@ export default function aliens(game) {
     o.mesh.position.set(x, y + 0.08, z);
     o.mesh.visible = true;
   }
+
+  // The creature kit can arrive after the first Vey exist (it loads in the background): swap their models in place, and the
+  // far-away batches with them.
+  const offKit = onCreatureKit(() => {
+    for (const b of imps.values()) b.dispose();
+    imps.clear();
+    resetImpostors();
+    for (const e of ents.values()) {
+      const model = buildAlien(e.name);
+      if (!model.kit) continue;
+      const old = e.model;
+      model.root.position.copy(old.root.position);
+      model.root.rotation.copy(old.root.rotation);
+      model.root.scale.copy(old.root.scale);
+      root.remove(old.root);
+      disposeAlien(old);
+      root.add(model.root);
+      e.model = model; e.group = model.root;
+    }
+  });
 
   // ---------------------------------------------------------------- nests
 
@@ -159,12 +200,15 @@ export default function aliens(game) {
 
   function attack(msg) {
     const e = ents.get(idNum(msg.id));
+    sfx.alien('growl', [msg.x, msg.y, msg.z]);
     if (e) {
       e.atk = e.atkDur = VIEW.attackTime[e.name] || 0.3;
       e.atkKind = msg.kind;
+      e.model.kit?.attack(msg.kind, e.atkDur);   // the clip is fitted to our attack time (a held wind-up continues from its pose)
     }
     const tx = msg.tx, ty = msg.ty, tz = msg.tz;
     if (msg.kind === 'spit') {
+      game.effects.vfx.flare([msg.x, msg.y, msg.z], COL.acid, 1.1, 0.25, -0.7);
       const dist = Math.hypot(tx - msg.x, tz - msg.z);
       let m = spits.find((s) => s.t >= s.dur);
       if (!m) {
@@ -179,13 +223,32 @@ export default function aliens(game) {
       m.h = Math.min(7, 0.8 + dist * 0.18);
       m.mesh.visible = true;
     } else if (msg.kind === 'slam') {
+      game.effects.vfx.slam(tx, ty, tz, TYRANT.slam.splash);
       ring(tx, ty, tz, VIEW.slamRadius, '#ffb35c', 0.6);
       ring(tx, ty, tz, VIEW.slamRadius * 0.55, '#ff6a3a', 0.45);
       particles.burst(tx, ty + 0.3, tz, 40, '#b59a86', 9, 0.3, 0.9, 0.3);
       particles.burst(tx, ty + 0.3, tz, 14, COL.ember, 6, 0.15, 0.6);
     } else {
+      // A bite or claw: an amber eye flare at the attacker as it strikes, and a hit at the target.
+      game.effects.vfx.flare([msg.x, msg.y, msg.z], VEY.flare, VEY.flareSize, VEY.flareLife, -0.5);
+      game.effects.vfx.impact([tx, ty, tz], 'flesh', [msg.x, msg.y, msg.z]);
       particles.burst(tx, ty, tz, 8, '#ffb35c', 3.5, 0.08, 0.4);
       particles.burst(tx, ty, tz, 5, COL.ichor, 2.5, 0.1, 0.5);
+    }
+  }
+
+  // The Tyrant's slam shows the 'attack' pose through its whole wind-up (shared/game/tyrant.js), but a summon shows it for
+  // 0.4 s too: when the pose has lasted that long it is the slam, so the ground disc starts then and fills to the blast moment.
+  const TELL_AFTER = 450;
+  function tyrantTell(e, x, y, z) {
+    if (e.anim !== 2) { e.teleSince = 0; e.tele = false; e.model.kit?.cancelTell(); return; }
+    const now = performance.now();
+    if (!e.teleSince) e.teleSince = now;
+    if (!e.tele && now - e.teleSince > TELL_AFTER) {
+      e.tele = true;
+      const left = Math.max(0.3, TYRANT.slam.windup - (now - e.teleSince) / 1000);
+      game.effects.vfx.telegraph(x, y, z, TYRANT.slam.splash, left);
+      e.model.kit?.tell(left);   // the model winds up to its strike pose over the same time and holds it until the slam
     }
   }
 
@@ -216,11 +279,19 @@ export default function aliens(game) {
       const c = corpses[i];
       c.t += dt;
       const k = Math.min(1, c.t / VIEW.deathTime);
-      c.group.scale.set(1 + k * 0.25, Math.max(0.02, 1 - k * k), 1 + k * 0.25).multiplyScalar(c.sc || 1);
-      c.group.rotation.z = c.tip * k;
+      if (c.clip) {
+        // The clip plays on its own; the last part of the corpse time sinks and shrinks the body away.
+        c.model.kit.update(dt, 'full');
+        const f = Math.max(0, (k - CREATURE_VIEW.deathClipShare) / (1 - CREATURE_VIEW.deathClipShare));
+        c.group.scale.setScalar(Math.max(0.02, 1 - f * f) * (c.sc || 1));
+        c.group.position.y = c.y0 - f * c.model.kit.height * CREATURE_VIEW.sink * (c.sc || 1);
+      } else {
+        c.group.scale.set(1 + k * 0.25, Math.max(0.02, 1 - k * k), 1 + k * 0.25).multiplyScalar(c.sc || 1);
+        c.group.rotation.z = c.tip * k;
+      }
       if (k >= 1) {
         root.remove(c.group);
-        for (const m of Object.values(c.model.flesh)) m.dispose();
+        disposeAlien(c.model);
         corpses.splice(i, 1);
       }
     }
@@ -245,7 +316,22 @@ export default function aliens(game) {
     return { a, c, k, span };
   }
 
+  /** The ready-made model (Q.7): flash, locomotion clip from the real ground speed, mixer by distance; attacks, hits and death come from the messages. */
+  function animateKit(e, dt, d2) {
+    const k = e.model.kit;
+    if (e.hurt > 0) e.hurt -= dt;
+    k.setFlash(e.hurt > 0 ? e.hurt / VIEW.hurtFlash : 0);
+    if (e.name === 'tyrant') {           // the telegraph glow that rises with the wind-up, as the procedural Tyrant's core did
+      const want = e.tele ? 1 : e.anim === 2 ? 0.35 : 0;
+      e.glow = (e.glow || 0) + (want - (e.glow || 0)) * Math.min(1, dt * 6);
+      k.setGlow(e.glow);
+    }
+    k.setLocomotion(e.speed);
+    k.update(dt, mixerRate(d2));
+  }
+
   function animate(e, dt, t, near) {
+    if (e.model.kit) { animateKit(e, dt, e.d2); return; }
     const m = e.model, body = m.body;
     // hurt flash
     if (e.hurt > 0) e.hurt -= dt;
@@ -298,35 +384,51 @@ export default function aliens(game) {
     S.acid.emissiveIntensity = 1.2 + 0.4 * Math.sin(t * 4);
     const cp = cam.position;
     const cmd = game.mode === 'commander';
-    const far = cmd ? 700 : 380;
+    const q = getQuality();
+    const far = cmd ? q.actorFarCommander : q.actorFarRange;
+    const fullR2 = q.actorFullRange * q.actorFullRange;
+    let cands = null;
     for (const e of ents.values()) {
-      const stale = nowMs - e.lastSeen > VIEW.staleAfter;
       const dx = e.x - cp.x, dz = e.z - cp.z, dy = e.y - cp.y;
-      const d2 = dx * dx + dy * dy + dz * dz;
-      const show = !stale && d2 < far * far;
-      e.group.visible = show;
+      e.d2 = dx * dx + dy * dy + dz * dz;
+      e.show = nowMs - e.lastSeen <= VIEW.staleAfter && e.d2 < far * far;
+      e.full = false;
+      if (e.show && e.d2 < fullR2) (cands ||= []).push(e);
+    }
+    if (cands) {
+      cands.sort((a, b) => a.d2 - b.d2);
+      for (let i = 0; i < cands.length && i < q.actorFullMax; i++) cands[i].full = true;
+    }
+    for (const b of imps.values()) b.begin();
+    pipBatch.begin();
+    for (const e of ents.values()) {
+      const d2 = e.d2, show = e.show;
+      e.group.visible = show && e.full;
       e.shown = show;
-      if (e.pip) e.pip.visible = show && cmd;
       if (!show) { if (e.bar) e.bar.group.visible = false; continue; }
       const s = sample(e, renderT);
       const x = s.a.x + (s.c.x - s.a.x) * s.k, y = s.a.y + (s.c.y - s.a.y) * s.k, z = s.a.z + (s.c.z - s.a.z) * s.k;
       const yaw = lerpAngle(s.a.yaw, s.c.yaw, s.k);
       e.speed = s.span > 0 ? Math.hypot(s.c.x - s.a.x, s.c.z - s.a.z) / (s.span / 1000) : 0;
       e.anim = s.a.anim;
+      if (e.name === 'tyrant') tyrantTell(e, x, y, z);
       if (s.a.anim === 3 && !e.hurtSeen) { e.hurt = VIEW.hurtFlash; e.hurtSeen = true; } else if (s.a.anim !== 3) e.hurtSeen = false;
       e.x = x; e.y = y; e.z = z; e.yaw = yaw;
       e.group.position.set(x, y, z);
       e.group.rotation.y = yaw;
       if (cmd) {
         // From the commander's height a Vey is a few pixels: a glowing ground marker keeps it readable.
-        if (!e.pip) { e.pip = new THREE.Mesh(g.disc, S.pip); e.pip.renderOrder = 4; root.add(e.pip); }
-        e.pip.visible = true;
-        e.pip.position.set(x, y + 0.2, z);
-        e.pip.scale.setScalar(VIEW.pipRadius[e.name] * Math.min(4, Math.max(1, Math.sqrt(d2) / 40)));
+        const pr = VIEW.pipRadius[e.name] * Math.min(4, Math.max(1, Math.sqrt(d2) / 40));
+        pipBatch.add(x, y + 0.2, z, 0, pr, pr, pr);
+      }
+      if (!e.full) {
+        impBatch(e.name).add(x, y, z, yaw, e.sc);
+        if (e.bar) e.bar.group.visible = false;
+        continue;
       }
       animate(e, dt, t, d2 < VIEW.animRange * VIEW.animRange);
       // health bar when damaged
-      if (e.hp < 0.999 && e.hp > 0) {
+      if (e.hp < 0.999 && e.hp > 0 && !game.targeting?.bars?.replaces3d()) {
         const b = bar(e);
         b.group.visible = true;
         const dist = Math.sqrt(d2);
@@ -339,8 +441,11 @@ export default function aliens(game) {
         b.fill.position.x = -w * (1 - hp) / 2;
       } else if (e.bar) e.bar.group.visible = false;
     }
+    for (const b of imps.values()) b.end();
+    pipBatch.end();
+    const nestFar = (cmd ? q.actorFarCommander : q.actorFarRange) + 120;
     for (const v of nests.values()) {
-      v.obj.visible = v.obj.position.distanceToSquared(cp) < 900 * 900;
+      v.obj.visible = v.obj.position.distanceToSquared(cp) < nestFar * nestFar;
       const tilt = v.obj.userData.tilt;
       if (v.regrow > 0) {
         v.regrow = Math.max(0, v.regrow - dt);
@@ -376,17 +481,22 @@ export default function aliens(game) {
       ctx.beginPath();
       for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
       ctx.closePath();
-      if (v.data.alive !== false) { ctx.fillStyle = '#d23fa0'; ctx.fill(); ctx.strokeStyle = '#2a0a20'; } else { ctx.strokeStyle = '#9a8f98'; }
+      if (game.vision?.markState(v.obj.position.x, v.obj.position.z, 12) === 'mem') { // U.4: remembered nest: no alive or dead state
+        ctx.globalAlpha = 0.55; ctx.strokeStyle = '#8c7a96'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.globalAlpha = 1;
+        continue;
+      }
+      if (v.data.alive !== false) { ctx.fillStyle = COL.mapNest; ctx.fill(); ctx.strokeStyle = COL.mapNestEdge; } else { ctx.strokeStyle = COL.mapDead; }
       ctx.lineWidth = 1.5;
       ctx.stroke();
     }
-    ctx.fillStyle = '#c86bff';
+    ctx.fillStyle = COL.mapAlien;
     const nowMs = performance.now();
     for (const e of ents.values()) {
       if (nowMs - e.lastSeen > VIEW.staleAfter) continue;
       const [x, y] = h.map(e.x, e.z, N);
       const r = e.name === 'tyrant' ? 4 : e.name === 'skitter' ? 1.3 : e.name === 'spitter' ? 1.7 : 2.4;
-      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      ctx.fillStyle = COL.mapHalo; ctx.fillRect(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2); // dark halo so a Vey reads on green ground
+      ctx.fillStyle = COL.mapAlien; ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
     ctx.restore();
   }
@@ -401,7 +511,7 @@ export default function aliens(game) {
       const out = [];
       for (const e of ents.values()) {
         const d = ALIENS[e.name];
-        if (e.shown !== false && d) out.push({ id: `a${e.key}`, name: d.name, x: e.x, y: e.y, z: e.z, radius: d.radius, height: d.height, hp: e.hp });
+        if (e.shown !== false && !e.dormant && d) out.push({ id: `a${e.key}`, name: d.name, x: e.x, y: e.y, z: e.z, radius: d.radius, height: d.height, hp: e.hp });
       }
       return out;
     },
@@ -410,7 +520,7 @@ export default function aliens(game) {
       if (!data) return;
       if (data.types?.length) types = data.types;
       for (const n of data.nests || []) setNest(n);
-      for (const [id, type, x, y, z, yaw, hp01] of data.aliens || []) make(id, type, x, y, z, yaw, hp01);
+      for (const [id, type, x, y, z, yaw, hp01, dormant] of data.aliens || []) make(id, type, x, y, z, yaw, hp01, dormant);
     },
 
     onSnap(data) {
@@ -434,6 +544,7 @@ export default function aliens(game) {
         }
       },
       aliendel(msg) { const e = ents.get(idNum(msg.id)); if (e) kill(e); },
+      alienwake(msg) { const e = ents.get(idNum(msg.id)); if (e) { e.dormant = false; sfx.alien('aggro', [e.x, e.y, e.z]); } },
       alienhit(msg) { const e = ents.get(idNum(msg.id)); if (e) hit(e, msg.hp01); },
       nest(msg) { nestEvent(msg); },
       alienatk(msg) { attack(msg); },
@@ -442,9 +553,12 @@ export default function aliens(game) {
     frame,
 
     dispose() {
+      offKit();
       if (origDraw && hud) hud.drawMinimap = origDraw;
       for (const e of [...ents.values()]) drop(e);
-      for (const c of corpses) { for (const m of Object.values(c.model.flesh)) m.dispose(); }
+      for (const b of imps.values()) b.dispose();
+      pipBatch.dispose(); impMat.dispose();
+      for (const c of corpses) disposeAlien(c.model);
       for (const r of rings) r.mesh.material.dispose();
       particles.dispose(scene);
       scene.remove(root);

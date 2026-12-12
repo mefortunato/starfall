@@ -11,6 +11,9 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { getPropKit } from '../propkit.js';
+import { heightScale } from '../propkit-logic.js';
+import { PROPKIT } from '../propkit-data.js';
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -25,6 +28,18 @@ export function mat(color, opts = {}) {
 }
 export function glowMat(color, intensity = 1.6, opts = {}) {
   return new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: intensity, roughness: 0.4, flatShading: true, ...opts });
+}
+
+/** Chamfered box w×h×d centred on x/z with its base on y = 0 (one flat bevel face per edge). */
+export function chamferGeometry(w, h, d, c = 0.3) {
+  c = Math.max(0.02, Math.min(c, w / 2 - 0.02, h / 2 - 0.02, d / 2 - 0.02));
+  const sx = w / 2 - c, sz = d / 2 - c;
+  const shape = new THREE.Shape();
+  shape.moveTo(-sx, -sz); shape.lineTo(sx, -sz); shape.lineTo(sx, sz); shape.lineTo(-sx, sz); shape.closePath();
+  const g = new THREE.ExtrudeGeometry(shape, { depth: h - 2 * c, bevelEnabled: true, bevelThickness: c, bevelSize: c, bevelOffset: 0, bevelSegments: 1, steps: 1 });
+  g.rotateX(-Math.PI / 2); // extrusion axis z -> up, shape y -> -z
+  g.translate(0, c, 0);
+  return g;
 }
 
 export class Builder {
@@ -54,8 +69,10 @@ export class Builder {
     const g = (geometry.index ? geometry.toNonIndexed() : geometry);
     g.applyMatrix4(_m.premultiply(this.matrix));
     for (const name of Object.keys(g.attributes)) {
-      if (name !== 'position' && name !== 'normal' && name !== 'uv') g.deleteAttribute(name);
+      if (name !== 'position' && name !== 'normal' && name !== 'uv' && name !== 'trimEdge') g.deleteAttribute(name);
     }
+    // trimEdge (face size in metres, box faces only) feeds the edge highlight of structure-trim.js; 0 = no edge.
+    if (!g.attributes.trimEdge) g.setAttribute('trimEdge', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     if (!this.parts.has(material)) this.parts.set(material, []);
     this.parts.get(material).push(g);
@@ -64,7 +81,40 @@ export class Builder {
 
   /** Box of size w×h×d centred on (x, y, z). */
   box(material, w, h, d, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
-    this.geo(UNIT_BOX.clone(), material, x, y, z, ry, rx, rz, w, h, d);
+    const g = UNIT_BOX.clone().toNonIndexed();
+    const nrm = g.attributes.normal, te = new Float32Array(nrm.count * 2);
+    for (let i = 0; i < nrm.count; i++) {
+      const ax = Math.abs(nrm.getX(i)), ay = Math.abs(nrm.getY(i));
+      const fw = ax > 0.5 ? d : w, fh = ay > 0.5 ? d : h; // face size in metres: x faces d×h, y faces w×d, z faces w×h
+      te[i * 2] = fw; te[i * 2 + 1] = fh;
+    }
+    g.setAttribute('trimEdge', new THREE.BufferAttribute(te, 2));
+    this.geo(g, material, x, y, z, ry, rx, rz, w, h, d);
+  }
+
+  /**
+   * Q.10: one Essentials Kit model (`name`) standing on y at (x, y, z), `height` metres tall, turned by ry, merged into the
+   * city like any other part (one draw call per material of the whole city). `solid` adds a collision box of the model's
+   * footprint (for new dressing; replacements of old props keep the solids they already declared). Returns false when
+   * the kit is not loaded or lacks the model, so the caller draws its procedural prop instead.
+   */
+  kitProp(name, height, x = 0, y = 0, z = 0, ry = 0, { solid = false } = {}) {
+    const kit = getPropKit();
+    if (!kit?.has(name)) return false;
+    const dims = kit.dims(name), s = heightScale(dims, height);
+    for (const part of kit.models.get(name).parts) this.geo(part.geometry.clone(), part.material, x, y, z, ry, 0, 0, s, s, s);
+    if (solid) this.solid(dims.x * s, dims.y * s, dims.z * s, x, y, z, ry);
+    return true;
+  }
+
+  /** Q.10: a hand-placed dressing cluster (PROPKIT.cityDressing.clusters) in the current frame, with solids; nothing without the kit. */
+  kitCluster(key) {
+    for (const e of PROPKIT.cityDressing.clusters[key] ?? []) this.kitProp(e.name, e.size, e.x, 0, e.z, e.ry, { solid: true });
+  }
+
+  /** Box with 45° chamfered edges (all twelve) standing on y: the Aurex silhouette. c is the chamfer size. */
+  chamfer(material, w, h, d, x = 0, y = 0, z = 0, c = 0.3, ry = 0) {
+    this.geo(chamferGeometry(w, h, d, c), material, x, y, z, ry);
   }
 
   /** Box standing on y (its base at y). Most buildings are easiest to place this way. */

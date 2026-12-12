@@ -1,0 +1,12 @@
+import fs from 'node:fs';
+const d = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
+const deg = (x) => (x * 180 / Math.PI);
+// aim = group.rotation.y (model +Z points along it). rel = bone yaw - aim.
+for (const [name, fr] of Object.entries(d)) {
+  const rows = fr.map((f) => ({ pel: deg(wrap(f.pelvis - f.aim)), che: deg(wrap(f.chest - f.aim)), head: deg(wrap(f.head - f.aim)), gun: f.gun == null ? NaN : deg(wrap(f.gun - f.aim)), legs: deg(f.legs), vf: f.vf, vl: f.vl }));
+  const mm = (k) => { const v = rows.map((r) => r[k]).filter(Number.isFinite); return `${Math.min(...v).toFixed(0)}..${Math.max(...v).toFixed(0)}`; };
+  // fastest change of chest-relative yaw (deg/frame) and drift
+  let maxStep = 0; for (let i = 1; i < rows.length; i++) maxStep = Math.max(maxStep, Math.abs(wrap((rows[i].che - rows[i - 1].che) * Math.PI / 180)) * 180 / Math.PI);
+  console.log(`${name.padEnd(8)} n=${fr.length} pelvis-aim ${mm('pel')}  chest-aim ${mm('che')}  head-aim ${mm('head')}  gun-aim ${mm('gun')}  legsOffset ${mm('legs')}  vf ${mm('vf')} vl ${mm('vl')}  max chest step/frame ${maxStep.toFixed(1)}`);
+}

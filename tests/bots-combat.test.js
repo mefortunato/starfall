@@ -2,12 +2,15 @@
 // actions used when their triggers hold, nest hunting when idle, raid defence, and the AI commander's hunting
 // parties. Most tests freeze everything but one bot and call its decision methods directly.
 
+import { runUntil } from './helpers/run.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
 import { MATCH, WEAPONS } from '../shared/game/data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import { makeArsenal } from '../shared/game/arsenal.js';
+import { WEAPON_COMBAT } from '../shared/game/combat-data.js';
+import { settleOf } from '../shared/game/melee-data.js';
 import { nestSites, raidOn, expectedAlienLevel } from '../shared/game/bots.js';
 import { BOT, BOT_ACTIONS, BOT_HUNT, KEEP } from '../shared/game/bots-data.js';
 
@@ -19,7 +22,7 @@ const flatD = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  * ground far from nests and bases; `foes` / `friends` are frozen soldiers (no brain) to place by hand.
  */
 function arena({ seed = 7, soldiers = 4, style = 'rifleman', weapon = 'carbine' } = {}) {
-  const m = new Match({ seed, soldiers });
+  const m = new Match({ seed, soldiers, settings: { outposts: false } });
   run(m, MATCH.firstSpawnTime + 1);
   for (const t of m.teams) { t.ai.update = () => {}; t.order = null; }
   const far = (x, z) => Math.hypot(x, z) < m.map.radius - 60 && (m.map.nests ?? []).every((n) => Math.hypot(n.x - x, n.z - z) > 100)
@@ -41,10 +44,12 @@ function arena({ seed = 7, soldiers = 4, style = 'rifleman', weapon = 'carbine' 
   };
   stand(p, x0, z0);
   p.bot.style = style;
+  p.prof = null; m.refreshStats(p); // these tests are about the style and its weapon, not a profession (N.1a)
   p.bot.skill = 1;
   p.bot.role = 'attack';
   p.bot.hunt = null;
   arm(m, p, weapon);
+  m.time += Math.max(...Object.keys(WEAPON_COMBAT).map(settleOf)) + 0.1; // the bot walked here a moment ago: let it count as having stood still (ranged settle, N.2a)
   return { m, p, foes, friends, stand, x0, z0 };
 }
 
@@ -143,7 +148,7 @@ test('bots stop attacking an invalid target and only mend friends with the mende
 
 // ---------------------------------------------------------------- range keeping
 
-test('range keeping: the rail kites out to long range, the scattergun closes in, both strafe', () => {
+test('range keeping: the rail kites out to long range, the scattergun closes in, the carbine stands to shoot', () => {
   const dist = (weapon, style, start) => {
     const { m, p, foes, stand, x0, z0 } = arena({ style, weapon });
     stand(foes[0], x0 + start, z0);
@@ -163,7 +168,7 @@ test('range keeping: the rail kites out to long range, the scattergun closes in,
   const scatter = dist('scatter', 'breacher', 30);
   assert.ok(scatter.d < KEEP.scatterUse, `scatter closes in (${scatter.d.toFixed(1)} m)`);
   const carbine = dist('carbine', 'rifleman', KEEP.carbine);
-  assert.ok(carbine.strafed > 20, `strafes while in range (${carbine.strafed} ticks)`);
+  assert.ok(carbine.strafed < 20, `stands still in range, ranged weapons cannot fire while moving (${carbine.strafed} strafing ticks)`);
 });
 
 // ---------------------------------------------------------------- actions
@@ -307,7 +312,7 @@ test('an idle bot hunts its own home nest when the team alien level lags, and fi
 });
 
 test('the AI commander sends a hunting party to a home nest when the team lags; the party members hunt it', () => {
-  const m = new Match({ seed: 7, soldiers: 4 });
+  const m = new Match({ seed: 7, soldiers: 4, settings: { outposts: false } });
   run(m, MATCH.firstSpawnTime + 2);
   const ai = m.teams[0].ai;
   m.time = BOT_HUNT.levelPace * 3;
@@ -336,7 +341,7 @@ test('the AI commander sends a hunting party to a home nest when the team lags; 
 });
 
 test('raid defence: the AI commander sends defenders at raiders marching on the base; they target the raiders', () => {
-  const m = new Match({ seed: 7, soldiers: 4 });
+  const m = new Match({ seed: 7, soldiers: 4, settings: { outposts: false } });
   run(m, MATCH.firstSpawnTime + 2);
   const ai = m.teams[0].ai, base = m.teams[0].stronghold;
   const ang = Math.atan2(base.z, base.x);
@@ -366,10 +371,11 @@ test('raid defence: the AI commander sends defenders at raiders marching on the 
 test('in an AI-only match bots use actions, kill aliens and level up the team', () => {
   const kills = [0, 0];
   const probe = () => ({ id: 'probe', onAlienKilled(a, killer, team) { if (killer?.bot && (team === 0 || team === 1)) kills[team]++; } });
-  const m = new Match({ seed: 11, soldiers: 4, systems: [...SYSTEMS, probe] });
-  run(m, 300);
-  const used = {};
-  for (const p of m.players.values()) for (const [id, n] of Object.entries(p.bot?.used ?? {})) used[id] = (used[id] || 0) + n;
+  const m = new Match({ seed: 11, soldiers: 4, systems: [...SYSTEMS, probe], settings: { outposts: false } });
+  const usedActions = () => { const u = {}; for (const p of m.players.values()) for (const [id, n] of Object.entries(p.bot?.used ?? {})) u[id] = (u[id] || 0) + n; return u; };
+  // T.2: simulate until all three facts below hold (at most the old 300 s)
+  runUntil(m, 300, (x) => Object.keys(usedActions()).length >= 3 && kills[0] + kills[1] > 10 && x.perks.level(0) + x.perks.level(1) > 2);
+  const used = usedActions();
   assert.ok(Object.keys(used).length >= 3, `actions used: ${JSON.stringify(used)}`);
   assert.ok(kills[0] + kills[1] > 10, `bots killed aliens: ${kills}`);
   assert.ok(m.perks.level(0) + m.perks.level(1) > 2, 'alien levels rise');

@@ -26,12 +26,49 @@ export const PRESETS = Object.freeze({
     shadowType: 'basic',     // 'basic' | 'pcf' | 'pcfsoft'
     drawDistance: 240,       // m: fog end for soldiers; terrain view radius follows it
     terrainSegments: 16,     // quads per terrain chunk edge
+    exposure: 1,             // tone-mapping exposure (ACES) for this preset
+    treeRadius: 140,         // m: trees are drawn within this distance of the camera (0 = none)
+    treeLodDist: 50,         // m: trees nearer than this use the full mesh, the rest a tiny one
+    treeDensity: 0.7,        // 0..1: share of the seed's trees kept (deterministic thinning)
+    treeShadows: false,      // near trees cast shadows
+    pondStep: 4,             // m: water mesh grid (0 = no ponds); the shoreline follows the ground at this resolution
+    pondRipple: 0,           // 0..1 strength of the animated ripples in the water reflection
+    pondReeds: 0.5,          // pond-edge reed clumps and rocks (share of the full shoreline set, 0 = none)
+    floraRadius: 26,         // m: grass tufts, flowers, pebbles and boulders are drawn within this distance (0 = none)
+    floraDensity: 0.5,       // 0..1: share of the seed's flora kept (deterministic thinning)
+    floraCommanderRadius: 0, // m: flora radius in the commander's top-down view (0 = none; saves draw calls)
+    cloudOctaves: 2,         // sky cloud noise octaves (the sky shader's main cost)
+    terrainDetail: 0,        // 0..1 strength of the terrain detail normal (0 skips it)
     post: 'off',             // 'off' | 'low' | 'high' (V.2)
     bloom: false,            // V.2
     aa: 'none',              // 'none' | 'fxaa' | 'smaa' (V.2)
     ibl: false,              // V.3
     cascades: 1,             // V.3
     particles: 0.4,          // V.6: scale on particle counts, 0..1
+    // ---- combat VFX (V.5): every cost of client/src/vfx.js is a field here
+    vfxDensity: 0.5,          // share of burst and spark counts kept, 0..1
+    vfxTrails: 0,             // 0 none, 1 short, 2 long: trail particles behind rockets, slashes, dashes
+    maxParticles: 320,        // pooled glow/spark billboards (one draw call)
+    vfxSmoke: 32,             // pooled soft smoke puffs (one draw call)
+    vfxStreaks: 48,           // pooled tracer and beam streaks (one draw call)
+    vfxDecals: 8,             // pooled ground scorch decals (one draw call)
+    vfxRings: 16,             // pooled rings, telegraph discs, shockwaves (one draw call)
+    vfxStructureSmoke: 2,     // damaged structures that smoke and burn at once
+    // ---- render budget (V.2a): what is drawn, how detailed and how far
+    propRadius: 2,           // chunks around the camera that scatter crystals, spires and obelisks
+    structureLodDist: 80,    // m: structures farther than this draw as one merged vertex-coloured mesh
+    trimDetail: 0.4,         // V.2e: structure trim and wear shader: 0 off, below 0.5 seams/dirt/edges only, 1 adds tone, patches, rust streaks
+    kitDetail: 0,            // V.2e: 0 builds structures without small greeble parts and faction decals, 1 builds the full kit
+    charLodDist: [10, 24],   // m: soldier model tier 0 -> 1 -> 2 (full, clustered, silhouette)
+    charLodMin: 1,           // best tier a soldier may use (1 = never the full 40k-triangle mesh)
+    charLodRes: [0, 72, 26], // vertex-clustering grid along the model's longest axis per tier (0 = original)
+    rimLight: 0.4,           // V.4: fresnel rim on soldiers and bots, 0 off .. 1 strong (separates them from grass and sky)
+    contactShadow: 'blob',   // V.4: 'blob' = one batched soft disc under every actor (presets without real shadows), 'none'
+    actorFullRange: 16,      // m: Vey closer than this get the animated model ...
+    actorFullMax: 4,         // ... at most this many (nearest first); the rest are batched impostors
+    actorFarRange: 180,      // m: Vey and nests beyond this are not drawn (soldier view)
+    actorFarCommander: 360,  // m: same in the commander's view
+    shadowExtent: 45,        // m: half-size of the sun's shadow box
   }),
   medium: Object.freeze({
     name: 'medium',
@@ -44,12 +81,48 @@ export const PRESETS = Object.freeze({
     shadowType: 'pcf',
     drawDistance: 330,
     terrainSegments: 32,
+    exposure: 1,
+    treeRadius: 260,
+    treeLodDist: 80,
+    treeDensity: 1,
+    treeShadows: true,
+    pondStep: 3,
+    pondRipple: 0.6,
+    pondReeds: 1,
+    floraRadius: 46,
+    floraDensity: 0.85,
+    floraCommanderRadius: 0,
+    cloudOctaves: 3,
+    terrainDetail: 0.7,
     post: 'low',
     bloom: true,
     aa: 'fxaa',
     ibl: true,
     cascades: 2,
     particles: 0.7,
+    // ---- combat VFX (V.5): every cost of client/src/vfx.js is a field here
+    vfxDensity: 0.8,          // share of burst and spark counts kept, 0..1
+    vfxTrails: 1,             // 0 none, 1 short, 2 long: trail particles behind rockets, slashes, dashes
+    maxParticles: 1100,       // pooled glow/spark billboards (one draw call)
+    vfxSmoke: 96,             // pooled soft smoke puffs (one draw call)
+    vfxStreaks: 64,           // pooled tracer and beam streaks (one draw call)
+    vfxDecals: 24,            // pooled ground scorch decals (one draw call)
+    vfxRings: 32,             // pooled rings, telegraph discs, shockwaves (one draw call)
+    vfxStructureSmoke: 5,     // damaged structures that smoke and burn at once
+    propRadius: 4,
+    structureLodDist: 140,
+    trimDetail: 0.75,
+    kitDetail: 1,
+    charLodDist: [14, 34],
+    charLodMin: 0,
+    charLodRes: [0, 90, 30],
+    rimLight: 0.5,
+    contactShadow: 'none',
+    actorFullRange: 30,
+    actorFullMax: 10,
+    actorFarRange: 330,
+    actorFarCommander: 700,
+    shadowExtent: 55,
   }),
   high: Object.freeze({
     name: 'high',
@@ -62,14 +135,52 @@ export const PRESETS = Object.freeze({
     shadowType: 'pcfsoft',
     drawDistance: 420,
     terrainSegments: 32,
+    exposure: 1,
+    treeRadius: 420,
+    treeLodDist: 130,
+    treeDensity: 1,
+    treeShadows: true,
+    pondStep: 2.5,
+    pondRipple: 1,
+    pondReeds: 1.5,
+    floraRadius: 78,
+    floraDensity: 1,
+    floraCommanderRadius: 26,
+    cloudOctaves: 4,
+    terrainDetail: 1,
     post: 'high',
     bloom: true,
     aa: 'smaa',
     ibl: true,
     cascades: 3,
     particles: 1,
+    // ---- combat VFX (V.5): every cost of client/src/vfx.js is a field here
+    vfxDensity: 1,            // share of burst and spark counts kept, 0..1
+    vfxTrails: 2,             // 0 none, 1 short, 2 long: trail particles behind rockets, slashes, dashes
+    maxParticles: 2400,       // pooled glow/spark billboards (one draw call)
+    vfxSmoke: 192,            // pooled soft smoke puffs (one draw call)
+    vfxStreaks: 96,           // pooled tracer and beam streaks (one draw call)
+    vfxDecals: 64,            // pooled ground scorch decals (one draw call)
+    vfxRings: 48,             // pooled rings, telegraph discs, shockwaves (one draw call)
+    vfxStructureSmoke: 10,    // damaged structures that smoke and burn at once
+    propRadius: 8,
+    structureLodDist: 220,
+    trimDetail: 1,
+    kitDetail: 1,
+    charLodDist: [20, 46],
+    charLodMin: 0,
+    charLodRes: [0, 110, 36],
+    rimLight: 0.6,
+    contactShadow: 'none',
+    actorFullRange: 44,
+    actorFullMax: 18,
+    actorFarRange: 420,
+    actorFarCommander: 800,
+    shadowExtent: 70,
   }),
 });
+
+for (const p of Object.values(PRESETS)) for (const v of Object.values(p)) if (Array.isArray(v)) Object.freeze(v);
 
 export const QUALITY_NAMES = Object.freeze(['low', 'medium', 'high']);
 
@@ -208,6 +319,7 @@ export function applyToRenderer(renderer, preset = getQuality()) {
     renderer.setPixelRatio(ratio);
     renderer.setSize(globalThis.innerWidth, globalThis.innerHeight);
   }
+  renderer.toneMappingExposure = preset.exposure;
   const sm = renderer.shadowMap;
   const type = SHADOW_TYPES[preset.shadowType] ?? PCFShadowMap;
   if (sm.enabled !== preset.shadows || sm.type !== type) {
@@ -230,6 +342,10 @@ export function applyToGame(game, preset = getQuality()) {
   if (sun) {
     sun.castShadow = preset.shadows;
     if (sun.shadow) sun.shadow.radius = QUALITY_TUNING.shadowRadius[preset.shadowType] ?? 1;
+    if (sun.shadow) {
+      const e = preset.shadowExtent, c = sun.shadow.camera;
+      if (c.right !== e) { Object.assign(c, { left: -e, right: e, top: e, bottom: -e }); c.updateProjectionMatrix(); }
+    }
     if (sun.shadow && sun.shadow.mapSize.x !== preset.shadowMapSize) {
       sun.shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
       sun.shadow.map?.dispose();
@@ -242,7 +358,9 @@ export function applyToGame(game, preset = getQuality()) {
     game.camera.updateProjectionMatrix();
   }
 
-  game.world?.setDetail?.({ viewRadius: viewRadiusFor(preset), segments: preset.terrainSegments });
+  game.world?.setDetail?.({
+    viewRadius: viewRadiusFor(preset), segments: preset.terrainSegments, propRadius: preset.propRadius, shadowExtent: preset.shadowExtent, terrainDetail: preset.terrainDetail,
+  });
 
   // Fog: Game changes fog per view (soldier vs commander). Keep its ratio, scale to the preset.
   const scene = game.scene;
@@ -321,7 +439,7 @@ function drawOverlay(now) {
   overlayT = now;
   const s = frameStats();
   const q = getQuality();
-  const info = boundRenderer?.info?.render;
+  const info = boundRenderer?.info?.lastFrame ? { calls: boundRenderer.info.lastFrame.calls, triangles: boundRenderer.info.lastFrame.triangles } : boundRenderer?.info?.render;
   const lines = [
     `${s.fps.toFixed(0).padStart(3)} fps  ${s.ms.toFixed(1)} ms  (worst ${s.worst.toFixed(1)})`,
     `${q.label}${needsReload() ? ' (reload for AA)' : ''} · ${(boundRenderer?.getPixelRatio?.() ?? 1).toFixed(2)}x`,

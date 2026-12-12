@@ -1,14 +1,21 @@
 // The action bar (DESIGN §16.1): slots 1-9 plus R, F, V, B and G, each holding an action (from the match's
-// `actions` list, docs/contracts/combat.md), a usable item, or a client-side action (auto-attack, weapon switch).
+// `actions` list, docs/contracts/combat.md), a usable item, or a client-side action (combat like Q, weapon switch).
 // Cooldown sweeps, the global cooldown, range tint, key labels, an action book to drag from, a cast bar, and the
-// attack indicator. Layouts are saved per player and soldier style (keybinds.js).
+// attack indicator. Layouts are saved per player and profession (keybinds.js), never per weapon, so they survive deaths and
+// loadout changes. The two combat buttons (Combat, Chain; C.2, DESIGN 16.8) are permanent HUD
+// buttons beside the bar, not slots.
 
 import { WEAPONS } from '../../shared/game/data.js';
+import { placePanel } from './hud-layout.js';
 import { magSize } from '../../shared/game/arsenal.js';
 import { WEAPON_COMBAT } from '../../shared/game/combat-data.js';
 import { CONTROLS as C, SLOT_NAMES } from './controls-data.js';
 import { comboLabel, kindOf, fillDefaults, loadLayout, saveLayout, styleOf } from './keybinds.js';
+import { DEFAULT_PROFESSION } from '../../shared/game/professions-data.js';
 import { sfx } from './sfx.js';
+import { COMBAT_TOGGLES } from './combat-toggles.js';
+import { actionTarget } from './target-slots.js';
+import { effectiveRecord } from './action-effective.js';
 
 const h = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -18,7 +25,7 @@ const h = (tag, cls, text) => {
 };
 
 /** The shipped action records, if shared/game/actions-data.js exists (C.2); read defensively, it may not be there yet. */
-const dataModules = import.meta.glob(['../../shared/game/actions-data.js', '../../shared/game/personal-perks-data.js'], { eager: true });
+const dataModules = import.meta.glob(['../../shared/game/actions-data.js', '../../shared/game/personal-perks-data.js', '../../shared/game/professions-data.js', '../../shared/game/melee-data.js', '../../shared/game/recall-data.js', '../../shared/game/vision-data.js', '../../shared/game/camps-data.js', '../../shared/game/economy-data.js', '../../shared/game/construction-data.js'], { eager: true });
 export function extractRecords(ns) {
   const out = {};
   const take = (v) => {
@@ -37,10 +44,10 @@ export function extractRecords(ns) {
 }
 
 const KIND_COLOR = {
-  weapon: '#ffb04a', program: '#6ab8ff', utility: '#5dffc8', perk: '#d69aff', gear: '#ffe08a', basic: '#c8d0d8', select: '#9fb0c0', item: '#6ab8ff',
+  weapon: '#ffb04a', program: '#6ab8ff', utility: '#5dffc8', perk: '#d69aff', profession: '#ff9a5a', gear: '#ffe08a', basic: '#c8d0d8', select: '#9fb0c0', item: '#6ab8ff',
 };
 const KIND_NAME = {
-  weapon: 'Weapon actions', program: 'Programs', utility: 'Utilities', perk: 'Perk actions', gear: 'Gear actions', basic: 'Basic', select: 'Weapons', item: 'Items',
+  weapon: 'Weapon actions', program: 'Programs', utility: 'Utilities', perk: 'Perk actions', profession: 'Profession actions', gear: 'Gear actions', basic: 'Basic', select: 'Weapons', item: 'Items',
 };
 
 const initials = (name) => name.split(/[\s-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
@@ -57,11 +64,12 @@ export class ActionBar {
     this.serverGcd = null;
     this.casting = null;         // my cast: { id, start, until }
     this.casts = new Map();      // other attackers' casts: id → { id, start, until }
-    this.style = null;
+    this.prof = null;            // the profession the layout belongs to
     this.layout = {};
     this.armed = null;           // an action picked up from the book, waiting for a slot
     this.flash = new Map();      // slot → expiry (pressed / denied flash)
     this.availKey = '';
+    this.badges = new Map();     // slot name → { text, tip, click } a system attached to the action there (system.actionBadge(id))
     this.slots = new Map();      // slot name → { el, key, icon, cd, text, ... }
     this.build();
     this.refreshLayout(true);
@@ -87,11 +95,11 @@ export class ActionBar {
   available() {
     const server = [...this.server.keys()];
     const hasProgs = server.some((id) => /^(program|utility)\./.test(id));
-    return [...server, ...(hasProgs ? [] : this.itemActions()), 'basic.attack', ...(this.server.has('basic.reload') ? [] : ['basic.reload']), ...this.weaponActions()];
+    return [...server, ...(hasProgs ? [] : this.itemActions()), ...(this.server.has('basic.reload') ? [] : ['basic.reload']), ...this.weaponActions()];
   }
 
   record(id) {
-    if (id === 'basic.attack') return { id, name: 'Auto-attack', kind: 'basic', target: 'enemy', cooldown: 0, gcd: false, desc: 'Start or stop attacking your target with the weapon in hand.' };
+    if (id === 'basic.attack') return { id, name: 'Combat', kind: 'basic', target: 'any', cooldown: 0, gcd: false, desc: 'Like Q: engage your aim (or the closest enemy), switch to your aim while fighting, or leave combat.' };
     if (id === 'basic.reload' && !this.records[id]) return { id, name: 'Reload', kind: 'basic', target: 'self', cooldown: 0, gcd: false, desc: 'Reload the weapon in hand.' };
     if (id.startsWith('weapon.')) {
       const w = WEAPONS[id.slice(7)];
@@ -102,18 +110,29 @@ export class ActionBar {
       return { id, name: info?.name || 'Item', kind: info?.kind || 'item', target: 'any', cooldown: 0, gcd: false, desc: info?.kind === 'utility' ? 'A utility with limited charges.' : 'An equipped program.', item: true };
     }
     const r = this.records[id];
-    return { id, name: humanize(id), kind: kindOf(id, this.records), target: 'any', cooldown: 0, gcd: true, ...(r || {}) };
+    return this.effective({ id, name: humanize(id), kind: kindOf(id, this.records), target: 'any', cooldown: 0, gcd: true, ...(r || {}) });
+  }
+
+  /** The record with my race x profession pairing applied (cast, cooldown, range), so the text and the range greying match the server. */
+  effective(rec) {
+    const g = this.g, me = g.roster?.get(g.myId);
+    if (!me?.prof || !rec.id?.startsWith('prof.')) return rec;
+    const max = g.targeting?.myMax?.();
+    return effectiveRecord(rec, me, max > 0 ? Math.min(1, g.hp / max) : 1);
   }
 
   // ---------------------------------------------------------------- layout
 
-  /** Load the saved layout for this soldier style (the primary weapon), and fill the never-filled slots. */
+  /** The profession of the local player: the key of the saved layout. */
+  profession() { const me = this.g.roster?.get(this.g.myId); return me?.prof || DEFAULT_PROFESSION; }
+
+  /** Load the saved layout of this player's profession, and fill the never-filled slots (never the touched ones). */
   refreshLayout(force = false) {
-    const g = this.g, style = styleOf(g.hud?.loadout);
-    if (style !== this.style || force) {
-      if (this.style) saveLayout(g.myName, this.style, this.layout);
-      this.style = style;
-      this.layout = loadLayout(g.myName, style);
+    const g = this.g, prof = this.profession();
+    if (prof !== this.prof || force) {
+      if (this.prof) saveLayout(g.myName, this.prof, this.layout);
+      this.prof = prof;
+      this.layout = loadLayout(g.myName, prof, undefined, styleOf(g.hud?.loadout));
       this.availKey = '';
     }
     const avail = this.available(), key = avail.join(',');
@@ -121,15 +140,15 @@ export class ActionBar {
       this.availKey = key;
       const before = JSON.stringify(this.layout);
       const withRecords = Object.fromEntries(avail.map((id) => [id, this.record(id)]));
-      this.layout = fillDefaults(this.layout, avail, withRecords);
-      if (JSON.stringify(this.layout) !== before) saveLayout(g.myName, this.style, this.layout);
+      this.layout = fillDefaults(this.layout, avail, withRecords, this.prof);
+      if (JSON.stringify(this.layout) !== before) saveLayout(g.myName, this.prof, this.layout);
       this.book.dirty = true;
     }
   }
 
   setSlot(name, value) {
     this.layout[name] = value;
-    saveLayout(this.g.myName, this.style, this.layout);
+    saveLayout(this.g.myName, this.prof, this.layout);
     this.book.dirty = true;
     sfx.ui();
   }
@@ -166,7 +185,7 @@ export class ActionBar {
 
   use(id, slot) {
     const g = this.g, t = g.targeting;
-    if (id === 'basic.attack') return t.toggleAttack();
+    if (id === 'basic.attack') return t.engageKey();
     if (id.startsWith('weapon.')) return g.soldier.select(id.slice(7));
     if (id.startsWith('item:')) {
       const inv = this.inventory();
@@ -179,15 +198,16 @@ export class ActionBar {
     const left = this.readyIn(id);
     if (left > 0.15) return this.deny(slot, `${rec.name} ready in ${left.toFixed(1)} s`);
     if (rec.gcd !== false && this.gcdLeft() > 0.15) return this.deny(slot);
+    if (id === 'item.scout' && g.vision) return g.vision.useScout(); // placement mode: a ghost, planted by a click or this key again (B.2)
+    // The aim first, then the fighting target (DESIGN §16.8); the match checks range and line of sight again.
     const msg = { t: 'action', id };
-    const cur = t.current;
-    if (rec.target === 'self') msg.target = `p${g.myId}`;
-    else if (rec.target === 'enemy') {
-      if (!g.target) return this.deny(slot, `${rec.name} needs a target (Tab or click)`);
-      msg.target = g.target;
-    } else if (rec.target === 'friendly') msg.target = cur || `p${g.myId}`;
-    else if (rec.target === 'ground') msg.at = g.controls.groundPoint();
-    else if (cur) msg.target = cur;
+    const target = actionTarget(rec.target, {
+      aim: t.aim, engaged: g.engaged, self: `p${g.myId}`,
+      hostile: (tid) => { const d = t.describe(tid); return d ? !!d.hostile && !d.me : null; },
+    });
+    if (rec.target === 'ground') msg.at = g.controls.groundPoint();
+    else if (rec.target === 'enemy' && !target) return this.deny(slot, `${rec.name} needs an enemy target (Tab, click or Q)`);
+    if (target) msg.target = target;
     g.net.send(msg);
     const now = this.now();
     if (rec.cooldown) this.local.set(id, now + rec.cooldown);
@@ -247,13 +267,26 @@ export class ActionBar {
     this.atkAmmo = h('span');
     this.atkState = h('em');
     this.atk.append(this.atkName, this.atkAmmo, this.atkState);
-    this.atk.title = 'Auto-attack (click to toggle)';
-    this.atk.onclick = () => g.targeting.toggleAttack();
+    this.atk.title = 'Combat (click: engage, switch or leave, like Q)';
+    this.atk.onclick = () => g.targeting.engageKey();
     this.row.append(this.atk);
     for (const [i, name] of SLOT_NAMES.entries()) {
       if (i === 9) this.row.append(h('span', 'ab-gap'));
       this.row.append(this.slotEl(name));
     }
+    // The permanent combat toggles: always there, not slots, one source of truth with the keys and the options screen.
+    this.togglesEl = h('div', 'ab-toggles');
+    this.toggleBtns = new Map();
+    for (const t of COMBAT_TOGGLES) {
+      const b = h('button', 'ab-toggle'), key = h('kbd'), label = h('b', null, t.label), state = h('em');
+      b.type = 'button';
+      b.dataset.toggle = t.id;
+      b.append(key, label, state);
+      b.onclick = () => { t.flip(g); sfx.ui(); b.blur(); };
+      this.toggleBtns.set(t.id, { b, key, state, last: '' });
+      this.togglesEl.append(b);
+    }
+    this.row.append(h('span', 'ab-gap'), this.togglesEl);
     this.tools = h('div', 'ab-tools');
     for (const [label, fn, tip] of [
       ['Actions', () => this.book.toggle(), 'Action book: drag actions onto the bar'],
@@ -267,7 +300,7 @@ export class ActionBar {
       this.tools.append(b);
     }
     this.root.append(this.castEl, this.row, this.tools);
-    hud.append(this.root);
+    placePanel(this.root, 'action-bar');
     this.book = new ActionBook(this);
     this.tip = h('div', 'ab-tip');
     this.tip.hidden = true;
@@ -285,8 +318,11 @@ export class ActionBar {
   slotEl(name) {
     const el = h('div', 'ab-slot');
     el.dataset.slot = name;
-    const icon = h('b', 'ab-icon'), key = h('kbd'), cd = h('i', 'ab-cd'), gcd = h('i', 'ab-gcd'), text = h('span', 'ab-text'), sub = h('small', 'ab-sub');
-    el.append(icon, cd, gcd, key, text, sub);
+    const icon = h('b', 'ab-icon'), key = h('kbd'), cd = h('i', 'ab-cd'), gcd = h('i', 'ab-gcd'), text = h('span', 'ab-text'), sub = h('small', 'ab-sub'), badge = h('span', 'ab-badge');
+    badge.hidden = true;
+    badge.addEventListener('click', (e) => { e.stopPropagation(); this.badges.get(name)?.click?.(); });
+    badge.addEventListener('mousedown', (e) => e.stopPropagation());
+    el.append(icon, cd, gcd, key, text, sub, badge);
     el.draggable = true;
     el.addEventListener('dragstart', (e) => {
       if (!this.layout[name]) { e.preventDefault(); return; }
@@ -316,8 +352,20 @@ export class ActionBar {
     el.addEventListener('mouseenter', (e) => this.showTip(name, e));
     el.addEventListener('mousemove', (e) => this.moveTip(e));
     el.addEventListener('mouseleave', () => this.hideTip());
-    this.slots.set(name, { el, icon, key, cd, gcd, text, sub, last: '' });
+    this.slots.set(name, { el, icon, key, cd, gcd, text, sub, badge, last: '' });
     return el;
+  }
+
+  /** A small clickable badge a system attaches to an action: { text, tip?, click? } from `system.actionBadge(id)`. */
+  badgeFor(id) {
+    for (const sys of this.g.systems || []) { const b = sys.actionBadge?.(id); if (b) return b; }
+    return null;
+  }
+
+  /** True when the bar shows a badge of this system (so it can skip its own fallback display). */
+  hasBadge(sysId) {
+    const sys = this.g.systems?.find((q) => q.id === sysId);
+    return !!sys && SLOT_NAMES.some((n) => this.layout[n] && sys.actionBadge?.(this.layout[n]));
   }
 
   arm(id) {
@@ -367,7 +415,7 @@ export class ActionBar {
       const label = comboLabel(g.controls.bindings[`slot.${name}`]?.[0]) || name;
       if (s.key.textContent !== label) s.key.textContent = label;
       if (!id) {
-        if (s.last !== 'empty') { s.last = 'empty'; s.el.className = 'ab-slot empty'; s.icon.textContent = ''; s.text.textContent = ''; s.sub.textContent = ''; s.cd.style.setProperty('--cd', 0); s.gcd.style.setProperty('--cd', 0); s.icon.style.cssText = ''; }
+        if (s.last !== 'empty') { s.last = 'empty'; s.el.className = 'ab-slot empty'; s.icon.textContent = ''; s.text.textContent = ''; s.sub.textContent = ''; s.badge.hidden = true; this.badges.delete(name); s.cd.style.setProperty('--cd', 0); s.gcd.style.setProperty('--cd', 0); s.icon.style.cssText = ''; }
         continue;
       }
       const rec = this.record(id), usable = id.startsWith('item:') ? !!this.inventory()?.itemInfo?.(id.slice(5)) : (this.server.has(id) || id.startsWith('weapon.') || id === 'basic.attack' || id === 'basic.reload');
@@ -378,11 +426,13 @@ export class ActionBar {
       }
       const useGcd = rec.gcd !== false && gcdLeft > 0 && !id.startsWith('weapon.') && !id.startsWith('item:') && id !== 'basic.attack';
       const out = this.rangeTint(rec, info);
-      const cls = ['ab-slot', usable ? '' : 'unavailable', left > 0.05 ? 'cooling' : '', out || '', id === 'basic.attack' && g.attackOn ? 'active' : '', id === `weapon.${g.soldier.arsenal?.cur}` ? 'active' : '',
+      const cls = ['ab-slot', usable ? '' : 'unavailable', left > 0.05 ? 'cooling' : '', out || '', id === 'basic.attack' && g.engaged ? 'active' : '', id === `weapon.${g.soldier.arsenal?.cur}` ? 'active' : '',
         (this.flash.get(`use:${name}`) ?? 0) > pnow ? 'used' : '', (this.flash.get(`deny:${name}`) ?? 0) > pnow ? 'denied' : '', this.casting?.id === id ? 'casting' : ''].filter(Boolean).join(' ');
       if (charges === null && this.charges.has(id)) charges = this.charges.get(id);
       sub = charges !== null ? `×${charges}` : id.startsWith('weapon.') ? ammoText(g.soldier.arsenal, id.slice(7)) : '';
-      const sig = `${id}|${cls}|${left > 0.05 ? Math.ceil(left * 10) : 0}|${Math.round((total ? Math.min(1, left / total) : 0) * 60)}|${useGcd ? Math.round(gcdLeft / gcdLen * 60) : 0}|${sub}`;
+      const bd = this.badgeFor(id);
+      if (bd) this.badges.set(name, bd); else this.badges.delete(name);
+      const sig = `${id}|${bd?.text ?? ''}|${cls}|${left > 0.05 ? Math.ceil(left * 10) : 0}|${Math.round((total ? Math.min(1, left / total) : 0) * 60)}|${useGcd ? Math.round(gcdLeft / gcdLen * 60) : 0}|${sub}`;
       if (sig === s.last) continue;
       s.last = sig;
       s.el.className = cls;
@@ -390,12 +440,31 @@ export class ActionBar {
       s.icon.style.cssText = `--kc:${KIND_COLOR[rec.kind] || '#c8d0d8'}`;
       s.text.textContent = left > 0.05 ? (left >= 10 ? String(Math.ceil(left)) : left.toFixed(1)) : '';
       s.sub.textContent = sub;
+      s.badge.hidden = !bd;
+      if (bd) { s.badge.textContent = bd.text; s.badge.title = bd.tip || ''; }
       s.cd.style.setProperty('--cd', total && left > 0 ? Math.min(1, left / total) : 0);
       s.gcd.style.setProperty('--cd', useGcd ? Math.min(1, gcdLeft / gcdLen) : 0);
     }
-    this.frameAttack(info);
+    this.frameToggles();
+    this.frameAttack(g.targeting.fightInfo);
     this.frameCast(now);
     this.book.frame();
+  }
+
+  /** The permanent combat buttons: key label, on/off state. */
+  frameToggles() {
+    const g = this.g;
+    for (const t of COMBAT_TOGGLES) {
+      const v = this.toggleBtns.get(t.id), on = t.isOn(g), key = comboLabel(g.controls.bindings[t.cmd]?.[0]), text = t.state(g);
+      const sig = `${on}|${key}|${text}`;
+      if (sig === v.last) continue;
+      v.last = sig;
+      v.b.className = `ab-toggle${on ? ' on' : ''}`;
+      v.b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      v.b.title = `${t.name}: ${text}${key ? ` (${key})` : ''}. ${t.desc}`;
+      v.key.textContent = key;
+      v.state.textContent = text;
+    }
   }
 
   /** Tint classes for an action that needs a target in range. */
@@ -416,8 +485,8 @@ export class ActionBar {
       this.atkAmmo.textContent = a.reloading === cur ? 'reloading…' : Number.isFinite(ammo) ? `${ammo}${w.mag ? ` / ${magSize(a, cur)}` : ''}` : '∞';
     }
     let state = 'idle';
-    if (g.attackOn) state = info && wc && (info.dist > wc.range || !info.los) ? 'paused' : 'attacking';
-    this.atkState.textContent = state === 'idle' ? `${comboLabel(g.controls.bindings.attack[0])}: attack` : state;
+    if (g.engaged) state = !info ? 'waiting' : wc && (info.dist > wc.range || !info.los) ? 'paused' : 'attacking';
+    this.atkState.textContent = state === 'idle' ? `${comboLabel(g.controls.bindings.attack[0])}: engage` : state;
     this.atk.className = `ab-atk ${state}`;
   }
 
@@ -469,7 +538,7 @@ class ActionBook {
     this.dirty = false;
     this.key = bar.availKey;
     const groups = {};
-    for (const id of bar.available()) (groups[bar.record(id).kind] ||= []).push(id);
+    for (const id of bar.available()) { const r = bar.record(id); (groups[r.group === 'profession' ? 'profession' : r.kind] ||= []).push(id); }
     this.el.replaceChildren();
     const head = h('header');
     head.append(h('h2', null, 'Action book'));
@@ -477,7 +546,7 @@ class ActionBook {
     close.onclick = () => this.hide();
     head.append(close);
     this.el.append(head, h('p', 'ab-help', 'Drag an action onto a slot of the bar, or click it and then click a slot. Right-click a slot to clear it.'));
-    const order = ['weapon', 'program', 'utility', 'perk', 'gear', 'basic', 'select', 'item'];
+    const order = ['profession', 'weapon', 'program', 'utility', 'perk', 'gear', 'basic', 'select', 'item'];
     for (const kind of order) {
       const ids = groups[kind];
       if (!ids?.length) continue;

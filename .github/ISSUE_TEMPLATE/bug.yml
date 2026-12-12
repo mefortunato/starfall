@@ -1,0 +1,44 @@
+name: Bug report
+description: Something in Starfall does not work or looks wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. Short is fine. The in-game "Report a bug or idea" link sends the same details for you.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what did you see instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to repeat it
+      placeholder: "1. Solo as a soldier, Terran. 2. ..."
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Mode
+      options: [Solo, Online, Not sure]
+  - type: input
+    id: version
+    attributes:
+      label: Version (bottom of the menu)
+      placeholder: "Release 0 · v0.1.0"
+  - type: input
+    id: seed
+    attributes:
+      label: Map seed (shown in the first chat line, optional)
+  - type: input
+    id: device
+    attributes:
+      label: Browser and device
+      placeholder: "Firefox on a laptop, graphics preset medium"
+  - type: textarea
+    id: errors
+    attributes:
+      label: Console errors (optional)
+      render: text

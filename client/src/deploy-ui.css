@@ -1,0 +1,48 @@
+/* The deploy screen's spawn map and the weapon special-attack explanations (client/src/deploy-ui.js). */
+
+/* ---- Deploy at: the map beside the list of spawn points */
+.dm-hint { margin: 0 0 6px; font-size: 11px; color: var(--sf-text-dim); }
+.deploy-at { display: flex; gap: 12px; align-items: flex-start; }
+.deploy-at .spawns { flex: 1; min-width: 0; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.dm-wrap { flex: none; width: 210px; }
+.dm-canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 50%; cursor: pointer; background: #070511; }
+.dm-caption { margin-top: 5px; font-size: 11px; line-height: 1.35; text-align: center; color: #ffe9a6; min-height: 2.7em; }
+
+/* ---- Weapon cards with a specials line and an info button */
+.shop .cell, .spawns .cell { position: relative; display: flex; }
+#hud .sheet .cell > .item { flex: 1; width: 100%; min-width: 0; }
+#hud .sheet .cell > .item b { padding-right: 20px; }
+#hud .sheet .item small.spec { color: var(--sf-grass-hi); font-style: italic; }
+#hud .sheet .cell > .info {
+  position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; min-height: 0; padding: 0; border-radius: 50%;
+  font-size: 11px; line-height: 18px; font-style: italic; text-align: center;
+  background: var(--sf-soil); color: var(--sf-grass-hi); border: 1px solid var(--sf-line);
+}
+#hud .sheet .cell > .info:hover, #hud .sheet .cell > .info.on { background: var(--sf-grass); color: var(--sf-on-grass); border-color: var(--sf-grass); }
+@media (pointer: coarse) {
+  #hud .sheet .cell > .info { width: 28px; height: 28px; line-height: 26px; font-size: 13px; top: 2px; right: 2px; }
+  #hud .sheet .cell > .item b { padding-right: 28px; }
+}
+
+/* ---- The explanation panel */
+.spec-detail { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--sf-line-soft); border-radius: var(--sf-radius-sm); background: var(--sf-panel-2); font-size: 12px; line-height: 1.4; }
+.spec-detail h4 { margin: 0 0 4px; font-size: 12px; letter-spacing: 0.08em; color: var(--sf-gold); text-transform: uppercase; font-weight: normal; }
+.spec-detail .spec { padding: 5px 0; border-top: 1px solid var(--sf-line-soft); }
+.spec-detail .spec b { color: var(--sf-text); margin-right: 6px; }
+.spec-detail .spec-desc { color: var(--sf-text-dim); }
+.spec-detail .spec-nums { color: #ffe9a6; }
+.spec-detail .spec-meta { color: var(--sf-text-dim); font-size: 11px; }
+.spec-detail .spec-mod { color: #8fe8ff; font-size: 11px; }
+.spec-detail .spec-mod.none { color: var(--sf-text-dim); }
+.spec-detail .spec-pair { margin-top: 4px; padding-top: 5px; border-top: 1px solid var(--sf-line-soft); color: var(--sf-gold); font-size: 11px; }
+.spec-detail .spec-none { margin: 0; color: var(--sf-text-dim); }
+
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  .deploy-at { gap: 8px; }
+  .dm-wrap { width: min(150px, 38vw); }
+  .deploy-at .spawns { grid-template-columns: 1fr; }
+  .dm-caption { font-size: 10px; }
+  .spec-detail { font-size: 11px; }
+  /* The deploy sheet fills a phone screen: the Control Fields list (drawn over it) would hide the map and the options. */
+  #hud:has(#respawn:not([hidden])) .fld-list { display: none !important; }
+}

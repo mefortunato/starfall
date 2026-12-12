@@ -1,0 +1,166 @@
+[
+  {
+    "race": "terran",
+    "scenario": "melee",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0.25
+      ],
+      "whileMovingM": [
+        0,
+        0.25
+      ]
+    }
+  },
+  {
+    "race": "terran",
+    "scenario": "ranged",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "race": "terran",
+    "scenario": "hit"
+  },
+  {
+    "race": "terran",
+    "scenario": "death",
+    "death": {
+      "headEndY": 0.09,
+      "fallDirVsFacingDeg": -180,
+      "legsMovedAfterDeathM": 0.901
+    }
+  },
+  {
+    "race": "graven",
+    "scenario": "melee",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0.25
+      ],
+      "whileMovingM": [
+        0,
+        0.25
+      ]
+    }
+  },
+  {
+    "race": "graven",
+    "scenario": "ranged",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "race": "graven",
+    "scenario": "hit"
+  },
+  {
+    "race": "graven",
+    "scenario": "death",
+    "death": {
+      "headEndY": 0.09,
+      "fallDirVsFacingDeg": -180,
+      "legsMovedAfterDeathM": 1.463
+    }
+  },
+  {
+    "race": "lumen",
+    "scenario": "melee",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0.25
+      ],
+      "whileMovingM": [
+        0,
+        0.25
+      ]
+    }
+  },
+  {
+    "race": "lumen",
+    "scenario": "ranged",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "race": "lumen",
+    "scenario": "hit"
+  },
+  {
+    "race": "lumen",
+    "scenario": "death",
+    "death": {
+      "headEndY": 0.09,
+      "fallDirVsFacingDeg": 180,
+      "legsMovedAfterDeathM": 0.717
+    }
+  },
+  {
+    "race": "kestrel",
+    "scenario": "melee",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0.25
+      ],
+      "whileMovingM": [
+        0,
+        0.25
+      ]
+    }
+  },
+  {
+    "race": "kestrel",
+    "scenario": "ranged",
+    "weapon": {
+      "gunToNearestHandM": [
+        0,
+        0
+      ],
+      "whileMovingM": [
+        0,
+        0
+      ]
+    }
+  },
+  {
+    "race": "kestrel",
+    "scenario": "hit"
+  },
+  {
+    "race": "kestrel",
+    "scenario": "death",
+    "death": {
+      "headEndY": 0.1,
+      "fallDirVsFacingDeg": -180,
+      "legsMovedAfterDeathM": 0.893
+    }
+  }
+]

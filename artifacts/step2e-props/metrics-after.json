@@ -1,0 +1,725 @@
+{
+  "quality": "medium",
+  "report": [
+    {
+      "file": "after-desktop-soldier-third-person.png",
+      "note": "soldier, default third-person zoom, 90 s into the match",
+      "metrics": {
+        "colorBuckets": 353,
+        "colorEntropyBits": 6.69,
+        "edgeDensity": 0.354,
+        "lumMean": 143.2,
+        "lumP5": 71,
+        "lumP95": 191.3,
+        "contrast": 120.3,
+        "dominantColorShare": 0.068
+      },
+      "renderer": {
+        "calls": 150,
+        "triangles": 248575,
+        "geometries": 132,
+        "textures": 30
+      },
+      "presets": {
+        "low": {
+          "calls": 77,
+          "triangles": 81514,
+          "geometries": 132,
+          "textures": 16
+        },
+        "medium": {
+          "calls": 150,
+          "triangles": 248575,
+          "geometries": 132,
+          "textures": 30
+        },
+        "high": {
+          "calls": 243,
+          "triangles": 387048,
+          "geometries": 178,
+          "textures": 35
+        }
+      }
+    },
+    {
+      "file": "after-desktop-soldier-combat.png",
+      "note": "soldier auto-attacking a targeted enemy soldier 7 m away",
+      "metrics": {
+        "colorBuckets": 338,
+        "colorEntropyBits": 5.21,
+        "edgeDensity": 0.316,
+        "lumMean": 100.1,
+        "lumP5": 17,
+        "lumP95": 214.6,
+        "contrast": 197.6,
+        "dominantColorShare": 0.301
+      },
+      "renderer": {
+        "calls": 233,
+        "triangles": 274109,
+        "geometries": 182,
+        "textures": 35
+      },
+      "presets": {
+        "low": {
+          "calls": 108,
+          "triangles": 96438,
+          "geometries": 157,
+          "textures": 20
+        },
+        "medium": {
+          "calls": 233,
+          "triangles": 274109,
+          "geometries": 182,
+          "textures": 35
+        },
+        "high": {
+          "calls": 350,
+          "triangles": 469993,
+          "geometries": 269,
+          "textures": 67
+        }
+      }
+    },
+    {
+      "file": "after-desktop-base.png",
+      "note": "soldier beside own stronghold and structures, 2+ min into the match",
+      "metrics": {
+        "colorBuckets": 359,
+        "colorEntropyBits": 5.91,
+        "edgeDensity": 0.367,
+        "lumMean": 142,
+        "lumP5": 22.5,
+        "lumP95": 212.9,
+        "contrast": 190.4,
+        "dominantColorShare": 0.1
+      },
+      "renderer": {
+        "calls": 226,
+        "triangles": 350757,
+        "geometries": 318,
+        "textures": 81
+      },
+      "presets": {
+        "low": {
+          "calls": 99,
+          "triangles": 117468,
+          "geometries": 305,
+          "textures": 66
+        },
+        "medium": {
+          "calls": 226,
+          "triangles": 350757,
+          "geometries": 318,
+          "textures": 81
+        },
+        "high": {
+          "calls": 263,
+          "triangles": 416212,
+          "geometries": 341,
+          "textures": 91
+        }
+      }
+    },
+    {
+      "file": "after-desktop-outpost.png",
+      "note": "soldier 20 m from outpost o0",
+      "metrics": {
+        "colorBuckets": 382,
+        "colorEntropyBits": 5.28,
+        "edgeDensity": 0.28,
+        "lumMean": 150.4,
+        "lumP5": 36.4,
+        "lumP95": 214.1,
+        "contrast": 177.8,
+        "dominantColorShare": 0.153
+      },
+      "renderer": {
+        "calls": 333,
+        "triangles": 444589,
+        "geometries": 378,
+        "textures": 87
+      },
+      "presets": {
+        "low": {
+          "calls": 196,
+          "triangles": 228508,
+          "geometries": 375,
+          "textures": 72
+        },
+        "medium": {
+          "calls": 333,
+          "triangles": 444589,
+          "geometries": 378,
+          "textures": 87
+        },
+        "high": {
+          "calls": 464,
+          "triangles": 625912,
+          "geometries": 416,
+          "textures": 91
+        }
+      }
+    },
+    {
+      "file": "after-desktop-well.png",
+      "note": "soldier 9 m from well 0",
+      "metrics": {
+        "colorBuckets": 410,
+        "colorEntropyBits": 5.62,
+        "edgeDensity": 0.299,
+        "lumMean": 146.3,
+        "lumP5": 29.8,
+        "lumP95": 216.1,
+        "contrast": 186.3,
+        "dominantColorShare": 0.163
+      },
+      "renderer": {
+        "calls": 179,
+        "triangles": 406148,
+        "geometries": 411,
+        "textures": 87
+      },
+      "presets": {
+        "low": {
+          "calls": 113,
+          "triangles": 175060,
+          "geometries": 395,
+          "textures": 72
+        },
+        "medium": {
+          "calls": 179,
+          "triangles": 406148,
+          "geometries": 411,
+          "textures": 87
+        },
+        "high": {
+          "calls": 221,
+          "triangles": 569423,
+          "geometries": 398,
+          "textures": 91
+        }
+      }
+    },
+    {
+      "file": "after-desktop-meadow.png",
+      "note": "soldier in open meadow ~215 m from own stronghold",
+      "metrics": {
+        "colorBuckets": 342,
+        "colorEntropyBits": 5.44,
+        "edgeDensity": 0.257,
+        "lumMean": 152.7,
+        "lumP5": 32.5,
+        "lumP95": 215.9,
+        "contrast": 183.4,
+        "dominantColorShare": 0.106
+      },
+      "renderer": {
+        "calls": 183,
+        "triangles": 410642,
+        "geometries": 422,
+        "textures": 87
+      },
+      "presets": {
+        "low": {
+          "calls": 104,
+          "triangles": 182936,
+          "geometries": 407,
+          "textures": 72
+        },
+        "medium": {
+          "calls": 183,
+          "triangles": 410642,
+          "geometries": 422,
+          "textures": 87
+        },
+        "high": {
+          "calls": 330,
+          "triangles": 578747,
+          "geometries": 456,
+          "textures": 91
+        }
+      }
+    },
+    {
+      "file": "after-desktop-crates.png",
+      "note": "four loot crate kinds 4.5 m ahead",
+      "metrics": {
+        "colorBuckets": 378,
+        "colorEntropyBits": 5.95,
+        "edgeDensity": 0.346,
+        "lumMean": 122,
+        "lumP5": 24.6,
+        "lumP95": 207.4,
+        "contrast": 182.8,
+        "dominantColorShare": 0.138
+      },
+      "renderer": {
+        "calls": 193,
+        "triangles": 349835,
+        "geometries": 451,
+        "textures": 87
+      },
+      "presets": {
+        "low": {
+          "calls": 108,
+          "triangles": 138197,
+          "geometries": 435,
+          "textures": 72
+        },
+        "medium": {
+          "calls": 193,
+          "triangles": 349835,
+          "geometries": 451,
+          "textures": 87
+        },
+        "high": {
+          "calls": 267,
+          "triangles": 559027,
+          "geometries": 455,
+          "textures": 91
+        }
+      }
+    },
+    {
+      "file": "after-desktop-pond.png",
+      "note": "soldier 30 m from the first pond",
+      "metrics": {
+        "colorBuckets": 406,
+        "colorEntropyBits": 6.3,
+        "edgeDensity": 0.366,
+        "lumMean": 125.7,
+        "lumP5": 26.2,
+        "lumP95": 206.3,
+        "contrast": 180.2,
+        "dominantColorShare": 0.083
+      },
+      "renderer": {
+        "calls": 214,
+        "triangles": 366468,
+        "geometries": 454,
+        "textures": 87
+      },
+      "presets": {
+        "low": {
+          "calls": 121,
+          "triangles": 134060,
+          "geometries": 435,
+          "textures": 72
+        },
+        "medium": {
+          "calls": 214,
+          "triangles": 366468,
+          "geometries": 454,
+          "textures": 87
+        },
+        "high": {
+          "calls": 259,
+          "triangles": 555585,
+          "geometries": 459,
+          "textures": 91
+        }
+      }
+    },
+    {
+      "file": "after-desktop-commander.png",
+      "note": "commander top-down view after building and 150 s of match",
+      "metrics": {
+        "colorBuckets": 368,
+        "colorEntropyBits": 5.56,
+        "edgeDensity": 0.344,
+        "lumMean": 119.5,
+        "lumP5": 24.1,
+        "lumP95": 219.6,
+        "contrast": 195.5,
+        "dominantColorShare": 0.157
+      },
+      "renderer": {
+        "calls": 335,
+        "triangles": 418347,
+        "geometries": 200,
+        "textures": 68
+      },
+      "presets": {
+        "low": {
+          "calls": 237,
+          "triangles": 211906,
+          "geometries": 217,
+          "textures": 54
+        },
+        "medium": {
+          "calls": 335,
+          "triangles": 418347,
+          "geometries": 200,
+          "textures": 68
+        },
+        "high": {
+          "calls": 415,
+          "triangles": 585944,
+          "geometries": 297,
+          "textures": 73
+        }
+      }
+    },
+    {
+      "file": "after-mobile-soldier-third-person.png",
+      "note": "soldier, default third-person zoom, 90 s into the match",
+      "metrics": {
+        "colorBuckets": 347,
+        "colorEntropyBits": 5.51,
+        "edgeDensity": 0.381,
+        "lumMean": 112,
+        "lumP5": 22.2,
+        "lumP95": 203.4,
+        "contrast": 181.2,
+        "dominantColorShare": 0.188
+      },
+      "renderer": {
+        "calls": 176,
+        "triangles": 305806,
+        "geometries": 166,
+        "textures": 63
+      },
+      "presets": {
+        "low": {
+          "calls": 100,
+          "triangles": 143495,
+          "geometries": 164,
+          "textures": 48
+        },
+        "medium": {
+          "calls": 176,
+          "triangles": 305806,
+          "geometries": 166,
+          "textures": 63
+        },
+        "high": {
+          "calls": 217,
+          "triangles": 390868,
+          "geometries": 213,
+          "textures": 75
+        }
+      }
+    },
+    {
+      "file": "after-mobile-soldier-combat.png",
+      "note": "soldier auto-attacking a targeted enemy soldier 7 m away",
+      "metrics": {
+        "colorBuckets": 380,
+        "colorEntropyBits": 5.49,
+        "edgeDensity": 0.363,
+        "lumMean": 117.9,
+        "lumP5": 13.5,
+        "lumP95": 206.7,
+        "contrast": 193.2,
+        "dominantColorShare": 0.17
+      },
+      "renderer": {
+        "calls": 215,
+        "triangles": 514294,
+        "geometries": 230,
+        "textures": 78
+      },
+      "presets": {
+        "low": {
+          "calls": 117,
+          "triangles": 167701,
+          "geometries": 221,
+          "textures": 63
+        },
+        "medium": {
+          "calls": 215,
+          "triangles": 514294,
+          "geometries": 230,
+          "textures": 78
+        },
+        "high": {
+          "calls": 256,
+          "triangles": 590931,
+          "geometries": 254,
+          "textures": 83
+        }
+      }
+    },
+    {
+      "file": "after-mobile-base.png",
+      "note": "soldier beside own stronghold and structures, 2+ min into the match",
+      "metrics": {
+        "colorBuckets": 360,
+        "colorEntropyBits": 5.48,
+        "edgeDensity": 0.413,
+        "lumMean": 122.6,
+        "lumP5": 1.2,
+        "lumP95": 210.5,
+        "contrast": 209.4,
+        "dominantColorShare": 0.116
+      },
+      "renderer": {
+        "calls": 196,
+        "triangles": 375847,
+        "geometries": 297,
+        "textures": 89
+      },
+      "presets": {
+        "low": {
+          "calls": 77,
+          "triangles": 121326,
+          "geometries": 283,
+          "textures": 74
+        },
+        "medium": {
+          "calls": 196,
+          "triangles": 375847,
+          "geometries": 297,
+          "textures": 89
+        },
+        "high": {
+          "calls": 203,
+          "triangles": 376417,
+          "geometries": 310,
+          "textures": 93
+        }
+      }
+    },
+    {
+      "file": "after-mobile-outpost.png",
+      "note": "soldier 20 m from outpost o0",
+      "metrics": {
+        "colorBuckets": 410,
+        "colorEntropyBits": 5.34,
+        "edgeDensity": 0.336,
+        "lumMean": 140.8,
+        "lumP5": 27.9,
+        "lumP95": 210.4,
+        "contrast": 182.4,
+        "dominantColorShare": 0.134
+      },
+      "renderer": {
+        "calls": 185,
+        "triangles": 406660,
+        "geometries": 330,
+        "textures": 89
+      },
+      "presets": {
+        "low": {
+          "calls": 120,
+          "triangles": 207222,
+          "geometries": 314,
+          "textures": 74
+        },
+        "medium": {
+          "calls": 185,
+          "triangles": 406660,
+          "geometries": 330,
+          "textures": 89
+        },
+        "high": {
+          "calls": 233,
+          "triangles": 552469,
+          "geometries": 353,
+          "textures": 93
+        }
+      }
+    },
+    {
+      "file": "after-mobile-well.png",
+      "note": "soldier 9 m from well 0",
+      "metrics": {
+        "colorBuckets": 468,
+        "colorEntropyBits": 5.95,
+        "edgeDensity": 0.34,
+        "lumMean": 148.3,
+        "lumP5": 34.2,
+        "lumP95": 218.4,
+        "contrast": 184.3,
+        "dominantColorShare": 0.151
+      },
+      "renderer": {
+        "calls": 117,
+        "triangles": 365586,
+        "geometries": 355,
+        "textures": 89
+      },
+      "presets": {
+        "low": {
+          "calls": 60,
+          "triangles": 151961,
+          "geometries": 339,
+          "textures": 74
+        },
+        "medium": {
+          "calls": 117,
+          "triangles": 365586,
+          "geometries": 355,
+          "textures": 89
+        },
+        "high": {
+          "calls": 143,
+          "triangles": 522350,
+          "geometries": 354,
+          "textures": 93
+        }
+      }
+    },
+    {
+      "file": "after-mobile-meadow.png",
+      "note": "soldier in open meadow ~215 m from own stronghold",
+      "metrics": {
+        "colorBuckets": 299,
+        "colorEntropyBits": 5.06,
+        "edgeDensity": 0.273,
+        "lumMean": 157.3,
+        "lumP5": 42.2,
+        "lumP95": 216,
+        "contrast": 173.9,
+        "dominantColorShare": 0.092
+      },
+      "renderer": {
+        "calls": 135,
+        "triangles": 357671,
+        "geometries": 377,
+        "textures": 89
+      },
+      "presets": {
+        "low": {
+          "calls": 54,
+          "triangles": 158080,
+          "geometries": 361,
+          "textures": 74
+        },
+        "medium": {
+          "calls": 135,
+          "triangles": 357671,
+          "geometries": 377,
+          "textures": 89
+        },
+        "high": {
+          "calls": 190,
+          "triangles": 551405,
+          "geometries": 389,
+          "textures": 98
+        }
+      }
+    },
+    {
+      "file": "after-mobile-crates.png",
+      "note": "four loot crate kinds 4.5 m ahead",
+      "metrics": {
+        "colorBuckets": 528,
+        "colorEntropyBits": 5.46,
+        "edgeDensity": 0.371,
+        "lumMean": 131.6,
+        "lumP5": 30.4,
+        "lumP95": 216.9,
+        "contrast": 186.5,
+        "dominantColorShare": 0.191
+      },
+      "renderer": {
+        "calls": 162,
+        "triangles": 332655,
+        "geometries": 413,
+        "textures": 94
+      },
+      "presets": {
+        "low": {
+          "calls": 80,
+          "triangles": 125815,
+          "geometries": 397,
+          "textures": 79
+        },
+        "medium": {
+          "calls": 162,
+          "triangles": 332655,
+          "geometries": 413,
+          "textures": 94
+        },
+        "high": {
+          "calls": 193,
+          "triangles": 533545,
+          "geometries": 419,
+          "textures": 98
+        }
+      }
+    },
+    {
+      "file": "after-mobile-pond.png",
+      "note": "soldier 30 m from the first pond",
+      "metrics": {
+        "colorBuckets": 503,
+        "colorEntropyBits": 5.45,
+        "edgeDensity": 0.368,
+        "lumMean": 131.7,
+        "lumP5": 30.3,
+        "lumP95": 216.7,
+        "contrast": 186.4,
+        "dominantColorShare": 0.191
+      },
+      "renderer": {
+        "calls": 174,
+        "triangles": 342797,
+        "geometries": 417,
+        "textures": 94
+      },
+      "presets": {
+        "low": {
+          "calls": 81,
+          "triangles": 126607,
+          "geometries": 403,
+          "textures": 79
+        },
+        "medium": {
+          "calls": 174,
+          "triangles": 342797,
+          "geometries": 417,
+          "textures": 94
+        },
+        "high": {
+          "calls": 194,
+          "triangles": 531717,
+          "geometries": 419,
+          "textures": 98
+        }
+      }
+    },
+    {
+      "file": "after-mobile-commander.png",
+      "note": "commander top-down view after building and 150 s of match",
+      "metrics": {
+        "colorBuckets": 330,
+        "colorEntropyBits": 5.71,
+        "edgeDensity": 0.369,
+        "lumMean": 111.3,
+        "lumP5": 38.2,
+        "lumP95": 219.6,
+        "contrast": 181.4,
+        "dominantColorShare": 0.127
+      },
+      "renderer": {
+        "calls": 226,
+        "triangles": 333999,
+        "geometries": 164,
+        "textures": 68
+      },
+      "presets": {
+        "low": {
+          "calls": 161,
+          "triangles": 166982,
+          "geometries": 181,
+          "textures": 54
+        },
+        "medium": {
+          "calls": 226,
+          "triangles": 333999,
+          "geometries": 164,
+          "textures": 68
+        },
+        "high": {
+          "calls": 304,
+          "triangles": 488886,
+          "geometries": 258,
+          "textures": 73
+        }
+      }
+    }
+  ]
+}

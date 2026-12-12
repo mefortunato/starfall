@@ -4,6 +4,20 @@
 //  - solo: the match simulation runs right here in the page, with bots on both teams.
 
 import { TICK_RATE } from '../../shared/constants.js';
+import { INTERP } from './anim-data.js';
+
+/**
+ * How many simulation ticks a solo timer callback runs. The timer fires every half tick; ticks that fell behind (a long
+ * frame held the timer up) are caught up at most `soloCatchUp` per callback (unless the backlog is `soloLagTicks` or more:
+ * a slow device or a stalled tab keeps real time) and at most `soloMaxDebt` ticks of lag are kept, so a hitch no longer releases a burst of snapshots into one callback (they would all arrive at the same
+ * instant and the bodies would be drawn lurching). Returns { ticks, acc } (acc: the remaining debt in seconds).
+ */
+export function planSoloTicks(acc, elapsed, step, cfg = INTERP) {
+  acc = Math.min(acc + elapsed, step * cfg.soloMaxDebt);
+  let ticks = 0;
+  while (acc >= step && (ticks < cfg.soloCatchUp || acc >= step * cfg.soloLagTicks)) { acc -= step; ticks++; }   // a real backlog is still caught up at once
+  return { ticks, acc };
+}
 
 export function connectOnline(onMessage, onClose) {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -38,9 +52,9 @@ export async function startSolo({ seed, soldiers, skill, settings }, onMessage) 
   const step = 1 / TICK_RATE;
   const timer = setInterval(() => {
     const now = performance.now();
-    acc = Math.min(acc + (now - last) / 1000, 0.5); // a throttled background tab doesn't fast-forward
-    last = now;
-    while (acc >= step) { match.tick(step); acc -= step; }
+    const plan = planSoloTicks(acc, Math.min((now - last) / 1000, 0.5), step); // a throttled background tab doesn't fast-forward
+    last = now; acc = plan.acc;
+    for (let i = 0; i < plan.ticks; i++) match.tick(step);
   }, 1000 / TICK_RATE / 2);
   return {
     online: false,

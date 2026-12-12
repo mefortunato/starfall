@@ -1,0 +1,74 @@
+// Creature models (Q.7): which ready-made animated model (CC0, see docs/ASSETS.md) draws each of our creatures, how it is sized
+// and tinted, and which clip plays for each state. Data only. Presentation only: hit boxes, hp, damage, attack timing and the
+// tells all stay in shared/game/aliens-data.js and pets-data.js; the model's clips are time-scaled to those timings.
+// Our creatures keep their own names (Skitter, Ridgeback, ...): the model names below are only the pack's file names.
+// Every kind maps to a model or to null (keep the procedural creature); the same happens for all of them when the glb fails
+// to load or `?proccreatures` is in the URL.
+
+/** The clip states the rig plays. */
+export const CLIP_STATES = ['idle', 'walk', 'run', 'attack', 'hit', 'death'];
+
+/**
+ * Every model baked into client/public/models/creatures.glb by tools/creatures/build-creatures.mjs.
+ *   src    path under assets-src/ (without .gltf); name = node name in the glb (and prefix of its clips)
+ *   ratio  share of triangles kept by the build (1 = untouched)
+ */
+export const KIT_MODELS = Object.freeze([
+  { name: 'Blob_GreenSpikyBlob', src: 'monsters/Blob/glTF/GreenSpikyBlob', ratio: 0.5 },
+  { name: 'Big_Alien', src: 'monsters/Big/glTF/Alien', ratio: 0.3 },
+  { name: 'Blob_GreenBlob', src: 'monsters/Blob/glTF/GreenBlob', ratio: 0.8 },
+  { name: 'Big_Dino', src: 'monsters/Big/glTF/Dino', ratio: 0.3 },
+  { name: 'Big_Orc_Skull', src: 'monsters/Big/glTF/Orc_Skull', ratio: 0.3 },
+  { name: 'Blob_Dog', src: 'monsters/Blob/glTF/Dog', ratio: 0.8 },
+  { name: 'Enemy_QuadShell', src: 'essentials-kit/glTF/Enemy_QuadShell', ratio: 0.3 },
+  { name: 'Enemy_EyeDrone', src: 'essentials-kit/glTF/Enemy_EyeDrone', ratio: 0.4 },
+]);
+
+export const CREATURES_URL = '/models/creatures.glb';
+
+const BIG = { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Punch', hit: 'HitReact', death: 'Death' };
+const QUAD = { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Attack', hit: 'Hit', death: 'TurnOff' };
+const EYE = { idle: 'Idle', attack: 'Attack', hit: 'Hit' };
+const BLOB = { idle: 'Idle', walk: 'Walk', attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death' };
+
+/**
+ * Per creature kind (Vey types and pet kinds):
+ *   model     node name in the glb (KIT_MODELS)
+ *   height    metres the model's bounding box is scaled to (close to the hit box's height)
+ *   tint      colour multiplied into the model's colours (null = as authored); glow: self-light colour and strength so a
+ *             creature is never a black silhouette at dusk
+ *   clips     state -> clip name of the model; attackBy: attack kind ('spit', 'slam', 'melee') -> clip, when it differs
+ *   stride    metres the feet cover per walk cycle (sets the walk time scale from the real speed); runSpeed/runStride: the
+ *             speed from which the run clip plays instead
+ *   strike    fraction of the attack clip at which the blow lands (aligns the clip with our strike moment)
+ *   shadow    radius (m) of the contact blob under it
+ *   flash     emissive colour of the hit flash
+ *   barY      health bar height (m)
+ */
+export const CREATURE_MODELS = Object.freeze({
+  skitter: { model: 'Blob_GreenSpikyBlob', height: 1.3, tint: '#8fd9b8', glow: ['#06201a', 1], clips: BLOB, stride: 2.0, strike: 0.5, shadow: 0.55, flash: '#e64d33', barY: 1.4 },
+  spitter: { model: 'Big_Alien', height: 1.9, tint: '#b7e6c8', glow: ['#06201a', 1], clips: BIG, attackBy: { spit: 'Punch' }, stride: 1.6, runSpeed: 99, strike: 0.5, shadow: 0.7, flash: '#e64d33', barY: 2.1 },
+  carapace: { model: 'Enemy_QuadShell', height: 1.9, tint: '#4f9f7c', gain: 1.7, glow: ['#06201a', 1], clips: QUAD, stride: 2.4, runSpeed: 99, strike: 0.5, shadow: 1.5, flash: '#e64d33', barY: 2.9 },
+  broodmother: { model: 'Blob_GreenBlob', height: 3.4, tint: '#7fc79a', glow: ['#06201a', 1], clips: BLOB, stride: 2.4, strike: 0.5, shadow: 2.2, flash: '#e64d33', barY: 3.6 },
+  tyrant: { model: 'Big_Dino', height: 5.6, gain: 1.6, tint: '#8fb5aa', glow: ['#06201a', 1], clips: BIG, attackBy: { slam: 'Punch' }, stride: 4.5, strike: 0.5, shadow: 3.2, flash: '#e64d33', barY: 9.5 },
+  warden: { model: 'Big_Orc_Skull', height: 3.8, tint: '#a9c9bd', glow: ['#06201a', 1], clips: BIG, stride: 3.0, strike: 0.5, shadow: 1.9, flash: '#e64d33', barY: 5.4 },
+  beast: { model: 'Blob_Dog', height: 1.2, tint: null, glow: ['#000000', 0], clips: BLOB, stride: 1.6, strike: 0.5, shadow: 0.6, flash: '#e64d33', barY: 1.5 },
+  drone: { model: 'Enemy_EyeDrone', height: 0.9, tint: null, glow: ['#000000', 0], clips: EYE, stride: 1.5, strike: 0.5, shadow: 0.5, flash: '#e64d33', barY: 1.2, hover: true },
+});
+
+/** Mixers and cost (presentation only). */
+export const CREATURE_VIEW = Object.freeze({
+  moveThreshold: 0.25,     // m/s below which a creature stands (idle clip)
+  walkScaleMin: 0.5, walkScaleMax: 2.6,
+  hitTime: 0.25,           // s the hit reaction is fitted to at most
+  metalCap: 0.1, roughnessMin: 0.55,   // there is no environment map: kit metal reads black, so cap it (as props-kit does)
+  flashGain: 0.6,          // emissive strength of the hit flash (added to the model's own colour)
+  accentGlow: 0.12,        // pets: share of the owner's colour added as self-light
+  fade: 0.15,              // s crossfade between clips
+  mixerFullRange: 45,      // m: the mixer runs every frame within this distance of the camera
+  mixerSlowRange: 110,     // m: ... every `slowEvery`-th frame up to here (dt accumulated), and frozen beyond
+  slowEvery: 3,
+  deathTime: 0.7,          // s the corpse stays (the clip is fitted to deathClipShare of it, the rest sinks and shrinks)
+  deathClipShare: 0.75,
+  sink: 0.35,              // fraction of its height a corpse sinks while it shrinks away
+});

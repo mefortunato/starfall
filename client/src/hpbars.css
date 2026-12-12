@@ -1,0 +1,31 @@
+/* Health bars above characters (client/src/hpbars.js). Plain bars are thin and dim; the two targeted plates are framed,
+   named, numbered and always on top. */
+.hb-layer { position: absolute; inset: 0; pointer-events: none; }
+.hb { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; will-change: transform, opacity; }
+.hb[hidden], .hb-plate[hidden], .hb b[hidden] { display: none; }
+.hb b { font-size: 10px; font-weight: normal; white-space: nowrap; color: #ffd0c8; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+.hb[data-rel="neutral"] b { color: #ffe0a8; }
+.hb-track { width: 46px; height: 4px; background: #000000a8; border: 1px solid #000000cc; box-sizing: content-box; transform-origin: 50% 100%; }
+.hb-track i { display: block; height: 100%; }
+
+.hb-plate { position: absolute; left: 0; top: 0; z-index: 3; width: 118px; padding: 3px 5px 4px; --st: #fff; --hp: #ff5a4a;
+  background: #0d0820ea; border: 2px solid var(--st); border-radius: 3px; box-shadow: 0 0 9px var(--st), inset 0 0 6px #00000099; will-change: transform; }
+.hb-plate.fight { animation: hb-glow 0.9s infinite alternate; }
+@keyframes hb-glow { to { box-shadow: 0 0 16px var(--st), inset 0 0 6px #00000099; } }
+.hb-chev { position: absolute; left: 50%; top: -17px; margin-left: -8px; width: 16px; text-align: center; font-size: 15px; line-height: 14px; color: var(--st); text-shadow: 0 0 4px #000, 0 0 2px #000; animation: hb-bob 0.7s infinite alternate ease-in-out; }
+@keyframes hb-bob { to { transform: translateY(3px); } }
+.hb-phead { display: flex; align-items: baseline; gap: 5px; margin-bottom: 2px; }
+.hb-phead em { flex: none; font-style: normal; font-size: 8px; font-weight: bold; letter-spacing: 0.08em; text-transform: uppercase; color: #0d0820; background: var(--st); padding: 0 3px; border-radius: 2px; }
+.hb-phead b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000; }
+.hb-pbar { position: relative; height: 11px; background: #ffffff1c; border: 1px solid #ffffff55; }
+.hb-pbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--hp); transition: width 0.15s; }
+.hb-pbar span { position: absolute; inset: 0; text-align: center; font-size: 9px; line-height: 10px; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  .hb-plate { width: 92px; padding: 2px 4px 3px; }
+  .hb-phead b { font-size: 10px; }
+  .hb-phead em { font-size: 7px; }
+  .hb-pbar { height: 9px; }
+  .hb-pbar span { font-size: 8px; line-height: 8px; }
+  .hb b { font-size: 9px; }
+}

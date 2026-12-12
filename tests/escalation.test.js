@@ -8,12 +8,13 @@ import { SYSTEMS } from '../shared/game/systems/index.js';
 import { ESCALATION as E } from '../shared/game/escalation-data.js';
 
 const run = (m, seconds) => { for (let i = 0; i < Math.round(seconds * 20) && !m.over; i++) m.tick(0.05); };
-const mk = (settings = {}) => new Match({ seed: 4, soldiers: 0, settings });
+const mk = (settings = {}) => new Match({ seed: 6, soldiers: 0, settings });
 const threatAfter = (m, s) => { run(m, s); return m.threat; };
 
 test('threat steps every 3 min (2 high, 4 low) up to 8 and is announced', () => {
   for (const [pressure, step] of [['normal', 180], ['high', 120], ['low', 240]]) {
     const m = mk({ pressure });
+    m.finish = () => {}; // with no soldiers the AIs and raids can end the match before threat 8 (~1600 s); this test is about the schedule
     const seen = [];
     const orig = m.broadcast.bind(m);
     m.broadcast = (msg) => { if (msg.t === 'threat') seen.push(msg); orig(msg); };
@@ -75,7 +76,7 @@ test('raids march at the leading team: more structures, higher perk level', () =
 });
 
 test('Hive Surge at threat 7 sets lateGame and structure damage escalates', () => {
-  const m = mk();
+  const m = mk({ bulwark: false }); // exact stronghold damage: no Bulwark (P3.4)
   m.aliens.spawn = () => null; // raids (from threat 5) would otherwise kill the empty strongholds before the surge
   const sh = m.teams[1].stronghold;
   const dmg = () => { const b = sh.hp; m.damageStructure(sh, 10, null); return b - sh.hp; };

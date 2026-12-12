@@ -76,8 +76,8 @@ export const CARDS = [
   { id: 'hunter.hp', branch: 'hunter', name: 'Thick Hides', desc: '+12 hp for every soldier.', weight: 5, fx: { stats: { maxHp: 12 } } },
   { id: 'hunter.regen', branch: 'hunter', name: 'Field Medics', desc: 'Soldiers regenerate health 25% faster.', weight: 3.5, fx: { stats: { regen: 1.25 } } },
   {
-    id: 'hunter.vault', branch: 'hunter', name: 'Deep Pockets', desc: '+1 Vault slot.', weight: 4, needs: 'vault', stub: true,
-    // TODO(Phase 4, Vault): the vault system reads match.perks.value(team, 'vaultSlots'). Not offered until match.vault exists.
+    id: 'hunter.vault', branch: 'hunter', name: 'Deep Pockets', desc: '+1 Vault slot.', weight: 4, needs: 'vault',
+    // P4.1: the vault system reads match.perks.value(team, 'vaultSlots'). Not offered until match.vault exists.
     fx: { vaultSlots: 1 },
   },
   {

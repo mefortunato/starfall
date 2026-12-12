@@ -1,0 +1,106 @@
+PROPORTIONS (rest pose, metres)
+terran   model 1.874 hitbox 1.95 hip 0.992 (0.53 of h) thigh 0.459 shin 0.463 upperArm 0.27 foreArm 0.28 shoulderW 0.406 hipW 0.231
+graven   model 2.654 hitbox 2.7 hip 1.469 (0.55 of h) thigh 0.741 shin 0.626 upperArm 0.416 foreArm 0.391 shoulderW 0.581 hipW 0.311
+lumen    model 2.584 hitbox 2.1 hip 1.389 (0.54 of h) thigh 0.71 shin 0.582 upperArm 0.401 foreArm 0.348 shoulderW 0.473 hipW 0.278
+kestrel  model 1.852 hitbox 1.95 hip 1.032 (0.56 of h) thigh 0.487 shin 0.482 upperArm 0.258 foreArm 0.237 shoulderW 0.327 hipW 0.191
+
+GAIT (steady windows). view: local = my third-person body, others = through 20 Hz snapshots + interp
+race	scenario	view	speed	cycleS	cadenceSpm	stepM	liftPhaseDeg	rhythm	thighPhaseDeg	footYPhaseDeg	footYcorr	flightSolver	bothFeetUp5cm	doubleSupport	slidePlanted	slideGround	thighFwdBackDeg	kneeMaxDeg	footLiftM	handSwingM	handFwdOfChestM	upperArmFwdBackDeg	handAboveShoulderM	armVsOppThighDeg	pelvisBobM	headBobM	torsoTwistP2PDeg	leanDeg	loSpeedStd	accelRms	extrapFrames	backward
+terran	jog	local	8.5	0.4	300	1.75	180	1	180	180	-0.94	0.52	0.42	0	0.013	0.005	[64,19]	111	0.36	0.23	[0.14,0.36]	[21,43]	-0.03	120	0.056	0.056	26	7	0	0	0	0
+terran	jog	others	8.51	0.4	300	1.71	176	0.98	195	180	-0.79	0.51	0.43	0	0.014	0.005	[69,34]	114	0.36	0.61	[-0.17,0.45]	[34,43]	-0.018	105	0.089	0.089	26	6	2.961	349.7	2	0
+terran	sprint	local	13	0.358	335	2.33	179	0.93	180	180	-0.92	0.63	0.53	0	0.006	0.002	[72,38]	120	0.4	0.24	[0.12,0.36]	[16,49]	-0.042	131	0.07	0.07	26	10	0	0	0	0
+terran	sprint	others	12.88	0.344	348	2.27	200	0.96	189	189	-0.88	0.57	0.88	0	0.007	0	[78,19]	121	0.45	0.26	[0.11,0.38]	[22,50]	-0.019	137	0.085	0.092	27	8	2.947	448.2	2	0
+terran	strafe	local	8.5	0.4	300	1.74	180	1	180	165	-0.9	0.52	0.52	0	0.013	0.003	[62,17]	111	0.36	0.08	[0.17,0.25]	[6,-4]	-0.087	75	0.056	0.057	26	-1	0	0	0	0
+terran	strafe	others	8.58	0.389	309	1.68	165	0.96	188	157	-0.85	0.45	0.51	0	0.016	0.002	[66,37]	114	0.41	0.09	[0.17,0.26]	[8,-4]	-0.079	94	0.074	0.075	26	-2	1.96	292	0	0
+terran	backpedal	local	8.5	0.4	300	1.75	180	1	180	180	-0.96	0.52	0.52	0	0.013	0.005	[20,81]	111	0.36	0.11	[-0.37,-0.26]	[20,40]	0.036	60	0.056	0.056	26	-1	0	0	0	1
+terran	backpedal	others	8.57	0.417	288	1.78	178	0.98	187	173	-0.94	0.48	0.49	0	0.014	0.006	[24,91]	113	0.39	0.12	[-0.39,-0.26]	[21,43]	0.047	58	0.133	0.133	26	-1	1.09	115.1	0	1
+terran	runturn	local	8.34	0.408	294	1.71	176	0.96	187	173	-0.93	0.51	0.47	0	0.018	0.006	[63,17]	111	0.36	0.26	[0.09,0.35]	[19,42]	-0.028	115	0.056	0.057	39	6	0.061	21	0	0
+terran	runturn	others	8.48	0.408	294	1.72	184	1	187	173	-0.9	0.51	0.49	0	0.017	0.005	[66,16]	113	0.37	0.28	[0.12,0.4]	[21,42]	-0.02	115	0.061	0.061	38	6	1.336	177.8	0	0
+terran	land	local	8.48	null	null	1.74	null	1	null	null	-0.93	0.57	0.4	0	0.012	0.005	[64,23]	111	0.36	0.23	[0.14,0.37]	[20,44]	-0.033	null	0.057	0.061	26	8	0.058	0.5	0	0
+terran	land	others	8.4	0.383	313	1.74	188	0.92	203	188	-0.76	0.5	0.71	0	0.014	0	[69,40]	114	0.39	0.73	[-0.36,0.37]	[24,46]	-0.014	94	0.071	0.068	25	7	3.44	454.8	2	0
+graven	jog	local	7.82	0.55	218	2.24	185	0.97	185	175	-0.97	0.37	0.48	0	0.031	0.011	[53,23]	99	0.43	0.36	[0.18,0.54]	[21,37]	-0.101	98	0.094	0.094	32	5	0	0	0	0
+graven	jog	others	7.83	0.575	209	2.22	188	0.97	175	175	-0.84	0.41	0.51	0	0.029	0.01	[55,27]	113	0.51	1.01	[-0.42,0.59]	[22,37]	-0.085	93	0.112	0.115	33	4	2.714	320.3	2	0
+graven	sprint	local	11.96	0.483	248	2.88	180	0.98	186	186	-0.95	0.52	0.63	0	0.017	0.006	[62,22]	113	0.5	0.38	[0.14,0.52]	[19,43]	-0.095	112	0.104	0.103	35	7	0	0	0	0
+graven	sprint	others	11.85	0.467	257	2.8	189	1	193	180	-0.92	0.47	0.58	0	0.018	0.007	[61,24]	110	0.5	0.41	[0.15,0.57]	[21,41]	-0.071	90	0.111	0.116	34	6	2.723	413.5	2	0
+graven	strafe	local	7.82	0.558	215	2.23	176	0.97	180	159	-0.93	0.41	0.56	0	0.029	0.007	[51,28]	99	0.43	0.14	[0.23,0.37]	[6,-5]	-0.186	254	0.094	0.095	32	-2	0	0	0	0
+graven	strafe	others	7.89	0.583	206	2.25	175	0.97	195	165	-0.89	0.39	0.56	0	0.032	0.011	[54,19]	106	0.46	0.16	[0.23,0.39]	[9,-4]	-0.163	257	0.118	0.118	33	-2	1.822	271.5	0	0
+graven	backpedal	local	7.82	0.558	215	2.24	183	0.97	180	180	-0.98	0.41	0.52	0	0.028	0.01	[20,71]	98	0.43	0.17	[-0.54,-0.37]	[18,36]	-0.027	42	0.094	0.094	32	-1	0	0	0	1
+graven	backpedal	others	7.88	0.567	212	2.22	185	0.97	180	180	-0.95	0.4	0.49	0	0.029	0.011	[21,73]	103	0.45	0.2	[-0.57,-0.37]	[18,38]	-0.004	42	0.103	0.103	33	-1	1.017	107.8	0	1
+graven	runturn	local	7.67	0.567	212	2.29	180	1	180	180	-0.97	0.39	0.61	0	0.038	0.01	[53,23]	98	0.45	0.38	[0.11,0.49]	[19,36]	-0.101	95	0.094	0.095	36	4	0.057	19.3	0	0
+graven	runturn	others	7.8	0.55	218	2.21	207	0.97	196	175	-0.93	0.36	0.64	0	0.043	0.009	[59,26]	106	0.44	0.39	[0.14,0.53]	[22,35]	-0.089	87	0.106	0.104	54	4	1.243	166.2	0	0
+graven	land	local	7.8	0.55	218	2.27	185	null	185	175	-0.97	0.31	0.48	0	0.032	0.013	[53,20]	99	0.42	0.39	[0.15,0.54]	[19,42]	-0.103	98	0.095	0.094	32	6	0.054	0.4	0	0
+graven	land	others	7.73	null	null	2.26	null	0.79	null	null	-0.68	0.5	0.62	0	0.028	0.004	[64,28]	102	0.49	1.18	[-0.56,0.62]	[19,38]	-0.081	null	0.159	0.159	28	5	3.173	421.4	2	0
+lumen	jog	local	8.24	0.45	267	1.91	173	0.93	173	173	-0.94	0.51	0.62	0	0.01	0.002	[53,16]	107	0.49	0.41	[0.05,0.45]	[25,44]	-0.088	133	0.047	0.047	21	5	0	0	0	0
+lumen	jog	others	8.26	0.45	267	1.91	182	0.93	173	187	-0.8	0.47	0.57	0	0.011	0.004	[55,38]	112	0.54	1.03	[-0.5,0.53]	[26,44]	-0.069	120	0.086	0.083	22	4	2.849	336.5	2	0
+lumen	sprint	local	12.61	0.408	294	2.63	181	1	173	173	-0.92	0.64	0.75	0	0.005	0	[64,18]	117	0.59	0.43	[0.01,0.44]	[22,50]	-0.097	130	0.05	0.05	22	7	0	0	0	0
+lumen	sprint	others	12.5	0.392	306	2.61	176	1	165	180	-0.89	0.54	0.56	0	0.007	0.002	[66,32]	116	0.57	0.44	[0,0.44]	[27,52]	-0.064	135	0.067	0.071	22	6	2.856	434.4	2	0
+lumen	strafe	local	8.24	0.45	267	1.84	187	0.93	187	173	-0.93	0.49	0.69	0	0.011	0	[53,9]	108	0.52	0.08	[0.21,0.3]	[6,-5]	-0.201	80	0.047	0.047	21	-1	0	0	0	0
+lumen	strafe	others	8.32	0.458	262	1.88	196	0.95	193	180	-0.88	0.51	0.72	0	0.01	0	[55,14]	109	0.52	0.09	[0.21,0.31]	[8,-4]	-0.188	77	0.072	0.073	21	-2	1.875	278.6	0	0
+lumen	backpedal	local	8.24	0.45	267	1.9	173	0.93	173	173	-0.95	0.49	0.54	0	0.01	0.002	[12,67]	106	0.49	0.25	[-0.5,-0.25]	[24,44]	-0.001	53	0.047	0.047	21	-1	0	0	0	1
+lumen	backpedal	others	8.31	0.45	267	1.95	191	0.93	187	187	-0.91	0.51	0.54	0	0.01	0.002	[13,67]	107	0.5	0.26	[-0.5,-0.24]	[24,44]	0.001	53	0.051	0.051	21	-1	1.055	113.3	0	1
+lumen	runturn	local	8.09	0.467	257	1.9	174	0.96	180	180	-0.95	0.49	0.56	0	0.017	0.004	[53,13]	106	0.5	0.45	[0,0.44]	[24,43]	-0.089	116	0.048	0.049	43	4	0.06	20.4	0	0
+lumen	runturn	others	8.23	0.5	240	1.93	156	0.96	192	180	-0.89	0.46	0.57	0	0.018	0.005	[54,12]	108	0.52	0.45	[0,0.45]	[26,48]	-0.081	120	0.051	0.057	41	4	1.3	174.4	0	0
+lumen	land	local	8.22	0.45	267	1.91	173	0.93	173	173	-0.94	0.5	0.62	0	0.01	0.002	[54,16]	107	0.49	0.41	[0.04,0.45]	[25,45]	-0.09	133	0.048	0.052	21	6	0.056	0.5	0	0
+lumen	land	others	8.16	0.467	257	1.95	180	1	206	180	-0.69	0.5	0.48	0	0.011	0.009	[59,26]	106	0.49	1.04	[-0.51,0.53]	[20,45]	-0.064	90	0.065	0.066	21	5	3.384	452.3	2	0
+kestrel	jog	local	9.52	0.4	300	1.96	180	0.98	180	180	-0.94	0.55	0.55	0	0.014	0.004	[68,22]	116	0.4	0.26	[0.02,0.28]	[18,49]	-0.066	120	0.05	0.05	24	7	0	0	0	0
+kestrel	jog	others	9.53	0.406	296	1.9	170	0.97	195	180	-0.8	0.57	0.48	0	0.013	0.005	[72,36]	117	0.4	0.4	[-0.07,0.34]	[38,49]	-0.052	120	0.087	0.087	24	6	3.31	390.1	2	0
+kestrel	sprint	local	14.56	0.372	322	2.73	177	0.97	180	180	-0.91	0.67	0.78	0	0.008	0	[80,22]	129	0.48	0.28	[-0.01,0.28]	[8,56]	-0.113	147	0.084	0.084	24	10	0	0	0	0
+kestrel	sprint	others	14.42	0.328	366	2.43	211	0.94	198	198	-0.88	0.59	0.78	0	0.01	0	[88,22]	124	0.48	0.31	[-0.01,0.3]	[19,57]	-0.057	144	0.095	0.095	24	9	3.314	503.8	2	0
+kestrel	strafe	local	9.52	0.406	296	1.93	182	1	180	165	-0.91	0.53	0.63	0	0.014	0.002	[66,20]	116	0.4	0.06	[0.15,0.2]	[5,-4]	-0.108	90	0.05	0.051	24	-2	0	0	0	0
+kestrel	strafe	others	9.61	0.406	296	1.95	173	0.98	180	165	-0.87	0.52	0.56	0	0.013	0.007	[69,20]	119	0.42	0.06	[0.15,0.21]	[8,-3]	-0.099	90	0.068	0.068	24	-2	2.188	325.9	0	0
+kestrel	backpedal	local	9.52	0.408	294	1.94	181	1	187	173	-0.96	0.54	0.53	0	0.014	0.004	[20,84]	116	0.4	0.13	[-0.3,-0.17]	[21,44]	0.022	58	0.05	0.051	24	-3	0	0	0	1
+kestrel	backpedal	others	9.59	0.411	292	1.98	180	0.98	187	173	-0.94	0.54	0.49	0	0.013	0.004	[25,89]	116	0.43	0.14	[-0.31,-0.17]	[22,47]	0.033	58	0.069	0.069	24	-3	1.216	129.4	0	1
+kestrel	runturn	local	9.34	0.4	300	1.9	180	0.96	180	180	-0.94	0.53	0.58	0	0.018	0.005	[68,20]	116	0.41	0.27	[-0.01,0.26]	[18,48]	-0.061	120	0.051	0.052	38	6	0.069	23.5	0	0
+kestrel	runturn	others	9.5	0.408	294	1.94	176	0.96	173	173	-0.91	0.56	0.53	0	0.015	0.004	[68,19]	116	0.41	0.29	[0.01,0.3]	[20,48]	-0.053	130	0.054	0.054	37	6	1.493	199.7	0	0
+kestrel	land	local	9.49	null	null	1.94	null	1	null	null	-0.93	0.64	0.48	0	0.01	0.004	[68,15]	116	0.4	0.26	[0.02,0.28]	[18,50]	-0.07	null	0.051	0.054	24	8	0.065	0.5	0	0
+kestrel	land	others	9.4	0.383	313	1.88	188	0.88	219	188	-0.82	0.52	0.57	0	0.014	0	[72,44]	117	0.42	0.54	[-0.26,0.28]	[23,51]	-0.047	110	0.068	0.067	24	7	3.856	508.2	2	0
+
+OTHER
+terran idle: {"idle":{"hipsMoveMm":0,"headMoveMm":1,"twistDeg":0}}
+terran jog: {"chaseCam":{"hipsScreenJitterPx1080":1.17,"hipsScreenYRangePx1080":5.6,"hipsScreenXRangePx1080":0},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[0.017,0.1,0.3],"stopTo05ms":0.233,"stepsAfterRelease":2,"feetSettledAfterS":0.6,"maxBackLeanDeg":-3,"maxFwdLeanStartDeg":11,"stopSlide":0.028}}
+terran sprint: {"chaseCam":{"hipsScreenJitterPx1080":1.36,"hipsScreenYRangePx1080":6.6,"hipsScreenXRangePx1080":0},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[0,0.067,0.233],"stopTo05ms":0.267,"stepsAfterRelease":1,"feetSettledAfterS":0.6,"maxBackLeanDeg":-3,"maxFwdLeanStartDeg":14,"stopSlide":0.027}}
+terran strafe: {"chaseCam":{"hipsScreenJitterPx1080":1.22,"hipsScreenYRangePx1080":6,"hipsScreenXRangePx1080":0.2}}
+terran backpedal: {"chaseCam":{"hipsScreenJitterPx1080":1.34,"hipsScreenYRangePx1080":6.7,"hipsScreenXRangePx1080":0}}
+terran turn: {"turn":{"pivotSteps":4,"maxPelvisLagDeg":54,"settledLagDeg":7,"slideM":0.664}}
+terran runturn: {"chaseCam":{"hipsScreenJitterPx1080":1.18,"hipsScreenYRangePx1080":7.5,"hipsScreenXRangePx1080":20}}
+terran jump: {"jump":{"airTimeS":0.717,"apexM":1.93,"landingDipM":0.091,"dipAtS":0.1,"recover90S":null,"airKneeMaxDeg":81}}
+terran land: {"chaseCam":{"hipsScreenJitterPx1080":1.12,"hipsScreenYRangePx1080":6.1,"hipsScreenXRangePx1080":0},"jump":{"airTimeS":0.717,"apexM":1.93,"landingDipM":0.087,"dipAtS":0.1,"recover90S":0.267,"airKneeMaxDeg":95}}
+terran melee: {"weapon":{"gunToNearestHandM":[0.05,0.49],"whileMovingM":[0.09,0.49]}}
+terran ranged: {"weapon":{"gunToNearestHandM":[0.05,0.33],"whileMovingM":[0.09,0.33]}}
+terran death: {"death":{"headEndY":0.09,"fallDirVsFacingDeg":-180,"legsMovedAfterDeathM":0.911}}
+graven idle: {"idle":{"hipsMoveMm":0,"headMoveMm":0,"twistDeg":0}}
+graven jog: {"chaseCam":{"hipsScreenJitterPx1080":1.27,"hipsScreenYRangePx1080":9.2,"hipsScreenXRangePx1080":0},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[0.017,0.15,0.433],"stopTo05ms":0.217,"stepsAfterRelease":1,"feetSettledAfterS":0.617,"maxBackLeanDeg":-4,"maxFwdLeanStartDeg":8,"stopSlide":0.105}}
+graven sprint: {"chaseCam":{"hipsScreenJitterPx1080":1.36,"hipsScreenYRangePx1080":9.7,"hipsScreenXRangePx1080":0},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[0,0.1,0.333],"stopTo05ms":0.25,"stepsAfterRelease":1,"feetSettledAfterS":0.633,"maxBackLeanDeg":-3,"maxFwdLeanStartDeg":11,"stopSlide":0.06}}
+graven strafe: {"chaseCam":{"hipsScreenJitterPx1080":1.39,"hipsScreenYRangePx1080":10,"hipsScreenXRangePx1080":0.2}}
+graven backpedal: {"chaseCam":{"hipsScreenJitterPx1080":1.57,"hipsScreenYRangePx1080":10.9,"hipsScreenXRangePx1080":0}}
+graven turn: {"turn":{"pivotSteps":0,"maxPelvisLagDeg":54,"settledLagDeg":7,"slideM":1.123}}
+graven runturn: {"chaseCam":{"hipsScreenJitterPx1080":1.26,"hipsScreenYRangePx1080":10.6,"hipsScreenXRangePx1080":18.3}}
+graven jump: {"jump":{"airTimeS":0.567,"apexM":1.34,"landingDipM":0.087,"dipAtS":0.1,"recover90S":null,"airKneeMaxDeg":74}}
+graven land: {"chaseCam":{"hipsScreenJitterPx1080":1.43,"hipsScreenYRangePx1080":9.2,"hipsScreenXRangePx1080":0},"jump":{"airTimeS":0.567,"apexM":1.34,"landingDipM":0.205,"dipAtS":0.2,"recover90S":0.217,"airKneeMaxDeg":81}}
+graven melee: {"weapon":{"gunToNearestHandM":[0.11,0.44],"whileMovingM":[0.11,0.44]}}
+graven ranged: {"weapon":{"gunToNearestHandM":[0.11,0.45],"whileMovingM":[0.11,0.45]}}
+graven death: {"death":{"headEndY":0.09,"fallDirVsFacingDeg":-180,"legsMovedAfterDeathM":1.481}}
+lumen idle: {"idle":{"hipsMoveMm":0,"headMoveMm":0,"twistDeg":0}}
+lumen jog: {"chaseCam":{"hipsScreenJitterPx1080":0.61,"hipsScreenYRangePx1080":4.7,"hipsScreenXRangePx1080":0},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[0.017,0.117,0.333],"stopTo05ms":0.233,"stepsAfterRelease":0,"feetSettledAfterS":0.4,"maxBackLeanDeg":-3,"maxFwdLeanStartDeg":8,"stopSlide":0.105}}
+lumen sprint: {"chaseCam":{"hipsScreenJitterPx1080":0.67,"hipsScreenYRangePx1080":4.9,"hipsScreenXRangePx1080":0},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[0,0.083,0.25],"stopTo05ms":0.267,"stepsAfterRelease":2,"feetSettledAfterS":0.65,"maxBackLeanDeg":-3,"maxFwdLeanStartDeg":11,"stopSlide":0.017}}
+lumen strafe: {"chaseCam":{"hipsScreenJitterPx1080":0.66,"hipsScreenYRangePx1080":5.1,"hipsScreenXRangePx1080":0.2}}
+lumen backpedal: {"chaseCam":{"hipsScreenJitterPx1080":0.72,"hipsScreenYRangePx1080":5.6,"hipsScreenXRangePx1080":0}}
+lumen turn: {"turn":{"pivotSteps":0,"maxPelvisLagDeg":54,"settledLagDeg":7,"slideM":1.024}}
+lumen runturn: {"chaseCam":{"hipsScreenJitterPx1080":0.68,"hipsScreenYRangePx1080":6,"hipsScreenXRangePx1080":19.6}}
+lumen jump: {"jump":{"airTimeS":1.017,"apexM":2.79,"landingDipM":0.088,"dipAtS":0.1,"recover90S":null,"airKneeMaxDeg":84}}
+lumen land: {"chaseCam":{"hipsScreenJitterPx1080":0.62,"hipsScreenYRangePx1080":5.1,"hipsScreenXRangePx1080":0},"jump":{"airTimeS":1.017,"apexM":2.79,"landingDipM":0.117,"dipAtS":0.167,"recover90S":0.217,"airKneeMaxDeg":87}}
+lumen melee: {"weapon":{"gunToNearestHandM":[0.05,0.48],"whileMovingM":[0.05,0.48]}}
+lumen ranged: {"weapon":{"gunToNearestHandM":[0.05,0.41],"whileMovingM":[0.05,0.41]}}
+lumen death: {"death":{"headEndY":0.09,"fallDirVsFacingDeg":180,"legsMovedAfterDeathM":0.715}}
+kestrel idle: {"idle":{"hipsMoveMm":0,"headMoveMm":0,"twistDeg":0}}
+kestrel jog: {"chaseCam":{"hipsScreenJitterPx1080":0.92,"hipsScreenYRangePx1080":4.9,"hipsScreenXRangePx1080":0},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[0.017,0.1,0.283],"stopTo05ms":0.233,"stepsAfterRelease":1,"feetSettledAfterS":0.617,"maxBackLeanDeg":-4,"maxFwdLeanStartDeg":11,"stopSlide":0.02}}
+kestrel sprint: {"chaseCam":{"hipsScreenJitterPx1080":1.44,"hipsScreenYRangePx1080":7.9,"hipsScreenXRangePx1080":0},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[0,0.067,0.233],"stopTo05ms":0.267,"stepsAfterRelease":0,"feetSettledAfterS":0.417,"maxBackLeanDeg":-3,"maxFwdLeanStartDeg":14,"stopSlide":0.07}}
+kestrel strafe: {"chaseCam":{"hipsScreenJitterPx1080":0.99,"hipsScreenYRangePx1080":5.4,"hipsScreenXRangePx1080":0.2}}
+kestrel backpedal: {"chaseCam":{"hipsScreenJitterPx1080":1.09,"hipsScreenYRangePx1080":6,"hipsScreenXRangePx1080":0}}
+kestrel turn: {"turn":{"pivotSteps":0,"maxPelvisLagDeg":54,"settledLagDeg":7,"slideM":0.965}}
+kestrel runturn: {"chaseCam":{"hipsScreenJitterPx1080":0.85,"hipsScreenYRangePx1080":7,"hipsScreenXRangePx1080":22.1}}
+kestrel jump: {"jump":{"airTimeS":0.883,"apexM":3.04,"landingDipM":0.091,"dipAtS":0.1,"recover90S":0.267,"airKneeMaxDeg":84}}
+kestrel land: {"chaseCam":{"hipsScreenJitterPx1080":0.83,"hipsScreenYRangePx1080":5.4,"hipsScreenXRangePx1080":0},"jump":{"airTimeS":0.883,"apexM":3.04,"landingDipM":0.104,"dipAtS":0.117,"recover90S":0.283,"airKneeMaxDeg":98}}
+kestrel melee: {"weapon":{"gunToNearestHandM":[0.14,0.56],"whileMovingM":[0.17,0.56]}}
+kestrel ranged: {"weapon":{"gunToNearestHandM":[0.11,0.32],"whileMovingM":[0.17,0.32]}}
+kestrel death: {"death":{"headEndY":0.1,"fallDirVsFacingDeg":-180,"legsMovedAfterDeathM":0.904}}

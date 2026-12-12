@@ -1,0 +1,7 @@
+node_modules
+dist
+smoke-out
+data
+.git
+.claude
+artifacts

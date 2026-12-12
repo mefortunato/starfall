@@ -31,7 +31,7 @@ const dist = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
 const spy = (m) => { const kills = []; m.systems.push({ id: 'spy', onAlienKilled: (a, k, team) => kills.push({ a, k, team }) }); return kills; };
 
 test('alien types: ids in wire order, stats exist for each', () => {
-  assert.deepEqual(ALIEN_TYPES, ['skitter', 'spitter', 'carapace', 'broodmother', 'tyrant']);
+  assert.deepEqual(ALIEN_TYPES, ['skitter', 'spitter', 'carapace', 'broodmother', 'tyrant', 'warden']);
   for (const t of ALIEN_TYPES) assert.ok(ALIENS[t].hp > 0 && ALIENS[t].radius > 0, t);
 });
 

@@ -11,6 +11,9 @@ shared/                 Runs on both server and client
   races.js, constants.js  Race stats; tick rate, speeds, limits
   game/
     data.js             Rule numbers: MATCH, TEAMS, STRUCTURES, POWERS, WEAPONS, PROJECTILES
+    synergies-data.js / synergies.js Race x profession synergies (N.8a, DESIGN 17.8): the 28-entry table and the pure rules the professions and pets systems apply
+    professions-data.js Professions: roles, passives, signature actions, timed effects, bot picks (system systems/professions.js)
+    pets-data.js        Pets (N.1b): the beast and the drone, AI and command tunables (system systems/pets.js)
     items.js, items-data.js  Item catalog, seeded rolls, gear rating, statsFor/itemEffects/moduleEffects (pure)
     inventory-data.js   Inventory numbers (pickup range, equip radius, crate lifetimes)
     stats.js            Soldier stats object (multipliers) read by physics, arsenal and damage
@@ -19,30 +22,81 @@ shared/                 Runs on both server and client
     match.js            Match: the authoritative simulation (players, combat, structures, economy, snapshots)
     systems/            Pluggable mechanics (hooks into Match); index.js lists them
     physics.js          moveBody(): shared movement (client prediction and bots)
+    stamina.js, stamina-data.js  Stamina meter (N.7): the pure step both the match and the client prediction call, and its numbers (system systems/stamina.js)
+    economy-data.js, economy.js  Resource economy (N.6a, DESIGN 17.7): ore seam kinds, carry, delivery, drop and depot numbers/texts and the pure rules (seeded generateSeams, gather amounts, regrowth); system systems/gathering.js; N.6d: passive income per mode (INCOME, applied by the gathering system's teamIncome), the Ore Depot (DEPOT; the record is STRUCTURES.depot), the AI commander's ore plan (BOT_ORE, commander.js orePlan) and the menu options (MATCH_OPTIONS, client/src/match-options.js)
+    camps-data.js       Brood camps (N.5): site, mix, aggro, leash, reflect and loot numbers; reflectFraction() (system systems/camps.js);
+                        the Lure (N.5c): CAMPS.lure, the basic.lure action record, refusal texts (system systems/lure.js;
+                        nest call, aggro, axpMul and token loot in nests.js NESTS, system systems/nest-rewards.js)
+    melee-data.js       Melee and ranged mix (N.2a): isMelee/isRanged/settleOf, Lunge and Stagger numbers and records (system systems/melee.js)
+    default-loadout.js  Smart default loadout (H.1): chooseDefaultLoadout(profession, tech, credits, last, prefer) for people (match.spawn, hud) and bots; lists in default-loadout-data.js
     arsenal.js          Weapons state: attack interval, ammo, reload, projectile stepping
-    combat.js           Tab-target combat: targets, auto-attack, hit/crit rolls (match.combat); numbers in combat-data.js
+    auto-attack.js      Chain combat (C.2, DESIGN 16.8): pure candidate/priority helpers; numbers (and ENGAGE.hurtWindow) in auto-attack-data.js
+    combat.js           Tab-target combat: the aim (target), the fighting target (engage/disengage, p.engaged, chain, inCombat), auto-attack, hit/crit rolls (match.combat); numbers in combat-data.js
     ray.js              Ray vs terrain, ray vs cylinder
     nav.js              NavGrid: Dijkstra flow fields with structure costs, per team and goal
     bots.js             Bot soldiers: styles, goals, perception, aim, movement intents
+    bot-roles.js        Bots' profession role AI (tank/healer/support/damage/pet), services trips, recall, bot composition; numbers in bots-roles-data.js
+    bot-redeploy.js     Bots redeploy through Field Relays (R.1); numbers in redeploy-data.js
+    bot-gather.js       Bots gather ore for a poor team (N.6a): volunteer roll, job to a seam and home; weights in bots-roles-data.js BOT_GATHER; N.6d: at least 2 volunteers per team, the nearest drop-off (stronghold or depot), rich camp seams with escorts (BOT_GATHER.camp)
+    fields-map.js       Control Fields on the map (P3.1): generateFields(map) (3 or 5 mirrored sites with tower, 20 m zone, 3 pads, type), fieldFlats, fieldAt; numbers in fields-data.js (FIELDS, WINDOWS); the camps keep clear of them
+    field-pads.js       Building on Control Field pads (P3.3): padRules (the rule canPlace asks through ctx.pads: holder only, snap, one structure per pad, one relay per field, nothing else in the zone); numbers in fields-data.js OUTPOSTS
+    bot-fields.js       Bots answer capture windows (P3.2): planFields (who goes where; the AI commander's chosen window gets a bigger share), holdSpot (spread over the zone), fieldBotGoal (Bot.goal hook; the field guard first); numbers in bots-roles-data.js FIELD_AI
+    workers-data.js     Hired workers (N.6b, DESIGN 17.7): the Hauler (cost, hp, speed, carry), the cap, hire cooldown, flee reflex, auto-gather rules, Vey contact, the AI commander's hiring (BOT_WORKERS) and the texts; the state and order lists (system systems/workers.js)
+    construction-data.js, construction.js  Construction sites (N.6c, DESIGN 17.7; the only construction mode since C.1): builder rates and diminishing returns, repair, refund, the opening base, the Build action record, the AI commander's planner numbers (BOT_SITES) and bots' (BOT_BUILD), texts; the pure rules (builderRate, edgeDist, standPoint); system systems/construction.js
+    bot-build.js        Bots help build a stalled own site (N.6c): volunteer roll, job to the site, the Build action; weights in construction-data.js BOT_BUILD
     commander.js        CommanderAI: build order, placement, waves, powers
-server/index.js         HTTP (Vite in dev, dist/ in prod) + WebSocket; one Match, restarted after each ends
+    commander-fields.js The AI commander and Control Fields (P3.6): field scores, the next window predicted from public data, staged waves and powers at windows, the field guard, pad spending rules; numbers in fields-data.js FIELD_PLAN and OUTPOSTS.ai
+client/src/account.js   P5.4 account panel: session token in localStorage, /api/register|login|logout|me|status|stash (DOM-free controller + panel); texts and allowed values in lobby-data.js
+client/src/lobby.js     P5.4 match browser: GET /api/matches polling, join, create form (validateCreate), lobby `err` texts; lobby.css styles it, the account panel and the pre-deploy screen
+client/src/predeploy.js P5.4 pre-deploy screen: match, gear budget and the stash with the choice of gear to bring (P5.3: `bring` on the `join`); client/src/systems/draft.js (+ draft-view-logic.js, item-label.js) the draft screen
+server/index.js         entry: env, signals; server/app.js is the server (HTTP, /healthz, POST /feedback, GET /api/matches, WebSocket, limits)
+server/lobby.js         P5.2 the lobby: many Matches in one process (registry, settings validation, seats, garbage collection, one tick scheduler with a per-pass budget); socket-free, app.js hands it connection objects
+server/lobby-data.js    Allowed match settings and defaults (budget, size, bot skill, fields, pressure; the retired economy and construction settings from old clients are accepted and dropped), caps and texts
+server/config.js        Environment variables -> config (database URL/token, proxy and CORS settings); never logs secrets
+server/account-data.js  Tunables: stash and catalyst caps, username/password rules, scrypt cost, session life, rate limits
+server/storage/         Async storage interface: index.js (picks driver, migrates), sqlite.js (node:sqlite), libsql.js
+                        (@libsql/client: Turso or local file), migrate.js, migrations/NNN-name.sql
+server/auth.js          Register/login/logout/verify: scrypt passwords, hashed session tokens, rate limits (ratelimit.js)
+server/stash.js         Stash items and catalysts (server-side writes; GET /api/stash is read-only); addItemsIn / removeItemsIn for code already inside a transaction
+server/outcome.js       P5.3 brought gear (checkBring: stash, budget, in-use lock) and result persistence (settle: one transaction per account, idempotent through match_results)
+server/api.js           HTTP JSON API under /api/ (table below)
+                        (server/app.js opens the storage, mounts the API and binds a token on join)
 client/
   index.html, style.css Menu and HUD markup/styles
   src/main.js           Renderer, menu, solo/online start, routes messages to Game
   src/net.js            connectOnline() (WebSocket) / startSolo() (in-page Match)
   src/game.js           Game: scene, applies match messages, input, frame loop, interpolation
+  src/interp.js         SnapshotBuffer + ServerClock: remote bodies stamped with server time, drawn slightly in the past (M.3a)
+  src/locomotion.js     foot-locked gait, visual velocity, pivot steps, arms and carry pose (pure math; tests/locomotion*.test.js)
+  src/pairing-view.js   Race x profession pairing text and panel (N.8b): the menu picker panel and the in-match profession badge panel
+  src/action-effective.js  The action bar's cast / cooldown / range with the player's pairing applied (N.8b)
   src/fps.js            Soldier: local movement prediction, arsenal mirror, camera hand-off
   src/controls.js, camera-rig.js, keybinds.js, controls-data.js  Soldier input (mouse, keys, remappable bindings), chase camera, tunables
-  src/targeting.js, actionbar.js, combat-text.js, pperks-panel.js, combat-ui.css  Target frame/ring/plates, action bar and book, floating text and log, perks panel
+  src/combat-toggles.js  The two permanent combat buttons (Combat: Idle or the fighting target, Q; Chain, U): data and flip functions; buttons drawn by actionbar.js, keys in keybinds.js
+  src/target-slots.js   Aim vs fighting target (C.2, pure): TargetSlots (the aim follows the fight until Tab or a click), qIntent (the Q table), classifyClick (double-click engages), actionTarget
+  src/targeting.js, actionbar.js, combat-text.js, pperks-panel.js, combat-ui.css  Target frame (aim + fight chip), marks (fight ring + Engaged chip, aim brackets), plates, action bar and book, floating text and log, perks panel
   src/commander.js      Commander: top-down camera, placement ghost, orders, powers
   src/hud.js            HUD, minimap, shop/respawn sheet, command bar, scoreboard, end screen
+  src/hud-layout.js     HUD regions: where every panel stands (data: hud-layout-data.js, logic: hud-layout-logic.js, css: hud-layout.css)
   src/structures.js     Building models per faction (uses cities/kit.js Builder)
   src/effects.js, sfx.js, viewmodel.js  Tracers/explosions, synthesized audio, first-person guns
   src/systems/          Client halves of match systems; index.js lists them
   src/world.js, sky.js, character.js, humanmodel.js, cities/  Terrain chunks, sky, characters, asset kit
+  src/structures.js, structure-trim.js, structure-trim-data.js  Faction structure kits (V.2e-a); applyTrim(material, style) patches hull materials with panel seams, wear, base dirt and edge highlights (no textures); cities/kit.js Builder has chamfer() and a trimEdge attribute
+  src/props.js, props-data.js, flora.js, flora-data.js, well-model.js, base-pad.js  Prop kits (V.2e-b): shared geometry/materials, seeded instanced flora and rocks, the well (structures.js re-exports buildWell), the paved stronghold pad (one transparent mesh over the flats)
+  src/vegetation.js, vegetation-data.js, vegetation-logic.js  Q.6 vegetation kit: loads `public/models/nature-kit.glb` (Quaternius Stylized Nature MegaKit, CC0; built by `tools/vegetation/`), hands merged geometry and wind materials to trees.js, flora.js and world.js; the procedural meshes stay as the fallback (`?procveg` forces them)
+  src/propkit.js, propkit-data.js, propkit-logic.js  Q.10 props kit: loads `public/models/props-kit.glb` (Quaternius Sci-Fi Essentials Kit props, CC0, built by `tools/props/build-essentials-kit.mjs`) once (`startPropKit()` in `main.js`; `?procprops` skips it, a failed load keeps the procedural props) and hands out baked geometry per model (`mesh()` shares it, `merged()` bakes a placement list into one mesh per material). Used by `items-view.js` (loot crates, mines, stim and repair flashes), `effects.js` (grenades in flight), `systems/outposts-view.js` (crates swapped for kit crates scaled into the same box, barrels, extra seeded dressing; rebuilt once if the kit arrives late) and `cities/` (`Builder.kitProp()` / `kitCluster()`: crates, barrels, roof dishes, gate and pad dressing). Pure mapping, scaling and seeded placement in `propkit-logic.js`, all numbers in `propkit-data.js`; presentation only (colliders and hit boxes unchanged)
+  src/creatures.js, creature-models-data.js, creature-models-logic.js  Q.7 creature models: loads `public/models/creatures.glb` (Quaternius Ultimate Monsters and Sci-Fi Essentials Kit enemies, CC0, built by `tools/creatures/build-creatures.mjs`) once (`startCreatureKit()` in `main.js`; `?proccreatures` skips it, a failed load keeps the procedural creatures) and hands out `CreatureRig`s: a SkeletonUtils clone with its own AnimationMixer, scaled to the data's height, with cloned materials (tint, hit flash, telegraph glow) and a clip state machine (locomotion at a time scale from the real ground speed, one-shot attacks fitted to our attack time, a held wind-up for the Hive Tyrant's slam, death fitted to the corpse time). Used by `aliens-view.js` / `systems/aliens.js` (Vey, far-away ones are batched static copies of the model) and `systems/pets.js`; swapped in place if the file arrives after the creatures. Mixers are updated by distance (`mixerRate`). Pure mapping and time-scale arithmetic in `creature-models-logic.js`, every number in `creature-models-data.js`; presentation only (hit boxes, hp, damage and attack timing unchanged)
+  src/quality.js, render-budget.js, actor-lod.js, look-data.js, trees.js, ponds.js, terrain-material.js  Quality PRESETS (every visual cost is a field: trimDetail, kitDetail, floraRadius, floraDensity, floraCommanderRadius, pondReeds, tree*, pond*), render budget and LOD, grassland look data, instanced trees, ponds, terrain blend shader
+  src/actor-look.js, actor-look-data.js  Character readability (V.4): faction armour tint and accents, rim light, hit flash, death dissolve, Low contact blobs, Vey silhouettes (presets rimLight, contactShadow); has its own rAF loop reading window.starfall.game (a game.js hook would be cleaner)
+  src/vfx.js, vfx-data.js, vfx-materials.js  Combat VFX (V.5): five pooled instanced meshes (glow, smoke, streaks, rings, decals), GPU-driven, seeded; effects.js keeps its API and binds the game via systems/melee.js (presets vfxDensity, vfxTrails, maxParticles, vfxSmoke, vfxStreaks, vfxDecals, vfxRings, vfxStructureSmoke)
+  shared map.outposts   Abandoned outposts (V.2d): seeded ruin sites with colliders; drawn by client/src/systems/outposts-view.js
 tests/                  node --test unit tests for shared code
 tools/sim.mjs           Headless AI-vs-AI match
-tools/smoke.mjs         Headless-browser smoke test
+tools/solo-clear.mjs    Seeded solo clear rates (N.5c): one bot soldier vs a camp, home nest or flank nest, with and without the Lure
+tools/smoke.mjs         Headless-browser smoke test: the scenarios, run in parallel workers by tools/smoke-run.mjs (T.2)
+tools/gate.mjs, check-quick.mjs, run-tests.mjs, gate-lib.mjs, gate-weights.json  Merge gate tooling (T.2): see docs/GATES.md
+tools/pairing-table.mjs Generates the README pairing tables from synergies-data.js (--write; tests/pairing-ui.test.js checks it is current)
 ```
 
 ## A match
@@ -56,7 +110,7 @@ both strongholds, creates both AI commanders and fills each team with bots. Then
   move) → projectiles → orbital strikes → snapshot to every client.
 - `finish(winner)` sets `match.over`, broadcasts `end`, calls system `onFinish` hooks and `onEnd(over)`.
 
-The server wraps one Match in WebSockets (`server/index.js`); solo play runs the same class in the page
+The server wraps its Matches (`server/lobby.js`: a default public match plus player-created ones) in WebSockets (`server/app.js`); solo play runs the same class in the page
 (`client/src/net.js`), delivering messages through a microtask queue so it behaves like a network.
 
 ### Key state
@@ -81,21 +135,31 @@ at the top of that file. Systems own their state, their message types and their 
 (`welcome.sys[id]`, `snap.sys[id]`). `systems/loot.js` is a small example. `systems/inventory.js` publishes `match.inventory` (crates, items,
 equip/pickup/drop, charges) for other systems and the AI.
 
+Client halves for the profession work: `systems/professions.js` (profession badge by the hit points and the one-time "You are a ..." toast) and
+`systems/pets.js` (pet models, `targets()`, `actionBadge(id)` and `command(order)` which sends `petcmd`). The menu choice is kept in
+localStorage `starfall.profession` (a JSON string, read by `main.js` and sent as `join.profession`). Any client system may publish
+`targets()` (records `{ id, name, x, y, z, radius, height, hp 0..1, team?, kind?, sub?, owner?, max? }`): `targeting.js` and
+`Game.posOf` read them, so Tab, click, the target frame, the ring and plates work for pets and later for workers or camps (no `team`
+= hostile to all, `team` = mine is friendly, `owner` = me is left out). A system may also publish `actionBadge(id)` →
+`{ text, tip, click }` to put a small clickable badge on an action-bar slot (the pet mode on Beast / Drone Command).
+
 The client half is a factory `(game) => hooks` in `client/src/systems/index.js`: `onWelcome`, `onSnap`, `messages`,
 `frame`, `dispose`. It builds its own DOM under `#hud` and imports its own CSS.
 
-**System-to-system hooks** (called with `match.hook`, defined by systems): `onAlienKilled(alien, killer, team)` (aliens, P2.1).
+**P3.3 / P3.4 hooks:** reduce hook `spawnPoints(list, team)` (match.spawnPoints; field-outposts drops a relay on a field the team does not hold), `lootChance(chance, killer, victim)` (loot.js kill drops; Salvage), `visionSources(list, team)` (vision.js; Uplink); `canPlace` takes `ctx.pads` (`match.fieldPads` / `game.fieldPads`, from `placementContext`). `match.dominance.extraCard(team)` is read by perks.js (majority card), `match.perks.addXp(team, xp)` is the bounty's XP.
+
+**System-to-system hooks** (called with `match.hook`, defined by systems): `onAlienKilled(alien, killer, team)` (aliens, P2.1). `onWorkerKilled(worker, killer, team)` (workers, N.6b: a hired worker was killed; killer is an enemy soldier or null). `onSiteFinished(s, work)` (construction, N.6c: a site was finished; work = { worker, soldier } shares of the builders). `onFieldFlip(field, from, to, capturers)` (fields, P3.2; capturers = the new owner's soldiers in the zone): a Control Field changed hands (field-outposts collapses the pad structures, dominance pays bounties). Reduce hook `alienXp(xp, alien, team)` (N.5c): the team alien XP of a kill before catch-up and perks; camps return 0, `systems/nest-rewards.js` multiplies by `NESTS.axpMul[kind]`.
 
 **Hooks that exist today:** `tick`, `onJoin`, `onSpawn`, `onKill`, `onStructureDestroyed`, `onFinish`,
-`modifyPlayerDamage`, `modifyStructureDamage`, `structureCost`, `buildTime`, `structureMaxHp`, `demolishRefund`,
+`modifyPlayerDamage`, `modifyStructureDamage`, `modifyEntityDamage` (every hit on an alien, pet or other entity, N.5), `structureCost`, `buildTime`, `structureMaxHp`, `demolishRefund`, `onPlaced(s, cost)` (a commander or the AI placed a structure through `match.build`, N.6c: the construction system makes it a site), 
 `teamIncome`, `turretRange`, `powerCost`, `powerCast`, `onPower`, `beforeAttack`, `modifyAttack`, `onAttack`, `turretActive`, `turretTargets`, `onHeal`,
-`projectileImpact`, `onExplode`, `canSprint`, `playerStats` (reduce over a stats object from `shared/game/stats.js`;
+`projectileImpact`, `onExplode`, `filterMessage` (B.1: every broadcast, welcome and snapshot per receiver; return the message, a trimmed copy or null), `canSprint` (bots; called every tick for each living bot), `moveCheck` (a person's movement report; N.7: the stamina system's speed limit), `rangedSettle` (seconds a ranged weapon waits after its user stops, N.2a), `actionParam` (N.8a: an action's `range`, `cast` or `castBreak` per soldier, `(value, p, actionId, key)`; used by the synergies), `playerStats` (reduce over a stats object from `shared/game/stats.js`;
 `match.statsOf(p)` / `match.refreshStats(p)`), `messages`, `welcome`, `snapshot`.
 
 **Hooks the roadmap will need** (add each in its own small commit, with a test in `tests/match.test.js`):
 `spawnPoints(team)` (extra spawn points such as field relays), `canPlace(ctx, team, type, x, z)` (extra placement
 rules such as field pads), `onStructureBuilt(s)`, AI hooks for bots and the commander
-(`botGoals(bot)`, `commanderPlan(ai)`).
+(`botGoals(bot)`, `commanderPlan(ai)`), `onLeave(p)` (a person or bot was removed; drop per-player state). On a clean server stop clients get `refused` reason `closed` (close code 1001); on a kill the socket drops; either way the client returns to the menu ("Connection lost"), and the match is not persisted.
 
 ## Protocol
 
@@ -105,18 +169,21 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 
 | t | Fields | Meaning |
 |---|---|---|
-| join | name, race, team (0/1/null), role, loadout | Enter the match (first message) |
-| s | p [x,y,z], r yaw, pi pitch, a anim | Own movement state (server checks speed/terrain) |
-| target | id (string or null) | Select or clear your target (`p<id>` soldier, `s<id>` structure, or an entity's own id: `a<n>`, `d<n>`, `w<n>`). Validated by the match (exists, alive, in select range, not cloaked). |
-| attack | on (bool) | Auto-attack on or off. Off by itself when the target dies, is cleared or becomes invalid; pauses (stays on) while out of range or line of sight. |
+| join | name, race, team (0/1/null), role, loadout, profession | Enter the match (first message). `profession` (N.1a): an id from `professions-data.js`; locked for the match; unknown or missing = `DEFAULT_PROFESSION` |
+| s | p [x,y,z], r yaw, pi pitch, a anim, sp? | Own movement state (server checks speed/terrain). `sp: 1` (N.7) = the soldier is sprinting (the client's stamina meter allowed it); omit otherwise. The match honours it only while its own meter allows, and clamps the speed to the honoured gear (jog or sprint); a report that moves too fast gets `correct` |
+| target | id (string or null) | Set or clear your **aim** (DESIGN 16.8; `p<id>` soldier, `s<id>` structure, or an entity's own id: `a<n>`, `d<n>`, `w<n>`). Validated by the match (exists, alive, in select range, not cloaked). The aim never starts or changes a fight; actions without an explicit target fall back to it, then to the fighting target. Clients send it only for a manual aim (Tab, click, F-keys) and null when it is cleared. |
+| combat | on? (0/1), id? (string), chain? (0/1) | C.2 combat intent. `on: 1` engages `id` (or the aim): it becomes the **fighting target** (`p.engaged`), switching from the current one; allowed at any distance within select range (attacks wait for range and line of sight); refused (answer `combat` with `ok: false`) for yourself, the dead, a target not in the match, a commander, a cloaked target beyond reveal range, or your own team unless you hold the Nano Mender. `on: 0` leaves combat. `chain` sets chain combat (default off; the client sends it on join and when changed). Bots call `combat.engage` / `setOptions` directly. `attack { on?, persist?, auto? }` is the old name, kept one release: persist or auto on means chain on. |
 | reload, sel | w | Reload; select weapon |
-| loadout | primary, mender, grenades, spawn | Gear to buy on next spawn; spawn structure id |
+| loadout | primary, mender, grenades, spawn, auto? | Gear to buy on next spawn; spawn structure id. `auto: true` (no pick of the player's): each spawn uses the smart default (default-loadout.js); a pick that is locked or too dear falls back to it too |
 | build | type, x, z, rot | Commander: place a structure |
-| demolish | id | Commander: remove own structure |
+| demolish | id | Commander: remove own structure (a construction site is cancelled and 50% of its price comes back, N.6c) |
 | order | kind, x, z, sid | Commander: team order (attack/defend/move/clear) |
 | power | kind, x, z | Commander: use a power |
 | role | role | Take or leave the commander seat |
 | deploy | on (default true) | Dead soldier: deploy as soon as the respawn wait allows (`on: false` cancels). People never auto-deploy; `join` may carry `deploy: true` (tests, tools). |
+| petcmd | mode? ('assist'/'guard'/'follow'), cycle?, attack? (true = my target, or a target id), at? [x, z] | Order your pet (N.1b): set or cycle its mode, send it at a target, or guard a ground point. Errors as `err` |
+| hire | kind? ('hauler') | Commander (N.6b): hire a worker at the stronghold (costs flux; refusals come back as `err`) |
+| wcmd | k ('auto'/'gather'/'goto'/'return'/'hold'/'follow'/'build'/'repair'), ids? (worker numbers; omitted = all), seam? (seam id), x, z, pid? (a soldier of the team), sid? (an own structure: `build` and `repair` are one order, N.6c) | Commander (N.6b): order workers. Only the team's own workers are touched; errors as `err` |
 | chat | m, team | Chat |
 | ping | c | Latency probe |
 
@@ -124,45 +191,146 @@ JSON objects over WebSocket, `{ t: type, ... }`. Snapshots are per client.
 
 | t | Meaning |
 |---|---|
-| welcome | Full state on join: you, seed, players, structures, teams, projectiles, over, sys |
-| snap | Every tick: time, ps (players), st (changed structures), aims (turrets), flux, me `[hp, credits, respawn, deploy, target id or null, auto-attack 1/0]`, sys |
-| pj / pl | Player joined / left |
+| welcome | Full state on join: you, seed, players (roster entries `{ id, name, race, team, bot, role, color, alive, prof, pos, yaw, items }`; `prof` = profession id, N.1a), structures, teams, projectiles, over, sys |
+| snap | Every tick: time, ps (players), st (changed structures), aims (turrets), flux, me `[hp, credits, respawn, deploy, fighting target id or null (C.2), 0 not engaged / 1 engaged / 2 engaged but a ranged weapon is waiting for you to stand still (N.2a), in combat 0/1 (engaged or hurt within ENGAGE.hurtWindow s; N.9, the face assist)]`, sys |
+| pj / pl | Player joined (a roster entry, with `prof`) / left |
 | role, team | Seat change; team state (commander, order, tech, flux, cooldowns) |
 | sadd / sdel | Structure added / removed |
 | spawn / die | Soldier spawned / died |
-| target | Your target changed: `id` (or null), `ok`, `reason?` (confirmation, a refusal, or the server cleared it: `dead`, `range`, `cloaked`) |
+| target | Your aim changed: `id` (or null), `ok`, `reason?` (confirmation, a refusal, or the server cleared it: `dead`, `range`, `cloaked`) |
+| combat | C.2: `{ id, ok: false, reason }` an engage was refused (`id` = the fight that goes on; reasons `self`, `dead`, `invalid`, `team`, `range`, `cloaked`, `no_target`); `{ id: null, reason }` the match ended your fight (the target died or became invalid and chain found nothing); `{ id, chain: 1 }` chain combat engaged the next target. The snapshot carries the current fighting target either way. |
 | hit | One resolved attack, to the attacker and a soldier victim: `a` attacker id, `v` victim id, `r` 0 miss / 1 hit / 2 crit, `n` amount, `w` weapon; `heal: 1` on a Nano Mender tick (`n` = hp restored). Projectile weapons send it at launch (`n` = the blast's rolled damage). |
 | shot | Broadcast to soldiers within `COMBAT.visualRange` of the attacker (not the attacker): `a`, `v`, `w`, `r`. Draw the tracer and muzzle flash. Turrets send it too (`a` = `s<id>`). |
 | mend, proj, boom, power, push | Combat events and effects |
 | hurt / correct | Damage taken (with direction); movement correction |
-| chat, sys, note, alert, err | Text: chat, system line, toast, alarm toast, error |
+| chat, sys, note, alert, err | Text: chat, system line, toast, alarm toast, error. `chat` is `{ id, name, color, m, team, kind? }`: `kind` (N.10b) tags bot and AI-commander lines `callout` / `order` / `ack` for the client's filter (all / orders only / off); people's own chat has no `kind`; the AI commander's lines have `id: null` |
 | end | Match over: winner, time, stats |
+| petadd / petdel / petmode / petatk | Pets (N.1b): a pet appeared (`id` 'k<n>', `o` owner id, `k` kind index, `x y z`, `hp`) / left (`why`: killed, owner, replaced, left, over; `by` the killer's id) / your pet's mode changed (`id`, `m` mode index, `g` [x, z] guard point) / a pet attacked (`id`, `v` target id, muzzle `x y z`, hit point `tx ty tz`) |
+| wk | Workers (N.6b), own team only unless noted: `{ k: 'add', id 'h<n>', x, z, hp }` a worker was hired; `{ k: 'del', id, why: 'killed', by, x, z }` it died (also to a team that sees it); `{ k: 'hp', id, hp }` its hp in percent (at most every 0.5 s); `{ k: 'team', n, cap, cost, at }` the team's worker count, cap, hire price and the time the next hire may happen |
+| site | Construction sites (N.6c), own team only: `{ k: 'st', id, n, stall }` a site's builder count and stalled flag (1 = no builder for 3 s: "needs a builder") changed; `{ k: 'done', id }` it was finished. The site's progress and hp ride the normal `st` rows of the snapshot. `welcome.sys.construction = { on, mode, sites: [[id, n, stall]] }` |
+| dash | Melee Lunge (N.2a): `a` attacker id, `f` start `[x, y, z]`, `to` landing `[x, y, z]`; to soldiers near the landing, for the streak |
 | pong | Latency reply |
+| refused | R0.7: the server will not take this connection: `reason` (`off` online disabled, `closed` shutting down, `full`, `busy`, `rate`) and `m` (text to show). Sent just before the socket closes (code 1013, or 1008 for `rate`, 1001 on shutdown); the client shows `m` and stays on the menu |
+| sys.stamina | (N.7, inside `welcome.sys.stamina` / `snap.sys.stamina`, no new message type) welcome: `{ mods, max }` (your profession and race modifiers); snap: your meter as a whole number of points |
 | stats | Your soldier's combined stats `s` (sent when they change; client system `stats`) |
+
+**Join may also carry** `token` (a session token from `/api/login`). The server verifies it before the join is processed
+and answers `{ t: 'acct', ok, name }` (`ok: false` = unknown or expired token; the player is still admitted as a guest).
+The bound account stays on the server connection (`conn.account`); the Match never sees it. Guests (no token, or no
+database configured) play as before.
+
+**Server → client (server only, not the Match):**
+
+| t | Fields | Meaning |
+|---|---|---|
+| acct | ok (bool), name (string or null) | Reply to a `join` or `lobby` message that carried `token` |
+| lobby | k `'list'` (`matches`, `max`), `'joined'` (a match row), `'left'` (`id`, `why`: `leave`, `empty`, `ended`, `closed`), `'err'` (`code`, `m`, `field?`) | P5.2 answers to `lobby` below |
+
+**Client → server only (never reaches a Match):**
+
+| t | Fields | Meaning |
+|---|---|---|
+| lobby | op `'list'` (no fields) / `'create'` (`name?`, `settings?`) / `'join'` (`id`) / `'leave'`, `token?` | P5.2 lobby. A connection is in at most one match. `create` makes a match from validated settings, puts you in it and answers `joined`; `join` answers `joined` or `err`; after `joined` send the ordinary `join` message (name, race, team, role...). A plain `join` with no lobby op still lands in the default public match (the one-click `?online` flow; it sends no `lobby` message). `settings` keys, all optional: `budget` (`fresh` / `skirmish` / `veteran` / `unlimited`), `size` (integer 2-10, soldiers per team), `skill` (`recruit` / `veteran` / `elite`), `fields` (`3` / `5`), `pressure` (`low` / `normal` / `high`), `economy`, `construction`; defaults in `server/lobby-data.js` (skirmish, 5, veteran, 5, normal). An unknown key or value is refused (`err` with `code: 'invalid'`, `field`), never changed. A listing row is `{ id, name, main, settings, players, connected, seats, state ('waiting' / 'playing' / 'ended'), age (s), time (match s) }`: no addresses, accounts or player names. `err` codes: `invalid`, `busy` (the server holds `MAX_MATCHES` already), `limit` (you already created one), `guest` (accounts required), `rate`, `unknown`, `full`, `closed`, `busyself`, `bad`. Lobby messages have their own rate limit on top of the socket's. Names are text: render with `textContent`. |
 
 **Reserved for planned systems** (claim here before using; see `docs/ROADMAP.md`):
 
 | System | Client → match | Match → client |
 |---|---|---|
-| inventory (P1) | pickup, drop, equip, program, utility | inv, loot, lootdel |
+| services (N.4) | svc `{ on }`, swap `{ primary, mender, grenades }` | svc `{ on, why? }` (screen opened / closed: `left`, `dead`, `closed`, `over`), arsenal `{ items, cur, ammo, credits }` (your arsenal was rebuilt by a swap), heal `{ s }` (0 none, 1 healing, 2 blocked by enemies or a recent hit, 3 in range, unhurt; on change only). Errors as `err` |
+| locker (N.5d) | lockerput `{ uid }` (a found pack item; soldier alive within the services range of the own stronghold), lockertake `{ id }` (same range; needs a free pack slot; the item arrives as an ordinary found item with its uid, base, tier and traits), lockerres `{ id, to?, prof? }` (commander only: reserve for a soldier of the team by id or for a profession; neither field clears it), lockerrule `{ rule }` (commander only: `anyone` = anyone takes unreserved items and a reserved one only its holder, `reserved` = only reserved items, only by their holder) | lockerstate `{ items: [{ id, item, by, name, res }], rule, cap }` (own team only, on every change; `res` is null, `{ to, name }` or `{ prof }`); welcome.sys.locker (the same without `t`); refusals are `err` with `id: 'locker'`. Only items with `found: true` can be sent (Vault and loadout gear stays personal); a put into a full locker expires the oldest unreserved item (all reserved = refused); per-player rate limit. Numbers in `shared/game/locker-data.js`, rules in `systems/locker.js` (`match.locker`: list, put, take, reserve, setRule, stats), bot and AI-commander use in `bot-locker.js`. Client half `client/src/systems/locker.js` |
+| inventory (P1, D.1) | pickup, drop, equip, program, utility | inv (now with `att`: uids of the owner's attuned found items, and `carry`: `{ uid: whole seconds carried }` of the other found items; re-sent when one becomes attuned), loot, lootdel, invdrop `{ items: [{ base, tier }] }` (to the victim: what its death dropped) |
 | abilities (P1.4) | program, utility (part of the inventory reservation) | ability (optional `id`, `sid`, `to`, `seen`), cooldown; `boom` kind `mine`, `die.w` `'mine'` |
 | modules (P1.5) | — | modules (team effects `fx`/`costs`, or a heal `zone`); `power` gains `strikes` when split |
-| combat (C.1) | target, attack (replace fire) | target, hit, shot (new shape) |
+| combat (C.1, C.2) | target (the aim), combat (engage / switch / leave / chain; `attack` its old alias) | target, combat, hit, shot (new shape) |
 | actions (C.2) | action `{ id, target?, at? [x, z] }`, cancel | actions `{ list: [{ id, readyAt, n? }], gcd }` (on change), cast `{ id, until }` / `{ id, until: null, why }`, act `{ a, id, v?, at? }`; errors as `err` with `id`, `code`. The old `program` / `utility` messages stay one release as aliases (no global cooldown) |
+| recall (N.9) | recall `{ op: 'want', on }` (loadout entry: buys at the next spawn, or at once at the stronghold services; `on: false` there refunds), the action `item.recall` (C.2 `action` message: starts the channel, or cancels the running one) | recall `{ k: 'state', want, n }` (own state, on change); recall `{ k: 'start' \| 'end' \| 'cancel', id, at: [x, y, z], to?, dur?, why? }` (ring, column and sound, to soldiers within `COMBAT.visualRange` of `at` / `to` and the owner); the channel's own cast bar uses `cast { id: 'item.recall', until }` / `{ id, until: null, why }` (`why`: damage, stun, cast, move, cancel, gone, dead, done); a refusal is an `err` with `id: 'item.recall'`; `note` on an interruption; `correct` on arrival. Numbers in `shared/game/recall-data.js` (`RECALL.combatPairs` is the in-combat exception, to be owned by the N.8 synergy table), rules in `recall.js`, `match.recall` API in `systems/recall.js` |
+| gathering (N.6a) | none: the Gather action `item.gather` uses the C.2 `action` message (listed only within `ECONOMY.gather.range` of a seam with stock, while not full; a 4 s cast broken by moving or any damage; errors as `err` with the id) and `cast` | ore `{ k: 'stock', s: [[seam index, stock]] }` (changed seam stocks, every 2 s), `{ k: 'drop', id, x, z, n }` / `{ k: 'drop', id, n }` / `{ k: 'gone', id, why }` (a killed carrier's load; why: taken, expired), `{ k: 'deliver', id, n }` and `{ k: 'lost', n }` (own soldier only); `welcome.sys.gathering = { on, cap, range, seams: [{ id, x, z, kind, side, stock }], drops }`, `snap.sys.gathering` = your carry as a whole number (absent while 0); `stats` carries the full-pack slow. Numbers in `shared/game/economy-data.js`, `match.gathering` API in `systems/gathering.js` |
+| workers (N.6b) | hire `{ kind? }`, wcmd `{ k, ids?, seam?, x?, z?, pid? }` (commander only) | wk `{ k: 'add' / 'del' / 'hp' / 'team', ... }`; welcome.sys.workers `{ on, cap, cost, kind, n, at, w: [[num, x, z, state]...], e: [rows], hp: [[num, pct]...] }`; snap.sys.workers `{ w: own team's rows, e: enemy rows the team sees (soldiers: within 240 m) }`, rows are `[num, x, z, state]` only (`state` indexes `WORKER_STATES`: idle, goto, gather, deliver, flee, build, repair); the entity id is `h<num>`; alert to the commander when one dies. System-to-system hook `onWorkerKilled(worker, killer, team)` |
+| economy (N.6d) | none new: the Ore Depot is placed with `build` `{ type: 'depot' }` (rules.js canPlace: within `DEPOT.seamRange` of a seam, no territory needed; placement context gains `seams`), repairs and the Mender-on-a-site assist are rules only | none new: delivery at a depot is the usual `ore { k: 'deliver' }`; match options `settings.economy` / `settings.construction` come from the menu (solo) or `ECONOMY` / `CONSTRUCTION` (server config) |
+| redeploy (R.1) | rdp `{ op: 'go', to: <structure id> }` (start a channel to another own spawn structure), rdp `{ op: 'cancel' }` | rdp `{ k: 'start', to, dur }` / `{ k: 'cancel', why }` / `{ k: 'cd', left }` (own channel and cooldown); rdp `{ k: 'end', id, at: [x, y, z], to: [x, y, z] }` (ring and sound, to soldiers within `COMBAT.visualRange` of either spot and the owner); a refusal is an `err`; `note` on an interruption; `correct` on arrival (`why`: damage, stun, cast, move, cancel, gone, credits, dead, over). Numbers in `shared/game/redeploy-data.js`, `match.redeploy` API in `systems/redeploy.js`, bots in `bot-redeploy.js` |
+| fields (P3.1, P3.2) | — | fld `{ k: 'ann', f: [field n], in: s, dur: s, w: 'opening' \| 'field' }` (a window was announced: `in` s until it opens), fld `{ k: 'open', f: [n], left: s, w }`, fld `{ k: 'ext', f: n, left: s }` (a contested window stays open past its end, 30 s at most), fld `{ k: 'close', f: [n], o: owner }`, fld `{ k: 'flip', f: n, o: team, from: old owner (-1 none), n: soldiers who captured }`, fld `{ k: 'next', in: s, w }` (the next window's opening); the match also sends `alert` text for each (with `b: 1`: the client's fields system shows a banner for it, so `game.js` skips the toast and alarm). welcome.sys.fields `{ f: [{ n, id, nm, k ('centre' \| 'flank' \| 'home'), s (side 0 \| 1 \| null), ty (type), x, z, r, t: [tower radius, height], pads: [[x, z, r]] }], o: [owner per field], w: [window row], nx: { in, kind, announced } \| null }`; snapshot sys.fields `{ w: [[n, state (0 announced, 1 open, 2 extended), seconds left, percent, capturing team, contested 0 \| 1, n0, n1]] }` for fields that have a window (omitted when none). Owner -1 = neutral. Towers are solid colliders (`field:<n>`), not structures. System hook `onFieldFlip(field, from, to, capturers)`. P3.4: welcome.sys.fields.dom and the message dom `{ d: [dominance points per team], fx: [{ type: weight } per team] (the held fields' bonus weights, 100/100/80/60/50 % by order held), bw: [Bulwark damage reduction on each team's stronghold], mj: [majority 0 \| 1 per team], cd: [points to the next supply cache per team] }` to everyone, on a flip and on every whole dominance point; a cache is a normal `loot` crate (kind `supply`) plus an `alert`. P3.3: pad structures are ordinary structures (`sadd`/`sdel`; a pad structure stands exactly on a pad centre), `build` refusals are `err` text from `field-pads.js`. API `match.fields` (also `capture(n, team, by)` for tests and tools), `match.fieldOutposts` (systems/field-outposts.js), `match.dominance` (systems/dominance.js) and the capture rules in `systems/fields.js`; numbers in `shared/game/fields-data.js`; the client half is `client/src/systems/fields.js` |
+| comms (N.10a, N.10b) | cmd `{ k, x?, z?, id?, to?, call? }` (k: attack, defend, rally, retreat, hold, follow, focus, need, clearcamp, clearnest; sender alive soldier or the commander; rate limited; checked against the team permission and the priority/lock rules), fcmd `{ op: 'appoint' \| 'revoke' \| 'perm', id?, perm? }` (commander only; perm: everyone \| field \| commander) | cmdinfo `{ k, x, z, id, by, name, role, since, until }` or `{ k: null }` (the team's active command, own team only, on change; `role` may be `ai` for the AI commander, N.10b); cmdinfo `{ ..., to }` to the receiver only for a direct command (N.10b); fcmd `{ perm, fields: [player ids] }` (own team, on change); `err` with `id: 'cmd'` / `'fcmd'` on refusal; welcome.sys.comms `{ perm, fields, active }`. Numbers in `shared/game/comms-data.js`, pure rules in `commands.js`, `match.comms` API in `systems/comms.js`. N.10b: `to` = a teammate soldier's id makes a **direct** command (its own slot per receiver, same priority/lock rules, team slot untouched; not from plain bots); a plain bot's command (or a bot's with `call: true`) is a **call** kept per sender (`match.comms.callOf`), heard by nearby bots, never in the team slot; bot and AI-commander lines go out as team `chat` with `kind`. `mark` is the focus mark row below (N.10d); a valid `focus` cmd also places the sender's mark. N.10c: a target `id` in `cmd` is typed (`p3` soldier, `s12` structure, an entity's own string id such as `a5`; or a plain number with `kind: 'player' \| 'structure' \| 'entity'`); a bare number keeps the old player, entity, structure order for old clients. The record and `cmdinfo` carry `idk` (`player` / `structure` / `entity`) so a client can follow the target. Client half: `client/src/systems/comms.js` (+ `command-ui.js` pure logic, `command-ui-data.js` numbers): tap/hold command key (`commandMenu`, backquote; K.1), `/phrases` in chat, minimap ping, world and minimap markers, `starfall:commandHeard` DOM event on `document` (detail = the record; the audio package listens), command-bar panel, chat filter by `kind` |
+| focus (N.10d) | mark `{ id, kind? }` (id typed like cmd ids: `p3` enemy soldier, `s12` enemy structure, an alien's string id such as `a5`; or a number with `kind`; `id: null` clears the sender's own mark; sender alive soldier or the commander, under the team command permission; rate limited; refusals as `err` with `id: 'mark'`) | mark `{ id, idk, by, name, role, since, until }` (a new mark, own team only) and mark `{ id: null, by, was, why }` (a mark ended: `expired`, `dead`, `replaced`, `cap`, `cleared`); welcome.sys.focus `{ marks: [...] }`. One mark per marker, 3 per team (oldest dropped), 20 s. Numbers in `shared/game/focus-data.js`, rules in `focus.js`, `match.focus` API in `systems/focus-mark.js` (bots.js perceive calls `match.focus.prefer`). Client half `client/src/systems/focus-marks.js` (chevron, ring, minimap blip, `starfall:focusMark` DOM event, key `markFocus`) |
+| vision (B.1) | scout `{ op: 'want', on }` (loadout entry: buys up to the carry at the next spawn, or at once at the stronghold services), the action `item.scout` (C.2 `action` message, optional `at` [x, z] within 3 m; a 1.2 s cast broken by damage) | scout `{ k: 'state', want, n }` (own, on change); vis `{ k: 'add', b: [row] }` / `{ k: 'del', id, why, by? }` (why: destroyed, expired, replaced, left, lost) / `{ k: 'hp', id, hp }`, row `{ id ('v<n>'), team, x, y, z, hp, max, by, until }`, to the own team always and to the enemy while it has found the beacon; welcome.sys.vision `{ on, r: { soldier, pet, beacon, structure: { [type]: m } }, pad, scout: { cost, carry, channel, placeRange, hp, life, perSoldier, perTeam }, beacons: [row], state: { want, n } }`; no snapshot data. **The fog filter** (hook `filterMessage`) trims every snapshot (`ps`, `st`, `aims`, `sys.aliens.a`, `sys.pets.p`: only what the team sees) and event (dropped, trimmed: `die` with `hid: 1` and no weapon, the enemy `team` without `order`; deferred until seen: `camp`, `nest`, `loot`, `sdel` of a known enemy structure; `sadd` / `alienadd` sent when first seen); welcome roster entries of unseen enemies `{ pos: null, alive: false, hid: 1 }`. Refusals `err` with `id: 'item.scout'`. Numbers in `vision-data.js`, rules in `vision.js`, `match.vision` in `systems/vision.js` (DESIGN 17.13); the AI half is the `ai-vision` system, `match.aiVision = { intel, goal, botState, errand, planted, stats }`, and `combat.stats.blind`. **Exploration (U.4):** `disc { loc: [key], sys?: { camps: { camps: [row] }, aliens: { nests: [row] }, fields: { f, o, w }, gathering: { seams: [row] } }, cells?: [n] }` (server to team, when a location is first in vision: keys like `camp:c0`, `nest:n1`, `field:2`, `seam:m3`, `well:4`, `outpost:o1`; `sys` has the rows the owning systems need, `cells` the new explored-grid cells); `welcome.sys.vision.disc = { loc: [key], cells: hex, cell }` (discovered set and explored cells for reconnects; null with the exploration off); welcome rows of camps, nests, fields (`f`, `o`, `w`) and seams (rows carry `i`, the index `ore stock` counts by) hold only discovered locations, remembered ones without live state (camp rows without `n a b r`, field owner -1, seam stock at its maximum); `fld { k: 'own', f, o }` tells a remembered field's holder silently once it is seen again; `camp` / `nest` / `fld` / `ore` events about undiscovered places are dropped, about remembered ones deferred until seen; `snap.sys.fields.w` rows of fields out of vision lose their progress and head counts; the enemy stronghold is not known until seen (`sadd`). Numbers: `VISION.discover` |
 | pperks (C.3) | pperk | pperks |
+| professions (N.1a) | none (the choice is `join.profession`) | none: roster `prof`; its actions use the C.2 messages (ids `prof.<profession>.<name>`); effects show through `stats`. N.8a: `welcome.sys.professions = { syn: { key, tier, name, text, trick, cost, mismatch, warn } }` is the joining soldier's own race x profession pairing (null fields when absent). The whole table is shared code: the client imports `listSynergies()` / `describeSynergy(race, prof)` from `shared/game/synergies.js` (the picker, N.8b) and the raw data from `synergies-data.js`; the rules (`applyStats`, `cooldownFor`, `actionValue`, `fx`, `petMods`, ...) are pure functions of `{ race, prof }` |
+| melee (N.2a) | none (Lunge and Stagger use the C.2 `action` message: ids `melee.dash`, `melee.stagger`; errors `moving`, `stunned`, `no_room`) | dash; snap.me[5] = 2 while settling; stun shows through `stats` and `note` |
+| pets (N.1b) | petcmd `{ mode?, cycle?, attack?, at? }` (the summon and the Command action also work through the C.2 `action` message) | welcome.sys.pets `{ pets: [row…] }`, snap.sys.pets `{ p: [row…], m? }` with row `[num, ownerId, kindIdx, x, y, z, yaw, hp%, anim]` (anim 0 idle, 1 move, 2 attack, 3 hurt; `m` = your pet's mode index, owner only; pets beyond 220 m left out for soldiers), petadd, petdel, petmode, petatk |
 | loot (P1.6) | — | none (uses note); exposes `match.loot` for the AI |
-| aliens (P2) | — | snap.sys.aliens `{ a: [[idNum,x,y,z,yaw,anim]…] }`; alienadd, aliendel, alienhit, alienatk, nest |
+| camps (N.5) | — | welcome.sys.camps `{ camps: [{ id, x, z, side, kind ('open'/'outpost'), n, a, b, r }] }` (n starting mobs, a alive, b boss alien number or 0, r respawn time or null); camp `{ id, n, a, b, r }` on every change (a mob or the boss died, the camp refilled); no snapshot data (the client works out the reflect share with `reflectFraction(a, n)`); the boss is the alien type `warden` (alienadd type 5) |
+| lure (N.5c) | the action `basic.lure` (C.2 `action` message on the aim target: a camp mob or a home/flank nest pack member; range and line of sight checked by the action engine) | the engine's `act` (the tether look); lure `{ k: 'pull', v, a, s }` (v alien id, a caster id, s hold seconds: the "Lured" plate), lure `{ k: 'alert', v, a }` (a neighbour noticed), lure `{ k: 'drop', v, a?, why }` (a lured mob walks home: `dead`, `far`, `idle`), all to soldiers within `COMBAT.visualRange` of the mob; a refusal is an `err` with `id: 'basic.lure'` and the reason text (`LURE_TEXT`). Numbers in `camps-data.js` `CAMPS.lure` (and `assist`, `evade`), nest kinds in `nests.js` `NESTS.lure`; rules in `systems/lure.js` (`match.lure`), the forced target in `alien-brain.js` |
+| aliens (P2) | — | snap.sys.aliens `{ a: [[idNum,x,y,z,yaw,anim]…] }`; alienadd, aliendel, alienhit, alienatk, alienwake `{ id }` (the Tyrant woke; welcome rows carry a trailing dormant flag), nest |
 | perks (P2.4) | perk | perks (offer or picked), xp |
 | escalation (P2.5) | — | threat |
 | fields (P3) | — | field |
-| vault (P4) | bank, withdraw | vault |
-| draft (P5) | draft | draft |
+| vault (P4.1) | bank `{ uid }` (a pack or equipped item; living soldier within `VAULT.range` m of the own finished Vault; starts a 4 s channel), withdraw `{ id }` (own items only; free pack slot needed; same channel), vcancel (cancels the channel) | vault `{ team, k: 'state', up (structure id or 0), cap, slots: { base, module, perk, total }, items: [{ id, item, by, name }] }` (own team only, on every change; the other team never gets it: `filterMessage` drops any `vault` message for another team), welcome.sys.vault (the same without `t`/`team`, plus `channel`, `range`, `cost`); the channel uses the C.2 `cast` message with `id: 'vault'` (`until`, or `until: null` and `why` when it ends or breaks: damage, move, far, stun, cast, gone, full, packFull, item, dead, cancel, done); banks and withdrawals are team `note`s; damage to the Vault is a team `alert { m, x, z }` at most every `alertEvery` s, its destruction an alert too; refusals are `err` with `id: 'vault'`. Destroyed, demolished or collapsed: every item lies around it as one loot crate (spill) and the slots empty. Numbers in `shared/game/vault-data.js`, structure `STRUCTURES.vault` (`unique`: one per team, also counting a field pad), rules in `systems/vault.js` (`match.vault`: structure, cap, slots, free, list, near, canUse, bank, withdraw, cancel, channeling, stats). In `BUILD_MENU` (11th entry, key `-`). Client half `client/src/systems/vault.js` |
+| draft (P5.3) | draft `{ pick: <pool id> }` (a winner, on their turn). Online lobby matches with a database only (`settings.draft`; solo has none). The `join` may also carry `bring: [stash item uid]` (P5.3): the SERVER reads the stash, checks ownership, repeats, that no item is already in another running match and the match's gear budget (soldier gear and modules each against the full budget, at most `DRAFT.bring.maxItems`), and hands the match a validated list; a client's own `bring` never reaches the match. A refusal is a lobby `err` with `code: 'bring'` and the reason in `m` (the pre-deploy screen stays open). | draft `{ k: 'start', winner, pool: [{ id, src: 'found' \| 'brought', item }], order: [{ id, name, team, bot, role, score }], turn, left, pick }` (to everyone when the match ends; `left` = seconds to the first turn), draft `{ k: 'turn', turn: player id, left }`, draft `{ k: 'pick', id, name, pool, item, auto }`, draft `{ k: 'done', picks }`; then, from the server after the stash was written, draft `{ k: 'result', saved, why, dropped, won, abandoned, kept: [{ suid, fate, item }], lost: [{ suid, fate, item }], banked: [item], picked: [item] }` to each player (own items only; `saved: false` for guests and failed writes). welcome.sys.draft = the start data plus `phase` and `picks` while a draft runs. Errors as `err` with `id: 'draft'`. Winners draft one item each in contribution order (people first, then bots and the AI commander, whose picks are never stored); 20 s per turn, a timeout or a leaver gets the best item. Brought gear: kept when carried by its owner on the winning team, banked = kept always, lost on a loss (to the pool), dropped or taken = loot, a leaver forfeits it (`forfeit`), a used-up utility is `spent`. Match hook `tickOver(dt)` runs the draft clock after the match ended. Numbers in `shared/game/draft-data.js`, rules in `systems/draft.js` (`match.draft`: phase, done, result(), abandon(), finishNow(), state(), stats, brought(p)), persistence in `server/outcome.js`. Client half `client/src/systems/draft.js` |
+
+## HTTP API (accounts and stash, `server/api.js`)
+
+JSON in and out; every response is `Cache-Control: no-store` with security headers. Auth is the `sf_session` cookie
+(HttpOnly, SameSite=Strict, Secure on https) or `Authorization: Bearer <token>`. Errors are `{ error, code }`. Without
+`STARFALL_DB_URL` everything except `/api/status` returns 503 `accounts_unavailable` and the game is guest-only.
+
+| Method and path | Body | Returns |
+|---|---|---|
+| GET /api/status | — | `{ accounts }` |
+| POST /api/register | `{ username, password }` | 201 `{ account: { id, username }, token, expiresAt }` + cookie; 400 invalid, 409 taken, 429 |
+| POST /api/login | `{ username, password }` | `{ account, token, expiresAt }` + cookie; 401 with one generic message, 429 with `Retry-After` |
+| POST /api/logout | — | `{ ok }`, clears the cookie, ends that session |
+| GET /api/me | — | `{ account }` or 401 |
+| GET /api/matches | — | `{ matches: [row...], max, online }`, the lobby listing (same rows as `lobby { k: 'list' }`); public, read-only, no accounts needed, 405 for other methods |
+| GET /api/stash | — | `{ cap: 60, catalystCap: 99, items: [{ uid, base, tier, traits }], catalysts: { family: n } }` |
+
+The stash is read-only over HTTP: items and catalysts are written only by server code (`server/stash.js`, used by P5.3
+outcomes and P6 workshop), never from client-supplied item data. Bodies over 4 KB are refused (413). Cross-origin
+callers must be listed in `STARFALL_CORS_ORIGINS` and use the bearer token.
+
+## HUD layout (Track U, DESIGN §17.15)
+
+The HUD is laid out in named regions, not per-panel pixel offsets. `#hud-layout` (built by `client/src/hud-layout.js`) is a grid of
+five containers, each with `pointer-events: none` (panels set their own):
+
+```
+top     top     top        top: clock and score, threat badge, perk bar
+left    centre  right      left: target frame, then (bottom-aligned) Control Fields list, log, chat
+bottom  bottom  right      centre: toasts and banners at the top, prompts at the bottom; right: kill feed, team window, minimap
+                           bottom (never shared): action bar or command bar, vitals row, key hints
+```
+
+Panels stack by flow inside their region, so two cannot overlap. A column that runs out of room folds its lowest-priority panel
+to its title bar, then hides it if it is optional (`planColumn` in `hud-layout-logic.js`, unit-tested; `hud-layout.js` measures and applies
+`data-hl="title"` / `data-hl="hide"`; the folded look of each panel is a rule in `hud-layout.css`).
+
+**Rule for new panels:** a panel is one element with a stable id. Add it to `PANELS` in `client/src/hud-layout-data.js` (region, order,
+priority, how it gives way) and call `placePanel(el, id)` where it is created (or give it a `sel` when it is in `index.html`). Never give
+a panel its own `position`, `top`, `left`, `right`, `bottom` or `transform`; the region reset overrides them. Pop-up panels
+that open on demand take the centre column (prompts end). `panelRects()` returns every panel's box by id (the movable windows, U.2,
+snap against it). `node tools/hud-overlap.mjs --port 6021` opens every optional window at six viewport sizes in both views and fails on any
+intersecting pair or panel clipped by the viewport; run it after touching any HUD panel. The audit core (`tools/hud-audit-lib.mjs`: open every window, measure, find intersecting or clipped boxes; geometry
+tested in `tests/hud-audit-lib.test.js`) also backs the `hud-layout` and `hud-layout-phone` smoke scenarios, so `npm run smoke` fails when a new panel overlaps
+another or leaves the viewport. A new panel must pass the audit: if it opens on demand, add it to `forceOpen` in the lib so the guard opens it too.
+
+### Movable windows (U.2)
+
+Panels flagged `movable: true` in `hud-layout-data.js` are windows (`client/src/hud-windows.js`; numbers in `hud-windows-data.js`, maths in
+`hud-windows-logic.js`). Dragging one calls `floatPanel(id, true)`: it moves to the `.hl-float` layer inside `#hud-layout`, positioned by
+`left/right/top/bottom` offsets from the nearest viewport edges, and its region re-flows. Snapping, clamping and overlap resolution are pure
+functions (rects in viewport px); the layout is saved in `localStorage` `starfall.hudlayout` as `{ v, classes: { desktop | phone-landscape |
+phone-portrait: { <panel id>: { ax, ox, ay, oy, w?, h?, fold? } } } }`. A new movable panel: add `movable: true` to its `PANELS` entry and a `WINDOWS`
+entry (title bar selector, size limits, fold). Never make the action bar, vitals, minimap, target frame or modal sheets movable.
+`window.starfall.hudWindows` (reset, setUnlocked, handlePoint, rectOf, rects) is for tests; `node tools/hud-overlap.mjs --moved` uses it.
 
 ## Testing tools
 
-- `npm test`: unit tests in `tests/`. Construct a `Match`, tick it, assert on state. Pass `systems: [...]` to test a
-  system alone or with a probe system.
+- `npm test`: unit tests in `tests/` (`tools/run-tests.mjs`: one `node --test` process per file, longest first). Construct a `Match`,
+  tick it, assert on state. Pass `systems: [...]` to test a system alone or with a probe system. For "happens within N minutes"
+  tests use `runUntil` from `tests/helpers/run.js` so a passing run stops simulating once it has what it asserts.
 - `npm run sim`: full AI-only match with a per-minute report of flux, structures, kills and orders. The quickest way
   to see whether a mechanic works for bots and how it changes match length.
-- `npm run smoke`: real client in headless Chromium (solo soldier, solo commander, end screen, online). Screenshots
-  land in `smoke-out/`; look at them.
+- `node tools/hud-overlap.mjs --port 6021`: HUD overlap audit (see HUD layout above); screenshots in `smoke-out/hud/`.
+- `npm run smoke`: real client in headless Chromium (solo soldier, solo commander, end screen, online), scenarios dealt over
+  `--jobs` worker processes (own ports, own browser, own state dir each). Screenshots land in `smoke-out/`; look at them.
+  A new scenario is one `await scenario(browser, 'name', ...)` call in `tools/smoke.mjs` (the runner finds names in the source);
+  it must not rely on another scenario having run before it, and must use `stateDir`, not `out`, for scratch files.
+- `npm run gate` / `npm run check:quick`: the merge gate and the iteration check, see `docs/GATES.md`.

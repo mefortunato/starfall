@@ -4,6 +4,7 @@
 
 import { WEAPONS, structureName } from '../../shared/game/data.js';
 import { CONTROLS as C } from './controls-data.js';
+import { placePanel } from './hud-layout.js';
 
 const h = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -27,7 +28,8 @@ export class CombatText {
     this.lines = h('div', 'ct-lines');
     this.log.append(head, this.lines);
     const hud = document.getElementById('hud');
-    hud.append(this.layer, this.log);
+    hud.append(this.layer);
+    placePanel(this.log, 'combat-log');
   }
 
   dispose() { this.layer.remove(); this.log.remove(); }
@@ -52,8 +54,9 @@ export class CombatText {
   onHit(msg) {
     const g = this.g, me = `p${g.myId}`;
     const mineOut = msg.a === me, mineIn = msg.v === me;
-    const onMyTarget = msg.v === g.target && !mineOut;
+    const onMyTarget = (msg.v === g.target || msg.v === g.engaged) && !mineOut;
     this.line(msg, mineOut, mineIn);
+    this.drawEffect(msg);
     if (!mineOut && !mineIn && !onMyTarget) return;
     const heal = !!msg.heal;
     let text, cls;
@@ -61,6 +64,19 @@ export class CombatText {
     if (mineIn && !mineOut) cls = heal ? 'heal' : msg.r === 0 ? 'miss in' : `${cls === 'crit' ? 'crit ' : ''}taken`;
     if (!mineOut && !mineIn) cls += ' small';
     this.spawn(mineIn && !mineOut ? me : msg.v, text, cls);
+  }
+
+  /** The look of a resolved hit that no tracer draws: heals as green and white motes, Stagger as an amber ring. */
+  drawEffect(msg) {
+    const fx = this.g.effects;
+    if (!fx || msg.r === 0) return;
+    if (msg.heal) {
+      const at = this.g.posOf(msg.v);
+      if (at) fx.heal(at);
+    } else if (msg.w === 'melee.stagger') {
+      const at = this.g.posOf(msg.v);
+      if (at) fx.stun([at[0], at[1] + 0.6, at[2]]);
+    }
   }
 
   spawn(id, text, cls) {
@@ -74,7 +90,7 @@ export class CombatText {
 
   line(msg, mineOut, mineIn) {
     const g = this.g;
-    if (!mineOut && !mineIn && msg.v !== g.target) return;
+    if (!mineOut && !mineIn && msg.v !== g.target && msg.v !== g.engaged) return;
     const who = this.nameOf(msg.a), to = this.nameOf(msg.v), w = this.weaponName(msg.w);
     const act = mineOut ? '' : 's';
     const verb = msg.heal ? `heal${act}` : msg.r === 0 ? `miss${mineOut ? '' : 'es'}` : `hit${act}`;

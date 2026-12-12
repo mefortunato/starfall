@@ -2,7 +2,13 @@
 // Also used (smaller) as the gun in remote soldiers' hands.
 
 import * as THREE from 'three';
-import { TEAMS } from '../../shared/game/data.js';
+import { TEAMS, WEAPONS } from '../../shared/game/data.js';
+import { makeFlareTexture } from './vfx-materials.js';
+import { TEAM_FX, NEUTRAL_FX, FIRE } from './vfx-data.js';
+import { kitGun, onGunKit } from './weapon-models.js';
+
+let flareTex = null;
+const MUZZLE_LIFE = 0.075;   // s the first-person flash lives; it ramps up over the first third (anticipation), then cools
 
 const cache = new Map();
 function m(color, opts = {}) {
@@ -26,8 +32,22 @@ function tube(g, mat, r1, r2, len, x, y, z) {
   return o;
 }
 
-/** Gun model for a weapon id; the muzzle is at the returned group's userData.muzzle (local). */
-export function gunModel(weapon, team) {
+/**
+ * Gun model for a weapon id (and gear tier 1..5); the muzzle is at the returned group's userData.muzzle and the ejection port
+ * at userData.eject (local). A Quaternius gun-kit model when the kit has loaded (weapon-models.js), else the procedural gun
+ * below (kit missing or `?procgun`). Kit models share geometry and materials: dispose with `disposeGun`.
+ */
+export function gunModel(weapon, team, tier = 1) {
+  return kitGun(weapon, team, tier) || procGunModel(weapon, team);
+}
+
+/** Free a gun made by gunModel (the kit's geometry and materials are shared and stay). */
+export function disposeGun(obj) {
+  obj?.traverse((o) => { if (o.geometry && !o.userData.shared) o.geometry.dispose(); });
+}
+
+/** The procedural gun (the fallback and the `?procgun` look). */
+export function procGunModel(weapon, team) {
   const g = new THREE.Group();
   const aurex = TEAMS[team].faction === 'aurex';
   const body = m(aurex ? '#dfe4ec' : '#6b5a4a');
@@ -76,6 +96,46 @@ export function gunModel(weapon, team) {
       box(g, trim, 0.03, 0.03, 0.5, 0.09, 0.07, -0.3);
       muzzle = -0.82;
       break;
+    case 'blade': {
+      // The plain service blade: a steel blade on a short hilt, no glow.
+      const w = new THREE.Group();
+      w.rotation.x = 0.35;
+      g.add(w);
+      box(w, dark, 0.045, 0.045, 0.2, 0, 0, 0);
+      box(w, body, 0.09, 0.02, 0.035, 0, 0, -0.11);
+      box(w, m('#b9c2cc', { metalness: 0.8, roughness: 0.35 }), 0.02, 0.05, 0.6, 0, 0.005, -0.43);
+      muzzle = -0.75;
+      break;
+    }
+    case 'arcblade': {
+      // A hilt with a blade of light, tilted up a little (the inner group keeps the tilt when the view model animates).
+      const w = new THREE.Group();
+      w.rotation.x = 0.35;
+      g.add(w);
+      box(w, dark, 0.045, 0.045, 0.22, 0, 0, 0);
+      box(w, trim, 0.07, 0.025, 0.04, 0, 0, -0.12);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.05, 0.7), glow(aurex ? '#8fe8ff' : '#ff9a5a'));
+      blade.position.set(0, 0.005, -0.5);
+      w.add(blade);
+      const core = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.03, 0.66), m('#ffffff', { emissive: '#ffffff', emissiveIntensity: 2.5, metalness: 0 }));
+      core.position.set(0, 0.005, -0.5);
+      w.add(core);
+      muzzle = -0.85;
+      break;
+    }
+    case 'breaker': {
+      // A two-handed maul: a long haft and a heavy head with a glowing band.
+      const w = new THREE.Group();
+      w.rotation.x = 0.5;
+      g.add(w);
+      tube(w, dark, 0.028, 0.028, 0.95, 0, 0, -0.3);
+      box(w, body, 0.2, 0.17, 0.2, 0, 0.02, -0.82);
+      box(w, trim, 0.215, 0.04, 0.215, 0, 0.02, -0.82);
+      box(w, dark, 0.16, 0.12, 0.05, 0, 0.02, -0.97);
+      box(w, dark, 0.05, 0.05, 0.12, 0, 0, 0.14);
+      muzzle = -0.95;
+      break;
+    }
     case 'mender':
       box(g, body, 0.08, 0.09, 0.3, 0, 0, -0.1);
       tube(g, dark, 0.03, 0.05, 0.18, 0, 0, -0.33);
@@ -94,6 +154,7 @@ export function gunModel(weapon, team) {
       box(g, body, 0.06, 0.08, 0.3, 0, 0, -0.1);
   }
   g.userData.muzzle = new THREE.Vector3(0, 0, muzzle);
+  g.userData.eject = new THREE.Vector3(0.04, 0.03, muzzle * 0.35);
   return g;
 }
 
@@ -109,45 +170,137 @@ export class ViewModel {
     this.current = null;
     this.weapon = null;
     this.kick = 0;
+    this.swingT = 0;         // 1 → 0 over the swing (melee weapons)
+    this.swingDir = 1;       // alternate the stroke each swing
     this.bob = 0;
     this.switchT = 0;
     this.flash = new THREE.PointLight('#ffd27a', 0, 6);
     this.root.add(this.flash);
+    // Muzzle flash: a star sprite and a hot core at the barrel (additive, HDR so only the core blooms).
+    flareTex ||= makeFlareTexture();
+    const spriteMat = (hdr) => new THREE.SpriteMaterial({ map: flareTex, color: new THREE.Color(hdr, hdr, hdr), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false });
+    this.flare = new THREE.Sprite(spriteMat(1.5));
+    this.flareCore = new THREE.Sprite(spriteMat(1.9));
+    this.flare.renderOrder = this.flareCore.renderOrder = 999;
+    this.flare.visible = this.flareCore.visible = false;
+    this.flashT = 0;         // 1 -> 0 over MUZZLE_LIFE
+    this.flashSize = 0.4;
+    this.tier = 1;           // gear tier shown on the gun (sights, trim glow); setTier
+    this.viewPlace = null;   // the kit gun's first-person placement (weapon-models-data.js view)
+    onGunKit(() => this.refresh());   // the kit finished loading after the gun was drawn: swap it in
+  }
+
+  /** Show the gun for gear tier `tier` (1..5): upgrades add a sight or scope and brighten the trim. */
+  setTier(tier) {
+    if (tier === this.tier) return;
+    this.tier = tier;
+    this.refresh();
+  }
+
+  /** Rebuild the held gun (after the kit loaded or the tier changed). */
+  refresh() {
+    const w = this.weapon;
+    if (!w) return;
+    this.weapon = null;
+    this.set(w);
+    this.switchT = 0;
   }
 
   set(weapon) {
     if (weapon === this.weapon) return;
     this.weapon = weapon;
     if (this.current) {
+      this.flare.removeFromParent(); this.flareCore.removeFromParent();   // the sprites share a geometry: keep them out of the dispose
       this.root.remove(this.current);
-      this.current.traverse((o) => o.geometry?.dispose());
+      disposeGun(this.current);
     }
-    this.current = weapon ? gunModel(weapon, this.team) : null;
-    if (this.current) this.root.add(this.current);
+    this.current = weapon ? gunModel(weapon, this.team, this.tier) : null;
+    this.viewPlace = this.current?.userData.view ?? null;
+    if (this.current) {
+      if (this.viewPlace) this.current.scale.setScalar(this.viewPlace.scale);
+      this.root.add(this.current);
+      this.flare.position.copy(this.current.userData.muzzle);
+      this.flareCore.position.copy(this.current.userData.muzzle);
+      this.current.add(this.flare, this.flareCore);
+    }
+    const tint = (TEAM_FX[this.team] || NEUTRAL_FX);
+    const c = new THREE.Color(WEAPONS[weapon]?.tracer || tint.core).lerp(new THREE.Color(tint.core), 0.5);
+    this.flare.material.color.copy(c).multiplyScalar(1.5);
+    this.flareCore.material.color.set(tint.hot).multiplyScalar(1.7);
+    this.flashSize = (FIRE[weapon] || FIRE.fallback).flash * 0.34;
     this.switchT = 0.25;
   }
 
   fire(strength = 1) {
     this.kick = Math.min(1.5, this.kick + strength);
-    this.flash.intensity = 6;
+    if (this.weapon === 'mender') return;   // a beam tool: no muzzle flash
+    this.flash.intensity = 2.5;      // a short warm light on the gun, low enough not to lift the ground
+    this.flashT = 1;
+  }
+
+  /** The muzzle star: grows from a small point for the first third of its life (the build-up), then shrinks and fades. */
+  updateFlash(dt) {
+    if (this.flashT > 0) this.flashT = Math.max(0, this.flashT - dt / MUZZLE_LIFE);
+    const on = this.flashT > 0 && !!this.current;
+    this.flare.visible = this.flareCore.visible = on;
+    if (!on) return;
+    const k = 1 - this.flashT, up = Math.min(1, k / 0.33), down = k < 0.33 ? 1 : 1 - (k - 0.33) / 0.67;
+    const size = this.flashSize * (0.35 + 0.65 * up) * (0.55 + 0.45 * down);
+    this.flare.scale.setScalar(size * 1.6);
+    this.flareCore.scale.setScalar(size * 0.7);
+    this.flare.material.opacity = down;
+    this.flareCore.material.opacity = Math.min(1, down * 1.2);
+    this.flare.material.rotation = k * 3;
+  }
+
+  /** A melee swing: the weapon sweeps across the view (alternating sides) and settles back. */
+  swing(heavy = false) {
+    this.swingT = 1;
+    this.swingHeavy = heavy;
+    this.swingDir = -this.swingDir;
+    this.flash.intensity = 0;
+    this.flashT = 0;
   }
 
   /** World position of the muzzle (for tracers). */
   muzzle(out) {
     if (!this.current) return out.set(0, 0, 0).applyMatrix4(this.camera.matrixWorld);
+    this.current.updateWorldMatrix(true, false);
     return out.copy(this.current.userData.muzzle).applyMatrix4(this.current.matrixWorld);
+  }
+
+  /** World position of the ejection port (for shell casings). */
+  eject(out) {
+    if (!this.current) return out.set(0, 0, 0).applyMatrix4(this.camera.matrixWorld);
+    this.current.updateWorldMatrix(true, false);
+    return out.copy(this.current.userData.eject).applyMatrix4(this.current.matrixWorld);
   }
 
   update(dt, speed, visible) {
     this.root.visible = visible;
     this.kick = Math.max(0, this.kick - dt * 6);
+    this.swingT = Math.max(0, this.swingT - dt * (this.swingHeavy ? 2.6 : 4.2));
     this.switchT = Math.max(0, this.switchT - dt);
     this.flash.intensity = Math.max(0, this.flash.intensity - dt * 80);
+    this.updateFlash(dt);
     this.bob += dt * (speed > 0.5 ? 6 + speed * 0.5 : 1.5);
     const amp = speed > 0.5 ? Math.min(speed / 16, 1) * 0.018 : 0.003;
     if (this.current) {
-      this.current.position.set(Math.sin(this.bob) * amp, Math.abs(Math.cos(this.bob)) * amp - this.switchT * 0.6, this.kick * 0.06);
-      this.current.rotation.x = this.kick * 0.12;
+      const vp = this.viewPlace;
+      this.current.position.set(Math.sin(this.bob) * amp + (vp ? vp.pos[0] : 0), Math.abs(Math.cos(this.bob)) * amp - this.switchT * 0.6 + (vp ? vp.pos[1] : 0), this.kick * 0.06 + (vp ? vp.pos[2] : 0));
+      this.current.rotation.x = this.kick * 0.12 + (vp ? vp.rot[0] : 0);
+      this.current.rotation.y = vp ? vp.rot[1] : 0;
+      this.current.rotation.z = vp ? vp.rot[2] : 0;
+      if (this.swingT > 0) {
+        // Raise, then sweep down and across: a short wind-up, then a fast stroke.
+        const k = 1 - this.swingT, sweep = Math.sin(k * Math.PI), across = (k - 0.5) * 2;
+        const a = this.swingHeavy ? 1.5 : 1;
+        this.current.rotation.x += (k < 0.25 ? (k / 0.25) * 0.6 : 0.6 - ((k - 0.25) / 0.75) * 1.9) * a;
+        this.current.rotation.y = -across * 0.9 * a * this.swingDir;
+        this.current.rotation.z = across * 0.6 * a * this.swingDir;
+        this.current.position.z -= sweep * 0.12 * a;
+        this.current.position.x += across * 0.12 * this.swingDir;
+      }
     }
   }
 }

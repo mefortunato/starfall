@@ -3,7 +3,10 @@
 // likes while strafing (moving raises DEF), and fire actions (match.actions.use: weapon specials, programs and
 // utilities, gear and perk actions) when simple per-action triggers hold. They hunt alien nests when their team's
 // alien level lags (alone, or in the AI commander's hunting parties), turn on raids marching at their base, blast
-// through enemy walls in their way, heal and repair with a Nano Mender, and detour for loot (bot-gear.js).
+// through enemy walls in their way, heal and repair with a Nano Mender, and detour for loot (bot-gear.js). Brood camps
+// (N.5b, bot-camps.js): camp parties pull and clear camps, no bot attacks a reflecting camp boss, and bots not hunting
+// walk round camps. Kiting (N.2b): ranged bots run from melee foes they can outrun, then stand to shoot; a stall detector
+// makes a ranged bot that keeps moving without firing stand and shoot (BOT_KITE).
 //
 // A bot only decides where it wants to go (wish), whether to sprint or jump, what to target and which actions to
 // use. The match moves it with the same physics as a person, and combat.js / actions.js resolve what it does with
@@ -12,12 +15,31 @@
 
 import { STRUCTURES, WEAPONS, TEAMS, weaponUnlocked } from './data.js';
 import { WEAPON_COMBAT } from './combat-data.js';
+import { chooseDefaultLoadout } from './default-loadout.js';
+import { isMelee, isRanged, settleOf } from './melee-data.js';
 import { selectWeapon, startReload, magSize } from './arsenal.js';
 import { abilityParams } from './items.js';
 import {
   BOT_GEAR, BOT_LOOT, BOT_ABILITY as BA, botGearRng, generateGear, bestCrateItem, worstPackItem, equipPlan, itemGain,
 } from './bot-gear.js';
-import { BOT, TARGETING as TW, STYLE_COMBAT, KEEP, BOT_ACTIONS as BX, BOT_HUNT as BH } from './bots-data.js';
+import { BOT, TARGETING as TW, STYLE_COMBAT, KEEP, BOT_ACTIONS as BX, BOT_HUNT as BH, BOT_MELEE, BOT_KITE as BK } from './bots-data.js';
+import { thinkRedeploy } from './bot-redeploy.js'; // R.1
+import { thinkGather } from './bot-gather.js'; // N.6a: gathering ore for the team's flux
+import { thinkBuild } from './bot-build.js'; // N.6c: helping to build the team's construction sites
+import { thinkVault, vaultGoal } from './bot-vault.js'; // P4.3: banking at the team's Vault
+import { actRole, thinkRole, thinkTrip, thinkRecall, tripIgnores, roleKeep, roleGoal, newRoleStats, recalled } from './bot-roles.js'; // N.1d role AI + services trips
+import {
+  botStats, thinkCampHunt, thinkCamp, campGoal, campSkip, campTarget, campHold, campMove, campWeapon, campAvoid, splashRisk,
+  campLure, thinkNestLure,
+} from './bot-camps.js'; // N.5b camp hunting, N.5c Lure and one-soldier nests
+import { COMBAT } from './combat-data.js';
+import { BOT_CAMPS } from './bots-camps-data.js';
+import { cmdGoal } from './bot-comms.js'; // N.10b: an accepted team command steers the bot
+import { SPRINT_SPEED, JOG_SPEED } from '../constants.js';
+import { getRace } from '../races.js';
+import { NAV } from './nav-data.js';
+import { AI_VISION } from './ai-vision-data.js';
+import { intelOf, knows } from './ai-vision.js';
 
 export const BOT_NAMES = [
   'Vex', 'Rook', 'Sable', 'Juno', 'Kade', 'Orrin', 'Talon', 'Mira', 'Brask', 'Ilya', 'Corvin', 'Nyx',
@@ -26,6 +48,7 @@ export const BOT_NAMES = [
 ];
 
 const STYLE_IDS = Object.keys(STYLE_COMBAT);
+const BC_ARRIVE = BOT_CAMPS.arrive;
 const ENEMY_KINDS = new Set(['player', 'decoy', 'alien', 'structure']);
 const flatDist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const hpShare = (o) => (o && o.maxHp > 0 ? o.hp / o.maxHp : 1);
@@ -36,6 +59,9 @@ const gearInv = (m) => {
   return inv && typeof inv.invOf === 'function' && typeof inv.canEquipNow === 'function' && typeof inv.give === 'function' ? inv : null;
 };
 
+/** Does obj (a soldier or an alien) attack from range (a ranged weapon in hand, a spit)? */
+const rangedFoe = (o) => !!o && (o.arsenal ? isRanged(o.arsenal.cur) : !!o.def?.spit);
+
 /** Is alien a a raider (no nest, nobody's brood)? */
 const isRaider = (a) => !a.nest && !a.parent && a.type !== 'tyrant';
 
@@ -45,10 +71,11 @@ export function nestSite(m, id) {
 }
 
 /** Alive nests with their map sites: [{ id, kind, side, x, z, alive }]. */
-export function nestSites(m) {
+export function nestSites(m, team = null) {
   if (!m.aliens?.nests) return [];
   const out = [];
   for (const n of m.aliens.nests()) {
+    if (team !== null && !knows(m, team, 'nest', n.id)) continue; // U.4: only nests the team has discovered
     const site = nestSite(m, n.id);
     if (site) out.push({ id: n.id, kind: n.kind, side: site.side ?? null, x: site.x, z: site.z, alive: n.alive });
   }
@@ -79,7 +106,7 @@ export function raidOn(m, team) {
   const found = [];
   let near = 0, sx = 0, sz = 0, mx = 0, mz = 0, marching = 0;
   for (const a of list) {
-    if (!a.alive || !isRaider(a)) continue;
+    if (!a.alive || !isRaider(a) || (m.vision && !m.vision.canSee(team, a))) continue; // B.3: only raiders the team sees
     const ai = a.ai;
     const attacking = ai?.ts?.team === team || ai?.tp?.team === team;
     const here = nearOwn(a.pos.x, a.pos.z);
@@ -93,6 +120,12 @@ export function raidOn(m, team) {
   return { aliens: found, near, x: mx / marching, z: mz / marching };
 }
 
+/** A far chase goal for a moving target: snapped to a coarse grid so bots chasing the same area share one flow field. */
+function chaseGoal(pos, edge) {
+  const s = NAV.botSnap;
+  return edge > NAV.botSnapFrom ? { kind: 'point', x: Math.round(pos.x / s) * s, z: Math.round(pos.z / s) * s } : { kind: 'point', x: pos.x, z: pos.z };
+}
+
 export class Bot {
   constructor(match, p) {
     this.m = match;
@@ -101,6 +134,7 @@ export class Bot {
     this.style = STYLE_IDS[Math.floor(rnd() * STYLE_IDS.length)];
     this.skill = Math.max(0.05, Math.min(1, match.skill + (rnd() - 0.5) * 0.35));
     this.wish = { x: 0, z: 0 };
+    match.combat.setOptions(p, BOT.combat);
     this.sprint = false;
     this.jump = false;
     this.geared = false;   // generated gear handed out (before the first spawn)
@@ -108,8 +142,12 @@ export class Bot {
     this.hunt = null;      // { nest, kind, x, z, party } while hunting a nest
     this.guard = null;     // { x, z } while in the AI commander's raid defence
     this.huntT = 0;
+    this.camp = null;      // the team's camp party while this bot is in it (bot-camps.js, N.5b)
+    this.cmd = null;       // an accepted command { k, x, z, id, from, scope, rec, since, until, arrivedAt } (bot-comms.js, N.10b)
     this.used = {};        // action id → times used (tools/sim.mjs reports them)
     this.lastAt = {};      // action id → match time it was last used
+    this.roleStats = newRoleStats(); // role AI counters (bot-roles.js; tools/sim.mjs reports them)
+    this.tripAt = -1e9;    // when the last trip to the stronghold services started
     this.reset();
   }
 
@@ -133,6 +171,17 @@ export class Bot {
     this.equipAt = null;      // a spawn point to walk to and equip better gear from the pack
     this.lootT = 0;
     this.hurtBy = null;       // { id, at }
+    this.rm = null;           // role movement advice (bot-roles.js thinkRole)
+    this.gather = null;       // a gather job { phase, seam, since, x, z } (bot-gather.js, N.6a)
+    this.build = null;        // a build job { site, since, x, z } (bot-build.js, N.6c)
+    this.vault = null;        // a vault job { op, ref, x, z, since, started } (bot-vault.js, P4.3)
+    this.trip = null;         // a trip home to the stronghold services (bot-roles.js thinkTrip)
+    this.settleUntil = 0;     // standing still until then before a cast (bot-roles.js actRole)
+    this.campPlan = null;     // camp hunt plan, recomputed each think (bot-camps.js thinkCamp)
+    this.campFlee = null;     // { camp, x, z }: running from a reflecting camp boss
+    this.kite = null;         // { x, z, until }: disengaging from a melee foe (N.2b)
+    this.standUntil = 0;      // stand still (settle and shoot) until then: after a disengage or a stall
+    this.stall = null;        // { since, shot, edge }: moving with a target in range and not firing
   }
 
   // ---------------------------------------------------------------- the target (compatible views)
@@ -215,10 +264,10 @@ export class Bot {
     this.sortGear();
   }
 
-  /** Equips the best usable items (dead or at a spawn point only). */
+  /** Equips the best usable items. Tier 1-2 swaps work anywhere; tier 3+ only at base or dead (refused moves are skipped). */
   sortGear() {
     const inv = gearInv(this.m);
-    if (!inv || !inv.canEquipNow(this.p)) return;
+    if (!inv) return;
     for (const mv of equipPlan(inv.invOf(this.p), this.weapons())) inv.equip(this.p, mv.uid, mv.slot, mv.i);
   }
 
@@ -229,8 +278,8 @@ export class Bot {
     const mine = inv.invOf(p), weapons = this.weapons();
     // Better gear in the pack: equip it at a spawn point (go to a close one first).
     this.equipAt = null;
-    if (inv.canEquipNow(p)) this.sortGear();
-    else if (!this.engaged() && equipPlan(mine, weapons).length) {
+    this.sortGear();
+    if (!inv.canEquipNow(p) && !this.engaged() && equipPlan(mine, weapons).length) {
       let bd = BOT_LOOT.equipDetour;
       for (const s of m.spawnPoints(p.team)) {
         const d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z);
@@ -240,7 +289,8 @@ export class Bot {
     if (this.loot) {
       const c = inv.crates.get(this.loot.id);
       const it = c?.items.find((x) => x.uid === this.loot.uid);
-      if (!it || m.time - this.loot.since > BOT_LOOT.giveUp || itemGain(it, mine, weapons) < BOT_LOOT.minGain) this.loot = null;
+      const min = this.loot.camp ? -1 : BOT_LOOT.minGain; // after a camp clear the party takes the loot home (N.5b)
+      if (!it || m.time - this.loot.since > BOT_LOOT.giveUp || itemGain(it, mine, weapons) < min) this.loot = null;
     }
     if (this.loot || this.engaged() || p.hp < p.maxHp * BOT_LOOT.minHp) return;
     if (!mine.pack.includes(null) && !worstPackItem(mine, weapons)) return; // full of gear it wants
@@ -259,10 +309,13 @@ export class Bot {
 
   enemyNear(x, z, r) {
     for (const q of this.m.players.values()) {
-      if (q.alive && q.team !== this.p.team && Math.hypot(q.pos.x - x, q.pos.z - z) < r) return true;
+      if (q.alive && q.team !== this.p.team && Math.hypot(q.pos.x - x, q.pos.z - z) < r && this.sees(q)) return true;
     }
     return false;
   }
+
+  /** Does the bot's team see obj (B.3: every enemy read goes through the fog)? */
+  sees(o) { return !this.m.vision || this.m.vision.canSee(this.p.team, o); }
 
   /** Picks up the crate item it came for once close enough; drops the worst pack item when full. */
   tryPickup() {
@@ -277,7 +330,7 @@ export class Bot {
       if (!it || !worst || itemGain(it, mine, weapons) <= 0) { this.loot = null; return; }
       inv.drop(p, worst.uid);
     }
-    inv.pickup(p, c.id, this.loot.uid);
+    if (inv.pickup(p, c.id, this.loot.uid) === null && this.loot.camp) botStats(m).campLoot++;
     this.loot = null;
     this.sortGear();
   }
@@ -302,7 +355,7 @@ export class Bot {
     for (const s of this.m.structures.values()) {
       if (s.team === p.team || (filter && !filter(s))) continue;
       const d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z) - STRUCTURES[s.type].radius;
-      if (d < bd) { bd = d; best = s; }
+      if (d < bd && this.sees(s)) { bd = d; best = s; }
     }
     return best;
   }
@@ -318,15 +371,18 @@ export class Bot {
   }
 
 
+  /** A melee fighter? A fixed hash of the id against the share of its profession (else style): the same bot always chooses alike. */
+  wantsMelee() {
+    const share = BOT_MELEE.profShare[this.p.prof] ?? BOT_MELEE.styleShare[this.style] ?? 0;
+    return ((Math.imul(this.p.id + 1, 2654435761) >>> 0) % 1000) / 1000 < share;
+  }
+
   chooseLoadout(tech, credits) {
     this.prepareGear();
     const st = STYLE_COMBAT[this.style];
-    const out = { primary: null, mender: false, grenades: false };
-    for (const w of st.primary) if (weaponUnlocked(w, tech) && WEAPONS[w].cost <= credits) { out.primary = w; break; }
-    let left = credits - (out.primary ? WEAPONS[out.primary].cost : 0);
-    if (st.mender && weaponUnlocked('mender', tech) && left >= WEAPONS.mender.cost) { out.mender = true; left -= WEAPONS.mender.cost; }
-    if (weaponUnlocked('grenade', tech) && left >= WEAPONS.grenade.cost + 40) out.grenades = true;
-    return out;
+    // The same function people's defaults use (default-loadout.js); the bot adds its style's weapons and its melee habit.
+    const prefer = this.wantsMelee() ? [...BOT_MELEE.weapons, ...st.primary] : st.primary;
+    return chooseDefaultLoadout({ profession: this.p.prof, tech, credits, prefer, mender: !!st.mender, grenadeReserve: BOT_MELEE.grenadeReserve });
   }
 
   pickSpawn(points) {
@@ -351,7 +407,8 @@ export class Bot {
   /** Following an attack or move order (not hunting, guarding or holding)? */
   onTheWay() {
     const order = this.m.teams[this.p.team].order;
-    return !this.hunt && !this.guard && this.role !== 'defend' && !!order && order.kind !== 'defend';
+    if (this.m.aiVision?.errand(this)) return true; // B.3: walking to plant a beacon or scouting: aliens merely near can wait
+    return !this.hunt && !this.camp && !this.guard && this.role !== 'defend' && !!order && order.kind !== 'defend';
   }
 
   /** An own structure hit in the last few seconds (something is attacking the base). */
@@ -365,9 +422,17 @@ export class Bot {
   goal() {
     const m = this.m, p = this.p, team = m.teams[p.team];
     const order = team.order;
+    const cg = cmdGoal(this); // N.10b: a command it accepted comes first
+    if (cg) return cg;
+    const vg = m.aiVision?.goal(this); // B.3: a scouting trip, a beacon to plant or an enemy beacon to hunt
+    if (vg) return vg;
     if (this.guard) return { kind: 'point', x: this.guard.x, z: this.guard.z, guard: true };
+    const camp = this.camp && !(order?.kind === 'defend' && this.baseHit()) ? campGoal(this) : null;
+    if (camp) return camp;
     const hunting = this.hunt && !(order?.kind === 'defend' && this.baseHit());
     if (hunting) return { kind: 'point', x: this.hunt.x, z: this.hunt.z, hunt: true };
+    const fg = m.fields?.botGoal(this); // P3.2: an announced or open Control Field window it answers
+    if (fg) return fg;
     if (this.role === 'defend' || (order && order.kind === 'defend')) {
       const hurt = [...m.structures.values()].filter((s) => s.team === p.team && m.time - s.lastHit < 10);
       const near = hurt.sort((a, b) => b.lastHit - a.lastHit)[0];
@@ -380,18 +445,20 @@ export class Bot {
       if (s) return { kind: 'structure', id: s.id, x: s.x, z: s.z };
       return { kind: 'point', x: order.x, z: order.z };
     }
-    // No orders: raid the enemy's nearest outpost or go for the throat.
-    const enemy = m.teams[1 - p.team].stronghold;
+    // No orders: raid the enemy's nearest outpost or go for the throat (U.4: the stronghold only once discovered, else search for it).
+    const intel = intelOf(m, p.team), enemy = intel.enemyBase() && m.teams[1 - p.team].stronghold;
     if (this.goalBias < 0.4) {
       let best = null, bd = Infinity;
-      for (const s of m.structures.values()) {
-        if (s.team === p.team || (s.type !== 'extractor' && s.type !== 'beacon')) continue;
+      for (const s of intelOf(m, p.team).structures()) { // B.3: what the team has seen, not the full state
+        if (s.type !== 'extractor' && s.type !== 'beacon') continue;
         const d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z);
         if (d < bd) { bd = d; best = s; }
       }
-      if (best) return { kind: 'structure', id: best.id, x: best.x, z: best.z };
+      if (best) return m.structures.has(best.id) && this.sees(m.structures.get(best.id)) ? { kind: 'structure', id: best.id, x: best.x, z: best.z } : { kind: 'point', x: best.x, z: best.z };
     }
     if (enemy && m.structures.has(enemy.id)) return { kind: 'structure', id: enemy.id, x: enemy.x, z: enemy.z };
+    const sp = intel.searchPoint();
+    if (sp) return { kind: 'point', x: sp.x, z: sp.z };
     return null;
   }
 
@@ -410,10 +477,17 @@ export class Bot {
 
   // ---------------------------------------------------------------- hunting (P2.8)
 
-  /** Every BOT_HUNT.think s: join the AI commander's hunting party, hunt a home nest when idle and behind, or stop. */
+  /** Every BOT_HUNT.think s: pick a hunt (pickHunt), then hunt a home or flank nest with the Lure like a camp (N.5c). */
   thinkHunt() {
+    this.pickHunt();
+    if (!this.camp || this.camp.site === 'nest') thinkNestLure(this);
+  }
+
+  /** Join the AI commander's hunting party, hunt a home nest when idle and behind, or stop. */
+  pickHunt() {
     const m = this.m, p = this.p, team = m.teams[p.team];
     if (!m.aliens || !p.alive) return;
+    if (this.cmd) { this.hunt = null; this.guard = null; this.camp = null; return; } // N.10b: following a command
     const ai = team.commander === null ? team.ai : null;
     const def = ai?.defence;
     this.guard = def && def.members.has(p.id) ? { x: def.x, z: def.z } : null;
@@ -424,7 +498,9 @@ export class Bot {
       return;
     }
     if (this.hunt?.party) this.hunt = null;
-    const sites = nestSites(m);
+    thinkCampHunt(this); // N.5b: the team's camp party (or one of its own making)
+    if (this.camp) { this.hunt = null; return; }
+    const sites = nestSites(m, p.team);
     if (this.hunt) {
       const n = sites.find((s) => s.id === this.hunt.nest);
       const left = (m.aliens.list() ?? []).some((a) => a.nest === this.hunt.nest && flatDist(a.pos, this.hunt) < BH.done);
@@ -455,27 +531,37 @@ export class Bot {
     this.think -= dt;
     if (this.think <= 0) {
       this.think = BOT.think[0] + m.rnd() * BOT.think[1] + (1 - this.skill) * BOT.thinkSlow;
+      thinkCamp(this);
+      campLure(this); // N.5c: a hunter at its stand point lures the mob it pulls
       this.perceive();
+      thinkRole(this);
+      thinkGather(this);
+      thinkBuild(this);
+      thinkVault(this);
+      if (this.trip) thinkTrip(this);
       if (m.rnd() < BOT.actChance[0] + this.skill * BOT.actChance[1]) this.act();
     }
     this.huntT -= dt;
-    if (this.huntT <= 0) { this.huntT = BH.think; this.thinkHunt(); }
+    if (this.huntT <= 0) { this.huntT = BH.think; this.thinkHunt(); thinkTrip(this); thinkRecall(this); thinkRedeploy(this); }
     this.lootT -= dt;
     if (this.lootT <= 0) { this.lootT = BOT_LOOT.think; this.thinkLoot(); }
     this.jump = false;
     this.sprint = false;
-    const casting = m.actions?.casting(p) ?? null;
+    const casting = m.actions?.casting(p) ?? (m.redeploy?.channeling(p) ? { id: 'redeploy' } : m.vault?.channeling(p) ? { id: 'vault' } : null); // R.1 / P4.3: stands still while redeploying or at the Vault
 
     // What to fight (or mend), with what, and how far from it to stand.
     let t = this.tid ? c.resolve(this.tid) : null;
     if (t && !t.alive) { this.clearTarget(); t = null; }
-    let wx = 0, wz = 0, faceTo = null;
+    if (t && tripIgnores(this, t)) t = null; // going home to the services: only fight back
+    let wx = 0, wz = 0, faceTo = null, avoidGoal = null;
     if (t) {
+      avoidGoal = t.pos;
       const friendly = this.tkind === 'ally' || this.tkind === 'mend';
       const isStruct = t.kind === 'structure';
       const radius = isStruct ? STRUCTURES[t.obj.type].radius : 0;
       const d = flatDist(t.pos, p.pos), edge = d - radius;
-      const want = friendly ? 'mender' : this.weaponFor(d, t.kind, t.obj);
+      let want = friendly ? 'mender' : this.weaponFor(d, t.kind, t.obj);
+      if (!friendly) want = campWeapon(this, want, t, edge); // N.5b: pistol pulls, no splash by a reflecting boss
       if (!casting && want && p.arsenal.cur !== want) selectWeapon(p.arsenal, want);
       const held = p.arsenal.cur;
       let keep;
@@ -486,24 +572,35 @@ export class Bot {
         const jack = STRUCTURES[t.obj.type].turret ? this.jackRange() : 0;
         if (jack > 0) keep = Math.min(keep, jack * BA.jackApproach);
       } else keep = KEEP[held] ?? KEEP.carbine;
+      if (!friendly) keep = roleKeep(this, keep, t);
       keep = Math.min(keep, (WEAPON_COMBAT[held]?.range ?? 30) * 0.9);
       faceTo = t.pos;
       if (!casting) {
         const blocked = c.canAttack(p, this.tid, WEAPON_COMBAT[held]?.range ?? 30);
         const dx = (t.pos.x - p.pos.x) / (d || 1), dz = (t.pos.z - p.pos.z) / (d || 1);
-        const retreat = this.retreating();
+        const retreat = this.retreating() || !!this.rm?.retreat;
         let fwd = 0;
-        if (retreat) {
+        const cm = !friendly && !retreat ? campMove(this, t, edge, held, blocked) : null; // a camp hunter holds its stand point
+        const kite = !friendly && !retreat && !cm && !isStruct ? this.kiteStep(t, edge, held) : null; // N.2b disengage
+        if (cm) {
+          const step = cm.to ? this.steer(cm.to.x, cm.to.z, cm.to.far) : null;
+          wx = step ? step.x : cm.x; wz = step ? step.z : cm.z;
+          this.sprint = cm.sprint;
+        } else if (kite) {
+          wx = kite.x; wz = kite.z;
+          this.sprint = true;
+        } else if (retreat) {
           const home = m.teams[p.team].stronghold;
           const step = home ? this.navStep({ kind: 'point', x: home.x, z: home.z }) : null;
           if (step) { wx = step.x; wz = step.z; } else { wx = -dx; wz = -dz; }
           this.sprint = !this.seen;
         } else {
-          if (blocked === 'los' || edge > keep + BOT.keepBand) fwd = 1;
-          else if (edge < keep - BOT.keepBand) fwd = -BOT.backOff;
+          const band = isMelee(held) ? BOT.meleeBand : BOT.keepBand;
+          if (blocked === 'los' || edge > keep + band) fwd = 1;
+          else if (edge < keep - band) fwd = -BOT.backOff;
           if (fwd > 0 && (edge > keep + 20 || blocked === 'los')) {
             // Far, or out of sight: go by the nav grid rather than straight at it.
-            const step = this.navStep(isStruct ? { kind: 'structure', id: t.obj.id, x: t.pos.x, z: t.pos.z } : { kind: 'point', x: t.pos.x, z: t.pos.z });
+            const step = this.navStep(isStruct ? { kind: 'structure', id: t.obj.id, x: t.pos.x, z: t.pos.z } : chaseGoal(t.pos, edge));
             if (step) { wx = step.x; wz = step.z; } else { wx = dx; wz = dz; }
             this.sprint = edge > keep + 30 && !this.threats;
           } else {
@@ -514,33 +611,50 @@ export class Bot {
               this.strafe = -this.strafe;
               if (m.rnd() < BOT.jumpChance * this.skill) this.jump = true;
             }
-            const s = friendly && isStruct ? 0 : this.strafe * (BOT.strafe[0] + this.skill * BOT.strafe[1]);
+            // A ranged weapon cannot fire while its user moves: once in the range band, stand still and shoot (melee keeps circling).
+            const stand = BOT.standToShoot && fwd === 0 && !blocked && isRanged(held);
+            const s = friendly && isStruct || stand ? 0 : this.strafe * (BOT.strafe[0] + this.skill * BOT.strafe[1]) * (friendly ? 1 : this.rm?.strafe ?? 1);
             wx = dx * fwd - dz * s;
             wz = dz * fwd + dx * s;
             const l = Math.hypot(wx, wz);
             const mag = Math.max(Math.abs(fwd), Math.abs(s));
             if (l > 1e-3) { wx = wx / l * mag; wz = wz / l * mag; }
+            const an = friendly ? null : this.rm?.anchor; // a tank stepping between an ally and its attacker
+            const ad = an ? Math.hypot(an.x - p.pos.x, an.z - p.pos.z) : 0;
+            if (ad > 1.5) { wx = (an.x - p.pos.x) / ad; wz = (an.z - p.pos.z) / ad; }
           }
         }
+        // N.2b: after a disengage or a stall, stand to settle and shoot (ranged weapons cannot fire on the move).
+        if (!friendly && !retreat && !kite && !cm && !blocked && isRanged(held) && this.standUntil > m.time) { wx = 0; wz = 0; this.jump = false; }
+        if (!friendly && !retreat && !cm) this.watchStall(dt, held, blocked, edge); else this.stall = null;
       }
     } else {
       if (p.arsenal.cur && p.arsenal.ammo[p.arsenal.cur] === 0 && !p.arsenal.reloading) startReload(p.arsenal, m.time);
-      const g = this.lootGoal() || this.goal();
+      const g = vaultGoal(this) || roleGoal(this, this.lootGoal()) || this.goal();
+      avoidGoal = g;
+      this.stall = null;
       if (g && !casting) {
-        const step = this.navStep(g);
+        const step = g.camp && g.near ? null : this.navStep(g); // camp waypoints steer by line of sight (steer)
         const dist = Math.hypot(g.x - p.pos.x, g.z - p.pos.z);
         if (g.loot && dist < 9) {
           // Walk onto the crate and pick it up.
           wx = (g.x - p.pos.x) / (dist || 1); wz = (g.z - p.pos.z) / (dist || 1);
           if (dist < BOT_LOOT.reach) this.tryPickup();
-        } else if (dist < 9 && g.kind === 'point') {
+        } else if (g.camp && g.stand && dist < BC_ARRIVE) {
+          // A camp hunter at its stand point: stand still (it shoots from here).
+        } else if (g.camp && g.near) {
+          // Round the camp to it (campWaypoint): straight while nothing is in the way.
+          const st = this.steer(g.x, g.z);
+          if (st) { wx = st.x; wz = st.z; }
+          this.sprint = dist > 25;
+        } else if (dist < (g.trip || g.beacon || g.vault || (g.gather || g.field !== undefined) ? 2 : 9) && g.kind === 'point') { // a trip home walks right up to the services (B.3: and a beacon spot)
           // Arrived: hold around the spot.
           this.strafeT -= dt;
           if (this.strafeT <= 0) { this.strafeT = 1.5 + m.rnd() * 3; this.idleDir = m.rnd() * Math.PI * 2; this.idleMove = m.rnd() < 0.5; }
-          if (this.idleMove) { wx = Math.sin(this.idleDir) * 0.5; wz = Math.cos(this.idleDir) * 0.5; }
+          if (this.idleMove && !g.gather && !g.vault) { wx = Math.sin(this.idleDir) * 0.5; wz = Math.cos(this.idleDir) * 0.5; }
         } else if (step) {
           wx = step.x; wz = step.z;
-          this.sprint = dist > 40;
+          this.sprint = dist > 40 || (!!this.rm?.lead && dist > this.rm.lead); // a tank leads the push
         } else {
           const d = dist || 1;
           wx = (g.x - p.pos.x) / d; wz = (g.z - p.pos.z) / d;
@@ -548,6 +662,14 @@ export class Bot {
         }
       }
     }
+
+    // N.5b: run from a reflecting camp boss; keep out of camps it is not hunting.
+    const fl = this.campFlee;
+    if (fl && !casting) {
+      const fd = Math.hypot(fl.x - p.pos.x, fl.z - p.pos.z);
+      const step = fd > 1 ? this.steer(fl.x, fl.z) : null; // round walls (outpost surrounds)
+      if (fd > 1) { wx = step ? step.x : (fl.x - p.pos.x) / fd; wz = step ? step.z : (fl.z - p.pos.z) / fd; this.sprint = true; }
+    } else if (!this.camp && !casting) [wx, wz] = campAvoid(this, wx, wz, avoidGoal);
 
     // Stuck? Jump and sidestep for a moment.
     this.check.t += dt;
@@ -571,7 +693,8 @@ export class Bot {
       const sx = -wz / l * this.strafe, sz = wx / l * this.strafe;
       wx = wx * 0.3 + sx; wz = wz * 0.3 + sz;
     }
-    if (casting) { wx = 0; wz = 0; this.jump = false; this.sprint = false; } // stand still while casting
+    if (this.sprint && m.stamina && !m.stamina.botMay(p)) this.sprint = false; // N.7: bots obey the stamina meter (no free sprint)
+    if (casting || this.settleUntil > m.time) { wx = 0; wz = 0; this.jump = false; this.sprint = false; } // stand still while casting (or about to)
     const l = Math.hypot(wx, wz);
     this.wish.x = l > 1 ? wx / l : wx;
     this.wish.z = l > 1 ? wz / l : wz;
@@ -585,29 +708,116 @@ export class Bot {
     p.yaw += Math.max(-turn, Math.min(turn, dyaw));
     p.pitch += Math.max(-turn, Math.min(turn, -p.pitch));
 
-    // Fight through the combat API: target what we picked and auto-attack while it is a valid target for the
-    // weapon in hand (combat.js pauses the attack out of range or sight). A cast owns the attack state.
+    // Fight through the combat API (DESIGN §16.8): engage what we picked while it is a valid target for the weapon in hand
+    // (combat.js pauses the attack out of range or sight). The aim only names the target actions fall back to. With no
+    // target of its own, a fight that chain combat started goes on until the next decision.
     if (casting) return;
     const tid = t ? this.tid : null;
     if (tid !== c.targetOf(p)) c.setTarget(p, tid);
     const held = p.arsenal.cur;
     const friendly = t && t.team === p.team;
-    const valid = !!tid && c.targetOf(p) === tid && (friendly ? held === 'mender' && t.kind !== 'entity' : held !== 'mender');
-    c.setAttack(p, valid);
+    const valid = !!tid && c.targetOf(p) === tid && (friendly ? held === 'mender' && t.kind !== 'entity' : held !== 'mender') && !campHold(this, t);
+    if (valid) { if (c.engagedOf(p) !== tid) c.engage(p, tid); } else if (this.tid || !c.optionsOf(p).chain) c.disengage(p);
+  }
+
+  // ---------------------------------------------------------------- kiting (N.2b)
+
+  /** Is target t a melee fighter this bot can outrun (a soldier with a melee weapon in hand, a melee alien)? */
+  meleeFoe(t) {
+    const o = t?.obj;
+    if (!o) return false;
+    const mine = SPRINT_SPEED * getRace(this.p.race).speed * BK.outrun;
+    if (t.kind === 'player') return isMelee(o.arsenal?.cur) && JOG_SPEED * getRace(o.race).speed < mine;
+    const def = o.def;
+    return !!def?.melee && !def.spit && def.speed > 0 && def.speed < mine;
+  }
+
+  /**
+   * A ranged bot with a melee foe inside BOT_KITE.min: the direction to run ({ x, z, until }), or null. It runs until the
+   * foe is BOT_KITE.resume m off or BOT_KITE.run s pass, then stands BOT_KITE.hold s to shoot. The direction: within
+   * ±spread of straight away, preferring a spot partly hidden from the foe (combat.js cover rule) it can walk to straight.
+   */
+  kiteStep(t, edge, held) {
+    const m = this.m, p = this.p, now = m.time;
+    if (this.kite) {
+      if (edge >= BK.resume || now >= this.kite.until || !this.meleeFoe(t)) { this.kite = null; this.standUntil = now + BK.hold; return null; }
+      return this.kite;
+    }
+    const min = BK.min[held] ?? 0;
+    if (!min || edge >= min || !isRanged(held) || now < this.standUntil || !this.meleeFoe(t)) return null;
+    let ax = p.pos.x - t.pos.x, az = p.pos.z - t.pos.z;
+    const l = Math.hypot(ax, az) || 1;
+    ax /= l; az /= l;
+    const fh = t.kind === 'player' ? getRace(t.obj.race).height : t.obj.height ?? 1.5;
+    const eye = [t.pos.x, t.pos.y + fh * 0.9, t.pos.z];
+    const me = [p.pos.x, p.pos.y + 1, p.pos.z], ph = getRace(p.race).height;
+    let best = null, bs = -Infinity;
+    for (let i = 0; i < BK.dirs; i++) {
+      const off = BK.dirs > 1 ? -BK.spread + (2 * BK.spread * i) / (BK.dirs - 1) : 0;
+      const c = Math.cos(off), s = Math.sin(off);
+      const dx = ax * c - az * s, dz = ax * s + az * c;
+      const x = p.pos.x + dx * BK.probe, z = p.pos.z + dz * BK.probe;
+      const idx = m.nav?.cellOf(x, z) ?? -1;
+      if (Math.hypot(x, z) > m.map.radius - 60 || (m.nav && (idx < 0 || !Number.isFinite(m.nav.base[idx])))) continue;
+      const y = m.terrain.heightAt(x, z);
+      if (!m.los(me, [x, y + 1, z])) continue; // something in the way: not a straight run
+      const cover = [...COMBAT.coverHeights, COMBAT.aimHeight].some((f) => !m.los(eye, [x, y + ph * f, z]));
+      const sc = c + (cover ? BK.coverBonus : 0);
+      if (sc > bs) { bs = sc; best = { x: dx, z: dz, cover }; }
+    }
+    if (!best) best = { x: ax, z: az, cover: false };
+    this.kite = { x: best.x, z: best.z, until: now + BK.run };
+    const st = botStats(m);
+    st.kites++;
+    if (best.cover) st.kiteCover++;
+    return this.kite;
+  }
+
+  /** Stall detector: moving with a ranged weapon, target in range and sight, no shot and no gain: stand and shoot. */
+  watchStall(dt, held, blocked, edge) {
+    const m = this.m, p = this.p, now = m.time;
+    const moving = Math.hypot(p.vel.x, p.vel.z) > COMBAT.movingSpeed;
+    if (!isRanged(held) || blocked || !moving || this.kite || this.campFlee || this.standUntil > now) { this.stall = null; return; }
+    const shot = `${p.arsenal.lastShot ?? -1}:${p.arsenal.ammo[held]}`, s = this.stall; // an auto-attack or a special spent a round
+    if (!s || s.shot !== shot || edge - s.edge > BK.stall.gain) { this.stall = { since: now, shot, edge }; return; }
+    const st = botStats(m);
+    if (now - s.since > settleOf(held)) st.stallSeconds += dt;
+    if (now - s.since >= BK.stall.time) { this.standUntil = now + BK.stall.stand; this.stall = null; st.stalls++; }
   }
 
   /** Low on health with a foe on it: fall back towards the stronghold (still shooting while in range). */
   retreating() {
     const p = this.p, st = STYLE_COMBAT[this.style];
+    if (this.cmd?.k === 'retreat' && this.inFight()) return true; // N.10b: told to fall back
     if (!this.inFight() || hpShare(p) >= st.retreatHp) return false;
     if (!this.threats && !(this.hurtBy && this.m.time - this.hurtBy.at < BOT.retreatThreat)) return false;
-    return !this.hunt?.party || hpShare(p) < st.retreatHp * 0.6;
+    return !(this.hunt?.party || this.camp) || hpShare(p) < st.retreatHp * 0.6;
+  }
+
+  /**
+   * A step towards (x, z): straight while the way is clear (a line-of-sight test, kept for half a second), else by the nav
+   * grid. `nav`: always by the nav grid. Saves flow fields (the grid caches only a few) for goals that change often.
+   */
+  steer(x, z, nav = false) {
+    const m = this.m, p = this.p;
+    const dx = x - p.pos.x, dz = z - p.pos.z, d = Math.hypot(dx, dz);
+    if (d < 0.5) return null;
+    const straight = { x: dx / d, z: dz / d };
+    if (!nav) {
+      let c = this.steerLos;
+      if (!c || c.x !== x || c.z !== z || m.time - c.at > 0.5) {
+        const y = m.terrain.heightAt(x, z);
+        c = this.steerLos = { x, z, at: m.time, ok: d < 6 || m.los([p.pos.x, p.pos.y + 1, p.pos.z], [x, y + 1, z]) };
+      }
+      if (c.ok) return straight;
+    }
+    return this.navStep({ kind: 'point', x, z }) ?? straight;
   }
 
   navStep(goal) {
     const m = this.m, p = this.p;
-    const f = m.nav.field(p.team, goal, m.time);
-    const nx = m.nav.next(f, p.pos.x, p.pos.z);
+    const f = m.nav.fieldBudgeted(p.team, goal, m.time); // over the per-tick build budget: a stale field, or none (the caller heads straight)
+    const nx = f && m.nav.next(f, p.pos.x, p.pos.z);
     if (!nx) return null;
     // An enemy structure in the way: shoot through it.
     const owner = m.nav.owner[nx.idx];
@@ -625,11 +835,14 @@ export class Bot {
   }
 
   /** Best weapon carried for a target of kind ('player'|'entity'|'structure') at distance d. */
-  weaponFor(d, kind) {
+  weaponFor(d, kind, obj = null) {
     const a = this.p.arsenal, items = a.items, ammo = a.ammo;
     const has = (w) => items.includes(w) && ammo[w] > 0 && a.reloading !== w;
     // Keep a reloading primary in hand when the foe is not close (switching cancels the reload).
     if (a.reloading && a.reloading === a.cur && a.cur !== 'pistol' && WEAPONS[a.cur]?.slot === 1 && d > 10) return a.cur;
+    // N.2b: a hurt melee fighter draws its pistol on a ranged foe it cannot close on.
+    if (kind !== 'structure' && d > BOT_MELEE.pistolBeyond && hpShare(this.p) < BOT_MELEE.pistolHp && has('pistol')
+      && items.some(isMelee) && rangedFoe(obj)) return 'pistol';
     if (kind === 'structure') {
       if (has('launcher')) return 'launcher';
       if (has('scatter') && d < KEEP.scatterUse) return 'scatter';
@@ -649,7 +862,7 @@ export class Bot {
   attacks(foe, q) {
     if (foe.kind === 'alien') return foe.ai?.tp === q;
     const c = this.m.combat;
-    return c.attacking(foe) && c.targetOf(foe) === `p${q.id}`;
+    return c.engagedOf(foe) === `p${q.id}`;
   }
 
   /** Looks around and picks the target: the best-scoring enemy in sight, a hurt ally to heal, or a structure. */
@@ -664,6 +877,7 @@ export class Bot {
     const myId = `p${p.id}`;
     const cands = [];
     this.threats = 0;
+    const sees = (o) => !m.vision || m.vision.canSee(p.team, o); // B.1: bots see through the team's fog like people
 
     // A taunt (or any target set from outside) wins while it lasts.
     if (this.forced && this.forced.until > now) {
@@ -681,9 +895,9 @@ export class Bot {
     for (const q of m.players.values()) {
       if (!q.alive || q.team === p.team || q.role !== 'soldier') continue;
       const d = flatDist(q.pos, p.pos);
-      if (d > view || (ab?.isCloaked(q) && d > BA.cloakSeeRange)) continue;
-      const tid = c.targetOf(q);
-      const onMe = tid === myId && c.attacking(q);
+      if (d > view || (ab?.isCloaked(q) && d > BA.cloakSeeRange) || !sees(q)) continue;
+      const tid = c.engagedOf(q);
+      const onMe = tid === myId;
       if (onMe) this.threats++;
       const onTeam = !onMe && !!tid && c.resolve(tid)?.team === p.team;
       const ar = WEAPON_COMBAT[q.arsenal?.cur]?.ar ?? 10;
@@ -694,7 +908,7 @@ export class Bot {
     }
     // Enemy decoys look like soldiers.
     if (ab) for (const dc of ab.decoys()) {
-      if (dc.team === p.team) continue;
+      if (dc.team === p.team || (m.vision && !m.vision.visibleTo(p.team, dc.x, dc.z))) continue;
       const d = Math.hypot(dc.x - p.pos.x, dc.z - p.pos.z);
       if (d < view) cands.push([w('player') - d * TW.dist + smart * 10 * TW.ar, dc.id, 'decoy']);
     }
@@ -709,11 +923,12 @@ export class Bot {
       const onTheWay = this.onTheWay();
       const huntLair = this.hunt?.kind === 'lair';
       for (const a of aliens) {
-        if (!a.alive || a.targetable === false || a.dormant) continue;
+        if (!a.alive || a.targetable === false || a.dormant || !sees(a)) continue;
         const d = flatDist(a.pos, p.pos);
         const ai = a.ai;
         const onMe = ai?.tp === p;
         if (onMe && d < view) this.threats++;
+        if (a.camp && campSkip(this, a, onMe, !onMe && (ai?.tp?.team === p.team || ai?.ts?.team === p.team))) continue; // N.5b
         const hunted = !!this.hunt && a.nest === this.hunt.nest;
         const raider = isRaider(a);
         // On the way somewhere, only aliens on a teammate or a structure close by are worth stopping for.
@@ -736,17 +951,25 @@ export class Bot {
     // Enemy structures in reach: turrets shoot back, the goal and anything blocking the way matter.
     const g = this.goal();
     if (this.blocker && this.blocker.until < now) this.blocker = null;
+    const recall = recalled(this); // called home to defend: leave the enemy base (bot-roles.js)
     for (const s of m.structures.values()) {
-      if (s.team === p.team || s.hp <= 0) continue;
+      if (s.team === p.team || s.hp <= 0 || (recall && this.blocker?.id !== s.id)) continue;
       const def = STRUCTURES[s.type];
       const d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z) - def.radius;
-      if (d > BOT.structView) continue;
+      if (d > BOT.structView || !sees(s)) continue;
       let sc = (def.wall ? TW.base.wall : w('structure')) - d * TW.dist;
       if (def.turret) sc += w('turret');
       if (g && g.id === s.id) sc += TW.goal;
       if (this.blocker?.id === s.id) sc += TW.blocking;
       cands.push([sc, `s${s.id}`, 'structure']);
     }
+    // Enemy Scout Beacons the team has found: targets like a structure, preferred when nothing threatens the bot (B.3).
+    const BH3 = AI_VISION.bot.hunt;
+    for (const b of m.vision?.detected(p.team) ?? []) {
+      const d = flatDist(b.pos, p.pos);
+      if (d < Math.max(view, BH3.range)) cands.push([w('structure') - d * TW.dist + (this.threats ? 0 : BH3.bonus), b.id, 'entity']);
+    }
+    m.focus?.prefer(this, cands, view); // N.10d: the team's focus marks (obedience roll; the auto-focus pair)
     for (const cd of cands) {
       cd[0] += noise();
       if (cd[1] === this.tid) cd[0] += TW.stick;
@@ -771,6 +994,8 @@ export class Bot {
       if (this.seen) this.seenAt = now;
       return;
     }
+    const ct = campTarget(this, pick); // a camp hunter fights what its plan says
+    if (ct) { pick = [TW.huntNest, ct[0], 'alien']; seen = ct[1]; }
     if (!pick) { this.clearTarget(); return; }
     this.setTid(pick[1], pick[2], pick[0]);
     this.seen = seen;
@@ -825,6 +1050,7 @@ export class Bot {
     const now = m.time;
     let gcd = A.gcdUntil(p) > now;
     const S = this.situation();
+    if (actRole(this, S)) return; // the profession's role first (bot-roles.js)
     for (const id of BX.priority) {
       if (!have.has(id)) continue;
       const rec = A.get(id);
@@ -867,10 +1093,10 @@ export class Bot {
   enemiesNear(x, z, r) {
     const m = this.m, p = this.p, out = [];
     for (const q of m.players.values()) {
-      if (q.alive && q.team !== p.team && q.role === 'soldier' && Math.hypot(q.pos.x - x, q.pos.z - z) < r) out.push({ id: `p${q.id}`, obj: q, pos: q.pos });
+      if (q.alive && q.team !== p.team && q.role === 'soldier' && Math.hypot(q.pos.x - x, q.pos.z - z) < r && this.sees(q)) out.push({ id: `p${q.id}`, obj: q, pos: q.pos });
     }
     for (const a of m.aliens?.list?.() ?? []) {
-      if (a.alive && a.targetable !== false && !a.dormant && Math.hypot(a.pos.x - x, a.pos.z - z) < r) out.push({ id: a.id, obj: a, pos: a.pos });
+      if (a.alive && a.targetable !== false && !a.dormant && Math.hypot(a.pos.x - x, a.pos.z - z) < r && this.sees(a)) out.push({ id: a.id, obj: a, pos: a.pos });
     }
     return out;
   }
@@ -928,7 +1154,7 @@ export class Bot {
         return medic || n >= BX.tauntCount ? {} : null;
       }
       case 'gear.shockwave':
-        return [...m.players.values()].some((q) => q.alive && q.team !== p.team && flatDist(q.pos, p.pos) < BX.shockwave) ? {} : null;
+        return [...m.players.values()].some((q) => q.alive && q.team !== p.team && flatDist(q.pos, p.pos) < BX.shockwave && this.sees(q)) ? {} : null;
       case 'program.cloak': return S.fleeing || (S.pushing && !struct) ? {} : null;
       case 'program.blink': {
         if (S.fleeing) {
@@ -947,16 +1173,21 @@ export class Bot {
       }
       case 'scatter.concuss':
         return foe && foe.kind === 'player' && fd < BX.concussRange && (hp < BX.concussHp || foe.obj.arsenal?.cur === 'scatter') && inRange(fid, 14) ? { target: fid } : null;
+      case 'melee.dash':
+        return foe && fd > BX.dashMin && inRange(fid, 18) ? { target: fid } : null;
+      case 'melee.stagger':
+        return foeOk && (foe.kind === 'player' || foe.obj.ai) && hpShare(foe.obj) > BX.staggerHp ? { target: fid } : null;
       case 'perk.breacher.charge':
         return struct && !this.threats && flatDist(struct, p.pos) - STRUCTURES[struct.type].radius <= BX.charge ? { target: fid } : null;
       case 'perk.breacher.overpressure':
         return struct && c.attacking(p) && inRange(fid, range) ? {} : null;
       case 'launcher.demolition': return struct && inRange(fid, range) ? { target: fid } : null;
       case 'launcher.shrapnel':
-        return foeOk && this.enemiesNear(foe.pos.x, foe.pos.z, BX.clusterRadius).length >= BX.cluster ? { target: fid } : null;
+        return foeOk && !splashRisk(m, foe.pos) && this.enemiesNear(foe.pos.x, foe.pos.z, BX.clusterRadius).length >= BX.cluster ? { target: fid } : null;
       case 'grenade.throw': {
         let best = null, bn = BX.cluster - 1;
         for (const e of this.enemiesNear(p.pos.x, p.pos.z, BX.grenadeRange)) {
+          if ((e.obj.camp && this.camp?.camp !== e.obj.camp) || splashRisk(m, e.pos)) continue; // N.5b: leave camps alone
           const n = this.enemiesNear(e.pos.x, e.pos.z, BX.clusterRadius).length;
           if (n > bn) { bn = n; best = e.id; }
         }
@@ -978,7 +1209,7 @@ export class Bot {
       case 'carbine.suppress': {
         let best = null, bar = BX.suppressAr - 1e-6;
         for (const q of m.players.values()) {
-          if (!q.alive || q.team === p.team || q.role !== 'soldier' || A.hasStatus(q, 'suppressed')) continue;
+          if (!q.alive || q.team === p.team || q.role !== 'soldier' || A.hasStatus(q, 'suppressed') || !this.sees(q)) continue;
           const ar = WEAPON_COMBAT[q.arsenal?.cur]?.ar ?? 0;
           if (ar <= bar || flatDist(q.pos, p.pos) > range || !inRange(`p${q.id}`, range)) continue;
           bar = ar; best = `p${q.id}`;

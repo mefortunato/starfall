@@ -3,8 +3,9 @@
 // ammo and reload timing when the server reports an attack (attackMade).
 
 import * as THREE from 'three';
-import { ANIM, TICK_RATE, WALK_SPEED } from '../../shared/constants.js';
+import { ANIM, TICK_RATE, RUN_ANIM_SPEED } from '../../shared/constants.js';
 import { WEAPONS, PRIMARIES } from '../../shared/game/data.js';
+import { isMelee } from '../../shared/game/melee-data.js';
 import {
   makeArsenal, consume, startReload, selectWeapon, update as updateArsenal,
 } from '../../shared/game/arsenal.js';
@@ -12,6 +13,8 @@ import { moveBody, raceBody } from '../../shared/game/physics.js';
 import { NEUTRAL_STATS } from '../../shared/game/stats.js';
 import { weaponFx, prepareShot, afterShot } from '../../shared/game/systems/weapon-mods.js';
 import { ViewModel } from './viewmodel.js';
+import { weaponTier } from './weapon-models-logic.js';
+import { getBase } from '../../shared/game/items.js';
 import { CameraRig } from './camera-rig.js';
 import { sfx } from './sfx.js';
 
@@ -34,6 +37,7 @@ export class Soldier {
     this.body = raceBody(game.race);
     this.last = 'pistol';
     this.speed = 0;
+    this.sprinting = false; // the sprint gear is on (the stamina meter allowed it), sent as `sp` in the movement report
   }
 
   get now() { return performance.now() / 1000; }
@@ -103,8 +107,10 @@ export class Soldier {
     const m = g.controls.movement(dt, this.fx.noSprint);
     this.rig.update(dt, m.moving);
     const stats = this.stats;
-    this.speed = moveBody(this, m.wx, m.wz, m.run, m.jump, dt, g.race, g.terrain, g.colliders, this.body, g.map.radius, stats);
-    this.anim = !this.onGround ? ANIM.AIR : this.speed > WALK_SPEED * g.race.speed * stats.speed + 1 ? ANIM.RUN : this.speed > 0.5 ? ANIM.WALK : ANIM.IDLE;
+    // N.7: the sprint gear is gated by the stamina meter, stepped with the same shared function the match runs.
+    this.sprinting = g.stamina ? g.stamina.step(dt, m.sprint, this.speed) : false;
+    this.speed = moveBody(this, m.wx, m.wz, this.sprinting, m.jump, dt, g.race, g.terrain, g.colliders, this.body, g.map.radius, stats);
+    this.anim = !this.onGround ? ANIM.AIR : this.speed > RUN_ANIM_SPEED ? ANIM.RUN : this.speed > 0.5 ? ANIM.WALK : ANIM.IDLE;
 
     updateArsenal(this.arsenal, this.now);
     // Out of grenades: back to the last gun.
@@ -114,7 +120,7 @@ export class Soldier {
     if (this.sendT <= 0) {
       this.sendT = 1 / TICK_RATE;
       const p = this.pos;
-      g.net.send({ t: 's', p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], r: +this.yaw.toFixed(3), pi: +this.pitch.toFixed(3), a: this.anim });
+      g.net.send({ t: 's', p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], r: +this.yaw.toFixed(3), pi: +this.pitch.toFixed(3), a: this.anim, ...(this.sprinting ? { sp: 1 } : null) });
     }
   }
 
@@ -128,12 +134,18 @@ export class Soldier {
     prepareShot(a, fx, now);
     consume(a, now);
     afterShot(a, fx);
-    this.viewModel.fire(weapon === 'mender' ? 0.05 : Math.min(1, (KICK[weapon] ?? 0.2)));
+    if (isMelee(weapon)) this.viewModel.swing(WEAPONS[weapon].hands === 2); // a swing, not a recoil
+    else this.viewModel.fire(weapon === 'mender' ? 0.05 : Math.min(1, (KICK[weapon] ?? 0.2)));
   }
 
   /** Places the camera (camera-rig.js) and the first-person gun. */
   camera(cam, dt) {
     this.rig.place(cam, dt);
+    const inv = this.g.systems?.find((x) => x.id === 'inventory')?.state?.inv;
+    if (this._tierInv !== inv || this._tierCur !== this.arsenal?.cur) {   // equipped weapon mods change: show their tier on the gun (cheap, cached on the inventory object)
+      this._tierInv = inv; this._tierCur = this.arsenal?.cur;
+      this.viewModel.setTier(weaponTier(inv?.eq ? Object.values(inv.eq).flat() : [], this.arsenal?.cur, getBase));
+    }
     this.viewModel.update(dt, this.speed, this.alive && !this.rig.thirdPerson);
   }
 }

@@ -1,0 +1,177 @@
+{
+  "quality": "medium",
+  "info": {
+    "best": {
+      "cx": -184.61597485826164,
+      "cz": -226.45448965965326,
+      "range": 0.0015937832561299103
+    },
+    "pos": {
+      "0-extractor": [
+        -238.81597485826165,
+        -226.45448965965326
+      ],
+      "0-armory": [
+        -228.01597485826164,
+        -226.45448965965326
+      ],
+      "0-nanolab": [
+        -216.31597485826163,
+        -226.45448965965326
+      ],
+      "0-siege": [
+        -202.81597485826163,
+        -226.45448965965326
+      ],
+      "0-beacon": [
+        -192.01597485826164,
+        -226.45448965965326
+      ],
+      "0-sentry": [
+        -185.71597485826163,
+        -226.45448965965326
+      ],
+      "0-cannon": [
+        -179.41597485826165,
+        -226.45448965965326
+      ],
+      "0-wall": [
+        -171.31597485826163,
+        -226.45448965965326
+      ],
+      "0-pylon": [
+        -165.01597485826164,
+        -226.45448965965326
+      ],
+      "1-extractor": [
+        -235.81597485826165,
+        -276.4544896596533
+      ],
+      "1-armory": [
+        -225.01597485826164,
+        -276.4544896596533
+      ],
+      "1-nanolab": [
+        -213.31597485826163,
+        -276.4544896596533
+      ],
+      "1-siege": [
+        -199.81597485826163,
+        -276.4544896596533
+      ],
+      "1-beacon": [
+        -189.01597485826164,
+        -276.4544896596533
+      ],
+      "1-sentry": [
+        -182.71597485826163,
+        -276.4544896596533
+      ],
+      "1-cannon": [
+        -176.41597485826165,
+        -276.4544896596533
+      ],
+      "1-wall": [
+        -168.31597485826163,
+        -276.4544896596533
+      ],
+      "1-pylon": [
+        -162.01597485826164,
+        -276.4544896596533
+      ]
+    },
+    "strong": [
+      [
+        -254.61597485826164,
+        -237.45448965965326
+      ],
+      [
+        -104.61597485826164,
+        -237.45448965965326
+      ]
+    ]
+  },
+  "report": [
+    {
+      "file": "after-far.png",
+      "note": "both rows from about 46 m (Aurex row nearer: team 0 at the back edge of the first row, Unbound 22 m behind)",
+      "presets": {
+        "low": {
+          "calls": 247,
+          "triangles": 104418,
+          "geometries": 421,
+          "textures": 60,
+          "programs": 67
+        },
+        "medium": {
+          "calls": 546,
+          "triangles": 267129,
+          "geometries": 413,
+          "textures": 75,
+          "programs": 78
+        },
+        "high": {
+          "calls": 559,
+          "triangles": 316461,
+          "geometries": 458,
+          "textures": 80,
+          "programs": 81
+        }
+      }
+    },
+    {
+      "file": "after-row.png",
+      "note": "Unbound structures from 22 m",
+      "presets": {
+        "low": {
+          "calls": 144,
+          "triangles": 68813,
+          "geometries": 440,
+          "textures": 64,
+          "programs": 73
+        },
+        "medium": {
+          "calls": 455,
+          "triangles": 219640,
+          "geometries": 449,
+          "textures": 85,
+          "programs": 83
+        },
+        "high": {
+          "calls": 416,
+          "triangles": 354602,
+          "geometries": 509,
+          "textures": 95,
+          "programs": 86
+        }
+      }
+    },
+    {
+      "file": "after-strong.png",
+      "note": "Unbound stronghold from 44 m",
+      "presets": {
+        "low": {
+          "calls": 119,
+          "triangles": 93989,
+          "geometries": 522,
+          "textures": 77,
+          "programs": 74
+        },
+        "medium": {
+          "calls": 224,
+          "triangles": 263295,
+          "geometries": 527,
+          "textures": 92,
+          "programs": 85
+        },
+        "high": {
+          "calls": 395,
+          "triangles": 345429,
+          "geometries": 517,
+          "textures": 94,
+          "programs": 87
+        }
+      }
+    }
+  ]
+}
