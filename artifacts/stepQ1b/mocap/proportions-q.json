@@ -1,0 +1,25 @@
+[
+  {
+    "race": "terran",
+    "model": false,
+    "height": 1.89,
+    "hitbox": 1.95,
+    "hipY": 1.014,
+    "thigh": 0.448,
+    "shin": 0.479,
+    "upperArm": 0.262,
+    "foreArm": 0.254,
+    "shoulderW": 0.443,
+    "hipW": 0.239,
+    "headY": 1.671,
+    "dims": {
+      "thighRest": 0,
+      "kneeRest": 0.04,
+      "hipHalf": 0.09975,
+      "thigh": 0.47250000000000003,
+      "shin": 0.462,
+      "hipH": 1.024430449277372,
+      "ankleH": 0.09029999999999996
+    }
+  }
+]

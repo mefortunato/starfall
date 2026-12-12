@@ -170,11 +170,12 @@ read what each does: effect, cost, cooldown, cast time, range and what your race
 services screen the buttons stay at the top while the weapon list scrolls.
 
 **Gear:** I opens your gear (equipment, pack, commander modules): click to equip or unequip, drag between slots,
-right-click to drop. Soldier gear can only be changed near a spawn point or while dead. E picks up the item shown next
+right-click to drop. Tier 1 and 2 gear can be changed anywhere; tier 3 to 5 gear only at your stronghold, a Field Relay or one of your outposts, or while dead. E picks up the item shown next
 to a loot crate (X cycles through a crate with several). Programs and utilities are used from the action bar (they
 appear in the action book once equipped). Commanders fit modules in the panel top-left. Loot drops from kills and from
-supply crates in the middle of the map; dying drops the gear you found in a backpack anyone can loot, while gear you
-brought stays with you.
+supply crates in the middle of the map; dying drops ONE item you found (a random mid-rated one, never your best or worst) in a backpack anyone can loot. Found items
+become attuned (a lock on the item, with a ring that fills while you carry it) after 2 minutes (tier 1) to 10 minutes (tier 5)
+of staying alive with them, and attuned items never drop. Gear you brought stays with you.
 
 **Commander:** W/S or screen edges pan · A/D (or the left/right arrows) turn the camera, like the soldier · Z/C strafe (as for the soldier) · wheel zoom · 1–9 and 0 (the Ore Depot) pick a building, R rotate it, click to place
 (Shift keeps placing) · right-click to order the team to attack, defend or move there · Q/X powers · E clear order ·

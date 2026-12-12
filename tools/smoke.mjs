@@ -177,7 +177,7 @@ try {
   }, { viewport: { width: 390, height: 844 }, hasTouch: true });
 
   // Q.1 spike: the Quaternius-rig Terran (client/src/q-character.js) behind the starfall.qchar switch, off in every other scenario.
-  if (!existsSync(path.join(root, 'client/public/models/q/ual-mannequin.glb'))) console.log(formatResultLine({ name: 'qchar-spike', skipped: true }), '\nskip qchar-spike: client/public/models/q/ual-mannequin.glb is missing (run node tools/characters/fetch-quaternius.mjs)');
+  if (!existsSync(path.join(root, 'client/public/models/q/base/Superhero_Male_FullBody.glb'))) console.log(formatResultLine({ name: 'qchar-spike', skipped: true }), '\nskip qchar-spike: client/public/models/q/base/Superhero_Male_FullBody.glb is missing (Q.1b base characters)');
   else await scenario(browser, 'qchar-spike', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true, race: 'terran' });
@@ -2121,6 +2121,38 @@ try {
     await page.waitForTimeout(500);
     const after = await page.evaluate(() => window.starfall.game.net.match.locker.list(window.starfall.game.team).length);
     if (after !== 0) throw new Error('taking the item left it in the locker');
+  });
+
+  // D.1: the gear panel shows the attune ring and lock, and tier 3+ gear is greyed away from base.
+  await scenario(browser, 'death-drop', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.keyboard.press('Space');
+    await fastForward(page, 6);
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, p = m.players.get(g.myId), inv = m.inventory;
+      inv.give(p, inv.newItem({ base: 'armor.weave', tier: 1 }));
+      inv.give(p, inv.newItem({ base: 'implant.optic', tier: 2 }));
+      inv.give(p, inv.newItem({ base: 'implant.breacher', tier: 4 }));
+    });
+    // the tier 1 item attunes at 120 s, the others are on their way (the soldier is kept alive: a death would drop one)
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, p = m.players.get(g.myId);
+      for (let i = 0; i < 150 * 20 && !m.over; i++) { p.hp = p.maxHp; m.tick(0.05); }
+    });
+    await page.evaluate(() => {
+      const g = window.starfall.game, p = g.net.match.players.get(g.myId);
+      p.pos.x += 150; p.pos.y = g.net.match.terrain.heightAt(p.pos.x, p.pos.z);
+    });
+    await fastForward(page, 1);
+    await page.keyboard.press('KeyI');
+    await page.waitForTimeout(500);
+    const r = await page.evaluate(() => ({ att: document.querySelectorAll('.inv-slot.attuned').length, ring: document.querySelectorAll('.inv-att.ring').length, locked: document.querySelectorAll('.inv-slot.locked').length }));
+    if (r.att < 1 || r.ring < 1 || r.locked < 1) throw new Error(`expected an attuned item, an attuning ring and a locked tier 4 item: ${JSON.stringify(r)}`);
+    await page.screenshot({ path: path.join(out, 'death-drop.png') });
   });
 
   await scenario(browser, 'locker-phone', async (page) => {

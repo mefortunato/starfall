@@ -27,14 +27,14 @@ export const COLORS = { aurex: '#ffcf5a', unbound: '#ff6a2a' };
 export async function build(kind, faction, { armed = true } = {}) {
   const color = COLORS[faction];
   let c;
-  if (kind === 'q') { await loadQ(); c = new QCharacter('terran', color, null, { faction }); for (let i = 0; i < 200 && !c.q; i++) await new Promise((r) => setTimeout(r, 20)); }
+  if (kind === 'q') { await loadQ('terran'); c = new QCharacter('terran', color, null, { faction }); for (let i = 0; i < 200 && !c.q; i++) await new Promise((r) => setTimeout(r, 20)); }
   else { await loadRaceModel('terran'); c = new Character('terran', color, null, { faction }); for (let i = 0; i < 200 && !c.model; i++) await new Promise((r) => setTimeout(r, 20)); }
   if (armed) c.setWeapon(gunModel('carbine', faction === 'aurex' ? 0 : 1));
   return c;
 }
 
 /** Render one frame: characters [{c, x}] seen from azimuth (0 = from the front), at a framing distance. */
-export function frame(items, { az = 0.5, elev = 0.08, dist = 4.6, target = 0.95, label = null } = {}) {
+export function frame(items, { az = 0.5, elev = 0.08, dist = 5.2, target = 0.95, label = null } = {}) {
   for (const o of [...scene.children]) if (o.userData.char) scene.remove(o);
   for (const { c, x } of items) { c.group.position.set(x, 0, 0); c.group.userData.char = true; scene.add(c.group); c.group.updateMatrixWorld(true); }
   const cx = items.reduce((s, i) => s + i.x, 0) / items.length;
@@ -63,4 +63,6 @@ export async function stats() {
   const box = new THREE.Box3().setFromObject(a.scene);
   return { tris: tris.v, meshes: names, bones, height: box.max.y - box.min.y, clips: a.names };
 }
-window.QB = { armour, loadQ, GLTFLoader, MeshoptDecoder, build, frame, run, stats, THREE, scene };
+/** Hide the armour (fitting checks): body only. */
+export function strip(c, hideArmour = true) { c.q.scene.traverse((o) => { if (o.name.startsWith('armour-')) o.visible = !hideArmour; }); }
+window.QB = { strip, armour, loadQ, GLTFLoader, MeshoptDecoder, build, frame, run, stats, THREE, scene };

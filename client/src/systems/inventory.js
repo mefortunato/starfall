@@ -13,6 +13,7 @@ import {
   SLOTS, PACK_SIZE, MODULE_SLOTS, getBase, itemEffects, loadoutRating,
 } from '../../../shared/game/items.js';
 import { INVENTORY } from '../../../shared/game/inventory-data.js';
+import { attuneTime } from '../../../shared/game/systems/death-drop.js';
 import {
   CrateViews, AbilityFx, tooltipElement, itemTitle, tierColor, SLOT_NAMES, KIND_GLYPH,
 } from '../items-view.js';
@@ -20,7 +21,8 @@ import { sfx } from '../sfx.js';
 import { matches, comboLabel } from '../keybinds.js';
 
 const EQ_ORDER = Object.keys(SLOTS); // armor, implant, mod, program, utility
-const LOCK_HINT = 'Equip at a spawn point or while dead';
+const LOCK_HINT = 'Tier 3+ gear: change it at your stronghold or an outpost';
+const canMove = (inv, ...items) => inv.canEquip || items.filter(Boolean).every((it) => (it.tier ?? 1) <= INVENTORY.freeSwapMaxTier);
 
 const h = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -48,6 +50,7 @@ const fitsSlot = (item, slot) => targetSlot(item) === slot;
 export default function inventory(game) {
   const hudRoot = document.getElementById('hud');
   let inv = emptyInv();
+  let invAt = performance.now(); // when inv.carry was received
   const crates = new CrateViews(game.scene);
   const fx = new AbilityFx(game);
   let snapPerf = performance.now();
@@ -127,12 +130,12 @@ export default function inventory(game) {
     const item = itemAt(from);
     if (to.where === 'pack') {
       if (from.where === 'pack') return;
-      if (from.where === 'eq' && !inv.canEquip) return deny(LOCK_HINT);
+      if (from.where === 'eq' && !canMove(inv, item)) return deny(LOCK_HINT);
       if (!inv.pack.includes(null)) return deny('Pack full');
       send({ t: 'equip', uid, slot: null });
     } else {
       if (!fitsSlot(item, to.slot)) return deny(`That goes in ${SLOT_NAMES[targetSlot(item)] || 'another slot'}`);
-      if ((to.where === 'eq' || from.where === 'eq') && !inv.canEquip) return deny(LOCK_HINT);
+      if ((to.where === 'eq' || from.where === 'eq') && !canMove(inv, item, itemAt(to.where === 'eq' ? { where: 'eq', slot: to.slot, i: to.i ?? 0 } : to.where === 'mods' ? to : { where: 'pack', i: -1 }))) return deny(LOCK_HINT);
       if (from.where === to.where && from.slot === to.slot && from.i === to.i) return;
       send({ t: 'equip', uid, slot: to.slot, i: to.i ?? 0 });
     }
@@ -156,7 +159,7 @@ export default function inventory(game) {
     if (!aliveSoldier()) return deny('Only living soldiers can drop items');
     const from = locOf(uid);
     if (!from) return;
-    if (from.where === 'eq' && !inv.canEquip) return deny(LOCK_HINT);
+    if (from.where === 'eq' && !canMove(inv, itemAt(from))) return deny(LOCK_HINT);
     send({ t: 'drop', uid });
     sfx.ui();
   }
@@ -279,6 +282,17 @@ export default function inventory(game) {
       s.append(h('i', 'inv-glyph', KIND_GLYPH[base?.kind] || '?'), h('b', null, base?.name || item.base), h('small', null, `T${item.tier}`));
       const ch = inv.charges[item.uid];
       if (ch !== undefined) s.append(h('em', 'inv-charges', `×${ch}`));
+      const attuned = item.found && inv.att?.includes(item.uid);
+      let prog = 0;
+      if (attuned) { s.classList.add('attuned'); s.append(h('em', 'inv-att', '\u{1F512}')); }
+      else if (item.found && inv.carry?.[item.uid] !== undefined) {
+        // Seconds carried at the last sync plus the time since (only while alive), as a ring that fills up to the lock.
+        const secs = inv.carry[item.uid] + (aliveSoldier() ? (performance.now() - invAt) / 1000 : 0);
+        prog = Math.min(0.99, secs / attuneTime(item));
+        const ring = h('em', 'inv-att ring', '\u{1F512}');
+        ring.style.setProperty('--p', `${Math.round(prog * 100)}%`);
+        s.append(ring);
+      }
       s.draggable = true;
       s.addEventListener('dragstart', (e) => {
         drag = { uid: item.uid };
@@ -290,6 +304,8 @@ export default function inventory(game) {
       s.addEventListener('click', () => { hideTip(); quick(item.uid); });
       s.addEventListener('contextmenu', (e) => { e.preventDefault(); hideTip(); dropItem(item.uid); });
       const extra = ch !== undefined ? [`${ch} charge${ch === 1 ? '' : 's'} left`] : [];
+      if (attuned) extra.push('Attuned: yours, will not drop if you die');
+      else if (item.found) extra.push(`Found: may drop if you die until attuned (${Math.round(prog * 100)}%)`);
       const how = `${to.where === 'pack' ? 'Click: equip' : 'Click: unequip'} · Drag: move${aliveSoldier() ? ' · Right-click: drop' : ''}`;
       s.addEventListener('mouseenter', (e) => showTip(item, e, { extra, hint: locked ? LOCK_HINT : how }));
       s.addEventListener('mousemove', moveTip);
@@ -324,7 +340,7 @@ export default function inventory(game) {
     panel.append(head);
 
     const locked = !inv.canEquip;
-    if (locked) panel.append(h('p', 'inv-lock', `${LOCK_HINT}. You can still pick up, drop and fit commander modules.`));
+    if (locked) panel.append(h('p', 'inv-lock', `Away from base: tier ${INVENTORY.freeSwapMaxTier + 1}+ gear is locked until you reach your stronghold or an outpost. Tier 1-${INVENTORY.freeSwapMaxTier} gear can be changed anywhere.`));
 
     const cols = h('div', 'inv-cols');
     const eq = h('section', 'inv-eq');
@@ -335,7 +351,7 @@ export default function inventory(game) {
         const wrap = h('div', 'inv-cell');
         const n = SLOTS[slot] > 1 ? ` ${i + 1}` : '';
         wrap.append(h('label', null, `${SLOT_NAMES[slot]}${n}${slot === 'program' || slot === 'utility' ? ' · action bar' : ''}`));
-        wrap.append(slotEl(it, 'empty', { where: 'eq', slot, i }, { locked }));
+        wrap.append(slotEl(it, 'empty', { where: 'eq', slot, i }, { locked: locked && !!it && !canMove(inv, it) }));
         eqGrid.append(wrap);
       });
     }
@@ -344,7 +360,7 @@ export default function inventory(game) {
     const pack = h('section', 'inv-pack');
     pack.append(h('h3', null, `Pack ${inv.pack.filter(Boolean).length}/${PACK_SIZE}`));
     const packGrid = h('div', 'inv-grid pack');
-    inv.pack.forEach((it, i) => packGrid.append(slotEl(it, 'empty', { where: 'pack', i })));
+    inv.pack.forEach((it, i) => packGrid.append(slotEl(it, 'empty', { where: 'pack', i }, { locked: locked && !!it && !canMove(inv, it) })));
     pack.append(packGrid);
     if (aliveSoldier()) {
       const dz = h('div', 'inv-dropzone', 'Drag here (or right-click an item) to drop it on the ground');
@@ -473,7 +489,7 @@ export default function inventory(game) {
     id: 'inventory',
 
     onWelcome(data) {
-      if (data?.inv) inv = { ...emptyInv(), ...data.inv };
+      if (data?.inv) { inv = { ...emptyInv(), ...data.inv }; invAt = performance.now(); }
       for (const c of data?.loot || []) crates.set(c);
     },
 
@@ -483,8 +499,13 @@ export default function inventory(game) {
       inv(msg) {
         const { t, ...rest } = msg;
         inv = { ...emptyInv(), ...rest };
+        invAt = performance.now();
         promptKey = widgetKey = cmdKey = '';
         renderPanel();
+      },
+      invdrop(msg) {
+        const names = (msg.items || []).map((it) => itemTitle(it)).join(', ');
+        if (names) game.hud?.toast(`You dropped ${names}`, 'alert', 4000);
       },
       loot(msg) { const { t, ...c } = msg; crates.set(c); promptKey = ''; },
       lootdel(msg) { crates.remove(msg.id); promptKey = ''; },
