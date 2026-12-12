@@ -5,7 +5,25 @@
 The coordinating session rewrites this note at the end of every phase, so a new session can continue from it alone.
 Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 
-> **Update 2026-12-11 (latest, read this first): Phases 4 and 5 are built and merged** (1295 tests, 58 smoke scenarios, `npm run check` and a full
+> **Update 2026-12-12 (latest, read this first): art, economy and gate work merged for the next PR to main** (1418 tests, 65 smoke
+> scenarios; run `npm run gate`, see `docs/GATES.md`). Merged since the Phase 4/5 note below: **C.1** one economy (gathered + construction
+> sites only, options removed); **U.2** snapping windows; **U.4** minimap fog/exploration and solo fog; **T1** flake fixes; **T.2** parallel
+> smoke (`--jobs`), `npm run gate`, `npm run check:quick`; **D.1** death penalty (one random mid-quality *unattuned* item drops; attune time by
+> tier 120/240/360/480/600 s; tier 1-2 gear swaps anywhere, tier 3-5 only at the stronghold or an own outpost; DESIGN section 4); art track Q: **Q.1/Q.1b**
+> Quaternius base characters behind `?qchar` (default off; strafe twist fixed in `q-twist.js`), **Q.6** vegetation, **Q.7** creatures, **Q.8** guns,
+> **Q.10** props (CC0 packs; raw zips stay in gitignored `assets-src/`, processed glbs are committed; `docs/ASSETS.md` lists each). **Next:**
+> Q.9 melee weapons (FBX in `assets-src/melee/` must be converted to glTF; no Blender here, use three.js FBXLoader + GLTFExporter), Q.2-Q.5
+> (rig port, gear sockets, four races/two factions, tier visuals) once the owner picks the character direction and makes `?qchar` the default, Phase 6
+> workshop (P6.1-P6.3), R0.1 first public release gate list, loadout presets, the `CommanderAI.place()` iterator bug (Phase 4 note below), stale Track V
+> rows. **Known issues:** `services-sticky` fails alone under load (also on the pre-D.1 commit; unexplained); smoke flakes pass alone (list in
+> `docs/GATES.md`; many scenarios still use fixed sleeps that should be `waitForFunction`); art leftovers: Q.8 remote soldiers show tier-1 guns
+> and no casings, Q.10 saturated blue crates and no key card/syringe/health pack, Q.7 cartoony monsters, Q.1b weapon not hand-locked in melee, no recoil,
+> foot-slide untuned, stale "Quaternius rig" labels in the race picker, Q.6 forest +78% triangles. **Owner items:** create the Turso DB
+> (`docs/DEPLOY.md`), hand-check Vault models and race picker previews, decide character direction. **Usage/agent rules:** 50% five-hour start line,
+> 80% weekly cap, at most two agents, Sonnet by default and Opus only for AI/bot packages; agents start with `git checkout -B wp/<ID> claude/roadmap-orchestrator`
+> (or the new base branch); commit trailers per `docs/AGENTS.md`; no PR unless the owner asks.
+>
+> **Update 2026-12-11 (earlier): Phases 4 and 5 are built and merged** (1295 tests, 58 smoke scenarios, `npm run check` and a full
 > `npm run smoke` green at `b5fe355`, pushed on `claude/roadmap-orchestrator`). Merged this session: M.3a-f (motion fixes, gait presets, action
 > animations, Lumen/Graven proportions and coat), P4.1-P4.3 (Vault server, client, AI), P5.1 (accounts/storage), P5.2 (lobby, many matches),
 > P5.3 (brought gear, draft, result persistence; P6.1 hooks into `server/outcome.js` `settle`), P5.4 (account and lobby client), plus HUD fixes
