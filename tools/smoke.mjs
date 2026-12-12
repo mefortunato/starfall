@@ -1440,9 +1440,14 @@ try {
       const at = [[40, 25], [-40, 25], [40, -25], [-40, -25], [55, 0], [-55, 0], [0, 55], [0, -55]].map(([dx, dz]) => [g.soldier.pos.x + dx, g.soldier.pos.z + dz])
         .map((p) => ({ p, d: Math.min(1e9, ...own.map((w) => Math.hypot(w.x - p[0], w.z - p[1])), ...cover.map((s) => Math.hypot(s.x - p[0], s.z - p[1]) - 6)) }))
         .sort((a, b) => b.d - a.d)[0].p;
+      window.__nearSpot = at;
       put(q, at[0], at[1]); });
     await page.waitForTimeout(900);
-    const near = await inPage(page, (H) => { const { g, foes, redDot } = H, b = g.bodies.get(foes[0].id); return { hidden: b.hidden, visible: b.character.group.visible, dot: redDot(b.pos.x, b.pos.z) }; });
+    // At the default zoom the whole map fits (~0.2 px/m): an enemy 50 m off sits ~10 px from you, under your own arrow, which is
+    // drawn over everything (hud.drawMinimapSelf). Zoom in for this look (the enemy bot also walks at you meanwhile: back to its spot).
+    await inPage(page, (H) => { const at = window.__nearSpot; H.put(H.foes[0], at[0], at[1]); H.g.hud.mapSetPrefs({ zoom: 2 }); });
+    await page.waitForTimeout(250);
+    const near = await inPage(page, (H) => { const { g, foes, redDot } = H, b = g.bodies.get(foes[0].id); const r = { hidden: b.hidden, visible: b.character.group.visible, dot: redDot(b.pos.x, b.pos.z) }; g.hud.mapSetPrefs({ zoom: 0 }); return r; });
     console.log('    enemy near:', JSON.stringify(near));
     if (near.hidden || !near.visible || near.dot < 3) throw new Error(`an enemy in vision should be drawn: ${JSON.stringify(near)}`);
     await inPage(page, (H) => { const { foes, put, spot } = H; const [x, z] = spot(); put(foes[0], x, z); });
