@@ -4,6 +4,9 @@
 // ground and out of ponds. Each species has a full mesh near the camera and a tiny one farther out; the
 // preset sets how far trees are drawn (treeRadius), where the LOD switches (treeLodDist), how many survive
 // thinning (treeDensity) and whether they cast shadows (treeShadows). That is 6 draw calls in total.
+// Q.6: once the Quaternius nature kit has loaded (vegetation.js) the procedural meshes give way to its tree models: a few
+// variants per species, picked from a seeded hash, each with a full and a far LOD; the placement below is unchanged. If
+// the kit fails to load, the procedural trees stay.
 
 import * as THREE from 'three';
 import { createNoise2D } from 'simplex-noise';
@@ -12,6 +15,9 @@ import { CHUNK_SIZE } from '../../shared/constants.js';
 import { hash2, mulberry32, smoothstep } from '../../shared/terrain.js';
 import { TREES as T } from './trees-data.js';
 import { getQuality } from './quality.js';
+import { VEGETATION as VEG } from './vegetation-data.js';
+import { pickWeighted, lodFor } from './vegetation-logic.js';
+import { onNatureKit } from './vegetation.js';
 
 const KINDS = ['broadleaf', 'conifer', 'snag'];
 const CAPACITY = 2600;     // instances per mesh (a hard cap on a dense preset)
@@ -149,14 +155,50 @@ export class Trees {
       this.group.add(m);
     }
     scene.add(this.group);
+    this.kit = null;
     this.setDetail();
+    onNatureKit((kit) => this.setKit(kit));
+  }
+
+  /** Swaps the procedural trees for the kit's models (no-op if a model is missing). Safe to call before or after setDetail. */
+  setKit(kit) {
+    const names = Object.values(VEG.species).flat().map((e) => e.name);
+    if (this.kit || !names.every((n) => kit.has(n))) return;
+    const meshes = {};
+    const group = new THREE.Group();
+    group.name = 'trees-kit';
+    for (const kind of KINDS) {
+      VEG.species[kind].forEach((entry, vi) => {
+        const variant = kit.variant(entry.name, entry.scale, 'tree');
+        variant.lods.forEach((lod, li) => {
+          const m = new THREE.InstancedMesh(lod.geometry, lod.materials, VEG.capacity.tree);
+          m.count = 0;
+          m.frustumCulled = false;
+          m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          m.setColorAt(0, new THREE.Color(1, 1, 1));
+          m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+          m.name = `tree-${kind}-${vi}-${li}`;
+          meshes[`${kind}.${vi}.${li}`] = m;
+          group.add(m);
+        });
+      });
+    }
+    this.kit = kit;
+    this.procMeshes = this.meshes;
+    this.meshes = meshes;
+    this.group.visible = false;
+    this.kitGroup = group;
+    this.scene.add(group);
+    this.setDetail(this.preset);
   }
 
   /** Re-reads the preset (range, density, shadows). Call after a preset change. */
   setDetail(preset = getQuality()) {
     this.preset = preset;
-    this.group.visible = preset.treeRadius > 0;
-    for (const [name, m] of Object.entries(this.meshes)) m.castShadow = !!preset.treeShadows && name.endsWith('.full');
+    const on = preset.treeRadius > 0;
+    this.group.visible = on && !this.kit;
+    if (this.kitGroup) this.kitGroup.visible = on;
+    for (const [name, m] of Object.entries(this.meshes)) m.castShadow = !!preset.treeShadows && (name.endsWith('.full') || name.endsWith('.0'));
     this.dirty = true;
   }
 
@@ -210,6 +252,7 @@ export class Trees {
           lean: (hash2(gx, gz, seed + 7) - 0.5) * 0.08,
           tint: hash2(gx, gz, seed + 8), hue: hash2(gx, gz, seed + 9),
           rank: hash2(gx, gz, seed + 10),  // for density thinning: a tree is kept when rank < treeDensity
+          pick: hash2(gx, gz, seed + 11),  // which kit model variant of its species this tree is
         });
       }
     }
@@ -220,6 +263,7 @@ export class Trees {
   /** Per-frame: refills the instance lists when the camera has moved or the preset changed. */
   update(pos, time = 0) {
     this.mat.userData.uTime.value = time;
+    this.kit?.setTime(time);
     const p = this.preset;
     if (!p || p.treeRadius <= 0) return;
     if (!this.dirty && this.center && (pos.x - this.center.x) ** 2 + (pos.z - this.center.z) ** 2 < REBUILD_MOVE * REBUILD_MOVE) return;
@@ -243,9 +287,12 @@ export class Trees {
           if (tr.rank >= density) continue;
           const d2 = (tr.x - px) ** 2 + (tr.z - pz) ** 2;
           if (d2 > R2) continue;
-          const name = `${KINDS[tr.kind]}.${d2 < lod2 ? 'full' : 'far'}`;
+          const kind = KINDS[tr.kind];
+          const name = this.kit
+            ? `${kind}.${pickWeighted(VEG.species[kind], tr.pick)}.${lodFor(d2, this.preset.treeLodDist * VEG.lodScale, 3, VEG.lodStep)}`
+            : `${kind}.${d2 < lod2 ? 'full' : 'far'}`;
           const mesh = this.meshes[name], i = counts[name];
-          if (i >= CAPACITY) continue;
+          if (i >= mesh.instanceMatrix.count) continue;
           counts[name] = i + 1;
           e.set(tr.lean, tr.rot, tr.lean * 0.7);
           q.setFromEuler(e);
@@ -272,7 +319,8 @@ export class Trees {
 
   dispose() {
     this.scene.remove(this.group);
-    for (const mesh of Object.values(this.meshes)) { mesh.geometry.dispose(); mesh.dispose(); }
+    for (const mesh of Object.values(this.procMeshes ?? this.meshes)) { mesh.geometry.dispose(); mesh.dispose(); }
+    if (this.kitGroup) { this.scene.remove(this.kitGroup); for (const mesh of Object.values(this.meshes)) mesh.dispose(); }
     this.mat.dispose();
   }
 }

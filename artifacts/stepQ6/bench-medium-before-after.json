@@ -1,0 +1,284 @@
+{
+  "before": {
+    "spots": {
+      "forest": {
+        "n": 282,
+        "x": -120,
+        "z": 120
+      },
+      "rocks": {
+        "n": 1240,
+        "x": 120,
+        "z": -80
+      }
+    },
+    "shots": {
+      "forest": {
+        "top": [
+          [
+            "pond-reeds",
+            713,
+            35650
+          ],
+          [
+            "aliens",
+            27,
+            32292
+          ],
+          [
+            "aliens",
+            14,
+            19880
+          ],
+          [
+            "trees",
+            523,
+            18828
+          ],
+          [
+            "pond-rocks",
+            130,
+            10400
+          ],
+          [
+            "aliens",
+            5,
+            8670
+          ],
+          [
+            "flora-grass",
+            586,
+            8204
+          ],
+          [
+            "aliens",
+            3,
+            8127
+          ]
+        ],
+        "calls": 296,
+        "triangles": 438314,
+        "medianMs": 343.30000000074506,
+        "stats": {
+          "calls": 296,
+          "triangles": 438314,
+          "geometries": 275,
+          "textures": 83,
+          "programs": 58,
+          "avgCalls": 294,
+          "avgTriangles": 437010,
+          "maxCalls": 297,
+          "maxTriangles": 438404,
+          "quality": "medium"
+        },
+        "trees": 753,
+        "flora": 775,
+        "kit": false
+      },
+      "rocks": {
+        "top": [
+          [
+            "aliens",
+            31,
+            37076
+          ],
+          [
+            "pond-reeds",
+            713,
+            35650
+          ],
+          [
+            "aliens",
+            17,
+            24140
+          ],
+          [
+            "flora-grass",
+            1123,
+            15722
+          ],
+          [
+            "flora-heads",
+            306,
+            11016
+          ],
+          [
+            "flora-pebbles",
+            135,
+            10800
+          ],
+          [
+            "trees",
+            299,
+            10764
+          ],
+          [
+            "aliens",
+            6,
+            10404
+          ]
+        ],
+        "calls": 303,
+        "triangles": 458865,
+        "medianMs": 349.5,
+        "stats": {
+          "calls": 303,
+          "triangles": 460061,
+          "geometries": 279,
+          "textures": 83,
+          "programs": 58,
+          "avgCalls": 302,
+          "avgTriangles": 454711,
+          "maxCalls": 303,
+          "maxTriangles": 460061,
+          "quality": "medium"
+        },
+        "trees": 598,
+        "flora": 1898,
+        "kit": false
+      }
+    },
+    "errors": []
+  },
+  "after": {
+    "spots": {
+      "forest": {
+        "n": 282,
+        "x": -120,
+        "z": 120
+      },
+      "rocks": {
+        "n": 1240,
+        "x": 120,
+        "z": -80
+      }
+    },
+    "shots": {
+      "forest": {
+        "top": [
+          [
+            "flora-cover-2",
+            252,
+            62244
+          ],
+          [
+            "tree-broadleaf-1-2",
+            176,
+            43648
+          ],
+          [
+            "tree-broadleaf-0-2",
+            140,
+            43260
+          ],
+          [
+            "pond-reeds",
+            713,
+            35650
+          ],
+          [
+            "aliens",
+            27,
+            32292
+          ],
+          [
+            "tree-broadleaf-2-2",
+            156,
+            29952
+          ],
+          [
+            "tree-broadleaf-1-1",
+            33,
+            20559
+          ],
+          [
+            "aliens",
+            14,
+            19880
+          ]
+        ],
+        "calls": 357,
+        "triangles": 782049,
+        "medianMs": 424.5,
+        "stats": {
+          "calls": 357,
+          "triangles": 782049,
+          "geometries": 296,
+          "textures": 82,
+          "programs": 63,
+          "avgCalls": 355,
+          "avgTriangles": 779750,
+          "maxCalls": 358,
+          "maxTriangles": 782185,
+          "quality": "medium"
+        },
+        "trees": 753,
+        "flora": 724,
+        "kit": true
+      },
+      "rocks": {
+        "top": [
+          [
+            "flora-flower-1",
+            128,
+            86528
+          ],
+          [
+            "flora-cover-2",
+            280,
+            69160
+          ],
+          [
+            "flora-flower-0",
+            178,
+            52866
+          ],
+          [
+            "aliens",
+            31,
+            37076
+          ],
+          [
+            "pond-reeds",
+            713,
+            35650
+          ],
+          [
+            "flora-cover-0",
+            423,
+            32571
+          ],
+          [
+            "flora-cover-3",
+            160,
+            30240
+          ],
+          [
+            "tree-broadleaf-0-2",
+            95,
+            29355
+          ]
+        ],
+        "calls": 385,
+        "triangles": 947541,
+        "medianMs": 432.70000000018626,
+        "stats": {
+          "calls": 385,
+          "triangles": 947541,
+          "geometries": 300,
+          "textures": 82,
+          "programs": 63,
+          "avgCalls": 384,
+          "avgTriangles": 945647,
+          "maxCalls": 385,
+          "maxTriangles": 947541,
+          "quality": "medium"
+        },
+        "trees": 598,
+        "flora": 1592,
+        "kit": true
+      }
+    },
+    "errors": []
+  }
+}
