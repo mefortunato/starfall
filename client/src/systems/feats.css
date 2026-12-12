@@ -1,0 +1,8 @@
+/* The catalysts card (client/src/systems/feats.js): small, over the end screen, click to dismiss. */
+.feats-card {
+  position: fixed; right: 12px; top: 72px; z-index: 41; max-width: min(260px, calc(100vw - 24px)); box-sizing: border-box;
+  padding: 10px 12px; border: 1px solid var(--sf-line-soft, #56603a); border-radius: 10px; cursor: pointer;
+  background: var(--sf-panel, #1d2214f2); color: var(--sf-text, #e8efd8); font: 13px/1.4 system-ui, sans-serif; box-shadow: var(--sf-shadow, 0 8px 30px #000a);
+}
+.feats-card[hidden] { display: none; }
+.feats-card b { display: block; margin-bottom: 4px; color: var(--sf-gold, #ffe08a); }

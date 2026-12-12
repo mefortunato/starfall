@@ -205,7 +205,7 @@ export default function draft(match) {
 
   let frozen = null; // what the end of the match looked like: { brought, banked, found }
   function base() {
-    return { winner: over?.winner ?? null, time: over?.time ?? match.time, brought: frozen.brought, banked: frozen.banked, players: order.map((o) => ({ pid: o.id, bot: o.bot, score: o.score })) };
+    return { winner: over?.winner ?? null, time: over?.time ?? match.time, brought: frozen.brought, banked: frozen.banked, players: order.map((o) => ({ pid: o.id, bot: o.bot, score: o.score })), feats: match.feats?.result() ?? null };
   }
 
   function begin() {
