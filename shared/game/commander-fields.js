@@ -19,7 +19,7 @@
 
 import { FIELD_PLAN as P, OUTPOSTS as OUT, WINDOWS as W } from './fields-data.js';
 import { POWERS, STRUCTURES } from './data.js';
-import { intelOf } from './ai-vision.js';
+import { intelOf, knows } from './ai-vision.js';
 import { AI_VISION } from './ai-vision-data.js';
 import { fieldFree } from './bot-fields.js';
 import { endParty as endCampParty, partyOf as campParty } from './bot-camps.js';
@@ -88,7 +88,7 @@ export function fieldIntel(ai, intel = intelOf(ai.m, ai.team)) {
   const m = ai.m, team = ai.team, now = m.time;
   const foes = intel.soldiers().filter((e) => now - e.at <= P.foeAge);
   const turrets = intel.structures().filter((e) => STRUCTURES[e.type]?.turret && e.type !== 'stronghold');
-  const views = m.fields.list();
+  const views = m.fields.list().filter((v) => knows(m, team, 'field', v.n)); // U.4: only discovered fields
   const held = [0, 1].map((t) => views.filter((v) => v.owner === t).length);
   const dom = [0, 1].map((t) => m.dominance?.dominance?.(t) ?? 0);
   const of = (v) => ({

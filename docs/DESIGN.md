@@ -1609,7 +1609,7 @@ stronghold toward the centre, when no team beacon is within 18 m. The AI command
 prints a `vision` line.
 
 **7. Settings.** `VISION.enabled` (data, default true); a match setting `settings.vision` (true / false) overrides it; the solo
-gear sandbox has the fog off (`VISION.sandbox`). With the fog off nothing is filtered and the item still works.
+match has the same fog (`VISION.sandbox`, true since U.4). With the fog off nothing is filtered and the item still works.
 
 **8. Protocol.** `scout { op: 'want', on }` (client → match); `scout { k: 'state', want, n }` (own, on change); `vis { k: 'add',
 b: [row] }`, `vis { k: 'del', id, why, by? }` (why: destroyed, expired, replaced, left, lost = the enemy no longer sees it),
@@ -1646,6 +1646,31 @@ team cannot see with `'invalid'` (counted in `combat.stats.blind`). Numbers in `
 `match.aiVision = { intel, goal, botState, errand, planted, stats }`; tests `tests/vision-ai.test.js`; `sim` prints an `ai vision (B.3)`
 line. Trees and bushes are not in shared data, so "cover" means low ground plus nearby rocks or ruins. Bot recall buy reserve is
 450 (was 600) because bots earn less under the fog.
+
+**As built (U.4, exploration; owner reports 2026-12-11).** What a team knows of the map is a per-team **discovered set**. A location
+(Brood camp, alien nest, Control Field, abandoned outpost, ore seam, flux well; the enemy stronghold and other enemy structures through
+`known`/`sadd`) is discovered the first time its centre is in the team's vision (a soldier, structure, pet or beacon radius, plus the
+location's own radius and `VISION.discover.pad`) and then stays a **remembered mark**: dimmed on the minimap, with no live state (a camp
+is not "alive" or "cleared", a field has no holder or progress, a seam no stock, a nest no alive or dead look). The **live layer**
+(positions, hp, holders, camp and nest state, ore stock, enemy dots) shows only inside current vision or a beacon, as before; the
+news of a remembered place waits until it is seen (`camp`, `nest`, `ore stock`, and the holder of a field as a silent `fld { k: 'own' }`).
+At the start a team knows its base area (the stronghold sees 140 m), so the minimap shows that and a faint shade elsewhere; the **explored
+shade** is a 30 m grid of cells the team has had in vision (`VISION.discover.cell`), drawn into the same fog image the commander's terrain
+uses (unexplored 0.86 fog, explored but out of vision 0.72, in vision clear).
+**Server:** `match.vision.knows(team, kind, id)`, `.state()` ('live' | 'mem' | null), `.discovered(team)`, `.explored(team)`, `.discoverAll()`
+(tests and tools); the welcome and `filterMessage` cut the camp, nest, field and seam rows to the discovered ones, `disc` events carry
+new discoveries (rows only for what needs server data), `welcome.sys.vision.disc` carries the set and the explored cells (hex) for a
+reconnect. The enemy stronghold is no longer known from the start (`VISION.discover.knownEnemyStronghold` restores it).
+**Solo:** `VISION.sandbox` is now `true`: solo vs AI runs the same fog, the same filter in the in-page match and the same exploration;
+that one switch (or `settings.vision = false` for one match) gives a fully visible solo map to tests and tools.
+**AI:** bots and the AI commander plan only against discovered locations (`knows()` in `ai-vision.js`: camps, nests, fields, seams,
+wells; `TeamIntel.enemyBase()` for the stronghold). Until the stronghold is found the wave and idle bots **search**: they walk to
+`AI_VISION.commander.search.shares` of the way from their stronghold to the far side of the map (the map's direction is known, like the
+minimap's fixed orientation; the base itself is not). The sim prints a `discovery (U.4)` line (discovered and explored share per team per
+minute). Cost: first contact between AI teams comes later (first damage on seed 11 at 689 s, was 322 s).
+**Known limits:** the client still derives the terrain and the seed-made map (wells, nests, outposts, fields, camp sites) from the seed,
+so a modified client can compute where sites are (and the terrain flattens at them); what it cannot get is any server data about them
+(rows, state) before discovery. The 3D pieces of undiscovered outposts are not hidden in the commander's view (undiscovered wells are); the `alert` banner text of a Control Field window names the field.
 
 ### 17.14 Redeploy at any spawn point (owner request 2026-12-08; R.1 built)
 

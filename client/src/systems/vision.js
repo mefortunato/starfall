@@ -18,7 +18,8 @@ import * as THREE from 'three';
 import { SCOUT, SCOUT_ID } from '../../../shared/game/vision-data.js';
 import { SEA_LEVEL } from '../../../shared/constants.js';
 import { VISION_UI as U } from '../vision-ui-data.js';
-import { radiiOf, visionSources, fogCircles, sourcesKey, bodyHidden, Ghosts, scoutPlacement } from '../vision-ui.js';
+import { radiiOf, visionSources, fogCircles, sourcesKey, bodyHidden, Ghosts, scoutPlacement, seenAt } from '../vision-ui.js';
+import { exploreGrid, decodeCells, locKey, cellCentre } from '../../../shared/game/vision.js';
 import { createBeaconAssets, buildBeacon, buildGhost } from '../beacon-view.js';
 import { sfx } from '../sfx.js';
 
@@ -47,8 +48,23 @@ export default function vision(game) {
   fogTex.flipY = false;
   let sources = [], fogKey = null, fogT = 0, fogDirty = true;
   const R = game.map.radius;
+  // U.4: what the team has discovered (location keys) and explored (cells of the explored grid), from welcome.sys.vision.disc
+  // and the `disc` events. The server never sends an undiscovered location; these sets only decide what the map draws.
+  let grid = exploreGrid(R);
+  let explore = false;                 // the match tells the exploration is on (welcome.sys.vision.disc)
+  const known = new Set();
+  const cells = new Set();
+  const mask = document.createElement('canvas');     // one pixel per cell, white where explored (scaled up, smoothed, over the fog)
+  let mctxMask = null;
+  const markCell = (c) => { cells.add(c); if (mctxMask) mctxMask.fillRect(c % grid.n, Math.floor(c / grid.n), 1, 1); };
+  function resetMask() {
+    mask.width = mask.height = grid.n;
+    mctxMask = mask.getContext('2d');
+    mctxMask.fillStyle = '#fff';
+    for (const c of cells) mctxMask.fillRect(c % grid.n, Math.floor(c / grid.n), 1, 1);
+  }
   const terr = game.world?.groundMat?.userData?.uniforms;
-  if (terr) { terr.uFogTex.value = fogTex; terr.uFogR.value = R; terr.uFogA.value = U.fog.alpha; }
+  if (terr) { terr.uFogTex.value = fogTex; terr.uFogR.value = R; terr.uFogA.value = U.fog.unexploredAlpha; }
 
   function ownSources() {
     const soldiers = [];
@@ -68,9 +84,16 @@ export default function vision(game) {
     const N = U.fog.res, [r, g, b] = U.fog.color;
     fctx.globalCompositeOperation = 'source-over';
     fctx.clearRect(0, 0, N, N);
-    fctx.fillStyle = `rgba(${r},${g},${b},${U.fog.alpha})`;
+    fctx.fillStyle = `rgba(${r},${g},${b},${explore ? U.fog.unexploredAlpha : U.fog.alpha})`;
     fctx.fillRect(0, 0, N, N);
     fctx.globalCompositeOperation = 'destination-out';
+    if (explore) { // explored ground keeps only the ordinary fog: the unexplored shade is lifted there
+      fctx.globalAlpha = 1 - U.fog.alpha / U.fog.unexploredAlpha;
+      fctx.imageSmoothingEnabled = true;
+      const k = (grid.n * grid.cell) / (2 * R); // the grid covers the map square (cells of grid.cell m)
+      fctx.drawImage(mask, 0, 0, N * k, N * k);
+      fctx.globalAlpha = 1;
+    }
     for (const c of fogCircles(sources, R, N)) {
       const grad = fctx.createRadialGradient(c.x, c.y, 0, c.x, c.y, c.r);
       grad.addColorStop(0, 'rgba(0,0,0,1)');
@@ -254,10 +277,25 @@ export default function vision(game) {
       return out;
     },
 
+    /** U.4: has the team discovered this location (kind 'well' | 'nest' | 'outpost' | 'field' | 'seam' | 'camp')? True with the exploration off. */
+    knows(kind, id) { return !explore || known.has(locKey(kind, id)); },
+    /** U.4: 'live' (in the team's vision now) or 'mem' (remembered) for a place; always 'live' with the fog off. */
+    markState(x, z, pad = 0) { return !on || seenAt(sources, x, z, pad) ? 'live' : 'mem'; },
+    get exploring() { return explore; },
+
     onWelcome(data) {
       if (!data) return;
       on = !!data.on;
       radii = radiiOf(data);
+      if (data.disc) {
+        explore = true;
+        grid = exploreGrid(R);
+        known.clear(); cells.clear();
+        for (const k of data.disc.loc ?? []) known.add(k);
+        for (const c of decodeCells(data.disc.cells, grid)) cells.add(c);
+        resetMask();
+        game.refreshWells?.();
+      }
       if (data.scout) scout = { ...SCOUT, ...data.scout, reveal: data.r?.beacon ?? SCOUT.reveal };
       for (const row of data.beacons || []) addBeacon(row, false);
       if (data.state) { want = !!data.state.want; n = data.state.n | 0; }
@@ -266,6 +304,18 @@ export default function vision(game) {
     },
 
     messages: {
+      // U.4: new discoveries: location keys, the rows the systems need to show them (camps, nests, fields, seams), explored cells.
+      disc(msg) {
+        explore = true;
+        for (const k of msg.loc ?? []) known.add(k);
+        for (const c of msg.cells ?? []) markCell(c);
+        for (const [id, part] of Object.entries(msg.sys ?? {})) {
+          const sys = game.systems?.find((x) => x.id === id);
+          if (sys) (sys.onDiscover ?? sys.onWelcome)?.call(sys, part);
+        }
+        fogDirty = true;
+        game.refreshWells?.();
+      },
       scout(msg) {
         if (msg.k !== 'state') return;
         const changed = want !== msg.want || n !== msg.n;
@@ -318,7 +368,7 @@ export default function vision(game) {
       if (game.vision === api) game.vision = null;
     },
 
-    get state() { return { on, want, n, beacons: beacons.size, own: [...beacons.values()].filter((b) => own(b.row)).length, sources: sources.length, ghosts: ghosts.m.size, placing: !!placing }; },
+    get state() { return { on, want, n, explore, known: known.size, cells: cells.size, knownKeys: [...known], beacons: beacons.size, own: [...beacons.values()].filter((b) => own(b.row)).length, sources: sources.length, ghosts: ghosts.m.size, placing: !!placing }; },
     debug: { beacons, ghosts, get sources() { return sources; }, fogCanvas, noFog: false }, // noFog: tests compare the minimap with and without
   };
   game.vision = api;
@@ -343,6 +393,19 @@ export default function vision(game) {
     ctx.beginPath();
     ctx.arc(N / 2, N / 2, N / 2, 0, Math.PI * 2);
     ctx.clip();
+    // U.4: abandoned outposts the team has discovered (they have no live state: a remembered mark, brighter inside vision).
+    if (explore) {
+      const Rm = U.remembered, half = Rm.outpostHalf * s;
+      for (const o of game.map.outposts ?? []) {
+        if (!known.has(locKey('outpost', o.id))) continue;
+        const [x, y] = h.map(o.x, o.z, N);
+        ctx.globalAlpha = seenAt(sources, o.x, o.z, o.radius ?? 0) ? 0.9 : Rm.alpha;
+        ctx.strokeStyle = Rm.outpost; ctx.lineWidth = 1.4 * s;
+        ctx.strokeRect(x - half, y - half, half * 2, half * 2);
+        ctx.beginPath(); ctx.moveTo(x - half, y + half); ctx.lineTo(x, y - half * 1.5); ctx.lineTo(x + half, y + half); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
     // Faded last-seen enemy soldiers.
     for (const g of ghosts.list(nowS())) {
       const [x, y] = h.map(g.x, g.z, N);

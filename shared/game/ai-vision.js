@@ -15,7 +15,7 @@
 
 import { AI_VISION as AV } from './ai-vision-data.js';
 import { STRUCTURES } from './data.js';
-import { SCOUT } from './vision-data.js';
+import { SCOUT, VISION } from './vision-data.js';
 
 const MEM = AV.memory;
 const intels = new WeakMap();
@@ -37,9 +37,8 @@ export class TeamIntel {
     this.found = new Map();     // enemy beacon id → { id, x, z, at }
     this.camps = new Map();     // camp id → { state, boss, mobs, at }
     this.stats = { looks: 0, sightings: 0, ghostsCleared: 0 };
-    // The map shape: the enemy stronghold is known from the start (never seen, so its confidence starts at 0).
-    const e = m.teams[1 - team]?.stronghold;
-    if (e) this.structs.set(e.id, { id: e.id, type: 'stronghold', x: e.x, z: e.z, at: -Infinity });
+    this.seeded = false;
+    this.searched = new Set();  // indexes of AI_VISION.commander.search.shares the team has looked at
   }
 
   sees(obj) { return !this.m.vision || this.m.vision.canSee(this.team, obj); }
@@ -49,8 +48,14 @@ export class TeamIntel {
 
   update() {
     const m = this.m, team = this.team, now = m.time;
+    if (!m.vision) return; // the match is still being built: nothing is seen yet (it would count as everything seen)
     this.at = now;
     this.stats.looks++;
+    if (!this.seeded) { // the enemy stronghold is known from the start only when the match says so (U.4: else it is discovered like the rest)
+      this.seeded = true;
+      const e = m.teams[1 - team]?.stronghold;
+      if (e && (!m.vision?.discoverOn || VISION.discover.knownEnemyStronghold)) this.structs.set(e.id, { id: e.id, type: 'stronghold', x: e.x, z: e.z, at: -Infinity });
+    }
     for (const s of m.structures.values()) {
       if (s.team === team || s.hp <= 0 || !this.sees(s)) continue;
       const e = this.structs.get(s.id);
@@ -74,6 +79,10 @@ export class TeamIntel {
         if (gone || now - e.at > MEM.decay.beacon) this.found.delete(id);
       }
     }
+    if (!this.enemyBase()) for (let i = 0; i < AV.commander.search.shares.length; i++) {
+      const q = lanePoint(laneOf(m, team), AV.commander.search.shares[i]);
+      if (this.visible(q.x, q.z, AV.commander.search.look)) this.searched.add(i);
+    }
     for (const c of m.camps?.list?.() ?? []) {
       if (this.visible(c.x, c.z, MEM.look)) this.camps.set(c.id, { state: c.state, boss: !!c.boss, mobs: c.mobs?.length ?? 0, at: now });
     }
@@ -83,6 +92,20 @@ export class TeamIntel {
     if (!entry) return 0;
     const age = this.m.time - entry.at;
     return age <= 0 ? 1 : Math.max(0, 1 - age / (MEM.decay[kind] ?? MEM.decay.structure));
+  }
+
+  /** The enemy stronghold as the team knows it ({ id, x, z, ... }), or null while it is undiscovered (U.4). */
+  enemyBase() {
+    for (const e of this.ensure().structs.values()) if (e.type === 'stronghold') return e;
+    return null;
+  }
+
+  /** While the enemy stronghold is unknown: the next point to search ({ x, z }), else null. */
+  searchPoint() {
+    this.ensure();
+    if (this.enemyBase()) return null;
+    const sh = AV.commander.search.shares, i = sh.findIndex((_, k) => !this.searched.has(k));
+    return lanePoint(laneOf(this.m, this.team), sh[i < 0 ? sh.length - 1 : i]);
   }
 
   structures() { return [...this.ensure().structs.values()]; }
@@ -97,6 +120,9 @@ export class TeamIntel {
     return { state: r.state, boss: r.boss, mobs: r.mobs };
   }
 }
+
+/** Does `team` know the location (a discovered camp, nest, field, seam, well or outpost)? True with the exploration off. */
+export const knows = (m, team, kind, id) => !m.vision?.knows || m.vision.knows(team, kind, id);
 
 // ---------------------------------------------------------------- Scout Beacon spots
 

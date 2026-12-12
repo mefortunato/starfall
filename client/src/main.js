@@ -225,7 +225,7 @@ async function playSolo() {
   document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
   const seed = (store.get('soloSeed', 1000) + 1) >>> 0;
   store.set('soloSeed', seed);
-  net = await startSolo({ seed, soldiers: prefs.size, skill: prefs.skill, settings: { ...armory.settings(), ...(new URLSearchParams(location.search).has('fog') ? { vision: true } : {}) } }, router()); // ?fog: the fog of war in solo (off in the gear sandbox by default, vision-data.js)
+  net = await startSolo({ seed, soldiers: prefs.size, skill: prefs.skill, settings: { ...armory.settings(), ...(new URLSearchParams(location.search).has('fog') ? { vision: true } : new URLSearchParams(location.search).has('nofog') ? { vision: false } : {}) } }, router()); // ?fog / ?nofog: force the fog of war on or off in solo (U.4: on by default, VISION.sandbox in vision-data.js; ?nofog is for smoke scenarios that need a fully visible map)
   const gear = armory.gear(); // Sandbox Armory loadout: solo only, online sends none
   net.send(gear ? { ...joinMessage(), gear } : joinMessage());
 }

@@ -23,6 +23,7 @@
 // Fog (B.1): an enemy worker is in a client's data only while that client's team sees it (match.vision.canSee).
 
 import { mulberry32 } from '../../terrain.js';
+import { knows } from '../ai-vision.js';
 import { STRUCTURES, MATCH } from '../data.js';
 import { ECONOMY as E, DEPOT } from '../economy-data.js';
 import { CONSTRUCTION as CN, CONSTRUCTION_TEXT as CT } from '../construction-data.js';
@@ -188,7 +189,7 @@ export default function workers(match) {
     if (!home) return null;
     let best = null, bs = Infinity;
     for (const s of gs.seams) {
-      if (s.side !== w.team || !A.kinds.includes(s.kind) || s.stock < A.minStock) continue;
+      if (!knows(match, w.team, 'seam', s.id) || s.side !== w.team || !A.kinds.includes(s.kind) || s.stock < A.minStock) continue;
       const drop = g().nearestDropOff?.(w.team, s.x, s.z);
       const trip = drop ? drop.d : flat(s, home); // N6d: the walk with the load (a depot near the seam shortens it)
       if (trip > A.maxDist) continue;

@@ -431,6 +431,10 @@ export default function aliens(game) {
       ctx.beginPath();
       for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
       ctx.closePath();
+      if (game.vision?.markState(v.obj.position.x, v.obj.position.z, 12) === 'mem') { // U.4: remembered nest: no alive or dead state
+        ctx.globalAlpha = 0.55; ctx.strokeStyle = '#8c7a96'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.globalAlpha = 1;
+        continue;
+      }
       if (v.data.alive !== false) { ctx.fillStyle = COL.mapNest; ctx.fill(); ctx.strokeStyle = COL.mapNestEdge; } else { ctx.strokeStyle = COL.mapDead; }
       ctx.lineWidth = 1.5;
       ctx.stroke();

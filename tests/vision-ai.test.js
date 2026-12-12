@@ -29,6 +29,14 @@ function hiddenOutpost(m) {
   return s;
 }
 
+/** Lets team 0 see the enemy stronghold once (U.4: it is a discovery) and then walk away again. */
+function revealStronghold(m, intel) {
+  const q = soldierOf(m, 0), back = { x: q.pos.x, z: q.pos.z }, e = m.teams[1].stronghold;
+  stand(m, q, e.x + 60, e.z);
+  intel.update();
+  stand(m, q, back.x, back.z);
+}
+
 test('the commander plans only from what its team sees: a hidden outpost is unknown until seen, then remembered', () => {
   const m = live();
   const ai = m.teams[0].ai, intel = intelOf(m, 0);
@@ -36,7 +44,10 @@ test('the commander plans only from what its team sees: a hidden outpost is unkn
   intel.update();
   assert.equal(intel.structure(out.id), null, 'not seen: not in memory');
   for (let i = 0; i < 20; i++) assert.notEqual(ai.pickTarget(intel)?.id, out.id, 'never a target while hidden');
-  assert.equal(ai.pickTarget(intel).type, 'stronghold', 'the enemy stronghold is always known (the map shape)');
+  assert.equal(ai.pickTarget(intel), null, 'U.4: the enemy stronghold is unknown until seen: nothing to attack yet');
+  assert.ok(intel.searchPoint(), 'so the team searches');
+  revealStronghold(m, intel);
+  assert.equal(ai.pickTarget(intel).type, 'stronghold', 'once discovered, the stronghold is a target');
   // A soldier of team 0 walks up to it: now it is remembered, and stays remembered when the soldier leaves.
   const q = soldierOf(m, 0);
   const back = { x: q.pos.x, z: q.pos.z };
@@ -88,9 +99,10 @@ test('memory decays: confidence falls linearly, soldiers are forgotten, unseen e
 test('scouting: a wave target not seen for long gets a scout; the trip ends when the target is seen', () => {
   const m = live();
   const ai = m.teams[0].ai, intel = intelOf(m, 0);
+  revealStronghold(m, intel);
   const target = intel.structure(m.teams[1].stronghold.id);
-  assert.ok(target && target.at === -Infinity, 'the enemy stronghold: known, never seen');
-  m.time = Math.max(m.time, AV.commander.scoutAge + 1);
+  assert.ok(target, 'the enemy stronghold: discovered');
+  m.time += AV.commander.scoutAge + 1;
   ai.scoutAt = -1e9;
   ai.scoutThink(intel, target);
   const trip = ai.scoutTrip;

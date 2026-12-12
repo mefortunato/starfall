@@ -26,8 +26,9 @@
 // place(p, x?, z?), plant(p, x, z), buy(p, n?), n(p), want(p, on), stats }.
 
 import { VISION as V, SCOUT as S, SCOUT_ID, SCOUT_TEXT as T, ACTION_LIST } from '../vision-data.js';
-import { beaconSeen, placementError, affordable, botBuys, botOnApproach, structureRadius } from '../vision.js';
+import { beaconSeen, placementError, affordable, botBuys, botOnApproach, structureRadius, exploreGrid, cellsInCircle, encodeCells, locKey } from '../vision.js';
 import { STRUCTURES, MATCH } from '../data.js';
+import { ECONOMY } from '../economy-data.js';
 import { SEA_LEVEL } from '../../constants.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -57,10 +58,21 @@ export default function vision(match) {
   const carry = new WeakMap();                  // soldier → { want, n, sent }
   const botAt = new WeakMap();                  // bot → next think time
 
-  for (const t of TEAMS2) for (const u of TEAMS2) {
-    const s = match.teams[u].stronghold;
-    if (s && u !== t) known[t].set(s.id, { x: s.x, z: s.z, r: STRUCTURES.stronghold.radius }); // the map shape: both bases are known
+  // U.4: the enemy stronghold is a location like the others, known once seen (VISION.discover.knownEnemyStronghold = the old rule).
+  const D = V.discover;
+  const discoverOn = on && D.enabled;
+  if (!discoverOn || D.knownEnemyStronghold) {
+    for (const t of TEAMS2) for (const u of TEAMS2) {
+      const s = match.teams[u].stronghold;
+      if (s && u !== t) known[t].set(s.id, { x: s.x, z: s.z, r: STRUCTURES.stronghold.radius });
+    }
   }
+  // U.4: the discovered locations and explored cells per team (see "exploration" below).
+  const disc = TEAMS2.map(() => new Set());          // team → location keys ('camp:c0', 'field:2', ...)
+  const explored = TEAMS2.map(() => new Set());      // team → explored cell numbers
+  const fresh = TEAMS2.map(() => ({ loc: [], cells: [] })); // told to the team's clients at the next reveal pass
+  const grid = exploreGrid(match.map.radius, D.cell);
+  stats.disc = { found: 0, cells: 0, msgs: 0, byKind: {}, firstAt: {}, sent: 0, bytes: 0 };
 
   const isTeam = (t) => t === 0 || t === 1;
   const tickKey = () => match.tickCount ?? 0;
@@ -288,6 +300,145 @@ export default function vision(match) {
     match.actions.provide((p) => (carry.get(p)?.n > 0 ? [rec.id] : null));
   }
 
+
+  // ---------------------------------------------------------------- exploration (U.4)
+  // The locations a team can discover are the map's sites and the systems' places: wells, nests, outposts, Control Fields, ore
+  // seams, Brood camps (the stronghold and other enemy structures use `known`). A location is discovered when its centre is
+  // first in the team's vision (VISION.discover.pad on top of its own radius) and stays so. What a team is told of a location
+  // it has discovered: the static row at once (`disc` event, or the welcome), the live state only while it is in vision (the
+  // deferred events below carry it later). A modified client therefore never holds an undiscovered camp, nest, field or seam.
+
+  let locList = null;
+  function locs() {
+    if (locList) return locList;
+    locList = [];
+    const add = (kind, id, o, radius = 0) => locList.push({ key: locKey(kind, id), kind, id, x: o.x, z: o.z, pad: D.pad[kind] + radius });
+    for (const w of match.map.wells ?? []) add('well', w.id, w);
+    for (const n of match.map.nests ?? []) add('nest', n.id, n, n.radius ?? 10);
+    for (const o of match.map.outposts ?? []) add('outpost', o.id, o, o.radius ?? 0);
+    for (const f of match.map.fields ?? []) add('field', f.n, f, f.radius ?? 0);
+    for (const s of match.gathering?.seams ?? []) add('seam', s.id, s);
+    for (const c of match.camps?.sites ?? []) add('camp', c.id, c);
+    return locList;
+  }
+  const locByKey = new Map();
+  const locOf = (kind, id) => { if (!locByKey.size) for (const l of locs()) locByKey.set(l.key, l); return locByKey.get(locKey(kind, id)) ?? null; };
+
+  /** Does `team` know the location? (true with the fog or the exploration off, and for no team: spectators, tools). */
+  function knows(team, kind, id) {
+    if (!discoverOn || !isTeam(team)) return true;
+    return disc[team].has(locKey(kind, id));
+  }
+  /** 'live' (discovered and in vision now), 'mem' (discovered, out of vision) or null (undiscovered). */
+  function locState(team, kind, id) {
+    if (!discoverOn || !isTeam(team)) return 'live';
+    if (!disc[team].has(locKey(kind, id))) return null;
+    const l = locOf(kind, id);
+    return !l || visibleTo(team, l.x, l.z, l.pad) ? 'live' : 'mem';
+  }
+
+  let discKey = [-1, -1];
+  /** Finds what `team` now has in vision: new locations and new cells go to the team's `fresh` lists (once per tick per team). */
+  function discoverPass(team) {
+    if (!discoverOn || discKey[team] === tickKey()) return;
+    discKey[team] = tickKey();
+    const f = fresh[team], set = disc[team], ex = explored[team];
+    for (const l of locs()) {
+      if (set.has(l.key) || !visibleTo(team, l.x, l.z, l.pad)) continue;
+      set.add(l.key);
+      f.loc.push(l.key);
+      stats.disc.found++;
+      stats.disc.byKind[l.kind] = (stats.disc.byKind[l.kind] ?? 0) + 1;
+      (stats.disc.firstAt[team] ??= {})[l.kind] ??= r1(match.time);
+    }
+    for (const { o, r } of liveSources(team)) {
+      for (const c of cellsInCircle(grid, o.x, o.z, r)) if (!ex.has(c)) { ex.add(c); f.cells.push(c); stats.disc.cells++; }
+    }
+  }
+
+  // The four systems whose welcome rows describe locations; rows are cut to what the team may hold (shapeSys).
+  const sysWelcome = (id) => match.systems.find((s) => s.id === id)?.welcome?.();
+  /** A Control Field window row `[n, state, left, pct, team, contested, c0, c1]` without the capture progress and head counts (the field is out of vision). */
+  const windowOnly = (r) => [r[0], r[1], r[2], 0, -1, 0, 0, 0];
+  const STATIC_CAMP = (r) => ({ id: r.id, x: r.x, z: r.z, side: r.side, kind: r.kind });
+
+  /**
+   * The location rows of a welcome-shaped `sys` (camps, aliens.nests, fields, gathering.seams) cut for `team`: only discovered
+   * locations (only those in `only` when given); live state only while in vision, otherwise the static row and the live
+   * state deferred until the place is seen. Returns a new sys object (the original is left as it is).
+   */
+  function shapeSys(team, sys, only = null) {
+    const out = { ...sys };
+    const pick = (kind, id) => (only && !only.has(locKey(kind, id)) ? null : locState(team, kind, id));
+    const hold = (key, kind, id, msg) => { const l = locOf(kind, id); if (l) pending[team].set(key, { x: l.x, z: l.z, pad: l.pad, msg }); };
+    if (sys.camps?.camps) {
+      const camps = [];
+      for (const r of sys.camps.camps) {
+        const st = pick('camp', r.id);
+        if (!st) continue;
+        if (st === 'live') { camps.push(r); pending[team].delete(`camp:${r.id}`); } else { camps.push(STATIC_CAMP(r)); hold(`camp:${r.id}`, 'camp', r.id, { t: 'camp', ...r }); }
+      }
+      out.camps = { ...sys.camps, camps };
+    }
+    if (sys.aliens?.nests) {
+      const nests = [];
+      for (const n of sys.aliens.nests) {
+        const st = pick('nest', n.id);
+        if (!st) continue;
+        if (st === 'live' || n.alive) { nests.push(n); pending[team].delete(`nest:${n.id}`); } else { nests.push({ ...n, alive: true }); hold(`nest:${n.id}`, 'nest', n.id, { t: 'nest', id: n.id, alive: false, regrowAt: null }); }
+      }
+      out.aliens = { ...sys.aliens, nests };
+    }
+    if (sys.fields?.f) {
+      const f = [], o = [], w = [];
+      sys.fields.f.forEach((r, i) => {
+        const st = pick('field', r.n);
+        if (!st) return;
+        f.push(r);
+        const own = sys.fields.o?.[i] ?? -1;
+        if (st === 'live') { o.push(own); pending[team].delete(`fld:${r.n}`); } else { o.push(-1); if (own !== -1) hold(`fld:${r.n}`, 'field', r.n, { t: 'fld', k: 'own', f: r.n, o: own }); }
+      });
+      for (const row of sys.fields.w ?? []) {
+        const st = pick('field', row[0]);
+        if (st) w.push(st === 'live' ? row : windowOnly(row));
+      }
+      out.fields = { ...sys.fields, f, o, w };
+    }
+    if (sys.gathering?.seams) {
+      const seams = [];
+      sys.gathering.seams.forEach((r, i) => {
+        const st = pick('seam', r.id);
+        if (!st) return;
+        seams.push(st === 'mem' ? { ...r, i, stock: ECONOMY.kinds[r.kind]?.stock ?? r.stock } : { ...r, i }); // the stock of an unseen seam is not told
+        if (st === 'mem') hold(`ore:${i}`, 'seam', r.id, { t: 'ore', k: 'stock', s: [[i, r.stock]] });
+      });
+      out.gathering = { ...sys.gathering, seams, drops: (sys.gathering.drops ?? []).filter((d) => at(team, d.x, d.z)) };
+    }
+    return out;
+  }
+
+  /** The `disc` event for team: new location keys and cells, with the rows of the places that need server data. Null when nothing is new. */
+  function discEvent(team) {
+    const f = fresh[team];
+    if (!f.loc.length && !f.cells.length) return null;
+    const msg = { t: 'disc' };
+    if (f.loc.length) {
+      msg.loc = f.loc;
+      const only = new Set(f.loc);
+      const full = { camps: sysWelcome('camps'), aliens: sysWelcome('aliens'), fields: sysWelcome('fields'), gathering: sysWelcome('gathering') };
+      const shaped = shapeSys(team, full, only);
+      const sys = {};
+      if (shaped.camps?.camps?.length) sys.camps = { camps: shaped.camps.camps };
+      if (shaped.aliens?.nests?.length) sys.aliens = { nests: shaped.aliens.nests };
+      if (shaped.fields?.f?.length) sys.fields = { f: shaped.fields.f, o: shaped.fields.o, w: shaped.fields.w };
+      if (shaped.gathering?.seams?.length) sys.gathering = { seams: shaped.gathering.seams };
+      if (Object.keys(sys).length) msg.sys = sys;
+    }
+    if (f.cells.length) msg.cells = f.cells;
+    fresh[team] = { loc: [], cells: [] };
+    return msg;
+  }
+
   // ---------------------------------------------------------------- the reveal pass (every VISION.refresh s)
 
   function detectPass() {
@@ -316,7 +467,10 @@ export default function vision(match) {
   function revealPass() {
     for (const team of TEAMS2) {
       for (const [k, until] of revealed[team]) if (until < match.time) revealed[team].delete(k);
-      if (!hasClients(team)) continue;
+      discoverPass(team);
+      if (!hasClients(team)) { fresh[team] = { loc: [], cells: [] }; continue; }
+      const ev = discEvent(team);
+      if (ev) { stats.disc.msgs++; stats.disc.bytes += JSON.stringify(ev).length; toTeam(team, ev); }
       // Enemy structures: seen for the first time → sadd; back in view → their hp and progress; gone and the spot seen → sdel.
       const view = new Set();
       for (const s of match.structures.values()) {
@@ -387,6 +541,12 @@ export default function vision(match) {
       const pp = sys.pets.p.filter((r) => { const o = players(r[1]); if (o?.team === team) return true; const e = match.entities.get(`k${r[0]}`); return !e || e.team === team || canSee(team, e); });
       if (pp.length !== sys.pets.p.length) { stats.rowsCut += sys.pets.p.length - pp.length; sys = { ...sys, pets: { ...sys.pets, p: pp } }; }
     }
+    if (discoverOn && sys?.fields?.w) {
+      let cut = 0;
+      const w = [];
+      for (const r of sys.fields.w) { const st = locState(team, 'field', r[0]); if (st === 'live') w.push(r); else { cut++; if (st) w.push(windowOnly(r)); } }
+      if (cut) { stats.rowsCut += cut; sys = { ...sys, fields: { ...sys.fields, w } }; }
+    }
     if (ps === msg.ps && st === msg.st && aims === msg.aims && sys === msg.sys) return msg;
     stats.trimmed++;
     const out = { ...msg, ps, st, aims };
@@ -395,6 +555,7 @@ export default function vision(match) {
   }
 
   function filterWelcome(msg, team) {
+    discoverPass(team);
     const out = { ...msg };
     out.players = msg.players.map((e) => {
       if (e.team === team) return e;
@@ -421,6 +582,11 @@ export default function vision(match) {
     if (msg.sys?.pets?.pets) {
       const pets = msg.sys.pets.pets.filter((r) => { const o = players(r[1]); const e = match.entities.get(`k${r[0]}`); return o?.team === team || !e || canSee(team, e); });
       out.sys = { ...out.sys, pets: { ...msg.sys.pets, pets } };
+    }
+    if (discoverOn && msg.sys) { // U.4: only the locations the team has discovered
+      const shaped = shapeSys(team, msg.sys);
+      out.sys = { ...out.sys };
+      for (const id of ['camps', 'aliens', 'fields', 'gathering']) if (msg.sys[id]) out.sys[id] = id === 'aliens' ? { ...out.sys.aliens, nests: shaped.aliens.nests } : shaped[id]; // the aliens rows were cut above
     }
     return out;
   }
@@ -491,11 +657,13 @@ export default function vision(match) {
     lure: (msg, team) => { const e = match.entities.get(msg.v); return !e || canSee(team, e) || players(msg.a)?.team === team ? msg : drop(); },
     nest: (msg, team) => {
       const n = match.aliens?.nestById?.(msg.id);
+      if (!knows(team, 'nest', msg.id)) return drop();
       if (!n || at(team, n.x, n.z, n.radius ?? 10)) { pending[team].delete(`nest:${msg.id}`); return msg; }
       return defer(team, `nest:${msg.id}`, n.x, n.z, n.radius ?? 10, msg);
     },
     camp: (msg, team) => {
       const c = match.camps?.byId?.(msg.id);
+      if (!knows(team, 'camp', msg.id)) return drop(); // U.4: an undiscovered camp does not exist for the team
       if (!c || at(team, c.x, c.z, 10)) { pending[team].delete(`camp:${msg.id}`); return msg; }
       return defer(team, `camp:${msg.id}`, c.x, c.z, 10, msg);
     },
@@ -503,6 +671,34 @@ export default function vision(match) {
     petatk: (msg, team) => (at(team, msg.x, msg.z) || seenId(team, msg.v) ? msg : drop()),
     loot: (msg, team) => (at(team, msg.x, msg.z) ? (pending[team].delete(`loot:${msg.id}`), msg) : defer(team, `loot:${msg.id}`, msg.x, msg.z, 0, msg)),
     lootdel: (msg, team) => { pending[team].delete(`loot:${msg.id}`); return msg; },
+    // U.4: Control Field news. Windows (ann, open) are announced to everyone who knows the field; the holder changes (flip,
+    // close) and the rest only while the field is in vision, else the holder is told silently (`own`) when it is seen again.
+    fld: (msg, team) => {
+      if (msg.k === 'next') return msg;
+      const ids = Array.isArray(msg.f) ? msg.f : [msg.f];
+      const known_ = ids.filter((n) => knows(team, 'field', n));
+      if (!known_.length) return drop();
+      if (msg.k === 'ann' || msg.k === 'open') return known_.length === ids.length ? msg : { ...msg, f: known_ };
+      const n = known_[0], l = locOf('field', n);
+      if (!l || at(team, l.x, l.z, l.pad)) { pending[team].delete(`fld:${n}`); return msg; }
+      if (msg.k === 'flip' || msg.k === 'close') return defer(team, `fld:${n}`, l.x, l.z, l.pad, { t: 'fld', k: 'own', f: n, o: msg.o });
+      return drop();
+    },
+    // Ore seams: the stock only while the seam is in vision (deferred per seam), loose ore only where it is seen.
+    ore: (msg, team) => {
+      if (msg.k === 'stock') {
+        const seams = match.gathering?.seams ?? [], keep = [];
+        for (const row of msg.s ?? []) {
+          const sm = seams[row[0]], st = sm ? locState(team, 'seam', sm.id) : 'live';
+          if (st === 'live') { keep.push(row); pending[team].delete(`ore:${row[0]}`); } else if (st === 'mem') { const l = locOf('seam', sm.id); pending[team].set(`ore:${row[0]}`, { x: l.x, z: l.z, pad: l.pad, msg: { t: 'ore', k: 'stock', s: [row] } }); }
+        }
+        if (keep.length === (msg.s ?? []).length) return msg;
+        stats.rowsCut += (msg.s ?? []).length - keep.length;
+        return keep.length ? { ...msg, s: keep } : drop();
+      }
+      if (msg.k === 'drop' && msg.x !== undefined) return at(team, msg.x, msg.z) ? msg : drop();
+      return msg;
+    },
   };
 
   // ---------------------------------------------------------------- bots: the trivial default (B.3 replaces it)
@@ -529,6 +725,16 @@ export default function vision(match) {
     detected: (team) => (isTeam(team) ? [...detected[team].keys()].map((id) => beacons.get(id)).filter(Boolean) : []),
     beaconById: (id) => beacons.get(id) ?? null,
     place, plant, plantError, buy, want, n: (p) => carry.get(p)?.n ?? 0,
+    // U.4: exploration. knows(team, kind, id): is the location discovered (true with the exploration off); state(team, kind, id):
+    // 'live' | 'mem' | null; discovered(team): the keys; explored(team): the cells; exploredShare(team): 0..1 of the map's cells
+    /** Tests and tools: the team (or both) knows every location from now on (the events go out at the next pass). */
+    discoverAll(team = null) {
+      for (const t of team === null ? TEAMS2 : [team]) for (const l of locs()) if (!disc[t].has(l.key)) { disc[t].add(l.key); fresh[t].loc.push(l.key); }
+    },
+    discoverOn, knows, state: locState, locations: () => locs().map((l) => ({ ...l })), grid,
+    discovered: (team) => (isTeam(team) ? [...disc[team]] : []),
+    explored: (team) => (isTeam(team) ? [...explored[team]] : []),
+    exploredShare: (team) => (isTeam(team) ? explored[team].size / Math.max(1, grid.n * grid.n * 0.78) : 1),
     stats,
   };
 
@@ -606,6 +812,7 @@ export default function vision(match) {
 
     welcome(p) {
       const team = p.team, c = cs(p);
+      discoverPass(team); // a welcome before the first tick (or between passes) already holds the base area
       const R = V.radius;
       return {
         on,
@@ -614,6 +821,8 @@ export default function vision(match) {
         scout: { cost: S.cost, carry: S.carry, channel: S.channel, placeRange: S.placeRange, hp: S.hp, life: S.life, perSoldier: S.perSoldier, perTeam: S.perTeam },
         beacons: isTeam(team) ? [...beacons.values()].filter((b) => b.team === team || detected[team].has(b.id)).map(rowOf) : [],
         state: { want: c.want, n: c.n },
+        // U.4: what the team has discovered (location keys) and the explored cells (hex), as the `disc` events continue them.
+        disc: discoverOn && isTeam(team) ? { loc: [...disc[team]], cells: encodeCells(explored[team], grid), cell: grid.cell } : null,
       };
     },
   };

@@ -37,7 +37,7 @@ import { commanderReserve } from './bot-locker.js';
 import { BOT_LOCKER } from './locker-data.js';
 import { FOCUS } from './focus-data.js';
 import { commanderCamps, campBusy, endParty as endCampParty, partyOf as campParty } from './bot-camps.js';
-import { intelOf } from './ai-vision.js';
+import { intelOf, knows } from './ai-vision.js';
 import { AI_VISION } from './ai-vision-data.js';
 import { BOT_WORKERS as BW, WS } from './workers-data.js';
 import { BOT_SITES as BS } from './construction-data.js';
@@ -205,7 +205,7 @@ export class CommanderAI {
       if (w.order?.k !== 'gather') continue;
       const seam = m.gathering.seams.find((q) => q.id === w.order.seam);
       if (!seam || !enemyNear(seam.x, seam.z, BO.contested.threat)) continue;
-      const alt = m.gathering.seams.filter((q) => q.side === team && q.kind !== 'camp' && q.id !== seam.id && q.stock >= 100 && !enemyNear(q.x, q.z, BO.contested.threat))
+      const alt = m.gathering.seams.filter((q) => knows(m, team, 'seam', q.id) && q.side === team && q.kind !== 'camp' && q.id !== seam.id && q.stock >= 100 && !enemyNear(q.x, q.z, BO.contested.threat))
         .sort((a, b) => Math.hypot(a.x - this.base.x, a.z - this.base.z) - Math.hypot(b.x - this.base.x, b.z - this.base.z))[0];
       wk.order(team, [w.num], alt ? { k: 'gather', seam: alt.id } : { k: 'auto' });
       this.stats.oreMoves = (this.stats.oreMoves ?? 0) + 1;
@@ -230,7 +230,7 @@ export class CommanderAI {
     if (t.flux < m.structureCost(team, 'depot') + D.reserve) return;
     const drops = [this.base, ...this.own('depot')];
     const seams = m.gathering.seams
-      .filter((q) => q.side === team && D.kinds.includes(q.kind) && q.stock > 0 && Math.hypot(q.x - this.base.x, q.z - this.base.z) > D.minHomeDist
+      .filter((q) => knows(m, team, 'seam', q.id) && q.side === team && D.kinds.includes(q.kind) && q.stock > 0 && Math.hypot(q.x - this.base.x, q.z - this.base.z) > D.minHomeDist
         && !drops.some((s) => Math.hypot(s.x - q.x, s.z - q.z) < D.coverDist) && !this.avoided(q.x, q.z) && this.depotSafe(q))
       .sort((a, b) => Math.hypot(a.x - this.base.x, a.z - this.base.z) - Math.hypot(b.x - this.base.x, b.z - this.base.z));
     const ctx = { ...m.placementContext(team), flux: 1e9 };
@@ -305,7 +305,7 @@ export class CommanderAI {
     for (const w of mine) {
       const g = gatherer.includes(w);
       if (g && !w.order) {
-        const seam = m.gathering.seams.filter((q) => q.side === team && q.kind === 'safe' && q.stock >= 100)
+        const seam = m.gathering.seams.filter((q) => knows(m, team, 'seam', q.id) && q.side === team && q.kind === 'safe' && q.stock >= 100)
           .sort((a, b) => Math.hypot(a.x - this.base.x, a.z - this.base.z) - Math.hypot(b.x - this.base.x, b.z - this.base.z))[0];
         if (seam) wk.order(team, [w.num], { k: 'gather', seam: seam.id });
       } else if (!g && w.order?.k === 'gather') wk.order(team, [w.num], { k: 'auto' });
@@ -400,9 +400,9 @@ export class CommanderAI {
 
   freeWells() {
     const taken = new Set([...this.m.structures.values()].filter((s) => s.type === 'extractor').map((s) => s.well));
-    const b = this.base, e = this.m.teams[1 - this.team].stronghold;
+    const b = this.base, e = intelOf(this.m, this.team).enemyBase(); // U.4: only a discovered stronghold weighs in
     return this.m.map.wells
-      .filter((w) => !taken.has(w.id))
+      .filter((w) => !taken.has(w.id) && knows(this.m, this.team, 'well', w.id))
       .map((w) => {
         const dOwn = Math.hypot(w.x - b.x, w.z - b.z), dEnemy = e ? Math.hypot(w.x - e.x, w.z - e.z) : 999;
         return { w, score: dOwn - dEnemy * 0.45 };
@@ -478,7 +478,7 @@ export class CommanderAI {
   }
 
   enemyPos() {
-    return this.m.teams[1 - this.team].stronghold || { x: -this.base.x, z: -this.base.z };
+    return intelOf(this.m, this.team).enemyBase() ?? this.searchPoint() ?? { x: -this.base.x, z: -this.base.z }; // U.4: where the enemy is known to be, else where the team searches
   }
 
   covered(ex) {
@@ -566,7 +566,11 @@ export class CommanderAI {
     if (!target) {
       this.wave = null;
       target = this.pickTarget(intel);
-      if (!target) return;
+      if (!target) { // U.4: nothing discovered to attack: the wave searches for the enemy stronghold
+        const sp = intel.searchPoint();
+        if (sp) { this.order({ kind: 'move', x: sp.x, z: sp.z }); const st = m.aiVision?.stats.scouting; if (st) st.searches = (st.searches ?? 0) + 1; }
+        return;
+      }
       this.target = target.id;
     }
     this.scoutThink(intel, target);
@@ -673,7 +677,7 @@ export class CommanderAI {
   updateParty() {
     const m = this.m, team = this.team;
     if (!m.aliens || !m.perks) return;
-    const sites = nestSites(m);
+    const sites = nestSites(m, team);
     const tyrant = (m.aliens.list() ?? []).find((a) => a.type === 'tyrant' && a.alive);
     if (this.party) {
       const P = this.party, n = sites.find((x) => x.id === P.nest);
@@ -715,13 +719,16 @@ export class CommanderAI {
     return null;
   }
 
+  /** Where the team searches for the undiscovered enemy stronghold ({ x, z }), or null once it is known (U.4). */
+  searchPoint() { return intelOf(this.m, this.team).searchPoint(); }
+
   /** The next wave target among the enemy structures the team remembers (B.3): an outpost, else the stronghold. */
   pickTarget(intel = intelOf(this.m, this.team)) {
     const m = this.m, team = this.team, base = this.base, C = AI_VISION.commander;
-    const enemyBase = m.teams[1 - team].stronghold ?? m.map.bases[1 - team];
+    const enemyBase = intel.enemyBase();
     const enemy = intel.structures().filter((s) => s.type !== 'wall');
     const outposts = enemy.filter((s) => ['extractor', 'beacon', 'sentry', 'cannon'].includes(s.type)
-      && Math.hypot(s.x - enemyBase.x, s.z - enemyBase.z) > 70 && intel.conf(s) >= C.targetConf);
+      && (!enemyBase || Math.hypot(s.x - enemyBase.x, s.z - enemyBase.z) > 70) && intel.conf(s) >= C.targetConf);
     const pool = outposts.length && !m.lateGame && m.rnd() < (m.time < 600 ? 0.7 : 0.35) ? outposts : enemy.filter((s) => s.type === 'stronghold');
     let pick = null, best = Infinity;
     for (const s of pool) {

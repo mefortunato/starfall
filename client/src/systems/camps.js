@@ -72,7 +72,7 @@ export default function camps(game) {
   function setCamp(row) {
     let c = byId.get(row.id);
     if (!c) { c = { id: row.id, x: row.x ?? 0, z: row.z ?? 0, side: row.side ?? 0, kind: row.kind ?? 'open', n: 0, a: 0, b: 0, aura: null }; byId.set(c.id, c); }
-    if (row.n !== undefined) { c.n = row.n; c.a = row.a; c.b = row.b; }
+    if (row.n !== undefined) { c.n = row.n; c.a = row.a; c.b = row.b; c.live = true; } // U.4: no `n` = a remembered site (no state known)
     return c;
   }
 
@@ -164,12 +164,14 @@ export default function camps(game) {
     ctx.clip();
     for (const c of byId.values()) {
       const [x, y] = h.map(c.x, c.z, N);
-      const r = 4.2, done = cleared(c);
+      const r = 4.2, mem = !c.live || game.vision?.markState(c.x, c.z, 10) === 'mem', done = !mem && cleared(c);
       ctx.beginPath();
       ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y);
       ctx.closePath();
       ctx.lineWidth = 1.6;
-      if (done) { ctx.strokeStyle = '#9a9a8a'; ctx.stroke(); } else {
+      if (mem) { // U.4: out of vision a camp is only a remembered mark: no alive or cleared state, no shield arc
+        ctx.globalAlpha = 0.55; ctx.strokeStyle = '#a89c84'; ctx.stroke(); ctx.globalAlpha = 1;
+      } else if (done) { ctx.strokeStyle = '#9a9a8a'; ctx.stroke(); } else {
         ctx.fillStyle = c.a > 0 ? '#e8a13a' : '#7fe6ff';   // amber while a ring stands; cyan once only the boss is left
         ctx.fill();
         ctx.strokeStyle = '#2a1a06';

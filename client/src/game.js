@@ -263,7 +263,7 @@ export class Game {
 
   refreshWells() {
     const taken = new Set([...this.structures.values()].filter((s) => s.data.type === 'extractor').map((s) => s.data.well));
-    for (const { w, v } of this.wells) v.group.visible = !taken.has(w.id);
+    for (const { w, v } of this.wells) v.group.visible = !taken.has(w.id) && (!this.vision || this.vision.knows('well', w.id)); // U.4: an undiscovered well is not drawn
   }
 
   setRole(role) {

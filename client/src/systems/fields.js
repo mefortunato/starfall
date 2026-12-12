@@ -383,6 +383,13 @@ export default function fields(game) {
     for (const f of byN.values()) {
       const [x, y] = m.map(f.x, f.z, N);
       const r = 5.5;
+      if (game.vision?.markState(f.x, f.z, f.radius ?? 0) === 'mem') { // U.4: a remembered field: no holder, no window, no progress
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + Math.PI / 6; ctx[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r, y + Math.sin(a) * r); }
+        ctx.closePath();
+        ctx.globalAlpha = 0.55; ctx.strokeStyle = '#8a8fa6'; ctx.lineWidth = 1.4; ctx.stroke(); ctx.globalAlpha = 1;
+        continue;
+      }
       if (f.win) {
         const live = f.win.state !== 'announced';
         ctx.beginPath();
@@ -497,6 +504,16 @@ export default function fields(game) {
       if (d.nx) next = { until: now() + d.nx.in, kind: d.nx.kind, announced: !!d.nx.announced };
     },
 
+    /** U.4: fields discovered later (the `disc` event): the rows and their holders, built like the welcome's. */
+    onDiscover(d) {
+      if (!d?.f) return;
+      d.f.forEach((row, i) => { if (!byN.has(row.n)) build(row, d.o?.[i] ?? -1); });
+      fieldArr = [...byN.values()].sort((a, b) => a.n - b.n);
+      game.fieldPads = rules;
+      applyRows(d.w);
+      listKey = '';
+    },
+
     onSnap(d) { if (byN.size) applyRows(d?.w); },
 
     messages: {
@@ -517,6 +534,10 @@ export default function fields(game) {
         } else if (msg.k === 'flip') {
           const f = byN.get(msg.f);
           if (f) { f.owner = msg.o; f.prog = { team: -1, v: 0 }; paint(f); flash(f, true); }
+        } else if (msg.k === 'own') { // U.4: the holder of a field told silently once it is seen again
+          const f = byN.get(msg.f);
+          if (f) { f.owner = msg.o; paint(f); }
+          b = null;
         } else if (msg.k === 'next') {
           next = { until: now() + msg.in, kind: msg.w, announced: false };
         }

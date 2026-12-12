@@ -39,7 +39,7 @@ import { SPRINT_SPEED, JOG_SPEED } from '../constants.js';
 import { getRace } from '../races.js';
 import { NAV } from './nav-data.js';
 import { AI_VISION } from './ai-vision-data.js';
-import { intelOf } from './ai-vision.js';
+import { intelOf, knows } from './ai-vision.js';
 
 export const BOT_NAMES = [
   'Vex', 'Rook', 'Sable', 'Juno', 'Kade', 'Orrin', 'Talon', 'Mira', 'Brask', 'Ilya', 'Corvin', 'Nyx',
@@ -71,10 +71,11 @@ export function nestSite(m, id) {
 }
 
 /** Alive nests with their map sites: [{ id, kind, side, x, z, alive }]. */
-export function nestSites(m) {
+export function nestSites(m, team = null) {
   if (!m.aliens?.nests) return [];
   const out = [];
   for (const n of m.aliens.nests()) {
+    if (team !== null && !knows(m, team, 'nest', n.id)) continue; // U.4: only nests the team has discovered
     const site = nestSite(m, n.id);
     if (site) out.push({ id: n.id, kind: n.kind, side: site.side ?? null, x: site.x, z: site.z, alive: n.alive });
   }
@@ -444,8 +445,8 @@ export class Bot {
       if (s) return { kind: 'structure', id: s.id, x: s.x, z: s.z };
       return { kind: 'point', x: order.x, z: order.z };
     }
-    // No orders: raid the enemy's nearest outpost or go for the throat.
-    const enemy = m.teams[1 - p.team].stronghold;
+    // No orders: raid the enemy's nearest outpost or go for the throat (U.4: the stronghold only once discovered, else search for it).
+    const intel = intelOf(m, p.team), enemy = intel.enemyBase() && m.teams[1 - p.team].stronghold;
     if (this.goalBias < 0.4) {
       let best = null, bd = Infinity;
       for (const s of intelOf(m, p.team).structures()) { // B.3: what the team has seen, not the full state
@@ -456,6 +457,8 @@ export class Bot {
       if (best) return m.structures.has(best.id) && this.sees(m.structures.get(best.id)) ? { kind: 'structure', id: best.id, x: best.x, z: best.z } : { kind: 'point', x: best.x, z: best.z };
     }
     if (enemy && m.structures.has(enemy.id)) return { kind: 'structure', id: enemy.id, x: enemy.x, z: enemy.z };
+    const sp = intel.searchPoint();
+    if (sp) return { kind: 'point', x: sp.x, z: sp.z };
     return null;
   }
 
@@ -497,7 +500,7 @@ export class Bot {
     if (this.hunt?.party) this.hunt = null;
     thinkCampHunt(this); // N.5b: the team's camp party (or one of its own making)
     if (this.camp) { this.hunt = null; return; }
-    const sites = nestSites(m);
+    const sites = nestSites(m, p.team);
     if (this.hunt) {
       const n = sites.find((s) => s.id === this.hunt.nest);
       const left = (m.aliens.list() ?? []).some((a) => a.nest === this.hunt.nest && flatDist(a.pos, this.hunt) < BH.done);
