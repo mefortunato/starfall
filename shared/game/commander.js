@@ -46,13 +46,9 @@ import { OUTPOSTS as OUT, FIELD_PLAN } from './fields-data.js';
 import { fieldThink, fieldOrders, fieldBusy, fieldWaveDue, padBuildBlocked, padBuilt } from './commander-fields.js';
 import { commanderVault, vaultSaving } from './commander-vault.js';
 import { AI_VAULT } from './vault-data.js';
+import { COMMANDER_CAPS, COMMANDER_OPENING, COMMANDER_CYCLE } from './commander-data.js';
 
-const CAPS = { sentry: 6, cannon: 3, pylon: 3, wall: 16, beacon: 3, armory: 1, nanolab: 1, siege: 1 };
-const OPENING = [
-  'extractor', 'sentry', 'armory', 'extractor', 'sentry', 'wall', 'wall', 'nanolab',
-  'extractor', 'beacon', 'siege', 'sentry', 'cannon', 'pylon', 'wall', 'wall', 'extractor',
-  'cannon', 'sentry', 'beacon', 'pylon', 'cannon', 'wall', 'wall',
-];
+const CAPS = COMMANDER_CAPS, OPENING = COMMANDER_OPENING;
 
 export class CommanderAI {
   constructor(match, team) {
@@ -336,7 +332,7 @@ export class CommanderAI {
     else {
       // Keep claiming wells once the opening is done, then keep the defences topped up.
       if (this.freeWells().length && this.own('extractor').length < 6) return 'extractor';
-      const cycle = ['sentry', 'cannon', 'wall', 'wall', 'pylon', 'beacon', 'cannon', 'sentry', 'wall'];
+      const cycle = COMMANDER_CYCLE;
       type = cycle[(this.step - OPENING.length) % cycle.length];
     }
     // A lost prerequisite comes first.
@@ -401,13 +397,14 @@ export class CommanderAI {
   freeWells() {
     const taken = new Set([...this.m.structures.values()].filter((s) => s.type === 'extractor').map((s) => s.well));
     const b = this.base, e = intelOf(this.m, this.team).enemyBase(); // U.4: only a discovered stronghold weighs in
+    const ctx = { ...this.m.placementContext(this.team), flux: 1e9 };
     return this.m.map.wells
       .filter((w) => !taken.has(w.id) && knows(this.m, this.team, 'well', w.id))
       .map((w) => {
         const dOwn = Math.hypot(w.x - b.x, w.z - b.z), dEnemy = e ? Math.hypot(w.x - e.x, w.z - e.z) : 999;
         return { w, score: dOwn - dEnemy * 0.45 };
       })
-      .filter((c) => c.score < 120 && !this.avoided(c.w.x, c.w.z) && canPlace({ ...this.m.placementContext(this.team), flux: 1e9 }, this.team, 'extractor', c.w.x, c.w.z, 0).ok)
+      .filter((c) => c.score < 120 && !this.avoided(c.w.x, c.w.z) && canPlace(ctx, this.team, 'extractor', c.w.x, c.w.z, 0).ok)
       .sort((a, b) => a.score - b.score)
       .map((c) => c.w);
   }

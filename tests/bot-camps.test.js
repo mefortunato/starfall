@@ -150,6 +150,7 @@ test('a bot hit by a reflecting boss runs out past its leash instead of fighting
   const raw = m.camps.sites[0];
   stand(m, q, raw.x + 10, raw.z);
   raw.boss.ai.tp = q; raw.boss.aggro = CAMPS.aggro.bossProvoked;
+  raw.boss.ai.rescanAt = 1e9; // it keeps coming (left alone, its next scan may drop the bot within a second, and then the bot stops running)
   let far = 0;
   run(m, 12, () => { far = Math.max(far, flat(q.pos, raw)); });
   assert.ok(far > CAMPS.leash.boss, `ran ${far.toFixed(0)} m from the camp`);
