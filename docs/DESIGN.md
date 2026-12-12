@@ -241,9 +241,12 @@ efficient choice under tight budgets.
 - Death drops a **backpack crate** holding **one** *found* item you carried (pack or equipped), chosen at random from the
   **inner quartile range** of your found gear by rating (neither the best nor the worst quarter; owner decision
   2026-12-12, replacing "every found item"). Anyone can loot it. Rules, all numbers in data (`DEATH_DROP`):
-  - Candidates are found items that are not **attuned**. An item becomes attuned after you have carried it for
-    `attuneSeconds` (300 s, counted while alive); attuned items never drop on death, so a death costs you something
-    recent and unproven, never a long-held item.
+  - The drop pool is your found items that are not yet **attuned**. An item becomes attuned after you have carried it
+    for its tier's attune time (counted while alive): `attuneSeconds` by item tier, tier 1 = 120 s, 2 = 240 s,
+    3 = 360 s, 4 = 480 s, 5 = 600 s (10 minutes, almost half a match; owner decision 2026-12-12: better gear takes
+    longer to attune, linear in tier, numbers in data). Attuned items never drop. Because each item has its own timer,
+    a player who has attuned all their basic gear but not their high-tier gear can still lose the high-tier gear:
+    the rule below runs on whatever is left in the unattuned pool, however good it is.
   - Rank the candidates by gear rating; with 4 or more, the pick is uniform over the middle half (indices from the
     25th to the 75th percentile); with 2 or 3, the highest-rated candidate is excluded and the pick is uniform over
     the rest; with 1, that item drops. No candidates: nothing drops. Ties break by pickup time (older first), never by
