@@ -21,10 +21,12 @@ open more tabs or machines to fill seats). `/?solo` and `/?online` skip the menu
 Checks (see `CLAUDE.md` for details):
 
 ```bash
-npm test             # unit tests for the shared simulation
+npm test             # unit tests for the shared simulation (one process per file, all cores)
 npm run sim          # headless AI-vs-AI match with a per-minute report
-npm run smoke        # drives the real client in headless Chromium, saves screenshots to smoke-out/
-npm run check        # tests + an AI-only match that must end + production build
+npm run smoke        # drives the real client in headless Chromium in parallel workers (--jobs N, default 3; --only a,b; --list), screenshots in smoke-out/
+npm run check        # tests + an AI-only match that must end + production build, run together
+npm run check:quick  # while iterating: the unit tests that can see your change + a small smoke subset (not the merge gate)
+npm run gate         # the full merge gate: check + full smoke + HUD audit, with a one-screen summary (see docs/GATES.md)
 ```
 
 Production:
@@ -303,7 +305,7 @@ client/    src/main.js  Menu, solo/online start
            src/world.js, sky.js, character.js, humanmodel.js, racepicker.js, cities/  Terrain, sky, characters, asset kit
            src/gallery.js, models.js  Asset gallery and model viewer pages
 tests/     Unit tests (node --test)
-tools/     sim.mjs, smoke.mjs  Headless AI match and browser smoke test
+tools/     sim.mjs, smoke.mjs  Headless AI match and browser smoke test; gate.mjs, check-quick.mjs, run-tests.mjs  merge gate tooling (docs/GATES.md)
            characters/  Blender + MPFB script that generates client/public/models/*.glb
 ```
 

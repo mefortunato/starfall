@@ -2,6 +2,7 @@
 // death, the event shape and team isolation, the focus command, the bots' preference, the bots' own marks, and the one
 // auto-focus pair (synergies `tricks.followFocus`, Kestrel Deadeye) with its behaviour.
 
+import { runUntil } from './helpers/run.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
@@ -257,7 +258,7 @@ test('bots prefer a mark after their obedience roll: the marked enemy wins over 
 
 test('an AI-only match: bots mark their fights and the marks end', () => {
   const m = new Match({ seed: 7, soldiers: 4 });
-  run(m, 300);
+  runUntil(m, 300, (x) => x.focus.stats.botMarks > 0 && x.focus.stats.ended.expired + x.focus.stats.ended.dead > 0 && x.focus.stats.rolls > 0); // T.2: until the three facts below hold
   const s = m.focus.stats;
   assert.ok(s.botMarks > 0, `bots placed marks (${JSON.stringify(s)})`);
   assert.ok(s.ended.expired + s.ended.dead > 0);

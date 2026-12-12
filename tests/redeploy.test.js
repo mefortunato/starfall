@@ -1,6 +1,7 @@
 // Redeploy (R.1, DESIGN §17.14): a living soldier at a spawn structure (stronghold or finished Field Relay) is moved to another
 // one after a channel, keeping gear; refusals, cancels, cost, cooldown, and the bots' use.
 
+import { runUntil } from './helpers/run.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
@@ -182,7 +183,7 @@ test('bots: a bot at the stronghold whose goal lies next to a relay redeploys th
 
 test('an AI-only match finishes Field Relays and redeploys through them', () => {
   const m = new Match({ seed: 7, soldiers: 5 });
-  for (let i = 0; i < 20 * 60 * 14 && !m.over; i++) m.tick(0.05);
+  runUntil(m, 60 * 14, (x) => x.redeploy.stats.relaysBuilt > 0 && x.redeploy.stats.bot.completed > 0); // the assertions below need only this much (T.2)
   assert.ok(m.redeploy.stats.relaysBuilt > 0, 'the AI commander built relays');
   assert.ok(m.redeploy.stats.bot.completed > 0, 'bots redeployed');
 });

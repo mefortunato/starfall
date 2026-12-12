@@ -2,6 +2,7 @@
 // actions used when their triggers hold, nest hunting when idle, raid defence, and the AI commander's hunting
 // parties. Most tests freeze everything but one bot and call its decision methods directly.
 
+import { runUntil } from './helpers/run.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
@@ -371,9 +372,10 @@ test('in an AI-only match bots use actions, kill aliens and level up the team', 
   const kills = [0, 0];
   const probe = () => ({ id: 'probe', onAlienKilled(a, killer, team) { if (killer?.bot && (team === 0 || team === 1)) kills[team]++; } });
   const m = new Match({ seed: 11, soldiers: 4, systems: [...SYSTEMS, probe], settings: { outposts: false } });
-  run(m, 300);
-  const used = {};
-  for (const p of m.players.values()) for (const [id, n] of Object.entries(p.bot?.used ?? {})) used[id] = (used[id] || 0) + n;
+  const usedActions = () => { const u = {}; for (const p of m.players.values()) for (const [id, n] of Object.entries(p.bot?.used ?? {})) u[id] = (u[id] || 0) + n; return u; };
+  // T.2: simulate until all three facts below hold (at most the old 300 s)
+  runUntil(m, 300, (x) => Object.keys(usedActions()).length >= 3 && kills[0] + kills[1] > 10 && x.perks.level(0) + x.perks.level(1) > 2);
+  const used = usedActions();
   assert.ok(Object.keys(used).length >= 3, `actions used: ${JSON.stringify(used)}`);
   assert.ok(kills[0] + kills[1] > 10, `bots killed aliens: ${kills}`);
   assert.ok(m.perks.level(0) + m.perks.level(1) > 2, 'alien levels rise');

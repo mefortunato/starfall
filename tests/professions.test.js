@@ -1,6 +1,7 @@
 // Professions (shared/game/systems/professions.js, professions-data.js): the choice at join and its lock, the
 // stat and attack contributions, every signature action's rules through match.actions, the pet stubs and bots.
 
+import { runUntil } from './helpers/run.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
@@ -411,9 +412,11 @@ test('pet stub error reaches the client as an err message', () => {
 
 test('bots use their profession actions in a real AI-only match', () => {
   const m = new Match({ seed: 11, soldiers: 8, systems: SYSTEMS });
-  tick(m, 20 * 150);
+  const kindsOf = (u) => new Set(Object.keys(u).map((k) => k.split('.')[1]));
+  const total = (u) => Object.values(u).reduce((a, b) => a + b, 0);
+  runUntil(m, 150, (x) => total(x.professions.used) > 10 && kindsOf(x.professions.used).size >= 3); // T.2: until the two facts below hold
   const used = m.professions.used;
-  const kinds = new Set(Object.keys(used).map((k) => k.split('.')[1]));
+  const kinds = kindsOf(used);
   assert.ok(Object.values(used).reduce((a, b) => a + b, 0) > 10, JSON.stringify(used));
   assert.ok(kinds.size >= 3, [...kinds].join());
   for (const t of [0, 1]) {
