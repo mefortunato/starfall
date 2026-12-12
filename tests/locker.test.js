@@ -1,6 +1,7 @@
 // Team Locker (DESIGN §17.12, N.5d): put / take rules, found-only, range, capacity and overflow, reservations,
 // the rule, death, leaving, junk messages, and bots and the AI commander using it in an AI-only match.
 
+import { runUntil } from './helpers/run.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
@@ -291,7 +292,7 @@ test('bots in an AI-only match put spares in and take items out', () => {
   const mine = [...m.players.values()].filter((p) => p.bot && p.team === 0 && p.role === 'soldier');
   assert.ok(mine.length >= 2);
   for (const tier of [1, 2, 3]) m.inventory.give(mine[0], m.inventory.newItem({ base: 'armor.weave', tier }));
-  run(m, 60 * 8);
+  runUntil(m, 60 * 8, (x) => x.locker.stats.put > 0 && x.locker.stats.taken > 0); // T.2: stop once both have happened
   const s = m.locker.stats;
   assert.ok(s.put > 0, `puts: ${s.put}`);
   assert.ok(s.taken > 0, `takes: ${s.taken}`);

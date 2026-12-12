@@ -10,10 +10,12 @@ AI (bots and an AI commander). Read `README.md` for the game, `docs/DESIGN.md` f
 ```bash
 npm install
 npm run dev        # dev server with hot reload, http://localhost:3000 (PORT to change)
-npm test           # unit tests for the shared simulation (node --test, fast)
+npm test           # unit tests for the shared simulation (tools/run-tests.mjs: one process per file, longest first, all cores)
 npm run sim        # headless AI-vs-AI match with a per-minute report (--seed --minutes --soldiers --quiet --expect-end)
-npm run smoke      # starts a server, drives the real client in headless Chromium, saves screenshots to smoke-out/
-npm run check      # test + a full AI-vs-AI match that must end + production build: the merge gate
+npm run smoke      # drives the real client in headless Chromium, in parallel workers (--jobs N, default 3; --only a,b; --list; --port; --artifacts), screenshots in smoke-out/
+npm run check      # test + a full AI-vs-AI match that must end + production build, run together
+npm run check:quick  # iteration only: unit tests that can see your changes + a small smoke subset + cheap source rules (not the merge gate)
+npm run gate       # the full merge gate: check, then full smoke and the HUD audit, one-screen summary (docs/GATES.md)
 ```
 
 `?solo` / `?online` in the URL skip the menu. In the browser console, `window.starfall.game` is the running Game and
@@ -43,8 +45,9 @@ npm run check      # test + a full AI-vs-AI match that must end + production bui
 
 ## Before merging anything
 
-1. `npm run check` passes (tests, an AI-only match that ends, build).
-2. `npm run smoke` passes for anything touching the client; look at the screenshots in `smoke-out/`.
+1. `npm run check` passes (tests, an AI-only match that ends, build). `npm run gate` runs this plus the next two steps in the fastest safe
+   order and prints one summary; while iterating use `npm run check:quick` (it is not a substitute for the gate).
+2. `npm run smoke` passes for anything touching the client (and `node tools/hud-overlap.mjs` for HUD changes; `gate` runs both); look at the screenshots in `smoke-out/`. Smoke does not touch tracked files unless you pass `--artifacts`.
 3. New logic has tests in `tests/<feature>.test.js`.
 4. `docs/ROADMAP.md` status is updated; `README.md` is updated when controls or rules visible to players change.
 

@@ -3,7 +3,14 @@
 // screen, and the online path through the server. Fails on any page error or console error
 // and saves screenshots for a person (or agent) to look at.
 //
-//   node tools/smoke.mjs [--out smoke-out] [--port 3199]
+//   node tools/smoke.mjs [--out smoke-out] [--port 3199] [--jobs N] [--only a,b] [--artifacts] [--list] [--retry N [--retry-ok]]
+//
+// Scenarios run in --jobs parallel worker processes (default min(cpus, 3)), each with its own server ports (base port + 10 per
+// worker), its own Chromium and its own state directory under <out>/.w<N>; results print in the order the scenarios are declared,
+// then a summary with per-scenario times. `--jobs 1` is the old serial run. `--list` prints the scenario names.
+// `--retry N` reruns failed scenarios alone (up to N times) and marks the ones that then pass FLAKY (still a failure unless --retry-ok).
+// `--artifacts` also refreshes the tracked screenshots under artifacts/ (by default those go to <out>/ only, so a run leaves the working tree clean).
+// The scheduler and the report live in tools/smoke-run.mjs; this file holds the scenarios and runs them when started with --worker.
 //
 // Needs Playwright with Chromium (`npm i -D playwright && npx playwright install chromium`
 // if it isn't available). Cloud sessions have it preinstalled.
@@ -13,14 +20,23 @@ import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { prepareView, openAndMeasure, describeProblems } from './hud-audit-lib.mjs';
+import { formatResultLine } from './gate-lib.mjs';
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
+const isWorker = args.includes('--worker');
+if (!isWorker) {
+  const { runSmoke } = await import('./smoke-run.mjs');
+  process.exit(await runSmoke(args, import.meta.url));
+}
 const out = path.resolve(opt('out', 'smoke-out'));
 const port = Number(opt('port', 3199));
 const base = `http://localhost:${port}`;
+const stateDir = path.resolve(opt('state-dir', out)); // per-worker scratch (feedback data, sqlite files): workers never share it
+const artifactsDir = args.includes('--artifacts') ? path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'artifacts', 'stepU4') : path.join(out, 'stepU4');
 mkdirSync(out, { recursive: true });
-const feedbackDir = path.join(out, 'feedback-data'); // reports sent by the feedback scenario land here, not in ./data
+mkdirSync(stateDir, { recursive: true });
+const feedbackDir = path.join(stateDir, 'feedback-data'); // reports sent by the feedback scenario land here, not in ./data
 rmSync(feedbackDir, { recursive: true, force: true });
 
 let chromium;
@@ -36,6 +52,7 @@ server.stdout.on('data', (d) => { serverLog += d; });
 server.stderr.on('data', (d) => { serverLog += d; });
 const stop = () => { try { server.kill(); } catch { /* already gone */ } };
 process.on('exit', stop);
+process.on('SIGTERM', () => process.exit(143)); // the orchestrator stops a worker this way; the exit handler then stops its servers
 
 async function waitForServer() {
   for (let i = 0; i < 60; i++) {
@@ -50,6 +67,7 @@ const SCENARIO_LIMIT_MS = 240000;
 const only = opt('only', '');   // --only <scenario[,scenario]> runs just those scenarios
 async function scenario(browser, name, fn, pageOpts = { viewport: { width: 1280, height: 720 } }, expected = null) { // expected: regexp of console errors the scenario causes on purpose
   if (only && !only.split(',').includes(name)) return;
+  const t0 = Date.now();
   const page = await browser.newPage(pageOpts);
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
@@ -64,7 +82,9 @@ async function scenario(browser, name, fn, pageOpts = { viewport: { width: 1280,
   clearTimeout(timer);
   await page.screenshot({ path: path.join(out, `${name}.png`), timeout: 5000 }).catch(() => {});
   await Promise.race([page.close().catch(() => {}), new Promise((r) => setTimeout(r, 10000))]);
-  console.log(`${errors.length ? 'FAIL' : 'ok  '} ${name}${errors.length ? `\n  ${errors.slice(0, 8).join('\n  ')}` : ''}`);
+  const ms = Date.now() - t0;
+  console.log(`${errors.length ? 'FAIL' : 'ok  '} ${name} (${(ms / 1000).toFixed(1)}s)${errors.length ? `\n  ${errors.slice(0, 8).join('\n  ')}` : ''}`);
+  console.log(formatResultLine({ name, ok: !errors.length, ms, errors: errors.slice(0, 8) }));
   if (errors.length) failures.push(name);
 }
 
@@ -73,6 +93,12 @@ async function scenario(browser, name, fn, pageOpts = { viewport: { width: 1280,
 const setPrefs = (page, prefs) => page.evaluate((p) => {
   for (const [k, v] of Object.entries({ tips: { soldier: 1, commander: 1 }, ...p })) localStorage.setItem(`starfall.${k}`, JSON.stringify(v));
 }, prefs);
+// Deploys the solo soldier with the deploy key. Waits until the game has joined its match and shows the deploy sheet instead of a fixed
+// 3 to 4 s: under load (parallel workers, other sessions) the page can take longer than that to join, and a key pressed before that is ignored.
+const deployKey = async (page) => {
+  await page.waitForFunction(() => { const g = window.starfall?.game; return !!(g && g.myId != null && g.net?.match?.players?.get(g.myId) && g.mode === 'dead'); }, null, { timeout: 60000 });
+  await page.keyboard.press('Space');
+};
 const fastForward = (page, seconds) => page.evaluate((s) => {
   const m = window.starfall.game.net.match;
   for (let i = 0; i < s * 20 && !m.over; i++) m.tick(0.05);
@@ -151,7 +177,7 @@ try {
   }, { viewport: { width: 390, height: 844 }, hasTouch: true });
 
   // Q.1 spike: the Quaternius-rig Terran (client/src/q-character.js) behind the starfall.qchar switch, off in every other scenario.
-  if (!existsSync(path.join(root, 'client/public/models/q/base/Superhero_Male_FullBody.glb'))) console.log('skip qchar-spike: client/public/models/q/base/Superhero_Male_FullBody.glb is missing (Q.1b base characters)');
+  if (!existsSync(path.join(root, 'client/public/models/q/base/Superhero_Male_FullBody.glb'))) console.log(formatResultLine({ name: 'qchar-spike', skipped: true }), '\nskip qchar-spike: client/public/models/q/base/Superhero_Male_FullBody.glb is missing (Q.1b base characters)');
   else await scenario(browser, 'qchar-spike', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true, race: 'terran' });
@@ -164,8 +190,7 @@ try {
     await page.evaluate(() => localStorage.setItem('starfall.qchar', '1'));
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(4000);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await fastForward(page, 15);
     await page.waitForTimeout(2500);
     const n = await page.evaluate(() => [...window.starfall.game.bodies.values()].filter((b) => b.character.q).length);
@@ -305,8 +330,7 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(`${base}/?solo&nofog`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(3000);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await fastForward(page, 30);
     // Two frozen enemies in front of the soldier, in the open; every other enemy soldier far away.
     const setup = () => page.evaluate(() => {
@@ -391,8 +415,7 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(3000);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await fastForward(page, 30);
     for (let i = 0; i < 6 && !(await page.evaluate(() => window.starfall.game.mode === 'soldier')); i++) { await page.keyboard.press('Space'); await page.waitForTimeout(1200); }
     await page.waitForFunction(() => window.starfall.game.mode === 'soldier' && window.starfall.game.soldier.alive, null, { timeout: 15000 });
@@ -467,8 +490,7 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(3000);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await fastForward(page, 20);
     for (let i = 0; i < 6 && !(await page.evaluate(() => window.starfall.game.mode === 'soldier')); i++) { await page.keyboard.press('Space'); await page.waitForTimeout(1200); }
     await page.waitForFunction(() => window.starfall.game.mode === 'soldier', null, { timeout: 15000 });
@@ -511,8 +533,7 @@ try {
     const enter = async () => {
       await page.goto(`${base}/?solo`);
       await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-      await page.waitForTimeout(3000);
-      await page.keyboard.press('Space');
+      await deployKey(page);
       await fastForward(page, 20);
       for (let i = 0; i < 6 && !(await page.evaluate(() => window.starfall.game.mode === 'soldier')); i++) { await page.keyboard.press('Space'); await page.waitForTimeout(1200); }
       await page.waitForFunction(() => window.starfall.game.mode === 'soldier', null, { timeout: 15000 });
@@ -796,8 +817,7 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(`${base}/?solo&nofog`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(3000);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
     await fastForward(page, 30);
     const at = await page.evaluate(() => {
@@ -1065,8 +1085,7 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(3000);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
     await fastForward(page, 30);
     const setup = await page.evaluate(() => {
@@ -1139,8 +1158,7 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(`${base}/?solo&nofog`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(3000);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
     await fastForward(page, 100);
     await page.waitForTimeout(800);
@@ -1253,8 +1271,7 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(3000);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
     await fastForward(page, 100);
     await page.waitForTimeout(800);
@@ -1363,8 +1380,7 @@ try {
     await page.evaluate(() => localStorage.removeItem('starfall.minimap'));
     await page.goto(`${base}/?solo&fog`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(3000);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await fastForward(page, 20);
     await page.waitForTimeout(700);
   };
@@ -1604,8 +1620,7 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(4000);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await fastForward(page, 60);
     await page.waitForTimeout(1500);
     const state = () => page.evaluate(() => {
@@ -1655,8 +1670,7 @@ try {
     await page.evaluate(() => localStorage.removeItem('starfall.minimap'));
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(4000);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await fastForward(page, 20);
     await page.waitForTimeout(400);
     const probe = () => page.evaluate(() => {
@@ -1703,18 +1717,17 @@ try {
 
   // U.4 exploration: solo vs AI has the fog (no &fog needed); at the start the minimap shows only the own base area (a faint shade
   // elsewhere, no remembered marks of places nobody saw), and after scouting toward the enemy the discovered marks, the explored
-  // ground and the enemy stronghold appear. Screenshots go to artifacts/stepU4/.
+  // ground and the enemy stronghold appear. Screenshots go to <out>/stepU4/ (artifacts/stepU4/ with --artifacts).
   await scenario(browser, 'minimap-explore', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.evaluate(() => localStorage.removeItem('starfall.minimap'));
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(3000);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await fastForward(page, 6);
     await page.waitForTimeout(700);
-    const shots = path.join(path.dirname(out), 'artifacts', 'stepU4');
+    const shots = artifactsDir;
     mkdirSync(shots, { recursive: true });
     const probe = () => page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match, v = g.systems.find((x) => x.id === 'vision'), R = g.map.radius;
@@ -1781,7 +1794,7 @@ try {
     });
     console.log('    commander:', JSON.stringify(r));
     if (r.mode !== 'commander' || r.fogOn !== 1 || !r.explore) throw new Error('the commander map should be fogged and exploring: ' + JSON.stringify(r));
-    const shots = path.join(path.dirname(out), 'artifacts', 'stepU4');
+    const shots = artifactsDir;
     mkdirSync(shots, { recursive: true });
     await page.screenshot({ path: path.join(shots, 'commander-start.png') });
   });
@@ -1830,8 +1843,7 @@ try {
     if (await page.isVisible('.ob-howto')) throw new Error(`${tag}: Escape did not close How to play`);
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(4000);
-    await page.keyboard.press('Space'); // deploy
+    await deployKey(page); // deploy
     await page.waitForSelector('.ob-card', { timeout: 20000 });
     const first = await page.textContent('.ob-card');
     if (!/Soldier tips 1 of 6/.test(first)) throw new Error(`${tag}: first card is "${first}"`);
@@ -1849,8 +1861,7 @@ try {
     if (await page.isVisible('.ob-card')) throw new Error(`${tag}: card still visible after Skip`);
     await page.reload();
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(4000);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await page.waitForTimeout(2500);
     if (await page.isVisible('.ob-card')) throw new Error(`${tag}: tips came back after a reload`);
     // Show tips again from the key bindings screen.
@@ -1899,8 +1910,7 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game && window.starfallAudio, null, { timeout: 30000 });
-    await page.waitForTimeout(3000);
-    await page.keyboard.press('Space'); // a user gesture: the audio context may start now (and the soldier deploys)
+    await deployKey(page); // a user gesture: the audio context may start now (and the soldier deploys)
     await fastForward(page, 30);
     await page.waitForTimeout(800);
     const r = await page.evaluate(async () => {
@@ -1933,8 +1943,7 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(4000);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await fastForward(page, 20);
     await page.waitForFunction(() => window.starfall.game.mode === 'soldier' && window.starfall.game.soldier.alive, null, { timeout: 15000 });
     await page.waitForTimeout(800);
@@ -2045,8 +2054,7 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(4000);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await fastForward(page, 20);
     await page.waitForFunction(() => window.starfall.game.mode === 'soldier' && window.starfall.game.soldier.alive, null, { timeout: 15000 });
     const id = await page.evaluate(() => {
@@ -2085,8 +2093,7 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(3000);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await fastForward(page, 6);
     await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match, p = m.players.get(g.myId), inv = m.inventory;
@@ -2153,8 +2160,7 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(3000);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await fastForward(page, 6);
     await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match, p = m.players.get(g.myId), inv = m.inventory;
@@ -2211,8 +2217,7 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(3000);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await fastForward(page, 6);
     const placed = await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match, team = g.team, p = m.players.get(g.myId), home = m.teams[team].stronghold;
@@ -2441,7 +2446,7 @@ try {
   const onlyMain = async (p) => { for (let i = 0; i < 60; i++) { try { if ((await (await fetch(`http://localhost:${p}/api/matches`)).json()).matches.length <= 1) return; } catch { /* retry */ } await new Promise((r) => setTimeout(r, 250)); } };
   // (a server also limits create attempts per address, so each lobby scenario gets its own server)
   const lobbyPort = { desktop: port + 3, phone: port + 4 };
-  const lobbyServers = Object.values(lobbyPort).map((p) => spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(p), FEEDBACK_DIR: feedbackDir, EMPTY_CLOSE_SECONDS: '3' }, stdio: 'ignore' }));
+  const lobbyServers = (only && !/lobby/.test(only)) ? [] : Object.values(lobbyPort).map((p) => spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(p), FEEDBACK_DIR: feedbackDir, EMPTY_CLOSE_SECONDS: '3' }, stdio: 'ignore' }));
 
   async function lobbyGuestCheck(page, tag) {
     const lobbyBase = `http://localhost:${lobbyPort[tag]}`;
@@ -2535,11 +2540,11 @@ try {
     await page.click('#account .acct-go');
     await page.waitForSelector('#account[data-state=in]', { timeout: 10000 });
   }
-  const dbDir = path.join(out, 'account-db');
+  const dbDir = path.join(stateDir, 'account-db');
   rmSync(dbDir, { recursive: true, force: true });
   mkdirSync(dbDir, { recursive: true });
   const dbPort = port + 2;
-  const dbServer = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(dbPort), FEEDBACK_DIR: feedbackDir, EMPTY_CLOSE_SECONDS: '3', STARFALL_DB_URL: path.join(dbDir, 'smoke.db') }, stdio: 'ignore' });
+  const dbServer = (only && !/account/.test(only)) ? { kill() {} } : spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(dbPort), FEEDBACK_DIR: feedbackDir, EMPTY_CLOSE_SECONDS: '3', STARFALL_DB_URL: path.join(dbDir, 'smoke.db') }, stdio: 'ignore' });
   try {
     if (!only || /account/.test(only)) await spareUp(dbPort);
     const rejected = /401 \(Unauthorized\)/; // the wrong-password sign-in is refused on purpose
@@ -2608,7 +2613,7 @@ try {
     if (!(await page.locator('#draft').isHidden())) throw new Error('the draft sheet should hide');
     await page.screenshot({ path: path.join(out, `draft-${tag}-hidden.png`) });
   }
-  const draftDir = path.join(out, 'draft-db');
+  const draftDir = path.join(stateDir, 'draft-db');
   rmSync(draftDir, { recursive: true, force: true });
   mkdirSync(draftDir, { recursive: true });
   let draftApp = null;

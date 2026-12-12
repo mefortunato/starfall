@@ -18,6 +18,10 @@ const OWN_STRUCT_COST = 80;
 const SOLID_CELL_COST = 40; // a cell centre inside a static solid: stepping out of one is allowed, routing through is not worth it
 const REFRESH = NAV.refresh; // seconds: a stale field is rebuilt at most this often
 
+const BASE_CACHE = new Map(); // baseKey -> Float32Array of terrain costs (insertion order = age; NAV.baseCacheMax entries)
+/** Everything the terrain costs depend on: the seed, the arena, the flats (with the ground height each settled at) and the radius. */
+const baseKey = (terrain, radius) => `${terrain.seed}|${terrain.arena?.radius ?? ''}|${radius}|${JSON.stringify(terrain.cities.map((c) => [c.x, c.z, c.radius, c.blend, c.ground]))}`;
+
 export class NavGrid {
   constructor(terrain, radius) {
     this.cell = CELL;
@@ -32,6 +36,11 @@ export class NavGrid {
     this.fields = new Map();
     this.costs = new Map(); // team -> { version, cost: Float64Array } (per-team cell costs, rebuilt when the structures change)
     this.stamp = -1; this.builds = 0; // builds so far at game time `stamp` (fieldBudgeted)
+    // The terrain cost of every cell is a pure function of the terrain (seed, flats, arena) and the radius, and sampling it is
+    // most of a match's start-up time: matches on the same map copy it from a small cache (the copy is ours to change: setBlockers).
+    const key = baseKey(terrain, radius);
+    const hit = BASE_CACHE.get(key);
+    if (hit) { this.base.set(hit); return; }
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
         const [x, z] = this.center(i, j);
@@ -47,6 +56,8 @@ export class NavGrid {
         this.base[idx] = cost;
       }
     }
+    BASE_CACHE.set(key, this.base.slice());
+    if (BASE_CACHE.size > NAV.baseCacheMax) BASE_CACHE.delete(BASE_CACHE.keys().next().value);
   }
 
   center(i, j) { return [this.origin + (i + 0.5) * CELL, this.origin + (j + 0.5) * CELL]; }

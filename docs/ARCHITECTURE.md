@@ -94,7 +94,8 @@ client/
 tests/                  node --test unit tests for shared code
 tools/sim.mjs           Headless AI-vs-AI match
 tools/solo-clear.mjs    Seeded solo clear rates (N.5c): one bot soldier vs a camp, home nest or flank nest, with and without the Lure
-tools/smoke.mjs         Headless-browser smoke test
+tools/smoke.mjs         Headless-browser smoke test: the scenarios, run in parallel workers by tools/smoke-run.mjs (T.2)
+tools/gate.mjs, check-quick.mjs, run-tests.mjs, gate-lib.mjs, gate-weights.json  Merge gate tooling (T.2): see docs/GATES.md
 tools/pairing-table.mjs Generates the README pairing tables from synergies-data.js (--write; tests/pairing-ui.test.js checks it is current)
 ```
 
@@ -322,10 +323,14 @@ entry (title bar selector, size limits, fold). Never make the action bar, vitals
 
 ## Testing tools
 
-- `npm test`: unit tests in `tests/`. Construct a `Match`, tick it, assert on state. Pass `systems: [...]` to test a
-  system alone or with a probe system.
+- `npm test`: unit tests in `tests/` (`tools/run-tests.mjs`: one `node --test` process per file, longest first). Construct a `Match`,
+  tick it, assert on state. Pass `systems: [...]` to test a system alone or with a probe system. For "happens within N minutes"
+  tests use `runUntil` from `tests/helpers/run.js` so a passing run stops simulating once it has what it asserts.
 - `npm run sim`: full AI-only match with a per-minute report of flux, structures, kills and orders. The quickest way
   to see whether a mechanic works for bots and how it changes match length.
 - `node tools/hud-overlap.mjs --port 6021`: HUD overlap audit (see HUD layout above); screenshots in `smoke-out/hud/`.
-- `npm run smoke`: real client in headless Chromium (solo soldier, solo commander, end screen, online). Screenshots
-  land in `smoke-out/`; look at them.
+- `npm run smoke`: real client in headless Chromium (solo soldier, solo commander, end screen, online), scenarios dealt over
+  `--jobs` worker processes (own ports, own browser, own state dir each). Screenshots land in `smoke-out/`; look at them.
+  A new scenario is one `await scenario(browser, 'name', ...)` call in `tools/smoke.mjs` (the runner finds names in the source);
+  it must not rely on another scenario having run before it, and must use `stateDir`, not `out`, for scratch files.
+- `npm run gate` / `npm run check:quick`: the merge gate and the iteration check, see `docs/GATES.md`.
