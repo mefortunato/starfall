@@ -6,6 +6,9 @@ import * as THREE from 'three';
 import { describeItem, getBase, abilityParams } from '../../shared/game/items.js';
 import { PROPS } from './props-data.js';
 import { SURF, slab, beam, prep, place, merge, surfaceMaterial } from './props.js';
+import { getPropKit } from './propkit.js';
+import { lootModel, effectModel, sizeScale } from './propkit-logic.js';
+import { PROPKIT } from './propkit-data.js';
 
 // ------------------------------------------------------------------ colours and names
 
@@ -165,15 +168,23 @@ const crateBodyMat = () => bodyMat || (bodyMat = surfaceMaterial({ space: 'objec
 export function crateModel(kind) {
   const k = sharedGeo();
   const st = PROPS.crates[kind] || PROPS.crates.crate;
-  const kit = crateKit(kind in PROPS.crates ? kind : 'crate');
   const root = new THREE.Group();
   const spin = new THREE.Group();
   root.add(spin);
-  const b = new THREE.Mesh(kit.body, crateBodyMat());
-  const g = new THREE.Mesh(kit.glow, mat(st.glow, 'glow'));
-  b.castShadow = g.castShadow = true;
-  spin.add(b, g);
-  spin.scale.setScalar(PROPS.crateScale);
+  // Q.10: the Essentials Kit model for this kind when it is loaded (the ring and the beam keep the kind and tier colours);
+  // otherwise, or for kinds without a model, the procedural crate.
+  const pk = getPropKit(), slot = lootModel(kind in PROPS.crates ? kind : 'crate');
+  const kitMesh = pk && slot && pk.has(slot.model) ? pk.mesh(slot.model, sizeScale(pk.dims(slot.model), slot.size), true, { color: st.glow, intensity: PROPKIT.lootGlow }) : null;
+  if (kitMesh) {
+    spin.add(kitMesh);
+  } else {
+    const kit = crateKit(kind in PROPS.crates ? kind : 'crate');
+    const b = new THREE.Mesh(kit.body, crateBodyMat());
+    const g = new THREE.Mesh(kit.glow, mat(st.glow, 'glow'));
+    b.castShadow = g.castShadow = true;
+    spin.add(b, g);
+    spin.scale.setScalar(PROPS.crateScale);
+  }
   const ring = new THREE.Mesh(k.marker, mat(st.glow, 'marker'));
   ring.position.y = 0.04;
   root.add(ring);
@@ -289,6 +300,8 @@ export class AbilityFx {
     if (msg.base === 'utility.mine' || msg.base === 'utility.flare') {
       if (until !== null) this.marker(msg, color, until, msg.base === 'utility.flare');
     }
+    if (until !== null && msg.base === 'utility.mine') this.kitProp(msg, 'utility.mine', until);
+    else if (msg.base === 'utility.stim' || msg.base === 'utility.repair') this.kitProp(msg, msg.base, now + 1.2);
   }
 
   wall(msg, color, until) {
@@ -319,6 +332,18 @@ export class AbilityFx {
     this.addTimed(fig, until, (o, t) => { holo.opacity = 0.3 + Math.abs(Math.sin(t * 7)) * 0.25; o.position.y = msg.y + Math.sin(t * 3) * 0.03; });
   }
 
+  /** Q.10: the Essentials Kit model of a deployed or used item (a mine on the ground, a syringe or health pack that rises and fades). No-op without the kit. */
+  kitProp(msg, base, until) {
+    const pk = getPropKit(), slot = effectModel(base);
+    if (!pk || !slot || !pk.has(slot.model)) return;
+    const obj = pk.mesh(slot.model, sizeScale(pk.dims(slot.model), slot.size), false);
+    if (!obj) return;
+    obj.position.set(msg.x, msg.y + (slot.ground ? 0.02 : 1.2), msg.z);
+    if (msg.d) obj.rotation.y = Math.atan2(msg.d[0], msg.d[2]);
+    const y0 = obj.position.y;
+    this.addTimed(obj, until, slot.ground ? undefined : (o, t) => { o.position.y = y0 + Math.sin(t * 3) * 0.05; o.rotation.y += 0.04; });
+  }
+
   marker(msg, color, until, tall) {
     const m = new THREE.Mesh(
       tall ? new THREE.CylinderGeometry(0.06, 0.2, 40, 6, 1, true).translate(0, 20, 0) : new THREE.CylinderGeometry(0.18, 0.22, 0.08, 10),
@@ -339,7 +364,7 @@ export class AbilityFx {
       const e = this.timed[i];
       if (now >= e.until) {
         this.g.scene.remove(e.obj);
-        e.obj.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
+        e.obj.traverse((o) => { if (o.userData.shared) return; o.geometry?.dispose(); o.material?.dispose?.(); });   // kit meshes share geometry and materials (Q.10)
         this.timed.splice(i, 1);
       } else e.update?.(e.obj, t);
     }

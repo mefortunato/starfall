@@ -11,6 +11,9 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { getPropKit } from '../propkit.js';
+import { heightScale } from '../propkit-logic.js';
+import { PROPKIT } from '../propkit-data.js';
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
@@ -87,6 +90,26 @@ export class Builder {
     }
     g.setAttribute('trimEdge', new THREE.BufferAttribute(te, 2));
     this.geo(g, material, x, y, z, ry, rx, rz, w, h, d);
+  }
+
+  /**
+   * Q.10: one Essentials Kit model (`name`) standing on y at (x, y, z), `height` metres tall, turned by ry, merged into the
+   * city like any other part (one draw call per material of the whole city). `solid` adds a collision box of the model's
+   * footprint (for new dressing; replacements of old props keep the solids they already declared). Returns false when
+   * the kit is not loaded or lacks the model, so the caller draws its procedural prop instead.
+   */
+  kitProp(name, height, x = 0, y = 0, z = 0, ry = 0, { solid = false } = {}) {
+    const kit = getPropKit();
+    if (!kit?.has(name)) return false;
+    const dims = kit.dims(name), s = heightScale(dims, height);
+    for (const part of kit.models.get(name).parts) this.geo(part.geometry.clone(), part.material, x, y, z, ry, 0, 0, s, s, s);
+    if (solid) this.solid(dims.x * s, dims.y * s, dims.z * s, x, y, z, ry);
+    return true;
+  }
+
+  /** Q.10: a hand-placed dressing cluster (PROPKIT.cityDressing.clusters) in the current frame, with solids; nothing without the kit. */
+  kitCluster(key) {
+    for (const e of PROPKIT.cityDressing.clusters[key] ?? []) this.kitProp(e.name, e.size, e.x, 0, e.z, e.ry, { solid: true });
   }
 
   /** Box with 45° chamfered edges (all twelve) standing on y: the Aurex silhouette. c is the chamfer size. */
