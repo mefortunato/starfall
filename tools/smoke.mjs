@@ -738,7 +738,7 @@ try {
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await page.waitForTimeout(3000);
     await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; m.teams[g.team].tech.add('nanolab'); m.players.get(g.myId).credits = 900; });
-    await page.waitForTimeout(600);
+    await page.waitForSelector('button[data-recall]', { timeout: 15000 }).catch(() => {}); // the window redraws on a timer: wait for it instead of a fixed 600 ms (the old flake under load)
     const btn = page.locator('button[data-recall]');
     if ((await btn.count()) !== 1) throw new Error('the Recall Beacon entry is missing from the loadout window');
     await btn.click(); // locked at first (no Nano Lab yet): a toast
