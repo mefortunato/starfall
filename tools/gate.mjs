@@ -1,11 +1,11 @@
-// The full merge gate in the fastest safe order (T.2): unit tests + AI-only sim + production build, then the parallel browser smoke
-// together with the HUD overlap audit, with a one-screen summary. Same checks as `npm run check` + `npm run smoke` +
+// The full merge gate in the fastest safe order (T.2): unit tests + AI-only sim + production build, then the parallel browser smoke,
+// then the HUD overlap audit, with a one-screen summary. Same checks as `npm run check` + `npm run smoke` +
 // `node tools/hud-overlap.mjs`; nothing is skipped.
 //
 //   node tools/gate.mjs [--overlap] [--jobs N] [--smoke-jobs N] [--only unit,sim,build,smoke,hud] [--port 3199] [--hud-moved]
 //
 // Order: phase 1 (deterministic, CPU bound, no timing sensitivity): unit tests, sim and build all at once. Phase 2 (headless Chromium on
-// software GL, timing sensitive): smoke workers and the HUD audit (soldier and commander views as two processes). --overlap starts
+// software GL, timing sensitive): the smoke workers, alone. Phase 3: the HUD audit (soldier and commander views as two processes). --overlap starts
 // everything at once: fastest, but the browser scenarios then compete with the unit tests for the cores, so expect more timing flakes.
 // Each stage's full output goes to <out>/gate/<stage>.log; a failing stage's tail is printed. Exit code 1 when any stage failed.
 
@@ -35,7 +35,7 @@ const STAGES = [
   { id: 'sim', phase: 1, cmds: [[node, 'tools/sim.mjs', '--quiet', '--expect-end']], key: /^RESULT / },
   { id: 'build', phase: 1, cmds: [[node, 'node_modules/vite/bin/vite.js', 'build']], key: /built in/ },
   { id: 'smoke', phase: 2, cmds: [[node, 'tools/smoke.mjs', '--jobs', smokeJobs, '--port', String(port), '--out', out]], key: /^(All scenarios passed|\d+ scenario\(s\) FAILED)/ },
-  { id: 'hud', phase: 2, cmds: [
+  { id: 'hud', phase: 3, cmds: [
     [node, 'tools/hud-overlap.mjs', '--only', 'soldier', '--port', String(port + 200), '--out', path.join(out, 'hud'), ...(args.includes('--hud-moved') ? ['--moved'] : [])],
     [node, 'tools/hud-overlap.mjs', '--only', 'commander', '--port', String(port + 210), '--out', path.join(out, 'hud'), ...(args.includes('--hud-moved') ? ['--moved'] : [])],
   ], key: /^HUD overlap audit/ },
@@ -69,7 +69,7 @@ const note = (r) => console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${r.id.padEnd(6)} ${f
 if (overlap) {
   for (const r of await Promise.all(STAGES.map(async (s) => { const r = await runStage(s); note(r); return r; }))) results.push(r);
 } else {
-  for (const phase of [1, 2]) {
+  for (const phase of [1, 2, 3]) {
     const rs = await Promise.all(STAGES.filter((s) => s.phase === phase).map(async (s) => { const r = await runStage(s); note(r); return r; }));
     results.push(...rs);
   }
