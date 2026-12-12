@@ -768,7 +768,7 @@ export class Character {
   setWeapon(obj, scale = 1.5) {
     if (this.weaponRig) {
       this.group.remove(this.weaponRig);
-      this.weaponRig.traverse((o) => o.geometry?.dispose());
+      this.weaponRig.traverse((o) => { if (o.geometry && !o.userData.shared) o.geometry.dispose(); });   // the gun kit's geometry is shared
       this.weaponRig = null;
     }
     this.weapon = obj;
