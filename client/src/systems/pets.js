@@ -11,6 +11,9 @@ import * as THREE from 'three';
 import './pets.css';
 import { PETS, PET_KINDS, PET_MODES } from '../../../shared/game/pets-data.js';
 import { TEAMS } from '../../../shared/game/data.js';
+import { getCreatureKit, onCreatureKit } from '../creatures.js';
+import { creatureSpec, mixerRate } from '../creature-models-logic.js';
+import { CREATURE_VIEW } from '../creature-models-data.js';
 
 const PET_VIEW = {
   interpDelay: 110,       // ms drawn in the past
@@ -134,6 +137,25 @@ function buildDrone(accent) {
   return { root, body, rotors, ring, hit: [hull], owned: [acc, hull, eye], top: 1.2 };
 }
 
+/**
+ * The ready-made model of a pet (Q.7) in the same shape as the procedural ones, or null (kit not loaded, ?proccreatures, no
+ * model for the kind). The owner's colour shows as a faint self-light and, for the walking beast, a ring on the ground.
+ */
+function buildKitPet(kind, accent) {
+  const kit = getCreatureKit();
+  const rig = kit && creatureSpec(kind) ? kit.create(kind, { accent }) : null;
+  if (!rig) return null;
+  const owned = [];
+  const spec = rig.spec;
+  if (!spec.hover) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(spec.shadow * 0.95, spec.shadow * 1.15, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.7, depthWrite: false }));
+    ring.position.y = 0.05;
+    rig.root.add(ring);
+    owned.push(ring.geometry, ring.material);
+  }
+  return { root: rig.root, body: rig.body, kit: rig, hit: [], owned, top: spec.barY, baseY: rig.body.position.y };
+}
+
 // ---------------------------------------------------------------- the system
 
 /** Three-letter badge text per mode (assist, guard, follow). */
@@ -166,7 +188,7 @@ export default function pets(game) {
     if (e && e.kind !== kind) { drop(e); e = null; }
     if (e) return e;
     const accent = accentOf(game, owner);
-    const model = kind === 'drone' ? buildDrone(accent) : buildBeast(accent);
+    const model = buildKitPet(kind, accent) || (kind === 'drone' ? buildDrone(accent) : buildBeast(accent));
     root.add(model.root);
     const now = performance.now();
     e = {
@@ -180,8 +202,24 @@ export default function pets(game) {
   }
 
   function dispose(model) {
+    model.kit?.dispose();
     for (const m of model.owned) m.dispose();
   }
+
+  // The creature kit can arrive after the first pets exist: swap their models in place.
+  const offKit = onCreatureKit(() => {
+    for (const e of ents.values()) {
+      if (e.model.kit) continue;
+      const model = buildKitPet(e.kind, e.accent);
+      if (!model) continue;
+      model.root.position.copy(e.group.position);
+      model.root.rotation.copy(e.group.rotation);
+      root.remove(e.group);
+      dispose(e.model);
+      root.add(model.root);
+      e.model = model; e.group = model.root;
+    }
+  });
 
   function drop(e) {
     root.remove(e.group);
@@ -224,6 +262,7 @@ export default function pets(game) {
   function attack(msg) {
     const e = ents.get(idNum(msg.id));
     if (!e) return;
+    if (e.atk <= 0) e.model.kit?.attack(e.kind === 'drone' ? 'shoot' : 'melee', PET_VIEW.attackTime);
     e.atk = PET_VIEW.attackTime;
     if (e.kind === 'drone') tracer([msg.x, msg.y, msg.z], [msg.tx, msg.ty, msg.tz], e.accent);
   }
@@ -235,13 +274,31 @@ export default function pets(game) {
     ents.delete(e.num);
     if (!killed) { dispose(e.model); return; }
     root.add(grp); // the corpse owns the group now
-    dying.push({ group: grp, model: e.model, t: 0, kind: e.kind, tip: e.num % 2 ? 1 : -1, y: grp.position.y });
+    const clip = !!e.model.kit?.die(PET_VIEW.deathTime * CREATURE_VIEW.deathClipShare);   // the model's death clip, if it has one
+    dying.push({ group: grp, model: e.model, t: 0, kind: e.kind, tip: e.num % 2 ? 1 : -1, y: grp.position.y, clip });
   }
 
   // ---------------------------------------------------------------- animation
 
+  /** The ready-made model: flash, locomotion clip from the real speed, a hovering drone bobs and leans like the procedural one. */
+  function animateKit(e, dt, t, d2) {
+    const k = e.model.kit, m = e.model;
+    if (e.atk > 0) e.atk = Math.max(0, e.atk - dt);
+    if (e.hurt > 0) e.hurt = Math.max(0, e.hurt - dt);
+    k.setFlash(e.hurt > 0 ? e.hurt / PET_VIEW.hurtFlash : 0);
+    k.setLocomotion(e.speed);
+    if (k.spec.hover) {
+      const moving = Math.min(1, e.speed / (e.def.speed * 0.6));
+      e.mv += (moving - e.mv) * Math.min(1, dt * 10);
+      m.body.position.y = m.baseY + 0.4 + Math.sin(t * 2.4 + e.num) * 0.08;
+      m.body.rotation.x = e.atk > 0 ? -0.18 : e.mv * 0.25;
+    }
+    k.update(dt, mixerRate(d2));
+  }
+
   function animate(e, dt, t) {
     const m = e.model;
+    if (m.kit) { animateKit(e, dt, t, e.d2); return; }
     const moving = Math.min(1, e.speed / (e.def.speed * 0.6));
     e.mv += (moving - e.mv) * Math.min(1, dt * 10);
     e.phase += dt * (3 + e.speed * 0.9);
@@ -284,6 +341,7 @@ export default function pets(game) {
     const far = game.mode === 'commander' ? PET_VIEW.farRangeCommander : PET_VIEW.farRange;
     for (const e of ents.values()) {
       const dx = e.x - cp.x, dz = e.z - cp.z, dy = e.y - cp.y, d2 = dx * dx + dy * dy + dz * dz;
+      e.d2 = d2;
       e.show = nowMs - e.lastSeen <= PET_VIEW.staleAfter && d2 < far * far;
       e.group.visible = e.show;
       if (!e.show) { if (e.bar) e.bar.group.visible = false; continue; }
@@ -291,8 +349,8 @@ export default function pets(game) {
       const x = s.a.x + (s.c.x - s.a.x) * s.k, y = s.a.y + (s.c.y - s.a.y) * s.k, z = s.a.z + (s.c.z - s.a.z) * s.k;
       e.yaw = lerpAngle(s.a.yaw, s.c.yaw, s.k);
       e.speed = s.span > 0 ? Math.hypot(s.c.x - s.a.x, s.c.z - s.a.z) / (s.span / 1000) : 0;
-      if (s.a.anim === ANIM.HURT && !e.hurtSeen) { e.hurt = PET_VIEW.hurtFlash; e.hurtSeen = true; } else if (s.a.anim !== ANIM.HURT) e.hurtSeen = false;
-      if (s.a.anim === ANIM.ATTACK && e.atk <= 0 && e.kind === 'beast' && !e.atkSeen) { e.atk = PET_VIEW.attackTime; e.atkSeen = true; } else if (s.a.anim !== ANIM.ATTACK) e.atkSeen = false;
+      if (s.a.anim === ANIM.HURT && !e.hurtSeen) { e.hurt = PET_VIEW.hurtFlash; e.hurtSeen = true; e.model.kit?.hit(); } else if (s.a.anim !== ANIM.HURT) e.hurtSeen = false;
+      if (s.a.anim === ANIM.ATTACK && e.atk <= 0 && e.kind === 'beast' && !e.atkSeen) { e.atk = PET_VIEW.attackTime; e.atkSeen = true; e.model.kit?.attack('melee', PET_VIEW.attackTime); } else if (s.a.anim !== ANIM.ATTACK) e.atkSeen = false;
       e.x = x; e.y = y; e.z = z;
       e.group.position.set(x, y, z);
       e.group.rotation.y = e.yaw;
@@ -314,9 +372,16 @@ export default function pets(game) {
       const c = dying[i];
       c.t += dt;
       const k = Math.min(1, c.t / PET_VIEW.deathTime);
-      c.group.rotation.z = c.tip * k * 1.3;
-      c.group.position.y = c.y - (c.kind === 'drone' ? k * 2.5 : 0);
-      c.group.scale.setScalar(1 - Math.max(0, k - 0.6) * 2.4);
+      if (c.clip) {
+        c.model.kit.update(dt, 'full');
+        const f = Math.max(0, (k - CREATURE_VIEW.deathClipShare) / (1 - CREATURE_VIEW.deathClipShare));
+        c.group.scale.setScalar(Math.max(0.02, 1 - f * f));
+        c.group.position.y = c.y - f * c.model.kit.height * CREATURE_VIEW.sink;
+      } else {
+        c.group.rotation.z = c.tip * k * 1.3;
+        c.group.position.y = c.y - (c.kind === 'drone' ? k * 2.5 : 0);
+        c.group.scale.setScalar(1 - Math.max(0, k - 0.6) * 2.4);
+      }
       if (k >= 1) { root.remove(c.group); dispose(c.model); dying.splice(i, 1); }
     }
     for (const o of tracers) {
@@ -404,6 +469,7 @@ export default function pets(game) {
     frame,
 
     dispose() {
+      offKit();
       for (const e of [...ents.values()]) drop(e);
       for (const c of dying) { root.remove(c.group); dispose(c.model); }
       for (const o of tracers) { o.line.geometry.dispose(); o.line.material.dispose(); }

@@ -1,0 +1,59 @@
+{
+  "after": {
+    "errors": [
+      "[.WebGL-0x32400393a00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+      "[.WebGL-0x32400393400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+      "[.WebGL-0x32400393400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+      "[.WebGL-0x32400393400]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)"
+    ],
+    "spot": [
+      288,
+      -312
+    ],
+    "kit": 81,
+    "crowdWith": {
+      "calls": 240,
+      "triangles": 821012,
+      "medianMs": 446
+    },
+    "crowdWithout": {
+      "calls": 217,
+      "triangles": 757152,
+      "medianMs": 510
+    },
+    "crowd": {
+      "drawCalls": 23,
+      "triangles": 63860,
+      "medianMsWith": 446,
+      "medianMsWithout": 510,
+      "skinned": 88
+    },
+    "alive": true
+  },
+  "before": {
+    "errors": [],
+    "spot": [
+      288,
+      -312
+    ],
+    "kit": 64,
+    "crowdWith": {
+      "calls": 406,
+      "triangles": 773533,
+      "medianMs": 502
+    },
+    "crowdWithout": {
+      "calls": 216,
+      "triangles": 757242,
+      "medianMs": 413
+    },
+    "crowd": {
+      "drawCalls": 190,
+      "triangles": 16291,
+      "medianMsWith": 502,
+      "medianMsWithout": 413,
+      "skinned": 52
+    },
+    "alive": true
+  }
+}

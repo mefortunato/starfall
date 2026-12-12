@@ -12,6 +12,8 @@ import { bakeVertexColored, mergeByKey } from './actor-lod.js';
 import { clusterDecimate, BUDGET_TUNING } from './render-budget.js';
 import { getQuality } from './quality.js';
 import { actorLooks } from './actor-look.js';
+import { getCreatureKit } from './creatures.js';
+import { creatureSpec } from './creature-models-logic.js';
 
 // ------------------------------------------------------------------ view tunables (presentation only)
 
@@ -329,16 +331,51 @@ MODEL.warden = (f, S) => {
   return m;
 };
 
-/** Build one alien view. Origin on the ground, facing -Z (like soldiers; yaw turns it). */
+/**
+ * Build one alien view. Origin on the ground, facing -Z (like soldiers; yaw turns it). With the creature kit loaded (Q.7) the
+ * view is an animated ready-made model (`m.kit` is its rig, `m.flesh` is empty); otherwise, or with ?proccreatures, the
+ * procedural model below.
+ */
 export function buildAlien(type, blob = true) {
+  const kit = getCreatureKit();
+  const rig = kit && creatureSpec(type) ? kit.create(type) : null;
+  if (rig) {
+    const m = { root: rig.root, body: rig.body, legs: [], flesh: {}, kit: rig, type, spec: SPEC[type] || SPEC.skitter };
+    if (blob) actorLooks.trackBlob(m.root, (VIEW.pipRadius[type] ?? 0.7) * 0.8);
+    return m;
+  }
   const f = fleshMats(type);
   const m = (MODEL[type] || MODEL.skitter)(f, sharedMats());
   m.flesh = f;
   m.type = type;
   m.spec = SPEC[type] || SPEC.skitter;
   m.root.traverse((o) => { if (o.isMesh) o.matrixAutoUpdate = true; });
-  if (blob) actorLooks.trackBlob(m.root, (VIEW.pipRadius[type] ?? 0.7) * 0.8); // V.4: contact blob on Low (batched, see actor-look.js)
+  if (blob) actorLooks.trackBlob(m.root, (VIEW.pipRadius[type] ?? 0.7) * 0.8); // V.4: contact blob on Low (batched, see actor-lod.js)
   return m;
+}
+
+/** Frees what a built alien owns (its own flesh materials, or the rig's cloned materials and mixer). */
+export function disposeAlien(m) {
+  actorLooks.untrackBlob(m.root);
+  if (m.kit) m.kit.dispose();
+  for (const f of Object.values(m.flesh)) f.dispose();
+}
+
+/** What far-away Vey of a type are drawn with: { geometry, material } (kit: the idle pose with the atlas; else null material = the caller's vertex-colour one). */
+export function impostorFor(type) {
+  const kit = getCreatureKit();
+  if (kit && creatureSpec(type)) {
+    const k = kitImpostors.get(type) ?? kit.impostor(type);
+    if (k) { kitImpostors.set(type, k); return k; }
+  }
+  return { geometry: impostorGeometry(type), material: null };
+}
+const kitImpostors = new Map();
+
+/** Forgets the cached impostors (the kit arrived after some were built). */
+export function resetImpostors() {
+  for (const k of kitImpostors.values()) { k.geometry.dispose(); k.material.dispose(); }
+  kitImpostors.clear();
 }
 
 /** One merged, vertex-coloured copy of an alien type at rest: what far-away Vey are drawn with (see actor-lod.js). */
