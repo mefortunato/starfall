@@ -26,6 +26,16 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 > sees the structures on its first try (later tries see no territory or collisions); worth a small package with a balance check. Next:
 > Phase 5 (accounts, stash, outcomes: P5.3 uses `match.vault.list(team)`), Phase 6, R0.1, Track V.
 >
+> **Smoke and unit flake audit (T1, 2026-12-12).** Root causes found by running scenarios alone 5-8 times and two full smokes at once:
+>
+> | Flake | Root cause | Fix |
+> |---|---|---|
+> | `draft` (20 s wait for "Your pick") | Test bug: since bots draft in contribution order, the person's place depends on the match seed; the pool held 4 items and with 4 AI teammates ahead it ran dry before the person's turn | the scenario puts drafters + 1 items in the pool |
+> | `minimap-explore` | Test bug: the scout, teleported across the map, was killed by bots, aliens and turrets (2 runs in 3); a dead scout sees nothing | scout kept at full health while hopping (scenario is about discovery, not combat); no game gap found in the discovery logic |
+> | `outcome.test.js` lobby draft | Test bug: the person's `damage = 100` (score 10) could lose to a bot that scored a kill in the 80 steps before the finish, changing the draft order | damage 1e6 (also `draft.test.js`: 2000) |
+> | `recall-beacon` ("entry is missing from the loadout window") | Race: the loadout window redraws on a timer and the scenario looked after a fixed 600 ms | waits for the `button[data-recall]` selector |
+> | `vision-fog`, `gathering`, `commands`, `commands-phone`, `services-sticky`, `redeploy`, `sprint-key`, `minimap`, `locker`, `profession-picker`, `online-reconnect` | Not reproduced: 0 failures in 8 solo runs of the full suite pair and two concurrent full runs (4 cores); earlier failures coincided with other agents loading the machine (software-GL Chromium) | remain unconfirmed; the runner now bounds each scenario (240 s) and closes pages safely so one failure cannot hang or kill the rest |
+>
 > **Update 2026-12-10:** everything below is merged and pushed on `claude/roadmap-orchestrator` (1072 tests,
 > `npm run check` green): vision beacons B.1-B.3, redeploy R.1 (DESIGN 17.14), N.6 complete (N6a gathering, N6b workers, N6c
 > construction sites, N6d rebalance/Ore Depot/menu options), Phase 3 complete (P3.1-P3.6 fields, windows, outposts, bonuses, AI,
