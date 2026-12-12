@@ -18,6 +18,9 @@ import { hash2 } from '../../../shared/terrain.js';
 import { PROPS } from '../props-data.js';
 import { SURF, prep, place, paint, jitter, reshade, merge, slab, beam, rockGeometry, tuftGeometry, surfaceMaterial, vegMaterial, col, hash3 } from '../props.js';
 import { getQuality, onQualityChange } from '../quality.js';
+import { PROPKIT } from '../propkit-data.js';
+import { outpostCrateModel, crateTurn, fitScale, heightScale, outpostExtras, pickEntry } from '../propkit-logic.js';
+import { getPropKit, onPropKit } from '../propkit.js';
 
 const R = PROPS.ruin;
 const PAL = {
@@ -199,6 +202,18 @@ function buildBarricade(p, ground, out) {
 function buildCrate(p, ground, out) {
   const rnd = stream(p.x * 19 + p.z * 23 + 5);
   const y = p.y ? ground + p.y : ground, w = p.hx * 2, h = p.h, d = p.hz * 2;
+  const kit = out.kit;
+  if (kit) {
+    // Q.10: an Essentials Kit crate scaled to fit the piece's box (the collider is the box, unchanged). The same random
+    // numbers come from the piece's own seeded stream, so every client draws the same crate.
+    const turn = crateTurn(p), model = outpostCrateModel(p, rnd());
+    const dims = kit.dims(model), c = PROPKIT.outpostCrate;
+    const long = turn ? { x: d, z: w } : { x: w, z: d };
+    const s = fitScale(dims, { x: long.x, y: h, z: long.z }, c.fit);
+    out.props.push({ name: model, lx: 0, lz: 0, y, ry: turn + (rnd() < 0.5 ? 0 : Math.PI) + (rnd() - 0.5) * 0.06, s });
+    if (!p.y && rnd() < 0.5) out.tufts.push({ lx: (rnd() - 0.5) * w, lz: (rnd() < 0.5 ? -1 : 1) * (d / 2 + 0.2), y: ground, s: 0.6 + rnd() * 0.4 });
+    return;
+  }
   const wood = pick(PAL.wood, rnd()), dark = PAL.wood[3];
   out.geos.push(woody(slab(w * 0.97, h * 0.96, d * 0.97, wood, SURF.wood, { y: y + 0.02 }), wood, 110));
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) out.geos.push(woody(slab(0.08, h, 0.08, dark, SURF.wood, { x: sx * (w / 2 - 0.02), z: sz * (d / 2 - 0.02), y }), dark, 111));
@@ -267,6 +282,11 @@ function buildClearing(o, ground, world) {
     const at = free(13, 0.9);
     if (!at) continue;
     const tipped = rnd() < 0.4, rust = pick(PAL.rust, rnd());
+    if (world.kit) {
+      // Q.10: a kit barrel standing where the drum was (the tipped drum stays upright: the kit models are not rolled).
+      const e = pickEntry(PROPKIT.outpostDrums, rnd()), ry = rnd() * 6.28;
+      if (world.kit.has(e.name)) { world.props.push({ name: e.name, x: at[0], y: ground - 0.02, z: at[1], ry, s: heightScale(world.kit.dims(e.name), e.size) }); continue; }
+    }
     const g = prep(new THREE.CylinderGeometry(0.3, 0.3, 0.9, 10), rust, SURF.metal);
     jitter(g, 0.015, 9 + i); reshade(g);
     rusty(g, rust, 10 + i);
@@ -276,11 +296,15 @@ function buildClearing(o, ground, world) {
 }
 
 /** Every geometry of one outpost in world space, plus the grass tufts to plant (world x, y, z, scale). */
-function outpostGeometry(o, ground) {
-  const geos = [], tufts = [];
+function outpostGeometry(o, ground, kit = null) {
+  const geos = [], tufts = [], props = [];
   for (const p of o.pieces) {
-    const local = { geos: [], tufts: [] };
+    const local = { geos: [], tufts: [], props: [], kit };
     BUILDERS[p.k](p, ground, local);
+    for (const it of local.props) {
+      const [x, z] = toWorld(p, it.lx, it.lz);
+      props.push({ name: it.name, x, y: it.y, z, ry: p.yaw + it.ry, s: it.s });
+    }
     for (const g of local.geos) {
       g.rotateY(p.yaw);
       g.translate(p.x, 0, p.z);
@@ -291,9 +315,16 @@ function outpostGeometry(o, ground) {
       tufts.push({ x, z, y: t.y, s: t.s });
     }
   }
-  const world = { geos, tufts };
+  const world = { geos, tufts, props, kit };
   buildClearing(o, ground, world);
-  return { geos, tufts };
+  if (kit) {
+    // Extra dressing (lockers, shelves, a tarped crate, ...) from its own seeded stream, off every footprint.
+    for (const e of outpostExtras(o, (x, z, pad) => blocked(o.pieces, x, z, pad))) {
+      if (!kit.has(e.name)) continue;
+      props.push({ name: e.name, x: e.x, y: ground - 0.02, z: e.z, ry: e.ry, rz: e.lean, s: heightScale(kit.dims(e.name), e.size) });
+    }
+  }
+  return { geos, tufts, props };
 }
 
 export default function outposts(game) {
@@ -303,47 +334,66 @@ export default function outposts(game) {
   game.scene.add(group);
   const material = surfaceMaterial({ roughness: LOOK.roughness });
   const tuftMat = vegMaterial({ amount: 0.12, speed: 1.1 });
-  const meshes = [];
+  let meshes = [];
   const solids = [];
-  const allTufts = [];
-  const sources = [];   // per-outpost geometry, kept to build one merged mesh for the commander's view on Low
-
-  for (const o of list) {
-    const ground = outpostGround(game.terrain, o);
-    for (const src of outpostColliders(o, ground)) solids.push(game.colliders.add(src));
-    const { geos, tufts } = outpostGeometry(o, ground);
-    allTufts.push(...tufts);
-    const geometry = merge(geos);
-    sources.push(geometry);
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = `outpost-${o.id}`;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.matrixAutoUpdate = false;
-    group.add(mesh);
-    meshes.push(mesh);
-  }
-
-  // Grass over the ruin: one instanced mesh for the whole map.
+  let kitMeshes = [];   // Essentials Kit props (Q.10): per outpost, merged per material
   let tuftMesh = null;
-  if (allTufts.length) {
-    const geo = tuftGeometry({ blades: 14, radius: 0.24, height: 0.7, width: 0.045, seed: 11, root: "#3a6a2c", mid: "#6a9a40", tip: "#b8d276" });
-    tuftMesh = new THREE.InstancedMesh(geo, tuftMat, allTufts.length);
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pv = new THREE.Vector3(), sv = new THREE.Vector3(), c = new THREE.Color();
-    allTufts.forEach((t, i) => {
-      q.setFromEuler(e.set(0, hash2(i, 5, 77) * 6.28, 0));
-      m.compose(pv.set(t.x, t.y - 0.02, t.z), q, sv.setScalar(t.s));
-      tuftMesh.setMatrixAt(i, m);
-      const b = 0.85 + hash2(i, 6, 77) * 0.3;
-      tuftMesh.setColorAt(i, c.setRGB(b * 0.95, b, b * 0.8));
+  let sources = [];     // per-outpost geometry, kept to build one merged mesh for the commander's view on Low
+  let merged = null;
+  const grounds = list.map((o) => outpostGround(game.terrain, o));
+  list.forEach((o, i) => { for (const src of outpostColliders(o, grounds[i])) solids.push(game.colliders.add(src)); });
+
+  /** Builds (or rebuilds, when the props kit arrives late) every mesh of every outpost. */
+  function build(kit) {
+    const allTufts = [];
+    sources = [];
+    list.forEach((o, i) => {
+      const { geos, tufts, props: kitProps } = outpostGeometry(o, grounds[i], kit);
+      allTufts.push(...tufts);
+      // Kit props: merged per material for each outpost (a handful of draw calls, and a far outpost's props are culled whole).
+      if (kit && kitProps.length) for (const m of kit.merged(kitProps)) { kitMeshes.push(m); group.add(m); }
+      const geometry = merge(geos);
+      sources.push(geometry);
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.name = `outpost-${o.id}`;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      group.add(mesh);
+      meshes.push(mesh);
     });
-    tuftMesh.computeBoundingSphere();
-    tuftMesh.name = 'outpost-tufts';
-    group.add(tuftMesh);
+    // Grass over the ruin: one instanced mesh for the whole map.
+    if (allTufts.length) {
+      const geo = tuftGeometry({ blades: 14, radius: 0.24, height: 0.7, width: 0.045, seed: 11, root: "#3a6a2c", mid: "#6a9a40", tip: "#b8d276" });
+      tuftMesh = new THREE.InstancedMesh(geo, tuftMat, allTufts.length);
+      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pv = new THREE.Vector3(), sv = new THREE.Vector3(), c = new THREE.Color();
+      allTufts.forEach((t, i) => {
+        q.setFromEuler(e.set(0, hash2(i, 5, 77) * 6.28, 0));
+        m.compose(pv.set(t.x, t.y - 0.02, t.z), q, sv.setScalar(t.s));
+        tuftMesh.setMatrixAt(i, m);
+        const b = 0.85 + hash2(i, 6, 77) * 0.3;
+        tuftMesh.setColorAt(i, c.setRGB(b * 0.95, b, b * 0.8));
+      });
+      tuftMesh.computeBoundingSphere();
+      tuftMesh.name = 'outpost-tufts';
+      group.add(tuftMesh);
+    }
   }
+
+  function teardown() {
+    for (const m of meshes) { group.remove(m); m.geometry.dispose(); }
+    for (const m of kitMeshes) { group.remove(m); m.geometry.dispose(); }   // the kit owns the materials
+    if (merged) { group.remove(merged); merged.geometry.dispose(); merged = null; }
+    if (tuftMesh) { group.remove(tuftMesh); tuftMesh.geometry.dispose(); tuftMesh.dispose(); tuftMesh = null; }
+    meshes = []; kitMeshes = []; sources = [];
+  }
+
+  const kit0 = getPropKit();
+  build(kit0);
+  // The props kit usually arrives before a match starts; when it arrives late the ruins are rebuilt once with it.
+  const offKit = kit0 ? () => {} : onPropKit((kit) => { if (list.length) { teardown(); build(kit); } });
 
   // Commander's view on a preset without flora there: one merged mesh instead of one per outpost (saves draw calls).
-  let merged = null;
   const commanderMerge = () => game.mode === 'commander' && !getQuality().floraCommanderRadius && meshes.length > 1;
   function setMerged(on) {
     if (on && !merged) {
@@ -354,6 +404,7 @@ export default function outposts(game) {
     }
     if (merged) merged.visible = on;
     for (const m of meshes) m.visible = !on;
+    for (const m of kitMeshes) m.visible = !on;   // the commander's merged view on Low skips the kit props too (draw calls)
   }
   const offQuality = onQualityChange(() => { setMerged(false); });
 
@@ -367,11 +418,9 @@ export default function outposts(game) {
     },
     dispose() {
       offQuality();
+      offKit();
       for (const c of solids) game.colliders.remove(c);
-      for (const m of meshes) m.geometry.dispose();
-      merged?.geometry.dispose();
-      tuftMesh?.geometry.dispose();
-      tuftMesh?.dispose();
+      teardown();
       material.dispose();
       tuftMat.dispose();
       game.scene.remove(group);

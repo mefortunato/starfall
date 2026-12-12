@@ -391,6 +391,7 @@ export function gate(b, { width = 18, name = 'AUREX PRIME' } = {}) {
     if (s < 0) sign.rotation.y = Math.PI;
     b.object(sign);
   }
+  b.at(width / 2 + 10, 0, -6, 0, () => b.kitCluster('aurexGate'));   // Q.10: a guard post inside the gate (lockers, a desk)
   // Scanner plane sweeping up and down the gateway.
   const scan = new THREE.Mesh(new THREE.PlaneGeometry(width, 0.5), holoMaterial('#38e1ff', 0.5));
   scan.rotation.x = -Math.PI / 2;
@@ -434,6 +435,7 @@ export function landingPad(b, { shuttle: withShuttle = true } = {}) {
   for (const sx of [-1, 1]) b.box(M.cyan, 0.12, 0.12, len, sx * 1.3, rise / 2 + 0.9, (z0 + z1) / 2, 0, tilt);
   b.ramp(2.6, run, rise, 0, 0, 0, (z0 + z1) / 2);
   if (withShuttle) b.at(0, y + 0.15, 0, 0.5, () => shuttle(b));
+  b.at(5.5, 0, r + 5, 0, () => b.kitCluster('aurexPad'));   // Q.10: freight stacked beside the ramp
 }
 
 /** Sleek corporate shuttle (about 11 units long), nose to +Z. */

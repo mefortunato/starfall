@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { WEAPONS, PROJECTILES, POWERS, TEAMS, STRUCTURES } from '../../shared/game/data.js';
 import { stepProjectile } from '../../shared/game/arsenal.js';
 import { getQuality, onQualityChange } from './quality.js';
+import { getPropKit } from './propkit.js';
+import { effectModel, sizeScale } from './propkit-logic.js';
 import { Vfx, teamFx, mixRgb } from './vfx.js';
 import { SWING, EXHAUST, STRUCTURE_DAMAGE, ACTION_FX, ACTION_DEFAULT, ACTION_SKIP } from './vfx-data.js';
 
@@ -292,7 +294,14 @@ export class Effects {
     const def = PROJECTILES[p.kind];
     const team = TEAMS[p.team];
     const g = new THREE.Group();
-    if (p.kind === 'grenade') {
+    const pk = p.kind === 'grenade' ? getPropKit() : null, slot = pk && effectModel('grenade');
+    if (slot && pk.has(slot.model)) {
+      // Q.10: the Essentials Kit grenade, its long axis along the flight direction (lookAt points +z along the velocity).
+      const inner = pk.mesh(slot.model, sizeScale(pk.dims(slot.model), slot.size), false);
+      inner.rotation.x = Math.PI / 2;
+      inner.position.z = -slot.size * 0.5;
+      g.add(inner);
+    } else if (p.kind === 'grenade') {
       g.add(new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), new THREE.MeshStandardMaterial({ color: '#3a4030', roughness: 0.6 })));
       const blink = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 4), new THREE.MeshBasicMaterial({ color: '#ff3030' }));
       blink.position.y = 0.17;
@@ -316,7 +325,7 @@ export class Effects {
     const p = this.projectiles.get(id);
     if (!p) return;
     this.scene.remove(p.mesh);
-    p.mesh.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+    p.mesh.traverse((o) => { if (o.userData.shared) return; o.geometry?.dispose(); o.material?.dispose(); });   // kit meshes (Q.10) are shared
     this.projectiles.delete(id);
   }
 

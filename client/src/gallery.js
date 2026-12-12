@@ -9,6 +9,8 @@ import { Builder } from './cities/kit.js';
 import { AUREX_ASSETS, buildAurexPrime } from './cities/aurex.js';
 import { UNBOUND_ASSETS, buildCinderhold } from './cities/unbound.js';
 import { Character } from './character.js';
+import { startPropKit } from './propkit.js';
+
 
 const GROUPS = [
   { key: 'aurex', faction: FACTIONS.aurex, city: ['Aurex Prime (whole city)', buildAurexPrime], assets: AUREX_ASSETS, ground: '#7f8794' },
@@ -149,6 +151,7 @@ window.addEventListener('resize', resize);
 resize();
 
 const [gk, an] = decodeURIComponent(location.hash.slice(1)).split('/');
+await startPropKit();   // Q.10: kit props in the city assets (?procprops shows the procedural ones): wait, assets are built once
 const start = buttons.find((b) => b.group.key === gk && b.name === an) || buttons[0];
 show(start.group, start.name, start.make);
 
