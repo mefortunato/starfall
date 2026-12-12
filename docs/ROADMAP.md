@@ -34,7 +34,7 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 > agent off at 06:50 UTC reset). Known smoke flakes (each passes alone, rerun with `--only`): `vision-fog` (an "outside vision"
 > enemy is sometimes visible; flaky on pushed HEAD too), `gathering` (cast ends before the fast-forward; about 2 in 3 alone on one
 > branch), `commands`/`commands-phone`, `sprint-key`, `minimap`, `recall-beacon`, `online-reconnect`, `locker`, `profession-picker`.
-> Worth a diagnosis package: `vision-fog` and `gathering` flakes. Next candidates: R0.1 movement (M.2, blocks the first public
+> Worth a diagnosis package: `vision-fog`, `gathering` and `draft` flakes (`draft` times out in a 20 s `waitForFunction` about 1 run in 3 even alone, since the bots-draft change; seen 2026-12-12 on several branches). Next candidates: R0.1 movement (M.2, blocks the first public
 > release), a human playtest of the new economy/fields/fog numbers, Phase 4-6 (vault, accounts, workshop), Track V visuals; refresh
 > stale rows in the Track V and P2.4/P2.7 tables first. Open owner questions remain in the B.3 update below.
 >
