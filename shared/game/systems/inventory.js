@@ -115,11 +115,19 @@ export default function inventory(match) {
     return u ? chargesLeft(p, u, true) : 0;
   }
 
+  /** At base: dead, or within equipRadius of the edge of an own stronghold, relay or outpost (a structure on a field pad). */
   function canEquipNow(p) {
     if (!p.alive) return true;
-    return match.spawnPoints(p.team).some((s) =>
-      Math.hypot(s.x - p.pos.x, s.z - p.pos.z) <= STRUCTURES[s.type].radius + INVENTORY.equipRadius);
+    const near = (s) => Math.hypot(s.x - p.pos.x, s.z - p.pos.z) <= STRUCTURES[s.type].radius + INVENTORY.equipRadius;
+    if (match.spawnPoints(p.team).some(near)) return true;
+    return (match.fieldOutposts?.onPads(p.team) ?? []).some(({ s }) => s.progress >= 1 && near(s));
   }
+  const freeSwap = (item) => (item?.tier ?? 1) <= INVENTORY.freeSwapMaxTier;
+  /** May p move these items into or out of equipped slots now? Tier 1-2 anywhere, any higher tier only at base or dead. */
+  function canMoveNow(p, items) {
+    return (items || []).filter(Boolean).every(freeSwap) || canEquipNow(p);
+  }
+  const ZONE_ERR = `Tier ${INVENTORY.freeSwapMaxTier + 1}+ gear can only be changed at your stronghold or an outpost, or while dead`;
 
   // ---- change notification
 
@@ -227,6 +235,7 @@ export default function inventory(match) {
     const l = locate(s.inv, uid);
     if (!l) return 'No such item';
     const item = getAt(s.inv, l);
+    if (l.where === 'eq' && !canMoveNow(p, [item])) return ZONE_ERR;
     putAt(s.inv, l, null);
     spawnCrate({ x: p.pos.x, z: p.pos.z, items: [item], kind: 'crate', ttl: INVENTORY.crateTtl });
     changed(p);
@@ -252,9 +261,9 @@ export default function inventory(match) {
       to = { where: 'mods', slot };
     } else return 'Bad slot';
     if (to.where !== 'pack' && !fits(item, slot)) return 'That item does not fit there';
-    if ((from.where === 'eq' || to.where === 'eq') && !canEquipNow(p)) return 'Change gear at a spawn point or while dead';
     if (sameLoc(from, to)) return null;
     const displaced = getAt(s.inv, to);
+    if ((from.where === 'eq' || to.where === 'eq') && !canMoveNow(p, [item, displaced])) return ZONE_ERR;
     putAt(s.inv, to, item);
     putAt(s.inv, from, displaced);
     changed(p);
@@ -352,7 +361,7 @@ export default function inventory(match) {
 
   const api = {
     crates, newItem, spawnCrate, removeCrate, invOf: (p) => state(p).inv, equipped, modulesOf, programOf, utilityOf,
-    chargesOf, useCharge, give, pickup, drop, equip, canEquipNow, changed, deathDropStats: stats,
+    chargesOf, useCharge, give, pickup, drop, equip, canEquipNow, canMoveNow, changed, deathDropStats: stats,
   };
   match.inventory = api;
 

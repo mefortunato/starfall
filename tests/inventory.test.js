@@ -165,8 +165,12 @@ test('equip: while dead or at a spawn point; refused mid-field; wrong slot refus
   assert.equal(inv.canEquipNow(p), false);
   m.tick(0.05);
   assert.equal(last(got, 'inv').canEquip, false, 'inv re-sent when canEquip changes');
-  assert.match(inv.equip(p, weave.uid, 'armor'), /spawn point/);
-  assert.match(inv.equip(p, breacher.uid, null), /spawn point/);
+  // Tier 1 and 2 gear changes anywhere (D.1 part 2); tier 3+ is refused away from base, in both directions.
+  assert.equal(inv.equip(p, weave.uid, 'armor'), null);
+  assert.equal(inv.equip(p, weave.uid, null), null);
+  const hi = item(inv, 'armor.weave', 3);
+  inv.give(p, hi);
+  assert.match(inv.equip(p, hi.uid, 'armor'), /stronghold or an outpost/);
   assert.equal(inv.invOf(p).eq.armor[0], null);
   // Modules any time.
   const mod = item(inv, 'module.prefab');

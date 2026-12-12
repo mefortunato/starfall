@@ -56,3 +56,9 @@ Death (D.1): onKill → ONE found, unattuned item (pack or equipped) chosen by `
 Join: msg.gear = { eq: { slot: [ {base,tier,traits}|null … ] }, mods: { slot: {base,tier,traits}|null } } is honoured only when
   match.settings.sandbox, after validateItem on every item and a budget check (loadoutRating ≤ settings.gearBudget); invalid or
   over budget → ignore the gear and send err. These items are found = false.
+
+Swap zones (D.1 part 2): `canEquipNow(p)` means "at base": dead, or within `INVENTORY.equipRadius` of the edge of an own finished
+  stronghold, relay (spawn point) or structure on a field pad (outpost). `canMoveNow(p, items)` is the per-action check: true when every
+  item is tier <= `INVENTORY.freeSwapMaxTier` (2) or canEquipNow. equip() asks it with the moved item and the displaced one whenever the
+  move touches an equipped slot (pack-to-pack and module slots need no zone); dropping an equipped item asks it too. `inv.canEquip` in the
+  message stays the at-base flag; the client combines it with the tier of the items involved.

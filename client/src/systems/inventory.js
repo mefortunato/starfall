@@ -21,7 +21,8 @@ import { sfx } from '../sfx.js';
 import { matches, comboLabel } from '../keybinds.js';
 
 const EQ_ORDER = Object.keys(SLOTS); // armor, implant, mod, program, utility
-const LOCK_HINT = 'Equip at a spawn point or while dead';
+const LOCK_HINT = 'Tier 3+ gear: change it at your stronghold or an outpost';
+const canMove = (inv, ...items) => inv.canEquip || items.filter(Boolean).every((it) => (it.tier ?? 1) <= INVENTORY.freeSwapMaxTier);
 
 const h = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -129,12 +130,12 @@ export default function inventory(game) {
     const item = itemAt(from);
     if (to.where === 'pack') {
       if (from.where === 'pack') return;
-      if (from.where === 'eq' && !inv.canEquip) return deny(LOCK_HINT);
+      if (from.where === 'eq' && !canMove(inv, item)) return deny(LOCK_HINT);
       if (!inv.pack.includes(null)) return deny('Pack full');
       send({ t: 'equip', uid, slot: null });
     } else {
       if (!fitsSlot(item, to.slot)) return deny(`That goes in ${SLOT_NAMES[targetSlot(item)] || 'another slot'}`);
-      if ((to.where === 'eq' || from.where === 'eq') && !inv.canEquip) return deny(LOCK_HINT);
+      if ((to.where === 'eq' || from.where === 'eq') && !canMove(inv, item, itemAt(to.where === 'eq' ? { where: 'eq', slot: to.slot, i: to.i ?? 0 } : to.where === 'mods' ? to : { where: 'pack', i: -1 }))) return deny(LOCK_HINT);
       if (from.where === to.where && from.slot === to.slot && from.i === to.i) return;
       send({ t: 'equip', uid, slot: to.slot, i: to.i ?? 0 });
     }
@@ -158,7 +159,7 @@ export default function inventory(game) {
     if (!aliveSoldier()) return deny('Only living soldiers can drop items');
     const from = locOf(uid);
     if (!from) return;
-    if (from.where === 'eq' && !inv.canEquip) return deny(LOCK_HINT);
+    if (from.where === 'eq' && !canMove(inv, itemAt(from))) return deny(LOCK_HINT);
     send({ t: 'drop', uid });
     sfx.ui();
   }
@@ -339,7 +340,7 @@ export default function inventory(game) {
     panel.append(head);
 
     const locked = !inv.canEquip;
-    if (locked) panel.append(h('p', 'inv-lock', `${LOCK_HINT}. You can still pick up, drop and fit commander modules.`));
+    if (locked) panel.append(h('p', 'inv-lock', `Away from base: tier ${INVENTORY.freeSwapMaxTier + 1}+ gear is locked until you reach your stronghold or an outpost. Tier 1-${INVENTORY.freeSwapMaxTier} gear can be changed anywhere.`));
 
     const cols = h('div', 'inv-cols');
     const eq = h('section', 'inv-eq');
@@ -350,7 +351,7 @@ export default function inventory(game) {
         const wrap = h('div', 'inv-cell');
         const n = SLOTS[slot] > 1 ? ` ${i + 1}` : '';
         wrap.append(h('label', null, `${SLOT_NAMES[slot]}${n}${slot === 'program' || slot === 'utility' ? ' · action bar' : ''}`));
-        wrap.append(slotEl(it, 'empty', { where: 'eq', slot, i }, { locked }));
+        wrap.append(slotEl(it, 'empty', { where: 'eq', slot, i }, { locked: locked && !!it && !canMove(inv, it) }));
         eqGrid.append(wrap);
       });
     }
@@ -359,7 +360,7 @@ export default function inventory(game) {
     const pack = h('section', 'inv-pack');
     pack.append(h('h3', null, `Pack ${inv.pack.filter(Boolean).length}/${PACK_SIZE}`));
     const packGrid = h('div', 'inv-grid pack');
-    inv.pack.forEach((it, i) => packGrid.append(slotEl(it, 'empty', { where: 'pack', i })));
+    inv.pack.forEach((it, i) => packGrid.append(slotEl(it, 'empty', { where: 'pack', i }, { locked: locked && !!it && !canMove(inv, it) })));
     pack.append(packGrid);
     if (aliveSoldier()) {
       const dz = h('div', 'inv-dropzone', 'Drag here (or right-click an item) to drop it on the ground');
