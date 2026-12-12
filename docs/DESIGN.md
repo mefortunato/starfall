@@ -43,6 +43,7 @@ Status: **design**. Nothing here is implemented yet. Numbers are starting points
 | Picking up your own brought item? | It becomes *found*: once dropped, it is loot like any other. |
 | Can soldiers find commander modules? | Yes. Any player can carry and equip modules (module slots can be changed any time); they apply while that player holds the commander seat. |
 | How do soldiers fight? | Tab/click targeting, auto-attack and an action bar, with hits decided by stat rolls, not aim (§16). Replaces first-person shooting (owner, 2026-12-05). |
+| Can soldiers aim and shoot for real? | Yes, as **aim mode** beside tab-target (§17.17, owner 2026-12-12): first person only, no hit roll, +10% damage, the player switches during the match; the match option `settings.combat` allows choice, tab only or aim only. |
 | How many nests? | 7 sites: 2 weak 'home' nests near each base, a mirrored pair of 'flank' nests, and the centre lair (§7.2 read as "2 per base + 2 flanks + lair"). |
 | Does the AI commander use modules? | Yes: its seat gets generated modules up to the budget, like bots get gear (§5). |
 | Generated bot gear tier? | At most Tier 4; Relics only come from loot, so bots never start with the largest effects. |
@@ -1731,3 +1732,53 @@ so a modified client can compute where sites are (and the terrain flattens at th
 The owner dislikes the generated race models and prefers existing assets. Direction: Quaternius Universal Base Characters (CC0 per the pack page) plus the Universal Animation Library on one humanoid rig, with our own sci-fi armour, helmets, packs and weapons added as bone-attached parts (procedural or Blender-modelled). Races differ by body proportions (the base ships Superhero, Regular and Teen proportions), scale and armour; factions by palette and trim. Open points the spike answers: separate body parts or one mesh (hiding skin under plates), bone names and sockets, triangle and file budget, quality of the clips for melee and death, and whether the Graven and Kestrel silhouettes work on a human rig. Licence: only CC0 assets may be committed to the public repo; Quaternius Asset Licence v1.0 assets (no redistribution as assets) are fetched by script and kept out of git, and the built game files that incorporate them are a Product (allowed). Record every asset's source and licence in `docs/ASSETS.md`.
 
 Other ready-made art, all found on Quaternius pack pages (CC0, glTF) unless noted: **vegetation** from Stylized Nature MegaKit (116 models, 40 trees; decided, Q.6); **creatures** from Ultimate Monsters (50 animated) and the Sci-Fi Essentials Kit enemies (eye drone, quad shell, trilobite) (Q.7); **guns** from Sci-Fi Modular Gun Pack (78 modular parts and assembled guns) and the Essentials Kit guns (pistol, revolver, rifle, sniper) (Q.8), mapped by weapon id to parts and sockets in data; **melee** from CC0 packs on itch.io and the Quaternius Modular Weapons Pack (medieval; Blender conversion to glTF), with the sci-fi energy edge added in code because no free sci-fi blade pack exists (Q.9); **props and pickups** from the Essentials Kit (crates, barrels, lockers, grenade, mine, health pack) (Q.10). The Modular Sci-Fi MegaKit (277 grid-based interior pieces) is for corridors and rooms and does not suit outdoor base building. Buildings and the stronghold stay procedural for now: no ready-made set matches our structure types. Gameplay data (hit boxes, stats, timings) never changes because of a model swap.
+
+### 17.17 Aim mode: first-person shooting beside tab-target (owner request 2026-12-12; planned, Track A)
+
+Tab-target (§16) stays the base combat model. **Aim mode** adds a true first-person shooter way to fight next to it.
+Each player picks their mode and can switch during a match. Aim mode takes more skill, so its hits deal a little more damage.
+
+**Owner decisions (2026-12-12):**
+- **Damage bonus +10%** on aim-mode hits (`AIM.damageBonus = 1.10` in `aim-data.js`; tuned later from playtests).
+- **First person only.** Aim mode always uses the first-person camera. The narrower view of the field is part of the trade.
+- **No hit roll** in aim mode to start with: a shot hits whatever `match.trace()` hits, and a miss is the player's own miss.
+- **Per-match option** `settings.combat`: `'choice'` (default: each player picks and may switch), `'tab'` (tab-target only) or
+  `'aim'` (aim mode only). Solo and the lobby's match settings expose it like the other options (§5).
+
+**Rules.**
+- **Switching:** a key (default `` ` ``, rebindable) toggles the mode when `settings.combat` is `'choice'`. A switch takes `AIM.switchDelay`
+  (about 2.5 s, no firing or casts during it) and cannot start during a cast. This stops players flipping modes shot by shot.
+  Switching from tab keeps the aim target (§16.8) as a highlight. Switching from aim leaves combat.
+- **Firing:** in aim mode the left mouse button fires the held weapon at its normal attack interval, ammo and reload. The client sends
+  `shot { o, d, ts }` (origin, unit direction, client time). The server checks the origin is near the player's eye (`AIM.originSlack`),
+  the weapon's attack interval and ammo, and `d` is a unit vector. It then rewinds soldiers and creatures to the shot's time
+  (lag compensation, at most `AIM.maxRewind`, about 250 ms) and calls `match.trace()`.
+- **Damage:** a hit deals the weapon's normal damage roll × `AIM.damageBonus` × the usual multipliers and mitigation. A head hit (the
+  `head` flag `trace()` already reports) is a crit at the normal crit damage. Aim-mode shots skip the AR/DEF hit-chance roll and the DEF
+  movement and cover bonuses, because aiming already pays for those (a running target is harder to aim at and cover blocks the ray).
+- **Mixed fights:** the attacker's mode decides. A tab player attacking an aim player rolls as in §16.3; an aim player's shot at a tab
+  player uses the ray.
+- **Weapons:** scatter fires `AIM.scatterPellets` rays in a cone, each carrying a share of the damage. Launcher and grenades fire their
+  projectile along the aim direction and splash where it lands. The Nano Mender heals the friendly under the crosshair. Melee swings hit
+  the first target in a short cone in front (`AIM.meleeCone`, range from the weapon).
+- **Action bar:** works unchanged. Targeted actions take what is under the crosshair (within the action's range), else the aim target.
+  Rail *Aimed Shot* and similar casts fire along the crosshair when the cast ends.
+- **Structures** are hit by the ray like anything else (they are never "missed" in tab mode either).
+- **HUD:** pointer lock, a crosshair, hit markers (hit, head, kill), and a mode indicator next to the Combat button. Phones default
+  to tab; aim mode on touch is allowed but not tuned.
+
+**Bots.** Bots can use aim mode (codebase rule: every mechanic works for bots). A bot in aim mode fires real `shot`s through the same
+server path, with a skill model in data (`AIM_BOT`: reaction time, aim spread growing with range and target speed, tracking lag, head
+aim share). Bots choose a mode by a fixed roll on their id (`AIM_BOT.share`) when the match allows a choice. The AI-only sim prints
+damage per mode, so the bonus can be compared with tab play.
+
+**Risks.**
+- **Cheating:** browser aimbots are easy to write and the bonus rewards them. The server validates every shot, rate-limits, and logs
+  accuracy and head-hit rates per player (`AIM.flag` thresholds) for review. Keep the bonus modest.
+- **Balance needs humans:** bots are not people, so the sim only checks that aim mode works and is in range. The bonus is tuned from playtests.
+  Rough comparison: tab expected damage = hit chance × damage; aim = accuracy × damage × 1.10.
+- **Netcode:** without rewind the game feels wrong (other soldiers are drawn about 100 ms in the past at 20 Hz snapshots). The position
+  history is about 1 s per soldier and creature, kept on the server only.
+
+**Protocol (to register in ARCHITECTURE when built):** client `aimmode { on }`, `shot { o, d, ts }`; server `aimmode { id, on, at }`
+(mode change event, so other clients can show it), shot results through the existing `hit` event with a `head` flag.
