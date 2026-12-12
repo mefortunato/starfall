@@ -310,6 +310,16 @@ const draftLine = () => {
     + `| picks ${s.picks} (${s.auto} automatic, ${s.botPicks} by bots, ${rated} to keep) | brought items ${s.brought} (fates ${fmt(fates)}) | winner order ${m.draft.state().order.slice(0, 3).map((o) => `${o.name}:${o.score}`).join(' ') || '-'}`;
 };
 console.log(draftLine());
+const featsLine = () => {
+  const f = m.feats;
+  if (!f) return '  feats: off';
+  const r = f.result(), s = f.stats;
+  const fams = {};
+  for (const p of r.players) for (const a of p.awards) fams[a.family] = (fams[a.family] || 0) + 1;
+  const top = Object.entries(s.byFeat).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, n]) => `${id}:${n}`).join(' ');
+  return `  feats (P6.1): achieved ${s.done[0]} / ${s.done[1]} (team 0 / 1) | catalysts that would be awarded ${s.catalysts[0]} / ${s.catalysts[1]} (${s.wins[0] + s.wins[1]} for the win; ${s.withAny[0] + s.withAny[1]} of ${r.players.length} players earned some) | by family ${fmt(fams)} | top feats ${top || '-'}`;
+};
+console.log(featsLine());
 const recallLine = () => {
   const s = m.recall?.stats;
   if (!s) return '  recall: none';
