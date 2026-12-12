@@ -31,11 +31,8 @@ function threatNear(m, team, x, z, r) {
   return false;
 }
 
-/** A placement context that can be read many times (match.placementContext hands out a one-shot iterator of the structures). */
-const placeCtx = (m, team) => {
-  const ctx = m.placementContext(team);
-  return { ...ctx, structures: [...ctx.structures], flux: 1e9 };
-};
+/** The team's placement context, flux aside (the caller checks the cost itself). */
+const placeCtx = (m, team) => ({ ...m.placementContext(team), flux: 1e9 });
 
 /** A valid spot for the Vault behind the stronghold ({ x, z, rot }), or null. Deterministic: no dice. */
 export function vaultSpot(ai) {

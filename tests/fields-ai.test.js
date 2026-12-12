@@ -23,7 +23,7 @@ const fv = (o = {}) => ({ n: 0, type: 'flux', x: 0, z: 0, radius: 20, owner: -1,
 function aiMatch({ soldiers = 4, seed = 7 } = {}) {
   const m = new Match({ seed, soldiers, skill: 0.5, systems: SYSTEMS, settings: { fields: 5 } });
   m.vision.discoverAll(); // these tests are about the field plans, not about exploring
-  run(m, MATCH.firstSpawnTime + 1);
+  run(m, MATCH.firstSpawnTime + 2.1); // every bot is in: the first spawns spread over 2 s (match.js addBot)
   return m;
 }
 const put = (m, p, x, z) => { p.pos.x = x; p.pos.z = z; p.pos.y = m.terrain.heightAt(x, z); };

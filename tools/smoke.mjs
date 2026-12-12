@@ -581,7 +581,9 @@ try {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
     const reset = await rects();
-    if (reset.floating || Math.abs(reset.log.l - before.log.l) > 1.5 || Math.abs(reset.log.t - before.log.t) > 1.5) throw new Error(`Reset layout should restore the default place: ${JSON.stringify(before.log)} -> ${JSON.stringify(reset.log)}`);
+    // Back in its region (docked, at the region's left edge). Not the same top as `before`: that was another solo match (the seed
+    // steps on each reload), and the left-region panels stacked above the log (target frame, fields list, modules) differ between matches.
+    if (reset.floating || Math.abs(reset.log.l - before.log.l) > 1.5) throw new Error(`Reset layout should restore the default place: ${JSON.stringify(before.log)} -> ${JSON.stringify(reset.log)}`);
     if (await page.evaluate(() => localStorage.getItem('starfall.hudlayout')) !== '{"v":1,"classes":{}}') throw new Error('reset clears the saved layout');
     // Alt disables snapping
     const altDrag = await dragNextToTeam(true);
@@ -2110,6 +2112,11 @@ try {
     }
     await page.locator('.svc-actions .lk-open').click();
     await page.waitForTimeout(400);
+    // Teammate bots at the stronghold take free locker items at once (bot-locker.js): send them off so the put stays to be seen.
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, s = m.teams[g.team].stronghold;
+      for (const q of m.players.values()) if (q.bot && q.team === g.team && q.alive) { q.pos.x = s.x * 0.5; q.pos.z = s.z * 0.5; q.pos.y = m.terrain.heightAt(q.pos.x, q.pos.z) + 0.2; }
+    });
     const puts = await page.locator('.lk-put').count();
     if (puts !== 2) throw new Error(`expected 2 found pack items to put in the locker, got ${puts}`);
     await page.locator('.lk-put').first().click();
