@@ -13,6 +13,7 @@ import {
   SLOTS, PACK_SIZE, MODULE_SLOTS, getBase, itemEffects, loadoutRating,
 } from '../../../shared/game/items.js';
 import { INVENTORY } from '../../../shared/game/inventory-data.js';
+import { attuneTime } from '../../../shared/game/systems/death-drop.js';
 import {
   CrateViews, AbilityFx, tooltipElement, itemTitle, tierColor, SLOT_NAMES, KIND_GLYPH,
 } from '../items-view.js';
@@ -48,6 +49,7 @@ const fitsSlot = (item, slot) => targetSlot(item) === slot;
 export default function inventory(game) {
   const hudRoot = document.getElementById('hud');
   let inv = emptyInv();
+  let invAt = performance.now(); // when inv.carry was received
   const crates = new CrateViews(game.scene);
   const fx = new AbilityFx(game);
   let snapPerf = performance.now();
@@ -279,6 +281,17 @@ export default function inventory(game) {
       s.append(h('i', 'inv-glyph', KIND_GLYPH[base?.kind] || '?'), h('b', null, base?.name || item.base), h('small', null, `T${item.tier}`));
       const ch = inv.charges[item.uid];
       if (ch !== undefined) s.append(h('em', 'inv-charges', `×${ch}`));
+      const attuned = item.found && inv.att?.includes(item.uid);
+      let prog = 0;
+      if (attuned) { s.classList.add('attuned'); s.append(h('em', 'inv-att', '\u{1F512}')); }
+      else if (item.found && inv.carry?.[item.uid] !== undefined) {
+        // Seconds carried at the last sync plus the time since (only while alive), as a ring that fills up to the lock.
+        const secs = inv.carry[item.uid] + (aliveSoldier() ? (performance.now() - invAt) / 1000 : 0);
+        prog = Math.min(0.99, secs / attuneTime(item));
+        const ring = h('em', 'inv-att ring', '\u{1F512}');
+        ring.style.setProperty('--p', `${Math.round(prog * 100)}%`);
+        s.append(ring);
+      }
       s.draggable = true;
       s.addEventListener('dragstart', (e) => {
         drag = { uid: item.uid };
@@ -290,6 +303,8 @@ export default function inventory(game) {
       s.addEventListener('click', () => { hideTip(); quick(item.uid); });
       s.addEventListener('contextmenu', (e) => { e.preventDefault(); hideTip(); dropItem(item.uid); });
       const extra = ch !== undefined ? [`${ch} charge${ch === 1 ? '' : 's'} left`] : [];
+      if (attuned) extra.push('Attuned: yours, will not drop if you die');
+      else if (item.found) extra.push(`Found: may drop if you die until attuned (${Math.round(prog * 100)}%)`);
       const how = `${to.where === 'pack' ? 'Click: equip' : 'Click: unequip'} · Drag: move${aliveSoldier() ? ' · Right-click: drop' : ''}`;
       s.addEventListener('mouseenter', (e) => showTip(item, e, { extra, hint: locked ? LOCK_HINT : how }));
       s.addEventListener('mousemove', moveTip);
@@ -473,7 +488,7 @@ export default function inventory(game) {
     id: 'inventory',
 
     onWelcome(data) {
-      if (data?.inv) inv = { ...emptyInv(), ...data.inv };
+      if (data?.inv) { inv = { ...emptyInv(), ...data.inv }; invAt = performance.now(); }
       for (const c of data?.loot || []) crates.set(c);
     },
 
@@ -483,8 +498,13 @@ export default function inventory(game) {
       inv(msg) {
         const { t, ...rest } = msg;
         inv = { ...emptyInv(), ...rest };
+        invAt = performance.now();
         promptKey = widgetKey = cmdKey = '';
         renderPanel();
+      },
+      invdrop(msg) {
+        const names = (msg.items || []).map((it) => itemTitle(it)).join(', ');
+        if (names) game.hud?.toast(`You dropped ${names}`, 'alert', 4000);
       },
       loot(msg) { const { t, ...c } = msg; crates.set(c); promptKey = ''; },
       lootdel(msg) { crates.remove(msg.id); promptKey = ''; },

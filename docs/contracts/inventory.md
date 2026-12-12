@@ -50,8 +50,9 @@ Server API for other systems and the AI (set by the inventory system as match.in
 
 Stats: the inventory system's playerStats(stats, p) hook combines statsFor(equipped(p), { race: p.race, weapon: p.arsenal?.cur })
   using combineStats from shared/game/stats.js. Call match.refreshStats(p) after equipment changes and on weapon switch.
-Death: onKill → every *found* item the victim carried (pack and equipped) goes into one 'backpack' crate at the body; brought
-  items stay equipped.
+Death (D.1): onKill → ONE found, unattuned item (pack or equipped) chosen by `pickDeathDrop` (systems/death-drop.js, numbers in
+  death-drop-data.js `DEATH_DROP`) goes into a 'backpack' crate at the body; brought items and attuned items (carried 300 s alive) stay.
+  Carry time is per carrier and reset when an item leaves the inventory. `inv.att` lists attuned uids; `invdrop` tells the victim.
 Join: msg.gear = { eq: { slot: [ {base,tier,traits}|null … ] }, mods: { slot: {base,tier,traits}|null } } is honoured only when
   match.settings.sandbox, after validateItem on every item and a budget check (loadoutRating ≤ settings.gearBudget); invalid or
   over budget → ignore the gear and send err. These items are found = false.

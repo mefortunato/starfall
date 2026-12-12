@@ -228,7 +228,7 @@ test('weapon mods count only for the weapon in hand (refreshed on weapon switch)
   assert.equal(m.statsOf(p).magazine, 1);
 });
 
-test('death drops a backpack crate with found items only; brought items stay', () => {
+test('death drops a backpack crate with one found item only; brought items stay', () => {
   const { m, p, got, inv } = setup();
   const brought = item(inv, 'armor.weave', 2, [], false);
   const foundEq = item(inv, 'implant.breacher', 1, [], true);
@@ -242,18 +242,25 @@ test('death drops a backpack crate with found items only; brought items stay', (
   m.kill(p, null, 'pistol');
   const l = last(got, 'loot');
   assert.equal(l.kind, 'backpack');
-  assert.deepEqual(l.items.map((i) => i.uid).sort(), [foundEq.uid, foundPack.uid].sort());
+  // Two candidates: the best is excluded, so exactly one item drops, and it is one of the found items.
+  assert.equal(l.items.length, 1);
+  assert.ok([foundEq.uid, foundPack.uid].includes(l.items[0].uid));
   assert.ok(Math.abs(l.x - x) < 0.01 && Math.abs(l.z - z) < 0.01);
   assert.ok(Math.abs(l.until - (m.time + INVENTORY.backpackTtl)) < 1e-6);
+  assert.equal(last(got, 'invdrop').items.length, 1);
   const v = inv.invOf(p);
   assert.equal(v.eq.armor[0].uid, brought.uid);
-  assert.equal(v.eq.implant.filter(Boolean).length, 0);
-  assert.deepEqual(v.pack.filter(Boolean).map((i) => i.uid), [broughtPack.uid]);
-  // A death with nothing found drops nothing.
-  const n = inv.crates.size;
+  const left = [...v.eq.implant, ...v.pack].filter((i) => i?.found);
+  assert.equal(left.length, 1); // the other found item stays
+  assert.ok(v.pack.some((i) => i?.uid === broughtPack.uid));
+  // Attuned items never drop: after 240 s alive (tiers 1 and 2: 120 s and 240 s) the survivor and nothing else is left, so nothing drops.
   run(m, MATCH.respawnTime + 0.5);
+  for (let i = 0; i < 301 * 20; i++) { p.hp = p.maxHp; m.tick(0.05); }
+  assert.ok(last(got, 'inv').att.includes(left[0].uid));
+  const n = inv.crates.size;
   m.kill(p, null, 'pistol');
   assert.equal(inv.crates.size, n);
+  assert.ok(inv.invOf(p).eq.implant.some((i) => i?.uid === left[0].uid) || inv.invOf(p).pack.some((i) => i?.uid === left[0].uid));
 });
 
 test('join gear: honoured only in sandbox and within budget, as brought items', () => {
