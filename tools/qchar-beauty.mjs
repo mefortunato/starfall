@@ -41,7 +41,7 @@ for (const faction of ['aurex', 'unbound']) {
   for (const [name, az] of Object.entries(views)) {
     const url = await page.evaluate(async ([faction, az, name]) => {
       const c = await window.QB.build('q', faction); window.QB.run(c, 0.6, 0);
-      const u = window.QB.frame([{ c, x: 0 }], { az, label: `Quaternius soldier, ${faction}, ${name}` }); c.dispose(); return u;
+      const u = window.QB.frame([{ c, x: 0 }], { az, label: `Terran on the Universal Base Character, ${faction}, ${name}` }); c.dispose(); return u;
     }, [faction, az, name]);
     save(`beauty-${faction}-${name}.png`, url);
   }

@@ -140,7 +140,7 @@ try {
   }, { viewport: { width: 390, height: 844 }, hasTouch: true });
 
   // Q.1 spike: the Quaternius-rig Terran (client/src/q-character.js) behind the starfall.qchar switch, off in every other scenario.
-  if (!existsSync(path.join(root, 'client/public/models/q/ual-mannequin.glb'))) console.log('skip qchar-spike: client/public/models/q/ual-mannequin.glb is missing (run node tools/characters/fetch-quaternius.mjs)');
+  if (!existsSync(path.join(root, 'client/public/models/q/base/Superhero_Male_FullBody.glb'))) console.log('skip qchar-spike: client/public/models/q/base/Superhero_Male_FullBody.glb is missing (Q.1b base characters)');
   else await scenario(browser, 'qchar-spike', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true, race: 'terran' });

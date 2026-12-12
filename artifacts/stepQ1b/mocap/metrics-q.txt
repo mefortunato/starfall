@@ -1,0 +1,25 @@
+PROPORTIONS (rest pose, metres)
+terran   model 1.89 hitbox 1.95 hip 1.014 (0.54 of h) thigh 0.448 shin 0.479 upperArm 0.262 foreArm 0.254 shoulderW 0.443 hipW 0.239
+
+GAIT (steady windows). view: local = my third-person body, others = through 20 Hz snapshots + interp
+race	scenario	view	speed	cycleS	cadenceSpm	stepM	liftPhaseDeg	rhythm	thighPhaseDeg	footYPhaseDeg	footYcorr	flightSolver	bothFeetUp5cm	doubleSupport	slidePlanted	slideGround	thighFwdBackDeg	kneeMaxDeg	footLiftM	handSwingM	handFwdOfChestM	upperArmFwdBackDeg	handAboveShoulderM	armVsOppThighDeg	pelvisBobM	headBobM	torsoTwistP2PDeg	leanDeg	loSpeedStd	accelRms	extrapFrames	backward
+terran	jog	local	8.5	null	null	null	null	null	null	null	-0.07	0	0.73	1	2	0.008	[77,40]	131	0.44	0	[0.43,0.43]	[48,-48]	-0.084	null	0.264	0.265	0	18	0	0	0	0
+terran	jog	others	8.49	null	null	null	null	null	null	null	-0.07	0	0.74	1	2	0.01	[77,40]	130	0.44	0	[0.43,0.43]	[48,-48]	-0.085	null	0.26	0.26	0	18	0	6.3	0	0
+terran	sprint	local	13	null	null	null	null	null	null	null	-0.49	0	0.65	1	1.997	0.012	[72,39]	133	0.44	0	[0.45,0.46]	[31,-31]	-0.219	null	0.149	0.15	0	35	0	0	0	0
+terran	sprint	others	12.99	null	null	null	null	null	null	null	-0.46	0	0.65	1	2.002	0.003	[72,39]	132	0.44	0	[0.45,0.46]	[31,-31]	-0.218	null	0.148	0.149	0	35	0	2	1	0
+terran	strafe	local	8.5	null	null	null	null	null	null	null	-0.04	0	0.71	1	2.114	0.035	[75,36]	131	0.44	0.75	[-0.38,0.37]	[57,57]	-0.013	null	0.258	0.259	312	2	0	0	0	0
+terran	strafe	others	8.49	null	null	null	null	null	null	null	-0.06	0	0.7	1	2.105	0.035	[74,36]	131	0.43	0.8	[-0.4,0.4]	[58,59]	-0.012	null	0.259	0.26	311	2	0	6.4	0	0
+terran	backpedal	local	8.5	null	null	null	null	null	null	null	-0.08	0	0.72	1	1.998	0.009	[40,77]	131	0.44	0	[0.42,0.42]	[51,-50]	-0.064	null	0.263	0.263	0	16	0	0	0	0
+terran	backpedal	others	8.49	null	null	null	null	null	null	null	-0.07	0	0.75	1	1.999	0.005	[39,77]	131	0.43	0	[0.43,0.44]	[53,-52]	-0.058	null	0.256	0.257	0	14	0	6.2	0	0
+terran	runturn	local	8.34	null	null	null	null	null	null	null	-0.12	0	0.71	1	2.022	0.009	[76,38]	129	0.41	0.83	[-0.4,0.43]	[53,60]	0.021	null	0.257	0.261	353	7	0	21	0	0
+terran	runturn	others	8.36	null	null	null	null	null	null	null	-0.11	0	0.71	1	2.027	0.008	[75,39]	129	0.42	0.83	[-0.4,0.43]	[50,56]	0.024	null	0.257	0.269	354	8	0	21.1	0	0
+
+OTHER
+terran idle: {"idle":{"hipsMoveMm":9,"headMoveMm":11,"twistDeg":0}}
+terran jog: {"chaseCam":{"hipsScreenJitterPx1080":0.7,"hipsScreenYRangePx1080":26.3,"hipsScreenXRangePx1080":4.1},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[],"stopTo05ms":0.233,"stepsAfterRelease":0,"feetSettledAfterS":0,"maxBackLeanDeg":7,"maxFwdLeanStartDeg":17,"stopSlide":4.875},"weapon":{"gunToNearestHandM":[0.1,0.1],"whileMovingM":[0.1,0.1]}}
+terran sprint: {"chaseCam":{"hipsScreenJitterPx1080":0.65,"hipsScreenYRangePx1080":14.3,"hipsScreenXRangePx1080":3.9},"startStop":{"accel10to90s":0.183,"firstLiftsAfterPress":[],"stopTo05ms":0.267,"stepsAfterRelease":0,"feetSettledAfterS":0,"maxBackLeanDeg":7,"maxFwdLeanStartDeg":33,"stopSlide":3.311},"weapon":{"gunToNearestHandM":[0.1,0.1],"whileMovingM":[0.1,0.1]}}
+terran strafe: {"chaseCam":{"hipsScreenJitterPx1080":0.69,"hipsScreenYRangePx1080":28.7,"hipsScreenXRangePx1080":2.7},"weapon":{"gunToNearestHandM":[0.08,0.1],"whileMovingM":[0.08,0.1]}}
+terran backpedal: {"chaseCam":{"hipsScreenJitterPx1080":0.81,"hipsScreenYRangePx1080":31.3,"hipsScreenXRangePx1080":5},"weapon":{"gunToNearestHandM":[0.1,0.1],"whileMovingM":[0.1,0.1]}}
+terran melee: {"weapon":{"gunToNearestHandM":[0.08,0.1],"whileMovingM":[0.1,0.1]}}
+terran death: {"death":{"headEndY":0.15,"fallDirVsFacingDeg":180,"legsMovedAfterDeathM":0.184}}
+terran runturn: {"chaseCam":{"hipsScreenJitterPx1080":0.64,"hipsScreenYRangePx1080":26.2,"hipsScreenXRangePx1080":19}}
