@@ -16,10 +16,14 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Character } from './character.js';
 import { getRace } from '../../shared/races.js';
-import { Q_MODEL, Q_CLIPS, Q_MOTION, Q_BONES, Q_WEAPON, Q_FACTIONS } from './q-character-data.js';
+import { Q_MODEL, Q_LOOKS, Q_BODIES, Q_HAIR, Q_CLIPS, Q_MOTION, Q_BONES, Q_WEAPON, Q_RETARGET, Q_RETARGET_ROOT, Q_LOOK_BY_RACE, Q_SKIN_BONES, Q_FACTIONS } from './q-character-data.js';
+import { makeLocoState, locoStep, torsoTwist } from './q-locomotion.js';
+import { makeTwister, releaseTwist, applyTwist } from './q-twist.js';
 import { san, wearArmour } from './q-armour.js';
 
 // ------------------------------------------------------------------ the switch
+
+const Q_DEFAULT_LOOK = 'terran';
 
 export function qcharEnabled() {
   try {
@@ -33,66 +37,184 @@ export function setQchar(on) { try { globalThis.localStorage?.setItem('starfall.
 /** The game's one place that makes a body: the Quaternius soldier for the Terran when the switch is on, else the old character. */
 export function makeCharacter(race, color, name, opts = {}) {
   const useQ = opts.q ?? qcharEnabled();
-  return useQ && getRace(race).id === 'terran' ? new QCharacter(race, color, name, opts) : new Character(race, color, name, opts);
+  return useQ && Q_LOOK_BY_RACE[getRace(race).id] ? new QCharacter(race, color, name, opts) : new Character(race, color, name, opts);
 }
 
 // ------------------------------------------------------------------ loading (once)
 
-let loading = null;
-export function loadQ() {
-  if (!loading) {
-    const loader = new GLTFLoader();
-    loader.setMeshoptDecoder(MeshoptDecoder);
-    loading = loader.loadAsync(Q_MODEL.url).then((gltf) => {
-      const lower = Q_BONES.lower;
-      const split = (clip, keep, name) => {
-        const tracks = clip.tracks.filter((t) => {
-          const node = t.name.slice(0, t.name.lastIndexOf('.')), prop = t.name.slice(t.name.lastIndexOf('.') + 1);
-          if (node === 'root' || prop === 'scale') return false;                 // the rig root and scales never animate
-          if (prop === 'position' && !/hips/.test(node)) return false;           // bone lengths are fixed: only the hips travel
-          return keep(node);
-        });
-        return new THREE.AnimationClip(name, clip.duration, tracks);
-      };
-      const clips = { lower: {}, upper: {}, full: {} };
-      for (const clip of gltf.animations) {
-        clips.full[clip.name] = split(clip, () => true, clip.name);
-        clips.lower[clip.name] = split(clip, (n) => lower.test(n), clip.name);
-        clips.upper[clip.name] = split(clip, (n) => !lower.test(n), clip.name);
-      }
-      // the body meshes: set once, never lit by the file's own materials
-      const skinned = [];
-      gltf.scene.traverse((o) => { if (o.isSkinnedMesh) skinned.push(o); });
-      return { scene: gltf.scene, clips, skinned, names: gltf.animations.map((a) => a.name) };
-    }).catch((err) => { console.warn('Quaternius character unavailable, keeping the built-in model.', err); return null; });
-  }
-  return loading;
-}
+const gltfLoader = new GLTFLoader();
+gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+const texLoader = new THREE.TextureLoader();
+const once = (cache, key, make) => { if (!cache.has(key)) cache.set(key, make()); return cache.get(key); };
+const caches = { clips: new Map(), body: new Map(), look: new Map(), tex: new Map(), hair: new Map() };
+const loadGlb = (file) => gltfLoader.loadAsync(file.startsWith('/') ? file : Q_MODEL.base + file);
+const loadTex = (file) => once(caches.tex, file, () => texLoader.loadAsync(Q_MODEL.base + file).then((t) => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }));
 
 const suitMats = new Map();
-function suitMaterial(faction, joints) {
-  const key = `${faction}/${joints}`;
-  if (!suitMats.has(key)) {
+function suitMaterial(faction) {
+  if (!suitMats.has(faction)) {
     const F = Q_FACTIONS[faction];
-    suitMats.set(key, new THREE.MeshStandardMaterial({ color: joints ? F.joint : F.suit, roughness: 0.7, metalness: 0.15 }));
+    suitMats.set(faction, new THREE.MeshStandardMaterial({ color: F.suit, roughness: 0.72, metalness: 0.15 }));
   }
-  return suitMats.get(key);
+  return suitMats.get(faction);
+}
+
+/**
+ * The base body is one mesh and one skin texture. Under the armour the soldier wears a flat-coloured bodysuit: split the
+ * triangles into skin (head, neck, hands) and suit (everything else) by the bone that owns most of each triangle, as two
+ * material groups. Material 0 is the skin texture, material 1 the suit (swapped per faction when a character is built).
+ */
+function splitSuit(mesh) {
+  const g = mesh.geometry.clone();
+  const idx = g.index, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, bones = mesh.skeleton.bones;
+  const skinOf = new Uint8Array(g.attributes.position.count);
+  for (let i = 0; i < skinOf.length; i++) {
+    let best = 0, bw = -1;
+    for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; best = si.getComponent(i, k); } }
+    skinOf[i] = Q_SKIN_BONES.test(bones[best].name) ? 1 : 0;
+  }
+  const skin = [], suit = [];
+  for (let t = 0; t < idx.count; t += 3) {
+    const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2);
+    (skinOf[a] + skinOf[b] + skinOf[c] >= 2 ? skin : suit).push(a, b, c);
+  }
+  g.setIndex([...skin, ...suit]);
+  g.clearGroups(); g.addGroup(0, skin.length, 0); g.addGroup(skin.length, suit.length, 1);
+  mesh.geometry = g;
+}
+
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion();
+
+/**
+ * Retarget the clips of the Universal Animation Library rig onto another Quaternius rig (same T-pose, similar bone axes).
+ * Per frame: the source bone's world rotation relative to its rest world rotation (a delta in world axes) is applied to the
+ * target bone's rest world rotation, then turned back into a local rotation through the target's own (animated) parent chain.
+ * That keeps each rig's own rest tilt (the base characters lean their spine a few degrees more than the mannequin) and needs no
+ * per-bone axis tables. The hips translation is copied scaled by the ratio of rest hip heights (leg length). Only the clips
+ * named in `names` are converted. Returns { name: AnimationClip } with tracks on the target's bone names.
+ */
+export function retargetClips(srcScene, srcClips, tgtScene, names) {
+  srcScene.updateMatrixWorld(true); tgtScene.updateMatrixWorld(true);
+  const S = new Map(), T = new Map();
+  srcScene.traverse((o) => { if (o.isBone) S.set(o.name, o); });
+  tgtScene.traverse((o) => { if (o.isBone) T.set(o.name, o); });
+  const pairs = [];   // target bones, parents first, with their source bone
+  tgtScene.traverse((t) => {
+    if (!t.isBone) return;
+    const from = Object.keys(Q_RETARGET).find((k) => Q_RETARGET[k] === t.name);
+    const s = from && S.get(san(from));
+    if (s) pairs.push({ s, t, rs: s.getWorldQuaternion(new THREE.Quaternion()), rt: t.getWorldQuaternion(new THREE.Quaternion()) });
+  });
+  const srcBones = []; srcScene.traverse((o) => { if (o.isBone) srcBones.push(o); });
+  const restWorld = new Map(srcBones.map((b) => [b, b.getWorldQuaternion(new THREE.Quaternion())]));
+  const hipsS = S.get(san(Q_RETARGET_ROOT.from)), hipsT = T.get(Q_RETARGET_ROOT.to);
+  const scale = hipsT.getWorldPosition(new THREE.Vector3()).y / hipsS.getWorldPosition(new THREE.Vector3()).y;
+  const out = {};
+  for (const name of names) {
+    const clip = srcClips.find((c) => c.name === name);
+    if (!clip) continue;
+    const q = new Map(), pos = new Map();
+    for (const tr of clip.tracks) {
+      const i = tr.name.lastIndexOf('.'), node = tr.name.slice(0, i), prop = tr.name.slice(i + 1);
+      if (prop === 'quaternion') q.set(node, tr.createInterpolant());
+      else if (prop === 'position' && node === san(Q_RETARGET_ROOT.from)) pos.set(node, tr.createInterpolant());
+    }
+    const times = (clip.tracks.find((tr) => tr.name === `${san(Q_RETARGET_ROOT.from)}.quaternion`) || clip.tracks.find((tr) => /quaternion$/.test(tr.name))).times;
+    const vals = new Map(pairs.map((p) => [p.t.name, new Float32Array(times.length * 4)]));
+    const hipPos = new Float32Array(times.length * 3);
+    const world = new Map();
+    const tworld = new Map();
+    for (let k = 0; k < times.length; k++) {
+      const t = times[k];
+      for (const b of srcBones) {   // animated world rotations of the source (parents come first in traverse order)
+        const it = q.get(b.name);
+        if (it) { const r = it.evaluate(t); _qa.set(r[0], r[1], r[2], r[3]); } else _qa.copy(b.quaternion);
+        const pw = b.parent && world.get(b.parent);
+        world.set(b, (pw ? pw.clone().multiply(_qa) : _qa.clone()));
+      }
+      for (const p of pairs) {
+        _qb.copy(world.get(p.s)).multiply(_qc.copy(p.rs).invert()).multiply(p.rt);   // target world rotation = delta * rest
+        const pw = tworld.get(p.t.parent) || (p.t.parent ? p.t.parent.getWorldQuaternion(new THREE.Quaternion()) : null);
+        const local = pw ? _qa.copy(pw).invert().multiply(_qb) : _qb;
+        tworld.set(p.t, _qb.clone());
+        vals.get(p.t.name).set([local.x, local.y, local.z, local.w], k * 4);
+      }
+      const ip = pos.get(san(Q_RETARGET_ROOT.from));
+      if (ip) { const r = ip.evaluate(t); hipPos.set([r[0] * scale, r[1] * scale, r[2] * scale], k * 3); }
+      else hipPos.set([hipsT.position.x, hipsT.position.y, hipsT.position.z], k * 3);
+    }
+    const tracks = pairs.map((p) => new THREE.QuaternionKeyframeTrack(`${p.t.name}.quaternion`, times, vals.get(p.t.name)));
+    tracks.push(new THREE.VectorKeyframeTrack(`${Q_RETARGET_ROOT.to}.position`, times, hipPos));
+    out[name] = new THREE.AnimationClip(name, clip.duration, tracks);
+  }
+  void restWorld;
+  return out;
+}
+
+function splitClips(retargeted) {
+  const lower = Q_BONES.lower;
+  const split = (clip, keep) => new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.filter((t) => keep(t.name.slice(0, t.name.lastIndexOf('.')))));
+  const clips = { lower: {}, upper: {}, full: {} };
+  for (const [name, clip] of Object.entries(retargeted)) {
+    clips.full[name] = clip;
+    clips.lower[name] = split(clip, (n) => lower.test(n));
+    clips.upper[name] = split(clip, (n) => !lower.test(n));
+  }
+  return clips;
+}
+
+/** The look's body (rest pose, skin texture, hair on the head), the retargeted clips, and numbers about it. Cached per look. */
+export function loadQ(lookId = Q_DEFAULT_LOOK) {
+  return once(caches.look, lookId, async () => {
+    try {
+      const look = Q_LOOKS[lookId], def = Q_BODIES[look.body];
+      const [src, bodyGltf, skinTex, hairGltf] = await Promise.all([
+        once(caches.clips, 'src', () => loadGlb(Q_MODEL.clips)),
+        once(caches.body, look.body, () => loadGlb(def.glb)),
+        loadTex(def.skin[look.skin]),
+        look.hair ? once(caches.hair, look.hair, () => loadGlb(Q_HAIR[look.hair])) : null,
+      ]);
+      const scene = SkeletonUtils.clone(bodyGltf.scene);
+      scene.name = `q-${lookId}`;
+      const tint = look.hairTint ? new THREE.Color(look.hairTint) : null;
+      const skinned = [];
+      scene.traverse((o) => {
+        if (!o.isSkinnedMesh) return;
+        skinned.push(o);
+        o.frustumCulled = false; o.castShadow = true;
+        if (!Array.isArray(o.material)) o.material = o.material.clone();
+        if (/Superhero|Body/i.test(o.material.name)) { o.material.map = skinTex; o.userData.qrole = 'body'; splitSuit(o); o.material = [o.material, suitMaterial('aurex')]; }
+        else if (/Hair/i.test(o.material.name)) { if (tint) o.material.color.copy(tint); o.userData.qrole = 'brow'; }
+        else o.userData.qrole = 'eyes';
+        (Array.isArray(o.material) ? o.material[0] : o.material).side = THREE.FrontSide;
+      });
+      scene.updateMatrixWorld(true);
+      if (hairGltf) {
+        const head = scene.getObjectByName(Q_BONES.head);
+        hairGltf.scene.updateMatrixWorld(true);
+        hairGltf.scene.traverse((o) => {
+          if (!o.isMesh) return;
+          const h = o.clone();
+          h.material = o.material.clone();
+          if (tint) h.material.color.copy(tint);
+          h.userData.qrole = 'hair'; h.name = 'q-hair'; h.castShadow = true;
+          head.attach(h);   // the hair file is authored in world space on the T-posed body: keep that placement
+        });
+      }
+      const names = Object.values(Q_CLIPS);
+      const retargeted = retargetClips(src.scene, src.animations, scene, names);
+      const clips = splitClips(retargeted);
+      let tris = 0; scene.traverse((o) => { if (o.isMesh) tris += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3; });
+      return { scene, clips, skinned, look, lookId, tris, names: src.animations.map((a) => a.name), srcScene: src.scene, srcClips: src.animations };
+    } catch (err) { console.warn('Quaternius character unavailable, keeping the built-in model.', err); return null; }
+  });
 }
 
 // ------------------------------------------------------------------ helpers
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const follow = (dt, rate) => 1 - Math.exp(-rate * dt);
-const _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _y = new THREE.Quaternion(), _v = new THREE.Vector3();
-const _Y = new THREE.Vector3(0, 1, 0);
-
-/** Turn `bone` by `ang` about the world vertical, whatever its own axes are. Children follow. */
-function yawBone(bone, ang) {
-  bone.parent.getWorldQuaternion(_p);
-  _y.setFromAxisAngle(_Y, ang);
-  bone.quaternion.premultiply(_q.copy(_p).invert().multiply(_y).multiply(_p));
-  bone.updateMatrixWorld(true);
-}
+const _v = new THREE.Vector3();
 
 const LOCO = ['idle', 'walk', 'jog', 'sprint'];
 const AIR = ['jumpStart', 'jumpLoop', 'jumpLand'];
@@ -107,13 +229,14 @@ export class QCharacter extends Character {
     this.armed = false;
     this.pos = { x: 0, z: 0, ok: false };
     this.vel = { f: 0, l: 0, s: 0 };
-    this.offset = 0; this.reverse = false;
+    this.offset = 0; this.reverse = false; this.legs = makeLocoState();
     this.aimP = 0;
     this.air = 'none'; this.airT = 0;
     this.w = {};            // smoothed layer weights
     this.swingT = -1; this.hitT = -1;
     this.pendingWeapon = undefined;
-    loadQ().then((asset) => { if (asset && !this.disposed) this.installQ(asset); });
+    this.lookId = opts.look || Q_LOOK_BY_RACE[getRace(race).id] || Q_DEFAULT_LOOK;
+    loadQ(this.lookId).then((asset) => { if (asset && !this.disposed) this.installQ(asset); });
   }
 
   /** The old model finished loading: ignore it once the Quaternius body is in. */
@@ -126,23 +249,19 @@ export class QCharacter extends Character {
     const faction = this.faction || 'aurex';
 
     const scene = SkeletonUtils.clone(asset.scene);
-    scene.traverse((o) => {
-      if (o.isSkinnedMesh) {
-        o.frustumCulled = false;
-        o.castShadow = true;
-        o.material = suitMaterial(faction, /joint/i.test(o.material?.name || ''));
-      }
-    });
+    scene.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; if (o.userData.qrole === 'body') o.material = [o.material[0], suitMaterial(faction)]; } });
     const bones = new Map();
     scene.traverse((o) => { if (o.isBone) bones.set(o.name, o); });
     const get = (n) => bones.get(san(n));
     wearArmour(scene, faction, asset.scene);
+    scene.traverse((o) => { if (o.userData.qrole === 'hair') o.visible = !asset.look.helmet; });   // the helmet shell covers the head: no hair through it
 
     this.yaw = new THREE.Group();            // legs turn here, toward the direction of travel
     this.yaw.add(scene);
     this.hbody = new THREE.Group();
     this.hbody.add(this.yaw);
-    const raw = new THREE.Box3().setFromObject(scene);
+    const raw = new THREE.Box3();
+    scene.traverse((o) => { if (o.userData.qrole === 'body') raw.union(new THREE.Box3().setFromObject(o)); });   // the body only: helmet and hair do not set the height
     const k = (getRace(this.race.id).height / (raw.max.y + 0.02)) * 0.98;
     this.hbody.scale.setScalar(k);
     this.group.add(this.hbody);
@@ -165,7 +284,7 @@ export class QCharacter extends Character {
     for (const a of [acts.lower.jumpStart, acts.lower.jumpLand, acts.melee, acts.hit, acts.death]) a.paused = true;   // started on demand
 
     this.q = {
-      scene, mixer, acts, faction, hand: get(Q_BONES.handR), spine: Q_BONES.spine.map(get), hips: get(Q_BONES.hips), bones, asset,
+      twist: makeTwister(), scene, mixer, acts, faction, hand: get(Q_BONES.handR), spine: Q_BONES.spine.map(get), hips: get(Q_BONES.hips), bones, asset,
       meleeLen: asset.clips.upper[Q_CLIPS.melee].duration,
     };
     this.bodyH = raw.max.y;
@@ -208,7 +327,7 @@ export class QCharacter extends Character {
       const { acts } = this.q;
       for (const a of [acts.death, acts.melee, acts.hit]) { a.paused = true; a.reset(); a.setEffectiveWeight(0); }
       this.w.death = 0;
-      this.yaw.rotation.y = 0;
+      this.yaw.rotation.y = 0; this.legs = makeLocoState(); this.offset = 0;
     }
     this.relocate();
   }
@@ -241,15 +360,12 @@ export class QCharacter extends Character {
     vel.s = Math.hypot(vel.f, vel.l);
     const moving = vel.s > M.idleBelow;
 
-    // --- which way the legs face, and whether they run backwards
-    let target = 0, reverse = false;
-    if (moving) {
-      const th = Math.atan2(vel.l, vel.f);
-      if (Math.abs(th) > M.reverseAbove) { reverse = true; target = th - Math.sign(th) * Math.PI; } else target = th;
-      target = clamp(target, -M.maxOffset, M.maxOffset);
-    }
+    // --- which way the legs face (clamped, smoothed), and whether the jog plays backwards (q-locomotion.js)
+    const lo0 = locoStep(this.legs, vel.f, vel.l, dt, M);
+    this.legs = lo0;
+    const reverse = lo0.mode < 0;
     this.reverse = reverse;
-    this.offset += (target - this.offset) * follow(dt, M.turnFollow);
+    this.offset = lo0.offset;
 
     // --- air state
     if (airborne && this.air === 'none') { this.air = 'start'; this.airT = 0; const a = Q.acts.lower.jumpStart; a.reset(); a.paused = false; a.play(); }
@@ -305,7 +421,7 @@ export class QCharacter extends Character {
     A.death.setEffectiveWeight(d);
 
     // --- clip speeds follow the real ground speed; backwards when moving backwards
-    const dir = reverse ? -1 : 1;
+    const dir = this.legs.dir;
     A.lower.idle.setEffectiveTimeScale(1); A.upper.idle.setEffectiveTimeScale(1);
     for (const id of ['walk', 'jog', 'sprint']) {
       const ts = clamp(sp / (M.nominal[id] * (id === 'walk' ? 1 : 1)), M.minTime, M.maxTime) * dir;
@@ -315,14 +431,16 @@ export class QCharacter extends Character {
     if (swinging) { this.swingT += dt; if (this.swingT > this.q.meleeLen / M.swingSpeed) { this.swingT = -1; A.melee.paused = true; } }
     if (hit) { this.hitT += dt; if (this.hitT > M.hitTime) { this.hitT = -1; A.hit.paused = true; } }
 
+    // undo last frame's chest twist first: the mixer does not rewrite a bone on every frame (zero-weight layers, paused actions),
+    // so a twist applied on top of the bone would pile up frame after frame (the spin seen in play)
+    releaseTwist(Q.twist, Q.spine);
     Q.mixer.update(dt);
 
     // --- legs turn toward the travel direction, the chest takes it back so the weapon keeps aiming where the player looks
     this.yaw.rotation.y = this.dead ? 0 : this.offset;
-    if (!this.dead && Math.abs(this.offset) > 0.01) {
-      this.yaw.updateMatrixWorld(true);
-      Q.spine.forEach((b, i) => b && yawBone(b, -this.offset * M.chestShare[i]));
-    }
+    const twisting = !this.dead && Math.abs(this.offset) > 0.01;
+    if (twisting) this.yaw.updateMatrixWorld(true);
+    applyTwist(Q.twist, Q.spine, twisting ? torsoTwist(this.offset, M.chestShare) : null);
 
     this.placeWeapon();
   }

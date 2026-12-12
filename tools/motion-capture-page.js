@@ -52,14 +52,14 @@ function rng(seed) {
   return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-// Mixamo-style names used by the numeric dump, on the Quaternius rig (glTF-sanitised node names).
-const Q_NAMES = { Hips: 'DEF-hips', LeftUpLeg: 'DEF-thighL', LeftLeg: 'DEF-shinL', LeftFoot: 'DEF-footL', LeftToeBase: 'DEF-toeL', RightUpLeg: 'DEF-thighR', RightLeg: 'DEF-shinR', RightFoot: 'DEF-footR', RightToeBase: 'DEF-toeR',
-  Spine2: 'DEF-spine002', Head: 'DEF-head', LeftArm: 'DEF-upper_armL', LeftForeArm: 'DEF-forearmL', LeftHand: 'DEF-handL', RightArm: 'DEF-upper_armR', RightForeArm: 'DEF-forearmR', RightHand: 'DEF-handR' };
+// Mixamo-style names used by the numeric dump, on the Quaternius base-character rig (Q.1b).
+const Q_NAMES = { Hips: 'pelvis', LeftUpLeg: 'thigh_l', LeftLeg: 'calf_l', LeftFoot: 'foot_l', LeftToeBase: 'ball_l', RightUpLeg: 'thigh_r', RightLeg: 'calf_r', RightFoot: 'foot_r', RightToeBase: 'ball_r',
+  Spine2: 'spine_02', Head: 'Head', LeftArm: 'upperarm_l', LeftForeArm: 'lowerarm_l', LeftHand: 'hand_l', RightArm: 'upperarm_r', RightForeArm: 'lowerarm_r', RightHand: 'hand_r' };
 
 async function make(race) {
   const useQ = !!window.__QCHAR && race === 'terran';
   if (useQ) {
-    await loadQ();
+    await loadQ('terran');
     const c = new QCharacter(race, '#38f2ff', null);
     for (let i = 0; i < 200 && !c.q; i++) await new Promise((r) => setTimeout(r, 20));
     scene.add(c.group);
@@ -128,6 +128,14 @@ export const SCENARIOS = {
   strafe: {
     dur: 3.0, input: (t) => (t >= 0.3 && t < 2.5 ? { f: 0, l: 1 } : {}),
     rows: [{ name: 'strafe left (front)', view: 'front', from: 1.4, to: 2.13, every: 4 }, { name: 'strafe chase cam', view: 'chase', from: 1.4, to: 2.13, every: 4 }],
+  },
+  strafer: {
+    dur: 3.0, input: (t) => (t >= 0.3 && t < 2.5 ? { f: 0, l: -1 } : {}),
+    rows: [{ name: 'strafe right (front)', view: 'front', from: 1.4, to: 2.13, every: 4 }, { name: 'strafe right chase cam', view: 'chase', from: 1.4, to: 2.13, every: 4 }],
+  },
+  flick: {   // Q.1b: the direction flips every 0.5 s: forward, left, back, right, back-left, forward-right (no spinning)
+    dur: 4.0, input: (t) => { const k = Math.floor(Math.max(0, t - 0.3) / 0.5); const d = [[1, 0], [0, 1], [-1, 0], [0, -1], [-1, 1], [1, -1], [-1, -1], [1, 1]][k % 8]; return t >= 0.3 && t < 3.8 ? { f: d[0], l: d[1] } : {}; },
+    rows: [{ name: 'direction flicks (front 3/4)', view: 'front3q', from: 0.3, to: 3.8, every: 14 }, { name: 'direction flicks (chase cam)', view: 'chase', from: 0.3, to: 3.8, every: 14 }],
   },
   backpedal: {
     dur: 3.0, input: (t) => (t >= 0.3 && t < 2.5 ? { f: -1, l: 0 } : {}),

@@ -1,0 +1,16 @@
+PROPORTIONS (rest pose, metres)
+terran   model 1.89 hitbox 1.95 hip 1.014 (0.54 of h) thigh 0.448 shin 0.479 upperArm 0.262 foreArm 0.254 shoulderW 0.443 hipW 0.239
+
+GAIT (steady windows). view: local = my third-person body, others = through 20 Hz snapshots + interp
+race	scenario	view	speed	cycleS	cadenceSpm	stepM	liftPhaseDeg	rhythm	thighPhaseDeg	footYPhaseDeg	footYcorr	flightSolver	bothFeetUp5cm	doubleSupport	slidePlanted	slideGround	thighFwdBackDeg	kneeMaxDeg	footLiftM	handSwingM	handFwdOfChestM	upperArmFwdBackDeg	handAboveShoulderM	armVsOppThighDeg	pelvisBobM	headBobM	torsoTwistP2PDeg	leanDeg	loSpeedStd	accelRms	extrapFrames	backward
+terran	strafe	local	8.5	null	null	null	null	null	null	null	-0.03	0	0.7	1	2.119	0.017	[75,36]	131	0.44	0.01	[0.42,0.43]	[49,-48]	-0.082	null	0.262	0.263	0	15	0	0	0	0
+terran	strafe	others	8.49	null	null	null	null	null	null	null	-0.06	0	0.71	1	2.109	0.018	[75,36]	131	0.45	0.01	[0.42,0.43]	[49,-48]	-0.079	null	0.263	0.263	0	15	0	6.4	0	0
+terran	backpedal	local	8.5	null	null	null	null	null	null	null	-0.09	0	0.68	1	1.999	0.006	[40,77]	131	0.43	0	[0.43,0.43]	[49,-48]	-0.084	null	0.257	0.257	0	18	0	0	0	0
+terran	backpedal	others	8.49	null	null	null	null	null	null	null	-0.07	0	0.77	1	1.996	0.009	[39,77]	130	0.43	0	[0.43,0.43]	[49,-48]	-0.084	null	0.259	0.259	0	18	0	6.2	0	0
+terran	runturn	local	8.34	null	null	null	null	null	null	null	-0.04	0	0.75	1	2.025	0.004	[75,39]	130	0.43	0	[0.43,0.43]	[48,-48]	-0.084	null	0.254	0.253	11	18	0	21	0	0
+terran	runturn	others	8.36	null	null	null	null	null	null	null	-0.03	0	0.74	1	2.027	0.009	[75,39]	129	0.42	0	[0.43,0.43]	[48,-48]	-0.083	null	0.255	0.254	7	18	0	21.1	0	0
+
+OTHER
+terran strafe: {"chaseCam":{"hipsScreenJitterPx1080":0.74,"hipsScreenYRangePx1080":28.9,"hipsScreenXRangePx1080":2.7},"weapon":{"gunToNearestHandM":[0.1,0.1],"whileMovingM":[0.1,0.1]}}
+terran backpedal: {"chaseCam":{"hipsScreenJitterPx1080":0.75,"hipsScreenYRangePx1080":30.5,"hipsScreenXRangePx1080":4.9},"weapon":{"gunToNearestHandM":[0.1,0.1],"whileMovingM":[0.1,0.1]}}
+terran runturn: {"chaseCam":{"hipsScreenJitterPx1080":0.6,"hipsScreenYRangePx1080":27.2,"hipsScreenXRangePx1080":19.7}}
