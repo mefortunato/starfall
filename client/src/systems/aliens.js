@@ -8,8 +8,11 @@
 
 import * as THREE from 'three';
 import {
-  TYPES, VIEW, SPEC, COL, buildAlien, buildNest, setNestLook, Particles, sharedMats, geos, impostorGeometry,
+  TYPES, VIEW, SPEC, COL, buildAlien, buildNest, setNestLook, Particles, sharedMats, geos, impostorFor, disposeAlien, resetImpostors,
 } from '../aliens-view.js';
+import { onCreatureKit } from '../creatures.js';
+import { mixerRate } from '../creature-models-logic.js';
+import { CREATURE_VIEW } from '../creature-models-data.js';
 import { InstanceBatch } from '../actor-lod.js';
 import { sfx } from '../sfx.js';
 import { getQuality } from '../quality.js';
@@ -34,7 +37,7 @@ export default function aliens(game) {
   const imps = new Map();
   const impBatch = (name) => {
     let b = imps.get(name);
-    if (!b) imps.set(name, b = new InstanceBatch(root, impostorGeometry(name), impMat, 192));
+    if (!b) { const im = impostorFor(name); imps.set(name, b = new InstanceBatch(root, im.geometry, im.material || impMat, 192)); }
     return b;
   };
   const pipBatch = new InstanceBatch(root, g.disc, S.pip, 192);
@@ -79,7 +82,7 @@ export default function aliens(game) {
     root.remove(e.group);
     if (e.pip) root.remove(e.pip);
     if (e.bar) root.remove(e.bar.group);
-    for (const m of Object.values(e.model.flesh)) m.dispose();
+    disposeAlien(e.model);
     ents.delete(e.key);
   }
 
@@ -99,6 +102,7 @@ export default function aliens(game) {
   function hit(e, hp01) {
     e.hp = hp01;
     e.hurt = VIEW.hurtFlash;
+    e.model.kit?.hit();
   }
 
   function kill(e) {
@@ -111,7 +115,8 @@ export default function aliens(game) {
       particles.burst(p.x, p.y + 0.4, p.z, sp.ichor * 0.5, COL.hide, 3 + sp.ichor * 0.08, 0.1 + sp.ichor * 0.003, 0.9);
       ring(p.x, p.y + 0.1, p.z, 1.2 + sp.ichor * 0.07, COL.ichor, 0.45);
     }
-    corpses.push({ sc: e.sc, group: e.group, t: 0, model: e.model, yaw: e.group.rotation.y, tip: (e.key % 2 ? 1 : -1) * 0.5 });
+    const clip = !!e.model.kit?.die(VIEW.deathTime * CREATURE_VIEW.deathClipShare);   // the model's death clip, fitted to the corpse time
+    corpses.push({ sc: e.sc, group: e.group, t: 0, model: e.model, yaw: e.group.rotation.y, tip: clip ? 0 : (e.key % 2 ? 1 : -1) * 0.5, clip, y0: e.group.position.y });
     if (e.bar) root.remove(e.bar.group);
     if (e.pip) root.remove(e.pip);
     ents.delete(e.key); // the corpse owns the group now
@@ -132,6 +137,26 @@ export default function aliens(game) {
     o.mesh.position.set(x, y + 0.08, z);
     o.mesh.visible = true;
   }
+
+  // The creature kit can arrive after the first Vey exist (it loads in the background): swap their models in place, and the
+  // far-away batches with them.
+  const offKit = onCreatureKit(() => {
+    for (const b of imps.values()) b.dispose();
+    imps.clear();
+    resetImpostors();
+    for (const e of ents.values()) {
+      const model = buildAlien(e.name);
+      if (!model.kit) continue;
+      const old = e.model;
+      model.root.position.copy(old.root.position);
+      model.root.rotation.copy(old.root.rotation);
+      model.root.scale.copy(old.root.scale);
+      root.remove(old.root);
+      disposeAlien(old);
+      root.add(model.root);
+      e.model = model; e.group = model.root;
+    }
+  });
 
   // ---------------------------------------------------------------- nests
 
@@ -179,6 +204,7 @@ export default function aliens(game) {
     if (e) {
       e.atk = e.atkDur = VIEW.attackTime[e.name] || 0.3;
       e.atkKind = msg.kind;
+      e.model.kit?.attack(msg.kind, e.atkDur);   // the clip is fitted to our attack time (a held wind-up continues from its pose)
     }
     const tx = msg.tx, ty = msg.ty, tz = msg.tz;
     if (msg.kind === 'spit') {
@@ -215,13 +241,14 @@ export default function aliens(game) {
   // 0.4 s too: when the pose has lasted that long it is the slam, so the ground disc starts then and fills to the blast moment.
   const TELL_AFTER = 450;
   function tyrantTell(e, x, y, z) {
-    if (e.anim !== 2) { e.teleSince = 0; e.tele = false; return; }
+    if (e.anim !== 2) { e.teleSince = 0; e.tele = false; e.model.kit?.cancelTell(); return; }
     const now = performance.now();
     if (!e.teleSince) e.teleSince = now;
     if (!e.tele && now - e.teleSince > TELL_AFTER) {
       e.tele = true;
       const left = Math.max(0.3, TYRANT.slam.windup - (now - e.teleSince) / 1000);
       game.effects.vfx.telegraph(x, y, z, TYRANT.slam.splash, left);
+      e.model.kit?.tell(left);   // the model winds up to its strike pose over the same time and holds it until the slam
     }
   }
 
@@ -252,11 +279,19 @@ export default function aliens(game) {
       const c = corpses[i];
       c.t += dt;
       const k = Math.min(1, c.t / VIEW.deathTime);
-      c.group.scale.set(1 + k * 0.25, Math.max(0.02, 1 - k * k), 1 + k * 0.25).multiplyScalar(c.sc || 1);
-      c.group.rotation.z = c.tip * k;
+      if (c.clip) {
+        // The clip plays on its own; the last part of the corpse time sinks and shrinks the body away.
+        c.model.kit.update(dt, 'full');
+        const f = Math.max(0, (k - CREATURE_VIEW.deathClipShare) / (1 - CREATURE_VIEW.deathClipShare));
+        c.group.scale.setScalar(Math.max(0.02, 1 - f * f) * (c.sc || 1));
+        c.group.position.y = c.y0 - f * c.model.kit.height * CREATURE_VIEW.sink * (c.sc || 1);
+      } else {
+        c.group.scale.set(1 + k * 0.25, Math.max(0.02, 1 - k * k), 1 + k * 0.25).multiplyScalar(c.sc || 1);
+        c.group.rotation.z = c.tip * k;
+      }
       if (k >= 1) {
         root.remove(c.group);
-        for (const m of Object.values(c.model.flesh)) m.dispose();
+        disposeAlien(c.model);
         corpses.splice(i, 1);
       }
     }
@@ -281,7 +316,22 @@ export default function aliens(game) {
     return { a, c, k, span };
   }
 
+  /** The ready-made model (Q.7): flash, locomotion clip from the real ground speed, mixer by distance; attacks, hits and death come from the messages. */
+  function animateKit(e, dt, d2) {
+    const k = e.model.kit;
+    if (e.hurt > 0) e.hurt -= dt;
+    k.setFlash(e.hurt > 0 ? e.hurt / VIEW.hurtFlash : 0);
+    if (e.name === 'tyrant') {           // the telegraph glow that rises with the wind-up, as the procedural Tyrant's core did
+      const want = e.tele ? 1 : e.anim === 2 ? 0.35 : 0;
+      e.glow = (e.glow || 0) + (want - (e.glow || 0)) * Math.min(1, dt * 6);
+      k.setGlow(e.glow);
+    }
+    k.setLocomotion(e.speed);
+    k.update(dt, mixerRate(d2));
+  }
+
   function animate(e, dt, t, near) {
+    if (e.model.kit) { animateKit(e, dt, e.d2); return; }
     const m = e.model, body = m.body;
     // hurt flash
     if (e.hurt > 0) e.hurt -= dt;
@@ -503,11 +553,12 @@ export default function aliens(game) {
     frame,
 
     dispose() {
+      offKit();
       if (origDraw && hud) hud.drawMinimap = origDraw;
       for (const e of [...ents.values()]) drop(e);
       for (const b of imps.values()) b.dispose();
       pipBatch.dispose(); impMat.dispose();
-      for (const c of corpses) { for (const m of Object.values(c.model.flesh)) m.dispose(); }
+      for (const c of corpses) disposeAlien(c.model);
       for (const r of rings) r.mesh.material.dispose();
       particles.dispose(scene);
       scene.remove(root);
