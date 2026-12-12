@@ -176,6 +176,12 @@ const staminaLine = () => {
   if (!s) return '  stamina: none';
   return `  stamina (N.7): ${s.sprints} sprints (bots ${s.botSprints}) | bots stopped tired ${s.botTired}, ran dry ${s.exhausted} | ${Math.round(s.sprintSeconds)} s sprinted | ${s.rejected} reports clamped`;
 };
+const deathDropLine = () => {
+  const d = m.inventory?.deathDropStats;
+  if (!d) return '  death drop: none';
+  const f = (n) => (Math.round(n * 100) / 100);
+  return `  death drop (D.1): ${d.deaths} deaths, ${d.drops} items dropped (${f(d.drops / Math.max(1, d.deaths))} per death) | mean rating dropped ${f(d.ratingSum / Math.max(1, d.drops))} | picked up by others ${d.byOthers}, by the victim ${d.byVictim} (${Math.round(100 * d.byOthers / Math.max(1, d.drops))}% of drops taken by others)`;
+};
 const servicesLine = () => `  services: ${m.healTicks || 0} stronghold auto-heal soldier-ticks (soldiers regaining hp near their own stronghold)`;
 const lockerLine = () => {
   const L = m.locker?.stats;
@@ -268,6 +274,7 @@ for (let i = 0; i < minutes * 60 * 20 && !m.over; i++) {
     }
     console.log(gearLine());
     console.log(vaultLine());
+    console.log(deathDropLine());
     console.log(alienLines());
   }
 }
@@ -291,6 +298,7 @@ console.log(lureLine());
 console.log(servicesLine());
 console.log(lockerLine());
 console.log(vaultLine());
+console.log(deathDropLine());
 const draftLine = () => {
   const d = m.draft;
   if (!d?.on) return '  draft: off';

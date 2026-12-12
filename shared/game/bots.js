@@ -264,10 +264,10 @@ export class Bot {
     this.sortGear();
   }
 
-  /** Equips the best usable items (dead or at a spawn point only). */
+  /** Equips the best usable items. Tier 1-2 swaps work anywhere; tier 3+ only at base or dead (refused moves are skipped). */
   sortGear() {
     const inv = gearInv(this.m);
-    if (!inv || !inv.canEquipNow(this.p)) return;
+    if (!inv) return;
     for (const mv of equipPlan(inv.invOf(this.p), this.weapons())) inv.equip(this.p, mv.uid, mv.slot, mv.i);
   }
 
@@ -278,8 +278,8 @@ export class Bot {
     const mine = inv.invOf(p), weapons = this.weapons();
     // Better gear in the pack: equip it at a spawn point (go to a close one first).
     this.equipAt = null;
-    if (inv.canEquipNow(p)) this.sortGear();
-    else if (!this.engaged() && equipPlan(mine, weapons).length) {
+    this.sortGear();
+    if (!inv.canEquipNow(p) && !this.engaged() && equipPlan(mine, weapons).length) {
       let bd = BOT_LOOT.equipDetour;
       for (const s of m.spawnPoints(p.team)) {
         const d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z);

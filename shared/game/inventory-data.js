@@ -9,6 +9,9 @@ export const INVENTORY = {
   // Soldier slots can be changed while dead, or within this many metres of the edge of an own
   // complete spawn structure (stronghold or relay).
   equipRadius: 12,
+  // Items up to this tier can be equipped, swapped or unequipped anywhere on the playfield; higher tiers only at an own
+  // stronghold, relay or outpost structure (within equipRadius of its edge) or while dead (D.1 part 2, DESIGN §4).
+  freeSwapMaxTier: 2,
   // Seconds a crate lies in the world before it despawns (null = until picked clean).
   crateTtl: 120,        // items dropped by hand
   backpackTtl: 60,     // a dead soldier's found items
