@@ -253,7 +253,8 @@ test('death drops a backpack crate with one found item only; brought items stay'
   const left = [...v.eq.implant, ...v.pack].filter((i) => i?.found);
   assert.equal(left.length, 1); // the other found item stays
   assert.ok(v.pack.some((i) => i?.uid === broughtPack.uid));
-  // Attuned items never drop: after 240 s alive (tiers 1 and 2: 120 s and 240 s) the survivor and nothing else is left, so nothing drops.
+  // Attuned items never drop: after 300 s alive (tier 1 attunes at 120 s) the survivor and nothing else is left, so nothing drops.
+  m.message(p.client, { t: 'deploy' });
   run(m, MATCH.respawnTime + 0.5);
   for (let i = 0; i < 301 * 20; i++) { p.hp = p.maxHp; m.tick(0.05); }
   assert.ok(last(got, 'inv').att.includes(left[0].uid));
