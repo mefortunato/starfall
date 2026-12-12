@@ -260,7 +260,12 @@ efficient choice under tight budgets.
 - Brought gear never drops on death, so a single death never strips a veteran's loadout. Brought gear is at risk only
   from losing the match.
 - Pickup is **F** within 3 m. A full pack must drop an item to pick up another.
-- Gear changes (equipping, swapping) happen at any spawn point (stronghold, relay) or while dead, not mid-fight.
+- Gear changes (equipping, swapping, unequipping) depend on the **tier** of the items involved (owner decision
+  2026-12-12): **tier 1 and tier 2 items can be swapped anywhere on the playfield**; **tier 3 to 5 items can only be
+  swapped at your own stronghold or one of your own outposts** (within the equip radius of the structure; a relay
+  pad on an outpost counts as part of it). A change moves items into and out of equipped slots: it is allowed
+  anywhere only if every item it moves into or out of an equipped slot is tier 1 or 2; if any is tier 3 to 5 it needs
+  the stronghold or an outpost. While dead you can always change gear. Moving items between pack slots needs no zone.
 
 ## 5. Match settings and gear budget
 
