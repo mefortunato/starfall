@@ -1746,7 +1746,10 @@ Each player picks their mode and can switch during a match. Aim mode takes more 
   `'aim'` (aim mode only). Solo and the lobby's match settings expose it like the other options (§5).
 
 **Rules.**
-- **Switching:** a key (default `` ` ``, rebindable) toggles the mode when `settings.combat` is `'choice'`. A switch takes `AIM.switchDelay`
+- **Keys (owner 2026-12-12):** the toggle defaults to **Alt+`** (beside the command menu, which stays on `` ` ``); both go into the
+  rebindable key table (`keybinds.js`; the command key is hardcoded in `command-ui-data.js` today). In aim mode **A/D strafe** and the
+  mouse turns (standard shooter layout, mouse-look always on under pointer lock); tab mode keeps A/D turning and Z/C strafing.
+- **Switching:** the toggle key works when `settings.combat` is `'choice'`. It the mode when `settings.combat` is `'choice'`. A switch takes `AIM.switchDelay`
   (about 2.5 s, no firing or casts during it) and cannot start during a cast. This stops players flipping modes shot by shot.
   Switching from tab keeps the aim target (§16.8) as a highlight. Switching from aim leaves combat.
 - **Firing:** in aim mode the left mouse button fires the held weapon at its normal attack interval, ammo and reload. The client sends
