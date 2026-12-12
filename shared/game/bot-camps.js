@@ -21,7 +21,7 @@ import { WEAPON_COMBAT } from './combat-data.js';
 import { WEAPONS } from './data.js';
 import { startReload } from './arsenal.js';
 import { bestCrateItem, BOT_LOOT } from './bot-gear.js';
-import { intelOf } from './ai-vision.js';
+import { intelOf, knows } from './ai-vision.js';
 import { AI_VISION } from './ai-vision-data.js';
 
 /** What `team` believes of a camp (B.3): the truth while it is in vision, else what it last saw (ai-vision.js). */
@@ -109,6 +109,7 @@ export function pickCamp(m, team, from) {
   const P = BC.pick;
   let best = null, bs = -Infinity;
   for (const c of m.camps?.list() ?? []) {
+    if (!knows(m, team, 'camp', c.id)) continue; // U.4: only camps the team has discovered
     const v = seenCamp(m, team, c);
     if (v.state !== 'alive' || !v.boss || contested(m, team, c)) continue;
     const d = flat(c, from);
@@ -193,6 +194,7 @@ export function commanderCamps(ai) {
   const K = BC.pick;
   let best = null;
   for (const camp of m.camps.list()) {
+    if (!knows(m, team, 'camp', camp.id)) continue;
     const v = seenCamp(m, team, camp);
     if (v.state !== 'alive' || !v.boss || contested(m, team, camp) || flat(camp, ai.base) > K.maxDist) continue;
     const near = bots.filter((p) => fitFor(m, p, camp) && flat(p.pos, camp) < BC.memberRange)

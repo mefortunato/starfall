@@ -16,11 +16,19 @@ export const VISION_UI = {
     res: 160,               // pixels across the map square
     refresh: 0.25,          // s between two redraws
     color: [6, 8, 26],      // the fog's colour (rgb)
-    alpha: 0.72,            // opacity of the fog on the minimap
+    alpha: 0.72,            // opacity of the fog on the minimap over ground the team has explored (out of vision now)
+    unexploredAlpha: 0.86,  // U.4: opacity over ground nobody of the team has seen yet (the faint "unexplored" shade)
     feather: 0.12,          // soft edge as a fraction of each radius
     terrainDarken: 0.42,    // brightness kept by the commander's terrain under full fog (0..1)
     terrainTint: [0.7, 0.78, 1.0], // multiplier of the fogged terrain colour (a cool, desaturated look)
     terrainDesat: 0.55,     // how much colour the fogged terrain loses (0..1)
+  },
+
+  // U.4: remembered marks (a discovered location out of vision now): dimmed, without live state.
+  remembered: {
+    alpha: 0.5,             // opacity of a remembered mark on the minimap
+    camp: '#a89c84', nest: '#8c7a96', field: '#8a8fa6', seam: '#6f8a90', well: '#6aa392', outpost: '#9a9486',
+    outpostHalf: 3,         // css px half-size of an outpost mark
   },
 
   // Own Scout Beacons on the minimap: a diamond with a ring of the vision it gives.

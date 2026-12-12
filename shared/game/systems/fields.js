@@ -221,7 +221,7 @@ export default function fields(match) {
     zone: (n) => ({ counts: [...list[n].counts], contested: list[n].contested }),
     /** Hands field n to `team` as a capture would (tests, tools): the flip pays `by` (soldiers of that team) and calls onFieldFlip. */
     capture: (n, team, by = []) => { if (list[n] && list[n].owner !== team) flip(list[n], team, by); },
-    botGoal: (bot) => (enabled ? fieldBotGoal(match, bot, () => list.filter((e) => e.win).map(view), windowsLive) : null),
+    botGoal: (bot) => (enabled ? fieldBotGoal(match, bot, () => list.filter((e) => e.win && (!match.vision?.knows || match.vision.knows(bot.p.team, 'field', e.f.n))).map(view), windowsLive) : null),
     stats,
   };
   match.fields = api;

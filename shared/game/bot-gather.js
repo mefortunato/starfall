@@ -12,6 +12,7 @@ import { BOT_GATHER as G } from './bots-roles-data.js';
 import { GATHER_ID, ECONOMY as E, DEPOT } from './economy-data.js';
 import { STRUCTURES } from './data.js';
 import { PROFESSIONS } from './professions-data.js';
+import { knows } from './ai-vision.js';
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const hpShare = (o) => (o && o.maxHp > 0 ? o.hp / o.maxHp : 1);
@@ -64,7 +65,7 @@ function pickSeam(bot, crew) {
   let best = null, bs = Infinity;
   for (const s of m.gathering.seams) {
     const camp = s.kind === 'camp';
-    if (s.side !== p.team || !(G.kinds.includes(s.kind) || (camp && group && campCleared(m, s))) || s.stock < E.kinds[s.kind].chunk) continue;
+    if (!knows(m, p.team, 'seam', s.id) || s.side !== p.team || !(G.kinds.includes(s.kind) || (camp && group && campCleared(m, s))) || s.stock < E.kinds[s.kind].chunk) continue;
     const drop = m.gathering.nearestDropOff?.(p.team, s.x, s.z);
     if ((drop ? drop.d : flat(s, home)) > (camp ? G.camp.maxDist : G.maxDist)) continue;
     if (bot.enemiesNear(s.x, s.z, G.safe).length) continue;

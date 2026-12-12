@@ -22,6 +22,7 @@ const fv = (o = {}) => ({ n: 0, type: 'flux', x: 0, z: 0, radius: 20, owner: -1,
 /** An AI-only match with 5 fields on seed 7, the given soldiers per team, at the end of the first spawn. */
 function aiMatch({ soldiers = 4, seed = 7 } = {}) {
   const m = new Match({ seed, soldiers, skill: 0.5, systems: SYSTEMS, settings: { fields: 5 } });
+  m.vision.discoverAll(); // these tests are about the field plans, not about exploring
   run(m, MATCH.firstSpawnTime + 1);
   return m;
 }

@@ -299,7 +299,7 @@ try {
   await scenario(browser, 'engage-switch', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
-    await page.goto(`${base}/?solo`);
+    await page.goto(`${base}/?solo&nofog`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await page.waitForTimeout(3000);
     await page.keyboard.press('Space');
@@ -790,7 +790,7 @@ try {
   await scenario(browser, 'gathering', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
-    await page.goto(`${base}/?solo`);
+    await page.goto(`${base}/?solo&nofog`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await page.waitForTimeout(3000);
     await page.keyboard.press('Space');
@@ -1133,7 +1133,7 @@ try {
   await scenario(browser, 'fields', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
-    await page.goto(`${base}/?solo`);
+    await page.goto(`${base}/?solo&nofog`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await page.waitForTimeout(3000);
     await page.keyboard.press('Space');
@@ -1294,7 +1294,7 @@ try {
   await scenario(browser, 'outposts', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'commander', team: 1, size: 3 });
-    await page.goto(`${base}/?solo`);
+    await page.goto(`${base}/?solo&nofog`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await page.waitForTimeout(3000);
     await fastForward(page, 5);
@@ -1696,6 +1696,86 @@ try {
   };
   await scenario(browser, 'minimap', (page) => minimapCheck(page, 'desktop'));
   await scenario(browser, 'minimap-mobile', (page) => minimapCheck(page, 'mobile'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  // U.4 exploration: solo vs AI has the fog (no &fog needed); at the start the minimap shows only the own base area (a faint shade
+  // elsewhere, no remembered marks of places nobody saw), and after scouting toward the enemy the discovered marks, the explored
+  // ground and the enemy stronghold appear. Screenshots go to artifacts/stepU4/.
+  await scenario(browser, 'minimap-explore', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.evaluate(() => localStorage.removeItem('starfall.minimap'));
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(3000);
+    await page.keyboard.press('Space');
+    await fastForward(page, 6);
+    await page.waitForTimeout(700);
+    const shots = path.join(path.dirname(out), 'artifacts', 'stepU4');
+    mkdirSync(shots, { recursive: true });
+    const probe = () => page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, v = g.systems.find((x) => x.id === 'vision'), R = g.map.radius;
+      const me = m.players.get(g.myId), b = g.map.bases[me.team];
+      const mm = document.getElementById('minimap'), N = mm.width;
+      const shade = (x, z) => {
+        const [px, py] = g.hud.map(x, z, N), a = mm.getContext('2d').getImageData(Math.round(px) - 1, Math.round(py) - 1, 3, 3).data;
+        const bg = g.hud.mapBg, i = Math.round((x + R) / (2 * R) * bg.width), j = Math.round((z + R) / (2 * R) * bg.height), c = bg.getContext('2d').getImageData(i - 1, j - 1, 3, 3).data;
+        let s1 = 0, s2 = 0;
+        for (let k = 0; k < a.length; k += 4) { s1 += a[k] + a[k + 1] + a[k + 2]; s2 += c[k] + c[k + 1] + c[k + 2]; }
+        return s1 / Math.max(1, s2);
+      };
+      const enemy = m.teams[1 - me.team].stronghold;
+      return {
+        on: v.state.on, explore: v.state.explore, known: v.state.known, cells: v.state.cells, total: m.vision.locations().length, serverKnown: m.vision.discovered(me.team).length,
+        shadeBase: shade(b.x, b.z), shadeCentre: shade(0, 0), shadeEnemy: shade(enemy.x, enemy.z),
+        enemyStronghold: [...g.structures.values()].some((s) => s.data.id === enemy.id), camps: g.systems.find((x) => x.id === 'camps')?.state?.() ?? null,
+        keys: v.state.knownKeys.length,
+      };
+    });
+    const a = await probe();
+    console.log('    start:', JSON.stringify(a));
+    if (!a.on || !a.explore) throw new Error('solo should have the fog and the exploration: ' + JSON.stringify(a));
+    if (!(a.known > 0 && a.known < a.total * 0.5)) throw new Error('only the own base area should be known at the start: ' + JSON.stringify(a));
+    if (!(a.shadeBase > 0.5 && a.shadeCentre < 0.4 && a.shadeEnemy < 0.4)) throw new Error('the minimap should show the own base and a shade elsewhere: ' + JSON.stringify(a));
+    if (a.enemyStronghold) throw new Error('the enemy stronghold is not known at the start');
+    await page.screenshot({ path: path.join(shots, 'minute0-page.png') });
+    await page.locator('#minimap').screenshot({ path: path.join(shots, 'minute0-minimap.png') });
+    // Scout: walk the soldier (the match's body, put by hand) along the line to the enemy base in hops.
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), b = g.map.bases[me.team], e = g.map.bases[1 - me.team];
+      window.__hops = [0.2, 0.35, 0.5, 0.65, 0.8, 0.9, 0.9, 0.9].map((f) => [b.x + (e.x - b.x) * f, b.z + (e.z - b.z) * f]);
+    });
+    for (let i = 0; i < 8; i++) {
+      await page.evaluate((i) => {
+        const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), [x, z] = window.__hops[i];
+        me.pos.x = x; me.pos.z = z; me.pos.y = m.terrain.heightAt(x, z) + 0.3; me.vel.x = me.vel.y = me.vel.z = 0;
+        g.soldier.pos.x = x; g.soldier.pos.z = z;
+      }, i);
+      await fastForward(page, 1.5);
+      await page.waitForTimeout(250);
+    }
+    await page.waitForTimeout(600);
+    const b = await probe();
+    console.log('    scouted:', JSON.stringify(b));
+    if (!(b.known > a.known && b.cells > a.cells)) throw new Error('scouting should discover more: ' + JSON.stringify({ a, b }));
+    if (!b.enemyStronghold) throw new Error('the enemy stronghold should be discovered after scouting up to it');
+    if (!(b.shadeEnemy > a.shadeEnemy)) throw new Error('the explored ground should show on the minimap');
+    await page.screenshot({ path: path.join(shots, 'scouted-page.png') });
+    await page.locator('#minimap').screenshot({ path: path.join(shots, 'scouted-minimap.png') });
+  });
+  // The commander's top-down map at the start: the terrain is shaded outside the base area (the same fog image).
+  await scenario(browser, 'explore-commander', async (page) => {
+    await prepareView(page, base, 'commander');
+    await page.waitForTimeout(1200);
+    const r = await page.evaluate(() => {
+      const g = window.starfall.game, v = g.systems.find((x) => x.id === 'vision'), u = g.world.groundMat.userData.uniforms;
+      return { mode: g.mode, fogOn: u.uFogOn.value, explore: v.state.explore, known: v.state.known, cells: v.state.cells };
+    });
+    console.log('    commander:', JSON.stringify(r));
+    if (r.mode !== 'commander' || r.fogOn !== 1 || !r.explore) throw new Error('the commander map should be fogged and exploring: ' + JSON.stringify(r));
+    const shots = path.join(path.dirname(out), 'artifacts', 'stepU4');
+    mkdirSync(shots, { recursive: true });
+    await page.screenshot({ path: path.join(shots, 'commander-start.png') });
+  });
 
   // U.3: HUD layout guard. Every optional window is forced open at once (combat log, team window, fields list, chat with
   // messages, kill feed, toasts, capture bar, profession panel / module panel; the services prompt is modal and left out)

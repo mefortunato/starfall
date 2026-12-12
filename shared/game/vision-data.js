@@ -4,7 +4,8 @@
 
 export const VISION = {
   enabled: true,               // the data flag: false = everyone sees everything (as before B.1). A match may also pass settings.vision
-  sandbox: false,              // the fog in the solo gear sandbox (settings.sandbox) unless settings.vision says otherwise
+  sandbox: true,               // THE ONE SWITCH for solo vs AI (settings.sandbox): true = the fog is on there too (U.4); false = a fully
+                               // visible solo map (tests and tools that need one). settings.vision (true / false) overrides it for one match
   refresh: 0.25,               // s between the system's reveal passes (known structures and aliens, deferred events, beacon detection)
 
   // What a team sees without any beacon: radii in metres around each living source (flat distance).
@@ -22,6 +23,21 @@ export const VISION = {
   // Fighting gives you away: an attacker (soldier, pet or turret) is revealed to its victim's team, and the victim to the
   // attacker's team, for this long after each attack (hit or miss), wherever they are.
   revealOnAttack: 3,
+
+  // U.4 Exploration: what a team knows of the map. A location (a Brood camp, an alien nest, a Control Field, an abandoned
+  // outpost, an ore seam, a flux well, an enemy structure or the enemy stronghold) is DISCOVERED the first time the team has it
+  // in vision (the radii above; location centre within the source radius plus the location's pad) and then stays a remembered
+  // mark: dimmed, with no live state (no hp, holder, alive or cleared, no moving dots). The live layer shows only inside
+  // current vision. Own structures and the own base area are known from the first pass (the stronghold sees 140 m).
+  discover: {
+    enabled: true,             // false = every location is known from the start (as before U.4)
+    knownEnemyStronghold: false, // true = the enemy stronghold is on the map from the start (the old behaviour)
+    // m added to a location's own radius (nest, field zone, outpost: from the map) when asking whether it is in vision.
+    pad: { well: 6, seam: 6, camp: 10, nest: 0, field: 0, outpost: 0 },
+    // The explored shade: the map is cut into square cells of this many metres; a cell is explored once its centre has been in
+    // the team's vision. The server sends the explored cells (welcome: one hex string; later: new cell numbers in `disc`).
+    cell: 30,
+  },
 };
 
 /** The Scout Beacon: a small, hard-to-see spike a soldier plants to give the team vision. */

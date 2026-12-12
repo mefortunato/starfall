@@ -80,6 +80,14 @@ export default function gathering(game) {
     s.stock = row.stock;
     return s;
   }
+  /** Rows of discovered seams; `i` is the seam's number in the match's full list (the `ore stock` message counts by it). */
+  function addSeams(rows) {
+    for (const s of rows) {
+      setSeam(s);
+      index[s.i ?? index.length] = s.id;
+      if (!game.map.seams.some((q) => q.id === s.id)) game.map.seams.push({ id: s.id, x: s.x, z: s.z, kind: s.kind, side: s.side }); // N6d: the depot ghost (rules.js canPlace)
+    }
+  }
   function setDrop(row) {
     let d = drops.get(row.id);
     if (!d) {
@@ -148,12 +156,13 @@ export default function gathering(game) {
     ctx.clip();
     for (const s of seams.values()) {
       const [x, y] = hh.map(s.x, s.z, N);
-      const fill = Math.max(0, Math.min(1, s.stock / s.max)), r = 2.4 + fill * 1.6;
+      const mem = game.vision?.markState(s.x, s.z, 6) === 'mem'; // U.4: remembered seam: no stock shown
+      const fill = mem ? 0.5 : Math.max(0, Math.min(1, s.stock / s.max)), r = 2.4 + fill * 1.6;
       ctx.beginPath();
       ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.8, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.8, y);
       ctx.closePath();
       ctx.fillStyle = fill < 0.08 ? '#4a5a60' : KIND_COLOR[s.kind] ?? ECONOMY.fx.color;
-      ctx.globalAlpha = s.side === game.team ? 1 : 0.7;
+      ctx.globalAlpha = mem ? 0.5 : s.side === game.team ? 1 : 0.7;
       ctx.fill();
       ctx.lineWidth = 1; ctx.strokeStyle = '#0a1418'; ctx.stroke();
     }
@@ -175,10 +184,14 @@ export default function gathering(game) {
       on = !!d;
       cap = d?.cap ?? cap; range = d?.range ?? range;
       for (const s of d?.seams ?? []) setSeam(s);
-      index = (d?.seams ?? []).map((s) => s.id);
-      game.map.seams = (d?.seams ?? []).map((s) => ({ id: s.id, x: s.x, z: s.z, kind: s.kind, side: s.side })); // N6d: the depot ghost (rules.js canPlace)
+      index = [];
+      game.map.seams = [];
+      addSeams(d?.seams ?? []);
       for (const r of d?.drops ?? []) setDrop(r);
     },
+
+    /** U.4: seams discovered later (the `disc` event). */
+    onDiscover(d) { addSeams(d?.seams ?? []); for (const r of d?.drops ?? []) setDrop(r); },
 
     onSnap(v) { carry = typeof v === 'number' ? v : 0; },
 

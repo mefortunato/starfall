@@ -2,7 +2,7 @@
 // the commander's scouting, and the bots' Scout Beacon play (where to plant, buying, hunting enemy beacons). Rules:
 // ai-vision.js; system: systems/ai-vision.js. Everything the AI knows of the enemy comes from its team's vision (the same
 // match.vision the people's fog uses) or from this memory of past sightings; the map shape (strongholds, wells, camp and
-// nest sites, outposts) is always known.
+// nest sites, outposts) is known only once discovered (U.4: the team's discovered set, match.vision.knows).
 
 export const AI_VISION = {
   // ---------------------------------------------------------------- the team memory (one per team)
@@ -28,6 +28,10 @@ export const AI_VISION = {
     flankAt: 0.48,             // the flank point: this share of the way from the own stronghold to the enemy's...
     flankSide: 0.3,            // ...and this share of the base-to-base distance off to the side
     scoutThink: 8,             // s between two looks at the flank scouts
+    // U.4: until the enemy stronghold is discovered the wave and the bots with no orders search for it: they walk to these
+    // shares of the way from the own stronghold to the far side of the map (the map's direction is known, like the minimap's
+    // orientation; the enemy base itself is not), the next one when the team has looked at the last (`look` m of vision).
+    search: { shares: [0.5, 0.7, 0.88], look: 60 },
   },
 
   // ---------------------------------------------------------------- bots and the Scout Beacon

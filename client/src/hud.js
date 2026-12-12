@@ -568,9 +568,12 @@ export class Hud {
     ctx.restore();
     const k = N / (v.span * 2);
     for (const w of g.map.wells) {
+      if (g.vision && !g.vision.knows('well', w.id)) continue; // U.4: a well shows once the team has seen it
       const [x, y] = this.map(w.x, w.z, N);
       ctx.fillStyle = '#5dffc8';
+      ctx.globalAlpha = g.vision?.markState(w.x, w.z, 6) === 'mem' ? 0.5 : 1; // remembered: dimmed
       ctx.fillRect(x - 2 * s, y - 2 * s, 4 * s, 4 * s);
+      ctx.globalAlpha = 1;
     }
     ctx.lineWidth = Math.max(1, s * 0.9);
     ctx.strokeStyle = COLORS.allyEdge;
@@ -579,6 +582,7 @@ export class Hud {
       const r = d.type === 'stronghold' ? SIZES.strongholdHalf * s : Math.max(2 * s, STRUCTURES[d.type].radius * k * 1.4);
       ctx.fillStyle = TEAMS[d.team].color;
       ctx.globalAlpha = d.progress < 1 ? 0.5 : 1;
+      if (d.team !== g.team && g.vision?.markState(d.x, d.z, STRUCTURES[d.type].radius) === 'mem') ctx.globalAlpha *= 0.55; // a remembered enemy structure
       ctx.fillRect(x - r, y - r, r * 2, r * 2);
       if (d.type === 'stronghold' || d.progress >= 1) ctx.strokeRect(x - r, y - r, r * 2, r * 2);
       ctx.globalAlpha = 1;

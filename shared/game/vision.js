@@ -83,3 +83,52 @@ export const botBuys = (credits, have = 0, SS = S) => (credits >= SS.bot.reserve
 
 /** Is a bot at distance `d` from its stronghold, at `dc` from the map centre while the stronghold is at `hc`, out on the approach? */
 export const botOnApproach = (d, dc, hc, SS = S) => d >= SS.bot.min && d <= SS.bot.max && dc < hc;
+
+// ---------------------------------------------------------------- exploration (U.4)
+
+/** The explored-cells grid over a map of radius R: n x n square cells of `cell` metres (VISION.discover.cell), cell 0 at (-R, -R). */
+export function exploreGrid(R, cell = V.discover.cell) {
+  const n = Math.max(1, Math.ceil((2 * R) / cell));
+  return { R, cell: (2 * R) / n, n };
+}
+
+/** The cell number of a world point, or -1 outside the grid. */
+export function cellOf(g, x, z) {
+  const i = Math.floor((x + g.R) / g.cell), j = Math.floor((z + g.R) / g.cell);
+  return i < 0 || j < 0 || i >= g.n || j >= g.n ? -1 : j * g.n + i;
+}
+
+/** The centre of cell c as [x, z]. */
+export const cellCentre = (g, c) => [((c % g.n) + 0.5) * g.cell - g.R, (Math.floor(c / g.n) + 0.5) * g.cell - g.R];
+
+/** Cell numbers whose centre lies within r of (x, z) (and inside the map circle). */
+export function cellsInCircle(g, x, z, r) {
+  const out = [], i0 = Math.max(0, Math.floor((x - r + g.R) / g.cell)), i1 = Math.min(g.n - 1, Math.floor((x + r + g.R) / g.cell));
+  const j0 = Math.max(0, Math.floor((z - r + g.R) / g.cell)), j1 = Math.min(g.n - 1, Math.floor((z + r + g.R) / g.cell)), r2 = r * r;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const cx = (i + 0.5) * g.cell - g.R, cz = (j + 0.5) * g.cell - g.R;
+    if ((cx - x) ** 2 + (cz - z) ** 2 <= r2 && cx * cx + cz * cz <= g.R * g.R) out.push(j * g.n + i);
+  }
+  return out;
+}
+
+/** A set of cell numbers as a hex string of n*n bits (4 cells per character, cell 0 in the lowest bit of the first character). */
+export function encodeCells(cells, g) {
+  const len = Math.ceil((g.n * g.n) / 4), nib = new Array(len).fill(0);
+  for (const c of cells) if (c >= 0 && c < g.n * g.n) nib[c >> 2] |= 1 << (c & 3);
+  return nib.map((v) => v.toString(16)).join('');
+}
+
+/** The cell numbers of an encodeCells string. */
+export function decodeCells(hex, g) {
+  const out = [];
+  const s = typeof hex === 'string' ? hex : '';
+  for (let k = 0; k < s.length; k++) {
+    const v = parseInt(s[k], 16) || 0;
+    for (let b = 0; b < 4; b++) if (v & (1 << b)) { const c = k * 4 + b; if (c < g.n * g.n) out.push(c); }
+  }
+  return out;
+}
+
+/** The key of a location: 'camp:c0', 'nest:n1', 'field:2', 'seam:m3', 'well:4', 'outpost:o1'. */
+export const locKey = (kind, id) => `${kind}:${id}`;

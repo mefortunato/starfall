@@ -153,11 +153,15 @@ test('enemy structures: unknown until seen (sadd then), removal told when the sp
   run(m, 0.3);
   const del = got[0].find((g) => g.t === 'sdel' && g.id === s.id);
   assert.ok(del && del.boom === false, 'the ghost goes once the spot is seen');
-  // Own structures always pass, and the enemy stronghold is known from the start.
+  // Own structures always pass; the enemy stronghold is a location like the others (U.4): known once seen.
   const own = m.addStructure(0, 'armory', 0, 0, 0, 1);
   assert.ok(got[0].some((g) => g.t === 'sadd' && g.s.id === own.id));
-  const wel = m.welcome(p[0]);
-  assert.ok(wel.structures.some((e) => e.id === m.teams[1].stronghold.id));
+  const strong = m.teams[1].stronghold;
+  assert.ok(!m.welcome(p[0]).structures.some((e) => e.id === strong.id), 'U.4: the enemy stronghold is not known at the start');
+  put(p[0], { x: strong.x + 60, z: strong.z });
+  run(m, 0.3);
+  assert.ok(got[0].some((g) => g.t === 'sadd' && g.s.id === strong.id), 'seen: the stronghold is added');
+  assert.ok(m.welcome(p[0]).structures.some((e) => e.id === strong.id), 'and stays known');
 });
 
 test('aliens: added when first seen, out of snapshots unseen; camp and nest news waits for sight', () => {
@@ -173,6 +177,11 @@ test('aliens: added when first seen, out of snapshots unseen; camp and nest news
   assert.ok((lastSnap(got[0]).sys?.aliens?.a ?? []).some((r) => `a${r[0]}` === far.id));
   // A camp's news out of sight is deferred and told once the camp is seen.
   const camp = m.camps.list().find((cp) => !m.vision.visibleTo(1, cp.x, cp.z, 10));
+  put(p[1], { x: camp.x + 10, z: camp.z }); // discover it (U.4: an undiscovered camp is never told), then leave
+  run(m, 0.3);
+  assert.ok(m.vision.knows(1, 'camp', camp.id));
+  put(p[1], { x: -camp.x, z: -camp.z });
+  run(m, 0.3);
   got[1].length = 0;
   m.broadcast({ t: 'camp', id: camp.id, n: 3, a: 1, b: 0, r: null });
   assert.ok(!got[1].some((g) => g.t === 'camp'));

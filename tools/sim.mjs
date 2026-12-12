@@ -244,6 +244,8 @@ const actionsLine = () => {
 const t0 = performance.now();
 let lastLog = 0, slowest = 0, slow = 0, lastCrate = 0;
 const tickMs = [], spikes = [];
+const discAt = [];   // U.4: discovered locations and explored share of each team at every full minute
+let discMin = 0;
 for (let i = 0; i < minutes * 60 * 20 && !m.over; i++) {
   const a = performance.now();
   m.tick(0.05);
@@ -253,6 +255,7 @@ for (let i = 0; i < minutes * 60 * 20 && !m.over; i++) {
   tickMs.push(ms);
   if (profile) { for (const k of new Set([...Object.keys(phase), ...Object.keys(phaseAll)])) (phaseAll[k] ??= new Float32Array(minutes * 1200 + 1))[i] = phase[k] || 0; if (ms > (spikes[spikes.length - 1]?.[0] ?? 0) || spikes.length < 12) { spikes.push([ms, i, { ...phase }]); spikes.sort((x, y) => y[0] - x[0]); spikes.length = Math.min(spikes.length, 12); } for (const k in phase) delete phase[k]; }
   if (ms > 30) slow++;
+  if (m.vision?.discoverOn && m.time >= (discMin + 1) * 60) { discMin++; discAt.push([0, 1].map((t) => `${m.vision.discovered(t).length}/${Math.round(m.vision.exploredShare(t) * 100)}%`)); }
   if (!quiet && m.time - lastLog >= 60) {
     lastLog = m.time;
     console.log(`t=${Math.round(m.time)}s`);
@@ -383,6 +386,11 @@ const visionLine = () => {
     + `spectator filter: structures revealed ${s.revealedStructures}, aliens revealed ${s.revealedAliens}, events dropped ${s.dropped}, deferred ${s.deferred} (told later ${s.flushed}), snapshots trimmed ${s.trimmed} (${s.rowsCut} rows cut)`;
 };
 console.log(visionLine());
+if (m.vision?.discoverOn) {
+  const all = m.vision.locations().length, st = m.vision.stats.disc;
+  const at = (min) => (discAt[min - 1] ? `${min}m ${discAt[min - 1].map((v, t) => `t${t} ${v}`).join(' ')}` : null);
+  console.log(`  discovery (U.4): ${all} locations; discovered / explored share per team at ${[1, 2, 3, 5, 10, 15, 20, 30].map(at).filter(Boolean).join(' | ')} | end: ${[0, 1].map((t) => `t${t} ${m.vision.discovered(t).length}`).join(' ')} | by kind ${JSON.stringify(st.byKind)} | disc events ${st.msgs} (${st.bytes} B)`);
+}
 const aiVisionLine = () => {
   const a = m.aiVision?.stats, s = m.vision?.stats;
   if (!a) return '  ai vision: none';
