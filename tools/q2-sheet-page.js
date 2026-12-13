@@ -10,7 +10,8 @@ import { gunModel } from '/src/viewmodel.js';
 import { Q_MOTION } from '/src/q-character-data.js';
 import { getRace } from '../shared/races.js';
 
-const TW = 190, TH = 250, DT = 1 / 60;
+let TW = 190, TH = 250;
+const DT = 1 / 60;
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.setSize(TW, TH, false); renderer.setPixelRatio(1);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -26,9 +27,9 @@ export const COLORS = { aurex: '#ffcf5a', unbound: '#ff6a2a' };
 const TEAM = { aurex: 0, unbound: 1 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function build(kind, faction, race = 'terran', weapon = 'carbine') {
+export async function build(kind, faction, race = 'terran', weapon = 'carbine', opts = {}) {
   let c;
-  if (kind === 'q') { await loadQ('terran'); c = new QCharacter(race, COLORS[faction], null, { faction }); for (let i = 0; i < 300 && !c.q; i++) await sleep(20); }
+  if (kind === 'q') { c = new QCharacter(race, COLORS[faction], null, { faction, ...opts }); for (let i = 0; i < 300 && !c.q; i++) await sleep(20); }
   else { await loadRaceModel(race); c = new Character(race, COLORS[faction], null, { faction }); for (let i = 0; i < 200 && !c.model; i++) await sleep(20); }
   c.setWeapon(gunModel(weapon, TEAM[faction]));
   c.kind = kind; c.team = TEAM[faction];
@@ -169,4 +170,112 @@ export async function meleeTurns(list, az = 0.9) {
   const g = cv.getContext('2d'); tiles.forEach((t, i) => g.drawImage(t, i * TW, 0));
   return cv.toDataURL('image/png');
 }
-window.Q2 = { meleeTurns, feetTrace, build, drop, play, sheet, slide, SCENARIOS, Q_MOTION, getRace };
+
+// ------------------------------------------------------------------ Q.4: the four races in both factions
+
+const size = (w, h) => { TW = w; TH = h; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+const sheetCanvas = (cols, rows, title) => {
+  const cv = document.createElement('canvas'); cv.width = cols * TW; cv.height = rows * TH + 22;
+  const g = cv.getContext('2d'); g.fillStyle = '#111'; g.fillRect(0, 0, cv.width, cv.height); label(g, title, 6, 15);
+  return { cv, g, put: (t, c, r) => g.drawImage(t, c * TW, 22 + r * TH) };
+};
+const settle = (c, n = 30) => { for (let i = 0; i < n; i++) c.animate(DT, 0, false, { real: true }); };
+const RACES = ['terran', 'graven', 'lumen', 'kestrel'];
+
+/** Rows: the four races; columns: front, 3/4, side, back, for one faction. The camera frames the race's own height. */
+export async function races(faction, azs = [0, 0.9, Math.PI / 2, Math.PI], opts = {}) {
+  size(260, 360);
+  const S = sheetCanvas(azs.length, RACES.length, `${faction}: terran, graven, lumen, kestrel (rows) x front, 3/4, side, back`);
+  for (const [r, id] of RACES.entries()) {
+    const c = await build('q', faction, id, 'carbine', { seed: opts.seed ?? 'sheet', ...opts });
+    settle(c);
+    azs.forEach((az, k) => S.put(snap(c, az, `${id} ${c.qlook.body} ${c.qlook.helm}`), k, r));
+    drop(c);
+  }
+  size(190, 250);
+  return S.cv.toDataURL('image/png');
+}
+
+/** The same race with `n` seeds: body, skin, hair and helm vary. */
+export async function variation(race, faction, n = 8, az = 0.5) {
+  size(190, 270);
+  const S = sheetCanvas(n, 1, `${race} ${faction}: ${n} seeds`);
+  for (let i = 0; i < n; i++) {
+    const c = await build('q', faction, race, 'carbine', { seed: 100 + i });
+    settle(c);
+    S.put(snap(c, az, `${c.qlook.body} ${c.qlook.skin} ${c.qlook.hair} ${c.qlook.helm}`), i, 0);
+    drop(c);
+  }
+  size(190, 250);
+  return S.cv.toDataURL('image/png');
+}
+
+/** Rows: the four races, columns: the tiles of a scenario (run, melee, death...) for one faction. Checks plates through the body. */
+export async function poses(name, faction) {
+  size(170, 260);
+  const rows = [];
+  for (const id of RACES) { const c = await build('q', faction, id, 'carbine', { seed: 'sheet' }); rows.push(play(c, name)); drop(c); }
+  const S = sheetCanvas(Math.max(...rows.map((r) => r.length)), rows.length, `${name}, ${faction}: terran, graven, lumen, kestrel`);
+  rows.forEach((r, ri) => r.forEach((t, ci) => S.put(t, ci, ri)));
+  size(190, 250);
+  return S.cv.toDataURL('image/png');
+}
+
+/** The first-person arms of each race, for both factions and a long gun and a blade: rows = races, columns = faction x weapon. */
+export async function arms(weapons = ['carbine', 'pistol', 'blade']) {
+  const { ViewModel } = await import('/src/viewmodel.js');
+  const { pickLook } = await import('/src/q-race-data.js');
+  size(640, 400);
+  const fcam = new THREE.PerspectiveCamera(75, 640 / 400, 0.08, 50);
+  scene.add(fcam);
+  const TWo = 640, THo = 400;
+  size(300, 240);   // the sheet's tiles; each is the lower right of a 640 x 400 first-person frame
+  const S = sheetCanvas(2 * weapons.length, RACES.length, `first-person arms: terran, graven, lumen, kestrel (rows); aurex then unbound x ${weapons.join(', ')}`);
+  scene.remove(grid);
+  for (const [r, id] of RACES.entries()) for (const [f, faction] of ['aurex', 'unbound'].entries()) for (const [w, weapon] of weapons.entries()) {
+    const vm = new ViewModel(fcam, TEAM[faction]);
+    vm.setArms(faction, pickLook(id, 7));
+    vm.set(weapon); vm.switchT = 0;
+    for (let i = 0; i < 6; i++) vm.update(0.016, 0, true);
+    fcam.updateMatrixWorld(true);
+    renderer.setSize(TWo, THo, false);
+    renderer.render(scene, fcam);
+    const cv = document.createElement('canvas'); cv.width = TW; cv.height = TH;
+    const g = cv.getContext('2d'); g.drawImage(renderer.domElement, 300, 140, 340, 260, 0, 0, TW, TH); label(g, `${id} ${faction} ${weapon}`, 6, 14);
+    S.put(cv, f * weapons.length + w, r);
+    vm.arms?.group.removeFromParent(); fcam.remove(vm.root);
+  }
+  scene.add(grid); scene.remove(fcam);
+  size(190, 250);
+  return S.cv.toDataURL('image/png');
+}
+
+/** Head height against the match's head-hit line (`race.height * 0.8`) and the width against the hitbox radius, per race. */
+export async function headCheck() {
+  const out = [];
+  for (const id of RACES) {
+    const c = await build('q', 'aurex', id, 'carbine', { seed: 'sheet' });
+    settle(c, 5);
+    const m = c.measureHead(), box = new THREE.Box3().setFromObject(c.hbody);
+    const ua = c.q.bones.get('upperarm_l').getWorldPosition(new THREE.Vector3()), ub = c.q.bones.get('upperarm_r').getWorldPosition(new THREE.Vector3());
+    out.push({ race: id, height: +c.race.height.toFixed(2), rendered: +(m.height * c.race.height).toFixed(3), chin: +m.chin.toFixed(3), crown: +m.crown.toFixed(3), neckBase: +m.neckBase.toFixed(3), headHitLine: 0.8, lineVsChin: +(0.8 - m.chin).toFixed(3), shoulderSpan: +Math.abs(ua.x - ub.x).toFixed(2), hitboxDiameter: +(2 * c.race.radius).toFixed(2) });
+    void box;
+    drop(c);
+  }
+  return out;
+}
+
+/** Triangle counts per mesh role of every race in both factions (the budget). */
+export async function tris() {
+  const out = {};
+  for (const faction of ['aurex', 'unbound']) for (const id of RACES) for (const seed of [1, 2, 3]) {
+    const c = await build('q', faction, id, 'carbine', { seed: `t${seed}` });
+    const t = { total: 0 };
+    c.group.traverse((o) => { if (!o.isMesh || !o.visible) return; const n = (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3, k = o.name.startsWith('armour-') ? o.name : o.userData.qrole || 'x'; t[k] = (t[k] || 0) + n; t.total += n; });
+    out[`${faction}/${id}/${seed}`] = Object.assign(t, { look: `${c.qlook.body} ${c.qlook.helm}` });
+    drop(c);
+  }
+  return out;
+}
+
+window.Q2 = { races, variation, poses, arms, headCheck, tris, meleeTurns, feetTrace, build, drop, play, sheet, slide, SCENARIOS, Q_MOTION, getRace };

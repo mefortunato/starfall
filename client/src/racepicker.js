@@ -6,10 +6,12 @@ import { RACES, RACE_IDS, getRace } from '../../shared/races.js';
 import { PREVIEW, newPreview, setMode, stepPreview } from './racepicker-data.js';
 import { GAIT_LOOKS, GAIT_LABELS } from './anim-data.js';
 import { loadGait, saveGait } from './gait-look.js';
-import { makeCharacter, qcharEnabled, setQchar } from './q-character.js';   // Q.2: the Quaternius soldier is the default body; the button switches back to the classic model
+import { makeCharacter, qcharEnabled, setQchar, qPrefs, setQPref } from './q-character.js';
+import { Q_BODY_CHOICES, Q_HELM_CHOICES } from './q-race-data.js';   // Q.2: the Quaternius soldier is the default body; the button switches back to the classic model
 import { gunModel } from './viewmodel.js';
 
-const PREVIEW_COLOR = '#ffcf5a'; // Aurex gold trim, so the preview matches the grassland look
+const PREVIEW_COLORS = { aurex: '#ffcf5a', unbound: '#ff6a2a' }; // Aurex gold trim, so the preview matches the grassland look; the Unbound ember
+const FACTION_LABEL = { aurex: 'Aurex', unbound: 'The Unbound' };
 
 export function createRacePicker(container, canvas, initial) {
   let race = getRace(initial).id;
@@ -63,7 +65,35 @@ export function createRacePicker(container, canvas, initial) {
   qUse.title = 'Switch between the new soldier model (Quaternius base character with sci-fi armour) and the classic model, for you and the bots in matches (saved as starfall.qchar; ?oldchar in the URL forces the classic one)';
   qUse.addEventListener('click', () => { setQchar(!qcharEnabled()); select(race); syncButtons(); });
   modeBar.append(qUse);
+  // Q.4: preview the faction's armour on each race, and pick the body and helm of your own soldier (the seeded pick otherwise: bots and other
+  // players always look as their id says; these choices change how you see your own soldier and the previews).
+  const qBar = document.createElement('div');   // its own row (wraps by itself: the mode bar is one line)
+  qBar.className = 'preview-modes'; qBar.style.flexWrap = 'wrap';
+  modeBar.after(qBar);
+  let previewFaction = 'aurex', qlookNow = null;   // qlookNow: the look of the figure on show (for the caption)
+  const cycle = (mode, title, get, next, text) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'preview-mode'; b.dataset.mode = mode; b.title = title;
+    b.addEventListener('click', () => { next(); select(race); syncButtons(); });
+    b.sync = () => { b.hidden = !qcharEnabled(); b.textContent = text(get()); };
+    qBar.append(b);
+    return b;
+  };
+  const step = (list, v) => list[(list.indexOf(v) + 1) % list.length];
+  const qExtra = [
+    cycle('qchar-faction', 'Show the armour of the other faction on every race (Aurex: pale plate, gold and cyan; The Unbound: scrap plate, rust and ember)', () => previewFaction, () => { previewFaction = previewFaction === 'aurex' ? 'unbound' : 'aurex'; }, (v) => `Faction: ${FACTION_LABEL[v]}`),
+    cycle('qchar-body', 'Body of your own soldier: auto follows the seeded pick, or choose male or female', () => qPrefs().body, () => setQPref('body', step(Q_BODY_CHOICES, qPrefs().body)), (v) => `Body: ${v}`),
+    cycle('qchar-helm', 'Helm of your own soldier: auto follows the seeded pick; open shows the face and hair', () => qPrefs().helm, () => setQPref('helm', step(Q_HELM_CHOICES, qPrefs().helm)), (v) => `Helm: ${v}`),
+  ];
+  const lookNote = document.createElement('span');
+  lookNote.className = 'preview-look-note'; lookNote.dataset.mode = 'qchar-note';
+  lookNote.style.cssText = 'flex-basis:100%;font-size:12px;opacity:0.75';
+  qBar.append(lookNote);
   function syncButtons() {
+    for (const b of qExtra) b.sync();
+    const L = qlookNow;
+    lookNote.hidden = !L || !qcharEnabled();
+    if (L) lookNote.textContent = `${RACES[race].name}, ${L.body}, ${L.helm} helm`;
     qUse.classList.toggle('on', qcharEnabled());
     qUse.textContent = qcharEnabled() ? 'Soldier model: new' : 'Soldier model: classic';
     for (const [id, b] of modeButtons) {
@@ -203,10 +233,11 @@ export function createRacePicker(container, canvas, initial) {
     for (const f of onChange) f(id);
     for (const st of stages) {
       if (st.character) { st.scene.remove(st.character.group); st.character.dispose(); }
-      st.character = makeCharacter(id, PREVIEW_COLOR, null, { gait: st.look, faction: 'aurex' });
+      st.character = makeCharacter(id, PREVIEW_COLORS[previewFaction], null, { gait: st.look, faction: previewFaction, seed: 'picker', prefs: qPrefs() });
       const q = !!st.character.q || qcharEnabled();
       if (q) st.character.setWeapon(gunModel('carbine', 0));
       st.isQ = q;
+      qlookNow = st.character.qlook || null;
       st.character.group.rotation.y = 0;
       st.character.relocate();
       st.scene.add(st.character.group);

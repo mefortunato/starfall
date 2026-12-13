@@ -7,6 +7,8 @@ import { makeFlareTexture } from './vfx-materials.js';
 import { TEAM_FX, NEUTRAL_FX, FIRE } from './vfx-data.js';
 import { kitGun, onGunKit } from './weapon-models.js';
 import { kitMelee, onMeleeKit } from './melee-models.js';
+import { isMelee } from '../../shared/game/melee-data.js';
+import { makeArms } from './q-arms.js';
 
 let flareTex = null;
 const MUZZLE_LIFE = 0.075;   // s the first-person flash lives; it ramps up over the first third (anticipation), then cools
@@ -194,6 +196,18 @@ export class ViewModel {
     onMeleeKit(() => this.refresh()); // Q.9: same for the melee kit
   }
 
+  /** Q.4: the soldier's own forearms (race and faction armour, skin tone), drawn with the weapon. `look` is q-race-data.js pickLook. */
+  setArms(faction, look) {
+    this.arms?.group.removeFromParent();
+    this.arms?.dispose();
+    this.arms = look ? makeArms(faction, look) : null;
+    if (this.arms) { this.root.add(this.arms.group); this.armsFor(this.weapon); }
+  }
+
+  armsFor(weapon) {
+    this.arms?.setWeapon(weapon, { oneHanded: !weapon || weapon === 'pistol' || weapon === 'mender' || isMelee(weapon) });
+  }
+
   /** Show the gun for gear tier `tier` (1..5): upgrades add a sight or scope and brighten the trim. */
   setTier(tier) {
     if (tier === this.tier) return;
@@ -233,6 +247,7 @@ export class ViewModel {
     this.flareCore.material.color.set(tint.hot).multiplyScalar(1.7);
     this.flashSize = (FIRE[weapon] || FIRE.fallback).flash * 0.34;
     this.switchT = 0.25;
+    this.armsFor(weapon);
   }
 
   fire(strength = 1) {
@@ -306,5 +321,6 @@ export class ViewModel {
         this.current.position.x += across * 0.12 * this.swingDir;
       }
     }
+    this.arms?.follow(this.current);   // Q.4: the arms ride on the weapon
   }
 }

@@ -1,0 +1,50 @@
+[
+ {
+  "race": "terran",
+  "height": 1.95,
+  "rendered": 1.89,
+  "chin": 0.809,
+  "crown": 0.942,
+  "neckBase": 0.789,
+  "headHitLine": 0.8,
+  "lineVsChin": -0.009,
+  "shoulderSpan": 0.42,
+  "hitboxDiameter": 0.9
+ },
+ {
+  "race": "graven",
+  "height": 2.7,
+  "rendered": 2.616,
+  "chin": 0.814,
+  "crown": 0.942,
+  "neckBase": 0.8,
+  "headHitLine": 0.8,
+  "lineVsChin": -0.014,
+  "shoulderSpan": 0.78,
+  "hitboxDiameter": 1.4
+ },
+ {
+  "race": "lumen",
+  "height": 2.1,
+  "rendered": 2.036,
+  "chin": 0.812,
+  "crown": 0.941,
+  "neckBase": 0.783,
+  "headHitLine": 0.8,
+  "lineVsChin": -0.012,
+  "shoulderSpan": 0.27,
+  "hitboxDiameter": 0.9
+ },
+ {
+  "race": "kestrel",
+  "height": 1.95,
+  "rendered": 1.891,
+  "chin": 0.821,
+  "crown": 0.944,
+  "neckBase": 0.802,
+  "headHitLine": 0.8,
+  "lineVsChin": -0.021,
+  "shoulderSpan": 0.26,
+  "hitboxDiameter": 0.84
+ }
+]

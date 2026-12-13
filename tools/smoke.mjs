@@ -190,6 +190,20 @@ try {
     if (!/new/i.test(label)) throw new Error(`the picker does not default to the new soldier model: "${label}"`);
     if (/Quaternius rig|spike/i.test(await page.evaluate(() => document.querySelector('.preview-labels')?.innerText || ''))) throw new Error('stale Quaternius-rig label in the race picker');
     await page.screenshot({ path: path.join(out, 'qchar-picker.png') });
+    // Q.4: every race card, in both factions, builds a soldier of its own (caption from the race data, proportions and plates differ)
+    const names = await page.evaluate(() => [...document.querySelectorAll('.race-card b')].map((b) => b.textContent));
+    if (names.length !== 4) throw new Error(`expected 4 race cards, found ${names.length}`);
+    for (const faction of ['Aurex', 'The Unbound']) {
+      for (let i = 0; i < 4; i++) {
+        await page.evaluate((i) => document.querySelectorAll('.race-card')[i].click(), i);
+        await page.waitForTimeout(1800);
+        const note = await page.textContent('[data-mode="qchar-note"]');
+        if (!note?.startsWith(names[i])) throw new Error(`race picker caption for ${names[i]} (${faction}): "${note}"`);
+        if (i === 3) await page.screenshot({ path: path.join(out, `qchar-picker-${faction === 'Aurex' ? 'aurex' : 'unbound'}.png`) });
+      }
+      await page.click('[data-mode="qchar-faction"]');
+      await page.waitForTimeout(500);
+    }
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await deployKey(page);
@@ -203,6 +217,13 @@ try {
     });
     if (!st.mine) throw new Error('my own body is not the Quaternius soldier by default');
     if (!st.remote || st.remoteQ < st.remote) throw new Error(`remote bots: ${st.remoteQ} of ${st.remote} render with the Quaternius body`);
+    // Q.4: every soldier has a seeded look that matches its race, and the first-person arms exist for my own
+    const looks = await page.evaluate(() => {
+      const g = window.starfall.game;
+      return { races: [...g.bodies.values()].map((b) => ({ race: b.character.race.id, look: b.character.qlook && { race: b.character.qlook.race, style: b.character.qlook.style, helm: b.character.qlook.helm } })), arms: !!g.soldier.viewModel.arms };
+    });
+    if (looks.races.some((r) => !r.look || r.look.race !== r.race)) throw new Error(`a soldier without a look of its race: ${JSON.stringify(looks.races)}`);
+    if (!looks.arms) throw new Error('no first-person arms in the view model');
     await page.screenshot({ path: path.join(out, 'qchar-solo.png') });
     // the switch back to the old model, and the fallback when the files are missing
     await page.goto(`${base}/?solo&oldchar`);

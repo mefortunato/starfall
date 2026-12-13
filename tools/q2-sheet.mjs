@@ -38,6 +38,15 @@ const save = (name, url) => fs.writeFileSync(path.join(out, name), Buffer.from(u
 if (opt('eval', null)) {   // a one-off in-page expression (debugging): --eval "await window.Q2.slide('terran', 8.5)"
   const r = await page.evaluate(`(async () => (${opt('eval')}))()`);
   if (typeof r === 'string' && r.startsWith('data:image')) save(opt('save', 'eval.png'), r); else console.log(JSON.stringify(r, null, 1));
+} else if (args.includes('--q4')) {   // Q.4: race sheets in artifacts/stepQ4 (--races, --variation, --poses, --arms, --head, --tris, or all)
+  const all = !['--races', '--variation', '--poses', '--arms', '--head', '--tris'].some((a) => args.includes(a));
+  const want = (a) => all || args.includes(a);
+  if (want('--races')) for (const f of factions) { save(`races-${f}.png`, await page.evaluate((f) => window.Q2.races(f), f)); console.log('races', f); }
+  if (want('--variation')) for (const r of ['terran', 'graven', 'lumen', 'kestrel']) { save(`variation-${r}.png`, await page.evaluate(([r, f]) => window.Q2.variation(r, f), [r, factions[0]])); console.log('variation', r); }
+  if (want('--poses')) for (const f of factions) for (const s of (opt('scenarios', 'run,sprint,melee,death,hammer,hit').split(','))) { save(`poses-${s}-${f}.png`, await page.evaluate(([s, f]) => window.Q2.poses(s, f), [s, f])); console.log('poses', s, f); }
+  if (want('--arms')) { save('arms.png', await page.evaluate(() => window.Q2.arms())); console.log('arms'); }
+  if (want('--head')) { const r = await page.evaluate(() => window.Q2.headCheck()); console.table(r); fs.writeFileSync(path.join(out, 'head-check.json'), JSON.stringify(r, null, 1)); }
+  if (want('--tris')) { const r = await page.evaluate(() => window.Q2.tris()); fs.writeFileSync(path.join(out, 'tris.json'), JSON.stringify(r, null, 1)); const tot = Object.entries(r).map(([k, v]) => `${k} ${Math.round(v.total)} ${v.look}`); console.log(tot.join('\n')); }
 } else if (args.includes('--slide')) {
   const rows = [];
   for (const sp of [2, 8.5, 13]) rows.push(await page.evaluate(([r, s]) => window.Q2.slide(r, s), [race, sp]));

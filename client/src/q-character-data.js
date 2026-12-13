@@ -7,8 +7,8 @@ export const Q_MODEL = {
   sourceRoot: 'root',                     // the bone of the clip rig that is never animated
 };
 
-// The bodies and what goes on them. A "look" is picked by a data field; today by race (Terran), later by race / faction /
-// profession (Q.4). `skin` is light or dark; `hair` is a key of Q_HAIR (or null); `brow` a key of Q_BROWS.
+// The bodies and what goes on them. Since Q.4 the look of each soldier is picked per race and player (q-race-data.js pickLook); Q_LOOKS
+// below is only the default of a race's base body (the one the clips are retargeted on). `skin` is light or dark; `hair` a key of Q_HAIR.
 export const Q_BODIES = {
   male: { glb: 'Superhero_Male_FullBody.glb', skin: { light: 'skin-male-light.webp', dark: 'skin-male-dark.webp' } },
   female: { glb: 'Superhero_Female_FullBody.glb', skin: { light: 'skin-female-light.webp', dark: 'skin-female-dark.webp' } },
@@ -25,13 +25,15 @@ export const Q_LOOKS = {
 };
 export const Q_SKIN_BONES = /^(Head|neck|hand|thumb|index|middle|ring|pinky)/;   // bare skin shows here; the rest of the body is the bodysuit
 export const Q_LOOK_BY_RACE = { terran: 'terran', graven: 'terran', lumen: 'terran', kestrel: 'terran' };   // races that have a Quaternius look (Q.2: all four share the one body; Q.4 gives them their own)
-// Per-race proportions on the shared body, on top of the height the race has (shared/races.js: the whole body is scaled to it).
-// `w` widens or narrows the body (x and z), `arms` and `legs` stretch those limbs only (1 = as modelled; legs are scaled about the hips).
+// Per-race proportions on the shared body, on top of the height the race has (shared/races.js: the whole body is scaled to it, so a
+// longer leg means a shorter trunk, never a taller soldier: the hitbox is unchanged). All are bone scales, 1 = as modelled:
+//   w widens or narrows the body (x and z); arms / legs stretch those limbs (legs are scaled about the hips); calf extra on the shin;
+//   neck stretches the neck (the head is kept at `head` size); clav the shoulder width (the arm hangs from it); hand, foot their size.
 export const Q_RACE_SHAPE = {
-  terran: { w: 1, arms: 1, legs: 1 },
-  graven: { w: 1.14, arms: 1.06, legs: 0.96 },   // heavy and wide
-  lumen: { w: 0.93, arms: 1, legs: 1 },          // gaunt and tall
-  kestrel: { w: 0.95, arms: 1, legs: 1.06 },     // long-legged
+  terran: { w: 1, arms: 1, legs: 1, calf: 1, neck: 1, clav: 1, head: 1, hand: 1, foot: 1 },
+  graven: { w: 1.16, arms: 1.08, legs: 0.95, calf: 1, neck: 0.78, clav: 1.12, head: 0.94, hand: 1.22, foot: 1.1 },      // heavy and wide: thick neck, big fists
+  lumen: { w: 0.88, arms: 1.08, legs: 1.04, calf: 1, neck: 1.32, clav: 0.94, head: 0.97, hand: 0.96, foot: 0.96 },     // gaunt and tall: long neck and limbs
+  kestrel: { w: 0.94, arms: 1, legs: 1.1, calf: 1.05, neck: 1, clav: 0.97, head: 0.97, hand: 0.95, foot: 1.16 },       // long-legged, springy feet
 };
 
 // Our states to Universal Animation Library clips. `nominal` is the ground speed a clip covers at timeScale 1, in game units/s
@@ -197,4 +199,4 @@ export const Q_PATCHES = [
 
 // Level of detail by RenderBudget tier (0 near .. 2 far): what is not drawn. Names are `qrole`s of the body parts (eyes, brow) or armour
 // mesh names (armour-<material>); the body itself and the helmet and chest plates always stay.
-export const Q_LOD = [[], ['eyes', 'brow', 'armour-glow'], ['eyes', 'brow', 'armour-glow', 'armour-trim', 'armour-dark', 'armour-patch']];
+export const Q_LOD = [[], ['eyes', 'brow', 'hair', 'armour-glow'], ['eyes', 'brow', 'hair', 'armour-glow', 'armour-trim', 'armour-dark', 'armour-patch']];
