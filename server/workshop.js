@@ -117,7 +117,7 @@ export function createWorkshop({ db, locked = () => false, secret = process.env.
   /** Perform an action: the result plus the new stash view. */
   async function act(owner, action, body) {
     const out = await run(owner, action, body, false);
-    return { ...out, stash: await readStash(db, owner) };
+    return { ...out, stash: await readStash(db, owner, { locked }) };
   }
   /** What an action would do right now (random parts as ranges), without changing anything. Body as for the action. */
   async function preview(owner, action, body) {

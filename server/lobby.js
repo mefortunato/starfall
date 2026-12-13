@@ -268,7 +268,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
       const { bring: _ignored, ...clean } = msg; // a client's own `bring` never reaches the match: only what prepareBring validated does
       e.match.message(conn.client, { ...clean, team: place.team, role: place.role, ...(bring?.length ? { bring } : {}) });
       const pid = conn.client?.player?.id;
-      if (pid !== undefined) e.seats.set(pid, { account: conn.account?.id ?? null, bring: ids });
+      if (pid !== undefined) { e.seats.set(pid, { account: conn.account?.id ?? null, bring: ids }); outcomes?.remember(conn.account?.id ?? null, ids); } // P5.5: the newest loadout preset
       else outcomes?.release(ids, e.matchId);
       return true;
     }

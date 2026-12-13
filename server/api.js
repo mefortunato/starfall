@@ -5,7 +5,8 @@
 //   POST /api/login     { username, password }  → { account, token, expiresAt }   + session cookie
 //   POST /api/logout                             → { ok: true }                    clears the cookie
 //   GET  /api/me                                 → { account }
-//   GET  /api/stash                              → { cap, catalystCap, items, catalysts }   (read-only)
+//   GET  /api/stash                              → { cap, catalystCap, items, catalysts, presets }   (read-only; items brought into a running match carry locked: true;
+//                                                   presets: the last 3 brought loadouts, newest first, [{ uids, at }])
 //   POST /api/workshop/merge|fuse|reroll|salvage  one transaction each (server/workshop.js, DESIGN §11.2) → { ok, action, result?, consumed, cost, spent, gain?, stash }
 //   POST /api/workshop/preview  { action, ...same fields }  → what the action would do, nothing changes
 //
@@ -17,6 +18,7 @@
 import { SESSION } from './account-data.js';
 import { AuthError } from './auth.js';
 import { readStash, StashError } from './stash.js';
+import { listPresets } from './presets.js';
 import { createWorkshop, WorkshopError } from './workshop.js';
 import { RateLimiter } from './ratelimit.js';
 import { WORKSHOP_LIMIT } from './limits-data.js';
@@ -134,7 +136,10 @@ export function createApi({ db, auth, config, log = null, locked = () => false, 
       return { body: { ok: true }, clearCookie: true };
     },
     'GET /api/me': async (req) => ({ body: { account: pub(await need(req)) } }),
-    'GET /api/stash': async (req) => ({ body: await readStash(db, (await need(req)).id) }),
+    'GET /api/stash': async (req) => {
+      const id = (await need(req)).id;
+      return { body: { ...(await readStash(db, id, { locked })), presets: await listPresets(db, id) } };
+    },
     'POST /api/workshop/preview': async (req) => {
       const acct = await need(req);
       throttle(acct.id);
