@@ -31,3 +31,17 @@ export function applyTwist(tw, bones, angles) {
   tw.pre = bones.map((b) => b && b.quaternion.clone());
   bones.forEach((b, i) => b && yawBone(b, angles[i]));
 }
+
+/** Turn `bone` by the world-space rotation `q` (Q.2: lean, sway, recoil and flinch about the character's own axes). Children follow. */
+export function rotateBoneWorld(bone, q) {
+  bone.parent.getWorldQuaternion(_p);
+  bone.quaternion.premultiply(_q.copy(_p).invert().multiply(q).multiply(_p));
+  bone.updateMatrixWorld(true);
+}
+
+/** Like applyTwist, with a world-space rotation per bone (a THREE.Quaternion or null). Parents must come before their children. */
+export function applyRots(tw, bones, quats) {
+  if (!quats || !quats.some(Boolean)) { tw.pre = null; return; }
+  tw.pre = bones.map((b) => b && b.quaternion.clone());
+  bones.forEach((b, i) => b && quats[i] && rotateBoneWorld(b, quats[i]));
+}

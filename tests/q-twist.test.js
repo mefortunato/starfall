@@ -78,3 +78,40 @@ test('control: a twist multiplied onto the bones every frame without releasing i
   }
   assert.ok(worst > 0.5, `expected the old application to drift, worst ${worst}`);
 });
+
+// ---------------------------------------------------------------- Q.2: world-space rotations of driven bones (recoil, flinch, lean)
+
+import { applyRots, rotateBoneWorld } from '../client/src/q-twist.js';
+
+test('applyRots: a lean applied every frame on a steady pose stays one lean (released before the mixer), and is gone when the rotations stop', () => {
+  const r = rig(true), tw = makeTwister();
+  frame(r, tw, 0);
+  const tip = () => { r.group.updateMatrixWorld(true); const v = new THREE.Vector3(); r.chestTip.getWorldPosition(v); return v.clone(); };
+  const base = tip();
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.2);   // a roll about the vertical-facing axis
+  let first = null;
+  for (let i = 0; i < 90; i++) {
+    r.yaw.rotation.y = 0;
+    releaseTwist(tw, r.spine);
+    r.mixer.update(DT);
+    r.yaw.updateMatrixWorld(true);
+    applyRots(tw, r.spine, [q, null, null]);
+    const d = tip().distanceTo(base);
+    if (i === 0) first = d;
+    assert.ok(Math.abs(d - first) < 1e-6, `frame ${i}: ${d} vs ${first}`);
+  }
+  assert.ok(first > 0.01, 'the rotation moved the chest');
+  releaseTwist(tw, r.spine); r.mixer.update(DT); applyRots(tw, r.spine, [null, null, null]);
+  assert.ok(tip().distanceTo(base) < 1e-6, 'back to the clean pose');
+});
+
+test('rotateBoneWorld turns a bone about a world axis whatever its own axes are', () => {
+  const r = rig(true);
+  r.group.updateMatrixWorld(true);
+  const bone = r.spine[1], before = new THREE.Quaternion(); bone.getWorldQuaternion(before);
+  rotateBoneWorld(bone, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 0.5));
+  const after = new THREE.Quaternion(); bone.getWorldQuaternion(after);
+  const delta = after.multiply(before.invert());
+  const axis = new THREE.Vector3(delta.x, delta.y, delta.z).normalize();
+  assert.ok(Math.abs(2 * Math.acos(Math.min(1, delta.w)) - 0.5) < 1e-6 && Math.abs(axis.y - 1) < 1e-6);
+});

@@ -1,42 +1,60 @@
-// Track Q.1 spike: a Terran soldier on the Quaternius humanoid rig with Universal Animation Library clips and procedural sci-fi
-// armour, behind a switch that is OFF by default (`starfall.qchar` = 1 in localStorage, or ?qchar in the URL).
+// Track Q: the soldier on the Quaternius humanoid rig with Universal Animation Library clips and procedural sci-fi armour. Since Q.2
+// it is the DEFAULT body of every soldier (all four races, own body, remote players, bots, race picker); `?oldchar` or
+// `starfall.qchar` = 0 in localStorage brings back the old MakeHuman model, and the game falls back to it by itself when the
+// Quaternius files do not load.
 //
 // QCharacter extends Character, so game.js, the race picker and the capture tools keep the same API (animate, setWeapon, swing,
 // flinch, die, revive, relocate, group, height, ...). Until the Quaternius model has loaded it simply is the old character.
 // The locomotion state comes from the same inputs Character gets: the position and aim of `group` (the game passes
 // motion.real) or the treadmill `speed` (the race picker), plus `airborne` and the action calls.
 //
-// Layers (all clips are retargeting-free: same rig, same bone names): the legs play idle / walk / jog / sprint / jump clips,
-// blended by speed; the upper body plays the rifle aim pose (pitch blended with the aim up / down poses), or the same
-// locomotion clips when unarmed, and takes the melee swing and the hit reaction on top; death takes the whole body.
+// Layers (the clips are retargeted onto the base character's rig once at load, see retargetClips): the legs play idle / walk / jog /
+// sprint / jump clips blended by speed, turn toward the travel direction (strafe) or play backwards (back-pedal), and step round
+// when the aim turns on the spot; the upper body plays the rifle aim pose (pitch blended), the sword stance when a blade or hammer is
+// held, or the locomotion clips when unarmed. On top: the melee swing clip (the weapon is locked to the right hand bone), the M.3d
+// action layer (action-anim.js: recoil, flinch, swing lean) as bone rotations about the character's own axes, and the hit clip for
+// hard hits. Death plays the whole-body clip, turned so the body falls away from the attacker.
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { Character } from './character.js';
+import { loadRaceModel } from './humanmodel.js';
+import { isMelee } from '../../shared/game/melee-data.js';
+import { FLINCH } from './action-anim-data.js';
+import { deathParams } from './action-anim.js';
+import { loadGait } from './gait-look.js';
 import { getRace } from '../../shared/races.js';
-import { Q_MODEL, Q_LOOKS, Q_BODIES, Q_HAIR, Q_CLIPS, Q_MOTION, Q_BONES, Q_WEAPON, Q_RETARGET, Q_RETARGET_ROOT, Q_LOOK_BY_RACE, Q_SKIN_BONES, Q_FACTIONS } from './q-character-data.js';
+import { Q_MODEL, Q_LOOKS, Q_BODIES, Q_HAIR, Q_CLIPS, Q_MOTION, Q_BONES, Q_WEAPON, Q_RETARGET, Q_RETARGET_ROOT, Q_LOOK_BY_RACE, Q_SKIN_BONES, Q_FACTIONS, Q_RACE_SHAPE, Q_GAIT, Q_ACTION, Q_DEATH, Q_LOD } from './q-character-data.js';
 import { makeLocoState, locoStep, torsoTwist } from './q-locomotion.js';
-import { makeTwister, releaseTwist, applyTwist } from './q-twist.js';
+import { makeTwister, releaseTwist, applyRots } from './q-twist.js';
 import { san, wearArmour } from './q-armour.js';
 
 // ------------------------------------------------------------------ the switch
 
 const Q_DEFAULT_LOOK = 'terran';
 
+let qFailed = false;   // set when the Quaternius files could not be loaded: every body made after that is the old one
+
+/** Is the Quaternius soldier in use? Yes by default; `?oldchar` or localStorage `starfall.qchar` = 0 (or false) turns it off. */
 export function qcharEnabled() {
+  if (qFailed) return false;
   try {
-    if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('qchar')) return true;
+    const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+    if (q?.has('oldchar')) return false;
+    if (q?.has('qchar')) return true;
     const v = globalThis.localStorage?.getItem('starfall.qchar');
-    return v === '1' || v === 'true';
-  } catch { return false; }
+    return !(v === '0' || v === 'false');
+  } catch { return true; }
 }
 export function setQchar(on) { try { globalThis.localStorage?.setItem('starfall.qchar', on ? '1' : '0'); } catch { /* private mode */ } }
+/** True once the Quaternius assets failed to load (the old model is used from then on). */
+export const qcharFailed = () => qFailed;
 
-/** The game's one place that makes a body: the Quaternius soldier for the Terran when the switch is on, else the old character. */
+/** The game's one place that makes a body: the Quaternius soldier for every race unless the old model is asked for (or the files failed). */
 export function makeCharacter(race, color, name, opts = {}) {
-  const useQ = opts.q ?? qcharEnabled();
+  const useQ = (opts.q ?? qcharEnabled()) && !qFailed;
   return useQ && Q_LOOK_BY_RACE[getRace(race).id] ? new QCharacter(race, color, name, opts) : new Character(race, color, name, opts);
 }
 
@@ -206,7 +224,7 @@ export function loadQ(lookId = Q_DEFAULT_LOOK) {
       const clips = splitClips(retargeted);
       let tris = 0; scene.traverse((o) => { if (o.isMesh) tris += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3; });
       return { scene, clips, skinned, look, lookId, tris, names: src.animations.map((a) => a.name), srcScene: src.scene, srcClips: src.animations };
-    } catch (err) { console.warn('Quaternius character unavailable, keeping the built-in model.', err); return null; }
+    } catch (err) { qFailed = true; console.warn('Quaternius character unavailable, using the old model.', err); return null; }
   });
 }
 
@@ -214,29 +232,55 @@ export function loadQ(lookId = Q_DEFAULT_LOOK) {
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const follow = (dt, rate) => 1 - Math.exp(-rate * dt);
-const _v = new THREE.Vector3();
+const lerp = (a, b, t) => a + (b - a) * t;
+const wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const _v = new THREE.Vector3(), _p = new THREE.Vector3();
+const _gq = new THREE.Quaternion(), _hq = new THREE.Quaternion(), _tq = new THREE.Quaternion(), _rq = new THREE.Quaternion();
+const _X = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3();
+const _eu = new THREE.Euler();
+const _PI_Y = new THREE.Quaternion().setFromAxisAngle(_Y, Math.PI);
 
 const LOCO = ['idle', 'walk', 'jog', 'sprint'];
 const AIR = ['jumpStart', 'jumpLoop', 'jumpLand'];
+const AIMS = ['aim', 'aimUp', 'aimDown'];
+// Bones the action layer and the chest counter-twist drive each frame (parents first): see applyRots in q-twist.js.
+const DRIVEN = ['spine0', 'spine1', 'spine2', 'neck', 'head', 'armL', 'armR'];
+const zeroPose = () => ({ lean: 0, sway: 0, chestYaw: 0, headPitch: 0, arms: [{ shoulder: 0, elbow: 0 }, { shoulder: 0, elbow: 0 }] });
 
 // ------------------------------------------------------------------ the character
 
 export class QCharacter extends Character {
   constructor(race, color, name, opts = {}) {
-    super(race, color, name, opts);
+    super(race, color, name, { ...opts, skipModel: true });
     this.q = null;
     this.dead = false;
-    this.armed = false;
+    this.armed = false; this.meleeHeld = false;
     this.pos = { x: 0, z: 0, ok: false };
     this.vel = { f: 0, l: 0, s: 0 };
     this.offset = 0; this.reverse = false; this.legs = makeLocoState();
+    this.aimYaw = 0; this.aimOk = false;
     this.aimP = 0;
     this.air = 'none'; this.airT = 0;
     this.w = {};            // smoothed layer weights
-    this.swingT = -1; this.hitT = -1;
-    this.pendingWeapon = undefined;
+    this.hitT = -1; this.hitAmp = 0;
+    this.deathYaw = 0;
+    this.zero = zeroPose();
+    this.gaitCadence = (Q_GAIT[this.gaitLook] || Q_GAIT.sprinter).cadence;
     this.lookId = opts.look || Q_LOOK_BY_RACE[getRace(race).id] || Q_DEFAULT_LOOK;
-    loadQ(this.lookId).then((asset) => { if (asset && !this.disposed) this.installQ(asset); });
+    loadQ(this.lookId).then((asset) => {
+      if (this.disposed) return;
+      if (asset) this.installQ(asset);
+      else loadRaceModel(this.race.id).then((gltf) => { if (gltf && !this.disposed) this.useModel(gltf); });   // the files failed: the old body
+    });
+  }
+
+  /** Level of detail: far soldiers drop the eyes, brows and the small armour parts (Q_LOD). */
+  setLod(tier) {
+    super.setLod(tier);
+    if (!this.q || this.qLod === tier) return;
+    this.qLod = tier;
+    const hide = Q_LOD[Math.min(tier, Q_LOD.length - 1)] || [];
+    this.q.scene.traverse((o) => { if (o.isMesh && (o.userData.qrole === 'eyes' || o.userData.qrole === 'brow' || o.name.startsWith('armour-'))) o.visible = !(hide.includes(o.userData.qrole) || hide.includes(o.name)); });
   }
 
   /** The old model finished loading: ignore it once the Quaternius body is in. */
@@ -256,14 +300,22 @@ export class QCharacter extends Character {
     wearArmour(scene, faction, asset.scene);
     scene.traverse((o) => { if (o.userData.qrole === 'hair') o.visible = !asset.look.helmet; });   // the helmet shell covers the head: no hair through it
 
+    // Per-race proportions on the shared body (data: Q_RACE_SHAPE). Legs stretch about the hips, so the feet are brought back to the ground.
+    const shape = Q_RACE_SHAPE[this.race.id] || Q_RACE_SHAPE.terran;
+    const hipH = get(Q_BONES.hips).getWorldPosition(new THREE.Vector3()).y;
+    for (const [side, k] of [['l', shape.legs], ['r', shape.legs]]) get(`thigh_${side}`)?.scale.setScalar(k);
+    for (const side of ['l', 'r']) get(`upperarm_${side}`)?.scale.setScalar(shape.arms);
+    scene.position.y = hipH * (1 - shape.legs) * 0.93;   // (the thigh bone is the top of the leg: about 93 % of the hip height is leg)
+
     this.yaw = new THREE.Group();            // legs turn here, toward the direction of travel
     this.yaw.add(scene);
     this.hbody = new THREE.Group();
     this.hbody.add(this.yaw);
     const raw = new THREE.Box3();
+    scene.updateMatrixWorld(true);
     scene.traverse((o) => { if (o.userData.qrole === 'body') raw.union(new THREE.Box3().setFromObject(o)); });   // the body only: helmet and hair do not set the height
     const k = (getRace(this.race.id).height / (raw.max.y + 0.02)) * 0.98;
-    this.hbody.scale.setScalar(k);
+    this.hbody.scale.set(k * shape.w, k, k * shape.w);
     this.group.add(this.hbody);
     this.height = raw.max.y * k;
     if (this.label) this.label.position.y = this.height + 0.35;
@@ -277,69 +329,111 @@ export class QCharacter extends Character {
     };
     for (const id of [...LOCO, ...AIR]) { acts.lower[id] = act(asset.clips.lower[Q_CLIPS[id]], AIR.includes(id) && id !== 'jumpLoop' ? THREE.LoopOnce : THREE.LoopRepeat); }
     for (const id of [...LOCO, 'jumpLoop']) acts.upper[id] = act(asset.clips.upper[Q_CLIPS[id]]);
-    for (const id of ['aim', 'aimUp', 'aimDown']) acts.aim[id] = act(asset.clips.upper[Q_CLIPS[id]]);
-    acts.melee = act(asset.clips.upper[Q_CLIPS.melee], THREE.LoopOnce);
+    for (const id of AIMS) acts.aim[id] = act(asset.clips.upper[Q_CLIPS[id]]);
+    acts.stance = act(asset.clips.upper[Q_CLIPS.meleeIdle]);
+    acts.melee = act(asset.clips.upper[Q_CLIPS[Q_ACTION.swingClip]], THREE.LoopOnce);
     acts.hit = act(asset.clips.upper[Q_CLIPS.hit], THREE.LoopOnce);
     acts.death = act(asset.clips.full[Q_CLIPS.death], THREE.LoopOnce);
-    for (const a of [acts.lower.jumpStart, acts.lower.jumpLand, acts.melee, acts.hit, acts.death]) a.paused = true;   // started on demand
+    for (const a of [acts.lower.jumpStart, acts.lower.jumpLand, acts.melee, acts.hit, acts.death]) a.paused = true;   // started on demand; melee, hit and death are timed by hand
 
     this.q = {
       twist: makeTwister(), scene, mixer, acts, faction, hand: get(Q_BONES.handR), spine: Q_BONES.spine.map(get), hips: get(Q_BONES.hips), bones, asset,
-      meleeLen: asset.clips.upper[Q_CLIPS.melee].duration,
+      driven: [...Q_BONES.spine.map(get), get(Q_BONES.neck), get(Q_BONES.head), get('upperarm_l'), get('upperarm_r')],
+      meleeLen: asset.clips.upper[Q_CLIPS[Q_ACTION.swingClip]].duration,
+      hitLen: asset.clips.upper[Q_CLIPS.hit].duration,
+      deathLen: asset.clips.full[Q_CLIPS.death].duration,
+      grip: null,
     };
     this.bodyH = raw.max.y;
+    this.calibrateGrip();
     this.relocate();
     if (this.weaponRig) this.placeWeapon();
   }
 
+  /**
+   * Where the weapon sits in the right hand, measured once in the rifle aim pose: the hand bone's rotation (and the grip offset)
+   * relative to the aim frame, so a weapon that is locked to the hand (melee swings, the sword stance) looks the way the rifle
+   * does in the aim pose, whatever the hand does.
+   */
+  calibrateGrip() {
+    const Q = this.q, A = Q.acts;
+    for (const a of Object.values(A.lower)) a.setEffectiveWeight(0);
+    for (const a of Object.values(A.upper)) a.setEffectiveWeight(0);
+    for (const a of [A.melee, A.hit, A.death, A.stance]) a.setEffectiveWeight(0);
+    for (const id of AIMS) A.aim[id].setEffectiveWeight(id === 'aim' ? 1 : 0);
+    Q.mixer.update(0);
+    this.group.updateMatrixWorld(true);
+    this.group.getWorldQuaternion(_gq);
+    Q.hand.getWorldQuaternion(_hq);
+    const hl = _gq.clone().invert().multiply(_hq);                       // hand rotation in the aim frame
+    const inv = hl.clone().invert();
+    const o = Q_WEAPON.offset;
+    Q.grip = { q: inv.clone().multiply(_PI_Y), off: new THREE.Vector3(o[0], o[1], o[2]).applyQuaternion(inv) };
+    for (const id of AIMS) A.aim[id].setEffectiveWeight(0);
+  }
+
   // ---------------------------------------------------------------- actions
 
-  setWeapon(obj, scale = 1.5) { this.armed = !!obj; super.setWeapon(obj, scale * Q_WEAPON.scale); }
-
-  swing() {
-    if (!this.q || this.dead) return;
-    const a = this.q.acts.melee;
-    a.reset(); a.paused = false; a.setEffectiveTimeScale(Q_MOTION.swingSpeed); a.play();
-    this.swingT = 0;
+  setWeapon(obj, scale = 1.5) {
+    const id = obj?.userData?.weapon;
+    this.armed = !!obj;
+    this.meleeHeld = !!obj && (id ? isMelee(id) : /^melee:/.test(obj.name || ''));
+    super.setWeapon(obj, scale * Q_WEAPON.scale);
   }
 
-  recoil() { /* the standard pack has no firing clip for a rifle: the aim pose holds still (Q.2) */ }
-
-  flinch(frac) {
-    if (!this.q || this.dead || frac < 0.02) return;
-    const a = this.q.acts.hit;
-    a.reset(); a.paused = false; a.play();
-    this.hitT = 0;
+  /** A melee swing: the M.3d layer times it (the weapon's attack interval, style, special) and the sword clip is played over that time. */
+  swing(w, special = null) {
+    super.swing(w, special);
+    if (this.q && !this.dead) { const a = this.q.acts.melee; a.paused = true; a.time = 0; }
   }
 
-  die() {
+  flinch(frac, from = null) {
+    super.flinch(frac, from);
+    if (!this.q || this.dead || frac < Q_ACTION.hitClipFrom) return;
+    const amp = clamp(frac / FLINCH.full, 0.3, 1) * Q_ACTION.hitClipMax;
+    if (this.hitT >= 0 && this.hitAmp >= amp && this.hitT < Q_ACTION.hitClipTime * 0.5) return;
+    this.hitT = 0; this.hitAmp = amp;
+  }
+
+  die(from = null) {
     if (this.dead) return;
+    super.die(from);                       // the M.3d layer: fall direction and race timings
     this.dead = true;
-    if (!this.q) return;
-    const a = this.q.acts.death;
-    a.reset(); a.paused = false; a.play();
+    this.hitT = -1;
+    const d = this.act.fallDir, c = Q_DEATH.clipFall;
+    // turn the whole body so that the clip's fall (backwards) points the way the layer says
+    this.deathYaw = Math.atan2(-d[0], -d[1]) - Math.atan2(-c[0], -c[1]);
+    if (this.q) { const a = this.q.acts.death; a.paused = true; a.time = 0; }
   }
 
   revive() {
     this.dead = false;
-    this.swingT = this.hitT = -1;
+    this.hitT = -1;
+    super.revive();
     if (this.q) {
       const { acts } = this.q;
-      for (const a of [acts.death, acts.melee, acts.hit]) { a.paused = true; a.reset(); a.setEffectiveWeight(0); }
+      for (const a of [acts.death, acts.melee, acts.hit]) { a.paused = true; a.time = 0; a.setEffectiveWeight(0); }
       this.w.death = 0;
-      this.yaw.rotation.y = 0; this.legs = makeLocoState(); this.offset = 0;
+      this.yaw.rotation.y = 0;
     }
-    this.relocate();
+    this.legs = makeLocoState(); this.offset = 0;
   }
 
-  relocate() { super.relocate(); this.pos.ok = false; this.air = 'none'; }
+  relocate() {
+    super.relocate();
+    if (!this.pos) return;
+    this.pos.ok = false; this.aimOk = false; this.air = 'none';
+    this.legs = makeLocoState(); this.offset = 0;
+    if (this.yaw && !this.dead) this.yaw.rotation.y = 0;
+  }
 
   // ---------------------------------------------------------------- per frame
 
   animate(dt, speed, airborne, motion = null) {
     if (!this.q) { super.animate(dt, speed, airborne, motion); return; }
     this.time += dt;
-    const Q = this.q, M = Q_MOTION, g = this.group;
+    const Q = this.q, M = Q_MOTION, g = this.group, A = Q.acts, act = this.act;
+    act.update(dt);                                  // M.3d: swing, recoil spring, flinch envelope, death clock
 
     // --- velocity in the aim frame (from the position when the game moves the group, else the treadmill speed)
     const vel = this.vel;
@@ -360,16 +454,19 @@ export class QCharacter extends Character {
     vel.s = Math.hypot(vel.f, vel.l);
     const moving = vel.s > M.idleBelow;
 
-    // --- which way the legs face (clamped, smoothed), and whether the jog plays backwards (q-locomotion.js)
-    const lo0 = locoStep(this.legs, vel.f, vel.l, dt, M);
+    // --- which way the legs face (clamped, smoothed), whether the jog plays backwards, and turn-in-place (q-locomotion.js)
+    const aim = g.rotation.y;
+    const dAim = this.aimOk && !this.dead ? wrapPi(aim - this.aimYaw) : 0;
+    this.aimYaw = aim; this.aimOk = true;
+    const lo0 = locoStep(this.legs, vel.f, vel.l, dt, M, dAim);
     this.legs = lo0;
     const reverse = lo0.mode < 0;
     this.reverse = reverse;
     this.offset = lo0.offset;
 
     // --- air state
-    if (airborne && this.air === 'none') { this.air = 'start'; this.airT = 0; const a = Q.acts.lower.jumpStart; a.reset(); a.paused = false; a.play(); }
-    if (!airborne && (this.air === 'start' || this.air === 'loop')) { this.air = 'land'; this.airT = 0; const a = Q.acts.lower.jumpLand; a.reset(); a.paused = false; a.play(); }
+    if (airborne && this.air === 'none') { this.air = 'start'; this.airT = 0; const a = A.lower.jumpStart; a.reset(); a.paused = false; a.play(); }
+    if (!airborne && (this.air === 'start' || this.air === 'loop')) { this.air = 'land'; this.airT = 0; const a = A.lower.jumpLand; a.reset(); a.paused = false; a.play(); }
     this.airT += dt;
     if (this.air === 'start' && this.airT > M.jumpStartTime) this.air = 'loop';
     if (this.air === 'land' && this.airT > M.landTime) this.air = 'none';
@@ -378,24 +475,28 @@ export class QCharacter extends Character {
     const sp = vel.s, at = M.speedAt, rs = this.race.speed;
     const lo = { idle: 0, walk: 0, jog: 0, sprint: 0, jumpStart: 0, jumpLoop: 0, jumpLand: 0 };
     if (this.air !== 'none') lo[this.air === 'start' ? 'jumpStart' : this.air === 'loop' ? 'jumpLoop' : 'jumpLand'] = 1;
-    else if (!moving) lo.idle = 1;
-    else {
-      const c = [0, at.walk, at.jog * rs, at.sprint * rs], ids = ['idle', 'walk', 'jog', 'sprint'];
+    else if (!moving) {
+      const tw = lo0.turning ? M.turnStepWeight : 0;   // the feet step round to the aim: the walk clip comes in
+      lo.idle = 1 - tw; lo.walk = tw;
+    } else {
+      const c = [0, at.walk, at.jog * rs, at.sprint * rs];
       if (sp <= c[1]) { const t = clamp(sp / c[1], 0, 1); lo.idle = 1 - t; lo.walk = t; }
       else if (sp <= c[2]) { const t = (sp - c[1]) / (c[2] - c[1]); lo.walk = 1 - t; lo.jog = t; }
       else { const t = clamp((sp - c[2]) / (c[3] - c[2]), 0, 1); lo.jog = 1 - t; lo.sprint = t; }
-      void ids;
     }
-    const swinging = this.swingT >= 0, hit = this.hitT >= 0;
-    const armW = this.armed ? 1 : 0;
+    const sw = act.sw, hit = this.hitT >= 0;
+    const stanceRifle = this.armed && !this.meleeHeld ? 1 : 0, stanceMelee = this.meleeHeld ? 1 : 0, stanceNone = 1 - stanceRifle - stanceMelee;
     const up = { idle: lo.idle, walk: lo.walk, jog: lo.jog, sprint: lo.sprint, jumpLoop: lo.jumpStart + lo.jumpLoop + lo.jumpLand };
     // aim pose: pitch blends the up / down poses
     this.aimP += (clamp(motion?.pitch || 0, -1.4, 1.4) - this.aimP) * follow(dt, 12);
     const pu = clamp(this.aimP / M.aimPitchBlend, 0, 1), pd = clamp(-this.aimP / M.aimPitchBlend, 0, 1);
-    const meleeW = swinging ? clamp(Math.min(this.swingT / M.swingFade, (this.q.meleeLen / M.swingSpeed - this.swingT) / M.swingFade), 0, 1) : 0;
-    const hitW = hit ? clamp(Math.min(this.hitT / 0.05, (M.hitTime - this.hitT) / 0.12), 0, 1) * 0.8 : 0;
+    const swingU = sw ? sw.t / sw.dur : 0;
+    const fadeU = Q_ACTION.swingFade / (sw ? sw.dur : 1);
+    const meleeW = sw && !this.dead ? clamp(Math.min(swingU / fadeU, (1 - swingU) / fadeU), 0, 1) : 0;
+    const hitU = hit ? this.hitT / Q_ACTION.hitClipTime : 0;
+    const hitW = hit ? clamp(Math.min(this.hitT / 0.05, (1 - hitU) / 0.4), 0, 1) * this.hitAmp : 0;
     const over = Math.max(meleeW, hitW);
-    const deathT = this.dead ? 1 : 0;
+    const deathGo = this.dead && act.dt >= (act.P?.delay ?? 0) ? 1 : 0;
 
     const W = this.w, t = follow(dt, 1 / M.fade);
     const set = (key, v, rate = t) => { W[key] = (W[key] ?? v) + (v - (W[key] ?? v)) * rate; return W[key]; };
@@ -405,57 +506,106 @@ export class QCharacter extends Character {
     for (const id of Object.keys(lower)) lower[id] /= sum || 1;
     const upper = {}, uw = {};
     sum = 0;
-    for (const id of [...LOCO, 'jumpLoop']) { upper[id] = set(`u.${id}`, up[id] * (1 - armW)); sum += upper[id]; }
-    const aimW = set('aim', armW);
+    for (const id of [...LOCO, 'jumpLoop']) { upper[id] = set(`u.${id}`, up[id] * stanceNone); sum += upper[id]; }
+    const aimW = set('aim', stanceRifle), stW = set('stance', stanceMelee);
     uw.aim = aimW * (1 - pu - pd); uw.aimUp = aimW * pu; uw.aimDown = aimW * pd;
-    sum += aimW;
+    sum += aimW + stW;
     const norm = 1 / (sum || 1);
-    const mix = (1 - over) * (1 - set('death', deathT, follow(dt, 1 / 0.12)));
-    const d = W.death;
-    const A = Q.acts;
+    const d = set('death', deathGo, follow(dt, 1 / Q_DEATH.fadeIn));
+    const mix = (1 - over) * (1 - d);
     for (const id of [...LOCO, ...AIR]) A.lower[id].setEffectiveWeight(lower[id] * (1 - d));
     for (const id of [...LOCO, 'jumpLoop']) A.upper[id].setEffectiveWeight(upper[id] * norm * mix);
-    for (const id of ['aim', 'aimUp', 'aimDown']) A.aim[id].setEffectiveWeight(uw[id] * norm * mix);
+    for (const id of AIMS) A.aim[id].setEffectiveWeight(uw[id] * norm * mix);
+    A.stance.setEffectiveWeight(stW * norm * mix);
     A.melee.setEffectiveWeight(meleeW * (1 - d) * (meleeW >= hitW ? 1 : 0));
     A.hit.setEffectiveWeight(hitW * (1 - d) * (hitW > meleeW ? 1 : 0));
     A.death.setEffectiveWeight(d);
 
-    // --- clip speeds follow the real ground speed; backwards when moving backwards
-    const dir = this.legs.dir;
+    // --- clip speeds follow the real ground speed (data: nominal); backwards when moving backwards; the feet step round when turning
+    const dir = this.legs.dir, cad = this.gaitCadence;
     A.lower.idle.setEffectiveTimeScale(1); A.upper.idle.setEffectiveTimeScale(1);
     for (const id of ['walk', 'jog', 'sprint']) {
-      const ts = clamp(sp / (M.nominal[id] * (id === 'walk' ? 1 : 1)), M.minTime, M.maxTime) * dir;
+      const stepping = !moving && lo0.turning;
+      const ts = (stepping ? 1 : clamp(sp / M.nominal[id], M.time[id][0], M.time[id][1]) * cad) * dir;
       A.lower[id].setEffectiveTimeScale(ts); A.upper[id].setEffectiveTimeScale(ts);
     }
+    // the swing clip is played over the swing's own time; the hit clip over its own
+    if (sw) { const s0 = Q_ACTION.span[0], s1 = Q_ACTION.span[1]; A.melee.time = lerp(s0, s1, clamp(swingU, 0, 1)) * Q.meleeLen; }
+    if (hit) { this.hitT += dt; A.hit.time = Math.min(Q.hitLen * 0.999, this.hitT / Q_ACTION.hitClipTime * Q.hitLen * 0.6); if (this.hitT > Q_ACTION.hitClipTime) this.hitT = -1; }
+    if (this.dead) {
+      const P = act.P || deathParams(this.race.id);
+      A.death.time = clamp((act.dt - P.delay) / (Q_DEATH.fit * (P.buckle + P.fall)), 0, 1) * Q.deathLen;
+    }
 
-    if (swinging) { this.swingT += dt; if (this.swingT > this.q.meleeLen / M.swingSpeed) { this.swingT = -1; A.melee.paused = true; } }
-    if (hit) { this.hitT += dt; if (this.hitT > M.hitTime) { this.hitT = -1; A.hit.paused = true; } }
-
-    // undo last frame's chest twist first: the mixer does not rewrite a bone on every frame (zero-weight layers, paused actions),
-    // so a twist applied on top of the bone would pile up frame after frame (the spin seen in play)
-    releaseTwist(Q.twist, Q.spine);
+    // undo last frame's bone twists first: the mixer does not rewrite a bone on every frame (zero-weight layers, paused actions),
+    // so a rotation applied on top of the bone would pile up frame after frame (the spin seen in play)
+    releaseTwist(Q.twist, Q.driven);
     Q.mixer.update(dt);
 
-    // --- legs turn toward the travel direction, the chest takes it back so the weapon keeps aiming where the player looks
-    this.yaw.rotation.y = this.dead ? 0 : this.offset;
-    const twisting = !this.dead && Math.abs(this.offset) > 0.01;
-    if (twisting) this.yaw.updateMatrixWorld(true);
-    applyTwist(Q.twist, Q.spine, twisting ? torsoTwist(this.offset, M.chestShare) : null);
+    // --- legs turn toward the travel direction, the chest takes it back so the weapon keeps aiming where the player looks;
+    // the M.3d layer (recoil, flinch, swing lean) adds its bone rotations on the same bones
+    this.yaw.rotation.y = this.dead ? this.deathYaw : this.offset;
+    this.yaw.updateMatrixWorld(true);
+    applyRots(Q.twist, Q.driven, this.dead ? null : this.actionRots());
 
     this.placeWeapon();
   }
 
-  /** The rifle in the right hand: at the hand bone, pointing where the player aims (the aim pose holds the arms there). */
+  /** World-space rotations for the driven bones: the chest counter-twist plus the action layer (null when nothing is going on). */
+  actionRots() {
+    const Q = this.q, M = Q_MOTION, act = this.act, off = this.offset;
+    const twisting = Math.abs(off) > 0.01;
+    const z = this.zero;
+    z.lean = z.sway = z.chestYaw = z.headPitch = 0;
+    for (const a of z.arms) a.shoulder = a.elbow = 0;
+    const acting = act.active;
+    if (acting) act.apply(z);
+    if (!twisting && !acting) return null;
+    const swinging = !!act.sw;
+    const sc = swinging ? Q_ACTION.swing : 1;
+    // the character's own axes (x its left, z forward), from the group's aim
+    this.group.getWorldQuaternion(_gq);
+    _X.set(1, 0, 0).applyQuaternion(_gq); _Z.set(0, 0, 1).applyQuaternion(_gq);
+    const tw = twisting ? torsoTwist(off, M.chestShare) : [0, 0, 0];
+    const out = this.rots || (this.rots = DRIVEN.map(() => new THREE.Quaternion()));
+    const on = DRIVEN.map(() => false);
+    const add = (i, axis, ang) => { if (Math.abs(ang) < 1e-5) return; out[i].premultiply(_tq.setFromAxisAngle(axis, ang)); on[i] = true; };
+    out.forEach((q) => q.identity());
+    for (let i = 0; i < 3; i++) {
+      add(i, _Y, tw[i] + z.chestYaw * sc * Q_ACTION.yaw[i]);
+      add(i, _X, z.lean * sc * Q_ACTION.lean[i]);
+      add(i, _Z, z.sway * sc / 3);
+    }
+    add(3, _X, z.headPitch * sc * Q_ACTION.neck);
+    add(4, _X, z.headPitch * sc * (1 - Q_ACTION.neck));
+    const R = swinging ? 0 : z.arms[1].shoulder, Lf = swinging ? 0 : z.arms[0].shoulder;   // the sword clip owns the arms while it plays
+    add(5, _X, (Lf * Q_ACTION.flinchArm + R * (1 - Q_ACTION.flinchArm)) * Q_ACTION.arm);   // the support hand follows the rifle
+    add(6, _X, R * Q_ACTION.arm);
+    return out.map((q, i) => (on[i] ? q : null));
+  }
+
+  /** The weapon in the right hand: the rifle points where the player aims; a blade or hammer is locked to the hand bone. */
   placeWeapon() {
     const rig = this.weaponRig;
     if (!this.q) { super.placeWeapon(); return; }
     if (!rig) return;
+    const Q = this.q;
     this.group.updateMatrixWorld(true);
-    this.q.hand.getWorldPosition(_v);
+    Q.hand.getWorldPosition(_v);
     this.group.worldToLocal(_v);
+    if (this.meleeHeld && Q.grip && !this.dead) {
+      // locked to the hand: its rotation in the group frame, then the grip measured in the aim pose
+      this.group.getWorldQuaternion(_gq);
+      Q.hand.getWorldQuaternion(_hq);
+      _hq.premultiply(_gq.invert());
+      _p.copy(Q.grip.off).applyQuaternion(_hq);
+      rig.position.set(_v.x + _p.x, _v.y + _p.y, _v.z + _p.z);
+      rig.quaternion.copy(_hq).multiply(Q.grip.q).multiply(_tq.setFromEuler(_eu.set(...Q_WEAPON.meleeTurn)));
+      return;
+    }
     const o = Q_WEAPON.offset, p = this.aimP;
     rig.position.set(_v.x + o[0], _v.y + o[1] * Math.cos(p) + o[2] * Math.sin(p), _v.z + o[2] * Math.cos(p) - o[1] * Math.sin(p));
-    rig.rotation.set(this.dead ? 0 : p, Math.PI, 0);
+    rig.rotation.set(this.dead ? 0 : p + this.act.weaponPitch(), Math.PI, 0);
   }
 
   dispose() {

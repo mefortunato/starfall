@@ -3,11 +3,10 @@
 
 import * as THREE from 'three';
 import { RACES, RACE_IDS, getRace } from '../../shared/races.js';
-import { Character } from './character.js';
 import { PREVIEW, newPreview, setMode, stepPreview } from './racepicker-data.js';
 import { GAIT_LOOKS, GAIT_LABELS } from './anim-data.js';
 import { loadGait, saveGait } from './gait-look.js';
-import { QCharacter, qcharEnabled, setQchar } from './q-character.js';   // Q.1 spike: "Preview new model" (Terran only), off by default
+import { makeCharacter, qcharEnabled, setQchar } from './q-character.js';   // Q.2: the Quaternius soldier is the default body; the button switches back to the classic model
 import { gunModel } from './viewmodel.js';
 
 const PREVIEW_COLOR = '#ffcf5a'; // Aurex gold trim, so the preview matches the grassland look
@@ -15,7 +14,6 @@ const PREVIEW_COLOR = '#ffcf5a'; // Aurex gold trim, so the preview matches the 
 export function createRacePicker(container, canvas, initial) {
   let race = getRace(initial).id;
   const onChange = [];
-  let qPreview = false;   // Q.1 spike: the right-hand panel shows the Quaternius soldier (Terran)
 
   // ---------------------------------------------------------------- DOM
   const cards = document.createElement('div');
@@ -59,21 +57,15 @@ export function createRacePicker(container, canvas, initial) {
   modeButton('stopgo', 'Stop/go', 'Jog, stop, jog again: starts and stops', () => setMode(preview, 'stopgo'));
   modeButton('slow', 'Slow', 'Slow motion', () => { preview.slow = !preview.slow; });
 
-  // Q.1 spike: preview the Quaternius soldier (Terran) in the right-hand panel, and choose whether the game uses it.
-  const qBtn = document.createElement('button');
-  qBtn.type = 'button'; qBtn.className = 'preview-mode'; qBtn.dataset.mode = 'qchar-preview';
-  qBtn.title = 'Show the new Quaternius-rig soldier with sci-fi armour next to the current model (Terran only; a spike)';
-  qBtn.textContent = 'Preview new model';
-  qBtn.addEventListener('click', () => { qPreview = !qPreview; select(race); syncButtons(); });
+  // Q.2: which soldier model the previews and the game use: the Quaternius base character (default) or the classic one (also ?oldchar in the URL).
   const qUse = document.createElement('button');
   qUse.type = 'button'; qUse.className = 'preview-mode'; qUse.dataset.mode = 'qchar-use';
-  qUse.title = 'Use the new Terran model for you and the bots in matches (saved as starfall.qchar; also ?qchar in the URL)';
-  qUse.addEventListener('click', () => { setQchar(!qcharEnabled()); syncButtons(); });
-  modeBar.append(qBtn, qUse);
+  qUse.title = 'Switch between the new soldier model (Quaternius base character with sci-fi armour) and the classic model, for you and the bots in matches (saved as starfall.qchar; ?oldchar in the URL forces the classic one)';
+  qUse.addEventListener('click', () => { setQchar(!qcharEnabled()); select(race); syncButtons(); });
+  modeBar.append(qUse);
   function syncButtons() {
-    qBtn.classList.toggle('on', qPreview);
     qUse.classList.toggle('on', qcharEnabled());
-    qUse.textContent = qcharEnabled() ? 'New model in game: on' : 'New model in game: off';
+    qUse.textContent = qcharEnabled() ? 'Soldier model: new' : 'Soldier model: classic';
     for (const [id, b] of modeButtons) {
       const on = id === 'slow' ? preview.slow : id === 'auto' ? preview.auto : !preview.auto && preview.mode === id;
       b.classList.toggle('on', on);
@@ -147,16 +139,15 @@ export function createRacePicker(container, canvas, initial) {
     b.title = look === 'sprinter' ? 'Physics-true gait: both feet leave the ground for much of each stride' : 'Feet stay down longer (a little foot slide): reads as running. Click to use this look in the game.';
     b.innerHTML = '<b></b><i></i>';
     b.querySelector('b').textContent = GAIT_LABELS[look];
-    b.addEventListener('click', () => { if (qPreview && race === 'terran' && look === GAIT_LOOKS[GAIT_LOOKS.length - 1]) return; chosen = look; saveGait(look); syncLooks(); });
+    b.addEventListener('click', () => { chosen = look; saveGait(look); syncLooks(); });
     labels.append(b);
     labelButtons.set(look, b);
   }
   function syncLooks() {
     for (const [look, b] of labelButtons) {
-      const q = qPreview && race === 'terran' && look === GAIT_LOOKS[GAIT_LOOKS.length - 1];
-      b.classList.toggle('on', !q && look === chosen);
-      b.querySelector('b').textContent = q ? 'New model (spike)' : GAIT_LABELS[look];
-      b.querySelector('i').textContent = q ? 'Quaternius rig' : look === chosen ? 'in use' : 'use';
+      b.classList.toggle('on', look === chosen);
+      b.querySelector('b').textContent = GAIT_LABELS[look];
+      b.querySelector('i').textContent = look === chosen ? 'in use' : 'use';
     }
   }
   syncLooks();
@@ -212,8 +203,8 @@ export function createRacePicker(container, canvas, initial) {
     for (const f of onChange) f(id);
     for (const st of stages) {
       if (st.character) { st.scene.remove(st.character.group); st.character.dispose(); }
-      const q = qPreview && id === 'terran' && st.look === GAIT_LOOKS[GAIT_LOOKS.length - 1];
-      st.character = q ? new QCharacter(id, PREVIEW_COLOR, null, { gait: st.look, faction: 'aurex' }) : new Character(id, PREVIEW_COLOR, null, { gait: st.look });
+      st.character = makeCharacter(id, PREVIEW_COLOR, null, { gait: st.look, faction: 'aurex' });
+      const q = !!st.character.q || qcharEnabled();
       if (q) st.character.setWeapon(gunModel('carbine', 0));
       st.isQ = q;
       st.character.group.rotation.y = 0;
