@@ -1792,5 +1792,9 @@ A cloaked soldier beyond reveal range is a miss. An `action` message may carry t
 under the ray. The switch completes on a timer and leaves combat in both directions, keeping the aim target. Per-player accuracy is in
 `match.aim.stats` and `report()`.
 
+**As built (A.3).** Bots aim with a skill model (`bot-aim.js`, `AIM_BOT`): reaction time, flick error, tracking lag, spread by range and
+speed, head share; 40% of bots aim, rolled once on their id. At default skill aim bots deal about the same damage as tab bots (sim
+ratio 1.06 to 1.15), hitting about 20% of shots against tab's ~70% roll.
+
 **Protocol (to register in ARCHITECTURE when built):** client `aimmode { on }`, `shot { o, d, ts }`; server `aimmode { id, on, at }`
 (mode change event, so other clients can show it), shot results through the existing `hit` event with a `head` flag.
