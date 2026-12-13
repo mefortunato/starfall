@@ -301,7 +301,10 @@ rolling releases. Estimate: closed testers about 1-2 weeks of sessions after the
 
 | Gate | Needs | Status |
 |---|---|---|
-| R0.1 | **M.2** race models and movement fixed (tester-visible first impression) | todo |
+| R0.1 | **Characters and movement** (tester-visible first impression). Movement accepted by the owner (2026-12-08). Race models: the owner chose the Quaternius base characters (2026-12-12), so this gate now means **Q.2** (rig and animation port, Quaternius as the default) and **Q.4** (four races, two factions) done; Q.3 gear sockets and Q.5 tier visuals can follow the first deploy | in progress (Q.2 running) |
+| R0.10 | **Production database**: the owner creates the Turso database and sets `STARFALL_DB_URL` / `STARFALL_DB_TOKEN` (`docs/DEPLOY.md`); without it the server is guest-only (no stash, draft, catalysts, workshop, presets) | owner |
+| R0.11 | **Aim mode sanity pass** (Track A): one human playtest of aim vs tab with the +10% bonus; if aim mode is not ready, deploy with the match option defaulting to `'tab'` instead of `'choice'` (one data change, `SETTING_DEFAULTS.combat`) | todo (A.4) |
+| R0.12 | **Release smoke on a quiet machine**: `npm run gate` passes with no flakes on the release commit; the known load flakes (`fields`, `vision-fog`, `gathering`, `services-sticky`, `online-reconnect`) pass alone | ongoing |
 | R0.2 | **Hotbar package**: per-profession layout, free starter melee, smart default loadout, permanent combat toggles | done (H.1) |
 | R0.3 | **U.1** minimap: own marker and facing readable | done |
 | R0.4 | **Onboarding and minimal UI pass**: first-run control hints or short tutorial, settings, basic mobile check | done (`client/src/onboarding*.js`: 6 soldier / 4 commander tips once, How to play panel, version label; smoke `onboarding*`) |
@@ -311,7 +314,7 @@ rolling releases. Estimate: closed testers about 1-2 weeks of sessions after the
 | R0.8 | **Feedback loop**: in-game "report a bug or idea" button (version, seed, recent console errors, no personal data), public issue tracker, changelog, release notes template | done (`client/src/feedback*.js`, `server/feedback.js`, `docs/FEEDBACK.md`, `.github/ISSUE_TEMPLATE/`, `CHANGELOG.md`, `docs/RELEASE_NOTES_TEMPLATE.md`; `tests/feedback.test.js`; smoke `feedback`, `feedback-phone`) |
 | R0.9 | **Minimum audio**: weapon, hit and UI sounds (can ship just after the first deploy) | done (all synthesized with WebAudio: `client/src/sfx-data.js` recipes + pure voice cap / rate limiter / footstep logic, `sfx.js` engine with positional panning, per-preset voice caps and ambient bed, `systems/audio.js` footsteps, jump/land, low-hp, death/respawn, structure complete; master / effects / ambient sliders and mute in the key-bindings screen, saved in `starfall.audio`; `playCue('command' \| 'ping')` hook for N.10c; `tests/sfx-data.test.js`; smoke `audio`) |
 
-Deliberately not gates: N.8, N.9, N.10, N.6, Phase 3, remaining visual polish and the 2.3 re-score; these follow tester
+Deliberately not gates: N.8, N.9, N.10, N.6, Phase 3, Phase 6 workshop polish, Q.3/Q.5, aim mode on touch screens, remaining visual polish and the 2.3 re-score; these follow tester
 feedback. Release plan: Stage 0 private link (5-15 testers, success = a stranger finishes a match); Stage 1 public
 pre-alpha with a visible version label and resets on deploy; Stage 2 weekly rolling releases with notes asking for feedback
 on one or two things at a time. AI fills empty seats so thin player counts still give a match.
