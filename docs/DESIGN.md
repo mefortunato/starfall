@@ -599,6 +599,10 @@ Feats in online matches give catalysts. Each catalyst belongs to a trait family.
 | **Reroll** | 1 catalyst of the trait's family | Reroll that trait's value. |
 | **Salvage** | An item | Breaks it into 1 catalyst of a random family it had (Tier 3+ only) |
 
+- **As built (P6.2):** merge keeps the better roll of a trait both copies have and carries over a trait only one copy has; its
+  catalysts are of a family the player names among the items' traits, else the family with the most traits. A reroll is a fresh roll
+  and can come out lower. Salvage never picks a family already at the cap. Command catalysts make up any shortfall, but only on
+  commander modules.
 - Stash limit: 60 items, 99 of each catalyst.
 - Merge is the main upgrade path, in the style of merge games: duplicates are always useful.
 
