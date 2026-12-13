@@ -21,7 +21,7 @@ function arena({ gap = 10, weapon = 'carbine', seed = 9 } = {}) {
   const attacks = [];
   const probe = () => ({ id: 'probe', onAttack: (a, id, result, info) => attacks.push({ a, id, ...result, w: info.weapon, source: info.source }) });
   // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
-  const m = new Match({ settings: { opening: false }, seed, soldiers: 3, systems: [...SYSTEMS, probe] });
+  const m = new Match({ settings: { opening: false, combat: 'tab' }, seed, soldiers: 3, systems: [...SYSTEMS, probe] });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier' });

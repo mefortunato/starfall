@@ -31,9 +31,10 @@ export const AIM = {
   // Review (A.4): accuracy and head-hit rates per player are kept; a player past these is flagged for a look, nothing more.
   flag: { minShots: 40, accuracy: 0.92, headRate: 0.6 },
 
-  // Bots (A.3): a bot's mode is picked once by a fixed roll on its id against AIM_BOT.share (sim knob `settings.aimBots`, 0..1,
-  // overrides the share) when the match allows a choice; the skill model is AIM_BOT below, the logic bot-aim.js.
-  botRollStep: 0.6180339887, // a bot's mode is a fixed roll on its id: (id x step) mod 1 < share
+  // Bots (A.3, A.3b): when the match allows a choice, each team puts round(AIM_BOT.share x its bots) in aim mode (sim knob
+  // `settings.aimBots`, 0..1, overrides the share), spread over the professions round-robin in a seeded order, decided once at
+  // the first spawn; the skill model is AIM_BOT below, the logic bot-aim.js.
+  botFlip: false,         // sim --aim-flip sets it: the groups swap (aim <-> tab within each team) to read balance without the group's make-up
 };
 
 // Bots in aim mode (A.3, logic: bot-aim.js). A bot aims like a person: it reacts to a new target after a delay, its aim point
@@ -41,7 +42,7 @@ export const AIM = {
 // with range, the target's speed and its own speed. All of it is scaled by the bot's skill (0..1; the match skill ± a little).
 // "a + (1 - skill) × b" pairs are written [a, b]; "a + skill × b" pairs say so.
 export const AIM_BOT = {
-  share: 0.4,              // share of bots that fight in aim mode when the match allows a choice (a fixed roll on the id; settings.aimBots overrides)
+  share: 0.4,              // share of bots that fight in aim mode when the match allows a choice (per team, spread over professions; settings.aimBots overrides)
   reaction: [0.4, 0.6],    // s from a new target to the first shot: a + (1 - skill) × b
   flick: [0.04, 0.1],      // rad: how far off the first aim at a new target lands (sd): a + (1 - skill) × b; tracking pulls it in
   lag: [0.1, 0.25],        // s: time constant of the aim point following the target: a + (1 - skill) × b

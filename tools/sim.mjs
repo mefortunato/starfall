@@ -33,7 +33,7 @@ const seed = opt('seed', 7), minutes = opt('minutes', 35), soldiers = opt('soldi
 const quiet = flag('quiet'), profile = flag('profile');
 const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox'), workers: !flag('no-workers'), draft: true }; // draft: the end-of-match draft runs after the result (P5.3)
 if (args.includes('--aim-share')) settings.aimBots = opt('aim-share', 0); // A.1/A.3: this share of bots fights in aim mode (default AIM_BOT.share); --combat tab|aim sets the match option
-if (flag('aim-flip')) AIM.botRollStep = 1 - AIM.botRollStep; // A.3: the complement of the usual aim group fights in aim mode (the id roll becomes 1 - roll), to read balance without the group's make-up
+if (flag('aim-flip')) AIM.botFlip = true; // A.3b: the groups swap (aim <-> tab within each team), to read balance without the group's make-up
 if (args.includes('--combat')) settings.combat = args[args.indexOf('--combat') + 1];
 if (args.includes('--fields')) settings.fields = opt('fields', 1) === 0 ? false : opt('fields', 1) === 3 || opt('fields', 1) === 5 ? opt('fields', 1) : true; // P3.1: --fields 0 = no Control Fields, 3 or 5 = that many
 
