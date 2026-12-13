@@ -463,13 +463,13 @@ test('hooks: afterMove runs once per tick and canAutoAttack can veto', () => {
   assert.equal(moves, 5);
 });
 
-test('the bot driver: a bot in aim mode fires straight at its fighting target through the same path', () => {
+test('bots in aim mode fire through the same path (A.3 skill model, bot-aim.js)', () => {
   const m = new Match({ seed: 11, soldiers: 2, systems: [...SYSTEMS], settings: { combat: 'aim' } });
   for (let i = 0; i < 20 * 120; i++) m.tick(DT);
   const t = m.aim.report().totals;
   assert.ok(t.shots > 0, `bots shot (${t.shots})`);
   assert.ok(t.hits > 0);
-  assert.equal(t.rejected, 0, 'the driver only fires when the weapon is ready');
+  assert.equal(t.rejected, 0, 'bots only fire when the weapon is ready');
   const off = new Match({ seed: 11, soldiers: 2, systems: [...SYSTEMS], settings: { combat: 'tab' } });
   for (let i = 0; i < 20 * 120; i++) off.tick(DT);
   assert.equal(off.aim.report().totals.shots, 0);
