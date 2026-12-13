@@ -7,9 +7,9 @@ import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
 import { MATCH, PROJECTILES } from '../shared/game/data.js';
 import { COMBAT } from '../shared/game/combat-data.js';
-import { AIM_BOT } from '../shared/game/aim-data.js';
+import { AIM, AIM_BOT } from '../shared/game/aim-data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
-import { aimTick, throwGrenade, aimBotStats, modeRoll, aimShare, arcDir, crosshair } from '../shared/game/bot-aim.js';
+import { aimTick, throwGrenade, aimBotStats, aimShare, arcDir, crosshair } from '../shared/game/bot-aim.js';
 
 COMBAT.pvpDamage = 1;
 const DT = 0.05;
@@ -204,28 +204,93 @@ test('determinism: the same seed gives the same aim stats', () => {
   assert.ok(JSON.parse(a).totals.shots > 0, 'bots shot');
 });
 
-test('mode choice: a fixed roll on the id against AIM_BOT.share (settings.aimBots overrides); forced settings win', () => {
-  const modes = (settings) => {
-    const m = new Match({ seed: 5, soldiers: 8, systems: [...SYSTEMS], settings });
-    for (let i = 0; i < 20 * (MATCH.firstSpawnTime + 4); i++) m.tick(DT);
-    const bots = [...m.players.values()].filter((p) => p.bot && p.role === 'soldier');
-    return { m, bots, on: bots.filter((p) => m.aim.mode(p)) };
-  };
-  const d = modes({});
+const modesOf = (settings, { seed = 5, soldiers = 8 } = {}) => {
+  const m = new Match({ seed, soldiers, systems: [...SYSTEMS], settings });
+  for (let i = 0; i < 20 * (MATCH.firstSpawnTime + 4); i++) m.tick(DT);
+  const bots = [...m.players.values()].filter((p) => p.bot && p.role === 'soldier');
+  return { m, bots, on: bots.filter((p) => m.aim.mode(p)) };
+};
+const teamBots = (d, t) => d.bots.filter((p) => p.team === t);
+/** Professions with 2+ bots in a team that are all in one mode. */
+const lopsided = (d, t) => {
+  const by = {};
+  for (const p of teamBots(d, t)) (by[p.prof] ??= []).push(d.m.aim.mode(p));
+  return Object.entries(by).filter(([, v]) => v.length >= 2 && v.every((x) => x === v[0])).map(([k]) => k);
+};
+
+test('mode choice: per team round(share x bots) in aim mode (settings.aimBots overrides); forced settings win', () => {
+  const d = modesOf({});
   assert.equal(aimShare(d.m), AIM_BOT.share);
-  assert.deepEqual(d.on.map((p) => p.id), d.bots.filter((p) => modeRoll(p.id) < AIM_BOT.share).map((p) => p.id));
+  for (const t of [0, 1]) {
+    const tb = teamBots(d, t);
+    assert.equal(tb.filter((p) => d.m.aim.mode(p)).length, Math.round(AIM_BOT.share * tb.length), `team ${t} count`);
+  }
   assert.ok(d.on.length > 0 && d.on.length < d.bots.length, `${d.on.length} of ${d.bots.length}`);
-  assert.ok(Math.abs(d.on.length / d.bots.length - AIM_BOT.share) <= 0.15, 'about the share');
   // Kept for the match: a dead bot respawns in the same mode.
   const p = d.on[0];
   d.m.damagePlayer(p, 1e9, null, null);
   for (let i = 0; i < 20 * 20 && !p.alive; i++) d.m.tick(DT);
   assert.ok(p.alive && d.m.aim.mode(p), 'same mode after a respawn');
 
-  assert.equal(modes({ aimBots: 0 }).on.length, 0);
-  const all = modes({ aimBots: 1 });
+  assert.equal(modesOf({ aimBots: 0 }).on.length, 0);
+  const all = modesOf({ aimBots: 1 });
   assert.equal(all.on.length, all.bots.length);
-  const tab = modes({ combat: 'tab' }), aim = modes({ combat: 'aim' });
+  const tab = modesOf({ combat: 'tab' }), aim = modesOf({ combat: 'aim' });
   assert.equal(tab.on.length, 0);
   assert.equal(aim.on.length, aim.bots.length);
+});
+
+test('mode choice: both teams get the same count, spread across professions, for several seeds and shares', () => {
+  for (const seed of [3, 7, 11, 23]) for (const share of [0.4, 0.5]) {
+    const d = modesOf({ aimBots: share }, { seed, soldiers: 16 });
+    const n0 = teamBots(d, 0).length, n1 = teamBots(d, 1).length;
+    assert.equal(n0, n1, 'equal teams');
+    const c = (t) => teamBots(d, t).filter((p) => d.m.aim.mode(p)).length;
+    assert.equal(c(0), Math.round(share * n0), `seed ${seed} share ${share} team 0`);
+    assert.equal(c(0), c(1), `seed ${seed} share ${share}: same count per team`);
+  }
+});
+
+test('mode choice: no profession with 2+ bots is all aim or all tab when the count allows', () => {
+  for (const seed of [3, 7, 11, 23]) {
+    const d = modesOf({ aimBots: 0.5 }, { seed, soldiers: 16 });
+    for (const t of [0, 1]) {
+      const profs = new Set(teamBots(d, t).map((p) => p.prof));
+      const bad = lopsided(d, t);
+      // With P professions and a aim slots (a >= P), every profession with 2+ bots has an aim bot; likewise for tab.
+      const a = teamBots(d, t).filter((p) => d.m.aim.mode(p)).length, tabs = teamBots(d, t).length - a;
+      if (a >= profs.size && tabs >= profs.size) assert.deepEqual(bad, [], `seed ${seed} team ${t}`);
+    }
+  }
+});
+
+test('mode choice: deterministic from the seed, and it varies with the seed', () => {
+  const ids = (seed) => modesOf({ aimBots: 0.5 }, { seed, soldiers: 16 }).on.map((p) => p.id).join(',');
+  assert.equal(ids(7), ids(7));
+  assert.notEqual(new Set([3, 7, 11, 23, 31].map(ids)).size, 1, 'the aim group is not the same slots every seed');
+});
+
+test('mode choice: a late joiner keeps the team count near the target; a bot keeps its mode', () => {
+  const m = new Match({ seed: 7, soldiers: 8, systems: [...SYSTEMS], settings: { aimBots: 0.5 } });
+  for (let i = 0; i < 20 * (MATCH.firstSpawnTime + 4); i++) m.tick(DT);
+  const count = (t) => [...m.players.values()].filter((p) => p.bot && p.team === t && m.aim.mode(p)).length;
+  const size = (t) => [...m.players.values()].filter((p) => p.bot && p.team === t).length;
+  const before = [...m.players.values()].filter((p) => p.bot).map((p) => [p.id, m.aim.mode(p)]);
+  for (let k = 0; k < 4; k++) {
+    const p = m.addBot(0);
+    for (let i = 0; i < 20 * (MATCH.firstSpawnTime + 6) && !p.alive; i++) m.tick(DT);
+    assert.ok(p.alive, 'joined');
+    assert.equal(count(0), Math.round(0.5 * size(0)), `after joiner ${k + 1}`);
+  }
+  for (const [id, was] of before) assert.equal(m.aim.mode(m.players.get(id)), was, 'earlier bots keep their mode');
+});
+
+test('mode choice: --aim-flip swaps the groups within each team', () => {
+  const run = () => modesOf({ aimBots: 0.5 }, { seed: 11, soldiers: 16 });
+  const a = run();
+  AIM.botFlip = true;
+  let b;
+  try { b = run(); } finally { AIM.botFlip = false; }
+  assert.equal(a.bots.length, b.bots.length);
+  for (const p of a.bots) assert.equal(b.m.aim.mode(b.m.players.get(p.id)), !a.m.aim.mode(p), `bot ${p.id} flipped`);
 });
