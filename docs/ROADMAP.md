@@ -5,6 +5,18 @@
 The coordinating session rewrites this note at the end of every phase, so a new session can continue from it alone.
 Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 
+> **Update 2026-12-13 (latest, read this first): session `claude/roadmap-orchestrator-2`** (from main `192e793`; 1537 tests, 69 smoke
+> scenarios, `npm run gate` green with only known load flakes, each passing alone). Merged and pushed: **P6.1** feats and catalysts,
+> **P6.2** workshop API, **P6.3** workshop screen, **P5.5** loadout presets + bring-lock race fix + stash `locked` flag, **Q.9** melee
+> weapons (Medieval Weapons pack, CC0), **Q.2** Quaternius soldier as the default body (`?oldchar` fallback), **AI.place-ctx** (the
+> `CommanderAI.place()` iterator bug; AI wall cap 8, `commander-data.js`), **Track A** aim mode: A.1 shared system, A.2 client (Alt+`,
+> first person, +10%, no hit roll, `settings.combat`), A.3 bot skill model, A.3b even per-team/profession aim split; smoke fixes
+> (`locker` AI reservation, `vision-fog` minimap zoom). Release 0 gate list refreshed (R0.1 = Q.2 + Q.4, R0.10 database, R0.11 aim
+> playtest, R0.12 release smoke). **Next:** Q.4 (four races, two factions on the Quaternius body; part of R0.1), A.4 (human aim playtest:
+> owner), Q.2 triangle reduction (about 2.5x the old model), Q.3/Q.5, kill marker for creatures and an aim-mode controls hint, stale
+> Track V rows. **Owner items:** create the Turso DB (R0.10), playtest aim mode (A.4), hand-check Q.2 sheets in `artifacts/stepQ2/`.
+> **Usage lesson:** an Opus and a Sonnet agent together overran the five-hour window (103%) once; check usage before starting the second agent.
+>
 > **Owner request 2026-12-12: aim mode (Track A, DESIGN §17.17)**, true first-person shooting beside tab-target: +10% damage, first person only, no hit roll, per-match option `settings.combat`. Queued after the current list unless the owner says otherwise.
 >
 > **Owner decision 2026-12-12: character direction = Quaternius base characters.** `?qchar` becomes the default; Q.2-Q.5 build on it.
