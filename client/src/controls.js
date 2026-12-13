@@ -173,7 +173,7 @@ export class Controls {
 
   /** The point on the ground (or a wall) under the cursor, or screen centre while it is hidden: for ground-targeted actions. */
   groundPoint() {
-    const g = this.g, cam = g.camera, hidden = this.right || this.orbiting;
+    const g = this.g, cam = g.camera, hidden = this.right || this.orbiting || !!g.inputMode?.cursorHidden;
     const x = hidden ? 0 : (this.cursor.x / innerWidth) * 2 - 1, y = hidden ? 0 : -(this.cursor.y / innerHeight) * 2 + 1;
     cam.updateMatrixWorld();
     const o = cam.position.toArray();
@@ -278,7 +278,7 @@ export class Controls {
     let fwd = D('forward') - D('back');
     let strafe = D('strafeRight') - D('strafeLeft');
     const turnKeys = D('turnRight') - D('turnLeft');
-    if (this.right) strafe += turnKeys; else s.yaw -= turnKeys * C.turnRate * dt;
+    if (this.right || this.g.inputMode?.turnIsStrafe) strafe += turnKeys; else s.yaw -= turnKeys * C.turnRate * dt; // aim mode: A and D strafe
     if (fwd !== 0 || strafe !== 0) this.autorun = false;
     this.assistFace(dt, turnKeys !== 0, fwd !== 0 || strafe !== 0 || this.autorun || (this.left && this.right));
     if (this.autorun || (this.left && this.right)) fwd = Math.max(fwd, 1);
