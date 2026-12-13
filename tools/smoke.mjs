@@ -176,27 +176,52 @@ try {
     await page.screenshot({ path: path.join(out, 'pairing-mobile.png') });
   }, { viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  // Q.1 spike: the Quaternius-rig Terran (client/src/q-character.js) behind the starfall.qchar switch, off in every other scenario.
+  // Q.2: the Quaternius base character is the default body of every soldier. The picker shows it, a solo match uses it for me and for a
+  // remote bot of each faction, `?oldchar` brings the old model back, and a failed asset load falls back to the old one by itself.
   if (!existsSync(path.join(root, 'client/public/models/q/base/Superhero_Male_FullBody.glb'))) console.log(formatResultLine({ name: 'qchar-spike', skipped: true }), '\nskip qchar-spike: client/public/models/q/base/Superhero_Male_FullBody.glb is missing (Q.1b base characters)');
   else await scenario(browser, 'qchar-spike', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true, race: 'terran' });
     await page.evaluate(() => localStorage.setItem('starfall.race', 'terran'));
     await page.goto(base);
-    await page.waitForSelector('[data-mode="qchar-preview"]', { timeout: 30000 });
-    await page.click('[data-mode="qchar-preview"]');
+    await page.waitForSelector('[data-mode="qchar-use"]', { timeout: 30000 });
     await page.waitForTimeout(3000);
+    const label = await page.textContent('[data-mode="qchar-use"]');
+    if (!/new/i.test(label)) throw new Error(`the picker does not default to the new soldier model: "${label}"`);
+    if (/Quaternius rig|spike/i.test(await page.evaluate(() => document.querySelector('.preview-labels')?.innerText || ''))) throw new Error('stale Quaternius-rig label in the race picker');
     await page.screenshot({ path: path.join(out, 'qchar-picker.png') });
-    await page.evaluate(() => localStorage.setItem('starfall.qchar', '1'));
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await deployKey(page);
     await fastForward(page, 15);
-    await page.waitForTimeout(2500);
-    const n = await page.evaluate(() => [...window.starfall.game.bodies.values()].filter((b) => b.character.q).length);
-    if (!n) throw new Error('no body is using the Quaternius model with starfall.qchar on');
+    await page.waitForFunction(() => [...window.starfall.game.bodies.values()].some((b) => b.character.q), null, { timeout: 30000 });
+    await page.waitForTimeout(1500);
+    const st = await page.evaluate(() => {
+      const g = window.starfall.game, bodies = [...g.bodies.entries()];
+      const remote = bodies.filter(([id, b]) => id !== g.myId);
+      return { mine: !!g.myBody.q, remote: remote.length, remoteQ: remote.filter(([, b]) => b.character.q).length, factions: [...new Set(remote.filter(([, b]) => b.character.q).map(([, b]) => b.character.q.faction))] };
+    });
+    if (!st.mine) throw new Error('my own body is not the Quaternius soldier by default');
+    if (!st.remote || st.remoteQ < st.remote) throw new Error(`remote bots: ${st.remoteQ} of ${st.remote} render with the Quaternius body`);
     await page.screenshot({ path: path.join(out, 'qchar-solo.png') });
-  });
+    // the switch back to the old model, and the fallback when the files are missing
+    await page.goto(`${base}/?solo&oldchar`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 10);
+    await page.waitForTimeout(1500);
+    const old = await page.evaluate(() => [...window.starfall.game.bodies.values()].filter((b) => b.character.q).length + (window.starfall.game.myBody.q ? 1 : 0));
+    if (old) throw new Error('?oldchar still builds Quaternius bodies');
+    await page.route('**/models/q/**', (r) => r.abort());
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 10);
+    await page.waitForTimeout(2500);
+    const fb = await page.evaluate(() => { const g = window.starfall.game; return { q: [...g.bodies.values()].filter((b) => b.character.q).length + (g.myBody.q ? 1 : 0), old: [...g.bodies.values()].filter((b) => b.character.model).length + (g.myBody.model ? 1 : 0) }; });
+    if (fb.q) throw new Error('missing Quaternius files but a body claims to use them');
+    if (!fb.old) throw new Error('missing Quaternius files: no body fell back to the old model');
+  }, { viewport: { width: 1280, height: 720 } }, /Failed to load resource/);  // the aborted Quaternius requests are the point of the last step
 
   await scenario(browser, 'solo-soldier', async (page) => {
     await page.goto(base);

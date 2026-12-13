@@ -1,5 +1,5 @@
-// Track Q.1 spike: numbers for the Quaternius-rig character (q-character.js). Nothing here is read unless the switch is on
-// (`starfall.qchar` = 1 in localStorage, or ?qchar in the URL).
+// Track Q: numbers for the Quaternius-rig character (q-character.js). Since Q.2 it is the default soldier; `?oldchar` or
+// `starfall.qchar` = 0 in localStorage brings the old MakeHuman model back (it is also the automatic fallback when the files do not load).
 
 export const Q_MODEL = {
   clips: '/models/q/ual-mannequin.glb',   // Quaternius Universal Animation Library (Standard), CC0: only its 46 clips are used, the Mannequin body is not drawn
@@ -24,7 +24,15 @@ export const Q_LOOKS = {
   terranF: { body: 'female', skin: 'light', hair: 'buzzedFemale', hairTint: '#4a3526', helmet: true },
 };
 export const Q_SKIN_BONES = /^(Head|neck|hand|thumb|index|middle|ring|pinky)/;   // bare skin shows here; the rest of the body is the bodysuit
-export const Q_LOOK_BY_RACE = { terran: 'terran' };   // races that have a Quaternius look; the others keep their own models
+export const Q_LOOK_BY_RACE = { terran: 'terran', graven: 'terran', lumen: 'terran', kestrel: 'terran' };   // races that have a Quaternius look (Q.2: all four share the one body; Q.4 gives them their own)
+// Per-race proportions on the shared body, on top of the height the race has (shared/races.js: the whole body is scaled to it).
+// `w` widens or narrows the body (x and z), `arms` and `legs` stretch those limbs only (1 = as modelled; legs are scaled about the hips).
+export const Q_RACE_SHAPE = {
+  terran: { w: 1, arms: 1, legs: 1 },
+  graven: { w: 1.14, arms: 1.06, legs: 0.96 },   // heavy and wide
+  lumen: { w: 0.93, arms: 1, legs: 1 },          // gaunt and tall
+  kestrel: { w: 0.95, arms: 1, legs: 1.06 },     // long-legged
+};
 
 // Our states to Universal Animation Library clips. `nominal` is the ground speed a clip covers at timeScale 1, in game units/s
 // (the game's jog is 8.5 and sprint 13, so the clips run faster than authored: the timeScale follows the real speed).
@@ -37,6 +45,7 @@ export const Q_CLIPS = {
   jumpLoop: 'Jump_Loop',
   jumpLand: 'Jump_Land',
   melee: 'Sword_Attack',
+  meleeIdle: 'Sword_Idle',    // the upper body of a soldier who holds a blade or hammer
   hit: 'Hit_Chest',
   death: 'Death01',
   aim: 'Pistol_Aim_Neutral',   // the standard pack has no rifle clips: this two-handed aim pose carries the rifle
@@ -47,9 +56,12 @@ export const Q_CLIPS = {
 };
 
 export const Q_MOTION = {
-  nominal: { walk: 3.2, jog: 7.0, sprint: 11.0 },   // m/s per clip at timeScale 1 (tuned on the foot-slide sheets)
-  speedAt: { walk: 2.6, jog: 8.5, sprint: 13 },     // blend centres (the game's walk-ish, JOG_SPEED, SPRINT_SPEED), x race speed
-  minTime: 0.7, maxTime: 1.7,                       // timeScale limits
+  // Ground speed each clip covers at timeScale 1, in m/s: the speed of the planted foot against the body, measured on the retargeted
+  // clips by `node tools/q2-sheet.mjs --slide` (artifacts/stepQ2/foot-slide-terran.json). Q.1 had guessed 3.2 / 7.0 / 11.0: the feet slid
+  // by 70 % at a walk and 20 % at the jog; with these the stance foot keeps up with the ground at the three blend centres.
+  nominal: { walk: 0.97, jog: 6.2, sprint: 8.7 },
+  speedAt: { walk: 2.0, jog: 8.5, sprint: 13 },     // blend centres (a brisk walk, JOG_SPEED, SPRINT_SPEED), x race speed
+  time: { walk: [0.5, 2.1], jog: [0.6, 1.8], sprint: [0.8, 1.8] },   // timeScale limits per clip (the walk clip is slow: it is sped up the most)
   idleBelow: 0.4,
   fade: 0.18,                                       // s, crossfade between locomotion clips
   // Hip-to-torso twist (q-locomotion.js). The legs turn toward the travel direction by at most `maxTwist`; the chest takes it
@@ -61,6 +73,9 @@ export const Q_MOTION = {
   twistRamp: 2.0,                                   // m/s above idleBelow over which the twist builds up (slow shuffles do not twist)
   dirFollow: 12,                                    // 1/s, forward <-> reverse clip direction easing
   chestShare: [0.25, 0.4, 0.35],                    // spine.001..003: how the chest takes back the leg turn
+  // Turn-in-place (q-locomotion.js): a standing soldier keeps the feet planted while the aim turns; once the legs are `turnStart` rad
+  // off the aim they step round at `turnRate` until `turnStop`, with the walk clip at `turnStepWeight` blended in.
+  turnStart: 0.75, turnStop: 0.08, turnRate: 4.2, turnStepWeight: 0.9,
   jumpStartTime: 0.28, landTime: 0.3,
   swingSpeed: 1.6, swingFade: 0.08, hitTime: 0.3,   // the melee clip (1.5 s, long recovery) is played 1.6x; hit reaction length
   velocitySmooth: 14,                               // 1/s
@@ -72,6 +87,7 @@ export const Q_BONES = {
   hips: 'pelvis', spine: ['spine_01', 'spine_02', 'spine_03'], neck: 'neck_01', head: 'Head',
   handR: 'hand_r', handL: 'hand_l',
   lower: /^(pelvis|thigh|calf|foot|ball)/,
+  arms: /^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/,   // the sword clips drive only these (the clips' own torso is hunched); the spine keeps the locomotion pose
 };
 
 // Retargeting: Universal Animation Library bone -> base character bone. Both rigs are Quaternius T-pose rigs whose bone axes
@@ -96,7 +112,30 @@ export const Q_RETARGET = (() => {
 export const Q_RETARGET_ROOT = { from: 'DEF-hips', to: 'pelvis' };   // the bone whose translation is copied, scaled by the rest height ratio
 
 // Rifle in the right hand: offset in the aim frame (x right, y up, z forward) from the hand bone, metres, and scale.
-export const Q_WEAPON = { offset: [0.0, 0.0, 0.1], scale: 1.0 };
+export const Q_WEAPON = { offset: [0.0, 0.0, 0.1], scale: 1.0, meleeTurn: [1.35, 0, 0] };   // meleeTurn: extra euler turn (rad, XYZ) of a blade or hammer in the hand, on top of the rifle grip
+
+// The gait look (anim-data.js GAIT_LOOKS, the `starfall.gait` setting) on the Quaternius clips: `cadence` multiplies the clip speed
+// (more steps for the same ground speed: the feet stay down longer and slide a little, like the old Runner look).
+export const Q_GAIT = { sprinter: { cadence: 1 }, runner: { cadence: 1.12 } };
+
+// The M.3d action animations (action-anim-data.js holds their curves) on the Quaternius rig. The ActionLayer still computes lean, sway,
+// chest yaw, head pitch and the recoil shoulder kick for the pose the old rig used; here they are turned into bone rotations about
+// the character's own axes. `lean`: how the lean is shared over spine_01..03, `yaw` the same for the chest turn, `head` the head share
+// that goes to the neck (rest to the head), `swing` how much of the layer's lean and turn is added while the sword clip plays (the
+// clip has its own body motion), `arm` how much of the recoil kick the upper arms take.
+export const Q_ACTION = {
+  lean: [0.3, 0.4, 0.3], yaw: [0.25, 0.4, 0.35], neck: 0.35,
+  swing: 0.9, arm: 1, flinchArm: 0.5,
+  // Swing clip: the first `span` of the clip is played over the swing's time (wind-up, strike, recover) and faded in and out.
+  swingClip: 'melee', span: [0, 0.78], swingFade: 0.07,
+  // A hit that took at least `hitClipFrom` of the max health also plays the hit clip, at an amplitude of up to `hitClipMax`.
+  hitClipFrom: 0.08, hitClipMax: 0.8, hitClipTime: 0.3,
+};
+
+// Death (the clip plays whole-body; the direction and timing come from action-anim-data.js DEATH). The clip falls backwards,
+// `clipFall` = [x, z] in the body's frame; the body is turned about the vertical so that it falls away from the attacker instead.
+// `fit` scales the clip so that it takes about `fit` x (delay + buckle + fall) of the race's DEATH numbers.
+export const Q_DEATH = { clipFall: [0, -1], fit: 1.5, fadeIn: 0.08 };
 
 // ---------------------------------------------------------------- armour (built in code, attached to bones)
 // Palettes. Aurex: clean white and gold. The Unbound: rough, patched dark teal and rust.
@@ -155,3 +194,7 @@ export const Q_PATCHES = [
   { bone: 'thigh_r', at: [0.0, 0.45, 0.5], size: [0.11, 0.16, 0.02], rot: 0.1 },
   { bone: 'calf_l', at: [0.0, 0.55, 0.5], size: [0.1, 0.14, 0.02], rot: -0.2 },
 ];
+
+// Level of detail by RenderBudget tier (0 near .. 2 far): what is not drawn. Names are `qrole`s of the body parts (eyes, brow) or armour
+// mesh names (armour-<material>); the body itself and the helmet and chest plates always stay.
+export const Q_LOD = [[], ['eyes', 'brow', 'armour-glow'], ['eyes', 'brow', 'armour-glow', 'armour-trim', 'armour-dark', 'armour-patch']];

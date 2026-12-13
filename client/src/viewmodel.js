@@ -39,7 +39,9 @@ function tube(g, mat, r1, r2, len, x, y, z) {
  * below (kit missing or `?procgun`). Kit models share geometry and materials: dispose with `disposeGun`.
  */
 export function gunModel(weapon, team, tier = 1) {
-  return kitGun(weapon, team, tier) || kitMelee(weapon, team, tier) || procGunModel(weapon, team);
+  const g = kitGun(weapon, team, tier) || kitMelee(weapon, team, tier) || procGunModel(weapon, team);
+  g.userData.weapon = weapon;   // Q.2: the held model says which weapon it is (a character holds a blade differently from a rifle)
+  return g;
 }
 
 /** Free a gun made by gunModel (the kit's geometry and materials are shared and stay). */

@@ -1,0 +1,38 @@
+[
+ {
+  "race": "terran",
+  "sp": 2,
+  "clip": "walk",
+  "ts": 2.06,
+  "clipV": 0.99,
+  "footV": 2.043,
+  "slide": 0.673,
+  "slidePct": 33.6,
+  "flight": 0,
+  "n": 223
+ },
+ {
+  "race": "terran",
+  "sp": 8.5,
+  "clip": "jog",
+  "ts": 1.37,
+  "clipV": 6.17,
+  "footV": 8.458,
+  "slide": 0.632,
+  "slidePct": 7.4,
+  "flight": 0.63,
+  "n": 22
+ },
+ {
+  "race": "terran",
+  "sp": 13,
+  "clip": "sprint",
+  "ts": 1.49,
+  "clipV": 4.74,
+  "footV": 7.089,
+  "slide": 8.342,
+  "slidePct": 64.2,
+  "flight": 0.48,
+  "n": 36
+ }
+]

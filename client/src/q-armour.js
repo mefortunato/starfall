@@ -326,17 +326,63 @@ export function armourFor(root, faction) {
   return out;
 }
 
-/** Hang the armour of `faction` on the bones of `scene` (a clone of the rest-pose body). Returns the added meshes. */
+const skinBuilds = new Map();   // faction -> [{ mat, geo }]: the armour as one skinned geometry per material (Q.2)
+
+/**
+ * The armour of `faction` as ONE geometry per material, skinned rigidly (weight 1) to the bone each part sits on, in the model space of
+ * the body mesh of `template`. A character then draws its whole armour in a handful of skinned meshes that share the body's skeleton,
+ * instead of 40-odd small meshes hung on bones (Q.1): the draw calls of ten soldiers drop by about four fifths.
+ */
+function skinnedArmour(template, faction) {
+  if (skinBuilds.has(faction)) return skinBuilds.get(faction);
+  const items = armourFor(template, faction);
+  let body = null;
+  template.traverse((o) => { if (!body && o.isSkinnedMesh && o.userData.qrole === 'body') body = o; });
+  template.updateMatrixWorld(true);
+  const idx = new Map(body.skeleton.bones.map((b, i) => [b.name, i]));
+  const bindInv = body.bindMatrix.clone().invert();
+  const byMat = new Map();
+  for (const it of items) {
+    const bone = body.skeleton.bones[idx.get(it.bone)];
+    if (!bone) continue;
+    const g = it.geo.clone();
+    // skinning computes bindInv * boneWorld * boneInverse * bind * v; with v = bindInv * boneInverse^-1 * L a vertex sits at boneWorld * L,
+    // i.e. rigidly on its bone, whether or not the bones' rest pose equals the pose the body was bound in
+    g.applyMatrix4(bindInv.clone().multiply(body.skeleton.boneInverses[idx.get(it.bone)].clone().invert()));
+    const n = g.attributes.position.count, si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) { si[i * 4] = idx.get(it.bone); sw[i * 4] = 1; }
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4));
+    g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4));
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'skinIndex', 'skinWeight'].includes(k)) g.deleteAttribute(k);
+    if (!byMat.has(it.mat)) byMat.set(it.mat, []);
+    byMat.get(it.mat).push(g);
+  }
+  const out = [];
+  for (const [mat, geos] of byMat) {
+    const uvAll = geos.every((g) => g.attributes.uv);
+    if (!uvAll) geos.forEach((g) => g.deleteAttribute('uv'));
+    const geo = mergeGeometries(geos, false);
+    geo.computeBoundingSphere();
+    out.push({ mat, geo });
+  }
+  skinBuilds.set(faction, out);
+  return out;
+}
+
+/** Put the armour of `faction` on `scene` (a clone of the rest-pose body): one skinned mesh per material on the body's skeleton. Returns the meshes. */
 export function wearArmour(scene, faction, template) {
-  const bones = new Map();
-  scene.traverse((o) => { if (o.isBone) bones.set(o.name, o); });
+  let body = null;
+  scene.traverse((o) => { if (!body && o.isSkinnedMesh && o.userData.qrole === 'body') body = o; });
   const meshes = [];
-  for (const it of armourFor(template, faction)) {
-    const m = new THREE.Mesh(it.geo, armourMaterial(faction, it.mat));
+  for (const it of skinnedArmour(template, faction)) {
+    const m = new THREE.SkinnedMesh(it.geo, armourMaterial(faction, it.mat));
     m.castShadow = true;
     m.frustumCulled = false;
-    m.name = `armour-${it.bone}-${it.mat}`;
-    bones.get(it.bone)?.add(m);
+    m.name = `armour-${it.mat}`;
+    m.userData.qrole = 'armour';
+    m.position.copy(body.position); m.quaternion.copy(body.quaternion); m.scale.copy(body.scale);   // the same place as the body mesh
+    body.parent.add(m);
+    m.bind(body.skeleton, body.bindMatrix);
     meshes.push(m);
   }
   return meshes;

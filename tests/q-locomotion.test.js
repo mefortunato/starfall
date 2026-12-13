@@ -112,3 +112,44 @@ test('locoStep does not modify its input', () => {
   locoStep(st, 3, 4, DT, P);
   assert.deepEqual(st, copy);
 });
+
+// ---------------------------------------------------------------- Q.2: turn-in-place
+
+const turnSeq = (st, dAims) => { const out = [st]; for (const d of dAims) { st = locoStep(st, 0, 0, DT, P, d); out.push(st); } return out; };
+
+test('turn in place: a standing soldier keeps the feet planted for a small turn of the aim', () => {
+  const out = turnSeq(makeLocoState(), Array.from({ length: 30 }, () => 0.01));   // 0.3 rad over half a second
+  const last = out.at(-1);
+  assert.ok(Math.abs(last.offset + 0.3) < 1e-6, `legs stay put: offset ${last.offset}`);
+  assert.equal(last.turning, 0);
+});
+
+test('turn in place: past the start angle the feet step round to the aim, at the capped rate, and stop under it', () => {
+  let out = turnSeq(makeLocoState(), Array.from({ length: 12 }, () => 0.12));   // 1.4 rad in 0.2 s (faster than the feet can step): the legs are dragged to the clamp
+  assert.ok(out.at(-1).turning === 1 && Math.abs(out.at(-1).offset) > P.turnStart);
+  const rest = turnSeq(out.at(-1), Array.from({ length: 120 }, () => 0));
+  for (let i = 1; i < rest.length; i++) assert.ok(Math.abs(rest[i].offset - rest[i - 1].offset) / DT <= P.turnRate + 1e-6, 'never faster than turnRate');
+  const end = rest.at(-1);
+  assert.ok(Math.abs(end.offset) < P.turnStop + 1e-6, `ends under the aim: ${end.offset}`);
+  assert.equal(end.turning, 0);
+  assert.ok(rest.some((s) => s.turning === 1), 'the stepping flag was raised on the way');
+});
+
+test('turn in place: the offset never leaves the clamp, whatever the aim does', () => {
+  let st = makeLocoState();
+  for (let i = 0; i < 600; i++) { st = locoStep(st, 0, 0, DT, P, ((i * 7919) % 100 - 50) / 100); assert.ok(Math.abs(st.offset) <= P.maxTwist + 1e-9 && Number.isFinite(st.offset)); }
+});
+
+test('turn in place: starting to move from a turned stance eases the legs to the travel direction without a jump', () => {
+  let st = turnSeq(makeLocoState(), Array.from({ length: 8 }, () => 0.12)).at(-1);
+  const o0 = st.offset;
+  st = locoStep(st, 8.5, 0, DT, P, 0);
+  assert.ok(Math.abs(st.offset - o0) <= P.maxTurnRate * DT + 1e-9);
+  assert.equal(st.turning, 0);
+});
+
+test('without an aim input the legs always ease back under the aim (the Q.1b behaviour)', () => {
+  let st = { offset: 0.6, mode: 1, dir: 1 };
+  for (let i = 0; i < 90; i++) st = locoStep(st, 0, 0, DT, P);
+  assert.ok(Math.abs(st.offset) < 0.01);
+});
