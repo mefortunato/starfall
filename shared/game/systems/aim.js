@@ -17,7 +17,7 @@
 //   stats(p) → { shots, hits, heads, rejected, dmg }   accuracy, kept per player (hits: shots whose ray touched an enemy target)
 //   flagged(p) → bool             a person whose accuracy or head rate is past AIM.flag (for the review, A.4; bots are never flagged)
 //   report() → { setting, players: [...], totals }   what tools/sim.mjs prints
-//   botDriver                     true (default): a bot in aim mode fires straight at its engaged target. A.3 sets it false and fires itself.
+//   Bots (A.3) fire through fire() themselves, with a skill model (shared/game/bot-aim.js); they also pick their mode there.
 //
 // Messages: aimmode { on } and shot { o, d, ts } (client → match); aimmode { id, on, at } to everyone when a mode takes effect,
 // aimmode { id, on, at, pending: 1 } to the asker when a switch starts (at = when it completes), aimmode { id, on, refused } to the asker
@@ -39,7 +39,6 @@ const len3 = (v) => Math.hypot(v[0], v[1], v[2]);
 export default function aim(match) {
   const rnd = mulberry32((match.seed ^ 0xa1a1) >>> 0);
   const setting = AIM.settings.includes(match.settings.combat) ? match.settings.combat : AIM.defaultSetting;
-  const botShare = clamp(Number(match.settings.aimBots) || 0, 0, 1);
   const states = new Map();   // player id → { sw, shots, hits, heads, rejected, dmg }
   const dmgByMode = { aim: 0, tab: 0 };
   const S = (p) => { let s = states.get(p.id); if (!s) { s = { sw: null, shots: 0, hits: 0, heads: 0, rejected: 0, dmg: 0 }; states.set(p.id, s); } return s; };
@@ -314,21 +313,6 @@ export default function aim(match) {
     match.actions.use = (p, ...rest) => (states.get(p.id)?.sw ? 'switching' : use(p, ...rest));
   }
 
-  // ---------------------------------------------------------------- bots (until A.3)
-
-  const isAimBot = (p) => botShare > 0 && ((p.id * AIM.botRollStep) % 1) < botShare;
-
-  /** A bot in aim mode fires straight at its fighting target: no reaction time, no spread (A.3 replaces this with a skill model). */
-  function botFire(p) {
-    const tid = combat().engagedOf(p), a = p.arsenal;
-    const t = tid && combat().resolve(tid), wc = WEAPON_COMBAT[a?.cur];
-    if (!t || !t.alive || !wc || a.reloading || combat().stunned(p) || match.actions?.casting(p)) return;
-    if (combat().canAttack(p, tid, wc.range) !== null || !canFire(a, now(), 0)) return;
-    const eye = combat().eyeOf(p), at = combat().aimPoint(t);
-    const v = [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]], l = len3(v) || 1;
-    fire(p, eye, [v[0] / l, v[1] / l, v[2] / l], now());
-  }
-
   // ---------------------------------------------------------------- stats
 
   const stats = (p) => { const s = states.get(p.id); return s ? { shots: s.shots, hits: s.hits, heads: s.heads, rejected: s.rejected, dmg: Math.round(s.dmg) } : { shots: 0, hits: 0, heads: 0, rejected: 0, dmg: 0 }; };
@@ -343,7 +327,7 @@ export default function aim(match) {
     return { setting, players, totals };
   }
 
-  match.aim = { setting, allowed, mode, switching, setMode, fire, stats, flagged, report, botDriver: true };
+  match.aim = { setting, allowed, mode, switching, setMode, fire, stats, flagged, report };
 
   return {
     id: 'aim',
@@ -352,8 +336,6 @@ export default function aim(match) {
       const t = now();
       for (const p of match.players.values()) if (p.alive && p.role === 'soldier') sample(p, t);
       for (const e of match.entities.values()) if (e.alive && e.pos && e.radius && e.height) sample(e, t);
-      if (!match.aim.botDriver) return;
-      for (const p of match.players.values()) if (p.bot && p.alive && p.role === 'soldier' && mode(p) && !states.get(p.id)?.sw) botFire(p);
     },
 
     tick() {
@@ -370,7 +352,6 @@ export default function aim(match) {
       forget(p);
       const s = S(p);
       s.sw = null;
-      if (setting === 'choice' && p.bot && p.aim === undefined && isAimBot(p)) p.aim = true;
       syncFlag(p);
     },
     onKill(v) { const s = states.get(v.id); if (s) s.sw = null; },
