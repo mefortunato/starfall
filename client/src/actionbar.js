@@ -205,9 +205,11 @@ export class ActionBar {
       aim: t.aim, engaged: g.engaged, self: `p${g.myId}`,
       hostile: (tid) => { const d = t.describe(tid); return d ? !!d.hostile && !d.me : null; },
     });
+    const ray = rec.target === 'enemy' || rec.target === 'friendly' ? g.inputMode?.actionRay?.() : null; // aim mode: the match picks the target under the crosshair (A.1)
     if (rec.target === 'ground') msg.at = g.controls.groundPoint();
-    else if (rec.target === 'enemy' && !target) return this.deny(slot, `${rec.name} needs an enemy target (Tab, click or Q)`);
+    else if (rec.target === 'enemy' && !target && !ray) return this.deny(slot, `${rec.name} needs an enemy target (Tab, click or Q)`);
     if (target) msg.target = target;
+    if (ray) { msg.d = ray.d; msg.ts = ray.ts; }
     g.net.send(msg);
     const now = this.now();
     if (rec.cooldown) this.local.set(id, now + rec.cooldown);

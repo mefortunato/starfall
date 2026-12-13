@@ -20,10 +20,10 @@ export const SIZE = { min: 2, max: 10 };   // soldiers per team (humans and bots
 
 /** Defaults for a created match (DESIGN §5). */
 export const SETTING_DEFAULTS = {
-  budget: 'skirmish', size: 5, skill: 'veteran', fields: '5', pressure: 'normal',
+  budget: 'skirmish', size: 5, skill: 'veteran', fields: '5', pressure: 'normal', combat: 'choice',
 };
-// A.1: the combat option (DESIGN §17.17) defaults here, not in SETTING_DEFAULTS, until the client's create form lists it (A.2 then moves it there).
-export const COMBAT_DEFAULT = 'choice';
+// A.1: the combat option (DESIGN §17.17); A.2 folded its default into SETTING_DEFAULTS (the client form lists it). Kept as an alias.
+export const COMBAT_DEFAULT = SETTING_DEFAULTS.combat;
 
 /**
  * Settings that older clients still send (C.1 removed the economy and construction options: there is one of each). They are

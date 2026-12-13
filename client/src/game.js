@@ -25,6 +25,7 @@ import { gunModel } from './viewmodel.js';
 import { onGunKit } from './weapon-models.js';
 import { onMeleeKit } from './melee-models.js';
 import { DEATH, FLINCH, SWING } from './action-anim-data.js';
+import { INTERP } from './anim-data.js';
 import { sfx, setListener } from './sfx.js';
 import { CLIENT_SYSTEMS } from './systems/index.js';
 import { createPost } from './post.js';
@@ -128,6 +129,7 @@ export class Game {
     this.setRole(this.role);
     this.keys = new Set();      // held keys for the commander's camera
     this.mouse = { left: false, right: false };
+    this.inputMode = null;      // set by a system that takes over the soldier's input: { turnIsStrafe, cursorHidden, ownsAmmo(w), ownHit(msg), onKill(msg), actionRay() }; aim mode (systems/aim.js) is the one user
     this.chatting = false;
     this.showScores = false;
     this.snapPerf = performance.now();
@@ -427,6 +429,7 @@ export class Game {
     if (v) { v.alive = false; if (!msg.silent) v.deaths++; }
     if (k && k !== v && !msg.silent) k.kills++;
     if (!msg.silent) this.hud.kill(k, v, msg.w, msg.s ? { type: msg.s, team: msg.st } : null);
+    if (msg.by === this.myId && msg.id !== this.myId) this.inputMode?.onKill?.(msg);
     if (msg.id === this.myId) {
       this.soldier.die();
       this.targeting?.slots.onDeath();
@@ -478,10 +481,11 @@ export class Game {
 
   /** A `hit` event: I attacked (or healed), or I was attacked. */
   onHit(msg) {
-    this.combatText.onHit(msg);
     const mine = msg.a === `p${this.myId}`;
+    if (mine && this.inputMode?.ownHit?.(msg)) return;   // aim mode shows its own merged hit feedback (and the combat text) for hitscan shots
+    this.combatText.onHit(msg);
     if (mine) {
-      this.soldier.attackMade(msg.w);
+      this.soldier.attackMade(msg.w);   // (spends nothing when inputMode.ownsAmmo says the shot already did)
       if (msg.heal) { sfx.mend(); } else {
         if (msg.r > 0) this.hud.hitmarker(false, msg.v?.[0] === 's');
         this.drawAttack(msg.a, msg.v, msg.w, msg.r, true);
@@ -490,7 +494,7 @@ export class Game {
   }
 
   /** Tracer and muzzle flash for an attack (a, v target ids). Projectile weapons show their projectile instead. */
-  drawAttack(a, v, w, r, own = false) {
+  drawAttack(a, v, w, r, own = false, end = null) {   // end: where the ray ended (aim mode shots), instead of the victim's position
     if (w === 'mender') return;
     const shooter = this.bodyOf(a);
     if (shooter && !isMelee(w)) shooter.character.recoil(w);       // a small kick on every shot (action-anim.js)
@@ -498,13 +502,13 @@ export class Game {
       const victim = this.bodyOf(v), at = victim && this.posOf(a);
       if (victim && at) victim.hitFrom = { xz: [at[0], at[2]], at: performance.now() };
     }
-    const to = this.posOf(v);
+    const to = end ? [end[0], end[1], end[2]] : this.posOf(v);
     let from = this.posOf(a);
     if (!from || !to) return;
     if (own) { const e = this.soldier.eye(new THREE.Vector3()); from = [e.x, e.y - 0.15, e.z]; }
     const sock = !isMelee(w) && this.muzzleOf(a, own, from);   // the gun's muzzle socket: flash, tracer and sound start there
     if (sock) from = sock;
-    if (r === 0) { to[0] += (Math.random() - 0.5) * 2.4; to[1] += (Math.random() - 0.5) * 1.6; to[2] += (Math.random() - 0.5) * 2.4; }
+    if (r === 0 && !end) { to[0] += (Math.random() - 0.5) * 2.4; to[1] += (Math.random() - 0.5) * 1.6; to[2] += (Math.random() - 0.5) * 2.4; }
     if (isMelee(w)) { this.drawSwing(a, from, to, w, r); return; }
     this.effects.muzzle(from, w);
     sfx.shot(w, from);
@@ -558,7 +562,20 @@ export class Game {
   }
 
   onShot(msg) {
-    this.drawAttack(msg.a, msg.v, msg.w, msg.r);
+    if (msg.e) { // an aim mode shot (A.1): drawn to where the ray ended; a scatter shot sends one event per pellet, so only the first flashes
+      const key = `${msg.a}|${msg.w}`, now = performance.now(), again = this.lastPellet?.key === key && now - this.lastPellet.at < 40;
+      this.lastPellet = { key, at: now };
+      if (again) { const from = this.posOf(msg.a); if (from) this.effects.tracer(from, msg.e, msg.w); return; }
+    }
+    this.drawAttack(msg.a, msg.v, msg.w, msg.r, false, msg.e || null);
+  }
+
+  /** The match time (s) of the world being drawn right now: other soldiers are drawn `snap.shown` ms behind the newest snapshot. Aim mode stamps its shots with it (the server rewinds to it). */
+  renderMatchTime(now = performance.now()) {
+    const off = this.serverClock.offset;
+    let shown = INTERP.delay;
+    for (const b of this.bodies.values()) { shown = b.snap.shown; break; }
+    return off == null ? this.time - INTERP.delay / 1000 : Math.min(this.time, (now - shown - off) / 1000); // never newer than the newest snapshot (a slow in-page match runs behind the clock)
   }
 
   onEnd(msg) {

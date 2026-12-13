@@ -226,7 +226,7 @@ try {
       const slotted = Object.values(g.actionBar.layout).filter((id) => /basic\.(persist|autotarget)/.test(id || ''));
       return { ids, vis, idle, before, afterClick, cls, afterKey, slotted };
     });
-    if (tog.ids.join() !== 'combat,chain' || !tog.vis) throw new Error(`combat buttons missing or hidden: ${JSON.stringify(tog)}`);
+    if (!/^combat,chain(,aim)?$/.test(tog.ids.join()) || !tog.vis) throw new Error(`combat buttons missing or hidden: ${JSON.stringify(tog)}`);
     if (!/Idle/.test(tog.idle)) throw new Error(`the Combat button should say Idle out of combat: ${JSON.stringify(tog)}`);
     if (tog.afterClick === tog.before || !tog.cls) throw new Error(`clicking Chain did not flip it: ${JSON.stringify(tog)}`);
     if (tog.afterKey !== tog.before) throw new Error(`the U key did not flip Chain back: ${JSON.stringify(tog)}`);
@@ -1824,6 +1824,131 @@ try {
   };
   await scenario(browser, 'hud-layout', (page) => hudLayoutCheck(page, 'desktop'));
   await scenario(browser, 'hud-layout-phone', (page) => hudLayoutCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  // A.2 aim mode (client half of A.1): the toggle (Alt+`) with its pending switch, the forced first-person camera and the crosshair,
+  // A and D strafing instead of turning, the mouse look, the left button firing a `shot` that hurts an enemy placed in front of
+  // the camera (hit marker shown), leaving the mode, and the match option: 'tab' refuses the toggle, 'aim' starts in aim mode.
+  const aimStart = async (page, combat) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true, combat });
+    await page.goto(`${base}/?solo&nofog`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 20);
+    for (let i = 0; i < 6 && !(await page.evaluate(() => window.starfall.game.mode === 'soldier')); i++) { await page.keyboard.press('Space'); await page.waitForTimeout(1200); }
+    await page.waitForFunction(() => window.starfall.game.mode === 'soldier', null, { timeout: 15000 });
+    await page.waitForTimeout(500);
+  };
+  const aimState = (page) => page.evaluate(() => {
+    const g = window.starfall.game, c = document.getElementById('aim-cross'), b = document.querySelector('.aim-toggle');
+    return { mode: !!g.inputMode, third: g.soldier.rig.thirdPerson, cross: !!c && !c.hidden, btn: b && !b.hidden ? b.querySelector('em').textContent : null, pending: !!b?.classList.contains('pending'), yaw: g.soldier.yaw, x: g.soldier.pos.x, z: g.soldier.pos.z };
+  });
+  const aimModeCheck = async (page, tag) => {
+    const phone = tag === 'phone';
+    await aimStart(page, 'choice');
+    const shots = await page.evaluate(() => {
+      const g = window.starfall.game, log = [], send = g.net.send.bind(g.net);
+      g.net.send = (m) => { if (m.t === 'shot' || m.t === 'aimmode') log.push({ ...m, at: performance.now() }); return send(m); };
+      window.__aimLog = log;
+      g.soldier.rig.zoomTarget = g.soldier.rig.dist = 9; // a third-person view to come back to
+      return log;
+    });
+    void shots;
+    await page.waitForTimeout(400);
+    let st = await aimState(page);
+    if (!st.third || st.mode || st.cross || st.btn !== 'TAB') throw new Error(`before the toggle: third person, no crosshair, button TAB: ${JSON.stringify(st)}`);
+    // tab mode: D turns the character
+    await page.keyboard.down('KeyD'); await page.waitForTimeout(500); await page.keyboard.up('KeyD');
+    const turned = (await aimState(page)).yaw - st.yaw;
+    if (Math.abs(turned) < 0.1) throw new Error(`in tab mode D should turn: yaw changed ${turned}`);
+    // toggle: key on a desktop, a tap on the button on a phone
+    if (phone) await page.tap('.aim-toggle'); else await page.keyboard.press('Alt+Backquote');
+    await page.waitForFunction(() => document.querySelector('.aim-toggle.pending'), null, { timeout: 5000 });
+    const pend = await page.evaluate(() => ({ text: document.querySelector('.aim-toggle em').textContent, w: parseFloat(document.querySelector('.aim-prog').style.width) }));
+    if (!/^\d\.\ds$/.test(pend.text)) throw new Error(`the pending switch shows a countdown: ${JSON.stringify(pend)}`);
+    await page.waitForFunction(() => !!window.starfall.game.inputMode, null, { timeout: 15000 });
+    await page.waitForTimeout(400);
+    st = await aimState(page);
+    if (st.third || !st.cross || st.btn !== 'AIM' || st.pending) throw new Error(`aim mode on: first person, crosshair, button AIM: ${JSON.stringify(st)}`);
+    await page.screenshot({ path: path.join(out, `aim-mode-${tag}-on.png`) });
+    if (phone) {
+      // Phones: the toggle and the forced first-person view work; there is no touch fire or look (untuned). The HUD must still not overlap.
+      const r = await openAndMeasure(page, 'soldier');
+      const bad = describeProblems(r, 'phone aim');
+      if (bad.length) { await page.screenshot({ path: path.join(out, 'aim-mode-phone-hud.png') }); throw new Error(`HUD layout in aim mode:\n    ${bad.join('\n    ')}`); }
+      const box = await page.evaluate(() => { const r = document.querySelector('.aim-toggle').getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: innerWidth, h: innerHeight }; });
+      if (box.l < 0 || box.r > box.w || box.t < 0 || box.b > box.h) throw new Error(`the Aim button leaves the screen: ${JSON.stringify(box)}`);
+      await page.screenshot({ path: path.join(out, 'aim-mode-phone-hud.png') });
+      return;
+    }
+    // aim mode: D strafes (no turn) and the mouse turns
+    const before = await aimState(page);
+    await page.keyboard.down('KeyD'); await page.waitForTimeout(500); await page.keyboard.up('KeyD');
+    const after = await aimState(page);
+    if (Math.abs(after.yaw - before.yaw) > 0.02 || Math.hypot(after.x - before.x, after.z - before.z) < 0.5) throw new Error(`in aim mode D should strafe, not turn: ${JSON.stringify({ before, after })}`);
+    await page.mouse.move(600, 360); await page.mouse.move(700, 360);
+    const looked = (await aimState(page)).yaw - after.yaw;
+    if (Math.abs(looked) < 0.05) throw new Error(`the mouse should turn the soldier in aim mode: yaw changed ${looked}`);
+    await page.mouse.move(640, 360); // back to the centre now: any later mouse move would turn the view again
+    await page.waitForTimeout(300);
+    // an enemy 14 m ahead along the view; everything else on the map out of the way
+    const placed = await page.evaluate(async () => {
+      const g = window.starfall.game, m = g.net.match, s = g.soldier, me = m.players.get(g.myId);
+      me.hp = me.maxHp = 1e6;
+      const others = [...m.players.values()].filter((q) => q !== me && q.role === 'soldier');
+      const enemy = others.find((q) => q.team !== me.team);
+      for (const q of others) if (q !== enemy) { q.alive = false; q.respawnAt = 1e9; q.bot = null; }
+      m.spawn(enemy); enemy.hp = enemy.maxHp = 1000; enemy.bot = null;
+      // turn to a direction with a clear 14 m line over the ground (walls, structures and slopes may stand in the way)
+      const eye = s.eye({ set(a1, b1, c1) { return [a1, b1, c1]; } });
+      let x = 0, z = 0, cy = 0, found = false;
+      for (let k = 0; k < 24 && !found; k++) {
+        const yaw = s.yaw + k * (Math.PI / 12);
+        x = s.pos.x - Math.sin(yaw) * 14; z = s.pos.z - Math.cos(yaw) * 14; cy = m.terrain.heightAt(x, z) + 1.2;
+        const v = [x - eye[0], cy - eye[1], z - eye[2]], l = Math.hypot(...v), d = v.map((q) => q / l);
+        if (g.trace(eye, d, l, true, true).t >= l - 0.2) { s.yaw = yaw; found = true; }
+      }
+      enemy.pos.x = x; enemy.pos.z = z; enemy.pos.y = m.terrain.heightAt(x, z) + 0.2; enemy.vel.x = enemy.vel.z = 0; enemy.spawnedAt = -99;
+      s.rig.pitch = s.pitch = Math.atan2(cy - eye[1], 14); // the crosshair on its chest
+      window.__enemy = enemy;
+      window.__marks = [];
+      const mark = document.querySelector('#aim-cross .ac-mark');
+      new MutationObserver(() => window.__marks.push(mark.className)).observe(mark, { attributes: true, attributeFilter: ['class'] });
+      await new Promise((r) => setTimeout(r, 1500)); // snapshots carry the new position, the match keeps its history of it
+      return { hp: enemy.hp, id: enemy.id };
+    });
+    await page.mouse.down(); await page.waitForTimeout(80); await page.mouse.up();
+    await page.waitForFunction(() => { const m = window.starfall.game.net.match; return m.aim.stats(m.players.get(window.starfall.game.myId)).shots >= 1; }, null, { timeout: 8000 }).catch(() => {});
+    await page.waitForFunction(() => window.__marks.length > 0, null, { timeout: 6000 }).catch(() => {});
+    await page.waitForTimeout(300);
+    const res = await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; return { hp: window.__enemy.hp, marks: window.__marks, shots: window.__aimLog.filter((q) => q.t === 'shot'), t: g.time, mt: m.time, stats: m.aim.stats(m.players.get(g.myId)), dist: Math.hypot(window.__enemy.pos.x - m.players.get(g.myId).pos.x, window.__enemy.pos.z - m.players.get(g.myId).pos.z), cur: g.soldier.arsenal.cur }; });
+    console.log(`    aim shot:`, JSON.stringify({ hp: [placed.hp, res.hp], marks: res.marks, shots: res.shots.length, first: res.shots[0], t: res.t, mt: res.mt, stats: res.stats, dist: res.dist, cur: res.cur }));
+    if (!res.shots.length) throw new Error('the left button should send a shot');
+    const sh = res.shots[0];
+    if (!Array.isArray(sh.o) || !Array.isArray(sh.d) || Math.abs(Math.hypot(...sh.d) - 1) > 0.01 || !(sh.ts > 0) || sh.ts > res.t + 0.5) throw new Error(`malformed shot: ${JSON.stringify(sh)}`);
+    if (!(res.stats.hits >= 1)) throw new Error(`the shot should hurt the enemy in front: ${JSON.stringify({ hp: [placed.hp, res.hp], stats: res.stats })}`);
+    if (!res.marks.some((c) => /\b(hit|head|kill)\b/.test(c))) throw new Error(`a hit marker should show: ${JSON.stringify(res.marks)}`);
+    await page.screenshot({ path: path.join(out, 'aim-mode-shot.png') });
+    // leave: the keys and the camera come back
+    await page.keyboard.press('Alt+Backquote');
+    await page.waitForFunction(() => !window.starfall.game.inputMode, null, { timeout: 15000 });
+    await page.waitForTimeout(500);
+    st = await aimState(page);
+    if (!st.third || st.cross || st.btn !== 'TAB') throw new Error(`after leaving aim mode: third person again, no crosshair: ${JSON.stringify(st)}`);
+    await page.screenshot({ path: path.join(out, 'aim-mode-off.png') });
+    // the match option 'tab' refuses the toggle; 'aim' starts in aim mode
+    await aimStart(page, 'tab');
+    await page.keyboard.press('Alt+Backquote');
+    await page.waitForTimeout(500);
+    const refused = await page.evaluate(() => ({ toast: document.body.innerText.includes('tab-target only'), mode: !!window.starfall.game.inputMode, btn: !!document.querySelector('.aim-toggle:not([hidden])') }));
+    if (!refused.toast || refused.mode || refused.btn) throw new Error(`'tab' should refuse the toggle: ${JSON.stringify(refused)}`);
+    await aimStart(page, 'aim');
+    await page.waitForFunction(() => !!window.starfall.game.inputMode, null, { timeout: 8000 });
+    st = await aimState(page);
+    if (st.third || !st.cross) throw new Error(`'aim' should start in aim mode: ${JSON.stringify(st)}`);
+  };
+  await scenario(browser, 'aim-mode', (page) => aimModeCheck(page, 'desktop'));
+  await scenario(browser, 'aim-mode-phone', (page) => aimModeCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 
   // R0.4: first run shows the soldier tips, dismissal persists across a reload, tips can be shown again; the menu has a
   // How to play panel and a version label that fit the viewport. Run on a desktop and phone-sized viewports.
