@@ -14,6 +14,7 @@
 //  * Brought items are never removed from the stash when a match starts: a crash or a restart mid-match loses nothing. They are
 //    only locked in memory, so one item cannot be in two running matches.
 
+import { savePreset } from './presets.js';
 import { listItems, addItemsIn, removeItemsIn, StashError } from './stash.js';
 import { bringError } from '../shared/game/systems/draft.js';
 import { DRAFT, DRAFT_TEXT as T } from '../shared/game/draft-data.js';
@@ -70,18 +71,24 @@ export function createOutcomes({ db, log = {}, now = Date.now, sleep = (ms) => n
     if (!account) return { ok: false, m: T.bringGuest };
     if (new Set(ids).size !== ids.length) return { ok: false, m: T.bringRepeat };
     if (!(budget > 0)) return { ok: false, m: T.bringFresh };
-    const have = new Map((await listItems(db, account)).map((it) => [it.uid, it]));
-    const items = [];
-    for (const id of ids) {
-      const it = have.get(id);
-      if (!it) return { ok: false, m: T.bringBad };
-      if (locks.has(id)) return { ok: false, m: T.bringUsed };
-      items.push({ suid: id, base: it.base, tier: it.tier, traits: it.traits });
-    }
-    const bad = bringError(items, budget);
-    if (bad) return { ok: false, m: bad };
-    for (const id of ids) locks.set(id, matchId); // no await since the lock check: two joins cannot both pass
-    return { ok: true, items };
+    // Lock first, in this same synchronous run as the "already committed" check, then read the stash: a workshop action either
+    // saw the lock (409 locked) or ran in a transaction that is committed before this read (the item is then gone and the
+    // bring fails). Nothing can consume an item between the check and the lock.
+    if (ids.some((id) => locks.has(id))) return { ok: false, m: T.bringUsed };
+    for (const id of ids) locks.set(id, matchId);
+    const fail = (m) => { release(ids, matchId); return { ok: false, m }; };
+    try {
+      const have = new Map((await listItems(db, account)).map((it) => [it.uid, it]));
+      const items = [];
+      for (const id of ids) {
+        const it = have.get(id);
+        if (!it) return fail(T.bringBad);
+        items.push({ suid: id, base: it.base, tier: it.tier, traits: it.traits });
+      }
+      const bad = bringError(items, budget);
+      if (bad) return fail(bad);
+      return { ok: true, items };
+    } catch (e) { release(ids, matchId); throw e; }
   }
 
   /** Give back the commitment on these items (a join that did not happen). */
@@ -167,5 +174,14 @@ export function createOutcomes({ db, log = {}, now = Date.now, sleep = (ms) => n
     try { return await done; } finally { flights.delete(done); releaseMatch(matchId); }
   }
 
-  return { checkBring, release, releaseMatch, settle, stats, locked: (id) => locks.has(id), idle: () => Promise.allSettled([...flights]) };
+  /** Remember a join's brought gear as the account's newest loadout preset (P5.5). Never throws; idle() waits for it. */
+  function remember(account, ids) {
+    if (!account || !ids?.length) return null;
+    const p = savePreset(db, account, ids, { now }).catch((e) => { log.error?.('preset', e); });
+    flights.add(p);
+    p.finally(() => flights.delete(p));
+    return p;
+  }
+
+  return { checkBring, remember, release, releaseMatch, settle, stats, locked: (id) => locks.has(id), idle: () => Promise.allSettled([...flights]) };
 }

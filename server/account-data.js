@@ -2,6 +2,7 @@
 // not in the logic. STASH_CAP is repeated in migration 002's trigger as a second line of defence; a test checks they match.
 
 export const STASH_CAP = 60;       // items per account
+export const PRESETS = { max: 3 }; // loadout presets kept per account (P5.5, DESIGN §5)
 export const CATALYST_CAP = 99;    // of each family
 export const CATALYST_FAMILIES = ['assault', 'breach', 'precision', 'bulwark', 'support', 'hunter', 'field', 'mobility', 'command'];
 

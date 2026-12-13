@@ -2706,6 +2706,8 @@ try {
     if (!reg.token) throw new Error(`register failed: ${JSON.stringify(reg)}`);
     const acct = reg.account.id;
     const mine = await addItems(app.db, acct, [makeItem('armor.weave', 2), makeItem('implant.reflex', 1), makeItem('armor.weave', 5)]);
+    const { savePreset, listPresets } = await import('../server/presets.js');
+    await savePreset(app.db, acct, [mine[0].uid, mine[1].uid, 'itm_0000gone']); // P5.5: an earlier loadout, one item of it long gone
     await page.addInitScript(([key, session]) => { localStorage.setItem(key, JSON.stringify(session)); }, ['starfall.session', { token: reg.token, username: user, expiresAt: reg.expiresAt }]);
     await page.goto(url);
     await setPrefs(page, { role: 'soldier', team: 'auto' });
@@ -2716,8 +2718,13 @@ try {
     await page.waitForSelector('#predeploy:not([hidden]) #predeploy-bring .pd-item', { timeout: 10000 });
     if ((await page.locator('#predeploy-bring .pd-item').count()) !== 3) throw new Error('the stash should list three items');
     if (!(await page.locator('#predeploy-bring .pd-item[data-uid="' + mine[2].uid + '"]').isDisabled())) throw new Error('a Relic must not be selectable on a Skirmish budget');
-    await page.click(`#predeploy-bring .pd-item[data-uid="${mine[0].uid}"]`);
-    await page.click(`#predeploy-bring .pd-item[data-uid="${mine[1].uid}"]`);
+    if ((await page.locator('#predeploy-presets .pd-preset').count()) !== 1) throw new Error('the pre-deploy screen should offer the one saved preset');
+    if (!/^Last used \(2\)$/.test(await page.textContent('#predeploy-presets .pd-preset'))) throw new Error('the preset button should say Last used (2): the gone item is skipped');
+    if (win) await page.click('#predeploy-presets .pd-preset'); // the preset selects both items
+    else {
+      await page.click(`#predeploy-bring .pd-item[data-uid="${mine[0].uid}"]`);
+      await page.click(`#predeploy-bring .pd-item[data-uid="${mine[1].uid}"]`);
+    }
     const meter = await page.textContent('#predeploy-meter');
     if (!/2 of 11 items/.test(meter) || !/Gear [1-8] of 8/.test(meter)) throw new Error(`budget meter wrong: "${meter}"`);
     await noOverflow(page, `${tag} bring gear`);
@@ -2728,6 +2735,8 @@ try {
     const entry = app.lobby.entries().find((e) => !e.isMain);
     const human = [...entry.match.players.values()].find((p) => !p.bot);
     if (entry.match.draft.brought(human).length !== 2) throw new Error('the server did not hand over the brought gear');
+    const presets = await listPresets(app.db, acct);
+    if (presets.length !== 2 || presets[0].uids.length !== 2 || !presets[0].uids.includes(mine[0].uid)) throw new Error(`joining with gear should save a preset: ${JSON.stringify(presets)}`);
     // Something to draft: two finds on the ground. Then the match ends for the chosen side.
     const spawn = entry.match.teams[0].stronghold;
     // Bots and the AI commander draft in contribution order together with the person (DRAFT.botsLast is false), and the person's

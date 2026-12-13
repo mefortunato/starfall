@@ -35,8 +35,10 @@ export async function listCatalysts(db, owner) {
 }
 
 /** The whole stash view returned by GET /api/stash. */
-export async function readStash(db, owner) {
-  return { cap: STASH_CAP, catalystCap: CATALYST_CAP, items: await listItems(db, owner), catalysts: await listCatalysts(db, owner) };
+export async function readStash(db, owner, { locked = () => false } = {}) {
+  // `locked: true` marks an item brought into a running match (the lock the workshop checks): it cannot be worked on until that match is saved.
+  const items = (await listItems(db, owner)).map((it) => (locked(it.uid) ? { ...it, locked: true } : it));
+  return { cap: STASH_CAP, catalystCap: CATALYST_CAP, items, catalysts: await listCatalysts(db, owner) };
 }
 
 /**

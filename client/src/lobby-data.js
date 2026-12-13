@@ -72,6 +72,8 @@ export const PREDEPLOY = {
   bringNote: 'Pick gear to bring: win and you keep it; lose and it is gone, unless you bank it in the Vault. Leaving early counts as a loss.',
   bringFresh: 'This match starts everyone without gear: you cannot bring any. Everything you find can be drafted if your team wins.',
   meter: (used, budget, n, max) => `Gear ${used.gear} of ${budget === Infinity ? 'no limit' : budget} | modules ${used.modules} of ${budget === Infinity ? 'no limit' : budget} | ${n} of ${max} items`,
+  presetLabels: ['Last used', 'Before that', 'Earlier'],
+  presetTitle: (n, skipped) => `Select these ${n} item${n === 1 ? '' : 's'}${skipped ? ` (${skipped} skipped: gone, in use or over budget)` : ''}`,
   stashGuest: 'Guests have no stash. Sign in to keep what you win.',
   stashEmpty: 'Your stash is empty.',
   stashError: 'Could not load your stash.',
