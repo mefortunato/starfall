@@ -1787,5 +1787,10 @@ damage per mode, so the bonus can be compared with tab play.
 - **Netcode:** without rewind the game feels wrong (other soldiers are drawn about 100 ms in the past at 20 Hz snapshots). The position
   history is about 1 s per soldier and creature, kept on the server only.
 
+**As built (A.1).** Aim-mode actions also skip the hit roll and get x1.10, not only shots. Aim mode ignores the ranged settle rule.
+A cloaked soldier beyond reveal range is a miss. An `action` message may carry the aim direction `d`, and the server picks the target
+under the ray. The switch completes on a timer and leaves combat in both directions, keeping the aim target. Per-player accuracy is in
+`match.aim.stats` and `report()`.
+
 **Protocol (to register in ARCHITECTURE when built):** client `aimmode { on }`, `shot { o, d, ts }`; server `aimmode { id, on, at }`
 (mode change event, so other clients can show it), shot results through the existing `hit` event with a `head` flag.
