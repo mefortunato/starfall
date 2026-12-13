@@ -27,6 +27,7 @@ import { deathParams } from './action-anim.js';
 import { loadGait } from './gait-look.js';
 import { getRace } from '../../shared/races.js';
 import { Q_MODEL, Q_LOOKS, Q_BODIES, Q_HAIR, Q_CLIPS, Q_MOTION, Q_BONES, Q_WEAPON, Q_RETARGET, Q_RETARGET_ROOT, Q_LOOK_BY_RACE, Q_SKIN_BONES, Q_FACTIONS, Q_RACE_SHAPE, Q_GAIT, Q_ACTION, Q_DEATH, Q_LOD } from './q-character-data.js';
+import { Q_ACCENT, Q_ARMOUR_STYLES, pickLook } from './q-race-data.js';
 import { makeLocoState, locoStep, torsoTwist } from './q-locomotion.js';
 import { makeTwister, releaseTwist, applyRots } from './q-twist.js';
 import { san, wearArmour } from './q-armour.js';
@@ -49,6 +50,11 @@ export function qcharEnabled() {
   } catch { return true; }
 }
 export function setQchar(on) { try { globalThis.localStorage?.setItem('starfall.qchar', on ? '1' : '0'); } catch { /* private mode */ } }
+/** Your own soldier's picker choices (Q.4): body 'auto' | 'male' | 'female', helm 'auto' | 'open' | 'closed'. Others see the seeded pick. */
+export function qPrefs() {
+  try { return { body: globalThis.localStorage?.getItem('starfall.qbody') || 'auto', helm: globalThis.localStorage?.getItem('starfall.qhelm') || 'auto' }; } catch { return { body: 'auto', helm: 'auto' }; }
+}
+export function setQPref(key, value) { try { globalThis.localStorage?.setItem(`starfall.q${key}`, value); } catch { /* private mode */ } }
 /** True once the Quaternius assets failed to load (the old model is used from then on). */
 export const qcharFailed = () => qFailed;
 
@@ -64,7 +70,7 @@ const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 const texLoader = new THREE.TextureLoader();
 const once = (cache, key, make) => { if (!cache.has(key)) cache.set(key, make()); return cache.get(key); };
-const caches = { clips: new Map(), body: new Map(), look: new Map(), tex: new Map(), hair: new Map() };
+const caches = { clips: new Map(), body: new Map(), look: new Map(), tex: new Map(), hair: new Map(), mat: new Map() };
 const loadGlb = (file) => gltfLoader.loadAsync(file.startsWith('/') ? file : Q_MODEL.base + file);
 const loadTex = (file) => once(caches.tex, file, () => texLoader.loadAsync(Q_MODEL.base + file).then((t) => { t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }));
 
@@ -184,51 +190,63 @@ function splitClips(retargeted) {
   return clips;
 }
 
-/** The look's body (rest pose, skin texture, hair on the head), the retargeted clips, and numbers about it. Cached per look. */
-export function loadQ(lookId = Q_DEFAULT_LOOK) {
-  return once(caches.look, lookId, async () => {
+/** The body key ('male' | 'female') of a body or of a Q_LOOKS id (older callers pass 'terran'). */
+const bodyKeyOf = (id) => (Q_BODIES[id] ? id : Q_LOOKS[id]?.body || 'male');
+
+/**
+ * A body (male or female) in rest pose with the retargeted clips and numbers about it. Cached per body. Skin, hair and armour are per
+ * soldier (see installQ and q-race-data.js pickLook): the asset only holds what every soldier of that body shares.
+ */
+export function loadQ(id = Q_DEFAULT_LOOK) {
+  const bodyKey = bodyKeyOf(id);
+  return once(caches.look, bodyKey, async () => {
     try {
-      const look = Q_LOOKS[lookId], def = Q_BODIES[look.body];
-      const [src, bodyGltf, skinTex, hairGltf] = await Promise.all([
+      const def = Q_BODIES[bodyKey];
+      const [src, bodyGltf, skinTex] = await Promise.all([
         once(caches.clips, 'src', () => loadGlb(Q_MODEL.clips)),
-        once(caches.body, look.body, () => loadGlb(def.glb)),
-        loadTex(def.skin[look.skin]),
-        look.hair ? once(caches.hair, look.hair, () => loadGlb(Q_HAIR[look.hair])) : null,
+        once(caches.body, bodyKey, () => loadGlb(def.glb)),
+        Promise.all([loadTex(def.skin.light), loadTex(def.skin.dark)]),   // both skins: a soldier picks one when it is built
       ]);
       const scene = SkeletonUtils.clone(bodyGltf.scene);
-      scene.name = `q-${lookId}`;
-      const tint = look.hairTint ? new THREE.Color(look.hairTint) : null;
+      scene.name = `q-${bodyKey}`;
       const skinned = [];
       scene.traverse((o) => {
         if (!o.isSkinnedMesh) return;
         skinned.push(o);
         o.frustumCulled = false; o.castShadow = true;
         if (!Array.isArray(o.material)) o.material = o.material.clone();
-        if (/Superhero|Body/i.test(o.material.name)) { o.material.map = skinTex; o.userData.qrole = 'body'; splitSuit(o); o.material = [o.material, suitMaterial('aurex')]; }
-        else if (/Hair/i.test(o.material.name)) { if (tint) o.material.color.copy(tint); o.userData.qrole = 'brow'; }
+        if (/Superhero|Body/i.test(o.material.name)) { o.material.map = skinTex[0]; o.userData.qrole = 'body'; splitSuit(o); o.material = [o.material, suitMaterial('aurex')]; }
+        else if (/Hair/i.test(o.material.name)) o.userData.qrole = 'brow';
         else o.userData.qrole = 'eyes';
         (Array.isArray(o.material) ? o.material[0] : o.material).side = THREE.FrontSide;
       });
       scene.updateMatrixWorld(true);
-      if (hairGltf) {
-        const head = scene.getObjectByName(Q_BONES.head);
-        hairGltf.scene.updateMatrixWorld(true);
-        hairGltf.scene.traverse((o) => {
-          if (!o.isMesh) return;
-          const h = o.clone();
-          h.material = o.material.clone();
-          if (tint) h.material.color.copy(tint);
-          h.userData.qrole = 'hair'; h.name = 'q-hair'; h.castShadow = true;
-          head.attach(h);   // the hair file is authored in world space on the T-posed body: keep that placement
-        });
-      }
       const names = Object.values(Q_CLIPS);
       const retargeted = retargetClips(src.scene, src.animations, scene, names);
       const clips = splitClips(retargeted);
       let tris = 0; scene.traverse((o) => { if (o.isMesh) tris += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3; });
-      return { scene, clips, skinned, look, lookId, tris, names: src.animations.map((a) => a.name), srcScene: src.scene, srcClips: src.animations };
+      return { scene, clips, skinned, bodyKey, tris, skinTex: { light: skinTex[0], dark: skinTex[1] }, names: src.animations.map((a) => a.name), srcScene: src.scene, srcClips: src.animations };
     } catch (err) { qFailed = true; console.warn('Quaternius character unavailable, using the old model.', err); return null; }
   });
+}
+
+/** A hair mesh set (the glb scene, authored in world space on the T-posed body); null for no hair. Cached. */
+const loadHair = (key) => (key ? once(caches.hair, key, () => loadGlb(Q_HAIR[key]).catch(() => null)) : Promise.resolve(null));
+
+/** Per-look materials, shared by every soldier with the same look (the body mesh is not cloned, only its material). */
+function bodyMaterial(asset, look, faction) {
+  const glow = look.glow ? `${faction}:${look.glow.intensity}` : '-';
+  const key = `body|${asset.bodyKey}|${look.skin}|${look.tint}|${glow}`;
+  return once(caches.mat, key, () => {
+    const base = asset.skinned.find((o) => o.userData.qrole === 'body').material[0].clone();
+    base.map = asset.skinTex[look.skin];
+    if (look.tint) base.color.set(look.tint);
+    if (look.glow) { base.emissive = new THREE.Color(Q_ACCENT[faction]?.light || '#6fe3ff'); base.emissiveMap = base.map; base.emissiveIntensity = look.glow.intensity; }
+    return base;
+  });
+}
+function tintedMaterial(src, tint, key) {
+  return once(caches.mat, `${key}|${tint}`, () => { const m = src.clone(); m.color.set(tint); return m; });
 }
 
 // ------------------------------------------------------------------ helpers
@@ -269,10 +287,13 @@ export class QCharacter extends Character {
     this.deathYaw = 0;
     this.zero = zeroPose();
     this.gaitCadence = (Q_GAIT[this.gaitLook] || Q_GAIT.sprinter).cadence;
-    this.lookId = opts.look || Q_LOOK_BY_RACE[getRace(race).id] || Q_DEFAULT_LOOK;
-    loadQ(this.lookId).then((asset) => {
+    // Q.4: this soldier's look is picked from the race by a seed (the player id; bots and remote players look the same on every screen).
+    // `opts.mine` takes the picker's body and helm choices; `opts.prefs` forces them (the picker preview).
+    this.qlook = pickLook(getRace(race).id, opts.seed ?? `${race}:preview`, opts.prefs || (opts.mine ? qPrefs() : {}));
+    this.lookId = this.qlook.body;
+    Promise.all([loadQ(this.lookId), loadHair(this.qlook.open ? this.qlook.hair : null)]).then(([asset, hair]) => {
       if (this.disposed) return;
-      if (asset) this.installQ(asset);
+      if (asset) this.installQ(asset, hair);
       else loadRaceModel(this.race.id).then((gltf) => { if (gltf && !this.disposed) this.useModel(gltf); });   // the files failed: the old body
     });
   }
@@ -283,32 +304,57 @@ export class QCharacter extends Character {
     if (!this.q || this.qLod === tier) return;
     this.qLod = tier;
     const hide = Q_LOD[Math.min(tier, Q_LOD.length - 1)] || [];
-    this.q.scene.traverse((o) => { if (o.isMesh && (o.userData.qrole === 'eyes' || o.userData.qrole === 'brow' || o.name.startsWith('armour-'))) o.visible = !(hide.includes(o.userData.qrole) || hide.includes(o.name)); });
+    this.q.scene.traverse((o) => { if (o.isMesh && (['eyes', 'brow', 'hair'].includes(o.userData.qrole) || o.name.startsWith('armour-'))) o.visible = !(hide.includes(o.userData.qrole) || hide.includes(o.name)); });
   }
 
   /** The old model finished loading: ignore it once the Quaternius body is in. */
   useModel(gltf) { if (!this.q) super.useModel(gltf); }
 
-  installQ(asset) {
+  installQ(asset, hairGltf = null) {
     // remove the placeholder
     this.group.remove(this.root);
     if (this.hbody) { this.group.remove(this.hbody); this.model?.dispose?.(); this.model = null; this.look = null; }
     const faction = this.faction || 'aurex';
+    const L = this.qlook;
 
     const scene = SkeletonUtils.clone(asset.scene);
-    scene.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; if (o.userData.qrole === 'body') o.material = [o.material[0], suitMaterial(faction)]; } });
+    const tint = new THREE.Color(L.hairTint);
+    scene.traverse((o) => {
+      if (!o.isSkinnedMesh) return;
+      o.frustumCulled = false;
+      if (o.userData.qrole === 'body') o.material = [bodyMaterial(asset, L, faction), suitMaterial(faction)];
+      else if (o.userData.qrole === 'brow') o.material = tintedMaterial(o.material, `#${tint.getHexString()}`, `brow|${asset.bodyKey}`);
+    });
     const bones = new Map();
     scene.traverse((o) => { if (o.isBone) bones.set(o.name, o); });
     const get = (n) => bones.get(san(n));
-    wearArmour(scene, faction, asset.scene);
-    scene.traverse((o) => { if (o.userData.qrole === 'hair') o.visible = !asset.look.helmet; });   // the helmet shell covers the head: no hair through it
+    wearArmour(scene, { bodyKey: asset.bodyKey, faction, style: L.style, helm: L.helm }, asset.scene);
+    if (hairGltf && L.open) {   // the hair is only drawn where the helm leaves it uncovered (an open-face helm); a closed shell covers the head
+      const head = scene.getObjectByName(Q_BONES.head);
+      hairGltf.scene.updateMatrixWorld(true);
+      hairGltf.scene.traverse((o) => {
+        if (!o.isMesh) return;
+        const h = o.clone();
+        h.material = tintedMaterial(o.material, `#${tint.getHexString()}`, `hair|${L.hair}`);
+        h.userData.qrole = 'hair'; h.name = 'q-hair'; h.castShadow = true;
+        head.attach(h);   // the hair file is authored in world space on the T-posed body: keep that placement
+      });
+    }
 
-    // Per-race proportions on the shared body (data: Q_RACE_SHAPE). Legs stretch about the hips, so the feet are brought back to the ground.
-    const shape = Q_RACE_SHAPE[this.race.id] || Q_RACE_SHAPE.terran;
-    const hipH = get(Q_BONES.hips).getWorldPosition(new THREE.Vector3()).y;
-    for (const [side, k] of [['l', shape.legs], ['r', shape.legs]]) get(`thigh_${side}`)?.scale.setScalar(k);
-    for (const side of ['l', 'r']) get(`upperarm_${side}`)?.scale.setScalar(shape.arms);
-    scene.position.y = hipH * (1 - shape.legs) * 0.93;   // (the thigh bone is the top of the leg: about 93 % of the hip height is leg)
+    // Per-race proportions on the shared body (data: Q_RACE_SHAPE): bone scales. Children inherit a bone's scale, so each bone below carries
+    // the ratio to its parent's. The feet are put back on the ground afterwards from the measured body (see `raw` below).
+    const S = { ...Q_RACE_SHAPE.terran, ...(Q_RACE_SHAPE[this.race.id] || {}) };
+    for (const side of ['l', 'r']) {
+      get(`thigh_${side}`)?.scale.setScalar(S.legs);
+      get(`calf_${side}`)?.scale.setScalar(S.calf);
+      get(`foot_${side}`)?.scale.setScalar(S.foot / (S.legs * S.calf));
+      get(`clavicle_${side}`)?.scale.setScalar(S.clav);
+      get(`upperarm_${side}`)?.scale.setScalar(S.arms / S.clav);
+      get(`hand_${side}`)?.scale.setScalar(S.hand / S.arms);
+    }
+    get(Q_BONES.neck)?.scale.setScalar(S.neck);
+    get(Q_BONES.head)?.scale.setScalar(S.head / S.neck);
+    const shape = S;
 
     this.yaw = new THREE.Group();            // legs turn here, toward the direction of travel
     this.yaw.add(scene);
@@ -316,7 +362,8 @@ export class QCharacter extends Character {
     this.hbody.add(this.yaw);
     const raw = new THREE.Box3();
     scene.updateMatrixWorld(true);
-    scene.traverse((o) => { if (o.userData.qrole === 'body') raw.union(new THREE.Box3().setFromObject(o)); });   // the body only: helmet and hair do not set the height
+    scene.traverse((o) => { if (o.userData.qrole === 'body') { o.computeBoundingBox(); raw.union(new THREE.Box3().setFromObject(o)); } });   // the body only: helmet and hair do not set the height
+    scene.position.y -= raw.min.y; raw.max.y -= raw.min.y; raw.min.y = 0;   // stretched legs or bigger feet: the soles are on the ground
     const k = (getRace(this.race.id).height / (raw.max.y + 0.02)) * 0.98;
     this.hbody.scale.set(k * shape.w, k, k * shape.w);
     this.group.add(this.hbody);
@@ -353,6 +400,30 @@ export class QCharacter extends Character {
     this.calibrateGrip();
     this.relocate();
     if (this.weaponRig) this.placeWeapon();
+  }
+
+  /**
+   * Head and neck as fractions of the race's height (for the head-hit check: the match counts a hit above `0.8 * race.height` as a head
+   * hit): the head bone's vertices (skin) give the chin and the crown in the rest pose. Used by tools and tests.
+   */
+  measureHead() {
+    let b = null;
+    this.q.scene.traverse((o) => { if (!b && o.isSkinnedMesh && o.userData.qrole === 'body') b = o; });
+    const names = b.skeleton.bones.map((x) => x.name), hi = names.indexOf(Q_BONES.head), ni = names.indexOf(Q_BONES.neck);
+    const pos = b.geometry.attributes.position, si = b.geometry.attributes.skinIndex, sw = b.geometry.attributes.skinWeight;
+    this.group.updateMatrixWorld(true);
+    b.skeleton.update();
+    const y0 = this.group.getWorldPosition(_p).y;
+    let min = Infinity, max = -Infinity, nmin = Infinity;
+    for (let i = 0; i < pos.count; i++) {
+      let best = 0, bw = -1;
+      for (let k = 0; k < 4; k++) { const w = sw.getComponent(i, k); if (w > bw) { bw = w; best = si.getComponent(i, k); } }
+      if (best !== hi && best !== ni) continue;
+      const y = b.getVertexPosition(i, _v).applyMatrix4(b.matrixWorld).y - y0;
+      if (best === hi) { min = Math.min(min, y); max = Math.max(max, y); } else nmin = Math.min(nmin, y);
+    }
+    const H = this.race.height;
+    return { chin: min / H, crown: max / H, neckBase: nmin / H, height: this.height / H };
   }
 
   /**

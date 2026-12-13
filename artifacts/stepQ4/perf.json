@@ -1,0 +1,24 @@
+{
+ "old": {
+  "bodies": 9,
+  "visible": 9,
+  "skinned": 56,
+  "meshes": 116,
+  "q": 0,
+  "others": 9,
+  "calls": 181,
+  "triangles": 222474,
+  "geometries": 201
+ },
+ "new": {
+  "bodies": 9,
+  "visible": 9,
+  "skinned": 71,
+  "meshes": 116,
+  "q": 9,
+  "others": 9,
+  "calls": 215,
+  "triangles": 428899,
+  "geometries": 386
+ }
+}
