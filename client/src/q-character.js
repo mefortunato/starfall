@@ -172,11 +172,14 @@ export function retargetClips(srcScene, srcClips, tgtScene, names) {
 function splitClips(retargeted) {
   const lower = Q_BONES.lower;
   const split = (clip, keep) => new THREE.AnimationClip(clip.name, clip.duration, clip.tracks.filter((t) => keep(t.name.slice(0, t.name.lastIndexOf('.')))));
-  const clips = { lower: {}, upper: {}, full: {} };
+  const arms = Q_BONES.arms, node = (n) => n.slice(0, n.lastIndexOf('.'));
+  const clips = { lower: {}, upper: {}, full: {}, arms: {}, spine: {} };
   for (const [name, clip] of Object.entries(retargeted)) {
     clips.full[name] = clip;
     clips.lower[name] = split(clip, (n) => lower.test(n));
     clips.upper[name] = split(clip, (n) => !lower.test(n));
+    clips.arms[name] = new THREE.AnimationClip(name, clip.duration, clip.tracks.filter((t) => arms.test(node(t.name))));
+    clips.spine[name] = new THREE.AnimationClip(name, clip.duration, clip.tracks.filter((t) => !lower.test(node(t.name)) && !arms.test(node(t.name))));
   }
   return clips;
 }
@@ -330,8 +333,10 @@ export class QCharacter extends Character {
     for (const id of [...LOCO, ...AIR]) { acts.lower[id] = act(asset.clips.lower[Q_CLIPS[id]], AIR.includes(id) && id !== 'jumpLoop' ? THREE.LoopOnce : THREE.LoopRepeat); }
     for (const id of [...LOCO, 'jumpLoop']) acts.upper[id] = act(asset.clips.upper[Q_CLIPS[id]]);
     for (const id of AIMS) acts.aim[id] = act(asset.clips.upper[Q_CLIPS[id]]);
-    acts.stance = act(asset.clips.upper[Q_CLIPS.meleeIdle]);
-    acts.melee = act(asset.clips.upper[Q_CLIPS[Q_ACTION.swingClip]], THREE.LoopOnce);
+    acts.spine = {};   // torso, neck and head of the locomotion clips, for a soldier who holds a blade (the sword clips only move the arms)
+    for (const id of [...LOCO, 'jumpLoop']) acts.spine[id] = act(asset.clips.spine[Q_CLIPS[id]]);
+    acts.stance = act(asset.clips.arms[Q_CLIPS.meleeIdle]);
+    acts.melee = act(asset.clips.arms[Q_CLIPS[Q_ACTION.swingClip]], THREE.LoopOnce);
     acts.hit = act(asset.clips.upper[Q_CLIPS.hit], THREE.LoopOnce);
     acts.death = act(asset.clips.full[Q_CLIPS.death], THREE.LoopOnce);
     for (const a of [acts.lower.jumpStart, acts.lower.jumpLand, acts.melee, acts.hit, acts.death]) a.paused = true;   // started on demand; melee, hit and death are timed by hand
@@ -339,7 +344,7 @@ export class QCharacter extends Character {
     this.q = {
       twist: makeTwister(), scene, mixer, acts, faction, hand: get(Q_BONES.handR), spine: Q_BONES.spine.map(get), hips: get(Q_BONES.hips), bones, asset,
       driven: [...Q_BONES.spine.map(get), get(Q_BONES.neck), get(Q_BONES.head), get('upperarm_l'), get('upperarm_r')],
-      meleeLen: asset.clips.upper[Q_CLIPS[Q_ACTION.swingClip]].duration,
+      meleeLen: asset.clips.arms[Q_CLIPS[Q_ACTION.swingClip]].duration,
       hitLen: asset.clips.upper[Q_CLIPS.hit].duration,
       deathLen: asset.clips.full[Q_CLIPS.death].duration,
       grip: null,
@@ -359,7 +364,7 @@ export class QCharacter extends Character {
     const Q = this.q, A = Q.acts;
     for (const a of Object.values(A.lower)) a.setEffectiveWeight(0);
     for (const a of Object.values(A.upper)) a.setEffectiveWeight(0);
-    for (const a of [A.melee, A.hit, A.death, A.stance]) a.setEffectiveWeight(0);
+    for (const a of [A.melee, A.hit, A.death, A.stance, ...Object.values(A.spine)]) a.setEffectiveWeight(0);
     for (const id of AIMS) A.aim[id].setEffectiveWeight(id === 'aim' ? 1 : 0);
     Q.mixer.update(0);
     this.group.updateMatrixWorld(true);
@@ -508,6 +513,8 @@ export class QCharacter extends Character {
     sum = 0;
     for (const id of [...LOCO, 'jumpLoop']) { upper[id] = set(`u.${id}`, up[id] * stanceNone); sum += upper[id]; }
     const aimW = set('aim', stanceRifle), stW = set('stance', stanceMelee);
+    const spineW = {};
+    for (const id of [...LOCO, 'jumpLoop']) spineW[id] = set(`s.${id}`, up[id] * stanceMelee);
     uw.aim = aimW * (1 - pu - pd); uw.aimUp = aimW * pu; uw.aimDown = aimW * pd;
     sum += aimW + stW;
     const norm = 1 / (sum || 1);
@@ -517,17 +524,21 @@ export class QCharacter extends Character {
     for (const id of [...LOCO, 'jumpLoop']) A.upper[id].setEffectiveWeight(upper[id] * norm * mix);
     for (const id of AIMS) A.aim[id].setEffectiveWeight(uw[id] * norm * mix);
     A.stance.setEffectiveWeight(stW * norm * mix);
+    const hitOnly = hitW > meleeW ? hitW : 0;
+    let ssum = 0;
+    for (const id in spineW) ssum += spineW[id];
+    for (const id in spineW) A.spine[id].setEffectiveWeight(spineW[id] / (ssum || 1) * Math.min(1, stW) * (1 - hitOnly) * (1 - d));
     A.melee.setEffectiveWeight(meleeW * (1 - d) * (meleeW >= hitW ? 1 : 0));
     A.hit.setEffectiveWeight(hitW * (1 - d) * (hitW > meleeW ? 1 : 0));
     A.death.setEffectiveWeight(d);
 
     // --- clip speeds follow the real ground speed (data: nominal); backwards when moving backwards; the feet step round when turning
     const dir = this.legs.dir, cad = this.gaitCadence;
-    A.lower.idle.setEffectiveTimeScale(1); A.upper.idle.setEffectiveTimeScale(1);
+    A.lower.idle.setEffectiveTimeScale(1); A.upper.idle.setEffectiveTimeScale(1); A.spine.idle.setEffectiveTimeScale(1);
     for (const id of ['walk', 'jog', 'sprint']) {
       const stepping = !moving && lo0.turning;
       const ts = (stepping ? 1 : clamp(sp / M.nominal[id], M.time[id][0], M.time[id][1]) * cad) * dir;
-      A.lower[id].setEffectiveTimeScale(ts); A.upper[id].setEffectiveTimeScale(ts);
+      A.lower[id].setEffectiveTimeScale(ts); A.upper[id].setEffectiveTimeScale(ts); A.spine[id].setEffectiveTimeScale(ts);
     }
     // the swing clip is played over the swing's own time; the hit clip over its own
     if (sw) { const s0 = Q_ACTION.span[0], s1 = Q_ACTION.span[1]; A.melee.time = lerp(s0, s1, clamp(swingU, 0, 1)) * Q.meleeLen; }

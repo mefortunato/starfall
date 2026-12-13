@@ -47,6 +47,8 @@ const SCEN = {
   backpedal: { dur: 1.6, tiles: [0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5], v: () => [-6, 0] },
   turn: { dur: 1.6, tiles: [0.2, 0.5, 0.7, 0.9, 1.1, 1.3, 1.5], aim: (t) => (t < 0.3 ? 0 : Math.min(2.2, (t - 0.3) * 3.2)) },
   melee: { dur: 1.0, tiles: [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.7, 0.9], weapon: 'blade', events: [[0.1, (c) => c.swing('blade')]] },
+  hammer: { dur: 1.2, tiles: [0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 1.0, 1.15], weapon: 'breaker', events: [[0.1, (c) => c.swing('breaker')]] },
+  meleerun: { dur: 1.6, tiles: [0.5, 0.65, 0.8, 0.95, 1.1, 1.25, 1.4, 1.55], weapon: 'blade', v: () => [8.5, 0], events: [[0.7, (c) => c.swing('blade')]] },
   recoil: { dur: 0.5, tiles: [0.08, 0.12, 0.16, 0.2, 0.26, 0.34, 0.44], events: [[0.1, (c) => c.recoil('carbine')]] },
   hit: { dur: 0.8, tiles: [0.08, 0.12, 0.16, 0.22, 0.3, 0.4, 0.5, 0.7], events: [[0.1, (c) => c.flinch(0.35, [0, 6])]] },
   death: { dur: 2.2, tiles: [0.1, 0.3, 0.5, 0.7, 0.9, 1.2, 1.6, 2.1], events: [[0.1, (c) => c.die([0, 6])]] },

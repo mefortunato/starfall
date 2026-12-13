@@ -87,6 +87,7 @@ export const Q_BONES = {
   hips: 'pelvis', spine: ['spine_01', 'spine_02', 'spine_03'], neck: 'neck_01', head: 'Head',
   handR: 'hand_r', handL: 'hand_l',
   lower: /^(pelvis|thigh|calf|foot|ball)/,
+  arms: /^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)/,   // the sword clips drive only these (the clips' own torso is hunched); the spine keeps the locomotion pose
 };
 
 // Retargeting: Universal Animation Library bone -> base character bone. Both rigs are Quaternius T-pose rigs whose bone axes
@@ -124,7 +125,7 @@ export const Q_GAIT = { sprinter: { cadence: 1 }, runner: { cadence: 1.12 } };
 // clip has its own body motion), `arm` how much of the recoil kick the upper arms take.
 export const Q_ACTION = {
   lean: [0.3, 0.4, 0.3], yaw: [0.25, 0.4, 0.35], neck: 0.35,
-  swing: 0.4, arm: 1, flinchArm: 0.5,
+  swing: 0.9, arm: 1, flinchArm: 0.5,
   // Swing clip: the first `span` of the clip is played over the swing's time (wind-up, strike, recover) and faded in and out.
   swingClip: 'melee', span: [0, 0.78], swingFade: 0.07,
   // A hit that took at least `hitClipFrom` of the max health also plays the hit clip, at an amplitude of up to `hitClipMax`.
