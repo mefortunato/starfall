@@ -50,7 +50,7 @@ export function createAccount({ fetchFn = (...a) => globalThis.fetch(...a), stor
     const res = await fetchFn(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
     let json = null;
     try { json = await res.json(); } catch { /* an empty or non-JSON body */ }
-    return { status: res.status, ok: res.ok, json };
+    return { status: res.status, ok: res.ok, json, retryAfter: Number(res.headers?.get?.('Retry-After')) || 0 };
   }
   const problem = (r) => (r.json && typeof r.json.error === 'string' ? r.json.error : ACCOUNT_TEXT.failed);
 
@@ -97,6 +97,15 @@ export function createAccount({ fetchFn = (...a) => globalThis.fetch(...a), stor
     expire() { if (!session) return; session = null; clearSession(storage); changed(); },
     state: () => ({ available, username: session?.username ?? null }),
     token: () => session?.token ?? null,
+    /** An authenticated POST (the workshop): { ok, status, json, retryAfter } or { ok: false, status: 0, json: null } when the server cannot be reached. */
+    async post(path, body) {
+      if (!session) return { ok: false, status: 401, json: null, retryAfter: 0 };
+      try {
+        const r = await call(path, { method: 'POST', body: body ?? {}, token: session.token });
+        if (r.status === 401) { session = null; clearSession(storage); changed(); }
+        return r;
+      } catch { return { ok: false, status: 0, json: null, retryAfter: 0 }; }
+    },
     /** GET /api/stash for the signed-in account: { ok, stash } or { ok: false, error }. */
     async stash() {
       if (!session) return { ok: false, error: null };

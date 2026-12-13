@@ -2452,7 +2452,7 @@ try {
   const noOverflow = (page, what) => page.evaluate((w) => {
     const bad = [];
     if (document.documentElement.scrollWidth > window.innerWidth) bad.push('page');
-    for (const sel of ['#menu .panel', '#lobby .lob-sheet', '#predeploy .lob-sheet', '#draft']) {
+    for (const sel of ['#menu .panel', '#lobby .lob-sheet', '#predeploy .lob-sheet', '#draft', '#workshop .ws-sheet']) {
       const e = document.querySelector(sel);
       if (e && e.offsetParent !== null && e.scrollWidth > e.clientWidth + 1) bad.push(sel);
     }
@@ -2648,6 +2648,129 @@ try {
       await scenario(browser, 'draft-phone', (page) => draftCheck(page, 'phone', draftUrl, draftApp, { win: false }), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     }
   } finally { await draftApp?.stop().catch(() => {}); }
+
+  // P6.3: the workshop. An in-process server with a temporary SQLite database; an account with items and catalysts seeded through
+  // the server's stash helpers. Desktop: a guest is told to sign in, then merge (with a keep choice), reroll, fuse and salvage,
+  // each with its live preview and result line, checked against the stash in the database. Phone: no catalysts, so the
+  // preview says "not affordable" and Confirm stays off; a salvage is free and goes through.
+  async function workshopCheck(page, tag, url, app, { rich }) {
+    const { listItems, addItems, addCatalysts, listCatalysts } = await import('../server/stash.js');
+    const { makeItem } = await import('../shared/game/items.js');
+    const user = `wks${tag}${Date.now() % 100000}`, pass = 'a long smoke pass 42';
+    const reg = await (await fetch(`${url}api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: user, password: pass }) })).json();
+    if (!reg.token) throw new Error(`register failed: ${JSON.stringify(reg)}`);
+    const acct = reg.account.id;
+    // as a guest: the sheet explains
+    await page.goto(url);
+    await page.waitForSelector('#account[data-state=out]', { timeout: 10000 });
+    await page.click('#open-workshop');
+    if (!/Sign in/.test(await page.textContent('#workshop-gate'))) throw new Error('a guest was not told to sign in');
+    await noOverflow(page, `${tag} workshop guest`);
+    await page.click('#workshop-back');
+    const [m1, m2, rr, ft, fd] = await addItems(app.db, acct, [
+      makeItem('armor.weave', 1, [{ id: 'headshot', roll: 0.3 }]), makeItem('armor.weave', 1, [{ id: 'tight_spread', roll: 0.6 }]),
+      makeItem('armor.weave', 3, [{ id: 'headshot', roll: 0.8 }]), makeItem('armor.weave', 2), makeItem('armor.weave', 3, [{ id: 'max_hp', roll: 0.5 }]),
+    ]);
+    if (rich) await addCatalysts(app.db, acct, 'precision', 10), await addCatalysts(app.db, acct, 'bulwark', 6);
+    await page.addInitScript(([key, session]) => { localStorage.setItem(key, JSON.stringify(session)); }, ['starfall.session', { token: reg.token, username: user, expiresAt: reg.expiresAt }]);
+    await page.goto(url);
+    await page.waitForSelector('#account[data-state=in]', { timeout: 10000 });
+    await page.click('#open-workshop');
+    await page.waitForSelector('#workshop-stash .ws-card', { timeout: 10000 });
+    if ((await page.locator('#workshop-stash .ws-card').count()) !== 5) throw new Error('the stash grid should show five items');
+    if ((await page.locator('#workshop-stash .ws-grid > *').count()) !== 60) throw new Error('the stash grid should have 60 places');
+    const cat = await page.textContent('#workshop-catalysts [data-family=precision]');
+    if (!cat.includes(`${rich ? 10 : 0}/99`)) throw new Error(`catalyst count wrong: "${cat}"`);
+    await noOverflow(page, `${tag} workshop`);
+    await page.screenshot({ path: path.join(out, `workshop-${tag}-stash.png`) });
+    const card = (u) => `#workshop-stash .ws-card[data-uid="${u}"]`;
+    const previewOk = () => page.waitForSelector('#workshop-preview[data-state=ok]', { timeout: 10000 });
+    const result = async (re) => {
+      await page.waitForFunction((src) => new RegExp(src).test(document.getElementById('workshop-result')?.textContent || ''), re.source, { timeout: 15000 });
+      return page.textContent('#workshop-result');
+    };
+    if (rich) {
+      // Merge: two Standard copies with different traits: one slot at Refined, so the player chooses what to keep.
+      await page.click(card(m1.uid)); await page.click(card(m2.uid));
+      await previewOk();
+      if (!/choose exactly 1/.test(await page.textContent('#workshop-preview'))) throw new Error('the merge preview should ask for a keep choice');
+      if (!(await page.locator('#workshop-confirm').isDisabled())) throw new Error('Confirm must wait for the keep choice');
+      await page.click('#workshop-panel .ws-keep [data-trait=headshot]');
+      await page.waitForFunction(() => /^Result: tier 2/.test(document.querySelector('#workshop-preview p')?.textContent || '') && !document.getElementById('workshop-confirm').disabled, null, { timeout: 10000 });
+      await noOverflow(page, `${tag} workshop merge`);
+      await page.screenshot({ path: path.join(out, `workshop-${tag}-merge.png`) });
+      await page.click('#workshop-confirm');
+      await result(/Merge: .* tier 2 Refined/);
+      let st = await listItems(app.db, acct);
+      if (st.length !== 4 || (await listCatalysts(app.db, acct)).precision !== 9) throw new Error(`merge: ${st.length} items, ${(await listCatalysts(app.db, acct)).precision} precision`);
+      if ((await page.locator('#workshop-stash .ws-card').count()) !== 4) throw new Error('the grid did not update after the merge');
+      // Reroll
+      await page.click('#workshop .ws-tab[data-mode=reroll]');
+      await page.click(card(rr.uid));
+      await page.click('#workshop-panel .ws-traits [data-trait=headshot]');
+      await previewOk();
+      if (!/anywhere from/.test(await page.textContent('#workshop-preview'))) throw new Error('the reroll preview should show the range');
+      await page.screenshot({ path: path.join(out, `workshop-${tag}-reroll.png`) });
+      await page.click('#workshop-confirm');
+      const line = await result(/Reroll: Marksman \(Precision\) 0\.80 → \d\.\d\d/);
+      if ((await listCatalysts(app.db, acct)).precision !== 8) throw new Error(`reroll cost: ${line}`);
+      // Fuse: Marksman-less target takes the donor's Vitality-type trait
+      await page.click('#workshop .ws-tab[data-mode=fuse]');
+      await page.click(card(ft.uid)); await page.click(card(fd.uid));
+      await page.click('#workshop-panel .ws-traits [data-trait=max_hp]');
+      await previewOk();
+      await page.screenshot({ path: path.join(out, `workshop-${tag}-fuse.png`) });
+      await page.click('#workshop-confirm');
+      await result(/Fuse: .* moved onto Aurex Weave/);
+      st = await listItems(app.db, acct);
+      if (st.length !== 3 || !st.find((i) => i.uid === ft.uid).traits.some((t) => t.id === 'max_hp')) throw new Error('fuse did not move the trait');
+      // Salvage
+      await page.click('#workshop .ws-tab[data-mode=salvage]');
+      await page.click(card(rr.uid));
+      await previewOk();
+      await page.click('#workshop-confirm');
+      await result(/Salvage: \+1 \w+ catalyst \(now \d+\)/);
+      if ((await listItems(app.db, acct)).length !== 2) throw new Error('salvage did not use the item up');
+      await page.screenshot({ path: path.join(out, `workshop-${tag}-salvage.png`) });
+    } else {
+      // no catalysts: a reroll shows what is missing and cannot be confirmed
+      await page.click('#workshop .ws-tab[data-mode=reroll]');
+      await page.click(card(rr.uid));
+      await page.click('#workshop-panel .ws-traits [data-trait=headshot]');
+      await previewOk();
+      if (!/Not affordable: missing Precision 1/.test(await page.textContent('#workshop-preview'))) throw new Error(`no missing-catalyst note: "${await page.textContent('#workshop-preview')}"`);
+      if (!(await page.locator('#workshop-confirm').isDisabled())) throw new Error('an unaffordable reroll must not be confirmable');
+      await noOverflow(page, `${tag} workshop reroll`);
+      await page.screenshot({ path: path.join(out, `workshop-${tag}-unaffordable.png`) });
+      await page.click('#workshop .ws-tab[data-mode=salvage]');
+      await page.click(card(rr.uid));
+      await previewOk();
+      await noOverflow(page, `${tag} workshop salvage`);
+      await page.click('#workshop-confirm');
+      await result(/Salvage: \+1 \w+ catalyst/);
+      if ((await listItems(app.db, acct)).length !== 4) throw new Error('salvage did not use the item up');
+      await noOverflow(page, `${tag} workshop result`);
+      await page.screenshot({ path: path.join(out, `workshop-${tag}-salvage.png`) });
+    }
+    await page.click('#workshop-back');
+    if (!(await page.locator('#workshop').isHidden())) throw new Error('Back should close the workshop');
+  }
+  const wsDir = path.join(stateDir, 'workshop-db');
+  rmSync(wsDir, { recursive: true, force: true });
+  mkdirSync(wsDir, { recursive: true });
+  let wsApp = null;
+  try {
+    if (!only || /workshop/.test(only)) {
+      const { createApp } = await import('../server/app.js');
+      const { loadConfig } = await import('../server/config.js');
+      const cfg = loadConfig({ STARFALL_DB_URL: path.join(wsDir, 'workshop.db'), EMPTY_CLOSE_SECONDS: '3' }, { port: 0, soldiers: 2, feedbackDir });
+      wsApp = await createApp(cfg, { prod: false, quiet: true });
+      const wsPort = await wsApp.start();
+      const wsUrl = `http://localhost:${wsPort}/`;
+      await scenario(browser, 'workshop', (page) => workshopCheck(page, 'desktop', wsUrl, wsApp, { rich: true }));
+      await scenario(browser, 'workshop-phone', (page) => workshopCheck(page, 'phone', wsUrl, wsApp, { rich: false }), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    }
+  } finally { await wsApp?.stop().catch(() => {}); }
 
   await browser.close();
 } catch (e) {

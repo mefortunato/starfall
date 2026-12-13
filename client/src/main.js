@@ -19,6 +19,7 @@ import { RECONNECT } from './reconnect-data.js';
 import { createAccount, mountAccount } from './account.js';
 import { mountLobby, errorText } from './lobby.js';
 import { mountPredeploy } from './predeploy.js';
+import { mountWorkshop } from './workshop.js';
 import { hudWindows } from './hud-windows.js';
 import { ACCOUNT_TEXT, LOBBY_UI } from './lobby-data.js';
 import { startNatureKit } from './vegetation.js';
@@ -129,6 +130,8 @@ const predeploy = mountPredeploy($('predeploy'), {
   onLeave: () => { net?.send({ t: 'lobby', op: 'leave' }); net?.close(); net = null; lobbyReset(''); lobbyUi.open(); },
 });
 $('open-lobby').onclick = () => lobbyUi.open();
+const workshopUi = mountWorkshop($('workshop'), account, { onBack: () => {} }); // P6.3: needs an account; guests are told to sign in
+$('open-workshop').onclick = () => workshopUi.open();
 const enableButtons = () => document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; });
 /** Back to the browser after a lobby attempt ended without a game. */
 function lobbyReset(text) {
