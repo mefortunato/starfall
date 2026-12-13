@@ -128,6 +128,7 @@ export class Soldier {
   attackMade(weapon) {
     const a = this.arsenal;
     if (!this.alive || !a) return;
+    if (this.g.inputMode?.ownsAmmo?.(weapon)) return; // aim mode spent this round when the shot went out (systems/aim.js)
     if (a.cur !== weapon) { if (!selectWeapon(a, weapon)) return; this.viewModel.set(weapon); }
     const now = this.now, fx = this.fx;
     updateArsenal(a, now);

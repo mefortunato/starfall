@@ -24,10 +24,11 @@ export class CameraRig {
     this._w = new THREE.Vector3();
     this.pv = null;      // smoothed pivot: trails the character a little (anim-data CAMERA)
     this.floorCorr = 0;  // smoothed ground clamp
+    this.force1p = false; // a system holds the camera in first person (aim mode, systems/aim.js); the zoom is kept for later
   }
 
   get yaw() { return this.s.yaw + this.orbit; }
-  get thirdPerson() { return this.dist > C.firstPersonBelow || this.zoomTarget > C.firstPersonBelow; }
+  get thirdPerson() { return !this.force1p && (this.dist > C.firstPersonBelow || this.zoomTarget > C.firstPersonBelow); }
   get firstPerson() { return !this.thirdPerson; }
 
   /** Right button held: the character and camera turn together. dx, dy in pixels. */
