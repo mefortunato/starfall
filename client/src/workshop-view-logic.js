@@ -230,7 +230,7 @@ export function createWorkshopController({ api, onChange = () => {}, schedule = 
     const res = await api.post(WORKSHOP_PATH.preview, { action: mode, ...body });
     if (mine !== serial) return; // the picks changed while this was out
     if (res.ok && res.json?.ok) {
-      if (res.json.keepCount) { state.keepCount = res.json.keepCount; state.keepOptions = res.json.traits || []; }
+      if (res.json.needsKeep && res.json.keepCount) { state.keepCount = res.json.keepCount; state.keepOptions = res.json.traits || []; } // once a keep list is sent, `traits` holds only the kept ones: keep the full choice
       setPreview({ status: 'ok', data: res.json, model: previewModel(mode, res.json, state.stash) });
     } else if (res.status === 429) {
       const wait = Math.max(RATE_RETRY_MIN_MS, (res.retryAfter || 1) * 1000);

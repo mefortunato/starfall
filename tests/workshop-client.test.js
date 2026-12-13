@@ -183,7 +183,7 @@ test('controller: an unaffordable preview cannot be confirmed; a stale preview i
 test('controller: merge keep choice is sent only when complete', async () => {
   const api = fakeApi((path, body) => {
     const keep = body.keep;
-    return { ok: true, status: 200, json: { ok: true, action: 'merge', tier: 3, slots: 2, family: 'precision', cost: { precision: 2 }, traits: keep ? keep.map((id) => ({ id, roll: 0.5 })) : [{ id: 'headshot', roll: 0.4 }, { id: 'tight_spread', roll: 0.5 }, { id: 'x', roll: 0.1 }], needsKeep: !keep, keepCount: keep ? null : 2, families: ['precision'], add: null, consumes: ['itm_a', 'itm_b'], spend: { precision: 2 }, missing: null, affordable: true } };
+    return { ok: true, status: 200, json: { ok: true, action: 'merge', tier: 3, slots: 2, family: 'precision', cost: { precision: 2 }, traits: keep ? keep.map((id) => ({ id, roll: 0.5 })) : [{ id: 'headshot', roll: 0.4 }, { id: 'tight_spread', roll: 0.5 }, { id: 'x', roll: 0.1 }], needsKeep: !keep, keepCount: 2, /* as the server does: keepCount stays, traits shrink to the kept ones */ families: ['precision'], add: null, consumes: ['itm_a', 'itm_b'], spend: { precision: 2 }, missing: null, affordable: true } };
   }, stash([A, B], { precision: 5 }));
   const t = manual();
   const c = createWorkshopController({ api, schedule: t.schedule, cancel: t.cancel });
