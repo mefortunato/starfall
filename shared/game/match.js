@@ -956,6 +956,7 @@ export class Match {
       // Safety net: anyone left inside a solid (a wall that went up on them...) is moved out.
       if ((this.tickCount + p.id) % STUCK.checkEvery === 0) this.unstick(p);
     }
+    this.hook('afterMove', dt);   // everyone has moved this tick, combat has not run: position history (aim mode lag compensation)
     this.combat.tick(dt);
     this.updateProjectiles(dt);
     this.updateStrikes();

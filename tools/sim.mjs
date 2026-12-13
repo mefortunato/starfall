@@ -30,6 +30,8 @@ const flag = (name) => args.includes(`--${name}`);
 const seed = opt('seed', 7), minutes = opt('minutes', 35), soldiers = opt('soldiers', 5), skill = opt('skill', 0.5);
 const quiet = flag('quiet'), profile = flag('profile');
 const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox'), workers: !flag('no-workers'), draft: true }; // draft: the end-of-match draft runs after the result (P5.3)
+if (args.includes('--aim-share')) settings.aimBots = opt('aim-share', 0); // A.1: this share of bots fights in aim mode (straight shots, no skill model); --combat tab|aim sets the match option
+if (args.includes('--combat')) settings.combat = args[args.indexOf('--combat') + 1];
 if (args.includes('--fields')) settings.fields = opt('fields', 1) === 0 ? false : opt('fields', 1) === 3 || opt('fields', 1) === 5 ? opt('fields', 1) : true; // P3.1: --fields 0 = no Control Fields, 3 or 5 = that many
 
 // Alien instrumentation: a probe system that watches alien kills (nests cleared, raiders, the Tyrant).
@@ -455,6 +457,14 @@ const fieldAiLine = () => {
   return `  field AI (P3.6): team 0 ${one(0)} || team 1 ${one(1)} || bots that left a window to heal ${h.left.join(' / ')}, came back to it ${h.back.join(' / ')}`;
 };
 console.log(fieldAiLine());
+const aimLine = () => {
+  const r = m.aim?.report();
+  if (!r) return '  aim: none';
+  const t = r.totals, pct = (a, b) => (b ? Math.round(100 * a / b) : 0);
+  return `  aim (A.1): setting ${r.setting}, ${t.aimPlayers} of ${t.players} soldiers in aim mode, shots ${t.shots}, hits ${t.hits} (${pct(t.hits, t.shots)}%), heads ${t.heads}, rejected ${t.rejected}, `
+    + `attack damage aim ${t.aimDmg} / tab ${t.tabDmg}, flagged ${r.players.filter((q) => q.flagged).length}`;
+};
+console.log(aimLine());
 const mins = m.time / 60;
 console.log(`  pace: ${mins.toFixed(1)} min, soldier kills ${outpostFights.total} (${(outpostFights.total / mins).toFixed(1)}/min), kills by team ${m.teams.map((t) => t.kills).join(' / ')}`);
 tickMs.sort((a, b) => a - b);

@@ -22,7 +22,7 @@ const joinMsg = (name, over = {}) => ({ t: 'join', name, race: 'terran', role: '
 test('settings: defaults, every value checked, nothing silently changed', () => {
   const d = validateSettings({});
   assert.equal(d.ok, true);
-  assert.deepEqual(d.settings, SETTING_DEFAULTS);
+  assert.deepEqual(d.settings, { ...SETTING_DEFAULTS, combat: 'choice' }); // A.1: combat defaults beside the others
   assert.equal(validateSettings(undefined).ok, true);
   const all = validateSettings({ budget: 'unlimited', size: 10, skill: 'elite', fields: 3, pressure: 'high', economy: 'classic', construction: 'auto' });
   assert.equal(all.ok, true, 'an old client may still send the retired economy and construction settings');
