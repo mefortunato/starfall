@@ -11,6 +11,7 @@ export const SETTING_OPTIONS = {
   skill: { recruit: 0.25, veteran: 0.5, elite: 0.8 },                            // bot skill 0..1
   fields: { 3: 3, 5: 5, auto: true },                                            // Control Fields; 'auto' = the seed picks (the default public match)
   pressure: { low: 'low', normal: 'normal', high: 'high' },                      // alien escalation speed
+  combat: { choice: 'choice', tab: 'tab', aim: 'aim' },                          // A.1: each player picks tab-target or aim mode / tab only / aim only (DESIGN §17.17)
 };
 // 'auto' fields is for the server's default match only; a creator picks 3 or 5.
 export const CREATOR_FIELDS = ['3', '5'];
@@ -21,6 +22,8 @@ export const SIZE = { min: 2, max: 10 };   // soldiers per team (humans and bots
 export const SETTING_DEFAULTS = {
   budget: 'skirmish', size: 5, skill: 'veteran', fields: '5', pressure: 'normal',
 };
+// A.1: the combat option (DESIGN §17.17) defaults here, not in SETTING_DEFAULTS, until the client's create form lists it (A.2 then moves it there).
+export const COMBAT_DEFAULT = 'choice';
 
 /**
  * Settings that older clients still send (C.1 removed the economy and construction options: there is one of each). They are

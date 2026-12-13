@@ -18,6 +18,8 @@
 //   canAttack(p, id, range)                  null | 'range' | 'los' | 'invalid'
 //   hitChance(attacker, id, opts)            0..1
 //   resolveAttack(attacker, id, opts)        { r, n }: damage, hit/shot events, onAttack hook
+//   eyeOf(a), aimPoint(t)                    where an attacker's eye is / where attacks aim on a resolved target (aim mode, A.1)
+//   mend(p, id) → bool                       one Nano Mender beam tick on friendly id (false: nothing to mend or not a friend); no ammo, no timing
 //   turretFire(s, id)                        a turret's attack (resolveAttack with the turret's numbers)
 //   settleLeft(p, weapon?)                   seconds until p's ranged weapon may attack (0: may; ranged settle, DESIGN §17.2)
 //   settling(p)                              the settle wait if p's auto-attack was held back by moving this tick, else 0 (snap.me[5] = 2: engaged but waiting)
@@ -339,21 +341,23 @@ export function createCombat(match) {
     }
     n = Math.round(n);
     if (!turret && isMelee(weapon)) { stats.meleeSwings++; if (r > 0) stats.meleeHits++; }
-    announce(a, targetId, t, { r, n, w: weapon });
+    announce(a, targetId, t, { r, n, w: weapon, head: !!opts.head, end: opts.end });
     const result = { r, n };
     match.hook('onAttack', a, targetId, result, info);
     return result;
   }
 
   /** `hit` to the attacker and a soldier victim, `shot` to everyone near the attacker. */
-  function announce(a, targetId, t, { r, n, w, heal = false }) {
+  function announce(a, targetId, t, { r, n, w, heal = false, head = false, end = null }) {
     const aid = idOf(a);
     const hit = { t: 'hit', a: aid, v: targetId, r, n, w };
     if (heal) hit.heal = 1;
+    if (head) hit.head = 1; // aim mode (A.1): the ray hit the head
     if (!isStructure(a)) a.client?.send(hit);
     if (t.kind === 'player' && t.obj !== a) t.obj.client?.send(hit);
     const o = isStructure(a) ? { x: a.x, z: a.z } : a.pos;
     const shot = { t: 'shot', a: aid, v: targetId, w, r };
+    if (end) shot.e = end.map(r2); // aim mode (A.1): where the ray ended, for the tracer
     const range2 = COMBAT.visualRange ** 2;
     match.broadcast(shot, (q) => q !== a && (!q.pos || (q.pos.x - o.x) ** 2 + (q.pos.z - o.z) ** 2 <= range2));
   }
@@ -428,11 +432,20 @@ export function createCombat(match) {
     match.hook('onAttack', p, targetId, result, { weapon: 'mender', source: 'auto', heal: true });
   }
 
+  /** One mender tick on friendly id without the auto-attack's timing or ammo (aim mode). False when there is nothing to mend. */
+  function mendById(p, id) {
+    const t = resolve(id);
+    if (!t || !t.alive || t.team !== p.team || t.kind === 'entity' || t.obj === p || !needsMending(t)) return false;
+    mend(p, id, t);
+    return true;
+  }
+
   // ---------------------------------------------------------------- the loop
 
   function autoAttack(p, s, t, dt) {
     const a = p.arsenal, id = a.cur, wc = WEAPON_COMBAT[id];
     if (!wc || stunned(p) || match.actions?.casting(p)) return; // no auto-attack shots while a cast runs
+    if (!match.reduce('canAutoAttack', true, p)) return;        // a system vetoes it (aim mode, A.1: shots are the player's own)
     const healing = id === 'mender', friendly = t.team === p.team;
     if (healing ? !friendly || t.kind === 'entity' : friendly) return;
     // A burst of attacks per tick when the interval is shorter than a tick.
@@ -493,6 +506,6 @@ export function createCombat(match) {
 
   return {
     idOf, resolve, attackersOf, setTarget, targetOf, engage, disengage, engagedOf, intent, inCombat, setAttack, attacking,
-    setOptions, optionsOf, closestHostile, canAttack, hitChance, resolveAttack, turretFire, tick, clear, settleLeft, stillFor, settling, stunned, stats,
+    eyeOf, aimPoint, mend: mendById, setOptions, optionsOf, closestHostile, canAttack, hitChance, resolveAttack, turretFire, tick, clear, settleLeft, stillFor, settling, stunned, stats,
   };
 }
