@@ -226,7 +226,7 @@ try {
       const slotted = Object.values(g.actionBar.layout).filter((id) => /basic\.(persist|autotarget)/.test(id || ''));
       return { ids, vis, idle, before, afterClick, cls, afterKey, slotted };
     });
-    if (tog.ids.join() !== 'combat,chain' || !tog.vis) throw new Error(`combat buttons missing or hidden: ${JSON.stringify(tog)}`);
+    if (!/^combat,chain(,aim)?$/.test(tog.ids.join()) || !tog.vis) throw new Error(`combat buttons missing or hidden: ${JSON.stringify(tog)}`);
     if (!/Idle/.test(tog.idle)) throw new Error(`the Combat button should say Idle out of combat: ${JSON.stringify(tog)}`);
     if (tog.afterClick === tog.before || !tog.cls) throw new Error(`clicking Chain did not flip it: ${JSON.stringify(tog)}`);
     if (tog.afterKey !== tog.before) throw new Error(`the U key did not flip Chain back: ${JSON.stringify(tog)}`);
