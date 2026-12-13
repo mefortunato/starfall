@@ -575,7 +575,7 @@ export class Game {
     const off = this.serverClock.offset;
     let shown = INTERP.delay;
     for (const b of this.bodies.values()) { shown = b.snap.shown; break; }
-    return off == null ? this.time - INTERP.delay / 1000 : (now - shown - off) / 1000;
+    return off == null ? this.time - INTERP.delay / 1000 : Math.min(this.time, (now - shown - off) / 1000); // never newer than the newest snapshot (a slow in-page match runs behind the clock)
   }
 
   onEnd(msg) {
