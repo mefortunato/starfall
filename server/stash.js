@@ -115,3 +115,48 @@ export async function spendCatalysts(db, owner, family, n) {
   const r = await db.run('UPDATE catalysts SET count = count - ? WHERE owner = ? AND family = ? AND count >= ?', [n, owner, family, n]);
   if (!r.changes) throw new StashError('short', 'Not enough catalysts');
 }
+
+// ---- Transaction halves for the workshop (P6.2, server/workshop.js): the caller already holds a transaction ----
+
+/** One of the owner's items by uid, as { uid, base, tier, traits }, or null (missing, someone else's, or unreadable). */
+export async function getItemIn(tx, owner, uid) {
+  const row = await tx.get('SELECT uid, item FROM stash_items WHERE uid = ? AND owner = ?', [uid, owner]);
+  if (!row) return null;
+  try {
+    const item = JSON.parse(row.item);
+    return itemError(item) ? null : { uid: row.uid, ...clean(item) };
+  } catch { return null; }
+}
+
+/** Overwrite an owned item in place (same uid). Throws StashError('bad_item' | 'not_found'). */
+export async function replaceItemIn(tx, owner, uid, item) {
+  const e = itemError(item);
+  if (e) throw new StashError('bad_item', `invalid item: ${e}`);
+  const r = await tx.run('UPDATE stash_items SET item = ? WHERE uid = ? AND owner = ?', [JSON.stringify(clean(item)), uid, owner]);
+  if (!r.changes) throw new StashError('not_found', 'Item not in this stash');
+}
+
+/** Catalyst counts inside a transaction (every family, 0 when none). */
+export async function listCatalystsIn(tx, owner) {
+  const out = Object.fromEntries(CATALYST_FAMILIES.map((f) => [f, 0]));
+  for (const row of await tx.query('SELECT family, count FROM catalysts WHERE owner = ?', [owner])) if (row.family in out) out[row.family] = row.count;
+  return out;
+}
+
+/** Spend inside a transaction; throws StashError('short') (the caller's transaction then rolls back). */
+export async function spendCatalystsIn(tx, owner, family, n) {
+  if (!CATALYST_FAMILIES.includes(family) || !Number.isInteger(n) || n < 1) throw new StashError('bad_catalyst', 'bad catalyst');
+  const r = await tx.run('UPDATE catalysts SET count = count - ? WHERE owner = ? AND family = ? AND count >= ?', [n, owner, family, n]);
+  if (!r.changes) throw new StashError('short', 'Not enough catalysts');
+}
+
+/** Add inside a transaction, clamped at the cap; returns how many were added. */
+export async function addCatalystsIn(tx, owner, family, n) {
+  if (!CATALYST_FAMILIES.includes(family) || !Number.isInteger(n) || n < 1) throw new StashError('bad_catalyst', 'bad catalyst');
+  const row = await tx.get('SELECT count FROM catalysts WHERE owner = ? AND family = ?', [owner, family]);
+  const have = row?.count ?? 0;
+  const next = Math.min(CATALYST_CAP, have + n);
+  if (row) await tx.run('UPDATE catalysts SET count = ? WHERE owner = ? AND family = ?', [next, owner, family]);
+  else await tx.run('INSERT INTO catalysts (owner, family, count) VALUES (?, ?, ?)', [owner, family, next]);
+  return next - have;
+}

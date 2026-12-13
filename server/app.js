@@ -94,8 +94,9 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
   }
   log.event('accounts', { enabled: Boolean(db), driver: db?.kind ?? 'none', db: describeDb(cfg.db) });
   const auth = db ? createAuth(db) : null;
-  if (db) lobby.setOutcomes(createOutcomes({ db, log })); // P5.3: brought gear, the end-of-match draft and result persistence
-  const accountApi = createApi({ db, auth, config: cfg, log });
+  const outcomes = db ? createOutcomes({ db, log }) : null;
+  if (outcomes) lobby.setOutcomes(outcomes); // P5.3: brought gear, the end-of-match draft and result persistence
+  const accountApi = createApi({ db, auth, config: cfg, log, locked: outcomes ? outcomes.locked : undefined }); // the workshop refuses items brought to a running match
   if (auth) timers.push(setInterval(() => auth.sweep().catch(() => {}), 3600e3));
   const feedback = createFeedbackHandler({
     store: createStore({ dir: path.resolve(cfg.feedbackDir) }), log, addressOf, enabled: cfg.feedbackEnabled,
