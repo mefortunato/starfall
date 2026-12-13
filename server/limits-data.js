@@ -41,3 +41,6 @@ export const REFUSED_TEXT = {
   busy: 'Too many connections from your network. Wait a minute and try again, or play solo.',
   rate: 'You are sending too fast. Reload the page to reconnect.',
 };
+
+/** Workshop actions and previews per account (P6.2): `max` calls inside `windowMs` lock the account out for `lockMs` (doubling, up to `maxLockMs`). */
+export const WORKSHOP_LIMIT = { max: 60, windowMs: 60e3, lockMs: 20e3, maxLockMs: 5 * 60e3 };
