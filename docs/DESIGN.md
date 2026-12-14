@@ -1858,3 +1858,27 @@ hint against what you wear. The same card component is used in draft, locker, va
 - Other players see your worn pieces: equip changes go out as an event, and the welcome carries them. They are not in
   snapshots.
 - Bots wear what they have.
+
+**Camp farming (owner request 2026-12-14).** More gear slots need more drops, and the owner wants them to come mostly
+from the camps, so farming camps becomes a profitable activity. Nests stay objectives, not loot sources. All numbers
+live in `camps-data.js`; the starting values below are for the balance pass to tune.
+- **More and better drops.**
+  - Small mobs: the drop chance rises from 10% to about 30%.
+  - Camp boss: always 2 items (one at Tier 1–2 and one at Tier 2–3), plus the existing chance at Tier 3–4.
+  - Armor pieces get extra weight in camp loot, since there are now 6 slots to fill.
+- **Camp signature.** Each camp gets a seeded armor family and two favoured pieces (for example "Kestrel: legs and
+  feet"). Its loot leans toward them, and the map marker's tooltip shows them, so players can plan routes to finish a
+  set. Mirrored camps get the same signature, so neither team is favoured.
+- **Camp tiers.**
+  - Camps farther from both strongholds have higher threat and better tier weights.
+  - The camps by an outpost are tier 2, and the open-land camps far from both bases are tier 3.
+  - The tier shows on the marker.
+- **Faster respawn.** 420 s becomes about 240 s, so a route of 3–4 camps loops.
+- **Clear streak.** Each time one team clears the same camp again in a row, the boss's chance at Tier 3+ rises by a
+  step, up to a cap. The streak resets when the other team clears that camp. This rewards holding a farming route and
+  makes contested camps worth fighting over.
+- **Separate budget.** Camp items have their own per-match cap in each budget band, so camp loot does not eat the kill
+  and supply drops. Fresh matches get the most camp loot and Veteran the least but best (the §5 logic).
+- **Bots farm.** Bot camp interest (`bot-camps.js`) weighs the signature against the bot's empty or weak slots, the
+  camp tier and its distance. The AI commander may send a farming squad when the team's gear rating is behind. An
+  AI-only sim reports camp clears and camp items per team.
