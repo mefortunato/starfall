@@ -225,6 +225,27 @@ try {
     if (looks.races.some((r) => !r.look || r.look.race !== r.race)) throw new Error(`a soldier without a look of its race: ${JSON.stringify(looks.races)}`);
     if (!looks.arms) throw new Error('no first-person arms in the view model');
     await page.screenshot({ path: path.join(out, 'qchar-solo.png') });
+    // Q.4b: the body and helm picked in the race picker ride the join: my own soldier and a second human who joins the match both show
+    // the chosen look to this client, and a bot keeps its seeded pick (no look on its roster entry)
+    await page.evaluate(() => { localStorage.setItem('starfall.qbody', 'female'); localStorage.setItem('starfall.qhelm', 'open'); });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 3);
+    const chosen = await page.evaluate(async () => {
+      const g = window.starfall.game, m = g.net.match;
+      const other = m.addClient(() => {});
+      m.message(other, { t: 'join', name: 'Second', race: 'graven', team: g.team, role: 'soldier', look: { body: 'f', helm: 'bruteOpen' } });
+      for (let i = 0; i < 40; i++) { m.tick(0.05); await new Promise((r) => setTimeout(r, 0)); }
+      await new Promise((r) => setTimeout(r, 1500));
+      const mine = g.roster.get(g.myId), theirs = g.roster.get(other.player.id), body = g.bodies.get(other.player.id);
+      const bot = [...g.roster.values()].find((p) => p.bot);
+      return { mine: mine.look, myQ: g.myBody.qlook && { body: g.myBody.qlook.body, open: g.myBody.qlook.open }, theirs: theirs?.look, theirQ: body?.character.qlook && { body: body.character.qlook.body, helm: body.character.qlook.helm }, botLook: bot?.look ?? null };
+    });
+    if (chosen.mine?.body !== 'f' || !chosen.myQ || chosen.myQ.body !== 'female' || !chosen.myQ.open) throw new Error(`my chosen look is not what I see: ${JSON.stringify(chosen)}`);
+    if (chosen.theirs?.helm !== 'bruteOpen' || chosen.theirQ?.body !== 'female' || chosen.theirQ?.helm !== 'bruteOpen') throw new Error(`another player's chosen look is not what I see: ${JSON.stringify(chosen)}`);
+    if (chosen.botLook) throw new Error(`a bot carries a chosen look: ${JSON.stringify(chosen)}`);
+    await page.evaluate(() => { localStorage.removeItem('starfall.qbody'); localStorage.removeItem('starfall.qhelm'); });
     // the switch back to the old model, and the fallback when the files are missing
     await page.goto(`${base}/?solo&oldchar`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });

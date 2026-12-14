@@ -337,9 +337,9 @@ const BUILD = {
     const out = arm ? v3(0, 0.5, -1).normalize() : v3(spec.side * 0.4, 0, -1).normalize();
     const f0 = spec.from, rr = ctx.limbR(spec, 0.5) + 0.01;
     const p0 = a.clone().addScaledVector(dir, f0 * 1).addScaledVector(out, rr);
-    const p1 = a.clone().addScaledVector(dir, 0.97).addScaledVector(out, rr);
+    const p1 = a.clone().addScaledVector(dir, spec.to ?? 0.97).addScaledVector(out, rr);
     const tip = a.clone().addScaledVector(dir, f0 - 0.1).addScaledVector(out, rr + len * spec.len * 0.45);
-    P.add(spec.bone, 'trim', blade(p0, p1, tip, 0.012));
+    P.add(spec.bone, 'trim', blade(p0, p1, tip, spec.w ?? 0.009));
   },
 
   sash(P, spec, ctx) {   // Kestrel: a bandolier across the chest, in place of the heavy plates

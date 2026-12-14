@@ -33,6 +33,7 @@ import { Bot, BOT_NAMES } from './bots.js';
 import { terrainHit, rayCylinder } from './ray.js';
 import { CommanderAI } from './commander.js';
 import { SYSTEMS } from './systems/index.js';
+import { cleanLook } from './look-data.js';
 
 const ASSIST_WINDOW = 10;
 
@@ -224,7 +225,7 @@ export class Match {
       team = humans[0] < humans[1] ? 0 : humans[1] < humans[0] ? 1 : (this.rnd() < 0.5 ? 0 : 1);
     }
     const wantsCommand = msg.role === 'commander' && this.teams[team].commander === null;
-    const p = this.addPlayer({ name, race, team, bot: null, role: wantsCommand ? 'commander' : 'soldier', prof: cleanProfession(msg.profession) });
+    const p = this.addPlayer({ name, race, team, bot: null, role: wantsCommand ? 'commander' : 'soldier', prof: cleanProfession(msg.profession), look: cleanLook(race, msg.look) });
     p.client = client;
     client.player = p;
     if (wantsCommand) this.teams[team].commander = p.id;
@@ -258,12 +259,12 @@ export class Match {
 
   // ================================================================ players
 
-  addPlayer({ name, race, team, bot, role, prof }) {
+  addPlayer({ name, race, team, bot, role, prof, look = null }) {
     const id = this.nextPid++;
     const shades = TEAM_SHADES[team];
     const p = {
       id, name, race, team, bot, role, client: null, prof: cleanProfession(prof), // profession: chosen at join, locked for the match
-      color: shades[(id * 3) % shades.length],
+      color: shades[(id * 3) % shades.length], look, // Q.4b: the chosen { body, helm } (validated) or null = the seeded pick; bots always null
       alive: false, hp: 0, maxHp: getRace(race).hp,
       pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, onGround: true, yaw: 0, pitch: 0, anim: ANIM.IDLE,
       arsenal: null, loadout: { primary: null, mender: false, grenades: false }, loadoutChosen: false, spawnAt: null,
@@ -1015,7 +1016,7 @@ const targetHeight = (q) => q.height ?? getRace(q.race).height;
 
 function rosterEntry(p) {
   return { id: p.id, name: p.name, race: p.race, team: p.team, bot: !!p.bot, role: p.role, color: p.color, alive: p.alive, prof: p.prof,
-    pos: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], yaw: p.yaw, items: p.arsenal?.items || [] };
+    pos: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], yaw: p.yaw, items: p.arsenal?.items || [], ...(p.look ? { look: p.look } : {}) };
 }
 function structureEntry(s) {
   return { id: s.id, team: s.team, type: s.type, x: s.x, y: s.y, z: s.z, rot: s.rot, hp: Math.ceil(s.hp), maxHp: Math.ceil(s.maxHp), progress: s.progress, well: s.well };

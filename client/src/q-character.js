@@ -27,7 +27,7 @@ import { deathParams } from './action-anim.js';
 import { loadGait } from './gait-look.js';
 import { getRace } from '../../shared/races.js';
 import { Q_MODEL, Q_LOOKS, Q_BODIES, Q_HAIR, Q_CLIPS, Q_MOTION, Q_BONES, Q_WEAPON, Q_RETARGET, Q_RETARGET_ROOT, Q_LOOK_BY_RACE, Q_SKIN_BONES, Q_FACTIONS, Q_RACE_SHAPE, Q_GAIT, Q_ACTION, Q_DEATH, Q_LOD } from './q-character-data.js';
-import { Q_ACCENT, Q_ARMOUR_STYLES, pickLook } from './q-race-data.js';
+import { Q_ACCENT, Q_ARMOUR_STYLES, pickLook, lookPrefs } from './q-race-data.js';
 import { makeLocoState, locoStep, torsoTwist } from './q-locomotion.js';
 import { makeTwister, releaseTwist, applyRots } from './q-twist.js';
 import { san, wearArmour } from './q-armour.js';
@@ -50,7 +50,7 @@ export function qcharEnabled() {
   } catch { return true; }
 }
 export function setQchar(on) { try { globalThis.localStorage?.setItem('starfall.qchar', on ? '1' : '0'); } catch { /* private mode */ } }
-/** Your own soldier's picker choices (Q.4): body 'auto' | 'male' | 'female', helm 'auto' | 'open' | 'closed'. Others see the seeded pick. */
+/** Your own soldier's picker choices (Q.4): body 'auto' | 'male' | 'female', helm 'auto' | 'open' | 'closed'. Others see it too (join `look`, Q.4b) unless it is 'auto'. */
 export function qPrefs() {
   try { return { body: globalThis.localStorage?.getItem('starfall.qbody') || 'auto', helm: globalThis.localStorage?.getItem('starfall.qhelm') || 'auto' }; } catch { return { body: 'auto', helm: 'auto' }; }
 }
@@ -289,7 +289,7 @@ export class QCharacter extends Character {
     this.gaitCadence = (Q_GAIT[this.gaitLook] || Q_GAIT.sprinter).cadence;
     // Q.4: this soldier's look is picked from the race by a seed (the player id; bots and remote players look the same on every screen).
     // `opts.mine` takes the picker's body and helm choices; `opts.prefs` forces them (the picker preview).
-    this.qlook = pickLook(getRace(race).id, opts.seed ?? `${race}:preview`, opts.prefs || (opts.mine ? qPrefs() : {}));
+    this.qlook = pickLook(getRace(race).id, opts.seed ?? `${race}:preview`, opts.prefs || lookPrefs(opts.look) || (opts.mine ? qPrefs() : {}));   // Q.4b: a look chosen by the player (roster) wins over the seeded pick
     this.lookId = this.qlook.body;
     Promise.all([loadQ(this.lookId), loadHair(this.qlook.open ? this.qlook.hair : null)]).then(([asset, hair]) => {
       if (this.disposed) return;
