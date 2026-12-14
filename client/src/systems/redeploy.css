@@ -10,7 +10,7 @@
   background: #ffe08a33; border: 1px solid #ffe08a; border-radius: 3px;
 }
 .rdp-panel {
-  left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, 94vw);
+  left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, 94vw);
   max-height: 86vh; overflow-y: auto; z-index: 20;
 }
 .rdp-panel h2 { margin: 0 0 6px; font-size: 18px; color: #ffe08a; letter-spacing: 0.1em; }
@@ -24,3 +24,11 @@
   background: rgba(24, 20, 10, 0.75); border: 1px solid #ffe08a88; border-radius: 4px; z-index: 6; pointer-events: none;
 }
 .rdp-bar i { display: block; height: 5px; margin-top: 4px; background: #ffe08a; border-radius: 3px; transform-origin: left; }
+.rdp-panel .deploy-at .rdp-list { flex: 1; min-width: 0; }
+.rdp-list button.on { border-color: #ffe08a; }
+.rdp-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.rdp-actions button { flex: 1; }
+@media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  .rdp-panel { padding: 8px 10px; }
+  .rdp-note { font-size: 10px; margin-bottom: 4px; }
+}
