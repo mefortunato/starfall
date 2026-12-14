@@ -191,6 +191,7 @@ export function createCombat(match) {
 
   /** The `combat` message: on 1 engages id (or the aim), on 0 leaves combat; chain sets the option. */
   function intent(p, msg) {
+    if (match.aim?.mode?.(p)) { if (msg.on === false || msg.on === 0) disengage(p); return; } // aim mode (A.2c): no tab combat, no chain; an engage that arrives anyway is ignored
     if ('chain' in msg) setOptions(p, { chain: msg.chain });
     else if ('persist' in msg || 'auto' in msg) setOptions(p, { chain: !!(msg.persist || msg.auto) }); // an old client's options
     if (!('on' in msg)) return;

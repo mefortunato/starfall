@@ -18,7 +18,7 @@ export const COMBAT_TOGGLES = [
     id: 'chain', cmd: 'chain', label: 'Chain', name: CHAIN_OPTION.name, desc: CHAIN_OPTION.desc,
     isOn: (g) => !!g.combatOptions?.chain,
     state: (g) => (g.combatOptions?.chain ? 'ON' : 'OFF'),
-    flip: (g) => g.combatOptions.toggle(),
+    flip: (g) => { if (!g.inputMode?.noTabCombat) g.combatOptions.toggle(); },   // aim mode: Chain does nothing
   },
 ];
 

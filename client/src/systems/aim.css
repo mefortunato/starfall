@@ -29,3 +29,6 @@ body.aim-on #crosshair > i, body.aim-on #hitmarker { display: none; }
 #hud .ab-toggles .aim-toggle[disabled] { cursor: default; }
 #hud .ab-toggles .aim-toggle.pending em { color: #38f2ff; opacity: 1; }
 #hud .ab-toggles .aim-toggle .aim-prog { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: #38f2ff; }
+
+/* Tab combat does nothing in aim mode (A.2c): the Combat and Chain buttons are greyed out. */
+body.aim-on #hud .ab-toggles .ab-toggle[data-toggle="combat"], body.aim-on #hud .ab-toggles .ab-toggle[data-toggle="chain"] { opacity: 0.3; pointer-events: none; filter: grayscale(1); }

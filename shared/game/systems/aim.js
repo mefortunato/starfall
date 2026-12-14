@@ -23,7 +23,7 @@
 // aimmode { id, on, at, pending: 1 } to the asker when a switch starts (at = when it completes), aimmode { id, on, refused } to the asker
 // on a refusal (match → client). The `action` message may carry `d` (a unit direction): in aim mode the target is what the ray from
 // the eye hits (an enemy, or a friend for friendly actions) instead of msg.target; the action engine then re-checks range and line of sight.
-// welcome.sys.aim = { combat, on, delay, bonus, modes: [ids of soldiers in aim mode] }.
+// welcome.sys.aim = { combat, on, delay, bonus, rangeMult, modes: [ids of soldiers in aim mode] }.
 
 import { mulberry32 } from '../../terrain.js';
 import { WEAPONS, PROJECTILES } from '../data.js';
@@ -224,7 +224,7 @@ export default function aim(match) {
     ts = clampTs(ts);
     const spend = () => { match.hook('beforeAttack', p, id); consume(a, clamp(a.nextFire, t0 - AIM.rateSlack, t0)); };
     const out = { ok: true, t: 0, end: [o[0], o[1], o[2]], player: null, structure: null, entity: null, head: false, n: 0, hits: 0 };
-    const reach = wc.range;
+    const reach = wc.range * AIM.rangeMult;   // the tab-mode range (x the data multiplier): the rays below add only the small jitter slack
     const wdef = WEAPONS[id];
 
     // Nano Mender: heals the friendly the ray hits (a soldier, or a structure that needs it).
@@ -390,7 +390,7 @@ export default function aim(match) {
 
     welcome(p) {
       return {
-        combat: setting, on: mode(p), delay: AIM.switchDelay, bonus: AIM.damageBonus,
+        combat: setting, on: mode(p), delay: AIM.switchDelay, bonus: AIM.damageBonus, rangeMult: AIM.rangeMult,
         modes: [...match.players.values()].filter((q) => mode(q)).map((q) => q.id),
       };
     },

@@ -20,7 +20,7 @@ import { WEAPON_COMBAT } from '../../../shared/game/combat-data.js';
 import { canFire } from '../../../shared/game/arsenal.js';
 import { isMelee } from '../../../shared/game/melee-data.js';
 import { AIM_UI } from '../aim-ui-data.js';
-import { aimHelp, toggleBlock, wantedMode, refusalText, shouldFire, crosshairState, HitMerger, markerKind, wireDir } from '../aim-ui-logic.js';
+import { aimHelp, toggleBlock, wantedMode, refusalText, shouldFire, crosshairState, HitMerger, markerKind, wireDir, nextShotAt, swingEnd } from '../aim-ui-logic.js';
 import { comboLabel, matches } from '../keybinds.js';
 import { sfx } from '../sfx.js';
 
@@ -29,6 +29,7 @@ const isTouch = () => !!globalThis.matchMedia?.('(pointer: coarse)').matches;
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 
 export default function aim(game) {
+  let rangeMult = 1;           // welcome.sys.aim.rangeMult: the server's reach of a ray is the weapon's range x this
   let combat = 'tab';          // the match option: choice | tab | aim
   let on = false;              // the server's word on my mode
   let pending = null;          // { to, localUntil, total } a switch in progress
@@ -98,11 +99,12 @@ export default function aim(game) {
 
   const mode = {
     turnIsStrafe: true,       // controls.js: A and D strafe instead of turning
+    noTabCombat: true,        // targeting.js / combat-toggles.js: Q, Combat, Chain and double-click engage do nothing in aim mode
     cursorHidden: true,       // controls.js: ground points come from the screen centre
     ownsAmmo: (w) => w !== 'mender',   // fps.js attackMade: the shot already spent the round here (a Mender spends on the heal)
     /** A `hit` event of mine: hitscan hits make merged markers here; melee, projectiles and heals keep the usual path. */
     ownHit(msg) {
-      if (msg.heal || isMelee(msg.w) || WEAPONS[msg.w]?.projectile || typeof msg.v !== 'string') return false;
+      if (msg.heal || WEAPONS[msg.w]?.projectile || typeof msg.v !== 'string') return false;
       const now = performance.now();
       merger.push(msg, now);
       hitAt.set(msg.v, now);
@@ -173,14 +175,16 @@ export default function aim(game) {
     const eye = s.eye(v1), d = wireDir(forward().toArray());
     const o = [round3(eye.x), round3(eye.y), round3(eye.z)];
     game.net.send({ t: 'shot', o, d, ts: round3(game.renderMatchTime()) });
-    nextAt = now + wc.interval / (a.stats?.fireRate ?? 1) + AIM_UI.fireMargin;
+    nextAt = nextShotAt(now, wc.interval, a.stats?.fireRate ?? 1);
     if (w === 'mender') return;                        // nothing to show until the match mends someone
-    s.attackMade(w);                                   // ammo, reload and the view model's kick
+    s.attackMade(w, true);                             // ammo, reload and the view model's kick or swing
     // Ammo drift: the server sends no reply for a shot it drops (rate) and no ammo count, so the local magazine can run
     // below the server's. When it empties here, tell the server to reload too: both then refill at the same moment.
     if (a.reloading === w && !(a.ammo[w] > 0)) game.net.send({ t: 'reload' });
-    if (!isMelee(w) && !WEAPONS[w].projectile) {
-      const hit = game.trace(o, d, wc.range ?? AIM_UI.weaponRangeFallback);
+    if (isMelee(w)) {                                  // swing on every click, hit or whiff: view model (attackMade), my body as seen by others, swish
+      game.drawSwing(`p${game.myId}`, o, swingEnd(o, d, (wc.range ?? AIM_UI.weaponRangeFallback) * rangeMult), w, 0);
+    } else if (!WEAPONS[w].projectile) {
+      const hit = game.trace(o, d, (wc.range ?? AIM_UI.weaponRangeFallback) * rangeMult);   // the tracer stops at the weapon's range: the cap is visible
       game.drawAttack(`p${game.myId}`, null, w, 1, true, hit.end);
     }
   }
@@ -192,10 +196,13 @@ export default function aim(game) {
     const edgeLive = edge > t;
     if (!edgeLive) edge = 0;
     const can = shouldFire({
-      on: true, soldier: inSoldier(), lookOk: lookOk(), pending: !!pending, held, auto: !!WEAPONS[a.cur]?.auto,
-      edge: edgeLive, ready: ready(now),
+      on: true, soldier: inSoldier(), lookOk: lookOk(), pending: !!pending, held,       edge: edgeLive, ready: ready(now),
     });
-    if (!can) return;
+    if (!can) {
+      // Held on an empty magazine (nothing reloading): reload, like the shot that emptied it. The click resumes after the reload.
+      if ((held || edgeLive) && lookOk() && inSoldier() && !pending && a.cur !== 'mender' && !(a.ammo[a.cur] > 0) && !a.reloading) s.reload();
+      return;
+    }
     edge = 0;
     shoot(now);
   }
@@ -241,6 +248,7 @@ export default function aim(game) {
       rig.beginSteer();                 // the character turns to where the camera looks; no orbit in aim mode
       rig.force1p = true;
       game.inputMode = mode;
+      if (game.engaged) { game.engaged = null; game.targeting?.slots.setEngaged(null); }   // entering aim mode leaves tab combat (the match does too)
       document.body.classList.add('aim-on');
       game.controls.lock();
     } else if (!want && applied) {
@@ -273,6 +281,7 @@ export default function aim(game) {
 
     onWelcome(data) {
       combat = data?.combat || 'tab';
+      rangeMult = data?.rangeMult ?? 1;
       setOn(!!data?.on);
     },
 

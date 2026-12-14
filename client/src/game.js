@@ -131,7 +131,7 @@ export class Game {
     this.setRole(this.role);
     this.keys = new Set();      // held keys for the commander's camera
     this.mouse = { left: false, right: false };
-    this.inputMode = null;      // set by a system that takes over the soldier's input: { turnIsStrafe, cursorHidden, ownsAmmo(w), ownHit(msg), onKill(msg), onCreatureKill(msg), helpText(), actionRay() }; aim mode (systems/aim.js) is the one user
+    this.inputMode = null;      // set by a system that takes over the soldier's input: { turnIsStrafe, cursorHidden, noTabCombat, ownsAmmo(w), ownHit(msg), onKill(msg), onCreatureKill(msg), helpText(), actionRay() }; aim mode (systems/aim.js) is the one user
     this.chatting = false;
     this.showScores = false;
     this.snapPerf = performance.now();

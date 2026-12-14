@@ -26,12 +26,12 @@ export function toggleBlock(combat, role = 'soldier') {
 export const refusalText = (reason) => AIM_UI.text.refused[reason] || AIM_UI.text.refusedFallback;
 
 /**
- * May a shot go out now? s: { on, soldier (alive, soldier mode), lookOk (pointer locked or the lock is off), pending, held,
- * auto (the weapon fires while held), edge (a click not yet answered), ready (arsenal: rate, ammo, reload) }.
+ * May a shot go out now? s: { on, soldier (alive, soldier mode), lookOk (pointer locked or the lock is off), pending, held (the button),
+ * edge (a click not yet answered), ready (arsenal: rate, ammo, reload) }.
  */
 export function shouldFire(s) {
   if (!s.on || !s.soldier || !s.lookOk || s.pending || !s.ready) return false;
-  return s.auto ? !!(s.held || s.edge) : !!s.edge;
+  return !!(s.held || s.edge); // holding repeats every weapon (guns and melee) at its rate: `ready` is the rate gate
 }
 
 /** Crosshair look: 'off' (not in aim mode), 'switching', 'paused' (no pointer lock: click to resume), 'reloading', 'empty' or 'ready'. */
@@ -81,3 +81,9 @@ export function aimHelp(bindings, comboLabel) {
   return [H.look, H.fire, l && r ? H.strafe(l, r) : null, tab ? H.tab(tab) : null, rl ? H.reload(rl) : null, H.actions, H.release]
     .filter(Boolean).join(' · ');
 }
+
+/** The earliest the next shot may go out (s, soldier clock): the weapon's interval at its fire-rate stat, plus a margin for jitter. */
+export const nextShotAt = (now, interval, fireRate = 1, margin = AIM_UI.fireMargin) => now + interval / fireRate + margin;
+
+/** Where a melee swing "ends" for the swish effect: the eye plus the unit direction d, range metres on. */
+export const swingEnd = (eye, d, range) => [eye[0] + d[0] * range, eye[1] + d[1] * range, eye[2] + d[2] * range];

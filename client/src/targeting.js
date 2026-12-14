@@ -275,6 +275,7 @@ export class Targeting {
   /** Q (and the Combat button, and the basic.attack slot): engage, switch or leave (target-slots.js qIntent). */
   engageKey() {
     const g = this.g;
+    if (g.inputMode?.noTabCombat) return;   // aim mode: Q, the Combat button and the Combat slot do nothing
     const intent = qIntent({ engaged: g.engaged, aim: this.aim, self: `p${g.myId}`, closest: () => this.ranked('enemy')[0]?.id ?? null });
     if (!intent) { g.hud.toast('No enemy in sight', 'info', 1200); return; }
     this.engage(intent);
@@ -283,6 +284,7 @@ export class Targeting {
   /** Send a combat intent ({ on: 1, id } or { on: 0 }) and show it at once; the snapshot confirms or corrects it. */
   engage(intent) {
     const g = this.g;
+    if (g.inputMode?.noTabCombat && intent.on) return;   // aim mode: no tab combat (a double-click on a target only selects it)
     g.net.send({ t: 'combat', ...intent });
     g.engaged = intent.on ? intent.id : null;
     this.slots.setEngaged(g.engaged);

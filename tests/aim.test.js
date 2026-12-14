@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
 import { MATCH, STRUCTURES } from '../shared/game/data.js';
 import { COMBAT, WEAPON_COMBAT } from '../shared/game/combat-data.js';
+import { ALIEN_TYPES } from '../shared/game/aliens-data.js';
 import { AIM } from '../shared/game/aim-data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import { validateSettings, matchArgs } from '../server/lobby.js';
@@ -66,7 +67,7 @@ test('settings.combat: choice by default, tab and aim force the mode, unknown va
   assert.equal(A.m.aim.allowed(), true);
   assert.equal(A.m.aim.mode(A.p), false);
   const w = A.m.welcome(A.p);
-  assert.deepEqual({ ...w.sys.aim, modes: [] }, { combat: 'choice', on: false, delay: AIM.switchDelay, bonus: AIM.damageBonus, modes: [] });
+  assert.deepEqual({ ...w.sys.aim, modes: [] }, { combat: 'choice', on: false, delay: AIM.switchDelay, bonus: AIM.damageBonus, rangeMult: AIM.rangeMult, modes: [] });
 
   const T = arena({ combat: 'tab' });
   assert.equal(T.m.aim.allowed(), false);
@@ -149,9 +150,10 @@ test('switching: takes switchDelay, no shots, auto-attack or actions meanwhile, 
 
 test('leaving aim mode leaves combat', () => {
   const A = arena();
-  aimOn(A);
   A.send({ t: 'combat', on: 1, id: A.id(A.e) });
   assert.equal(A.m.combat.engagedOf(A.p), A.id(A.e));
+  aimOn(A);
+  assert.equal(A.m.combat.engagedOf(A.p), null);
   A.m.aim.setMode(A.p, false, { now: true });
   assert.equal(A.m.combat.engagedOf(A.p), null);
 });
@@ -481,4 +483,45 @@ test('the sim knob settings.aimBots puts a share of bots in aim mode when the ma
   for (let i = 0; i < 20 * 40; i++) m.tick(DT);
   const t = m.aim.report().totals;
   assert.ok(t.aimPlayers > 0 && t.aimPlayers < t.players, `${t.aimPlayers} of ${t.players}`);
+});
+
+test('range: an aim-mode ray reaches only the weapon\'s tab-mode range x AIM.rangeMult (soldier, creature, structure)', () => {
+  const A = arena({ gap: 12 });
+  const { m, p, e } = A;
+  aimOn(A);
+  const oldRange = WEAPON_COMBAT.pistol.range, oldMult = AIM.rangeMult;
+  WEAPON_COMBAT.pistol.range = 15;
+  try {
+    const alien = m.aliens.spawn(ALIEN_TYPES[0], A.x0 + 10, A.z0 - 6);
+    const hits = () => ({ e: e.hp, a: alien?.hp, s: wall.hp });
+    A.stand(A.e2, A.x0 + 30, A.z0 + 30);
+    const wall = m.addStructure(1, 'wall', A.x0 + 12, A.z0 + 10, 0, 1);
+    const fire = (x, y, z) => { p.arsenal.nextFire = 0; p.arsenal.ammo.pistol = Infinity; return m.aim.fire(p, A.eye(), A.toward(x, y, z), m.time); };
+    const place = (d) => { A.stand(e, A.x0 + d, A.z0); if (alien) { alien.pos.x = A.x0; alien.pos.z = A.z0 - d; } wall.x = A.x0; wall.z = A.z0 + d; };
+    // in range (12 m, weapon range 15)
+    place(12);
+    let b = hits(); fire(...A.at(e)); assert.ok(e.hp < b.e, 'soldier at range is hit');
+    if (alien) { b = hits(); fire(alien.pos.x, alien.pos.y + alien.height * 0.5, alien.pos.z); assert.ok(alien.hp < b.a, 'creature at range is hit'); }
+    // beyond range (25 m)
+    place(25);
+    b = hits(); fire(...A.at(e)); assert.equal(e.hp, b.e, 'soldier beyond range: nothing');
+    if (alien) { b = hits(); fire(alien.pos.x, alien.pos.y + alien.height * 0.5, alien.pos.z); assert.equal(alien.hp, b.a, 'creature beyond range: nothing'); }
+    b = hits(); fire(wall.x, wall.y + 1.5, wall.z); assert.equal(wall.hp, b.s, 'structure beyond range: nothing');
+    // the multiplier is data: x2 reaches it
+    AIM.rangeMult = 2;
+    b = hits(); fire(...A.at(e)); assert.ok(e.hp < b.e, 'rangeMult 2 doubles the reach');
+  } finally { WEAPON_COMBAT.pistol.range = oldRange; AIM.rangeMult = oldMult; }
+});
+
+test('aim mode: an engage message is ignored (no tab combat), leaving still works, entering leaves combat', () => {
+  const A = arena({ gap: 10 });
+  const { m, p, e } = A;
+  A.send({ t: 'combat', on: 1, id: A.id(e) });
+  assert.equal(m.combat.attacking(p), true, 'tab: engaged');
+  aimOn(A);
+  assert.equal(m.combat.attacking(p), false, 'entering aim mode left the fight');
+  A.send({ t: 'combat', on: 1, id: A.id(e) });
+  assert.equal(m.combat.attacking(p), false, 'engage ignored in aim mode');
+  A.send({ t: 'combat', chain: true });
+  assert.ok(!m.combat.options?.(p)?.chain, 'chain ignored in aim mode');
 });
