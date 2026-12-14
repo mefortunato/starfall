@@ -1,18 +1,18 @@
 // Quick check for work-package iteration (T.2): the unit tests that can see your change, a small smoke subset, cheap source rules.
 // NOT the merge gate: merges still need `npm run gate` (or `npm run check` + full `npm run smoke` + the HUD audit).
 //
-//   node tools/check-quick.mjs [--base <ref>] [--no-smoke] [--smoke-only a,b] [--jobs N] [--dry]
+//   node tools/check-quick.mjs [--base <ref>] [--no-smoke] [--smoke-only a,b] [--jobs N] [--port P] [--dry] [--verbose]
 //
-// Changed paths = committed since the merge base with the integration branch (claude/roadmap-orchestrator, else main) plus the working
+// Changed paths = committed since the merge base with the nearest claude/* integration branch (else main; --base overrides) plus the working
 // tree. Tests: every test file whose import closure contains a changed file (tools/gate-lib.mjs testsForChanges), changed test files,
 // and tests that read a changed fixture. Smoke: solo-soldier, solo-commander, end-screen, hud-layout plus scenarios named like the
 // changed client files (smokeForChanges), only when client/server/shared files changed. No sim, no production build.
 
 import { spawnSync } from 'node:child_process';
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildImportGraph, testsForChanges, smokeForChanges, extractScenarioNames, fixtureMentions, lintSource, fmtDuration } from './gate-lib.mjs';
+import { buildImportGraph, testsForChanges, smokeForChanges, extractScenarioNames, fixtureMentions, lintSource, fmtDuration, failureExcerpt } from './gate-lib.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -20,10 +20,22 @@ const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i
 const git = (...a) => { const r = spawnSync('git', a, { cwd: root, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : null; };
 
 function changedPaths() {
-  const refs = [opt('base', ''), 'claude/roadmap-orchestrator', 'origin/claude/roadmap-orchestrator', 'main', 'origin/main'].filter(Boolean);
-  const ref = refs.find((r) => git('rev-parse', '--verify', '-q', r) !== null);
+  // Base: --base, else $STARFALL_BASE, else the claude/* integration branch (or main) nearest to HEAD, i.e. the one with the
+  // fewest commits between its merge base and HEAD. A hard-coded branch name went stale when the integration branch was
+  // renamed and made every quick check diff against main (dozens of commits, most of the test suite).
+  const explicit = [opt('base', ''), process.env.STARFALL_BASE || ''].filter(Boolean);
+  const listed = (git('for-each-ref', '--format=%(refname:short)', 'refs/heads/claude/', 'refs/remotes/origin/claude/') || '').split('\n').filter(Boolean);
+  const cands = explicit.length ? explicit : [...listed, 'main', 'origin/main'];
+  let ref = null, mb = null, best = Infinity;
+  for (const r of cands) {
+    if (git('rev-parse', '--verify', '-q', r) === null) continue;
+    const m = git('merge-base', 'HEAD', r);
+    if (!m) continue;
+    const n = Number(git('rev-list', '--count', `${m}..HEAD`));
+    if (n < best) { best = n; ref = r; mb = m; }
+    if (explicit.length) break;
+  }
   const set = new Set();
-  const mb = ref && git('merge-base', 'HEAD', ref);
   for (const cmd of [mb ? ['diff', '--name-only', `${mb}...HEAD`] : null, ['diff', '--name-only', 'HEAD'], ['ls-files', '--others', '--exclude-standard']].filter(Boolean)) {
     for (const f of (git(...cmd) || '').split('\n')) if (f) set.add(f);
   }
@@ -86,7 +98,19 @@ if (args.includes('--no-smoke') || (!forced && !sm.touchesClient)) console.log(`
 else if (args.includes('--dry')) console.log(`smoke subset: ${smokeNames.join(', ')}`);
 else {
   const t = Date.now();
-  const r = spawnSync(process.execPath, ['tools/smoke.mjs', '--only', smokeNames.join(','), '--jobs', opt('jobs', '2'), '--port', '3399'], { cwd: root, stdio: 'inherit' });
+  // Output goes to a log; only the summary and the failures are printed (--verbose streams everything).
+  const verbose = args.includes('--verbose');
+  const r = spawnSync(process.execPath, ['tools/smoke.mjs', '--only', smokeNames.join(','), '--jobs', opt('jobs', '2'), '--port', opt('port', '3399')],
+    { cwd: root, stdio: verbose ? 'inherit' : ['ignore', 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (!verbose) {
+    const text = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+    const logDir = path.join(root, 'smoke-out', 'quick');
+    mkdirSync(logDir, { recursive: true });
+    writeFileSync(path.join(logDir, 'smoke.log'), text);
+    const summary = text.split('\n').filter((l) => /^(All scenarios passed|\d+ scenario\(s\) FAILED)/.test(l)).slice(-1);
+    if (r.status !== 0) console.log(failureExcerpt(text).join('\n'));
+    console.log(`${summary[0] ?? '(no smoke summary line)'}\nsmoke log: ${path.join(logDir, 'smoke.log')}`);
+  }
   step(`smoke subset (${smokeNames.length} scenarios)`, r.status === 0, Date.now() - t);
 }
 

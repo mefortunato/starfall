@@ -197,3 +197,26 @@ export function lintSource(file, src) {
   });
   return problems;
 }
+
+/**
+ * The lines of a stage log worth showing when it failed: smoke `FAIL`/`FLAKY` lines with their two-space-indented
+ * error lines, test-runner `=== FAILED` headers, `not ok` lines and error/assertion messages. Debug lines (four or more
+ * spaces, the per-scenario JSON dumps) are left out, so a failed gate costs a reader a few lines instead of a screen.
+ * Falls back to the last `fallback` lines when nothing matches. `max` caps the result.
+ */
+export function failureExcerpt(text, { max = 30, fallback = 15 } = {}) {
+  const lines = text.split('\n');
+  const strip = (l) => l.replace(/^\[w\d+\] /, '');
+  const out = [];
+  let inBlock = false;
+  for (const raw of lines) {
+    const l = strip(raw);
+    if (/^(FAIL|FLAKY)\b/.test(l) || /^=== FAILED\b/.test(l)) { out.push(raw); inBlock = true; continue; }
+    if (inBlock && /^ {2}\S/.test(l)) { out.push(raw); continue; }
+    inBlock = false;
+    if (/^ {4}/.test(l)) continue;
+    if (/^\s*not ok\b/.test(l) || /\b(AssertionError|Error:|scenario\(s\) FAILED|FILE\(S\) FAILED)/.test(l)) out.push(raw);
+  }
+  const picked = out.length ? out : lines.filter((l) => l.trim()).slice(-fallback);
+  return picked.length > max ? [...picked.slice(0, max), `... ${picked.length - max} more line(s) in the log`] : picked;
+}

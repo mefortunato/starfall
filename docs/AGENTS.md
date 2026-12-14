@@ -1,7 +1,8 @@
 # Playbook: coordinating sub-agents
 
 How a coordinating Claude session builds the roadmap with several sub-agents working in parallel, without the
-packages stepping on each other. Read `CLAUDE.md`, `docs/ARCHITECTURE.md` and `docs/ROADMAP.md` first.
+packages stepping on each other. Read `CLAUDE.md` and the Handoff note at the top of `docs/ROADMAP.md` first; read other
+docs one section at a time with `npm run doc` (see "Keeping usage down" below).
 
 ## The coordinator's loop
 
@@ -17,14 +18,16 @@ packages stepping on each other. Read `CLAUDE.md`, `docs/ARCHITECTURE.md` and `d
 
    If a wave-2 package only needs a wave-1 package's exports, let wave 1 merge first instead.
 3. **Spawn one sub-agent per package** with the Agent tool, `isolation: "worktree"`, using the prompt template
-   below. Run independent packages in the background and in parallel. Keep to about 4 at once so you can review
-   each result properly.
+   below, in the background. At most two at once, and only one while a full gate is due: the machine has 4 cores, two
+   agents testing at once cause smoke flakes, and every agent spends the same usage window. Sonnet by default, Opus
+   only for AI/bot packages.
 4. **Review each result** with the checklist below. Send fixes back to the same agent (SendMessage) rather than
    fixing them yourself, unless they're trivial.
-5. **Merge into the integration branch** in dependency order (`git merge --no-ff <package branch>`), running
-   `npm run check` after each merge. Resolve conflicts in shared files following the rules below.
-6. **Close the wave:** run `npm run smoke` and look at the screenshots, run `npm run sim` on two or three seeds and
-   read the reports, update the statuses in `docs/ROADMAP.md`, commit, push.
+5. **Merge into the integration branch** in dependency order (`git merge --no-ff <package branch>`). Agents do not run
+   the full gate; the coordinator merges one or two packages and then runs **one** `npm run gate -- --port <unique>`
+   for them (about 14-19 min). Resolve conflicts in shared files following the rules below.
+6. **Close the wave:** look at the screenshots from the gate, run `npm run sim` on two or three seeds and read the
+   reports, update the statuses in `docs/ROADMAP.md` (move rows that are done to `docs/ROADMAP-archive.md`), commit, push.
 7. **Close the phase** at its gate: acceptance checks from the roadmap, README updated for anything players see,
    then a PR to `main` when the user wants one.
 
@@ -52,7 +55,11 @@ continue on top of it.
 
 ```
 You are implementing work package <ID> "<name>" of Starfall, a browser RTS/FPS game.
-Read CLAUDE.md, docs/ARCHITECTURE.md, docs/DESIGN.md §<sections> and the <ID> row of docs/ROADMAP.md first.
+Start with `git checkout -B wp/<ID>-<slug> <integration branch>`.
+Read CLAUDE.md, then only what you need, one part at a time (the docs are large; do not read them whole):
+  npm run doc -- --row <ID> --file docs/ROADMAP.md   (your work package row)
+  npm run doc -- <DESIGN section, e.g. 17.17>
+  npm run doc -- "<words of a heading>" --file docs/ARCHITECTURE.md   (or grep it)
 
 Goal: <one paragraph: what exists when you're done, in player terms and code terms>
 
@@ -63,16 +70,18 @@ Don't edit anything else. If you find you need to, stop and say so in your final
 Contract (other packages are being built against this at the same time, so don't change it):
 <message types and fields, sys data shapes, exported signatures>
 
-Work on a branch named wp/<ID>-<slug> in your worktree and commit there; do not push.
-Done means:
-- npm test passes, with new tests in tests/<feature>.test.js covering the rules;
-- npm run sim --quiet --expect-end passes for seeds 7 and 11 (and the mechanic shows up in an AI-only match, if this
-  package touches AI);
-- npm run build passes; for client work, npm run smoke passes and you looked at the screenshots;
+Commit on wp/<ID>-<slug> in your worktree; do not push.
+Done means (do NOT run `npm run gate` or the full `npm run smoke`: the coordinator gates after merging):
+- `npm run check:quick -- --port <unique port>` passes (the unit tests your change can reach, cheap source rules, a
+  small smoke subset), with new tests in tests/<feature>.test.js covering the rules;
+- for client work, `npm run smoke -- --only <your scenarios> --port <unique port>` passes and you looked at those screenshots;
+- if this package touches AI, `npm run sim -- --quiet --expect-end --seed 7` shows the mechanic in an AI-only match;
 - tunable numbers are in a data module, not in logic.
+Keep command output short: pipe long runs through `| tail -20` (logs stay in smoke-out/). If one smoke scenario fails,
+rerun it alone once before changing code.
 
-Final message: what you built, files changed, the commit hash, anything left undone, any contract or doc change you
-recommend, and suggested balance follow-ups.
+Final message, under 15 lines: what you built, files changed, the commit hash, anything left undone, any contract or
+doc change you recommend, and suggested balance follow-ups.
 ```
 
 Commit messages from sub-agents follow the same attribution rules as the session's own commits.
@@ -112,3 +121,21 @@ counts, then the result, timing and per-player stats. Things to watch:
 - **Merge** in order P1.3 → P1.6 → P1.4 → P1.5 → P1.8 → P1.7, running `npm run check` between merges.
 - **Wave 3:** P1.9 bots and AI, then P1.10 balance.
 - **Gate:** acceptance checks, smoke screenshots, README controls (I, F, E) updated, PR to `main`.
+
+## Keeping usage down
+
+Usage is mostly context being re-read: every turn re-sends the whole conversation, so the size of a context matters more
+than how much is written. Measured on 2026-12-14: one coordinator session used about $280 of list-price usage, $216 of it
+in Sonnet agents re-reading about 900M cached tokens; the next one hit 103% of the five-hour window with two agents.
+
+- **Read sections, not files.** `npm run doc -- 17.17` (DESIGN), `npm run doc -- --row G.1 --file docs/ROADMAP.md`,
+  `npm run doc -- --toc --file <doc>`. DESIGN.md alone is about 46k tokens.
+- **Keep the ROADMAP short.** The Handoff note stays under about 40 lines and is replaced, not appended to; rows that are
+  done and superseded notes move to `docs/ROADMAP-archive.md`.
+- **Gate once, at the coordinator.** Agents use `check:quick` and `smoke --only`; long runs let the prompt cache expire
+  (5 minutes), and the next turn writes the whole context again at the higher cache-write price.
+- **Short output.** `gate` and `check:quick` print only summaries and failure lines (`--verbose` for everything); pipe
+  other long commands through `tail`.
+- **Lean coordinator.** Sonnet is enough for merging, gating and writing prompts. Start a fresh session from the handoff
+  note when the context passes about 150k tokens instead of resuming it; agents' final messages stay under 15 lines.
+- **Small jobs stay small.** A docs change or a one-file tweak is done by the coordinator, not a worktree agent with a gate.
