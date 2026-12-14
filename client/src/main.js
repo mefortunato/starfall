@@ -4,6 +4,8 @@
 import { mountFeedback, noteSeen } from './feedback.js'; // first: it starts the console-error buffer
 import * as THREE from 'three';
 import { createRacePicker } from './racepicker.js';
+import { qPrefs } from './q-character.js';
+import { joinLook } from './q-race-data.js';
 import { createProfessionPicker } from './profession-picker.js';
 import { pairingModel, renderPairing } from './pairing-view.js';
 import { connectOnline, startSolo } from './net.js';
@@ -147,7 +149,7 @@ function joinMessage() {
   localStorage.setItem('starfall.race', picker.race);
   // The player's own pick for this profession, if any; otherwise none is sent and the match chooses the smart default.
   const loadout = loadRememberedLoadout(name, profPicker.profession) || undefined;
-  return { t: 'join', name, race: picker.race, team: prefs.team === 'auto' ? null : prefs.team, role: prefs.role, profession: profPicker.profession, loadout };
+  return { t: 'join', name, race: picker.race, team: prefs.team === 'auto' ? null : prefs.team, role: prefs.role, profession: profPicker.profession, loadout, look: joinLook(picker.race, qPrefs()) };
 }
 
 const onlineJoin = () => ({ ...joinMessage(), token: account.token() || undefined }); // the session token rides the join (guests send none)

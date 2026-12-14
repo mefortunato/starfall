@@ -32,7 +32,13 @@ test('the races read differently: bulk, height of limbs, plates', () => {
   assert.ok(S.lumen.w < S.terran.w && S.lumen.neck > S.terran.neck && S.lumen.arms > S.terran.arms, 'Lumen is slender with a long neck and arms');
   assert.ok(S.kestrel.legs > S.terran.legs && S.kestrel.legs > S.lumen.legs && S.kestrel.foot > 1, 'Kestrel has the longest legs');
   const plate = (id) => Q_ARMOUR_STYLES[Q_RACE_LOOK[id].style];
-  assert.ok(plate('graven').over.pauldronL.size > 1 && plate('lumen').over.pauldronL.size < 1 && plate('kestrel').over.pauldronL.size < plate('lumen').over.pauldronL.size);
+  // Q.4b: Graven plates were cut by about 30% (1.16 -> 0.82): still the biggest of the plated races' bulk (3 layers, spikes, thick chest), but the
+    // pauldrons no longer dominate. The Graven body is scaled up by its height, so 0.82 of its bone radius is still wider than a Terran's plate.
+    const gp = plate('graven').over.pauldronL.size;
+    assert.ok(gp >= 0.78 && gp <= 0.87 && plate('graven').over.pauldronL.layers >= 3);
+    assert.ok(gp > plate('lumen').over.pauldronL.size && plate('lumen').over.pauldronL.size < 1 && plate('kestrel').over.pauldronL.size < plate('lumen').over.pauldronL.size);
+    for (const f of plate('graven').add.filter((a) => a.kind === 'gauntlet')) assert.ok(f.size <= 0.85);
+    for (const f of plate('kestrel').add.filter((a) => a.kind === 'fin')) assert.ok(f.len <= 0.32 && f.to < 0.9);;
   assert.ok(plate('kestrel').skip.length > plate('terran').skip.length, 'Kestrel wears fewer plates');
   assert.ok(Q_HELMS[Q_RACE_LOOK.kestrel.helm[0][0]].crest === 'fin', 'the Kestrel helm has a crest');
 });

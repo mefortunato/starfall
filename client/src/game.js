@@ -116,7 +116,7 @@ export class Game {
 
     // ---- controllers & UI
     this.soldier = new Soldier(this);
-    this.myBody = makeCharacter(this.race.id, me.color, null, { seed: this.myId, mine: true });   // Q.4: the look is picked from the player id
+    this.myBody = makeCharacter(this.race.id, me.color, null, { seed: this.myId, mine: true, look: me.look });   // Q.4: the look is picked from the player id
     this.myBody.group.visible = false;
     this.soldier.viewModel.setArms(TEAMS[this.team].faction, this.myBody.qlook || pickLook(this.race.id, this.myId, qPrefs()));   // Q.4: first-person forearms in my race's armour
     this.myBodyRec = { character: this.myBody, weapon: null, gun: null, team: this.team };   // so setGun treats my body like the others
@@ -219,7 +219,7 @@ export class Game {
 
   makeBody(p) {
     const ally = p.team === this.team;
-    const character = makeCharacter(p.race, p.color, ally ? p.name : null, { seed: p.id });
+    const character = makeCharacter(p.race, p.color, ally ? p.name : null, { seed: p.id, look: p.look });
     character.group.visible = !!p.alive;
     this.scene.add(character.group);
     const [x, y, z] = p.pos || [0, 0, 0];

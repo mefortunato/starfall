@@ -72,13 +72,13 @@ export const Q_ACCENT = {
 
 // ---------------------------------------------------------------- armour styles
 // `skip` ids of Q_ARMOUR that this style does not wear; `over` field overrides per id; `add` extra parts (kinds known to q-armour.js).
-// Knobs read by the builders: pauldron { size, layers, spikes }, chest { thick, back, core }, belt { h }, knee { size, spike }, boot { size, light }.
+// Knobs read by the builders: fin { len, from, to, w }, gauntlet { size }, pauldron { size, layers, spikes }, chest { thick, back, core }, belt { h }, knee { size, spike }, boot { size, light }.
 export const Q_ARMOUR_STYLES = {
   standard: { skip: [], over: {}, add: [] },
   heavy: {   // Graven: bulk plates
     skip: [],
     over: {
-      pauldronL: { size: 1.16, layers: 3, spikes: 3 }, pauldronR: { size: 1.16, layers: 3, spikes: 3 },
+      pauldronL: { size: 0.82, layers: 3, spikes: 3 }, pauldronR: { size: 0.82, layers: 3, spikes: 3 },   // Q.4b: was 1.16 (-29%): heavy but inside the hitbox width
       chest: { thick: 2.0 }, belly: { h: 0.12 },
       upperarmL: { pad: 0.03, r: 1.08 }, upperarmR: { pad: 0.03, r: 1.08 },
       bracerL: { from: 0.12, pad: 0.036, r: 1.1 }, bracerR: { from: 0.12, pad: 0.036, r: 1.1 },
@@ -90,7 +90,7 @@ export const Q_ARMOUR_STYLES = {
     },
     add: [
       { id: 'gorget', kind: 'gorget', bone: 'spine_03', names: ['spine_03', 'clavicle_l', 'clavicle_r'] },
-      { id: 'fistL', kind: 'gauntlet', bone: 'hand_l', size: 1.0 }, { id: 'fistR', kind: 'gauntlet', bone: 'hand_r', size: 1.0 },
+      { id: 'fistL', kind: 'gauntlet', bone: 'hand_l', size: 0.8 }, { id: 'fistR', kind: 'gauntlet', bone: 'hand_r', size: 0.8 },
     ],
   },
   light: {   // Lumen: lighter plates, glowing suit lines
@@ -120,8 +120,8 @@ export const Q_ARMOUR_STYLES = {
       bootL: { light: true }, bootR: { light: true },
     },
     add: [
-      { id: 'finArmL', kind: 'fin', bone: 'lowerarm_l', child: 'hand_l', side: 1, len: 0.5, from: 0.35 }, { id: 'finArmR', kind: 'fin', bone: 'lowerarm_r', child: 'hand_r', side: -1, len: 0.5, from: 0.35 },
-      { id: 'finLegL', kind: 'fin', bone: 'calf_l', child: 'foot_l', side: 1, len: 0.42, from: 0.3 }, { id: 'finLegR', kind: 'fin', bone: 'calf_r', child: 'foot_r', side: -1, len: 0.42, from: 0.3 },
+      { id: 'finArmL', kind: 'fin', bone: 'lowerarm_l', child: 'hand_l', side: 1, len: 0.3, from: 0.4, to: 0.85 }, { id: 'finArmR', kind: 'fin', bone: 'lowerarm_r', child: 'hand_r', side: -1, len: 0.3, from: 0.4, to: 0.85 },
+      { id: 'finLegL', kind: 'fin', bone: 'calf_l', child: 'foot_l', side: 1, len: 0.26, from: 0.35, to: 0.85 }, { id: 'finLegR', kind: 'fin', bone: 'calf_r', child: 'foot_r', side: -1, len: 0.26, from: 0.35, to: 0.85 },
       { id: 'sash', kind: 'sash', bone: 'spine_01', names: ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'clavicle_l', 'clavicle_r'], at: 'spine_01' },
     ],
   },
@@ -181,9 +181,31 @@ export function pickLook(raceId, seed, prefs = {}) {
   const hairTint = R.hairTints[Math.floor(rnd() * R.hairTints.length)];
   let helm = pickW(rnd, R.helm);
   const body = prefs.body === 'male' || prefs.body === 'female' ? prefs.body : female ? 'female' : 'male';
-  if (prefs.helm === 'open' || prefs.helm === 'closed') {
+  if (prefs.helmId && R.helm.some(([v]) => v === prefs.helmId)) helm = prefs.helmId;   // Q.4b: an exact helm id the player chose (validated by the match)
+  else if (prefs.helm === 'open' || prefs.helm === 'closed') {
     const want = prefs.helm === 'open';
     if (Q_HELMS[helm].open !== want) helm = R.helm.map(([v]) => v).find((k) => Q_HELMS[k].open === want) || helm;
   }
   return { race: raceId, body, skin, hair: body === 'female' ? hairF : hairM, hairTint, helm, open: Q_HELMS[helm].open, tint: R.skinTint, glow: R.skinGlow, style: R.style };
+}
+
+/**
+ * Q.4b: the `look` a client sends with `join` ({ body: 'm' | 'f', helm: helm id }, a field left out when the choice is 'auto'), or undefined
+ * when nothing is forced. The match checks it against shared/game/look-data.js.
+ */
+export function joinLook(raceId, prefs = {}) {
+  const R = Q_RACE_LOOK[raceId] || Q_RACE_LOOK.terran;
+  const look = {};
+  if (prefs.body === 'male') look.body = 'm'; else if (prefs.body === 'female') look.body = 'f';
+  if (prefs.helm === 'open' || prefs.helm === 'closed') {
+    const h = R.helm.map(([v]) => v).find((k) => Q_HELMS[k].open === (prefs.helm === 'open'));
+    if (h) look.helm = h;
+  }
+  return Object.keys(look).length ? look : undefined;
+}
+
+/** Q.4b: the roster's `look` ({ body?: 'm' | 'f', helm?: id }) as pickLook prefs; null for none. */
+export function lookPrefs(look) {
+  if (!look) return null;
+  return { body: look.body === 'm' ? 'male' : look.body === 'f' ? 'female' : 'auto', helmId: look.helm };
 }
