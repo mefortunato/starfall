@@ -116,6 +116,19 @@ export const BRAIN = {
   marchArrive: 14,                  // m: a marching alien (raid) has arrived and starts guarding there
 };
 
+/**
+ * Retaliation leash (A.5, owner decision 2026-12-14) for nest packs, the centre lair included (camps: CAMPS.retaliate in
+ * camps-data.js). When a pack member, its Broodmother or the Tyrant takes damage from a soldier standing beyond the hit
+ * creature's leash (measured from the nest centre), the pack's awake or provoked creatures chase that soldier past their
+ * leash, as far as the soldier's distance from the nest + `margin` m (never past `maxRange` m), until `window` s after the
+ * last such hit. Meanwhile they don't turn home. They go home when the shooter dies, stands farther than that range or
+ * stops hitting for `window` s (long enough for a Skitter to cross a Rail Lance's 120 m). Such a hit (a kill too) also
+ * provokes the idle mates within `wake` m of the hit creature at once (the gated nest call waits and would find the fight
+ * gone). maxRange covers a Rail Lance shot at a creature standing on the longest leash (95 + 120 m). `slack`: m past the
+ * range a retaliating creature may stray before it gives up.
+ */
+export const RETALIATE = { margin: 15, window: 12, maxRange: 220, wake: 14, slack: 6 };
+
 export const ALIEN_SYSTEM = {
   threatScale: 0.12,                // hp and damage × (1 + this × (threat - 1))
   hitMsgEvery: 0.25,                // s: alienhit throttle per alien
