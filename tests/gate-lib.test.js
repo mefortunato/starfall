@@ -175,3 +175,9 @@ test('failureExcerpt keeps FAIL blocks and errors, drops debug dumps, caps and f
   assert.deepEqual(failureExcerpt('a\nb\nc', { fallback: 2 }), ['b', 'c']);
   assert.equal(failureExcerpt(Array.from({ length: 50 }, (_, i) => `FAIL s${i}`).join('\n'), { max: 5 }).length, 6);
 });
+
+test('isTouchScenario picks the phone and touch scenarios only', async () => {
+  const { isTouchScenario } = await import('../tools/gate-lib.mjs');
+  for (const n of ['hpbars-phone', 'minimap-mobile', 'onboarding-landscape', 'pairing-mobile']) assert.equal(isTouchScenario(n), true, n);
+  for (const n of ['hpbars', 'desktop-only-notice', 'phone-thing', 'solo-soldier']) assert.equal(isTouchScenario(n), false, n);
+});

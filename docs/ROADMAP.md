@@ -16,6 +16,9 @@ then G.2-G.5. Fix the `hpbars` / `hpbars-phone` smoke flake (fails 1 in 3 even a
 (`ultimate-nature/`, `village/`, `monsters/`, `melee/`): ask the owner to re-upload them in a fresh container.
 
 **Owner items:** create the Turso DB (R0.10, `docs/DEPLOY.md`); playtest aim mode (A.4, R0.11); judge the race look in `artifacts/stepQ4/`.
+**Owner decision 2026-12-14: desktop-first.** New features need no phone layout or touch path; touch-only devices get a notice
+(`client/src/desktop-only*.js`, "Try anyway"). Phone/touch smoke scenarios (`*-phone`, `*-mobile`, `*-landscape`) and the two touch
+HUD-audit sizes are out of the gate; run them with `--phone` only when touching that code on purpose. DESIGN §2.
 **Ask before starting:** N.6 resource economy and workers (design proposal first), anything not in the list above.
 
 **Owner decisions in force:** Quaternius base characters; combat slow and strategic; sprint is hold-Shift with stamina; Vey are green;
@@ -62,7 +65,7 @@ rolling releases. Estimate: closed testers about 1-2 weeks of sessions after the
 | R0.8 | **Feedback loop**: in-game "report a bug or idea" button (version, seed, recent console errors, no personal data), public issue tracker, changelog, release notes template | done (`client/src/feedback*.js`, `server/feedback.js`, `docs/FEEDBACK.md`, `.github/ISSUE_TEMPLATE/`, `CHANGELOG.md`, `docs/RELEASE_NOTES_TEMPLATE.md`; `tests/feedback.test.js`; smoke `feedback`, `feedback-phone`) |
 | R0.9 | **Minimum audio**: weapon, hit and UI sounds (can ship just after the first deploy) | done (all synthesized with WebAudio: `client/src/sfx-data.js` recipes + pure voice cap / rate limiter / footstep logic, `sfx.js` engine with positional panning, per-preset voice caps and ambient bed, `systems/audio.js` footsteps, jump/land, low-hp, death/respawn, structure complete; master / effects / ambient sliders and mute in the key-bindings screen, saved in `starfall.audio`; `playCue('command' \| 'ping')` hook for N.10c; `tests/sfx-data.test.js`; smoke `audio`) |
 
-Deliberately not gates: N.8, N.9, N.10, N.6, Phase 3, Phase 6 workshop polish, Q.3/Q.5, aim mode on touch screens, remaining visual polish and the 2.3 re-score; these follow tester
+Deliberately not gates: phone and touch play (desktop-first, owner decision 2026-12-14; touch-only devices get a notice), N.8, N.9, N.10, N.6, Phase 3, Phase 6 workshop polish, Q.3/Q.5, aim mode on touch screens, remaining visual polish and the 2.3 re-score; these follow tester
 feedback. Release plan: Stage 0 private link (5-15 testers, success = a stranger finishes a match); Stage 1 public
 pre-alpha with a visible version label and resets on deploy; Stage 2 weekly rolling releases with notes asking for feedback
 on one or two things at a time. AI fills empty seats so thin player counts still give a match.

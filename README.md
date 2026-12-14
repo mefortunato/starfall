@@ -8,6 +8,9 @@ base much harder to crack. **A team wins when its soldiers destroy the enemy str
 Play solo against bots or join the online battle. Every empty seat on both teams, commander included, is filled by an
 AI player, so a solo match is a full 5 v 5 (or any size from 2 v 2 to 10 v 10).
 
+**Starfall is played on a desktop or laptop with a mouse and keyboard.** Phones and tablets without a keyboard get a short
+notice first; **Try anyway** opens the game (remembered), but touch play is not supported yet and some screens may not fit.
+
 ## Run it
 
 ```bash

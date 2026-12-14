@@ -26,6 +26,7 @@ Status: **design**. Nothing here is implemented yet. Numbers are starting points
 
 | Question | Decision |
 |---|---|
+| Which devices? | **Desktop-first** (owner decision 2026-12-14): mouse and keyboard on a desktop or laptop. Touch-only devices get a notice with "Try anyway"; the touch code that exists stays but new features need no phone layout or touch path. Revisit after testers play: if many visits come from phones, a separate phone commander mode is the version worth building. |
 | What does the losing team lose? | Only the gear its players brought into the match and did not bank. The stash is never touched. |
 | Does solo play grant permanent rewards? | No. Solo uses a **Sandbox Armory** (§10) with every item available for practice, and nothing persists. |
 | Can gear bypass tech unlocks? | No. Tech still gates every weapon; gear modifies weapons, armor and abilities. |

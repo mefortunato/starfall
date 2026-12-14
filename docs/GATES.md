@@ -5,6 +5,10 @@ at the same time the load average was 6 to 10 and every browser scenario slowed 
 
 ## Commands
 
+Desktop-first (owner decision 2026-12-14): `smoke`, `gate` and `check:quick` skip the phone/touch scenarios (`*-phone`, `*-mobile`,
+`*-landscape`) and the HUD audit skips its two touch sizes, unless given `--phone` (or the names in `--only`). That takes about a
+third of the scenarios out of every gate.
+
 | Command | What it runs | When |
 |---|---|---|
 | `npm run check:quick` | cheap source rules (syntax, JSON, no `Math.random` in `shared/`, no `.only`, conflict markers, ip-check), the unit test files whose import closure contains a changed file (plus changed tests and tests that read a changed fixture), and a small smoke subset (`solo-soldier`, `solo-commander`, `end-screen`, `hud-layout` + scenarios named like changed client files) only when client/server/shared files changed. No sim, no build. `--dry` lists what would run, `--no-smoke`, `--base <ref>` (default: the nearest `claude/*` branch, else main; or `$STARFALL_BASE`), `--port P` (give each agent its own), smoke output in `smoke-out/quick/smoke.log` with only the summary and failures printed (`--verbose` streams it) | while working on a package |

@@ -150,6 +150,10 @@ export function testsForChanges(changed, testFiles, closure, mentions = new Map(
 /** Scenarios that always run in quick mode: one soldier, one commander, the end of a match, the HUD layout. */
 export const QUICK_SMOKE_BASE = ['solo-soldier', 'solo-commander', 'end-screen', 'hud-layout'];
 
+/** Phone and touch smoke scenarios (`*-phone`, `*-mobile`, `*-landscape`). The game is desktop-first (owner decision 2026-12-14), so
+ * they are left out of the default smoke run, the gate and check:quick; `--phone`, or naming them in `--only`, runs them. */
+export const isTouchScenario = (name) => /-(phone|mobile|landscape)$/.test(name);
+
 /**
  * Smoke scenarios for changed client/shared paths in quick mode: the base subset plus every scenario whose name shares a
  * stem with a changed file (client/src/minimap.js -> minimap, minimap-mobile, minimap-explore; systems/vault-ui.js -> vault*).
