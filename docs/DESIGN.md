@@ -90,6 +90,8 @@ Status: **design**. Nothing here is implemented yet. Numbers are starting points
 | Utility | 1 | A stack of single-use items (key **4** replaces the grenade slot when a utility is equipped). |
 | Pack | 6 | Unequipped items carried in the match: loot, spares, items being taken to the Vault. |
 
+Planned (owner decision 2026-12-14, §17.18, Track G): armor becomes 6 body pieces (head, shoulders, chest, hands, legs, feet) and the implants go into 3 body sockets (cortex, optic, spine).
+
 ### 3.4 Commander modules
 
 The commander has 4 module slots and no pack. Modules apply only while that player holds the commander seat; if
@@ -1801,3 +1803,58 @@ ratio 1.06 to 1.15), hitting about 20% of shots against tab's ~70% roll.
 
 **Protocol (to register in ARCHITECTURE when built):** client `aimmode { on }`, `shot { o, d, ts }`; server `aimmode { id, on, at }`
 (mode change event, so other clients can show it), shot results through the existing `hit` event with a `head` flag.
+
+### 17.18 Gear overhaul: body slots, item art and a paper-doll window (owner request 2026-12-14; planned, Track G)
+
+The owner's view after playtesting: the draft window doesn't say what an item is (armor, program, implant ...). The whole gear
+experience needs an overhaul: a better-designed gear window, more armor pieces mapped to parts of the body, a body
+silhouette with items placed where they are worn, distinct artwork for every item, and armor that visibly changes the
+character. Owner decisions (2026-12-14): **6 armor pieces**, **implants in fixed body sockets**, and **item art rendered
+from 3D models for armor plus hand-authored SVG for everything else** (free tools only, no AI images).
+
+**Slots (replaces §3.3's single armor slot and two free implant slots).**
+
+| Group | Slots | Notes |
+|---|---|---|
+| Armor | head, shoulders, chest, hands, legs, feet | Each armor item is one piece with a `piece` field. A full set of one tier gives about what one armor gives today: each piece's stats are its share (`ARMOR_SHARE` in data, e.g. chest 0.30, legs 0.20, head 0.15, shoulders 0.15, hands 0.10, feet 0.10). Today's 8 armor bases become 8 armor **families** (Weave, Aegis, Scrap Mail, Rig, Graven, Kestrel, Lumen, Sapper), each with all 6 pieces. Mixed sets are allowed; an optional set bonus at 4 and 6 pieces of one family is a data knob (off by default). |
+| Implant | cortex (head), optic (eyes), spine (back) | Every implant names one socket. The current 10 implants are assigned to sockets in data (3–4 each); a third implant raises power, so implant values get a trim factor in data, set by the balance pass. |
+| Weapon mod | 2 | Unchanged, shown under the weapons they fit. |
+| Program | 1 | Unchanged. |
+| Utility | 1 | Unchanged. |
+| Pack | 6 | Unchanged. |
+
+**Gear rating and budgets.** Armor piece rating = the tier rating × its share, rounded in data so a full set rates about
+what one armor rated. Match budgets (§5) stay comparable. Bots' generated gear (§5) fills pieces and sockets up to the
+budget, matching their style.
+
+**Old items.** A migration turns each stored armor item into the chest piece of its family (same tier and traits, stats
+re-scaled to the chest share). Each stored implant gets its family's socket. Nobody loses an item.
+
+**Item art.** Every item base has its own icon.
+- Armor icons are rendered from the piece's own 3D model (the same parts the character wears) by a build script into a
+  committed icon atlas.
+- Implants, programs, mods and utilities get hand-authored SVG icons (own work, in code), one per base.
+- Tier shows as frame colour plus a pip count. Faction shows as a corner badge.
+- Icons are used everywhere an item appears: gear window, pack, draft, locker, vault, workshop, loot crate prompt, kill
+  feed of drops.
+
+**Gear window (paper doll).**
+- The centre holds a body silhouette of your race. The 6 armor slots sit on the head, shoulders, chest, hands, legs and
+  feet, and the 3 implant sockets show as small nodes on the head, eyes and spine.
+- The right column holds weapons, each with its fitted mod slots, then program and utility. The pack grid is below.
+- Hover or tap shows a card: icon, name, kind and slot ("Armor · Legs", "Implant · Optic"), tier, faction, traits with
+  values, gear rating, the weapon it fits, and a comparison with what is worn in that slot.
+- Drag or click to equip, with the tier and zone rules of §4.
+- Phone layout: the silhouette above, the lists below.
+
+**Draft and other item lists.** Every card shows the icon, kind and slot, tier, traits, rating and an "upgrade / sidegrade"
+hint against what you wear. The same card component is used in draft, locker, vault, workshop and loot prompts.
+
+**Armor on the character.**
+- Each worn piece swaps the plates of its body part (Q.3 sockets) for that family's shape: Graven heavy, Kestrel fins,
+  Lumen glow lines, and so on.
+- Tier changes trim and emissive (Q.5).
+- An empty slot shows the bodysuit.
+- Other players see your worn pieces: equip changes go out as an event, and the welcome carries them. They are not in
+  snapshots.
+- Bots wear what they have.
