@@ -20,7 +20,7 @@ import { WEAPON_COMBAT } from '../../../shared/game/combat-data.js';
 import { canFire } from '../../../shared/game/arsenal.js';
 import { isMelee } from '../../../shared/game/melee-data.js';
 import { AIM_UI } from '../aim-ui-data.js';
-import { toggleBlock, wantedMode, refusalText, shouldFire, crosshairState, HitMerger, markerKind, wireDir } from '../aim-ui-logic.js';
+import { aimHelp, toggleBlock, wantedMode, refusalText, shouldFire, crosshairState, HitMerger, markerKind, wireDir } from '../aim-ui-logic.js';
 import { comboLabel, matches } from '../keybinds.js';
 import { sfx } from '../sfx.js';
 
@@ -108,17 +108,24 @@ export default function aim(game) {
       hitAt.set(msg.v, now);
       return true;
     },
-    onKill(msg) {
-      const id = `p${msg.id}`, now = performance.now();
-      killedAt.set(id, now);
-      if (hitAt.has(id) && now - hitAt.get(id) < 400 && !pendingGroup(id)) showMarker('kill');
-    },
+    onKill(msg) { killed(`p${msg.id}`); },
+    /** A creature (alien, camp mob, boss) died by my hand (`aliendel { by }`): the same marker as for a soldier. */
+    onCreatureKill(msg) { killed(String(msg.id)); },
+    /** The bottom hint line while this mode is on. */
+    helpText: () => aimHelp(game.controls.bindings, comboLabel),
     /** An action pressed now takes the crosshair target on the server: the ray goes along. */
     actionRay() {
       const d = forward();
       return { d: wireDir([d.x, d.y, d.z]), ts: round3(game.renderMatchTime()) };
     },
   };
+
+  /** The victim died by my hand: the kill marker, if it was my aim-mode hit that did it (a merged hit still waiting shows it later). */
+  function killed(id) {
+    const now = performance.now();
+    killedAt.set(id, now);
+    if (hitAt.has(id) && now - hitAt.get(id) < AIM_UI.killAttributeMs && !pendingGroup(id)) showMarker('kill');
+  }
 
   const pendingGroup = (id) => [...merger.groups.values()].some((g) => g.v === id);
   const round3 = (x) => Math.round(x * 1000) / 1000;
@@ -169,6 +176,9 @@ export default function aim(game) {
     nextAt = now + wc.interval / (a.stats?.fireRate ?? 1) + AIM_UI.fireMargin;
     if (w === 'mender') return;                        // nothing to show until the match mends someone
     s.attackMade(w);                                   // ammo, reload and the view model's kick
+    // Ammo drift: the server sends no reply for a shot it drops (rate) and no ammo count, so the local magazine can run
+    // below the server's. When it empties here, tell the server to reload too: both then refill at the same moment.
+    if (a.reloading === w && !(a.ammo[w] > 0)) game.net.send({ t: 'reload' });
     if (!isMelee(w) && !WEAPONS[w].projectile) {
       const hit = game.trace(o, d, wc.range ?? AIM_UI.weaponRangeFallback);
       game.drawAttack(`p${game.myId}`, null, w, 1, true, hit.end);
