@@ -49,6 +49,11 @@ export const CAMPS = {
   // shooting into a ring brings the camp; the Lure (below) pulls one without it, and a mob fought away from the ring calls no one.
   assist: { radius: 16, delay: 0.6, atRing: 18, boss: true, hold: 6 }, // hold: s a called mate keeps the attacker as its target
   evade: true,                     // N.5c: a camp creature walking home after its leash (not a lured one) takes no damage
+  // Retaliation leash (A.5; the rule is in aliens-data.js RETALIATE): a camp creature or the boss hit by a soldier beyond
+  // its camp leash (`leash` above, from the camp centre) brings the camp's awake or provoked creatures after the shooter,
+  // as far as the shooter's distance + margin (at most maxRange) for `window` s after the last such hit, with no evade.
+  // wake: m round the creature hit (or killed) from afar within which its idle ring mates (and the boss) are provoked.
+  retaliate: { margin: 15, window: 12, maxRange: 220, wake: 16, slack: 6 },
   halfRing: 0.5,                   // the boss joins in once this share of the ring is dead
   provokeSeconds: 12,              // the boss stays provoked this long after the last hit it took or fight in the ring
   tickEvery: 0.25,                 // s between camp checks (leash, boss aggro, respawn)

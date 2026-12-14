@@ -5,7 +5,7 @@
 // each team's average bot gear rating and the AI commanders' modules. Alien lines show, per team, aliens killed
 // (raiders among them), nests cleared, the team alien level and perk cards, the AI commander's hunting parties and
 // raid defences, personal perk levels and ranks by line, and the Tyrant's kill time; the actions line counts the
-// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost; the camps line counts Brood camp kills, camps cleared, loot dropped by tier and the damage the camp bosses reflected (N.5); the bot camps line counts camp hunts, mobs pulled, camps cleared by parties, camp kills by bots, reflect flees and bot deaths right after a reflected hit, and the kiting line disengages and ranged stalls (N.5b / N.2b); the lure and nests lines count Lures (by site), lured kills, splash alerts, drops, quiet camp kills, camp assists, bot nest hunts, gated nest calls and nest loot (N.5c); the stamina line counts sprints started, sprints that ran dry and clamped reports (N.7); the recall line counts Recall Beacons bought, used, arrived, cancelled and refused (N.9); the vision line counts Scout Beacons bought, planted, found by the enemy, destroyed and expired, and what the fog filter kept from the team-0 spectator (B.1); the ai vision line counts the AI commander's wave targets taken from memory, its scouting trips, flank scouts, the bots' beacon plans and plantings by spot quality, enemy beacons killed by bots and aims or engages refused on unseen enemies (B.3); the comms line counts team commands issued (by kind and sender role; direct commands, bot calls), conflicts (replaced, ignored, refused) and field commanders (N.10a), and the bot comms line call-outs, order lines and acks sent, commands obeyed and declined, and the AI commander's commands (N.10b), and the marks line focus marks placed (by role, by bots, by the AI commander, from focus commands), how they ended, marked targets killed, bot obedience rolls and the auto-focus switches (N.10d); the field AI line counts the AI commander's field decisions per team: window ops (attack, defend, predicted before the announcement and right), waves committed (on time when 2+ soldiers stood at the field as it opened), field guards, strikes, surges and marks at fields, pad builds and the pad builds it held back, and the bots that left a window to heal and came back to it (P3.6); the pace line gives the match length and soldier kills per minute (B.3); the vault line shows, per team, when the AI commander's Vault was finished, how many it placed (on field pads) and lost, what it holds, items banked, withdrawn and spilled, and the bots' vault jobs (P4.3); the aim line gives, per combat mode, the bots in it, damage dealt (total and against soldiers, per bot-minute), aim accuracy or the auto-attack hit rate, kills and deaths, and the aim / tab damage ratio (A.3).
+// actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the outposts line counts soldier kills within 25 m of an abandoned outpost; the camps line counts Brood camp kills, camps cleared, loot dropped by tier and the damage the camp bosses reflected (N.5); the bot camps line counts camp hunts, mobs pulled, camps cleared by parties, camp kills by bots, reflect flees and bot deaths right after a reflected hit, and the kiting line disengages and ranged stalls (N.5b / N.2b); the lure and nests lines count Lures (by site), lured kills, splash alerts, drops, quiet camp kills, camp assists, bot nest hunts, gated nest calls and nest loot (N.5c), and the kill range line nest and camp kills by soldiers by the killer's distance to the creature (<40, 40-80, >80 m) and the retaliations (A.5); the stamina line counts sprints started, sprints that ran dry and clamped reports (N.7); the recall line counts Recall Beacons bought, used, arrived, cancelled and refused (N.9); the vision line counts Scout Beacons bought, planted, found by the enemy, destroyed and expired, and what the fog filter kept from the team-0 spectator (B.1); the ai vision line counts the AI commander's wave targets taken from memory, its scouting trips, flank scouts, the bots' beacon plans and plantings by spot quality, enemy beacons killed by bots and aims or engages refused on unseen enemies (B.3); the comms line counts team commands issued (by kind and sender role; direct commands, bot calls), conflicts (replaced, ignored, refused) and field commanders (N.10a), and the bot comms line call-outs, order lines and acks sent, commands obeyed and declined, and the AI commander's commands (N.10b), and the marks line focus marks placed (by role, by bots, by the AI commander, from focus commands), how they ended, marked targets killed, bot obedience rolls and the auto-focus switches (N.10d); the field AI line counts the AI commander's field decisions per team: window ops (attack, defend, predicted before the announcement and right), waves committed (on time when 2+ soldiers stood at the field as it opened), field guards, strikes, surges and marks at fields, pad builds and the pad builds it held back, and the bots that left a window to heal and came back to it (P3.6); the pace line gives the match length and soldier kills per minute (B.3); the vault line shows, per team, when the AI commander's Vault was finished, how many it placed (on field pads) and lost, what it holds, items banked, withdrawn and spilled, and the bots' vault jobs (P4.3); the aim line gives, per combat mode, the bots in it, damage dealt (total and against soldiers, per bot-minute), aim accuracy or the auto-attack hit rate, kills and deaths, and the aim / tab damage ratio (A.3).
 // The roles lines (N.1d) show, per profession role, the bots, their kills / deaths / damage and the role's key actions
 // (taunts, heals, resurrects, buffs, bursts, pet summons and mode commands), and the bots' trips to the stronghold services.
 //
@@ -25,6 +25,7 @@ import { Bot } from '../shared/game/bots.js';
 import { vaultBotStats } from '../shared/game/bot-vault.js';
 import { aimShare } from '../shared/game/bot-aim.js';
 import { AIM } from '../shared/game/aim-data.js';
+import { CAMPS } from '../shared/game/camps-data.js';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 ? Number(args[i + 1]) : def; };
@@ -41,7 +42,11 @@ if (args.includes('--fields')) settings.fields = opt('fields', 1) === 0 ? false 
 const alien = { kills: [0, 0], raiders: [0, 0], nests: [{}, {}], tyrant: null, nestAlive: new Map() };
 const outpostFights = { kills: 0, total: 0, per: {} };
 const meleeSpawns = [0, 0]; // soldiers that spawned with a melee primary, per team (N.2a)
-const campBots = { bossKills: 0, mobKills: 0, reflectDeaths: 0, reflectHits: 0 }; // N.5b: camp kills by bots, bot deaths soon after a reflected hit
+const campBots = { bossKills: 0, mobKills: 0, reflectDeaths: 0, reflectHits: 0 };
+// A.5: nest and camp kills by soldiers, by the killer's distance to the creature (range bands, m) and by its distance to home.
+const BANDS = [40, 80];
+const bandOf = (d) => (d < BANDS[0] ? 0 : d < BANDS[1] ? 1 : 2);
+const rangeKills = { nest: [0, 0, 0], camp: [0, 0, 0], beyondLeash: 0, retalKills: 0 }; // N.5b: camp kills by bots, bot deaths soon after a reflected hit
 const aimDealt = { aim: { all: 0, soldiers: 0, autos: 0, autoHits: 0 }, tab: { all: 0, soldiers: 0, autos: 0, autoHits: 0 } }; // A.3: damage dealt per attacker mode
 const modeOf = (match, a) => (match.aim?.mode(a) ? 'aim' : 'tab');
 const probe = (match) => ({
@@ -62,6 +67,13 @@ const probe = (match) => ({
     if (o) { outpostFights.kills++; outpostFights.per[o.id] = (outpostFights.per[o.id] || 0) + 1; }
   },
   onAlienKilled(a, killer, team) {
+    if ((a.camp || a.nest) && killer?.pos) {
+      rangeKills[a.camp ? 'camp' : 'nest'][bandOf(Math.hypot(killer.pos.x - a.pos.x, killer.pos.z - a.pos.z))]++;
+      if (a.retalBy === killer) rangeKills.retalKills++;
+      const home = a.camp ? match.camps.byId(a.camp) : match.aliens.nestOf(a);
+      const leash = a.camp ? (a.campRole === 'boss' ? CAMPS.leash.boss : CAMPS.leash.mob) : (a.def.leash || 75);
+      if (home && Math.hypot(killer.pos.x - home.x, killer.pos.z - home.z) > leash) rangeKills.beyondLeash++;
+    }
     if (a.camp && killer?.bot) { if (a.campRole === 'boss') campBots.bossKills++; else campBots.mobKills++; }
     if (team !== 0 && team !== 1) return;
     alien.kills[team]++;
@@ -172,6 +184,12 @@ const botCampsLine = () => {
     + `| camps cleared by hunting parties ${b.campsCleared} | camp kills by bots: mobs ${campBots.mobKills}, bosses ${campBots.bossKills} | camp crates looted ${b.campLoot} `
     + `| reflect: flees ${b.reflectFlees}, hits on bots ${campBots.reflectHits}, bot deaths within 8 s of one ${campBots.reflectDeaths}\n`
     + `  kiting: disengages ${b.kites} (${b.kiteCover} to cover) | ranged stalls broken ${b.stalls}, ranged stall seconds ${b.stallSeconds.toFixed(1)}`;
+};
+const rangeLine = () => {
+  const f = (b) => `<${BANDS[0]} m ${b[0]}, ${BANDS[0]}-${BANDS[1]} m ${b[1]}, >${BANDS[1]} m ${b[2]}`;
+  const R = m.aliens?.retalStats ?? {};
+  return `  kill range (A.5): nest kills ${f(rangeKills.nest)} | camp kills ${f(rangeKills.camp)} | killer beyond the leash ${rangeKills.beyondLeash} `
+    + `| retaliations ${R.started ?? 0} (nest ${R.nest ?? 0}, camp ${R.camp ?? 0}), refreshed ${R.refreshed ?? 0}, creatures joined ${R.joined ?? 0}, kills by a creature's retaliation target ${rangeKills.retalKills}`;
 };
 const lureLine = () => {
   const L = m.lure?.stats;
@@ -306,6 +324,7 @@ console.log(outpostLine());
 console.log(campsLine());
 console.log(botCampsLine());
 console.log(lureLine());
+console.log(rangeLine());
 console.log(servicesLine());
 console.log(lockerLine());
 console.log(vaultLine());

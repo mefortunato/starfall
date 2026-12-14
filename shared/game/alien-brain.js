@@ -13,6 +13,13 @@
 // when the field has no route, it steers straight at the target and the colliders slide it around.
 //
 // Yaw follows the soldiers' convention: forward = (-sin yaw, -cos yaw).
+//
+// Retaliation leash (A.5, aliens-data.js RETALIATE, camps-data.js CAMPS.retaliate): an alien of a pack (a nest's state or a
+// camp: a.pack = { x, z, members, retal, retalRules, leashOf(a), kind }) may carry a.retalBy, the soldier its pack
+// retaliates against. While the pack's record (pack.retal = { by, until, range, x, z }) holds, that soldier is its target,
+// it does not turn home at its leash (nor at a camp's), and a returning one turns back. retaliate() starts or refreshes a
+// record when a hit comes from beyond the leash; a pack mate that gets the shooter as its target (call, assist, alarm)
+// joins on its next think.
 
 import { STRUCTURES } from './data.js';
 import { ALIEN_TEAM, BRAIN as B } from './aliens-data.js';
@@ -59,6 +66,58 @@ export function targetValid(c, ai) {
     return true;
   }
   return false;
+}
+
+/** The pack's live retaliation record, or null (clears one that ran out: window over, shooter dead, cloaked or too far). */
+export function retaliation(c, pk) {
+  const R = pk?.retal;
+  if (!R) return null;
+  const p = R.by;
+  if (c.match.time >= R.until || !p.alive || p.role !== 'soldier' || c.cloaked(p)
+    || (p.pos.x - R.x) ** 2 + (p.pos.z - R.z) ** 2 > R.range * R.range) { pk.retal = null; return null; }
+  return R;
+}
+
+/** The retaliation alien a takes part in right now, or null (and a.retalBy cleared). */
+export function retaliating(c, a) {
+  const by = a.retalBy;
+  if (!by) return null;
+  const R = retaliation(c, a.pack);
+  if (!R || R.by !== by || a.lure || a.dormant || !(a.def.speed > 0)
+    || (a.pos.x - R.x) ** 2 + (a.pos.z - R.z) ** 2 > (R.range + a.pack.retalRules.slack) ** 2) { a.retalBy = null; return null; }
+  return R;
+}
+
+/**
+ * Alien a (alive, or dying from this hit when `killed`) took damage from soldier `by`: if `by` stands beyond a's leash from
+ * its pack's home, start or refresh the pack's retaliation and enlist the hit creature, its awake or provoked mates and
+ * the idle mates within the rules' `wake` m of it.
+ * Returns true when it did. stats: { started, refreshed, joined, nest, camp } (optional).
+ */
+export function retaliate(c, a, by, killed = false, stats = null) {
+  const pk = a.pack, t = c.match.time;
+  if (!pk?.retalRules || !by?.alive || by.role !== 'soldier' || !by.pos || c.cloaked(by) || a.lure || a.dormant) return false;
+  const Rr = pk.retalRules;
+  const d = Math.hypot(by.pos.x - pk.x, by.pos.z - pk.z);
+  if (d <= pk.leashOf(a) || d > Rr.maxRange) return false;
+  const range = Math.min(d + Rr.margin, Rr.maxRange);
+  const cur = retaliation(c, pk);
+  if (cur && cur.by === by) { cur.until = t + Rr.window; cur.range = Math.max(cur.range, range); if (stats) stats.refreshed++; }
+  else {
+    pk.retal = { by, until: t + Rr.window, range, x: pk.x, z: pk.z };
+    if (stats) { stats.started++; stats[pk.packKind === 'camp' ? 'camp' : 'nest']++; }
+  }
+  const w2 = Rr.wake * Rr.wake;
+  for (const o of pk.members) {
+    if (!o.alive || (killed && o === a) || !(o.def.speed > 0) || o.dormant || o.lure) continue;
+    const ai = o.ai;
+    const awake = o === a || ai.tp === by || (ai.state === 'return' && !ai.tp && !ai.ts) || (o.provoked && !ai.tp && !ai.ts)
+      || (!ai.tp && !ai.ts && (o.pos.x - a.pos.x) ** 2 + (o.pos.z - a.pos.z) ** 2 <= w2);
+    if (!awake) continue;
+    if (o.retalBy !== by) { o.retalBy = by; if (stats) stats.joined++; }
+    ai.thinkAt = Math.min(ai.thinkAt, t + 0.1);
+  }
+  return true;
 }
 
 /** Edge distance and position of the current target: fills out = [tx, tz, tr] and returns nothing. */
@@ -152,6 +211,11 @@ export function think(c, a) {
 
   const hd2 = (a.pos.x - ai.hx) ** 2 + (a.pos.z - ai.hz) ** 2;
 
+  // Retaliation (A.5): a pack mate that has the shooter as its target joins; one that takes part turns back from home.
+  if (!a.retalBy && ai.tp && a.pack?.retal?.by === ai.tp && !a.lure) { a.retalBy = ai.tp; if (c.retalStats) c.retalStats.joined++; }
+  const retal = retaliating(c, a);
+  if (retal) { ai.tp = retal.by; ai.ts = null; ai.rescanAt = Math.max(ai.rescanAt, t + 0.5); if (ai.state === 'return') ai.state = 'chase'; }
+
   if (ai.state === 'return') {
     heal(c, a, dt);
     if (hd2 < B.returnArrive * B.returnArrive) { ai.state = 'idle'; ai.moving = false; }
@@ -191,7 +255,7 @@ export function think(c, a) {
   }
 
   // Leash: dragged too far from home (raiders without a nest guard where they arrived: leash is from there).
-  if (def.leash > 0 && !ai.march && hd2 > def.leash * def.leash) {
+  if (def.leash > 0 && !ai.march && !retal && hd2 > def.leash * def.leash) {
     ai.tp = null; ai.ts = null; ai.state = 'return';
     steer(c, a, ai.hx, ai.hz, null); ai.moving = true; ai.speedMul = 1; ai.face = null;
     ai.thinkAt = t + interval;
