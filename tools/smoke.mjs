@@ -1149,7 +1149,7 @@ try {
 
   // R.1 redeploy: next to the stronghold the prompt shows, Alt+E opens the destination sheet, picking a Field Relay starts the
   // channel (bar), and after it the soldier stands at the relay with the same gear.
-  await scenario(browser, 'redeploy', async (page) => {
+  const redeployCheck = async (page, tag) => {
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(`${base}/?solo`);
@@ -1162,12 +1162,13 @@ try {
       if (!me?.alive) throw new Error('the soldier did not deploy');
       const s = m.teams[me.team].stronghold, dir = s.x > 0 ? -1 : 1;
       const relay = m.addStructure(me.team, 'beacon', s.x + dir * 110, s.z, 0, 1);
+      const relay2 = m.addStructure(me.team, 'beacon', s.x + dir * 70, s.z + 45, 0, 1);
       me.credits = 400; me.lastHurt = -99;
       for (const q of m.players.values()) if (q.team !== me.team) q.hp = q.maxHp;
       const x = s.x + 17, z = s.z;
       me.pos.x = x; me.pos.z = z; me.pos.y = m.terrain.heightAt(x, z) + 0.2;
       g.soldier.pos.set(x, me.pos.y, z);
-      return { relay: relay.id, items: me.arsenal.items.join() };
+      return { relay: relay.id, relay2: relay2.id, items: me.arsenal.items.join() };
     });
     await page.waitForTimeout(800);
     await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 4; i++) m.tick(0.05); });
@@ -1176,7 +1177,37 @@ try {
     await page.waitForTimeout(400);
     const btn = page.locator(`.rdp-panel button[data-to="${setup.relay}"]`);
     if ((await btn.count()) !== 1) throw new Error('the Field Relay is not listed in the redeploy sheet');
-    await page.screenshot({ path: path.join(out, 'redeploy-sheet.png') });
+    // The sheet shows the deploy screen's map with the spawn markers; clicking a point on it selects that destination.
+    const rdMap = () => page.evaluate(() => {
+      const g = window.starfall.game, st = g.systems.find((x) => x.id === 'redeploy').state, c = document.querySelector('.rdp-panel .dm-canvas');
+      const r = c?.getBoundingClientRect(), m = st.map;
+      let px = null;
+      if (c && m?.deploy) { const d = c.getContext('2d').getImageData(Math.round(m.deploy.x), Math.round(m.deploy.y), 1, 1).data; px = [d[0], d[1], d[2]]; }
+      return { selected: st.selected, id: m?.id, label: m?.label, active: m?.active, inside: m?.deploy?.inside, minimap: m?.minimap, px, caption: document.querySelector('.rdp-panel .dm-caption')?.textContent, on: document.querySelector('.rdp-list .item.on')?.dataset.to, box: r ? { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, vw: innerWidth, vh: innerHeight } : null, ids: (m?.canvasSize ? [...document.querySelectorAll('.rdp-list .item')].map((e) => e.dataset.to) : []) };
+    });
+    await page.waitForTimeout(800);
+    let rd = await rdMap();
+    console.log(`    ${tag} map:`, JSON.stringify(rd));
+    const gold = (p) => p && Math.abs(p[0] - 255) < 40 && Math.abs(p[1] - 210) < 40 && Math.abs(p[2] - 74) < 60;
+    if (!rd.active || !rd.inside || !gold(rd.px)) throw new Error(`the redeploy sheet needs the deploy map with a gold marker on the selected spawn point: ${JSON.stringify(rd)}`);
+    if (rd.minimap) throw new Error('the redeploy map must not draw on the minimap');
+    if (!rd.label || !rd.caption?.includes(rd.label) || String(rd.selected) !== String(rd.id) || rd.on !== String(rd.selected)) throw new Error(`label, caption, list and map should agree: ${JSON.stringify(rd)}`);
+    if (!rd.box || rd.box.l < -1 || rd.box.r > rd.box.vw + 1 || rd.box.b > rd.box.vh + 1 || rd.box.w < 100) throw new Error(`the redeploy map must fit the screen: ${JSON.stringify(rd.box)}`);
+    const other = String(rd.selected) === String(setup.relay) ? setup.relay2 : setup.relay;
+    const at = await page.evaluate((id) => {
+      const dm = window.starfall.game.systems.find((x) => x.id === 'redeploy'), m = window.starfall.game.hud && dm.map, v = m.view, p = m.point(id);
+      const dx = p.x - v.cx, dz = p.z - v.cz, lx = dx * v.cos - dz * v.sin, lz = dx * v.sin + dz * v.cos;
+      return [(lx / v.span + 1) / 2, (lz / v.span + 1) / 2];
+    }, other);
+    await page.screenshot({ path: path.join(out, `redeploy-sheet${tag === 'desktop' ? '' : '-' + tag}.png`) });
+    if (at[0] > 0.04 && at[0] < 0.96 && at[1] > 0.04 && at[1] < 0.96) {
+      await page.locator('.rdp-panel .dm-canvas').click({ position: { x: at[0] * rd.box.w, y: at[1] * rd.box.w } });
+      await page.waitForTimeout(900);
+      rd = await rdMap();
+      if (String(rd.selected) !== String(other) || rd.on !== String(other)) throw new Error(`clicking a spawn point on the redeploy map should select it and mark its list entry: ${JSON.stringify({ rd, other })}`);
+      await page.screenshot({ path: path.join(out, `redeploy-map-${tag}-picked.png`) });
+    } else console.log(`    ${tag}: other relay outside the map view, click skipped`, JSON.stringify(at));
+    await page.locator(`.rdp-panel button[data-to="${setup.relay}"]`).scrollIntoViewIfNeeded();
     await btn.click();
     await page.waitForTimeout(300);
     await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 20; i++) m.tick(0.05); });
@@ -1197,7 +1228,9 @@ try {
     console.log('    after:', JSON.stringify(post));
     if (!post.alive || post.channeling || post.dist > 20 || post.mine > 25 || post.items !== setup.items) throw new Error(`the redeploy did not move the soldier to the relay: ${JSON.stringify(post)}`);
     await page.screenshot({ path: path.join(out, 'redeploy-arrival.png') });
-  });
+  };
+  await scenario(browser, 'redeploy', (page) => redeployCheck(page, 'desktop'));
+  await scenario(browser, 'redeploy-phone', (page) => redeployCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 
   // P3.5: the field banner stack must not sit on the target frame, chat, hotbar, minimap, window list, capture bar or the other HUD blocks.
   const bannerClear = (page) => page.evaluate(() => {

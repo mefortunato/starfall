@@ -10,6 +10,9 @@ import { STRUCTURES, structureName } from '../../../shared/game/data.js';
 import { REDEPLOY } from '../../../shared/game/redeploy-data.js';
 import { matches, comboLabel } from '../keybinds.js';
 import { sfx } from '../sfx.js';
+import { DeployMap } from '../deploy-ui.js';
+import { DEPLOY_TEXT } from '../deploy-map-data.js';
+import { selectedDestination, mapPick, canGo } from './redeploy-map.js';
 
 const h = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -20,7 +23,7 @@ const h = (tag, cls, text) => {
 
 export default function redeploy(game) {
   const hudRoot = document.getElementById('hud');
-  let open = false, panelKey = '', ch = null, cdUntil = 0;
+  let open = false, panelKey = '', ch = null, cdUntil = 0, picked = null, dmap = null;
   const now = () => performance.now() / 1000;
   const prompt = h('div', 'rdp-prompt');
   const panel = h('div', 'rdp-panel sheet');
@@ -54,6 +57,7 @@ export default function redeploy(game) {
     if (on === open) return;
     open = on;
     panelKey = '';
+    picked = null;
     panel.hidden = !open;
     if (open) { game.controls.releaseAll(); sfx.ui(); }
   }
@@ -68,27 +72,49 @@ export default function redeploy(game) {
 
   function renderPanel(sur) {
     const cd = Math.ceil(Math.max(0, cdUntil - now()));
-    const key = `${sur.here?.data.id}|${sur.options.map((s) => s.data.id).join()}|${Math.floor(game.credits)}|${cd}`;
+    // The deploy screen's own map (deploy-ui.js DeployMap), fed with every spawn point so names and numbering match it.
+    dmap ||= new DeployMap(game.hud, { isActive: () => open, minimap: false });
+    const sel = selectedDestination(sur.options, picked);
+    const choose = (id) => { const p = mapPick(sur.options, id); if (p == null) return; picked = p; dmap.hover = null; panelKey = ''; sfx.ui(); };
+    dmap.setPoints(game.spawnPoints(), sel, choose);
+    const key = `${sur.here?.data.id}|${sur.options.map((s) => s.data.id).join()}|${game.credits >= REDEPLOY.cost}|${cd}|${sel}`;
     if (key === panelKey) return;
     panelKey = key;
     panel.replaceChildren(h('h2', null, 'Redeploy'));
     panel.append(h('p', 'rdp-note', `Stand still ${REDEPLOY.channel} s to be moved to another spawn point, keeping your gear. Costs ¤ ${REDEPLOY.cost}; ${REDEPLOY.cooldown} s between jumps; not in combat. Damage or moving cancels it.`));
+    const go = (id) => { send({ t: 'rdp', op: 'go', to: id }); setOpen(false); sfx.confirm(); };
     const list = h('div', 'rdp-list');
     if (!sur.options.length) list.append(h('p', 'rdp-note', 'No other spawn point is ready: the commander can build Field Relays.'));
+    const usable = canGo({ channeling: !!ch, cooldown: cd, credits: game.credits, cost: REDEPLOY.cost, selected: sel });
     for (const s of sur.options) {
       const d = Math.round(flat(s.data, sur.here.data));
-      const b = h('button', 'item');
-      b.append(h('b', null, structureName(s.data.type, game.team)), h('small', null, `${d} m away · ${Math.round(flat(s.data, game.map.bases[1 - game.team]))} m from the enemy`));
-      b.disabled = !!ch || cd > 0 || game.credits < REDEPLOY.cost;
+      const b = h('button', `item ${s.data.id === sel ? 'on' : ''}`);
+      b.append(h('b', null, dmap.nameOf(s.data.id) || structureName(s.data.type, game.team)), h('small', null, `${d} m away · ${Math.round(flat(s.data, game.map.bases[1 - game.team]))} m from the enemy`));
+      b.disabled = !usable;
       b.dataset.to = s.data.id;
-      b.onclick = () => { send({ t: 'rdp', op: 'go', to: s.data.id }); setOpen(false); sfx.confirm(); };
+      b.onclick = () => go(s.data.id);
+      b.onmouseenter = b.onfocus = () => dmap.setHover(s.data.id);
+      b.onmouseleave = b.onblur = () => dmap.setHover(null);
       list.append(b);
     }
-    panel.append(list);
+    if (sur.options.length) {
+      panel.append(h('p', 'dm-hint', DEPLOY_TEXT.hint));
+      const at = h('div', 'deploy-at');
+      at.append(dmap.mount(), list);
+      panel.append(at);
+    } else panel.append(list);
     if (cd > 0) panel.append(h('p', 'rdp-note', `Recharging: ${cd} s`));
+    const bottom = h('div', 'rdp-actions');
+    if (sur.options.length) {
+      const goBtn = h('button', 'rdp-go', `Redeploy to ${dmap.nameOf(sel)}`);
+      goBtn.disabled = !usable;
+      goBtn.onclick = () => go(sel);
+      bottom.append(goBtn);
+    }
     const done = h('button', 'ghost', 'Close (Esc)');
     done.onclick = () => setOpen(false);
-    panel.append(done);
+    bottom.append(done);
+    panel.append(bottom);
   }
 
   const onKey = (e) => {
@@ -150,13 +176,17 @@ export default function redeploy(game) {
         fill.style.transform = `scaleX(${Math.max(0, Math.min(1, 1 - left / ch.dur))})`;
       }
       if (open) renderPanel(sur);
+      dmap?.frame();
     },
 
     dispose() {
       window.removeEventListener('keydown', onKey, true);
+      dmap?.clear();
       for (const e of [prompt, panel, bar]) e.remove();
     },
 
-    get state() { return { open, channeling: !!ch, cooldown: Math.max(0, cdUntil - now()), here: surroundings().here?.data.id ?? null }; },
+    get map() { return dmap; },
+
+    get state() { return { map: dmap?.state() ?? null, selected: dmap?.chosen ?? null, open, channeling: !!ch, cooldown: Math.max(0, cdUntil - now()), here: surroundings().here?.data.id ?? null }; },
   };
 }

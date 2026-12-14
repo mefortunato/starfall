@@ -94,8 +94,14 @@ export function drawSpawnMarker(ctx, { N, s, x, y, label, phase }) {
 }
 
 export class DeployMap {
-  constructor(hud) {
+  /**
+   * `opts.isActive` (default: I am dead) says when the map is up; `opts.minimap: false` keeps the marker off the in-world minimap.
+   * The Redeploy sheet (systems/redeploy.js) builds its own instance with these and drives frame() itself.
+   */
+  constructor(hud, opts = {}) {
     this.hud = hud;
+    this.isActive = opts.isActive || (() => this.g.mode === 'dead');
+    this.markMinimap = opts.minimap !== false;
     this.points = [];        // [{ id, type, x, z }] my team's ready spawn points
     this.names = new Map();  // id -> display name
     this.chosen = null;      // the picked spawn id (hud.spawnAt)
@@ -115,7 +121,7 @@ export class DeployMap {
   get g() { return this.hud.g; }
 
   /** The deploy screen is up: I am dead and the sheet shows. */
-  get active() { return this.g.mode === 'dead' && !!this.points.length; }
+  get active() { return this.isActive() && !!this.points.length; }
 
   /** The highlighted spawn point id (hover first, then the pick). */
   get id() { return highlightedSpawn(this.points, this.chosen, this.hover); }
@@ -183,7 +189,7 @@ export class DeployMap {
     if (id !== this.seen) { this.seen = id; this.pulseAt = now; }
     this.updateCaption(id);
     this.drawDeployMap(now, dt, id);
-    this.drawOnMinimap(now, id);
+    if (this.markMinimap) this.drawOnMinimap(now, id);
   }
 
   updateCaption(id) {

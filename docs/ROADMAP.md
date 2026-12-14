@@ -129,6 +129,7 @@ Read it, then `CLAUDE.md`, `docs/AGENTS.md` and the plan files it names.
 >    Relays: make sure relays are enterable and show up in the choice, and that the AI commander builds them and bots redeploy through them (every
 >    mechanic works for bots). Touches `match.js` spawn hooks, `systems/services.js`, client deploy sheet; tests `tests/redeploy.test.js`, sim line,
 >    smoke scenario.
+>    **Redeploy map (wp/redeploy-map, done):** the Redeploy sheet embeds the deploy screen's own `DeployMap` (second instance with `isActive` / `minimap:false` options; no minimap marker): same markers, labels, caption, hover and click-to-select, in sync with the list; a `Redeploy to <name>` button confirms (list entries still go at once). Pure logic `client/src/systems/redeploy-map.js`, tests `tests/redeploy-map.test.js`, smoke `redeploy` + `redeploy-phone`.
 > 7. ~~**Race attribute bars**~~ **done:** removed; the race picker shows health, speed, jump and regeneration bars plus the perk line.
 > 8. **Vision beacons / fog of war (owner note 2026-12-08, design first, needs the owner's go-ahead on numbers):** the commander must not see the whole
 >    map. Everyone (soldiers and commander) sees the terrain and the general shape of the map, but player indicators, minimap dots and
