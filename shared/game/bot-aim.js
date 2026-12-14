@@ -205,12 +205,12 @@ export function aimTick(bot, dt) {
     if (!friendly || !(t.obj.hp < t.obj.maxHp)) return;
   } else if (friendly || w === 'grenade') return; // grenades go by throwGrenade
   const flat = Math.hypot(t.pos.x - p.pos.x, t.pos.z - p.pos.z);
-  let reach = wc.range;
+  let reach = wc.range * AIM.rangeMult;
   if (isMelee(w)) { // swing timing: a less skilled bot sometimes swings early, out of reach (rolled once per swing)
     if (S.swingReach === undefined) S.swingReach = AB.meleeReach[0] + S.rnd() * (1 - skill) * AB.meleeReach[1];
-    reach = wc.range * S.swingReach + AIM.meleeSlack;
+    reach = wc.range * AIM.rangeMult * S.swingReach + AIM.meleeSlack;
   }
-  else if (AIM.scatterWeapons.includes(w)) reach = wc.range * AB.scatterReach;
+  else if (AIM.scatterWeapons.includes(w)) reach = wc.range * AIM.rangeMult * AB.scatterReach;
   if (c.canAttack(p, tid, reach) !== null) return;
   shoot(bot, S, t, w, eye, flat, skill);
 }
@@ -229,7 +229,7 @@ function shoot(bot, S, t, w, eye, dist, skill) {
   const sigma = (sp.base + sp.perRange * dist / 100 + sp.perSpeed * speedOf(t, S) + sp.perSelf * self) * pair(AB.skillMul, skill);
   d = jitter(S, d, sigma);
   // A careful shooter: hold fire when the line (a miss flies on: the whole ray) passes a reflecting camp boss.
-  if (noGo(bot, eye, d, (WEAPON_COMBAT[w]?.range ?? dist) + AIM.rangeSlack, w)) { S.waitUntil = now + AB.backoff; return null; }
+  if (noGo(bot, eye, d, (WEAPON_COMBAT[w]?.range ?? dist) * AIM.rangeMult + AIM.rangeSlack, w)) { S.waitUntil = now + AB.backoff; return null; }
   const res = m.aim.fire(p, eye, d, now);
   S.swingReach = undefined;
   if (!res.ok) {

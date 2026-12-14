@@ -1,7 +1,7 @@
 // A.2 client aim mode: the pure parts (key mapping per mode, hit merging, crosshair and fire gating, the lobby option).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aimHelp, keyMap, wantedMode, toggleBlock, refusalText, shouldFire, crosshairState, HitMerger, markerKind, wireDir } from '../client/src/aim-ui-logic.js';
+import { aimHelp, keyMap, wantedMode, toggleBlock, refusalText, shouldFire, nextShotAt, swingEnd, crosshairState, HitMerger, markerKind, wireDir } from '../client/src/aim-ui-logic.js';
 import { AIM_UI, AIM_KEY } from '../client/src/aim-ui-data.js';
 import { comboLabel, COMMAND, defaultBindings, matches, comboOf, commandFor } from '../client/src/keybinds.js';
 import { MENU_KEY } from '../client/src/command-ui-data.js';
@@ -46,10 +46,14 @@ test('firing: hold for automatic weapons, one shot per click otherwise, nothing 
   const base = { on: true, soldier: true, lookOk: true, pending: false, held: false, auto: false, edge: false, ready: true };
   assert.equal(shouldFire(base), false);
   assert.equal(shouldFire({ ...base, edge: true }), true, 'a click fires a single-fire weapon');
-  assert.equal(shouldFire({ ...base, held: true }), false, 'holding does not repeat a single-fire weapon');
-  assert.equal(shouldFire({ ...base, auto: true, held: true }), true, 'holding repeats an automatic weapon');
+  assert.equal(shouldFire({ ...base, held: true }), true, 'holding repeats every weapon, single-fire and melee too');
+  assert.equal(shouldFire({ ...base, auto: true, held: true }), true);
   assert.equal(shouldFire({ ...base, auto: true, edge: true }), true);
   assert.equal(shouldFire({ ...base, auto: true, held: true, ready: false }), false, 'rate, ammo and reload gate it');
+  assert.equal(shouldFire({ ...base, held: true, ready: false }), false, 'held while reloading: nothing goes out');
+  assert.equal(shouldFire({ ...base, held: true, lookOk: false }), false, 'held with the pointer lock lost: stops');
+  assert.equal(shouldFire({ ...base, held: true, pending: true }), false, 'held during a mode switch: stops');
+  assert.equal(shouldFire({ ...base, held: true, on: false }), false, 'held after leaving aim mode: stops');
   assert.equal(shouldFire({ ...base, edge: true, lookOk: false }), false, 'a lost pointer lock pauses firing');
   assert.equal(shouldFire({ ...base, edge: true, pending: true }), false, 'no shots during a mode switch');
   assert.equal(shouldFire({ ...base, edge: true, on: false }), false);
@@ -110,4 +114,21 @@ test('aim-mode hint line: live bindings, unbound keys dropped', () => {
 
 test('kill attribution window is data', () => {
   assert.ok(AIM_UI.killAttributeMs > 0 && AIM_UI.killAttributeMs < 2000);
+});
+
+test('hold repeat: shots are spaced by the weapon interval (and the fire-rate stat) plus the margin, never closer', () => {
+  const interval = 0.5;
+  let t = 10, at = 0, shots = [];
+  for (let k = 0; k < 600; k++, t += 1 / 60) {          // a 60 fps frame loop with the button held
+    if (shouldFire({ on: true, soldier: true, lookOk: true, pending: false, held: true, edge: false, ready: t >= at })) {
+      shots.push(t); at = nextShotAt(t, interval, 1);
+    }
+  }
+  assert.ok(shots.length >= 18 && shots.length <= 20, `10 s at 0.5 s: ${shots.length}`);
+  for (let i = 1; i < shots.length; i++) assert.ok(shots[i] - shots[i - 1] >= interval, 'never faster than the server rate');
+  assert.ok(Math.abs(nextShotAt(0, 1, 2, 0) - 0.5) < 1e-9, 'the fire-rate stat shortens the wait');
+});
+
+test('a melee swing end is range metres along the view, so a whiff still has a swish', () => {
+  assert.deepEqual(swingEnd([1, 2, 3], [0, 0, -1], 3), [1, 2, 0]);
 });

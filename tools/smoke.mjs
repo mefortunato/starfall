@@ -1978,6 +1978,30 @@ try {
     if (!(res.stats.hits >= 1)) throw new Error(`the shot should hurt the enemy in front: ${JSON.stringify({ hp: [placed.hp, res.hp], stats: res.stats })}`);
     if (!res.marks.some((c) => /\b(hit|head|kill)\b/.test(c))) throw new Error(`a hit marker should show: ${JSON.stringify(res.marks)}`);
     await page.screenshot({ path: path.join(out, 'aim-mode-shot.png') });
+    // hold the button: the weapon repeats at its rate, and the server rejects none of it
+    const held0 = await page.evaluate(() => { const m = window.starfall.game.net.match; window.__enemy.hp = window.__enemy.maxHp = 1e6; window.starfall.game.soldier.arsenal.ammo[window.starfall.game.soldier.arsenal.cur] = 30; return { n: window.__aimLog.filter((q) => q.t === 'shot').length, rej: m.aim.stats(m.players.get(window.starfall.game.myId)).rejected }; });
+    await page.mouse.down(); await page.waitForTimeout(1100); await page.mouse.up();
+    const held = await page.evaluate(() => { const m = window.starfall.game.net.match; return { n: window.__aimLog.filter((q) => q.t === 'shot').length, rej: m.aim.stats(m.players.get(window.starfall.game.myId)).rejected }; });
+    console.log("    aim hold:", JSON.stringify({ held0, held }));
+    if (held.n - held0.n < 2) throw new Error(`holding the button should repeat the shot: ${JSON.stringify({ held0, held })}`);
+    if (held.rej > held0.rej) throw new Error(`holding must not send shots the server rejects: ${JSON.stringify({ held0, held })}`);
+    // melee: every click swings, hit or whiff
+    const melee = await page.evaluate(() => {
+      const g = window.starfall.game, s = g.soldier, id = 'blade', sa = g.net.match.players.get(g.myId).arsenal;
+      for (const a of [s.arsenal, sa]) { if (!a.items.includes(id)) a.items.push(id); a.ammo[id] = Infinity; a.cur = id; a.reloading = null; }
+      s.viewModel.set(id);
+      window.__swings = 0;
+      const ch = g.myBody, orig = ch.swing.bind(ch);
+      ch.swing = (...a) => { window.__swings++; return orig(...a); };
+      return id;
+    });
+    if (melee) {
+      await page.waitForTimeout(400);
+      await page.mouse.down(); await page.waitForTimeout(80); await page.mouse.up();
+      await page.waitForTimeout(300);
+      const sw = await page.evaluate(() => window.__swings);
+      if (!(sw >= 1)) throw new Error(`a melee click should swing my body (${melee}): swings=${sw}`);
+    }
     // leave: the keys and the camera come back
     await page.keyboard.press('Alt+Backquote');
     await page.waitForFunction(() => !window.starfall.game.inputMode, null, { timeout: 15000 });

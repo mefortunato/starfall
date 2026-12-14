@@ -14,6 +14,7 @@ export const AIM = {
   originSlack: 1.5,       // m: the claimed origin must be this close to the soldier's eye (and have a clear line to it)
   dirSlack: 0.05,         // | |d| - 1 | allowed (the direction must be a unit vector)
   rateSlack: 0.04,        // s: a shot may arrive this early against the weapon's attack interval (network jitter, tick granularity)
+  rangeMult: 1.0,         // x the weapon's tab-mode range (WEAPON_COMBAT[w].range): a hitscan ray or melee swing in aim mode reaches no further (soldiers, creatures, nests, structures)
   rangeSlack: 0.5,        // m added to the weapon's range for the ray (ranges are to the target's edge)
 
   // Lag compensation: positions of soldiers and creatures are kept on the server only.
