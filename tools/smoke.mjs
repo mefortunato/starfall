@@ -3,7 +3,9 @@
 // screen, and the online path through the server. Fails on any page error or console error
 // and saves screenshots for a person (or agent) to look at.
 //
-//   node tools/smoke.mjs [--out smoke-out] [--port 3199] [--jobs N] [--only a,b] [--artifacts] [--list] [--retry N [--retry-ok]]
+//   node tools/smoke.mjs [--out smoke-out] [--port 3199] [--jobs N] [--only a,b] [--phone] [--artifacts] [--list] [--retry N [--retry-ok]]
+//
+// Desktop-first: the phone and touch scenarios (`*-phone`, `*-mobile`, `*-landscape`) run only with --phone or when named in --only.
 //
 // Scenarios run in --jobs parallel worker processes (default min(cpus, 3)), each with its own server ports (base port + 10 per
 // worker), its own Chromium and its own state directory under <out>/.w<N>; results print in the order the scenarios are declared,
@@ -2164,6 +2166,23 @@ try {
   };
   await scenario(browser, 'feedback', (page) => feedbackCheck(page, 'desktop'));
   await scenario(browser, 'feedback-phone', (page) => feedbackCheck(page, 'phone'), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  // Desktop-first (owner decision 2026-12-14): a touch-only device gets a notice with "Try anyway" before the menu. Automated
+  // browsers skip it, so ?desktoponly forces it here; the name keeps it in the desktop gate.
+  await scenario(browser, 'desktop-only-notice', async (page) => {
+    await page.goto(`${base}/?desktoponly`);
+    await page.waitForSelector('#desktop-only .do-card', { timeout: 15000 });
+    const r = await page.evaluate(() => {
+      const c = document.querySelector('#desktop-only .do-card').getBoundingClientRect();
+      const btns = [...document.querySelectorAll('#desktop-only .do-btn')].map((b) => { const q = b.getBoundingClientRect(); return { text: b.textContent, h: q.height }; });
+      return { inside: c.left >= 0 && c.right <= innerWidth && c.top >= 0 && c.bottom <= innerHeight, btns };
+    });
+    console.log('    notice:', JSON.stringify(r));
+    if (!r.inside || r.btns.length !== 2 || r.btns.some((b) => b.h < 40)) throw new Error(`the notice should fit the phone screen with two touch-sized buttons: ${JSON.stringify(r)}`);
+    await page.screenshot({ path: path.join(out, 'desktop-only-notice-card.png') });
+    await page.click('#desktop-only .do-btn.ghost');
+    const after = await page.evaluate(() => ({ gone: !document.getElementById('desktop-only'), stored: localStorage.getItem('starfall.touchOk'), menu: !!document.getElementById('menu') }));
+    if (!after.gone || after.stored !== '1' || !after.menu) throw new Error(`"Try anyway" should close the notice, remember it and leave the menu: ${JSON.stringify(after)}`);
+  }, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   await scenario(browser, 'audio', async (page) => {
     // R0.9: the synthesized audio. The context starts on the first gesture, a weapon shot and a footstep play without errors

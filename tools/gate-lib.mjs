@@ -150,6 +150,10 @@ export function testsForChanges(changed, testFiles, closure, mentions = new Map(
 /** Scenarios that always run in quick mode: one soldier, one commander, the end of a match, the HUD layout. */
 export const QUICK_SMOKE_BASE = ['solo-soldier', 'solo-commander', 'end-screen', 'hud-layout'];
 
+/** Phone and touch smoke scenarios (`*-phone`, `*-mobile`, `*-landscape`). The game is desktop-first (owner decision 2026-12-14), so
+ * they are left out of the default smoke run, the gate and check:quick; `--phone`, or naming them in `--only`, runs them. */
+export const isTouchScenario = (name) => /-(phone|mobile|landscape)$/.test(name);
+
 /**
  * Smoke scenarios for changed client/shared paths in quick mode: the base subset plus every scenario whose name shares a
  * stem with a changed file (client/src/minimap.js -> minimap, minimap-mobile, minimap-explore; systems/vault-ui.js -> vault*).
@@ -211,8 +215,11 @@ export function failureExcerpt(text, { max = 30, fallback = 15 } = {}) {
   let inBlock = false;
   for (const raw of lines) {
     const l = strip(raw);
+    if (/^(FAIL|FLAKY)\b.*\s\d+\/\d+$/.test(l)) continue; // a worker's progress line; the report repeats it with the errors
     if (/^(FAIL|FLAKY)\b/.test(l) || /^=== FAILED\b/.test(l)) { out.push(raw); inBlock = true; continue; }
-    if (inBlock && /^ {2}\S/.test(l)) { out.push(raw); continue; }
+    // Error lines under a FAIL line are indented (2 spaces from a worker, 7 in the final report); debug dumps look like
+    // `    tag: {json}` and are skipped even there.
+    if (inBlock && /^\s{2,}\S/.test(l) && !/^\s+[\w .-]+: [[{"]/.test(l)) { out.push(raw); continue; }
     inBlock = false;
     if (/^ {4}/.test(l)) continue;
     if (/^\s*not ok\b/.test(l) || /\b(AssertionError|Error:|scenario\(s\) FAILED|FILE\(S\) FAILED)/.test(l)) out.push(raw);

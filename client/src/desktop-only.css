@@ -1,0 +1,10 @@
+/* Desktop-first notice on touch-only devices: above the menu and everything else. */
+.do-backdrop { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 16px; background: #1a1a0ef2; font-family: var(--sf-font); }
+.do-card { width: min(420px, 100%); padding: 18px 18px 14px; background: var(--sf-panel); border: 1px solid var(--sf-line-soft); border-top: 3px solid var(--sf-grass); border-radius: 14px; box-shadow: var(--sf-shadow); color: var(--sf-text); text-align: left; line-height: 1.5; }
+.do-card small { display: block; font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sf-gold); }
+.do-card h2 { margin: 4px 0 8px; font-family: var(--sf-font-title); font-size: 22px; color: var(--sf-grass-hi); }
+.do-card p { margin: 0 0 12px; font-size: 15px; overflow-wrap: anywhere; }
+.do-card .do-note { margin: 12px 0 0; font-size: 12px; color: var(--sf-text-dim, var(--sf-text)); opacity: 0.8; }
+.do-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.do-btn { font: inherit; font-size: 15px; padding: 10px 16px; min-height: 44px; background: var(--sf-grass); color: var(--sf-on-grass); font-weight: bold; border: 1px solid var(--sf-grass); border-radius: var(--sf-radius-sm); cursor: pointer; }
+.do-btn.ghost { background: var(--sf-soil); color: var(--sf-grass-hi); border-color: var(--sf-line); font-weight: normal; }

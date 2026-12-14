@@ -45,6 +45,7 @@ Most conflicts come from a few files. Rules:
 | `shared/game/match.js`, `client/src/game.js` | Only to add a hook, and only by the package that lists the file under **Touches**. One such package per wave. Hooks are generic (named after what happens, not the feature) and covered by a test. |
 | `shared/game/bots.js`, `shared/game/commander.js` | Owned by the wave-3 "AI" package of each phase. Earlier packages expose functions the AI calls, not edits here. |
 | `client/src/hud.js`, `client/index.html`, `client/style.css` | Avoid. Systems create their own DOM under `#hud` and import their own CSS. If a hook is missing, add a generic one. |
+| Phone/touch layouts | **Desktop-first** (owner decision 2026-12-14): build and test for desktop only. Don't add phone layouts, touch paths or `*-phone` smoke scenarios; don't break the touch code that exists, but a phone scenario failing is not a merge blocker. |
 | `README.md`, `docs/*.md` | Coordinator only. Agents report what should change in their final message. |
 | `package.json` | Coordinator only. Agents ask before adding a dependency, and dependencies must be free and open source. |
 

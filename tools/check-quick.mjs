@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, existsSync, readdirSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildImportGraph, testsForChanges, smokeForChanges, extractScenarioNames, fixtureMentions, lintSource, fmtDuration, failureExcerpt } from './gate-lib.mjs';
+import { buildImportGraph, testsForChanges, smokeForChanges, extractScenarioNames, fixtureMentions, lintSource, fmtDuration, failureExcerpt, isTouchScenario } from './gate-lib.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -93,7 +93,7 @@ else if (picked.files.length) {
 const scenarios = extractScenarioNames(readFileSync(path.join(root, 'tools/smoke.mjs'), 'utf8'));
 const sm = smokeForChanges(changed, scenarios);
 const forced = opt('smoke-only', '');
-const smokeNames = forced ? forced.split(',') : sm.names;
+const smokeNames = forced ? forced.split(',') : sm.names.filter((n) => args.includes('--phone') || !isTouchScenario(n)); // desktop-first
 if (args.includes('--no-smoke') || (!forced && !sm.touchesClient)) console.log(`smoke: skipped (${args.includes('--no-smoke') ? '--no-smoke' : 'no client, server or shared file changed'})`);
 else if (args.includes('--dry')) console.log(`smoke subset: ${smokeNames.join(', ')}`);
 else {
