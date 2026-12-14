@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Q.6 before/after: drives the real client in headless Chromium (software GL), takes screenshots of a forest and a rock area
+// Q.6 / Q.6b before/after: drives the real client in headless Chromium (software GL), takes screenshots of a forest and a rock area
 // and records renderer.info numbers and the frame time. "before" = `?procveg` (procedural trees and flora), "after" = the kit.
 //   NODE_PATH=<dir with playwright> node tools/vegetation/bench.mjs [--port 6210] [--out artifacts/stepQ6]
 import { spawn } from 'node:child_process';
@@ -40,27 +40,38 @@ for (const mode of arg('modes', 'before,after').split(',')) {
   const spots = await page.evaluate(async () => {
     const g = window.starfall.game, w = g.world, t = g.terrain ?? w.terrain;
     // Find the grove-densest and the rockiest point near the middle of the map by sampling the real placement code.
-    const best = { forest: { n: -1 }, rocks: { n: -1 } };
+    const best = { forest: { n: -1 }, rocks: { n: -1 }, meadow: { n: -1 } };
     for (let x = -400; x <= 400; x += 40) for (let z = -400; z <= 400; z += 40) {
       if (Math.hypot(x, z) > (t.arena?.radius ?? 600) - 120) continue;
-      let trees = 0, rocks = 0;
+      let trees = 0, rocks = 0, tufts = 0;
       for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) {
         const cx = Math.floor(x / 32) + dx, cz = Math.floor(z / 32) + dz;
         trees += w.trees.chunkTrees(cx, cz).length;
-        rocks += w.flora.chunkItems(cx, cz).filter((i) => i.kind >= 2).length;
+        const items = w.flora.chunkItems(cx, cz);
+        rocks += items.filter((i) => i.kind >= 2).length;
+        tufts += items.filter((i) => i.kind < 2).length;
       }
+      // Meadow: open ground (few trees) with the most grass, bushes and flowers.
+      const meadow = trees <= 2 ? tufts : -1;
+      if (meadow > best.meadow.n) best.meadow = { n: meadow, x, z };
       if (trees > best.forest.n) best.forest = { n: trees, x, z };
       if (rocks > best.rocks.n) best.rocks = { n: rocks, x, z };
     }
+    // Close-up: stand 9 m from the middle tree of the forest spot, to judge the models themselves (not part of the budget).
+    const list = [];
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) list.push(...w.trees.chunkTrees(Math.floor(best.forest.x / 32) + dx, Math.floor(best.forest.z / 32) + dz));
+    list.sort((a, b) => Math.hypot(a.x - best.forest.x, a.z - best.forest.z) - Math.hypot(b.x - best.forest.x, b.z - best.forest.z));
+    if (list[0]) best.closeup = { n: 0, x: list[0].x + 9, z: list[0].z, yaw: Math.PI / 2 };
     return best;
   });
   const shots = {};
   for (const [name, spot] of Object.entries(spots)) {
-    shots[name] = await page.evaluate(async ({ x, z }) => {
+    shots[name] = await page.evaluate(async ({ x, z, yaw }) => {
       const g = window.starfall.game, me = g.net.match.players.get(g.myId);
       const h = g.terrain?.heightAt?.(x, z) ?? g.world.terrain.heightAt(x, z);
       me.pos.x = x; me.pos.z = z; me.pos.y = h + 0.1; me.vel.x = me.vel.y = me.vel.z = 0;
       g.soldier.pos.set(x, h + 0.2, z);
+      if (yaw !== undefined) g.soldier.yaw = yaw;
       me.hp = me.maxHp = 99999; me.lastHurt = -99;
       await new Promise((r) => setTimeout(r, 3500));
       const r = g.renderer;

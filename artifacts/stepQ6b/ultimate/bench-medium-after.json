@@ -1,0 +1,278 @@
+{
+  "after": {
+    "spots": {
+      "forest": {
+        "n": 282,
+        "x": -120,
+        "z": 120
+      },
+      "rocks": {
+        "n": 1240,
+        "x": 120,
+        "z": -80
+      },
+      "meadow": {
+        "n": 6399,
+        "x": 80,
+        "z": 40
+      },
+      "closeup": {
+        "n": 0,
+        "x": -146.12220224388875,
+        "z": 145.10757899354212,
+        "yaw": 1.5707963267948966
+      }
+    },
+    "shots": {
+      "forest": {
+        "top": [
+          [
+            "tree-broadleaf-1-2",
+            154,
+            35882
+          ],
+          [
+            "pond-reeds",
+            713,
+            35650
+          ],
+          [
+            "tree-broadleaf-0-2",
+            111,
+            28527
+          ],
+          [
+            "tree-broadleaf-2-2",
+            102,
+            24786
+          ],
+          [
+            "aliens",
+            9,
+            22788
+          ],
+          [
+            "tree-broadleaf-3-2",
+            67,
+            16683
+          ],
+          [
+            "tree-broadleaf-2-1",
+            29,
+            16675
+          ],
+          [
+            "flora-cover-0",
+            62,
+            16120
+          ]
+        ],
+        "calls": 259,
+        "triangles": 748642,
+        "medianMs": 418.2000000011176,
+        "stats": {
+          "calls": 259,
+          "triangles": 749002,
+          "geometries": 333,
+          "textures": 75,
+          "programs": 61,
+          "avgCalls": 257,
+          "avgTriangles": 741896,
+          "maxCalls": 259,
+          "maxTriangles": 749002,
+          "quality": "medium"
+        },
+        "trees": 753,
+        "flora": 724,
+        "kit": true
+      },
+      "rocks": {
+        "top": [
+          [
+            "flora-cover-0",
+            426,
+            110760
+          ],
+          [
+            "pond-reeds",
+            713,
+            35650
+          ],
+          [
+            "flora-cover-3",
+            127,
+            29210
+          ],
+          [
+            "flora-cover-2",
+            167,
+            21376
+          ],
+          [
+            "tree-broadleaf-0-2",
+            83,
+            21331
+          ],
+          [
+            "flora-cover-4",
+            69,
+            17940
+          ],
+          [
+            "tree-broadleaf-1-2",
+            71,
+            16543
+          ],
+          [
+            "tree-broadleaf-2-2",
+            64,
+            15552
+          ]
+        ],
+        "calls": 306,
+        "triangles": 945704,
+        "medianMs": 473.40000000037253,
+        "stats": {
+          "calls": 306,
+          "triangles": 945704,
+          "geometries": 351,
+          "textures": 79,
+          "programs": 66,
+          "avgCalls": 296,
+          "avgTriangles": 913501,
+          "maxCalls": 306,
+          "maxTriangles": 945704,
+          "quality": "medium"
+        },
+        "trees": 598,
+        "flora": 1592,
+        "kit": true
+      },
+      "meadow": {
+        "top": [
+          [
+            "flora-cover-0",
+            360,
+            93600
+          ],
+          [
+            "pond-reeds",
+            713,
+            35650
+          ],
+          [
+            "flora-cover-3",
+            130,
+            29900
+          ],
+          [
+            "flora-cover-2",
+            153,
+            19584
+          ],
+          [
+            "flora-cover-4",
+            65,
+            16900
+          ],
+          [
+            "tree-broadleaf-1-2",
+            61,
+            14213
+          ],
+          [
+            "tree-broadleaf-2-2",
+            54,
+            13122
+          ],
+          [
+            "tree-broadleaf-0-2",
+            44,
+            11308
+          ]
+        ],
+        "calls": 263,
+        "triangles": 791913,
+        "medianMs": 438,
+        "stats": {
+          "calls": 263,
+          "triangles": 791913,
+          "geometries": 360,
+          "textures": 79,
+          "programs": 66,
+          "avgCalls": 263,
+          "avgTriangles": 794477,
+          "maxCalls": 264,
+          "maxTriangles": 801775,
+          "quality": "medium"
+        },
+        "trees": 374,
+        "flora": 1405,
+        "kit": true
+      },
+      "closeup": {
+        "top": [
+          [
+            "tree-broadleaf-1-2",
+            172,
+            40076
+          ],
+          [
+            "pond-reeds",
+            713,
+            35650
+          ],
+          [
+            "tree-broadleaf-0-2",
+            118,
+            30326
+          ],
+          [
+            "tree-broadleaf-2-2",
+            113,
+            27459
+          ],
+          [
+            "flora-cover-0",
+            97,
+            25220
+          ],
+          [
+            "tree-broadleaf-3-2",
+            65,
+            16185
+          ],
+          [
+            "flora-cover-1",
+            346,
+            15916
+          ],
+          [
+            "flora-cover-3",
+            69,
+            15870
+          ]
+        ],
+        "calls": 292,
+        "triangles": 789642,
+        "medianMs": 496.69999999925494,
+        "stats": {
+          "calls": 291,
+          "triangles": 789522,
+          "geometries": 362,
+          "textures": 80,
+          "programs": 67,
+          "avgCalls": 291,
+          "avgTriangles": 786722,
+          "maxCalls": 291,
+          "maxTriangles": 789522,
+          "quality": "medium"
+        },
+        "trees": 826,
+        "flora": 840,
+        "kit": true
+      }
+    },
+    "errors": []
+  }
+}

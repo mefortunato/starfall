@@ -1,4 +1,4 @@
-// Vegetation kit loader (Q.6): reads client/public/models/nature-kit.glb (Quaternius Stylized Nature MegaKit, CC0, shrunk
+// Vegetation kit loader (Q.6): reads client/public/models/nature-kit.glb (Quaternius Ultimate Stylized Nature Pack plus a few MegaKit models, CC0, shrunk
 // by tools/vegetation/build-nature-kit.mjs) once and hands trees.js, flora.js and world.js ready-to-instance geometry:
 // one merged geometry per model and LOD (a group per material), floats, scaled by the data entry, base on y = 0.
 // Nothing here knows about placement. If the file is missing or broken the promise resolves to null and the callers keep
@@ -116,6 +116,7 @@ export class NatureKit {
         side: src.side === THREE.DoubleSide ? THREE.DoubleSide : THREE.FrontSide,
       });
       if (/Leaf|Leaves/i.test(src.name)) m.color.multiplyScalar(V.leafGain);
+      if (V.gain[src.name]) m.color.multiplyScalar(V.gain[src.name]);
       if (wind && V.wind[wind]) windify(m, this.uTime, V.wind[wind]);
       this.materials.set(key, m);
     }
