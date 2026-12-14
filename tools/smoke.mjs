@@ -1917,6 +1917,9 @@ try {
     st = await aimState(page);
     if (st.third || !st.cross || st.btn !== 'AIM' || st.pending) throw new Error(`aim mode on: first person, crosshair, button AIM: ${JSON.stringify(st)}`);
     await page.screenshot({ path: path.join(out, `aim-mode-${tag}-on.png`) });
+    await page.waitForFunction(() => /LMB fire/.test(document.getElementById('help')?.textContent || ''), null, { timeout: 3000 }).catch(() => {});
+    const helpOn = await page.textContent('#help');
+    if (!/Mouse look · LMB fire · A\/D strafe · .+ tab mode · R reload/.test(helpOn)) throw new Error(`the hint line should show the aim-mode controls: "${helpOn}"`);
     if (phone) {
       // Phones: the toggle and the forced first-person view work; there is no touch fire or look (untuned). The HUD must still not overlap.
       const r = await openAndMeasure(page, 'soldier');
@@ -1981,6 +1984,9 @@ try {
     await page.waitForTimeout(500);
     st = await aimState(page);
     if (!st.third || st.cross || st.btn !== 'TAB') throw new Error(`after leaving aim mode: third person again, no crosshair: ${JSON.stringify(st)}`);
+    await page.waitForFunction(() => /RMB look/.test(document.getElementById('help')?.textContent || ''), null, { timeout: 3000 }).catch(() => {});
+    const helpOff = await page.textContent('#help');
+    if (!/RMB look/.test(helpOff)) throw new Error(`back in tab mode the hint line should be the normal one: "${helpOff}"`);
     await page.screenshot({ path: path.join(out, 'aim-mode-off.png') });
     // the match option 'tab' refuses the toggle; 'aim' starts in aim mode
     await aimStart(page, 'tab');

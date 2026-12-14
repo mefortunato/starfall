@@ -131,7 +131,7 @@ export class Game {
     this.setRole(this.role);
     this.keys = new Set();      // held keys for the commander's camera
     this.mouse = { left: false, right: false };
-    this.inputMode = null;      // set by a system that takes over the soldier's input: { turnIsStrafe, cursorHidden, ownsAmmo(w), ownHit(msg), onKill(msg), actionRay() }; aim mode (systems/aim.js) is the one user
+    this.inputMode = null;      // set by a system that takes over the soldier's input: { turnIsStrafe, cursorHidden, ownsAmmo(w), ownHit(msg), onKill(msg), onCreatureKill(msg), helpText(), actionRay() }; aim mode (systems/aim.js) is the one user
     this.chatting = false;
     this.showScores = false;
     this.snapPerf = performance.now();
@@ -298,6 +298,7 @@ export class Game {
 
   onMessage(msg) {
     if (this.disposed) return;
+    if (msg.t === 'aliendel' && msg.by === this.myId) this.inputMode?.onCreatureKill?.(msg);   // creatures: the aliens system owns the message, aim mode only listens
     switch (msg.t) {
       case 'snap': this.onSnap(msg); break;
       case 'pj': this.addRoster(msg.p); break;

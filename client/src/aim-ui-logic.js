@@ -73,3 +73,11 @@ export function wireDir(d) {
   const l = Math.hypot(d[0], d[1], d[2]) || 1;
   return [d[0] / l, d[1] / l, d[2] / l].map((x) => Math.round(x * 10000) / 10000);
 }
+
+/** The aim-mode hint line, from the live bindings (a keybinds.js bindings object); `comboLabel` formats a combo. */
+export function aimHelp(bindings, comboLabel) {
+  const key = (cmd) => comboLabel(bindings?.[cmd]?.[0]);
+  const H = AIM_UI.help, l = key('turnLeft'), r = key('turnRight'), tab = key('aimMode'), rl = key('slot.R');
+  return [H.look, H.fire, l && r ? H.strafe(l, r) : null, tab ? H.tab(tab) : null, rl ? H.reload(rl) : null, H.actions, H.release]
+    .filter(Boolean).join(' · ');
+}

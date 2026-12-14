@@ -190,7 +190,7 @@ export class Hud {
     $('vitals').hidden = mode !== 'soldier';
     $('cmdbar').hidden = mode !== 'commander';
     if (mode !== 'commander') this.root.classList.remove('show-mods');
-    $('help').textContent = mode === 'commander'
+    $('help').textContent = mode === 'soldier' && g.inputMode?.helpText ? g.inputMode.helpText() : mode === 'commander'
       ? 'W/S pan · A/D turn · Z/C strafe · edges pan · wheel zoom · 1-0 build · R rotate · Shift+click keep building · right-click order · Q/X powers · E clear order · Space home · Tab scores'
       : 'RMB look · LMB orbit · wheel zoom · WASD/ZC move · Tab/click aim · Q combat · U chain · 1-9 R F V B G actions · E use · I gear · K perks · N actions · M/O map · F10 keys';
     this.topbar();

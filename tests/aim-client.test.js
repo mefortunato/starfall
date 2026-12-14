@@ -1,9 +1,9 @@
 // A.2 client aim mode: the pure parts (key mapping per mode, hit merging, crosshair and fire gating, the lobby option).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { keyMap, wantedMode, toggleBlock, refusalText, shouldFire, crosshairState, HitMerger, markerKind, wireDir } from '../client/src/aim-ui-logic.js';
+import { aimHelp, keyMap, wantedMode, toggleBlock, refusalText, shouldFire, crosshairState, HitMerger, markerKind, wireDir } from '../client/src/aim-ui-logic.js';
 import { AIM_UI, AIM_KEY } from '../client/src/aim-ui-data.js';
-import { COMMAND, defaultBindings, matches, comboOf, commandFor } from '../client/src/keybinds.js';
+import { comboLabel, COMMAND, defaultBindings, matches, comboOf, commandFor } from '../client/src/keybinds.js';
 import { MENU_KEY } from '../client/src/command-ui-data.js';
 import { AIM } from '../shared/game/aim-data.js';
 import { OPTIONS, DEFAULT_SETTINGS } from '../client/src/lobby-data.js';
@@ -97,4 +97,17 @@ test('the lobby and solo form offer the combat option with the server default', 
   assert.deepEqual(OPTIONS.combat.map(([id]) => id), AIM.settings);
   assert.equal(DEFAULT_SETTINGS.combat, AIM.defaultSetting);
   assert.deepEqual(OPTIONS.combat.map(([, label]) => label), ['Player choice', 'Tab-target only', 'Aim only']);
+});
+
+test('aim-mode hint line: live bindings, unbound keys dropped', () => {
+  const b = defaultBindings();
+  assert.equal(aimHelp(b, comboLabel), 'Mouse look · LMB fire · A/D strafe · Alt+` tab mode · R reload · 1-9 actions · Esc release mouse');
+  b.aimMode = ['KeyV', null]; b.turnLeft = ['KeyJ', null];
+  assert.match(aimHelp(b, comboLabel), /J\/D strafe · V tab mode/);
+  b.aimMode = [null, null];
+  assert.doesNotMatch(aimHelp(b, comboLabel), /tab mode/);
+});
+
+test('kill attribution window is data', () => {
+  assert.ok(AIM_UI.killAttributeMs > 0 && AIM_UI.killAttributeMs < 2000);
 });
