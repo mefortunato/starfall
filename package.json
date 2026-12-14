@@ -14,7 +14,8 @@
     "smoke": "node tools/smoke.mjs",
     "check": "node tools/gate.mjs --only unit,sim,build",
     "check:quick": "node tools/check-quick.mjs",
-    "gate": "node tools/gate.mjs"
+    "gate": "node tools/gate.mjs",
+    "doc": "node tools/doc.mjs"
   },
   "engines": {
     "node": ">=20"
