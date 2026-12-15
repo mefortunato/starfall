@@ -8,7 +8,7 @@ append to it; move anything superseded to `docs/ROADMAP-archive.md`. Read a sing
 **State (2026-12-14, branch `claude/roadmap-orchestrator-2`, from main `192e793`):** 1537+ tests, 70 smoke scenarios, `npm run gate`
 green apart from known load flakes. Built since main: P6.1-P6.3 workshop, P5.5 loadout presets, Q.9 melee weapons, Q.2 Quaternius
 soldier as default, Q.4/Q.4b four races on it, AI.place-ctx, Track A aim mode A.1-A.3b, A.2b, A.2c, the redeploy map, A.5 retaliation leash, Q.6b nature pack vegetation, Q.11 village outposts, Q.7b camp creatures (rows in the archive).
-**In flight:** none. A.5 and Q.6b merged 2026-12-14. A.6 was stopped early by the owner's request (partial work, unmerged, in a local worktree only: restart it fresh).
+**In flight:** none. A.5, Q.6b, Q.11 and Q.7b merged and gated 2026-12-15; nothing depends on the raw packs any more. A.6 was stopped early by the owner's request (partial work, unmerged, in a local worktree only: restart it fresh).
 
 **Next, in order:** A.6 attack timing bar, G.1 gear slots (Opus: bots), G.6 camp farming,
 then G.2-G.5. Fix the `hpbars` / `hpbars-phone` smoke flake (fails 1 in 3 even alone). Raw packs are gitignored in `assets-src/`
