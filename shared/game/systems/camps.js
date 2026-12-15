@@ -6,7 +6,7 @@
 // - Sites: drawn from the map seed (mulberry32) in point-reflected pairs: a site and its mirror through the centre. The
 //   first `outpostPairs` pairs stand in the surround of an abandoned outpost (V.2d), the rest in open ground, always
 //   away from bases, wells, nests and supply sites. 6 to 10 camps by arena size.
-// - A camp: 4 to 8 small Vey (skitters, spitters, a few carapaces late) in a ring around the Brood Warden. Mobs aggro one
+// - A camp: 4 to 8 small camp creatures (Sporecaps, Gloomtoads, a few Gravelmaws late) in a ring around the camp boss (Hoarfur). Mobs aggro one
 //   by one (shorter aggro than in nests, no nest alarm); the boss only wakes when it is hurt, when half the ring is dead
 //   (while the fight lasts) or when someone is inside its zone. Mobs and boss walk back and re-form when dragged out
 //   (leash); a cleared camp fills again after `respawnSeconds`. Retaliation leash (A.5): a hit from beyond the camp leash
@@ -29,6 +29,7 @@ import { SEA_LEVEL } from '../../constants.js';
 import { mulberry32 } from '../../terrain.js';
 import { SUPPLY_SITES } from '../loot-data.js';
 import { CAMPS as D, campPairs, mobCount, mixAt, reflectFraction } from '../camps-data.js';
+import { ALIENS } from '../aliens-data.js';
 import { rollLoot } from './loot.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -372,7 +373,7 @@ export default function camps(match) {
       if (alien.campRole === 'boss') {
         stats.bossKills++;
         drop(camp, alien, 'boss', camp.gen);
-        match.broadcast({ t: 'note', m: 'The Brood Warden is slain!' });
+        match.broadcast({ t: 'note', m: `${ALIENS[D.boss].name} is slain!` });
       } else {
         stats.mobKills++;
         const dead = camp.start - aliveMobs(camp);

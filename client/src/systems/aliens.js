@@ -357,10 +357,11 @@ export default function aliens(game) {
       e.atk -= dt;
       const k = 1 - Math.max(0, e.atk) / e.atkDur;
       const w = Math.sin(Math.PI * k);
-      const reach = e.name === 'spitter' ? -0.15 : e.name === 'tyrant' ? 0.5 : e.name === 'skitter' ? 0.9 : 0.5;
+      const vey = ALIENS[e.name]?.stands ?? e.name;   // a camp creature moves like the Vey it stands in for (Q.7b)
+      const reach = vey === 'spitter' ? -0.15 : vey === 'tyrant' ? 0.5 : vey === 'skitter' ? 0.9 : 0.5;
       if (e.atkKind === 'spit') { rx = 0.5 * w; by += 0.08 * w; } // rear back to spit
       else if (e.atkKind === 'slam') { rx = k < 0.5 ? 0.5 * w * 1.6 : -0.3 * w; by += (k < 0.5 ? 1.4 : -0.4) * w * spec.bob * 8; }
-      else { bz = -reach * w * (e.name === 'skitter' ? 1 : 1.4); rx = -0.35 * w; }
+      else { bz = -reach * w * (vey === 'skitter' ? 1 : 1.4); rx = -0.35 * w; }
     } else if (e.anim === 2) rx = -0.1;
     body.position.set(0, by, bz);
     body.rotation.x = rx;
@@ -432,7 +433,7 @@ export default function aliens(game) {
         const b = bar(e);
         b.group.visible = true;
         const dist = Math.sqrt(d2);
-        const sc = Math.min(5, Math.max(1, dist / 28)) * (e.name === 'tyrant' ? 3 : e.name === 'skitter' ? 0.7 : 1);
+        const sc = Math.min(5, Math.max(1, dist / 28)) * (e.name === 'tyrant' ? 3 : (ALIENS[e.name]?.stands ?? e.name) === 'skitter' ? 0.7 : 1);
         b.group.position.set(x, y + SPEC[e.name].barY * e.sc + 0.2 * sc, z);
         b.group.quaternion.copy(cam.quaternion);
         b.group.scale.setScalar(sc);
@@ -494,7 +495,8 @@ export default function aliens(game) {
     for (const e of ents.values()) {
       if (nowMs - e.lastSeen > VIEW.staleAfter) continue;
       const [x, y] = h.map(e.x, e.z, N);
-      const r = e.name === 'tyrant' ? 4 : e.name === 'skitter' ? 1.3 : e.name === 'spitter' ? 1.7 : 2.4;
+      const vey = ALIENS[e.name]?.stands ?? e.name;
+      const r = vey === 'tyrant' ? 4 : vey === 'skitter' ? 1.3 : vey === 'spitter' ? 1.7 : 2.4;
       ctx.fillStyle = COL.mapHalo; ctx.fillRect(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2); // dark halo so a Vey reads on green ground
       ctx.fillStyle = COL.mapAlien; ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }

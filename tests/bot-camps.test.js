@@ -46,9 +46,9 @@ function ownCamp(m) {
 // ---------------------------------------------------------------- the stand point (pure)
 
 test('the pull stand point keeps every other mob out of aggro, and goes past the boss leash once the boss can wake', () => {
-  const mob = (id, x, z, type = 'skitter') => ({ id, alive: true, pos: { x, z }, ai: { hx: x, hz: z }, aggro: CAMPS.aggro[type], def: { aggro: 30 } });
+  const mob = (id, x, z, type = 'sporecap') => ({ id, alive: true, pos: { x, z }, ai: { hx: x, hz: z }, aggro: CAMPS.aggro[type], def: { aggro: 30 } });
   const boss = { id: 'b', alive: true, pos: { x: 0, z: 0 }, radius: 1.9, aggro: CAMPS.aggro.bossZone, def: { leash: 70 } };
-  const ring = [mob('a', 7.5, 0), mob('b2', 0, 7.5, 'spitter'), mob('c', -7.5, 0), mob('d', 0, -7.5, 'spitter')];
+  const ring = [mob('a', 7.5, 0), mob('b2', 0, 7.5, 'gloomtoad'), mob('c', -7.5, 0), mob('d', 0, -7.5, 'gloomtoad')];
   const camp = { x: 0, z: 0, start: 4, mobs: ring, boss };
   const s = pullSpot(camp, ring[0]);
   assert.ok(s.x > 7.5 + BC.pull.dist - 1e-6 && Math.abs(s.z) < 1e-6, 'on the ray through the mob, beyond it');
@@ -177,7 +177,7 @@ test('bots that are not hunting walk round live camps', () => {
     closest = Math.min(closest, flat(q.pos, raw));
     for (const a of raw.mobs) if (a.alive && a.ai.tp === q) pulled++;
   });
-  assert.ok(closest > CAMPS.ring.radius + CAMPS.aggro.spitter, `kept ${closest.toFixed(0)} m from the camp centre`);
+  assert.ok(closest > CAMPS.ring.radius + CAMPS.aggro.gloomtoad, `kept ${closest.toFixed(0)} m from the camp centre`);
   assert.equal(pulled, 0, 'no camp mob aggroed');
 });
 
