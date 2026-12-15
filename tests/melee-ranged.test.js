@@ -340,7 +340,7 @@ test('bots obey the settle rule: every ranged auto-attack in a real AI match com
   });
   // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
   const m = new Match({ settings: { opening: false }, seed: 7, soldiers: 5, systems: [...SYSTEMS, probe] });
-  for (let i = 0; i < 20 * 60 * 4; i++) m.tick(0.05);
+  for (let i = 0; i < 20 * 60 * 6; i++) m.tick(0.05); // (six minutes: the Q.11 villages change where seed 7's fights happen, and four gave 24 shots)
   assert.deepEqual(violations.slice(0, 3), []);
   assert.ok(seen.ranged > 30, `bots shot ${seen.ranged} times`);
   assert.ok(m.combat.stats.settleBlocks >= 0);

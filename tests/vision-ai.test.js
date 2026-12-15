@@ -165,7 +165,7 @@ test('bots plant at a scored spot near a purpose point, and hunt a found enemy b
   p.credits = 1000;
   m.vision.buy(p, 1);
   stand(m, p, at.x + 10, at.z);
-  for (let i = 0; i < 60 * 20 && !m.vision.beacons(0).length; i++) m.tick(0.05);
+  for (let i = 0; i < 90 * 20 && !m.vision.beacons(0).length; i++) m.tick(0.05); // (90 s: the Q.11 villages change the bot's walk to its plan; it plants at about 45 s)
   assert.equal(m.vision.beacons(0).length, 1, 'planted');
   const st = m.aiVision.stats;
   assert.ok(st.plans >= 1);

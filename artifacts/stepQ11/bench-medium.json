@@ -1,0 +1,45 @@
+{
+  "before": {
+    "errors": [
+      "[.WebGL-0x2494003ac800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+      "[.WebGL-0x249400d6de00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+      "[.WebGL-0x249400d6de00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+      "[.WebGL-0x249400d6de00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)"
+    ],
+    "outpostsStatic": {
+      "meshes": 34,
+      "villageMeshes": 0,
+      "triangles": 109962,
+      "outposts": 6
+    },
+    "outpost1": "o0",
+    "front1": {
+      "calls": 308,
+      "triangles": 655447
+    },
+    "outpost2": "o1",
+    "front2": {
+      "calls": 317,
+      "triangles": 632973
+    }
+  },
+  "after": {
+    "errors": [],
+    "outpostsStatic": {
+      "meshes": 81,
+      "villageMeshes": 36,
+      "triangles": 183300,
+      "outposts": 6
+    },
+    "outpost1": "o0",
+    "front1": {
+      "calls": 343,
+      "triangles": 694654
+    },
+    "outpost2": "o1",
+    "front2": {
+      "calls": 343,
+      "triangles": 662383
+    }
+  }
+}

@@ -21,6 +21,8 @@ import { getQuality, onQualityChange } from '../quality.js';
 import { PROPKIT } from '../propkit-data.js';
 import { outpostCrateModel, crateTurn, fitScale, heightScale, outpostExtras, pickEntry } from '../propkit-logic.js';
 import { getPropKit, onPropKit } from '../propkit.js';
+import { getVillageKit, onVillageKit } from '../village-kit.js';
+import { outpostPlacements, VILLAGE_KINDS } from '../village-kit-logic.js';
 
 const R = PROPS.ruin;
 const PAL = {
@@ -237,7 +239,22 @@ function buildCrate(p, ground, out) {
   if (!p.y && rnd() < 0.5) out.tufts.push({ lx: (rnd() - 0.5) * w, lz: (rnd() < 0.5 ? -1 : 1) * (d / 2 + 0.2), y: ground, s: 0.6 + rnd() * 0.4 });
 }
 
-const BUILDERS = { wall: buildWall, stub: buildWall, parapet: buildWall, tower: buildTower, ramp: buildRamp, barricade: buildBarricade, crate: buildCrate };
+/** Procedural fallback of the village pieces (no village kit): masonry runs for the buildings, planks for fences, a box wagon. */
+function buildFence(p, ground, out) {
+  const rnd = stream(p.x * 3 + p.z * 5 + 8);
+  const wood = pick(PAL.wood, rnd()), L = p.hx * 2;
+  for (let i = 0; i <= p.n; i++) out.geos.push(woody(slab(0.12, p.h * 1.1, 0.12, PAL.wood[3], SURF.wood, { x: -p.hx + i * L / p.n, y: ground - 0.05, rz: (rnd() - 0.5) * 0.1 }), wood, 150 + i));
+  for (const y of [0.3, 0.6]) out.geos.push(woody(slab(L, 0.08, 0.05, wood, SURF.wood, { y: ground + y, z: 0.07 }), wood, 160));
+}
+
+function buildWagon(p, ground, out) {
+  const wood = PAL.wood[1];
+  out.geos.push(woody(slab(p.hx * 2, 0.5, p.hz * 2 * 0.9, wood, SURF.wood, { y: ground + 0.4 }), wood, 170));
+  for (const sx of [-1, 1]) for (const sz of [-0.55, 0.55]) out.geos.push(woody(slab(0.1, 0.9, 0.9, PAL.wood[3], SURF.wood, { x: sx * p.hx, z: sz * p.hz, y: ground }), wood, 171));
+}
+
+const BUILDERS = { wall: buildWall, stub: buildWall, parapet: buildWall, tower: buildTower, ramp: buildRamp, barricade: buildBarricade, crate: buildCrate,
+  bwall: buildWall, jamb: buildWall, fence: buildFence, wagon: buildWagon };
 
 /** True when a point is within `pad` metres of any piece's footprint. */
 function blocked(pieces, x, z, pad) {
@@ -245,6 +262,10 @@ function blocked(pieces, x, z, pad) {
     const dx = x - p.x, dz = z - p.z, c = Math.cos(p.yaw), s = Math.sin(p.yaw);
     const lx = dx * c - dz * s, lz = dx * s + dz * c;
     if (Math.abs(lx) < p.hx + pad && Math.abs(lz) < p.hz + pad) return true;
+    if (p.bld) {   // the building's floor: nothing is scattered inside
+      const b = p.bld, bx = x - b.x, bz = z - b.z, bc = Math.cos(b.yaw), bs = Math.sin(b.yaw);
+      if (Math.abs(bx * bc - bz * bs) < b.W / 2 + pad && Math.abs(bx * bs + bz * bc) < b.D / 2 + pad) return true;
+    }
   }
   return false;
 }
@@ -296,9 +317,10 @@ function buildClearing(o, ground, world) {
 }
 
 /** Every geometry of one outpost in world space, plus the grass tufts to plant (world x, y, z, scale). */
-function outpostGeometry(o, ground, kit = null) {
+function outpostGeometry(o, ground, kit = null, vkit = null) {
   const geos = [], tufts = [], props = [];
   for (const p of o.pieces) {
+    if (vkit && VILLAGE_KINDS.includes(p.k)) continue;   // drawn from the village kit
     const local = { geos: [], tufts: [], props: [], kit };
     BUILDERS[p.k](p, ground, local);
     for (const it of local.props) {
@@ -316,6 +338,13 @@ function outpostGeometry(o, ground, kit = null) {
     }
   }
   const world = { geos, tufts, props, kit };
+  let villageList = null;
+  if (vkit) {
+    // Q.11: the settlement from the Medieval Village MegaKit (walls, doors, windows, roofs, floors, fences), merged per material.
+    const v = outpostPlacements(o, (n) => vkit.dims(n));
+    villageList = v.placements;
+    if (kit) for (const d of v.dishes) if (kit.has(d.model)) props.push({ name: d.model, x: d.x, y: ground + d.y, z: d.z, ry: d.ry, s: heightScale(kit.dims(d.model), d.size) });
+  }
   buildClearing(o, ground, world);
   if (kit) {
     // Extra dressing (lockers, shelves, a tarped crate, ...) from its own seeded stream, off every footprint.
@@ -324,7 +353,7 @@ function outpostGeometry(o, ground, kit = null) {
       props.push({ name: e.name, x: e.x, y: ground - 0.02, z: e.z, ry: e.ry, rz: e.lean, s: heightScale(kit.dims(e.name), e.size) });
     }
   }
-  return { geos, tufts, props };
+  return { geos, tufts, props, village: villageList };
 }
 
 export default function outposts(game) {
@@ -336,7 +365,7 @@ export default function outposts(game) {
   const tuftMat = vegMaterial({ amount: 0.12, speed: 1.1 });
   let meshes = [];
   const solids = [];
-  let kitMeshes = [];   // Essentials Kit props (Q.10): per outpost, merged per material
+  let kitMeshes = [];   // Essentials Kit props (Q.10) and the village kit (Q.11): per outpost, merged per material
   let tuftMesh = null;
   let sources = [];     // per-outpost geometry, kept to build one merged mesh for the commander's view on Low
   let merged = null;
@@ -344,14 +373,15 @@ export default function outposts(game) {
   list.forEach((o, i) => { for (const src of outpostColliders(o, grounds[i])) solids.push(game.colliders.add(src)); });
 
   /** Builds (or rebuilds, when the props kit arrives late) every mesh of every outpost. */
-  function build(kit) {
+  function build(kit, vkit) {
     const allTufts = [];
     sources = [];
     list.forEach((o, i) => {
-      const { geos, tufts, props: kitProps } = outpostGeometry(o, grounds[i], kit);
+      const { geos, tufts, props: kitProps, village } = outpostGeometry(o, grounds[i], kit, vkit);
       allTufts.push(...tufts);
       // Kit props: merged per material for each outpost (a handful of draw calls, and a far outpost's props are culled whole).
       if (kit && kitProps.length) for (const m of kit.merged(kitProps)) { kitMeshes.push(m); group.add(m); }
+      if (vkit && village) for (const m of vkit.merged(village, grounds[i])) { kitMeshes.push(m); group.add(m); }
       const geometry = merge(geos);
       sources.push(geometry);
       const mesh = new THREE.Mesh(geometry, material);
@@ -388,10 +418,11 @@ export default function outposts(game) {
     meshes = []; kitMeshes = []; sources = [];
   }
 
-  const kit0 = getPropKit();
-  build(kit0);
-  // The props kit usually arrives before a match starts; when it arrives late the ruins are rebuilt once with it.
-  const offKit = kit0 ? () => {} : onPropKit((kit) => { if (list.length) { teardown(); build(kit); } });
+  // The kits usually arrive before a match starts; when one arrives late the ruins are rebuilt once with it.
+  let propsNow = getPropKit(), villageNow = getVillageKit();
+  build(propsNow, villageNow);
+  const offKit = propsNow ? () => {} : onPropKit((kit) => { propsNow = kit; if (list.length) { teardown(); build(propsNow, villageNow); } });
+  const offVillage = villageNow ? () => {} : onVillageKit((kit) => { villageNow = kit; if (list.length) { teardown(); build(propsNow, villageNow); } });
 
   // Commander's view on a preset without flora there: one merged mesh instead of one per outpost (saves draw calls).
   const commanderMerge = () => game.mode === 'commander' && !getQuality().floraCommanderRadius && meshes.length > 1;
@@ -419,6 +450,7 @@ export default function outposts(game) {
     dispose() {
       offQuality();
       offKit();
+      offVillage();
       for (const c of solids) game.colliders.remove(c);
       teardown();
       material.dispose();
