@@ -60,6 +60,8 @@ test('only melee foes it can outrun are kited, and only with a ranged weapon tha
   const ent = (type) => ({ kind: 'entity', obj: { def: ALIENS[type] }, pos: p.pos });
   assert.equal(b.meleeFoe(ent('carapace')), true, 'a Carapace is slow enough');
   assert.equal(b.meleeFoe(ent('warden')), true);
+  assert.equal(b.meleeFoe(ent('hoarfur')), true);
+  assert.equal(b.meleeFoe(ent('gloomtoad')), false, 'a Gloomtoad is ranged');
   assert.equal(b.meleeFoe(ent('skitter')), false, 'a Skitter is too fast to run from');
   assert.equal(b.meleeFoe(ent('spitter')), false, 'a Spitter is ranged');
   const q = foes[0];

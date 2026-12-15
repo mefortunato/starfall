@@ -6,7 +6,7 @@
 export const ALIEN_TEAM = 2;
 
 /** Type ids; the index is the type number on the wire. */
-export const ALIEN_TYPES = ['skitter', 'spitter', 'carapace', 'broodmother', 'tyrant', 'warden'];
+export const ALIEN_TYPES = ['skitter', 'spitter', 'carapace', 'broodmother', 'tyrant', 'warden', 'sporecap', 'gloomtoad', 'gravelmaw', 'hoarfur'];
 
 /**
  * Per type:
@@ -71,6 +71,21 @@ export const ALIENS = {
     xp: 60,
   },
 };
+
+// ---- Camp creatures (Q.7b, DESIGN §17.5): the wild beasts of the Brood camps, distinct from the Vey of the nests. Each one
+// copies the numbers of the Vey it replaced (hp, damage, speed, timings, hit box, aggro, leash, defense, xp, spit) so camp
+// balance is unchanged: only the name, the model (client/src/creature-models-data.js) and `camp` differ. `stands` names that
+// Vey type; tests/camp-creatures.test.js keeps the two in step. They are alien types (same brain, wire and loot paths), but the
+// nests never use them, and `camp: true` is what the HUD and the bots read to tell a camp creature from a Vey.
+const campBeast = (stands, over) => ({ ...ALIENS[stands], ...over, camp: true, stands });
+Object.assign(ALIENS, {
+  sporecap: campBeast('skitter', { name: 'Sporecap' }),          // small fast biter: a spined fungus-beast that scuttles out of the grass
+  gloomtoad: campBeast('spitter', { name: 'Gloomtoad' }),        // ranged: a dusk-yellow toad that lobs gouts of marsh venom
+  gravelmaw: campBeast('carapace', { name: 'Gravelmaw' }),       // heavy melee: a stone-toothed brute that digs in and shrugs off blows
+  hoarfur: campBeast('warden', { name: 'Hoarfur' }),             // the camp boss: an ancient shaggy alpha that rules the camp
+});
+/** The camp creature types (camps-data.js `mix` and `boss` draw from these). */
+export const CAMP_TYPES = Object.keys(ALIENS).filter((k) => ALIENS[k].camp);
 
 /** The Hive Tyrant (P2.6, shared/game/tyrant.js): the lair boss. Damage numbers × the alien's threat scale. */
 export const TYRANT = {

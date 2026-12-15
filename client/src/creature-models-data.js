@@ -20,6 +20,11 @@ export const KIT_MODELS = Object.freeze([
   { name: 'Big_Dino', src: 'monsters/Big/glTF/Dino', ratio: 0.3 },
   { name: 'Big_Orc_Skull', src: 'monsters/Big/glTF/Orc_Skull', ratio: 0.3 },
   { name: 'Blob_Dog', src: 'monsters/Blob/glTF/Dog', ratio: 0.8 },
+  // Camp creatures (Q.7b): wild beasts of the open land, from Ultimate Monsters models the Vey do not use.
+  { name: 'Blob_Mushnub_Evolved', src: 'monsters/Blob/glTF/Mushnub_Evolved', ratio: 0.5 },
+  { name: 'Big_Frog', src: 'monsters/Big/glTF/Frog', ratio: 0.3 },
+  { name: 'Big_Fish', src: 'monsters/Big/glTF/Fish', ratio: 0.3 },
+  { name: 'Big_Yeti', src: 'monsters/Big/glTF/Yeti', ratio: 0.3 },
   { name: 'Enemy_QuadShell', src: 'essentials-kit/glTF/Enemy_QuadShell', ratio: 0.3 },
   { name: 'Enemy_EyeDrone', src: 'essentials-kit/glTF/Enemy_EyeDrone', ratio: 0.4 },
 ]);
@@ -29,6 +34,7 @@ export const CREATURES_URL = '/models/creatures.glb';
 const BIG = { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Punch', hit: 'HitReact', death: 'Death' };
 const QUAD = { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Attack', hit: 'Hit', death: 'TurnOff' };
 const EYE = { idle: 'Idle', attack: 'Attack', hit: 'Hit' };
+const CAMP_GLOW = ['#1a1612', 0.8];   // warm self-light: the camp beasts are not green Vey
 const BLOB = { idle: 'Idle', walk: 'Walk', attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death' };
 
 /**
@@ -52,6 +58,11 @@ export const CREATURE_MODELS = Object.freeze({
   broodmother: { model: 'Blob_GreenBlob', height: 3.4, tint: '#7fc79a', glow: ['#06201a', 1], clips: BLOB, stride: 2.4, strike: 0.5, shadow: 2.2, flash: '#e64d33', barY: 3.6 },
   tyrant: { model: 'Big_Dino', height: 5.6, gain: 1.6, tint: '#8fb5aa', glow: ['#06201a', 1], clips: BIG, attackBy: { slam: 'Punch' }, stride: 4.5, strike: 0.5, shadow: 3.2, flash: '#e64d33', barY: 9.5 },
   warden: { model: 'Big_Orc_Skull', height: 3.8, tint: '#a9c9bd', glow: ['#06201a', 1], clips: BIG, stride: 3.0, strike: 0.5, shadow: 1.9, flash: '#e64d33', barY: 5.4 },
+  // Camp creatures (Q.7b, shared/game/aliens-data.js `camp: true`): same heights and timings as the Vey they stand in for.
+  sporecap: { model: 'Blob_Mushnub_Evolved', height: 1.3, tint: null, glow: CAMP_GLOW, clips: BLOB, stride: 2.0, strike: 0.5, shadow: 0.55, flash: '#e64d33', barY: 1.4 },
+  gloomtoad: { model: 'Big_Frog', height: 1.9, tint: null, glow: CAMP_GLOW, clips: BIG, attackBy: { spit: 'Punch' }, stride: 1.6, runSpeed: 99, strike: 0.5, shadow: 0.7, flash: '#e64d33', barY: 2.1 },
+  gravelmaw: { model: 'Big_Fish', height: 2.6, tint: '#a8b0a4', glow: CAMP_GLOW, clips: BIG, stride: 2.4, runSpeed: 99, strike: 0.5, shadow: 1.5, flash: '#e64d33', barY: 2.9 },
+  hoarfur: { model: 'Big_Yeti', height: 3.8, tint: '#b9bcc0', glow: CAMP_GLOW, clips: BIG, stride: 3.0, strike: 0.5, shadow: 1.9, flash: '#e64d33', barY: 5.4 },
   beast: { model: 'Blob_Dog', height: 1.2, tint: null, glow: ['#000000', 0], clips: BLOB, stride: 1.6, strike: 0.5, shadow: 0.6, flash: '#e64d33', barY: 1.5 },
   drone: { model: 'Enemy_EyeDrone', height: 0.9, tint: null, glow: ['#000000', 0], clips: EYE, stride: 1.5, strike: 0.5, shadow: 0.5, flash: '#e64d33', barY: 1.2, hover: true },
 });

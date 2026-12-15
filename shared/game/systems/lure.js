@@ -41,7 +41,7 @@ export default function lure(match) {
     if (a.dormant) return T.dormant;
     if (a.campRole === 'boss') return T.boss;
     if (a.type === 'broodmother') return T.core;
-    if (a.type === 'tyrant' || a.type === 'warden') return T.boss;
+    if (a.type === 'tyrant' || a.type === 'warden' || a.type === CAMPS.boss) return T.boss;
     if (a.campRole !== 'mob') {
       const n = nestOf(a);
       if (!n) return T.wild;

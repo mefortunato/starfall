@@ -1192,10 +1192,17 @@ and are meant to be cleared by one soldier (Lure, 17.11). **Camp kills give no a
 alien XP of mob and boss kills; data flag `axp: 0`). Loot found at camps can be **shared through the Team Locker** (17.12).
 Nests are the alien XP source (7.2), so the two jobs give different rewards and the team can assign one soldier to each.
 
+**Camp creatures (Q.7b).** Camps are wild beasts of the open land, not Vey; nests keep the Vey. Each camp type copies the numbers
+of the Vey it replaced (`camp: true` and `stands` in `aliens-data.js`), so camp balance did not change; only names and models did.
+- **Sporecap** (the small fast biter, was Skitter): a spined fungus-beast that scuttles out of the grass in packs of a few. Model: Ultimate Monsters Blob Mushnub_Evolved.
+- **Gloomtoad** (the ranged spitter): a dusk-yellow marsh toad that lobs gouts of venom from the edge of the ring. Model: Big Frog.
+- **Gravelmaw** (the heavy melee brute, late camps): a stone-toothed digger that shrugs off blows from the front. Model: Big Fish, tinted stone grey.
+- **Hoarfur** (the camp boss, was the Brood Warden): an ancient shaggy alpha that rules the camp and shares its hurts with its pack through the reflect. Model: Big Yeti.
+
 **As built (N.5, `wp/N.5-camps`).** Numbers are in `shared/game/camps-data.js`; the system is `systems/camps.js`.
 - 6 to 10 camps by arena size (8 at the 520 m arena): mirrored pairs from the seed, the first two pairs 32-42 m from an
   abandoned outpost, the rest in open dry ground at least 150 m from a base, 75 m from a nest and 95 m from each other.
-  A camp is a Brood Warden (alien type `warden`, 1500 hp, 44 melee damage, scaled up Carapace model with an ember crest)
+  A camp is a Brood Warden (alien type `warden`, 1100 hp, 44 melee damage; replaced by Hoarfur in Q.7b, see below)
   and 4 mobs at threat 1 (+1 per two threat levels, up to 8; carapaces from threat 4, at most two) at 7.5 m.
 - Aggro: skitters 22 m, spitters 30 m, carapaces 18 m (nest packs use 34-46 and call each other; camps do not).
   The boss sleeps (16 m zone) until it is hit (from any range), until half the ring is dead while the fight goes on, or

@@ -101,7 +101,7 @@ export default function camps(game) {
         const r = out.find((t) => t.id === `a${c.b}`);
         if (!r) continue;
         const p = pct(c);
-        r.max = ALIENS.warden.hp;
+        r.max = ALIENS[CAMPS.boss].hp;
         r.sub = p > 0 ? `Camp boss · shielded, ${c.a} of ${c.n} mobs left` : 'Camp boss · shield down';
         if (p > 0) r.name = `${r.name} · Reflect ${p}%`;
       }

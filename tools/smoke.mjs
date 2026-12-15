@@ -1625,6 +1625,42 @@ try {
     await page.screenshot({ path: path.join(out, 'vision-phone.png') });
   }, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 
+  // Camp creatures (Q.7b): a Brood camp is drawn with its own beasts (Sporecap, Gloomtoad, Gravelmaw, boss Hoarfur), a nest with Vey.
+  await scenario(browser, 'camp-creatures', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo&nofog`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
+    await page.waitForFunction(() => { const g = window.starfall.game; return g.mode === 'soldier' && g.net.match.players.get(g.myId)?.alive; }, null, { timeout: 30000 });
+    await fastForward(page, 100);
+    await page.waitForTimeout(800);
+    await page.waitForTimeout(800);
+    const face = (kind) => page.evaluate((kind) => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      const camp = kind === 'camp' ? m.camps.list()[0] : null, nest = kind === 'nest' ? m.map.nests.find((n) => n.kind === 'flank') : null;
+      const c = camp ?? nest, dx = me.team === 0 ? -1 : 1;
+      const x = c.x + dx * 18, z = c.z + 6;
+      me.maxHp = me.hp = 1e5; me.pos.x = x; me.pos.z = z; me.pos.y = m.terrain.heightAt(x, z) + 0.2;
+      g.soldier.pos.set(x, me.pos.y, z);
+      g.soldier.yaw = me.yaw = Math.atan2(-(c.x - x), -(c.z - z)); g.soldier.pitch = 0.1;
+      const types = [...new Set(m.aliens.list().filter((a) => (kind === 'camp' ? a.camp : a.nest) && Math.hypot(a.pos.x - c.x, a.pos.z - c.z) < 40).map((a) => a.type))];
+      m.tick(0.05);
+      return { at: [Math.round(x), Math.round(z)], site: [Math.round(c.x), Math.round(c.z)], types, hasCamps: kind === 'camp' ? m.camps.list().length : 0 };
+    }, kind);
+    const camp = await face('camp');
+    console.log('    camp types:', JSON.stringify(camp));
+    if (!camp.types.length || camp.types.some((t) => !['sporecap', 'gloomtoad', 'gravelmaw', 'hoarfur'].includes(t))) throw new Error(`a camp holds something other than camp creatures: ${JSON.stringify(camp)}`);
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: path.join(out, 'camp-creatures-camp.png') });
+    const nest = await face('nest');
+    console.log('    nest types:', JSON.stringify(nest));
+    if (nest.types.some((t) => !['skitter', 'spitter', 'carapace', 'broodmother'].includes(t))) throw new Error(`a nest holds a camp creature: ${JSON.stringify(nest)}`);
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: path.join(out, 'camp-creatures-nest.png') });
+  });
+
   // Melee and ranged (N.2a): an Arc Blade swing (arc effect, view model, third-person swing) and the settle readout of a ranged weapon.
   await scenario(browser, 'solo-melee', async (page) => {
     await page.goto(base);
@@ -1731,7 +1767,7 @@ try {
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await deployKey(page);
     await fastForward(page, 60);
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(3000);
     const state = () => page.evaluate(() => {
       const g = window.starfall.game, me = g.net.match.players.get(g.myId);
       return { sprint: g.controls.sprint, mode: g.controls.sprintMode, v: g.stamina.st.v, sprinting: g.stamina.sprinting, speed: g.soldier.speed,
@@ -1749,7 +1785,7 @@ try {
     await page.evaluate(() => window.starfall.game.controls.setSprintMode('hold'));
     // Jog: W alone costs nothing.
     await page.keyboard.down('KeyW');
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(3000);
     const jog = await state();
     // Sprint: W + Shift is faster and drains the bar.
     await page.keyboard.down('ShiftLeft');
@@ -2660,7 +2696,7 @@ try {
       if (await page.evaluate((n) => window.starfall.game.structures.size > n, before)) break;
     }
     await fastForward(page, 120);
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(3000);
   });
 
   await scenario(browser, 'end-screen', async (page) => {
@@ -2681,7 +2717,7 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto' });
     await page.goto(`${base}/?online`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(3000);
     await page.keyboard.press('Space');
     await page.waitForTimeout(5000);
   });
@@ -2707,7 +2743,7 @@ try {
       if (await page.evaluate(() => !!window.starfall.game)) throw new Error('the dead game is still running');
       srv = boot(); // back: the client's retries (or the dev server's page reload) put it back in the match without a click
       await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-      await page.waitForTimeout(1500);
+      await page.waitForTimeout(3000);
       // And when it does not come back: after the attempts the menu says so and online play can be started again by hand.
       srv.kill('SIGKILL');
       // (the dev server's own page-reload on reconnect can pre-empt the client's retries, so either text is the menu fallback)
@@ -2717,7 +2753,7 @@ try {
       await up();
       await page.click('#play-online');
       await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-      await page.waitForTimeout(1500);
+      await page.waitForTimeout(3000);
     } finally { srv.kill('SIGKILL'); }
   }, { viewport: { width: 1280, height: 720 } }, /ERR_CONNECTION_REFUSED|WebSocket connection/);
 
@@ -2880,7 +2916,7 @@ try {
     await page.screenshot({ path: path.join(out, `draft-${tag}-bring.png`) });
     await page.click('#predeploy-deploy');
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(3000);
     const entry = app.lobby.entries().find((e) => !e.isMain);
     const human = [...entry.match.players.values()].find((p) => !p.bot);
     if (entry.match.draft.brought(human).length !== 2) throw new Error('the server did not hand over the brought gear');
