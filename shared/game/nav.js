@@ -108,6 +108,35 @@ export class NavGrid {
     this.version++;
   }
 
+  /** The blockers so far (terrain costs plus cut steps), to put back with restore() if a trial setBlockers turns out badly. */
+  snapshot() { return { base: this.base.slice(), edges: this.edges.slice() }; }
+
+  restore(s) { this.base.set(s.base); this.edges.set(s.edges); this.version++; }
+
+  /**
+   * Cell indices reachable from cell `idx` over steps no static solid cuts, visiting only cells for which open(i, j, x, z) is
+   * true (x, z = the cell's centre). Used at match start to check that a group of solids leaves the open ground connected.
+   */
+  reach(idx, open) {
+    const n = this.n, seen = new Set(), stack = [];
+    const visit = (k) => {
+      if (k < 0 || seen.has(k)) return;
+      const i = k % n, j = (k - i) / n, [x, z] = this.center(i, j);
+      if (!open(i, j, x, z)) return;
+      seen.add(k); stack.push(k);
+    };
+    visit(idx);
+    while (stack.length) {
+      const k = stack.pop(), i = k % n, j = (k - i) / n;
+      for (let d = 0; d < 8; d++) {
+        if (this.edges[k] & (1 << d)) continue;
+        const ni = i + DI[d], nj = j + DJ[d];
+        if (ni >= 0 && nj >= 0 && ni < n && nj < n) visit(nj * n + ni);
+      }
+    }
+    return seen;
+  }
+
   /** Re-marks every structure (after one is added or removed). */
   setStructures(structures) {
     this.owner.fill(-1);

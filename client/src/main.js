@@ -30,8 +30,10 @@ import { startGunKit } from './weapon-models.js';
 import { startMeleeKit } from './melee-models.js';
 import { startCreatureKit } from './creatures.js';
 import { mountDesktopOnly } from './desktop-only.js';
+import { startVillageKit } from './village-kit.js';
 
 mountDesktopOnly(); // desktop-first (owner decision 2026-12-14): a notice with "Try anyway" on touch-only devices
+startVillageKit(); // Q.11: outposts from the Medieval Village MegaKit; the procedural ones stay if it fails or with ?procvillage
 startPropKit(); // Q.10: crates, barrels, lockers, mines and more from the Essentials Kit; the procedural props stay if it fails or with ?procprops
 startMeleeKit(); // Q.9: held swords and hammers from the Medieval Weapons pack; procedural ones stay if it fails or with ?procmelee
 startGunKit(); // Q.8: held guns from the Modular Gun Pack; the procedural guns stay if it fails or with ?procgun

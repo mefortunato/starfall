@@ -1476,6 +1476,61 @@ try {
     await page.screenshot({ path: path.join(out, 'outposts-collapsed.png') });
   });
 
+  // Q.11 village: the abandoned outposts are settlements from the Medieval Village MegaKit (merged meshes per material, within the
+  // budget), a soldier can walk in through a doorway, and `?procvillage` keeps the procedural outposts (no kit meshes, no console errors).
+  await scenario(browser, 'village', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    const count = () => page.evaluate(() => {
+      const grp = window.starfall.game.scene.getObjectByName('outposts');
+      let village = 0, meshes = 0, tris = 0;
+      grp.traverse((o) => { if (!o.isMesh || o.isInstancedMesh) return; meshes++; if (o.name === 'kit:village') village++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+      return { village, meshes, tris: Math.round(tris), outposts: window.starfall.game.map.outposts.length };
+    });
+    await page.goto(`${base}/?solo&nofog`);
+    await page.waitForFunction(() => window.starfall?.game?.net?.match, null, { timeout: 30000 });
+    await page.waitForTimeout(3500);
+    await page.keyboard.press('Space');
+    for (let i = 0; i < 6 && !(await page.evaluate(() => window.starfall.game.mode === 'soldier')); i++) { await page.keyboard.press('Space'); await page.waitForTimeout(1200); }
+    const after = await count();
+    console.log('    village kit:', JSON.stringify(after));
+    if (!after.outposts || after.village < after.outposts * 4) throw new Error(`the outposts are not drawn from the village kit: ${JSON.stringify(after)}`);
+    if (after.meshes > after.outposts * 14) throw new Error(`more than 14 meshes per outpost: ${JSON.stringify(after)}`);
+    // Stand in front of a doorway of the first outpost and look in.
+    const door = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), o = m.map.outposts[0];
+      const j = o.pieces.find((p) => p.door), nx = Math.sin(j.yaw), nz = Math.cos(j.yaw);
+      const cx = j.x + j.door.dx * Math.cos(j.yaw), cz = j.z - j.door.dx * Math.sin(j.yaw);
+      const x = cx + nx * 5, z = cz + nz * 5;
+      me.pos.x = x; me.pos.z = z; me.pos.y = m.terrain.heightAt(x, z) + 0.2; me.vel.x = me.vel.y = me.vel.z = 0; me.hp = me.maxHp;
+      g.soldier.pos.set(x, me.pos.y, z);
+      g.soldier.yaw = me.yaw = Math.atan2(-(cx - x), -(cz - z));
+      g.soldier.pitch = 0;
+      return { x, z, cx, cz, nx, nz };
+    });
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: path.join(out, 'village-door.png') });
+    // Walk in through the real client movement path: hold forward.
+    await page.keyboard.down('w');
+    await page.waitForTimeout(1800);
+    await page.keyboard.up('w');
+    const inside = await page.evaluate((d) => {
+      const g = window.starfall.game, p = g.soldier.pos;
+      return { along: (p.x - d.cx) * d.nx + (p.z - d.cz) * d.nz };
+    }, door);
+    console.log('    along the doorway axis (outside is positive):', inside.along.toFixed(2));
+    if (!(inside.along < -0.5)) throw new Error(`the soldier did not walk in through the doorway: ${JSON.stringify(inside)}`);
+    await page.screenshot({ path: path.join(out, 'village-inside.png') });
+    // The procedural fallback.
+    await page.goto(`${base}/?solo&nofog&procvillage`);
+    await page.waitForFunction(() => window.starfall?.game?.net?.match, null, { timeout: 30000 });
+    await page.waitForTimeout(3500);
+    const before = await count();
+    console.log('    ?procvillage:', JSON.stringify(before));
+    if (before.village !== 0 || before.meshes < before.outposts) throw new Error(`?procvillage did not keep the procedural outposts: ${JSON.stringify(before)}`);
+    await page.screenshot({ path: path.join(out, 'village-procedural.png') });
+  });
+
   // B.2 vision: the fog on the minimap, an enemy outside vision is hidden (body, dot) and one inside is shown, and a planted Scout
   // Beacon opens the fog around it (placement ghost, hotbar key, channel, beacon in the world).
   const visionStart = async (page) => {
