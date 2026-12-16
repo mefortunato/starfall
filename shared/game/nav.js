@@ -225,26 +225,70 @@ export class NavGrid {
   dijkstra(team, seeds) {
     const n = this.n, N = n * n;
     const dist = (this.pool.pop() ?? new Float32Array(N)).fill(Infinity);
-    const heap = this.heap ??= new Heap(N); // one heap for every build (no per-build allocation)
-    heap.size = 0;
+    const heap = this.heap ??= {
+      ids: new Int32Array(N),
+      keys: new Float32Array(N),
+      pos: new Int32Array(N),
+      dIdx: new Int32Array([1, -1, n, -n, n + 1, -n + 1, n - 1, -n - 1]),
+      di: new Int32Array(DI),
+      dj: new Int32Array(DJ),
+      len: new Float64Array(LEN),
+    };
+    const { ids: hIds, keys: hKeys, pos: hPos, dIdx, di, dj, len } = heap;
+    hPos.fill(-1);
+    let size = 0;
     const cost = this.costsFor(team), edges = this.edges;
-    for (const s of seeds) { dist[s] = 0; heap.push(s, 0); }
-    while (heap.size) {
-      const idx = heap.pop();
+    for (let sIdx = 0; sIdx < seeds.length; sIdx++) {
+      const s = seeds[sIdx];
+      if (dist[s] === 0) continue;
+      dist[s] = 0;
+      hIds[size] = s; hKeys[size] = 0; hPos[s] = size++;
+    }
+    while (size > 0) {
+      const idx = hIds[0];
+      hPos[idx] = -2;
+      const lastId = hIds[--size], lastKey = hKeys[size];
+      if (size > 0) {
+        let i = 0;
+        for (;;) {
+          let c = (i << 1) + 1;
+          if (c >= size) break;
+          if (c + 1 < size && hKeys[c + 1] < hKeys[c]) c++;
+          if (hKeys[c] >= lastKey) break;
+          const cid = hIds[c];
+          hIds[i] = cid; hKeys[i] = hKeys[c]; hPos[cid] = i;
+          i = c;
+        }
+        hIds[i] = lastId; hKeys[i] = lastKey; hPos[lastId] = i;
+      }
       const d = dist[idx];
-      if (heap.lastKey > d) continue; // stale duplicate
-      const i = idx % n, j = (idx - i) / n;
+      const ci = idx % n, cj = (idx - ci) / n;
       const c0 = cost[idx];
       const blocked = edges[idx];
+      const edge = ci === 0 || cj === 0 || ci === n - 1 || cj === n - 1;
       for (let k = 0; k < 8; k++) {
         if (blocked & (1 << k)) continue;
-        const ni = i + DI[k], nj = j + DJ[k];
-        if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
-        const nidx = nj * n + ni;
+        if (edge) {
+          const ni = ci + di[k], nj = cj + dj[k];
+          if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
+        }
+        const nidx = idx + dIdx[k];
         const c1 = cost[nidx];
         if (c1 === Infinity) continue;
-        const nd = d + (c0 === Infinity ? c1 : (c0 + c1) * 0.5) * LEN[k];
-        if (nd < dist[nidx]) { dist[nidx] = nd; heap.push(nidx, nd); }
+        const nd = d + (c0 === Infinity ? c1 : (c0 + c1) * 0.5) * len[k];
+        if (nd < dist[nidx]) {
+          dist[nidx] = nd;
+          let hi = hPos[nidx];
+          if (hi < 0) hi = size++;
+          while (hi > 0) {
+            const p = (hi - 1) >> 1;
+            if (hKeys[p] <= nd) break;
+            const pid = hIds[p];
+            hIds[hi] = pid; hKeys[hi] = hKeys[p]; hPos[pid] = hi;
+            hi = p;
+          }
+          hIds[hi] = nidx; hKeys[hi] = nd; hPos[nidx] = hi;
+        }
       }
     }
     return dist;
@@ -290,44 +334,5 @@ export class NavGrid {
     }
     const [cx, cz] = this.center(idx % this.n, Math.floor(idx / this.n));
     return { x: cx, z: cz, d: d0, idx };
-  }
-}
-
-/** Binary min-heap of cell indices keyed by float priority (duplicates allowed). */
-class Heap {
-  constructor(cap) {
-    this.ids = new Int32Array(cap * 2);
-    this.keys = new Float32Array(cap * 2);
-    this.size = 0;
-  }
-  push(id, key) {
-    if (this.size >= this.ids.length) {
-      const ids = new Int32Array(this.ids.length * 2); ids.set(this.ids); this.ids = ids;
-      const keys = new Float32Array(this.keys.length * 2); keys.set(this.keys); this.keys = keys;
-    }
-    let i = this.size++;
-    while (i > 0) {
-      const p = (i - 1) >> 1;
-      if (this.keys[p] <= key) break;
-      this.ids[i] = this.ids[p]; this.keys[i] = this.keys[p];
-      i = p;
-    }
-    this.ids[i] = id; this.keys[i] = key;
-  }
-  pop() {
-    const top = this.ids[0];
-    this.lastKey = this.keys[0];
-    const id = this.ids[--this.size], key = this.keys[this.size];
-    let i = 0;
-    for (;;) {
-      let c = i * 2 + 1;
-      if (c >= this.size) break;
-      if (c + 1 < this.size && this.keys[c + 1] < this.keys[c]) c++;
-      if (this.keys[c] >= key) break;
-      this.ids[i] = this.ids[c]; this.keys[i] = this.keys[c];
-      i = c;
-    }
-    this.ids[i] = id; this.keys[i] = key;
-    return top;
   }
 }

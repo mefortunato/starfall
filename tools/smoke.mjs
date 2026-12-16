@@ -514,7 +514,15 @@ try {
       return true;
     });
     if (!(await setup())) throw new Error('no open spots in front of the soldier');
-    const settle = async () => { await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 4; i++) m.tick(0.05); }); await setup(); await page.waitForTimeout(400); };
+    const settle = async () => {
+      await setup();
+      await page.evaluate(() => new Promise((r) => {
+        const m = window.starfall.game.net.match;
+        for (let i = 0; i < 4; i++) m.tick(0.05);
+        requestAnimationFrame(() => requestAnimationFrame(r));
+      }));
+      await page.waitForTimeout(100);
+    };
     const read = () => page.evaluate(() => {
       const box = (n) => { const r = n.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; };
       const vis = (sel) => [...document.querySelectorAll(sel)].filter((n) => !n.hidden && n.offsetParent !== null);
