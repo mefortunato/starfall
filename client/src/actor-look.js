@@ -290,6 +290,18 @@ class ActorLooks {
     return mesh;
   }
 
+  detachScene(scene) {
+    if (!scene) return;
+    const mesh = this.meshes.get(scene);
+    if (mesh) {
+      this.meshes.delete(scene);
+      mesh.removeFromParent();
+      mesh.geometry?.dispose();
+      mesh.material?.dispose();
+    }
+    for (const [obj] of this.blobs) if (sceneOf(obj) === scene) this.blobs.delete(obj);
+  }
+
   tick(dt) {
     const q = getQuality();
     const game = globalThis.starfall?.game;

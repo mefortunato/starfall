@@ -323,4 +323,19 @@ export class ViewModel {
     }
     this.arms?.follow(this.current);   // Q.4: the arms ride on the weapon
   }
+
+  dispose() {
+    this.offGunKit?.();
+    this.offMeleeKit?.();
+    if (this.current) {
+      this.flare.removeFromParent(); this.flareCore.removeFromParent();
+      this.root.remove(this.current);
+      disposeGun(this.current);
+      this.current = null;
+    }
+    this.arms?.dispose?.();
+    this.flare?.material?.dispose?.();
+    this.flareCore?.material?.dispose?.();
+    this.root.removeFromParent();
+  }
 }

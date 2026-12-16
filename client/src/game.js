@@ -15,6 +15,7 @@ import { World } from './world.js';
 import { createSky, HORIZON, SUN_DIR } from './sky.js';
 import { LOOK } from './look-data.js';
 import { makeCharacter, qPrefs } from './q-character.js';
+import { actorLooks } from './actor-look.js';
 import { pickLook } from './q-race-data.js';   // the old Character, or the Quaternius soldier when the qchar switch is on (Q.1 spike)
 import { SnapshotBuffer, ServerClock } from './interp.js';
 import { StructureView, buildWell } from './structures.js';
@@ -774,6 +775,12 @@ export class Game {
     document.exitPointerLock?.();
     for (const id of [...this.bodies.keys()]) this.removeBody(id);
     for (const id of [...this.structures.keys()]) this.removeStructure(id, false);
-    this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    this.commanderCtl?.dispose?.();
+    this.effects?.dispose?.();
+    this.sky?.dispose?.();
+    this.world?.dispose?.();
+    this.myBody?.dispose?.();
+    this.soldier?.viewModel?.dispose?.();
+    actorLooks.detachScene(this.scene);
   }
 }
