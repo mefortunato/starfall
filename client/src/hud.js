@@ -21,6 +21,7 @@ import { DeployMap, renderSpecials } from './deploy-ui.js';
 import { weaponSpecials, specialsSummary, specialsText } from './special-info.js';
 import { DEPLOY_TEXT } from './deploy-map-data.js';
 import { SPECIAL_TEXT } from './special-info-data.js';
+import { AttackBar } from './attack-bar.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -76,6 +77,7 @@ export class Hud {
       this.toggleDeploy();
     };
     addEventListener('keydown', this.onDeployKey);
+    this.attackBar = new AttackBar(game, this.root);
   }
 
   /** Queue (or cancel) deploying: the match spawns us once the respawn wait is over. */
@@ -88,6 +90,7 @@ export class Hud {
 
   dispose() {
     removeEventListener('keydown', this.onDeployKey);
+    this.attackBar.dispose();
     this.root.hidden = true;
     $('respawn').hidden = true;
     $('endscreen').hidden = true;
@@ -178,6 +181,7 @@ export class Hud {
     this.drawMinimapTargets();
     this.drawMinimapSelf();
     this.deployMap.frame(); // the chosen spawn point on the deploy map and the minimap while dead
+    this.attackBar.frame();
   }
 
   /** Slower updates (about 8 per second). */

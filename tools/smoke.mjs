@@ -2181,6 +2181,83 @@ try {
   await scenario(browser, 'aim-mode', (page) => aimModeCheck(page, 'desktop'));
   await scenario(browser, 'aim-mode-phone', (page) => aimModeCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 
+  // A.6 attack timing bar: visible below crosshair in aim mode (cooling, pulse, reload) and tab mode (hidden idle, paused out of range), plus settings toggle.
+  await scenario(browser, 'attack-bar', async (page) => {
+    await aimStart(page, 'aim');
+    await page.waitForFunction(() => !!window.starfall.game.inputMode, null, { timeout: 8000 });
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), s = g.soldier, sa = me.arsenal;
+      me.hp = me.maxHp = 1e6;
+      for (const a of [s.arsenal, sa]) { if (!a.items.includes('rail')) a.items.push('rail'); a.ammo.rail = 4; a.cur = 'rail'; a.reloading = null; a.nextFire = 0; }
+      s.viewModel.set('rail');
+    });
+    await page.waitForTimeout(150);
+    const barState = () => page.evaluate(() => {
+      const b = document.getElementById('attack-bar');
+      if (!b) return null;
+      return {
+        hidden: b.hidden,
+        state: b.dataset.state,
+        pulse: b.dataset.pulse,
+        w: parseFloat(b.querySelector('.atkbar-fill')?.style.width || '0'),
+        tag: b.querySelector('.atkbar-tag')?.textContent || '',
+        ammo: b.querySelector('.atkbar-ammo')?.textContent || '',
+      };
+    });
+    const init = await barState();
+    if (!init || init.hidden || init.state !== 'ready' || init.w < 99 || init.ammo !== '4/5') throw new Error(`aim mode ready bar expected: ${JSON.stringify(init)}`);
+
+    // Fire a rail shot: bar enters cooling with width < 100%
+    await page.mouse.move(640, 360);
+    await page.mouse.down();
+    await page.waitForFunction(() => document.getElementById('attack-bar')?.dataset.state === 'cooling', null, { timeout: 5000 });
+    await page.mouse.up();
+    const cool = await barState();
+    if (cool.hidden || cool.state !== 'cooling' || !(cool.w >= 0 && cool.w < 95)) throw new Error(`after rail shot, bar should be cooling: ${JSON.stringify(cool)}`);
+
+    // Trigger reload: bar shows reloading state with RELOAD tag and rounds left
+    await page.evaluate(() => window.starfall.game.soldier.reload());
+    await page.waitForFunction(() => document.getElementById('attack-bar')?.dataset.state === 'reloading', null, { timeout: 5000 });
+    const rld = await barState();
+    if (rld.hidden || rld.state !== 'reloading' || rld.tag !== 'RELOAD' || !/^\d+\/\d+$/.test(rld.ammo)) throw new Error(`during reload, bar should show reloading + ammo: ${JSON.stringify(rld)}`);
+
+    // Settings toggle in F10 hides and restores the bar
+    await page.keyboard.press('F10');
+    await page.waitForSelector('[data-combat="attackBar"]', { timeout: 5000 });
+    await page.click('[data-combat="attackBar"]');
+    await page.keyboard.press('F10');
+    await page.waitForTimeout(100);
+    const off = await barState();
+    if (!off.hidden) throw new Error(`toggling attackBar off should hide the bar: ${JSON.stringify(off)}`);
+    await page.keyboard.press('F10');
+    await page.waitForSelector('[data-combat="attackBar"]', { timeout: 5000 });
+    await page.click('[data-combat="attackBar"]');
+    await page.keyboard.press('F10');
+    await page.waitForFunction(() => document.getElementById('attack-bar') && !document.getElementById('attack-bar').hidden, null, { timeout: 5000 });
+    const backOn = await barState();
+    if (backOn.hidden) throw new Error(`toggling attackBar back on should show the bar: ${JSON.stringify(backOn)}`);
+
+    // Tab mode: hidden when idle, paused when engaged out of range
+    await aimStart(page, 'tab');
+    const tabIdle = await barState();
+    if (!tabIdle.hidden) throw new Error(`tab mode idle should hide attack bar: ${JSON.stringify(tabIdle)}`);
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      me.hp = me.maxHp = 1e6;
+      const foe = [...m.players.values()].find((q) => q.team !== me.team && q.role === 'soldier');
+      m.spawn(foe);
+      foe.bot = null;
+      foe.pos.x = me.pos.x + 45; foe.pos.z = me.pos.z;
+      const id = `p${foe.id}`;
+      m.combat.engage(me, id);
+      g.engaged = id;
+      g.targeting?.slots.setEngaged(id);
+    });
+    await page.waitForFunction(() => document.getElementById('attack-bar')?.dataset.state === 'paused' && !document.getElementById('attack-bar').hidden, null, { timeout: 5000 });
+    const tabPaused = await barState();
+    if (tabPaused.hidden || tabPaused.state !== 'paused' || tabPaused.tag !== 'RANGE') throw new Error(`tab mode out of range should show paused RANGE: ${JSON.stringify(tabPaused)}`);
+  });
+
   // R0.4: first run shows the soldier tips, dismissal persists across a reload, tips can be shown again; the menu has a
   // How to play panel and a version label that fit the viewport. Run on a desktop and phone-sized viewports.
   const onboardingCheck = async (page, tag) => {

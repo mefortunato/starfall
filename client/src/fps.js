@@ -135,6 +135,7 @@ export class Soldier {
     prepareShot(a, fx, now);
     consume(a, now);
     afterShot(a, fx);
+    this.g.hud?.attackBar?.onAttack?.(now, this.g.inputMode?.nextAt ?? 0);
     if (isMelee(weapon)) this.viewModel.swing(WEAPONS[weapon].hands === 2); // a swing, not a recoil
     else this.viewModel.fire(weapon === 'mender' ? 0.05 : Math.min(1, (KICK[weapon] ?? 0.2)));
   }

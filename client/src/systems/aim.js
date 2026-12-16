@@ -102,6 +102,9 @@ export default function aim(game) {
     noTabCombat: true,        // targeting.js / combat-toggles.js: Q, Combat, Chain and double-click engage do nothing in aim mode
     cursorHidden: true,       // controls.js: ground points come from the screen centre
     ownsAmmo: (w) => w !== 'mender',   // fps.js attackMade: the shot already spent the round here (a Mender spends on the heal)
+    get nextAt() { return nextAt; },
+    get pending() { return !!pending; },
+    lookOk,
     /** A `hit` event of mine: hitscan hits make merged markers here; melee, projectiles and heals keep the usual path. */
     ownHit(msg) {
       if (msg.heal || WEAPONS[msg.w]?.projectile || typeof msg.v !== 'string') return false;
@@ -176,7 +179,7 @@ export default function aim(game) {
     const o = [round3(eye.x), round3(eye.y), round3(eye.z)];
     game.net.send({ t: 'shot', o, d, ts: round3(game.renderMatchTime()) });
     nextAt = nextShotAt(now, wc.interval, a.stats?.fireRate ?? 1);
-    if (w === 'mender') return;                        // nothing to show until the match mends someone
+    if (w === 'mender') { game.hud?.attackBar?.onAttack?.(now, nextAt); return; } // nothing to show until the match mends someone
     s.attackMade(w, true);                             // ammo, reload and the view model's kick or swing
     // Ammo drift: the server sends no reply for a shot it drops (rate) and no ammo count, so the local magazine can run
     // below the server's. When it empties here, tell the server to reload too: both then refill at the same moment.

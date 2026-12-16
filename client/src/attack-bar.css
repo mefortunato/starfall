@@ -1,0 +1,85 @@
+/* Attack timing bar (A.6): compact bar below the crosshair in tab and aim mode. */
+#attack-bar {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, 24px);
+  width: 88px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+  z-index: 6;
+  transition: opacity 0.12s, transform 0.08s ease-out;
+}
+#attack-bar[hidden] { display: none; }
+#attack-bar[data-inactive="1"] { opacity: 0.4; }
+#attack-bar[data-pulse="1"] { transform: translate(-50%, 24px) scale(1.07); }
+
+#attack-bar .atkbar-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(8, 12, 18, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+
+#attack-bar .atkbar-fill {
+  display: block;
+  height: 100%;
+  width: 100%;
+  border-radius: 999px;
+  background: #cde6f2;
+  transition: background-color 0.08s;
+}
+
+#attack-bar[data-state="ready"] .atkbar-fill {
+  background: #38f2ff;
+  box-shadow: 0 0 6px rgba(56, 242, 255, 0.7);
+}
+#attack-bar[data-state="reloading"] .atkbar-fill {
+  background: repeating-linear-gradient(
+    -45deg,
+    #ffcf5a,
+    #ffcf5a 4px,
+    #e0a426 4px,
+    #e0a426 8px
+  );
+}
+#attack-bar[data-state="paused"] .atkbar-fill {
+  background: #ff9f43;
+}
+#attack-bar[data-state="empty"] .atkbar-fill {
+  background: #ff5a5a;
+}
+
+#attack-bar[data-pulse="1"] .atkbar-track {
+  border-color: rgba(255, 255, 255, 0.75);
+  box-shadow: 0 0 8px rgba(56, 242, 255, 0.75);
+}
+
+#attack-bar .atkbar-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font: 700 10px/1.1 system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  color: #e8f4fa;
+  text-shadow: 0 1px 2px #000, 0 0 4px #000;
+}
+#attack-bar .atkbar-tag:empty,
+#attack-bar .atkbar-ammo:empty { display: none; }
+#attack-bar[data-state="reloading"] .atkbar-tag { color: #ffcf5a; }
+#attack-bar[data-state="paused"] .atkbar-tag { color: #ff9f43; }
+#attack-bar[data-state="empty"] .atkbar-ammo { color: #ff7a7a; }
+
+@media (max-width: 760px), (pointer: coarse) {
+  #attack-bar { width: 74px; transform: translate(-50%, 22px); }
+  #attack-bar[data-pulse="1"] { transform: translate(-50%, 22px) scale(1.07); }
+  #attack-bar .atkbar-track { height: 4px; }
+  #attack-bar .atkbar-meta { font-size: 9px; }
+}

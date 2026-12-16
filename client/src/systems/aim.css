@@ -16,7 +16,7 @@ body.aim-on #crosshair > i, body.aim-on #hitmarker { display: none; }
 #aim-cross[data-state="empty"] i { background: #ff5a5a; }
 #aim-cross[data-state="reloading"] .ac-n { transform: translateY(-4px); } #aim-cross[data-state="reloading"] .ac-s { transform: translateY(4px); }
 #aim-cross[data-state="reloading"] .ac-e { transform: translateX(4px); } #aim-cross[data-state="reloading"] .ac-w { transform: translateX(-4px); }
-#aim-cross .ac-hint { position: absolute; left: -80px; top: 28px; width: 160px; text-align: center; font: 700 11px/1.2 system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 3px #000; opacity: 0; transition: opacity 0.15s; }
+#aim-cross .ac-hint { position: absolute; left: -80px; top: 46px; width: 160px; text-align: center; font: 700 11px/1.2 system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 3px #000; opacity: 0; transition: opacity 0.15s; }
 #aim-cross[data-state="paused"] .ac-hint { opacity: 0.9; }
 /* Hit markers: a diagonal X; white for a hit, gold for a head hit, red and larger for a kill. */
 #aim-cross .ac-mark { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; opacity: 0; transition: opacity 0.12s; --c: #ffffff; }
