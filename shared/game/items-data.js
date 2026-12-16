@@ -26,8 +26,21 @@ export const TIER_TABLE = [
 /** Multiplier on trait values by tier (index tier - 1): "roll ranges grow with tier". */
 export const TRAIT_TIER_SCALE = [1.0, 1.08, 1.16, 1.24, 1.32];
 
-/** Soldier equipment slots and their counts (DESIGN §3.3). */
-export const SOLDIER_SLOTS = { armor: 1, implant: 2, mod: 2, program: 1, utility: 1 };
+/** Armor body pieces and their stat/rating share of a full set (DESIGN §17.18). */
+export const ARMOR_PIECES = ['head', 'shoulders', 'chest', 'hands', 'legs', 'feet'];
+export const ARMOR_SHARE = { chest: 0.30, legs: 0.20, head: 0.15, shoulders: 0.15, hands: 0.10, feet: 0.10 };
+/** Implant body sockets and the power trim factor for having 3 sockets (DESIGN §17.18). */
+export const IMPLANT_SOCKETS = ['cortex', 'optic', 'spine'];
+export const IMPLANT_TRIM = 0.85;
+/** Optional armor set bonus knob (off by default; DESIGN §17.18). */
+export const ARMOR_SET_BONUS = { enabled: false, thresholds: [4, 6] };
+
+/** Soldier equipment slots and their counts (DESIGN §17.18). */
+export const SOLDIER_SLOTS = {
+  head: 1, shoulders: 1, chest: 1, hands: 1, legs: 1, feet: 1,
+  cortex: 1, optic: 1, spine: 1,
+  mod: 2, program: 1, utility: 1,
+};
 /** Unequipped items a soldier can carry in a match. */
 export const PACK_CAPACITY = 6;
 /** Commander module slots (DESIGN §3.4), one module each. */
@@ -234,46 +247,121 @@ export const TRAIT_LIST = [
  *   module? (module key → value, upside), weight? (roll weight, default 1), desc,
  *   action? (id of a gear action in actions-data.js that wearing the item grants, e.g. 'gear.adrenal_surge').
  */
-export const BASE_LIST = [
-  // ---- Armor ----
-  { id: 'armor.weave', name: 'Aurex Weave', kind: 'armor', faction: 'aurex', families: ['bulwark', 'support', 'precision'],
-    stats: { maxHp: 20 }, desc: 'Light shielded weave.' },
-  { id: 'armor.aegis', name: 'Aurex Aegis Plate', kind: 'armor', faction: 'aurex', families: ['bulwark', 'field', 'precision'],
-    stats: { dmgTaken: 0.8 }, penalty: { speed: 0.92 }, drawback: '-8% move speed', desc: 'Heavy plate that soaks hits.' },
-  { id: 'armor.scrapmail', name: 'Unbound Scrap Mail', kind: 'armor', faction: 'unbound', families: ['bulwark', 'breach', 'assault'],
-    stats: { maxHp: 35 }, penalty: { jump: 0.9 }, drawback: '-10% jump height', desc: 'Welded salvage plates.' },
-  { id: 'armor.rig', name: 'Unbound Rig Harness', kind: 'armor', faction: 'unbound', families: ['breach', 'support', 'mobility'],
-    stats: { maxHp: 10 }, effects: { extraCharges: 1 }, desc: 'Webbing with room for one more charge.' },
-  { id: 'armor.graven', name: 'Graven Bulwark', kind: 'armor', faction: null, families: ['bulwark', 'assault', 'breach'],
-    stats: { maxHp: 40 }, penalty: { speed: 0.88 }, penaltyExemptRace: 'graven',
-    action: 'gear.shockwave', drawback: '-12% move speed for races other than Graven', desc: 'Exo-frame armor built for Graven shoulders; grants Shockwave.' },
-  { id: 'armor.kestrel', name: 'Kestrel Shroud', kind: 'armor', faction: null, families: ['mobility', 'precision', 'hunter'],
-    stats: { speed: 1.1, jump: 1.15 }, penalty: { maxHp: -15 }, drawback: '-15 hp', desc: 'A featherweight flight shroud.' },
-  { id: 'armor.lumen', name: 'Lumen Mantle', kind: 'armor', faction: null, families: ['support', 'mobility', 'field'],
-    stats: { regen: 1.6 }, penalty: { maxHp: -10 }, drawback: '-10 hp', desc: 'Nano-threaded mantle that feeds regeneration.' },
-  { id: 'armor.sapper', name: 'Sapper Coat', kind: 'armor', faction: null, families: ['breach', 'bulwark', 'field'],
-    effects: { selfExplosiveDmg: 0.4 }, penalty: { maxHp: -10 }, drawback: '-10 hp', desc: 'Blast-quilted coat for demolition crews.' },
+const PIECE_LABELS = { head: 'Head', shoulders: 'Shoulders', chest: 'Chest', hands: 'Hands', legs: 'Legs', feet: 'Feet' };
+const r1 = (v) => Math.round(v * 10) / 10;
+const r3 = (v) => Math.round(v * 1000) / 1000;
+const shareStats = (obj, share) => {
+  if (!obj) return undefined;
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) out[k] = STAT_KEYS[k].add ? r1(v * share) : r3(v ** share);
+  return out;
+};
+const shareEffects = (obj, share, piece) => {
+  if (!obj) return undefined;
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === 'extraCharges') { if (piece === 'chest') out[k] = v; }
+    else out[k] = r3(v * share);
+  }
+  return Object.keys(out).length ? out : undefined;
+};
+const formatPenaltyDrawback = (penalty, exempt) => {
+  if (!penalty) return undefined;
+  const parts = Object.entries(penalty).map(([k, v]) => (
+    STAT_KEYS[k].add ? `${v} ${STAT_KEYS[k].label}` : `${Math.round((v - 1) * 100)}% ${STAT_KEYS[k].label}`
+  ));
+  const text = parts.join(', ');
+  return exempt ? `${text} for races other than ${exempt[0].toUpperCase() + exempt.slice(1)}` : text;
+};
 
-  // ---- Implants ----
-  { id: 'implant.breacher', name: 'Breacher Cortex', kind: 'implant', faction: 'unbound', families: ['breach', 'assault', 'field'],
+/** The 8 armor families (DESIGN §17.18), each expanded into 6 body pieces. */
+export const ARMOR_FAMILIES = Object.freeze({
+  weave: {
+    name: 'Aurex Weave', faction: 'aurex', families: ['bulwark', 'support', 'precision'],
+    stats: { maxHp: 20 }, desc: 'Light shielded weave.',
+  },
+  aegis: {
+    name: 'Aurex Aegis', faction: 'aurex', families: ['bulwark', 'field', 'precision'],
+    stats: { dmgTaken: 0.8 }, penalty: { speed: 0.92 }, desc: 'Heavy plate that soaks hits.',
+  },
+  scrapmail: {
+    name: 'Unbound Scrap Mail', faction: 'unbound', families: ['bulwark', 'breach', 'assault'],
+    stats: { maxHp: 35 }, penalty: { jump: 0.9 }, desc: 'Welded salvage plates.',
+  },
+  rig: {
+    name: 'Unbound Rig', faction: 'unbound', families: ['breach', 'support', 'mobility'],
+    stats: { maxHp: 10 }, effects: { extraCharges: 1 }, desc: 'Webbing with room for one more charge.',
+  },
+  graven: {
+    name: 'Graven Bulwark', faction: null, families: ['bulwark', 'assault', 'breach'],
+    stats: { maxHp: 40 }, penalty: { speed: 0.88 }, penaltyExemptRace: 'graven',
+    action: 'gear.shockwave', desc: 'Exo-frame armor built for Graven shoulders; chest grants Shockwave.',
+  },
+  kestrel: {
+    name: 'Kestrel Shroud', faction: null, families: ['mobility', 'precision', 'hunter'],
+    stats: { speed: 1.1, jump: 1.15 }, penalty: { maxHp: -15 }, desc: 'A featherweight flight shroud.',
+  },
+  lumen: {
+    name: 'Lumen Mantle', faction: null, families: ['support', 'mobility', 'field'],
+    stats: { regen: 1.6 }, penalty: { maxHp: -10 }, desc: 'Nano-threaded mantle that feeds regeneration.',
+  },
+  sapper: {
+    name: 'Sapper Coat', faction: null, families: ['breach', 'bulwark', 'field'],
+    effects: { selfExplosiveDmg: 0.4 }, penalty: { maxHp: -10 }, desc: 'Blast-quilted coat for demolition crews.',
+  },
+});
+
+const ARMOR_BASES = Object.entries(ARMOR_FAMILIES).flatMap(([family, def]) => (
+  ARMOR_PIECES.map((piece) => {
+    const share = ARMOR_SHARE[piece];
+    const stats = shareStats(def.stats, share);
+    const penalty = shareStats(def.penalty, share);
+    const effects = shareEffects(def.effects, share, piece);
+    const drawback = formatPenaltyDrawback(penalty, def.penaltyExemptRace);
+    return {
+      id: `armor.${family}.${piece}`,
+      name: `${def.name} ${PIECE_LABELS[piece]}`,
+      kind: 'armor',
+      family,
+      piece,
+      slot: piece,
+      faction: def.faction,
+      families: def.families,
+      ...(stats ? { stats } : {}),
+      ...(penalty ? { penalty } : {}),
+      ...(def.penaltyExemptRace ? { penaltyExemptRace: def.penaltyExemptRace } : {}),
+      ...(effects ? { effects } : {}),
+      ...(def.action && piece === 'chest' ? { action: def.action } : {}),
+      ...(drawback ? { drawback } : {}),
+      desc: def.desc,
+    };
+  })
+));
+
+export const BASE_LIST = [
+  // ---- Armor (8 families × 6 pieces = 48) ----
+  ...ARMOR_BASES,
+
+  // ---- Implants (3 sockets: cortex, optic, spine) ----
+  { id: 'implant.breacher', name: 'Breacher Cortex', kind: 'implant', socket: 'cortex', faction: 'unbound', families: ['breach', 'assault', 'field'],
     effects: { structDmgEnemyTerritory: 0.15 }, desc: 'Siege instincts wired into the cortex.' },
-  { id: 'implant.optic', name: 'Steady Optic', kind: 'implant', faction: 'aurex', families: ['precision', 'bulwark', 'hunter'],
+  { id: 'implant.optic', name: 'Steady Optic', kind: 'implant', socket: 'optic', faction: 'aurex', families: ['precision', 'bulwark', 'hunter'],
     effects: { steadySpread: 0.3 }, desc: 'Stabilising eye implant.' },
-  { id: 'implant.adrenal', name: 'Adrenal Gland', kind: 'implant', faction: 'unbound', families: ['assault', 'support', 'mobility'],
+  { id: 'implant.adrenal', name: 'Adrenal Gland', kind: 'implant', socket: 'spine', faction: 'unbound', families: ['assault', 'support', 'mobility'],
     effects: { killHeal: 25 }, action: 'gear.adrenal_surge', desc: 'Floods the body after a kill; grants Adrenal Surge.' },
-  { id: 'implant.hunter', name: "Hunter's Sense", kind: 'implant', faction: null, families: ['hunter', 'precision', 'mobility'],
+  { id: 'implant.hunter', name: "Hunter's Sense", kind: 'implant', socket: 'optic', faction: null, families: ['hunter', 'precision', 'mobility'],
     effects: { alienSight: 40, alienDmg: 0.2 }, desc: 'Tuned to Vey biosignatures.' },
-  { id: 'implant.anchor', name: 'Field Anchor', kind: 'implant', faction: 'aurex', families: ['field', 'bulwark', 'support'],
+  { id: 'implant.anchor', name: 'Field Anchor', kind: 'implant', socket: 'optic', faction: 'aurex', families: ['field', 'bulwark', 'support'],
     effects: { captureSpeed: 0.4, zoneDmgTaken: 0.2 }, desc: 'Syncs with capture beacons.' },
-  { id: 'implant.reflex', name: 'Reflex Booster', kind: 'implant', faction: null, families: ['assault', 'mobility', 'precision'],
+  { id: 'implant.reflex', name: 'Reflex Booster', kind: 'implant', socket: 'spine', faction: null, families: ['assault', 'mobility', 'precision'],
     stats: { reload: 0.75 }, effects: { swapSpeed: 0.25 }, desc: 'Faster hands.' },
-  { id: 'implant.scavenger', name: 'Scavenger Chip', kind: 'implant', faction: 'unbound', families: ['hunter', 'mobility', 'field'],
+  { id: 'implant.scavenger', name: 'Scavenger Chip', kind: 'implant', socket: 'cortex', faction: 'unbound', families: ['hunter', 'mobility', 'field'],
     effects: { pickupRadius: 6, lootChance: 0.15 }, desc: 'Magnetic pickup coil and salvage sense.' },
-  { id: 'implant.mender', name: 'Mender Link', kind: 'implant', faction: 'aurex', families: ['support', 'bulwark', 'field'],
+  { id: 'implant.mender', name: 'Mender Link', kind: 'implant', socket: 'cortex', faction: 'aurex', families: ['support', 'bulwark', 'field'],
     effects: { healerReturn: 0.2 }, action: 'gear.field_patch', desc: 'Shares the Nano Mender feedback loop; grants Field Patch.' },
-  { id: 'implant.overclock', name: 'Overclock Core', kind: 'implant', faction: 'unbound', families: ['assault', 'breach', 'mobility'],
+  { id: 'implant.overclock', name: 'Overclock Core', kind: 'implant', socket: 'cortex', faction: 'unbound', families: ['assault', 'breach', 'mobility'],
     stats: { fireRate: 1.12 }, penalty: { maxHp: -15 }, drawback: '-15 hp', desc: 'Runs the nervous system hot.' },
-  { id: 'implant.laststand', name: 'Last Stand', kind: 'implant', faction: null, families: ['bulwark', 'assault', 'hunter'],
+  { id: 'implant.laststand', name: 'Last Stand', kind: 'implant', socket: 'spine', faction: null, families: ['bulwark', 'assault', 'hunter'],
     effects: { lastStand: 0.3 }, desc: 'Emergency damage dampers.' },
 
   // ---- Weapon mods ----
@@ -356,6 +444,6 @@ export const BASE_LIST = [
     module: { nestReveal: 1 }, desc: 'Alien nests and loot crates show on the team minimap.' },
 ];
 
-/** Catalog maps by id. Soldier items get slot = kind. */
-export const BASES = Object.freeze(Object.fromEntries(BASE_LIST.map((b) => [b.id, Object.freeze({ slot: b.kind, weight: 1, ...b })])));
+/** Catalog maps by id. Armor pieces use slot = piece, implants slot = socket, others slot = kind. */
+export const BASES = Object.freeze(Object.fromEntries(BASE_LIST.map((b) => [b.id, Object.freeze({ slot: b.piece ?? b.socket ?? b.kind, weight: 1, ...b })])));
 export const TRAITS = Object.freeze(Object.fromEntries(TRAIT_LIST.map((t) => [t.id, Object.freeze(t)])));

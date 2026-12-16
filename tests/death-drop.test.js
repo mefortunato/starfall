@@ -115,16 +115,16 @@ const item = (inv, base, tier, found) => inv.newItem({ base, tier, traits: [] },
 
 test('a death drops one unattuned found item, equipped or in the pack; brought gear never drops', () => {
   const { m, p, got, inv } = setup();
-  const brought = item(inv, 'armor.weave', 2, false);
+  const brought = item(inv, 'armor.weave.chest', 2, false);
   inv.give(p, brought, { equip: true });
   const foundEq = [1, 2, 3].map((t) => item(inv, 'implant.optic', t, true));
   for (const it of foundEq) inv.give(p, it, { equip: true });
   const v = inv.invOf(p);
-  assert.ok(v.eq.implant.some((i) => i?.found), 'found implants are equipped');
+  assert.ok(v.eq.optic.some((i) => i?.found), 'found implants are equipped');
   m.kill(p, null, 'pistol');
   const crate = got.filter((g) => g.t === 'loot' && g.kind === 'backpack').at(-1);
   assert.equal(crate.items.length, 1);
-  assert.equal(inv.invOf(p).eq.armor[0].uid, brought.uid);
+  assert.equal(inv.invOf(p).eq.chest[0].uid, brought.uid);
   assert.notEqual(crate.items[0].uid, brought.uid);
 });
 

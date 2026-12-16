@@ -40,11 +40,7 @@ const emptyInv = () => ({
 });
 
 /** Where an item may go: the soldier slot of its kind, or its module slot. */
-const targetSlot = (item) => {
-  const base = getBase(item?.base);
-  if (!base) return null;
-  return base.kind === 'module' ? base.slot : base.kind;
-};
+const targetSlot = (item) => getBase(item?.base)?.slot ?? null;
 const fitsSlot = (item, slot) => targetSlot(item) === slot;
 
 export default function inventory(game) {

@@ -8,7 +8,7 @@ import { Match } from '../shared/game/match.js';
 import { MATCH, WEAPONS, PROJECTILES } from '../shared/game/data.js';
 import { COMBAT, WEAPON_COMBAT } from '../shared/game/combat-data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
-import { makeItem, EFFECTS } from '../shared/game/items.js';
+import { makeItem, EFFECTS, IMPLANT_TRIM } from '../shared/game/items.js';
 import { makeArsenal, consume, canFire } from '../shared/game/arsenal.js';
 import { attackPlan, weaponFx, prepareShot } from '../shared/game/systems/weapon-mods.js';
 COMBAT.pvpDamage = 1; // these tests assert raw damage numbers
@@ -288,7 +288,7 @@ test('healerReturn: Mender Link returns a share of the heal to the healer', () =
   assert.ok(s.fire(a));
   const healed = a.hp - theirs;
   assert.ok(healed > 0);
-  assert.ok(Math.abs((s.p.hp - mine) - healed * 0.2) < 1e-6);
+  assert.ok(Math.abs((s.p.hp - mine) - healed * 0.2 * IMPLANT_TRIM) < 1e-6);
 });
 
 test('selfExplosiveDmg: less damage from your own grenade and rocket, none off other damage', () => {
@@ -299,12 +299,13 @@ test('selfExplosiveDmg: less damage from your own grenade and rocket, none off o
     s.m.blast([s.p.pos.x + 1, s.p.pos.y + 0.5, s.p.pos.z], PROJECTILES[weapon === 'grenade' ? 'grenade' : 'rocket'], { team: 0, owner: s.p, weapon });
     return s.p.maxHp - s.p.hp;
   };
-  const plain = selfHit([]), coat = selfHit(['armor.sapper']);
+  const sapperSet = ['head', 'shoulders', 'chest', 'hands', 'legs', 'feet'].map((p) => `armor.sapper.${p}`);
+  const plain = selfHit([]), coat = selfHit(sapperSet);
   assert.ok(plain > 0);
   assert.ok(Math.abs(coat - plain * (1 - 0.4)) < 1e-6, `${coat} vs ${plain}`);
-  assert.ok(Math.abs(selfHit(['armor.sapper'], 'launcher') - selfHit([], 'launcher') * 0.6) < 1e-6);
+  assert.ok(Math.abs(selfHit(sapperSet, 'launcher') - selfHit([], 'launcher') * 0.6) < 1e-6);
   // Enemy damage is untouched.
-  const s = scene({ gear: ['armor.sapper'], foes: 1 });
+  const s = scene({ gear: sapperSet, foes: 1 });
   s.p.hp = s.p.maxHp = 1000;
   const hp = s.p.hp;
   s.m.damagePlayer(s.p, 100, s.enemies[0], 'rail');
@@ -323,10 +324,11 @@ test('headshot: accepted but deferred to C.2 (no hit locations under rolls): dam
 test('steadySpread: more AR for the carbine and rail while still, not other weapons or while moving', () => {
   const s = scene({ gear: ['implant.optic'], weapon: 'carbine' });
   const fx = weaponFx(s.m.inventory.equipped(s.p), 'carbine');
-  assert.ok(Math.abs(fx.steadySpread - 0.3) < 1e-9);
+  const want = 0.3 * IMPLANT_TRIM;
+  assert.ok(Math.abs(fx.steadySpread - want) < 1e-9);
   assert.equal(attackPlan(fx, 'carbine', false).arMul, 1);
-  assert.ok(Math.abs(attackPlan(fx, 'carbine', true).arMul - 1 / 0.7) < 1e-9);
-  assert.ok(Math.abs(attackPlan(fx, 'rail', true).arMul - 1 / 0.7) < 1e-9);
+  assert.ok(Math.abs(attackPlan(fx, 'carbine', true).arMul - 1 / (1 - want)) < 1e-9);
+  assert.ok(Math.abs(attackPlan(fx, 'rail', true).arMul - 1 / (1 - want)) < 1e-9);
   assert.equal(attackPlan(fx, 'scatter', true).arMul, 1, 'only the carbine and the rail');
   assert.equal(attackPlan({}, 'carbine', true).arMul, 1);
   // Through the hook: standing still versus running.

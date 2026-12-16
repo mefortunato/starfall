@@ -26,12 +26,12 @@ test('empty loadout has every slot and sends no gear', () => {
 
 test('ratings count soldier gear and modules separately against the budget', () => {
   const lo = emptyLoadout();
-  lo.eq.armor[0] = makeItem('armor.aegis', 3, ['hardened', 'max_hp']); // 4 + 2
-  lo.eq.implant[1] = makeItem('implant.reflex', 1, []); // 1
+  lo.eq.chest[0] = makeItem('armor.aegis.chest', 3, ['hardened', 'max_hp']); // (4 + 2) * 0.3 = 1.8
+  lo.eq.spine[0] = makeItem('implant.reflex', 1, []); // 1
   lo.mods.doctrine = makeItem('module.prefab', 2, ['cmd_build_time']); // 2 + 1
-  assert.deepEqual(loadoutRatings(lo), { soldier: 7, modules: 3 });
+  assert.deepEqual(loadoutRatings(lo), { soldier: 2.8, modules: 3 });
   assert.ok(withinBudget(lo, 8));
-  assert.ok(!withinBudget(lo, 6));
+  assert.ok(!withinBudget(lo, 2.5));
   lo.mods.uplink = makeItem('module.xenoscope', 5, []); // +9
   assert.ok(!withinBudget(lo, 8), 'modules over budget on their own');
   assert.ok(withinBudget(lo, Infinity));
@@ -39,8 +39,8 @@ test('ratings count soldier gear and modules separately against the budget', () 
 
 test('drawback traits add no rating', () => {
   const lo = emptyLoadout();
-  lo.eq.armor[0] = makeItem('armor.graven', 1, ['glass_cannon']);
-  assert.equal(loadoutRatings(lo).soldier, 1);
+  lo.eq.chest[0] = makeItem('armor.graven.chest', 1, ['glass_cannon']);
+  assert.equal(loadoutRatings(lo).soldier, 0.3);
 });
 
 test('gear message has the join contract shape and every item validates and fits', () => {
@@ -76,21 +76,25 @@ test('presets fit their own budgets', () => {
 
 test('presets are fresh copies', () => {
   const a = presets()[0], b = presets()[0];
-  a.loadout.eq.armor[0] = null;
-  assert.ok(b.loadout.eq.armor[0]);
+  a.loadout.eq.chest[0] = null;
+  assert.ok(b.loadout.eq.chest[0]);
 });
 
 test('sanitizeLoadout drops invalid, misplaced and malformed items', () => {
   const lo = sanitizeLoadout({
     eq: {
-      armor: [{ base: 'implant.reflex', tier: 1, traits: [] }], // wrong slot
-      implant: [{ base: 'implant.reflex', tier: 9, traits: [] }, { base: 'implant.reflex', tier: 2, traits: [{ id: 'fleet', roll: 0.3, junk: 1 }] }],
+      chest: [{ base: 'implant.reflex', tier: 1, traits: [] }], // wrong slot
+      spine: [{ base: 'implant.reflex', tier: 2, traits: [{ id: 'fleet', roll: 0.3, junk: 1 }] }],
+      cortex: [{ base: 'implant.reflex', tier: 2, traits: [] }], // spine implant in cortex
+      optic: [{ base: 'implant.optic', tier: 9, traits: [] }], // bad tier
       mod: 'nope',
     },
     mods: { doctrine: { base: 'module.prefab', tier: 1, traits: [{ id: 'cmd_income', roll: 2 }] }, uplink: { base: 'module.xenoscope', tier: 1, traits: [] } },
   });
-  assert.deepEqual(lo.eq.armor, [null]);
-  assert.deepEqual(lo.eq.implant, [null, { base: 'implant.reflex', tier: 2, traits: [{ id: 'fleet', roll: 0.3 }] }]);
+  assert.deepEqual(lo.eq.chest, [null]);
+  assert.deepEqual(lo.eq.spine, [{ base: 'implant.reflex', tier: 2, traits: [{ id: 'fleet', roll: 0.3 }] }]);
+  assert.deepEqual(lo.eq.cortex, [null]);
+  assert.deepEqual(lo.eq.optic, [null]);
   assert.deepEqual(lo.eq.mod, [null, null]);
   assert.equal(lo.mods.doctrine, null, 'roll out of range');
   assert.deepEqual(lo.mods.uplink, { base: 'module.xenoscope', tier: 1, traits: [] });

@@ -53,7 +53,8 @@ test('the system is registered, sets match.inventory and sends inventory and cra
   assert.equal(w.inv.pack.length, PACK_SIZE);
   assert.deepEqual(w.loot, []);
   assert.equal(w.inv.canEquip, true, 'not yet spawned counts as dead');
-  const id = inv.spawnCrate({ x: 10, z: 10, items: [item(inv, 'implant.breacher')] });
+  const sh1 = m.teams[1].stronghold;
+  const id = inv.spawnCrate({ x: sh1.x + 5, z: sh1.z, items: [item(inv, 'implant.breacher')] });
   const c2 = m.addClient(() => {});
   const got2 = [];
   c2.send = (msg) => got2.push(msg);
@@ -66,11 +67,11 @@ test('the system is registered, sets match.inventory and sends inventory and cra
 
 test('uids are deterministic and items keep found', () => {
   const a = setup({ spawn: false }).inv, b = setup({ spawn: false }).inv;
-  const x = item(a, 'armor.weave'), y = item(b, 'armor.weave');
+  const x = item(a, 'armor.weave.chest'), y = item(b, 'armor.weave.chest');
   assert.equal(x.uid, y.uid);
   assert.match(x.uid, /^i\d+$/);
   assert.equal(x.found, true);
-  assert.equal(item(a, 'armor.weave', 1, [], false).found, false);
+  assert.equal(item(a, 'armor.weave.chest', 1, [], false).found, false);
   assert.throws(() => a.newItem({ base: 'nope', tier: 1, traits: [] }));
 });
 
@@ -79,7 +80,7 @@ test('pickup: within range, out of range, full pack; crates update and disappear
   const it1 = item(inv, 'implant.breacher', 1, [], false), it2 = item(inv, 'implant.optic');
   const id = inv.spawnCrate({ x: p.pos.x + 2, z: p.pos.z, items: [it1, it2] });
   assert.ok(got.some((g) => g.t === 'loot' && g.id === id && g.items.length === 2));
-  const far = inv.spawnCrate({ x: p.pos.x + 20, z: p.pos.z, items: [item(inv, 'armor.lumen')] });
+  const far = inv.spawnCrate({ x: p.pos.x + 20, z: p.pos.z, items: [item(inv, 'armor.lumen.chest')] });
 
   m.message(p.client, { t: 'pickup', id: far });
   assert.equal(last(got, 'err').m, 'Too far away');
@@ -96,7 +97,7 @@ test('pickup: within range, out of range, full pack; crates update and disappear
   assert.equal(last(got, 'inv').pack[1].uid, it1.uid);
 
   for (let k = 2; k < PACK_SIZE; k++) inv.give(p, item(inv, 'implant.optic'));
-  const near = inv.spawnCrate({ x: p.pos.x, z: p.pos.z, items: [item(inv, 'armor.weave')] });
+  const near = inv.spawnCrate({ x: p.pos.x, z: p.pos.z, items: [item(inv, 'armor.weave.chest')] });
   assert.equal(inv.pickup(p, near), 'Pack full');
   assert.equal(inv.crates.get(near).items.length, 1);
 
@@ -107,13 +108,13 @@ test('pickup: within range, out of range, full pack; crates update and disappear
 test('pickupRadius (Scavenger Chip) extends pickup range', () => {
   const { p, inv } = setup();
   inv.give(p, item(inv, 'implant.scavenger'), { equip: true });
-  const id = inv.spawnCrate({ x: p.pos.x + INVENTORY.pickupRange + 4, z: p.pos.z, items: [item(inv, 'armor.weave')] });
+  const id = inv.spawnCrate({ x: p.pos.x + INVENTORY.pickupRange + 4, z: p.pos.z, items: [item(inv, 'armor.weave.chest')] });
   assert.equal(inv.pickup(p, id), null);
 });
 
 test('drop: from pack or equipment into a new crate at the feet', () => {
   const { m, p, got, inv } = setup();
-  const a = item(inv, 'implant.optic'), b = item(inv, 'armor.weave');
+  const a = item(inv, 'implant.optic'), b = item(inv, 'armor.weave.chest');
   inv.give(p, a);
   inv.give(p, b, { equip: true });
   m.message(p.client, { t: 'drop', uid: a.uid });
@@ -124,7 +125,7 @@ test('drop: from pack or equipment into a new crate at the feet', () => {
   assert.ok(Math.abs(l.until - (m.time + INVENTORY.crateTtl)) < 1e-6);
   assert.equal(inv.invOf(p).pack[0], null);
   assert.equal(inv.drop(p, b.uid), null);
-  assert.equal(inv.invOf(p).eq.armor[0], null);
+  assert.equal(inv.invOf(p).eq.chest[0], null);
   assert.equal(inv.drop(p, 'nope'), 'No such item');
   // Crates despawn when their time is up (other systems' crates, e.g. supply drops, may exist meanwhile).
   const dropped = [...inv.crates.values()].filter((c) => c.kind === 'crate').map((c) => c.id);
@@ -135,29 +136,27 @@ test('drop: from pack or equipment into a new crate at the feet', () => {
 
 test('equip: while dead or at a spawn point; refused mid-field; wrong slot refused; swaps', () => {
   const { m, p, got, inv } = setup();
-  const optic = item(inv, 'implant.optic'), breacher = item(inv, 'implant.breacher'), weave = item(inv, 'armor.weave');
-  inv.give(p, optic); inv.give(p, breacher); inv.give(p, weave);
+  const optic = item(inv, 'implant.optic'), anchor = item(inv, 'implant.anchor'), weave = item(inv, 'armor.weave.chest');
+  inv.give(p, optic); inv.give(p, anchor); inv.give(p, weave);
 
   // At the stronghold (just spawned there).
   assert.equal(inv.canEquipNow(p), true);
-  m.message(p.client, { t: 'equip', uid: optic.uid, slot: 'implant', i: 1 });
-  assert.equal(inv.invOf(p).eq.implant[1].uid, optic.uid);
+  m.message(p.client, { t: 'equip', uid: optic.uid, slot: 'optic', i: 0 });
+  assert.equal(inv.invOf(p).eq.optic[0].uid, optic.uid);
   assert.equal(inv.invOf(p).pack[0], null);
 
-  // Wrong kind for the slot, bad index, unknown slot.
-  assert.equal(inv.equip(p, weave.uid, 'implant', 0), 'That item does not fit there');
+  // Wrong kind/socket for the slot, bad index, unknown slot.
+  assert.equal(inv.equip(p, weave.uid, 'optic', 0), 'That item does not fit there');
+  assert.equal(inv.equip(p, weave.uid, 'cortex', 0), 'That item does not fit there');
   assert.equal(inv.equip(p, weave.uid, 'doctrine', 0), 'That item does not fit there');
-  assert.equal(inv.equip(p, weave.uid, 'armor', 1), 'Bad slot');
+  assert.equal(inv.equip(p, weave.uid, 'chest', 1), 'Bad slot');
   assert.equal(inv.equip(p, weave.uid, 'pocket', 0), 'Bad slot');
 
-  // Swap: breacher from the pack into implant 1; the optic goes back to the breacher's pack slot.
-  const k = inv.invOf(p).pack.findIndex((x) => x?.uid === breacher.uid);
-  assert.equal(inv.equip(p, breacher.uid, 'implant', 1), null);
-  assert.equal(inv.invOf(p).eq.implant[1].uid, breacher.uid);
+  // Swap: anchor from the pack into optic 0; the optic goes back to the anchor's pack slot.
+  const k = inv.invOf(p).pack.findIndex((x) => x?.uid === anchor.uid);
+  assert.equal(inv.equip(p, anchor.uid, 'optic', 0), null);
+  assert.equal(inv.invOf(p).eq.optic[0].uid, anchor.uid);
   assert.equal(inv.invOf(p).pack[k].uid, optic.uid);
-  // Move between slots of one kind: implant 1 → implant 0.
-  assert.equal(inv.equip(p, breacher.uid, 'implant', 0), null);
-  assert.deepEqual(inv.invOf(p).eq.implant.map((x) => x?.uid ?? null), [breacher.uid, null]);
 
   // Mid-field: soldier slots refused, in both directions.
   const mid = midField(m);
@@ -166,12 +165,12 @@ test('equip: while dead or at a spawn point; refused mid-field; wrong slot refus
   m.tick(0.05);
   assert.equal(last(got, 'inv').canEquip, false, 'inv re-sent when canEquip changes');
   // Tier 1 and 2 gear changes anywhere (D.1 part 2); tier 3+ is refused away from base, in both directions.
-  assert.equal(inv.equip(p, weave.uid, 'armor'), null);
+  assert.equal(inv.equip(p, weave.uid, 'chest'), null);
   assert.equal(inv.equip(p, weave.uid, null), null);
-  const hi = item(inv, 'armor.weave', 3);
+  const hi = item(inv, 'armor.weave.chest', 3);
   inv.give(p, hi);
-  assert.match(inv.equip(p, hi.uid, 'armor'), /stronghold or an outpost/);
-  assert.equal(inv.invOf(p).eq.armor[0], null);
+  assert.match(inv.equip(p, hi.uid, 'chest'), /stronghold or an outpost/);
+  assert.equal(inv.invOf(p).eq.chest[0], null);
   // Modules any time.
   const mod = item(inv, 'module.prefab');
   inv.give(p, mod);
@@ -183,8 +182,8 @@ test('equip: while dead or at a spawn point; refused mid-field; wrong slot refus
 
   // Dead: allowed anywhere.
   m.kill(p, null, null, true);
-  assert.equal(inv.equip(p, weave.uid, 'armor'), null);
-  assert.equal(inv.invOf(p).eq.armor[0].uid, weave.uid);
+  assert.equal(inv.equip(p, weave.uid, 'chest'), null);
+  assert.equal(inv.invOf(p).eq.chest[0].uid, weave.uid);
   // Unequip into the pack.
   assert.equal(inv.equip(p, weave.uid, null), null);
   assert.ok(inv.invOf(p).pack.some((x) => x?.uid === weave.uid));
@@ -194,26 +193,26 @@ test('equipping changes stats: refreshStats runs, stats message sent, max hp fol
   const { m, p, got, inv } = setup();
   const hp0 = p.maxHp;
   const before = got.filter((g) => g.t === 'stats').length;
-  const armor = item(inv, 'armor.kestrel');
+  const armor = item(inv, 'armor.kestrel.chest');
   inv.give(p, armor);
-  assert.equal(inv.equip(p, armor.uid, 'armor'), null);
-  assert.ok(m.statsOf(p).speed > 1.09, `speed ${m.statsOf(p).speed}`);
-  assert.equal(m.statsOf(p).maxHp, -15);
-  assert.equal(p.maxHp, hp0 - 15);
+  assert.equal(inv.equip(p, armor.uid, 'chest'), null);
+  assert.ok(m.statsOf(p).speed > 1.02, `speed ${m.statsOf(p).speed}`);
+  assert.equal(m.statsOf(p).maxHp, -4.5);
+  assert.equal(p.maxHp, hp0 - 4.5);
   assert.ok(p.hp <= p.maxHp);
   assert.ok(got.filter((g) => g.t === 'stats').length > before);
-  assert.equal(last(got, 'stats').s.maxHp, -15);
+  assert.equal(last(got, 'stats').s.maxHp, -4.5);
   // Unequip restores neutral stats.
   inv.equip(p, armor.uid, null);
   assert.equal(m.statsOf(p).speed, 1);
   assert.equal(p.maxHp, hp0);
   // Next spawn uses the gear.
-  inv.equip(p, armor.uid, 'armor');
+  inv.equip(p, armor.uid, 'chest');
   m.kill(p, null, null, true);
   m.message(p.client, { t: 'deploy' }); // people deploy when they choose
   run(m, MATCH.respawnTime + 0.5);
   assert.ok(p.alive);
-  assert.equal(p.maxHp, getRace('terran').hp - 15);
+  assert.equal(p.maxHp, getRace('terran').hp - 4.5);
 });
 
 test('weapon mods count only for the weapon in hand (refreshed on weapon switch)', () => {
@@ -234,7 +233,7 @@ test('weapon mods count only for the weapon in hand (refreshed on weapon switch)
 
 test('death drops a backpack crate with one found item only; brought items stay', () => {
   const { m, p, got, inv } = setup();
-  const brought = item(inv, 'armor.weave', 2, [], false);
+  const brought = item(inv, 'armor.weave.chest', 2, [], false);
   const foundEq = item(inv, 'implant.breacher', 1, [], true);
   const foundPack = item(inv, 'implant.optic', 1, [], true);
   const broughtPack = item(inv, 'implant.reflex', 1, [], false);
@@ -253,8 +252,8 @@ test('death drops a backpack crate with one found item only; brought items stay'
   assert.ok(Math.abs(l.until - (m.time + INVENTORY.backpackTtl)) < 1e-6);
   assert.equal(last(got, 'invdrop').items.length, 1);
   const v = inv.invOf(p);
-  assert.equal(v.eq.armor[0].uid, brought.uid);
-  const left = [...v.eq.implant, ...v.pack].filter((i) => i?.found);
+  assert.equal(v.eq.chest[0].uid, brought.uid);
+  const left = [...v.eq.cortex, ...v.pack].filter((i) => i?.found);
   assert.equal(left.length, 1); // the other found item stays
   assert.ok(v.pack.some((i) => i?.uid === broughtPack.uid));
   // Attuned items never drop: after 300 s alive (tier 1 attunes at 120 s) the survivor and nothing else is left, so nothing drops.
@@ -265,28 +264,28 @@ test('death drops a backpack crate with one found item only; brought items stay'
   const n = inv.crates.size;
   m.kill(p, null, 'pistol');
   assert.equal(inv.crates.size, n);
-  assert.ok(inv.invOf(p).eq.implant.some((i) => i?.uid === left[0].uid) || inv.invOf(p).pack.some((i) => i?.uid === left[0].uid));
+  assert.ok(inv.invOf(p).eq.cortex.some((i) => i?.uid === left[0].uid) || inv.invOf(p).pack.some((i) => i?.uid === left[0].uid));
 });
 
 test('join gear: honoured only in sandbox and within budget, as brought items', () => {
   const gear = {
-    eq: { armor: [makeItem('armor.aegis', 3, ['max_hp', 'hardened'])], implant: [null, makeItem('implant.adrenal', 1, ['regen'])] },
+    eq: { chest: [makeItem('armor.aegis.chest', 3, ['max_hp', 'hardened'])], spine: [makeItem('implant.adrenal', 1, ['regen'])] },
     mods: { doctrine: makeItem('module.prefab', 2) },
   };
   // Not a sandbox match: ignored.
   let r = setup({ gear, spawn: false });
   assert.equal(r.inv.equipped(r.p).length, 0);
-  // Sandbox within budget (soldier gear 6 + 2 = 8, modules 2).
+  // Sandbox within budget (soldier gear 1.8 + 2 = 3.8, modules 2).
   r = setup({ gear, spawn: false, settings: { sandbox: true, gearBudget: 8 } });
   assert.equal(r.inv.equipped(r.p).length, 2);
-  assert.equal(r.inv.invOf(r.p).eq.implant[1].base, 'implant.adrenal');
+  assert.equal(r.inv.invOf(r.p).eq.spine[0].base, 'implant.adrenal');
   assert.equal(r.inv.modulesOf(r.p)[0].base, 'module.prefab');
   assert.ok(r.inv.equipped(r.p).every((i) => i.found === false && /^i\d+$/.test(i.uid)));
-  assert.ok(last(r.got, 'inv').eq.armor[0]);
+  assert.ok(last(r.got, 'inv').eq.chest[0]);
   run(r.m, MATCH.firstSpawnTime + 0.5);
-  assert.ok(r.m.statsOf(r.p).dmgTaken < 0.8);
+  assert.ok(r.m.statsOf(r.p).dmgTaken < 0.94);
   // Over budget: ignored with an error.
-  r = setup({ gear, spawn: false, settings: { sandbox: true, gearBudget: 7 } });
+  r = setup({ gear, spawn: false, settings: { sandbox: true, gearBudget: 3.5 } });
   assert.equal(r.inv.equipped(r.p).length, 0);
   assert.match(last(r.got, 'err').m, /budget/);
   // Unlimited.
@@ -294,12 +293,12 @@ test('join gear: honoured only in sandbox and within budget, as brought items', 
   assert.equal(r.inv.equipped(r.p).length, 2);
   // Invalid items or wrong slots: ignored with an error.
   for (const bad of [
-    { eq: { armor: [{ base: 'armor.weave', tier: 9, traits: [] }] } },
-    { eq: { implant: [makeItem('armor.weave', 1)] } },
-    { eq: { implant: [null, null, makeItem('implant.optic', 1)] } },
+    { eq: { chest: [{ base: 'armor.weave.chest', tier: 9, traits: [] }] } },
+    { eq: { optic: [makeItem('armor.weave.chest', 1)] } },
+    { eq: { optic: [makeItem('implant.optic', 1), makeItem('implant.anchor', 1)] } },
     { mods: { logistics: makeItem('module.prefab', 1) } },
     { eq: 'lots' },
-    { eq: { armor: [{ base: 'armor.weave', tier: 1, traits: [{ id: 'max_hp', roll: 7 }] }] } },
+    { eq: { chest: [{ base: 'armor.weave.chest', tier: 1, traits: [{ id: 'max_hp', roll: 7 }] }] } },
     42,
   ]) {
     r = setup({ gear: bad, spawn: false, settings: { sandbox: true, gearBudget: Infinity } });
@@ -311,7 +310,7 @@ test('join gear: honoured only in sandbox and within budget, as brought items', 
 test('messages with garbage fields do not throw', () => {
   const { m, p, inv } = setup();
   inv.give(p, item(inv, 'implant.optic'));
-  inv.spawnCrate({ x: p.pos.x, z: p.pos.z, items: [item(inv, 'armor.weave')] });
+  inv.spawnCrate({ x: p.pos.x, z: p.pos.z, items: [item(inv, 'armor.weave.chest')] });
   const junk = [undefined, null, 0, -1, 1.5, NaN, 'x', '__proto__', 'constructor', {}, [], [1, 2], { uid: 'i1' }, true, Infinity];
   for (const a of junk) {
     for (const b of junk) {
@@ -336,7 +335,7 @@ test('utilities: charges, extraCharges, useCharge empties the slot', () => {
   assert.equal(inv.utilityOf(p).uid, stim.uid);
   assert.equal(inv.chargesOf(p), 2);
   assert.equal(last(got, 'inv').charges[stim.uid], 2);
-  inv.give(p, item(inv, 'armor.rig'), { equip: true }); // +1 charge
+  inv.give(p, item(inv, 'armor.rig.chest'), { equip: true }); // +1 charge
   assert.equal(inv.chargesOf(p), 3);
   assert.equal(inv.useCharge(p), true);
   assert.equal(inv.chargesOf(p), 2);
@@ -388,7 +387,7 @@ test('lastStand: below the threshold damage is reduced for its duration, then on
 
 test('pylonGuard reduces damage near an own complete pylon', () => {
   const { m, p, inv } = setup();
-  const it = item(inv, 'armor.aegis', 1, [{ id: 'pylon_guard', roll: 1 }]);
+  const it = item(inv, 'armor.aegis.chest', 1, [{ id: 'pylon_guard', roll: 1 }]);
   inv.give(p, it, { equip: true });
   p.spawnedAt = -99;
   const base = m.statsOf(p).dmgTaken;
@@ -415,7 +414,7 @@ test('structDmgEnemyTerritory: more structure damage while in enemy territory', 
 test('Lumen Mantle regenerates races without regeneration', (t) => {
   const { m, p, inv } = setup();
   noAutoHeal(t); // these assert exact hp at the stronghold, so switch the services auto-heal off
-  inv.give(p, item(inv, 'armor.lumen'), { equip: true });
+  inv.give(p, item(inv, 'armor.lumen.chest'), { equip: true });
   p.hp = 50;
   p.lastHurt = -99;
   run(m, 1);

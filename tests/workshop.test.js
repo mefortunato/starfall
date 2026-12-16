@@ -118,10 +118,10 @@ describe('fuse, reroll, salvage rules', () => {
   test('fuse refuses: trait not on the donor, not allowed on the target base, duplicate, no free slot', () => {
     const target = it(BR, 3, [{ id: 'dmg_players', roll: 0.5 }]);
     assert.equal(W.fuse(target, it(BR, 1, [{ id: 'struct_dmg', roll: 0.5 }]), 'fire_rate').error, 'no_trait');
-    const armor = it('armor.weave', 1, [{ id: allowedTraits('armor.weave')[0], roll: 0.5 }]);
-    const foreign = allowedTraits('armor.weave').find((t) => !allowedTraits(BR).includes(t));
-    assert.ok(foreign, 'test needs a trait armor.weave allows but the breacher does not');
-    assert.equal(W.fuse(target, it('armor.weave', 1, [{ id: foreign, roll: 0.5 }]), foreign).error, 'trait_not_allowed');
+    const armor = it('armor.weave.chest', 1, [{ id: allowedTraits('armor.weave.chest')[0], roll: 0.5 }]);
+    const foreign = allowedTraits('armor.weave.chest').find((t) => !allowedTraits(BR).includes(t));
+    assert.ok(foreign, 'test needs a trait armor.weave.chest allows but the breacher does not');
+    assert.equal(W.fuse(target, it('armor.weave.chest', 1, [{ id: foreign, roll: 0.5 }]), foreign).error, 'trait_not_allowed');
     assert.equal(W.fuse(target, it(BR, 1, [{ id: 'dmg_players', roll: 0.9 }]), 'dmg_players').error, 'trait_duplicate');
     assert.equal(W.fuse(it(BR, 1, [{ id: 'fire_rate', roll: 0.5 }]), it(BR, 1, [{ id: 'struct_dmg', roll: 0.5 }]), 'struct_dmg').error, 'no_free_slot');
     assert.equal(W.fuse(target, armor, 'nope').error, 'no_trait');
@@ -233,7 +233,7 @@ describe('server transactions', () => {
     const a3 = it(BR, 3, [{ id: 'dmg_players', roll: 0.3 }, { id: 'fire_rate', roll: 0.9 }]);
     const b3 = it(BR, 3, [{ id: 'struct_dmg', roll: 0.6 }, { id: 'fire_rate', roll: 0.2 }]);
     const [a, b] = await give(db, nova, [a3, b3]);
-    await give(db, nova, Array.from({ length: STASH_CAP - 2 }, () => it('armor.weave', 1)));
+    await give(db, nova, Array.from({ length: STASH_CAP - 2 }, () => it('armor.weave.chest', 1)));
     assert.equal((await stash.listItems(db, nova)).length, STASH_CAP);
     await stash.addCatalysts(db, nova, 'assault', 9);
     assert.equal(await code(ws.act(nova, 'merge', { a: a.uid, b: b.uid })), 'keep_required');

@@ -46,12 +46,12 @@ test('generated gear stays within the budget for every style and band, and fits 
           for (const it of items) {
             assert.ok(validateItem(it), JSON.stringify(it));
             const base = getBase(it.base);
-            assert.ok(Object.hasOwn(SLOTS, base.kind), base.id);
+            assert.ok(Object.hasOwn(SLOTS, base.slot), base.id);
             assert.ok(base.faction === null || !faction || base.faction === faction, `${base.id} for ${faction}`);
             if (base.kind === 'mod') assert.ok(st.weapons.includes(base.fits), `${base.id} on a ${style}`);
-            per[base.kind] = (per[base.kind] || 0) + 1;
+            per[base.slot] = (per[base.slot] || 0) + 1;
           }
-          for (const [kind, n] of Object.entries(per)) assert.ok(n <= SLOTS[kind], `${style}: ${n} ${kind}`);
+          for (const [slot, n] of Object.entries(per)) assert.ok(n <= SLOTS[slot], `${style}: ${n} ${slot}`);
           if (budget >= 8) assert.ok(items.length >= 3, `${style} ${budget}: only ${items.length} items`);
         }
       }
@@ -123,20 +123,22 @@ test('generated modules: one per module slot, within the budget', () => {
 
 test('judging loot: gain, the worst pack item, the equip plan', () => {
   const id = (() => { let n = 0; return (it) => ({ uid: `u${++n}`, ...it }); })();
-  const inv = { eq: { armor: [null], implant: [id(makeItem('implant.breacher', 1, ['struct_dmg'])), null], mod: [null, null], program: [null], utility: [null] }, pack: Array(6).fill(null) };
+  const eq = Object.fromEntries(Object.entries(SLOTS).map(([s, n]) => [s, Array(n).fill(null)]));
+  eq.cortex[0] = id(makeItem('implant.breacher', 1, ['struct_dmg']));
+  const inv = { eq, pack: Array(6).fill(null) };
   const w = BOT_GEAR.styles.sapper.weapons;
-  const implant = makeItem('implant.overclock', 2);
+  const implant = makeItem('implant.reflex', 2); // spine socket (empty)
   assert.equal(itemGain(implant, inv, w), gearRating(implant), 'an empty slot: the whole rating');
   assert.equal(itemGain(makeItem('mod.pierce', 3), inv, w), 0, 'a rail mod is no use to a sapper');
   assert.equal(itemGain(makeItem('module.prefab', 3), inv, w), 0, 'modules are commander gear');
-  inv.eq.implant[1] = id(makeItem('implant.adrenal', 1));
-  assert.equal(itemGain(makeItem('implant.overclock', 1), inv, w), 0, 'no better than what it has');
-  assert.equal(itemGain(makeItem('implant.overclock', 3), inv, w), 4 - 1, 'tier 3 (4) over tier 1 without traits (1)');
+  inv.eq.spine[0] = id(makeItem('implant.adrenal', 1));
+  assert.equal(itemGain(makeItem('implant.laststand', 1), inv, w), 0, 'no better than what it has');
+  assert.equal(itemGain(makeItem('implant.laststand', 3), inv, w), 4 - 1, 'tier 3 (4) over tier 1 without traits (1)');
   inv.pack[2] = id(makeItem('implant.reflex', 4));
   inv.pack[4] = id(makeItem('mod.pierce', 5));
   assert.equal(worstPackItem(inv, w).uid, inv.pack[4].uid, 'an unusable item goes first');
   const plan = equipPlan(inv, w);
-  assert.deepEqual(plan, [{ uid: inv.pack[2].uid, slot: 'implant', i: 1 }], 'the tier 4 implant replaces the weakest one');
+  assert.deepEqual(plan, [{ uid: inv.pack[2].uid, slot: 'spine', i: 0 }], 'the tier 4 spine implant replaces the weakest one');
 });
 
 // ---------------------------------------------------------------- in a match
@@ -183,7 +185,7 @@ test('a bot detours to a nearby crate with a better item, picks it up and equips
   const [p] = botsOf(m, 0);
   const base = m.teams[0].stronghold;
   place(m, p, base.x + 14, base.z);
-  const loot = m.inventory.newItem(makeItem('armor.sapper', 3), { found: true });
+  const loot = m.inventory.newItem(makeItem('armor.sapper.chest', 3), { found: true });
   m.inventory.spawnCrate({ x: base.x + 14 + BOT_LOOT.detour * 0.5, z: base.z, items: [loot], kind: 'kill', ttl: 60 });
   p.bot.lootT = 0;
   let got = false;
@@ -197,9 +199,9 @@ test('a bot ignores a crate with nothing better for it', () => {
   const [p] = botsOf(m, 0);
   const base = m.teams[0].stronghold;
   place(m, p, base.x + 14, base.z);
-  const mine = m.inventory.newItem(makeItem('armor.sapper', 4), { found: false });
+  const mine = m.inventory.newItem(makeItem('armor.sapper.chest', 4), { found: false });
   m.inventory.give(p, mine, { equip: true });
-  m.inventory.spawnCrate({ x: base.x + 20, z: base.z, items: [m.inventory.newItem(makeItem('armor.sapper', 1))], kind: 'kill', ttl: 60 });
+  m.inventory.spawnCrate({ x: base.x + 20, z: base.z, items: [m.inventory.newItem(makeItem('armor.sapper.chest', 1))], kind: 'kill', ttl: 60 });
   p.bot.lootT = 0;
   p.bot.thinkLoot();
   assert.equal(p.bot.loot, null);

@@ -605,7 +605,7 @@ test('gear grants actions through the base `action` field: Adrenal Surge, Field 
   assert.equal(f.use('gear.field_patch', null), null);
   assert.ok(near(f.p.hp, 60, 1e-6) || f.p.hp > 55);
 
-  const w = scene({ gear: ['armor.graven'], gap: 4 });
+  const w = scene({ gear: ['armor.graven.chest'], gap: 4 });
   w.e.bot = { onHurt() {} };
   assert.equal(w.use('gear.shockwave', null), null);
   assert.ok(w.e.vel.x > 4 && w.m.actions.hasStatus(w.e, 'shockwaved'));
