@@ -190,7 +190,7 @@ export class Hud {
     $('vitals').hidden = mode !== 'soldier';
     $('cmdbar').hidden = mode !== 'commander';
     if (mode !== 'commander') this.root.classList.remove('show-mods');
-    $('help').textContent = mode === 'commander'
+    $('help').textContent = mode === 'soldier' && g.inputMode?.helpText ? g.inputMode.helpText() : mode === 'commander'
       ? 'W/S pan · A/D turn · Z/C strafe · edges pan · wheel zoom · 1-0 build · R rotate · Shift+click keep building · right-click order · Q/X powers · E clear order · Space home · Tab scores'
       : 'RMB look · LMB orbit · wheel zoom · WASD/ZC move · Tab/click aim · Q combat · U chain · 1-9 R F V B G actions · E use · I gear · K perks · N actions · M/O map · F10 keys';
     this.topbar();
@@ -233,7 +233,7 @@ export class Hud {
     $('flux').style.color = g.teamDef.color;
     $('credits').textContent = `¤ ${g.credits}`;
     if (g.mode !== 'soldier') return;
-    const max = g.race.hp;
+    const max = g.maxHp || g.race.hp;
     $('hp-fill').style.width = `${Math.max(0, g.hp / max) * 100}%`;
     $('hp-fill').style.background = g.hp / max > 0.5 ? '#6dff7a' : g.hp / max > 0.25 ? '#ffd24a' : '#ff4a3a';
     $('hp-text').textContent = `${Math.max(0, Math.ceil(g.hp))}`;
@@ -454,7 +454,7 @@ export class Hud {
       const def = POWERS[id];
       const cd = Math.max(0, (info.cooldowns?.[id] || 0) - g.time);
       const b = el('button', `bb power ${cmd.power === id ? 'on' : ''} ${cd > 0 ? 'locked' : g.flux < def.cost ? 'poor' : ''}`);
-      b.append(el('kbd', null, i ? 'X' : 'Z'), el('b', null, powerName(id, g.team)), el('span', null, cd > 0 ? `${Math.ceil(cd)} s` : `◆ ${def.cost}`));
+      b.append(el('kbd', null, i ? 'X' : 'Q'), el('b', null, powerName(id, g.team)), el('span', null, cd > 0 ? `${Math.ceil(cd)} s` : `◆ ${def.cost}`));
       b.title = def.blurb;
       b.onclick = () => { cmd.startPower(id); sfx.ui(); };
       pw.append(b);

@@ -41,7 +41,7 @@ export class TeamIntel {
     this.searched = new Set();  // indexes of AI_VISION.commander.search.shares the team has looked at
   }
 
-  sees(obj) { return !this.m.vision || this.m.vision.canSee(this.team, obj); }
+  sees(obj) { return (!this.m.vision || this.m.vision.canSee(this.team, obj)) && !this.m.abilities?.isCloaked?.(obj); }
   visible(x, z, pad = 0) { return !this.m.vision || this.m.vision.visibleTo(this.team, x, z, pad); }
 
   ensure() { if (this.m.time - this.at >= MEM.refresh) this.update(); return this; }

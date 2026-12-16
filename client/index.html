@@ -29,11 +29,13 @@
         <button type="button" id="play-solo">Solo vs AI</button>
         <button type="button" id="play-online" class="ghost">Join online battle</button>
         <button type="button" id="open-lobby" class="ghost">Match browser</button>
+        <button type="button" id="open-workshop" class="ghost" title="Merge, fuse, reroll and salvage your stash">Workshop</button>
         <button type="button" id="open-armory" class="ghost" title="Sandbox Armory: gear for solo play">Armory</button>
       </form>
       <div class="solo-opts">
         <div><h4>Bots</h4><div id="skill-pick" class="opts"></div></div>
         <div><h4>Team size <span id="size-label"></span></h4><input id="size" type="range" min="2" max="10" step="1" /></div>
+        <div class="solo-wide"><h4>Combat</h4><div id="combat-pick" class="opts"></div></div>
       </div>
       <p id="login-status" class="status"></p>
       <div class="menu-foot">
@@ -45,6 +47,7 @@
     <div id="armory"></div>
     <div id="lobby" hidden></div>
     <div id="predeploy" hidden></div>
+    <div id="workshop" hidden></div>
   </div>
 
   <div id="hud" hidden>

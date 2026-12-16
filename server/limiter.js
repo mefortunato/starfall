@@ -16,6 +16,12 @@ export class TokenBucket {
   }
 }
 
+export function normKey(key) {
+  if (typeof key !== 'string' || !key.includes(':') || key.startsWith('::ffff:')) return key;
+  const parts = key.split(':');
+  return `${parts.slice(0, 4).join(':')}::/64`;
+}
+
 /** A bucket per key, forgotten once full again (so the table cannot grow without bound). */
 export class RateTable {
   constructor(burst, perSec, { maxKeys = 5000 } = {}) {
@@ -23,6 +29,7 @@ export class RateTable {
   }
 
   take(key, now = Date.now()) {
+    key = normKey(key);
     let b = this.map.get(key);
     if (!b) {
       if (this.map.size >= this.maxKeys) this.prune(now);

@@ -14,24 +14,25 @@ import { getQuality } from './quality.js';
 import { actorLooks } from './actor-look.js';
 import { getCreatureKit } from './creatures.js';
 import { creatureSpec } from './creature-models-logic.js';
+import { ALIEN_TYPES } from '../../shared/game/aliens-data.js';
 
 // ------------------------------------------------------------------ view tunables (presentation only)
 
-export const TYPES = ['skitter', 'spitter', 'carapace', 'broodmother', 'tyrant', 'warden'];
+export const TYPES = ALIEN_TYPES;   // the wire's type list (shared/game/aliens-data.js)
 
 export const VIEW = {
   interpDelay: 110,      // ms: aliens are drawn slightly in the past, like other soldiers
   staleAfter: 500,       // ms without a snapshot before an alien is hidden (out of range)
   animRange: 170,        // m: beyond this distance legs and bob are not animated
   hurtFlash: 0.18,       // s
-  attackTime: { skitter: 0.28, spitter: 0.45, carapace: 0.55, broodmother: 0.5, tyrant: 0.9, warden: 0.7 },
+  attackTime: { skitter: 0.28, spitter: 0.45, carapace: 0.55, broodmother: 0.5, tyrant: 0.9, warden: 0.7, sporecap: 0.28, gloomtoad: 0.45, gravelmaw: 0.55, hoarfur: 0.7 },
   deathTime: 0.7,        // s the corpse takes to shrink away
   barSeconds: 0,         // health bars stay visible while damaged
   spitSpeed: 22,         // m/s of the visual projectile
   slamRadius: 7,         // m: ring size of a slam
   particleCap: 480,
   nestRadius: { home: 4.5, flank: 6, lair: 10 },
-  pipRadius: { skitter: 0.7, spitter: 0.9, carapace: 1.4, broodmother: 2, tyrant: 4, warden: 2.4 }, // m: commander-view ground marker
+  pipRadius: { skitter: 0.7, spitter: 0.9, carapace: 1.4, broodmother: 2, tyrant: 4, warden: 2.4, sporecap: 0.7, gloomtoad: 0.9, gravelmaw: 1.4, hoarfur: 2.4 }, // m: commander-view ground marker
   regrowTime: 3,         // s of the regrow animation
 };
 
@@ -42,7 +43,12 @@ const SPEC = {
   carapace: { scale: 1, step: 1.6, bob: 0.05, barY: 2.9, ichor: 14 },
   broodmother: { scale: 1, step: 1.6, bob: 0.05, barY: 3.6, ichor: 22 },
   tyrant: { scale: 1, step: 2.6, bob: 0.1, barY: 9.5, ichor: 50 },
-  warden: { scale: 1, step: 2.1, bob: 0.07, barY: 5.4, ichor: 32 },   // the Brood camp boss (N.5)
+  warden: { scale: 1, step: 2.1, bob: 0.07, barY: 5.4, ichor: 32 },   // the Brood camp boss (N.5), replaced by Hoarfur (Q.7b)
+  // Camp creatures (Q.7b): same spec as the Vey they stand in for; the procedural fallback draws them as those Vey.
+  sporecap: { scale: 1, step: 0.9, bob: 0.03, barY: 1.0, ichor: 5 },
+  gloomtoad: { scale: 1, step: 1.3, bob: 0.06, barY: 2.0, ichor: 8 },
+  gravelmaw: { scale: 1, step: 1.6, bob: 0.05, barY: 2.9, ichor: 14 },
+  hoarfur: { scale: 1, step: 2.1, bob: 0.07, barY: 5.4, ichor: 32 },
 };
 
 // The Vey palette (V.3, DESIGN 17.6): grass is the backdrop, so bodies are DARK, saturated, blue-leaning greens
@@ -330,6 +336,9 @@ MODEL.warden = (f, S) => {
   m.core = put(m.body, g.sphere, S.core, 0, 1.32, 0.5, 0.36, 0.3, 0.45);
   return m;
 };
+
+// Camp creatures (Q.7b) fall back to the procedural Vey they stand in for.
+MODEL.sporecap = MODEL.skitter; MODEL.gloomtoad = MODEL.spitter; MODEL.gravelmaw = MODEL.carapace; MODEL.hoarfur = MODEL.warden;
 
 /**
  * Build one alien view. Origin on the ground, facing -Z (like soldiers; yaw turns it). With the creature kit loaded (Q.7) the

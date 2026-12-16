@@ -84,7 +84,12 @@ export default function comms(match) {
       const e = thing(id, ref.kind);
       if (!e || e.alive === false || (e.hp !== undefined && e.hp <= 0)) return null;
       if (k === 'follow') return e.role === 'soldier' && e.team === p.team ? at(e) : null;
-      if (k === 'focus') return e.team !== p.team ? at(e) : null;
+      if (k === 'focus') {
+        if (e.team === p.team) return null;
+        if (match.vision && !match.vision.canSee(p.team, e)) return null;
+        if (match.abilities?.isCloaked?.(e)) return null;
+        return at(e);
+      }
       return at(e);
     }, p.pos ? { x: p.pos.x, z: p.pos.z } : null);
     if (!shape.ok) return refuse(p, shape.why);

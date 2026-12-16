@@ -40,6 +40,7 @@ import { getRace } from '../races.js';
 import { NAV } from './nav-data.js';
 import { AI_VISION } from './ai-vision-data.js';
 import { intelOf, knows } from './ai-vision.js';
+import { pickMode, aiming, aimTick, queueGrenade, crosshair } from './bot-aim.js'; // A.3: aim mode
 
 export const BOT_NAMES = [
   'Vex', 'Rook', 'Sable', 'Juno', 'Kade', 'Orrin', 'Talon', 'Mira', 'Brask', 'Ilya', 'Corvin', 'Nyx',
@@ -225,6 +226,7 @@ export class Bot {
   /** Spawning: pick a role and a goal for this life. */
   onSpawn() {
     this.reset();
+    pickMode(this); // A.3: aim or tab, once (bot-aim.js)
     const team = this.m.teams[this.p.team];
     const structures = [...this.m.structures.values()].filter((s) => s.team === this.p.team).length;
     this.role = this.m.rnd() < (structures > 6 ? 0.2 : 0.1) ? 'defend' : 'attack';
@@ -315,7 +317,7 @@ export class Bot {
   }
 
   /** Does the bot's team see obj (B.3: every enemy read goes through the fog)? */
-  sees(o) { return !this.m.vision || this.m.vision.canSee(this.p.team, o); }
+  sees(o) { return (!this.m.vision || this.m.vision.canSee(this.p.team, o)) && (!this.m.abilities?.isCloaked?.(o) || flatDist(o.pos, this.p.pos) <= BA.cloakSeeRange); }
 
   /** Picks up the crate item it came for once close enough; drops the worst pack item when full. */
   tryPickup() {
@@ -554,6 +556,7 @@ export class Bot {
     if (t && !t.alive) { this.clearTarget(); t = null; }
     if (t && tripIgnores(this, t)) t = null; // going home to the services: only fight back
     let wx = 0, wz = 0, faceTo = null, avoidGoal = null;
+    const aimed = aiming(this); // A.3: in aim mode (no settle: it strafes while it shoots)
     if (t) {
       avoidGoal = t.pos;
       const friendly = this.tkind === 'ally' || this.tkind === 'mend';
@@ -612,7 +615,7 @@ export class Bot {
               if (m.rnd() < BOT.jumpChance * this.skill) this.jump = true;
             }
             // A ranged weapon cannot fire while its user moves: once in the range band, stand still and shoot (melee keeps circling).
-            const stand = BOT.standToShoot && fwd === 0 && !blocked && isRanged(held);
+            const stand = BOT.standToShoot && fwd === 0 && !blocked && isRanged(held) && !aimed; // aim mode shoots on the move (A.3)
             const s = friendly && isStruct || stand ? 0 : this.strafe * (BOT.strafe[0] + this.skill * BOT.strafe[1]) * (friendly ? 1 : this.rm?.strafe ?? 1);
             wx = dx * fwd - dz * s;
             wz = dz * fwd + dx * s;
@@ -625,12 +628,18 @@ export class Bot {
           }
         }
         // N.2b: after a disengage or a stall, stand to settle and shoot (ranged weapons cannot fire on the move).
-        if (!friendly && !retreat && !kite && !cm && !blocked && isRanged(held) && this.standUntil > m.time) { wx = 0; wz = 0; this.jump = false; }
-        if (!friendly && !retreat && !cm) this.watchStall(dt, held, blocked, edge); else this.stall = null;
+        if (!friendly && !retreat && !kite && !cm && !blocked && isRanged(held) && this.standUntil > m.time && !aimed) { wx = 0; wz = 0; this.jump = false; }
+        if (!friendly && !retreat && !cm && !aimed) this.watchStall(dt, held, blocked, edge); else this.stall = null;
       }
     } else {
-      if (p.arsenal.cur && p.arsenal.ammo[p.arsenal.cur] === 0 && !p.arsenal.reloading) startReload(p.arsenal, m.time);
-      const g = vaultGoal(this) || roleGoal(this, this.lootGoal()) || this.goal();
+      if (!casting && !p.arsenal.reloading) {
+        if (p.arsenal.cur && p.arsenal.ammo[p.arsenal.cur] === 0) startReload(p.arsenal, m.time);
+        else {
+          const dry = p.arsenal.items.find((w) => WEAPONS[w]?.slot === 1 && p.arsenal.ammo[w] === 0);
+          if (dry) { selectWeapon(p.arsenal, dry); startReload(p.arsenal, m.time); }
+        }
+      }
+      const g = vaultGoal(this) || roleGoal(this, this.lootGoal(), () => this.goal());
       avoidGoal = g;
       this.stall = null;
       if (g && !casting) {
@@ -716,8 +725,9 @@ export class Bot {
     if (tid !== c.targetOf(p)) c.setTarget(p, tid);
     const held = p.arsenal.cur;
     const friendly = t && t.team === p.team;
-    const valid = !!tid && c.targetOf(p) === tid && (friendly ? held === 'mender' && t.kind !== 'entity' : held !== 'mender') && !campHold(this, t);
-    if (valid) { if (c.engagedOf(p) !== tid) c.engage(p, tid); } else if (this.tid || !c.optionsOf(p).chain) c.disengage(p);
+    const valid = !aimed && !!tid && c.targetOf(p) === tid && (friendly ? held === 'mender' && t.kind !== 'entity' : held !== 'mender') && !campHold(this, t);
+    if (valid) { if (c.engagedOf(p) !== tid) c.engage(p, tid); } else if (aimed || this.tid || !c.optionsOf(p).chain) c.disengage(p);
+    if (aimed) aimTick(this, dt); // A.3: aim mode fires its own shots at the fighting target (match.aim.fire)
   }
 
   // ---------------------------------------------------------------- kiting (N.2b)
@@ -1058,7 +1068,11 @@ export class Bot {
       if (rec.cost?.charge && (m.inventory?.chargesOf?.(p) ?? 0) < 1) continue;
       const args = this.trigger(id, S);
       if (!args) continue;
-      const err = A.use(p, id, args.target ?? null, args.ground ?? null);
+      let err;
+      if (id === 'grenade.throw' && args.target && aiming(this)) { // A.3: in aim mode a grenade is a real throw on an arc (paced like the action)
+        if (now - (this.lastAt[id] ?? -1e9) < (rec.cooldown ?? 0)) continue;
+        err = queueGrenade(this, args.target) ? null : 'aim';
+      } else err = A.use(p, id, crosshair(this, id, args.target ?? null), args.ground ?? null); // A.3: the target under the crosshair in aim mode
       if (err) continue;
       this.used[id] = (this.used[id] || 0) + 1;
       this.lastAt[id] = now;

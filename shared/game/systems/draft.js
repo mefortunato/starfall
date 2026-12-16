@@ -63,6 +63,7 @@ export default function draft(match) {
   let clock = 0, turnClock = 0, turn = -1;
   let order = [], pool = [], picks = [], res = null, over = null;
   const gone = new Set();      // winners who left during the draft
+  const spent = new Set();     // brought utility uids whose charges were all consumed
 
   const err = (p, m) => p?.client?.send({ t: 'err', id: 'draft', m });
 
@@ -75,6 +76,7 @@ export default function draft(match) {
     for (const it of msg.bring) {
       if ([...brought.values()].some((b) => b.suid === it.suid)) { stats.refused++; continue; } // one stash item, one place
       const item = match.inventory.newItem(it, { found: false });
+      item.owner = p.id;
       if (!match.inventory.give(p, item, { equip: true })) continue; // no room: it simply stays home
       brought.set(item.uid, { suid: it.suid, pid: p.id, team: p.team, item: pub(it) });
       stats.brought++;
@@ -123,7 +125,7 @@ export default function draft(match) {
     for (const [uid, b] of brought) {
       let fate = fates.get(uid);
       if (!fate) {
-        fate = leavers.has(b.pid) ? 'forfeit' : 'spent';
+        fate = !spent.has(uid) && leavers.has(b.pid) ? 'forfeit' : 'spent';
         if (fate === 'forfeit') stats.forfeited++;
         if (fate === 'forfeit' && winner !== null && winner !== b.team) found.push({ it: { ...b.item, uid }, src: 'brought' });
       }
@@ -205,7 +207,7 @@ export default function draft(match) {
 
   let frozen = null; // what the end of the match looked like: { brought, banked, found }
   function base() {
-    return { winner: over?.winner ?? null, time: over?.time ?? match.time, brought: frozen.brought, banked: frozen.banked, players: order.map((o) => ({ pid: o.id, bot: o.bot, score: o.score })) };
+    return { winner: over?.winner ?? null, time: over?.time ?? match.time, brought: frozen.brought, banked: frozen.banked, players: order.map((o) => ({ pid: o.id, bot: o.bot, score: o.score })), feats: match.feats?.result() ?? null };
   }
 
   function begin() {
@@ -262,6 +264,7 @@ export default function draft(match) {
     result: () => res, abandon, finishNow, stats,
     state: () => ({ phase, pool: pool.map((x) => ({ ...x })), order: order.map((o) => ({ ...o })), turn: order[turn]?.id ?? null, picks: picks.length }),
     brought: (p) => [...brought.values()].filter((b) => b.pid === p.id).map((b) => ({ suid: b.suid, item: b.item })),
+    markSpent: (uid) => spent.add(uid),
   };
 
   return {

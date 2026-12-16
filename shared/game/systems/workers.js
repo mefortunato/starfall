@@ -383,7 +383,7 @@ export default function workers(match) {
     const mx = pos.x - w.lpx, mz = pos.z - w.lpz;
     w.lpx = pos.x; w.lpz = pos.z;
     if (w.moving && mx * mx + mz * mz < (w.def.speed * S.thinkEvery * 0.1) ** 2) w.stuckT += S.thinkEvery; else w.stuckT = 0;
-    if (w.stuckT >= S.stuckTime) { w.stuckT = 0; w.sidestep = t + 1.2 * (w.num % 2 ? 1 : -1); }
+    if (w.stuckT >= S.stuckTime) { w.stuckT = 0; w.sidestep = (t + 1.2) * (w.num % 2 ? 1 : -1); }
 
     const prevSite = w.siteId;
     w.siteId = null; // set again by workOn while it builds or repairs

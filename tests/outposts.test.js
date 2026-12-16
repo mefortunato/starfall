@@ -183,20 +183,20 @@ test('a bot-like walker gets out of every compound through a gap', () => {
   const m = new Match({ seed, soldiers: 1 });
   for (const o of m.outposts.list) {
     const g = outpostGround(m.terrain, o);
-    // A free spot near the middle of the compound.
-    let start = null;
-    for (let r = 0; r < 8 && !start; r += 1) {
-      for (let a = 0; a < 12 && !start; a++) {
-        const x = o.x + Math.cos(a) * r, z = o.z + Math.sin(a) * r;
-        if (!m.colliders.pointBlocked(x, g + 0.3, z) && !m.colliders.pointBlocked(x, g + 1.5, z)) start = { x, z };
-      }
-    }
-    assert.ok(start, `${o.id} no free spot inside`);
     // Goal: 70 m from the outpost in a direction away from the map centre.
     const L = Math.hypot(o.x, o.z) || 1;
     const goal = { x: o.x + o.x / L * 70, z: o.z + o.z / L * 70 };
     const f = m.nav.field(0, { kind: 'point', x: goal.x, z: goal.z }, 0);
-    assert.ok(f.dist[m.nav.cellOf(start.x, start.z)] < Infinity, `${o.id} start is walled in`);
+    // A free spot near the middle of the compound that the 5 m nav grid can route from (the doorways of the village houses
+    // are narrower than a cell, so a house floor is sealed for bots; only people walk through those).
+    let start = null;
+    for (let r = 0; r < 8 && !start; r += 1) {
+      for (let a = 0; a < 12 && !start; a++) {
+        const x = o.x + Math.cos(a) * r, z = o.z + Math.sin(a) * r;
+        if (!m.colliders.pointBlocked(x, g + 0.3, z) && !m.colliders.pointBlocked(x, g + 1.5, z) && f.dist[m.nav.cellOf(x, z)] < Infinity) start = { x, z };
+      }
+    }
+    assert.ok(start, `${o.id} no free routable spot inside`);
     const b = { pos: { x: start.x, y: g, z: start.z }, vel: { x: 0, y: 0, z: 0 }, onGround: true };
     walk(m, b, f, goal, 8, 1600, `seed ${seed} ${o.id}`);
   }

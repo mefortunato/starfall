@@ -154,3 +154,37 @@ test('durations read as seconds, then minutes', () => {
   assert.equal(fmtDuration(1234), '1.2s');
   assert.equal(fmtDuration(125000), '2m05s');
 });
+
+test('failureExcerpt keeps FAIL blocks and errors, drops debug dumps, caps and falls back', async () => {
+  const { failureExcerpt } = await import('../tools/gate-lib.mjs');
+  const log = [
+    '[w0]     banner: {"shown":1}',
+    'ok   solo-soldier (20.1s)',
+    'FAIL hpbars-phone (30.2s)',
+    '  a persistent bar should show over each visible enemy',
+    '[w1]     phone plain: {"plain":1}',
+    '[w2] FAIL fields (40.0s)',
+    '[w2]   timeout waiting for capture',
+    '2 scenario(s) FAILED: hpbars-phone, fields. 70 scenario(s)',
+  ].join('\n');
+  assert.deepEqual(failureExcerpt(log), [
+    'FAIL hpbars-phone (30.2s)', '  a persistent bar should show over each visible enemy',
+    '[w2] FAIL fields (40.0s)', '[w2]   timeout waiting for capture',
+    '2 scenario(s) FAILED: hpbars-phone, fields. 70 scenario(s)',
+  ]);
+  assert.deepEqual(failureExcerpt('a\nb\nc', { fallback: 2 }), ['b', 'c']);
+  assert.equal(failureExcerpt(Array.from({ length: 50 }, (_, i) => `FAIL s${i}`).join('\n'), { max: 5 }).length, 6);
+});
+
+test('isTouchScenario picks the phone and touch scenarios only', async () => {
+  const { isTouchScenario } = await import('../tools/gate-lib.mjs');
+  for (const n of ['hpbars-phone', 'minimap-mobile', 'onboarding-landscape', 'pairing-mobile']) assert.equal(isTouchScenario(n), true, n);
+  for (const n of ['hpbars', 'desktop-only-notice', 'phone-thing', 'solo-soldier']) assert.equal(isTouchScenario(n), false, n);
+});
+
+test('failureExcerpt keeps the final report errors and skips worker progress lines', async () => {
+  const { failureExcerpt } = await import('../tools/gate-lib.mjs');
+  const log = ['[w0] FAIL hpbars (17.4s)  1/49', '[w2] ok   team-window (17.3s)  3/49', 'FAIL hpbars                     17.4s  w0',
+    '       scenario threw: a persistent bar should show: {"plain":1}', 'ok   team-window                17.3s  w2'].join('\n');
+  assert.deepEqual(failureExcerpt(log), ['FAIL hpbars                     17.4s  w0', '       scenario threw: a persistent bar should show: {"plain":1}']);
+});

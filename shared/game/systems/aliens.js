@@ -15,9 +15,9 @@
 //   yaw, radius, height, body, targetable, hp, maxHp, nest, scale (threat multiplier), ai, damage() }.
 
 import { mulberry32 } from '../../terrain.js';
-import { ALIENS, ALIEN_TYPES, ALIEN_TEAM, ALIEN_SYSTEM as S, BRAIN as B, nestPack, NEST_REGROW } from '../aliens-data.js';
+import { ALIENS, ALIEN_TYPES, ALIEN_TEAM, ALIEN_SYSTEM as S, BRAIN as B, RETALIATE, nestPack, NEST_REGROW } from '../aliens-data.js';
 import { NESTS } from '../nests.js';
-import { newBrain, think, move } from '../alien-brain.js';
+import { newBrain, think, move, retaliate, retaliating } from '../alien-brain.js';
 import { structReach } from '../alien-brain.js';
 import tyrant from '../tyrant.js';
 import { COMBAT } from '../combat-data.js';
@@ -38,6 +38,7 @@ export default function aliens(match) {
   let nextNum = 1;
   let seenNests = null;
   const callStats = { calls: 0, joined: 0, entered: 0 };
+  const retalStats = { started: 0, refreshed: 0, joined: 0, nest: 0, camp: 0 }; // A.5 retaliation leash (tools/sim.mjs)
 
   const list = () => {
     if (dirty) { cache = [...byId.values()]; dirty = false; }
@@ -46,7 +47,7 @@ export default function aliens(match) {
   const cloaked = (p) => !!match.abilities?.isCloaked?.(p);
   const eyeBuf = [0, 0, 0];
   const ctx = {
-    match, rnd, cloaked, fieldBuilds: 0,
+    match, rnd, cloaked, fieldBuilds: 0, retalStats,
     eye(a) { eyeBuf[0] = a.pos.x; eyeBuf[1] = a.pos.y + a.height * 0.8; eyeBuf[2] = a.pos.z; return eyeBuf; },
   };
 
@@ -69,6 +70,8 @@ export default function aliens(match) {
       damage(dmg, attacker, weapon) { hurt(a, dmg, attacker, weapon); },
     };
     a.ai = newBrain(ctx, x, z, march);
+    a.pack = nest ? nestState.get(nest) ?? null : null; // the retaliation leash's group (A.5); camps set their own
+    a.retalBy = null;
     a.brain = def.brain ? BRAINS[def.brain] : null;
     match.addEntity(a);
     byId.set(a.id, a);
@@ -115,6 +118,8 @@ export default function aliens(match) {
     }
     a.hp -= dmg;
     a.hurtUntil = t + S.hurtAnim;
+    // Retaliation leash (A.5): a hit from beyond the leash brings the pack after the shooter (a kill too, before it leaves the pack).
+    if (attacker?.role === 'soldier' && a.pack) retaliate(ctx, a, attacker, a.hp <= 0, retalStats);
     if (a.hp <= 0) {
       const team = attacker?.team ?? (typeof weapon === 'object' && weapon ? weapon.team : null);
       kill(a, attacker?.alive !== undefined ? attacker : null, Number.isInteger(team) ? team : null);
@@ -125,7 +130,10 @@ export default function aliens(match) {
     if (attacker?.alive && attacker.pos && attacker.role === 'soldier' && !cloaked(attacker) && ai.state !== 'return' && def.speed > 0) {
       const dx = attacker.pos.x - a.pos.x, dz = attacker.pos.z - a.pos.z;
       const reach = (a.aggro ?? def.aggro) * 1.6;
-      if (dx * dx + dz * dz < reach * reach && (!ai.tp || ai.ts)) { ai.tp = attacker; ai.ts = null; ai.thinkAt = Math.min(ai.thinkAt, t + 0.05); }
+      if (dx * dx + dz * dz < reach * reach && (!ai.tp || ai.ts)) {
+        ai.tp = attacker; ai.ts = null; ai.thinkAt = Math.min(ai.thinkAt, t + 0.05);
+        ai.rescanAt = Math.max(ai.rescanAt || 0, t + 3);
+      }
     }
     const n = a.nest ? nestState.get(a.nest) : null;
     if (!n || !attacker?.alive) return;
@@ -138,7 +146,7 @@ export default function aliens(match) {
     for (const m of n.members) {
       if (m === a || m.def.speed <= 0 || m.ai.state === 'return' || (m.ai.tp || m.ai.ts)) continue;
       if ((m.pos.x - a.pos.x) ** 2 + (m.pos.z - a.pos.z) ** 2 > R) continue;
-      if (attacker.role === 'soldier') { m.ai.tp = attacker; m.ai.thinkAt = Math.min(m.ai.thinkAt, t + 0.1 + rnd() * 0.3); if (C) m.ai.rescanAt = t + C.hold; }
+      if (attacker.role === 'soldier') { m.ai.tp = attacker; m.ai.thinkAt = Math.min(m.ai.thinkAt, t + 0.1 + rnd() * 0.3); m.ai.rescanAt = Math.max(m.ai.rescanAt || 0, t + (C ? C.hold : 3)); }
     }
   }
 
@@ -198,6 +206,14 @@ export default function aliens(match) {
     if (!n) return undefined;
     if (type === 'broodmother') return NESTS.call[n.kind] ? (n.radius ?? S.defaultNestRadius) + NESTS.call[n.kind].enter : undefined;
     return NESTS.aggro[n.kind]?.[type];
+  }
+
+  /** The leash a hit on `a` is measured against (A.5): its own, or for a creature that cannot walk (the Broodmother) the pack's shortest. */
+  function nestLeash(n, a) {
+    if (a.def.leash > 0) return a.def.leash;
+    let l = Infinity;
+    for (const m of n.members) if (m.def.leash > 0 && m.def.leash < l) l = m.def.leash;
+    return Number.isFinite(l) ? l : 0;
   }
 
   function sendHit(a) {
@@ -356,7 +372,7 @@ export default function aliens(match) {
         toughen(n, a);
         const ag = nestAggro(n, type);
         if (ag !== undefined) a.aggro = ag;
-        n.members.add(a);
+        if (a.alive) n.members.add(a);
         if (type === 'broodmother' && !n.core) n.core = a;
       }
     }
@@ -370,7 +386,8 @@ export default function aliens(match) {
     seenNests = nests;
     for (const d of nests) {
       if (nestState.has(d.id)) continue;
-      const n = { id: d.id, kind: d.kind, x: d.x, z: d.z, radius: d.radius, side: d.side ?? null, members: new Set(), core: null, alive: false, regrowAt: null, alarmAt: -9, calls: [], enterAt: -9 };
+      const n = { id: d.id, kind: d.kind, x: d.x, z: d.z, radius: d.radius, side: d.side ?? null, members: new Set(), core: null, alive: false, regrowAt: null, alarmAt: -9, calls: [], enterAt: -9,
+        retal: null, retalRules: RETALIATE, leashOf: (a) => nestLeash(n, a) };
       nestState.set(n.id, n);
       fillNest(n, match.threat ?? 1);
     }
@@ -409,7 +426,9 @@ export default function aliens(match) {
     /** The nest an alien belongs to: { id, kind, x, z, radius, side, core (the Broodmother or null), members (live Set, read-only) } or null. */
     nestOf: (a) => (a?.nest ? nestState.get(a.nest) ?? null : null),
     nestById: (id) => nestState.get(id) ?? null,
-    callHelp, callStats,
+    callHelp, callStats, retalStats,
+    /** Is alien a chasing a shooter past its leash right now (A.5 retaliation)? The camps system skips its leash and evade then. */
+    retaliating: (a) => !!retaliating(ctx, a),
     get count() { return byId.size; },
   };
   syncNests();

@@ -10,6 +10,7 @@ import { bringError } from '../../shared/game/systems/draft.js';
 import { DRAFT } from '../../shared/game/draft-data.js';
 import { loadoutRating } from '../../shared/game/items.js';
 import { itemLabel } from './item-label.js';
+import { renderPresets } from './presets-view.js';
 
 const BRING_KEY = 'starfall.bring'; // the last chosen stash uids (a convenience: only still-valid ones are preselected)
 
@@ -54,7 +55,7 @@ export function bringModel(stash, budget, selected = []) {
   const isModule = (it) => getBase(it.base).kind === 'module';
   const rows = items.map((it) => ({
     uid: String(it.uid), label: itemLabel(it, 2), module: isModule(it), on: chosen.has(it.uid),
-    locked: !chosen.has(it.uid) && bringError(asBring([...on, it]), budget) !== null,
+    locked: !chosen.has(it.uid) && (it.locked === true || bringError(asBring([...on, it]), budget) !== null), // it.locked: in a running match (P5.5)
   }));
   return {
     fresh: !(budget > 0), max: DRAFT.bring.maxItems, count: on.length, rows, budget,
@@ -68,7 +69,7 @@ export function remembered(stash, budget, store = globalThis.localStorage) {
   let ids = [];
   try { ids = JSON.parse(store?.getItem(BRING_KEY) || '[]'); } catch { /* none */ }
   if (!Array.isArray(ids)) return [];
-  const have = new Set((stash?.items || []).map((it) => it.uid));
+  const have = new Set((stash?.items || []).filter((it) => it.locked !== true).map((it) => it.uid));
   const keep = ids.filter((id) => typeof id === 'string' && have.has(id));
   return bringModel(stash, budget, keep).error ? [] : keep;
 }
@@ -127,7 +128,10 @@ export function mountPredeploy(host, { onDeploy, onLeave }) {
     const meter = el('p', 'pd-meter'); meter.id = 'predeploy-meter';
     const err = el('p', 'status pd-err'); err.id = 'predeploy-err';
     const list = el('div', 'pd-bring'); list.id = 'predeploy-bring';
-    box.append(meter, err, list);
+    box.append(meter, err);
+    // P5.5: the last brought loadouts; picking one replaces the choice (draw() below shows it and the budget).
+    renderPresets(box, stash, budget, (uids) => { chosen = uids; try { localStorage.setItem(BRING_KEY, JSON.stringify(chosen)); } catch { /* private mode */ } draw(); });
+    box.append(list);
     const draw = () => {
       const m = bringModel(stash, budget, chosen);
       meter.textContent = PREDEPLOY.meter(m.used, budget, m.count, m.max);

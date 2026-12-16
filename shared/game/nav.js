@@ -34,7 +34,8 @@ export class NavGrid {
     this.edges = new Uint8Array(n * n); // bit k set: the step from this cell to NEIGHBOURS[k] crosses a static solid
     this.version = 0;
     this.fields = new Map();
-    this.costs = new Map(); // team -> { version, cost: Float64Array } (per-team cell costs, rebuilt when the structures change)
+    this.pool = [];        // recycled Float32Array(N) buffers from evicted flow fields
+    this.costs = new Map(); // team -> { version, cost: Float32Array } (per-team cell costs, rebuilt when the structures change)
     this.stamp = -1; this.builds = 0; // builds so far at game time `stamp` (fieldBudgeted)
     // The terrain cost of every cell is a pure function of the terrain (seed, flats, arena) and the radius, and sampling it is
     // most of a match's start-up time: matches on the same map copy it from a small cache (the copy is ours to change: setBlockers).
@@ -63,7 +64,7 @@ export class NavGrid {
   center(i, j) { return [this.origin + (i + 0.5) * CELL, this.origin + (j + 0.5) * CELL]; }
   cellOf(x, z) {
     const i = Math.floor((x - this.origin) / CELL), j = Math.floor((z - this.origin) / CELL);
-    if (i < 0 || j < 0 || i >= this.n || j >= this.n) return -1;
+    if (!(i >= 0 && j >= 0 && i < this.n && j < this.n)) return -1;
     return j * this.n + i;
   }
 
@@ -106,6 +107,35 @@ export class NavGrid {
       }
     }
     this.version++;
+  }
+
+  /** The blockers so far (terrain costs plus cut steps), to put back with restore() if a trial setBlockers turns out badly. */
+  snapshot() { return { base: this.base.slice(), edges: this.edges.slice() }; }
+
+  restore(s) { this.base.set(s.base); this.edges.set(s.edges); this.version++; }
+
+  /**
+   * Cell indices reachable from cell `idx` over steps no static solid cuts, visiting only cells for which open(i, j, x, z) is
+   * true (x, z = the cell's centre). Used at match start to check that a group of solids leaves the open ground connected.
+   */
+  reach(idx, open) {
+    const n = this.n, seen = new Set(), stack = [];
+    const visit = (k) => {
+      if (k < 0 || seen.has(k)) return;
+      const i = k % n, j = (k - i) / n, [x, z] = this.center(i, j);
+      if (!open(i, j, x, z)) return;
+      seen.add(k); stack.push(k);
+    };
+    visit(idx);
+    while (stack.length) {
+      const k = stack.pop(), i = k % n, j = (k - i) / n;
+      for (let d = 0; d < 8; d++) {
+        if (this.edges[k] & (1 << d)) continue;
+        const ni = i + DI[d], nj = j + DJ[d];
+        if (ni >= 0 && nj >= 0 && ni < n && nj < n) visit(nj * n + ni);
+      }
+    }
+    return seen;
   }
 
   /** Re-marks every structure (after one is added or removed). */
@@ -177,6 +207,7 @@ export class NavGrid {
       let oldest = null;
       for (const g of this.fields.values()) if (!oldest || g.used < oldest.used) oldest = g;
       this.fields.delete(oldest.key);
+      if (this.pool.length < NAV.cacheMax) this.pool.push(oldest.dist);
     }
     return f;
   }
@@ -185,7 +216,7 @@ export class NavGrid {
   costsFor(team) {
     let c = this.costs.get(team);
     if (c && c.version === this.version) return c.cost;
-    const N = this.n * this.n, cost = c?.cost ?? new Float64Array(N);
+    const N = this.n * this.n, cost = c?.cost ?? new Float32Array(N);
     for (let i = 0; i < N; i++) cost[i] = this.cost(team, i);
     this.costs.set(team, { version: this.version, cost });
     return cost;
@@ -193,27 +224,71 @@ export class NavGrid {
 
   dijkstra(team, seeds) {
     const n = this.n, N = n * n;
-    const dist = new Float32Array(N).fill(Infinity);
-    const heap = this.heap ??= new Heap(N); // one heap for every build (no per-build allocation)
-    heap.size = 0;
+    const dist = (this.pool.pop() ?? new Float32Array(N)).fill(Infinity);
+    const heap = this.heap ??= {
+      ids: new Int32Array(N),
+      keys: new Float32Array(N),
+      pos: new Int32Array(N),
+      dIdx: new Int32Array([1, -1, n, -n, n + 1, -n + 1, n - 1, -n - 1]),
+      di: new Int32Array(DI),
+      dj: new Int32Array(DJ),
+      len: new Float64Array(LEN),
+    };
+    const { ids: hIds, keys: hKeys, pos: hPos, dIdx, di, dj, len } = heap;
+    hPos.fill(-1);
+    let size = 0;
     const cost = this.costsFor(team), edges = this.edges;
-    for (const s of seeds) { dist[s] = 0; heap.push(s, 0); }
-    while (heap.size) {
-      const idx = heap.pop();
+    for (let sIdx = 0; sIdx < seeds.length; sIdx++) {
+      const s = seeds[sIdx];
+      if (dist[s] === 0) continue;
+      dist[s] = 0;
+      hIds[size] = s; hKeys[size] = 0; hPos[s] = size++;
+    }
+    while (size > 0) {
+      const idx = hIds[0];
+      hPos[idx] = -2;
+      const lastId = hIds[--size], lastKey = hKeys[size];
+      if (size > 0) {
+        let i = 0;
+        for (;;) {
+          let c = (i << 1) + 1;
+          if (c >= size) break;
+          if (c + 1 < size && hKeys[c + 1] < hKeys[c]) c++;
+          if (hKeys[c] >= lastKey) break;
+          const cid = hIds[c];
+          hIds[i] = cid; hKeys[i] = hKeys[c]; hPos[cid] = i;
+          i = c;
+        }
+        hIds[i] = lastId; hKeys[i] = lastKey; hPos[lastId] = i;
+      }
       const d = dist[idx];
-      if (heap.lastKey > d) continue; // stale duplicate
-      const i = idx % n, j = (idx - i) / n;
+      const ci = idx % n, cj = (idx - ci) / n;
       const c0 = cost[idx];
       const blocked = edges[idx];
+      const edge = ci === 0 || cj === 0 || ci === n - 1 || cj === n - 1;
       for (let k = 0; k < 8; k++) {
         if (blocked & (1 << k)) continue;
-        const ni = i + DI[k], nj = j + DJ[k];
-        if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
-        const nidx = nj * n + ni;
+        if (edge) {
+          const ni = ci + di[k], nj = cj + dj[k];
+          if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
+        }
+        const nidx = idx + dIdx[k];
         const c1 = cost[nidx];
         if (c1 === Infinity) continue;
-        const nd = d + (c0 === Infinity ? c1 : (c0 + c1) * 0.5) * LEN[k];
-        if (nd < dist[nidx]) { dist[nidx] = nd; heap.push(nidx, nd); }
+        const nd = d + (c0 === Infinity ? c1 : (c0 + c1) * 0.5) * len[k];
+        if (nd < dist[nidx]) {
+          dist[nidx] = nd;
+          let hi = hPos[nidx];
+          if (hi < 0) hi = size++;
+          while (hi > 0) {
+            const p = (hi - 1) >> 1;
+            if (hKeys[p] <= nd) break;
+            const pid = hIds[p];
+            hIds[hi] = pid; hKeys[hi] = hKeys[p]; hPos[pid] = hi;
+            hi = p;
+          }
+          hIds[hi] = nidx; hKeys[hi] = nd; hPos[nidx] = hi;
+        }
       }
     }
     return dist;
@@ -259,44 +334,5 @@ export class NavGrid {
     }
     const [cx, cz] = this.center(idx % this.n, Math.floor(idx / this.n));
     return { x: cx, z: cz, d: d0, idx };
-  }
-}
-
-/** Binary min-heap of cell indices keyed by float priority (duplicates allowed). */
-class Heap {
-  constructor(cap) {
-    this.ids = new Int32Array(cap * 2);
-    this.keys = new Float32Array(cap * 2);
-    this.size = 0;
-  }
-  push(id, key) {
-    if (this.size >= this.ids.length) {
-      const ids = new Int32Array(this.ids.length * 2); ids.set(this.ids); this.ids = ids;
-      const keys = new Float32Array(this.keys.length * 2); keys.set(this.keys); this.keys = keys;
-    }
-    let i = this.size++;
-    while (i > 0) {
-      const p = (i - 1) >> 1;
-      if (this.keys[p] <= key) break;
-      this.ids[i] = this.ids[p]; this.keys[i] = this.keys[p];
-      i = p;
-    }
-    this.ids[i] = id; this.keys[i] = key;
-  }
-  pop() {
-    const top = this.ids[0];
-    this.lastKey = this.keys[0];
-    const id = this.ids[--this.size], key = this.keys[this.size];
-    let i = 0;
-    for (;;) {
-      let c = i * 2 + 1;
-      if (c >= this.size) break;
-      if (c + 1 < this.size && this.keys[c + 1] < this.keys[c]) c++;
-      if (this.keys[c] >= key) break;
-      this.ids[i] = this.ids[c]; this.keys[i] = this.keys[c];
-      i = c;
-    }
-    this.ids[i] = id; this.keys[i] = key;
-    return top;
   }
 }

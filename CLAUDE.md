@@ -4,6 +4,7 @@ Starfall is a browser RTS/FPS hybrid. Two factions (Aurex Consortium vs The Unbo
 base top-down and soldiers who fight in first person; destroying the enemy stronghold wins. Empty seats are filled by
 AI (bots and an AI commander). Read `README.md` for the game, `docs/DESIGN.md` for the planned mechanics,
 `docs/ARCHITECTURE.md` for how the code fits together, and `docs/ROADMAP.md` for what to build next.
+The docs are large (DESIGN.md is about 46k tokens): read the section you need with `npm run doc`, not the whole file.
 
 ## Commands
 
@@ -16,6 +17,7 @@ npm run smoke      # drives the real client in headless Chromium, in parallel wo
 npm run check      # test + a full AI-vs-AI match that must end + production build, run together
 npm run check:quick  # iteration only: unit tests that can see your changes + a small smoke subset + cheap source rules (not the merge gate)
 npm run gate       # the full merge gate: check, then full smoke and the HUD audit, one-screen summary (docs/GATES.md)
+npm run doc -- 17.17   # print one section of a big doc (DESIGN.md default; --file docs/ROADMAP.md, --toc, --row <ID>)
 ```
 
 `?solo` / `?online` in the URL skip the menu. In the browser console, `window.starfall.game` is the running Game and

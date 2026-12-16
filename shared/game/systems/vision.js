@@ -569,7 +569,7 @@ export default function vision(match) {
       return known[team].has(e.id);
     });
     out.projectiles = msg.projectiles.filter((pr) => pr.team === team || at(team, pr.pos[0], pr.pos[2]));
-    out.teams = msg.teams.map((t) => (t.team === team || !t.order ? t : { ...t, order: null }));
+    out.teams = msg.teams.map((t) => (t.team === team ? t : { team: t.team, commander: t.commander, order: null, tech: [], flux: 0, cooldowns: {} }));
     if (msg.sys?.aliens?.aliens) {
       const aliens = msg.sys.aliens.aliens.filter((r) => {
         const e = match.entities.get(r[0]);
@@ -582,6 +582,14 @@ export default function vision(match) {
     if (msg.sys?.pets?.pets) {
       const pets = msg.sys.pets.pets.filter((r) => { const o = players(r[1]); const e = match.entities.get(`k${r[0]}`); return o?.team === team || !e || canSee(team, e); });
       out.sys = { ...out.sys, pets: { ...msg.sys.pets, pets } };
+    }
+    if (msg.sys?.inventory?.loot) {
+      const loot = msg.sys.inventory.loot.filter((c) => at(team, c.x, c.z));
+      out.sys = { ...out.sys, inventory: { ...msg.sys.inventory, loot } };
+    }
+    if (msg.sys?.modules?.zones) {
+      const zones = msg.sys.modules.zones.filter((z) => z.team === team || at(team, z.x, z.z, z.r));
+      out.sys = { ...out.sys, modules: { ...msg.sys.modules, zones } };
     }
     if (discoverOn && msg.sys) { // U.4: only the locations the team has discovered
       const shaped = shapeSys(team, msg.sys);
@@ -600,7 +608,8 @@ export default function vision(match) {
       const q = players(msg.p.id);
       return msg.p.team === team || !msg.p.alive || (q && canSee(team, q)) ? msg : { ...msg, p: hidePlayer(msg.p) };
     },
-    team: (msg, team) => (msg.team === team || !msg.order ? msg : { ...msg, order: null }),
+    team: (msg, team) => (msg.team === team ? msg : { ...msg, order: null, tech: [], flux: 0, cooldowns: {} }),
+    rdp: (msg, team) => { const q = players(msg.id); return !q || q.team === team ? msg : drop(); },
     spawn: (msg, team) => {
       const q = players(msg.id);
       return !q || q.team === team || at(team, msg.pos[0], msg.pos[2]) ? msg : drop();

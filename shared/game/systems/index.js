@@ -12,6 +12,8 @@
 //       onSpawn(p) {},                        // a soldier (bot or person) just spawned
 //       onKill(victim, killer, weapon, structure) {}, // a soldier died (not on silent removals)
 //       onStructureDestroyed(s, by) {},
+//       afterMove(dt) {},                     // every tick after soldiers have moved (bots) and before combat runs: sample positions (aim mode's lag compensation)
+//       canAutoAttack(ok, p) { return ok; },  // reduce: false = soldier p's auto-attack does not fire this tick (aim mode: shots come from `shot`)
 //       beforeAttack(p, weapon) {},           // soldier p's auto-attack is about to spend a round (set up weapon cadence)
 //       modifyAttack(info, attacker, targetId) { return info; }, // before an attack rolls (soldier or turret; also
 //                                             // C.2 actions). info = { weapon, source ('auto' | 'turret' | an action
@@ -132,6 +134,8 @@ import redeploy from './redeploy.js';
 import fields from './fields.js';
 import fieldOutposts from './field-outposts.js';
 import dominance from './dominance.js';
+import feats from './feats.js';
 import draft from './draft.js';
+import aim from './aim.js';
 
-export const SYSTEMS = [inventory, abilities, weaponMods, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, vault, camps, gathering, workers, construction, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, draft];
+export const SYSTEMS = [inventory, abilities, weaponMods, aim, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, vault, camps, gathering, workers, construction, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, feats, draft];

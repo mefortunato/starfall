@@ -102,14 +102,14 @@ test('settings.camps = false gives a map without camps', () => {
 
 // ---------------------------------------------------------------- mobs and boss
 
-test('every camp has a Brood Warden and a ring of 4 to 8 small Vey around it', () => {
+test('every camp has its boss (Hoarfur) and a ring of 4 to 8 small camp creatures around it', () => {
   const { m, cm } = setup({ seed: 7 });
-  assert.ok(ALIEN_TYPES.includes('warden') && ALIENS.warden.hp > ALIENS.carapace.hp && ALIENS.warden.hp < ALIENS.tyrant.hp / 2);
+  assert.ok(ALIEN_TYPES.includes(CAMPS.boss) && ALIENS[CAMPS.boss].hp > ALIENS.carapace.hp && ALIENS[CAMPS.boss].hp < ALIENS.tyrant.hp / 2);
   for (const c of cm.list()) {
-    assert.ok(c.boss && c.boss.type === 'warden' && c.boss.alive, 'boss');
+    assert.ok(c.boss && c.boss.type === CAMPS.boss && c.boss.alive, 'boss');
     assert.ok(c.mobs.length >= 4 && c.mobs.length <= 8 && c.mobs.length === c.start, `${c.mobs.length} mobs`);
     for (const mob of c.mobs) {
-      assert.ok(['skitter', 'spitter', 'carapace'].includes(mob.type));
+      assert.ok(['sporecap', 'gloomtoad', 'gravelmaw'].includes(mob.type));
       const r = d2({ x: mob.ai.hx, z: mob.ai.hz }, c); // its slot (it roams a little around it)
       assert.ok(Math.abs(r - CAMPS.ring.radius) <= CAMPS.ring.jitter + 0.2, `ring radius ${r.toFixed(1)}`);
       assert.equal(mob.camp, c.id); assert.equal(mob.nest, null);
@@ -135,7 +135,7 @@ test('both halves of a pair get the same mix, the ring turned half a circle', ()
 test('the number and mix of small mobs scale a little with the threat when a camp refills', () => {
   assert.equal(mobCount(1), CAMPS.mobs.base);
   assert.ok(mobCount(8) > mobCount(1) && mobCount(8) <= CAMPS.mobs.max);
-  assert.ok(!mixAt(1).some((e) => e.type === 'carapace') && mixAt(5).some((e) => e.type === 'carapace'));
+  assert.ok(!mixAt(1).some((e) => e.type === 'gravelmaw') && mixAt(5).some((e) => e.type === 'gravelmaw'));
   const { m, p, cm } = setup({ seed: 7 });
   const id = cm.list()[0].id, raw = rawCamp(m, id);
   const [fx, fz] = far(m, raw);
@@ -150,7 +150,7 @@ test('the number and mix of small mobs scale a little with the threat when a cam
   assert.equal(v.state, 'alive');
   assert.equal(v.mobs.length, mobCount(8));
   assert.ok(v.mobs.every((x) => x.threat === 8), 'alien hp scales with the threat it spawns at');
-  assert.ok(v.mobs.filter((x) => x.type === 'carapace').length <= 2);
+  assert.ok(v.mobs.filter((x) => x.type === 'gravelmaw').length <= 2);
 });
 
 // ---------------------------------------------------------------- aggro and leash

@@ -176,7 +176,7 @@ export default function inventory(match) {
       // Health follows a change of max hp right away (gear changed at a spawn point).
       const max = getRace(p.race).hp + stats.maxHp;
       if (max !== p.maxHp) {
-        p.hp = Math.max(1, Math.min(max, p.hp + Math.max(0, max - p.maxHp)));
+        p.hp = Math.max(1, Math.min(max, p.maxHp > 0 ? p.hp * (max / p.maxHp) : max));
         p.maxHp = max;
       }
     }
@@ -220,7 +220,7 @@ export default function inventory(match) {
     const free = s.inv.pack.indexOf(null);
     if (free < 0) return 'Pack full';
     const [item] = c.items.splice(k, 1);
-    item.found = true;
+    if (item.owner !== p.id) item.found = true;
     const from = dropped.get(item.uid);
     if (from) { dropped.delete(item.uid); if (from === p) stats.byVictim++; else stats.byOthers++; }
     s.inv.pack[free] = item;
@@ -299,7 +299,7 @@ export default function inventory(match) {
     if (!s || !u) return false;
     const left = chargesLeft(p, u, true);
     if (left > 0) used.set(u.uid, (used.get(u.uid) || 0) + 1);
-    if (left <= 1) { s.inv.eq.utility[0] = null; used.delete(u.uid); }
+    if (left <= 1) { s.inv.eq.utility[0] = null; used.delete(u.uid); match.draft?.markSpent?.(u.uid); }
     changed(p);
     return left > 0;
   }

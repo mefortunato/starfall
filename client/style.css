@@ -116,6 +116,7 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
 .panel { max-width: 860px; max-height: 96vh; overflow-y: auto; }
 .choices, .solo-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 0 0 16px; text-align: left; }
 .solo-opts { margin: 14px 0 0; }
+.solo-opts .solo-wide { grid-column: 1 / -1; }
 .choices h4, .solo-opts h4 { margin: 0 0 6px; font-size: 12px; letter-spacing: 0.14em; color: var(--sf-gold); font-weight: normal; text-transform: uppercase; }
 .opts { display: flex; gap: 6px; }
 .opt { --c: var(--sf-grass); flex: 1; font: inherit; padding: 8px 6px; border: 1px solid var(--sf-line-soft); border-radius: var(--sf-radius-sm); background: var(--sf-panel-2); color: var(--sf-text); cursor: pointer; display: flex; flex-direction: column; gap: 2px; text-align: center; }

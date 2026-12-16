@@ -15,12 +15,70 @@ const intBetween = (rng, [lo, hi]) => lo + Math.floor(rng() * (hi - lo + 1));
 // (local x axis = (cos, -sin), local z axis = (sin, cos)).
 const rot = (a, b, phi) => [a * Math.cos(phi) + b * Math.sin(phi), -a * Math.sin(phi) + b * Math.cos(phi)];
 
+const pickW = (rng, list) => {
+  let r = rng() * list.reduce((a, [, w]) => a + w, 0);
+  for (const [v, w] of list) { if ((r -= w) < 0) return v; }
+  return list[list.length - 1][0];
+};
+/** Do two axis-aligned rectangles [cx, cz, hw, hd] come closer than `gap`? */
+const rectsNear = (a, b, gap) => Math.abs(a[0] - b[0]) < a[2] + b[2] + gap && Math.abs(a[1] - b[1]) < a[3] + b[3] + gap;
+/** Is the point within `pad` of a rectangle? */
+const inRects = (rects, x, z, pad) => rects.some(([cx, cz, hw, hd]) => Math.abs(x - cx) < hw + pad && Math.abs(z - cz) < hd + pad);
+
 /** The id of the flat (map.flats entry) under an outpost. */
 export const outpostFlatId = (o) => `outpost${o.id}`;
 
 /** Flats (flattened clearings) for a list of outposts, for map.flats. */
 export function outpostFlats(outposts) {
   return outposts.map((o) => ({ id: outpostFlatId(o), x: o.x, z: o.z, ...O.flat }));
+}
+
+/**
+ * One building's pieces (local frame, no yaw: the footprint is W along x, D along z, centred on (cx, cz)). Every side is a row of
+ * 2 m modules: door modules are gaps between two jambs, the rest are solid runs (one bwall piece per run). The first piece
+ * carries `bld` (footprint, style, roof, tone) for the client's floor and roof; all carry `b`, the building's index.
+ */
+export function buildingPieces(rng, index, cx, cz, W, D, doorSide) {
+  const B = O.buildings, M = B.module;
+  const style = pickW(rng, B.styles), roof = pickW(rng, B.roofs);
+  const pieces = [];
+  const door2 = rng() < B.secondDoorChance;
+  for (let side = 0; side < 4; side++) {
+    const phi = side * Math.PI / 2, len = side % 2 === 0 ? W : D, off = (side % 2 === 0 ? D : W) / 2, n = Math.round(len / M);
+    const isDoor = side === doorSide || (door2 && side === (doorSide + 2) % 4);
+    const dj = isDoor ? Math.floor(rng() * n) : -1;
+    // module kinds: 'p' plain, 'w' window, 'd' door; `v` is a pick roll for the client's model variants
+    const kinds = [];
+    for (let j = 0; j < n; j++) kinds.push(j === dj ? 'd' : rng() < B.windowChance ? 'w' : 'p');
+    const mods = kinds.map((k) => ({ k, v: Math.floor(rng() * 1000) / 1000 }));
+    const at = (sc, o) => { const [x, z] = rot(sc, o, phi); return [cx + x, cz + z]; };
+    const jamb = (M - B.doorGap) / 2;
+    let j = 0;
+    while (j < n) {
+      if (kinds[j] === 'd') {
+        const sc = -len / 2 + (j + 0.5) * M;
+        for (const sgn of [-1, 1]) {
+          const so = sc + sgn * (B.doorGap / 2 + jamb / 2);
+          const [x, z] = at(so, off);
+          const piece = { k: 'jamb', x, z, yaw: phi, hx: jamb / 2, hz: B.wallThickness / 2, h: B.wallHeight, b: index };
+          if (sgn === -1) piece.door = { mod: mods[j], dx: B.doorGap / 2 + jamb / 2 };
+          pieces.push(piece);
+        }
+        j++;
+        continue;
+      }
+      let e = j;
+      while (e < n && kinds[e] !== 'd') e++;
+      const sc = -len / 2 + (j + e) * M / 2;
+      const [x, z] = at(sc, off);
+      pieces.push({ k: 'bwall', x, z, yaw: phi, hx: (e - j) * M / 2, hz: B.wallThickness / 2, h: B.wallHeight, b: index, mods: mods.slice(j, e) });
+      j = e;
+    }
+  }
+  const tone = rng();
+  pieces[0].bld = { i: index, x: cx, z: cz, yaw: 0, W, D, style, roof, tone, floor: rng() < 0.5 ? 'wood' : 'brick' };
+  for (const p of pieces) { p.style = style; p.tone = tone; }
+  return pieces;
 }
 
 /**
@@ -96,6 +154,63 @@ export function layoutPieces(rng) {
   }
   taken.push([tx, tz, T.half + 1.5], [rx, rz, rl / 2 + 0.8]);
 
+  // The settlement: 2-4 small buildings, a fence run or two and maybe a broken wagon, all axis-aligned rectangles kept apart
+  // (and off the platform and its ramp) so the compound's openings stay open for bots. rects = [cx, cz, hw, hd].
+  const Bd = O.buildings, F = O.fences, Wg = O.wagon;
+  const rects = [];
+  const ramp = pieces[pieces.length - 1 - T.parapet.count];
+  const quarter = (p) => Math.abs(Math.sin(p.yaw)) > 0.5;
+  const fixed = [[tx, tz, T.half + Bd.towerGap, T.half + Bd.towerGap]];
+  fixed.push(quarter(ramp) ? [ramp.x, ramp.z, ramp.hz + Bd.towerGap, ramp.hx + Bd.towerGap] : [ramp.x, ramp.z, ramp.hx + Bd.towerGap, ramp.hz + Bd.towerGap]);
+  const spot = (hw, hd, gap, edge) => {
+    for (let t = 0; t < Bd.tries; t++) {
+      const room = [half - edge - hw, half - edge - hd];
+      if (room[0] < 0 || room[1] < 0) return null;
+      const cx = (rng() * 2 - 1) * room[0], cz = (rng() * 2 - 1) * room[1], r = [cx, cz, hw, hd];
+      if (fixed.some((f) => rectsNear(r, f, 0)) || rects.some((q) => rectsNear(r, q, gap))) continue;
+      return r;
+    }
+    return null;
+  };
+  const nBuild = intBetween(rng, Bd.count);
+  let built = 0;
+  for (let i = 0; i < nBuild + 4 + 6 && built < nBuild; i++) {
+    // After the first rolls the spacing is relaxed: an outpost never has fewer than Bd.count[0] buildings if any fits.
+    const tight = i >= nBuild + 4 && built < Bd.count[0];
+    if (i >= nBuild + 4 && !tight) break;
+    const gap = tight ? Bd.wallGap / 2 : Bd.wallGap, edge = tight ? Bd.edgeGap - 0.5 : Bd.edgeGap;
+    const a = intBetween(rng, Bd.sides), b = Math.max(a, intBetween(rng, Bd.longSides));
+    const alongX = rng() < 0.5;
+    let w2 = (alongX ? b : a) * Bd.module, d2 = (alongX ? a : b) * Bd.module;
+    let r = tight ? null : spot(w2 / 2, d2 / 2, gap, edge);
+    if (!r && built < Bd.count[0]) {   // the first buildings fall back to the smallest footprint
+      w2 = d2 = Bd.sides[0] * Bd.module;
+      r = spot(w2 / 2, d2 / 2, gap, edge);
+    }
+    if (!r) continue;
+    // The door faces the compound's centre on the side nearest to it (a deterministic pick, with the roll kept for the rest).
+    const toward = Math.abs(r[0]) > Math.abs(r[1]) ? (r[0] > 0 ? 3 : 1) : (r[1] > 0 ? 2 : 0);
+    const side = rng() < 0.7 ? toward : Math.floor(rng() * 4);
+    rects.push(r);
+    pieces.push(...buildingPieces(rng, built, r[0], r[1], w2, d2, side));
+    built++;
+  }
+  const nf = intBetween(rng, F.count);
+  for (let i = 0; i < nf; i++) {
+    const n = intBetween(rng, F.modules), len = n * F.module, alongX = rng() < 0.5;
+    const r = spot(alongX ? len / 2 : F.thickness / 2, alongX ? F.thickness / 2 : len / 2, F.gap, F.edgeGap);
+    if (!r) continue;
+    rects.push(r);
+    pieces.push({ k: 'fence', x: r[0], z: r[1], yaw: alongX ? 0 : Math.PI / 2, hx: len / 2, hz: F.thickness / 2, h: F.height, n, tone: rng() });
+  }
+  if (rng() < Wg.chance) {
+    const alongX = rng() < 0.5, r = spot(alongX ? Wg.hz : Wg.hx, alongX ? Wg.hx : Wg.hz, Wg.gap, F.edgeGap);
+    if (r) {
+      rects.push(r);
+      pieces.push({ k: 'wagon', x: r[0], z: r[1], yaw: alongX ? Math.PI / 2 : 0, hx: Wg.hx, hz: Wg.hz, h: Wg.height, tone: rng() });
+    }
+  }
+
   // Barricades in front of some openings (outside) and a couple inside.
   const B = O.barricades;
   const nb = intBetween(rng, B.count);
@@ -109,7 +224,7 @@ export function layoutPieces(rng) {
     } else {
       const a = rng() * Math.PI * 2, d = rng() * (half - 3.5);
       x = Math.cos(a) * d; z = Math.sin(a) * d; yaw = rng() * Math.PI;
-      if (taken.some(([px, pz, r]) => Math.hypot(x - px, z - pz) < r + B.half[1])) continue;
+      if (taken.some(([px, pz, r]) => Math.hypot(x - px, z - pz) < r + B.half[1]) || inRects(rects, x, z, B.half[1] + 0.3)) continue;
     }
     i++;
     pieces.push({ k: 'barricade', x, z, yaw, hx: between(rng, B.half), hz: B.thickness / 2, h: between(rng, B.height) });
@@ -123,7 +238,7 @@ export function layoutPieces(rng) {
     const a = rng() * Math.PI * 2, d = rng() * (half - 2.5);
     const x = Math.cos(a) * d, z = Math.sin(a) * d;
     const size = between(rng, K.size);
-    if (taken.some(([px, pz, r]) => Math.hypot(x - px, z - pz) < r + size)) continue;
+    if (taken.some(([px, pz, r]) => Math.hypot(x - px, z - pz) < r + size) || inRects(rects, x, z, size + 0.4)) continue;
     i++;
     const yaw = rng() * Math.PI;
     pieces.push({ k: 'crate', x, z, yaw, hx: size / 2, hz: size / 2, h: size });
@@ -140,7 +255,9 @@ export function layoutPieces(rng) {
 function placePieces(local, cx, cz, yaw) {
   return local.map((p) => {
     const [x, z] = rot(p.x, p.z, yaw);
-    return { ...p, x: cx + x, z: cz + z, yaw: p.yaw + yaw };
+    const out = { ...p, x: cx + x, z: cz + z, yaw: p.yaw + yaw };
+    if (p.bld) { const [bx, bz] = rot(p.bld.x, p.bld.z, yaw); out.bld = { ...p.bld, x: cx + bx, z: cz + bz, yaw: p.bld.yaw + yaw }; }
+    return out;
   });
 }
 
@@ -203,7 +320,7 @@ export function generateOutposts(map, rng) {
   half0.forEach((o, i) => out.push({ id: `o${i}`, x: o.x, z: o.z, side: 0, radius: O.radius, pair: i, pieces: o.pieces }));
   half0.forEach((o, i) => out.push({
     id: `o${half0.length + i}`, x: -o.x, z: -o.z, side: 1, radius: O.radius, pair: i,
-    pieces: o.pieces.map((p) => ({ ...p, x: -p.x, z: -p.z, yaw: p.yaw + Math.PI })),
+    pieces: o.pieces.map((p) => ({ ...p, x: -p.x, z: -p.z, yaw: p.yaw + Math.PI, ...(p.bld ? { bld: { ...p.bld, x: -p.bld.x, z: -p.bld.z, yaw: p.bld.yaw + Math.PI } } : {}) })),
   }));
   return out;
 }
@@ -220,7 +337,7 @@ export function outpostGround(terrain, o) {
 export function outpostColliders(o, ground) {
   return o.pieces.map((p) => {
     const nav = O.PIECES[p.k].nav;
-    const base = { kind: 'box', x: p.x, z: p.z, yaw: p.yaw, hx: p.hx, hz: p.hz, owner: `outpost:${o.id}`, piece: p.k, nav };
+    const base = { kind: 'box', x: p.x, z: p.z, yaw: p.yaw, hx: p.hx, hz: p.hz, owner: `outpost:${o.id}`, piece: p.k, nav, ...(p.b !== undefined ? { b: p.b } : {}) };
     if (p.k === 'ramp') return { ...base, y0: ground - O.below, top: ground + p.h / 2, gx: p.h / (2 * p.hx) };
     const y = p.y || 0;
     return { ...base, y0: ground + y - (y ? 0 : O.below), top: ground + y + p.h };

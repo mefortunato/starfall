@@ -27,13 +27,21 @@ export async function openLibsql(url, token) {
   const top = wrap(client);
   if (url.startsWith('file:')) await client.execute('PRAGMA foreign_keys = ON');
 
-  // Writes are serialised in this process so two transactions never fight for the write lock.
+  // Reads and writes are serialised in this process so top-level queries never interleave with an open transaction.
   let tail = Promise.resolve();
+  const enqueue = (fn) => {
+    const result = tail.then(fn);
+    tail = result.catch(() => {});
+    return result;
+  };
   return {
     kind: 'libsql',
-    ...top,
+    query: (sql, args) => enqueue(() => top.query(sql, args)),
+    get: (sql, args) => enqueue(() => top.get(sql, args)),
+    run: (sql, args) => enqueue(() => top.run(sql, args)),
+    exec: (sql) => enqueue(() => top.exec(sql)),
     transaction(fn) {
-      const result = tail.then(async () => {
+      return enqueue(async () => {
         const tx = await client.transaction('write');
         try {
           const out = await fn(wrap(tx));
@@ -46,8 +54,6 @@ export async function openLibsql(url, token) {
           tx.close();
         }
       });
-      tail = result.catch(() => {});
-      return result;
     },
     async close() { client.close(); },
   };

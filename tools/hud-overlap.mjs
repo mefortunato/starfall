@@ -3,7 +3,8 @@
 // list, chat with messages and the input row, kill feed, toasts, field banners, capture bar, profession panel) and
 // fails when two visible HUD boxes intersect or one is clipped by the viewport.
 //
-//   node tools/hud-overlap.mjs --port 6021 [--out smoke-out/hud] [--only soldier|commander] [--size 1280x720] [--moved]
+//   node tools/hud-overlap.mjs --port 6021 [--out smoke-out/hud] [--only soldier|commander] [--size 1280x720] [--moved] [--phone]
+// Desktop-first: the two touch sizes are audited only with --phone (or --size <name>).
 //
 // --moved (U.2): after the default audit, drags the movable windows (client/src/hud-windows.js) with the real mouse into
 // snapped arrangements (a chain attached edge to edge, the reverse chain from another corner, a viewport-edge snap), and fails
@@ -217,6 +218,7 @@ try {
     if (onlyView && onlyView !== view) continue;
     for (const size of SIZES) {
       if (onlySize && onlySize !== size.name) continue;
+      if (size.touch && !onlySize && !args.includes('--phone')) continue; // desktop-first: touch sizes only with --phone or --size
       const r = await audit(browser, view, size);
       rows.push({ view, size: size.name, ...r });
       if (r.overlaps.length || r.clipped.length || r.threw || r.snapFails?.length) failed = true;

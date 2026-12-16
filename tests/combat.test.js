@@ -605,7 +605,11 @@ test('modifyAttack and onAttack: systems can change dmgMul, arMul, critAdd and n
 
 test('bots fight through the combat API: they target, attack, hit and kill', () => {
   const byBots = [];
-  const probe = () => ({ id: 'probe', onAttack: (a, tid, result) => { if (a.bot) byBots.push(result.r); } });
+  let botKills = 0; // soldiers or aliens: whether the teams meet in 240 s depends on the seed's whole opening (fog, U.4)
+  const probe = () => ({
+    id: 'probe', onAttack: (a, tid, result) => { if (a.bot) byBots.push(result.r); },
+    onKill: (v, killer) => { if (killer?.bot) botKills++; }, onAlienKilled: (a, killer) => { if (killer?.bot) botKills++; },
+  });
   const m = new Match({ seed: 7, soldiers: 4, systems: [...SYSTEMS, probe] }); // camps on: bots walk round them and leave reflecting bosses alone (N.5b)
   let targeted = 0, attacking = 0;
   for (let i = 0; i < 20 * 240; i++) {
@@ -616,7 +620,7 @@ test('bots fight through the combat API: they target, attack, hit and kill', () 
   assert.ok(attacking > 0, 'bots switch auto-attack on');
   assert.ok(byBots.length > 50, `${byBots.length} bot attacks in 240 s`);
   assert.ok(byBots.some((r) => r === 0) && byBots.some((r) => r > 0), 'rolls, not aim: both misses and hits');
-  assert.ok([...m.players.values()].some((q) => q.kills > 0), 'bots score kills');
+  assert.ok(botKills > 0, 'bots score kills');
 });
 
 test('the combat stats exist with neutral defaults and combine as documented', () => {

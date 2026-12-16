@@ -25,11 +25,12 @@ export const OPTIONS = {
   skill: [['recruit', 'Recruit', 'Forgiving'], ['veteran', 'Veteran', 'Fair fight'], ['elite', 'Elite', 'Sharp']],
   fields: [['3', 'Three', 'Short match'], ['5', 'Five', 'Full map']],
   pressure: [['low', 'Low', 'Slow aliens'], ['normal', 'Normal', 'Standard'], ['high', 'High', 'Fast aliens']],
+  combat: [['choice', 'Player choice', 'Tab or aim'], ['tab', 'Tab-target only', 'No aim mode'], ['aim', 'Aim only', 'First person']],
 };
-export const OPTION_TITLES = { budget: 'Gear budget', skill: 'Bot skill', fields: 'Control Fields', pressure: 'Alien pressure' };
+export const OPTION_TITLES = { budget: 'Gear budget', skill: 'Bot skill', fields: 'Control Fields', pressure: 'Alien pressure', combat: 'Combat' };
 export const SIZE = { min: 2, max: 10 };
 export const NAME_MAX = 24;
-export const DEFAULT_SETTINGS = { budget: 'skirmish', size: 5, skill: 'veteran', fields: '5', pressure: 'normal' };
+export const DEFAULT_SETTINGS = { budget: 'skirmish', size: 5, skill: 'veteran', fields: '5', pressure: 'normal', combat: 'choice' };
 
 export const LOBBY_UI = {
   pollMs: 3000,
@@ -71,6 +72,8 @@ export const PREDEPLOY = {
   bringNote: 'Pick gear to bring: win and you keep it; lose and it is gone, unless you bank it in the Vault. Leaving early counts as a loss.',
   bringFresh: 'This match starts everyone without gear: you cannot bring any. Everything you find can be drafted if your team wins.',
   meter: (used, budget, n, max) => `Gear ${used.gear} of ${budget === Infinity ? 'no limit' : budget} | modules ${used.modules} of ${budget === Infinity ? 'no limit' : budget} | ${n} of ${max} items`,
+  presetLabels: ['Last used', 'Before that', 'Earlier'],
+  presetTitle: (n, skipped) => `Select these ${n} item${n === 1 ? '' : 's'}${skipped ? ` (${skipped} skipped: gone, in use or over budget)` : ''}`,
   stashGuest: 'Guests have no stash. Sign in to keep what you win.',
   stashEmpty: 'Your stash is empty.',
   stashError: 'Could not load your stash.',

@@ -2,7 +2,7 @@
 // then the HUD overlap audit, with a one-screen summary. Same checks as `npm run check` + `npm run smoke` +
 // `node tools/hud-overlap.mjs`; nothing is skipped.
 //
-//   node tools/gate.mjs [--overlap] [--jobs N] [--smoke-jobs N] [--only unit,sim,build,smoke,hud] [--port 3199] [--hud-moved]
+//   node tools/gate.mjs [--overlap] [--jobs N] [--smoke-jobs N] [--only unit,sim,build,smoke,hud] [--port 3199] [--hud-moved] [--verbose] [--phone]
 //
 // Order: phase 1 (deterministic, CPU bound, no timing sensitivity): unit tests, sim and build all at once. Phase 2 (headless Chromium on
 // software GL, timing sensitive): the smoke workers, alone. Phase 3: the HUD audit (soldier and commander views as two processes). --overlap starts
@@ -14,7 +14,7 @@ import { mkdirSync, createWriteStream, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fmtDuration, defaultJobs } from './gate-lib.mjs';
+import { fmtDuration, defaultJobs, failureExcerpt } from './gate-lib.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
@@ -25,6 +25,7 @@ const logDir = path.join(out, 'gate');
 mkdirSync(logDir, { recursive: true });
 const port = Number(opt('port', 3199));
 const overlap = args.includes('--overlap');
+const phone = args.includes('--phone') ? ['--phone'] : []; // desktop-first: phone/touch smoke and HUD sizes only on request
 const smokeJobs = opt('smoke-jobs', String(defaultJobs(cpus)));
 const only = opt('only', '').split(',').filter(Boolean);
 const node = process.execPath;
@@ -34,10 +35,10 @@ const STAGES = [
   { id: 'unit', phase: 1, cmds: [[node, 'tools/run-tests.mjs', '--jobs', opt('jobs', String(cpus)), '--quiet', '--top', '5']], key: /^\d+ files, \d+ tests/ },
   { id: 'sim', phase: 1, cmds: [[node, 'tools/sim.mjs', '--quiet', '--expect-end']], key: /^RESULT / },
   { id: 'build', phase: 1, cmds: [[node, 'node_modules/vite/bin/vite.js', 'build']], key: /built in/ },
-  { id: 'smoke', phase: 2, cmds: [[node, 'tools/smoke.mjs', '--jobs', smokeJobs, '--port', String(port), '--out', out]], key: /^(All scenarios passed|\d+ scenario\(s\) FAILED)/ },
+  { id: 'smoke', phase: 2, cmds: [[node, 'tools/smoke.mjs', '--jobs', smokeJobs, '--port', String(port), '--out', out, ...phone]], key: /^(All scenarios passed|\d+ scenario\(s\) FAILED)/ },
   { id: 'hud', phase: 3, cmds: [
-    [node, 'tools/hud-overlap.mjs', '--only', 'soldier', '--port', String(port + 200), '--out', path.join(out, 'hud'), ...(args.includes('--hud-moved') ? ['--moved'] : [])],
-    [node, 'tools/hud-overlap.mjs', '--only', 'commander', '--port', String(port + 210), '--out', path.join(out, 'hud'), ...(args.includes('--hud-moved') ? ['--moved'] : [])],
+    [node, 'tools/hud-overlap.mjs', '--only', 'soldier', '--port', String(port + 200), '--out', path.join(out, 'hud'), ...(args.includes('--hud-moved') ? ['--moved'] : []), ...phone],
+    [node, 'tools/hud-overlap.mjs', '--only', 'commander', '--port', String(port + 210), '--out', path.join(out, 'hud'), ...(args.includes('--hud-moved') ? ['--moved'] : []), ...phone],
   ], key: /^HUD overlap audit/ },
 ].filter((s) => !only.length || only.includes(s.id));
 
@@ -77,7 +78,7 @@ if (overlap) {
 results.sort((a, b) => STAGES.findIndex((s) => s.id === a.id) - STAGES.findIndex((s) => s.id === b.id));
 
 const bad = results.filter((r) => !r.ok);
-for (const r of bad) console.log(`\n=== ${r.id} FAILED (exit ${r.codes.join(',')}); full log ${path.join(logDir, `${r.id}.log`)}\n${r.text.trim().split('\n').slice(-40).join('\n')}`);
+for (const r of bad) console.log(`\n=== ${r.id} FAILED (exit ${r.codes.join(',')}); full log ${path.join(logDir, `${r.id}.log`)}\n${(args.includes('--verbose') ? r.text.trim().split('\n').slice(-40) : failureExcerpt(r.text)).join('\n')}`);
 console.log(`\n${'stage'.padEnd(8)}${'time'.padStart(8)}  status`);
 for (const r of results) console.log(`${r.id.padEnd(8)}${fmtDuration(r.ms).padStart(8)}  ${r.ok ? 'passed' : 'FAILED'}`);
 console.log(`\ngate ${bad.length ? `FAILED (${bad.map((r) => r.id).join(', ')})` : 'PASSED'} in ${fmtDuration(Date.now() - started)}${overlap ? ' (overlapped)' : ''}. Logs and screenshots: ${out}`);

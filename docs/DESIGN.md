@@ -26,6 +26,7 @@ Status: **design**. Nothing here is implemented yet. Numbers are starting points
 
 | Question | Decision |
 |---|---|
+| Which devices? | **Desktop-first** (owner decision 2026-12-14): mouse and keyboard on a desktop or laptop. Touch-only devices get a notice with "Try anyway"; the touch code that exists stays but new features need no phone layout or touch path. Revisit after testers play: if many visits come from phones, a separate phone commander mode is the version worth building. |
 | What does the losing team lose? | Only the gear its players brought into the match and did not bank. The stash is never touched. |
 | Does solo play grant permanent rewards? | No. Solo uses a **Sandbox Armory** (§10) with every item available for practice, and nothing persists. |
 | Can gear bypass tech unlocks? | No. Tech still gates every weapon; gear modifies weapons, armor and abilities. |
@@ -43,6 +44,7 @@ Status: **design**. Nothing here is implemented yet. Numbers are starting points
 | Picking up your own brought item? | It becomes *found*: once dropped, it is loot like any other. |
 | Can soldiers find commander modules? | Yes. Any player can carry and equip modules (module slots can be changed any time); they apply while that player holds the commander seat. |
 | How do soldiers fight? | Tab/click targeting, auto-attack and an action bar, with hits decided by stat rolls, not aim (§16). Replaces first-person shooting (owner, 2026-12-05). |
+| Can soldiers aim and shoot for real? | Yes, as **aim mode** beside tab-target (§17.17, owner 2026-12-12): first person only, no hit roll, +10% damage, the player switches during the match; the match option `settings.combat` allows choice, tab only or aim only. |
 | How many nests? | 7 sites: 2 weak 'home' nests near each base, a mirrored pair of 'flank' nests, and the centre lair (§7.2 read as "2 per base + 2 flanks + lair"). |
 | Does the AI commander use modules? | Yes: its seat gets generated modules up to the budget, like bots get gear (§5). |
 | Generated bot gear tier? | At most Tier 4; Relics only come from loot, so bots never start with the largest effects. |
@@ -88,6 +90,8 @@ Status: **design**. Nothing here is implemented yet. Numbers are starting points
 | Program | 1 | One active ability on a cooldown (key **F** is pickup, so programs use **E**). |
 | Utility | 1 | A stack of single-use items (key **4** replaces the grenade slot when a utility is equipped). |
 | Pack | 6 | Unequipped items carried in the match: loot, spares, items being taken to the Vault. |
+
+Planned (owner decision 2026-12-14, §17.18, Track G): armor becomes 6 body pieces (head, shoulders, chest, hands, legs, feet) and the implants go into 3 body sockets (cortex, optic, spine).
 
 ### 3.4 Commander modules
 
@@ -598,6 +602,10 @@ Feats in online matches give catalysts. Each catalyst belongs to a trait family.
 | **Reroll** | 1 catalyst of the trait's family | Reroll that trait's value. |
 | **Salvage** | An item | Breaks it into 1 catalyst of a random family it had (Tier 3+ only) |
 
+- **As built (P6.2):** merge keeps the better roll of a trait both copies have and carries over a trait only one copy has; its
+  catalysts are of a family the player names among the items' traits, else the family with the most traits. A reroll is a fresh roll
+  and can come out lower. Salvage never picks a family already at the cap. Command catalysts make up any shortfall, but only on
+  commander modules.
 - Stash limit: 60 items, 99 of each catalyst.
 - Merge is the main upgrade path, in the style of merge games: duplicates are always useful.
 
@@ -1184,10 +1192,17 @@ and are meant to be cleared by one soldier (Lure, 17.11). **Camp kills give no a
 alien XP of mob and boss kills; data flag `axp: 0`). Loot found at camps can be **shared through the Team Locker** (17.12).
 Nests are the alien XP source (7.2), so the two jobs give different rewards and the team can assign one soldier to each.
 
+**Camp creatures (Q.7b).** Camps are wild beasts of the open land, not Vey; nests keep the Vey. Each camp type copies the numbers
+of the Vey it replaced (`camp: true` and `stands` in `aliens-data.js`), so camp balance did not change; only names and models did.
+- **Sporecap** (the small fast biter, was Skitter): a spined fungus-beast that scuttles out of the grass in packs of a few. Model: Ultimate Monsters Blob Mushnub_Evolved.
+- **Gloomtoad** (the ranged spitter): a dusk-yellow marsh toad that lobs gouts of venom from the edge of the ring. Model: Big Frog.
+- **Gravelmaw** (the heavy melee brute, late camps): a stone-toothed digger that shrugs off blows from the front. Model: Big Fish, tinted stone grey.
+- **Hoarfur** (the camp boss, was the Brood Warden): an ancient shaggy alpha that rules the camp and shares its hurts with its pack through the reflect. Model: Big Yeti.
+
 **As built (N.5, `wp/N.5-camps`).** Numbers are in `shared/game/camps-data.js`; the system is `systems/camps.js`.
 - 6 to 10 camps by arena size (8 at the 520 m arena): mirrored pairs from the seed, the first two pairs 32-42 m from an
   abandoned outpost, the rest in open dry ground at least 150 m from a base, 75 m from a nest and 95 m from each other.
-  A camp is a Brood Warden (alien type `warden`, 1500 hp, 44 melee damage, scaled up Carapace model with an ember crest)
+  A camp is a Brood Warden (alien type `warden`, 1100 hp, 44 melee damage; replaced by Hoarfur in Q.7b, see below)
   and 4 mobs at threat 1 (+1 per two threat levels, up to 8; carapaces from threat 4, at most two) at 7.5 m.
 - Aggro: skitters 22 m, spitters 30 m, carapaces 18 m (nest packs use 34-46 and call each other; camps do not).
   The boss sleeps (16 m zone) until it is hit (from any range), until half the ring is dead while the fight goes on, or
@@ -1731,3 +1746,147 @@ so a modified client can compute where sites are (and the terrain flattens at th
 The owner dislikes the generated race models and prefers existing assets. Direction: Quaternius Universal Base Characters (CC0 per the pack page) plus the Universal Animation Library on one humanoid rig, with our own sci-fi armour, helmets, packs and weapons added as bone-attached parts (procedural or Blender-modelled). Races differ by body proportions (the base ships Superhero, Regular and Teen proportions), scale and armour; factions by palette and trim. Open points the spike answers: separate body parts or one mesh (hiding skin under plates), bone names and sockets, triangle and file budget, quality of the clips for melee and death, and whether the Graven and Kestrel silhouettes work on a human rig. Licence: only CC0 assets may be committed to the public repo; Quaternius Asset Licence v1.0 assets (no redistribution as assets) are fetched by script and kept out of git, and the built game files that incorporate them are a Product (allowed). Record every asset's source and licence in `docs/ASSETS.md`.
 
 Other ready-made art, all found on Quaternius pack pages (CC0, glTF) unless noted: **vegetation** from Stylized Nature MegaKit (116 models, 40 trees; decided, Q.6); **creatures** from Ultimate Monsters (50 animated) and the Sci-Fi Essentials Kit enemies (eye drone, quad shell, trilobite) (Q.7); **guns** from Sci-Fi Modular Gun Pack (78 modular parts and assembled guns) and the Essentials Kit guns (pistol, revolver, rifle, sniper) (Q.8), mapped by weapon id to parts and sockets in data; **melee** from CC0 packs on itch.io and the Quaternius Modular Weapons Pack (medieval; Blender conversion to glTF), with the sci-fi energy edge added in code because no free sci-fi blade pack exists (Q.9); **props and pickups** from the Essentials Kit (crates, barrels, lockers, grenade, mine, health pack) (Q.10). The Modular Sci-Fi MegaKit (277 grid-based interior pieces) is for corridors and rooms and does not suit outdoor base building. Buildings and the stronghold stay procedural for now: no ready-made set matches our structure types. Gameplay data (hit boxes, stats, timings) never changes because of a model swap.
+
+### 17.17 Aim mode: first-person shooting beside tab-target (owner request 2026-12-12; planned, Track A)
+
+Tab-target (§16) stays the base combat model. **Aim mode** adds a true first-person shooter way to fight next to it.
+Each player picks their mode and can switch during a match. Aim mode takes more skill, so its hits deal a little more damage.
+
+**Owner decisions (2026-12-12):**
+- **Damage bonus +10%** on aim-mode hits (`AIM.damageBonus = 1.10` in `aim-data.js`; tuned later from playtests).
+- **First person only.** Aim mode always uses the first-person camera. The narrower view of the field is part of the trade.
+- **No hit roll** in aim mode to start with: a shot hits whatever `match.trace()` hits, and a miss is the player's own miss.
+- **Per-match option** `settings.combat`: `'choice'` (default: each player picks and may switch), `'tab'` (tab-target only) or
+  `'aim'` (aim mode only). Solo and the lobby's match settings expose it like the other options (§5).
+
+**Rules.**
+- **Keys (owner 2026-12-12):** the toggle defaults to **Alt+`** (beside the command menu, which stays on `` ` ``); both go into the
+  rebindable key table (`keybinds.js`; the command key is hardcoded in `command-ui-data.js` today). In aim mode **A/D strafe** and the
+  mouse turns (standard shooter layout, mouse-look always on under pointer lock); tab mode keeps A/D turning and Z/C strafing.
+- **Switching:** the toggle key works when `settings.combat` is `'choice'`. A switch takes `AIM.switchDelay`
+  (about 2.5 s, no firing or casts during it) and cannot start during a cast. This stops players flipping modes shot by shot.
+  Switching from tab keeps the aim target (§16.8) as a highlight. Switching from aim leaves combat.
+- **Firing:** in aim mode the left mouse button fires the held weapon at its normal attack interval, ammo and reload. The client sends
+  `shot { o, d, ts }` (origin, unit direction, client time). The server checks the origin is near the player's eye (`AIM.originSlack`),
+  the weapon's attack interval and ammo, and `d` is a unit vector. It then rewinds soldiers and creatures to the shot's time
+  (lag compensation, at most `AIM.maxRewind`, about 250 ms) and calls `match.trace()`.
+- **Damage:** a hit deals the weapon's normal damage roll × `AIM.damageBonus` × the usual multipliers and mitigation. A head hit (the
+  `head` flag `trace()` already reports) is a crit at the normal crit damage. Aim-mode shots skip the AR/DEF hit-chance roll and the DEF
+  movement and cover bonuses, because aiming already pays for those (a running target is harder to aim at and cover blocks the ray).
+- **Mixed fights:** the attacker's mode decides. A tab player attacking an aim player rolls as in §16.3; an aim player's shot at a tab
+  player uses the ray.
+- **Weapons:** scatter fires `AIM.scatterPellets` rays in a cone, each carrying a share of the damage. Launcher and grenades fire their
+  projectile along the aim direction and splash where it lands. The Nano Mender heals the friendly under the crosshair. Melee swings hit
+  the first target in a short cone in front (`AIM.meleeCone`, range from the weapon).
+- **Action bar:** works unchanged. Targeted actions take what is under the crosshair (within the action's range), else the aim target.
+  Rail *Aimed Shot* and similar casts fire along the crosshair when the cast ends.
+- **Structures** are hit by the ray like anything else (they are never "missed" in tab mode either).
+- **HUD:** pointer lock, a crosshair, hit markers (hit, head, kill), and a mode indicator next to the Combat button. Phones default
+  to tab; aim mode on touch is allowed but not tuned.
+
+**Bots.** Bots can use aim mode (codebase rule: every mechanic works for bots). A bot in aim mode fires real `shot`s through the same
+server path, with a skill model in data (`AIM_BOT`: reaction time, aim spread growing with range and target speed, tracking lag, head
+aim share). Bots choose a mode by a fixed roll on their id (`AIM_BOT.share`) when the match allows a choice. The AI-only sim prints
+damage per mode, so the bonus can be compared with tab play.
+
+**Risks.**
+- **Cheating:** browser aimbots are easy to write and the bonus rewards them. The server validates every shot, rate-limits, and logs
+  accuracy and head-hit rates per player (`AIM.flag` thresholds) for review. Keep the bonus modest.
+- **Balance needs humans:** bots are not people, so the sim only checks that aim mode works and is in range. The bonus is tuned from playtests.
+  Rough comparison: tab expected damage = hit chance × damage; aim = accuracy × damage × 1.10.
+- **Netcode:** without rewind the game feels wrong (other soldiers are drawn about 100 ms in the past at 20 Hz snapshots). The position
+  history is about 1 s per soldier and creature, kept on the server only.
+
+**As built (A.1).** Aim-mode actions also skip the hit roll and get x1.10, not only shots. Aim mode ignores the ranged settle rule.
+A cloaked soldier beyond reveal range is a miss. An `action` message may carry the aim direction `d`, and the server picks the target
+under the ray. The switch completes on a timer and leaves combat in both directions, keeping the aim target. Per-player accuracy is in
+`match.aim.stats` and `report()`.
+
+**Owner decision 2026-12-13:** bots' aim mode is spread evenly per team and across professions (same aiming count per team, round-robin
+over professions), replacing the per-id roll (A.3b).
+
+**As built (A.3).** Bots aim with a skill model (`bot-aim.js`, `AIM_BOT`): reaction time, flick error, tracking lag, spread by range and
+speed, head share; 40% of bots aim, rolled once on their id. At default skill aim bots deal about the same damage as tab bots (sim
+ratio 1.06 to 1.15), hitting about 20% of shots against tab's ~70% roll.
+
+**Protocol (to register in ARCHITECTURE when built):** client `aimmode { on }`, `shot { o, d, ts }`; server `aimmode { id, on, at }`
+(mode change event, so other clients can show it), shot results through the existing `hit` event with a `head` flag.
+
+### 17.18 Gear overhaul: body slots, item art and a paper-doll window (owner request 2026-12-14; planned, Track G)
+
+The owner's view after playtesting: the draft window doesn't say what an item is (armor, program, implant ...). The whole gear
+experience needs an overhaul: a better-designed gear window, more armor pieces mapped to parts of the body, a body
+silhouette with items placed where they are worn, distinct artwork for every item, and armor that visibly changes the
+character. Owner decisions (2026-12-14): **6 armor pieces**, **implants in fixed body sockets**, and **item art rendered
+from 3D models for armor plus hand-authored SVG for everything else** (free tools only, no AI images).
+
+**Slots (replaces §3.3's single armor slot and two free implant slots).**
+
+| Group | Slots | Notes |
+|---|---|---|
+| Armor | head, shoulders, chest, hands, legs, feet | Each armor item is one piece with a `piece` field. A full set of one tier gives about what one armor gives today: each piece's stats are its share (`ARMOR_SHARE` in data, e.g. chest 0.30, legs 0.20, head 0.15, shoulders 0.15, hands 0.10, feet 0.10). Today's 8 armor bases become 8 armor **families** (Weave, Aegis, Scrap Mail, Rig, Graven, Kestrel, Lumen, Sapper), each with all 6 pieces. Mixed sets are allowed; an optional set bonus at 4 and 6 pieces of one family is a data knob (off by default). |
+| Implant | cortex (head), optic (eyes), spine (back) | Every implant names one socket. The current 10 implants are assigned to sockets in data (3–4 each); a third implant raises power, so implant values get a trim factor in data, set by the balance pass. |
+| Weapon mod | 2 | Unchanged, shown under the weapons they fit. |
+| Program | 1 | Unchanged. |
+| Utility | 1 | Unchanged. |
+| Pack | 6 | Unchanged. |
+
+**Gear rating and budgets.** Armor piece rating = the tier rating × its share, rounded in data so a full set rates about
+what one armor rated. Match budgets (§5) stay comparable. Bots' generated gear (§5) fills pieces and sockets up to the
+budget, matching their style.
+
+**Old items.** A migration turns each stored armor item into the chest piece of its family (same tier and traits, stats
+re-scaled to the chest share). Each stored implant gets its family's socket. Nobody loses an item.
+
+**Item art.** Every item base has its own icon.
+- Armor icons are rendered from the piece's own 3D model (the same parts the character wears) by a build script into a
+  committed icon atlas.
+- Implants, programs, mods and utilities get hand-authored SVG icons (own work, in code), one per base.
+- Tier shows as frame colour plus a pip count. Faction shows as a corner badge.
+- Icons are used everywhere an item appears: gear window, pack, draft, locker, vault, workshop, loot crate prompt, kill
+  feed of drops.
+
+**Gear window (paper doll).**
+- The centre holds a body silhouette of your race. The 6 armor slots sit on the head, shoulders, chest, hands, legs and
+  feet, and the 3 implant sockets show as small nodes on the head, eyes and spine.
+- The right column holds weapons, each with its fitted mod slots, then program and utility. The pack grid is below.
+- Hover or tap shows a card: icon, name, kind and slot ("Armor · Legs", "Implant · Optic"), tier, faction, traits with
+  values, gear rating, the weapon it fits, and a comparison with what is worn in that slot.
+- Drag or click to equip, with the tier and zone rules of §4.
+- Phone layout: the silhouette above, the lists below.
+
+**Draft and other item lists.** Every card shows the icon, kind and slot, tier, traits, rating and an "upgrade / sidegrade"
+hint against what you wear. The same card component is used in draft, locker, vault, workshop and loot prompts.
+
+**Armor on the character.**
+- Each worn piece swaps the plates of its body part (Q.3 sockets) for that family's shape: Graven heavy, Kestrel fins,
+  Lumen glow lines, and so on.
+- Tier changes trim and emissive (Q.5).
+- An empty slot shows the bodysuit.
+- Other players see your worn pieces: equip changes go out as an event, and the welcome carries them. They are not in
+  snapshots.
+- Bots wear what they have.
+
+**Camp farming (owner request 2026-12-14).** More gear slots need more drops, and the owner wants them to come mostly
+from the camps, so farming camps becomes a profitable activity. Nests stay objectives, not loot sources. All numbers
+live in `camps-data.js`; the starting values below are for the balance pass to tune.
+- **More and better drops.**
+  - Small mobs: the drop chance rises from 10% to about 30%.
+  - Camp boss: always 2 items (one at Tier 1–2 and one at Tier 2–3), plus the existing chance at Tier 3–4.
+  - Armor pieces get extra weight in camp loot, since there are now 6 slots to fill.
+- **Camp signature.** Each camp gets a seeded armor family and two favoured pieces (for example "Kestrel: legs and
+  feet"). Its loot leans toward them, and the map marker's tooltip shows them, so players can plan routes to finish a
+  set. Mirrored camps get the same signature, so neither team is favoured.
+- **Camp tiers.**
+  - Camps farther from both strongholds have higher threat and better tier weights.
+  - The camps by an outpost are tier 2, and the open-land camps far from both bases are tier 3.
+  - The tier shows on the marker.
+- **Faster respawn.** 420 s becomes about 240 s, so a route of 3–4 camps loops.
+- **Clear streak.** Each time one team clears the same camp again in a row, the boss's chance at Tier 3+ rises by a
+  step, up to a cap. The streak resets when the other team clears that camp. This rewards holding a farming route and
+  makes contested camps worth fighting over.
+- **Separate budget.** Camp items have their own per-match cap in each budget band, so camp loot does not eat the kill
+  and supply drops. Fresh matches get the most camp loot and Veteran the least but best (the §5 logic).
+- **Bots farm.** Bot camp interest (`bot-camps.js`) weighs the signature against the bot's empty or weak slots, the
+  camp tier and its distance. The AI commander may send a farming squad when the team's gear rating is behind. An
+  AI-only sim reports camp clears and camp items per team.

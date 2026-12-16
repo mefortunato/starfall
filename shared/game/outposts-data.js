@@ -49,6 +49,30 @@ export const OUTPOSTS = {
     ramp: { length: 8, width: 2.8, overlap: 0.15 }, // rises `height` over `length`; walkable
     parapet: { height: 1.0, thickness: 0.5, count: 2 }, // low walls on the platform's outer edges
   },
+  // Q.11: the settlement. Small buildings inside the compound, built from 2 m wall modules (the Medieval Village MegaKit's
+  // grid): every side is a row of modules, a door module is a walk-through gap flanked by two jambs, the rest is one solid
+  // run. No interiors (the floor is only drawn). A building's roof is drawn only (no collider): `roof` says whole, broken or gone.
+  // Pieces: bwall (a solid run of modules, `mods` names them), jamb (a door's side posts; the first carries the door module).
+  buildings: {
+    count: [2, 4],               // per outpost (fewer when they do not fit)
+    module: 2,                   // m: the wall module's length
+    sides: [2, 3],               // modules along the short side (inclusive), and the long side below
+    longSides: [2, 4],           // modules along the long side (the short side is never longer)
+    wallHeight: 3.1,             // m: the kit's wall module
+    wallThickness: 0.5,
+    doorGap: 1.3,                // m clear between the door's jambs (the kit's door opening is 1.3 m; a soldier is 0.9 m wide)
+    secondDoorChance: 0.45,      // a door on the opposite side as well (walk through)
+    windowChance: 0.35,          // a plain module is a window
+    styles: [['plaster', 0.5], ['brick', 0.25], ['timber', 0.25]],   // [style, weight]
+    roofs: [['full', 0.55], ['broken', 0.3], ['none', 0.15]],
+    wallGap: 2.6,                // m kept free between two buildings
+    edgeGap: 2.0,                // m kept free between a building and the compound wall
+    towerGap: 1.2,               // m kept free around the watch platform and its ramp
+    tries: 120,                  // placement attempts per building
+  },
+  // Fences (low, hop-able) and a broken wagon: more cover and clutter inside the walls.
+  fences: { count: [1, 2], modules: [2, 3], module: 2, thickness: 0.2, height: 0.8, gap: 1.6, edgeGap: 2.0 },
+  wagon: { chance: 0.55, hx: 1.0, hz: 2.05, height: 1.3, gap: 1.6 },
   barricades: { count: [3, 5], half: [1.3, 2.1], thickness: 0.7, height: [1.0, 1.25], gapOffset: 5.2, inside: 0.6 },
   crates: { count: [3, 6], size: [0.8, 1.05], stackChance: 0.3, spread: 0.7 },
   // Per kind (every kind has a collider): nav = blocks bot routes; look = palette key in OUTPOSTS_LOOK.
@@ -62,8 +86,15 @@ export const OUTPOSTS = {
     parapet: { nav: false, look: 'stone' },
     barricade: { nav: false, look: 'rust' },
     crate: { nav: false, look: 'crate' },
+    bwall: { nav: true, look: 'stone' },     // a run of building wall modules
+    jamb: { nav: false, look: 'stone' },     // a doorway's side post: 0.35 m wide, never steers the 5 m nav grid
+    fence: { nav: false, look: 'wood' },
+    wagon: { nav: false, look: 'wood' },
   },
-  nav: { margin: 0.35 },         // m kept clear of a blocking solid when routing bots
+  // Bot routing: a building's walls steer the nav grid only when they leave the open ground of the compound connected (the 5 m grid
+  // cannot route through the 2.6 m gaps between buildings; sealed pockets would strand bots). checkRadius: the ground examined round
+  // the centre; startOut: how far beyond it the flood starts.
+  nav: { margin: 0.35, checkRadius: 19, startOut: 8 },         // margin: m kept clear of a blocking solid when routing bots
   below: 1.5,                    // m a solid extends under the flat (so it never floats)
 };
 

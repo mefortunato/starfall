@@ -10,7 +10,7 @@ import { readFileSync, mkdirSync, writeFileSync, rmSync, readdirSync } from 'nod
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { partitionLPT, defaultJobs, extractScenarioNames, parseResultLine, readJson, fmtDuration } from './gate-lib.mjs';
+import { partitionLPT, defaultJobs, extractScenarioNames, parseResultLine, readJson, fmtDuration, isTouchScenario } from './gate-lib.mjs';
 
 /** Runs the smoke suite. `args` is the CLI argument list (without node and script); returns the exit code (0 pass, 1 failures, 2 usage). */
 export async function runSmoke(args, scriptUrl) {
@@ -24,7 +24,9 @@ export async function runSmoke(args, scriptUrl) {
   const out = path.resolve(opt('out', 'smoke-out'));
   const port = Number(opt('port', 3199));
   const only = opt('only', '');
-  const wanted = only ? only.split(',').map((x) => x.trim()).filter(Boolean) : all;
+  // Desktop-first: touch scenarios run only with --phone or when named in --only.
+  const wanted = only ? only.split(',').map((x) => x.trim()).filter(Boolean) : all.filter((n) => args.includes('--phone') || !isTouchScenario(n));
+  if (!only && !args.includes('--phone')) console.log(`smoke: ${all.filter(isTouchScenario).length} phone/touch scenario(s) skipped (desktop-first; --phone runs them)`);
   const unknown = wanted.filter((n) => !all.includes(n));
   if (unknown.length) { console.error(`unknown scenario(s): ${unknown.join(', ')}\nknown: ${all.join(', ')}`); return 2; }
   const names = all.filter((n) => wanted.includes(n)); // declared order

@@ -63,9 +63,14 @@ export default function services(match) {
 
   function enter(p) {
     if (open.has(p) || !canUseServices(match, p)) return false;
+    if (match.combat?.inCombat?.(p)) return false;
     open.add(p);
     match.combat.setTarget(p, null);
     match.combat.disengage(p);
+    match.actions?.cancel?.(p, 'services');
+    match.vault?.cancel?.(p, 'services');
+    match.redeploy?.cancel?.(p, 'services');
+    match.recall?.cancel?.(p, 'services');
     send(p, { t: 'svc', on: true });
     return true;
   }
@@ -156,7 +161,9 @@ export default function services(match) {
     messages: {
       svc(p, msg) {
         if (msg.on === false) { exit(p, 'closed'); return; }
-        if (!enter(p) && !open.has(p)) send(p, { t: 'err', m: 'Get closer to your stronghold to use its services.' });
+        if (!enter(p) && !open.has(p)) {
+          send(p, { t: 'err', m: canUseServices(match, p) ? 'Cannot use services while in combat.' : 'Get closer to your stronghold to use its services.' });
+        }
       },
       swap(p, msg) {
         if (!open.has(p)) return;

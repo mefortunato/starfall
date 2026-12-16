@@ -19,7 +19,7 @@ const flatD = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 /** A frozen match: `p` is a skill-1 team-0 bot on open flat ground, `foes` are brainless team-1 soldiers to place. */
 function arena({ seed = 7, weapon = 'carbine' } = {}) {
   // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
-  const m = new Match({ seed, soldiers: 4, settings: { opening: false, outposts: false, camps: false } });
+  const m = new Match({ seed, soldiers: 4, settings: { opening: false, outposts: false, camps: false, combat: 'tab' } });
   run(m, MATCH.firstSpawnTime + 1);
   for (const t of m.teams) { t.ai.update = () => {}; t.order = null; }
   const far = (x, z) => Math.hypot(x, z) < m.map.radius - 80 && (m.map.nests ?? []).every((n) => Math.hypot(n.x - x, n.z - z) > 110)
@@ -60,6 +60,8 @@ test('only melee foes it can outrun are kited, and only with a ranged weapon tha
   const ent = (type) => ({ kind: 'entity', obj: { def: ALIENS[type] }, pos: p.pos });
   assert.equal(b.meleeFoe(ent('carapace')), true, 'a Carapace is slow enough');
   assert.equal(b.meleeFoe(ent('warden')), true);
+  assert.equal(b.meleeFoe(ent('hoarfur')), true);
+  assert.equal(b.meleeFoe(ent('gloomtoad')), false, 'a Gloomtoad is ranged');
   assert.equal(b.meleeFoe(ent('skitter')), false, 'a Skitter is too fast to run from');
   assert.equal(b.meleeFoe(ent('spitter')), false, 'a Spitter is ranged');
   const q = foes[0];

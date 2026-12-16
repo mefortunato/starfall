@@ -5,7 +5,10 @@
 //   POST /api/login     { username, password }  → { account, token, expiresAt }   + session cookie
 //   POST /api/logout                             → { ok: true }                    clears the cookie
 //   GET  /api/me                                 → { account }
-//   GET  /api/stash                              → { cap, catalystCap, items, catalysts }   (read-only)
+//   GET  /api/stash                              → { cap, catalystCap, items, catalysts, presets }   (read-only; items brought into a running match carry locked: true;
+//                                                   presets: the last 3 brought loadouts, newest first, [{ uids, at }])
+//   POST /api/workshop/merge|fuse|reroll|salvage  one transaction each (server/workshop.js, DESIGN §11.2) → { ok, action, result?, consumed, cost, spent, gain?, stash }
+//   POST /api/workshop/preview  { action, ...same fields }  → what the action would do, nothing changes
 //
 // Authentication is the `sf_session` cookie (HttpOnly, SameSite=Strict, same-origin) or `Authorization: Bearer <token>`.
 // Cross-origin callers need the origin in STARFALL_CORS_ORIGINS and must use the bearer token; cookies are never sent
@@ -14,7 +17,11 @@
 
 import { SESSION } from './account-data.js';
 import { AuthError } from './auth.js';
-import { readStash } from './stash.js';
+import { readStash, StashError } from './stash.js';
+import { listPresets } from './presets.js';
+import { createWorkshop, WorkshopError } from './workshop.js';
+import { RateLimiter } from './ratelimit.js';
+import { WORKSHOP_LIMIT } from './limits-data.js';
 
 const SECURITY_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -91,7 +98,9 @@ async function readJson(req, limit) {
  * Build the API handler. `db` and `auth` are null when no database is configured.
  * Returns handle(req, res) → true if the request was for /api/ (and has been answered), false otherwise.
  */
-export function createApi({ db, auth, config, log = null }) {
+export function createApi({ db, auth, config, log = null, locked = () => false, now = Date.now }) {
+  const workshop = db ? createWorkshop({ db, locked }) : null;
+  const workshopLimit = new RateLimiter(WORKSHOP_LIMIT, { now });
   const secureCookie = (req) => (config.cookieSecure === 'auto' ? isHttps(req, config.trustProxy) : config.cookieSecure);
   const cookie = (req, value, maxAgeS) =>
     `${SESSION.cookie}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeS}${secureCookie(req) ? '; Secure' : ''}`;
@@ -127,8 +136,39 @@ export function createApi({ db, auth, config, log = null }) {
       return { body: { ok: true }, clearCookie: true };
     },
     'GET /api/me': async (req) => ({ body: { account: pub(await need(req)) } }),
-    'GET /api/stash': async (req) => ({ body: await readStash(db, (await need(req)).id) }),
+    'GET /api/stash': async (req) => {
+      const id = (await need(req)).id;
+      return { body: { ...(await readStash(db, id, { locked })), presets: await listPresets(db, id) } };
+    },
+    'POST /api/workshop/preview': async (req) => {
+      const acct = await need(req);
+      throttle(acct.id);
+      const body = await readJson(req, config.maxBodyBytes);
+      return { body: await workshopCall(() => workshop.preview(acct.id, body.action, body)) };
+    },
   };
+  for (const action of ['merge', 'fuse', 'reroll', 'salvage']) {
+    routes[`POST /api/workshop/${action}`] = async (req) => {
+      const acct = await need(req);
+      throttle(acct.id);
+      const body = await readJson(req, config.maxBodyBytes);
+      return { body: await workshopCall(() => workshop.act(acct.id, action, body)) };
+    };
+  }
+  /** Per account, workshop calls (previews too) are counted; past the limit the account waits (429 with Retry-After). */
+  function throttle(accountId) {
+    const key = `ws:${accountId}`;
+    const wait = workshopLimit.wait(key);
+    if (wait) throw new HttpError(429, 'rate_limited', 'Too many workshop actions, try again shortly', { 'Retry-After': String(Math.ceil(wait / 1000)) });
+    workshopLimit.hit(key);
+  }
+  async function workshopCall(fn) {
+    try { return await fn(); } catch (e) {
+      if (e instanceof WorkshopError) throw new HttpError(e.status, e.code, e.message);
+      if (e instanceof StashError) throw new HttpError(e.code === 'short' ? 409 : e.code === 'not_found' ? 404 : 422, e.code, e.message);
+      throw e;
+    }
+  }
   const session = (out) => ({ account: pub(out.account), token: out.token, expiresAt: out.expiresAt });
   const pub = (a) => ({ id: a.id, username: a.username });
   async function need(req) {

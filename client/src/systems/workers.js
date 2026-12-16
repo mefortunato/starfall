@@ -165,7 +165,7 @@ export default function workers(game) {
   function bar(e) {
     if (e.bar) return e.bar;
     const grp = new THREE.Group();
-    const back = new THREE.Mesh(g.plane, mt.barBack), fill = new THREE.Mesh(g.plane, mt.barFill);
+    const back = new THREE.Mesh(g.plane, mt.barBack), fill = new THREE.Mesh(g.plane, mt.barFill.clone());
     back.scale.set(VIEW.barWidth, 0.14, 1);
     fill.position.z = 0.01;
     back.renderOrder = 20; fill.renderOrder = 21;

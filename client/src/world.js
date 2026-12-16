@@ -271,4 +271,21 @@ export class World {
       else if (o.isMesh && o.geometry !== this.obeliskGeo && o.geometry !== this.obeliskGlowGeo) o.geometry.dispose();
     });
   }
+
+  dispose() {
+    for (const chunk of this.chunks.values()) this.disposeChunk(chunk);
+    this.chunks.clear();
+    this.trees?.dispose?.();
+    this.ponds?.dispose?.();
+    this.flora?.dispose?.();
+    this.pads?.traverse?.((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
+    this.pads?.removeFromParent?.();
+    this.groundMat?.dispose?.();
+    this.rockGeo?.dispose?.();
+    this.rockMat?.dispose?.();
+    this.obeliskGeo?.dispose?.();
+    this.obeliskGlowGeo?.dispose?.();
+    this.obeliskMat?.dispose?.();
+    this.obeliskGlowMat?.dispose?.();
+  }
 }

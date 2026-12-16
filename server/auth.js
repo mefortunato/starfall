@@ -122,7 +122,9 @@ export function createAuth(db, { now = Date.now, scryptParams = SCRYPT, limits =
       const key = typeof username === 'string' ? username.toLowerCase().slice(0, 64) : '';
       const wait = Math.max(loginIp.wait(ip), loginUser.wait(key));
       if (wait) throw throttled(wait);
-      const fail = () => { loginIp.hit(ip); loginUser.hit(key); return new AuthError('bad_login', BAD_LOGIN, 401); };
+      loginIp.hit(ip);
+      loginUser.hit(key);
+      const fail = () => new AuthError('bad_login', BAD_LOGIN, 401);
       if (typeof username !== 'string' || typeof password !== 'string' || password.length > PASSWORD.max || username.length > USERNAME.max) {
         await dummy;
         throw fail();
@@ -130,7 +132,6 @@ export function createAuth(db, { now = Date.now, scryptParams = SCRYPT, limits =
       const row = await db.get('SELECT id, username, pass_hash FROM accounts WHERE username_lower = ?', [key]);
       const ok = await verifyPassword(password, row ? row.pass_hash : await dummy);
       if (!row || !ok) throw fail();
-      loginIp.reset(ip);
       loginUser.reset(key);
       return db.transaction(async (tx) => {
         await tx.run('UPDATE accounts SET last_login_at = ? WHERE id = ?', [now(), row.id]);

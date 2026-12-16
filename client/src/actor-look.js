@@ -78,7 +78,7 @@ function patchMaterial(mat, u, kind, bindMin, height) {
   mat.userData.actorLook = true;
   const own = { uKind: { value: kind }, uToModel: { value: new THREE.Matrix4() } };
   mat.userData.look = own;
-  mat.customProgramCacheKey = () => 'actorlook1';
+  mat.customProgramCacheKey = () => `actorlook1_${height.toFixed(4)}`;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, own);
     sh.vertexShader = sh.vertexShader
@@ -288,6 +288,18 @@ class ActorLooks {
       this.meshes.set(scene, mesh);
     }
     return mesh;
+  }
+
+  detachScene(scene) {
+    if (!scene) return;
+    const mesh = this.meshes.get(scene);
+    if (mesh) {
+      this.meshes.delete(scene);
+      mesh.removeFromParent();
+      mesh.geometry?.dispose();
+      mesh.material?.dispose();
+    }
+    for (const [obj] of this.blobs) if (sceneOf(obj) === scene) this.blobs.delete(obj);
   }
 
   tick(dt) {

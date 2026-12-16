@@ -33,6 +33,7 @@ import { Bot, BOT_NAMES } from './bots.js';
 import { terrainHit, rayCylinder } from './ray.js';
 import { CommanderAI } from './commander.js';
 import { SYSTEMS } from './systems/index.js';
+import { cleanLook } from './look-data.js';
 
 const ASSIST_WINDOW = 10;
 
@@ -54,7 +55,8 @@ export class Match {
     this.systems = [];
     this.combat = createCombat(this);
     this.rnd = mulberry32(this.seed ^ 0xbadc0de);
-    this.map = generateMap(this.seed, { outposts: this.settings.outposts !== false, fields: this.settings.fields === false ? false : (this.settings.fields === 3 || this.settings.fields === 5 ? this.settings.fields : true) });
+    this.mapOpts = { outposts: this.settings.outposts !== false, fields: this.settings.fields === false ? false : (this.settings.fields === 3 || this.settings.fields === 5 ? this.settings.fields : true) };
+    this.map = generateMap(this.seed, this.mapOpts);
     this.terrain = mapTerrain(this.map);
     this.colliders = new Colliders();
     this.nav = new NavGrid(this.terrain, this.map.radius);
@@ -161,9 +163,13 @@ export class Match {
   }
 
   broadcast(msg, filter) {
+    const byTeam = new Map();
     for (const c of this.clients) {
       if (!c.player || (filter && !filter(c.player))) continue;
-      const out = this.outgoing(msg, c.player);
+      const team = c.player.team;
+      let out;
+      if (byTeam.has(team)) out = byTeam.get(team);
+      else { out = this.outgoing(msg, c.player); byTeam.set(team, out); }
       if (out) c.send(out);
     }
   }
@@ -224,7 +230,7 @@ export class Match {
       team = humans[0] < humans[1] ? 0 : humans[1] < humans[0] ? 1 : (this.rnd() < 0.5 ? 0 : 1);
     }
     const wantsCommand = msg.role === 'commander' && this.teams[team].commander === null;
-    const p = this.addPlayer({ name, race, team, bot: null, role: wantsCommand ? 'commander' : 'soldier', prof: cleanProfession(msg.profession) });
+    const p = this.addPlayer({ name, race, team, bot: null, role: wantsCommand ? 'commander' : 'soldier', prof: cleanProfession(msg.profession), look: cleanLook(race, msg.look) });
     p.client = client;
     client.player = p;
     if (wantsCommand) this.teams[team].commander = p.id;
@@ -241,7 +247,7 @@ export class Match {
 
   welcome(p) {
     return this.outgoing({
-      t: 'welcome', you: p.id, seed: this.seed, time: this.time, soldiers: this.soldiers,
+      t: 'welcome', you: p.id, seed: this.seed, mapOpts: this.mapOpts, time: this.time, soldiers: this.soldiers,
       players: [...this.players.values()].map(rosterEntry),
       structures: [...this.structures.values()].map(structureEntry),
       teams: this.teams.map((t) => this.teamEntry(t)),
@@ -258,12 +264,12 @@ export class Match {
 
   // ================================================================ players
 
-  addPlayer({ name, race, team, bot, role, prof }) {
+  addPlayer({ name, race, team, bot, role, prof, look = null }) {
     const id = this.nextPid++;
     const shades = TEAM_SHADES[team];
     const p = {
       id, name, race, team, bot, role, client: null, prof: cleanProfession(prof), // profession: chosen at join, locked for the match
-      color: shades[(id * 3) % shades.length],
+      color: shades[(id * 3) % shades.length], look, // Q.4b: the chosen { body, helm } (validated) or null = the seeded pick; bots always null
       alive: false, hp: 0, maxHp: getRace(race).hp,
       pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, onGround: true, yaw: 0, pitch: 0, anim: ANIM.IDLE,
       arsenal: null, loadout: { primary: null, mender: false, grenades: false }, loadoutChosen: false, spawnAt: null,
@@ -321,6 +327,8 @@ export class Match {
       p.role = 'commander';
       team.commander = p.id;
     } else if (msg.role === 'soldier' && p.role === 'commander') {
+      const humans = [...this.players.values()].filter((q) => !q.bot && q.team === p.team && q.role === 'soldier').length;
+      if (humans >= this.soldiers) return p.client?.send({ t: 'err', m: 'Your team has no free soldier seats.' });
       p.role = 'soldier';
       team.commander = null;
       p.respawnAt = this.time + 1;
@@ -391,25 +399,32 @@ export class Match {
 
   onState(p, msg) {
     if (!p.alive || p.bot) return;
-    const now = this.time;
-    const dt = Math.min(Math.max(now - p.lastUpdate, 0.02), 1);
-    p.lastUpdate = now;
     if (!Array.isArray(msg.p) || msg.p.length !== 3) return;
     let [x, y, z] = msg.p.map(Number);
     if (![x, y, z].every(Number.isFinite)) return;
-    const dx = x - p.pos.x, dz = z - p.pos.z;
-    const allowed = MAX_SPEED * getRace(p.race).speed * this.statsOf(p).speed * dt * 1.6 + 2;
+    const now = this.time;
+    const sameTick = p._moveTickAt === now;
+    const dt = sameTick ? 0 : Math.min(Math.max(now - p.lastUpdate, 0.02), 1);
+    const tickDt = sameTick ? p._moveTickDt : dt;
+    const dx = x - p.pos.x, dz = z - p.pos.z, dist = Math.hypot(dx, dz);
+    const tickDist = (sameTick ? p._moveTickDist : 0) + dist;
+    const allowed = MAX_SPEED * getRace(p.race).speed * this.statsOf(p).speed * tickDt * 1.6 + 2;
     const ground = this.terrain.heightAt(x, z);
-    if (Math.hypot(dx, dz) > allowed || y > ground + 60 || Math.hypot(x, z) > this.map.radius - 30) {
+    if (tickDist > allowed || y > ground + 60 || Math.hypot(x, z) > this.map.radius - 30) {
       p.client?.send({ t: 'correct', p: [p.pos.x, p.pos.y, p.pos.z] });
       return;
     }
-    if (!this.reduce('moveCheck', true, p, msg, Math.hypot(dx, dz), dt)) { // N.7: a system's own limit (stamina: the sprint gear)
+    if (!this.reduce('moveCheck', true, p, msg, dist, dt)) { // N.7: a system's own limit (stamina: the sprint gear)
       p.client?.send({ t: 'correct', p: [p.pos.x, p.pos.y, p.pos.z] });
       return;
     }
+    p.lastUpdate = now;
+    p._moveTickAt = now;
+    p._moveTickDt = tickDt;
+    p._moveTickDist = tickDist;
     if (y < ground - 1) y = ground;
-    p.vel.x = dx / dt; p.vel.z = dz / dt; // people's velocity, for the movement bonus to DEF
+    const vdt = dt > 0 ? dt : Math.max(tickDt, 0.02);
+    p.vel.x = dx / vdt; p.vel.z = dz / vdt; // people's velocity, for the movement bonus to DEF
     p.pos.x = x; p.pos.y = y; p.pos.z = z;
     if (Number.isFinite(msg.r)) p.yaw = msg.r;
     if (Number.isFinite(msg.pi)) p.pitch = Math.max(-1.6, Math.min(1.6, msg.pi));
@@ -756,9 +771,10 @@ export class Match {
     if (changed) this.sendTeam(team);
   }
 
+  /** What canPlace needs for a team. `structures` is an array (a snapshot), so one ctx serves many canPlace calls. */
   placementContext(team) {
     return {
-      structures: this.structures.values(), wells: this.map.wells, terrain: this.terrain,
+      structures: [...this.structures.values()], wells: this.map.wells, terrain: this.terrain,
       radius: this.map.radius, flux: this.teams[team].flux, tech: this.teams[team].tech, pads: this.fieldPads ?? null,
       seams: this.map.seams ?? [], // N6d: a depot must stand near an ore seam (systems/gathering.js fills map.seams)
     };
@@ -955,6 +971,7 @@ export class Match {
       // Safety net: anyone left inside a solid (a wall that went up on them...) is moved out.
       if ((this.tickCount + p.id) % STUCK.checkEvery === 0) this.unstick(p);
     }
+    this.hook('afterMove', dt);   // everyone has moved this tick, combat has not run: position history (aim mode lag compensation)
     this.combat.tick(dt);
     this.updateProjectiles(dt);
     this.updateStrikes();
@@ -1013,7 +1030,7 @@ const targetHeight = (q) => q.height ?? getRace(q.race).height;
 
 function rosterEntry(p) {
   return { id: p.id, name: p.name, race: p.race, team: p.team, bot: !!p.bot, role: p.role, color: p.color, alive: p.alive, prof: p.prof,
-    pos: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], yaw: p.yaw, items: p.arsenal?.items || [] };
+    pos: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], yaw: p.yaw, items: p.arsenal?.items || [], ...(p.look ? { look: p.look } : {}) };
 }
 function structureEntry(s) {
   return { id: s.id, team: s.team, type: s.type, x: s.x, y: s.y, z: s.z, rot: s.rot, hp: Math.ceil(s.hp), maxHp: Math.ceil(s.maxHp), progress: s.progress, well: s.well };

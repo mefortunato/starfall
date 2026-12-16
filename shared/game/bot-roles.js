@@ -484,11 +484,13 @@ export function tripIgnores(bot, t) {
 }
 
 /** The goal a role gives a bot out of a fight (before its loot and orders), or null: the trip home, else loot, else the healer's trail. */
-export function roleGoal(bot, loot) {
+export function roleGoal(bot, loot, fallback = null) {
   if (bot.trip) return { kind: 'point', x: bot.trip.x, z: bot.trip.z, trip: true };
   if (bot.gather) return gatherGoal(bot); // N.6a: a gather job (to a seam, or home with the load)
   if (bot.build) return buildGoal(bot); // N.6c: a build job (to the site)
   if (loot) return loot;
+  const g = fallback?.();
+  if (g) return g;
   const tr = bot.rm?.trail;
   return tr ? { kind: 'point', x: tr.x, z: tr.z, trail: true } : null;
 }

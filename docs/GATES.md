@@ -5,13 +5,17 @@ at the same time the load average was 6 to 10 and every browser scenario slowed 
 
 ## Commands
 
+Desktop-first (owner decision 2026-12-14): `smoke`, `gate` and `check:quick` skip the phone/touch scenarios (`*-phone`, `*-mobile`,
+`*-landscape`) and the HUD audit skips its two touch sizes, unless given `--phone` (or the names in `--only`). That takes about a
+third of the scenarios out of every gate.
+
 | Command | What it runs | When |
 |---|---|---|
-| `npm run check:quick` | cheap source rules (syntax, JSON, no `Math.random` in `shared/`, no `.only`, conflict markers, ip-check), the unit test files whose import closure contains a changed file (plus changed tests and tests that read a changed fixture), and a small smoke subset (`solo-soldier`, `solo-commander`, `end-screen`, `hud-layout` + scenarios named like changed client files) only when client/server/shared files changed. No sim, no build. `--dry` lists what would run, `--no-smoke`, `--base <ref>` | while working on a package |
+| `npm run check:quick` | cheap source rules (syntax, JSON, no `Math.random` in `shared/`, no `.only`, conflict markers, ip-check), the unit test files whose import closure contains a changed file (plus changed tests and tests that read a changed fixture), and a small smoke subset (`solo-soldier`, `solo-commander`, `end-screen`, `hud-layout` + scenarios named like changed client files) only when client/server/shared files changed. No sim, no build. `--dry` lists what would run, `--no-smoke`, `--base <ref>` (default: the nearest `claude/*` branch, else main; or `$STARFALL_BASE`), `--port P` (give each agent its own), smoke output in `smoke-out/quick/smoke.log` with only the summary and failures printed (`--verbose` streams it) | while working on a package |
 | `npm test` | all unit tests, one `node --test` process per file, longest first, all cores (`tools/run-tests.mjs`; `--files a.test.js,b.test.js`, `--jobs N`) | any time |
 | `npm run check` | unit tests + AI-only `sim --quiet --expect-end` + production build, started together (`tools/gate.mjs --only unit,sim,build`) | before merging |
 | `npm run smoke` | all browser scenarios in `--jobs N` worker processes (default `min(cpus-1, 3)`, fewer when the machine is already loaded); `--only a,b`, `--list`, `--port`, `--retry N` (failed scenarios rerun alone; passing then is reported FLAKY and still fails the run unless `--retry-ok`), `--artifacts` (also refresh tracked `artifacts/stepU4/*`; by default they go to `smoke-out/stepU4/`) | before merging client work |
-| `npm run gate` | the merge gate: phase 1 unit + sim + build together, phase 2 smoke, phase 3 HUD audit (`tools/hud-overlap.mjs`, soldier and commander as two processes), one-screen summary, logs in `smoke-out/gate/`. `--overlap` runs all at once (faster, more flakes), `--hud-moved`, `--smoke-jobs N` | before merging |
+| `npm run gate` | the merge gate: phase 1 unit + sim + build together, phase 2 smoke, phase 3 HUD audit (`tools/hud-overlap.mjs`, soldier and commander as two processes), one-screen summary, logs in `smoke-out/gate/`. `--overlap` runs all at once (faster, more flakes), `--hud-moved`, `--smoke-jobs N`; a failed stage prints only its FAIL and error lines (`--verbose` for the last 40 log lines) | before merging |
 
 Worker design (smoke): each worker is `tools/smoke.mjs --worker` with its own server ports (`port + 10 * worker`), own Chromium (a fresh page and
 context per scenario), own state dir `smoke-out/.w<N>` (feedback data, sqlite files). Scenarios are dealt out longest-first by last measured time
@@ -58,7 +62,7 @@ Under load from other sessions (load average 5 to 10) 4 to 7 scenarios failed pe
 when rerun alone (`--retry 1` or `--only`): fields, gathering, commands, services-sticky(-phone), deploy-map(-phone), vault-commander,
 construction, vision-fog, minimap-explore, locker, hud-layout, online-reconnect, qchar-spike (once, under a gate with HUD overlapping). Those are
 fixed-wait scenarios (`waitForTimeout(800)` after a fast-forward, polling UI) that need a quiet machine; the known leftovers (vision-fog, gathering,
-commands, minimap, services-sticky, redeploy, sprint-key) are among them. The runner prints the load average and warns when the machine is busy.
+commands, minimap, services-sticky, redeploy, sprint-key) are among them. The runner prints the load average and warns when the machine is busy. `services-sticky` was rechecked on 2026-12-12: 10/10 passes quiet and 3/3 under a synthetic load of 3.6.
 `fields` failed most often under load but passes alone every time (42s).
 
 ## Leftovers

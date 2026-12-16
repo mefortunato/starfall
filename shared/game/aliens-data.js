@@ -6,7 +6,7 @@
 export const ALIEN_TEAM = 2;
 
 /** Type ids; the index is the type number on the wire. */
-export const ALIEN_TYPES = ['skitter', 'spitter', 'carapace', 'broodmother', 'tyrant', 'warden'];
+export const ALIEN_TYPES = ['skitter', 'spitter', 'carapace', 'broodmother', 'tyrant', 'warden', 'sporecap', 'gloomtoad', 'gravelmaw', 'hoarfur'];
 
 /**
  * Per type:
@@ -72,6 +72,21 @@ export const ALIENS = {
   },
 };
 
+// ---- Camp creatures (Q.7b, DESIGN §17.5): the wild beasts of the Brood camps, distinct from the Vey of the nests. Each one
+// copies the numbers of the Vey it replaced (hp, damage, speed, timings, hit box, aggro, leash, defense, xp, spit) so camp
+// balance is unchanged: only the name, the model (client/src/creature-models-data.js) and `camp` differ. `stands` names that
+// Vey type; tests/camp-creatures.test.js keeps the two in step. They are alien types (same brain, wire and loot paths), but the
+// nests never use them, and `camp: true` is what the HUD and the bots read to tell a camp creature from a Vey.
+const campBeast = (stands, over) => ({ ...ALIENS[stands], ...over, camp: true, stands });
+Object.assign(ALIENS, {
+  sporecap: campBeast('skitter', { name: 'Sporecap' }),          // small fast biter: a spined fungus-beast that scuttles out of the grass
+  gloomtoad: campBeast('spitter', { name: 'Gloomtoad' }),        // ranged: a dusk-yellow toad that lobs gouts of marsh venom
+  gravelmaw: campBeast('carapace', { name: 'Gravelmaw' }),       // heavy melee: a stone-toothed brute that digs in and shrugs off blows
+  hoarfur: campBeast('warden', { name: 'Hoarfur' }),             // the camp boss: an ancient shaggy alpha that rules the camp
+});
+/** The camp creature types (camps-data.js `mix` and `boss` draw from these). */
+export const CAMP_TYPES = Object.keys(ALIENS).filter((k) => ALIENS[k].camp);
+
 /** The Hive Tyrant (P2.6, shared/game/tyrant.js): the lair boss. Damage numbers × the alien's threat scale. */
 export const TYRANT = {
   wakeThreat: 4,                    // sleeps (untargetable, still) until match.threat reaches this
@@ -115,6 +130,19 @@ export const BRAIN = {
   arenaMargin: 40,                  // m kept from the arena edge
   marchArrive: 14,                  // m: a marching alien (raid) has arrived and starts guarding there
 };
+
+/**
+ * Retaliation leash (A.5, owner decision 2026-12-14) for nest packs, the centre lair included (camps: CAMPS.retaliate in
+ * camps-data.js). When a pack member, its Broodmother or the Tyrant takes damage from a soldier standing beyond the hit
+ * creature's leash (measured from the nest centre), the pack's awake or provoked creatures chase that soldier past their
+ * leash, as far as the soldier's distance from the nest + `margin` m (never past `maxRange` m), until `window` s after the
+ * last such hit. Meanwhile they don't turn home. They go home when the shooter dies, stands farther than that range or
+ * stops hitting for `window` s (long enough for a Skitter to cross a Rail Lance's 120 m). Such a hit (a kill too) also
+ * provokes the idle mates within `wake` m of the hit creature at once (the gated nest call waits and would find the fight
+ * gone). maxRange covers a Rail Lance shot at a creature standing on the longest leash (95 + 120 m). `slack`: m past the
+ * range a retaliating creature may stray before it gives up.
+ */
+export const RETALIATE = { margin: 15, window: 12, maxRange: 220, wake: 14, slack: 6 };
 
 export const ALIEN_SYSTEM = {
   threatScale: 0.12,                // hp and damage × (1 + this × (threat - 1))

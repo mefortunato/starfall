@@ -706,9 +706,11 @@ export class Character {
     this.weapon = null;       // the weapon model carried in the right hand (setWeapon)
     this.weaponRig = null;
     this.disposed = false;
-    loadRaceModel(this.race.id).then((gltf) => {
-      if (gltf && !this.disposed) this.useModel(gltf);
-    });
+    if (!opts.skipModel) {   // Q.2: the Quaternius soldier brings its own body and only loads this one when its files fail
+      loadRaceModel(this.race.id).then((gltf) => {
+        if (gltf && !this.disposed) this.useModel(gltf);
+      });
+    }
   }
 
   useModel(gltf) {

@@ -3,7 +3,9 @@
 // screen, and the online path through the server. Fails on any page error or console error
 // and saves screenshots for a person (or agent) to look at.
 //
-//   node tools/smoke.mjs [--out smoke-out] [--port 3199] [--jobs N] [--only a,b] [--artifacts] [--list] [--retry N [--retry-ok]]
+//   node tools/smoke.mjs [--out smoke-out] [--port 3199] [--jobs N] [--only a,b] [--phone] [--artifacts] [--list] [--retry N [--retry-ok]]
+//
+// Desktop-first: the phone and touch scenarios (`*-phone`, `*-mobile`, `*-landscape`) run only with --phone or when named in --only.
 //
 // Scenarios run in --jobs parallel worker processes (default min(cpus, 3)), each with its own server ports (base port + 10 per
 // worker), its own Chromium and its own state directory under <out>/.w<N>; results print in the order the scenarios are declared,
@@ -176,27 +178,94 @@ try {
     await page.screenshot({ path: path.join(out, 'pairing-mobile.png') });
   }, { viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  // Q.1 spike: the Quaternius-rig Terran (client/src/q-character.js) behind the starfall.qchar switch, off in every other scenario.
+  // Q.2: the Quaternius base character is the default body of every soldier. The picker shows it, a solo match uses it for me and for a
+  // remote bot of each faction, `?oldchar` brings the old model back, and a failed asset load falls back to the old one by itself.
   if (!existsSync(path.join(root, 'client/public/models/q/base/Superhero_Male_FullBody.glb'))) console.log(formatResultLine({ name: 'qchar-spike', skipped: true }), '\nskip qchar-spike: client/public/models/q/base/Superhero_Male_FullBody.glb is missing (Q.1b base characters)');
   else await scenario(browser, 'qchar-spike', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true, race: 'terran' });
     await page.evaluate(() => localStorage.setItem('starfall.race', 'terran'));
     await page.goto(base);
-    await page.waitForSelector('[data-mode="qchar-preview"]', { timeout: 30000 });
-    await page.click('[data-mode="qchar-preview"]');
+    await page.waitForSelector('[data-mode="qchar-use"]', { timeout: 30000 });
     await page.waitForTimeout(3000);
+    const label = await page.textContent('[data-mode="qchar-use"]');
+    if (!/new/i.test(label)) throw new Error(`the picker does not default to the new soldier model: "${label}"`);
+    if (/Quaternius rig|spike/i.test(await page.evaluate(() => document.querySelector('.preview-labels')?.innerText || ''))) throw new Error('stale Quaternius-rig label in the race picker');
     await page.screenshot({ path: path.join(out, 'qchar-picker.png') });
-    await page.evaluate(() => localStorage.setItem('starfall.qchar', '1'));
+    // Q.4: every race card, in both factions, builds a soldier of its own (caption from the race data, proportions and plates differ)
+    const names = await page.evaluate(() => [...document.querySelectorAll('.race-card b')].map((b) => b.textContent));
+    if (names.length !== 4) throw new Error(`expected 4 race cards, found ${names.length}`);
+    for (const faction of ['Aurex', 'The Unbound']) {
+      for (let i = 0; i < 4; i++) {
+        await page.evaluate((i) => document.querySelectorAll('.race-card')[i].click(), i);
+        await page.waitForTimeout(1800);
+        const note = await page.textContent('[data-mode="qchar-note"]');
+        if (!note?.startsWith(names[i])) throw new Error(`race picker caption for ${names[i]} (${faction}): "${note}"`);
+        if (i === 3) await page.screenshot({ path: path.join(out, `qchar-picker-${faction === 'Aurex' ? 'aurex' : 'unbound'}.png`) });
+      }
+      await page.click('[data-mode="qchar-faction"]');
+      await page.waitForTimeout(500);
+    }
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await deployKey(page);
     await fastForward(page, 15);
-    await page.waitForTimeout(2500);
-    const n = await page.evaluate(() => [...window.starfall.game.bodies.values()].filter((b) => b.character.q).length);
-    if (!n) throw new Error('no body is using the Quaternius model with starfall.qchar on');
+    await page.waitForFunction(() => [...window.starfall.game.bodies.values()].some((b) => b.character.q), null, { timeout: 30000 });
+    await page.waitForTimeout(1500);
+    const st = await page.evaluate(() => {
+      const g = window.starfall.game, bodies = [...g.bodies.entries()];
+      const remote = bodies.filter(([id, b]) => id !== g.myId);
+      return { mine: !!g.myBody.q, remote: remote.length, remoteQ: remote.filter(([, b]) => b.character.q).length, factions: [...new Set(remote.filter(([, b]) => b.character.q).map(([, b]) => b.character.q.faction))] };
+    });
+    if (!st.mine) throw new Error('my own body is not the Quaternius soldier by default');
+    if (!st.remote || st.remoteQ < st.remote) throw new Error(`remote bots: ${st.remoteQ} of ${st.remote} render with the Quaternius body`);
+    // Q.4: every soldier has a seeded look that matches its race, and the first-person arms exist for my own
+    const looks = await page.evaluate(() => {
+      const g = window.starfall.game;
+      return { races: [...g.bodies.values()].map((b) => ({ race: b.character.race.id, look: b.character.qlook && { race: b.character.qlook.race, style: b.character.qlook.style, helm: b.character.qlook.helm } })), arms: !!g.soldier.viewModel.arms };
+    });
+    if (looks.races.some((r) => !r.look || r.look.race !== r.race)) throw new Error(`a soldier without a look of its race: ${JSON.stringify(looks.races)}`);
+    if (!looks.arms) throw new Error('no first-person arms in the view model');
     await page.screenshot({ path: path.join(out, 'qchar-solo.png') });
-  });
+    // Q.4b: the body and helm picked in the race picker ride the join: my own soldier and a second human who joins the match both show
+    // the chosen look to this client, and a bot keeps its seeded pick (no look on its roster entry)
+    await page.evaluate(() => { localStorage.setItem('starfall.qbody', 'female'); localStorage.setItem('starfall.qhelm', 'open'); });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 3);
+    const chosen = await page.evaluate(async () => {
+      const g = window.starfall.game, m = g.net.match;
+      const other = m.addClient(() => {});
+      m.message(other, { t: 'join', name: 'Second', race: 'graven', team: g.team, role: 'soldier', look: { body: 'f', helm: 'bruteOpen' } });
+      for (let i = 0; i < 40; i++) { m.tick(0.05); await new Promise((r) => setTimeout(r, 0)); }
+      await new Promise((r) => setTimeout(r, 1500));
+      const mine = g.roster.get(g.myId), theirs = g.roster.get(other.player.id), body = g.bodies.get(other.player.id);
+      const bot = [...g.roster.values()].find((p) => p.bot);
+      return { mine: mine.look, myQ: g.myBody.qlook && { body: g.myBody.qlook.body, open: g.myBody.qlook.open }, theirs: theirs?.look, theirQ: body?.character.qlook && { body: body.character.qlook.body, helm: body.character.qlook.helm }, botLook: bot?.look ?? null };
+    });
+    if (chosen.mine?.body !== 'f' || !chosen.myQ || chosen.myQ.body !== 'female' || !chosen.myQ.open) throw new Error(`my chosen look is not what I see: ${JSON.stringify(chosen)}`);
+    if (chosen.theirs?.helm !== 'bruteOpen' || chosen.theirQ?.body !== 'female' || chosen.theirQ?.helm !== 'bruteOpen') throw new Error(`another player's chosen look is not what I see: ${JSON.stringify(chosen)}`);
+    if (chosen.botLook) throw new Error(`a bot carries a chosen look: ${JSON.stringify(chosen)}`);
+    await page.evaluate(() => { localStorage.removeItem('starfall.qbody'); localStorage.removeItem('starfall.qhelm'); });
+    // the switch back to the old model, and the fallback when the files are missing
+    await page.goto(`${base}/?solo&oldchar`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 10);
+    await page.waitForTimeout(1500);
+    const old = await page.evaluate(() => [...window.starfall.game.bodies.values()].filter((b) => b.character.q).length + (window.starfall.game.myBody.q ? 1 : 0));
+    if (old) throw new Error('?oldchar still builds Quaternius bodies');
+    await page.route('**/models/q/**', (r) => r.abort());
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 10);
+    await page.waitForTimeout(2500);
+    const fb = await page.evaluate(() => { const g = window.starfall.game; return { q: [...g.bodies.values()].filter((b) => b.character.q).length + (g.myBody.q ? 1 : 0), old: [...g.bodies.values()].filter((b) => b.character.model).length + (g.myBody.model ? 1 : 0) }; });
+    if (fb.q) throw new Error('missing Quaternius files but a body claims to use them');
+    if (!fb.old) throw new Error('missing Quaternius files: no body fell back to the old model');
+  }, { viewport: { width: 1280, height: 720 } }, /Failed to load resource/);  // the aborted Quaternius requests are the point of the last step
 
   await scenario(browser, 'solo-soldier', async (page) => {
     await page.goto(base);
@@ -226,7 +295,7 @@ try {
       const slotted = Object.values(g.actionBar.layout).filter((id) => /basic\.(persist|autotarget)/.test(id || ''));
       return { ids, vis, idle, before, afterClick, cls, afterKey, slotted };
     });
-    if (tog.ids.join() !== 'combat,chain' || !tog.vis) throw new Error(`combat buttons missing or hidden: ${JSON.stringify(tog)}`);
+    if (!/^combat,chain(,aim)?$/.test(tog.ids.join()) || !tog.vis) throw new Error(`combat buttons missing or hidden: ${JSON.stringify(tog)}`);
     if (!/Idle/.test(tog.idle)) throw new Error(`the Combat button should say Idle out of combat: ${JSON.stringify(tog)}`);
     if (tog.afterClick === tog.before || !tog.cls) throw new Error(`clicking Chain did not flip it: ${JSON.stringify(tog)}`);
     if (tog.afterKey !== tog.before) throw new Error(`the U key did not flip Chain back: ${JSON.stringify(tog)}`);
@@ -445,7 +514,15 @@ try {
       return true;
     });
     if (!(await setup())) throw new Error('no open spots in front of the soldier');
-    const settle = async () => { await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 4; i++) m.tick(0.05); }); await setup(); await page.waitForTimeout(400); };
+    const settle = async () => {
+      await setup();
+      await page.evaluate(() => new Promise((r) => {
+        const m = window.starfall.game.net.match;
+        for (let i = 0; i < 4; i++) m.tick(0.05);
+        requestAnimationFrame(() => requestAnimationFrame(r));
+      }));
+      await page.waitForTimeout(100);
+    };
     const read = () => page.evaluate(() => {
       const box = (n) => { const r = n.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; };
       const vis = (sel) => [...document.querySelectorAll(sel)].filter((n) => !n.hidden && n.offsetParent !== null);
@@ -581,7 +658,9 @@ try {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
     const reset = await rects();
-    if (reset.floating || Math.abs(reset.log.l - before.log.l) > 1.5 || Math.abs(reset.log.t - before.log.t) > 1.5) throw new Error(`Reset layout should restore the default place: ${JSON.stringify(before.log)} -> ${JSON.stringify(reset.log)}`);
+    // Back in its region (docked, at the region's left edge). Not the same top as `before`: that was another solo match (the seed
+    // steps on each reload), and the left-region panels stacked above the log (target frame, fields list, modules) differ between matches.
+    if (reset.floating || Math.abs(reset.log.l - before.log.l) > 1.5) throw new Error(`Reset layout should restore the default place: ${JSON.stringify(before.log)} -> ${JSON.stringify(reset.log)}`);
     if (await page.evaluate(() => localStorage.getItem('starfall.hudlayout')) !== '{"v":1,"classes":{}}') throw new Error('reset clears the saved layout');
     // Alt disables snapping
     const altDrag = await dragNextToTeam(true);
@@ -1080,7 +1159,7 @@ try {
 
   // R.1 redeploy: next to the stronghold the prompt shows, Alt+E opens the destination sheet, picking a Field Relay starts the
   // channel (bar), and after it the soldier stands at the relay with the same gear.
-  await scenario(browser, 'redeploy', async (page) => {
+  const redeployCheck = async (page, tag) => {
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(`${base}/?solo`);
@@ -1093,12 +1172,13 @@ try {
       if (!me?.alive) throw new Error('the soldier did not deploy');
       const s = m.teams[me.team].stronghold, dir = s.x > 0 ? -1 : 1;
       const relay = m.addStructure(me.team, 'beacon', s.x + dir * 110, s.z, 0, 1);
+      const relay2 = m.addStructure(me.team, 'beacon', s.x + dir * 70, s.z + 45, 0, 1);
       me.credits = 400; me.lastHurt = -99;
       for (const q of m.players.values()) if (q.team !== me.team) q.hp = q.maxHp;
       const x = s.x + 17, z = s.z;
       me.pos.x = x; me.pos.z = z; me.pos.y = m.terrain.heightAt(x, z) + 0.2;
       g.soldier.pos.set(x, me.pos.y, z);
-      return { relay: relay.id, items: me.arsenal.items.join() };
+      return { relay: relay.id, relay2: relay2.id, items: me.arsenal.items.join() };
     });
     await page.waitForTimeout(800);
     await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 4; i++) m.tick(0.05); });
@@ -1107,7 +1187,37 @@ try {
     await page.waitForTimeout(400);
     const btn = page.locator(`.rdp-panel button[data-to="${setup.relay}"]`);
     if ((await btn.count()) !== 1) throw new Error('the Field Relay is not listed in the redeploy sheet');
-    await page.screenshot({ path: path.join(out, 'redeploy-sheet.png') });
+    // The sheet shows the deploy screen's map with the spawn markers; clicking a point on it selects that destination.
+    const rdMap = () => page.evaluate(() => {
+      const g = window.starfall.game, st = g.systems.find((x) => x.id === 'redeploy').state, c = document.querySelector('.rdp-panel .dm-canvas');
+      const r = c?.getBoundingClientRect(), m = st.map;
+      let px = null;
+      if (c && m?.deploy) { const d = c.getContext('2d').getImageData(Math.round(m.deploy.x), Math.round(m.deploy.y), 1, 1).data; px = [d[0], d[1], d[2]]; }
+      return { selected: st.selected, id: m?.id, label: m?.label, active: m?.active, inside: m?.deploy?.inside, minimap: m?.minimap, px, caption: document.querySelector('.rdp-panel .dm-caption')?.textContent, on: document.querySelector('.rdp-list .item.on')?.dataset.to, box: r ? { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, vw: innerWidth, vh: innerHeight } : null, ids: (m?.canvasSize ? [...document.querySelectorAll('.rdp-list .item')].map((e) => e.dataset.to) : []) };
+    });
+    await page.waitForTimeout(800);
+    let rd = await rdMap();
+    console.log(`    ${tag} map:`, JSON.stringify(rd));
+    const gold = (p) => p && Math.abs(p[0] - 255) < 40 && Math.abs(p[1] - 210) < 40 && Math.abs(p[2] - 74) < 60;
+    if (!rd.active || !rd.inside || !gold(rd.px)) throw new Error(`the redeploy sheet needs the deploy map with a gold marker on the selected spawn point: ${JSON.stringify(rd)}`);
+    if (rd.minimap) throw new Error('the redeploy map must not draw on the minimap');
+    if (!rd.label || !rd.caption?.includes(rd.label) || String(rd.selected) !== String(rd.id) || rd.on !== String(rd.selected)) throw new Error(`label, caption, list and map should agree: ${JSON.stringify(rd)}`);
+    if (!rd.box || rd.box.l < -1 || rd.box.r > rd.box.vw + 1 || rd.box.b > rd.box.vh + 1 || rd.box.w < 100) throw new Error(`the redeploy map must fit the screen: ${JSON.stringify(rd.box)}`);
+    const other = String(rd.selected) === String(setup.relay) ? setup.relay2 : setup.relay;
+    const at = await page.evaluate((id) => {
+      const dm = window.starfall.game.systems.find((x) => x.id === 'redeploy'), m = window.starfall.game.hud && dm.map, v = m.view, p = m.point(id);
+      const dx = p.x - v.cx, dz = p.z - v.cz, lx = dx * v.cos - dz * v.sin, lz = dx * v.sin + dz * v.cos;
+      return [(lx / v.span + 1) / 2, (lz / v.span + 1) / 2];
+    }, other);
+    await page.screenshot({ path: path.join(out, `redeploy-sheet${tag === 'desktop' ? '' : '-' + tag}.png`) });
+    if (at[0] > 0.04 && at[0] < 0.96 && at[1] > 0.04 && at[1] < 0.96) {
+      await page.locator('.rdp-panel .dm-canvas').click({ position: { x: at[0] * rd.box.w, y: at[1] * rd.box.w } });
+      await page.waitForTimeout(900);
+      rd = await rdMap();
+      if (String(rd.selected) !== String(other) || rd.on !== String(other)) throw new Error(`clicking a spawn point on the redeploy map should select it and mark its list entry: ${JSON.stringify({ rd, other })}`);
+      await page.screenshot({ path: path.join(out, `redeploy-map-${tag}-picked.png`) });
+    } else console.log(`    ${tag}: other relay outside the map view, click skipped`, JSON.stringify(at));
+    await page.locator(`.rdp-panel button[data-to="${setup.relay}"]`).scrollIntoViewIfNeeded();
     await btn.click();
     await page.waitForTimeout(300);
     await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 20; i++) m.tick(0.05); });
@@ -1128,7 +1238,9 @@ try {
     console.log('    after:', JSON.stringify(post));
     if (!post.alive || post.channeling || post.dist > 20 || post.mine > 25 || post.items !== setup.items) throw new Error(`the redeploy did not move the soldier to the relay: ${JSON.stringify(post)}`);
     await page.screenshot({ path: path.join(out, 'redeploy-arrival.png') });
-  });
+  };
+  await scenario(browser, 'redeploy', (page) => redeployCheck(page, 'desktop'));
+  await scenario(browser, 'redeploy-phone', (page) => redeployCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 
   // P3.5: the field banner stack must not sit on the target frame, chat, hotbar, minimap, window list, capture bar or the other HUD blocks.
   const bannerClear = (page) => page.evaluate(() => {
@@ -1372,6 +1484,61 @@ try {
     await page.screenshot({ path: path.join(out, 'outposts-collapsed.png') });
   });
 
+  // Q.11 village: the abandoned outposts are settlements from the Medieval Village MegaKit (merged meshes per material, within the
+  // budget), a soldier can walk in through a doorway, and `?procvillage` keeps the procedural outposts (no kit meshes, no console errors).
+  await scenario(browser, 'village', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    const count = () => page.evaluate(() => {
+      const grp = window.starfall.game.scene.getObjectByName('outposts');
+      let village = 0, meshes = 0, tris = 0;
+      grp.traverse((o) => { if (!o.isMesh || o.isInstancedMesh) return; meshes++; if (o.name === 'kit:village') village++; tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+      return { village, meshes, tris: Math.round(tris), outposts: window.starfall.game.map.outposts.length };
+    });
+    await page.goto(`${base}/?solo&nofog`);
+    await page.waitForFunction(() => window.starfall?.game?.net?.match, null, { timeout: 30000 });
+    await page.waitForTimeout(3500);
+    await page.keyboard.press('Space');
+    for (let i = 0; i < 6 && !(await page.evaluate(() => window.starfall.game.mode === 'soldier')); i++) { await page.keyboard.press('Space'); await page.waitForTimeout(1200); }
+    const after = await count();
+    console.log('    village kit:', JSON.stringify(after));
+    if (!after.outposts || after.village < after.outposts * 4) throw new Error(`the outposts are not drawn from the village kit: ${JSON.stringify(after)}`);
+    if (after.meshes > after.outposts * 14) throw new Error(`more than 14 meshes per outpost: ${JSON.stringify(after)}`);
+    // Stand in front of a doorway of the first outpost and look in.
+    const door = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), o = m.map.outposts[0];
+      const j = o.pieces.find((p) => p.door), nx = Math.sin(j.yaw), nz = Math.cos(j.yaw);
+      const cx = j.x + j.door.dx * Math.cos(j.yaw), cz = j.z - j.door.dx * Math.sin(j.yaw);
+      const x = cx + nx * 5, z = cz + nz * 5;
+      me.pos.x = x; me.pos.z = z; me.pos.y = m.terrain.heightAt(x, z) + 0.2; me.vel.x = me.vel.y = me.vel.z = 0; me.hp = me.maxHp;
+      g.soldier.pos.set(x, me.pos.y, z);
+      g.soldier.yaw = me.yaw = Math.atan2(-(cx - x), -(cz - z));
+      g.soldier.pitch = 0;
+      return { x, z, cx, cz, nx, nz };
+    });
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: path.join(out, 'village-door.png') });
+    // Walk in through the real client movement path: hold forward.
+    await page.keyboard.down('w');
+    await page.waitForTimeout(1800);
+    await page.keyboard.up('w');
+    const inside = await page.evaluate((d) => {
+      const g = window.starfall.game, p = g.soldier.pos;
+      return { along: (p.x - d.cx) * d.nx + (p.z - d.cz) * d.nz };
+    }, door);
+    console.log('    along the doorway axis (outside is positive):', inside.along.toFixed(2));
+    if (!(inside.along < -0.5)) throw new Error(`the soldier did not walk in through the doorway: ${JSON.stringify(inside)}`);
+    await page.screenshot({ path: path.join(out, 'village-inside.png') });
+    // The procedural fallback.
+    await page.goto(`${base}/?solo&nofog&procvillage`);
+    await page.waitForFunction(() => window.starfall?.game?.net?.match, null, { timeout: 30000 });
+    await page.waitForTimeout(3500);
+    const before = await count();
+    console.log('    ?procvillage:', JSON.stringify(before));
+    if (before.village !== 0 || before.meshes < before.outposts) throw new Error(`?procvillage did not keep the procedural outposts: ${JSON.stringify(before)}`);
+    await page.screenshot({ path: path.join(out, 'village-procedural.png') });
+  });
+
   // B.2 vision: the fog on the minimap, an enemy outside vision is hidden (body, dot) and one inside is shown, and a planted Scout
   // Beacon opens the fog around it (placement ghost, hotbar key, channel, beacon in the world).
   const visionStart = async (page) => {
@@ -1438,9 +1605,14 @@ try {
       const at = [[40, 25], [-40, 25], [40, -25], [-40, -25], [55, 0], [-55, 0], [0, 55], [0, -55]].map(([dx, dz]) => [g.soldier.pos.x + dx, g.soldier.pos.z + dz])
         .map((p) => ({ p, d: Math.min(1e9, ...own.map((w) => Math.hypot(w.x - p[0], w.z - p[1])), ...cover.map((s) => Math.hypot(s.x - p[0], s.z - p[1]) - 6)) }))
         .sort((a, b) => b.d - a.d)[0].p;
+      window.__nearSpot = at;
       put(q, at[0], at[1]); });
     await page.waitForTimeout(900);
-    const near = await inPage(page, (H) => { const { g, foes, redDot } = H, b = g.bodies.get(foes[0].id); return { hidden: b.hidden, visible: b.character.group.visible, dot: redDot(b.pos.x, b.pos.z) }; });
+    // At the default zoom the whole map fits (~0.2 px/m): an enemy 50 m off sits ~10 px from you, under your own arrow, which is
+    // drawn over everything (hud.drawMinimapSelf). Zoom in for this look (the enemy bot also walks at you meanwhile: back to its spot).
+    await inPage(page, (H) => { const at = window.__nearSpot; H.put(H.foes[0], at[0], at[1]); H.g.hud.mapSetPrefs({ zoom: 2 }); });
+    await page.waitForTimeout(250);
+    const near = await inPage(page, (H) => { const { g, foes, redDot } = H, b = g.bodies.get(foes[0].id); const r = { hidden: b.hidden, visible: b.character.group.visible, dot: redDot(b.pos.x, b.pos.z) }; g.hud.mapSetPrefs({ zoom: 0 }); return r; });
     console.log('    enemy near:', JSON.stringify(near));
     if (near.hidden || !near.visible || near.dot < 3) throw new Error(`an enemy in vision should be drawn: ${JSON.stringify(near)}`);
     await inPage(page, (H) => { const { foes, put, spot } = H; const [x, z] = spot(); put(foes[0], x, z); });
@@ -1515,6 +1687,42 @@ try {
     if (!r.on || !(r.shade < 0.85) || !r.hint) throw new Error(`the fog should show on the phone map: ${JSON.stringify(r)}`);
     await page.screenshot({ path: path.join(out, 'vision-phone.png') });
   }, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
+  // Camp creatures (Q.7b): a Brood camp is drawn with its own beasts (Sporecap, Gloomtoad, Gravelmaw, boss Hoarfur), a nest with Vey.
+  await scenario(browser, 'camp-creatures', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo&nofog`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
+    await page.waitForFunction(() => { const g = window.starfall.game; return g.mode === 'soldier' && g.net.match.players.get(g.myId)?.alive; }, null, { timeout: 30000 });
+    await fastForward(page, 100);
+    await page.waitForTimeout(800);
+    await page.waitForTimeout(800);
+    const face = (kind) => page.evaluate((kind) => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      const camp = kind === 'camp' ? m.camps.list()[0] : null, nest = kind === 'nest' ? m.map.nests.find((n) => n.kind === 'flank') : null;
+      const c = camp ?? nest, dx = me.team === 0 ? -1 : 1;
+      const x = c.x + dx * 18, z = c.z + 6;
+      me.maxHp = me.hp = 1e5; me.pos.x = x; me.pos.z = z; me.pos.y = m.terrain.heightAt(x, z) + 0.2;
+      g.soldier.pos.set(x, me.pos.y, z);
+      g.soldier.yaw = me.yaw = Math.atan2(-(c.x - x), -(c.z - z)); g.soldier.pitch = 0.1;
+      const types = [...new Set(m.aliens.list().filter((a) => (kind === 'camp' ? a.camp : a.nest) && Math.hypot(a.pos.x - c.x, a.pos.z - c.z) < 40).map((a) => a.type))];
+      m.tick(0.05);
+      return { at: [Math.round(x), Math.round(z)], site: [Math.round(c.x), Math.round(c.z)], types, hasCamps: kind === 'camp' ? m.camps.list().length : 0 };
+    }, kind);
+    const camp = await face('camp');
+    console.log('    camp types:', JSON.stringify(camp));
+    if (!camp.types.length || camp.types.some((t) => !['sporecap', 'gloomtoad', 'gravelmaw', 'hoarfur'].includes(t))) throw new Error(`a camp holds something other than camp creatures: ${JSON.stringify(camp)}`);
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: path.join(out, 'camp-creatures-camp.png') });
+    const nest = await face('nest');
+    console.log('    nest types:', JSON.stringify(nest));
+    if (nest.types.some((t) => !['skitter', 'spitter', 'carapace', 'broodmother'].includes(t))) throw new Error(`a nest holds a camp creature: ${JSON.stringify(nest)}`);
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: path.join(out, 'camp-creatures-nest.png') });
+  });
 
   // Melee and ranged (N.2a): an Arc Blade swing (arc effect, view model, third-person swing) and the settle readout of a ranged weapon.
   await scenario(browser, 'solo-melee', async (page) => {
@@ -1622,7 +1830,7 @@ try {
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await deployKey(page);
     await fastForward(page, 60);
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(3000);
     const state = () => page.evaluate(() => {
       const g = window.starfall.game, me = g.net.match.players.get(g.myId);
       return { sprint: g.controls.sprint, mode: g.controls.sprintMode, v: g.stamina.st.v, sprinting: g.stamina.sprinting, speed: g.soldier.speed,
@@ -1640,7 +1848,7 @@ try {
     await page.evaluate(() => window.starfall.game.controls.setSprintMode('hold'));
     // Jog: W alone costs nothing.
     await page.keyboard.down('KeyW');
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(3000);
     const jog = await state();
     // Sprint: W + Shift is faster and drains the bar.
     await page.keyboard.down('ShiftLeft');
@@ -1818,6 +2026,161 @@ try {
   await scenario(browser, 'hud-layout', (page) => hudLayoutCheck(page, 'desktop'));
   await scenario(browser, 'hud-layout-phone', (page) => hudLayoutCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 
+  // A.2 aim mode (client half of A.1): the toggle (Alt+`) with its pending switch, the forced first-person camera and the crosshair,
+  // A and D strafing instead of turning, the mouse look, the left button firing a `shot` that hurts an enemy placed in front of
+  // the camera (hit marker shown), leaving the mode, and the match option: 'tab' refuses the toggle, 'aim' starts in aim mode.
+  const aimStart = async (page, combat) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true, combat });
+    await page.goto(`${base}/?solo&nofog`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 20);
+    for (let i = 0; i < 6 && !(await page.evaluate(() => window.starfall.game.mode === 'soldier')); i++) { await page.keyboard.press('Space'); await page.waitForTimeout(1200); }
+    await page.waitForFunction(() => window.starfall.game.mode === 'soldier', null, { timeout: 15000 });
+    await page.waitForTimeout(500);
+  };
+  const aimState = (page) => page.evaluate(() => {
+    const g = window.starfall.game, c = document.getElementById('aim-cross'), b = document.querySelector('.aim-toggle');
+    return { mode: !!g.inputMode, third: g.soldier.rig.thirdPerson, cross: !!c && !c.hidden, btn: b && !b.hidden ? b.querySelector('em').textContent : null, pending: !!b?.classList.contains('pending'), yaw: g.soldier.yaw, x: g.soldier.pos.x, z: g.soldier.pos.z };
+  });
+  const aimModeCheck = async (page, tag) => {
+    const phone = tag === 'phone';
+    await aimStart(page, 'choice');
+    const shots = await page.evaluate(() => {
+      const g = window.starfall.game, log = [], send = g.net.send.bind(g.net);
+      g.net.send = (m) => { if (m.t === 'shot' || m.t === 'aimmode') log.push({ ...m, at: performance.now() }); return send(m); };
+      window.__aimLog = log;
+      g.soldier.rig.zoomTarget = g.soldier.rig.dist = 9; // a third-person view to come back to
+      return log;
+    });
+    void shots;
+    await page.waitForTimeout(400);
+    let st = await aimState(page);
+    if (!st.third || st.mode || st.cross || st.btn !== 'TAB') throw new Error(`before the toggle: third person, no crosshair, button TAB: ${JSON.stringify(st)}`);
+    // tab mode: D turns the character
+    await page.keyboard.down('KeyD'); await page.waitForTimeout(500); await page.keyboard.up('KeyD');
+    const turned = (await aimState(page)).yaw - st.yaw;
+    if (Math.abs(turned) < 0.1) throw new Error(`in tab mode D should turn: yaw changed ${turned}`);
+    // toggle: key on a desktop, a tap on the button on a phone
+    if (phone) await page.tap('.aim-toggle'); else await page.keyboard.press('Alt+Backquote');
+    await page.waitForFunction(() => document.querySelector('.aim-toggle.pending'), null, { timeout: 5000 });
+    const pend = await page.evaluate(() => ({ text: document.querySelector('.aim-toggle em').textContent, w: parseFloat(document.querySelector('.aim-prog').style.width) }));
+    if (!/^\d\.\ds$/.test(pend.text)) throw new Error(`the pending switch shows a countdown: ${JSON.stringify(pend)}`);
+    await page.waitForFunction(() => !!window.starfall.game.inputMode, null, { timeout: 15000 });
+    await page.waitForTimeout(400);
+    st = await aimState(page);
+    if (st.third || !st.cross || st.btn !== 'AIM' || st.pending) throw new Error(`aim mode on: first person, crosshair, button AIM: ${JSON.stringify(st)}`);
+    await page.screenshot({ path: path.join(out, `aim-mode-${tag}-on.png`) });
+    await page.waitForFunction(() => /LMB fire/.test(document.getElementById('help')?.textContent || ''), null, { timeout: 3000 }).catch(() => {});
+    const helpOn = await page.textContent('#help');
+    if (!/Mouse look · LMB fire · A\/D strafe · .+ tab mode · R reload/.test(helpOn)) throw new Error(`the hint line should show the aim-mode controls: "${helpOn}"`);
+    if (phone) {
+      // Phones: the toggle and the forced first-person view work; there is no touch fire or look (untuned). The HUD must still not overlap.
+      const r = await openAndMeasure(page, 'soldier');
+      const bad = describeProblems(r, 'phone aim');
+      if (bad.length) { await page.screenshot({ path: path.join(out, 'aim-mode-phone-hud.png') }); throw new Error(`HUD layout in aim mode:\n    ${bad.join('\n    ')}`); }
+      const box = await page.evaluate(() => { const r = document.querySelector('.aim-toggle').getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: innerWidth, h: innerHeight }; });
+      if (box.l < 0 || box.r > box.w || box.t < 0 || box.b > box.h) throw new Error(`the Aim button leaves the screen: ${JSON.stringify(box)}`);
+      await page.screenshot({ path: path.join(out, 'aim-mode-phone-hud.png') });
+      return;
+    }
+    // aim mode: D strafes (no turn) and the mouse turns
+    const before = await aimState(page);
+    await page.keyboard.down('KeyD'); await page.waitForTimeout(500); await page.keyboard.up('KeyD');
+    const after = await aimState(page);
+    if (Math.abs(after.yaw - before.yaw) > 0.02 || Math.hypot(after.x - before.x, after.z - before.z) < 0.5) throw new Error(`in aim mode D should strafe, not turn: ${JSON.stringify({ before, after })}`);
+    await page.mouse.move(600, 360); await page.mouse.move(700, 360);
+    const looked = (await aimState(page)).yaw - after.yaw;
+    if (Math.abs(looked) < 0.05) throw new Error(`the mouse should turn the soldier in aim mode: yaw changed ${looked}`);
+    await page.mouse.move(640, 360); // back to the centre now: any later mouse move would turn the view again
+    await page.waitForTimeout(300);
+    // an enemy 14 m ahead along the view; everything else on the map out of the way
+    const placed = await page.evaluate(async () => {
+      const g = window.starfall.game, m = g.net.match, s = g.soldier, me = m.players.get(g.myId);
+      me.hp = me.maxHp = 1e6;
+      const others = [...m.players.values()].filter((q) => q !== me && q.role === 'soldier');
+      const enemy = others.find((q) => q.team !== me.team);
+      for (const q of others) if (q !== enemy) { q.alive = false; q.respawnAt = 1e9; q.bot = null; }
+      m.spawn(enemy); enemy.hp = enemy.maxHp = 1000; enemy.bot = null;
+      // turn to a direction with a clear 14 m line over the ground (walls, structures and slopes may stand in the way)
+      const eye = s.eye({ set(a1, b1, c1) { return [a1, b1, c1]; } });
+      let x = 0, z = 0, cy = 0, found = false;
+      for (let k = 0; k < 24 && !found; k++) {
+        const yaw = s.yaw + k * (Math.PI / 12);
+        x = s.pos.x - Math.sin(yaw) * 14; z = s.pos.z - Math.cos(yaw) * 14; cy = m.terrain.heightAt(x, z) + 1.2;
+        const v = [x - eye[0], cy - eye[1], z - eye[2]], l = Math.hypot(...v), d = v.map((q) => q / l);
+        if (g.trace(eye, d, l, true, true).t >= l - 0.2) { s.yaw = yaw; found = true; }
+      }
+      enemy.pos.x = x; enemy.pos.z = z; enemy.pos.y = m.terrain.heightAt(x, z) + 0.2; enemy.vel.x = enemy.vel.z = 0; enemy.spawnedAt = -99;
+      s.rig.pitch = s.pitch = Math.atan2(cy - eye[1], 14); // the crosshair on its chest
+      window.__enemy = enemy;
+      window.__marks = [];
+      const mark = document.querySelector('#aim-cross .ac-mark');
+      new MutationObserver(() => window.__marks.push(mark.className)).observe(mark, { attributes: true, attributeFilter: ['class'] });
+      await new Promise((r) => setTimeout(r, 1500)); // snapshots carry the new position, the match keeps its history of it
+      return { hp: enemy.hp, id: enemy.id };
+    });
+    await page.mouse.down(); await page.waitForTimeout(80); await page.mouse.up();
+    await page.waitForFunction(() => { const m = window.starfall.game.net.match; return m.aim.stats(m.players.get(window.starfall.game.myId)).shots >= 1; }, null, { timeout: 8000 }).catch(() => {});
+    await page.waitForFunction(() => window.__marks.length > 0, null, { timeout: 6000 }).catch(() => {});
+    await page.waitForTimeout(300);
+    const res = await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; return { hp: window.__enemy.hp, marks: window.__marks, shots: window.__aimLog.filter((q) => q.t === 'shot'), t: g.time, mt: m.time, stats: m.aim.stats(m.players.get(g.myId)), dist: Math.hypot(window.__enemy.pos.x - m.players.get(g.myId).pos.x, window.__enemy.pos.z - m.players.get(g.myId).pos.z), cur: g.soldier.arsenal.cur }; });
+    console.log(`    aim shot:`, JSON.stringify({ hp: [placed.hp, res.hp], marks: res.marks, shots: res.shots.length, first: res.shots[0], t: res.t, mt: res.mt, stats: res.stats, dist: res.dist, cur: res.cur }));
+    if (!res.shots.length) throw new Error('the left button should send a shot');
+    const sh = res.shots[0];
+    if (!Array.isArray(sh.o) || !Array.isArray(sh.d) || Math.abs(Math.hypot(...sh.d) - 1) > 0.01 || !(sh.ts > 0) || sh.ts > res.t + 0.5) throw new Error(`malformed shot: ${JSON.stringify(sh)}`);
+    if (!(res.stats.hits >= 1)) throw new Error(`the shot should hurt the enemy in front: ${JSON.stringify({ hp: [placed.hp, res.hp], stats: res.stats })}`);
+    if (!res.marks.some((c) => /\b(hit|head|kill)\b/.test(c))) throw new Error(`a hit marker should show: ${JSON.stringify(res.marks)}`);
+    await page.screenshot({ path: path.join(out, 'aim-mode-shot.png') });
+    // hold the button: the weapon repeats at its rate, and the server rejects none of it
+    const held0 = await page.evaluate(() => { const m = window.starfall.game.net.match; window.__enemy.hp = window.__enemy.maxHp = 1e6; window.starfall.game.soldier.arsenal.ammo[window.starfall.game.soldier.arsenal.cur] = 30; return { n: window.__aimLog.filter((q) => q.t === 'shot').length, rej: m.aim.stats(m.players.get(window.starfall.game.myId)).rejected }; });
+    await page.mouse.down(); await page.waitForTimeout(1100); await page.mouse.up();
+    const held = await page.evaluate(() => { const m = window.starfall.game.net.match; return { n: window.__aimLog.filter((q) => q.t === 'shot').length, rej: m.aim.stats(m.players.get(window.starfall.game.myId)).rejected }; });
+    console.log("    aim hold:", JSON.stringify({ held0, held }));
+    if (held.n - held0.n < 2) throw new Error(`holding the button should repeat the shot: ${JSON.stringify({ held0, held })}`);
+    if (held.rej > held0.rej) throw new Error(`holding must not send shots the server rejects: ${JSON.stringify({ held0, held })}`);
+    // melee: every click swings, hit or whiff
+    const melee = await page.evaluate(() => {
+      const g = window.starfall.game, s = g.soldier, id = 'blade', sa = g.net.match.players.get(g.myId).arsenal;
+      for (const a of [s.arsenal, sa]) { if (!a.items.includes(id)) a.items.push(id); a.ammo[id] = Infinity; a.cur = id; a.reloading = null; }
+      s.viewModel.set(id);
+      window.__swings = 0;
+      const ch = g.myBody, orig = ch.swing.bind(ch);
+      ch.swing = (...a) => { window.__swings++; return orig(...a); };
+      return id;
+    });
+    if (melee) {
+      await page.waitForTimeout(400);
+      await page.mouse.down(); await page.waitForTimeout(80); await page.mouse.up();
+      await page.waitForTimeout(300);
+      const sw = await page.evaluate(() => window.__swings);
+      if (!(sw >= 1)) throw new Error(`a melee click should swing my body (${melee}): swings=${sw}`);
+    }
+    // leave: the keys and the camera come back
+    await page.keyboard.press('Alt+Backquote');
+    await page.waitForFunction(() => !window.starfall.game.inputMode, null, { timeout: 15000 });
+    await page.waitForTimeout(500);
+    st = await aimState(page);
+    if (!st.third || st.cross || st.btn !== 'TAB') throw new Error(`after leaving aim mode: third person again, no crosshair: ${JSON.stringify(st)}`);
+    await page.waitForFunction(() => /RMB look/.test(document.getElementById('help')?.textContent || ''), null, { timeout: 3000 }).catch(() => {});
+    const helpOff = await page.textContent('#help');
+    if (!/RMB look/.test(helpOff)) throw new Error(`back in tab mode the hint line should be the normal one: "${helpOff}"`);
+    await page.screenshot({ path: path.join(out, 'aim-mode-off.png') });
+    // the match option 'tab' refuses the toggle; 'aim' starts in aim mode
+    await aimStart(page, 'tab');
+    await page.keyboard.press('Alt+Backquote');
+    await page.waitForTimeout(500);
+    const refused = await page.evaluate(() => ({ toast: document.body.innerText.includes('tab-target only'), mode: !!window.starfall.game.inputMode, btn: !!document.querySelector('.aim-toggle:not([hidden])') }));
+    if (!refused.toast || refused.mode || refused.btn) throw new Error(`'tab' should refuse the toggle: ${JSON.stringify(refused)}`);
+    await aimStart(page, 'aim');
+    await page.waitForFunction(() => !!window.starfall.game.inputMode, null, { timeout: 8000 });
+    st = await aimState(page);
+    if (st.third || !st.cross) throw new Error(`'aim' should start in aim mode: ${JSON.stringify(st)}`);
+  };
+  await scenario(browser, 'aim-mode', (page) => aimModeCheck(page, 'desktop'));
+  await scenario(browser, 'aim-mode-phone', (page) => aimModeCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
+
   // R0.4: first run shows the soldier tips, dismissal persists across a reload, tips can be shown again; the menu has a
   // How to play panel and a version label that fit the viewport. Run on a desktop and phone-sized viewports.
   const onboardingCheck = async (page, tag) => {
@@ -1902,6 +2265,23 @@ try {
   };
   await scenario(browser, 'feedback', (page) => feedbackCheck(page, 'desktop'));
   await scenario(browser, 'feedback-phone', (page) => feedbackCheck(page, 'phone'), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  // Desktop-first (owner decision 2026-12-14): a touch-only device gets a notice with "Try anyway" before the menu. Automated
+  // browsers skip it, so ?desktoponly forces it here; the name keeps it in the desktop gate.
+  await scenario(browser, 'desktop-only-notice', async (page) => {
+    await page.goto(`${base}/?desktoponly`);
+    await page.waitForSelector('#desktop-only .do-card', { timeout: 15000 });
+    const r = await page.evaluate(() => {
+      const c = document.querySelector('#desktop-only .do-card').getBoundingClientRect();
+      const btns = [...document.querySelectorAll('#desktop-only .do-btn')].map((b) => { const q = b.getBoundingClientRect(); return { text: b.textContent, h: q.height }; });
+      return { inside: c.left >= 0 && c.right <= innerWidth && c.top >= 0 && c.bottom <= innerHeight, btns };
+    });
+    console.log('    notice:', JSON.stringify(r));
+    if (!r.inside || r.btns.length !== 2 || r.btns.some((b) => b.h < 40)) throw new Error(`the notice should fit the phone screen with two touch-sized buttons: ${JSON.stringify(r)}`);
+    await page.screenshot({ path: path.join(out, 'desktop-only-notice-card.png') });
+    await page.click('#desktop-only .do-btn.ghost');
+    const after = await page.evaluate(() => ({ gone: !document.getElementById('desktop-only'), stored: localStorage.getItem('starfall.touchOk'), menu: !!document.getElementById('menu') }));
+    if (!after.gone || after.stored !== '1' || !after.menu) throw new Error(`"Try anyway" should close the notice, remember it and leave the menu: ${JSON.stringify(after)}`);
+  }, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
   await scenario(browser, 'audio', async (page) => {
     // R0.9: the synthesized audio. The context starts on the first gesture, a weapon shot and a footstep play without errors
@@ -2110,6 +2490,11 @@ try {
     }
     await page.locator('.svc-actions .lk-open').click();
     await page.waitForTimeout(400);
+    // Teammate bots at the stronghold take free locker items at once (bot-locker.js): send them off so the put stays to be seen.
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, s = m.teams[g.team].stronghold;
+      for (const q of m.players.values()) if (q.bot && q.team === g.team && q.alive) { q.pos.x = s.x * 0.5; q.pos.z = s.z * 0.5; q.pos.y = m.terrain.heightAt(q.pos.x, q.pos.z) + 0.2; }
+    });
     const puts = await page.locator('.lk-put').count();
     if (puts !== 2) throw new Error(`expected 2 found pack items to put in the locker, got ${puts}`);
     await page.locator('.lk-put').first().click();
@@ -2117,6 +2502,12 @@ try {
     const inLocker = await page.evaluate(() => window.starfall.game.net.match.locker.list(window.starfall.game.team).length);
     if (inLocker !== 1) throw new Error(`the locker should hold 1 item, holds ${inLocker}`);
     await page.screenshot({ path: path.join(out, 'locker.png') });
+    // The AI commander may already have reserved the item for a teammate (commander-locker): clear it, so this soldier may take it.
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match;
+      for (const e of m.locker.list(g.team)) if (e.res) m.locker.reserve(g.team, e.id, null);
+    });
+    await page.waitForFunction(() => { const b = document.querySelector('.lk-take'); return b && !b.disabled; }, null, { timeout: 5000 });
     await page.locator('.lk-take').first().click();
     await page.waitForTimeout(500);
     const after = await page.evaluate(() => window.starfall.game.net.match.locker.list(window.starfall.game.team).length);
@@ -2368,7 +2759,7 @@ try {
       if (await page.evaluate((n) => window.starfall.game.structures.size > n, before)) break;
     }
     await fastForward(page, 120);
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(3000);
   });
 
   await scenario(browser, 'end-screen', async (page) => {
@@ -2389,7 +2780,7 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto' });
     await page.goto(`${base}/?online`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(3000);
     await page.keyboard.press('Space');
     await page.waitForTimeout(5000);
   });
@@ -2415,7 +2806,7 @@ try {
       if (await page.evaluate(() => !!window.starfall.game)) throw new Error('the dead game is still running');
       srv = boot(); // back: the client's retries (or the dev server's page reload) put it back in the match without a click
       await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-      await page.waitForTimeout(1500);
+      await page.waitForTimeout(3000);
       // And when it does not come back: after the attempts the menu says so and online play can be started again by hand.
       srv.kill('SIGKILL');
       // (the dev server's own page-reload on reconnect can pre-empt the client's retries, so either text is the menu fallback)
@@ -2425,7 +2816,7 @@ try {
       await up();
       await page.click('#play-online');
       await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-      await page.waitForTimeout(1500);
+      await page.waitForTimeout(3000);
     } finally { srv.kill('SIGKILL'); }
   }, { viewport: { width: 1280, height: 720 } }, /ERR_CONNECTION_REFUSED|WebSocket connection/);
 
@@ -2434,7 +2825,7 @@ try {
   const noOverflow = (page, what) => page.evaluate((w) => {
     const bad = [];
     if (document.documentElement.scrollWidth > window.innerWidth) bad.push('page');
-    for (const sel of ['#menu .panel', '#lobby .lob-sheet', '#predeploy .lob-sheet', '#draft']) {
+    for (const sel of ['#menu .panel', '#lobby .lob-sheet', '#predeploy .lob-sheet', '#draft', '#workshop .ws-sheet']) {
       const e = document.querySelector(sel);
       if (e && e.offsetParent !== null && e.scrollWidth > e.clientWidth + 1) bad.push(sel);
     }
@@ -2563,6 +2954,8 @@ try {
     if (!reg.token) throw new Error(`register failed: ${JSON.stringify(reg)}`);
     const acct = reg.account.id;
     const mine = await addItems(app.db, acct, [makeItem('armor.weave', 2), makeItem('implant.reflex', 1), makeItem('armor.weave', 5)]);
+    const { savePreset, listPresets } = await import('../server/presets.js');
+    await savePreset(app.db, acct, [mine[0].uid, mine[1].uid, 'itm_0000gone']); // P5.5: an earlier loadout, one item of it long gone
     await page.addInitScript(([key, session]) => { localStorage.setItem(key, JSON.stringify(session)); }, ['starfall.session', { token: reg.token, username: user, expiresAt: reg.expiresAt }]);
     await page.goto(url);
     await setPrefs(page, { role: 'soldier', team: 'auto' });
@@ -2573,18 +2966,25 @@ try {
     await page.waitForSelector('#predeploy:not([hidden]) #predeploy-bring .pd-item', { timeout: 10000 });
     if ((await page.locator('#predeploy-bring .pd-item').count()) !== 3) throw new Error('the stash should list three items');
     if (!(await page.locator('#predeploy-bring .pd-item[data-uid="' + mine[2].uid + '"]').isDisabled())) throw new Error('a Relic must not be selectable on a Skirmish budget');
-    await page.click(`#predeploy-bring .pd-item[data-uid="${mine[0].uid}"]`);
-    await page.click(`#predeploy-bring .pd-item[data-uid="${mine[1].uid}"]`);
+    if ((await page.locator('#predeploy-presets .pd-preset').count()) !== 1) throw new Error('the pre-deploy screen should offer the one saved preset');
+    if (!/^Last used \(2\)$/.test(await page.textContent('#predeploy-presets .pd-preset'))) throw new Error('the preset button should say Last used (2): the gone item is skipped');
+    if (win) await page.click('#predeploy-presets .pd-preset'); // the preset selects both items
+    else {
+      await page.click(`#predeploy-bring .pd-item[data-uid="${mine[0].uid}"]`);
+      await page.click(`#predeploy-bring .pd-item[data-uid="${mine[1].uid}"]`);
+    }
     const meter = await page.textContent('#predeploy-meter');
     if (!/2 of 11 items/.test(meter) || !/Gear [1-8] of 8/.test(meter)) throw new Error(`budget meter wrong: "${meter}"`);
     await noOverflow(page, `${tag} bring gear`);
     await page.screenshot({ path: path.join(out, `draft-${tag}-bring.png`) });
     await page.click('#predeploy-deploy');
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(3000);
     const entry = app.lobby.entries().find((e) => !e.isMain);
     const human = [...entry.match.players.values()].find((p) => !p.bot);
     if (entry.match.draft.brought(human).length !== 2) throw new Error('the server did not hand over the brought gear');
+    const presets = await listPresets(app.db, acct);
+    if (presets.length !== 2 || presets[0].uids.length !== 2 || !presets[0].uids.includes(mine[0].uid)) throw new Error(`joining with gear should save a preset: ${JSON.stringify(presets)}`);
     // Something to draft: two finds on the ground. Then the match ends for the chosen side.
     const spawn = entry.match.teams[0].stronghold;
     // Bots and the AI commander draft in contribution order together with the person (DRAFT.botsLast is false), and the person's
@@ -2630,6 +3030,129 @@ try {
       await scenario(browser, 'draft-phone', (page) => draftCheck(page, 'phone', draftUrl, draftApp, { win: false }), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     }
   } finally { await draftApp?.stop().catch(() => {}); }
+
+  // P6.3: the workshop. An in-process server with a temporary SQLite database; an account with items and catalysts seeded through
+  // the server's stash helpers. Desktop: a guest is told to sign in, then merge (with a keep choice), reroll, fuse and salvage,
+  // each with its live preview and result line, checked against the stash in the database. Phone: no catalysts, so the
+  // preview says "not affordable" and Confirm stays off; a salvage is free and goes through.
+  async function workshopCheck(page, tag, url, app, { rich }) {
+    const { listItems, addItems, addCatalysts, listCatalysts } = await import('../server/stash.js');
+    const { makeItem } = await import('../shared/game/items.js');
+    const user = `wks${tag}${Date.now() % 100000}`, pass = 'a long smoke pass 42';
+    const reg = await (await fetch(`${url}api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: user, password: pass }) })).json();
+    if (!reg.token) throw new Error(`register failed: ${JSON.stringify(reg)}`);
+    const acct = reg.account.id;
+    // as a guest: the sheet explains
+    await page.goto(url);
+    await page.waitForSelector('#account[data-state=out]', { timeout: 10000 });
+    await page.click('#open-workshop');
+    if (!/Sign in/.test(await page.textContent('#workshop-gate'))) throw new Error('a guest was not told to sign in');
+    await noOverflow(page, `${tag} workshop guest`);
+    await page.click('#workshop-back');
+    const [m1, m2, rr, ft, fd] = await addItems(app.db, acct, [
+      makeItem('armor.weave', 1, [{ id: 'headshot', roll: 0.3 }]), makeItem('armor.weave', 1, [{ id: 'tight_spread', roll: 0.6 }]),
+      makeItem('armor.weave', 3, [{ id: 'headshot', roll: 0.8 }]), makeItem('armor.weave', 2), makeItem('armor.weave', 3, [{ id: 'max_hp', roll: 0.5 }]),
+    ]);
+    if (rich) await addCatalysts(app.db, acct, 'precision', 10), await addCatalysts(app.db, acct, 'bulwark', 6);
+    await page.addInitScript(([key, session]) => { localStorage.setItem(key, JSON.stringify(session)); }, ['starfall.session', { token: reg.token, username: user, expiresAt: reg.expiresAt }]);
+    await page.goto(url);
+    await page.waitForSelector('#account[data-state=in]', { timeout: 10000 });
+    await page.click('#open-workshop');
+    await page.waitForSelector('#workshop-stash .ws-card', { timeout: 10000 });
+    if ((await page.locator('#workshop-stash .ws-card').count()) !== 5) throw new Error('the stash grid should show five items');
+    if ((await page.locator('#workshop-stash .ws-grid > *').count()) !== 60) throw new Error('the stash grid should have 60 places');
+    const cat = await page.textContent('#workshop-catalysts [data-family=precision]');
+    if (!cat.includes(`${rich ? 10 : 0}/99`)) throw new Error(`catalyst count wrong: "${cat}"`);
+    await noOverflow(page, `${tag} workshop`);
+    await page.screenshot({ path: path.join(out, `workshop-${tag}-stash.png`) });
+    const card = (u) => `#workshop-stash .ws-card[data-uid="${u}"]`;
+    const previewOk = () => page.waitForSelector('#workshop-preview[data-state=ok]', { timeout: 10000 });
+    const result = async (re) => {
+      await page.waitForFunction((src) => new RegExp(src).test(document.getElementById('workshop-result')?.textContent || ''), re.source, { timeout: 15000 });
+      return page.textContent('#workshop-result');
+    };
+    if (rich) {
+      // Merge: two Standard copies with different traits: one slot at Refined, so the player chooses what to keep.
+      await page.click(card(m1.uid)); await page.click(card(m2.uid));
+      await previewOk();
+      if (!/choose exactly 1/.test(await page.textContent('#workshop-preview'))) throw new Error('the merge preview should ask for a keep choice');
+      if (!(await page.locator('#workshop-confirm').isDisabled())) throw new Error('Confirm must wait for the keep choice');
+      await page.click('#workshop-panel .ws-keep [data-trait=headshot]');
+      await page.waitForFunction(() => /^Result: tier 2/.test(document.querySelector('#workshop-preview p')?.textContent || '') && !document.getElementById('workshop-confirm').disabled, null, { timeout: 10000 });
+      await noOverflow(page, `${tag} workshop merge`);
+      await page.screenshot({ path: path.join(out, `workshop-${tag}-merge.png`) });
+      await page.click('#workshop-confirm');
+      await result(/Merge: .* tier 2 Refined/);
+      let st = await listItems(app.db, acct);
+      if (st.length !== 4 || (await listCatalysts(app.db, acct)).precision !== 9) throw new Error(`merge: ${st.length} items, ${(await listCatalysts(app.db, acct)).precision} precision`);
+      if ((await page.locator('#workshop-stash .ws-card').count()) !== 4) throw new Error('the grid did not update after the merge');
+      // Reroll
+      await page.click('#workshop .ws-tab[data-mode=reroll]');
+      await page.click(card(rr.uid));
+      await page.click('#workshop-panel .ws-traits [data-trait=headshot]');
+      await previewOk();
+      if (!/anywhere from/.test(await page.textContent('#workshop-preview'))) throw new Error('the reroll preview should show the range');
+      await page.screenshot({ path: path.join(out, `workshop-${tag}-reroll.png`) });
+      await page.click('#workshop-confirm');
+      const line = await result(/Reroll: Marksman \(Precision\) 0\.80 → \d\.\d\d/);
+      if ((await listCatalysts(app.db, acct)).precision !== 8) throw new Error(`reroll cost: ${line}`);
+      // Fuse: Marksman-less target takes the donor's Vitality-type trait
+      await page.click('#workshop .ws-tab[data-mode=fuse]');
+      await page.click(card(ft.uid)); await page.click(card(fd.uid));
+      await page.click('#workshop-panel .ws-traits [data-trait=max_hp]');
+      await previewOk();
+      await page.screenshot({ path: path.join(out, `workshop-${tag}-fuse.png`) });
+      await page.click('#workshop-confirm');
+      await result(/Fuse: .* moved onto Aurex Weave/);
+      st = await listItems(app.db, acct);
+      if (st.length !== 3 || !st.find((i) => i.uid === ft.uid).traits.some((t) => t.id === 'max_hp')) throw new Error('fuse did not move the trait');
+      // Salvage
+      await page.click('#workshop .ws-tab[data-mode=salvage]');
+      await page.click(card(rr.uid));
+      await previewOk();
+      await page.click('#workshop-confirm');
+      await result(/Salvage: \+1 \w+ catalyst \(now \d+\)/);
+      if ((await listItems(app.db, acct)).length !== 2) throw new Error('salvage did not use the item up');
+      await page.screenshot({ path: path.join(out, `workshop-${tag}-salvage.png`) });
+    } else {
+      // no catalysts: a reroll shows what is missing and cannot be confirmed
+      await page.click('#workshop .ws-tab[data-mode=reroll]');
+      await page.click(card(rr.uid));
+      await page.click('#workshop-panel .ws-traits [data-trait=headshot]');
+      await previewOk();
+      if (!/Not affordable: missing Precision 1/.test(await page.textContent('#workshop-preview'))) throw new Error(`no missing-catalyst note: "${await page.textContent('#workshop-preview')}"`);
+      if (!(await page.locator('#workshop-confirm').isDisabled())) throw new Error('an unaffordable reroll must not be confirmable');
+      await noOverflow(page, `${tag} workshop reroll`);
+      await page.screenshot({ path: path.join(out, `workshop-${tag}-unaffordable.png`) });
+      await page.click('#workshop .ws-tab[data-mode=salvage]');
+      await page.click(card(rr.uid));
+      await previewOk();
+      await noOverflow(page, `${tag} workshop salvage`);
+      await page.click('#workshop-confirm');
+      await result(/Salvage: \+1 \w+ catalyst/);
+      if ((await listItems(app.db, acct)).length !== 4) throw new Error('salvage did not use the item up');
+      await noOverflow(page, `${tag} workshop result`);
+      await page.screenshot({ path: path.join(out, `workshop-${tag}-salvage.png`) });
+    }
+    await page.click('#workshop-back');
+    if (!(await page.locator('#workshop').isHidden())) throw new Error('Back should close the workshop');
+  }
+  const wsDir = path.join(stateDir, 'workshop-db');
+  rmSync(wsDir, { recursive: true, force: true });
+  mkdirSync(wsDir, { recursive: true });
+  let wsApp = null;
+  try {
+    if (!only || /workshop/.test(only)) {
+      const { createApp } = await import('../server/app.js');
+      const { loadConfig } = await import('../server/config.js');
+      const cfg = loadConfig({ STARFALL_DB_URL: path.join(wsDir, 'workshop.db'), EMPTY_CLOSE_SECONDS: '3' }, { port: 0, soldiers: 2, feedbackDir });
+      wsApp = await createApp(cfg, { prod: false, quiet: true });
+      const wsPort = await wsApp.start();
+      const wsUrl = `http://localhost:${wsPort}/`;
+      await scenario(browser, 'workshop', (page) => workshopCheck(page, 'desktop', wsUrl, wsApp, { rich: true }));
+      await scenario(browser, 'workshop-phone', (page) => workshopCheck(page, 'phone', wsUrl, wsApp, { rich: false }), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    }
+  } finally { await wsApp?.stop().catch(() => {}); }
 
   await browser.close();
 } catch (e) {

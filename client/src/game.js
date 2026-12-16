@@ -14,7 +14,9 @@ import { terrainHit, rayCylinder } from '../../shared/game/ray.js';
 import { World } from './world.js';
 import { createSky, HORIZON, SUN_DIR } from './sky.js';
 import { LOOK } from './look-data.js';
-import { makeCharacter } from './q-character.js';   // the old Character, or the Quaternius soldier when the qchar switch is on (Q.1 spike)
+import { makeCharacter, qPrefs } from './q-character.js';
+import { actorLooks } from './actor-look.js';
+import { pickLook } from './q-race-data.js';   // the old Character, or the Quaternius soldier when the qchar switch is on (Q.1 spike)
 import { SnapshotBuffer, ServerClock } from './interp.js';
 import { StructureView, buildWell } from './structures.js';
 import { Effects } from './effects.js';
@@ -23,7 +25,9 @@ import { Commander } from './commander.js';
 import { Hud } from './hud.js';
 import { gunModel } from './viewmodel.js';
 import { onGunKit } from './weapon-models.js';
+import { onMeleeKit } from './melee-models.js';
 import { DEATH, FLINCH, SWING } from './action-anim-data.js';
+import { INTERP } from './anim-data.js';
 import { sfx, setListener } from './sfx.js';
 import { CLIENT_SYSTEMS } from './systems/index.js';
 import { createPost } from './post.js';
@@ -51,7 +55,7 @@ export class Game {
 
     // ---- world
     this.seed = welcome.seed;
-    this.map = generateMap(welcome.seed);
+    this.map = generateMap(welcome.seed, welcome.mapOpts || {});
     this.terrain = mapTerrain(this.map);
     this.groundAt = (x, z) => this.terrain.heightAt(x, z); // for the characters' feet
     this.colliders = new Colliders();
@@ -89,17 +93,19 @@ export class Game {
     this.myId = welcome.you;
     this.roster = new Map();
     this.bodies = new Map();
-    this.offGunKit = onGunKit(() => { for (const b of this.bodies.values()) { const w = b.weapon; b.weapon = null; this.setGun(b, w); } });   // Q.8: the gun kit loaded after the guns were drawn
+    const redraw = () => { for (const b of this.bodies.values()) { const w = b.weapon; b.weapon = null; this.setGun(b, w); } };
+    const offGun = onGunKit(redraw), offMelee = onMeleeKit(redraw);
+    this.offGunKit = () => { offGun(); offMelee(); };   // Q.8: the gun kit loaded after the guns were drawn
     this.serverClock = new ServerClock(); // snapshots are stamped with the server's time, not their arrival (M.3a)
     this.structures = new Map();
     this.teamInfo = [];
     this.time = welcome.time;
-    for (const p of welcome.players) this.addRoster(p);
-    const me = this.roster.get(this.myId);
+    const me = welcome.players.find((p) => p.id === this.myId);
     this.team = me.team;
     this.teamDef = TEAMS[this.team];
     this.race = getRace(me.race);
     this.role = me.role;
+    for (const p of welcome.players) this.addRoster(p);
     for (const s of welcome.structures) this.addStructure(s);
     for (const t of welcome.teams) this.teamInfo[t.team] = t;
     for (const pr of welcome.projectiles) this.effects.addProjectile(pr);
@@ -111,8 +117,9 @@ export class Game {
 
     // ---- controllers & UI
     this.soldier = new Soldier(this);
-    this.myBody = makeCharacter(this.race.id, me.color, null);
+    this.myBody = makeCharacter(this.race.id, me.color, null, { seed: this.myId, mine: true, look: me.look });   // Q.4: the look is picked from the player id
     this.myBody.group.visible = false;
+    this.soldier.viewModel.setArms(TEAMS[this.team].faction, this.myBody.qlook || pickLook(this.race.id, this.myId, qPrefs()));   // Q.4: first-person forearms in my race's armour
     this.myBodyRec = { character: this.myBody, weapon: null, gun: null, team: this.team };   // so setGun treats my body like the others
     this.scene.add(this.myBody.group);
     this.commanderCtl = null;
@@ -125,6 +132,7 @@ export class Game {
     this.setRole(this.role);
     this.keys = new Set();      // held keys for the commander's camera
     this.mouse = { left: false, right: false };
+    this.inputMode = null;      // set by a system that takes over the soldier's input: { turnIsStrafe, cursorHidden, noTabCombat, ownsAmmo(w), ownHit(msg), onKill(msg), onCreatureKill(msg), helpText(), actionRay() }; aim mode (systems/aim.js) is the one user
     this.chatting = false;
     this.showScores = false;
     this.snapPerf = performance.now();
@@ -185,11 +193,11 @@ export class Game {
    * Returns { end, t, friendly } (friendly: the ray ends on something of my team).
    */
   trace(o, d, range, friendlyToo = false, noBodies = false) {
-    let best = range, friendly = false;
+    let best = range, friendly = false, hit = false;
     const g = terrainHit(this.terrain, o, d, range);
-    if (g !== null) best = g;
+    if (g !== null) { best = g; hit = true; }
     const c = this.colliders.raycast(o[0], o[1], o[2], d[0], d[1], d[2], best);
-    if (c) { best = c.t; friendly = this.structures.get(c.c.owner)?.data.team === this.team; }
+    if (c) { best = c.t; friendly = this.structures.get(c.c.owner)?.data.team === this.team; hit = true; }
     if (!noBodies) {
       for (const [id, b] of this.bodies) {
         if (!b.alive || b.hidden || id === this.myId) continue;
@@ -197,10 +205,10 @@ export class Game {
         if (!r || (!friendlyToo && r.team === this.team)) continue;
         const race = getRace(r.race);
         const t = rayCylinder(o, d, b.pos, race.radius + 0.1, race.height, best);
-        if (t !== null && t < best) { best = t; friendly = r.team === this.team; }
+        if (t !== null && t < best) { best = t; friendly = r.team === this.team; hit = true; }
       }
     }
-    return { t: best, end: [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best], friendly };
+    return { t: best, end: [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best], friendly, hit };
   }
 
   // ================================================================ roster, bodies, structures
@@ -212,7 +220,7 @@ export class Game {
 
   makeBody(p) {
     const ally = p.team === this.team;
-    const character = makeCharacter(p.race, p.color, ally ? p.name : null);
+    const character = makeCharacter(p.race, p.color, ally ? p.name : null, { seed: p.id, look: p.look });
     character.group.visible = !!p.alive;
     this.scene.add(character.group);
     const [x, y, z] = p.pos || [0, 0, 0];
@@ -291,6 +299,7 @@ export class Game {
 
   onMessage(msg) {
     if (this.disposed) return;
+    if (msg.t === 'aliendel' && msg.by === this.myId) this.inputMode?.onCreatureKill?.(msg);   // creatures: the aliens system owns the message, aim mode only listens
     switch (msg.t) {
       case 'snap': this.onSnap(msg); break;
       case 'pj': this.addRoster(msg.p); break;
@@ -424,6 +433,7 @@ export class Game {
     if (v) { v.alive = false; if (!msg.silent) v.deaths++; }
     if (k && k !== v && !msg.silent) k.kills++;
     if (!msg.silent) this.hud.kill(k, v, msg.w, msg.s ? { type: msg.s, team: msg.st } : null);
+    if (msg.by === this.myId && msg.id !== this.myId) this.inputMode?.onKill?.(msg);
     if (msg.id === this.myId) {
       this.soldier.die();
       this.targeting?.slots.onDeath();
@@ -475,10 +485,11 @@ export class Game {
 
   /** A `hit` event: I attacked (or healed), or I was attacked. */
   onHit(msg) {
-    this.combatText.onHit(msg);
     const mine = msg.a === `p${this.myId}`;
+    if (mine && this.inputMode?.ownHit?.(msg)) return;   // aim mode shows its own merged hit feedback (and the combat text) for hitscan shots
+    this.combatText.onHit(msg);
     if (mine) {
-      this.soldier.attackMade(msg.w);
+      this.soldier.attackMade(msg.w);   // (spends nothing when inputMode.ownsAmmo says the shot already did)
       if (msg.heal) { sfx.mend(); } else {
         if (msg.r > 0) this.hud.hitmarker(false, msg.v?.[0] === 's');
         this.drawAttack(msg.a, msg.v, msg.w, msg.r, true);
@@ -487,7 +498,7 @@ export class Game {
   }
 
   /** Tracer and muzzle flash for an attack (a, v target ids). Projectile weapons show their projectile instead. */
-  drawAttack(a, v, w, r, own = false) {
+  drawAttack(a, v, w, r, own = false, end = null) {   // end: where the ray ended (aim mode shots), instead of the victim's position
     if (w === 'mender') return;
     const shooter = this.bodyOf(a);
     if (shooter && !isMelee(w)) shooter.character.recoil(w);       // a small kick on every shot (action-anim.js)
@@ -495,13 +506,13 @@ export class Game {
       const victim = this.bodyOf(v), at = victim && this.posOf(a);
       if (victim && at) victim.hitFrom = { xz: [at[0], at[2]], at: performance.now() };
     }
-    const to = this.posOf(v);
+    const to = end ? [end[0], end[1], end[2]] : this.posOf(v);
     let from = this.posOf(a);
     if (!from || !to) return;
     if (own) { const e = this.soldier.eye(new THREE.Vector3()); from = [e.x, e.y - 0.15, e.z]; }
     const sock = !isMelee(w) && this.muzzleOf(a, own, from);   // the gun's muzzle socket: flash, tracer and sound start there
     if (sock) from = sock;
-    if (r === 0) { to[0] += (Math.random() - 0.5) * 2.4; to[1] += (Math.random() - 0.5) * 1.6; to[2] += (Math.random() - 0.5) * 2.4; }
+    if (r === 0 && !end) { to[0] += (Math.random() - 0.5) * 2.4; to[1] += (Math.random() - 0.5) * 1.6; to[2] += (Math.random() - 0.5) * 2.4; }
     if (isMelee(w)) { this.drawSwing(a, from, to, w, r); return; }
     this.effects.muzzle(from, w);
     sfx.shot(w, from);
@@ -555,7 +566,20 @@ export class Game {
   }
 
   onShot(msg) {
-    this.drawAttack(msg.a, msg.v, msg.w, msg.r);
+    if (msg.e) { // an aim mode shot (A.1): drawn to where the ray ended; a scatter shot sends one event per pellet, so only the first flashes
+      const key = `${msg.a}|${msg.w}`, now = performance.now(), again = this.lastPellet?.key === key && now - this.lastPellet.at < 40;
+      this.lastPellet = { key, at: now };
+      if (again) { const from = this.posOf(msg.a); if (from) this.effects.tracer(from, msg.e, msg.w); return; }
+    }
+    this.drawAttack(msg.a, msg.v, msg.w, msg.r, false, msg.e || null);
+  }
+
+  /** The match time (s) of the world being drawn right now: other soldiers are drawn `snap.shown` ms behind the newest snapshot. Aim mode stamps its shots with it (the server rewinds to it). */
+  renderMatchTime(now = performance.now()) {
+    const off = this.serverClock.offset;
+    let shown = INTERP.delay;
+    for (const b of this.bodies.values()) { if (b.alive && !b.hidden) { shown = b.snap.shown; break; } }
+    return off == null ? this.time - INTERP.delay / 1000 : Math.min(this.time, (now - shown - off) / 1000); // never newer than the newest snapshot (a slow in-page match runs behind the clock)
   }
 
   onEnd(msg) {
@@ -751,6 +775,12 @@ export class Game {
     document.exitPointerLock?.();
     for (const id of [...this.bodies.keys()]) this.removeBody(id);
     for (const id of [...this.structures.keys()]) this.removeStructure(id, false);
-    this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    this.commanderCtl?.dispose?.();
+    this.effects?.dispose?.();
+    this.sky?.dispose?.();
+    this.world?.dispose?.();
+    this.myBody?.dispose?.();
+    this.soldier?.viewModel?.dispose?.();
+    actorLooks.detachScene(this.scene);
   }
 }

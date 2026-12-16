@@ -6,10 +6,11 @@
 // - Sites: drawn from the map seed (mulberry32) in point-reflected pairs: a site and its mirror through the centre. The
 //   first `outpostPairs` pairs stand in the surround of an abandoned outpost (V.2d), the rest in open ground, always
 //   away from bases, wells, nests and supply sites. 6 to 10 camps by arena size.
-// - A camp: 4 to 8 small Vey (skitters, spitters, a few carapaces late) in a ring around the Brood Warden. Mobs aggro one
+// - A camp: 4 to 8 small camp creatures (Sporecaps, Gloomtoads, a few Gravelmaws late) in a ring around the camp boss (Hoarfur). Mobs aggro one
 //   by one (shorter aggro than in nests, no nest alarm); the boss only wakes when it is hurt, when half the ring is dead
 //   (while the fight lasts) or when someone is inside its zone. Mobs and boss walk back and re-form when dragged out
-//   (leash); a cleared camp fills again after `respawnSeconds`.
+//   (leash); a cleared camp fills again after `respawnSeconds`. Retaliation leash (A.5): a hit from beyond the camp leash
+//   sends the camp's awake or provoked creatures after the shooter past it, with no evade (alien-brain.js retaliate).
 // - OWNER RULE, boss reflect: while any small mob lives the boss returns a share of the damage it takes to whoever (or
 //   whatever) dealt it: reflect = base x alive mobs / starting mobs, exactly 0 with the ring dead. Implemented through the
 //   modifyEntityDamage hook, so every damage source is covered (soldier attacks and actions, pets, turrets, splash).
@@ -28,6 +29,7 @@ import { SEA_LEVEL } from '../../constants.js';
 import { mulberry32 } from '../../terrain.js';
 import { SUPPLY_SITES } from '../loot-data.js';
 import { CAMPS as D, campPairs, mobCount, mixAt, reflectFraction } from '../camps-data.js';
+import { ALIENS } from '../aliens-data.js';
 import { rollLoot } from './loot.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -145,16 +147,19 @@ export default function camps(match) {
     camp.respawnAt = null;
     camp.state = 'alive';
     camp.fightAt = -1e9; camp.bossHurtAt = -1e9;
+    camp.retal = null; camp.members = new Set();
     const slots = layout(camp);
     const boss = match.aliens.spawn(D.boss, camp.x, camp.z, { threat: th });
     boss.camp = camp.id; boss.campRole = 'boss'; boss.aggro = D.aggro.bossZone;
     boss.ai.hx = camp.x; boss.ai.hz = camp.z;
+    boss.pack = camp; camp.members.add(boss);
     camp.boss = boss;
     for (const s of slots) {
       const x = camp.x + s.dx, z = camp.z + s.dz;
       const m = match.aliens.spawn(s.type, x, z, { threat: th });
       m.camp = camp.id; m.campRole = 'mob'; m.aggro = D.aggro[s.type] ?? m.def.aggro;
       m.ai.hx = x; m.ai.hz = z;
+      m.pack = camp; camp.members.add(m);
       camp.mobs.add(m);
     }
     camp.start = slots.length;
@@ -229,6 +234,7 @@ export default function camps(match) {
   function onBossHurt(boss, camp, attacker) {
     camp.bossHurtAt = match.time;
     boss.aggro = D.aggro.bossProvoked;
+    boss.provoked = true; // awake for the retaliation leash (A.5)
     if (attacker?.alive && attacker.role === 'soldier') { boss.ai.rescanAt = 0; boss.ai.thinkAt = Math.min(boss.ai.thinkAt, match.time + 0.05); }
   }
 
@@ -246,16 +252,17 @@ export default function camps(match) {
         const ai = m.ai;
         // A lured mob (N.5c) fought away from the boss is not "the camp's fight", and the Lure keeps its own leash (dropRange).
         if ((ai.tp || ai.ts) && !(m.lure && farFromBoss(camp, m.lure.by?.pos ?? m.pos))) engaged = true; // its fight is where the caster is
-        if (!m.lure && ai.state !== 'return' && (m.pos.x - camp.x) ** 2 + (m.pos.z - camp.z) ** 2 > D.leash.mob ** 2) sendHome(m);
+        if (!m.lure && ai.state !== 'return' && !retaliating(m) && (m.pos.x - camp.x) ** 2 + (m.pos.z - camp.z) ** 2 > D.leash.mob ** 2) sendHome(m);
       }
       if (engaged) camp.fightAt = t;
       const boss = camp.boss;
       if (boss?.alive) {
-        if (boss.ai.state !== 'return' && (boss.pos.x - camp.x) ** 2 + (boss.pos.z - camp.z) ** 2 > D.leash.boss ** 2) sendHome(boss);
+        if (boss.ai.state !== 'return' && !retaliating(boss) && (boss.pos.x - camp.x) ** 2 + (boss.pos.z - camp.z) ** 2 > D.leash.boss ** 2) sendHome(boss);
         const dead = camp.start - aliveMobs(camp);
         const half = camp.start > 0 && dead >= Math.ceil(camp.start * D.halfRing);
         const provoked = t - camp.bossHurtAt < D.provokeSeconds || (half && t - camp.fightAt < D.provokeSeconds);
         boss.aggro = provoked ? D.aggro.bossProvoked : D.aggro.bossZone;
+        boss.provoked = provoked;
       }
     }
   }
@@ -281,6 +288,9 @@ export default function camps(match) {
     }
   }
 
+  /** Is camp creature a chasing a shooter past the camp leash (A.5 retaliation)? */
+  const retaliating = (a) => !!a.retalBy && !!match.aliens?.retaliating?.(a);
+
   function sendHome(a) {
     a.ai.tp = null; a.ai.ts = null; a.ai.state = 'return'; a.ai.thinkAt = match.time;
   }
@@ -304,7 +314,9 @@ export default function camps(match) {
   if (enabled) {
     const sites = campSites(match.map, match.terrain);
     for (const s of sites) {
-      const camp = { ...s, gen: 0, state: 'alive', boss: null, mobs: new Set(), start: 0, respawnAt: null, kills: 0, fightAt: -1e9, bossHurtAt: -1e9 };
+      const camp = { ...s, gen: 0, state: 'alive', boss: null, mobs: new Set(), start: 0, respawnAt: null, kills: 0, fightAt: -1e9, bossHurtAt: -1e9,
+        // The retaliation leash's group (A.5, alien-brain.js retaliate): home is the camp centre, the leash the camp's.
+        packKind: 'camp', members: new Set(), retal: null, retalRules: D.retaliate, leashOf: (a) => (a.campRole === 'boss' ? D.leash.boss : D.leash.mob) };
       byId.set(camp.id, camp);
       list.push(camp);
     }
@@ -344,7 +356,7 @@ export default function camps(match) {
     },
 
     modifyEntityDamage(dmg, e, attacker, weapon) {
-      if (D.evade && e.camp && e.alive && e.ai?.state === 'return' && !e.lure) { stats.evaded++; return 0; } // walking home: no hits
+      if (D.evade && e.camp && e.alive && e.ai?.state === 'return' && !e.lure && !retaliating(e)) { stats.evaded++; return 0; } // walking home: no hits
       if (e.campRole === 'mob' && e.alive && dmg > 0) { if (dmg < e.hp) assist(e, attacker); return dmg; } // a one-shot kill calls no one
       if (e.campRole !== 'boss' || !e.alive) return dmg;
       const camp = byId.get(e.camp);
@@ -361,7 +373,7 @@ export default function camps(match) {
       if (alien.campRole === 'boss') {
         stats.bossKills++;
         drop(camp, alien, 'boss', camp.gen);
-        match.broadcast({ t: 'note', m: 'The Brood Warden is slain!' });
+        match.broadcast({ t: 'note', m: `${ALIENS[D.boss].name} is slain!` });
       } else {
         stats.mobKills++;
         const dead = camp.start - aliveMobs(camp);

@@ -41,7 +41,7 @@ export default function lure(match) {
     if (a.dormant) return T.dormant;
     if (a.campRole === 'boss') return T.boss;
     if (a.type === 'broodmother') return T.core;
-    if (a.type === 'tyrant' || a.type === 'warden') return T.boss;
+    if (a.type === 'tyrant' || a.type === 'warden' || a.type === CAMPS.boss) return T.boss;
     if (a.campRole !== 'mob') {
       const n = nestOf(a);
       if (!n) return T.wild;
@@ -96,6 +96,7 @@ export default function lure(match) {
       }
       if (best) {
         best.ai.tp = p; best.ai.ts = null; best.ai.thinkAt = t + 0.2;
+        best.ai.rescanAt = Math.max(best.ai.rescanAt || 0, t + D.holdSeconds);
         stats.alerts++;
         broadcastNear({ t: 'lure', k: 'alert', v: best.id, a: match.combat.idOf(p) }, best.pos);
       }
