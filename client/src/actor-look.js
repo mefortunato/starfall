@@ -78,7 +78,7 @@ function patchMaterial(mat, u, kind, bindMin, height) {
   mat.userData.actorLook = true;
   const own = { uKind: { value: kind }, uToModel: { value: new THREE.Matrix4() } };
   mat.userData.look = own;
-  mat.customProgramCacheKey = () => 'actorlook1';
+  mat.customProgramCacheKey = () => `actorlook1_${height.toFixed(4)}`;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u, own);
     sh.vertexShader = sh.vertexShader

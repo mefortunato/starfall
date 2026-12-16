@@ -161,7 +161,7 @@ export function aimTick(bot, dt) {
   const m = bot.m, p = bot.p, c = m.combat, now = m.time;
   if (!aiming(bot) || !p.alive) return;
   const S = stateOf(bot);
-  const tid = c.engagedOf(p);
+  const tid = c.engagedOf(p) ?? c.targetOf(p);
   const t = tid ? c.resolve(tid) : null;
   if (!t || !t.alive) { S.tid = null; S.dir = null; return; }
   const a = p.arsenal, w = a?.cur, wc = WEAPON_COMBAT[w];

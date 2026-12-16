@@ -120,7 +120,7 @@ export default function construction(game) {
     lastSend = performance.now();
     return true;
   }
-  prompt.onclick = () => { holding = true; buildNow(); };
+  prompt.onclick = () => { holding = false; buildNow(); };
 
   const onKey = (e) => {
     if (game.disposed || typing(e) || !alive() || !matches(game.controls.bindings, 'interact', e)) return;

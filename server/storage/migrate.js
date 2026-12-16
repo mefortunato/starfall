@@ -32,6 +32,7 @@ export async function migrate(db, { dir, now = Date.now } = {}) {
   for (const mig of migrations) {
     if (done.has(mig.version)) continue;
     await db.transaction(async (tx) => {
+      if (await tx.get('SELECT 1 AS x FROM schema_version WHERE version = ?', [mig.version])) return;
       await tx.exec(mig.sql);
       await tx.run('INSERT INTO schema_version (version, name, applied_at) VALUES (?, ?, ?)', [mig.version, mig.name, now()]);
     });

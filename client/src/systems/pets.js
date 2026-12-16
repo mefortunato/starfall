@@ -223,7 +223,7 @@ export default function pets(game) {
 
   function drop(e) {
     root.remove(e.group);
-    if (e.bar) root.remove(e.bar.group);
+    if (e.bar) { root.remove(e.bar.group); e.bar.fill.material.dispose(); }
     dispose(e.model);
     ents.delete(e.num);
   }
@@ -231,7 +231,7 @@ export default function pets(game) {
   function bar(e) {
     if (e.bar) return e.bar;
     const grp = new THREE.Group();
-    const back = new THREE.Mesh(g.plane, M.barBack), fill = new THREE.Mesh(g.plane, M.barFill);
+    const back = new THREE.Mesh(g.plane, M.barBack), fill = new THREE.Mesh(g.plane, M.barFill.clone());
     back.scale.set(PET_VIEW.barWidth, 0.16, 1);
     fill.position.z = 0.01;
     back.renderOrder = 20; fill.renderOrder = 21;
