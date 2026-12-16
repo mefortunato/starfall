@@ -34,7 +34,8 @@ export class NavGrid {
     this.edges = new Uint8Array(n * n); // bit k set: the step from this cell to NEIGHBOURS[k] crosses a static solid
     this.version = 0;
     this.fields = new Map();
-    this.costs = new Map(); // team -> { version, cost: Float64Array } (per-team cell costs, rebuilt when the structures change)
+    this.pool = [];        // recycled Float32Array(N) buffers from evicted flow fields
+    this.costs = new Map(); // team -> { version, cost: Float32Array } (per-team cell costs, rebuilt when the structures change)
     this.stamp = -1; this.builds = 0; // builds so far at game time `stamp` (fieldBudgeted)
     // The terrain cost of every cell is a pure function of the terrain (seed, flats, arena) and the radius, and sampling it is
     // most of a match's start-up time: matches on the same map copy it from a small cache (the copy is ours to change: setBlockers).
@@ -63,7 +64,7 @@ export class NavGrid {
   center(i, j) { return [this.origin + (i + 0.5) * CELL, this.origin + (j + 0.5) * CELL]; }
   cellOf(x, z) {
     const i = Math.floor((x - this.origin) / CELL), j = Math.floor((z - this.origin) / CELL);
-    if (i < 0 || j < 0 || i >= this.n || j >= this.n) return -1;
+    if (!(i >= 0 && j >= 0 && i < this.n && j < this.n)) return -1;
     return j * this.n + i;
   }
 
@@ -206,6 +207,7 @@ export class NavGrid {
       let oldest = null;
       for (const g of this.fields.values()) if (!oldest || g.used < oldest.used) oldest = g;
       this.fields.delete(oldest.key);
+      if (this.pool.length < NAV.cacheMax) this.pool.push(oldest.dist);
     }
     return f;
   }
@@ -214,7 +216,7 @@ export class NavGrid {
   costsFor(team) {
     let c = this.costs.get(team);
     if (c && c.version === this.version) return c.cost;
-    const N = this.n * this.n, cost = c?.cost ?? new Float64Array(N);
+    const N = this.n * this.n, cost = c?.cost ?? new Float32Array(N);
     for (let i = 0; i < N; i++) cost[i] = this.cost(team, i);
     this.costs.set(team, { version: this.version, cost });
     return cost;
@@ -222,7 +224,7 @@ export class NavGrid {
 
   dijkstra(team, seeds) {
     const n = this.n, N = n * n;
-    const dist = new Float32Array(N).fill(Infinity);
+    const dist = (this.pool.pop() ?? new Float32Array(N)).fill(Infinity);
     const heap = this.heap ??= new Heap(N); // one heap for every build (no per-build allocation)
     heap.size = 0;
     const cost = this.costsFor(team), edges = this.edges;
