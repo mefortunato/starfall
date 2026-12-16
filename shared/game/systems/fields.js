@@ -163,7 +163,7 @@ export default function fields(match) {
   function capture(e, dt) {
     const inZone = [];
     const c = [0, 0];
-    for (const p of match.players.values()) if (soldierIn(p, e.f)) { c[p.team]++; inZone.push(p); }
+    for (const p of match.players.values()) if (soldierIn(p, e.f)) { c[p.team] += 1 + (match.abilities?.beaconWeight?.(p) ?? 0); inZone.push(p); }
     e.counts = c;
     e.contested = c[0] > 0 && c[1] > 0;
     if (c[0] + c[1] > 0) for (const p of inZone) { stats.zoneSeconds[p.team] += dt; if (p.bot) stats.botZoneSeconds[p.team] += dt; }

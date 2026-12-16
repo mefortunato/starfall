@@ -403,6 +403,7 @@ export function createCombat(match) {
   }
 
   function mend(p, targetId, t) {
+    if (match.services?.isOpen(p)) return false;
     const w = WEAPON_COMBAT.mender, boost = p.race === 'lumen' ? 1.5 : 1;
     let amount = 0;
     if (t.kind === 'player') {
@@ -473,11 +474,11 @@ export function createCombat(match) {
 
   /** Upkeep of the fighting target: drop it when invalid; with chain on, engage the nearest hostile instead. */
   function keepEngaged(p, s) {
-    const err = engageError(p, s.engaged, COMBAT.selectRange * COMBAT.selectSlack);
+    const err = engageError(p, s.engaged, COMBAT.selectRange * COMBAT.selectSlack) || (blind(p, resolve(s.engaged)) ? 'invalid' : null);
     if (!err) return;
     setEngaged(p, s, null);
     const next = s.chain ? closestHostile(p) : null;
-    if (next && !engageError(p, next)) {
+    if (next && !engageError(p, next) && !blind(p, resolve(next))) {
       setEngaged(p, s, next);
       stats.chains++;
       tell(p, { id: next, chain: 1 });

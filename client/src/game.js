@@ -15,6 +15,7 @@ import { World } from './world.js';
 import { createSky, HORIZON, SUN_DIR } from './sky.js';
 import { LOOK } from './look-data.js';
 import { makeCharacter, qPrefs } from './q-character.js';
+import { actorLooks } from './actor-look.js';
 import { pickLook } from './q-race-data.js';   // the old Character, or the Quaternius soldier when the qchar switch is on (Q.1 spike)
 import { SnapshotBuffer, ServerClock } from './interp.js';
 import { StructureView, buildWell } from './structures.js';
@@ -54,7 +55,7 @@ export class Game {
 
     // ---- world
     this.seed = welcome.seed;
-    this.map = generateMap(welcome.seed);
+    this.map = generateMap(welcome.seed, welcome.mapOpts || {});
     this.terrain = mapTerrain(this.map);
     this.groundAt = (x, z) => this.terrain.heightAt(x, z); // for the characters' feet
     this.colliders = new Colliders();
@@ -99,12 +100,12 @@ export class Game {
     this.structures = new Map();
     this.teamInfo = [];
     this.time = welcome.time;
-    for (const p of welcome.players) this.addRoster(p);
-    const me = this.roster.get(this.myId);
+    const me = welcome.players.find((p) => p.id === this.myId);
     this.team = me.team;
     this.teamDef = TEAMS[this.team];
     this.race = getRace(me.race);
     this.role = me.role;
+    for (const p of welcome.players) this.addRoster(p);
     for (const s of welcome.structures) this.addStructure(s);
     for (const t of welcome.teams) this.teamInfo[t.team] = t;
     for (const pr of welcome.projectiles) this.effects.addProjectile(pr);
@@ -192,11 +193,11 @@ export class Game {
    * Returns { end, t, friendly } (friendly: the ray ends on something of my team).
    */
   trace(o, d, range, friendlyToo = false, noBodies = false) {
-    let best = range, friendly = false;
+    let best = range, friendly = false, hit = false;
     const g = terrainHit(this.terrain, o, d, range);
-    if (g !== null) best = g;
+    if (g !== null) { best = g; hit = true; }
     const c = this.colliders.raycast(o[0], o[1], o[2], d[0], d[1], d[2], best);
-    if (c) { best = c.t; friendly = this.structures.get(c.c.owner)?.data.team === this.team; }
+    if (c) { best = c.t; friendly = this.structures.get(c.c.owner)?.data.team === this.team; hit = true; }
     if (!noBodies) {
       for (const [id, b] of this.bodies) {
         if (!b.alive || b.hidden || id === this.myId) continue;
@@ -204,10 +205,10 @@ export class Game {
         if (!r || (!friendlyToo && r.team === this.team)) continue;
         const race = getRace(r.race);
         const t = rayCylinder(o, d, b.pos, race.radius + 0.1, race.height, best);
-        if (t !== null && t < best) { best = t; friendly = r.team === this.team; }
+        if (t !== null && t < best) { best = t; friendly = r.team === this.team; hit = true; }
       }
     }
-    return { t: best, end: [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best], friendly };
+    return { t: best, end: [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best], friendly, hit };
   }
 
   // ================================================================ roster, bodies, structures
@@ -577,7 +578,7 @@ export class Game {
   renderMatchTime(now = performance.now()) {
     const off = this.serverClock.offset;
     let shown = INTERP.delay;
-    for (const b of this.bodies.values()) { shown = b.snap.shown; break; }
+    for (const b of this.bodies.values()) { if (b.alive && !b.hidden) { shown = b.snap.shown; break; } }
     return off == null ? this.time - INTERP.delay / 1000 : Math.min(this.time, (now - shown - off) / 1000); // never newer than the newest snapshot (a slow in-page match runs behind the clock)
   }
 
@@ -774,6 +775,12 @@ export class Game {
     document.exitPointerLock?.();
     for (const id of [...this.bodies.keys()]) this.removeBody(id);
     for (const id of [...this.structures.keys()]) this.removeStructure(id, false);
-    this.scene.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    this.commanderCtl?.dispose?.();
+    this.effects?.dispose?.();
+    this.sky?.dispose?.();
+    this.world?.dispose?.();
+    this.myBody?.dispose?.();
+    this.soldier?.viewModel?.dispose?.();
+    actorLooks.detachScene(this.scene);
   }
 }

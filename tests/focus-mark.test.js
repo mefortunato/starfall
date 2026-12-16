@@ -204,6 +204,7 @@ test('a mark ends after FOCUS.expire s, or at once when its target dies', () => 
 
 test('the focus command places the same mark, even when a higher command holds the team slot (no refusal then)', () => {
   const { m, A, B, D, clear } = setup();
+  D.p.pos.x = B.p.pos.x + 10; D.p.pos.z = B.p.pos.z;
   m.message(A.c, { t: 'cmd', k: 'defend', x: 0, z: 0 });
   clear();
   m.message(B.c, { t: 'cmd', k: 'focus', id: `p${D.p.id}` });

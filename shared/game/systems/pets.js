@@ -232,11 +232,9 @@ export default function pets(match) {
     const dx = tx - pet.pos.x, dz = tz - pet.pos.z;
     if (dx * dx + dz * dz <= S.directRange * S.directRange) return;
     const s = S.navSnap, goal = { kind: 'point', x: Math.round(tx / s) * s, z: Math.round(tz / s) * s };
-    const old = nav.fields.get(`${pet.team}:p${nav.cellOf(goal.x, goal.z)}`);
-    const fresh = old && (old.version === nav.version || match.time - old.built < 1.5);
-    if (!fresh && fieldBuilds >= 1 && !old) return;
-    if (!fresh) fieldBuilds++;
-    const nx = nav.next(nav.field(pet.team, goal, match.time), pet.pos.x, pet.pos.z);
+    const f = nav.fieldBudgeted(pet.team, goal, match.time);
+    if (!f) return;
+    const nx = nav.next(f, pet.pos.x, pet.pos.z);
     if (nx) { pet.wx = nx.x; pet.wz = nx.z; }
   }
 

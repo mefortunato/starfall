@@ -24,7 +24,7 @@ export default function staminaSystem(match) {
 
   function make(p) {
     const mods = modsFor(p.prof, p.race);
-    p.sta = { st: newStamina(mods), mods, req: false, debt: 0, was: false, at: null };
+    p.sta = { st: newStamina(mods), mods, req: false, usedSprint: false, moved: false, debt: 0, was: false, at: null };
   }
 
   /** Steps p's meter and keeps the counters. Returns whether the step ran in the sprint gear. */
@@ -66,8 +66,11 @@ export default function staminaSystem(match) {
       for (const p of match.players.values()) {
         if (p.bot || !live(p)) continue;
         const s = p.sta, fresh = match.time - p.lastUpdate < CLAMP.staleReport;
-        const want = s.req && fresh && match.reduce('canSprint', true, p);
-        step(p, want, fresh && flatSpeed(p) > STAMINA.movingSpeed, dt);
+        const want = (s.req || s.usedSprint) && fresh && match.reduce('canSprint', true, p);
+        const moving = fresh && (s.moved || flatSpeed(p) > STAMINA.movingSpeed);
+        s.usedSprint = false;
+        s.moved = false;
+        step(p, want, moving, dt);
       }
     },
 
@@ -84,11 +87,14 @@ export default function staminaSystem(match) {
     moveCheck(ok, p, msg, dist, dt) {
       if (!ok || p.bot || !live(p)) return ok;
       const s = p.sta;
-      s.req = msg.sp === 1;
-      const honoured = canStart(s.st, s.req && match.reduce('canSprint', true, p), s.mods);
+      const req = msg.sp === 1;
+      const honoured = canStart(s.st, req && match.reduce('canSprint', true, p), s.mods);
       const limit = (honoured ? SPRINT_SPEED : JOG_SPEED) * getRace(p.race).speed * match.statsOf(p).speed * CLAMP.tolerance;
       const debt = Math.max(0, s.debt + dist - limit * dt);
       if (debt > CLAMP.slack) { stats.rejected++; return false; } // the debt stays: a cheater keeps being held to the limit
+      s.req = req;
+      if (honoured) s.usedSprint = true;
+      if (dist > STAMINA.movingSpeed * Math.max(dt, 0.02)) s.moved = true;
       s.debt = debt;
       return true;
     },

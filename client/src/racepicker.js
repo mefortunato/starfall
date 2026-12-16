@@ -9,6 +9,7 @@ import { loadGait, saveGait } from './gait-look.js';
 import { makeCharacter, qcharEnabled, setQchar, qPrefs, setQPref } from './q-character.js';
 import { Q_BODY_CHOICES, Q_HELM_CHOICES } from './q-race-data.js';   // Q.2: the Quaternius soldier is the default body; the button switches back to the classic model
 import { gunModel } from './viewmodel.js';
+import { actorLooks } from './actor-look.js';
 
 const PREVIEW_COLORS = { aurex: '#ffcf5a', unbound: '#ff6a2a' }; // Aurex gold trim, so the preview matches the grassland look; the Unbound ember
 const FACTION_LABEL = { aurex: 'Aurex', unbound: 'The Unbound' };
@@ -225,7 +226,9 @@ export function createRacePicker(container, canvas, initial) {
   }
   const stages = GAIT_LOOKS.map((look) => ({ look, ...makeStage() }));
 
+  let disposed = false;
   function select(id) {
+    if (disposed) return;
     race = id;
     for (const [rid, b] of buttons) b.classList.toggle('on', rid === id);
     renderDetails();
@@ -287,8 +290,12 @@ export function createRacePicker(container, canvas, initial) {
     get preview() { return preview; },
     get gait() { return chosen; },
     dispose() {
+      disposed = true;
       running = false;
-      for (const st of stages) st.dispose();
+      for (const st of stages) {
+        st.dispose();
+        actorLooks.detachScene(st.scene);
+      }
       renderer.dispose();
     },
   };

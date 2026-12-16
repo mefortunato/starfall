@@ -317,7 +317,7 @@ export class Bot {
   }
 
   /** Does the bot's team see obj (B.3: every enemy read goes through the fog)? */
-  sees(o) { return !this.m.vision || this.m.vision.canSee(this.p.team, o); }
+  sees(o) { return (!this.m.vision || this.m.vision.canSee(this.p.team, o)) && (!this.m.abilities?.isCloaked?.(o) || flatDist(o.pos, this.p.pos) <= BA.cloakSeeRange); }
 
   /** Picks up the crate item it came for once close enough; drops the worst pack item when full. */
   tryPickup() {
@@ -632,8 +632,14 @@ export class Bot {
         if (!friendly && !retreat && !cm && !aimed) this.watchStall(dt, held, blocked, edge); else this.stall = null;
       }
     } else {
-      if (p.arsenal.cur && p.arsenal.ammo[p.arsenal.cur] === 0 && !p.arsenal.reloading) startReload(p.arsenal, m.time);
-      const g = vaultGoal(this) || roleGoal(this, this.lootGoal()) || this.goal();
+      if (!casting && !p.arsenal.reloading) {
+        if (p.arsenal.cur && p.arsenal.ammo[p.arsenal.cur] === 0) startReload(p.arsenal, m.time);
+        else {
+          const dry = p.arsenal.items.find((w) => WEAPONS[w]?.slot === 1 && p.arsenal.ammo[w] === 0);
+          if (dry) { selectWeapon(p.arsenal, dry); startReload(p.arsenal, m.time); }
+        }
+      }
+      const g = vaultGoal(this) || roleGoal(this, this.lootGoal(), () => this.goal());
       avoidGoal = g;
       this.stall = null;
       if (g && !casting) {
@@ -719,8 +725,8 @@ export class Bot {
     if (tid !== c.targetOf(p)) c.setTarget(p, tid);
     const held = p.arsenal.cur;
     const friendly = t && t.team === p.team;
-    const valid = !!tid && c.targetOf(p) === tid && (friendly ? held === 'mender' && t.kind !== 'entity' : held !== 'mender') && !campHold(this, t);
-    if (valid) { if (c.engagedOf(p) !== tid) c.engage(p, tid); } else if (this.tid || !c.optionsOf(p).chain) c.disengage(p);
+    const valid = !aimed && !!tid && c.targetOf(p) === tid && (friendly ? held === 'mender' && t.kind !== 'entity' : held !== 'mender') && !campHold(this, t);
+    if (valid) { if (c.engagedOf(p) !== tid) c.engage(p, tid); } else if (aimed || this.tid || !c.optionsOf(p).chain) c.disengage(p);
     if (aimed) aimTick(this, dt); // A.3: aim mode fires its own shots at the fighting target (match.aim.fire)
   }
 

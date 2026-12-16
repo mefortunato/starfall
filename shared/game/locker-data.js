@@ -39,5 +39,5 @@ export const BOT_LOCKER = {
     damage: ['assault', 'precision', 'breach', 'hunter'],
     pet: ['hunter'],
   },
-  roleOrder: ['healer', 'tank', 'damage', 'support', 'pet'],
+  roleOrder: ['healer', 'tank', 'pet', 'damage', 'support'],
 };

@@ -262,11 +262,18 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
       if (!conn.entry && !quickJoin(conn).ok) return false;
       const e = conn.entry;
       const ids = (bring ?? []).map((b) => b.suid);
+      if (e.match.over || e.settle || e.closed) { outcomes?.release(ids, e.matchId); err(conn, 'closed'); detach(conn); return false; }
+      if (conn.account?.id && [...e.seats.values()].some((s) => s.account === conn.account.id)) { outcomes?.release(ids, e.matchId); err(conn, 'busyself'); detach(conn); return false; }
       const place = seatFor(e, msg);
       if (!place) { outcomes?.release(ids, e.matchId); err(conn, 'full'); detach(conn); return false; }
       conn.join = { t: 'join', name: msg.name, race: msg.race, team: place.team, role: place.role, loadout: msg.loadout, profession: msg.profession, deploy: msg.deploy, look: msg.look };
       const { bring: _ignored, ...clean } = msg; // a client's own `bring` never reaches the match: only what prepareBring validated does
-      e.match.message(conn.client, { ...clean, team: place.team, role: place.role, ...(bring?.length ? { bring } : {}) });
+      try {
+        e.match.message(conn.client, { ...clean, team: place.team, role: place.role, ...(bring?.length ? { bring } : {}) });
+      } catch (x) {
+        outcomes?.release(ids, e.matchId);
+        throw x;
+      }
       const pid = conn.client?.player?.id;
       if (pid !== undefined) { e.seats.set(pid, { account: conn.account?.id ?? null, bring: ids }); outcomes?.remember(conn.account?.id ?? null, ids); } // P5.5: the newest loadout preset
       else outcomes?.release(ids, e.matchId);
@@ -289,12 +296,14 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     if (msg.t !== 'join' || msg.bring === undefined || msg.bring === null || (Array.isArray(msg.bring) && !msg.bring.length)) return { ok: true, items: [] };
     if (!conn.entry && !quickJoin(conn).ok) return { ok: false };
     const e = conn.entry;
+    if (e.match.over || e.settle || e.closed) return err(conn, 'bring', { m: 'This match has already ended.' });
     if (!outcomes) return err(conn, 'bring', { m: 'Gear can only be brought to matches on a server with accounts.' });
     const budget = SETTING_OPTIONS.budget[e.settings.budget];
+    const matchId = e.matchId;
     let r;
-    try { r = await outcomes.checkBring(conn.account?.id ?? null, msg.bring, { budget, matchId: e.matchId }); } catch (x) { log.error?.('bring', x); r = { ok: false, m: LOBBY_TEXT.bad }; }
+    try { r = await outcomes.checkBring(conn.account?.id ?? null, msg.bring, { budget, matchId }); } catch (x) { log.error?.('bring', x); r = { ok: false, m: LOBBY_TEXT.bad }; }
     if (!r.ok) return err(conn, 'bring', { m: r.m });
-    if (conn.entry !== e || e.closed) { outcomes.release(r.items.map((i) => i.suid), e.matchId); return { ok: false }; } // left while we waited
+    if (conn.entry !== e || e.closed || e.matchId !== matchId || e.match.over || e.settle) { outcomes.release(r.items.map((i) => i.suid), matchId); return { ok: false }; } // left or restarted while we waited
     return { ok: true, items: r.items };
   }
 
@@ -318,6 +327,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
 
   // ------------------------------------------------------------ scheduler
   function restartMain(e) {
+    if (e.matchId) outcomes?.releaseMatch?.(e.matchId);
     mainSeed = (mainSeed + 1) >>> 0;
     e.seed = mainSeed;
     e.endedAt = null;
@@ -325,6 +335,8 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     for (const c of e.conns) {
       c.client = e.match.addClient(c.send);
       try { if (c.join) e.match.message(c.client, c.join); } catch (x) { log.error?.('rejoin', x); } // one bad join must not take the process down
+      const pid = c.client?.player?.id;
+      if (pid !== undefined) e.seats.set(pid, { account: c.account?.id ?? null, bring: [] });
     }
   }
 
@@ -399,6 +411,10 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
       if (e.match.over && e.overAt !== null && !e.settle && t - e.overAt >= (cfg.draftMaxSeconds ?? LOBBY.draftMaxSeconds) * 1000) { e.match.draft.finishNow(); settle(e); }
       if (e.isMain) {
         if (e.match.over && e.endedAt !== null && t - e.endedAt >= cfg.restartDelay * 1000) restartMain(e);
+        else if (!e.conns.size && e.emptySince !== null && e.seats?.size && t - e.emptySince >= (cfg.emptyCloseSeconds ?? LOBBY.emptyCloseSeconds) * 1000) {
+          settleOnClose(e);
+          restartMain(e);
+        }
         continue;
       }
       if (e.match.over && e.endedAt !== null && t - e.endedAt >= (cfg.endedCloseSeconds ?? LOBBY.endedCloseSeconds) * 1000) close(e, 'ended');

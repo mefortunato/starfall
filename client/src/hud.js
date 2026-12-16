@@ -233,7 +233,7 @@ export class Hud {
     $('flux').style.color = g.teamDef.color;
     $('credits').textContent = `¤ ${g.credits}`;
     if (g.mode !== 'soldier') return;
-    const max = g.race.hp;
+    const max = g.maxHp || g.race.hp;
     $('hp-fill').style.width = `${Math.max(0, g.hp / max) * 100}%`;
     $('hp-fill').style.background = g.hp / max > 0.5 ? '#6dff7a' : g.hp / max > 0.25 ? '#ffd24a' : '#ff4a3a';
     $('hp-text').textContent = `${Math.max(0, Math.ceil(g.hp))}`;
@@ -454,7 +454,7 @@ export class Hud {
       const def = POWERS[id];
       const cd = Math.max(0, (info.cooldowns?.[id] || 0) - g.time);
       const b = el('button', `bb power ${cmd.power === id ? 'on' : ''} ${cd > 0 ? 'locked' : g.flux < def.cost ? 'poor' : ''}`);
-      b.append(el('kbd', null, i ? 'X' : 'Z'), el('b', null, powerName(id, g.team)), el('span', null, cd > 0 ? `${Math.ceil(cd)} s` : `◆ ${def.cost}`));
+      b.append(el('kbd', null, i ? 'X' : 'Q'), el('b', null, powerName(id, g.team)), el('span', null, cd > 0 ? `${Math.ceil(cd)} s` : `◆ ${def.cost}`));
       b.title = def.blurb;
       b.onclick = () => { cmd.startPower(id); sfx.ui(); };
       pw.append(b);

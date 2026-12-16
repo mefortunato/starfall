@@ -86,10 +86,11 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
 
   // Accounts and storage (P5.1). Optional: with no STARFALL_DB_URL the server is guest-only and never touches a database.
   // Solo play runs in the page and never reaches the server (DESIGN §10).
-  let db = null;
+  let db = null, dbFailed = false;
   try {
     db = await openStorage(cfg.db);
   } catch (e) {
+    dbFailed = Boolean(cfg.db?.url);
     log.error('storage', e); // message only; the URL and token are never logged
   }
   log.event('accounts', { enabled: Boolean(db), driver: db?.kind ?? 'none', db: describeDb(cfg.db) });
@@ -132,11 +133,12 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
     const url = (req.url || '/').split('?')[0];
     if (url === '/healthz') {
       const s = stats();
-      res.statusCode = closing ? 503 : 200;
+      const healthy = !closing && !dbFailed;
+      res.statusCode = healthy ? 200 : 503;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
       res.end(JSON.stringify({
-        ok: !closing, version: VERSION, online: online(), feedback: cfg.feedbackEnabled, uptime: Math.round(process.uptime()),
+        ok: healthy, db: !dbFailed, version: VERSION, online: online(), feedback: cfg.feedbackEnabled, uptime: Math.round(process.uptime()),
         connections: s.open, players: s.joined, maxPlayers: cfg.maxPlayers, full: s.joined >= cfg.maxPlayers || s.open >= cfg.maxConnections,
         matches: lobby.size, maxMatches: cfg.maxMatches,
       }));
@@ -148,13 +150,22 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
 
   // ------------------------------------------------------------ sockets
   const wss = new WebSocketServer({ noServer: true, maxPayload: cfg.maxMessageBytes });
+  const wsOriginOk = (req) => {
+    const origin = req.headers.origin;
+    if (!origin) return true;
+    const host = req.headers.host;
+    if (host && (origin === `http://${host}` || origin === `https://${host}`)) return true;
+    return cfg.corsOrigins.includes(origin);
+  };
   server.on('upgrade', (req, socket, head) => {
-    if ((req.url || '').split('?')[0] !== '/ws') return; // leave other upgrades (Vite HMR) alone
+    if ((req.url || '').split('?')[0] !== '/ws') { if (prod) socket.destroy(); return; }
+    if (!wsOriginOk(req)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return; }
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
   });
 
   /** Tell the client why, then close. The client shows the text (message `refused`). */
-  function refuse(ws, reason, code = 1013) {
+  function refuse(ws, reason, code = 1013, conn = null) {
+    if (conn) conn.refused = true;
     log.refused(reason);
     try { ws.send(JSON.stringify({ t: 'refused', reason, m: REFUSED_TEXT[reason] || 'The server cannot take you right now.' })); } catch { /* gone */ }
     ws.close(code, reason);
@@ -170,11 +181,16 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
     perAddress.set(addr, (perAddress.get(addr) || 0) + 1);
 
     ws.isAlive = true;
-    ws.on('pong', () => { ws.isAlive = true; });
-    const send = (msg) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); };
+    ws.pingPending = false;
+    ws.on('pong', () => { if (ws.pingPending) { ws.pingPending = false; ws.isAlive = true; } });
+    const send = (msg) => {
+      if (ws.readyState !== ws.OPEN) return;
+      if (ws.bufferedAmount > 1024 * 1024) { ws.terminate(); return; }
+      ws.send(JSON.stringify(msg));
+    };
     // account: { id, username } once a join carried a valid session token; null for guests. The Match never sees it.
     // entry/client: the match this connection is in (set by the lobby; null until it joins or names one).
-    const conn = { ws, send, addr, join: null, account: null, entry: null, client: null, bucket: new TokenBucket(cfg.messageBurst, cfg.messagesPerSec), drops: 0 };
+    const conn = { ws, send, addr, join: null, account: null, entry: null, client: null, bucket: new TokenBucket(cfg.messageBurst, cfg.messagesPerSec), drops: 0, refused: false };
     conns.add(conn);
     peak = Math.max(peak, conns.size);
 
@@ -184,45 +200,49 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
     let busy = false;
     const handle = (msg, bring = null) => {
       try {
-        if (msg.t === 'lobby') { lobby.handle(conn, msg); return; }
-        if (msg.t === 'join') {
+        const { token: _tok, ...clean } = msg;
+        if (clean.t === 'lobby') { lobby.handle(conn, clean); return; }
+        if (clean.t === 'join') {
           if (conn.join) return;
-          if (joined() >= cfg.maxPlayers) { lobby.unbring(conn, bring); return refuse(ws, 'full'); }
+          if (joined() >= cfg.maxPlayers) { lobby.unbring(conn, bring); return refuse(ws, 'full', 1013, conn); }
         }
-        lobby.route(conn, msg, bring); // a join names no match: it lands in the default public match; all else goes to the connection's own match
+        lobby.route(conn, clean, bring); // a join names no match: it lands in the default public match; all else goes to the connection's own match
       } catch (e) { log.error('message', e); }
     };
     const drain = async () => {
       if (busy) return;
       busy = true;
-      while (queue.length) {
-        const msg = queue.shift();
-        if ((msg.t === 'join' || msg.t === 'lobby') && !conn.account && !conn.authTried && typeof msg.token === 'string') {
-          conn.authTried = true;
-          let acct = null;
-          try { acct = auth ? await auth.verify(msg.token) : null; } catch { /* storage hiccup: join as a guest */ }
-          if (ws.readyState !== ws.OPEN) break;
-          conn.account = acct && { id: acct.id, username: acct.username };
-          send({ t: 'acct', ok: Boolean(acct), name: acct?.username ?? null });
+      try {
+        while (queue.length && !conn.refused) {
+          const msg = queue.shift();
+          if ((msg.t === 'join' || msg.t === 'lobby') && !conn.account && !conn.authTried && typeof msg.token === 'string') {
+            conn.authTried = true;
+            let acct = null;
+            try { acct = auth ? await auth.verify(msg.token) : null; } catch { /* storage hiccup: join as a guest */ }
+            if (ws.readyState !== ws.OPEN || conn.refused) break;
+            conn.account = acct && { id: acct.id, username: acct.username };
+            send({ t: 'acct', ok: Boolean(acct), name: acct?.username ?? null });
+          }
+          let bring = null;
+          if (msg.t === 'join' && !conn.join && msg.bring !== undefined) { // P5.3: the stash is read before the seat is taken
+            let r = { ok: false };
+            try { r = await lobby.prepareBring(conn, msg); } catch (e) { log.error('bring', e); }
+            if (!r.ok) continue;
+            bring = r.items;
+          }
+          handle(msg, bring);
         }
-        let bring = null;
-        if (msg.t === 'join' && !conn.join && msg.bring !== undefined) { // P5.3: the stash is read before the seat is taken
-          let r = { ok: false };
-          try { r = await lobby.prepareBring(conn, msg); } catch (e) { log.error('bring', e); }
-          if (!r.ok) continue;
-          bring = r.items;
-        }
-        handle(msg, bring);
+      } finally {
+        busy = false;
       }
-      busy = false;
     };
 
     ws.on('message', (raw, isBinary) => {
-      if (isBinary) return;
       if (!conn.bucket.take()) {
-        if (++conn.drops > cfg.dropsBeforeKick) refuse(ws, 'rate', 1008);
+        if (++conn.drops > cfg.dropsBeforeKick) refuse(ws, 'rate', 1008, conn);
         return;
       }
+      if (isBinary) return;
       let msg;
       try { msg = JSON.parse(raw); } catch { return; }
       if (!msg || typeof msg !== 'object') return;
@@ -247,6 +267,7 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
     for (const ws of wss.clients) {
       if (!ws.isAlive) { ws.terminate(); continue; }
       ws.isAlive = false;
+      ws.pingPending = true;
       ws.ping();
     }
   };
@@ -289,6 +310,7 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
       while (wss.clients.size) await new Promise((r) => setTimeout(r, 20));
       clearTimeout(forced);
       wss.close();
+      server.closeAllConnections?.();
       server.closeIdleConnections?.();
       await new Promise((resolve) => server.close(() => resolve()));
       await lobby.idle().catch(() => {}); // results being written finish before the database closes

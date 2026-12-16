@@ -169,7 +169,7 @@ export class CommanderAI {
   /** Is a hire due: the opening under way, fewer than the target alive (a loss waits), an own seam with stock to work? */
   wantsWorker() {
     const w = this.m.workers;
-    if (!w?.on || !this.base || this.step < BW.afterStep) return false;
+    if (!w?.on || !this.base || (this.step < BW.afterStep && w.count(this.team) > 0)) return false;
     if (w.count(this.team) >= this.workerTarget() || this.m.time - w.lastLoss(this.team) < BW.rehireDelay) return false;
     return true; // builders are needed even without a seam
   }

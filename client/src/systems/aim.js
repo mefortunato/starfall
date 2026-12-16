@@ -185,7 +185,7 @@ export default function aim(game) {
       game.drawSwing(`p${game.myId}`, o, swingEnd(o, d, (wc.range ?? AIM_UI.weaponRangeFallback) * rangeMult), w, 0);
     } else if (!WEAPONS[w].projectile) {
       const hit = game.trace(o, d, (wc.range ?? AIM_UI.weaponRangeFallback) * rangeMult);   // the tracer stops at the weapon's range: the cap is visible
-      game.drawAttack(`p${game.myId}`, null, w, 1, true, hit.end);
+      game.drawAttack(`p${game.myId}`, null, w, hit.hit ? 1 : 0, true, hit.end);
     }
   }
 
