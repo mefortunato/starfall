@@ -85,7 +85,7 @@ function summon(a, env) {
     kid.parent = a;
     kid.ai.hx = a.ai.hx; kid.ai.hz = a.ai.hz;
     a.kids.add(kid);
-    if (a.ai.tp) { kid.ai.tp = a.ai.tp; kid.ai.thinkAt = t + 0.1; }
+    if (a.ai.tp) { kid.ai.tp = a.ai.tp; kid.ai.thinkAt = t + 0.1; kid.ai.rescanAt = t + 3; }
   }
   env.atkEvent(a, 'summon', a.pos.x, a.pos.y, a.pos.z);
 }

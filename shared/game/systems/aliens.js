@@ -130,7 +130,10 @@ export default function aliens(match) {
     if (attacker?.alive && attacker.pos && attacker.role === 'soldier' && !cloaked(attacker) && ai.state !== 'return' && def.speed > 0) {
       const dx = attacker.pos.x - a.pos.x, dz = attacker.pos.z - a.pos.z;
       const reach = (a.aggro ?? def.aggro) * 1.6;
-      if (dx * dx + dz * dz < reach * reach && (!ai.tp || ai.ts)) { ai.tp = attacker; ai.ts = null; ai.thinkAt = Math.min(ai.thinkAt, t + 0.05); }
+      if (dx * dx + dz * dz < reach * reach && (!ai.tp || ai.ts)) {
+        ai.tp = attacker; ai.ts = null; ai.thinkAt = Math.min(ai.thinkAt, t + 0.05);
+        ai.rescanAt = Math.max(ai.rescanAt || 0, t + 3);
+      }
     }
     const n = a.nest ? nestState.get(a.nest) : null;
     if (!n || !attacker?.alive) return;
@@ -143,7 +146,7 @@ export default function aliens(match) {
     for (const m of n.members) {
       if (m === a || m.def.speed <= 0 || m.ai.state === 'return' || (m.ai.tp || m.ai.ts)) continue;
       if ((m.pos.x - a.pos.x) ** 2 + (m.pos.z - a.pos.z) ** 2 > R) continue;
-      if (attacker.role === 'soldier') { m.ai.tp = attacker; m.ai.thinkAt = Math.min(m.ai.thinkAt, t + 0.1 + rnd() * 0.3); if (C) m.ai.rescanAt = t + C.hold; }
+      if (attacker.role === 'soldier') { m.ai.tp = attacker; m.ai.thinkAt = Math.min(m.ai.thinkAt, t + 0.1 + rnd() * 0.3); m.ai.rescanAt = Math.max(m.ai.rescanAt || 0, t + (C ? C.hold : 3)); }
     }
   }
 

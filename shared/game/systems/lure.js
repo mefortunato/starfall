@@ -96,6 +96,7 @@ export default function lure(match) {
       }
       if (best) {
         best.ai.tp = p; best.ai.ts = null; best.ai.thinkAt = t + 0.2;
+        best.ai.rescanAt = Math.max(best.ai.rescanAt || 0, t + D.holdSeconds);
         stats.alerts++;
         broadcastNear({ t: 'lure', k: 'alert', v: best.id, a: match.combat.idOf(p) }, best.pos);
       }

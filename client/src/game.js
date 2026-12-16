@@ -100,12 +100,12 @@ export class Game {
     this.structures = new Map();
     this.teamInfo = [];
     this.time = welcome.time;
-    for (const p of welcome.players) this.addRoster(p);
-    const me = this.roster.get(this.myId);
+    const me = welcome.players.find((p) => p.id === this.myId);
     this.team = me.team;
     this.teamDef = TEAMS[this.team];
     this.race = getRace(me.race);
     this.role = me.role;
+    for (const p of welcome.players) this.addRoster(p);
     for (const s of welcome.structures) this.addStructure(s);
     for (const t of welcome.teams) this.teamInfo[t.team] = t;
     for (const pr of welcome.projectiles) this.effects.addProjectile(pr);

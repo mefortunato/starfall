@@ -632,7 +632,13 @@ export class Bot {
         if (!friendly && !retreat && !cm && !aimed) this.watchStall(dt, held, blocked, edge); else this.stall = null;
       }
     } else {
-      if (p.arsenal.cur && p.arsenal.ammo[p.arsenal.cur] === 0 && !p.arsenal.reloading) startReload(p.arsenal, m.time);
+      if (!casting && !p.arsenal.reloading) {
+        if (p.arsenal.cur && p.arsenal.ammo[p.arsenal.cur] === 0) startReload(p.arsenal, m.time);
+        else {
+          const dry = p.arsenal.items.find((w) => WEAPONS[w]?.slot === 1 && p.arsenal.ammo[w] === 0);
+          if (dry) { selectWeapon(p.arsenal, dry); startReload(p.arsenal, m.time); }
+        }
+      }
       const g = vaultGoal(this) || roleGoal(this, this.lootGoal()) || this.goal();
       avoidGoal = g;
       this.stall = null;
