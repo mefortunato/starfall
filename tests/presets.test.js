@@ -20,7 +20,7 @@ import { bringModel } from '../client/src/predeploy.js';
 import { PREDEPLOY } from '../client/src/lobby-data.js';
 import { loadMigrations } from '../server/storage/migrate.js';
 
-const item = (base = 'armor.weave', tier = 1) => makeItem(base, tier);
+const item = (base = 'armor.weave.chest', tier = 1) => makeItem(base, tier);
 const FAST = { N: 1024, r: 8, p: 1, keyLen: 64, saltLen: 16 };
 const PW = 'correct horse battery';
 
@@ -39,7 +39,7 @@ test('the cap is data and the migration exists', () => {
 
 test('race: a workshop action that lands right after the lock sees `locked` (409)', async () => {
   const db = await world();
-  const [a, b] = await addItems(db, 'acc1', [item('armor.weave', 3), item('armor.weave', 3)]);
+  const [a, b] = await addItems(db, 'acc1', [item('armor.weave.chest', 3), item('armor.weave.chest', 3)]);
   await addCatalysts(db, 'acc1', 'assault', 5);
   const o = createOutcomes({ db });
   const ws = createWorkshop({ db, locked: o.locked });
@@ -54,7 +54,7 @@ test('race: a workshop action that lands right after the lock sees `locked` (409
 
 test('race: a workshop action already inside its transaction wins; the bring then fails cleanly and leaves no lock', async () => {
   const db = await world();
-  const [a] = await addItems(db, 'acc1', [item('armor.weave', 3)]);
+  const [a] = await addItems(db, 'acc1', [item('armor.weave.chest', 3)]);
   const o = createOutcomes({ db });
   let bring = null;
   // `seed` runs inside the workshop transaction, after its lock check passed and before it deletes the item
@@ -70,7 +70,7 @@ test('race: a workshop action already inside its transaction wins; the bring the
 
 test('race: workshop first, then bring: the bring fails; bring first, then workshop: 409; either way the item is used at most once', async () => {
   const db = await world();
-  const [a, b] = await addItems(db, 'acc1', [item('armor.weave', 3), item('armor.weave', 3)]);
+  const [a, b] = await addItems(db, 'acc1', [item('armor.weave.chest', 3), item('armor.weave.chest', 3)]);
   const o = createOutcomes({ db });
   const ws = createWorkshop({ db, locked: o.locked });
   await ws.act('acc1', 'salvage', { item: a.uid });
@@ -127,7 +127,7 @@ test('lobby: joining with gear saves the preset; joining with none, or as a gues
   const db = await world();
   const outcomes = createOutcomes({ db, sleep: async () => {} });
   const lobby = createLobby({ cfg: cfgOf(), outcomes });
-  const [a, b] = await addItems(db, 'acc1', [item('armor.weave', 2), item('implant.reflex', 1)]);
+  const [a, b] = await addItems(db, 'acc1', [item('armor.weave.chest', 2), item('implant.reflex', 1)]);
   const owner = conn({ id: 'acc1', username: 'one' }, '10.0.0.1');
   lobby.handle(owner, { t: 'lobby', op: 'create', name: 't', settings: { budget: 'veteran', size: 2 } });
   const guest = conn(null, '10.0.0.2');
@@ -174,7 +174,7 @@ test('GET /api/stash: items brought into a running match carry locked: true; pre
   const s = await startApi((id) => locks.has(id));
   const u = await s.reg('Nova'), o = await s.reg('Other');
   assert.equal((await s.get('/api/stash')).status, 401);
-  const [a, b] = await addItems(s.db, u.id, [item('armor.weave', 2), item('implant.reflex', 1)]);
+  const [a, b] = await addItems(s.db, u.id, [item('armor.weave.chest', 2), item('implant.reflex', 1)]);
   let r = await s.get('/api/stash', u.token);
   assert.equal(r.status, 200);
   assert.ok(r.json.items.every((i) => i.locked === undefined));
@@ -196,7 +196,7 @@ test('GET /api/stash: items brought into a running match carry locked: true; pre
 test('presetButtons: skips items gone or locked, respects the budget, hides empty presets, labels newest first', () => {
   const mk = (uid, base, tier) => ({ uid, base, tier, traits: [] });
   const stash = {
-    items: [mk('itm_a', 'armor.weave', 2), mk('itm_b', 'implant.reflex', 1), { ...mk('itm_c', 'armor.weave', 1), locked: true }, mk('itm_ff', 'armor.weave', 5)],
+    items: [mk('itm_a', 'armor.weave.chest', 2), mk('itm_b', 'implant.reflex', 1), { ...mk('itm_c', 'armor.weave.chest', 1), locked: true }, mk('itm_ff', 'implant.optic', 5)],
     presets: [{ uids: ['itm_a', 'itm_gone', 'itm_c', 'itm_b'], at: 3 }, { uids: ['itm_ff'], at: 2 }, { uids: ['itm_c'], at: 1 }],
   };
   const btn = presetButtons(stash, 8);

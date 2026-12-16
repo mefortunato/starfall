@@ -2554,8 +2554,8 @@ try {
     await fastForward(page, 6);
     await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match, p = m.players.get(g.myId), inv = m.inventory;
-      for (const tier of [1, 2]) inv.give(p, inv.newItem({ base: 'armor.weave', tier }));
-      inv.give(p, inv.newItem({ base: 'armor.weave', tier: 1 }, { found: false }));
+      for (const tier of [1, 2]) inv.give(p, inv.newItem({ base: 'armor.weave.chest', tier }));
+      inv.give(p, inv.newItem({ base: 'armor.weave.chest', tier: 1 }, { found: false }));
     });
     const near = await page.evaluate(() => { const m = window.starfall.game.net.match; return m.services.canUseServices(m.players.get(window.starfall.game.myId)); });
     if (!near) throw new Error('the soldier did not spawn within the services range');
@@ -2602,7 +2602,7 @@ try {
     await fastForward(page, 6);
     await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match, p = m.players.get(g.myId), inv = m.inventory;
-      inv.give(p, inv.newItem({ base: 'armor.weave', tier: 1 }));
+      inv.give(p, inv.newItem({ base: 'armor.weave.chest', tier: 1 }));
       inv.give(p, inv.newItem({ base: 'implant.optic', tier: 2 }));
       inv.give(p, inv.newItem({ base: 'implant.breacher', tier: 4 }));
     });
@@ -2633,9 +2633,9 @@ try {
     await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match, p = m.players.get(g.myId), inv = m.inventory;
       m.locker.setRule(g.team, 'reserved');
-      inv.give(p, inv.newItem({ base: 'armor.weave', tier: 2 }));
+      inv.give(p, inv.newItem({ base: 'armor.weave.chest', tier: 2 }));
       m.locker.put(p, inv.invOf(p).pack.find(Boolean).uid);
-      inv.give(p, inv.newItem({ base: 'armor.weave', tier: 1 }));
+      inv.give(p, inv.newItem({ base: 'armor.weave.chest', tier: 1 }));
       g.net.send({ t: 'svc', on: true });
     });
     await page.waitForTimeout(600);
@@ -2657,7 +2657,7 @@ try {
       const g = window.starfall.game, m = g.net.match, bot = [...m.players.values()].find((q) => q.bot && q.team === g.team && q.role === 'soldier' && q.alive);
       const s = m.teams[bot.team].stronghold;
       for (let d = 0; d < 80 && !(m.services.strongholdDistance(bot) <= 5); d++) { const x = s.x + d; bot.pos = { x, y: m.terrain.heightAt(x, s.z), z: s.z }; }
-      m.inventory.give(bot, m.inventory.newItem({ base: 'armor.weave', tier: 2 }));
+      m.inventory.give(bot, m.inventory.newItem({ base: 'armor.weave.chest', tier: 2 }));
       m.locker.setRule(g.team, 'reserved'); // else a bot at the stronghold takes the item at once
       const r = m.locker.put(bot, m.inventory.invOf(bot).pack.find(Boolean).uid);
       if (r) throw new Error(`bot put refused: ${r} (distance ${m.services.strongholdDistance(bot)})`);
@@ -2700,8 +2700,8 @@ try {
     await page.evaluate((v) => {
       const g = window.starfall.game, m = g.net.match, p = m.players.get(g.myId), inv = m.inventory;
       const x = v.x + 5, z = v.z; p.pos = { x, y: m.terrain.heightAt(x, z), z };
-      inv.give(p, inv.newItem({ base: 'armor.weave', tier: 2 }));
-      inv.give(p, inv.newItem({ base: 'armor.weave', tier: 1 }));
+      inv.give(p, inv.newItem({ base: 'armor.weave.chest', tier: 2 }));
+      inv.give(p, inv.newItem({ base: 'armor.weave.chest', tier: 1 }));
     }, placed);
     await fastForward(page, 1);
     await page.waitForTimeout(800);
@@ -2756,7 +2756,7 @@ try {
       const bot = [...m.players.values()].find((q) => q.bot && q.team === team && q.role === 'soldier' && q.alive);
       const v = m.vault.structure(team), x = v.x + 4;
       bot.pos = { x, y: m.terrain.heightAt(x, v.z), z: v.z };
-      m.inventory.give(bot, m.inventory.newItem({ base: 'armor.weave', tier: 2 }));
+      m.inventory.give(bot, m.inventory.newItem({ base: 'armor.weave.chest', tier: 2 }));
       const r = m.vault.bank(bot, m.inventory.invOf(bot).pack.find(Boolean).uid);
       if (r) throw new Error(`bot bank refused: ${r}`);
       const at = { ...bot.pos }; // the bot would walk off and break the channel: hold it there
@@ -3030,7 +3030,7 @@ try {
     const reg = await (await fetch(`${url}api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: user, password: pass }) })).json();
     if (!reg.token) throw new Error(`register failed: ${JSON.stringify(reg)}`);
     const acct = reg.account.id;
-    const mine = await addItems(app.db, acct, [makeItem('armor.weave', 2), makeItem('implant.reflex', 1), makeItem('armor.weave', 5)]);
+    const mine = await addItems(app.db, acct, [makeItem('armor.weave.chest', 2), makeItem('implant.reflex', 1), makeItem('armor.weave.chest', 5)]);
     const { savePreset, listPresets } = await import('../server/presets.js');
     await savePreset(app.db, acct, [mine[0].uid, mine[1].uid, 'itm_0000gone']); // P5.5: an earlier loadout, one item of it long gone
     await page.addInitScript(([key, session]) => { localStorage.setItem(key, JSON.stringify(session)); }, ['starfall.session', { token: reg.token, username: user, expiresAt: reg.expiresAt }]);
@@ -3068,7 +3068,7 @@ try {
     // place in that order depends on the match seed: with fewer items than teammates the pool can run dry before the person's turn
     // (the old 'draft' flake, 1 run in 3). So the pool always holds more items than the winning team has drafters.
     const drafters = [...entry.match.players.values()].filter((p) => p.team === human.team).length;
-    for (let i = 0; i < drafters + 1; i++) entry.match.inventory.spawnCrate({ x: spawn.x + 6, z: spawn.z + 6, items: [entry.match.inventory.newItem({ base: i % 2 ? 'armor.weave' : 'implant.reflex', tier: 3 + (i % 2) }, { found: true })] });
+    for (let i = 0; i < drafters + 1; i++) entry.match.inventory.spawnCrate({ x: spawn.x + 6, z: spawn.z + 6, items: [entry.match.inventory.newItem({ base: i % 2 ? 'armor.weave.chest' : 'implant.reflex', tier: 3 + (i % 2) }, { found: true })] });
     entry.match.finish(win ? human.team : 1 - human.team);
     await page.waitForSelector('#draft:not([hidden]) #draft-pool .dft-item', { timeout: 15000 });
     await noOverflow(page, `${tag} draft`);
@@ -3127,8 +3127,8 @@ try {
     await noOverflow(page, `${tag} workshop guest`);
     await page.click('#workshop-back');
     const [m1, m2, rr, ft, fd] = await addItems(app.db, acct, [
-      makeItem('armor.weave', 1, [{ id: 'headshot', roll: 0.3 }]), makeItem('armor.weave', 1, [{ id: 'tight_spread', roll: 0.6 }]),
-      makeItem('armor.weave', 3, [{ id: 'headshot', roll: 0.8 }]), makeItem('armor.weave', 2), makeItem('armor.weave', 3, [{ id: 'max_hp', roll: 0.5 }]),
+      makeItem('armor.weave.chest', 1, [{ id: 'headshot', roll: 0.3 }]), makeItem('armor.weave.chest', 1, [{ id: 'tight_spread', roll: 0.6 }]),
+      makeItem('armor.weave.chest', 3, [{ id: 'headshot', roll: 0.8 }]), makeItem('armor.weave.chest', 2), makeItem('armor.weave.chest', 3, [{ id: 'max_hp', roll: 0.5 }]),
     ]);
     if (rich) await addCatalysts(app.db, acct, 'precision', 10), await addCatalysts(app.db, acct, 'bulwark', 6);
     await page.addInitScript(([key, session]) => { localStorage.setItem(key, JSON.stringify(session)); }, ['starfall.session', { token: reg.token, username: user, expiresAt: reg.expiresAt }]);

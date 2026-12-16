@@ -2,9 +2,9 @@
 // Numbers and texts only: a balance pass edits this file, not the logic.
 
 export const DRAFT = {
-  // Gear brought into a match (DESIGN §4, §5): at most this many stash items per player (the soldier slots plus the module
+  // Gear brought into a match (DESIGN §4, §5): at most this many stash items per player (13 soldier slots + 4 module
   // slots), each kind of gear (soldier items, commander modules) checked against the match's gear budget on its own.
-  bring: { maxItems: 11 },
+  bring: { maxItems: 17 },
   // Seconds between the end of the match and the first turn (the victory screen), and per human turn. A winner who does not
   // pick in time, or who left, gets the best item of the pool (autoPick).
   startDelay: 6,

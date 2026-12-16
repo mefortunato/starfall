@@ -9,9 +9,9 @@ import { DRAFT } from '../shared/game/draft-data.js';
 const stash = {
   cap: 60,
   items: [
-    { uid: 'itm_01', base: 'armor.weave', tier: 2, traits: [] },
+    { uid: 'itm_01', base: 'implant.optic', tier: 2, traits: [] },
     { uid: 'itm_02', base: 'implant.reflex', tier: 1, traits: [] },
-    { uid: 'itm_03', base: 'armor.weave', tier: 5, traits: [] },
+    { uid: 'itm_03', base: 'implant.reflex', tier: 5, traits: [] },
   ],
 };
 

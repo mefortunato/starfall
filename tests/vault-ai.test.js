@@ -138,7 +138,7 @@ test('bots pick their most valuable spare find to bank; equipped finds only late
   const [p] = soldierBots(m);
   assert.equal(bankPick(p.bot), null, 'nothing found yet');
   // Three found armours: it wears the best (T3) and has T2 and T1 spares.
-  const t1 = give(m, p, 'armor.weave', 1), t2 = give(m, p, 'armor.weave', 2), t3 = give(m, p, 'armor.weave', 3);
+  const t1 = give(m, p, 'implant.optic', 1), t2 = give(m, p, 'implant.optic', 2), t3 = give(m, p, 'implant.optic', 3);
   equipBest(m, p);
   assert.equal(bankPick(p.bot)?.uid, t2.uid, 'the best spare');
   assert.notEqual(bankPick(p.bot)?.uid, t3.uid, 'not what it wears yet');
@@ -157,7 +157,7 @@ test('a bot near the vault banks through the real 4 s channel, standing still', 
   const m = match();
   const s = vaultUp(m);
   const [p] = soldierBots(m);
-  give(m, p, 'armor.weave', 3); const spare = give(m, p, 'armor.weave', 2);
+  give(m, p, 'implant.optic', 3); const spare = give(m, p, 'implant.optic', 2);
   equipBest(m, p);
   beside(m, p, s);
   thinkVault(p.bot);
@@ -183,7 +183,7 @@ test('never while the vault is under attack: no job, and an open channel is call
   const m = match();
   const s = vaultUp(m);
   const [p] = soldierBots(m);
-  give(m, p, 'armor.weave', 3); give(m, p, 'armor.weave', 2);
+  give(m, p, 'implant.optic', 3); give(m, p, 'implant.optic', 2);
   equipBest(m, p);
   beside(m, p, s);
   s.lastHit = m.time;
@@ -211,7 +211,7 @@ test('bots withdraw their own banked items when those improve their gear, not so
   const [p, q] = soldierBots(m);
   // q banks a good armour through the system; p banks one too.
   for (const [who, tier] of [[q, 3], [p, 3]]) {
-    const it = give(m, who, 'armor.weave', tier);
+    const it = give(m, who, 'armor.weave.chest', tier);
     who.pos.x = s.x + STRUCTURES.vault.radius + 2; who.pos.z = s.z;
     assert.equal(m.vault.bank(who, it.uid), null);
     const until = m.time + VAULT.channel + 0.5;

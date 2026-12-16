@@ -7,17 +7,21 @@ import { WEAPONS } from '../shared/game/data.js';
 import { RACES } from '../shared/races.js';
 import {
   TIERS, SLOTS, PACK_SIZE, MODULE_SLOTS, BASES, TRAITS, FAMILIES, EFFECTS, MODULE_KEYS, STAT_KEYS,
+  ARMOR_PIECES, ARMOR_SHARE, IMPLANT_SOCKETS, IMPLANT_TRIM, ARMOR_FAMILIES,
   getBase, baseStats, combineStats, rollItem, makeItem, validateItem, itemError, traitValue, gearRating,
   loadoutRating, statsFor, itemEffects, moduleEffects, describeItem, allowedTraits, isDrawbackTrait, abilityParams,
 } from '../shared/game/items.js';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≈ ${b}`);
 
-test('catalog matches the starter catalog in DESIGN §3.6', () => {
+test('catalog matches the starter catalog in DESIGN §3.6 + §17.18', () => {
   const count = {};
   for (const b of Object.values(BASES)) count[b.kind] = (count[b.kind] || 0) + 1;
-  assert.deepEqual(count, { armor: 8, implant: 10, mod: 11, program: 7, utility: 5, module: 12 });
-  assert.deepEqual(SLOTS, { armor: 1, implant: 2, mod: 2, program: 1, utility: 1 });
+  assert.deepEqual(count, { armor: 48, implant: 10, mod: 11, program: 7, utility: 5, module: 12 });
+  assert.deepEqual(SLOTS, {
+    head: 1, shoulders: 1, chest: 1, hands: 1, legs: 1, feet: 1,
+    cortex: 1, optic: 1, spine: 1, mod: 2, program: 1, utility: 1,
+  });
   assert.equal(PACK_SIZE, 6);
   assert.deepEqual(MODULE_SLOTS, ['doctrine', 'logistics', 'ordnance', 'uplink']);
   assert.deepEqual(TIERS.map((t) => [t.tier, t.traitSlots, t.strength, t.rating]),
@@ -25,6 +29,8 @@ test('catalog matches the starter catalog in DESIGN §3.6', () => {
   assert.equal(getBase('nope'), null);
   assert.equal(getBase('implant.breacher').name, 'Breacher Cortex');
   for (const slot of MODULE_SLOTS) assert.equal(Object.values(BASES).filter((b) => b.slot === slot).length >= 2, true);
+  for (const p of ARMOR_PIECES) assert.equal(Object.values(BASES).filter((b) => b.slot === p).length, Object.keys(ARMOR_FAMILIES).length);
+  for (const s of IMPLANT_SOCKETS) assert.ok(Object.values(BASES).filter((b) => b.slot === s).length >= 3);
 });
 
 test('every base is well formed and can fill a tier 5 item', () => {
@@ -34,6 +40,8 @@ test('every base is well formed and can fill a tier 5 item', () => {
     assert.ok([null, 'aurex', 'unbound'].includes(b.faction), b.id);
     for (const f of b.families) assert.ok(FAMILIES[f], `${b.id} family ${f}`);
     if (b.kind === 'module') assert.ok(MODULE_SLOTS.includes(b.slot), b.id);
+    else if (b.kind === 'armor') { assert.ok(ARMOR_PIECES.includes(b.piece), b.id); assert.equal(b.slot, b.piece); }
+    else if (b.kind === 'implant') { assert.ok(IMPLANT_SOCKETS.includes(b.socket), b.id); assert.equal(b.slot, b.socket); }
     else assert.equal(b.slot, b.kind);
     if (b.kind === 'mod') assert.ok(WEAPONS[b.fits], `${b.id} fits ${b.fits}`);
     if (b.kind === 'program') assert.ok(b.program.cooldown > 0, b.id);
@@ -136,15 +144,21 @@ test('traitValue grows with roll and tier', () => {
   assert.ok(traitValue('dmg_players', 0.6, 3) > traitValue('dmg_players', 0.4, 3));
 });
 
-test('gear rating follows DESIGN §3.2', () => {
-  assert.equal(gearRating(makeItem('armor.weave', 1, [])), 1);
-  assert.equal(gearRating(makeItem('armor.weave', 1, ['max_hp'])), 2);
-  assert.equal(gearRating(makeItem('armor.weave', 3, ['max_hp', 'healing'])), 6);
-  assert.equal(gearRating(makeItem('armor.weave', 5, ['max_hp', 'healing', 'tight_spread'])), 12);
+test('gear rating follows DESIGN §3.2 and §17.18', () => {
+  assert.equal(gearRating(makeItem('implant.reflex', 1, [])), 1);
+  assert.equal(gearRating(makeItem('implant.reflex', 1, ['fleet'])), 2);
+  assert.equal(gearRating(makeItem('implant.reflex', 3, ['fleet', 'fire_rate'])), 6);
+  assert.equal(gearRating(makeItem('implant.reflex', 5, ['fleet', 'fire_rate', 'tight_spread'])), 12);
   // Drawback traits add no rating.
-  assert.equal(gearRating(makeItem('armor.weave', 5, ['max_hp', 'healing', 'juggernaut'])), 11);
-  assert.equal(gearRating(makeItem('armor.weave', 2, ['juggernaut'])), 2);
-  assert.equal(loadoutRating([makeItem('armor.weave', 1, ['max_hp']), null, makeItem('implant.reflex', 4, [])]), 8);
+  assert.equal(gearRating(makeItem('implant.reflex', 5, ['fleet', 'fire_rate', 'sprinter'])), 11);
+  assert.equal(gearRating(makeItem('implant.reflex', 2, ['sprinter'])), 2);
+  // Armor piece ratings scale by ARMOR_SHARE and a full set of 6 pieces sums to the old armor rating.
+  assert.equal(gearRating(makeItem('armor.weave.chest', 1, [])), 0.3);
+  assert.equal(gearRating(makeItem('armor.weave.chest', 1, ['max_hp'])), 0.6);
+  assert.equal(gearRating(makeItem('armor.weave.feet', 1, ['max_hp'])), 0.2);
+  const fullSet = ARMOR_PIECES.map((p) => makeItem(`armor.weave.${p}`, 1, ['max_hp']));
+  assert.equal(loadoutRating(fullSet), 2);
+  assert.equal(loadoutRating([makeItem('armor.weave.chest', 1, ['max_hp']), null, makeItem('implant.reflex', 4, [])]), 6.6);
   assert.equal(loadoutRating([]), 0);
 });
 
@@ -169,32 +183,34 @@ test('combineStats multiplies multipliers and adds maxHp', () => {
   assert.equal(c.speed, 1);
 });
 
-test('statsFor combines items: multiplicative multipliers, additive maxHp, tier strength', () => {
-  // Tier 1 bases at face value.
-  const s = statsFor([makeItem('armor.aegis', 1, []), makeItem('implant.overclock', 1, []), makeItem('implant.reflex', 1, [])]);
-  close(s.dmgTaken, 0.8);
-  close(s.speed, 0.92);
-  close(s.fireRate, 1.12);
-  close(s.reload, 0.75);
+test('statsFor combines items: multiplicative multipliers, additive maxHp, tier strength, implant trim', () => {
+  // Full 6-piece Tier 1 armor set matches the old single armor stats.
+  const aegisSet = ARMOR_PIECES.map((p) => makeItem(`armor.aegis.${p}`, 1, []));
+  const s = statsFor([...aegisSet, makeItem('implant.overclock', 1, []), makeItem('implant.reflex', 1, [])]);
+  close(s.dmgTaken, 0.8, 0.005);
+  close(s.speed, 0.92, 0.005);
+  close(s.fireRate, 1 + 0.12 * IMPLANT_TRIM);
+  close(s.reload, 0.75 ** IMPLANT_TRIM);
   assert.equal(s.maxHp, -15);
   // Two hp items add.
-  assert.equal(statsFor([makeItem('armor.weave', 1, []), makeItem('implant.overclock', 1, [])]).maxHp, 5);
+  const weaveSet = ARMOR_PIECES.map((p) => makeItem(`armor.weave.${p}`, 1, []));
+  assert.equal(statsFor([...weaveSet, makeItem('implant.overclock', 1, [])]).maxHp, 5);
   // Tier strength scales the upside, not the fixed penalty.
-  const t5 = statsFor([makeItem('armor.weave', 5, [])]);
+  const t5 = statsFor(ARMOR_PIECES.map((p) => makeItem(`armor.weave.${p}`, 5, [])));
   close(t5.maxHp, 20 * 1.48);
-  const aegis5 = statsFor([makeItem('armor.aegis', 5, [])]);
+  const aegis5 = statsFor(ARMOR_PIECES.map((p) => makeItem(`armor.aegis.${p}`, 5, [])));
   assert.ok(aegis5.dmgTaken < 0.8 && aegis5.dmgTaken > 0);
-  close(aegis5.speed, 0.92);
+  close(aegis5.speed, 0.92, 0.005);
   const oc5 = statsFor([makeItem('implant.overclock', 5, [])]);
-  close(oc5.fireRate, 1 + 0.12 * 1.48);
+  close(oc5.fireRate, 1 + 0.12 * 1.48 * IMPLANT_TRIM);
   assert.equal(oc5.maxHp, -15);
   // Traits: stat traits multiply in, drawback traits apply their fixed downside.
-  const tr = statsFor([makeItem('armor.weave', 3, [{ id: 'hardened', roll: 1 }, { id: 'max_hp', roll: 0 }]),
-    makeItem('armor.aegis', 1, [])]);
-  close(tr.dmgTaken, (1 - 0.06 * 1.16) * 0.8);
-  close(tr.maxHp, 20 * 1.24 + 5 * 1.16);
+  const tr = statsFor([makeItem('armor.weave.chest', 3, [{ id: 'hardened', roll: 1 }, { id: 'max_hp', roll: 0 }]),
+    makeItem('armor.aegis.chest', 1, [])]);
+  close(tr.dmgTaken, (1 - 0.06 * 1.16) * (0.8 ** ARMOR_SHARE.chest), 0.002);
+  close(tr.maxHp, 6 * 1.24 + 5 * 1.16);
   const th = statsFor([makeItem('implant.overclock', 1, [{ id: 'trigger_happy', roll: 0 }])]);
-  close(th.fireRate, 1.12 * 1.2);
+  close(th.fireRate, (1 + 0.12 * IMPLANT_TRIM) * 1.2);
   close(th.magazine, 0.8);
   // Modules are ignored by statsFor.
   assert.deepEqual(statsFor([makeItem('module.prefab', 5, [])]), baseStats());
@@ -211,9 +227,9 @@ test('weapon mods count only with the weapon they fit; race exemptions', () => {
   close(carbine.magazine, 50 / 30);
   close(carbine.reload, 1.4);
   assert.equal(carbine.dmgPlayers, 1);
-  const bulwark = [makeItem('armor.graven', 1, [])];
-  close(statsFor(bulwark).speed, 0.88);
-  close(statsFor(bulwark, { race: 'terran' }).speed, 0.88);
+  const bulwark = [makeItem('armor.graven.chest', 1, [])];
+  close(statsFor(bulwark).speed, 0.962, 0.002);
+  close(statsFor(bulwark, { race: 'terran' }).speed, 0.962, 0.002);
   assert.equal(statsFor(bulwark, { race: 'graven' }).speed, 1);
 });
 
@@ -223,12 +239,12 @@ test('itemEffects aggregates conditional effects', () => {
     makeItem('implant.hunter', 3, [{ id: 'alien_dmg', roll: 0 }]),
     makeItem('implant.scavenger', 1, []),
     makeItem('mod.burst', 1, []),
-    makeItem('armor.weave', 2, ['juggernaut']),
+    makeItem('armor.weave.chest', 2, ['juggernaut']),
   ]);
-  close(e.structDmgEnemyTerritory, 0.15);
-  close(e.alienDmg, 0.2 * 1.24 + 0.08 * 1.16);
-  close(e.pickupRadius, 6);
-  close(e.lootChance, 0.15);
+  close(e.structDmgEnemyTerritory, 0.15 * IMPLANT_TRIM);
+  close(e.alienDmg, 0.2 * 1.24 * IMPLANT_TRIM + 0.08 * 1.16);
+  close(e.pickupRadius, 6 * IMPLANT_TRIM);
+  close(e.lootChance, 0.15 * IMPLANT_TRIM);
   assert.equal(e.burst, 1);
   assert.equal(e.noSprint, 1);
   for (const k of Object.keys(e)) assert.ok(EFFECTS[k], k);
@@ -259,7 +275,7 @@ test('abilityParams scales programs and utilities by tier', () => {
   close(t5.hp, 300 * 1.48);
   close(t5.cooldown, 35 / 1.48);
   assert.equal(abilityParams(makeItem('utility.stim', 1, [])).charges, 2);
-  assert.equal(abilityParams(makeItem('armor.weave', 1, [])), null);
+  assert.equal(abilityParams(makeItem('armor.weave.chest', 1, [])), null);
 });
 
 test('describeItem produces tooltip lines for every base', () => {
@@ -273,8 +289,8 @@ test('describeItem produces tooltip lines for every base', () => {
     assert.ok(d.lines.length >= 1 + it.traits.length, id);
     for (const line of d.lines) assert.ok(typeof line === 'string' && line.length && !/NaN|undefined|\{v\}/.test(line), `${id}: ${line}`);
   }
-  const d = describeItem(makeItem('armor.aegis', 1, [{ id: 'hardened', roll: 1 }]));
-  assert.deepEqual(d.lines, ['-20% damage taken', 'Drawback: -8% move speed', 'Hardened (Bulwark): -6% damage taken']);
+  const d = describeItem(makeItem('armor.aegis.chest', 1, [{ id: 'hardened', roll: 1 }]));
+  assert.deepEqual(d.lines, ['-6% damage taken', 'Drawback: -3% move speed', 'Hardened (Bulwark): -6% damage taken']);
 });
 
 test('items.js uses no Math.random', async () => {

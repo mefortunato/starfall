@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { openStorage, pickDriver } from '../server/storage/index.js';
+import { openStorage, openSqlite, pickDriver } from '../server/storage/index.js';
 import { migrate, loadMigrations } from '../server/storage/migrate.js';
 import { loadConfig, describeDb } from '../server/config.js';
 
@@ -150,5 +150,28 @@ describe('migrations and config', () => {
     assert.equal(shown, 'libsql://db-org.turso.io');
     assert.equal(describeDb({ url: '' }), 'none (guest play only)');
     assert.equal(describeDb({ url: './data/x.db?x=SECRET' }), 'file ./data/x.db');
+  });
+
+  test('migration 005 converts old armor.<family> stash items to .chest', async () => {
+    const db = await openSqlite(':memory:');
+    const migs = loadMigrations();
+    // Apply migrations 1..4 first, insert old-format items, then apply migration 5.
+    await db.exec('CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL)');
+    for (const m of migs.filter((x) => x.version < 5)) {
+      await db.exec(m.sql);
+      await db.run('INSERT INTO schema_version VALUES (?, ?, 0)', [m.version, m.name]);
+    }
+    await db.run("INSERT INTO accounts (id, username, username_lower, pass_hash, created_at) VALUES ('a', 'A', 'a', 'x', 1)");
+    await db.run("INSERT INTO stash_items VALUES ('u1', 'a', '{\"base\":\"armor.weave\",\"tier\":2,\"traits\":[]}', 1)");
+    await db.run("INSERT INTO stash_items VALUES ('u2', 'a', '{\"base\":\"implant.reflex\",\"tier\":1,\"traits\":[]}', 2)");
+    await db.run("INSERT INTO stash_items VALUES ('u3', 'a', '{\"base\":\"armor.aegis.legs\",\"tier\":3,\"traits\":[]}', 3)");
+    await migrate(db);
+    const rows = await db.query('SELECT uid, item FROM stash_items ORDER BY uid');
+    assert.deepEqual(rows.map((r) => [r.uid, JSON.parse(r.item).base]), [
+      ['u1', 'armor.weave.chest'],
+      ['u2', 'implant.reflex'],
+      ['u3', 'armor.aegis.legs'],
+    ]);
+    await db.close();
   });
 });

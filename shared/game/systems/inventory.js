@@ -41,7 +41,7 @@ export function emptyInventory() {
 export function fits(item, slot) {
   const base = getBase(item?.base);
   if (!base) return false;
-  if (isSoldierSlot(slot)) return base.kind === slot;
+  if (isSoldierSlot(slot)) return base.kind !== 'module' && base.slot === slot;
   if (isModuleSlot(slot)) return base.kind === 'module' && base.slot === slot;
   return false;
 }
@@ -279,8 +279,8 @@ export default function inventory(match) {
     if (auto) {
       if (base.kind === 'module') { if (!s.inv.mods[base.slot]) to = { where: 'mods', slot: base.slot }; }
       else {
-        const k = s.inv.eq[base.kind]?.indexOf(null) ?? -1;
-        if (k >= 0) to = { where: 'eq', slot: base.kind, i: k };
+        const k = s.inv.eq[base.slot]?.indexOf(null) ?? -1;
+        if (k >= 0) to = { where: 'eq', slot: base.slot, i: k };
       }
     }
     if (!to) {

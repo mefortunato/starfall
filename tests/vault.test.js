@@ -45,7 +45,7 @@ function stand(m, p, s, d = 2) {
   p.pos.x = s.x + STRUCTURES.vault.radius + d; p.pos.z = s.z;
   p.pos.y = m.terrain.heightAt(p.pos.x, p.pos.z);
 }
-const found = (m, p, base = 'armor.weave', tier = 1, opts = {}) => {
+const found = (m, p, base = 'armor.weave.chest', tier = 1, opts = {}) => {
   const it = m.inventory.newItem({ base, tier }, opts);
   assert.ok(m.inventory.give(p, it));
   return it;
@@ -108,7 +108,7 @@ test('one vault per team, built like any structure, costs 250 flux, and only a f
 test('bank: a 4 s channel at the vault moves the item out of the pack into a team slot; the team is told', () => {
   const { m, A, B, C } = setup();
   const s = buildVault(m);
-  const it = found(m, A.p, 'armor.weave', 2);
+  const it = found(m, A.p, 'armor.weave.chest', 2);
   stand(m, A.p, s);
   assert.equal(m.vault.bank(A.p, it.uid), null);
   assert.deepEqual(Object.keys(m.vault.channeling(A.p)).sort(), ['op', 'until']);
@@ -134,13 +134,13 @@ test('banking works for equipped (brought) items too', () => {
   const { m, A } = setup();
   const s = buildVault(m);
   const bag = m.inventory.invOf(A.p);
-  const it = m.inventory.newItem({ base: 'armor.weave', tier: 1 }, { found: false });
-  bag.eq.armor[0] = it;
+  const it = m.inventory.newItem({ base: 'armor.weave.chest', tier: 1 }, { found: false });
+  bag.eq.chest[0] = it;
   m.inventory.changed(A.p);
   stand(m, A.p, s);
   assert.equal(m.vault.bank(A.p, it.uid), null);
   run(m, VAULT.channel + 0.2);
-  assert.equal(bag.eq.armor[0], null);
+  assert.equal(bag.eq.chest[0], null);
   assert.equal(m.vault.list(0)[0].item.found, false, 'a brought item stays brought');
 });
 
@@ -229,7 +229,7 @@ test('a soldier killed mid-channel loses nothing to the vault and the channel is
 test('withdraw: only your own item, a 4 s channel, into a free pack slot; a full pack refuses', () => {
   const { m, A, B } = setup();
   const s = buildVault(m);
-  const it = found(m, A.p, 'armor.weave', 3);
+  const it = found(m, A.p, 'armor.weave.chest', 3);
   stand(m, A.p, s); stand(m, B.p, s, 3);
   m.vault.bank(A.p, it.uid); run(m, VAULT.channel + 0.2);
   const id = m.vault.list(0)[0].id;
@@ -237,7 +237,7 @@ test('withdraw: only your own item, a 4 s channel, into a free pack slot; a full
   assert.match(m.vault.withdraw(A.p, 999), /No such item/);
   // a full pack
   const fill = [];
-  for (let i = 0; i < PACK_SIZE; i++) fill.push(found(m, A.p, 'armor.weave', 1));
+  for (let i = 0; i < PACK_SIZE; i++) fill.push(found(m, A.p, 'armor.weave.chest', 1));
   assert.match(m.vault.withdraw(A.p, id), /pack is full/);
   m.inventory.drop(A.p, fill[0].uid);
   stand(m, A.p, s);
@@ -255,7 +255,7 @@ test('withdraw: only your own item, a 4 s channel, into a free pack slot; a full
 test('destroyed: the contents spill as crates around it, the slots empty, the team gets an alert; a new vault starts empty', () => {
   const { m, A, B, C, E } = setup();
   const s = buildVault(m);
-  const a = found(m, A.p, 'armor.weave', 2), b = found(m, A.p, 'armor.weave', 4);
+  const a = found(m, A.p, 'armor.weave.chest', 2), b = found(m, A.p, 'armor.weave.chest', 4);
   stand(m, A.p, s);
   m.vault.bank(A.p, a.uid); run(m, VAULT.channel + 0.2);
   m.vault.bank(A.p, b.uid); run(m, VAULT.channel + 0.2);
@@ -390,7 +390,7 @@ test('deterministic: the same seed spills the same way', () => {
   const spillOf = () => {
     const { m, A, E } = setup({ seed: 11 });
     const s = buildVault(m);
-    const items = [found(m, A.p), found(m, A.p, 'armor.weave', 2)];
+    const items = [found(m, A.p), found(m, A.p, 'armor.weave.chest', 2)];
     stand(m, A.p, s);
     for (const it of items) { m.vault.bank(A.p, it.uid); run(m, VAULT.channel + 0.2); }
     m.damageStructure(s, s.hp + 1, E.p);

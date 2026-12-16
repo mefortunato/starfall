@@ -18,7 +18,10 @@ export const tierColor = (tier) => TIER_COLORS[Math.min(5, Math.max(1, tier || 1
 
 /** Short labels for slot ids. */
 export const SLOT_NAMES = {
-  armor: 'Armor', implant: 'Implant', mod: 'Weapon mod', program: 'Program', utility: 'Utility',
+  armor: 'Armor', implant: 'Implant',
+  head: 'Head', shoulders: 'Shoulders', chest: 'Chest', hands: 'Hands', legs: 'Legs', feet: 'Feet',
+  cortex: 'Cortex', optic: 'Optic', spine: 'Spine',
+  mod: 'Weapon mod', program: 'Program', utility: 'Utility',
   doctrine: 'Doctrine', logistics: 'Logistics', ordnance: 'Ordnance', uplink: 'Uplink',
 };
 
@@ -47,7 +50,13 @@ export function tooltipElement(item, opts = {}) {
   const box = h('div', 'itip');
   box.style.setProperty('--tier', tierColor(item?.tier));
   box.append(h('b', 'itip-name', d.name));
-  const where = d.kind === 'module' ? `${SLOT_NAMES[d.slot] || d.slot} module` : d.kind === 'mod' ? `Weapon mod · fits ${d.fits}` : SLOT_NAMES[d.kind] || d.kind || '';
+  const where = d.kind === 'module'
+    ? `${SLOT_NAMES[d.slot] || d.slot} module`
+    : d.kind === 'mod'
+      ? `Weapon mod · fits ${d.fits}`
+      : (d.kind === 'armor' || d.kind === 'implant')
+        ? `${SLOT_NAMES[d.kind]} · ${SLOT_NAMES[d.slot] || d.slot}`
+        : SLOT_NAMES[d.kind] || d.kind || '';
   box.append(h('small', 'itip-tier', `T${item?.tier ?? '?'} ${d.tierName}${where ? ` · ${where}` : ''}`));
   const base = getBase(item?.base);
   // Programs and utilities already quote their description in the ability line.

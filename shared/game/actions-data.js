@@ -165,7 +165,7 @@ export const ACTIONS = {
   },
   'gear.shockwave': {
     id: 'gear.shockwave', name: 'Shockwave', kind: 'gear', icon: 'shockwave', target: 'self', cooldown: 40,
-    requires: { item: 'armor.graven' }, params: { radius: 6, push: 8, status: 'shockwaved' },
+    requires: { item: 'armor.graven.chest' }, params: { radius: 6, push: 8, status: 'shockwaved' },
     desc: 'Stomp: enemy soldiers within 6 m are thrown back and staggered.',
   },
 };

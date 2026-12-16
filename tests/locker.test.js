@@ -39,7 +39,7 @@ function home(m, p, d = 3) {
   p.pos.y = m.terrain.heightAt(p.pos.x, p.pos.z);
 }
 
-const found = (m, p, base = 'armor.weave', tier = 1, opts = {}) => {
+const found = (m, p, base = 'armor.weave.chest', tier = 1, opts = {}) => {
   const it = m.inventory.newItem({ base, tier }, opts);
   assert.ok(m.inventory.give(p, it));
   return it;
@@ -58,7 +58,7 @@ test('locker is registered with its API and a welcome state', () => {
 
 test('put and take: found items travel between teammates and keep uid, base, tier and traits', () => {
   const { m, A, B } = setup();
-  const it = m.inventory.newItem({ base: 'armor.weave', tier: 2, traits: [] });
+  const it = m.inventory.newItem({ base: 'armor.weave.chest', tier: 2, traits: [] });
   m.inventory.give(A.p, it);
   send(m, A, { t: 'lockerput', uid: it.uid });
   assert.equal(m.locker.list(0).length, 1);
@@ -75,14 +75,14 @@ test('put and take: found items travel between teammates and keep uid, base, tie
   const got = m.inventory.invOf(B.p).pack.find((x) => x?.uid === it.uid);
   assert.ok(got);
   assert.equal(got.found, true);
-  assert.equal(got.base, 'armor.weave');
+  assert.equal(got.base, 'armor.weave.chest');
   assert.equal(got.tier, 2);
   assert.deepEqual([m.locker.stats.put, m.locker.stats.taken], [1, 1]);
 });
 
 test('only found items can be sent; own gear and unknown uids are refused', () => {
   const { m, A } = setup();
-  const mine = found(m, A.p, 'armor.weave', 1, { found: false });
+  const mine = found(m, A.p, 'armor.weave.chest', 1, { found: false });
   send(m, A, { t: 'lockerput', uid: mine.uid });
   assert.equal(m.locker.list(0).length, 0);
   assert.ok(m.inventory.invOf(A.p).pack.some((x) => x?.uid === mine.uid), 'still in the pack');
@@ -119,7 +119,7 @@ test('taking needs a free pack slot and leaves the item in the locker otherwise'
   const { m, A, B } = setup();
   const it = found(m, A.p);
   send(m, A, { t: 'lockerput', uid: it.uid });
-  for (let i = 0; i < PACK_SIZE; i++) found(m, B.p, 'armor.weave', 1);
+  for (let i = 0; i < PACK_SIZE; i++) found(m, B.p, 'armor.weave.chest', 1);
   assert.ok(!m.inventory.invOf(B.p).pack.includes(null));
   send(m, B, { t: 'lockertake', id: m.locker.list(0)[0].id });
   assert.equal(m.locker.list(0).length, 1);
@@ -264,7 +264,7 @@ test('rate limit: a second message inside the interval is dropped', () => {
 
 test('AI commander reserves by role: support gear for a healer profession, nothing without one', () => {
   const { m, A } = setup();
-  const it = found(m, A.p, 'armor.weave', 1); // families bulwark, support, precision: heal gear
+  const it = found(m, A.p, 'armor.weave.chest', 1); // families bulwark, support, precision: heal gear
   m.locker.put(A.p, it.uid);
   assert.equal(itemRole(m.locker.list(0)[0].item), 'healer');
   assert.equal(commanderReserve(m, 0), 1);
@@ -275,7 +275,7 @@ test('AI commander reserves by role: support gear for a healer profession, nothi
   m2.message(c, { t: 'join', deploy: true, name: 'Solo', team: 0, role: 'soldier', profession: 'ravager' });
   run(m2, MATCH.firstSpawnTime + 0.5);
   home(m2, c.player);
-  const it2 = found(m2, c.player, 'armor.weave', 1);
+  const it2 = found(m2, c.player, 'armor.weave.chest', 1);
   m2.locker.put(c.player, it2.uid);
   assert.equal(commanderReserve(m2, 0), 0);
   // A reservation nobody takes is released by the AI commander after the timeout and not made again.
@@ -291,7 +291,7 @@ test('bots in an AI-only match put spares in and take items out', () => {
   // A bot holding three found armours wears the best and has two spares; its teammates wear none.
   const mine = [...m.players.values()].filter((p) => p.bot && p.team === 0 && p.role === 'soldier');
   assert.ok(mine.length >= 2);
-  for (const tier of [1, 2, 3]) m.inventory.give(mine[0], m.inventory.newItem({ base: 'armor.weave', tier }));
+  for (const tier of [1, 2, 3]) m.inventory.give(mine[0], m.inventory.newItem({ base: 'armor.weave.chest', tier }));
   runUntil(m, 60 * 8, (x) => x.locker.stats.put > 0 && x.locker.stats.taken > 0); // T.2: stop once both have happened
   const s = m.locker.stats;
   assert.ok(s.put > 0, `puts: ${s.put}`);

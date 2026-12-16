@@ -13,13 +13,17 @@
 import {
   TIER_TABLE, TRAIT_TIER_SCALE, SOLDIER_SLOTS, PACK_CAPACITY, MODULE_SLOT_IDS, ROLL, FAMILIES,
   STAT_KEYS, EFFECTS, MODULE_KEYS, BASES, TRAITS,
+  ARMOR_PIECES, ARMOR_SHARE, IMPLANT_SOCKETS, IMPLANT_TRIM, ARMOR_SET_BONUS, ARMOR_FAMILIES,
 } from './items-data.js';
 
-export { BASES, TRAITS, FAMILIES, EFFECTS, MODULE_KEYS, STAT_KEYS };
+export {
+  BASES, TRAITS, FAMILIES, EFFECTS, MODULE_KEYS, STAT_KEYS,
+  ARMOR_PIECES, ARMOR_SHARE, IMPLANT_SOCKETS, IMPLANT_TRIM, ARMOR_SET_BONUS, ARMOR_FAMILIES,
+};
 
 /** Tier table: [{ tier, name, traitSlots, strength, rating }], index = tier - 1. */
 export const TIERS = TIER_TABLE;
-/** Soldier equipment slot counts: { armor: 1, implant: 2, mod: 2, program: 1, utility: 1 }. */
+/** Soldier equipment slot counts: { head: 1, shoulders: 1, chest: 1, hands: 1, legs: 1, feet: 1, cortex: 1, optic: 1, spine: 1, mod: 2, program: 1, utility: 1 }. */
 export const SLOTS = SOLDIER_SLOTS;
 /** Unequipped items a soldier can carry. */
 export const PACK_SIZE = PACK_CAPACITY;
@@ -131,7 +135,8 @@ export function statsFor(items, opts = {}) {
     const base = getBase(it.base);
     if (base.kind === 'module') continue;
     if (base.kind === 'mod' && base.fits !== opts.weapon) continue;
-    const strength = getTier(it.tier)?.strength ?? 1;
+    const baseStrength = getTier(it.tier)?.strength ?? 1;
+    const strength = base.kind === 'implant' ? baseStrength * IMPLANT_TRIM : baseStrength;
     for (const [k, v] of Object.entries(base.stats || {})) {
       const add = STAT_KEYS[k].add;
       applyTo(s, k, add ? v * strength : scaleMul(v, strength), add);
@@ -164,7 +169,8 @@ export function itemEffects(items, opts = {}) {
     if (base.kind === 'module') continue;
     if (base.kind === 'mod' && opts.weapon !== undefined && base.fits !== opts.weapon) continue;
     const strength = getTier(it.tier)?.strength ?? 1;
-    for (const [k, v] of Object.entries(base.effects || {})) add(k, EFFECTS[k].scales ? v * strength : v);
+    const trim = base.kind === 'implant' ? IMPLANT_TRIM : 1;
+    for (const [k, v] of Object.entries(base.effects || {})) add(k, (EFFECTS[k].scales ? v * strength : v) * trim);
     for (const tr of it.traits || []) {
       const t = getTrait(tr.id);
       if (!t) continue;
@@ -221,16 +227,21 @@ export function abilityParams(item) {
 
 // ---- Rating ----
 
-/** Gear rating of one item: tier rating + 1 per trait without a drawback (DESIGN §3.2). */
+/** Gear rating of one item: tier rating + 1 per trait without a drawback (DESIGN §3.2), scaled by ARMOR_SHARE for armor pieces (DESIGN §17.18). */
 export function gearRating(item) {
   const tier = getTier(item?.tier);
   if (!tier) return 0;
-  return tier.rating + (item.traits || []).filter((t) => getTrait(t.id) && !isDrawbackTrait(t.id)).length;
+  const raw = tier.rating + (item.traits || []).filter((t) => getTrait(t.id) && !isDrawbackTrait(t.id)).length;
+  const base = getBase(item?.base);
+  if (base?.kind === 'armor' && base.piece) {
+    return Math.round(raw * (ARMOR_SHARE[base.piece] ?? 1) * 10) / 10;
+  }
+  return raw;
 }
 
 /** Sum of gear ratings. */
 export function loadoutRating(items) {
-  return (items || []).reduce((sum, it) => sum + (it ? gearRating(it) : 0), 0);
+  return Math.round((items || []).reduce((sum, it) => sum + (it ? gearRating(it) : 0), 0) * 100) / 100;
 }
 
 // ---- Validation ----

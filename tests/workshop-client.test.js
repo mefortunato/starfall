@@ -14,8 +14,8 @@ import { createAccount } from '../client/src/account.js';
 
 const it = (uid, base, tier, traits = []) => ({ uid, base, tier, traits });
 const stash = (items, catalysts = {}) => ({ cap: 60, catalystCap: 99, items, catalysts: { assault: 0, precision: 3, ...catalysts } });
-const A = it('itm_a', 'armor.weave', 2, [{ id: 'headshot', roll: 0.42 }]);
-const B = it('itm_b', 'armor.weave', 2, [{ id: 'tight_spread', roll: 0.5 }]);
+const A = it('itm_a', 'armor.weave.chest', 2, [{ id: 'headshot', roll: 0.42 }]);
+const B = it('itm_b', 'armor.weave.chest', 2, [{ id: 'tight_spread', roll: 0.5 }]);
 
 test('client data matches the server', () => {
   assert.deepEqual([...MODES].sort(), [...ACTIONS].sort());
@@ -109,8 +109,8 @@ test('preview text covers cost, ranges, random parts and missing catalysts', () 
 test('result lines', () => {
   assert.equal(resultLine('reroll', { before: 0.42, after: 0.61, result: A }, { trait: 'headshot' }), 'Reroll: Marksman (Precision) 0.42 → 0.61');
   assert.match(resultLine('salvage', { gain: { family: 'precision', n: 4 }, stash: stash([]) }), /Salvage: \+1 Precision catalyst \(now 3\)/);
-  assert.match(resultLine('merge', { result: it('n', 'armor.weave', 3, []), added: { id: 'headshot', roll: 0.5 } }), /tier 3 Superior and a new trait: Marksman 0.50/);
-  assert.match(resultLine('fuse', { result: it('t', 'armor.weave', 2, [{ id: 'headshot', roll: 0.4 }, { id: 'tight_spread', roll: 0.5 }]) }), /Steady Hands 0.50 moved onto Aurex Weave/);
+  assert.match(resultLine('merge', { result: it('n', 'armor.weave.chest', 3, []), added: { id: 'headshot', roll: 0.5 } }), /tier 3 Superior and a new trait: Marksman 0.50/);
+  assert.match(resultLine('fuse', { result: it('t', 'armor.weave.chest', 2, [{ id: 'headshot', roll: 0.4 }, { id: 'tight_spread', roll: 0.5 }]) }), /Steady Hands 0.50 moved onto Aurex Weave/);
 });
 
 test('error texts', () => {

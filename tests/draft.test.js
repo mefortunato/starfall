@@ -12,7 +12,7 @@ import { SYSTEMS } from '../shared/game/systems/index.js';
 import { summarize } from '../server/outcome.js';
 
 const S = (n) => `itm_${String(n).padStart(24, '0')}`;
-const it = (n, base = 'armor.weave', tier = 1, traits = []) => ({ suid: S(n), base, tier, traits });
+const it = (n, base = 'armor.weave.chest', tier = 1, traits = []) => ({ suid: S(n), base, tier, traits });
 const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) m.tick(0.05); };
 const over = (m, seconds) => { for (let i = 0; i < seconds * 20; i++) m.tick(0.05); };
 
@@ -39,7 +39,7 @@ test('the draft system is registered and a match without settings.draft (solo) h
   assert.ok(SYSTEMS.includes(draftSystem));
   const { m, A } = setup({ draft: false, bring: { A: [it(1)] } });
   assert.equal(m.draft.on, false);
-  assert.equal(carried(m, A.p).some((x) => x.base === 'armor.weave'), false, 'bring is ignored when the match has no draft');
+  assert.equal(carried(m, A.p).some((x) => x.base === 'armor.weave.chest'), false, 'bring is ignored when the match has no draft');
   m.finish(0);
   assert.equal(m.draft.phase, 'off');
   assert.equal(m.draft.done, false);
@@ -49,9 +49,9 @@ test('bringError: budget, kinds, repeats, junk, Fresh', () => {
   assert.equal(bringError([], 0), null);
   assert.match(bringError([it(1)], 0), /without gear/);
   assert.equal(bringError([it(1)], 8), null);
-  assert.equal(bringError([it(1, 'armor.weave', 5)], 8) === null, false, 'a Relic is over a Skirmish budget');
+  assert.equal(bringError([it(1, 'implant.optic', 5)], 8) === null, false, 'a Relic is over a Skirmish budget');
   assert.match(bringError([it(1), it(1)], 24), /twice/);
-  assert.ok(bringError([{ suid: 'x', base: 'armor.weave', tier: 1, traits: [] }], 24), 'a bad id');
+  assert.ok(bringError([{ suid: 'x', base: 'armor.weave.chest', tier: 1, traits: [] }], 24), 'a bad id');
   assert.ok(bringError([{ suid: S(1), base: 'nope', tier: 1, traits: [] }], 24), 'a bad item');
   assert.ok(bringError('x', 24));
   assert.ok(bringError(Array.from({ length: DRAFT.bring.maxItems + 1 }, (_, i) => it(i + 1)), Infinity), 'too many');
@@ -59,8 +59,8 @@ test('bringError: budget, kinds, repeats, junk, Fresh', () => {
 });
 
 test('brought gear reaches the soldier as brought (not found) gear and is refused over the budget', () => {
-  const { m, A, B } = setup({ budget: 8, bring: { A: [it(1, 'armor.weave', 2), it(2, 'implant.reflex', 1)], B: [it(3, 'armor.weave', 5)] } });
-  const mine = carried(m, A.p).filter((x) => x.base === 'armor.weave' || x.base === 'implant.reflex');
+  const { m, A, B } = setup({ budget: 8, bring: { A: [it(1, 'armor.weave.chest', 2), it(2, 'implant.reflex', 1)], B: [it(3, 'implant.optic', 5)] } });
+  const mine = carried(m, A.p).filter((x) => x.base === 'armor.weave.chest' || x.base === 'implant.reflex');
   assert.equal(mine.length, 2);
   assert.ok(mine.every((x) => x.found === false));
   assert.equal(m.draft.brought(A.p).length, 2);
@@ -76,7 +76,7 @@ test('the same stash item cannot be brought twice into one match', () => {
 });
 
 test('fates: winners keep brought gear, losers lose it to the pool, banked gear is kept, dropped gear is loot, used-up gear is spent', () => {
-  const { m, A, B, E } = setup({ bring: { A: [it(1, 'armor.weave', 2)], B: [it(2, 'implant.reflex', 1), it(3, 'implant.reflex', 2)], E: [it(4, 'armor.weave', 3)] } });
+  const { m, A, B, E } = setup({ bring: { A: [it(1, 'armor.weave.chest', 2)], B: [it(2, 'implant.reflex', 1), it(3, 'implant.reflex', 2)], E: [it(4, 'implant.optic', 3)] } });
   // B drops item 3 (a crate), item 2 goes into the vault (a banked brought item)
   const [i2, i3] = m.draft.brought(B.p).map((x) => x.suid);
   const own = (n) => carried(m, B.p).find((x) => m.draft.brought(B.p).some((b) => b.suid === S(n)) && x.base === 'implant.reflex' && (n === 3 ? x.tier === 2 : x.tier === 1));
@@ -105,19 +105,19 @@ test('fates: winners keep brought gear, losers lose it to the pool, banked gear 
   // the loser's carried item (and the dropped one) are in the pool the winners drafted from
   const picked = r.picks.map((x) => x.item.base + x.item.tier);
   assert.equal(r.picks.length, 2, 'two people on the winning team drafted');
-  assert.ok(picked.includes('armor.weave3'), 'the best item of the pool goes first: the loser\'s tier 3 armor');
+  assert.ok(picked.includes('implant.optic3'), 'the best item of the pool goes first: the loser\'s tier 3 item');
 });
 
 test('a leaver forfeits brought gear; to the pool when their team lost', () => {
-  const { m, A, E } = setup({ bring: { A: [it(1, 'armor.weave', 2)], E: [it(4, 'armor.weave', 4)] } });
+  const { m, A, E } = setup({ bring: { A: [it(1, 'armor.weave.chest', 2)], E: [it(4, 'armor.weave.chest', 4)] } });
   m.removeClient(E.c); // Eve leaves early: her tier 4 armor is gone
   m.finish(0);
   over(m, 200);
   const r = m.draft.result();
   assert.equal(fate(r, 4), 'forfeit');
   assert.equal(fate(r, 1), 'kept');
-  assert.ok(r.picks.some((x) => x.item.base === 'armor.weave' && x.item.tier === 4), 'her gear (her team lost) is in the pool');
-  const win = setup({ bring: { E: [it(4, 'armor.weave', 4)] } });
+  assert.ok(r.picks.some((x) => x.item.base === 'armor.weave.chest' && x.item.tier === 4), 'her gear (her team lost) is in the pool');
+  const win = setup({ bring: { E: [it(4, 'armor.weave.chest', 4)] } });
   win.m.removeClient(win.E.c);
   win.m.finish(1); // her team won: the forfeited item is destroyed, not drafted
   over(win.m, 200);
@@ -147,7 +147,7 @@ test('turns follow contribution order: people and bots together, ties by a seede
 });
 
 test('picks: only on your turn, from the pool; a timeout auto-picks the best item; the clock runs after the match ended', () => {
-  const { m, A, B, E } = setup({ bring: { E: [it(4, 'armor.weave', 3), it(5, 'implant.reflex', 2), it(6, 'implant.reflex', 1)] } });
+  const { m, A, B, E } = setup({ bring: { E: [it(4, 'implant.optic', 3), it(5, 'implant.reflex', 2), it(6, 'implant.reflex', 1)] } });
   A.p.damage = 5000; B.p.damage = 2000; // people ahead of the zero-score bots, so the turns come in a known order
   m.finish(0);
   const start = msgs(A, 'start')[0];
@@ -180,7 +180,7 @@ test('picks: only on your turn, from the pool; a timeout auto-picks the best ite
 });
 
 test('a winner who left during the draft is auto-picked at once; finishNow completes everything', () => {
-  const { m, A, B } = setup({ bring: { E: [it(4, 'armor.weave', 3), it(5, 'armor.weave', 2)] } });
+  const { m, A, B } = setup({ bring: { E: [it(4, 'armor.weave.chest', 3), it(5, 'armor.weave.chest', 2)] } });
   A.p.damage = 5000; B.p.damage = 2000;
   m.finish(0);
   over(m, DRAFT.startDelay + 0.5);
@@ -188,7 +188,7 @@ test('a winner who left during the draft is auto-picked at once; finishNow compl
   m.message(A.c, { t: 'draft', pick: msgs(A, 'start')[0].pool[0].id });
   over(m, 0.2);
   assert.equal(msgs(A, 'pick').find((x) => x.id === B.p.id)?.auto, true);
-  const m2 = setup({ bring: { E: [it(4, 'armor.weave', 3)] } }).m;
+  const m2 = setup({ bring: { E: [it(4, 'armor.weave.chest', 3)] } }).m;
   m2.finish(0);
   m2.draft.finishNow();
   assert.equal(m2.draft.done, true);
@@ -198,7 +198,7 @@ test('a winner who left during the draft is auto-picked at once; finishNow compl
 test('an AI-only match drafts through to the end (bots pick, nothing is saved for them)', () => {
   const m = new Match({ seed: 9, soldiers: 2, settings: { gearBudget: 8, draft: true, opening: false } });
   const x = m.teams[0].stronghold;
-  for (const tier of [1, 2, 3]) m.inventory.spawnCrate({ x: x.x + tier, z: x.z, items: [m.inventory.newItem({ base: 'armor.weave', tier }, { found: true })] });
+  for (const tier of [1, 2, 3]) m.inventory.spawnCrate({ x: x.x + tier, z: x.z, items: [m.inventory.newItem({ base: 'armor.weave.chest', tier }, { found: true })] });
   m.finish(1);
   assert.equal(m.draft.phase, 'wait');
   for (let i = 0; i < 20 * 120 && !m.draft.done; i++) m.tick(0.05);
@@ -210,7 +210,7 @@ test('an AI-only match drafts through to the end (bots pick, nothing is saved fo
 });
 
 test('abandon: nobody won, every unbanked brought item is lost, nothing is drafted', () => {
-  const { m, A } = setup({ bring: { A: [it(1, 'armor.weave', 2)] } });
+  const { m, A } = setup({ bring: { A: [it(1, 'armor.weave.chest', 2)] } });
   const r = m.draft.abandon();
   assert.equal(r.abandoned, true);
   assert.equal(fate(r, 1), 'lost');
@@ -220,7 +220,7 @@ test('abandon: nobody won, every unbanked brought item is lost, nothing is draft
 });
 
 test('a late client gets the draft in welcome.sys.draft', () => {
-  const { m, A } = setup({ bring: { E: [it(4, 'armor.weave', 3)] } });
+  const { m, A } = setup({ bring: { E: [it(4, 'armor.weave.chest', 3)] } });
   m.finish(0);
   const got = [];
   const c = m.addClient((x) => got.push(x));

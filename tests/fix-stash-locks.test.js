@@ -10,7 +10,7 @@ async function setup() {
   const db = await openStorage({ url: ':memory:' });
   await db.run('INSERT INTO accounts (id, username, username_lower, pass_hash, created_at) VALUES (?, ?, ?, ?, 0)', ['acc1', 'alice', 'alice', 'x']);
   const acc = { id: 'acc1', username: 'alice' };
-  await addItems(db, acc.id, [{ base: 'armor.weave', tier: 1, traits: [] }]);
+  await addItems(db, acc.id, [{ base: 'armor.weave.chest', tier: 1, traits: [] }]);
   const suid = (await listItems(db, acc.id))[0].uid;
   const outcomes = createOutcomes({ db });
   const lobby = createLobby({ cfg: loadConfig({}, { emptyCloseSeconds: 1, endedCloseSeconds: 1, restartDelay: 1, budget: 'veteran' }) });

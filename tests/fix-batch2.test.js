@@ -40,7 +40,7 @@ test('brought item retains found=false on own pickup, and spent utility is not r
   const c0 = m.addClient((msg) => got.push(msg));
   const c1 = m.addClient(() => {});
   const suid1 = 'itm_000000000000000000000001', suid2 = 'itm_000000000000000000000002';
-  const bringArmor = { suid: suid1, base: 'armor.weave', tier: 1, traits: [] };
+  const bringArmor = { suid: suid1, base: 'armor.weave.chest', tier: 1, traits: [] };
   const bringUtil = { suid: suid2, base: 'utility.stim', tier: 1, traits: [] };
   m.message(c0, { t: 'join', deploy: true, name: 'P0', team: 0, role: 'soldier', bring: [bringArmor, bringUtil] });
   m.message(c1, { t: 'join', deploy: true, name: 'P1', team: 1, role: 'soldier' });
@@ -48,7 +48,7 @@ test('brought item retains found=false on own pickup, and spent utility is not r
 
   const p0 = c0.player;
   const inv0 = m.inventory.invOf(p0);
-  const armorItem = inv0.eq.armor[0];
+  const armorItem = inv0.eq.chest[0];
   assert.ok(armorItem, JSON.stringify({ got: got.filter((g) => g.t === 'err'), brought: m.draft.brought(p0), inv0 }));
   assert.equal(armorItem.found, false);
 

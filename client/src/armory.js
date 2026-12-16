@@ -26,7 +26,9 @@ export const DEFAULT_BUDGET = 'skirmish';
 export const STORAGE_KEY = 'starfall.armory';
 
 const SLOT_LABELS = {
-  armor: 'Armor', implant: 'Implant', mod: 'Weapon mod', program: 'Program', utility: 'Utility',
+  head: 'Head', shoulders: 'Shoulders', chest: 'Chest', hands: 'Hands', legs: 'Legs', feet: 'Feet',
+  cortex: 'Cortex', optic: 'Optic', spine: 'Spine',
+  mod: 'Weapon mod', program: 'Program', utility: 'Utility',
   doctrine: 'Doctrine', logistics: 'Logistics', ordnance: 'Ordnance', uplink: 'Uplink',
 };
 
@@ -36,8 +38,9 @@ const PRESET_DEFS = [
   {
     id: 'scout', name: 'Scout', budget: 'skirmish', desc: 'Fast, sharp-eyed, slippery',
     eq: {
-      armor: [['armor.kestrel', 1, ['fleet']]],
-      implant: [['implant.hunter', 1, [{ id: 'headshot', roll: 0.8 }]], null],
+      chest: [['armor.kestrel.chest', 1, ['fleet']]],
+      legs: [['armor.kestrel.legs', 1, ['fleet']]],
+      optic: [['implant.hunter', 1, [{ id: 'headshot', roll: 0.8 }]]],
       program: [['program.blink', 1, ['program_cd']]],
       utility: [['utility.decoy', 1, []]],
     },
@@ -46,8 +49,8 @@ const PRESET_DEFS = [
   {
     id: 'breacher', name: 'Breacher', budget: 'skirmish', desc: 'Built to crack a base',
     eq: {
-      armor: [['armor.sapper', 1, [{ id: 'struct_dmg', roll: 0.9 }]]],
-      implant: [['implant.breacher', 1, ['blast_guard']], null],
+      chest: [['armor.sapper.chest', 1, [{ id: 'struct_dmg', roll: 0.9 }]]],
+      cortex: [['implant.breacher', 1, ['blast_guard']]],
       mod: [['mod.cluster', 1, []], null],
       utility: [['utility.mine', 1, []]],
     },
@@ -56,8 +59,10 @@ const PRESET_DEFS = [
   {
     id: 'assault', name: 'Assault Veteran', budget: 'veteran', desc: 'Frontline carbine kit',
     eq: {
-      armor: [['armor.scrapmail', 3, [{ id: 'dmg_players', roll: 0.85 }, { id: 'max_hp', roll: 0.7 }]]],
-      implant: [['implant.reflex', 3, [{ id: 'fire_rate', roll: 0.8 }, 'fleet']], ['implant.adrenal', 2, ['regen']]],
+      chest: [['armor.scrapmail.chest', 3, [{ id: 'dmg_players', roll: 0.85 }, { id: 'max_hp', roll: 0.7 }]]],
+      legs: [['armor.scrapmail.legs', 2, ['dmg_players']]],
+      spine: [['implant.reflex', 3, [{ id: 'fire_rate', roll: 0.8 }, 'fleet']]],
+      cortex: [['implant.breacher', 2, ['dmg_players']]],
       mod: [['mod.burst', 2, [{ id: 'dmg_players', roll: 0.75 }]], ['mod.drum', 1, []]],
       program: [['program.overdrive', 1, []]],
       utility: [['utility.stim', 1, []]],
@@ -67,8 +72,10 @@ const PRESET_DEFS = [
   {
     id: 'bastion', name: 'Bastion', budget: 'veteran', desc: 'Hold the line, keep everyone up',
     eq: {
-      armor: [['armor.aegis', 3, ['hardened', { id: 'max_hp', roll: 0.9 }]]],
-      implant: [['implant.anchor', 2, ['regen']], ['implant.mender', 2, ['healing']]],
+      chest: [['armor.aegis.chest', 3, ['hardened', { id: 'max_hp', roll: 0.9 }]]],
+      legs: [['armor.aegis.legs', 2, ['hardened']]],
+      optic: [['implant.anchor', 2, ['regen']]],
+      cortex: [['implant.mender', 2, ['healing']]],
       mod: [['mod.chain', 2, ['repair']], null],
       program: [['program.wall', 2, ['regen']]],
       utility: [['utility.repair', 2, ['max_hp']]],
@@ -78,8 +85,15 @@ const PRESET_DEFS = [
   {
     id: 'relic', name: 'Relic Arsenal', budget: 'unlimited', desc: 'Every slot at Relic tier',
     eq: {
-      armor: [['armor.graven', 5, ['dmg_players', 'fire_rate', 'max_hp']]],
-      implant: [['implant.reflex', 5, ['fire_rate', 'quick_reload', 'fleet']], ['implant.laststand', 5, ['max_hp', 'hardened', 'dmg_players']]],
+      head: [['armor.graven.head', 5, ['dmg_players', 'fire_rate', 'max_hp']]],
+      shoulders: [['armor.graven.shoulders', 5, ['dmg_players', 'fire_rate', 'max_hp']]],
+      chest: [['armor.graven.chest', 5, ['dmg_players', 'fire_rate', 'max_hp']]],
+      hands: [['armor.graven.hands', 5, ['dmg_players', 'fire_rate', 'max_hp']]],
+      legs: [['armor.graven.legs', 5, ['dmg_players', 'fire_rate', 'max_hp']]],
+      feet: [['armor.graven.feet', 5, ['dmg_players', 'fire_rate', 'max_hp']]],
+      cortex: [['implant.overclock', 5, ['fire_rate', 'dmg_players', 'program_cd']]],
+      optic: [['implant.hunter', 5, ['headshot', 'tight_spread', 'fleet']]],
+      spine: [['implant.reflex', 5, ['fire_rate', 'quick_reload', 'fleet']]],
       mod: [['mod.burst', 5, ['dmg_players', 'fire_rate', 'headshot']], ['mod.drum', 5, ['dmg_players', 'quick_reload', 'max_hp']]],
       program: [['program.overdrive', 5, ['dmg_players', 'program_cd', 'fleet']]],
       utility: [['utility.stim', 5, ['regen', 'healing', 'fleet']]],
@@ -105,7 +119,7 @@ export function soloSettings(budgetId) {
   return { sandbox: true, gearBudget: budgetValue(budgetId) };
 }
 
-/** A loadout with every slot empty: { eq: { armor: [null], implant: [null, null], … }, mods: { doctrine: null, … } }. */
+/** A loadout with every slot empty: { eq: { head: [null], … }, mods: { doctrine: null, … } }. */
 export function emptyLoadout() {
   const eq = {};
   for (const [slot, n] of Object.entries(SLOTS)) eq[slot] = Array(n).fill(null);
@@ -114,11 +128,11 @@ export function emptyLoadout() {
   return { eq, mods };
 }
 
-/** True if a base can go in the slot ('armor', 'implant', … or a module slot id). */
+/** True if a base can go in the slot ('head', 'chest', 'cortex', … or a module slot id). */
 export function baseFitsSlot(baseId, slot) {
   const base = getBase(baseId);
   if (!base) return false;
-  if (Object.prototype.hasOwnProperty.call(SLOTS, slot)) return base.kind === slot;
+  if (Object.prototype.hasOwnProperty.call(SLOTS, slot)) return base.kind !== 'module' && base.slot === slot;
   return base.kind === 'module' && base.slot === slot;
 }
 

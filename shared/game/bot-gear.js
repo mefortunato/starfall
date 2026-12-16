@@ -8,7 +8,7 @@
 
 import { mulberry32 } from '../terrain.js';
 import {
-  SLOTS, MODULE_SLOTS, TIERS, getBase, getTier, basesWhere, allowedTraits, getTrait, isDrawbackTrait, gearRating,
+  SLOTS, MODULE_SLOTS, TIERS, ARMOR_SHARE, getBase, getTier, basesWhere, allowedTraits, getTrait, isDrawbackTrait, gearRating,
 } from './items.js';
 
 // ================================================================ data
@@ -43,35 +43,35 @@ export const BOT_GEAR = {
   styles: {
     rifleman: {
       families: { assault: 3, precision: 1.5, mobility: 1.5, bulwark: 1 },
-      slots: ['implant', 'program', 'mod', 'armor', 'utility', 'implant', 'mod'],
+      slots: ['spine', 'program', 'mod', 'chest', 'utility', 'cortex', 'legs', 'optic', 'head', 'shoulders', 'hands', 'feet', 'mod'],
       weapons: ['carbine', 'scatter', 'pistol'],
       programs: ['program.overdrive', 'program.blink', 'program.scan'],
       utilities: ['utility.stim', 'utility.decoy'],
     },
     breacher: {
       families: { breach: 3, assault: 1.5, bulwark: 1.5, mobility: 1 },
-      slots: ['implant', 'program', 'armor', 'utility', 'mod', 'implant', 'mod'],
+      slots: ['cortex', 'program', 'chest', 'utility', 'mod', 'spine', 'legs', 'head', 'shoulders', 'optic', 'hands', 'feet', 'mod'],
       weapons: ['scatter', 'carbine', 'grenade', 'pistol'],
       programs: ['program.jack', 'program.overdrive', 'program.cloak'],
       utilities: ['utility.mine', 'utility.stim'],
     },
     marksman: {
       families: { precision: 3, mobility: 1.5, hunter: 1, assault: 1 },
-      slots: ['mod', 'program', 'implant', 'utility', 'armor', 'implant', 'mod'],
+      slots: ['mod', 'program', 'optic', 'utility', 'chest', 'spine', 'head', 'legs', 'cortex', 'shoulders', 'hands', 'feet', 'mod'],
       weapons: ['rail', 'carbine', 'pistol'],
       programs: ['program.cloak', 'program.scan', 'program.blink'],
       utilities: ['utility.flare', 'utility.decoy'],
     },
     sapper: {
       families: { breach: 3, field: 1.5, bulwark: 1 },
-      slots: ['utility', 'program', 'implant', 'mod', 'armor', 'implant', 'mod'],
+      slots: ['utility', 'program', 'cortex', 'mod', 'chest', 'spine', 'legs', 'shoulders', 'head', 'optic', 'hands', 'feet', 'mod'],
       weapons: ['launcher', 'carbine', 'grenade', 'pistol'],
       programs: ['program.jack', 'program.wall'],
       utilities: ['utility.mine', 'utility.flare'],
     },
     medic: {
       families: { support: 3, bulwark: 2, field: 1 },
-      slots: ['utility', 'implant', 'program', 'armor', 'mod', 'implant', 'mod'],
+      slots: ['utility', 'cortex', 'program', 'chest', 'mod', 'spine', 'optic', 'legs', 'shoulders', 'head', 'hands', 'feet', 'mod'],
       weapons: ['carbine', 'scatter', 'mender', 'pistol'],
       programs: ['program.wall', 'program.beacon', 'program.scan'],
       utilities: ['utility.repair', 'utility.stim'],
@@ -140,8 +140,9 @@ export function effectiveBudget(budget) {
   return typeof budget === 'number' && budget > 0 ? budget : 0;
 }
 
-/** Gear rating of a generated item of a tier: no drawback traits, every trait slot filled (an upper bound). */
+/** Gear rating of a generated item of a tier in `slot`: no drawback traits, every trait slot filled. */
 const tierRating = (t) => getTier(t).rating + getTier(t).traitSlots;
+const slotRating = (slot, t) => (ARMOR_SHARE[slot] ? Math.round(tierRating(t) * ARMOR_SHARE[slot] * 10) / 10 : tierRating(t));
 
 function pickWeighted(rng, entries) {
   const total = entries.reduce((s, e) => s + e.w, 0);
@@ -184,19 +185,19 @@ function planTiers(rng, slots, cap) {
   slots.forEach((slot, i) => {
     const share = left / (slots.length - i);
     let t = 0;
-    for (let k = 1; k <= max; k++) if (tierRating(k) <= share) t = k;
-    if (!t) { if (tierRating(1) <= left) t = 1; else return; }
-    if (t < max && tierRating(t + 1) <= left && rng() < BOT_GEAR.bump) t++;
+    for (let k = 1; k <= max; k++) if (slotRating(slot, k) <= share + 1e-9) t = k;
+    if (!t) { if (slotRating(slot, 1) <= left + 1e-9) t = 1; else return; }
+    if (t < max && slotRating(slot, t + 1) <= left + 1e-9 && rng() < BOT_GEAR.bump) t++;
     picks.push({ slot, tier: t });
-    left -= tierRating(t);
+    left = Math.round((left - slotRating(slot, t)) * 100) / 100;
   });
   // Spend what is left on upgrades, highest-priority slots first.
   for (let again = true; again;) {
     again = false;
     for (const pk of picks) {
       if (pk.tier >= max) continue;
-      const d = tierRating(pk.tier + 1) - tierRating(pk.tier);
-      if (d <= left) { pk.tier++; left -= d; again = true; }
+      const d = Math.round((slotRating(pk.slot, pk.tier + 1) - slotRating(pk.slot, pk.tier)) * 100) / 100;
+      if (d <= left + 1e-9) { pk.tier++; left = Math.round((left - d) * 100) / 100; again = true; }
     }
   }
   return picks;
@@ -211,10 +212,10 @@ function planTiers(rng, slots, cap) {
 export function generateGear(rng, { style, budget, faction = null } = {}) {
   const st = BOT_GEAR.styles[style] || BOT_GEAR.styles.rifleman;
   const cap = effectiveBudget(budget);
-  if (cap < tierRating(1)) return [];
+  if (cap <= 0) return [];
   const out = [];
   for (const { slot, tier } of planTiers(rng, st.slots, cap)) {
-    let pool = basesWhere({ kind: slot, faction });
+    let pool = basesWhere({ slot, faction });
     if (slot === 'mod') pool = pool.filter((b) => st.weapons.includes(b.fits));
     // Two mods should not both fit the same weapon when another choice exists.
     if (slot === 'mod') {
@@ -250,13 +251,13 @@ export function generateModules(rng, { budget, faction = null } = {}) {
 /** Can a bot carrying `weapons` use this item (a soldier item; mods must fit one of the weapons)? */
 export function usable(item, weapons) {
   const base = getBase(item?.base);
-  if (!base || !Object.hasOwn(SLOTS, base.kind)) return false;
+  if (!base || base.kind === 'module' || !Object.hasOwn(SLOTS, base.slot)) return false;
   return base.kind !== 'mod' || weapons.includes(base.fits);
 }
 
-/** Usable items of a kind among equipped and pack items, best gear rating first. */
-function ranked(inv, kind, weapons) {
-  const all = [...(inv.eq[kind] || []), ...inv.pack].filter((it) => it && getBase(it.base).kind === kind && usable(it, weapons));
+/** Usable items for `slot` among equipped and pack items, best gear rating first. */
+function ranked(inv, slot, weapons) {
+  const all = [...(inv.eq[slot] || []), ...inv.pack].filter((it) => it && getBase(it.base).slot === slot && usable(it, weapons));
   return all.sort((a, b) => gearRating(b) - gearRating(a) || (a.uid < b.uid ? -1 : 1));
 }
 
@@ -266,11 +267,11 @@ function ranked(inv, kind, weapons) {
  */
 export function itemGain(item, inv, weapons) {
   if (!usable(item, weapons)) return 0;
-  const kind = getBase(item.base).kind;
-  const have = ranked(inv, kind, weapons);
-  const n = SLOTS[kind];
+  const slot = getBase(item.base).slot;
+  const have = ranked(inv, slot, weapons);
+  const n = SLOTS[slot];
   if (have.length < n) return gearRating(item);
-  return Math.max(0, gearRating(item) - gearRating(have[n - 1]));
+  return Math.max(0, Math.round((gearRating(item) - gearRating(have[n - 1])) * 100) / 100);
 }
 
 /** The best crate item for a bot: { uid, gain } or null. */
@@ -285,7 +286,7 @@ export function bestCrateItem(crate, inv, weapons) {
 
 /**
  * The pack item worth least to the bot, { uid, rating }, among those it would never equip
- * (unusable, or not among the best of its kind); null when every pack item is wanted (then the
+ * (unusable, or not among the best of its slot); null when every pack item is wanted (then the
  * bot should not swap it for loot, or it would come back for the dropped item).
  */
 export function worstPackItem(inv, weapons) {
@@ -293,7 +294,8 @@ export function worstPackItem(inv, weapons) {
   for (const it of inv.pack) {
     if (!it) continue;
     const ok = usable(it, weapons);
-    if (ok && ranked(inv, getBase(it.base).kind, weapons).slice(0, SLOTS[getBase(it.base).kind]).includes(it)) continue;
+    const slot = getBase(it.base)?.slot;
+    if (ok && ranked(inv, slot, weapons).slice(0, SLOTS[slot]).includes(it)) continue;
     const s = ok ? gearRating(it) : -1;
     if (s < ws) { ws = s; worst = it; }
   }
@@ -306,17 +308,17 @@ export function worstPackItem(inv, weapons) {
  */
 export function equipPlan(inv, weapons) {
   const moves = [];
-  for (const kind of Object.keys(SLOTS)) {
-    const want = ranked(inv, kind, weapons).slice(0, SLOTS[kind]);
+  for (const slot of Object.keys(SLOTS)) {
+    const want = ranked(inv, slot, weapons).slice(0, SLOTS[slot]);
     // Keep items already in a wanted slot where they are; fill the rest in order.
-    const slots = inv.eq[kind];
+    const slots = inv.eq[slot];
     const placed = new Set(slots.filter((it) => it && want.includes(it)).map((it) => it.uid));
     let i = 0;
     for (const it of want) {
       if (placed.has(it.uid)) continue;
       while (i < slots.length && slots[i] && placed.has(slots[i].uid)) i++;
       if (i >= slots.length) break;
-      moves.push({ uid: it.uid, slot: kind, i });
+      moves.push({ uid: it.uid, slot, i });
       placed.add(it.uid);
       i++;
     }
