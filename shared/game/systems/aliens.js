@@ -372,7 +372,7 @@ export default function aliens(match) {
         toughen(n, a);
         const ag = nestAggro(n, type);
         if (ag !== undefined) a.aggro = ag;
-        n.members.add(a);
+        if (a.alive) n.members.add(a);
         if (type === 'broodmother' && !n.core) n.core = a;
       }
     }

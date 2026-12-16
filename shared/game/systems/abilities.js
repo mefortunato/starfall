@@ -387,8 +387,14 @@ export default function abilities(match) {
     },
 
     messages: {
-      program(p, msg) { err(p, use(p, 'program', msg.d)); },
-      utility(p, msg) { err(p, use(p, 'utility', msg.d)); },
+      program(p, msg) {
+        if (match.services?.isOpen(p) || match.actions?.casting(p) || match.combat?.stunned(p) || (match.actions?.gcdUntil?.(p) ?? 0) > now()) return;
+        err(p, use(p, 'program', msg.d));
+      },
+      utility(p, msg) {
+        if (match.services?.isOpen(p) || match.actions?.casting(p) || match.combat?.stunned(p) || (match.actions?.gcdUntil?.(p) ?? 0) > now()) return;
+        err(p, use(p, 'utility', msg.d));
+      },
     },
   };
 }

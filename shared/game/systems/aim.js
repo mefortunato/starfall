@@ -110,7 +110,8 @@ export default function aim(match) {
   const cloakedFar = (p, q) => !!match.abilities?.isCloaked?.(q) && Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z) > COMBAT.cloakReveal;
   /** The target id a ray hit for attacker p (null: nothing attackable; a cloaked soldier beyond reveal range is not there). */
   function targetOfHit(p, tr) {
-    if (tr.player && cloakedFar(p, tr.player)) return null;
+    if (tr.player && (tr.player.team === p.team || cloakedFar(p, tr.player))) return null;
+    if (tr.structure && tr.structure.team === p.team) return null;
     const id = idOfHit(tr);
     return id && (tr.player || tr.structure || tr.entity?.alive) ? id : null;
   }
@@ -193,11 +194,15 @@ export default function aim(match) {
     const kind = WEAPONS[id].projectile, def = PROJECTILES[kind];
     let info = { weapon: id, source: 'aim', dmg: wc.dmg, dmgMul: 1, arMul: 1, critAdd: 0, noMiss: true };
     info = match.reduce('modifyAttack', info, p, tid);
-    const dmg = (info.dmg[0] + (info.dmg[1] - info.dmg[0]) * rnd()) * info.dmgMul;
-    const start = [o[0] + d[0] * 0.8, o[1] + d[1] * 0.8, o[2] + d[2] * 0.8];
+    const crit = rnd() < clamp((match.statsOf(p).crit ?? COMBAT.critChance) + (info.critAdd || 0), 0, 1);
+    const dmg = (info.dmg[0] + (info.dmg[1] - info.dmg[0]) * rnd()) * info.dmgMul * (crit ? COMBAT.critMul : 1);
+    const wall = match.trace(o, d, 0.8, p.team, p.id);
+    const dist = wall.t > 0 && wall.t < 0.8 ? Math.max(0.05, wall.t - 0.1) : 0.8;
+    const start = [o[0] + d[0] * dist, o[1] + d[1] * dist, o[2] + d[2] * dist];
     const pr = match.launch(kind, start, d.map((x) => x * def.speed), p.team, p.id, null);
     pr.fuse = def.fuse ?? Math.min(def.life, wc.range / def.speed + 0.1);
     pr.def = { ...def, dmg };
+    match.hook('onAttack', p, tid, { hit: true, n: dmg, crit, kill: false }, info);
     return pr;
   }
 
@@ -276,6 +281,7 @@ export default function aim(match) {
     let anyHead = false;
     traces.forEach((tr, i) => {
       if (i === 0) Object.assign(out, tr);
+      if (!p.alive) return;
       const tid = targetOfHit(p, tr);
       if (!tid) { match.broadcast({ t: 'shot', a: combat().idOf(p), v: null, w: id, r: 0, e: tr.end.map((x) => Math.round(x * 100) / 100) }, (q) => q !== p && (!q.pos || (q.pos.x - p.pos.x) ** 2 + (q.pos.z - p.pos.z) ** 2 <= COMBAT.visualRange ** 2)); return; }
       const head = !!(tr.player && tr.head);

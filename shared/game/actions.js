@@ -135,6 +135,7 @@ export function createActions(match) {
     if (rec.kinds && !rec.kinds.includes(r.kind)) return false;
     if (rec.target === 'enemy') {
       if (r.team === p.team) return false;
+      if (match.vision && !match.vision.canSee(p.team, r.obj)) return false;
       if (r.kind === 'player' && match.abilities?.isCloaked?.(r.obj) && flat(p.pos, r.pos) > COMBAT.cloakReveal) return false;
       return true;
     }

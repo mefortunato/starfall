@@ -327,6 +327,8 @@ export class Match {
       p.role = 'commander';
       team.commander = p.id;
     } else if (msg.role === 'soldier' && p.role === 'commander') {
+      const humans = [...this.players.values()].filter((q) => !q.bot && q.team === p.team && q.role === 'soldier').length;
+      if (humans >= this.soldiers) return p.client?.send({ t: 'err', m: 'Your team has no free soldier seats.' });
       p.role = 'soldier';
       team.commander = null;
       p.respawnAt = this.time + 1;
