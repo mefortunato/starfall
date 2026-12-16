@@ -403,6 +403,7 @@ export function createCombat(match) {
   }
 
   function mend(p, targetId, t) {
+    if (match.services?.isOpen(p)) return false;
     const w = WEAPON_COMBAT.mender, boost = p.race === 'lumen' ? 1.5 : 1;
     let amount = 0;
     if (t.kind === 'player') {

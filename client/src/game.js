@@ -54,7 +54,7 @@ export class Game {
 
     // ---- world
     this.seed = welcome.seed;
-    this.map = generateMap(welcome.seed);
+    this.map = generateMap(welcome.seed, welcome.mapOpts || {});
     this.terrain = mapTerrain(this.map);
     this.groundAt = (x, z) => this.terrain.heightAt(x, z); // for the characters' feet
     this.colliders = new Colliders();

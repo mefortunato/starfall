@@ -208,6 +208,7 @@ export default function aim(match) {
     if (!p?.alive || p.role !== 'soldier' || !p.arsenal) return { ok: false, err: 'dead' };
     if (!mode(p)) return rej('mode');
     if (s.sw) return rej('switching');
+    if (match.services?.isOpen(p)) return rej('services');
     if (match.actions?.casting(p)) return rej('casting');
     if (combat().stunned(p)) return rej('stunned');
     if (!isVec3(o) || !isVec3(d)) return rej('bad');
@@ -222,7 +223,7 @@ export default function aim(match) {
     if (Number.isFinite(a.ammo[id]) && a.ammo[id] <= 0) { startReload(a, t0); return rej('ammo'); }
     if (!canFire(a, t0, AIM.rateSlack)) return rej('rate');
     ts = clampTs(ts);
-    const spend = () => { match.hook('beforeAttack', p, id); consume(a, clamp(a.nextFire, t0 - AIM.rateSlack, t0)); };
+    const spend = () => { match.hook('beforeAttack', p, id); consume(a, Math.max(a.nextFire, t0 - AIM.rateSlack)); };
     const out = { ok: true, t: 0, end: [o[0], o[1], o[2]], player: null, structure: null, entity: null, head: false, n: 0, hits: 0 };
     const reach = wc.range * AIM.rangeMult;   // the tab-mode range (x the data multiplier): the rays below add only the small jitter slack
     const wdef = WEAPONS[id];
@@ -237,7 +238,7 @@ export default function aim(match) {
       if (!tid) return out;
       match.hook('beforeAttack', p, id);
       if (!combat().mend(p, tid)) return out;
-      consume(a, clamp(a.nextFire, t0 - AIM.rateSlack, t0));
+      consume(a, Math.max(a.nextFire, t0 - AIM.rateSlack));
       s.shots++; s.hits++; out.hits = 1;
       return out;
     }

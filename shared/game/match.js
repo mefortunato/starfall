@@ -55,7 +55,8 @@ export class Match {
     this.systems = [];
     this.combat = createCombat(this);
     this.rnd = mulberry32(this.seed ^ 0xbadc0de);
-    this.map = generateMap(this.seed, { outposts: this.settings.outposts !== false, fields: this.settings.fields === false ? false : (this.settings.fields === 3 || this.settings.fields === 5 ? this.settings.fields : true) });
+    this.mapOpts = { outposts: this.settings.outposts !== false, fields: this.settings.fields === false ? false : (this.settings.fields === 3 || this.settings.fields === 5 ? this.settings.fields : true) };
+    this.map = generateMap(this.seed, this.mapOpts);
     this.terrain = mapTerrain(this.map);
     this.colliders = new Colliders();
     this.nav = new NavGrid(this.terrain, this.map.radius);
@@ -162,9 +163,13 @@ export class Match {
   }
 
   broadcast(msg, filter) {
+    const byTeam = new Map();
     for (const c of this.clients) {
       if (!c.player || (filter && !filter(c.player))) continue;
-      const out = this.outgoing(msg, c.player);
+      const team = c.player.team;
+      let out;
+      if (byTeam.has(team)) out = byTeam.get(team);
+      else { out = this.outgoing(msg, c.player); byTeam.set(team, out); }
       if (out) c.send(out);
     }
   }
@@ -242,7 +247,7 @@ export class Match {
 
   welcome(p) {
     return this.outgoing({
-      t: 'welcome', you: p.id, seed: this.seed, time: this.time, soldiers: this.soldiers,
+      t: 'welcome', you: p.id, seed: this.seed, mapOpts: this.mapOpts, time: this.time, soldiers: this.soldiers,
       players: [...this.players.values()].map(rosterEntry),
       structures: [...this.structures.values()].map(structureEntry),
       teams: this.teams.map((t) => this.teamEntry(t)),
@@ -392,25 +397,32 @@ export class Match {
 
   onState(p, msg) {
     if (!p.alive || p.bot) return;
-    const now = this.time;
-    const dt = Math.min(Math.max(now - p.lastUpdate, 0.02), 1);
-    p.lastUpdate = now;
     if (!Array.isArray(msg.p) || msg.p.length !== 3) return;
     let [x, y, z] = msg.p.map(Number);
     if (![x, y, z].every(Number.isFinite)) return;
-    const dx = x - p.pos.x, dz = z - p.pos.z;
-    const allowed = MAX_SPEED * getRace(p.race).speed * this.statsOf(p).speed * dt * 1.6 + 2;
+    const now = this.time;
+    const sameTick = p._moveTickAt === now;
+    const dt = sameTick ? 0 : Math.min(Math.max(now - p.lastUpdate, 0.02), 1);
+    const tickDt = sameTick ? p._moveTickDt : dt;
+    const dx = x - p.pos.x, dz = z - p.pos.z, dist = Math.hypot(dx, dz);
+    const tickDist = (sameTick ? p._moveTickDist : 0) + dist;
+    const allowed = MAX_SPEED * getRace(p.race).speed * this.statsOf(p).speed * tickDt * 1.6 + 2;
     const ground = this.terrain.heightAt(x, z);
-    if (Math.hypot(dx, dz) > allowed || y > ground + 60 || Math.hypot(x, z) > this.map.radius - 30) {
+    if (tickDist > allowed || y > ground + 60 || Math.hypot(x, z) > this.map.radius - 30) {
       p.client?.send({ t: 'correct', p: [p.pos.x, p.pos.y, p.pos.z] });
       return;
     }
-    if (!this.reduce('moveCheck', true, p, msg, Math.hypot(dx, dz), dt)) { // N.7: a system's own limit (stamina: the sprint gear)
+    if (!this.reduce('moveCheck', true, p, msg, dist, dt)) { // N.7: a system's own limit (stamina: the sprint gear)
       p.client?.send({ t: 'correct', p: [p.pos.x, p.pos.y, p.pos.z] });
       return;
     }
+    p.lastUpdate = now;
+    p._moveTickAt = now;
+    p._moveTickDt = tickDt;
+    p._moveTickDist = tickDist;
     if (y < ground - 1) y = ground;
-    p.vel.x = dx / dt; p.vel.z = dz / dt; // people's velocity, for the movement bonus to DEF
+    const vdt = dt > 0 ? dt : Math.max(tickDt, 0.02);
+    p.vel.x = dx / vdt; p.vel.z = dz / vdt; // people's velocity, for the movement bonus to DEF
     p.pos.x = x; p.pos.y = y; p.pos.z = z;
     if (Number.isFinite(msg.r)) p.yaw = msg.r;
     if (Number.isFinite(msg.pi)) p.pitch = Math.max(-1.6, Math.min(1.6, msg.pi));

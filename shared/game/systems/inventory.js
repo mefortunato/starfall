@@ -176,7 +176,7 @@ export default function inventory(match) {
       // Health follows a change of max hp right away (gear changed at a spawn point).
       const max = getRace(p.race).hp + stats.maxHp;
       if (max !== p.maxHp) {
-        p.hp = Math.max(1, Math.min(max, p.hp + Math.max(0, max - p.maxHp)));
+        p.hp = Math.max(1, Math.min(max, p.maxHp > 0 ? p.hp * (max / p.maxHp) : max));
         p.maxHp = max;
       }
     }

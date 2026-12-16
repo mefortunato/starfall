@@ -239,6 +239,7 @@ export function createActions(match) {
   }
 
   function use(p, id, targetId = null, ground = null) {
+    if (match.services?.isOpen(p)) return 'busy';
     const c = check(p, id, targetId, ground);
     if (c.err) return c.err;
     const { ctx } = c;
