@@ -16,6 +16,7 @@ import { PRIMARIES } from '../../shared/game/data.js';
 import { sfx, getMix, setMix } from './sfx.js';
 import { GAIT_LOOKS, GAIT_LABELS } from './anim-data.js';
 import { loadGait, saveGait } from './gait-look.js';
+import { ATTACK_BAR_OPTION } from './attack-bar-data.js';
 import { hudWindows } from './hud-windows.js';
 import { TEXT as HUDW_TEXT } from './hud-windows-data.js';
 
@@ -403,16 +404,28 @@ export function mountKeybindScreen(ctl, root) {
       snd.append(mute);
       panel.append(snd);
     }
-    if (ctl.g?.combatOptions) { // the combat option (saved in the browser, sent to the match as an intent flag)
+    if (ctl.g?.combatOptions || ctl.g?.hud?.attackBar) { // the combat options (saved in the browser)
       const opts = h('section', 'cb-options');
       opts.append(h('h3', null, 'Combat options'));
-      const label = h('label', 'cb-opt');
-      const box = h('input');
-      box.type = 'checkbox';
-      box.checked = ctl.g.combatOptions.chain;
-      box.onchange = () => ctl.g.combatOptions.set(box.checked);
-      label.append(box, h('b', null, ` ${CHAIN_OPTION.name}`), h('small', null, ` ${CHAIN_OPTION.desc}`));
-      opts.append(label);
+      if (ctl.g?.combatOptions) {
+        const label = h('label', 'cb-opt');
+        const box = h('input');
+        box.type = 'checkbox';
+        box.checked = ctl.g.combatOptions.chain;
+        box.onchange = () => ctl.g.combatOptions.set(box.checked);
+        label.append(box, h('b', null, ` ${CHAIN_OPTION.name}`), h('small', null, ` ${CHAIN_OPTION.desc}`));
+        opts.append(label);
+      }
+      if (ctl.g?.hud?.attackBar) {
+        const label = h('label', 'cb-opt');
+        const box = h('input');
+        box.type = 'checkbox';
+        box.checked = ctl.g.hud.attackBar.enabled;
+        box.dataset.combat = 'attackBar';
+        box.onchange = () => ctl.g.hud.attackBar.setEnabled(box.checked);
+        label.append(box, h('b', null, ` ${ATTACK_BAR_OPTION.name}`), h('small', null, ` ${ATTACK_BAR_OPTION.desc}`));
+        opts.append(label);
+      }
       panel.append(opts);
     }
     { // HUD windows (U.2): where the windows stand is saved per viewport class; Reset layout puts them back
