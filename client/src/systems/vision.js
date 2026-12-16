@@ -236,7 +236,7 @@ export default function vision(game) {
 
     /** Is this enemy body hidden (absent from the snapshots)? Game.updateBodies calls it every frame. */
     hidesBody(b, nowMs) {
-      return bodyHidden({ on, enemy: b.team !== game.team, alive: b.alive, seenMs: b.seenAt ?? 0, nowMs });
+      return bodyHidden({ on, enemy: b.team !== game.team, alive: b.alive, seenMs: b.seenAt ?? 0, nowMs: game.snapPerf || nowMs });
     },
 
     /** The fog over the minimap's terrain, drawn in the same transform as the terrain image (hud.drawMinimap). */

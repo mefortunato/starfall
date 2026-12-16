@@ -33,3 +33,15 @@ test('NavGrid fieldBudgeted enforces NAV.buildsPerTick even when stale fields ex
   assert.equal(builds, NAV.buildsPerTick);
   assert.equal(NAV.buildsPerTick, 1);
 });
+
+test('NavGrid dijkstra handles duplicate seeds and edge cells', () => {
+  const m = new Match({ seed: 1, soldiers: 0 });
+  const nav = m.nav;
+  const c0 = 0; // corner (0, 0)
+  const c1 = nav.cellOf(0, 0);
+  const dist = nav.dijkstra(0, [c0, c0, c1]);
+  assert.equal(dist[c0], 0);
+  assert.equal(dist[c1], 0);
+  assert.ok(dist[c1 + 1] > 0 && Number.isFinite(dist[c1 + 1]));
+  assert.ok(dist[c1 + nav.n] > 0 && Number.isFinite(dist[c1 + nav.n]));
+});
