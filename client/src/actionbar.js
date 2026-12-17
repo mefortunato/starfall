@@ -16,6 +16,7 @@ import { sfx } from './sfx.js';
 import { COMBAT_TOGGLES } from './combat-toggles.js';
 import { actionTarget } from './target-slots.js';
 import { effectiveRecord } from './action-effective.js';
+import { isActionUsable } from './actionbar-logic.js';
 
 const h = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -186,7 +187,11 @@ export class ActionBar {
   use(id, slot) {
     const g = this.g, t = g.targeting;
     if (id === 'basic.attack') return t.engageKey();
-    if (id.startsWith('weapon.')) return g.soldier.select(id.slice(7));
+    if (id.startsWith('weapon.')) {
+      const wid = id.slice(7);
+      if (!g.soldier.arsenal?.items?.includes(wid)) return this.deny(slot, `You aren't carrying ${WEAPONS[wid]?.name || wid}`);
+      return g.soldier.select(wid);
+    }
     if (id.startsWith('item:')) {
       const inv = this.inventory();
       if (!inv?.useItem?.(id.slice(5))) this.deny(slot);
@@ -420,7 +425,8 @@ export class ActionBar {
         if (s.last !== 'empty') { s.last = 'empty'; s.el.className = 'ab-slot empty'; s.icon.textContent = ''; s.text.textContent = ''; s.sub.textContent = ''; s.badge.hidden = true; this.badges.delete(name); s.cd.style.setProperty('--cd', 0); s.gcd.style.setProperty('--cd', 0); s.icon.style.cssText = ''; }
         continue;
       }
-      const rec = this.record(id), usable = id.startsWith('item:') ? !!this.inventory()?.itemInfo?.(id.slice(5)) : (this.server.has(id) || id.startsWith('weapon.') || id === 'basic.attack' || id === 'basic.reload');
+      const rec = this.record(id);
+      const usable = isActionUsable(id, { serverHas: (k) => this.server.has(k), arsenalItems: g.soldier.arsenal?.items, hasItem: (uid) => !!this.inventory()?.itemInfo?.(uid) });
       let left = this.readyIn(id), total = rec.cooldown || 0, sub = '', charges = null;
       if (id.startsWith('item:')) {
         const ii = this.inventory()?.itemInfo?.(id.slice(5));

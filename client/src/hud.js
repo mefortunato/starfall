@@ -13,6 +13,7 @@ import { DAMAGE_DIR, damageAngle, damageCenter } from './damage-dir.js';
 import { PROFESSIONS, DEFAULT_PROFESSION } from '../../shared/game/professions-data.js';
 import { WEAPON_COMBAT } from '../../shared/game/combat-data.js';
 import { chooseDefaultLoadout } from '../../shared/game/default-loadout.js';
+import { primaryLoadoutIssue } from './loadout-logic.js';
 import { targetMarks, targetPulse, makeView, worldToMap, mapToWorld, yawToArrow, horizontalFov, coneHalf, markScale, pulseRings, rimDirection, nextZoom, toggleOrient, loadPrefs, savePrefs } from './minimap.js';
 import { ZOOMS, ORIENT_LABEL, ORIENT_BUTTON, SIZES, COLORS, PULSE, TARGET } from './minimap-data.js';
 import { BUILD_EXTRA_KEYS } from './vault-view-data.js';
@@ -301,9 +302,11 @@ export class Hud {
     });
     const sum = el('p', `cost ${cost > g.credits ? 'short' : ''}`, `Loadout ¤ ${cost} · you have ¤ ${g.credits}${cost > g.credits ? ' — extras you can\'t afford are left behind' : ''}`);
     body.append(sum);
-    if (l.primary && !weaponUnlocked(l.primary, tech)) {
-      const fallback = chooseDefaultLoadout({ profession: this.profession(), tech, credits: g.credits }).primary;
-      body.append(el('p', 'cost short', `${WEAPONS[l.primary].name} isn't unlocked yet, so you'll deploy with ${fallback ? WEAPONS[fallback].name : 'the sidearm'}. Pick another weapon, or ask your commander to build what it needs.`));
+    const issue = primaryLoadoutIssue({ primary: l.primary, tech, credits: g.credits, profession: this.profession() });
+    if (issue?.kind === 'locked') {
+      body.append(el('p', 'cost short', `${WEAPONS[l.primary].name} isn't unlocked yet, so you'll deploy with ${issue.fallback ? WEAPONS[issue.fallback].name : 'the sidearm'}. Pick another weapon, or ask your commander to build what it needs.`));
+    } else if (issue?.kind === 'cost') {
+      body.append(el('p', 'cost short', `${WEAPONS[l.primary].name} costs ¤ ${WEAPONS[l.primary].cost} (you have ¤ ${g.credits}), so you'll deploy with ${issue.fallback ? WEAPONS[issue.fallback].name : 'the sidearm'}.`));
     }
 
     body.append(el('h3', null, DEPLOY_TEXT.heading));
