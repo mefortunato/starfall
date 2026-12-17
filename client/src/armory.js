@@ -269,7 +269,7 @@ export function mountArmory(root, button) {
   close.type = 'button';
   head.append(title, close);
 
-  const note = el('p', 'arm-note', 'Solo practice only: gear chosen here never carries over to online play, and solo matches grant nothing.');
+  const note = el('p', 'arm-note', 'Solo practice only: gear chosen here never carries over to online play, and solo matches grant nothing. Weapons are picked on the deploy screen.');
 
   const budgetRow = el('div', 'arm-row');
   const budgetBox = el('div', 'opts arm-budgets');
