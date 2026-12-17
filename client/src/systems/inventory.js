@@ -15,8 +15,11 @@ import {
 import { INVENTORY } from '../../../shared/game/inventory-data.js';
 import { attuneTime } from '../../../shared/game/systems/death-drop.js';
 import {
-  CrateViews, AbilityFx, tooltipElement, itemTitle, tierColor, SLOT_NAMES, KIND_GLYPH,
+  CrateViews, AbilityFx, itemTitle, tierColor, SLOT_NAMES,
 } from '../items-view.js';
+import { itemIcon } from '../item-icons.js';
+import { itemCard } from '../item-card.js';
+import { renderGearWindow } from '../gear-window.js';
 import { sfx } from '../sfx.js';
 import { matches, comboLabel } from '../keybinds.js';
 
@@ -264,18 +267,18 @@ export default function inventory(game) {
       }
       prompt.append(list, h('small', 'inv-prompt-more', `${comboLabel(game.controls.bindings.cycleLoot[0]) || 'X'} next item (${c.items.indexOf(it) + 1}/${c.items.length})`));
     }
-    prompt.append(tooltipElement(it));
+    prompt.append(itemCard(it, { worn: wornForItem(it) }));
   }
 
   // ---------------------------------------------------------------- slots
 
-  function slotEl(item, label, to, { locked = false, hint } = {}) {
+  function slotEl(item, label, to, { locked = false, hint, node = false } = {}) {
     const s = h('div', `inv-slot${item ? ' full' : ''}${locked ? ' locked' : ''}`);
     s.dataset.where = to.where;
     if (item) {
       s.style.setProperty('--tier', tierColor(item.tier));
       const base = getBase(item.base);
-      s.append(h('i', 'inv-glyph', KIND_GLYPH[base?.kind] || '?'), h('b', null, base?.name || item.base), h('small', null, `T${item.tier}`));
+      s.append(itemIcon(item, { size: 'sm', pips: !node, badge: !node }), h('b', null, base?.name || item.base), h('small', null, `T${item.tier}`));
       const ch = inv.charges[item.uid];
       if (ch !== undefined) s.append(h('em', 'inv-charges', `×${ch}`));
       const attuned = item.found && inv.att?.includes(item.uid);
@@ -325,67 +328,23 @@ export default function inventory(game) {
   function renderPanel() {
     if (!open) return;
     hideTip();
-    panel.replaceChildren();
-    const head = h('header');
-    const all = [...EQ_ORDER.flatMap((s) => inv.eq[s]), ...inv.pack, ...MODULE_SLOTS.map((s) => inv.mods[s])].filter(Boolean);
-    const eqItems = EQ_ORDER.flatMap((s) => inv.eq[s]).filter(Boolean);
-    head.append(h('h2', null, 'Gear'), h('span', 'inv-rating', `Gear rating ${loadoutRating(eqItems)} equipped · ${all.length} items`));
-    const close = h('button', 'ghost small', 'Close (I)');
-    close.onclick = () => toggle(false);
-    head.append(close);
-    panel.append(head);
-
-    const locked = !inv.canEquip;
-    if (locked) panel.append(h('p', 'inv-lock', `Away from base: tier ${INVENTORY.freeSwapMaxTier + 1}+ gear is locked until you reach your stronghold or an outpost. Tier 1-${INVENTORY.freeSwapMaxTier} gear can be changed anywhere.`));
-
-    const cols = h('div', 'inv-cols');
-    const eq = h('section', 'inv-eq');
-    eq.append(h('h3', null, 'Equipment'));
-    const eqGrid = h('div', 'inv-grid');
-    for (const slot of EQ_ORDER) {
-      inv.eq[slot].forEach((it, i) => {
-        const wrap = h('div', 'inv-cell');
-        const n = SLOTS[slot] > 1 ? ` ${i + 1}` : '';
-        wrap.append(h('label', null, `${SLOT_NAMES[slot]}${n}${slot === 'program' || slot === 'utility' ? ' · action bar' : ''}`));
-        wrap.append(slotEl(it, 'empty', { where: 'eq', slot, i }, { locked: locked && !!it && !canMove(inv, it) }));
-        eqGrid.append(wrap);
-      });
-    }
-    eq.append(eqGrid);
-
-    const pack = h('section', 'inv-pack');
-    pack.append(h('h3', null, `Pack ${inv.pack.filter(Boolean).length}/${PACK_SIZE}`));
-    const packGrid = h('div', 'inv-grid pack');
-    inv.pack.forEach((it, i) => packGrid.append(slotEl(it, 'empty', { where: 'pack', i }, { locked: locked && !!it && !canMove(inv, it) })));
-    pack.append(packGrid);
-    if (aliveSoldier()) {
-      const dz = h('div', 'inv-dropzone', 'Drag here (or right-click an item) to drop it on the ground');
-      dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('over'); });
-      dz.addEventListener('dragleave', () => dz.classList.remove('over'));
-      dz.addEventListener('drop', (e) => {
-        e.preventDefault();
-        dz.classList.remove('over');
+    const me = game.roster?.get?.(game.myId);
+    renderGearWindow(panel, {
+      inv,
+      race: me?.race || 'terran',
+      faction: game.team === 1 ? 'unbound' : 'aurex',
+      weapons: game.soldier?.arsenal?.items || [],
+      activeWeapon: game.soldier?.arsenal?.cur || null,
+      aliveSoldier: aliveSoldier(),
+      canMove,
+      renderSlot: slotEl,
+      onDrop: (e) => {
         const uid = drag?.uid || e.dataTransfer.getData('text/plain');
         drag = null;
         if (uid) dropItem(uid);
-      });
-      pack.append(dz);
-    }
-    cols.append(eq, pack);
-    panel.append(cols);
-
-    const mods = h('section', 'inv-mods');
-    mods.append(h('h3', null, 'Commander modules'), h('small', 'inv-sub', 'Apply while you hold the commander seat'));
-    const modGrid = h('div', 'inv-grid mods');
-    for (const slot of MODULE_SLOTS) {
-      const wrap = h('div', 'inv-cell');
-      wrap.append(h('label', null, SLOT_NAMES[slot]));
-      wrap.append(slotEl(inv.mods[slot], 'empty', { where: 'mods', slot, i: 0 }));
-      modGrid.append(wrap);
-    }
-    mods.append(modGrid);
-    panel.append(mods);
-    panel.append(h('p', 'inv-help', `Click an item to equip or unequip it · drag between slots${aliveSoldier() ? ' · right-click to drop' : ''} · Esc or I to close`));
+      },
+      onClose: () => toggle(false),
+    });
   }
 
   function toggle(want = !open) {

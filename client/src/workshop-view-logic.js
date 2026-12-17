@@ -45,11 +45,11 @@ export function catalystModel(stash) {
   return order.filter((f) => f in have || CATALYST_FAMILIES.includes(f)).map((f) => ({ family: f, name: familyName(f), n: have[f] ?? 0, cap, full: (have[f] ?? 0) >= cap }));
 }
 
-/** An item card: { uid, name, tierName, tier, color, rating, kind, traits: [{ text, family, ... }] }. */
+/** An item card: { uid, item, name, tierName, tier, color, rating, kind, traits: [{ text, family, ... }] }. */
 export function cardModel(item) {
   const l = itemLabel(item, 0);
   return {
-    uid: String(item.uid), name: l.name, tierName: l.tierName, tier: l.tier, color: l.color, rating: l.rating, kind: l.kind,
+    uid: String(item.uid), item, name: l.name, tierName: l.tierName, tier: l.tier, color: l.color, rating: l.rating, kind: l.kind,
     traits: (item.traits || []).map((t) => ({ ...traitInfo(t), text: traitText(t) })),
   };
 }

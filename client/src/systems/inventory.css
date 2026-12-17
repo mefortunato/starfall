@@ -50,7 +50,7 @@
 .inv-sub { display: block; font-size: 10px; opacity: 0.55; margin: -2px 0 6px; }
 .inv-help { margin: 10px 0 0; font-size: 10px; opacity: 0.55; }
 
-.inv-slot { --tier: #38f2ff; position: relative; display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 0 6px; min-height: 38px; padding: 4px 8px; background: #0d0820; border: 1px solid #38f2ff33; cursor: default; }
+.inv-slot { --tier: #38f2ff; position: relative; display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 0 6px; min-height: 38px; padding: 4px 8px; background: #0d0820; border: 1px solid #38f2ff33; cursor: default; }
 .inv-slot.full { border-color: color-mix(in srgb, var(--tier) 70%, transparent); background: color-mix(in srgb, var(--tier) 8%, #0d0820); cursor: pointer; }
 .inv-slot.full:hover { background: color-mix(in srgb, var(--tier) 18%, #0d0820); }
 .inv-slot .inv-glyph { font-style: normal; font-size: 16px; color: var(--tier); text-align: center; }

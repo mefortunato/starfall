@@ -5,6 +5,7 @@
 
 import './draft.css';
 import { DRAFT_UI, poolModel, orderModel, resultModel } from '../draft-view-logic.js';
+import { itemCard } from '../item-card.js';
 
 const h = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -59,8 +60,11 @@ export default function draft(game) {
       const b = h('button', `dft-item${r.pickable ? ' mine' : ''}`); b.type = 'button';
       b.dataset.id = String(r.id); b.disabled = !r.pickable;
       b.style.setProperty('--tier', r.label.color);
-      b.append(h('b', null, r.label.name), h('span', null, `${r.label.tierName} | rating ${r.label.rating} | ${DRAFT_UI.src[r.src] || r.src}`));
-      for (const line of r.label.lines.slice(0, 1)) b.append(h('small', null, line));
+      if (r.item) b.append(itemCard(r.item, { compact: true, extra: [DRAFT_UI.src[r.src] || r.src] }));
+      else {
+        b.append(h('b', null, r.label.name), h('span', null, `${r.label.tierName} | rating ${r.label.rating} | ${DRAFT_UI.src[r.src] || r.src}`));
+        for (const line of r.label.lines.slice(0, 1)) b.append(h('small', null, line));
+      }
       b.onclick = () => { if (!mine()) return; game.net.send({ t: 'draft', pick: r.id }); for (const x of grid.children) x.disabled = true; };
       grid.append(b);
     }
