@@ -247,7 +247,7 @@ export const TRAIT_LIST = [
  *   module? (module key → value, upside), weight? (roll weight, default 1), desc,
  *   action? (id of a gear action in actions-data.js that wearing the item grants, e.g. 'gear.adrenal_surge').
  */
-const PIECE_LABELS = { head: 'Head', shoulders: 'Shoulders', chest: 'Chest', hands: 'Hands', legs: 'Legs', feet: 'Feet' };
+export const PIECE_LABELS = { head: 'Head', shoulders: 'Shoulders', chest: 'Chest', hands: 'Hands', legs: 'Legs', feet: 'Feet' };
 const r1 = (v) => Math.round(v * 10) / 10;
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const shareStats = (obj, share) => {

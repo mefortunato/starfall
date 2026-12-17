@@ -34,9 +34,10 @@ export const BOT_CAMPS = {
   // Who may hunt: armed with a weapon of at least `reach` m range (no splash weapon; the late mobs are shot from past the
   // boss's leash), not a medic, healthy and levelled for the camp (personal level >= base + perMob x (starting mobs - 4)).
   fit: { hp: 0.6, quitHp: 0.3, reach: 60, level: { base: 1, perMob: 0.5 } },
-  // Which camp (within maxDist of the base): score = ownHalf (a camp on the team's half) - dist x the party's mean distance
-  // (for a self-formed party: the first bot's) - perMob x mobs.
-  pick: { maxDist: 260, dist: 0.1, ownHalf: 12, perMob: 2 },
+  // Which camp (within maxDist of the base): score = ownHalf (a camp on the team's half) + tierBonus + slot interest - dist x distance - perMob x mobs.
+  pick: { maxDist: 260, dist: 0.1, ownHalf: 12, perMob: 2, tierBonus: 6, emptySlot: 8, weakSlot: 4, streakBonus: 3 },
+  // G.6: AI commander sends a farming squad more readily when the team's average soldier gear rating is behind the enemy's.
+  behind: { diff: 2.0, cooldown: 35, maxThreat: 8, keepBack: 1 },
   // Where the party stands to pull: on the ray from the camp centre through the mob to pull, `dist` m beyond that mob, moved
   // out in `step` m steps until every other live mob is farther than its aggro radius + margin and the boss cannot reach
   // (outside its quiet zone + margin; once it can be provoked, outside its leash from home + margin); never past maxStand.

@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { CAMPS, reflectFraction } from '../../../shared/game/camps-data.js';
 import { ALIENS } from '../../../shared/game/aliens-data.js';
+import { ARMOR_FAMILIES, PIECE_LABELS } from '../../../shared/game/items-data.js';
 
 const AURA = {
   color: '#7fe6ff',     // a cool shield against the green Vey and the grass
@@ -71,7 +72,17 @@ export default function camps(game) {
 
   function setCamp(row) {
     let c = byId.get(row.id);
-    if (!c) { c = { id: row.id, x: row.x ?? 0, z: row.z ?? 0, side: row.side ?? 0, kind: row.kind ?? 'open', n: 0, a: 0, b: 0, aura: null }; byId.set(c.id, c); }
+    if (!c) {
+      c = {
+        id: row.id, x: row.x ?? 0, z: row.z ?? 0, side: row.side ?? 0, kind: row.kind ?? 'open',
+        tier: row.tier ?? 1, sig: row.sig ?? null, st: null, sk: 0, n: 0, a: 0, b: 0, aura: null,
+      };
+      byId.set(c.id, c);
+    }
+    if (row.tier !== undefined) c.tier = row.tier;
+    if (row.sig !== undefined) c.sig = row.sig;
+    if (row.st !== undefined) c.st = row.st;
+    if (row.sk !== undefined) c.sk = row.sk;
     if (row.n !== undefined) { c.n = row.n; c.a = row.a; c.b = row.b; c.live = true; } // U.4: no `n` = a remembered site (no state known)
     return c;
   }
@@ -182,8 +193,77 @@ export default function camps(game) {
           ctx.strokeStyle = '#7fe6ff'; ctx.lineWidth = 1.4; ctx.stroke();
         }
       }
+      // G.6: tier pips (1..3 dots below the diamond).
+      const tier = Math.max(1, Math.min(3, c.tier ?? 1));
+      ctx.fillStyle = mem ? '#a89c84' : done ? '#9a9a8a' : '#f7d378';
+      ctx.globalAlpha = mem ? 0.65 : 0.95;
+      for (let i = 0; i < tier; i++) {
+        const px = x + (i - (tier - 1) / 2) * 3.1;
+        ctx.beginPath();
+        ctx.arc(px, y + r + 3.4, 1.15, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
     }
     ctx.restore();
+  }
+
+  // ---------------------------------------------------------------- minimap marker tooltip (G.6)
+
+  let tip = null;
+  function ensureTip() {
+    if (tip || typeof document === 'undefined') return tip;
+    tip = document.createElement('div');
+    tip.id = 'camp-tip';
+    tip.style.cssText = 'position:fixed;display:none;pointer-events:none;z-index:50;background:rgba(12,16,22,0.92);border:1px solid rgba(232,161,58,0.55);border-radius:6px;padding:6px 9px;color:#e8eef5;font:12px/1.35 system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,0.45);white-space:nowrap;';
+    document.body.appendChild(tip);
+    return tip;
+  }
+
+  function formatCampTip(c, mem, done) {
+    const status = mem ? 'Remembered' : done ? 'Cleared' : c.a > 0 ? `Shield ${pct(c)}%` : 'Boss exposed';
+    const head = `Brood Camp · Tier ${c.tier ?? 1} · ${status}`;
+    const fam = c.sig ? (ARMOR_FAMILIES[c.sig.family]?.name ?? c.sig.family) : null;
+    const pcs = c.sig?.pieces?.map((p) => PIECE_LABELS[p] ?? p).join(', ');
+    const sigLine = fam && pcs ? `${fam}: ${pcs}` : '';
+    const streakLine = c.sk > 0 && c.st != null ? `Clear streak: ${c.sk} (${c.st === game.myTeam ? 'ours' : 'enemy'})` : '';
+    return [head, sigLine, streakLine].filter(Boolean).join('\n');
+  }
+
+  function onMapMove(e) {
+    if (!hud?.minimap || !hud.map || !byId.size) return;
+    const rect = hud.minimap.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const N = hud.minimap.width;
+    const mx = (e.clientX - rect.left) / rect.width * N;
+    const my = (e.clientY - rect.top) / rect.height * N;
+    const hitR = 11 * (N / rect.width);
+    let best = null, bd = hitR;
+    for (const c of byId.values()) {
+      if (game.vision?.markState(c.x, c.z, 10) === 'unseen') continue;
+      const [cx, cy] = hud.map(c.x, c.z, N);
+      const d = Math.hypot(cx - mx, cy - my);
+      if (d <= bd) { bd = d; best = c; }
+    }
+    const el = ensureTip();
+    if (!el) return;
+    if (!best) { el.style.display = 'none'; return; }
+    const mem = !best.live || game.vision?.markState(best.x, best.z, 10) === 'mem';
+    const done = !mem && cleared(best);
+    el.textContent = formatCampTip(best, mem, done);
+    el.style.whiteSpace = 'pre';
+    el.style.display = 'block';
+    el.style.left = `${Math.max(8, Math.min(window.innerWidth - el.offsetWidth - 8, e.clientX - el.offsetWidth - 12))}px`;
+    el.style.top = `${Math.max(8, Math.min(window.innerHeight - el.offsetHeight - 8, e.clientY - el.offsetHeight - 8))}px`;
+  }
+
+  function onMapLeave() {
+    if (tip) tip.style.display = 'none';
+  }
+
+  if (hud?.minimap?.addEventListener) {
+    hud.minimap.addEventListener('mousemove', onMapMove);
+    hud.minimap.addEventListener('mouseleave', onMapLeave);
   }
 
   // ---------------------------------------------------------------- system interface
@@ -213,9 +293,17 @@ export default function camps(game) {
 
     /** For tests and the console: the camps as the client knows them. */
     lured: () => [...lured.keys()],
-    list: () => [...byId.values()].map((c) => ({ id: c.id, x: c.x, z: c.z, side: c.side, kind: c.kind, n: c.n, a: c.a, b: c.b, reflect: pct(c) / 100, cleared: cleared(c) })),
+    list: () => [...byId.values()].map((c) => ({
+      id: c.id, x: c.x, z: c.z, side: c.side, kind: c.kind, tier: c.tier, sig: c.sig,
+      streakTeam: c.st, streak: c.sk, n: c.n, a: c.a, b: c.b, reflect: pct(c) / 100, cleared: cleared(c),
+    })),
 
     dispose() {
+      if (hud?.minimap?.removeEventListener) {
+        hud.minimap.removeEventListener('mousemove', onMapMove);
+        hud.minimap.removeEventListener('mouseleave', onMapLeave);
+      }
+      if (tip) { tip.remove(); tip = null; }
       if (hud && patched && hud.drawMinimap === patched) hud.drawMinimap = origDraw;
       if (al.sys && al.orig) al.sys.targets = al.orig;
       for (const c of byId.values()) c.aura?.material.dispose();

@@ -28,15 +28,42 @@
 import { SEA_LEVEL } from '../../constants.js';
 import { mulberry32 } from '../../terrain.js';
 import { SUPPLY_SITES } from '../loot-data.js';
-import { CAMPS as D, campPairs, mobCount, mixAt, reflectFraction } from '../camps-data.js';
+import { CAMPS as D, campPairs, mobCount, mixAt, reflectFraction, campTierWeights } from '../camps-data.js';
 import { ALIENS } from '../aliens-data.js';
-import { rollLoot } from './loot.js';
+import { ARMOR_FAMILIES, ARMOR_PIECES, rollItem } from '../items.js';
+import { bandFor } from './loot.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
 const between = (rng, [lo, hi]) => lo + rng() * (hi - lo);
 
+const ARMOR_FAMILY_KEYS = Object.keys(ARMOR_FAMILIES);
+
+/** Seeded armor family and two favoured pieces for a camp pair (mirrored camps share the same signature). */
+export function campSignature(seed, pair) {
+  const rng = mulberry32(((seed ^ D.seedSalt ^ D.signature.seedXor) + pair * 0x9e3779b1) >>> 0);
+  const family = ARMOR_FAMILY_KEYS[Math.floor(rng() * ARMOR_FAMILY_KEYS.length)];
+  const pool = [...ARMOR_PIECES];
+  const pieces = [];
+  for (let i = 0; i < D.signature.pieces && pool.length; i++) {
+    const idx = Math.floor(rng() * pool.length);
+    pieces.push(pool.splice(idx, 1)[0]);
+  }
+  return { family, pieces };
+}
+
+/** Camp tier (1..3) by kind and distance from both strongholds. */
+export function campTier(site, map) {
+  if (site.kind === 'outpost') return D.tiers.outpost;
+  const bases = map?.bases || [];
+  if (!bases.length) return 1;
+  const d = Math.min(...bases.map((b) => Math.hypot(site.x - b.x, site.z - b.z)));
+  if (d >= D.tiers.tier3Dist) return 3;
+  if (d >= D.tiers.tier2Dist) return 2;
+  return 1;
+}
+
 /**
- * The camp sites of a map: [{ id, x, z, side, pair, kind }]. Pairs (a site and its point reflection) are drawn from the
+ * The camp sites of a map: [{ id, x, z, side, pair, kind, tier, signature }]. Pairs (a site and its point reflection) are drawn from the
  * seed; ids c0.. are team 0's half, then their mirrors. Pure: also used by tests and the client.
  */
 export function campSites(map, terrain) {
@@ -90,13 +117,24 @@ export function campSites(map, terrain) {
       break;
     }
   }
-  const out = sites.map((s, i) => ({ id: `c${i}`, x: s.x, z: s.z, side: 0, pair: s.pair, kind: s.kind }));
-  sites.forEach((s, i) => out.push({ id: `c${sites.length + i}`, x: -s.x, z: -s.z, side: 1, pair: s.pair, kind: s.kind }));
+  const addMeta = (s, id, side, x, z) => ({
+    id, x, z, side, pair: s.pair, kind: s.kind,
+    tier: campTier({ x, z, kind: s.kind }, map),
+    signature: campSignature(map.seed, s.pair),
+  });
+  const out = sites.map((s, i) => addMeta(s, `c${i}`, 0, s.x, s.z));
+  sites.forEach((s, i) => out.push(addMeta(s, `c${sites.length + i}`, 1, -s.x, -s.z)));
   return out;
 }
 
 export default function camps(match) {
-  const stats = { cleared: 0, bossKills: 0, mobKills: 0, spawned: 0, drops: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, bossDrops: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, reflected: 0, reflectHits: 0, reflectCapped: 0, pulls: 0, quietKills: 0, assists: 0, evaded: 0 };
+  const band = bandFor(match.settings?.gearBudget);
+  const stats = {
+    cleared: 0, clearsByTeam: [0, 0], bossKills: 0, mobKills: 0, spawned: 0,
+    campItems: 0, campItemsByTeam: [0, 0],
+    drops: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, bossDrops: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+    reflected: 0, reflectHits: 0, reflectCapped: 0, pulls: 0, quietKills: 0, assists: 0, evaded: 0,
+  };
   const byId = new Map();
   let list = [];
   const enabled = match.settings.camps !== false && !!match.aliens;
@@ -105,9 +143,8 @@ export default function camps(match) {
   const num = (c) => Number(c.id.slice(1));
 
   /** Mix of one camp fill: the same for both halves of a pair (and the same ring turned half a circle). */
-  function layout(camp) {
+  function layout(camp, th) {
     const rng = mulberry32((seedBase ^ 0x3c3c3c + camp.pair * 0x9e3779b1 + camp.gen * 0x85ebca6b) >>> 0);
-    const th = match.threat ?? 1;
     const n = mobCount(th);
     const mix = mixAt(th);
     const counts = {};
@@ -131,7 +168,11 @@ export default function camps(match) {
   }
 
   const send = (camp) => match.broadcast({ t: 'camp', ...row(camp) });
-  const row = (camp) => ({ id: camp.id, n: camp.start, a: aliveMobs(camp), b: camp.boss?.alive ? camp.boss.num : 0, r: camp.respawnAt === null ? null : r1(camp.respawnAt) });
+  const row = (camp) => ({
+    id: camp.id, n: camp.start, a: aliveMobs(camp), b: camp.boss?.alive ? camp.boss.num : 0,
+    r: camp.respawnAt === null ? null : r1(camp.respawnAt),
+    st: camp.streakTeam, sk: camp.streak,
+  });
 
   function aliveMobs(camp) {
     let n = 0;
@@ -141,14 +182,15 @@ export default function camps(match) {
 
   /** Fills (or refills) a camp: the boss at the centre, the ring around it. */
   function fill(camp) {
-    const th = match.threat ?? 1;
+    const th = (match.threat ?? 1) + (D.tiers.threatBonus[camp.tier] ?? 0);
     camp.gen++;
     camp.mobs = new Set();
     camp.respawnAt = null;
     camp.state = 'alive';
     camp.fightAt = -1e9; camp.bossHurtAt = -1e9;
     camp.retal = null; camp.members = new Set();
-    const slots = layout(camp);
+    camp.lastKillerTeam = null;
+    const slots = layout(camp, th);
     const boss = match.aliens.spawn(D.boss, camp.x, camp.z, { threat: th });
     boss.camp = camp.id; boss.campRole = 'boss'; boss.aggro = D.aggro.bossZone;
     boss.ai.hx = camp.x; boss.ai.hz = camp.z;
@@ -170,29 +212,64 @@ export default function camps(match) {
   function view(camp) {
     const alive = aliveMobs(camp);
     return {
-      id: camp.id, x: camp.x, z: camp.z, side: camp.side, pair: camp.pair, kind: camp.kind, state: camp.state,
-      boss: camp.boss?.alive ? camp.boss : null, mobs: [...camp.mobs].filter((m) => m.alive), start: camp.start,
-      reflect: reflectFraction(alive, camp.start, D.reflect.base), respawnAt: camp.respawnAt,
+      id: camp.id, x: camp.x, z: camp.z, side: camp.side, pair: camp.pair, kind: camp.kind,
+      tier: camp.tier, signature: camp.signature, streakTeam: camp.streakTeam, streak: camp.streak,
+      state: camp.state, boss: camp.boss?.alive ? camp.boss : null, mobs: [...camp.mobs].filter((m) => m.alive),
+      start: camp.start, reflect: reflectFraction(alive, camp.start, D.reflect.base), respawnAt: camp.respawnAt,
     };
   }
 
   // ---------------------------------------------------------------- loot
 
-  /** Rolled item descriptions for the `index`-th kill in a camp: role 'mob' (a chance at one cheap item) or 'boss'. Pure and seeded. */
-  function dropFor(c, role, index) {
+  function pickWeighted(rng, weights) {
+    const entries = Object.entries(weights).filter(([, w]) => w > 0);
+    const total = entries.reduce((s, [, w]) => s + w, 0);
+    let r = rng() * total;
+    for (const [k, w] of entries) { r -= w; if (r < 0) return k; }
+    return entries[entries.length - 1][0];
+  }
+
+  function rollCampItem(rng, camp, tierWeights) {
+    const kind = pickWeighted(rng, D.loot.kindWeights);
+    if (kind === 'armor' && camp?.signature) {
+      const S = D.signature;
+      const useFam = rng() < S.familyChance;
+      const usePiece = rng() < S.pieceChance;
+      if (useFam || usePiece) {
+        const fam = useFam ? camp.signature.family : ARMOR_FAMILY_KEYS[Math.floor(rng() * ARMOR_FAMILY_KEYS.length)];
+        const piece = usePiece ? camp.signature.pieces[Math.floor(rng() * camp.signature.pieces.length)] : ARMOR_PIECES[Math.floor(rng() * ARMOR_PIECES.length)];
+        return rollItem(rng, { base: `armor.${fam}.${piece}`, tierWeights });
+      }
+    }
+    return rollItem(rng, { kind, tierWeights });
+  }
+
+  /** Rolled item descriptions for the `index`-th kill in a camp: role 'mob' or 'boss'. Pure and seeded. */
+  function dropFor(c, role, index, opts = {}) {
     const camp = typeof c === 'string' ? byId.get(c) : c;
     const L = D.loot;
     const rng = mulberry32(((match.seed ^ L.seedXor) + num(camp) * 0x9e3779b1 + index * 0x85ebca6b + (role === 'boss' ? 0x51ed51ed : 0)) >>> 0);
-    if (role === 'mob') return rng() < L.mob.chance ? [rollLoot(rng, L.mob.tierWeights)] : [];
-    const items = [rollLoot(rng, L.boss.common.tierWeights)];
-    if (rng() < L.boss.chance) items.push(rollLoot(rng, L.boss.tierWeights));
+    const tw = (w) => campTierWeights(w, camp.tier, opts.bandBoost ?? 0);
+    if (role === 'mob') return rng() < L.mob.chance ? [rollCampItem(rng, camp, tw(L.mob.tierWeights))] : [];
+    const items = [
+      rollCampItem(rng, camp, tw(L.boss.common.tierWeights)),
+      rollCampItem(rng, camp, tw(L.boss.uncommon.tierWeights)),
+    ];
+    if (rng() < Math.min(1, L.boss.chance + (opts.streakBonus ?? 0))) items.push(rollCampItem(rng, camp, tw(L.boss.tierWeights)));
     return items;
   }
 
-  function drop(camp, alien, role, index) {
+  function drop(camp, alien, role, index, killerTeam = null, streakBonus = 0) {
     const inv = match.inventory;
-    const descs = dropFor(camp, role, index);
-    if (!inv || !descs.length) return;
+    if (!inv) return;
+    const cap = band.campMaxItems ?? Infinity;
+    const left = cap - stats.campItems;
+    if (left <= 0) return;
+    let descs = dropFor(camp, role, index, { streakBonus, bandBoost: band.campTierBoost ?? 0 });
+    if (!descs.length) return;
+    if (descs.length > left) descs = descs.slice(0, left);
+    stats.campItems += descs.length;
+    if (killerTeam === 0 || killerTeam === 1) stats.campItemsByTeam[killerTeam] += descs.length;
     for (const d of descs) (role === 'boss' ? stats.bossDrops : stats.drops)[d.tier]++;
     // The boss's items lie in separate crates so a small pack still gets one; a mob's single item is its crate.
     descs.forEach((d, i) => {
@@ -302,11 +379,24 @@ export default function camps(match) {
     return false;
   }
 
-  function checkCleared(camp) {
+  function teamOf(k) {
+    if (!k) return null;
+    if (k.team === 0 || k.team === 1) return k.team;
+    if (k.owner != null) return match.players.get(k.owner)?.team ?? null;
+    return null;
+  }
+
+  function checkCleared(camp, killer) {
     if (camp.state === 'cleared' || camp.boss?.alive || aliveMobs(camp) > 0) return;
     camp.state = 'cleared';
     camp.respawnAt = match.time + D.respawnSeconds;
     stats.cleared++;
+    const kt = teamOf(killer) ?? camp.lastKillerTeam ?? null;
+    if (kt === 0 || kt === 1) {
+      stats.clearsByTeam[kt]++;
+      if (camp.streakTeam === kt) camp.streak++;
+      else { camp.streakTeam = kt; camp.streak = 1; }
+    }
   }
 
   // ---------------------------------------------------------------- setup
@@ -315,6 +405,7 @@ export default function camps(match) {
     const sites = campSites(match.map, match.terrain);
     for (const s of sites) {
       const camp = { ...s, gen: 0, state: 'alive', boss: null, mobs: new Set(), start: 0, respawnAt: null, kills: 0, fightAt: -1e9, bossHurtAt: -1e9,
+        streakTeam: null, streak: 0, lastKillerTeam: null,
         // The retaliation leash's group (A.5, alien-brain.js retaliate): home is the camp centre, the leash the camp's.
         packKind: 'camp', members: new Set(), retal: null, retalRules: D.retaliate, leashOf: (a) => (a.campRole === 'boss' ? D.leash.boss : D.leash.mob) };
       byId.set(camp.id, camp);
@@ -370,15 +461,18 @@ export default function camps(match) {
     onAlienKilled(alien, killer) {
       const camp = alien.camp ? byId.get(alien.camp) : null;
       if (!camp) return;
+      const kt = teamOf(killer);
+      if (kt !== null) camp.lastKillerTeam = kt;
       if (alien.campRole === 'boss') {
         stats.bossKills++;
-        drop(camp, alien, 'boss', camp.gen);
+        const streakSteps = (kt !== null && camp.streakTeam === kt) ? Math.min(D.streak.maxSteps, camp.streak) : 0;
+        drop(camp, alien, 'boss', camp.gen, kt, streakSteps * D.streak.step);
         match.broadcast({ t: 'note', m: `${ALIENS[D.boss].name} is slain!` });
       } else {
         stats.mobKills++;
         const dead = camp.start - aliveMobs(camp);
         if (dead === 1 && !camp.boss?.ai?.tp) stats.pulls++;
-        drop(camp, alien, 'mob', camp.kills++);
+        drop(camp, alien, 'mob', camp.kills++, kt, 0);
         // A lured mob killed away from the boss does not provoke it (N.5c): pulling it out is the point of the Lure.
         const quiet = alien.lure && farFromBoss(camp, alien.pos);
         if (quiet) stats.quietKills++;
@@ -387,7 +481,7 @@ export default function camps(match) {
           if (camp.boss?.alive && dead >= Math.ceil(camp.start * D.halfRing)) { camp.boss.aggro = D.aggro.bossProvoked; camp.boss.ai.rescanAt = 0; camp.boss.ai.thinkAt = match.time; }
         }
       }
-      checkCleared(camp);
+      checkCleared(camp, killer);
       send(camp);
     },
 
@@ -396,7 +490,12 @@ export default function camps(match) {
 
     welcome() {
       if (!list.length) return undefined;
-      return { camps: list.map((c) => ({ id: c.id, x: r1(c.x), z: r1(c.z), side: c.side, kind: c.kind, ...row(c) })) };
+      return {
+        camps: list.map((c) => ({
+          id: c.id, x: r1(c.x), z: r1(c.z), side: c.side, kind: c.kind,
+          tier: c.tier, sig: c.signature, ...row(c),
+        })),
+      };
     },
   };
 }
