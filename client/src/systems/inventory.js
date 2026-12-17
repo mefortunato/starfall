@@ -96,8 +96,17 @@ export default function inventory(game) {
 
   // ---------------------------------------------------------------- tooltip
 
+  function wornForItem(item) {
+    const slot = targetSlot(item);
+    if (!slot) return undefined;
+    if (MODULE_SLOTS.includes(slot)) return inv.mods[slot] || null;
+    const arr = inv.eq[slot];
+    if (!arr) return undefined;
+    return arr.length === 1 ? (arr[0] || null) : arr;
+  }
+
   function showTip(item, e, opts) {
-    tip.replaceChildren(tooltipElement(item, opts));
+    tip.replaceChildren(itemCard(item, { worn: wornForItem(item), extra: opts?.extra, hint: opts?.hint }));
     tip.hidden = false;
     moveTip(e);
   }

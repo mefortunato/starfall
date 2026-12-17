@@ -11,9 +11,9 @@ export const PAPER_DOLL_ARMOR = [
 ];
 
 export const PAPER_DOLL_IMPLANTS = [
-  { slot: 'cortex', label: 'Cortex', x: 50, y: 6 },
-  { slot: 'optic', label: 'Optic', x: 50, y: 15 },
-  { slot: 'spine', label: 'Spine', x: 50, y: 38 },
+  { slot: 'cortex', label: 'Cortex', x: 50, y: 7 },
+  { slot: 'optic', label: 'Optic', x: 50, y: 20 },
+  { slot: 'spine', label: 'Spine', x: 50, y: 42 },
 ];
 
 // Stylized sci-fi silhouettes in a 0..100 x 0..100 viewBox per race.

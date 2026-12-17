@@ -22,7 +22,7 @@
 .gw-stage {
   position: relative;
   width: 100%;
-  min-height: 330px;
+  min-height: 350px;
   background: radial-gradient(circle at 50% 45%, rgba(56, 242, 255, 0.08), rgba(10, 8, 22, 0.85) 72%);
   border: 1px solid rgba(56, 242, 255, 0.22);
   border-radius: 6px;
