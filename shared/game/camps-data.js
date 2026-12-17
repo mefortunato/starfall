@@ -103,9 +103,9 @@ export const CAMPS = {
     seedXor: 0x100715,
     ttl: 300,                      // seconds a camp crate lies there
     kindWeights: { armor: 48, implant: 16, mod: 16, program: 8, utility: 8, module: 4 }, // G.6: armor-weighted
-    mob: { chance: 0.3, tierWeights: [82, 18, 0, 0, 0] },                       // G.6: 30% drop chance, mostly Tier 1
+    mob: { chance: 0.35, tierWeights: [82, 18, 0, 0, 0] },                       // G.5: 35% drop chance, mostly Tier 1
     boss: {
-      chance: 0.4, tierWeights: [0, 0, 88, 12, 0],                              // a CHANCE at Tier 3, rarely Tier 4 (rises with streak)
+      chance: 0.5, tierWeights: [0, 0, 88, 12, 0],                              // a CHANCE at Tier 3, rarely Tier 4 (rises with streak)
       common: { tierWeights: [35, 65, 0, 0, 0] },                               // always 1 Tier 1-2 item ...
       uncommon: { tierWeights: [0, 65, 35, 0, 0] },                             // ... plus 1 Tier 2-3 item every time
     },

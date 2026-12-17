@@ -31,7 +31,7 @@ export const ARMOR_PIECES = ['head', 'shoulders', 'chest', 'hands', 'legs', 'fee
 export const ARMOR_SHARE = { chest: 0.30, legs: 0.20, head: 0.15, shoulders: 0.15, hands: 0.10, feet: 0.10 };
 /** Implant body sockets and the power trim factor for having 3 sockets (DESIGN §17.18). */
 export const IMPLANT_SOCKETS = ['cortex', 'optic', 'spine'];
-export const IMPLANT_TRIM = 0.85;
+export const IMPLANT_TRIM = 0.75;
 /** Optional armor set bonus knob (off by default; DESIGN §17.18). */
 export const ARMOR_SET_BONUS = { enabled: false, thresholds: [4, 6] };
 

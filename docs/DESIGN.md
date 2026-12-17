@@ -84,14 +84,12 @@ Status: **design**. Nothing here is implemented yet. Numbers are starting points
 
 | Slot | Count | What goes there |
 |---|---|---|
-| Armor | 1 | Health, damage reduction, mobility. One armor type per weight class. |
-| Implant | 2 | Passive stat changes and conditional effects. |
+| Armor | 6 | Body pieces (`head`, `shoulders`, `chest`, `hands`, `legs`, `feet`) with stats and rating scaled by `ARMOR_SHARE` (§17.18). |
+| Implant | 3 | Body sockets (`cortex`, `optic`, `spine`) with passive stat changes and conditional effects, scaled by `IMPLANT_TRIM` (`0.75`). |
 | Weapon mod | 2 | Change how a weapon behaves. Each mod names the weapon it fits; with that weapon locked by tech, the mod is dormant. |
 | Program | 1 | One active ability on a cooldown (key **F** is pickup, so programs use **E**). |
 | Utility | 1 | A stack of single-use items (key **4** replaces the grenade slot when a utility is equipped). |
 | Pack | 6 | Unequipped items carried in the match: loot, spares, items being taken to the Vault. |
-
-Planned (owner decision 2026-12-14, §17.18, Track G): armor becomes 6 body pieces (head, shoulders, chest, hands, legs, feet) and the implants go into 3 body sockets (cortex, optic, spine).
 
 ### 3.4 Commander modules
 
@@ -1890,3 +1888,9 @@ live in `camps-data.js`; the starting values below are for the balance pass to t
 - **Bots farm.** Bot camp interest (`bot-camps.js`) weighs the signature against the bot's empty or weak slots, the
   camp tier and its distance. The AI commander may send a farming squad when the team's gear rating is behind. An
   AI-only sim reports camp clears and camp items per team.
+
+**Balance pass (G.5, 2026-12-17).**
+- **Full sets vs single armor:** `ARMOR_SHARE` (`0.30 / 0.20 / 0.15 / 0.15 / 0.10 / 0.10`) reproduces the old single-armor stats (`v ** share` / `v * share`) and gear rating within 0.1 across tiers.
+- **Implant trim:** `IMPLANT_TRIM` tuned from `0.85` to `0.75` (`3 × 0.75 = 2.25×`, +12.5% over the old 2-slot cap instead of +27.5%).
+- **Set bonus:** `ARMOR_SET_BONUS.enabled` remains `false` so mixed sets from different camp signatures stay viable without adding power creep.
+- **Camp vs supply share:** `CAMPS.loot.mob.chance` raised `0.30 → 0.35`, `boss.chance` `0.40 → 0.50`, and supply crate intervals paced (`150 / 180 / 210 / 240 s`, Fresh `items: [1, 2]`). Sims (`seed 7`) across Fresh (`0`), Skirmish (`8`), and Veteran (`24`) yield 23, 34, and 24 camp items (5–7 camps cleared) and keep bots near budget (`8.2`, `11.4–13.3`, `23.3–27.0` avg rating).
