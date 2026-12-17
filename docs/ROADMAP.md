@@ -171,7 +171,7 @@ playable.
 
 | ID | Package | Owns / touches | Status |
 |---|---|---|---|
-| V.3 | **Lighting.** Image-based lighting (CC0 HDRI from Poly Haven), cascaded shadow maps, better fog/atmosphere. | `client/src/sky.js`, `client/src/lighting.js` | todo |
+| V.3 | **Lighting.** Image-based lighting (CC0 HDRI from Poly Haven), cascaded shadow maps, better fog/atmosphere. | `client/src/sky.js`, `client/src/lighting.js` | done (`feat/V3-lighting`: `client/src/lighting.js` PMREM IBL from K-7 sky env scene, 2/3-cascade CSM with safe `onBeforeCompile` chaining, atmospheric Mie horizon scatter & cloud rim lighting in `sky.js`, quality-preset integration in `quality.js` & `game.js`, `tests/lighting.test.js`, screenshots in `artifacts/stepV3-lighting/`) |
 | V.4 | **Terrain materials.** Splatted PBR textures (CC0 from ambientCG / Poly Haven) per biome with triplanar mapping on slopes; detail normals. | `client/src/world.js`, `client/src/terrain-material.js`, `client/public/textures/` | todo |
 | V.5 | **Structure and weapon art.** Blender-authored glTF models (or textured upgrades of the kit) for buildings, guns and crates. | `client/public/models/`, `structures.js`, `viewmodel.js`, `tools/` | todo |
 | V.6 | **Effects.** GPU particles for muzzle flashes, impacts, explosions, dust; decals. | `client/src/effects.js`, `client/src/particles.js` | todo |
