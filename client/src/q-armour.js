@@ -59,7 +59,7 @@ function limbRadius(points, a, b) {
 
 // ------------------------------------------------------------------ pieces
 
-class Pieces {
+export class Pieces {
   constructor() { this.list = []; }
   /** geometry in model space already (apply the matrix here), material key, owning bone. */
   add(bone, mat, geo, matrix) {
@@ -191,7 +191,7 @@ function helmet(P, spec, ctx) {
 }
 const box_ = box;   // (`box` is shadowed by local variables in the builders)
 
-const BUILD = {
+export const BUILD = {
   helmet,
 
   chest(P, spec, ctx) {
@@ -374,7 +374,7 @@ export function specsFor(styleId) {
 }
 
 const ctxs = new Map();   // body|faction -> the measuring context of that rest-pose body
-function contextFor(root, bodyKey, faction) {
+export function contextFor(root, bodyKey, faction) {
   const key = `${bodyKey}|${faction}`;
   if (ctxs.has(key)) return ctxs.get(key);
   const { groups, bones } = measureBody(root);
@@ -431,6 +431,23 @@ function contextFor(root, bodyKey, faction) {
   return ctx;
 }
 
+/** Merge Pieces into bone-local geometries grouped by (bone, mat). */
+export function bakeParts(P, ctx) {
+  const out = [];
+  const byKey = new Map();
+  for (const it of P.list) { const k = `${it.bone}|${it.mat}`; if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(it.geo); }
+  for (const [k, geos] of byKey) {
+    const [boneName, mat] = k.split('|');
+    const bone = ctx.bones.get(san(boneName));
+    if (!bone) { console.warn('q-armour: no bone', boneName); continue; }
+    const geo = mergeGeometries(geos, false);
+    geo.applyMatrix4(bone.matrixWorld.clone().invert());
+    geo.computeBoundingSphere();
+    out.push({ bone: san(boneName), mat, geo });
+  }
+  return out;
+}
+
 const builds = new Map();   // body|faction|part -> [{ bone, mat, geo }] with geometry in bone-local space
 
 /**
@@ -454,34 +471,16 @@ export function armourFor(root, faction, bodyKey, part) {
       }
     }
   }
-  // merge per (bone, material), then into bone-local space
-  const out = [];
-  const byKey = new Map();
-  for (const it of P.list) { const k = `${it.bone}|${it.mat}`; if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push(it.geo); }
-  for (const [k, geos] of byKey) {
-    const [boneName, mat] = k.split('|');
-    const bone = ctx.bones.get(san(boneName));
-    if (!bone) { console.warn('q-armour: no bone', boneName); continue; }
-    const geo = mergeGeometries(geos, false);
-    geo.applyMatrix4(bone.matrixWorld.clone().invert());
-    geo.computeBoundingSphere();
-    out.push({ bone: san(boneName), mat, geo });
-  }
+  const out = bakeParts(P, ctx);
   builds.set(key, out);
   return out;
 }
 
-const skinBuilds = new Map();   // body|faction|style|helm -> [{ mat, geo }]: the armour as one skinned geometry per material (Q.2)
-
 /**
- * The armour of (`faction`, `style`, `helm`) as ONE geometry per material, skinned rigidly (weight 1) to the bone each part sits on, in the
- * model space of the body mesh of `template`. A character then draws its whole armour in a handful of skinned meshes that share the body's
- * skeleton, instead of 40-odd small meshes hung on bones (Q.1): the draw calls of ten soldiers drop by about four fifths.
+ * Skin bone-local `items` ([{ bone, mat, geo }]) rigidly (weight 1) to `template`'s body skeleton,
+ * merged per material.
  */
-function skinnedArmour(template, bodyKey, faction, style, helm) {
-  const key = `${bodyKey}|${faction}|${style}|${helm}`;
-  if (skinBuilds.has(key)) return skinBuilds.get(key);
-  const items = [...armourFor(template, faction, bodyKey, `style:${style}`), ...armourFor(template, faction, bodyKey, `helm:${helm}`)];
+export function skinItems(template, items) {
   let body = null;
   template.traverse((o) => { if (!body && o.isSkinnedMesh && o.userData.qrole === 'body') body = o; });
   template.updateMatrixWorld(true);
@@ -511,6 +510,21 @@ function skinnedArmour(template, bodyKey, faction, style, helm) {
     geo.computeBoundingSphere();
     out.push({ mat, geo });
   }
+  return out;
+}
+
+const skinBuilds = new Map();   // body|faction|style|helm -> [{ mat, geo }]: the armour as one skinned geometry per material (Q.2)
+
+/**
+ * The armour of (`faction`, `style`, `helm`) as ONE geometry per material, skinned rigidly (weight 1) to the bone each part sits on, in the
+ * model space of the body mesh of `template`. A character then draws its whole armour in a handful of skinned meshes that share the body's
+ * skeleton, instead of 40-odd small meshes hung on bones (Q.1): the draw calls of ten soldiers drop by about four fifths.
+ */
+function skinnedArmour(template, bodyKey, faction, style, helm) {
+  const key = `${bodyKey}|${faction}|${style}|${helm}`;
+  if (skinBuilds.has(key)) return skinBuilds.get(key);
+  const items = [...armourFor(template, faction, bodyKey, `style:${style}`), ...armourFor(template, faction, bodyKey, `helm:${helm}`)];
+  const out = skinItems(template, items);
   skinBuilds.set(key, out);
   return out;
 }

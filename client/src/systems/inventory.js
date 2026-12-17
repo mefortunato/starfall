@@ -481,12 +481,20 @@ export default function inventory(game) {
 
   // ---------------------------------------------------------------- hooks
 
+  function applyGear(id, worn) {
+    const w = worn || {};
+    game.wornGear?.set(id, w);
+    const ch = id === game.myId ? game.myBody : game.bodies.get(id)?.character;
+    ch?.setGear?.(w);
+  }
+
   return {
     id: 'inventory',
 
     onWelcome(data) {
       if (data?.inv) { inv = { ...emptyInv(), ...data.inv }; invAt = performance.now(); }
       for (const c of data?.loot || []) crates.set(c);
+      if (data?.worn) for (const [id, w] of Object.entries(data.worn)) applyGear(Number(id), w);
     },
 
     onSnap() { snapPerf = performance.now(); },
@@ -499,6 +507,7 @@ export default function inventory(game) {
         promptKey = widgetKey = cmdKey = '';
         renderPanel();
       },
+      gear(msg) { applyGear(msg.id, msg.worn); },
       invdrop(msg) {
         const names = (msg.items || []).map((it) => itemTitle(it)).join(', ');
         if (names) game.hud?.toast(`You dropped ${names}`, 'alert', 4000);

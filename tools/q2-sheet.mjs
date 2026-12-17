@@ -47,6 +47,13 @@ if (opt('eval', null)) {   // a one-off in-page expression (debugging): --eval "
   if (want('--arms')) { save('arms.png', await page.evaluate(() => window.Q2.arms())); console.log('arms'); }
   if (want('--head')) { const r = await page.evaluate(() => window.Q2.headCheck()); console.table(r); fs.writeFileSync(path.join(out, 'head-check.json'), JSON.stringify(r, null, 1)); }
   if (want('--tris')) { const r = await page.evaluate(() => window.Q2.tris()); fs.writeFileSync(path.join(out, 'tris.json'), JSON.stringify(r, null, 1)); const tot = Object.entries(r).map(([k, v]) => `${k} ${Math.round(v.total)} ${v.look}`); console.log(tot.join('\n')); }
+} else if (args.includes('--g4')) {   // G.4: family and tier sheets in artifacts/stepG4
+  for (const f of factions) {
+    save(`families-${f}.png`, await page.evaluate((f) => window.Q2.gearFamilies(f), f));
+    console.log('families', f);
+    save(`tiers-${f}.png`, await page.evaluate((f) => window.Q2.gearTiers(f), f));
+    console.log('tiers', f);
+  }
 } else if (args.includes('--slide')) {
   const rows = [];
   for (const sp of [2, 8.5, 13]) rows.push(await page.evaluate(([r, s]) => window.Q2.slide(r, s), [race, sp]));

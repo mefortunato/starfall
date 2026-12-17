@@ -30,7 +30,8 @@ import { Q_MODEL, Q_LOOKS, Q_BODIES, Q_HAIR, Q_CLIPS, Q_MOTION, Q_BONES, Q_WEAPO
 import { Q_ACCENT, Q_ARMOUR_STYLES, pickLook, lookPrefs } from './q-race-data.js';
 import { makeLocoState, locoStep, torsoTwist } from './q-locomotion.js';
 import { makeTwister, releaseTwist, applyRots } from './q-twist.js';
-import { san, wearArmour } from './q-armour.js';
+import { san } from './q-armour.js';
+import { wearGear, helmIsOpen } from './gear-sockets.js';
 
 // ------------------------------------------------------------------ the switch
 
@@ -291,7 +292,8 @@ export class QCharacter extends Character {
     // `opts.mine` takes the picker's body and helm choices; `opts.prefs` forces them (the picker preview).
     this.qlook = pickLook(getRace(race).id, opts.seed ?? `${race}:preview`, opts.prefs || lookPrefs(opts.look) || (opts.mine ? qPrefs() : {}));   // Q.4b: a look chosen by the player (roster) wins over the seeded pick
     this.lookId = this.qlook.body;
-    Promise.all([loadQ(this.lookId), loadHair(this.qlook.open ? this.qlook.hair : null)]).then(([asset, hair]) => {
+    this.worn = opts.worn !== undefined ? opts.worn : null;
+    Promise.all([loadQ(this.lookId), loadHair(this.qlook.hair)]).then(([asset, hair]) => {
       if (this.disposed) return;
       if (asset) this.installQ(asset, hair);
       else loadRaceModel(this.race.id).then((gltf) => { if (gltf && !this.disposed) this.useModel(gltf); });   // the files failed: the old body
@@ -304,7 +306,25 @@ export class QCharacter extends Character {
     if (!this.q || this.qLod === tier) return;
     this.qLod = tier;
     const hide = Q_LOD[Math.min(tier, Q_LOD.length - 1)] || [];
-    this.q.scene.traverse((o) => { if (o.isMesh && (['eyes', 'brow', 'hair'].includes(o.userData.qrole) || o.name.startsWith('armour-'))) o.visible = !(hide.includes(o.userData.qrole) || hide.includes(o.name)); });
+    const headWorn = this.worn?.head;
+    const hairBlocked = this.worn !== null ? !!(headWorn && headWorn.f && !helmIsOpen(headWorn.f, this.q.look)) : !this.qlook.open;
+    this.q.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      if (o.userData.qrole === 'hair' && hairBlocked) { o.visible = false; return; }
+      if (['eyes', 'brow', 'hair'].includes(o.userData.qrole) || o.name.startsWith('armour-')) {
+        o.visible = !(hide.includes(o.userData.qrole) || hide.includes(o.name));
+      }
+    });
+  }
+
+  /** G.4: update the character's worn armor pieces (`{ head?: { f, t }, ... }` or `{}` for bodysuit). */
+  setGear(worn) {
+    this.worn = worn ? { ...worn } : {};
+    if (!this.q) return;
+    wearGear(this.q.scene, this.q.look, this.q.template, this.worn);
+    const tier = this.qLod ?? 0;
+    this.qLod = -1;
+    this.setLod(tier);
   }
 
   /** The old model finished loading: ignore it once the Quaternius body is in. */
@@ -316,6 +336,7 @@ export class QCharacter extends Character {
     if (this.hbody) { this.group.remove(this.hbody); this.model?.dispose?.(); this.model = null; this.look = null; }
     const faction = this.faction || 'aurex';
     const L = this.qlook;
+    const gearLook = { bodyKey: asset.bodyKey, faction, style: L.style, helm: L.helm, open: L.open, race: this.race.id };
 
     const scene = SkeletonUtils.clone(asset.scene);
     const tint = new THREE.Color(L.hairTint);
@@ -328,8 +349,7 @@ export class QCharacter extends Character {
     const bones = new Map();
     scene.traverse((o) => { if (o.isBone) bones.set(o.name, o); });
     const get = (n) => bones.get(san(n));
-    wearArmour(scene, { bodyKey: asset.bodyKey, faction, style: L.style, helm: L.helm }, asset.scene);
-    if (hairGltf && L.open) {   // the hair is only drawn where the helm leaves it uncovered (an open-face helm); a closed shell covers the head
+    if (hairGltf) {   // attached first so wearGear can show/hide it depending on whether a closed helm is worn
       const head = scene.getObjectByName(Q_BONES.head);
       hairGltf.scene.updateMatrixWorld(true);
       hairGltf.scene.traverse((o) => {
@@ -337,9 +357,11 @@ export class QCharacter extends Character {
         const h = o.clone();
         h.material = tintedMaterial(o.material, `#${tint.getHexString()}`, `hair|${L.hair}`);
         h.userData.qrole = 'hair'; h.name = 'q-hair'; h.castShadow = true;
+        h.visible = !!L.open;
         head.attach(h);   // the hair file is authored in world space on the T-posed body: keep that placement
       });
     }
+    wearGear(scene, gearLook, asset.scene, this.worn);
 
     // Per-race proportions on the shared body (data: Q_RACE_SHAPE): bone scales. Children inherit a bone's scale, so each bone below carries
     // the ratio to its parent's. The feet are put back on the ground afterwards from the measured body (see `raw` below).
@@ -390,6 +412,7 @@ export class QCharacter extends Character {
 
     this.q = {
       twist: makeTwister(), scene, mixer, acts, faction, hand: get(Q_BONES.handR), spine: Q_BONES.spine.map(get), hips: get(Q_BONES.hips), bones, asset,
+      look: gearLook, template: asset.scene,
       driven: [...Q_BONES.spine.map(get), get(Q_BONES.neck), get(Q_BONES.head), get('upperarm_l'), get('upperarm_r')],
       meleeLen: asset.clips.arms[Q_CLIPS[Q_ACTION.swingClip]].duration,
       hitLen: asset.clips.upper[Q_CLIPS.hit].duration,
