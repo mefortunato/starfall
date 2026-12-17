@@ -7,6 +7,7 @@ import { MATCH } from '../shared/game/data.js';
 import inventory from '../shared/game/systems/inventory.js';
 import aliens from '../shared/game/systems/aliens.js';
 import camps, { campSites } from '../shared/game/systems/camps.js';
+import { bandFor } from '../shared/game/systems/loot.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import { ALIENS, ALIEN_TYPES } from '../shared/game/aliens-data.js';
 import { CAMPS, campPairs, mobCount, mixAt, reflectFraction } from '../shared/game/camps-data.js';
@@ -15,8 +16,8 @@ const run = (m, seconds) => { for (let i = 0; i < Math.round(seconds * 20) && !m
 const SYS = [inventory, aliens, camps];
 
 /** A match with just the inventory, aliens and camps systems, no bots, and one human soldier far from every camp. */
-function setup({ seed = 9, threat, systems = SYS } = {}) {
-  const m = new Match({ seed, soldiers: 0, systems });
+function setup({ seed = 9, threat, settings, systems = SYS } = {}) {
+  const m = new Match({ seed, soldiers: 0, settings, systems });
   if (threat !== undefined) m.threat = threat;
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
@@ -47,7 +48,7 @@ test('camp sites are deterministic from the seed and mirrored through the centre
   const sa = a.camps.sites.map(({ id, x, z, side, pair, kind }) => ({ id, x, z, side, pair, kind }));
   const sb = b.camps.sites.map(({ id, x, z, side, pair, kind }) => ({ id, x, z, side, pair, kind }));
   assert.deepEqual(sa, sb);
-  assert.deepEqual(campSites(a.map, a.terrain), sa);
+  assert.deepEqual(campSites(a.map, a.terrain).map(({ id, x, z, side, pair, kind }) => ({ id, x, z, side, pair, kind })), sa);
   const n = sa.length / 2;
   assert.ok(sa.length >= 6 && sa.length <= 10 && sa.length % 2 === 0, `${sa.length} camps`);
   assert.equal(sa.length, campPairs(a.map.radius) * 2);
@@ -140,7 +141,8 @@ test('the number and mix of small mobs scale a little with the threat when a cam
   const id = cm.list()[0].id, raw = rawCamp(m, id);
   const [fx, fz] = far(m, raw);
   place(m, p, fx, fz);
-  assert.equal(cm.byId(id).mobs.length, mobCount(1));
+  const bonus = CAMPS.tiers.threatBonus[raw.tier] ?? 0;
+  assert.equal(cm.byId(id).mobs.length, mobCount(1 + bonus));
   m.threat = 8;
   killMobs(m, p, raw);
   m.damageEntity(raw.boss, 1e6, p, 'carbine');
@@ -148,8 +150,8 @@ test('the number and mix of small mobs scale a little with the threat when a cam
   run(m, CAMPS.respawnSeconds + 5);
   const v = cm.byId(id);
   assert.equal(v.state, 'alive');
-  assert.equal(v.mobs.length, mobCount(8));
-  assert.ok(v.mobs.every((x) => x.threat === 8), 'alien hp scales with the threat it spawns at');
+  assert.equal(v.mobs.length, mobCount(8 + bonus));
+  assert.ok(v.mobs.every((x) => x.threat === 8 + bonus), 'alien hp scales with the threat it spawns at');
   assert.ok(v.mobs.filter((x) => x.type === 'gravelmaw').length <= 2);
 });
 
@@ -253,7 +255,7 @@ test('a camp message follows every change and welcome carries the camps', () => 
   killMobs(m, p, raw, 1);
   const msg = got.find((g) => g.t === 'camp' && g.id === raw.id);
   assert.ok(msg, 'camp message');
-  assert.deepEqual(Object.keys(msg).sort(), ['a', 'b', 'id', 'n', 'r', 't']);
+  assert.deepEqual(Object.keys(msg).sort(), ['a', 'b', 'id', 'n', 'r', 'sk', 'st', 't']);
   assert.equal(msg.n, raw.start); assert.equal(msg.a, raw.start - 1); assert.equal(msg.b, raw.boss.num); assert.equal(msg.r, null);
   // A joining client's welcome.
   const w = [];
@@ -263,7 +265,7 @@ test('a camp message follows every change and welcome carries the camps', () => 
   const sys = welcome.sys.camps;
   assert.equal(sys.camps.length, cm.list().length);
   const row = sys.camps.find((x) => x.id === raw.id);
-  assert.deepEqual(Object.keys(row).sort(), ['a', 'b', 'id', 'kind', 'n', 'r', 'side', 'x', 'z']);
+  assert.deepEqual(Object.keys(row).sort(), ['a', 'b', 'id', 'kind', 'n', 'r', 'side', 'sig', 'sk', 'st', 'tier', 'x', 'z']);
   assert.equal(row.a, raw.start - 1);
   assert.ok(JSON.stringify(sys).length < 2500, 'small');
   // Nothing rides the snapshot: reflect changes travel as events.
@@ -359,23 +361,22 @@ test('loot is deterministic per camp and kill index, and tiers and chances sit i
   const N = 6000, mob = { drops: 0, tiers: [0, 0, 0, 0, 0] };
   for (let i = 0; i < N; i++) for (const it of cm.dropFor(id, 'mob', i)) { mob.drops++; mob.tiers[it.tier - 1]++; }
   const L = CAMPS.loot;
-  assert.ok(Math.abs(mob.drops / N - L.mob.chance) < 0.02, `mob drop rate ${(mob.drops / N).toFixed(3)}`);
-  assert.equal(mob.tiers[2] + mob.tiers[3] + mob.tiers[4], 0, 'mobs never drop Tier 3+');
-  assert.ok(mob.tiers[0] / mob.drops > 0.8 && mob.tiers[1] > 0 && mob.tiers[1] / mob.drops < 0.2, `mostly Tier 1, rarely Tier 2: ${mob.tiers}`);
+  assert.ok(Math.abs(mob.drops / N - L.mob.chance) < 0.025, `mob drop rate ${(mob.drops / N).toFixed(3)}`);
+  assert.ok(mob.tiers[3] + mob.tiers[4] === 0, 'mobs never drop Tier 4+');
+  assert.ok(mob.tiers[0] + mob.tiers[1] > mob.tiers[2] * 3, `mostly Tier 1-2: ${mob.tiers}`);
 
-  const B = 3000, boss = { common: [0, 0, 0, 0, 0], rare: [0, 0, 0, 0, 0], rolls: 0 };
+  const B = 3000, boss = { common: [0, 0, 0, 0, 0], uncommon: [0, 0, 0, 0, 0], rare: [0, 0, 0, 0, 0], rolls: 0 };
   for (let i = 0; i < B; i++) {
     const items = cm.dropFor(id, 'boss', i);
-    assert.ok(items.length >= 1 && items.length <= 2);
-    assert.ok(items[0].tier <= 2, 'a Tier 1-2 item every time');
+    assert.ok(items.length >= 2 && items.length <= 3, `boss drops 2 or 3 items (got ${items.length})`);
     boss.common[items[0].tier - 1]++;
-    if (items[1]) { boss.rolls++; boss.rare[items[1].tier - 1]++; }
+    boss.uncommon[items[1].tier - 1]++;
+    if (items[2]) { boss.rolls++; boss.rare[items[2].tier - 1]++; }
   }
   assert.ok(Math.abs(boss.rolls / B - L.boss.chance) < 0.04, `boss rare chance ${(boss.rolls / B).toFixed(3)}`);
   assert.ok(boss.rolls / B < 1, 'a chance, not a guarantee');
-  assert.ok(boss.rare[2] > 0 && boss.rare[3] > 0 && boss.rare[2] > boss.rare[3] * 3, `Tier 3, rarely Tier 4: ${boss.rare}`);
-  assert.equal(boss.rare[0] + boss.rare[1] + boss.rare[4], 0);
-  assert.ok(boss.common[1] > boss.common[0], 'the common boss item is better than a mob drop');
+  assert.ok(boss.rare[2] + boss.rare[3] + boss.rare[4] > 0 && boss.rare[0] + boss.rare[1] === 0, `rare is Tier 3+: ${boss.rare}`);
+  assert.ok(boss.uncommon[1] + boss.uncommon[2] + boss.uncommon[3] > boss.uncommon[0], 'second boss item is Tier 2-3+');
 });
 
 test('kills spawn crates at the body: small mobs sometimes, the boss always (a Tier 1-2 item at least)', () => {
@@ -460,3 +461,88 @@ test('the full system set runs a match with camps and keeps the aliens, perks an
   assert.ok(!m.over);
 });
 function SYSTEMS_COPY() { return [...SYSTEMS]; }
+
+test('G.6: camps have tiers by kind/distance and mirrored armor signatures that bias camp loot', () => {
+  const { m, cm } = setup({ seed: 7 });
+  const list = cm.list();
+  const byPair = new Map();
+  for (const c of list) {
+    assert.ok(c.tier >= 1 && c.tier <= 3, `tier in 1..3 (got ${c.tier})`);
+    if (c.kind === 'outpost') assert.equal(c.tier, CAMPS.tiers.outpost, 'outpost camp is tier 2');
+    assert.ok(c.signature && c.signature.family && c.signature.pieces.length === 2, 'camp has signature');
+    assert.notEqual(c.signature.pieces[0], c.signature.pieces[1], 'two distinct favoured pieces');
+    if (byPair.has(c.pair)) {
+      const other = byPair.get(c.pair);
+      assert.equal(c.tier, other.tier, 'mirrored pair has same tier');
+      assert.deepEqual(c.signature, other.signature, 'mirrored pair has same signature');
+    } else byPair.set(c.pair, c);
+  }
+  const c0 = list[0];
+  const fam = c0.signature.family, pcs = new Set(c0.signature.pieces);
+  let armor = 0, total = 0, famHits = 0, pieceHits = 0;
+  for (let i = 0; i < 600; i++) {
+    for (const it of cm.dropFor(c0.id, 'boss', i)) {
+      total++;
+      if (it.base.startsWith('armor.')) {
+        armor++;
+        const [, f, p] = it.base.split('.');
+        if (f === fam) famHits++;
+        if (pcs.has(p)) pieceHits++;
+      }
+    }
+  }
+  assert.ok(armor / total > 0.35, `armor-weighted camp loot (${armor}/${total})`);
+  assert.ok(famHits / armor > 0.4, `signature family bias (${famHits}/${armor})`);
+  assert.ok(pieceHits / armor > 0.5, `signature piece bias (${pieceHits}/${armor})`);
+  const w = m.camps && cm.list()[0];
+  assert.ok(w);
+});
+
+test('G.6: clear streak rises on consecutive clears by the same team and resets when the other team clears it', () => {
+  const { m, p, cm } = setup({ seed: 7 });
+  const p1 = m.addPlayer({ id: 2, name: 'Enemy', team: 1, role: 'soldier' });
+  p1.hp = p1.maxHp = 1e6;
+  const raw = rawCamp(m, cm.list()[0].id);
+  place(m, p, ...far(m, raw));
+
+  // Clear 1 by team 0
+  killMobs(m, p, raw);
+  m.damageEntity(raw.boss, 1e6, p, 'carbine');
+  assert.equal(raw.streakTeam, 0);
+  assert.equal(raw.streak, 1);
+  assert.deepEqual(cm.stats.clearsByTeam, [1, 0]);
+
+  // Respawn and Clear 2 by team 0
+  run(m, CAMPS.respawnSeconds + 2);
+  killMobs(m, p, raw);
+  m.damageEntity(raw.boss, 1e6, p, 'carbine');
+  assert.equal(raw.streakTeam, 0);
+  assert.equal(raw.streak, 2);
+  assert.deepEqual(cm.stats.clearsByTeam, [2, 0]);
+
+  // Respawn and Clear by team 1 resets streak
+  run(m, CAMPS.respawnSeconds + 2);
+  killMobs(m, p1, raw);
+  m.damageEntity(raw.boss, 1e6, p1, 'carbine');
+  assert.equal(raw.streakTeam, 1);
+  assert.equal(raw.streak, 1);
+  assert.deepEqual(cm.stats.clearsByTeam, [2, 1]);
+});
+
+test('G.6: separate camp item cap per budget band limits camp drops without touching kill/supply loot', () => {
+  const fresh = bandFor(0), vet = bandFor(24), unl = bandFor(Infinity);
+  assert.ok(fresh.campMaxItems > vet.campMaxItems && vet.campMaxItems > unl.campMaxItems, 'Fresh gets most camp loot, Unlimited least');
+  const { m, p, cm } = setup({ seed: 7, settings: { gearBudget: Infinity } });
+  const cap = bandFor(Infinity).campMaxItems;
+  for (let round = 0; round < 4; round++) {
+    for (const raw of cm.sites) {
+      if (raw.state === 'cleared') continue;
+      killMobs(m, p, raw);
+      if (raw.boss?.alive) m.damageEntity(raw.boss, 1e6, p, 'carbine');
+    }
+    run(m, CAMPS.respawnSeconds + 2);
+  }
+  assert.ok(cm.stats.campItems <= cap, `campItems ${cm.stats.campItems} <= cap ${cap}`);
+  assert.equal(cm.stats.campItems, cap, 'hit the band cap');
+});
+

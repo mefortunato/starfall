@@ -207,3 +207,32 @@ test('the AI commander sends a party of fit soldiers to a camp when free, and ca
   q.arsenal = makeArsenal({ primary: null }, m.statsOf(q));
   assert.equal(fitFor(m, q, camp), false);
 });
+
+test('G.6: bot camp interest weighs empty/weak signature slots and camp tier, and AI commander farms when behind on gear', async () => {
+  const { campScore, slotInterest, isBehindOnGear } = await import('../shared/game/bot-camps.js');
+  const { m, bots } = arena({ n: 4 });
+  const ai = m.teams[0].ai;
+  const camp = ownCamp(m);
+  const p0 = bots[0];
+  // Stub inventory: p0 has empty slots, enemy has high-tier gear so team 0 is behind.
+  const eq0 = { head: [null], shoulders: [null], chest: [null], hands: [null], legs: [null], feet: [null], cortex: [null], optic: [null], spine: [null], program: [null], utility: [null], mod: [null, null] };
+  const strongItem = { base: 'armor.aegis.chest', tier: 4, traits: [] };
+  const enemy = m.addPlayer({ id: 99, name: 'EnemyBot', team: 1, role: 'soldier' });
+  m.inventory = {
+    invOf: (q) => (q === p0 ? { eq: eq0, pack: [] } : { eq: { ...eq0, chest: [strongItem] }, pack: [] }),
+    equipped: (q) => (q.team === 1 ? [strongItem, strongItem, strongItem] : []),
+  };
+  assert.ok(slotInterest(m, [p0], camp) > 0, 'empty signature slots raise interest');
+  const baseScore = campScore(m, 0, { ...camp, tier: 1 }, 100, 4, [p0]);
+  const tier3Score = campScore(m, 0, { ...camp, tier: 3 }, 100, 4, [p0]);
+  assert.ok(tier3Score > baseScore, 'higher tier camp scores higher');
+  assert.equal(isBehindOnGear(m, 0), true, 'team 0 is behind team 1 on gear rating');
+  assert.equal(isBehindOnGear(m, 1), false, 'team 1 is ahead');
+
+  m.time = Math.max(m.time, BC.party.minTime + 1);
+  bots.forEach((q, i) => stand(m, q, camp.x + 60 + i * 4, camp.z));
+  commanderCamps(ai);
+  assert.ok(partyOf(m, 0), 'commander sent a farming squad');
+  assert.ok((ai.stats.campFarms ?? 0) >= 1, 'recorded behind-on-gear farm squad');
+});
+

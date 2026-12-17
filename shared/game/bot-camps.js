@@ -21,6 +21,7 @@ import { WEAPON_COMBAT } from './combat-data.js';
 import { WEAPONS } from './data.js';
 import { startReload } from './arsenal.js';
 import { bestCrateItem, BOT_LOOT } from './bot-gear.js';
+import { loadoutRating } from './items.js';
 import { intelOf, knows } from './ai-vision.js';
 import { AI_VISION } from './ai-vision-data.js';
 
@@ -104,8 +105,55 @@ export function fitFor(m, p, camp) {
   return (m.pperks?.level?.(p) ?? 1) >= levelFor(camp?.start);
 }
 
+/** Average equipped gear rating of a team's soldiers, or 0 without an inventory. */
+export function teamGearRating(m, team) {
+  const inv = m.inventory;
+  if (!inv || typeof inv.equipped !== 'function') return 0;
+  let sum = 0, n = 0;
+  for (const p of m.players.values()) {
+    if (p.team !== team || p.role !== 'soldier') continue;
+    sum += loadoutRating(inv.equipped(p));
+    n++;
+  }
+  return n ? sum / n : 0;
+}
+
+/** True when `team` trails the enemy team in average soldier gear rating by at least BOT_CAMPS.behind.diff. */
+export function isBehindOnGear(m, team) {
+  if (!m.inventory || typeof m.inventory.equipped !== 'function') return false;
+  return teamGearRating(m, 1 - team) - teamGearRating(m, team) >= BC.behind.diff;
+}
+
+/** Average interest of `soldiers` in `camp`'s signature armor pieces (empty or weak slots). */
+export function slotInterest(m, soldiers, camp) {
+  const pieces = camp?.signature?.pieces;
+  const inv = m.inventory;
+  if (!pieces?.length || !soldiers?.length || !inv || typeof inv.invOf !== 'function') return 0;
+  const P = BC.pick;
+  let total = 0;
+  for (const p of soldiers) {
+    const eq = inv.invOf(p)?.eq;
+    if (!eq) continue;
+    for (const piece of pieces) {
+      const cur = eq[piece]?.[0];
+      if (!cur) total += P.emptySlot;
+      else if ((cur.tier ?? 1) <= (camp.tier ?? 1)) total += P.weakSlot;
+    }
+  }
+  return total / soldiers.length;
+}
+
+/** Score of `camp` for `team` and `soldiers` at distance `d` with `mobs` alive. */
+export function campScore(m, team, camp, d, mobs, soldiers = null) {
+  const P = BC.pick;
+  const tier = ((camp.tier ?? 1) - 1) * P.tierBonus;
+  const streak = camp.streakTeam === team && camp.streak > 0 ? Math.min(3, camp.streak) * P.streakBonus : 0;
+  const slots = soldiers?.length ? slotInterest(m, soldiers, camp) : 0;
+  return (camp.side === team ? P.ownHalf : 0) + tier + streak + slots - d * P.dist - mobs * P.perMob;
+}
+
 /** The camp a team's party should hunt from `from` (a position), or null. */
-export function pickCamp(m, team, from) {
+export function pickCamp(m, team, from, soldier = null) {
   const P = BC.pick;
   let best = null, bs = -Infinity;
   for (const c of m.camps?.list() ?? []) {
@@ -114,7 +162,7 @@ export function pickCamp(m, team, from) {
     if (v.state !== 'alive' || !v.boss || contested(m, team, c)) continue;
     const d = flat(c, from);
     if (d > P.maxDist) continue;
-    const s = (c.side === team ? P.ownHalf : 0) - d * P.dist - v.mobs * P.perMob;
+    const s = campScore(m, team, c, d, v.mobs, soldier ? [soldier] : null);
     if (s > bs) { bs = s; best = c; }
   }
   return best;
@@ -175,9 +223,11 @@ export function updateParty(m, team) {
 }
 
 /** May the team send a camp party now (timing, threat, cooldown)? */
-function partyTime(m, team) {
-  return !!m.camps && !m.lateGame && m.time >= BC.party.minTime && m.time - state(m).lastAt[team] >= BC.party.cooldown
-    && (m.threat ?? 1) < BC.party.maxThreat;
+function partyTime(m, team, behind = false) {
+  const cd = behind ? BC.behind.cooldown : BC.party.cooldown;
+  const maxT = behind ? BC.behind.maxThreat : BC.party.maxThreat;
+  return !!m.camps && !m.lateGame && m.time >= BC.party.minTime && m.time - state(m).lastAt[team] >= cd
+    && (m.threat ?? 1) < maxT;
 }
 
 /** The AI commander's camp party (commander.js giveOrders): keep it going, or send one when its soldiers are free. */
@@ -185,10 +235,12 @@ export function commanderCamps(ai) {
   const m = ai.m, team = ai.team;
   if (!m.camps) return;
   if (updateParty(m, team)) return;
-  if (ai.party || !partyTime(m, team) || !ai.base) return;
+  const behind = isBehindOnGear(m, team);
+  if (ai.party || !partyTime(m, team, behind) || !ai.base) return;
   const bots = [...m.players.values()].filter((p) => p.team === team && p.role === 'soldier' && p.bot && p.alive && !ai.defence?.members.has(p.id));
   const [lo, hi] = partySize(m);
-  const size = Math.min(hi, bots.length - BC.party.keepBack);
+  const keepBack = behind ? BC.behind.keepBack : BC.party.keepBack;
+  const size = Math.min(hi, bots.length - keepBack);
   if (size < lo) return;
   // The camp with the best score for the fit soldiers nearest it (the party's mean distance stands for `dist`).
   const K = BC.pick;
@@ -198,15 +250,16 @@ export function commanderCamps(ai) {
     const v = seenCamp(m, team, camp);
     if (v.state !== 'alive' || !v.boss || contested(m, team, camp) || flat(camp, ai.base) > K.maxDist) continue;
     const near = bots.filter((p) => fitFor(m, p, camp) && flat(p.pos, camp) < BC.memberRange)
-      .map((p) => ({ id: p.id, d: flat(p.pos, camp) })).sort((a, b) => a.d - b.d || a.id - b.id).slice(0, size);
+      .map((p) => ({ p, id: p.id, d: flat(p.pos, camp) })).sort((a, b) => a.d - b.d || a.id - b.id).slice(0, size);
     if (near.length < lo) continue;
     const mean = near.reduce((t, e) => t + e.d, 0) / near.length;
-    const score = (camp.side === team ? K.ownHalf : 0) - mean * K.dist - v.mobs * K.perMob;
+    const score = campScore(m, team, camp, mean, v.mobs, near.map((e) => e.p));
     if (!best || score > best.score) best = { camp, score, ids: near.map((e) => e.id) };
   }
   if (!best) return;
   startParty(m, team, best.camp, best.ids, 'ai');
   ai.stats.camps = (ai.stats.camps || 0) + 1;
+  if (behind) { ai.stats.campFarms = (ai.stats.campFarms || 0) + 1; botStats(m).farmSquads = (botStats(m).farmSquads || 0) + 1; }
 }
 
 /** Idle enough to start a hunt of its own (no orders, or holding with the base quiet; not a medic; not fighting)? */
@@ -222,7 +275,7 @@ export function thinkCampHunt(bot) {
   let P = updateParty(m, p.team);
   const selfRun = team.commander !== null || !team.ai; // a human commander does not send parties: bots go by themselves
   if (!P && selfRun && partyTime(m, p.team) && idle(bot)) {
-    const camp = pickCamp(m, p.team, p.pos);
+    const camp = pickCamp(m, p.team, p.pos, p);
     if (camp && fitFor(m, p, camp)) {
       const mates = [...m.players.values()].filter((q) => q !== p && q.team === p.team && q.bot && fitFor(m, q, camp) && idle(q.bot)
         && flat(q.pos, p.pos) < BC.party.joinRange).sort((a, b) => flat(a.pos, p.pos) - flat(b.pos, p.pos) || a.id - b.id);

@@ -175,12 +175,14 @@ const campsLine = () => {
   if (!c) return '  camps: none';
   const tiers = (o) => Object.entries(o).filter(([, n]) => n).map(([k, n]) => `T${k}×${n}`).join(' ') || '-';
   const list = m.camps.list();
-  return `  camps: ${list.length} on the map (${list.filter((x) => x.state === 'cleared').length} cleared now) | mobs killed ${c.mobKills}, bosses ${c.bossKills}, camps cleared ${c.cleared} `
-    + `| loot: mobs ${tiers(c.drops)}, bosses ${tiers(c.bossDrops)} | reflect dealt ${Math.round(c.reflected)} in ${c.reflectHits} hits (${c.reflectCapped} capped)`;
+  const clears = (c.clearsByTeam ?? [0, 0]).join(' / ');
+  const items = (c.campItemsByTeam ?? [0, 0]).join(' / ');
+  return `  camps: ${list.length} on the map (${list.filter((x) => x.state === 'cleared').length} cleared now) | mobs killed ${c.mobKills}, bosses ${c.bossKills}, camps cleared ${c.cleared} (t0/t1 ${clears}) `
+    + `| camp items ${c.campItems ?? 0} (t0/t1 ${items}) | loot: mobs ${tiers(c.drops)}, bosses ${tiers(c.bossDrops)} | reflect dealt ${Math.round(c.reflected)} in ${c.reflectHits} hits (${c.reflectCapped} capped)`;
 };
 const botCampsLine = () => {
   const b = botStats(m), parties = m.teams.map((t) => t.ai?.stats?.camps ?? 0).join(' / ');
-  return `  bot camps: hunts started ${b.campHunts} (AI commander parties ${parties}, self-formed ${b.campHuntsSelf}; ended: ${fmt(b.ends)}) | mobs pulled ${b.mobsPulled} `
+  return `  bot camps: hunts started ${b.campHunts} (AI commander parties ${parties}, behind farms ${b.farmSquads ?? 0}, self-formed ${b.campHuntsSelf}; ended: ${fmt(b.ends)}) | mobs pulled ${b.mobsPulled} `
     + `| camps cleared by hunting parties ${b.campsCleared} | camp kills by bots: mobs ${campBots.mobKills}, bosses ${campBots.bossKills} | camp crates looted ${b.campLoot} `
     + `| reflect: flees ${b.reflectFlees}, hits on bots ${campBots.reflectHits}, bot deaths within 8 s of one ${campBots.reflectDeaths}\n`
     + `  kiting: disengages ${b.kites} (${b.kiteCover} to cover) | ranged stalls broken ${b.stalls}, ranged stall seconds ${b.stallSeconds.toFixed(1)}`;

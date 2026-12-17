@@ -34,22 +34,22 @@ export const MAX_KILL_CHANCE = 0.75;
  */
 export const BANDS = [
   {
-    id: 'fresh', upTo: 0, maxItems: null,
+    id: 'fresh', upTo: 0, maxItems: null, campMaxItems: 80, campTierBoost: 0,
     kill: { chance: 0.11, items: 1, tierWeights: [66, 25, 8, 1, 0], ttl: 90, cap: 5 },
     supply: { firstAt: 120, interval: 120, items: [2, 3], tierWeights: [38, 36, 20, 5, 1], ttl: 240, cap: 4 },
   },
   {
-    id: 'skirmish', upTo: 8, maxItems: null,
+    id: 'skirmish', upTo: 8, maxItems: null, campMaxItems: 60, campTierBoost: 0,
     kill: { chance: 0.08, items: 1, tierWeights: [58, 30, 10, 2, 0], ttl: 90, cap: 6 },
     supply: { firstAt: 150, interval: 150, items: [1, 2], tierWeights: [30, 38, 25, 6, 1], ttl: 240, cap: 4 },
   },
   {
-    id: 'veteran', upTo: 24, maxItems: 80,
+    id: 'veteran', upTo: 24, maxItems: 80, campMaxItems: 36, campTierBoost: 1,
     kill: { chance: 0.09, items: 1, tierWeights: [44, 32, 17, 6, 1], ttl: 90, cap: 6 },
     supply: { firstAt: 180, interval: 180, items: [1, 2], tierWeights: [16, 32, 34, 15, 3], ttl: 240, cap: 2 },
   },
   {
-    id: 'unlimited', upTo: Infinity, maxItems: 60,
+    id: 'unlimited', upTo: Infinity, maxItems: 60, campMaxItems: 28, campTierBoost: 1,
     kill: { chance: 0.08, items: 1, tierWeights: [32, 32, 23, 11, 2], ttl: 90, cap: 4 },
     supply: { firstAt: 210, interval: 210, items: [1, 2], tierWeights: [10, 26, 36, 22, 6], ttl: 240, cap: 2 },
   },
