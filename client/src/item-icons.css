@@ -1,0 +1,110 @@
+/* Item art (Track G.2): icon frame, tier colour + pips, faction corner badge, atlas and SVG art. */
+
+.item-icon {
+  --icon-size: 40px;
+  --tier: #c9d3dc;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex: 0 0 var(--icon-size);
+  border-radius: 6px;
+  border: 1.5px solid var(--tier);
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--tier) 16%, #141a24), #0c1018 82%);
+  box-shadow: inset 0 0 8px color-mix(in srgb, var(--tier) 22%, transparent);
+  color: var(--tier);
+  overflow: hidden;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.item-icon.is-sm { --icon-size: 28px; border-radius: 5px; }
+.item-icon.is-md { --icon-size: 40px; border-radius: 6px; }
+.item-icon.is-lg { --icon-size: 56px; border-radius: 8px; }
+
+.item-icon.no-frame {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.item-icon[data-tier="4"],
+.item-icon[data-tier="5"] {
+  box-shadow:
+    inset 0 0 10px color-mix(in srgb, var(--tier) 30%, transparent),
+    0 0 6px color-mix(in srgb, var(--tier) 28%, transparent);
+}
+
+.item-icon-art {
+  width: 82%;
+  height: 82%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.item-icon-atlas {
+  width: 92%;
+  height: 92%;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75));
+}
+
+.item-icon-svg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7));
+}
+
+.item-icon-glyph {
+  font-size: calc(var(--icon-size) * 0.52);
+  line-height: 1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+}
+
+.item-icon-faction {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: calc(var(--icon-size) * 0.28);
+  height: calc(var(--icon-size) * 0.28);
+  padding: 0 2px;
+  border-radius: 3px;
+  background: rgba(8, 12, 18, 0.88);
+  border: 1px solid var(--faction-color, #9bb2c9);
+  color: var(--faction-color, #9bb2c9);
+  font-size: max(8px, calc(var(--icon-size) * 0.2));
+  font-weight: 700;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.item-icon-pips {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  display: flex;
+  justify-content: center;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.item-icon-pips i {
+  display: block;
+  width: max(3px, calc(var(--icon-size) * 0.08));
+  height: max(3px, calc(var(--icon-size) * 0.08));
+  border-radius: 50%;
+  background: var(--tier);
+  box-shadow: 0 0 2px #000;
+}
+
+.item-icon.is-sm .item-icon-pips { bottom: 1px; gap: 1.5px; }
+.item-icon.is-sm .item-icon-faction { top: 1px; right: 1px; }
