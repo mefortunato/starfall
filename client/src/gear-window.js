@@ -61,8 +61,15 @@ export function renderGearWindow(panel, ctx) {
   const stage = h('div', 'gw-stage');
   if (faction) stage.dataset.faction = faction;
 
+  const img = h('img', 'gw-silhouette-img');
+  img.src = sil.image;
+  img.alt = '';
+  img.setAttribute('aria-hidden', 'true');
+  stage.append(img);
+
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('class', 'gw-silhouette');
   svg.setAttribute('aria-hidden', 'true');
 
@@ -77,15 +84,6 @@ export function renderGearWindow(panel, ctx) {
     svg.append(line);
   }
 
-  const bodyPath = document.createElementNS(SVG_NS, 'path');
-  bodyPath.setAttribute('d', sil.body);
-  bodyPath.setAttribute('class', 'gw-body');
-  svg.append(bodyPath);
-
-  const accentPath = document.createElementNS(SVG_NS, 'path');
-  accentPath.setAttribute('d', sil.accent);
-  accentPath.setAttribute('class', 'gw-accent');
-  svg.append(accentPath);
   stage.append(svg);
 
   // 6 armor slots positioned on the body

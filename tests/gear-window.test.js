@@ -53,7 +53,7 @@ test('gear-window-data: paper doll covers all 6 armor pieces, 3 implant sockets,
   assert.deepEqual(PAPER_DOLL_ARMOR.map((p) => p.slot).sort(), [...ARMOR_PIECES].sort());
   assert.deepEqual(PAPER_DOLL_IMPLANTS.map((p) => p.slot).sort(), [...IMPLANT_SOCKETS].sort());
   for (const race of ['terran', 'graven', 'lumen', 'kestrel']) {
-    assert.ok(RACE_SILHOUETTES[race]?.body);
+    assert.ok(RACE_SILHOUETTES[race]?.image?.endsWith('.webp'));
     assert.equal(raceSilhouette(race).name, RACE_SILHOUETTES[race].name);
   }
   assert.equal(raceSilhouette('unknown').name, 'Terran');
