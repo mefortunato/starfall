@@ -1,0 +1,176 @@
+/* Shared item card component (Track G.3). */
+
+.icard {
+  --tier: #c9d3dc;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 220px;
+  max-width: 340px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #d8f6ff;
+  text-align: left;
+}
+
+.icard.is-compact {
+  min-width: 0;
+  max-width: none;
+  gap: 4px;
+  font-size: 11px;
+}
+
+.icard-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.icard-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.icard-name {
+  display: block;
+  font-size: 13px;
+  color: var(--tier);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.icard.is-compact .icard-name {
+  font-size: 12px;
+}
+
+.icard-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 10px;
+  color: #a9c4d6;
+}
+
+.icard-meta {
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--tier);
+  opacity: 0.9;
+}
+
+.icard-faction {
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--faction-color, #9bb2c9);
+  border: 1px solid color-mix(in srgb, var(--faction-color, #9bb2c9) 60%, transparent);
+  background: rgba(8, 12, 18, 0.7);
+}
+
+.icard-rating {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--tier);
+  background: color-mix(in srgb, var(--tier) 14%, #0c1018);
+  border: 1px solid color-mix(in srgb, var(--tier) 45%, transparent);
+}
+
+.icard-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  font-size: 10px;
+}
+
+.icard-fits {
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(56, 242, 255, 0.12);
+  border: 1px solid rgba(56, 242, 255, 0.35);
+  color: #8eeeff;
+}
+
+.icard-cmp {
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-weight: 600;
+}
+
+.icard-cmp.is-upgrade {
+  background: rgba(109, 255, 122, 0.14);
+  border: 1px solid rgba(109, 255, 122, 0.45);
+  color: #8aff94;
+}
+
+.icard-cmp.is-empty {
+  background: rgba(56, 242, 255, 0.12);
+  border: 1px solid rgba(56, 242, 255, 0.35);
+  color: #7eefff;
+}
+
+.icard-cmp.is-sidegrade,
+.icard-cmp.is-same {
+  background: rgba(201, 211, 220, 0.12);
+  border: 1px solid rgba(201, 211, 220, 0.35);
+  color: #c9d3dc;
+}
+
+.icard-cmp.is-downgrade {
+  background: rgba(255, 138, 122, 0.14);
+  border: 1px solid rgba(255, 138, 122, 0.45);
+  color: #ff9a8a;
+}
+
+.icard-desc {
+  margin: 0;
+  opacity: 0.8;
+  font-style: italic;
+}
+
+.icard ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.icard-lines li::before {
+  content: '▸ ';
+  color: var(--tier);
+}
+
+.icard-lines li.bad,
+.icard-traits li.bad {
+  color: #ff9a8a;
+}
+
+.icard-traits {
+  padding-top: 3px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.icard-traits li {
+  color: #ffe9a6;
+}
+
+.icard-traits li::before {
+  content: '◆ ';
+  color: var(--tier);
+}
+
+.icard-extra {
+  margin: 0;
+  color: #5dffc8;
+}
+
+.icard-hint {
+  margin: 2px 0 0;
+  font-size: 10px;
+  opacity: 0.6;
+}

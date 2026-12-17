@@ -4,6 +4,7 @@
 
 import { MODES, MODE_INFO, WORKSHOP_TEXT as T } from './workshop-data.js';
 import { createWorkshopController, catalystModel, gridModel, traitChoices, familyName, itemOf, cardModel, traitText } from './workshop-view-logic.js';
+import { itemCard } from './item-card.js';
 
 if (globalThis.document) import('./workshop.css');
 
@@ -85,10 +86,14 @@ export function mountWorkshop(host, account, { onBack }) {
 
   function cardNode(card, tag = 'div') {
     const n = el(tag, 'ws-card'); n.style.setProperty('--tier', card.color);
-    const top = el('div', 'ws-card-top');
-    top.append(el('b', null, card.name), el('span', null, `${card.tierName} · ${card.rating}`));
-    n.append(top);
-    for (const t of card.traits) { const line = el('small', `ws-trait${t.drawback ? ' bad' : ''}`, t.text); line.title = t.familyName; n.append(line); }
+    if (card.item) {
+      n.append(itemCard(card.item, { compact: true }));
+    } else {
+      const top = el('div', 'ws-card-top');
+      top.append(el('b', null, card.name), el('span', null, `${card.tierName} · ${card.rating}`));
+      n.append(top);
+      for (const t of card.traits) { const line = el('small', `ws-trait${t.drawback ? ' bad' : ''}`, t.text); line.title = t.familyName; n.append(line); }
+    }
     return n;
   }
 

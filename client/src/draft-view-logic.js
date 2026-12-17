@@ -31,9 +31,9 @@ export const DRAFT_UI = {
   fate: { lost: 'lost', forfeit: 'lost: you left', spent: 'used up', kept: 'kept', banked: 'banked' },
 };
 
-/** Rows for the pool: [{ id, label, src, mine (can be picked right now) }]. */
+/** Rows for the pool: [{ id, item, label, src, pickable (can be picked right now) }]. */
 export function poolModel(pool, canPick) {
-  return (pool || []).map((x) => ({ id: x.id, label: itemLabel(x.item, 2), src: x.src, pickable: !!canPick }));
+  return (pool || []).map((x) => ({ id: x.id, item: x.item, label: itemLabel(x.item, 2), src: x.src, pickable: !!canPick }));
 }
 
 /** Rows for the order: [{ id, name, score, bot, state: 'done' | 'now' | 'wait', pick: label | null, auto, me }]. */

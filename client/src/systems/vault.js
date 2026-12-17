@@ -10,8 +10,9 @@
 import './vault.css';
 import { STRUCTURES } from '../../../shared/game/data.js';
 import { VAULT } from '../../../shared/game/vault-data.js';
-import { itemTitle, tierColor, tooltipElement } from '../items-view.js';
-import { matches, comboLabel } from '../keybinds.js';
+import { getBase, MODULE_SLOTS } from '../../../shared/game/items.js';
+import { itemCard } from '../item-card.js';
+import { matches } from '../keybinds.js';
 import { VAULT_UI as U } from '../vault-view-data.js';
 import { bankable, splitItems, inReach, channelFill, channelLeft, slotsText } from '../vault-view-logic.js';
 import { sfx } from '../sfx.js';
@@ -46,8 +47,18 @@ export default function vault(game) {
   const reach = (extra = 0) => alive() && inReach(game.soldier.pos, structure(), STRUCTURES.vault.radius, (state.range ?? VAULT.range) + extra);
   const blocked = () => U.yieldTo.some((sel) => document.querySelector(`${sel}:not([hidden])`));
 
+  function wornFor(item) {
+    const inv = inventory()?.state.inv;
+    const slot = getBase(item?.base)?.slot;
+    if (!slot || !inv) return undefined;
+    if (MODULE_SLOTS.includes(slot)) return inv.mods?.[slot] || null;
+    const arr = inv.eq?.[slot];
+    if (!arr) return undefined;
+    return arr.length === 1 ? (arr[0] || null) : arr;
+  }
+
   function showTip(item, e) {
-    tip.replaceChildren(tooltipElement(item));
+    tip.replaceChildren(itemCard(item, { worn: wornFor(item) }));
     tip.hidden = false;
     const w = tip.offsetWidth || 220, hh = tip.offsetHeight || 120;
     tip.style.left = `${Math.max(4, Math.min(window.innerWidth - w - 4, e.clientX + 14))}px`;
@@ -56,8 +67,7 @@ export default function vault(game) {
   const hideTip = () => { tip.hidden = true; };
 
   function itemName(item) {
-    const n = h('span', 'vt-name', itemTitle(item));
-    n.style.color = tierColor(item.tier);
+    const n = itemCard(item, { compact: true, maxLines: 1, worn: wornFor(item), className: 'vt-card' });
     n.addEventListener('mousemove', (e) => showTip(item, e));
     n.addEventListener('mouseleave', hideTip);
     return n;
