@@ -12,7 +12,8 @@ import { isMelee } from '../../shared/game/melee-data.js';
 import { generateMap, mapTerrain } from '../../shared/game/map.js';
 import { terrainHit, rayCylinder } from '../../shared/game/ray.js';
 import { World } from './world.js';
-import { createSky, HORIZON, SUN_DIR } from './sky.js';
+import { createSky, HORIZON } from './sky.js';
+import { createLighting } from './lighting.js';
 import { LOOK } from './look-data.js';
 import { makeCharacter, qPrefs } from './q-character.js';
 import { actorLooks } from './actor-look.js';
@@ -65,14 +66,7 @@ export class Game {
     this.scene.add(this.camera);
     this.post = createPost(this);
     this.budget = new RenderBudget(this); // per-frame level of detail and renderer counts (render-budget.js)
-    this.scene.add(new THREE.HemisphereLight(LOOK.hemisphere.sky, LOOK.hemisphere.ground, LOOK.hemisphere.intensity));
-    this.sun = new THREE.DirectionalLight(LOOK.sun.color, LOOK.sun.intensity);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(this.sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 320 });
-    this.sun.shadow.bias = -0.0005;
-    this.sun.shadow.normalBias = 0.05;
-    this.scene.add(this.sun, this.sun.target);
+    this.lighting = createLighting({ scene: this.scene, camera: this.camera, renderer: this.renderer });
     this.sky = createSky(this.scene);
     this.world = new World(this.scene, this.terrain);
     this.effects = new Effects(this.scene, this.terrain);
@@ -150,6 +144,7 @@ export class Game {
 
     const at = this.map.bases[this.team];
     this.world.warmUp(new THREE.Vector3(at.x, 0, at.z), 3);
+    this.lighting.syncMaterials();
     this.hud.toast(`You fight for ${this.teamDef.name}. ${this.teamDef.motto}`, 'info', 6000);
     this.hud.chat(null, `Battle on map ${this.seed}. Destroy the enemy ${structureName('stronghold', 1 - this.team)} to win.`, 'sys');
     if (welcome.over) this.onEnd({ winner: welcome.over.winner, time: welcome.over.time, stats: welcome.over.stats });
@@ -162,6 +157,7 @@ export class Game {
 
   // ================================================================ helpers
 
+  get sun() { return this.lighting?.sun; }
   get tech() { return new Set(this.teamInfo[this.team]?.tech || []); }
 
   strongholdOf(team) {
@@ -695,8 +691,7 @@ export class Game {
     }
 
     const sp = this.mode === 'commander' ? focus.setY(this.terrain.heightAt(focus.x, focus.z)) : cam.position;
-    this.sun.position.copy(sp).addScaledVector(SUN_DIR, 160);
-    this.sun.target.position.copy(sp);
+    this.lighting.update(sp, this.mode);
     this.sky.update(cam, performance.now() / 1000);
     setListener(this.mode === 'soldier' ? this.soldier.pos : cam.position, this.mode === 'soldier' ? this.soldier.rig.yaw : null);
 
@@ -778,6 +773,7 @@ export class Game {
     for (const id of [...this.structures.keys()]) this.removeStructure(id, false);
     this.commanderCtl?.dispose?.();
     this.effects?.dispose?.();
+    this.lighting?.dispose?.();
     this.sky?.dispose?.();
     this.world?.dispose?.();
     this.myBody?.dispose?.();

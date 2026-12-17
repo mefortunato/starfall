@@ -338,8 +338,15 @@ export function applyToGame(game, preset = getQuality()) {
   if (!game || game.disposed) return;
   if (boundRenderer && game.renderer === boundRenderer) applyToRenderer(boundRenderer, preset);
 
-  const sun = game.sun;
-  if (sun) {
+  if (game.camera) {
+    game.camera.far = cameraFarFor(preset);
+    game.camera.updateProjectionMatrix();
+  }
+
+  if (game.lighting?.setQuality) {
+    game.lighting.setQuality(preset, game.mode);
+  } else if (game.sun) {
+    const sun = game.sun;
     sun.castShadow = preset.shadows;
     if (sun.shadow) sun.shadow.radius = QUALITY_TUNING.shadowRadius[preset.shadowType] ?? 1;
     if (sun.shadow) {
@@ -351,11 +358,6 @@ export function applyToGame(game, preset = getQuality()) {
       sun.shadow.map?.dispose();
       sun.shadow.map = null;
     }
-  }
-
-  if (game.camera) {
-    game.camera.far = cameraFarFor(preset);
-    game.camera.updateProjectionMatrix();
   }
 
   game.world?.setDetail?.({

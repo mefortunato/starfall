@@ -15,8 +15,27 @@ export const LOOK = Object.freeze({
   sky: Object.freeze({
     top: '#3f7fc6', mid: '#82b4e2', horizon: '#cddde9',
     sunColor: '#fff4dc', sunDisc: 5, sunGlow: 0.35,
+    sunHazeColor: '#ffe2b8', sunHazeStrength: 0.42,
+    groundColor: '#5b583d',
     cloudColor: '#ffffff', cloudShade: '#aebfd2', cloudCover: 0.5, cloudSoftness: 0.22, cloudHeight: 0.6, cloudSpeed: 0.004,
     // K-7's gas giant, a pale ghost in the daytime sky.
     planet: Object.freeze({ position: [-420, 230, -520], opacity: 0.5, tint: '#dcd2f0' }),
+  }),
+  lighting: Object.freeze({
+    ibl: Object.freeze({
+      intensity: 0.72,       // environment map strength when preset.ibl is true
+      hemiScaleWithIbl: 0.78, // trim hemisphere fill slightly when IBL supplies sky/ground bounce
+      sunGlow: 6.0,          // HDR sun lobe intensity baked into the PMREM cubemap
+      sunPower: 256,         // sharpness of the HDR sun lobe for metallic speculars
+    }),
+    csm: Object.freeze({
+      maxFarSoldier: 210,    // m: farthest shadow cascade in soldier view
+      maxFarCommander: 380,  // m: farthest shadow cascade in commander top-down view
+      lightMargin: 120,      // m: extra depth behind the frustum for tall casters
+      mode: 'practical',     // 'practical' | 'uniform' | 'logarithmic'
+      fade: true,
+      bias: -0.0004,
+      normalBias: 0.04,
+    }),
   }),
 });
