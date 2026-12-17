@@ -13,6 +13,7 @@
 import {
   SLOTS, PACK_SIZE, MODULE_SLOTS, EFFECTS, getBase, validateItem, statsFor, itemEffects, abilityParams, loadoutRating, gearRating,
 } from '../items.js';
+import { ARMOR_PIECES } from '../items-data.js';
 import { combineStats } from '../stats.js';
 import { STRUCTURES } from '../data.js';
 import { inTerritory } from '../rules.js';
@@ -60,7 +61,7 @@ export default function inventory(match) {
   const state = (p) => {
     let s = states.get(p);
     if (!s) {
-      s = { inv: emptyInventory(), carry: new Map(), fx: {}, weapon: undefined, canEquip: null, healRate: 0, healUntil: 0, lsUntil: -1, lsReady: 0 };
+      s = { inv: emptyInventory(), carry: new Map(), fx: {}, weapon: undefined, canEquip: null, healRate: 0, healUntil: 0, lsUntil: -1, lsReady: 0, wornKey: '{}' };
       states.set(p, s);
     }
     return s;
@@ -161,6 +162,20 @@ export default function inventory(match) {
     for (const uid of [...s.carry.keys()]) if (!held.has(uid)) s.carry.delete(uid);
   }
 
+  /** G.4: compact worn armor map `{ piece: { f: family, t: tier } }` for character rendering. */
+  function wornOf(p) {
+    const s = peek(p);
+    if (!s) return {};
+    const out = {};
+    for (const piece of ARMOR_PIECES) {
+      const it = s.inv.eq[piece]?.[0];
+      if (!it) continue;
+      const base = getBase(it.base);
+      if (base?.family) out[piece] = { f: base.family, t: it.tier };
+    }
+    return out;
+  }
+
   /** Re-send p's inventory and recompute its effects and stats (call after changing p's items). */
   function changed(p) {
     const s = state(p);
@@ -171,6 +186,12 @@ export default function inventory(match) {
     for (const it of [...s.inv.pack, util]) if (it && getBase(it.base)?.kind === 'utility') s.inv.charges[it.uid] = chargesLeft(p, it, it === util);
     s.weapon = p.arsenal?.cur;
     p.client?.send({ t: 'inv', ...invMsg(p) });
+    const worn = wornOf(p);
+    const wkey = JSON.stringify(worn);
+    if (wkey !== s.wornKey) {
+      s.wornKey = wkey;
+      match.broadcast({ t: 'gear', id: p.id, worn });
+    }
     const stats = match.refreshStats(p);
     if (p.alive) {
       // Health follows a change of max hp right away (gear changed at a spawn point).
@@ -360,7 +381,7 @@ export default function inventory(match) {
   }
 
   const api = {
-    crates, newItem, spawnCrate, removeCrate, invOf: (p) => state(p).inv, equipped, modulesOf, programOf, utilityOf,
+    crates, newItem, spawnCrate, removeCrate, invOf: (p) => state(p).inv, wornOf, equipped, modulesOf, programOf, utilityOf,
     chargesOf, useCharge, give, pickup, drop, equip, canEquipNow, canMoveNow, changed, deathDropStats: stats,
   };
   match.inventory = api;
@@ -472,7 +493,12 @@ export default function inventory(match) {
     },
 
     welcome(p) {
-      return { inv: invMsg(p), loot: [...crates.values()].map((c) => { const { t, ...rest } = lootMsg(c); return rest; }) };
+      const worn = {};
+      for (const q of match.players.values()) {
+        const w = wornOf(q);
+        if (Object.keys(w).length) worn[q.id] = w;
+      }
+      return { inv: invMsg(p), loot: [...crates.values()].map((c) => { const { t, ...rest } = lootMsg(c); return rest; }), worn };
     },
   };
 }

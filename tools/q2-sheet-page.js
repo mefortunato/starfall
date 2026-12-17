@@ -8,6 +8,7 @@ import { QCharacter, loadQ } from '/src/q-character.js';
 import { loadRaceModel } from '/src/humanmodel.js';
 import { gunModel } from '/src/viewmodel.js';
 import { Q_MOTION } from '/src/q-character-data.js';
+import { GEAR_FAMILIES, fullSetWorn } from '/src/gear-data.js';
 import { getRace } from '../shared/races.js';
 
 let TW = 190, TH = 250;
@@ -278,4 +279,37 @@ export async function tris() {
   return out;
 }
 
-window.Q2 = { races, variation, poses, arms, headCheck, tris, meleeTurns, feetTrace, build, drop, play, sheet, slide, SCENARIOS, Q_MOTION, getRace };
+/** G.4: Rows: bodysuit + 8 armor families; columns: front, 3/4, side, back. */
+export async function gearFamilies(faction = 'aurex', tier = 3, azs = [0, 0.9, Math.PI / 2, Math.PI]) {
+  size(220, 300);
+  const fams = [null, ...Object.keys(GEAR_FAMILIES)];
+  const S = sheetCanvas(azs.length, fams.length, `G.4 families (${faction}, T${tier}): bodysuit + 8 families x front, 3/4, side, back`);
+  for (const [r, fam] of fams.entries()) {
+    const worn = fam ? fullSetWorn(fam, tier) : {};
+    const c = await build('q', faction, 'terran', 'carbine', { seed: 'sheet', worn });
+    settle(c);
+    azs.forEach((az, k) => S.put(snap(c, az, fam ? `${fam} T${tier}` : 'bodysuit'), k, r));
+    drop(c);
+  }
+  size(190, 250);
+  return S.cv.toDataURL('image/png');
+}
+
+/** G.4: Rows: 4 families; columns: tiers 1..5 at 3/4 view. */
+export async function gearTiers(faction = 'aurex', fams = ['weave', 'aegis', 'kestrel', 'lumen'], az = 0.55) {
+  size(210, 290);
+  const tiers = [1, 2, 3, 4, 5];
+  const S = sheetCanvas(tiers.length, fams.length, `G.4 tiers (${faction}): ${fams.join(', ')} x T1..T5`);
+  for (const [r, fam] of fams.entries()) {
+    for (const [col, t] of tiers.entries()) {
+      const c = await build('q', faction, 'terran', 'carbine', { seed: 'sheet', worn: fullSetWorn(fam, t) });
+      settle(c);
+      S.put(snap(c, az, `${fam} T${t}`), col, r);
+      drop(c);
+    }
+  }
+  size(190, 250);
+  return S.cv.toDataURL('image/png');
+}
+
+window.Q2 = { races, variation, poses, arms, headCheck, tris, gearFamilies, gearTiers, meleeTurns, feetTrace, build, drop, play, sheet, slide, SCENARIOS, Q_MOTION, getRace };
