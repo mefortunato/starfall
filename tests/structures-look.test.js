@@ -104,24 +104,16 @@ test('every preset has trimDetail in 0..1 and it grows with quality', () => {
   assert.ok(d[0] < d[1] && d[1] <= d[2]);
 });
 
-test('trim patch injects balanced GLSL into the material shaders and tracks the preset', () => {
-  const m = new THREE.MeshStandardMaterial();
+test('trim patch attaches TSL nodes to the material and tracks the preset', async () => {
+  const { MeshStandardNodeMaterial } = await import('three/webgpu');
+  const m = new MeshStandardNodeMaterial();
   applyTrim(m, 'unboundPlate');
   assert.equal(trimStyleOf(m), 'unboundPlate');
-  const shader = {
-    uniforms: {},
-    vertexShader: '#include <common>\nvoid main() {\n#include <begin_vertex>\n}',
-    fragmentShader: '#include <common>\nvoid main() {\nvec4 diffuseColor = vec4(1.0);\n#include <color_fragment>\n}',
-  };
-  m.onBeforeCompile(shader, null);
-  assert.ok(shader.uniforms.uTrim === trimUniforms.uTrim);
-  assert.match(shader.vertexShader, /vTrimPos = position/);
-  assert.match(shader.fragmentShader, /uniform float uTrim/);
-  for (const src of [shader.vertexShader, shader.fragmentShader]) {
-    assert.equal((src.match(/\{/g) || []).length, (src.match(/\}/g) || []).length, 'braces balance');
-    assert.equal((src.match(/\(/g) || []).length, (src.match(/\)/g) || []).length, 'parens balance');
-    assert.ok(!/NaN|undefined/.test(src), 'no formatting accidents');
-  }
+  assert.ok(m.isNodeMaterial);
+  assert.ok(m.colorNode);
+  assert.ok(m.roughnessNode);
+  assert.ok(m.normalNode);
+  assert.ok(trimUniforms.uTrim.isNode);
   setQuality('high', { persist: false });
   assert.equal(trimUniforms.uTrim.value, PRESETS.high.trimDetail);
   setQuality('low', { persist: false });

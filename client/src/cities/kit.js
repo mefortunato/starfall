@@ -10,6 +10,7 @@
 // added as separate objects with an animator callback.
 
 import * as THREE from 'three';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getPropKit } from '../propkit.js';
 import { heightScale } from '../propkit-logic.js';
@@ -24,7 +25,7 @@ const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 
 /** flat-shaded standard material, the house style of the game */
 export function mat(color, opts = {}) {
-  return new THREE.MeshStandardMaterial({ color, roughness: 0.8, flatShading: true, ...opts });
+  return new MeshStandardNodeMaterial({ color, roughness: 0.8, flatShading: true, ...opts });
 }
 export function glowMat(color, intensity = 1.6, opts = {}) {
   return new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: intensity, roughness: 0.4, flatShading: true, ...opts });

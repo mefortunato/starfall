@@ -4,6 +4,11 @@
 // Nothing in shared/ reads this: the ground under the water stays walkable.
 
 import * as THREE from 'three';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+import {
+  Fn, uniform, attribute, positionWorld, cameraPosition, normalize, dot, max, pow,
+  mix, smoothstep, clamp, reflect, floor, fract, vec2, vec3, float,
+} from 'three/tsl';
 import { PONDS as P } from './ponds-data.js';
 import { findPonds, nearPond } from './ponds-find.js';
 import { LOOK } from './look-data.js';
@@ -13,56 +18,65 @@ import { PROPS } from './props-data.js';
 import { hash2 } from '../../shared/terrain.js';
 import { vegMaterial, surfaceMaterial, tuftGeometry, rockGeometry, merge, place, prep, col } from './props.js';
 
+const pHash = Fn(([p]) => {
+  const p2 = fract(p.mul(vec2(123.34, 456.21))).toVar();
+  p2.addAssign(dot(p2, p2.add(45.32)));
+  return fract(p2.x.mul(p2.y));
+});
+
+const pNoise = Fn(([p]) => {
+  const i = floor(p);
+  const f = fract(p);
+  const u = f.mul(f).mul(float(3.0).sub(f.mul(2.0)));
+  return mix(
+    mix(pHash(i), pHash(i.add(vec2(1, 0))), u.x),
+    mix(pHash(i.add(vec2(0, 1))), pHash(i.add(vec2(1, 1))), u.x),
+    u.y,
+  );
+});
+
 function waterMaterial() {
   const L = P.look;
-  const uniforms = {
-    uShallow: { value: new THREE.Color(L.shallow) },
-    uDeep: { value: new THREE.Color(L.deep) },
-    uHorizon: { value: new THREE.Color(LOOK.sky.horizon) },
-    uSkyMid: { value: new THREE.Color(LOOK.sky.mid) },
-    uSkyTop: { value: new THREE.Color(LOOK.sky.top) },
-    uSunDir: { value: SUN_DIR },
-    uSunColor: { value: new THREE.Color(LOOK.sky.sunColor) },
-    uTime: { value: 0 },
-    uRipple: { value: 1 },
+  const uShallow = uniform(new THREE.Color(L.shallow));
+  const uDeep = uniform(new THREE.Color(L.deep));
+  const uHorizon = uniform(new THREE.Color(LOOK.sky.horizon));
+  const uSkyMid = uniform(new THREE.Color(LOOK.sky.mid));
+  const uSkyTop = uniform(new THREE.Color(LOOK.sky.top));
+  const uSunDir = uniform(SUN_DIR);
+  const uSunColor = uniform(new THREE.Color(LOOK.sky.sunColor));
+  const uTime = uniform(0);
+  const uRipple = uniform(1);
+
+  const mat = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.FrontSide });
+  mat.userData.uniforms = {
+    uShallow, uDeep, uHorizon, uSkyMid, uSkyTop, uSunDir, uSunColor, uTime, uRipple,
   };
-  const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.FrontSide });
-  mat.userData.uniforms = uniforms;
-  mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, uniforms);
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aDepth;\nvarying float vDepth;\nvarying vec3 vWPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDepth = aDepth;\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-        varying float vDepth;
-        varying vec3 vWPos;
-        uniform vec3 uShallow, uDeep, uHorizon, uSkyMid, uSkyTop, uSunDir, uSunColor;
-        uniform float uTime, uRipple;
-        float pHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-        float pNoise(vec2 p) {
-          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(pHash(i), pHash(i + vec2(1, 0)), f.x), mix(pHash(i + vec2(0, 1)), pHash(i + vec2(1, 1)), f.x), f.y);
-        }`)
-      .replace('#include <color_fragment>', `
-        float depth01 = clamp(vDepth / ${L.fullDepth.toFixed(2)}, 0.0, 1.0);
-        vec3 V = normalize(cameraPosition - vWPos);
-        vec2 rp = vWPos.xz * ${L.rippleScale.toFixed(2)};
-        float tt = uTime * ${L.rippleSpeed.toFixed(2)};
-        vec3 N = normalize(vec3(
-          (pNoise(rp + vec2(tt, 0.0)) - 0.5) * 0.18 * uRipple,
-          1.0,
-          (pNoise(rp * 1.3 + vec2(0.0, -tt)) - 0.5) * 0.18 * uRipple));
-        vec3 Rf = reflect(-V, N);
-        float ry = max(Rf.y, 0.0);
-        vec3 sky = mix(uHorizon, uSkyMid, smoothstep(0.0, 0.35, ry));
-        sky = mix(sky, uSkyTop, smoothstep(0.3, 0.9, ry));
-        float fres = pow(1.0 - clamp(dot(V, N), 0.0, 1.0), ${L.fresnelPower.toFixed(2)});
-        vec3 body = mix(uShallow, uDeep, depth01);
-        vec3 wcol = mix(body, sky, clamp(fres * ${L.reflectStrength.toFixed(2)} + 0.06, 0.0, 1.0));
-        wcol += uSunColor * pow(max(dot(Rf, uSunDir), 0.0), ${L.sunPower.toFixed(1)}) * ${L.sunSpec.toFixed(2)};
-        diffuseColor = vec4(wcol, ${L.baseOpacity.toFixed(2)} * smoothstep(0.0, ${P.shoreFade.toFixed(2)}, vDepth));`);
-  };
+
+  const aDepth = attribute('aDepth', 'float');
+  mat.colorNode = Fn(() => {
+    const depth01 = clamp(aDepth.div(L.fullDepth), 0.0, 1.0);
+    const V = normalize(cameraPosition.sub(positionWorld));
+    const rp = positionWorld.xz.mul(L.rippleScale);
+    const tt = uTime.mul(L.rippleSpeed);
+    const N = normalize(vec3(
+      pNoise(rp.add(vec2(tt, 0.0))).sub(0.5).mul(0.18).mul(uRipple),
+      1.0,
+      pNoise(rp.mul(1.3).add(vec2(0.0, tt.negate()))).sub(0.5).mul(0.18).mul(uRipple),
+    ));
+    const Rf = reflect(V.negate(), N);
+    const ry = max(Rf.y, 0.0);
+    const sky = mix(
+      mix(uHorizon, uSkyMid, smoothstep(0.0, 0.35, ry)),
+      uSkyTop,
+      smoothstep(0.3, 0.9, ry),
+    );
+    const fres = pow(float(1.0).sub(clamp(dot(V, N), 0.0, 1.0)), L.fresnelPower);
+    const body = mix(uShallow, uDeep, depth01);
+    const wcol = mix(body, sky, clamp(fres.mul(L.reflectStrength).add(0.06), 0.0, 1.0));
+    return wcol.add(uSunColor.mul(pow(max(dot(Rf, uSunDir), 0.0), L.sunPower).mul(L.sunSpec)));
+  })();
+
+  mat.opacityNode = float(L.baseOpacity).mul(smoothstep(0.0, P.shoreFade, aDepth));
   return mat;
 }
 

@@ -5,6 +5,8 @@
 // their procedural meshes. `?procveg` in the URL skips the kit (the "before" look, for comparisons).
 
 import * as THREE from 'three';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { uniform, positionLocal, positionWorld, max, sin, cos, vec3 } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -62,26 +64,17 @@ function bake(mesh) {
  * motion as the procedural meshes). `uTime` is shared by every material this kit makes; the owner sets it per frame.
  */
 function windify(mat, uTime, { amount, speed }) {
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = uTime;
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        {
-          vec2 ip = instanceMatrix[3].xz;
-          float ph = uTime * ${speed.toFixed(2)} + ip.x * 0.13 + ip.y * 0.17;
-          float k = max(position.y, 0.0) * max(position.y, 0.0) * ${amount.toFixed(3)} * 0.12;
-          transformed.x += sin(ph) * k;
-          transformed.z += cos(ph * 0.83) * k * 0.7;
-        }`);
-  };
-  mat.customProgramCacheKey = () => `veg-wind-${amount}-${speed}`;
-  return mat;
+  const nMat = new MeshStandardNodeMaterial().copy(mat);
+  const yPos = max(positionLocal.y, 0.0);
+  const ph = uTime.mul(speed).add(positionWorld.x.mul(0.13)).add(positionWorld.z.mul(0.17));
+  const k = yPos.mul(yPos).mul(amount * 0.12);
+  nMat.positionNode = positionLocal.add(vec3(sin(ph).mul(k), 0.0, cos(ph.mul(0.83)).mul(k).mul(0.7)));
+  return nMat;
 }
 
 export class NatureKit {
   constructor(scene) {
-    this.uTime = { value: 0 };
+    this.uTime = uniform(0);
     this.sources = new Map();   // model name -> { lods: [Mesh[]] }
     this.cache = new Map();     // `${name}|${scale}` -> variant
     this.materials = new Map(); // source material -> shared instanced material

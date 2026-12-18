@@ -5,6 +5,12 @@
 // than the effect's own small footprint); smoke and decals use normal blending and only darken.
 
 import * as THREE from 'three';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+import {
+  Fn, reference, attribute, positionLocal, cameraPosition, cameraViewMatrix, cameraProjectionMatrix,
+  varying, floor, fract, dot, cross, mix, smoothstep, step, clamp, abs, pow, exp, sin, cos, atan,
+  length, normalize, min, max, vec2, vec3, vec4, float, select,
+} from 'three/tsl';
 
 const COMMON = /* glsl */`
   float sat(float x) { return clamp(x, 0.0, 1.0); }
@@ -202,26 +208,268 @@ const ORIENT_FS = /* glsl */`
   }
 `;
 
-const base = (vs, fs, additive, extra = {}) => new THREE.ShaderMaterial({
-  vertexShader: vs,
-  fragmentShader: fs,
-  transparent: true,
-  depthWrite: false,
-  blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-  side: THREE.DoubleSide,
-  fog: false,
-  ...extra,
+const sat = (x) => clamp(x, 0.0, 1.0);
+const hash11 = Fn(([p]) => {
+  const p2 = fract(p.mul(0.1031)).toVar();
+  p2.mulAssign(p2.add(33.33));
+  p2.mulAssign(p2.add(p2));
+  return fract(p2);
+});
+const vnoise = Fn(([p]) => {
+  const i = floor(p);
+  const f = fract(p);
+  const u = f.mul(f).mul(float(3.0).sub(f.mul(2.0)));
+  const a = hash11(i.x.add(i.y.mul(57.0)));
+  const b = hash11(i.x.add(1.0).add(i.y.mul(57.0)));
+  const c = hash11(i.x.add(i.y.add(1.0).mul(57.0)));
+  const d = hash11(i.x.add(1.0).add(i.y.add(1.0).mul(57.0)));
+  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 });
 
-/** Build the three material families. `uniforms.uTime` is shared so one assignment advances every pool. */
+const deadClip = vec4(2.0, 2.0, 2.0, 1.0);
+
+function makePointMaterial(uTimeNode, additive) {
+  const mat = new MeshBasicNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    side: THREE.DoubleSide,
+    fog: false,
+  });
+  const aA = attribute('aA', 'vec4');
+  const aB = attribute('aB', 'vec4');
+  const aC = attribute('aC', 'vec4');
+  const aD = attribute('aD', 'vec4');
+  const aE = attribute('aE', 'vec4');
+
+  const age = uTimeNode.sub(aA.w);
+  const life = max(aB.w, 0.001);
+  const k = age.div(life);
+  const alive = age.greaterThanEqual(0.0).and(k.lessThan(1.0));
+
+  mat.vertexNode = Fn(() => {
+    const t = max(age, 0.0);
+    const drag = max(aD.w, 0.001);
+    const travel = float(1.0).sub(exp(drag.negate().mul(t))).div(drag);
+    const disp = aB.xyz.mul(travel).add(vec3(0.0, float(-0.5).mul(aD.z).mul(t).mul(t), 0.0));
+    const centre = aA.xyz.add(disp);
+    const size = mix(aD.x, aD.y, sat(k));
+    const mv = cameraViewMatrix.mul(vec4(centre, 1.0)).toVar();
+    const vel = aB.xyz.mul(exp(drag.negate().mul(t))).add(vec3(0.0, aD.z.negate().mul(t), 0.0));
+    const vv = cameraViewMatrix.mul(vec4(vel, 0.0)).xy;
+    const sp = length(vv);
+    const dir = vv.div(max(sp, 0.0001));
+    const perp = vec2(dir.y.negate(), dir.x);
+    const len = size.mul(float(1.0).add(aE.x.mul(min(sp, 30.0)).mul(0.12))).mul(step(0.05, sp))
+      .add(size.mul(float(1.0).sub(step(0.05, sp))));
+    const offStretch = perp.mul(positionLocal.x).mul(size).add(dir.mul(positionLocal.y).mul(len));
+    const off = select(aE.x.greaterThan(0.001), offStretch, positionLocal.xy.mul(size));
+    mv.xy.addAssign(off);
+    return select(alive, cameraProjectionMatrix.mul(mv), deadClip);
+  })();
+
+  const vC = varying(aC);
+  const vUv = varying(positionLocal.xy.mul(2.0));
+  const vK = varying(k);
+  const vShape = varying(aE.y);
+  const vSeed = varying(aE.z);
+
+  const evalPoint = () => {
+    const r2 = dot(vUv, vUv);
+    const inside = float(1.0).sub(sat(r2));
+    const insideSafe = max(inside, 0.0001);
+    const kv = sat(vK);
+
+    // 0: soft glow
+    const a0 = inside.mul(inside);
+    const c0 = vC.rgb.add(vec3(1.0).mul(pow(insideSafe, 4.0).mul(0.55).mul(float(1.0).sub(kv))));
+    // 1: hard spark
+    const a1 = pow(insideSafe, 3.0);
+    const c1 = vC.rgb.add(vec3(1.0).mul(pow(insideSafe, 6.0).mul(0.8)));
+    // 2: smoke puff
+    const n2 = vnoise(vUv.mul(2.6).add(vSeed.mul(17.0))).mul(0.6)
+      .add(vnoise(vUv.mul(5.3).sub(vSeed.mul(9.0))).mul(0.4));
+    const a2 = smoothstep(0.0, 0.55, inside).mul(float(0.55).add(n2.mul(0.6))).mul(smoothstep(0.0, 0.12, kv));
+    // 3: star flare
+    const ang = vSeed.mul(6.2831);
+    const ca = cos(ang), sa = sin(ang);
+    const q = vec2(ca.mul(vUv.x).add(sa.mul(vUv.y)), sa.negate().mul(vUv.x).add(ca.mul(vUv.y)));
+    const cross1 = exp(abs(q.x).negate().mul(16.0)).mul(exp(abs(q.y).negate().mul(2.4)));
+    const cross2 = exp(abs(q.y).negate().mul(16.0)).mul(exp(abs(q.x).negate().mul(2.4)));
+    const a3 = sat(cross1.add(cross2).add(pow(insideSafe, 2.0).mul(1.2)));
+    const c3 = vC.rgb.add(vec3(1.0).mul(pow(insideSafe, 3.0).mul(0.8)));
+    // 4: fire body
+    const n4 = vnoise(vUv.mul(3.1).add(vSeed.mul(31.0)));
+    const a4 = pow(insideSafe, 1.3).mul(float(0.7).add(n4.mul(0.5)));
+    const c4 = mix(vC.rgb, vec3(1.0, 0.92, 0.7), float(1.0).sub(kv).mul(float(1.0).sub(kv)).mul(0.6));
+
+    const a = select(vShape.lessThan(0.5), a0,
+      select(vShape.lessThan(1.5), a1,
+        select(vShape.lessThan(2.5), a2,
+          select(vShape.lessThan(3.5), a3, a4))));
+    const col = select(vShape.lessThan(0.5), c0,
+      select(vShape.lessThan(1.5), c1,
+        select(vShape.lessThan(2.5), vC.rgb,
+          select(vShape.lessThan(3.5), c3, c4))));
+
+    const isSmoke = vShape.greaterThan(1.5).and(vShape.lessThan(2.5));
+    const fade = pow(max(float(1.0).sub(kv), 0.0001), select(isSmoke, 1.0, 1.6))
+      .mul(smoothstep(0.0, 0.04, kv.add(0.04)));
+    return { col: max(col, vec3(0.0)), alpha: sat(a.mul(vC.a).mul(fade)) };
+  };
+
+  mat.colorNode = Fn(() => evalPoint().col)();
+  mat.opacityNode = Fn(() => evalPoint().alpha)();
+  return mat;
+}
+
+function makeStreakMaterial(uTimeNode) {
+  const mat = new MeshBasicNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+    fog: false,
+  });
+  const aA = attribute('aA', 'vec4');
+  const aB = attribute('aB', 'vec4');
+  const aC = attribute('aC', 'vec4');
+  const aD = attribute('aD', 'vec4');
+
+  const age = uTimeNode.sub(aA.w);
+  const life = max(aB.w, 0.001);
+  const k = age.div(life);
+  const alive = age.greaterThanEqual(0.0).and(k.lessThan(1.0));
+  const moving = step(0.5, aD.y);
+
+  mat.vertexNode = Fn(() => {
+    const A = aA.xyz;
+    const d = aB.xyz.sub(A);
+    const len = max(length(d), 0.001);
+    const dir = d.div(len);
+    const t = max(age, 0.0);
+    const head = mix(len, min(len, aD.y.mul(t)), moving);
+    const tail = mix(0.0, clamp(aD.y.mul(t).sub(aD.z), 0.0, len), moving);
+    const s = mix(tail, head, positionLocal.y.add(0.5));
+    const p = A.add(dir.mul(s));
+    const toCam = cameraPosition.sub(p);
+    const sideRaw = cross(dir, toCam);
+    const sl = length(sideRaw);
+    const side = select(sl.greaterThan(0.0001), sideRaw.div(max(sl, 0.0001)), vec3(0.0, 1.0, 0.0));
+    const w = aD.x.mul(float(1.0).add(aD.w.mul(k)))
+      .mul(float(1.0).sub(float(0.5).mul(k).mul(float(1.0).sub(moving))))
+      .mul(mix(1.0, float(0.35).add(positionLocal.y.add(0.5).mul(0.65)), moving));
+    const wp = p.add(side.mul(positionLocal.x).mul(2.0).mul(w));
+    return select(alive, cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(wp, 1.0))), deadClip);
+  })();
+
+  const vC = varying(aC);
+  const vUv = varying(vec2(positionLocal.x.mul(2.0), positionLocal.y.add(0.5)));
+  const vK = varying(k);
+  const vMoving = varying(moving);
+
+  const evalStreak = () => {
+    const across = abs(vUv.x);
+    const core = exp(across.mul(across).negate().mul(7.0));
+    const halo = exp(across.mul(across).negate().mul(1.4)).mul(0.35);
+    const along = sat(vUv.y);
+    const beamBody = smoothstep(0.0, 0.07, along).mul(smoothstep(1.0, 0.93, along))
+      .mul(float(0.85).add(sin(uTimeNode.mul(60.0).add(along.mul(9.0))).mul(0.15)));
+    const body = mix(beamBody, pow(max(along, 0.0001), 1.7), vMoving);
+    const kv = sat(vK);
+    const fade = mix(pow(max(float(1.0).sub(kv), 0.0001), 1.4), 1.0, vMoving);
+    const col = vC.rgb.mul(float(0.6).add(halo))
+      .add(vec3(1.0).mul(core).mul(float(0.35).add(along.mul(vMoving).mul(0.65)).add(float(1.0).sub(vMoving).mul(0.3))));
+    const a = sat(core.add(halo).mul(body).mul(fade).mul(vC.a));
+    return { col: max(col, vec3(0.0)), a };
+  };
+
+  mat.colorNode = Fn(() => evalStreak().col)();
+  mat.opacityNode = Fn(() => evalStreak().a)();
+  return mat;
+}
+
+function makeOrientMaterial(uTimeNode, additive, extra = {}) {
+  const mat = new MeshBasicNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    side: THREE.DoubleSide,
+    fog: false,
+    ...extra,
+  });
+  const aA = attribute('aA', 'vec4');
+  const aB = attribute('aB', 'vec4');
+  const aC = attribute('aC', 'vec4');
+  const aD = attribute('aD', 'vec4');
+
+  const age = uTimeNode.sub(aA.w);
+  const life = max(aB.w, 0.001);
+  const k = age.div(life);
+  const alive = age.greaterThanEqual(0.0).and(k.lessThan(1.0));
+
+  mat.vertexNode = Fn(() => {
+    const nl = length(aB.xyz);
+    const n = select(nl.greaterThan(0.001), aB.xyz.div(max(nl, 0.0001)), vec3(0.0, 1.0, 0.0));
+    const helper = select(abs(n.y).lessThan(0.99), vec3(0.0, 1.0, 0.0), vec3(1.0, 0.0, 0.0));
+    const tx = normalize(cross(helper, n));
+    const bx = cross(n, tx);
+    const ease = float(1.0).sub(float(1.0).sub(sat(k)).mul(float(1.0).sub(sat(k))));
+    const radius = mix(aD.x, aD.y, select(aD.z.greaterThan(1.5), 1.0, ease));
+    const p = aA.xyz.add(n.mul(0.05)).add(tx.mul(positionLocal.x).add(bx.mul(positionLocal.y)).mul(2.0).mul(radius));
+    return select(alive, cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p, 1.0))), deadClip);
+  })();
+
+  const vC = varying(aC);
+  const vUv = varying(positionLocal.xy.mul(2.0));
+  const vK = varying(k);
+  const vShape = varying(aD.z);
+  const vAux = varying(aD.w);
+  const vSeed = varying(fract(aA.x.mul(0.37).add(aA.z.mul(0.61))));
+
+  const evalOrient = () => {
+    const r = length(vUv);
+    const kv = sat(vK);
+    // 0: ring
+    const w = max(vAux, 0.02);
+    const a0Base = smoothstep(float(1.0).sub(w).sub(0.06), float(1.0).sub(w.mul(0.5)), r)
+      .mul(float(1.0).sub(smoothstep(1.0 - 0.04, 1.0, r)));
+    const c0 = vC.rgb.add(vec3(1.0).mul(a0Base).mul(0.25).mul(float(1.0).sub(kv)));
+    const a0 = a0Base.mul(pow(max(float(1.0).sub(kv), 0.0001), 1.3));
+    // 1: telegraph disc
+    const rim = smoothstep(0.9, 0.97, r).mul(float(1.0).sub(smoothstep(0.985, 1.0, r)));
+    const fill = float(1.0).sub(smoothstep(kv.sub(0.02), kv.add(0.02), r)).mul(0.55);
+    const floor_ = float(1.0).sub(smoothstep(0.96, 1.0, r)).mul(0.12);
+    const pulse = float(0.8).add(sin(kv.mul(60.0)).mul(0.2));
+    const a1 = rim.mul(pulse).add(fill.mul(float(1.0).sub(r.mul(0.4)))).add(floor_).mul(smoothstep(0.0, 0.06, kv.add(0.06)));
+    const c1 = mix(vC.rgb, vec3(1.0, 0.85, 0.6), fill.mul(0.4));
+    // 2: scorch decal
+    const ang = atan(vUv.y, vUv.x);
+    const edge = float(0.62)
+      .add(vnoise(vec2(ang.mul(1.7).add(vSeed.mul(40.0)), vSeed.mul(13.0))).mul(0.22))
+      .add(vnoise(vec2(ang.mul(5.0), vSeed.mul(7.0))).mul(0.12));
+    const a2 = float(1.0).sub(smoothstep(edge.mul(0.5), edge, r)).mul(float(1.0).sub(smoothstep(0.6, 1.0, kv)));
+    const c2 = vC.rgb.mul(float(0.6).add(vnoise(vUv.mul(4.0).add(vSeed.mul(9.0))).mul(0.4)));
+
+    const a = select(vShape.lessThan(0.5), a0, select(vShape.lessThan(1.5), a1, a2));
+    const col = select(vShape.lessThan(0.5), c0, select(vShape.lessThan(1.5), c1, c2));
+    return { col: max(col, vec3(0.0)), alpha: sat(a.mul(vC.a)) };
+  };
+
+  mat.colorNode = Fn(() => evalOrient().col)();
+  mat.opacityNode = Fn(() => evalOrient().alpha)();
+  return mat;
+}
+
+/** Build the three material families. `uTime` is shared so one assignment advances every pool. */
 export function makeVfxMaterials(uTime) {
-  const u = () => ({ uTime });
+  const uTimeNode = reference('value', 'float', uTime);
   return {
-    glow: base(POINT_VS, POINT_FS, true, { uniforms: u() }),
-    smoke: base(POINT_VS, POINT_FS, false, { uniforms: u() }),
-    streak: base(STREAK_VS, STREAK_FS, true, { uniforms: u() }),
-    ring: base(ORIENT_VS, ORIENT_FS, true, { uniforms: u(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-    decal: base(ORIENT_VS, ORIENT_FS, false, { uniforms: u(), polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+    glow: makePointMaterial(uTimeNode, true),
+    smoke: makePointMaterial(uTimeNode, false),
+    streak: makeStreakMaterial(uTimeNode),
+    ring: makeOrientMaterial(uTimeNode, true, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    decal: makeOrientMaterial(uTimeNode, false, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
   };
 }
 

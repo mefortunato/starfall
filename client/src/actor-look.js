@@ -10,6 +10,12 @@
 // tests/actor-look.test.js can import this file under Node.
 
 import * as THREE from 'three';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import {
+  Fn, uniform, texture, positionLocal, normalView, positionView, uv,
+  floor, fract, dot, mix, smoothstep, step, clamp, abs, pow, max, sin,
+  normalize, vec3, vec4, float, Discard, If, select,
+} from 'three/tsl';
 import { ACTOR_LOOK, FACTION_LOOK, FACTION_HUE } from './actor-look-data.js';
 import { getQuality } from './quality.js';
 
@@ -54,72 +60,89 @@ export function tookDamage(prev, now) {
   return typeof prev === 'number' && typeof now === 'number' && now < prev - 0.5;
 }
 
-// ------------------------------------------------------------------ the shader patch
+// ------------------------------------------------------------------ the TSL shader patch
 
-const VERT_DECL = 'varying vec3 vBind;\nuniform mat4 uToModel;\n';
-const FRAG_DECL = `
-varying vec3 vBind;
-uniform float uKind;       // 0 skin/eyes/hair, 1 armour, 2 shoes
-uniform float uRim, uRimPower, uFlash, uFade, uPlateMix, uTrimBelow, uAccentGlow, uEdgeWidth;
-uniform vec3 uRimColor, uPlate, uTrim, uAccent, uAccent2;
-uniform vec3 uBindMin;
-uniform vec4 uBands;       // belt lo/hi, chest lo/hi (fractions of height)
-uniform vec4 uShoulder;    // |x| lo/hi, y lo/hi (fractions of height)
-float alH(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
-float alN(vec3 p) {
-  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(alH(i), alH(i + vec3(1,0,0)), f.x), mix(alH(i + vec3(0,1,0)), alH(i + vec3(1,1,0)), f.x), f.y),
-             mix(mix(alH(i + vec3(0,0,1)), alH(i + vec3(1,0,1)), f.x), mix(alH(i + vec3(0,1,1)), alH(i + vec3(1,1,1)), f.x), f.y), f.z);
-}
-`;
+const alH = Fn(([p]) => fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))).mul(43758.5453)));
 
-/** Patch a cloned MeshStandardMaterial. `u` holds this actor's uniforms (shared objects), `kind` the per-material kind. */
+const alN = Fn(([p]) => {
+  const i = floor(p);
+  const f = fract(p);
+  const u = f.mul(f).mul(float(3.0).sub(f.mul(2.0)));
+  return mix(
+    mix(
+      mix(alH(i), alH(i.add(vec3(1, 0, 0))), u.x),
+      mix(alH(i.add(vec3(0, 1, 0))), alH(i.add(vec3(1, 1, 0))), u.x),
+      u.y,
+    ),
+    mix(
+      mix(alH(i.add(vec3(0, 0, 1))), alH(i.add(vec3(1, 0, 1))), u.x),
+      mix(alH(i.add(vec3(0, 1, 1))), alH(i.add(vec3(1, 1, 1))), u.x),
+      u.y,
+    ),
+    u.z,
+  );
+});
+
+/** Patch a MeshStandardNodeMaterial. `u` holds this actor's uniforms, `kind` the per-material kind. */
 function patchMaterial(mat, u, kind, bindMin, height) {
   mat.userData.actorLook = true;
-  const own = { uKind: { value: kind }, uToModel: { value: new THREE.Matrix4() } };
-  mat.userData.look = own;
-  mat.customProgramCacheKey = () => `actorlook1_${height.toFixed(4)}`;
-  mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u, own);
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERT_DECL}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvBind = (uToModel * vec4(transformed, 1.0)).xyz;`);
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\n${FRAG_DECL}`)
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        float dEdge = 0.0;
-        vec3 nb = (vBind - uBindMin) / ${height.toFixed(4)};
-        if (uFade > 0.001) {
-          float dn = alN(nb * 11.0) * 0.65 + alN(nb * 27.0) * 0.35;
-          if (dn < uFade) discard;
-          dEdge = 1.0 - smoothstep(0.0, uEdgeWidth, dn - uFade);
-        }`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        vec3 accentEm = vec3(0.0);
-        if (uKind > 0.5) {
-          float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-          vec3 plate = uPlate * (0.6 + lum * 1.2);
-          vec3 trim = uTrim * (0.5 + lum * 1.2);
-          vec3 c = mix(diffuseColor.rgb, plate, uPlateMix);
-          c = mix(c, trim, (1.0 - smoothstep(uTrimBelow * 0.6, uTrimBelow, lum)) * uPlateMix);
-          diffuseColor.rgb = uKind > 1.5 ? mix(diffuseColor.rgb, trim * 0.8, uPlateMix) : c;
-          if (uKind < 1.5 && uAccentGlow > 0.0) {
-            float belt = smoothstep(uBands.x - 0.004, uBands.x, nb.y) * (1.0 - smoothstep(uBands.y, uBands.y + 0.004, nb.y));
-            float chest = smoothstep(uBands.z - 0.004, uBands.z, nb.y) * (1.0 - smoothstep(uBands.w, uBands.w + 0.004, nb.y));
-            float sx = smoothstep(uShoulder.x - 0.004, uShoulder.x, abs(nb.x)) * (1.0 - smoothstep(uShoulder.y, uShoulder.y + 0.004, abs(nb.x)));
-            float sy = smoothstep(uShoulder.z - 0.004, uShoulder.z, nb.y) * (1.0 - smoothstep(uShoulder.w, uShoulder.w + 0.004, nb.y));
-            accentEm = uAccent * max(belt, sx * sy) + uAccent2 * chest;
-          }
-        }`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        {
-          float rimF = pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), uRimPower);
-          totalEmissiveRadiance += uRimColor * rimF * uRim;
-          totalEmissiveRadiance += accentEm * uAccentGlow;
-          totalEmissiveRadiance += vec3(1.0, 0.82, 0.62) * uFlash;
-          totalEmissiveRadiance += uAccent * 2.2 * dEdge * step(0.001, uFade);
-        }`);
+  const uKind = uniform(kind);
+  const uToModel = uniform(new THREE.Matrix4());
+  mat.userData.look = { uKind, uToModel };
+
+  const baseColorVec = vec3(mat.color.r, mat.color.g, mat.color.b);
+  const baseEmissiveVec = mat.emissive ? vec3(mat.emissive.r, mat.emissive.g, mat.emissive.b).mul(mat.emissiveIntensity ?? 1) : vec3(0);
+
+  const evalLook = () => {
+    const vBind = uToModel.mul(vec4(positionLocal, 1.0)).xyz;
+    const nb = vBind.sub(u.uBindMin).div(height);
+    const dEdge = float(0.0).toVar();
+    If(u.uFade.greaterThan(0.001), () => {
+      const dn = alN(nb.mul(11.0)).mul(0.65).add(alN(nb.mul(27.0)).mul(0.35));
+      If(dn.lessThan(u.uFade), () => {
+        Discard();
+      });
+      dEdge.assign(float(1.0).sub(smoothstep(0.0, u.uEdgeWidth, dn.sub(u.uFade))));
+    });
+
+    const sampled = mat.map ? texture(mat.map, uv()).mul(vec4(baseColorVec, 1.0)) : vec4(baseColorVec, 1.0);
+    const col = sampled.rgb.toVar();
+    const accentEm = vec3(0.0).toVar();
+
+    If(uKind.greaterThan(0.5), () => {
+      const lum = dot(col, vec3(0.299, 0.587, 0.114));
+      const plate = u.uPlate.mul(float(0.6).add(lum.mul(1.2)));
+      const trim = u.uTrim.mul(float(0.5).add(lum.mul(1.2)));
+      const c = mix(col, plate, u.uPlateMix).toVar();
+      c.assign(mix(c, trim, float(1.0).sub(smoothstep(u.uTrimBelow.mul(0.6), u.uTrimBelow, lum)).mul(u.uPlateMix)));
+      col.assign(select(uKind.greaterThan(1.5), mix(col, trim.mul(0.8), u.uPlateMix), c));
+      If(uKind.lessThan(1.5).and(u.uAccentGlow.greaterThan(0.0)), () => {
+        const belt = smoothstep(u.uBands.x.sub(0.004), u.uBands.x, nb.y).mul(float(1.0).sub(smoothstep(u.uBands.y, u.uBands.y.add(0.004), nb.y)));
+        const chest = smoothstep(u.uBands.z.sub(0.004), u.uBands.z, nb.y).mul(float(1.0).sub(smoothstep(u.uBands.w, u.uBands.w.add(0.004), nb.y)));
+        const sx = smoothstep(u.uShoulder.x.sub(0.004), u.uShoulder.x, abs(nb.x)).mul(float(1.0).sub(smoothstep(u.uShoulder.y, u.uShoulder.y.add(0.004), abs(nb.x))));
+        const sy = smoothstep(u.uShoulder.z.sub(0.004), u.uShoulder.z, nb.y).mul(float(1.0).sub(smoothstep(u.uShoulder.w, u.uShoulder.w.add(0.004), nb.y)));
+        accentEm.assign(u.uAccent.mul(max(belt, sx.mul(sy))).add(u.uAccent2.mul(chest)));
+      });
+    });
+
+    return { col, alpha: sampled.a, accentEm, dEdge };
   };
+
+  mat.colorNode = Fn(() => {
+    const { col, alpha } = evalLook();
+    return vec4(col, alpha);
+  })();
+
+  mat.emissiveNode = Fn(() => {
+    const { accentEm, dEdge } = evalLook();
+    const rimF = pow(float(1.0).sub(clamp(dot(normalize(normalView), normalize(positionView.negate())), 0.0, 1.0)), u.uRimPower);
+    return baseEmissiveVec
+      .add(u.uRimColor.mul(rimF).mul(u.uRim))
+      .add(accentEm.mul(u.uAccentGlow))
+      .add(vec3(1.0, 0.82, 0.62).mul(u.uFlash))
+      .add(u.uAccent.mul(2.2).mul(dEdge).mul(step(0.001, u.uFade)));
+  })();
+
   mat.needsUpdate = true;
 }
 
@@ -154,22 +177,29 @@ export class ActorLook {
     const height = Math.max(0.5, _box.max.y - _box.min.y);
     const A = ACTOR_LOOK, F = this.F, col = (c) => new THREE.Color(c);
     this.u = {
-      uRim: { value: 0 }, uRimPower: { value: A.rimPower },
-      uRimColor: { value: col(A.rimColor).lerp(col(F?.rimTint ?? A.rimColor), F ? A.rimFactionShare : 0) },
-      uFlash: { value: 0 }, uFade: { value: 0 }, uEdgeWidth: { value: A.deathEdge },
-      uPlate: { value: col(F?.plate ?? '#ffffff') }, uTrim: { value: col(F?.trim ?? '#000000') },
-      uPlateMix: { value: F ? F.plateMix : 0 }, uTrimBelow: { value: F?.trimBelow ?? 0 },
-      uAccent: { value: col(F?.accent ?? '#000000') }, uAccent2: { value: col(F?.accent2 ?? F?.accent ?? '#000000') }, uAccentGlow: { value: F ? F.accentGlow : 0 },
-      uBindMin: { value: new THREE.Vector3(_box.min.x + (_box.max.x - _box.min.x) / 2, _box.min.y, _box.min.z + (_box.max.z - _box.min.z) / 2) },
-      uBands: { value: new THREE.Vector4(...A.accent.belt, ...A.accent.chest) },
-      uShoulder: { value: new THREE.Vector4(...A.accent.shoulder, ...A.accent.shoulderY) },
+      uRim: uniform(0),
+      uRimPower: uniform(A.rimPower),
+      uRimColor: uniform(col(A.rimColor).lerp(col(F?.rimTint ?? A.rimColor), F ? A.rimFactionShare : 0)),
+      uFlash: uniform(0),
+      uFade: uniform(0),
+      uEdgeWidth: uniform(A.deathEdge),
+      uPlate: uniform(col(F?.plate ?? '#ffffff')),
+      uTrim: uniform(col(F?.trim ?? '#000000')),
+      uPlateMix: uniform(F ? F.plateMix : 0),
+      uTrimBelow: uniform(F?.trimBelow ?? 0),
+      uAccent: uniform(col(F?.accent ?? '#000000')),
+      uAccent2: uniform(col(F?.accent2 ?? F?.accent ?? '#000000')),
+      uAccentGlow: uniform(F ? F.accentGlow : 0),
+      uBindMin: uniform(new THREE.Vector3(_box.min.x + (_box.max.x - _box.min.x) / 2, _box.min.y, _box.min.z + (_box.max.z - _box.min.z) / 2)),
+      uBands: uniform(new THREE.Vector4(...A.accent.belt, ...A.accent.chest)),
+      uShoulder: uniform(new THREE.Vector4(...A.accent.shoulder, ...A.accent.shoulderY)),
     };
     this.height = height;
     for (const o of meshes) {
       const src = o.material;
       if (!src || Array.isArray(src)) continue;
       const kind = classifyMaterial(src.name);
-      const mat = src.clone();
+      const mat = new MeshStandardNodeMaterial().copy(src);
       patchMaterial(mat, this.u, kind === 'armour' ? 1 : kind === 'shoes' ? 2 : 0, this.u.uBindMin.value, height);
       mat.userData.look.uToModel.value.multiplyMatrices(_inv, o.matrixWorld);
       mat.userData.kind = kind;

@@ -5,71 +5,97 @@
 // slabs with graphite trim; Unbound pads are dark ash-stone with rust plates. Visual only: the ground stays terrain.
 
 import * as THREE from 'three';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import {
+  Fn, attribute, floor, fract, dot, mix, smoothstep, step, clamp, abs, length,
+  min, max, fwidth, vec2, vec3, float, select, If,
+} from 'three/tsl';
 import { PROPS } from './props-data.js';
 
-const GLSL = `
-  float bHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-  float bNoise(vec2 p) {
-    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(bHash(i), bHash(i + vec2(1.0, 0.0)), f.x), mix(bHash(i + vec2(0.0, 1.0)), bHash(i + vec2(1.0, 1.0)), f.x), f.y);
-  }`;
+const bHash = Fn(([p]) => {
+  const p2 = fract(p.mul(vec2(123.34, 456.21))).toVar();
+  p2.addAssign(dot(p2, p2.add(45.32)));
+  return fract(p2.x.mul(p2.y));
+});
 
-const v3 = (hex) => { const c = new THREE.Color(hex); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
+const bNoise = Fn(([p]) => {
+  const i = floor(p);
+  const f = fract(p);
+  const u = f.mul(f).mul(float(3.0).sub(f.mul(2.0)));
+  return mix(
+    mix(bHash(i), bHash(i.add(vec2(1, 0))), u.x),
+    mix(bHash(i.add(vec2(0, 1))), bHash(i.add(vec2(1, 1))), u.x),
+    u.y,
+  );
+});
+
+const c3 = (hex) => {
+  const c = new THREE.Color(hex);
+  return vec3(c.r, c.g, c.b);
+};
 
 function padMaterial() {
   const P = PROPS.pad, A = P.aurex, U = P.unbound;
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-  mat.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aLocal;\nvarying vec3 vLocal;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocal = aLocal;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vLocal;\n${GLSL}`)
-      .replace('#include <color_fragment>', `
-        vec2 lp = vLocal.xy;
-        float kind = vLocal.z;
-        float r = length(lp);
-        vec2 dir = lp / max(r, 1e-3);
-        // Rim of the paving: wobbles with the angle and breaks up into patches over the fringe width.
-        float rimN = bNoise(dir * 3.0 + 7.0) * 0.6 + bNoise(dir * 9.0 - 3.0) * 0.4;
-        float rim = ${P.radius.toFixed(2)} + (rimN - 0.5) * ${P.fringe.toFixed(2)};
-        float patch_ = bNoise(lp * 0.32) * 0.6 + bNoise(lp * 1.15 + 9.0) * 0.4;
-        float cov = 1.0 - smoothstep(rim - ${P.fringe.toFixed(2)}, rim + 0.6, r + (patch_ - 0.5) * ${(P.fringe * 0.9).toFixed(2)});
-        float edgeNear = 1.0 - smoothstep(0.0, ${(P.fringe * 2).toFixed(2)}, rim - r);   // 1 at the rim, 0 well inside
-        vec2 sp = lp / ${P.slab.toFixed(2)};
-        vec2 cell = floor(sp), cf = fract(sp);
-        float jd = min(min(cf.x, 1.0 - cf.x), min(cf.y, 1.0 - cf.y)) * ${P.slab.toFixed(2)};
-        float joint = 1.0 - smoothstep(${(P.joint * P.slab * 0.35).toFixed(3)}, ${(P.joint * P.slab).toFixed(3)}, jd);
-        joint *= 1.0 - smoothstep(0.08, 0.35, fwidth(sp.x) + fwidth(sp.y));   // fade the joints out where they would alias
-        float tone = bHash(cell + 3.1);
-        vec3 stone = kind < 0.5 ? ${v3(A.stone)} : ${v3(U.stone)};
-        vec3 stoneD = kind < 0.5 ? ${v3(A.stoneDark)} : ${v3(U.stoneDark)};
-        vec3 jointC = kind < 0.5 ? ${v3(A.joint)} : ${v3(U.joint)};
-        vec3 trimC = kind < 0.5 ? ${v3(A.trim)} : ${v3(U.trim)};
-        vec3 mossC = kind < 0.5 ? ${v3(A.moss)} : ${v3(U.moss)};
-        vec3 pc = mix(stone, stoneD, smoothstep(0.55, 1.0, tone) * 0.55 + bNoise(lp * 0.6) * 0.25);
-        pc *= 0.86 + 0.22 * bHash(cell + 9.7);
-        pc *= mix(vec3(1.05, 1.0, 0.9), vec3(0.92, 0.98, 1.06), bHash(cell + 2.3));   // warm and cool slabs
-        // Unbound: some slabs are rust plates.
-        if (kind > 0.5) pc = mix(pc, ${v3(U.trim)} * 0.75, step(0.86, bHash(cell + 17.3)) * 0.8);
-        // Hairline cracks and stains.
-        float crack = 1.0 - smoothstep(0.0, 0.018, abs(bNoise(lp * 0.55) - 0.5));
-        crack *= step(0.55, bHash(cell + 5.5));
-        float stain = bNoise(lp * 0.21 + 31.0);
-        pc *= 1.0 - 0.18 * smoothstep(0.55, 0.9, stain);
-        pc = mix(pc, jointC, joint * 0.7);
-        pc = mix(pc, jointC * 0.7, crack * 0.8);
-        // Inlaid trim rings (stronghold plaza): two bands with a gap of plain paving between.
-        float ringA = 1.0 - smoothstep(0.25, 0.55, abs(r - 22.0));
-        float ringB = 1.0 - smoothstep(0.3, 0.6, abs(r - 58.0));
-        pc = mix(pc, trimC, max(ringA, ringB) * (1.0 - smoothstep(0.3, 1.2, fwidth(r))) * 0.75);
-        // Moss and grass creeping in from the rim, thickest in the joints and cracks.
-        float mossN = bNoise(lp * 0.9 + 4.0) * 0.6 + bNoise(lp * 2.7) * 0.4;
-        float moss = edgeNear * smoothstep(0.35, 0.75, mossN + joint * 0.25 + crack * 0.2) + joint * 0.12 * smoothstep(0.55, 0.9, mossN);
-        pc = mix(pc, mossC * (0.8 + 0.4 * bNoise(lp * 5.0)), clamp(moss, 0.0, 0.92));
-        diffuseColor = vec4(pc, clamp(cov * (1.0 - 0.3 * edgeNear * smoothstep(0.55, 0.95, mossN)), 0.0, 1.0));
-      `);
+  const mat = new MeshStandardNodeMaterial({
+    roughness: 0.92,
+    metalness: 0,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
+  });
+
+  const evalPad = () => {
+    const aLocal = attribute('aLocal', 'vec3');
+    const lp = aLocal.xy;
+    const kind = aLocal.z;
+    const r = length(lp);
+    const dir = lp.div(max(r, 1e-3));
+    const rimN = bNoise(dir.mul(3.0).add(7.0)).mul(0.6).add(bNoise(dir.mul(9.0).sub(3.0)).mul(0.4));
+    const rim = float(P.radius).add(rimN.sub(0.5).mul(P.fringe));
+    const patch = bNoise(lp.mul(0.32)).mul(0.6).add(bNoise(lp.mul(1.15).add(9.0)).mul(0.4));
+    const cov = float(1.0).sub(smoothstep(rim.sub(P.fringe), rim.add(0.6), r.add(patch.sub(0.5).mul(P.fringe * 0.9))));
+    const edgeNear = float(1.0).sub(smoothstep(0.0, P.fringe * 2, rim.sub(r)));
+    const sp = lp.div(P.slab);
+    const cell = floor(sp);
+    const cf = fract(sp);
+    const jd = min(min(cf.x, float(1.0).sub(cf.x)), min(cf.y, float(1.0).sub(cf.y))).mul(P.slab);
+    const joint = float(1.0).sub(smoothstep(P.joint * P.slab * 0.35, P.joint * P.slab, jd))
+      .mul(float(1.0).sub(smoothstep(0.08, 0.35, fwidth(sp.x).add(fwidth(sp.y)))));
+    const tone = bHash(cell.add(3.1));
+    const isUnbound = kind.greaterThan(0.5);
+    const stone = select(isUnbound, c3(U.stone), c3(A.stone));
+    const stoneD = select(isUnbound, c3(U.stoneDark), c3(A.stoneDark));
+    const jointC = select(isUnbound, c3(U.joint), c3(A.joint));
+    const trimC = select(isUnbound, c3(U.trim), c3(A.trim));
+    const mossC = select(isUnbound, c3(U.moss), c3(A.moss));
+
+    const pc = mix(stone, stoneD, smoothstep(0.55, 1.0, tone).mul(0.55).add(bNoise(lp.mul(0.6)).mul(0.25))).toVar();
+    pc.mulAssign(float(0.86).add(bHash(cell.add(9.7)).mul(0.22)));
+    pc.mulAssign(mix(vec3(1.05, 1.0, 0.9), vec3(0.92, 0.98, 1.06), bHash(cell.add(2.3))));
+    If(isUnbound, () => {
+      pc.assign(mix(pc, c3(U.trim).mul(0.75), step(0.86, bHash(cell.add(17.3))).mul(0.8)));
+    });
+    const crack = float(1.0).sub(smoothstep(0.0, 0.018, abs(bNoise(lp.mul(0.55)).sub(0.5))))
+      .mul(step(0.55, bHash(cell.add(5.5))));
+    const stain = bNoise(lp.mul(0.21).add(31.0));
+    pc.mulAssign(float(1.0).sub(smoothstep(0.55, 0.9, stain).mul(0.18)));
+    pc.assign(mix(pc, jointC, joint.mul(0.7)));
+    pc.assign(mix(pc, jointC.mul(0.7), crack.mul(0.8)));
+    const ringA = float(1.0).sub(smoothstep(0.25, 0.55, abs(r.sub(22.0))));
+    const ringB = float(1.0).sub(smoothstep(0.3, 0.6, abs(r.sub(58.0))));
+    pc.assign(mix(pc, trimC, max(ringA, ringB).mul(float(1.0).sub(smoothstep(0.3, 1.2, fwidth(r)))).mul(0.75)));
+    const mossN = bNoise(lp.mul(0.9).add(4.0)).mul(0.6).add(bNoise(lp.mul(2.7)).mul(0.4));
+    const moss = edgeNear.mul(smoothstep(0.35, 0.75, mossN.add(joint.mul(0.25)).add(crack.mul(0.2))))
+      .add(joint.mul(0.12).mul(smoothstep(0.55, 0.9, mossN)));
+    pc.assign(mix(pc, mossC.mul(float(0.8).add(bNoise(lp.mul(5.0)).mul(0.4))), clamp(moss, 0.0, 0.92)));
+    const alpha = clamp(cov.mul(float(1.0).sub(edgeNear.mul(0.3).mul(smoothstep(0.55, 0.95, mossN)))), 0.0, 1.0);
+    return { pc, alpha };
   };
+
+  mat.colorNode = Fn(() => evalPad().pc)();
+  mat.opacityNode = Fn(() => evalPad().alpha)();
   return mat;
 }
 

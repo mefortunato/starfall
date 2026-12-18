@@ -3,6 +3,7 @@
 
 import { mountFeedback, noteSeen } from './feedback.js'; // first: it starts the console-error buffer
 import * as THREE from 'three';
+import { WebGPURenderer } from 'three/webgpu';
 import { createRacePicker } from './racepicker.js';
 import { qPrefs } from './q-character.js';
 import { joinLook } from './q-race-data.js';
@@ -15,7 +16,7 @@ import { mountArmory } from './armory.js';
 import { mountHowTo, mountTips } from './onboarding.js';
 import { versionLabel } from './version.js';
 import { loadRememberedLoadout } from './keybinds.js';
-import { initQuality, rendererOptions, applyToRenderer, applyToGame, onQualityChange, mountQualitySelector, setQuality } from './quality.js';
+import { initQuality, rendererOptions, applyToRenderer, applyToGame, onQualityChange, mountQualitySelector, setQuality, rendererBackend } from './quality.js';
 import { createReconnect } from './reconnect.js';
 import { RECONNECT } from './reconnect-data.js';
 import { createAccount, mountAccount } from './account.js';
@@ -43,10 +44,13 @@ startNatureKit(); // Q.6: trees, bushes, rocks and ground cover from the nature 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
 initQuality(); // saved or detected graphics preset, F3 overlay
-const renderer = new THREE.WebGLRenderer({ canvas, ...rendererOptions() });
+const forceWebGL = new URLSearchParams(location.search).has('webgl');
+const renderer = new WebGPURenderer({ canvas, ...rendererOptions(), forceWebGL });
 renderer.setSize(window.innerWidth, window.innerHeight);
-applyToRenderer(renderer); // pixel ratio, shadow map
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+const rendererReady = renderer.init().then(() => {
+  applyToRenderer(renderer); // pixel ratio, shadow map
+});
 
 const store = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(`starfall.${k}`)) ?? d; } catch { return d; } },
@@ -246,6 +250,7 @@ async function playSolo() {
   if (problem) { status(problem); armory.open(); return; }
   status('Preparing the battlefield…');
   document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
+  await rendererReady;
   const seed = (store.get('soloSeed', 1000) + 1) >>> 0;
   store.set('soloSeed', seed);
   net = await startSolo({ seed, soldiers: prefs.size, skill: prefs.skill, settings: { ...armory.settings(), combat: prefs.combat, ...(new URLSearchParams(location.search).has('fog') ? { vision: true } : new URLSearchParams(location.search).has('nofog') ? { vision: false } : {}) } }, router()); // ?fog / ?nofog: force the fog of war on or off in solo (U.4: on by default, VISION.sandbox in vision-data.js; ?nofog is for smoke scenarios that need a fully visible map)
@@ -253,7 +258,7 @@ async function playSolo() {
   net.send(gear ? { ...joinMessage(), gear } : joinMessage());
 }
 
-function playOnline(retry = false, via = null) {
+async function playOnline(retry = false, via = null) {
   if (via) lobbyVia = via; else if (!retry) lobbyVia = null;
   if (!retry) {
     if (via) { lobbyUi.setBusy(true); lobbyUi.setStatus('Establishing uplink…'); }
@@ -262,6 +267,7 @@ function playOnline(retry = false, via = null) {
     refusedText = '';
     document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
   }
+  await rendererReady;
   let closed = false;
   const mine = net = connectOnline(router(), () => {
     if (net !== mine || closed) return; // a stale or repeated close (the socket reports both error and close)
@@ -308,6 +314,8 @@ window.starfall = {
   get game() { return game; },
   /** What the renderer drew last frame (calls, triangles, ...), for budget checks: starfall.renderStats(). */
   renderStats() { return game?.budget?.stats() ?? null; },
+  /** Active renderer backend ('WebGPU' or 'WebGL2'). */
+  rendererBackend() { return rendererBackend(renderer); },
   /** Switch the graphics preset from the console: starfall.setQuality('low'). */
   setQuality(name) { return setQuality(name).name; },
 };
