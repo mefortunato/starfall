@@ -39,6 +39,7 @@ export function createLogger({ write = (line) => console.log(line), now = () => 
     matchEnd: ({ seed, winner, seconds, humans }) => event('match_end', { seed, winner, seconds: Math.round(seconds), humans }),
     connections: ({ open, peak, joined }) => event('connections', { open, peak, joined }),
     refused: (reason) => event('refused', { reason }),
+    aimFlag: ({ seed, id, shots, hits, heads, rejected, accuracy, headRate }) => event('aim_flag', { seed, id, shots, hits, heads, rejected, accuracy, headRate }),
     error: (where, err) => event('error', { where, error: err }),
   };
 }
