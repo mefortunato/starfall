@@ -43,7 +43,7 @@ const auraMaterial = () => {
     side: THREE.FrontSide,
     blending: THREE.AdditiveBlending,
   });
-  mat.uniforms = { uColor, uTime, uAlpha };
+  mat.userData.uniforms = { uColor, uTime, uAlpha };
 
   const evalAura = () => {
     const f = pow(float(1.0).sub(clamp(dot(normalize(normalView), normalize(positionView.negate())), 0.0, 1.0)), 2.2);
@@ -84,7 +84,6 @@ export default function camps(game) {
   root.name = 'camps';
   scene.add(root);
   const geo = new THREE.SphereGeometry(1, 28, 18);
-  const mat = auraMaterial();
 
   const byId = new Map();       // id → { id, x, z, side, kind, n, a, b, aura }
   const lured = new Map();      // alien target id → performance.now() when its Lure hold ends
@@ -147,7 +146,7 @@ export default function camps(game) {
 
   function auraFor(c) {
     if (c.aura) return c.aura;
-    const m = new THREE.Mesh(geo, mat.clone());
+    const m = new THREE.Mesh(geo, auraMaterial());
     m.renderOrder = 6;
     m.visible = false;
     root.add(m);
@@ -171,8 +170,8 @@ export default function camps(game) {
       const s = c.r * (1 + AURA.pulse * Math.sin(t * 2.4 + c.b));
       m.position.set(e.x, e.y + AURA.lift, e.z);
       m.scale.setScalar(s);
-      m.material.uniforms.uTime.value = t;
-      m.material.uniforms.uAlpha.value = 0.55 + 0.45 * k;
+      m.material.userData.uniforms.uTime.value = t;
+      m.material.userData.uniforms.uAlpha.value = 0.55 + 0.45 * k;
       m.visible = true;
     }
   }
@@ -330,7 +329,7 @@ export default function camps(game) {
       if (hud && patched && hud.drawMinimap === patched) hud.drawMinimap = origDraw;
       if (al.sys && al.orig) al.sys.targets = al.orig;
       for (const c of byId.values()) c.aura?.material.dispose();
-      geo.dispose(); mat.dispose();
+      geo.dispose();
       scene.remove(root);
       byId.clear();
     },

@@ -1,10 +1,12 @@
 // V.7 WebGPU renderer & TSL material tests.
 
+import * as THREE from 'three';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rendererBackend, applyToRenderer, PRESETS } from '../client/src/quality.js';
 import { makeVfxMaterials } from '../client/src/vfx-materials.js';
 import { surfaceMaterial, vegMaterial } from '../client/src/props.js';
+import camps from '../client/src/systems/camps.js';
 
 test('rendererBackend distinguishes WebGPU and WebGL2 fallback backends', () => {
   assert.equal(rendererBackend({ backend: { isWebGPUBackend: true } }), 'WebGPU');
@@ -57,4 +59,31 @@ test('props surfaceMaterial and vegMaterial produce TSL NodeMaterials', () => {
   assert.ok(veg.positionNode);
   assert.ok(veg.userData.uTime?.isNode);
   veg.dispose();
+});
+
+test('camps frame() creates per-camp aura NodeMaterials with working uniforms', () => {
+  const scene = new THREE.Scene();
+  const ents = new Map([
+    [101, { x: 20, y: 0, z: 20, shown: true }],
+    [102, { x: 40, y: 0, z: 40, shown: true }],
+  ]);
+  const sys = camps({
+    scene,
+    camera: { position: new THREE.Vector3(0, 2, 0) },
+    systems: [{ id: 'aliens', debug: { ents } }],
+  });
+  sys.onWelcome({
+    camps: [
+      { id: 'c0', x: 20, z: 20, n: 4, a: 4, b: 101 },
+      { id: 'c1', x: 40, z: 40, n: 4, a: 1, b: 102 },
+    ],
+  });
+  sys.frame();
+  const root = scene.getObjectByName('camps');
+  assert.equal(root.children.length, 2);
+  const [m0, m1] = root.children;
+  assert.notEqual(m0.material, m1.material);
+  assert.ok(m0.material.userData.uniforms.uTime.value >= 0);
+  assert.notEqual(m0.material.userData.uniforms.uAlpha.value, m1.material.userData.uniforms.uAlpha.value);
+  sys.dispose();
 });
