@@ -160,9 +160,23 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     if (announce) conn.send({ t: 'lobby', k: 'joined', ...publicRow(e) }); // the one-click flow stays silent: its first message is `welcome`, as before
   }
 
+  function logAimFlags(e) {
+    const rep = e?.match?.aim?.report?.();
+    if (!rep) return;
+    e.aimFlagged ??= new Set();
+    for (const q of rep.players) {
+      if (!q.flagged || e.aimFlagged.has(q.id)) continue;
+      e.aimFlagged.add(q.id);
+      const accuracy = q.shots ? Math.round((q.hits / q.shots) * 1000) / 1000 : 0;
+      const headRate = q.hits ? Math.round((q.heads / q.hits) * 1000) / 1000 : 0;
+      log.aimFlag?.({ seed: e.seed, id: q.id, shots: q.shots, hits: q.hits, heads: q.heads, rejected: q.rejected, accuracy, headRate });
+    }
+  }
+
   function detach(conn) {
     const e = conn.entry;
     if (!e) return null;
+    logAimFlags(e);
     try { e.match.removeClient(conn.client); } catch (x) { log.error?.('leave', x); }
     e.conns.delete(conn);
     if (!e.conns.size) e.emptySince = wall();
@@ -331,6 +345,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     mainSeed = (mainSeed + 1) >>> 0;
     e.seed = mainSeed;
     e.endedAt = null;
+    e.aimFlagged = new Set();
     e.match = makeMatch(e); // a new matchId and seats: the next game's gear is a fresh request
     for (const c of e.conns) {
       c.client = e.match.addClient(c.send);
@@ -361,6 +376,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
         if (e.match.over && !e.match.reported) {
           e.match.reported = true;
           if (e.match.draft?.on) e.overAt = wall(); else e.endedAt = wall(); // with a draft the end screen starts when it is saved
+          logAimFlags(e);
           log.matchEnd?.({ seed: e.seed, winner: e.match.over.winner, seconds: e.match.over.time, humans: humans(e) });
         }
         if (e.match.draft?.on && e.match.draft.done && !e.settle) settle(e);
