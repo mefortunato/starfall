@@ -25,7 +25,7 @@ while right mouse is held; key defaults use letters, digits, modifiers, F-keys o
 running look Sprinter; aim mode +10%, first person, no hit roll. Older decisions and follow-ups: `docs/ROADMAP-archive.md`.
 
 **Open follow-ups (small):** resurrection almost never happens (8 s respawn vs 5 s cast); a lone melee Aegis downs a stronghold in
-about 40 s; Graven wins race duels; bot camp parties fall apart; Q.2 model is about 2.5x the old triangle count; stale Track V rows.
+about 40 s; Graven wins race duels; bot camp parties fall apart; Q.2 model is about 2.5x the old triangle count.
 
 **How to work** (details in `docs/AGENTS.md`): coordinator on Sonnet; at most two agents, one if a gate is due; Sonnet agents, Opus only
 for AI/bot packages. Agents gate with `npm run check:quick -- --port <unique>` plus `npm run smoke -- --only <their scenarios>`, never
@@ -173,6 +173,6 @@ playable.
 |---|---|---|---|
 | V.3 | **Lighting.** Image-based lighting (CC0 HDRI from Poly Haven), cascaded shadow maps, better fog/atmosphere. | `client/src/sky.js`, `client/src/lighting.js` | done (`feat/V3-lighting`: `client/src/lighting.js` PMREM IBL from K-7 sky env scene, 2/3-cascade CSM with safe `onBeforeCompile` chaining, atmospheric Mie horizon scatter & cloud rim lighting in `sky.js`, quality-preset integration in `quality.js` & `game.js`, `tests/lighting.test.js`, screenshots in `artifacts/stepV3-lighting/`) |
 | V.4 | **Terrain materials.** Splatted PBR textures (CC0 from ambientCG / Poly Haven) per biome with triplanar mapping on slopes; detail normals. | `client/src/world.js`, `client/src/terrain-material.js`, `client/public/textures/` | done (`feat/V4-terrain-materials`: 7 tileable 512×512 PBR textures in `client/public/textures/` generated via `tools/textures/generate-terrain-textures.mjs`, `biome` chunk attribute in `world.js`, triplanar slope mapping, biome-aware splatting, packed PBR roughness, and quality-scaled detail normals in `terrain-material.js`, `tests/terrain-material.test.js`, screenshots in `artifacts/stepV4-terrain/`) |
-| V.5 | **Structure and weapon art.** Blender-authored glTF models (or textured upgrades of the kit) for buildings, guns and crates. | `client/public/models/`, `structures.js`, `viewmodel.js`, `tools/` | todo |
-| V.6 | **Effects.** GPU particles for muzzle flashes, impacts, explosions, dust; decals. | `client/src/effects.js`, `client/src/particles.js` | todo |
+| V.5 | **Structure and weapon art.** Blender-authored glTF models (or textured upgrades of the kit) for buildings, guns and crates. | `client/public/models/`, `structures.js`, `viewmodel.js`, `tools/` | done (`feat/V5-structure-pbr-textures`: guns & crates via `gun-kit.glb`/`melee-kit.glb`/`props-kit.glb`; 4 tileable 512×512 structure PBR normal & roughness textures in `client/public/textures/` generated via `tools/textures/generate-structure-textures.mjs`, triplanar PBR normal relief, roughness variation, and micro-grain in `structure-trim.js` & `structure-trim-data.js`, `tests/structure-trim.test.js`, screenshots in `artifacts/stepV5-structures/`) |
+| V.6 | **Effects.** GPU particles for muzzle flashes, impacts, explosions, dust; decals. | `client/src/effects.js`, `client/src/vfx.js` | done (built earlier as V.5 in `docs/ROADMAP-archive.md`: pooled GPU-driven VFX in `vfx.js`, `vfx-materials.js`, `vfx-data.js`, `tests/vfx.test.js`) |
 | V.7 | **WebGPU renderer.** three.js `WebGPURenderer` with automatic WebGL 2 fallback, once V.2–V.4 are in (ports materials and post to TSL nodes). | renderer setup in `main.js`, material modules | todo |
