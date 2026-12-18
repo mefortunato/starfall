@@ -3,7 +3,9 @@
 // DirectionalLight on Low. Pure config helpers live at the top for Node unit tests.
 
 import * as THREE from 'three';
+import { PMREMGenerator as WebGPUPMREMGenerator } from 'three/webgpu';
 import { CSM } from 'three/examples/jsm/csm/CSM.js';
+import { CSMShadowNode } from 'three/examples/jsm/csm/CSMShadowNode.js';
 import { LOOK } from './look-data.js';
 import { createSkyEnvScene, SUN_DIR } from './sky.js';
 import { getQuality, QUALITY_TUNING } from './quality.js';
@@ -44,6 +46,8 @@ export function createLighting({ scene, camera, renderer }) {
   Object.assign(singleSun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 320 });
   scene.add(singleSun, singleSun.target);
 
+  const isWebGPU = Boolean(renderer?.isWebGPURenderer);
+
   // IBL state (baked lazily once on first preset with ibl: true).
   let pmrem = null;
   let envRT = null;
@@ -51,8 +55,8 @@ export function createLighting({ scene, camera, renderer }) {
   function ensureIbl() {
     if (envRT) return envRT.texture;
     try {
-      pmrem = new THREE.PMREMGenerator(renderer);
-      pmrem.compileEquirectangularShader();
+      pmrem = isWebGPU ? new WebGPUPMREMGenerator(renderer) : new THREE.PMREMGenerator(renderer);
+      if (!isWebGPU) pmrem.compileEquirectangularShader();
       const envScene = createSkyEnvScene();
       envRT = pmrem.fromScene(envScene, 0.04);
       envScene.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
@@ -63,8 +67,9 @@ export function createLighting({ scene, camera, renderer }) {
     }
   }
 
-  // CSM state & safe onBeforeCompile chaining (terrain-material.js and others use onBeforeCompile).
+  // CSM state & safe onBeforeCompile chaining (WebGLRenderer) or CSMShadowNode (WebGPURenderer).
   let csm = null;
+  let csmNode = null;
   let csmKey = '';
   let currentMode = 'soldier';
   let currentPreset = getQuality();
@@ -73,7 +78,7 @@ export function createLighting({ scene, camera, renderer }) {
   let frameCount = 0;
 
   function wireMaterial(mat) {
-    if (!csm || !isLitMaterial(mat) || csmWired.has(mat)) return;
+    if (isWebGPU || !csm || !isLitMaterial(mat) || csmWired.has(mat)) return;
     csmWired.add(mat);
     const orig = origOnBeforeCompile.has(mat) ? origOnBeforeCompile.get(mat) : mat.onBeforeCompile;
     origOnBeforeCompile.set(mat, orig);
@@ -89,7 +94,7 @@ export function createLighting({ scene, camera, renderer }) {
   }
 
   function syncMaterials() {
-    if (!csm) return;
+    if (isWebGPU || !csm) return;
     scene.traverse((o) => {
       if (!o.material) return;
       if (Array.isArray(o.material)) {
@@ -101,6 +106,12 @@ export function createLighting({ scene, camera, renderer }) {
   }
 
   function teardownCsm() {
+    if (csmNode) {
+      singleSun.shadow.shadowNode = null;
+      csmNode.dispose?.();
+      csmNode = null;
+      csmKey = '';
+    }
     if (!csm) return;
     const prevShaders = csm.shaders;
     prevShaders.forEach((_shader, mat) => {
@@ -124,6 +135,31 @@ export function createLighting({ scene, camera, renderer }) {
   function buildCsm(cfg) {
     teardownCsm();
     const C = LOOK.lighting.csm;
+    const radius = QUALITY_TUNING.shadowRadius[cfg.shadowType] ?? 1;
+    if (isWebGPU) {
+      csmNode = new CSMShadowNode(singleSun, {
+        cascades: cfg.cascades,
+        maxFar: cfg.maxFar,
+        mode: C.mode,
+        lightMargin: C.lightMargin,
+      });
+      csmNode.fade = C.fade;
+      singleSun.visible = true;
+      singleSun.castShadow = true;
+      singleSun.shadow.bias = C.bias;
+      singleSun.shadow.normalBias = C.normalBias;
+      singleSun.shadow.radius = radius;
+      singleSun.shadow.camera.near = 1;
+      singleSun.shadow.camera.far = cfg.maxFar + C.lightMargin * 2;
+      if (singleSun.shadow.mapSize.x !== cfg.shadowMapSize) {
+        singleSun.shadow.mapSize.set(cfg.shadowMapSize, cfg.shadowMapSize);
+        singleSun.shadow.map?.dispose();
+        singleSun.shadow.map = null;
+      }
+      singleSun.shadow.shadowNode = csmNode;
+      csmKey = `${cfg.cascades}|${cfg.shadowMapSize}|${cfg.shadowType}`;
+      return;
+    }
     const lightDir = SUN_DIR.clone().negate(); // CSM expects light travel direction (from sun toward ground)
     csm = new CSM({
       maxFar: cfg.maxFar,
@@ -140,7 +176,6 @@ export function createLighting({ scene, camera, renderer }) {
       camera,
     });
     csm.fade = C.fade;
-    const radius = QUALITY_TUNING.shadowRadius[cfg.shadowType] ?? 1;
     for (const light of csm.lights) {
       light.color.set(LOOK.sun.color);
       light.shadow.normalBias = C.normalBias;
@@ -167,20 +202,27 @@ export function createLighting({ scene, camera, renderer }) {
     }
 
     if (cfg.useCsm) {
-      singleSun.visible = false;
-      singleSun.castShadow = false;
+      if (!isWebGPU) {
+        singleSun.visible = false;
+        singleSun.castShadow = false;
+      }
       const key = `${cfg.cascades}|${cfg.shadowMapSize}|${cfg.shadowType}`;
-      if (!csm || key !== csmKey) {
+      if ((!csm && !csmNode) || key !== csmKey) {
         buildCsm(cfg);
-      } else if (csm.maxFar !== cfg.maxFar) {
+      } else if (csm && csm.maxFar !== cfg.maxFar) {
         csm.maxFar = cfg.maxFar;
         csm.updateFrustums();
+      } else if (csmNode && csmNode.maxFar !== cfg.maxFar) {
+        csmNode.maxFar = cfg.maxFar;
+        if (csmNode.mainFrustum) csmNode.updateFrustums();
       }
     } else {
       teardownCsm();
       singleSun.visible = true;
       singleSun.castShadow = cfg.shadows;
       if (singleSun.shadow) {
+        singleSun.shadow.bias = -0.0005;
+        singleSun.shadow.normalBias = 0.05;
         singleSun.shadow.radius = QUALITY_TUNING.shadowRadius[cfg.shadowType] ?? 1;
         const e = cfg.shadowExtent;
         const cam = singleSun.shadow.camera;
@@ -200,11 +242,12 @@ export function createLighting({ scene, camera, renderer }) {
   function update(focusPos, mode = currentMode) {
     if (mode !== currentMode) {
       currentMode = mode;
-      if (csm) {
+      const activeCsm = csm || csmNode;
+      if (activeCsm) {
         const cfg = lightingConfigForPreset(currentPreset, mode);
-        if (csm.maxFar !== cfg.maxFar) {
-          csm.maxFar = cfg.maxFar;
-          csm.updateFrustums();
+        if (activeCsm.maxFar !== cfg.maxFar) {
+          activeCsm.maxFar = cfg.maxFar;
+          if (csm || csmNode?.mainFrustum) activeCsm.updateFrustums();
         }
       }
     }
@@ -233,7 +276,7 @@ export function createLighting({ scene, camera, renderer }) {
   return {
     hemi,
     get sun() { return csm?.lights?.[0] || singleSun; },
-    get csm() { return csm; },
+    get csm() { return csm || csmNode; },
     setQuality,
     syncMaterials,
     update,

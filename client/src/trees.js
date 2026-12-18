@@ -9,6 +9,8 @@
 // the kit fails to load, the procedural trees stay.
 
 import * as THREE from 'three';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { uniform, positionLocal, positionWorld, sin, cos, vec3 } from 'three/tsl';
 import { createNoise2D } from 'simplex-noise';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CHUNK_SIZE } from '../../shared/constants.js';
@@ -103,22 +105,12 @@ export function buildTreeGeometries() {
 
 /** Foliage sway: vertices move in proportion to height squared, phased by the tree's position. */
 function windMaterial() {
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
-  const uTime = { value: 0 };
+  const mat = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.95, flatShading: true });
+  const uTime = uniform(0);
   mat.userData.uTime = uTime;
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = uTime;
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        {
-          vec2 ip = instanceMatrix[3].xz;
-          float ph = uTime * ${T.sway.speed.toFixed(2)} + ip.x * 0.13 + ip.y * 0.17;
-          float k = position.y * position.y * ${T.sway.amount.toFixed(3)} * 0.12;
-          transformed.x += sin(ph) * k;
-          transformed.z += cos(ph * 0.83) * k * 0.7;
-        }`);
-  };
+  const ph = uTime.mul(T.sway.speed).add(positionWorld.x.mul(0.13)).add(positionWorld.z.mul(0.17));
+  const k = positionLocal.y.mul(positionLocal.y).mul(T.sway.amount * 0.12);
+  mat.positionNode = positionLocal.add(vec3(sin(ph).mul(k), 0.0, cos(ph.mul(0.83)).mul(k).mul(0.7)));
   return mat;
 }
 

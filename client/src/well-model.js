@@ -5,6 +5,11 @@
 // drawn by structures.js (this module is re-exported there as buildWell).
 
 import * as THREE from 'three';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+import {
+  normalView, positionView, normalLocal, reference, abs, dot, normalize,
+  pow, mix, step, float,
+} from 'three/tsl';
 import { PROPS } from './props-data.js';
 import { SURF, prep, place, paint, jitter, merge, reshade, rockGeometry, slab, tuftGeometry, surfaceMaterial, col, hash3 } from './props.js';
 import { hash2 } from '../../shared/terrain.js';
@@ -31,17 +36,11 @@ function crystalShard(r, h, seed) {
 }
 
 /** Fades an additive mesh out toward its silhouette (column and halo) so it has no hard edge; flat discs are left alone. */
-function softLight(mat) {
-  mat.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vSN;\nvarying vec3 vSV;\nvarying float vFlat;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFlat = abs(normal.y);\nvSN = normalize(normalMatrix * normal);\nvSV = (modelViewMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vSN;\nvarying vec3 vSV;\nvarying float vFlat;')
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        float fd = abs(dot(normalize(vSN), normalize(-vSV)));
-        diffuseColor.a *= mix(pow(fd, 1.4), 1.0, step(0.9, vFlat));`);
-  };
+function softLight(opts) {
+  const mat = new MeshBasicNodeMaterial(opts);
+  const fd = abs(dot(normalize(normalView), normalize(positionView.negate())));
+  const fade = mix(pow(fd, 1.4), float(1.0), step(0.9, abs(normalLocal.y)));
+  mat.opacityNode = fade.mul(reference('opacity', 'float'));
   return mat;
 }
 
@@ -112,7 +111,7 @@ function buildKit() {
     stone: stoneG, crystal: crystalG, light: lightG,
     stoneMat: Object.assign(surfaceMaterial({ roughness: 1 }), { side: THREE.DoubleSide }),
     crystalMat: new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, emissive: W.crystal, emissiveIntensity: 0.85, roughness: 0.28, metalness: 0.1 }),
-    lightMat: softLight(new THREE.MeshBasicMaterial({ color: W.crystal, vertexColors: true, transparent: true, opacity: W.beamOpacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })),
+    lightMat: softLight({ color: W.crystal, vertexColors: true, transparent: true, opacity: W.beamOpacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
   };
 }
 

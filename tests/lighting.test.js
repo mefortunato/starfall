@@ -45,8 +45,9 @@ test('createSkyEnvScene builds a valid single-dome HDR scene for PMREM IBL', () 
   assert.equal(envScene.children.length, 1);
   const dome = envScene.children[0];
   assert.ok(dome.isMesh);
-  assert.ok(dome.material.isShaderMaterial);
-  assert.ok(dome.material.uniforms.sunGlow.value > 1, 'HDR sun lobe exceeds 1.0 for specular highlights');
+  assert.ok(dome.material.isNodeMaterial);
+  assert.ok(dome.material.colorNode);
+  assert.ok(LOOK.lighting.ibl.sunGlow > 1, 'HDR sun lobe exceeds 1.0 for specular highlights');
   dome.geometry.dispose();
   dome.material.dispose();
 });

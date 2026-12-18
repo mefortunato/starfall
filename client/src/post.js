@@ -8,6 +8,11 @@
 // (the grade shader writes raw values, so nothing is encoded twice).
 
 import { HalfFloatType, Vector2, WebGLRenderTarget } from 'three';
+import { PostProcessing } from 'three/webgpu';
+import { pass, renderOutput, dot, mix, smoothstep, length, clamp, uv, float, vec2, vec3, vec4 } from 'three/tsl';
+import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
+import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
+import { smaa } from 'three/examples/jsm/tsl/display/SMAANode.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -56,25 +61,62 @@ const GradeShader = {
     }`,
 };
 
+function buildTslGrade(input) {
+  const g = POST_TUNING.grade;
+  const l = dot(input.rgb, vec3(0.2126, 0.7152, 0.0722));
+  let col = mix(vec3(l), input.rgb, float(g.saturation));
+  col = col.sub(0.5).mul(float(g.contrast)).add(0.5);
+  col = col.mul(mix(vec3(...g.shadowTint), vec3(...g.highlightTint), smoothstep(0.1, 0.9, l)));
+  const d = length(uv().sub(0.5).mul(vec2(1.0, 0.8)));
+  col = col.mul(float(1.0).sub(float(g.vignette).mul(smoothstep(g.vignetteStart, 0.8, d))));
+  return vec4(clamp(col, 0.0, 1.0), input.a);
+}
+
 export function createPost(game) {
   const renderer = game.renderer;
+  const isWebGPU = Boolean(renderer?.isWebGPURenderer);
   let composer = null;
+  let postProcessing = null;
+  let scenePass = null;
+  let activeCam = game.camera;
   let level = 'off';
   let key = '';
   let w = innerWidth, h = innerHeight;
 
   function dispose() {
-    if (!composer) return;
-    for (const p of composer.passes) p.dispose?.();
-    composer.renderTarget1.dispose();
-    composer.renderTarget2.dispose();
-    composer = null;
+    if (postProcessing) {
+      scenePass?.dispose?.();
+      postProcessing = null;
+      scenePass = null;
+    }
+    if (composer) {
+      for (const p of composer.passes) p.dispose?.();
+      composer.renderTarget1.dispose();
+      composer.renderTarget2.dispose();
+      composer = null;
+    }
     key = '';
   }
 
   function build(preset) {
     dispose();
     const t = POST_TUNING[preset.post] || POST_TUNING.low;
+    if (isWebGPU) {
+      postProcessing = new PostProcessing(renderer);
+      postProcessing.outputColorTransform = false;
+      scenePass = pass(game.scene, activeCam || game.camera);
+      let out = scenePass.getTextureNode('output');
+      if (preset.bloom) {
+        out = out.add(bloom(out, t.bloomStrength, t.bloomRadius, t.bloomThreshold));
+      }
+      out = renderOutput(out);
+      out = buildTslGrade(out);
+      if (preset.aa === 'smaa') out = smaa(out);
+      else if (preset.aa === 'fxaa') out = fxaa(out);
+      postProcessing.outputNode = out;
+      key = `${preset.post}|${preset.bloom}|${preset.aa}`;
+      return;
+    }
     const size = renderer.getDrawingBufferSize(new Vector2());
     const target = new WebGLRenderTarget(size.x, size.y, { type: HalfFloatType, samples: t.msaa });
     composer = new EffectComposer(renderer, target);
@@ -107,6 +149,12 @@ export function createPost(game) {
   }
 
   function render(cam) {
+    activeCam = cam;
+    if (postProcessing) {
+      if (scenePass && scenePass.camera !== cam) scenePass.camera = cam;
+      postProcessing.render();
+      return;
+    }
     if (!composer) { renderer.render(game.scene, cam); return; }
     if (composer._pr !== renderer.getPixelRatio()) { composer._pr = renderer.getPixelRatio(); composer.setPixelRatio(composer._pr); composer.setSize(w, h); }
     composer.passes[0].camera = cam;

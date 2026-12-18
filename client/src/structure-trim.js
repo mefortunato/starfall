@@ -10,11 +10,16 @@
 // block, below TRIM_TUNING.noiseAt the shader skips noise and PBR texture lookups. Styles live in structure-trim-data.js.
 
 import * as THREE from 'three';
+import {
+  Fn, uniform, attribute, texture, positionLocal, normalLocal, normalView,
+  modelViewMatrix, uv, floor, fract, dot, mix, smoothstep, step, clamp, abs,
+  pow, min, max, fwidth, normalize, vec2, vec3, vec4, float, select, If,
+} from 'three/tsl';
 import { getQuality, onQualityChange } from './quality.js';
 import { STRUCTURE_TEXTURES, TRIM_STYLES, TRIM_TUNING } from './structure-trim-data.js';
 
 /** The uniform every patched material shares (also readable by tests and tools). */
-export const trimUniforms = { uTrim: { value: getQuality().trimDetail ?? 0 } };
+export const trimUniforms = { uTrim: uniform(getQuality().trimDetail ?? 0) };
 onQualityChange((p) => { trimUniforms.uTrim.value = p.trimDetail ?? 0; });
 
 function makeSolidTexture(r, g, b, a) {
@@ -72,167 +77,155 @@ export function structurePbrConfig(styleName, trimDetail = 1) {
   };
 }
 
-const f = (v) => (Number.isInteger(v) ? `${v}.0` : String(+v.toFixed(5)));
-const v2 = (a) => `vec2(${f(a[0])}, ${f(a[1])})`;
-const col = (hex) => {
+const linVec3 = (hex) => {
   const n = parseInt(hex.slice(1), 16);
-  const lin = (c) => ((c / 255) ** 2.2);
-  return `vec3(${f(+lin((n >> 16) & 255).toFixed(4))}, ${f(+lin((n >> 8) & 255).toFixed(4))}, ${f(+lin(n & 255).toFixed(4))})`;
+  const lin = (c) => (c / 255) ** 2.2;
+  return vec3(lin((n >> 16) & 255), lin((n >> 8) & 255), lin(n & 255));
 };
 
-const VERT_DECL = /* glsl */`
-attribute vec2 trimEdge;
-varying vec3 vTrimPos;
-varying vec3 vTrimN;
-varying vec2 vTrimUv;
-varying vec2 vTrimEdge;
-varying vec3 vTrimViewX;
-varying vec3 vTrimViewY;
-varying vec3 vTrimViewZ;
-`;
-const VERT_BODY = /* glsl */`
-#include <begin_vertex>
-vTrimPos = position;
-vTrimN = normal;
-vTrimUv = uv;
-vTrimEdge = trimEdge;
-vTrimViewX = normalize((modelViewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
-vTrimViewY = normalize((modelViewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-vTrimViewZ = normalize((modelViewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
-`;
+const trimHash = Fn(([p]) => {
+  const p2 = fract(p.mul(vec2(443.897, 441.423))).toVar();
+  p2.addAssign(dot(p2, p2.yx.add(19.19)));
+  return fract(p2.x.add(p2.y).mul(p2.x));
+});
 
-function fragDecl(s) {
-  return /* glsl */`
-uniform float uTrim;
-uniform sampler2D uStructNormal;
-uniform sampler2D uStructRough;
-varying vec3 vTrimPos;
-varying vec3 vTrimN;
-varying vec2 vTrimUv;
-varying vec2 vTrimEdge;
-varying vec3 vTrimViewX;
-varying vec3 vTrimViewY;
-varying vec3 vTrimViewZ;
-float trimHash(vec2 p) {
-  p = fract(p * vec2(443.897, 441.423));
-  p += dot(p, p.yx + 19.19);
-  return fract((p.x + p.y) * p.x);
-}
-float trimNoise(vec2 p) {
-  vec2 i = floor(p), q = fract(p);
-  q = q * q * (3.0 - 2.0 * q);
-  return mix(mix(trimHash(i), trimHash(i + vec2(1.0, 0.0)), q.x), mix(trimHash(i + vec2(0.0, 1.0)), trimHash(i + vec2(1.0, 1.0)), q.x), q.y);
-}
-vec3 trimWeights(vec3 n) {
-  vec3 w = pow(abs(n) + 1e-4, vec3(4.0));
-  return w / max(w.x + w.y + w.z, 1e-4);
-}
-vec4 trimTriplanar(sampler2D tex, vec3 p, vec3 w, float scale) {
-  vec4 sx = texture2D(tex, p.zy * scale);
-  vec4 sy = texture2D(tex, p.xz * scale);
-  vec4 sz = texture2D(tex, p.xy * scale);
-  return sx * w.x + sy * w.y + sz * w.z;
-}
-const vec2 TRIM_PANEL = ${v2(s.panel)};
-const float TRIM_TEX_SCALE = ${f(s.texScale)};
-const float TRIM_NORMAL_STRENGTH = ${f(s.normalStrength)};
-const float TRIM_ROUGH_MIX = ${f(s.roughMix)};
-const float TRIM_GRAIN_MIX = ${f(s.grainMix)};
-`;
-}
+const trimNoise = Fn(([p]) => {
+  const i = floor(p);
+  const q = fract(p);
+  const u = q.mul(q).mul(float(3.0).sub(q.mul(2.0)));
+  return mix(
+    mix(trimHash(i), trimHash(i.add(vec2(1, 0))), u.x),
+    mix(trimHash(i.add(vec2(0, 1))), trimHash(i.add(vec2(1, 1))), u.x),
+    u.y,
+  );
+});
 
-function fragColorBody(s) {
+const trimWeights = (n) => {
+  const w = pow(abs(n).add(1e-4), vec3(4.0));
+  return w.div(max(w.x.add(w.y).add(w.z), 1e-4));
+};
+
+const trimTriplanar = (tex, p, w, scale) => {
+  const sx = texture(tex, p.zy.mul(scale));
+  const sy = texture(tex, p.xz.mul(scale));
+  const sz = texture(tex, p.xy.mul(scale));
+  return sx.mul(w.x).add(sy.mul(w.y)).add(sz.mul(w.z));
+};
+
+function makeTrimNodes(baseColor, baseRoughness, s, normalTex, roughTex) {
   const [c0, c1] = TRIM_TUNING.chamferFacet;
-  return /* glsl */`
-#include <color_fragment>
-float trimDirtAmt = 0.0;
-float trimEdgeAmt = 0.0;
-float trimStreakAmt = 0.0;
-vec3 trimW = trimWeights(normalize(vTrimN));
-vec4 trimRoughSample = vec4(0.65, 1.0, 0.0, 1.0);
-if (uTrim > 0.01) {
-  vec3 tn = normalize(vTrimN);
-  vec3 an = abs(tn);
-  float maxA = max(an.x, max(an.y, an.z));
-  bool isTop = an.y >= maxA;
-  bool alongX = an.x > an.z;
-  vec2 pc = isTop ? vTrimPos.xz : (alongX ? vTrimPos.zy : vTrimPos.xy);
-  float hc = alongX ? vTrimPos.z : vTrimPos.x;
-  vec2 cell = pc / TRIM_PANEL;
-  vec2 cid = floor(cell) + (isTop ? vec2(11.0, 5.0) : (alongX ? vec2(3.0, 17.0) : vec2(7.0, 2.0)));
-  vec2 cf = fract(cell);
-  vec3 c = diffuseColor.rgb;
-  float hi = step(${f(TRIM_TUNING.noiseAt)}, uTrim);
+  const uTrim = trimUniforms.uTrim;
 
-  // Panel seams, faded out when a cell shrinks under a few pixels so they never shimmer.
-  vec2 aa = fwidth(cell) + 1e-4;
-  vec2 cd = min(cf, 1.0 - cf);
-  vec2 lw = vec2(${f(s.seam)}) / TRIM_PANEL;
-  vec2 ln = 1.0 - smoothstep(lw, lw + aa * 1.2, cd);
-  float seam = max(ln.x, ln.y) * (1.0 - smoothstep(0.25, 0.7, max(aa.x, aa.y)));
+  const evalTrim = () => {
+    const pos = positionLocal;
+    const tn = normalize(normalLocal);
+    const an = abs(tn);
+    const maxA = max(an.x, max(an.y, an.z));
+    const isTop = an.y.greaterThanEqual(maxA);
+    const alongX = an.x.greaterThan(an.z);
+    const pc = select(isTop, pos.xz, select(alongX, pos.zy, pos.xy));
+    const hc = select(alongX, pos.z, pos.x);
+    const trimW = trimWeights(tn);
+    const trimUv = uv();
+    const trimEdge = attribute('trimEdge', 'vec2');
 
-  float ph = trimHash(cid);
-  if (hi > 0.5) {
-    trimRoughSample = trimTriplanar(uStructRough, vTrimPos, trimW, TRIM_TEX_SCALE);
-    c *= mix(1.0, trimRoughSample.g, TRIM_GRAIN_MIX);
-    c *= 1.0 + (ph - 0.5) * ${f(s.tone * 2)};
-    ${s.patch > 0 ? `float pOn = step(${f(1 - s.patch)}, trimHash(cid + 31.7));
-    c = mix(c, ${col(s.patchColor)} * (0.8 + 0.5 * trimHash(cid + 9.1)), pOn * 0.85);` : ''}
-    ${s.streak > 0 ? `float sn = trimNoise(vec2(hc * 2.3, 0.7));
-    float streak = smoothstep(0.55, 0.9, sn) * (0.4 + 0.6 * trimNoise(vec2(hc * 0.9, vTrimPos.y * 0.35)));
-    streak *= (isTop ? 0.0 : 1.0) * smoothstep(0.2, 3.0, vTrimPos.y) * ${f(s.streak)};
-    trimStreakAmt = streak;
-    c = mix(c, ${col(s.streakColor)}, streak * 0.7);` : ''}
-  }
-  c *= 1.0 - seam * ${f(s.seamAmt)};
+    const col = vec3(baseColor.r, baseColor.g, baseColor.b).toVar();
+    const dirtAmt = float(0.0).toVar();
+    const edgeAmt = float(0.0).toVar();
+    const streakAmt = float(0.0).toVar();
+    const roughSample = vec4(0.65, 1.0, 0.0, 1.0).toVar();
 
-  // Dirt toward the base, ragged by noise when the preset allows it.
-  float dn = hi > 0.5 ? trimNoise(pc * 1.7 + 4.0) : 0.5;
-  float dirt = 1.0 - smoothstep(0.0, ${f(s.dirtHeight)} * (0.55 + 0.9 * dn), vTrimPos.y);
-  trimDirtAmt = dirt;
-  c = mix(c, ${col(s.dirtColor)}, dirt * ${f(s.dirtAmt)});
+    If(uTrim.greaterThan(0.01), () => {
+      const panel = vec2(s.panel[0], s.panel[1]);
+      const cell = pc.div(panel);
+      const cid = floor(cell).add(select(isTop, vec2(11.0, 5.0), select(alongX, vec2(3.0, 17.0), vec2(7.0, 2.0))));
+      const cf = fract(cell);
+      const c = col.toVar();
+      const hi = step(TRIM_TUNING.noiseAt, uTrim);
 
-  // Edge highlight: box edges from the face UVs, chamfer facets from the normal.
-  float eg = 0.0;
-  if (vTrimEdge.x > 0.0) {
-    vec2 ed = min(vTrimUv, 1.0 - vTrimUv) * vTrimEdge;
-    eg = 1.0 - smoothstep(${f(s.edgeWidth * 0.4)}, ${f(s.edgeWidth)}, min(ed.x, ed.y));
-  }
-  eg = max(eg, smoothstep(${f(c0)}, ${f(c1)}, 1.0 - maxA));
-  trimEdgeAmt = eg;
-  c = mix(c, ${col(s.edgeColor)}, eg * ${f(s.edgeAmt)});
+      const aa = fwidth(cell).add(1e-4);
+      const cd = min(cf, vec2(1.0).sub(cf));
+      const lw = vec2(s.seam).div(panel);
+      const ln = vec2(1.0).sub(smoothstep(lw, lw.add(aa.mul(1.2)), cd));
+      const seam = max(ln.x, ln.y).mul(float(1.0).sub(smoothstep(0.25, 0.7, max(aa.x, aa.y))));
 
-  diffuseColor.rgb = mix(diffuseColor.rgb, c, min(1.0, uTrim * 1.5));
+      const ph = trimHash(cid);
+      If(hi.greaterThan(0.5), () => {
+        roughSample.assign(trimTriplanar(roughTex, pos, trimW, s.texScale));
+        c.mulAssign(mix(1.0, roughSample.g, s.grainMix));
+        c.mulAssign(float(1.0).add(ph.sub(0.5).mul(s.tone * 2)));
+        if (s.patch > 0) {
+          const pOn = step(1 - s.patch, trimHash(cid.add(31.7)));
+          c.assign(mix(c, linVec3(s.patchColor).mul(float(0.8).add(trimHash(cid.add(9.1)).mul(0.5))), pOn.mul(0.85)));
+        }
+        if (s.streak > 0) {
+          const sn = trimNoise(vec2(hc.mul(2.3), 0.7));
+          const streak = smoothstep(0.55, 0.9, sn)
+            .mul(float(0.4).add(trimNoise(vec2(hc.mul(0.9), pos.y.mul(0.35))).mul(0.6)))
+            .mul(select(isTop, 0.0, 1.0))
+            .mul(smoothstep(0.2, 3.0, pos.y))
+            .mul(s.streak);
+          streakAmt.assign(streak);
+          c.assign(mix(c, linVec3(s.streakColor), streak.mul(0.7)));
+        }
+      });
+      c.mulAssign(float(1.0).sub(seam.mul(s.seamAmt)));
+
+      const dn = select(hi.greaterThan(0.5), trimNoise(pc.mul(1.7).add(4.0)), 0.5);
+      const dirt = float(1.0).sub(smoothstep(0.0, float(s.dirtHeight).mul(float(0.55).add(dn.mul(0.9))), pos.y));
+      dirtAmt.assign(dirt);
+      c.assign(mix(c, linVec3(s.dirtColor), dirt.mul(s.dirtAmt)));
+
+      const eg = float(0.0).toVar();
+      If(trimEdge.x.greaterThan(0.0), () => {
+        const ed = min(trimUv, vec2(1.0).sub(trimUv)).mul(trimEdge);
+        eg.assign(float(1.0).sub(smoothstep(s.edgeWidth * 0.4, s.edgeWidth, min(ed.x, ed.y))));
+      });
+      eg.assign(max(eg, smoothstep(c0, c1, float(1.0).sub(maxA))));
+      edgeAmt.assign(eg);
+      c.assign(mix(c, linVec3(s.edgeColor), eg.mul(s.edgeAmt)));
+
+      col.assign(mix(col, c, min(1.0, uTrim.mul(1.5))));
+    });
+
+    return { col, dirtAmt, edgeAmt, streakAmt, roughSample, trimW, pos };
+  };
+
+  const colorNode = Fn(() => vec4(evalTrim().col, 1.0))();
+
+  const roughnessNode = Fn(() => {
+    const r = float(baseRoughness).toVar();
+    If(uTrim.greaterThanEqual(TRIM_TUNING.noiseAt), () => {
+      const { dirtAmt, edgeAmt, streakAmt, roughSample } = evalTrim();
+      const trimFade = min(1.0, uTrim);
+      r.assign(mix(r, clamp(roughSample.r, 0.18, 0.98), trimFade.mul(s.roughMix)));
+      r.assign(mix(r, 0.95, clamp(dirtAmt.mul(0.55).add(streakAmt.mul(0.45)), 0.0, 1.0).mul(trimFade)));
+      r.assign(mix(r, 0.25, edgeAmt.mul(0.35).mul(trimFade)));
+    });
+    return r;
+  })();
+
+  const normalNode = Fn(() => {
+    const nrm = normalView.toVar();
+    If(uTrim.greaterThanEqual(TRIM_TUNING.noiseAt), () => {
+      const { trimW, pos } = evalTrim();
+      const trimFade = min(1.0, uTrim);
+      const nX = texture(normalTex, pos.zy.mul(s.texScale)).xy.mul(2.0).sub(1.0);
+      const nY = texture(normalTex, pos.xz.mul(s.texScale)).xy.mul(2.0).sub(1.0);
+      const nZ = texture(normalTex, pos.xy.mul(s.texScale)).xy.mul(2.0).sub(1.0);
+      const localPerturb = vec3(
+        nY.x.mul(trimW.y).add(nZ.x.mul(trimW.z)),
+        nX.y.mul(trimW.x).add(nZ.y.mul(trimW.z)),
+        nX.x.mul(trimW.x).add(nY.y.mul(trimW.y)),
+      ).mul(trimFade.mul(s.normalStrength));
+      const viewPerturb = modelViewMatrix.mul(vec4(localPerturb, 0.0)).xyz;
+      nrm.assign(normalize(nrm.add(viewPerturb)));
+    });
+    return nrm;
+  })();
+
+  return { colorNode, roughnessNode, normalNode };
 }
-`;
-}
-
-const FRAG_ROUGHNESS_BODY = /* glsl */`
-#include <roughnessmap_fragment>
-if (uTrim >= ${f(TRIM_TUNING.noiseAt)}) {
-  float trimFade = min(1.0, uTrim);
-  roughnessFactor = mix(roughnessFactor, clamp(trimRoughSample.r, 0.18, 0.98), TRIM_ROUGH_MIX * trimFade);
-  roughnessFactor = mix(roughnessFactor, 0.95, clamp(trimDirtAmt * 0.55 + trimStreakAmt * 0.45, 0.0, 1.0) * trimFade);
-  roughnessFactor = mix(roughnessFactor, 0.25, trimEdgeAmt * 0.35 * trimFade);
-}
-`;
-
-const FRAG_NORMAL_BODY = /* glsl */`
-#include <normal_fragment_maps>
-if (uTrim >= ${f(TRIM_TUNING.noiseAt)}) {
-  float trimFade = min(1.0, uTrim);
-  vec2 nX = texture2D(uStructNormal, vTrimPos.zy * TRIM_TEX_SCALE).xy * 2.0 - 1.0;
-  vec2 nY = texture2D(uStructNormal, vTrimPos.xz * TRIM_TEX_SCALE).xy * 2.0 - 1.0;
-  vec2 nZ = texture2D(uStructNormal, vTrimPos.xy * TRIM_TEX_SCALE).xy * 2.0 - 1.0;
-  vec3 localPerturb = vec3(
-    nY.x * trimW.y + nZ.x * trimW.z,
-    nX.y * trimW.x + nZ.y * trimW.z,
-    nX.x * trimW.x + nY.y * trimW.y
-  ) * (TRIM_NORMAL_STRENGTH * trimFade);
-  vec3 viewPerturb = vTrimViewX * localPerturb.x + vTrimViewY * localPerturb.y + vTrimViewZ * localPerturb.z;
-  normal = normalize(normal + viewPerturb);
-}
-`;
 
 /** Patches one material (or each of an array) with a trim style + V.5 PBR textures. Returns the first for chaining. */
 export function applyTrim(materials, styleName) {
@@ -242,24 +235,14 @@ export function applyTrim(materials, styleName) {
   const normalTex = style.texPack === 'aurex' ? textures.aurexNormal : textures.unboundNormal;
   const roughTex = style.texPack === 'aurex' ? textures.aurexRough : textures.unboundRough;
   const list = Array.isArray(materials) ? materials : [materials];
-  const decl = fragDecl(style), colorBody = fragColorBody(style);
   for (const m of list) {
     m.userData.trim = styleName;
     m.userData.trimPbr = style.texPack;
-    m.customProgramCacheKey = () => `trim:${styleName}:pbr`;
-    m.onBeforeCompile = (shader) => {
-      shader.uniforms.uTrim = trimUniforms.uTrim;
-      shader.uniforms.uStructNormal = { value: normalTex };
-      shader.uniforms.uStructRough = { value: roughTex };
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\n${VERT_DECL}`)
-        .replace('#include <begin_vertex>', VERT_BODY);
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\n${decl}`)
-        .replace('#include <color_fragment>', colorBody)
-        .replace('#include <roughnessmap_fragment>', FRAG_ROUGHNESS_BODY)
-        .replace('#include <normal_fragment_maps>', FRAG_NORMAL_BODY);
-    };
+    m.userData.trimTextures = { uStructNormal: normalTex, uStructRough: roughTex };
+    const nodes = makeTrimNodes(m.color, m.roughness ?? 0.8, style, normalTex, roughTex);
+    m.colorNode = nodes.colorNode;
+    m.roughnessNode = nodes.roughnessNode;
+    m.normalNode = nodes.normalNode;
     m.needsUpdate = true;
   }
   return list[0];

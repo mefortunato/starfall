@@ -300,7 +300,15 @@ export function cameraFarFor(preset = getQuality()) {
 // three r18x removed PCFSoftShadowMap: 'pcfsoft' is PCF with a wider filter radius (see applyToGame).
 const SHADOW_TYPES = { basic: BasicShadowMap, pcf: PCFShadowMap, pcfsoft: PCFShadowMap };
 
-/** Renderer options to create the WebGLRenderer with (antialias can't change afterwards). */
+/** Human-readable active renderer backend ('WebGPU' or 'WebGL2'). */
+export function rendererBackend(renderer) {
+  if (!renderer) return 'WebGL2';
+  if (renderer.backend?.isWebGPUBackend) return 'WebGPU';
+  if (renderer.backend?.isWebGLBackend) return 'WebGL2';
+  return renderer.isWebGPURenderer ? 'WebGPU' : 'WebGL2';
+}
+
+/** Renderer options to create the renderer with (antialias can't change afterwards). */
 export function rendererOptions(preset = getQuality()) {
   return { antialias: preset.antialias, powerPreference: preset.name === 'low' ? 'default' : 'high-performance' };
 }
@@ -311,7 +319,11 @@ let boundRenderer = null;
 export function applyToRenderer(renderer, preset = getQuality()) {
   boundRenderer = renderer;
   if (contextAntialias === null) {
-    try { contextAntialias = !!renderer.getContext().getContextAttributes()?.antialias; } catch { contextAntialias = preset.antialias; }
+    try {
+      contextAntialias = !!(renderer.getContext?.()?.getContextAttributes?.()?.antialias ?? renderer.antialias ?? preset.antialias);
+    } catch {
+      contextAntialias = preset.antialias;
+    }
   }
   const dpr = globalThis.devicePixelRatio || 1;
   const ratio = Math.min(dpr, preset.pixelRatio);
@@ -322,7 +334,7 @@ export function applyToRenderer(renderer, preset = getQuality()) {
   renderer.toneMappingExposure = preset.exposure;
   const sm = renderer.shadowMap;
   const type = SHADOW_TYPES[preset.shadowType] ?? PCFShadowMap;
-  if (sm.enabled !== preset.shadows || sm.type !== type) {
+  if (sm && (sm.enabled !== preset.shadows || sm.type !== type)) {
     sm.enabled = preset.shadows;
     sm.type = type;
     sm.needsUpdate = true;
@@ -441,10 +453,14 @@ function drawOverlay(now) {
   overlayT = now;
   const s = frameStats();
   const q = getQuality();
-  const info = boundRenderer?.info?.lastFrame ? { calls: boundRenderer.info.lastFrame.calls, triangles: boundRenderer.info.lastFrame.triangles } : boundRenderer?.info?.render;
+  const rInfo = boundRenderer?.info?.render;
+  const info = boundRenderer?.info?.lastFrame
+    ? { calls: boundRenderer.info.lastFrame.calls, triangles: boundRenderer.info.lastFrame.triangles }
+    : (rInfo ? { calls: rInfo.calls ?? rInfo.drawCalls ?? 0, triangles: rInfo.triangles ?? 0 } : null);
+  const backend = rendererBackend(boundRenderer);
   const lines = [
     `${s.fps.toFixed(0).padStart(3)} fps  ${s.ms.toFixed(1)} ms  (worst ${s.worst.toFixed(1)})`,
-    `${q.label}${needsReload() ? ' (reload for AA)' : ''} · ${(boundRenderer?.getPixelRatio?.() ?? 1).toFixed(2)}x`,
+    `${q.label} · ${backend}${needsReload() ? ' (reload for AA)' : ''} · ${(boundRenderer?.getPixelRatio?.() ?? 1).toFixed(2)}x`,
   ];
   if (info) lines.push(`${info.calls} calls · ${(info.triangles / 1000).toFixed(0)}k tris`);
   overlay.textContent = lines.join('\n');

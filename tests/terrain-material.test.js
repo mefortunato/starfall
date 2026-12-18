@@ -40,9 +40,10 @@ test('terrainShaderConfig respects quality preset terrainDetail', () => {
   assert.ok(high.normalStrength > med.normalStrength);
 });
 
-test('createTerrainMaterial wires PBR texture uniforms, biome attribute, and setTerrainDetail', () => {
+test('createTerrainMaterial wires PBR texture uniforms, TSL nodes, and setTerrainDetail', () => {
   const mat = createTerrainMaterial();
   assert.ok(mat.isMeshStandardMaterial);
+  assert.ok(mat.isNodeMaterial);
   assert.equal(mat.vertexColors, true);
   const u = mat.userData.uniforms;
   for (const key of ['uGrassAlbedo', 'uGrassNormal', 'uDirtAlbedo', 'uDirtNormal', 'uRockAlbedo', 'uRockNormal', 'uRoughTex']) {
@@ -52,19 +53,9 @@ test('createTerrainMaterial wires PBR texture uniforms, biome attribute, and set
   setTerrainDetail(mat, 0.7);
   assert.equal(u.uDetail.value, 0.7);
 
-  // Verify shader compile hook injects biome splatting, triplanar sampling, roughness, and fog
-  const mockShader = {
-    uniforms: {},
-    vertexShader: '#include <common>\n#include <begin_vertex>',
-    fragmentShader: '#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>',
-  };
-  mat.onBeforeCompile(mockShader);
-  assert.match(mockShader.vertexShader, /attribute vec3 biome;/);
-  assert.match(mockShader.vertexShader, /varying vec3 vBiome;/);
-  assert.match(mockShader.fragmentShader, /sfTriplanar/);
-  assert.match(mockShader.fragmentShader, /sfTriplanarNormal/);
-  assert.match(mockShader.fragmentShader, /roughnessFactor = clamp\(sfRoughness/);
-  assert.match(mockShader.fragmentShader, /uFogTex/);
+  assert.ok(mat.colorNode, 'attaches TSL colorNode');
+  assert.ok(mat.roughnessNode, 'attaches TSL roughnessNode');
+  assert.ok(mat.normalNode, 'attaches TSL normalNode');
   assert.ok(TERRAIN_LOOK.normalStrength > 0);
   mat.dispose();
 });

@@ -7,6 +7,12 @@
 // Randomness is hash-based (shared/terrain.js hash2): the same inputs give the same prop on every client.
 
 import * as THREE from 'three';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import {
+  Fn, uniform, attribute, positionLocal, positionWorld, normalLocal, normalWorld,
+  vertexColor, floor, fract, dot, mix, smoothstep, step, abs, min, normalize,
+  sin, cos, vec2, vec3, vec4, float, If,
+} from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hash2 } from '../../shared/terrain.js';
 import { PROPS } from './props-data.js';
@@ -128,12 +134,22 @@ export function rockGeometry(r, seed, { detail = 1, squash = 0.65, moss = 0.35, 
 
 // ---------------------------------------------------------------- materials
 
-const GLSL_NOISE = `
-  float pHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-  float pNoise(vec2 p) {
-    vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(pHash(i), pHash(i + vec2(1.0, 0.0)), f.x), mix(pHash(i + vec2(0.0, 1.0)), pHash(i + vec2(1.0, 1.0)), f.x), f.y);
-  }`;
+const propHash = Fn(([p]) => {
+  const p2 = fract(p.mul(vec2(123.34, 456.21))).toVar();
+  p2.addAssign(dot(p2, p2.add(45.32)));
+  return fract(p2.x.mul(p2.y));
+});
+
+const propNoise = Fn(([p]) => {
+  const i = floor(p);
+  const f = fract(p);
+  const u = f.mul(f).mul(float(3.0).sub(f.mul(2.0)));
+  return mix(
+    mix(propHash(i), propHash(i.add(vec2(1, 0))), u.x),
+    mix(propHash(i.add(vec2(0, 1))), propHash(i.add(vec2(1, 1))), u.x),
+    u.y,
+  );
+});
 
 /**
  * The shared prop surface: vertex colours + flat shading, then per-vertex `aSurf` picks a pattern in the fragment
@@ -142,73 +158,55 @@ const GLSL_NOISE = `
  */
 export function surfaceMaterial({ space = 'world', roughness = 0.9, metalness = 0 } = {}) {
   const R = PROPS.ruin;
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness, metalness });
-  mat.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aSurf;\nvarying float vSurf;\nvarying vec3 vPP;\nvarying vec3 vPN;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vSurf = aSurf;
-        ${space === 'world'
-    ? `vec4 pp4 = modelMatrix * vec4(transformed, 1.0);
-        #ifdef USE_INSTANCING
-          pp4 = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
-        #endif
-        vPP = pp4.xyz; vPN = mat3(modelMatrix) * normal;`
-    : 'vPP = transformed; vPN = normal;'}`);
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-        varying float vSurf;
-        varying vec3 vPP;
-        varying vec3 vPN;
-        ${GLSL_NOISE}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        {
-          vec3 wp = vPP;
-          float gr = pNoise(wp.xz * 3.1 + wp.y * 2.3) * 0.6 + pNoise(wp.xz * 9.7 - wp.y * 7.1) * 0.4;
-          diffuseColor.rgb *= 1.0 + (gr - 0.5) * ${R.grain.toFixed(3)} * 2.0;
-          vec3 n = normalize(vPN);
-          if (vSurf > 0.5 && vSurf < 1.5 && abs(n.y) < 0.6) {
-            vec2 t = normalize(vec2(-n.z, n.x) + vec2(1e-4));
-            float u = dot(wp.xz, t), v = wp.y;
-            float row = floor(v / ${R.course.toFixed(3)});
-            float bu = (u + pHash(vec2(row, 1.7)) * ${R.block.toFixed(3)}) / ${R.block.toFixed(3)};
-            float cell = floor(bu);
-            float edge = min(min(fract(bu), 1.0 - fract(bu)) * ${R.block.toFixed(3)}, min(fract(v / ${R.course.toFixed(3)}), 1.0 - fract(v / ${R.course.toFixed(3)})) * ${R.course.toFixed(3)});
-            float mort = 1.0 - smoothstep(${(R.mortar * 0.25).toFixed(3)}, ${(R.mortar * 0.8).toFixed(3)}, edge);
-            float bright = 0.84 + 0.3 * pHash(vec2(cell, row * 7.3));
-            diffuseColor.rgb *= mix(bright, 0.5, mort);
-          } else if (vSurf > 1.5 && vSurf < 2.5) {
-            float st = pNoise(vec2((wp.x + wp.z) * 5.0, wp.y * 0.8));
-            float st2 = pNoise(vec2((wp.x - wp.z) * 17.0, wp.y * 2.5));
-            diffuseColor.rgb *= 1.0 - ${R.rustStreak.toFixed(3)} * smoothstep(0.45, 0.9, st) * 0.8;
-            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.25, 0.8, 0.6), smoothstep(0.55, 0.95, st2) * 0.5);
-          } else if (vSurf > 2.5) {
-            float wg = pNoise(vec2(wp.y * 38.0 + wp.x * 3.0, (wp.x + wp.z) * 2.0));
-            diffuseColor.rgb *= 0.86 + wg * 0.28;
-          }
-        }`);
-  };
+  const mat = new MeshStandardNodeMaterial({ vertexColors: true, flatShading: true, roughness, metalness });
+  const aSurf = attribute('aSurf', 'float');
+  const wp = space === 'world' ? positionWorld : positionLocal;
+  const wn = space === 'world' ? normalWorld : normalLocal;
+
+  mat.colorNode = Fn(() => {
+    const col = vertexColor().rgb.toVar();
+    const gr = propNoise(wp.xz.mul(3.1).add(wp.y.mul(2.3))).mul(0.6)
+      .add(propNoise(wp.xz.mul(9.7).sub(wp.y.mul(7.1))).mul(0.4));
+    col.mulAssign(float(1.0).add(gr.sub(0.5).mul(R.grain * 2.0)));
+    const n = normalize(wn);
+    If(aSurf.greaterThan(0.5).and(aSurf.lessThan(1.5)).and(abs(n.y).lessThan(0.6)), () => {
+      const t = normalize(vec2(n.z.negate(), n.x).add(vec2(1e-4)));
+      const u = dot(wp.xz, t);
+      const v = wp.y;
+      const row = floor(v.div(R.course));
+      const bu = u.add(propHash(vec2(row, 1.7)).mul(R.block)).div(R.block);
+      const cell = floor(bu);
+      const fbu = fract(bu);
+      const fvc = fract(v.div(R.course));
+      const edge = min(
+        min(fbu, float(1.0).sub(fbu)).mul(R.block),
+        min(fvc, float(1.0).sub(fvc)).mul(R.course),
+      );
+      const mort = float(1.0).sub(smoothstep(R.mortar * 0.25, R.mortar * 0.8, edge));
+      const bright = float(0.84).add(propHash(vec2(cell, row.mul(7.3))).mul(0.3));
+      col.mulAssign(mix(bright, 0.5, mort));
+    }).ElseIf(aSurf.greaterThan(1.5).and(aSurf.lessThan(2.5)), () => {
+      const st = propNoise(vec2(wp.x.add(wp.z).mul(5.0), wp.y.mul(0.8)));
+      const st2 = propNoise(vec2(wp.x.sub(wp.z).mul(17.0), wp.y.mul(2.5)));
+      col.mulAssign(float(1.0).sub(smoothstep(0.45, 0.9, st).mul(R.rustStreak * 0.8)));
+      col.assign(mix(col, col.mul(vec3(1.25, 0.8, 0.6)), smoothstep(0.55, 0.95, st2).mul(0.5)));
+    }).ElseIf(aSurf.greaterThan(2.5), () => {
+      const wg = propNoise(vec2(wp.y.mul(38.0).add(wp.x.mul(3.0)), wp.x.add(wp.z).mul(2.0)));
+      col.mulAssign(float(0.86).add(wg.mul(0.28)));
+    });
+    return vec4(col, 1.0);
+  })();
   return mat;
 }
 
 /** Wind-swayed double-sided vertex-colour material for blades, stems and reeds (instanced). */
 export function vegMaterial(sway = PROPS.flora.sway) {
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
-  const uTime = { value: 0 };
+  const mat = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
+  const uTime = uniform(0);
   mat.userData.uTime = uTime;
-  mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uTime = uTime;
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        {
-          vec2 ip = instanceMatrix[3].xz;
-          float ph = uTime * ${sway.speed.toFixed(2)} + ip.x * 0.31 + ip.y * 0.27;
-          float k = position.y * position.y * ${sway.amount.toFixed(3)};
-          transformed.x += sin(ph) * k;
-          transformed.z += cos(ph * 0.83) * k * 0.7;
-        }`);
-  };
+  const ph = uTime.mul(sway.speed).add(positionWorld.x.mul(0.31)).add(positionWorld.z.mul(0.27));
+  const k = positionLocal.y.mul(positionLocal.y).mul(sway.amount);
+  mat.positionNode = positionLocal.add(vec3(sin(ph).mul(k), 0.0, cos(ph.mul(0.83)).mul(k).mul(0.7)));
   return mat;
 }
 

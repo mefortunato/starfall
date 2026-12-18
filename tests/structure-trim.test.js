@@ -47,26 +47,19 @@ test('structurePbrConfig disables PBR on Low and scales with trimDetail on Mediu
   assert.ok(high.roughMix >= med.roughMix);
 });
 
-test('applyTrim injects PBR roughness and triplanar normal hooks and binds texture uniforms', () => {
+test('applyTrim attaches TSL color, roughness, and normal nodes and binds structure textures', async () => {
+  const { MeshStandardNodeMaterial } = await import('three/webgpu');
   for (const styleName of Object.keys(TRIM_STYLES)) {
-    const m = new THREE.MeshStandardMaterial({ color: '#cccccc' });
+    const m = new MeshStandardNodeMaterial({ color: '#cccccc' });
     applyTrim(m, styleName);
     assert.equal(trimStyleOf(m), styleName);
     assert.equal(m.userData.trimPbr, TRIM_STYLES[styleName].texPack);
-
-    const shader = {
-      uniforms: {},
-      vertexShader: '#include <common>\nvoid main(){#include <begin_vertex>\n}',
-      fragmentShader: '#include <common>\nvoid main(){#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <normal_fragment_maps>\n}',
-    };
-    m.onBeforeCompile(shader);
-    assert.ok(shader.uniforms.uTrim, 'binds uTrim');
-    assert.ok(shader.uniforms.uStructNormal?.value?.isTexture, 'binds uStructNormal texture');
-    assert.ok(shader.uniforms.uStructRough?.value?.isTexture, 'binds uStructRough texture');
-    assert.ok(shader.vertexShader.includes('vTrimViewX'), 'injects view basis in vertex shader');
-    assert.ok(shader.fragmentShader.includes('trimTriplanar'), 'injects triplanar helper');
-    assert.ok(shader.fragmentShader.includes('roughnessFactor = mix'), 'modulates roughnessFactor');
-    assert.ok(shader.fragmentShader.includes('normal = normalize(normal + viewPerturb)'), 'perturbs view normal');
+    assert.ok(m.isNodeMaterial);
+    assert.ok(m.colorNode, 'attaches TSL colorNode');
+    assert.ok(m.roughnessNode, 'attaches TSL roughnessNode');
+    assert.ok(m.normalNode, 'attaches TSL normalNode');
+    assert.ok(m.userData.trimTextures?.uStructNormal?.isTexture, 'binds uStructNormal texture');
+    assert.ok(m.userData.trimTextures?.uStructRough?.isTexture, 'binds uStructRough texture');
     m.dispose();
   }
 });

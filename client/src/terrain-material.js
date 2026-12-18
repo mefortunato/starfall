@@ -3,6 +3,12 @@
 // normals. Normals come from the shared height function; fog of war stays intact.
 
 import * as THREE from 'three';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import {
+  Fn, uniform, attribute, texture, positionWorld, normalWorld, normalView,
+  cameraViewMatrix, vertexColor, floor, fract, mix, smoothstep, clamp, abs,
+  pow, max, dot, sign, normalize, vec2, vec3, vec4, float, If,
+} from 'three/tsl';
 import { GRASSLAND_PALETTE } from '../../shared/terrain.js';
 import { VISION_UI } from './vision-ui-data.js';
 
@@ -91,19 +97,67 @@ export function loadTerrainTextures() {
   return cachedTextures;
 }
 
+const sfHash = Fn(([p]) => {
+  const p2 = fract(p.mul(vec2(123.34, 456.21))).toVar();
+  p2.addAssign(dot(p2, p2.add(45.32)));
+  return fract(p2.x.mul(p2.y));
+});
+
+const sfNoise = Fn(([p]) => {
+  const i = floor(p);
+  const f = fract(p);
+  const u = f.mul(f).mul(float(3.0).sub(f.mul(2.0)));
+  return mix(
+    mix(sfHash(i), sfHash(i.add(vec2(1, 0))), u.x),
+    mix(sfHash(i.add(vec2(0, 1))), sfHash(i.add(vec2(1, 1))), u.x),
+    u.y,
+  );
+});
+
+const sfTriplanar = (tex, wp, w, scale) => {
+  const sx = texture(tex, wp.zy.mul(scale));
+  const sy = texture(tex, wp.xz.mul(scale));
+  const sz = texture(tex, wp.xy.mul(scale));
+  return sx.mul(w.x).add(sy.mul(w.y)).add(sz.mul(w.z));
+};
+
+const sfTriplanarNormal = (tex, wp, nrm, w, scale) => {
+  const sx = texture(tex, wp.zy.mul(scale)).xyz.mul(2.0).sub(1.0);
+  const sy = texture(tex, wp.xz.mul(scale)).xyz.mul(2.0).sub(1.0);
+  const sz = texture(tex, wp.xy.mul(scale)).xyz.mul(2.0).sub(1.0);
+  const wx = vec3(sx.z.mul(sign(nrm.x)), sx.y, sx.x.negate());
+  const wy = vec3(sy.x, sy.z.mul(sign(nrm.y)), sy.y.negate());
+  const wz = vec3(sz.x, sz.y, sz.z.mul(sign(nrm.z)));
+  return wx.mul(w.x).add(wy.mul(w.y)).add(wz.mul(w.z));
+};
+
 /**
  * One shared material for every terrain chunk. `detail` (0..1, the preset's terrainDetail) scales
  * the normal perturbation; 0 skips it. Call setTerrainDetail() when the preset changes.
  */
 export function createTerrainMaterial() {
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
+  const mat = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
   const L = TERRAIN_LOOK;
   const tex = loadTerrainTextures();
+
+  const uDirt = uniform(toVec3(GRASSLAND_PALETTE.dirt));
+  const uRock = uniform(toVec3(GRASSLAND_PALETTE.rock).multiplyScalar(L.rockTint));
+  const uRockHeight = uniform(GRASSLAND_PALETTE.rockHeight);
+  const uDetail = uniform(1);
+  const uFogR = uniform(600);
+  const uFogA = uniform(0.6);
+  const uFogOn = uniform(0);
+  const uFogK = uniform(FOG_LOOK.terrainDarken);
+  const uFogTint = uniform(new THREE.Vector3(...FOG_LOOK.terrainTint));
+  const uFogDesat = uniform(FOG_LOOK.terrainDesat);
+  const fogFallbackTex = makeSolidTexture(0, 0, 0, 0, THREE.NoColorSpace);
+  const fogTexNode = texture(fogFallbackTex);
+
   const uniforms = {
-    uDirt: { value: toVec3(GRASSLAND_PALETTE.dirt) },
-    uRock: { value: toVec3(GRASSLAND_PALETTE.rock).multiplyScalar(L.rockTint) },
-    uRockHeight: { value: GRASSLAND_PALETTE.rockHeight },
-    uDetail: { value: 1 },
+    uDirt,
+    uRock,
+    uRockHeight,
+    uDetail,
     uGrassAlbedo: { value: tex.grassAlbedo },
     uGrassNormal: { value: tex.grassNormal },
     uDirtAlbedo: { value: tex.dirtAlbedo },
@@ -111,119 +165,96 @@ export function createTerrainMaterial() {
     uRockAlbedo: { value: tex.rockAlbedo },
     uRockNormal: { value: tex.rockNormal },
     uRoughTex: { value: tex.roughness },
-    // The commander's fog of war (B.2, systems/vision.js): a texture whose alpha is the fog over the whole map square.
-    uFogTex: { value: null }, uFogR: { value: 600 }, uFogA: { value: 0.6 }, uFogOn: { value: 0 },
-    uFogK: { value: FOG_LOOK.terrainDarken }, uFogTint: { value: new THREE.Vector3(...FOG_LOOK.terrainTint) }, uFogDesat: { value: FOG_LOOK.terrainDesat },
+    uFogTex: {
+      get value() { return fogTexNode.value === fogFallbackTex ? null : fogTexNode.value; },
+      set value(v) { fogTexNode.value = v || fogFallbackTex; },
+    },
+    uFogR,
+    uFogA,
+    uFogOn,
+    uFogK,
+    uFogTint,
+    uFogDesat,
   };
   mat.userData.uniforms = uniforms;
-  mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, uniforms);
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 biome;\nvarying vec3 vWPos;\nvarying vec3 vWNrm;\nvarying vec3 vBiome;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vWNrm = normalize(mat3(modelMatrix) * objectNormal);
-        vBiome = biome;`);
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-        varying vec3 vWPos;
-        varying vec3 vWNrm;
-        varying vec3 vBiome;
-        uniform vec3 uDirt, uRock;
-        uniform float uRockHeight, uDetail, uFogR, uFogA, uFogOn, uFogK, uFogDesat;
-        uniform vec3 uFogTint;
-        uniform sampler2D uFogTex;
-        uniform sampler2D uGrassAlbedo, uGrassNormal, uDirtAlbedo, uDirtNormal, uRockAlbedo, uRockNormal, uRoughTex;
-        float sfHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-        float sfNoise(vec2 p) {
-          vec2 i = floor(p), f = fract(p);
-          f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(sfHash(i), sfHash(i + vec2(1, 0)), f.x), mix(sfHash(i + vec2(0, 1)), sfHash(i + vec2(1, 1)), f.x), f.y);
-        }
-        vec4 sfTriplanar(sampler2D t, vec3 wp, vec3 w, float scale) {
-          vec4 sx = texture2D(t, wp.zy * scale);
-          vec4 sy = texture2D(t, wp.xz * scale);
-          vec4 sz = texture2D(t, wp.xy * scale);
-          return sx * w.x + sy * w.y + sz * w.z;
-        }
-        vec3 sfTriplanarNormal(sampler2D t, vec3 wp, vec3 nrm, vec3 w, float scale) {
-          vec3 sx = texture2D(t, wp.zy * scale).xyz * 2.0 - 1.0;
-          vec3 sy = texture2D(t, wp.xz * scale).xyz * 2.0 - 1.0;
-          vec3 sz = texture2D(t, wp.xy * scale).xyz * 2.0 - 1.0;
-          vec3 wx = vec3(sx.z * sign(nrm.x), sx.y, -sx.x);
-          vec3 wy = vec3(sy.x, sy.z * sign(nrm.y), -sy.y);
-          vec3 wz = vec3(sz.x, sz.y, sz.z * sign(nrm.z));
-          return wx * w.x + wy * w.y + wz * w.z;
-        }
-        float sfSlope, sfDirtK, sfRockK, sfRoughness;
-        vec3 sfTriW, sfWarpUv;`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        {
-          vec2 wp = vWPos.xz;
-          vec3 wNrm = normalize(vWNrm);
-          sfTriW = pow(abs(wNrm), vec3(4.0));
-          sfTriW /= max(sfTriW.x + sfTriW.y + sfTriW.z, 1e-5);
 
-          float nMacro = sfNoise(wp * ${L.macroScale.toFixed(4)});
-          float nMid = sfNoise(wp * 0.35);
-          float nFine = sfNoise(wp * ${L.detailScale.toFixed(3)});
-          sfWarpUv = vec3(nMacro - 0.5, nMid - 0.5, 0.0) * 0.08;
+  const computeSurface = () => {
+    const vBiome = attribute('biome', 'vec3');
+    const wPos = positionWorld;
+    const wp = wPos.xz;
+    const wNrm = normalize(normalWorld);
+    const triRaw = pow(abs(wNrm), vec3(4.0));
+    const triW = triRaw.div(max(triRaw.x.add(triRaw.y).add(triRaw.z), 1e-5));
 
-          sfSlope = 1.0 - clamp(wNrm.y, 0.0, 1.0);
-          float s = sfSlope + (nMid - 0.5) * ${L.noiseWarp.toFixed(3)};
+    const nMacro = sfNoise(wp.mul(L.macroScale));
+    const nMid = sfNoise(wp.mul(0.35));
+    const nFine = sfNoise(wp.mul(L.detailScale));
+    const warpUv = vec3(nMacro.sub(0.5), nMid.sub(0.5), 0.0).mul(0.08);
 
-          // Biome-aware slope thresholds (vBiome: x=wastes/steppe, y=plains/meadows, z=high/foothills)
-          float dirtLo = ${L.dirtSlope[0].toFixed(3)} - vBiome.x * ${L.steppeDirtShift.toFixed(3)};
-          float dirtHi = ${L.dirtSlope[1].toFixed(3)} - vBiome.x * ${(L.steppeDirtShift * 0.5).toFixed(3)};
-          float rockLo = ${L.rockSlope[0].toFixed(3)} - vBiome.z * ${L.hillRockShift.toFixed(3)};
-          float rockHi = ${L.rockSlope[1].toFixed(3)} - vBiome.z * ${(L.hillRockShift * 0.5).toFixed(3)};
+    const slope = float(1.0).sub(clamp(wNrm.y, 0.0, 1.0));
+    const s = slope.add(nMid.sub(0.5).mul(L.noiseWarp));
 
-          sfDirtK = smoothstep(dirtLo, dirtHi, s);
-          sfRockK = smoothstep(rockLo, rockHi, s);
-          sfRockK = max(sfRockK, smoothstep(uRockHeight, uRockHeight + ${L.rockHeightBlend.toFixed(1)}, vWPos.y + (nMid - 0.5) * 5.0) * 0.8);
+    const dirtLo = float(L.dirtSlope[0]).sub(vBiome.x.mul(L.steppeDirtShift));
+    const dirtHi = float(L.dirtSlope[1]).sub(vBiome.x.mul(L.steppeDirtShift * 0.5));
+    const rockLo = float(L.rockSlope[0]).sub(vBiome.z.mul(L.hillRockShift));
+    const rockHi = float(L.rockSlope[1]).sub(vBiome.z.mul(L.hillRockShift * 0.5));
 
-          vec2 grassUv = wp * ${L.grassTexScale.toFixed(3)} + sfWarpUv.xy;
-          vec3 grassTex = texture2D(uGrassAlbedo, grassUv).rgb;
-          vec3 dirtTex = sfTriplanar(uDirtAlbedo, vWPos + sfWarpUv, sfTriW, ${L.dirtTexScale.toFixed(3)}).rgb;
-          vec3 rockTex = sfTriplanar(uRockAlbedo, vWPos, sfTriW, ${L.rockTexScale.toFixed(3)}).rgb;
-
-          vec3 grass = diffuseColor.rgb * grassTex * (1.0 - ${L.grassVariation.toFixed(2)} * 0.5 + ${L.grassVariation.toFixed(2)} * (nMid * 0.6 + nFine * 0.4));
-          vec3 dirt = uDirt * dirtTex * (0.85 + 0.3 * nMid);
-          vec3 rock = uRock * rockTex * (0.82 + 0.34 * nMacro);
-
-          vec3 col = mix(grass, dirt, sfDirtK);
-          col = mix(col, rock, sfRockK);
-          diffuseColor.rgb = col;
-
-          // Packed PBR roughness (R=grass, G=dirt, B=rock)
-          float rGrass = texture2D(uRoughTex, grassUv).r + vBiome.x * 0.04;
-          float rDirt = sfTriplanar(uRoughTex, vWPos + sfWarpUv, sfTriW, ${L.dirtTexScale.toFixed(3)}).g;
-          float rRock = sfTriplanar(uRoughTex, vWPos, sfTriW, ${L.rockTexScale.toFixed(3)}).b;
-          sfRoughness = mix(mix(rGrass, rDirt, sfDirtK), rRock, sfRockK);
-
-          if (uFogOn > 0.5) {
-            float fa = clamp(texture2D(uFogTex, wp * (0.5 / uFogR) + 0.5).a / uFogA, 0.0, 1.0);
-            float lum = dot(col, vec3(0.299, 0.587, 0.114));
-            diffuseColor.rgb = mix(col, mix(col, vec3(lum), uFogDesat) * uFogTint * uFogK, fa);
-          }
-        }`)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(sfRoughness, 0.35, 1.0);`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        if (uDetail > 0.001) {
-          vec3 wNrm = normalize(vWNrm);
-          vec2 grassUv = vWPos.xz * ${L.grassTexScale.toFixed(3)} + sfWarpUv.xy;
-          vec3 gn = texture2D(uGrassNormal, grassUv).xyz * 2.0 - 1.0;
-          vec3 wGrass = vec3(gn.x, gn.z, -gn.y);
-          vec3 wDirt = sfTriplanarNormal(uDirtNormal, vWPos + sfWarpUv, wNrm, sfTriW, ${L.dirtTexScale.toFixed(3)});
-          vec3 wRock = sfTriplanarNormal(uRockNormal, vWPos, wNrm, sfTriW, ${L.rockTexScale.toFixed(3)});
-          vec3 wPerturb = mix(mix(wGrass, wDirt, sfDirtK), wRock, sfRockK);
-          // Subtract flat base normal so only the surface perturbation is added onto the interpolated terrain normal
-          vec3 wDelta = wPerturb - wNrm;
-          vec3 vDelta = (viewMatrix * vec4(wDelta, 0.0)).xyz;
-          normal = normalize(normal + vDelta * (uDetail * ${L.normalStrength.toFixed(2)} * 0.45));
-        }`);
+    const dirtK = smoothstep(dirtLo, dirtHi, s);
+    const rockK = max(
+      smoothstep(rockLo, rockHi, s),
+      smoothstep(uRockHeight, uRockHeight.add(L.rockHeightBlend), wPos.y.add(nMid.sub(0.5).mul(5.0))).mul(0.8),
+    );
+    const grassUv = wp.mul(L.grassTexScale).add(warpUv.xy);
+    return { vBiome, wPos, wp, wNrm, triW, nMacro, nMid, nFine, warpUv, dirtK, rockK, grassUv };
   };
+
+  mat.colorNode = Fn(() => {
+    const { vBiome, wPos, wp, triW, nMacro, nMid, nFine, warpUv, dirtK, rockK, grassUv } = computeSurface();
+    const grassTex = texture(tex.grassAlbedo, grassUv).rgb;
+    const dirtTex = sfTriplanar(tex.dirtAlbedo, wPos.add(warpUv), triW, L.dirtTexScale).rgb;
+    const rockTex = sfTriplanar(tex.rockAlbedo, wPos, triW, L.rockTexScale).rgb;
+
+    const grass = vertexColor().rgb.mul(grassTex).mul(
+      float(1.0 - L.grassVariation * 0.5).add(nMid.mul(0.6).add(nFine.mul(0.4)).mul(L.grassVariation)),
+    );
+    const dirt = uDirt.mul(dirtTex).mul(float(0.85).add(nMid.mul(0.3)));
+    const rock = uRock.mul(rockTex).mul(float(0.82).add(nMacro.mul(0.34)));
+
+    const col = mix(mix(grass, dirt, dirtK), rock, rockK).toVar();
+    If(uFogOn.greaterThan(0.5), () => {
+      const fogUv = wp.mul(float(0.5).div(uFogR)).add(0.5);
+      const fa = clamp(fogTexNode.sample(fogUv).a.div(uFogA), 0.0, 1.0);
+      const lum = dot(col, vec3(0.299, 0.587, 0.114));
+      const fogged = mix(col, vec3(lum), uFogDesat).mul(uFogTint).mul(uFogK);
+      col.assign(mix(col, fogged, fa));
+    });
+    return vec4(col, 1.0);
+  })();
+
+  mat.roughnessNode = Fn(() => {
+    const { vBiome, wPos, triW, warpUv, dirtK, rockK, grassUv } = computeSurface();
+    const rGrass = texture(tex.roughness, grassUv).r.add(vBiome.x.mul(0.04));
+    const rDirt = sfTriplanar(tex.roughness, wPos.add(warpUv), triW, L.dirtTexScale).g;
+    const rRock = sfTriplanar(tex.roughness, wPos, triW, L.rockTexScale).b;
+    return clamp(mix(mix(rGrass, rDirt, dirtK), rRock, rockK), 0.35, 1.0);
+  })();
+
+  mat.normalNode = Fn(() => {
+    const nrm = normalView.toVar();
+    If(uDetail.greaterThan(0.001), () => {
+      const { wPos, wNrm, triW, warpUv, dirtK, rockK, grassUv } = computeSurface();
+      const gn = texture(tex.grassNormal, grassUv).xyz.mul(2.0).sub(1.0);
+      const wGrass = vec3(gn.x, gn.z, gn.y.negate());
+      const wDirt = sfTriplanarNormal(tex.dirtNormal, wPos.add(warpUv), wNrm, triW, L.dirtTexScale);
+      const wRock = sfTriplanarNormal(tex.rockNormal, wPos, wNrm, triW, L.rockTexScale);
+      const wPerturb = mix(mix(wGrass, wDirt, dirtK), wRock, rockK);
+      const wDelta = wPerturb.sub(wNrm);
+      const vDelta = cameraViewMatrix.mul(vec4(wDelta, 0.0)).xyz;
+      nrm.assign(normalize(nrm.add(vDelta.mul(uDetail.mul(L.normalStrength * 0.45)))));
+    });
+    return nrm;
+  })();
+
   return mat;
 }
 

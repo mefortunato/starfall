@@ -15,6 +15,11 @@
 // boss's target record, wraps the aliens system's targets() once all systems exist (onWelcome).
 
 import * as THREE from 'three';
+import { MeshBasicNodeMaterial } from 'three/webgpu';
+import {
+  Fn, uniform, normalView, positionView, positionLocal, normalize, dot, clamp,
+  pow, sin, smoothstep, exp, float,
+} from 'three/tsl';
 import { CAMPS, reflectFraction } from '../../../shared/game/camps-data.js';
 import { ALIENS } from '../../../shared/game/aliens-data.js';
 import { ARMOR_FAMILIES, PIECE_LABELS } from '../../../shared/game/items-data.js';
@@ -28,32 +33,50 @@ const AURA = {
   viewRange: 260,       // m: the aura is drawn within this distance of the camera
 };
 
-const auraMaterial = () => new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, side: THREE.FrontSide, blending: THREE.AdditiveBlending,
-  uniforms: { uColor: { value: new THREE.Color(AURA.color) }, uTime: { value: 0 }, uAlpha: { value: 1 } },
-  vertexShader: `
-    varying vec3 vN; varying vec3 vV; varying vec3 vP;
-    void main() {
-      vec4 mv = modelViewMatrix * vec4(position, 1.0);
-      vN = normalize(normalMatrix * normal);
-      vV = normalize(-mv.xyz);
-      vP = position;
-      gl_Position = projectionMatrix * mv;
-    }`,
-  fragmentShader: `
-    uniform vec3 uColor; uniform float uTime; uniform float uAlpha;
-    varying vec3 vN; varying vec3 vV; varying vec3 vP;
-    void main() {
-      float f = pow(1.0 - clamp(dot(normalize(vN), normalize(vV)), 0.0, 1.0), 2.2);
-      float hex = 0.5 + 0.5 * sin(vP.y * 9.0 + uTime * 1.6) * sin(vP.x * 9.0 - uTime * 1.1) * sin(vP.z * 9.0 + uTime * 0.7);
-      // Polish (V.5): energy bands climbing the shell, and a bright contact rim where it meets the ground.
-      float band = smoothstep(0.82, 1.0, 0.5 + 0.5 * sin(vP.y * 7.0 - uTime * 2.2));
-      float gy = (vP.y + 0.5) * 7.0;
-      float rim = exp(-gy * gy);
-      float a = (0.07 + 0.75 * f + 0.16 * band * (0.3 + f) + 0.5 * rim) * (0.75 + 0.25 * hex) * uAlpha;
-      gl_FragColor = vec4(uColor * (0.6 + 0.9 * f + 0.5 * rim + 0.25 * band), clamp(a, 0.0, 1.0));
-    }`,
-});
+const auraMaterial = () => {
+  const uColor = uniform(new THREE.Color(AURA.color));
+  const uTime = uniform(0);
+  const uAlpha = uniform(1);
+  const mat = new MeshBasicNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.FrontSide,
+    blending: THREE.AdditiveBlending,
+  });
+  mat.uniforms = { uColor, uTime, uAlpha };
+
+  const evalAura = () => {
+    const f = pow(float(1.0).sub(clamp(dot(normalize(normalView), normalize(positionView.negate())), 0.0, 1.0)), 2.2);
+    const hex = float(0.5).add(
+      sin(positionLocal.y.mul(9.0).add(uTime.mul(1.6)))
+        .mul(sin(positionLocal.x.mul(9.0).sub(uTime.mul(1.1))))
+        .mul(sin(positionLocal.z.mul(9.0).add(uTime.mul(0.7))))
+        .mul(0.5),
+    );
+    const band = smoothstep(0.82, 1.0, float(0.5).add(sin(positionLocal.y.mul(7.0).sub(uTime.mul(2.2))).mul(0.5)));
+    const gy = positionLocal.y.add(0.5).mul(7.0);
+    const rim = exp(gy.mul(gy).negate());
+    return { f, hex, band, rim };
+  };
+
+  mat.colorNode = Fn(() => {
+    const { f, band, rim } = evalAura();
+    return uColor.mul(float(0.6).add(f.mul(0.9)).add(rim.mul(0.5)).add(band.mul(0.25)));
+  })();
+
+  mat.opacityNode = Fn(() => {
+    const { f, hex, band, rim } = evalAura();
+    const a = float(0.07)
+      .add(f.mul(0.75))
+      .add(band.mul(0.16).mul(f.add(0.3)))
+      .add(rim.mul(0.5))
+      .mul(float(0.75).add(hex.mul(0.25)))
+      .mul(uAlpha);
+    return clamp(a, 0.0, 1.0);
+  })();
+
+  return mat;
+};
 
 export default function camps(game) {
   const scene = game.scene;
