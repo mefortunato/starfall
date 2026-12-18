@@ -161,6 +161,7 @@ export class World {
     const positions = new Float32Array(n * n * 3);
     const colors = new Float32Array(n * n * 3);
     const normals = new Float32Array(n * n * 3);
+    const biomes = new Float32Array(n * n * 3);
     const col = [0, 0, 0];
     for (let j = 0; j < n; j++) {
       for (let i = 0; i < n; i++) {
@@ -177,6 +178,8 @@ export class World {
         this.groundColors.colorAt(x, z, h, slope, col);
         // colorAt works in sRGB; the renderer expects linear vertex colors.
         colors[k] = col[0] ** 2.2; colors[k + 1] = col[1] ** 2.2; colors[k + 2] = col[2] ** 2.2;
+        const w = t.weights(x, z);
+        biomes[k] = w.wastes; biomes[k + 1] = w.plains; biomes[k + 2] = w.high;
       }
     }
     const indices = new Uint32Array(SEGMENTS * SEGMENTS * 6);
@@ -191,6 +194,7 @@ export class World {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geo.setAttribute('biome', new THREE.BufferAttribute(biomes, 3));
     geo.setIndex(new THREE.BufferAttribute(indices, 1));
     geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     geo.computeBoundingSphere();
