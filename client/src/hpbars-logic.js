@@ -54,6 +54,20 @@ export function onScreen(ndcX, ndcY, inFront, margin = HPBARS.cullMargin) {
   return !!inFront && ndcX >= -1 - margin && ndcX <= 1 + margin && ndcY >= -1 - margin && ndcY <= 1 + margin;
 }
 
+/**
+ * The weapon-range badge of a targeted plate: 'in' (the equipped weapon reaches it and it is in sight), 'far' (in sight,
+ * past the weapon's range), 'los' (no line of sight) or null (no badge: no measurement for this target yet, myself, no
+ * weapon with a range, or a friend that the weapon cannot heal or repair). info: Targeting.measure() of this target
+ * ({ id, dist to its edge, los, hostile, me }); weapon: the WEAPON_COMBAT record of the weapon in hand. Same test as the
+ * match's canAttack (distance from the eye to the target's edge against the weapon's range, then line of sight).
+ */
+export function rangeState(info, id, weapon) {
+  if (!info || info.id !== id || info.me || !(weapon?.range > 0)) return null;
+  if (!info.hostile && !weapon.heal) return null;
+  if (!info.los) return 'los';
+  return info.dist > weapon.range ? 'far' : 'in';
+}
+
 /** Sorts a list of { dist } nearest first and drops the rest past `max` (in place, returns the list). */
 export function keepNearest(list, max = HPBARS.maxBars) {
   if (list.length > max) { list.sort((a, b) => a.dist - b.dist); list.length = max; }

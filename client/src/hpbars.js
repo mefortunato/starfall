@@ -3,6 +3,7 @@
 //     pets and workers, Vey), always on, fading out past a distance the player picks; my own soldier only in third person;
 //   * a bigger framed plate with the name and the numbers over the two targeted characters (the aim and the fighting
 //     target, DESIGN §16.8), in the minimap's target colours, a chevron on top, never faded. It replaces the old name plates.
+//     A badge on its top right says whether the equipped weapon reaches the target (in range, out of range, no sight).
 // Only what the snapshots already carry is used: `ps` rows hold every visible soldier's hp (the fog of war filters the
 // rows server-side, so a hidden enemy has no body here and gets no bar), and the systems' targets() give the creatures'.
 // The rules (fade, scale, tint, state) are in hpbars-logic.js, the numbers in hpbars-data.js.
@@ -69,10 +70,12 @@ export class HpBars {
     head.append(tag, name);
     const bar = h('div', 'hb-pbar'), fill = h('i'), nums = h('span');
     bar.append(fill, nums);
-    el.append(chev, head, bar);
+    const rng = h('div', 'hb-range');
+    rng.hidden = true;
+    el.append(chev, rng, head, bar);
     el.hidden = true;
     this.layer.append(el);
-    return { el, tag, name, fill, nums, x: NaN, y: NaN, w: NaN, text: '', key: '' };
+    return { el, tag, name, fill, nums, rng, x: NaN, y: NaN, w: NaN, text: '', key: '', range: null };
   }
 
   hidePlain(from) {
@@ -83,9 +86,10 @@ export class HpBars {
 
   /**
    * Called every frame after the camera is placed. d / fd: describe() records of the aim and the fighting target (or null),
-   * at / fat: their chest positions; aimId / fightId their ids.
+   * at / fat: their chest positions; aimId / fightId their ids. ranges: { aim, fight } weapon-range states of the two
+   * (hpbars-logic rangeState: 'in' | 'far' | 'los' | null).
    */
-  update(soldier, aimId, d, at, fightId, fd, fat) {
+  update(soldier, aimId, d, at, fightId, fd, fat, ranges = null) {
     const g = this.g, cam = g.camera;
     if (!soldier) { this.hidePlain(0); this.hidePlate(this.plates.aim); this.hidePlate(this.plates.fight); return; }
     cam.updateMatrixWorld();
@@ -93,9 +97,9 @@ export class HpBars {
     if (this.prefs.on) this.collect(cam, aim, fight); else this.candN = 0;
     this.drawPlain();
     // The plates: the fighting target's (also when it is the aim) and, when different, the aim's.
-    this.drawPlate(this.plates.fight, fight ? fd : null, fight ? fat : null, 'fight', cam);
+    this.drawPlate(this.plates.fight, fight ? fd : null, fight ? fat : null, 'fight', cam, ranges?.fight ?? null);
     const aimSep = aim && aim !== fight;
-    this.drawPlate(this.plates.aim, aimSep ? d : null, aimSep ? at : null, 'aim', cam);
+    this.drawPlate(this.plates.aim, aimSep ? d : null, aimSep ? at : null, 'aim', cam, ranges?.aim ?? null);
   }
 
   /** Project a point above a character: fills this.px / this.py (CSS px) and returns the distance, or -1 when off-screen. */
@@ -177,7 +181,7 @@ export class HpBars {
   hidePlate(p) { if (!p.el.hidden) p.el.hidden = true; }
 
   /** One targeted plate over `d` (a describe() record) at chest position `at`. */
-  drawPlate(p, d, at, kind, cam) {
+  drawPlate(p, d, at, kind, cam, range = null) {
     if (!d || !at || (d.me && !this.g.soldier.thirdPerson)) { this.hidePlate(p); return; }
     const top = at[1] - d.height * 0.6 + d.height + HPBARS.headGap;
     const v = this.v.set(at[0], top, at[2]).applyMatrix4(cam.matrixWorldInverse);
@@ -200,5 +204,16 @@ export class HpBars {
     if (w !== p.w) { p.w = w; p.fill.style.width = `${w}%`; }
     const text = d.hp === null ? '' : `${d.hp} / ${d.max}`;
     if (text !== p.text) { p.text = text; p.nums.textContent = text; }
+    if (range !== p.range) {
+      p.range = range;
+      const r = range && HPBARS.plate.range[range];
+      p.rng.hidden = !r;
+      if (r) {
+        p.rng.textContent = r.text;
+        p.rng.title = r.title;
+        p.rng.dataset.state = range;
+        p.rng.style.setProperty('--rc', r.color);
+      }
+    }
   }
 }

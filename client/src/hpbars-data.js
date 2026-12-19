@@ -32,5 +32,11 @@ export const HPBARS = {
       aim: { color: TARGET.aim, tag: 'Target' },
       fight: { color: TARGET.fight, tag: 'Engaged' },
     },
+    // The badge on a plate's top right: can the weapon in hand reach this target now (hpbars-logic rangeState)?
+    range: {
+      in: { text: 'In range', color: '#6dff9a', title: 'Your equipped weapon reaches this target' },
+      far: { text: 'Out of range', color: '#ffb24a', title: 'Too far for your equipped weapon' },
+      los: { text: 'No sight', color: '#ff7a6a', title: 'No line of sight to this target' },
+    },
   },
 };

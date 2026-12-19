@@ -526,9 +526,15 @@ try {
     const read = () => page.evaluate(() => {
       const box = (n) => { const r = n.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; };
       const vis = (sel) => [...document.querySelectorAll(sel)].filter((n) => !n.hidden && n.offsetParent !== null);
-      const plate = (k) => { const n = vis(`.hb-plate.${k}`)[0]; return n ? { ...box(n), border: getComputedStyle(n).borderTopColor, text: n.innerText.replace(/\s+/g, ' ') } : null; };
+      const plate = (k) => {
+        const n = vis(`.hb-plate.${k}`)[0];
+        if (!n) return null;
+        const r = n.querySelector('.hb-range');
+        return { ...box(n), border: getComputedStyle(n).borderTopColor, text: n.querySelector('.hb-phead').innerText.replace(/\s+/g, ' ') + ' ' + n.querySelector('.hb-pbar').innerText, range: r && !r.hidden ? r.dataset.state : null };
+      };
+      const t = window.starfall.game.targeting, wr = window.starfall.game.soldier.arsenal?.cur;
       const bar = vis('.hb')[0];
-      return { plain: vis('.hb').length, bar: bar ? box(bar.querySelector('.hb-track')) : null, aim: plate('aim'), fight: plate('fight'), oldPlates: document.querySelectorAll('.tg-plate').length };
+      return { plain: vis('.hb').length, bar: bar ? box(bar.querySelector('.hb-track')) : null, aim: plate('aim'), fight: plate('fight'), oldPlates: document.querySelectorAll('.tg-plate').length, weapon: wr, ranges: { ...t.ranges } };
     });
     await settle();
     let s = await read();
@@ -544,6 +550,8 @@ try {
     if (!s.aim || s.aim.w < s.bar.w * 1.5 || !/\d+ \/ \d+/.test(s.aim.text) || !/target/i.test(s.aim.text)) throw new Error(`the aimed enemy needs a bigger plate with name and numbers: ${JSON.stringify(s)}`);
     if (s.plain < 1) throw new Error(`the other enemy should keep its thin bar: ${JSON.stringify(s)}`);
     if (s.oldPlates) throw new Error('the old name plates should be gone');
+    // The weapon-range badge: shown for an enemy in sight, and the same state as the measurement behind it.
+    if (!s.aim.range || s.aim.range !== s.ranges.aim) throw new Error(`the aimed enemy's plate needs a weapon-range badge: ${JSON.stringify(s)}`);
     await page.screenshot({ path: path.join(out, `hpbars-${tag}-aim.png`) });
     // Q engages the aim: the plate turns to the fight style (red).
     await page.keyboard.press('KeyQ');
@@ -551,6 +559,7 @@ try {
     s = await read();
     console.log(`    ${tag} fight:`, JSON.stringify(s));
     if (!s.fight || s.aim || !/engaged/i.test(s.fight.text) || s.fight.border === 'rgb(255, 255, 255)') throw new Error(`the fighting target needs its own (red) plate: ${JSON.stringify(s)}`);
+    if (!s.fight.range || s.fight.range !== s.ranges.fight) throw new Error(`the fighting target's plate needs a weapon-range badge: ${JSON.stringify(s)}`);
     await page.screenshot({ path: path.join(out, `hpbars-${tag}-fight.png`) });
     // The option: off removes the thin bars, the plate stays.
     await page.evaluate(() => window.starfall.game.targeting.bars.setOptions({ on: false }));
