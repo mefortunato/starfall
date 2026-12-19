@@ -186,11 +186,12 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true, race: 'terran' });
     await page.evaluate(() => localStorage.setItem('starfall.race', 'terran'));
     await page.goto(base);
-    await page.waitForSelector('[data-mode="qchar-use"]', { timeout: 30000 });
+    await page.waitForSelector('[data-mode="qchar-faction"]', { timeout: 30000 });
     await page.waitForTimeout(3000);
-    const label = await page.textContent('[data-mode="qchar-use"]');
-    if (!/new/i.test(label)) throw new Error(`the picker does not default to the new soldier model: "${label}"`);
-    if (/Quaternius rig|spike/i.test(await page.evaluate(() => document.querySelector('.preview-labels')?.innerText || ''))) throw new Error('stale Quaternius-rig label in the race picker');
+    if (await page.evaluate(() => document.querySelector('[data-mode="qchar-faction"]').hidden)) throw new Error('the picker does not default to the new soldier model');
+    // the development preview controls (A/B gait comparison, Idle/Jog/Sprint/Slow, model switch) are gone from the release picker
+    const dev = await page.evaluate(() => document.querySelectorAll('.preview-look, [data-mode="qchar-use"], [data-mode="auto"], [data-mode="slow"]').length);
+    if (dev) throw new Error(`${dev} development preview controls still in the race picker`);
     await page.screenshot({ path: path.join(out, 'qchar-picker.png') });
     // Q.4: every race card, in both factions, builds a soldier of its own (caption from the race data, proportions and plates differ)
     const names = await page.evaluate(() => [...document.querySelectorAll('.race-card b')].map((b) => b.textContent));
