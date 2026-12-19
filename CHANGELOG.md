@@ -11,6 +11,7 @@ online.
 - Two factions (Aurex Consortium, The Unbound), four races, seven professions with race pairings, commander and
   soldier seats, bots and an AI commander in every empty seat.
 - Combat with targeting, a hotbar, melee and ranged weapons, gear, loot, perks, alien camps and nests, and a minimap.
+- Every hotbar action has its own icon, and opening the action book (N) names each slot.
 - First-run tips, a How to play panel, and a version label on the menu.
 - Graphics presets (low, medium, high) chosen from your device.
 - A "Report a bug or idea" form in the menu footer and the key-binding screen.

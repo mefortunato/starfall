@@ -148,7 +148,7 @@ Keys button, and saved for your callsign):
   and sight (soldiers, then aliens, then structures) and stay in combat; off, combat ends at the kill (an old
   persistent or auto-target setting turns it on). Both keys are remappable in the key-binding screen. The **action bar** has slots **1-9, R, F, V, B, G**; each holds an
   action (weapon special, program, utility, perk action, reload, grenade, weapon switch) or a usable item. Open the
-  **action book (N)** and drag actions onto slots (or click one, then a slot); right-click a slot to clear it. Your bar is
+  **action book (N)** and drag actions onto slots (or click one, then a slot); right-click a slot to clear it. Every action has its own icon; while the action book is open, each slot also shows the action's name above it. Your bar is
   saved per callsign and per profession, so it survives deaths and weapon changes, and it is never reordered: new actions
   only go into slots you have never used. Empty slots start filled with what you have. Hostile actions use your aim, or
   your fighting target when you aim at nothing hostile; healing actions use an aimed friend, else yourself. The target frame shows

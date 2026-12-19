@@ -141,11 +141,11 @@ export const ACTION_LIST = [
   pf({ id: 'prof.deadeye.pinpoint', name: 'Pinpoint', icon: 'aimed', target: 'enemy', range: 100, los: true, cooldown: 14, cast: 1.2, castBreak: 'both',
     desc: 'A 1.2 s cast: a shot that cannot miss, with 70% more damage and a better crit chance.' }),
   // ---- pet professions (handlers: systems/pets.js; numbers: pets-data.js)
-  pf({ id: 'prof.beastcaller.summon', name: 'Call Beast', icon: 'decoy', target: 'self', cooldown: 30, cast: 1.5, castBreak: 'both',
+  pf({ id: 'prof.beastcaller.summon', name: 'Call Beast', icon: 'beast', target: 'self', cooldown: 30, cast: 1.5, castBreak: 'both',
     desc: 'A 1.5 s cast: call your Ridgeback to your side (a new call replaces the old one; 45 s wait after it was killed).' }),
   pf({ id: 'prof.beastcaller.command', name: 'Beast Command', icon: 'flare', target: 'any', targetOptional: true, cooldown: 2,
     desc: 'With an enemy targeted: your beast attacks it for 20 s. Otherwise: cycle assist, guard (holds your spot) and follow.' }),
-  pf({ id: 'prof.dronewright.deploy', name: 'Deploy Drone', icon: 'jack', target: 'self', cooldown: 30, cast: 1.5, castBreak: 'both',
+  pf({ id: 'prof.dronewright.deploy', name: 'Deploy Drone', icon: 'drone', target: 'self', cooldown: 30, cast: 1.5, castBreak: 'both',
     desc: 'A 1.5 s cast: deploy your Wisp Drone (a new one replaces the old; 45 s wait after it was shot down).' }),
   pf({ id: 'prof.dronewright.command', name: 'Drone Command', icon: 'flare', target: 'any', targetOptional: true, cooldown: 2,
     desc: 'With an enemy targeted: your drone attacks it for 20 s. Otherwise: cycle assist, guard and follow.' }),

@@ -209,7 +209,7 @@ export default function inventory(game) {
     if (!it) return null;
     const isProg = it === prog;
     return {
-      name: getBase(it.base)?.name || (isProg ? 'Program' : 'Utility'), kind: isProg ? 'program' : 'utility',
+      name: getBase(it.base)?.name || (isProg ? 'Program' : 'Utility'), base: it.base, kind: isProg ? 'program' : 'utility',
       left: isProg ? Math.max(0, readyAt - now()) : 0, total: isProg ? cdTotal : 0, charges: isProg ? null : inv.charges[uid] ?? 0,
     };
   }

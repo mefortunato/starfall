@@ -31,8 +31,8 @@ export const MELEE = {
 /** Action records for the C.2 registry (match.actions.register) and the client action bar. Both need a melee weapon in hand. */
 const mel = (o) => ({ kind: 'weapon', group: 'melee', requires: { melee: true }, gcd: true, cast: 0, castBreak: null, cost: {}, los: true, ...o });
 export const ACTION_LIST = [
-  mel({ id: 'melee.dash', name: 'Lunge', icon: 'blink', target: 'enemy', kinds: ['player', 'entity'], range: MELEE.dash.maxRange,
+  mel({ id: 'melee.dash', name: 'Lunge', icon: 'lunge', target: 'enemy', kinds: ['player', 'entity'], range: MELEE.dash.maxRange,
     cooldown: MELEE.dash.cooldown, desc: 'Close the gap: dash to an enemy up to 18 m away and strike it at once with a heavy blow. Melee weapons only.' }),
-  mel({ id: 'melee.stagger', name: 'Stagger', icon: 'concuss', target: 'enemy', kinds: ['player', 'entity'], range: null,
+  mel({ id: 'melee.stagger', name: 'Stagger', icon: 'stagger', target: 'enemy', kinds: ['player', 'entity'], range: null,
     cooldown: MELEE.stagger.cooldown, desc: 'A crushing blow that stuns the target: it cannot move or attack for a moment (Arc Blade 1.2 s, Breaker 2.2 s). Melee weapons only.' }),
 ];
