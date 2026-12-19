@@ -68,8 +68,19 @@ export default function services(game) {
     const a = game.soldier.arsenal;
     if (!a) return;
     const have = loadoutOfItems(a.items);
-    const key = `${JSON.stringify(draft)}|${a.items.join()}|${Math.floor(game.credits)}|${[...game.tech].join()}`;
-    if (key === panelKey) return;
+    const q = swapCost(have, draft);
+    const same = have.primary === draft.primary && have.mender === draft.mender && have.grenades === draft.grenades;
+    const afford = q.net <= game.credits;
+    const line = same ? 'No change' : q.net >= 0 ? `Cost ¤ ${q.net}` : `Refund ¤ ${-q.net}`;
+    const costText = `${line} · you have ¤ ${Math.floor(game.credits)}${afford ? '' : ' — you can\'t afford this'}`;
+    // Credits tick up every second: rebuild only when what you can afford changes, and just retext the cost line otherwise, so the
+    // tabs and buttons are not swapped out under the pointer.
+    const key = `${JSON.stringify(draft)}|${a.items.join()}|${afford}|${[...game.tech].join()}`;
+    if (key === panelKey) {
+      const cost = panel.querySelector('.svc-head .cost');
+      if (cost && cost.textContent !== costText) cost.textContent = costText;
+      return;
+    }
     panelKey = key;
     // The buttons and the cost sit in a header; the weapon pickers (two tabs) fit under it, and only scroll on a small screen (U.2).
     const scrollTop = panel.querySelector('.svc-scroll')?.scrollTop ?? 0;
@@ -77,10 +88,6 @@ export default function services(game) {
     const head = h('div', 'svc-head');
     const body = h('div', 'svc-scroll');
     panel.append(head, body);
-    const q = swapCost(have, draft);
-    const same = have.primary === draft.primary && have.mender === draft.mender && have.grenades === draft.grenades;
-    const afford = q.net <= game.credits;
-    const line = same ? 'No change' : q.net >= 0 ? `Cost ¤ ${q.net}` : `Refund ¤ ${-q.net}`;
     const row = h('div', 'svc-actions');
     const apply = h('button', 'svc-apply', same ? 'Nothing to change' : 'Apply loadout');
     apply.disabled = same || !afford;
@@ -92,7 +99,7 @@ export default function services(game) {
     row.append(apply, gear, done);
     const top = h('div', 'svc-head-row');
     top.append(h('h2', null, 'Stronghold services'), row);
-    head.append(top, h('p', `cost ${afford ? '' : 'short'}`, `${line} · you have ¤ ${Math.floor(game.credits)}${afford ? '' : ' — you can\'t afford this'}`));
+    head.append(top, h('p', `cost ${afford ? '' : 'short'}`, costText));
     head.append(h('p', 'svc-note', 'You are safe while this is open: you cannot be hurt, and cannot attack. Stay near the stronghold.'));
     game.hud.loadoutShop(body, draft, (patch) => { Object.assign(draft, patch); panelKey = ''; sfx.buy(); });
     body.scrollTop = scrollTop; // a pick rebuilds the screen: keep the place in the list

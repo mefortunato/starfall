@@ -26,3 +26,8 @@
 .ui-tab-body.stack { display: grid; }
 .ui-tab-body.stack > .ui-tab-pane { grid-area: 1 / 1; }
 .ui-tab-body.stack > .ui-tab-pane[hidden] { display: block !important; visibility: hidden; pointer-events: none; }
+/* Narrow screens: the tabs share the width, and a long label wraps instead of pushing the strip wider than the screen. */
+@media (max-width: 560px) {
+  .ui-tabs .ui-tab, #hud .sheet .ui-tabs .ui-tab { flex: 1 1 0; padding: 6px 8px 5px; }
+  .ui-tabs .ui-tab b { white-space: normal; font-size: 12px; letter-spacing: 0.04em; }
+}

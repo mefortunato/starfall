@@ -403,7 +403,7 @@ export class Hud {
       const b = el('button', `item ${picked && unlocked ? 'on' : ''} ${unlocked ? '' : 'locked'}`);
       b.append(el('b', null, w ? w.name : 'Sidearm only'), el('span', null, w ? `¤ ${w.cost}` : 'free'));
       if (!unlocked) b.append(el('small', null, `Needs ${w.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ')}`));
-      else b.append(el('small', 'blurb', w ? weaponBlurb(id) : 'Pulse Pistol'));
+      else { const t = w ? weaponBlurb(id) : 'Pulse Pistol'; const sm = el('small', 'blurb', t); sm.title = t; b.append(sm); }
       b.onclick = () => {
         if (!unlocked) { this.toast(`${w.name} isn't unlocked yet: your team needs ${w.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ')}`, 'info', 2500); return; }
         this.specPin = null;

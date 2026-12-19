@@ -878,6 +878,7 @@ try {
       const r = e.getBoundingClientRect();
       if (!r.width || !r.height || e.closest('.ui-tab-pane[hidden]')) return false;
       const cs = getComputedStyle(e);
+      if (cs.webkitLineClamp && cs.webkitLineClamp !== 'none') return false; // a deliberately clamped blurb (full text in its tooltip)
       return /(auto|scroll|hidden)/.test(cs.overflowY) && e.scrollHeight > e.clientHeight + 2 && e.clientHeight > 40;
     }).map((e) => `${e.tagName.toLowerCase()}#${e.id}.${[...e.classList].join('.')} ${e.scrollHeight}/${e.clientHeight}`), root);
     const box = (sel) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { t: Math.round(r.top), b: Math.round(r.bottom), l: Math.round(r.left), r: Math.round(r.right), vw: innerWidth, vh: innerHeight }; }, sel);
