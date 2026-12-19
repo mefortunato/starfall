@@ -18,6 +18,7 @@ import { CONTROLS, THREAT, FRIENDLY_COLOR, NEUTRAL_COLOR } from './controls-data
 import { TargetSlots, qIntent, classifyClick } from './target-slots.js';
 import { VISION_UI } from './vision-ui-data.js';
 import { HpBars } from './hpbars.js';
+import { rangeState } from './hpbars-logic.js';
 
 // ---------------------------------------------------------------- pure helpers
 
@@ -125,6 +126,7 @@ export class Targeting {
     this.bars = new HpBars(game, this.root, this); // the health bars over characters and the targeted plates (hpbars.js)
     this.info = null;         // { id, dist, los, hostile } of the aim, refreshed ten times a second
     this.fightInfo = null;    // the same for the fighting target
+    this.ranges = { aim: null, fight: null }; // the plates' weapon-range badges (hpbars-logic rangeState)
     this.slowT = 0;
   }
 
@@ -369,7 +371,10 @@ export class Targeting {
     this.updateMarks(d, at, fd, fat);
     this.slowT -= dt;
     if (this.slowT <= 0) { this.slowT = 0.1; this.updateFrame(d, at, fd, fat); }
-    this.bars.update(soldier, aimId, d, at, fightId, fd, fat);
+    const wc = soldier ? WEAPON_COMBAT[g.soldier.arsenal?.cur] : null; // the weapon in hand, read every frame (a swap shows at once)
+    this.ranges.aim = rangeState(this.info, aimId, wc);
+    this.ranges.fight = rangeState(this.fightInfo, fightId, wc);
+    this.bars.update(soldier, aimId, d, at, fightId, fd, fat, this.ranges);
   }
 
   /** The fighting target's ring: red for a foe (a friend you mend keeps the friendly colour). */

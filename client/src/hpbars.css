@@ -14,6 +14,13 @@
 @keyframes hb-glow { to { box-shadow: 0 0 16px var(--st), inset 0 0 6px #00000099; } }
 .hb-chev { position: absolute; left: 50%; top: -17px; margin-left: -8px; width: 16px; text-align: center; font-size: 15px; line-height: 14px; color: var(--st); text-shadow: 0 0 4px #000, 0 0 2px #000; animation: hb-bob 0.7s infinite alternate ease-in-out; }
 @keyframes hb-bob { to { transform: translateY(3px); } }
+.hb-range { position: absolute; right: -2px; top: -14px; --rc: #6dff9a; padding: 0 4px; font-size: 8px; line-height: 12px; font-weight: bold;
+  letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; color: #0d0820; background: var(--rc); border: 1px solid #000000aa;
+  border-radius: 3px 3px 0 0; box-shadow: 0 0 5px var(--rc); }
+.hb-range[hidden] { display: none; }
+.hb-range[data-state="in"]::before { content: '● '; }
+.hb-range[data-state="far"]::before { content: '◌ '; }
+.hb-range[data-state="los"]::before { content: '⊘ '; }
 .hb-phead { display: flex; align-items: baseline; gap: 5px; margin-bottom: 2px; }
 .hb-phead em { flex: none; font-style: normal; font-size: 8px; font-weight: bold; letter-spacing: 0.08em; text-transform: uppercase; color: #0d0820; background: var(--st); padding: 0 3px; border-radius: 2px; }
 .hb-phead b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000; }
@@ -26,6 +33,7 @@
   .hb-phead b { font-size: 10px; }
   .hb-phead em { font-size: 7px; }
   .hb-pbar { height: 9px; }
+  .hb-range { font-size: 7px; line-height: 10px; top: -12px; }
   .hb-pbar span { font-size: 8px; line-height: 8px; }
   .hb b { font-size: 9px; }
 }

@@ -754,7 +754,7 @@ right hand and follows the aim pitch, the other arm swings freely. These are vis
 **Targeting**
 - A **target frame** shows name, faction, hp, gear rating or alien type, distance, and whether you have range and line
   of sight; the target in the world gets a ring and a framed plate (name, hp numbers, a chevron; white for the aim, red for the
-  fighting target) while every visible character carries a thin persistent health bar (client/src/hpbars.js). A team
+  fighting target; a badge on it says whether the equipped weapon is in range and has sight) while every visible character carries a thin persistent health bar (client/src/hpbars.js). A team
   window lists the teammates and aims one on click. Friendly targets work for heals and buffs.
 - The server owns the target: the client asks (`target`), the match validates (exists, visible to you, not cloaked
   beyond reveal range) and every attack re-checks range and line of sight.
