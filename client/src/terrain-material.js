@@ -136,7 +136,9 @@ const sfTriplanarNormal = (tex, wp, nrm, w, scale) => {
  * the normal perturbation; 0 skips it. Call setTerrainDetail() when the preset changes.
  */
 export function createTerrainMaterial() {
-  const mat = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
+  // vertexColors stays off: colorNode reads vertexColor() for the grass layer itself; with it on, NodeMaterial would also
+  // multiply the vertex colour into dirt, rock and the fog tint (the GLSL version overwrote diffuseColor).
+  const mat = new MeshStandardNodeMaterial({ vertexColors: false, roughness: 0.92, metalness: 0 });
   const L = TERRAIN_LOOK;
   const tex = loadTerrainTextures();
 

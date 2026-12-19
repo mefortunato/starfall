@@ -44,7 +44,8 @@ test('createTerrainMaterial wires PBR texture uniforms, TSL nodes, and setTerrai
   const mat = createTerrainMaterial();
   assert.ok(mat.isMeshStandardMaterial);
   assert.ok(mat.isNodeMaterial);
-  assert.equal(mat.vertexColors, true);
+  // colorNode reads the vertex colour itself; NodeMaterial must not multiply it in again.
+  assert.equal(mat.vertexColors, false);
   const u = mat.userData.uniforms;
   for (const key of ['uGrassAlbedo', 'uGrassNormal', 'uDirtAlbedo', 'uDirtNormal', 'uRockAlbedo', 'uRockNormal', 'uRoughTex']) {
     assert.ok(u[key]?.value?.isTexture, `uniform ${key} should hold a Texture`);

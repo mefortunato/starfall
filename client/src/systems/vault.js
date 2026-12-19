@@ -12,7 +12,7 @@ import { STRUCTURES } from '../../../shared/game/data.js';
 import { VAULT } from '../../../shared/game/vault-data.js';
 import { getBase, MODULE_SLOTS } from '../../../shared/game/items.js';
 import { itemCard } from '../item-card.js';
-import { matches } from '../keybinds.js';
+import { matches, comboLabel } from '../keybinds.js';
 import { VAULT_UI as U } from '../vault-view-data.js';
 import { bankable, splitItems, inReach, channelFill, channelLeft, slotsText } from '../vault-view-logic.js';
 import { sfx } from '../sfx.js';
