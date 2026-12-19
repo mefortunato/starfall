@@ -356,7 +356,7 @@ export function mountKeybindScreen(ctl, root) {
       for (const look of GAIT_LOOKS) { const o = h('option', null, GAIT_LABELS[look]); o.value = look; gsel.append(o); }
       gsel.value = loadGait();
       gsel.onchange = () => saveGait(gsel.value);
-      gl.append(h('b', null, 'Running look '), gsel, h('small', null, ' How running bodies are drawn. Sprinter: true to the game speeds, both feet leave the ground for much of a stride. Runner: feet stay down longer (a little foot slide). The race picker shows both side by side; applies to bodies spawned from now on.'));
+      gl.append(h('b', null, 'Running look '), gsel, h('small', null, ' How running bodies are drawn. Sprinter: true to the game speeds, both feet leave the ground for much of a stride. Runner: feet stay down longer (a little foot slide). Applies to bodies spawned from now on.'));
       mv.append(gl);
       panel.append(mv);
     }
