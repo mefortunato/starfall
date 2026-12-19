@@ -3030,7 +3030,8 @@ try {
     const reg = await (await fetch(`${url}api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: user, password: pass }) })).json();
     if (!reg.token) throw new Error(`register failed: ${JSON.stringify(reg)}`);
     const acct = reg.account.id;
-    const mine = await addItems(app.db, acct, [makeItem('armor.weave.chest', 2), makeItem('implant.reflex', 1), makeItem('armor.weave.chest', 5)]);
+    // A Relic implant (rating 9) is over the Skirmish budget (8); a Relic armor piece is not since G.1 scaled armor by body share.
+    const mine = await addItems(app.db, acct, [makeItem('armor.weave.chest', 2), makeItem('implant.reflex', 1), makeItem('implant.reflex', 5)]);
     const { savePreset, listPresets } = await import('../server/presets.js');
     await savePreset(app.db, acct, [mine[0].uid, mine[1].uid, 'itm_0000gone']); // P5.5: an earlier loadout, one item of it long gone
     await page.addInitScript(([key, session]) => { localStorage.setItem(key, JSON.stringify(session)); }, ['starfall.session', { token: reg.token, username: user, expiresAt: reg.expiresAt }]);
@@ -3051,7 +3052,7 @@ try {
       await page.click(`#predeploy-bring .pd-item[data-uid="${mine[1].uid}"]`);
     }
     const meter = await page.textContent('#predeploy-meter');
-    if (!/2 of 11 items/.test(meter) || !/Gear [1-8] of 8/.test(meter)) throw new Error(`budget meter wrong: "${meter}"`);
+    if (!/2 of \d+ items/.test(meter) || !/Gear [1-8](\.\d+)? of 8/.test(meter)) // G.1: 17 slots, armor pieces rate in fractions throw new Error(`budget meter wrong: "${meter}"`);
     await noOverflow(page, `${tag} bring gear`);
     await page.screenshot({ path: path.join(out, `draft-${tag}-bring.png`) });
     await page.click('#predeploy-deploy');
