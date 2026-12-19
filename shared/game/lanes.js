@@ -170,6 +170,35 @@ export function walkableOn(map, x, z, margin = 0) {
   return !map.lanes || laneShape(map.lanes, map.seed).walkable(x, z, margin);
 }
 
+/** Lane maps: metres from (x, z) to the nearest lane's centre line (either team's half). Infinity on an open map. */
+export function laneCentreDist(map, x, z) {
+  if (!map.lanes) return Infinity;
+  let best = Infinity;
+  for (const path of map.lanes.paths) {
+    const pts = path.pts;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], ex = b.x - a.x, ez = b.z - a.z, l2 = ex * ex + ez * ez || 1;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * ex + (z - a.z) * ez) / l2));
+      best = Math.min(best, Math.hypot(x - a.x - ex * t, z - a.z - ez * t));
+    }
+  }
+  return best;
+}
+
+/**
+ * Lane maps: does the straight walk from (x0, z0) to (x1, z1) stay on walkable ground (below the cliff foot), sampled every
+ * `step` m? Always true on an open map (`terrain.lanes` unset). Units that steer straight near a goal check this first.
+ */
+export function walkableLine(terrain, x0, z0, x1, z1, step) {
+  if (!terrain.lanes) return true;
+  const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / step);
+  for (let k = 1; k <= n; k++) {
+    const f = k / n;
+    if (!terrain.walkable(x0 + (x1 - x0) * f, z0 + (z1 - z0) * f, -L.block)) return false;
+  }
+  return true;
+}
+
 // ------------------------------------------------------------------ the shape
 
 const SHAPES = new WeakMap();

@@ -597,6 +597,12 @@ try {
     if (st.left < st.frameRight) throw new Error(`the team window overlaps the target frame: ${JSON.stringify(st)}`);
     await page.screenshot({ path: path.join(out, `team-window-${tag}.png`) });
     const mate = st.ids[1];
+    // Aiming needs line of sight (the match checks it); on a lane map a teammate is often behind a cliff, so bring it beside me.
+    await page.evaluate((id) => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), q = m.players.get(Number(id.slice(1)));
+      if (me && q) { q.pos.x = me.pos.x + 3; q.pos.z = me.pos.z + 3; q.pos.y = m.terrain.heightAt(q.pos.x, q.pos.z); }
+    }, mate);
+    await page.waitForTimeout(200);
     await page.click(`.tw-row[data-id="${mate}"]`);
     await page.waitForTimeout(500);
     const after = await page.evaluate(() => { const g = window.starfall.game; return { aim: g.target, lit: document.querySelector('.tw-row.aim, .tw-row.fight')?.dataset.id, plate: !!document.querySelector('.hb-plate:not([hidden])') }; });
@@ -1013,7 +1019,12 @@ try {
     if (selected.length !== 1) throw new Error(`clicking a worker should select it: ${JSON.stringify(selected)}`);
     // Right-click the nearest safe seam: that worker is ordered to gather there.
     const seam = await page.evaluate(() => {
-      const g = window.starfall.game, m = g.net.match, s = m.gathering.seams.find((q) => q.side === g.team && q.kind === 'safe');
+      // The safe seam with no own soldier close by: a soldier under the cursor takes the right-click (follow), and on a lane map
+      // the bots gather ore in the same tight ground.
+      const g = window.starfall.game, m = g.net.match;
+      const mates = [...m.players.values()].filter((p) => p.team === g.team && p.role === 'soldier' && p.alive);
+      const clear = (q) => Math.min(Infinity, ...mates.map((p) => Math.hypot(p.pos.x - q.x, p.pos.z - q.z)));
+      const s = m.gathering.seams.filter((q) => q.side === g.team && q.kind === 'safe').sort((a, b) => clear(b) - clear(a))[0];
       g.commanderCtl.focus(s.x, s.z);
       return { id: s.id, x: s.x, z: s.z };
     });
@@ -1137,11 +1148,14 @@ try {
     const picking = await page.evaluate(() => window.starfall.game.commanderCtl.placing?.type ?? null);
     await page.keyboard.press('Escape');
     if (picking !== 'depot') throw new Error(`key 0 should pick the depot: ${picking}`);
-    // Place one beside the team's nearest flank seam with match.build (the rules the build message and the ghost use), then a worker builds it.
+    // Place one beside the team's quietest flank seam (farthest from brood camps and nests: on a lane map the lanes pass them)
+    // with match.build (the rules the build message and the ghost use), then a worker builds it.
     const placed = await page.evaluate(() => {
-      const g = window.starfall.game, m = g.net.match, team = g.team, home = m.teams[team].stronghold;
+      const g = window.starfall.game, m = g.net.match, team = g.team;
       m.teams[team].flux = 2000;
-      const seams = m.gathering.seams.filter((q) => q.side === team && q.kind === 'flank').sort((a, b) => Math.hypot(a.x - home.x, a.z - home.z) - Math.hypot(b.x - home.x, b.z - home.z));
+      const threats = [...(m.map.camps ?? []), ...(m.map.nests ?? [])];
+      const quiet = (q) => Math.min(...threats.map((t) => Math.hypot(t.x - q.x, t.z - q.z)));
+      const seams = m.gathering.seams.filter((q) => q.side === team && q.kind === 'flank').sort((a, b) => quiet(b) - quiet(a));
       for (const q of seams) for (let i = 0; i < 36; i++) {
         const a = i * 0.7, r = 9 + (i % 3) * 5, s = m.build(team, 'depot', q.x + Math.sin(a) * r, q.z + Math.cos(a) * r, 0);
         if (typeof s === 'object') return { id: s.id, x: s.x, z: s.z, seam: q.id, site: !!s.site };
@@ -1152,10 +1166,18 @@ try {
     if (!placed?.site) throw new Error('a depot site should be placed near a seam');
     await page.locator('#cmd-build .wk-hire').click();
     await fastForward(page, 3);
+    // This checks the depot, not the map's danger: on a lane map the only route to a seam can pass a brood camp or a nest, whose
+    // beasts chase a worker home and break the site. Every wild beast and Vey is removed (and again as nests and camps refill).
+    const quietFor = async (seconds) => {
+      for (let t = 0; t < seconds; t += 5) {
+        await page.evaluate(() => { const al = window.starfall.game.net.match.aliens; for (const a of [...al.list()]) al.despawn(a); });
+        await fastForward(page, Math.min(5, seconds - t));
+      }
+    };
     await page.evaluate((d) => { const g = window.starfall.game, m = g.net.match; m.workers.order(g.team, null, { k: 'build', sid: d.id }); }, placed);
-    await fastForward(page, 70);
+    await quietFor(70);
     await page.evaluate((d) => { const g = window.starfall.game, m = g.net.match; m.workers.order(g.team, null, { k: 'gather', seam: d.seam }); g.commanderCtl.focus(d.x, d.z); g.commanderCtl.height = 45; g.commanderCtl.selected = d.id; }, placed);
-    await fastForward(page, 60);
+    await quietFor(60);
     await page.waitForTimeout(1200);
     const res = await page.evaluate((d) => {
       const g = window.starfall.game, m = g.net.match, s = m.structures.get(d.id);

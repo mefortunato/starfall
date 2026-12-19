@@ -7,7 +7,7 @@
 
 import { SEA_LEVEL } from '../constants.js';
 import { Terrain } from '../terrain.js';
-import { terrainOpts, onLanes, walkableOn, reservedSites, laneCandidates } from './lanes.js';
+import { terrainOpts, onLanes, walkableOn, reservedSites, laneCandidates, laneCentreDist } from './lanes.js';
 import { LANES } from './lanes-data.js';
 import { SUPPLY_SITES } from './loot-data.js';
 
@@ -149,13 +149,14 @@ export function generateNests(map, rng) {
     }
     return lo >= SEA_LEVEL + NESTS.minAboveSea && hi - lo <= P.maxSlope;
   };
-  // relaxed (lane maps, last resort): only the arena, dry ground, the cliffs, the fields, the bases, the wells (closer) and the
-  // other nests count.
+  // relaxed (lane maps, last resort): only the arena, dry ground, the cliffs, the fields, the bases, the wells (closer), the
+  // other nests and (not when relaxed is 'anyLane') a nearer lane centre line count.
   const valid = (pts, kind, relaxed = false) => pts.every((p) => {
     if (Math.hypot(p.x, p.z) > map.radius - P.edgeMargin) return false;
     if (!dryOk(p, kind)) return false;
     if (!walkableOn(map, p.x, p.z, room(kind))) return false;
     if (!far(p, reserved, LANES.place.nests.reserved)) return false;
+    if (kind !== 'lair' && relaxed !== 'anyLane' && laneCentreDist(map, p.x, p.z) < (relaxed ? LANES.place.nests.laneHard : LANES.place.nests.laneClear)) return false;
     if (kind !== 'lair') {
       const db = Math.min(...map.bases.map((b) => Math.hypot(p.x - b.x, p.z - b.z)));
       if (db < P.baseMin || (!relaxed && kind === 'home' && db > (map.lanes ? LANES.place.nests.baseMax : P.baseMax))) return false;
@@ -190,7 +191,7 @@ export function generateNests(map, rng) {
     // A lane map with no valid ground near the layout point: the nearest valid point along the lanes.
     // A last pass keeps only the hard rules.
     const cands = o ? laneCandidates(map, o) : [];
-    for (const relaxed of [false, true]) {
+    for (const relaxed of [false, true, 'anyLane']) { // 'anyLane': relaxed, and on a lane's centre line if it must
       for (const c of cands) {
         const pts = mirror ? [c, { x: -c.x, z: -c.z }] : [c];
         if (mirror && Math.hypot(pts[0].x - pts[1].x, pts[0].z - pts[1].z) < P.nestMin) continue;

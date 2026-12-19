@@ -7,6 +7,7 @@ import { SEA_LEVEL } from '../constants.js';
 import { mulberry32 } from '../terrain.js';
 import { ECONOMY as E } from './economy-data.js';
 import { walkableOn, onLanes } from './lanes.js';
+import { LANES } from './lanes-data.js';
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -21,7 +22,7 @@ export function generateSeams(map, terrain) {
   const cu = Math.cos(map.angle), su = Math.sin(map.angle);
   const toWorld = (u, v) => ({ x: u * cu - v * su, z: u * su + v * cu });
   const placed = [];
-  const nests = map.nests ?? [], outposts = map.outposts ?? [];
+  const nests = map.nests ?? [], outposts = map.outposts ?? [], camps = map.camps ?? [];
 
   const dry = (p) => {
     let lo = Infinity, hi = -Infinity;
@@ -33,15 +34,19 @@ export function generateSeams(map, terrain) {
     return lo >= SEA_LEVEL + P.minAboveSea && hi - lo <= P.maxSlope;
   };
   // A half-site is usable when it clears bases, wells, nests, (outposts), other seams and the arena edge; both halves must.
-  const okAt = (p, free) => Math.hypot(p.x, p.z) <= map.radius - P.edgeMargin
+  const okAt = (p, free, { nestMin, campMin }) => Math.hypot(p.x, p.z) <= map.radius - P.edgeMargin
     && map.bases.every((b) => flat(p, b) >= P.baseMin)
     && map.wells.every((w) => flat(p, w) >= P.wellMin)
-    && nests.every((n) => flat(p, n) >= P.nestMin)
+    && nests.every((n) => flat(p, n) >= nestMin)
     && (free || outposts.every((o) => flat(p, o) >= P.outpostMin))
+    && (free || camps.every((o) => flat(p, o) >= campMin))
     && placed.every((q) => flat(p, q) >= P.seamMin)
     && walkableOn(map, p.x, p.z, P.footprint + 3)
     && dry(p);
-  const valid = (p, free) => okAt(p, free) && okAt({ x: -p.x, z: -p.z }, free);
+  const valid = (p, free, rule) => okAt(p, free, rule) && okAt({ x: -p.x, z: -p.z }, free, rule);
+  // Lane maps keep seams farther from nests and camps where there is room, then fall back to the open-map rules.
+  const S = LANES.place.seams, open = { nestMin: P.nestMin, campMin: 0 };
+  const rules = map.lanes ? [{ nestMin: S.nestMin, campMin: S.campMin }, { nestMin: P.nestMin, campMin: S.campHard }, open] : [open];
 
   const offsets = [[0, 0]];
   for (let r = P.step; r <= P.maxRadius; r += P.step) {
@@ -51,9 +56,9 @@ export function generateSeams(map, terrain) {
   const half = []; // { x, z, kind }
   const settle = (cx, cz, kind, free) => {
     if (map.lanes) ({ x: cx, z: cz } = onLanes(map, { x: cx, z: cz }, P.footprint + 3)); // a lane map starts from walkable ground
-    for (const [dx, dz] of offsets) {
+    for (const rule of rules) for (const [dx, dz] of offsets) {
       const p = { x: cx + dx, z: cz + dz };
-      if (!valid(p, free)) continue;
+      if (!valid(p, free, rule)) continue;
       placed.push(p, { x: -p.x, z: -p.z });
       half.push({ x: p.x, z: p.z, kind });
       return true;

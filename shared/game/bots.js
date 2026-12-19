@@ -18,6 +18,7 @@ import { WEAPON_COMBAT } from './combat-data.js';
 import { chooseDefaultLoadout } from './default-loadout.js';
 import { isMelee, isRanged, settleOf } from './melee-data.js';
 import { LANES } from './lanes-data.js';
+import { walkableLine } from './lanes.js';
 import { selectWeapon, startReload, magSize } from './arsenal.js';
 import { abilityParams } from './items.js';
 import {
@@ -831,7 +832,7 @@ export class Bot {
       let c = this.steerLos;
       if (!c || c.x !== x || c.z !== z || m.time - c.at > 0.5) {
         const y = m.terrain.heightAt(x, z);
-        c = this.steerLos = { x, z, at: m.time, ok: d < 6 || (m.los([p.pos.x, p.pos.y + 1, p.pos.z], [x, y + 1, z]) && this.walkableLine(x, z, d)) };
+        c = this.steerLos = { x, z, at: m.time, ok: d < 6 || (m.los([p.pos.x, p.pos.y + 1, p.pos.z], [x, y + 1, z]) && this.walkableLine(x, z)) };
       }
       if (c.ok) return straight;
     }
@@ -839,16 +840,10 @@ export class Bot {
   }
 
   /** Lane maps: does the straight line from the bot to (x, z), d m long, stay on walkable ground (below the cliff foot)? */
-  walkableLine(x, z, d) {
-    const t = this.m.terrain, p = this.p;
-    if (!t.lanes) return true;
-    const n = Math.ceil(d / BOT.lineStep);
-    for (let k = 1; k <= n; k++) {
-      const f = k / n;
-      if (!t.walkable(p.pos.x + (x - p.pos.x) * f, p.pos.z + (z - p.pos.z) * f, -LANES.block)) return false;
-    }
-    return true;
+  walkableLine(x, z) {
+    return walkableLine(this.m.terrain, this.p.pos.x, this.p.pos.z, x, z, BOT.lineStep);
   }
+
 
   navStep(goal) {
     const m = this.m, p = this.p;
