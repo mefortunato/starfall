@@ -1,0 +1,28 @@
+/* Tab strip shared by the menu, the deploy sheet, the services screen and the gear window (client/src/ui-tabs.js). */
+.ui-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--sf-line-soft); margin: 0 0 10px; text-align: left; }
+.ui-tabs .ui-tab,
+#hud .sheet .ui-tabs .ui-tab {
+  font: inherit; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0;
+  margin: 0 0 -1px; padding: 6px 14px 5px; cursor: pointer; text-align: left; box-shadow: none;
+  background: transparent; color: var(--sf-text-dim); font-weight: normal;
+  border: 1px solid transparent; border-bottom-color: var(--sf-line-soft); border-radius: var(--sf-radius-sm) var(--sf-radius-sm) 0 0;
+}
+.ui-tabs .ui-tab b { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--sf-gold); white-space: nowrap; }
+.ui-tabs .ui-tab small { font-size: 11px; color: var(--sf-text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ui-tabs .ui-tab:hover,
+#hud .sheet .ui-tabs .ui-tab:hover { background: var(--sf-panel-2); color: var(--sf-text); border-color: transparent; border-bottom-color: var(--sf-line-soft); }
+.ui-tabs .ui-tab.on,
+#hud .sheet .ui-tabs .ui-tab.on,
+#hud .sheet .ui-tabs .ui-tab.on:hover {
+  background: var(--sf-panel-2); color: var(--sf-text);
+  border-color: var(--sf-line-soft); border-bottom-color: var(--sf-panel-2); box-shadow: inset 0 2px 0 var(--sf-grass);
+}
+.ui-tabs .ui-tab.on b { color: var(--sf-grass-hi); }
+.ui-tabs .ui-tab.on small { color: var(--sf-text); }
+.ui-tab-body { min-height: 0; min-width: 0; }
+.ui-tab-pane { min-width: 0; }
+.ui-tab-pane[hidden] { display: none !important; }
+/* Stacked: every pane in the same cell, the hidden ones invisible but still sized, so switching tabs never resizes the screen. */
+.ui-tab-body.stack { display: grid; }
+.ui-tab-body.stack > .ui-tab-pane { grid-area: 1 / 1; }
+.ui-tab-body.stack > .ui-tab-pane[hidden] { display: block !important; visibility: hidden; pointer-events: none; }

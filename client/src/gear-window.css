@@ -1,9 +1,10 @@
 /* Paper-doll gear window (Track G.3). */
 
+/* Fits the screen without a scroll bar: the doll on the left; tabs and the pack on the right. */
 #hud .inv-panel.gw-panel {
-  width: min(880px, 96vw);
-  max-height: 92vh;
-  overflow-y: auto;
+  width: min(900px, 96vw);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto; /* only on a very short window: on a desktop it fits */
 }
 
 .gw-main {
@@ -22,7 +23,8 @@
 .gw-stage {
   position: relative;
   width: 100%;
-  min-height: 350px;
+  height: min(380px, calc(100vh - 190px));
+  min-height: 300px;
   background: radial-gradient(circle at 50% 45%, rgba(56, 242, 255, 0.08), rgba(10, 8, 22, 0.85) 72%);
   border: 1px solid rgba(56, 242, 255, 0.22);
   border-radius: 6px;
@@ -126,8 +128,15 @@
 .gw-right {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 0;
+  min-width: 0;
 }
+
+.gw-right .gw-tabs { margin-top: 4px; }
+.gw-right .ui-tab-pane { display: flex; flex-direction: column; gap: 4px; }
+.gw-right .ui-tab-pane h3:first-child { margin-top: 0; }
+.gw-right .inv-mods .inv-grid.mods { grid-template-columns: repeat(2, 1fr); }
+.gw-right .gw-pack { margin-top: 8px; padding-top: 4px; border-top: 1px solid rgba(56, 242, 255, 0.16); }
 
 .gw-weapon-list {
   display: flex;
@@ -194,6 +203,7 @@
     grid-template-columns: 1fr;
   }
   .gw-stage {
+    height: auto;
     min-height: 290px;
   }
   .gw-pack-grid {

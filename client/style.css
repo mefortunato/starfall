@@ -74,8 +74,7 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
 
 
 /* Race selection */
-.panel { max-width: 760px; }
-#race-select { display: flex; gap: 18px; align-items: stretch; margin-bottom: 22px; text-align: left; }
+#race-select { display: flex; gap: 18px; align-items: stretch; text-align: left; }
 #race-preview { display: block; width: 400px; max-width: 100%; height: 300px; flex: none; border: 1px solid var(--sf-line-soft); border-radius: var(--sf-radius);
   background: radial-gradient(ellipse at 50% 85%, #8fc25755, transparent 70%), linear-gradient(#5d8fb8, #b9d3c4 70%, #8fb065); }
 #race-picker { flex: 1; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -91,7 +90,7 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
 .preview-mode:hover { border-color: var(--sf-grass); }
 .preview-mode.on { background: #8fc25733; border-color: var(--sf-grass); color: #fff; }
 .race-blurb { margin: 0 0 6px; font-size: 13px; line-height: 1.5; color: var(--sf-text-dim); min-height: 4.5em; }
-.stat { display: grid; grid-template-columns: 80px 1fr 20px; align-items: center; gap: 8px; font-size: 13px; margin: 3px 0; }
+.stat { display: grid; grid-template-columns: 96px 1fr 44px; align-items: center; gap: 8px; font-size: 13px; margin: 3px 0; }
 .stat i { height: 7px; background: #00000055; border-radius: 4px; position: relative; overflow: hidden; }
 .stat i::after { content: ''; position: absolute; inset: 0; width: calc(var(--v) * 100%); background: linear-gradient(90deg, #7ac74f, #d9b04a); border-radius: 4px; transition: width 0.25s; }
 .stat em { font-style: normal; text-align: right; color: var(--sf-grass-hi); }
@@ -106,11 +105,34 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
   .race-cards { grid-template-columns: repeat(2, 1fr); }
 }
 
-/* ---------------------------------------------------------------- menu */
-.panel { max-width: 860px; max-height: 96vh; overflow-y: auto; }
-.choices, .solo-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 0 0 16px; text-align: left; }
-.solo-opts { margin: 14px 0 0; }
-.solo-opts .solo-wide { grid-column: 1 / -1; }
+/* ---------------------------------------------------------------- menu
+   One screen, no scroll bar: a header (title, account), three tabs (Character, Profession, Match & options; main.js) that keep
+   one size, then the pairing summary, the callsign and play buttons and the footer, always in view. On a desktop nothing scrolls;
+   only a very small or phone screen lets the tab area scroll as a last resort. */
+.panel { width: min(1160px, calc(100vw - 24px)); max-height: calc(100vh - 16px); overflow: hidden; display: flex; flex-direction: column; padding: 18px 32px 0; }
+.menu-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px 24px; text-align: left; margin-bottom: 10px; }
+.menu-head h1 { font-size: 42px; padding-left: 0; }
+.menu-head h1::after { margin: 4px 0 0; width: 180px; }
+.menu-head .tag { margin: 6px 0 0; font-size: 14px; }
+.menu-head > :first-child { flex: none; }
+.menu-head #account { margin: 0; max-width: 560px; text-align: right; }
+.menu-head .acct-row, .menu-head .acct-form { justify-content: flex-end; }
+#menu-tabs { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+#menu-tabs > .ui-tabs { flex: none; margin-bottom: 12px; }
+#menu-tabs > .ui-tab-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+#menu-tabs .ui-tab { padding: 7px 22px 6px; }
+#menu-tabs .ui-tab b { font-size: 14px; }
+.menu-sec { text-align: left; }
+#menu #pairing { flex: none; margin: 12px 0 0; }
+#menu #login-form { flex: none; margin-top: 14px; }
+#menu .status { flex: none; margin: 6px 0 0; }
+.choices, .solo-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 22px; margin: 0; text-align: left; }
+.solo-opts { margin: 16px 0 0; }
+.solo-opts .quality-pick p { margin: 4px 0 0; }
+.menu-sec .solo-opts .quality-pick { grid-column: auto; }
+.menu-sec .solo-opts .quality-pick h4 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prof-off { display: none; margin: 0; color: var(--sf-text-dim); font-size: 14px; }
+#prof-picker[hidden] + .prof-off { display: block; }
 .choices h4, .solo-opts h4 { margin: 0 0 6px; font-size: 12px; letter-spacing: 0.14em; color: var(--sf-gold); font-weight: normal; text-transform: uppercase; }
 .opts { display: flex; gap: 6px; }
 .opt { --c: var(--sf-grass); flex: 1; font: inherit; padding: 8px 6px; border: 1px solid var(--sf-line-soft); border-radius: var(--sf-radius-sm); background: var(--sf-panel-2); color: var(--sf-text); cursor: pointer; display: flex; flex-direction: column; gap: 2px; text-align: center; }
@@ -192,13 +214,20 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
 #chat-input { width: 100%; margin-top: 6px; font: inherit; font-size: 14px; padding: 8px 10px; background: #0d0820dd; color: #d8f6ff; border: 1px solid #38f2ff; outline: none; }
 
 .sheet { position: absolute; font-family: var(--sf-font); color: var(--sf-text); background: var(--sf-panel-glass); border: 1px solid var(--sf-line-soft); border-radius: 14px; box-shadow: var(--sf-shadow); padding: 16px 20px; text-shadow: none; }
-#respawn { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(720px, 94vw); max-height: 86vh; overflow-y: auto; }
-#respawn h2 { margin: 0 0 8px; font-family: var(--sf-font-title); font-size: 22px; color: var(--sf-gold); letter-spacing: 0.04em; }
+/* The deploy sheet fits the screen without a scroll bar: a header row (timer, gear button, deploy button), then the loadout in tabs
+   beside the spawn map (hud.js respawnPanel, deploy-ui.css). */
+#respawn { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(1120px, 96vw); max-height: calc(100vh - 16px); overflow-y: auto;
+  display: grid; grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "title gear btn" "body body body"; align-items: center; column-gap: 12px; z-index: 18; }
+#respawn > h2 { grid-area: title; min-width: 12em; }
+#respawn > #deploy-btn { grid-area: btn; }
+#hud #respawn > .inv-respawn-btn { grid-area: gear; margin: 0; padding: 10px 14px; }
+#respawn-body { grid-area: body; min-width: 0; min-height: 0; }
+#respawn h2 { margin: 0; font-family: var(--sf-font-title); font-size: 22px; color: var(--sf-gold); letter-spacing: 0.04em; }
 #hud .sheet button { font-family: inherit; font-size: 13px; border-radius: var(--sf-radius-sm); background: var(--sf-grass); color: var(--sf-on-grass); border: 1px solid var(--sf-grass); font-weight: bold; }
 #hud .sheet button:hover { background: var(--sf-grass-hi); }
 #hud .sheet button.ghost { background: var(--sf-soil); color: var(--sf-grass-hi); border-color: var(--sf-line); }
 #hud .sheet button.ghost:hover { border-color: var(--sf-grass); background: var(--sf-panel-2); }
-#deploy-btn { display: block; width: 100%; margin: 4px 0 10px; padding: 10px; font: inherit; font-size: 16px; letter-spacing: 0.04em; cursor: pointer;
+#deploy-btn { display: block; width: 100%; margin: 0; padding: 10px; font: inherit; font-size: 16px; letter-spacing: 0.04em; cursor: pointer;
   color: var(--sf-grass-hi); background: var(--sf-soil); border: 1px solid var(--sf-line); }
 #hud #deploy-btn.ready { color: var(--sf-on-grass); background: var(--sf-grass); border-color: var(--sf-grass); box-shadow: 0 2px 0 #3e5e2b; }
 #hud #deploy-btn.queued { color: var(--sf-gold); border-color: var(--sf-gold); background: #ecc56622; box-shadow: none; }
@@ -243,10 +272,26 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
 #endscreen .sb { position: static; transform: none; margin: 18px 0; min-width: 0; text-align: left; }
 #endscreen .actions { display: flex; gap: 10px; justify-content: center; align-items: center; }
 #endscreen .actions button { font-size: 15px; padding: 10px 18px; }
-@media (max-width: 720px) { .choices, .solo-opts { grid-template-columns: 1fr; } }
+@media (max-width: 720px) { .choices, .solo-opts { grid-template-columns: 1fr; } .menu-head { flex-direction: column; align-items: stretch; } .menu-head #account { text-align: left; } .menu-head .acct-row, .menu-head .acct-form { justify-content: flex-start; } }
+/* Short desktop windows (a laptop with browser bars): a smaller title and preview keep the menu on one screen. */
+@media (max-height: 700px) and (min-width: 721px) {
+  .menu-head h1 { font-size: 34px; }
+  .menu-head .tag { margin-top: 4px; font-size: 13px; }
+  #race-preview { width: 320px; height: 240px; }
+  .race-blurb { min-height: 0; }
+  #menu-tabs > .ui-tabs { margin-bottom: 8px; }
+  .menu-head { margin-bottom: 6px; }
+  #menu #pairing { margin-top: 8px; padding: 5px 10px; }
+  #menu #login-form { margin-top: 10px; }
+  #login-form input, #login-form button { padding: 8px 14px; font-size: 15px; }
+  .menu-foot { margin-top: 8px; padding-top: 6px; padding-bottom: 6px; }
+  .solo-opts { margin-top: 12px; }
+  .choices, .solo-opts { row-gap: 12px; }
+  .menu-sec .prof-card span { font-size: 11px; }
+}
 
 /* Narrow screens: the title is wide enough to clip the menu panel on phones. */
-@media (max-width: 480px) { .panel { padding: 20px 14px; } .panel h1 { font-size: 38px; letter-spacing: 0.1em; } }
+@media (max-width: 480px) { .panel { padding: 16px 14px 0; } .panel h1 { font-size: 38px; letter-spacing: 0.1em; } }
 
 /* ---------------------------------------------------------------- mobile HUD (phones, touch)
    Everything scales with the shortest screen side (vmin), honours safe areas, keeps the centre of the screen clear and
@@ -291,7 +336,9 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
   #chat-log { font-size: 10px; line-height: 1.3; max-height: 10vh; }
   #chat-input { font-size: 14px; }
   .sheet { padding: 10px 12px; }
-  #respawn { width: calc(100vw - 12px); max-height: 80vh; }
+  #respawn { width: calc(100vw - 12px); max-height: 80vh; display: block; overflow-y: auto; }
+  #respawn > #deploy-btn { margin: 6px 0; }
+  #hud #respawn > .inv-respawn-btn { margin: 8px 0 0; padding: 6px 10px; }
   .shop, .spawns { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
   .sb { grid-template-columns: 1fr; gap: 10px; min-width: 0; width: calc(100vw - 12px); max-height: 88vh; overflow-y: auto; }
   #endscreen { min-width: 0; width: calc(100vw - 12px); max-height: 92vh; overflow-y: auto; }
@@ -326,7 +373,19 @@ body { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: 
 .prof-card .pa { color: var(--sf-grass-hi); }
 .prof-card:hover { border-color: var(--sf-grass); background: var(--sf-panel-hi); }
 .prof-card.on { background: #8fc25726; border-color: var(--sf-grass); box-shadow: inset 0 0 0 1px var(--sf-grass); }
+/* In the menu's Profession tab: the role groups side by side in four columns (each group as wide as its cards), the role as a
+   heading over its cards, so all seven fit without a scroll bar. */
+.menu-sec #prof-picker { margin: 0; }
+.menu-sec #prof-picker > h4 { display: none; }
+.menu-sec .prof-groups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 12px 10px; }
+.menu-sec .prof-group { grid-column: span var(--n, 1); display: flex; flex-direction: column; gap: 5px; }
+.menu-sec .prof-role { align-self: stretch; padding: 0 0 0 8px; }
+.menu-sec .prof-cards { flex: 1; grid-template-columns: repeat(var(--n, 1), minmax(0, 1fr)); }
+.menu-sec .prof-card { height: 100%; }
 @media (max-width: 720px) {
+  .menu-sec .prof-groups { grid-template-columns: 1fr; }
+  .menu-sec .prof-group { grid-column: auto; }
+  .menu-sec .prof-cards { grid-template-columns: 1fr; }
   .prof-group { grid-template-columns: 1fr; gap: 4px; }
   .prof-role { align-self: start; }
   .prof-cards { grid-template-columns: 1fr; }

@@ -15,17 +15,20 @@
 }
 .svc-heal.blocked { color: #ffb08a; background: rgba(30, 14, 8, 0.6); border-color: #ff8a5a88; }
 .svc-panel {
-  left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, 94vw);
-  max-height: 86vh; overflow: hidden; z-index: 20;
+  left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(900px, 94vw);
+  max-height: calc(100vh - 16px); overflow: hidden; z-index: 20;
 }
-/* The screen is a header that stays put (title, the buttons, the cost) over a list that scrolls, so the buttons are never behind the scroll (U.2). */
+/* The screen is a header (title, the buttons, the cost) over the loadout pickers in two tabs (primary weapon, extras), which fit
+   the screen on a desktop; on a small screen only the part under the header scrolls, so the buttons are never behind it (U.2). */
 .svc-panel:not([hidden]) { display: flex; flex-direction: column; }
 .svc-head { flex: none; padding-bottom: 8px; border-bottom: 1px solid var(--sf-line-soft, #ffffff22); }
 .svc-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: 4px; -webkit-overflow-scrolling: touch; }
-.svc-panel h2 { margin: 0 0 6px; font-size: 18px; color: #38f2ff; letter-spacing: 0.1em; }
+.svc-head-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
+.svc-panel h2 { margin: 0; font-size: 18px; color: #38f2ff; letter-spacing: 0.1em; }
 .svc-panel h3 { margin: 12px 0 6px; font-size: 11px; letter-spacing: 0.2em; color: #ffb9e9; font-weight: normal; text-transform: uppercase; }
-.svc-note { margin: 0 0 4px; font-size: 11px; opacity: 0.7; }
+.svc-note { margin: 4px 0 0; font-size: 11px; opacity: 0.7; }
 .svc-head .cost { margin: 6px 0 0; font-size: 12px; }
+.svc-scroll .shop-tabs { margin-top: 8px; }
 .svc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .svc-actions button:disabled { opacity: 0.45; cursor: default; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {

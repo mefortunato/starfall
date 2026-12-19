@@ -1,5 +1,19 @@
 /* The deploy screen's spawn map and the weapon special-attack explanations (client/src/deploy-ui.js). */
 
+/* ---- Deploy sheet body: the loadout (tabs) beside the spawn map, cost and Take command underneath; nothing scrolls */
+.rs-cols { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; margin-top: 12px; align-items: start; }
+.rs-shop { min-width: 0; }
+.rs-where { min-width: 0; padding-left: 18px; border-left: 1px solid var(--sf-line-soft); }
+#respawn .rs-where h3 { margin-top: 2px; }
+.rs-where .deploy-at { flex-direction: column; align-items: center; gap: 8px; }
+.rs-where .dm-wrap { width: 200px; }
+.rs-where .deploy-at .spawns { align-self: stretch; max-height: max(110px, calc(100vh - 470px)); overflow-y: auto; /* a long list of spawn points, the only part that may scroll */ grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+#hud .sheet .rs-where .spawns .item { padding: 5px 8px; }
+.rs-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--sf-line-soft); }
+.rs-notes .cost { margin: 0; }
+.rs-notes .cost + .cost { margin-top: 3px; }
+#hud .sheet .rs-foot .take-command { margin: 0; flex: none; }
+
 /* ---- Deploy at: the map beside the list of spawn points */
 .dm-hint { margin: 0 0 6px; font-size: 11px; color: var(--sf-text-dim); }
 .deploy-at { display: flex; gap: 12px; align-items: flex-start; }
@@ -38,6 +52,11 @@
 .spec-detail .spec-none { margin: 0; color: var(--sf-text-dim); }
 
 @media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
+  .rs-cols { grid-template-columns: 1fr; gap: 10px; }
+  .rs-where { padding-left: 0; border-left: 0; }
+  .rs-where .deploy-at { flex-direction: row; align-items: flex-start; }
+  .rs-where .dm-wrap { width: min(150px, 38vw); }
+  .rs-foot { flex-wrap: wrap; }
   .deploy-at { gap: 8px; }
   .dm-wrap { width: min(150px, 38vw); }
   .deploy-at .spawns { grid-template-columns: 1fr; }

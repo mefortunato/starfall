@@ -8,6 +8,8 @@ import { createRacePicker } from './racepicker.js';
 import { qPrefs } from './q-character.js';
 import { joinLook } from './q-race-data.js';
 import { createProfessionPicker } from './profession-picker.js';
+import { PROFESSIONS } from '../../shared/game/professions-data.js';
+import { makeTabs } from './ui-tabs.js';
 import { pairingModel, renderPairing } from './pairing-view.js';
 import { connectOnline, startSolo } from './net.js';
 import { Game } from './game.js';
@@ -69,8 +71,24 @@ $('name').value = localStorage.getItem('starfall.name') || '';
 const profPicker = createProfessionPicker($('prof-picker'), store.get('profession', null));
 profPicker.onChange((id) => store.set('profession', id));
 const picker = createRacePicker($('race-picker'), $('race-preview'), localStorage.getItem('starfall.race'));
+// The menu fits the screen without a scroll bar: the sections of index.html go into three tabs (ui-tabs.js); each tab's note
+// shows the current pick, so nothing is hidden that you need to see. The pairing, callsign and play buttons stay under them.
+const menuTabs = makeTabs({
+  cls: 'menu-tab-bar',
+  tabs: [{ id: 'character', label: 'Character' }, { id: 'profession', label: 'Profession' }, { id: 'match', label: 'Match & options' }],
+  active: 'character',
+});
+for (const sec of [...$('menu-tabs').querySelectorAll('.menu-sec')]) menuTabs.pane(sec.dataset.tab).append(sec);
+$('menu-tabs').append(menuTabs.bar, menuTabs.body);
+function syncMenuNotes() {
+  const race = document.querySelector('#race-picker .race-card.on b')?.textContent || '';
+  menuTabs.setNote('character', race);
+  menuTabs.setNote('profession', prefs.role === 'soldier' ? PROFESSIONS[profPicker.profession]?.name : 'None as commander');
+  const side = prefs.team === 'auto' ? 'Auto side' : TEAMS[prefs.team]?.name;
+  menuTabs.setNote('match', `${prefs.role === 'soldier' ? 'Soldier' : 'Commander'} · ${side} · ${prefs.size} v ${prefs.size}`);
+}
 // The race x profession pairing panel (DESIGN §17.8): follows both pickers, soldier seat only.
-const syncPairing = () => renderPairing($('pairing'), prefs.role === 'soldier' ? pairingModel(picker.race, profPicker.profession) : null);
+const syncPairing = () => { renderPairing($('pairing'), prefs.role === 'soldier' ? pairingModel(picker.race, profPicker.profession) : null); syncMenuNotes(); };
 profPicker.onChange(syncPairing);
 picker.onChange(syncPairing);
 const syncProf = () => { profPicker.show(prefs.role === 'soldier'); syncPairing(); };
@@ -107,7 +125,7 @@ $('size').value = prefs.size;
 $('size-label').textContent = `${prefs.size} v ${prefs.size}`;
 mountQualitySelector(document.querySelector('#menu .solo-opts'));
 const armory = mountArmory($('armory'), $('open-armory'));
-$('size').oninput = () => { prefs.size = Number($('size').value); store.set('size', prefs.size); $('size-label').textContent = `${prefs.size} v ${prefs.size}`; };
+$('size').oninput = () => { prefs.size = Number($('size').value); store.set('size', prefs.size); $('size-label').textContent = `${prefs.size} v ${prefs.size}`; syncMenuNotes(); };
 
 const howTo = mountHowTo(() => $('name').value.trim());
 $('open-howto').onclick = () => howTo.open();

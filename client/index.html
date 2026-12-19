@@ -11,19 +11,39 @@
 
   <div id="menu" class="overlay">
     <div class="panel">
-      <h1>STARFALL</h1>
-      <p class="tag">K-7 · Aurex Consortium vs The Unbound · command the base, fight on the ground</p>
-      <div id="account" hidden></div>
-      <div id="race-select">
-        <canvas id="race-preview" width="400" height="300"></canvas>
-        <div id="race-picker"></div>
+      <header class="menu-head">
+        <div class="menu-title">
+          <h1>STARFALL</h1>
+          <p class="tag">K-7 · Aurex Consortium vs The Unbound · command the base, fight on the ground</p>
+        </div>
+        <div id="account" hidden></div>
+      </header>
+      <!-- The menu fits the screen without a scroll bar: three tabs (main.js moves these sections into them), then the
+           pairing summary, the callsign and the play buttons, always in view. -->
+      <div id="menu-tabs">
+        <section class="menu-sec" data-tab="character">
+          <div id="race-select">
+            <canvas id="race-preview" width="400" height="300"></canvas>
+            <div id="race-picker"></div>
+          </div>
+        </section>
+        <section class="menu-sec" data-tab="profession">
+          <div id="prof-picker"></div>
+          <p class="prof-off">Commanders lead from the chair and pick no profession. Choose the Soldier seat under Match &amp; options to fight on the ground.</p>
+        </section>
+        <section class="menu-sec" data-tab="match">
+          <div class="choices">
+            <div><h4>Side</h4><div id="team-pick" class="opts"></div></div>
+            <div><h4>Seat</h4><div id="role-pick" class="opts"></div></div>
+          </div>
+          <div class="solo-opts">
+            <div><h4>Bots</h4><div id="skill-pick" class="opts"></div></div>
+            <div><h4>Team size <span id="size-label"></span></h4><input id="size" type="range" min="2" max="10" step="1" /></div>
+            <div><h4>Combat</h4><div id="combat-pick" class="opts"></div></div>
+          </div>
+        </section>
       </div>
       <div id="pairing" hidden></div>
-      <div id="prof-picker"></div>
-      <div class="choices">
-        <div><h4>Side</h4><div id="team-pick" class="opts"></div></div>
-        <div><h4>Seat</h4><div id="role-pick" class="opts"></div></div>
-      </div>
       <form id="login-form">
         <input id="name" maxlength="16" placeholder="Callsign" autocomplete="off" autofocus />
         <button type="button" id="play-solo">Solo vs AI</button>
@@ -32,11 +52,6 @@
         <button type="button" id="open-workshop" class="ghost" title="Merge, fuse, reroll and salvage your stash">Workshop</button>
         <button type="button" id="open-armory" class="ghost" title="Sandbox Armory: gear for solo play">Armory</button>
       </form>
-      <div class="solo-opts">
-        <div><h4>Bots</h4><div id="skill-pick" class="opts"></div></div>
-        <div><h4>Team size <span id="size-label"></span></h4><input id="size" type="range" min="2" max="10" step="1" /></div>
-        <div class="solo-wide"><h4>Combat</h4><div id="combat-pick" class="opts"></div></div>
-      </div>
       <p id="login-status" class="status"></p>
       <div class="menu-foot">
         <button type="button" id="open-howto" class="ob-btn ghost">How to play</button>

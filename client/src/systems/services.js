@@ -71,7 +71,7 @@ export default function services(game) {
     const key = `${JSON.stringify(draft)}|${a.items.join()}|${Math.floor(game.credits)}|${[...game.tech].join()}`;
     if (key === panelKey) return;
     panelKey = key;
-    // The buttons and the cost sit in a header that stays put; only the weapon list under it scrolls (U.2).
+    // The buttons and the cost sit in a header; the weapon pickers (two tabs) fit under it, and only scroll on a small screen (U.2).
     const scrollTop = panel.querySelector('.svc-scroll')?.scrollTop ?? 0;
     panel.replaceChildren();
     const head = h('div', 'svc-head');
@@ -90,8 +90,10 @@ export default function services(game) {
     const done = h('button', 'ghost', 'Close (Esc)');
     done.onclick = close;
     row.append(apply, gear, done);
-    head.append(h('h2', null, 'Stronghold services'), row, h('p', `cost ${afford ? '' : 'short'}`, `${line} · you have ¤ ${Math.floor(game.credits)}${afford ? '' : ' — you can\'t afford this'}`));
-    body.append(h('p', 'svc-note', 'You are safe while this is open: you cannot be hurt, and cannot attack. Stay near the stronghold.'));
+    const top = h('div', 'svc-head-row');
+    top.append(h('h2', null, 'Stronghold services'), row);
+    head.append(top, h('p', `cost ${afford ? '' : 'short'}`, `${line} · you have ¤ ${Math.floor(game.credits)}${afford ? '' : ' — you can\'t afford this'}`));
+    head.append(h('p', 'svc-note', 'You are safe while this is open: you cannot be hurt, and cannot attack. Stay near the stronghold.'));
     game.hud.loadoutShop(body, draft, (patch) => { Object.assign(draft, patch); panelKey = ''; sfx.buy(); });
     body.scrollTop = scrollTop; // a pick rebuilds the screen: keep the place in the list
   }
