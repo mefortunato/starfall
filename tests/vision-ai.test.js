@@ -159,7 +159,8 @@ test('beacon spots: scored by cover, lanes, enemy turrets and soldiers, new visi
 });
 
 test('bots plant at a scored spot near a purpose point, and hunt a found enemy beacon', () => {
-  const m = new Match({ settings: { opening: false }, seed: 7, soldiers: 1 }); run(m, MATCH.firstSpawnTime + 1.5); // the bot's walk to its plan is easily broken by a passing fight: this start is a quiet one
+  // Open ground (lanes: false): on a lane map the camp beside the narrow lane pulls the hunter into a fight it loses.
+  const m = new Match({ settings: { opening: false, lanes: false }, seed: 7, soldiers: 1 }); run(m, MATCH.firstSpawnTime + 1.5); // the bot's walk to its plan is easily broken by a passing fight: this start is a quiet one
   const p = soldierOf(m, 0);
   const at = purposes(m, 0).find((q) => q.kind === 'approach');
   p.credits = 1000;

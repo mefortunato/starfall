@@ -15,6 +15,7 @@
 //   yaw, radius, height, body, targetable, hp, maxHp, nest, scale (threat multiplier), ai, damage() }.
 
 import { mulberry32 } from '../../terrain.js';
+import { onLanes } from '../lanes.js';
 import { ALIENS, ALIEN_TYPES, ALIEN_TEAM, ALIEN_SYSTEM as S, BRAIN as B, RETALIATE, nestPack, NEST_REGROW } from '../aliens-data.js';
 import { NESTS } from '../nests.js';
 import { newBrain, think, move, retaliate, retaliating } from '../alien-brain.js';
@@ -59,6 +60,8 @@ export default function aliens(match) {
     const th = Math.max(1, threat ?? match.threat ?? 1);
     const scale = 1 + S.threatScale * (th - 1);
     const num = nextNum++;
+    // Lane maps (§8.7): a spawn up in the highland (a raid from the arena edge) comes down onto the nearest lane.
+    if (match.terrain.walkable && !match.terrain.walkable(x, z, def.radius)) ({ x, z } = onLanes(match.map, { x, z }, def.radius + 1));
     const y = match.terrain.heightAt(x, z);
     const a = {
       id: `a${num}`, num, team: ALIEN_TEAM, kind: 'alien', type, typeIndex: ALIEN_TYPES.indexOf(type), def,

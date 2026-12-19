@@ -44,7 +44,7 @@ function killMobs(m, p, camp, n = Infinity) {
 // ---------------------------------------------------------------- sites
 
 test('camp sites are deterministic from the seed and mirrored through the centre', () => {
-  const a = new Match({ seed: 7, soldiers: 0, systems: SYS }), b = new Match({ seed: 7, soldiers: 0, systems: SYS });
+  const a = new Match({ settings: { lanes: false }, seed: 7, soldiers: 0, systems: SYS }), b = new Match({ settings: { lanes: false }, seed: 7, soldiers: 0, systems: SYS });
   const sa = a.camps.sites.map(({ id, x, z, side, pair, kind }) => ({ id, x, z, side, pair, kind }));
   const sb = b.camps.sites.map(({ id, x, z, side, pair, kind }) => ({ id, x, z, side, pair, kind }));
   assert.deepEqual(sa, sb);
@@ -58,14 +58,14 @@ test('camp sites are deterministic from the seed and mirrored through the centre
     assert.ok(Math.abs(p.x + q.x) < 1e-9 && Math.abs(p.z + q.z) < 1e-9, 'point reflection');
     assert.equal(p.kind, q.kind); assert.equal(p.pair, q.pair);
   }
-  const c = new Match({ seed: 8, soldiers: 0, systems: SYS });
+  const c = new Match({ settings: { lanes: false }, seed: 8, soldiers: 0, systems: SYS });
   assert.notDeepEqual(c.camps.sites.map((s) => [s.x, s.z]), sa.map((s) => [s.x, s.z]), 'another seed, another map');
 });
 
 test('camps keep away from bases, wells, nests and each other and stand on dry, even ground; some are outpost surrounds', () => {
   const P = CAMPS.place;
   for (const seed of [3, 7, 11, 42]) {
-    const m = new Match({ seed, soldiers: 0, systems: SYS });
+    const m = new Match({ settings: { lanes: false }, seed, soldiers: 0, systems: SYS });
     const sites = m.camps.sites;
     assert.ok(sites.length >= 6, `seed ${seed}: ${sites.length} camps`);
     sites.forEach((s, i) => {

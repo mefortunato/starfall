@@ -6,9 +6,11 @@ import assert from 'node:assert/strict';
 import { generateMap, mapTerrain } from '../shared/game/map.js';
 import { Terrain } from '../shared/terrain.js';
 
+// These are the open map's generator rules: maps here are drawn with lanes: false (lanes.test.js covers lane maps).
+
 test('every base is level out to its radius, whatever sits in or beside it', () => {
   for (const seed of [1, 2, 3, 11, 1234]) {
-    const t = mapTerrain(generateMap(seed));
+    const t = mapTerrain(generateMap(seed, { lanes: false }));
     for (const c of t.cities.filter((f) => f.id.startsWith('base'))) {
       for (let r = 0; r < c.radius; r += 3) {
         for (let a = 0; a < 48; a++) {

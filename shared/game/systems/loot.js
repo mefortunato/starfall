@@ -19,6 +19,7 @@ import { mulberry32 } from '../../terrain.js';
 import { SEA_LEVEL } from '../../constants.js';
 import { TEAMS } from '../data.js';
 import { walkableOn, onLanes } from '../lanes.js';
+import { LANES } from '../lanes-data.js';
 import { rollItem, itemEffects, basesWhere } from '../items.js';
 import {
   LOOT_SEED, DEFAULT_BUDGET, KIND_WEIGHTS, MAX_KILL_CHANCE, BANDS, SUPPLY_SITES, PLACEMENT, SUPPLY_NOTE,
@@ -62,6 +63,7 @@ export function supplySitePairs(match) {
     if (y < SEA_LEVEL + PLACEMENT.minAboveSea) return false;
     if (Math.hypot(p.x, p.z) > match.map.radius - 20) return false;
     if (!walkableOn(match.map, p.x, p.z, 2)) return false; // lane maps: not up in the highland
+    if (match.map.lanes && match.map.fields?.some((f) => Math.hypot(f.x - p.x, f.z - p.z) < LANES.place.supply.fieldMin)) return false; // nor in a field
     const c = match.colliders;
     return !c?.pointBlocked(p.x, y + 0.3, p.z) && !c?.pointBlocked(p.x, y + 1.2, p.z);
   };

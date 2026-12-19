@@ -11,7 +11,7 @@ const run = (m, seconds) => { for (let i = 0; i < Math.round(seconds * 20) && !m
 
 /** A match with only the aliens system, no soldiers, `nests` on the map, and one human per team in `teams`. */
 function setup({ nests = [], teams = [0], threat } = {}) {
-  const m = new Match({ seed: 9, soldiers: 0, systems: [(mm) => { mm.map.nests = nests; return aliensSystem(mm); }] });
+  const m = new Match({ seed: 9, soldiers: 0, settings: { lanes: false }, systems: [(mm) => { mm.map.nests = nests; return aliensSystem(mm); }] });
   if (threat !== undefined) m.threat = threat;
   const got = [];
   const players = teams.map((team) => {
@@ -229,7 +229,7 @@ test('no nests and no aliens: no entities, no wire data, no work', () => {
 });
 
 test('the registered system builds aliens from the generated map nests', () => {
-  const m = new Match({ seed: 7, soldiers: 1 });
+  const m = new Match({ settings: { lanes: false }, seed: 7, soldiers: 1 });
   assert.ok(m.aliens, 'match.aliens exists');
   if (m.map.nests?.length) {
     assert.equal(m.aliens.nests().length, m.map.nests.length);
@@ -239,7 +239,7 @@ test('the registered system builds aliens from the generated map nests', () => {
 
 test('a turret kill credits the turret\'s team in onAlienKilled', async () => {
   const { Match } = await import('../shared/game/match.js');
-  const m = new Match({ seed: 7, soldiers: 0 });
+  const m = new Match({ settings: { lanes: false }, seed: 7, soldiers: 0 });
   const seen = [];
   m.systems.push({ id: 'probe', onAlienKilled: (a, k, team) => { if (a === target) seen.push(team); } });
   const base = m.teams[0].stronghold;
@@ -256,7 +256,7 @@ test('a turret kill credits the turret\'s team in onAlienKilled', async () => {
 
 test('a turret shell\'s blast credits the turret\'s team in onAlienKilled', async () => {
   const { Match } = await import('../shared/game/match.js');
-  const m = new Match({ seed: 7, soldiers: 0 });
+  const m = new Match({ settings: { lanes: false }, seed: 7, soldiers: 0 });
   const seen = [];
   m.systems.push({ id: 'probe', onAlienKilled: (a, k, team) => { if (a === target) seen.push(team); } });
   const base = m.teams[1].stronghold;

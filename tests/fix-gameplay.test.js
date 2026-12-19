@@ -27,7 +27,7 @@ test('idle alien retains aggro when shot from beyond aggro radius (within 1.6x a
 });
 
 test('bot with empty primary and pistol selected reloads primary out of combat', () => {
-  const m = new Match({ seed: 2, soldiers: 1 });
+  const m = new Match({ settings: { lanes: false }, seed: 2, soldiers: 1 });
   run(m, 8);
   const bot = [...m.players.values()].find((p) => p.bot && p.alive);
   assert.ok(bot);

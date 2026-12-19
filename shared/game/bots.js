@@ -991,6 +991,7 @@ export class Bot {
     const g = this.goal();
     if (this.blocker && this.blocker.until < now) this.blocker = null;
     const recall = recalled(this); // called home to defend: leave the enemy base (bot-roles.js)
+    const ram = p.arsenal.items.includes('ram') ? TW.ram : null;
     for (const s of m.structures.values()) {
       if (s.team === p.team || s.hp <= 0 || (recall && this.blocker?.id !== s.id)) continue;
       const def = STRUCTURES[s.type];
@@ -998,6 +999,7 @@ export class Bot {
       if (d > BOT.structView || !sees(s)) continue;
       let sc = (def.wall ? TW.base.wall : w('structure')) - d * TW.dist;
       if (def.turret) sc += w('turret');
+      if (ram) sc += def.wall ? ram.wall : ram.structure;
       if (g && g.id === s.id) sc += TW.goal;
       if (this.blocker?.id === s.id) sc += TW.blocking;
       cands.push([sc, `s${s.id}`, 'structure']);

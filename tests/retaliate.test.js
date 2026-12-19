@@ -14,7 +14,7 @@ const run = (m, seconds, each) => { for (let i = 0; i < Math.round(seconds * 20)
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 function setup({ seed = 9 } = {}) {
-  const m = new Match({ seed, soldiers: 0, settings: {} });
+  const m = new Match({ seed, soldiers: 0, settings: { lanes: false } });
   const c = m.addClient(() => {});
   m.message(c, { t: 'join', deploy: true, name: 'T', race: 'terran', team: 0, role: 'soldier' });
   run(m, MATCH.firstSpawnTime + 0.5);

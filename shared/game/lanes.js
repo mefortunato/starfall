@@ -86,21 +86,24 @@ export function generateLanes(map) {
 
   // Wells for team 0's half (team 1 gets the reflection), from the shape: each anchor resolved and pulled onto walkable ground.
   const shape = laneShape(lanes, map.seed);
+  // The Control Field clearings (lane fields of both halves and both spots of the centre field): lane wells keep clear of them.
+  const fields = [...fieldSites.flatMap((f) => [f, reflect(f)]), toWorld(0, L.centreField.v), toWorld(0, -L.centreField.v)];
+  const clear = (p) => fields.every((f) => Math.hypot(p.x - f.x, p.z - f.z) >= L.wellFieldMin);
   lanes.wells = L.wells.map((w) => {
-    let p;
-    if (w.bowl) {
-      // The angle is off the line to the enemy, which is +u in the (u, v) frame.
-      p = toWorld(base.u + Math.cos(w.angle) * w.r, base.v + Math.sin(w.angle) * w.r);
-    } else if (w.hub) {
-      p = toWorld(w.u, w.v);
-    } else {
-      const path = paths.find((q) => q.team === 0 && q.lane === w.lane);
-      const q = pointAlong(path.pts.slice(1), w.t);
-      p = { x: q.x + q.nx * q.w * w.side, z: q.z + q.nz * q.w * w.side };
+    const j = L.wellJitter, jx = (rnd() - 0.5) * 2 * j, jz = (rnd() - 0.5) * 2 * j;
+    const put = (p) => shape.snap(p.x + jx, p.z + jz, 10);
+    if (w.bowl) return put(toWorld(base.u + Math.cos(w.angle) * w.r, base.v + Math.sin(w.angle) * w.r)); // off the line to the enemy (+u)
+    if (w.hub) return put(toWorld(w.u, w.v));
+    // On a lane: its anchor, else the nearest share along the lane that is clear of the fields.
+    const path = paths.find((q) => q.team === 0 && q.lane === w.lane);
+    const at = (t) => { const q = pointAlong(path.pts.slice(1), t); return put({ x: q.x + q.nx * q.w * w.side, z: q.z + q.nz * q.w * w.side }); };
+    for (let k = 0; k <= 16; k++) {
+      const t = w.t + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.06;
+      if (t < 0.02 || t > 0.98) continue;
+      const p = at(t);
+      if (clear(p)) return p;
     }
-    const j = L.wellJitter;
-    p = { x: p.x + (rnd() - 0.5) * 2 * j, z: p.z + (rnd() - 0.5) * 2 * j };
-    return shape.snap(p.x, p.z, 10);
+    return at(w.t);
   });
   return lanes;
 }
@@ -136,7 +139,30 @@ export function onLanes(map, p, margin = 0) {
 /** Lane maps: points other placers keep clear of (the clearings of the lane fields, both halves). Empty on an open map. */
 export function reservedSites(map) {
   if (!map.lanes) return [];
-  return map.lanes.fieldSites.flatMap((f) => [{ x: f.x, z: f.z }, { x: -f.x, z: -f.z }]);
+  // Both spots the centre field may take (fields-map.js draws its side later), then the lane fields of both halves.
+  const cu = Math.cos(map.angle), su = Math.sin(map.angle), v = L.centreField.v;
+  const centre = [{ x: -v * su, z: v * cu }, { x: v * su, z: -v * cu }];
+  return [...centre, ...map.lanes.fieldSites.flatMap((f) => [{ x: f.x, z: f.z }, { x: -f.x, z: -f.z }])];
+}
+
+/**
+ * Lane maps: the points a placer tries when its own search around a layout point finds nothing valid, nearest to `near`
+ * first: every `step` m along each lane of team 0's half and the centres of its pockets (callers mirror them). Empty on an open map.
+ */
+export function laneCandidates(map, near, step = L.place.candidateStep) {
+  if (!map.lanes) return [];
+  const out = [];
+  for (const path of map.lanes.paths) {
+    if (path.team !== 0) continue;
+    let len = 0;
+    for (let i = 1; i < path.pts.length; i++) len += Math.hypot(path.pts[i].x - path.pts[i - 1].x, path.pts[i].z - path.pts[i - 1].z);
+    const n = Math.max(1, Math.ceil(len / step));
+    for (let i = 0; i <= n; i++) { const q = pointAlong(path.pts, i / n); out.push({ x: q.x, z: q.z }); }
+  }
+  for (const p of map.lanes.pockets) if (p.path === 'L0' || p.path === 'L1') out.push({ x: p.x, z: p.z });
+  for (const b of map.lanes.bowls) if (b.team === 0) out.push({ x: b.x, z: b.z });
+  const d = (p) => Math.hypot(p.x - near.x, p.z - near.z);
+  return out.sort((a, b) => d(a) - d(b));
 }
 
 /** Is (x, z) walkable with `margin` m to spare? Always true on an open map. */

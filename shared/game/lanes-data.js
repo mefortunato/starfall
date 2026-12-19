@@ -22,11 +22,12 @@ export const LANES = {
   bend: { u: [-120, -75], v: [80, 125], halfWidth: 22 },
   laneHalfWidth: [19, 25],          // m: half the width of a lane between its control points (drawn per point)
   entryHalfWidth: 24,               // m: where a lane meets the hub
-  // Side pockets: clearings that open off a lane (1 or 2 per lane), at a fraction `t` of the way along it.
-  pockets: { perLane: [2, 3], radius: [32, 40], t: [0.12, 0.9], overlap: 12 }, // overlap: m the pocket's rim reaches into the lane
+  // Side pockets: clearings that open off a lane (3 or 4 per lane), at a fraction `t` of the way along it.
+  pockets: { perLane: [3, 4], radius: [32, 42], t: [0.12, 0.9], overlap: 12 }, // overlap: m the pocket's rim reaches into the lane
   cliff: { height: 24, vary: 7, ramp: 7, freq: 0.012 }, // m: highland height (± vary, by a noise of `freq`) reached `ramp` m past the lane edge
   edge: { amp: 2.5, freq: 0.04 },   // m: the lane edges wander by this much (a noise that is the same at a point and its reflection)
   block: 1.2,                       // m past the lane edge where soldiers are stopped (the cliff foot)
+  goalMargin: 4,                    // m: AI points (a wave rally, a scout's stand, a search point) pulled down onto a lane keep this far from the cliff foot
   serverSlack: 1.5,                 // m more the server lets a person's movement report reach before it refuses it (systems/lanes.js)
   nav: { wall: 1.5, nearWall: 6, nearCost: 4 }, // nav cells this far past the edge are closed; this close inside cost a little more
   index: { cell: 32 },              // m: bucket size of the shape's lookup grid
@@ -40,13 +41,18 @@ export const LANES = {
     { hub: true, u: -58, v: -52 },             // contested: in the Confluence
   ],
   wellJitter: 6,
-  centreField: { v: 74 },
+  centreField: { v: 80 },          // m off the centre line: the centre Control Field stands in the Confluence (the lair holds the middle)
+  wellFieldMin: 55,                 // m: a lane well anchor slides along its lane until it is this far from every lane field's clearing
   // Spacing rules that a lane map relaxes (m): the cliffs already part the lanes and pockets, and there is less open ground.
   // Merged over outposts-data.js OUTPOSTS.place and camps-data.js CAMPS.place; `reserved` = from a lane field's clearing.
   place: {
-    outposts: { wellMin: 45, nestMin: 55, outpostMin: 60, reserved: 62 },
+    outposts: { wellMin: 45, nestMin: 55, outpostMin: 60, reserved: 64 },
     camps: { wellMin: 35, nestMin: 50, campMin: 70, fieldMin: 50 },
-  },           // m off the centre line: the centre Control Field stands in the Confluence
+    nests: { reserved: 72, baseMax: 250, wellHard: 36 }, // from a field's clearing (FIELDS.place.nestMin is 65, and a field may slide); a home nest's reach from its base;
+                                    // wellHard: from a well even in the last, relaxed pass
+    supply: { fieldMin: 40 },       // a supply site (loot.js) from a Control Field (FIELDS.place.supplyMin)
+    candidateStep: 8,               // m between the lane points a placer tries when its own search around a layout point fails
+  },
   names: { lanes: [['Cinder Pass', 'Thorn Pass'], ['Gale Pass', 'Frost Pass']], hub: 'The Confluence' }, // lanes: [team 0's two, team 1's two]
   // The AI commander's defence of its gates (commander.js): walls across each access lane at `wallAt` m from the stronghold
   // (inside its territory), leaving a gap in the middle for its own soldiers, and turrets just behind them.

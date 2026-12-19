@@ -295,7 +295,7 @@ test('the stronghold gone: a running channel fails without consuming, and use is
 
 test('bots: buy at spawn with spare budget (not without); use it when far, hurt and out of combat; not in combat', () => {
   // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
-  const m = new Match({ settings: { opening: false }, seed: 9, soldiers: 1, skill: 0.5 });
+  const m = new Match({ settings: { lanes: false, opening: false }, seed: 9, soldiers: 1, skill: 0.5 });
   m.teams[0].tech.add('nanolab');
   const bot = [...m.players.values()].find((q) => q.bot && q.team === 0);
   run(m, 8);

@@ -32,7 +32,7 @@ test('a scripted good player (cover, line of sight, focus fire, timed actions) c
 });
 
 test('outnumbered: each enemy soldier attacking beyond the first adds COMBAT.outnumbered.def to the victim\'s DEF', () => {
-  const m = new Match({ seed: 5, soldiers: 3, systems: [], settings: { outposts: false } });
+  const m = new Match({ seed: 5, soldiers: 3, systems: [], settings: { lanes: false, outposts: false } });
   for (let i = 0; i < 100; i++) m.tick(0.05);
   for (const t of m.teams) t.ai.update = () => {};
   const [v] = [...m.players.values()].filter((q) => q.team === 0);

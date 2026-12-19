@@ -31,12 +31,15 @@ export const AI_VISION = {
     // U.4: until the enemy stronghold is discovered the wave and the bots with no orders search for it: they walk to these
     // shares of the way from the own stronghold to the far side of the map (the map's direction is known, like the minimap's
     // orientation; the enemy base itself is not), the next one when the team has looked at the last (`look` m of vision).
-    search: { shares: [0.5, 0.7, 0.88], look: 60 },
+    // Lane maps (§8.7) pull each point down onto the nearest lane and end in the far keep (its cliffs hide the stronghold
+    // from the lanes outside): laneShares.
+    search: { shares: [0.5, 0.7, 0.88], laneShares: [0.5, 0.7, 0.88, 1], look: 60 },
   },
 
   // ---------------------------------------------------------------- bots and the Scout Beacon
   bot: {
     think: 1.5,                // s between two beacon thoughts of a bot
+    laneMargin: 4,             // lane maps: purpose points are pulled onto the lanes, and spots kept, this far from the cliff foot
     reserve: 250,              // credits a bot keeps after buying a charge at spawn (a flank scout: scoutReserve)
     scoutReserve: 60,
     buy: 1, scoutBuy: 2,       // charges bought at spawn

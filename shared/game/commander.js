@@ -29,6 +29,7 @@
 // (commander-vault.js; numbers in vault-data.js AI_VAULT).
 
 import { LANES } from './lanes-data.js';
+import { onLanes } from './lanes.js';
 import { STRUCTURES, POWERS, TEAMS } from './data.js';
 import { canPlace } from './rules.js';
 import { commanderGearRng, generateModules } from './bot-gear.js';
@@ -592,7 +593,7 @@ export class CommanderAI {
     this.scoutThink(intel, target);
     if (!this.wave) {
       const ang = Math.atan2(base.x - target.x, base.z - target.z);
-      const rally = { x: target.x + Math.sin(ang) * 95, z: target.z + Math.cos(ang) * 95 };
+      const rally = onLanes(m.map, { x: target.x + Math.sin(ang) * 95, z: target.z + Math.cos(ang) * 95 }, LANES.goalMargin);
       this.wave = { phase: 'gather', rally, since: m.time };
     }
     const w = this.wave;
@@ -667,7 +668,7 @@ export class CommanderAI {
       .sort((a, b) => Math.hypot(a.pos.x - target.x, a.pos.z - target.z) - Math.hypot(b.pos.x - target.x, b.pos.z - target.z) || a.id - b.id)[0];
     if (!scout) return;
     const b = this.base, l = Math.hypot(b.x - target.x, b.z - target.z) || 1;
-    const x = target.x + (b.x - target.x) / l * C.scoutStand, z = target.z + (b.z - target.z) / l * C.scoutStand;
+    const { x, z } = onLanes(m.map, { x: target.x + (b.x - target.x) / l * C.scoutStand, z: target.z + (b.z - target.z) / l * C.scoutStand }, LANES.goalMargin);
     this.scoutTrip = { id: scout.id, x, z, sid: target.id, since: m.time, time: C.scoutTime + Math.hypot(x - scout.pos.x, z - scout.pos.z) / C.scoutPace };
     if (st) st.trips++;
   }

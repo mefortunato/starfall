@@ -38,6 +38,7 @@ export const TARGETING = {
   teamThreat: 12,         // the target is attacking a teammate or one of our structures
   ar: 1.2,                // × the target's weapon AR (dangerous weapons first)
   turret: 30,             // turrets shoot back
+  ram: { structure: 45, wall: 70 }, // §8.7: a Breach Ram carrier goes for structures, walls first (it breaks the chokes)
   goal: 30,               // the structure the bot was sent to
   blocking: 70,           // an enemy structure blocking the bot's path
   stick: 14,              // the current target (do not flip-flop)

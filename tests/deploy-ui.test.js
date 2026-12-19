@@ -34,6 +34,7 @@ test('the records of a weapon are found by what they require', () => {
   assert.deepEqual(specialRecords('grenade').map((r) => r.id), ['grenade.throw']);
   assert.deepEqual(specialRecords('mender').map((r) => r.id), ['mender.surge']);
   for (const w of ['blade', 'arcblade', 'breaker']) assert.deepEqual(specialRecords(w).map((r) => r.id), ['melee.dash', 'melee.stagger']);
+  assert.deepEqual(specialRecords('ram').map((r) => r.id), ['melee.dash', 'melee.stagger', 'melee.breach']);
   assert.deepEqual(specialRecords('carbine').map((r) => r.id).filter((id) => id.startsWith('melee.')), []);
 });
 

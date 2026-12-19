@@ -12,8 +12,9 @@ const run = (m, seconds) => { for (let i = 0; i < Math.round(seconds * 20) && !m
 const place = (m, q, x, z) => { q.pos.x = x; q.pos.z = z; q.pos.y = m.terrain.heightAt(x, z); };
 
 /** A match with inventory + aliens, one human soldier per entry in `offsets` (metres from the Tyrant), and a Tyrant. */
+// Open ground (lanes: false): the Tyrant and the soldiers are placed by coordinates.
 function setup({ threat = 1, offsets = [[6, 0]] } = {}) {
-  const m = new Match({ seed: 9, soldiers: 0, systems: [inventorySystem, (mm) => { mm.map.nests = []; return aliensSystem(mm); }] });
+  const m = new Match({ seed: 9, soldiers: 0, settings: { lanes: false }, systems: [inventorySystem, (mm) => { mm.map.nests = []; return aliensSystem(mm); }] });
   m.threat = threat;
   const got = [];
   const players = offsets.map((_, i) => {

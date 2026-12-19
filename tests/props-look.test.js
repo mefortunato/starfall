@@ -18,8 +18,10 @@ import { PROPS } from '../client/src/props-data.js';
 import { PRESETS, QUALITY_NAMES } from '../client/src/quality.js';
 import { CHUNK_SIZE } from '../shared/constants.js';
 
+// These are the open map's generator rules: maps here are drawn with lanes: false (lanes.test.js covers lane maps).
+
 const SEEDS = [1001, 7];
-const setup = (seed) => { const map = generateMap(seed); return { map, terrain: mapTerrain(map) }; };
+const setup = (seed) => { const map = generateMap(seed, { lanes: false }); return { map, terrain: mapTerrain(map) }; };
 const triangles = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
 const finite = (g) => { const a = g.attributes.position.array; for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) return false; return true; };
 
