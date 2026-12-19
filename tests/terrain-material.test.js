@@ -60,3 +60,32 @@ test('createTerrainMaterial wires PBR texture uniforms, TSL nodes, and setTerrai
   assert.ok(TERRAIN_LOOK.normalStrength > 0);
   mat.dispose();
 });
+
+test('Low uses the lite terrain shader; setTerrainDetail swaps variants and only recompiles on a change', () => {
+  assert.equal(PRESETS.low.terrainShader, 'lite');
+  assert.equal(PRESETS.medium.terrainShader, 'full');
+  assert.equal(PRESETS.high.terrainShader, 'full');
+  const mat = createTerrainMaterial();
+  const { full, lite } = mat.userData.shaders;
+  assert.equal(mat.userData.shader, 'full');
+  assert.equal(mat.colorNode, full.colorNode);
+
+  const v0 = mat.version;
+  setTerrainDetail(mat, PRESETS.low.terrainDetail, 'lite');
+  assert.equal(mat.colorNode, lite.colorNode);
+  assert.equal(mat.roughnessNode, lite.roughnessNode);
+  assert.equal(mat.normalNode, null, 'lite has no detail normals');
+  assert.ok(mat.version > v0, 'switching recompiles');
+
+  const v1 = mat.version;
+  setTerrainDetail(mat, 0, 'lite');
+  assert.equal(mat.version, v1, 'the same variant again does not recompile');
+  setTerrainDetail(mat, 0.5); // no variant: keeps the current one
+  assert.equal(mat.userData.shader, 'lite');
+
+  setTerrainDetail(mat, 1, 'full');
+  assert.equal(mat.normalNode, full.normalNode);
+  setTerrainDetail(mat, 1, 'nonsense');
+  assert.equal(mat.userData.shader, 'full');
+  mat.dispose();
+});

@@ -2767,7 +2767,8 @@ try {
     if ((await btn.count()) !== 1) throw new Error('the commander has no Vault button');
     await btn.click();
     await page.waitForTimeout(400);
-    if ((await page.locator('.vt-row').count()) !== 1 || (await page.locator('.vt-bank, .vt-take').count()) !== 0) throw new Error('the commander should see one read-only Vault row');
+    const vrows = await page.locator('.vt-row').count(), vacts = await page.locator('.vt-bank, .vt-take').count();
+    if (vrows !== 1 || vacts !== 0) throw new Error(`the commander should see one read-only Vault row: ${vrows} rows, ${vacts} buttons; ${await page.evaluate(() => JSON.stringify({ held: window.starfall.game.net.match.vault?.debug?.() ?? null, text: document.querySelector('.vt-held')?.innerText.slice(0, 200) }))}`);
     await page.screenshot({ path: path.join(out, 'vault-commander.png') });
   });
 

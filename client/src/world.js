@@ -45,7 +45,7 @@ export class World {
     this.pads = buildBasePads(terrain);
     if (this.pads) scene.add(this.pads);
     this.groundMat = createTerrainMaterial();
-    setTerrainDetail(this.groundMat, getQuality().terrainDetail);
+    setTerrainDetail(this.groundMat, getQuality().terrainDetail, getQuality().terrainShader);
 
     // Shared prop geometry and materials (reused by every chunk).
     // Boulders: one squashed, jittered icosahedron, instanced per chunk.
@@ -67,8 +67,8 @@ export class World {
   }
 
   /** Changes draw distance and mesh detail; chunks are rebuilt or streamed on the next update(). */
-  setDetail({ viewRadius = this.viewRadius, segments = this.segments, propRadius = this.propRadius, shadowExtent = this.shadowExtent, terrainDetail = getQuality().terrainDetail } = {}) {
-    setTerrainDetail(this.groundMat, terrainDetail);
+  setDetail({ viewRadius = this.viewRadius, segments = this.segments, propRadius = this.propRadius, shadowExtent = this.shadowExtent, terrainDetail = getQuality().terrainDetail, terrainShader = getQuality().terrainShader } = {}) {
+    setTerrainDetail(this.groundMat, terrainDetail, terrainShader);
     this.trees.setDetail(getQuality());
     this.ponds.setDetail(getQuality());
     this.flora.setDetail(getQuality());

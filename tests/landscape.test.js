@@ -78,5 +78,5 @@ test('presets carry the landscape knobs and Low is the cheapest', () => {
     for (const k of ['exposure', 'treeRadius', 'treeLodDist', 'treeDensity', 'pondStep', 'pondRipple', 'cloudOctaves', 'terrainDetail']) assert.ok(k in p, `${p.name}.${k}`);
   }
   assert.ok(low.treeRadius < medium.treeRadius && medium.treeRadius < high.treeRadius);
-  assert.ok(low.treeShadows === false && low.pondRipple === 0 && low.terrainDetail === 0);
+  assert.ok(low.treeShadows === false && low.pondRipple === 0 && low.terrainDetail === 0 && low.terrainShader === 'lite');
 });
