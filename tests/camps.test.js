@@ -380,7 +380,7 @@ test('loot is deterministic per camp and kill index, and tiers and chances sit i
 });
 
 test('kills spawn crates at the body: small mobs sometimes, the boss always (a Tier 1-2 item at least)', () => {
-  const { m, p, got, cm } = setup({ seed: 7 });
+  const { m, p, got, cm } = setup({ seed: 5 }); // lane maps: a seed with 6+ camps whose first is a low tier
   const raw = rawCamp(m, cm.list()[0].id);
   place(m, p, ...far(m, raw));
   const inv = m.inventory;
@@ -441,7 +441,7 @@ test('a cleared camp respawns after the delay, with its reflect back at full, an
 });
 
 test('nearest and list give the later bot package what it needs', () => {
-  const { m, cm } = setup({ seed: 7 });
+  const { m, cm } = setup({ seed: 5 });
   const l = cm.list();
   assert.ok(l.length >= 6);
   for (const c of l) assert.ok('id' in c && 'x' in c && 'z' in c && 'boss' in c && 'mobs' in c && 'reflect' in c && 'state' in c && 'side' in c);
@@ -454,7 +454,7 @@ test('nearest and list give the later bot package what it needs', () => {
 });
 
 test('the full system set runs a match with camps and keeps the aliens, perks and bots going', () => {
-  const m = new Match({ seed: 7, soldiers: 2, systems: SYSTEMS_COPY() });
+  const m = new Match({ seed: 5, soldiers: 2, systems: SYSTEMS_COPY() });
   run(m, 90);
   assert.ok(m.camps.list().length >= 6);
   assert.ok(m.aliens.count >= m.camps.list().length * 5);

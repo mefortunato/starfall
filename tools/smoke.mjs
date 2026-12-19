@@ -2785,14 +2785,25 @@ try {
         const a = i * 0.9, r = 16 + (i % 4) * 4, s = m.build(team, 'vault', home.x + Math.sin(a) * r, home.z + Math.cos(a) * r, 0);
         if (typeof s === 'object') { s.progress = 1; s.site = null; g.commanderCtl.focus(s.x, s.z); g.commanderCtl.height = 45; g.commanderCtl.selected = s.id; break; }
       }
-      const bot = [...m.players.values()].find((q) => q.bot && q.team === team && q.role === 'soldier' && q.alive);
+      // A pet profession deploys its beast or drone soon after it spawns, and that cast would break the bank channel: take another
+      // bot if there is one, else hold this one by the Vault until its pet is out and no cast is running.
+      const pet = (q) => ['dronewright', 'beastcaller'].includes(q.prof);
+      const mates = [...m.players.values()].filter((q) => q.bot && q.team === team && q.role === 'soldier' && q.alive);
+      const bot = mates.find((q) => !pet(q)) ?? mates[0];
       const v = m.vault.structure(team), x = v.x + 4;
       bot.pos = { x, y: m.terrain.heightAt(x, v.z), z: v.z };
-      m.inventory.give(bot, m.inventory.newItem({ base: 'armor.weave.chest', tier: 2 }));
-      const r = m.vault.bank(bot, m.inventory.invOf(bot).pack.find(Boolean).uid);
-      if (r) throw new Error(`bot bank refused: ${r}`);
       const at = { ...bot.pos }; // the bot would walk off and break the channel: hold it there
-      for (let i = 0; i < 100; i++) { bot.pos = { ...at }; m.tick(0.05); }
+      const busy = () => m.actions?.casting?.(bot) || (pet(bot) && !m.pets?.of?.(bot));
+      for (let i = 0; i < 400 && busy(); i++) { bot.pos = { ...at }; m.tick(0.05); }
+      // The bot's own brain can still break the channel (a cast, a trip to the services, where it may also store the item): try
+      // again a few times, with a fresh item each time (given and banked in the same tick).
+      for (let k = 0; k < 5 && !m.vault.stats.banked; k++) {
+        const item = m.inventory.newItem({ base: 'armor.weave.chest', tier: 2 });
+        m.inventory.give(bot, item);
+        const r = m.vault.bank(bot, item.uid);
+        if (r) throw new Error(`bot bank refused: ${r}`);
+        for (let i = 0; i < 100 && m.vault.channeling(bot); i++) { bot.pos = { ...at }; m.tick(0.05); }
+      }
     });
     await page.waitForTimeout(1200);
     const btn = page.locator('.inv-cmd .vt-open');
