@@ -30,7 +30,16 @@ export const TERRAIN_LOOK = Object.freeze({
   normalStrength: 1.15,       // tangent/triplanar normal perturbation strength at uDetail = 1
   steppeDirtShift: 0.04,      // Dry Steppe exposes dirt on gentler slopes
   hillRockShift: 0.05,        // Rolling Foothills exposes rock earlier
+  // The 'lite' shader (Low preset): grass and dirt are one planar sample each, rock is untextured, roughness is
+  // per layer, and there are no detail normals. About 2 texture samples and 2 noise lookups a pixel instead of ~14 and 3x3.
+  lite: Object.freeze({
+    roughness: [0.95, 0.9, 0.82], // grass, dirt, rock
+    rockVariation: 0.4,           // brightness patchiness of untextured rock (from the macro and mid noise)
+  }),
 });
+
+/** Terrain shader variants a quality preset can pick (preset field terrainShader). */
+export const TERRAIN_SHADERS = Object.freeze(['lite', 'full']);
 
 export const TERRAIN_TEXTURES = Object.freeze({
   grassAlbedo: '/textures/grass_albedo.png',
@@ -133,10 +142,13 @@ const sfTriplanarNormal = (tex, wp, nrm, w, scale) => {
 
 /**
  * One shared material for every terrain chunk. `detail` (0..1, the preset's terrainDetail) scales
- * the normal perturbation; 0 skips it. Call setTerrainDetail() when the preset changes.
+ * the normal perturbation; 0 skips it. The preset's terrainShader picks the 'full' node graph or the cheap 'lite' one
+ * (both are built here; switching recompiles). Call setTerrainDetail() when the preset changes.
  */
 export function createTerrainMaterial() {
-  const mat = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
+  // vertexColors stays off: colorNode reads vertexColor() for the grass layer itself; with it on, NodeMaterial would also
+  // multiply the vertex colour into dirt, rock and the fog tint (the GLSL version overwrote diffuseColor).
+  const mat = new MeshStandardNodeMaterial({ vertexColors: false, roughness: 0.92, metalness: 0 });
   const L = TERRAIN_LOOK;
   const tex = loadTerrainTextures();
 
@@ -208,7 +220,19 @@ export function createTerrainMaterial() {
     return { vBiome, wPos, wp, wNrm, triW, nMacro, nMid, nFine, warpUv, dirtK, rockK, grassUv };
   };
 
-  mat.colorNode = Fn(() => {
+  /** Darkens and desaturates `col` (a var) under the fog-of-war texture at ground position `wp`. */
+  const applyFog = (col, wp) => {
+    If(uFogOn.greaterThan(0.5), () => {
+      const fogUv = wp.mul(float(0.5).div(uFogR)).add(0.5);
+      const fa = clamp(fogTexNode.sample(fogUv).a.div(uFogA), 0.0, 1.0);
+      const lum = dot(col, vec3(0.299, 0.587, 0.114));
+      const fogged = mix(col, vec3(lum), uFogDesat).mul(uFogTint).mul(uFogK);
+      col.assign(mix(col, fogged, fa));
+    });
+  };
+
+  const full = {};
+  full.colorNode = Fn(() => {
     const { vBiome, wPos, wp, triW, nMacro, nMid, nFine, warpUv, dirtK, rockK, grassUv } = computeSurface();
     const grassTex = texture(tex.grassAlbedo, grassUv).rgb;
     const dirtTex = sfTriplanar(tex.dirtAlbedo, wPos.add(warpUv), triW, L.dirtTexScale).rgb;
@@ -221,17 +245,11 @@ export function createTerrainMaterial() {
     const rock = uRock.mul(rockTex).mul(float(0.82).add(nMacro.mul(0.34)));
 
     const col = mix(mix(grass, dirt, dirtK), rock, rockK).toVar();
-    If(uFogOn.greaterThan(0.5), () => {
-      const fogUv = wp.mul(float(0.5).div(uFogR)).add(0.5);
-      const fa = clamp(fogTexNode.sample(fogUv).a.div(uFogA), 0.0, 1.0);
-      const lum = dot(col, vec3(0.299, 0.587, 0.114));
-      const fogged = mix(col, vec3(lum), uFogDesat).mul(uFogTint).mul(uFogK);
-      col.assign(mix(col, fogged, fa));
-    });
+    applyFog(col, wp);
     return vec4(col, 1.0);
   })();
 
-  mat.roughnessNode = Fn(() => {
+  full.roughnessNode = Fn(() => {
     const { vBiome, wPos, triW, warpUv, dirtK, rockK, grassUv } = computeSurface();
     const rGrass = texture(tex.roughness, grassUv).r.add(vBiome.x.mul(0.04));
     const rDirt = sfTriplanar(tex.roughness, wPos.add(warpUv), triW, L.dirtTexScale).g;
@@ -239,7 +257,7 @@ export function createTerrainMaterial() {
     return clamp(mix(mix(rGrass, rDirt, dirtK), rRock, rockK), 0.35, 1.0);
   })();
 
-  mat.normalNode = Fn(() => {
+  full.normalNode = Fn(() => {
     const nrm = normalView.toVar();
     If(uDetail.greaterThan(0.001), () => {
       const { wPos, wNrm, triW, warpUv, dirtK, rockK, grassUv } = computeSurface();
@@ -255,10 +273,60 @@ export function createTerrainMaterial() {
     return nrm;
   })();
 
+  // ---- 'lite' (Low preset): the same layer layout and fog, a fraction of the cost.
+  const liteBlend = () => {
+    const vBiome = attribute('biome', 'vec3');
+    const wPos = positionWorld;
+    const wp = wPos.xz;
+    const nMacro = sfNoise(wp.mul(L.macroScale));
+    const nMid = sfNoise(wp.mul(0.35));
+    const s = float(1.0).sub(clamp(normalize(normalWorld).y, 0.0, 1.0)).add(nMid.sub(0.5).mul(L.noiseWarp));
+    const dirtK = smoothstep(
+      float(L.dirtSlope[0]).sub(vBiome.x.mul(L.steppeDirtShift)), float(L.dirtSlope[1]).sub(vBiome.x.mul(L.steppeDirtShift * 0.5)), s);
+    const rockK = max(
+      smoothstep(float(L.rockSlope[0]).sub(vBiome.z.mul(L.hillRockShift)), float(L.rockSlope[1]).sub(vBiome.z.mul(L.hillRockShift * 0.5)), s),
+      smoothstep(uRockHeight, uRockHeight.add(L.rockHeightBlend), wPos.y.add(nMid.sub(0.5).mul(5.0))).mul(0.8),
+    );
+    return { wp, nMacro, nMid, dirtK, rockK };
+  };
+  const lite = { normalNode: null };
+  lite.colorNode = Fn(() => {
+    const { wp, nMacro, nMid, dirtK, rockK } = liteBlend();
+    const grass = vertexColor().rgb.mul(texture(tex.grassAlbedo, wp.mul(L.grassTexScale)).rgb)
+      .mul(float(1.0 - L.grassVariation * 0.5).add(nMid.mul(L.grassVariation)));
+    const dirt = uDirt.mul(texture(tex.dirtAlbedo, wp.mul(L.dirtTexScale)).rgb).mul(float(0.85).add(nMid.mul(0.3)));
+    const rv = L.lite.rockVariation;
+    const rock = uRock.mul(float(1.0 - rv * 0.5).add(nMacro.mul(0.5).add(nMid.mul(0.5)).mul(rv)));
+    const col = mix(mix(grass, dirt, dirtK), rock, rockK).toVar();
+    applyFog(col, wp);
+    return vec4(col, 1.0);
+  })();
+  lite.roughnessNode = Fn(() => {
+    const { dirtK, rockK } = liteBlend();
+    const [rg, rd, rr] = L.lite.roughness;
+    return mix(mix(float(rg), float(rd), dirtK), float(rr), rockK);
+  })();
+
+  mat.userData.shaders = { full, lite };
+  useShader(mat, 'full');
   return mat;
 }
 
-/** Applies the preset's detail strength to a terrain material. */
-export function setTerrainDetail(mat, detail) {
+function useShader(mat, name) {
+  const nodes = mat.userData.shaders[name];
+  mat.colorNode = nodes.colorNode;
+  mat.roughnessNode = nodes.roughnessNode;
+  mat.normalNode = nodes.normalNode;
+  mat.userData.shader = name;
+  mat.needsUpdate = true;
+}
+
+/**
+ * Applies the preset's detail strength and shader variant ('lite' | 'full', the preset's terrainShader) to a terrain
+ * material. Switching the variant recompiles the material once; the same variant again changes nothing.
+ */
+export function setTerrainDetail(mat, detail, shader = mat.userData.shader) {
   mat.userData.uniforms.uDetail.value = detail;
+  const name = TERRAIN_SHADERS.includes(shader) ? shader : 'full';
+  if (name !== mat.userData.shader) useShader(mat, name);
 }

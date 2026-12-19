@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, uniform, attribute, positionLocal, positionWorld, normalLocal, normalWorld,
+  Fn, uniform, attribute, positionLocal, positionGeometry, positionWorld, normalLocal, normalWorld,
   vertexColor, floor, fract, dot, mix, smoothstep, step, abs, min, normalize,
   sin, cos, vec2, vec3, vec4, float, If,
 } from 'three/tsl';
@@ -158,7 +158,9 @@ const propNoise = Fn(([p]) => {
  */
 export function surfaceMaterial({ space = 'world', roughness = 0.9, metalness = 0 } = {}) {
   const R = PROPS.ruin;
-  const mat = new MeshStandardNodeMaterial({ vertexColors: true, flatShading: true, roughness, metalness });
+  // vertexColors stays off: colorNode reads vertexColor() itself, and NodeMaterial would multiply it in a second time
+  // (squaring the colours). Instance colours are still applied by NodeMaterial either way.
+  const mat = new MeshStandardNodeMaterial({ vertexColors: false, flatShading: true, roughness, metalness });
   const aSurf = attribute('aSurf', 'float');
   const wp = space === 'world' ? positionWorld : positionLocal;
   const wn = space === 'world' ? normalWorld : normalLocal;
@@ -205,7 +207,9 @@ export function vegMaterial(sway = PROPS.flora.sway) {
   const uTime = uniform(0);
   mat.userData.uTime = uTime;
   const ph = uTime.mul(sway.speed).add(positionWorld.x.mul(0.31)).add(positionWorld.z.mul(0.27));
-  const k = positionLocal.y.mul(positionLocal.y).mul(sway.amount);
+  // Height comes from the raw geometry: under NodeMaterial, positionLocal is already instance-transformed here, so
+  // its y is the terrain height and the sway would scale with where the instance sits (and jump as the camera moves).
+  const k = positionGeometry.y.mul(positionGeometry.y).mul(sway.amount);
   mat.positionNode = positionLocal.add(vec3(sin(ph).mul(k), 0.0, cos(ph.mul(0.83)).mul(k).mul(0.7)));
   return mat;
 }

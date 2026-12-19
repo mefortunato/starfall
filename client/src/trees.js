@@ -10,7 +10,7 @@
 
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { uniform, positionLocal, positionWorld, sin, cos, vec3 } from 'three/tsl';
+import { uniform, positionLocal, positionGeometry, positionWorld, sin, cos, vec3 } from 'three/tsl';
 import { createNoise2D } from 'simplex-noise';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CHUNK_SIZE } from '../../shared/constants.js';
@@ -109,7 +109,9 @@ function windMaterial() {
   const uTime = uniform(0);
   mat.userData.uTime = uTime;
   const ph = uTime.mul(T.sway.speed).add(positionWorld.x.mul(0.13)).add(positionWorld.z.mul(0.17));
-  const k = positionLocal.y.mul(positionLocal.y).mul(T.sway.amount * 0.12);
+  // Height comes from the raw geometry: under NodeMaterial, positionLocal is already instance-transformed here, so
+  // its y is the terrain height and the sway would scale with where the instance sits (and jump as the camera moves).
+  const k = positionGeometry.y.mul(positionGeometry.y).mul(T.sway.amount * 0.12);
   mat.positionNode = positionLocal.add(vec3(sin(ph).mul(k), 0.0, cos(ph.mul(0.83)).mul(k).mul(0.7)));
   return mat;
 }

@@ -87,3 +87,30 @@ test('camps frame() creates per-camp aura NodeMaterials with working uniforms', 
   assert.notEqual(m0.material.userData.uniforms.uAlpha.value, m1.material.userData.uniforms.uAlpha.value);
   sys.dispose();
 });
+
+/** Every node reachable from `root` (TSL graphs are DAGs of Node objects), not descending into `stop` nodes. */
+function nodesOf(root, stop = []) {
+  const seen = new Set();
+  const walk = (n) => {
+    if (!n?.isNode || seen.has(n) || stop.includes(n)) return;
+    seen.add(n);
+    for (const c of n.getChildren()) walk(c);
+  };
+  walk(root);
+  return seen;
+}
+
+test('wind sway reads height from the raw geometry, not the instance-transformed positionLocal', async () => {
+  // Under NodeMaterial the instance matrix is applied before positionNode, so positionLocal.y there is the terrain
+  // height of the instance: sway scaled by it threw grass, reeds and trees around as the camera moved.
+  const { positionGeometry, positionLocal, positionWorld } = await import('three/tsl');
+  const m = vegMaterial({ speed: 2.2, amount: 0.08 });
+  assert.ok(nodesOf(m.positionNode, [positionLocal, positionWorld]).has(positionGeometry), 'sway height comes from positionGeometry');
+  m.dispose();
+});
+
+test('materials that read vertexColor() themselves keep vertexColors off (no double multiply)', () => {
+  const surf = surfaceMaterial({ space: 'world' });
+  assert.equal(surf.vertexColors, false);
+  surf.dispose();
+});

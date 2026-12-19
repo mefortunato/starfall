@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { uniform, positionLocal, positionWorld, max, sin, cos, vec3 } from 'three/tsl';
+import { uniform, positionLocal, positionGeometry, positionWorld, max, sin, cos, vec3 } from 'three/tsl';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -65,7 +65,9 @@ function bake(mesh) {
  */
 function windify(mat, uTime, { amount, speed }) {
   const nMat = new MeshStandardNodeMaterial().copy(mat);
-  const yPos = max(positionLocal.y, 0.0);
+  // Height comes from the raw geometry: under NodeMaterial, positionLocal is already instance-transformed here, so
+  // its y is the terrain height and the sway would scale with where the instance sits (and jump as the camera moves).
+  const yPos = max(positionGeometry.y, 0.0);
   const ph = uTime.mul(speed).add(positionWorld.x.mul(0.13)).add(positionWorld.z.mul(0.17));
   const k = yPos.mul(yPos).mul(amount * 0.12);
   nMat.positionNode = positionLocal.add(vec3(sin(ph).mul(k), 0.0, cos(ph.mul(0.83)).mul(k).mul(0.7)));

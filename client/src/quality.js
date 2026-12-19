@@ -39,6 +39,7 @@ export const PRESETS = Object.freeze({
     floraCommanderRadius: 0, // m: flora radius in the commander's top-down view (0 = none; saves draw calls)
     cloudOctaves: 2,         // sky cloud noise octaves (the sky shader's main cost)
     terrainDetail: 0,        // 0..1 strength of the terrain detail normal (0 skips it)
+    terrainShader: 'lite',   // 'lite': 2 texture samples, no triplanar or texture roughness | 'full': V.4 triplanar PBR (~14 samples + detail normals)
     post: 'off',             // 'off' | 'low' | 'high' (V.2)
     bloom: false,            // V.2
     aa: 'none',              // 'none' | 'fxaa' | 'smaa' (V.2)
@@ -94,6 +95,7 @@ export const PRESETS = Object.freeze({
     floraCommanderRadius: 0,
     cloudOctaves: 3,
     terrainDetail: 0.7,
+    terrainShader: 'full',
     post: 'low',
     bloom: true,
     aa: 'fxaa',
@@ -148,6 +150,7 @@ export const PRESETS = Object.freeze({
     floraCommanderRadius: 26,
     cloudOctaves: 4,
     terrainDetail: 1,
+    terrainShader: 'full',
     post: 'high',
     bloom: true,
     aa: 'smaa',
@@ -374,6 +377,7 @@ export function applyToGame(game, preset = getQuality()) {
 
   game.world?.setDetail?.({
     viewRadius: viewRadiusFor(preset), segments: preset.terrainSegments, propRadius: preset.propRadius, shadowExtent: preset.shadowExtent, terrainDetail: preset.terrainDetail,
+    terrainShader: preset.terrainShader,
   });
 
   // Fog: Game changes fog per view (soldier vs commander). Keep its ratio, scale to the preset.
