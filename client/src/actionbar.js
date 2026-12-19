@@ -17,6 +17,7 @@ import { COMBAT_TOGGLES } from './combat-toggles.js';
 import { actionTarget } from './target-slots.js';
 import { effectiveRecord } from './action-effective.js';
 import { isActionUsable } from './actionbar-logic.js';
+import { actionIconKey, actionIconSvg } from './action-icons-data.js';
 
 const h = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -52,6 +53,13 @@ const KIND_NAME = {
 };
 
 const initials = (name) => name.split(/[\s-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
+/** Fill an icon box with the action's glyph, or its initials when it has none. */
+function paintIcon(el, id, rec, records, itemBase) {
+  const svg = actionIconSvg(actionIconKey(id, { record: rec, records, itemBase }));
+  if (svg) el.innerHTML = svg; else el.textContent = initials(rec.name);
+  el.style.cssText = `--kc:${KIND_COLOR[rec.kind] || '#c8d0d8'}`;
+}
+
 const humanize = (id) => { const last = String(id).split(/[.:]/).pop().replace(/[_-]/g, ' '); return last.charAt(0).toUpperCase() + last.slice(1); };
 
 export class ActionBar {
@@ -89,6 +97,9 @@ export class ActionBar {
     for (const it of [...(inv.eq?.program || []), ...(inv.eq?.utility || [])]) if (it?.uid) out.push(`item:${it.uid}`);
     return out;
   }
+
+  /** The base item id behind an `item:<uid>` action (its icon is the matching action's), or undefined. */
+  itemBase(id) { return id.startsWith('item:') ? this.inventory()?.itemInfo?.(id.slice(5))?.base : undefined; }
 
   weaponActions() { return (this.g.soldier.arsenal?.items || []).map((id) => `weapon.${id}`); }
 
@@ -325,11 +336,11 @@ export class ActionBar {
   slotEl(name) {
     const el = h('div', 'ab-slot');
     el.dataset.slot = name;
-    const icon = h('b', 'ab-icon'), key = h('kbd'), cd = h('i', 'ab-cd'), gcd = h('i', 'ab-gcd'), text = h('span', 'ab-text'), sub = h('small', 'ab-sub'), badge = h('span', 'ab-badge');
+    const icon = h('b', 'ab-icon'), key = h('kbd'), cd = h('i', 'ab-cd'), gcd = h('i', 'ab-gcd'), text = h('span', 'ab-text'), sub = h('small', 'ab-sub'), badge = h('span', 'ab-badge'), label = h('span', 'ab-name');
     badge.hidden = true;
     badge.addEventListener('click', (e) => { e.stopPropagation(); this.badges.get(name)?.click?.(); });
     badge.addEventListener('mousedown', (e) => e.stopPropagation());
-    el.append(icon, cd, gcd, key, text, sub, badge);
+    el.append(icon, cd, gcd, key, text, sub, badge, label);
     el.draggable = true;
     el.addEventListener('dragstart', (e) => {
       if (!this.layout[name]) { e.preventDefault(); return; }
@@ -359,7 +370,7 @@ export class ActionBar {
     el.addEventListener('mouseenter', (e) => this.showTip(name, e));
     el.addEventListener('mousemove', (e) => this.moveTip(e));
     el.addEventListener('mouseleave', () => this.hideTip());
-    this.slots.set(name, { el, icon, key, cd, gcd, text, sub, badge, last: '' });
+    this.slots.set(name, { el, icon, key, cd, gcd, text, sub, badge, label, last: '' });
     return el;
   }
 
@@ -416,13 +427,14 @@ export class ActionBar {
     const now = this.now(), pnow = performance.now();
     const info = g.targeting.info;
     this.refreshLayout();
+    this.root.classList.toggle('labels', this.book.isOpen);   // the action book is open: name every slot
     const gcdLeft = this.gcdLeft(), gcdLen = this.serverGcd || C.gcd;
     for (const name of SLOT_NAMES) {
       const s = this.slots.get(name), id = this.layout[name];
       const label = comboLabel(g.controls.bindings[`slot.${name}`]?.[0]) || name;
       if (s.key.textContent !== label) s.key.textContent = label;
       if (!id) {
-        if (s.last !== 'empty') { s.last = 'empty'; s.el.className = 'ab-slot empty'; s.icon.textContent = ''; s.text.textContent = ''; s.sub.textContent = ''; s.badge.hidden = true; this.badges.delete(name); s.cd.style.setProperty('--cd', 0); s.gcd.style.setProperty('--cd', 0); s.icon.style.cssText = ''; }
+        if (s.last !== 'empty') { s.last = 'empty'; s.el.className = 'ab-slot empty'; s.icon.textContent = ''; s.label.textContent = ''; s.text.textContent = ''; s.sub.textContent = ''; s.badge.hidden = true; this.badges.delete(name); s.cd.style.setProperty('--cd', 0); s.gcd.style.setProperty('--cd', 0); s.icon.style.cssText = ''; }
         continue;
       }
       const rec = this.record(id);
@@ -444,8 +456,8 @@ export class ActionBar {
       if (sig === s.last) continue;
       s.last = sig;
       s.el.className = cls;
-      s.icon.textContent = initials(rec.name);
-      s.icon.style.cssText = `--kc:${KIND_COLOR[rec.kind] || '#c8d0d8'}`;
+      paintIcon(s.icon, id, rec, this.records, this.itemBase(id));
+      s.label.textContent = rec.name;
       s.text.textContent = left > 0.05 ? (left >= 10 ? String(Math.ceil(left)) : left.toFixed(1)) : '';
       s.sub.textContent = sub;
       s.badge.hidden = !bd;
@@ -563,8 +575,8 @@ class ActionBook {
       for (const id of ids) {
         const r = bar.record(id), on = Object.values(bar.layout).includes(id);
         const row = h('div', `ab-entry${on ? ' on' : ''}${bar.armed === id ? ' armed' : ''}`);
-        const ic = h('b', 'ab-icon', initials(r.name));
-        ic.style.cssText = `--kc:${KIND_COLOR[r.kind] || '#c8d0d8'}`;
+        const ic = h('b', 'ab-icon');
+        paintIcon(ic, id, r, bar.records, bar.itemBase(id));
         const t = bar.tipText(id);
         row.append(ic, h('span', null, r.name), h('small', null, [t.meta, on ? `on ${SLOT_NAMES.find((n) => bar.layout[n] === id)}` : ''].filter(Boolean).join(' · ')));
         row.title = t.desc;

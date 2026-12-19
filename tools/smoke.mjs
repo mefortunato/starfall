@@ -1831,6 +1831,32 @@ try {
     await page.screenshot({ path: path.join(out, 'ranged-settling.png') });
   });
 
+  await scenario(browser, 'actionbar-icons', async (page) => {
+    // Every filled hotbar slot shows a drawn icon (not letters); opening the action book (N) names each slot above the bar.
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 20);
+    await page.waitForFunction(() => document.querySelectorAll('.ab-slot:not(.empty)').length > 0, null, { timeout: 8000 });
+    const slots = () => page.evaluate(() => [...document.querySelectorAll('.ab-slot:not(.empty)')].map((el) => {
+      const n = el.querySelector('.ab-name');
+      return { slot: el.dataset.slot, svg: !!el.querySelector('.ab-icon svg'), letters: el.querySelector('.ab-icon').textContent.trim(), name: n.textContent, shown: getComputedStyle(n).display !== 'none' && n.getBoundingClientRect().height > 4 };
+    }));
+    const closed = await slots();
+    const noIcon = closed.filter((s) => !s.svg || s.letters);
+    if (noIcon.length) throw new Error(`slots without a drawn icon: ${JSON.stringify(noIcon)}`);
+    if (closed.some((s) => s.shown)) throw new Error(`slot names should be hidden while the action book is closed: ${JSON.stringify(closed)}`);
+    await page.keyboard.press('KeyN');
+    await page.waitForFunction(() => document.querySelector('.ab-root')?.classList.contains('labels'), null, { timeout: 4000 });
+    const open = await slots();
+    if (open.some((s) => !s.shown || !s.name)) throw new Error(`every filled slot should be named while the action book is open: ${JSON.stringify(open)}`);
+    await page.screenshot({ path: path.join(out, 'actionbar-names.png') });
+    await page.keyboard.press('KeyN');
+    await page.waitForFunction(() => !document.querySelector('.ab-root')?.classList.contains('labels'), null, { timeout: 4000 });
+  });
+
   await scenario(browser, 'sprint-key', async (page) => {
     // N.7: two gears. Shift sprints (hold by default, toggle option); sprinting is faster, drains the stamina bar and the
     // meter refills once it is released; the server (the in-page match) agrees with the client's meter.

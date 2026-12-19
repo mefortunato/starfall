@@ -56,6 +56,12 @@
 .ab-slot.over { border-color: #fff; background: #38f2ff33; }
 .ab-root.arming .ab-slot { border-color: #ffe08a; animation: tg-pulse 0.6s infinite alternate; }
 .ab-icon { position: absolute; inset: 4px 4px 12px; display: flex; align-items: center; justify-content: center; font-size: 15px; letter-spacing: 0.02em; color: var(--kc, #c8d0d8); background: color-mix(in srgb, var(--kc, #c8d0d8) 16%, #0d0820); border: 1px solid color-mix(in srgb, var(--kc, #c8d0d8) 55%, transparent); pointer-events: none; }
+.ab-icon .ab-svg { width: 24px; height: 24px; filter: drop-shadow(0 0 2px color-mix(in srgb, var(--kc, #c8d0d8) 45%, transparent)); }
+/* Slot names, shown above the bar while the action book is open (N), so the bar can be read at a glance. */
+.ab-name { display: none; }
+.ab-root.labels { position: relative; z-index: 30; }   /* above the interact prompt that sits just over the bar */
+.ab-root.labels .ab-slot:not(.empty) { overflow: visible; }
+.ab-root.labels .ab-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; position: absolute; left: 0; right: 0; bottom: calc(100% + 3px); padding: 1px 1px; font-size: 9px; line-height: 1.15; text-align: center; overflow-wrap: anywhere; color: #e8f6ff; background: #0d0820e6; border: 1px solid #38f2ff44; border-radius: 2px; text-shadow: 0 1px 2px #000; z-index: 4; pointer-events: none; }
 .ab-slot kbd { position: absolute; left: 2px; top: 1px; font: inherit; font-size: 10px; font-weight: bold; color: #38f2ff; text-shadow: 0 1px 2px #000, 0 0 3px #000; z-index: 3; pointer-events: none; }
 .ab-slot .ab-sub { position: absolute; right: 2px; bottom: 0; font-size: 9px; color: #5dffc8; text-shadow: 0 1px 2px #000; z-index: 3; pointer-events: none; }
 .ab-cd, .ab-gcd { position: absolute; inset: 0; pointer-events: none; z-index: 2; --cd: 0; }
@@ -112,6 +118,7 @@
 .ab-entry:hover { background: #38f2ff14; border-color: #38f2ff44; }
 .ab-entry.armed { border-color: #ffe08a; background: #ffe08a22; }
 .ab-entry .ab-icon { position: static; grid-row: 1 / 3; height: 30px; font-size: 12px; }
+.ab-entry .ab-icon .ab-svg { width: 20px; height: 20px; }
 .ab-entry span { font-size: 12px; }
 .ab-entry small { font-size: 10px; opacity: 0.6; }
 .ab-entry.on span::after { content: ' \2022'; color: #5dffc8; }
