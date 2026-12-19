@@ -2994,6 +2994,7 @@ try {
     await page.click('#account .acct-go');
     await page.waitForSelector('#account[data-state=in]', { timeout: 10000 });
     if (!(await page.textContent('#account')).includes(user)) throw new Error('signed-in name not shown');
+    if (await page.$('#account .acct-note')) throw new Error('the refused attempt\'s error stayed after creating the account');
     await page.reload(); // the session survives a reload
     await page.waitForSelector('#account[data-state=in]', { timeout: 10000 });
     await page.click('#open-lobby');
@@ -3018,6 +3019,7 @@ try {
     await page.fill('#account input[name=password]', pass);
     await page.click('#account .acct-go');
     await page.waitForSelector('#account[data-state=in]', { timeout: 10000 });
+    if (await page.$('#account .acct-note')) throw new Error('the wrong-password error stayed after signing in');
   }
   const dbDir = path.join(stateDir, 'account-db');
   rmSync(dbDir, { recursive: true, force: true });
