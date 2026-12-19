@@ -242,10 +242,12 @@ export class Targeting {
   }
 
   /** Esc or a click on empty ground: drop the manual aim; the aim follows the fighting target again. */
+  /** Returns whether there was an aim to clear (an Esc that cleared nothing opens the game menu). */
   clear() {
     const had = this.slots.manual;
     this.slots.clearAim();
     if (had) this.send(null);
+    return had != null;
   }
 
   /** Enemies (or friendlies) in line of sight, nearest first, front or behind (CONTROLS.tabCone = -1). */

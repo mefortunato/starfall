@@ -324,7 +324,7 @@ export default function workers(game) {
         wcmd('follow', { pid: q.id });
         return true;
       }
-      case 'Escape': sel.clear(); return false;
+      case 'Escape': { const had = sel.size > 0; sel.clear(); return had; } // nothing selected: the commander's own Esc, then the game menu
       default: return false;
     }
   }

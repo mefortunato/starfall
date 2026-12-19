@@ -2370,6 +2370,58 @@ try {
     if (!after.gone || after.stored !== '1' || !after.menu) throw new Error(`"Try anyway" should close the notice, remember it and leave the menu: ${JSON.stringify(after)}`);
   }, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
+  await scenario(browser, 'game-menu', async (page) => {
+    // The in-match Esc menu: Esc with an aim clears it first; Esc with nothing to do opens the menu and pauses the solo match;
+    // keys do not reach the game while it is open; Settings opens the F10 screen and comes back; Leave asks twice, then the title.
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 30);
+    for (let i = 0; i < 6 && !(await page.evaluate(() => window.starfall.game.mode === 'soldier')); i++) { await page.keyboard.press('Space'); await page.waitForTimeout(1200); }
+    await page.waitForFunction(() => window.starfall.game.mode === 'soldier' && window.starfall.game.soldier.alive, null, { timeout: 15000 });
+    const st = () => page.evaluate(() => {
+      const g = window.starfall.game, el = document.getElementById('game-menu');
+      return g ? { open: !!el && !el.hidden, paused: !!g.net.paused, time: g.net.match.time, aim: g.targeting.slots.manual, keys: !!g.keybindScreen.isOpen, inv: !!g.systems.find((s) => s.id === 'inventory')?.state?.open } : { gone: true, menu: !document.getElementById('menu').hidden };
+    });
+    await page.evaluate(() => window.starfall.game.targeting.self()); // an aim to clear (self: always valid, fog or not)
+    const aimed = (await st()).aim;
+    await page.keyboard.press('Escape');
+    let r = await st();
+    if (r.open || r.aim || !aimed) throw new Error(`Esc with an aim should clear it and leave the menu shut: ${JSON.stringify({ ...r, aimed })}`);
+    await page.keyboard.press('Escape');
+    r = await st();
+    if (!r.open || !r.paused) throw new Error(`Esc with nothing to do should open the menu and pause solo: ${JSON.stringify(r)}`);
+    await page.waitForTimeout(300);
+    const held = r.time;
+    await page.keyboard.press('KeyI');
+    await page.waitForTimeout(400);
+    r = await st();
+    if (r.time !== held) throw new Error(`the solo match should hold while the menu is open: ${held} -> ${r.time}`);
+    if (r.inv) throw new Error('keys should not reach the game while the menu is open');
+    await page.screenshot({ path: path.join(out, 'game-menu-open.png') });
+    await page.keyboard.press('Escape');
+    r = await st();
+    if (r.open || r.paused) throw new Error(`Esc should close the menu and resume: ${JSON.stringify(r)}`);
+    await page.keyboard.press('Escape');
+    await page.click('[data-gm="settings"]');
+    r = await st();
+    if (r.open || !r.keys || !r.paused) throw new Error(`Settings should open the controls screen, still paused: ${JSON.stringify(r)}`);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.getElementById('game-menu').hidden, null, { timeout: 3000 });
+    await page.click('[data-gm="resume"]');
+    r = await st();
+    if (r.open || r.paused) throw new Error(`Resume should close the menu: ${JSON.stringify(r)}`);
+    await page.keyboard.press('Escape');
+    await page.click('[data-gm="leave"]');
+    r = await st();
+    if (!r.open || r.gone) throw new Error(`the first Leave click should only ask: ${JSON.stringify(r)}`);
+    await page.click('[data-gm="leave"]');
+    await page.waitForFunction(() => !window.starfall.game && !document.getElementById('menu').hidden, null, { timeout: 5000 });
+    await page.screenshot({ path: path.join(out, 'game-menu-left.png') });
+  });
+
   await scenario(browser, 'audio', async (page) => {
     // R0.9: the synthesized audio. The context starts on the first gesture, a weapon shot and a footstep play without errors
     // (the scenario's console-error check covers them), the mixer saves, and with no AudioContext at all nothing throws.
