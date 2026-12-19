@@ -73,8 +73,13 @@ export class Terrain {
     this.nTint = createNoise2D(rnd);
 
     // Each city sits on flat ground at roughly the height the land already had there,
-    // kept above the acid sea and below the high peaks.
-    this.cities = (opts.flats || CITIES).map((c) => {
+    // kept above the acid sea and below the high peaks. A flat whose blend ring reaches onto an earlier flat's level
+    // ground (a base's wells, a nest or field beside it) sits at that flat's level, so it raises no mound and digs no
+    // pit in the level ground.
+    this.cities = [];
+    for (const c of opts.flats || CITIES) {
+      const host = this.cities.find((o) => Math.hypot(c.x - o.x, c.z - o.z) - c.radius - (c.blend ?? 0) < o.radius);
+      if (host) { this.cities.push({ ...c, ground: host.ground }); continue; }
       let sum = 0, n = 0;
       for (let a = 0; a < 8; a++) {
         const r = c.radius * 0.6;
@@ -83,8 +88,8 @@ export class Terrain {
       }
       sum += this.wildHeightAt(c.x, c.z) * 2; n += 2;
       const ground = Math.min(c.maxGround ?? 40, Math.max(SEA_LEVEL + (c.minAboveSea ?? 3), sum / n));
-      return { ...c, ground };
-    });
+      this.cities.push({ ...c, ground });
+    }
   }
 
   /** 0 in the wilds, 1 on a city's flat ground; eases between over the city's blend ring. */
