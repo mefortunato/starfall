@@ -23,6 +23,7 @@
 // Fog (B.1): an enemy worker is in a client's data only while that client's team sees it (match.vision.canSee).
 
 import { mulberry32 } from '../../terrain.js';
+import { cliffStop } from '../physics.js';
 import { knows } from '../ai-vision.js';
 import { STRUCTURES, MATCH } from '../data.js';
 import { ECONOMY as E, DEPOT } from '../economy-data.js';
@@ -450,6 +451,7 @@ export default function workers(match) {
       pos.x += vel.x * dt; pos.z += vel.z * dt;
       const max = match.map.radius - S.arenaMargin, rr = pos.x * pos.x + pos.z * pos.z;
       if (rr > max * max) { const s = max / Math.sqrt(rr); pos.x *= s; pos.z *= s; }
+      cliffStop(pos, vel, px, pz, match.terrain); // lane maps: not up the cliffs
     }
     pos.y = ground(pos.x, pos.z);
     if (v2 > 0.0025 && match.colliders.resolve(pos, w.body, px, pz)) pos.y = ground(pos.x, pos.z);

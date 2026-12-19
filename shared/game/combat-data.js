@@ -60,4 +60,7 @@ export const WEAPON_COMBAT = {
   blade: { interval: 1.8, dmg: [22, 32], range: 3, ar: 12 },
   arcblade: { interval: 1.6, dmg: [30, 42], range: 3, ar: 14 },
   breaker: { interval: 4.2, dmg: [120, 155], range: 3.2, ar: 12 },
+  // The Breach Ram: against structures dmg x WEAPONS.ram.structMul (about 160 per second, twice the Siege Launcher's
+  // sustained rate); against soldiers a weak, slow weapon (about 25 per second).
+  ram: { interval: 2.4, dmg: [52, 68], range: 3.4, ar: 9 },
 };

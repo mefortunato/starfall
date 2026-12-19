@@ -116,7 +116,7 @@ export default function redeploy(match) {
       const a = rnd() * Math.PI * 2, d = rad + A.offset + rnd() * A.spread;
       x = to.x + Math.sin(a) * d; z = to.z + Math.cos(a) * d;
       const y = match.terrain.heightAt(x, z);
-      if (!match.colliders.pointBlocked(x, y + 1, z) && !match.colliders.pointBlocked(x, y + 0.2, z)) break;
+      if (!match.colliders.pointBlocked(x, y + 1, z) && !match.colliders.pointBlocked(x, y + 0.2, z) && match.terrain.walkable(x, z, 0.5)) break; // lane maps: not up the cliffs
     }
     return { x, z };
   }

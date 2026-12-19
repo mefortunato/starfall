@@ -225,7 +225,7 @@ export class Effects {
    * the Breaker a wide heavy one with a spark burst on a hit; a miss swings short of the target.
    */
   swing(a, b, weapon, hit = true) {
-    const heavy = weapon === 'breaker';
+    const heavy = weapon === 'breaker' || weapon === 'ram';
     const team = this.teamAt(a);
     const baseColor = WEAPONS[weapon]?.tracer || '#8fe8ff';
     const mixed = team === 0 || team === 1 ? mixRgb(baseColor, teamFx(team).core, SWING.teamMix) : null;

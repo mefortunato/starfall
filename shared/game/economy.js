@@ -6,6 +6,7 @@
 import { SEA_LEVEL } from '../constants.js';
 import { mulberry32 } from '../terrain.js';
 import { ECONOMY as E } from './economy-data.js';
+import { walkableOn, onLanes } from './lanes.js';
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -38,6 +39,7 @@ export function generateSeams(map, terrain) {
     && nests.every((n) => flat(p, n) >= P.nestMin)
     && (free || outposts.every((o) => flat(p, o) >= P.outpostMin))
     && placed.every((q) => flat(p, q) >= P.seamMin)
+    && walkableOn(map, p.x, p.z, P.footprint + 3)
     && dry(p);
   const valid = (p, free) => okAt(p, free) && okAt({ x: -p.x, z: -p.z }, free);
 
@@ -48,6 +50,7 @@ export function generateSeams(map, terrain) {
 
   const half = []; // { x, z, kind }
   const settle = (cx, cz, kind, free) => {
+    if (map.lanes) ({ x: cx, z: cz } = onLanes(map, { x: cx, z: cz }, P.footprint + 3)); // a lane map starts from walkable ground
     for (const [dx, dz] of offsets) {
       const p = { x: cx + dx, z: cz + dz };
       if (!valid(p, free)) continue;

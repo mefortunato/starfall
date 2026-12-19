@@ -170,7 +170,7 @@ export default function recall(match) {
       const a = Math.atan2(ux, uz) + (rnd() - 0.5) * 2.2, d = rad + A.offset + rnd() * A.spread;
       x = h.x + Math.sin(a) * d; z = h.z + Math.cos(a) * d;
       const y = match.terrain.heightAt(x, z);
-      if (!match.colliders.pointBlocked(x, y + 1, z) && !match.colliders.pointBlocked(x, y + 0.2, z)) break;
+      if (!match.colliders.pointBlocked(x, y + 1, z) && !match.colliders.pointBlocked(x, y + 0.2, z) && match.terrain.walkable(x, z, 0.5)) break; // lane maps: not up the cliffs
     }
     return { x, z };
   }

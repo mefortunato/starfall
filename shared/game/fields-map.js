@@ -13,6 +13,8 @@ import { SEA_LEVEL } from '../constants.js';
 import { mulberry32, Terrain } from '../terrain.js';
 import { SUPPLY_SITES } from './loot-data.js';
 import { FIELDS as F } from './fields-data.js';
+import { terrainOpts, walkableOn, onLanes } from './lanes.js';
+import { LANES } from './lanes-data.js';
 
 /** The id of the flat (map.flats entry) under a field. */
 export const fieldFlatId = (f) => `field${f.n}`;
@@ -53,7 +55,8 @@ export function generateFields(map, { count = null } = {}) {
 
   const cu = Math.cos(map.angle), su = Math.sin(map.angle);
   const toWorld = (u, v) => ({ x: u * cu - v * su, z: u * su + v * cu });
-  const terrain = new Terrain(map.seed, { flats: map.flats, arena: { radius: map.radius } });
+  const terrain = new Terrain(map.seed, terrainOpts(map));
+  const room = F.zoneRadius + 2; // lane maps: m of walkable ground to spare around the tower
   const supply = [];
   for (const s of SUPPLY_SITES) {
     const a = toWorld(s.u, s.v);
@@ -76,7 +79,7 @@ export function generateFields(map, { count = null } = {}) {
     Math.hypot(p.x, p.z) <= map.radius - P.edgeMargin && dryOk(p)
     && far(p, map.bases, P.baseMin) && far(p, map.wells, P.wellMin) && far(p, map.nests || [], P.nestMin)
     && far(p, supply, P.supplyMin) && far(p, map.outposts || [], P.outpostMin)
-    && far(p, placed, P.fieldMin)
+    && far(p, placed, P.fieldMin) && walkableOn(map, p.x, p.z, room)
   ));
 
   // Offsets to try: none first, then rings outwards.
@@ -108,11 +111,22 @@ export function generateFields(map, { count = null } = {}) {
   // The point of a mirrored pair on team 0's side (u < 0).
   const team0Half = (pair) => (pair[0].x * cu + pair[0].z * su <= 0 ? pair[0] : pair[1]);
 
+  // Lane maps (lanes.js): the centre field stands in the Confluence, the flank and home pairs in the clearings of the lanes
+  // (one field per lane: a lane's clearing on team 0's half and its reflection on team 1's).
+  const toUV = (p) => [p.x * cu + p.z * su, -p.x * su + p.z * cu];
+  const laneSite = (kind) => {
+    const f = map.lanes.fieldSites.find((q) => q.kind === kind);
+    return toUV(onLanes(map, f, room));
+  };
+  const layout = map.lanes
+    ? { centre: [0, LANES.centreField.v], flank: laneSite('flank'), home: laneSite('home') }
+    : { centre: [F.centre.u, F.centre.v], flank: F.flank, home: F.home };
+
   const sites = [];                   // { kind, side, x, z, pad, type, mate }
-  const centre = resolve(F.centre.u, F.centre.v * centreSign, false, true);
+  const centre = resolve(layout.centre[0], layout.centre[1] * centreSign, false, true);
   placed.push(...centre.pts);
   sites.push({ kind: 'centre', side: null, ...centre.pts[0], pad: centre.pad, type: types[0] });
-  for (const [kind, [u, v], ti] of [['flank', F.flank, 1], ['home', F.home, 2]]) {
+  for (const [kind, [u, v], ti] of [['flank', layout.flank, 1], ['home', layout.home, 2]]) {
     const r = resolve(u, v, true);
     placed.push(...r.pts);
     const p = team0Half(r.pts);

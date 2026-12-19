@@ -60,10 +60,12 @@ export class Terrain {
    *   blend, faction? }; the faction tints the ground.
    * opts.arena: { radius } bounds a match map: tall peaks are tamed inside it and the land
    *   rises into a ring of cliffs at its edge.
+   * opts.lanes: a lane shape (shared/game/lanes.js laneShape) that raises the highland behind cliffs between the lanes.
    */
   constructor(seed, opts = {}) {
     this.seed = seed >>> 0;
     this.arena = opts.arena || null;
+    this.lanes = opts.lanes || null;
     const rnd = mulberry32(this.seed);
     this.nBase = createNoise2D(rnd);
     this.nRidge = createNoise2D(rnd);
@@ -146,7 +148,19 @@ export class Terrain {
       if (d2 >= outer * outer) continue;
       h += (c.ground - h) * (1 - smoothstep(c.radius, outer, Math.sqrt(d2)));
     }
+    // Lanes: the highland rises behind cliffs past the lane edges (after the flats, which all stand on walkable ground).
+    if (this.lanes) h += this.lanes.relief(x, z);
     return h;
+  }
+
+  /** Metres past the edge of the walkable ground (lanes; negative inside, -Infinity on a map without lanes). */
+  wallDepth(x, z) {
+    return this.lanes ? this.lanes.edge(x, z) : -Infinity;
+  }
+
+  /** On walkable ground (not the highland between lanes) with `margin` m to spare? Always true without lanes. */
+  walkable(x, z, margin = 0) {
+    return !this.lanes || this.lanes.edge(x, z) <= -margin;
   }
 
   /** Wild terrain shaped by the arena (if any), before flats. */

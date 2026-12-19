@@ -28,6 +28,7 @@
 // The Vault (P4.3): one per team beside the stronghold once the core economy stands, saved up for and rebuilt after a loss
 // (commander-vault.js; numbers in vault-data.js AI_VAULT).
 
+import { LANES } from './lanes-data.js';
 import { STRUCTURES, POWERS, TEAMS } from './data.js';
 import { canPlace } from './rules.js';
 import { commanderGearRng, generateModules } from './bot-gear.js';
@@ -425,6 +426,21 @@ export class CommanderAI {
     }
 
     const cands = [];
+    // Lane maps (DESIGN §8.7): the base is reached only through its gates, so the walls go across the access lanes (a gap in
+    // the middle for the team's own soldiers) and turrets stand just behind them. Numbers: lanes-data.js LANES.defence.
+    const gates = m.lanes?.gates(this.team) ?? [];
+    if (type === 'wall' && gates.length) {
+      const D = LANES.defence;
+      const lat = D.gap / 2 + 3.75 + STRUCTURES.wall.radius; // a wall's centre off the gate's axis
+      for (const r of D.wallAt) {
+        for (let k = 0; k < gates.length * 2; k++) {
+          const g = gates[(this.wallSlot + k) % gates.length], side = k < gates.length ? 1 : -1;
+          const ax = b.x + g.dx * r, az = b.z + g.dz * r;
+          const s = tryAt(ax - g.dz * lat * side, az + g.dx * lat * side, Math.atan2(g.dx, g.dz));
+          if (s) { this.wallSlot = (this.wallSlot + 1) % gates.length; return s; }
+        }
+      }
+    }
     if (type === 'wall') {
       // An arc of walls across the front of the base with gaps to funnel attackers, then
       // short screens in front of exposed extractors.
@@ -446,6 +462,9 @@ export class CommanderAI {
       let x, z;
       if (type === 'armory' || type === 'nanolab' || type === 'siege') {
         [x, z] = polar(Math.PI + (rnd() - 0.5) * 2.4, 24 + rnd() * 22); // behind the stronghold
+      } else if ((type === 'sentry' || type === 'cannon') && gates.length && rnd() < 0.6) {
+        const g = gates[Math.floor(rnd() * gates.length)], D = LANES.defence, o = (rnd() - 0.5) * 2 * D.turretSpread;
+        x = b.x + g.dx * D.turretAt - g.dz * o; z = b.z + g.dz * D.turretAt + g.dx * o; // just behind the gate's walls
       } else if (type === 'sentry' || type === 'cannon') {
         const exts = this.own('extractor').filter((e) => !this.covered(e));
         if (exts.length && rnd() < 0.5) {

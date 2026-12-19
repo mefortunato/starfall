@@ -4,6 +4,29 @@
 import { SEA_LEVEL, JOG_SPEED, SPRINT_SPEED, JUMP_VELOCITY, GRAVITY } from '../constants.js';
 import { settleBody, PLAYER } from '../collision.js';
 import { NEUTRAL_STATS } from './stats.js';
+import { LANES } from './lanes-data.js';
+
+/**
+ * Lane maps: the cliffs between lanes are walls. A step from (px, pz) that ends more than LANES.block m past the walkable edge,
+ * and deeper than it started, is not taken; the body slides along the cliff instead (one axis at a time). A body already up
+ * there (thrown by a blast) can always walk out. Mutates pos and vel (vel may be null). Used by soldiers (moveBody), aliens,
+ * pets and workers. Returns true if the step was cut.
+ */
+export function cliffStop(pos, vel, px, pz, terrain) {
+  const shape = terrain.lanes;
+  if (!shape) return false;
+  const e1 = shape.edge(pos.x, pos.z);
+  if (e1 <= LANES.block) return false;
+  const e0 = shape.edge(px, pz);
+  if (e1 <= e0) return false;
+  const nx = pos.x, nz = pos.z;
+  const ex = shape.edge(nx, pz), ez = shape.edge(px, nz);
+  if (ex <= LANES.block || ex <= e0) { pos.z = pz; if (vel) vel.z = 0; return true; }
+  if (ez <= LANES.block || ez <= e0) { pos.x = px; if (vel) vel.x = 0; return true; }
+  pos.x = px; pos.z = pz;
+  if (vel) { vel.x = 0; vel.z = 0; }
+  return true;
+}
 
 /**
  * Advances a body one step. b: { pos, vel, onGround } with {x, y, z} vectors (mutated).
@@ -26,6 +49,7 @@ export function moveBody(b, wishX, wishZ, sprint, jump, dt, race, terrain, colli
     b.pos.x += b.vel.x * dt / steps;
     b.pos.y += b.vel.y * dt / steps;
     b.pos.z += b.vel.z * dt / steps;
+    cliffStop(b.pos, b.vel, px, pz, terrain);
     b.onGround = settleBody(b.pos, b.vel, b.onGround, (x, z) => terrain.heightAt(x, z), colliders, px, pz, body);
   }
   if (arenaRadius) {

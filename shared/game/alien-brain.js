@@ -22,6 +22,7 @@
 // joins on its next think.
 
 import { STRUCTURES } from './data.js';
+import { cliffStop } from './physics.js';
 import { ALIEN_TEAM, BRAIN as B } from './aliens-data.js';
 
 const SOLDIER_RADIUS = 0.45;
@@ -310,6 +311,7 @@ export function move(c, a, dt) {
     pos.x += vel.x * dt; pos.z += vel.z * dt;
     const max = m.map.radius - B.arenaMargin, r2 = pos.x * pos.x + pos.z * pos.z;
     if (r2 > max * max) { const s = max / Math.sqrt(r2); pos.x *= s; pos.z *= s; }
+    cliffStop(pos, vel, px, pz, m.terrain); // lane maps: not up the cliffs
     pos.y = m.terrain.heightAt(pos.x, pos.z);
     if (m.colliders.resolve(pos, a.body, px, pz)) pos.y = m.terrain.heightAt(pos.x, pos.z);
   }
