@@ -167,8 +167,11 @@ export function mountAccount(host, account) {
     f.onsubmit = async (e) => {
       e.preventDefault();
       go.disabled = true;
+      // Drop the last attempt's error first: on success the controller's change event re-renders before we get here.
+      note = '';
+      f.parentElement?.querySelector('.acct-note')?.remove();
       const r = await (register ? account.register(u.value.trim(), p.value) : account.login(u.value.trim(), p.value));
-      if (r.ok) { form = null; note = ''; return; } // the controller's change event re-renders
+      if (r.ok) { form = null; render(); return; }
       go.disabled = false;
       note = r.error;
       let n = f.parentElement.querySelector('.acct-note');
