@@ -847,20 +847,70 @@ current target unless they're self or ground actions. Four sources fill the bar:
 4. **Gear-granted actions:** some items grant an action or modify one (weapon mods now modify specials: Burst Converter
    improves Burst Volley, Overcharge improves Aimed Shot, Cluster Warhead adds bomblets to Demolition Round...).
 
-### 16.5 Personal perks (per match)
+### 16.5 Personal perks: roguelike draft (per match)
 
-Separate from the commander's team perk cards (§7.3). Each soldier earns personal XP in the match from kills, assists,
-damage to structures, healing and repair, and objectives (alien kills, field captures). Every few levels gives a perk
-point to spend in one of four lines, each with passives and two perk actions:
+Owner decision 2026-12-20, replacing the fixed four-line perk tree. **Planned, not built**: the code still has the
+Breacher, Marksman, Medic and Vanguard lines until Track R (`docs/ROADMAP.md`) lands. Separate from the commander's
+team perk cards (§7.3).
 
-| Line | Theme | Example actions |
+**Levels.** Each soldier earns personal XP in the match from kills, assists, damage to structures, healing and repair,
+revives and alien kills (the XP sources are unchanged). Levels come quickly: 20 levels, 100 XP to the first (about one
+kill), each level about 6% more than the one before. An active soldier ends a match around level 17–18, so 16–17
+picks. Soldiers below their team's average level get +30% XP (catch-up, as in §7.3). Nothing persists beyond the match;
+death and respawn keep everything.
+
+**Draft.** Every level offers **3 cards**; the soldier takes one. Each card gives about a third of an old rank's power
+(a common card is about +3–5%), so the larger number of picks doesn't inflate power.
+
+- **No forced auto-pick for humans.** Offers queue: a level gained mid-fight waits until the player opens the picker
+  (K, or click the XP-bar pip; keys 1/2/3 pick). The picker opens by itself on the respawn screen while offers are
+  waiting. Bots pick at once.
+- **Rerolls.** One reroll token every 5 levels; unspent tokens carry over. A reroll replaces all 3 cards.
+- **Deterministic.** Offers come from `mulberry32(match seed, soldier, level, rerolls)` in shared code: reproducible in
+  tests, and reconnecting does not reroll.
+
+**Three slots, built on purpose,** so the obvious build and the unusual one are both always on offer:
+
+| Slot | Draws from | Purpose |
 |---|---|---|
-| Breacher | Sieging structures | *Charge Placement* (big structure damage after 3 s), *Overpressure* (next 3 attacks ×1.5 vs structures) |
-| Marksman | Single-target damage | *Called Shot* (guaranteed crit), *Mark Target* (team +AR vs target) |
-| Medic | Healing and support | *Triage Field* (area heal), *Revive Pulse* (instant respawn for a nearby dead ally) |
-| Vanguard | Holding ground | *Bulwark Stance* (−30% damage taken, slower), *Taunt* (aliens and bots target you) |
+| Role | Cards tagged with the soldier's profession role (§17.1: tank, healer, support, damage, pet) | The obvious path: an Aegis keeps seeing defence and threat, a Lifewright healing and revives |
+| Deepen | Weighted toward tags the soldier already owns, including combo cards whose requirements are now met | Builds come together |
+| Wild | The whole pool, biased toward keystones and off-role themes | Unique and hybrid builds start here |
 
-Points reset each match (no persistence beyond the match); bots pick lines by style.
+No card repeats within an offer. Cards at their stack limit, excluded cards and combo cards with unmet requirements are
+left out. If a slot's pool is empty it draws from the wild pool.
+
+**Card kinds.** Profession roles replace the old line names as the role tags.
+
+| Kind | Rarity | What it is | Examples (original names) |
+|---|---|---|---|
+| Role | common | Tagged with one role; stackable passives and the perk actions | tank: +2 defence, *Bulwark Stance*, *Taunt*; healer: +4% healing, *Triage Field*, *Revive Pulse*; support: *Mark Target*, aura speed; damage: +3% AR, *Called Shot*; pet: pet health and damage |
+| Theme | common or rare | Cross-role tags: siege, crit, mobility, sustain, melee, ranged, alien-hunter | siege: +4% structure damage, *Charge Placement*, *Overpressure*; alien-hunter: +6% damage to aliens |
+| Combo | rare | Needs tags already owned; pays off a direction | (healer 2) *Triage Field* also clears slows; (siege 2, mobility 1) a structure kill gives a 4 s sprint |
+| Keystone | keystone | Bends a rule, with a real cost. **Hard cap: 3 per soldier**, and some exclude each other | *Leech Rounds* (5% of damage dealt heals you; healing received halved); *Field Engineer* (your heals repair structures at 2x); *Overflow* (overhealing becomes a decaying shield); *Bonded* (your pet gets 50% of your perk stat bonuses); *Momentum* (kills within 6 s stack +4% speed and fire rate, up to 5; −10 max health); *Rooted* (still for 2 s: +4 defence, +10% AR; moving costs 5% speed); *Echo* (25% chance an action skips its cooldown; cooldowns +15%) |
+
+Action mods are combo or keystone cards that change a profession action the soldier has (for example, *Execute* resets
+on a kill). Once a soldier holds 3 keystones, no more are offered. Keystone weight in the wild slot rises with level:
+none before level 3, about 10% by level 6, about 20% by level 12. The starting pool is about 45–60 cards (about 25 role,
+15 theme, 8 combo, 8 keystone). The eight existing perk actions become cards: *Charge Placement* and *Overpressure*
+(siege), *Called Shot* (damage), *Mark Target* (support), *Triage Field* and *Revive Pulse* (healer), *Bulwark Stance*
+and *Taunt* (tank).
+
+**Effects are data.** A card is a record in `personal-perks-data.js`: `{ id, name, desc, rarity, tags, stats?, attack?,
+action?, triggers?, requires?, excludes?, maxStacks? }`. `stats` and `attack` use the existing `playerStats` and
+`modifyAttack` vocabulary; `triggers` is a short list of named effect kinds (on kill, on heal, standing still, and so
+on), each handled once in the system, with every number in data.
+
+**Bots.** Bots score each card by role affinity (profession and `bot.style`), synergy with tags they own, a per-card
+AI weight (keystones carry one), and a small seeded noise term, so bot builds vary too; they reroll when the best card
+scores low. Every perk action has a use rule in `bots.js`. `npm run sim` reports levels, each soldier's top tags,
+keystones taken and a build-diversity figure (distinct tag signatures per team). Acceptance: across 20 seeds every
+card is picked at least once and no keystone shows up in more than 40% of builds.
+
+**Wire.** `{ t: 'pperk', pick: 0..2 }` and `{ t: 'pperkReroll' }` from the soldier; `{ t: 'pperks', level, xp, next,
+owned, offer, queued, rerolls }` to that soldier on a level-up, pick or reroll (XP at most once a second, as now).
+`match.pperks` keeps `level`, `xp`, `next`, `owned`, `has`, `actions`, `addXp` and `score`; `rank(p, line)` becomes
+`tags(p, tag)` and `buy` becomes `pick(p, index)` plus `reroll(p)`.
 
 ### 16.6 What goes away
 
@@ -1115,12 +1165,11 @@ Built in N.1a (data `shared/game/professions-data.js`, system `shared/game/syste
   Pinpoint when nothing is on them. *Pet professions* summon when they have no pet and may (`pets.readyAt`), set it to
   follow when retreating or going home, guard when holding a point, assist otherwise; a Beastcaller fights next to its
   beast. Before a cast that moving would break, a bot stands still for a moment first.
-- Relationship to personal perk lines (§16.5), as built: the four lines are kept unchanged and stack with the
-  profession (both feed `playerStats`). Proposed reconciliation for later: keep the lines as the in-match upgrade tracks
-  and have each profession favour two of them (Aegis: Vanguard and Breacher; Lifewright: Medic; Herald: Medic and
-  Marksman; Ravager: Breacher; Deadeye: Marksman), by weighting bots' `pperks.score` and the line costs, not by locking
-  lines. The Vanguard Taunt, Bulwark and the Medic's Triage and Revive overlap with Aegis and Lifewright actions on purpose:
-  a perk rank is an in-match unlock any profession can reach, the profession gives it from the start.
+- Relationship to personal perks (§16.5): as built, the four perk lines are unchanged and stack with the profession
+  (both feed `playerStats`). Decided 2026-12-20 (Track R): the lines go away and the profession's role becomes the
+  perk draft's role tag, so each level's role slot offers cards that fit the profession, while the other two slots stay
+  open to any build. The perk-card Taunt, Bulwark, Triage and Revive still overlap with Aegis and Lifewright actions on
+  purpose: a card is an in-match unlock any profession can draft; the profession has it from the start.
 
 ### 17.2 Melee and ranged
 
