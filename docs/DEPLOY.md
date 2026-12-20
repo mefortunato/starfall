@@ -1,7 +1,7 @@
 # Deploying Starfall (one Node host)
 
 One Node process serves the built client, the `/healthz` and `/feedback` endpoints and the game WebSocket (`/ws`). There
-is no database unless you set `STARFALL_DB_URL` (accounts and stash, below); without it everyone plays as a guest. Nothing here deploys anything by itself: pick a host, then follow the recipe. For the cheapest public setup, see [Oracle Cloud (Always Free)](#oracle-cloud-always-free).
+is no database unless you set `STARFALL_DB_URL` (accounts and stash, below); without it everyone plays as a guest. Nothing here deploys anything by itself: pick a host, then follow the recipe. For the cheapest public setup, see [Google Cloud (e2-micro)](#google-cloud-e2-micro).
 
 ## Build and run
 
@@ -119,65 +119,6 @@ browser negotiates it automatically; with a proxy or CDN in front, check that th
 CPU, not traffic, is what you are short of. Smaller tunings (no context takeover, a smaller window) save far less
 (34 MB and 28 MB per player-hour), so the setting is a plain on/off.
 
-## Oracle Cloud (Always Free)
-
-The cheapest public setup: an Always Free Ampere (ARM) VM runs the game and Caddy (HTTPS) from `deploy/compose.yaml`.
-`deploy/oracle/cloud-init.yaml` sets the VM up on its first boot, so nothing has to be typed on the server.
-
-### 1. Create the VM (Oracle console)
-
-1. **Compute -> Instances -> Create instance.** Name it `starfall`.
-2. **Image and shape:** Image **Canonical Ubuntu 24.04** (not Oracle Linux); shape **Ampere VM.Standard.A1.Flex**,
-   2 OCPU and 12 GB is plenty (Always Free allows up to 4 OCPU and 24 GB in total). If the console says "out of
-   capacity", try another availability domain or try again later.
-3. **Networking:** create a new VCN and public subnet (the defaults) and keep **Assign a public IPv4 address** on.
-4. **SSH keys:** upload your public key or let the console generate a pair, and keep the private key.
-5. **Show advanced options -> Management -> Paste cloud-init script:** paste all of `deploy/oracle/cloud-init.yaml`.
-   For your own domain, fill in the `STARFALL_DOMAIN=""` line first (its DNS A record must already point at the
-   VM's IP, so the simplest first deploy leaves it empty and uses the free `sslip.io` name).
-6. **Create.**
-
-### 2. Open ports 80 and 443 in the VCN
-
-The cloud-init script opens the VM's own firewall; the VCN's security list is separate and only allows SSH.
-**Networking -> Virtual cloud networks -> your VCN -> Security -> Default Security List -> Add Ingress Rules**:
-
-| Source CIDR | Protocol | Destination port | Why |
-|---|---|---|---|
-| `0.0.0.0/0` | TCP | `80` | Let's Encrypt check and the redirect to HTTPS |
-| `0.0.0.0/0` | TCP | `443` | The game (HTTPS and the WebSocket) |
-| `0.0.0.0/0` | UDP | `443` | HTTP/3 (optional) |
-
-Port 80 has to be open before the first start finishes, or Caddy retries the certificate until it is.
-
-### 3. Check it
-
-```bash
-ssh ubuntu@<public-ip>
-sudo tail -f /var/log/starfall-setup.log     # ends with "Starfall is starting at https://..." then DONE
-```
-
-Open the address it prints (`https://<ip-with-dashes>.sslip.io` without a domain). `/healthz` answers JSON.
-The first build takes about 5-10 minutes. If the log ends in FAILED, run `sudo /root/starfall-setup.sh` to see why;
-it is safe to run again.
-
-### Running it
-
-- **Settings:** `/opt/starfall/deploy/.env` holds `DOMAIN` and any variable from the table above (`MAX_PLAYERS`,
-  `STARFALL_DB_URL`, `STARFALL_DB_TOKEN`, ...). After editing it: `cd /opt/starfall/deploy && sudo docker compose up -d`.
-- **Update:** with continuous deployment (below) every merge to `main` deploys itself. By hand:
-  `sudo /opt/starfall/deploy/update.sh <commit sha>` runs CI's image for that commit (also the way to roll back), and
-  `sudo /opt/starfall/deploy/update.sh` with no argument builds the latest `main` on the VM. Either restarts and checks
-  `/healthz`; an online match in progress is cut off for the ~10 s restart.
-- **Logs:** `cd /opt/starfall/deploy && sudo docker compose logs -f starfall` (the JSON lines described below).
-- **Feedback reports:** in the `starfall-data` volume (`sudo docker compose exec starfall cat /data/feedback.jsonl`).
-- **Your own domain later:** point its A record at the IP, set `DOMAIN=` in `.env`, `sudo docker compose up -d`.
-- **Cloudflare in front later:** set its SSL mode to **Full (strict)**. Caddy then sees Cloudflare's address, not the
-  player's, so before turning the proxy on add Cloudflare's ranges to Caddy's `trusted_proxies` (see Caddy's docs) or
-  rate limits will count all players as a few addresses.
-- **Idle reclaim:** Oracle can reclaim an Always Free VM that stays almost idle for 7 days. Upgrading the account to Pay
-  As You Go (still $0 inside the free limits) is the usual way to avoid it.
-
 ## Google Cloud (e2-micro)
 
 An Always Free `e2-micro` (2 shared vCPUs, about a quarter of one sustained, 1 GB RAM) holds about two matches.
@@ -209,8 +150,20 @@ VM or run `sudo google_metadata_script_runner startup`.
 3. Once DNS answers with that IP: VM, **Edit**, **Metadata**, add `starfall-domain` = your domain, **Save**, then
    **Reset**. Caddy gets the certificate on the next start.
 
-Continuous deployment works as on any host (below): `deploy/oracle/setup-deploy-user.sh` and `update.sh` are not
-Oracle-specific.
+### Running it
+
+- **Settings:** `/opt/starfall/deploy/.env` holds any variable from the table above (`MAX_PLAYERS`,
+  `STARFALL_DB_URL`, `STARFALL_DB_TOKEN`, ...). The startup script rewrites only its `DOMAIN` line at each boot (from
+  `starfall-domain`), so set the domain in metadata, not here. After editing it: `cd /opt/starfall/deploy && sudo docker compose up -d`.
+- **Update:** with continuous deployment (below) every merge to `main` deploys itself. By hand:
+  `sudo /opt/starfall/deploy/update.sh <commit sha>` runs CI's image for that commit (also the way to roll back), and
+  `sudo /opt/starfall/deploy/update.sh` with no argument builds the latest `main` on the VM. Either restarts and checks
+  `/healthz`; an online match in progress is cut off for the ~10 s restart.
+- **Logs:** `cd /opt/starfall/deploy && sudo docker compose logs -f starfall` (the JSON lines described below).
+- **Feedback reports:** in the `starfall-data` volume (`sudo docker compose exec starfall cat /data/feedback.jsonl`).
+- **Cloudflare in front later:** set its SSL mode to **Full (strict)**. Caddy then sees Cloudflare's address, not the
+  player's, so before turning the proxy on add Cloudflare's ranges to Caddy's `trusted_proxies` (see Caddy's docs) or
+  rate limits will count all players as a few addresses.
 
 ## Continuous deployment (GitHub Actions)
 
@@ -218,7 +171,7 @@ Two workflows in `.github/workflows/`:
 
 - **`ci.yml`** runs `npm run check` (unit tests, an AI-only match that must end, the build) on every pull request.
 - **`deploy.yml`** runs on every push to `main` (and by hand from the Actions tab): the same check, then it builds the
-  image natively for **arm64** (GitHub's ARM runner; Ampere VMs) and **amd64** (the standard runner; e2-micro, Cloud
+  image natively for **arm64** (GitHub's ARM runner; ARM VMs such as AWS Graviton) and **amd64** (the standard runner; e2-micro, Cloud
   Run, most VMs) in parallel, joins them in `ghcr.io/mefortunato/starfall` as `:<commit sha>` and `:latest` (each
   server pulls its own CPU's variant), then connects to the server over SSH and runs `deploy <sha>`. The server moves its checkout to that commit, pulls that image, restarts and checks `/healthz`.
 
@@ -245,7 +198,7 @@ Until the secrets exist the deploy job skips itself with a notice; the check and
 
    ```bash
    cd /opt/starfall && sudo git fetch --depth 1 origin main && sudo git reset --hard FETCH_HEAD
-   sudo deploy/oracle/setup-deploy-user.sh "$(cat starfall-deploy.pub)" starfall.example.com   # paste the .pub line
+   sudo deploy/setup-deploy-user.sh "$(cat starfall-deploy.pub)" starfall.example.com   # paste the .pub line
    ```
 
    The second argument is the name the workflow will connect to: your domain if its A record points at the VM,
@@ -268,7 +221,7 @@ Until the secrets exist the deploy job skips itself with a notice; the check and
 ### Day to day
 
 - Merge a pull request: the Deploy workflow checks, builds, pushes and deploys it, one deploy at a time.
-- **Roll back:** `ssh ubuntu@<vm>` and `sudo /opt/starfall/deploy/update.sh <older commit sha>`, or revert the commit
+- **Roll back:** SSH into the VM and run `sudo /opt/starfall/deploy/update.sh <older commit sha>`, or revert the commit
   on `main` and let it deploy. Only commits the Deploy workflow built have an image: `main` from the commit that added
   continuous deployment onward. For anything older, `sudo /opt/starfall/deploy/update.sh` with no argument builds
   the latest `main` on the VM.

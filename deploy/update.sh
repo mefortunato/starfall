@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Redeploys Starfall on the server. Run as root (sudo); the deploy workflow runs it through the `deploy` user's
-# forced command (deploy/oracle/starfall-deploy).
+# forced command (deploy/starfall-deploy).
 #
 #   sudo /opt/starfall/deploy/update.sh <commit sha>   run the image CI pushed for that commit (also how to roll back)
 #   sudo /opt/starfall/deploy/update.sh                build the latest main here instead (no registry needed)
