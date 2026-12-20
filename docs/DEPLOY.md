@@ -1,7 +1,7 @@
 # Deploying Starfall (one Node host)
 
 One Node process serves the built client, the `/healthz` and `/feedback` endpoints and the game WebSocket (`/ws`). There
-is no database unless you set `STARFALL_DB_URL` (accounts and stash, below); without it everyone plays as a guest. Nothing here deploys anything by itself: pick a host, then follow the recipe.
+is no database unless you set `STARFALL_DB_URL` (accounts and stash, below); without it everyone plays as a guest. Nothing here deploys anything by itself: pick a host, then follow the recipe. For the cheapest public setup, see [Oracle Cloud (Always Free)](#oracle-cloud-always-free).
 
 ## Build and run
 
@@ -119,6 +119,63 @@ browser negotiates it automatically; with a proxy or CDN in front, check that th
 CPU, not traffic, is what you are short of. Smaller tunings (no context takeover, a smaller window) save far less
 (34 MB and 28 MB per player-hour), so the setting is a plain on/off.
 
+## Oracle Cloud (Always Free)
+
+The cheapest public setup: an Always Free Ampere (ARM) VM runs the game and Caddy (HTTPS) from `deploy/compose.yaml`.
+`deploy/oracle/cloud-init.yaml` sets the VM up on its first boot, so nothing has to be typed on the server.
+
+### 1. Create the VM (Oracle console)
+
+1. **Compute -> Instances -> Create instance.** Name it `starfall`.
+2. **Image and shape:** Image **Canonical Ubuntu 24.04** (not Oracle Linux); shape **Ampere VM.Standard.A1.Flex**,
+   2 OCPU and 12 GB is plenty (Always Free allows up to 4 OCPU and 24 GB in total). If the console says "out of
+   capacity", try another availability domain or try again later.
+3. **Networking:** create a new VCN and public subnet (the defaults) and keep **Assign a public IPv4 address** on.
+4. **SSH keys:** upload your public key or let the console generate a pair, and keep the private key.
+5. **Show advanced options -> Management -> Paste cloud-init script:** paste all of `deploy/oracle/cloud-init.yaml`.
+   For your own domain, fill in the `STARFALL_DOMAIN=""` line first (its DNS A record must already point at the
+   VM's IP, so the simplest first deploy leaves it empty and uses the free `sslip.io` name).
+6. **Create.**
+
+### 2. Open ports 80 and 443 in the VCN
+
+The cloud-init script opens the VM's own firewall; the VCN's security list is separate and only allows SSH.
+**Networking -> Virtual cloud networks -> your VCN -> Security -> Default Security List -> Add Ingress Rules**:
+
+| Source CIDR | Protocol | Destination port | Why |
+|---|---|---|---|
+| `0.0.0.0/0` | TCP | `80` | Let's Encrypt check and the redirect to HTTPS |
+| `0.0.0.0/0` | TCP | `443` | The game (HTTPS and the WebSocket) |
+| `0.0.0.0/0` | UDP | `443` | HTTP/3 (optional) |
+
+Port 80 has to be open before the first start finishes, or Caddy retries the certificate until it is.
+
+### 3. Check it
+
+```bash
+ssh ubuntu@<public-ip>
+sudo tail -f /var/log/starfall-setup.log     # ends with "Starfall is starting at https://..." then DONE
+```
+
+Open the address it prints (`https://<ip-with-dashes>.sslip.io` without a domain). `/healthz` answers JSON.
+The first build takes about 5-10 minutes. If the log ends in FAILED, run `sudo /root/starfall-setup.sh` to see why;
+it is safe to run again.
+
+### Running it
+
+- **Settings:** `/opt/starfall/deploy/.env` holds `DOMAIN` and any variable from the table above (`MAX_PLAYERS`,
+  `STARFALL_DB_URL`, `STARFALL_DB_TOKEN`, ...). After editing it: `cd /opt/starfall/deploy && sudo docker compose up -d`.
+- **Update to the latest `main`:** `sudo /opt/starfall/deploy/update.sh` (rebuilds, restarts, checks `/healthz`). An
+  online match in progress is cut off for the ~10 s restart.
+- **Logs:** `cd /opt/starfall/deploy && sudo docker compose logs -f starfall` (the JSON lines described below).
+- **Feedback reports:** in the `starfall-data` volume (`sudo docker compose exec starfall cat /data/feedback.jsonl`).
+- **Your own domain later:** point its A record at the IP, set `DOMAIN=` in `.env`, `sudo docker compose up -d`.
+- **Cloudflare in front later:** set its SSL mode to **Full (strict)**. Caddy then sees Cloudflare's address, not the
+  player's, so before turning the proxy on add Cloudflare's ranges to Caddy's `trusted_proxies` (see Caddy's docs) or
+  rate limits will count all players as a few addresses.
+- **Idle reclaim:** Oracle can reclaim an Always Free VM that stays almost idle for 7 days. Upgrading the account to Pay
+  As You Go (still $0 inside the free limits) is the usual way to avoid it.
+
 ## Health, logs, shutdown
 
 - `GET /healthz` returns JSON (`ok`, `version`, `online`, `connections`, `players`, `maxPlayers`, `full`, `matches`, `maxMatches`) and
@@ -138,7 +195,7 @@ docker build -t starfall .
 docker run -d --name starfall -p 8080:8080 -v starfall-data:/data --restart unless-stopped starfall
 ```
 
-(The image has not been built in CI yet; if a build fails on a missing file, copy what the error names.)
+(The image is not built in CI; it was built and run by hand on 2026-12-20, behind Caddy too, with `deploy/compose.yaml`.)
 
 ## systemd
 
