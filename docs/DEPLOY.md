@@ -165,8 +165,10 @@ it is safe to run again.
 
 - **Settings:** `/opt/starfall/deploy/.env` holds `DOMAIN` and any variable from the table above (`MAX_PLAYERS`,
   `STARFALL_DB_URL`, `STARFALL_DB_TOKEN`, ...). After editing it: `cd /opt/starfall/deploy && sudo docker compose up -d`.
-- **Update to the latest `main`:** `sudo /opt/starfall/deploy/update.sh` (rebuilds, restarts, checks `/healthz`). An
-  online match in progress is cut off for the ~10 s restart.
+- **Update:** with continuous deployment (below) every merge to `main` deploys itself. By hand:
+  `sudo /opt/starfall/deploy/update.sh <commit sha>` runs CI's image for that commit (also the way to roll back), and
+  `sudo /opt/starfall/deploy/update.sh` with no argument builds the latest `main` on the VM. Either restarts and checks
+  `/healthz`; an online match in progress is cut off for the ~10 s restart.
 - **Logs:** `cd /opt/starfall/deploy && sudo docker compose logs -f starfall` (the JSON lines described below).
 - **Feedback reports:** in the `starfall-data` volume (`sudo docker compose exec starfall cat /data/feedback.jsonl`).
 - **Your own domain later:** point its A record at the IP, set `DOMAIN=` in `.env`, `sudo docker compose up -d`.
@@ -175,6 +177,72 @@ it is safe to run again.
   rate limits will count all players as a few addresses.
 - **Idle reclaim:** Oracle can reclaim an Always Free VM that stays almost idle for 7 days. Upgrading the account to Pay
   As You Go (still $0 inside the free limits) is the usual way to avoid it.
+
+## Continuous deployment (GitHub Actions)
+
+Two workflows in `.github/workflows/`:
+
+- **`ci.yml`** runs `npm run check` (unit tests, an AI-only match that must end, the build) on every pull request.
+- **`deploy.yml`** runs on every push to `main` (and by hand from the Actions tab): the same check, then it builds the
+  image natively on GitHub's ARM runner (`ubuntu-24.04-arm`; the Ampere VM is arm64), pushes it to
+  `ghcr.io/mefortunato/starfall` as `:<commit sha>` and `:latest`, then connects to the server over SSH and runs
+  `deploy <sha>`. The server moves its checkout to that commit, pulls that image, restarts and checks `/healthz`.
+
+The SSH key can do nothing but that: its `authorized_keys` line forces `/usr/local/bin/starfall-deploy`, which accepts
+only `deploy <40-character sha>` and runs `deploy/update.sh` through one sudoers rule. Anyone who can push to `main`
+can still deploy any code (that is what continuous deployment means), so protect `main` (below).
+
+Until the secrets exist the deploy job skips itself with a notice; the check and the image still run.
+
+### One-time setup
+
+1. **Let the VM pull the image without a login.** After the first run of the Deploy workflow, open the package
+   (GitHub, your profile, **Packages**, `starfall`), then **Package settings**, **Change visibility**, **Public**. The
+   repository is public, so this exposes nothing new. (To keep it private instead, run
+   `sudo docker login ghcr.io` on the VM with a token that has only `read:packages`.)
+2. **Make a deploy key pair on your own machine** (no passphrase, used only for this):
+
+   ```bash
+   ssh-keygen -t ed25519 -N "" -C github-deploy -f starfall-deploy
+   ```
+
+3. **On the VM**, bring the checkout up to date (it needs the files from this section) and install the `deploy` user
+   with the public half of the key:
+
+   ```bash
+   cd /opt/starfall && sudo git fetch --depth 1 origin main && sudo git reset --hard FETCH_HEAD
+   sudo deploy/oracle/setup-deploy-user.sh "$(cat starfall-deploy.pub)" starfall.example.com   # paste the .pub line
+   ```
+
+   The second argument is the name the workflow will connect to: your domain if its A record points at the VM,
+   otherwise leave it out and the VM's IP is used. The script prints the lines for `DEPLOY_KNOWN_HOSTS`.
+4. **In GitHub**, repository **Settings**, **Environments**, **New environment** `production`, then add three
+   **environment secrets**:
+
+   | Secret | Value |
+   |---|---|
+   | `DEPLOY_HOST` | the same name or IP as in step 3 |
+   | `DEPLOY_SSH_KEY` | the whole private key file `starfall-deploy` (from `-----BEGIN` to `END-----`) |
+   | `DEPLOY_KNOWN_HOSTS` | the lines step 3 printed (they pin the server's identity, so a look-alike host is refused) |
+
+   Then delete the local `starfall-deploy` files; make a new pair if you ever need it again. The environment can also
+   require a reviewer's approval before each deploy (**Required reviewers**), if you want a manual gate.
+5. **Protect `main`** (Settings, Branches or Rulesets): require a pull request and the `npm run check` status check
+   from CI, so nothing reaches `main`, and so the server, without passing the check.
+6. **Try it:** Actions, **Deploy**, **Run workflow**. The last step prints `deployed <sha>` and the `/healthz` JSON.
+
+### Day to day
+
+- Merge a pull request: the Deploy workflow checks, builds, pushes and deploys it, one deploy at a time.
+- **Roll back:** `ssh ubuntu@<vm>` and `sudo /opt/starfall/deploy/update.sh <older commit sha>`, or revert the commit
+  on `main` and let it deploy. Only commits the Deploy workflow built have an image: `main` from the commit that added
+  continuous deployment onward. For anything older, `sudo /opt/starfall/deploy/update.sh` with no argument builds
+  the latest `main` on the VM.
+- **The VM is reachable on port 22 from anywhere** (GitHub's runners have no fixed addresses). Key-only login is the
+  norm; to close the port, put the runner and the VM on a private network (for example Tailscale's GitHub Action) and
+  set `DEPLOY_HOST` to the VM's private name.
+- A deploy restarts the game container, which ends online matches in progress (solo play is not affected). Draining
+  (wait for matches to end before restarting) is not built yet.
 
 ## Health, logs, shutdown
 
@@ -195,7 +263,7 @@ docker build -t starfall .
 docker run -d --name starfall -p 8080:8080 -v starfall-data:/data --restart unless-stopped starfall
 ```
 
-(The image is not built in CI; it was built and run by hand on 2026-12-20, behind Caddy too, with `deploy/compose.yaml`.)
+(CI builds and pushes it for arm64 on every push to `main`; see [Continuous deployment](#continuous-deployment-github-actions).)
 
 ## systemd
 

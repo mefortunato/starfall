@@ -7,7 +7,7 @@
 # before the first start). Left empty, the server uses <ip-with-dashes>.sslip.io, a free name that resolves to the IP,
 # so HTTPS works without a domain.
 #
-# Progress: ssh in and `sudo tail -f /var/log/starfall-setup.log`. It takes about 5-10 minutes (image build).
+# Progress: ssh in and `sudo tail -f /var/log/starfall-setup.log`. A few minutes with the published image, 5-10 if it builds.
 
 package_update: true
 packages:
@@ -48,7 +48,9 @@ write_files:
       fi
 
       cd "$DIR/deploy"
-      docker compose up -d --build
+      # Run the image CI published for main (fast); before the first one exists, or while the package is private,
+      # build it here instead (5-10 minutes).
+      if docker compose pull starfall; then docker compose up -d --no-build; else docker compose up -d --build; fi
       echo "Starfall is starting at https://$(sed -n 's/^DOMAIN=//p' .env)"
 
 runcmd:

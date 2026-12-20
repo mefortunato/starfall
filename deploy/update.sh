@@ -1,13 +1,55 @@
 #!/usr/bin/env bash
-# Redeploys Starfall from the latest main: pull, rebuild the image, restart only what changed.
-# Run on the server: sudo /opt/starfall/deploy/update.sh
-# Players in an online match are disconnected while the game container restarts (about 10 s); solo play is unaffected.
+# Redeploys Starfall on the server. Run as root (sudo); the deploy workflow runs it through the `deploy` user's
+# forced command (deploy/oracle/starfall-deploy).
+#
+#   sudo /opt/starfall/deploy/update.sh <commit sha>   run the image CI pushed for that commit (also how to roll back)
+#   sudo /opt/starfall/deploy/update.sh                build the latest main here instead (no registry needed)
+#
+# The checkout is moved to the same commit first, so compose.yaml and the Caddyfile match the image. Players in an
+# online match are disconnected while the game container restarts (about 10 s); solo play is unaffected.
+#
+# Everything runs inside main(), so bash has read the whole script before `git reset` rewrites this file.
 set -euo pipefail
-cd "$(dirname "$0")/.."
-git fetch --depth 1 origin main
-git reset --hard FETCH_HEAD
-cd deploy
-docker compose up -d --build
-docker image prune -f >/dev/null
-sleep 5
-docker compose exec -T starfall node -e "fetch('http://localhost:8080/healthz').then(r=>r.json()).then(j=>{console.log(JSON.stringify(j));process.exit(j.ok?0:1)}).catch(e=>{console.error(e.message);process.exit(1)})"
+
+main() {
+  local sha="${1:-}"
+  cd "$(dirname "$(readlink -f "$0")")/.."
+  [ -f deploy/.env ] || { echo "deploy/.env is missing (it holds DOMAIN); see docs/DEPLOY.md" >&2; exit 1; }
+
+  if [ -n "$sha" ]; then
+    [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "expected a full 40-character commit sha, got: $sha" >&2; exit 2; }
+    git fetch --depth 1 origin "$sha"
+    git reset --hard FETCH_HEAD
+    set_env STARFALL_TAG "$sha"
+    cd deploy
+    docker compose pull starfall
+    docker compose up -d --no-build
+  else
+    git fetch --depth 1 origin main
+    git reset --hard FETCH_HEAD
+    set_env STARFALL_TAG latest
+    cd deploy
+    docker compose up -d --build
+  fi
+  docker image prune -f >/dev/null
+
+  # Wait for the new container to answer /healthz (up to about 60 s).
+  for _ in $(seq 1 30); do
+    if docker compose exec -T starfall node -e "fetch('http://localhost:8080/healthz').then(r=>r.json()).then(j=>{console.log(JSON.stringify(j));process.exit(j.ok?0:1)}).catch(()=>process.exit(1))" 2>/dev/null; then
+      echo "deployed $(git rev-parse --short HEAD) (image tag ${sha:-built locally})"
+      return 0
+    fi
+    sleep 2
+  done
+  echo "the new container did not answer /healthz; recent logs:" >&2
+  docker compose logs --tail 50 starfall >&2
+  exit 1
+}
+
+# Sets KEY=value in deploy/.env (replacing the line, or adding it).
+set_env() {
+  local key="$1" value="$2" file=deploy/.env
+  if grep -q "^${key}=" "$file"; then sed -i "s|^${key}=.*|${key}=${value}|" "$file"; else printf '%s=%s\n' "$key" "$value" >> "$file"; fi
+}
+
+main "$@"; exit

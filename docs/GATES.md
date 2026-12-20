@@ -5,6 +5,9 @@ at the same time the load average was 6 to 10 and every browser scenario slowed 
 
 ## Commands
 
+CI (`.github/workflows/ci.yml`) runs `npm run check` on every pull request, and `deploy.yml` runs it again before deploying `main`
+(docs/DEPLOY.md "Continuous deployment"). Smoke and the HUD audit are not in CI: `npm run gate` before merging client work is still on you.
+
 Desktop-first (owner decision 2026-12-14): `smoke`, `gate` and `check:quick` skip the phone/touch scenarios (`*-phone`, `*-mobile`,
 `*-landscape`) and the HUD audit skips its two touch sizes, unless given `--phone` (or the names in `--only`). That takes about a
 third of the scenarios out of every gate.
