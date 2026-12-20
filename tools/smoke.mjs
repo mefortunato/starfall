@@ -2552,6 +2552,69 @@ try {
     await page.screenshot({ path: path.join(out, 'game-menu-left.png') });
   });
 
+  await scenario(browser, 'pperks-draft', async (page) => {
+    // Track R (DESIGN §16.5): the personal perk draft. Levels queue picks (the XP strip shows a "perk ready" pip); K opens the
+    // three-card picker; 1/2/3 pick, R rerolls with a token; nothing is forced; the picker opens by itself on the respawn screen.
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 30);
+    for (let i = 0; i < 6 && !(await page.evaluate(() => window.starfall.game.mode === 'soldier')); i++) { await page.keyboard.press('Space'); await page.waitForTimeout(1200); }
+    await page.waitForFunction(() => window.starfall.game.mode === 'soldier' && window.starfall.game.soldier.alive, null, { timeout: 15000 });
+    const st = () => page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), P = g.pperksPanel;
+      const pip = document.querySelector('.pp-pip');
+      return {
+        open: P.isOpen, cards: [...document.querySelectorAll('.pp-card')].map((c) => c.dataset.card), offer: m.pperks.offer(me),
+        owned: m.pperks.owned(me), queued: m.pperks.queued(me), rerolls: m.pperks.rerolls(me), level: m.pperks.level(me),
+        pip: !!pip && !pip.hidden && pip.offsetWidth > 0, strip: document.querySelector('.pp-strip')?.offsetWidth > 0, mode: g.mode,
+      };
+    });
+    let r = await st();
+    if (!r.strip || r.pip || r.queued) throw new Error(`a fresh soldier shows the XP strip and no pick: ${JSON.stringify(r)}`);
+    await page.evaluate(() => { const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId); while (m.pperks.level(me) < 6) m.pperks.addXp(me, m.pperks.next(me)); });
+    await page.waitForTimeout(500);
+    r = await st();
+    if (!r.pip || r.queued !== 5 || r.open) throw new Error(`five levels queue five picks, show the pip and force nothing: ${JSON.stringify(r)}`);
+    await page.screenshot({ path: path.join(out, 'pperks-ready.png') });
+    await page.keyboard.press('KeyK');
+    await page.waitForTimeout(300);
+    r = await st();
+    if (!r.open || r.cards.length !== 3 || r.cards.join() !== r.offer.join()) throw new Error(`K opens the picker with the three offered cards: ${JSON.stringify(r)}`);
+    await page.screenshot({ path: path.join(out, 'pperks-picker.png') });
+    const first = r.offer[1];
+    await page.keyboard.press('Digit2');
+    await page.waitForTimeout(400);
+    r = await st();
+    if (r.owned.join() !== first || r.queued !== 4 || r.cards.length !== 3) throw new Error(`key 2 takes the second card and the next offer shows: ${JSON.stringify(r)}`);
+    const before = r.offer.join();
+    await page.keyboard.press('KeyR');
+    await page.waitForTimeout(400);
+    r = await st();
+    if (r.rerolls !== 0 || r.offer.join() === before || r.cards.join() !== r.offer.join()) throw new Error(`R spends the token and redraws all three: ${JSON.stringify(r)}`);
+    for (const k of ['Digit1', 'Digit3', 'Digit1']) { await page.keyboard.press(k); await page.waitForTimeout(350); }
+    r = await st();
+    if (r.owned.length !== 4 || r.queued !== 1) throw new Error(`three more picks: ${JSON.stringify(r)}`);
+    await page.screenshot({ path: path.join(out, 'pperks-build.png') });
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    r = await st();
+    if (r.open || r.queued !== 1) throw new Error(`Esc closes and keeps the waiting pick: ${JSON.stringify(r)}`);
+    // Dying with a pick waiting: the picker opens on the respawn screen.
+    await page.evaluate(() => { const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId); m.kill(me, null, 'pistol'); });
+    await page.waitForFunction(() => window.starfall.game.mode === 'dead', null, { timeout: 5000 });
+    await page.waitForTimeout(500);
+    r = await st();
+    if (!r.open || r.cards.length !== 3) throw new Error(`the picker opens by itself on the respawn screen: ${JSON.stringify(r)}`);
+    await page.screenshot({ path: path.join(out, 'pperks-respawn.png') });
+    await page.keyboard.press('Digit1');
+    await page.waitForTimeout(900);
+    r = await st();
+    if (r.queued !== 0 || r.owned.length !== 5 || r.open) throw new Error(`the last pick closes the auto-opened picker: ${JSON.stringify(r)}`);
+  });
+
   await scenario(browser, 'audio', async (page) => {
     // R0.9: the synthesized audio. The context starts on the first gesture, a weapon shot and a footstep play without errors
     // (the scenario's console-error check covers them), the mixer saves, and with no AudioContext at all nothing throws.

@@ -201,3 +201,30 @@ export const BOT_HUNT = {
   raidAllIn: 8,           // this many raiders inside the base: everyone defends (not after the Hive Surge)
   raidView: 110,          // m: bots defending see raiders this far from the defend point
 };
+
+/**
+ * How bots draft personal perk cards (shared/game/bot-perks.js, DESIGN §16.5 "Bots"). A card's score adds up:
+ * role (the card carries the bot's profession role), style (a tag its style favours, per tag), synergy (per owned
+ * copy of each of the card's tags, capped), the card's own `ai` weight x aiWeight, a bonus for actions and combos,
+ * and seeded noise in [0, noise). The bot rerolls when the best card scores under rerollBelow and it has a token.
+ */
+export const BOT_PERKS = {
+  role: 1.5,
+  style: 1.8,
+  synergy: 0.4, synergyCap: 4,
+  aiWeight: 1,
+  action: 0.4,
+  combo: 1.2,
+  keystone: 0.4,
+  noise: 1.6,
+  rerollBelow: 1.6,
+  // Off-role pet cards are worth little to a soldier without a pet.
+  petWithoutPet: -2.5,
+  styleTags: {
+    rifleman: ['damage', 'ranged', 'sustain'],
+    breacher: ['siege', 'melee', 'tank'],
+    sapper: ['siege', 'alien', 'mobility'],
+    marksman: ['damage', 'crit', 'ranged'],
+    medic: ['healer', 'support', 'sustain'],
+  },
+};

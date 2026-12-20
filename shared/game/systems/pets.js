@@ -76,7 +76,7 @@ export default function pets(match) {
     const old = byOwner.get(owner);
     if (old) { stats.replaced++; despawn(old, 'replaced'); }
     const def = PETS[kind], num = nextNum++, t = match.time;
-    const mods = petMods(owner); // race x profession synergies (§17.8), fixed when the pet is called
+    const mods = match.reduce('petMods', petMods(owner), owner); // race x profession synergies (§17.8) and other systems (personal perks), fixed when the pet is called
     const pet = {
       id: `k${num}`, num, team: owner.team, owner: owner.id, ownerP: owner, kind: 'pet', pet: true, type: kind,
       typeIndex: PET_KINDS.indexOf(kind), def, targetable: true,

@@ -849,9 +849,10 @@ current target unless they're self or ground actions. Four sources fill the bar:
 
 ### 16.5 Personal perks: roguelike draft (per match)
 
-Owner decision 2026-12-20, replacing the fixed four-line perk tree. **Planned, not built**: the code still has the
-Breacher, Marksman, Medic and Vanguard lines until Track R (`docs/ROADMAP.md`) lands. Separate from the commander's
-team perk cards (§7.3).
+Owner decision 2026-12-20, replacing the fixed four-line perk tree. **Built in Track R** (`docs/ROADMAP.md`):
+`shared/game/personal-perks-data.js` (57 cards), `systems/personal-perks.js`, `bot-perks.js`, `client/src/pperks-panel.js`.
+Separate from the commander's team perk cards (§7.3). As built, the XP per source is about twice the old values
+(R.4) so the 20-level curve below is reached; pure pet cards need a pet profession.
 
 **Levels.** Each soldier earns personal XP in the match from kills, assists, damage to structures, healing and repair,
 revives and alien kills (the XP sources are unchanged). Levels come quickly: 20 levels, 100 XP to the first (about one

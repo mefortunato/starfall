@@ -704,10 +704,9 @@ test('personal perk actions (C.3): registered at construction, available through
     assert.equal(s.use(id, null), 'unavailable');
   }
   assert.equal(m.actions.get('perk.breacher.charge').los, false);
-  // Unlock Called Shot (marksman rank 2) and Charge Placement (breacher rank 2).
-  m.pperks.addXp(p, 1e5);
-  for (const id of ['marksman.1', 'marksman.2', 'breacher.1', 'breacher.2']) assert.equal(m.pperks.buy(p, id), null, id);
-  assert.ok(m.pperks.has(p, 'marksman.2'));
+  // Unlock Called Shot and Charge Placement (their cards).
+  for (const id of ['called_shot', 'charge_placement']) assert.equal(m.pperks.grant(p, id), null, id);
+  assert.ok(m.pperks.has(p, 'called_shot'));
   assert.ok(m.actions.available(p).includes('perk.marksman.called') && m.actions.available(p).includes('perk.breacher.charge'));
   assert.equal(s.use('perk.marksman.called', null), null);
   assert.ok(m.actions.readyAt(p, 'perk.marksman.called') > m.time + 20);

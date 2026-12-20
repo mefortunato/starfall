@@ -4,7 +4,7 @@
 // Gear lines (also with --quiet) show crates spawned and looted, items picked up, abilities used,
 // each team's average bot gear rating and the AI commanders' modules. Alien lines show, per team, aliens killed
 // (raiders among them), nests cleared, the team alien level and perk cards, the AI commander's hunting parties and
-// raid defences, personal perk levels and ranks by line, and the Tyrant's kill time; the actions line counts the
+// raid defences, personal perk levels, build signatures (top two tags), keystones, build diversity, bot rerolls and personal XP by source, and the Tyrant's kill time; the actions line counts the
 // actions bots used, by id; the melee line counts melee spawns, swings and hits, lunges, staggers and ranged attacks held back while moving; the lanes line names the hub and counts gate walls standing, climbs refused, Breach Ram carriers, ram and launcher structure damage and Breaching Blows (§8.7); the outposts line counts soldier kills within 25 m of an abandoned outpost; the camps line counts Brood camp kills, camps cleared, loot dropped by tier and the damage the camp bosses reflected (N.5); the bot camps line counts camp hunts, mobs pulled, camps cleared by parties, camp kills by bots, reflect flees and bot deaths right after a reflected hit, and the kiting line disengages and ranged stalls (N.5b / N.2b); the lure and nests lines count Lures (by site), lured kills, splash alerts, drops, quiet camp kills, camp assists, bot nest hunts, gated nest calls and nest loot (N.5c), and the kill range line nest and camp kills by soldiers by the killer's distance to the creature (<40, 40-80, >80 m) and the retaliations (A.5); the stamina line counts sprints started, sprints that ran dry and clamped reports (N.7); the recall line counts Recall Beacons bought, used, arrived, cancelled and refused (N.9); the vision line counts Scout Beacons bought, planted, found by the enemy, destroyed and expired, and what the fog filter kept from the team-0 spectator (B.1); the ai vision line counts the AI commander's wave targets taken from memory, its scouting trips, flank scouts, the bots' beacon plans and plantings by spot quality, enemy beacons killed by bots and aims or engages refused on unseen enemies (B.3); the comms line counts team commands issued (by kind and sender role; direct commands, bot calls), conflicts (replaced, ignored, refused) and field commanders (N.10a), and the bot comms line call-outs, order lines and acks sent, commands obeyed and declined, and the AI commander's commands (N.10b), and the marks line focus marks placed (by role, by bots, by the AI commander, from focus commands), how they ended, marked targets killed, bot obedience rolls and the auto-focus switches (N.10d); the field AI line counts the AI commander's field decisions per team: window ops (attack, defend, predicted before the announcement and right), waves committed (on time when 2+ soldiers stood at the field as it opened), field guards, strikes, surges and marks at fields, pad builds and the pad builds it held back, and the bots that left a window to heal and came back to it (P3.6); the pace line gives the match length and soldier kills per minute (B.3); the vault line shows, per team, when the AI commander's Vault was finished, how many it placed (on field pads) and lost, what it holds, items banked, withdrawn and spilled, and the bots' vault jobs (P4.3); the aim line gives, per combat mode, the bots in it, damage dealt (total and against soldiers, per bot-minute), aim accuracy or the auto-attack hit rate, kills and deaths, and the aim / tab damage ratio (A.3).
 // The roles lines (N.1d) show, per profession role, the bots, their kills / deaths / damage and the role's key actions
 // (taunts, heals, resurrects, buffs, bursts, pet summons and mode commands), and the bots' trips to the stronghold services.
@@ -17,7 +17,7 @@ import { Match } from '../shared/game/match.js';
 import { MATCH } from '../shared/game/data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import { loadoutRating } from '../shared/game/items.js';
-import { PERKS_BY_ID } from '../shared/game/personal-perks-data.js';
+import { pperkSummary } from './pperk-summary.mjs';
 import { roleOf } from '../shared/game/bot-roles.js';
 import { isMelee } from '../shared/game/melee-data.js';
 import { botStats } from '../shared/game/bot-camps.js';
@@ -164,12 +164,13 @@ const alienLines = () => m.teams.map((t) => {
   const cards = m.perks ? m.perks.owned(id).join(' ') || '-' : '-';
   const soldiersOf = [...m.players.values()].filter((p) => p.team === id && p.role === 'soldier');
   const lv = m.pperks ? soldiersOf.map((p) => m.pperks.level(p)) : [];
-  const ranks = {};
-  if (m.pperks) for (const p of soldiersOf) for (const pid of m.pperks.owned(p)) ranks[PERKS_BY_ID[pid].line] = (ranks[PERKS_BY_ID[pid].line] || 0) + 1;
+  const ps = m.pperks ? pperkSummary(m, soldiersOf) : null;
   return `  aliens team ${id}: killed ${alien.kills[id]} (raiders ${alien.raiders[id]}) | nests cleared ${fmt(alien.nests[id])} `
     + `| alien level ${m.perks?.level(id) ?? '-'} | cards ${cards}\n`
     + `  AI team ${id}: hunting parties ${fmt(ai.parties || {})} | raid defences ${ai.raids || 0}\n`
-    + `  pperks team ${id}: levels ${lv.join(' ') || '-'} (avg ${lv.length ? (lv.reduce((a, b) => a + b, 0) / lv.length).toFixed(1) : 0}) | ranks ${fmt(ranks)}`;
+    + `  pperks team ${id}: levels ${lv.join(' ') || '-'} (avg ${lv.length ? (lv.reduce((a, b) => a + b, 0) / lv.length).toFixed(1) : 0})`
+    + (ps ? ` | builds ${ps.builds.join(' ')} | keystones ${fmt(ps.keystones)} | diversity ${ps.diversity}/${soldiersOf.length} | rerolls ${ps.rerolls}` : '')
+    + (ps && id === 1 ? `\n  pperks xp by source (both teams): ${fmt(Object.fromEntries(Object.entries(m.pperks.xpStats).map(([k, v]) => [k, Math.round(v)])))}` : '');
 }).join('\n') + `\n  tyrant: ${alien.tyrant ? `killed by team ${alien.tyrant.team} at ${Math.round(alien.tyrant.time)}s` : 'alive'} | raids ${counts.raid || 0} | threat ${m.threat ?? '-'}`;
 const outpostLine = () => {
   const list = m.outposts?.list || [];
