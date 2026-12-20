@@ -48,10 +48,11 @@ export const LANES = {
   place: {
     outposts: { wellMin: 45, nestMin: 55, outpostMin: 60, reserved: 64 },
     camps: { wellMin: 35, nestMin: 50, campMin: 70, fieldMin: 50 },
-    nests: { reserved: 72, baseMax: 250, wellHard: 36, laneClear: 34, laneHard: 22 }, // from a field's clearing (FIELDS.place.nestMin is 65, and a field may slide); a home nest's reach from its base;
+    nests: { reserved: 72, baseMax: 250, wellHard: 36, laneClear: 34, laneHard: 22, spread: 30 }, // from a field's clearing (FIELDS.place.nestMin is 65, and a field may slide); a home nest's reach from its base;
                                     // wellHard: from a well even in the last, relaxed pass
                                     // laneClear / laneHard: a home or flank nest from the nearest lane's centre line (strict / relaxed
-                                    // pass), so the walk along a lane passes beside its guards, not through them
+                                    // pass), so the walk along a lane passes beside its guards, not through them;
+                                    // spread: m around each lane point the last passes search when no lane point fits
     supply: { fieldMin: 40 },       // a supply site (loot.js) from a Control Field (FIELDS.place.supplyMin)
     seams: { nestMin: 64, campMin: 50, campHard: 30 }, // a safe or flank ore seam (economy.js) from a nest / a brood camp, when
                                     // room allows; then ECONOMY.place.nestMin and campHard; last, no camp rule. The lanes funnel nest

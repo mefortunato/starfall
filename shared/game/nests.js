@@ -149,6 +149,9 @@ export function generateNests(map, rng) {
     }
     return lo >= SEA_LEVEL + NESTS.minAboveSea && hi - lo <= P.maxSlope;
   };
+  // The rules no pass drops: the arena, dry walkable ground, outside the keeps, apart from the other nests.
+  const basic = (p, kind) => Math.hypot(p.x, p.z) <= map.radius - P.edgeMargin && dryOk(p, kind) && walkableOn(map, p.x, p.z, room(kind))
+    && (kind === 'lair' || Math.min(...map.bases.map((b) => Math.hypot(p.x - b.x, p.z - b.z))) >= P.baseMin) && far(p, placed, P.nestMin);
   // relaxed (lane maps, last resort): only the arena, dry ground, the cliffs, the fields, the bases, the wells (closer), the
   // other nests and (not when relaxed is 'anyLane') a nearer lane centre line count.
   const valid = (pts, kind, relaxed = false) => pts.every((p) => {
@@ -191,12 +194,32 @@ export function generateNests(map, rng) {
     // A lane map with no valid ground near the layout point: the nearest valid point along the lanes.
     // A last pass keeps only the hard rules.
     const cands = o ? laneCandidates(map, o) : [];
+    const pair = (c) => (mirror ? [c, { x: -c.x, z: -c.z }] : [c]);
+    const apart = (pts) => !mirror || Math.hypot(pts[0].x - pts[1].x, pts[0].z - pts[1].z) >= P.nestMin;
     for (const relaxed of [false, true, 'anyLane']) { // 'anyLane': relaxed, and on a lane's centre line if it must
       for (const c of cands) {
-        const pts = mirror ? [c, { x: -c.x, z: -c.z }] : [c];
-        if (mirror && Math.hypot(pts[0].x - pts[1].x, pts[0].z - pts[1].z) < P.nestMin) continue;
-        if (valid(pts, kind, relaxed)) return pts;
+        const pts = pair(c);
+        if (apart(pts) && valid(pts, kind, relaxed)) return pts;
       }
+    }
+    // Rare (about 1 lane map in 1000): no lane point fits. Try the ground around each lane point (the pockets' rims, the
+    // wide clearings), still with the hard rules; then the spot that keeps farthest from the Control Fields' clearings, so a
+    // nest never sits on a field (the layout point below may lie in a field's clearing).
+    if (cands.length) {
+      const near = offsets.filter(([du, dv]) => Math.hypot(du, dv) <= LANES.place.nests.spread);
+      const spread = cands.flatMap((c) => near.map(([dx, dz]) => ({ x: c.x + dx, z: c.z + dz })));
+      for (const c of spread) {
+        const pts = pair(c);
+        if (apart(pts) && valid(pts, kind, 'anyLane')) return pts;
+      }
+      let best = null, bestGap = -Infinity;
+      for (const c of spread) {
+        const pts = pair(c);
+        if (!apart(pts) || !pts.every((p) => basic(p, kind))) continue;
+        const gap = Math.min(...pts.flatMap((p) => reserved.map((q) => Math.hypot(p.x - q.x, p.z - q.z))));
+        if (gap > bestGap) { best = pts; bestGap = gap; }
+      }
+      if (best) return best;
     }
     return at(0, 0); // nothing valid nearby: keep the layout point (its flat lifts it out of the sea)
   };
