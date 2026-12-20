@@ -826,8 +826,11 @@ try {
   // weapon pickers are two tabs); on a phone the weapon list scrolls under the header and the buttons do not move.
   const servicesStickyCheck = async (page, tag) => {
     await startSolo(page);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await fastForward(page, 6);
+    // a deploy key pressed during the respawn wait is queued; press it again if the soldier is somehow still down
+    if (!(await page.evaluate(() => { const g = window.starfall.game; return !!g.net.match.players.get(g.myId)?.alive; }))) { await page.keyboard.press('Space'); await fastForward(page, 2); }
+    await page.waitForFunction(() => { const g = window.starfall.game; return !!g.net.match.players.get(g.myId)?.alive && g.mode !== 'dead'; }, null, { timeout: 15000 });
     await page.evaluate(() => window.starfall.game.net.send({ t: 'svc', on: true }));
     await page.waitForTimeout(800);
     if (!(await page.locator('.svc-panel:not([hidden]) .svc-actions').count())) throw new Error('the services screen did not open');

@@ -32,6 +32,7 @@ export const ACTION_ICONS = Object.freeze({
 
   lunge: '<path d="M22 2L12.5 11.5M22 2l-4.5 1M22 2l-1 4.5M10 9l5 5M11.5 13.5l-3 3"/><path d="M2 14h4M3 18h4.5M5 22h4"/>', // a blade driven forward
   stagger: '<path d="M14 3l-4 4M10 3l4 4"/><circle cx="12" cy="13" r="3.5"/><path d="M5 13a7 7 0 0 1 2-5M19 13a7 7 0 0 0-2-5M7.5 21l2-4.5M16.5 21l-2-4.5"/>', // a reeling, dazed foe
+  breach: '<path d="M3 12h10M10 8l4 4-4 4"/><path d="M16 4h5v16h-5M16 9h5M16 15h5"/><path d="M14 7l1.5-1.5M14 17l1.5 1.5"/>', // a ram driven into a wall
 
   // ---------------------------------------------------------------- programs
   cloak: '<path d="M2 12s4-6.5 10-6.5S22 12 22 12s-4 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/><path d="M4 20L20 4"/>', // an eye, struck out
@@ -83,6 +84,7 @@ export const ACTION_ICONS = Object.freeze({
   'w.blade': '<path d="M21 3L9 15M21 3l-1 4.5M21 3l-4.5 1M6.5 12.5l5 5M8.5 16.5l-5 5"/>',
   'w.arcblade': '<path d="M21 3L9 15M6.5 12.5l5 5M8.5 16.5l-5 5"/><path d="M16 12.5l-2.5 3.5h3l-2.5 4M19.5 8.5L17 11"/>',
   'w.breaker': '<path d="M3 21L18.5 5.5" stroke-width="2.2"/><path d="M12 12L7 7Q7.5 3 11.5 2.5L16.5 7.5zM12 12l5 5Q21 16.5 21.5 12.5L16.5 7.5"/>',
+  'w.ram': '<path d="M3 14L15 6l3 4.5L6 18.5z"/><path d="M15 6l2.5-1.5 3 4.5L18 10.5M7 12.5l2 3M10.5 10l2 3M5.5 21l2-3"/>',
 });
 
 /**
