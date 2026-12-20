@@ -1,5 +1,5 @@
 # Starfall on one host: the game server (built from the repo's Dockerfile) behind Caddy, which gets the HTTPS
-# certificate and passes the WebSocket through. See docs/DEPLOY.md "Oracle Cloud (Always Free)".
+# certificate and passes the WebSocket through. See docs/DEPLOY.md "Google Cloud (e2-micro)".
 #
 #   cd deploy && docker compose up -d --build
 #

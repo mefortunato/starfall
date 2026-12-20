@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-time setup on the server for continuous deployment (docs/DEPLOY.md "Continuous deployment").
 #
-#   sudo /opt/starfall/deploy/oracle/setup-deploy-user.sh "<public key line>" [host]
+#   sudo /opt/starfall/deploy/setup-deploy-user.sh "<public key line>" [host]
 #
 # <public key line>: the PUBLIC half of the key pair whose private half goes in the DEPLOY_SSH_KEY secret
 #                    (one line starting with ssh-ed25519). Never pass the private key here.

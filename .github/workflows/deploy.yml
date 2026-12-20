@@ -2,9 +2,9 @@
 #   1. check: the CI workflow (npm run check) on the pushed commit.
 #   2. image: builds the Docker image natively for arm64 (ARM runner) and amd64 (x86 runner), in parallel.
 #      manifest: joins them in ghcr.io/<owner>/<repo> as :<commit sha> and :latest, so each server pulls the variant
-#      for its own CPU (Ampere VMs arm64; e2-micro, Cloud Run and most others amd64).
+#      for its own CPU (ARM VMs such as AWS Graviton or Hetzner CAX arm64; e2-micro, Cloud Run and most others amd64).
 #   3. deploy: SSHes to the server as the `deploy` user, whose key may only run `deploy <sha>`
-#      (deploy/oracle/setup-deploy-user.sh); the server pulls that image and restarts.
+#      (deploy/setup-deploy-user.sh); the server pulls that image and restarts.
 # The deploy job skips itself, with a notice, until the DEPLOY_* secrets exist, so the first two steps work alone.
 name: Deploy
 
@@ -31,7 +31,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - arch: arm64     # Ampere VMs (Oracle A1, Hetzner CAX, AWS Graviton)
+          - arch: arm64     # ARM VMs (AWS Graviton, Hetzner CAX)
             runner: ubuntu-24.04-arm
           - arch: amd64     # x86 VMs (GCP e2-micro, most others), Cloud Run, Fly
             runner: ubuntu-latest
