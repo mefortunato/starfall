@@ -355,6 +355,10 @@ export class Hud {
     // follows what you point at (hover or focus), else the weapon you pinned with its info button, else your primary.
     const me = g.roster.get(g.myId);
     const detail = el('div', 'spec-detail');
+    // The panel's height must not follow the weapon explained, or the sheet (centred on screen) jumps and the card under a
+    // still mouse changes: hidden copies of every explanation share its grid cell, so it is always as tall as the longest.
+    const detailWrap = el('div', 'spec-wrap');
+    const sids = [];
     let hovered = null;
     const showSpecials = () => {
       // On the extras tab with nothing pointed at or pinned, explain the first extra you carry (else the first one listed).
@@ -365,6 +369,7 @@ export class Hud {
     /** The card for weapon `wid` (null = the sidearm): the pick button, its special-attack line and an info button for touch. */
     const cell = (b, wid) => {
       const sid = wid || 'pistol', w = el('div', 'cell');
+      sids.push(sid);
       b.append(el('small', 'spec', specialsSummary(sid, me)));
       b.title = specialsText(sid, me);
       const info = el('button', `info ${this.specPin === sid ? 'on' : ''}`, SPECIAL_TEXT.infoButton);
@@ -431,7 +436,14 @@ export class Hud {
     tabs.setNote('extras', on.length ? (on.length > 2 ? `${on.length} picked` : on.join(', ')) : 'None picked');
     body.append(tabs.bar, tabs.body);
     showSpecials();
-    body.append(detail);
+    detailWrap.append(detail);
+    for (const sid of sids) {
+      const ghost = el('div', 'spec-ghost');
+      ghost.setAttribute('aria-hidden', 'true');
+      renderSpecials(ghost, weaponSpecials(sid, me));
+      detailWrap.append(ghost);
+    }
+    body.append(detailWrap);
   }
 
   /** My profession (the roster says; the key of the remembered loadout and of the action bar layout). */
