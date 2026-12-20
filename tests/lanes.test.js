@@ -116,6 +116,22 @@ test('everything is placed on the lanes, keeps its distance, and the map still h
   assert.ok(share(camps, 6) >= 0.7 && camps.every((n) => n >= 2), `camps per map: ${camps}`);
 });
 
+test('the rare maps whose lane points all fail still keep their nests off the Control Fields and apart', () => {
+  // Seeds where no lane point passed the nest rules, so a home or flank nest fell back to its layout point, which sat in
+  // a lane field's clearing (5 to 37 m from the tower). The last passes now search around the lane points.
+  for (const seed of [1227446, 735699, 2767441077, 638012616]) {
+    const m = generateMap(seed), t = mapTerrain(m);
+    for (const n of m.nests) {
+      for (const f of m.fields) assert.ok(d(n, f) >= LANES.place.nests.reserved - 20, `seed ${seed} ${n.id} ${d(n, f).toFixed(0)} m from field ${f.id}`);
+      for (const q of m.nests) if (q !== n) assert.ok(d(n, q) >= 45, `seed ${seed} ${n.id}/${q.id}`);
+      assert.ok(t.walkable(n.x, n.z, 6), `seed ${seed}: ${n.id} up the cliffs`);
+      if (n.kind !== 'lair') for (const b of m.bases) assert.ok(d(n, b) > STRUCTURES.stronghold.territory + 10, `seed ${seed} ${n.id} in a keep`);
+    }
+    const [n4, n5] = [m.nests[4], m.nests[5]];
+    assert.ok(Math.abs(n4.x + n5.x) < 1e-9 && Math.abs(n4.z + n5.z) < 1e-9, `seed ${seed}: the flank pair is mirrored`);
+  }
+});
+
 test('helpers: onLanes pulls a highland point to the lane floor; laneCandidates lists lane points nearest first', () => {
   const m = mapOf(7), shape = laneShape(m.lanes, 7);
   const p = onLanes(m, { x: 480, z: -480 }, 4);
