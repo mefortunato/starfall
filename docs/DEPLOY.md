@@ -234,8 +234,10 @@ Until the secrets exist the deploy job skips itself with a notice; the check and
 ### Day to day
 
 - Merge a pull request: the Deploy workflow checks, builds, pushes and deploys it, one deploy at a time.
-- **Roll back:** `ssh ubuntu@<vm>` and `sudo /opt/starfall/deploy/update.sh <older commit sha>` (every pushed commit
-  has its image), or revert the commit on `main` and let it deploy.
+- **Roll back:** `ssh ubuntu@<vm>` and `sudo /opt/starfall/deploy/update.sh <older commit sha>`, or revert the commit
+  on `main` and let it deploy. Only commits the Deploy workflow built have an image: `main` from the commit that added
+  continuous deployment onward. For anything older, `sudo /opt/starfall/deploy/update.sh` with no argument builds
+  the latest `main` on the VM.
 - **The VM is reachable on port 22 from anywhere** (GitHub's runners have no fixed addresses). Key-only login is the
   norm; to close the port, put the runner and the VM on a private network (for example Tailscale's GitHub Action) and
   set `DEPLOY_HOST` to the VM's private name.
