@@ -32,6 +32,8 @@ import { CAMPS as D, campPairs, mobCount, mixAt, reflectFraction, campTierWeight
 import { ALIENS } from '../aliens-data.js';
 import { ARMOR_FAMILIES, ARMOR_PIECES, rollItem } from '../items.js';
 import { bandFor } from './loot.js';
+import { walkableOn } from '../lanes.js';
+import { LANES } from '../lanes-data.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
 const between = (rng, [lo, hi]) => lo + rng() * (hi - lo);
@@ -68,7 +70,7 @@ export function campTier(site, map) {
  */
 export function campSites(map, terrain) {
   const rng = mulberry32((map.seed ^ D.seedSalt) >>> 0);
-  const P = D.place;
+  const P = map.lanes ? { ...D.place, ...LANES.place.camps } : D.place;
   const cu = Math.cos(map.angle), su = Math.sin(map.angle);
   const toWorld = (u, v) => ({ x: u * cu - v * su, z: u * su + v * cu });
   const supply = [];
@@ -90,7 +92,7 @@ export function campSites(map, terrain) {
   };
   const okAt = (p) => Math.hypot(p.x, p.z) <= map.radius - P.edgeMargin
     && far(p, map.bases, P.baseMin) && far(p, map.wells, P.wellMin) && far(p, map.nests || [], P.nestMin)
-    && far(p, supply, P.supplyMin) && far(p, map.outposts || [], P.outpostMin) && far(p, map.fields || [], P.fieldMin) && far(p, placed, P.campMin) && dry(p);
+    && far(p, supply, P.supplyMin) && far(p, map.outposts || [], P.outpostMin) && far(p, map.fields || [], P.fieldMin) && far(p, placed, P.campMin) && walkableOn(map, p.x, p.z, D.ring.radius + 4) && dry(p);
   const ok = (p) => Math.hypot(p.x * 2, p.z * 2) >= P.pairMin && okAt(p) && okAt({ x: -p.x, z: -p.z });
 
   const half0 = (map.outposts || []).filter((o) => o.side === 0);

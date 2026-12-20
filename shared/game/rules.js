@@ -78,6 +78,8 @@ export function canPlace(ctx, team, type, x, z, rot) {
     }
   }
   if (lo < SEA_LEVEL + 0.2) return { ok: false, reason: 'Cannot build in the acid sea' };
+  // Lane maps: the whole footprint stands on the lane floor, not up the cliffs (the steepness test misses a cliff's foot).
+  if (ctx.terrain.walkable && circles.some((c) => !ctx.terrain.walkable(c.x, c.z, c.r * 0.5))) return { ok: false, reason: 'Too close to the cliffs' };
   if (hi - lo > (def.wall ? 2.5 : 3.5)) return { ok: false, reason: 'Ground too steep' };
 
   for (const s of structures) {

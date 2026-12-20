@@ -7,6 +7,8 @@ import { SEA_LEVEL } from '../constants.js';
 import { mulberry32, Terrain } from '../terrain.js';
 import { SUPPLY_SITES } from './loot-data.js';
 import { nestFlats } from './nests.js';
+import { terrainOpts, onLanes, walkableOn, reservedSites } from './lanes.js';
+import { LANES } from './lanes-data.js';
 import { OUTPOSTS as O } from './outposts-data.js';
 
 const between = (rng, [lo, hi]) => lo + rng() * (hi - lo);
@@ -267,10 +269,12 @@ function placePieces(local, cx, cz, yaw) {
  * Order: o0.. team 0's half, then their point reflections. Each: { id, x, z, side, radius, pair, pieces }.
  */
 export function generateOutposts(map, rng) {
-  const P = O.place;
+  const P = map.lanes ? { ...O.place, ...LANES.place.outposts } : O.place;
   const cu = Math.cos(map.angle), su = Math.sin(map.angle);
   const toWorld = (u, v) => ({ x: u * cu - v * su, z: u * su + v * cu });
-  const terrain = new Terrain(map.seed, { flats: [...map.flats, ...nestFlats(map.nests)], arena: { radius: map.radius } });
+  const terrain = new Terrain(map.seed, terrainOpts(map, [...map.flats, ...nestFlats(map.nests)]));
+  const room = O.radius + 4;            // lane maps: m of walkable ground to spare around the compound
+  const reserved = reservedSites(map);  // lane maps: the lane fields' clearings stay free
   const supply = [];
   for (const s of SUPPLY_SITES) {
     const a = toWorld(s.u, s.v);
@@ -291,7 +295,7 @@ export function generateOutposts(map, rng) {
   // Both halves of a pair must fit (the lair is not mirrored, so check the reflection too).
   const validAt = (p) => Math.hypot(p.x, p.z) <= map.radius - P.edgeMargin
     && far(p, map.bases, P.baseMin) && far(p, map.wells, P.wellMin) && far(p, map.nests, P.nestMin)
-    && far(p, supply, P.supplyMin) && far(p, placed, P.outpostMin) && dry(p);
+    && far(p, supply, P.supplyMin) && far(p, placed, P.outpostMin) && walkableOn(map, p.x, p.z, room) && far(p, reserved, P.reserved ?? P.nestMin) && dry(p);
   const valid = (p) => validAt(p) && validAt({ x: -p.x, z: -p.z });
 
   const offsets = [[0, 0]];
@@ -305,8 +309,10 @@ export function generateOutposts(map, rng) {
     const ju = (rng() - 0.5) * 2 * O.jitter.u, jv = (rng() - 0.5) * 2 * O.jitter.v;
     const yaw = rng() * Math.PI * 2;
     const local = layoutPieces(mulberry32(((map.seed ^ O.seedSalt) + i * 0x9e3779b1) >>> 0));
+    const o = map.lanes ? onLanes(map, toWorld(u0 + ju, v0 + jv), room) : null; // a lane map starts from walkable ground
     for (const [du, dv] of offsets) {
-      let p = toWorld(u0 + ju + du, v0 + jv + dv), a = yaw;
+      let p, a = yaw;
+      if (o) { const d = toWorld(du, dv); p = { x: o.x + d.x, z: o.z + d.z }; } else p = toWorld(u0 + ju + du, v0 + jv + dv);
       if (Math.hypot(p.x * 2, p.z * 2) < P.pairMin || !valid(p)) continue;
       if (p.x * cu + p.z * su > 0) { p = { x: -p.x, z: -p.z }; a += Math.PI; } // keep the pair's first half on team 0's side
       placed.push(p, { x: -p.x, z: -p.z });

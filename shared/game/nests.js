@@ -7,6 +7,8 @@
 
 import { SEA_LEVEL } from '../constants.js';
 import { Terrain } from '../terrain.js';
+import { terrainOpts, onLanes, walkableOn, reservedSites, laneCandidates, laneCentreDist } from './lanes.js';
+import { LANES } from './lanes-data.js';
 import { SUPPLY_SITES } from './loot-data.js';
 
 export const NESTS = {
@@ -125,7 +127,7 @@ export function generateNests(map, rng) {
   const P = NESTS.place;
   const cu = Math.cos(map.angle), su = Math.sin(map.angle);
   const toWorld = (u, v) => ({ x: u * cu - v * su, z: u * su + v * cu });
-  const terrain = new Terrain(map.seed, { flats: map.flats, arena: { radius: map.radius } });
+  const terrain = new Terrain(map.seed, terrainOpts(map));
   const supply = [];
   for (const s of SUPPLY_SITES) {
     const a = toWorld(s.u, s.v);
@@ -133,6 +135,8 @@ export function generateNests(map, rng) {
   }
   const placed = [];
   const far = (p, list, d) => list.every((q) => Math.hypot(p.x - q.x, p.z - q.z) >= d);
+  const reserved = reservedSites(map); // lane maps: the lane fields' clearings stay free
+  const room = (kind) => NESTS.flat[kind].radius + 3; // lane maps: m of walkable ground to spare around a nest
 
   const dryOk = (p, kind) => {
     const r = NESTS.flat[kind].radius + 2;
@@ -145,14 +149,19 @@ export function generateNests(map, rng) {
     }
     return lo >= SEA_LEVEL + NESTS.minAboveSea && hi - lo <= P.maxSlope;
   };
-  const valid = (pts, kind) => pts.every((p) => {
+  // relaxed (lane maps, last resort): only the arena, dry ground, the cliffs, the fields, the bases, the wells (closer), the
+  // other nests and (not when relaxed is 'anyLane') a nearer lane centre line count.
+  const valid = (pts, kind, relaxed = false) => pts.every((p) => {
     if (Math.hypot(p.x, p.z) > map.radius - P.edgeMargin) return false;
     if (!dryOk(p, kind)) return false;
+    if (!walkableOn(map, p.x, p.z, room(kind))) return false;
+    if (!far(p, reserved, LANES.place.nests.reserved)) return false;
+    if (kind !== 'lair' && relaxed !== 'anyLane' && laneCentreDist(map, p.x, p.z) < (relaxed ? LANES.place.nests.laneHard : LANES.place.nests.laneClear)) return false;
     if (kind !== 'lair') {
       const db = Math.min(...map.bases.map((b) => Math.hypot(p.x - b.x, p.z - b.z)));
-      if (db < P.baseMin || (kind === 'home' && db > P.baseMax)) return false;
+      if (db < P.baseMin || (!relaxed && kind === 'home' && db > (map.lanes ? LANES.place.nests.baseMax : P.baseMax))) return false;
     }
-    return far(p, map.wells, P.wellMin) && far(p, supply, P.supplyMin) && far(p, placed, P.nestMin);
+    return far(p, map.wells, relaxed ? LANES.place.nests.wellHard : P.wellMin) && (relaxed || far(p, supply, P.supplyMin)) && far(p, placed, P.nestMin);
   });
 
   // Offsets to try: none first, then rings outwards.
@@ -167,14 +176,27 @@ export function generateNests(map, rng) {
   // Resolve one layout point (and its point reflection when `mirror`) to world points; the pair shares one offset.
   const resolve = (u0, v0, kind, mirror) => {
     const ju = (rng() - 0.5) * 2 * NESTS.jitter.u, jv = (rng() - 0.5) * 2 * NESTS.jitter.v;
+    // A lane map pulls the layout point onto walkable ground first (offsets are isotropic, so they apply in world space).
+    const o = map.lanes ? onLanes(map, toWorld(u0 + ju, v0 + jv), room(kind)) : null;
     const at = (du, dv) => {
-      const a = toWorld(u0 + ju + du, v0 + jv + dv);
+      let a;
+      if (o) { const d = toWorld(du, dv); a = { x: o.x + d.x, z: o.z + d.z }; } else a = toWorld(u0 + ju + du, v0 + jv + dv);
       return mirror ? [a, { x: -a.x, z: -a.z }] : [a];
     };
     for (const [du, dv] of offsets) {
       const pts = at(du, dv);
       if (mirror && Math.hypot(pts[0].x - pts[1].x, pts[0].z - pts[1].z) < P.nestMin) continue;
       if (valid(pts, kind)) return pts;
+    }
+    // A lane map with no valid ground near the layout point: the nearest valid point along the lanes.
+    // A last pass keeps only the hard rules.
+    const cands = o ? laneCandidates(map, o) : [];
+    for (const relaxed of [false, true, 'anyLane']) { // 'anyLane': relaxed, and on a lane's centre line if it must
+      for (const c of cands) {
+        const pts = mirror ? [c, { x: -c.x, z: -c.z }] : [c];
+        if (mirror && Math.hypot(pts[0].x - pts[1].x, pts[0].z - pts[1].z) < P.nestMin) continue;
+        if (valid(pts, kind, relaxed)) return pts;
+      }
     }
     return at(0, 0); // nothing valid nearby: keep the layout point (its flat lifts it out of the sea)
   };

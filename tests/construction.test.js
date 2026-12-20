@@ -23,7 +23,7 @@ const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** A match with gathering + workers + construction and a human commander on team 0 (so team 0's AI is off) and no bots. */
 function setup({ seed = 5, settings, systems, soldiers = 0, opening = false, both = false } = {}) {
-  const m = new Match({ seed, soldiers, settings: { opening, ...settings }, systems: systems ?? [gathering, workers, construction] });
+  const m = new Match({ seed, soldiers, settings: { lanes: false, opening, ...settings }, systems: systems ?? [gathering, workers, construction] });
   const got = [], got1 = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', name: 'Boss', team: 0, role: 'commander' });

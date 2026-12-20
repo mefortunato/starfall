@@ -93,7 +93,7 @@ export const CUES = {
 export const WEAPON_SOUND = {
   pistol: 'shot.pistol', carbine: 'shot.carbine', scatter: 'shot.scatter', rail: 'shot.rail', launcher: 'shot.siege',
   cannon: 'shot.siege', grenade: 'shot.grenade', sentry: 'shot.sentry', mender: null,
-  blade: 'swing.blade', arcblade: 'swing.arc', breaker: 'swing.heavy',
+  blade: 'swing.blade', arcblade: 'swing.arc', breaker: 'swing.heavy', ram: 'swing.heavy',
 };
 
 /** Voice limits per graphics preset: simultaneous voices, how many may be positional, how far a sound is still played. */

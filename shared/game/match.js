@@ -55,7 +55,7 @@ export class Match {
     this.systems = [];
     this.combat = createCombat(this);
     this.rnd = mulberry32(this.seed ^ 0xbadc0de);
-    this.mapOpts = { outposts: this.settings.outposts !== false, fields: this.settings.fields === false ? false : (this.settings.fields === 3 || this.settings.fields === 5 ? this.settings.fields : true) };
+    this.mapOpts = { outposts: this.settings.outposts !== false, lanes: this.settings.lanes !== false, fields: this.settings.fields === false ? false : (this.settings.fields === 3 || this.settings.fields === 5 ? this.settings.fields : true) };
     this.map = generateMap(this.seed, this.mapOpts);
     this.terrain = mapTerrain(this.map);
     this.colliders = new Colliders();
@@ -377,7 +377,7 @@ export class Match {
       const a = this.rnd() * Math.PI * 2, d = r + this.rnd() * 6;
       x = at.x + Math.sin(a) * d; z = at.z + Math.cos(a) * d;
       const y = this.terrain.heightAt(x, z);
-      if (!this.colliders.pointBlocked(x, y + 1, z) && !this.colliders.pointBlocked(x, y + 0.2, z)) break;
+      if (!this.colliders.pointBlocked(x, y + 1, z) && !this.colliders.pointBlocked(x, y + 0.2, z) && this.terrain.walkable(x, z, 0.5)) break; // lane maps: not up the cliffs
     }
     const race = getRace(p.race);
     const stats = this.refreshStats(p);

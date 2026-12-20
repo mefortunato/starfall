@@ -7,6 +7,7 @@ import { MATCH, TEAMS } from './data.js';
 import { generateNests, nestFlats } from './nests.js';
 import { generateOutposts, outpostFlats } from './outposts.js';
 import { generateFields, fieldFlats } from './fields-map.js';
+import { generateLanes, terrainOpts } from './lanes.js';
 
 // Wells for team 0 in the map's own frame: u runs from team 0's base (u < 0) to team 1's
 // (u > 0), v across. Team 1 gets the same wells mirrored through the centre.
@@ -20,9 +21,11 @@ const WELL_LAYOUT = [
 
 /**
  * opts.outposts = false: a map without abandoned outposts (tests that need open flat ground; see match settings).
- * opts.fields: 3 | 5 forces the number of Control Fields, true (default) lets the seed pick, false = a map without fields.
+ * opts.fields: 3 | 5 forces the number of Control Fields, true (default) lets the seed pick (5 on a lane map: one per lane and
+ *   the centre), false = a map without fields.
+ * opts.lanes = false: the open map (no lanes, no cliffs; tests that need open ground). Default: the lane network (lanes.js).
  */
-export function generateMap(seed, { outposts = true, fields = true } = {}) {
+export function generateMap(seed, { outposts = true, fields = true, lanes = true } = {}) {
   const rnd = mulberry32(seed ^ 0x5eed);
   const angle = rnd() * Math.PI * 2;
   const cu = Math.cos(angle), su = Math.sin(angle);
@@ -36,13 +39,16 @@ export function generateMap(seed, { outposts = true, fields = true } = {}) {
     return { team: t.id, x, z, facing: Math.atan2(ex - x, ez - z) };
   });
 
+  // Lanes (lanes.js): drawn from a stream of their own, before anything is placed, so everything else can keep to them.
+  const net = lanes ? generateLanes({ seed, angle, bases }) : null;
   const wells = [];
-  for (const [u0, v0] of WELL_LAYOUT) {
-    const u = u0 + (rnd() - 0.5) * 24, v = v0 + (rnd() - 0.5) * 30;
-    const [x, z] = toWorld(u, v);
+  WELL_LAYOUT.forEach(([u0, v0], i) => {
+    const u = u0 + (rnd() - 0.5) * 24, v = v0 + (rnd() - 0.5) * 30; // drawn on every map, so the stream after the wells is the same
+    let [x, z] = toWorld(u, v);
+    if (net) ({ x, z } = net.wells[i]); // a lane map puts its wells by the lane shape
     wells.push({ id: wells.length, x, z });
     wells.push({ id: wells.length, x: -x, z: -z }); // the other team's copy
-  }
+  });
 
   const flats = [
     ...bases.map((b) => ({
@@ -51,18 +57,19 @@ export function generateMap(seed, { outposts = true, fields = true } = {}) {
     ...wells.map((w) => ({ id: `well${w.id}`, x: w.x, z: w.z, radius: 9, blend: 16, minAboveSea: 1.5, maxGround: 30 })),
   ];
   // Alien nests: drawn after the wells so well positions stay the same; each adds a clearing.
-  const map = { seed, angle, radius: MATCH.arenaRadius, bases, wells, flats };
+  const map = { seed, angle, radius: MATCH.arenaRadius, bases, wells, flats, lanes: net };
   map.nests = generateNests(map, rnd);
   map.flats = [...flats, ...nestFlats(map.nests)];
   // Abandoned outposts: drawn after the nests so wells and nests keep their positions; each adds a clearing.
   map.outposts = outposts ? generateOutposts(map, rnd) : [];
   map.flats = [...map.flats, ...outpostFlats(map.outposts)];
   // Control Fields (P3.1): drawn from a stream of their own, last, clear of everything above (and of the camps).
-  map.fields = fields ? generateFields(map, { count: fields === true ? null : fields }) : [];
+  map.fields = fields ? generateFields(map, { count: fields === true ? (net ? 5 : null) : fields }) : [];
   map.flats = [...map.flats, ...fieldFlats(map.fields)];
   return map;
 }
 
 export function mapTerrain(map) {
-  return new Terrain(map.seed, { flats: map.flats, arena: { radius: map.radius } });
+  return new Terrain(map.seed, terrainOpts(map));
 }
+

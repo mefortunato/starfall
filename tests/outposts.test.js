@@ -10,12 +10,14 @@ import { SEA_LEVEL } from '../shared/constants.js';
 import { SUPPLY_SITES } from '../shared/game/loot-data.js';
 import { Colliders } from '../shared/collision.js';
 
+// These are the open map's generator rules: maps here are drawn with lanes: false (lanes.test.js covers lane maps).
+
 const seeds = Array.from({ length: 60 }, (_, i) => i * 7919 + 1);
 
 test('outposts are deterministic per seed, 4-6 per map, mostly 6', () => {
   let six = 0;
   for (const seed of seeds) {
-    const a = generateMap(seed), b = generateMap(seed);
+    const a = generateMap(seed, { lanes: false }), b = generateMap(seed, { lanes: false });
     assert.deepEqual(a.outposts, b.outposts);
     assert.ok(a.outposts.length >= 4 && a.outposts.length <= 6 && a.outposts.length % 2 === 0, `seed ${seed}`);
     if (a.outposts.length === 6) six++;
@@ -25,7 +27,7 @@ test('outposts are deterministic per seed, 4-6 per map, mostly 6', () => {
 
 test('outposts are exact point reflections of each other (mirror fairness)', () => {
   for (const seed of seeds) {
-    const { outposts } = generateMap(seed);
+    const { outposts } = generateMap(seed, { lanes: false });
     const n = outposts.length / 2;
     for (let i = 0; i < n; i++) {
       const a = outposts[i], b = outposts[n + i];
@@ -50,13 +52,13 @@ test('outposts are exact point reflections of each other (mirror fairness)', () 
   }
 });
 const maps = new Map();
-function map0(seed) { if (!maps.has(seed)) maps.set(seed, generateMap(seed)); return maps.get(seed); }
+function map0(seed) { if (!maps.has(seed)) maps.set(seed, generateMap(seed, { lanes: false })); return maps.get(seed); }
 
 test('wells and nests keep their positions (outposts draw after them)', () => {
   // Nest and well positions come first in the stream, so they equal the maps without any outpost roll: the nests
   // test file pins wells; here we check nests are unchanged by comparing against a regenerated map.
   for (const seed of [1, 7, 42]) {
-    const m = generateMap(seed);
+    const m = generateMap(seed, { lanes: false });
     assert.equal(m.nests.length, 7);
     assert.equal(m.wells.length, 10);
     assert.ok(m.flats.some((f) => f.id.startsWith('outposto')));
@@ -180,7 +182,7 @@ test('nav routes between the bases and through a compound, around walls', () => 
 
 test('a bot-like walker gets out of every compound through a gap', () => {
   for (const seed of [7, 11]) {
-  const m = new Match({ seed, soldiers: 1 });
+  const m = new Match({ seed, soldiers: 1, settings: { lanes: false } });
   for (const o of m.outposts.list) {
     const g = outpostGround(m.terrain, o);
     // Goal: 70 m from the outpost in a direction away from the map centre.

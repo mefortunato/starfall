@@ -40,6 +40,7 @@ export const WORKER_SYSTEM = {
   arenaMargin: 40,       // m kept from the arena edge
   arrive: 2.5,           // m: a goto order is done this close to its point
   directRange: 30,       // m: farther than this a worker follows a nav flow field, closer it steers straight
+  lineStep: 4,           // m between samples when a worker checks that a straight walk stays off a lane map's cliffs
   navSnap: 20,           // m: flow-field goals snap to this grid (shared fields: every seam is one goal)
   stuckTime: 3.5,        // s without progress while moving before a worker re-plans (a second time it sidesteps)
   homeOffset: 4,         // m beyond the stronghold's edge a delivering worker walks to (inside ECONOMY.deliver.range)

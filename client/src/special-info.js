@@ -25,6 +25,7 @@ export const SPECIAL_RECORDS = [...Object.values(ACTIONS), ...MELEE_ACTIONS].fil
 /** Does record `rec` belong to weapon `weaponId`? (A weapon requirement, a carried weapon like the grenade, or any melee weapon.) */
 export function belongsTo(rec, weaponId) {
   const q = rec.requires || {};
+  if (q.weapon && q.weapon !== weaponId) return false; // a weapon requirement narrows a melee one (the Breach Ram's blow)
   return q.weapon === weaponId || q.carry === weaponId || (!!q.melee && isMelee(weaponId));
 }
 

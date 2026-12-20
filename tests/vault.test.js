@@ -15,7 +15,7 @@ const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) 
 
 /** Soldiers A and B and a commander C on team 0, soldier E on team 1; no bots; structures are finished with finishSites. */
 function setup({ soldiers = 5, seed = 5, settings = {} } = {}) {
-  const m = new Match({ seed, soldiers, settings: { opening: false, ...settings } });
+  const m = new Match({ seed, soldiers, settings: { lanes: false, opening: false, ...settings } });
   const mk = (team, role, name) => {
     const got = [];
     const c = m.addClient((msg) => got.push(msg));
@@ -414,7 +414,7 @@ test('a vault on a held field pad counts toward the one-per-team limit', async (
 });
 
 test('an AI-only match keeps the vault system quiet early on: no vault, no state traffic, no errors', () => {
-  const m = new Match({ seed: 7, soldiers: 3 });
+  const m = new Match({ settings: { lanes: false }, seed: 7, soldiers: 3 });
   run(m, 60); // before the AI commander's earliest vault (P4.3, vault-data.js AI_VAULT.minTime; tests/vault-ai.test.js)
   assert.equal(m.vault.stats.banked, 0);
   assert.equal(m.vault.structure(0), null);

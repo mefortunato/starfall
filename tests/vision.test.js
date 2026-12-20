@@ -403,7 +403,8 @@ test('leaving takes the leaver\'s beacons and state with it', () => {
 
 test('bots: buy with spare credits, plant one on the approach (B.3 plays it: ai-vision), and see through the fog', () => {
   // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
-  const m = new Match({ settings: { opening: false }, seed: 7, soldiers: 1 });
+  // Open ground (lanes: false): the bot is put on the straight line out of its base, which is up the cliffs on a lane map.
+  const m = new Match({ settings: { opening: false, lanes: false }, seed: 7, soldiers: 1 });
   run(m, MATCH.firstSpawnTime + 1);
   const bot = [...m.players.values()].find((q) => q.bot && q.team === 0 && q.alive);
   assert.ok(bot);

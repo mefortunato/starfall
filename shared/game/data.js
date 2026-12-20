@@ -75,7 +75,7 @@ export const STRUCTURES = {
     names: ['Siege Foundry', 'Wrecking Yard'], hp: 1800, cost: 300, time: 36, radius: 8.5,
     req: ['armory'],
     solids: [{ kind: 'box', hx: 7, hz: 5, h: 9 }],
-    blurb: 'Unlocks the Siege Launcher and the Bastion Cannon.',
+    blurb: 'Unlocks the Siege Launcher, the Breach Ram and the Bastion Cannon.',
   },
   beacon: {
     names: ['Field Relay', 'Rally Totem'], hp: 800, cost: 150, time: 20, radius: 2.8,
@@ -213,9 +213,17 @@ export const WEAPONS = {
     structMul: 0.9, cost: 140, req: ['armory', 'nanolab'], auto: false, tracer: '#ffb060',
     blurb: 'Two-handed maul: slow, crushing swings. Stagger stuns the target.',
   },
+  // The melee siege weapon (DESIGN §8.7): a piston-driven ram for breaking walls and turrets at a choke point. It wrecks
+  // structures faster than the Siege Launcher, but only up close and it is a poor weapon against soldiers. `siege: true`:
+  // what the rules read for siege weapons (Breaching Blow, bots' structure work). Numbers in combat-data.js WEAPON_COMBAT.
+  ram: {
+    name: 'Breach Ram', slot: 1, melee: true, hands: 2, siege: true,
+    structMul: 6.5, cost: 180, req: ['siege'], auto: false, tracer: '#ffd27a',
+    blurb: 'Two-handed piston ram: tears through walls, turrets and strongholds faster than any rocket. Weak against soldiers.',
+  },
 };
 export const WEAPON_IDS = Object.keys(WEAPONS);
-export const PRIMARIES = ['carbine', 'scatter', 'rail', 'launcher', 'blade', 'arcblade', 'breaker'];
+export const PRIMARIES = ['carbine', 'scatter', 'rail', 'launcher', 'blade', 'arcblade', 'breaker', 'ram'];
 
 export const PROJECTILES = {
   rocket: { speed: 55, gravity: 0, dmg: 85, splash: 4.5, structMul: 2.6, life: 5, selfMul: 0.5 },

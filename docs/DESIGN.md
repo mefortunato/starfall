@@ -538,6 +538,47 @@ for it (older text path unchanged for every other alert). Six procedural cues (`
 12 m of the zone, `field.captured`, `field.lost`, `field.contested`; sfx-data.js CUES) follow the effects slider. In the commander view the window list sits
 on the right under the perk bar, clear of the Modules panel; on phone-sized screens it loses its bonus lines (they stay in the desktop list).
 
+### 8.7 Lane maps and the Breach Ram
+
+The arena is no longer open grassland with rolling hills: a procedural **lane network** decides where armies can walk, so where
+a commander builds its defence matters.
+
+- **Keeps.** Each stronghold sits in a level **keep** (a bowl of about 64 m radius) ringed by cliffs. A keep opens only
+  through its **two access gates**: narrow passes (about 26 m wide) that are the only way in or out. Everything a commander
+  builds stands in its keep or along its lanes.
+- **Lanes.** From each gate a lane winds through a **field clearing** (a Control Field: one in each lane), past a bend and
+  into **The Confluence**, the large central hub where all four lanes merge. The centre Control Field stands in the hub, off
+  its middle (the Broodmother's lair holds the middle). Lane maps always have 5 fields: centre, a flank pair and a home pair.
+- **Pockets.** Three or four side clearings open off each lane; wells, nests, abandoned outposts and Brood camps sit in them and
+  along the lanes. Spacing rules are a little looser than on the open map (the cliffs already part things); a placer that finds
+  nothing valid near its layout point tries points along the lanes before giving up.
+- **Highland.** Everything else is highland behind cliffs that nothing can climb: soldiers, bots, aliens, pets and workers stop
+  at the cliff foot, the nav grid treats the highland as closed, and the server refuses a person's movement report that climbs it.
+  Anything that would spawn or aim up there (raids from the arena edge, AI search, scout and rally points, beacon spots) is
+  pulled down onto the nearest lane.
+- **Procedural, fair.** The gate angles, the field clearings, bends, lane widths, pockets and the cliff noise come from the seed;
+  team 1's half is team 0's reflected through the centre, so both sides get the same network. Lane names come from data
+  (Cinder, Thorn, Gale and Frost Pass). Matches can still be played on the open map (`settings.lanes = false`).
+
+**The Breach Ram** is a two-handed melee siege weapon (Siege Foundry, 180 credits). It reaches about 3.4 m, swings every 2.4 s
+and deals ×6.5 against structures: roughly twice the Siege Launcher's sustained damage on a wall, but only from point blank, so
+its carrier has to fight its way up to a gate. Against soldiers and creatures it is weak (no multiplier). Its own action,
+**Breaching Blow** (structures only, ×2.5 damage, 12 s cooldown), is the burst that cracks a gate wall. A carrier keeps a pistol
+for anything that is not a structure.
+
+**AI.** The AI commander walls each access gate (a line of walls across the pass with a gap in the middle for its own soldiers)
+and may set sentries and cannons just behind the gates. Some sappers and breachers buy the Breach Ram once the Siege Foundry is
+up (a share by style, from data); a ram carrier prefers enemy structures, walls most of all, switches to its pistol for
+anything else, and uses the Breaching Blow when a structure is in reach.
+
+**As built.** `shared/game/lanes.js` draws the network from the seed (`generateLanes`) and holds its signed-distance shape (cliff
+relief, `walkable`, `snap`); `lanes-data.js` holds every number. `terrain.js` adds the relief; `physics.js` `cliffStop` stops a
+body at the foot; `nav.js` closes the highland; the placers (wells, nests, outposts, fields, camps, supply sites, seams) keep to
+the lanes. The `lanes` match system (`systems/lanes.js`) checks people's movement reports and gives `match.lanes` (gates, hub,
+stats). The ram is `WEAPONS.ram` (data.js) and `WEAPON_COMBAT.ram`; the Breaching Blow is `melee.breach` (melee-data.js,
+systems/melee.js). Tests: `tests/lanes.test.js`, `tests/breach-ram.test.js`; `npm run sim` prints a lanes line (gate walls,
+refused climbs, ram carriers, ram and launcher structure damage, Breaching Blows).
+
 ## 9. End of match
 
 **Contribution score** decides the draft order. Points for: damage to players and structures, kills and assists,

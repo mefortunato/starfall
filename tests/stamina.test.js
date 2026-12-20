@@ -102,7 +102,7 @@ test('profession and race modifiers (data): Aegis drains slower, Deadeye regener
 
 function person(profession = 'ravager', race = 'terran', systems = SYSTEMS) {
   const msgs = [];
-  const m = new Match({ seed: 7, soldiers: 0, systems });
+  const m = new Match({ settings: { lanes: false }, seed: 7, soldiers: 0, systems });
   const c = m.addClient((msg) => msgs.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'T', race, team: 0, role: 'soldier', profession });
   for (let i = 0; i < 80; i++) m.tick(DT);
@@ -188,7 +188,7 @@ test('prediction: the client meter stepped every frame agrees with the match met
 
 test('welcome carries the soldier modifiers; pets and aliens have no meter', () => {
   const got = [];
-  const m = new Match({ seed: 7, soldiers: 0 });
+  const m = new Match({ settings: { lanes: false }, seed: 7, soldiers: 0 });
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'T', race: 'kestrel', team: 0, role: 'soldier', profession: 'aegis' });
   const w = got.find((g) => g.t === 'welcome');
@@ -199,7 +199,7 @@ test('welcome carries the soldier modifiers; pets and aliens have no meter', () 
 // ---------------------------------------------------------------- bots
 
 test('bots obey the same meter: they sprint, run out, and never sprint on an empty one', () => {
-  const m = new Match({ seed: 11, soldiers: 5 });
+  const m = new Match({ settings: { lanes: false }, seed: 11, soldiers: 5 });
   let freeSprint = 0, sprinting = 0;
   const sprintSpeed = (p) => JOG_SPEED * getRace(p.race).speed * m.statsOf(p).speed * 1.25;
   for (let i = 0; i < 20 * 240; i++) {
@@ -219,7 +219,7 @@ test('bots obey the same meter: they sprint, run out, and never sprint on an emp
 });
 
 test('bots only start a sprint with enough meter and stop when it runs low (hysteresis)', () => {
-  const m = new Match({ seed: 5, soldiers: 1 });
+  const m = new Match({ settings: { lanes: false }, seed: 5, soldiers: 1 });
   const bot = [...m.players.values()].find((q) => q.bot);
   for (let i = 0; i < 400 && !bot.sta; i++) m.tick(DT);
   assert.ok(bot.sta, 'the bot spawned with a meter');

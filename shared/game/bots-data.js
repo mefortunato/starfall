@@ -4,6 +4,7 @@
 
 /** Thinking: how often a bot looks around and decides, and how skill (0..1) shapes it. */
 export const BOT = {
+  lineStep: 4,            // m between samples when a bot checks that a straight walk stays off a lane map's cliffs (bots.js walkableLine)
   combat: { chain: true }, // combat intent flags bots use (DESIGN §16.8): chain engages the nearest hostile when the fighting target dies, until the next decision picks its own
   think: [0.22, 0.1],     // s between decisions: first + random × second ...
   thinkSlow: 0.35,        // ... + (1 - skill) × this (slow reactions)
@@ -37,6 +38,7 @@ export const TARGETING = {
   teamThreat: 12,         // the target is attacking a teammate or one of our structures
   ar: 1.2,                // × the target's weapon AR (dangerous weapons first)
   turret: 30,             // turrets shoot back
+  ram: { structure: 45, wall: 70 }, // §8.7: a Breach Ram carrier goes for structures, walls first (it breaks the chokes)
   goal: 30,               // the structure the bot was sent to
   blocking: 70,           // an enemy structure blocking the bot's path
   stick: 14,              // the current target (do not flip-flop)
@@ -75,6 +77,9 @@ export const BOT_MELEE = {
   // `pistolBeyond` m that is itself a ranged attacker holding its distance (a spitter, a soldier with a ranged weapon)
   // while the melee fighter is hurt below `pistolHp` (else it keeps charging).
   grenadeReserve: 40,   // a bot buys grenades only with this much to spare (default-loadout.js)
+  // The Breach Ram (DESIGN §8.7): a bot of these styles takes it first, when its team has a Siege Foundry, if a hash of its id
+  // (salted apart from the melee one) falls under the share. A ram carrier uses it on structures and its pistol on the rest.
+  ramShare: { sapper: 0.5, breacher: 0.5 },
   pistolBeyond: 22,
   pistolHp: 0.45,
 };
@@ -110,8 +115,8 @@ export const COMMANDER_BANK = { flux: 500, extraCaps: { sentry: 2, cannon: 1, wa
  * closes in. vsStructure: distance from a structure's edge.
  */
 export const KEEP = {
-  pistol: 32, carbine: 38, scatter: 6, rail: 82, launcher: 48, grenade: 22, mender: 7, blade: 1.4, arcblade: 1.4, breaker: 1.6,
-  vsStructure: { pistol: 18, carbine: 20, scatter: 8, rail: 36, launcher: 44, grenade: 18, mender: 3, blade: 1.2, arcblade: 1.2, breaker: 1.4 },
+  pistol: 32, carbine: 38, scatter: 6, rail: 82, launcher: 48, grenade: 22, mender: 7, blade: 1.4, arcblade: 1.4, breaker: 1.6, ram: 1.6,
+  vsStructure: { pistol: 18, carbine: 20, scatter: 8, rail: 36, launcher: 44, grenade: 18, mender: 3, blade: 1.2, arcblade: 1.2, breaker: 1.4, ram: 1.4 },
   charge: 4,              // m from a structure's edge with Charge Placement ready
   scatterUse: 16,         // m: switch to the scattergun under this
   railUse: 22,            // m: switch to the rail lance over this
@@ -125,7 +130,7 @@ export const BOT_ACTIONS = {
     'perk.medic.revive', 'gear.field_patch', 'utility.stim', 'perk.vanguard.bulwark', 'gear.adrenal_surge',
     'perk.medic.triage', 'mender.surge', 'perk.vanguard.taunt', 'gear.shockwave', 'program.cloak', 'program.blink',
     'program.wall', 'scatter.pointblank', 'scatter.concuss', 'perk.breacher.charge', 'perk.breacher.overpressure',
-    'launcher.demolition', 'launcher.shrapnel', 'grenade.throw', 'perk.marksman.mark', 'perk.marksman.called',
+    'launcher.demolition', 'melee.breach', 'launcher.shrapnel', 'grenade.throw', 'perk.marksman.mark', 'perk.marksman.called',
     'rail.aimed', 'rail.overload', 'carbine.suppress', 'carbine.burst', 'pistol.quickdraw', 'program.overdrive',
     'program.jack', 'program.scan', 'program.beacon', 'melee.dash', 'melee.stagger', 'utility.mine', 'utility.decoy', 'utility.flare',
     'utility.repair', 'basic.reload',

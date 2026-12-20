@@ -17,6 +17,8 @@ import { STRUCTURES, WEAPONS, TEAMS, weaponUnlocked } from './data.js';
 import { WEAPON_COMBAT } from './combat-data.js';
 import { chooseDefaultLoadout } from './default-loadout.js';
 import { isMelee, isRanged, settleOf } from './melee-data.js';
+import { LANES } from './lanes-data.js';
+import { walkableLine } from './lanes.js';
 import { selectWeapon, startReload, magSize } from './arsenal.js';
 import { abilityParams } from './items.js';
 import {
@@ -379,11 +381,18 @@ export class Bot {
     return ((Math.imul(this.p.id + 1, 2654435761) >>> 0) % 1000) / 1000 < share;
   }
 
+  /** A Breach Ram carrier (when its team can field one)? A fixed hash of the id against its style's share, like wantsMelee. */
+  wantsRam() {
+    const share = BOT_MELEE.ramShare[this.style] ?? 0;
+    return ((Math.imul(this.p.id + 7, 2246822519) >>> 0) % 1000) / 1000 < share;
+  }
+
   chooseLoadout(tech, credits) {
     this.prepareGear();
     const st = STYLE_COMBAT[this.style];
     // The same function people's defaults use (default-loadout.js); the bot adds its style's weapons and its melee habit.
-    const prefer = this.wantsMelee() ? [...BOT_MELEE.weapons, ...st.primary] : st.primary;
+    let prefer = this.wantsMelee() ? [...BOT_MELEE.weapons, ...st.primary] : st.primary;
+    if (this.wantsRam()) prefer = ['ram', ...prefer];
     return chooseDefaultLoadout({ profession: this.p.prof, tech, credits, prefer, mender: !!st.mender, grenadeReserve: BOT_MELEE.grenadeReserve });
   }
 
@@ -810,6 +819,12 @@ export class Bot {
    */
   steer(x, z, nav = false) {
     const m = this.m, p = this.p;
+    // Lane maps: a goal up in the highland is walked to at the nearest walkable ground below it.
+    if (m.terrain.lanes && !m.terrain.walkable(x, z, -LANES.block)) {
+      let g = this.steerGoal;
+      if (!g || g.x0 !== x || g.z0 !== z) g = this.steerGoal = { x0: x, z0: z, ...m.terrain.lanes.snap(x, z, 1) };
+      x = g.x; z = g.z;
+    }
     const dx = x - p.pos.x, dz = z - p.pos.z, d = Math.hypot(dx, dz);
     if (d < 0.5) return null;
     const straight = { x: dx / d, z: dz / d };
@@ -817,12 +832,18 @@ export class Bot {
       let c = this.steerLos;
       if (!c || c.x !== x || c.z !== z || m.time - c.at > 0.5) {
         const y = m.terrain.heightAt(x, z);
-        c = this.steerLos = { x, z, at: m.time, ok: d < 6 || m.los([p.pos.x, p.pos.y + 1, p.pos.z], [x, y + 1, z]) };
+        c = this.steerLos = { x, z, at: m.time, ok: d < 6 || (m.los([p.pos.x, p.pos.y + 1, p.pos.z], [x, y + 1, z]) && this.walkableLine(x, z)) };
       }
       if (c.ok) return straight;
     }
     return this.navStep({ kind: 'point', x, z }) ?? straight;
   }
+
+  /** Lane maps: does the straight line from the bot to (x, z), d m long, stay on walkable ground (below the cliff foot)? */
+  walkableLine(x, z) {
+    return walkableLine(this.m.terrain, this.p.pos.x, this.p.pos.z, x, z, BOT.lineStep);
+  }
+
 
   navStep(goal) {
     const m = this.m, p = this.p;
@@ -853,7 +874,10 @@ export class Bot {
     // N.2b: a hurt melee fighter draws its pistol on a ranged foe it cannot close on.
     if (kind !== 'structure' && d > BOT_MELEE.pistolBeyond && hpShare(this.p) < BOT_MELEE.pistolHp && has('pistol')
       && items.some(isMelee) && rangedFoe(obj)) return 'pistol';
+    // A Breach Ram is for structures: anything else gets the pistol.
+    if (kind !== 'structure' && items.includes('ram') && has('pistol')) return 'pistol';
     if (kind === 'structure') {
+      if (has('ram')) return 'ram';
       if (has('launcher')) return 'launcher';
       if (has('scatter') && d < KEEP.scatterUse) return 'scatter';
     } else {
@@ -962,6 +986,7 @@ export class Bot {
     const g = this.goal();
     if (this.blocker && this.blocker.until < now) this.blocker = null;
     const recall = recalled(this); // called home to defend: leave the enemy base (bot-roles.js)
+    const ram = p.arsenal.items.includes('ram') ? TW.ram : null;
     for (const s of m.structures.values()) {
       if (s.team === p.team || s.hp <= 0 || (recall && this.blocker?.id !== s.id)) continue;
       const def = STRUCTURES[s.type];
@@ -969,6 +994,7 @@ export class Bot {
       if (d > BOT.structView || !sees(s)) continue;
       let sc = (def.wall ? TW.base.wall : w('structure')) - d * TW.dist;
       if (def.turret) sc += w('turret');
+      if (ram) sc += def.wall ? ram.wall : ram.structure;
       if (g && g.id === s.id) sc += TW.goal;
       if (this.blocker?.id === s.id) sc += TW.blocking;
       cands.push([sc, `s${s.id}`, 'structure']);
@@ -1196,6 +1222,7 @@ export class Bot {
       case 'perk.breacher.overpressure':
         return struct && c.attacking(p) && inRange(fid, range) ? {} : null;
       case 'launcher.demolition': return struct && inRange(fid, range) ? { target: fid } : null;
+      case 'melee.breach': return struct && inRange(fid, range) ? { target: fid } : null;
       case 'launcher.shrapnel':
         return foeOk && !splashRisk(m, foe.pos) && this.enemiesNear(foe.pos.x, foe.pos.z, BX.clusterRadius).length >= BX.cluster ? { target: fid } : null;
       case 'grenade.throw': {

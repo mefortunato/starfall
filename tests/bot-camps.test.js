@@ -18,7 +18,7 @@ const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** A full match whose commanders do nothing; every soldier but `n` team-0 bots is parked dead. */
 function arena({ seed = 7, n = 2 } = {}) {
-  const m = new Match({ seed, soldiers: 4, settings: {} });
+  const m = new Match({ seed, soldiers: 4, settings: { lanes: false } });
   m.vision.discoverAll(); // camp plans are tested here, not exploring
   run(m, MATCH.firstSpawnTime + 1);
   for (const t of m.teams) { t.ai.update = () => {}; t.order = null; }

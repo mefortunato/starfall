@@ -6,7 +6,7 @@ How the code is organised and how a match runs. Read this before changing the si
 
 ```
 shared/                 Runs on both server and client
-  terrain.js            Seeded heightfield, biomes, colours; flattens bases/wells ("flats")
+  terrain.js            Seeded heightfield, biomes, colours; flattens bases/wells ("flats"); lane maps add the cliff relief (opts.lanes: wallDepth, walkable)
   collision.js          Colliders: boxes/cylinders/ramps in a spatial grid, movement resolution, raycasts
   races.js, constants.js  Race stats; tick rate, speeds, limits
   game/
@@ -19,6 +19,9 @@ shared/                 Runs on both server and client
     inventory-data.js   Inventory numbers (pickup range, equip radius, crate lifetimes)
     stats.js            Soldier stats object (multipliers) read by physics, arsenal and damage
     map.js              generateMap(seed): bases, flux wells, flats; mapTerrain(map)
+    lanes.js            Lane maps (DESIGN 8.7): generateLanes(map) (keeps, two access gates each, four lanes with a field clearing, pockets, the
+                        Confluence hub, lane wells), the cached signed-distance LaneShape (edge, relief, walkable, snap), terrainOpts, onLanes,
+                        walkableOn, reservedSites, laneCandidates; numbers in lanes-data.js LANES (system systems/lanes.js)
     rules.js            Tech, territory, placement (canPlace), shields
     match.js            Match: the authoritative simulation (players, combat, structures, economy, snapshots)
     systems/            Pluggable mechanics (hooks into Match); index.js lists them
@@ -240,6 +243,7 @@ database configured) play as before.
 
 | System | Client → match | Match → client |
 |---|---|---|
+| lanes (8.7) | — (a person's `s` report that climbs past the cliff foot is refused with `correct`) | none: both sides draw the lane network from the seed and `mapOpts.lanes`. API `match.lanes = { shape, gates(team), hub, stats: { refused } }` (absent on an open map, `settings.lanes = false`); numbers in `shared/game/lanes-data.js` |
 | services (N.4) | svc `{ on }`, swap `{ primary, mender, grenades }` | svc `{ on, why? }` (screen opened / closed: `left`, `dead`, `closed`, `over`), arsenal `{ items, cur, ammo, credits }` (your arsenal was rebuilt by a swap), heal `{ s }` (0 none, 1 healing, 2 blocked by enemies or a recent hit, 3 in range, unhurt; on change only). Errors as `err` |
 | locker (N.5d) | lockerput `{ uid }` (a found pack item; soldier alive within the services range of the own stronghold), lockertake `{ id }` (same range; needs a free pack slot; the item arrives as an ordinary found item with its uid, base, tier and traits), lockerres `{ id, to?, prof? }` (commander only: reserve for a soldier of the team by id or for a profession; neither field clears it), lockerrule `{ rule }` (commander only: `anyone` = anyone takes unreserved items and a reserved one only its holder, `reserved` = only reserved items, only by their holder) | lockerstate `{ items: [{ id, item, by, name, res }], rule, cap }` (own team only, on every change; `res` is null, `{ to, name }` or `{ prof }`); welcome.sys.locker (the same without `t`); refusals are `err` with `id: 'locker'`. Only items with `found: true` can be sent (Vault and loadout gear stays personal); a put into a full locker expires the oldest unreserved item (all reserved = refused); per-player rate limit. Numbers in `shared/game/locker-data.js`, rules in `systems/locker.js` (`match.locker`: list, put, take, reserve, setRule, stats), bot and AI-commander use in `bot-locker.js`. Client half `client/src/systems/locker.js` |
 | inventory (P1, D.1, G.4) | pickup, drop, equip, program, utility | inv (now with `att`: uids of the owner's attuned found items, and `carry`: `{ uid: whole seconds carried }` of the other found items; re-sent when one becomes attuned), gear `{ id, worn }` (broadcast when a player's or bot's worn armor pieces change; `welcome.sys.inventory.worn` carries initial `{ [id]: worn }`), loot, lootdel, invdrop `{ items: [{ base, tier }] }` (to the victim: what its death dropped) |
