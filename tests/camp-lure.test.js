@@ -151,7 +151,13 @@ test('assist: a ring mob shot at the ring (not lured) calls its mates and the bo
   const { m, p } = setup();
   const camp = firstCamp(m);
   place(m, p, camp.x + 40, camp.z);
-  const [a, b] = [...camp.mobs];
+  // Ring spacing comes from the camp layout (G.6 spread it out), so pick a mob with a mate inside the assist radius
+  // instead of assuming the first one has one.
+  const mobs = [...camp.mobs];
+  const near = (u, v) => u !== v && flat(u.pos, v.pos) <= CAMPS.assist.radius;
+  const a = mobs.find((u) => mobs.some((v) => near(u, v)));
+  assert.ok(a, 'some ring mob has a mate within the assist radius');
+  const b = mobs.find((v) => v !== a);
   m.damageEntity(a, 1, p, 'carbine');
   run(m, CAMPS.assist.delay + 0.3);
   const woke = [...camp.mobs].filter((x) => x !== a && x.ai.tp === p);
