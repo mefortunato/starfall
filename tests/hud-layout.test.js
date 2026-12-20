@@ -87,5 +87,5 @@ test('the panel table is consistent', () => {
 
 test('the bottom row is never shared: only bottom-row panels live there', () => {
   const bottom = Object.entries(PANELS).filter(([, d]) => d.region === 'bottom').map(([id]) => id).sort();
-  assert.deepEqual(bottom, ['action-bar', 'command-bar', 'help', 'profession-badge', 'services-heal', 'vitals']);
+  assert.deepEqual(bottom, ['action-bar', 'command-bar', 'help', 'pperk-strip', 'profession-badge', 'services-heal', 'vitals']);
 });
