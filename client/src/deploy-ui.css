@@ -39,17 +39,20 @@
 }
 
 /* ---- The explanation panel */
-.spec-detail { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--sf-line-soft); border-radius: var(--sf-radius-sm); background: var(--sf-panel-2); font-size: 12px; line-height: 1.4; }
-.spec-detail h4 { margin: 0 0 4px; font-size: 12px; letter-spacing: 0.08em; color: var(--sf-gold); text-transform: uppercase; font-weight: normal; }
-.spec-detail .spec { padding: 5px 0; border-top: 1px solid var(--sf-line-soft); }
-.spec-detail .spec b { color: var(--sf-text); margin-right: 6px; }
-.spec-detail .spec-desc { color: var(--sf-text-dim); }
-.spec-detail .spec-nums { color: #ffe9a6; }
-.spec-detail .spec-meta { color: var(--sf-text-dim); font-size: 11px; }
-.spec-detail .spec-mod { color: #8fe8ff; font-size: 11px; }
-.spec-detail .spec-mod.none { color: var(--sf-text-dim); }
-.spec-detail .spec-pair { margin-top: 4px; padding-top: 5px; border-top: 1px solid var(--sf-line-soft); color: var(--sf-gold); font-size: 11px; }
-.spec-detail .spec-none { margin: 0; color: var(--sf-text-dim); }
+.spec-wrap { display: grid; margin-top: 8px; }
+.spec-wrap > * { grid-area: 1 / 1; min-width: 0; }
+.spec-wrap > .spec-ghost { visibility: hidden; pointer-events: none; }
+.spec-detail, .spec-ghost { padding: 8px 10px; border: 1px solid var(--sf-line-soft); border-radius: var(--sf-radius-sm); background: var(--sf-panel-2); font-size: 12px; line-height: 1.4; }
+:is(.spec-detail, .spec-ghost) h4 { margin: 0 0 4px; font-size: 12px; letter-spacing: 0.08em; color: var(--sf-gold); text-transform: uppercase; font-weight: normal; }
+:is(.spec-detail, .spec-ghost) .spec { padding: 5px 0; border-top: 1px solid var(--sf-line-soft); }
+:is(.spec-detail, .spec-ghost) .spec b { color: var(--sf-text); margin-right: 6px; }
+:is(.spec-detail, .spec-ghost) .spec-desc { color: var(--sf-text-dim); }
+:is(.spec-detail, .spec-ghost) .spec-nums { color: #ffe9a6; }
+:is(.spec-detail, .spec-ghost) .spec-meta { color: var(--sf-text-dim); font-size: 11px; }
+:is(.spec-detail, .spec-ghost) .spec-mod { color: #8fe8ff; font-size: 11px; }
+:is(.spec-detail, .spec-ghost) .spec-mod.none { color: var(--sf-text-dim); }
+:is(.spec-detail, .spec-ghost) .spec-pair { margin-top: 4px; padding-top: 5px; border-top: 1px solid var(--sf-line-soft); color: var(--sf-gold); font-size: 11px; }
+:is(.spec-detail, .spec-ghost) .spec-none { margin: 0; color: var(--sf-text-dim); }
 
 @media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
   .rs-cols { grid-template-columns: 1fr; gap: 10px; }
@@ -61,7 +64,7 @@
   .dm-wrap { width: min(150px, 38vw); }
   .deploy-at .spawns { grid-template-columns: 1fr; }
   .dm-caption { font-size: 10px; }
-  .spec-detail { font-size: 11px; }
+  .spec-detail, .spec-ghost { font-size: 11px; }
   /* The deploy sheet fills a phone screen: the Control Fields list (drawn over it) would hide the map and the options. */
   #hud:has(#respawn:not([hidden])) .fld-list { display: none !important; }
 }
