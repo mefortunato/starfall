@@ -39,9 +39,15 @@
 }
 
 /* ---- The explanation panel */
-.spec-wrap { display: grid; margin-top: 8px; }
-.spec-wrap > * { grid-area: 1 / 1; min-width: 0; }
-.spec-wrap > .spec-ghost { visibility: hidden; pointer-events: none; }
+.spec-wrap {
+  /* As tall as the longest explanation (the hidden copies), but no taller than the screen allows: on a short screen a
+     long explanation scrolls inside the panel, so the sheet keeps one size and leaves the HUD under it uncovered. */
+  --spec-cap: max(120px, calc(100vh - 580px));
+  display: grid; margin-top: 8px;
+}
+.spec-wrap > * { grid-area: 1 / 1; min-width: 0; max-height: var(--spec-cap); box-sizing: border-box; }
+.spec-wrap > .spec-detail { overflow-y: auto; }
+.spec-wrap > .spec-ghost { visibility: hidden; pointer-events: none; overflow: hidden; }
 .spec-detail, .spec-ghost { padding: 8px 10px; border: 1px solid var(--sf-line-soft); border-radius: var(--sf-radius-sm); background: var(--sf-panel-2); font-size: 12px; line-height: 1.4; }
 :is(.spec-detail, .spec-ghost) h4 { margin: 0 0 4px; font-size: 12px; letter-spacing: 0.08em; color: var(--sf-gold); text-transform: uppercase; font-weight: normal; }
 :is(.spec-detail, .spec-ghost) .spec { padding: 5px 0; border-top: 1px solid var(--sf-line-soft); }
@@ -65,6 +71,7 @@
   .deploy-at .spawns { grid-template-columns: 1fr; }
   .dm-caption { font-size: 10px; }
   .spec-detail, .spec-ghost { font-size: 11px; }
+  .spec-wrap { --spec-cap: none; } /* the phone sheet scrolls as a whole */
   /* The deploy sheet fills a phone screen: the Control Fields list (drawn over it) would hide the map and the options. */
   #hud:has(#respawn:not([hidden])) .fld-list { display: none !important; }
 }
