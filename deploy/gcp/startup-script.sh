@@ -28,8 +28,11 @@ fi
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1; then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
-  apt-get install -y -qq docker.io docker-compose-v2 git >/dev/null
+  apt-get install -y -qq docker.io git >/dev/null
+  # Ubuntu names the Compose v2 plugin docker-compose-v2; Debian ships it as docker-compose.
+  apt-get install -y -qq docker-compose-v2 >/dev/null 2>&1 || apt-get install -y -qq docker-compose >/dev/null
 fi
+docker compose version >/dev/null 2>&1 || { echo "docker compose (v2) is not available on this image; use Ubuntu 24.04" >&2; exit 1; }
 systemctl enable --now docker >/dev/null
 
 if [ ! -d "$DIR/.git" ]; then git clone --depth 1 "$REPO" "$DIR"; fi
