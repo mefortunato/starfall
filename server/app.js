@@ -149,7 +149,8 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
   });
 
   // ------------------------------------------------------------ sockets
-  const wss = new WebSocketServer({ noServer: true, maxPayload: cfg.maxMessageBytes });
+  // maxPayload also caps a compressed message's inflated size, so compression adds no decompression-bomb risk.
+  const wss = new WebSocketServer({ noServer: true, maxPayload: cfg.maxMessageBytes, perMessageDeflate: !!cfg.wsCompression });
   const wsOriginOk = (req) => {
     const origin = req.headers.origin;
     if (!origin) return true;
@@ -294,7 +295,7 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
         server.once('error', reject);
         server.listen(cfg.port, () => {
           const port = server.address().port;
-          log.start({ port, mode: prod ? 'production' : 'dev', version: VERSION, online: !cfg.disableOnline, maxPlayers: cfg.maxPlayers });
+          log.start({ port, mode: prod ? 'production' : 'dev', version: VERSION, online: !cfg.disableOnline, maxPlayers: cfg.maxPlayers, compression: !!cfg.wsCompression });
           if (!quiet && !prod) console.log(`Starfall (dev) on http://localhost:${port}`);
           resolve(port);
         });

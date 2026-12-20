@@ -33,7 +33,8 @@ Needs Node 20 or newer (22.13 or newer if you use a local SQLite file for accoun
 | `ENDED_CLOSE_SECONDS` | 30 | A finished created match closes this long after it ended (the end screen). With a database the clock starts when the draft is over and the result is saved, not at the end of the game (P5.3) |
 | `TICK_BUDGET_MS` | 40 | One scheduler pass runs matches until this much time has passed; the rest owe their tick to the next pass |
 | `MSG_RATE` / `MSG_BURST` | 60 / 120 | Messages per second a socket may send (a client sends about 20) and the burst; extra messages are dropped, a socket that keeps flooding is closed |
-| `MAX_MESSAGE_BYTES` | 8192 | Largest message; bigger ones close the socket |
+| `MAX_MESSAGE_BYTES` | 8192 | Largest message; bigger ones close the socket. For a compressed message the limit applies to its inflated size |
+| `WS_COMPRESSION` | on | WebSocket compression (permessage-deflate, `ws` defaults). `0` turns it off. See [Bandwidth and compression](#bandwidth-and-compression) |
 | `TRUST_PROXY` | off | `1` reads the client address from `X-Forwarded-For` (set it only behind your own proxy, which must append the real address). Addresses are used for in-memory rate limits only and are never logged or stored |
 | `STARFALL_DB_URL` | unset | Unset = **no database**: guests only, accounts disabled. A path or `file:` URL = local SQLite (`node:sqlite`). `libsql://...` or `https://...` = Turso. |
 | `STARFALL_DB_TOKEN` | unset | Turso auth token. Secret. Never logged; the log shows only the scheme and host. |
@@ -101,11 +102,28 @@ STARFALL_DB_URL=./data/starfall.db npm run dev     # creates the file and schema
   `shared/game/draft-data.js`; the draft can hold a finished match for up to `LOBBY.draftMaxSeconds`, 400 s, in `server/lobby-data.js`).
   Failed writes are retried three times, then logged as `outcome` errors (message only) and the player is told it was not saved.
 
+## Bandwidth and compression
+
+Almost all of the server's outbound traffic is snapshots: 20 a second to every connected player. Measured on a 12-minute
+5v5 match (one player's stream, `tests/ws-compression.test.js` checks the direction of it):
+
+| | Wire traffic per online player |
+|---|---|
+| Compression off | about 19 KB/s, 68 MB per player-hour |
+| Compression on (default) | about 2.5 KB/s, 9 MB per player-hour (87% less) |
+
+The cost is on the server: about 0.2% of a core per connected player (each socket has its own compressor, so it grows
+with players, not matches) and about 250 KB of memory per socket. Latency added is about 0.1 ms a message. Every
+browser negotiates it automatically; with a proxy or CDN in front, check that the `/ws` response carries
+`Sec-WebSocket-Extensions: permessage-deflate` (browser devtools, Network tab). Turn it off (`WS_COMPRESSION=0`) only if
+CPU, not traffic, is what you are short of. Smaller tunings (no context takeover, a smaller window) save far less
+(34 MB and 28 MB per player-hour), so the setting is a plain on/off.
+
 ## Health, logs, shutdown
 
 - `GET /healthz` returns JSON (`ok`, `version`, `online`, `connections`, `players`, `maxPlayers`, `full`, `matches`, `maxMatches`) and
   status 503 while shutting down. It contains nothing about players.
-- Logs are JSON lines on stdout: `start`, `stop`, `match_start`, `match_end`, `connections`, `refused`, `feedback`
+- Logs are JSON lines on stdout: `start` (includes `compression`), `stop`, `match_start`, `match_end`, `connections`, `refused`, `feedback`
   (result only), `error`. They never hold addresses, names, chat or report text. Let the host (systemd, Docker) keep them.
 - `SIGTERM` or `SIGINT` shuts down cleanly: new joins are refused, players are told and disconnected, then the process
   exits (forced after a few seconds).
