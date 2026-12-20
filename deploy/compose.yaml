@@ -6,6 +6,9 @@
 # Settings: deploy/.env (not in git). DOMAIN is required; any variable from docs/DEPLOY.md can be added there.
 services:
   starfall:
+    # Continuous deployment runs the image CI pushed for one commit (STARFALL_TAG, set by update.sh in .env);
+    # without one, `docker compose up -d --build` builds the same image here from the checkout.
+    image: ghcr.io/mefortunato/starfall:${STARFALL_TAG:-latest}
     build: ..
     restart: unless-stopped
     env_file: .env
