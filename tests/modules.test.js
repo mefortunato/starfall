@@ -21,7 +21,7 @@ const mod = (base, tier = 1) => ({ uid: `${base}#${tier}`, base: `module.${base}
  * name on team 0 (the first takes the commander seat) and returns the clients' messages.
  */
 function setup({ equip = {}, systems = [modules], seed = 5 } = {}) {
-  const m = new Match({ seed, soldiers: 1, systems });
+  const m = new Match({ seed, soldiers: 2, systems }); // 2: a commander steps down only into a free soldier seat (2c0a751), and Bo holds one
   m.inventory = { modulesOf: (p) => equip[p.name] || [] };
   const people = {};
   for (const [i, name] of Object.keys(equip).entries()) {
