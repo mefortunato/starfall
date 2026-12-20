@@ -17,6 +17,7 @@ soldier as default, Q.4/Q.4b four races on it, AI.place-ctx, Track A aim mode A.
 **Owner decision 2026-12-14: desktop-first.** New features need no phone layout or touch path; touch-only devices get a notice
 (`client/src/desktop-only*.js`, "Try anyway"). Phone/touch smoke scenarios (`*-phone`, `*-mobile`, `*-landscape`) and the two touch
 HUD-audit sizes are out of the gate; run them with `--phone` only when touching that code on purpose. DESIGN §2.
+**Planned 2026-12-20:** Track R roguelike personal perks (DESIGN §16.5), R.1 first; R.2 and R.3 in parallel after it.
 **Ask before starting:** N.6 resource economy and workers (design proposal first), anything not in the list above.
 
 **Owner decisions in force:** Quaternius base characters; combat slow and strategic; sprint is hold-Shift with stamina; Vey are green;
@@ -171,6 +172,21 @@ G.4 absorbs Q.3 (gear sockets) and Q.5 (tier visuals).
 |---|---|---|
 | L.1 | **Lane maps.** `shared/game/lanes.js` + `lanes-data.js`: seeded, mirrored lane network (keeps with two gates, four lanes, pockets, The Confluence hub), cliffs (`terrain.wallDepth`/`walkable`, `physics.cliffStop`, closed highland in nav, server refuses climb reports), a Control Field per lane plus the centre field, wells/outposts/camps/nests/supply placed on the lanes. `settings.lanes: false` keeps the old open map (tests that place units by coordinates, `tools/duel.mjs`). Tests: `tests/lanes.test.js`. | done (2026-12-19). Follow-ups: rare placement overlaps on about 1 seed in 40 (`field`–`outpost`, `field`–`well`); a human playtest of lane widths and gate choke size |
 | L.2 | **Breach Ram** (Siege Foundry): two-handed melee siege weapon (`structMul` 6.5) and the **Breaching Blow** action (`melee.breach`, structures only). Bots: `ramShare`, `TARGETING.ram`, `weaponFor`; the AI commander walls its gates. `npm run sim` prints a `lanes` line (gate walls, refused climbs, ram carriers, ram damage, blows). Tests: `tests/breach-ram.test.js`. | done (2026-12-19). Follow-ups: bots use the Breaching Blow rarely (0–4 per sim); strongholds still fall mostly to aliens rather than soldiers; launcher damage in the sim line misses rocket blasts |
+
+## Track R: roguelike personal perks (owner request 2026-12-20; DESIGN §16.5)
+
+Why: the owner wants faster personal levels and a draft of 3 random cards per level that still lets players build into
+their profession's role, plus cards that make unusual builds. Owner decisions: about 16–17 picks per match (20 levels,
+100 XP to the first); no forced auto-pick for humans (offers queue and the picker opens on the respawn screen); a hard
+cap of 3 keystones; profession roles (tank, healer, support, damage, pet) replace the Breacher, Marksman, Medic and
+Vanguard lines.
+
+| ID | Wave | Package | Owns | Touches | Depends on | Status |
+|---|---|---|---|---|---|---|
+| R.1 | 1 | **Draft data and system.** Card schema and a pool of about 50 cards (role, theme, combo, keystone), the eight existing perk actions moved onto cards, the three-slot seeded offer, queue, rerolls, keystone cap, catch-up XP, trigger effect kinds, the new `pperk` / `pperkReroll` / `pperks` wire (register in `docs/ARCHITECTURE.md`), `match.pperks` API (`pick`, `reroll`, `tags`; keep `has`, `owned`, `actions`). Tests: deterministic offers, picks outside the offer refused, role-slot guarantee, requirements, exclusions, stacks, cap, queue, rerolls, each trigger kind. | `shared/game/personal-perks-data.js`, `shared/game/systems/personal-perks.js`, `tests/personal-perks.test.js` | `tests/actions.test.js`, `tests/bots-combat.test.js` (perk helpers) | — | todo |
+| R.2 | 2 | **Bots and sim** (Opus: bots). Card scoring by role, owned tags, AI weight and seeded noise; bot rerolls; use rules for any new perk action; sim line with levels, top tags, keystones and build diversity. Acceptance: across 20 seeds every card is picked at least once and no keystone is in more than 40% of builds. | `shared/game/bots.js` perk cases, `bots-data.js` perk weights | `tools/sim.mjs` | R.1 | todo |
+| R.3 | 2 | **Client picker.** Rebuild the perks panel as a 3-card picker (rarity frames, tag chips, combo hints, reroll, queued badge, keys 1/2/3), a "perk ready (K)" pip on the XP bar, auto-open on the respawn screen, a build summary by tag. Smoke scenario and HUD audit. | `client/src/pperks-panel.js`, its CSS | `client/src/game.js` (respawn hook only) | R.1 wire | todo |
+| R.4 | 3 | **Balance pass.** Data only: `baseXp`, growth, card values and keystone weights against `npm run sim` across seeds and `tools/pair-balance.mjs`. README perk section and controls. | data only, `README.md` | | R.2, R.3 | todo |
 
 ## Track V: visual quality (independent)
 
