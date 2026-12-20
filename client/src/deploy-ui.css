@@ -40,14 +40,14 @@
 
 /* ---- The explanation panel */
 .spec-wrap {
-  /* As tall as the longest explanation (the hidden copies), but no taller than the screen allows: on a short screen a
-     long explanation scrolls inside the panel, so the sheet keeps one size and leaves the HUD under it uncovered. */
+  /* Hidden copies of every explanation share the panel's cell, so the panel is as tall as the longest one and the sheet
+     keeps one size whatever you point at. On a short screen the copies reserve only what fits above the HUD under the
+     sheet; a longer explanation then grows the panel (the sheet is top anchored, so only its bottom edge moves). */
   --spec-cap: max(120px, calc(100vh - 580px));
   display: grid; margin-top: 8px;
 }
-.spec-wrap > * { grid-area: 1 / 1; min-width: 0; max-height: var(--spec-cap); box-sizing: border-box; }
-.spec-wrap > .spec-detail { overflow-y: auto; }
-.spec-wrap > .spec-ghost { visibility: hidden; pointer-events: none; overflow: hidden; }
+.spec-wrap > * { grid-area: 1 / 1; min-width: 0; box-sizing: border-box; }
+.spec-wrap > .spec-ghost { visibility: hidden; pointer-events: none; max-height: var(--spec-cap); overflow: clip; }
 .spec-detail, .spec-ghost { padding: 8px 10px; border: 1px solid var(--sf-line-soft); border-radius: var(--sf-radius-sm); background: var(--sf-panel-2); font-size: 12px; line-height: 1.4; }
 :is(.spec-detail, .spec-ghost) h4 { margin: 0 0 4px; font-size: 12px; letter-spacing: 0.08em; color: var(--sf-gold); text-transform: uppercase; font-weight: normal; }
 :is(.spec-detail, .spec-ghost) .spec { padding: 5px 0; border-top: 1px solid var(--sf-line-soft); }
