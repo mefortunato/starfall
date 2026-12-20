@@ -38,6 +38,7 @@ export function loadConfig(env = process.env, over = {}) {
     messagesPerSec: num(env.MSG_RATE, LIMITS.messagesPerSec, 1, 1000),
     messageBurst: num(env.MSG_BURST, LIMITS.messageBurst, 1, 5000),
     maxMessageBytes: Math.round(num(env.MAX_MESSAGE_BYTES, LIMITS.maxMessageBytes, 256, 65536)),
+    wsCompression: env.WS_COMPRESSION === undefined || env.WS_COMPRESSION === '' ? LIMITS.wsCompression : flag(env.WS_COMPRESSION),
     restartDelay: MATCH.restartDelay,
     // Accounts and storage (P5.1). Unset STARFALL_DB_URL = no database: guests only, accounts off. A plain path or file:
     // URL = local SQLite (node:sqlite); libsql:// or https:// = Turso (libSQL) through @libsql/client. Secrets come

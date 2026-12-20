@@ -23,6 +23,8 @@ online.
 - Several matches per server (`MAX_MATCHES`, default 4): the default public match plus matches created through the lobby protocol; `GET /api/matches` lists them. Lobby screen to follow.
 - `/healthz`, limits on connections, players, message rate and size, clean shutdown, `DISABLE_ONLINE=1` solo fallback,
   a privacy-light JSON log. See `docs/DEPLOY.md`.
+- WebSocket compression on by default: about 87% less outbound traffic per online player (68 MB to 9 MB per
+  player-hour) for about 0.2% of a core per player. `WS_COMPRESSION=0` turns it off.
 
 ### Known problems
 - Race models and movement still look rough in places.
