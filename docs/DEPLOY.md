@@ -178,15 +178,49 @@ it is safe to run again.
 - **Idle reclaim:** Oracle can reclaim an Always Free VM that stays almost idle for 7 days. Upgrading the account to Pay
   As You Go (still $0 inside the free limits) is the usual way to avoid it.
 
+## Google Cloud (e2-micro)
+
+An Always Free `e2-micro` (2 shared vCPUs, about a quarter of one sustained, 1 GB RAM) holds about two matches.
+`deploy/gcp/startup-script.sh` sets it up on every boot: 2 GB of swap, Docker, the checkout in `/opt/starfall`,
+`deploy/.env`, then `deploy/compose.yaml` (the game behind Caddy). It pulls CI's amd64 image; if none fits it builds
+locally (10-20 minutes with swap).
+
+### Create the VM (console)
+
+Compute Engine, VM instances, **Create instance**:
+
+| Section | Setting |
+|---|---|
+| Region / zone | `us-west1`, `us-central1` or `us-east1` (only these are free), any zone |
+| Machine | E2, **e2-micro** |
+| OS and storage, **Change** (the boot disk itself) | **Ubuntu 24.04 LTS (x86/64)**, disk type **Standard persistent disk**, **30 GB**. Change the boot disk here; do not add a second disk. The free tier covers 30 GB of standard disk in total, and *Balanced* is billed |
+| Networking, Firewall | **Allow HTTP traffic** and **Allow HTTPS traffic** |
+| Networking, network interface | External IPv4 **Ephemeral** (promote to static later for a domain) |
+| Advanced, Management, Automation, **Startup script** | all of `deploy/gcp/startup-script.sh` |
+
+Progress: the VM's **SSH** button, then `sudo tail -f /var/log/starfall-setup.log` (ends with the address and
+`DONE`). The script runs again at every boot and only redoes what is missing, so after fixing something, **Reset** the
+VM or run `sudo google_metadata_script_runner startup`.
+
+### Your own domain
+
+1. **VPC network, IP addresses**: promote the VM's external address to **static**. Check Google's current IP address pricing: external IPv4 addresses may be billed, attached or not.
+2. Point the domain's A record at it.
+3. Once DNS answers with that IP: VM, **Edit**, **Metadata**, add `starfall-domain` = your domain, **Save**, then
+   **Reset**. Caddy gets the certificate on the next start.
+
+Continuous deployment works as on any host (below): `deploy/oracle/setup-deploy-user.sh` and `update.sh` are not
+Oracle-specific.
+
 ## Continuous deployment (GitHub Actions)
 
 Two workflows in `.github/workflows/`:
 
 - **`ci.yml`** runs `npm run check` (unit tests, an AI-only match that must end, the build) on every pull request.
 - **`deploy.yml`** runs on every push to `main` (and by hand from the Actions tab): the same check, then it builds the
-  image natively on GitHub's ARM runner (`ubuntu-24.04-arm`; the Ampere VM is arm64), pushes it to
-  `ghcr.io/mefortunato/starfall` as `:<commit sha>` and `:latest`, then connects to the server over SSH and runs
-  `deploy <sha>`. The server moves its checkout to that commit, pulls that image, restarts and checks `/healthz`.
+  image natively for **arm64** (GitHub's ARM runner; Ampere VMs) and **amd64** (the standard runner; e2-micro, Cloud
+  Run, most VMs) in parallel, joins them in `ghcr.io/mefortunato/starfall` as `:<commit sha>` and `:latest` (each
+  server pulls its own CPU's variant), then connects to the server over SSH and runs `deploy <sha>`. The server moves its checkout to that commit, pulls that image, restarts and checks `/healthz`.
 
 The SSH key can do nothing but that: its `authorized_keys` line forces `/usr/local/bin/starfall-deploy`, which accepts
 only `deploy <40-character sha>` and runs `deploy/update.sh` through one sudoers rule. Anyone who can push to `main`
