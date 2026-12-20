@@ -23,6 +23,7 @@ import { weaponSpecials, specialsSummary, specialsText } from './special-info.js
 import { DEPLOY_TEXT } from './deploy-map-data.js';
 import { SPECIAL_TEXT } from './special-info-data.js';
 import { AttackBar } from './attack-bar.js';
+import { makeTabs } from './ui-tabs.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -56,6 +57,7 @@ export class Hud {
     this.loadout = remembered || this.defaultLoadout();
     this.spawnAt = null;
     this.deployMap = new DeployMap(this); // the map on the deploy screen and the spawn marker on the minimap (deploy-ui.js)
+    this.shopTab = 'primary'; // the open tab of the loadout pickers (deploy sheet and services screen)
     this.specPin = null;  // the weapon whose special attacks the player pinned open (info button), else the hovered or picked one
     this.respawnKey = '';
     this.cmdKey = '';
@@ -295,22 +297,32 @@ export class Hud {
     const l = this.loadout;
     const set = (patch) => { this.pick(patch); this.respawnKey = ''; sfx.buy(); };
 
-    this.loadoutShop(body, l, set);
+    // Two columns, no scroll bar: the loadout (tabs: primary weapon, extras; the specials explanation under them) beside the
+    // spawn map and its options; the cost, warnings and Take command in a row underneath.
+    const cols = el('div', 'rs-cols');
+    const shop = el('div', 'rs-shop');
+    this.loadoutShop(shop, l, set);
+    const where = el('div', 'rs-where');
+    cols.append(shop, where);
+    body.append(cols);
     const cost = loadoutCost({
       primary: l.primary && weaponUnlocked(l.primary, tech) ? l.primary : null,
       mender: l.mender && weaponUnlocked('mender', tech), grenades: l.grenades && weaponUnlocked('grenade', tech),
     });
-    const sum = el('p', `cost ${cost > g.credits ? 'short' : ''}`, `Loadout ¤ ${cost} · you have ¤ ${g.credits}${cost > g.credits ? ' — extras you can\'t afford are left behind' : ''}`);
-    body.append(sum);
+    const foot = el('div', 'rs-foot');
+    const notes = el('div', 'rs-notes');
+    notes.append(el('p', `cost ${cost > g.credits ? 'short' : ''}`, `Loadout ¤ ${cost} · you have ¤ ${g.credits}${cost > g.credits ? ' — extras you can\'t afford are left behind' : ''}`));
     const issue = primaryLoadoutIssue({ primary: l.primary, tech, credits: g.credits, profession: this.profession() });
     if (issue?.kind === 'locked') {
-      body.append(el('p', 'cost short', `${WEAPONS[l.primary].name} isn't unlocked yet, so you'll deploy with ${issue.fallback ? WEAPONS[issue.fallback].name : 'the sidearm'}. Pick another weapon, or ask your commander to build what it needs.`));
+      notes.append(el('p', 'cost short', `${WEAPONS[l.primary].name} isn't unlocked yet, so you'll deploy with ${issue.fallback ? WEAPONS[issue.fallback].name : 'the sidearm'}. Pick another weapon, or ask your commander to build what it needs.`));
     } else if (issue?.kind === 'cost') {
-      body.append(el('p', 'cost short', `${WEAPONS[l.primary].name} costs ¤ ${WEAPONS[l.primary].cost} (you have ¤ ${g.credits}), so you'll deploy with ${issue.fallback ? WEAPONS[issue.fallback].name : 'the sidearm'}.`));
+      notes.append(el('p', 'cost short', `${WEAPONS[l.primary].name} costs ¤ ${WEAPONS[l.primary].cost} (you have ¤ ${g.credits}), so you'll deploy with ${issue.fallback ? WEAPONS[issue.fallback].name : 'the sidearm'}.`));
     }
+    foot.append(notes);
+    body.append(foot);
 
-    body.append(el('h3', null, DEPLOY_TEXT.heading));
-    body.append(el('p', 'dm-hint', DEPLOY_TEXT.hint));
+    where.append(el('h3', null, DEPLOY_TEXT.heading));
+    where.append(el('p', 'dm-hint', DEPLOY_TEXT.hint));
     const dm = this.deployMap, deployAt = el('div', 'deploy-at');
     const sp = el('div', 'spawns');
     for (const s of points) {
@@ -324,11 +336,11 @@ export class Hud {
       sp.append(b);
     }
     deployAt.append(dm.mount(), sp);
-    body.append(deployAt);
+    where.append(deployAt);
     if (g.teamInfo[g.team]?.commander == null) {
       const cmd = el('button', 'take-command', 'Take command of the team');
       cmd.onclick = () => g.net.send({ t: 'role', role: 'commander' });
-      body.append(cmd);
+      foot.append(cmd);
     }
   }
 
@@ -345,7 +357,9 @@ export class Hud {
     const detail = el('div', 'spec-detail');
     let hovered = null;
     const showSpecials = () => {
-      const id = hovered ?? this.specPin ?? l.primary ?? 'pistol';
+      // On the extras tab with nothing pointed at or pinned, explain the first extra you carry (else the first one listed).
+      const extra = this.shopTab === 'extras' ? (['mender', 'grenade'].find((w) => l[w === 'grenade' ? 'grenades' : w]) || 'mender') : null;
+      const id = hovered ?? this.specPin ?? extra ?? l.primary ?? 'pistol';
       if (detail.dataset.weapon !== id || detail.dataset.race !== `${me?.race}.${me?.prof}`) { renderSpecials(detail, weaponSpecials(id, me)); detail.dataset.race = `${me?.race}.${me?.prof}`; }
     };
     /** The card for weapon `wid` (null = the sidearm): the pick button, its special-attack line and an info button for touch. */
@@ -372,16 +386,24 @@ export class Hud {
       w.append(b, info);
       return w;
     };
-    body.append(el('h3', null, 'Primary weapon'));
+    // Primary weapon and extras are two tabs (ui-tabs.js), so the screen needs no scroll bar; the open tab survives the
+    // rebuild a pick causes. The explanation panel sits under both.
+    const tabs = makeTabs({
+      cls: 'shop-tabs',
+      tabs: [{ id: 'primary', label: 'Primary weapon' }, { id: 'extras', label: 'Extras' }],
+      active: this.shopTab,
+      onChange: (id) => { this.shopTab = id; hovered = null; showSpecials(); },
+    });
     const grid = el('div', 'shop');
     for (const id of [null, ...PRIMARIES]) {
       const w = id ? WEAPONS[id] : null;
       const unlocked = !id || weaponUnlocked(id, tech);
       const picked = l.primary === id || (!id && l.primary && !weaponUnlocked(l.primary, tech));
+      if (picked) tabs.setNote('primary', w && unlocked ? w.name : 'Sidearm only');
       const b = el('button', `item ${picked && unlocked ? 'on' : ''} ${unlocked ? '' : 'locked'}`);
       b.append(el('b', null, w ? w.name : 'Sidearm only'), el('span', null, w ? `¤ ${w.cost}` : 'free'));
       if (!unlocked) b.append(el('small', null, `Needs ${w.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ')}`));
-      else b.append(el('small', null, w ? weaponBlurb(id) : 'Pulse Pistol'));
+      else { const t = w ? weaponBlurb(id) : 'Pulse Pistol'; const sm = el('small', 'blurb', t); sm.title = t; b.append(sm); }
       b.onclick = () => {
         if (!unlocked) { this.toast(`${w.name} isn't unlocked yet: your team needs ${w.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ')}`, 'info', 2500); return; }
         this.specPin = null;
@@ -389,15 +411,14 @@ export class Hud {
       };
       grid.append(cell(b, id));
     }
-    body.append(grid);
-    body.append(el('h3', null, 'Extras'));
+    tabs.pane('primary').append(grid);
     const extras = el('div', 'shop');
     for (const [key2, wid] of [['mender', 'mender'], ['grenades', 'grenade']]) {
       const w = WEAPONS[wid];
       const unlocked = weaponUnlocked(wid, tech);
       const b = el('button', `item ${l[key2] && unlocked ? 'on' : ''} ${unlocked ? '' : 'locked'}`);
       b.append(el('b', null, w.name), el('span', null, `¤ ${w.cost}`));
-      b.append(el('small', null, unlocked ? weaponBlurb(wid) : `Needs ${w.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ')}`));
+      b.append(el('small', unlocked ? 'blurb' : null, unlocked ? weaponBlurb(wid) : `Needs ${w.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ')}`));
       b.onclick = () => {
         if (!unlocked) { this.toast(`${w.name} isn't unlocked yet: your team needs ${w.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ')}`, 'info', 2500); return; }
         set({ [key2]: !l[key2] });
@@ -405,7 +426,10 @@ export class Hud {
       extras.append(cell(b, wid));
     }
     for (const sys of g.systems || []) sys.loadoutExtras?.(extras, l, set); // systems add their own consumables (N.9 Recall Beacon)
-    body.append(extras);
+    tabs.pane('extras').append(extras);
+    const on = [...extras.querySelectorAll('.item.on')].map((b) => b.querySelector('b')?.textContent).filter(Boolean);
+    tabs.setNote('extras', on.length ? (on.length > 2 ? `${on.length} picked` : on.join(', ')) : 'None picked');
+    body.append(tabs.bar, tabs.body);
     showSpecials();
     body.append(detail);
   }

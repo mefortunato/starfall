@@ -101,6 +101,10 @@ const deployKey = async (page) => {
   await page.waitForFunction(() => { const g = window.starfall?.game; return !!(g && g.myId != null && g.net?.match?.players?.get(g.myId) && g.mode === 'dead'); }, null, { timeout: 60000 });
   await page.keyboard.press('Space');
 };
+// The title menu is three tabs (Character, Profession, Match & options): open the one a control is in before using it.
+const menuTab = (page, id) => page.click(`#menu-tabs .ui-tab[data-tab="${id}"]`);
+// The loadout pickers (deploy sheet, services screen) are two tabs: primary weapon and extras.
+const shopTab = (page, id, root = '') => page.click(`${root} .shop-tabs .ui-tab[data-tab="${id}"]`.trim());
 const fastForward = (page, seconds) => page.evaluate((s) => {
   const m = window.starfall.game.net.match;
   for (let i = 0; i < s * 20 && !m.over; i++) m.tick(0.05);
@@ -121,13 +125,15 @@ try {
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(base);
-    await page.waitForSelector('#prof-picker .prof-card', { timeout: 30000 });
+    await page.waitForSelector('#prof-picker .prof-card', { state: 'attached', timeout: 30000 });
     const n = await page.locator('#prof-picker .prof-card').count();
     if (n < 7) throw new Error(`profession picker shows ${n} cards, expected 7`);
     await page.screenshot({ path: path.join(out, 'profession-picker.png') });
     // N.8b: the Pairing panel follows race and profession: core, niche and a flagged mismatch.
     const pairing = async (race, prof) => {
+      await menuTab(page, 'character');
       await page.click(`.race-card:nth-child(${['terran', 'graven', 'lumen', 'kestrel'].indexOf(race) + 1})`);
+      await menuTab(page, 'profession');
       await page.click(`#prof-picker .prof-card[data-prof="${prof}"]`);
       return page.evaluate(() => { const el = document.getElementById('pairing'); return { hidden: el.hidden, text: el.innerText, tier: el.dataset.tier, warn: !!el.querySelector('.pair-warn') }; });
     };
@@ -141,8 +147,11 @@ try {
     await page.screenshot({ path: path.join(out, 'pairing-mismatch.png') });
     pr = await pairing('terran', 'aegis');
     if (!/Balanced/i.test(pr.text)) throw new Error(`terran pairing panel wrong: ${JSON.stringify(pr)}`);
+    await menuTab(page, 'character');
     await page.click('.race-card:nth-child(4)');
+    await menuTab(page, 'profession');
     await page.click('#prof-picker .prof-card[data-prof="deadeye"]');
+    await menuTab(page, 'match');
     await page.click('#role-pick .opt:nth-child(2)');
     if (!(await page.locator('#pairing').isHidden())) throw new Error('the pairing panel should hide for the commander seat');
     if (await page.locator('#prof-picker').isVisible()) throw new Error('the picker should hide for the commander seat');
@@ -164,16 +173,18 @@ try {
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(base);
-    await page.waitForSelector('#prof-picker .prof-card', { timeout: 30000 });
+    await page.waitForSelector('#prof-picker .prof-card', { state: 'attached', timeout: 30000 });
     await page.click('.race-card:nth-child(4)');
+    await menuTab(page, 'profession');
     await page.click('#prof-picker .prof-card[data-prof="aegis"]');
     const r = await page.evaluate(() => {
       const box = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right }; };
-      return { p: box('#pairing'), race: box('#race-select'), prof: box('#prof-picker'), w: innerWidth, sw: document.querySelector('.panel').scrollWidth, cw: document.querySelector('.panel').clientWidth, warn: !!document.querySelector('#pairing .pair-warn') };
+      return { p: box('#pairing'), tabs: box('#menu-tabs'), form: box('#login-form'), w: innerWidth, sw: document.querySelector('.panel').scrollWidth, cw: document.querySelector('.panel').clientWidth, warn: !!document.querySelector('#pairing .pair-warn') };
     });
     if (!r.warn) throw new Error('mobile: no mismatch warning');
     if (r.p.left < 0 || r.p.right > r.w + 1 || r.sw > r.cw + 1) throw new Error(`mobile: pairing panel overflows: ${JSON.stringify(r)}`);
-    if (r.p.top < r.race.bottom - 1 || r.p.bottom > r.prof.top + 1) throw new Error(`mobile: pairing panel overlaps a picker: ${JSON.stringify(r)}`);
+    // the pairing sits between the tabs (race and profession pickers) and the play buttons
+    if (r.p.top < r.tabs.bottom - 1 || r.p.bottom > r.form.top + 1) throw new Error(`mobile: pairing panel overlaps the pickers or the buttons: ${JSON.stringify(r)}`);
     await page.locator('#pairing').scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(out, 'pairing-mobile.png') });
   }, { viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -802,6 +813,8 @@ try {
     if (!text.includes(`Cast: ${rec.aimed} s (`) || !/breaks/.test(text)) throw new Error(`Aimed Shot should explain its cast: ${text}`);
     text = await explain('Breaker'); // melee
     if (!/Lunge/.test(text) || !/Stagger/.test(text) || !/Stuns the target/.test(text)) throw new Error(`the Breaker explanation lacks its melee specials: ${text}`);
+    await shopTab(page, 'extras', '#respawn'); // the extras are in their own tab
+    await page.waitForTimeout(200);
     text = await explain('Frag Grenade'); // an extra
     if (!/Throw Grenade/.test(text) || !/1 grenade/.test(text)) throw new Error(`the grenade explanation lacks Throw Grenade: ${text}`);
     if (!/Your pairing: \w+ \w+/.test(text)) throw new Error(`no pairing line: ${text}`);
@@ -809,11 +822,15 @@ try {
   await scenario(browser, 'loadout-specials', (page) => loadoutSpecialsCheck(page, 'desktop'));
   await scenario(browser, 'loadout-specials-phone', (page) => loadoutSpecialsCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 
-  // U.2 Stronghold services: the buttons are a header that stays put; the weapon list scrolls under it.
+  // U.2 Stronghold services: the buttons are a header that stays put. On a desktop the whole screen fits with no scroll bar (the
+  // weapon pickers are two tabs); on a phone the weapon list scrolls under the header and the buttons do not move.
   const servicesStickyCheck = async (page, tag) => {
     await startSolo(page);
-    await page.keyboard.press('Space');
+    await deployKey(page);
     await fastForward(page, 6);
+    // a deploy key pressed during the respawn wait is queued; press it again if the soldier is somehow still down
+    if (!(await page.evaluate(() => { const g = window.starfall.game; return !!g.net.match.players.get(g.myId)?.alive; }))) { await page.keyboard.press('Space'); await fastForward(page, 2); }
+    await page.waitForFunction(() => { const g = window.starfall.game; return !!g.net.match.players.get(g.myId)?.alive && g.mode !== 'dead'; }, null, { timeout: 15000 });
     await page.evaluate(() => window.starfall.game.net.send({ t: 'svc', on: true }));
     await page.waitForTimeout(800);
     if (!(await page.locator('.svc-panel:not([hidden]) .svc-actions').count())) throw new Error('the services screen did not open');
@@ -825,6 +842,22 @@ try {
     const before = await measure();
     console.log(`    ${tag} before:`, JSON.stringify(before));
     if (before.btns.length < 3) throw new Error(`expected apply, gear and close buttons: ${JSON.stringify(before.btns)}`);
+    if (tag === 'desktop') {
+      if (before.scrollMax > 0) throw new Error(`the services screen should fit without scrolling: ${before.scrollMax} px over`);
+      if (before.panel.t < 0 || before.panel.b > before.vh || before.panel.l < 0 || before.panel.r > before.vw) throw new Error(`the services screen is off the screen: ${JSON.stringify(before)}`);
+      for (const tab of ['extras', 'primary']) {
+        await shopTab(page, tab, '.svc-panel');
+        await page.waitForTimeout(200);
+        const m = await measure();
+        if (m.scrollMax > 0) throw new Error(`the ${tab} tab of the services screen scrolls: ${m.scrollMax} px over`);
+        if (JSON.stringify(m.panel) !== JSON.stringify(before.panel)) throw new Error(`the services screen changed size with the ${tab} tab: ${JSON.stringify(before.panel)} -> ${JSON.stringify(m.panel)}`);
+      }
+      await page.screenshot({ path: path.join(out, `services-sticky-${tag}-top.png`) });
+      await page.locator('.svc-actions button', { hasText: 'Close' }).click();
+      await page.waitForTimeout(400);
+      if (await page.locator('.svc-panel:not([hidden])').count()) throw new Error('the Close button did not close the services screen');
+      return;
+    }
     if (before.scrollMax <= 0) throw new Error('the weapon list should be taller than its area, so the test can scroll it');
     await page.screenshot({ path: path.join(out, `services-sticky-${tag}-top.png`) });
     await page.evaluate(() => { document.querySelector('.svc-scroll').scrollTop = 9999; });
@@ -846,6 +879,54 @@ try {
   await scenario(browser, 'services-sticky', (page) => servicesStickyCheck(page, 'desktop'));
   await scenario(browser, 'services-sticky-phone', (page) => servicesStickyCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 
+  // The title menu, the deploy sheet and the gear window fit a 1280 x 720 screen without a scroll bar, in every tab, and keep
+  // their size when you switch tabs (the services screen is checked by services-sticky).
+  await scenario(browser, 'no-scroll', async (page) => {
+    // Elements that would show a scroll bar: content taller than the box (2 px slack) in a box that scrolls or clips.
+    const overflowing = (root) => page.evaluate((sel) => [...document.querySelectorAll(`${sel}, ${sel} *`)].filter((e) => {
+      const r = e.getBoundingClientRect();
+      if (!r.width || !r.height || e.closest('.ui-tab-pane[hidden]')) return false;
+      const cs = getComputedStyle(e);
+      if (cs.webkitLineClamp && cs.webkitLineClamp !== 'none') return false; // a deliberately clamped blurb (full text in its tooltip)
+      return /(auto|scroll|hidden)/.test(cs.overflowY) && e.scrollHeight > e.clientHeight + 2 && e.clientHeight > 40;
+    }).map((e) => `${e.tagName.toLowerCase()}#${e.id}.${[...e.classList].join('.')} ${e.scrollHeight}/${e.clientHeight}`), root);
+    const box = (sel) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { t: Math.round(r.top), b: Math.round(r.bottom), l: Math.round(r.left), r: Math.round(r.right), vw: innerWidth, vh: innerHeight }; }, sel);
+    const inView = (b, what) => { if (b.t < 0 || b.l < 0 || b.b > b.vh || b.r > b.vw) throw new Error(`${what} is off the screen: ${JSON.stringify(b)}`); };
+    const tabsFit = async (root, tabSel, what) => {
+      let first = null;
+      for (const id of await page.evaluate((s) => [...document.querySelectorAll(s)].map((b) => b.dataset.tab), tabSel)) {
+        await page.click(`${tabSel}[data-tab="${id}"]`);
+        await page.waitForTimeout(250);
+        const bad = await overflowing(root);
+        if (bad.length) throw new Error(`${what}, ${id} tab, needs a scroll bar: ${bad.join(', ')}`);
+        const b = await box(root);
+        inView(b, `${what} (${id} tab)`);
+        if (first && (b.t !== first.t || b.b !== first.b)) throw new Error(`${what} changed size with the ${id} tab: ${JSON.stringify(first)} -> ${JSON.stringify(b)}`);
+        first ??= b;
+        await page.screenshot({ path: path.join(out, `no-scroll-${what.replace(/\W+/g, '-')}-${id}.png`) });
+      }
+    };
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(base);
+    await page.waitForSelector('#prof-picker .prof-card', { state: 'attached', timeout: 30000 });
+    await page.waitForTimeout(500);
+    await tabsFit('#menu .panel', '#menu-tabs .ui-tab', 'menu');
+    await page.goto(`${base}/?solo`);
+    await page.waitForSelector('#respawn:not([hidden]) .shop', { timeout: 60000 });
+    await page.evaluate(() => { // the most crowded deploy sheet a match usually has: five Field Relays beside the War Hall
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), s = m.teams[me.team].stronghold, dir = s.x > 0 ? -1 : 1;
+      for (const [dx, dz] of [[110, 0], [60, 120], [150, -80], [200, 60], [90, -140]]) m.addStructure(me.team, 'beacon', s.x + dir * dx, s.z + dz, 0, 1);
+    });
+    await page.waitForFunction(() => document.querySelectorAll('#respawn .spawns .item').length >= 6, null, { timeout: 10000 });
+    await tabsFit('#respawn', '#respawn .shop-tabs .ui-tab', 'deploy sheet');
+    await deployKey(page);
+    await fastForward(page, 5);
+    await page.keyboard.press('KeyI');
+    await page.waitForSelector('.gw-panel .gw-tabs', { timeout: 10000 });
+    await tabsFit('.gw-panel', '.gw-panel .gw-tabs .ui-tab', 'gear window');
+  });
+
   // N.9 Recall Beacon: the loadout entry on the respawn screen, buying it, the hotbar action, the channel bar and the arrival.
   await scenario(browser, 'recall-beacon', async (page) => {
     await page.goto(base);
@@ -857,6 +938,7 @@ try {
     await page.waitForSelector('button[data-recall]', { timeout: 15000 }).catch(() => {}); // the window redraws on a timer: wait for it instead of a fixed 600 ms (the old flake under load)
     const btn = page.locator('button[data-recall]');
     if ((await btn.count()) !== 1) throw new Error('the Recall Beacon entry is missing from the loadout window');
+    await shopTab(page, 'extras', '#respawn'); // consumables are on the Extras tab
     await btn.click(); // locked at first (no Nano Lab yet): a toast
     await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; m.teams[g.team].tech.add('nanolab'); g.hud.respawnKey = ''; });
     await page.waitForTimeout(400);
@@ -2323,7 +2405,7 @@ try {
     await page.evaluate(() => localStorage.clear());
     await page.evaluate((p) => { for (const [k, v] of Object.entries(p)) localStorage.setItem(`starfall.${k}`, JSON.stringify(v)); }, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(base);
-    await page.waitForSelector('#prof-picker .prof-card', { timeout: 30000 });
+    await page.waitForSelector('#prof-picker .prof-card', { state: 'attached', timeout: 30000 });
     const fits = (sel) => page.evaluate((s) => {
       const b = document.querySelector(s).getBoundingClientRect();
       return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: innerWidth, h: innerHeight };

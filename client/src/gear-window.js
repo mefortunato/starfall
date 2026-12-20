@@ -1,6 +1,8 @@
 // Paper-doll gear window renderer (Track G.3): renders the race silhouette with
-// 6 armor slots on the body, 3 implant nodes, right-column weapons + mod slots +
-// program/utility, pack grid + dropzone, and commander modules.
+// 6 armor slots on the body, 3 implant nodes, and beside it the pack grid + dropzone
+// (always in view, so a drag from the pack reaches any slot) over two tabs: weapons +
+// mod slots + program/utility, and commander modules. The window fits the screen
+// without a scroll bar; holding a dragged item over a tab opens it.
 
 import './gear-window.css';
 import { PACK_SIZE, MODULE_SLOTS } from '../../shared/game/items.js';
@@ -8,6 +10,7 @@ import { INVENTORY } from '../../shared/game/inventory-data.js';
 import { PAPER_DOLL_ARMOR, PAPER_DOLL_IMPLANTS } from './gear-window-data.js';
 import { raceSilhouette, weaponModModel, gearSummary } from './gear-window-logic.js';
 import { SLOT_NAMES } from './items-view.js';
+import { makeTabs } from './ui-tabs.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -119,8 +122,18 @@ export function renderGearWindow(panel, ctx) {
   doll.append(stage);
   main.append(doll);
 
-  // ---- Right column: Weapons + Mods, then Program & Utility
+  // ---- Right column: two tabs (weapons & abilities, commander modules), then the pack, always shown
   const right = h('section', 'gw-right');
+  const tabs = makeTabs({
+    cls: 'gw-tabs',
+    tabs: [{ id: 'gear', label: 'Weapons & abilities' }, { id: 'modules', label: 'Commander modules' }],
+    active: panel.dataset.gwTab,
+    onChange: (id) => { panel.dataset.gwTab = id; },
+    dragSwitch: true,
+  });
+  const fitted = MODULE_SLOTS.filter((slot) => inv.mods[slot]).length;
+  tabs.setNote('modules', `${fitted}/${MODULE_SLOTS.length} fitted`);
+  const gearTab = tabs.pane('gear');
 
   const wm = weaponModModel(weapons, activeWeapon, inv.eq.mod);
   const wSec = h('div', 'gw-weapons');
@@ -156,7 +169,7 @@ export function renderGearWindow(panel, ctx) {
     modGrid.append(wrap);
   });
   wSec.append(modGrid);
-  right.append(wSec);
+  gearTab.append(wSec);
 
   const abSec = h('div', 'gw-abilities');
   abSec.append(h('h3', null, 'Abilities'));
@@ -171,12 +184,9 @@ export function renderGearWindow(panel, ctx) {
     abGrid.append(wrap);
   }
   abSec.append(abGrid);
-  right.append(abSec);
+  gearTab.append(abSec);
 
-  main.append(right);
-  panel.append(main);
-
-  // ---- Pack grid below
+  // ---- Pack grid
   const pack = h('section', 'gw-pack');
   pack.append(h('h3', null, `Pack ${inv.pack.filter(Boolean).length}/${PACK_SIZE}`));
   const packGrid = h('div', 'inv-grid pack gw-pack-grid');
@@ -198,11 +208,10 @@ export function renderGearWindow(panel, ctx) {
     });
     pack.append(dz);
   }
-  panel.append(pack);
 
   // ---- Commander modules
   const mods = h('section', 'inv-mods');
-  mods.append(h('h3', null, 'Commander modules'), h('small', 'inv-sub', 'Apply while you hold the commander seat'));
+  mods.append(h('small', 'inv-sub', 'Apply while you hold the commander seat'));
   const modCmdGrid = h('div', 'inv-grid mods');
   for (const slot of MODULE_SLOTS) {
     const wrap = h('div', 'inv-cell');
@@ -211,7 +220,10 @@ export function renderGearWindow(panel, ctx) {
     modCmdGrid.append(wrap);
   }
   mods.append(modCmdGrid);
-  panel.append(mods);
+  tabs.pane('modules').append(mods);
+  right.append(tabs.bar, tabs.body, pack);
+  main.append(right);
+  panel.append(main);
 
   panel.append(h('p', 'inv-help', `Click an item to equip or unequip it · drag between slots${aliveSoldier ? ' · right-click to drop' : ''} · Esc or I to close`));
 }

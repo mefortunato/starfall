@@ -32,7 +32,7 @@
 
 /* Menu footer: the How to play button and the version label. */
 /* Sticky, so both stay in view while the long menu scrolls. */
-.menu-foot { position: sticky; bottom: -36px; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 14px -48px -40px; padding: 8px 48px; background: var(--sf-panel); border-top: 1px solid var(--sf-line-soft); border-radius: 0 0 16px 16px; font-size: 12px; }
+.menu-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px -32px 0; padding: 8px 32px; background: var(--sf-panel); border-top: 1px solid var(--sf-line-soft); border-radius: 0 0 16px 16px; font-size: 12px; }
 .menu-foot .ob-btn { pointer-events: auto; }
 #version { color: var(--sf-text-dim); letter-spacing: 0.06em; }
 
@@ -44,7 +44,7 @@
   .ob-howto { max-height: calc(100vh - 12px); max-height: calc(100dvh - 12px); }
 }
 @media (max-height: 520px) { .ob-card { top: 20%; width: min(240px, 44vw); } }
-@media (max-width: 480px) { .menu-foot { margin: 14px -14px -20px; padding: 8px 14px; bottom: -16px; } }
+@media (max-width: 480px) { .menu-foot { margin: 12px -14px 0; padding: 8px 14px; } }
 @media (max-height: 520px) {
   .ob-body { font-size: 12px; }
   .ob-howto header, .ob-howto footer { padding: 6px 12px; }

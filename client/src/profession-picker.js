@@ -49,6 +49,7 @@ export function createProfessionPicker(container, initial) {
     const g = document.createElement('div');
     g.className = 'prof-group';
     g.style.setProperty('--rc', ROLE_COLOR[role]);
+    g.style.setProperty('--n', String(ids.length)); // the menu lays the groups out in columns, one per card
     const label = document.createElement('div');
     label.className = 'prof-role';
     label.textContent = ROLE_LABEL[role];

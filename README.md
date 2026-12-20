@@ -175,8 +175,11 @@ and used again at every respawn while the team and your credits allow it. You ca
 Pointing at (or tapping) a **Deploy at** option shows where it is: a round map on the sheet and the minimap both mark the spawn
 point with a gold ring and its name, and the sheet's map pans to it; you can also click a spawn point on that map. The marker
 goes away once you deploy. Every weapon card lists its **special attacks**; hover a card (or tap its **i** button on a phone) to
-read what each does: effect, cost, cooldown, cast time, range and what your race and profession change. In the Stronghold
-services screen the buttons stay at the top while the weapon list scrolls.
+read what each does: effect, cost, cooldown, cast time, range and what your race and profession change. The deploy sheet and
+the Stronghold services screen split the loadout into two tabs, **Primary weapon** and **Extras** (each tab names what you
+picked), so they fit the screen without scrolling; the deploy map sits beside them. The menu likewise has **Character**,
+**Profession** and **Match & options** tabs, and the gear window **Weapons & abilities** and **Commander modules** (hold a
+dragged item over a tab to open it); arrow keys move between tabs.
 
 **Gear:** I opens your gear (equipment, pack, commander modules): click to equip or unequip, drag between slots,
 right-click to drop. Tier 1 and 2 gear can be changed anywhere; tier 3 to 5 gear only at your stronghold, a Field Relay or one of your outposts, or while dead. E picks up the item shown next
