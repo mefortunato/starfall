@@ -282,6 +282,9 @@ test('a cast is checked again when it finishes (a target that walked out of rang
   assert.equal(s.use('rail.aimed'), null);
   s.step(1);
   s.e.pos.x = s.x0 + 300;
+  // Out of rail range (120 m) is also out of the caster's own sight (80 m), and an unseen enemy fails as bad_target first
+  // (2c0a751). A teammate standing by the target keeps it in the team's vision, so this checks the range itself.
+  s.stand(s.friend, s.x0 + 300, s.z0 + 3);
   s.step(1.2);
   assert.equal(s.attacks.length, 0);
   assert.equal(s.last('cast').why, 'range');

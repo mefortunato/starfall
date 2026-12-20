@@ -69,7 +69,8 @@ test('there is one mode: with no hired workers a placed structure is still a sit
     assert.equal(s.site, true);
     secs(m, STRUCTURES.sentry.time + 1);
     assert.equal(s.progress, 0, 'nothing builds itself');
-    assert.equal(m.construction.stats.placed, 1);
+    // team 1's AI commander may hire its first worker and place sites of its own meanwhile (2860dd1), so count team 0 only
+    assert.equal(m.construction.stats.byTeam[0].placed, 1);
     assert.deepEqual(m.systems.find((x) => x.id === 'construction').welcome(t.p).sites.map((r) => r[0]), [s.id]);
   }
 });
@@ -84,7 +85,8 @@ test('placing a site spends the flux up front and nothing advances without a bui
   assert.equal(s.site, true);
   assert.equal(s.paid, STRUCTURES.sentry.cost);
   assert.equal(s.progress, 0);
-  assert.deepEqual(m.construction.sites().map((x) => x.id), [s.id]);
+  const own = () => m.construction.sites().filter((x) => x.team === 0).map((x) => x.id); // team 1's AI builds too
+  assert.deepEqual(own(), [s.id]);
   secs(m, 20);
   assert.equal(s.progress, 0, 'nobody builds it');
   assert.equal(m.construction.stalled(s.id), true);
@@ -94,7 +96,7 @@ test('placing a site spends the flux up front and nothing advances without a bui
   const w = m.systems.find((x) => x.id === 'construction').welcome(t.p);
   assert.deepEqual(w.sites, [[s.id, 0, 1]]);
   // the other team does not hear about it
-  assert.equal(m.systems.find((x) => x.id === 'construction').welcome({ team: 1 }).sites.length, 0);
+  assert.ok(!m.systems.find((x) => x.id === 'construction').welcome({ team: 1 }).sites.some((r) => r[0] === s.id));
 });
 
 test('a worker builds a site in about its build time; two are faster; the fourth adds less (diminishing)', () => {
