@@ -61,6 +61,7 @@ export const PANELS = {
   'profession-badge': { region: 'bottom', order: 21, priority: 100, steps: [] },
   vitals: { sel: '#vitals', region: 'bottom', order: 22, priority: 100, steps: [] },
   'services-heal': { region: 'bottom', order: 23, priority: 100, steps: [] },
+  'pperk-strip': { region: 'bottom', order: 24, priority: 100, steps: [] }, // personal level, XP and the "perk ready" pip (pperks-panel.js)
   help: { sel: '#help', region: 'bottom', order: 31, priority: 0, steps: [] },
 };
 

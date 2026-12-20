@@ -69,12 +69,9 @@ function spy(m) {
 }
 const usedOk = (calls, id) => calls.filter((c) => c[0] === id && c[3] === null);
 
-/** Personal perks for a bot without its own auto-buy picking something else. */
+/** Personal perk cards for a bot, given outside the draft. */
 function perks(m, p, ...ids) {
-  const b = p.bot; p.bot = null;
-  while (m.pperks.points(p) < ids.length) m.pperks.addXp(p, m.pperks.next(p));
-  for (const id of ids) assert.equal(m.pperks.buy(p, id), null, id);
-  p.bot = b;
+  for (const id of ids) assert.equal(m.pperks.grant(p, id), null, id);
 }
 
 // ---------------------------------------------------------------- target choice
@@ -231,7 +228,7 @@ test('support actions: surge heal on a hurt ally, bulwark under focus fire, taun
   }
   {
     const { m, p, foes, stand, x0, z0 } = arena({ style: 'rifleman', weapon: 'carbine' });
-    perks(m, p, 'vanguard.1', 'vanguard.2');
+    perks(m, p, 'bulwark_stance');
     for (const [i, q] of foes.slice(0, 2).entries()) {
       stand(q, x0 + 30, z0 + i * 6); arm(m, q, 'carbine');
       m.combat.setTarget(q, `p${p.id}`); m.combat.setAttack(q, true);
@@ -244,7 +241,7 @@ test('support actions: surge heal on a hurt ally, bulwark under focus fire, taun
   }
   {
     const { m, p, foes, friends, stand, x0, z0 } = arena({ style: 'rifleman', weapon: 'carbine' });
-    perks(m, p, 'vanguard.1', 'vanguard.2', 'vanguard.3', 'vanguard.4');
+    perks(m, p, 'bulwark_stance', 'taunt');
     const medic = friends[0];
     stand(medic, x0 + 8, z0); arm(m, medic, 'carbine', { mender: true });
     stand(foes[0], x0 + 20, z0 + 6); arm(m, foes[0], 'carbine');
@@ -258,7 +255,7 @@ test('support actions: surge heal on a hurt ally, bulwark under focus fire, taun
   }
   {
     const { m, p, friends, stand, x0, z0 } = arena({ style: 'medic', weapon: 'carbine' });
-    perks(m, p, 'medic.1', 'medic.2', 'medic.3', 'medic.4');
+    perks(m, p, 'triage_field', 'revive_pulse');
     const f = friends[0];
     stand(f, x0 + 6, z0);
     f.alive = false; f.respawnAt = m.time + 10;

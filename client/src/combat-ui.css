@@ -142,30 +142,9 @@
 .ct-line.heal { color: #6dff9a; }
 .ct-line.crit { font-weight: bold; }
 
-/* ---- perks panel */
+/* ---- perks panel: pperks-panel.css (the backdrop rule is shared with the key-binding screen) */
 .pp-backdrop, .cb-backdrop { position: absolute; inset: 0; z-index: 30; background: #05030c88; pointer-events: auto; }
 .pp-backdrop[hidden], .cb-backdrop[hidden] { display: none; }
-#hud .pp-panel { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(860px, 96vw); max-height: 92vh; overflow-y: auto; }
-.pp-stat { display: flex; align-items: center; gap: 12px; margin: 8px 0; font-size: 13px; }
-.pp-xp { width: 160px; height: 8px; background: #ffffff1a; border: 1px solid #ffffff44; }
-.pp-xp i { display: block; height: 100%; background: #d69aff; }
-.pp-points.has { color: #ffe08a; }
-.pp-help { margin: 4px 0 8px; font-size: 11px; opacity: 0.65; }
-.pp-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
-.pp-line h3 { margin: 0 0 2px; font-size: 13px; letter-spacing: 0.15em; text-transform: uppercase; color: #ffb9e9; font-weight: normal; }
-.pp-line small { display: block; font-size: 10px; opacity: 0.6; margin-bottom: 6px; }
-.pp-perk { display: grid; grid-template-columns: 22px 1fr auto; gap: 1px 6px; align-items: center; padding: 5px 6px; margin-top: 4px; background: #0d0820; border: 1px solid #38f2ff2a; font-size: 12px; }
-.pp-perk small { grid-column: 2 / 4; margin: 0; }
-.pp-name { display: flex; flex-direction: column; min-width: 0; }
-.pp-name em { font-style: normal; font-size: 10px; color: #d69aff; }
-.pp-perk.owned { border-color: #5dffc888; background: #5dffc812; }
-.pp-perk.can { border-color: #ffe08a; }
-.pp-rank { text-align: center; opacity: 0.6; }
-.pp-perk.owned .pp-rank { color: #5dffc8; opacity: 1; }
-.pp-perk button { grid-column: 3; grid-row: 1; white-space: nowrap; }
-.pp-perk button:disabled { opacity: 0.35; cursor: default; }
-#hud .pp-badge { position: absolute; left: 50%; bottom: 140px; transform: translateX(-50%); padding: 3px 10px; font-size: 11px; background: #ffe08acc; color: #0d0820; cursor: pointer; pointer-events: auto; text-shadow: none; }
-.pp-badge[hidden] { display: none; }
 
 /* ---- key-binding screen */
 #hud .cb-panel { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(1040px, 96vw); max-height: 92vh; overflow-y: auto; }

@@ -121,9 +121,9 @@ test('messages before join are ignored; unknown, malformed and oversized message
   const big = 'x'.repeat(100000);
   const weird = [NaN, Infinity, -Infinity, null, undefined, 'a', {}, [], 1e308, -1e308, true, big, { a: 1 }, [[1]]];
   const types = ['s', 'target', 'combat', 'attack', 'reload', 'sel', 'loadout', 'deploy', 'build', 'order', 'demolish', 'power', 'role',
-    'chat', 'ping', 'cmd', 'fcmd', 'mark', 'pickup', 'drop', 'equip', 'perk', 'pperk', 'petcmd', 'recall', 'svc', 'swap', 'action', 'cancel',
+    'chat', 'ping', 'cmd', 'fcmd', 'mark', 'pickup', 'drop', 'equip', 'perk', 'pperk', 'pperkReroll', 'petcmd', 'recall', 'svc', 'swap', 'action', 'cancel',
     'program', 'utility', 'join', 'welcome', 'snap', '__proto__', 'constructor'];
-  const fields = ['x', 'z', 'id', 'kind', 'type', 'to', 'm', 'w', 'a', 'on', 'at', 'rot', 'sid', 'spawn', 'primary', 'slot', 'uid', 'role', 'mode', 'c', 'team'];
+  const fields = ['x', 'z', 'id', 'kind', 'type', 'to', 'm', 'w', 'a', 'on', 'at', 'rot', 'sid', 'spawn', 'primary', 'slot', 'uid', 'role', 'mode', 'c', 'team', 'pick'];
   for (const t of types) {
     for (const w of weird) for (const f of fields) m.message(c, { t, [f]: w });
     m.message(c, { t });

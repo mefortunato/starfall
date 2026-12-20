@@ -533,13 +533,19 @@ export function createActions(match) {
     }
   }
 
+  /** Ends action id's cooldown for p at once (personal perk triggers: a kill resets Execute). */
+  function resetCooldown(p, id) {
+    const s = states.get(p);
+    if (s?.ready.has(id)) s.ready.delete(id);
+  }
+
   function reset(p) {
     states.delete(p);
     statuses.delete(p);
   }
 
   return {
-    get, available, use, readyAt, gcdUntil, casting, cancel, register, provide, applyStatus, hasStatus,
+    get, available, use, readyAt, gcdUntil, casting, cancel, register, provide, applyStatus, hasStatus, resetCooldown,
     // used by the system wrapper
     statusStats, expireStatuses, tickCasts, onDamage, onExplode, reset, endCast,
   };

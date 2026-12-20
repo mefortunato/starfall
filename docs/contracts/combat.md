@@ -122,14 +122,22 @@ Wire:
   `{ t: 'cast', id, until }` start (until = null: cast ended or broken, with `why`).
 - match → nearby `{ t: 'act', a: attackerId, id, v?: targetId, at?: [x, z] }` for visuals (C.4 / visual phase).
 
-### Personal perks (C.3, system id `pperks`)
+### Personal perks (C.3, rebuilt as the roguelike draft in Track R; system id `pperks`; DESIGN §16.5)
 
-- Per player, per match: XP from kills (`onKill`), assists, structure damage, healing/repair, alien kills
-  (`onAlienKilled`), captures later. Level curve and point grants in `personal-perks-data.js`.
-- Lines: `breacher`, `marksman`, `medic`, `vanguard`; each has ranks of passives (through `playerStats` and
-  `modifyAttack`) and two perk actions registered with `match.actions.register`.
-- `match.pperks = { level(p), points(p), owned(p) → [ids], buy(p, id) → null|error, score(p, id) }`.
-- Wire: client → match `{ t: 'pperk', id }`; match → user `{ t: 'pperks', level, xp, next, points, owned }` on change.
+- Per player, per match: XP from kills (`onKill`), assists, structure damage, healing/repair, revives, alien kills
+  (`onAlienKilled`); +30% catch-up below the team's average level. 20 levels; every level from 2 queues one pick of 3
+  cards (role, build and wild slots, seeded by match seed, soldier, level and rerolls used). Data in `personal-perks-data.js`
+  (`CARDS`, `BUFFS`, `PERK_ACTIONS`); the bots' card scoring in `bot-perks.js` with weights `BOT_PERKS` in `bots-data.js`.
+- Card effects go through `playerStats`, `modifyAttack`, `modifyPlayerDamage` (shields), `actionCooldown` (Echo),
+  `petMods` (pets system hook) and the trigger kinds handled once in the system; the eight perk actions keep their ids
+  (`perk.breacher.charge` ...) and are unlocked by a card (`requires.perk` = the card id).
+- `match.pperks = { level, xp, next, owned → [ids, stacks repeat], has(p, id), stacks, tags(p, tag), keystones, offer(p),
+  queued(p), rerolls(p), pick(p, index) → null|error, reroll(p) → null|error, grant(p, id) (tests and tools), score(p, id),
+  addXp(p, amount, source?), actions(p), shield(p), xpStats, handlers }`. `match.actions.resetCooldown(p, id)` was added
+  for the `onKillReset` trigger.
+- Wire: client → match `{ t: 'pperk', pick: 0..2 }`, `{ t: 'pperkReroll' }`; match → user `{ t: 'pperks', level, xp,
+  next, owned, offer, queued, rerolls }` on a level-up, pick or reroll (XP at most once a second); `welcome.sys.pperks`
+  has the same. Bots pick at once and never leave picks queued; people pick when they like.
 
 ### Client (C.4)
 

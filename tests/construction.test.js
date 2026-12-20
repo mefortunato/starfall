@@ -390,7 +390,7 @@ test('bots: a volunteer helps a site that has stood without a worker, using the 
   let helped = false;
   for (let i = 0; i < 20 * (BOT_BUILD.needStall + 60) && !helped; i++) {
     m.tick(0.05);
-    if (m.construction.idleFor(s.id) > BOT_BUILD.needStall - 2) for (const v of vol) if (v.alive && !v.bot.build && !v.bot.inFight()) put(m, v, s.x + 6, s.z); // the volunteers are at the base, idle
+    if (m.construction.idleFor(s.id) > BOT_BUILD.needStall - 2) for (const v of vol) if (v.alive && !v.bot.build && !v.bot.inFight()) { put(m, v, s.x + 6, s.z); v.hp = Math.max(v.hp, v.maxHp * 0.9); } // the volunteers are at the base, idle and healed (a skirmish's damage would hold them under BOT_BUILD.minHp)
     if (s.progress > 0 && m.construction.stats.soldierSeconds > 0) helped = true;
   }
   assert.ok(helped, 'a bot built on it');

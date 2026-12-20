@@ -80,6 +80,7 @@
 //       onPower(team, kind, x, z) {},         // after a power was cast (a strike's hits land later)
 //       actionCooldown(seconds, p, actionId) { return seconds; }, // cooldown a soldier's action starts with (C.2 actions)
 //       alienXp(xp, alien, team) { return xp; },          // team alien XP of an alien kill before catch-up and perks (N.5c: camps 0, nests boosted)
+//       petMods(mods, owner) { return mods; }, // a pet's multipliers when soldier owner calls it ({ hpMul, dmgMul, speedMul, repairMul, regenShare }; personal perks)
 //       actionParam(value, p, actionId, key) { return value; }, // an action's `range`, `cast` (seconds) or `castBreak` for soldier p (synergies, DESIGN §17.8)
 //       rangedSettle(seconds, p, weaponId) { return seconds; },   // how long p must stand still before a ranged weapon may attack (N.2a; combat.js settleLeft)
 //       messages: { mytype(p, msg, client) {} }, // client → match messages this system owns

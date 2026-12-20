@@ -11,6 +11,8 @@ online.
 - Two factions (Aurex Consortium, The Unbound), four races, seven professions with race pairings, commander and
   soldier seats, bots and an AI commander in every empty seat.
 - Combat with targeting, a hotbar, melee and ranged weapons, gear, loot, perks, alien camps and nests, and a minimap.
+- Personal perks are a roguelike draft: 20 levels, three cards per level (role, build, wild), keystones, rerolls, and a
+  picker that opens on the respawn screen (K, keys 1/2/3, R). Bots draft their own builds.
 - Every hotbar action has its own icon, and opening the action book (N) names each slot.
 - First-run tips, a How to play panel, and a version label on the menu.
 - Graphics presets (low, medium, high) chosen from your device.
