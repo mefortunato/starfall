@@ -1,0 +1,55 @@
+#cloud-config
+# Starfall on an Oracle Cloud Always Free VM (Ubuntu 24.04, Ampere A1 or any shape).
+# Paste this whole file into: Create compute instance -> Show advanced options -> Management -> Paste cloud-init script.
+# Steps and the network rules to add are in docs/DEPLOY.md "Oracle Cloud (Always Free)".
+#
+# Optional: put your own domain on the STARFALL_DOMAIN line below (its DNS A record must point at the VM's public IP
+# before the first start). Left empty, the server uses <ip-with-dashes>.sslip.io, a free name that resolves to the IP,
+# so HTTPS works without a domain.
+#
+# Progress: ssh in and `sudo tail -f /var/log/starfall-setup.log`. It takes about 5-10 minutes (image build).
+
+package_update: true
+packages:
+  - docker.io
+  - docker-compose-v2
+  - git
+
+write_files:
+  - path: /root/starfall-setup.sh
+    permissions: "0700"
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      STARFALL_DOMAIN=""
+      REPO="https://github.com/mefortunato/starfall.git"
+      DIR=/opt/starfall
+
+      # Oracle's Ubuntu images block everything but SSH in the VM's own firewall (on top of the VCN security list).
+      # Open HTTP and HTTPS (TCP 80, 443 and UDP 443 for HTTP/3) and keep the rules across reboots.
+      iptables -C INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT 2>/dev/null \
+        || iptables -I INPUT 1 -p tcp -m multiport --dports 80,443 -j ACCEPT
+      iptables -C INPUT -p udp --dport 443 -j ACCEPT 2>/dev/null \
+        || iptables -I INPUT 1 -p udp --dport 443 -j ACCEPT
+      if command -v netfilter-persistent >/dev/null; then netfilter-persistent save; fi
+
+      systemctl enable --now docker
+      usermod -aG docker ubuntu || true
+
+      if [ ! -d "$DIR/.git" ]; then git clone --depth 1 "$REPO" "$DIR"; fi
+
+      if [ -z "$STARFALL_DOMAIN" ]; then
+        ip=$(curl -fsS --retry 5 https://api.ipify.org)
+        STARFALL_DOMAIN="${ip//./-}.sslip.io"
+      fi
+      if [ ! -f "$DIR/deploy/.env" ]; then
+        printf 'DOMAIN=%s\n' "$STARFALL_DOMAIN" > "$DIR/deploy/.env"
+        chmod 600 "$DIR/deploy/.env"
+      fi
+
+      cd "$DIR/deploy"
+      docker compose up -d --build
+      echo "Starfall is starting at https://$(sed -n 's/^DOMAIN=//p' .env)"
+
+runcmd:
+  - [bash, -c, "/root/starfall-setup.sh > /var/log/starfall-setup.log 2>&1 && echo DONE >> /var/log/starfall-setup.log || echo FAILED >> /var/log/starfall-setup.log"]

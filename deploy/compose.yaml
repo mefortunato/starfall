@@ -1,0 +1,38 @@
+# Starfall on one host: the game server (built from the repo's Dockerfile) behind Caddy, which gets the HTTPS
+# certificate and passes the WebSocket through. See docs/DEPLOY.md "Oracle Cloud (Always Free)".
+#
+#   cd deploy && docker compose up -d --build
+#
+# Settings: deploy/.env (not in git). DOMAIN is required; any variable from docs/DEPLOY.md can be added there.
+services:
+  starfall:
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TRUST_PROXY: "1"            # Caddy sets X-Forwarded-For to the real client address
+    volumes:
+      - starfall-data:/data       # feedback reports (and a local SQLite file if you point STARFALL_DB_URL there)
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - starfall
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data          # certificates: keep this volume, or Let's Encrypt rate limits bite on rebuilds
+      - caddy-config:/config
+
+volumes:
+  starfall-data:
+  caddy-data:
+  caddy-config:
