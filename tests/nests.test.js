@@ -7,12 +7,14 @@ import { SUPPLY_SITES } from '../shared/game/loot-data.js';
 import { STRUCTURES } from '../shared/game/data.js';
 import { mulberry32 } from '../shared/terrain.js';
 
+// These are the open map's generator rules: maps here are drawn with lanes: false (lanes.test.js covers lane maps).
+
 const seeds = Array.from({ length: 200 }, (_, i) => i * 7919 + 1);
 const TYPES = ['skitter', 'spitter', 'carapace', 'broodmother', 'tyrant'];
 
 test('nests are deterministic per seed and there are 7', () => {
   for (const seed of [1, 7, 42]) {
-    const a = generateMap(seed), b = generateMap(seed);
+    const a = generateMap(seed, { lanes: false }), b = generateMap(seed, { lanes: false });
     assert.deepEqual(a.nests, b.nests);
     assert.equal(a.nests.length, 7);
     assert.deepEqual(a.nests.map((n) => n.kind), ['home', 'home', 'home', 'home', 'flank', 'flank', 'lair']);
@@ -23,7 +25,7 @@ test('nests are deterministic per seed and there are 7', () => {
 
 test('home and flank pairs are exact mirrors through the centre', () => {
   for (const seed of seeds) {
-    const { nests } = generateMap(seed);
+    const { nests } = generateMap(seed, { lanes: false });
     for (const [i, j] of [[0, 2], [1, 3], [4, 5]]) {
       assert.equal(nests[j].x, -nests[i].x);
       assert.equal(nests[j].z, -nests[i].z);
@@ -38,7 +40,7 @@ test('every nest sits on dry, valid ground away from bases, wells and each other
     return [{ x, z }, { x: -x, z: -z }];
   });
   for (const seed of seeds) {
-    const map = generateMap(seed);
+    const map = generateMap(seed, { lanes: false });
     const terrain = mapTerrain(map);
     const sup = supply(map);
     for (const n of map.nests) {
@@ -74,7 +76,7 @@ test('every nest sits on dry, valid ground away from bases, wells and each other
 
 test('wells are unchanged by nest generation', () => {
   for (const seed of [1, 7, 11, 99]) {
-    const map = generateMap(seed);
+    const map = generateMap(seed, { lanes: false });
     // Re-derive the wells the way generateMap did before nests existed.
     const rnd = mulberry32(seed ^ 0x5eed);
     const angle = rnd() * Math.PI * 2;
@@ -92,7 +94,7 @@ test('wells are unchanged by nest generation', () => {
 });
 
 test('generateNests alone does not mutate the map', () => {
-  const map = generateMap(5);
+  const map = generateMap(5, { lanes: false });
   const { nests, ...rest } = map;
   const before = JSON.stringify(rest);
   const again = generateNests(rest, mulberry32(1));

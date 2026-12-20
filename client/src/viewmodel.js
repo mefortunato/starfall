@@ -141,6 +141,20 @@ export function procGunModel(weapon, team) {
       muzzle = -0.95;
       break;
     }
+    case 'ram': {
+      // The Breach Ram: a short haft and a heavy piston head with glowing charge bands.
+      const w = new THREE.Group();
+      w.rotation.x = 0.25;
+      g.add(w);
+      tube(w, dark, 0.035, 0.035, 0.75, 0, 0, -0.2);
+      tube(w, body, 0.13, 0.13, 0.36, 0, 0.01, -0.74);
+      box(w, trim, 0.29, 0.045, 0.29, 0, 0.01, -0.64);
+      box(w, trim, 0.29, 0.045, 0.29, 0, 0.01, -0.84);
+      tube(w, dark, 0.15, 0.15, 0.06, 0, 0.01, -0.95);
+      box(w, dark, 0.06, 0.06, 0.12, 0, 0, 0.16);
+      muzzle = -0.98;
+      break;
+    }
     case 'mender':
       box(g, body, 0.08, 0.09, 0.3, 0, 0, -0.1);
       tube(g, dark, 0.03, 0.05, 0.18, 0, 0, -0.33);

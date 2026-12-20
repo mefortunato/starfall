@@ -9,6 +9,7 @@
 import { SEA_LEVEL } from '../constants.js';
 import { footprintCircles } from './data.js';
 import { NAV } from './nav-data.js';
+import { LANES } from './lanes-data.js';
 
 const CELL = 5;
 const NEIGHBOURS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
@@ -20,7 +21,7 @@ const REFRESH = NAV.refresh; // seconds: a stale field is rebuilt at most this o
 
 const BASE_CACHE = new Map(); // baseKey -> Float32Array of terrain costs (insertion order = age; NAV.baseCacheMax entries)
 /** Everything the terrain costs depend on: the seed, the arena, the flats (with the ground height each settled at) and the radius. */
-const baseKey = (terrain, radius) => `${terrain.seed}|${terrain.arena?.radius ?? ''}|${radius}|${JSON.stringify(terrain.cities.map((c) => [c.x, c.z, c.radius, c.blend, c.ground]))}`;
+const baseKey = (terrain, radius) => `${terrain.seed}|${terrain.arena?.radius ?? ''}|${radius}|${terrain.lanes?.key ?? ''}|${JSON.stringify(terrain.cities.map((c) => [c.x, c.z, c.radius, c.blend, c.ground]))}`;
 
 export class NavGrid {
   constructor(terrain, radius) {
@@ -47,6 +48,9 @@ export class NavGrid {
         const [x, z] = this.center(i, j);
         const idx = j * n + i;
         if (Math.hypot(x, z) > radius - 55) { this.base[idx] = Infinity; continue; }
+        // Lane maps: the highland past the cliffs is closed; the strip along the cliff foot costs a little more.
+        const wd = terrain.wallDepth ? terrain.wallDepth(x, z) : -Infinity;
+        if (wd > LANES.nav.wall) { this.base[idx] = Infinity; continue; }
         const h = terrain.heightAt(x, z);
         const gx = terrain.heightAt(x + 2, z) - terrain.heightAt(x - 2, z);
         const gz = terrain.heightAt(x, z + 2) - terrain.heightAt(x, z - 2);
@@ -54,6 +58,7 @@ export class NavGrid {
         let cost = 1 + slope * slope * 4;
         if (slope > 1.4) cost += 30;           // cliffs: possible only with jumps, avoid
         if (h < SEA_LEVEL - 0.6) cost += 1.5;  // wading is slow
+        if (wd > -LANES.nav.nearWall) cost += LANES.nav.nearCost;
         this.base[idx] = cost;
       }
     }
@@ -198,7 +203,7 @@ export class NavGrid {
       for (let i = 0; i < this.owner.length; i++) if (this.owner[i] === goal.id) seeds.push(i);
     }
     if (!seeds.length) {
-      const idx = this.cellOf(goal.x, goal.z);
+      const idx = this.open(this.cellOf(goal.x, goal.z));
       if (idx >= 0) seeds.push(idx);
     }
     const f = { key, dist: this.dijkstra(team, seeds), version: this.version, built: now, used: now, goal };
@@ -210,6 +215,29 @@ export class NavGrid {
       if (this.pool.length < NAV.cacheMax) this.pool.push(oldest.dist);
     }
     return f;
+  }
+
+  /**
+   * The nearest cell to `idx` that can be walked (finite terrain cost), searching square rings out to NAV.openSearch cells: a
+   * goal up in a lane map's highland (or past the arena edge) is reached at the closest open ground instead. idx if it is open.
+   */
+  open(idx) {
+    if (idx < 0 || this.base[idx] !== Infinity) return idx;
+    const n = this.n, i0 = idx % n, j0 = (idx - i0) / n;
+    for (let r = 1; r <= NAV.openSearch; r++) {
+      let best = -1, bd = Infinity;
+      for (let j = j0 - r; j <= j0 + r; j++) {
+        for (let i = i0 - r; i <= i0 + r; i++) {
+          if (Math.max(Math.abs(i - i0), Math.abs(j - j0)) !== r || i < 0 || j < 0 || i >= n || j >= n) continue;
+          const k = j * n + i;
+          if (this.base[k] === Infinity) continue;
+          const d = (i - i0) ** 2 + (j - j0) ** 2;
+          if (d < bd) { bd = d; best = k; }
+        }
+      }
+      if (best >= 0) return best;
+    }
+    return idx;
   }
 
   /** Every cell's cost for `team` (same numbers as cost(team, idx)), cached until the structures or solids change. */

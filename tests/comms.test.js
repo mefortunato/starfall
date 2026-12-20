@@ -13,7 +13,7 @@ const last = (got, t) => got.filter((g) => g.t === t).at(-1);
 /** Team 0: a human commander A, soldiers B and C; team 1: soldier D. No bots. */
 function setup() {
   // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
-  const m = new Match({ settings: { opening: false }, seed: 5, soldiers: 0 });
+  const m = new Match({ settings: { lanes: false, opening: false }, seed: 5, soldiers: 0 });
   const mk = (team, role, name) => {
     const got = [];
     const c = m.addClient((msg) => got.push(msg));

@@ -310,6 +310,7 @@ test('bots: melee fighters pick a melee primary by style or profession, others k
   try {
     BOT_MELEE.profShare = { aegis: 1, ravager: 0, deadeye: 0, herald: 0, lifewright: 0 };
     BOT_MELEE.styleShare = {};
+    BOT_MELEE.ramShare = {}; // the Breach Ram carriers have their own test (breach-ram.test.js)
     let melee = 0, other = 0;
     for (const p of bots) {
       const want = p.prof === 'aegis';

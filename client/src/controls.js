@@ -237,7 +237,7 @@ export class Controls {
       case 'targetSelf': t.self(); return true;
       case 'healNext': g.teamWindow?.aimNextLowest(); return true;
       case 'markFocus': g.focusMarks?.markCurrent(); return true;
-      case 'clearTarget': t.clear(); return true;
+      case 'clearTarget': return t.clear() || e?.code !== 'Escape'; // Esc with no aim is left for the game menu (systems/game-menu.js)
       case 'attack': case 'chain': toggleForCommand(cmd).flip(g); return true; // the permanent combat buttons (combat-toggles.js)
       case 'autorun': this.autorun = !this.autorun; return true;
       case 'resetCamera': this.rig.reset(); return true;

@@ -56,7 +56,7 @@ export const ARENA = {
 
 /** A Match with frozen commanders and an open, flat arena; returns { m, x0, z0 }. */
 function makeArena(seed, perSide) {
-  const m = new Match({ seed, soldiers: perSide, systems: DUEL_SYSTEMS, settings: { outposts: false } });
+  const m = new Match({ seed, soldiers: perSide, systems: DUEL_SYSTEMS, settings: { outposts: false, lanes: false } }); // open ground: the scenario places the fighters by coordinates
   for (const t of m.teams) { t.ai.update = () => {}; t.order = null; }
   for (let i = 0; i < (MATCH.firstSpawnTime + 2.5) / DT; i++) m.tick(DT);
   const far = (x, z) => Math.hypot(x, z) < m.map.radius - 80 && m.map.bases.every((b) => Math.hypot(b.x - x, b.z - z) > 140);

@@ -17,7 +17,7 @@
 export const SWING = {
   dur: { min: 0.3, max: 1.0, frac: 0.25 },
   // The way each weapon swings: which style it uses by default, and its duration scale on top of `dur`.
-  weapons: { blade: { style: 'slash', mul: 1 }, arcblade: { style: 'slash', mul: 0.9 }, breaker: { style: 'heavy', mul: 1 } },
+  weapons: { blade: { style: 'slash', mul: 1 }, arcblade: { style: 'slash', mul: 0.9 }, breaker: { style: 'heavy', mul: 1 }, ram: { style: 'heavy', mul: 0.85 } },
   fallback: 'slash',
   durMul: { slash: 1, heavy: 1, lunge: 0.7, stagger: 1.2 },
   // The chest turns the other way on every second swing (a backhand), as a share of `yaw`.

@@ -44,7 +44,7 @@ function killMobs(m, p, camp, n = Infinity) {
 // ---------------------------------------------------------------- sites
 
 test('camp sites are deterministic from the seed and mirrored through the centre', () => {
-  const a = new Match({ seed: 7, soldiers: 0, systems: SYS }), b = new Match({ seed: 7, soldiers: 0, systems: SYS });
+  const a = new Match({ settings: { lanes: false }, seed: 7, soldiers: 0, systems: SYS }), b = new Match({ settings: { lanes: false }, seed: 7, soldiers: 0, systems: SYS });
   const sa = a.camps.sites.map(({ id, x, z, side, pair, kind }) => ({ id, x, z, side, pair, kind }));
   const sb = b.camps.sites.map(({ id, x, z, side, pair, kind }) => ({ id, x, z, side, pair, kind }));
   assert.deepEqual(sa, sb);
@@ -58,14 +58,14 @@ test('camp sites are deterministic from the seed and mirrored through the centre
     assert.ok(Math.abs(p.x + q.x) < 1e-9 && Math.abs(p.z + q.z) < 1e-9, 'point reflection');
     assert.equal(p.kind, q.kind); assert.equal(p.pair, q.pair);
   }
-  const c = new Match({ seed: 8, soldiers: 0, systems: SYS });
+  const c = new Match({ settings: { lanes: false }, seed: 8, soldiers: 0, systems: SYS });
   assert.notDeepEqual(c.camps.sites.map((s) => [s.x, s.z]), sa.map((s) => [s.x, s.z]), 'another seed, another map');
 });
 
 test('camps keep away from bases, wells, nests and each other and stand on dry, even ground; some are outpost surrounds', () => {
   const P = CAMPS.place;
   for (const seed of [3, 7, 11, 42]) {
-    const m = new Match({ seed, soldiers: 0, systems: SYS });
+    const m = new Match({ settings: { lanes: false }, seed, soldiers: 0, systems: SYS });
     const sites = m.camps.sites;
     assert.ok(sites.length >= 6, `seed ${seed}: ${sites.length} camps`);
     sites.forEach((s, i) => {
@@ -380,7 +380,7 @@ test('loot is deterministic per camp and kill index, and tiers and chances sit i
 });
 
 test('kills spawn crates at the body: small mobs sometimes, the boss always (a Tier 1-2 item at least)', () => {
-  const { m, p, got, cm } = setup({ seed: 7 });
+  const { m, p, got, cm } = setup({ seed: 5 }); // lane maps: a seed with 6+ camps whose first is a low tier
   const raw = rawCamp(m, cm.list()[0].id);
   place(m, p, ...far(m, raw));
   const inv = m.inventory;
@@ -441,7 +441,7 @@ test('a cleared camp respawns after the delay, with its reflect back at full, an
 });
 
 test('nearest and list give the later bot package what it needs', () => {
-  const { m, cm } = setup({ seed: 7 });
+  const { m, cm } = setup({ seed: 5 });
   const l = cm.list();
   assert.ok(l.length >= 6);
   for (const c of l) assert.ok('id' in c && 'x' in c && 'z' in c && 'boss' in c && 'mobs' in c && 'reflect' in c && 'state' in c && 'side' in c);
@@ -454,7 +454,7 @@ test('nearest and list give the later bot package what it needs', () => {
 });
 
 test('the full system set runs a match with camps and keeps the aliens, perks and bots going', () => {
-  const m = new Match({ seed: 7, soldiers: 2, systems: SYSTEMS_COPY() });
+  const m = new Match({ seed: 5, soldiers: 2, systems: SYSTEMS_COPY() });
   run(m, 90);
   assert.ok(m.camps.list().length >= 6);
   assert.ok(m.aliens.count >= m.camps.list().length * 5);

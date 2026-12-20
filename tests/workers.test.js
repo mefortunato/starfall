@@ -24,10 +24,11 @@ const place = (m, q, x, z) => { q.pos.x = x; q.pos.z = z; q.pos.y = m.terrain.he
 
 /**
  * A match with gathering + workers (+ `extra`) and a human commander on team 0 (so its AI commander is off) and a human commander
- * on team 1 when `both` (also no AI). No bots. Returns { m, c, p, got, home }.
+ * on team 1 when `both` (also no AI). No bots. Returns { m, c, p, got, home }. Open ground (lanes: false): the tests place and
+ * send workers by coordinates; lanes.test.js covers lane maps.
  */
 function setup({ seed = 5, extra = [], settings, both = false } = {}) {
-  const m = new Match({ seed, soldiers: 0, settings, systems: [gathering, ...extra, workers] });
+  const m = new Match({ seed, soldiers: 0, settings: { lanes: false, ...settings }, systems: [gathering, ...extra, workers] });
   const got = [], got1 = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', name: 'Boss', team: 0, role: 'commander' });

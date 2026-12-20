@@ -27,6 +27,7 @@
 // Aliens in reach of a pet may hit it (the alien brain only knows soldiers and structures), and bots see enemy pets like decoys.
 
 import { mulberry32 } from '../../terrain.js';
+import { cliffStop } from '../physics.js';
 import { MATCH } from '../data.js';
 import { getRace } from '../../races.js';
 import { petMods } from '../synergies.js';
@@ -314,6 +315,7 @@ export default function pets(match) {
       pos.x += vel.x * dt; pos.z += vel.z * dt;
       const max = match.map.radius - S.arenaMargin, rr = pos.x * pos.x + pos.z * pos.z;
       if (rr > max * max) { const s = max / Math.sqrt(rr); pos.x *= s; pos.z *= s; }
+      cliffStop(pos, vel, px, pz, match.terrain); // lane maps: not up the cliffs
     }
     const th = ground(pos.x, pos.z);
     if (def.flying) {

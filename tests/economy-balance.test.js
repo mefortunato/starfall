@@ -132,7 +132,7 @@ test('every team has gather volunteers: at least BOT_GATHER.minVolunteers of its
 });
 
 test('a gatherer takes a rich camp seam only with an escort and only once the camp beside it is cleared', () => {
-  const m = new Match({ seed: 7, soldiers: 5, settings: { workers: false } });
+  const m = new Match({ seed: 7, soldiers: 5, settings: { lanes: false, workers: false } });
   for (let i = 0; i < 20 * 30 && [...m.players.values()].some((q) => q.bot && !q.alive); i++) m.tick(0.05);
   secs(m, Math.max(0, BOT_GATHER.minTime - m.time + 1));
   const bots = [...m.players.values()].filter((q) => q.team === 0 && q.bot);

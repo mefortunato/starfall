@@ -48,10 +48,11 @@ export async function startSolo({ seed, soldiers, skill, settings }, onMessage) 
     inbox.push(msg);
     if (!scheduled) { scheduled = true; queueMicrotask(flush); }
   });
-  let last = performance.now(), acc = 0;
+  let last = performance.now(), acc = 0, paused = false;
   const step = 1 / TICK_RATE;
   const timer = setInterval(() => {
     const now = performance.now();
+    if (paused) { last = now; acc = 0; return; } // the game menu (systems/game-menu.js) holds the solo match
     const plan = planSoloTicks(acc, Math.min((now - last) / 1000, 0.5), step); // a throttled background tab doesn't fast-forward
     last = now; acc = plan.acc;
     for (let i = 0; i < plan.ticks; i++) match.tick(step);
@@ -60,6 +61,9 @@ export async function startSolo({ seed, soldiers, skill, settings }, onMessage) 
     online: false,
     match,
     send(msg) { match.message(client, msg); },
+    /** Hold or release the solo match (the Esc game menu). Messages are still handled; time does not pass. */
+    setPaused(on) { paused = !!on; },
+    get paused() { return paused; },
     close() { clearInterval(timer); },
   };
 }

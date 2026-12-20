@@ -16,6 +16,8 @@
 import { AI_VISION as AV } from './ai-vision-data.js';
 import { STRUCTURES } from './data.js';
 import { SCOUT, VISION } from './vision-data.js';
+import { onLanes } from './lanes.js';
+import { LANES } from './lanes-data.js';
 
 const MEM = AV.memory;
 const intels = new WeakMap();
@@ -79,8 +81,8 @@ export class TeamIntel {
         if (gone || now - e.at > MEM.decay.beacon) this.found.delete(id);
       }
     }
-    if (!this.enemyBase()) for (let i = 0; i < AV.commander.search.shares.length; i++) {
-      const q = lanePoint(laneOf(m, team), AV.commander.search.shares[i]);
+    if (!this.enemyBase()) for (let i = 0; i < this.searchShares().length; i++) {
+      const q = this.searchAt(i);
       if (this.visible(q.x, q.z, AV.commander.search.look)) this.searched.add(i);
     }
     for (const c of m.camps?.list?.() ?? []) {
@@ -104,8 +106,17 @@ export class TeamIntel {
   searchPoint() {
     this.ensure();
     if (this.enemyBase()) return null;
-    const sh = AV.commander.search.shares, i = sh.findIndex((_, k) => !this.searched.has(k));
-    return lanePoint(laneOf(this.m, this.team), sh[i < 0 ? sh.length - 1 : i]);
+    const sh = this.searchShares(), i = sh.findIndex((_, k) => !this.searched.has(k));
+    return this.searchAt(i < 0 ? sh.length - 1 : i);
+  }
+
+  /** The shares of the way to the far side that the search walks (AI_VISION.commander.search). */
+  searchShares() { return this.m.map.lanes ? AV.commander.search.laneShares : AV.commander.search.shares; }
+
+  /** Search point i: its share of the way to the far side, pulled onto a lane on a lane map. */
+  searchAt(i) {
+    this.searchPts ??= this.searchShares().map((f) => onLanes(this.m.map, lanePoint(laneOf(this.m, this.team), f), LANES.goalMargin)); // the bases never move
+    return this.searchPts[i];
   }
 
   structures() { return [...this.ensure().structs.values()]; }
@@ -156,7 +167,8 @@ export function purposes(m, team, C = AV) {
   }
   const rally = m.teams[team].ai?.wave?.rally;
   if (rally) out.push({ x: rally.x, z: rally.z, kind: 'rally' });
-  return out;
+  // Lane maps: a point up in the highland is pulled down onto the nearest lane (bots cannot climb there).
+  return m.map?.lanes ? out.map((q) => ({ ...q, ...onLanes(m.map, q, C.bot.laneMargin) })) : out;
 }
 
 /** Is a purpose point already covered by one of the team's beacons? */
@@ -215,6 +227,7 @@ export function bestSpot(m, p, purpose, rng, plantError, C = AV) {
     const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * C.bot.sampleR;
     const x = purpose.x + Math.sin(a) * r, z = purpose.z + Math.cos(a) * r;
     if (plantError(x, z)) continue;
+    if (m.terrain.walkable && !m.terrain.walkable(x, z, C.bot.laneMargin)) continue; // lane maps: not up the cliffs
     const score = spotScore(m, p.team, x, z, { purpose, intel, own, lane }, C);
     if (!best || score > best.score) best = { x, z, score };
   }

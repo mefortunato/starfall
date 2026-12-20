@@ -53,6 +53,8 @@ export const WEAPON_MODELS = Object.freeze({
   blade: { scale: 0.15, hold: [0, 0, 0], tilt: 0.35, view: { pos: [0.1, -0.02, -0.1], rot: [0, 0, 0], scale: 1.2 }, models: [{ minTier: 1, model: 'Sword' }, { minTier: 4, model: 'Sword_Golden' }] },
   arcblade: { scale: 0.15, hold: [0, 0, 0], tilt: 0.35, view: { pos: [0.1, -0.02, -0.1], rot: [0, 0, 0], scale: 1.2 }, models: [{ minTier: 1, model: 'Sword_2' }, { minTier: 4, model: 'Sword_Big', scale: 0.85 }] },
   breaker: { scale: 0.2, hold: [0, 0, 0], tilt: 0.5, view: { pos: [0.1, -0.02, -0.1], rot: [0, 0, 0], scale: 1 }, models: [{ minTier: 1, model: 'Hammer_Small' }, { minTier: 4, model: 'Hammer_Double' }] },
+  // The Breach Ram: a bigger hammer held lower than the Breaker, so it reads as a heavy siege ram; the double head at tier 4.
+  ram: { scale: 0.26, hold: [0, -0.02, 0], tilt: 0.25, view: { pos: [0.12, -0.06, -0.08], rot: [0, 0, 0], scale: 1.05 }, models: [{ minTier: 1, model: 'Hammer_Small', scale: 1.25 }, { minTier: 4, model: 'Hammer_Double', scale: 1.1 }] },
 });
 
 /** Tier look (tier 1 to 5, as items-data.js TIERS): `glow` = strength of the faction-trim glow. */

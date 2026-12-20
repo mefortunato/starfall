@@ -213,7 +213,7 @@ export default function vision(game) {
     e.preventDefault();
     confirm();
   };
-  const onKey = (e) => { if (placing && e.code === 'Escape') stopPlacing(true); };
+  const onKey = (e) => { if (placing && e.code === 'Escape') { stopPlacing(true); e.preventDefault(); } };
   window.addEventListener('mousedown', onDown, true);
   window.addEventListener('keydown', onKey, true);
 

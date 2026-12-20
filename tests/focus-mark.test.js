@@ -371,7 +371,7 @@ test('AI commander: marks its wave goal, spaced by the cooldown, capped by the t
 });
 
 test('AI-only match: the AI commanders mark (counted apart from bots) and nothing is refused', () => {
-  const m = new Match({ seed: 4, soldiers: 5 });
+  const m = new Match({ seed: 5, soldiers: 5 }); // a seed whose AI commanders launch waves inside the 10 minutes
   run(m, 600);
   const f = m.focus.stats;
   assert.ok(f.byRole.ai > 0, `AI commander marks ${f.byRole.ai}`);

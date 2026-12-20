@@ -10,8 +10,10 @@ import { PONDS } from '../client/src/ponds-data.js';
 import { Trees } from '../client/src/trees.js';
 import { PRESETS } from '../client/src/quality.js';
 
+// These are the open map's generator rules: maps here are drawn with lanes: false (lanes.test.js covers lane maps).
+
 const SEEDS = [1001, 7, 99];
-const terrainOf = (seed) => mapTerrain(generateMap(seed));
+const terrainOf = (seed) => mapTerrain(generateMap(seed, { lanes: false }));
 
 test('terrain: rolling grassland with mostly walkable slopes, always above the sea', () => {
   for (const seed of SEEDS) {

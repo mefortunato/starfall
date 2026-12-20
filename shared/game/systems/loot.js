@@ -18,6 +18,8 @@
 import { mulberry32 } from '../../terrain.js';
 import { SEA_LEVEL } from '../../constants.js';
 import { TEAMS } from '../data.js';
+import { walkableOn, onLanes } from '../lanes.js';
+import { LANES } from '../lanes-data.js';
 import { rollItem, itemEffects, basesWhere } from '../items.js';
 import {
   LOOT_SEED, DEFAULT_BUDGET, KIND_WEIGHTS, MAX_KILL_CHANCE, BANDS, SUPPLY_SITES, PLACEMENT, SUPPLY_NOTE,
@@ -60,6 +62,8 @@ export function supplySitePairs(match) {
     const y = match.terrain.heightAt(p.x, p.z);
     if (y < SEA_LEVEL + PLACEMENT.minAboveSea) return false;
     if (Math.hypot(p.x, p.z) > match.map.radius - 20) return false;
+    if (!walkableOn(match.map, p.x, p.z, 2)) return false; // lane maps: not up in the highland
+    if (match.map.lanes && match.map.fields?.some((f) => Math.hypot(f.x - p.x, f.z - p.z) < LANES.place.supply.fieldMin)) return false; // nor in a field
     const c = match.colliders;
     return !c?.pointBlocked(p.x, y + 0.3, p.z) && !c?.pointBlocked(p.x, y + 1.2, p.z);
   };
@@ -76,7 +80,7 @@ export function supplySitePairs(match) {
       const a = at(du, dv, 1), b = at(du, dv, -1);
       if (ok(a) && ok(b)) return [a, b];
     }
-    const first = (sign) => offsets.map(([du, dv]) => at(du, dv, sign)).find(ok) || at(0, 0, sign);
+    const first = (sign) => offsets.map(([du, dv]) => at(du, dv, sign)).find(ok) || onLanes(match.map, at(0, 0, sign), 2);
     return [first(1), first(-1)];
   });
 }

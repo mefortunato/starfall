@@ -23,6 +23,8 @@
 // Fog (B.1): an enemy worker is in a client's data only while that client's team sees it (match.vision.canSee).
 
 import { mulberry32 } from '../../terrain.js';
+import { cliffStop } from '../physics.js';
+import { walkableLine } from '../lanes.js';
 import { knows } from '../ai-vision.js';
 import { STRUCTURES, MATCH } from '../data.js';
 import { ECONOMY as E, DEPOT } from '../economy-data.js';
@@ -280,8 +282,13 @@ export default function workers(match) {
     const nav = match.nav;
     if (!nav) return;
     const dx = tx - w.pos.x, dz = tz - w.pos.z;
-    if (dx * dx + dz * dz <= S.directRange * S.directRange) return;
-    const s = S.navSnap, goal = { kind: 'point', x: Math.round(tx / s) * s, z: Math.round(tz / s) * s };
+    // Near the goal a worker steers straight, unless a lane map's cliff stands between (then the flow field leads round it).
+    if (dx * dx + dz * dz <= S.directRange * S.directRange && walkableLine(match.terrain, w.pos.x, w.pos.z, tx, tz, S.lineStep)) return;
+    const s = S.navSnap;
+    let goal = { kind: 'point', x: Math.round(tx / s) * s, z: Math.round(tz / s) * s };
+    // Lane maps: a grid goal up on the highland could be moved to ground on the wrong side of a cliff; use the real point.
+    const t = match.terrain;
+    if (t.lanes && !t.walkable(goal.x, goal.z, 0)) goal = { kind: 'point', x: tx, z: tz };
     const f = nav.fieldBudgeted(w.team, goal, match.time);
     if (!f) return;
     const nx = nav.next(f, w.pos.x, w.pos.z);
@@ -450,6 +457,7 @@ export default function workers(match) {
       pos.x += vel.x * dt; pos.z += vel.z * dt;
       const max = match.map.radius - S.arenaMargin, rr = pos.x * pos.x + pos.z * pos.z;
       if (rr > max * max) { const s = max / Math.sqrt(rr); pos.x *= s; pos.z *= s; }
+      cliffStop(pos, vel, px, pz, match.terrain); // lane maps: not up the cliffs
     }
     pos.y = ground(pos.x, pos.z);
     if (v2 > 0.0025 && match.colliders.resolve(pos, w.body, px, pz)) pos.y = ground(pos.x, pos.z);

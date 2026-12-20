@@ -66,7 +66,7 @@ export class Commander {
     const cmd = e ? commandFor(this.g.controls.bindings, e) : null;
     if (cmd === 'markFocus') { this.g.focusMarks?.markCurrent(); return; }
     if (cmd === 'locker') { this.g.lockerUi?.toggleKey(); return; }
-    if (this.g.workersUi?.key(code)) return; // N.6b: B hire, V G T H F orders for the selected workers (systems/workers.js)
+    if (this.g.workersUi?.key(code)) { if (code === 'Escape') e?.preventDefault(); return; } // N.6b: B hire, V G T H F orders for the selected workers (systems/workers.js)
     const i = code === 'Digit0' ? 9 : Number(code.replace('Digit', '')) - 1; // N.6d: 0 is the 10th entry (the depot)
     if (code.startsWith('Digit') && BUILD_MENU[i] && i < 10) return this.startPlacing(BUILD_MENU[i]);
     const extra = BUILD_MENU.find((type) => BUILD_EXTRA_KEYS[type]?.code === code); // entries past the tenth (the Vault)
@@ -78,7 +78,12 @@ export class Commander {
       case 'KeyE': this.g.net.send({ t: 'order', kind: 'clear' }); break;
       case 'Space': { const b = this.g.map.bases[this.g.team]; this.target.set(b.x, b.z); break; }
       case 'Delete': case 'Backspace': this.demolish(); break;
-      case 'Escape': this.cancel(); this.selected = null; break;
+      case 'Escape': { // used only when something was cancelled; otherwise the key opens the game menu (systems/game-menu.js)
+        const busy = !!(this.placing || this.power || this.selected != null);
+        this.cancel(); this.selected = null;
+        if (busy) e?.preventDefault();
+        break;
+      }
     }
   }
 

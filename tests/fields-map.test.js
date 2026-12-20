@@ -11,15 +11,17 @@ import { fieldAt, fieldCountFor, fieldFlats } from '../shared/game/fields-map.js
 import { SUPPLY_SITES } from '../shared/game/loot-data.js';
 import { SEA_LEVEL } from '../shared/constants.js';
 
+// These are the open map's generator rules: maps here are drawn with lanes: false (lanes.test.js covers lane maps).
+
 const seeds = Array.from({ length: 60 }, (_, i) => i * 7919 + 1);
 const maps = new Map();
-const mapOf = (seed) => { if (!maps.has(seed)) maps.set(seed, generateMap(seed)); return maps.get(seed); };
+const mapOf = (seed) => { if (!maps.has(seed)) maps.set(seed, generateMap(seed, { lanes: false })); return maps.get(seed); };
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 test('fields are deterministic per seed; 3 or 5 by the seed, both sizes occur', () => {
   const sizes = { 3: 0, 5: 0 };
   for (const seed of seeds) {
-    const a = generateMap(seed), b = generateMap(seed);
+    const a = generateMap(seed, { lanes: false }), b = generateMap(seed, { lanes: false });
     assert.deepEqual(a.fields, b.fields);
     assert.ok(a.fields.length === 3 || a.fields.length === 5, `seed ${seed}`);
     assert.equal(a.fields.length, fieldCountFor(seed));
@@ -30,17 +32,17 @@ test('fields are deterministic per seed; 3 or 5 by the seed, both sizes occur', 
 
 test('the size can be forced, and fields can be left out; a forced map keeps the same first three fields', () => {
   const seed = 7;
-  const three = generateMap(seed, { fields: 3 }), five = generateMap(seed, { fields: 5 });
+  const three = generateMap(seed, { lanes: false, fields: 3 }), five = generateMap(seed, { lanes: false, fields: 5 });
   assert.equal(three.fields.length, 3);
   assert.equal(five.fields.length, 5);
   assert.deepEqual(five.fields.slice(0, 3), three.fields);
-  assert.deepEqual(generateMap(seed, { fields: false }).fields, []);
-  assert.ok(!generateMap(seed, { fields: false }).flats.some((f) => f.id.startsWith('field')));
+  assert.deepEqual(generateMap(seed, { lanes: false, fields: false }).fields, []);
+  assert.ok(!generateMap(seed, { lanes: false, fields: false }).flats.some((f) => f.id.startsWith('field')));
 });
 
 test('wells, nests and outposts keep their positions: the fields draw from a stream of their own', () => {
   for (const seed of [1, 7, 42]) {
-    const a = generateMap(seed, { fields: false }), b = generateMap(seed);
+    const a = generateMap(seed, { lanes: false, fields: false }), b = generateMap(seed, { lanes: false });
     assert.deepEqual(a.wells, b.wells);
     assert.deepEqual(a.nests, b.nests);
     assert.deepEqual(a.outposts, b.outposts);
@@ -134,7 +136,7 @@ test('fields keep clear of bases, wells, nests, supply sites, outposts, camps an
 
 test('the camps are drawn after the fields: they keep clear, and a map without fields keeps its old camps', () => {
   for (const seed of [1, 7, 11, 42]) {
-    const plain = generateMap(seed, { fields: false });
+    const plain = generateMap(seed, { lanes: false, fields: false });
     const camps = campSites(plain, mapTerrain(plain));
     const withFields = mapOf(seed);
     const now = campSites(withFields, mapTerrain(withFields));

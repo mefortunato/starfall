@@ -11,6 +11,7 @@
 //
 // API: match.melee = { stun(obj, seconds, by) → bool, stunned(obj), stats: { dashes, staggers, stuns }, dash(p, ctx) }.
 
+import { LANES } from '../lanes-data.js';
 import { getRace } from '../../races.js';
 import { combineStats } from '../stats.js';
 import { WEAPON_COMBAT, COMBAT } from '../combat-data.js';
@@ -20,7 +21,7 @@ import { MELEE, ACTION_LIST } from '../melee-data.js';
 const r2 = (v) => Math.round(v * 100) / 100;
 
 export default function melee(match) {
-  const stats = { dashes: 0, staggers: 0, stuns: 0 };
+  const stats = { dashes: 0, staggers: 0, stuns: 0, breaches: 0 };
   const stunnedPlayers = new Set();
   const combat = () => match.combat;
   const radiusOf = (t) => (t.kind === 'player' ? getRace(t.obj.race).radius : t.kind === 'structure' ? STRUCTURES[t.obj.type].radius : t.obj.radius ?? 0.5);
@@ -64,6 +65,7 @@ export default function melee(match) {
       const ground = match.terrain.heightAt(x, z);
       const y = Math.max(ground, match.colliders.groundAt(x, z, py, ground));
       if (Math.hypot(x, z) > match.map.radius - 40) continue;
+      if (!match.terrain.walkable(x, z, -LANES.block)) continue; // lane maps: never onto the cliffs
       if ([0.3, 0.5, 0.95].some((f) => match.colliders.pointBlocked(x, y + h * f, z))) continue;
       // Never through a wall: the straight path at body height must miss every solid.
       const a0 = [p.pos.x, py + h * 0.5, p.pos.z], a1 = [x, y + h * 0.5, z];
@@ -107,7 +109,15 @@ export default function melee(match) {
     return null;
   }
 
-  const handlers = { 'melee.dash': dash, 'melee.stagger': stagger };
+  /** Breaching Blow (Breach Ram): one charged strike at an enemy structure. */
+  function breach(p, ctx) {
+    if (!ctx.t || ctx.t.kind !== 'structure') return 'no_target';
+    combat().resolveAttack(p, ctx.target, { weapon: p.arsenal.cur, source: ctx.id, dmgMul: MELEE.breach.dmgMul });
+    stats.breaches++;
+    return null;
+  }
+
+  const handlers = { 'melee.dash': dash, 'melee.stagger': stagger, 'melee.breach': breach };
   let registered = false;
   function register() {
     if (registered || !match.actions?.register) return;

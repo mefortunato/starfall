@@ -22,7 +22,7 @@ const flatD = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
  * ground far from nests and bases; `foes` / `friends` are frozen soldiers (no brain) to place by hand.
  */
 function arena({ seed = 7, soldiers = 4, style = 'rifleman', weapon = 'carbine' } = {}) {
-  const m = new Match({ seed, soldiers, settings: { outposts: false } });
+  const m = new Match({ seed, soldiers, settings: { lanes: false, outposts: false } });
   run(m, MATCH.firstSpawnTime + 1);
   for (const t of m.teams) { t.ai.update = () => {}; t.order = null; }
   const far = (x, z) => Math.hypot(x, z) < m.map.radius - 60 && (m.map.nests ?? []).every((n) => Math.hypot(n.x - x, n.z - z) > 100)
@@ -312,7 +312,7 @@ test('an idle bot hunts its own home nest when the team alien level lags, and fi
 });
 
 test('the AI commander sends a hunting party to a home nest when the team lags; the party members hunt it', () => {
-  const m = new Match({ seed: 7, soldiers: 4, settings: { outposts: false } });
+  const m = new Match({ seed: 7, soldiers: 4, settings: { lanes: false, outposts: false } });
   run(m, MATCH.firstSpawnTime + 2);
   const ai = m.teams[0].ai;
   m.time = BOT_HUNT.levelPace * 3;
@@ -341,7 +341,7 @@ test('the AI commander sends a hunting party to a home nest when the team lags; 
 });
 
 test('raid defence: the AI commander sends defenders at raiders marching on the base; they target the raiders', () => {
-  const m = new Match({ seed: 7, soldiers: 4, settings: { outposts: false } });
+  const m = new Match({ seed: 7, soldiers: 4, settings: { lanes: false, outposts: false } });
   run(m, MATCH.firstSpawnTime + 2);
   const ai = m.teams[0].ai, base = m.teams[0].stronghold;
   const ang = Math.atan2(base.z, base.x);
@@ -374,7 +374,7 @@ test('in an AI-only match bots use actions, kill aliens and level up the team', 
   // Seed 41: one match whose bots meet all three facts well inside the budget (any one seed is a single draw; seed 11
   // stopped levelling past 1+1 in 300 s once wells and nests by a base sat at its level, though over many seeds the
   // rate is unchanged).
-  const m = new Match({ seed: 41, soldiers: 4, systems: [...SYSTEMS, probe], settings: { outposts: false } });
+  const m = new Match({ seed: 41, soldiers: 4, systems: [...SYSTEMS, probe], settings: { lanes: false, outposts: false } });
   const usedActions = () => { const u = {}; for (const p of m.players.values()) for (const [id, n] of Object.entries(p.bot?.used ?? {})) u[id] = (u[id] || 0) + n; return u; };
   // T.2: simulate until all three facts below hold (at most the old 300 s)
   runUntil(m, 300, (x) => Object.keys(usedActions()).length >= 3 && kills[0] + kills[1] > 10 && x.perks.level(0) + x.perks.level(1) > 2);

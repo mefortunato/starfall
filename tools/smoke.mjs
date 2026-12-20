@@ -608,6 +608,12 @@ try {
     if (st.left < st.frameRight) throw new Error(`the team window overlaps the target frame: ${JSON.stringify(st)}`);
     await page.screenshot({ path: path.join(out, `team-window-${tag}.png`) });
     const mate = st.ids[1];
+    // Aiming needs line of sight (the match checks it); on a lane map a teammate is often behind a cliff, so bring it beside me.
+    await page.evaluate((id) => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), q = m.players.get(Number(id.slice(1)));
+      if (me && q) { q.pos.x = me.pos.x + 3; q.pos.z = me.pos.z + 3; q.pos.y = m.terrain.heightAt(q.pos.x, q.pos.z); }
+    }, mate);
+    await page.waitForTimeout(200);
     await page.click(`.tw-row[data-id="${mate}"]`);
     await page.waitForTimeout(500);
     const after = await page.evaluate(() => { const g = window.starfall.game; return { aim: g.target, lit: document.querySelector('.tw-row.aim, .tw-row.fight')?.dataset.id, plate: !!document.querySelector('.hb-plate:not([hidden])') }; });
@@ -1092,7 +1098,12 @@ try {
     if (selected.length !== 1) throw new Error(`clicking a worker should select it: ${JSON.stringify(selected)}`);
     // Right-click the nearest safe seam: that worker is ordered to gather there.
     const seam = await page.evaluate(() => {
-      const g = window.starfall.game, m = g.net.match, s = m.gathering.seams.find((q) => q.side === g.team && q.kind === 'safe');
+      // The safe seam with no own soldier close by: a soldier under the cursor takes the right-click (follow), and on a lane map
+      // the bots gather ore in the same tight ground.
+      const g = window.starfall.game, m = g.net.match;
+      const mates = [...m.players.values()].filter((p) => p.team === g.team && p.role === 'soldier' && p.alive);
+      const clear = (q) => Math.min(Infinity, ...mates.map((p) => Math.hypot(p.pos.x - q.x, p.pos.z - q.z)));
+      const s = m.gathering.seams.filter((q) => q.side === g.team && q.kind === 'safe').sort((a, b) => clear(b) - clear(a))[0];
       g.commanderCtl.focus(s.x, s.z);
       return { id: s.id, x: s.x, z: s.z };
     });
@@ -1216,11 +1227,14 @@ try {
     const picking = await page.evaluate(() => window.starfall.game.commanderCtl.placing?.type ?? null);
     await page.keyboard.press('Escape');
     if (picking !== 'depot') throw new Error(`key 0 should pick the depot: ${picking}`);
-    // Place one beside the team's nearest flank seam with match.build (the rules the build message and the ghost use), then a worker builds it.
+    // Place one beside the team's quietest flank seam (farthest from brood camps and nests: on a lane map the lanes pass them)
+    // with match.build (the rules the build message and the ghost use), then a worker builds it.
     const placed = await page.evaluate(() => {
-      const g = window.starfall.game, m = g.net.match, team = g.team, home = m.teams[team].stronghold;
+      const g = window.starfall.game, m = g.net.match, team = g.team;
       m.teams[team].flux = 2000;
-      const seams = m.gathering.seams.filter((q) => q.side === team && q.kind === 'flank').sort((a, b) => Math.hypot(a.x - home.x, a.z - home.z) - Math.hypot(b.x - home.x, b.z - home.z));
+      const threats = [...(m.map.camps ?? []), ...(m.map.nests ?? [])];
+      const quiet = (q) => Math.min(...threats.map((t) => Math.hypot(t.x - q.x, t.z - q.z)));
+      const seams = m.gathering.seams.filter((q) => q.side === team && q.kind === 'flank').sort((a, b) => quiet(b) - quiet(a));
       for (const q of seams) for (let i = 0; i < 36; i++) {
         const a = i * 0.7, r = 9 + (i % 3) * 5, s = m.build(team, 'depot', q.x + Math.sin(a) * r, q.z + Math.cos(a) * r, 0);
         if (typeof s === 'object') return { id: s.id, x: s.x, z: s.z, seam: q.id, site: !!s.site };
@@ -1231,10 +1245,18 @@ try {
     if (!placed?.site) throw new Error('a depot site should be placed near a seam');
     await page.locator('#cmd-build .wk-hire').click();
     await fastForward(page, 3);
+    // This checks the depot, not the map's danger: on a lane map the only route to a seam can pass a brood camp or a nest, whose
+    // beasts chase a worker home and break the site. Every wild beast and Vey is removed (and again as nests and camps refill).
+    const quietFor = async (seconds) => {
+      for (let t = 0; t < seconds; t += 5) {
+        await page.evaluate(() => { const al = window.starfall.game.net.match.aliens; for (const a of [...al.list()]) al.despawn(a); });
+        await fastForward(page, Math.min(5, seconds - t));
+      }
+    };
     await page.evaluate((d) => { const g = window.starfall.game, m = g.net.match; m.workers.order(g.team, null, { k: 'build', sid: d.id }); }, placed);
-    await fastForward(page, 70);
+    await quietFor(70);
     await page.evaluate((d) => { const g = window.starfall.game, m = g.net.match; m.workers.order(g.team, null, { k: 'gather', seam: d.seam }); g.commanderCtl.focus(d.x, d.z); g.commanderCtl.height = 45; g.commanderCtl.selected = d.id; }, placed);
-    await fastForward(page, 60);
+    await quietFor(60);
     await page.waitForTimeout(1200);
     const res = await page.evaluate((d) => {
       const g = window.starfall.game, m = g.net.match, s = m.structures.get(d.id);
@@ -1910,6 +1932,32 @@ try {
     await page.screenshot({ path: path.join(out, 'ranged-settling.png') });
   });
 
+  await scenario(browser, 'actionbar-icons', async (page) => {
+    // Every filled hotbar slot shows a drawn icon (not letters); opening the action book (N) names each slot above the bar.
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 20);
+    await page.waitForFunction(() => document.querySelectorAll('.ab-slot:not(.empty)').length > 0, null, { timeout: 8000 });
+    const slots = () => page.evaluate(() => [...document.querySelectorAll('.ab-slot:not(.empty)')].map((el) => {
+      const n = el.querySelector('.ab-name');
+      return { slot: el.dataset.slot, svg: !!el.querySelector('.ab-icon svg'), letters: el.querySelector('.ab-icon').textContent.trim(), name: n.textContent, shown: getComputedStyle(n).display !== 'none' && n.getBoundingClientRect().height > 4 };
+    }));
+    const closed = await slots();
+    const noIcon = closed.filter((s) => !s.svg || s.letters);
+    if (noIcon.length) throw new Error(`slots without a drawn icon: ${JSON.stringify(noIcon)}`);
+    if (closed.some((s) => s.shown)) throw new Error(`slot names should be hidden while the action book is closed: ${JSON.stringify(closed)}`);
+    await page.keyboard.press('KeyN');
+    await page.waitForFunction(() => document.querySelector('.ab-root')?.classList.contains('labels'), null, { timeout: 4000 });
+    const open = await slots();
+    if (open.some((s) => !s.shown || !s.name)) throw new Error(`every filled slot should be named while the action book is open: ${JSON.stringify(open)}`);
+    await page.screenshot({ path: path.join(out, 'actionbar-names.png') });
+    await page.keyboard.press('KeyN');
+    await page.waitForFunction(() => !document.querySelector('.ab-root')?.classList.contains('labels'), null, { timeout: 4000 });
+  });
+
   await scenario(browser, 'sprint-key', async (page) => {
     // N.7: two gears. Shift sprints (hold by default, toggle option); sprinting is faster, drains the stamina bar and the
     // meter refills once it is released; the server (the in-page match) agrees with the client's meter.
@@ -2449,6 +2497,58 @@ try {
     if (!after.gone || after.stored !== '1' || !after.menu) throw new Error(`"Try anyway" should close the notice, remember it and leave the menu: ${JSON.stringify(after)}`);
   }, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
+  await scenario(browser, 'game-menu', async (page) => {
+    // The in-match Esc menu: Esc with an aim clears it first; Esc with nothing to do opens the menu and pauses the solo match;
+    // keys do not reach the game while it is open; Settings opens the F10 screen and comes back; Leave asks twice, then the title.
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await fastForward(page, 30);
+    for (let i = 0; i < 6 && !(await page.evaluate(() => window.starfall.game.mode === 'soldier')); i++) { await page.keyboard.press('Space'); await page.waitForTimeout(1200); }
+    await page.waitForFunction(() => window.starfall.game.mode === 'soldier' && window.starfall.game.soldier.alive, null, { timeout: 15000 });
+    const st = () => page.evaluate(() => {
+      const g = window.starfall.game, el = document.getElementById('game-menu');
+      return g ? { open: !!el && !el.hidden, paused: !!g.net.paused, time: g.net.match.time, aim: g.targeting.slots.manual, keys: !!g.keybindScreen.isOpen, inv: !!g.systems.find((s) => s.id === 'inventory')?.state?.open } : { gone: true, menu: !document.getElementById('menu').hidden };
+    });
+    await page.evaluate(() => window.starfall.game.targeting.self()); // an aim to clear (self: always valid, fog or not)
+    const aimed = (await st()).aim;
+    await page.keyboard.press('Escape');
+    let r = await st();
+    if (r.open || r.aim || !aimed) throw new Error(`Esc with an aim should clear it and leave the menu shut: ${JSON.stringify({ ...r, aimed })}`);
+    await page.keyboard.press('Escape');
+    r = await st();
+    if (!r.open || !r.paused) throw new Error(`Esc with nothing to do should open the menu and pause solo: ${JSON.stringify(r)}`);
+    await page.waitForTimeout(300);
+    const held = r.time;
+    await page.keyboard.press('KeyI');
+    await page.waitForTimeout(400);
+    r = await st();
+    if (r.time !== held) throw new Error(`the solo match should hold while the menu is open: ${held} -> ${r.time}`);
+    if (r.inv) throw new Error('keys should not reach the game while the menu is open');
+    await page.screenshot({ path: path.join(out, 'game-menu-open.png') });
+    await page.keyboard.press('Escape');
+    r = await st();
+    if (r.open || r.paused) throw new Error(`Esc should close the menu and resume: ${JSON.stringify(r)}`);
+    await page.keyboard.press('Escape');
+    await page.click('[data-gm="settings"]');
+    r = await st();
+    if (r.open || !r.keys || !r.paused) throw new Error(`Settings should open the controls screen, still paused: ${JSON.stringify(r)}`);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.getElementById('game-menu').hidden, null, { timeout: 3000 });
+    await page.click('[data-gm="resume"]');
+    r = await st();
+    if (r.open || r.paused) throw new Error(`Resume should close the menu: ${JSON.stringify(r)}`);
+    await page.keyboard.press('Escape');
+    await page.click('[data-gm="leave"]');
+    r = await st();
+    if (!r.open || r.gone) throw new Error(`the first Leave click should only ask: ${JSON.stringify(r)}`);
+    await page.click('[data-gm="leave"]');
+    await page.waitForFunction(() => !window.starfall.game && !document.getElementById('menu').hidden, null, { timeout: 5000 });
+    await page.screenshot({ path: path.join(out, 'game-menu-left.png') });
+  });
+
   await scenario(browser, 'audio', async (page) => {
     // R0.9: the synthesized audio. The context starts on the first gesture, a weapon shot and a footstep play without errors
     // (the scenario's console-error check covers them), the mixer saves, and with no AudioContext at all nothing throws.
@@ -2842,14 +2942,25 @@ try {
         const a = i * 0.9, r = 16 + (i % 4) * 4, s = m.build(team, 'vault', home.x + Math.sin(a) * r, home.z + Math.cos(a) * r, 0);
         if (typeof s === 'object') { s.progress = 1; s.site = null; g.commanderCtl.focus(s.x, s.z); g.commanderCtl.height = 45; g.commanderCtl.selected = s.id; break; }
       }
-      const bot = [...m.players.values()].find((q) => q.bot && q.team === team && q.role === 'soldier' && q.alive);
+      // A pet profession deploys its beast or drone soon after it spawns, and that cast would break the bank channel: take another
+      // bot if there is one, else hold this one by the Vault until its pet is out and no cast is running.
+      const pet = (q) => ['dronewright', 'beastcaller'].includes(q.prof);
+      const mates = [...m.players.values()].filter((q) => q.bot && q.team === team && q.role === 'soldier' && q.alive);
+      const bot = mates.find((q) => !pet(q)) ?? mates[0];
       const v = m.vault.structure(team), x = v.x + 4;
       bot.pos = { x, y: m.terrain.heightAt(x, v.z), z: v.z };
-      m.inventory.give(bot, m.inventory.newItem({ base: 'armor.weave.chest', tier: 2 }));
-      const r = m.vault.bank(bot, m.inventory.invOf(bot).pack.find(Boolean).uid);
-      if (r) throw new Error(`bot bank refused: ${r}`);
       const at = { ...bot.pos }; // the bot would walk off and break the channel: hold it there
-      for (let i = 0; i < 100; i++) { bot.pos = { ...at }; m.tick(0.05); }
+      const busy = () => m.actions?.casting?.(bot) || (pet(bot) && !m.pets?.of?.(bot));
+      for (let i = 0; i < 400 && busy(); i++) { bot.pos = { ...at }; m.tick(0.05); }
+      // The bot's own brain can still break the channel (a cast, a trip to the services, where it may also store the item): try
+      // again a few times, with a fresh item each time (given and banked in the same tick).
+      for (let k = 0; k < 5 && !m.vault.stats.banked; k++) {
+        const item = m.inventory.newItem({ base: 'armor.weave.chest', tier: 2 });
+        m.inventory.give(bot, item);
+        const r = m.vault.bank(bot, item.uid);
+        if (r) throw new Error(`bot bank refused: ${r}`);
+        for (let i = 0; i < 100 && m.vault.channeling(bot); i++) { bot.pos = { ...at }; m.tick(0.05); }
+      }
     });
     await page.waitForTimeout(1200);
     const btn = page.locator('.inv-cmd .vt-open');
