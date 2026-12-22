@@ -1,4 +1,4 @@
-// The deployed version: deploy/version.sh counts the merges on main, and the server and the client build take it from APP_VERSION.
+// The deployed version: deploy/version.sh counts the merges on main since package.json's version was set, and the server and the client build take it from APP_VERSION.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 const root = path.resolve(import.meta.dirname, '..');
 const run = (cmd, args, cwd, env = {}) => execFileSync(cmd, args, { cwd, encoding: 'utf8', env: { ...process.env, ...env } }).trim();
 
-test('version.sh: one number per merge on main, and the commit', () => {
+test('version.sh: one number per merge on main, from 0 again after a bump, and the commit', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-version-')), repo = path.join(tmp, 'repo');
   try {
     fs.mkdirSync(path.join(repo, 'deploy'), { recursive: true });
@@ -17,12 +17,27 @@ test('version.sh: one number per merge on main, and the commit', () => {
     fs.writeFileSync(path.join(repo, 'package.json'), '{\n  "name": "x",\n  "version": "0.3.0"\n}\n');
     const git = (...a) => run('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...a], repo);
     git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-qm', 'one');
-    git('checkout', '-qb', 'work'); for (const m of ['a', 'b', 'c']) git('commit', '-q', '--allow-empty', '-m', m);
-    git('checkout', '-q', 'main'); git('merge', '-q', '--no-ff', '-m', 'merge', 'work');
-    const sha = git('rev-parse', 'HEAD').slice(0, 7);
-    assert.equal(run('sh', ['deploy/version.sh'], repo), `0.3.2+${sha}`, 'the three commits of the branch count as one merge');
+    const pkg = (version, more = {}) => { fs.writeFileSync(path.join(repo, 'package.json'), `${JSON.stringify({ name: 'x', version, ...more }, null, 2)}\n`); git('add', '-A'); };
+    // a branch of three commits, `change` made in the first, merged to main
+    const merge = (change = () => {}) => {
+      git('checkout', '-qB', 'work'); change(); for (const m of ['a', 'b', 'c']) git('commit', '-q', '--allow-empty', '-m', m);
+      git('checkout', '-q', 'main'); git('merge', '-q', '--no-ff', '-m', 'merge', 'work');
+      return git('rev-parse', 'HEAD').slice(0, 7);
+    };
+    const version = () => run('sh', ['deploy/version.sh'], repo);
+    assert.equal(version(), `0.3.0+${git('rev-parse', 'HEAD').slice(0, 7)}`);
+    let sha = merge();
+    assert.equal(version(), `0.3.1+${sha}`, 'the three commits of the branch count as one merge');
+    sha = merge(() => pkg('0.3.0', { license: 'MIT' }));
+    assert.equal(version(), `0.3.2+${sha}`, 'another change to package.json is a merge like any other');
+    sha = merge(() => pkg('0.4.0'));
+    assert.equal(version(), `0.4.0+${sha}`, 'the merge that bumps the version starts the count again');
+    sha = merge();
+    assert.equal(version(), `0.4.1+${sha}`);
+    pkg('0.5.0'); git('commit', '-qm', 'squash merge'); sha = git('rev-parse', 'HEAD').slice(0, 7);
+    assert.equal(version(), `0.5.0+${sha}`, 'a squash merge counts the same');
     run('git', ['clone', '-q', '--depth', '1', `file://${repo}`, 'shallow'], tmp);
-    assert.equal(run('sh', ['deploy/version.sh'], path.join(tmp, 'shallow')), `0.3.0-local+${sha}`);
+    assert.equal(run('sh', ['deploy/version.sh'], path.join(tmp, 'shallow')), `0.5.0-local+${sha}`);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 

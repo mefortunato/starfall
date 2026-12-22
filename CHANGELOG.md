@@ -2,7 +2,7 @@
 
 What changed in each release. Newest first. Format: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
-## Release 0 (pre-alpha) · v0.1.0 · in progress
+## Release 0 (pre-alpha) · v0.2.0 · in progress
 
 The first public test build: a playable base-building and first-person battle for two factions, solo against AI or
 online.

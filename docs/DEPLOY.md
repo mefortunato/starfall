@@ -220,12 +220,15 @@ Until the secrets exist the deploy job skips itself with a notice; the check and
 
 ### Version number
 
-The menu, feedback reports and `/healthz` show the version of the commit that was deployed, for example
-`0.1.42+3cbf7c3`: `0.1` from `package.json`, `42` for the 42nd merge on `main`, `3cbf7c3` for the commit. The Deploy workflow
-works it out (`deploy/version.sh`) and builds it into the image, so each merge gets the next number by itself and a
-rollback shows the old one again. To start a new series, change `version` in `package.json` (say to `0.2.0`); the last
-number keeps counting. An image built on the VM has only the latest commit to go by and shows `0.1.0-local+<commit>`.
-A local `npm run dev` or `npm run build` shows `package.json`'s version.
+The menu, feedback reports and `/healthz` show the version of the commit that was deployed, for example `0.2.3+3cbf7c3`:
+`0.2` from `package.json`, `3` for the third merge on `main` after the one that set `0.2.0`, `3cbf7c3` for the commit. The
+Deploy workflow works it out (`deploy/version.sh`) and builds it into the image, so each merge gets the next number by itself
+and a rollback shows the old one again. An image built on the VM has only the latest commit to go by and shows
+`0.2.0-local+<commit>`. A local `npm run dev` or `npm run build` shows `package.json`'s version.
+
+**Bump the minor version** in the pull request that deserves it: `npm version 0.3.0 --no-git-tag-version`. That merge deploys as
+`0.3.0` and the count starts again. Bump for what players would call a new release: a mode, faction, major system or visual
+overhaul, a change that wipes or breaks what they had, or a milestone with release notes. Everything else is a patch.
 
 ### Day to day
 

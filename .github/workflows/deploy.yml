@@ -25,8 +25,8 @@ jobs:
   check:
     uses: ./.github/workflows/ci.yml
 
-  # The version players see: MAJOR.MINOR from package.json, then the number of merges on main, then the commit, e.g.
-  # 0.1.42+3cbf7c3. Counted from history, so every merge gets the next number without a commit back to main.
+  # The version players see: package.json's, raised by one for every merge on main since it was set, and the commit, e.g.
+  # 0.2.3+3cbf7c3. Counted from history, so every merge gets the next number without a commit back to main.
   version:
     name: Version
     runs-on: ubuntu-latest
