@@ -67,7 +67,7 @@ async function waitForServer() {
 }
 
 const failures = [];
-const SCENARIO_LIMIT_MS = 240000;
+const SCENARIO_LIMIT_MS = 360000; // a hang guard: the longest take 4 minutes without a GPU
 const PIXEL_RATIO = args.includes('--sharp') ? 1 : 0.33;   // 3D only: quality.js reads devicePixelRatio, the HUD is laid out by the browser
 const WAIT_FRAMES = 4, WAIT_FRAMES_MS = 12000;   // a fixed wait also lets the page draw this many frames, for at most this long
 const only = opt('only', '');   // --only <scenario[,scenario]> runs just those scenarios
@@ -740,6 +740,7 @@ try {
     });
     const gold = (p) => p && Math.abs(p[0] - 255) < 40 && Math.abs(p[1] - 210) < 40 && Math.abs(p[2] - 74) < 60;
     const buttons = page.locator('.spawns button.item');
+    await page.waitForFunction(() => document.querySelectorAll('.spawns button.item').length >= 3, null, { timeout: 15000 }).catch(() => {});
     if ((await buttons.count()) < 3) throw new Error('the deploy screen should list the stronghold and two relays');
     await page.locator('.dm-canvas').scrollIntoViewIfNeeded();
     await page.waitForTimeout(500);
@@ -1933,7 +1934,7 @@ try {
       const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
       g.soldier.viewModel.update = Object.getPrototypeOf(g.soldier.viewModel).update; // un-freeze
       g.soldier.select('pistol');
-      await new Promise((r) => setTimeout(r, 300));
+      for (let i = 0; i < 100 && me.arsenal.cur !== 'pistol'; i++) await new Promise((r) => setTimeout(r, 100)); // the match answers on its next tick
       return { cur: me.arsenal.cur };
     });
     if (settle.cur !== 'pistol') throw new Error(`could not switch to the pistol: ${JSON.stringify(settle)}`);
