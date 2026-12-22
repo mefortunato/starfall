@@ -394,7 +394,7 @@ export class Match {
     p.spawnedAt = this.time;
     if (p.bot) p.bot.onSpawn();
     this.hook('onSpawn', p);
-    this.broadcast({ t: 'spawn', id: p.id, pos: [x, p.pos.y, z], yaw: p.yaw, items: p.arsenal.items, hp: p.hp, credits: p.credits });
+    this.broadcast({ t: 'spawn', id: p.id, pos: [p.pos.x, p.pos.y, p.pos.z], yaw: p.yaw, items: p.arsenal.items, hp: p.hp, credits: p.credits });
   }
 
   onState(p, msg) {

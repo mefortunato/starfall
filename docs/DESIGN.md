@@ -1986,7 +1986,7 @@ live in `camps-data.js`; the starting values below are for the balance pass to t
 - **Set bonus:** `ARMOR_SET_BONUS.enabled` remains `false` so mixed sets from different camp signatures stay viable without adding power creep.
 - **Camp vs supply share:** `CAMPS.loot.mob.chance` raised `0.30 → 0.35`, `boss.chance` `0.40 → 0.50`, and supply crate intervals paced (`150 / 180 / 210 / 240 s`, Fresh `items: [1, 2]`). Sims (`seed 7`) across Fresh (`0`), Skirmish (`8`), and Veteran (`24`) yield 23, 34, and 24 camp items (5–7 camps cleared) and keep bots near budget (`8.2`, `11.4–13.3`, `23.3–27.0` avg rating).
 
-### 17.19 Melee duels and frame progression (owner request 2026-12-22; proposal, not built)
+### 17.19 Melee duels and frame progression (owner request 2026-12-22; proposal, only the M.1 prototype is built)
 
 The owner wants the arc and the melee of Savage XR: a quick, weak starting body; a stronger one when the commander's tech allows;
 a slow, powerful one late; duels decided by blocking; ranged weapons that matter without taking over. Rules and feel only: names,
@@ -2087,6 +2087,18 @@ below the §16.7 goal, to be fixed by movement or a longer stagger. The model sa
 | M.4 | F, cap on perks and gear, bounty | half of soldier deaths are to soldiers |
 
 M.1 is the gate: if the duel is not fun, the rest will not save it.
+
+**M.1 as built (2026-12-22, prototype).** Lives behind the match setting `guard`, which only the Duel Yard turns on: the normal
+game is unchanged. Numbers are in `guard-data.js` and `duel-data.js`; they win over the sketch above. What measuring changed:
+
+- Quick swing 28 damage, 0.5 s windup, one per 1.35 s; guard up in 0.05 s. A shorter windup could not be guarded on sight.
+- Guard break 18 damage, 0.8 s windup; beats a guard, and is stopped by any hit during its windup. Lunge ends in an ordinary swing.
+- A guard lets 15% through. Raised less than 1.2 s before the blow it also staggers the attacker 0.9 s: long enough for one sure counter.
+- Bots against bots (60 duels a pair, `node tools/duel-yard.mjs`): median duel 12 to 17 s. Level 2 beats 1 by 51 to 9, 3 beats 2 by 55
+  to 5, 4 beats 3 by 42 to 18, 5 beats 4 by 33 to 26. Scripted stand-ins for people say little about fun: only playing does.
+
+Limits, all for M.2: swings hit soldiers only (not structures or creatures); no lag compensation, so solo only; aim mode only; both
+sides have equal health and speed and no regeneration whatever their race.
 
 **Owner decisions needed:** (1) melee drops its hit roll in tab-target too (changes §16.3); (2) race health flattens to ±10%;
 (3) contact time falls from 20 to 30 s (§16.7) to about 11 to 18 s, with approach and disengaging on top; (4) both factions get guard and Lunge.

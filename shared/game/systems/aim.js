@@ -223,6 +223,7 @@ export default function aim(match) {
 
     const a = p.arsenal, id = a.cur, wc = WEAPON_COMBAT[id], t0 = now();
     if (!wc) return rej('weapon');
+    if (match.guard && isMelee(id)) { const why = match.guard.swing(p); return why ? rej(why) : { ok: true, n: 0, hits: 0 }; }   // committed swings (guard.js)
     updateArsenal(a, t0);
     if (a.reloading) return rej('reloading');
     if (Number.isFinite(a.ammo[id]) && a.ammo[id] <= 0) { startReload(a, t0); return rej('ammo'); }

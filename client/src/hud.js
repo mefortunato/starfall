@@ -267,7 +267,7 @@ export class Hud {
   respawnPanel() {
     const g = this.g;
     const panel = $('respawn');
-    const show = g.mode === 'dead';
+    const show = g.mode === 'dead' && !g.quickRespawn;   // quickRespawn: the match deploys us itself (the Duel Yard)
     panel.hidden = !show;
     if (!show) { // deployed: the deploy map and its marker go with the sheet
       this.respawnKey = '';

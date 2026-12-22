@@ -153,7 +153,7 @@ export class ActionBar {
       const before = JSON.stringify(this.layout);
       const withRecords = Object.fromEntries(avail.map((id) => [id, this.record(id)]));
       this.layout = fillDefaults(this.layout, avail, withRecords, this.prof);
-      if (JSON.stringify(this.layout) !== before) saveLayout(g.myName, this.prof, this.layout);
+      if (JSON.stringify(this.layout) !== before && !g.quickRespawn) saveLayout(g.myName, this.prof, this.layout);
       this.book.dirty = true;
     }
   }

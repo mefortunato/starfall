@@ -194,6 +194,11 @@ of staying alive with them, and attuned items never drop. Gear you brought stays
 (Shift keeps placing) · right-click to order the team to attack, defend or move there · Q/X powers · E clear order ·
 Space back to base · click a building to inspect or demolish it · "Leave the chair" to fight.
 
+**Duel Yard (solo prototype):** a one-on-one blade duel against a bot, built to judge how guarding feels. Open it from the title screen
+or with `/?duel=1` to `/?duel=5` (the bot's level). **Left mouse** swings after a short windup, **right mouse** guards: raise it just before the
+blow lands to stagger the attacker, then strike. A guard drains stamina and is beaten by a guard break (**E**), which any quick hit
+interrupts. **F** lunges, **Shift** sprints, the wheel zooms out, **J** changes the bot's level. None of this applies to normal matches yet.
+
 **Sandbox Armory (solo):** on the title screen, open **Armory** to practise with any gear. Pick a gear budget
 (Fresh 0 · Skirmish 8 · Veteran 24 · Unlimited), then fill your soldier slots (6 armor pieces, 3 implant sockets, two weapon mods, a
 program, a utility) and your four commander module slots with any item at any tier, choosing its traits and their rolls.

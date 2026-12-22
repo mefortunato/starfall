@@ -12,6 +12,7 @@ import { PROFESSIONS } from '../../shared/game/professions-data.js';
 import { makeTabs } from './ui-tabs.js';
 import { pairingModel, renderPairing } from './pairing-view.js';
 import { connectOnline, startSolo } from './net.js';
+import { YARD, DUEL_LEVELS } from '../../shared/game/duel-data.js';
 import { Game } from './game.js';
 import { TEAMS, MATCH } from '../../shared/game/data.js';
 import { mountArmory } from './armory.js';
@@ -207,11 +208,11 @@ function startGame(welcome, msgQueue) {
   game = new Game({
     renderer, net, welcome, name: $('name').value.trim(),
     onMenu: () => { stop(); showMenu(); },
-    onAgain: () => { stop(); playSolo(); },
+    onAgain: () => { stop(); if (inYard) playDuel(); else playSolo(); },
   });
   applyToGame(game);
   tips?.dispose();
-  tips = mountTips(game);
+  if (!welcome.sys?.duel) tips = mountTips(game);
   for (const m of msgQueue) game.onMessage(m);
 }
 
@@ -261,7 +262,22 @@ function router() {
   };
 }
 
+let inYard = false;
+/** The Duel Yard (DESIGN 17.19): one bot, one ring, round after round. */
+async function playDuel(level = store.get('duelLevel', YARD.defaultLevel)) {
+  reconnect?.cancel(); reconnect = null; lobbyVia = null;
+  status('Raking the yard…');
+  document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
+  await rendererReady;
+  inYard = true;
+  const seed = (store.get('soloSeed', 1000) + 1) >>> 0;
+  store.set('soloSeed', seed);
+  net = await startSolo({ seed, duel: level }, router());
+  net.send({ ...joinMessage(), role: 'soldier', loadout: undefined });
+}
+
 async function playSolo() {
+  inYard = false;
   reconnect?.cancel(); reconnect = null; lobbyVia = null;
   const problem = armory.problem();
   if (problem) { status(problem); armory.open(); return; }
@@ -319,6 +335,7 @@ function startReconnect() {
 }
 
 $('play-solo').onclick = () => playSolo();
+$('play-duel').onclick = () => playDuel();
 $('play-online').onclick = () => playOnline();
 $('login-form').onsubmit = (e) => { e.preventDefault(); playSolo(); };
 
@@ -340,4 +357,5 @@ window.starfall = {
 // ?solo or ?online jumps straight in (handy for testing).
 const q = new URLSearchParams(location.search);
 if (q.has('solo')) playSolo();
+else if (q.has('duel')) playDuel(Math.max(1, Math.min(DUEL_LEVELS.length, Math.round(+q.get('duel')) || store.get('duelLevel', YARD.defaultLevel))));
 else if (q.has('online')) playOnline();

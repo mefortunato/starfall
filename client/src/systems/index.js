@@ -48,7 +48,9 @@ import teamWindow from './team-window.js';
 import draft from './draft.js';
 import feats from './feats.js';
 import aim from './aim.js';
+import guard from './guard.js';
+import duel from './duel.js';
 import gameMenu from './game-menu.js';
 
 // gameMenu is first: its capture-phase key listener must run before the other systems' ones (systems/game-menu.js).
-export const CLIENT_SYSTEMS = [gameMenu, stats, inventory, aliens, escalation, perks, outposts, chainCombat, services, locker, vault, professions, pets, melee, camps, stamina, recall, audio, comms, focusMarks, vision, redeploy, gathering, workers, construction, fields, teamWindow, draft, feats, aim];
+export const CLIENT_SYSTEMS = [gameMenu, stats, inventory, aliens, escalation, perks, outposts, chainCombat, services, locker, vault, professions, pets, melee, camps, stamina, recall, audio, comms, focusMarks, vision, redeploy, gathering, workers, construction, fields, teamWindow, draft, feats, aim, guard, duel];

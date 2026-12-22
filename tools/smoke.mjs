@@ -2359,6 +2359,65 @@ try {
   await scenario(browser, 'aim-mode', (page) => aimModeCheck(page, 'desktop'));
   await scenario(browser, 'aim-mode-phone', (page) => aimModeCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 
+  // M.1 the Duel Yard (DESIGN §17.19): from the menu button into the ring, the real mouse buttons swing and guard, a guarded blow
+  // staggers the rival, a lost and a won duel lead to the next round without a deploy screen, J changes the rival's level.
+  await scenario(browser, 'duel-yard', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 'auto', nolock: true, duelLevel: 2 });   // the menu's seat does not matter here
+    await page.goto(base);
+    await page.click('#play-duel');
+    const D = (fn, arg) => page.evaluate(fn, arg);
+    const state = (s) => page.waitForFunction((w) => window.starfall?.game?.net.match.duel.state === w, s, { timeout: 60000 });
+    await page.mouse.move(640, 300);     // before the rival is placed: moving the mouse turns the view
+    await state('fight');
+    await D(() => {      // the clock is stepped by hand from here, and the rival stands still within reach
+      const g = window.starfall.game, m = g.net.match;
+      g.net.setPaused(true);
+      window.duelT = { me: m.players.get(g.myId), foe: [...m.players.values()].find((p) => p.bot), run: (s) => { for (let i = 0; i < s * 20; i++) m.tick(0.05); } };
+      const { me, foe } = window.duelT, y = g.soldier.yaw;
+      foe.bot.update = function idle() { this.wish.x = this.wish.z = 0; };
+      foe.pos.x = me.pos.x - Math.sin(y) * 2.6; foe.pos.z = me.pos.z - Math.cos(y) * 2.6; foe.yaw = y + Math.PI;
+      m.guard.clear(foe); m.guard.clear(me); foe.hp = foe.maxHp; me.hp = me.maxHp; window.duelT.run(0.1);
+    });
+    await page.waitForTimeout(500);
+    const seen = await D(() => ({ mode: window.starfall.game.mode, first: window.starfall.game.soldier.rig.firstPerson, panel: document.getElementById('duel-panel')?.innerText, bar: document.querySelector('[data-hud-panel="action-bar"]')?.offsetWidth ?? 0, sheet: !document.getElementById('respawn').hidden }));
+    if (seen.mode !== 'soldier' || !seen.first || seen.sheet || seen.bar || !/Duel 1 of 10/.test(seen.panel) || !/Regular/.test(seen.panel)) throw new Error(`the yard should open in first person with its own panel: ${JSON.stringify(seen)}`);
+    // left button: a swing with a windup, then the blow
+    await page.mouse.down(); await page.waitForTimeout(200); await page.mouse.up();
+    const swing = await D(() => { const m = window.starfall.game.net.match, { me, foe, run } = window.duelT, k = m.guard.of(me).swing?.kind, before = foe.hp; run(0.6); return { k, lost: Math.round(before - foe.hp) }; });
+    if (swing.k !== 'light' || swing.lost !== 28) throw new Error(`the left button should swing and land for 28: ${JSON.stringify(swing)}`);
+    await D(() => window.duelT.run(1.5));
+    // the rival swings, the right button guards
+    await D(() => { window.starfall.game.net.match.guard.swing(window.duelT.foe); window.duelT.run(0.25); });
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: path.join(out, 'duel-yard-windup.png') });
+    await page.mouse.down({ button: 'right' }); await page.waitForTimeout(400);
+    const guard = await D(() => { const m = window.starfall.game.net.match, { me, foe, run } = window.duelT, up = m.guard.of(me).guardAt !== null, before = me.hp; run(0.3); return { up, lost: Math.round(before - me.hp), stagger: m.guard.staggered(foe) }; });
+    await page.waitForTimeout(150);
+    guard.cue = await page.textContent('#guard-cue');
+    await page.screenshot({ path: path.join(out, 'duel-yard-guarded.png') });
+    await page.mouse.up({ button: 'right' }); await page.waitForTimeout(200);
+    guard.down = await D(() => window.starfall.game.net.match.guard.of(window.duelT.me).guardAt === null);
+    if (!guard.up || guard.lost !== 4 || !guard.stagger || !/Guarded/.test(guard.cue) || !guard.down) throw new Error(`the right button should guard and stagger the rival: ${JSON.stringify(guard)}`);
+    // the wheel zooms out to third person and back
+    await page.mouse.wheel(0, 100); await page.waitForTimeout(700);
+    if (!(await D(() => window.starfall.game.soldier.rig.thirdPerson))) throw new Error('the wheel should zoom out');
+    // lose one, then win one
+    for (const won of [false, true]) {
+      await D((w) => { const m = window.starfall.game.net.match, { me, foe, run } = window.duelT; if (w) m.kill(foe, me, 'blade'); else m.kill(me, foe, 'blade'); run(0.2); }, won);
+      await page.waitForTimeout(400);
+      const after = await D(() => ({ shout: document.getElementById('duel-shout').textContent, sheet: !document.getElementById('respawn').hidden }));
+      if (after.sheet || after.shout !== (won ? 'Duel won' : 'Duel lost')) throw new Error(`after a duel (${won ? 'won' : 'lost'}): ${JSON.stringify(after)}`);
+      await D(() => window.duelT.run(5));
+      await page.waitForTimeout(300);
+      const next = await D(() => ({ mode: window.starfall.game.mode, state: window.starfall.game.net.match.duel.state, hp: window.starfall.game.hp }));
+      if (next.mode !== 'soldier' || next.state !== 'fight' || next.hp !== 160) throw new Error(`the next duel should begin by itself: ${JSON.stringify(next)}`);
+    }
+    if (!/You 1\s*1 Regular/.test(await page.innerText('#duel-panel'))) throw new Error(`the score: ${await page.innerText('#duel-panel')}`);
+    await page.keyboard.press('KeyJ'); await page.waitForTimeout(300);
+    if (!/You 0\s*0 Veteran/.test(await page.innerText('#duel-panel'))) throw new Error('J should bring the next level');
+  });
+
   // A.6 attack timing bar: visible below crosshair in aim mode (cooling, pulse, reload) and tab mode (hidden idle, paused out of range), plus settings toggle.
   await scenario(browser, 'attack-bar', async (page) => {
     await aimStart(page, 'aim');

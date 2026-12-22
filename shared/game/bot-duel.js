@@ -1,0 +1,118 @@
+// The Duel Yard's opponent (DESIGN §17.19, package M.1). It takes the place of a normal bot's brain (bots.js) and plays by
+// the same rules as a person: it only calls match.guard and match.actions, turns at a limited speed, and answers what it
+// sees after a reaction time. Skill is one of DUEL_LEVELS (duel-data.js).
+
+import { DUEL_LEVELS, DUEL_BOT as B } from './duel-data.js';
+import { offAngle } from './systems/guard.js';
+
+const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+export class DuelBot {
+  constructor(match, p, level) {
+    this.m = match; this.p = p; this.level = level;
+    this.wish = { x: 0, z: 0 }; this.sprint = false; this.jump = false;
+    this.style = 'duellist'; this.skill = level / DUEL_LEVELS.length; this.used = {};
+    this.reset();
+  }
+
+  get L() { return DUEL_LEVELS[this.level - 1]; }
+  within([a, b]) { return a + (b - a) * this.m.rnd(); }
+  chance(p) { return this.m.rnd() < p; }
+
+  reset() {
+    this.seenSwing = null; this.seenStagger = 0; this.seenGuard = null;
+    this.guardFrom = null; this.guardTo = 0; this.noticed = 0; this.strikeAt = null; this.strikeKind = 'light';
+    this.next = this.m.time + this.within(this.L.pause) * 0.5;
+    this.side = this.chance(0.5) ? 1 : -1; this.sideAt = 0;
+    this.backUntil = 0; this.near = this.within(B.inReach);
+  }
+
+  // The rest of a bot's interface (bots.js), which the match calls.
+  onSpawn() { this.reset(); }
+  onHurt() {}
+  pickSpawn() { return null; }
+  chooseLoadout() { return { primary: null, mender: false, grenades: false }; }
+
+  /** Plan an attack `delay` from now. */
+  strike(delay, kind = 'light') { this.strikeAt = this.m.time + delay; this.strikeKind = kind; }
+
+  /** Notice what the foe just did, once per event, and decide on an answer. */
+  watch(foe, d) {
+    const m = this.m, t = m.time, L = this.L, f = m.guard.of(foe), me = m.guard.of(this.p);
+    if (f.swing && f.swing !== this.seenSwing && f.swing.at < t) {      // (never within the tick it began: the order of play must not matter)
+      this.seenSwing = f.swing;
+      const at = t + this.within(L.react);
+      if (d < B.threat && !me.swing) {
+        if (f.swing.kind === 'heavy' && this.chance(L.stop)) this.strike(at - t);
+        else if (this.chance(L.read)) {
+          this.noticed = f.swing.at + B.hold;    // until then its own swing may still start: a trade
+          this.guardFrom = Math.max(at, f.swing.impact - this.within(L.late));
+          this.guardTo = f.swing.impact + B.dropAfter;
+        }
+      }
+      if (this.chance(L.punish)) this.next = Math.min(this.next, f.swing.impact + this.within(L.react));
+    }
+    if (f.staggerUntil > t && f.staggerUntil !== this.seenStagger) {
+      this.seenStagger = f.staggerUntil;
+      if (this.chance(L.counter)) { this.guardFrom = null; this.strike(this.within(L.react)); }
+    }
+    if (f.guardAt === null) this.seenGuard = null;
+    else if (this.seenGuard !== f.guardAt && t - f.guardAt > B.heldFor) {
+      this.seenGuard = f.guardAt;
+      if (this.chance(L.breaker) && (m.actions?.readyAt(this.p, 'melee.stagger') ?? 0) <= t) this.strike(this.within(L.react), 'heavy');
+    }
+  }
+
+  update(dt) {
+    const m = this.m, p = this.p, t = m.time, L = this.L, G = m.guard;
+    this.wish.x = this.wish.z = 0; this.sprint = false; this.jump = false;
+    let foe = null;
+    for (const q of m.players.values()) if (q.alive && q.role === 'soldier' && q.team !== p.team && (!foe || flat(q.pos, p.pos) < flat(foe.pos, p.pos))) foe = q;
+    if (!foe) { G.lower(p); return; }
+    const d = flat(foe.pos, p.pos), me = G.of(p);
+    // Turn to face, at the level's speed.
+    const want = Math.atan2(-(foe.pos.x - p.pos.x), -(foe.pos.z - p.pos.z)), turn = wrap(want - p.yaw), max = L.turn * dt;
+    if (!G.staggered(p)) p.yaw = wrap(p.yaw + Math.max(-max, Math.min(max, turn)));
+    p.pitch = 0;
+    if (G.frozen) return;
+    this.watch(foe, d);
+
+    // Guard: a planned one, or a nervous one.
+    if (this.guardFrom === null && me.guardAt === null && !me.swing && d < B.threat && this.chance(L.fidget * dt)) {
+      this.guardFrom = this.noticed = t; this.guardTo = t + this.within(B.fidget);
+    }
+    if (this.guardFrom !== null) {
+      if (t >= this.guardTo) { this.guardFrom = null; G.lower(p); }
+      else if (t >= this.guardFrom && me.guardAt === null) G.raise(p);
+    } else if (me.guardAt !== null) G.lower(p);
+
+    // Attack.
+    const facing = offAngle(p.pos, p.yaw, foe.pos) < B.aimed, open = (this.guardFrom === null || t < this.noticed) && !me.swing && !G.staggered(p);
+    if (this.strikeAt === null && open && t >= this.next && d < this.near) {
+      const up = G.of(foe).guardAt !== null;
+      if (!up || this.chance(L.rash)) this.strike(0);
+      else this.next = t + this.within(L.react);        // look again in a moment
+    }
+    if (this.strikeAt !== null && t >= this.strikeAt && open && facing && d < this.near) {
+      const err = this.strikeKind === 'heavy' ? m.actions?.use(p, 'melee.stagger', `p${foe.id}`) : G.swing(p);
+      if (!err) { this.near = this.within(B.inReach); this.next = me.nextSwing + this.within(L.pause); this.backUntil = me.nextSwing - (1 - L.space) * B.retreat; }
+      if (!err || this.strikeKind === 'heavy') this.strikeAt = null;
+    } else if (this.strikeAt !== null && t > this.strikeAt + 1) this.strikeAt = null;
+    if (open && facing && d > B.lunge[0] && d < B.lunge[1] && this.chance(L.lunge * dt * 5)) m.actions?.use(p, 'melee.dash', `p${foe.id}`);
+
+    // Feet: in to strike, out of reach between attacks, circling meanwhile.
+    if (t >= this.sideAt) { this.sideAt = t + this.within(B.circle); if (this.chance(0.5)) this.side = -this.side; }
+    const ux = (foe.pos.x - p.pos.x) / (d || 1), uz = (foe.pos.z - p.pos.z) / (d || 1);
+    const going = this.strikeAt !== null || t >= this.next - 0.25 || (me.swing && !me.swing.landed);
+    const goal = going ? B.hit : B.close + (B.wait - B.close) * L.space;
+    let fwd = d > goal + 0.2 ? 1 : d < (going ? B.close : goal - 0.3) ? -1 : 0;
+    if (!going && t < this.backUntil && L.space > 0.4 && d < B.wait) fwd = -1;
+    const s = d < B.runFrom ? this.side * L.strafe : 0;
+    let x = ux * fwd - uz * s, z = uz * fwd + ux * s;
+    const l = Math.hypot(x, z);
+    if (l > 1) { x /= l; z /= l; }
+    this.wish.x = x; this.wish.z = z;
+    this.sprint = d > B.runFrom;
+  }
+}

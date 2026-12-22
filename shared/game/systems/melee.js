@@ -93,6 +93,7 @@ export default function melee(match) {
         (q) => !q.pos || (q.pos.x - spot.x) ** 2 + (q.pos.z - spot.z) ** 2 <= COMBAT.visualRange ** 2);
     }
     stats.dashes++;
+    if (match.guard) { match.guard.swing(p, 'lunge'); return null; }   // committed swings (guard.js): the blow has a windup like any other
     combat().resolveAttack(p, ctx.target, { weapon, source: ctx.id, dmgMul: D.dmgMul, arMul: D.arMul });
     return null;
   }
@@ -100,6 +101,7 @@ export default function melee(match) {
   function stagger(p, ctx) {
     const S = MELEE.stagger, weapon = p.arsenal.cur;
     if (!ctx.t) return 'no_target';
+    if (match.guard) return match.guard.swing(p, 'heavy') ? 'stunned' : null;   // the guard break (guard.js)
     const res = combat().resolveAttack(p, ctx.target, { weapon, source: ctx.id, dmgMul: S.dmgMul, arMul: S.arMul });
     stats.staggers++;
     if (res.r > 0 && ctx.t.kind !== 'structure') {

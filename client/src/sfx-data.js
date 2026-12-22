@@ -25,6 +25,13 @@ export const RECIPES = {
   // ---- melee swings; the hit itself is an impact
   'swing.blade': { vol: 0.35, cool: 80, prio: 2, vary: 0.06, layers: [n('bandpass', 1500, 1.1, 0.14, 1, { f2: 4200, att: 0.03 })] },
   'swing.arc': { vol: 0.4, cool: 80, prio: 2, vary: 0.05, layers: [n('bandpass', 2000, 1.2, 0.16, 1, { f2: 5000, att: 0.03 }), o('sawtooth', 1400, 0.16, 0.12, { f2: 2600 })] },
+  // ---- guard (systems/guard.js): a windup you can hear coming, the ring of a stopped blow, a guard giving way
+  'guard.windup': { vol: 0.3, cool: 80, prio: 3, vary: 0.04, layers: [n('bandpass', 500, 1.4, 0.3, 0.8, { f2: 1300, att: 0.16 })] },
+  'guard.heavy': { vol: 0.6, cool: 80, prio: 3, vary: 0.03, layers: [o('sawtooth', 90, 0.7, 0.3, { f2: 260, att: 0.35 }), n('bandpass', 400, 1.2, 0.7, 0.6, { f2: 1100, att: 0.4 })] },
+  'guard.up': { vol: 0.25, cool: 80, prio: 2, vary: 0.03, layers: [o('sine', 420, 0.12, 0.4, { f2: 640 }), n('highpass', 3000, 0.7, 0.05, 0.3)] },
+  'guard.clash': { vol: 0.9, cool: 60, prio: 3, vary: 0.05, layers: [n('highpass', 2600, 0.8, 0.08, 1), o('square', 1180, 0.4, 0.16, { f2: 1120 }), o('sine', 1770, 0.5, 0.24, { f2: 1720 }), o('sine', 120, 0.14, 0.5, { f2: 60 })] },
+  'guard.soft': { vol: 0.6, cool: 60, prio: 3, vary: 0.05, layers: [n('bandpass', 1300, 0.9, 0.12, 1), o('triangle', 380, 0.14, 0.3, { f2: 220 })] },
+  'guard.break': { vol: 1, cool: 100, prio: 3, vary: 0.03, layers: [n('lowpass', 1400, 0.6, 0.4, 1, { f2: 300 }), o('sawtooth', 700, 0.35, 0.25, { f2: 90 }), o('sine', 100, 0.35, 0.6, { f2: 38 })] },
   'swing.heavy': { vol: 0.8, cool: 120, prio: 3, vary: 0.04, layers: [n('lowpass', 260, 0.6, 0.35, 1, { f2: 700, att: 0.06 }), o('sine', 160, 0.3, 0.3, { f2: 50 })] },
   // ---- impacts and hit confirmation
   'impact.flesh': { vol: 0.28, cool: 45, prio: 2, vary: 0.1, layers: [n('lowpass', 700, 0.8, 0.09, 1), o('sine', 180, 0.08, 0.5, { f2: 90 })] },

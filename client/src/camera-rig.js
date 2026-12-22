@@ -24,6 +24,7 @@ export class CameraRig {
     this._w = new THREE.Vector3();
     this.pv = null;      // smoothed pivot: trails the character a little (anim-data CAMERA)
     this.floorCorr = 0;  // smoothed ground clamp
+    this.shoulder = 0;   // m to the right of the character, third person (systems/guard.js: so your own back does not hide the enemy)
     this.force1p = false; // a system holds the camera in first person (aim mode, systems/aim.js); the zoom is kept for later
   }
 
@@ -95,6 +96,7 @@ export class CameraRig {
     const lead = Math.hypot(pivot.x - this.pv.x, pivot.z - this.pv.z);
     if (lead > K.maxLead) { const f = K.maxLead / lead; this.pv.x = pivot.x + (this.pv.x - pivot.x) * f; this.pv.z = pivot.z + (this.pv.z - pivot.z) * f; }
     pivot.copy(this.pv);
+    if (this.shoulder) { pivot.x += Math.cos(yaw) * this.shoulder; pivot.z -= Math.sin(yaw) * this.shoulder; }
     const cp = Math.cos(pitch);
     const back = this._w.set(Math.sin(yaw) * cp, -Math.sin(pitch), Math.cos(yaw) * cp); // from the pivot to the camera
     let want = Math.max(C.minDist, this.dist);

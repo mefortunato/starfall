@@ -807,8 +807,8 @@ export class Character {
   // ---------------------------------------------------------------- actions (action-anim.js)
 
   /** A melee swing of weapon `w`; `special` is the action id of a Lunge or Stagger ('melee.dash' / 'melee.stagger') or null. */
-  swing(w, special = null) {
-    this.act.swing(w, SWING.specials[special] || null);
+  swing(w, special = null, seconds = undefined) {   // seconds: the whole swing's time, instead of the weapon's own (guard.js)
+    this.act.swing(w, SWING.specials[special] || null, seconds);
   }
 
   /** A ranged shot of weapon `w`: a small kick that settles back. */

@@ -277,8 +277,8 @@ export class QCharacter extends Character {
   recoil(w) { super.recoil(w); this.sinceShot = 0; }
 
   /** A melee swing: the M.3d layer times it (the weapon's attack interval, style, special) and the sword clip is played over that time. */
-  swing(w, special = null) {
-    super.swing(w, special);
+  swing(w, special = null, seconds = undefined) {
+    super.swing(w, special, seconds);
     if (this.q && !this.dead) { const a = this.q.acts.melee; a.paused = true; a.time = 0; }
   }
 

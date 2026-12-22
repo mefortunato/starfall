@@ -117,7 +117,7 @@ export default function aim(game) {
     /** A creature (alien, camp mob, boss) died by my hand (`aliendel { by }`): the same marker as for a soldier. */
     onCreatureKill(msg) { killed(String(msg.id)); },
     /** The bottom hint line while this mode is on. */
-    helpText: () => aimHelp(game.controls.bindings, comboLabel),
+    helpText: () => game.helpText ?? aimHelp(game.controls.bindings, comboLabel),
     /** An action pressed now takes the crosshair target on the server: the ray goes along. */
     actionRay() {
       const d = forward();
@@ -195,6 +195,10 @@ export default function aim(game) {
   function fireTick(now) {
     const s = game.soldier, a = s.arsenal;
     if (!a || !aimOn()) { edge = 0; return; }
+    if (isMelee(a.cur) && game.guardCtl) {             // committed swings (systems/guard.js): the match times them
+      if ((held || edge > performance.now()) && inSoldier() && lookOk()) game.guardCtl.swing();
+      return;
+    }
     const t = performance.now();
     const edgeLive = edge > t;
     if (!edgeLive) edge = 0;
@@ -227,10 +231,11 @@ export default function aim(game) {
     e.stopImmediatePropagation();
     e.preventDefault();
     if (!lookOk()) { game.controls.lock(); return; }  // the first click only takes the pointer
+    if (e.button === 2) game.guardCtl?.hold(true);
     if (e.button === 0) { held = true; edge = performance.now() + AIM_UI.pressBuffer * 1000; }
   }, true);
-  on_(window, 'mouseup', (e) => { if (e.button === 0) held = false; }, true);
-  on_(window, 'wheel', (e) => { if (aimOn() && canvasHit(e)) e.stopImmediatePropagation(); }, true);
+  on_(window, 'mouseup', (e) => { if (e.button === 0) held = false; if (e.button === 2) game.guardCtl?.hold(false); }, true);
+  on_(window, 'wheel', (e) => { if (aimOn() && canvasHit(e) && !game.guardCtl) e.stopImmediatePropagation(); }, true);
   on_(document, 'mousemove', (e) => {
     const c = game.controls;
     let dx, dy;
@@ -239,7 +244,7 @@ export default function aim(game) {
     if (!aimOn() || !inSoldier() || !lookOk()) return;
     game.soldier.rig.steer(dx, dy);
   });
-  on_(document, 'pointerlockchange', () => { if (!lookOk()) { held = false; edge = 0; } });
+  on_(document, 'pointerlockchange', () => { if (!lookOk()) { held = false; edge = 0; game.guardCtl?.hold(false); } });
   on_(window, 'blur', () => { held = false; edge = 0; });
 
   // ---------------------------------------------------------------- frame
@@ -249,7 +254,7 @@ export default function aim(game) {
     if (want && !applied) {
       applied = true;
       rig.beginSteer();                 // the character turns to where the camera looks; no orbit in aim mode
-      rig.force1p = true;
+      rig.force1p = !game.guardCtl;     // a duel may be fought in third person: the wheel zooms (systems/guard.js)
       game.inputMode = mode;
       if (game.engaged) { game.engaged = null; game.targeting?.slots.setEngaged(null); }   // entering aim mode leaves tab combat (the match does too)
       document.body.classList.add('aim-on');

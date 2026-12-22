@@ -289,8 +289,9 @@ export class ViewModel {
   }
 
   /** A melee swing: the weapon sweeps across the view (alternating sides) and settles back. */
-  swing(heavy = false) {
+  swing(heavy = false, seconds = heavy ? 1 / 2.6 : 1 / 4.2) {
     this.swingT = 1;
+    this.swingRate = 1 / seconds;
     this.swingHeavy = heavy;
     this.swingDir = -this.swingDir;
     this.flash.intensity = 0;
@@ -314,7 +315,7 @@ export class ViewModel {
   update(dt, speed, visible) {
     this.root.visible = visible;
     this.kick = Math.max(0, this.kick - dt * 6);
-    this.swingT = Math.max(0, this.swingT - dt * (this.swingHeavy ? 2.6 : 4.2));
+    this.swingT = Math.max(0, this.swingT - dt * (this.swingRate || 1));
     this.switchT = Math.max(0, this.switchT - dt);
     this.flash.intensity = Math.max(0, this.flash.intensity - dt * 80);
     this.updateFlash(dt);

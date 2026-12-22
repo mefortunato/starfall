@@ -146,8 +146,8 @@ export class Game {
     const at = this.map.bases[this.team];
     this.world.warmUp(new THREE.Vector3(at.x, 0, at.z), 3);
     this.lighting.syncMaterials();
-    this.hud.toast(`You fight for ${this.teamDef.name}. ${this.teamDef.motto}`, 'info', 6000);
-    this.hud.chat(null, `Battle on map ${this.seed}. Destroy the enemy ${structureName('stronghold', 1 - this.team)} to win.`, 'sys');
+    if (!welcome.sys?.duel) this.hud.toast(`You fight for ${this.teamDef.name}. ${this.teamDef.motto}`, 'info', 6000);
+    if (!welcome.sys?.duel) this.hud.chat(null, `Battle on map ${this.seed}. Destroy the enemy ${structureName('stronghold', 1 - this.team)} to win.`, 'sys');
     if (welcome.over) this.onEnd({ winner: welcome.over.winner, time: welcome.over.time, stats: welcome.over.stats });
 
     this.last = performance.now();
@@ -747,7 +747,7 @@ export class Game {
   spectate(cam, dt) {
     this.specT = (this.specT || 0) + dt;
     const base = this.strongholdOf(this.team)?.data || this.map.bases[this.team];
-    const at = this.deathAt && this.respawnIn > 4 ? this.deathAt : new THREE.Vector3(base.x, this.terrain.heightAt(base.x, base.z), base.z);
+    const at = this.deathAt && (this.respawnIn > 4 || this.quickRespawn) ? this.deathAt : new THREE.Vector3(base.x, this.terrain.heightAt(base.x, base.z), base.z);
     const a = this.specT * 0.15;
     cam.position.set(at.x + Math.sin(a) * 45, at.y + 30, at.z + Math.cos(a) * 45);
     cam.lookAt(at.x, at.y + 4, at.z);

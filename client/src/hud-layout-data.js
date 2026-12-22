@@ -35,6 +35,8 @@ export const PANELS = {
   'threat-badge': { region: 'top', order: 30, priority: 60, steps: [] },
   'perk-xp': { region: 'top', order: 31, priority: 60, steps: [] },
 
+  'duel-panel': { region: 'top', order: 11, priority: 100, steps: [] },   // Duel Yard only: score and rival level (systems/duel.js)
+
   // ---- left column
   'target-frame': { region: 'left', order: 10, priority: 100, steps: [] },
   'fields-list': { region: 'left', order: 20, priority: 20, steps: ['title', 'hide'], titleH: 22, movable: true, modes: { commander: { region: 'right', order: 15 } } },
@@ -57,6 +59,7 @@ export const PANELS = {
 
   // ---- bottom row (never shared)
   'action-bar': { region: 'bottom', order: 10, priority: 100, steps: [] },
+  'duel-keys': { region: 'bottom', order: 12, priority: 100, steps: [] },   // Duel Yard only: guard break and Lunge, with their cooldowns
   'command-bar': { sel: '#cmdbar', region: 'bottom', order: 11, priority: 100, steps: [] },
   'profession-badge': { region: 'bottom', order: 21, priority: 100, steps: [] },
   vitals: { sel: '#vitals', region: 'bottom', order: 22, priority: 100, steps: [] },
