@@ -10,6 +10,7 @@ import { loadGait } from './gait-look.js';
 import { makeCharacter, qcharEnabled, qPrefs, setQPref } from './q-character.js';
 import { Q_BODY_CHOICES, Q_HELM_CHOICES } from './q-race-data.js';
 import { gunModel } from './viewmodel.js';
+import { onArsenal } from './arsenal.js';
 import { actorLooks } from './actor-look.js';
 
 const PREVIEW_COLORS = { aurex: '#ffcf5a', unbound: '#ff6a2a' }; // Aurex gold trim, so the preview matches the grassland look; the Unbound ember
@@ -168,7 +169,13 @@ export function createRacePicker(container, canvas, initial) {
   }
   const stages = [{ look: loadGait(), ...makeStage() }];
 
+  /** The gun of the previewed faction in the runner's hands. */
+  function arm(st) {
+    if (st.isQ) st.character?.setWeapon(gunModel('carbine', previewFaction === 'unbound' ? 1 : 0));
+  }
+
   let disposed = false;
+  const offArsenal = onArsenal(() => { if (!disposed) stages.forEach(arm); });   // the weapon models finish loading after the first runner is drawn
   function select(id) {
     if (disposed) return;
     race = id;
@@ -179,8 +186,8 @@ export function createRacePicker(container, canvas, initial) {
       if (st.character) { st.scene.remove(st.character.group); st.character.dispose(); }
       st.character = makeCharacter(id, PREVIEW_COLORS[previewFaction], null, { gait: st.look, faction: previewFaction, seed: 'picker', prefs: qPrefs() });
       const q = !!st.character.q || qcharEnabled();
-      if (q) st.character.setWeapon(gunModel('carbine', 0));
       st.isQ = q;
+      arm(st);
       qlookNow = st.character.qlook || null;
       st.character.group.rotation.y = 0;
       st.character.relocate();
@@ -231,7 +238,7 @@ export function createRacePicker(container, canvas, initial) {
     onChange: (f) => onChange.push(f),
     get preview() { return preview; },
     dispose() {
-      disposed = true;
+      disposed = true; offArsenal();
       running = false;
       for (const st of stages) {
         st.dispose();

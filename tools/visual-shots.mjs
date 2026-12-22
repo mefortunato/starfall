@@ -60,19 +60,26 @@ const ff = (page, s) => page.evaluate((n) => { const m = window.starfall.game.ne
 
 if (want('menu')) { const page = await open('soldier', ''); await page.waitForTimeout(9000); await shot(page, 'menu'); await page.close(); }
 
+// The menu background's squad. at: metres ahead of the camera and to its right; turn: radians away from facing the camera; speed: m/s; t: seconds walked (the stride).
+const KEYART = [
+  { race: 'terran', sex: 'male', worn: 'weave', tier: 3, weapon: 'carbine', at: [3.15, 0.5], turn: -0.6, pitch: -0.3, speed: 1.6, t: 1.5 },
+  { race: 'graven', sex: 'male', worn: 'aegis', tier: 3, weapon: 'scatter', at: [4.1, 1.85], turn: -0.5, pitch: -0.3 },
+  { race: 'kestrel', sex: 'female', worn: 'kestrel', tier: 1, weapon: 'rail', at: [5.2, -0.75], turn: -0.75, pitch: -0.2 },
+  { race: 'lumen', sex: 'female', worn: 'lumen', tier: 2, weapon: 'carbine', at: [8.5, 2.35], turn: -0.5, pitch: -0.2, speed: 1.6, t: 1.7 },
+];
 const free = ['base', 'stronghold', 'gate', 'lane', 'vista', 'field', 'skyline', 'characters', 'unbound', 'keyart'].filter(want);
 if (free.length) {
   const page = await open('soldier', '?solo&nofog');
   await inGame(page); await ff(page, Number(opt('time', 200)));
   await page.evaluate(() => {
     const g = window.starfall.game;
-    g.spectate = (cam) => { const v = window.__view; if (!v) return; cam.position.set(...v.p); cam.lookAt(...v.l); window.__pose?.(); cam.updateMatrixWorld(); };
+    g.spectate = (cam) => { const v = window.__view; if (!v) return; cam.position.set(...v.p); cam.lookAt(...v.l); if (v.fov && cam.fov !== v.fov) { cam.fov = v.fov; cam.updateProjectionMatrix(); } cam.updateMatrixWorld(); };
     for (const id of ['hud']) document.getElementById(id).style.visibility = 'hidden';
     const st = document.createElement('style'); st.textContent = '#hud,#hud *, body > :not(canvas):not(script){visibility:hidden!important}'; document.head.append(st);
   });
   for (const name of free) {
-    await page.evaluate((n) => {
-      const g = window.starfall.game, T = g.terrain, [a, b] = g.map.bases;
+    await page.evaluate(async ([n, cast]) => {
+      const g = window.starfall.game, T = g.terrain, T_ = (x, z) => T.heightAt(x, z), [a, b] = g.map.bases;
       const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz), ux = dx / len, uz = dz / len;
       const at = (f, side, h) => { const x = a.x + ux * f - uz * side, z = a.z + uz * f + ux * side; return [x, T.heightAt(x, z) + h, z]; };
       const views = {
@@ -88,18 +95,28 @@ if (free.length) {
       if (n === 'keyart') { // the menu background: a squad on a rise, looking at the ringed planet (--time 40 --width 1920 --height 1080)
         const dir = [-0.675, -0.738], right = [0.738, -0.675], [x, , z] = at(len / 2 - 40, 0, 0);
         const stand = (f, r, h = 0) => { const X = x + dir[0] * f + right[0] * r, Z = z + dir[1] * f + right[1] * r; return [X, T.heightAt(X, Z) + h, Z]; };
-        const squad = [...g.bodies.values()].filter((o) => o.alive).slice(0, 4), marks = [[3.3, 1.75, 0.15], [4.6, 0.55, -0.25], [16, -9, 0.3], [6, 3.1, 0]];
-        const set = () => squad.forEach((o, i) => { const [f, r, a] = marks[i]; const c = o.character.group; c.visible = true; c.traverse((k) => { if (k.isSprite) k.visible = false; }); c.position.set(...stand(f, r)); c.rotation.y = Math.atan2(-dir[0], -dir[1]) + a; });
-        window.__pose = set;
-        views.keyart = [stand(0, 0, 1.05), stand(60, -4, 12)];
-      } else window.__pose = null;
+        const { QCharacter } = await import('/src/q-character.js'), { gunModel } = await import('/src/viewmodel.js'), { fullSetWorn } = await import('/src/gear-data.js');
+        for (const o of [...g.bodies.values(), { character: g.myBody }]) o.character.group.traverse((k) => k.layers.disableAll()); // the match's own soldiers stay out of it
+        const DT = 1 / 60, face = Math.atan2(-dir[0], -dir[1]);
+        for (const s of cast) {
+          const c = new QCharacter(s.race, '#ffcf5a', null, { faction: 'aurex', seed: 'keyart', prefs: { body: s.sex, helm: 'closed' }, worn: fullSetWorn(s.worn, s.tier) });
+          while (!c.q) await new Promise((r) => setTimeout(r, 20));
+          await c.dressed; c.setWeapon(gunModel(s.weapon, 0, s.tier)); g.scene.add(c.group);
+          // walk or stand for a moment, ending on the mark: the same stride every time
+          const [X, , Z] = stand(...s.at), a = face + s.turn, v = s.speed || 0, T = s.t ?? 1.5; c.group.rotation.y = a;
+          for (let t = T; t >= 0; t -= DT) { const x = X - Math.sin(a) * v * t, z = Z - Math.cos(a) * v * t; c.group.position.set(x, T_(x, z), z); c.animate(DT, 0, false, { real: true, pitch: s.pitch || 0, groundAt: T_ }); }
+          c.setLod(0);
+        }
+        g.scene.traverse((o) => { if (o.geometry?.parameters?.height === 80) o.layers.disableAll(); }); // the fields' beams
+        views.keyart = [stand(0, 0, 0.95), stand(60, -2, 17), 50];
+      }
       if (n === 'characters') {
         const bs = [...g.bodies.values()].filter((o) => o.alive); let best = null, bd = 1e9;
         for (const p of bs) for (const q of bs) { const d = p === q ? 1e9 : p.pos.distanceTo(q.pos); if (d < bd) { bd = d; best = p; } }
         const p = best.pos; views.characters = [[p.x + 3.4, T.heightAt(p.x + 3.4, p.z + 3) + 1.7, p.z + 3], [p.x, p.y + 1.2, p.z]];
       }
-      window.__view = { p: views[n][0], l: views[n][1] };
-    }, name);
+      window.__view = { p: views[n][0], l: views[n][1], fov: views[n][2] };
+    }, [name, KEYART]);
     await settle(page, 90); await shot(page, name);
   }
   await page.close();
