@@ -8,6 +8,7 @@ import { ARMOR_FAMILIES, ARMOR_PIECES } from '../shared/game/items-data.js';
 import { RACE_IDS } from '../shared/races.js';
 import { parseSfm, buildBody, makeSkeleton, pieceGeometry, outfit } from '../client/src/soldier-kit.js';
 import { SOLDIER, OPEN_HELMS, BASE_PIECES } from '../client/src/soldier-data.js';
+import { armOf, freeArm } from '../client/src/q-arms.js';
 import { alignFrames } from '../client/src/retarget.js';
 import { handRest, closeHand, reach, rigAxes, rigPoint, rigTurn, gripTarget, heldAt } from '../client/src/hands.js';
 import { gaitStep, weaponUp, curve } from '../client/src/q-locomotion.js';
@@ -20,13 +21,29 @@ const bodyFile = read('body.sfm'), near = (a, b, e, m) => assert.ok(a.distanceTo
 
 test('every race has a male and a female body with sane geometry at three levels of detail', () => {
   for (const id of RACE_IDS) for (const s of ['m', 'f']) {
-    const b = buildBody(bodyFile, `${id}-${s}`), [g0, g1, g2] = b.geo;
+    const b = buildBody(bodyFile, `${id}-${s}`), [g0, g1, g2] = b.geo.suit;
     g0.computeBoundingBox();
     const h = g0.boundingBox.max.y - Math.min(0, g0.boundingBox.min.y);
     assert.ok(Math.abs(h - SOLDIER.height) < 0.12, `${id}-${s} is ${h} m tall`);
+    for (const g of [...b.geo.skin, ...b.geo.suit]) {   // skin and suit are meshes of their own that draw their whole index
+      assert.equal(g.groups.length, 0); assert.ok(g.index.count > 300, `${id}-${s} has something to draw`); assert.ok(g.index.array.every((v) => v < g.attributes.position.count));
+    }
+    assert.ok(b.geo.suit.every((g) => g.attributes.glove.count === g.attributes.position.count));
     assert.ok(g0.index.count > g1.index.count && g1.index.count > g2.index.count, 'fewer triangles further away');
     assert.ok([...g0.attributes.position.array].every(Number.isFinite));
   }
+});
+
+test('the first-person arms share the body\'s vertices and never free them', () => {
+  const b = buildBody(bodyFile, 'terran-m'), suit = b.geo.suit[0], bones = new Set(b.names.flatMap((n, i) => (/^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky).*_r$/.test(n) ? [i] : [])));
+  const arm = armOf(suit, bones); let freed = null;
+  assert.equal(arm.attributes.position, suit.attributes.position);
+  assert.ok(arm.index.count > 100 && arm.index.count < suit.index.count / 2);
+  arm.addEventListener('dispose', () => { freed = Object.keys(arm.attributes); });   // the renderer frees the buffers of what is still on the geometry
+  freeArm(arm);
+  assert.deepEqual(freed, []);
+  assert.ok(suit.attributes.position && suit.attributes.glove, 'the body keeps its own');
+  assert.equal(armOf(b.geo.skin[0], new Set()), null, 'no empty meshes');
 });
 
 test('all 8 families have all 6 pieces with textures, and a piece refits to every body, close to it', () => {
@@ -39,8 +56,8 @@ test('all 8 families have all 6 pieces with textures, and a piece refits to ever
   for (const id of ['terran-m', 'lumen-f', 'graven-m']) {
     const body = buildBody(bodyFile, id);
     for (const p of ARMOR_PIECES) {
-      const g = pieceGeometry(body, 'weave', p, file)[0]; g.computeBoundingBox(); body.geo[0].computeBoundingBox();
-      const near = body.geo[0].boundingBox.clone().expandByScalar(0.16);
+      const g = pieceGeometry(body, 'weave', p, file)[0]; g.computeBoundingBox(); body.geo.suit[0].computeBoundingBox();
+      const near = body.geo.suit[0].boundingBox.clone().union(body.geo.skin[0].computeBoundingBox() ?? body.geo.skin[0].boundingBox).expandByScalar(0.16);
       assert.ok(near.containsBox(g.boundingBox), `${id} ${p} stays on the body`);
     }
   }

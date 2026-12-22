@@ -92,7 +92,7 @@ client/
   src/q-character.js, q-character-data.js  The soldier others see: clips in one gait phase (q-locomotion.js), lean, feet on slopes, both hands on the weapon
   src/soldier-kit.js, soldier-data.js  Bodies, armour pieces and their materials from `models/soldier/*.sfm`; a piece is refitted to each body (made by tools/characters/soldiers/)
   src/retarget.js, hands.js, q-twist.js  Clips onto our skeleton; arm and finger reach; laying turns over the mixer's pose without drift
-  src/arsenal.js, arsenal-data.js  Held weapons from `models/arsenal.sfm` (tools/weapons/): paint, tier parts, where each is held, carried and seen
+  src/arsenal.js, arsenal-data.js  Held weapons from `models/arsenal.sfm` (tools/weapons/): paint, tier parts, where each is held, carried and seen. `tools/weapons/grips.py` solves the wrist and finger joints of every hold for every body so no skin enters the weapon (`grips.json`, built into the model file)
   src/q-arms.js  First-person arms: the same body and sleeves, reaching for the weapon's holds
   style.css, src/theme.css  The interface design system: colours, type and surfaces as `--sf-*` / `--hud-*` variables; theme.css loads last and holds the skin, component sheets hold layout
   src/structures.js, structure-trim.js, structure-trim-data.js  Faction structure kits (V.2e-a); applyTrim(material, style) patches hull materials with panel seams, wear, base dirt and edge highlights (no textures); cities/kit.js Builder has chamfer() and a trimEdge attribute

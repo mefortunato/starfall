@@ -1,4 +1,5 @@
 // In-page half of tools/soldier-view.mjs: real soldiers under studio light, as one contact sheet.
+import { makeArms } from '/src/q-arms.js';
 import * as THREE from 'three/webgpu';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { QCharacter } from '/src/q-character.js';
@@ -11,8 +12,9 @@ import { startArsenal } from '/src/arsenal.js';
 await startArsenal();
 
 const canvas = document.createElement('canvas'); document.body.append(canvas);
-const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: true, preserveDrawingBuffer: true });
+const renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: !new URLSearchParams(location.search).has('webgpu'), preserveDrawingBuffer: true });
 await renderer.init();
+renderer.backend.device?.addEventListener?.('uncapturederror', (e) => console.error('GPU', e.error.message));
 renderer.setPixelRatio(1); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#39414b');
@@ -39,6 +41,27 @@ async function soldier(s) {
   }
   return made.get(k);
 }
+const GPU = new URLSearchParams(location.search).has('webgpu');
+/** One frame as something to draw. A headless WebGPU canvas can't be read back, so there it is a render target (no tone mapping). */
+async function picture(scene, cam) {
+  if (!GPU) { renderer.render(scene, cam); return canvas; }
+  const w = canvas.width, h = canvas.height, rt = new THREE.RenderTarget(w, h, { type: THREE.UnsignedByteType, colorSpace: THREE.SRGBColorSpace, samples: 1 });
+  renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.setRenderTarget(null);
+  const px = await renderer.readRenderTargetPixelsAsync(rt, 0, 0, w, h), row = Math.ceil(w * 4 / 256) * 256, c = document.createElement('canvas'), x = c.getContext('2d'); c.width = w; c.height = h;
+  const im = x.createImageData(w, h); for (let y = 0; y < h; y++) im.data.set(px.subarray(y * (px.length > w * h * 4 || px.length >= row * (h - 1) + w * 4 ? row : w * 4)).subarray(0, w * 4), y * w * 4);
+  x.putImageData(im, 0, 0); rt.dispose(); return c;
+}
+
+/** ?menu=webgpu|webgl: like the game's menu, another renderer draws a soldier of the same faction first (materials and geometry are cached and shared), then goes. */
+async function menuFirst(s) {
+  const kind = new URLSearchParams(location.search).get('menu'); if (!kind) return;
+  const r = new THREE.WebGPURenderer({ antialias: true, alpha: true, forceWebGL: kind === 'webgl' }), sc = new THREE.Scene(), c = await soldier({ ...s, seed: 'menu' }); await r.init(); r.setSize(300, 400, false);
+  console.error('menu renderer', r.backend.isWebGPUBackend ? 'webgpu' : 'webgl', 'then', renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl');
+  const pm2 = new THREE.PMREMGenerator(r); sc.environment = pm2.fromScene(new RoomEnvironment(), 0.03).texture; sc.add(new THREE.HemisphereLight(), c.group); r.setRenderTarget(new THREE.RenderTarget(300, 400));   // drawing to a WebGPU canvas kills headless Chromium's GPU process
+  for (let i = 0; i < 4; i++) { r.render(sc, cam); await new Promise((f) => setTimeout(f, 60)); }
+  sc.remove(c.group); c.dispose(); r.dispose();
+}
+
 /** shots: [{ race, sex, faction, worn, weapon, v: [forward, left], t, yaw, pitch, air, events, az, el, at, dist, label }] -> sheet data URL */
 window.SHEET = async (shots, { w = 360, h = 560, cols = 4 } = {}) => {
   renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
@@ -59,8 +82,13 @@ window.SHEET = async (shots, { w = 360, h = 560, cols = 4 } = {}) => {
     cam.position.set(p.x + Math.sin(az) * Math.cos(el) * d, p.y + H * at + Math.sin(el) * d, p.z + Math.cos(az) * Math.cos(el) * d); cam.lookAt(p.x, p.y + H * at, p.z);
     key.position.set(p.x - 2.6, 4.2, p.z + 3.4); key.target.position.copy(p); rim.position.set(p.x + 3, 3, p.z - 4); rim.target.position.copy(p);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));   // a skeleton is uploaded once per animation frame
-    renderer.render(scene, cam);
-    g.drawImage(canvas, (i % cols) * w, Math.floor(i / cols) * h);
+    if (s.lod !== undefined) c.setLod(s.lod);
+    if (i === 0) await menuFirst(s);
+    if (s.arms) {   // the first-person arms share the body's vertices: draw them, drop them, then draw the body
+      if (s.arms === 'mid') { renderer.setRenderTarget(null); await picture(scene, cam); }
+      const a = makeArms(s.faction || 'aurex', c.qlook, null); await a.ready; for (const x of Object.values(a.arms)) x.visible = true; scene.add(a.group); await picture(scene, cam); a.dispose(); scene.remove(a.group);
+    }
+    g.drawImage(await picture(scene, cam), (i % cols) * w, Math.floor(i / cols) * h);
     if (s.label) { g.fillStyle = '#fff'; g.font = 'bold 14px sans-serif'; g.fillText(s.label, (i % cols) * w + 8, Math.floor(i / cols) * h + 20); }
     scene.remove(c.group);
   }
@@ -76,8 +104,8 @@ window.ARMS = async (list, { w = 640, h = 360, cols = 3 } = {}) => {
   for (let i = 0; i < list.length; i++) {
     const s = list[i], o = gunModel(s.weapon, s.faction === 'unbound' ? 1 : 0, s.tier || 1), b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length();
     scene.add(o); const az = s.az ?? -1.15, el = s.el ?? 0.22, d = (s.dist ?? 1.25) * r;
-    cam.position.set(c.x + Math.sin(az) * Math.cos(el) * d, c.y + Math.sin(el) * d, c.z + Math.cos(az) * Math.cos(el) * d); cam.lookAt(c); renderer.render(scene, cam);
-    g.drawImage(canvas, (i % cols) * w, Math.floor(i / cols) * h); g.fillStyle = '#fff'; g.font = 'bold 14px sans-serif'; g.fillText(`${s.weapon} T${s.tier || 1}`, (i % cols) * w + 8, Math.floor(i / cols) * h + 20); scene.remove(o);
+    cam.position.set(c.x + Math.sin(az) * Math.cos(el) * d, c.y + Math.sin(el) * d, c.z + Math.cos(az) * Math.cos(el) * d); cam.lookAt(c); 
+    g.drawImage(await picture(scene, cam), (i % cols) * w, Math.floor(i / cols) * h); g.fillStyle = '#fff'; g.font = 'bold 14px sans-serif'; g.fillText(`${s.weapon} T${s.tier || 1}`, (i % cols) * w + 8, Math.floor(i / cols) * h + 20); scene.remove(o);
   }
   floor.visible = grid.visible = true;
   return out.toDataURL('image/png');
@@ -96,7 +124,7 @@ window.FIRST = async (list, { w = 640, h = 360, cols = 3 } = {}) => {
     for (let t = 0; t < (s.t ?? 0.8); t += DT) { if (s.fire !== undefined && Math.abs(t - s.fire) < DT / 2) vm.fire(); if (s.swing !== undefined && Math.abs(t - s.swing) < DT / 2) vm.swing(!!s.heavy); vm.update(DT, s.speed || 0, true); }
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const shot = eye.clone(false); eye.updateMatrixWorld(true); shot.fov = s.fov || 75; shot.updateProjectionMatrix(); shot.position.add(new THREE.Vector3(ex, ey, ez)); if (s.look) shot.lookAt(new THREE.Vector3(...s.look).add(eye.position)); shot.updateMatrixWorld(true);
-    renderer.render(scene, shot); g.drawImage(canvas, (i % cols) * w, Math.floor(i / cols) * h); g.fillStyle = '#fff'; g.font = 'bold 14px sans-serif'; g.fillText(s.label || s.fp, (i % cols) * w + 8, Math.floor(i / cols) * h + 20); vm.dispose();
+    g.drawImage(await picture(scene, shot), (i % cols) * w, Math.floor(i / cols) * h); g.fillStyle = '#fff'; g.font = 'bold 14px sans-serif'; g.fillText(s.label || s.fp, (i % cols) * w + 8, Math.floor(i / cols) * h + 20); vm.dispose();
   }
   return out.toDataURL('image/png');
 };

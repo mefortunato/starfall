@@ -101,14 +101,15 @@ export function mirrorPiece(file, piece, body) {
   return out;
 }
 
-/** One BufferGeometry per level of detail, sharing their attributes. `lists` = per LOD, an array of index lists (one material group each). */
+/**
+ * One BufferGeometry per level of detail, sharing their attributes. `lists` = the index list per LOD. Every mesh of a soldier has one
+ * material and draws its whole index: a mesh with several materials draws parts of one index, which is one more thing for a driver to get wrong.
+ */
 function lodGeometries(attrs, lists) {
-  return lists.map((groups) => {
-    const g = new THREE.BufferGeometry(), all = new Uint32Array(groups.reduce((s, x) => s + x.length, 0));
+  return lists.map((idx) => {
+    const g = new THREE.BufferGeometry();
     for (const [k, a] of Object.entries(attrs)) g.setAttribute(k, a);
-    let o = 0;
-    groups.forEach((x, i) => { all.set(x, o); if (groups.length > 1) g.addGroup(o, x.length, i); o += x.length; });
-    g.setIndex(new THREE.BufferAttribute(all, 1));
+    g.setIndex(new THREE.BufferAttribute(Uint32Array.from(idx), 1));
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.6);
     return g;
   });
@@ -129,14 +130,14 @@ export function buildBody(file, id) {
   return once(bodies, id, () => {
     const pos = file.get(`pos/${id}`), ref = file.get(`pos/${file.meta.ref}`), weld = file.get('weld'), nrm = vertexNormals(pos, file.get('wtri'));
     const attrs = { position: F(pick(pos, 3, weld), 3), normal: F(pick(nrm, 3, weld), 3), uv: F(file.get('uv'), 2), ...skinAttrs(pick(file.get('ji'), 4, weld), pick(file.get('jw'), 4, weld)) };
-    attrs.glove = F(gloveOf(file, attrs), 1);
-    const geo = lodGeometries(attrs, [0, 1, 2].map((l) => [file.get(`idx/skin/${l}`), file.get(`idx/suit/${l}`)]));
+    const lods = (part, more) => lodGeometries({ ...attrs, ...more }, [0, 1, 2].map((l) => file.get(`idx/${part}/${l}`)));
+    const geo = { skin: lods('skin'), suit: lods('suit', { glove: F(gloveOf(file, attrs), 1) }) };
     const names = file.meta.bones.map((b) => b.name), head = names.indexOf('head');
     const attach = {};
     for (const p of Object.keys(file.meta.attach)) {
       const at = refit(file.get(`${p}/pos`), file.get(`${p}/bi`), file.get(`${p}/bw`), ref, pos), idx = file.get(`${p}/idx`), n = at.length / 3;
       const ji = new Uint16Array(n * 4), jw = new Float32Array(n * 4); for (let i = 0; i < n; i++) { ji[i * 4] = head; jw[i * 4] = 1; }
-      attach[p] = lodGeometries({ position: F(at, 3), normal: F(vertexNormals(at, idx), 3), uv: F(file.get(`${p}/uv`), 2), ...skinAttrs(ji, jw) }, [[idx]])[0];
+      attach[p] = lodGeometries({ position: F(at, 3), normal: F(vertexNormals(at, idx), 3), uv: F(file.get(`${p}/uv`), 2), ...skinAttrs(ji, jw) }, [idx])[0];
     }
     return { id, file, pos, ref, geo, attach, names, joints: file.meta.joints[id], tips: file.meta.tips[id] };
   });
@@ -161,7 +162,7 @@ export function pieceGeometry(body, family, piece, file) {
   return once(pieceGeos, `${body.id}|${family}|${piece}`, () => {
     if (!file.meta.pieces[piece]) return null;
     const m = mirrorPiece(file, piece, body.file);
-    return lodGeometries({ position: F(refit(m.pos, m.bi, m.bw, body.ref, body.pos), 3), normal: F(m.nrm, 3), uv: F(m.uv, 2), cls: F(m.cls, 1), ...skinAttrs(m.ji, m.jw) }, m.idx.map((i) => [i]));
+    return lodGeometries({ position: F(refit(m.pos, m.bi, m.bw, body.ref, body.pos), 3), normal: F(m.nrm, 3), uv: F(m.uv, 2), cls: F(m.cls, 1), ...skinAttrs(m.ji, m.jw) }, m.idx);
   });
 }
 

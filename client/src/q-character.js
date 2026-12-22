@@ -209,11 +209,12 @@ export class QCharacter extends Character {
     scene.name = `soldier-${asset.id}`; scene.add(root);
     const put = (geo, material, qrole, lods) => {
       const m = new THREE.SkinnedMesh(geo, material);
-      m.name = `soldier-${qrole}`; m.userData = { qrole, lods }; m.castShadow = qrole === 'body' || qrole === 'hair'; m.receiveShadow = true; m.frustumCulled = false;
+      m.name = `soldier-${qrole}`; m.userData = { qrole, lods }; m.castShadow = ['skin', 'suit', 'hair'].includes(qrole); m.receiveShadow = true; m.frustumCulled = false;
       m.bind(skeleton, new THREE.Matrix4()); scene.add(m);
       return m;
     };
-    put(B.geo[0], [skinMaterial(head.skin, head.skinT, L.tint, L.glow && { color: Q_ACCENT[faction]?.light, intensity: L.glow.intensity }), suitMaterial(faction, ...asset.suit)], 'body', B.geo);
+    put(B.geo.skin[0], skinMaterial(head.skin, head.skinT, L.tint, L.glow && { color: Q_ACCENT[faction]?.light, intensity: L.glow.intensity }), 'skin', B.geo.skin);
+    put(B.geo.suit[0], suitMaterial(faction, ...asset.suit), 'suit', B.geo.suit);
     put(B.attach.eyes, eyeMaterial(head.eye, head.eyeT), 'eyes');
     put(B.attach[`brow-${head.brow}`], hairMaterial(`brow-${head.brow}`, head.browT, L.hairTint), 'brow');
     put(B.attach.lashes, hairMaterial('lash', head.lashT, '#120d0a'), 'lash');

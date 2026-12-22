@@ -21,17 +21,19 @@ export function trianglesOn(index, skinIndex, skinWeight, bones) {
   return out;
 }
 
-/** A geometry sharing `geo`'s vertices with only one arm's triangles; keeps the material groups. */
-function armOf(geo, bones) {
-  const g = new THREE.BufferGeometry(), idx = geo.index.array, ji = geo.attributes.skinIndex.array, jw = geo.attributes.skinWeight.array, all = [];
+/** A geometry sharing `geo`'s vertices with only one arm's triangles, or null when it has none there. */
+export function armOf(geo, bones) {
+  const t = trianglesOn(geo.index.array, geo.attributes.skinIndex.array, geo.attributes.skinWeight.array, bones);
+  if (!t.length) return null;
+  const g = new THREE.BufferGeometry();
   for (const [k, a] of Object.entries(geo.attributes)) g.setAttribute(k, a);
-  for (const r of geo.groups.length ? geo.groups : [{ start: 0, count: idx.length, materialIndex: 0 }]) {
-    const t = trianglesOn(idx.subarray(r.start, r.start + r.count), ji, jw, bones);
-    if (geo.groups.length) g.addGroup(all.length, t.length, r.materialIndex);
-    for (const v of t) all.push(v);
-  }
-  g.setIndex(all);
+  g.setIndex(t);
   return g;
+}
+/** Free what only an arm has. Disposing a geometry also frees the GPU buffers of its attributes, and these belong to the body: let go of them first. */
+export function freeArm(g) {
+  for (const k of Object.keys(g.attributes)) g.deleteAttribute(k);
+  g.dispose();
 }
 
 /**
@@ -66,6 +68,7 @@ export function makeArms(faction, look, hands) {
     }
   };
   const mesh = (side, geo, mat, skeleton, parent) => {
+    if (!geo) return null;
     const m = new THREE.SkinnedMesh(geo, mat);
     m.frustumCulled = false; m.userData.shared = true; m.bind(skeleton, new THREE.Matrix4()); parent.add(m); made.push(geo);
     return m;
@@ -73,13 +76,13 @@ export function makeArms(faction, look, hands) {
   const sexFile = look.body === 'female' ? 'f' : 'm', S = (SOLDIER_LOOKS[look.race] || SOLDIER_LOOKS.terran)[look.body === 'female' ? 'female' : 'male'], skin = S.skins[look.skin] || S.skins.light;
   const ready = Promise.all([loadBodyFile(), loadTex(`skin-${skin}`, true), loadTex('suit-n'), loadTex('suit-m')]).then(([file, map, n, k]) => {
     if (gone) return null;
-    const body = buildBody(file, `${SOLDIER_LOOKS[look.race] ? look.race : 'terran'}-${sexFile}`), mats = [skinMaterial(skin, map, look.tint, look.glow && { color: Q_ACCENT[faction]?.light, intensity: look.glow.intensity }), suitMaterial(faction, n, k)];
+    const body = buildBody(file, `${SOLDIER_LOOKS[look.race] ? look.race : 'terran'}-${sexFile}`), mats = { skin: skinMaterial(skin, map, look.tint, look.glow && { color: Q_ACCENT[faction]?.light, intensity: look.glow.intensity }), suit: suitMaterial(faction, n, k)};
     const built = {};
     for (const [side, s] of [['right', 'r'], ['left', 'l']]) {
       const { root, skeleton } = makeSkeleton(body), bones = new Set(body.names.flatMap((b, i) => (new RegExp(`^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky).*_${s}$`).test(b) ? [i] : [])));
       const hand = handRest(new Map(skeleton.bones.map((b) => [b.name, b])), s, body.id);
       arms[side].add(root);
-      mesh(side, armOf(body.geo[0], bones), mats, skeleton, arms[side]);
+      for (const part of ['skin', 'suit']) mesh(side, armOf(body.geo[part][0], bones), mats[part], skeleton, arms[side]);
       built[side] = { bones, skeleton, hand };
     }
     parts = built; pose();
@@ -94,7 +97,8 @@ export function makeArms(faction, look, hands) {
       const b = R.built[side];
       for (const m of arms[side].children.filter((o) => o.userData.gauntlet)) arms[side].remove(m);
       const geo = fam && pieceGeometry(R.body, w.f, 'hands', fam.file);
-      if (geo) mesh(side, armOf(geo[0], b.bones), armourMaterial(faction, w.f, w.t || 1, fam), b.skeleton, arms[side]).userData.gauntlet = true;
+      const m = geo && mesh(side, armOf(geo[0], b.bones), armourMaterial(faction, w.f, w.t || 1, fam), b.skeleton, arms[side]);
+      if (m) m.userData.gauntlet = true;
     }
   };
   const done = dressHands().catch((e) => console.warn('first-person arms not loaded', e.message));
@@ -106,6 +110,6 @@ export function makeArms(faction, look, hands) {
     setHands(piece) { if (piece?.f === want?.f && piece?.t === want?.t) return; want = piece || null; dressHands().catch(() => {}); },
     /** Follow the weapon through its bob, kick and swing. */
     follow(obj) { if (obj) { held = obj; pose(); } },
-    dispose() { gone = true; for (const g of made) g.dispose(); },
+    dispose() { gone = true; made.forEach(freeArm); },
   };
 }

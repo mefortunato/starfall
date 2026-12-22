@@ -12,6 +12,8 @@ undersuit, and eight armour families of six pieces plus the base harness. `clien
 Python needs `bpy` (Blender as a module), `numpy`, `scipy`, `libigl` and `Pillow`. The armour is modelled on the Terran male and
 refitted to every other body in the game, so change a family once. `node tools/soldier-view.mjs out.png '[{"worn":"weave"}]'`
 draws a sheet; the weapons are in `tools/weapons/` (`python tools/weapons/build.py client/public/models/arsenal.sfm`).
+After changing a weapon's grip or a body, solve its holds again with `tools/weapons/grips.py` (needs scipy and libigl; about a minute per hold), then
+run `build.py` again. `node tools/soldier-view.mjs` takes `--webgpu` to draw on real WebGPU (software adapter): it is stricter than the WebGL fallback.
 
 ## Old race models (`?oldchar` and the fallback)
 

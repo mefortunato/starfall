@@ -328,7 +328,7 @@ export function rendererBackend(renderer) {
 
 /** Renderer options to create the renderer with (antialias can't change afterwards). */
 export function rendererOptions(preset = getQuality()) {
-  return { antialias: preset.antialias, powerPreference: preset.name === 'low' ? 'default' : 'high-performance' };
+  return { antialias: preset.antialias, ...(preset.name === 'low' ? {} : { powerPreference: 'high-performance' }) };   // WebGPU refuses unknown values, 'default' included: that sent Low to WebGL 2
 }
 
 let boundRenderer = null;

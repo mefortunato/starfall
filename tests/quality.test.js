@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  PRESETS, QUALITY_NAMES, detectQuality, getQuality, setQuality, onQualityChange, viewRadiusFor, cameraFarFor, frameStats,
+  PRESETS, QUALITY_NAMES, detectQuality, getQuality, setQuality, onQualityChange, viewRadiusFor, cameraFarFor, frameStats, rendererOptions,
 } from '../client/src/quality.js';
 
 const FIELDS = {
@@ -61,6 +61,11 @@ test('detectQuality picks medium for integrated and high for discrete GPUs', () 
   assert.equal(detectQuality({ ...pc, renderer: 'Apple M2' }), 'high');
   assert.equal(detectQuality({ ...pc, renderer: 'ANGLE (NVIDIA GeForce RTX 3070)', hardwareConcurrency: 4 }), 'medium', 'few cores cap at medium');
   assert.equal(detectQuality({ ...pc, renderer: '' }), 'medium', 'unknown GPU (masked renderer) → medium');
+});
+
+test('every preset asks for a GPU in words WebGPU knows', () => {
+  // anything else makes requestAdapter throw, and the whole match then quietly falls back to WebGL 2
+  for (const p of Object.values(PRESETS)) assert.ok([undefined, 'low-power', 'high-performance'].includes(rendererOptions(p).powerPreference), p.name);
 });
 
 test('setQuality switches, notifies and ignores unknown names', () => {
