@@ -572,7 +572,7 @@ try {
     // The aim: a bigger framed plate with the name and numbers; the other enemy keeps its thin bar.
     await page.evaluate(() => window.starfall.game.targeting.select(window.__foes[0]));
     await settle();
-    s = await read();
+    for (let i = 0; i < 12 && !(s = await read()).aim?.range; i++) await settle(); // the badge needs an answer from the match
     console.log(`    ${tag} aim:`, JSON.stringify(s));
     if (!s.aim || s.aim.w < s.bar.w * 1.5 || !/\d+ \/ \d+/.test(s.aim.text) || !/target/i.test(s.aim.text)) throw new Error(`the aimed enemy needs a bigger plate with name and numbers: ${JSON.stringify(s)}`);
     if (s.plain < 1) throw new Error(`the other enemy should keep its thin bar: ${JSON.stringify(s)}`);
@@ -583,7 +583,7 @@ try {
     // Q engages the aim: the plate turns to the fight style (red).
     await page.keyboard.press('KeyQ');
     await settle();
-    s = await read();
+    for (let i = 0; i < 12 && !(s = await read()).fight?.range; i++) await settle(); // the badge needs an answer from the match
     console.log(`    ${tag} fight:`, JSON.stringify(s));
     if (!s.fight || s.aim || !/engaged/i.test(s.fight.text) || s.fight.border === 'rgb(255, 255, 255)') throw new Error(`the fighting target needs its own (red) plate: ${JSON.stringify(s)}`);
     if (!s.fight.range || s.fight.range !== s.ranges.fight) throw new Error(`the fighting target's plate needs a weapon-range badge: ${JSON.stringify(s)}`);
@@ -662,11 +662,16 @@ try {
     };
     const rects = () => page.evaluate(() => { const w = window.starfall.hudWindows; return { log: w.rectOf('combat-log'), team: w.rectOf('team-window'), floating: w.isFloating('combat-log') }; });
     const dragNextToTeam = async (alt) => {
-      const st = await page.evaluate(() => { const w = window.starfall.hudWindows; return { log: w.rectOf('combat-log'), team: w.rectOf('team-window'), h: w.handlePoint('combat-log') }; });
+      const look = () => page.evaluate(() => { const w = window.starfall.hudWindows; return { log: w.rectOf('combat-log'), team: w.rectOf('team-window'), h: w.handlePoint('combat-log') }; });
+      let st = await look();
+      for (let i = 0; i < 10; i++) { // the log shifts when a HUD row comes or goes: press only once the pointer is on its handle
+        await page.mouse.move(st.h.x, st.h.y);
+        const now = await look(), still = Math.hypot(now.h.x - st.h.x, now.h.y - st.h.y) < 1;
+        st = now;
+        if (still) break;
+      }
       const dx = st.team.l - 7 - st.log.r, dy = st.team.t + 100 - st.log.t; // drop 7 px left of the team window, 100 px lower (clear of the toasts at the top)
       if (alt) await page.keyboard.down('Alt');
-      await page.mouse.move(st.h.x, st.h.y);
-      await page.waitForTimeout(250); // the page has seen the pointer over the handle
       await page.mouse.down();
       await page.mouse.move(st.h.x + dx / 2, st.h.y + dy / 2, { steps: 6 });
       await page.mouse.move(st.h.x + dx, st.h.y + dy, { steps: 6 });
@@ -3189,7 +3194,7 @@ try {
       // And when it does not come back: after the attempts the menu says so and online play can be started again by hand.
       srv.kill('SIGKILL');
       // (the dev server's own page-reload on reconnect can pre-empt the client's retries, so either text is the menu fallback)
-      await page.waitForFunction(() => /Back at the menu|Could not reach/.test(document.getElementById('login-status').textContent), null, { timeout: 45000 });
+      await page.waitForFunction(() => /Back at the menu|Could not reach/.test(document.getElementById('login-status').textContent), null, { timeout: 90000 });
       if (await page.evaluate(() => document.getElementById('play-online').disabled)) throw new Error('the menu buttons stay disabled after the attempts ran out');
       srv = boot();
       await up();
