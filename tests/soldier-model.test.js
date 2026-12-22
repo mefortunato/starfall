@@ -112,3 +112,19 @@ test('a weapon comes down on the run and goes up to shoot', () => {
   const j = weaponUp({ jog: 1 }, C); assert.ok(j > 0.3 && j < 0.9);
   assert.equal(curve([[0, 0], [0.5, 1], [1, 0]], 0.5), 1); assert.equal(curve([[0, 0], [0.5, 1], [1, 0]], 2), 0);
 });
+
+test('the boots of every armour set, and of a soldier without armour, close around the foot', () => {
+  // from inside the ankle and the heel, look outward all round: the boot must be there (a torn mesh let the undersuit show through)
+  const body = buildBody(bodyFile, 'terran-m'), ankle = body.joints[body.names.indexOf('foot_l')], ray = new THREE.Raycaster();
+  for (const fam of ['base', ...Object.keys(ARMOR_FAMILIES)]) {
+    const geos = pieceGeometry(body, fam, 'feet', read(`${fam}.sfm`));
+    geos.slice(0, 2).forEach((g, lod) => {
+      const mesh = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })); let open = 0, n = 0;
+      for (const y of [0.05, 0.07, 0.09, 0.11, 0.13, ...(fam === 'base' ? [0.16, 0.19, 0.22] : [])]) for (let a = 0; a < 48; a++) {
+        ray.set(new THREE.Vector3(ankle[0], y, ankle[2]), new THREE.Vector3(Math.cos(a / 48 * Math.PI * 2), 0, Math.sin(a / 48 * Math.PI * 2))); ray.far = 0.35;
+        n++; if (!ray.intersectObject(mesh).length) open++;
+      }
+      assert.ok(open <= n * 0.01, `${fam} boots, detail ${lod}: ${open} of ${n} looks go through a hole`);
+    });
+  }
+});

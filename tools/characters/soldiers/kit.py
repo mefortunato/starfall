@@ -68,6 +68,7 @@ def _mesh_part(part, body):
     from skimage.measure import marching_cubes
     lo, hi = np.array(part.lo, float), np.array(part.hi, float); vx = part.vox
     mid = lo[0] <= 0
+    lo -= vx * np.array([0.37, 0.41, 0.43])   # off the round numbers parts are cut at: a face on a grid plane comes out as zero-area triangles
     if mid:
         lo[0] = 0.0
     n = np.ceil((hi - lo) / vx).astype(int) + 1
@@ -84,13 +85,16 @@ def _mesh_part(part, body):
     s = np.sign((part(c[ok] + n_[ok] / L[ok, None] * vx * 0.5)).mean())
     if s < 0:
         f = f[:, ::-1]
-    if part.base is not None:   # faces inside the body under a plate are never seen
-        f = f[(part.base(v)[f] > -0.0012).any(1)]
     if mid:
         f = f[~(np.abs(v[f][:, :, 0]) < 1e-6).all(1)]
+    target = part.tris * DETAIL
+    if part.base is not None:   # the buried faces go after this: a ragged edge cut first uses up the budget and tears the surface
+        seen = (part.base(v)[f] > -0.0012).any(1); target /= max(seen.mean(), 0.35)
+    v, f = simplify(v, f, target)
+    if part.base is not None:   # faces inside the body under a plate are never seen
+        f = f[(part.base(v)[f] > -0.0012).any(1) | (part.base(v[f].mean(1)) > -0.0012)]
     if len(f) < 20:
         raise SystemExit(f"{part.name}: nothing left above the body")
-    v, f = simplify(v, f, part.tris * DETAIL)
     if mid:
         e = np.sort(np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]]), axis=1); u, cnt = np.unique(e, axis=0, return_counts=True)
         b = np.unique(u[cnt == 1]); b = b[np.abs(v[b, 0]) < vx * 1.5]; v[b, 0] = 0.0

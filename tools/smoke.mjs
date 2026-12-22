@@ -666,6 +666,7 @@ try {
       const dx = st.team.l - 7 - st.log.r, dy = st.team.t + 100 - st.log.t; // drop 7 px left of the team window, 100 px lower (clear of the toasts at the top)
       if (alt) await page.keyboard.down('Alt');
       await page.mouse.move(st.h.x, st.h.y);
+      await page.waitForTimeout(250); // the page has seen the pointer over the handle
       await page.mouse.down();
       await page.mouse.move(st.h.x + dx / 2, st.h.y + dy / 2, { steps: 6 });
       await page.mouse.move(st.h.x + dx, st.h.y + dy, { steps: 6 });
@@ -2301,7 +2302,11 @@ try {
     await page.screenshot({ path: path.join(out, 'aim-mode-shot.png') });
     // hold the button: the weapon repeats at its rate, and the server rejects none of it
     const held0 = await page.evaluate(() => { const m = window.starfall.game.net.match; window.__enemy.hp = window.__enemy.maxHp = 1e6; window.starfall.game.soldier.arsenal.ammo[window.starfall.game.soldier.arsenal.cur] = 30; return { n: window.__aimLog.filter((q) => q.t === 'shot').length, rej: m.aim.stats(m.players.get(window.starfall.game.myId)).rejected }; });
+    // Below 2 fps the solo match drops time on purpose and falls behind the client's clock: leave the 3D picture out for this second.
+    await page.evaluate(() => { const post = window.starfall.game.post; window.__render = post.render; post.render = () => {}; });
+    await page.waitForTimeout(600);
     await page.mouse.down(); await page.waitForTimeout(1100); await page.mouse.up();
+    await page.evaluate(() => { window.starfall.game.post.render = window.__render; });
     const held = await page.evaluate(() => { const m = window.starfall.game.net.match; return { n: window.__aimLog.filter((q) => q.t === 'shot').length, rej: m.aim.stats(m.players.get(window.starfall.game.myId)).rejected }; });
     console.log("    aim hold:", JSON.stringify({ held0, held }));
     if (held.n - held0.n < 2) throw new Error(`holding the button should repeat the shot: ${JSON.stringify({ held0, held })}`);
