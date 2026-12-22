@@ -61,7 +61,7 @@ export function makeArms(faction, look, hands) {
       arm.updateMatrixWorld(true);
       const R = rigAxes(arm), move = from.sub(rigPoint(R, hand.bones[0]));
       arm.children[0].position.add(move); arm.updateMatrixWorld(true);
-      closeHand(hand, curlFor(H.kind, side, hold.palm[1] > 0.5));
+      closeHand(hand, curlFor(H.kind, side, hold.palm[1] > 0.5), 1, hold);
       reach(hand, g.wrist, V().set(VIEW_ARMS.elbow[0] * s, VIEW_ARMS.elbow[1], VIEW_ARMS.elbow[2]).applyQuaternion(turn), g.q, R);
     }
   };
@@ -77,7 +77,7 @@ export function makeArms(faction, look, hands) {
     const built = {};
     for (const [side, s] of [['right', 'r'], ['left', 'l']]) {
       const { root, skeleton } = makeSkeleton(body), bones = new Set(body.names.flatMap((b, i) => (new RegExp(`^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky).*_${s}$`).test(b) ? [i] : [])));
-      const hand = handRest(new Map(skeleton.bones.map((b) => [b.name, b])), s);
+      const hand = handRest(new Map(skeleton.bones.map((b) => [b.name, b])), s, body.id);
       arms[side].add(root);
       mesh(side, armOf(body.geo[0], bones), mats, skeleton, arms[side]);
       built[side] = { bones, skeleton, hand };

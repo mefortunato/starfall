@@ -249,7 +249,7 @@ export class QCharacter extends Character {
     this.q = {
       scene, skeleton, mixer, acts, faction, hips: get(Q_BONES.hips), bones, asset, chest: get('spine_03'), clavicle: get('clavicle_r'), shoulder: get('upperarm_r'),
       driven: [...Q_BONES.spine.map(get), get(Q_BONES.neck), get(Q_BONES.head), get('upperarm_l'), get('upperarm_r')],
-      hands: { l: handRest(bones, 'l'), r: handRest(bones, 'r') },   // the skeleton stands in its rest pose here
+      hands: { l: handRest(bones, 'l', B.id), r: handRest(bones, 'r', B.id) },   // the skeleton stands in its rest pose here
       legs: ['l', 'r'].map((x) => Object.assign(limbRest(bones, [`thigh_${x}`, `calf_${x}`, `foot_${x}`]), { hinge: new THREE.Vector3(1, 0, 0), ball: get(`ball_${x}`) })),
       twist: makeTwister(), k,
       meleeLen: asset.clips.arms[Q_CLIPS[Q_ACTION.swingClip]].duration,
@@ -516,7 +516,7 @@ export class QCharacter extends Character {
     const Q = this.q, H = this.holds;
     if (!rig || !H) return;
     const R = rigAxes(Q.scene), C = this.dead ? null : CARRY[H.kind], S = WEAPON_SIZE, hands = Q.hands, act = this.act, pos = new THREE.Vector3(), quat = new THREE.Quaternion(), sw = act.sw, u = sw ? sw.t / sw.dur : 0;
-    closeHand(hands.r, curlFor(H.kind, 'right'));
+    closeHand(hands.r, curlFor(H.kind, 'right'), 1, H.right);
     const locked = C ? (sw && H.kind === 'maul' ? clamp(Math.min(u / 0.12, (1 - u) / 0.2), 0, 1) : 0) : 1;
     if (locked > 0) heldAt(hands.r, H.right, rigPoint(R, hands.r.bones[2]), rigTurn(R, hands.r.bones[2]), S, pos, quat);
     if (C) {
@@ -539,7 +539,7 @@ export class QCharacter extends Character {
       if (H.left) {
         const g = gripTarget(hands.l, H.left, pos, quat, S), far = reach(hands.l, g.wrist, pole(M.elbowL), g.q, R);
         if (far > 0.01) reach(hands.l, g.wrist.add(_v.set(0, 0, far * 1.3).applyQuaternion(quat)), pole(M.elbowL), g.q, R);   // too far out: the hand slides back along the weapon
-        closeHand(hands.l, curlFor(H.kind, 'left', H.left.palm[1] > 0.5));
+        closeHand(hands.l, curlFor(H.kind, 'left', H.left.palm[1] > 0.5), 1, H.left);
       }
     }
     // from the rig to the group

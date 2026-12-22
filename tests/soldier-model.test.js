@@ -9,7 +9,7 @@ import { RACE_IDS } from '../shared/races.js';
 import { parseSfm, buildBody, makeSkeleton, pieceGeometry, outfit } from '../client/src/soldier-kit.js';
 import { SOLDIER, OPEN_HELMS, BASE_PIECES } from '../client/src/soldier-data.js';
 import { alignFrames } from '../client/src/retarget.js';
-import { handRest, reach, rigAxes, rigPoint, rigTurn, gripTarget, heldAt } from '../client/src/hands.js';
+import { handRest, closeHand, reach, rigAxes, rigPoint, rigTurn, gripTarget, heldAt } from '../client/src/hands.js';
 import { gaitStep, weaponUp, curve } from '../client/src/q-locomotion.js';
 import { Q_MOTION } from '../client/src/q-character-data.js';
 import { CARRY_MOVE } from '../client/src/arsenal-data.js';
@@ -72,6 +72,11 @@ test('both hands reach the holds of a weapon, and a held weapon stands where the
     const elbow = rigPoint(R, H.bones[1]);
     assert.ok(elbow.y < rigPoint(R, H.bones[0]).y, 'the elbow hangs down');
   }
+  // a grip fitted to a body puts wrist and fingers exactly where it says
+  const fit = { p: [0, 0, 0], fit: { 'terran-m': { at: [0.03, -0.05, 0.09], q: [0, 0.7071068, 0, 0.7071068], joints: Array.from({ length: 15 }, () => [0.4, 0, 0]) } } }, F = handRest(B, 'r', 'terran-m'), t = gripTarget(F, fit, pos, quat, 1);
+  near(t.wrist, new THREE.Vector3(0.03, -0.05, 0.09).applyQuaternion(quat).add(pos), 1e-6, 'fitted wrist'); closeHand(F, {}, 1, fit);
+  assert.ok(Math.abs(B.get('index_02_r').quaternion.x - Math.sin(0.2)) < 1e-6);
+  const p2 = new THREE.Vector3(), q2 = new THREE.Quaternion(); heldAt(F, fit, t.wrist, t.q, 1, p2, q2); near(p2, pos, 1e-6, 'and back');
   const L = handRest(B, 'l'); assert.ok(reach(L, new THREE.Vector3(3, 1, 0), new THREE.Vector3(0, -1, 0), null, R) > 1, 'says how far out of reach a point is');
 });
 

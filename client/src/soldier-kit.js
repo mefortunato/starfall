@@ -200,7 +200,7 @@ export function suitMaterial(faction, normal, mask) {
   return once(mats, `suit|${faction}`, () => {
     const F_ = PAINT[faction] || PAINT.aurex, m = new MeshStandardNodeMaterial(), M = texture(mask), p = positionGeometry, broad = noise3(p.mul(13)), weave = uv().mul(900).sin(), w = weave.x.mul(weave.y).mul(0.5).add(0.5);
     const cloth = mix(rgb(F_.suit), rgb(F_.pad), M.b.mul(0.85)), glove = attribute('glove', 'float');
-    m.colorNode = mix(cloth, rgb(F_.glove), smoothstep(0.35, 0.65, glove)).mul(broad.mul(0.3).add(w.mul(0.12)).add(0.76)).mul(mix(float(1), M.r, 0.7)).mul(M.g.sub(0.5).mul(0.7).add(1));
+    m.colorNode = mix(cloth, rgb(F_.glove), smoothstep(0.03, 0.10, glove)).mul(broad.mul(0.3).add(w.mul(0.12)).add(0.76)).mul(mix(float(1), M.r, 0.7)).mul(M.g.sub(0.5).mul(0.7).add(1));
     m.roughnessNode = clamp(mix(float(0.86), float(0.6), M.b).add(broad.sub(0.5).mul(0.15)), 0.3, 1); m.metalnessNode = float(0);
     m.normalNode = bump(texture(normal), 1.0); m.aoNode = M.r;
     return m;

@@ -90,6 +90,7 @@ window.FIRST = async (list, { w = 640, h = 360, cols = 3 } = {}) => {
   for (let i = 0; i < list.length; i++) {
     const s = list[i], f = s.faction || 'aurex', vm = new ViewModel(eye, f === 'aurex' ? 0 : 1);
     vm.setArms(f, pickLook(s.race || 'terran', 'view', { body: s.sex || 'male' }), s.hands === undefined ? undefined : s.hands && { f: s.hands, t: s.tier || 1 }); vm.tier = s.tier || 1; vm.set(s.fp); if (s.holds) vm.current.userData.holds = { ...vm.current.userData.holds, ...s.holds };
+    if (s.fit) for (const k of ['right', 'left']) vm.current.userData.holds = { ...vm.current.userData.holds, [k]: { ...vm.current.userData.holds[k], fit: Object.fromEntries(Object.entries(s.fit).map(([b, f]) => [b, f[k]])) } };
     if (s.grip) Object.assign(GRIP, s.grip); if (s.wrap) Object.assign(WRAP, s.wrap);
     const [ex, ey, ez] = s.eye || [0, 0, 0]; await vm.arms.ready;
     for (let t = 0; t < (s.t ?? 0.8); t += DT) { if (s.fire !== undefined && Math.abs(t - s.fire) < DT / 2) vm.fire(); if (s.swing !== undefined && Math.abs(t - s.swing) < DT / 2) vm.swing(!!s.heavy); vm.update(DT, s.speed || 0, true); }

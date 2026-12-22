@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { WEAPONS } from '../shared/game/data.js';
+import { RACE_IDS } from '../shared/races.js';
 import { isMelee } from '../shared/game/melee-data.js';
 import { getBase } from '../shared/game/items.js';
 import { parseSfm } from '../client/src/soldier-kit.js';
@@ -24,6 +25,19 @@ test('every weapon has a model of a real size, with a muzzle in front and a grip
     assert.ok(VIEW[M.kind], `${id} first-person place`); assert.ok(CARRY[M.kind] || ['blade', 'throw'].includes(M.kind), `${id} carry`);
     if (M.kind === 'rifle' || M.kind === 'heavy') assert.ok(M.stock && M.left, `${id} is shouldered with both hands`);
     assert.equal(/blade|maul|ram/.test(M.kind), isMelee(id), `${id} kind`);
+  }
+});
+
+test('every hold of every weapon is fitted to all eight bodies, with no finger in the weapon', () => {
+  const bodies = RACE_IDS.flatMap((r) => [`${r}-m`, `${r}-f`]);
+  for (const id of Object.keys(W)) for (const side of ['right', 'left']) {
+    const hold = W[id][side]; if (!hold) continue;
+    for (const b of bodies) {
+      const f = hold.fit?.[b]; assert.ok(f, `${id} ${side} ${b}: run tools/weapons/grips.py`);
+      assert.ok(f.overlap <= 2.5, `${id} ${side} ${b}: ${f.overlap} mm of skin inside`);
+      assert.equal(f.joints.length, 15); assert.ok(Math.abs(Math.hypot(...f.q) - 1) < 1e-3 && len(f.at) < 0.7);
+      for (const j of f.joints) assert.ok(len(j) < 2, 'a finger joint bends as far as a finger can');
+    }
   }
 });
 

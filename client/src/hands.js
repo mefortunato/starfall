@@ -13,16 +13,23 @@ export function limbRest(B, names) {
   const [u, l, e] = names.map(at), up = l.clone().sub(u), lo = e.clone().sub(l), hinge = up.clone().cross(lo);
   return { bones: names.map((n) => B.get(n)), up: up.clone().normalize(), lo: lo.clone().normalize(), a: up.length(), b: lo.length(), hinge: hinge.lengthSq() > 1e-8 ? hinge.normalize() : V(1, 0, 0), at };
 }
-export function handRest(B, s) {
+/** `body`: which body's fitted grips (tools/weapons/grips.py) this hand uses. */
+export function handRest(B, s, body = null) {
   const L = limbRest(B, [`upperarm_${s}`, `lowerarm_${s}`, `hand_${s}`]), w = L.at(`hand_${s}`), along = L.at(`middle_01_${s}`).sub(w), len = along.length();
   along.normalize();
   const palm = V().crossVectors(L.at(`pinky_01_${s}`).sub(L.at(`index_01_${s}`)), along).normalize();
   if (s === 'l' ? V().crossVectors(palm, along).dot(L.at(`thumb_02_${s}`).sub(w)) < 0 : V().crossVectors(along, palm).dot(L.at(`thumb_02_${s}`).sub(w)) < 0) palm.negate();
-  return Object.assign(L, { side: s, along, palm, drop: V().crossVectors(L.at(`thumb_03_${s}`).sub(L.at(`thumb_01_${s}`)), L.at(`pinky_01_${s}`).sub(L.at(`index_01_${s}`))).normalize(), center: along.clone().multiplyScalar(len * 0.80).addScaledVector(palm, len * 0.27), fingers: B });
+  return Object.assign(L, { side: s, body, along, palm, drop: V().crossVectors(L.at(`thumb_03_${s}`).sub(L.at(`thumb_01_${s}`)), L.at(`pinky_01_${s}`).sub(L.at(`index_01_${s}`))).normalize(), center: along.clone().multiplyScalar(len * 0.80).addScaledVector(palm, len * 0.27), fingers: B });
 }
 
-/** Closes the fingers about the knuckle line, `curl` = { fingers: [per joint], thumb, drop? }; `drop` lowers the thumb toward the fingers. */
-export function closeHand(H, curl, w = 1) {
+const JOINTS = ['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap((f) => [1, 2, 3].map((k) => `${f}_0${k}`));
+/** The solved grip of this hand's body on `hold`: { at: wrist, q: hand turn, joints: rotation vectors }, or undefined. */
+const fitOf = (H, hold) => hold?.fit?.[H.body];
+
+/** Closes the fingers round `hold`: as fitted to this body, else about the knuckle line, `curl` = { fingers: [per joint], thumb, drop? }; `drop` lowers the thumb toward the fingers. */
+export function closeHand(H, curl, w = 1, hold = null) {
+  const fit = fitOf(H, hold);
+  if (fit) { fit.joints.forEach((r, i) => { const b = H.fingers.get(`${JOINTS[i]}_${H.side}`), a = Math.hypot(...r); if (b) b.quaternion.slerp(_t.setFromAxisAngle(_a.set(...r).divideScalar(a || 1), a), w); }); return; }
   const axis = V().crossVectors(H.along, H.palm).normalize(), t = Q();
   const set = (n, ax, a) => { const b = H.fingers.get(n); if (b) b.quaternion.slerp(t.setFromAxisAngle(ax, a), w); };
   for (const f of ['index', 'middle', 'ring', 'pinky']) curl.fingers.forEach((a, i) => set(`${f}_0${i + 1}_${H.side}`, axis, a));
@@ -59,11 +66,13 @@ export function reach(L, target, pole, endQ, R, w = 1) {
 /** The wrist's place and the hand's turn for a hold on a weapon standing at `pos`, `quat` with size `size` (rig axes). */
 export function gripTarget(H, hold, pos, quat, size) {
   const q = quat.clone().multiply(H.poses?.get(hold) ?? pose(H, hold));
-  return { q, wrist: V(...hold.p).multiplyScalar(size).applyQuaternion(quat).add(pos).sub(_a.copy(H.center).applyQuaternion(q)) };
+  return { q, wrist: wristAt(H, hold, size).applyQuaternion(quat).add(pos) };
 }
-function pose(H, hold) { const q = alignFrames(H.along, H.palm, V(...hold.along), V(...hold.palm)); (H.poses ||= new Map()).set(hold, q); return q; }
+/** The wrist in weapon axes, for a weapon of this size: the palm stays at the hold. */
+function wristAt(H, hold, size) { const f = fitOf(H, hold), p = V(...hold.p); return f ? V(...f.at).addScaledVector(p, size - 1) : p.multiplyScalar(size).sub(_a.copy(H.center).applyQuaternion(H.poses?.get(hold) ?? pose(H, hold))); }
+function pose(H, hold) { const f = fitOf(H, hold), q = f ? new THREE.Quaternion(...f.q) : alignFrames(H.along, H.palm, V(...hold.along), V(...hold.palm)); (H.poses ||= new Map()).set(hold, q); return q; }
 /** The other way round: where a weapon stands when it is held in a hand at `wrist` turned by `turn`. */
 export function heldAt(H, hold, wrist, turn, size, pos, quat) {
   quat.copy(turn).multiply(_t.copy(H.poses?.get(hold) ?? pose(H, hold)).invert());
-  pos.copy(H.center).applyQuaternion(turn).add(wrist).sub(_a.set(...hold.p).multiplyScalar(size).applyQuaternion(quat));
+  pos.copy(wrist).sub(wristAt(H, hold, size).applyQuaternion(quat));
 }
