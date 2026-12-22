@@ -2140,6 +2140,7 @@ try {
     // Scout: walk the soldier (the match's body, put by hand) along the line to the enemy base in hops.
     await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), b = g.map.bases[me.team], e = g.map.bases[1 - me.team];
+      const tick = m.tick.bind(m); m.tick = (dt) => { me.hp = me.maxHp; tick(dt); }; // also while the match runs by itself between the hops
       window.__hops = [0.2, 0.35, 0.5, 0.65, 0.8, 0.9, 0.9, 0.9].map((f) => [b.x + (e.x - b.x) * f, b.z + (e.z - b.z) * f]);
     });
     for (let i = 0; i < 8; i++) {
@@ -2151,8 +2152,8 @@ try {
       // The scenario is about discovery, not combat: the scout is kept at full health (bots, aliens and turrets on the way killed it
       // in about 2 runs in 3, and a dead scout sees nothing; the old 'minimap-explore' flake).
       await page.evaluate(() => {
-        const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
-        for (let k = 0; k < 30 && !m.over; k++) { me.hp = me.maxHp; m.tick(0.05); }
+        const m = window.starfall.game.net.match;
+        for (let k = 0; k < 30 && !m.over; k++) m.tick(0.05);
       });
       await page.waitForTimeout(250);
     }
