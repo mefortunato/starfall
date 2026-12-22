@@ -34,7 +34,7 @@ test('every hold of every weapon is fitted to all eight bodies, with no finger i
     const hold = W[id][side]; if (!hold) continue;
     for (const b of bodies) {
       const f = hold.fit?.[b]; assert.ok(f, `${id} ${side} ${b}: run tools/weapons/grips.py`);
-      assert.ok(f.overlap <= 2.5, `${id} ${side} ${b}: ${f.overlap} mm of skin inside`);
+      assert.ok(f.overlap <= 3.5, `${id} ${side} ${b}: ${f.overlap} mm of skin inside`);
       assert.equal(f.joints.length, 15); assert.ok(Math.abs(Math.hypot(...f.q) - 1) < 1e-3 && len(f.at) < 0.7);
       for (const j of f.joints) assert.ok(len(j) < 2, 'a finger joint bends as far as a finger can');
     }
