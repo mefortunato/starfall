@@ -28,6 +28,7 @@ main() {
     git fetch --depth 1 origin main
     git reset --hard FETCH_HEAD
     set_env STARFALL_TAG latest
+    APP_VERSION="$(sh deploy/version.sh)"; export APP_VERSION
     cd deploy
     docker compose up -d --build
   fi

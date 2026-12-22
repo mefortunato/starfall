@@ -218,6 +218,15 @@ Until the secrets exist the deploy job skips itself with a notice; the check and
    from CI, so nothing reaches `main`, and so the server, without passing the check.
 6. **Try it:** Actions, **Deploy**, **Run workflow**. The last step prints `deployed <sha>` and the `/healthz` JSON.
 
+### Version number
+
+The menu, feedback reports and `/healthz` show the version of the commit that was deployed, for example
+`0.1.42+3cbf7c3`: `0.1` from `package.json`, `42` for the 42nd merge on `main`, `3cbf7c3` for the commit. The Deploy workflow
+works it out (`deploy/version.sh`) and builds it into the image, so each merge gets the next number by itself and a
+rollback shows the old one again. To start a new series, change `version` in `package.json` (say to `0.2.0`); the last
+number keeps counting. An image built on the VM has only the latest commit to go by and shows `0.1.0-local+<commit>`.
+A local `npm run dev` or `npm run build` shows `package.json`'s version.
+
 ### Day to day
 
 - Merge a pull request: the Deploy workflow checks, builds, pushes and deploys it, one deploy at a time.

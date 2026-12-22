@@ -9,7 +9,10 @@ services:
     # Continuous deployment runs the image CI pushed for one commit (STARFALL_TAG, set by update.sh in .env);
     # without one, `docker compose up -d --build` builds the same image here from the checkout.
     image: ghcr.io/mefortunato/starfall:${STARFALL_TAG:-latest}
-    build: ..
+    build:
+      context: ..
+      args:
+        APP_VERSION: ${APP_VERSION:-}   # update.sh sets it for a build made here
     restart: unless-stopped
     env_file: .env
     environment:

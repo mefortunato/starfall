@@ -25,9 +25,28 @@ jobs:
   check:
     uses: ./.github/workflows/ci.yml
 
+  # The version players see: MAJOR.MINOR from package.json, then the number of merges on main, then the commit, e.g.
+  # 0.1.42+3cbf7c3. Counted from history, so every merge gets the next number without a commit back to main.
+  version:
+    name: Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: v
+        run: |
+          version="$(sh deploy/version.sh)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version **$version**" >> "$GITHUB_STEP_SUMMARY"
+
   image:
     name: Build the ${{ matrix.arch }} image
-    needs: check
+    needs: [check, version]
     strategy:
       matrix:
         include:
@@ -59,10 +78,13 @@ jobs:
           platforms: linux/${{ matrix.arch }}
           push: true
           provenance: false
+          build-args: |
+            APP_VERSION=${{ needs.version.outputs.version }}
           tags: ${{ steps.name.outputs.image }}:${{ github.sha }}-${{ matrix.arch }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
             org.opencontainers.image.title=starfall
           cache-from: type=gha,scope=${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
