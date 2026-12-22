@@ -12,10 +12,10 @@ import { hash2 } from '../../../shared/terrain.js';
 
 const DS = { side: THREE.DoubleSide };
 export const M = {
-  rust: mat('#7a4128', { roughness: 0.95 }),
-  rust2: mat('#9a5a32', { roughness: 0.95 }),
-  scrap: mat('#5e5b57', { metalness: 0.35, roughness: 0.7 }),
-  hull: mat('#6f6c68', { metalness: 0.3, roughness: 0.65 }),
+  rust: mat('#6f3f2a', { roughness: 0.8, metalness: 0.35 }),
+  rust2: mat('#8a5536', { roughness: 0.8, metalness: 0.35 }),
+  scrap: mat('#5e5b57', { metalness: 0.7, roughness: 0.55 }),
+  hull: mat('#6f6c68', { metalness: 0.6, roughness: 0.55 }),
   scorch: mat('#2e2826', { roughness: 1 }),
   dark: mat('#241f1c', { roughness: 0.9 }),
   wood: mat('#6b4a2e', { roughness: 1 }),

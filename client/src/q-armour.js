@@ -8,7 +8,9 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Q_ARMOUR, Q_PATCHES, Q_FACTIONS } from './q-character-data.js';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { moulded } from './surface-detail.js';
+import { Q_ARMOUR, Q_PATCHES, Q_FACTIONS, Q_WEAR } from './q-character-data.js';
 import { Q_ARMOUR_STYLES, Q_HELMS } from './q-race-data.js';
 
 /** glTF node names lose `.` `/` `:` `[` `]` on load: DEF-spine.001 is DEF-spine001 in the scene and in clip track names. */
@@ -355,13 +357,17 @@ export const BUILD = {
 // ------------------------------------------------------------------ build and materials
 
 const matCache = new Map();
+// The match draws armour with the worn node surface (surface-detail.js `moulded`); the menu's race preview has a classic WebGL renderer,
+// which cannot draw node materials, so it keeps the plain one. game.js switches this on for as long as a match runs.
+export const armourDetail = { on: false };
+const WORN = { plate: 1, dark: 1, trim: 1, patch: 1 };   // glow and visor stay clean
 export function armourMaterial(faction, key) {
-  const id = `${faction}/${key}`;
+  const worn = armourDetail.on && WORN[key], id = `${faction}/${key}${worn ? '/worn' : ''}`;
   if (!matCache.has(id)) {
     const F = Q_FACTIONS[faction];
     const def = key === 'patch' ? (F.patch || F.plate) : F[key];
     const { emissive, emissiveIntensity, ...rest } = def;
-    const m = new THREE.MeshStandardMaterial({ ...rest, ...(emissive ? { emissive, emissiveIntensity } : {}), side: THREE.FrontSide });
+    const m = worn ? moulded(new MeshStandardNodeMaterial(), { ...Q_WEAR[faction], base: rest.color, rough: rest.roughness, metalness: rest.metalness }) : new THREE.MeshStandardMaterial({ ...rest, ...(emissive ? { emissive, emissiveIntensity } : {}), side: THREE.FrontSide });
     matCache.set(id, m);
   }
   return matCache.get(id);

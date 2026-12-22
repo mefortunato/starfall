@@ -10,7 +10,7 @@
   width: var(--icon-size);
   height: var(--icon-size);
   flex: 0 0 var(--icon-size);
-  border-radius: 6px;
+  border-radius: 2px;
   border: 1.5px solid var(--tier);
   background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--tier) 16%, #141a24), #0c1018 82%);
   box-shadow: inset 0 0 8px color-mix(in srgb, var(--tier) 22%, transparent);
@@ -20,9 +20,9 @@
   box-sizing: border-box;
 }
 
-.item-icon.is-sm { --icon-size: 28px; border-radius: 5px; }
-.item-icon.is-md { --icon-size: 40px; border-radius: 6px; }
-.item-icon.is-lg { --icon-size: 56px; border-radius: 8px; }
+.item-icon.is-sm { --icon-size: 28px; border-radius: 2px; }
+.item-icon.is-md { --icon-size: 40px; border-radius: 2px; }
+.item-icon.is-lg { --icon-size: 56px; border-radius: 2px; }
 
 .item-icon.no-frame {
   border-color: transparent;

@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { setCurrentStack, stack } from 'three/tsl';
 import { PRESETS } from '../client/src/quality.js';
 import {
   TERRAIN_LOOK,
@@ -88,4 +89,22 @@ test('Low uses the lite terrain shader; setTerrainDetail swaps variants and only
   setTerrainDetail(mat, 1, 'nonsense');
   assert.equal(mat.userData.shader, 'full');
   mat.dispose();
+});
+
+test('both shader variants build: every node function body runs (the Low preset once drew black ground from a stale name)', () => {
+  const { shaders } = createTerrainMaterial().userData;
+  let ran = 0;
+  for (const name of ['lite', 'full']) {
+    for (const [slot, node] of Object.entries(shaders[name])) {
+      if (!node) continue;
+      // Fn(() => ...)() holds its body until the renderer builds the shader; run every body it wraps here.
+      node.traverse((n) => {
+        const body = n.shaderNode?.jsFunc;
+        if (!body || body.length) return;
+        setCurrentStack(stack());   // If() and assign() need one, as during a real build
+        try { assert.ok(body(), `${name}.${slot} returns a node`); ran++; } finally { setCurrentStack(null); }
+      });
+    }
+  }
+  assert.ok(ran >= 3, `ran ${ran} node functions`);
 });

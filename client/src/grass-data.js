@@ -1,0 +1,17 @@
+// GPU grass field tunables (grass-field.js). Data only; which rings a preset draws is PRESETS.grassRings in quality.js.
+export const GRASS = Object.freeze({
+  mapSize: 128,             // texels of the ground window that follows the camera (1 texel = 1 m; must exceed twice the largest ring)
+  moveStep: 3,              // m the camera moves before the window scrolls
+  height: [0.2, 0.52],      // m, blade length range
+  width: 0.017,             // m, half width of a blade at its root (rings scale it)
+  tuftRadius: 0.2,          // m, spread of the blades of a tuft
+  lean: 0.55,               // how far tips hang over
+  clump: 0.8,               // length variation over a few metres
+  maxSlope: [0.42, 0.72],   // grass thins out between these gradients (rise over run)
+  fade: 0.62,               // fraction of a ring's radius where its blades start shrinking away
+  wind: Object.freeze({ gust: 0.34, flutter: 0.06, speed: 1.15, scale: 0.055 }),
+  push: Object.freeze({ radius: 1.15, amount: 0.6 }),  // blades part around the camera
+  root: 0.34,               // brightness at the foot (self-shadowing) ...
+  tip: 1.42,                // ... and at the tip
+  glow: 0.55,               // sunlight through the blades when looking towards the sun
+});

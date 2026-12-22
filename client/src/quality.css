@@ -3,13 +3,13 @@
 .quality-pick { grid-column: 1 / -1; }
 .quality-pick h4 span { text-transform: none; letter-spacing: 0.05em; color: var(--sf-text-dim); }
 .quality-note { margin: 6px 0 0; font-size: 11px; color: var(--sf-text-dim); }
-.quality-note a { color: var(--sf-grass-hi); }
+.quality-note a { color: var(--sf-accent-hi); }
 
 #quality-overlay {
   position: fixed; top: 6px; left: 6px; z-index: 1000; margin: 0; padding: 5px 8px;
-  font: 11px/1.35 ui-monospace, 'SF Mono', Menlo, Consolas, monospace; color: #d8f6ff;
-  background: #0d0820cc; border: 1px solid #38f2ff44; pointer-events: none; white-space: pre;
+  font: 11px/1.35 var(--sf-font); color: #e9eff3;
+  background: #0a1118cc; border: 1px solid #a6dcea44; pointer-events: none; white-space: pre;
 }
 #quality-overlay[hidden] { display: none; }
 #quality-overlay.ok { border-color: #5dff9a88; }
-#quality-overlay.slow { border-color: #ff6a4aaa; color: #ffd0c4; }
+#quality-overlay.slow { border-color: #ff6b4daa; color: #ffd0c4; }

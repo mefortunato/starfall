@@ -15,9 +15,9 @@
 #hud .sheet .ui-tabs .ui-tab.on,
 #hud .sheet .ui-tabs .ui-tab.on:hover {
   background: var(--sf-panel-2); color: var(--sf-text);
-  border-color: var(--sf-line-soft); border-bottom-color: var(--sf-panel-2); box-shadow: inset 0 2px 0 var(--sf-grass);
+  border-color: var(--sf-line-soft); border-bottom-color: var(--sf-panel-2); box-shadow: inset 0 2px 0 var(--sf-accent);
 }
-.ui-tabs .ui-tab.on b { color: var(--sf-grass-hi); }
+.ui-tabs .ui-tab.on b { color: var(--sf-accent-hi); }
 .ui-tabs .ui-tab.on small { color: var(--sf-text); }
 .ui-tab-body { min-height: 0; min-width: 0; }
 .ui-tab-pane { min-width: 0; }

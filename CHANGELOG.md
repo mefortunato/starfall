@@ -16,6 +16,8 @@ online.
 - Every hotbar action has its own icon, and opening the action book (N) names each slot.
 - First-run tips, a How to play panel, and a version label on the menu.
 - Graphics presets (low, medium, high) chosen from your device.
+- A new look: golden-hour light and haze, a ringed planet over scanned cliffs and ground, fields of moving grass (Medium and
+  High), ambient occlusion and light shafts (High), worn armour and hulls, and a redesigned menu and HUD.
 - A "Report a bug or idea" form in the menu footer and the key-binding screen.
 - Online play on one shared match, with a "server full" and "online is off" message instead of a dead button.
 

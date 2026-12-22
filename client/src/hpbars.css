@@ -9,20 +9,20 @@
 .hb-track i { display: block; height: 100%; }
 
 .hb-plate { position: absolute; left: 0; top: 0; z-index: 3; width: 118px; padding: 3px 5px 4px; --st: #fff; --hp: #ff5a4a;
-  background: #0d0820ea; border: 2px solid var(--st); border-radius: 3px; box-shadow: 0 0 9px var(--st), inset 0 0 6px #00000099; will-change: transform; }
+  background: #0a1118ea; border: 2px solid var(--st); border-radius: 3px; box-shadow: 0 0 9px var(--st), inset 0 0 6px #00000099; will-change: transform; }
 .hb-plate.fight { animation: hb-glow 0.9s infinite alternate; }
 @keyframes hb-glow { to { box-shadow: 0 0 16px var(--st), inset 0 0 6px #00000099; } }
 .hb-chev { position: absolute; left: 50%; top: -17px; margin-left: -8px; width: 16px; text-align: center; font-size: 15px; line-height: 14px; color: var(--st); text-shadow: 0 0 4px #000, 0 0 2px #000; animation: hb-bob 0.7s infinite alternate ease-in-out; }
 @keyframes hb-bob { to { transform: translateY(3px); } }
-.hb-range { position: absolute; right: -2px; top: -14px; --rc: #6dff9a; padding: 0 4px; font-size: 8px; line-height: 12px; font-weight: bold;
-  letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; color: #0d0820; background: var(--rc); border: 1px solid #000000aa;
+.hb-range { position: absolute; right: -2px; top: -14px; --rc: #7edc93; padding: 0 4px; font-size: 8px; line-height: 12px; font-weight: bold;
+  letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; color: #0a1118; background: var(--rc); border: 1px solid #000000aa;
   border-radius: 3px 3px 0 0; box-shadow: 0 0 5px var(--rc); }
 .hb-range[hidden] { display: none; }
 .hb-range[data-state="in"]::before { content: '● '; }
 .hb-range[data-state="far"]::before { content: '◌ '; }
 .hb-range[data-state="los"]::before { content: '⊘ '; }
 .hb-phead { display: flex; align-items: baseline; gap: 5px; margin-bottom: 2px; }
-.hb-phead em { flex: none; font-style: normal; font-size: 8px; font-weight: bold; letter-spacing: 0.08em; text-transform: uppercase; color: #0d0820; background: var(--st); padding: 0 3px; border-radius: 2px; }
+.hb-phead em { flex: none; font-style: normal; font-size: 8px; font-weight: bold; letter-spacing: 0.08em; text-transform: uppercase; color: #0a1118; background: var(--st); padding: 0 3px; border-radius: 2px; }
 .hb-phead b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000; }
 .hb-pbar { position: relative; height: 11px; background: #ffffff1c; border: 1px solid #ffffff55; }
 .hb-pbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--hp); transition: width 0.15s; }

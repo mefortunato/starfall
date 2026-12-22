@@ -16,6 +16,7 @@
 // hard hits. Death plays the whole-body clip, turned so the body falls away from the attacker.
 
 import * as THREE from 'three';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
@@ -30,7 +31,8 @@ import { Q_MODEL, Q_LOOKS, Q_BODIES, Q_HAIR, Q_CLIPS, Q_MOTION, Q_BONES, Q_WEAPO
 import { Q_ACCENT, Q_ARMOUR_STYLES, pickLook, lookPrefs } from './q-race-data.js';
 import { makeLocoState, locoStep, torsoTwist } from './q-locomotion.js';
 import { makeTwister, releaseTwist, applyRots } from './q-twist.js';
-import { san } from './q-armour.js';
+import { san, armourDetail } from './q-armour.js';
+import { moulded } from './surface-detail.js';
 import { wearGear, helmIsOpen } from './gear-sockets.js';
 
 // ------------------------------------------------------------------ the switch
@@ -77,11 +79,13 @@ const loadTex = (file) => once(caches.tex, file, () => texLoader.loadAsync(Q_MOD
 
 const suitMats = new Map();
 function suitMaterial(faction) {
-  if (!suitMats.has(faction)) {
-    const F = Q_FACTIONS[faction];
-    suitMats.set(faction, new THREE.MeshStandardMaterial({ color: F.suit, roughness: 0.72, metalness: 0.15 }));
+  const worn = armourDetail.on, key = `${faction}${worn ? '/worn' : ''}`;
+  if (!suitMats.has(key)) {
+    const F = Q_FACTIONS[faction], look = { roughness: 0.72, metalness: 0.15 };
+    suitMats.set(key, worn ? moulded(new MeshStandardNodeMaterial(), { base: F.suit, rough: look.roughness, metalness: look.metalness, cloth: true })
+      : new THREE.MeshStandardMaterial({ color: F.suit, ...look }));
   }
-  return suitMats.get(faction);
+  return suitMats.get(key);
 }
 
 /**

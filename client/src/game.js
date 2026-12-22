@@ -13,6 +13,9 @@ import { generateMap, mapTerrain } from '../../shared/game/map.js';
 import { terrainHit, rayCylinder } from '../../shared/game/ray.js';
 import { World } from './world.js';
 import { createSky, HORIZON } from './sky.js';
+import { getQuality } from './quality.js';
+import { armourDetail } from './q-armour.js';
+import { installAtmosphere } from './atmosphere.js';
 import { createLighting } from './lighting.js';
 import { LOOK } from './look-data.js';
 import { makeCharacter, qPrefs } from './q-character.js';
@@ -62,6 +65,8 @@ export class Game {
     this.colliders = new Colliders();
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog(HORIZON, LOOK.fog.soldier.near, LOOK.fog.soldier.far);
+    installAtmosphere(this.scene);
+    armourDetail.on = (getQuality().trimDetail ?? 0) > 0.5;   // worn armour surfaces from Medium up (dispose() switches back for the menu's preview)
     this.camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.08, 3000);
     this.scene.add(this.camera);
     this.post = createPost(this);
@@ -755,6 +760,7 @@ export class Game {
   dispose() {
     this.offGunKit?.();
     this.disposed = true;
+    armourDetail.on = false;
     cancelAnimationFrame(this.raf);
     clearInterval(this.pingTimer);
     for (const u of this.unbind || []) u();

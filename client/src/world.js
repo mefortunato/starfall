@@ -13,6 +13,7 @@ import { VEGETATION as VEG } from './vegetation-data.js';
 import { pickWeighted } from './vegetation-logic.js';
 import { onNatureKit } from './vegetation.js';
 import { buildBasePads, grassOnly } from './base-pad.js';
+import { GrassField } from './grass-field.js';
 import { rockGeometry, surfaceMaterial } from './props.js';
 
 // View radius (chunks in each direction) and mesh detail (quads per chunk edge) come from the
@@ -42,6 +43,7 @@ export class World {
     // The stronghold flats are drawn as a paved pad with a grass edge (base-pad.js): the terrain under and around it
     // stays grass, so the pad blends into the land instead of being a flat pale tint.
     this.groundColors = grassOnly(terrain);
+    this.grass = new GrassField(scene, terrain, this.groundColors, (x, z) => this.flora.allowed(x, z));
     this.pads = buildBasePads(terrain);
     if (this.pads) scene.add(this.pads);
     this.groundMat = createTerrainMaterial();
@@ -72,6 +74,7 @@ export class World {
     this.trees.setDetail(getQuality());
     this.ponds.setDetail(getQuality());
     this.flora.setDetail(getQuality());
+    this.grass.setDetail(getQuality());
     viewRadius = Math.min(MAX_VIEW_RADIUS, viewRadius);
     this.shadowExtent = shadowExtent;
     if (viewRadius === this.viewRadius && segments === this.segments && propRadius === this.propRadius) return;
@@ -91,6 +94,7 @@ export class World {
     this.ponds.update(performance.now() / 1000, pos.y === 0);
     // The commander's view passes its ground target (y = 0); a soldier's camera is always above the terrain.
     this.flora.update(pos, performance.now() / 1000, pos.y === 0);
+    this.grass.update(pos, performance.now() / 1000, pos.y === 0);
     const cx = Math.floor(pos.x / CHUNK_SIZE);
     const cz = Math.floor(pos.z / CHUNK_SIZE);
 
@@ -187,8 +191,15 @@ export class World {
     for (let j = 0; j < SEGMENTS; j++) {
       for (let i = 0; i < SEGMENTS; i++) {
         const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
-        indices[q++] = a; indices[q++] = c; indices[q++] = b;
-        indices[q++] = b; indices[q++] = c; indices[q++] = d;
+        // Split each quad along its flatter diagonal: cliff rims run smooth instead of in sawteeth.
+        const ya = positions[a * 3 + 1], yb = positions[b * 3 + 1], yc = positions[c * 3 + 1], yd = positions[d * 3 + 1];
+        if (Math.abs(ya - yd) < Math.abs(yb - yc)) {
+          indices[q++] = a; indices[q++] = c; indices[q++] = d;
+          indices[q++] = a; indices[q++] = d; indices[q++] = b;
+        } else {
+          indices[q++] = a; indices[q++] = c; indices[q++] = b;
+          indices[q++] = b; indices[q++] = c; indices[q++] = d;
+        }
       }
     }
     const geo = new THREE.BufferGeometry();
@@ -282,6 +293,7 @@ export class World {
     this.trees?.dispose?.();
     this.ponds?.dispose?.();
     this.flora?.dispose?.();
+    this.grass?.dispose?.();
     this.pads?.traverse?.((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
     this.pads?.removeFromParent?.();
     this.groundMat?.dispose?.();

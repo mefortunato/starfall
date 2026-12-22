@@ -1,13 +1,15 @@
-// Terrain material (V.4): splatted PBR textures (albedo, normal, packed roughness) per
-// biome with triplanar mapping on slopes, anti-tiling UV warp, and quality-scaled detail
-// normals. Normals come from the shared height function; fog of war stays intact.
+// Terrain material: photoscanned layers (grass, stony earth, stratified cliff) blended by their own height maps, so
+// stones poke through grass and moss sits on rock ledges. Each layer mixes a near and a rotated far scale to hide tiling;
+// cliffs are projected from the side so the strata run level around the whole map. The albedo scans are colour-neutral
+// (tools/textures/build-scan-textures.py), so the biome palette still decides the hue. Normals come from the shared height
+// function; fog of war stays intact.
 
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, uniform, attribute, texture, positionWorld, normalWorld, normalView,
+  Fn, uniform, attribute, texture, positionWorld, positionView, normalWorld, normalView,
   cameraViewMatrix, vertexColor, floor, fract, mix, smoothstep, clamp, abs,
-  pow, max, dot, sign, normalize, vec2, vec3, vec4, float, If,
+  pow, max, dot, normalize, vec2, vec3, vec4, float, If,
 } from 'three/tsl';
 import { GRASSLAND_PALETTE } from '../../shared/terrain.js';
 import { VISION_UI } from './vision-ui-data.js';
@@ -16,23 +18,33 @@ const FOG_LOOK = VISION_UI.fog;
 
 /** Blend & PBR texture tunables (data). Slopes are 1 - normal.y: 0 flat, ~0.3 = 45 degrees. */
 export const TERRAIN_LOOK = Object.freeze({
-  dirtSlope: [0.12, 0.26],    // grass gives way to dirt between these slopes
-  rockSlope: [0.28, 0.42],    // dirt gives way to rock
-  rockHeightBlend: 8,         // m over which hill crests fade to rock above GRASSLAND_PALETTE.rockHeight
-  noiseWarp: 0.05,            // slope jitter from noise so the edges between layers are not contour lines
-  grassVariation: 0.24,       // brightness patchiness of grass
-  detailScale: 1.7,           // 1/m of the procedural micro-detail normal noise
-  rockTint: 0.85,             // rock brightness
+  dirtSlope: [0.1, 0.27],    // grass gives way to stony earth between these slopes
+  rockSlope: [0.2, 0.36],     // earth gives way to cliff
+  rockHeightBlend: 8,         // m over which hill crests fade to bare stony ground above GRASSLAND_PALETTE.rockHeight
+  crestDirt: 0.42,            // how bare those crests get
+  noiseWarp: 0.09,            // slope jitter from noise so the edges between layers are not contour lines
+  patchDirt: 0.3,            // bare earth patches on level ground (share of the noise range)
+  grassVariation: 0.34,       // brightness patchiness of grass
+  detailScale: 1.7,           // 1/m of the procedural micro-detail noise
+  rockTint: 0.92,             // rock brightness
   macroScale: 0.012,          // 1/m of the large-scale tint noise
-  grassTexScale: 0.14,        // 1/m of grass PBR tile (~7.1 m)
-  dirtTexScale: 0.16,         // 1/m of dirt PBR tile (~6.25 m)
-  rockTexScale: 0.11,         // 1/m of rock PBR tile (~9.1 m)
-  normalStrength: 1.15,       // tangent/triplanar normal perturbation strength at uDetail = 1
-  steppeDirtShift: 0.04,      // Dry Steppe exposes dirt on gentler slopes
+  albedoGain: 4.59,           // 1 / mean linear value of the neutral albedo scans (0.5 ^ 2.2)
+  grassTexScale: 0.3,         // 1/m of the grass scan (~3.3 m)
+  dirtTexScale: 0.24,         // 1/m of the earth scan (~4.2 m)
+  rockTexScale: 0.085,        // 1/m of the cliff scan (~12 m)
+  farScale: 0.21,             // scale of the far sample of each layer, relative to the near one
+  farRange: [10, 70],         // m over which the far sample takes over
+  farMix: 0.72,
+  heightBlend: 0.55,          // how strongly the layers' height maps shape the seams
+  ledgeMoss: 0.75,            // grass on upward-facing cliff ledges
+  grade: Object.freeze({ grass: [0.92, 0.84, 0.62], dry: [1.2, 0.98, 0.55], earth: [0.8, 0.86, 0.92], rockWarm: [1.12, 1.0, 0.86], rockCool: [0.84, 0.92, 1.02] }),
+  normalStrength: 1.15,       // normal perturbation strength at uDetail = 1
+  steppeDirtShift: 0.04,      // Dry Steppe exposes earth on gentler slopes
   hillRockShift: 0.05,        // Rolling Foothills exposes rock earlier
   // The 'lite' shader (Low preset): grass and dirt are one planar sample each, rock is untextured, roughness is
-  // per layer, and there are no detail normals. About 2 texture samples and 2 noise lookups a pixel instead of ~14 and 3x3.
+  // per layer, and there are no detail normals. About 2 texture samples and 2 noise lookups a pixel.
   lite: Object.freeze({
+    grassTint: [0.8, 1.06, 0.72],  // no grass field on Low, so the ground itself carries the green
     roughness: [0.95, 0.9, 0.82], // grass, dirt, rock
     rockVariation: 0.4,           // brightness patchiness of untextured rock (from the macro and mid noise)
   }),
@@ -42,13 +54,13 @@ export const TERRAIN_LOOK = Object.freeze({
 export const TERRAIN_SHADERS = Object.freeze(['lite', 'full']);
 
 export const TERRAIN_TEXTURES = Object.freeze({
-  grassAlbedo: '/textures/grass_albedo.png',
-  grassNormal: '/textures/grass_normal.png',
-  dirtAlbedo: '/textures/dirt_albedo.png',
-  dirtNormal: '/textures/dirt_normal.png',
-  rockAlbedo: '/textures/rock_albedo.png',
-  rockNormal: '/textures/rock_normal.png',
-  roughness: '/textures/terrain_roughness.png',
+  grassAlbedo: '/textures/grass_albedo.webp',
+  grassNormal: '/textures/grass_normal.webp',
+  dirtAlbedo: '/textures/dirt_albedo.webp',
+  dirtNormal: '/textures/dirt_normal.webp',
+  rockAlbedo: '/textures/rock_albedo.webp',
+  rockNormal: '/textures/rock_normal.webp',
+  roughness: '/textures/terrain_roughness.webp',
 });
 
 const lin = (c) => c.map((v) => v ** 2.2);
@@ -86,7 +98,7 @@ export function loadTerrainTextures() {
     if (!loader) return makeSolidTexture(...fallbackRgba, colorSpace);
     const tex = loader.load(url);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.anisotropy = 4;
+    tex.anisotropy = 8;
     tex.generateMipmaps = true;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
@@ -95,12 +107,12 @@ export function loadTerrainTextures() {
   };
 
   cachedTextures = {
-    grassAlbedo: loadTex(TERRAIN_TEXTURES.grassAlbedo, THREE.SRGBColorSpace, [220, 225, 215, 255]),
-    grassNormal: loadTex(TERRAIN_TEXTURES.grassNormal, THREE.NoColorSpace, [128, 128, 255, 255]),
-    dirtAlbedo: loadTex(TERRAIN_TEXTURES.dirtAlbedo, THREE.SRGBColorSpace, [215, 205, 195, 255]),
-    dirtNormal: loadTex(TERRAIN_TEXTURES.dirtNormal, THREE.NoColorSpace, [128, 128, 255, 255]),
-    rockAlbedo: loadTex(TERRAIN_TEXTURES.rockAlbedo, THREE.SRGBColorSpace, [205, 205, 205, 255]),
-    rockNormal: loadTex(TERRAIN_TEXTURES.rockNormal, THREE.NoColorSpace, [128, 128, 255, 255]),
+    grassAlbedo: loadTex(TERRAIN_TEXTURES.grassAlbedo, THREE.SRGBColorSpace, [128, 128, 128, 255]),
+    grassNormal: loadTex(TERRAIN_TEXTURES.grassNormal, THREE.NoColorSpace, [128, 128, 128, 255]),
+    dirtAlbedo: loadTex(TERRAIN_TEXTURES.dirtAlbedo, THREE.SRGBColorSpace, [128, 128, 128, 255]),
+    dirtNormal: loadTex(TERRAIN_TEXTURES.dirtNormal, THREE.NoColorSpace, [128, 128, 128, 255]),
+    rockAlbedo: loadTex(TERRAIN_TEXTURES.rockAlbedo, THREE.SRGBColorSpace, [128, 128, 128, 255]),
+    rockNormal: loadTex(TERRAIN_TEXTURES.rockNormal, THREE.NoColorSpace, [128, 128, 128, 255]),
     roughness: loadTex(TERRAIN_TEXTURES.roughness, THREE.NoColorSpace, [235, 230, 205, 255]),
   };
   return cachedTextures;
@@ -123,22 +135,24 @@ const sfNoise = Fn(([p]) => {
   );
 });
 
-const sfTriplanar = (tex, wp, w, scale) => {
-  const sx = texture(tex, wp.zy.mul(scale));
-  const sy = texture(tex, wp.xz.mul(scale));
-  const sz = texture(tex, wp.xy.mul(scale));
-  return sx.mul(w.x).add(sy.mul(w.y)).add(sz.mul(w.z));
-};
+export const groundNoise = sfNoise;
 
-const sfTriplanarNormal = (tex, wp, nrm, w, scale) => {
-  const sx = texture(tex, wp.zy.mul(scale)).xyz.mul(2.0).sub(1.0);
-  const sy = texture(tex, wp.xz.mul(scale)).xyz.mul(2.0).sub(1.0);
-  const sz = texture(tex, wp.xy.mul(scale)).xyz.mul(2.0).sub(1.0);
-  const wx = vec3(sx.z.mul(sign(nrm.x)), sx.y, sx.x.negate());
-  const wy = vec3(sy.x, sy.z.mul(sign(nrm.y)), sy.y.negate());
-  const wz = vec3(sz.x, sz.y, sz.z.mul(sign(nrm.z)));
-  return wx.mul(w.x).add(wy.mul(w.y)).add(wz.mul(w.z));
+/** The noise behind the bare-earth patches at ground position `wp`; the grass field uses the same one (0 grass .. 1 bare). */
+export function bareEarth(wp, dryness) {
+  const L = TERRAIN_LOOK;
+  const nPatch = sfNoise(wp.mul(0.075).add(9.0)).toVar();
+  const nMid = sfNoise(wp.mul(0.35)).toVar();
+  const bare = smoothstep(1.0 - L.patchDirt, 1.0 - L.patchDirt * 0.35, nPatch.mul(0.7).add(nMid.mul(0.3)).add(dryness.mul(0.12)));
+  return { nPatch, nMid, bare };
+}
+
+/** Two scales of one map: the near one, and a larger rotated copy that takes over with distance (no visible tiling). */
+const layer = (tex, uvN, far) => {
+  const L = TERRAIN_LOOK;
+  const uvF = vec2(uvN.x.mul(0.8).sub(uvN.y.mul(0.6)), uvN.x.mul(0.6).add(uvN.y.mul(0.8))).mul(L.farScale).add(0.37);
+  return mix(texture(tex, uvN), texture(tex, uvF), far);
 };
+const slopeOf = (t) => t.xy.mul(2.0).sub(1.0);
 
 /**
  * One shared material for every terrain chunk. `detail` (0..1, the preset's terrainDetail) scales
@@ -190,36 +204,6 @@ export function createTerrainMaterial() {
   };
   mat.userData.uniforms = uniforms;
 
-  const computeSurface = () => {
-    const vBiome = attribute('biome', 'vec3');
-    const wPos = positionWorld;
-    const wp = wPos.xz;
-    const wNrm = normalize(normalWorld);
-    const triRaw = pow(abs(wNrm), vec3(4.0));
-    const triW = triRaw.div(max(triRaw.x.add(triRaw.y).add(triRaw.z), 1e-5));
-
-    const nMacro = sfNoise(wp.mul(L.macroScale));
-    const nMid = sfNoise(wp.mul(0.35));
-    const nFine = sfNoise(wp.mul(L.detailScale));
-    const warpUv = vec3(nMacro.sub(0.5), nMid.sub(0.5), 0.0).mul(0.08);
-
-    const slope = float(1.0).sub(clamp(wNrm.y, 0.0, 1.0));
-    const s = slope.add(nMid.sub(0.5).mul(L.noiseWarp));
-
-    const dirtLo = float(L.dirtSlope[0]).sub(vBiome.x.mul(L.steppeDirtShift));
-    const dirtHi = float(L.dirtSlope[1]).sub(vBiome.x.mul(L.steppeDirtShift * 0.5));
-    const rockLo = float(L.rockSlope[0]).sub(vBiome.z.mul(L.hillRockShift));
-    const rockHi = float(L.rockSlope[1]).sub(vBiome.z.mul(L.hillRockShift * 0.5));
-
-    const dirtK = smoothstep(dirtLo, dirtHi, s);
-    const rockK = max(
-      smoothstep(rockLo, rockHi, s),
-      smoothstep(uRockHeight, uRockHeight.add(L.rockHeightBlend), wPos.y.add(nMid.sub(0.5).mul(5.0))).mul(0.8),
-    );
-    const grassUv = wp.mul(L.grassTexScale).add(warpUv.xy);
-    return { vBiome, wPos, wp, wNrm, triW, nMacro, nMid, nFine, warpUv, dirtK, rockK, grassUv };
-  };
-
   /** Darkens and desaturates `col` (a var) under the fog-of-war texture at ground position `wp`. */
   const applyFog = (col, wp) => {
     If(uFogOn.greaterThan(0.5), () => {
@@ -231,47 +215,72 @@ export function createTerrainMaterial() {
     });
   };
 
+  // One expression graph feeds colour, roughness and normal, so each texture is read once per pixel.
+  const surface = (() => {
+    const G = L.grade;
+    const vBiome = attribute('biome', 'vec3');
+    const wPos = positionWorld, wp = wPos.xz;
+    const wNrm = normalize(normalWorld).toVar();
+    const nMacro = sfNoise(wp.mul(L.macroScale)).toVar();
+    const { nPatch, nMid, bare } = bareEarth(wp, vBiome.x);
+    const nFine = sfNoise(wp.mul(L.detailScale)).toVar();
+    const far = smoothstep(L.farRange[0], L.farRange[1], positionView.length()).mul(L.farMix).toVar();
+
+    // Layer masks before height blending.
+    const s = float(1.0).sub(clamp(wNrm.y, 0.0, 1.0)).add(nMid.sub(0.5).add(nPatch.sub(0.5)).mul(L.noiseWarp)).toVar();
+    const crest = smoothstep(uRockHeight, uRockHeight.add(L.rockHeightBlend), wPos.y.add(nPatch.sub(0.5).mul(14.0))).mul(L.crestDirt);
+    const dirtM = max(max(smoothstep(float(L.dirtSlope[0]).sub(vBiome.x.mul(L.steppeDirtShift)), float(L.dirtSlope[1]).sub(vBiome.x.mul(L.steppeDirtShift * 0.5)), s), crest), bare);
+    const rockM = smoothstep(float(L.rockSlope[0]).sub(vBiome.z.mul(L.hillRockShift)), float(L.rockSlope[1]).sub(vBiome.z.mul(L.hillRockShift * 0.5)), s);
+
+    // Cliffs: side projections, bent a little so the strata are not ruler-straight.
+    const bend = nPatch.sub(0.5).mul(3.2).add(nMacro.mul(5.0));
+    const rUvX = vec2(wPos.z, wPos.y.add(bend)).mul(L.rockTexScale), rUvZ = vec2(wPos.x, wPos.y.add(bend)).mul(L.rockTexScale);
+    const side = pow(abs(wNrm.xz).add(1e-4), vec2(4.0));
+    const wx = side.x.div(side.x.add(side.y)).toVar();
+    const farR = far.mul(0.55);
+
+    const gUv = wp.mul(L.grassTexScale).add(vec2(nMacro, nMid).mul(0.12)), dUv = wp.mul(L.dirtTexScale).add(vec2(nMid, nMacro).mul(0.08));
+    const gN = layer(tex.grassNormal, gUv, far).toVar(), dN = layer(tex.dirtNormal, dUv, far).toVar();
+    const rNx = layer(tex.rockNormal, rUvX, farR).toVar(), rNz = layer(tex.rockNormal, rUvZ, farR).toVar();
+    const rH = mix(rNz.b, rNx.b, wx);
+
+    // Height blending: near a seam the taller surface wins.
+    const seam = (m, up, low) => { const k = m.add(up.sub(low).mul(L.heightBlend).mul(m.mul(float(1.0).sub(m)).mul(4.0))); return smoothstep(0.32, 0.68, k); };
+    const dirtK = seam(dirtM, dN.b, gN.b).toVar();
+    const rockK = seam(rockM, rH, dN.b).toVar();
+
+    // World-space slope of each layer's detail (UDN blend: added to the geometric normal).
+    const gS = slopeOf(gN), dS = slopeOf(dN), rxS = slopeOf(rNx), rzS = slopeOf(rNz);
+    const gP = vec3(gS.x, 0.0, gS.y).mul(0.8), dP = vec3(dS.x, 0.0, dS.y);
+    const rP = mix(vec3(rzS.x, rzS.y, 0.0), vec3(0.0, rxS.y, rxS.x), wx).mul(1.35);
+    const ledge = smoothstep(0.18, 0.62, wNrm.y.add(rP.y.mul(0.75)).add(nMid.sub(0.5).mul(0.35))).mul(rockK).mul(L.ledgeMoss).toVar();
+    const bump = mix(mix(gP, dP, dirtK), rP, rockK.mul(float(1.0).sub(ledge.mul(0.5)))).toVar();
+
+    // Colour.
+    const gain = L.albedoGain;
+    const dry = smoothstep(0.45, 0.85, nPatch.mul(0.5).add(nMacro.mul(0.5)).add(vBiome.x.mul(0.2)));
+    const grass = vertexColor().rgb.mul(mix(vec3(...G.grass), vec3(...G.dry), dry)).mul(layer(tex.grassAlbedo, gUv, far).rgb.mul(gain))
+      .mul(float(1.0 - L.grassVariation * 0.5).add(nMid.mul(0.6).add(nFine.mul(0.4)).mul(L.grassVariation))).toVar();
+    const dirt = uDirt.mul(vec3(...G.earth)).mul(layer(tex.dirtAlbedo, dUv, far).rgb.mul(gain)).mul(float(0.7).add(nPatch.mul(0.4)));
+    const rockTex = mix(layer(tex.rockAlbedo, rUvZ, farR).rgb, layer(tex.rockAlbedo, rUvX, farR).rgb, wx).mul(gain);
+    const rock = uRock.mul(rockTex).mul(mix(vec3(...G.rockWarm), vec3(...G.rockCool), smoothstep(0.3, 0.7, nMacro))).mul(float(0.62).add(rH.mul(0.5)));
+    const col = mix(mix(grass, dirt, dirtK), rock, rockK);
+    const color = mix(col, grass.mul(0.8), ledge);
+
+    const rGrass = layer(tex.roughness, gUv, far).r, rDirt = layer(tex.roughness, dUv, far).g;
+    const rRock = mix(texture(tex.roughness, rUvZ).b, texture(tex.roughness, rUvX).b, wx);
+    const rough = clamp(mix(mix(rGrass, rDirt.mul(0.4).add(0.52), dirtK), rRock, rockK), 0.45, 1.0);
+    return { wp, color, rough, bump };
+  })();
+
   const full = {};
   full.colorNode = Fn(() => {
-    const { vBiome, wPos, wp, triW, nMacro, nMid, nFine, warpUv, dirtK, rockK, grassUv } = computeSurface();
-    const grassTex = texture(tex.grassAlbedo, grassUv).rgb;
-    const dirtTex = sfTriplanar(tex.dirtAlbedo, wPos.add(warpUv), triW, L.dirtTexScale).rgb;
-    const rockTex = sfTriplanar(tex.rockAlbedo, wPos, triW, L.rockTexScale).rgb;
-
-    const grass = vertexColor().rgb.mul(grassTex).mul(
-      float(1.0 - L.grassVariation * 0.5).add(nMid.mul(0.6).add(nFine.mul(0.4)).mul(L.grassVariation)),
-    );
-    const dirt = uDirt.mul(dirtTex).mul(float(0.85).add(nMid.mul(0.3)));
-    const rock = uRock.mul(rockTex).mul(float(0.82).add(nMacro.mul(0.34)));
-
-    const col = mix(mix(grass, dirt, dirtK), rock, rockK).toVar();
-    applyFog(col, wp);
+    const col = surface.color.toVar();
+    applyFog(col, surface.wp);
     return vec4(col, 1.0);
   })();
-
-  full.roughnessNode = Fn(() => {
-    const { vBiome, wPos, triW, warpUv, dirtK, rockK, grassUv } = computeSurface();
-    const rGrass = texture(tex.roughness, grassUv).r.add(vBiome.x.mul(0.04));
-    const rDirt = sfTriplanar(tex.roughness, wPos.add(warpUv), triW, L.dirtTexScale).g;
-    const rRock = sfTriplanar(tex.roughness, wPos, triW, L.rockTexScale).b;
-    return clamp(mix(mix(rGrass, rDirt, dirtK), rRock, rockK), 0.35, 1.0);
-  })();
-
-  full.normalNode = Fn(() => {
-    const nrm = normalView.toVar();
-    If(uDetail.greaterThan(0.001), () => {
-      const { wPos, wNrm, triW, warpUv, dirtK, rockK, grassUv } = computeSurface();
-      const gn = texture(tex.grassNormal, grassUv).xyz.mul(2.0).sub(1.0);
-      const wGrass = vec3(gn.x, gn.z, gn.y.negate());
-      const wDirt = sfTriplanarNormal(tex.dirtNormal, wPos.add(warpUv), wNrm, triW, L.dirtTexScale);
-      const wRock = sfTriplanarNormal(tex.rockNormal, wPos, wNrm, triW, L.rockTexScale);
-      const wPerturb = mix(mix(wGrass, wDirt, dirtK), wRock, rockK);
-      const wDelta = wPerturb.sub(wNrm);
-      const vDelta = cameraViewMatrix.mul(vec4(wDelta, 0.0)).xyz;
-      nrm.assign(normalize(nrm.add(vDelta.mul(uDetail.mul(L.normalStrength * 0.45)))));
-    });
-    return nrm;
-  })();
+  full.roughnessNode = surface.rough;
+  full.normalNode = normalize(normalView.add(cameraViewMatrix.mul(vec4(surface.bump, 0.0)).xyz.mul(uDetail.mul(L.normalStrength))));
 
   // ---- 'lite' (Low preset): the same layer layout and fog, a fraction of the cost.
   const liteBlend = () => {
@@ -285,16 +294,16 @@ export function createTerrainMaterial() {
       float(L.dirtSlope[0]).sub(vBiome.x.mul(L.steppeDirtShift)), float(L.dirtSlope[1]).sub(vBiome.x.mul(L.steppeDirtShift * 0.5)), s);
     const rockK = max(
       smoothstep(float(L.rockSlope[0]).sub(vBiome.z.mul(L.hillRockShift)), float(L.rockSlope[1]).sub(vBiome.z.mul(L.hillRockShift * 0.5)), s),
-      smoothstep(uRockHeight, uRockHeight.add(L.rockHeightBlend), wPos.y.add(nMid.sub(0.5).mul(5.0))).mul(0.8),
+      smoothstep(uRockHeight, uRockHeight.add(L.rockHeightBlend), wPos.y.add(nMid.sub(0.5).mul(5.0))).mul(0.5),
     );
     return { wp, nMacro, nMid, dirtK, rockK };
   };
   const lite = { normalNode: null };
   lite.colorNode = Fn(() => {
     const { wp, nMacro, nMid, dirtK, rockK } = liteBlend();
-    const grass = vertexColor().rgb.mul(texture(tex.grassAlbedo, wp.mul(L.grassTexScale)).rgb)
+    const grass = vertexColor().rgb.mul(texture(tex.grassAlbedo, wp.mul(L.grassTexScale)).rgb.mul(L.albedoGain)).mul(vec3(...L.grade.grass)).mul(vec3(...L.lite.grassTint))
       .mul(float(1.0 - L.grassVariation * 0.5).add(nMid.mul(L.grassVariation)));
-    const dirt = uDirt.mul(texture(tex.dirtAlbedo, wp.mul(L.dirtTexScale)).rgb).mul(float(0.85).add(nMid.mul(0.3)));
+    const dirt = uDirt.mul(vec3(...L.grade.earth)).mul(texture(tex.dirtAlbedo, wp.mul(L.dirtTexScale)).rgb.mul(L.albedoGain)).mul(float(0.85).add(nMid.mul(0.3)));
     const rv = L.lite.rockVariation;
     const rock = uRock.mul(float(1.0 - rv * 0.5).add(nMacro.mul(0.5).add(nMid.mul(0.5)).mul(rv)));
     const col = mix(mix(grass, dirt, dirtK), rock, rockK).toVar();

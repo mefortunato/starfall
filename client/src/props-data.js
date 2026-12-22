@@ -62,10 +62,12 @@ export const PROPS = Object.freeze({
     fringe: 6,              // m over which the paving breaks up into grass
     rings: 30, segments: 112,
     lift: 0.045,            // m above the terrain (the flat is level there)
-    slab: 3.2,              // m: paving slab size
-    joint: 0.032,           // fraction of a slab that is joint
-    aurex: Object.freeze({ stone: '#bdb7aa', stoneDark: '#8f8b82', joint: '#7a776f', trim: '#3a3f4a', moss: '#6f9446' }),
-    unbound: Object.freeze({ stone: '#6a5c52', stoneDark: '#4a3f3a', joint: '#2f2824', trim: '#8a4a2e', moss: '#6d7a42' }),
+    slab: 4.8,              // m: paving slab size
+    joint: 0.02,            // fraction of a slab that is joint
+    scanScale: 0.16,        // 1/m of the scanned concrete
+    dashes: 72, ticks: 48, lamps: 60, lampPower: 3.2,   // painted ring dashes, hazard ticks, guide lights around the deck
+    aurex: Object.freeze({ stone: '#8b8c8d', stoneDark: '#66696e', joint: '#2c2d30', trim: '#2a2e36', moss: '#5b6f3c', paint: '#d8b45c', lamp: '#58d8ff' }),
+    unbound: Object.freeze({ stone: '#6a5c52', stoneDark: '#4a3f3a', joint: '#241e1b', trim: '#6e3c28', moss: '#5f6a3a', paint: '#b5482a', lamp: '#ff7a35' }),
     grass: '#6a9446',       // colour the terrain keeps under the pad edge (the terrain's own grass)
   }),
 });

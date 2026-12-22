@@ -26,13 +26,13 @@
 .shop .cell, .spawns .cell { position: relative; display: flex; }
 #hud .sheet .cell > .item { flex: 1; width: 100%; min-width: 0; }
 #hud .sheet .cell > .item b { padding-right: 20px; }
-#hud .sheet .item small.spec { color: var(--sf-grass-hi); font-style: italic; }
+#hud .sheet .item small.spec { color: var(--sf-accent-hi); font-style: italic; }
 #hud .sheet .cell > .info {
   position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; min-height: 0; padding: 0; border-radius: 50%;
   font-size: 11px; line-height: 18px; font-style: italic; text-align: center;
-  background: var(--sf-soil); color: var(--sf-grass-hi); border: 1px solid var(--sf-line);
+  background: var(--sf-ink); color: var(--sf-accent-hi); border: 1px solid var(--sf-line);
 }
-#hud .sheet .cell > .info:hover, #hud .sheet .cell > .info.on { background: var(--sf-grass); color: var(--sf-on-grass); border-color: var(--sf-grass); }
+#hud .sheet .cell > .info:hover, #hud .sheet .cell > .info.on { background: var(--sf-accent); color: var(--sf-on-accent); border-color: var(--sf-accent); }
 @media (pointer: coarse) {
   #hud .sheet .cell > .info { width: 28px; height: 28px; line-height: 26px; font-size: 13px; top: 2px; right: 2px; }
   #hud .sheet .cell > .item b { padding-right: 28px; }

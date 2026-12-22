@@ -86,6 +86,10 @@ client/
   src/effects.js, sfx.js, viewmodel.js  Tracers/explosions, synthesized audio, first-person guns
   src/systems/          Client halves of match systems; index.js lists them
   src/world.js, sky.js, character.js, humanmodel.js, cities/  Terrain chunks, sky, characters, asset kit
+  src/atmosphere.js, look-data.js  Sun, haze and sky colours shared by sky, fog and post (`installAtmosphere(scene)`); the numbers live in look-data.js
+  src/grass-field.js, grass-data.js  GPU grass around the soldier camera: one instanced draw per ring (`PRESETS.*.grassRings`), ground read from two scrolling textures
+  src/surface-detail.js  Shared TSL surfaces: scanRock, organic, membrane, facade, moulded (armour; only while a match runs, see `armourDetail` in q-armour.js)
+  style.css, src/theme.css  The interface design system: colours, type and surfaces as `--sf-*` / `--hud-*` variables; theme.css loads last and holds the skin, component sheets hold layout
   src/structures.js, structure-trim.js, structure-trim-data.js  Faction structure kits (V.2e-a); applyTrim(material, style) patches hull materials with panel seams, wear, base dirt and edge highlights (no textures); cities/kit.js Builder has chamfer() and a trimEdge attribute
   src/props.js, props-data.js, flora.js, flora-data.js, well-model.js, base-pad.js  Prop kits (V.2e-b): shared geometry/materials, seeded instanced flora and rocks, the well (structures.js re-exports buildWell), the paved stronghold pad (one transparent mesh over the flats)
   src/vegetation.js, vegetation-data.js, vegetation-logic.js  Q.6 vegetation kit: loads `public/models/nature-kit.glb` (Quaternius Stylized Nature MegaKit, CC0; built by `tools/vegetation/`), hands merged geometry and wind materials to trees.js, flora.js and world.js; the procedural meshes stay as the fallback (`?procveg` forces them)

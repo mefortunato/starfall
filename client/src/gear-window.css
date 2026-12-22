@@ -25,18 +25,18 @@
   width: 100%;
   height: min(380px, calc(100vh - 190px));
   min-height: 300px;
-  background: radial-gradient(circle at 50% 45%, rgba(56, 242, 255, 0.08), rgba(10, 8, 22, 0.85) 72%);
-  border: 1px solid rgba(56, 242, 255, 0.22);
-  border-radius: 6px;
+  background: radial-gradient(circle at 50% 45%, rgba(166, 220, 234, 0.08), rgba(10, 17, 24, 0.85) 72%);
+  border: 1px solid rgba(166, 220, 234, 0.22);
+  border-radius: 2px;
   overflow: hidden;
 }
 
 .gw-stage[data-faction="aurex"] {
-  background: radial-gradient(circle at 50% 45%, rgba(74, 168, 255, 0.1), rgba(10, 8, 22, 0.85) 72%);
+  background: radial-gradient(circle at 50% 45%, rgba(74, 168, 255, 0.1), rgba(10, 17, 24, 0.85) 72%);
 }
 
 .gw-stage[data-faction="unbound"] {
-  background: radial-gradient(circle at 50% 45%, rgba(255, 138, 74, 0.1), rgba(10, 8, 22, 0.85) 72%);
+  background: radial-gradient(circle at 50% 45%, rgba(255, 138, 74, 0.1), rgba(10, 17, 24, 0.85) 72%);
 }
 
 .gw-silhouette-img {
@@ -46,7 +46,7 @@
   height: 100%;
   object-fit: contain;
   pointer-events: none;
-  filter: drop-shadow(0 0 10px rgba(56, 242, 255, 0.28));
+  filter: drop-shadow(0 0 10px rgba(166, 220, 234, 0.28));
 }
 
 .gw-silhouette {
@@ -58,20 +58,20 @@
 }
 
 .gw-body {
-  fill: rgba(56, 242, 255, 0.11);
-  stroke: rgba(56, 242, 255, 0.45);
+  fill: rgba(166, 220, 234, 0.11);
+  stroke: rgba(166, 220, 234, 0.45);
   stroke-width: 0.7;
 }
 
 .gw-accent {
   fill: none;
-  stroke: rgba(56, 242, 255, 0.25);
+  stroke: rgba(166, 220, 234, 0.25);
   stroke-width: 0.5;
   stroke-dasharray: 1.5 1.5;
 }
 
 .gw-wire {
-  stroke: rgba(56, 242, 255, 0.28);
+  stroke: rgba(166, 220, 234, 0.28);
   stroke-width: 0.5;
   stroke-dasharray: 2 1.5;
 }
@@ -136,7 +136,7 @@
 .gw-right .ui-tab-pane { display: flex; flex-direction: column; gap: 4px; }
 .gw-right .ui-tab-pane h3:first-child { margin-top: 0; }
 .gw-right .inv-mods .inv-grid.mods { grid-template-columns: repeat(2, 1fr); }
-.gw-right .gw-pack { margin-top: 8px; padding-top: 4px; border-top: 1px solid rgba(56, 242, 255, 0.16); }
+.gw-right .gw-pack { margin-top: 8px; padding-top: 4px; border-top: 1px solid rgba(166, 220, 234, 0.16); }
 
 .gw-weapon-list {
   display: flex;
@@ -147,14 +147,14 @@
 
 .gw-weapon {
   padding: 5px 8px;
-  background: #0d0820;
-  border: 1px solid #38f2ff29;
+  background: #0a1118;
+  border: 1px solid #a6dcea29;
   border-radius: 4px;
 }
 
 .gw-weapon.active {
-  border-color: #38f2ff88;
-  background: #38f2ff10;
+  border-color: #a6dcea88;
+  background: #a6dcea10;
 }
 
 .gw-weapon-head {
@@ -162,14 +162,14 @@
   align-items: center;
   justify-content: space-between;
   font-size: 12px;
-  color: #d8f6ff;
+  color: #e9eff3;
 }
 
 .gw-weapon-tag {
   font-size: 9px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #5dffc8;
+  color: #8fe0c0;
 }
 
 .gw-weapon-mods {
@@ -183,7 +183,7 @@
   font-size: 10px;
   padding: 1px 5px;
   border-radius: 3px;
-  background: rgba(56, 242, 255, 0.12);
+  background: rgba(166, 220, 234, 0.12);
   color: #9ae8ff;
 }
 

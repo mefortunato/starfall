@@ -1,16 +1,16 @@
 /* Stronghold services: prompt, heal indicator and the services screen (client/src/systems/services.js). */
 .svc-prompt {
-  padding: 4px 12px; font: bold 13px/20px system-ui, sans-serif; color: #d8f6ff;
-  background: rgba(10, 14, 24, 0.7); border: 1px solid #38f2ff88; border-radius: 4px;
+  padding: 4px 12px; font: 600 13px/20px var(--sf-font); color: #e9eff3;
+  background: rgba(10, 17, 24, 0.7); border: 1px solid #a6dcea88; border-radius: 4px;
   pointer-events: none; z-index: 5; white-space: nowrap;
 }
 .svc-prompt kbd {
   display: inline-block; min-width: 18px; padding: 0 5px; margin-right: 4px; text-align: center;
-  background: #38f2ff33; border: 1px solid #38f2ff; border-radius: 3px;
+  background: #a6dcea33; border: 1px solid #a6dcea; border-radius: 3px;
 }
 .svc-heal {
-  padding: 1px 10px; font: bold 12px/18px system-ui, sans-serif; color: #9bff9b;
-  background: rgba(10, 24, 14, 0.6); border: 1px solid #5fdc5f88; border-radius: 10px;
+  padding: 1px 10px; font: 600 12px/18px var(--sf-font); color: #9bff9b;
+  background: rgba(10, 24, 14, 0.6); border: 1px solid #5fdc5f88; border-radius: 2px;
   pointer-events: none; z-index: 5; white-space: nowrap;
 }
 .svc-heal.blocked { color: #ffb08a; background: rgba(30, 14, 8, 0.6); border-color: #ff8a5a88; }
@@ -24,8 +24,8 @@
 .svc-head { flex: none; padding-bottom: 8px; border-bottom: 1px solid var(--sf-line-soft, #ffffff22); }
 .svc-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: 4px; -webkit-overflow-scrolling: touch; }
 .svc-head-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; }
-.svc-panel h2 { margin: 0; font-size: 18px; color: #38f2ff; letter-spacing: 0.1em; }
-.svc-panel h3 { margin: 12px 0 6px; font-size: 11px; letter-spacing: 0.2em; color: #ffb9e9; font-weight: normal; text-transform: uppercase; }
+.svc-panel h2 { margin: 0; font-size: 18px; color: #a6dcea; letter-spacing: 0.1em; }
+.svc-panel h3 { margin: 12px 0 6px; font-size: 11px; letter-spacing: 0.2em; color: #9db0bf; font-weight: normal; text-transform: uppercase; }
 .svc-note { margin: 4px 0 0; font-size: 11px; opacity: 0.7; }
 .svc-head .cost { margin: 6px 0 0; font-size: 12px; }
 .svc-scroll .shop-tabs { margin-top: 8px; }

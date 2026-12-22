@@ -7,6 +7,8 @@
 // and effect counts scale with getQuality().particles.
 
 import * as THREE from 'three';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { organic, membrane } from './surface-detail.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bakeVertexColored, mergeByKey } from './actor-lod.js';
 import { clusterDecimate, BUDGET_TUNING } from './render-budget.js';
@@ -31,6 +33,12 @@ export const VIEW = {
   spitSpeed: 22,         // m/s of the visual projectile
   slamRadius: 7,         // m: ring size of a slam
   particleCap: 480,
+  // Living surfaces of a hive (surface-detail.js organic / membrane).
+  hide: Object.freeze({
+    mound: Object.freeze({ color: '#4d6b46', deep: '#0c1a16', vein: '#9be83a', scale: 0.95, bump: 0.7, glow: 0.55, rim: 0.05 }),
+    rib: Object.freeze({ color: '#5c5648', deep: '#0b0f0e', vein: '#7dff5a', scale: 1.3, bump: 0.45, glow: 0.05, rim: 0.05, wet: 0.24 }),
+    sac: Object.freeze({ color: '#7aa81e', core: '#e8f59a', scale: 1.15, power: 1.0 }),
+  }),
   nestRadius: { home: 4.5, flank: 6, lair: 10 },
   pipRadius: { skitter: 0.7, spitter: 0.9, carapace: 1.4, broodmother: 2, tyrant: 4, warden: 2.4, sporecap: 0.7, gloomtoad: 0.9, gravelmaw: 1.4, hoarfur: 2.4 }, // m: commander-view ground marker
   regrowTime: 3,         // s of the regrow animation
@@ -105,11 +113,11 @@ function sharedMats() {
     ember: glow(COL.ember, 1.3),
     bone: new THREE.MeshStandardMaterial({ color: COL.bone, roughness: 0.55, metalness: 0.05 }),
     // nests
-    mound: new THREE.MeshStandardMaterial({ color: COL.mound, roughness: 0.85 }),
+    mound: organic(new MeshStandardNodeMaterial(), VIEW.hide.mound),
     moundDead: new THREE.MeshStandardMaterial({ color: COL.moundDead, roughness: 0.95 }),
-    rib: new THREE.MeshStandardMaterial({ color: COL.rib, roughness: 0.7 }),
+    rib: organic(new MeshStandardNodeMaterial(), VIEW.hide.rib),
     ribDead: new THREE.MeshStandardMaterial({ color: COL.ribDead, roughness: 0.9 }),
-    nestGlow: glow(COL.nestGlow, 1.4),
+    nestGlow: membrane(new MeshStandardNodeMaterial(), VIEW.hide.sac),
     nestDead: new THREE.MeshStandardMaterial({ color: COL.nestDead, roughness: 1 }),
     ringFx: new THREE.MeshBasicMaterial({ color: '#ffb35c', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide, fog: true }),
     barBack: new THREE.MeshBasicMaterial({ color: '#10080c', transparent: true, opacity: 0.75, depthTest: false, depthWrite: false, fog: false }),

@@ -124,16 +124,16 @@ export function createRacePicker(container, canvas, initial) {
 
   function makeStage() {
     const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight('#cfe6ff', '#7a6a3a', 2.2));
-    const key = new THREE.DirectionalLight('#ffd2a8', 3);
+    scene.add(new THREE.HemisphereLight('#bcd6f2', '#3a3630', 1.7));
+    const key = new THREE.DirectionalLight('#ffd9ac', 3.8);
     key.position.set(2, 4, 5);
-    const rim = new THREE.DirectionalLight('#ffe9b8', 2);
+    const rim = new THREE.DirectionalLight('#ffcf8a', 3.4);
     rim.position.set(-3, 2, -4);
     scene.add(key, rim);
     // A treadmill belt: the runner stays put and the stripes scroll under it, so the run reads as motion.
     const belt = new THREE.Mesh(
       new THREE.BoxGeometry(PREVIEW.beltWidth, 0.12, PREVIEW.beltLength),
-      new THREE.MeshStandardMaterial({ color: '#5a6a36', emissive: '#8fc257', emissiveIntensity: 0.06, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: '#232c35', roughness: 0.5, metalness: 0.6 }),
     );
     belt.position.y = -0.06;
     scene.add(belt);
@@ -141,7 +141,7 @@ export function createRacePicker(container, canvas, initial) {
     const stripeGeo = new THREE.BoxGeometry(PREVIEW.beltWidth * 0.92, 0.012, 0.06);
     const stripes = [];
     for (let i = 0; i < stripeCount; i++) {
-      const m = new THREE.Mesh(stripeGeo, new THREE.MeshBasicMaterial({ color: '#e8dca4', transparent: true, opacity: 0.4, depthWrite: false }));
+      const m = new THREE.Mesh(stripeGeo, new THREE.MeshBasicMaterial({ color: '#ffd68c', transparent: true, opacity: 0.4, depthWrite: false }));
       scene.add(m);
       stripes.push(m);
     }

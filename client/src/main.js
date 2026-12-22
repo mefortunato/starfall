@@ -28,6 +28,7 @@ import { mountWorkshop } from './workshop.js';
 import { hudWindows } from './hud-windows.js';
 import { ACCOUNT_TEXT, LOBBY_UI, OPTIONS, DEFAULT_SETTINGS } from './lobby-data.js';
 import { startNatureKit } from './vegetation.js';
+import './theme.css'; // last: the skin over the components' own sheets
 import { startPropKit } from './propkit.js';
 import { startGunKit } from './weapon-models.js';
 import { startMeleeKit } from './melee-models.js';

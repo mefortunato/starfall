@@ -162,6 +162,12 @@ export const Q_FACTIONS = {
   },
 };
 
+/** How worn the armour is in a match (surface-detail.js `moulded`). Aurex kit is maintained, Unbound kit is scrap. */
+export const Q_WEAR = {
+  aurex: { set: 'aurex', metal: '#8d9299', scale: 0.62, chips: 0.6, dirt: 0.45, relief: 0.006 },
+  unbound: { set: 'unbound', metal: '#7a5138', scale: 0.7, chips: 1.0, dirt: 0.7, relief: 0.006 },
+};
+
 // Armour parts. Every part is fitted to the measured body (vertices weighted to the bones, in the rest pose), so the same list
 // fits another base character. `kind` picks a builder in q-character.js; the numbers scale it against the measurement.
 //   sleeve: ring around a limb between fractions `from`..`to` of the bone-to-child length, radius x `r`

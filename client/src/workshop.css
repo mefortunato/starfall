@@ -3,16 +3,16 @@
 
 .workshop {
   position: fixed; inset: 0; z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding: 2vh 12px; overflow-y: auto;
-  background: #1a1a0ecc; text-align: left; font-family: var(--sf-font); color: var(--sf-text);
+  background: #060a0fcc; text-align: left; font-family: var(--sf-font); color: var(--sf-text);
 }
 .workshop[hidden] { display: none; }
 .workshop .ws-sheet { max-width: 1000px; }
-.workshop button { font: inherit; cursor: pointer; border-radius: var(--sf-radius-sm); border: 1px solid var(--sf-line); background: var(--sf-soil); color: var(--sf-grass-hi); padding: 6px 12px; }
-.workshop button:hover:not(:disabled) { border-color: var(--sf-grass); background: var(--sf-panel-2); }
+.workshop button { font: inherit; cursor: pointer; border-radius: var(--sf-radius-sm); border: 1px solid var(--sf-line); background: var(--sf-ink); color: var(--sf-accent-hi); padding: 6px 12px; }
+.workshop button:hover:not(:disabled) { border-color: var(--sf-accent); background: var(--sf-panel-2); }
 .workshop button:disabled { opacity: 0.5; cursor: default; }
 .workshop button.small { font-size: 12px; padding: 4px 10px; }
-.workshop .lob-go { background: var(--sf-grass); color: var(--sf-on-grass); border-color: var(--sf-grass); font-weight: bold; box-shadow: 0 2px 0 #3e5e2b; }
-.workshop .lob-go:hover:not(:disabled) { background: var(--sf-grass-hi); }
+.workshop .lob-go { background: var(--sf-accent); color: var(--sf-on-accent); border-color: var(--sf-accent); font-weight: bold; box-shadow: 0 2px 0 #7a5518; }
+.workshop .lob-go:hover:not(:disabled) { background: var(--sf-accent-hi); }
 .ws-note, .ws-dim { margin: 8px 0; color: var(--sf-text-dim); font-size: 13px; }
 .ws-err { margin: 6px 0; color: var(--sf-clay); font-size: 13px; overflow-wrap: anywhere; }
 
@@ -25,7 +25,7 @@
 
 .ws-tabs { display: flex; gap: 6px; margin-top: 14px; flex-wrap: wrap; }
 .ws-tab { flex: 1 1 70px; padding: 8px 6px; }
-.workshop .ws-tab.on { border-color: var(--sf-grass); background: var(--sf-panel-2); box-shadow: inset 0 0 0 1px var(--sf-grass); color: var(--sf-text); }
+.workshop .ws-tab.on { border-color: var(--sf-accent); background: var(--sf-panel-2); box-shadow: inset 0 0 0 1px var(--sf-accent); color: var(--sf-text); }
 
 .ws-body { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; margin-top: 6px; align-items: start; }
 .ws-stash { order: 1; min-width: 0; }
@@ -39,8 +39,8 @@
 .ws-card small, .ws-trait { font-size: 11px; color: var(--sf-text-dim); overflow-wrap: anywhere; }
 .ws-trait.bad { color: var(--sf-clay); }
 .workshop button.ws-card { color: var(--sf-text); }
-.workshop button.ws-card.on { border-color: var(--sf-grass); box-shadow: inset 0 0 0 1px var(--sf-grass); }
-.ws-card .ws-slot, .ws-card .ws-lock { font-style: normal; font-size: 10px; color: var(--sf-grass-hi); margin-top: 2px; }
+.workshop button.ws-card.on { border-color: var(--sf-accent); box-shadow: inset 0 0 0 1px var(--sf-accent); }
+.ws-card .ws-slot, .ws-card .ws-lock { font-style: normal; font-size: 10px; color: var(--sf-accent-hi); margin-top: 2px; }
 .ws-card .ws-lock { color: var(--sf-clay); }
 .workshop button.ws-card.locked { opacity: 0.6; border-style: dashed; }
 .ws-empty { min-height: 46px; border: 1px dashed var(--sf-line-soft); border-radius: var(--sf-radius-sm); opacity: 0.45; }
@@ -54,12 +54,12 @@
 .ws-group-title { display: block; margin-bottom: 4px; font-size: 12px; color: var(--sf-gold); }
 .ws-choices { display: flex; flex-wrap: wrap; gap: 4px; }
 .workshop .ws-choice { padding: 5px 9px; font-size: 12px; overflow-wrap: anywhere; }
-.workshop .ws-choice.on { border-color: var(--sf-grass); background: var(--sf-panel-2); box-shadow: inset 0 0 0 1px var(--sf-grass); color: var(--sf-text); }
+.workshop .ws-choice.on { border-color: var(--sf-accent); background: var(--sf-panel-2); box-shadow: inset 0 0 0 1px var(--sf-accent); color: var(--sf-text); }
 .ws-preview { margin: 12px 0 4px; padding: 8px 10px; min-height: 3.6em; border: 1px solid var(--sf-line-soft); border-radius: var(--sf-radius-sm); background: var(--sf-panel-2); font-size: 13px; }
 .ws-preview p { margin: 3px 0; overflow-wrap: anywhere; }
 .ws-cost { color: var(--sf-gold); }
 .ws-go { width: 100%; margin-top: 10px; padding: 10px 18px; }
-.ws-result { min-height: 1.3em; margin: 8px 0 0; color: var(--sf-grass-hi); font-size: 13px; overflow-wrap: anywhere; }
+.ws-result { min-height: 1.3em; margin: 8px 0 0; color: var(--sf-accent-hi); font-size: 13px; overflow-wrap: anywhere; }
 
 @media (max-width: 720px) {
   .ws-body { grid-template-columns: minmax(0, 1fr); }

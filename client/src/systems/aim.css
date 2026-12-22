@@ -12,23 +12,23 @@ body.aim-on #crosshair > i, body.aim-on #hitmarker { display: none; }
 #aim-cross .ac-e, #aim-cross .ac-w { top: -1px; width: 9px; height: 2px; }
 #aim-cross .ac-e { left: 10px; } #aim-cross .ac-w { left: -19px; }
 #aim-cross[data-state="switching"] i, #aim-cross[data-state="paused"] i { opacity: 0.4; }
-#aim-cross[data-state="reloading"] i { background: #ffcf5a; }
+#aim-cross[data-state="reloading"] i { background: #f4c871; }
 #aim-cross[data-state="empty"] i { background: #ff5a5a; }
 #aim-cross[data-state="reloading"] .ac-n { transform: translateY(-4px); } #aim-cross[data-state="reloading"] .ac-s { transform: translateY(4px); }
 #aim-cross[data-state="reloading"] .ac-e { transform: translateX(4px); } #aim-cross[data-state="reloading"] .ac-w { transform: translateX(-4px); }
-#aim-cross .ac-hint { position: absolute; left: -80px; top: 46px; width: 160px; text-align: center; font: 700 11px/1.2 system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 3px #000; opacity: 0; transition: opacity 0.15s; }
+#aim-cross .ac-hint { position: absolute; left: -80px; top: 46px; width: 160px; text-align: center; font: 700 11px/1.2 var(--sf-font); letter-spacing: 0.08em; text-transform: uppercase; color: #fff; text-shadow: 0 1px 3px #000; opacity: 0; transition: opacity 0.15s; }
 #aim-cross[data-state="paused"] .ac-hint { opacity: 0.9; }
 /* Hit markers: a diagonal X; white for a hit, gold for a head hit, red and larger for a kill. */
 #aim-cross .ac-mark { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; opacity: 0; transition: opacity 0.12s; --c: #ffffff; }
 #aim-cross .ac-mark::before, #aim-cross .ac-mark::after { content: ''; position: absolute; left: 8px; top: -3px; width: 2px; height: 24px; background: var(--c); box-shadow: 0 0 3px #000; transform: rotate(45deg); }
 #aim-cross .ac-mark::after { transform: rotate(-45deg); }
-#aim-cross .ac-mark.head { --c: #ffd24a; transform: scale(1.25); }
+#aim-cross .ac-mark.head { --c: #f4c871; transform: scale(1.25); }
 #aim-cross .ac-mark.kill { --c: #ff4a4a; transform: scale(1.6); }
 
 #hud .ab-toggles .aim-toggle { overflow: hidden; }
 #hud .ab-toggles .aim-toggle[disabled] { cursor: default; }
-#hud .ab-toggles .aim-toggle.pending em { color: #38f2ff; opacity: 1; }
-#hud .ab-toggles .aim-toggle .aim-prog { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: #38f2ff; }
+#hud .ab-toggles .aim-toggle.pending em { color: #a6dcea; opacity: 1; }
+#hud .ab-toggles .aim-toggle .aim-prog { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: #a6dcea; }
 
 /* Tab combat does nothing in aim mode (A.2c): the Combat and Chain buttons are greyed out. */
 body.aim-on #hud .ab-toggles .ab-toggle[data-toggle="combat"], body.aim-on #hud .ab-toggles .ab-toggle[data-toggle="chain"] { opacity: 0.3; pointer-events: none; filter: grayscale(1); }

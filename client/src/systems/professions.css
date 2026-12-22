@@ -1,15 +1,15 @@
 /* Next to the health bar (bottom row, hud-layout.js); name only on phones. */
-.prof-badge { display: flex; flex-direction: column; align-items: flex-end; padding: 2px 10px; font-size: 13px; line-height: 1.2; background: #0d0820b0; border-right: 3px solid var(--rc, #38f2ff); pointer-events: auto; white-space: nowrap; }
+.prof-badge { display: flex; flex-direction: column; align-items: flex-end; padding: 2px 10px; font-size: 13px; line-height: 1.2; background: #0a1118b0; border-right: 3px solid var(--rc, #a6dcea); pointer-events: auto; white-space: nowrap; }
 .prof-badge b { letter-spacing: 0.08em; }
-.prof-badge i { font-style: normal; font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--rc, #38f2ff); }
+.prof-badge i { font-style: normal; font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--rc, #a6dcea); }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
   .prof-badge { font-size: 10px; padding: 0 6px; max-width: calc(50vw - 110px); overflow: hidden; text-overflow: ellipsis; }
   .prof-badge i { display: none; }
 }
 .prof-badge { cursor: pointer; }
 /* The profession and pairing panel above the badge (click it): its own row of the bottom region. */
-.prof-pair-panel { width: 300px; min-width: 0; padding: 6px 8px; background: #0d0820e8; border: 1px solid #38f2ff55; font-size: 11px; line-height: 1.4; pointer-events: auto; z-index: 5; }
-.prof-pair-panel .pair-passives { margin: 0 0 5px; color: #ffb9e9; }
+.prof-pair-panel { width: 300px; min-width: 0; padding: 6px 8px; background: #0a1118e8; border: 1px solid #a6dcea55; font-size: 11px; line-height: 1.4; pointer-events: auto; z-index: 5; }
+.prof-pair-panel .pair-passives { margin: 0 0 5px; color: #9db0bf; }
 .prof-pair-panel .prof-pair { padding: 5px 7px; font-size: 11px; }
 @media (max-width: 760px), (pointer: coarse) and (max-height: 520px) {
   .prof-pair-panel { width: min(300px, calc(100vw - 20px)); max-height: 45vh; overflow-y: auto; }
