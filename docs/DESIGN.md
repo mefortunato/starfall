@@ -1985,3 +1985,109 @@ live in `camps-data.js`; the starting values below are for the balance pass to t
 - **Implant trim:** `IMPLANT_TRIM` tuned from `0.85` to `0.75` (`3 × 0.75 = 2.25×`, +12.5% over the old 2-slot cap instead of +27.5%).
 - **Set bonus:** `ARMOR_SET_BONUS.enabled` remains `false` so mixed sets from different camp signatures stay viable without adding power creep.
 - **Camp vs supply share:** `CAMPS.loot.mob.chance` raised `0.30 → 0.35`, `boss.chance` `0.40 → 0.50`, and supply crate intervals paced (`150 / 180 / 210 / 240 s`, Fresh `items: [1, 2]`). Sims (`seed 7`) across Fresh (`0`), Skirmish (`8`), and Veteran (`24`) yield 23, 34, and 24 camp items (5–7 camps cleared) and keep bots near budget (`8.2`, `11.4–13.3`, `23.3–27.0` avg rating).
+
+### 17.19 Melee duels and frame progression (owner request 2026-12-22; proposal, not built)
+
+The owner wants the arc and the melee of Savage XR: a quick, weak starting body; a stronger one when the commander's tech allows;
+a slow, powerful one late; duels decided by blocking; ranged weapons that matter without taking over. Rules and feel only: names,
+art and numbers here are our own.
+
+**What the reference does** (official unit, weapon and gameplay pages; community wiki; older S2 Games unit page)
+
+| | Tier 1 | Tier 2 | Tier 3 |
+|---|---|---|---|
+| Player price (gold) | free | 2500 | 4000 |
+| Needs | nothing | stronghold level 2 + research | stronghold level 3 + research |
+| Health (wiki, XR) | 250 | 400 | 550 |
+| Health (S2 page, original game) | 250 | 500 | 1000 |
+| Damage / attack speed rating (S2 page) | 50 / 7 | 80 / 5 | 120 / 3 |
+| Ranged weapon price at that tier | free | 250 | 500 |
+
+- All three human bodies have the **same speed rating** (7/10) on the S2 page. The heavy one is slow in its *swing*, not its legs; its swing is wide.
+- The middle body has the best melee damage over time; the heavy one trades that for health and reach.
+- A block stops the hit and **briefly stuns the attacker**; the blocker cannot walk meanwhile. Exact timings: not found.
+- Everyone always carries a melee weapon, plus at most one ranged weapon, with limited ammo.
+- The upgraded body costs about ten times the upgraded gun, and is lost on death.
+- Free bodies stay useful: they build and mine best, and a skilled one can beat a heavy ("not easy, but doable").
+
+**Where Starfall differs** (measured 2026-12-22 on `fe008c6`)
+
+1. **No defence to time.** Nothing blocks or parries. Stagger is a rolled stun on a 14 s cooldown.
+2. **A hit means little.** `COMBAT.pvpDamage` 0.22 leaves an Arc Blade hit at 5% of a Terran's health: 21 landed hits to kill.
+3. **Melee loses on paper.** Sustained auto-attack damage on a soldier per second: Service Blade 2.7, Arc Blade 4.2, Breaker 5.8;
+   free pistol 4.9, carbine 7.0. (Melee specials narrow this in real duels.)
+4. **Melee replaces the gun.** It uses the primary slot, so a rifleman has no answer up close.
+5. **Tech is over early.** AI matches (seeds 7, 11, 23) run 24 to 30 min; Armory, Nanotech Lab and Siege Foundry are all up by 3:51 to 5:14.
+6. **No body tier.** Health comes from race (135 to 225) and profession, fixed at join. Later power is private (perks, gear) and hard to read on an enemy.
+7. **Soldiers rarely fight soldiers.** Same three matches: 204 of 249 soldier deaths (82%) were to the Vey, 37 (15%) to enemy soldiers.
+
+**A. Guard and committed swings** (new system `guard`, extends `melee`)
+- Every melee swing has a visible **windup**, then lands on whoever is in reach and in front at that moment. No hit roll for melee
+  in either combat mode: guarding and footwork are the defence. AR against DEF becomes a small damage modifier (at most ±15%).
+- **Guard** (hold a key): covers a 120° front arc, stops you walking, drains stamina. A guarded swing does 15% damage and
+  **staggers the attacker**, opening a counter-hit. Sides and back are open. A guard held over 1.2 s still reduces damage but no
+  longer staggers, so it must be timed, not held.
+- Guarding also halves frontal ranged damage, at a stamina cost per hit.
+- Lunge stays the gap closer and the way round a guard. Stagger becomes a **guard break**: slow, obvious, beats a held guard, loses to a swing.
+- **Latency:** the server rewinds a guard press by up to `AIM.maxRewind`, as aim shots already do. The shortest windup is 0.45 s, or online players could not react.
+- Vey melee attacks use the same windup and guard, so fighting creatures teaches duelling.
+
+**B. A melee weapon for everyone.** Pistol, one optional ranged primary, and the frame's own melee weapon, on a one-key swap.
+Service Blade, Arc Blade and Breaker become the Light, Medium and Heavy melee weapons. The Breach Ram stays a bought primary.
+
+**C. Three frames, chosen at each deploy, paid in credits, lost on death**
+
+| Starting values (Terran) | Light | Medium | Heavy |
+|---|---|---|---|
+| Unlock | always | Stronghold II | Stronghold III |
+| Price (credits) | 0 | 150 | 350 |
+| Health | 160 | 220 | 290 |
+| Damage to a soldier per melee hit | 28 | 38 | 54 |
+| Windup / interval (s) | 0.45 / 1.3 | 0.55 / 1.6 | 0.8 / 2.4 |
+| Stagger suffered when guarded (s) | 0.9 | 1.1 | 1.5 |
+| Jog speed | 100% | 97% | 90% |
+| Sprint cost | x1 | x1.1 | x1.4 |
+| Special | gathers and builds 25% faster, captures normally | best melee damage over time | wide swing hits several; cannot hit what hugs it |
+
+- **Race** becomes a modifier of about ±10% health instead of 135 to 225; Graven would otherwise be a free Medium. **Profession** is unchanged and works in any frame.
+- Perks and gear together are capped at +25% health and +25% damage, below one frame step, so the frame is what you read on an enemy.
+- Frames must be recognisable by silhouette at 40 m, with the frame shown on the target plate and team window.
+- A kill pays a bounty of 25% of the victim's frame price, so feeding Heavies costs the team.
+
+**D. Commander tech that lasts the match**
+
+| Step | Cost (flux) | Needs | Target time | Opens |
+|---|---|---|---|---|
+| Stronghold II | 600, 60 s | Armory | 6 to 8 min | Medium, Scattergun, Breach Ram, Siege Launcher |
+| Stronghold III | 1200, 90 s | II + Nanotech Lab or Siege Foundry | 13 to 16 min | Heavy, Rail Lance, Bastion Cannon |
+
+Lost tech buildings close what they opened for *new* deploys only. Tier II should tempt a commander away from turrets and wells;
+if everyone always rushes it, the price is wrong. Announce it to both teams: the enemy's next tier is a threat to answer.
+
+**E. Ranged keeps its place.** Keep the settle rule. Add **limited reserve ammo** (about 3 magazines, refilled at the stronghold,
+relays, Vault and from kills). Raise ranged damage to soldiers about 25% (0.22 to 0.28) so a volley matters, with prices of 0, 60
+and 120 credits by tier. Intended rule: ranged wins beyond about 20 m or with a teammate in front; melee wins once it arrives.
+
+**F. Bring soldiers together.** Target: at least half of soldier deaths to enemy soldiers in the AI sim. Fewer creatures near the lanes,
+lower Vey damage to soldiers, more bots sent to open fields. Do this after A to C, or players meet more often in fights that are not yet fun.
+
+**Paper check.** A simple model of A and C (4000 fights each; guard read chance 30% average, 55% skilled; no movement, races, perks or gear):
+equal fights last 11 / 13 / 18 s of contact (Light / Medium / Heavy). An average Light beats an average Medium 15% and an average Heavy 2%;
+a *skilled* Light 41% and 17%; two average Lights beat an average Heavy 63%. Steeper steps (health x1.6 / x2.2, as in the reference)
+gave a skilled Light only 8% against a Heavy, hence the flatter ones here. A skilled Light against two average Lights wins about 1%:
+below the §16.7 goal, to be fixed by movement or a longer stagger. The model says the numbers are a sane start, not that it is fun.
+
+**Order**
+
+| Package | Contents | Done when |
+|---|---|---|
+| M.1 | A and B for Light only, bots that guard by skill, a solo **Duel Yard** (1v1 against a bot, five skill levels) | the owner enjoys ten duels in a row |
+| M.2 | C and D, AI commander researches tiers, bots buy frames | sim: II at 6 to 8 min, III at 13 to 16 min, all frames fielded, matches still end |
+| M.3 | E | duels at 5, 20 and 40 m favour melee, neither, ranged |
+| M.4 | F, cap on perks and gear, bounty | half of soldier deaths are to soldiers |
+
+M.1 is the gate: if the duel is not fun, the rest will not save it.
+
+**Owner decisions needed:** (1) melee drops its hit roll in tab-target too (changes §16.3); (2) race health flattens to ±10%;
+(3) contact time falls from 20 to 30 s (§16.7) to about 11 to 18 s, with approach and disengaging on top; (4) both factions get guard and Lunge.
+The reference gives one side block and the other leap; that could come later as faction flavour.
