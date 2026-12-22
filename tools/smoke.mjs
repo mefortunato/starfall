@@ -3,7 +3,7 @@
 // screen, and the online path through the server. Fails on any page error or console error
 // and saves screenshots for a person (or agent) to look at.
 //
-//   node tools/smoke.mjs [--out smoke-out] [--port 3199] [--jobs N] [--only a,b] [--phone] [--artifacts] [--list] [--retry N [--retry-ok]]
+//   node tools/smoke.mjs [--out smoke-out] [--port 3199] [--jobs N] [--only a,b] [--phone] [--artifacts] [--sharp] [--list] [--retry N [--retry-ok]]
 //
 // Desktop-first: the phone and touch scenarios (`*-phone`, `*-mobile`, `*-landscape`) run only with --phone or when named in --only.
 //
@@ -12,6 +12,8 @@
 // then a summary with per-scenario times. `--jobs 1` is the old serial run. `--list` prints the scenario names.
 // `--retry N` reruns failed scenarios alone (up to N times) and marks the ones that then pass FLAKY (still a failure unless --retry-ok).
 // `--artifacts` also refreshes the tracked screenshots under artifacts/ (by default those go to <out>/ only, so a run leaves the working tree clean).
+// The 3D picture is drawn at a third of the usual resolution (the HUD is not): machines without a GPU render it on the CPU. `--sharp` draws it in full,
+// for screenshots to judge the look by.
 // The scheduler and the report live in tools/smoke-run.mjs; this file holds the scenarios and runs them when started with --worker.
 //
 // Needs Playwright with Chromium (`npm i -D playwright && npx playwright install chromium`
@@ -65,12 +67,25 @@ async function waitForServer() {
 }
 
 const failures = [];
-const SCENARIO_LIMIT_MS = 240000;
+const SCENARIO_LIMIT_MS = 360000; // a hang guard: the longest take 4 minutes without a GPU
+const PIXEL_RATIO = args.includes('--sharp') ? 1 : 0.33;   // 3D only: quality.js reads devicePixelRatio, the HUD is laid out by the browser
+const WAIT_FRAMES = 4, WAIT_FRAMES_MS = 12000;   // a fixed wait also lets the page draw this many frames, for at most this long
 const only = opt('only', '');   // --only <scenario[,scenario]> runs just those scenarios
 async function scenario(browser, name, fn, pageOpts = { viewport: { width: 1280, height: 720 } }, expected = null) { // expected: regexp of console errors the scenario causes on purpose
   if (only && !only.split(',').includes(name)) return;
   const t0 = Date.now();
   const page = await browser.newPage(pageOpts);
+  await page.addInitScript((ratio) => {
+    if (ratio < 1) Object.defineProperty(window, 'devicePixelRatio', { get: () => ratio });
+    window.__frames = 0; const raf = window.requestAnimationFrame.bind(window), tick = () => { window.__frames++; raf(tick); }; raf(tick);
+  }, PIXEL_RATIO);
+  // The scenarios wait fixed times for the HUD to follow. With slow frames that time holds no frame at all: wait for a few as well.
+  const sleep = page.waitForTimeout.bind(page), frames = () => page.evaluate(() => window.__frames).catch(() => null);
+  page.waitForTimeout = async (ms) => {
+    const from = ms >= 200 ? await frames() : null;
+    await sleep(ms);
+    for (const end = Date.now() + WAIT_FRAMES_MS; from !== null && Date.now() < end;) { const n = await frames(); if (n === null || n < from || n >= from + WAIT_FRAMES) break; await sleep(50); }
+  };
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !expected?.test(m.text())) errors.push(`console: ${m.text()}`); });
@@ -189,9 +204,9 @@ try {
     await page.screenshot({ path: path.join(out, 'pairing-mobile.png') });
   }, { viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  // Q.2: the Quaternius base character is the default body of every soldier. The picker shows it, a solo match uses it for me and for a
+  // Q.2: the soldier model (soldier-kit.js) is the default body of every soldier. The picker shows it, a solo match uses it for me and for a
   // remote bot of each faction, `?oldchar` brings the old model back, and a failed asset load falls back to the old one by itself.
-  if (!existsSync(path.join(root, 'client/public/models/q/base/Superhero_Male_FullBody.glb'))) console.log(formatResultLine({ name: 'qchar-spike', skipped: true }), '\nskip qchar-spike: client/public/models/q/base/Superhero_Male_FullBody.glb is missing (Q.1b base characters)');
+  if (!existsSync(path.join(root, 'client/public/models/soldier/body.sfm'))) console.log(formatResultLine({ name: 'qchar-spike', skipped: true }), '\nskip qchar-spike: client/public/models/soldier/body.sfm is missing');
   else await scenario(browser, 'qchar-spike', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true, race: 'terran' });
@@ -557,7 +572,7 @@ try {
     // The aim: a bigger framed plate with the name and numbers; the other enemy keeps its thin bar.
     await page.evaluate(() => window.starfall.game.targeting.select(window.__foes[0]));
     await settle();
-    s = await read();
+    for (let i = 0; i < 12 && !(s = await read()).aim?.range; i++) await settle(); // the badge needs an answer from the match
     console.log(`    ${tag} aim:`, JSON.stringify(s));
     if (!s.aim || s.aim.w < s.bar.w * 1.5 || !/\d+ \/ \d+/.test(s.aim.text) || !/target/i.test(s.aim.text)) throw new Error(`the aimed enemy needs a bigger plate with name and numbers: ${JSON.stringify(s)}`);
     if (s.plain < 1) throw new Error(`the other enemy should keep its thin bar: ${JSON.stringify(s)}`);
@@ -568,7 +583,7 @@ try {
     // Q engages the aim: the plate turns to the fight style (red).
     await page.keyboard.press('KeyQ');
     await settle();
-    s = await read();
+    for (let i = 0; i < 12 && !(s = await read()).fight?.range; i++) await settle(); // the badge needs an answer from the match
     console.log(`    ${tag} fight:`, JSON.stringify(s));
     if (!s.fight || s.aim || !/engaged/i.test(s.fight.text) || s.fight.border === 'rgb(255, 255, 255)') throw new Error(`the fighting target needs its own (red) plate: ${JSON.stringify(s)}`);
     if (!s.fight.range || s.fight.range !== s.ranges.fight) throw new Error(`the fighting target's plate needs a weapon-range badge: ${JSON.stringify(s)}`);
@@ -647,10 +662,16 @@ try {
     };
     const rects = () => page.evaluate(() => { const w = window.starfall.hudWindows; return { log: w.rectOf('combat-log'), team: w.rectOf('team-window'), floating: w.isFloating('combat-log') }; });
     const dragNextToTeam = async (alt) => {
-      const st = await page.evaluate(() => { const w = window.starfall.hudWindows; return { log: w.rectOf('combat-log'), team: w.rectOf('team-window'), h: w.handlePoint('combat-log') }; });
+      const look = () => page.evaluate(() => { const w = window.starfall.hudWindows; return { log: w.rectOf('combat-log'), team: w.rectOf('team-window'), h: w.handlePoint('combat-log') }; });
+      let st = await look();
+      for (let i = 0; i < 10; i++) { // the log shifts when a HUD row comes or goes: press only once the pointer is on its handle
+        await page.mouse.move(st.h.x, st.h.y);
+        const now = await look(), still = Math.hypot(now.h.x - st.h.x, now.h.y - st.h.y) < 1;
+        st = now;
+        if (still) break;
+      }
       const dx = st.team.l - 7 - st.log.r, dy = st.team.t + 100 - st.log.t; // drop 7 px left of the team window, 100 px lower (clear of the toasts at the top)
       if (alt) await page.keyboard.down('Alt');
-      await page.mouse.move(st.h.x, st.h.y);
       await page.mouse.down();
       await page.mouse.move(st.h.x + dx / 2, st.h.y + dy / 2, { steps: 6 });
       await page.mouse.move(st.h.x + dx, st.h.y + dy, { steps: 6 });
@@ -724,6 +745,7 @@ try {
     });
     const gold = (p) => p && Math.abs(p[0] - 255) < 40 && Math.abs(p[1] - 210) < 40 && Math.abs(p[2] - 74) < 60;
     const buttons = page.locator('.spawns button.item');
+    await page.waitForFunction(() => document.querySelectorAll('.spawns button.item').length >= 3, null, { timeout: 15000 }).catch(() => {});
     if ((await buttons.count()) < 3) throw new Error('the deploy screen should list the stronghold and two relays');
     await page.locator('.dm-canvas').scrollIntoViewIfNeeded();
     await page.waitForTimeout(500);
@@ -1014,9 +1036,8 @@ try {
     if (!prompt.prompt) throw new Error(`no gather prompt at the seam: ${JSON.stringify(prompt)}`);
     await page.screenshot({ path: path.join(out, 'gathering-prompt.png') });
     await page.keyboard.press('KeyE');
-    await page.waitForTimeout(300);
-    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 40; i++) m.tick(0.05); });
-    await page.waitForTimeout(500);
+    // the channel lasts a few seconds: look as soon as it shows
+    await page.waitForFunction(() => { const g = window.starfall.game, m = g.net.match; return m.actions.casting(m.players.get(g.myId)) && !g.actionBar.castEl.hidden; }, null, { timeout: 10000 }).catch(() => {});
     const mid = await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
       return { cast: !!m.actions.casting(me), bar: !g.actionBar.castEl.hidden, carry: m.gathering.carryOf(me) };
@@ -1333,9 +1354,8 @@ try {
     } else console.log(`    ${tag}: other relay outside the map view, click skipped`, JSON.stringify(at));
     await page.locator(`.rdp-panel button[data-to="${setup.relay}"]`).scrollIntoViewIfNeeded();
     await btn.click();
-    await page.waitForTimeout(300);
-    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 20; i++) m.tick(0.05); });
-    await page.waitForTimeout(400);
+    // the channel lasts a few seconds: look as soon as it shows
+    await page.waitForFunction(() => { const g = window.starfall.game, m = g.net.match; return m.redeploy.channeling(m.players.get(g.myId)) && !document.querySelector('.rdp-bar').hidden; }, null, { timeout: 10000 }).catch(() => {});
     const mid = await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
       return { channeling: m.redeploy.channeling(me), bar: !document.querySelector('.rdp-bar').hidden };
@@ -1386,7 +1406,10 @@ try {
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await deployKey(page);
     await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
-    await fastForward(page, 100);
+    // 100 s, in steps: the banner stands for a few real seconds, and a slow machine takes longer than that to run them in one go
+    const warned = () => page.evaluate(() => window.starfall.game.systems.find((x) => x.id === 'fields').state.banners.includes('warn'));
+    let warn = false;
+    for (let t = 0; t < 100; t += 5) { await fastForward(page, 5); warn ||= await warned(); }
     await page.waitForTimeout(800);
     const ann = await page.evaluate(() => {
       const g = window.starfall.game, f = g.systems.find((s) => s.id === 'fields');
@@ -1394,7 +1417,7 @@ try {
     });
     console.log('    announced:', JSON.stringify(ann));
     if (ann.n < 3 || ann.windows !== ann.n || !ann.state.listShown || !/opens/.test(ann.text)) throw new Error(`the opening window was not announced on the HUD: ${JSON.stringify(ann)}`);
-    if (!ann.state.banners.includes('warn')) throw new Error(`no banner announced the opening window: ${JSON.stringify(ann.state.banners)}`);
+    if (!warn && !ann.state.banners.includes('warn')) throw new Error(`no banner announced the opening window: ${JSON.stringify(ann.state.banners)}`);
     const bc = await bannerClear(page);
     console.log('    banner:', JSON.stringify(bc));
     if (bc.hits.length || !bc.inside) throw new Error(`the field banner overlaps the HUD: ${JSON.stringify(bc)}`);
@@ -1430,8 +1453,9 @@ try {
     console.log('    open:', JSON.stringify(open));
     if (open.windows < 3 || !open.state.capShown || !/Capture|capturing/i.test(open.cap)) throw new Error(`the open window or the capture bar is not shown: ${JSON.stringify(open)}`);
     await page.screenshot({ path: path.join(out, 'fields-zone.png') });
-    for (let i = 0; i < 20; i++) { await clear(); await page.evaluate(() => { const m = window.starfall.game.net.match; for (let k = 0; k < 20; k++) m.tick(0.05); }); }
-    await page.waitForTimeout(600);
+    // Up to 20 s, until the client's bar is well on its way: the match also runs by itself, so on a slow machine a fixed 20 s is past the flip.
+    const bar = () => page.evaluate(() => window.starfall.game.systems.find((s) => s.id === 'fields').list()[0].progress);
+    for (let i = 0; i < 40 && (await bar()) <= 0.3; i++) { await clear(); await page.evaluate(() => { const m = window.starfall.game.net.match; for (let k = 0; k < 10; k++) m.tick(0.05); }); }
     const mid = await page.evaluate(() => {
       const g = window.starfall.game, f = g.systems.find((s) => s.id === 'fields');
       const x = f.list()[0];
@@ -1440,7 +1464,17 @@ try {
     console.log('    after 20 s:', JSON.stringify(mid));
     if (!(mid.progress > 0.3) || mid.team !== setup.team) throw new Error(`the capture bar did not fill for our team: ${JSON.stringify(mid)}`);
     await page.screenshot({ path: path.join(out, 'fields-capturing.png') });
-    for (let i = 0; i < 25; i++) { await clear(); await page.evaluate(() => { const m = window.starfall.game.net.match; for (let k = 0; k < 20; k++) m.tick(0.05); }); }
+    const banners = () => page.evaluate(() => window.starfall.game.systems.find((s) => s.id === 'fields').state.banners);
+    let capBanner = [], bc2 = null;   // the banner stands for a few real seconds: note it when it comes up
+    for (let i = 0; i < 25; i++) {
+      await clear(); await page.evaluate(() => { const m = window.starfall.game.net.match; for (let k = 0; k < 20; k++) m.tick(0.05); });
+      if (!capBanner.includes('captured')) capBanner = await banners();
+      if (capBanner.includes('captured')) for (let k = 0; k < 40 && !bc2?.shown; k++) {
+        // once it has slid in: measured on the way it still crosses the line above
+        await page.evaluate(() => Promise.all((document.querySelector('.fld-banners')?.getAnimations({ subtree: true }) || []).filter((x) => x.animationName === 'fld-in').map((x) => x.finished.catch(() => {}))));
+        bc2 = await bannerClear(page); if (!bc2.shown) await new Promise((r) => setTimeout(r, 100));
+      }
+    }
     await page.waitForTimeout(800);
     const post = await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match, f = g.systems.find((s) => s.id === 'fields');
@@ -1449,9 +1483,7 @@ try {
     console.log('    captured:', JSON.stringify(post));
     if (post.owner !== post.mine || post.server !== post.mine) throw new Error(`the field did not flip to our team: ${JSON.stringify(post)}`);
     await page.screenshot({ path: path.join(out, 'fields-captured.png') });
-    const capBanner = await page.evaluate(() => window.starfall.game.systems.find((s) => s.id === 'fields').state.banners);
     if (!capBanner.includes('captured')) throw new Error(`no captured banner after the flip: ${JSON.stringify(capBanner)}`);
-    const bc2 = await bannerClear(page);
     if (bc2.hits.length || !bc2.inside) throw new Error(`the field banners overlap the HUD after the capture: ${JSON.stringify(bc2)}`);
     // The towers are in the world: look at a different field from a distance for a screenshot.
     await page.evaluate(() => {
@@ -1907,7 +1939,7 @@ try {
       const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
       g.soldier.viewModel.update = Object.getPrototypeOf(g.soldier.viewModel).update; // un-freeze
       g.soldier.select('pistol');
-      await new Promise((r) => setTimeout(r, 300));
+      for (let i = 0; i < 100 && me.arsenal.cur !== 'pistol'; i++) await new Promise((r) => setTimeout(r, 100)); // the match answers on its next tick
       return { cur: me.arsenal.cur };
     });
     if (settle.cur !== 'pistol') throw new Error(`could not switch to the pistol: ${JSON.stringify(settle)}`);
@@ -2001,7 +2033,8 @@ try {
     await page.keyboard.up('KeyW');
     // Release: the meter refills after the delay.
     await page.waitForTimeout(3500);
-    const rest = await state();
+    let rest = await state();
+    for (let i = 0; i < 16 && rest.v < sprint.v + 15; i++) { await page.waitForTimeout(500); rest = await state(); }   // the same slow game clock as above
     console.log('    jog', JSON.stringify(jog), '\n    sprint', JSON.stringify(sprint), '\n    rest', JSON.stringify(rest));
     if (jog.v < 99 || jog.sprinting) throw new Error(`jogging should be free: ${JSON.stringify(jog)}`);
     if (!sprint.sprinting || sprint.speed < jog.speed * 1.25) throw new Error(`sprinting should be faster than the jog: ${JSON.stringify({ jog, sprint })}`);
@@ -2107,6 +2140,7 @@ try {
     // Scout: walk the soldier (the match's body, put by hand) along the line to the enemy base in hops.
     await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), b = g.map.bases[me.team], e = g.map.bases[1 - me.team];
+      const tick = m.tick.bind(m); m.tick = (dt) => { me.hp = me.maxHp; tick(dt); }; // also while the match runs by itself between the hops
       window.__hops = [0.2, 0.35, 0.5, 0.65, 0.8, 0.9, 0.9, 0.9].map((f) => [b.x + (e.x - b.x) * f, b.z + (e.z - b.z) * f]);
     });
     for (let i = 0; i < 8; i++) {
@@ -2118,8 +2152,8 @@ try {
       // The scenario is about discovery, not combat: the scout is kept at full health (bots, aliens and turrets on the way killed it
       // in about 2 runs in 3, and a dead scout sees nothing; the old 'minimap-explore' flake).
       await page.evaluate(() => {
-        const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
-        for (let k = 0; k < 30 && !m.over; k++) { me.hp = me.maxHp; m.tick(0.05); }
+        const m = window.starfall.game.net.match;
+        for (let k = 0; k < 30 && !m.over; k++) m.tick(0.05);
       });
       await page.waitForTimeout(250);
     }
@@ -2275,7 +2309,11 @@ try {
     await page.screenshot({ path: path.join(out, 'aim-mode-shot.png') });
     // hold the button: the weapon repeats at its rate, and the server rejects none of it
     const held0 = await page.evaluate(() => { const m = window.starfall.game.net.match; window.__enemy.hp = window.__enemy.maxHp = 1e6; window.starfall.game.soldier.arsenal.ammo[window.starfall.game.soldier.arsenal.cur] = 30; return { n: window.__aimLog.filter((q) => q.t === 'shot').length, rej: m.aim.stats(m.players.get(window.starfall.game.myId)).rejected }; });
+    // Below 2 fps the solo match drops time on purpose and falls behind the client's clock: leave the 3D picture out for this second.
+    await page.evaluate(() => { const post = window.starfall.game.post; window.__render = post.render; post.render = () => {}; });
+    await page.waitForTimeout(600);
     await page.mouse.down(); await page.waitForTimeout(1100); await page.mouse.up();
+    await page.evaluate(() => { window.starfall.game.post.render = window.__render; });
     const held = await page.evaluate(() => { const m = window.starfall.game.net.match; return { n: window.__aimLog.filter((q) => q.t === 'shot').length, rej: m.aim.stats(m.players.get(window.starfall.game.myId)).rejected }; });
     console.log("    aim hold:", JSON.stringify({ held0, held }));
     if (held.n - held0.n < 2) throw new Error(`holding the button should repeat the shot: ${JSON.stringify({ held0, held })}`);
@@ -2999,6 +3037,7 @@ try {
     const picking = await page.evaluate(() => window.starfall.game.commanderCtl.placing?.type ?? null);
     await page.keyboard.press('Escape');
     if (picking !== 'vault') throw new Error(`the - key should pick the Vault: ${picking}`);
+    await page.waitForSelector('#cmd-build .bb[data-type="vault"]', { state: 'attached', timeout: 15000 }).catch(() => {});
     if (!(await page.locator('#cmd-build .bb[data-type="vault"]').count())) throw new Error('the Vault is missing from the build menu');
     const tip = await page.locator('#cmd-build .bb[data-type="vault"]').getAttribute('title');
     if (!/250|Team stash/.test(`${tip}`)) throw new Error(`the Vault button needs its blurb: ${tip}`);
@@ -3018,8 +3057,9 @@ try {
       const at = { ...bot.pos }; // the bot would walk off and break the channel: hold it there
       const busy = () => m.actions?.casting?.(bot) || (pet(bot) && !m.pets?.of?.(bot));
       for (let i = 0; i < 400 && busy(); i++) { bot.pos = { ...at }; m.tick(0.05); }
-      // The bot's own brain can still break the channel (a cast, a trip to the services, where it may also store the item): try
-      // again a few times, with a fresh item each time (given and banked in the same tick).
+      // The bot's own brain would break the channel (a cast, a trip to the services): it stands still while it banks. Try a few times,
+      // with a fresh item each time (given and banked in the same tick).
+      const brain = bot.bot; bot.bot = null;
       for (let k = 0; k < 5 && !m.vault.stats.banked; k++) {
         const item = m.inventory.newItem({ base: 'armor.weave.chest', tier: 2 });
         m.inventory.give(bot, item);
@@ -3027,6 +3067,7 @@ try {
         if (r) throw new Error(`bot bank refused: ${r}`);
         for (let i = 0; i < 100 && m.vault.channeling(bot); i++) { bot.pos = { ...at }; m.tick(0.05); }
       }
+      bot.bot = brain;
     });
     await page.waitForTimeout(1200);
     const btn = page.locator('.inv-cmd .vt-open');
@@ -3154,7 +3195,7 @@ try {
       // And when it does not come back: after the attempts the menu says so and online play can be started again by hand.
       srv.kill('SIGKILL');
       // (the dev server's own page-reload on reconnect can pre-empt the client's retries, so either text is the menu fallback)
-      await page.waitForFunction(() => /Back at the menu|Could not reach/.test(document.getElementById('login-status').textContent), null, { timeout: 45000 });
+      await page.waitForFunction(() => /Back at the menu|Could not reach/.test(document.getElementById('login-status').textContent), null, { timeout: 90000 });
       if (await page.evaluate(() => document.getElementById('play-online').disabled)) throw new Error('the menu buttons stay disabled after the attempts ran out');
       srv = boot();
       await up();
@@ -3237,7 +3278,7 @@ try {
     await page.goto(url);
     await setPrefs(page, { role: 'soldier', team: 'auto' });
     await page.goto(url);
-    await page.waitForSelector('#account[data-state=out]', { timeout: 10000 });
+    await page.waitForSelector('#account[data-state=out]', { timeout: 30000 });
     await noOverflow(page, `${tag} account menu`);
     await page.click('#account button:has-text("Create account")');
     await page.fill('#account input[name=username]', user);
@@ -3248,11 +3289,11 @@ try {
     await page.screenshot({ path: path.join(out, `account-${tag}-form.png`) });
     await page.fill('#account input[name=password]', pass);
     await page.click('#account .acct-go');
-    await page.waitForSelector('#account[data-state=in]', { timeout: 10000 });
+    await page.waitForSelector('#account[data-state=in]', { timeout: 30000 });
     if (!(await page.textContent('#account')).includes(user)) throw new Error('signed-in name not shown');
     if (await page.$('#account .acct-note')) throw new Error('the refused attempt\'s error stayed after creating the account');
     await page.reload(); // the session survives a reload
-    await page.waitForSelector('#account[data-state=in]', { timeout: 10000 });
+    await page.waitForSelector('#account[data-state=in]', { timeout: 30000 });
     await page.click('#open-lobby');
     await page.click('#lobby-create-go');
     await page.waitForSelector('#predeploy:not([hidden]) #predeploy-deploy', { timeout: 10000 });
@@ -3274,7 +3315,7 @@ try {
     await page.waitForFunction(() => document.querySelector('#account .acct-note')?.textContent, null, { timeout: 10000 });
     await page.fill('#account input[name=password]', pass);
     await page.click('#account .acct-go');
-    await page.waitForSelector('#account[data-state=in]', { timeout: 10000 });
+    await page.waitForSelector('#account[data-state=in]', { timeout: 30000 });
     if (await page.$('#account .acct-note')) throw new Error('the wrong-password error stayed after signing in');
   }
   const dbDir = path.join(stateDir, 'account-db');
@@ -3307,7 +3348,7 @@ try {
     await page.goto(url);
     await setPrefs(page, { role: 'soldier', team: 'auto' });
     await page.goto(url);
-    await page.waitForSelector('#account[data-state=in]', { timeout: 10000 });
+    await page.waitForSelector('#account[data-state=in]', { timeout: 30000 });
     await page.click('#open-lobby');
     await page.click('#lobby-create-go');
     await page.waitForSelector('#predeploy:not([hidden]) #predeploy-bring .pd-item', { timeout: 10000 });
@@ -3391,7 +3432,7 @@ try {
     const acct = reg.account.id;
     // as a guest: the sheet explains
     await page.goto(url);
-    await page.waitForSelector('#account[data-state=out]', { timeout: 10000 });
+    await page.waitForSelector('#account[data-state=out]', { timeout: 30000 });
     await page.click('#open-workshop');
     if (!/Sign in/.test(await page.textContent('#workshop-gate'))) throw new Error('a guest was not told to sign in');
     await noOverflow(page, `${tag} workshop guest`);
@@ -3403,7 +3444,7 @@ try {
     if (rich) await addCatalysts(app.db, acct, 'precision', 10), await addCatalysts(app.db, acct, 'bulwark', 6);
     await page.addInitScript(([key, session]) => { localStorage.setItem(key, JSON.stringify(session)); }, ['starfall.session', { token: reg.token, username: user, expiresAt: reg.expiresAt }]);
     await page.goto(url);
-    await page.waitForSelector('#account[data-state=in]', { timeout: 10000 });
+    await page.waitForSelector('#account[data-state=in]', { timeout: 30000 });
     await page.click('#open-workshop');
     await page.waitForSelector('#workshop-stash .ws-card', { timeout: 10000 });
     if ((await page.locator('#workshop-stash .ws-card').count()) !== 5) throw new Error('the stash grid should show five items');

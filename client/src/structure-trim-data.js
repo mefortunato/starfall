@@ -5,28 +5,28 @@
 // PBR normal relief & roughness). Accent colour comes from emissive trim and decals in the kit.
 
 export const STRUCTURE_TEXTURES = Object.freeze({
-  aurexNormal: '/textures/struct_aurex_normal.png',
-  aurexRough: '/textures/struct_aurex_rough.png',
-  unboundNormal: '/textures/struct_unbound_normal.png',
-  unboundRough: '/textures/struct_unbound_rough.png',
+  aurexNormal: '/textures/struct_aurex_normal.webp',
+  aurexRough: '/textures/struct_aurex_rough.webp',
+  unboundNormal: '/textures/struct_unbound_normal.webp',
+  unboundRough: '/textures/struct_unbound_rough.webp',
 });
 
 export const TRIM_STYLES = Object.freeze({
   // Aurex hull: poured stone and white panels. Clean seams, faint tone per panel, light dirt, bright chamfers.
   aurexHull: Object.freeze({
-    panel: [3.2, 1.6], seam: 0.045, seamAmt: 0.32, tone: 0.07,
+    panel: [6.4, 3.2], seam: 0.05, seamAmt: 0.45, tone: 0.06,
     patch: 0, patchColor: '#ffffff', streak: 0.06, streakColor: '#8a8f98',
-    dirtHeight: 1.3, dirtAmt: 0.34, dirtColor: '#7d776c',
-    edgeWidth: 0.16, edgeAmt: 0.5, edgeColor: '#ffffff',
-    texPack: 'aurex', texScale: 0.28, normalStrength: 0.55, roughMix: 0.45, grainMix: 0.12,
+    dirtHeight: 2.2, dirtAmt: 0.55, dirtColor: '#6f6252',
+    edgeWidth: 0.09, edgeAmt: 0.35, edgeColor: '#ffffff',
+    texPack: 'aurex', texScale: 0.11, normalStrength: 0.6, roughMix: 0.8, grainMix: 0.42,
   }),
   // Aurex metal (steel, graphite, gold): fine seams and a hot edge, almost no dirt, brushed metal grain.
   aurexMetal: Object.freeze({
-    panel: [1.8, 1.2], seam: 0.03, seamAmt: 0.36, tone: 0.05,
+    panel: [3.6, 2.4], seam: 0.03, seamAmt: 0.36, tone: 0.05,
     patch: 0, patchColor: '#ffffff', streak: 0, streakColor: '#000000',
     dirtHeight: 0.7, dirtAmt: 0.14, dirtColor: '#4a4540',
     edgeWidth: 0.12, edgeAmt: 0.6, edgeColor: '#fff3d0',
-    texPack: 'aurex', texScale: 0.38, normalStrength: 0.42, roughMix: 0.5, grainMix: 0.1,
+    texPack: 'aurex', texScale: 0.22, normalStrength: 0.6, roughMix: 0.55, grainMix: 0.5,
   }),
   // Unbound plate and containers: irregular patched panels, rust streaks from above, heavy base dirt, worn edges.
   unboundPlate: Object.freeze({
@@ -34,7 +34,7 @@ export const TRIM_STYLES = Object.freeze({
     patch: 0.28, patchColor: '#6b625a', streak: 0.8, streakColor: '#5a2c18',
     dirtHeight: 2.0, dirtAmt: 0.55, dirtColor: '#2e261f',
     edgeWidth: 0.22, edgeAmt: 0.45, edgeColor: '#a7978a',
-    texPack: 'unbound', texScale: 0.32, normalStrength: 0.95, roughMix: 0.65, grainMix: 0.24,
+    texPack: 'unbound', texScale: 0.34, normalStrength: 1.5, roughMix: 0.8, grainMix: 0.9,
   }),
   // Unbound ground-level mass (concrete, sand bags): big slabs, thick dirt, no patches.
   unboundGround: Object.freeze({
@@ -42,7 +42,7 @@ export const TRIM_STYLES = Object.freeze({
     patch: 0, patchColor: '#ffffff', streak: 0.3, streakColor: '#3a3128',
     dirtHeight: 1.6, dirtAmt: 0.5, dirtColor: '#2c261f',
     edgeWidth: 0.2, edgeAmt: 0.2, edgeColor: '#b3a898',
-    texPack: 'unbound', texScale: 0.24, normalStrength: 0.78, roughMix: 0.5, grainMix: 0.2,
+    texPack: 'unbound', texScale: 0.2, normalStrength: 1.1, roughMix: 0.5, grainMix: 0.55,
   }),
   // Unbound timber: narrow planks.
   unboundWood: Object.freeze({
@@ -50,7 +50,7 @@ export const TRIM_STYLES = Object.freeze({
     patch: 0, patchColor: '#ffffff', streak: 0.2, streakColor: '#2a1d12',
     dirtHeight: 1.0, dirtAmt: 0.4, dirtColor: '#241b13',
     edgeWidth: 0.12, edgeAmt: 0.25, edgeColor: '#a28a68',
-    texPack: 'unbound', texScale: 0.42, normalStrength: 0.7, roughMix: 0.55, grainMix: 0.22,
+    texPack: 'unbound', texScale: 0.42, normalStrength: 0.9, roughMix: 0.55, grainMix: 0.5,
   }),
 });
 

@@ -7,7 +7,9 @@
 
 import * as THREE from 'three';
 import { SURF, prep, place, paint, merge, jitter, reshade, slab, beam, surfaceMaterial, hash3, col } from './props.js';
-import { PALETTE as P, lookOf } from './fields-view-data.js';
+import { PALETTE as P, HIVE_HIDE, lookOf } from './fields-view-data.js';
+import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { organic } from './surface-detail.js';
 
 const DESIGN_H = 13;       // the tower height the models are drawn for (fields-data.js tower.height); other heights scale in y
 const WHITE = '#ffffff';
@@ -120,19 +122,19 @@ function hive({ body, accent }) {
     const a = (i / 7) * Math.PI * 2 + 0.3;
     body.push(cone(0.34, 4.2, 5, i % 2 ? P.chitin : P.timber, { x: Math.cos(a) * 2.3, z: Math.sin(a) * 2.3, y: 0.3, rz: Math.cos(a) * 0.42, rx: -Math.sin(a) * 0.42 }));
   }
-  const pod = ball(1, P.chitin, { y: 4.3, sx: 1.9, sy: 3.4, sz: 1.9 }, 2); jitter(pod, 0.08, 43); reshade(pod);
+  const pod = ball(1, P.chitin, { y: 4.3, sx: 1.9, sy: 3.4, sz: 1.9 }, 4); jitter(pod, 0.05, 43); reshade(pod);
   paint(pod, (x, y, z, nx, ny, nz, out) => { out.lerp(col(P.timber), Math.max(0, Math.sin(y * 3.1 + x)) * 0.35); out.multiplyScalar(0.8 + hash3(x, y, z, 44) * 0.3); });
-  const bulb = ball(1, P.chitin, { y: 8.6, sx: 1.35, sy: 1.9, sz: 1.35 }, 2); jitter(bulb, 0.06, 45); reshade(bulb);
+  const bulb = ball(1, P.chitin, { y: 8.6, sx: 1.35, sy: 1.9, sz: 1.35 }, 3); jitter(bulb, 0.04, 45); reshade(bulb);
   body.push(pod, bulb);
   for (let i = 0; i < 3; i++) {   // three curved horns round the crown
     const a = (i / 3) * Math.PI * 2 + 0.5;
     body.push(cone(0.42, 3.4, 6, P.stoneLight, { x: Math.cos(a) * 0.95, z: Math.sin(a) * 0.95, y: 9.6, rz: -Math.cos(a) * 0.5, rx: Math.sin(a) * 0.5 }));
   }
   // Glowing: a core in the crown and a ring of lamps (spores) round the pod.
-  accent.push(ball(0.8, WHITE, { y: 10.2 }, 1));
+  accent.push(ball(0.62, WHITE, { y: 10.2 }, 3));
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2, y = 2.6 + (i % 3) * 1.45, r = 1.85 - Math.abs(y - 4.3) * 0.2;
-    accent.push(ball(0.34 + (i % 2) * 0.1, WHITE, { x: Math.cos(a) * r, z: Math.sin(a) * r, y }, 0));
+    accent.push(ball(0.17 + (i % 2) * 0.05, WHITE, { x: Math.cos(a) * r, z: Math.sin(a) * r, y }, 2));
   }
   return { pivot: 0, top: 13.0 };
 }
@@ -206,6 +208,7 @@ function buildPadGeometry() {
 export function createFieldsKit() {
   const geos = new Map();
   const stone = Object.assign(surfaceMaterial({ roughness: 1 }), { side: THREE.DoubleSide });
+  let hide = null;   // the hive tower is grown, not built
   const halo = new THREE.SphereGeometry(2.6, 14, 10);
   let pads = null;
   const typeGeo = (type) => {
@@ -223,7 +226,7 @@ export function createFieldsKit() {
       group.name = `tower:${type}`;
       group.scale.y = height / DESIGN_H;
       const mesh = (geo, mat, shadow) => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.receiveShadow = true; return m; };
-      group.add(mesh(g.body, stone, true));
+      group.add(mesh(g.body, type === 'hive' ? (hide ||= organic(new MeshStandardNodeMaterial({ side: THREE.DoubleSide }), HIVE_HIDE)) : stone, true));
       if (g.accent) group.add(mesh(g.accent, accentMat, false));
       let spin = null;
       if (g.spinBody || g.spinAccent) {
@@ -240,7 +243,7 @@ export function createFieldsKit() {
       geos.clear();
       pads?.slab.dispose(); pads?.ring.dispose(); pads = null;
       halo.dispose();
-      stone.dispose();
+      stone.dispose(); hide?.dispose();
     },
   };
 }

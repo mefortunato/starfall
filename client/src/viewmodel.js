@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { TEAMS, WEAPONS } from '../../shared/game/data.js';
 import { makeFlareTexture } from './vfx-materials.js';
 import { TEAM_FX, NEUTRAL_FX, FIRE } from './vfx-data.js';
-import { kitGun, onGunKit } from './weapon-models.js';
-import { kitMelee, onMeleeKit } from './melee-models.js';
+import { arsenalModel, onArsenal } from './arsenal.js';
+import { VIEW, PLAIN_HOLDS, KIND_OF } from './arsenal-data.js';
 import { isMelee } from '../../shared/game/melee-data.js';
 import { makeArms } from './q-arms.js';
 
@@ -37,16 +37,17 @@ function tube(g, mat, r1, r2, len, x, y, z) {
 
 /**
  * Gun model for a weapon id (and gear tier 1..5); the muzzle is at the returned group's userData.muzzle and the ejection port
- * at userData.eject (local). A Quaternius gun-kit model when the kit has loaded (weapon-models.js), else the procedural gun
- * below (kit missing or `?procgun`). Kit models share geometry and materials: dispose with `disposeGun`.
+ * at userData.eject (local). Our own model when the file has loaded (arsenal.js), else the plain built-in one
+ * below (file missing or `?procgun`). The models share geometry and materials: dispose with `disposeGun`.
  */
 export function gunModel(weapon, team, tier = 1) {
-  const g = kitGun(weapon, team, tier) || kitMelee(weapon, team, tier) || procGunModel(weapon, team);
+  const g = arsenalModel(weapon, team, tier) || procGunModel(weapon, team), kind = KIND_OF[weapon] || 'rifle';
+  g.userData.holds ||= PLAIN_HOLDS[kind]; g.userData.view ||= VIEW[kind];   // the plain weapons are held the same way
   g.userData.weapon = weapon;   // Q.2: the held model says which weapon it is (a character holds a blade differently from a rifle)
   return g;
 }
 
-/** Free a gun made by gunModel (the kit's geometry and materials are shared and stay). */
+/** Free a gun made by gunModel (our models' geometry and materials are shared and stay). */
 export function disposeGun(obj) {
   obj?.traverse((o) => { if (o.geometry && !o.userData.shared) o.geometry.dispose(); });
 }
@@ -183,8 +184,6 @@ export class ViewModel {
     this.camera = camera;
     this.team = team;
     this.root = new THREE.Group();
-    this.root.position.set(0.2, -0.2, -0.45);
-    this.root.scale.setScalar(0.55);
     camera.add(this.root);
     this.current = null;
     this.weapon = null;
@@ -194,6 +193,7 @@ export class ViewModel {
     this.bob = 0;
     this.switchT = 0;
     this.flash = new THREE.PointLight('#ffd27a', 0, 6);
+    this.flash.position.set(0.2, -0.2, -0.45);
     this.root.add(this.flash);
     // Muzzle flash: a star sprite and a hot core at the barrel (additive, HDR so only the core blooms).
     flareTex ||= makeFlareTexture();
@@ -205,21 +205,23 @@ export class ViewModel {
     this.flashT = 0;         // 1 -> 0 over MUZZLE_LIFE
     this.flashSize = 0.4;
     this.tier = 1;           // gear tier shown on the gun (sights, trim glow); setTier
-    this.viewPlace = null;   // the kit gun's first-person placement (weapon-models-data.js view)
-    onGunKit(() => this.refresh());   // the kit finished loading after the gun was drawn: swap it in
-    onMeleeKit(() => this.refresh()); // Q.9: same for the melee kit
+    this.viewPlace = null;   // the weapon's first-person placement (arsenal-data.js VIEW)
+    this.offArsenal = onArsenal(() => this.refresh());   // the models finished loading after the weapon was drawn: swap it in
   }
 
   /** Q.4: the soldier's own forearms (race and faction armour, skin tone), drawn with the weapon. `look` is q-race-data.js pickLook. */
-  setArms(faction, look) {
+  setArms(faction, look, hands) {
     this.arms?.group.removeFromParent();
     this.arms?.dispose();
-    this.arms = look ? makeArms(faction, look) : null;
+    this.arms = look ? makeArms(faction, look, hands) : null;
     if (this.arms) { this.root.add(this.arms.group); this.armsFor(this.weapon); }
   }
 
+  /** The gauntlets others see on my soldier: { f, t } or null. */
+  setGauntlets(piece) { this.arms?.setHands(piece); }
+
   armsFor(weapon) {
-    this.arms?.setWeapon(weapon, { oneHanded: !weapon || weapon === 'pistol' || weapon === 'mender' || isMelee(weapon) });
+    this.arms?.setWeapon(this.current);
   }
 
   /** Show the gun for gear tier `tier` (1..5): upgrades add a sight or scope and brighten the trim. */
@@ -259,7 +261,7 @@ export class ViewModel {
     const c = new THREE.Color(WEAPONS[weapon]?.tracer || tint.core).lerp(new THREE.Color(tint.core), 0.5);
     this.flare.material.color.copy(c).multiplyScalar(1.5);
     this.flareCore.material.color.set(tint.hot).multiplyScalar(1.7);
-    this.flashSize = (FIRE[weapon] || FIRE.fallback).flash * 0.34;
+    this.flashSize = (FIRE[weapon] || FIRE.fallback).flash * 0.27;
     this.switchT = 0.25;
     this.armsFor(weapon);
   }
@@ -317,10 +319,10 @@ export class ViewModel {
     this.flash.intensity = Math.max(0, this.flash.intensity - dt * 80);
     this.updateFlash(dt);
     this.bob += dt * (speed > 0.5 ? 6 + speed * 0.5 : 1.5);
-    const amp = speed > 0.5 ? Math.min(speed / 16, 1) * 0.018 : 0.003;
+    const amp = speed > 0.5 ? Math.min(speed / 16, 1) * 0.010 : 0.0017;
     if (this.current) {
       const vp = this.viewPlace;
-      this.current.position.set(Math.sin(this.bob) * amp + (vp ? vp.pos[0] : 0), Math.abs(Math.cos(this.bob)) * amp - this.switchT * 0.6 + (vp ? vp.pos[1] : 0), this.kick * 0.06 + (vp ? vp.pos[2] : 0));
+      this.current.position.set(Math.sin(this.bob) * amp + (vp ? vp.pos[0] : 0), Math.abs(Math.cos(this.bob)) * amp - this.switchT * 0.9 + (vp ? vp.pos[1] : 0), this.kick * 0.035 + (vp ? vp.pos[2] : 0));
       this.current.rotation.x = this.kick * 0.12 + (vp ? vp.rot[0] : 0);
       this.current.rotation.y = vp ? vp.rot[1] : 0;
       this.current.rotation.z = vp ? vp.rot[2] : 0;
@@ -331,16 +333,15 @@ export class ViewModel {
         this.current.rotation.x += (k < 0.25 ? (k / 0.25) * 0.6 : 0.6 - ((k - 0.25) / 0.75) * 1.9) * a;
         this.current.rotation.y = -across * 0.9 * a * this.swingDir;
         this.current.rotation.z = across * 0.6 * a * this.swingDir;
-        this.current.position.z -= sweep * 0.12 * a;
-        this.current.position.x += across * 0.12 * this.swingDir;
+        this.current.position.z -= sweep * 0.08 * a;
+        this.current.position.x += across * 0.08 * this.swingDir;
       }
     }
-    this.arms?.follow(this.current);   // Q.4: the arms ride on the weapon
+    this.arms?.follow(this.current);   // the hands stay on the weapon, the arms reach for them
   }
 
   dispose() {
-    this.offGunKit?.();
-    this.offMeleeKit?.();
+    this.offArsenal?.();
     if (this.current) {
       this.flare.removeFromParent(); this.flareCore.removeFromParent();
       this.root.remove(this.current);

@@ -42,7 +42,7 @@ export function loadStructureTextures() {
     if (!loader) return makeSolidTexture(...fallbackRgba);
     const tex = loader.load(url);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.anisotropy = 4;
+    tex.anisotropy = 8;
     tex.generateMipmaps = true;
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
@@ -152,7 +152,8 @@ function makeTrimNodes(baseColor, baseRoughness, s, normalTex, roughTex) {
       const ph = trimHash(cid);
       If(hi.greaterThan(0.5), () => {
         roughSample.assign(trimTriplanar(roughTex, pos, trimW, s.texScale));
-        c.mulAssign(mix(1.0, roughSample.g, s.grainMix));
+        c.mulAssign(mix(1.0, roughSample.g.mul(s.texPack === 'unbound' ? 1.6 : 1.06), s.grainMix));
+        c.assign(mix(c, linVec3(s.edgeColor), roughSample.b.mul(s.texPack === 'aurex' ? s.edgeAmt * 0.7 : 0.0)));   // worn panel rims
         c.mulAssign(float(1.0).add(ph.sub(0.5).mul(s.tone * 2)));
         if (s.patch > 0) {
           const pOn = step(1 - s.patch, trimHash(cid.add(31.7)));

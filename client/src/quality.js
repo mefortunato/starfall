@@ -43,6 +43,11 @@ export const PRESETS = Object.freeze({
     post: 'off',             // 'off' | 'low' | 'high' (V.2)
     bloom: false,            // V.2
     aa: 'none',              // 'none' | 'fxaa' | 'smaa' (V.2)
+    ao: 0,                   // ambient occlusion: 0 off, else its resolution scale (needs post)
+    aoSamples: 0,            // GTAO samples per pixel
+    shafts: 0,               // sun shafts: 0 off, else march steps (needs post)
+    grain: 0,                // film grain strength (needs post)
+    grassRings: [],          // GPU grass field around the soldier camera: [radius m, tufts, blades per tuft, blade width factor] per ring
     ibl: false,              // V.3
     cascades: 1,             // V.3
     particles: 0.4,          // V.6: scale on particle counts, 0..1
@@ -93,12 +98,17 @@ export const PRESETS = Object.freeze({
     floraRadius: 46,
     floraDensity: 0.85,
     floraCommanderRadius: 0,
-    cloudOctaves: 3,
+    cloudOctaves: 4,
     terrainDetail: 0.7,
     terrainShader: 'full',
     post: 'low',
     bloom: true,
     aa: 'fxaa',
+    ao: 0.5,
+    aoSamples: 8,
+    shafts: 0,
+    grain: 0.012,
+    grassRings: [[13, 7000, 5, 1.3], [36, 7000, 4, 3]],
     ibl: true,
     cascades: 2,
     particles: 0.7,
@@ -148,12 +158,17 @@ export const PRESETS = Object.freeze({
     floraRadius: 78,
     floraDensity: 1,
     floraCommanderRadius: 26,
-    cloudOctaves: 4,
+    cloudOctaves: 5,
     terrainDetail: 1,
     terrainShader: 'full',
     post: 'high',
     bloom: true,
     aa: 'smaa',
+    ao: 0.5,
+    aoSamples: 16,
+    shafts: 20,
+    grain: 0.016,
+    grassRings: [[17, 21000, 6, 1], [60, 24000, 5, 3]],
     ibl: true,
     cascades: 3,
     particles: 1,
@@ -313,7 +328,7 @@ export function rendererBackend(renderer) {
 
 /** Renderer options to create the renderer with (antialias can't change afterwards). */
 export function rendererOptions(preset = getQuality()) {
-  return { antialias: preset.antialias, powerPreference: preset.name === 'low' ? 'default' : 'high-performance' };
+  return { antialias: preset.antialias, ...(preset.name === 'low' ? {} : { powerPreference: 'high-performance' }) };   // WebGPU refuses unknown values, 'default' included: that sent Low to WebGL 2
 }
 
 let boundRenderer = null;

@@ -6,20 +6,21 @@ import * as THREE from 'three';
 import { mulberry32 } from '../../../shared/terrain.js';
 import { Builder, mat, glowMat, canvasTexture } from './kit.js';
 import { applyTrim } from '../structure-trim.js';
+import { facade } from '../surface-detail.js';
 
 export const M = {
-  white: mat('#e9edf3', { roughness: 0.45, metalness: 0.05 }),
-  panel: mat('#c3cad6', { roughness: 0.55 }),
-  steel: mat('#8a93a6', { metalness: 0.55, roughness: 0.35 }),
-  dark: mat('#262c3a', { metalness: 0.3, roughness: 0.55 }),
-  glass: mat('#3b6aa8', { metalness: 0.35, roughness: 0.12 }),
-  glassDeep: mat('#24406e', { metalness: 0.4, roughness: 0.1 }),
-  gold: mat('#e2b44f', { metalness: 0.7, roughness: 0.3 }),
+  white: mat('#d5d6d6', { roughness: 0.42, metalness: 0.12 }),
+  panel: mat('#8f97a3', { roughness: 0.5, metalness: 0.3 }),
+  steel: mat('#7d8593', { metalness: 0.8, roughness: 0.34 }),
+  dark: mat('#20242d', { metalness: 0.55, roughness: 0.5 }),
+  glass: facade(mat('#22405f'), { glass: '#466074', frame: '#4a535f', lit: '#ffd9a0', cool: '#bfe9ff', storey: 0.8, bay: 1.1, on: 0.3, power: 0.8 }),
+  glassDeep: facade(mat('#16273d'), { glass: '#384f61', frame: '#3b434e', lit: '#ffd39a', cool: '#bfe9ff', storey: 1.0, bay: 1.4, on: 0.3, power: 0.8 }),
+  gold: mat('#d9a648', { metalness: 0.95, roughness: 0.28 }),
   road: mat('#303542', { roughness: 0.9 }),
   paving: mat('#c2c8d3', { roughness: 0.75 }),
   leaf: mat('#3fb8a0', { roughness: 0.75 }),
   window: glowMat('#bfefff', 0.9),
-  cyan: glowMat('#38e1ff', 0.85), // was 2.2: white-out of the Spire doorway under ACES (V.2c)
+  cyan: glowMat('#2fc4f0', 1.25), // was 2.2: white-out of the Spire doorway under ACES (V.2c)
   goldGlow: glowMat('#ffcf5a', 1.8),
   blink: glowMat('#ff3b3b', 3),
   water: new THREE.MeshStandardMaterial({ color: '#4fd6ff', emissive: '#0a5a7a', transparent: true, opacity: 0.75, roughness: 0.05, metalness: 0.3 }),

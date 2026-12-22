@@ -1,0 +1,122 @@
+// Repeatable beauty shots for art passes: same seed, same match time, same cameras, so two runs compare directly.
+//
+//   node tools/visual-shots.mjs --out <dir> [--quality high] [--only base,lane] [--port 3277] [--seed 1001] [--width 1120] [--height 630] [--scale 1]
+//
+// Views: menu, base, stronghold, gate, lane, vista, field, skyline, characters, unbound, keyart (the menu background), soldier, tps, commander. Renders in software in cloud sessions, so a
+// frame takes seconds; read the pictures for looks, never for frame rate. Prints render counts per view.
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+
+const args = process.argv.slice(2);
+const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
+const out = path.resolve(opt('out', 'smoke-out/visual'));
+const port = Number(opt('port', 3277)), seed = Number(opt('seed', 1001));
+const quality = opt('quality', 'high'), only = opt('only', '').split(',').filter(Boolean);
+const viewport = { width: Number(opt('width', 1120)), height: Number(opt('height', 630)) };
+const want = (n) => !only.length || only.includes(n);
+mkdirSync(out, { recursive: true });
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const server = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(port) }, stdio: 'ignore' });
+process.on('exit', () => server.kill());
+for (let i = 0; i < 60; i++) { try { if ((await fetch(`http://localhost:${port}`)).ok) break; } catch { /* starting */ } await new Promise((r) => setTimeout(r, 500)); }
+
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const errors = [];
+async function open(role, query) {
+  const page = await browser.newPage({ viewport, deviceScaleFactor: Number(opt('scale', 1)) });
+  page.on('pageerror', (e) => { console.error('page error:', e.stack || e.message); process.exit(1); });
+  page.on('console', (m) => { if (m.type() === 'error' || /TSL|THREE/.test(m.text())) errors.push(m.text().slice(0, 600)); });
+  await page.addInitScript(([r, s, q]) => {
+    const set = (k, v) => localStorage.setItem(`starfall.${k}`, JSON.stringify(v));
+    set('tips', { soldier: 1, commander: 1 }); set('role', r); set('team', 0); set('size', 5); set('nolock', true); set('soloSeed', s - 1);
+    localStorage.setItem('starfall.quality', q);
+  }, [role, seed, quality]);
+  await page.goto(`http://localhost:${port}/${query}`);
+  return page;
+}
+// Runs n game frames without drawing (chunks stream, trees and actors update), then draws a few: software rendering takes seconds a frame.
+async function settle(page, n, drawn = 3) {
+  await page.evaluate(() => { const po = window.starfall.game.post; po.realRender ||= po.render; po.render = () => {}; });
+  await frames(page, n);
+  await page.evaluate(() => { const po = window.starfall.game.post; po.render = po.realRender; });
+  await frames(page, drawn);
+  await page.evaluate(() => { window.starfall.game.post.render = () => {}; }); // hold the picture for the screenshot
+}
+const frames = (page, n) => page.evaluate((k) => new Promise((res) => { const f = () => (k-- > 0 ? requestAnimationFrame(f) : res()); f(); }), n);
+async function shot(page, name) {
+  await page.screenshot({ path: path.join(out, `${name}.png`), timeout: 120000 });
+  const s = await page.evaluate(() => window.starfall?.renderStats?.() ?? null);
+  console.log(name, s ? JSON.stringify(s).slice(0, 260) : '');
+}
+const inGame = (page) => page.waitForFunction(() => {
+  const g = window.starfall?.game; if (!g?.net?.match?.players?.size) return false;
+  g.post.realRender ||= g.post.render; g.post.render = () => {}; return true;
+}, null, { timeout: 180000, polling: 50 });
+const ff = (page, s) => page.evaluate((n) => { const m = window.starfall.game.net.match; for (let i = 0; i < n * 20 && !m.over; i++) m.tick(0.05); }, s);
+
+if (want('menu')) { const page = await open('soldier', ''); await page.waitForTimeout(9000); await shot(page, 'menu'); await page.close(); }
+
+const free = ['base', 'stronghold', 'gate', 'lane', 'vista', 'field', 'skyline', 'characters', 'unbound', 'keyart'].filter(want);
+if (free.length) {
+  const page = await open('soldier', '?solo&nofog');
+  await inGame(page); await ff(page, Number(opt('time', 200)));
+  await page.evaluate(() => {
+    const g = window.starfall.game;
+    g.spectate = (cam) => { const v = window.__view; if (!v) return; cam.position.set(...v.p); cam.lookAt(...v.l); window.__pose?.(); cam.updateMatrixWorld(); };
+    for (const id of ['hud']) document.getElementById(id).style.visibility = 'hidden';
+    const st = document.createElement('style'); st.textContent = '#hud,#hud *, body > :not(canvas):not(script){visibility:hidden!important}'; document.head.append(st);
+  });
+  for (const name of free) {
+    await page.evaluate((n) => {
+      const g = window.starfall.game, T = g.terrain, [a, b] = g.map.bases;
+      const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz), ux = dx / len, uz = dz / len;
+      const at = (f, side, h) => { const x = a.x + ux * f - uz * side, z = a.z + uz * f + ux * side; return [x, T.heightAt(x, z) + h, z]; };
+      const views = {
+        base: [at(62, 30, 9), at(0, 0, 9)],
+        stronghold: [at(30, 16, 2), at(0, 0, 11)],
+        gate: [at(-20, 30, 10), at(90, -10, 6)],
+        lane: [at(150, 20, 2.2), at(215, 10, 4)],
+        vista: [at(len / 2 - 90, 30, 26), at(len / 2, 0, 4)],
+        field: [at(len / 2 - 26, 14, 3), at(len / 2, 0, 9)],
+        unbound: [at(len - 34, 18, 2.2), at(len, 0, 9)],
+        skyline: [at(len / 2 - 40, 0, 3), at(len / 2 - 140, 40, 30)],
+      };
+      if (n === 'keyart') { // the menu background: a squad on a rise, looking at the ringed planet (--time 40 --width 1920 --height 1080)
+        const dir = [-0.675, -0.738], right = [0.738, -0.675], [x, , z] = at(len / 2 - 40, 0, 0);
+        const stand = (f, r, h = 0) => { const X = x + dir[0] * f + right[0] * r, Z = z + dir[1] * f + right[1] * r; return [X, T.heightAt(X, Z) + h, Z]; };
+        const squad = [...g.bodies.values()].filter((o) => o.alive).slice(0, 4), marks = [[3.3, 1.75, 0.15], [4.6, 0.55, -0.25], [16, -9, 0.3], [6, 3.1, 0]];
+        const set = () => squad.forEach((o, i) => { const [f, r, a] = marks[i]; const c = o.character.group; c.visible = true; c.traverse((k) => { if (k.isSprite) k.visible = false; }); c.position.set(...stand(f, r)); c.rotation.y = Math.atan2(-dir[0], -dir[1]) + a; });
+        window.__pose = set;
+        views.keyart = [stand(0, 0, 1.05), stand(60, -4, 12)];
+      } else window.__pose = null;
+      if (n === 'characters') {
+        const bs = [...g.bodies.values()].filter((o) => o.alive); let best = null, bd = 1e9;
+        for (const p of bs) for (const q of bs) { const d = p === q ? 1e9 : p.pos.distanceTo(q.pos); if (d < bd) { bd = d; best = p; } }
+        const p = best.pos; views.characters = [[p.x + 3.4, T.heightAt(p.x + 3.4, p.z + 3) + 1.7, p.z + 3], [p.x, p.y + 1.2, p.z]];
+      }
+      window.__view = { p: views[n][0], l: views[n][1] };
+    }, name);
+    await settle(page, 90); await shot(page, name);
+  }
+  await page.close();
+}
+if (['soldier', 'tps'].some(want)) {
+  const page = await open('soldier', '?solo');
+  await inGame(page); await ff(page, 60);
+  await page.waitForFunction(() => window.starfall.game.mode === 'dead'); await page.keyboard.press('Space');
+  await page.waitForFunction(() => window.starfall.game.mode === 'soldier', null, { timeout: 120000 }); await settle(page, 60);
+  if (want('soldier')) await shot(page, 'soldier');
+  if (want('tps')) { await page.evaluate(() => { const r = window.starfall.game.soldier.rig; for (const k of ['dist', 'distance', 'zoom']) if (k in r) r[k] = 5; }); await settle(page, 30); await shot(page, 'tps'); }
+  await page.close();
+}
+if (want('commander')) {
+  const page = await open('commander', '?solo&nofog');
+  await inGame(page); await ff(page, 200); await settle(page, 60); await shot(page, 'commander'); await page.close();
+}
+console.log([...new Set(errors)].slice(0, 12).join('\n') || 'no page errors');
+await browser.close();
+process.exit(0);

@@ -1,7 +1,7 @@
 /* Gathering (client/src/systems/gathering.js): the gather prompt, the carry bar and its "full" state. */
 .gth-prompt {
   position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%);
-  padding: 4px 12px; font: bold 13px/20px system-ui, sans-serif; color: #e6fbff;
+  padding: 4px 12px; font: 600 13px/20px var(--sf-font); color: #e6fbff;
   background: rgba(8, 24, 30, 0.72); border: 1px solid #7fe9ff88; border-radius: 4px;
   pointer-events: auto; cursor: pointer; z-index: 5; white-space: nowrap;
 }
@@ -13,7 +13,7 @@
 .gth-prompt.blocked { opacity: 0.6; border-color: #ff9a5a88; }
 .gth-carry {
   position: absolute; left: calc(50% + 270px); bottom: 22px; width: 150px; padding: 3px 8px 5px;
-  font: bold 11px/14px system-ui, sans-serif; color: #e6fbff; text-align: center;
+  font: 600 11px/14px var(--sf-font); color: #e6fbff; text-align: center;
   background: rgba(8, 24, 30, 0.7); border: 1px solid #7fe9ff66; border-radius: 4px; pointer-events: none; z-index: 5;
 }
 .gth-carry i { display: block; height: 4px; margin-top: 3px; background: #7fe9ff; border-radius: 2px; transform-origin: left; }

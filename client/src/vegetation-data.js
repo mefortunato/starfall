@@ -29,7 +29,7 @@ export const VEGETATION = Object.freeze({
   ]),
   bushes: Object.freeze([v('Bush_Flowers', 1.3, 2), v('Bush', 1.3, 2), v('Bush_Large', 1.1, 1), v('Bush_Small_Flowers', 1.3, 1)]),
   bushShare: 0.035,                  // share of cover cells that grow a bush instead (the rest follow cover weights)
-  flowers: Object.freeze([v('Flower_3_Clump', 1.9), v('Flower_4_Clump', 1.9), v('Flower_5_Clump', 1.9), v('Flower_2_Clump', 1.9), v('Flower_1_Clump', 1.5)]),
+  flowers: Object.freeze([v('Flower_3_Clump', 1.05), v('Flower_4_Clump', 1.05), v('Flower_5_Clump', 1.05), v('Flower_2_Clump', 1.05), v('Flower_1_Clump', 0.9)]),
   boulders: Object.freeze([v('Rock_1', 1.5), v('Rock_3', 1.4), v('Rock_5', 1.2)]),
   pebbles: Object.freeze([v('Pebble_Round_1', 1.5), v('Pebble_Round_3', 1.5), v('Pebble_Square_1', 1.4), v('Pebble_Square_3', 1.6)]),
   // Chunk-scattered rocks of world.js (stretched per instance as before): the same boulder models.
@@ -46,6 +46,12 @@ export const VEGETATION = Object.freeze({
   lodScale: 0.6,                     // kit trees switch to LOD1 at treeLodDist * this (the kit's LOD0 is denser than the old meshes)
   lodStep: 2.4,                      // each further LOD starts at this multiple of the previous switch distance
   alphaCut: 0.5,                     // leaf card cut-out threshold
+  // Grade of the pack's flat cartoon greens towards natural foliage, and light through leaves facing the sun.
+  leaf: Object.freeze({
+    saturation: 0.62, cool: [0.5, 0.62, 0.42], warm: [0.78, 0.72, 0.4], inner: 0.45, glow: 0.3, gain: 1.05,
+    flower: Object.freeze({ saturation: 0.7, cool: [0.8, 0.8, 0.8], warm: [0.95, 0.9, 0.85], inner: 0.6, glow: 0.3 }),
+  }),
+  rock: Object.freeze({ scale: 0.28, tint: '#8f8a80', moss: 0.55 }),   // boulders wear the cliff scan (surface-detail.js)
   leafGain: 1.0,                     // brightness multiplier on leaf-card materials (flat-colour textures can read dark under the sun)
   gain: Object.freeze({ Grass: 1.5, Rock: 1.8 }),   // the same by exact material name (the pack's blade gradient and rock texture read dark)
   // ---- offline build (tools/vegetation/build-nature-kit.mjs)

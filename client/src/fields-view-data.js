@@ -6,6 +6,8 @@
 export const TYPES = ['forward', 'flux', 'salvage', 'hive', 'uplink'];
 
 export const TYPE_NAME = { flux: 'Flux', forward: 'Forward', salvage: 'Salvage', hive: 'Hive', uplink: 'Uplink' };
+/** Living surface of the hive tower (surface-detail.js `organic`). */
+export const HIVE_HIDE = Object.freeze({ color: '#7a6450', deep: '#211814', vein: '#b8e05a', scale: 0.85, bump: 0.6, glow: 0.5, rim: 0.05 });
 export const NEUTRAL = '#cfe8ff';          // the tint of an unowned field (beam, ring, banners)
 export const CONTEST = '#ff6a4a';          // the contested pulse
 /** The grassland palette the towers use (stone, timber, rust, iron, moss; DESIGN V.2c / props-data.js). */

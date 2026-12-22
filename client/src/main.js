@@ -28,9 +28,9 @@ import { mountWorkshop } from './workshop.js';
 import { hudWindows } from './hud-windows.js';
 import { ACCOUNT_TEXT, LOBBY_UI, OPTIONS, DEFAULT_SETTINGS } from './lobby-data.js';
 import { startNatureKit } from './vegetation.js';
+import './theme.css'; // last: the skin over the components' own sheets
 import { startPropKit } from './propkit.js';
-import { startGunKit } from './weapon-models.js';
-import { startMeleeKit } from './melee-models.js';
+import { startArsenal } from './arsenal.js';
 import { startCreatureKit } from './creatures.js';
 import { mountDesktopOnly } from './desktop-only.js';
 import { startVillageKit } from './village-kit.js';
@@ -38,8 +38,7 @@ import { startVillageKit } from './village-kit.js';
 mountDesktopOnly(); // desktop-first (owner decision 2026-12-14): a notice with "Try anyway" on touch-only devices
 startVillageKit(); // Q.11: outposts from the Medieval Village MegaKit; the procedural ones stay if it fails or with ?procvillage
 startPropKit(); // Q.10: crates, barrels, lockers, mines and more from the Essentials Kit; the procedural props stay if it fails or with ?procprops
-startMeleeKit(); // Q.9: held swords and hammers from the Medieval Weapons pack; procedural ones stay if it fails or with ?procmelee
-startGunKit(); // Q.8: held guns from the Modular Gun Pack; the procedural guns stay if it fails or with ?procgun
+startArsenal();   // the held weapons; plain built-in ones stay if it fails or with ?procgun
 startCreatureKit(); // Q.7: animated creature models (Vey and pets) from Ultimate Monsters and the Essentials Kit; the procedural creatures stay if it fails or with ?proccreatures
 startNatureKit(); // Q.6: trees, bushes, rocks and ground cover from the nature kit; the procedural ones stay if it fails
 

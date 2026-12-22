@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 
-const { version } = JSON.parse(readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf8'));
+const version = process.env.APP_VERSION || JSON.parse(readFileSync(path.resolve(import.meta.dirname, 'package.json'), 'utf8')).version; // APP_VERSION: set by the deploy
 
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(version) }, // shown on the menu (client/src/version.js)

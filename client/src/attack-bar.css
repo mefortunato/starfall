@@ -37,14 +37,14 @@
 }
 
 #attack-bar[data-state="ready"] .atkbar-fill {
-  background: #38f2ff;
-  box-shadow: 0 0 6px rgba(56, 242, 255, 0.7);
+  background: #a6dcea;
+  box-shadow: 0 0 6px rgba(166, 220, 234, 0.7);
 }
 #attack-bar[data-state="reloading"] .atkbar-fill {
   background: repeating-linear-gradient(
     -45deg,
-    #ffcf5a,
-    #ffcf5a 4px,
+    #f4c871,
+    #f4c871 4px,
     #e0a426 4px,
     #e0a426 8px
   );
@@ -58,7 +58,7 @@
 
 #attack-bar[data-pulse="1"] .atkbar-track {
   border-color: rgba(255, 255, 255, 0.75);
-  box-shadow: 0 0 8px rgba(56, 242, 255, 0.75);
+  box-shadow: 0 0 8px rgba(166, 220, 234, 0.75);
 }
 
 #attack-bar .atkbar-meta {
@@ -66,14 +66,14 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  font: 700 10px/1.1 system-ui, sans-serif;
+  font: 700 10px/1.1 var(--sf-font);
   letter-spacing: 0.04em;
   color: #e8f4fa;
   text-shadow: 0 1px 2px #000, 0 0 4px #000;
 }
 #attack-bar .atkbar-tag:empty,
 #attack-bar .atkbar-ammo:empty { display: none; }
-#attack-bar[data-state="reloading"] .atkbar-tag { color: #ffcf5a; }
+#attack-bar[data-state="reloading"] .atkbar-tag { color: #f4c871; }
 #attack-bar[data-state="paused"] .atkbar-tag { color: #ff9f43; }
 #attack-bar[data-state="empty"] .atkbar-ammo { color: #ff7a7a; }
 

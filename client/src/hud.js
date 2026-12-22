@@ -242,7 +242,7 @@ export class Hud {
     if (g.mode !== 'soldier') return;
     const max = g.maxHp || g.race.hp;
     $('hp-fill').style.width = `${Math.max(0, g.hp / max) * 100}%`;
-    $('hp-fill').style.background = g.hp / max > 0.5 ? '#6dff7a' : g.hp / max > 0.25 ? '#ffd24a' : '#ff4a3a';
+    $('hp-fill').style.background = g.hp / max > 0.5 ? '#7edc93' : g.hp / max > 0.25 ? '#f4c871' : '#ff5a48';
     $('hp-text').textContent = `${Math.max(0, Math.ceil(g.hp))}`;
   }
 
