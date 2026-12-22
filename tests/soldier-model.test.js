@@ -1,0 +1,92 @@
+// The soldiers' own models: the file format, every body and armour piece, what is worn, the clips on our skeleton, and the arms that reach for a weapon.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+import * as THREE from 'three';
+import { ARMOR_FAMILIES, ARMOR_PIECES } from '../shared/game/items-data.js';
+import { RACE_IDS } from '../shared/races.js';
+import { parseSfm, buildBody, makeSkeleton, pieceGeometry, outfit } from '../client/src/soldier-kit.js';
+import { SOLDIER, OPEN_HELMS, BASE_PIECES } from '../client/src/soldier-data.js';
+import { alignFrames } from '../client/src/retarget.js';
+import { handRest, reach, rigAxes, rigPoint, rigTurn, gripTarget, heldAt } from '../client/src/hands.js';
+import { gaitStep, weaponUp, curve } from '../client/src/q-locomotion.js';
+import { Q_MOTION } from '../client/src/q-character-data.js';
+import { CARRY_MOVE } from '../client/src/arsenal-data.js';
+
+const dir = new URL('../client/public/models/soldier/', import.meta.url);
+const read = (n) => { const b = zlib.gunzipSync(fs.readFileSync(new URL(n, dir))); return parseSfm(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); };
+const bodyFile = read('body.sfm'), near = (a, b, e, m) => assert.ok(a.distanceTo(b) < e, `${m}: ${a.distanceTo(b)}`);
+
+test('every race has a male and a female body with sane geometry at three levels of detail', () => {
+  for (const id of RACE_IDS) for (const s of ['m', 'f']) {
+    const b = buildBody(bodyFile, `${id}-${s}`), [g0, g1, g2] = b.geo;
+    g0.computeBoundingBox();
+    const h = g0.boundingBox.max.y - Math.min(0, g0.boundingBox.min.y);
+    assert.ok(Math.abs(h - SOLDIER.height) < 0.12, `${id}-${s} is ${h} m tall`);
+    assert.ok(g0.index.count > g1.index.count && g1.index.count > g2.index.count, 'fewer triangles further away');
+    assert.ok([...g0.attributes.position.array].every(Number.isFinite));
+  }
+});
+
+test('all 8 families have all 6 pieces with textures, and a piece refits to every body, close to it', () => {
+  for (const f of [...Object.keys(ARMOR_FAMILIES), 'base']) {
+    const file = read(`${f}.sfm`);
+    for (const p of f === 'base' ? BASE_PIECES : ARMOR_PIECES) assert.ok(file.meta.pieces[p], `${f} ${p}`);
+    for (const t of ['n', 'm']) assert.ok(fs.statSync(new URL(`${f}-${t}.webp`, dir)).size > 5000, `${f}-${t}`);
+  }
+  const file = read('weave.sfm');
+  for (const id of ['terran-m', 'lumen-f', 'graven-m']) {
+    const body = buildBody(bodyFile, id);
+    for (const p of ARMOR_PIECES) {
+      const g = pieceGeometry(body, 'weave', p, file)[0]; g.computeBoundingBox(); body.geo[0].computeBoundingBox();
+      const near = body.geo[0].boundingBox.clone().expandByScalar(0.16);
+      assert.ok(near.containsBox(g.boundingBox), `${id} ${p} stays on the body`);
+    }
+  }
+});
+
+test('the outfit: empty slots show the base harness and boots, open helms leave the face free', () => {
+  const bare = outfit({}, { openHelm: false, openFamilies: OPEN_HELMS });
+  assert.deepEqual(bare.map((x) => x.piece).sort(), [...BASE_PIECES].sort());
+  const legs = outfit({ legs: { f: 'aegis', t: 2 } }, { openHelm: false, openFamilies: OPEN_HELMS });
+  assert.ok(legs.some((x) => x.piece === 'legs' && x.family === 'aegis') && legs.length === BASE_PIECES.length + 1);
+});
+
+test('alignFrames takes one pair of axes onto another', () => {
+  const v = (...a) => new THREE.Vector3(...a), q = alignFrames(v(0, -1, 0), v(1, 0, 0), v(1, 0, 0), v(0, 0, 1));
+  near(v(0, -1, 0).applyQuaternion(q), v(1, 0, 0), 1e-6, 'first'); near(v(1, 0, 0).applyQuaternion(q), v(0, 0, 1), 1e-6, 'second');
+});
+
+test('both hands reach the holds of a weapon, and a held weapon stands where the hand says', () => {
+  const body = buildBody(bodyFile, 'terran-m'), { root, skeleton } = makeSkeleton(body), scene = new THREE.Group();
+  scene.position.set(5, 1, -3); scene.rotation.y = 0.8; scene.scale.setScalar(1.05); scene.add(root); scene.updateMatrixWorld(true);
+  const B = new Map(skeleton.bones.map((b) => [b.name, b])), R = rigAxes(scene), pos = new THREE.Vector3(-0.1, 1.35, 0.32), quat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+  for (const [s, hold] of [['r', { p: [0.012, 0, 0], along: [0, -0.4, -1], palm: [-1, 0, 0] }], ['l', { p: [0, 0.03, -0.15], along: [0.6, 0.1, -0.8], palm: [0, 1, 0] }]]) {
+    const H = handRest(B, s), g = gripTarget(H, hold, pos, quat, 1);
+    assert.equal(reach(H, g.wrist, new THREE.Vector3(s === 'r' ? -0.6 : 0.6, -1, 0), g.q, R), 0, `${s} is within reach`);
+    near(rigPoint(R, H.bones[2]), g.wrist, 1e-4, `${s} wrist`);
+    assert.ok(Math.abs(rigTurn(R, H.bones[2]).dot(g.q)) > 0.99999, `${s} hand turn`);
+    const p = new THREE.Vector3(), q = new THREE.Quaternion(); heldAt(H, hold, g.wrist, g.q, 1, p, q);
+    near(p, pos, 1e-5, 'weapon back in place'); assert.ok(Math.abs(q.dot(quat)) > 0.99999);
+    const elbow = rigPoint(R, H.bones[1]);
+    assert.ok(elbow.y < rigPoint(R, H.bones[0]).y, 'the elbow hangs down');
+  }
+  const L = handRest(B, 'l'); assert.ok(reach(L, new THREE.Vector3(3, 1, 0), new THREE.Vector3(0, -1, 0), null, R) > 1, 'says how far out of reach a point is');
+});
+
+test('one gait phase: it follows the ground covered, whatever the frame rate, and the step rate stays human', () => {
+  const S = Q_MOTION.stride, run = (dt) => { let p = 0; for (let t = 0; t < 2 - 1e-9; t += dt) p += gaitStep(8.5, { jog: 1 }, S, dt); return p; };
+  assert.ok(Math.abs(run(1 / 30) - run(1 / 120)) < 1e-6);
+  assert.ok(Math.abs(run(1 / 60) * S.jog - 17) < 1e-6, 'no skating: two seconds of jogging cover 17 m');
+  for (const [v, w] of [[1.6, { walk: 1 }], [8.5, { jog: 1 }], [13, { sprint: 1 }]]) { const steps = gaitStep(v, w, S, 1) * 2; assert.ok(steps > 1.6 && steps < 4.8, `${v} m/s: ${steps} steps/s`); }
+  assert.equal(gaitStep(0, { idle: 1 }, S, 0.1), 0);
+});
+
+test('a weapon comes down on the run and goes up to shoot', () => {
+  const C = CARRY_MOVE;
+  assert.equal(weaponUp({}, C), 1); assert.equal(weaponUp({ sprint: 1 }, C), 0);
+  assert.equal(weaponUp({ sprint: 1, since: 0.2 }, C), 1); assert.equal(weaponUp({ sprint: 1, forward: false }, C), 1);
+  const j = weaponUp({ jog: 1 }, C); assert.ok(j > 0.3 && j < 0.9);
+  assert.equal(curve([[0, 0], [0.5, 1], [1, 0]], 0.5), 1); assert.equal(curve([[0, 0], [0.5, 1], [1, 0]], 2), 0);
+});

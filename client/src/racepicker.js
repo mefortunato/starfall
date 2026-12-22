@@ -2,6 +2,8 @@
 // the chosen model, rendered with its own small renderer until the player makes planetfall.
 
 import * as THREE from 'three';
+import { WebGPURenderer, PMREMGenerator } from 'three/webgpu';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RACES, RACE_IDS, getRace } from '../../shared/races.js';
 import { PREVIEW, newPreview, stepPreview } from './racepicker-data.js';
 import { loadGait } from './gait-look.js';
@@ -117,14 +119,15 @@ export function createRacePicker(container, canvas, initial) {
   // The chosen race on a treadmill, in the running look set under Controls (`starfall.gait`), driven by the real locomotion.
   // The camera stays on the 3/4 side view.
   preview.fixed = true;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  const renderer = new WebGPURenderer({ canvas, antialias: true, alpha: true, forceWebGL: new URLSearchParams(location.search).has('webgl') });   // the soldiers' materials are node materials, as in the game
+  renderer.setClearColor(0x000000, 0);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(canvas.width, canvas.height, false);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
   function makeStage() {
     const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight('#bcd6f2', '#3a3630', 1.7));
+    scene.add(new THREE.HemisphereLight('#bcd6f2', '#3a3630', 1.0));
     const key = new THREE.DirectionalLight('#ffd9ac', 3.8);
     key.position.set(2, 4, 5);
     const rim = new THREE.DirectionalLight('#ffcf8a', 3.4);
@@ -193,15 +196,13 @@ export function createRacePicker(container, canvas, initial) {
     st.camera.lookAt(0, h * PREVIEW.lookHeight, 0);
   }
 
-  let running = true, last = performance.now();
+  let running = true, ready = false, last = performance.now();
   function frame(now) {
     if (!running) return;
     const raw = Math.min((now - last) / 1000, 0.1);
     last = now;
     const dt = stepPreview(preview, raw, RACES[race].speed);
     const W = canvas.width, H = canvas.height;
-    renderer.setClearColor(0x000000, 0);
-    renderer.clear();
     for (const st of stages) {
       // The existing character animation, at the race's real jog / sprint speed (it walks on the spot).
       st.character.animate(dt, preview.speed, false);
@@ -216,7 +217,14 @@ export function createRacePicker(container, canvas, initial) {
   }
 
   select(race);
-  requestAnimationFrame(frame);
+  renderer.init().then(() => {
+    if (disposed) { renderer.dispose(); return; }
+    ready = true;
+    const pm = new PMREMGenerator(renderer), room = new RoomEnvironment(), env = pm.fromScene(room, 0.03).texture;   // something for metal and visors to reflect
+    for (const st of stages) { st.scene.environment = env; st.scene.environmentIntensity = 0.5; }
+    room.dispose(); pm.dispose();
+    requestAnimationFrame(frame);
+  }).catch((e) => console.warn('race preview unavailable', e.message));
 
   return {
     get race() { return race; },
@@ -229,7 +237,7 @@ export function createRacePicker(container, canvas, initial) {
         st.dispose();
         actorLooks.detachScene(st.scene);
       }
-      renderer.dispose();
+      if (ready) renderer.dispose();
     },
   };
 }

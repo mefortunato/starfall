@@ -7,9 +7,6 @@
 // Sources and licences (checked 2026-12-11, recorded in docs/ASSETS.md):
 //   Universal Animation Library (Standard): https://opengameart.org/content/universal-animation-library, licence CC0; the zip's own
 //     License.txt says CC0 1.0. It carries the rig, 45 clips and the "Mannequin" body mesh, so it is enough for the spike.
-//   Universal Base Characters: https://quaternius.com/packs/universalbasecharacters.html (CC0 on the pack page). The only
-//     download is the itch.io page (https://quaternius.itch.io/universal-base-characters), which needs a browser; save
-//     "Universal Base Characters[Standard].zip" by hand into assets-src/base-characters/ and unzip it there.
 // Raw packs stay out of git. The processed output is committed only because the packs are CC0 (a Product, not the assets as assets).
 
 import fs from 'node:fs';
@@ -47,6 +44,3 @@ function build() {
 
 if (!process.argv.includes('--build')) await fetchZip();
 build();
-if (!fs.existsSync(path.join(root, 'assets-src', 'base-characters'))) {
-  console.log('\nNote: Universal Base Characters is not downloaded (itch.io needs a browser). See the header of this file.');
-}

@@ -88,7 +88,12 @@ client/
   src/world.js, sky.js, character.js, humanmodel.js, cities/  Terrain chunks, sky, characters, asset kit
   src/atmosphere.js, look-data.js  Sun, haze and sky colours shared by sky, fog and post (`installAtmosphere(scene)`); the numbers live in look-data.js
   src/grass-field.js, grass-data.js  GPU grass around the soldier camera: one instanced draw per ring (`PRESETS.*.grassRings`), ground read from two scrolling textures
-  src/surface-detail.js  Shared TSL surfaces: scanRock, organic, membrane, facade, moulded (armour; only while a match runs, see `armourDetail` in q-armour.js)
+  src/surface-detail.js  Shared TSL surfaces: scanRock, organic, membrane, facade, moulded
+  src/q-character.js, q-character-data.js  The soldier others see: clips in one gait phase (q-locomotion.js), lean, feet on slopes, both hands on the weapon
+  src/soldier-kit.js, soldier-data.js  Bodies, armour pieces and their materials from `models/soldier/*.sfm`; a piece is refitted to each body (made by tools/characters/soldiers/)
+  src/retarget.js, hands.js, q-twist.js  Clips onto our skeleton; arm and finger reach; laying turns over the mixer's pose without drift
+  src/arsenal.js, arsenal-data.js  Held weapons from `models/arsenal.sfm` (tools/weapons/): paint, tier parts, where each is held, carried and seen
+  src/q-arms.js  First-person arms: the same body and sleeves, reaching for the weapon's holds
   style.css, src/theme.css  The interface design system: colours, type and surfaces as `--sf-*` / `--hud-*` variables; theme.css loads last and holds the skin, component sheets hold layout
   src/structures.js, structure-trim.js, structure-trim-data.js  Faction structure kits (V.2e-a); applyTrim(material, style) patches hull materials with panel seams, wear, base dirt and edge highlights (no textures); cities/kit.js Builder has chamfer() and a trimEdge attribute
   src/props.js, props-data.js, flora.js, flora-data.js, well-model.js, base-pad.js  Prop kits (V.2e-b): shared geometry/materials, seeded instanced flora and rocks, the well (structures.js re-exports buildWell), the paved stronghold pad (one transparent mesh over the flats)

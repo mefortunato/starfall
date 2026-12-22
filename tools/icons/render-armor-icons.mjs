@@ -1,4 +1,4 @@
-// G.2: Render the 48 armor piece icons (8 families x 6 pieces) from G.4 3D models into client/public/icons/armor.webp.
+// G.2: Render the 48 armor piece icons (8 families x 6 pieces) from the soldiers' armour models into client/public/icons/armor.webp.
 // Usage: node tools/icons/render-armor-icons.mjs [--port 3542] [--preview]
 
 import { spawn, execSync } from 'node:child_process';
@@ -66,7 +66,7 @@ fs.writeFileSync(outAtlas, Buffer.from(webp.split(',')[1], 'base64'));
 console.log(`wrote ${path.relative(root, outAtlas)} (${fs.statSync(outAtlas).size} bytes)`);
 
 if (wantPreview) {
-  const outPrev = path.join(root, 'artifacts/stepG2/armor-atlas-preview.png');
+  const outPrev = path.join(root, 'smoke-out/armor-atlas-preview.png');
   fs.mkdirSync(path.dirname(outPrev), { recursive: true });
   fs.writeFileSync(outPrev, Buffer.from(previewPng.split(',')[1], 'base64'));
   console.log(`wrote ${path.relative(root, outPrev)}`);

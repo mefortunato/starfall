@@ -5,10 +5,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { makeLocoState, locoStep, torsoTwist } from '../client/src/q-locomotion.js';
-import { makeTwister, releaseTwist, applyTwist } from '../client/src/q-twist.js';
+import { makeTwister, release, keep, rotateBoneWorld } from '../client/src/q-twist.js';
 import { Q_MOTION as P } from '../client/src/q-character-data.js';
 
-const DT = 1 / 60;
+const DT = 1 / 60, UP = new THREE.Vector3(0, 1, 0);
+const twist = (bones, angles) => bones.forEach((b, i) => rotateBoneWorld(b, new THREE.Quaternion().setFromAxisAngle(UP, angles[i])));
 const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
 
 function rig(steady) {
@@ -31,10 +32,11 @@ function rig(steady) {
 /** One game frame the way QCharacter.animate does it: legs yaw, release, mixer, twist. */
 function frame(r, tw, offset) {
   r.yaw.rotation.y = offset;
-  releaseTwist(tw, r.spine);
+  release(tw, r.spine);
   r.mixer.update(DT);
+  keep(tw, r.spine);
   r.yaw.updateMatrixWorld(true);
-  applyTwist(tw, r.spine, Math.abs(offset) > 0.01 ? torsoTwist(offset, P.chestShare) : null);
+  if (Math.abs(offset) > 0.01) twist(r.spine, torsoTwist(offset, P.chestShare));
 }
 const chestYaw = (r) => { r.group.updateMatrixWorld(true); const v = new THREE.Vector3(); r.chestTip.getWorldPosition(v); r.spine[2].getWorldPosition(_o); return Math.atan2(v.x - _o.x, v.z - _o.z); };
 const _o = new THREE.Vector3();
@@ -73,7 +75,7 @@ test('control: a twist multiplied onto the bones every frame without releasing i
     r.yaw.rotation.y = 0.9;
     r.mixer.update(DT);
     r.yaw.updateMatrixWorld(true);
-    applyTwist({ pre: null }, r.spine, torsoTwist(0.9, P.chestShare));
+    twist(r.spine, torsoTwist(0.9, P.chestShare));
     worst = Math.max(worst, Math.abs(wrap(chestYaw(r) - base)));
   }
   assert.ok(worst > 0.5, `expected the old application to drift, worst ${worst}`);
@@ -81,9 +83,7 @@ test('control: a twist multiplied onto the bones every frame without releasing i
 
 // ---------------------------------------------------------------- Q.2: world-space rotations of driven bones (recoil, flinch, lean)
 
-import { applyRots, rotateBoneWorld } from '../client/src/q-twist.js';
-
-test('applyRots: a lean applied every frame on a steady pose stays one lean (released before the mixer), and is gone when the rotations stop', () => {
+test('a lean applied every frame on a steady pose stays one lean (released before the mixer), and is gone when the rotations stop', () => {
   const r = rig(true), tw = makeTwister();
   frame(r, tw, 0);
   const tip = () => { r.group.updateMatrixWorld(true); const v = new THREE.Vector3(); r.chestTip.getWorldPosition(v); return v.clone(); };
@@ -92,16 +92,17 @@ test('applyRots: a lean applied every frame on a steady pose stays one lean (rel
   let first = null;
   for (let i = 0; i < 90; i++) {
     r.yaw.rotation.y = 0;
-    releaseTwist(tw, r.spine);
+    release(tw, r.spine);
     r.mixer.update(DT);
+    keep(tw, r.spine);
     r.yaw.updateMatrixWorld(true);
-    applyRots(tw, r.spine, [q, null, null]);
+    rotateBoneWorld(r.spine[0], q);
     const d = tip().distanceTo(base);
     if (i === 0) first = d;
     assert.ok(Math.abs(d - first) < 1e-6, `frame ${i}: ${d} vs ${first}`);
   }
   assert.ok(first > 0.01, 'the rotation moved the chest');
-  releaseTwist(tw, r.spine); r.mixer.update(DT); applyRots(tw, r.spine, [null, null, null]);
+  release(tw, r.spine); r.mixer.update(DT);
   assert.ok(tip().distanceTo(base) < 1e-6, 'back to the clean pose');
 });
 

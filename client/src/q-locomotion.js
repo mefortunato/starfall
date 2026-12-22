@@ -49,3 +49,26 @@ export function locoStep(st, f, l, dt, P, dAim) {
 
 /** Split the torso's counter-twist (-offset) over the spine bones by `share` (sums to 1). */
 export function torsoTwist(offset, share) { return share.map((s) => -offset * s); }
+
+/**
+ * How far through a stride the gait moves this frame (share of one full left + right cycle, 0..1). All gaits share one phase, so the feet, hips, arms
+ * and chest of the blended clips always agree; it advances with the ground covered. `w` = weights per gait, `stride` = metres per cycle per gait.
+ */
+export function gaitStep(speed, w, stride, dt, maxRate = 2.6) {
+  let len = 0;
+  for (const id in stride) len += (w[id] || 0) * stride[id];
+  return Math.min(speed / Math.max(len, 0.5), maxRate) * dt;
+}
+
+/** How high a two-handed weapon is held: 1 aimed .. 0 carried across the body. `since`: seconds since the last shot. */
+export function weaponUp({ jog = 0, sprint = 0, forward = true, air = false, since = Infinity }, C) {
+  if (since < C.afterShot || air || !forward) return 1;
+  return 1 - Math.min(1, jog * C.readyAt.jog + sprint * C.readyAt.sprint);
+}
+
+/** Piecewise-smooth curve through [[t, v], ...]. */
+export function curve(keys, t) {
+  let i = 1; while (i < keys.length - 1 && t > keys[i][0]) i++;
+  const [a, va] = keys[i - 1], [b, vb] = keys[i], u = clamp((t - a) / (b - a), 0, 1);
+  return va + (vb - va) * u * u * (3 - 2 * u);
+}

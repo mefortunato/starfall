@@ -14,7 +14,6 @@ import { terrainHit, rayCylinder } from '../../shared/game/ray.js';
 import { World } from './world.js';
 import { createSky, HORIZON } from './sky.js';
 import { getQuality } from './quality.js';
-import { armourDetail } from './q-armour.js';
 import { installAtmosphere } from './atmosphere.js';
 import { createLighting } from './lighting.js';
 import { LOOK } from './look-data.js';
@@ -28,8 +27,7 @@ import { Soldier } from './fps.js';
 import { Commander } from './commander.js';
 import { Hud } from './hud.js';
 import { gunModel } from './viewmodel.js';
-import { onGunKit } from './weapon-models.js';
-import { onMeleeKit } from './melee-models.js';
+import { onArsenal } from './arsenal.js';
 import { DEATH, FLINCH, SWING } from './action-anim-data.js';
 import { INTERP } from './anim-data.js';
 import { sfx, setListener } from './sfx.js';
@@ -66,7 +64,6 @@ export class Game {
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog(HORIZON, LOOK.fog.soldier.near, LOOK.fog.soldier.far);
     installAtmosphere(this.scene);
-    armourDetail.on = (getQuality().trimDetail ?? 0) > 0.5;   // worn armour surfaces from Medium up (dispose() switches back for the menu's preview)
     this.camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.08, 3000);
     this.scene.add(this.camera);
     this.post = createPost(this);
@@ -94,8 +91,7 @@ export class Game {
     this.bodies = new Map();
     this.wornGear = new Map();
     const redraw = () => { for (const b of this.bodies.values()) { const w = b.weapon; b.weapon = null; this.setGun(b, w); } };
-    const offGun = onGunKit(redraw), offMelee = onMeleeKit(redraw);
-    this.offGunKit = () => { offGun(); offMelee(); };   // Q.8: the gun kit loaded after the guns were drawn
+    this.offArsenal = onArsenal(redraw);   // the models loaded after the weapons were drawn
     this.serverClock = new ServerClock(); // snapshots are stamped with the server's time, not their arrival (M.3a)
     this.structures = new Map();
     this.teamInfo = [];
@@ -119,7 +115,7 @@ export class Game {
     this.soldier = new Soldier(this);
     this.myBody = makeCharacter(this.race.id, me.color, null, { seed: this.myId, mine: true, look: me.look, worn: {} });   // Q.4: the look is picked from the player id
     this.myBody.group.visible = false;
-    this.soldier.viewModel.setArms(TEAMS[this.team].faction, this.myBody.qlook || pickLook(this.race.id, this.myId, qPrefs()));   // Q.4: first-person forearms in my race's armour
+    this.soldier.viewModel.setArms(TEAMS[this.team].faction, this.myBody.qlook || pickLook(this.race.id, this.myId, qPrefs()), null);   // first-person arms: my soldier's own; the gauntlets follow the worn gear
     this.myBodyRec = { character: this.myBody, weapon: null, gun: null, team: this.team };   // so setGun treats my body like the others
     this.scene.add(this.myBody.group);
     this.commanderCtl = null;
@@ -758,9 +754,8 @@ export class Game {
   }
 
   dispose() {
-    this.offGunKit?.();
+    this.offArsenal?.();
     this.disposed = true;
-    armourDetail.on = false;
     cancelAnimationFrame(this.raf);
     clearInterval(this.pingTimer);
     for (const u of this.unbind || []) u();

@@ -10,3 +10,4 @@ assets-src/
 
 # deploy/compose.yaml settings on the server (DOMAIN and any secrets)
 deploy/.env
+__pycache__/

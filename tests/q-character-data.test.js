@@ -1,30 +1,24 @@
 // Track Q.2: the Quaternius soldier is the default body of every race, and its numbers are consistent.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Q_LOOK_BY_RACE, Q_LOOKS, Q_RACE_SHAPE, Q_CLIPS, Q_MOTION, Q_GAIT, Q_ACTION, Q_DEATH, Q_RETARGET } from '../client/src/q-character-data.js';
+import { Q_LOOK_BY_RACE, Q_CLIPS, Q_MOTION, Q_GAIT, Q_ACTION, Q_DEATH, Q_RETARGET } from '../client/src/q-character-data.js';
 import { RACE_IDS } from '../shared/races.js';
 import { GAIT_LOOKS } from '../client/src/anim-data.js';
 import { SWING, DEATH } from '../client/src/action-anim-data.js';
 import { qcharEnabled, makeCharacter } from '../client/src/q-character.js';
 
-test('every race has a Quaternius look and a body shape', () => {
-  for (const id of RACE_IDS) {
-    assert.ok(Q_LOOKS[Q_LOOK_BY_RACE[id]], `look of ${id}`);
-    const s = Q_RACE_SHAPE[id];
-    for (const k of ['w', 'arms', 'legs']) assert.ok(s[k] > 0.8 && s[k] < 1.3, `${id}.${k} ${s[k]}`);
-  }
-});
+test('every race has a soldier', () => { for (const id of RACE_IDS) assert.ok(Q_LOOK_BY_RACE[id], id); });
 
 test('every gait look has a cadence, and the clip speeds are ordered', () => {
   for (const l of GAIT_LOOKS) assert.ok(Q_GAIT[l]?.cadence > 0.8 && Q_GAIT[l].cadence < 1.4);
   assert.ok(Q_GAIT.sprinter.cadence === 1, 'the default Sprinter look plays the clips at the measured speed');
-  const n = Q_MOTION.nominal;
+  const n = Q_MOTION.stride;
   assert.ok(n.walk < n.jog && n.jog < n.sprint);
   assert.ok(Q_MOTION.turnStop < Q_MOTION.turnStart && Q_MOTION.turnStart < Q_MOTION.maxTwist);
 });
 
 test('the clips the character plays are named, and the retarget map covers the limbs the layers drive', () => {
-  for (const id of ['idle', 'walk', 'jog', 'sprint', 'jumpStart', 'jumpLoop', 'jumpLand', 'melee', 'meleeIdle', 'hit', 'death', 'aim', 'aimUp', 'aimDown']) assert.ok(Q_CLIPS[id], id);
+  for (const id of ['idle', 'walk', 'jog', 'sprint', 'jumpStart', 'jumpLoop', 'jumpLand', 'melee', 'meleeIdle', 'hit', 'death']) assert.ok(Q_CLIPS[id], id);
   assert.ok(Q_CLIPS[Q_ACTION.swingClip]);
   const targets = new Set(Object.values(Q_RETARGET));
   for (const b of ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head', 'upperarm_l', 'upperarm_r', 'hand_r', 'thigh_l', 'foot_r']) assert.ok(targets.has(b), b);

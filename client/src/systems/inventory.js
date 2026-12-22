@@ -454,6 +454,7 @@ export default function inventory(game) {
     game.wornGear?.set(id, w);
     const ch = id === game.myId ? game.myBody : game.bodies.get(id)?.character;
     ch?.setGear?.(w);
+    if (id === game.myId) game.soldier?.viewModel?.setGauntlets(w.hands);
   }
 
   return {

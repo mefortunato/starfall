@@ -24,8 +24,8 @@ export const SIZES = {
 };
 
 export const COLORS = {
-  own: '#a6eaff', ownEdge: '#04121a', ownRing: '#ffffff',
-  cone: 'rgba(166, 220, 234, 0.28)', coneEdge: 'rgba(166, 220, 234, 0.85)',
+  own: '#38f2ff', ownEdge: '#04121a', ownRing: '#ffffff',
+  cone: 'rgba(56, 242, 255, 0.28)', coneEdge: 'rgba(56, 242, 255, 0.85)',
   allyEdge: '#1a1204', enemy: '#ff3040', enemyEdge: '#240208',
   homeArrow: '#ffffff',
 };

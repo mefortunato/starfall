@@ -1,105 +1,111 @@
-// Track Q.4: the first-person arms. The soldier's own forearms in the view model, in the armour of the race and faction: sleeve (bodysuit),
-// bracer or gauntlet (Q_ARMS styles in q-race-data.js), and a hand in the soldier's skin tone. They hang on the weapon (they follow its
-// bob, recoil and melee swing) and leave the picture at the bottom of the screen.
+// The first-person arms: the soldier's own arms (the same body, skin, suit and gauntlets others see), with the fingers closed round the weapon.
+// The hands stay on the weapon's holds through its bob, recoil and melee swing, and the arms reach for them from shoulders below the picture (hands.js).
 //
-// Units are the view-model root's (the root is scaled 0.55 in viewmodel.js); an arm is built along +Z from the wrist, so `lookAt` the
-// elbow point turns it.
+// Units are metres from the eye. Each arm is a skinned mesh on its own skeleton, cut down to the triangles of that arm.
 
 import * as THREE from 'three';
-import { Q_ARMS, Q_SKIN_RGB, Q_ACCENT, Q_RACE_LOOK } from './q-race-data.js';
-import { Q_FACTIONS } from './q-character-data.js';
-import { armourMaterial } from './q-armour.js';
+import { Q_ACCENT } from './q-race-data.js';
+import { SOLDIER_LOOKS, BASE_PIECES } from './soldier-data.js';
+import { RACE_DEFAULT_FAMILY } from './gear-data.js';
+import { VIEW_ARMS, curlFor } from './arsenal-data.js';
+import { handRest, closeHand, reach, rigAxes, rigPoint, gripTarget } from './hands.js';
+import { loadBodyFile, loadFamily, loadTex, buildBody, makeSkeleton, pieceGeometry, skinMaterial, suitMaterial, armourMaterial } from './soldier-kit.js';
 
-// Where the hands are, relative to the weapon's model origin (its grip), and where the elbows are (off the bottom of the screen).
-export const Q_ARMS_PLACE = {
-  right: { hand: [0.0, -0.06, 0.04], elbow: [0.34, -0.62, 0.95] },
-  left: { hand: [0.0, -0.05, -0.3], elbow: [-0.45, -0.62, 0.9] },
-};
+const V = () => new THREE.Vector3();
 
-const mats = new Map();
-function mat(id, make) { if (!mats.has(id)) mats.set(id, make()); return mats.get(id); }
-const shared = (m) => { m.userData.shared = true; return m; };   // (disposeGun in viewmodel.js frees geometry that is not shared)
+/** The triangles of `index` whose corners all hang mostly on `bones` (a set of bone indices). */
+export function trianglesOn(index, skinIndex, skinWeight, bones) {
+  const on = (v) => { let s = 0; for (let k = 0; k < 4; k++) if (bones.has(skinIndex[v * 4 + k])) s += skinWeight[v * 4 + k]; return s > 0.6; };
+  const out = [];
+  for (let i = 0; i < index.length; i += 3) if (on(index[i]) && on(index[i + 1]) && on(index[i + 2])) out.push(index[i], index[i + 1], index[i + 2]);
+  return out;
+}
 
-function buildArm(style, faction, look, side) {
-  const A = Q_ARMS[style] || Q_ARMS.standard, F = Q_FACTIONS[faction] || Q_FACTIONS.aurex, acc = Q_ACCENT[faction] || Q_ACCENT.aurex;
-  const g = new THREE.Group();
-  const add = (geo, m, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
-    const mesh = new THREE.Mesh(geo, m);
-    mesh.position.set(x, y, z); mesh.rotation.set(rx, ry, rz);
-    shared(mesh);
-    g.add(mesh);
-    return mesh;
-  };
-  const skin = mat(`skin|${look.skin}|${look.tint}|${look.glow ? faction : '-'}`, () => {
-    const c = new THREE.Color(Q_SKIN_RGB[look.skin] || Q_SKIN_RGB.light);
-    if (look.tint) c.multiply(new THREE.Color(look.tint));
-    const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, metalness: 0 });
-    if (look.glow) { m.emissive = new THREE.Color(acc.light); m.emissiveIntensity = look.glow.intensity * 0.9; }
-    return m;
-  });
-  const suit = mat(`suit|${faction}`, () => new THREE.MeshStandardMaterial({ color: F.suit, roughness: 0.72, metalness: 0.15 }));
-  const plate = armourMaterial(faction, 'plate'), trim = armourMaterial(faction, 'trim'), dark = armourMaterial(faction, 'dark'), glow = armourMaterial(faction, 'glow');
-  const h = A.hand, sx = side;
-  // hand: a palm, curled fingers and a thumb (the weapon sits in them)
-  add(new THREE.BoxGeometry(0.075 * h, 0.05 * h, 0.1 * h), skin, 0, 0, -0.05 * h);
-  add(new THREE.BoxGeometry(0.078 * h, 0.032 * h, 0.05 * h), skin, 0, -0.035 * h, -0.095 * h, 0.5);
-  add(new THREE.BoxGeometry(0.026 * h, 0.03 * h, 0.07 * h), skin, -sx * 0.05 * h, 0.012 * h, -0.07 * h, 0, sx * 0.35);
-  // a glove cuff where the hand meets the bracer
-  add(new THREE.CylinderGeometry(A.sleeve * 0.95, A.sleeve * 0.88, 0.05, 12).rotateX(Math.PI / 2), dark, 0, 0, 0.03);
-  // bracer / gauntlet
-  const bl = A.bracerLen, br = A.bracer;
-  add(new THREE.CylinderGeometry(br * 1.12, br, bl, 14, 1, true).rotateX(Math.PI / 2), plate, 0, 0, 0.055 + bl / 2);
-  add(new THREE.TorusGeometry(br * 1.08, 0.008, 4, 14), trim, 0, 0, 0.055 + bl);
-  add(new THREE.TorusGeometry(br * 1.0, 0.008, 4, 14), trim, 0, 0, 0.06);
-  add(new THREE.BoxGeometry(0.014, 0.008, bl * 0.6), glow, 0, br * 1.12 + 0.002, 0.055 + bl * 0.5);
-  if (A.knuckle) {   // heavy fist plate
-    add(new THREE.BoxGeometry(0.095 * h, 0.03, 0.075), plate, 0, 0.032 * h, -0.05 * h);
-    add(new THREE.BoxGeometry(0.1 * h, 0.034, 0.022), trim, 0, 0.03 * h, -0.1 * h);
-    add(new THREE.CylinderGeometry(br * 1.35, br * 1.2, 0.04, 14).rotateX(Math.PI / 2), dark, 0, 0, 0.055 + bl + 0.02);
+/** A geometry sharing `geo`'s vertices with only one arm's triangles; keeps the material groups. */
+function armOf(geo, bones) {
+  const g = new THREE.BufferGeometry(), idx = geo.index.array, ji = geo.attributes.skinIndex.array, jw = geo.attributes.skinWeight.array, all = [];
+  for (const [k, a] of Object.entries(geo.attributes)) g.setAttribute(k, a);
+  for (const r of geo.groups.length ? geo.groups : [{ start: 0, count: idx.length, materialIndex: 0 }]) {
+    const t = trianglesOn(idx.subarray(r.start, r.start + r.count), ji, jw, bones);
+    if (geo.groups.length) g.addGroup(all.length, t.length, r.materialIndex);
+    for (const v of t) all.push(v);
   }
-  if (A.fin) {   // swept blade off the back of the forearm
-    const geo = new THREE.BufferGeometry().setFromPoints([[0, 0, 0.1], [0, 0, 0.1 + bl], [0, 0.0, 0.1 + bl * 0.15]].map(([x, y, z], i) => new THREE.Vector3(x, br * 1.1 + (i === 2 ? 0.12 : 0), z)));
-    geo.computeVertexNormals();
-    add(geo, mat(`fin|${faction}`, () => { const q = trim.clone(); q.side = THREE.DoubleSide; return q; }));
-  }
-  // sleeve of the bodysuit up to the elbow
-  add(new THREE.CylinderGeometry(A.sleeve * 1.05, A.sleeve, 1.4, 12, 1, true).rotateX(Math.PI / 2), suit, 0, 0, 0.055 + bl + 0.7);
-  if (A.lines) for (const sy of [-1, 1]) add(new THREE.BoxGeometry(0.008, 0.006, 1.1), glow, sy * A.sleeve * 0.62, A.sleeve * 0.8, 0.055 + bl + 0.55);
-  if (Q_RACE_LOOK[look.race]?.skinGlow) add(new THREE.SphereGeometry(0.012, 6, 4), glow, 0, 0.03, -0.1);   // a lit node on the back of the hand
+  g.setIndex(all);
   return g;
 }
 
 /**
- * The first-person arms of a soldier: { group, setWeapon(weaponId, hasLeft), follow(weaponObject), dispose }. `look` is the pickLook
- * result of the player (skin, tint, glow); `faction` 'aurex' | 'unbound'.
+ * The first-person arms of a soldier: { group, setWeapon(weaponObject), setHands(worn piece), follow(weaponObject), dispose }. `look` is pickLook's
+ * result; `hands` the worn gauntlets ({ f, t }), null for none, undefined for the race's own. The arms appear once their files are loaded.
  */
-export function makeArms(faction, look) {
-  const group = new THREE.Group();
+export function makeArms(faction, look, hands) {
+  const group = new THREE.Group(), arms = {}, made = [];
   group.name = 'q-arms';
-  const arms = { right: null, left: null };
-  for (const side of ['right', 'left']) {
-    const a = buildArm(look.style, faction, look, side === 'right' ? 1 : -1);
-    const P = Q_ARMS_PLACE[side];
-    const holder = new THREE.Group();
-    holder.position.set(...P.hand);
-    a.position.set(0, 0, 0);
-    holder.add(a);
-    holder.lookAt(new THREE.Vector3(...P.elbow));   // (the group is still at the origin, so the target is in its frame)
-    group.add(holder);
-    arms[side] = holder;
-  }
+  let gone = false, want = hands === undefined ? { f: RACE_DEFAULT_FAMILY[look.race] || 'weave', t: 1 } : hands, turn = 0;
+  for (const side of ['right', 'left']) { arms[side] = new THREE.Group(); arms[side].rotation.y = Math.PI; arms[side].visible = false; group.add(arms[side]); }
+  let parts = null, held = null;
+  /** Hands onto the weapon where it stands now. A shoulder comes along when the arm is too short: it is never in the picture. */
+  const pose = () => {
+    if (!parts || !held) return;
+    const H = held.userData.holds, size = held.scale.x;
+    for (const [side, s, hold] of [['right', 1, H.right], ['left', -1, H.left]]) {
+      const arm = arms[side], { hand } = parts[side];
+      arm.visible = !!hold;
+      if (!hold) continue;
+      const shoulder = V().set(VIEW_ARMS.shoulder[0] * s, VIEW_ARMS.shoulder[1], VIEW_ARMS.shoulder[2]), q = new THREE.Quaternion(), turn = new THREE.Quaternion().setFromAxisAngle(V().set(0, 1, 0), Math.PI);
+      arm.scale.setScalar(size); arm.position.set(0, 0, 0); arm.updateMatrix();
+      // the weapon in the arm's own axes: turned half round, in body metres
+      const pos = held.position.clone().applyQuaternion(turn).divideScalar(size); q.copy(turn).multiply(held.quaternion);
+      const g = gripTarget(hand, hold, pos, q, 1), from = shoulder.clone().applyQuaternion(turn).divideScalar(size), gap = g.wrist.clone().sub(from), len = (hand.a + hand.b) * 0.97;
+      if (gap.length() > len) from.addScaledVector(gap.normalize(), g.wrist.distanceTo(from) - len);
+      arm.updateMatrixWorld(true);
+      const R = rigAxes(arm), move = from.sub(rigPoint(R, hand.bones[0]));
+      arm.children[0].position.add(move); arm.updateMatrixWorld(true);
+      closeHand(hand, curlFor(H.kind, side, hold.palm[1] > 0.5));
+      reach(hand, g.wrist, V().set(VIEW_ARMS.elbow[0] * s, VIEW_ARMS.elbow[1], VIEW_ARMS.elbow[2]).applyQuaternion(turn), g.q, R);
+    }
+  };
+  const mesh = (side, geo, mat, skeleton, parent) => {
+    const m = new THREE.SkinnedMesh(geo, mat);
+    m.frustumCulled = false; m.userData.shared = true; m.bind(skeleton, new THREE.Matrix4()); parent.add(m); made.push(geo);
+    return m;
+  };
+  const sexFile = look.body === 'female' ? 'f' : 'm', S = (SOLDIER_LOOKS[look.race] || SOLDIER_LOOKS.terran)[look.body === 'female' ? 'female' : 'male'], skin = S.skins[look.skin] || S.skins.light;
+  const ready = Promise.all([loadBodyFile(), loadTex(`skin-${skin}`, true), loadTex('suit-n'), loadTex('suit-m')]).then(([file, map, n, k]) => {
+    if (gone) return null;
+    const body = buildBody(file, `${SOLDIER_LOOKS[look.race] ? look.race : 'terran'}-${sexFile}`), mats = [skinMaterial(skin, map, look.tint, look.glow && { color: Q_ACCENT[faction]?.light, intensity: look.glow.intensity }), suitMaterial(faction, n, k)];
+    const built = {};
+    for (const [side, s] of [['right', 'r'], ['left', 'l']]) {
+      const { root, skeleton } = makeSkeleton(body), bones = new Set(body.names.flatMap((b, i) => (new RegExp(`^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky).*_${s}$`).test(b) ? [i] : [])));
+      const hand = handRest(new Map(skeleton.bones.map((b) => [b.name, b])), s);
+      arms[side].add(root);
+      mesh(side, armOf(body.geo[0], bones), mats, skeleton, arms[side]);
+      built[side] = { bones, skeleton, hand };
+    }
+    parts = built; pose();
+    return { body, built };
+  });
+  const dressHands = async () => {
+    const mine = ++turn, R = await ready, w = want?.f ? want : BASE_PIECES.includes('hands') ? { f: 'base', t: 1 } : null;
+    if (!R || gone) return;
+    const fam = w && await loadFamily(w.f);
+    if (gone || mine !== turn) return;
+    for (const side of ['right', 'left']) {
+      const b = R.built[side];
+      for (const m of arms[side].children.filter((o) => o.userData.gauntlet)) arms[side].remove(m);
+      const geo = fam && pieceGeometry(R.body, w.f, 'hands', fam.file);
+      if (geo) mesh(side, armOf(geo[0], b.bones), armourMaterial(faction, w.f, w.t || 1, fam), b.skeleton, arms[side]).userData.gauntlet = true;
+    }
+  };
+  const done = dressHands().catch((e) => console.warn('first-person arms not loaded', e.message));
   return {
-    group, arms,
-    /** Which arms to show for a weapon: both on a long gun, the right alone on a pistol, a blade or the mender. */
-    setWeapon(weapon, { oneHanded = false } = {}) {
-      arms.right.visible = !!weapon;
-      arms.left.visible = !!weapon && !oneHanded;
-    },
-    /** Follow the weapon model's bob, kick and swing (position and rotation in the view-model root). */
-    follow(obj) {
-      if (!obj) return;
-      group.position.copy(obj.position); group.quaternion.copy(obj.quaternion);
-    },
-    dispose() { group.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); },
+    group, arms, ready: done,
+    /** The weapon in hand (viewmodel.js gunModel) or null: its holds say where the hands go. */
+    setWeapon(obj) { held = obj || null; group.visible = !!held; pose(); },
+    /** The gauntlets changed: { f, t } or null. */
+    setHands(piece) { if (piece?.f === want?.f && piece?.t === want?.t) return; want = piece || null; dressHands().catch(() => {}); },
+    /** Follow the weapon through its bob, kick and swing. */
+    follow(obj) { if (obj) { held = obj; pose(); } },
+    dispose() { gone = true; for (const g of made) g.dispose(); },
   };
 }

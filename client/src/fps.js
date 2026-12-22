@@ -13,7 +13,7 @@ import { moveBody, raceBody } from '../../shared/game/physics.js';
 import { NEUTRAL_STATS } from '../../shared/game/stats.js';
 import { weaponFx, prepareShot, afterShot } from '../../shared/game/systems/weapon-mods.js';
 import { ViewModel } from './viewmodel.js';
-import { weaponTier } from './weapon-models-logic.js';
+import { weaponTier } from './arsenal-data.js';
 import { getBase } from '../../shared/game/items.js';
 import { CameraRig } from './camera-rig.js';
 import { sfx } from './sfx.js';

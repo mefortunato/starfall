@@ -8,7 +8,6 @@ import { PRESETS } from '../client/src/quality.js';
 import { GRASS } from '../client/src/grass-data.js';
 import { GrassField } from '../client/src/grass-field.js';
 import { facade, membrane, moulded, organic, scanRock } from '../client/src/surface-detail.js';
-import { armourDetail, armourMaterial } from '../client/src/q-armour.js';
 
 const pub = (rel) => new URL(`../client/public${rel}`, import.meta.url);
 const flat = { heightAt: () => 2 };
@@ -53,16 +52,6 @@ test('every surface sets colour and roughness nodes', () => {
     plate: moulded(N(), { base: '#eeeeee', metal: '#888888', rough: 0.4, metalness: 0.2 }), cloth: moulded(N(), { base: '#333333', rough: 0.7, metalness: 0.1, cloth: true }),
   };
   for (const [name, m] of Object.entries(all)) assert.ok(m.colorNode && m.roughnessNode, name);
-});
-
-test('the race preview (classic WebGL) keeps plain armour; a match gets the worn node surface', () => {
-  assert.equal(armourDetail.on, false);
-  assert.ok(!armourMaterial('aurex', 'plate').isNodeMaterial);
-  armourDetail.on = true;
-  try {
-    for (const f of ['aurex', 'unbound']) assert.ok(armourMaterial(f, 'plate').isNodeMaterial, f);
-    assert.ok(!armourMaterial('aurex', 'glow').isNodeMaterial, 'lamps stay clean');
-  } finally { armourDetail.on = false; }
 });
 
 test('the fonts and the menu picture the stylesheet names are shipped, with the font licence', () => {

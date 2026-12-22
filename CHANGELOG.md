@@ -18,6 +18,9 @@ online.
 - Graphics presets (low, medium, high) chosen from your device.
 - A new look: golden-hour light and haze, a ringed planet over scanned cliffs and ground, fields of moving grass (Medium and
   High), ambient occlusion and light shafts (High), worn armour and hulls, and a redesigned menu and HUD.
+- New soldiers: male and female bodies for each race, eight armour families whose pieces fit the body one by one, and
+  running, turning and slopes with arms and legs in step.
+- New models for all eleven weapons, with extra parts on better ones, held in both hands in first and third person.
 - A "Report a bug or idea" form in the menu footer and the key-binding screen.
 - Online play on one shared match, with a "server full" and "online is off" message instead of a dead button.
 

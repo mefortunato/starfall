@@ -189,9 +189,9 @@ try {
     await page.screenshot({ path: path.join(out, 'pairing-mobile.png') });
   }, { viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  // Q.2: the Quaternius base character is the default body of every soldier. The picker shows it, a solo match uses it for me and for a
+  // Q.2: the soldier model (soldier-kit.js) is the default body of every soldier. The picker shows it, a solo match uses it for me and for a
   // remote bot of each faction, `?oldchar` brings the old model back, and a failed asset load falls back to the old one by itself.
-  if (!existsSync(path.join(root, 'client/public/models/q/base/Superhero_Male_FullBody.glb'))) console.log(formatResultLine({ name: 'qchar-spike', skipped: true }), '\nskip qchar-spike: client/public/models/q/base/Superhero_Male_FullBody.glb is missing (Q.1b base characters)');
+  if (!existsSync(path.join(root, 'client/public/models/soldier/body.sfm'))) console.log(formatResultLine({ name: 'qchar-spike', skipped: true }), '\nskip qchar-spike: client/public/models/soldier/body.sfm is missing');
   else await scenario(browser, 'qchar-spike', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true, race: 'terran' });
