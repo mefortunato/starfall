@@ -4,7 +4,8 @@
 // Quaternius files do not load.
 //
 // QCharacter extends Character, so game.js, the race picker and the capture tools keep the same API (animate, setWeapon, swing,
-// flinch, die, revive, relocate, group, height, ...). Until the Quaternius model has loaded it simply is the old character.
+// flinch, die, revive, relocate, group, height, ...). Until its body and armour have loaded it is not drawn (never the old model); preloadSoldiers()
+// fetches everything on the menu, and a match starts when that is done.
 // The locomotion state comes from the same inputs Character gets: the position and aim of `group` (the game passes
 // motion.real) or the treadmill `speed` (the race picker), plus `airborne` and the action calls.
 //
@@ -26,15 +27,15 @@ import { deathParams } from './action-anim.js';
 import { loadGait } from './gait-look.js';
 import { getRace } from '../../shared/races.js';
 import { Q_MODEL, Q_CLIPS, Q_MOTION, Q_BONES, Q_LOOK_BY_RACE, Q_GAIT, Q_ACTION, Q_DEATH, Q_LOD } from './q-character-data.js';
-import { Q_ACCENT, pickLook, lookPrefs } from './q-race-data.js';
+import { Q_ACCENT, Q_RACE_LOOK, pickLook, lookPrefs } from './q-race-data.js';
 import { makeLocoState, locoStep, torsoTwist, gaitStep, weaponUp, curve } from './q-locomotion.js';
 import { makeTwister, release, keep, rotateBoneWorld } from './q-twist.js';
 import { handRest, limbRest, closeHand, reach, rigAxes, rigPoint, rigTurn, gripTarget, heldAt } from './hands.js';
 import { CARRY, CARRY_MOVE, curlFor, WEAPON_SIZE, PLAIN_HOLDS, BLADE_ARMS, RAM_BLOW } from './arsenal-data.js';
 import { retargetClips } from './retarget.js';
-import { SOLDIER, SOLDIER_LOOKS, OPEN_HELMS } from './soldier-data.js';
+import { SOLDIER, SOLDIER_LOOKS, FAMILY_PAINT, OPEN_HELMS } from './soldier-data.js';
 import { RACE_DEFAULT_FAMILY, fullSetWorn } from './gear-data.js';
-import { buildBody, makeSkeleton, loadBodyFile, loadTex, dress, outfit, suitMaterial, skinMaterial, hairMaterial, eyeMaterial } from './soldier-kit.js';
+import { buildBody, makeSkeleton, loadBodyFile, loadFamily, loadTex, dress, outfit, suitMaterial, skinMaterial, hairMaterial, eyeMaterial } from './soldier-kit.js';
 
 // ------------------------------------------------------------------ the switch
 
@@ -114,6 +115,33 @@ async function loadHead(L) {
   return { skin, skinT, hair, hairT, brow, browT, lashT, eye: S.eyes, eyeT };
 }
 
+/** Every texture a head can need: [name, is colour]. */
+export function headTextures() {
+  const out = new Set(['brow-m', 'brow-f', 'lash']);
+  for (const [race, S] of Object.entries(SOLDIER_LOOKS)) {
+    out.add(`eye-${S.eyes}`);
+    for (const sex of ['male', 'female']) {
+      for (const skin of Object.values(S[sex].skins)) out.add(`skin-${skin}`);
+      for (const [h] of Q_RACE_LOOK[race].hair[sex]) if (h && h !== 'none') out.add(`hair-${h}`);
+    }
+  }
+  return [...out];
+}
+
+let preloading = null;
+/** Loads every body, head and armour family once, so a soldier is complete the moment it appears. Never rejects; does nothing with the old model. */
+export function preloadSoldiers() {
+  if (!qcharEnabled()) return Promise.resolve();
+  return (preloading ||= (async () => {
+    const files = Promise.allSettled([...headTextures().map((t) => loadTex(t, true)), ...Object.keys(FAMILY_PAINT).map((f) => loadFamily(f))]);
+    for (const race of Object.keys(SOLDIER_LOOKS)) for (const sex of ['male', 'female']) {
+      await loadQ(race, sex);
+      await new Promise((r) => setTimeout(r));   // building a body takes a moment: let the menu draw in between
+    }
+    await files;
+  })());
+}
+
 // ------------------------------------------------------------------ helpers
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -140,6 +168,7 @@ export class QCharacter extends Character {
   constructor(race, color, name, opts = {}) {
     super(race, color, name, { ...opts, skipModel: true });
     this.q = null;
+    this.shown = false; this.root.visible = false;   // nothing is drawn until the body and its armour are there
     this.dead = false;
     this.armed = false; this.meleeHeld = false;
     this.pos = { x: 0, z: 0, ok: false };
@@ -163,8 +192,16 @@ export class QCharacter extends Character {
     Promise.all([loadQ(this.race.id, this.qlook.body), loadHead(this.qlook).catch(() => null)]).then(([asset, head]) => {
       if (this.disposed) return;
       if (asset && head) this.installQ(asset, head);
-      else loadRaceModel(this.race.id).then((gltf) => { if (gltf && !this.disposed) this.useModel(gltf); });   // the files failed: the old body
+      else loadRaceModel(this.race.id).then((gltf) => { if (this.disposed) return; if (gltf) this.useModel(gltf); this.show(); });   // the files failed: the old body
     });
+  }
+
+  /** Everything is loaded: draw the soldier and the weapon. */
+  show() {
+    this.shown = true;
+    this.root.visible = true;
+    if (this.hbody) this.hbody.visible = true;
+    if (this.weaponRig) this.weaponRig.visible = true;
   }
 
   /** Level of detail: far soldiers use simpler meshes and drop the eyes, brows and hair (Q_LOD). */
@@ -191,7 +228,7 @@ export class QCharacter extends Character {
   dressUp() {
     const Q = this.q, h = this.gear().head;
     this.dressed = dress(Q.scene, Q.asset.body, Q.skeleton, Q.faction, outfit(this.gear(), { openHelm: h?.f ? this.openHelm(h.f) : false, openFamilies: OPEN_HELMS })).then((m) => {
-      if (m && !this.disposed) { const t = this.qLod ?? 0; this.qLod = -1; this.setLod(t); }
+      if (m && !this.disposed) { const t = this.qLod ?? 0; this.qLod = -1; this.setLod(t); this.show(); }
       return m;
     });
     return this.dressed;
@@ -227,6 +264,7 @@ export class QCharacter extends Character {
     this.hbody.add(this.yaw);
     const k = (getRace(this.race.id).height / SOLDIER.height) * 0.98;
     this.hbody.scale.setScalar(k);
+    this.hbody.visible = this.shown;
     this.group.add(this.hbody);
     this.height = SOLDIER.height * k;
     if (this.label) this.label.position.y = this.height + 0.35;
@@ -272,6 +310,7 @@ export class QCharacter extends Character {
     this.holds = obj ? obj.userData.holds || PLAIN_HOLDS.rifle : null;
     this.up = 1;
     super.setWeapon(obj, this.q ? WEAPON_SIZE * this.q.k : scale);
+    if (this.weaponRig) this.weaponRig.visible = this.shown;
   }
 
   recoil(w) { super.recoil(w); this.sinceShot = 0; }

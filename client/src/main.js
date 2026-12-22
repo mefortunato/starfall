@@ -5,7 +5,8 @@ import { mountFeedback, noteSeen } from './feedback.js'; // first: it starts the
 import * as THREE from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { createRacePicker } from './racepicker.js';
-import { qPrefs } from './q-character.js';
+import { qPrefs, preloadSoldiers } from './q-character.js';
+import { MODEL_WAIT } from './q-character-data.js';
 import { joinLook } from './q-race-data.js';
 import { createProfessionPicker } from './profession-picker.js';
 import { PROFESSIONS } from '../../shared/game/professions-data.js';
@@ -36,11 +37,11 @@ import { mountDesktopOnly } from './desktop-only.js';
 import { startVillageKit } from './village-kit.js';
 
 mountDesktopOnly(); // desktop-first (owner decision 2026-12-14): a notice with "Try anyway" on touch-only devices
-startVillageKit(); // Q.11: outposts from the Medieval Village MegaKit; the procedural ones stay if it fails or with ?procvillage
-startPropKit(); // Q.10: crates, barrels, lockers, mines and more from the Essentials Kit; the procedural props stay if it fails or with ?procprops
-startArsenal();   // the held weapons; plain built-in ones stay if it fails or with ?procgun
-startCreatureKit(); // Q.7: animated creature models (Vey and pets) from Ultimate Monsters and the Essentials Kit; the procedural creatures stay if it fails or with ?proccreatures
-startNatureKit(); // Q.6: trees, bushes, rocks and ground cover from the nature kit; the procedural ones stay if it fails
+const loadVillageKit = startVillageKit(); // Q.11: outposts from the Medieval Village MegaKit; the procedural ones stay if it fails or with ?procvillage
+const loadPropKit = startPropKit(); // Q.10: crates, barrels, lockers, mines and more from the Essentials Kit; the procedural props stay if it fails or with ?procprops
+const loadArsenal = startArsenal();   // the held weapons; plain built-in ones stay if it fails or with ?procgun
+const loadCreatureKit = startCreatureKit(); // Q.7: animated creature models (Vey and pets) from Ultimate Monsters and the Essentials Kit; the procedural creatures stay if it fails or with ?proccreatures
+const loadNatureKit = startNatureKit(); // Q.6: trees, bushes, rocks and ground cover from the nature kit; the procedural ones stay if it fails
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -53,6 +54,13 @@ const rendererReady = renderer.init().then(() => {
   applyToRenderer(renderer); // pixel ratio, shadow map
 });
 
+// Every model a match needs. It loads on the menu (the race preview's own files first), and a match starts only when it is there, so
+// nobody sees plain stand-in models change into the real ones.
+let modelsReady = null;
+const loadModels = () => (modelsReady ||= Promise.race([
+  Promise.allSettled([preloadSoldiers(), loadVillageKit, loadPropKit, loadArsenal, loadCreatureKit, loadNatureKit]),
+  new Promise((r) => setTimeout(r, MODEL_WAIT * 1000)),
+]));
 const store = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(`starfall.${k}`)) ?? d; } catch { return d; } },
   set: (k, v) => localStorage.setItem(`starfall.${k}`, JSON.stringify(v)),
@@ -70,6 +78,7 @@ $('name').value = localStorage.getItem('starfall.name') || '';
 const profPicker = createProfessionPicker($('prof-picker'), store.get('profession', null));
 profPicker.onChange((id) => store.set('profession', id));
 const picker = createRacePicker($('race-picker'), $('race-preview'), localStorage.getItem('starfall.race'));
+loadModels();
 // The menu fits the screen without a scroll bar: the sections of index.html go into three tabs (ui-tabs.js); each tab's note
 // shows the current pick, so nothing is hidden that you need to see. The pairing, callsign and play buttons stay under them.
 const menuTabs = makeTabs({
@@ -267,7 +276,7 @@ async function playSolo() {
   if (problem) { status(problem); armory.open(); return; }
   status('Preparing the battlefield…');
   document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
-  await rendererReady;
+  await Promise.all([rendererReady, loadModels()]);
   const seed = (store.get('soloSeed', 1000) + 1) >>> 0;
   store.set('soloSeed', seed);
   net = await startSolo({ seed, soldiers: prefs.size, skill: prefs.skill, settings: { ...armory.settings(), combat: prefs.combat, ...(new URLSearchParams(location.search).has('fog') ? { vision: true } : new URLSearchParams(location.search).has('nofog') ? { vision: false } : {}) } }, router()); // ?fog / ?nofog: force the fog of war on or off in solo (U.4: on by default, VISION.sandbox in vision-data.js; ?nofog is for smoke scenarios that need a fully visible map)
@@ -284,7 +293,7 @@ async function playOnline(retry = false, via = null) {
     refusedText = '';
     document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
   }
-  await rendererReady;
+  await Promise.all([rendererReady, loadModels()]);
   let closed = false;
   const mine = net = connectOnline(router(), () => {
     if (net !== mine || closed) return; // a stale or repeated close (the socket reports both error and close)

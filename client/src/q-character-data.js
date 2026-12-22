@@ -128,3 +128,6 @@ export const Q_DEATH = { clipFall: [0, -1], fit: 1.5, fadeIn: 0.08 };
 
 // Level of detail by RenderBudget tier (0 near .. 2 far): what is not drawn (`qrole`s of the parts on the head). Body and armour swap to simpler meshes.
 export const Q_LOD = [[], ['eyes', 'brow', 'lash'], ['eyes', 'brow', 'lash', 'hair']];
+
+/** The longest a match waits for the models to load, seconds; after that it starts and soldiers appear as they get ready. */
+export const MODEL_WAIT = 45;
