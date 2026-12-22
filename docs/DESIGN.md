@@ -2097,6 +2097,21 @@ game is unchanged. Numbers are in `guard-data.js` and `duel-data.js`; they win o
 - Bots against bots (60 duels a pair, `node tools/duel-yard.mjs`): median duel 12 to 17 s. Level 2 beats 1 by 51 to 9, 3 beats 2 by 55
   to 5, 4 beats 3 by 42 to 18, 5 beats 4 by 33 to 26. Scripted stand-ins for people say little about fun: only playing does.
 
+Looks (2026-12-22, after the owner's first playtest: fun, difficulty scales well, visuals too basic): moves are authored poses in
+`client/src/blade-moves-data.js` (body and first person), played by `blade-moves.js` and timed to the match's windup, so the blade is on
+the target when the blow falls. Quick swings alternate forehand and backhand; guard, guard break, Lunge and stagger have their own poses.
+The wrist stays nearly straight in
+every pose (`swordGrip` in `hands.js`; `tests/blade-moves.test.js` holds the limit). `blade-fx.js` draws the trail along the blade's real path, the lit edge of a windup and the guard's ward, whose rim burns down while it
+can still stagger.
+
+**Later (owner note 2026-12-22): each tier swings differently.** In the reference every tier's swing worked differently, which gave each its own
+way to play. M.2 should give Medium and Heavy their own swing mechanics (timing, reach, arc, number of blows, not only damage). Rules go in
+`GUARD.swings` per frame, looks in a further set beside `BLADE_SETS.light`. Only Light is worked on for now.
+
+**Later (owner direction 2026-12-22): extra combat per profession.** Melee stays the base for everyone. As the match progresses each profession
+opens one further kind of combat of its own: one gets the ranged weapons of today, pet professions get pets, the doctor better poisons, the
+tank something still to be designed. To be worked out together with the ranged balance (M.3), in our own names and IP.
+
 Limits, all for M.2: swings hit soldiers only (not structures or creatures); no lag compensation, so solo only; aim mode only; both
 sides have equal health and speed and no regeneration whatever their race.
 

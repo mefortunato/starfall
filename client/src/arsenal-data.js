@@ -31,6 +31,9 @@ export const VIEW = {
 /** The first-person arms hang from here (metres from the eye; right side, the left is mirrored) and the elbows point this way. */
 export const VIEW_ARMS = { shoulder: [0.17, -0.27, 0.06], elbow: [0.65, -0.75, 0.15] };
 
+/** The same while fighting; the forearm's direction then comes from the move (blade-moves-data.js). */
+export const VIEW_BLADE_ARMS = { shoulder: [0.34, -0.12, 0.02], elbow: [0.60, -0.70, 0.10] };
+
 /**
  * How a soldier carries each kind, in the soldier's own axes (x left, y up, z forward; metres on a 1.8 m body). `butt`: where the stock sits,
  * measured from the point `along` the line collarbone to shoulder; `ready`: position from the chest, muzzle direction and up when running; `at`: position

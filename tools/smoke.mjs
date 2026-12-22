@@ -2395,10 +2395,11 @@ try {
     const guard = await D(() => { const m = window.starfall.game.net.match, { me, foe, run } = window.duelT, up = m.guard.of(me).guardAt !== null, before = me.hp; run(0.3); return { up, lost: Math.round(before - me.hp), stagger: m.guard.staggered(foe) }; });
     await page.waitForTimeout(150);
     guard.cue = await page.textContent('#guard-cue');
+    guard.poses = await D(() => { const g = window.starfall.game, b = g.bodyOf(`p${window.duelT.foe.id}`).character; return [g.soldier.viewModel.fight?.state, b.fight?.state ?? 'no body']; });
     await page.screenshot({ path: path.join(out, 'duel-yard-guarded.png') });
     await page.mouse.up({ button: 'right' }); await page.waitForTimeout(200);
     guard.down = await D(() => window.starfall.game.net.match.guard.of(window.duelT.me).guardAt === null);
-    if (!guard.up || guard.lost !== 4 || !guard.stagger || !/Guarded/.test(guard.cue) || !guard.down) throw new Error(`the right button should guard and stagger the rival: ${JSON.stringify(guard)}`);
+    if (!guard.up || guard.lost !== 4 || !guard.stagger || !/Guarded/.test(guard.cue) || guard.poses.join() !== 'guard,stagger' || !guard.down) throw new Error(`the right button should guard and stagger the rival: ${JSON.stringify(guard)}`);
     // the wheel zooms out to third person and back
     await page.mouse.wheel(0, 100); await page.waitForTimeout(700);
     if (!(await D(() => window.starfall.game.soldier.rig.thirdPerson))) throw new Error('the wheel should zoom out');

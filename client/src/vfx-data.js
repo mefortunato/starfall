@@ -73,6 +73,12 @@ export const SWING = Object.freeze({
   teamMix: 0.35, sparks: 7, heavySparks: 12, hitFlash: Object.freeze({ light: 1.4, heavy: 2.6 }), hot: '#ffffff',
 });
 
+/** Committed blades (vfx.js clash, cut): sparks of a blow on a guard and of a cut that lands. */
+export const CLASH = Object.freeze({
+  strong: Object.freeze({ flash: 1.0, flashFor: 0.10, sparks: 24, speed: Object.freeze([5, 15]) }), soft: Object.freeze({ flash: 0.5, flashFor: 0.08, sparks: 12, speed: Object.freeze([3, 7]) }),
+  spread: 1.15, ring: 0.65, ember: '#ffb45a', slit: Object.freeze({ light: 0.42, heavy: 0.62 }),
+});
+
 /** Projectile exhaust (rocket and shell) and the grenade's fuse sparks. */
 export const EXHAUST = Object.freeze({ interval: [0, 0.03, 0.02], smokeLife: 0.9, glint: '#ffd9a0' });
 

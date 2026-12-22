@@ -28,8 +28,10 @@ import { getRace } from '../../shared/races.js';
 import { Q_MODEL, Q_CLIPS, Q_MOTION, Q_BONES, Q_LOOK_BY_RACE, Q_GAIT, Q_ACTION, Q_DEATH, Q_LOD } from './q-character-data.js';
 import { Q_ACCENT, pickLook, lookPrefs } from './q-race-data.js';
 import { makeLocoState, locoStep, torsoTwist, gaitStep, weaponUp, curve } from './q-locomotion.js';
+import { BladeLayer } from './blade-moves.js';
+import { OFF_HOLDS, OFF_CURL, SWORD_GRIP } from './blade-moves-data.js';
 import { makeTwister, release, keep, rotateBoneWorld } from './q-twist.js';
-import { handRest, limbRest, closeHand, reach, rigAxes, rigPoint, rigTurn, gripTarget, heldAt } from './hands.js';
+import { handRest, limbRest, closeHand, reach, rigAxes, rigPoint, rigTurn, gripTarget, swordGrip, flatGrip, heldAt } from './hands.js';
 import { CARRY, CARRY_MOVE, curlFor, WEAPON_SIZE, PLAIN_HOLDS, BLADE_ARMS, RAM_BLOW } from './arsenal-data.js';
 import { retargetClips } from './retarget.js';
 import { SOLDIER, SOLDIER_LOOKS, OPEN_HELMS } from './soldier-data.js';
@@ -276,9 +278,12 @@ export class QCharacter extends Character {
 
   recoil(w) { super.recoil(w); this.sinceShot = 0; }
 
+  /** Fight with the authored blade moves of set `name` (blade-moves.js) from now on; systems/guard.js drives the layer that is returned. null: no more. */
+  setFight(name) { this.fight = name ? new BladeLayer(name, 'body') : null; return this.fight; }
+
   /** A melee swing: the M.3d layer times it (the weapon's attack interval, style, special) and the sword clip is played over that time. */
-  swing(w, special = null, seconds = undefined) {
-    super.swing(w, special, seconds);
+  swing(w, special = null) {
+    super.swing(w, special);
     if (this.q && !this.dead) { const a = this.q.acts.melee; a.paused = true; a.time = 0; }
   }
 
@@ -312,6 +317,7 @@ export class QCharacter extends Character {
       this.yaw.rotation.y = 0;
     }
     this.legs = makeLocoState(); this.offset = 0;
+    this.fight?.clear();
   }
 
   relocate() {
@@ -321,6 +327,7 @@ export class QCharacter extends Character {
     this.lean = { vx: 0, vz: 0, f: 0, l: 0 }; this.sink = { x: 0, v: 0 }; this.feet = [0, 0, 0]; this.vel.f = this.vel.l = 0;
     this.legs = makeLocoState(); this.offset = 0;
     if (this.yaw && !this.dead) this.yaw.rotation.y = 0;
+    this.fight?.clear();
   }
 
   // ---------------------------------------------------------------- per frame
@@ -329,7 +336,9 @@ export class QCharacter extends Character {
     if (!this.q) { super.animate(dt, speed, airborne, motion); return; }
     this.time += dt;
     const Q = this.q, M = Q_MOTION, g = this.group, A = Q.acts, act = this.act;
-    act.update(dt);                                  // M.3d: swing, recoil spring, flinch envelope, death clock
+    const fight = this.fight && !this.dead && this.holds?.kind === 'blade' ? this.fight : null, still = fight?.stop > 0;
+    fight?.update(dt);
+    act.update(still ? 0 : dt);                      // M.3d: swing, recoil spring, flinch envelope, death clock
 
     // --- velocity in the aim frame (from the position when the game moves the group, else the treadmill speed)
     const vel = this.vel;
@@ -394,6 +403,9 @@ export class QCharacter extends Character {
     const share = (key, from, ids) => { const o = {}; let sum = 0; for (const id of ids) { o[id] = set(`${key}.${id}`, from[id]); sum += o[id]; } for (const id of ids) o[id] /= sum || 1; return o; };
     const lower = share('l', lo, [...LOCO, ...AIR]), upper = share('u', up, [...LOCO, 'jumpLoop']);
     const d = set('death', deathGo, follow(dt, 1 / Q_DEATH.fadeIn)), run = set('run', moving ? 1 : 0), blade = set('blade', kind === 'blade' ? 1 : 0);
+    // the fight owns arms and stance; in a run without a move the arms go back to running
+    this.fw = set('fight', !fight ? 0 : fight.busy ? 1 : 1 - 0.55 * lo.jog - 0.95 * lo.sprint, follow(dt, fight?.busy ? 26 : 9)); this.fo = fight && this.fw > 0.01 ? fight : null;
+    this.stand = set('stand', fight && !moving && this.air === 'none' ? 1 : 0, follow(dt, 11));
     const over = Math.max(meleeW, hitW), stR = blade * lerp(BLADE_ARMS.right.idle, BLADE_ARMS.right.run, run), stL = blade * lerp(BLADE_ARMS.left.idle, BLADE_ARMS.left.run, run);
     for (const id of [...LOCO, ...AIR]) A.lower[id].setEffectiveWeight(lower[id] * (1 - d));
     for (const id of [...LOCO, 'jumpLoop']) {
@@ -433,6 +445,7 @@ export class QCharacter extends Character {
     // the action layer (recoil, flinch, swing lean) adds its bone rotations on the same bones
     this.yaw.rotation.y = this.dead ? this.deathYaw : this.offset;
     this.group.updateWorldMatrix(true, false); this.group.updateMatrixWorld(true);
+    if (this.fo && this.stand > 0.01) this.footwork(this.fo.out, this.stand * this.fw);
     if (!this.dead) this.actionRots().forEach((q, i) => q && rotateBoneWorld(Q.driven[i], q));
     if (!this.dead && motion?.groundAt && !airborne) this.plantFeet(dt, motion.groundAt);
     this.placeWeapon();
@@ -450,6 +463,20 @@ export class QCharacter extends Character {
       const h = Math.min(dt, 0.03); S.v += (-M.land.freq * M.land.freq * S.x - 2 * M.land.damp * M.land.freq * S.v) * h; S.x += S.v * h;
     }
     this.hbody.rotation.set(L.f, 0, -L.l);
+  }
+
+  /** The fighting stance: the pelvis sinks, shifts and turns over feet planted apart (blade-moves-data.js `foot`, `hips`). */
+  footwork(o, w) {
+    const Q = this.q, R = rigAxes(Q.scene), [sink, push, stride] = [o.foot.x * w, o.foot.y * w, o.foot.z * w], pts = Q.legs.map((L) => L.bones.map((b) => rigPoint(R, b))), turns = Q.legs.map((L) => rigTurn(R, L.bones[2]));
+    Q.hips.position.y -= sink; Q.hips.position.z += push; Q.hips.updateMatrixWorld(true);
+    rotateBoneWorld(Q.hips, _tq.setFromAxisAngle(_Y, o.hips * w).clone());
+    Q.legs.forEach((L, i) => {
+      const f = pts[i][2], s = i === 0 ? 1 : -1;      // left foot ahead, the right behind and turned out
+      f.z += s * stride * 0.5; f.x += s * 0.035 * w;
+      if (s < 0) f.y += Math.max(0, stride - 0.42) * 0.12;      // a long stride lifts the back heel
+      const q = _tq.setFromAxisAngle(_Y, (s < 0 ? -0.55 : 0.12) * w).clone().multiply(turns[i]);
+      reach(L, f, _v.set(s * 0.12 - (s < 0 ? 0.25 * w : 0), 0, 1).clone(), q, R);
+    });
   }
 
   /** Feet on uneven ground: the hips come down by the lower foot, each leg reaches for the ground under it and the sole follows the slope. Also bends the knees on landing. */
@@ -480,6 +507,7 @@ export class QCharacter extends Character {
     z.lean = z.sway = z.chestYaw = z.headPitch = 0;
     for (const a of z.arms) a.shoulder = a.elbow = 0;
     if (act.active) act.apply(z);
+    const F = this.fo?.out, fw = F ? this.fw : 0, turnF = F ? (F.yaw - F.hips * this.stand) * fw : 0;
     const swinging = !!act.sw, sc = swinging ? Q_ACTION.swing : 1, aimed = C ? this.up : 0;
     // the character's own axes (x its left, z forward), from the group's aim
     this.group.getWorldQuaternion(_gq);
@@ -490,12 +518,13 @@ export class QCharacter extends Character {
     const add = (i, axis, ang) => { if (Math.abs(ang) < 1e-5) return; out[i].premultiply(_tq.setFromAxisAngle(axis, ang)); on[i] = true; };
     out.forEach((q) => q.identity());
     for (let i = 0; i < 3; i++) {
-      add(i, _Y, tw[i] + z.chestYaw * sc * Q_ACTION.yaw[i] + side * M.chestShare[i]);
-      add(i, _X, z.lean * sc * Q_ACTION.lean[i] + look * M.pitchLean / 3);
-      add(i, _Z, z.sway * sc / 3);
+      add(i, _Y, tw[i] + z.chestYaw * sc * Q_ACTION.yaw[i] + side * M.chestShare[i] + turnF * Q_ACTION.yaw[i]);
+      add(i, _X, z.lean * sc * Q_ACTION.lean[i] + look * M.pitchLean / 3 + (F ? F.lean * fw * Q_ACTION.lean[i] : 0));
+      add(i, _Z, z.sway * sc / 3 - (F ? F.tilt * fw / 3 : 0));
     }
     for (const [i, s] of [[3, 0.5], [4, 0.5]]) {   // the head keeps looking where the soldier aims, leaning to the sights
-      add(i, _Y, -side * s);
+      add(i, _Y, (F ? -F.yaw * fw * 0.85 : -side) * s);
+      if (F) add(i, _X, -F.lean * fw * 0.6 * s);
       add(i, _Z, (C ? C.cheek[0] * aimed : 0) * s);
       add(i, _X, z.headPitch * sc * (i === 3 ? Q_ACTION.neck : 1 - Q_ACTION.neck) + look * M.pitchHead * s + (C ? C.cheek[1] * aimed : 0) * s);
     }
@@ -517,9 +546,10 @@ export class QCharacter extends Character {
     const Q = this.q, H = this.holds;
     if (!rig || !H) return;
     const R = rigAxes(Q.scene), C = this.dead ? null : CARRY[H.kind], S = WEAPON_SIZE, hands = Q.hands, act = this.act, pos = new THREE.Vector3(), quat = new THREE.Quaternion(), sw = act.sw, u = sw ? sw.t / sw.dur : 0;
+    const slant = this.fo && !this.dead ? this.fightArms(R, pos, quat) : 0;
     closeHand(hands.r, curlFor(H.kind, 'right'), 1, H.right);
     const locked = C ? (sw && H.kind === 'maul' ? clamp(Math.min(u / 0.12, (1 - u) / 0.2), 0, 1) : 0) : 1;
-    if (locked > 0) heldAt(hands.r, H.right, rigPoint(R, hands.r.bones[2]), rigTurn(R, hands.r.bones[2]), S, pos, quat);
+    if (locked > 0) heldAt(hands.r, H.right, rigPoint(R, hands.r.bones[2]), rigTurn(R, hands.r.bones[2]), S, pos, quat, slant);
     if (C) {
       // the soldier's axes in the rig: x left, y up, z the aim's heading
       const axes = this.group.getWorldQuaternion(new THREE.Quaternion()).premultiply(R.q), chest = rigPoint(R, Q.chest), cq = rigTurn(R, Q.chest).slerp(axes, 1 - CARRY_MOVE.withChest), up = H.kind === 'maul' ? 0.5 * this.up : this.up, M = CARRY_MOVE;
@@ -547,6 +577,27 @@ export class QCharacter extends Character {
     _m.compose(pos, quat, _one).premultiply(Q.scene.matrixWorld).premultiply(this.group.matrixWorld.clone().invert());
     _m.decompose(rig.position, rig.quaternion, _v);
     if (locked < 1 || !C) Q.scene.updateMatrixWorld(true);
+  }
+
+  /** Both arms to where the blade move wants them (weight `fw` over the running arms). The weapon then stands in the right fist as always. */
+  fightArms(R, pos, quat) {
+    const Q = this.q, H = this.holds, o = this.fo.out, w = this.fw, S = WEAPON_SIZE, { l, r } = Q.hands, K = this.fo.knock.x;
+    const axes = this.group.getWorldQuaternion(new THREE.Quaternion()).premultiply(R.q), chest = rigPoint(R, Q.chest), tilt = _tq.setFromAxisAngle(_X.set(1, 0, 0), -this.aimP * 0.6).clone(), turn = axes.clone().multiply(tilt);
+    const at = (v) => v.clone().applyQuaternion(turn).add(chest), pole = (v) => vec(v).applyQuaternion(axes);
+    pos.copy(at(_p.copy(o.pos).add(_v.set(-K * 0.25, K * 0.35, -K)))); quat.copy(turn).multiply(o.q);
+    const high = clamp(o.pos.y * 2.2, 0, 1), poleR = pole([-0.75 - high * 0.4 + o.elbow * 1.5, -1 + high * 0.9, -0.35 + high * 0.2]), poleL = pole([0.8, -1 + high, 0]);
+    const g = swordGrip(r, H.right, pos, quat, S, rigPoint(R, r.bones[0]), poleR, SWORD_GRIP), slant = g.tilt * w;
+    reach(r, g.wrist, poleR, g.q, R, w, SWORD_GRIP.roll);
+    heldAt(r, H.right, rigPoint(R, r.bones[2]), rigTurn(R, r.bones[2]), S, pos, quat, slant);
+    const hold = o.grip > o.brace ? 'grip' : 'brace', on = Math.max(o.grip, o.brace), free = at(o.off);
+    if (on > 0.01) {
+      const h = hold === 'grip' ? swordGrip(l, OFF_HOLDS.grip, pos, quat, S, rigPoint(R, l.bones[0]), poleL, { ...SWORD_GRIP, keep: SWORD_GRIP.keepOff }) : flatGrip(l, OFF_HOLDS[hold], pos, quat, S, rigPoint(R, l.bones[0]), poleL); free.lerp(h.wrist, on);
+      reach(l, free, poleL, on > 0.5 ? h.q : null, R, w, -SWORD_GRIP.roll);
+    } else reach(l, free, pole([0.6, -0.5, -0.8]), null, R, w);
+    if (on <= 0.5) l.bones[2].quaternion.slerp(_tq.identity(), w);
+    closeHand(l, on > 0.5 ? OFF_CURL[hold] : OFF_CURL.free, w);
+    Q.scene.updateMatrixWorld(true);
+    return slant;
   }
 
   dispose() {

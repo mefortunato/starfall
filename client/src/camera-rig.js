@@ -25,6 +25,7 @@ export class CameraRig {
     this.pv = null;      // smoothed pivot: trails the character a little (anim-data CAMERA)
     this.floorCorr = 0;  // smoothed ground clamp
     this.shoulder = 0;   // m to the right of the character, third person (systems/guard.js: so your own back does not hide the enemy)
+    this.punch = { x: 0, y: 0, z: 0 }; // rad added to pitch, yaw and roll of the picture only (blows given and taken, systems/guard.js); aiming ignores it
     this.force1p = false; // a system holds the camera in first person (aim mode, systems/aim.js); the zoom is kept for later
   }
 
@@ -82,7 +83,7 @@ export class CameraRig {
 
   place(cam, dt) {
     const g = this.g, yaw = this.yaw, pitch = this.pitch;
-    cam.rotation.set(pitch, yaw, 0, 'YXZ');
+    cam.rotation.set(pitch + this.punch.x, yaw + this.punch.y, this.punch.z, 'YXZ');
     if (!this.thirdPerson) {
       this.s.eye(cam.position);
       this.actual = 0;

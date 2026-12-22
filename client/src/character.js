@@ -807,12 +807,15 @@ export class Character {
   // ---------------------------------------------------------------- actions (action-anim.js)
 
   /** A melee swing of weapon `w`; `special` is the action id of a Lunge or Stagger ('melee.dash' / 'melee.stagger') or null. */
-  swing(w, special = null, seconds = undefined) {   // seconds: the whole swing's time, instead of the weapon's own (guard.js)
-    this.act.swing(w, SWING.specials[special] || null, seconds);
+  swing(w, special = null) {
+    this.act.swing(w, SWING.specials[special] || null);
   }
 
   /** A ranged shot of weapon `w`: a small kick that settles back. */
   recoil(w) { this.act.recoil(w); }
+
+  /** Authored blade moves (q-character.js); the old models have none. */
+  setFight() { return null; }
 
   /** Took damage worth `frac` of the maximum health from world position `from` ([x, z] or null): a brief flinch. */
   flinch(frac, from = null) {

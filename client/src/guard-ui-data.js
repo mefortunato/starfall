@@ -1,14 +1,18 @@
 // Looks and texts of guard, committed swings and the Duel Yard (systems/guard.js, systems/duel.js). Rules: shared/game/guard-data.js.
 
 export const GUARD_UI = {
-  strike: 0.58,             // share of a swing animation at which the blow falls (the 'in' key of SWING.keys): sets the animation's speed
-  viewStrike: 0.6,          // the same for the first-person swing
   resend: 60,               // ms between tries while a button is held and the match has not answered
   camera: { zoom: 0, shoulder: 1.25, pitch: 0 },   // a duel starts in first person, where nothing hides the rival's windup; the wheel zooms out to a view over the right shoulder (m)
-  panel: { radius: 0.95, height: 1.5, y: 0.35, fresh: 0.26, held: 0.1, first: 0.1, flash: 0.7, flashFor: 180 },   // the light screen of a guard; opacity: fresh, held too long, seen from inside
-  colors: { fresh: '#7fe9ff', held: '#ff9a4d', light: '#e8f6ff', heavy: '#ff7a2e' },
-  glint: { every: 70, light: 0.35, heavy: 0.75 },        // ms between glints on a blade that is winding up, and their size
-  stars: 420,               // ms between the rings over a staggered head
+  style: 'light',           // which set of blade moves everyone uses (blade-moves-data.js)
+  // the ward: a plate of light the guard throws up. `body` in metres on the body, `view` in front of the eye; `arc` rad across; `open` s to unfold
+  ward: { body: { width: 1.15, height: 1.25, y: 1.12, z: 0.62, arc: 1.5 }, view: { width: 0.86, height: 0.52, y: -0.17, z: -0.72, arc: 1.1 }, open: 0.10, close: 0.12, strength: { body: 1, view: 0.55 }, held: 0.55, ring: 0.7 },
+  colors: { fresh: '#6fe3ff', held: '#ff9a4d', light: '#cfeeff', heavy: '#ff7a2e', lunge: '#cfeeff', cut: '#ffd9a0' },
+  trail: { life: { light: 0.15, heavy: 0.24, lunge: 0.14 }, from: 0.16, hdr: { body: 1.5, view: 1.25 }, slice: 0.10 },   // s it lasts; where on the blade (m from the grip) it starts; brightness; rad per slice
+  edge: { size: 0.085, light: 0.55, heavy: 1.0, lunge: 0.55, rise: 0.75 },        // the lit edge of a blade that is winding up: width m, strength, share of the windup until it is full
+  punch: { freq: 17, damp: 0.55, swing: [-0.004, 0.006, 0.016], hit: 0.012, hurt: 0.045, guarded: 0.022, broken: 0.07, clashed: 0.035 },   // rad the picture jumps
+  knock: { guarded: 0.10, held: 0.05, clashed: 0.16, hurt: 0.05 },               // m the blade jumps back
+  lamp: { color: '#dfe9f5', power: 2.6, reach: 1.3, at: [-0.25, 0.25, 0.05] },   // a soft light on my own hands and blade; ends before it reaches anyone
+  freeze: { hit: 0.06, guard: 0.09, held: 0.05, break: 0.11 },                   // s both stand still
   cue: 900,                 // ms a word under the crosshair stays
   text: {
     guarded: 'Guarded! Strike now',

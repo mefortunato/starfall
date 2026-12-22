@@ -91,6 +91,7 @@ client/
   src/surface-detail.js  Shared TSL surfaces: scanRock, organic, membrane, facade, moulded
   src/q-character.js, q-character-data.js  The soldier others see: clips in one gait phase (q-locomotion.js), lean, feet on slopes, both hands on the weapon
   src/soldier-kit.js, soldier-data.js  Bodies, armour pieces and their materials from `models/soldier/*.sfm`; a piece is refitted to each body (made by tools/characters/soldiers/)
+  src/blade-moves.js, blade-moves-data.js, blade-fx.js  Authored sword moves for bodies and first person, one set per fighting style; trail, lit edge, ward
   src/retarget.js, hands.js, q-twist.js  Clips onto our skeleton; arm and finger reach; laying turns over the mixer's pose without drift
   src/arsenal.js, arsenal-data.js  Held weapons from `models/arsenal.sfm` (tools/weapons/): paint, tier parts, where each is held, carried and seen. `tools/weapons/grips.py` solves the wrist and finger joints of every hold for every body so no skin enters the weapon (`grips.json`, built into the model file)
   src/q-arms.js  First-person arms: the same body and sleeves, reaching for the weapon's holds
