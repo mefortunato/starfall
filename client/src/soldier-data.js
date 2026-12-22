@@ -25,7 +25,7 @@ export const PAINT = {
   },
   unbound: {
     plate: ['#3d5c58', 0.62, 0.2], second: ['#74452a', 0.7, 0.3], dark: ['#1c1e1f', 0.68, 0.4], trim: ['#8d7a64', 0.45, 0.85], cloth: ['#3a3129', 0.95, 0],
-    glow: ['#ff7a2c', 0.4, 0], visor: ['#1d0c05', 0.16, 0.5], metal: '#8a7d70', accent: '#b8532a', grime: '#4a3524', wear: 1.0, dirt: 0.8, suit: '#6b5f4a', pad: '#3a332a', glove: '#4a2f1e', glowPower: 5,
+    glow: ['#ff7a2c', 0.4, 0], visor: ['#1d0c05', 0.16, 0.5], metal: '#8a7d70', accent: '#b8532a', grime: '#4a3524', wear: 1.0, dirt: 0.8, suit: '#6b5f4a', pad: '#3a332a', glove: '#2a2723', glowPower: 5,
   },
 };
 /** How a family changes its faction's paint: multipliers on the plate and second colours, roughness and wear. */

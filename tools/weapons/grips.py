@@ -129,19 +129,25 @@ def solve(H, grids, spec, begin=None, press=1):
 
 
 THUMBS = [(b, t) for b in (.05, .02) for t in (.5, .9)]
-def pistol_grip():
+def pistol_grip(size):
     """the right hand on a pistol grip (arsenal.grip): finger on the trigger, the thumb over the back and forward along the left side"""
-    return {"along": W(.80, -.20, -.50), "palm": W(.52, 0, -.85), "at": W(-.014, -.036, .006), "from": W(-1, 0, 0), "flex": {"index": (.35, .85, .45)}, "starts": THUMBS, "steady": .45,
-            "points": [("palm", W(-.014, -.034, .006), 8), ("web", W(-.036, .000, .000), 6), ("index", W(.055, .012, -.006), 9), ("thumb", W(.040, .018, -.025), 12), ("middle", W(.014, -.022, -.021), 5), ("ring", W(.006, -.042, -.021), 5), ("pinky", W(-.004, -.060, -.021), 5)],
+    g = max(0, size - .117); back = W(-.8 * g, -.6 * g, .3 * g)   # a bigger hand sits further back and lower
+    return {"along": W(.80, -.20, -.50), "palm": W(.52, 0, -.85), "at": W(-.014, -.036, .006) + back, "from": W(-1, 0, 0), "flex": {"index": (.35, .85, .45)}, "starts": THUMBS, "steady": .45,
+            "points": [("palm", W(-.014, -.034, .006) + back, 8), ("web", W(-.036, .000, .000) + back, 6), ("index", W(.055, .012, -.006), 9), ("thumb", W(.040, .018, -.025), 12), ("middle", W(.014, -.022, -.021), 5), ("ring", W(.006, -.042, -.021), 5), ("pinky", W(-.004, -.060, -.021), 5)],
             "touch": dict(middle=1, ring=1, pinky=1, thumb=1, palm=1, web=1)}
 def wrapped():
     """the left hand over the right one's fingers, its thumb below and ahead of the other"""
     return {"along": W(.80, -.32, .50), "palm": W(-.42, .05, .90), "at": W(.020, -.036, -.030), "from": W(-1, 0, 0), "flex": {f: (.70, .95, .5) for f in FINGERS}, "starts": [(b, t) for b in (.0, .03) for t in (.0, .4)],
-            "points": [("thumb", W(.084, .016, -.024), 6), ("index", W(.050, -.016, .034), 3)], "touch": dict(index=1, middle=1, ring=1, pinky=.7, thumb=1, palm=.8)}
+            "points": [("palm", W(.020, -.038, -.028), 4), ("thumb", W(.084, .016, -.024), 6), ("index", W(.050, -.016, .034), 3)], "touch": dict(index=1, middle=1, ring=1, pinky=.7, thumb=1, palm=.8)}
 def closed(hold, flex=(.85, 1.05, .65)):
     """a hand closed round whatever is at the hold given in arsenal.py"""
     return {"along": hold["along"], "palm": hold["palm"], "at": hold["p"], "from": -unit(hold["palm"]), "flex": {f: flex for f in FINGERS}, "starts": [(b, t) for b in (.0, .03) for t in (.3, .8)], "steady": .35,
             "points": [("palm", np.array(hold["p"]), 10)], "touch": dict(index=1, middle=1, ring=1, pinky=1, thumb=1, palm=1)}
+
+
+def score(r):
+    """how bad a grip is: skin inside the weapon counts most, then fingers and palm in the air (mm)"""
+    return 8 * max(0, r["deepest_mm"] - .5) + sum(max(0, t - .5) for t in r["touch"]) + r["palm"]
 
 
 def fit_body(job):
@@ -152,12 +158,12 @@ def fit_body(job):
         if not M.get(k):
             continue
         two = M["kind"] == "pistol"; gripped = k == "right" and M["kind"] in ("pistol", "rifle", "heavy"); at = [0, -.02, 0] if gripped or two else M[k]["p"]
-        H = Hand(B, body, side); spec = pistol_grip() if gripped else wrapped() if two else closed(M[k], (.60, .85, .55) if M["kind"] == "rifle" else (.85, 1.05, .65))
+        H = Hand(B, body, side); spec = pistol_grip(np.linalg.norm(H.J[7] - H.w)) if gripped else wrapped() if two else closed(M[k], (.60, .85, .55) if M["kind"] == "rifle" else (.85, 1.05, .65))
         G = [boxed(gun, tri, at)] + [boxed(v, t, at) for v, t in grids]; x, rep[k] = solve(H, G, spec)
-        for press, back, th in ((2, .015, .6), (4, .04, .2), (3, .06, 1.0)):   # something still goes in: other ways in, pressing harder
-            if rep[k]["deepest_mm"] > 1.8:
+        for press, back, th in ((2, .015, .6), (4, .04, .2), (3, .06, 1.0)):   # something goes in or hangs loose: other ways in, pressing harder
+            if score(rep[k]) > 12:
                 x2, r2 = solve(H, G, {**spec, "starts": [(back, th), (back * .5, th * .5)]}, press=press)
-                if r2["deepest_mm"] < rep[k]["deepest_mm"]: x, rep[k] = x2, r2
+                if score(r2) < score(rep[k]): x, rep[k] = x2, r2
         grids.append((H.pose(x)[0], H.tri))
         q = Ro.from_matrix(H.R0 @ Ro.from_rotvec(x[3:6]).as_matrix()).as_quat(); out[k] = dict(at=np.round(x[:3], 5).tolist(), q=np.round(q, 5).tolist(), joints=np.round(H.local(x)[1:], 3).tolist(), overlap=max(0, rep[k]["deepest_mm"]))
     print(weapon, body, " ".join(f"{k}: {r['deepest_mm']} mm in ({r['worst']}), palm {r['palm']}, fingers {r['touch']}" for k, r in rep.items()), flush=True)
