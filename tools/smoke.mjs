@@ -1029,9 +1029,8 @@ try {
     if (!prompt.prompt) throw new Error(`no gather prompt at the seam: ${JSON.stringify(prompt)}`);
     await page.screenshot({ path: path.join(out, 'gathering-prompt.png') });
     await page.keyboard.press('KeyE');
-    await page.waitForTimeout(300);
-    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 40; i++) m.tick(0.05); });
-    await page.waitForTimeout(500);
+    // the channel lasts a few seconds: look as soon as it shows
+    await page.waitForFunction(() => { const g = window.starfall.game, m = g.net.match; return m.actions.casting(m.players.get(g.myId)) && !g.actionBar.castEl.hidden; }, null, { timeout: 10000 }).catch(() => {});
     const mid = await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
       return { cast: !!m.actions.casting(me), bar: !g.actionBar.castEl.hidden, carry: m.gathering.carryOf(me) };
@@ -1348,9 +1347,8 @@ try {
     } else console.log(`    ${tag}: other relay outside the map view, click skipped`, JSON.stringify(at));
     await page.locator(`.rdp-panel button[data-to="${setup.relay}"]`).scrollIntoViewIfNeeded();
     await btn.click();
-    await page.waitForTimeout(300);
-    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 20; i++) m.tick(0.05); });
-    await page.waitForTimeout(400);
+    // the channel lasts a few seconds: look as soon as it shows
+    await page.waitForFunction(() => { const g = window.starfall.game, m = g.net.match; return m.redeploy.channeling(m.players.get(g.myId)) && !document.querySelector('.rdp-bar').hidden; }, null, { timeout: 10000 }).catch(() => {});
     const mid = await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
       return { channeling: m.redeploy.channeling(me), bar: !document.querySelector('.rdp-bar').hidden };
