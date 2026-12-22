@@ -50,7 +50,7 @@ export async function runSmoke(args, scriptUrl) {
   const runWorker = (bucket, w) => new Promise((resolve) => {
     const mine = names.filter((n) => bucket.items.includes(n));
     const wargs = ['tools/smoke.mjs', '--worker', '--out', out, '--port', String(port + w * 10), '--state-dir', path.join(out, `.w${w}`), '--only', mine.join(',')];
-    if (args.includes('--artifacts')) wargs.push('--artifacts');
+    for (const f of ['--artifacts', '--sharp']) if (args.includes(f)) wargs.push(f);
     const child = spawn(process.execPath, wargs, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
     children.push(child);
     let buf = '', tail = '';
