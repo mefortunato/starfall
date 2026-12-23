@@ -86,9 +86,9 @@ reports its state. If a server is full or online is off, the menu says so and so
 | Structure | Cost | Needs | Does |
 |---|---|---|---|
 | Flux Extractor / Flux Rig | 120 | a flux well | +flux income (1.0/s) |
-| Armory / Gunworks | 200 | | Carbine, Scattergun, Frag Grenades, your race's second unit |
-| Nanotech Lab / Nano Den | 240 | | Nano Mender (heal allies, repair structures), Recall Beacon |
-| Siege Foundry / Wrecking Yard | 300 | Armory | Siege Launcher, Breach Ram, Bastion Cannons |
+| Armory / Gunworks | 200 | | Carbine and Scattergun (Deadeye), Frag Grenades, your race's second unit |
+| Nanotech Lab / Nano Den | 240 | | Nano Mender (Lifewright and Dronewright: heal allies, repair structures), Rail Lance (Deadeye), Recall Beacon |
+| Siege Foundry / Wrecking Yard | 300 | Armory | Breach Ram, Bastion Cannons |
 | Field Relay / Rally Totem | 150 | | Territory + forward spawn (max 3) |
 | Sentry Turret / Scrap Sentry | 90 | | Fast short-range turret |
 | Bastion Cannon / Hellmouth | 220 | Siege Foundry | Long-range explosive turret |
@@ -169,7 +169,7 @@ Keys button, and saved for your callsign):
   (T team chat).
 
 While dead, pick a loadout and a spawn point, or take the empty commander seat; press **Deploy** (or Space) when you're
-ready. If you pick nothing you get a sensible default for your profession (the **Aegis** fields the best unit it can pay for; everyone else buys a ranged weapon first, once the team has built one); your own pick is remembered per profession
+ready. If you pick nothing you get a sensible default for your profession (the **Aegis** fields the best unit it can pay for; a **Deadeye** buys a gun first, everyone else the best unit they can pay for); your own pick is remembered per profession
 and used again at every respawn while the team and your credits allow it. You can deploy once the respawn wait is over, and pressing it earlier queues the deploy.
 
 Pointing at (or tapping) a **Deploy at** option shows where it is: a round map on the sheet and the minimap both mark the spawn
@@ -197,7 +197,8 @@ Space back to base · click a building to inspect or demolish it · "Leave the c
 or with `/?duel=1` to `/?duel=5` (the bot's level). **Left mouse** swings after a short windup, **right mouse** guards: raise it just before the
 blow lands to stagger the attacker, then strike. A guard drains stamina and is beaten by a guard break (**E**), which any quick hit
 interrupts. **F** lunges, **Shift** sprints, the wheel zooms out. **U** changes your unit, **I** the
-bot's unit and **J** the bot's level.
+bot's unit and **J** the bot's level. **K** picks the profession whose extra moves you fight with and **L** the bot's (with **Shift**: the rank I to III); **Q** and **R** are
+those moves (for a Deadeye: gun or blade, and reload). **O** sets how far apart a round starts (5, 12, 20 or 40 m).
 
 **Sandbox Armory (solo):** on the title screen, open **Armory** to practise with any gear. Pick a gear budget
 (Fresh 0 · Skirmish 8 · Veteran 24 · Unlimited), then fill your soldier slots (6 armor pieces, 3 implant sockets, two weapon mods, a
@@ -234,7 +235,7 @@ attacker beyond the first, so a skilled player can beat two careless ones; numbe
   about 0.9 s and differs by weapon: the Pulse Pistol (0.5 s) and Scattergun are quicker, the Rail Lance and Siege Launcher take 1.5 s.
   Spitters, bots and weapon specials follow the same rule; the Nano Mender, grenades, turrets and the Wisp Drone (it hovers) do not.
 - **Every race fields three units**, and the unit decides your melee weapon. You choose one each time you deploy, on the **Unit** tab;
-  it is lost when you die. Melee weapons are not sold on their own. A gun is still a separate, optional purchase.
+  it is lost when you die. Melee weapons are not sold on their own. A gun is a separate purchase, for the Deadeye only.
 
   | Unit | Needs | Price per deploy | Plays |
   |---|---|---|---|
@@ -249,7 +250,7 @@ attacker beyond the first, so a skilled player can beat two careless ones; numbe
 - **Lunge** dashes up to 18 m to the target and swings. **Stagger** is a slow blow that breaks a raised guard (and briefly stuns a
   creature; the Hive Tyrant shrugs it off); any hit during its windup stops it.
 - **Breach Ram** (Siege Foundry): a heavy two-handed melee siege weapon. It does little to soldiers but tears through
-  structures, far faster than the Siege Launcher, which works from range. Holding it adds a third action, **Breaching Blow**:
+  structures, faster than the Siege Launcher a Dronewright's drone carries at rank III. Holding it adds a third action, **Breaching Blow**:
   a charged strike that only works on a structure and hits it for a large share of extra damage, then needs a long cooldown.
   It is the tool for breaking walls and turrets at a gate. Bots pick it up when their team is pushing a base and go for walls.
 - **Professions:** the Aegis (tank) does extra damage and is more accurate with melee weapons; the Deadeye is more accurate with
@@ -257,7 +258,24 @@ attacker beyond the first, so a skilled player can beat two careless ones; numbe
 
 ## Professions
 
-On the menu, soldiers also pick a **profession** (tank, healer, support, damage or summoner; hidden for the Commander seat). It is locked for the match and remembered for next time. Each gives passive bonuses and 2 to 3 signature actions that fill the first perk slots of the action bar (6 to 9) and have their own section in the action book. Your profession shows by your health bar; other players' in the target frame and scoreboard. Summoner professions need pets, which are not available yet.
+**Extra combat.** Everybody starts with the blade alone. As the match goes on, each profession opens three ranks of a second way to fight: rank I at
+personal level 3 with an Armory, II at level 8 with a Nanotech Lab, III at level 11. They last for the rest of the match. The moves sit on the action
+bar and cost **charge**, which you only get by fighting hand to hand: landed swings, timed guards, creatures killed with the blade.
+
+| Profession | I | II | III |
+|---|---|---|---|
+| Aegis | Shockwave: a slam that staggers through a guard (jump it) | Chain: drags a foe to you | Bastion: your guard covers allies behind you and throws damage back |
+| Lifewright | Envenom: your hits poison | Lethargy: a cloud that slows swings | Contagion: poison spreads and heals you |
+| Herald | Standard: a banner that quickens your side | Hold: roots an enemy | Compel: a weakened creature fights for you |
+| Ravager | Vault: leap behind a foe | Veil: 4 s nearly unseen | Bloodletting: hits from behind hurt more and heal |
+| Deadeye | The only guns: Pulse Pistol, Carbine, Scattergun | Rail Lance | Dead Rest: stand still 2 s for a sure critical shot |
+| Beastcaller | Call Beast | Pounce: the beast pins its prey | Great Ridgeback, with a Shrieker that keeps guards down |
+| Dronewright | Wisp Drone | Tripwire: a mine | Siege Rig: the drone fires at structures |
+
+Guns carry three spare magazines, refilled at the stronghold, at relays and at the Vault; each blow you land gives some rounds back. Everyone may buy
+grenades and the Breach Ram.
+
+On the menu, soldiers also pick a **profession** (tank, healer, support, damage or summoner; hidden for the Commander seat). It is locked for the match and remembered for next time. Each gives passive bonuses and 2 to 3 signature actions that fill the first perk slots of the action bar (6 to 9) and have their own section in the action book. Your profession shows by your health bar; other players' in the target frame and scoreboard.
 
 ### Race x profession pairings
 

@@ -4,7 +4,7 @@ import { EXTRA_FX, EXTRA_ERRORS } from '../extras-data.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 
-export default function dronewright(match, { tell, foes, hurt, stagger, idOf, live, commit }) {
+export default function dronewright(match, { tell, foes, hurt, stagger, idOf, live, commit, mod }) {
   const W = EXTRA_FX.tripwire;
   const wires = [];            // { id, by, team, x, y, z, armed, until, told: Set of players }
   let next = 1;
@@ -45,7 +45,7 @@ export default function dronewright(match, { tell, foes, hurt, stagger, idOf, li
         for (const t of hit) {
           const s = t.kind === 'player' ? stagger(t.obj, W.stagger) : 0;
           if (t.kind !== 'player') match.melee?.stun(t.obj, W.stagger, w.by);
-          const n = live(w.by) || w.by.arsenal ? hurt(t, W.dmg, w.by, 'tripwire') : 0;
+          const n = live(w.by) || w.by.arsenal ? hurt(t, W.dmg * mod(w.by, 'wire'), w.by, 'tripwire') : 0;
           tell(w, { k: 'trip', w: w.id, a: idOf(w.by), v: t.id, n: Math.round(n), s, at: [w.x, w.y, w.z].map(r2) });
         }
         drop(w, 'hit');

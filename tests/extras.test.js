@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
 import { yardOptions } from '../shared/game/systems/duel.js';
 import { CHARGE, EXTRAS, EXTRA_FX as FX, ACTION_BY_ID, ACTION_LIST } from '../shared/game/extras-data.js';
+import { runYard } from '../tools/duel-yard.mjs';
 import { slamJump } from '../shared/game/bot-extras.js';
 
 /** Two still duelists `gap` metres apart, facing each other; a has `prof` at `rank`. */
@@ -138,4 +139,15 @@ test('every move has a tell a person can see, a price within the bar, and a text
   }
   for (const K of Object.values(FX)) if (K.windup) assert.ok(K.windup + (K.flight ?? 0) >= 0.4);      // (a Vault is seen in the air)
   assert.equal(new Set(ACTION_LIST.map((a) => a.id)).size, ACTION_LIST.length);
+});
+
+test('no profession extra is far ahead of another at the same rank (rough check; tools/duel-yard.mjs --pairings measures it)', () => {
+  const ids = Object.keys(EXTRAS), off = [];
+  for (const rank of [1, 2, 3]) for (let i = 0; i < ids.length; i++) for (let k = i + 1; k < ids.length; k++) {
+    const [a, b] = [ids[i], ids[k]].map((prof) => ({ prof, rank }));
+    const x = runYard({ levels: [4, 4], extras: [a, b], rounds: 24, seed: 5 }).wins, y = runYard({ levels: [4, 4], extras: [b, a], rounds: 24, seed: 6 }).wins;
+    const w = x[0] + y[1], l = x[1] + y[0], share = w / (w + l);
+    if (share < 0.2 || share > 0.8) off.push(`${ids[i]}-${ids[k]} ${rank}: ${Math.round(share * 100)}%`);
+  }
+  assert.deepEqual(off, []);
 });

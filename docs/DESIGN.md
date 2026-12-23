@@ -2140,7 +2140,7 @@ sides have equal health and speed and no regeneration whatever their race.
 (3) contact time falls from 20 to 30 s (§16.7) to about 11 to 18 s, with approach and disengaging on top; (4) both factions get guard and Lunge.
 The reference gives one side block and the other leap; that could come later as faction flavour.
 
-### 17.20 Extra combat per profession, with the ranged balance (owner direction 2026-12-22; proposal, not built)
+### 17.20 Extra combat per profession, with the ranged balance (owner direction 2026-12-22; built 2026-12-23)
 
 Melee stays the base for everyone. As the match goes on, each profession opens **one more way to fight** on top of it. Replaces part E of
 §17.19 and most of its package M.3. All numbers are starting values for the data files.
@@ -2226,6 +2226,23 @@ without a gun cannot answer a turret or someone on a wall except with grenades, 
 chain: after any stagger, 1.5 s without another from an extra. (4) The yard measures bots, which answer by numbers; whether a tell can be
 read is for people to say.
 
-**Owner decisions needed.** (1) Do all others really lose the pistol? Recommended: yes, or the pistol stays the default answer to
+**As built (2026-12-23).** `extras-data.js`, `arms-data.js` and `PET_RANKS` hold the live numbers. What differs from the tables above, after
+measuring bot against bot:
+- Rank III opens at personal level 11, not 13: AI matches end after 18 to 34 minutes, and at 13 most soldiers saw it only at the very end.
+- Shockwave 14 damage, 0.9 s stagger, 0.6 s tell. Poison 0.52 per dose and second; a quarter of it heals. Veil hides beyond 6 m.
+- The Standard also quickens swings, by 10%, and by 12.5% from rank III. Hold costs 35 and held soldiers take 25% more from blades.
+- Pounce costs 55 and also takes creatures. The Shrieker rides on the great beast's back. The drone fires the launcher by itself, at structures.
+- Pets deal 10 to 16% of their damage to soldiers, not half.
+- The Deadeye changes between gun and blade in 0.6 / 0.35 / 0.25 s by rank, and its shots hurt soldiers 15% more at rank II, 35% at rank III: the
+  Rail Lance alone was weaker up close than the Carbine it replaces.
+- Bots: in a battle they pick one opened move at random to save charge for, so dear moves are seen too.
+
+Shares of wins in the yard (`tools/duel-yard.mjs --pairings <rank>`, levels 3 and 5 together, 12 m apart, two runs of 400 rounds averaged): every pairing lies between
+about 39 and 61%. Against someone with no extra: rank I 49 to 60%, II 53 to 66%, III 55 to 70%. The Deadeye from 40 / 20 / 5 m (200 rounds a level):
+rank I 50 / 53 / 61%, II 55 / 48 / 49%, III 65 / 56 / 50%, against the 65 / 50 / 35% aimed for: its blade is as good as anyone's, so it is not weak up close. In eight AI matches (seeds 3, 5, 7, 11, 13, 17, 23, 31) every match
+ended and every move was used in at least three of them; a move is missing from a match where nobody plays its profession, or its rank opens late.
+Not measured: people against people, and whether every tell can be read.
+
+**Owner decisions** (taken as recommended while the owner was away; easy to turn back in `arms-data.js` and `extras-data.js`). (1) Do all others really lose the pistol? Recommended: yes, or the pistol stays the default answer to
 everything. (2) Pets only from rank I, about 3 to 6 minutes in? Recommended: yes, as everyone starts with the blade. (3) Does the launcher
 move to the Dronewright, or stay with the Deadeye? Recommended: Dronewright.

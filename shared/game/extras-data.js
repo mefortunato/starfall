@@ -10,7 +10,7 @@ export const CHARGE = {
 };
 
 /** What opens each rank in a normal match: the soldier's personal level and a building of their team. Once open it stays open. */
-export const RANKS = [{ level: 3, needs: 'armory' }, { level: 8, needs: 'nanolab' }, { level: 13, needs: null }];
+export const RANKS = [{ level: 3, needs: 'armory' }, { level: 8, needs: 'nanolab' }, { level: 11, needs: null }];
 /** Provoke against people: x what enemy soldiers in its reach deal to anybody but the Aegis. */
 export const PROVOKED = 0.75;
 
@@ -58,15 +58,15 @@ export const EXTRAS = {
     name: 'Marksmanship', actions: [null, null], ammo: true,
     ranks: [
       { name: 'Guns', text: 'You alone carry guns: the Pulse Pistol, and for credits an Assault Carbine or a Scattergun. Three spare magazines; blows you land return some.' },
-      { name: 'Rail Lance', text: 'The Rail Lance, for credits: slow, precise, from far away. A guard halves every shot.' },
-      { name: 'Dead Rest', text: 'After standing still for 2 s with a gun in hand the next shot is a sure critical hit. A glint gives you away.' },
+      { name: 'Rail Lance', text: 'The Rail Lance, for credits: slow, precise, from far away. A guard halves every shot. You change between gun and blade almost twice as fast.' },
+      { name: 'Dead Rest', text: 'After standing still for 2 s with a gun in hand the next shot is a sure critical hit. A glint gives you away. Your shots hurt soldiers 35% more (15% at rank II).' },
     ],
   },
   beastcaller: {
     name: 'The Beast', actions: [null, 'extra.beastcaller.pounce'],
     ranks: [
       { name: 'Call Beast', text: 'A young Ridgeback fights at your side. A raised guard blunts its teeth, a timed one throws it back.' },
-      { name: 'Pounce', text: 'The beast crouches, then leaps up to 10 m and pins a soldier for 0.8 s. A guard stops it.' },
+      { name: 'Pounce', text: 'The beast crouches, then leaps up to 10 m and pins its prey for 0.8 s. A guard stops it.' },
       { name: 'Great Ridgeback', text: 'The beast is full-grown, and a Shrieker rides on its back: its cry keeps guards within 6 m from going up for a second.' },
     ],
   },
@@ -90,16 +90,16 @@ export const EXTRA_FX = {
   shockwave: { windup: 0.6, interval: 0.7, recover: 0.05, range: 6, arc: 0.6, dmg: 14, stagger: 0.9, clear: 0.45 },   // clear: feet this high above the ground are out of it
   chain: { windup: 0.5, interval: 0.6, recover: 0.05, fragile: true, range: 14, width: 0.6, to: 3, speed: 34, hold: 0.5 },   // width: half of the target's; speed: how fast it drags; hold: s staggered once there
   bastion: { behind: 3, back: 0.3 },
-  envenom: { lasts: 8, doses: 3, dps: 0.6, dose: 5, every: 1 },
+  envenom: { lasts: 8, doses: 3, dps: 0.52, dose: 5, every: 1 },
   lethargy: { windup: 0.5, interval: 1.1, recover: 0.1, fragile: true, range: 12, aim: 0.5, ahead: 8, flight: 0.35, radius: 3, lasts: 5, after: 4, slow: 1.15 },
   contagion: { radius: 6, heal: 0.25, ally: 12 },
   // near: no leap from closer; behind: lands this far past the foe; rise: top of the arc; and a swing may start the moment it lands
   vault: { windup: 0.2, flight: 0.45, interval: 0.65, recover: 0.4, range: 8, near: 1, aim: 0.6, height: 2, behind: 1.9, rise: 2.4 },
   veil: { lasts: 4 },
   bloodletting: { more: 0.25, heal: 0.5, arc: 1.15 },                             // arc: half-angle at the back that counts as behind
-  standard: { lasts: 12, reach: 10, hp: 60, radius: 0.3, height: 2.6, back: 0.6, side: 1.9, gain: 1.5, swing: 0.93, swing3: 0.84 },   // swing3: from the third rank; back, side: planted this far behind and to the left; swing: x swing time
+  standard: { lasts: 12, reach: 10, hp: 60, radius: 0.3, height: 2.6, back: 0.6, side: 1.9, gain: 1.5, swing: 0.9, swing3: 0.875 },   // swing3: from the third rank; back, side: planted this far behind and to the left; swing: x swing time
   hold: { windup: 0.6, interval: 0.8, recover: 0.05, range: 15, width: 0.7, lasts: 1.5, more: 0.25 },   // more: extra damage of the Herald's side's blades to a held soldier
-  deadeye: { stow: 0.6, draw: 0.35, primary: ['carbine', 'rail', 'rail'] },   // stow: s before the blade is up after a gun; primary: per rank, in the Duel Yard
+  deadeye: { stow: [0.6, 0.35, 0.25], draw: [0.35, 0.2, 0.15], more: [0, 0.15, 0.35], primary: ['carbine', 'rail', 'rail'] },   // stow, draw: s before the blade is up after a gun, and the gun after the blade, per rank; more: extra damage of its shots at soldiers, per rank; primary: per rank, in the Duel Yard
   rest: { after: 2, still: 0.15 },                          // still: m of drift that count as standing
   pounce: { crouch: 0.6, flight: 0.35, rise: 1.1, range: 10, reach: 2.2, pin: 0.8, dmg: 3 },
   cry: { first: 4, every: 12, tell: 1, radius: 6, stops: 1 },
@@ -142,4 +142,6 @@ export const EXTRA_BOT = {
   standard: { within: 9, spare: 85 },     // spare: against creatures a Herald who can Compel keeps the price of a Hold back
   hold: { from: 2.2, to: 13, spare: 80 },
   tripwire: { from: 2.5, to: 8 },
+  spend: 90,                // in a battle a bot saves its charge for the move it has in mind next, until it has this much
+  weaken: 0.62,             // a Herald winds up a Compel on a creature below this share of health
 };

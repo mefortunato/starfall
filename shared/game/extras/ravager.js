@@ -6,7 +6,7 @@ import { offAngle } from '../systems/guard.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 
-export default function ravager(match, { tell, foes, rank, idOf, live, commit, gone }) {
+export default function ravager(match, { tell, foes, rank, idOf, live, commit, gone, mod }) {
   const V = EXTRA_FX.vault, L = EXTRA_FX.veil, B = EXTRA_FX.bloodletting;
   const leaps = new Map();     // soldier → { from, to, yaw, turn, at, until }
   const veil = new Map();      // soldier → until
@@ -48,9 +48,10 @@ export default function ravager(match, { tell, foes, rank, idOf, live, commit, g
       'extra.ravager.veil'(p) {
         if (match.guard.of(p).swing) return EXTRA_ERRORS.busy;
         match.guard.lower(p);
-        veil.set(p, match.time + L.lasts);
+        const s = r2(L.lasts * mod(p, 'veil'));
+        veil.set(p, match.time + s);
         for (const s of match.structures.values()) if (s.target === p.id) s.target = null;
-        tell(p.pos, { k: 'veil', a: idOf(p), s: L.lasts });
+        tell(p.pos, { k: 'veil', a: idOf(p), s });
         return null;
       },
     },
@@ -83,7 +84,7 @@ export default function ravager(match, { tell, foes, rank, idOf, live, commit, g
     onAttack(p, id, result, info) {
       if (!info?.blood || !live(p)) return;
       const was = p.hp;
-      p.hp = Math.min(p.maxHp, p.hp + result.n * (1 - 1 / (1 + B.more)) * B.heal);
+      p.hp = Math.min(p.maxHp, p.hp + result.n * (1 - 1 / (1 + B.more)) * B.heal * mod(p, 'blood'));
       if (p.hp > was) match.hook('onHeal', p, p, p.hp - was);
       tell(p.pos, { k: 'blood', a: idOf(p), v: id, n: Math.round(p.hp - was) });
     },

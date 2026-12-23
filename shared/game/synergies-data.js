@@ -142,7 +142,7 @@ export const SYNERGIES = {
 
   // ------------------------------------------------------------------ Kestrel (agility, fast and light)
   'kestrel.ravager': {
-    tier: 'core', name: 'Pounce', bonus: 0.10, stats: { crit: 0.05, dmgPlayers: 1.12 },   // N.8c: + crit, + damage, Frenzy without the extra damage taken (-15 under Terran)
+    tier: 'core', name: 'Quick Kill', bonus: 0.10, stats: { crit: 0.05, dmgPlayers: 1.12 },   // N.8c: + crit, + damage, Frenzy without the extra damage taken (-15 under Terran)
     tweaks: { effectStats: { frenzy: { speed: 1.0909, dmgTaken: 0.9091 } }, action: { 'prof.ravager.execute': { range: 40 } } },
     text: '+12% damage to soldiers, +5% crit. Frenzy gives +20% speed (+10% base) and no extra damage taken (+10% base). Rend reaches 40 m (35 m base).',
   },

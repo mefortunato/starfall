@@ -5,7 +5,7 @@ import { offAngle } from '../systems/guard.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 
-export default function lifewright(match, { tell, foes, hurt, rank, idOf, live, commit }) {
+export default function lifewright(match, { tell, foes, hurt, rank, idOf, live, commit, mod }) {
   const E = EXTRA_FX.envenom, L = EXTRA_FX.lethargy, C = EXTRA_FX.contagion;
   const coated = new Map();    // soldier → until
   const poison = new Map();    // target id → { t: { kind, obj }, by, n, until, next }
@@ -26,22 +26,23 @@ export default function lifewright(match, { tell, foes, hurt, rank, idOf, live, 
   }
   function drain(e) {
     if (!live(e.by) && !e.by.arsenal) return;
-    const n = hurt(e.t, E.dps * E.every * e.n, e.by, 'toxin');
+    const n = hurt(e.t, E.dps * E.every * e.n * mod(e.by, 'poison'), e.by, 'toxin');
     if (rank(e.by, 'lifewright') < 3 || e.t.kind !== 'player') return;
-    heal(e.by, n * C.heal);
+    const back = n * C.heal * mod(e.by, 'drain');
+    heal(e.by, back);
     let best = null, bd = C.ally;
     for (const q of match.players.values()) {
       const d = live(q) && q !== e.by && q.team === e.by.team && q.hp < q.maxHp ? Math.hypot(q.pos.x - e.by.pos.x, q.pos.z - e.by.pos.z) : Infinity;
       if (d < bd) { bd = d; best = q; }
     }
-    if (best) heal(best, n * C.heal);
+    if (best) heal(best, back);
   }
 
   function vial(p) {
     const t = foes(p, L.range).find((f) => f.kind === 'player' && offAngle(p.pos, p.yaw, f.pos) < L.aim);
-    const x = t ? t.pos.x : p.pos.x - Math.sin(p.yaw) * L.ahead, z = t ? t.pos.z : p.pos.z - Math.cos(p.yaw) * L.ahead, y = match.terrain.heightAt(x, z);
-    clouds.push({ x, y, z, by: p, team: p.team, from: match.time + L.flight, until: match.time + L.flight + L.lasts });
-    tell(p.pos, { k: 'vial', a: idOf(p), at: [x, y, z].map(r2), f: L.flight, r: L.radius, s: L.lasts });
+    const x = t ? t.pos.x : p.pos.x - Math.sin(p.yaw) * L.ahead, z = t ? t.pos.z : p.pos.z - Math.cos(p.yaw) * L.ahead, y = match.terrain.heightAt(x, z), lasts = L.lasts * mod(p, 'cloud');
+    clouds.push({ x, y, z, by: p, team: p.team, from: match.time + L.flight, until: match.time + L.flight + lasts });
+    tell(p.pos, { k: 'vial', a: idOf(p), at: [x, y, z].map(r2), f: L.flight, r: L.radius, s: lasts });
   }
 
   return {

@@ -388,7 +388,7 @@ export default function pets(match) {
       if (d < bd && d + (want === `s${s.id}` ? 1000 : 0) < R.range && match.los(from, [s.x, s.y + 2.5, s.z], s.id)) { bd = d; best = s; }
     }
     if (!best) return;
-    pet.rigAt = t + R.every; pet.attackUntil = t + S.attackAnim;
+    pet.rigAt = t + R.every * (match.pperks?.mod?.(pet.ownerP, 'rig') ?? 1); pet.attackUntil = t + S.attackAnim;
     stats.rockets++;
     match.broadcast({ t: 'petatk', id: pet.id, v: `s${best.id}`, w: 'rig', x: r1(from[0]), y: r1(from[1]), z: r1(from[2]), tx: r1(best.x), ty: r1(best.y + 2.5), tz: r1(best.z) });
     match.damageStructure(best, R.dmg * pet.mods.dmgMul, pet.ownerP);

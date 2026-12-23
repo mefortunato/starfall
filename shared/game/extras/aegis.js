@@ -6,7 +6,7 @@ import { GUARD } from '../guard-data.js';
 import { EXTRA_FX } from '../extras-data.js';
 import { offAngle } from '../systems/guard.js';
 
-export default function aegis(match, { tell, foes, hurt, stagger, rank, idOf, live, commit }) {
+export default function aegis(match, { tell, foes, hurt, stagger, rank, idOf, live, commit, mod }) {
   const S = EXTRA_FX.shockwave, C = EXTRA_FX.chain, B = EXTRA_FX.bastion;
   const drags = new Map();     // victim → { by, until }
   const ground = (q) => { const g = match.terrain.heightAt(q.pos.x, q.pos.z); return Math.max(g, match.colliders.groundAt(q.pos.x, q.pos.z, q.pos.y, g)); };
@@ -19,7 +19,7 @@ export default function aegis(match, { tell, foes, hurt, stagger, rank, idOf, li
       if (!match.los([p.pos.x, p.pos.y + 1, p.pos.z], [t.pos.x, t.pos.y + 0.8, t.pos.z], t.obj)) continue;
       let s = 0;
       if (t.kind === 'player') s = stagger(t.obj, S.stagger); else match.melee?.stun(t.obj, S.stagger, p);
-      hit.push([t.id, Math.round(hurt(t, S.dmg, p)), s]);
+      hit.push([t.id, Math.round(hurt(t, S.dmg * mod(p, 'slam'), p)), s]);
     }
     tell(p.pos, { k: 'slam', a: idOf(p), y: p.yaw, hit });
   }
@@ -57,13 +57,13 @@ export default function aegis(match, { tell, foes, hurt, stagger, rank, idOf, li
       if (r !== 'guard' && r !== 'held') return;
       const v = match.players.get(+id.slice(1));
       if (!v?.alive || !p.alive || rank(v, 'aegis') < 3) return;
-      const n = hurt({ kind: 'player', obj: p }, sw.K.dmg * B.back, v);
+      const n = hurt({ kind: 'player', obj: p }, sw.K.dmg * B.back * mod(v, 'back'), v);
       tell(v.pos, { k: 'back', a: idOf(v), v: idOf(p), n: Math.round(n) });
     },
     modifyPlayerDamage(dmg, v, a, weapon) {      // (runs before guard.js halves a guarded shot)
       if (!a?.pos || !WEAPON_COMBAT[weapon] || isMelee(weapon) || a.team === v.team) return dmg;
       if (match.guard.guarding(v, a.pos)) {
-        if (rank(v, 'aegis') >= 3 && live(a)) match.damagePlayer(a, dmg * B.back / COMBAT.pvpDamage, v, v.arsenal.cur);
+        if (rank(v, 'aegis') >= 3 && live(a)) match.damagePlayer(a, dmg * B.back * mod(v, 'back') / COMBAT.pvpDamage, v, v.arsenal.cur);
         return dmg;
       }
       for (const q of match.players.values()) {

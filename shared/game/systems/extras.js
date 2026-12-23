@@ -9,7 +9,7 @@
 //   used { actionId: n }                    how often each move was used
 // A module is (match, tools) → { moves: { actionId: (p) => null | error }, api?, tick?, onBlow?, onKill?, clear?, gain? (charge about to be
 // earned), and any of the match hooks swingTime, playerStats, moveCheck, modifyAttack, onAttack, modifyPlayerDamage }.
-// tools: { foes(p, range) → [{ id, kind, obj, pos, d }], hurt(target, n, p, weapon?), stagger(q, s), tell(at, msg), rank, idOf, commit(p, kind, K, land) }.
+// tools: { foes(p, range) → [{ id, kind, obj, pos, d }], hurt(target, n, p, weapon?), stagger(q, s), tell(at, msg), mod(p, key), rank, idOf, commit(p, kind, K, land) }.
 // Messages out: extra { k, ... } for looks (see docs/ARCHITECTURE.md). snap.sys.extras = [charge, rank, doses on me, slowed (s)].
 
 import { COMBAT, WEAPON_COMBAT } from '../combat-data.js';
@@ -35,10 +35,12 @@ export default function extras(match) {
   const profOf = (p) => of(p).prof ?? p.prof;
   const rank = (p, prof = null) => (EXTRAS[profOf(p)] && (!prof || prof === profOf(p)) ? of(p).rank : 0);
   const live = (p) => !!p?.alive && p.role === 'soldier' && !!p.arsenal;
-  const gain = (p, n) => { if (rank(p) > 0) { const s = of(p); s.charge = Math.min(CHARGE.max, s.charge + pass('gain', n, p)); } };
+  const gain = (p, n) => { if (rank(p) > 0) { const s = of(p); s.charge = Math.min(CHARGE.max, s.charge + pass('gain', n * tools.mod(p, 'charge'), p)); } };
 
   const tools = {
     rank, idOf, live, gain,
+    /** What p's perk cards make of number `key` (personal-perks-data.js fx). */
+    mod: (p, key) => match.pperks?.mod?.(p, key) ?? 1,
     tell: (at, msg) => match.broadcast({ t: 'extra', ...msg }, (q) => !q.pos || (q.pos.x - at.x) ** 2 + (q.pos.z - at.z) ** 2 <= COMBAT.visualRange ** 2),
     /** Enemy soldiers and creatures within `range`, nearest first. */
     foes(p, range) {
@@ -91,7 +93,7 @@ export default function extras(match) {
     set(p, prof, n) { const s = of(p); s.prof = EXTRAS[prof] ? prof : 'none'; s.rank = EXTRAS[prof] ? Math.max(0, Math.min(3, n)) : 0; },
     clear(p) { of(p).charge = CHARGE.start; each('clear', p); },
     /** A timed guard of v stopped something other than a blade (a beast's teeth). */
-    timed(v) { gain(v, EXTRAS[profOf(v)]?.timed ?? CHARGE.timed); },
+    timed(v) { gain(v, (EXTRAS[profOf(v)]?.timed ?? CHARGE.timed) * tools.mod(v, 'timed')); },
     /** The id p last landed a swing on, for a few seconds: what a pet goes after. */
     lastBlow(p) { const s = of(p); return s.blowAt > match.time - FOLLOW_BLOW ? s.blow : null; },
     use: (p, id) => match.actions.use(p, id),

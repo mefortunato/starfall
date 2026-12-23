@@ -109,7 +109,7 @@ const pf = (o) => ({ kind: 'perk', group: 'profession', gcd: true, cast: 0, cast
 export const ACTION_LIST = [
   // ---- Aegis (tank)
   pf({ id: 'prof.aegis.provoke', name: 'Provoke', icon: 'taunt', target: 'self', cooldown: 25,
-    desc: 'For 6 s aliens and enemy bots within 25 m attack you.' }),
+    desc: 'For 6 s aliens and enemy bots within 25 m attack you, and enemy soldiers in reach deal 25% less to anyone else.' }),
   pf({ id: 'prof.aegis.stance', name: 'Iron Stance', icon: 'bulwark', target: 'self', cooldown: 40,
     desc: 'For 10 s take 35% less damage and move 15% slower.' }),
   pf({ id: 'prof.aegis.secondwind', name: 'Second Wind', icon: 'patch', target: 'self', cooldown: 60,

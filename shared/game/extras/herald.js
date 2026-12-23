@@ -8,7 +8,7 @@ import { offAngle } from '../systems/guard.js';
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const r2 = (v) => Math.round(v * 100) / 100;
 
-export default function herald(match, { tell, foes, hurt, rank, idOf, live, commit }) {
+export default function herald(match, { tell, foes, hurt, rank, idOf, live, commit, mod }) {
   const S = EXTRA_FX.standard, H = EXTRA_FX.hold, C = EXTRA_FX.compel;
   const banners = new Map();   // owner → entity
   const roots = new Map();     // soldier → until
@@ -27,16 +27,16 @@ export default function herald(match, { tell, foes, hurt, rank, idOf, live, comm
   }
   function plant(p) {
     furl(p);
-    const sn = Math.sin(p.yaw), cs = Math.cos(p.yaw), x = p.pos.x + sn * S.back - cs * S.side, z = p.pos.z + cs * S.back + sn * S.side, y = match.terrain.heightAt(x, z);
+    const sn = Math.sin(p.yaw), cs = Math.cos(p.yaw), x = p.pos.x + sn * S.back - cs * S.side, z = p.pos.z + cs * S.back + sn * S.side, y = match.terrain.heightAt(x, z), pole = mod(p, 'pole'), reach = r2(S.reach * mod(p, 'banner'));
     const e = match.addEntity({
       id: `b${next++}`, team: p.team, owner: p.id, ownerP: p, kind: 'banner', targetable: true, last: true, pos: { x, y, z }, vel: { x: 0, y: 0, z: 0 },
-      radius: S.radius, height: S.height, hp: S.hp, maxHp: S.hp, until: match.time + S.lasts,
+      radius: S.radius, height: S.height, hp: S.hp * pole, maxHp: S.hp * pole, reach, until: match.time + S.lasts * pole,
       damage(n) { e.hp -= n; if (e.hp <= 0) furl(p, 'down'); },
     });
     banners.set(p, e);
-    tell(e.pos, { k: 'banner', a: idOf(p), b: e.id, at: [x, y, z].map(r2), s: S.lasts, r: S.reach, m: p.team });
+    tell(e.pos, { k: 'banner', a: idOf(p), b: e.id, at: [x, y, z].map(r2), s: r2(S.lasts * pole), r: reach, m: p.team });
   }
-  const bannerOf = (p) => { for (const e of banners.values()) if (e.team === p.team && flat(e.pos, p.pos) <= S.reach) return e; return null; };
+  const bannerOf = (p) => { for (const e of banners.values()) if (e.team === p.team && flat(e.pos, p.pos) <= e.reach) return e; return null; };
 
   // ---- Hold and Compel
 
@@ -50,7 +50,7 @@ export default function herald(match, { tell, foes, hurt, rank, idOf, live, comm
     } else if (canCompel(p, t.obj)) { compel(p, t.obj); return; } else match.melee?.stun(t.obj, H.lasts, p);
     tell(p.pos, { k: 'hold', a: idOf(p), v: t.id, s: H.lasts });
   }
-  const canCompel = (p, a) => rank(p, 'herald') >= 3 && a.kind === 'alien' && !a.thrall && !a.dormant && a.hp < a.maxHp * C.below && a.def.speed > 0 && !a.brain && !a.def.boss && !a.def.brood && a.campRole !== 'boss';
+  const canCompel = (p, a, below = C.below) => rank(p, 'herald') >= 3 && a.kind === 'alien' && !a.thrall && !a.dormant && a.hp < a.maxHp * below && a.def.speed > 0 && !a.brain && !a.def.boss && !a.def.brood && a.campRole !== 'boss';
 
   function free(p) {
     const a = thralls.get(p);
@@ -64,11 +64,11 @@ export default function herald(match, { tell, foes, hurt, rank, idOf, live, comm
     match.aliens.kill(was, p);
     free(p);
     const a = match.aliens.spawn(type, x, z, { threat });
-    Object.assign(a, { team: p.team, thrall: p, yaw, hp: a.maxHp * share, until: match.time + C.lasts, atkAt: match.time + 0.5, brain: { update: serve } });
+    Object.assign(a, { team: p.team, thrall: p, yaw, hp: a.maxHp * share, until: match.time + C.lasts * mod(p, 'thrall'), atkAt: match.time + 0.5, brain: { update: serve } });
     match.aliens.refresh();
     thralls.set(p, a);
     used++;
-    tell(a.pos, { k: 'compel', a: idOf(p), v: a.id, s: C.lasts, m: p.team });
+    tell(a.pos, { k: 'compel', a: idOf(p), v: a.id, s: r2(C.lasts * mod(p, 'thrall')), m: p.team });
   }
   let used = 0;
   /** A compelled creature's brain: the nearest enemy around its master, else at heel. */
@@ -88,7 +88,7 @@ export default function herald(match, { tell, foes, hurt, rank, idOf, live, comm
     const w = a.def.melee ?? a.def.spit;
     if (!w || !match.los(eye(a, a.height * 0.8), eye(foe.obj, 1), foe.obj)) return;
     a.atkAt = t + w.cooldown; a.attackUntil = t + 0.35;
-    const n = w.dmg * a.scale * C.dmg;
+    const n = w.dmg * a.scale * C.dmg * mod(p, 'thrall');
     if (foe.kind === 'player') hurt(foe, n * (match.guard.bite(foe.obj, a.pos) ?? 1), p, 'alien'); else match.damageEntity(foe.obj, n, p, a);
   }
 

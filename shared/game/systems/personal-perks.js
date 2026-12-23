@@ -27,6 +27,7 @@ import { WEAPONS } from '../data.js';
 import { getRace } from '../../races.js';
 import { PROFESSIONS, DEFAULT_PROFESSION } from '../professions-data.js';
 import { scoreCard, botPerkRerollBelow } from '../bot-perks.js';
+import { mayCarry } from '../arms-data.js';
 import { PP, CARDS, CARDS_BY_ID, BUFFS, PERK_FX, PERK_ACTIONS, PERK_ACTION_BY_ID } from '../personal-perks-data.js';
 
 const ID = { charge: 'perk.breacher.charge', over: 'perk.breacher.overpressure', called: 'perk.marksman.called', mark: 'perk.marksman.mark',
@@ -119,6 +120,8 @@ export default function personalPerks(match) {
     if (rq) {
       for (const [t, n] of Object.entries(rq.tags ?? {})) if ((tags[t] ?? 0) < n) return false;
       for (const id of rq.cards ?? []) if (!S.owned.includes(id)) return false;
+      if (rq.rank && (match.extras?.rank(p) ?? 0) < rq.rank) return false;
+      if (rq.guns && !mayCarry('pistol', match.extras ? { prof: p.prof, rank: 1 } : null)) return false;
       if (rq.prof && !rq.prof.includes(p.prof ?? DEFAULT_PROFESSION)) return false;
     }
     return true;
@@ -448,6 +451,8 @@ export default function personalPerks(match) {
     rerolls: (p) => (isPlayer(p) ? tokensOf(stateOf(p)) : 0),
     shield: (p) => (isPlayer(p) ? stateOf(p).shield : 0),
     xpStats,
+    /** The product of p's cards' `fx[key]` (1: none). */
+    mod: modOf,
     pick,
     reroll,
     grant,

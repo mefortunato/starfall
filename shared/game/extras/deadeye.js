@@ -14,6 +14,7 @@ export default function deadeye(match, { tell, rank, idOf, live }) {
   const states = new WeakMap(), of = (p) => { let s = states.get(p); if (!s) states.set(p, s = { cur: null, x: 0, z: 0, since: 0, set: false, shot: -1 }); return s; };
   let next = 0;
   const sync = (p) => p.client?.send({ t: 'extra', k: 'ammo', r: Object.fromEntries(Object.entries(p.arsenal.reserve).map(([id, n]) => [id, Math.floor(n)])) });
+  const change = (list, p) => list[Math.max(1, rank(p, 'deadeye')) - 1];
   const settle = (p, s, on) => { if (s.set !== on) { s.set = on; tell(p.pos, { k: 'rest', a: idOf(p), on: on ? 1 : 0 }); } };
 
   function add(p, share) {
@@ -44,8 +45,8 @@ export default function deadeye(match, { tell, rank, idOf, live }) {
         if (!live(p)) continue;
         const s = of(p), a = p.arsenal, G = match.guard.of(p);
         if (a.cur !== s.cur) {               // a gun takes a moment to put away
-          if (isGun(s.cur) && isMelee(a.cur)) { G.nextSwing = Math.max(G.nextSwing, match.time + D.stow); G.nextGuard = Math.max(G.nextGuard, match.time + D.stow); }
-          if (isGun(a.cur) && isMelee(s.cur)) a.nextFire = Math.max(a.nextFire, match.time + D.draw);
+          if (isGun(s.cur) && isMelee(a.cur)) { G.nextSwing = Math.max(G.nextSwing, match.time + change(D.stow, p)); G.nextGuard = Math.max(G.nextGuard, match.time + change(D.stow, p)); }
+          if (isGun(a.cur) && isMelee(s.cur)) a.nextFire = Math.max(a.nextFire, match.time + change(D.draw, p));
           s.cur = a.cur;
         }
         if (rank(p, 'deadeye') >= 3) {
@@ -55,10 +56,11 @@ export default function deadeye(match, { tell, rank, idOf, live }) {
         if (refill && a.reserve && supplied(p)) add(p, AMMO.refill * AMMO.mags);
       }
     },
-    modifyAttack(info, p) {
-      const s = of(p);
-      if (info.source === 'guard' || rank(p, 'deadeye') < 3 || !isGun(info.weapon) || !(s.set || s.shot === match.time)) return info;
-      return { ...info, critAdd: (info.critAdd || 0) + 1 };
+    modifyAttack(info, p, id) {
+      const s = of(p), n = rank(p, 'deadeye');
+      if (info.source === 'guard' || !n || !isGun(info.weapon)) return info;
+      const out = id?.[0] === 'p' && D.more[n - 1] ? { ...info, dmgMul: info.dmgMul * (1 + D.more[n - 1]) } : info;
+      return n >= 3 && (s.set || s.shot === match.time) ? { ...out, critAdd: (out.critAdd || 0) + 1 } : out;
     },
     onAttack(p, id, result, info) {
       const s = states.get(p);

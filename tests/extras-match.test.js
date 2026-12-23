@@ -9,6 +9,8 @@ import { chooseDefaultLoadout } from '../shared/game/default-loadout.js';
 import { makeArsenal, consume, startReload, update, spareSize } from '../shared/game/arsenal.js';
 import { EXTRAS, EXTRA_FX as FX, CHARGE, PROVOKED, RANKS } from '../shared/game/extras-data.js';
 import { WEAPONS } from '../shared/game/data.js';
+import { CARDS_BY_ID } from '../shared/game/personal-perks-data.js';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const TECH = new Set(['armory', 'nanolab', 'siege']);
 function battle(profession, credits = 1000) {
@@ -94,7 +96,7 @@ test('a gun takes a moment to put away, and Dead Rest makes one shot sure', () =
   a.arsenal.cur = m.guard.unit(a).weapon; m.tick(0.05);
   assert.equal(m.guard.swing(a), 'busy');
   assert.equal(m.guard.raise(a), 'again');
-  run(FX.deadeye.stow);
+  run(FX.deadeye.stow[2] + 0.05);
   assert.equal(m.guard.swing(a), null);
 });
 
@@ -131,4 +133,33 @@ test('bots: a blade for six professions of seven, and few Deadeyes', () => {
   for (let i = 0; i < 100; i++) m.tick(0.05);
   for (const t of [0, 1]) assert.ok([...m.players.values()].filter((p) => p.team === t && p.prof === 'deadeye').length <= 2);
   for (const p of m.players.values()) if (p.alive && p.bot) assert.deepEqual(p.arsenal.items.filter((w) => WEAPONS[w].mag), []);
+});
+
+test('perk cards: gun cards only for a Deadeye, extra cards once their move is opened, and they work', () => {
+  const at = (prof, rank) => {
+    const { m, p } = battle(prof), seen = new Set(), pp = m.pperks;
+    m.extras.set(p, prof, rank); p.prof = prof;
+    const level = pp.level(p);
+    pp.addXp(p, 1e6);
+    for (let i = 0; i < 40; i++) { for (const id of pp.offer(p)) seen.add(id); if (pp.reroll(p) !== null && pp.pick(p, i % 3) !== null) break; }
+    assert.ok(level >= 1 && seen.size > 10);
+    return seen;
+  };
+  const gunCards = ['long_sight', 'quick_reload', 'dead_center'];
+  for (const prof of ['aegis', 'dronewright']) for (const rank of [0, 3]) assert.ok(gunCards.every((id) => !at(prof, rank).has(id)), prof);
+  const own = Object.values(CARDS_BY_ID).filter((c) => c.requires?.rank && c.id !== 'hot_blood');
+  assert.ok(own.every((c) => !at('ravager', 0).has(c.id)), 'none before the first rank');
+  for (const prof of Object.keys(EXTRAS)) if (prof !== 'deadeye') assert.ok(own.filter((c) => c.requires.prof.includes(prof)).length >= 2, prof);
+  // each named number is read by the match
+  const { m, p } = battle('herald');
+  m.extras.set(p, 'herald', 1); m.extras.charge(p, 100);
+  for (const id of ['iron_pole', 'broad_banner']) assert.equal(m.pperks.grant(p, id), null);
+  assert.equal(m.extras.use(p, 'extra.herald.standard'), null);
+  assert.equal(m.extras.banner(p).maxHp, FX.standard.hp * 1.3);
+  assert.equal(m.extras.banner(p).reach, 13);
+});
+
+test('every fx key of an extra card is read somewhere in the simulation', () => {
+  const src = [...readdirSync('shared/game/extras').map((f) => `shared/game/extras/${f}`), 'shared/game/systems/extras.js', 'shared/game/systems/pets.js'].map((f) => readFileSync(f, 'utf8')).join('\n');
+  for (const c of Object.values(CARDS_BY_ID)) if (c.requires?.rank) for (const k of Object.keys(c.fx)) assert.ok(src.includes(`'${k}')`), `${c.id}: ${k}`);
 });

@@ -12,7 +12,7 @@ const FITS = {
   'extra.aegis.shockwave': (v) => v.d < B.shockwave.within && !v.open && (v.up || v.d > 2),
   'extra.aegis.chain': (v) => v.d > B.chain.from && v.d < B.chain.to && !v.up,
   'extra.lifewright.envenom': (v) => v.d < B.envenom.within && !v.m.extras.coated(v.p),
-  'extra.lifewright.lethargy': (v) => v.d < B.lethargy.within && !v.m.extras.slowed(v.foe) && v.m.extras.coated(v.p),
+  'extra.lifewright.lethargy': (v) => v.d < B.lethargy.within && !v.m.extras.slowed(v.foe) && (v.brawl || v.m.extras.coated(v.p)),
   'extra.ravager.vault': (v) => v.d > B.vault.from && v.d < B.vault.to && !v.open && (v.up || v.brawl || v.swing > EXTRA_FX.vault.windup),
   'extra.ravager.veil': (v) => v.d > B.veil.from && !v.m.extras.veiled(v.p),
   'extra.herald.standard': (v) => v.d < B.standard.within && !v.m.extras.banner(v.p),
@@ -21,15 +21,22 @@ const FITS = {
   'extra.dronewright.tripwire': (v) => v.d > B.tripwire.from && v.d < B.tripwire.to && v.m.extras.wires(v.p) < EXTRA_FX.tripwire.most,
 };
 
+/** In a battle: the opened moves p's bot may spend on now. It picks one at random to save for, so that cheap moves do not eat the charge of dear ones. */
+function choices(m, p) {
+  const E = m.extras, bot = p.bot, all = EXTRAS[E.prof(p)].actions.slice(0, E.rank(p)).filter(Boolean);
+  if (!all.includes(bot.wants)) bot.wants = all[Math.floor(m.rnd() * all.length)];
+  return E.charge(p) >= B.spend ? all : all.filter((id) => id === bot.wants);
+}
+
 /** Per tick, for a bot free to act: use a move on enemy soldier `foe` at distance d. True when it did. */
 export function useExtra(m, p, foe, d, skill, dt, brawl = false) {
   const E = m.extras, n = E?.rank(p) ?? 0;
   if (!n || m.rnd() >= lerp(B.eager, skill) * dt) return false;
   const f = m.guard.of(foe), v = { m, p, foe, d, up: f.guardAt !== null, swing: f.swing && !f.swing.landed ? f.swing.impact - m.time : 0, open: m.guard.staggered(foe), brawl };
-  for (const id of EXTRAS[E.prof(p)].actions.slice(0, n)) {
+  for (const id of brawl ? choices(m, p) : EXTRAS[E.prof(p)].actions.slice(0, n)) {
     if (!id) continue;
     if (E.charge(p) < ACTION_BY_ID[id].charge || !FITS[id]?.(v) || offAngle(p.pos, p.yaw, foe.pos) > 0.25) continue;
-    if (E.use(p, id) === null) return true;
+    if (E.use(p, id) === null) { if (brawl) p.bot.wants = null; return true; }
   }
   return false;
 }
@@ -55,10 +62,13 @@ export function stalk(m, p, foe, d) {
 
 /** Moves that also serve against a creature. v: { m, p, foe (the creature), d }. */
 const HUNTS = {
-  'extra.herald.hold': (v) => v.d < B.hold.to && v.m.extras.compellable(v.p, v.foe) && !v.m.extras.thrall(v.p),
   'extra.aegis.shockwave': (v) => v.d < B.shockwave.within + (v.foe.radius ?? 0),
   'extra.lifewright.envenom': (v) => v.d < B.envenom.within && !v.m.extras.coated(v.p),
   'extra.herald.standard': (v) => v.d < B.standard.within && !v.m.extras.banner(v.p) && (v.m.extras.rank(v.p) < 3 || !!v.m.extras.thrall(v.p) || v.m.extras.charge(v.p) >= B.standard.spare),
+  'extra.herald.hold': (v) => v.m.extras.rank(v.p) < 3 && v.d < B.hold.to && !v.foe.def?.boss,
+  'extra.aegis.chain': (v) => v.d > B.chain.from && v.d < B.chain.to,
+  'extra.ravager.vault': (v) => v.d > B.vault.from && v.d < B.vault.to,
+  'extra.beastcaller.pounce': (v) => v.m.extras.preyOf(v.p) !== null,
   'extra.dronewright.tripwire': (v) => v.d > B.tripwire.from && v.d < B.tripwire.to && v.m.extras.wires(v.p) < EXTRA_FX.tripwire.most,
 };
 
@@ -73,8 +83,9 @@ export function extraTick(bot, t, dt) {
     useExtra(m, p, t.obj, d, bot.skill, dt, true);
     return;
   }
-  const n = E.rank(p);
-  if (!n || m.rnd() >= lerp(B.eager, bot.skill) * dt) return;
+  const n = E.rank(p), facing = offAngle(p.pos, p.yaw, t.pos) < 0.3;
+  if (E.prof(p) === 'herald' && n >= 3 && facing && d < B.hold.to && !E.thrall(p) && E.compellable(p, t.obj, B.weaken) && E.use(p, 'extra.herald.hold') === null) return;      // a creature worth having
+  if (!n || !facing || m.rnd() >= lerp(B.eager, bot.skill) * dt) return;
   const v = { m, p, foe: t.obj, d };
-  for (const id of EXTRAS[E.prof(p)].actions.slice(0, n).reverse()) if (id && HUNTS[id]?.(v) && E.charge(p) >= ACTION_BY_ID[id].charge && offAngle(p.pos, p.yaw, t.pos) < 0.3 && E.use(p, id) === null) return;
+  for (const id of choices(m, p)) if (HUNTS[id]?.(v) && E.charge(p) >= ACTION_BY_ID[id].charge && E.use(p, id) === null) { bot.wants = null; return; }
 }

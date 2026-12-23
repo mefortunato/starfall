@@ -51,8 +51,8 @@ function offersSeen(pp, p, n = 40) {
 
 // ------------------------------------------------------------------ data
 
-test('data: a pool of 45-60 cards in four kinds, valid fields, every perk action on exactly one card', () => {
-  assert.ok(CARDS.length >= 45 && CARDS.length <= 60, `${CARDS.length} cards`);
+test('data: a pool of 45-75 cards in four kinds, valid fields, every perk action on exactly one card', () => {
+  assert.ok(CARDS.length >= 45 && CARDS.length <= 75, `${CARDS.length} cards`);
   const kinds = {};
   for (const c of CARDS) kinds[c.kind] = (kinds[c.kind] ?? 0) + 1;
   assert.ok(kinds.role >= 20 && kinds.theme >= 12 && kinds.combo >= 6 && kinds.keystone >= 7, JSON.stringify(kinds));
