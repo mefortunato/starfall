@@ -2131,7 +2131,7 @@ over sketch C. Frames are called **units** and have names per race.
 
 **Later (owner direction 2026-12-22): extra combat per profession.** Melee stays the base for everyone. As the match progresses each profession
 opens one further kind of combat of its own: one gets the ranged weapons of today, pet professions get pets, the doctor better poisons, the
-tank something still to be designed. To be worked out together with the ranged balance (M.3), in our own names and IP.
+tank something still to be designed. Designed in §17.20, together with the ranged balance; it replaces part E above.
 
 Limits of M.1, lifted by M.2 except for lag compensation and race: swings hit soldiers only (not structures or creatures); no lag compensation, so solo only; aim mode only; both
 sides have equal health and speed and no regeneration whatever their race.
@@ -2139,3 +2139,93 @@ sides have equal health and speed and no regeneration whatever their race.
 **Owner decisions needed** (as asked before M.2; what was built is above)**:** (1) melee drops its hit roll in tab-target too (changes §16.3); (2) race health flattens to ±10%;
 (3) contact time falls from 20 to 30 s (§16.7) to about 11 to 18 s, with approach and disengaging on top; (4) both factions get guard and Lunge.
 The reference gives one side block and the other leap; that could come later as faction flavour.
+
+### 17.20 Extra combat per profession, with the ranged balance (owner direction 2026-12-22; proposal, not built)
+
+Melee stays the base for everyone. As the match goes on, each profession opens **one more way to fight** on top of it. Replaces part E of
+§17.19 and most of its package M.3. All numbers are starting values for the data files.
+
+**What the references do.** From guides read on 2026-12-23; marked (m) where only a machine summary of the page was available.
+- *Savage*: everyone has melee and guard; ranged weapons, items and traps come on top and run on **limited ammo or mana** (m for mana).
+  A guard stuns the attacker; the other side leaps, which costs stamina. Items (m): slowing traps, mines, sensors, splash immunity, demolition charges.
+- *Anarchy Online*: tanks taunt and return damage (m); doctors poison and **slow attack speed**; engineers have a robot plus defensive and
+  offensive auras; meta-physicists have pets that attack, heal or confuse; bureaucrats charm, root and calm (m); shades strike from behind and
+  drain life (m); agents deliver aimed shots from concealment.
+
+**What we measured** (2026-12-23)
+
+| Question | Answer | So |
+|---|---|---|
+| What does more damage buy in an even duel? (Duel Yard, first units, 120 rounds each) | +10% wins 72% at level 3, 53% at level 5; +20% wins 74% and 71%; +50% wins 93% and 76% | an extra may not be a constant bonus; it must be spent, seen and answered |
+| Real damage pace of an even duel | 160 health in about 15 s: 10.7 per second | 1 health per second of anything is worth about +10% |
+| Today's pets against a soldier, every hit landing | Ridgeback 4.4 per second (+41%), Wisp Drone 3.3 (+31%) | both far too strong in a duel; halve them against soldiers |
+| Carbine on someone crossing 40 m (about 2.5 s of fire, 80% hits) | about 29 health, 18% of a Terran | already worth about as much as +20% damage: **do not raise ranged damage** (§17.19 E proposed +25%) |
+| Who breaks structures? (AI matches, seeds 7, 11, 23) | soldiers' own weapons deal 11 to 17%; the launcher at most 1% | taking guns from most soldiers does not endanger the end of a match |
+| When are levels reached? (median soldier, same matches) | level 3 at 3 to 6 min, 8 at 8 to 14, 13 at 13 to 22 | personal level can pace this; buildings cannot (all up by about 5 min) |
+
+**A. Rules for every extra**
+
+1. **Melee pays for it.** Extras cost **charge** (0 to 100, 40 at deploy). Charge comes only from fighting hand to hand: a landed quick swing
+   gives 7 / 13 / 19 by unit (the same per second), a timed guard 15, a creature killed in melee 8. None comes back by waiting.
+   The Deadeye uses ammo instead, and gets rounds back the same way.
+2. **Everything has an answer** that a melee fighter always has: guard it, sidestep it, interrupt it or break it. Each has a visible tell of
+   at least 0.4 s, the shortest windup in the game.
+3. **Three ranks.** Rank I at personal level 3 with an Armory, rank II at level 8 with a Nanotech Lab, rank III at level 13. Ranks last
+   for the match, through death. Losing the building closes nothing already opened. Before rank I everyone fights with the blade alone.
+4. **Two new buttons at most.** Rank I opens the first, rank II the second, rank III changes how they work. Today's profession actions stay
+   (same ids, so the race synergies of §17.8 keep working) except where the table says otherwise.
+5. **Smaller than a unit.** Target win rate in an even duel against someone with no extra: rank I at most 60%, II 65%, III 70%. The next
+   unit up wins about 95%, so the body and the blade stay the big decisions. Two professions of equal rank stay within 40 to 60%.
+
+**B. The seven**
+
+| Profession | Extra | Rank I | Rank II | Rank III | Answer |
+|---|---|---|---|---|---|
+| **Aegis** (tank) | **Retaliation:** guarding is its weapon; a timed guard gives 25 charge, not 15 | **Shockwave** (50): slam, 0.7 s tell, 6 m cone, 12 damage, 0.6 s stagger, passes a guard | **Chain** (40): hook thrown 14 m, 0.5 s tell, drags the target to 3 m | **Bastion:** its guard also covers allies within 3 m behind it, and 30% of a guarded shot flies back | jump or step out of the cone; guard stops the hook; go round the guard |
+| **Lifewright** (doctor) | **Toxins:** wins slowly, by lasting | **Envenom** (30): for 8 s landed swings leave a dose, up to 3; each 0.6 health per second for 5 s | **Lethargy** (45): vial thrown 12 m, 3 m cloud; swings (windup and interval) 15% slower in it and 4 s after | **Contagion:** doses jump to enemies within 6 m when the victim dies; a third of the poison's damage heals the Lifewright and the nearest ally | a guarded swing leaves no dose; back off until doses fade; leave the cloud |
+| **Herald** (support) | **Command:** controls the ground and who stands on it | **Standard** (50): banner for 12 s, 10 m; allies near it gain charge and stamina 50% faster | **Hold** (45): roots one enemy at 15 m for 1.5 s, 0.6 s tell; they can still guard and swing | **Compel:** Hold on a creature under half health makes it fight for you for 45 s; one at a time, no bosses | knock the banner over (60 health); break sight during the tell; kill the creature |
+| **Ravager** (burst) | **Ambush:** gets behind you | **Vault** (30): leaps over a foe within 8 m, lands behind, can swing 0.35 s after landing | **Veil** (60): 4 s as a faint shimmer, unseen beyond 8 m; ends on attacking or being hit | **Bloodletting:** swings from behind or on a staggered foe do +25%, half of the added damage heals | turn as it lands; back to a wall; any hit ends the Veil |
+| **Deadeye** (ranged) | **Marksmanship: today's guns, for this profession only** | Pulse Pistol, plus Assault Carbine or Scattergun for credits | Rail Lance for credits | **Dead Rest:** after 2 s standing still the next shot is a sure critical hit | guard halves shots; cover; close in: the gun needs 0.6 s to put away |
+| **Beastcaller** (pet) | **The Beast** (nothing before rank I) | **Call Beast:** young Ridgeback, 200 health, half damage to soldiers | **Pounce** (40): 0.6 s crouch, then it leaps and pins for 0.8 s | full-grown (340 health), plus a **Shrieker** whose cry (1 s tell, every 12 s) stops guards going up for 1 s within 6 m | guard blunts bites and stops the Pounce; a timed guard staggers the beast; kill it: 45 s wait |
+| **Dronewright** (pet) | **The Workshop** (nothing before rank I) | **Wisp Drone:** as now, half damage to soldiers, hovers at 2 m so blades reach it | **Tripwire** (40): mine, arms in 2 s, seen within 10 m, 20 damage and 0.5 s stagger; three at most | **Siege Rig:** the drone can carry the Siege Launcher, against structures only | swat the drone; walk round the mine or throw something at it |
+
+- *Provoke* finally means something to people: for its 6 s, enemy soldiers in reach deal 25% less to anyone but the Aegis.
+- A landed swing by a pet's owner also mends the pet by 5% of its health, so the owner fights beside it rather than behind it.
+- Poison check: 3 doses are 1.8 health per second, about +17% while full; at half the time full, about +8%.
+
+**C. Ranged balance**
+
+- **Only the Deadeye has guns.** Everyone else gives up the Pulse Pistol and the primaries. All keep two Frag Grenades (credits) as the
+  one thing to throw. The Breach Ram stays for everyone; the Siege Launcher moves to the Dronewright; the Nano Mender to the Lifewright and Dronewright.
+- Damage to soldiers stays at 0.22, the settle rule stays, a gun still costs credits that could have bought a better unit.
+- **Reserve ammo:** three magazines. Refilled at the stronghold, relays and the Vault; a landed swing returns a tenth of a magazine.
+- Target, Deadeye against a first unit of equal skill, starting at 40 / 20 / 5 m: Deadeye wins 65% / 50% / 35%.
+- Ranged perk cards are offered only to the Deadeye; each other profession gets two or three cards for its own extra in their place.
+
+**D. Bots.** Each button gets a use rule beside the profession rules in `bot-roles.js`, and answers scale with skill as guarding does (`GUARD_BOT`).
+Bots take the extra that fits their role; without guns the bot styles `rifleman` and `marksman` need new weapons or new names. A ranged bot
+survives only as a Deadeye, at most one per four soldiers. The sim must show every button used, by every profession, in every seed.
+
+**E. How it is built.** One new system, `systems/extras.js`, owns charge, ranks and gates; numbers and texts in `extras-data.js`; the buttons are
+ordinary actions on the C.2 registry (`extra.<profession>.<name>`), pets stay in `systems/pets.js`. Charge is one number in the soldier's
+own snapshot; a rank opening, a banner, a mine and a dose count are events.
+
+| Package | Contents | Done when |
+|---|---|---|
+| X.1 | Charge, ranks, the bar on the HUD; **Aegis and Lifewright**; the Duel Yard picks profession and rank for both sides | the owner enjoys both; win rates inside rule 5 |
+| X.2 | **Deadeye**: guns gated, reserve ammo, no pistol for others, bots re-armed; the yard gets a start distance | the three distances of C; AI matches still end |
+| X.3 | **Ravager and Herald** | as X.1; every button used in the sim |
+| X.4 | **Beastcaller and Dronewright**; launcher moved | as X.1; a pet duel stays inside rule 5 |
+| X.5 | Perk cards, race synergies, all 21 pairings at every rank, full matches | all pairings within 40 to 60% |
+
+X.1 comes first because it holds the two newest ideas, one that attacks by guarding and one that wins by waiting, and needs no change to normal
+matches while it is tried in the Duel Yard.
+
+**Risks.** (1) Guns disappear for six professions of seven: a big change to how a match looks and to people who like shooting. (2) A soldier
+without a gun cannot answer a turret or someone on a wall except with grenades, the Ram or the Chain; watch it in X.2. (3) Stagger from many sources could
+chain: after any stagger, 1.5 s without another from an extra. (4) The yard measures bots, which answer by numbers; whether a tell can be
+read is for people to say.
+
+**Owner decisions needed.** (1) Do all others really lose the pistol? Recommended: yes, or the pistol stays the default answer to
+everything. (2) Pets only from rank I, about 3 to 6 minutes in? Recommended: yes, as everyone starts with the blade. (3) Does the launcher
+move to the Dronewright, or stay with the Deadeye? Recommended: Dronewright.
