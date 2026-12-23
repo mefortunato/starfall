@@ -3140,6 +3140,7 @@ try {
       await page.goto(`http://localhost:${spare}/?online`);
       await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
       await page.waitForTimeout(1000);
+      await page.waitForLoadState('networkidle', { timeout: 20000 }); // the last styles are in: killing the server now would fail their imports
       srv.kill('SIGKILL'); // abrupt: no goodbye message
       await page.waitForFunction(() => !document.getElementById('menu').hidden, null, { timeout: 15000 });
       const text = await page.textContent('#login-status');
@@ -3149,6 +3150,7 @@ try {
       await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
       await page.waitForTimeout(3000);
       // And when it does not come back: after the attempts the menu says so and online play can be started again by hand.
+      await page.waitForLoadState('networkidle', { timeout: 20000 });
       srv.kill('SIGKILL');
       // (the dev server's own page-reload on reconnect can pre-empt the client's retries, so either text is the menu fallback)
       await page.waitForFunction(() => /Back at the menu|Could not reach/.test(document.getElementById('login-status').textContent), null, { timeout: 90000 });

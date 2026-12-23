@@ -1,6 +1,5 @@
 /* Construction sites (client/src/systems/construction.js): the soldier's Build prompt beside an own unfinished structure. */
 .cn-prompt {
-  position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%);
   padding: 4px 12px; font: 600 13px/20px var(--sf-font); color: #fff4d0;
   background: rgba(30, 22, 8, 0.74); border: 1px solid #f4c87199; border-radius: 4px;
   pointer-events: auto; cursor: pointer; z-index: 5; white-space: nowrap;

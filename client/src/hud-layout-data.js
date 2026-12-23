@@ -55,6 +55,9 @@ export const PANELS = {
   'field-banners': { region: 'centre', order: 20, priority: 40, steps: ['hide'] },
   'field-capture': { region: 'centre', order: 60, priority: 100, steps: [] },
   'services-prompt': { region: 'centre', order: 61, priority: 100, steps: [] },
+  'build-prompt': { region: 'centre', order: 62, priority: 100, steps: [] },      // systems/construction.js
+  'gather-prompt': { region: 'centre', order: 62, priority: 100, steps: [] },     // systems/gathering.js
+  'redeploy-prompt': { region: 'centre', order: 62, priority: 100, steps: [] },   // systems/redeploy.js
   'profession-panel': { region: 'centre', order: 63, priority: 90, steps: [] },
   'perk-picker': { region: 'centre', order: 64, priority: 100, steps: [] },   // the commander's team perk cards (systems/perks.js)
 

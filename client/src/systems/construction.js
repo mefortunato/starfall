@@ -13,6 +13,7 @@ import { CONSTRUCTION as C, CONSTRUCTION_TEXT as T, BUILD_ID } from '../../../sh
 import { STRUCTURES, structureName } from '../../../shared/game/data.js';
 import { inReach } from '../../../shared/game/construction.js';
 import { matches, comboLabel } from '../keybinds.js';
+import { placePanel } from '../hud-layout.js';
 
 const h = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -23,7 +24,6 @@ const h = (tag, cls, text) => {
 const VIEW = { labelRange: 140, labelRangeCommander: 360, repeat: 0.35, w: 256, hgt: 48 };
 
 export default function construction(game) {
-  const hudRoot = document.getElementById('hud');
   const root = new THREE.Group();
   root.name = 'site-labels';
   game.scene.add(root);
@@ -33,7 +33,7 @@ export default function construction(game) {
 
   const prompt = h('div', 'cn-prompt');
   prompt.hidden = true;
-  hudRoot.append(prompt);
+  placePanel(prompt, 'build-prompt');
 
   const alive = () => game.mode === 'soldier' && game.soldier?.alive;
   const commander = () => game.mode === 'commander';
