@@ -4,7 +4,7 @@
 export const ATTACK_BAR_OPTION = {
   key: 'starfall.attackBar',
   name: 'Attack timing bar',
-  desc: 'Show a small weapon cooldown and reload bar below the crosshair in tab and aim mode.',
+  desc: 'Show a small weapon cooldown and reload bar below the crosshair.',
 };
 
 export const ATTACK_BAR = {

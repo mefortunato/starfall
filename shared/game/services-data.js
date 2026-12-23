@@ -13,7 +13,7 @@ export const SERVICES = {
   // What an open services screen does to the soldier.
   protect: {
     invulnerable: true, // all damage to the soldier is ignored
-    noAttack: true,     // auto-attack and actions deal nothing; the target is cleared every tick
+    noAttack: true,     // attacks and actions deal nothing; the chosen target is cleared every tick
   },
   // Swapping gear while the screen is open: items added cost `chargeRate` x their price, items
   // taken off refund `refundRate` x their price (1 = full price back).

@@ -54,11 +54,11 @@ export const ownGround = (pos) => (pos && Number.isFinite(pos.x) && Number.isFin
 export const menuSnapshotAt = (snap, pos) => ({ ...snap, ground: ownGround(pos) ?? snap?.ground ?? null });
 
 /**
- * The quick-press command: in active combat (attackOn, with a typed fighting target) attack that target; otherwise rally at
+ * The quick-press command: with an enemy marked, or one I am fighting, attack that one; otherwise rally at
  * my own position. Returns { msg } or { error } like cmdPayload.
  */
-export function tapIntent({ attackOn = false, engaged = null, pos = null } = {}) {
-  if (attackOn && typedId(engaged)) return cmdPayload('attack', { aim: { id: engaged, hostile: true } });
+export function tapIntent({ enemy = null, pos = null } = {}) {
+  if (typedId(enemy)) return cmdPayload('attack', { aim: { id: enemy, hostile: true } });
   return cmdPayload('rally', { ground: ownGround(pos), aim: null });
 }
 

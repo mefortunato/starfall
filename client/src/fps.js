@@ -1,5 +1,5 @@
 // The soldier: movement and camera (input in controls.js, camera in camera-rig.js). Moves itself instantly (the server checks it). Fighting is
-// server-side tab-target combat (shared/game/combat.js): this class only mirrors the arsenal's
+// server-side (shared/game/systems/aim.js, guard.js; the shots are sent by systems/aim.js): this class only mirrors the arsenal's
 // ammo and reload timing when the server reports an attack (attackMade).
 
 import * as THREE from 'three';
@@ -124,10 +124,10 @@ export class Soldier {
   }
 
   /** The server resolved one of my attacks: spend the round here too (ammo display, reload, burst cadence). */
-  attackMade(weapon, own = false) {   // own: aim mode's own shot (it spends the round and swings here); the later `hit` event does not
+  attackMade(weapon, own = false) {   // own: a shot sent from here (it spends the round and swings here); the later `hit` event does not
     const a = this.arsenal;
     if (!this.alive || !a) return;
-    if (!own && this.g.inputMode?.ownsAmmo?.(weapon)) return; // aim mode spent this round when the shot went out (systems/aim.js)
+    if (!own && this.g.inputMode?.ownsAmmo?.(weapon)) return; // systems/aim.js spent this round when the shot went out
     if (a.cur !== weapon) { if (!selectWeapon(a, weapon)) return; this.viewModel.set(weapon); }
     const now = this.now, fx = this.fx;
     updateArsenal(a, now);

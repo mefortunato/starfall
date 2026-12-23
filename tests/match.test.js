@@ -3,6 +3,9 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { AIM } from '../shared/game/aim-data.js';
+import aim from '../shared/game/systems/aim.js';
+import { shootAt } from './helpers/shoot.mjs';
 import { Match } from '../shared/game/match.js';
 import { generateMap } from '../shared/game/map.js';
 import { canPlace } from '../shared/game/rules.js';
@@ -102,7 +105,7 @@ test('match settings default and merge', () => {
 
 // A match whose team 0 is led by a person (so its AI commander spends nothing), with a probe system.
 function hookMatch(probe, seed = 5, soldiers = 1) {
-  const m = new Match({ seed, soldiers, systems: [() => ({ id: 'probe', ...probe })] });
+  const m = new Match({ seed, soldiers, systems: [() => ({ id: 'probe', ...probe }), aim] });
   const c = m.addClient(() => {});
   m.message(c, { t: 'join', deploy: true, name: 'Cmd', team: 0, role: 'commander' });
   return { m, c };
@@ -233,14 +236,10 @@ test('hooks powerCost, powerCast and onPower shape commander powers', () => {
   assert.equal(powers[1][1], 'surge');
 });
 
-/** Runs one auto-attack pass of p on target q (the weapon must be ready). */
-function attackOnce(m, p, q) {
-  m.combat.setTarget(p, m.combat.idOf(q));
-  m.combat.setAttack(p, true);
-  m.combat.tick(0.05);
-}
+/** One shot of p at q (nothing happens when the weapon is not ready). */
+const attackOnce = (m, p, q) => shootAt(m, p, m.combat.idOf(q));
 
-test('hook onAttack sees every attack by people and bots, hit or miss', () => {
+test('hook onAttack sees every attack by people and bots', () => {
   const seen = [];
   const { m } = hookMatch({ onAttack(a, id, result, info) { seen.push([a.id, id, result.r, info.weapon]); } });
   const foe = [...m.players.values()].find((p) => p.team === 1);
@@ -253,7 +252,7 @@ test('hook onAttack sees every attack by people and bots, hit or miss', () => {
   assert.equal(seen.length, 1);
   assert.deepEqual([seen[0][0], seen[0][1], seen[0][3]], [foe.id, `p${mine.id}`, foe.arsenal.cur]);
   assert.ok([0, 1, 2].includes(seen[0][2]));
-  m.combat.tick(0.05); // too soon: no attack, no hook
+  attackOnce(m, foe, mine); // too soon: no attack, no hook
   assert.equal(seen.length, 1);
 });
 
@@ -374,16 +373,16 @@ function duel(probe, gap = 10, soldiers = 1) {
   return { m, shooter, target, o };
 }
 
-test('hook modifyAttack reshapes damage, AR and crits before the roll', () => {
+test('hook modifyAttack reshapes damage, AR and crits', () => {
   const seen = [];
   const { m, shooter, target } = duel({
-    modifyAttack(info, p) { seen.push({ ...info }); return { ...info, dmgMul: info.dmgMul * 2, noMiss: true, critAdd: -1 }; },
+    modifyAttack(info, p) { seen.push({ ...info }); return { ...info, dmgMul: info.dmgMul * 2 / AIM.damageBonus, critAdd: -1 }; },
   });
   shooter.arsenal.cur = 'pistol';
   target.hp = target.maxHp = 100;
   attackOnce(m, shooter, target);
   assert.equal(seen.length, 1);
-  assert.deepEqual([seen[0].weapon, seen[0].source, seen[0].dmg, seen[0].dmgMul], ['pistol', 'auto', WEAPON_COMBAT.pistol.dmg, 1], 'sees the data values');
+  assert.deepEqual([seen[0].weapon, seen[0].source, seen[0].dmg, seen[0].dmgMul], ['pistol', 'aim', WEAPON_COMBAT.pistol.dmg, 1], 'sees the data values');
   const lost = 100 - target.hp, [lo, hi] = WEAPON_COMBAT.pistol.dmg;
   assert.ok(lost >= lo * 2 && lost <= hi * 2, `doubled damage, got ${lost}`);
 });

@@ -5,6 +5,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { shootAt } from './helpers/shoot.mjs';
+import aim from '../shared/game/systems/aim.js';
 import { Match } from '../shared/game/match.js';
 import { makeArsenal } from '../shared/game/arsenal.js';
 import { getRace, RACE_IDS } from '../shared/races.js';
@@ -17,7 +19,7 @@ import melee from '../shared/game/systems/melee.js';
 function swingAt(race, { stance = false, weapon = 'arcblade', seconds = 12 } = {}) {
   const hits = [];
   const probe = () => ({ id: 'probe', modifyPlayerDamage(dmg, v, a, w) { if (a && w === weapon) hits.push(dmg); return dmg; } }); // last: the final number
-  const m = new Match({ seed: 3, soldiers: 1, systems: [actions, professions, melee, probe], settings: { outposts: false } });
+  const m = new Match({ seed: 3, soldiers: 1, systems: [actions, professions, melee, aim, probe], settings: { outposts: false } });
   for (const t of m.teams) { t.ai.update = () => {}; t.order = null; }
   for (let i = 0; i < 40; i++) m.tick(0.05);
   const [a] = [...m.players.values()].filter((q) => q.team === 0 && q.role === 'soldier');
@@ -31,12 +33,12 @@ function swingAt(race, { stance = false, weapon = 'arcblade', seconds = 12 } = {
   };
   place(a, 200, 'terran', 'ravager', weapon);
   place(v, 202, race, 'aegis', 'arcblade');
-  m.combat.setTarget(a, `p${v.id}`);
-  m.combat.setAttack(a, true);
+  a.yaw = -Math.PI / 2;   // facing the Aegis
   const hp0 = v.hp;
   for (let i = 0; i < seconds * 20; i++) {
     if (stance && m.actions.readyAt(v, 'prof.aegis.stance') <= m.time) assert.equal(m.actions.use(v, 'prof.aegis.stance'), null);
     for (const q of [a, v]) q.lastUpdate = m.time;
+    shootAt(m, a, `p${v.id}`);
     m.tick(0.05);
     v.pos.x = a.pos.x + 2; v.pos.z = a.pos.z; v.pos.y = a.pos.y; // the Aegis stands its ground
   }

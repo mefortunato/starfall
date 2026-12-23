@@ -14,8 +14,8 @@
 //   tricks    rare rule exceptions other systems read by name (tests enforce how many entries may carry each):
 //               recallInCombat { channel, damageBelow }: the Recall Beacon may be started in combat (recall-data.js reads
 //               it); the channel lasts `channel` s and a hit smaller than `damageBelow` hp does not break it. Exactly one pair.
-//               followFocus {}: with chain combat on, the fighting target switches to a team focus mark in weapon range and
-//               line of sight (focus-data.js reads it, systems/focus-mark.js applies it, N.10d). Exactly one pair.
+//               followFocus { dmgMul }: x damage to the team's focus marks (focus-data.js reads it, systems/focus-mark.js applies
+//               it, N.10d). Exactly one pair.
 //
 // tweaks:
 //   cooldownMul        x the cooldown of every profession action (`prof.*`)
@@ -26,9 +26,8 @@
 //                      absolute), secondWindFrac (x share of max hp), chantRadius / fleetRadius (x metres)
 //   effectDuration     { chant?, fleet? } x duration of the effects this soldier casts
 //   effectStats        { stance?, frenzy? } stats combined into the holder's stats while that effect lasts
-//   settleMul          x the ranged settle time (on top of the profession's)
 //   rage               { max }: while Frenzy lasts, damage dealt x (1 + max x share of hp missing)
-//   entrench           { perSec, max, moving }: attack rating x (1 + min(max, perSec x seconds standing still)); x moving when
+//   entrench           { perSec, max, moving }: gun damage x (1 + min(max, perSec x seconds standing still)); x moving when
 //                      the soldier moves
 //   pet                { regenShare, hpMul, speedMul, dmgMul, repairMul }: applied to this soldier's pet when it is called
 //                      (regenShare: the pet regenerates this share of its owner's regen per second)
@@ -57,7 +56,7 @@ export const SYNERGIES = {
     tier: 'core', name: 'Immovable', bonus: 0.10,
     stats: { def: 2.5 },   // waives COMBAT.raceDef.graven (-2.5)
     tweaks: { effectStats: { stance: { speed: 1.1765 } }, fx: { secondWindFrac: 1.15 } },
-    text: 'No size penalty (+2.5 DEF, Graven Aegis are not easier to hit). Iron Stance costs no speed. Second Wind heals 34.5% of max hp (30% base).',
+    text: '+2.5 defence (soldiers hurt you 4% less, and turrets do not hit your big frame more often). Iron Stance costs no speed. Second Wind heals 34.5% of max hp (30% base).',
   },
   'graven.lifewright': {
     tier: 'niche', name: 'Steadfast', stats: {},
@@ -81,9 +80,9 @@ export const SYNERGIES = {
     tier: 'niche', name: 'Entrenched', stats: {},
     // N.8c: was +3%/s up to +15%, -10% moving. Not flagged as a mismatch any more: the Graven body (225 hp) outweighs its
     // size penalty in the squad table (tools/pair-balance.mjs: +28 win% over Terran before, the flag rule needs clearly below).
-    tweaks: { entrench: { perSec: 0.02, max: 0.05, moving: 0.85 } },
-    trick: 'Entrenched', cost: 'Attack rating -15% while moving.',
-    text: 'Attack rating +2% per second standing still, up to +5%; -15% while moving.',
+    tweaks: { entrench: { perSec: 0.02, max: 0.08, moving: 0.95 } },
+    trick: 'Entrenched', cost: 'Guns do 5% less damage while you move.',
+    text: 'Your guns do 2% more damage per second you stand still, up to +8%, and 5% less while you move.',
   },
   'graven.beastcaller': {
     tier: 'niche', name: 'Heavy Handler', stats: {},
@@ -147,10 +146,9 @@ export const SYNERGIES = {
     text: '+12% damage to soldiers, +5% crit. Frenzy gives +20% speed (+10% base) and no extra damage taken (+10% base). Rend reaches 40 m (35 m base).',
   },
   'kestrel.deadeye': {
-    tier: 'core', name: 'Skirmisher', bonus: 0.10, stats: { crit: 0.04, ar: 1.1 },   // N.8c: crit 0.02 -> 0.04, + AR x1.1, settle 0.8 -> 0.7
-    tweaks: { settleMul: 0.7 },
-    tricks: { followFocus: {} },   // the one auto-focus exception (DESIGN §17.10, N.10d)
-    text: 'Ranged weapons ready 30% sooner after you stop (on top of the Deadeye 40%). +10% attack rating, +4% crit. Spotter: with chain combat on, you switch to a team focus mark in range and sight.',
+    tier: 'core', name: 'Skirmisher', bonus: 0.10, stats: { crit: 0.04, reload: 0.8 },
+    tricks: { followFocus: { dmgMul: 1.08 } },   // the Spotter (DESIGN §17.10, N.10d)
+    text: 'You reload 20% faster and have +4% crit. Spotter: +8% damage to targets your team has marked for focus.',
   },
   'kestrel.lifewright': {
     tier: 'niche', name: 'Quickhands', stats: {},

@@ -2,7 +2,7 @@
 // Logic: systems/duel.js (rounds), bot-duel.js (the opponent). Times in seconds, distances in metres, angles in radians.
 
 export const YARD = {
-  settings: { outposts: false, lanes: false, fields: false, combat: 'aim' },   // match settings the yard needs
+  settings: { outposts: false, lanes: false, fields: false },   // match settings the yard needs
   soldiers: 1,
   hp: 160,                  // health of the first unit, whatever the race; the unit adds its own
   radius: 16,               // inside of the ring wall

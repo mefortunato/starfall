@@ -335,7 +335,7 @@ export default function personalPerks(match) {
       if (t.team === p.team) return 'That structure is yours.';
       const why = match.combat.canAttack(p, id, PERK_FX.charge.range); // the charge is planted: line of sight does not matter
       if (why === 'range' || why === 'invalid') return 'Too far from the structure.';
-      match.combat.resolveAttack(p, id, { weapon: ID.charge, dmg: PERK_FX.charge.dmg, noMiss: true, source: ID.charge });
+      match.combat.resolveAttack(p, id, { weapon: ID.charge, dmg: PERK_FX.charge.dmg, source: ID.charge });
       return null;
     },
     [ID.over](p) {
@@ -615,7 +615,7 @@ export default function personalPerks(match) {
           }
         } else if (S.called) {
           if (match.time < S.called && info.source !== ID.called) {
-            info = { ...info, noMiss: true, critAdd: info.critAdd + PERK_FX.called.critAdd };
+            info = { ...info, critAdd: info.critAdd + PERK_FX.called.critAdd };
             S.called = 0;
           } else if (match.time >= S.called) S.called = 0;
         }

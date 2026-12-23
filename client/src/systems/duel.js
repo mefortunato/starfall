@@ -1,5 +1,5 @@
 // Client half of the Duel Yard (shared/game/systems/duel.js, DESIGN §17.19 M.1): the ring, the score, the two action keys and the
-// rival's level. Everything else is an ordinary match in aim mode with guard on (systems/guard.js).
+// rival's level. Everything else is an ordinary match with guard on (systems/guard.js).
 
 import './duel.css';
 import * as THREE from 'three';
@@ -161,7 +161,7 @@ export default function duel(game) {
     if (m.k === 'ready') {
       game.systems.find((s) => s.id === 'extras')?.clear();
       arm();
-      game.soldier.yaw = m.yaw; game.soldier.rig.orbit = 0;
+      game.soldier.yaw = m.yaw;
       game.systems.find((s) => s.id === 'guard')?.clear();
       if (game.stamina) game.stamina.reset();
       countUntil = performance.now() + (m.until - game.time) * 1000;

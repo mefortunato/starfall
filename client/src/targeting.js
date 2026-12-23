@@ -1,8 +1,6 @@
-// Targeting on the client (DESIGN §16.1, §16.8): two slots, the aim and the fighting target (target-slots.js). Tab /
-// Ctrl+Tab / F1-F6 / click set the aim and tell the match (`target`, validated there); Q and a double-click engage,
-// switch or leave combat (`combat`; the match owns the fighting target, snap.me[4]). Draws the target frame (the aim,
-// with the fighting target as a chip beneath when they differ), the marks in the world (the fighting target: a red ring
-// and an "Engaged" chip; the aim: white corner brackets; both on one target when they coincide) and the name plates.
+// Targeting on the client (DESIGN §16.9): one target, marked with Tab / Ctrl+Tab / F1-F6 or in the team window, and told to the
+// match (`target`, validated there). Marking attacks nobody: heals, orders to pets and other sent things go to it; every attack
+// goes where the soldier looks (systems/aim.js). Draws the target frame, the white corner brackets in the world and the plates.
 // The top half is pure (importable in node for tests): cycling order and threat colour. The class needs the running Game.
 
 import * as THREE from 'three';
@@ -14,9 +12,7 @@ import { PROFESSIONS } from '../../shared/game/professions-data.js';
 import { TEAMS, STRUCTURES, structureName } from '../../shared/game/data.js';
 import { ALIENS } from '../../shared/game/aliens-data.js';
 import { COMBAT, WEAPON_COMBAT } from '../../shared/game/combat-data.js';
-import { terrainHit, rayCylinder } from '../../shared/game/ray.js';
 import { CONTROLS, THREAT, FRIENDLY_COLOR, NEUTRAL_COLOR } from './controls-data.js';
-import { TargetSlots, qIntent, classifyClick } from './target-slots.js';
 import { VISION_UI } from './vision-ui-data.js';
 import { HpBars } from './hpbars.js';
 import { rangeState } from './hpbars-logic.js';
@@ -35,7 +31,7 @@ export function rankCandidates(list, { eye, fwd, maxRange = COMBAT.selectRange, 
     const dot = (to[0] * fwd[0] + to[1] * fwd[1] + to[2] * fwd[2]) / d;
     if (dot < cone) continue;
     if (!visible(e, d, to)) continue;
-    out.push({ ...e, d });
+    out.push({ ...e, d, off: Math.acos(Math.max(-1, Math.min(1, dot))) });
   }
   // Nearest first, whether in front of me or behind (owner: an enemy right behind you beats one far ahead).
   return out.sort((a, b) => a.d - b.d || (a.id < b.id ? -1 : 1));
@@ -47,6 +43,15 @@ export function nextInCycle(ranked, currentId, dir = 1) {
   const i = ranked.findIndex((e) => e.id === currentId);
   if (i < 0) return ranked[dir > 0 ? 0 : ranked.length - 1].id;
   return ranked[(i + dir + ranked.length) % ranked.length].id;
+}
+
+/**
+ * A fresh press of Tab: what is within `near` rad of the crosshair (the closest to it first), else the nearest one. The
+ * current target is passed over when there is another.
+ */
+export function firstPick(ranked, currentId, near = CONTROLS.tabNear) {
+  const others = ranked.length > 1 ? ranked.filter((e) => e.id !== currentId) : ranked;
+  return (others.filter((e) => e.off <= near).sort((a, b) => a.off - b.off)[0] ?? others[0])?.id ?? null;
 }
 
 /** Threat colour of a hostile by its max hp relative to mine. */
@@ -69,8 +74,8 @@ const h = (tag, cls, text) => {
 export class Targeting {
   constructor(game) {
     this.g = game;
-    this.slots = new TargetSlots(); // the aim (manual, else following the fighting target) and the fighting target
-    this.lastClick = { id: null, t: 0 };
+    this.aim = null;          // the marked target's id (my own after F1), or null
+    this.lastTab = { at: -Infinity, kind: '' };
     this.seenMax = new Map(); // player id → the most hp seen in snapshots (their max is not sent)
     this.root = h('div', 'tg-root');
     document.getElementById('hud').append(this.root);
@@ -80,9 +85,8 @@ export class Targeting {
     this.frame.hidden = true;
     this.fName = h('b', 'tg-name');
     this.fSub = h('small', 'tg-sub');
-    this.fAtk = h('span', 'tg-atk', '⚔');
     const head = h('div', 'tg-head');
-    head.append(this.fName, this.fSub, this.fAtk);
+    head.append(this.fName, this.fSub);
     this.fBar = h('div', 'tg-bar');
     this.fFill = h('i');
     this.fHp = h('span');
@@ -96,37 +100,18 @@ export class Targeting {
     this.fCastFill = h('i');
     this.fCastName = h('span');
     this.fCast.append(this.fCastFill, this.fCastName);
-    // The fighting target, when it is not the aim: a chip beneath the frame.
-    this.fFight = h('div', 'tg-fight');
-    this.fFight.hidden = true;
-    this.fFightName = h('b');
-    this.fFightFill = h('i');
-    const fightBar = h('span', 'tg-fight-bar');
-    fightBar.append(this.fFightFill);
-    this.fFight.append(h('em', null, 'Engaged'), this.fFightName, fightBar);
-    this.frame.append(head, this.fBar, meta, this.fCast, this.fFight);
+    this.frame.append(head, this.fBar, meta, this.fCast);
     placePanel(this.frame, 'target-frame');
 
-    // The aim's corner brackets and the fighting target's "Engaged" chip, drawn over the world.
+    // The marked target's corner brackets, drawn over the world.
     this.brackets = h('div', 'tg-brackets');
     for (const c of ['tl', 'tr', 'bl', 'br']) this.brackets.append(h('i', c));
     this.brackets.hidden = true;
-    this.chip = h('div', 'tg-chip', 'Engaged');
-    this.chip.hidden = true;
-    this.root.append(this.brackets, this.chip);
-
-    // The fighting target's ring in the world.
-    this.ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: '#ff5a4a', transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, side: THREE.DoubleSide }),
-    );
-    this.ring.renderOrder = 50;
-    this.ring.visible = false;
-    game.scene.add(this.ring);
+    this.root.append(this.brackets);
 
     this.bars = new HpBars(game, this.root, this); // the health bars over characters and the targeted plates (hpbars.js)
-    this.info = null;         // { id, dist, los, hostile } of the aim, refreshed ten times a second
-    this.fightInfo = null;    // the same for the fighting target
+    this.info = null;         // { id, dist, los, hostile } of the marked target, refreshed ten times a second
+    this.fightInfo = null;    // the same for the enemy I am fighting (game.engaged)
     this.ranges = { aim: null, fight: null }; // the plates' weapon-range badges (hpbars-logic rangeState)
     this.slowT = 0;
   }
@@ -135,17 +120,11 @@ export class Targeting {
     this.bars.dispose();
     this.root.remove();
     this.frame.remove();
-    this.g.scene.remove(this.ring);
-    this.ring.geometry.dispose();
-    this.ring.material.dispose();
   }
 
   // ---------------------------------------------------------------- what is out there
 
-  /** The aim: what the frame shows and actions use (my own id after F1). */
-  get aim() { return this.slots.aim; }
-  get current() { return this.slots.aim; }
-  get selfSel() { return this.slots.manual === `p${this.g.myId}`; }
+  get current() { return this.aim; }
 
   /** All soldiers and aliens that could be targeted, as { id, kind, team, x, y, z, h, radius }. Enemies, friendlies or both. */
   entities(which = 'enemy') {
@@ -235,65 +214,45 @@ export class Targeting {
 
   send(id) { this.g.net.send({ t: 'target', id }); }
 
-  /** A manual aim (breaks the link to the fighting target); the match validates it and may refuse. */
+  /** Mark a target; the match validates it and may refuse. */
   select(id) {
-    if (id && id !== this.slots.manual) sfx.switchTarget();
-    this.slots.select(id);
-    this.send(id);
+    if (id && id !== this.aim) sfx.switchTarget();
+    this.aim = typeof id === 'string' && id ? id : null;
+    this.send(this.aim);
   }
 
-  /** Esc or a click on empty ground: drop the manual aim; the aim follows the fighting target again. */
-  /** Returns whether there was an aim to clear (an Esc that cleared nothing opens the game menu). */
+  /** Esc: no target. Returns whether there was one to clear (an Esc that cleared nothing opens the game menu). */
   clear() {
-    const had = this.slots.manual;
-    this.slots.clearAim();
+    const had = this.aim;
+    this.aim = null;
     if (had) this.send(null);
     return had != null;
   }
 
+  /** My soldier died: no target is carried into the next life. */
+  onDeath() { this.aim = null; }
+
   /** Enemies (or friendlies) in line of sight, nearest first, front or behind (CONTROLS.tabCone = -1). */
   ranked(kind = 'enemy') {
     const g = this.g, s = g.soldier;
-    const eye = s.eye(new THREE.Vector3()), fwd = new THREE.Vector3(-Math.sin(g.soldier.rig.yaw), 0, -Math.cos(g.soldier.rig.yaw));
+    const eye = s.eye(new THREE.Vector3()), c = Math.cos(s.pitch), fwd = new THREE.Vector3(-Math.sin(s.yaw) * c, Math.sin(s.pitch), -Math.cos(s.yaw) * c);
     return rankCandidates(this.entities(kind), {
       eye: eye.toArray(), fwd: fwd.toArray(),
       visible: (e, d, to) => g.trace(eye.toArray(), to.map((v) => v / d), d, true, true).t >= d - e.radius - 0.5,
     });
   }
 
-  /** Tab / Shift+Tab (kind 'enemy') or Ctrl+Tab (kind 'friendly'): the next one after the aim. It never changes the fight. */
+  /** Tab / Shift+Tab (kind 'enemy') or Ctrl+Tab (kind 'friendly'): what the crosshair is near, then on through the others. */
   cycle(dir, kind = 'enemy') {
-    const ranked = this.ranked(kind);
+    const ranked = this.ranked(kind), now = performance.now() / 1000, last = this.lastTab;
     if (!ranked.length) { this.g.hud.toast(kind === 'enemy' ? 'No enemy in sight' : 'No friendly in sight', 'info', 1200); return; }
-    this.select(nextInCycle(ranked, this.aim, dir));
+    const fresh = last.kind !== kind || now - last.at > CONTROLS.tabAgain;
+    this.lastTab = { at: now, kind };
+    this.select(fresh ? firstPick(ranked, this.aim) : nextInCycle(ranked, this.aim, dir));
   }
 
-  /** F1. The match does not take yourself as a target, so this is kept here and actions use it as `target`. */
-  self() {
-    this.slots.select(`p${this.g.myId}`);
-    this.send(`p${this.g.myId}`);
-  }
-
-  /** The fighting target changed (snap.me[4]). */
-  onEngaged(id) { if (id && id !== this.slots.engaged) sfx.engage(); this.slots.setEngaged(id); }
-
-  /** Q (and the Combat button, and the basic.attack slot): engage, switch or leave (target-slots.js qIntent). */
-  engageKey() {
-    const g = this.g;
-    if (g.inputMode?.noTabCombat) return;   // aim mode: Q, the Combat button and the Combat slot do nothing
-    const intent = qIntent({ engaged: g.engaged, aim: this.aim, self: `p${g.myId}`, closest: () => this.ranked('enemy')[0]?.id ?? null });
-    if (!intent) { g.hud.toast('No enemy in sight', 'info', 1200); return; }
-    this.engage(intent);
-  }
-
-  /** Send a combat intent ({ on: 1, id } or { on: 0 }) and show it at once; the snapshot confirms or corrects it. */
-  engage(intent) {
-    const g = this.g;
-    if (g.inputMode?.noTabCombat && intent.on) return;   // aim mode: no tab combat (a double-click on a target only selects it)
-    g.net.send({ t: 'combat', ...intent });
-    g.engaged = intent.on ? intent.id : null;
-    this.slots.setEngaged(g.engaged);
-  }
+  /** F1: myself. */
+  self() { this.select(`p${this.g.myId}`); }
 
   /** F2-F6: the nth nearest living teammate (there are no squads yet). */
   squad(n) {
@@ -304,58 +263,18 @@ export class Targeting {
     this.select(m.id);
   }
 
-  /** Left click at normalised screen coordinates (x, y in -1..1): aim at the body, structure or alien there; a double-click
-   *  engages it; a click on nothing clears the manual aim. */
-  pick(ndcX, ndcY) {
-    const g = this.g, cam = g.camera;
-    cam.updateMatrixWorld();
-    const o = cam.position.toArray();
-    const d = new THREE.Vector3(ndcX, ndcY, 0.5).unproject(cam).sub(cam.position).normalize().toArray();
-    let best = COMBAT.selectRange * 1.6, id = null;
-    const wall = g.colliders.raycast(o[0], o[1], o[2], d[0], d[1], d[2], best);
-    const ground = terrainHit(g.terrain, o, d, best);
-    if (ground !== null) best = ground;
-    if (wall && wall.t < best && g.structures.has(wall.c.owner)) { best = wall.t; id = `s${wall.c.owner}`; } else if (wall && wall.t < best) best = wall.t;
-    const everyone = this.entities('enemy').concat(this.entities('friendly'));
-    const race = g.race, sp = g.soldier.pos;
-    everyone.push({ id: `p${g.myId}`, x: sp.x, y: sp.y, z: sp.z, h: race.height, radius: race.radius });
-    for (const e of everyone) {
-      if (e.id === `p${g.myId}` && !g.soldier.thirdPerson) continue;
-      const t = rayCylinder(o, d, { x: e.x, y: e.y, z: e.z }, e.radius + 0.2, e.h, best);
-      if (t !== null && t < best) { best = t; id = e.id; }
-    }
-    const click = classifyClick(this.lastClick, id, performance.now() / 1000, CONTROLS.doubleClick);
-    this.lastClick = click.last;
-    if (click.kind === 'clear') { this.clear(); return null; }
-    if (id === `p${g.myId}`) { this.self(); return id; }
-    if (id !== this.slots.manual) this.select(id);
-    if (click.kind === 'engage' && id !== g.engaged) this.engage({ on: 1, id });
-    return id;
-  }
-
-  /** The match answered a `target` request (or cleared the aim). */
+  /** The match answered a `target` request (or cleared it). */
   onTarget(msg) {
     const g = this.g;
     if (msg.ok === false) {
-      if (msg.reason === 'self') return; // self-selection stays local
-      if (!this.selfSel) this.slots.select(msg.id ?? null); // back to what the match holds
+      this.aim = msg.id ?? null; // back to what the match holds
       g.hud.toast(`Can't target: ${msg.reason}`, 'info', 1500);
       return;
     }
-    if (msg.id === null && msg.reason && !this.selfSel) {
-      this.slots.clearAim();
+    if (msg.id === null && msg.reason) {
+      this.aim = null;
       g.hud.toast(`Target lost (${msg.reason})`, 'info', 1500);
     }
-  }
-
-  /** The match refused a combat intent, ended a fight, or chain combat engaged the next target. */
-  onCombat(msg) {
-    const g = this.g;
-    const why = { team: 'that is a friend', self: 'that is you', dead: 'dead', range: 'too far', cloaked: 'cloaked', invalid: 'invalid', no_target: 'no target' };
-    g.engaged = msg.id ?? null;
-    this.slots.setEngaged(g.engaged);
-    if (msg.ok === false) g.hud.toast(`Can't engage: ${why[msg.reason] || msg.reason}`, 'info', 1500);
-    else if (msg.id === null && msg.reason && msg.reason !== 'dead') g.hud.toast(`Combat ended (${why[msg.reason] || msg.reason})`, 'info', 1500);
   }
 
   // ---------------------------------------------------------------- drawing
@@ -363,34 +282,20 @@ export class Targeting {
   /** Per frame, after the camera is placed. */
   update(dt) {
     const g = this.g, soldier = g.mode === 'soldier';
-    // A manual aim whose target is gone (dead, left, out of sight of the snapshots) is cleared: the aim follows the fight again.
-    if (soldier && this.slots.validate((id) => (!!this.posOf(id) || g.isHiddenId(id)) && this.describe(id)?.alive !== false) && !this.selfSel) this.send(null);
+    // A target that is gone (dead, left, out of sight of the snapshots) is dropped.
+    if (soldier && this.aim && !((this.posOf(this.aim) || g.isHiddenId(this.aim)) && this.describe(this.aim)?.alive !== false)) this.clear();
     const aimId = soldier ? this.aim : null, fightId = soldier ? g.engaged : null;
     const d = aimId ? this.describe(aimId) : null;
     const at = aimId ? this.posOf(aimId) : null;
     const fd = !fightId ? null : fightId === aimId ? d : this.describe(fightId);
     const fat = !fightId ? null : fightId === aimId ? at : this.posOf(fightId);
-    this.updateRing(fd, fat, dt);
-    this.updateMarks(d, at, fd, fat);
+    this.updateMarks(d, at);
     this.slowT -= dt;
     if (this.slowT <= 0) { this.slowT = 0.1; this.updateFrame(d, at, fd, fat); }
     const wc = soldier ? WEAPON_COMBAT[g.soldier.arsenal?.cur] : null; // the weapon in hand, read every frame (a swap shows at once)
     this.ranges.aim = rangeState(this.info, aimId, wc);
     this.ranges.fight = rangeState(this.fightInfo, fightId, wc);
     this.bars.update(soldier, aimId, d, at, fightId, fd, fat, this.ranges);
-  }
-
-  /** The fighting target's ring: red for a foe (a friend you mend keeps the friendly colour). */
-  updateRing(d, at, dt) {
-    const ring = this.ring;
-    if (!d || !at) { ring.visible = false; return; }
-    const g = this.g, x = at[0], z = at[2];
-    ring.visible = true;
-    ring.position.set(x, Math.max(g.terrain.heightAt(x, z), d.me ? g.soldier.pos.y : -1e9) + 0.12, z);
-    const pulse = 1 + Math.sin(performance.now() / 220) * 0.05;
-    ring.scale.setScalar((d.radius * 1.25 + 0.35) * pulse);
-    ring.rotation.y += dt * 0.8;
-    ring.material.color.set(d.hostile ? CONTROLS.engagedRing : FRIENDLY_COLOR);
   }
 
   /** Screen box around a target: { x, y (centre), w, h, bottom } in px, or null when it is off screen. */
@@ -405,16 +310,13 @@ export class Targeting {
     return { x: (top.x + bottom.x) / 2, y: (top.y + bottom.y) / 2, w: ww, h: hh, bottom: bottom.y + pad };
   }
 
-  /** The aim's white corner brackets and the fighting target's "Engaged" chip (both on one target when they coincide). */
-  updateMarks(d, at, fd, fat) {
+  /** The marked target's white corner brackets. */
+  updateMarks(d, at) {
     const box = d && at && !d.me ? this.screenBox(d, at) : null;
     this.brackets.hidden = !box;
     if (box) {
       this.brackets.style.cssText = `width:${Math.round(box.w)}px;height:${Math.round(box.h)}px;transform:translate(${Math.round(box.x - box.w / 2)}px,${Math.round(box.y - box.h / 2)}px);--c:${CONTROLS.aimBracket}`;
     }
-    const fbox = fd && fat ? (fd.id === d?.id && box ? box : this.screenBox(fd, fat)) : null;
-    this.chip.hidden = !fbox;
-    if (fbox) this.chip.style.transform = `translate(${Math.round(fbox.x)}px, ${Math.round(fbox.bottom + CONTROLS.chipGap)}px) translate(-50%, 0)`;
   }
 
   /** Distance, line of sight and relation of a described target from my eye (the frame's readout, the bar's range tint). */
@@ -429,7 +331,7 @@ export class Targeting {
   updateFrame(d, at, fd, fat) {
     const g = this.g;
     this.fightInfo = fd && fat ? (fd.id === d?.id ? null : this.measure(fd, fat)) : null;
-    if (d && !at && g.isHiddenId(d.id)) { this.frameOutOfSight(d); return; } // fog of war: the aimed enemy left vision
+    if (d && !at && g.isHiddenId(d.id)) { this.frameOutOfSight(d); return; } // fog of war: the marked enemy left vision
     if (!d || !at) { this.frame.hidden = true; this.info = null; return; }
     this.frame.hidden = false;
     const s = g.soldier;
@@ -450,26 +352,14 @@ export class Targeting {
     this.fDist.textContent = d.me ? 'you' : `${Math.round(dist)} m`;
     let state = 'in range', cls = 'ok';
     if (d.me) { state = 'self'; cls = 'ok'; } else if (!los) { state = 'no line of sight'; cls = 'bad'; } else if (!d.hostile && wc && !wc.heal && d.kind !== 'structure') { state = 'friendly'; cls = 'ok'; } else if (range && dist > range) { state = 'out of range'; cls = 'warn'; }
-    if (cls === 'ok' && !d.me && g.settling && g.engaged === d.id) { state = 'Settling… (moving)'; cls = 'warn'; } // ranged weapons wait until you stand still
     this.fState.textContent = state;
     this.fState.className = `tg-state ${cls}`;
-    this.fAtk.classList.toggle('on', !d.me && g.engaged === d.id);
-    this.fAtk.title = g.engaged === d.id ? 'Engaged: your fighting target' : '';
     const cast = g.actionBar?.castOf(d.id);
     this.fCast.hidden = !cast;
     if (cast) { this.fCastFill.style.width = `${cast.frac * 100}%`; this.fCastName.textContent = cast.name; }
-    // The fighting target beneath, when it is not the aim.
-    const other = !!fd && !!fat && fd.id !== d.id;
-    this.fFight.hidden = !other;
-    if (other) {
-      if (this.fFightName.textContent !== fd.name) this.fFightName.textContent = fd.name;
-      const ff = fd.hp === null ? 1 : Math.min(1, fd.hp / Math.max(1, fd.max));
-      this.fFightFill.style.width = `${ff * 100}%`;
-      this.fFight.classList.toggle('far', !!this.fightInfo && (!this.fightInfo.los || (range && this.fightInfo.dist > range)));
-    }
   }
 
-  /** The target frame for an aimed enemy that is out of sight: its name, no hp, no range, and "out of sight". */
+  /** The target frame for a marked enemy that is out of sight: its name, no hp, no range, and "out of sight". */
   frameOutOfSight(d) {
     this.frame.hidden = false;
     this.info = null;
@@ -481,8 +371,6 @@ export class Targeting {
     this.fDist.textContent = '';
     this.fState.textContent = VISION_UI.text.outOfSight;
     this.fState.className = 'tg-state warn';
-    this.fAtk.classList.remove('on');
     this.fCast.hidden = true;
-    this.fFight.hidden = true;
   }
 }

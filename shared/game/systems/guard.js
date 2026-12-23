@@ -1,10 +1,10 @@
 // Guard and committed swings (DESIGN §17.19 A). Every unit's own weapon fights this way (units-data.js: the numbers per unit;
-// guard-data.js: what they share). `settings.guard: false` turns it off: match.guard does not exist and melee rolls to hit.
+// guard-data.js: what they share). `settings.guard: false` turns it off: match.guard does not exist and a swing lands at once.
 //
 // A melee swing is a commitment: a visible windup, then it lands on whoever is in reach and in front at that moment, with no
 // hit roll. A guard covers the front: raised in time it stops the blow and staggers the attacker, held too long it only softens
 // it, and a guard break beats it. Creatures and structures are hit the same way; a guard also softens a creature's bite.
-// Swings are started by aim.js (a `shot` with a unit's weapon), combat.js (auto-attack in tab mode) and melee.js (Lunge, Stagger).
+// Swings are started by aim.js (a `shot` with a unit's weapon) and melee.js (Lunge, Stagger).
 //
 // match.guard (people and bots alike):
 //   swing(p, kind, K?, land?) → null | error   kind: light | lunge | heavy, or a move of its own (extras.js). Lowers the guard first. Errors: frozen, dead, weapon, staggered, busy
@@ -141,14 +141,13 @@ export default function guardSystem(match) {
 
   /**
    * What a swing of p lands on now, nearest first: enemy soldiers and creatures in reach, in front and not behind a wall; a
-   * structure only when nobody living is there (or when it is the one p attacks). A soldier in tab mode always reaches toward
-   * the target they fight: there the facing is not theirs to steer finely.
+   * structure only when nobody living is there.
    */
   function victims(p, K) {
-    const out = [], c = match.combat, mine = match.aim?.mode(p) ? null : c.engagedOf(p), eye = c.eyeOf(p);
+    const out = [], c = match.combat, eye = c.eyeOf(p);
     const add = (id, at, d, reach, h, ignore = null, after = 0) => {
-      if (d > reach || (id !== mine && offAngle(p.pos, p.yaw, at) > K.arc)) return;
-      if (match.los(eye, [at.x, at.y + h * 0.6, at.z], ignore)) out.push({ id, d: id === mine ? -1 : d + after });     // `last` things (a banner) only when nobody else is there
+      if (d > reach || offAngle(p.pos, p.yaw, at) > K.arc) return;
+      if (match.los(eye, [at.x, at.y + h * 0.6, at.z], ignore)) out.push({ id, d: d + after });     // `last` things (a banner) only when nobody else is there
     };
     for (const q of match.players.values()) {
       if (!q.alive || q.role !== 'soldier' || q.team === p.team || match.extras?.leaping(q)) continue;     // (blades pass under a Vault)
@@ -161,20 +160,20 @@ export default function guardSystem(match) {
     }
     out.sort((x, y) => x.d - y.d);
     const n = K.targets ?? 1;
-    if (out.length && !(mine?.[0] === 's' && !out.some((o) => o.id === mine))) return out.slice(0, n).map((o) => o.id);
+    if (out.length) return out.slice(0, n).map((o) => o.id);
     let best = null, bd = Infinity;
     for (const s of match.structures.values()) {
       if (s.team === p.team || s.hp <= 0) continue;
       const R = STRUCTURES[s.type].radius, d = Math.hypot(s.x - p.pos.x, s.z - p.pos.z), id = `s${s.id}`;
-      if (d - R > K.reach + 1 || (id !== mine && (d >= bd || offAngle(p.pos, p.yaw, s) > GUARD.cone + Math.asin(Math.min(1, R / (d || 1)))))) continue;
+      if (d - R > K.reach + 1 || d >= bd || offAngle(p.pos, p.yaw, s) > GUARD.cone + Math.asin(Math.min(1, R / (d || 1)))) continue;
       if (c.canAttack(p, id, K.reach) !== null) continue;
-      best = id; bd = id === mine ? -1 : d;
+      best = id; bd = d;
     }
-    return best ? [best, ...out.slice(0, n - 1).map((o) => o.id)] : out.slice(0, n).map((o) => o.id);
+    return best ? [best] : [];
   }
 
   /** The blow itself, through combat.js: perks, gear and professions count, nothing rolls to hit and only gear brings crits. */
-  const strike = (p, id, sw, dmg) => match.combat.resolveAttack(p, id, { weapon: sw.w, source: 'guard', dmg, noMiss: true, critAdd: -COMBAT.critBase, quiet: true }).n;
+  const strike = (p, id, sw, dmg) => match.combat.resolveAttack(p, id, { weapon: sw.w, source: 'guard', dmg, critAdd: -COMBAT.critBase, quiet: true }).n;
 
   /** A blow in the windup of a fragile move stops it. */
   function interrupt(v) {
@@ -274,7 +273,6 @@ export default function guardSystem(match) {
       return mul === 1 ? s : combineStats(s, { speed: mul });
     },
 
-    canAutoAttack: (ok, p) => ok && !staggered(p) && !api.frozen,
 
     actionCooldown: (sec, p, id) => (BASE[id] && p?.arsenal && armed(p) ? sec * unit(p).cooldowns[id] / BASE[id] : sec),
 

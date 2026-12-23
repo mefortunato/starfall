@@ -94,7 +94,6 @@ export const ACTION_ICONS = Object.freeze({
  * base id; null when nothing fits (the bar then shows the initials).
  */
 export function actionIconKey(id, { record, records = {}, itemBase } = {}) {
-  if (id === 'basic.attack') return 'attack';
   if (typeof id === 'string' && id.startsWith('weapon.')) { const k = `w.${id.slice(7)}`; return ACTION_ICONS[k] ? k : 'generic'; }
   if (typeof id === 'string' && id.startsWith('item:')) {
     if (ITEM_ICONS[itemBase]) return itemBase;

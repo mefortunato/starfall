@@ -1,29 +1,23 @@
-// Aim mode (DESIGN §17.17, work package A.1): first-person shooting beside tab-target combat. Numbers: aim-data.js.
+// Aiming (DESIGN §16.9): a soldier's attacks go where they look. Numbers: aim-data.js.
 //
-// A soldier is in tab mode (the default) or aim mode. Aim mode fires `shot { o, d, ts }` rays instead of auto-attacking: the
-// server validates the shot, rewinds soldiers and creatures to the client's time (at most AIM.maxRewind), traces the ray
-// with match.trace() and resolves what it hits through the normal attack path (match.combat.resolveAttack), so armour, perks,
-// kills and events all behave as usual. Aim-mode attacks never roll AR/DEF (the ray is the roll) and deal x AIM.damageBonus.
+// A client sends `shot { o, d, ts }` rays: the server validates the shot, rewinds soldiers and creatures to the client's time (at
+// most AIM.maxRewind), traces the ray with match.trace() and resolves what it hits through the normal attack path
+// (match.combat.resolveAttack), so armour, perks, kills and events all behave as usual. Every shot deals x AIM.damageBonus.
 //
 // match.aim (people and bots use exactly this):
-//   setting                       'choice' | 'tab' | 'aim' (settings.combat); allowed() is true when it is 'choice'
-//   mode(p) → bool                p is in aim mode (forced by the setting when it is 'tab' or 'aim')
-//   switching(p) → null | { to, until }   a pending switch (no shots, no actions meanwhile)
-//   setMode(p, on, { now? }) → null | reason   request a mode: takes AIM.switchDelay; `now: true` (tests, bot setup) skips the wait.
-//                                 Reasons: forced, role, casting, same, (null = accepted or already pending)
 //   fire(p, o, d, ts) → { ok: true, ...trace result, n, hits, head } | { ok: false, err }
-//                                 the same path the `shot` message takes. err: over, dead, mode, switching, casting, stunned, bad,
-//                                 dir, origin, weapon, reloading, ammo, rate. A mender shot with nothing to mend is ok and spends nothing.
-//   stats(p) → { shots, hits, heads, rejected, dmg }   accuracy, kept per player (hits: shots whose ray touched an enemy target)
-//   flagged(p) → bool             a person whose accuracy or head rate is past AIM.flag (for the review, A.4; bots are never flagged)
-//   report() → { setting, players: [...], totals }   what tools/sim.mjs prints
-//   Bots (A.3) fire through fire() themselves, with a skill model (shared/game/bot-aim.js); they also pick their mode there.
+//                                 the same path the `shot` message takes. err: over, dead, casting, stunned, bad, dir, origin,
+//                                 weapon, reloading, ammo, rate. A mender shot with nothing to mend is ok and spends nothing.
+//   stats(p) → { shots, hits, heads, swings, swingHits, rejected, dmg }   kept per player: shots of a gun and those whose ray
+//                                 touched an enemy, swings of a blade and those that landed on somebody
+//   flagged(p) → bool             a person whose accuracy or head rate is past AIM.flag (for a look; bots are never flagged)
+//   report() → { players: [...], totals }   what tools/sim.mjs prints
+//   Bots fire through fire() themselves, with a skill model (shared/game/bot-aim.js).
 //
-// Messages: aimmode { on } and shot { o, d, ts } (client → match); aimmode { id, on, at } to everyone when a mode takes effect,
-// aimmode { id, on, at, pending: 1 } to the asker when a switch starts (at = when it completes), aimmode { id, on, refused } to the asker
-// on a refusal (match → client). The `action` message may carry `d` (a unit direction): in aim mode the target is what the ray from
-// the eye hits (an enemy, or a friend for friendly actions) instead of msg.target; the action engine then re-checks range and line of sight.
-// welcome.sys.aim = { combat, on, delay, bonus, rangeMult, modes: [ids of soldiers in aim mode] }.
+// Messages: shot { o, d, ts } and action { id, d, ts, target } (client → match). Whom a person's action is for: an enemy action
+// takes the enemy the ray `d` from the eye hits (melee ones: the nearest in a cone around it); a friendly action, and an
+// enemy one marked `directed`, first takes the target chosen with Tab when it is in range and in sight, then the one under the
+// crosshair. The action engine then re-checks range and line of sight. welcome.sys.aim = { bonus, rangeMult }.
 
 import { mulberry32 } from '../../terrain.js';
 import { WEAPONS, PROJECTILES } from '../data.js';
@@ -35,21 +29,15 @@ import { tierOfWeapon } from '../units-data.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const isVec3 = (v) => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x));
+const COUNTS = ['shots', 'hits', 'heads', 'swings', 'swingHits', 'rejected', 'dmg'];
 const len3 = (v) => Math.hypot(v[0], v[1], v[2]);
 
 export default function aim(match) {
   const rnd = mulberry32((match.seed ^ 0xa1a1) >>> 0);
-  const setting = AIM.settings.includes(match.settings.combat) ? match.settings.combat : AIM.defaultSetting;
-  const states = new Map();   // player id → { sw, shots, hits, heads, rejected, dmg }
-  const dmgByMode = { aim: 0, tab: 0 };
-  const S = (p) => { let s = states.get(p.id); if (!s) { s = { sw: null, shots: 0, hits: 0, heads: 0, rejected: 0, dmg: 0 }; states.set(p.id, s); } return s; };
+  const states = new Map();   // player id → { shots, hits, heads (guns), swings, swingHits (blades), rejected, dmg }
+  const S = (p) => { let s = states.get(p.id); if (!s) { s = { shots: 0, hits: 0, heads: 0, swings: 0, swingHits: 0, swinging: false, rejected: 0, dmg: 0 }; states.set(p.id, s); } return s; };
   const now = () => match.time;
   const combat = () => match.combat;
-
-  const mode = (p) => !!p && p.role === 'soldier' && (setting === 'aim' ? true : setting === 'tab' ? false : !!p.aim);
-  const switching = (p) => states.get(p.id)?.sw ?? null;
-  const allowed = () => setting === 'choice';
-  const syncFlag = (p) => { p.aim = mode(p); };
 
   // ---------------------------------------------------------------- position history (lag compensation)
 
@@ -117,53 +105,19 @@ export default function aim(match) {
     return id && (tr.player || tr.structure || tr.entity?.alive) ? id : null;
   }
 
-  // ---------------------------------------------------------------- modes
-
-  function announceMode(p, on, at) {
-    match.broadcast({ t: 'aimmode', id: p.id, on, at: Math.round(at * 100) / 100 });
-  }
-
-  function apply(p, on, at) {
-    const s = S(p);
-    s.sw = null;
-    const was = mode(p);
-    p.aim = on;
-    if (was !== on) combat().disengage(p); // leaving aim leaves combat; entering it keeps the aim target (a highlight) but not a fight nobody shoots
-    announceMode(p, mode(p), at);
-  }
-
-  function setMode(p, on, { now: instant = false } = {}) {
-    on = on === true || on === 1;
-    if (!p || p.role !== 'soldier') return 'role';
-    if (setting !== 'choice') return 'forced';
-    const s = S(p);
-    if (s.sw) {
-      if (s.sw.to === on) return null;                     // already on its way
-      s.sw = null;                                         // asking for the mode you are still in cancels the switch
-      p.client?.send({ t: 'aimmode', id: p.id, on: mode(p), at: Math.round(now() * 100) / 100 });
-      return null;
-    }
-    if (on === mode(p)) return 'same';
-    if (match.actions?.casting(p)) return 'casting';
-    if (instant || !p.alive) { apply(p, on, now()); return null; }
-    s.sw = { to: on, until: now() + AIM.switchDelay };
-    p.client?.send({ t: 'aimmode', id: p.id, on, at: Math.round(s.sw.until * 100) / 100, pending: 1 });
-    return null;
-  }
-
   // ---------------------------------------------------------------- firing
 
   const dirOk = (d) => isVec3(d) && Math.abs(len3(d) - 1) <= AIM.dirSlack;
 
-  /** Pellet directions: random rays in a cone of half-angle AIM.scatterCone around unit d (seeded). */
-  function cone(d, n) {
+  /** Pellet directions: random rays in a cone of half-angle AIM.scatterCone x spread around unit d (seeded). */
+  function cone(d, n, spread) {
     const ax = Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
     let u = [d[1] * ax[2] - d[2] * ax[1], d[2] * ax[0] - d[0] * ax[2], d[0] * ax[1] - d[1] * ax[0]];
     const ul = len3(u); u = u.map((x) => x / ul);
     const v = [d[1] * u[2] - d[2] * u[1], d[2] * u[0] - d[0] * u[2], d[0] * u[1] - d[1] * u[0]];
     const out = [];
     for (let i = 0; i < n; i++) {
-      const r = Math.tan(AIM.scatterCone) * Math.sqrt(rnd()), a = rnd() * Math.PI * 2;
+      const r = Math.tan(AIM.scatterCone * spread) * Math.sqrt(rnd()), a = rnd() * Math.PI * 2;
       const q = [d[0] + (u[0] * Math.cos(a) + v[0] * Math.sin(a)) * r, d[1] + (u[1] * Math.cos(a) + v[1] * Math.sin(a)) * r, d[2] + (u[2] * Math.cos(a) + v[2] * Math.sin(a)) * r];
       const l = len3(q);
       out.push([q[0] / l, q[1] / l, q[2] / l]);
@@ -193,16 +147,17 @@ export default function aim(match) {
 
   function projectile(p, id, wc, o, d, tid) {
     const kind = WEAPONS[id].projectile, def = PROJECTILES[kind];
-    let info = { weapon: id, source: 'aim', dmg: wc.dmg, dmgMul: 1, arMul: 1, critAdd: 0, noMiss: true };
+    let info = { weapon: id, source: 'aim', dmg: wc.dmg, dmgMul: 1, arMul: 1, critAdd: 0 };
     info = match.reduce('modifyAttack', info, p, tid);
     const crit = rnd() < clamp((match.statsOf(p).crit ?? COMBAT.critChance) + (info.critAdd || 0), 0, 1);
-    const dmg = (info.dmg[0] + (info.dmg[1] - info.dmg[0]) * rnd()) * info.dmgMul * (crit ? COMBAT.critMul : 1);
+    const dmg = (info.dmg[0] + (info.dmg[1] - info.dmg[0]) * rnd()) * info.dmgMul * combat().rating(p, tid, { arMul: info.arMul, weapon: id }) * (crit ? COMBAT.critMul : 1);
     const wall = match.trace(o, d, 0.8, p.team, p.id);
     const dist = wall.t > 0 && wall.t < 0.8 ? Math.max(0.05, wall.t - 0.1) : 0.8;
     const start = [o[0] + d[0] * dist, o[1] + d[1] * dist, o[2] + d[2] * dist];
     const pr = match.launch(kind, start, d.map((x) => x * def.speed), p.team, p.id, null);
     pr.fuse = def.fuse ?? Math.min(def.life, wc.range / def.speed + 0.1);
     pr.def = { ...def, dmg };
+    if (tid) combat().fight(p, tid);
     match.hook('onAttack', p, tid, { hit: true, n: dmg, crit, kill: false }, info);
     return pr;
   }
@@ -212,8 +167,6 @@ export default function aim(match) {
     const rej = (err) => { if (s) s.rejected++; return { ok: false, err }; };
     if (match.over) return { ok: false, err: 'over' };
     if (!p?.alive || p.role !== 'soldier' || !p.arsenal) return { ok: false, err: 'dead' };
-    if (!mode(p)) return rej('mode');
-    if (s.sw) return rej('switching');
     if (match.services?.isOpen(p)) return rej('services');
     if (match.actions?.casting(p)) return rej('casting');
     if (combat().stunned(p) || match.guard?.staggered(p) || match.guard?.frozen) return rej('stunned');
@@ -224,7 +177,7 @@ export default function aim(match) {
 
     const a = p.arsenal, id = a.cur, wc = WEAPON_COMBAT[id], t0 = now();
     if (!wc) return rej('weapon');
-    if (match.guard && tierOfWeapon(id)) { const why = match.guard.swing(p); if (why) return rej(why); s.shots++; return { ok: true, n: 0, hits: 0 }; }   // committed swings (guard.js)
+    if (match.guard && tierOfWeapon(id)) { const why = match.guard.swing(p); if (why) return rej(why); s.swings++; s.swinging = true; return { ok: true, n: 0, hits: 0 }; }   // committed swings (guard.js)
     updateArsenal(a, t0);
     if (a.reloading) return rej('reloading');
     if (Number.isFinite(a.ammo[id]) && a.ammo[id] <= 0) { startReload(a, t0); return rej('ammo'); }
@@ -232,16 +185,16 @@ export default function aim(match) {
     ts = clampTs(ts);
     const spend = () => { match.hook('beforeAttack', p, id); consume(a, Math.max(a.nextFire, t0 - AIM.rateSlack)); };
     const out = { ok: true, t: 0, end: [o[0], o[1], o[2]], player: null, structure: null, entity: null, head: false, n: 0, hits: 0 };
-    const reach = wc.range * AIM.rangeMult;   // the tab-mode range (x the data multiplier): the rays below add only the small jitter slack
+    const reach = wc.range * AIM.rangeMult;   // the rays below add only the small jitter slack
     const wdef = WEAPONS[id];
 
-    // Nano Mender: heals the friendly the ray hits (a soldier, or a structure that needs it).
+    // Nano Mender: heals the friendly the ray hits (a soldier, or a structure that needs it), else the one chosen with Tab.
     if (id === 'mender') {
       const tid = rewound(ts, p, () => {
         const tr = match.trace(o, d, reach + AIM.rangeSlack, p.team, p.id, true);
         Object.assign(out, tr);
         return (tr.player && tr.player.team === p.team) || (tr.structure && tr.structure.team === p.team) ? idOfHit(tr) : null;
-      });
+      }) ?? chosen(p, true, reach);
       if (!tid) return out;
       match.hook('beforeAttack', p, id);
       if (!combat().mend(p, tid)) return out;
@@ -276,7 +229,7 @@ export default function aim(match) {
 
     // Hitscan: one ray, or the scatter cone's pellets with the damage roll split between them.
     const pellets = AIM.scatterWeapons.includes(id) ? AIM.scatterPellets : 1;
-    const dirs = pellets > 1 ? cone(d, pellets) : [d];
+    const dirs = pellets > 1 ? cone(d, pellets, match.statsOf(p).spread) : [d];
     const traces = rewound(ts, p, () => dirs.map((dir) => match.trace(o, dir, reach + AIM.rangeSlack, p.team, p.id)));
     spend();
     const dmg = pellets > 1 ? [wc.dmg[0] / pellets, wc.dmg[1] / pellets] : wc.dmg;
@@ -297,46 +250,43 @@ export default function aim(match) {
     return out;
   }
 
-  // ---------------------------------------------------------------- actions in aim mode
+  // ---------------------------------------------------------------- whom an action is for
 
-  /** The target id under the crosshair for action id along unit d (an enemy, or a friend for friendly actions), or null. */
-  function actionTarget(p, id, d, ts) {
-    const rec = match.actions?.get(id);
-    if (!rec || (rec.target !== 'enemy' && rec.target !== 'friendly') || !dirOk(d) || !p.alive) return null;
-    const friendly = rec.target === 'friendly';
-    const range = (rec.range ?? WEAPON_COMBAT[p.arsenal.cur]?.range ?? 0) + AIM.rangeSlack;
+  /** The target p chose with Tab, when it is a friend (or an enemy) in range and in sight. */
+  function chosen(p, friendly, range) {
+    const id = combat().targetOf(p), t = id && combat().resolve(id);
+    return t && (t.team === p.team) === friendly && combat().canAttack(p, id, range) === null ? id : null;
+  }
+
+  /** The target id of a person's action record rec along unit d, or null. */
+  function actionTarget(p, rec, d, ts) {
+    if (!p.alive) return null;
+    const friendly = rec.target === 'friendly', range = rec.range ?? WEAPON_COMBAT[p.arsenal.cur]?.range ?? 0;
+    const pick = friendly || rec.directed ? chosen(p, friendly, range) : null;
+    if (pick || !dirOk(d)) return pick;
     const eye = combat().eyeOf(p);
     return rewound(clampTs(ts), p, () => {
-      const tr = match.trace(eye, d, range, p.team, p.id, friendly);
+      if (rec.group === 'melee' && !friendly) return meleeTarget(p, eye, d, range).id;
+      const tr = match.trace(eye, d, range + AIM.rangeSlack, p.team, p.id, friendly);
       if (friendly) return (tr.player && tr.player.team === p.team) || (tr.structure && tr.structure.team === p.team) ? idOfHit(tr) : null;
       return targetOfHit(p, tr);
     });
   }
 
-  let wrapped = false;
-  /** Actions are refused while a mode switch is pending (people and bots alike): wraps match.actions.use once. */
-  function wrapActions() {
-    if (wrapped || !match.actions) return;
-    wrapped = true;
-    const use = match.actions.use;
-    match.actions.use = (p, ...rest) => (states.get(p.id)?.sw ? 'switching' : use(p, ...rest));
-  }
-
   // ---------------------------------------------------------------- stats
 
-  const stats = (p) => { const s = states.get(p.id); return s ? { shots: s.shots, hits: s.hits, heads: s.heads, rejected: s.rejected, dmg: Math.round(s.dmg) } : { shots: 0, hits: 0, heads: 0, rejected: 0, dmg: 0 }; };
+  const stats = (p) => { const s = states.get(p.id); const n = (k) => Math.round(s?.[k] ?? 0); return Object.fromEntries(COUNTS.map((k) => [k, n(k)])); };
   const flagged = (p) => {
     const s = states.get(p.id), F = AIM.flag;
     return !!s && !p.bot && s.shots >= F.minShots && (s.hits / s.shots > F.accuracy || (s.hits >= F.minShots / 2 && s.heads / s.hits > F.headRate));
   };
   function report() {
-    const players = [...match.players.values()].filter((p) => p.role === 'soldier').map((p) => ({ id: p.id, name: p.name, bot: !!p.bot, aim: mode(p), ...stats(p), flagged: flagged(p) }));
-    const totals = { aimPlayers: players.filter((q) => q.aim).length, players: players.length, shots: 0, hits: 0, heads: 0, rejected: 0, aimDmg: Math.round(dmgByMode.aim), tabDmg: Math.round(dmgByMode.tab) };
-    for (const q of players) { totals.shots += q.shots; totals.hits += q.hits; totals.heads += q.heads; totals.rejected += q.rejected; }
-    return { setting, players, totals };
+    const players = [...match.players.values()].filter((p) => p.role === 'soldier').map((p) => ({ id: p.id, name: p.name, bot: !!p.bot, ...stats(p), flagged: flagged(p) }));
+    const totals = { players: players.length, ...Object.fromEntries(COUNTS.map((k) => [k, players.reduce((n, q) => n + q[k], 0)])) };
+    return { players, totals };
   }
 
-  match.aim = { setting, allowed, mode, switching, setMode, fire, stats, flagged, report };
+  match.aim = { fire, stats, flagged, report };
 
   return {
     id: 'aim',
@@ -347,63 +297,31 @@ export default function aim(match) {
       for (const e of match.entities.values()) if (e.alive && e.pos && e.radius && e.height) sample(e, t);
     },
 
-    tick() {
-      wrapActions();
-      for (const [id, s] of states) {
-        if (!s.sw || now() < s.sw.until) continue;
-        const p = match.players.get(id);
-        if (p) apply(p, s.sw.to, now()); else s.sw = null;
-      }
-    },
-
-    onJoin(p) { syncFlag(p); },
-    onSpawn(p) {
-      forget(p);
-      const s = S(p);
-      s.sw = null;
-      syncFlag(p);
-    },
-    onKill(v) { const s = states.get(v.id); if (s) s.sw = null; },
-
-    canAutoAttack(ok, p) { return ok && !mode(p) && !states.get(p.id)?.sw; },
+    onSpawn(p) { forget(p); },
 
     modifyAttack(info, attacker) {
-      if (info.source === 'turret' || !attacker?.arsenal || !mode(attacker)) return info;
-      return { ...info, noMiss: true, dmgMul: info.dmgMul * (info.source === 'guard' ? 1 : AIM.damageBonus) };
+      if (info.source === 'turret' || !attacker?.arsenal || info.source === 'guard') return info;
+      return { ...info, dmgMul: info.dmgMul * AIM.damageBonus };
     },
 
     onAttack(attacker, targetId, result, info) {
       if (!attacker?.arsenal || info?.heal || !(result.n > 0)) return;
-      const aimed = mode(attacker);
-      dmgByMode[aimed ? 'aim' : 'tab'] += result.n;
-      if (!aimed) return;
       S(attacker).dmg += result.n;
-      if (info?.source === 'guard') S(attacker).hits++;     // a swing lands later than its `shot`
+      const s = S(attacker);
+      if (info?.source === 'guard' && s.swinging) { s.swingHits++; s.swinging = false; }   // (once, however many it cut)
     },
 
     messages: {
-      aimmode(p, msg) {
-        const err = setMode(p, msg.on === true || msg.on === 1);
-        if (err && err !== 'same') p.client?.send({ t: 'aimmode', id: p.id, on: mode(p), refused: err });
-      },
       shot(p, msg) { fire(p, msg.o, msg.d, typeof msg.ts === 'number' ? msg.ts : NaN); },
       action(p, msg) {
-        wrapActions();
-        const acts = match.systems.find((s) => s.id === 'actions');
-        let m = msg;
-        if (mode(p) && msg.d !== undefined && typeof msg.id === 'string') {
-          const tid = actionTarget(p, msg.id, msg.d, typeof msg.ts === 'number' ? msg.ts : NaN);
-          if (tid) m = { ...msg, target: tid };
-        }
-        acts?.messages.action(p, m);
+        const acts = match.systems.find((s) => s.id === 'actions'), rec = typeof msg.id === 'string' ? match.actions?.get(msg.id) : null;
+        if (rec?.target !== 'enemy' && rec?.target !== 'friendly') return acts?.messages.action(p, msg);
+        const { target, ...rest } = msg;                    // (what a client says it aims at does not count)
+        const tid = actionTarget(p, rec, msg.d, typeof msg.ts === 'number' ? msg.ts : NaN) ?? (rec.target === 'friendly' ? combat().idOf(p) : null);   // nobody chosen or looked at: yourself
+        return acts?.messages.action(p, tid ? { ...rest, target: tid } : rest);
       },
     },
 
-    welcome(p) {
-      return {
-        combat: setting, on: mode(p), delay: AIM.switchDelay, bonus: AIM.damageBonus, rangeMult: AIM.rangeMult,
-        modes: [...match.players.values()].filter((q) => mode(q)).map((q) => q.id),
-      };
-    },
+    welcome: () => ({ bonus: AIM.damageBonus, rangeMult: AIM.rangeMult }),
   };
 }

@@ -40,7 +40,7 @@ export const siteOf = (a) => a?.camp ?? a?.nest ?? null;
 export function botStats(m) {
   return (m.botStats ??= {
     campHunts: 0, campHuntsSelf: 0, mobsPulled: 0, campsCleared: 0, campLoot: 0, reflectFlees: 0,
-    kites: 0, kiteCover: 0, stalls: 0, stallSeconds: 0, ends: {},
+    kites: 0, kiteCover: 0, ends: {},
     lures: 0, lureRefused: 0, nestHunts: 0, nestsCleared: 0, soloParties: 0,
   });
 }

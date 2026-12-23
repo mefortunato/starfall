@@ -1,6 +1,6 @@
 // Weapon mods and the remaining item effects: each effect's main rule, and that a mod does
-// nothing while its weapon is not in hand. Attacks go through the auto-attack (tab-target combat, C.1);
-// a test system makes every roll hit and crits are off, so damage is the weapon's range times the mods.
+// nothing while its weapon is not in hand. Attacks are aimed shots (helpers/shoot.mjs)
+// with crits, the attack rating and the aim bonus off, so damage is the weapon's range times the mods.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,14 +8,16 @@ import { Match } from '../shared/game/match.js';
 import { MATCH, WEAPONS, PROJECTILES } from '../shared/game/data.js';
 import { COMBAT, WEAPON_COMBAT } from '../shared/game/combat-data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
+import { AIM } from '../shared/game/aim-data.js';
+import { shootAt } from './helpers/shoot.mjs';
 import { makeItem, EFFECTS, IMPLANT_TRIM } from '../shared/game/items.js';
 import { makeArsenal, consume, canFire } from '../shared/game/arsenal.js';
 import { attackPlan, weaponFx, prepareShot } from '../shared/game/systems/weapon-mods.js';
 COMBAT.pvpDamage = 1; // these tests assert raw damage numbers
 
+COMBAT.rating.min = COMBAT.rating.max = 1; AIM.damageBonus = 1;
 COMBAT.critBase = 0; // damage tests: no random crits (this file runs in its own process)
 
-const sureHit = () => ({ id: 'sureHit', modifyAttack: (info) => ({ ...info, noMiss: true }) });
 const tick = (m, n = 1) => { for (let i = 0; i < n; i++) m.tick(0.05); };
 
 /**
@@ -26,7 +28,7 @@ const tick = (m, n = 1) => { for (let i = 0; i < n; i++) m.tick(0.05); };
 function scene({ gear = [], foes = 1, friends = 0, gap = 10, weapon = 'carbine' } = {}) {
   const attacks = [];
   const probe = () => ({ id: 'probe', onAttack: (a, id, result, info) => attacks.push({ id, ...result, w: info.weapon }) });
-  const m = new Match({ seed: 9, soldiers: 4, systems: [...SYSTEMS, sureHit, probe], settings: { outposts: false } });
+  const m = new Match({ seed: 9, soldiers: 4, systems: [...SYSTEMS, probe], settings: { outposts: false } });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier' });
@@ -56,14 +58,12 @@ function scene({ gear = [], foes = 1, friends = 0, gap = 10, weapon = 'carbine' 
   m.refreshStats(p);
   const o = [x0, y + 1.2, z0];
   const hold = (w) => { p.arsenal.cur = w; m.refreshStats(p); };
-  /** Runs one auto-attack pass at time t on `who` (default the first enemy); returns the attack made, or null. */
+  /** Fires one shot at time t at `who` (default the first enemy); returns the attack made, or null. */
   const fireAt = (t, who = enemies[0]) => {
     const n = attacks.length;
     m.time = t;
     p.arsenal.reloading = null;
-    m.combat.setTarget(p, m.combat.idOf(who));
-    m.combat.setAttack(p, true);
-    m.combat.tick(0.05);
+    shootAt(m, p, m.combat.idOf(who));
     return attacks.length > n ? attacks[attacks.length - 1] : null;
   };
   const ready = () => { m.time = Math.max(m.time, p.arsenal.nextFire) + 0.001; };
@@ -139,7 +139,7 @@ test('slug: one hard-hitting slug with better AR; nothing with the carbine in ha
   assert.ok(plan.arMul > 1, 'slugs are accurate');
   assert.ok(fire());
   assert.ok(within(lost(enemies[0]), span('scatter', plan.dmgMul)), `slug hit for ${lost(enemies[0])}`);
-  const info = { weapon: 'scatter', source: 'auto', dmg: [lo, hi], dmgMul: 1, arMul: 1, critAdd: 0, noMiss: false };
+  const info = { weapon: 'scatter', source: 'aim', dmg: [lo, hi], dmgMul: 1, arMul: 1, critAdd: 0 };
   assert.ok(sys.modifyAttack(info, p).arMul > 1);
   hold('carbine');
   const plain = sys.modifyAttack({ ...info, weapon: 'carbine' }, p);
@@ -156,7 +156,7 @@ test('pelletDelta: Choke Flare takes a pellet away: less damage per attack, tigh
   assert.ok(within(lost(enemies[0]), span('scatter', 8 / 9)));
 });
 
-test('pierce: accepted but deferred to C.2 (no body to pass through under rolls): the rail hits only its target', () => {
+test('pierce: accepted but deferred to C.2 (plain shots are unchanged): the rail hits only its target', () => {
   const withMod = scene({ gear: ['mod.pierce'], weapon: 'rail', foes: 2 });
   assert.equal(weaponFx(withMod.m.inventory.equipped(withMod.p), 'rail').pierce, 1);
   assert.ok(withMod.fire());
@@ -184,7 +184,7 @@ test('overcharge: damage grows with how long the rail has been ready; a full cha
   assert.ok(fireAt(t));
   assert.ok(within(lost(enemies[0]), span('rail', 1.6)));
   assert.ok(lost(enemies[0]) > 70 * 1.3, 'more than a half-charged minimum');
-  assert.ok(Math.abs(p.arsenal.nextFire - (t - 0.05 + interval + overheat)) < 1e-6, 'cooldown plus overheat');
+  assert.ok(Math.abs(p.arsenal.nextFire - (t - AIM.rateSlack + interval + overheat)) < 1e-6, 'cooldown plus overheat');
 });
 
 test('overcharge does nothing with another weapon in hand', () => {
@@ -215,10 +215,9 @@ test('cluster: a rocket explosion is followed by bomblets', () => {
   assert.equal(none.got.filter((g) => g.t === 'boom' && g.id === 0).length, 0);
 });
 
-test('cluster also works for a launcher attack made by the auto-attack', () => {
+test('cluster also works for a launcher attack made by a shot', () => {
   const s = scene({ gear: ['mod.cluster'], weapon: 'launcher', gap: 14 });
   assert.ok(s.fire());
-  s.m.combat.setAttack(s.p, false); // one rocket
   tick(s.m, 40);
   assert.equal(s.got.filter((g) => g.t === 'boom' && g.id === 0).length, 4, 'four bomblets after the rocket');
 });
@@ -312,7 +311,7 @@ test('selfExplosiveDmg: less damage from your own grenade and rocket, none off o
   assert.equal(hp - s.p.hp, 100);
 });
 
-test('headshot: accepted but deferred to C.2 (no hit locations under rolls): damage is unchanged', () => {
+test('headshot: accepted but deferred to C.2 (plain shots are unchanged): damage is unchanged', () => {
   const trait = [{ id: 'headshot', roll: 1 }];
   const s = scene({ gear: [['implant.optic', 1, trait]], weapon: 'rail' });
   const fx = weaponFx(s.m.inventory.equipped(s.p), 'rail');
@@ -327,12 +326,12 @@ test('steadySpread: more AR for the carbine and rail while still, not other weap
   const want = 0.3 * IMPLANT_TRIM;
   assert.ok(Math.abs(fx.steadySpread - want) < 1e-9);
   assert.equal(attackPlan(fx, 'carbine', false).arMul, 1);
-  assert.ok(Math.abs(attackPlan(fx, 'carbine', true).arMul - 1 / (1 - want)) < 1e-9);
-  assert.ok(Math.abs(attackPlan(fx, 'rail', true).arMul - 1 / (1 - want)) < 1e-9);
+  assert.ok(Math.abs(attackPlan(fx, 'carbine', true).arMul - (1 + want)) < 1e-9);
+  assert.ok(Math.abs(attackPlan(fx, 'rail', true).arMul - (1 + want)) < 1e-9);
   assert.equal(attackPlan(fx, 'scatter', true).arMul, 1, 'only the carbine and the rail');
   assert.equal(attackPlan({}, 'carbine', true).arMul, 1);
   // Through the hook: standing still versus running.
-  const info = { weapon: 'carbine', source: 'auto', dmg: [9, 13], dmgMul: 1, arMul: 1, critAdd: 0, noMiss: false };
+  const info = { weapon: 'carbine', source: 'aim', dmg: [9, 13], dmgMul: 1, arMul: 1, critAdd: 0 };
   assert.ok(s.sys.modifyAttack(info, s.p).arMul > 1);
   s.p.vel.x = 8;
   assert.equal(s.sys.modifyAttack(info, s.p).arMul, 1);

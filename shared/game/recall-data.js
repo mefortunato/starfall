@@ -51,7 +51,6 @@ export const RECALL_TEXT = {
   home: 'You are already close to your stronghold',
   over: 'The match is over',
   dead: 'Only living soldiers can recall',
-  engaged: 'You are in combat: leave the fight first (Q), then wait a few seconds',
   combat: (s) => `You are in combat: wait ${s} s`,
   tech: 'Your team needs a Nanotech Lab for the Recall Beacon',
   credits: (c) => `Not enough credits: the Recall Beacon costs ¤ ${c}`,

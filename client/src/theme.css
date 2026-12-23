@@ -56,7 +56,7 @@
 
 /* ---------------------------------------------------------------- HUD surfaces: one glass, one hairline */
 #hud { text-shadow: 0 1px 2px #000000b3; }
-#hud .tg-frame, #hud .ct-log, #hud .fld-list, #hud .fld-cap, #hud .tw-panel, #hud .ab-slot, #hud .ab-atk, #hud .ab-toggles .ab-toggle, #hud .bb, #cmd-selected,
+#hud .tg-frame, #hud .ct-log, #hud .fld-list, #hud .fld-cap, #hud .tw-panel, #hud .ab-slot, #hud .ab-atk, #hud .bb, #cmd-selected,
 #hud .inv-prompt, #hud .inv-cmd, #hud .wk-panel, #hud #threat-badge, .ab-tip {
   background: var(--hud-glass); border: 1px solid var(--hud-line); border-radius: 2px;
 }
@@ -90,13 +90,11 @@
 #hud .ab-slot .ab-icon { inset: 2px; border: 0; background: radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--kc, #c6d0d8) 24%, transparent), transparent 72%); }
 #hud .ab-slot .ab-icon:empty { background: none; }
 #hud .ab-slot .ab-icon .ab-svg { width: 27px; height: 27px; }
-#hud .ab-slot kbd, #hud .ab-toggles .ab-toggle kbd, #hud .bb kbd { font-family: var(--sf-font-title); font-weight: 600; color: #ffffffd9; }
+#hud .ab-slot kbd, #hud .bb kbd { font-family: var(--sf-font-title); font-weight: 600; color: #ffffffd9; }
 #hud .ab-slot kbd { left: 4px; font-size: 12px; line-height: 14px; }
 #hud .ab-slot .ab-sub { right: 3px; font-family: var(--sf-font-title); font-size: 12px; font-weight: 600; line-height: 13px; color: #fff; }
 .ab-text { font-family: var(--sf-font-title); font-size: 20px; font-weight: 600; }
 .ab-atk b { font-family: var(--sf-font-title); font-size: 15px; font-weight: 600; }
-#hud .ab-toggles .ab-toggle.on { background: linear-gradient(180deg, #f0b24a1f, #f0b24a4d); border-color: var(--sf-accent); box-shadow: none; }
-#hud .ab-toggles .ab-toggle[data-toggle="combat"].on { background: linear-gradient(180deg, #ff5a481f, #ff5a4866); border-color: #ff7a66; box-shadow: none; }
 
 /* Panels */
 #hud .tw-panel { border-right-width: 1px; }

@@ -13,21 +13,23 @@ import { makeArsenal } from '../shared/game/arsenal.js';
 import { canPlace } from '../shared/game/rules.js';
 import { ACTIONS, ACTION_CONFIG, STATUSES } from '../shared/game/actions-data.js';
 import { WEAPON_MODS } from '../shared/game/weapon-mods-data.js';
+import { AIM } from '../shared/game/aim-data.js';
+import { aimAt, shootAt } from './helpers/shoot.mjs';
 import { COMBAT } from '../shared/game/combat-data.js';
+AIM.damageBonus = 1; COMBAT.rating.min = COMBAT.rating.max = 1; // (the attack rating and the aim bonus have their own tests)
 COMBAT.pvpDamage = 1; // these tests assert raw damage numbers; the soldier-vs-soldier scale is tested in combat.test.js
 
 const tick = (m, n = 1) => { for (let i = 0; i < n; i++) m.tick(0.05); };
-const sureHit = () => ({ id: 'surehit', modifyAttack: (info) => ({ ...info, noMiss: true }) });
 
 /**
  * Soldier `p` (a person, team 0, every weapon, `got` collects what the client receives) and enemies in a line along +x
  * (`gap` m, then 6 m apart), frozen on flat ground. Attacks are recorded in `attacks` (with the final attack info).
  */
-function scene({ gear = [], foes = 1, gap = 10, weapon = 'carbine', extra = [], sure = true } = {}) {
+function scene({ gear = [], foes = 1, gap = 10, weapon = 'carbine', extra = [] } = {}) {
   const attacks = [];
   const probe = () => ({ id: 'probe', onAttack: (a, id, result, info) => { if (!info.heal) attacks.push({ a, id, ...result, info }); } });
   // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
-  const m = new Match({ seed: 9, soldiers: 4, systems: [...SYSTEMS, ...(sure ? [sureHit] : []), probe, ...extra], settings: { extras: false, opening: false, outposts: false, fields: false } });
+  const m = new Match({ seed: 9, soldiers: 4, systems: [...SYSTEMS, probe, ...extra], settings: { extras: false, opening: false, outposts: false, fields: false } });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier' });
@@ -152,7 +154,9 @@ test('use() refuses: unknown id, not available, dead, no target, wrong target, r
   assert.equal(s.use('carbine.burst', 'p99999'), 'bad_target');
   assert.equal(m.actions.use(p, 'carbine.burst', 'garbage'), 'bad_target');
   m.combat.setTarget(p, s.id(friend));
-  assert.equal(m.actions.use(p, 'carbine.burst', null), 'bad_target', 'the selected target is used when none is named');
+  assert.equal(m.actions.use(p, 'carbine.burst', null), 'no_target');
+  m.combat.setTarget(p, s.id(e));
+  assert.equal(m.actions.use(p, 'carbine.burst', null), 'no_target', 'an attack has to be aimed: the chosen target is not taken for it');
   m.combat.setTarget(p, s.id(e));
   assert.equal(m.actions.use(p, 'mender.surge', null), 'unavailable');
   s.hold('scatter');
@@ -193,19 +197,20 @@ test('global cooldown, per-action cooldowns, ammo and reload', () => {
 
 test('the action message validates and answers with act, actions and err events', () => {
   const s = scene();
-  s.m.message(s.c, { t: 'action', id: 'carbine.burst', target: s.id(s.e) });
+  const d = aimAt(s.m, s.p, s.id(s.e));
+  s.m.message(s.c, { t: 'action', id: 'carbine.burst', d });
   const act = s.last('act');
   assert.deepEqual({ ...act, at: undefined }, { t: 'act', a: s.id(s.p), id: 'carbine.burst', v: s.id(s.e), at: undefined });
   assert.ok(s.last('actions').gcd > 0, 'synced right away');
-  s.m.message(s.c, { t: 'action', id: 'carbine.suppress', target: s.id(s.e) });
+  s.m.message(s.c, { t: 'action', id: 'carbine.suppress', d });
   assert.deepEqual(s.last('err'), { t: 'err', m: 'Not ready yet', id: 'carbine.suppress', code: 'gcd' });
   s.m.message(s.c, { t: 'action', id: 7 }); // ignored
   s.gcd();
   s.m.message(s.c, { t: 'action', id: 'grenade.throw', at: [1e9, 0] });
   assert.equal(s.last('err').code, 'bad_ground');
   const quiet = scene();
-  quiet.m.message(quiet.c, { t: 'action', id: 'carbine.burst', target: quiet.id(quiet.friend) });
-  assert.equal(quiet.last('err').code, 'bad_target');
+  quiet.m.message(quiet.c, { t: 'action', id: 'carbine.burst', d: [0, 1, 0], target: quiet.id(quiet.e) });
+  assert.equal(quiet.last('err').code, 'no_target', 'nobody under the crosshair, whatever the client says');
 });
 
 // ---------------------------------------------------------------- casts
@@ -291,18 +296,6 @@ test('a cast is checked again when it finishes (a target that walked out of rang
   assert.equal(s.m.actions.casting(s.p), null);
 });
 
-test('auto-attack pauses during a cast and comes back after it; the fight stays engaged (DESIGN §16.8)', () => {
-  const s = scene({ weapon: 'rail', gap: 40 });
-  s.m.combat.setTarget(s.p, s.id(s.e));
-  s.m.combat.setAttack(s.p, true);
-  assert.equal(s.use('rail.aimed'), null);
-  assert.ok(s.m.actions.casting(s.p));
-  assert.equal(s.m.combat.engagedOf(s.p), s.id(s.e), 'still engaged while casting');
-  s.step(2.1);
-  assert.equal(s.m.actions.casting(s.p), null);
-  assert.equal(s.m.combat.attacking(s.p), true);
-});
-
 // ---------------------------------------------------------------- weapon specials
 
 test('carbine.burst: three quick rolls with a little AR; Burst Converter adds a fourth', () => {
@@ -323,7 +316,6 @@ test('carbine.suppress: a hit cuts the target\'s AR for 6 s, then it wears off',
   assert.equal(s.use('carbine.suppress'), null);
   assert.ok(near(s.m.statsOf(s.e).ar, base * STATUSES.suppressed.stats.ar));
   assert.ok(s.m.actions.hasStatus(s.e, 'suppressed'));
-  assert.ok(s.m.combat.hitChance(s.e, s.id(s.p)) < s.m.combat.hitChance(s.p, s.id(s.e)) + 1);
   s.step(STATUSES.suppressed.duration - 0.5);
   assert.ok(near(s.m.statsOf(s.e).ar, base * 0.7));
   s.step(1);
@@ -363,13 +355,12 @@ test('scatter.concuss: knocks the soldier back and slows it briefly', () => {
   assert.ok(msgs.some((g) => g.t === 'push' && g.v[0] > 5));
 });
 
-test('rail.overload ignores part of DEF: better AR and damage than a plain shot', () => {
+test('rail.overload hits harder than a plain shot', () => {
   const s = scene({ weapon: 'rail', gap: 40 });
   assert.equal(s.use('rail.overload'), null);
   const a = s.by('rail.overload')[0];
   assert.equal(a.info.arMul, ACTIONS['rail.overload'].params.arMul);
   assert.equal(a.info.dmgMul, ACTIONS['rail.overload'].params.dmgMul);
-  assert.ok(s.m.combat.hitChance(s.p, s.id(s.e), { arMul: a.info.arMul }) > s.m.combat.hitChance(s.p, s.id(s.e)));
 });
 
 test('launcher.demolition doubles damage to structures; Cluster Warhead adds bomblets', () => {
@@ -510,12 +501,11 @@ test('Overcharge improves the aimed shot\'s crit chance; the headshot trait adds
   assert.ok(got > 0.04, `headshot crit ${got}`);
 });
 
-test('without gear, specials change nothing else about attacks (auto-attacks are untouched)', () => {
+test('gear that changes specials changes nothing about plain shots', () => {
   const s = scene({ gear: ['mod.pierce'], weapon: 'rail', foes: 2, gap: 20 });
-  s.m.combat.setTarget(s.p, s.id(s.e));
-  s.m.combat.setAttack(s.p, true);
-  s.m.time += 2; s.m.combat.tick(0.05);
-  assert.equal(s.attacks.length, 1, 'an auto-attack rail shot hits only its target');
+  s.m.time += 2;
+  assert.ok(shootAt(s.m, s.p, s.id(s.e)).ok);
+  assert.equal(s.attacks.length, 1, 'a rail shot hits only its target');
 });
 
 // ---------------------------------------------------------------- programs and utilities

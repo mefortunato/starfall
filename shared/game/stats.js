@@ -14,11 +14,11 @@
  *   dmgPlayers       damage dealt to soldiers
  *   dmgStructures    damage dealt to structures
  *   dmgTaken         damage received
- *   spread           counts as attack rating: AR x (1 / spread) (lower spread = higher AR; retuned in C.6)
+ *   spread           a scattergun's pellet cone (lower = tighter); other guns: a little more damage (COMBAT.rating.spread)
  *   regen            race health regeneration
  *   heal             healing done with the Nano Mender
- *   ar               attack rating (multiplier on the weapon's AR)
- *   def              defence rating (additive, against attackers' AR)
+ *   ar               attack rating: half of what it adds is added damage (COMBAT.rating.ar)
+ *   def              defence (additive): each point takes 1.5% off soldiers' attacks (COMBAT.rating.def) and makes turrets miss more
  *   crit             crit chance (additive)
  *   critMul          crit damage (multiplier on the crit multiplier)
  */

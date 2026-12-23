@@ -3,6 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { shootAt } from './helpers/shoot.mjs';
 import { Match } from '../shared/game/match.js';
 import { MATCH, STRUCTURES } from '../shared/game/data.js';
 import { makeItem, abilityParams } from '../shared/game/items.js';
@@ -119,8 +120,8 @@ test('cloak: turrets ignore the soldier; attacking ends it with an event', () =>
   place(m, foe, p.pos.x + 6, p.pos.z + 8);
   p.arsenal.cur = 'pistol';
   assert.equal(m.combat.setTarget(p, m.combat.idOf(foe)), null);
-  m.combat.setAttack(p, true);
-  m.combat.tick(0.05);
+  assert.equal(ab.isCloaked(p), true, 'choosing a target does not');
+  assert.ok(shootAt(m, p, m.combat.idOf(foe)).ok);
   assert.equal(ab.isCloaked(p), false);
   const end = last(got, 'ability');
   assert.equal(end.base, 'program.cloak');

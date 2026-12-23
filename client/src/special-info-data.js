@@ -37,7 +37,6 @@ export const SPECIAL_TEXT = {
     close: (who, range, what) => `${who}: within ${range} m ${what}`,
     far: (who, range, what) => `${who}: beyond ${range} m ${what}`,
     kind: (who, kind, what) => `${who}: ${kind} weapons ${what}`,
-    settle: (who, pct) => `${who}: ranged weapons are ready ${pct} sooner after you stop`,
   },
   kindName: { melee: 'melee', ranged: 'ranged' },
 };
@@ -45,7 +44,7 @@ export const SPECIAL_TEXT = {
 /** How the numbers of an action record's `params` read. kind: 'mul' (x1.3), 'count', 'metres', 'range' ([a, b]), 'crit' (+35% chance). */
 export const PARAM_LABELS = {
   dmgMul: { label: 'Damage', kind: 'mul' },
-  arMul: { label: 'Accuracy', kind: 'mul' },
+  arMul: { label: 'Attack rating', kind: 'mul' },
   rolls: { label: 'Attack rolls', kind: 'count' },
   critAdd: { label: 'Crit chance', kind: 'crit' },
   push: { label: 'Knock-back', kind: 'metres' },

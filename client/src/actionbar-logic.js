@@ -9,5 +9,5 @@ export function isActionUsable(id, { serverHas, arsenalItems, hasItem } = {}) {
   if (!id) return false;
   if (id.startsWith('item:')) return !!hasItem?.(id.slice(5));
   if (id.startsWith('weapon.')) return Array.isArray(arsenalItems) && arsenalItems.includes(id.slice(7));
-  return !!serverHas?.(id) || id === 'basic.attack' || id === 'basic.reload';
+  return !!serverHas?.(id) || id === 'basic.reload';
 }

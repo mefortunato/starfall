@@ -1,4 +1,4 @@
-/* Attack timing bar (A.6): compact bar below the crosshair in tab and aim mode. */
+/* Attack timing bar (A.6): compact bar below the crosshair. */
 #attack-bar {
   position: absolute;
   left: 50%;

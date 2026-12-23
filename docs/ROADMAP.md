@@ -13,7 +13,7 @@ soldier as default, Q.4/Q.4b four races on it, AI.place-ctx, Track A aim mode A.
 **Next, in order:** Track G, Track V, and A.4 code/docs complete; next up is P2.8 / N.5c-f (human aim-mode playtest in R0.11). Raw packs are gitignored in `assets-src/`
 (`ultimate-nature/`, `village/`, `monsters/`, `melee/`): ask the owner to re-upload them in a fresh container.
 
-**Owner items:** create the Turso DB (R0.10, `docs/DEPLOY.md`); playtest aim mode (A.4, R0.11); judge the race look in `artifacts/stepQ4/`.
+**Owner items:** create the Turso DB (R0.10, `docs/DEPLOY.md`); playtest combat (R0.11); judge the race look in `artifacts/stepQ4/`.
 **Owner decision 2026-12-14: desktop-first.** New features need no phone layout or touch path; touch-only devices get a notice
 (`client/src/desktop-only*.js`, "Try anyway"). Phone/touch smoke scenarios (`*-phone`, `*-mobile`, `*-landscape`) and the two touch
 HUD-audit sizes are out of the gate; run them with `--phone` only when touching that code on purpose. DESIGN §2.
@@ -200,6 +200,8 @@ Vanguard lines.
 | X.3 | 4 | **Ravager and Herald.** Vault, Veil, Bloodletting; Standard, Hold, Compel. | `systems/extras.js` | aliens | X.1 | built: `extras/ravager.js`, `extras/herald.js` |
 | X.4 | 4 | **Beastcaller and Dronewright.** Young and grown beast, Pounce, Shrieker; Wisp Drone, Tripwire, Siege Rig. | `systems/pets.js`, `pets-data.js` | | X.1 | built: `extras/beastcaller.js`, `extras/dronewright.js`, `PET_RANKS`; the launcher is the drone's |
 | X.5 | 5 | Perk cards, race synergies, all pairings at every rank, full-match balance. | data only | `tools/duel-yard.mjs` | X.2 to X.4 | built: 16 perk cards, gun cards only for the Deadeye, `tools/duel-yard.mjs --pairings <rank>`; pairings within about 40 to 60% bot against bot. Race synergies keep their §17.8 effects |
+| X.6 | 6 | **One way to fight** (owner decision 2026-12-23): tab-target combat removed; everyone aims; Tab marks a target for heals, pets and `directed` actions; swing assist. | `combat.js`, `systems/aim.js`, `swing-assist.js` | bots, targeting, controls, key bindings | X.5 | built 2026-12-23, DESIGN §16.9; left: a human playtest of the assist strength |
+| X.7 | 6 | **Race balance with real weapons.** `tools/pair-balance.mjs` now gives squads the blades they really carry: Graven 71%, Lumen 67%, Kestrel 43% against Terran 50%. Bring races within the §17.8 targets. | `races.js`, `synergies-data.js` | | X.6 | not started |
 
 ## Track V: visual quality (independent)
 

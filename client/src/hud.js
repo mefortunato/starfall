@@ -195,15 +195,14 @@ export class Hud {
   update() {
     const g = this.g;
     const mode = g.mode;
-    // A dot while the cursor is hidden (mouse-look) or in first person; the free cursor needs no crosshair.
-    $('crosshair').hidden = !(mode === 'soldier' && (g.controls.right || g.controls.orbiting || g.soldier.rig.firstPerson));
+    $('crosshair').hidden = !(mode === 'soldier' && g.soldier.rig.firstPerson);
     setHudMode(mode);
     $('vitals').hidden = mode !== 'soldier';
     $('cmdbar').hidden = mode !== 'commander';
     if (mode !== 'commander') this.root.classList.remove('show-mods');
-    $('help').textContent = mode === 'soldier' && g.inputMode?.helpText ? g.inputMode.helpText() : mode === 'commander'
+    $('help').textContent = mode === 'commander'
       ? 'W/S pan · A/D turn · Z/C strafe · edges pan · wheel zoom · 1-0 build · R rotate · Shift+click keep building · right-click order · Q/X powers · E clear order · Space home · Tab scores'
-      : 'RMB look · LMB orbit · wheel zoom · WASD/ZC move · Tab/click aim · Q combat · U chain · 1-9 R F V B G actions · E use · I gear · K perks · N actions · M/O map · F10 keys';
+      : g.inputMode?.helpText() ?? '';
     this.topbar();
     this.vitals();
     if (mode === 'commander') this.commandBar();
@@ -738,12 +737,12 @@ export class Hud {
    * You: drawn after everything else, including the systems' overlays (camps, Vey), so nothing covers it. A big
    * outlined arrow in its own colour, a view cone showing where you look and how wide, and a pulse right after spawning.
    */
-  /** Targeted enemies, drawn over the dots and the systems' overlays: the fighting target gets a pulsing red double ring with
-   *  cross ticks, the aim a white ring; one off the map's edge shows as a coloured arrow on the rim. */
+  /** Targeted enemies, drawn over the dots and the systems' overlays: the enemy I am fighting gets a pulsing red double ring with
+   *  cross ticks, the one marked with Tab a white ring; one off the map's edge shows as a coloured arrow on the rim. */
   drawMinimapTargets() {
     const g = this.g, t = g.targeting;
     if (g.mode !== 'soldier' || !t) return;
-    const marks = targetMarks(t.slots.aim, t.slots.engaged);
+    const marks = targetMarks(t.aim, g.engaged);
     if (!marks.length) return;
     const ctx = this.mctx, N = this.minimap.width, s = this.mmScale || 1;
     const phase = targetPulse(performance.now() / 1000, TARGET.pulseSeconds);

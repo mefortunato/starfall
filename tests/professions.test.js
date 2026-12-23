@@ -119,7 +119,7 @@ test('stats: a profession adds its passives; the tank is tougher, the healer hea
   const aegis = setup({ profession: 'aegis' }), life = setup({ profession: 'lifewright' });
   const s = aegis.m.statsOf(aegis.p);
   assert.equal(s.maxHp, PROFESSIONS.aegis.stats.maxHp);
-  assert.ok(s.dmgTaken < 1 && s.def > base.m.statsOf(base.p).def);
+  assert.ok(s.dmgTaken < 1);
   assert.equal(aegis.p.maxHp, base.p.maxHp + PROFESSIONS.aegis.stats.maxHp);
   assert.equal(base.m.statsOf(base.p).maxHp, 0, 'the default profession has no passives');
   assert.equal(life.m.statsOf(life.p).heal, PROFESSIONS.lifewright.stats.heal);
@@ -128,24 +128,22 @@ test('stats: a profession adds its passives; the tank is tougher, the healer hea
   assert.ok(Math.abs(hp - aegis.p.hp - 100 * PROFESSIONS.aegis.stats.dmgTaken) < 1e-6);
 });
 
-test('attack: the tank hits harder up close, the ranged specialist is more accurate far away', () => {
+test('attack: the tank hits harder up close, the ranged specialist far away', () => {
   const { m, p, enemy } = setup({ profession: 'aegis' });
-  const info = { weapon: 'carbine', source: 'auto', dmg: [10, 10], dmgMul: 1, arMul: 1, critAdd: 0, noMiss: false };
+  const info = { weapon: 'carbine', source: 'aim', dmg: [10, 10], dmgMul: 1, arMul: 1, critAdd: 0 };
   const sys = m.systems.find((s) => s.id === 'professions');
   place(m, enemy, 5, 0);
   const near = sys.modifyAttack(info, p, `p${enemy.id}`);
   assert.equal(near.dmgMul, PROFESSIONS.aegis.attack.close.dmgMul);
-  assert.equal(near.arMul, PROFESSIONS.aegis.attack.close.arMul);
   place(m, enemy, 40, 0);
   assert.equal(sys.modifyAttack(info, p, `p${enemy.id}`).dmgMul, 1, 'no bonus at range');
   const d = setup({ profession: 'deadeye' });
   const dsys = d.m.systems.find((s) => s.id === 'professions');
   place(d.m, d.enemy, 5, 0);
-  const ranged = PROFESSIONS.deadeye.attack.ranged.arMul; // N.2a: the carbine is a ranged weapon, so the weapon-kind bonus applies at any distance
-  assert.equal(dsys.modifyAttack(info, d.p, `p${d.enemy.id}`).arMul, ranged);
+  const ranged = PROFESSIONS.deadeye.attack.ranged.dmgMul; // N.2a: the carbine is a ranged weapon, so the weapon-kind bonus applies at any distance
+  assert.equal(dsys.modifyAttack(info, d.p, `p${d.enemy.id}`).dmgMul, ranged);
   place(d.m, d.enemy, 50, 0);
-  assert.ok(Math.abs(dsys.modifyAttack(info, d.p, `p${d.enemy.id}`).arMul - ranged * PROFESSIONS.deadeye.attack.far.arMul) < 1e-9);
-  assert.equal(d.m.statsOf(d.p).ar, PROFESSIONS.deadeye.stats.ar);
+  assert.ok(Math.abs(dsys.modifyAttack(info, d.p, `p${d.enemy.id}`).dmgMul - ranged * PROFESSIONS.deadeye.attack.far.dmgMul) < 1e-9);
 });
 
 test('actions: a soldier is offered exactly its own profession\'s actions, with records', () => {
@@ -362,7 +360,7 @@ test('rend: burst damage to an enemy in range, more under low health; needs a ta
   assert.equal(use(m, p, 'prof.ravager.execute', eid), 'range');
 });
 
-test('pinpoint: a cast, then a shot that cannot miss; moving breaks it', () => {
+test('pinpoint: a cast, then a hard-hitting shot; moving breaks it', () => {
   const { m, p, enemy } = setup({ profession: 'deadeye' });
   place(m, enemy, 40, 0);
   p.arsenal.cur = 'carbine';
@@ -380,7 +378,7 @@ test('pinpoint: a cast, then a shot that cannot miss; moving breaks it', () => {
   assert.equal(use(m, p, 'prof.deadeye.pinpoint', `p${enemy.id}`), null);
   secs(m, 1.4);
   assert.equal(opts.length, 1);
-  assert.equal(opts[0].noMiss, true);
+  assert.ok(opts[0].dmgMul > 1.5);
   assert.ok(enemy.hp < 1000);
 });
 

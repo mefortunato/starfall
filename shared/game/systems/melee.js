@@ -2,7 +2,7 @@
 //   - melee.dash (Lunge, a gap closer): jump next to an enemy up to 18 m away and strike it at once.
 //   - melee.stagger (Stagger, a stun): a heavy blow; on a hit the target cannot move or attack for a moment.
 // Both are C.2 actions (requires.melee) usable by any soldier holding a melee weapon (WEAPONS[id].melee: Arc Blade, Breaker); they need
-// no ammo and ignore the ranged settle rule (melee never settles). Numbers and records: melee-data.js.
+// no ammo. Numbers and records: melee-data.js.
 // Stun is a timestamp on the stunned thing (`stunUntil`): combat.js and actions.js stop a stunned soldier from attacking, the
 // stat `speed` x MELEE.stagger.speed slows it (bots and the client's prediction read stats), systems/aliens.js freezes a stunned
 // alien. Aliens flagged `stunImmune` (the Hive Tyrant) shrug it off; so do pets and walls. A fresh stun cannot be applied for

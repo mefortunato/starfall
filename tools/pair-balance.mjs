@@ -38,10 +38,10 @@ export const MISMATCH_BELOW = 5;
 /** The subject's kit by profession (what the default loadout gives with a mid-game armory). */
 const KIT = {
   aegis: { weapon: 'arcblade' },
-  lifewright: { weapon: 'carbine', extra: { mender: true } },
-  deadeye: { weapon: 'rail' },
+  lifewright: { weapon: 'arcblade', extra: { mender: true } },
+  deadeye: { weapon: 'carbine' },   // the one profession that carries guns
 };
-const kitOf = (prof) => KIT[prof] ?? { weapon: 'carbine' };
+const kitOf = (prof) => KIT[prof] ?? { weapon: 'arcblade' };
 const spec = (race, prof) => ({ race, prof, brain: 'naive', ...kitOf(prof) });
 /** The Terran teammates every squad has (one: the subject is half its squad, so its race shows in the result). */
 const MATES = [spec('terran', 'ravager')];

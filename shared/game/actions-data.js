@@ -76,13 +76,13 @@ export const ACTIONS = {
     id: 'carbine.burst', name: 'Burst Volley', kind: 'weapon', icon: 'burst', target: 'enemy', range: null, los: true,
     cooldown: 6, cost: { ammo: 3 }, requires: { weapon: 'carbine' },
     params: { rolls: 3, arMul: 1.1, dmgMul: 1 },
-    desc: 'Three quick attack rolls at the target.',
+    desc: 'Three quick shots at the target.',
   },
   'carbine.suppress': {
     id: 'carbine.suppress', name: 'Suppress', kind: 'weapon', icon: 'suppress', target: 'enemy', kinds: ['player'], range: null, los: true,
     cooldown: 14, cost: { ammo: 2 }, requires: { weapon: 'carbine' },
     params: { dmgMul: 0.6, arMul: 1, status: 'suppressed' },
-    desc: 'A suppressing burst: on a hit the target loses 30% AR for 6 s.',
+    desc: 'A suppressing burst: on a hit the target deals 15% less damage for 6 s.',
   },
   'scatter.pointblank': {
     id: 'scatter.pointblank', name: 'Point Blank', kind: 'weapon', icon: 'pointblank', target: 'enemy', range: 8, los: true,
@@ -106,7 +106,7 @@ export const ACTIONS = {
     id: 'rail.overload', name: 'Overload', kind: 'weapon', icon: 'overload', target: 'enemy', range: null, los: true,
     cooldown: 10, cost: { ammo: 1 }, requires: { weapon: 'rail' },
     params: { dmgMul: 1.25, arMul: 1.5 },
-    desc: 'An overcharged shot that ignores part of the target\'s DEF.',
+    desc: 'An overcharged shot: about half again the usual damage.',
   },
   'launcher.demolition': {
     id: 'launcher.demolition', name: 'Demolition Round', kind: 'weapon', icon: 'demolition', target: 'enemy', range: null, los: true,

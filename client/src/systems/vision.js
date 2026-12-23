@@ -160,7 +160,7 @@ export default function vision(game) {
     b.view.dispose();
     beacons.delete(id);
     fogDirty = true;
-    if (game.targeting?.slots?.manual === id) game.targeting.slots.clearAim();
+    if (game.targeting?.aim === id) game.targeting.onDeath();
   }
 
   // ---------------------------------------------------------------- placement mode

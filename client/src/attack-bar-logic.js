@@ -51,17 +51,13 @@ export function computeAttackBarState({
   aimOn = false,
   aimNextAt = 0,
   aimLookOk = true,
-  aimPending = false,
-  engaged = false,
-  targetInRange = true,
-  targetLos = true,
   shotStart = 0,
   shotEnd = 0,
   pulseUntil = 0,
 } = {}) {
   const cur = arsenal?.cur;
   if (!enabled || mode !== 'soldier' || !alive || !arsenal || !cur) {
-    return { visible: false, state: 'ready', progress: 1, ammo: 0, mag: 0, finite: false, reloading: false, paused: false, pulse: false, inactive: false, pauseReason: '' };
+    return { visible: false, state: 'ready', progress: 1, ammo: 0, mag: 0, finite: false, reloading: false, pulse: false, inactive: false };
   }
 
   const reloading = arsenal.reloading === cur && now < (arsenal.reloadUntil ?? 0);
@@ -72,12 +68,9 @@ export function computeAttackBarState({
   const readyAt = aimOn ? Math.max(aimNextAt || 0, arsenal.nextFire || 0) : (arsenal.nextFire || 0);
   const cooling = !reloading && now < readyAt;
   const pulse = now < (pulseUntil || 0);
-  const paused = !aimOn && !!engaged && (!targetInRange || !targetLos);
-  const pauseReason = !paused ? '' : !targetInRange ? 'range' : 'los';
-
-  const visible = !!(aimOn || engaged || reloading || cooling || pulse);
+  const visible = !!(aimOn || reloading || cooling || pulse);
   if (!visible) {
-    return { visible: false, state: 'ready', progress: 1, ammo: finite ? ammo : Infinity, mag, finite, reloading: false, paused: false, pulse: false, inactive: false, pauseReason: '' };
+    return { visible: false, state: 'ready', progress: 1, ammo: finite ? ammo : Infinity, mag, finite, reloading: false, pulse: false, inactive: false };
   }
 
   let state = 'ready';
@@ -90,21 +83,13 @@ export function computeAttackBarState({
   } else if (finite && ammo <= 0) {
     state = 'empty';
     progress = 0;
-  } else if (paused) {
-    state = 'paused';
-    if (cooling) {
-      const span = shotEnd > shotStart && Math.abs(readyAt - shotEnd) < 0.05 ? (shotEnd - shotStart) : shotInterval(cur, arsenal);
-      progress = clamp01(1 - (readyAt - now) / Math.max(0.01, span));
-    } else {
-      progress = 1;
-    }
   } else if (cooling) {
     state = 'cooling';
     const span = shotEnd > shotStart && Math.abs(readyAt - shotEnd) < 0.05 ? (shotEnd - shotStart) : shotInterval(cur, arsenal);
     progress = clamp01(1 - (readyAt - now) / Math.max(0.01, span));
   }
 
-  const inactive = !!(aimOn && (!aimLookOk || aimPending));
+  const inactive = !!(aimOn && !aimLookOk);
 
   return {
     visible: true,
@@ -114,9 +99,7 @@ export function computeAttackBarState({
     mag,
     finite,
     reloading,
-    paused,
     pulse,
     inactive,
-    pauseReason,
   };
 }

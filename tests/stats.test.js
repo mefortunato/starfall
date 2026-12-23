@@ -140,9 +140,7 @@ test('regen and heal stats scale regeneration and mender healing', () => {
     q.pos = { x: h.pos.x + 2, y: h.pos.y, z: h.pos.z };
     q.hp = 10;
     h.arsenal.items.push('mender'); h.arsenal.ammo.mender = Infinity; h.arsenal.cur = 'mender';
-    mm.combat.setTarget(h, mm.combat.idOf(q));
-    mm.combat.setAttack(h, true);
-    mm.combat.tick(0.05);
+    assert.ok(mm.combat.mend(h, mm.combat.idOf(q)));
     return q.hp - 10;
   };
   const [lo, hi] = WEAPON_COMBAT.mender.heal, base = mendOnce(1);

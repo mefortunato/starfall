@@ -214,9 +214,8 @@ export default function pets(match) {
       }
       return null;
     }
-    // Assist: the owner's fighting target, else the owner's aim (DESIGN §16.8), then what attacks the owner (nearest to the pet first).
-    const blow = match.extras?.lastBlow(o), tid = c.engagedOf(o) ?? c.targetOf(o) ?? null;
-    for (const id of [tid, blow]) if (id) { const got = ok(id); if (got) return got; }
+    // Assist: the target its owner chose with Tab, whoever the owner fights, then what attacks the owner (nearest to the pet first).
+    for (const id of [c.targetOf(o), c.engagedOf(o), match.extras?.lastBlow(o)]) if (id) { const got = ok(id); if (got) return got; }
     if (match.settings.duel) for (const n of nearby(pet, pet.pos.x, pet.pos.z, leash)) { const got = ok(n.id); if (got && got.kind === 'player') return got; }
     let best = null, bd = Infinity;
     for (const id of threatsToOwner(pet)) {
@@ -380,7 +379,7 @@ export default function pets(match) {
     const R = pet.def.rig, t = match.time;
     if (!R || t < pet.rigAt || pet.mode === 'follow') return;
     pet.rigAt = t + 0.5;
-    const from = [pet.pos.x, pet.pos.y + pet.def.height * 0.5, pet.pos.z], want = combat().engagedOf(pet.ownerP);
+    const from = [pet.pos.x, pet.pos.y + pet.def.height * 0.5, pet.pos.z], want = combat().foeOf(pet.ownerP);
     let best = null, bd = R.range;
     for (const s of match.structures.values()) {
       if (s.team === pet.team || s.hp <= 0) continue;
@@ -463,7 +462,7 @@ export default function pets(match) {
       setMode(pet, mode, at);
     }
     if (o.attack) {
-      const id = o.attack === true ? combat().targetOf(owner) ?? combat().engagedOf(owner) : o.attack;
+      const id = o.attack === true ? combat().foeOf(owner) : o.attack;
       const r = typeof id === 'string' ? hostileOf(pet, id) : null;
       if (!r) return { error: ERR.badTarget };
       if (flat(r.pos, owner.pos) > S.orderRange) return { error: ERR.range };

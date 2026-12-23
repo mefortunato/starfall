@@ -30,7 +30,7 @@ export const HPBARS = {
     lift: 16,           // px between the head and the bottom of the plate (room for the chevron on top)
     states: {
       aim: { color: TARGET.aim, tag: 'Target' },
-      fight: { color: TARGET.fight, tag: 'Engaged' },
+      fight: { color: TARGET.fight, tag: 'Fighting' },
     },
     // The badge on a plate's top right: can the weapon in hand reach this target now (hpbars-logic rangeState)?
     range: {

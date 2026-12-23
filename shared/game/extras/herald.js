@@ -41,7 +41,8 @@ export default function herald(match, { tell, foes, hurt, rank, idOf, live, comm
   // ---- Hold and Compel
 
   function hold(p) {
-    const t = foes(p, H.range).find((f) => f.obj.kind !== 'banner' && offAngle(p.pos, p.yaw, f.pos) < Math.atan2(H.width + (f.obj.radius ?? 0), f.d) && match.los(eye(p), eye(f.obj, (f.obj.height ?? 1.8) * 0.6), f.obj));
+    const inSight = foes(p, H.range), pick = match.combat.targetOf(p);   // the enemy chosen with Tab, if it is roughly ahead; else whoever is straight ahead
+    const t = inSight.find((f) => f.id === pick && offAngle(p.pos, p.yaw, f.pos) < H.pick && match.los(eye(p), eye(f.obj, (f.obj.height ?? 1.8) * 0.6), f.obj)) ?? inSight.find((f) => f.obj.kind !== 'banner' && offAngle(p.pos, p.yaw, f.pos) < Math.atan2(H.width + (f.obj.radius ?? 0), f.d) && match.los(eye(p), eye(f.obj, (f.obj.height ?? 1.8) * 0.6), f.obj));
     if (!t) { tell(p.pos, { k: 'hold', a: idOf(p), v: null }); return; }
     if (t.kind === 'player') {
       roots.set(t.obj, match.time + H.lasts);

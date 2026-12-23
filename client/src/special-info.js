@@ -16,7 +16,6 @@ import { tierOfWeapon, unitTier } from '../../shared/game/units-data.js';
 import { ACTION_LIST as MELEE_ACTIONS, isMelee, isRanged } from '../../shared/game/melee-data.js';
 import { PROFESSIONS } from '../../shared/game/professions-data.js';
 import { getRace } from '../../shared/races.js';
-import { settleMul as pairingSettleMul } from '../../shared/game/synergies.js';
 import { effectiveRecord } from './action-effective.js';
 import { SPECIAL_TEXT as T, PARAM_LABELS, PARAM_ORDER, STAT_LABELS, STATUS_TEXT, PARAM_SOURCES, UNIT_BLOWS, WEAPON_FACTS } from './special-info-data.js';
 
@@ -132,7 +131,7 @@ export function describeSpecial(rec, weaponId, me = null, statuses = STATUSES) {
 const bonusText = (a) => {
   const parts = [];
   if (a.dmgMul && a.dmgMul !== 1) parts.push(`${percent(a.dmgMul)} damage`);
-  if (a.arMul && a.arMul !== 1) parts.push(`${percent(a.arMul)} accuracy`);
+  if (a.arMul && a.arMul !== 1) parts.push(`${percent(a.arMul)} attack rating`);
   return parts.join(', ');
 };
 
@@ -146,10 +145,6 @@ export function pairingModifiers(weaponId, me) {
   const kind = isMelee(weaponId) ? 'melee' : isRanged(weaponId) ? 'ranged' : null;
   const k = kind && a[kind];
   if (k && bonusText(k)) out.push(T.modifier.kind(who, T.kindName[kind], bonusText(k)));
-  if (kind === 'ranged') {
-    const mul = (a.ranged?.settleMul ?? 1) * (me.race ? pairingSettleMul(me) : 1);
-    if (mul < 1) out.push(T.modifier.settle(pairingName(me) || who, `${Math.round((1 - mul) * 100)}%`));
-  }
   return out;
 }
 

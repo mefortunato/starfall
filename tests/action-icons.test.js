@@ -27,10 +27,9 @@ test('every action record names an icon that exists', () => {
   }
 });
 
-test('every weapon, the Combat action and equipped items get a glyph', () => {
+test('every weapon and equipped items get a glyph', () => {
   for (const w of Object.keys(WEAPONS)) assert.equal(actionIconKey(`weapon.${w}`), `w.${w}`, w);
   assert.equal(actionIconKey('weapon.nope'), 'generic');
-  assert.equal(actionIconKey('basic.attack'), 'attack');
   assert.equal(actionIconKey('item:abc', { records, itemBase: 'program.cloak' }), 'program.cloak');   // the gear window's art
   assert.equal(actionIconKey('program.cloak', { records }), 'program.cloak');
   assert.match(actionIconSvg('program.cloak'), /viewBox="0 0 32 32"/);

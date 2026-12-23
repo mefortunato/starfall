@@ -1,4 +1,4 @@
-// Bots on tab-target combat (C.5) and alien hunting (P2.8): target choice by style, range keeping by weapon,
+// Bots in fights (C.5) and alien hunting (P2.8): target choice by style, range keeping by weapon,
 // actions used when their triggers hold, nest hunting when idle, raid defence, and the AI commander's hunting
 // parties. Most tests freeze everything but one bot and call its decision methods directly.
 
@@ -9,8 +9,6 @@ import { Match } from '../shared/game/match.js';
 import { MATCH, WEAPONS } from '../shared/game/data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import { makeArsenal } from '../shared/game/arsenal.js';
-import { WEAPON_COMBAT } from '../shared/game/combat-data.js';
-import { settleOf } from '../shared/game/melee-data.js';
 import { nestSites, raidOn, expectedAlienLevel } from '../shared/game/bots.js';
 import { BOT, BOT_ACTIONS, BOT_HUNT, KEEP } from '../shared/game/bots-data.js';
 
@@ -49,7 +47,6 @@ function arena({ seed = 7, soldiers = 4, style = 'rifleman', weapon = 'carbine' 
   p.bot.role = 'attack';
   p.bot.hunt = null;
   arm(m, p, weapon);
-  m.time += Math.max(...Object.keys(WEAPON_COMBAT).map(settleOf)) + 0.1; // the bot walked here a moment ago: let it count as having stood still (ranged settle, N.2a)
   return { m, p, foes, friends, stand, x0, z0 };
 }
 
@@ -84,8 +81,7 @@ test('target choice by style: a marksman finishes the wounded soldier, a riflema
     stand(hurt, x0 + 30, z0 - 4);
     arm(m, shooter, 'carbine'); arm(m, hurt, 'carbine');
     hurt.hp = hurt.maxHp * 0.4;
-    m.combat.setTarget(shooter, `p${p.id}`);
-    m.combat.setAttack(shooter, true);
+    m.combat.fight(shooter, `p${p.id}`);
     for (const q of [shooter, hurt]) assert.equal(m.combat.canAttack(p, `p${q.id}`, Infinity), null, 'in sight');
     p.bot.perceive();
     assert.equal(p.bot.target, [shooter, hurt][expect].id, style);
@@ -121,7 +117,7 @@ test('skill scales target choice: a skill-0 bot sometimes picks the worse of two
   assert.ok(BOT.thinkSlow > 0);
 });
 
-test('bots stop attacking an invalid target and only mend friends with the mender in hand', () => {
+test('bots never shoot at a friend and mend only with the mender in hand', () => {
   const { m, p, friends, stand, x0, z0 } = arena({ style: 'medic', weapon: 'carbine' });
   arm(m, p, 'carbine', { mender: true });
   const f = friends[0];
@@ -133,39 +129,37 @@ test('bots stop attacking an invalid target and only mend friends with the mende
   p.bot.update(0.05);
   assert.equal(p.arsenal.cur, 'mender');
   assert.equal(m.combat.targetOf(p), `p${f.id}`);
-  assert.ok(m.combat.attacking(p), 'auto-heal on');
+  p.bot.think = 1;
+  p.yaw = -Math.PI / 2;
+  const hurt = f.hp;
+  for (let i = 0; i < 40; i++) { m.time += 0.05; p.bot.update(0.05); }
+  assert.ok(f.hp > hurt, 'and its beam finds them');
   // A rifleman with a friendly target (it can't heal) does not attack it.
   p.bot.style = 'rifleman';
   arm(m, p, 'carbine');
   p.bot.setTid(`p${f.id}`, 'ally');
-  p.bot.think = 1;
-  p.bot.update(0.05);
-  assert.ok(!m.combat.attacking(p), 'no attack on a friend');
+  const hp = f.hp, shots = m.aim.stats(p).shots;
+  for (let i = 0; i < 40; i++) { m.time += 0.05; p.bot.think = 1; p.bot.update(0.05); }
+  assert.equal(m.aim.stats(p).shots, shots, 'no shots at a friend');
+  assert.equal(f.hp, hp);
 });
 
 // ---------------------------------------------------------------- range keeping
 
-test('range keeping: the rail kites out to long range, the scattergun closes in, the carbine stands to shoot', () => {
+test('range keeping: the rail kites out to long range, the scattergun closes in', () => {
   const dist = (weapon, style, start) => {
     const { m, p, foes, stand, x0, z0 } = arena({ style, weapon });
     stand(foes[0], x0 + start, z0);
     arm(m, foes[0], 'carbine');
     foes[0].hp = foes[0].maxHp = 1e5; // it must outlive the test
-    let strafed = 0;
-    for (let i = 0; i < 20 * 5; i++) {
-      m.tick(0.05);
-      const dx = foes[0].pos.x - p.pos.x, dz = foes[0].pos.z - p.pos.z, l = Math.hypot(dx, dz) || 1;
-      if (Math.abs((p.vel.x * -dz + p.vel.z * dx) / l) > 2) strafed++;
-    }
+    run(m, 5);
     assert.equal(p.bot.target, foes[0].id, `${weapon}: fights it`);
-    return { d: flatD(foes[0].pos, p.pos), strafed };
+    return { d: flatD(foes[0].pos, p.pos) };
   };
   const rail = dist('rail', 'marksman', 40);
   assert.ok(rail.d > 40 + 10, `rail backs off (${rail.d.toFixed(1)} m)`);
   const scatter = dist('scatter', 'breacher', 30);
   assert.ok(scatter.d < KEEP.scatterUse, `scatter closes in (${scatter.d.toFixed(1)} m)`);
-  const carbine = dist('carbine', 'rifleman', KEEP.carbine);
-  assert.ok(carbine.strafed < 20, `stands still in range, ranged weapons cannot fire while moving (${carbine.strafed} strafing ticks)`);
 });
 
 // ---------------------------------------------------------------- actions
@@ -208,9 +202,7 @@ test('actions fire when their triggers hold: point blank, demolition, suppress t
     const calls = spy(m);
     p.bot.perceive();
     p.bot.act();
-    const g = usedOk(calls, 'grenade.throw');
-    assert.equal(g.length, 1, 'grenade on two clustered enemies');
-    assert.ok(foes.some((q) => g[0][1] === `p${q.id}`));
+    assert.ok(foes.some((q) => p.bot.aimS?.toss?.id === `p${q.id}`), 'a grenade for two clustered enemies, thrown as soon as the weapon allows');
   }
 });
 
@@ -231,7 +223,7 @@ test('support actions: surge heal on a hurt ally, bulwark under focus fire, taun
     perks(m, p, 'bulwark_stance');
     for (const [i, q] of foes.slice(0, 2).entries()) {
       stand(q, x0 + 30, z0 + i * 6); arm(m, q, 'carbine');
-      m.combat.setTarget(q, `p${p.id}`); m.combat.setAttack(q, true);
+      m.combat.fight(q, `p${p.id}`);
     }
     const calls = spy(m);
     p.bot.perceive();
@@ -245,7 +237,7 @@ test('support actions: surge heal on a hurt ally, bulwark under focus fire, taun
     const medic = friends[0];
     stand(medic, x0 + 8, z0); arm(m, medic, 'carbine', { mender: true });
     stand(foes[0], x0 + 20, z0 + 6); arm(m, foes[0], 'carbine');
-    m.combat.setTarget(foes[0], `p${medic.id}`); m.combat.setAttack(foes[0], true);
+    m.combat.fight(foes[0], `p${medic.id}`);
     const calls = spy(m);
     p.bot.perceive();
     const S = p.bot.situation();
@@ -274,7 +266,7 @@ test('aimed shot only when safe; demolition never on soldiers; reload only out o
   stand(foes[0], x0 + 60, z0); arm(m, foes[0], 'carbine');
   p.bot.perceive();
   assert.deepEqual(p.bot.trigger('rail.aimed', p.bot.situation()), { target: `p${foes[0].id}` }, 'safe: aimed shot');
-  m.combat.setTarget(foes[0], `p${p.id}`); m.combat.setAttack(foes[0], true);
+  m.combat.fight(foes[0], `p${p.id}`);
   p.bot.perceive();
   assert.equal(p.bot.trigger('rail.aimed', p.bot.situation()), null, 'under fire: no aimed shot');
   assert.equal(p.bot.trigger('launcher.demolition', p.bot.situation()), null);

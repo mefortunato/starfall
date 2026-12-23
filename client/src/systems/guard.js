@@ -7,7 +7,8 @@
 // game.guardCtl (null when the match runs with `settings.guard: false`), used by systems/aim.js for the mouse buttons:
 //   swing()       the left button is down with my unit's weapon: ask for a swing
 //   hold(on)      the right button: keep the guard up while it is down (draws the unit's weapon first)
-// In tab mode the right button turns the camera, so the `guard` key does it there; it works in aim mode too.
+//   windup()      my swing that is winding up, { at (ms), reach (m) }, or null (the swing assist, controls.js)
+// The `guard` key does the same as the right button.
 
 import './guard.css';
 import { unitTier, tierOfItems, tierOfWeapon } from '../../../shared/game/units-data.js';
@@ -72,6 +73,10 @@ export default function guard(game) {
     say, punch, body: of,
     /** Something other than a blade staggered soldier `id`. */
     stagger(id, s) { const b = of(id); b.swing = null; b.guardAt = null; b.staggerUntil = performance.now() + s * 1000; for (const L of layers(id)) L.stagger(s); },
+    windup() {
+      const s = of(mine()).swing, w = s && performance.now() < s.until ? unitOf(mine()).swings[s.kind] : null;
+      return w ? { at: s.at, reach: w.reach } : null;
+    },
     get guarding() { return held; },                 // the guard button is down
     swing() {
       const now = performance.now();
@@ -192,24 +197,9 @@ export default function guard(game) {
     }
   }
 
-  /** Tab mode: the left button held still swings my unit's weapon again and again until it is let go (aim mode: systems/aim.js). */
-  let pressed = 0, frames = 0, attacking = false;
-  function tabAttack(now) {
-    const c = game.controls, s = game.soldier;
-    if (game.inputMode || !c?.left || !inFight() || !tierOfWeapon(s.arsenal?.cur)) { pressed = 0; attacking = false; return; }
-    if (!attacking) {
-      if (c.orbiting || c.right) { pressed = 0; return; }
-      if (!pressed) { pressed = now; frames = 0; }
-      if (now - pressed < U.holdAfter || ++frames < 4) return;     // frames: a slow picture must not turn a drag into an attack
-      attacking = true;
-      if (c.down) c.down.moved = 1e9;                // letting go is no click on a target
-    }
-    if (!held) ctl.swing();
-  }
-
   function clear() { for (const b of bodies.values()) { b.guardAt = null; b.swing = null; b.staggerUntil = 0; b.coatUntil = b.dosed = 0; } for (const id of bodies.keys()) layers(id).forEach((L) => L.clear()); held = false; }
 
-  // the guard key (the only guard in tab mode, where the right button turns the camera)
+  // the guard key
   const typing = (e) => game.chatting || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '');
   const onKeyDown = (e) => { if (on && !game.disposed && !typing(e) && !e.repeat && inFight() && matches(game.controls.bindings, 'guard', e)) { keyHeld = true; ctl.hold(true); } };
   const onKeyUp = (e) => { if (keyHeld && matches(game.controls.bindings, 'guard', e)) { keyHeld = false; ctl.hold(false); } };
@@ -239,7 +229,6 @@ export default function guard(game) {
       const now = performance.now(), me = of(mine());
       if (!inFight()) held = keyHeld = false;
       if (held && me.guardAt === null && now - askedGuard > U.resend) { askedGuard = now; game.net.send({ t: 'guard', on: 1 }); }
-      tabAttack(now);
       document.body.classList.toggle('staggered', now < me.staggerUntil);
       of(mine());
       for (const [n, body] of game.bodies) if (body.alive) of(`p${n}`);      // everyone stands ready, not only who has fought

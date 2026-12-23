@@ -1,6 +1,6 @@
 // How bots use the guard in a normal match (DESIGN §17.19; numbers: GUARD_BOT in guard-data.js). A bot watches the enemy
 // soldiers near it; when one of them winds up a swing at it, it may answer after its reaction time by raising the guard just
-// before the blow, as a person would. Swings themselves come from combat.js (tab mode) and bot-aim.js (aim mode). The Duel
+// before the blow, as a person would. Swings themselves come from bot-aim.js. The Duel
 // Yard's opponent has its own, sharper brain (bot-duel.js).
 
 import { GUARD_BOT as B } from './guard-data.js';

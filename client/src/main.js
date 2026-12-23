@@ -64,8 +64,6 @@ const prefs = {
   role: store.get('role', 'soldier'),
   size: store.get('size', MATCH.soldiers),
   skill: store.get('skill', 0.5),
-  // A.2: solo combat option (Player choice / Tab-target only / Aim only); phones start with the default mode, tab-target, either way.
-  combat: store.get('combat', DEFAULT_SETTINGS.combat),
 };
 $('name').value = localStorage.getItem('starfall.name') || '';
 const profPicker = createProfessionPicker($('prof-picker'), store.get('profession', null));
@@ -119,7 +117,6 @@ toggles('role-pick', 'role', [
   ['commander', 'Commander', 'Build the base, lead the team'],
 ]);
 syncProf();
-toggles('combat-pick', 'combat', OPTIONS.combat);
 toggles('skill-pick', 'skill', [[0.25, 'Recruit', 'Forgiving bots'], [0.5, 'Veteran', 'Fair fight'], [0.85, 'Elite', 'Sharp shooters']]);
 $('size').value = prefs.size;
 $('size-label').textContent = `${prefs.size} v ${prefs.size}`;
@@ -286,7 +283,7 @@ async function playSolo() {
   await rendererReady;
   const seed = (store.get('soloSeed', 1000) + 1) >>> 0;
   store.set('soloSeed', seed);
-  net = await startSolo({ seed, soldiers: prefs.size, skill: prefs.skill, settings: { ...armory.settings(), combat: prefs.combat, ...(new URLSearchParams(location.search).has('fog') ? { vision: true } : new URLSearchParams(location.search).has('nofog') ? { vision: false } : {}) } }, router()); // ?fog / ?nofog: force the fog of war on or off in solo (U.4: on by default, VISION.sandbox in vision-data.js; ?nofog is for smoke scenarios that need a fully visible map)
+  net = await startSolo({ seed, soldiers: prefs.size, skill: prefs.skill, settings: { ...armory.settings(), ...(new URLSearchParams(location.search).has('fog') ? { vision: true } : new URLSearchParams(location.search).has('nofog') ? { vision: false } : {}) } }, router()); // ?fog / ?nofog: force the fog of war on or off in solo (U.4: on by default, VISION.sandbox in vision-data.js; ?nofog is for smoke scenarios that need a fully visible map)
   const gear = armory.gear(); // Sandbox Armory loadout: solo only, online sends none
   net.send(gear ? { ...joinMessage(), gear } : joinMessage());
 }

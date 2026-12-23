@@ -1,49 +1,14 @@
-// A.2 client aim mode: the pure parts (key mapping per mode, hit merging, crosshair and fire gating, the lobby option).
+// Aiming, client side: the pure parts (hit merging, crosshair and fire gating, the hint line).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aimHelp, keyMap, wantedMode, toggleBlock, refusalText, shouldFire, nextShotAt, swingEnd, crosshairState, HitMerger, markerKind, wireDir } from '../client/src/aim-ui-logic.js';
-import { AIM_UI, AIM_KEY } from '../client/src/aim-ui-data.js';
-import { comboLabel, COMMAND, defaultBindings, matches, comboOf, commandFor } from '../client/src/keybinds.js';
-import { MENU_KEY } from '../client/src/command-ui-data.js';
+import { aimHelp, shouldFire, nextShotAt, swingEnd, crosshairState, HitMerger, markerKind, wireDir } from '../client/src/aim-ui-logic.js';
+import { AIM_UI } from '../client/src/aim-ui-data.js';
+import { comboLabel, defaultBindings } from '../client/src/keybinds.js';
 import { AIM } from '../shared/game/aim-data.js';
-import { OPTIONS, DEFAULT_SETTINGS } from '../client/src/lobby-data.js';
+import { OPTIONS } from '../client/src/lobby-data.js';
 
-test('key mapping: A and D turn in tab mode, strafe in aim mode (or with the right button)', () => {
-  assert.deepEqual(keyMap(false, false), { turnKeys: 'turn', mouseLook: 'none' });
-  assert.deepEqual(keyMap(false, true), { turnKeys: 'strafe', mouseLook: 'held' });
-  assert.deepEqual(keyMap(true, false), { turnKeys: 'strafe', mouseLook: 'always' });
-  assert.deepEqual(keyMap(true, true), { turnKeys: 'strafe', mouseLook: 'always' });
-});
-
-test('the aim key is a rebindable command that does not clash with the command menu', () => {
-  assert.equal(AIM_KEY, 'Alt+Backquote');
-  assert.deepEqual(COMMAND.aimMode.def, [AIM_KEY, null]);
-  assert.equal(COMMAND.commandMenu.def[0], MENU_KEY);
-  const b = defaultBindings();
-  const alt = { code: 'Backquote', altKey: true, ctrlKey: false, shiftKey: false };
-  const bare = { code: 'Backquote', altKey: false, ctrlKey: false, shiftKey: false };
-  assert.equal(comboOf(alt), 'Alt+Backquote');
-  assert.ok(matches(b, 'aimMode', alt));
-  assert.ok(!matches(b, 'aimMode', bare));
-  assert.equal(commandFor(b, alt), 'aimMode');
-  assert.equal(commandFor(b, bare), 'commandMenu');
-});
-
-test('toggle: the wanted mode, and what the match option allows', () => {
-  assert.equal(wantedMode(false, null), true);
-  assert.equal(wantedMode(true, null), false);
-  assert.equal(wantedMode(false, { to: true }), false, 'a second press cancels the switch in progress');
-  assert.equal(wantedMode(true, { to: false }), true);
-  assert.equal(toggleBlock('choice'), null);
-  assert.equal(toggleBlock('tab'), AIM_UI.text.notAllowedTab);
-  assert.equal(toggleBlock('aim'), AIM_UI.text.notAllowedAim);
-  assert.equal(toggleBlock('choice', 'commander'), AIM_UI.text.refused.role);
-  for (const r of ['forced', 'role', 'casting', 'same']) assert.equal(refusalText(r), AIM_UI.text.refused[r]);
-  assert.equal(refusalText('?'), AIM_UI.text.refusedFallback);
-});
-
-test('firing: hold for automatic weapons, one shot per click otherwise, nothing while paused or switching', () => {
-  const base = { on: true, soldier: true, lookOk: true, pending: false, held: false, auto: false, edge: false, ready: true };
+test('firing: hold for automatic weapons, one shot per click otherwise, nothing while paused', () => {
+  const base = { on: true, soldier: true, lookOk: true, held: false, auto: false, edge: false, ready: true };
   assert.equal(shouldFire(base), false);
   assert.equal(shouldFire({ ...base, edge: true }), true, 'a click fires a single-fire weapon');
   assert.equal(shouldFire({ ...base, held: true }), true, 'holding repeats every weapon, single-fire and melee too');
@@ -52,18 +17,15 @@ test('firing: hold for automatic weapons, one shot per click otherwise, nothing 
   assert.equal(shouldFire({ ...base, auto: true, held: true, ready: false }), false, 'rate, ammo and reload gate it');
   assert.equal(shouldFire({ ...base, held: true, ready: false }), false, 'held while reloading: nothing goes out');
   assert.equal(shouldFire({ ...base, held: true, lookOk: false }), false, 'held with the pointer lock lost: stops');
-  assert.equal(shouldFire({ ...base, held: true, pending: true }), false, 'held during a mode switch: stops');
-  assert.equal(shouldFire({ ...base, held: true, on: false }), false, 'held after leaving aim mode: stops');
+  assert.equal(shouldFire({ ...base, held: true, on: false }), false, 'held after leaving the seat: stops');
   assert.equal(shouldFire({ ...base, edge: true, lookOk: false }), false, 'a lost pointer lock pauses firing');
-  assert.equal(shouldFire({ ...base, edge: true, pending: true }), false, 'no shots during a mode switch');
   assert.equal(shouldFire({ ...base, edge: true, on: false }), false);
   assert.equal(shouldFire({ ...base, edge: true, soldier: false }), false);
 });
 
 test('crosshair state', () => {
-  const s = { on: true, lookOk: true, pending: false, reloading: false, ammo: 10 };
+  const s = { on: true, lookOk: true, reloading: false, ammo: 10 };
   assert.equal(crosshairState({ ...s, on: false }), 'off');
-  assert.equal(crosshairState({ ...s, pending: true }), 'switching');
   assert.equal(crosshairState({ ...s, lookOk: false }), 'paused');
   assert.equal(crosshairState({ ...s, reloading: true }), 'reloading');
   assert.equal(crosshairState({ ...s, ammo: 0 }), 'empty');
@@ -97,19 +59,17 @@ test('the wire direction is a unit vector the server accepts', () => {
   assert.deepEqual(wireDir([0, 0, -2]), [0, 0, -1]);
 });
 
-test('the lobby and solo form offer the combat option with the server default', () => {
-  assert.deepEqual(OPTIONS.combat.map(([id]) => id), AIM.settings);
-  assert.equal(DEFAULT_SETTINGS.combat, AIM.defaultSetting);
-  assert.deepEqual(OPTIONS.combat.map(([, label]) => label), ['Player choice', 'Tab-target only', 'Aim only']);
+test('no combat option in the lobby and solo form: everyone aims', () => {
+  assert.equal(OPTIONS.combat, undefined);
 });
 
-test('aim-mode hint line: live bindings, unbound keys dropped', () => {
+test('the hint line: live bindings, unbound keys dropped', () => {
   const b = defaultBindings();
-  assert.equal(aimHelp(b, comboLabel), 'Mouse look · LMB fire · A/D strafe · Alt+` tab mode · R reload · 1-9 actions · Esc release mouse');
-  b.aimMode = ['KeyV', null]; b.turnLeft = ['KeyJ', null];
-  assert.match(aimHelp(b, comboLabel), /J\/D strafe · V tab mode/);
-  b.aimMode = [null, null];
-  assert.doesNotMatch(aimHelp(b, comboLabel), /tab mode/);
+  assert.match(aimHelp(b, comboLabel), /LMB attack \(hold\) · RMB guard · .*Tab/);
+  b.targetNext = ['KeyV', null]; b['slot.R'] = ['KeyJ', null];
+  assert.match(aimHelp(b, comboLabel), /V mark.*J reload/);
+  b.targetNext = [null, null];
+  assert.doesNotMatch(aimHelp(b, comboLabel), /mark/);
 });
 
 test('kill attribution window is data', () => {
@@ -120,7 +80,7 @@ test('hold repeat: shots are spaced by the weapon interval (and the fire-rate st
   const interval = 0.5;
   let t = 10, at = 0, shots = [];
   for (let k = 0; k < 600; k++, t += 1 / 60) {          // a 60 fps frame loop with the button held
-    if (shouldFire({ on: true, soldier: true, lookOk: true, pending: false, held: true, edge: false, ready: t >= at })) {
+    if (shouldFire({ on: true, soldier: true, lookOk: true, held: true, edge: false, ready: t >= at })) {
       shots.push(t); at = nextShotAt(t, interval, 1);
     }
   }

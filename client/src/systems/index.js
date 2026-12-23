@@ -25,7 +25,6 @@ import escalation from './escalation.js';
 
 import perks from './perks.js';
 import outposts from './outposts-view.js';
-import chainCombat from './auto-attack.js';
 import services from './services.js';
 import locker from './locker.js';
 import vault from './vault.js';
@@ -54,4 +53,4 @@ import extras from './extras.js';
 import gameMenu from './game-menu.js';
 
 // gameMenu is first: its capture-phase key listener must run before the other systems' ones (systems/game-menu.js).
-export const CLIENT_SYSTEMS = [gameMenu, stats, inventory, aliens, escalation, perks, outposts, chainCombat, services, locker, vault, professions, pets, melee, camps, stamina, recall, audio, comms, focusMarks, vision, redeploy, gathering, workers, construction, fields, teamWindow, draft, feats, aim, guard, extras, duel];
+export const CLIENT_SYSTEMS = [gameMenu, stats, inventory, aliens, escalation, perks, outposts, services, locker, vault, professions, pets, melee, camps, stamina, recall, audio, comms, focusMarks, vision, redeploy, gathering, workers, construction, fields, teamWindow, draft, feats, aim, guard, extras, duel];

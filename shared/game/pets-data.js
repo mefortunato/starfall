@@ -21,8 +21,7 @@ export const PET_OF_PROFESSION = { beastcaller: 'beast', dronewright: 'drone' };
  *   and ignores solids), guardAggro (m: what guard mode attacks around the pet), followDist (m kept from the owner).
  *   melee { range (edge to edge), dmg [min, max], cooldown }       the beast
  *   ranged { range, dmg [min, max], cooldown, keepMin, keepMax }   the drone: holds between keepMin and keepMax from its target.
- *          The ranged settle rule (DESIGN §17.2, COMBAT.rangedSettle) does not apply to it by design: it hovers and fires while moving
- *          (N.2a decision; the Ridgeback is melee)
+ *          It fires while it moves.
  *   repair { amount, every, range, below }                         the drone mends its owner under `below` of max hp
  */
 export const PETS = {

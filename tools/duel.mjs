@@ -3,7 +3,7 @@
 // are the real bots (shared/game/bots.js: advance, stand to shoot, strafe, use actions by their rules); the "optimal"
 // soldier is a small script in this file that only uses legal game actions: it picks spots where at most one foe can
 // see it (pillars break line of sight, so it fights one at a time), takes cover, moves only while it is not firing
-// (moving targets are harder to hit; ranged weapons must settle), focuses the weakest foe and times its profession and
+// (moving targets are harder to hit), focuses the weakest foe and times its profession and
 // weapon actions (heals when hurt, burst on a low target).
 //
 //   node tools/duel.mjs [--runs 40] [--seed 1] [--quick] [--only ttk|2v1|1v2|1v1opt] [--kits pistol,carbine]  (kits: name filters)
@@ -26,6 +26,8 @@ import melee from '../shared/game/systems/melee.js';
 import pets from '../shared/game/systems/pets.js';
 import services from '../shared/game/systems/services.js';
 import stamina from '../shared/game/systems/stamina.js';
+import aim from '../shared/game/systems/aim.js';
+import { aimTick } from '../shared/game/bot-aim.js';
 
 // No aliens, loot, escalation or outposts: just soldiers, their actions and professions.
 // A probe counts attack rolls (tries, hits) by attacker and by victim, for the report.
@@ -34,7 +36,7 @@ const probe = (m) => {
   const row = (k) => { let r = m.rolls.get(k); if (!r) m.rolls.set(k, r = { out: [0, 0], in: [0, 0] }); return r; };
   return { id: 'duel-probe', onKill(v) { v.respawnAt = 1e9; }, onHeal(h, q, n) { if (h && q !== h) h.duelHeal = (h.duelHeal ?? 0) + n; else if (h) h.duelSelfHeal = (h.duelSelfHeal ?? 0) + n; }, onAttack(a, id, res, info) { if (info?.heal || !a.arsenal) return; row(a.id).out[0]++; row(id).in[0]++; if (res.r > 0) { row(a.id).out[1]++; row(id).in[1]++; } } };
 };
-const DUEL_SYSTEMS = [inventory, abilities, weaponMods, actions, professions, melee, pets, services, stamina, probe];
+const DUEL_SYSTEMS = [aim, inventory, abilities, weaponMods, actions, professions, melee, pets, services, stamina, probe];
 const DT = 0.05;
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const hpShare = (q) => q.hp / q.maxHp;
@@ -137,7 +139,7 @@ class Pilot {
     this.wish = { x: 0, z: 0 }; this.sprint = false; this.jump = false;
     this.style = 'rifleman'; this.huntT = 0; this.target = null; this.used = {};
     this.t = 0; this.goal = null; this.seen = [0, 0, 0]; this.covered = 0; this.side = 1; this.sideT = 0;
-    m.combat.setOptions(p, { chain: false });
+    this.skill = 1;
   }
   armed() { return true; }
   onSpawn() {}
@@ -202,14 +204,13 @@ class Pilot {
     if (!foes.length) { this.wish.x = this.wish.z = 0; return; }
     const casting = A.casting(p);
     this.t -= dt;
-    const nSeen = foes.filter((f) => m.combat.attacking(f) && !m.combat.canAttack(f, `p${p.id}`)).length;
+    const nSeen = foes.filter((f) => m.combat.targetOf(f) && !m.combat.canAttack(f, `p${p.id}`)).length;
     this.seen[Math.min(2, nSeen)] += dt;
-    if (nSeen && foes.some((f) => m.combat.attacking(f) && !m.los(this.eye(f), [p.pos.x, p.pos.y + 0.2, p.pos.z]))) this.covered += dt;
+    if (nSeen && foes.some((f) => m.combat.targetOf(f) && !m.los(this.eye(f), [p.pos.x, p.pos.y + 0.2, p.pos.z]))) this.covered += dt;
     if (this.t <= 0 && !casting) {
       this.t = OPT.think;
       const target = this.pickTarget(foes);
       if (c.targetOf(p) !== `p${target.id}`) c.setTarget(p, `p${target.id}`);
-      c.setAttack(p, true);
       const hide = hpShare(p) < OPT.hideHp && this.healReady();
       // Candidate spots: here and rings around it (reachable in a straight line, not inside a pillar).
       const here = { x: p.pos.x, y: p.pos.y, z: p.pos.z };
@@ -241,7 +242,7 @@ class Pilot {
       }
       this.act(target, foes);
     }
-    // Walk to the chosen spot; otherwise stand still to shoot (a ranged weapon must settle), or sidestep while the
+    // Walk to the chosen spot; otherwise stand still to shoot, or sidestep while the
     // weapon cannot fire anyway (reloading): moving targets are harder to hit. Melee circles its target.
     let wx = 0, wz = 0;
     const a = p.arsenal, held = a.cur, target = c.resolve(c.targetOf(p) ?? '')?.obj;
@@ -271,6 +272,7 @@ class Pilot {
     const l = Math.hypot(wx, wz);
     this.wish.x = l > 1 ? wx / l : wx; this.wish.z = l > 1 ? wz / l : wz;
     if (target) p.yaw = Math.atan2(-(target.pos.x - p.pos.x), -(target.pos.z - p.pos.z));
+    if (!casting) aimTick(this, dt);
   }
 
   ready(id) {

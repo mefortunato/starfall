@@ -27,16 +27,16 @@ export function slotKeys(bindings) {
 
 /** Tips for the soldier seat. `k` is the bindings, `touch` selects the wording for a touch screen. */
 export function soldierTips(k, touch = false) {
-  const move = keysOf(k, ['forward', 'turnLeft', 'back', 'turnRight']);
-  const aim = keyOf(k, 'targetNext'), q = keyOf(k, 'attack'), e = keyOf(k, 'interact');
+  const move = keysOf(k, ['forward', 'strafeLeft', 'back', 'strafeRight']);
+  const mark = keyOf(k, 'targetNext'), friend = keyOf(k, 'friendNext'), e = keyOf(k, 'interact');
   return [
     { id: 'move', title: 'Move and look', text: touch
       ? 'Best on a keyboard and mouse. On a touch screen, tap the buttons and enemies on screen; the minimap and action bar are tappable.'
-      : `Move with ${move}; ${keyOf(k, 'sprint')} sprints and ${keyOf(k, 'jump')} jumps. Hold the right mouse button and move the mouse to look. The wheel zooms the camera.` },
-    { id: 'target', title: 'Pick a target', text: touch
-      ? 'Tap an enemy to aim at it. The target frame at the top left shows its health.'
-      : `Press ${aim} or click an enemy to aim at it. The target frame at the top left shows its health.` },
-    { id: 'fight', title: 'Fight', text: `Press ${q} to start combat. Your aim is what you look at, your fighting target is who your weapon hits; aim at someone else and press ${q} again to switch.` },
+      : `Move with ${move}; ${keyOf(k, 'sprint')} sprints and ${keyOf(k, 'jump')} jumps. The mouse looks around; Esc lets go of it.` },
+    { id: 'fight', title: 'Fight', text: touch
+      ? 'Fighting needs a mouse: the left button attacks where you look, the right button guards.'
+      : 'The left mouse button attacks where you look; hold it to keep swinging. Hold the right button to guard: a blow you guard staggers whoever struck it, but Stagger, on the action bar, breaks a guard.' },
+    { id: 'target', title: 'Mark a target', text: `Press ${mark} to mark an enemy, ${friend} to mark a friend. Heals and orders to your pets go to the marked target; everything else goes where you look.` },
     { id: 'actions', title: 'Actions', text: `${slotKeys(k)} use the actions on the bar. Open the action book (${keyOf(k, 'actionBook')}) to move them, and the gear window (${keyOf(k, 'gear')}) for your items.` },
     { id: 'services', title: 'Loadout and services', text: `Stand next to your own stronghold and press ${e} for Stronghold services: change your loadout and spend the credits you earn. ${e} also opens crates and picks up loot.` },
     { id: 'goal', title: 'Map and goal', text: `${keyOf(k, 'minimapTurn')} turns the minimap and ${keyOf(k, 'minimapZoom')} zooms it. Destroy the enemy stronghold to win the match; ${keyOf(k, 'keybinds')} opens the key bindings.` },

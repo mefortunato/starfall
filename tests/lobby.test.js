@@ -22,12 +22,12 @@ const joinMsg = (name, over = {}) => ({ t: 'join', name, race: 'terran', role: '
 test('settings: defaults, every value checked, nothing silently changed', () => {
   const d = validateSettings({});
   assert.equal(d.ok, true);
-  assert.deepEqual(d.settings, { ...SETTING_DEFAULTS, combat: 'choice' }); // A.1: combat defaults beside the others
+  assert.deepEqual(d.settings, SETTING_DEFAULTS);
   assert.equal(validateSettings(undefined).ok, true);
-  const all = validateSettings({ budget: 'unlimited', size: 10, skill: 'elite', fields: 3, pressure: 'high', economy: 'classic', construction: 'auto' });
-  assert.equal(all.ok, true, 'an old client may still send the retired economy and construction settings');
+  const all = validateSettings({ budget: 'unlimited', size: 10, skill: 'elite', fields: 3, pressure: 'high', economy: 'classic', construction: 'auto', combat: 'tab' });
+  assert.equal(all.ok, true, 'an old client may still send the retired economy, construction and combat settings');
   assert.equal(all.settings.fields, '3');
-  assert.equal('economy' in all.settings || 'construction' in all.settings, false, 'they are dropped, not kept');
+  assert.equal('economy' in all.settings || 'construction' in all.settings || 'combat' in all.settings, false, 'they are dropped, not kept');
   for (const bad of [
     { size: 1 }, { size: 11 }, { size: 2.5 }, { size: '5' }, { size: NaN }, { size: null }, { budget: 'rich' }, { budget: 8 }, { skill: 'god' },
     { fields: 4 }, { fields: 'auto' }, { pressure: 'extreme' }, { budget: '__proto__' }, { budget: 'constructor' },

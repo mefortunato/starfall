@@ -122,7 +122,6 @@ test('professions modify the weapons they favour, from their own data', () => {
   const a = PROFESSIONS.deadeye.attack;
   assert.ok(ranged.includes(`+${Math.round((a.ranged.dmgMul - 1) * 100)}% damage`));
   assert.ok(ranged.includes(`beyond ${a.far.range} m`));
-  assert.ok(/ready \d+% sooner/.test(ranged));
   assert.deepEqual(pairingModifiers('breaker', me).filter((l) => /melee/.test(l)), []);
   const aeg = pairingModifiers('breaker', { race: 'terran', prof: 'aegis' }).join('\n');
   assert.ok(aeg.includes(`+${Math.round((PROFESSIONS.aegis.attack.melee.dmgMul - 1) * 100)}% damage`));

@@ -1,5 +1,5 @@
 // What a soldier carries and the state of each weapon (ammo, reloads, attack timing). The
-// simulation's auto-attack (combat.js) runs it; the client mirrors it for the ammo display.
+// simulation's shots (systems/aim.js) run it; the client mirrors it for the ammo display.
 
 import { WEAPONS, PROJECTILES } from './data.js';
 import { WEAPON_COMBAT } from './combat-data.js';

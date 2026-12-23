@@ -1,5 +1,5 @@
 // In-match game menu (Esc): Resume, Settings, How to play, Report, Leave match. Esc opens it only when the key has
-// nothing else to do (a panel to close, an aim to clear, a build to cancel); in aim mode the browser takes the first Esc
+// nothing else to do (a panel to close, an aim to clear, a build to cancel); the browser takes a soldier's first Esc
 // to release the mouse, so the second one opens the menu. Solo pauses the in-page match while the menu is open; online
 // the battle goes on. Text and the pure decisions live here (tests/game-menu.test.js); the DOM is systems/game-menu.js.
 

@@ -729,7 +729,10 @@ leaving early forfeits brought gear at the end of the match (or when it closes u
 - **New players:** Fresh matches, a free Tier 1 starter kit (one armor, one implant, one mod) and losing only what you
   bring keep the downside small.
 
-## 16. Combat: tab-target (replaces first-person shooting)
+## 16. Combat
+
+**The current rules are in §16.9 (owner decision 2026-12-23): everyone fights in first person and aims; tab-target combat is gone.** §16.1 to
+§16.3 and §16.8 describe the model it replaced and are kept as history; the action bar (§16.4), perks (§16.5) and pacing goals (§16.7) still hold.
 
 Decided 2026-12-05 by the owner: soldiers fight like a classic tab-target online RPG, not a shooter. You pick a target,
 your weapon auto-attacks it, and you play through positioning, target choice and an action bar. The commander layer,
@@ -973,6 +976,30 @@ Display: fighting target red ring plus an "Engaged" chip; aim target white brack
 
 **As built (C.2).** The match keeps both slots (`shared/game/combat.js`): the aim (`target` message, `targetOf`) and the fighting target (`engage` / `disengage` / `engagedOf`, mirrored on `p.engaged`). The `combat { on, id?, chain? }` message engages, switches or leaves; the old `attack` message is an alias for one release. A fighting target is valid while it is alive, in the match, a soldier (not a commander) or entity or structure, within select range (x1.15 once engaged), not cloaked beyond reveal range, and hostile, or a friendly soldier or structure while you hold the Nano Mender (mending is fighting for a friend). It is checked every tick; chain combat then engages the nearest hostile in weapon range and sight (`AUTO_ATTACK.priority`), else combat ends. `inCombat(p)` = engaged, or hurt within `ENGAGE.hurtWindow` (5 s), sent as `snap.me[6]`; the face assist and N.9 read these. Actions take the target the client sends (its aim), else the aim the match knows, else the fighting target, the first that fits; the match re-checks range and line of sight. Pets assist the owner's fighting target, else the owner's aim; "attack my target" uses the aim, else the fight. A cast holds the auto-attack but keeps the fight. Bots engage their own pick each decision with chain on (the next pick replaces a chained target), and the AI-only sim prints engages, switches and chains.
 
+### 16.9 One way to fight: aim, swing, guard, and mark (owner decision 2026-12-23; built)
+
+The owner asked how tab-target combat sits next to swinging and guarding, and chose to remove it completely. It is in the git history
+(last in commit `e7ba27d`) should it ever be wanted back.
+
+- **Everyone fights in first person**, with the same swinging and guarding. The mouse looks, left attacks, right guards, A/D step sideways. There is no
+  match option, no mode switch, no auto-attack, no chain combat, no face assist, and no waiting to stand still before a gun fires.
+- **What you hit is hit.** No roll for soldiers. Attack rating and DEF change the damage instead: `COMBAT.rating`, between x0.5 and x1.6. Turrets still
+  roll, so moving and cover still help against them. The outnumbered DEF bonus went with the rolls.
+- **Tab marks, it never attacks.** The first press takes the enemy nearest the crosshair, the next ones go round the others. The mark is used by friendly
+  actions and the Nano Mender (a marked friend), by pet orders, and by enemy actions with `directed: true` (Herald: Expose Weakness), as long as
+  the target is in range and in sight. All other enemy actions go to what the crosshair is on. With nobody marked: the friend you look at, else yourself; a pet
+  takes the enemy you last hit.
+- **So marking is the craft of the support and pet professions:** Lifewright, Beastcaller, Dronewright and in part the Herald. Aegis, Ravager and Deadeye
+  aim everything themselves.
+- **The fight.** The last enemy you attacked is "engaged" for `FIGHT.window` seconds (the red "Fighting" plate); "in combat" also counts being hurt lately.
+- **Swing assist** (for people who don't play first-person games; on by default, off in the key-binding screen). While a swing winds up, the view leans at most
+  0.9 rad/s toward the enemy it was started at, if that enemy was within 0.85 rad of the view and 0.7 m past reach. That is about half as fast as an enemy circles at arm's
+  length, so good footwork still beats it. It is off between swings and gives way when the mouse pulls the other way. `CONTROLS.swingAssist`. It changes only where the player looks: the match's rules are the same for all.
+- **Bots** aim with the skill model of `bot-aim.js` (reaction, spread, tracking lag) and swing and guard like people.
+
+**Open: race balance.** With the weapons soldiers really carry, two-on-two squads (`tools/pair-balance.mjs`, 16 fights a row, so about 12 points of
+noise in a row and 5 in a race) win Graven 71%, Lumen 67%, Terran 50%, Kestrel 43%. The targets of §17.8 were tuned with a carbine for everybody. Lumen's 6 health per second matters more the longer a fight lasts.
+
 ### 17.11 Lure: a single-mob pulling tool for camps (owner note 2026-12-06; built in N.5c, as-built note at the end)
 
 Problem: early on, a lone soldier cannot clear a Brood camp because walking in to aggro one mob wakes the ring (aggro radii
@@ -1177,6 +1204,8 @@ Built in N.1a (data `shared/game/professions-data.js`, system `shared/game/syste
 Built in N.2a (data `shared/game/melee-data.js`, `combat-data.js`, `data.js`; system `shared/game/systems/melee.js`; client
 `client/src/systems/melee.js`, `effects.js swing`, `viewmodel.js`). N.2b (`wp/N.5b-bot-camps-kiting`) added kiting and the stall
 detector for bots (below).
+
+*(2026-12-23: the rule that ranged weapons wait until you stand still went with tab-target combat, §16.9. Spitters keep it.)*
 
 - A real mix of melee and ranged weapons and actions. **Ranged weapons cannot be fired while moving.** A soldier counts as moving
   when its server-tracked horizontal speed is above `COMBAT.movingSpeed` (0.8 m/s). The next attack waits until it has stood
@@ -1836,7 +1865,10 @@ The owner dislikes the generated race models and prefers existing assets. Direct
 
 Other ready-made art, all found on Quaternius pack pages (CC0, glTF) unless noted: **vegetation** from Stylized Nature MegaKit (116 models, 40 trees; decided, Q.6); **creatures** from Ultimate Monsters (50 animated) and the Sci-Fi Essentials Kit enemies (eye drone, quad shell, trilobite) (Q.7); **guns** from Sci-Fi Modular Gun Pack (78 modular parts and assembled guns) and the Essentials Kit guns (pistol, revolver, rifle, sniper) (Q.8), mapped by weapon id to parts and sockets in data; **melee** from CC0 packs on itch.io and the Quaternius Modular Weapons Pack (medieval; Blender conversion to glTF), with the sci-fi energy edge added in code because no free sci-fi blade pack exists (Q.9); **props and pickups** from the Essentials Kit (crates, barrels, lockers, grenade, mine, health pack) (Q.10). The Modular Sci-Fi MegaKit (277 grid-based interior pieces) is for corridors and rooms and does not suit outdoor base building. Buildings and the stronghold stay procedural for now: no ready-made set matches our structure types. Gameplay data (hit boxes, stats, timings) never changes because of a model swap.
 
-### 17.17 Aim mode: first-person shooting beside tab-target (owner request 2026-12-12; planned, Track A)
+### 17.17 Aim mode: first-person shooting beside tab-target (owner request 2026-12-12; built in Track A)
+
+*Since 2026-12-23 this is the only way to fight (§16.9): the match option, the switch and its delay, and everything about mixed modes below are gone. Shot
+validation, lag compensation, hit feedback and the bots' aim still work as described.*
 
 Tab-target (§16) stays the base combat model. **Aim mode** adds a true first-person shooter way to fight next to it.
 Each player picks their mode and can switch during a match. Aim mode takes more skill, so its hits deal a little more damage.

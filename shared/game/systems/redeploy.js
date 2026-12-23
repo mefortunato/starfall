@@ -50,9 +50,8 @@ export default function redeploy(match) {
 
   const cooldownLeft = (p) => Math.max(0, st(p).cdUntil - match.time);
 
-  /** Seconds until p counts as out of combat (Infinity while engaged on a target). */
+  /** Seconds until p counts as out of combat. */
   function combatLeft(p) {
-    if (match.combat.engagedOf?.(p) != null) return Infinity;
     const last = Math.max(p.lastHurt ?? -1e9, st(p).dealt);
     return Math.max(0, last + R.combatWindow - match.time);
   }
@@ -72,7 +71,6 @@ export default function redeploy(match) {
     if (match.actions?.casting(p)) return T.casting;
     if (match.recall?.channeling(p)) return T.recalling;
     const left = combatLeft(p);
-    if (left === Infinity) return T.engaged;
     if (left > 0) return T.combat(Math.ceil(left));
     const cd = cooldownLeft(p);
     if (cd > 0) return T.cooldown(Math.ceil(cd));

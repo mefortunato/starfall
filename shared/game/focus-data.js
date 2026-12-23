@@ -1,10 +1,10 @@
 // Focus marks (N.10d, DESIGN §17.10 item 5): every number of the mark, the bots' preference and their own marking, and the
-// one race x profession pair that re-targets onto it (read from the synergy table, `tricks.followFocus`). Pure data; the
+// one race x profession pair that hits it harder (read from the synergy table, `tricks.followFocus`). Pure data; the
 // rules are in focus.js, the server half in systems/focus-mark.js, the client half in client/src/systems/focus-marks.js.
 
 import { SYNERGIES } from './synergies-data.js';
 
-/** { 'race.profession': { range? } } of the synergy entries that carry `tricks.followFocus` (exactly one: Kestrel Deadeye). */
+/** { 'race.profession': { dmgMul } } of the synergy entries that carry `tricks.followFocus` (exactly one: Kestrel Deadeye). */
 const FOLLOW_TRICKS = Object.fromEntries(Object.entries(SYNERGIES)
   .filter(([, e]) => e.tricks?.followFocus).map(([k, e]) => [k, { ...e.tricks.followFocus }]));
 
@@ -51,13 +51,10 @@ export const FOCUS = {
     dist: 0.3,                // score lost per m from the goal (or the stronghold)
   },
 
-  // The unique auto-focus pair (DESIGN §17.10: Kestrel Deadeye). With the chain option (the auto-attack option) on, its
-  // fighting target switches to a team mark in weapon range and line of sight (the nearest such mark).
+  // The Spotter pair (DESIGN §17.10: Kestrel Deadeye): its attacks deal more to a team mark (the synergy's dmgMul).
   follow: {
     pairs: Object.keys(FOLLOW_TRICKS),
     pairTricks: FOLLOW_TRICKS,
-    every: 0.25,              // s between checks
-    again: 4,                 // s before the same soldier is switched back onto the same mark after leaving it
     botWeight: 1000,          // a carrier bot's target score for a mark it can hit (wins over everything but a Taunt)
   },
 };

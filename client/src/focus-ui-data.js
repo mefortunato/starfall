@@ -2,7 +2,7 @@
 // rules are in shared/game/focus-data.js; the DOM and meshes in systems/focus-marks.js.
 
 export const FOCUS_UI = {
-  key: 'Alt+KeyQ',          // default of the `markFocus` key (Q engages, Alt+Q marks; every bare letter is taken)
+  key: 'Alt+KeyQ',          // default of the `markFocus` key
   color: '#ff3d6e',         // the chevron, ring and blip of a team mark
   ownColor: '#ffd23d',      // my own mark
   ring: { radius: 1.25, width: 0.18, lift: 0.15, pulse: 0.12, opacity: 0.85 }, // m; the ring at the target's feet (seen through walls)

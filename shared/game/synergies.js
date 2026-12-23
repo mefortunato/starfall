@@ -63,13 +63,10 @@ export function cooldownFor(seconds, p, actionId, hpFrac = 1) {
   return seconds;
 }
 
-/** x ranged settle time for p. */
-export const settleMul = (p) => tw(p).settleMul ?? 1;
-
 /** x damage from Rage while Frenzy lasts (hpFrac = hp / maxHp); 1 without the pairing. */
 export const rageMul = (p, hpFrac) => (tw(p).rage ? 1 + tw(p).rage.max * (1 - Math.min(1, Math.max(0, hpFrac))) : 1);
 
-/** x attack rating from Entrenched: still = seconds standing still, moving = is the soldier moving now. */
+/** x gun damage from Entrenched: still = seconds standing still, moving = is the soldier moving now. */
 export function entrenchMul(p, still, moving) {
   const E = tw(p).entrench;
   if (!E) return 1;

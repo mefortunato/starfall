@@ -4,8 +4,8 @@
 // A feat is "a counter reaches a goal". `metric` names a counter the feats system keeps per player (see METRICS in
 // systems/feats.js for what feeds each one); `life: true` counters restart when the player dies (the goal is the best single life).
 // Every feat belongs to a catalyst family (CATALYST_FAMILIES in server/account-data.js has the same nine ids).
-// DESIGN's examples mention headshots and rail shots; combat is tab-target now (DESIGN §16), so Precision uses critical hits and
-// long-range kills instead.
+// DESIGN's examples mention headshots and rail shots; Precision uses critical hits and long-range kills
+// instead, which every profession can earn.
 
 export const FAMILIES = ['assault', 'breach', 'precision', 'bulwark', 'support', 'hunter', 'field', 'mobility', 'command'];
 

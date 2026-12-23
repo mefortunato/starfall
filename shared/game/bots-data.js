@@ -5,7 +5,6 @@
 /** Thinking: how often a bot looks around and decides, and how skill (0..1) shapes it. */
 export const BOT = {
   lineStep: 4,            // m between samples when a bot checks that a straight walk stays off a lane map's cliffs (bots.js walkableLine)
-  combat: { chain: true }, // combat intent flags bots use (DESIGN §16.8): chain engages the nearest hostile when the fighting target dies, until the next decision picks its own
   think: [0.22, 0.1],     // s between decisions: first + random × second ...
   thinkSlow: 0.35,        // ... + (1 - skill) × this (slow reactions)
   view: 85,               // m: how far bots notice enemies (× viewSkill[0] + skill × viewSkill[1])
@@ -20,7 +19,6 @@ export const BOT = {
   jumpChance: 0.15,       // × skill, per strafe flip
   keepBand: 5,            // m around the wanted range where the bot only strafes
   meleeBand: 0.9,         // m: the same for melee weapons (they have to stay inside ~3 m)
-  standToShoot: true,     // a bot holding a ranged weapon stops strafing once in its range band: ranged weapons cannot fire while moving (DESIGN §17.2)
   backOff: 0.8,           // speed share when backing off (kiting)
   healRange: 40,          // m: medics look this far for hurt allies
   healHp: 0.75,           // an ally below this is worth healing
@@ -36,14 +34,14 @@ export const TARGETING = {
   healer: 18,             // a soldier holding a Nano Mender
   threat: 28,             // the target is attacking this bot
   teamThreat: 12,         // the target is attacking a teammate or one of our structures
-  ar: 1.2,                // × the target's weapon AR (dangerous weapons first)
+  ar: 1.2,                // × the threat of the target's weapon (dangerous weapons first)
   turret: 30,             // turrets shoot back
   ram: { structure: 45, wall: 70 }, // §8.7: a Breach Ram carrier goes for structures, walls first (it breaks the chokes)
   goal: 30,               // the structure the bot was sent to
   blocking: 70,           // an enemy structure blocking the bot's path
   stick: 14,              // the current target (do not flip-flop)
   noise: 40,              // ± (1 - skill) × this / 2 random noise per candidate
-  smart: [0.3, 0.7],      // low-hp / healer / AR weights count × (first + skill × second)
+  smart: [0.3, 0.7],      // low-hp / healer / weapon weights count × (first + skill × second)
   huntNest: 45,           // an alien of the nest the bot is hunting
   core: 25,               // the nest's Broodmother (killing it clears the nest)
   raid: 35,               // a raiding alien near our base
@@ -85,14 +83,12 @@ export const BOT_MELEE = {
 };
 
 /**
- * Kiting and the stall detector (N.2b, DESIGN §17.2). A bot holding a ranged weapon whose foe is a melee fighter (a soldier
+ * Kiting (N.2b). A bot holding a ranged weapon whose foe is a melee fighter (a soldier
  * with a melee weapon in hand, or a melee alien) closer than min[weapon] m (edge) disengages: it sprints away for up to
  * `run` s or until the foe is `resume` m off, picking among `dirs` directions within ±`spread` rad of straight away the one
  * with the best score (cos of the turn + `coverBonus` when the spot `probe` m out is partly hidden from the foe, the cover
- * rule of combat.js), then stands at least `hold` s to settle and shoot before it may run again. Only foes slower than
+ * heights of combat.js), then fights for at least `hold` s before it may run again. Only foes slower than
  * `outrun` x its own sprint speed are worth running from (a Skitter is not).
- * Stall: holding a ranged weapon with its target in range and sight, moving, no shot for `stall.time` s and the gap grew
- * less than `stall.gain` m: it stands `stall.stand` s to shoot (the settle rule stops any ranged attack on the move).
  */
 export const BOT_KITE = {
   min: { pistol: 7, carbine: 8, rail: 12, launcher: 10, scatter: 0 },
@@ -104,7 +100,6 @@ export const BOT_KITE = {
   spread: 1.3,
   probe: 10,
   coverBonus: 0.8,
-  stall: { time: 2.2, gain: 3, stand: 2.2 },
 };
 
 /** AI commander flux sink: with this much flux banked, the build caps rise by `extraCaps` so it keeps spending. */
@@ -139,13 +134,13 @@ export const BOT_ACTIONS = {
   staggerHp: 0.35,        // Stagger a foe above this share of its hp (stunning one about to die wastes it)
   reloadBelow: 0.4,       // manual reload with no foe when the magazine is below this share
   burstHp: 0.55,          // Burst Volley / Quick Draw on a target below this hp (or any soldier with skill)
-  suppressAr: 11,         // Suppress the highest-AR enemy soldier in sight, if its AR is at least this
+  suppressAr: 11,         // Suppress the enemy soldier with the most dangerous weapon in sight, if its threat is at least this
   pointBlank: 7.5,        // m (edge): Point Blank
   concussRange: 12,       // m: Concussive Blast on a soldier this close ...
   concussHp: 0.6,         // ... when the bot is below this hp or the soldier holds a scattergun
   aimedSafe: 35,          // m: Aimed Shot only when nothing within this is attacking the bot
   aimedHp: 0.6,
-  overloadHit: 0.6,       // Overload when the hit chance on the target is below this (high DEF), or it is under 50% hp
+  overloadBelow: 1,       // Overload when its attacks on the target are worth less than this (a high DEF), or it is under 50% hp
   cluster: 2,             // enemies (soldiers or aliens) around a point for grenades / Shrapnel
   clusterRadius: 6,
   grenadeRange: 36,

@@ -1,4 +1,4 @@
-// A.4: server-side logging of aim-mode accuracy and head-hit flags (privacy-light: no player names or IPs).
+// A.4: server-side logging of aim accuracy and head-hit flags (privacy-light: no player names or IPs).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLogger } from '../server/log.js';

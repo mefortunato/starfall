@@ -3,6 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { shootAt } from './helpers/shoot.mjs';
 import { Match } from '../shared/game/match.js';
 import { MATCH, STRUCTURES, WEAPONS } from '../shared/game/data.js';
 import { makeArsenal } from '../shared/game/arsenal.js';
@@ -12,6 +13,9 @@ import { fillDefaults } from '../client/src/keybinds.js';
 import { makeItem } from '../shared/game/items.js';
 
 const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) m.tick(0.05); };
+
+/** p shoots at foe for `seconds`. */
+const fireFor = (m, p, foe, seconds) => { for (let i = 0; i < seconds * 20; i++) { shootAt(m, p, m.combat.idOf(foe)); m.tick(0.05); } };
 
 function setup({ tech = [], credits = 300, profession = 'trooper', loadout = null, sandbox = false, gearBudget = 0, gear = undefined } = {}) {
   const m = new Match({ seed: 11, soldiers: 0, settings: { extras: false, sandbox, gearBudget } });
@@ -54,10 +58,7 @@ test('unlocked and affordable loadout weapon is equipped, shown in actions, and 
 
   const foe = enemyNear(m, p, 12);
   const beforeHp = foe.hp;
-  const fid = m.combat.idOf(foe);
-  m.message(c, { t: 'target', id: fid });
-  m.message(c, { t: 'attack', on: true });
-  run(m, 2);
+  fireFor(m, p, foe, 2);
   assert.ok(foe.hp < beforeHp, 'deployed carbine should deal damage when engaging enemy');
 });
 
@@ -97,10 +98,7 @@ test('credit budget: unaffordable primary falls back and primaryLoadoutIssue fla
   });
   assert.equal(rich.p.arsenal.cur, 'launcher');
   const foe = enemyNear(rich.m, rich.p, 15);
-  const fid = rich.m.combat.idOf(foe);
-  rich.m.message(rich.c, { t: 'target', id: fid });
-  rich.m.message(rich.c, { t: 'attack', on: true });
-  run(rich.m, 1.5);
+  fireFor(rich.m, rich.p, foe, 1.5);
   assert.ok(rich.p.arsenal.ammo.launcher < WEAPONS.launcher.mag, 'launcher should fire');
 });
 
@@ -119,10 +117,7 @@ test('sandbox brought-gear budget does not block loadout weapon equip or firing'
   });
   assert.equal(p.arsenal.cur, 'carbine');
   const foe = enemyNear(m, p, 10);
-  const fid = m.combat.idOf(foe);
-  m.message(c, { t: 'target', id: fid });
-  m.message(c, { t: 'attack', on: true });
-  run(m, 1.5);
+  fireFor(m, p, foe, 1.5);
   assert.ok(foe.hp < 200, 'weapon fires with sandbox gear equipped');
 
   // Over-budget gear is ignored with an err, while weapon still works.

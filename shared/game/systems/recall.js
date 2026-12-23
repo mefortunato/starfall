@@ -3,8 +3,8 @@
 //  * Buying: `recall { op: 'want', on }` (client → match) marks that the soldier wants one. Dead (the respawn screen): it is bought
 //    at the next spawn when the team has the Nano Lab and the credits cover it. At the stronghold services: bought (or handed
 //    back for a refund) at once. One charge per life; death loses it. Bots buy at spawn with spare budget (BOT_RECALL.buy).
-//  * Using: the action `item.recall` (hotbar, C.2 action message) or match.recall.use(p). Refused while in combat (engaged, or
-//    took or dealt damage within RECALL.combatWindow s) unless the soldier's race x profession is an exception, while stunned,
+//  * Using: the action `item.recall` (hotbar, C.2 action message) or match.recall.use(p). Refused while in combat (took
+//    or dealt damage within RECALL.combatWindow s) unless the soldier's race x profession is an exception, while stunned,
 //    casting, channeling, or within RECALL.minDistance of the stronghold. A channel of RECALL.channel s starts; damage, a stun,
 //    another cast or death cancels it and the charge is kept; reaching the end moves the soldier next to their stronghold.
 //    Using it again during the channel cancels it.
@@ -51,10 +51,9 @@ export default function recall(match) {
 
   // ---------------------------------------------------------------- combat
 
-  /** Seconds until p counts as out of combat (0 = out; Infinity while engaged on a fighting target). */
+  /** Seconds until p counts as out of combat (0 = out). */
   function combatLeft(p) {
     if (!p.alive) return 0;
-    if (match.combat.engagedOf?.(p) != null) return Infinity;
     const last = Math.max(p.lastHurt ?? -1e9, st(p).dealt);
     return Math.max(0, last + R.combatWindow - match.time);
   }
@@ -116,7 +115,6 @@ export default function recall(match) {
     if (flat(p.pos, h) - STRUCTURES[h.type].radius < R.minDistance) return T.home;
     if (!combatException(p)) {
       const left = combatLeft(p);
-      if (left === Infinity) return T.engaged;
       if (left > 0) return T.combat(Math.ceil(left));
     }
     return null;
