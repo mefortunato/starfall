@@ -7,17 +7,22 @@
 //   use(p, id) → null | error text          the action, through the action system
 //   doses(id) → n, slowed(p)                what poison and Lethargy hold on someone now
 //   used { actionId: n }                    how often each move was used
-// A module is (match, tools) → { moves: { actionId: (p) => null | error }, tick?, onBlow?, onKill?, clear?, modifyPlayerDamage?, swingTime?, api? }.
+// A module is (match, tools) → { moves: { actionId: (p) => null | error }, api?, tick?, onBlow?, onKill?, clear?, gain? (charge about to be
+// earned), and any of the match hooks swingTime, playerStats, moveCheck, modifyAttack, onAttack, modifyPlayerDamage }.
 // tools: { foes(p, range) → [{ id, kind, obj, pos, d }], hurt(target, n, p, weapon?), stagger(q, s), tell(at, msg), rank, idOf, commit(p, kind, K, land) }.
 // Messages out: extra { k, ... } for looks (see docs/ARCHITECTURE.md). snap.sys.extras = [charge, rank, doses on me, slowed (s)].
 
 import { COMBAT, WEAPON_COMBAT } from '../combat-data.js';
 import { unitTier, tierOfItems } from '../units-data.js';
-import { ACTION_LIST, ACTION_BY_ID, CALM, CHARGE, EXTRAS, EXTRA_ERRORS } from '../extras-data.js';
+import { ACTION_LIST, ACTION_BY_ID, CALM, CHARGE, EXTRAS, FOLLOW_BLOW, EXTRA_ERRORS } from '../extras-data.js';
 import aegis from '../extras/aegis.js';
 import lifewright from '../extras/lifewright.js';
+import ravager from '../extras/ravager.js';
+import herald from '../extras/herald.js';
+import beastcaller from '../extras/beastcaller.js';
+import dronewright from '../extras/dronewright.js';
 
-const MODULES = [aegis, lifewright];
+const MODULES = [aegis, lifewright, ravager, herald, beastcaller, dronewright];
 const mean = ([a, b]) => (a + b) / 2;
 
 export default function extras(match) {
@@ -28,7 +33,7 @@ export default function extras(match) {
   const profOf = (p) => of(p).prof ?? p.prof;
   const rank = (p, prof = null) => (EXTRAS[profOf(p)] && (!prof || prof === profOf(p)) ? of(p).rank : 0);
   const live = (p) => !!p?.alive && p.role === 'soldier' && !!p.arsenal;
-  const gain = (p, n) => { if (rank(p) > 0) { const s = of(p); s.charge = Math.min(CHARGE.max, s.charge + n); } };
+  const gain = (p, n) => { if (rank(p) > 0) { const s = of(p); s.charge = Math.min(CHARGE.max, s.charge + pass('gain', n, p)); } };
 
   const tools = {
     rank, idOf, live, gain,
@@ -53,10 +58,13 @@ export default function extras(match) {
       return seconds;
     },
     /** A move with a windup everyone can see: it takes the place of a swing (guard.js). */
+    /** Soldier p was moved by a move: their client is told where they are. */
+    gone: (p) => p.client?.send({ t: 'correct', p: [p.pos.x, p.pos.y, p.pos.z].map((v) => Math.round(v * 100) / 100) }),
     commit: (p, kind, K, land) => (match.guard.swing(p, kind, K, land) ? EXTRA_ERRORS.busy : null),
   };
   const mods = MODULES.map((make) => make(match, tools));
   const moves = Object.assign({}, ...mods.map((m) => m.moves));
+  const pass = (hook, v, ...a) => mods.reduce((x, m) => (m[hook] ? m[hook](x, ...a) : x), v);
   const each = (hook, ...a) => { for (const m of mods) m[hook]?.(...a); };
 
   function run(p, id) {
@@ -70,7 +78,7 @@ export default function extras(match) {
     return undefined;
   }
   for (const rec of ACTION_LIST) match.actions.register(rec, (p) => run(p, rec.id));
-  match.actions.provide((p) => (p && rank(p) ? EXTRAS[profOf(p)].actions.slice(0, rank(p)) : null));
+  match.actions.provide((p) => (p && rank(p) ? EXTRAS[profOf(p)].actions.slice(0, rank(p)).filter(Boolean) : null));
 
   const api = match.extras = {
     rank, used, prof: profOf,
@@ -78,10 +86,17 @@ export default function extras(match) {
     charge(p, n) { if (n !== undefined) of(p).charge = n; return of(p).charge; },
     set(p, prof, n) { const s = of(p); s.prof = EXTRAS[prof] ? prof : 'none'; s.rank = EXTRAS[prof] ? Math.max(0, Math.min(3, n)) : 0; },
     clear(p) { of(p).charge = CHARGE.start; each('clear', p); },
+    /** A timed guard of v stopped something other than a blade (a beast's teeth). */
+    timed(v) { gain(v, EXTRAS[profOf(v)]?.timed ?? CHARGE.timed); },
+    /** The id p last landed a swing on, for a few seconds: what a pet goes after. */
+    lastBlow(p) { const s = of(p); return s.blowAt > match.time - FOLLOW_BLOW ? s.blow : null; },
     use: (p, id) => match.actions.use(p, id),
     doses: () => 0, slowed: () => 0,
   };
   for (const m of mods) Object.assign(api, m.api);
+  // a veiled soldier is as hard to find as a cloaked one, for everybody who asks
+  const hidden = match.abilities?.isCloaked;
+  if (match.abilities) match.abilities.isCloaked = (p) => hidden(p) || api.veiled(p); else match.abilities = { isCloaked: api.veiled };
 
   return {
     id: 'extras',
@@ -90,12 +105,17 @@ export default function extras(match) {
     onLeave(p) { each('clear', p); },
     onKill(v, killer) { each('onKill', v, killer); each('clear', v); },
     onBlow(p, id, r, sw) {
+      Object.assign(of(p), { blow: id, blowAt: match.time });
       if (r === 'hit' || r === 'break') gain(p, CHARGE.blow[unitTier(tierOfItems(p.arsenal?.items)).tier - 1]);
-      if (r === 'guard') { const v = match.players.get(+id.slice(1)); if (v) gain(v, EXTRAS[profOf(v)]?.timed ?? CHARGE.timed); }
+      if (r === 'guard') { const v = match.players.get(+id.slice(1)); if (v) api.timed(v); }
       each('onBlow', p, id, r, sw);
     },
-    swingTime: (mul, p) => mods.reduce((n, m) => (m.swingTime ? m.swingTime(n, p) : n), mul),
-    modifyPlayerDamage: (dmg, v, a, weapon, structure) => mods.reduce((n, m) => (m.modifyPlayerDamage ? m.modifyPlayerDamage(n, v, a, weapon, structure) : n), dmg),
+    onAttack(...a) { each('onAttack', ...a); },
+    swingTime: (mul, p) => pass('swingTime', mul, p),
+    playerStats: (s, p) => pass('playerStats', s, p),
+    moveCheck: (ok, p) => pass('moveCheck', ok, p),
+    modifyAttack: (info, p, id) => (p?.arsenal ? pass('modifyAttack', info, p, id) : info),
+    modifyPlayerDamage: (dmg, v, a, weapon, structure) => pass('modifyPlayerDamage', dmg, v, a, weapon, structure),
     welcome: () => ({ on: 1 }),
     snapshot(p) { return live(p) && rank(p) + api.doses(`p${p.id}`) + api.slowed(p) > 0 ? [Math.round(of(p).charge), rank(p), api.doses(`p${p.id}`), Math.round(api.slowed(p) * 10) / 10] : undefined; },
   };

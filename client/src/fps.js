@@ -62,6 +62,7 @@ export class Soldier {
   spawn(pos, yaw, items) {
     this.pos.fromArray(pos);
     this.vel.set(0, 0, 0);
+    this.carry = null;
     this.yaw = yaw;
     this.pitch = 0;
     this.alive = true;
@@ -106,7 +107,8 @@ export class Soldier {
     const stats = this.stats;
     // N.7: the sprint gear is gated by the stamina meter, stepped with the same shared function the match runs.
     this.sprinting = g.stamina ? g.stamina.step(dt, m.sprint, this.speed) : false;
-    this.speed = moveBody(this, m.wx, m.wz, this.sprinting, m.jump, dt, g.race, g.terrain, g.colliders, this.body, g.map.radius, stats);
+    if (this.carry && !this.carry(dt)) this.carry = null;      // something moves me (a Vault): the match knows where to, so nothing is reported meanwhile
+    if (this.carry) { this.speed = 0; this.vel.set(0, 0, 0); this.onGround = false; } else this.speed = moveBody(this, m.wx, m.wz, this.sprinting, m.jump, dt, g.race, g.terrain, g.colliders, this.body, g.map.radius, stats);
     this.anim = !this.onGround ? ANIM.AIR : this.speed > RUN_ANIM_SPEED ? ANIM.RUN : this.speed > 0.5 ? ANIM.WALK : ANIM.IDLE;
 
     updateArsenal(this.arsenal, this.now);
@@ -114,7 +116,7 @@ export class Soldier {
     if (this.arsenal.cur === 'grenade' && this.arsenal.ammo.grenade <= 0) this.select(this.arsenal.items[0]);
 
     this.sendT -= dt;
-    if (this.sendT <= 0) {
+    if (this.sendT <= 0 && !this.carry) {
       this.sendT = 1 / TICK_RATE;
       const p = this.pos;
       g.net.send({ t: 's', p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], r: +this.yaw.toFixed(3), pi: +this.pitch.toFixed(3), a: this.anim, ...(this.sprinting ? { sp: 1 } : null) });

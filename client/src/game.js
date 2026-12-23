@@ -341,7 +341,7 @@ export class Game {
       case 'pperks': this.pperksPanel.onPerks(msg); break;
       case 'hurt': this.hud.hurt(msg.dmg, msg.from); this.myBody.flinch(msg.dmg / this.race.hp, msg.from); break;
       case 'push': this.soldier.vel.x += msg.v[0]; this.soldier.vel.y += msg.v[1]; this.soldier.vel.z += msg.v[2]; this.soldier.onGround = false; break;
-      case 'correct': this.soldier.pos.fromArray(msg.p); this.soldier.vel.set(0, 0, 0); break;
+      case 'correct': if (this.soldier.carry) break; this.soldier.pos.fromArray(msg.p); this.soldier.vel.set(0, 0, 0); break;
       case 'chat': this.hud.chat(msg, msg.m, null, msg.team !== null); break;
       case 'sys': this.hud.chat(null, msg.m, 'sys'); break;
       case 'note': this.hud.toast(msg.m, 'info', 3000); break;

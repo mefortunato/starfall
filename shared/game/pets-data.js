@@ -39,6 +39,23 @@ export const PETS = {
   },
 };
 
+/**
+ * With the profession extras on (DESIGN §17.20) a pet comes with its owner's rank and grows with it: these fields replace the ones
+ * above when it is called. soldiers: x damage to soldiers. size: x the drawn model. stunned: s it reels after biting into a timed guard.
+ */
+export const PET_RANKS = {
+  beast: [
+    { name: 'Young Ridgeback', hp: 200, soldiers: 0.16, size: 0.75, radius: 0.6, height: 1, stunned: 1.6 },
+    { name: 'Ridgeback', hp: 260, soldiers: 0.13, size: 0.88, radius: 0.68, height: 1.15, stunned: 1.6 },
+    { name: 'Great Ridgeback', hp: 340, soldiers: 0.13, size: 1, stunned: 1.6 },
+  ],
+  drone: [
+    { hp: 95, soldiers: 0.16, hover: 1.5, repair: { amount: 0.8, every: 1.5, range: 16, below: 0.9 } },
+    { hp: 110, soldiers: 0.22, hover: 1.5, repair: { amount: 1.2, every: 1.5, range: 16, below: 0.9 } },
+    { hp: 125, soldiers: 0.24, hover: 1.5, repair: { amount: 1.4, every: 1.5, range: 16, below: 0.9 }, rig: { range: 55, every: 3.4, dmg: 210 } },   // rig: the siege launcher it carries, for structures only
+  ],
+};
+
 export const PET_SYSTEM = {
   maxPerOwner: 1,            // active pets per owner: a new summon replaces the old one
   deathCooldown: 45,         // s before an owner whose pet was killed can summon again (the action cooldown runs on top)
@@ -69,6 +86,7 @@ export const PET_SYSTEM = {
 };
 
 export const PET_ERRORS = {
+  rank: 'Your profession\'s first rank opens this (level 3 and an Armory).',
   notPet: 'Your profession has no companion.',
   dead: 'You cannot call a companion now.',
   recovering: 'Your companion is still recovering.',

@@ -136,7 +136,7 @@ export class HpBars {
     for (const [pid, b] of g.bodies) {
       if (pid === g.myId || pid === aimN || pid === fightN || !b.alive || b.hidden) continue;
       const r = g.roster.get(pid);
-      if (!r || r.role === 'commander') continue;
+      if (!r || r.role === 'commander' || (b.faint && r.team !== myTeam)) continue;
       const race = getRace(r.race), rel = relationOf({ team: r.team, myTeam });
       const hp = b.hp, max = this.t.playerMax(pid, race, hp);
       this.add(cam, b.pos.x, b.pos.y + race.height + gap, b.pos.z, rel, hpFraction(hp, max), r.name, rel !== 'friend', range);

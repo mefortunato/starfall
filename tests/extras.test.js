@@ -134,8 +134,8 @@ test('bots see a Shockwave coming and jump in time', () => {
 test('every move has a tell a person can see, a price within the bar, and a text', () => {
   for (const [id, E] of Object.entries(EXTRAS)) {
     assert.equal(E.ranks.length, 3, id);
-    for (const a of E.actions) assert.ok(ACTION_BY_ID[a].charge <= CHARGE.max && ACTION_BY_ID[a].desc, a);
+    for (const a of E.actions) if (a) assert.ok(ACTION_BY_ID[a].charge <= CHARGE.max && ACTION_BY_ID[a].desc, a);
   }
-  for (const K of Object.values(FX)) if (K.windup) assert.ok(K.windup >= 0.4);
+  for (const K of Object.values(FX)) if (K.windup) assert.ok(K.windup + (K.flight ?? 0) >= 0.4);      // (a Vault is seen in the air)
   assert.equal(new Set(ACTION_LIST.map((a) => a.id)).size, ACTION_LIST.length);
 });

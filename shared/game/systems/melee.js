@@ -80,6 +80,7 @@ export default function melee(match) {
   function dash(p, ctx) {
     const t = ctx.t, D = MELEE.dash, weapon = p.arsenal.cur;
     if (!t) return 'no_target';
+    if (match.extras?.rooted(p)) return 'stunned';
     const committed = match.guard && tierOfWeapon(weapon) > 0;
     if (committed && match.guard.staggered(p)) return 'stunned';
     const dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;

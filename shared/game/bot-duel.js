@@ -3,8 +3,9 @@
 // sees after a reaction time. Skill is one of DUEL_LEVELS (duel-data.js).
 
 import { DUEL_LEVELS, DUEL_BOT as B } from './duel-data.js';
+import { EXTRA_FX } from './extras-data.js';
 import { offAngle } from './systems/guard.js';
-import { useExtra, slamJump, dodgeChance } from './bot-extras.js';
+import { useExtra, slamJump, dodgeChance, unseen, stalk } from './bot-extras.js';
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -24,12 +25,12 @@ export class DuelBot {
   chance(p) { return this.m.rnd() < p; }
 
   reset() {
-    this.seenSwing = null; this.seenStagger = 0; this.seenGuard = null;
+    this.seenSwing = null; this.seenLeap = null; this.face = null; this.seenStagger = 0; this.seenGuard = null;
     this.guardFrom = null; this.guardTo = 0; this.noticed = 0; this.strikeAt = null; this.strikeKind = 'light';
     this.next = this.m.time + this.within(this.L.pause) * 0.5;
     this.jumpAt = null;
     this.side = this.chance(0.5) ? 1 : -1; this.sideAt = 0;
-    this.backUntil = 0; this.near = this.reach() + this.within(B.inReach);
+    this.lostFrom = this.lostTo = 0; this.backUntil = 0; this.saw = { x: 0, z: 0 }; this.near = this.reach() + this.within(B.inReach);
   }
 
   // The rest of a bot's interface (bots.js), which the match calls.
@@ -47,6 +48,7 @@ export class DuelBot {
     if (f.swing && f.swing !== this.seenSwing && f.swing.at < t) {      // (never within the tick it began: the order of play must not matter)
       this.seenSwing = f.swing;
       const at = t + this.within(L.react);
+      if (f.swing.kind === 'vault') { this.lostFrom = f.swing.impact; this.lostTo = f.swing.impact + EXTRA_FX.vault.flight * 0.8 + this.within(L.react); return; }   // over its head: nobody turns before they have seen where to
       const jump = slamJump(m, this.p, foe, d), far = f.swing.kind === 'hook';
       if (jump !== null) { if (this.chance(dodgeChance(this.skill))) this.jumpAt = Math.max(at, jump); }
       else if ((far || (d < this.reach(foe) + B.threat && f.swing.kind !== 'vial')) && !me.swing) {
@@ -59,6 +61,11 @@ export class DuelBot {
       }
       if (this.chance(L.punish)) this.next = Math.min(this.next, f.swing.impact + this.within(L.react));
     }
+    const leap = m.extras?.pounceAt(this.p);                           // a beast crouches: guard toward it
+    if (leap && leap.pet !== this.seenLeap) {
+      this.seenLeap = leap.pet;
+      if (this.chance(L.read) && !me.swing) { this.noticed = t; this.guardFrom = Math.max(t + this.within(L.react), leap.land - 0.35); this.guardTo = leap.land + B.dropAfter; this.face = { at: leap.pet.pos, from: this.guardFrom - 0.25, to: leap.land }; }
+    } else if (!leap) this.seenLeap = null;
     if (f.staggerUntil > t && f.staggerUntil !== this.seenStagger) {
       this.seenStagger = f.staggerUntil;
       if (this.chance(L.counter)) { this.guardFrom = null; this.strike(this.within(L.react)); }
@@ -77,9 +84,17 @@ export class DuelBot {
     for (const q of m.players.values()) if (q.alive && q.role === 'soldier' && q.team !== p.team && (!foe || flat(q.pos, p.pos) < flat(foe.pos, p.pos))) foe = q;
     if (!foe) { G.lower(p); return; }
     const d = flat(foe.pos, p.pos), me = G.of(p);
+    if (unseen(m, foe, d)) {      // a Veil: it stands ready where it saw them last
+      this.strikeAt = null;
+      const turn = wrap(Math.atan2(-(this.saw.x - p.pos.x), -(this.saw.z - p.pos.z)) - p.yaw);
+      if (!G.staggered(p) && !G.frozen) p.yaw = wrap(p.yaw + Math.max(-L.turn * dt, Math.min(L.turn * dt, turn)));
+      return;
+    }
+    this.saw = { ...foe.pos };
     // Turn to face, at the level's speed.
-    const want = Math.atan2(-(foe.pos.x - p.pos.x), -(foe.pos.z - p.pos.z)), turn = wrap(want - p.yaw), max = L.turn * dt;
-    if (!G.staggered(p)) p.yaw = wrap(p.yaw + Math.max(-max, Math.min(max, turn)));
+    const look = this.face && t >= this.face.from && t < this.face.to ? this.face.at : foe.pos;
+    const want = Math.atan2(-(look.x - p.pos.x), -(look.z - p.pos.z)), turn = wrap(want - p.yaw), max = L.turn * dt;
+    if (!G.staggered(p) && !(m.extras?.leaping(p)) && (t < this.lostFrom || t >= this.lostTo)) p.yaw = wrap(p.yaw + Math.max(-max, Math.min(max, turn)));
     p.pitch = 0;
     if (G.frozen) return;
     this.watch(foe, d);
@@ -95,11 +110,11 @@ export class DuelBot {
 
     // Its profession's extra, and a jump over the other side's Shockwave.
     if (this.jumpAt !== null && t >= this.jumpAt) { this.jump = p.onGround; if (t > this.jumpAt + 0.2) this.jumpAt = null; }
-    if (this.guardFrom === null && this.strikeAt === null && !me.swing && !G.staggered(p) && useExtra(m, p, foe, d, this.skill, dt)) return;
+    if (this.guardFrom === null && this.strikeAt === null && !me.swing && !G.staggered(p) && useExtra(m, p, foe, d, this.skill, dt)) { if (me.swing?.kind === 'vault') { this.next = me.nextSwing; this.strike(me.nextSwing - t); } return; }
 
     // Attack.
     const facing = offAngle(p.pos, p.yaw, foe.pos) < B.aimed, open = (this.guardFrom === null || t < this.noticed) && !me.swing && !G.staggered(p);
-    if (this.strikeAt === null && open && t >= this.next && d < this.near) {
+    if (this.strikeAt === null && open && t >= this.next && d < this.near && !stalk(m, p, foe, d)) {
       const up = G.of(foe).guardAt !== null;
       if (!up || this.chance(L.rash)) this.strike(0);
       else this.next = t + this.within(L.react);        // look again in a moment
@@ -119,13 +134,15 @@ export class DuelBot {
     const wait = this.reach(foe) + B.wait, goal = going ? this.reach() + B.hit : B.close + (wait - B.close) * L.space;
     let fwd = d > goal + 0.2 ? 1 : d < (going ? B.close : goal - 0.3) ? -1 : 0;
     if (!going && t < this.backUntil && L.space > 0.4 && d < wait) fwd = -1;
-    const cloud = L.space > 0.4 && !going ? m.extras?.cloudAt(p) : null;      // walk out of a Lethargy cloud
+    const cloud = L.space > 0.4 && !going ? m.extras?.cloudAt(p) ?? m.extras?.wireAt(p) : null;      // walk out of a Lethargy cloud, round a Tripwire
     const s = d < B.runFrom ? this.side * L.strafe : 0;
     let x = ux * fwd - uz * s, z = uz * fwd + ux * s;
     if (cloud) { x += (p.pos.x - cloud.x) * 0.5; z += (p.pos.z - cloud.z) * 0.5; }
+    const back = this.strikeAt === null ? stalk(m, p, foe, d) : null;             // veiled: around to their back
+    if (back) { x = back.x - p.pos.x; z = back.z - p.pos.z; }
     const l = Math.hypot(x, z);
     if (l > 1) { x /= l; z /= l; }
     this.wish.x = x; this.wish.z = z;
-    this.sprint = d > B.runFrom;
+    this.sprint = d > B.runFrom || !!back;
   }
 }

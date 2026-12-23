@@ -380,7 +380,7 @@ export class AbilityFx {
     for (const [id, until] of this.cloaked) {
       const b = id === this.g.myId ? { character: this.g.myBody } : this.g.bodies.get(id);
       const done = now >= until || !b;
-      if (b?.character) this.ghost(b.character.group, !done);
+      if (b?.character) { this.ghost(b.character.group, !done); b.faint = !done; }          // hpbars.js: no plate over a faint enemy
       if (done) this.cloaked.delete(id);
     }
   }
@@ -398,6 +398,7 @@ export class AbilityFx {
             c = m.clone();
             c.transparent = true;
             c.opacity = CLOAK_OPACITY;
+            if (m.opacityNode?.mul) { c.opacityNode = m.opacityNode.mul(CLOAK_OPACITY); c.alphaTest = 0; }   // hair cards
             c.depthWrite = false;
             this.ghostMats.set(m, c);
           }

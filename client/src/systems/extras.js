@@ -4,7 +4,9 @@
 //
 // game.extraKit: { info(prof) → its EXTRAS entry, mine() → { prof, rank, charge } } for the yard's panel.
 
+import * as THREE from 'three';
 import './extras.css';
+import { TEAMS } from '../../../shared/game/data.js';
 import { EXTRAS, EXTRA_FX as FX, ACTION_BY_ID } from '../../../shared/game/extras-data.js';
 import { EXTRAS_UI as U } from '../extras-ui-data.js';
 import { placePanel } from '../hud-layout.js';
@@ -32,8 +34,9 @@ export default function extras(game) {
   function build(E, id, rank) {
     bar.style.setProperty('--extra', U.colors[id] ?? '#7fe9ff');
     const acts = E.actions.slice(0, rank);
-    charge.replaceChildren(fill, ...acts.map((a) => { const u = h('u'); u.style.left = `${ACTION_BY_ID[a].charge}%`; return u; }), label);
+    charge.replaceChildren(fill, ...acts.filter(Boolean).map((a) => { const u = h('u'); u.style.left = `${ACTION_BY_ID[a].charge}%`; return u; }), label);
     moves.replaceChildren(...acts.map((a, i) => {
+      if (!a) { const e = h('span', 'xb-move ok', E.ranks[i].name); e.title = E.ranks[i].text; e.dataset.price = 0; return e; }        // no button: it is simply there
       const e = h('span', 'xb-move'), rec = ACTION_BY_ID[a];
       e.title = rec.desc; e.dataset.price = rec.charge;
       if (game.duelExtras) e.append(h('kbd', null, U.keys[i].label));
@@ -151,6 +154,164 @@ export default function extras(game) {
     },
   };
 
+  /** A streak from where a leap was to where it is, and dust where it ends. */
+  function leap(m) {
+    if (m.r === 'miss') { if (m.a === mine()) say(U.text.noVault, 'bad'); return; }
+    const V = vfx(), c = rgb(U.colors.ravager), W = U.vault, FL = FX.vault, dust = rgb('#8c7e68'), start = clock, me = m.a === mine();
+    const at = (k) => [m.f[0] + (m.to[0] - m.f[0]) * k, m.f[1] + (m.to[1] - m.f[1]) * k + FL.rise * 4 * k * (1 - k), m.f[2] + (m.to[2] - m.f[2]) * k];
+    if (me) {
+      let k = 0;
+      game.soldier.carry = (dt) => {
+        const was = k, S = game.soldier;
+        k = Math.min(1, k + dt / m.s);
+        S.pos.fromArray(at(k)); S.yaw += m.u * (k - was);
+        if (k >= 1) { S.onGround = true; game.guardCtl?.punch(0.03, 0, 0); return false; }
+        return true;
+      };
+    }
+    let before = 0;
+    last(m.s, W.every, () => {
+      const k = Math.min(1, (clock - start) / m.s), a = at(before), b = at(k);
+      before = k;
+      if (!me || game.soldier.rig.thirdPerson) for (const h0 of [0.5, 1, 1.5]) V.strip(a[0], a[1] + h0, a[2], b[0], b[1] + h0, b[2], W.lasts, W.width * 0.3, 0, 0, -0.8, c, 1.2, 0.5);
+    });
+    for (const [p, delay] of [[m.f, 0], [m.to, m.s]]) for (let i = 0; i < V.n(10); i++) { const a = V.r(0, 6.283), s = V.r(1, 3); V.put(V.smoke, p[0], p[1] + 0.15, p[2], Math.cos(a) * s, V.r(0.2, 0.9), Math.sin(a) * s, V.r(0.4, 0.8), 0.25, 0.9, dust, 1, 0.45, 0, 2, 0, 2, delay); }
+    sfx.extra('vault', m.f);
+    if (me) say(U.text.vaulted, 'good'); else if (m.v === mine()) say(U.text.leapt, 'bad');
+  }
+  function veil(m) {
+    const n = +m.a.slice(1), p = game.posOf(m.a), V = vfx(), c = rgb(U.colors.ravager), me = m.a === mine();
+    game.systems.find((s) => s.id === 'inventory')?.ghost?.(n, m.s);
+    if (me) document.body.classList.toggle('veiled', m.s > 0);
+    if (!p) return;
+    for (let i = 0; i < V.n(18); i++) V.put(V.glow, p[0] + V.r(-0.4, 0.4), p[1] + V.r(-0.9, 0.6), p[2] + V.r(-0.4, 0.4), V.r(-0.8, 0.8), V.r(-0.2, 1.4), V.r(-0.8, 0.8), V.r(0.25, 0.6), 0.1, 0.02, c, 1.2, 0.8, 0, 1.5);
+    if (m.s) sfx.extra('veil', p);
+    if (me) say(m.s ? U.text.veiled : U.text.unveiled, m.s ? 'good' : 'bad');
+  }
+
+  /** A planted Standard: pole, spearhead and a waving cloth in its side's colour, a ring on the ground as far as it reaches. */
+  const banners = new Map();
+  function raise(m) {
+    lowerBanner(m.b);
+    const B = U.banner, g = new THREE.Group(), color = TEAMS[m.m].color, own = m.m === game.team, [w, hgt] = B.cloth, H = FX.standard.height;
+    const metal = new THREE.MeshStandardMaterial({ color: '#c9b98a', roughness: 0.5, metalness: 0.2 }), cloth = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35, roughness: 0.8, side: THREE.DoubleSide });
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(B.pole, B.pole, H, 8).translate(0, H / 2, 0), metal), tip = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.34, 6).translate(0, H + 0.15, 0), metal), bar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, w + 0.2, 6).rotateZ(Math.PI / 2).translate(0, H - 0.12, 0.05), metal);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(w, hgt, 6, 8).translate(0, H - 0.12 - hgt / 2, 0.06), cloth), rest = flag.geometry.attributes.position.array.slice();
+    // a swallow tail
+    for (let i = 0; i < rest.length; i += 3) if (rest[i + 1] < H - 0.12 - hgt + 0.01) rest[i + 1] += 0.3 * (1 - Math.abs(rest[i]) / (w / 2));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(m.r - 0.09, m.r, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: own ? U.colors.herald : '#ff5a36', transparent: true, opacity: B.ring, depthWrite: false }));
+    const P = ring.geometry.attributes.position;
+    for (let i = 0; i < P.count; i++) P.setY(i, ground(m.at[0] + P.getX(i), m.at[2] + P.getZ(i)) - m.at[1] + 0.09);
+    g.position.fromArray(m.at);
+    g.rotation.y = game.soldier.yaw;
+    g.traverse((o) => { o.castShadow = o.isMesh && o !== ring; });
+    g.add(pole, tip, bar, flag); game.scene.add(g); ring.position.copy(g.position); game.scene.add(ring);
+    banners.set(m.b, { g, ring, flag, rest, m, born: clock, height: H, own });
+    const V = vfx(), c = rgb(U.colors.herald);
+    V.plate(V.ring, m.at[0], m.at[1] + 0.12, m.at[2], 0, 1, 0, 0.6, 0.5, m.r, 0, 0.12, c, 0.9);
+    for (let i = 0; i < V.n(18); i++) { const a = V.r(0, 6.283), s = V.r(1, 4); V.put(V.glow, m.at[0], m.at[1] + 0.2, m.at[2], Math.cos(a) * s, V.r(1, 5), Math.sin(a) * s, V.r(0.4, 0.8), 0.1, 0.02, c, 1.5, 1, 9, 1, 1.4, 1); }
+    sfx.extra('banner', m.at);
+  }
+  function lowerBanner(id, why) {
+    const b = banners.get(id);
+    if (!b) return;
+    banners.delete(id);
+    for (const o of [b.g, b.ring]) { game.scene.remove(o); o.traverse((x) => { x.geometry?.dispose(); x.material?.dispose?.(); }); }
+    if (!why) return;
+    sfx.extra('furl', b.m.at);
+    if (why === 'down' && b.m.a === mine()) say(U.text.furled, 'bad');
+  }
+  function wave(b) {
+    const A = b.flag.geometry.attributes.position, R = b.rest, top = b.height - 0.12, t = clock * U.banner.wave;
+    for (let i = 0; i < R.length; i += 3) { const k = (top - R[i + 1]) / U.banner.cloth[1]; A.array[i] = R[i]; A.array[i + 1] = R[i + 1]; A.array[i + 2] = R[i + 2] + Math.sin(t - k * 4 + R[i] * 2.5) * 0.11 * k; }
+    A.needsUpdate = true;
+    b.g.scale.y = Math.min(1, 0.05 + (clock - b.born) * 6);
+  }
+
+  function rooted(m) {
+    const a = game.posOf(m.a), v = m.v && game.posOf(m.v), V = vfx(), c = rgb(U.colors.herald);
+    if (!v) { if (m.a === mine()) say(U.text.noHold, 'bad'); return; }
+    if (a) V.beam(a, v, U.colors.herald, 0.2, 0.05, -0.5, 1.6);
+    sfx.extra('hold', v);
+    // rings that close around the legs, and stay
+    last(m.s, U.hold.every, () => {
+      const p = game.posOf(m.v); if (!p) return;
+      const y = ground(p[0], p[2]);
+      for (let i = 0; i < U.hold.rings; i++) V.plate(V.ring, p[0], y + 0.12 + i * 0.32, p[2], 0, 1, 0, U.hold.every * 1.8, 0.62, 0.55, 0, 0.12, c, 0.9);
+    });
+    if (m.v === mine()) say(U.text.held, 'bad'); else if (m.a === mine()) say(U.text.holds, 'good');
+  }
+  function compelled(m) {
+    const own = m.m === game.team, c = rgb(own ? U.colors.herald : '#ff5a36'), V = vfx();
+    last(m.s, U.thrall.every, () => {
+      const p = game.posOf(m.v); if (!p) return;
+      V.plate(V.ring, p[0], ground(p[0], p[2]) + 0.12, p[2], 0, 1, 0, U.thrall.every * 1.3, 1.1, 1.2, 0, 0.1, c, 0.9);
+      V.put(V.glow, p[0], p[1] + 0.9, p[2], 0, 0.5, 0, U.thrall.every * 1.4, 0.24, 0.1, c, 1.5, 0.9);
+    });
+    const p = game.posOf(m.v); if (p) sfx.extra('command', p);
+    if (m.a === mine()) say(U.text.compelled, 'good');
+  }
+  Object.assign(DRAW, {
+    vault: leap, veil, banner: raise, furl: (m) => lowerBanner(m.b, m.r), hold: rooted, compel: compelled,
+    blood(m) { const a = game.posOf(m.a), v = game.posOf(m.v); if (a && v) vfx().beam(v, a, U.colors.ravager, 0.18, 0.05, -0.5, 1.5); },
+  });
+
+  // ---- the beast's leap and cry, the Tripwires
+
+  const wires = new Map();
+  function wire(m) {
+    unwire(m.w);
+    const own = m.m === game.team, color = own ? U.colors.dronewright : '#ff5a36', g = new THREE.Group();
+    const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.27, 0.1, 8).translate(0, 0.05, 0), new THREE.MeshStandardMaterial({ color: '#39424c', roughness: 0.5, metalness: 0.4 }));
+    const light = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6).translate(0, 0.13, 0), new THREE.MeshBasicMaterial({ color }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(FX.tripwire.radius - 0.05, FX.tripwire.radius, 40).rotateX(-Math.PI / 2).translate(0, 0.07, 0), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, depthWrite: false }));
+    g.add(shell, light, ring); g.position.fromArray(m.at); game.scene.add(g);
+    wires.set(m.w, { g, light, ring, armed: clock + m.s });
+    sfx.extra('wire', m.at);
+  }
+  function unwire(id) {
+    const w = wires.get(id);
+    if (!w) return;
+    wires.delete(id); game.scene.remove(w.g);
+    w.g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); });
+  }
+  Object.assign(DRAW, {
+    wire, unwire: (m) => unwire(m.w),
+    trip(m) {
+      const v = game.posOf(m.v);
+      game.effects.explosion([m.at[0], m.at[1] + 0.3, m.at[2]], 2); sfx.boom(m.at);
+      if (m.a === mine()) { game.combatText.onHit({ a: m.a, v: m.v, w: 'blade', r: 1, n: m.n }); say(U.text.tripped, 'good'); }
+      if (m.v === mine()) { game.guardCtl?.punch(0.06, 0, 0.04); say(U.text.stepped, 'bad'); }
+      if (v && m.s) game.guardCtl?.stagger(m.v, m.s);
+    },
+    crouch(m) {
+      const p = game.posOf(m.b), V = vfx(), bad = m.v === mine(), c = rgb(bad ? '#ff5a36' : U.colors.beastcaller);
+      if (p) sfx.extra('growl', p);
+      if (bad) say(U.text.crouch, 'bad');
+      last(m.s, 0.06, () => {        // whom it means to jump
+        const b = game.posOf(m.b), v = game.posOf(m.v); if (!b || !v) return;
+        V.strip(b[0], ground(b[0], b[2]) + 0.12, b[2], v[0], ground(v[0], v[2]) + 0.12, v[2], 0.09, 0.1, 0, 0, -0.5, c, 1.3, 0.8);
+        V.plate(V.ring, v[0], ground(v[0], v[2]) + 0.1, v[2], 0, 1, 0, 0.09, 1, 0.9, 0, 0.1, c, 0.8);
+      });
+    },
+    pin(m) {
+      const v = m.v && game.posOf(m.v); if (!v) return;
+      if (m.r === 'guard') { vfx().clash(v, 0, true, U.colors.beastcaller); sfx.guard('clash', v); if (m.v === mine()) say(U.text.fended, 'good'); return; }
+      vfx().slashHit(v, 0, true, U.colors.beastcaller); sfx.impact(true, v);
+      if (m.s) { game.guardCtl?.stagger(m.v, m.s); vfx().stun(v); }
+      if (m.v === mine()) { game.guardCtl?.punch(0.09, 0, 0.05); say(U.text.pinned, 'bad'); } else if (ownPet(m.b)) say(U.text.pins, 'good');
+    },
+    cry(m) {
+      const p = game.posOf(m.b), V = vfx(), own = ownPet(m.b), c = rgb(own ? U.colors.beastcaller : '#ff5a36'); if (!p) return;
+      const y = ground(p[0], p[2]) + 0.12;
+      if (m.s) { game.systems.find((s) => s.id === 'pets')?.cry?.(m.b, m.s + 0.4); sfx.extra('gather', p); V.plate(V.ring, p[0], y, p[2], 0, 1, 0, m.s, m.r, m.r, 0, 0.05, c, 0.7); return; }
+      sfx.extra('cry', p);
+      for (let i = 0; i < 3; i++) V.plate(V.ring, p[0], y + i * 0.5, p[2], 0, 1, 0, 0.4, 0.4, m.r, 0, 0.1, c, 0.8, i * 0.07);
+      const me = game.soldier; if (!own && Math.hypot(me.pos.x - p[0], me.pos.z - p[2]) <= m.r) say(U.text.cry, 'bad');
+    },
+  });
+  const ownPet = (id) => game.systems.find((s) => s.id === 'pets')?.targets().find((t) => t.id === id)?.team === game.team;
+
   function onExtra(m) { DRAW[m.k]?.(m); }
 
   // ---------------------------------------------------------------- the yard's own keys
@@ -166,7 +327,7 @@ export default function extras(game) {
   return {
     id: 'extras',
     onWelcome(data) {
-      on = !!data?.on;
+      on = game.extrasOn = !!data?.on;      // (before systems/pets.js draws its first pet)
       if (!on) return;
       placePanel(bar, 'extra-bar');
       window.addEventListener('keydown', onDown, true);
@@ -178,7 +339,18 @@ export default function extras(game) {
     /** A windup (systems/guard.js passes every swing on): the Shockwave shows where it will go. */
     onWindup(m) {
       const p = game.posOf(m.a);
-      if (m.k !== 'slam' || !p) return;
+      if (!p) return;
+      if (m.k === 'hold') {        // a line grows toward whoever it is for: step out of sight
+        const V = vfx(), c = rgb(m.a === mine() ? U.colors.herald : '#ff5a36'), start = clock;
+        last(m.s, 0.03, () => {
+          const a = hand(m.a); if (!a) return;
+          const y = m.a === mine() ? game.soldier.yaw : (game.bodyOf(m.a)?.character?.group?.rotation.y ?? 0) - Math.PI, d = FX.hold.range * Math.min(1, (clock - start) / m.s);
+          V.strip(...a, a[0] - Math.sin(y) * d, a[1] - 0.2, a[2] - Math.cos(y) * d, 0.05, 0.05, 0, 0, 0, c, 1.4, 0.8);
+        });
+        sfx.extra('command', p);
+        return;
+      }
+      if (m.k !== 'slam') return;
       const yaw = m.a === mine() ? game.soldier.yaw : (game.bodyOf(m.a)?.character?.group?.rotation.y ?? 0) - Math.PI;
       cone(p, yaw, FX.shockwave.range, FX.shockwave.arc, m.s, m.a === mine() ? U.colors.aegis : '#ff5a36');
       sfx.extra('gather', p);
@@ -193,6 +365,8 @@ export default function extras(game) {
         if (clock > R.until) { running.splice(i, 1); continue; }
         if (clock >= R.next) { R.next = clock + R.every; R.draw(); }
       }
+      for (const b of banners.values()) wave(b);
+      for (const w of wires.values()) { const live = clock >= w.armed; w.ring.visible = live; w.light.visible = live ? (clock * 1.5) % 1 < 0.7 : (clock * 6) % 1 < 0.5; }
       // poison drips off whoever carries it
       const now = performance.now(), V = vfx();
       for (const n of game.bodies.keys()) {
@@ -202,6 +376,6 @@ export default function extras(game) {
         const p = game.posOf(id); if (p) V.put(V.glow, p[0] + V.r(-0.3, 0.3), p[1] + V.r(-0.3, 0.5), p[2] + V.r(-0.3, 0.3), 0, V.r(0.3, 0.9), 0, 0.7, 0.15, 0.03, rgb(U.colors.lifewright), 1.3, 0.9);
       }
     },
-    dispose() { window.removeEventListener('keydown', onDown, true); document.body.classList.remove('poisoned'); bar.remove(); running.length = 0; },
+    dispose() { window.removeEventListener('keydown', onDown, true); document.body.classList.remove('poisoned', 'veiled'); for (const id of [...banners.keys()]) lowerBanner(id); for (const id of [...wires.keys()]) unwire(id); bar.remove(); running.length = 0; },
   };
 }

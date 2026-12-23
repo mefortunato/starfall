@@ -5,7 +5,7 @@
 //
 // API (match.aliens): spawn(type, x, z, { nest, threat, march }) → alien, list() → [alien] (read-only,
 //   rebuilt when aliens come and go), nests() → [{ id, kind, alive, regrowAt }], byId(id),
-//   kill(alien, killer) (a soldier or null), despawn(alien) (silent), alienCount.
+//   kill(alien, killer) (a soldier or null), despawn(alien) (silent), alienCount, refresh() (list() anew: an alien changed sides).
 // Hook for other systems: onAlienKilled(alien, killerPlayer|null, team|null).
 // Wire: welcome.sys.aliens, snap.sys.aliens, alienadd / aliendel / alienhit / nest / alienatk
 //   (docs/ARCHITECTURE.md). Aliens only exist where a nest was placed (match.map.nests) or a system
@@ -42,9 +42,10 @@ export default function aliens(match) {
   const retalStats = { started: 0, refreshed: 0, joined: 0, nest: 0, camp: 0 }; // A.5 retaliation leash (tools/sim.mjs)
 
   const list = () => {
-    if (dirty) { cache = [...byId.values()]; dirty = false; }
+    if (dirty) { cache = [...byId.values()]; wild = cache.filter((a) => !a.thrall); dirty = false; }
     return cache;
   };
+  let wild = [];                   // without the compelled ones (extras/herald.js): what others look for when they look for creatures
   const cloaked = (p) => !!match.abilities?.isCloaked?.(p);
   const eyeBuf = [0, 0, 0];
   const ctx = {
@@ -424,7 +425,7 @@ export default function aliens(match) {
 
 
   match.aliens = {
-    spawn, list, byId: (id) => byId.get(id) ?? null, kill: (a, killer = null) => kill(a, killer), despawn,
+    spawn, list: () => { list(); return wild; }, refresh() { dirty = true; }, byId: (id) => byId.get(id) ?? null, kill: (a, killer = null) => kill(a, killer), despawn,
     nests: () => [...nestState.values()].map((n) => ({ id: n.id, kind: n.kind, alive: n.alive, regrowAt: n.regrowAt })),
     /** The nest an alien belongs to: { id, kind, x, z, radius, side, core (the Broodmother or null), members (live Set, read-only) } or null. */
     nestOf: (a) => (a?.nest ? nestState.get(a.nest) ?? null : null),

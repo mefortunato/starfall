@@ -9,8 +9,9 @@
 
 import * as THREE from 'three';
 import './pets.css';
-import { PETS, PET_KINDS, PET_MODES } from '../../../shared/game/pets-data.js';
+import { PETS, PET_RANKS, PET_KINDS, PET_MODES } from '../../../shared/game/pets-data.js';
 import { TEAMS } from '../../../shared/game/data.js';
+import { sfx } from '../sfx.js';
 import { getCreatureKit, onCreatureKit } from '../creatures.js';
 import { creatureSpec, mixerRate } from '../creature-models-logic.js';
 import { CREATURE_VIEW } from '../creature-models-data.js';
@@ -156,6 +157,29 @@ function buildKitPet(kind, accent) {
   return { root: rig.root, body: rig.body, kit: rig, hit: [], owned, top: spec.barY, baseY: rig.body.position.y };
 }
 
+/** What the third rank of a pet profession carries (DESIGN §17.20): a small Shrieker on the beast's back, a launcher under the drone. */
+function dress(model, kind, rank, accent) {
+  const size = PET_RANKS[kind]?.[rank - 1]?.size ?? 1;
+  model.root.scale.setScalar(size);
+  if (rank < 3) return;
+  const g = geos(), M = baseMats(), acc = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.6, emissive: accent, emissiveIntensity: 0.25, flatShading: true }), extra = new THREE.Group();
+  model.owned.push(acc);
+  if (kind === 'beast') {
+    extra.position.set(0, model.kit ? model.top * 0.92 : 1.22, 0.1);
+    mesh(g.sphere, M.dark, 0.3, 0.42, 0.34, 0, 0.24, 0, extra);
+    mesh(g.sphere, M.dark, 0.24, 0.24, 0.26, 0, 0.52, -0.08, extra);
+    const beak = mesh(g.cone, acc, 0.12, 0.26, 0.12, 0, 0.5, -0.26, extra); beak.rotation.x = -Math.PI / 2;
+    const crest = mesh(g.cone, acc, 0.1, 0.3, 0.16, 0, 0.72, 0.02, extra); crest.rotation.x = 0.5;
+    model.wings = [-1, 1].map((s) => { const w = new THREE.Group(); w.position.set(0.12 * s, 0.34, 0.02); mesh(g.box, acc, 0.5, 0.04, 0.3, 0.27 * s, 0, 0.04, w); extra.add(w); return w; });
+  } else {
+    extra.position.set(0, -0.3, 0);
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 1.05, 10).rotateX(Math.PI / 2), M.hullDark); extra.add(tube); model.owned.push(tube.geometry);
+    mesh(g.torus, acc, 0.34, 0.34, 0.34, 0, 0, -0.5, extra);
+    mesh(g.box, M.hull, 0.1, 0.2, 0.3, 0, 0.18, 0, extra);
+  }
+  model.body.add(extra);
+}
+
 // ---------------------------------------------------------------- the system
 
 /** Three-letter badge text per mode (assist, guard, follow). */
@@ -182,17 +206,18 @@ export default function pets(game) {
 
   const groundY = (x, z) => game.terrain?.heightAt(x, z) ?? 0;
 
-  function make(num, owner, kindIdx, x, y, z, yaw = 0, hp = 1) {
+  function make(num, owner, kindIdx, x, y, z, yaw = 0, hp = 1, rank = 3) {
     let e = ents.get(num);
     const kind = PET_KINDS[kindIdx] ?? 'beast';
     if (e && e.kind !== kind) { drop(e); e = null; }
     if (e) return e;
     const accent = accentOf(game, owner);
-    const model = buildKitPet(kind, accent) || (kind === 'drone' ? buildDrone(accent) : buildBeast(accent));
+    const model = buildKitPet(kind, accent) || (kind === 'drone' ? buildDrone(accent) : buildBeast(accent)), ranked = !!game.extrasOn;
+    if (ranked) dress(model, kind, rank, accent);
     root.add(model.root);
     const now = performance.now();
     e = {
-      num, owner, kind, def: PETS[kind], model, group: model.root, hp, anim: 0, phase: num * 1.7, speed: 0, mv: 0, atk: 0, hurt: 0, hurtSeen: false,
+      num, owner, kind, rank, ranked, cry: 0, def: ranked ? { ...PETS[kind], ...PET_RANKS[kind][rank - 1] } : PETS[kind], model, group: model.root, hp, anim: 0, phase: num * 1.7, speed: 0, mv: 0, atk: 0, hurt: 0, hurtSeen: false,
       lastSeen: now, buf: [{ t: now, x, y, z, yaw, anim: 0 }], x, y, z, yaw, show: true, bar: null, accent,
     };
     ents.set(num, e);
@@ -212,6 +237,7 @@ export default function pets(game) {
       if (e.model.kit) continue;
       const model = buildKitPet(e.kind, e.accent);
       if (!model) continue;
+      if (e.ranked) dress(model, e.kind, e.rank, e.accent);
       model.root.position.copy(e.group.position);
       model.root.rotation.copy(e.group.rotation);
       root.remove(e.group);
@@ -264,6 +290,7 @@ export default function pets(game) {
     if (!e) return;
     if (e.atk <= 0) e.model.kit?.attack(e.kind === 'drone' ? 'shoot' : 'melee', PET_VIEW.attackTime);
     e.atk = PET_VIEW.attackTime;
+    if (msg.w === 'rig') { game.effects.vfx.tracer([msg.x, msg.y, msg.z], [msg.tx, msg.ty, msg.tz], 'launcher', 0); game.effects.explosion([msg.tx, msg.ty, msg.tz], 3); sfx.boom([msg.tx, msg.ty, msg.tz]); return; }
     if (e.kind === 'drone') tracer([msg.x, msg.y, msg.z], [msg.tx, msg.ty, msg.tz], e.accent);
   }
 
@@ -298,6 +325,7 @@ export default function pets(game) {
 
   function animate(e, dt, t) {
     const m = e.model;
+    if (m.wings) { e.cry = Math.max(0, e.cry - dt); m.wings.forEach((w, i) => { w.rotation.z = (i ? 1 : -1) * (e.cry > 0 ? 0.9 + Math.sin(t * 38) * 0.5 : -0.9 + Math.sin(t * 2.5) * 0.08); }); }
     if (m.kit) { animateKit(e, dt, t, e.d2); return; }
     const moving = Math.min(1, e.speed / (e.def.speed * 0.6));
     e.mv += (moving - e.mv) * Math.min(1, dt * 10);
@@ -405,8 +433,8 @@ export default function pets(game) {
   /** Rows [num, owner, kind, x, y, z, yaw, hp %, anim] from the welcome and every snapshot. */
   function rows(list) {
     const now = performance.now();
-    for (const [num, owner, kind, x, y, z, yaw, hp, anim] of list) {
-      const e = ents.get(num) ?? make(num, owner, kind, x, y, z, yaw, hp / 100);
+    for (const [num, owner, kind, x, y, z, yaw, hp, anim, rank] of list) {
+      const e = ents.get(num) ?? make(num, owner, kind, x, y, z, yaw, hp / 100, rank ?? 3);
       e.lastSeen = now;
       e.hp = hp / 100;
       e.buf.push({ t: now, x, y, z, yaw, anim });
@@ -437,6 +465,9 @@ export default function pets(game) {
       return { text: MODE_BADGE[myMode] ?? mode.slice(0, 3), tip: `Pet mode: ${mode} (click to change)`, click: () => this.command({ cycle: true }) };
     },
 
+    /** The Shrieker on this pet's back spreads its wings for `s` seconds (systems/extras.js). */
+    cry(id, s) { const e = ents.get(idNum(id)); if (e) e.cry = s; },
+
     /** Sends an order for my pet: command({ mode: 'guard' }), command({ cycle: true }), command({ attack: true }). */
     command(order) { game.net?.send({ t: 'petcmd', ...order }); },
 
@@ -453,7 +484,7 @@ export default function pets(game) {
 
     messages: {
       petadd(msg) {
-        const e = make(msg.id.slice(1) * 1, msg.o, msg.k, msg.x, msg.y, msg.z, 0, 1);
+        const e = make(msg.id.slice(1) * 1, msg.o, msg.k, msg.x, msg.y, msg.z, 0, 1, msg.r ?? 3);
         if (msg.o === game.myId) { myPet = e.num; myMode = 0; }
       },
       petdel(msg) {

@@ -145,18 +145,18 @@ export default function guardSystem(match) {
    */
   function victims(p, K) {
     const out = [], c = match.combat, mine = match.aim?.mode(p) ? null : c.engagedOf(p), eye = c.eyeOf(p);
-    const add = (id, at, d, reach, h, ignore = null) => {
+    const add = (id, at, d, reach, h, ignore = null, after = 0) => {
       if (d > reach || (id !== mine && offAngle(p.pos, p.yaw, at) > K.arc)) return;
-      if (match.los(eye, [at.x, at.y + h * 0.6, at.z], ignore)) out.push({ id, d: id === mine ? -1 : d });
+      if (match.los(eye, [at.x, at.y + h * 0.6, at.z], ignore)) out.push({ id, d: id === mine ? -1 : d + after });     // `last` things (a banner) only when nobody else is there
     };
     for (const q of match.players.values()) {
-      if (!q.alive || q.role !== 'soldier' || q.team === p.team) continue;
+      if (!q.alive || q.role !== 'soldier' || q.team === p.team || match.extras?.leaping(q)) continue;     // (blades pass under a Vault)
       add(idOf(q), q.pos, Math.hypot(q.pos.x - p.pos.x, q.pos.y - p.pos.y, q.pos.z - p.pos.z), K.reach, getRace(q.race).height);
     }
     for (const e of match.entities.values()) {
       if (!e.alive || e.team === p.team || e.targetable === false || !e.pos) continue;
       const d = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
-      if (d < K.reach + 8 && Math.abs(e.pos.y - p.pos.y) < K.reach + (e.height ?? 1)) add(e.id, e.pos, d, K.reach + (e.radius ?? 0.5), e.height ?? 1, e);
+      if (d < K.reach + 8 && Math.abs(e.pos.y - p.pos.y) < K.reach + (e.height ?? 1)) add(e.id, e.pos, d, K.reach + (e.radius ?? 0.5), e.height ?? 1, e, e.last ? 9 : 0);
     }
     out.sort((x, y) => x.d - y.d);
     const n = K.targets ?? 1;

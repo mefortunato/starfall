@@ -21,6 +21,7 @@ import stamina from './stamina.js';
 import units from './units.js';
 import guard from './guard.js';
 import extras from './extras.js';
+import pets from './pets.js';
 import { EXTRAS } from '../extras-data.js';
 
 /** A level, open spot away from both bases; the search order depends on the seed. */
@@ -174,7 +175,7 @@ export default function duel(match) {
   };
 }
 
-export const YARD_SYSTEMS = [aim, actions, melee, stamina, units, extras, guard, duel];
+export const YARD_SYSTEMS = [aim, actions, melee, stamina, units, pets, extras, guard, duel];
 
 /** Options for `new Match(...)`: a yard at `level` (1..5), or `levels` [aurex, unbound] for bot against bot; `units`: their tiers, `extras`: { prof, rank } or null each. */
 export const yardOptions = ({ seed, level, levels, units, extras: own, log }) => ({

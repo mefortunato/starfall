@@ -32,7 +32,7 @@ import { MATCH } from '../data.js';
 import { getRace } from '../../races.js';
 import { petMods } from '../synergies.js';
 import {
-  PETS, PET_KINDS, PET_MODES, PET_OF_PROFESSION, PET_SYSTEM as S, PET_ERRORS as ERR,
+  PETS, PET_RANKS, PET_KINDS, PET_MODES, PET_OF_PROFESSION, PET_SYSTEM as S, PET_ERRORS as ERR,
 } from '../pets-data.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -47,7 +47,7 @@ export default function pets(match) {
   const byOwner = new Map();    // owner (player object) → pet
   const readyAt = new Map();    // owner → match time they may summon again (after a death)
   const alienBite = new WeakMap(); // alien → time of its next hit on a pet
-  const stats = { summoned: 0, replaced: 0, killed: 0, lost: 0, attacks: 0, commands: 0 };
+  const stats = { summoned: 0, replaced: 0, killed: 0, lost: 0, attacks: 0, commands: 0, rockets: 0 };
   let cache = [], dirty = false, nextNum = 1, fieldBuilds = 0, contactAt = 0;
 
   const list = () => { if (dirty) { cache = [...byId.values()]; dirty = false; } return cache; };
@@ -69,21 +69,25 @@ export default function pets(match) {
     pet.vel.x = pet.vel.z = 0;
   }
 
-  function summon(owner, kind = PET_OF_PROFESSION[owner?.prof]) {
+  const kindOf = (owner) => PET_OF_PROFESSION[match.extras?.prof(owner) ?? owner?.prof];
+
+  function summon(owner, kind = kindOf(owner)) {
     if (!isSoldier(owner)) return { error: ERR.dead };
-    if (!PETS[kind] || PET_OF_PROFESSION[owner.prof] !== kind) return { error: ERR.notPet };
+    if (!PETS[kind] || kindOf(owner) !== kind) return { error: ERR.notPet };
+    const rank = match.extras?.rank(owner) ?? null;      // null: a match without the profession extras, every pet full-grown
+    if (rank === 0) return { error: ERR.rank };
     if ((readyAt.get(owner) ?? 0) > match.time) return { error: ERR.recovering };
     const old = byOwner.get(owner);
     if (old) { stats.replaced++; despawn(old, 'replaced'); }
-    const def = PETS[kind], num = nextNum++, t = match.time;
+    const def = rank === null ? PETS[kind] : { ...PETS[kind], ...PET_RANKS[kind][rank - 1] }, num = nextNum++, t = match.time;
     const mods = match.reduce('petMods', petMods(owner), owner); // race x profession synergies (§17.8) and other systems (personal perks), fixed when the pet is called
     const pet = {
-      id: `k${num}`, num, team: owner.team, owner: owner.id, ownerP: owner, kind: 'pet', pet: true, type: kind,
+      id: `k${num}`, num, team: owner.team, owner: owner.id, ownerP: owner, kind: 'pet', pet: true, last: true, type: kind,
       typeIndex: PET_KINDS.indexOf(kind), def, targetable: true,
       pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, yaw: owner.yaw ?? 0,
       radius: def.radius, height: def.height, body: { radius: def.radius, height: def.height, step: def.step },
       mods, hp: Math.round(def.hp * mods.hpMul), maxHp: Math.round(def.hp * mods.hpMul), defense: def.defense,
-      mode: 'assist', guard: null, order: null, tgt: null, revenge: null,
+      rank: rank ?? 3, stillUntil: 0, rigAt: t + 2, mode: 'assist', guard: null, order: null, tgt: null, revenge: null,
       moving: false, wx: 0, wz: 0, speedMul: 1, face: null, want: false,
       atkAt: t + 0.5, thinkAt: t + (num % 4) * 0.05, hurtUntil: 0, attackUntil: 0, repairAt: t + 1,
       tpAt: 0, stuckT: 0, lpx: 0, lpz: 0, strafe: 1, strafeAt: 0, los: true, losAt: 0,
@@ -97,7 +101,7 @@ export default function pets(match) {
     byOwner.set(owner, pet);
     dirty = true;
     stats.summoned++;
-    match.broadcast({ t: 'petadd', id: pet.id, o: owner.id, k: pet.typeIndex, x: r1(pet.pos.x), y: r1(pet.pos.y), z: r1(pet.pos.z), hp: r2(1) });
+    match.broadcast({ t: 'petadd', id: pet.id, o: owner.id, k: pet.typeIndex, x: r1(pet.pos.x), y: r1(pet.pos.y), z: r1(pet.pos.z), hp: r2(1), ...(rank === null ? null : { r: rank }) });
     owner.client?.send({ t: 'petmode', id: pet.id, m: 0 });
     return { pet };
   }
@@ -211,8 +215,9 @@ export default function pets(match) {
       return null;
     }
     // Assist: the owner's fighting target, else the owner's aim (DESIGN §16.8), then what attacks the owner (nearest to the pet first).
-    const tid = c.engagedOf(o) ?? c.targetOf(o);
-    if (tid) { const got = ok(tid); if (got) return got; }
+    const blow = match.extras?.lastBlow(o), tid = c.engagedOf(o) ?? c.targetOf(o) ?? null;
+    for (const id of [tid, blow]) if (id) { const got = ok(id); if (got) return got; }
+    if (match.settings.duel) for (const n of nearby(pet, pet.pos.x, pet.pos.z, leash)) { const got = ok(n.id); if (got && got.kind === 'player') return got; }
     let best = null, bd = Infinity;
     for (const id of threatsToOwner(pet)) {
       const got = ok(id);
@@ -335,13 +340,21 @@ export default function pets(match) {
 
   function deal(pet, tr, dmg) {
     const owner = pet.ownerP;
-    if (tr.kind === 'player') match.damagePlayer(tr.obj, dmg, owner, pet.def.weapon);
+    if (tr.kind === 'player') {
+      dmg *= pet.def.soldiers ?? 1;
+      if (pet.def.melee && match.guard) {          // teeth on a blade: a raised guard blunts them, a timed one throws the beast back
+        const how = match.guard.guarding(tr.obj, pet.pos);
+        dmg *= match.guard.bite(tr.obj, pet.pos);
+        if (how === 'fresh' && pet.def.stunned) { pet.stillUntil = match.time + pet.def.stunned; match.extras?.timed(tr.obj, pet); }
+      }
+      match.damagePlayer(tr.obj, dmg, owner, pet.def.weapon);
+    }
     else match.damageEntity(tr.obj, dmg, owner, pet);
   }
 
   function strike(pet) {
     const t = match.time, def = pet.def;
-    if (!pet.want || t < pet.atkAt || !pet.tgt) return;
+    if (!pet.want || t < pet.atkAt || !pet.tgt || match.guard?.frozen) return;
     const tr = pet.tgt, r = hostileOf(pet, tr.id);
     if (!r) { pet.tgt = null; pet.want = false; return; }
     const tp = r.pos, d = flat(tp, pet.pos), edge = d - pet.radius - (r.obj.radius ?? 0.45);
@@ -360,6 +373,25 @@ export default function pets(match) {
     match.broadcast({
       t: 'petatk', id: pet.id, v: tr.id, x: r1(o.x), y: r1(o.y + def.height * 0.5), z: r1(o.z), tx: r1(tp.x), ty: r1(tp.y + h), tz: r1(tp.z),
     }, (q) => !q.pos || (q.pos.x - o.x) ** 2 + (q.pos.z - o.z) ** 2 <= R2);
+  }
+
+  /** The siege launcher a drone of the third rank carries: enemy structures in range and sight, when nobody living needs it. */
+  function siege(pet) {
+    const R = pet.def.rig, t = match.time;
+    if (!R || t < pet.rigAt || pet.tgt || pet.mode === 'follow') return;
+    pet.rigAt = t + 0.5;
+    const from = [pet.pos.x, pet.pos.y + pet.def.height * 0.5, pet.pos.z], want = combat().engagedOf(pet.ownerP);
+    let best = null, bd = R.range;
+    for (const s of match.structures.values()) {
+      if (s.team === pet.team || s.hp <= 0) continue;
+      const d = Math.hypot(s.x - pet.pos.x, s.z - pet.pos.z) - (want === `s${s.id}` ? 1000 : 0);
+      if (d < bd && d + (want === `s${s.id}` ? 1000 : 0) < R.range && match.los(from, [s.x, s.y + 2.5, s.z], s.id)) { bd = d; best = s; }
+    }
+    if (!best) return;
+    pet.rigAt = t + R.every; pet.attackUntil = t + S.attackAnim;
+    stats.rockets++;
+    match.broadcast({ t: 'petatk', id: pet.id, v: `s${best.id}`, w: 'rig', x: r1(from[0]), y: r1(from[1]), z: r1(from[2]), tx: r1(best.x), ty: r1(best.y + 2.5), tz: r1(best.z) });
+    match.damageStructure(best, R.dmg * pet.mods.dmgMul, pet.ownerP);
   }
 
   /** A drone mends its owner a little while they are hurt and near. */
@@ -462,6 +494,8 @@ export default function pets(match) {
 
   match.pets = {
     summon, command, action, list, byId: (id) => byId.get(id) ?? null, of: (owner) => byOwner.get(owner) ?? null,
+    /** The Duel Yard: a fresh pet beside its owner, whatever happened to the last one. */
+    renew(owner) { const old = byOwner.get(owner); if (old) despawn(old, 'replaced'); readyAt.delete(owner); return kindOf(owner) ? summon(owner).pet ?? null : null; },
     kill: (pet, killer = null) => kill(pet, killer), despawn, readyAt: (owner) => readyAt.get(owner) ?? 0, stats,
     get count() { return byId.size; },
   };
@@ -469,7 +503,7 @@ export default function pets(match) {
   const animOf = (pet, t) => (pet.hurtUntil > t ? ANIM.HURT : pet.attackUntil > t ? ANIM.ATTACK
     : pet.vel.x * pet.vel.x + pet.vel.z * pet.vel.z > 1 ? ANIM.MOVE : ANIM.IDLE);
   const row = (pet, t) => [pet.num, pet.owner, pet.typeIndex, r1(pet.pos.x), r1(pet.pos.y), r1(pet.pos.z), r2(pet.yaw),
-    Math.max(1, Math.round(pet.hp / pet.maxHp * 100)), animOf(pet, t)];
+    Math.max(1, Math.round(pet.hp / pet.maxHp * 100)), animOf(pet, t), pet.rank];
 
   // ---------------------------------------------------------------- hooks
 
@@ -484,9 +518,11 @@ export default function pets(match) {
         if (!pet.alive) continue;
         const o = pet.ownerP;
         if (!isSoldier(o)) { despawn(pet, match.players.get(o.id) === o ? 'owner' : 'left'); continue; }
+        if (t < pet.stillUntil) { pet.vel.x = pet.vel.z = 0; continue; }       // reeling, or a move of its own (extras/beastcaller.js)
         if (t >= pet.thinkAt) think(pet);
         move(pet, dt);
         strike(pet);
+        siege(pet);
         repair(pet);
         if (pet.mods.regenShare && pet.hp < pet.maxHp) pet.hp = Math.min(pet.maxHp, pet.hp + getRace(o.race).regen * match.statsOf(o).regen * pet.mods.regenShare * dt);
       }
