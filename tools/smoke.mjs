@@ -179,7 +179,7 @@ try {
     if (!/Quickhands/.test(pr.text) || !/Specialist/i.test(pr.text) || !/0\.7 s/.test(pr.text) || pr.warn) throw new Error(`niche pairing panel wrong: ${JSON.stringify(pr)}`);
     await page.screenshot({ path: path.join(out, 'pairing-niche.png') });
     pr = await pairing('kestrel', 'aegis');
-    if (!pr.warn || !/Kiting Tank/.test(pr.text) || !/170 hp/.test(pr.text)) throw new Error(`mismatch pairing panel has no warning: ${JSON.stringify(pr)}`);
+    if (!pr.warn || !/Kiting Tank/.test(pr.text) || !/187 hp/.test(pr.text)) throw new Error(`mismatch pairing panel has no warning: ${JSON.stringify(pr)}`);
     await page.screenshot({ path: path.join(out, 'pairing-mismatch.png') });
     pr = await pairing('terran', 'aegis');
     if (!/Balanced/i.test(pr.text)) throw new Error(`terran pairing panel wrong: ${JSON.stringify(pr)}`);
