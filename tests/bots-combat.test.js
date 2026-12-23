@@ -372,3 +372,15 @@ test('in an AI-only match bots use actions, kill aliens and level up the team', 
   assert.ok(kills[0] + kills[1] > 10, `bots killed aliens: ${kills}`);
   assert.ok(m.perks.level(0) + m.perks.level(1) > 2, 'alien levels rise');
 });
+
+test('a bot can be asked about every action there is, whatever it is facing', () => {
+  const { m, p, foes, stand } = arena();
+  stand(foes[0], p.pos.x + 8, p.pos.z);
+  const enemyBase = [...m.structures.values()].find((s) => s.team === 1);
+  const ids = [...new Set([...BOT_ACTIONS.priority, ...m.actions.available(p)])];
+  assert.ok(ids.includes('perk.breacher.overpressure') && ids.length > 20);
+  for (const tid of [null, `p${foes[0].id}`, `s${enemyBase.id}`]) {
+    p.bot.tid = tid; m.combat.setTarget(p, tid);
+    for (const id of ids) assert.doesNotThrow(() => p.bot.trigger(id, p.bot.situation()), `${id} facing ${tid}`);
+  }
+});

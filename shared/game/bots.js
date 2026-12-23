@@ -1203,7 +1203,7 @@ export class Bot {
       case 'perk.breacher.charge':
         return struct && !this.threats && flatDist(struct, p.pos) - STRUCTURES[struct.type].radius <= BX.charge ? { target: fid } : null;
       case 'perk.breacher.overpressure':
-        return struct && c.attacking(p) && inRange(fid, range) ? {} : null;
+        return struct && c.engagedOf(p) !== null && inRange(fid, range) ? {} : null;
       case 'launcher.demolition': return struct && inRange(fid, range) ? { target: fid } : null;
       case 'melee.breach': return struct && inRange(fid, range) ? { target: fid } : null;
       case 'launcher.shrapnel':

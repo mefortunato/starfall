@@ -286,7 +286,7 @@ test('roles are deterministic and every role acts in a short AI-only match', () 
   const play = () => {
     // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
     const m = new Match({ settings: { opening: false }, seed: 11, soldiers: 5, systems: SYSTEMS });
-    run(m, 300);
+    run(m, 360);   // a pet comes with the first rank, which opens after about five minutes here
     return m;
   };
   const a = play(), b = play();
