@@ -2113,17 +2113,18 @@ over sketch C. Frames are called **units** and have names per race.
 | Weapon | blade | arcblade | breaker |
 | Price, needs | free | 150, Armory | 350, Armory + Nanotech Lab |
 | Health on top of the race, speed | +0, 100% | +60, 97% | +130, 90% |
-| Quick swing: damage, windup / interval (s) | 26, 0.5 / 1.2 | 38, 0.6 / 1.65 | 56, 0.85 / 2.4 |
-| Guard: up in, staggers for the first (s), lets through | 0.05, 1.1, 20% | 0.08, 1.5, 8% | 0.18, 0.8, 30% |
+| Quick swing: damage, windup / interval (s) | 19, 0.4 / 0.8 | 38, 0.6 / 1.65 | 56, 0.85 / 2.4 |
+| Guard: up in, counts as timed for the first (s), lets through | 0.05, 1.1, 20% | 0.08, 1.5, 8% | 0.18, 0.8, 30% |
 | Of its own | can swing again almost at once | widest guard; the swing after a timed guard does x1.3 | hits up to three in a wide arc; 35% always passes a guard |
-| Stagger suffered when guarded (s) | 0.9 | 1.1 | 1.5 |
+| A timed guard staggers the attacker for (s) | 1.55: two swings | 1.1: one swing | 0.6: none |
 
 - **Melee weapons are not sold.** The unit brings its weapon; a gun is a separate purchase, and the Breach Ram stays one. A remembered loadout with a bought melee weapon becomes the unit that carries it.
 - **Guard and committed swings run in every match**, in both combat modes, against soldiers, creatures and structures; a guard softens creature bites. Melee has no hit roll any more, so AR and DEF no longer decide it.
 - **Bots** buy units by role and credits (melee fighters the best they can pay for, others a gun first; all keep a small reserve) and guard by skill.
 - **Looks:** each unit has its own move set in `BLADE_SETS`: alternating cuts, a rising cut and a cleave, two-handed sweeps, so the unit you face can be read from its stance.
-- **Measured** in the Duel Yard: first against first takes 14 to 18 s (median). At equal skill the higher unit nearly always wins; skill turns it: a level 5 first unit
-  beats a level 2 second unit 35 to 25, and loses to a level 2 top unit 13 to 47; a level 4 second unit beats a level 2 top unit 45 to 15. AI matches
+- **Measured** in the Duel Yard (after the owner's second note, 2026-12-23: a quicker first unit, and blocks that open for two, one and no swings): first against
+  first takes 14 to 17 s (median). At equal skill the higher unit nearly always wins; skill turns it: a level 5 first unit beats a level 2 second unit
+  48 to 12 and takes 20 of 60 from a level 2 top unit. Holding the attack button keeps swinging at the unit's pace, in both combat modes. AI matches
   on seeds 5, 7, 11 and 23 all end, in 17 to 28 min, with all three units fielded.
 - **Left out:** Stronghold II and III (units open with today's buildings, so top units come early), sprint cost and faster gathering per unit, the
   flatter race health (Graven keep their lead), kill bounty, and lag compensation for swings, so guarding online costs you your ping.

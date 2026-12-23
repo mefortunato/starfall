@@ -67,6 +67,7 @@ export default function guard(game) {
   }
 
   const ctl = {
+    get guarding() { return held; },                 // the guard button is down
     swing() {
       const now = performance.now();
       if (now - askedSwing < U.resend) return;
@@ -185,6 +186,21 @@ export default function guard(game) {
     }
   }
 
+  /** Tab mode: the left button held still swings my unit's weapon again and again until it is let go (aim mode: systems/aim.js). */
+  let pressed = 0, frames = 0, attacking = false;
+  function tabAttack(now) {
+    const c = game.controls, s = game.soldier;
+    if (game.inputMode || !c?.left || !inFight() || !tierOfWeapon(s.arsenal?.cur)) { pressed = 0; attacking = false; return; }
+    if (!attacking) {
+      if (c.orbiting || c.right) { pressed = 0; return; }
+      if (!pressed) { pressed = now; frames = 0; }
+      if (now - pressed < U.holdAfter || ++frames < 4) return;     // frames: a slow picture must not turn a drag into an attack
+      attacking = true;
+      if (c.down) c.down.moved = 1e9;                // letting go is no click on a target
+    }
+    if (!held) ctl.swing();
+  }
+
   function clear() { for (const b of bodies.values()) { b.guardAt = null; b.swing = null; b.staggerUntil = 0; } for (const id of bodies.keys()) layers(id).forEach((L) => L.clear()); held = false; }
 
   // the guard key (the only guard in tab mode, where the right button turns the camera)
@@ -217,6 +233,7 @@ export default function guard(game) {
       const now = performance.now(), me = of(mine());
       if (!inFight()) held = keyHeld = false;
       if (held && me.guardAt === null && now - askedGuard > U.resend) { askedGuard = now; game.net.send({ t: 'guard', on: 1 }); }
+      tabAttack(now);
       document.body.classList.toggle('staggered', now < me.staggerUntil);
       of(mine());
       for (const [n, body] of game.bodies) if (body.alive) of(`p${n}`);      // everyone stands ready, not only who has fought

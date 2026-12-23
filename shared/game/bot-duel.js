@@ -98,7 +98,8 @@ export class DuelBot {
     }
     if (this.strikeAt !== null && t >= this.strikeAt && open && facing && d < this.near) {
       const err = this.strikeKind === 'heavy' ? m.actions?.use(p, 'melee.stagger', `p${foe.id}`) : G.swing(p);
-      if (!err) { this.near = this.reach() + this.within(B.inReach); this.next = me.nextSwing + this.within(L.pause); this.backUntil = me.nextSwing - (1 - L.space) * B.retreat; }
+      if (!err) { this.near = this.reach() + this.within(B.inReach); this.next = me.nextSwing + this.within(L.pause) * Math.min(1, m.guard.unit(p).swings.light.interval / B.tempo); if (G.of(foe).staggerUntil > me.nextSwing && this.chance(L.counter)) this.next = me.nextSwing + this.within(B.again);   // a long stagger takes a second blow
+        this.backUntil = me.nextSwing - (1 - L.space) * B.retreat; }
       if (!err || this.strikeKind === 'heavy') this.strikeAt = null;
     } else if (this.strikeAt !== null && t > this.strikeAt + 1) this.strikeAt = null;
     if (open && facing && d > B.lunge[0] && d < B.lunge[1] && this.chance(L.lunge * dt * 5)) m.actions?.use(p, 'melee.dash', `p${foe.id}`);

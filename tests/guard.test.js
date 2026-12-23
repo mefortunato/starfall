@@ -57,7 +57,7 @@ test('a guard raised in time softens the blow, staggers the attacker and leaves 
   assert.equal(g.swing(b), null, 'the guard lowers itself for the counter');
   run(L.windup + 0.05);
   assert.equal(lost(a), L.dmg);
-  assert.ok(U.stagger - L.windup >= 0.3, 'a person needs 0.3 s to see the clash and press');
+  assert.ok(U.guard.stagger - L.windup >= 0.3, 'a person needs 0.3 s to see the clash and press');
 });
 
 test('a guard held too long softens without a stagger, and none covers the back', () => {

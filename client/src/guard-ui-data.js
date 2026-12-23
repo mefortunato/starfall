@@ -1,6 +1,7 @@
 // Looks and texts of guard, committed swings and the Duel Yard (systems/guard.js, systems/duel.js). Rules: shared/game/guard-data.js.
 
 export const GUARD_UI = {
+  holdAfter: 250,           // ms: in tab mode a left press held still this long is an attack, not a click or a camera drag
   resend: 60,               // ms between tries while a button is held and the match has not answered
   camera: { zoom: 0, shoulder: 1.25, pitch: 0 },   // a duel starts in first person, where nothing hides the rival's windup; the wheel zooms out to a view over the right shoulder (m)
   weight: [1, 1.2, 1.7],    // how much harder the picture jumps and stands still under a blow of each unit

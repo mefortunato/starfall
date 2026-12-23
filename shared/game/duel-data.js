@@ -41,6 +41,8 @@ export const DUEL_LEVELS = [
 
 export const DUEL_BOT = {
   // distances are relative to a unit's reach: its own to strike, the foe's to stay safe
+  again: [0.02, 0.12],      // s after its own swing before the next one while the foe still stands staggered
+  tempo: 1.2,               // s: a unit that swings faster than this also pauses less, in proportion
   hit: -0.7,                // walks in to this distance to swing
   close: 2.4,               // and no nearer than this (m)
   wait: 1,                  // where a careful one waits, out of the foe's reach

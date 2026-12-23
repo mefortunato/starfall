@@ -238,13 +238,14 @@ attacker beyond the first, so a skilled player can beat two careless ones; numbe
 
   | Unit | Needs | Price per deploy | Plays |
   |---|---|---|---|
-  | First: Picket, Hewer, Glint, Darter | nothing | free | **Quick:** the fastest swing and guard, the weakest blow; full speed |
+  | First: Picket, Hewer, Glint, Darter | nothing | free | **Quick:** by far the fastest swing, the fastest guard, the weakest blow; full speed |
   | Second: Shieldhand, Bulwarker, Lattice Guard, Talonguard | Armory | ¤ 150 | **Steady:** the best guard; a well-timed guard makes your next swing hit 30% harder; +60 health |
   | Top: Groundbreaker, Deepcrusher, Null Bearer, Skyfaller | Armory + Nanotech Lab | ¤ 350 | **Crushing:** slow, wide, very hard swings that hit up to three and push through a guard; slow to guard, 10% slower on foot; +130 health |
 
 - **Swinging and guarding.** A swing has a visible windup, then hits whoever is in front of you within about 3.5 m. There is no hit roll, and
-  you can move while you swing. Hold **right mouse** in aim mode, or **J** in either mode, to **guard**: raise it just before the blow lands and the attacker
-  staggers. A guard held too long only softens the blow, it covers only your front, and it drains stamina. It also softens creature bites.
+  you can move while you swing. **Hold the left mouse button** to keep attacking at your unit's pace (in tab mode, hold it still for a moment;
+  dragging still turns the camera). Hold **right mouse** in aim mode, or **J** in either mode, to **guard**: raise it just before the blow lands and the attacker
+  staggers. That gives the first unit time for two swings and the second for one; the top unit's block only stops the blow. A guard held too long only softens the blow, it covers only your front, and it drains stamina. It also softens creature bites.
 - **Lunge** dashes up to 18 m to the target and swings. **Stagger** is a slow blow that breaks a raised guard (and briefly stuns a
   creature; the Hive Tyrant shrugs it off); any hit during its windup stops it.
 - **Breach Ram** (Siege Foundry): a heavy two-handed melee siege weapon. It does little to soldiers but tears through

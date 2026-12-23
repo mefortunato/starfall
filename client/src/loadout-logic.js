@@ -32,7 +32,7 @@ export function unitLines(U, race) {
   const L = U.swings.light, n = (v) => +v.toFixed(2), pct = Math.round((U.speed - 1) * 100);
   return [
     `${L.dmg} a swing · every ${n(L.interval)} s · lands after ${n(L.windup)} s`,
-    `${race.hp + U.hp} health · ${pct ? `${Math.abs(pct)}% slower` : 'full speed'} · guard staggers for ${n(U.guard.fresh)} s`,
+    `${race.hp + U.hp} health · ${pct ? `${Math.abs(pct)}% slower` : 'full speed'} · a block staggers for ${n(U.guard.stagger)} s`,
   ];
 }
 

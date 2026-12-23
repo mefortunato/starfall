@@ -109,7 +109,7 @@ export default function guardSystem(match) {
     if (err) return err;
     if (!armed(p)) return 'weapon';
     const s = of(p);
-    if (s.swing || now() < s.nextSwing) return 'busy';
+    if (s.swing || now() < s.nextSwing - 1e-6) return 'busy';
     lower(p);
     const sure = U.guard.riposte && s.riposteUntil > now() ? U.guard.riposte.mul : 1;
     s.riposteUntil = 0;
@@ -196,7 +196,7 @@ export default function guardSystem(match) {
       r = how === 'fresh' ? 'guard' : 'held';
       stats[how]++;
       if (how === 'fresh') {
-        sec = unit(p).stagger;
+        sec = G.stagger;
         stagger(p, sec);
         if (G.riposte) of(v).riposteUntil = now() + G.riposte.for;
         const st = match.stamina?.of(v);
@@ -242,6 +242,7 @@ export default function guardSystem(match) {
           for (const id of hit.length ? hit : [null]) due.push({ p, id, sw: s.swing, how: id?.[0] === 'p' ? guarding(match.players.get(+id.slice(1)), p.pos) : null });
         }
         if (s.swing?.landed && now() >= s.swing.free) s.swing = null;
+        if (s.asked && !s.swing && now() >= s.nextSwing - 1e-6) { s.asked = false; swing(p); }
         pace(p);
       }
       for (const d of due) land(d);
@@ -265,8 +266,8 @@ export default function guardSystem(match) {
     actionCooldown: (sec, p, id) => (BASE[id] && p?.arsenal && armed(p) ? sec * unit(p).cooldowns[id] / BASE[id] : sec),
 
     messages: {
-      guard(p, msg) { if (msg.on) raise(p); else lower(p); },
-      swing(p) { swing(p); },
+      guard(p, msg) { if (msg.on) { of(p).asked = false; raise(p); } else lower(p); },
+      swing(p) { const s = of(p); if (swing(p) === 'busy' && s.nextSwing - now() <= GUARD.buffer) s.asked = true; },
     },
 
     welcome: () => ({ on: 1 }),

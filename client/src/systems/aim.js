@@ -197,7 +197,7 @@ export default function aim(game) {
     const s = game.soldier, a = s.arsenal;
     if (!a || !aimOn()) { edge = 0; return; }
     if (tierOfWeapon(a.cur) && game.guardCtl) {        // a unit's own weapon: committed swings (systems/guard.js): the match times them
-      if ((held || edge > performance.now()) && inSoldier() && lookOk()) game.guardCtl.swing();
+      if (((held && !game.guardCtl.guarding) || edge > performance.now()) && inSoldier() && lookOk()) game.guardCtl.swing();
       return;
     }
     const t = performance.now();

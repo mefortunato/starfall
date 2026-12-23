@@ -2,6 +2,7 @@
 // Logic: systems/guard.js. A match can turn it off with `settings.guard: false`. Times in seconds.
 
 export const GUARD = {
+  buffer: 0.2,              // s: a swing asked for this shortly before it is possible starts the moment it is (a held button keeps the exact pace)
   ranged: 0.5,              // x frontal ranged damage behind a guard
   creature: 0.35,           // x a creature's frontal melee damage behind a guard
   broken: { stagger: 1.1, again: 1.6 },   // the guard's owner, when a guard break beats it

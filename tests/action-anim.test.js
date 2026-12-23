@@ -17,7 +17,7 @@ test('swing time follows the weapon interval from data, clamped', () => {
     const t = swingTime(w, swingStyle(w));
     assert.ok(t >= SWING.dur.min && t <= SWING.dur.max && t < WEAPON_COMBAT[w].interval, `${w} ${t}`);
   }
-  assert.ok(swingTime('blade', 'lunge') < swingTime('blade', 'stagger'), 'lunge is a quick thrust, stagger a slow blow');
+  assert.ok(swingTime('arcblade', 'lunge') < swingTime('arcblade', 'stagger'), 'lunge is a quick thrust, stagger a slow blow');
   assert.equal(swingStyle('breaker'), 'heavy');
   assert.equal(swingStyle('unknown'), SWING.fallback);
 });

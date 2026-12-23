@@ -13,18 +13,18 @@
  * guard     arc: half-angle covered. raise: from the press until it covers. fresh: a guard younger than this staggers the
  *           attacker. share: of a guarded swing's damage that comes through. again: after lowering, before the next raise.
  *           riposte: { for, mul } after a fresh guard, the next swing begun within `for` s does x `mul`
- * stagger   how long it stands open when its own swing meets a fresh guard
+ *           stagger: how long an attacker stands open after hitting this unit's fresh guard. It sets how many quick swings the
+ *           blocker lands in that time (owner's rule): the first unit two, the second one, the top none
  */
 export const UNIT_TIERS = [
   {
     tier: 1, style: 'Quick', weapon: 'blade', look: 'light', hp: 0, speed: 1, cost: 0, req: [],
     swings: {
-      light: { dmg: 26, windup: 0.5, interval: 1.2, recover: 0.15, reach: 3.4, arc: 0.7 },
-      lunge: { dmg: 26, windup: 0.5, interval: 1.3, recover: 0.25, reach: 3.4, arc: 0.7 },   // starts when the Lunge lands
+      light: { dmg: 19, windup: 0.4, interval: 0.8, recover: 0.1, reach: 3.4, arc: 0.7 },
+      lunge: { dmg: 24, windup: 0.45, interval: 1, recover: 0.2, reach: 3.4, arc: 0.7 },   // starts when the Lunge lands
       heavy: { dmg: 18, windup: 0.75, interval: 1.8, recover: 0.35, reach: 3.4, arc: 0.7, breaks: true, fragile: true },
     },
-    guard: { arc: Math.PI / 3, raise: 0.05, fresh: 1.1, share: 0.2, again: 0.3 },
-    stagger: 0.9,
+    guard: { arc: Math.PI / 3, raise: 0.05, fresh: 1.1, share: 0.2, again: 0.3, stagger: 1.55 },
     cooldowns: { 'melee.dash': 6, 'melee.stagger': 5 },
   },
   {
@@ -34,8 +34,7 @@ export const UNIT_TIERS = [
       lunge: { dmg: 38, windup: 0.6, interval: 1.8, recover: 0.35, reach: 3.5, arc: 0.7 },
       heavy: { dmg: 26, windup: 0.9, interval: 2.2, recover: 0.45, reach: 3.5, arc: 0.7, breaks: true, fragile: true },
     },
-    guard: { arc: 1.25, raise: 0.08, fresh: 1.5, share: 0.08, again: 0.5, riposte: { for: 1.6, mul: 1.3 } },
-    stagger: 1.1,
+    guard: { arc: 1.25, raise: 0.08, fresh: 1.5, share: 0.08, again: 0.5, stagger: 1.1, riposte: { for: 1.6, mul: 1.3 } },
     cooldowns: { 'melee.dash': 8, 'melee.stagger': 6 },
   },
   {
@@ -45,8 +44,7 @@ export const UNIT_TIERS = [
       lunge: { dmg: 56, windup: 0.85, interval: 2.6, recover: 0.5, reach: 3.8, arc: 0.8, through: 0.35 },
       heavy: { dmg: 44, windup: 1.15, interval: 3, recover: 0.6, reach: 3.8, arc: 0.8, targets: 2, breaks: true, fragile: true },
     },
-    guard: { arc: 0.9, raise: 0.18, fresh: 0.8, share: 0.3, again: 0.8 },
-    stagger: 1.5,
+    guard: { arc: 0.9, raise: 0.18, fresh: 0.8, share: 0.3, again: 0.8, stagger: 0.6 },
     cooldowns: { 'melee.dash': 11, 'melee.stagger': 8 },
   },
 ];

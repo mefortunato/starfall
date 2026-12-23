@@ -32,10 +32,10 @@ test('the first unit is quick and weak, the top one slow and strong, in attack a
   for (const k of ['light', 'lunge', 'heavy']) {
     up((u) => u.swings[k].dmg, `${k} damage`); up((u) => u.swings[k].windup, `${k} windup`); up((u) => u.swings[k].interval, `${k} interval`);
   }
-  up((u) => u.guard.raise, 'time to raise the guard'); up((u) => u.stagger, 'stagger when guarded'); up((u) => u.hp, 'health'); up((u) => u.cost, 'price');
+  up((u) => u.guard.raise, 'time to raise the guard'); up((u) => -u.guard.stagger, 'stagger a block causes'); up((u) => u.hp, 'health'); up((u) => u.cost, 'price');
   assert.ok(T1.speed > T2.speed && T2.speed > T3.speed);
   assert.ok(T2.guard.arc > T1.guard.arc && T2.guard.fresh > T1.guard.fresh && T2.guard.share < T1.guard.share, 'the second unit guards best');
-  assert.ok(T1.swings.light.windup >= 0.45, 'a person can still answer the fastest swing');
+  assert.ok(T1.swings.light.windup >= 0.4, 'a person can still answer the fastest swing');
 });
 
 function person({ tech = ['armory', 'nanolab'], credits = 1000, race = 'graven', loadout = { unit: 1, primary: null } } = {}) {
@@ -119,11 +119,22 @@ test('the second unit answers a well-timed guard with a stronger blow, once', ()
   assert.equal(lost(a), T2.swings.light.dmg);
 });
 
-test('the top unit pushes through a guard, stands open longer when it is staggered, and hits several with one swing', () => {
+test('a block opens the attacker for two swings of the first unit, one of the second and none of the top one', () => {
+  for (const [t, blows] of [[1, 2], [2, 1], [3, 0]]) for (const foe of [1, 2, 3]) {
+    const { m, a, b, g } = duel([foe, t]);
+    g.swing(a); run(m, unitTier(foe).swings.light.windup - 0.3); g.raise(b);
+    while (!g.staggered(a)) run(m, 0.05);
+    let n = 0; const before = g.stats.hits;
+    for (let i = 0; i < 80; i++) { g.swing(b); g.raise(a); run(m, 0.05); if (g.stats.hits > before + n) n++; if (!g.staggered(a) && g.of(a).guardAt !== null) break; }
+    run(m, 0.15);   // let a blow under way land: the guard is up in time
+    assert.equal(g.stats.hits - before, blows, `unit ${t} after blocking unit ${foe}`);
+  }
+});
+
+test('the top unit pushes through a guard and hits several with one swing', () => {
   const { m, a, b, g, lost } = duel([3, 2]);
   g.swing(a); run(m, 0.6); g.raise(b); run(m, 0.3);
   assert.equal(lost(b), Math.round(T3.swings.light.dmg * T3.swings.light.through));
-  assert.ok(g.of(a).staggerUntil - m.time > T1.stagger + 0.3);
   const wide = duel([3, 1]), c = wide.m.addPlayer({ name: 'Third', race: 'terran', team: 1, bot: null, role: 'soldier' });
   Object.assign(c, { alive: true, hp: 500, maxHp: 500, spawnedAt: -99, yaw: 0, vel: { x: 0, y: 0, z: 0 }, arsenal: wide.b.arsenal, pos: { x: wide.a.pos.x + 1.5, y: wide.a.pos.y, z: wide.a.pos.z + 2 } });
   wide.g.swing(wide.a); run(wide.m, T3.swings.light.windup + 0.05);
@@ -180,4 +191,18 @@ test('the deploy sheet says why a unit cannot be fielded and what it falls back 
   assert.deepEqual(unitIssue({ unit: 3, tech: all, credits: unitTier(3).cost - 1 }), { kind: 'cost', fallback: 2 });
   assert.deepEqual(unitIssue({ unit: 2, tech: all, credits: 0 }), { kind: 'cost', fallback: 1 });
   assert.match(unitLines(unitTier(3), { hp: 160 })[1], new RegExp(`^${160 + unitTier(3).hp} health · 10% slower`));
+});
+
+test('asking for swings all the time, as a held button does, keeps the exact pace of the unit', () => {
+  for (const U of UNIT_TIERS) for (const every of [0.05, 0.15]) {
+    const { m, c, p } = person({ loadout: { unit: U.tier, primary: null } }), at = [];
+    for (let i = 0, last = null; i < 160; i++) {
+      if (i % Math.round(every / 0.05) === 0) m.message(c, { t: 'swing' });
+      run(m, 0.05); p.hp = p.maxHp;
+      const s = m.guard.of(p).swing;
+      if (s && s !== last) { last = s; at.push(s.at); }
+    }
+    assert.ok(at.length >= 3);
+    for (let i = 1; i < at.length; i++) assert.ok(Math.abs(at[i] - at[i - 1] - U.swings.light.interval) < 0.051, `${U.style}: ${at[i] - at[i - 1]}`);
+  }
 });

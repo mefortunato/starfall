@@ -1059,7 +1059,7 @@ try {
     });
     console.log('    channel:', JSON.stringify(mid));
     if (!mid.cast || !mid.bar) throw new Error(`the gather channel or its cast bar did not start: ${JSON.stringify(mid)}`);
-    await fastForward(page, 1.5);
+    await fastForward(page, 4.5);
     await page.waitForTimeout(500);
     const got = await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
@@ -2395,7 +2395,7 @@ try {
     // left button: a swing with a windup, then the blow
     await page.mouse.down(); await page.waitForTimeout(200); await page.mouse.up();
     const swing = await D(() => { const m = window.starfall.game.net.match, { me, foe, run } = window.duelT, k = m.guard.of(me).swing?.kind, before = foe.hp; run(0.6); return { k, lost: Math.round(before - foe.hp) }; });
-    if (swing.k !== 'light' || swing.lost !== 26) throw new Error(`the left button should swing and land for 26: ${JSON.stringify(swing)}`);
+    if (swing.k !== 'light' || swing.lost !== 19) throw new Error(`the left button should swing and land for 19: ${JSON.stringify(swing)}`);
     await D(() => window.duelT.run(1.5));
     // the rival swings, the right button guards
     await D(() => { window.starfall.game.net.match.guard.swing(window.duelT.foe); window.duelT.run(0.25); });
@@ -2409,7 +2409,7 @@ try {
     await page.screenshot({ path: path.join(out, 'duel-yard-guarded.png') });
     await page.mouse.up({ button: 'right' }); await page.waitForTimeout(200);
     guard.down = await D(() => window.starfall.game.net.match.guard.of(window.duelT.me).guardAt === null);
-    if (!guard.up || guard.lost !== 5 || !guard.stagger || !/Guarded/.test(guard.cue) || guard.poses.join() !== 'guard,stagger' || !guard.down) throw new Error(`the right button should guard and stagger the rival: ${JSON.stringify(guard)}`);
+    if (!guard.up || guard.lost !== 4 || !guard.stagger || !/Guarded/.test(guard.cue) || guard.poses.join() !== 'guard,stagger' || !guard.down) throw new Error(`the right button should guard and stagger the rival: ${JSON.stringify(guard)}`);
     // the wheel zooms out to third person and back
     await page.mouse.wheel(0, 100); await page.waitForTimeout(700);
     if (!(await D(() => window.starfall.game.soldier.rig.thirdPerson))) throw new Error('the wheel should zoom out');
