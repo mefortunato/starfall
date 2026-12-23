@@ -93,7 +93,7 @@ test('carapace takes 60% less damage from the front only', () => {
 
 test('a skitter chases a soldier and hits them', () => {
   const { m, p, al, got } = setup();
-  const [x, z] = near(p, 25);
+  const [x, z] = near(p, 18);
   const a = al.spawn('skitter', x, z);
   const d0 = dist(a, p);
   run(m, 1);
@@ -145,13 +145,13 @@ test('a broodmother spawns skitters over time, up to its cap', () => {
   assert.ok(al.list().filter((a) => a.type === 'skitter').length <= ALIENS.broodmother.brood.cap);
 });
 
-test('threat scales hp and damage by 12% per step over 1', () => {
+test('threat scales hp and damage by ALIEN_SYSTEM.threatScale per step over 1', () => {
   const { m, p, al } = setup({ threat: 1 });
   const [x, z] = near(p, 20);
   const a = al.spawn('skitter', x, z, { threat: 6 });
-  assert.ok(Math.abs(a.hp - ALIENS.skitter.hp * 1.6) < 1e-6);
+  assert.ok(Math.abs(a.hp - ALIENS.skitter.hp * (1 + 5 * ALIEN_SYSTEM.threatScale)) < 1e-6);
   m.threat = 3;
-  assert.ok(Math.abs(al.spawn('skitter', x, z + 5).hp - ALIENS.skitter.hp * 1.24) < 1e-6);
+  assert.ok(Math.abs(al.spawn('skitter', x, z + 5).hp - ALIENS.skitter.hp * (1 + 2 * ALIEN_SYSTEM.threatScale)) < 1e-6);
   assert.equal(al.spawn('skitter', x, z + 9, { threat: 1 }).hp, ALIENS.skitter.hp);
   const dmg = [];
   const orig = m.damagePlayer.bind(m);
@@ -159,7 +159,7 @@ test('threat scales hp and damage by 12% per step over 1', () => {
   for (const q of al.list()) if (q !== a) al.despawn(q);
   place(m, p, a.pos.x + 1.2, a.pos.z);
   run(m, 3);
-  assert.ok(dmg.length && Math.abs(dmg[0] - ALIENS.skitter.melee.dmg * 1.6) < 1e-6, `melee scaled (${dmg[0]})`);
+  assert.ok(dmg.length && Math.abs(dmg[0] - ALIENS.skitter.melee.dmg * (1 + 5 * ALIEN_SYSTEM.threatScale)) < 1e-6, `melee scaled (${dmg[0]})`);
 });
 
 test('nests spawn their pack at start and regrow 180 s after the broodmother dies', () => {

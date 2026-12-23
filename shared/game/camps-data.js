@@ -1,7 +1,7 @@
 // Brood camps (DESIGN §17.5, roadmap N.5): every tunable number for the small Vey camps scattered over the open land.
 // shared/game/systems/camps.js holds only logic; the client draws markers and the boss's reflect aura from the same data.
 //
-// A camp is 4 to 8 small Vey in a ring around one camp boss (Hoarfur, a camp creature type in aliens-data.js, Q.7b). Sites come
+// A camp is 4 or 5 small creatures in a ring around one camp boss (Hoarfur, a camp creature type in aliens-data.js, Q.7b). Sites come
 // from the map seed in point-reflected pairs (a site and its mirror through the centre), so neither team gains.
 // Owner rule: while any small mob lives the boss reflects a share of the damage it takes
 // (reflect = base x alive mobs / starting mobs), so clearing the ring comes first.
@@ -31,7 +31,7 @@ export const CAMPS = {
   ring: { radius: 7.5, jitter: 1.0 }, // small mobs stand this far from the boss
   // Composition. Mobs = clamp(base + floor(perThreat x (threat - 1)), ..., max); each mob is drawn from the mix
   // (an entry applies from minThreat; at most `cap` of one type per camp).
-  mobs: { base: 4, perThreat: 0.5, max: 8 },
+  mobs: { base: 4, perThreat: 0.25, max: 5 },
   mix: [
     { type: 'sporecap', weight: 5 },
     { type: 'gloomtoad', weight: 3 },
@@ -62,19 +62,19 @@ export const CAMPS = {
   },
   // Aggro (metres to the target's edge) and leash. Small mobs aggro one by one; the boss only when hurt, when half the
   // ring is dead (while the fight lasts), or when someone walks into its zone.
-  aggro: { sporecap: 22, gloomtoad: 30, gravelmaw: 18, bossZone: 16, bossProvoked: 75 },
+  aggro: { sporecap: 14, gloomtoad: 20, gravelmaw: 12, bossZone: 12, bossProvoked: 75 },
   leash: { mob: 50, boss: 55 },    // m from the camp: a mob farther out walks back and re-forms (the boss uses its type's leash)
   // Assist (N.5c): a ring mob hit by a soldier while NOT lured and still at the ring (within `atRing` m of the camp centre)
   // calls the ring mates within `radius` m of it onto the attacker after `delay` s, and (boss: true) provokes the boss, so
   // shooting into a ring brings the camp; the Lure (below) pulls one without it, and a mob fought away from the ring calls no one.
-  assist: { radius: 16, delay: 0.6, atRing: 18, boss: true, hold: 6 }, // hold: s a called mate keeps the attacker as its target
+  assist: { radius: 5, delay: 0.6, atRing: 18, boss: false, hold: 6 }, // hold: s a called mate keeps the attacker as its target
   evade: true,                     // N.5c: a camp creature walking home after its leash (not a lured one) takes no damage
   // Retaliation leash (A.5; the rule is in aliens-data.js RETALIATE): a camp creature or the boss hit by a soldier beyond
   // its camp leash (`leash` above, from the camp centre) brings the camp's awake or provoked creatures after the shooter,
   // as far as the shooter's distance + margin (at most maxRange) for `window` s after the last such hit, with no evade.
   // wake: m round the creature hit (or killed) from afar within which its idle ring mates (and the boss) are provoked.
-  retaliate: { margin: 15, window: 12, maxRange: 220, wake: 16, slack: 6 },
-  halfRing: 0.5,                   // the boss joins in once this share of the ring is dead
+  retaliate: { margin: 15, window: 12, maxRange: 220, wake: 5, slack: 6 },
+  halfRing: 1,                   // the boss joins in once this share of the ring is dead
   provokeSeconds: 12,              // the boss stays provoked this long after the last hit it took or fight in the ring
   tickEvery: 0.25,                 // s between camp checks (leash, boss aggro, respawn)
   // Boss damage reflect (owner rule). reflected = incoming damage x reflect(alive, start), capped per hit.
@@ -103,7 +103,7 @@ export const CAMPS = {
     seedXor: 0x100715,
     ttl: 300,                      // seconds a camp crate lies there
     kindWeights: { armor: 48, implant: 16, mod: 16, program: 8, utility: 8, module: 4 }, // G.6: armor-weighted
-    mob: { chance: 0.35, tierWeights: [82, 18, 0, 0, 0] },                       // G.5: 35% drop chance, mostly Tier 1
+    mob: { chance: 0.45, tierWeights: [82, 18, 0, 0, 0] },                       // G.5: 35% drop chance, mostly Tier 1
     boss: {
       chance: 0.5, tierWeights: [0, 0, 88, 12, 0],                              // a CHANCE at Tier 3, rarely Tier 4 (rises with streak)
       common: { tierWeights: [35, 65, 0, 0, 0] },                               // always 1 Tier 1-2 item ...

@@ -2112,6 +2112,24 @@ and 120 credits by tier. Intended rule: ranged wins beyond about 20 m or with a 
 **F. Bring soldiers together.** Target: at least half of soldier deaths to enemy soldiers in the AI sim. Fewer creatures near the lanes,
 lower Vey damage to soldiers, more bots sent to open fields. Do this after A to C, or players meet more often in fights that are not yet fun.
 
+**F as built (M.4, 2026-12-23).** The owner raised the target: 75 to 80% of soldier deaths to enemy soldiers, the rest to camp bosses, not
+their adds. Creatures and camps are weak and unsocial: a place to build charge and find gear before an assault. Older creature, camp and
+nest numbers elsewhere in this document are superseded by the data files.
+- *Creatures* (`aliens-data.js`, `nests.js`, `camps-data.js`): less health, far less damage to soldiers (structure damage kept through
+  `structMul`), shorter aggro, 5% per threat step instead of 12%, help only from a mate within 5 m. The camp boss wakes when hit, when its
+  whole ring is dead, or up close; its reflect is unchanged, so the ring still has to be cleared. Creature kills pay 12 charge, bosses 40.
+- *Assaults* (`commander.js`, `ASSAULT` and `WAVE` in `bots-data.js`): from 7:00 and every 3.5 min the AI commander gathers everyone but a home
+  guard at a rally point and pushes together. Members leave fields, ore and camps. The fallen do not trickle after it.
+- *Home alarm* (`HOME_ALARM`): two enemies seen at the base, or one hitting it, call everyone home, also from fields, camps and an assault;
+  defenders go at the attacker they see. Without it two assaults passed each other and a base fell at 11 minutes.
+- *Measured* (12 AI matches, 5 soldiers a side): 77% of soldier deaths to enemy soldiers (51 to 89% a match; 5 to 22% before), 7% to camp
+  bosses, about 16% to everything else; matches 20 to 26 min.
+- *Fields:* every second window is the centre field (`WINDOWS.centreEvery`); bots answer fields up to 700 m away.
+- *Bots that never arrived:* bots got stuck on their own gate walls (now exact in `nav.js`; gate gap 7 m), took camp creatures for raids on
+  the base, and froze beside camps (`campAvoid`).
+- *Units:* `UNIT_CAP` and `BOUNTY` in `units-data.js`, applied in `systems/units.js`.
+- *Hive Surge:* structures take +1.5 per 90 s step instead of +0.75, because soldiers fighting each other lengthened matches.
+
 **Paper check.** A simple model of A and C (4000 fights each; guard read chance 30% average, 55% skilled; no movement, races, perks or gear):
 equal fights last 11 / 13 / 18 s of contact (Light / Medium / Heavy). An average Light beats an average Medium 15% and an average Heavy 2%;
 a *skilled* Light 41% and 17%; two average Lights beat an average Heavy 63%. Steeper steps (health x1.6 / x2.2, as in the reference)
@@ -2125,7 +2143,7 @@ below the §16.7 goal, to be fixed by movement or a longer stagger. The model sa
 | M.1 | A and B for Light only, bots that guard by skill, a solo **Duel Yard** (1v1 against a bot, five skill levels) | the owner enjoys ten duels in a row |
 | M.2 | C and D, AI commander researches tiers, bots buy frames | sim: II at 6 to 8 min, III at 13 to 16 min, all frames fielded, matches still end |
 | M.3 | E | duels at 5, 20 and 40 m favour melee, neither, ranged |
-| M.4 | F, cap on perks and gear, bounty | half of soldier deaths are to soldiers |
+| M.4 | F, cap on perks and gear, bounty | 75 to 80% of soldier deaths are to soldiers |
 
 M.1 is the gate: if the duel is not fun, the rest will not save it.
 

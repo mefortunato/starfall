@@ -106,10 +106,10 @@ test('cooldown, and refused while a lured mob is alive close by', () => quiet(()
 test('a lured mob killed far from the boss does not wake it, even past half the ring', () => quiet(() => {
   const { m, p } = setup();
   const camp = firstCamp(m);
-  const half = Math.ceil(camp.start * CAMPS.halfRing);
+  const half = Math.ceil(camp.start * CAMPS.halfRing) - 1; // all but one (the boss wakes once the ring is dead)
   for (let i = 0; i < half; i++) {
-    const mob = [...camp.mobs].find((x) => x.alive && !x.lure);
-    m.lure.pull(p, mob);
+    const mob = [...camp.mobs].find((x) => x.alive && !x.lure && x.ai.state !== 'return');
+    assert.equal(m.lure.pull(p, mob), null);
     // It arrives at the caster, far out of the ring, and dies there.
     place(m, p, camp.x + 60, camp.z);
     mob.pos.x = p.pos.x - 2; mob.pos.z = p.pos.z; mob.pos.y = m.terrain.heightAt(mob.pos.x, mob.pos.z);
@@ -147,22 +147,19 @@ test('the caster dies (or runs past dropRange): the mob walks back to its slot',
   assert.ok(b.alive);
 }));
 
-test('assist: a ring mob shot at the ring (not lured) calls its mates and the boss; a one-shot kill calls no one', () => {
+test('assist: a ring mob shot at the ring (not lured) calls only the mate right beside it, not the boss; a one-shot kill calls no one', () => {
   const { m, p } = setup();
   const camp = firstCamp(m);
   place(m, p, camp.x + 40, camp.z);
-  // Ring spacing comes from the camp layout (G.6 spread it out), so pick a mob with a mate inside the assist radius
-  // instead of assuming the first one has one.
+  // The ring stands wider than the assist radius (M.4: camps are not social), so one mate is put beside it.
   const mobs = [...camp.mobs];
-  const near = (u, v) => u !== v && flat(u.pos, v.pos) <= CAMPS.assist.radius;
-  const a = mobs.find((u) => mobs.some((v) => near(u, v)));
-  assert.ok(a, 'some ring mob has a mate within the assist radius');
-  const b = mobs.find((v) => v !== a);
+  const [a, b] = mobs;
+  b.pos.x = a.pos.x + CAMPS.assist.radius * 0.7; b.pos.z = a.pos.z;
   m.damageEntity(a, 1, p, 'carbine');
   run(m, CAMPS.assist.delay + 0.3);
   const woke = [...camp.mobs].filter((x) => x !== a && x.ai.tp === p);
   assert.ok(woke.length >= 1, 'mates within the assist radius came');
-  assert.equal(camp.boss.aggro, CAMPS.aggro.bossProvoked, 'the boss is provoked');
+  assert.equal(camp.boss.aggro, CAMPS.aggro.bossZone, 'the boss keeps still');
   // A clean one-shot kill elsewhere: nobody is called.
   const r = setup();
   const c2 = firstCamp(r.m);

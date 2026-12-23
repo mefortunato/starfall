@@ -46,7 +46,7 @@ test('data: the retaliation numbers live in aliens-data.js and camps-data.js', (
   }
 });
 
-test('a rail shot from 110 m at a nest creature: the pack reaches the shooter and attacks it', () => {
+test('a rail shot from 110 m at a nest creature: it reaches the shooter and attacks, the rest of the pack stays', () => {
   const { m, p } = setup();
   const n = homeNest(m);
   standOff(m, p, n, 110);
@@ -62,7 +62,7 @@ test('a rail shot from 110 m at a nest creature: the pack reaches the shooter an
     for (const o of pack) if (o.alive && flat(o.pos, p.pos) < 6) reached.add(o);
   });
   assert.ok(reached.has(a), 'the hit creature reached the shooter');
-  assert.ok(reached.size >= 2, `the pack came (${reached.size} reached)`);
+  assert.ok(reached.size < pack.length, `not the whole pack (${reached.size} of ${pack.length}): only mates within RETALIATE.wake answer (M.4)`);
   assert.ok(p.hp < hp0, 'and attacked');
   for (const o of reached) assert.ok(flat(o.pos, n) > o.def.leash || flat(p.pos, n) > o.def.leash, 'past the leash');
 });
@@ -112,6 +112,7 @@ test('a kill from afar provokes the mates near the victim', () => {
   const n = homeNest(m);
   standOff(m, p, n, 105);
   const [a, ...rest] = walkers(n);
+  rest[0].pos.x = a.pos.x + RETALIATE.wake * 0.6; rest[0].pos.z = a.pos.z;
   m.damageEntity(a, a.hp + 1, p, 'rail');
   assert.ok(!a.alive);
   const t = rest[0];
@@ -122,7 +123,7 @@ test('a kill from afar provokes the mates near the victim', () => {
   assert.ok(near.some((o) => flat(o.pos, p.pos) < 8), 'they come for the shooter');
 });
 
-test('the same for a camp: the ring and the boss come, with no evade while retaliating', () => {
+test('the same for a camp: the mob comes alone, with no evade while retaliating; the boss keeps still', () => {
   const { m, p } = setup();
   const camp = firstCamp(m);
   standOff(m, p, camp, 110);
@@ -141,8 +142,7 @@ test('the same for a camp: the ring and the boss come, with no evade while retal
     for (const o of [...camp.mobs, camp.boss]) if (o.alive && flat(o.pos, p.pos) < 7) reached.add(o);
   });
   assert.ok(reached.has(mob), 'the hit mob reached the shooter');
-  assert.ok(reached.size >= 2, `the ring came (${reached.size})`);
-  assert.ok(reached.has(camp.boss), 'the provoked boss came too');
+  assert.ok(!reached.has(camp.boss), 'the boss stays while its ring stands');
   assert.ok(hitPast >= 1, 'hits past the camp leash land');
   assert.equal(m.camps.stats.evaded, evaded0, 'no evade while retaliating');
   // Shots stop: after the window they walk home (and evade again on the way).

@@ -13,7 +13,7 @@ export const ESCALATION = {
   surgeAt: 7,              // threat level of the Hive Surge
   surgeDamage: 2,          // structure damage multiplier when the surge starts
   surgeStepSeconds: 90,    // every this many seconds after the surge ...
-  surgeStepAdd: 0.75,      // ... structures take this much more damage (additive)
+  surgeStepAdd: 1.5,       // ... structures take this much more damage (additive)
   // Raid pack by threat level: counts per alien type.
   raidPack: (threat) => {
     const t = Math.max(1, threat);

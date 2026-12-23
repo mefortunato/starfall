@@ -7,7 +7,7 @@
 // walled base makes attackers chew through the walls.
 
 import { SEA_LEVEL } from '../constants.js';
-import { footprintCircles } from './data.js';
+import { STRUCTURES, footprintCircles } from './data.js';
 import { NAV } from './nav-data.js';
 import { LANES } from './lanes-data.js';
 
@@ -17,6 +17,20 @@ const DI = NEIGHBOURS.map((e) => e[0]), DJ = NEIGHBOURS.map((e) => e[1]), LEN = 
 const ENEMY_STRUCT_COST = 14;
 const OWN_STRUCT_COST = 80;
 const SOLID_CELL_COST = 40; // a cell centre inside a static solid: stepping out of one is allowed, routing through is not worth it
+/** Does the segment (a, b) cross box c { x, z, c, s (cos, sin of its yaw), hx, hz } grown by `margin`? (slab test in the box's axes) */
+function crosses(c, ax, az, bx, bz, margin) {
+  const lx0 = (ax - c.x) * c.c - (az - c.z) * c.s, lz0 = (ax - c.x) * c.s + (az - c.z) * c.c;
+  const lx1 = (bx - c.x) * c.c - (bz - c.z) * c.s, lz1 = (bx - c.x) * c.s + (bz - c.z) * c.c;
+  let t0 = 0, t1 = 1;
+  for (const [o, d, h] of [[lx0, lx1 - lx0, c.hx + margin], [lz0, lz1 - lz0, c.hz + margin]]) {
+    if (Math.abs(d) < 1e-9) { if (Math.abs(o) > h) return false; continue; }
+    let a = (-h - o) / d, b = (h - o) / d;
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    if (t0 > t1) return false;
+  }
+  return true;
+}
 const REFRESH = NAV.refresh; // seconds: a stale field is rebuilt at most this often
 
 const BASE_CACHE = new Map(); // baseKey -> Float32Array of terrain costs (insertion order = age; NAV.baseCacheMax entries)
@@ -32,7 +46,12 @@ export class NavGrid {
     this.base = new Float32Array(n * n);
     this.owner = new Int32Array(n * n).fill(-1);
     this.ownerTeam = new Int8Array(n * n).fill(-1);
+    this.ownerWall = new Uint8Array(n * n); // 1: the owner is a wall
     this.edges = new Uint8Array(n * n); // bit k set: the step from this cell to NEIGHBOURS[k] crosses a static solid
+    // Walls block their own team exactly (the gap between two gate walls is narrower than a cell): per team, the boxes and the steps
+    // between cells they cross (bits as in `edges`). A crossing costs NAV.wallCross rather than being cut: a team can seal itself in.
+    this.walls = [[], []];
+    this.wallEdges = [new Uint8Array(n * n), new Uint8Array(n * n)];
     this.version = 0;
     this.fields = new Map();
     this.pool = [];        // recycled Float32Array(N) buffers from evicted flow fields
@@ -80,38 +99,30 @@ export class NavGrid {
    */
   setBlockers(solids, margin = 0.7) {
     const n = this.n;
-    const hits = (c, ax, az, bx, bz) => {
-      // Segment (a, b) against the box grown by margin, in the box's local axes (slab test).
-      const lx0 = (ax - c.x) * c.c - (az - c.z) * c.s, lz0 = (ax - c.x) * c.s + (az - c.z) * c.c;
-      const lx1 = (bx - c.x) * c.c - (bz - c.z) * c.s, lz1 = (bx - c.x) * c.s + (bz - c.z) * c.c;
-      let t0 = 0, t1 = 1;
-      for (const [o, d, h] of [[lx0, lx1 - lx0, c.hx + margin], [lz0, lz1 - lz0, c.hz + margin]]) {
-        if (Math.abs(d) < 1e-9) { if (Math.abs(o) > h) return false; continue; }
-        let a = (-h - o) / d, b = (h - o) / d;
-        if (a > b) [a, b] = [b, a];
-        t0 = Math.max(t0, a); t1 = Math.min(t1, b);
-        if (t0 > t1) return false;
-      }
-      return true;
-    };
     for (const c of solids) {
-      const ex = Math.abs(c.c) * c.hx + Math.abs(c.s) * c.hz + margin + CELL, ez = Math.abs(c.s) * c.hx + Math.abs(c.c) * c.hz + margin + CELL;
-      const i0 = Math.max(0, Math.floor((c.x - ex - this.origin) / CELL)), i1 = Math.min(n - 1, Math.floor((c.x + ex - this.origin) / CELL));
-      const j0 = Math.max(0, Math.floor((c.z - ez - this.origin) / CELL)), j1 = Math.min(n - 1, Math.floor((c.z + ez - this.origin) / CELL));
-      for (let j = j0; j <= j1; j++) {
-        for (let i = i0; i <= i1; i++) {
-          const [x, z] = this.center(i, j);
-          if (hits(c, x, z, x, z)) this.base[j * n + i] += SOLID_CELL_COST;
-          NEIGHBOURS.forEach(([di, dj], k) => {
-            const ni = i + di, nj = j + dj;
-            if (ni < 0 || nj < 0 || ni >= n || nj >= n) return;
-            const [x2, z2] = this.center(ni, nj);
-            if (hits(c, x, z, x2, z2)) this.edges[j * n + i] |= 1 << k;
-          });
+      this.markSteps(c, margin, this.edges, (j, i, x, z) => { if (crosses(c, x, z, x, z, margin)) this.base[j * n + i] += SOLID_CELL_COST; });
+    }
+    this.version++;
+  }
+
+  /** Sets bit k in `edges` for every step to NEIGHBOURS[k] that crosses box c grown by margin; each(j, i, x, z) for the cells around it. */
+  markSteps(c, margin, edges, each = null) {
+    const n = this.n;
+    const ex = Math.abs(c.c) * c.hx + Math.abs(c.s) * c.hz + margin + CELL, ez = Math.abs(c.s) * c.hx + Math.abs(c.c) * c.hz + margin + CELL;
+    const i0 = Math.max(0, Math.floor((c.x - ex - this.origin) / CELL)), i1 = Math.min(n - 1, Math.floor((c.x + ex - this.origin) / CELL));
+    const j0 = Math.max(0, Math.floor((c.z - ez - this.origin) / CELL)), j1 = Math.min(n - 1, Math.floor((c.z + ez - this.origin) / CELL));
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const [x, z] = this.center(i, j);
+        each?.(j, i, x, z);
+        for (let k = 0; k < 8; k++) {
+          const ni = i + DI[k], nj = j + DJ[k];
+          if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
+          const [x2, z2] = this.center(ni, nj);
+          if (crosses(c, x, z, x2, z2, margin)) edges[j * n + i] |= 1 << k;
         }
       }
     }
-    this.version++;
   }
 
   /** The blockers so far (terrain costs plus cut steps), to put back with restore() if a trial setBlockers turns out badly. */
@@ -147,7 +158,16 @@ export class NavGrid {
   setStructures(structures) {
     this.owner.fill(-1);
     this.ownerTeam.fill(-1);
+    this.walls = [[], []];
+    for (const e of this.wallEdges) e.fill(0);
     for (const s of structures) {
+      if (STRUCTURES[s.type].wall && this.walls[s.team]) {
+        for (const b of STRUCTURES[s.type].solids) {
+          const box = { x: s.x, z: s.z, c: Math.cos(s.rot), s: Math.sin(s.rot), hx: b.hx, hz: b.hz };
+          this.walls[s.team].push(box);
+          this.markSteps(box, NAV.wallMargin, this.wallEdges[s.team]);
+        }
+      }
       for (const c of footprintCircles(s.type, s.x, s.z, s.rot)) {
         const r = c.r + 0.8 + CELL * 0.5; // cells whose centre is within half a cell of it
         const i0 = Math.floor((c.x - r - this.origin) / CELL), i1 = Math.floor((c.x + r - this.origin) / CELL);
@@ -158,6 +178,7 @@ export class NavGrid {
             if ((cx - c.x) ** 2 + (cz - c.z) ** 2 > r * r) continue;
             this.owner[j * this.n + i] = s.id;
             this.ownerTeam[j * this.n + i] = s.team;
+            this.ownerWall[j * this.n + i] = STRUCTURES[s.type].wall ? 1 : 0;
           }
         }
       }
@@ -169,7 +190,8 @@ export class NavGrid {
     const b = this.base[idx];
     const t = this.ownerTeam[idx];
     if (t < 0) return b;
-    return b + (t === team ? OWN_STRUCT_COST : ENEMY_STRUCT_COST);
+    if (t !== team) return b + ENEMY_STRUCT_COST;
+    return b + (this.ownerWall[idx] ? NAV.wallNear : OWN_STRUCT_COST); // an own wall costs where it is crossed (wallEdges)
   }
 
   /**
@@ -206,7 +228,7 @@ export class NavGrid {
       const idx = this.open(this.cellOf(goal.x, goal.z));
       if (idx >= 0) seeds.push(idx);
     }
-    const f = { key, dist: this.dijkstra(team, seeds), version: this.version, built: now, used: now, goal };
+    const f = { key, team, dist: this.dijkstra(team, seeds), version: this.version, built: now, used: now, goal };
     this.fields.set(key, f);
     if (this.fields.size > NAV.cacheMax) {
       let oldest = null;
@@ -265,7 +287,7 @@ export class NavGrid {
     const { ids: hIds, keys: hKeys, pos: hPos, dIdx, di, dj, len } = heap;
     hPos.fill(-1);
     let size = 0;
-    const cost = this.costsFor(team), edges = this.edges;
+    const cost = this.costsFor(team), edges = this.edges, walls = this.wallEdges[team];
     for (let sIdx = 0; sIdx < seeds.length; sIdx++) {
       const s = seeds[sIdx];
       if (dist[s] === 0) continue;
@@ -292,7 +314,7 @@ export class NavGrid {
       const d = dist[idx];
       const ci = idx % n, cj = (idx - ci) / n;
       const c0 = cost[idx];
-      const blocked = edges[idx];
+      const blocked = edges[idx], walled = walls ? walls[idx] : 0;
       const edge = ci === 0 || cj === 0 || ci === n - 1 || cj === n - 1;
       for (let k = 0; k < 8; k++) {
         if (blocked & (1 << k)) continue;
@@ -303,7 +325,7 @@ export class NavGrid {
         const nidx = idx + dIdx[k];
         const c1 = cost[nidx];
         if (c1 === Infinity) continue;
-        const nd = d + (c0 === Infinity ? c1 : (c0 + c1) * 0.5) * len[k];
+        const nd = d + (c0 === Infinity ? c1 : (c0 + c1) * 0.5) * len[k] + (walled & (1 << k) ? NAV.wallCross : 0);
         if (nd < dist[nidx]) {
           dist[nidx] = nd;
           let hi = hPos[nidx];
@@ -338,6 +360,25 @@ export class NavGrid {
   }
 
   /**
+   * Beside the team's own walls: the cell centre within two cells that a straight walk from (x, z) reaches without touching a wall
+   * and that is nearest the goal, the walk included. The place itself counts, not its cell: a wall may run between the two.
+   */
+  pastWalls(f, x, z, idx, near) {
+    const n = this.n, i = idx % n, j = (idx - i) / n;
+    let best = null, bd = Infinity;
+    for (let nj = Math.max(0, j - 2); nj <= Math.min(n - 1, j + 2); nj++) {
+      for (let ni = Math.max(0, i - 2); ni <= Math.min(n - 1, i + 2); ni++) {
+        const k = nj * n + ni;
+        if (this.base[k] === Infinity || f.dist[k] === Infinity) continue;
+        const [cx, cz] = this.center(ni, nj), len = Math.hypot(cx - x, cz - z), d = f.dist[k] + len / CELL;
+        if (len < NAV.wallArrive || d >= bd || near.some((w) => crosses(w, x, z, cx, cz, NAV.wallTouch))) continue;
+        bd = d; best = { x: cx, z: cz, d: f.dist[idx], idx: k };
+      }
+    }
+    return best;
+  }
+
+  /**
    * Where to head next from (x, z) on a field: the centre of the cheapest neighbouring cell
    * two steps ahead (smoother than one). Returns { x, z, d, idx } or null (no route).
    */
@@ -346,6 +387,8 @@ export class NavGrid {
     if (idx < 0) return null;
     if (f.dist[idx] === Infinity) return this.escape(f, idx);
     const d0 = f.dist[idx];
+    const near = this.walls[f.team]?.filter((w) => Math.abs(w.x - x) < NAV.wallLook && Math.abs(w.z - z) < NAV.wallLook);
+    if (near?.length) { const by = this.pastWalls(f, x, z, idx, near); if (by) return by; }
     for (let step = 0; step < 2; step++) {
       if (step && this.edges[idx]) break; // beside a static solid: one step at a time, so the heading never clips its corner
       const n = this.n, i = idx % n, j = (idx - i) / n;

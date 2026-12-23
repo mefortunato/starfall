@@ -27,7 +27,7 @@ import { abilityParams } from './items.js';
 import {
   BOT_GEAR, BOT_LOOT, BOT_ABILITY as BA, botGearRng, generateGear, bestCrateItem, worstPackItem, equipPlan, itemGain,
 } from './bot-gear.js';
-import { BOT, TARGETING as TW, STYLE_COMBAT, KEEP, BOT_ACTIONS as BX, BOT_HUNT as BH, BOT_MELEE, BOT_KITE as BK } from './bots-data.js';
+import { HOME_ALARM, BOT, TARGETING as TW, STYLE_COMBAT, KEEP, BOT_ACTIONS as BX, BOT_HUNT as BH, BOT_MELEE, BOT_KITE as BK } from './bots-data.js';
 import { thinkRedeploy } from './bot-redeploy.js'; // R.1
 import { thinkGather } from './bot-gather.js'; // N.6a: gathering ore for the team's flux
 import { thinkBuild } from './bot-build.js'; // N.6c: helping to build the team's construction sites
@@ -68,8 +68,14 @@ const gearInv = (m) => {
 /** Does obj (a soldier or an alien) attack from range (a ranged weapon in hand, a spit)? */
 const rangedFoe = (o) => !!o && (o.arsenal ? isRanged(o.arsenal.cur) : !!o.def?.spit);
 
-/** Is alien a a raider (no nest, nobody's brood)? */
-const isRaider = (a) => !a.nest && !a.parent && a.type !== 'tyrant';
+/** Is alien a a raider (no nest, no Brood camp, nobody's brood)? A camp that happens to lie near a beacon is not a raid. */
+const isRaider = (a) => !a.nest && !a.camp && !a.parent && a.type !== 'tyrant';
+
+/** Is this bot in its AI commander's assault (commander.js assaultThink)? */
+export function assaulting(bot) {
+  const T = bot.m.teams[bot.p.team];
+  return T.commander === null && !!T.ai?.assault?.members.has(bot.p.id);
+}
 
 /** The nest record on the map for a nest id, or null. */
 export function nestSite(m, id) {
@@ -422,9 +428,25 @@ export class Bot {
     return !this.hunt && !this.camp && !this.guard && this.role !== 'defend' && !!order && order.kind !== 'defend';
   }
 
+  /** The enemy soldier at the base (HOME_ALARM.range) nearest to this bot that its team sees, or null. */
+  intruder() {
+    const m = this.m, p = this.p, home = m.teams[p.team].stronghold, intel = intelOf(m, p.team);
+    let best = null, bd = Infinity;
+    for (const q of m.players.values()) {
+      if (!q.alive || q.team === p.team || q.role !== 'soldier' || Math.hypot(q.pos.x - home.x, q.pos.z - home.z) > HOME_ALARM.range || !intel.sees(q)) continue;
+      const d = Math.hypot(q.pos.x - p.pos.x, q.pos.z - p.pos.z);
+      if (d < bd) { bd = d; best = q; }
+    }
+    return best;
+  }
+
+  /** Did its commander call everyone home (HOME_ALARM)? */
+  homeAlarm() { return !!this.m.teams[this.p.team].ai?.homeAlarm; }
+
   /** An own structure hit in the last few seconds (something is attacking the base). */
   baseHit() {
     const m = this.m;
+    if (this.homeAlarm()) return true;
     for (const s of m.structures.values()) if (s.team === this.p.team && m.time - (s.lastHit ?? -99) < 10) return true;
     return false;
   }
@@ -435,6 +457,7 @@ export class Bot {
     const order = team.order;
     const cg = cmdGoal(this); // N.10b: a command it accepted comes first
     if (cg) return cg;
+    if (assaulting(this) && order) return this.orderGoal(order); // M.4: the team goes for the enemy stronghold together
     const vg = m.aiVision?.goal(this); // B.3: a scouting trip, a beacon to plant or an enemy beacon to hunt
     if (vg) return vg;
     if (this.guard) return { kind: 'point', x: this.guard.x, z: this.guard.z, guard: true };
@@ -442,20 +465,18 @@ export class Bot {
     if (camp) return camp;
     const hunting = this.hunt && !(order?.kind === 'defend' && this.baseHit());
     if (hunting) return { kind: 'point', x: this.hunt.x, z: this.hunt.z, hunt: true };
-    const fg = m.fields?.botGoal(this); // P3.2: an announced or open Control Field window it answers
+    const fg = !this.homeAlarm() && m.fields?.botGoal(this); // P3.2: an announced or open Control Field window it answers
     if (fg) return fg;
     if (this.role === 'defend' || (order && order.kind === 'defend')) {
+      const foe = this.homeAlarm() && this.intruder(); // M.4: at the attacker, not at the middle of the building it stands behind
+      if (foe) return { kind: 'point', x: foe.pos.x, z: foe.pos.z };
       const hurt = [...m.structures.values()].filter((s) => s.team === p.team && m.time - s.lastHit < 10);
       const near = hurt.sort((a, b) => b.lastHit - a.lastHit)[0];
       if (near) return { kind: 'point', x: near.x, z: near.z };
       if (order && order.kind === 'defend') return { kind: 'point', x: order.x, z: order.z };
       return this.patrolPoint();
     }
-    if (order) {
-      const s = order.sid ? m.structures.get(order.sid) : null;
-      if (s) return { kind: 'structure', id: s.id, x: s.x, z: s.z };
-      return { kind: 'point', x: order.x, z: order.z };
-    }
+    if (order) return this.orderGoal(order);
     // No orders: raid the enemy's nearest outpost or go for the throat (U.4: the stronghold only once discovered, else search for it).
     const intel = intelOf(m, p.team), enemy = intel.enemyBase() && m.teams[1 - p.team].stronghold;
     if (this.goalBias < 0.4) {
@@ -471,6 +492,12 @@ export class Bot {
     const sp = intel.searchPoint();
     if (sp) return { kind: 'point', x: sp.x, z: sp.z };
     return null;
+  }
+
+  /** The commander's order as a goal. */
+  orderGoal(order) {
+    const s = order.sid ? this.m.structures.get(order.sid) : null;
+    return s ? { kind: 'structure', id: s.id, x: s.x, z: s.z } : { kind: 'point', x: order.x, z: order.z };
   }
 
   goalPoint() { return this.goal(); }
@@ -503,6 +530,7 @@ export class Bot {
     const def = ai?.defence;
     this.guard = def && def.members.has(p.id) ? { x: def.x, z: def.z } : null;
     if (this.guard) return;
+    if (assaulting(this)) { this.hunt = null; this.camp = null; return; }
     const party = ai?.party;
     if (party && party.members.has(p.id)) {
       this.hunt = { nest: party.nest, kind: party.kind, x: party.x, z: party.z, party: true };
@@ -938,12 +966,14 @@ export class Bot {
       const watch = this.role === 'defend' || !!hold;
       const onTheWay = this.onTheWay();
       const huntLair = this.hunt?.kind === 'lair';
+      const lair = new Set((m.map.nests ?? []).filter((n) => n.kind === 'lair').map((n) => n.id));
       for (const a of aliens) {
         if (!a.alive || a.targetable === false || a.dormant || !sees(a)) continue;
         const d = flatDist(a.pos, p.pos);
         const ai = a.ai;
         const onMe = ai?.tp === p;
         if (onMe && d < view) this.threats++;
+        if (!huntLair && !onMe && (a.type === 'tyrant' || lair.has(a.nest))) continue; // the centre lair is left asleep in passing (M.4)
         if (a.camp && campSkip(this, a, onMe, !onMe && (ai?.tp?.team === p.team || ai?.ts?.team === p.team))) continue; // N.5b
         const hunted = !!this.hunt && a.nest === this.hunt.nest;
         const raider = isRaider(a);
@@ -960,7 +990,6 @@ export class Bot {
         if (onTeam) s += TW.teamThreat;
         if (hunted) s += TW.huntNest + (a.type === 'broodmother' ? TW.core : 0);
         if (raider && (holdNear || onTeam)) s += TW.raid;
-        if (a.type === 'tyrant' && !huntLair && !onMe) s += TW.tyrant;
         cands.push([s, a.id, 'alien']);
       }
     }

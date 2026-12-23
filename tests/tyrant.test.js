@@ -57,7 +57,7 @@ test('dormant below threat 4: stays put, ignores soldiers, cannot be hurt or tar
 });
 
 test('wakes at threat 4 with an alert, hp scaled by threat, then goes for the nearest soldier', () => {
-  const { m, players, ty, got } = setup({ threat: 3, offsets: [[30, 0]] });
+  const { m, players, ty, got } = setup({ threat: 3, offsets: [[11.5, 0]] });
   run(m, 1);
   assert.ok(ty.dormant);
   m.threat = 4;
@@ -68,7 +68,7 @@ test('wakes at threat 4 with an alert, hp scaled by threat, then goes for the ne
   assert.equal(ty.maxHp, ALIENS.tyrant.hp * (1 + TYRANT.threatScale * 3));
   const d0 = Math.hypot(players[0].pos.x - ty.pos.x, players[0].pos.z - ty.pos.z);
   run(m, 2);
-  assert.ok(Math.hypot(players[0].pos.x - ty.pos.x, players[0].pos.z - ty.pos.z) < d0 - 3);
+  assert.ok(Math.hypot(players[0].pos.x - ty.pos.x, players[0].pos.z - ty.pos.z) < d0 - 1);
 });
 
 test('slam: telegraphed, then hurts and knocks back soldiers in the radius, not outside it', () => {
@@ -90,7 +90,7 @@ test('slam: telegraphed, then hurts and knocks back soldiers in the radius, not 
 });
 
 test('summons skitters while fighting, never above the cap', () => {
-  const { m, ty, got } = setup({ threat: 4, offsets: [[20, 0]] });
+  const { m, ty, got } = setup({ threat: 4, offsets: [[11, 0]] });
   ty.def = { ...ty.def, speed: 0 };
   run(m, TYRANT.summon.every * 0.5 + 1);
   const kids = m.aliens.list().filter((a) => a.type === 'skitter');

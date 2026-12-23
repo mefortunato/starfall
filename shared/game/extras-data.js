@@ -6,7 +6,8 @@ export const CHARGE = {
   max: 100, start: 40,
   blow: [7, 13, 19],        // a landed swing of the first, second and top unit
   timed: 15,                // a timed guard
-  creature: 8,              // a creature killed with the blade
+  creature: 12,             // a creature killed with the blade: a cleared camp ring and its boss fill it for the assault
+  boss: 40,                 // a camp boss, Broodmother or Tyrant killed with the blade
 };
 
 /** What opens each rank in a normal match: the soldier's personal level and a building of their team. Once open it stays open. */

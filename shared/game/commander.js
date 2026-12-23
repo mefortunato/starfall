@@ -33,7 +33,7 @@ import { onLanes } from './lanes.js';
 import { STRUCTURES, POWERS, TEAMS } from './data.js';
 import { canPlace } from './rules.js';
 import { commanderGearRng, generateModules } from './bot-gear.js';
-import { BOT_HUNT as BH, COMMANDER_BANK } from './bots-data.js';
+import { BOT_HUNT as BH, COMMANDER_BANK, ASSAULT, HOME_ALARM, WAVE } from './bots-data.js';
 import { nestSites, raidOn, teamLags } from './bots.js';
 import { commanderReserve } from './bot-locker.js';
 import { BOT_LOCKER } from './locker-data.js';
@@ -85,7 +85,9 @@ export class CommanderAI {
     this.markAt = -1e9;    // when it last marked an enemy (focus.js, FOCUS.ai)
     this.scoutTrip = null; // B.3: the bot sent to look at the wave target ({ id, x, z, sid, since })
     this.scoutAt = -1e9;   // when the last scouting trip ended
-    this.stats = { parties: {}, raids: 0, marks: 0 }; // for tools/sim.mjs
+    this.stats = { parties: {}, raids: 0, marks: 0, assaults: 0 }; // for tools/sim.mjs
+    this.assault = null;  // { members: Set(ids), size, since } while the team goes for the enemy stronghold (assaultThink)
+    this.assaultAt = ASSAULT.from - ASSAULT.every;
   }
 
   /** Hands the seat its generated modules once (the inventory system exists after the AI is built). */
@@ -531,15 +533,19 @@ export class CommanderAI {
     this.m.setOrder(this.team, { sid: null, ...o });
   }
 
+  /** Enemy soldiers are at the base (HOME_ALARM): every soldier is wanted there. */
+  get homeAlarm() { return this.m.time < (this.alarmUntil ?? -1); }
+
   giveOrders() {
     const m = this.m, team = this.team;
     const base = this.base;
     if (!base) return;
     // Base under real attack: everyone home until it's over.
     const intel = intelOf(m, team);
-    const raiders = [...m.players.values()].filter((p) => p.alive && p.team !== team && Math.hypot(p.pos.x - base.x, p.pos.z - base.z) < 75 && intel.sees(p));
-    const hurt = base.hp < base.maxHp * 0.85 && m.time - base.lastHit < 8;
-    if (raiders.length >= 3 || (raiders.length && hurt)) {
+    const raiders = [...m.players.values()].filter((p) => p.alive && p.team !== team && Math.hypot(p.pos.x - base.x, p.pos.z - base.z) < HOME_ALARM.range && intel.sees(p));
+    if (raiders.length >= HOME_ALARM.count || (raiders.length && m.time - (base.lastHit ?? -99) < HOME_ALARM.hit)) this.alarmUntil = m.time + HOME_ALARM.hold;
+    if (this.homeAlarm) {
+      this.endAssault();
       this.order({ kind: 'defend', x: base.x, z: base.z });
       this.markThink(null);
       this.trySurge();
@@ -547,9 +553,10 @@ export class CommanderAI {
       endCampParty(m, team);
       return;
     }
+    if (this.assaultThink(intel)) return;
     // A Vey raid marching at (or into) the base: defenders meet it where the raiders are; everyone when it is in.
     const raid = m.aliens ? raidOn(m, team) : null;
-    if (raid && raid.aliens.length >= BH.raidMin) {
+    if (raid && raid.aliens.length >= BH.raidMin && (raid.near || !m.lateGame)) { // late: only a raid that has arrived pulls anyone off the assault
       if (!this.raid) this.stats.raids++;
       this.raid = { ...raid, ids: new Set(raid.aliens.map((a) => a.id)) };
       if (raid.near >= BH.raidAllIn && !m.lateGame) {
@@ -581,38 +588,87 @@ export class CommanderAI {
     // enemy structure (B.3): it stays one until the team sees its spot empty.
     let target = this.target !== null ? intel.structure(this.target) : null;
     if (!target) {
-      this.wave = null;
       target = this.pickTarget(intel);
-      if (!target) { // U.4: nothing discovered to attack: the wave searches for the enemy stronghold
+      if (!target) { // U.4: nothing discovered to attack: the wave searches for the enemy stronghold, together (M.4)
         const sp = intel.searchPoint();
-        if (sp) { this.order({ kind: 'move', x: sp.x, z: sp.z }); const st = m.aiVision?.stats.scouting; if (st) st.searches = (st.searches ?? 0) + 1; }
+        if (!sp) { this.wave = null; return; }
+        if (this.wave && (!this.wave.search || this.wave.search.x !== sp.x || this.wave.search.z !== sp.z || m.time - this.wave.since > WAVE.push)) this.wave = null;
+        if (this.gatherWave(sp, sp)) return;
+        this.order({ kind: 'move', x: sp.x, z: sp.z });
+        const st = m.aiVision?.stats.scouting;
+        if (st) st.searches = (st.searches ?? 0) + 1;
         return;
       }
+      this.wave = null;
       this.target = target.id;
     }
     this.scoutThink(intel, target);
-    if (!this.wave) {
-      const ang = Math.atan2(base.x - target.x, base.z - target.z);
-      const rally = onLanes(m.map, { x: target.x + Math.sin(ang) * 95, z: target.z + Math.cos(ang) * 95 }, LANES.goalMargin);
-      this.wave = { phase: 'gather', rally, since: m.time };
-    }
+    if (this.gatherWave(target)) return;
     const w = this.wave;
-    if (w.phase === 'gather') {
-      const mine = [...m.players.values()].filter((p) => p.team === team && p.alive && p.role === 'soldier' && !this.busy(p.id));
-      const there = mine.filter((p) => Math.hypot(p.pos.x - w.rally.x, p.pos.z - w.rally.z) < 35).length;
-      if (there >= Math.max(2, Math.ceil(mine.length * 0.6)) || m.time - w.since > 40) {
-        w.phase = 'push';
-        w.since = m.time;
-      } else {
-        this.order({ kind: 'move', x: w.rally.x, z: w.rally.z });
-        return;
-      }
-    }
     this.order({ kind: 'attack', x: target.x, z: target.z, sid: target.id });
     this.markThink(target);
     // Soften the target from orbit as the wave goes in.
     if (m.time - w.since > 4) this.tryStrike(target, intel);
-    if (m.time - w.since > 90) { this.wave = null; this.target = null; } // regroup and rethink
+    if (m.time - w.since > WAVE.push) { this.wave = null; this.target = null; } // regroup and rethink
+  }
+
+  /** Starts, leads and ends an assault on the enemy stronghold (ASSAULT); true while one runs. */
+  assaultThink(intel) {
+    const m = this.m, team = this.team;
+    const soldiers = [...m.players.values()].filter((p) => p.team === team && p.bot && p.role === 'soldier');
+    if (!this.assault) {
+      if (m.time < ASSAULT.from || m.time - this.assaultAt < (m.lateGame ? ASSAULT.lateEvery : ASSAULT.every)) return false;
+      const fit = soldiers.filter((p) => p.alive && !p.bot.cmd);
+      if (!fit.length || fit.length < soldiers.length * ASSAULT.minAlive) return false;
+      fit.sort((a, b) => (b.bot.role === 'defend') - (a.bot.role === 'defend') || a.id - b.id); // a base defender stays, if there is one
+      const go = fit.slice(soldiers.length >= ASSAULT.guardFrom ? ASSAULT.homeGuard : 0);
+      this.assault = { members: new Set(go.map((p) => p.id)), size: go.length, since: m.time };
+      for (const p of go) { const b = p.bot; b.role = b.role === 'defend' ? 'attack' : b.role; b.hunt = null; b.camp = null; b.guard = null; b.gather = null; b.build = null; }
+      this.party = null;
+      this.defence = null;
+      endCampParty(m, team);
+      this.wave = null;
+      this.target = null;
+      this.stats.assaults++;
+    }
+    const A = this.assault;
+    for (const id of A.members) { const p = m.players.get(id); if (!p?.alive || p.team !== team || p.bot?.cmd) A.members.delete(id); } // the fallen do not trickle after it
+    const goal = intel.farBase(), known = intel.enemyBase();
+    if (A.members.size <= A.size * ASSAULT.giveUp || (this.wave?.phase === 'push' && m.time - this.wave.since > ASSAULT.push)) { this.endAssault(); return false; }
+    if (this.gatherWave(goal, null, A.members)) return true;
+    this.order({ kind: 'attack', x: goal.x, z: goal.z, sid: known?.id ?? null });
+    this.trySurge();
+    if (known) { this.markThink(known); this.tryStrike(known, intel); }
+    return true;
+  }
+
+  endAssault() {
+    if (!this.assault) return;
+    this.assault = null;
+    this.assaultAt = this.m.time;
+    this.wave = null;
+    this.target = null;
+  }
+
+  /** Gathers the wave at a rally point short of `to` (search: the point searched, or null): true while it still waits there for the others. */
+  gatherWave(to, search = null, members = null) {
+    const m = this.m, base = this.base;
+    if (!this.wave) {
+      const ang = Math.atan2(base.x - to.x, base.z - to.z), short = Math.max(WAVE.short, Math.hypot(base.x - to.x, base.z - to.z) * (members ? ASSAULT.shortShare : WAVE.shortShare));
+      const rally = onLanes(m.map, { x: to.x + Math.sin(ang) * short, z: to.z + Math.cos(ang) * short }, LANES.goalMargin);
+      this.wave = { phase: 'gather', rally, since: m.time, search };
+    }
+    const w = this.wave;
+    if (w.phase !== 'gather') return false;
+    const mine = [...m.players.values()].filter((p) => p.team === this.team && p.alive && p.role === 'soldier' && (members ? members.has(p.id) : !this.busy(p.id)));
+    const there = mine.filter((p) => Math.hypot(p.pos.x - w.rally.x, p.pos.z - w.rally.z) < WAVE.near).length;
+    if (there >= Math.max(2, Math.ceil(mine.length * (members ? 1 : WAVE.share))) || m.time - w.since > (members ? ASSAULT.wait : WAVE.wait)) {
+      w.phase = 'push';
+      w.since = m.time;
+      return false;
+    }
+    this.order({ kind: 'move', x: w.rally.x, z: w.rally.z });
+    return true;
   }
 
   /**

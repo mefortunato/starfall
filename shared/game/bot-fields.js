@@ -27,6 +27,8 @@ export function fieldFree(bot) {
   const p = bot.p;
   if (!p.alive || !p.pos || p.role !== 'soldier') return false;
   if (bot.role === 'defend' || bot.trip || bot.hunt || bot.camp || bot.guard || bot.cmd) return false;
+  if (bot.m?.teams?.[p.team]?.ai?.homeAlarm) return false;                                  // M.4: the base needs it
+  if (bot.m?.teams?.[p.team]?.ai?.assault?.members.has(p.id)) return false;                 // M.4: on the assault
   return p.maxHp <= 0 || p.hp / p.maxHp >= A.hpMin;
 }
 

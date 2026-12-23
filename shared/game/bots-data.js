@@ -45,7 +45,6 @@ export const TARGETING = {
   huntNest: 45,           // an alien of the nest the bot is hunting
   core: 25,               // the nest's Broodmother (killing it clears the nest)
   raid: 35,               // a raiding alien near our base
-  tyrant: -60,            // leave the Tyrant alone unless hunting the lair
   alienNotice: 8,         // m beyond an alien's aggro radius: close enough to deal with it anyway (when not on the way)
   buddy: 25,              // m: on the way to an order, aliens attacking a teammate this close (structure: × 1.6) count
 };
@@ -222,4 +221,38 @@ export const BOT_PERKS = {
     marksman: ['damage', 'crit', 'ranged'],
     medic: ['healer', 'support', 'sustain'],
   },
+};
+
+/**
+ * The AI commander's assaults (M.4, commander.js assaultThink): every so often the whole team but a home guard drops its other
+ * errands (fields, camps, hunts, gathering), forms up in its own half and goes for the enemy stronghold together.
+ */
+/** Enemy soldiers at the base (M.4): the commander calls everyone home, also from fields, camps and an assault of its own. */
+export const HOME_ALARM = {
+  range: 115,             // m around the stronghold in which seen enemy soldiers count
+  count: 2,               // so many of them raise it; a single one does when the stronghold was hit ...
+  hit: 8,                 // ... in the last so many s
+  hold: 10,               // s it lasts after the last sight, so the defence does not turn round when an attacker hides
+};
+export const ASSAULT = {
+  from: 420,              // s into the match: the first one (units and a camp or two come before it)
+  every: 210,             // s from the end of one to the start of the next
+  lateEvery: 20,          // the same once the Hive has surged (match.lateGame)
+  minAlive: 0.75,         // of the team's bots alive and healthy enough to start
+  homeGuard: 1,           // bots left behind on a team of at least `guardFrom`
+  guardFrom: 4,
+  shortShare: 0.65,       // the rally point is this share of the way short of the enemy base: in the team's own half, so it crosses the middle together
+  wait: 80,               // s at the rally point for the others
+  push: 150,              // s the push lasts at most
+  giveUp: 0.3,            // it ends once at most this share of its members is left
+};
+
+/** The AI commander's attack waves (commander.js gatherWave): soldiers meet at a rally point short of the goal, then push together. */
+export const WAVE = {
+  short: 95,              // the rally point is at least this many m short of the goal ...
+  shortShare: 0.45,       // ... and this share of the way from home: a far target is rallied for near the middle, not under its turrets
+  near: 35,               // m from it: arrived
+  share: 0.6,             // the wave goes in once this share of the free soldiers (at least 2) is there ...
+  wait: 75,               // ... or after this many s
+  push: 120,              // s a push lasts before the commander regroups and rethinks
 };

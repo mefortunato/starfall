@@ -180,7 +180,7 @@ export const BOT_GATHER = {
  */
 export const FIELD_AI = {
   joinBefore: 90,         // s: bots start walking this long before an announced window opens
-  maxDist: 400,           // m: only bots this near a field answer its window (P3.6: 340 left the centre field, ~330 m out, beyond bots healed at home)
+  maxDist: 700,           // m: only bots this near a field answer its window (the whole map: M.4 wants both teams at the centre field)
   share: { attack: 0.4, defend: 0.25 }, // of the team's bots, for a window of a field the enemy holds (or nobody) / the team's own
   roleWeight: { tank: 1.25, damage: 1, support: 0.9, healer: 0.9, pet: 0.8 }, // times the share (tanks hold the zone, pets lag)
   minSend: 2,             // a team sends at least this many if it has them

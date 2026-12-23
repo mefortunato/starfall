@@ -27,11 +27,11 @@ test('camp types are their own: mix and boss name only camp creatures, with our 
 });
 
 test('the numbers of each camp creature are exactly those of the Vey it replaced; the camp aggro table too', () => {
-  const OLD = { // a literal snapshot of the pre-Q.7b camp numbers
-    skitter: { hp: 45, speed: 11, radius: 0.55, height: 1.0, step: 0.8, aggro: 34, leash: 80, melee: { range: 0.9, dmg: 9, cooldown: 0.65, structMul: 0.8 }, defense: 5, xp: 4 },
-    spitter: { hp: 95, speed: 7.5, radius: 0.8, height: 1.7, step: 0.8, aggro: 46, leash: 85, spit: { range: 38, keepMin: 14, keepMax: 28, speed: 22, gravity: 16, dmg: 20, splash: 3, structMul: 1.2, cooldown: 2.4, hitRadius: 1.3, settle: 0.5 }, defense: 2, xp: 8 },
-    carapace: { hp: 480, speed: 5.6, radius: 1.3, height: 2.8, step: 1.1, aggro: 30, leash: 75, melee: { range: 1.6, dmg: 34, cooldown: 1.5, structMul: 2.2 }, front: 0.4, frontDot: 0.5, defense: 0, xp: 20 },
-    warden: { hp: 1100, speed: 4.8, radius: 1.9, height: 3.6, step: 1.3, aggro: 16, leash: 70, melee: { range: 2.2, dmg: 44, cooldown: 1.7, structMul: 2.4 }, defense: 0, xp: 60 },
+  const OLD = { // a literal snapshot (M.4: weak and unsocial)
+    skitter: { hp: 32, speed: 11, radius: 0.55, height: 1.0, step: 0.8, aggro: 20, leash: 80, melee: { range: 0.9, dmg: 2, cooldown: 0.65, structMul: 3.6 }, defense: 5, xp: 4 },
+    spitter: { hp: 60, speed: 7.5, radius: 0.8, height: 1.7, step: 0.8, aggro: 26, leash: 85, spit: { range: 38, keepMin: 14, keepMax: 28, speed: 22, gravity: 16, dmg: 4, splash: 3, structMul: 6, cooldown: 2.4, hitRadius: 1.3, settle: 0.5 }, defense: 2, xp: 8 },
+    carapace: { hp: 200, speed: 5.6, radius: 1.3, height: 2.8, step: 1.1, aggro: 18, leash: 75, melee: { range: 1.6, dmg: 5, cooldown: 1.5, structMul: 15 }, front: 0.4, frontDot: 0.5, defense: 0, xp: 20 },
+    warden: { hp: 550, speed: 4.8, radius: 1.9, height: 3.6, step: 1.3, aggro: 16, leash: 70, melee: { range: 2.2, dmg: 38, cooldown: 1.7, structMul: 2.4 }, defense: 0, xp: 60 },
   };
   for (const [t, old] of Object.entries(NEW)) {
     const d = ALIENS[t];
@@ -39,7 +39,7 @@ test('the numbers of each camp creature are exactly those of the Vey it replaced
     for (const k of Object.keys(d)) if (!['name', 'camp', 'stands'].includes(k)) assert.ok(k in OLD[old], `${t} has an extra number ${k}`);
     assert.equal(d.stands, old);
   }
-  for (const [t, old] of [['sporecap', 'skitter'], ['gloomtoad', 'spitter'], ['gravelmaw', 'carapace']]) assert.equal(CAMPS.aggro[t], { skitter: 22, spitter: 30, carapace: 18 }[old]);
+  for (const [t, old] of [['sporecap', 'skitter'], ['gloomtoad', 'spitter'], ['gravelmaw', 'carapace']]) assert.equal(CAMPS.aggro[t], { skitter: 14, spitter: 20, carapace: 12 }[old]);
   assert.deepEqual(CAMPS.mix.map((e) => [e.type, e.weight, e.minThreat, e.cap]), [['sporecap', 5, undefined, undefined], ['gloomtoad', 3, undefined, undefined], ['gravelmaw', 1.6, 4, 2]]);
 });
 

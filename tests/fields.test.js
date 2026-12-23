@@ -124,8 +124,11 @@ test('schedule: opening window announced at 1:30 and open 3:00-4:30 for every fi
   until(721);
   const a4 = msgs('ann')[3];
   assert.ok(a3 && a4);
-  assert.notEqual(a3.f[0], a2.f[0]);
-  assert.equal(new Set([a2.f[0], a3.f[0], a4.f[0]]).size, Math.min(3, n));
+  // Every second one is the centre field, equally far from both bases (WINDOWS.centreEvery, M.4); the others rotate.
+  const centre = m.map.fields.find((f) => f.kind === 'centre').n;
+  assert.equal(a2.f[0], centre);
+  assert.notEqual(a3.f[0], centre);
+  assert.equal(a4.f[0], centre);
 });
 
 test('nothing is captured outside a window', () => {

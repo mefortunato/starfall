@@ -6,8 +6,8 @@
 // - Sites: drawn from the map seed (mulberry32) in point-reflected pairs: a site and its mirror through the centre. The
 //   first `outpostPairs` pairs stand in the surround of an abandoned outpost (V.2d), the rest in open ground, always
 //   away from bases, wells, nests and supply sites. 6 to 10 camps by arena size.
-// - A camp: 4 to 8 small camp creatures (Sporecaps, Gloomtoads, a few Gravelmaws late) in a ring around the camp boss (Hoarfur). Mobs aggro one
-//   by one (shorter aggro than in nests, no nest alarm); the boss only wakes when it is hurt, when half the ring is dead
+// - A camp: 4 or 5 small camp creatures (Sporecaps, Gloomtoads, a few Gravelmaws late) in a ring around the camp boss (Hoarfur). Mobs aggro one
+//   by one (shorter aggro than in nests, no nest alarm); the boss only wakes when it is hurt, when its ring is dead (CAMPS.halfRing)
 //   (while the fight lasts) or when someone is inside its zone. Mobs and boss walk back and re-form when dragged out
 //   (leash); a cleared camp fills again after `respawnSeconds`. Retaliation leash (A.5): a hit from beyond the camp leash
 //   sends the camp's awake or provoked creatures after the shooter past it, with no evade (alien-brain.js retaliate).

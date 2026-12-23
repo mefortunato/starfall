@@ -87,3 +87,9 @@ export const tierOfItems = (items) => (items || []).reduce((t, id) => t || tierO
 /** { name, weapon, text } of a race's unit. */
 export const unitInfo = (race, tier) => (UNITS[race] || UNITS.terran)[cleanTier(tier) - 1];
 export const unitUnlocked = (tier, tech) => unitTier(tier).req.every((r) => tech.has(r));
+
+/** Perks and gear together add at most this much health (share of the race's) and damage to soldiers: less than one unit step. */
+export const UNIT_CAP = { health: 0.25, damage: 0.25, sources: ['inventory', 'perks', 'pperks'] };
+
+/** A kill pays the killer this share of what the victim's unit costs, on top of MATCH.killCredits. */
+export const BOUNTY = { share: 0.25 };

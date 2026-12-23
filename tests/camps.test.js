@@ -161,15 +161,15 @@ test('small mobs aggro one by one: a soldier at the edge pulls the near side, no
   const { m, p, cm } = setup({ seed: 7 });
   const raw = rawCamp(m, cm.list()[0].id);
   const mob = [...raw.mobs][0];
-  // 20 m straight outwards of one mob (inside every mob's aggro, but the opposite side of the ring is 35 m away).
+  // 12 m straight outwards of one mob (inside every mob's aggro, but the opposite side of the ring is 27 m away).
   const ox = mob.pos.x - raw.x, oz = mob.pos.z - raw.z, ol = Math.hypot(ox, oz);
-  place(m, p, mob.pos.x + ox / ol * 20, mob.pos.z + oz / ol * 20);
+  place(m, p, mob.pos.x + ox / ol * 12, mob.pos.z + oz / ol * 12);
   p.hp = p.maxHp = 1e6; // survive the fight
   run(m, 1.5);
   const hunting = [...raw.mobs].filter((x) => x.ai.tp === p);
   assert.ok(hunting.length >= 1, 'the near mob came for the soldier');
   assert.ok(hunting.length < raw.mobs.size, 'not the whole ring');
-  assert.ok([...raw.mobs].some((x) => d2(x.pos, p.pos) > 30 && !x.ai.tp), 'the far side stays put');
+  assert.ok([...raw.mobs].some((x) => d2(x.pos, p.pos) > 22 && !x.ai.tp), 'the far side stays put');
   assert.equal(raw.boss.ai.tp, null, 'the boss keeps still');
   assert.equal(raw.boss.aggro, CAMPS.aggro.bossZone);
 });

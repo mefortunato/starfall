@@ -25,6 +25,7 @@ import dronewright from '../extras/dronewright.js';
 import deadeye from '../extras/deadeye.js';
 
 const MODULES = [aegis, lifewright, ravager, herald, beastcaller, dronewright, deadeye];
+const BOSSES = new Set(['hoarfur', 'broodmother', 'tyrant', 'warden']);
 const mean = ([a, b]) => (a + b) / 2;
 
 export default function extras(match) {
@@ -120,7 +121,7 @@ export default function extras(match) {
       if (match.tickCount % 10 === 0 || match.tickCount === undefined) for (const p of match.players.values()) if (p.role === 'soldier') promote(p);
       each('tick', dt);
     },
-    onAlienKilled(a, killer) { if (killer?.arsenal && tierOfWeapon(killer.arsenal.cur)) gain(killer, CHARGE.creature); },
+    onAlienKilled(a, killer) { if (killer?.arsenal && tierOfWeapon(killer.arsenal.cur)) gain(killer, BOSSES.has(a.type) ? CHARGE.boss : CHARGE.creature); },
     loadout: (l, p) => outfit(l, api.who(p)),
     onSpawn(p) { api.clear(p); },
     onLeave(p) { each('clear', p); },
