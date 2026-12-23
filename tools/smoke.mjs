@@ -2427,6 +2427,18 @@ try {
     if (!/You 1\s*1 Regular/.test(await page.innerText('#duel-panel'))) throw new Error(`the score: ${await page.innerText('#duel-panel')}`);
     await page.keyboard.press('KeyJ'); await page.waitForTimeout(300);
     if (!/You 0\s*0 Veteran/.test(await page.innerText('#duel-panel'))) throw new Error('J should bring the next level');
+    // X.1 a profession's extra: K picks it, Shift+K its rank, Q uses the first move, and the bar shows the charge
+    await page.keyboard.press('KeyK'); await page.waitForTimeout(200); await page.keyboard.press('Shift+KeyK'); await page.waitForTimeout(200);
+    await D(() => { const { run } = window.duelT; run(5); });
+    await page.waitForTimeout(300);
+    const kit = await D(() => { const m = window.starfall.game.net.match; return { extra: m.duel.extra(0), bar: document.getElementById('extra-bar')?.innerText, state: m.duel.state }; });
+    if (kit.extra?.prof !== 'aegis' || kit.extra.rank !== 2 || !/Charge 40/.test(kit.bar) || !/Shockwave/.test(kit.bar) || !/Chain/.test(kit.bar)) throw new Error(`K should pick the Aegis at rank II: ${JSON.stringify(kit)}`);
+    await D(() => { const m = window.starfall.game.net.match; m.extras.charge(window.duelT.me, 100); window.duelT.run(0.1); });
+    await page.keyboard.press('KeyQ'); await page.waitForTimeout(200);
+    const slam = await D(() => { const m = window.starfall.game.net.match, k = m.guard.of(window.duelT.me).swing?.kind; window.duelT.run(0.7); return { k, charge: m.extras.charge(window.duelT.me) }; });
+    if (slam.k !== 'slam' || slam.charge !== 50) throw new Error(`Q should slam and cost 50: ${JSON.stringify(slam)}`);
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: path.join(out, 'duel-yard-extra.png') });
   });
 
   // A.6 attack timing bar: visible below crosshair in aim mode (cooling, pulse, reload) and tab mode (hidden idle, paused out of range), plus settings toggle.

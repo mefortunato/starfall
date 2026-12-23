@@ -18,6 +18,8 @@ import { sfx } from '../sfx.js';
 
 /** Which way a cut goes through its target, in the attacker's axes: [left, up, forward]. */
 const ALONG = { cutA: [0.86, -0.50, 0.1], cutB: [-0.97, -0.18, 0.1], riseA: [0.72, 0.66, 0.1], cleaveB: [-0.76, -0.62, 0.1], sweepA: [1, 0, 0.1], sweepB: [-1, 0, 0.1], heavy: [0, -1, 0.1], lunge: [0, 0.1, 1] };
+/** The moves of the profession extras (systems/extras.js) borrow a swing's lights. */
+const AS = { slam: 'heavy' }, asSwing = (k) => AS[k] ?? (U.colors[k] ? k : null);
 
 export default function guard(game) {
   let on = false, held = false, keyHeld = false, askedGuard = 0, askedSwing = 0, cueT = 0;
@@ -67,6 +69,9 @@ export default function guard(game) {
   }
 
   const ctl = {
+    say, punch, body: of,
+    /** Something other than a blade staggered soldier `id`. */
+    stagger(id, s) { const b = of(id); b.swing = null; b.guardAt = null; b.staggerUntil = performance.now() + s * 1000; for (const L of layers(id)) L.stagger(s); },
     get guarding() { return held; },                 // the guard button is down
     swing() {
       const now = performance.now();
@@ -85,10 +90,11 @@ export default function guard(game) {
   };
 
   function onSwing(m) {
-    const b = of(m.a), now = performance.now(), heavy = m.k === 'heavy' || tierOfWeapon(m.w) === 3;
+    const b = of(m.a), now = performance.now(), heavy = asSwing(m.k) === 'heavy' || tierOfWeapon(m.w) === 3;
     b.swing = { kind: m.k, at: now, until: now + m.s * 1000 };
     b.guardAt = null;
     for (const L of layers(m.a)) L.swing(m.k, m.s);
+    for (const sys of game.systems) sys.onWindup?.(m);
     if (m.a === mine()) { const t = game.soldier.now; game.hud.attackBar?.onAttack?.(t, t + (unitTier(tierOfWeapon(m.w)).swings[m.k]?.interval ?? 0)); }
     sfx.guard(heavy ? 'heavy' : 'windup', game.posOf(m.a));
   }
@@ -103,7 +109,7 @@ export default function guard(game) {
     const now = performance.now(), b = of(m.a), me = mine(), a = game.posOf(m.a), v = m.v ? game.posOf(m.v) : null, w = weaponOf(m.a) || 'blade';
     const kind = b.swing?.kind || 'light', heavy = kind === 'heavy', Al = layers(m.a), move = (inFirst(m.a) ? Al[Al.length - 1] : Al[0])?.move?.id || 'cutA';
     b.swing = null;
-    if (m.r === 'stop') { Al.forEach((L) => L.halt()); if (m.a === me) say(U.text.stop, 'bad'); else say(U.text.stopped, 'good'); return; }
+    if (m.r === 'stop') { Al.forEach((L) => L.halt()); if (m.a === me) say(m.k && m.k !== 'heavy' ? U.text.stopMove : U.text.stop, 'bad'); else say(U.text.stopped, 'good'); return; }
     Al.forEach((L) => L.land());
     if (!v || !a) return;
     // a creature or a building is hit where the blade meets it, not at its middle
@@ -147,7 +153,7 @@ export default function guard(game) {
 
   /** One soldier's lights after it was posed: `side` body or view, `blade` the weapon object, `shown` whether this side is on screen. */
   function light(id, b, side, L, blade, shown, now, dt) {
-    const R = lookOf(id, b, side), T = U.trail, kind = b.swing?.kind || L.move?.kind || 'light', up = b.guardAt !== null, cutting = shown && L.cutting && !!blade;
+    const R = lookOf(id, b, side), T = U.trail, did = b.swing?.kind || L.move?.kind || 'light', kind = asSwing(did) || 'light', up = b.guardAt !== null, cutting = shown && L.cutting && !!blade && !!asSwing(did), coated = b.coatUntil > now;
     if (cutting && !R.was) {
       R.trail.life = T.life[kind]; R.trail.from = blade.userData.holds?.kind === 'maul' ? T.head : null; R.trail.color(U.colors[kind], T.hdr[side]);
       sfx.shot(weaponOf(id) || 'blade', game.posOf(id));
@@ -157,7 +163,7 @@ export default function guard(game) {
     if (!shown) R.trail.count = 0;
     R.trail.update(L.stop > 0 ? 0 : dt, blade, cutting);
     const wind = b.swing && now < b.swing.until ? Math.min(1, (now - b.swing.at) / (b.swing.until - b.swing.at) / U.edge.rise) : 0;
-    R.edge.update(shown ? blade : null, wind * wind * U.edge[kind] * (side === 'view' ? 0.5 : 1), U.colors[kind]);
+    R.edge.update(shown ? blade : null, Math.max(wind * wind * U.edge[kind], coated ? U.edge.coat : 0) * (side === 'view' ? 0.5 : 1), coated ? b.coat : U.colors[kind]);
     R.ward.update(dt, up, up ? Math.max(0, 1 - (now - b.guardAt) / (unitOf(id).guard.fresh * 1000)) : R.ward.u.left.value, shown);
     return R;
   }
@@ -201,7 +207,7 @@ export default function guard(game) {
     if (!held) ctl.swing();
   }
 
-  function clear() { for (const b of bodies.values()) { b.guardAt = null; b.swing = null; b.staggerUntil = 0; } for (const id of bodies.keys()) layers(id).forEach((L) => L.clear()); held = false; }
+  function clear() { for (const b of bodies.values()) { b.guardAt = null; b.swing = null; b.staggerUntil = 0; b.coatUntil = b.dosed = 0; } for (const id of bodies.keys()) layers(id).forEach((L) => L.clear()); held = false; }
 
   // the guard key (the only guard in tab mode, where the right button turns the camera)
   const typing = (e) => game.chatting || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '');

@@ -4,7 +4,7 @@
 //
 // match.duel = { level(team), setLevel(n), unit(team), setUnits([a, b]), wins: [aurex, unbound], rounds, state: 'wait' | 'ready' | 'fight' | 'over', until, log }
 //   log: one { winner (team or null for a double kill), seconds, hp } per finished round.
-// Messages in: duellevel { n }, duelunits { me, foe } (tiers). Out: duel { k: ready | fight | over, until, level, units: [mine, the rival's], wins, streak, rounds, winner?, pos?, yaw? }.
+// Messages in: duellevel { n }, duelunits { me, foe } (tiers), duelextras { me, foe } ({ prof, rank } or null). Out: duel { k: ready | fight | over, until, level, units: [mine, the rival's], wins, streak, rounds, winner?, pos?, yaw? }.
 // welcome.sys.duel = { level, units, levels: [names], target, ring: { x, z, r }, walls: [...], wins, streak, rounds }.
 
 import { getRace } from '../../races.js';
@@ -20,6 +20,8 @@ import melee from './melee.js';
 import stamina from './stamina.js';
 import units from './units.js';
 import guard from './guard.js';
+import extras from './extras.js';
+import { EXTRAS } from '../extras-data.js';
 
 /** A level, open spot away from both bases; the search order depends on the seed. */
 function findSpot(m) {
@@ -46,6 +48,9 @@ export default function duel(match) {
   const opt = match.settings.duel ?? {};
   const levels = opt.levels ?? [opt.level ?? YARD.defaultLevel, opt.level ?? YARD.defaultLevel];   // per team (bot against bot)
   const tiers = [...(opt.units ?? YARD.defaultUnits)];                                          // per team
+  /** What a side fights with besides its blade: { prof, rank } or null. */
+  const cleanExtra = (e) => (EXTRAS[e?.prof] && Math.round(e.rank) >= 1 ? { prof: e.prof, rank: Math.min(3, Math.round(e.rank)) } : null);
+  const extra = [0, 1].map((t) => cleanExtra(opt.extras?.[t]));                                // per team
   const clampLevel = (n) => Math.max(1, Math.min(DUEL_LEVELS.length, Math.round(Number(n)) || YARD.defaultLevel));
   for (const t of match.teams) { t.ai.update = () => {}; t.order = null; }     // no base building here
   const ring = { ...findSpot(match), r: YARD.radius };
@@ -55,6 +60,9 @@ export default function duel(match) {
     ring, wins: [0, 0], rounds: 0, streak: 0, state: 'wait', until: 0, log: [],
     level: (team) => clampLevel(levels[team]),
     unit: (team) => cleanTier(tiers[team]),
+    extra: (team) => extra[team],
+    /** Each side's extra, [aurex, unbound]. */
+    setExtras(list) { extra[0] = cleanExtra(list?.[0]); extra[1] = cleanExtra(list?.[1]); restart(); },
     setLevel(n) {
       levels[0] = levels[1] = clampLevel(n);
       restart();
@@ -94,11 +102,13 @@ export default function duel(match) {
     const st = match.stamina?.of(p);
     if (st) { st.v = 100; st.idle = 1e9; }
     match.guard.clear(p);
+    match.extras.set(p, api.extra(p.team)?.prof, api.extra(p.team)?.rank ?? 0);
+    match.extras.clear(p);
     match.actions.reset?.(p);
   }
 
   const news = (k, p, more) => p.client?.send({
-    t: 'duel', k, until: Math.round(api.until * 100) / 100, level: api.level(1 - p.team), units: [api.unit(p.team), api.unit(1 - p.team)], wins: api.wins, streak: api.streak, rounds: api.rounds, ...more,
+    t: 'duel', k, until: Math.round(api.until * 100) / 100, level: api.level(1 - p.team), units: [api.unit(p.team), api.unit(1 - p.team)], extras: [api.extra(p.team), api.extra(1 - p.team)], wins: api.wins, streak: api.streak, rounds: api.rounds, ...more,
   });
 
   function begin() {
@@ -157,16 +167,17 @@ export default function duel(match) {
     messages: {
       duellevel(p, msg) { api.setLevel(msg.n); },
       duelunits(p, msg) { const u = [cleanTier(msg.me), cleanTier(msg.foe)]; api.setUnits(p.team ? u.reverse() : u); },
+      duelextras(p, msg) { const e = [msg.me, msg.foe]; api.setExtras(p.team ? e.reverse() : e); },
     },
 
-    welcome: (p) => ({ level: api.level(1 - p.team), units: [api.unit(p.team), api.unit(1 - p.team)], levels: DUEL_LEVELS.map((l) => l.name), target: YARD.target, ring, wins: api.wins, streak: api.streak, rounds: api.rounds }),
+    welcome: (p) => ({ level: api.level(1 - p.team), units: [api.unit(p.team), api.unit(1 - p.team)], extras: [api.extra(p.team), api.extra(1 - p.team)], levels: DUEL_LEVELS.map((l) => l.name), target: YARD.target, ring, wins: api.wins, streak: api.streak, rounds: api.rounds }),
   };
 }
 
-export const YARD_SYSTEMS = [aim, actions, melee, stamina, units, guard, duel];
+export const YARD_SYSTEMS = [aim, actions, melee, stamina, units, extras, guard, duel];
 
-/** Options for `new Match(...)`: a yard at `level` (1..5), or `levels` [aurex, unbound] for bot against bot; `units`: their tiers. */
-export const yardOptions = ({ seed, level, levels, units, log }) => ({
-  seed, soldiers: YARD.soldiers, systems: YARD_SYSTEMS, log, settings: { ...YARD.settings, duel: { level, levels, units } },
+/** Options for `new Match(...)`: a yard at `level` (1..5), or `levels` [aurex, unbound] for bot against bot; `units`: their tiers, `extras`: { prof, rank } or null each. */
+export const yardOptions = ({ seed, level, levels, units, extras: own, log }) => ({
+  seed, soldiers: YARD.soldiers, systems: YARD_SYSTEMS, log, settings: { ...YARD.settings, duel: { level, levels, units, extras: own } },
 });
 

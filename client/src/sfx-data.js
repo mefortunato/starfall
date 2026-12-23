@@ -32,6 +32,14 @@ export const RECIPES = {
   'guard.clash': { vol: 0.9, cool: 60, prio: 3, vary: 0.05, layers: [n('highpass', 2600, 0.8, 0.08, 1), o('square', 1180, 0.4, 0.16, { f2: 1120 }), o('sine', 1770, 0.5, 0.24, { f2: 1720 }), o('sine', 120, 0.14, 0.5, { f2: 60 })] },
   'guard.soft': { vol: 0.6, cool: 60, prio: 3, vary: 0.05, layers: [n('bandpass', 1300, 0.9, 0.12, 1), o('triangle', 380, 0.14, 0.3, { f2: 220 })] },
   'guard.break': { vol: 1, cool: 100, prio: 3, vary: 0.03, layers: [n('lowpass', 1400, 0.6, 0.4, 1, { f2: 300 }), o('sawtooth', 700, 0.35, 0.25, { f2: 90 }), o('sine', 100, 0.35, 0.6, { f2: 38 })] },
+  // ---- profession extras (systems/extras.js)
+  'extra.gather': { vol: 0.6, cool: 100, prio: 3, vary: 0.03, layers: [o('sawtooth', 60, 0.6, 0.35, { f2: 190, att: 0.4 }), n('lowpass', 300, 0.8, 0.6, 0.7, { f2: 900, att: 0.4 })] },
+  'extra.slam': { vol: 1, cool: 80, prio: 3, vary: 0.03, layers: [n('lowpass', 700, 0.6, 0.6, 1, { f2: 160 }), o('sine', 95, 0.5, 0.8, { f2: 32 }), n('bandpass', 1800, 0.8, 0.18, 0.4)] },
+  'extra.chain': { vol: 0.7, cool: 80, prio: 3, vary: 0.05, layers: [n('bandpass', 3200, 4, 0.35, 0.9, { f2: 1900 }), o('square', 640, 0.3, 0.14, { f2: 210 }), o('triangle', 1500, 0.18, 0.2, { f2: 900 })] },
+  'extra.coat': { vol: 0.5, cool: 80, prio: 2, vary: 0.04, layers: [n('bandpass', 900, 2, 0.4, 0.8, { f2: 2600, att: 0.08 }), o('sine', 300, 0.35, 0.3, { f2: 520 })] },
+  'extra.dose': { vol: 0.35, cool: 60, prio: 2, vary: 0.08, layers: [n('bandpass', 1400, 3, 0.16, 0.8, { f2: 500 }), o('sine', 520, 0.12, 0.3, { f2: 260 })] },
+  'extra.vial': { vol: 0.35, cool: 80, prio: 2, vary: 0.05, layers: [n('bandpass', 1200, 1, 0.2, 0.8, { f2: 2400, att: 0.05 })] },
+  'extra.burst': { vol: 0.7, cool: 80, prio: 3, vary: 0.05, layers: [n('highpass', 3800, 0.9, 0.12, 0.8), n('lowpass', 900, 0.7, 0.9, 0.8, { f2: 260 }), o('sine', 220, 0.3, 0.3, { f2: 90 })] },
   'swing.heavy': { vol: 0.8, cool: 120, prio: 3, vary: 0.04, layers: [n('lowpass', 260, 0.6, 0.35, 1, { f2: 700, att: 0.06 }), o('sine', 160, 0.3, 0.3, { f2: 50 })] },
   // ---- impacts and hit confirmation
   'impact.flesh': { vol: 0.28, cool: 45, prio: 2, vary: 0.1, layers: [n('lowpass', 700, 0.8, 0.09, 1), o('sine', 180, 0.08, 0.5, { f2: 90 })] },

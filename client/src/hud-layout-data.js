@@ -60,6 +60,7 @@ export const PANELS = {
   // ---- bottom row (never shared)
   'action-bar': { region: 'bottom', order: 10, priority: 100, steps: [] },
   'duel-keys': { region: 'bottom', order: 12, priority: 100, steps: [] },   // Duel Yard only: guard break and Lunge, with their cooldowns
+  'extra-bar': { region: 'bottom', order: 13, priority: 100, steps: [] },   // charge and the moves of the profession's extra (systems/extras.js)
   'command-bar': { sel: '#cmdbar', region: 'bottom', order: 11, priority: 100, steps: [] },
   'profession-badge': { region: 'bottom', order: 21, priority: 100, steps: [] },
   vitals: { sel: '#vitals', region: 'bottom', order: 22, priority: 100, steps: [] },

@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { YARD } from '../../../shared/game/duel-data.js';
 import { makeArsenal } from '../../../shared/game/arsenal.js';
 import { UNIT_TIERS, TOP_TIER, unitTier, unitInfo, tierOfItems } from '../../../shared/game/units-data.js';
+import { EXTRAS } from '../../../shared/game/extras-data.js';
+import { EXTRAS_UI } from '../extras-ui-data.js';
 import { DUEL_UI as U, GUARD_UI } from '../guard-ui-data.js';
 import { ringWalls } from '../../../shared/game/duel-ring.js';
 import { placePanel } from '../hud-layout.js';
@@ -78,6 +80,28 @@ export default function duel(game) {
     sfx.ui();
   }
 
+  /** What I (0) or my rival (1) fight with besides the blade: { prof, rank } or null. */
+  function setExtra(side, e) {
+    const want = [...S.extras];
+    want[side] = e;
+    try { localStorage.setItem('starfall.duelExtras', JSON.stringify(want)); } catch { /* private window */ }
+    game.net.send({ t: 'duelextras', me: want[0], foe: want[1] });
+    sfx.ui();
+  }
+  const PROFS = [null, ...Object.keys(EXTRAS)], profName = (id) => game.professionName?.(id) ?? id[0].toUpperCase() + id.slice(1);
+  const nextExtra = (side) => { const e = S.extras[side], p = PROFS[(PROFS.indexOf(e?.prof ?? null) + 1) % PROFS.length]; setExtra(side, p && { prof: p, rank: e?.rank ?? 1 }); };
+  function extraPills(side) {
+    const e = S.extras[side], b = h('button', e ? 'on' : '', e ? `${profName(e.prof)} · ${EXTRAS[e.prof].name}` : EXTRAS_UI.text.none);
+    b.type = 'button'; b.onclick = () => { nextExtra(side); b.blur(); };
+    b.title = e ? EXTRAS[e.prof].ranks.slice(0, e.rank).map((r) => `${r.name}: ${r.text}`).join('\n') : '';
+    return [h('kbd', null, EXTRAS_UI.pick[side].label), b, ...(e ? EXTRAS_UI.ranks.map((name, i) => {
+      const r = h('button', e.rank === i + 1 ? 'on' : '', name);
+      r.type = 'button'; r.title = `${EXTRAS[e.prof].ranks[i].name}: ${EXTRAS[e.prof].ranks[i].text}`;
+      r.onclick = () => { setExtra(side, { ...e, rank: i + 1 }); r.blur(); };
+      return r;
+    }) : [])];
+  }
+
   /** My hands get the weapon of the unit the match gave me. */
   function arm() {
     const s = game.soldier;
@@ -103,7 +127,7 @@ export default function duel(game) {
       b.type = 'button'; b.title = `${info.weapon}: ${info.text}`;
       b.onclick = () => { setUnit(side, T.tier); b.blur(); };
       return b;
-    })));
+    }), h('i', 'dy-gap'), ...extraPills(side)));
   }
 
   function shout(text, tone = '', ms = 900) {
@@ -114,9 +138,11 @@ export default function duel(game) {
   }
 
   function onDuel(m) {
-    Object.assign(S, { level: m.level, units: m.units ?? S.units, wins: m.wins, streak: m.streak, rounds: m.rounds });
+    Object.assign(S, { level: m.level, units: m.units ?? S.units, extras: m.extras ?? S.extras, wins: m.wins, streak: m.streak, rounds: m.rounds });
+    game.duelExtras = S.extras;
     render();
     if (m.k === 'ready') {
+      game.systems.find((s) => s.id === 'extras')?.clear();
       arm();
       game.soldier.yaw = m.yaw; game.soldier.rig.orbit = 0;
       game.systems.find((s) => s.id === 'guard')?.clear();
@@ -133,6 +159,12 @@ export default function duel(game) {
     if (e.code === U.level.code) { setLevel(S.level % S.levels.length + 1); e.preventDefault(); e.stopImmediatePropagation(); return; }
     const side = [U.unit.code, U.foeUnit.code].indexOf(e.code);
     if (side >= 0) { setUnit(side, S.units[side] % TOP_TIER + 1); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    const x = EXTRAS_UI.pick.findIndex((k) => k.code === e.code);
+    if (x >= 0) {
+      const c = S.extras[x];
+      if (!e.shiftKey) nextExtra(x); else if (c) setExtra(x, { ...c, rank: c.rank % 3 + 1 });
+      e.preventDefault(); e.stopImmediatePropagation(); return;
+    }
     if (e.code !== U.lunge.code && e.code !== U.breaker.code) return;
     e.preventDefault(); e.stopImmediatePropagation();
     const foe = rival();
@@ -145,6 +177,7 @@ export default function duel(game) {
     onWelcome(data) {
       if (!data) return;
       S = { ...data };
+      game.duelExtras = S.extras;
       game.helpText = U.text.help;
       game.freeView = true;           // a duel may be watched from behind: the wheel zooms (systems/aim.js)
       const rig = game.soldier.rig, cam = GUARD_UI.camera;

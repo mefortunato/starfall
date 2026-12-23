@@ -22,6 +22,7 @@
 #duel-shout.good { color: #7fe9ff; }
 #duel-shout.bad { color: #ff9a4d; }
 /* What a battle shows and a duel does not need. */
-body.duel-yard .hl-panel:not([data-hud-panel^='duel-'], #vitals, #help, #chat),
+body.duel-yard .hl-panel:not([data-hud-panel^='duel-'], #extra-bar, #vitals, #help, #chat),
 body.duel-yard :is(#attack-bar, #order-marker) { display: none !important; }
 body.duel-yard #help { opacity: 1; color: #dbe7f2; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+#duel-panel .dy-gap { width: 14px; }

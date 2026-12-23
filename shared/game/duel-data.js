@@ -6,7 +6,7 @@ export const YARD = {
   soldiers: 1,
   hp: 160,                  // health of the first unit, whatever the race; the unit adds its own
   radius: 16,               // inside of the ring wall
-  wall: { count: 24, height: 2.4, thick: 0.35 },
+  wall: { count: 24, height: 4, thick: 0.35 },
   start: 6,                 // each duellist's distance from the centre at the start of a round
   countdown: 2,             // both stand ready, nobody can swing
   over: 2.6,                // after a kill, before the next round

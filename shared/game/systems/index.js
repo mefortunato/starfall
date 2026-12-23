@@ -78,6 +78,8 @@
 //                                             //   multiplies damage; one entry at x, z by default);
 //                                             // surge: radius, heal (soldiers), repair (structures).
 //       onPower(team, kind, x, z) {},         // after a power was cast (a strike's hits land later)
+//       swingTime(mul, p) { return mul; },    // x the windup and interval of p's melee swings (guard.js)
+//       onBlow(p, targetId, result, swing) {}, // a melee swing of p landed: hit | guard | held | break (guard.js)
 //       actionCooldown(seconds, p, actionId) { return seconds; }, // cooldown a soldier's action starts with (C.2 actions)
 //       alienXp(xp, alien, team) { return xp; },          // team alien XP of an alien kill before catch-up and perks (N.5c: camps 0, nests boosted)
 //       petMods(mods, owner) { return mods; }, // a pet's multipliers when soldier owner calls it ({ hpMul, dmgMul, speedMul, repairMul, regenShare }; personal perks)

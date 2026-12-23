@@ -4,6 +4,7 @@
 
 import { DUEL_LEVELS, DUEL_BOT as B } from './duel-data.js';
 import { offAngle } from './systems/guard.js';
+import { useExtra, slamJump, dodgeChance } from './bot-extras.js';
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -26,6 +27,7 @@ export class DuelBot {
     this.seenSwing = null; this.seenStagger = 0; this.seenGuard = null;
     this.guardFrom = null; this.guardTo = 0; this.noticed = 0; this.strikeAt = null; this.strikeKind = 'light';
     this.next = this.m.time + this.within(this.L.pause) * 0.5;
+    this.jumpAt = null;
     this.side = this.chance(0.5) ? 1 : -1; this.sideAt = 0;
     this.backUntil = 0; this.near = this.reach() + this.within(B.inReach);
   }
@@ -45,7 +47,9 @@ export class DuelBot {
     if (f.swing && f.swing !== this.seenSwing && f.swing.at < t) {      // (never within the tick it began: the order of play must not matter)
       this.seenSwing = f.swing;
       const at = t + this.within(L.react);
-      if (d < this.reach(foe) + B.threat && !me.swing) {
+      const jump = slamJump(m, this.p, foe, d), far = f.swing.kind === 'hook';
+      if (jump !== null) { if (this.chance(dodgeChance(this.skill))) this.jumpAt = Math.max(at, jump); }
+      else if ((far || (d < this.reach(foe) + B.threat && f.swing.kind !== 'vial')) && !me.swing) {
         if (f.swing.kind === 'heavy' && this.chance(L.stop)) this.strike(at - t);
         else if (this.chance(L.read)) {
           this.noticed = f.swing.at + B.hold;    // until then its own swing may still start: a trade
@@ -89,6 +93,10 @@ export class DuelBot {
       else if (t >= this.guardFrom && me.guardAt === null) G.raise(p);
     } else if (me.guardAt !== null) G.lower(p);
 
+    // Its profession's extra, and a jump over the other side's Shockwave.
+    if (this.jumpAt !== null && t >= this.jumpAt) { this.jump = p.onGround; if (t > this.jumpAt + 0.2) this.jumpAt = null; }
+    if (this.guardFrom === null && this.strikeAt === null && !me.swing && !G.staggered(p) && useExtra(m, p, foe, d, this.skill, dt)) return;
+
     // Attack.
     const facing = offAngle(p.pos, p.yaw, foe.pos) < B.aimed, open = (this.guardFrom === null || t < this.noticed) && !me.swing && !G.staggered(p);
     if (this.strikeAt === null && open && t >= this.next && d < this.near) {
@@ -111,8 +119,10 @@ export class DuelBot {
     const wait = this.reach(foe) + B.wait, goal = going ? this.reach() + B.hit : B.close + (wait - B.close) * L.space;
     let fwd = d > goal + 0.2 ? 1 : d < (going ? B.close : goal - 0.3) ? -1 : 0;
     if (!going && t < this.backUntil && L.space > 0.4 && d < wait) fwd = -1;
+    const cloud = L.space > 0.4 && !going ? m.extras?.cloudAt(p) : null;      // walk out of a Lethargy cloud
     const s = d < B.runFrom ? this.side * L.strafe : 0;
     let x = ux * fwd - uz * s, z = uz * fwd + ux * s;
+    if (cloud) { x += (p.pos.x - cloud.x) * 0.5; z += (p.pos.z - cloud.z) * 0.5; }
     const l = Math.hypot(x, z);
     if (l > 1) { x /= l; z /= l; }
     this.wish.x = x; this.wish.z = z;

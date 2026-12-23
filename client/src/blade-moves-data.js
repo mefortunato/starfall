@@ -228,6 +228,22 @@ BLADE_SETS.heavy = {
     },
 };
 
+// the profession extras: something thrown with the left hand while the blade waits; a maul keeps both hands and is thrust out instead
+const CAST = {
+  body: [
+    { t: 0.50, ease: 'out', pos: [-0.24, -0.20, 0.22], dir: [0.10, 0.84, 0.52], up: [-0.55, 0.45, -0.70], yaw: 0.42, lean: -0.08, hips: 0.10, off: [0.44, 0.16, -0.06], foot: [0.05, -0.08, 0.36] },
+    { t: 1.00, ease: 'in', pos: [-0.30, -0.20, 0.14], dir: [-0.10, 0.80, 0.58], up: [-0.55, 0.45, -0.70], yaw: -0.52, lean: 0.24, hips: -0.30, off: [0.08, 0.12, 0.62], foot: [0.10, 0.14, 0.46] },
+    { t: 1.18, ease: 'out', pos: [-0.30, -0.20, 0.14], dir: [-0.10, 0.80, 0.58], up: [-0.55, 0.45, -0.70], yaw: -0.56, lean: 0.24, hips: -0.32, off: [0.06, 0.02, 0.58], foot: [0.10, 0.14, 0.46] },
+  ],
+  view: [
+    { t: 0.50, ease: 'out', pos: [0.290, -0.300, -0.460], dir: [-0.08, 0.92, -0.38], up: [0.62, 0.45, 0.60], fore: [-0.05, 0.54, -0.84], off: V_FREE },
+    { t: 1.00, ease: 'in', pos: [0.330, -0.330, -0.420], dir: [0.10, 0.90, -0.42], up: [0.62, 0.45, 0.60], fore: [-0.03, 0.56, -0.83], off: V_FREE },
+    { t: 1.18, ease: 'out', pos: [0.330, -0.330, -0.420], dir: [0.10, 0.90, -0.42], up: [0.62, 0.45, 0.60], fore: [-0.03, 0.56, -0.83], off: V_FREE },
+  ],
+};
+for (const [name, S] of Object.entries(BLADE_SETS)) for (const side of ['body', 'view']) S[side].moves.cast = name === 'heavy' ? S[side].moves.lunge : CAST[side];
+
+
 /** Timing and springs shared by every set. */
 export const BLADE_MOTION = {
   blend: { move: 0.10, guard: 0.09, lower: 0.18, stagger: 0.10, back: 0.26, stop: 0.12 },   // s to pass from whatever the pose was into this one

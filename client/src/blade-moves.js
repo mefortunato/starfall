@@ -34,6 +34,8 @@ function mix(o, a, b, u) {
   return o;
 }
 
+/** Moves of the profession extras that borrow another; anything unknown is thrown with the left hand. */
+const CASTS = { slam: 'heavy' };
 const compiled = new Map(), HOLD = { grip: 'grip', brace: 'brace' };
 /** A set's poses ready to play: { ready, guard, stagger, moves: { id: [{ t, ease, p }] }, chain, chainFor, carry, hold }. */
 export function bladeSet(name = 'light', side = 'body') {
@@ -68,7 +70,7 @@ export class BladeLayer {
     let id = kind;
     if (kind === 'light') { this.step = this.time - this.chainAt > S.chainFor ? 0 : (this.step + 1) % S.chain.length; this.chainAt = this.time; id = S.chain[this.step]; }
     this.enter('move', M.blend.move);
-    this.move = { id, kind, keys: S.moves[id], windup };
+    this.move = { id, kind, keys: S.moves[id] ?? S.moves[CASTS[kind] ?? 'cast'], windup };
     return id;
   }
   guard(on) {

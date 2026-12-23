@@ -1,5 +1,6 @@
 // Bot against bot in the Duel Yard (DESIGN §17.19, package M.1): how long duels last and how much skill decides.
 //   node tools/duel-yard.mjs [--rounds 40] [--seed 1] [--pairs 1-1,3-3,1-2] [--units 1-1]
+//   node tools/duel-yard.mjs --extras aegis1-none   with a profession's extra (name + rank); both sides are played in turn
 //   node tools/duel-yard.mjs --matrix 3 [--rounds 60]     every unit against every unit at one level
 // Prints, per pair of levels: the first level's wins, contact time, how the blows ended. Exports runYard for the tests.
 
@@ -7,19 +8,28 @@ import { fileURLToPath } from 'node:url';
 import { Match } from '../shared/game/match.js';
 import { yardOptions } from '../shared/game/systems/duel.js';
 
-export function runYard({ levels, units, rounds = 40, seed = 1, limit = 120 }) {
-  const m = new Match(yardOptions({ seed, levels, units }));
+export function runYard({ levels, units, extras, rounds = 40, seed = 1, limit = 120 }) {
+  const m = new Match(yardOptions({ seed, levels, units, extras }));
   while (m.duel.rounds < rounds && m.time < rounds * limit) m.tick(0.05);
   const log = m.duel.log, secs = log.map((r) => r.seconds).sort((a, b) => a - b);
   return {
     levels, rounds: log.length, wins: m.duel.wins, double: log.filter((r) => r.winner === null).length,
-    median: secs[secs.length >> 1], p10: secs[Math.floor(secs.length * 0.1)], p90: secs[Math.floor(secs.length * 0.9)], stats: m.guard.stats,
+    median: secs[secs.length >> 1], p10: secs[Math.floor(secs.length * 0.1)], p90: secs[Math.floor(secs.length * 0.9)], stats: m.guard.stats, used: m.extras.used,
   };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const opt = (n, d) => { const i = process.argv.indexOf(`--${n}`); return i > 0 ? process.argv[i + 1] : d; };
   const units = opt('units', '1-1').split('-').map(Number), level = Number(opt('matrix', 0));
+  const extra = (s) => { const x = /^([a-z]+)([123])$/.exec(s); return x && x[1] !== 'none' ? { prof: x[1], rank: +x[2] } : null; };
+  if (opt('extras')) {      // one line per pair: a,b,c compared with every level given
+    for (const pair of opt('extras').split(',')) for (const lv of opt('levels', '3,5').split(',').map(Number)) {
+      const [a, b] = pair.split('-').map(extra), n = Number(opt('rounds', 40)), seed = Number(opt('seed', 1)), o = { levels: [lv, lv], units, rounds: n };
+      const x = runYard({ ...o, extras: [a, b], seed }), y = runYard({ ...o, extras: [b, a], units: [...units].reverse(), seed: seed + 1 }), w = [x.wins[0] + y.wins[1], x.wins[1] + y.wins[0]];
+      console.log(`${pair.padEnd(26)} L${lv}  ${w.join(' - ').padEnd(9)} ${Math.round(100 * w[0] / (w[0] + w[1]))}%  ${x.median.toFixed(1)} s  ${JSON.stringify(x.used).replaceAll('extra.', '')}`);
+    }
+    process.exit(0);
+  }
   const list = level ? [[1, 1], [2, 2], [3, 3], [1, 2], [1, 3], [2, 3]].map((u) => ({ units: u, levels: [level, level] })) : null;
   const pairs = opt('pairs', '1-1,2-2,3-3,4-4,5-5,2-1,3-2,4-3,5-4,3-1,5-1').split(',').map((s) => s.split('-').map(Number));
   console.log('levels  units  wins      double  seconds p10/median/p90   swings  hit  guarded  held  broken  missed  stopped');

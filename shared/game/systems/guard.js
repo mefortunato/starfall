@@ -7,13 +7,14 @@
 // Swings are started by aim.js (a `shot` with a unit's weapon), combat.js (auto-attack in tab mode) and melee.js (Lunge, Stagger).
 //
 // match.guard (people and bots alike):
-//   swing(p, kind) → null | error        kind: light | lunge | heavy. Lowers the guard first. Errors: frozen, dead, weapon, staggered, busy
+//   swing(p, kind, K?, land?) → null | error   kind: light | lunge | heavy, or a move of its own (extras.js). Lowers the guard first. Errors: frozen, dead, weapon, staggered, busy
 //   raise(p) / lower(p)                  null | error (also: again, stamina)
 //   of(p) → { swing: { kind, at, impact, free } | null, guardAt | null, staggerUntil, nextSwing, nextGuard }   (read only)
 //   unit(p)                              the UNIT_TIERS record of the melee weapon p carries
 //   guarding(p, from) → null | 'fresh' | 'held'   would p's guard stop a blow from position `from` now?
 //   bite(p, from) → multiplier            a creature strikes p from there: what the guard leaves of it
 //   frozen                                nobody swings or guards (the Duel Yard's countdown)
+//   interrupt(v)                          a blow stops v's fragile windup
 //   stats                                 { swings, hits, fresh, held, broken, missed, stopped, bites }
 // Messages in: guard { on }, swing {} (a light one; Lunge and Stagger go out as actions). Out, to everyone near: swing { a, k, w, s } (s = windup), guard { a, on },
 // clash { a, v, r, n, s } (r: hit | guard | held | break | miss | stop; n = damage, s = seconds of stagger it caused).
@@ -104,19 +105,20 @@ export default function guardSystem(match) {
     return null;
   }
 
-  function swing(p, kind = 'light') {
-    const U = unit(p), K = U.swings[kind], err = ready(p);
+  /** A swing of p's unit, or (extras.js) any other committed move: K has its windup, interval and recover, `land(p)` is what it does. */
+  function swing(p, kind = 'light', own = null, land = null) {
+    const U = unit(p), K = own ?? U.swings[kind], err = ready(p);
     if (err) return err;
-    if (!armed(p)) return 'weapon';
+    if (!armed(p) && !(own && tierOfItems(p.arsenal.items) && selectWeapon(p.arsenal, U.weapon))) return 'weapon';
     const s = of(p);
     if (s.swing || now() < s.nextSwing - 1e-6) return 'busy';
     lower(p);
-    const sure = U.guard.riposte && s.riposteUntil > now() ? U.guard.riposte.mul : 1;
-    s.riposteUntil = 0;
-    s.swing = { kind, w: p.arsenal.cur, K, mul: sure, at: now(), impact: now() + K.windup, free: now() + K.windup + K.recover, landed: false };
-    s.nextSwing = now() + K.interval;
-    stats.swings++;
-    tell(p, { t: 'swing', a: idOf(p), k: kind, w: p.arsenal.cur, s: K.windup });
+    const sure = !own && U.guard.riposte && s.riposteUntil > now() ? U.guard.riposte.mul : 1, slow = own ? 1 : match.reduce('swingTime', 1, p), windup = K.windup * slow;
+    if (!own) s.riposteUntil = 0;
+    s.swing = { kind, w: p.arsenal.cur, K, mul: sure, at: now(), impact: now() + windup, free: now() + windup + K.recover * slow, landed: false, land };
+    s.nextSwing = now() + K.interval * slow;
+    if (!own) stats.swings++;
+    tell(p, { t: 'swing', a: idOf(p), k: kind, w: p.arsenal.cur, s: r2(windup) });
     pace(p);
     return null;
   }
@@ -173,6 +175,15 @@ export default function guardSystem(match) {
   /** The blow itself, through combat.js: perks, gear and professions count, nothing rolls to hit and only gear brings crits. */
   const strike = (p, id, sw, dmg) => match.combat.resolveAttack(p, id, { weapon: sw.w, source: 'guard', dmg, noMiss: true, critAdd: -COMBAT.critBase, quiet: true }).n;
 
+  /** A blow in the windup of a fragile move stops it. */
+  function interrupt(v) {
+    const s = of(v), w = s.swing;
+    if (!w?.K.fragile || now() >= w.impact) return;
+    s.swing = null; stats.stopped++;
+    tell(v, { t: 'clash', a: idOf(v), v: null, r: 'stop', n: 0, k: w.kind });
+    pace(v);
+  }
+
   function land({ p, id, sw, how }) {
     const a = idOf(p), K = sw.K;
     if (!id) { stats.missed++; tell(p, { t: 'clash', a, v: null, r: 'miss', n: 0 }); return; }
@@ -182,6 +193,7 @@ export default function guardSystem(match) {
       if (K.breaks && t?.kind === 'entity') match.melee?.stun(t.obj, MELEE.stagger.stun[sw.w] * MELEE.stagger.entityMul, p);
       stats.hits++;
       tell(p, { t: 'clash', a, v: id, r: 'hit', n: Math.round(n), s: 0 });
+      match.hook('onBlow', p, id, 'hit', sw);
       return;
     }
     const v = match.players.get(+id.slice(1));
@@ -204,15 +216,11 @@ export default function guardSystem(match) {
       }
     } else {
       stats.hits++;
-      const s = of(v), w = s.swing;
-      if (w?.K.fragile && now() < w.impact) {   // a quick blow stops a slow one
-        s.swing = null; stats.stopped++;
-        tell(v, { t: 'clash', a: id, v: null, r: 'stop', n: 0 });
-        pace(v);
-      }
+      interrupt(v);
     }
     const n = strike(p, id, sw, [dmg / COMBAT.pvpDamage, dmg / COMBAT.pvpDamage]);   // damagePlayer applies pvpDamage
     tell(p, { t: 'clash', a, v: id, r, n: Math.round(n), s: sec });
+    match.hook('onBlow', p, id, r, sw);
   }
 
   function bite(p, from) {
@@ -222,14 +230,14 @@ export default function guardSystem(match) {
     return GUARD.creature;
   }
 
-  const api = match.guard = { swing, raise, lower, of, unit, guarding, bite, stagger, staggered, frozen: false, stats, clear: (p) => { states.set(p, fresh()); match.refreshStats(p); } };
+  const api = match.guard = { swing, interrupt, raise, lower, of, unit, guarding, bite, stagger, staggered, frozen: false, stats, clear: (p) => { states.set(p, fresh()); match.refreshStats(p); } };
 
   return {
     id: 'guard',
 
     // After everyone has moved: blows that fall in the same tick are all judged before any is dealt, so neither side is favoured.
     afterMove(dt) {
-      const due = [];
+      const due = [], own = [];
       for (const p of match.players.values()) {
         if (!p.alive || p.role !== 'soldier') continue;
         const s = of(p);
@@ -238,6 +246,7 @@ export default function guardSystem(match) {
         if (s.guardAt !== null && !armed(p)) lower(p);
         if (s.swing && !s.swing.landed && now() >= s.swing.impact - 1e-6) {
           s.swing.landed = true;
+          if (s.swing.land) { own.push([p, s.swing.land]); continue; }
           const hit = victims(p, s.swing.K);
           for (const id of hit.length ? hit : [null]) due.push({ p, id, sw: s.swing, how: id?.[0] === 'p' ? guarding(match.players.get(+id.slice(1)), p.pos) : null });
         }
@@ -246,6 +255,7 @@ export default function guardSystem(match) {
         pace(p);
       }
       for (const d of due) land(d);
+      for (const [p, fn] of own) if (p.alive && !staggered(p)) fn(p);
     },
 
     onSpawn(p) { states.set(p, fresh()); },
@@ -253,7 +263,7 @@ export default function guardSystem(match) {
     onKill(v) { states.set(v, fresh()); },
 
     modifyPlayerDamage(dmg, v, attacker, weapon) {
-      if (!attacker?.pos || !weapon || isMelee(weapon) || !guarding(v, attacker.pos)) return dmg;
+      if (!attacker?.pos || !weapon || isMelee(weapon) || GUARD.unguardable.includes(weapon) || !guarding(v, attacker.pos)) return dmg;
       if (!spend(v, S.ranged)) lower(v, GUARD.broken.again);
       return dmg * GUARD.ranged;
     },
