@@ -957,7 +957,7 @@ export class Match {
       p.credits = Math.min(MATCH.maxCredits, p.credits + MATCH.creditsPerSecond * dt);
       const race = getRace(p.race);
       const stats = this.statsOf(p);
-      if (race.regen && this.time - (p.lastHurt || 0) > 2) p.hp = Math.min(p.maxHp, p.hp + race.regen * stats.regen * dt);
+      if (race.regen && this.time - (p.lastHurt || 0) > race.regenDelay) p.hp = Math.min(p.maxHp, p.hp + race.regen * stats.regen * dt);
       updateArsenal(p.arsenal, this.time);
       if (p.bot) {
         p.bot.update(dt);

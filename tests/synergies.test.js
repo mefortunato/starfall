@@ -169,11 +169,11 @@ test('playerStats: a pairing changes the soldier stats as written', () => {
   assert.ok(Math.abs(setup('kestrel', 'deadeye').p.stats.crit - (PROFESSIONS.deadeye.stats.crit + SYNERGIES['kestrel.deadeye'].stats.crit)) < 1e-9);
 });
 
-test('Iron Stance: Graven Aegis and Kestrel Aegis keep their speed, Lumen Aegis doubles regen, Terran is slowed', () => {
+test('Iron Stance: Kestrel Aegis keeps its speed, Lumen Aegis doubles regen, Terran and Graven are slowed', () => {
   const run = (race) => { const { m, p } = setup(race, 'aegis'); const before = { ...p.stats }; m.professions.apply(p, 'stance', p); return { before, after: p.stats }; };
   const t = run('terran'), g = run('graven'), k = run('kestrel'), l = run('lumen');
   assert.ok(Math.abs(t.after.speed / t.before.speed - 0.85) < 1e-6);
-  assert.ok(Math.abs(g.after.speed / g.before.speed - 1) < 1e-3);
+  assert.ok(Math.abs(g.after.speed / g.before.speed - 0.85) < 1e-6);
   assert.ok(Math.abs(k.after.speed / k.before.speed - 1) < 1e-3);
   assert.ok(Math.abs(l.after.regen / l.before.regen - 2) < 1e-6);
   assert.ok(Math.abs(t.after.dmgTaken / t.before.dmgTaken - 0.65) < 1e-6, 'the damage cut stays');
@@ -256,11 +256,11 @@ test('Herald effects: Great Banner radius, Long Chant duration, Pathfinder radiu
   assert.ok(k.m.professions.has(k.friend, 'fleet'), 'lasts 8 s');
 });
 
-test('Second Wind: Graven Aegis heals 34.5%', () => {
+test('Second Wind: Graven Aegis heals 30%', () => {
   const { m, p } = setup('graven', 'aegis');
   p.hp = 10;
   assert.equal(m.actions.use(p, 'prof.aegis.secondwind'), null);
-  assert.ok(Math.abs(p.hp - (10 + p.maxHp * 0.345)) < 1e-6);
+  assert.ok(Math.abs(p.hp - (10 + p.maxHp * 0.3)) < 1e-6);
 });
 
 test('Resurrection: Graven Lifewright is not broken by damage, Terran is', () => {
@@ -280,7 +280,7 @@ test('pets: Link, Heavy Handler, Hardened Frame, Packrunner and Swift Wisp chang
   const pet = (race, prof) => { const t = setup(race, prof); const r = t.m.pets.summon(t.p); assert.ok(r.pet); return { ...t, pet: r.pet }; };
   assert.equal(pet('terran', 'beastcaller').pet.maxHp, PETS.beast.hp);
   assert.equal(pet('kestrel', 'beastcaller').pet.maxHp, Math.round(PETS.beast.hp * (SYNERGIES['kestrel.beastcaller'].tweaks.pet.hpMul ?? 1)));
-  assert.equal(pet('lumen', 'dronewright').pet.maxHp, Math.round(PETS.drone.hp * SYNERGIES['lumen.dronewright'].tweaks.pet.hpMul));
+  assert.equal(pet('lumen', 'dronewright').pet.maxHp, Math.round(PETS.drone.hp * (SYNERGIES['lumen.dronewright'].tweaks.pet.hpMul ?? 1)));
   assert.equal(pet('graven', 'dronewright').pet.maxHp, Math.round(PETS.drone.hp * 1.5));
   assert.equal(pet('graven', 'beastcaller').pet.mods.dmgMul, 1.15);
   assert.equal(pet('kestrel', 'dronewright').pet.mods.speedMul, 1.12);
@@ -334,4 +334,15 @@ test('all 28 pairs: a short match with every pair as a soldier runs without erro
     secs(m, 3);
     assert.ok(Number.isFinite(p.hp) && p.maxHp > 0, `${r}.${pr}`);
   }
+});
+
+test("a Lumen's pet regenerates like its owner: only after the delay unhurt", () => {
+  const w = setup('lumen', 'beastcaller'), { m, p } = w;
+  assert.equal(m.actions.use(p, 'prof.beastcaller.summon'), null);
+  secs(m, 2);
+  const pet = m.pets.of(p);
+  pet.damage(30, null, 'blade');
+  const hp = pet.hp;
+  secs(m, 3); assert.equal(pet.hp, hp, 'nothing in the first 3 s');
+  secs(m, 2.5); assert.ok(pet.hp > hp, 'then it heals');
 });

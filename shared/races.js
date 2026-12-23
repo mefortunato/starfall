@@ -5,6 +5,9 @@
 // a lithe, fast caste. What sets them apart in play is in these numbers (speed, jump, gravity,
 // health, regeneration, size) and the perk line; the race x profession pairings are in
 // shared/game/synergies-data.js.
+//
+// Health and the regeneration delay decide even fights (X.7, DESIGN §17.8): tune them with tools/pair-balance.mjs. The delay must stay
+// longer than the gap between two blows of a sword fight, or Lumen heal in the middle of a duel.
 
 export const RACES = {
   terran: {
@@ -27,9 +30,9 @@ export const RACES = {
     speed: 0.92,
     jump: 0.88,
     gravity: 1.1,
-    hp: 225, regen: 0,
+    hp: 180, regen: 0,
     height: 2.7, radius: 0.7,
-    perk: 'Bulwark: 225 health.',
+    perk: 'Bulwark: 180 health, the most of any race.',
   },
   lumen: {
     id: 'lumen',
@@ -39,9 +42,9 @@ export const RACES = {
     speed: 0.97,
     jump: 1.0,
     gravity: 0.7,   // nano-implants soften their falls
-    hp: 145, regen: 6,
+    hp: 145, regen: 6, regenDelay: 4, // seconds without being hurt before it starts
     height: 2.1, radius: 0.45,
-    perk: 'Nano-wired: regenerates 6 health/s; the Nano Mender works 50% faster.',
+    perk: 'Nano-wired: regenerates 6 health/s after 4 s without being hurt; the Nano Mender works 50% faster.',
   },
   kestrel: {
     id: 'kestrel',
@@ -51,7 +54,7 @@ export const RACES = {
     speed: 1.12,
     jump: 1.25,
     gravity: 1.0,
-    hp: 135, regen: 0,
+    hp: 152, regen: 0,
     height: 1.95, radius: 0.42,
     perk: 'Fleet: fastest runner and highest jumper.',
   },

@@ -272,12 +272,12 @@ Every race and profession pair has an effect, written out in plain numbers. The 
 
 | Pairing | Name | Effects |
 |---|---|---|
-| Graven Aegis | Immovable | +2.5 defence (soldiers hurt you 4% less, and turrets do not hit your big frame more often). Iron Stance costs no speed. Second Wind heals 34.5% of max hp (30% base). |
-| Lumen Lifewright | Wired Healer | Mending Touch heals 50% more and its cooldown is 18 s (20 s base). Renewal ticks 25% stronger. |
-| Lumen Beastcaller | Link | Your Ridgeback regenerates 6 hp/s like you and bites 20% harder. Call Beast casts 1.2 s (1.5 s base). |
-| Lumen Dronewright | Link | Your Wisp Drone regenerates 6 hp/s like you, has 142 hp (95 base), shoots 30% harder and mends 50% more (9 hp per tick). Deploy Drone casts 1.2 s (1.5 s base). |
+| Graven Aegis | Immovable | +2.5 defence (soldiers hurt you 4% less, and turrets do not hit your big frame more often). 220 hp against 215 for a Terran Aegis. |
+| Lumen Lifewright | Wired Healer | Mending Touch heals 50% more and its cooldown is 18 s (20 s base). Renewal ticks 40% stronger. |
+| Lumen Beastcaller | Link | Your Ridgeback regenerates 6 hp/s like you (after 4 s unhurt) and bites 20% harder. Call Beast casts 1.2 s (1.5 s base). |
+| Lumen Dronewright | Link | Your Wisp Drone regenerates 6 hp/s like you (after 4 s unhurt) and mends 50% more (9 hp per tick). Deploy Drone casts 1.2 s (1.5 s base). |
 | Kestrel Ravager | Quick Kill | +12% damage to soldiers, +5% crit. Frenzy gives +20% speed (+10% base) and no extra damage taken (+10% base). Rend reaches 40 m (35 m base). |
-| Kestrel Deadeye | Skirmisher | You reload 20% faster and have +4% crit. Spotter: +8% damage to targets your team has marked for focus. |
+| Kestrel Deadeye | Skirmisher | You reload 20% faster and have +8% crit. Spotter: +8% damage to targets your team has marked for focus. |
 
 **Specialists** (one signature trick and at most one small cost; not better or worse, strong when you play to the trick; marked "Specialist"). A pairing that is clearly weaker than the field carries a warning in the picker:
 
@@ -289,11 +289,11 @@ Every race and profession pair has an effect, written out in plain numbers. The 
 | Graven Deadeye | Entrenched | Your guns do 2% more damage per second you stand still, up to +8%, and 5% less while you move. |
 | Graven Beastcaller | Heavy Handler | Your Ridgeback hits 15% harder. Call Beast cooldown 36 s (30 s base). |
 | Graven Dronewright | Hardened Frame | Your Wisp Drone has 142 hp (95 base). |
-| Lumen Aegis | Nano Plate | Regeneration 8.1 hp/s (6 base). While Iron Stance lasts it doubles (16.2 hp/s) and you take 40% less damage (35% base). |
+| Lumen Aegis | Nano Plate | Regeneration 8.1 hp/s (6 base). While Iron Stance lasts it doubles (16.2 hp/s) and you take 45% less damage (35% base). |
 | Lumen Herald | Long Chant | Battle Chant lasts 21 s (15 s base). Beacon: the Recall Beacon works in combat (9 s channel instead of 6 s; hits under 12 hp do not break it). |
 | Lumen Ravager | Overclock | Profession cooldowns 20% shorter when you use them at 90% hp or more. |
 | Lumen Deadeye | Overclock | Profession cooldowns 20% shorter when you use them at 90% hp or more. |
-| Kestrel Aegis | Kiting Tank | Iron Stance costs no speed. -20 hp. **Warning:** Thin tank: 170 hp against 215 for a Terran Aegis (135 base race hp). Iron Stance costs no speed. |
+| Kestrel Aegis | Kiting Tank | Iron Stance costs no speed. -20 hp. **Warning:** Thin tank: 187 hp against 215 for a Terran Aegis (152 base race hp). Iron Stance costs no speed. |
 | Kestrel Lifewright | Quickhands | Mending Touch cast 0.7 s (1.2 s base) and cooldown 14 s (20 s base), and it works while you move. Renewal ticks every 1.1 s (1.5 s base). Every heal is 20% smaller. |
 | Kestrel Herald | Pathfinder | Fleetfoot reaches 21 m (15 m base) and lasts 8 s (6 s base). Battle Chant lasts 18 s (15 s base). |
 | Kestrel Beastcaller | Packrunner | Your Ridgeback runs 12% faster (11.8 m/s) and bites 20% harder. |
@@ -309,9 +309,9 @@ Pick a race on the menu. Each has its own model, gait, movement profile, health 
 | Race | Focus | Look | Movement and combat |
 |---|---|---|---|
 | Terran | Balanced | Baseline human colonist in a uniform | Baseline, 160 hp |
-| Graven | Strength | Heavily muscled gene-forged giant (~2.6 m) in plate armour over a bodysuit | −8% speed, −12% jump, heavy rolling walk, 225 hp, big target |
-| Lumen | Intelligence | Tall, gaunt researcher with an enlarged cranium, in a long robe | −3% speed, slow fall, 145 hp, fast regeneration |
-| Kestrel | Agility | Lean, long-legged athletic scout in a bodysuit | +12% speed, +25% jump, quick sprint, 135 hp, small target |
+| Graven | Strength | Heavily muscled gene-forged giant (~2.6 m) in plate armour over a bodysuit | −8% speed, −12% jump, heavy rolling walk, 180 hp, big target |
+| Lumen | Intelligence | Tall, gaunt researcher with an enlarged cranium, in a long robe | −3% speed, slow fall, 145 hp, regenerates 6 hp/s after 4 s without being hurt |
+| Kestrel | Agility | Lean, long-legged athletic scout in a bodysuit | +12% speed, +25% jump, quick sprint, 152 hp, small target |
 
 Each race has a male and a female body. The anatomy comes from MakeHuman (CC0); the undersuit, all armour and the weapons
 are modelled by code in this repository. See [tools/characters/README.md](tools/characters/README.md) for how to rebuild or

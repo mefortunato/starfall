@@ -138,6 +138,7 @@ export default function pets(match) {
     if (!pet.alive || match.over || !(dmg > 0)) return;
     const t = match.time;
     pet.hp -= dmg;
+    pet.lastHurt = match.time;
     pet.hurtUntil = t + S.hurtAnim;
     // Who to hit back: a pet that hit us (passed as the weapon), else the attacker (soldier or alien), not a turret.
     const src = weapon?.pet ? weapon : attacker?.pos ? attacker : null;
@@ -523,7 +524,7 @@ export default function pets(match) {
         strike(pet);
         siege(pet);
         repair(pet);
-        if (pet.mods.regenShare && pet.hp < pet.maxHp) pet.hp = Math.min(pet.maxHp, pet.hp + getRace(o.race).regen * match.statsOf(o).regen * pet.mods.regenShare * dt);
+        if (pet.mods.regenShare && pet.hp < pet.maxHp && t - (pet.lastHurt ?? -1e9) > (getRace(o.race).regenDelay ?? 0)) pet.hp = Math.min(pet.maxHp, pet.hp + getRace(o.race).regen * match.statsOf(o).regen * pet.mods.regenShare * dt);
       }
       if (t >= contactAt) { contactAt = t + S.contactEvery; contact(); }
     },
