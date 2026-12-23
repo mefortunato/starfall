@@ -290,7 +290,7 @@ Every race and profession pair has an effect, written out in plain numbers. The 
 | Lumen Lifewright | Wired Healer | Mending Touch heals 50% more and its cooldown is 18 s (20 s base). Renewal ticks 25% stronger. |
 | Lumen Beastcaller | Link | Your Ridgeback regenerates 6 hp/s like you and bites 20% harder. Call Beast casts 1.2 s (1.5 s base). |
 | Lumen Dronewright | Link | Your Wisp Drone regenerates 6 hp/s like you, has 142 hp (95 base), shoots 30% harder and mends 50% more (9 hp per tick). Deploy Drone casts 1.2 s (1.5 s base). |
-| Kestrel Ravager | Pounce | +12% damage to soldiers, +5% crit. Frenzy gives +20% speed (+10% base) and no extra damage taken (+10% base). Rend reaches 40 m (35 m base). |
+| Kestrel Ravager | Quick Kill | +12% damage to soldiers, +5% crit. Frenzy gives +20% speed (+10% base) and no extra damage taken (+10% base). Rend reaches 40 m (35 m base). |
 | Kestrel Deadeye | Skirmisher | Ranged weapons ready 30% sooner after you stop (on top of the Deadeye 40%). +10% attack rating, +4% crit. Spotter: with chain combat on, you switch to a team focus mark in range and sight. |
 
 **Specialists** (one signature trick and at most one small cost; not better or worse, strong when you play to the trick; marked "Specialist"). A pairing that is clearly weaker than the field carries a warning in the picker:

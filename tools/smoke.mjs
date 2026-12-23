@@ -121,8 +121,24 @@ const menuTab = (page, id) => page.click(`#menu-tabs .ui-tab[data-tab="${id}"]`)
 // The loadout pickers (deploy sheet, services screen) are two tabs: primary weapon and extras.
 const shopTab = (page, id, root = '') => page.click(`${root} .shop-tabs .ui-tab[data-tab="${id}"]`.trim());
 /** A soldier without a bought gun starts with the unit's blade in hand: draw the pistol (its key, V). */
+// Only a Deadeye has guns, from rank I of its extra (DESIGN §17.20): scenarios that shoot join with DEADEYE in their prefs and open the ranks
+// through the match's own rule (level and buildings), as `n` promotions at once.
+const DEADEYE = { profession: 'deadeye' };
+const openRanks = (page, n = 3) => page.evaluate((k) => {
+  const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), level = m.pperks.level, tech = m.teams[me.team].tech;
+  for (const id of ['armory', 'nanolab']) tech.add(id);
+  m.pperks.level = (p) => (p === me ? 20 : level(p));
+  for (let i = 0; i < 100 && m.extras.rank(me) < k; i++) m.tick(0.05);
+  m.pperks.level = level;
+  if (m.extras.rank(me) < k) throw new Error(`rank ${k} did not open: ${JSON.stringify(m.extras.who(me))}`);
+}, n);
 const drawPistol = async (page) => {
-  await page.keyboard.press('KeyV');
+  await openRanks(page, 1);
+  await page.waitForFunction(() => window.starfall.game.soldier.arsenal.items.includes('pistol'), null, { timeout: 8000 });
+  await page.waitForTimeout(300);
+  const slot = await page.evaluate(() => Object.entries(window.starfall.game.actionBar.layout).find(([, id]) => /pistol$/.test(id || ''))?.[0]); // the key of the slot it landed on
+  if (!slot) throw new Error('the pistol is not on the action bar');
+  await page.keyboard.press(/\d/.test(slot) ? `Digit${slot}` : `Key${slot}`);
   await page.waitForFunction(() => { const g = window.starfall.game; return g.net.match.players.get(g.myId)?.arsenal?.cur === 'pistol'; }, null, { timeout: 8000 });
 };
 const fastForward = (page, seconds) => page.evaluate((s) => {
@@ -301,7 +317,7 @@ try {
 
   await scenario(browser, 'solo-soldier', async (page) => {
     await page.goto(base);
-    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true }); // headless Chromium gives bogus mouse deltas under pointer lock
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true, ...DEADEYE }); // headless Chromium gives bogus mouse deltas under pointer lock
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await page.waitForTimeout(4000);
@@ -702,8 +718,10 @@ try {
     await page.screenshot({ path: path.join(out, 'hud-windows-snapped.png') });
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('starfall.hudlayout')));
     if (!saved?.classes?.desktop?.['combat-log']?.ax) throw new Error(`the place should be saved per viewport class: ${JSON.stringify(saved)}`);
-    // reload: it stands in the same place
+    // reload: it stands in the same place (a toast on screen pushes a window aside while it shows: wait for a quiet moment)
     await enter();
+    await page.waitForFunction(() => !document.querySelector('#toasts')?.childElementCount, null, { timeout: 20000, polling: 50 }).catch(() => {});
+    await page.waitForTimeout(150);
     const again = await rects();
     if (!again.floating || Math.abs(again.log.l - after.log.l) > 1.5 || Math.abs(again.log.t - after.log.t) > 1.5) throw new Error(`the moved log should persist: ${JSON.stringify(after.log)} -> ${JSON.stringify(again.log)}`);
     // Reset layout in the Controls screen restores the default
@@ -725,9 +743,9 @@ try {
 
   // U.2 Deploy screen: the chosen spawn point is marked on the deploy map and the minimap (with a label), the map pans to it,
   // hovering or focusing an option shows it, picking on the map works, and the marker is gone after deploying.
-  const startSolo = async (page) => {
+  const startSolo = async (page, prefs = {}) => {
     await page.goto(base);
-    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true, ...prefs });
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await page.waitForTimeout(3000);
@@ -815,7 +833,7 @@ try {
   // U.2 Loadout: each weapon card names its special attacks, and the detail panel gives cost, cooldown, cast, range and what
   // the race x profession pairing changes; hover or focus (desktop) and the info button (touch) choose the weapon explained.
   const loadoutSpecialsCheck = async (page, tag) => {
-    await startSolo(page);
+    await startSolo(page, DEADEYE);
     await page.locator('#respawn-body .shop').first().scrollIntoViewIfNeeded();
     const cards = await page.evaluate(() => [...document.querySelectorAll('#respawn-body .cell')].map((c) => ({ name: c.querySelector('b')?.textContent, spec: c.querySelector('small.spec')?.textContent, info: !!c.querySelector('.info'), title: c.querySelector('.item')?.title?.length || 0 })));
     console.log(`    ${tag} cards:`, JSON.stringify(cards));
@@ -1888,7 +1906,7 @@ try {
   // Melee and ranged (N.2a): an Arc Blade swing (arc effect, view model, third-person swing) and the settle readout of a ranged weapon.
   await scenario(browser, 'solo-melee', async (page) => {
     await page.goto(base);
-    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true, ...DEADEYE });
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await page.waitForTimeout(3000);
@@ -1936,6 +1954,7 @@ try {
     if (!(res.swings > 0 && res.swingFx > 0)) throw new Error(`no swing was drawn: ${JSON.stringify(res)}`);
     // Any foe, an Aegis in Iron Stance included, takes real blade damage (tests/aegis-melee.test.js).
     if (!(res.myHits > 0 && res.myDamage > 0)) throw new Error(`the blade did no damage: ${JSON.stringify(res)}`);
+    await page.evaluate(() => { const g = window.starfall.game, me = g.net.match.players.get(g.myId); me.hp = me.maxHp = 1e6; }); // nobody steers this soldier: it must live to the end
     // Third person: the picture mid-swing.
     await page.waitForFunction(() => { const g = window.starfall.game; return !!g.bodyOf(`p${g.myId}`)?.character?.fight?.move; }, null, { timeout: 10000 });
     await page.screenshot({ path: path.join(out, 'melee-swing.png') });
@@ -1945,6 +1964,8 @@ try {
     await page.waitForTimeout(900);
     await page.screenshot({ path: path.join(out, 'melee-viewmodel.png') });
     // The ranged settle readout: with the pistol in hand and the target in range, running shows "Settling… (moving)".
+    await openRanks(page, 1);
+    await page.waitForFunction(() => window.starfall.game.soldier.arsenal.items.includes('pistol'), null, { timeout: 8000 });
     const settle = await page.evaluate(async () => {
       const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
       g.soldier.select('pistol');
@@ -2214,7 +2235,7 @@ try {
   // the camera (hit marker shown), leaving the mode, and the match option: 'tab' refuses the toggle, 'aim' starts in aim mode.
   const aimStart = async (page, combat) => {
     await page.goto(base);
-    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true, combat });
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true, combat, ...DEADEYE });
     await page.goto(`${base}/?solo&nofog`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await deployKey(page);
@@ -2448,7 +2469,7 @@ try {
     await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), s = g.soldier, sa = me.arsenal;
       me.hp = me.maxHp = 1e6;
-      for (const a of [s.arsenal, sa]) { if (!a.items.includes('rail')) a.items.push('rail'); a.ammo.rail = 4; a.cur = 'rail'; a.reloading = null; a.nextFire = 0; }
+      for (const a of [s.arsenal, sa]) { if (!a.items.includes('rail')) a.items.push('rail'); a.ammo.rail = 4; a.reserve = { ...a.reserve, rail: 15 }; a.cur = 'rail'; a.reloading = null; a.nextFire = 0; }
       s.viewModel.set('rail');
     });
     await page.waitForTimeout(150);
@@ -2465,7 +2486,7 @@ try {
       };
     });
     const init = await barState();
-    if (!init || init.hidden || init.state !== 'ready' || init.w < 99 || init.ammo !== '4/5') throw new Error(`aim mode ready bar expected: ${JSON.stringify(init)}`);
+    if (!init || init.hidden || init.state !== 'ready' || init.w < 99 || init.ammo !== '4/15') throw new Error(`aim mode ready bar expected: ${JSON.stringify(init)}`);
 
     // Fire a rail shot: bar enters cooling with width < 100%
     await page.mouse.move(640, 360);
