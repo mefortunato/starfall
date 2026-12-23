@@ -13,6 +13,7 @@ import { AIM_KEY } from './aim-ui-data.js';
 import { FOCUS_UI } from './focus-ui-data.js';
 import { HPBARS } from './hpbars-data.js';
 import { PRIMARIES } from '../../shared/game/data.js';
+import { UNIT_WEAPONS, cleanTier } from '../../shared/game/units-data.js';
 import { sfx, getMix, setMix } from './sfx.js';
 import { GAIT_LOOKS, GAIT_LABELS } from './anim-data.js';
 import { loadGait, saveGait } from './gait-look.js';
@@ -50,6 +51,8 @@ export const COMMANDS = [
   // numpad, Home/End/Page keys or function keys; T, P, Backquote and the slot keys are taken elsewhere).
   { id: 'attack', label: 'Combat: engage the aim (or the closest enemy), switch to the aim, or leave', group: 'Combat', def: pair('KeyQ') },
   { id: 'chain', label: 'Chain combat on / off', group: 'Combat', def: pair('KeyU') },
+  // Every letter is taken in a plain match but J; in aim mode the right mouse button does it too, in tab mode that turns the camera.
+  { id: 'guard', label: 'Guard (hold) with your unit\'s weapon', group: 'Combat', def: pair('KeyJ') },
   { id: 'interact', label: 'Interact (pick up, open, use)', group: 'Combat', def: pair('KeyE') },
   // R.1: redeploy to another spawn point from next to the stronghold or a Field Relay (plain E also does it at a relay).
   // P4.2: the Vault sheet within reach of the own Vault. Plain interact (E) also opens it, unless a crate, the services screen or a seam owns E there.
@@ -191,7 +194,7 @@ export const styleOf = (loadout) => (loadout?.primary || 'sidearm');
 export const hotbarKey = (player, profession) => `starfall.hotbar.${slug(player)}.${slug(profession)}`;
 export const legacySlotsKey = (player, style) => `starfall.slots.${slug(player)}.${slug(style)}`;
 export const slotsKey = hotbarKey;
-const LEGACY_STYLES = ['sidearm', ...PRIMARIES];
+const LEGACY_STYLES = ['sidearm', ...PRIMARIES, ...UNIT_WEAPONS];
 
 /** Actions that became permanent HUD buttons or options (H.1, C.2): never part of a saved bar any more. basic.attack stays a valid slot (it does what Q does). */
 export const PERMANENT_ACTIONS = ['basic.persist', 'basic.autotarget'];
@@ -233,14 +236,16 @@ export function saveLayout(player, profession, layout, store = defaultStore()) {
 
 export const loadoutKey = (player, profession) => `starfall.loadout.${slug(player)}.${slug(profession)}`;
 
-/** The loadout the player picked last for this profession ({ primary, mender, grenades }), or null if they never picked. */
+/** The loadout the player picked last for this profession ({ unit, primary, mender, grenades }), or null if they never picked. */
 export function loadRememberedLoadout(player, profession, store = defaultStore()) {
   const v = read(store, loadoutKey(player, profession));
   if (!v || typeof v !== 'object') return null;
-  return { primary: typeof v.primary === 'string' ? v.primary : null, mender: v.mender === true, grenades: v.grenades === true };
+  // An old save may hold a melee weapon as the primary: those belong to the units now.
+  const primary = typeof v.primary === 'string' ? v.primary : null, old = UNIT_WEAPONS.indexOf(primary);
+  return { unit: old >= 0 ? old + 1 : cleanTier(v.unit), primary: old >= 0 ? null : primary, mender: v.mender === true, grenades: v.grenades === true };
 }
 export function saveRememberedLoadout(player, profession, loadout, store = defaultStore()) {
-  write(store, loadoutKey(player, profession), { primary: loadout.primary || null, mender: !!loadout.mender, grenades: !!loadout.grenades });
+  write(store, loadoutKey(player, profession), { unit: cleanTier(loadout.unit), primary: loadout.primary || null, mender: !!loadout.mender, grenades: !!loadout.grenades });
 }
 
 // ---------------------------------------------------------------- slot defaults

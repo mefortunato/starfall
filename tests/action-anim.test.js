@@ -12,7 +12,7 @@ const pose = () => ({
 
 test('swing time follows the weapon interval from data, clamped', () => {
   assert.ok(swingTime('breaker', 'heavy') > swingTime('blade', 'slash'), 'the slow weapon swings slowly');
-  assert.ok(swingTime('arcblade', 'slash') <= swingTime('blade', 'slash'), 'the fast blade is not slower');
+  assert.ok(swingTime('blade', 'slash') <= swingTime('arcblade', 'slash'), 'the first unit\'s blade is not slower');
   for (const w of ['blade', 'arcblade', 'breaker']) {
     const t = swingTime(w, swingStyle(w));
     assert.ok(t >= SWING.dur.min && t <= SWING.dur.max && t < WEAPON_COMBAT[w].interval, `${w} ${t}`);

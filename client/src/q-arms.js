@@ -52,7 +52,7 @@ export function makeArms(faction, look, hands) {
   /** Hands onto the weapon where it stands now. A shoulder comes along when the arm is too short: it is never in the picture. */
   const pose = () => {
     if (!parts || !held) return;
-    const H = held.userData.holds, size = held.scale.x, A = fight ? VIEW_BLADE_ARMS : VIEW_ARMS, on = fight ? Math.max(fight.grip, fight.brace) : 0, take = fight && fight.grip > fight.brace ? 'grip' : 'brace';
+    const H = held.userData.holds, size = held.scale.x, A = fight ? VIEW_BLADE_ARMS : VIEW_ARMS, on = fight ? Math.max(fight.grip, fight.brace) : 0, take = fight && fight.hold[fight.grip > fight.brace ? 'grip' : 'brace'];
     for (const [side, s, hold] of [['right', 1, H.right], ['left', -1, on > 0.02 ? OFF_HOLDS[take] : H.left]]) {
       const arm = arms[side], { hand } = parts[side];
       arm.visible = !!hold;
@@ -61,7 +61,7 @@ export function makeArms(faction, look, hands) {
       arm.scale.setScalar(size); arm.position.set(0, 0, 0); arm.updateMatrix();
       // the weapon in the arm's own axes: turned half round, in body metres
       const pos = held.position.clone().applyQuaternion(turn).divideScalar(size); q.copy(turn).multiply(held.quaternion);
-      const base = shoulder.clone().applyQuaternion(turn).divideScalar(size), pole = V().set(A.elbow[0] * s, A.elbow[1], A.elbow[2]).applyQuaternion(turn), off = side === 'left' && on, melee = !fight && side === 'right' && MELEE_GRIP[H.kind], sword = melee || (fight && (!off || take === 'grip'));
+      const base = shoulder.clone().applyQuaternion(turn).divideScalar(size), pole = V().set(A.elbow[0] * s, A.elbow[1], A.elbow[2]).applyQuaternion(turn), off = side === 'left' && on, melee = !fight && side === 'right' && MELEE_GRIP[H.kind], sword = melee || (fight && (!off || !OFF_HOLDS[take].flat));
       // while fighting the move says how the forearm lies; the rest of the arm follows from it, out of the picture
       const fore = fight && V().set(fight.fore.x * s, fight.fore.y, fight.fore.z).applyQuaternion(turn).normalize();
       const g = sword ? swordGrip(hand, hold, pos, q, 1, fore || base, fore ? null : pole, melee || off ? { ...SWORD_GRIP, keep: melee || SWORD_GRIP.keepOff } : SWORD_GRIP) : off ? flatGrip(hand, hold, pos, q, 1, fore, null) : gripTarget(hand, hold, pos, q, 1);

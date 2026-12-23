@@ -13,7 +13,9 @@ import { DAMAGE_DIR, damageAngle, damageCenter } from './damage-dir.js';
 import { PROFESSIONS, DEFAULT_PROFESSION } from '../../shared/game/professions-data.js';
 import { WEAPON_COMBAT } from '../../shared/game/combat-data.js';
 import { chooseDefaultLoadout } from '../../shared/game/default-loadout.js';
-import { primaryLoadoutIssue } from './loadout-logic.js';
+import { UNIT_TIERS, unitTier, unitInfo, unitUnlocked } from '../../shared/game/units-data.js';
+import { getRace } from '../../shared/races.js';
+import { primaryLoadoutIssue, unitIssue, unitLines, UNIT_TEXT } from './loadout-logic.js';
 import { targetMarks, targetPulse, makeView, worldToMap, mapToWorld, yawToArrow, horizontalFov, coneHalf, markScale, pulseRings, rimDirection, nextZoom, toggleOrient, loadPrefs, savePrefs } from './minimap.js';
 import { ZOOMS, ORIENT_LABEL, ORIENT_BUTTON, SIZES, COLORS, PULSE, TARGET } from './minimap-data.js';
 import { BUILD_EXTRA_KEYS } from './vault-view-data.js';
@@ -57,7 +59,7 @@ export class Hud {
     this.loadout = remembered || this.defaultLoadout();
     this.spawnAt = null;
     this.deployMap = new DeployMap(this); // the map on the deploy screen and the spawn marker on the minimap (deploy-ui.js)
-    this.shopTab = 'primary'; // the open tab of the loadout pickers (deploy sheet and services screen)
+    this.shopTab = 'unit'; // the open tab of the loadout pickers (deploy sheet and services screen)
     this.specPin = null;  // the weapon whose special attacks the player pinned open (info button), else the hovered or picked one
     this.respawnKey = '';
     this.cmdKey = '';
@@ -297,7 +299,7 @@ export class Hud {
     const l = this.loadout;
     const set = (patch) => { this.pick(patch); this.respawnKey = ''; sfx.buy(); };
 
-    // Two columns, no scroll bar: the loadout (tabs: primary weapon, extras; the specials explanation under them) beside the
+    // Two columns, no scroll bar: the loadout (tabs: unit, primary weapon, extras; the specials explanation under them) beside the
     // spawn map and its options; the cost, warnings and Take command in a row underneath.
     const cols = el('div', 'rs-cols');
     const shop = el('div', 'rs-shop');
@@ -306,15 +308,21 @@ export class Hud {
     cols.append(shop, where);
     body.append(cols);
     const cost = loadoutCost({
+      unit: unitUnlocked(l.unit, tech) ? l.unit : 1,
       primary: l.primary && weaponUnlocked(l.primary, tech) ? l.primary : null,
       mender: l.mender && weaponUnlocked('mender', tech), grenades: l.grenades && weaponUnlocked('grenade', tech),
     });
     const foot = el('div', 'rs-foot');
     const notes = el('div', 'rs-notes');
     notes.append(el('p', `cost ${cost > g.credits ? 'short' : ''}`, `Loadout ¤ ${cost} · you have ¤ ${g.credits}${cost > g.credits ? ' — extras you can\'t afford are left behind' : ''}`));
+    const ui = unitIssue({ unit: l.unit, tech, credits: g.credits });
+    if (ui) {
+      const race = g.race.id, pick = unitInfo(race, l.unit).name, get = unitInfo(race, ui.fallback).name;
+      notes.append(el('p', 'cost short', ui.kind === 'locked' ? `${pick} isn't unlocked yet, so you'll deploy as ${get}.` : `${pick} costs ¤ ${unitTier(l.unit).cost} (you have ¤ ${g.credits}), so you'll deploy as ${get}.`));
+    }
     const issue = primaryLoadoutIssue({ primary: l.primary, tech, credits: g.credits, profession: this.profession() });
     if (issue?.kind === 'locked') {
-      notes.append(el('p', 'cost short', `${WEAPONS[l.primary].name} isn't unlocked yet, so you'll deploy with ${issue.fallback ? WEAPONS[issue.fallback].name : 'the sidearm'}. Pick another weapon, or ask your commander to build what it needs.`));
+      notes.append(el('p', 'cost short', `${WEAPONS[l.primary].name} isn't unlocked yet, so you'll deploy with ${issue.fallback ? WEAPONS[issue.fallback].name : 'no gun but the sidearm'}. Pick another weapon, or ask your commander to build what it needs.`));
     } else if (issue?.kind === 'cost') {
       notes.append(el('p', 'cost short', `${WEAPONS[l.primary].name} costs ¤ ${WEAPONS[l.primary].cost} (you have ¤ ${g.credits}), so you'll deploy with ${issue.fallback ? WEAPONS[issue.fallback].name : 'the sidearm'}.`));
     }
@@ -345,7 +353,7 @@ export class Hud {
   }
 
   /**
-   * Draws the primary-weapon and extras pickers for loadout `l` into `body`; set(patch) is called
+   * Draws the unit, primary-weapon and extras pickers for loadout `l` into `body`; set(patch) is called
    * with the change a click makes. Shared by the respawn screen and the stronghold services screen.
    */
   loadoutShop(body, l, set) {
@@ -363,7 +371,7 @@ export class Hud {
     const showSpecials = () => {
       // On the extras tab with nothing pointed at or pinned, explain the first extra you carry (else the first one listed).
       const extra = this.shopTab === 'extras' ? (['mender', 'grenade'].find((w) => l[w === 'grenade' ? 'grenades' : w]) || 'mender') : null;
-      const id = hovered ?? this.specPin ?? extra ?? l.primary ?? 'pistol';
+      const id = hovered ?? this.specPin ?? (this.shopTab === 'unit' ? unitTier(l.unit).weapon : null) ?? extra ?? l.primary ?? 'pistol';
       if (detail.dataset.weapon !== id || detail.dataset.race !== `${me?.race}.${me?.prof}`) { renderSpecials(detail, weaponSpecials(id, me)); detail.dataset.race = `${me?.race}.${me?.prof}`; }
     };
     /** The card for weapon `wid` (null = the sidearm): the pick button, its special-attack line and an info button for touch. */
@@ -391,24 +399,46 @@ export class Hud {
       w.append(b, info);
       return w;
     };
-    // Primary weapon and extras are two tabs (ui-tabs.js), so the screen needs no scroll bar; the open tab survives the
+    // Unit, primary weapon and extras are three tabs (ui-tabs.js), so the screen needs no scroll bar; the open tab survives the
     // rebuild a pick causes. The explanation panel sits under both.
     const tabs = makeTabs({
       cls: 'shop-tabs',
-      tabs: [{ id: 'primary', label: 'Primary weapon' }, { id: 'extras', label: 'Extras' }],
+      tabs: [{ id: 'unit', label: 'Unit' }, { id: 'primary', label: 'Primary weapon' }, { id: 'extras', label: 'Extras' }],
       active: this.shopTab,
       onChange: (id) => { this.shopTab = id; hovered = null; showSpecials(); },
     });
+    // The three units of my race: each a body with a melee weapon of its own (units-data.js). A stage has one health, speed, price.
+    const units = el('div', 'shop units'), race = me?.race ?? g.race.id;
+    const mineUnit = unitUnlocked(l.unit, tech) ? unitTier(l.unit).tier : 1;
+    for (const U of UNIT_TIERS) {
+      const info = unitInfo(race, U.tier), unlocked = unitUnlocked(U.tier, tech), on = U.tier === mineUnit;
+      const need = U.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ');
+      if (on) tabs.setNote('unit', info.name);
+      const b = el('button', `item ${on ? 'on' : ''} ${unlocked ? '' : 'locked'}`);
+      b.dataset.unit = U.tier;
+      b.append(el('b', null, info.name), el('span', null, U.cost ? `¤ ${U.cost}` : 'free'), el('small', 'unit-weapon', `${info.weapon} · ${U.style}`));
+      if (!unlocked) b.append(el('small', null, `Needs ${need}`));
+      for (const t of unitLines(U, getRace(race))) b.append(el('small', null, t));
+      const w = cell(b, U.weapon);
+      b.title = `${info.text}\n${UNIT_TEXT[U.style]}`;
+      b.onclick = () => {
+        if (!unlocked) { this.toast(`${info.name} isn't unlocked yet: your team needs ${need}`, 'info', 2500); return; }
+        this.specPin = null;
+        set({ unit: U.tier });
+      };
+      units.append(w);
+    }
+    tabs.pane('unit').append(units);
     const grid = el('div', 'shop');
     for (const id of [null, ...PRIMARIES]) {
       const w = id ? WEAPONS[id] : null;
       const unlocked = !id || weaponUnlocked(id, tech);
       const picked = l.primary === id || (!id && l.primary && !weaponUnlocked(l.primary, tech));
-      if (picked) tabs.setNote('primary', w && unlocked ? w.name : 'Sidearm only');
+      if (picked) tabs.setNote('primary', w && unlocked ? w.name : 'No gun');
       const b = el('button', `item ${picked && unlocked ? 'on' : ''} ${unlocked ? '' : 'locked'}`);
-      b.append(el('b', null, w ? w.name : 'Sidearm only'), el('span', null, w ? `¤ ${w.cost}` : 'free'));
+      b.append(el('b', null, w ? w.name : 'No gun'), el('span', null, w ? `¤ ${w.cost}` : 'free'));
       if (!unlocked) b.append(el('small', null, `Needs ${w.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ')}`));
-      else { const t = w ? weaponBlurb(id) : 'Pulse Pistol'; const sm = el('small', 'blurb', t); sm.title = t; b.append(sm); }
+      else { const t = w ? weaponBlurb(id) : 'Your unit\'s weapon and the Pulse Pistol'; const sm = el('small', 'blurb', t); sm.title = t; b.append(sm); }
       b.onclick = () => {
         if (!unlocked) { this.toast(`${w.name} isn't unlocked yet: your team needs ${w.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ')}`, 'info', 2500); return; }
         this.specPin = null;

@@ -9,6 +9,7 @@ import { getRace } from '../../shared/races.js';
 import { Colliders } from '../../shared/collision.js';
 import { TEAMS, STRUCTURES, WEAPON_IDS, structureSolids, structureName } from '../../shared/game/data.js';
 import { isMelee } from '../../shared/game/melee-data.js';
+import { tierOfItems, tierOfWeapon, unitTier } from '../../shared/game/units-data.js';
 import { generateMap, mapTerrain } from '../../shared/game/map.js';
 import { terrainHit, rayCylinder } from '../../shared/game/ray.js';
 import { World } from './world.js';
@@ -228,12 +229,14 @@ export class Game {
       dying: 0, team: p.team, maxHp: getRace(p.race).hp, hp: undefined, hitFrom: null, seenAt: performance.now(), hidden: false, // seenAt/hidden: the fog of war (systems/vision.js)
     };
     this.bodies.set(p.id, body);
+    this.unitOf(body, p.id, p.items);
     this.setGun(body, p.items?.[0] || 'pistol');
   }
 
   setGun(body, weapon) {
     if (body.weapon === weapon) return;
     body.weapon = weapon;
+    body.unit = tierOfWeapon(weapon) || body.unit;
     body.gun = weapon ? gunModel(weapon, body.team) : null;
     body.character.setWeapon(body.gun);        // parented to the hand and pointed along the aim (character.js)
   }
@@ -423,7 +426,15 @@ export class Game {
     b.character.group.position.fromArray(msg.pos);
     b.character.group.rotation.set(0, msg.yaw + Math.PI, 0);
     b.character.group.visible = true;
+    this.unitOf(b, msg.id, msg.items);
     this.setGun(b, msg.items[0]);
+  }
+
+  /** Which unit a soldier is (units-data.js), from what they carry; their health bar starts at that unit's full health. */
+  unitOf(body, id, items) {
+    body.unit = tierOfItems(items) || 1;
+    body.maxHp = getRace(this.roster.get(id)?.race).hp + unitTier(body.unit).hp;
+    this.targeting?.seenMax.delete(id);
   }
 
   onDie(msg) {

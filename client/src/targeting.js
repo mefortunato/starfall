@@ -6,6 +6,7 @@
 // The top half is pure (importable in node for tests): cycling order and threat colour. The class needs the running Game.
 
 import * as THREE from 'three';
+import { unitInfo, unitTier, tierOfItems } from '../../shared/game/units-data.js';
 import { placePanel } from './hud-layout.js';
 import { sfx } from './sfx.js';
 import { getRace } from '../../shared/races.js';
@@ -192,7 +193,7 @@ export class Targeting {
       const max = this.playerMax(n, race, hp);
       const alive = me ? g.soldier.alive : !!b?.alive;
       return {
-        id, kind: 'player', name: r.name, sub: `${TEAMS[r.team].short}${r.bot ? ' · bot' : ''}${PROFESSIONS[r.prof] ? ` · ${PROFESSIONS[r.prof].name}` : ''} · ${race.name || race.id}`, team: r.team, me,
+        id, kind: 'player', name: r.name, sub: `${TEAMS[r.team].short}${r.bot ? ' · bot' : ''}${PROFESSIONS[r.prof] ? ` · ${PROFESSIONS[r.prof].name}` : ''} · ${race.name || race.id} ${unitInfo(race.id, me ? tierOfItems(g.soldier.arsenal?.items) : b?.unit).name}`, team: r.team, me,
         hp: hp === undefined ? null : Math.max(0, Math.round(hp)), max: Math.round(max), alive,
         radius: race.radius, height: race.height, hostile: r.team !== g.team,
       };
@@ -217,11 +218,11 @@ export class Targeting {
     };
   }
 
-  /** A soldier's max hp: the race's, or the most hp seen in snapshots when that is more (their max is not sent). */
+  /** A soldier's max hp: the race's and their unit's, or the most hp seen in snapshots when that is more (their max is not sent). */
   playerMax(n, race, hp) {
     const seen = Math.max(this.seenMax.get(n) || 0, hp || 0);
     this.seenMax.set(n, seen);
-    return Math.max(race.hp, seen);
+    return Math.max(race.hp + unitTier(this.g.bodies.get(n)?.unit).hp, seen);
   }
 
   /** World point (chest) of a target id as [x, y, z], or null when it is not here. */

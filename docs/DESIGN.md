@@ -1986,7 +1986,7 @@ live in `camps-data.js`; the starting values below are for the balance pass to t
 - **Set bonus:** `ARMOR_SET_BONUS.enabled` remains `false` so mixed sets from different camp signatures stay viable without adding power creep.
 - **Camp vs supply share:** `CAMPS.loot.mob.chance` raised `0.30 → 0.35`, `boss.chance` `0.40 → 0.50`, and supply crate intervals paced (`150 / 180 / 210 / 240 s`, Fresh `items: [1, 2]`). Sims (`seed 7`) across Fresh (`0`), Skirmish (`8`), and Veteran (`24`) yield 23, 34, and 24 camp items (5–7 camps cleared) and keep bots near budget (`8.2`, `11.4–13.3`, `23.3–27.0` avg rating).
 
-### 17.19 Melee duels and frame progression (owner request 2026-12-22; proposal, only the M.1 prototype is built)
+### 17.19 Melee duels and frame progression (owner request 2026-12-22; M.1 and M.2 are built, the rest is a proposal)
 
 The owner wants the arc and the melee of Savage XR: a quick, weak starting body; a stronger one when the commander's tech allows;
 a slow, powerful one late; duels decided by blocking; ranged weapons that matter without taking over. Rules and feel only: names,
@@ -2104,17 +2104,37 @@ The wrist stays nearly straight in
 every pose (`swordGrip` in `hands.js`; `tests/blade-moves.test.js` holds the limit). `blade-fx.js` draws the trail along the blade's real path, the lit edge of a windup and the guard's ward, whose rim burns down while it
 can still stagger.
 
-**Later (owner note 2026-12-22): each tier swings differently.** In the reference every tier's swing worked differently, which gave each its own
-way to play. M.2 should give Medium and Heavy their own swing mechanics (timing, reach, arc, number of blows, not only damage). Rules go in
-`GUARD.swings` per frame, looks in a further set beside `BLADE_SETS.light`. Only Light is worked on for now.
+**M.2 as built (2026-12-23, owner request: "different units within each race, each unit uses a different weapon attached to a different play
+style, the first quick to attack and block with weaker attacks, the top slower but stronger").** `units-data.js` holds every number and wins
+over sketch C. Frames are called **units** and have names per race.
+
+| | First, Quick | Second, Steady | Top, Crushing |
+|---|---|---|---|
+| Weapon | blade | arcblade | breaker |
+| Price, needs | free | 150, Armory | 350, Armory + Nanotech Lab |
+| Health on top of the race, speed | +0, 100% | +60, 97% | +130, 90% |
+| Quick swing: damage, windup / interval (s) | 26, 0.5 / 1.2 | 38, 0.6 / 1.65 | 56, 0.85 / 2.4 |
+| Guard: up in, staggers for the first (s), lets through | 0.05, 1.1, 20% | 0.08, 1.5, 8% | 0.18, 0.8, 30% |
+| Of its own | can swing again almost at once | widest guard; the swing after a timed guard does x1.3 | hits up to three in a wide arc; 35% always passes a guard |
+| Stagger suffered when guarded (s) | 0.9 | 1.1 | 1.5 |
+
+- **Melee weapons are not sold.** The unit brings its weapon; a gun is a separate purchase, and the Breach Ram stays one. A remembered loadout with a bought melee weapon becomes the unit that carries it.
+- **Guard and committed swings run in every match**, in both combat modes, against soldiers, creatures and structures; a guard softens creature bites. Melee has no hit roll any more, so AR and DEF no longer decide it.
+- **Bots** buy units by role and credits (melee fighters the best they can pay for, others a gun first; all keep a small reserve) and guard by skill.
+- **Looks:** each unit has its own move set in `BLADE_SETS`: alternating cuts, a rising cut and a cleave, two-handed sweeps, so the unit you face can be read from its stance.
+- **Measured** in the Duel Yard: first against first takes 14 to 18 s (median). At equal skill the higher unit nearly always wins; skill turns it: a level 5 first unit
+  beats a level 2 second unit 35 to 25, and loses to a level 2 top unit 13 to 47; a level 4 second unit beats a level 2 top unit 45 to 15. AI matches
+  on seeds 5, 7, 11 and 23 all end, in 17 to 28 min, with all three units fielded.
+- **Left out:** Stronghold II and III (units open with today's buildings, so top units come early), sprint cost and faster gathering per unit, the
+  flatter race health (Graven keep their lead), kill bounty, and lag compensation for swings, so guarding online costs you your ping.
 
 **Later (owner direction 2026-12-22): extra combat per profession.** Melee stays the base for everyone. As the match progresses each profession
 opens one further kind of combat of its own: one gets the ranged weapons of today, pet professions get pets, the doctor better poisons, the
 tank something still to be designed. To be worked out together with the ranged balance (M.3), in our own names and IP.
 
-Limits, all for M.2: swings hit soldiers only (not structures or creatures); no lag compensation, so solo only; aim mode only; both
+Limits of M.1, lifted by M.2 except for lag compensation and race: swings hit soldiers only (not structures or creatures); no lag compensation, so solo only; aim mode only; both
 sides have equal health and speed and no regeneration whatever their race.
 
-**Owner decisions needed:** (1) melee drops its hit roll in tab-target too (changes §16.3); (2) race health flattens to ±10%;
+**Owner decisions needed** (as asked before M.2; what was built is above)**:** (1) melee drops its hit roll in tab-target too (changes §16.3); (2) race health flattens to ±10%;
 (3) contact time falls from 20 to 30 s (§16.7) to about 11 to 18 s, with approach and disengaging on top; (4) both factions get guard and Lunge.
 The reference gives one side block and the other leap; that could come later as faction flavour.

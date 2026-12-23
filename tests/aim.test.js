@@ -8,6 +8,7 @@ import { Match } from '../shared/game/match.js';
 import { MATCH, STRUCTURES } from '../shared/game/data.js';
 import { COMBAT, WEAPON_COMBAT } from '../shared/game/combat-data.js';
 import { ALIEN_TYPES } from '../shared/game/aliens-data.js';
+import { UNIT_TIERS } from '../shared/game/units-data.js';
 import { AIM } from '../shared/game/aim-data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import { validateSettings, matchArgs } from '../server/lobby.js';
@@ -389,26 +390,23 @@ test('Nano Mender: the beam heals the friendly under the crosshair, spends nothi
   assert.equal(A.e.hp, 50);
 });
 
-test('melee: the first valid target in the cone within the weapon range', () => {
-  const A = arena({ gap: 2 });
-  const { m, p, e } = A;
-  aimOn(A);
-  p.arsenal.items.push('blade'); p.arsenal.cur = 'blade'; p.arsenal.ammo.blade = Infinity;
-  const eye = A.eye();
-  const rot = (a) => [Math.cos(a), 0, Math.sin(a)]; // a swing aimed `a` radians off the line to e (e is along +x)
-  const swing = (a) => { p.arsenal.nextFire = 0; const hp = e.hp; const r = m.aim.fire(p, eye, rot(a), m.time); return { r, hit: e.hp < hp }; };
-  assert.equal(swing(0).hit, true, 'straight at it');
-  assert.equal(swing(AIM.meleeCone * 0.8).hit, true, 'inside the cone');
-  assert.equal(swing(AIM.meleeCone * 1.6).hit, false, 'outside the cone');
-  assert.equal(swing(Math.PI).hit, false, 'behind');
-  A.stand(e, A.x0 + 6, A.z0);
-  assert.equal(swing(0).hit, false, 'beyond the weapon range');
-  A.stand(e, A.x0 + 2, A.z0);
-  const hp = e.hp;
-  swing(0);
-  assert.ok(m.aim.stats(p).shots >= 5, 'swings count as shots');
-  const dmg = hp - e.hp;
-  assert.ok(dmg >= WEAPON_COMBAT.blade.dmg[0] * AIM.damageBonus - 1e-6, `blade damage ${dmg} (at least the bonus roll; professions may add)`);
+test('melee: a shot with the unit\'s weapon starts a committed swing, which lands in front and within reach', () => {
+  const swing = (gap, yaw = 0) => {
+    const A = arena({ gap }), { m, p, e } = A;
+    aimOn(A);
+    p.arsenal.cur = 'blade';
+    p.yaw = -Math.PI / 2 + yaw;     // e is along +x
+    const hp = e.hp, L = UNIT_TIERS[0].swings.light, r = m.aim.fire(p, A.eye(), [1, 0, 0], m.time);
+    assert.equal(r.ok, true);
+    assert.equal(e.hp, hp, 'nothing before the windup ends');
+    m.time += L.windup; m.guard.of(p); m.hook('afterMove', 0.05);
+    return { hit: e.hp < hp, stats: m.aim.stats(p), again: m.aim.fire(p, A.eye(), [1, 0, 0], m.time).err };
+  };
+  const a = swing(2);
+  assert.deepEqual([a.hit, a.stats.shots, a.stats.hits, a.again], [true, 1, 1, 'busy']);
+  assert.equal(swing(2, 0.5).hit, true, 'inside the arc');
+  assert.equal(swing(2, 1.2).hit, false, 'outside the arc');
+  assert.equal(swing(6).hit, false, 'beyond the reach');
 });
 
 test('launcher: the rocket flies along the aim direction and splashes where it lands', () => {

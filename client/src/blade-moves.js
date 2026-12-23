@@ -34,24 +34,26 @@ function mix(o, a, b, u) {
   return o;
 }
 
-const compiled = new Map();
-/** A set's poses ready to play: { ready, guard, stagger, moves: { id: [{ t, ease, p }] }, chain, chainFor }. */
+const compiled = new Map(), HOLD = { grip: 'grip', brace: 'brace' };
+/** A set's poses ready to play: { ready, guard, stagger, moves: { id: [{ t, ease, p }] }, chain, chainFor, carry, hold }. */
 export function bladeSet(name = 'light', side = 'body') {
   const key = `${name}/${side}`;
   if (!compiled.has(key)) {
     const S = BLADE_SETS[name], D = S[side], moves = {};
     for (const [id, keys] of Object.entries(D.moves)) moves[id] = keys.map((k, i) => ({ t: k.t, ease: EASE[k.ease] || EASE.smooth, p: pose(k, k.up || edgeUp(keys, i)) }));
-    compiled.set(key, { ready: pose(D.ready), guard: pose(D.guard), stagger: pose(D.stagger), moves, chain: S.chain, chainFor: S.chainFor });
+    compiled.set(key, { ready: pose(D.ready), guard: pose(D.guard), stagger: pose(D.stagger), moves, chain: S.chain, chainFor: S.chainFor, carry: S.carry ?? 0, hold: S.hold || HOLD });
   }
   return compiled.get(key);
 }
 
 export class BladeLayer {
   constructor(name = 'light', side = 'body') {
+    this.name = name;
     this.set = bladeSet(name, side);
     this.out = copy(pose({ pos: [0, 0, 0], dir: [0, 0, -1], up: [0, 1, 0] }), this.set.ready);
     this.from = copy(pose({ pos: [0, 0, 0], dir: [0, 0, -1], up: [0, 1, 0] }), this.set.ready);
     this.raw = copy(pose({ pos: [0, 0, 0], dir: [0, 0, -1], up: [0, 1, 0] }), this.set.ready);
+    this.out.hold = this.set.hold;
     this.time = 0; this.chainAt = -9; this.step = -1;
     this.clear();
   }

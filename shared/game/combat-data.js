@@ -57,9 +57,11 @@ export const WEAPON_COMBAT = {
   grenade: { interval: 1.5, dmg: [80, 100], range: 40, ar: 9, settle: 0 },
   mender: { interval: 0.6, heal: [8, 9.6], repair: [42, 48], range: 14, settle: 0 },
   // Melee (N.2a): about 3 m, high damage per interval, no ammo. Range is to the target's edge, like every weapon.
-  blade: { interval: 1.8, dmg: [22, 32], range: 3, ar: 12 },
-  arcblade: { interval: 1.6, dmg: [30, 42], range: 3, ar: 14 },
-  breaker: { interval: 4.2, dmg: [120, 155], range: 3.2, ar: 12 },
+  // blade, arcblade, breaker: the units' weapons. Their swings (time, reach, damage to soldiers) are in units-data.js; `dmg`
+  // here is what a quick swing does to creatures and structures.
+  blade: { interval: 1.2, dmg: [19, 26], range: 3, ar: 12 },
+  arcblade: { interval: 1.65, dmg: [35, 46], range: 3.1, ar: 14 },
+  breaker: { interval: 2.4, dmg: [68, 88], range: 3.5, ar: 12 },
   // The Breach Ram: against structures dmg x WEAPONS.ram.structMul (about 160 per second, twice the Siege Launcher's
   // sustained rate); against soldiers a weak, slow weapon (about 25 per second).
   ram: { interval: 2.4, dmg: [52, 68], range: 3.4, ar: 9 },

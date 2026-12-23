@@ -3,8 +3,10 @@
 
 import './duel.css';
 import * as THREE from 'three';
-import { GUARD } from '../../../shared/game/guard-data.js';
-import { DUEL_UI as U } from '../guard-ui-data.js';
+import { YARD } from '../../../shared/game/duel-data.js';
+import { makeArsenal } from '../../../shared/game/arsenal.js';
+import { UNIT_TIERS, TOP_TIER, unitTier, unitInfo, tierOfItems } from '../../../shared/game/units-data.js';
+import { DUEL_UI as U, GUARD_UI } from '../guard-ui-data.js';
 import { ringWalls } from '../../../shared/game/duel-ring.js';
 import { placePanel } from '../hud-layout.js';
 import { sfx } from '../sfx.js';
@@ -44,13 +46,13 @@ export default function duel(game) {
 
   // ---------------------------------------------------------------- the panel
 
-  const panel = h('div'), title = h('b', 'dy-title'), score = h('span', 'dy-score'), streak = h('span', 'dy-streak'), foeHp = h('div', 'dy-hp'), pills = h('div', 'dy-levels'), keys = h('div', 'dy-keys');
+  const panel = h('div'), title = h('b', 'dy-title'), score = h('span', 'dy-score'), streak = h('span', 'dy-streak'), foeHp = h('div', 'dy-hp'), pills = h('div', 'dy-levels'), units = [h('div', 'dy-levels dy-units'), h('div', 'dy-levels dy-units')], keys = h('div', 'dy-keys');
   panel.id = 'duel-panel';
   const top = h('div', 'dy-top');
   top.append(title, score, streak);
   foeHp.append(h('i'));
   foeHp.title = 'Your rival\'s health';
-  panel.append(top, foeHp, pills);
+  panel.append(top, foeHp, ...units, pills);
   const keyEl = {};
   for (const [k, name] of [[U.breaker, 'Guard break'], [U.lunge, 'Lunge']]) {
     const e = h('span', 'dy-key'), cd = h('i');
@@ -67,6 +69,24 @@ export default function duel(game) {
     sfx.ui();
   }
 
+  /** Which unit I (0) or my rival (1) fight as. */
+  function setUnit(side, tier) {
+    const want = [...S.units];
+    want[side] = tier;
+    try { localStorage.setItem('starfall.duelUnits', JSON.stringify(want)); } catch { /* private window */ }
+    game.net.send({ t: 'duelunits', me: want[0], foe: want[1] });
+    sfx.ui();
+  }
+
+  /** My hands get the weapon of the unit the match gave me. */
+  function arm() {
+    const s = game.soldier;
+    if (!s.arsenal || tierOfItems(s.arsenal.items) === S.units[0]) return;
+    s.arsenal = makeArsenal({ unit: S.units[0] }, s.stats);
+    s.viewModel.set(s.arsenal.cur);
+    game.actionBar?.refreshLayout();
+  }
+
   function render() {
     title.textContent = U.text.goal(S.rounds, S.target);
     score.replaceChildren(h('em', 'me', `You ${S.wins[game.team]}`), h('em', 'foe', `${S.wins[1 - game.team]} ${S.levels[S.level - 1]}`));
@@ -77,6 +97,13 @@ export default function duel(game) {
       b.onclick = () => { setLevel(i + 1); b.blur(); };
       return b;
     }));
+    const races = [game.race.id, game.roster.get(rival()?.id)?.race ?? 'terran'];
+    units.forEach((row, side) => row.replaceChildren(h('kbd', null, (side ? U.foeUnit : U.unit).label), h('span', side ? 'foe' : 'me', side ? U.text.foe : U.text.you), ...UNIT_TIERS.map((T) => {
+      const info = unitInfo(races[side], T.tier), b = h('button', S.units[side] === T.tier ? 'on' : '', `${info.name} · ${T.style}`);
+      b.type = 'button'; b.title = `${info.weapon}: ${info.text}`;
+      b.onclick = () => { setUnit(side, T.tier); b.blur(); };
+      return b;
+    })));
   }
 
   function shout(text, tone = '', ms = 900) {
@@ -87,9 +114,10 @@ export default function duel(game) {
   }
 
   function onDuel(m) {
-    Object.assign(S, { level: m.level, wins: m.wins, streak: m.streak, rounds: m.rounds });
+    Object.assign(S, { level: m.level, units: m.units ?? S.units, wins: m.wins, streak: m.streak, rounds: m.rounds });
     render();
     if (m.k === 'ready') {
+      arm();
       game.soldier.yaw = m.yaw; game.soldier.rig.orbit = 0;
       game.systems.find((s) => s.id === 'guard')?.clear();
       if (game.stamina) game.stamina.reset();
@@ -103,6 +131,8 @@ export default function duel(game) {
   function onDown(e) {
     if (game.disposed || game.chatting || e.repeat || e.ctrlKey || e.altKey || e.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')) return;
     if (e.code === U.level.code) { setLevel(S.level % S.levels.length + 1); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    const side = [U.unit.code, U.foeUnit.code].indexOf(e.code);
+    if (side >= 0) { setUnit(side, S.units[side] % TOP_TIER + 1); e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (e.code !== U.lunge.code && e.code !== U.breaker.code) return;
     e.preventDefault(); e.stopImmediatePropagation();
     const foe = rival();
@@ -116,6 +146,9 @@ export default function duel(game) {
       if (!data) return;
       S = { ...data };
       game.helpText = U.text.help;
+      game.freeView = true;           // a duel may be watched from behind: the wheel zooms (systems/aim.js)
+      const rig = game.soldier.rig, cam = GUARD_UI.camera;
+      rig.zoomTarget = rig.dist = cam.zoom; rig.shoulder = cam.shoulder; rig.pitch = cam.pitch;
       game.quickRespawn = true;       // no deploy sheet, no flight back to the base, the saved action bar stays as it is
       game.deathAt = new THREE.Vector3(data.ring.x, game.terrain.heightAt(data.ring.x, data.ring.z), data.ring.z);
       document.body.classList.add('duel-yard');
@@ -139,11 +172,11 @@ export default function duel(game) {
         const left = Math.ceil((countUntil - now) / 1000);
         if (left > 0) { big.textContent = `${left}`; big.className = 'on'; }
       }
-      const foe = rival(), body = foe && game.bodies.get(foe.id);
-      foeHp.firstChild.style.width = `${body?.alive ? Math.max(0, Math.min(100, (body.hp ?? GUARD.hp) / GUARD.hp * 100)) : 0}%`;
+      const foe = rival(), body = foe && game.bodies.get(foe.id), full = YARD.hp + unitTier(S.units[1]).hp;
+      foeHp.firstChild.style.width = `${body?.alive ? Math.max(0, Math.min(100, (body.hp ?? full) / full * 100)) : 0}%`;
       const at = game.actionBar?.server;
       for (const [code, id] of [[U.lunge.code, 'melee.dash'], [U.breaker.code, 'melee.stagger']]) {
-        const total = GUARD.cooldowns[id], left = Math.max(0, (at?.get(id) ?? 0) - game.time);
+        const total = unitTier(S.units[0]).cooldowns[id], left = Math.max(0, (at?.get(id) ?? 0) - game.time);
         keyEl[code].cd.style.width = `${Math.min(100, left / total * 100)}%`;
         keyEl[code].e.classList.toggle('wait', left > 0);
       }

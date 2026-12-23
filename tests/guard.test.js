@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
 import { yardOptions } from '../shared/game/systems/duel.js';
 import { GUARD } from '../shared/game/guard-data.js';
+import { UNIT_TIERS } from '../shared/game/units-data.js';
 
-const L = GUARD.swings.light, H = GUARD.swings.heavy;
+const U = UNIT_TIERS[0], L = U.swings.light, H = U.swings.heavy;
 
 /** Two bots that do nothing, `gap` apart and facing each other, the round running. */
 function pair(gap = 2.5) {
@@ -49,20 +50,20 @@ test('a guard raised in time softens the blow, staggers the attacker and leaves 
   g.swing(a); run(0.3);
   assert.equal(g.raise(b), null);
   run(0.25);
-  assert.equal(lost(b), Math.round(L.dmg * GUARD.guard.share));
+  assert.equal(lost(b), Math.round(L.dmg * U.guard.share));
   assert.equal(g.staggered(a), true);
   assert.equal(g.swing(a), 'staggered');
   assert.equal(g.raise(a), 'staggered');
   assert.equal(g.swing(b), null, 'the guard lowers itself for the counter');
   run(L.windup + 0.05);
   assert.equal(lost(a), L.dmg);
-  assert.ok(GUARD.stagger - L.windup >= 0.3, 'a person needs 0.3 s to see the clash and press');
+  assert.ok(U.stagger - L.windup >= 0.3, 'a person needs 0.3 s to see the clash and press');
 });
 
 test('a guard held too long softens without a stagger, and none covers the back', () => {
   const old = pair();
-  old.g.raise(old.b); old.run(GUARD.guard.fresh); old.g.swing(old.a); old.run(L.windup + 0.05);
-  assert.equal(old.lost(old.b), Math.round(L.dmg * GUARD.guard.share));
+  old.g.raise(old.b); old.run(U.guard.fresh); old.g.swing(old.a); old.run(L.windup + 0.05);
+  assert.equal(old.lost(old.b), Math.round(L.dmg * U.guard.share));
   assert.equal(old.g.staggered(old.a), false);
   const back = pair();
   back.b.yaw += Math.PI; back.g.swing(back.a); back.run(0.3); back.g.raise(back.b); back.run(0.25);
@@ -108,11 +109,11 @@ test('a guard halves shots from the front only, and drawing it puts the blade in
   const { m, a, b, run, g } = pair(6);
   b.arsenal.cur = 'pistol';
   assert.equal(g.raise(b), null);
-  assert.equal(b.arsenal.cur, GUARD.weapon);
+  assert.equal(b.arsenal.cur, U.weapon);
   run(0.1);
   const front = m.damagePlayer(b, 20, a, 'pistol');
   b.yaw += Math.PI;
-  assert.ok(Math.abs(m.damagePlayer(b, 20, a, 'pistol') * GUARD.guard.ranged - front) < 1e-9);
+  assert.ok(Math.abs(m.damagePlayer(b, 20, a, 'pistol') * GUARD.ranged - front) < 1e-9);
 });
 
 test('a Lunge arrives, then swings with a windup like any other', () => {
@@ -124,8 +125,7 @@ test('a Lunge arrives, then swings with a windup like any other', () => {
   assert.equal(g.staggered(a), true, 'so it can be guarded');
 });
 
-test('without the setting nothing changes: no match.guard, melee as before', () => {
-  const m = new Match({ seed: 5, soldiers: 1 });
-  assert.equal(m.guard, undefined);
-  assert.ok(m.systems.some((s) => s.id === 'guard'));
+test('`guard: false` turns it off: no match.guard, melee rolls to hit', () => {
+  assert.equal(new Match({ seed: 5, soldiers: 1, settings: { guard: false } }).guard, undefined);
+  assert.ok(new Match({ seed: 5, soldiers: 1 }).guard);
 });

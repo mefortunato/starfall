@@ -65,20 +65,20 @@ export const STYLE_COMBAT = {
 };
 
 /**
- * Who takes a melee primary (N.2a): at each loadout choice a bot is a melee fighter if a hash of its id falls under its
- * share, taken from its profession if listed there, else from its style. `weapons`: tried in order (first unlocked and affordable).
- * A melee fighter that cannot get one of them takes its style's usual weapons.
+ * Who fights with its unit's melee weapon (N.2a, units-data.js): a bot is a melee fighter if a hash of its id falls under its
+ * share, taken from its profession if listed there, else from its style. It buys the best unit it can and no gun. The others
+ * carry a gun and draw the unit's weapon when a foe stands within `bladeUse` m.
  */
 export const BOT_MELEE = {
-  weapons: ['breaker', 'arcblade', 'blade'],
-  styleShare: { rifleman: 0.15, breacher: 0.5, marksman: 0, sapper: 0, medic: 0.1 },
-  profShare: { aegis: 0.75, ravager: 0.35, deadeye: 0 },
+  styleShare: { rifleman: 0.3, breacher: 0.55, marksman: 0, sapper: 0, medic: 0.1 },
+  profShare: { aegis: 0.85, ravager: 0.5, deadeye: 0 },
+  bladeUse: 3.6,
   // N.2b, by situation: a melee fighter draws its pistol against a target it cannot close on: one farther than
   // `pistolBeyond` m that is itself a ranged attacker holding its distance (a spitter, a soldier with a ranged weapon)
   // while the melee fighter is hurt below `pistolHp` (else it keeps charging).
   grenadeReserve: 40,   // a bot buys grenades only with this much to spare (default-loadout.js)
   // The Breach Ram (DESIGN §8.7): a bot of these styles takes it first, when its team has a Siege Foundry, if a hash of its id
-  // (salted apart from the melee one) falls under the share. A ram carrier uses it on structures and its pistol on the rest.
+  // (salted apart from the melee one) falls under the share. A ram carrier uses it on structures only.
   ramShare: { sapper: 0.5, breacher: 0.5 },
   pistolBeyond: 22,
   pistolHp: 0.45,

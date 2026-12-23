@@ -114,8 +114,12 @@ test('a saved layout that still holds the old option actions is cleaned on load 
 test('the remembered loadout is per player and profession', () => {
   const store = memory();
   assert.equal(loadRememberedLoadout('Ana', 'aegis', store), null);
-  saveRememberedLoadout('Ana', 'aegis', { primary: 'arcblade', mender: false, grenades: true }, store);
-  assert.deepEqual(loadRememberedLoadout('Ana', 'aegis', store), { primary: 'arcblade', mender: false, grenades: true });
+  const mine = { unit: 3, primary: 'carbine', mender: false, grenades: true };
+  saveRememberedLoadout('Ana', 'aegis', mine, store);
+  assert.deepEqual(loadRememberedLoadout('Ana', 'aegis', store), mine);
+  // Saved before units: a bought melee weapon becomes the unit that carries it.
+  saveRememberedLoadout('Ana', 'zealot', { primary: 'arcblade', mender: false, grenades: true }, store);
+  assert.deepEqual(loadRememberedLoadout('Ana', 'zealot', store), { unit: 2, primary: null, mender: false, grenades: true });
   assert.equal(loadRememberedLoadout('Ana', 'ravager', store), null);
   assert.equal(loadRememberedLoadout('Bo', 'aegis', store), null);
   store.setItem(loadoutKey('Ana', 'herald'), '{bad');
@@ -154,7 +158,7 @@ test('the two permanent buttons (Combat, Chain) read and write the one source of
   assert.equal(b.attack[0], 'KeyQ', 'Q is the combat key');
   assert.equal(b.chain[0], 'KeyU', 'U is the chain key');
   assert.ok(!COMMANDS.some((c) => c.id === 'persistAttack' || c.id === 'autoTarget'), 'the old option commands are gone');
-  assert.ok(!Object.values(b).some((l) => l.includes('KeyJ')), 'the J default is removed');
+  assert.deepEqual(Object.keys(b).filter((c) => b[c].includes('KeyJ')), ['guard'], 'the old J default is gone; the guard has it');
   assert.equal(toggleForCommand('jump'), null);
 });
 

@@ -120,6 +120,11 @@ const deployKey = async (page) => {
 const menuTab = (page, id) => page.click(`#menu-tabs .ui-tab[data-tab="${id}"]`);
 // The loadout pickers (deploy sheet, services screen) are two tabs: primary weapon and extras.
 const shopTab = (page, id, root = '') => page.click(`${root} .shop-tabs .ui-tab[data-tab="${id}"]`.trim());
+/** A soldier without a bought gun starts with the unit's blade in hand: draw the pistol (its key, V). */
+const drawPistol = async (page) => {
+  await page.keyboard.press('KeyV');
+  await page.waitForFunction(() => { const g = window.starfall.game; return g.net.match.players.get(g.myId)?.arsenal?.cur === 'pistol'; }, null, { timeout: 8000 });
+};
 const fastForward = (page, seconds) => page.evaluate((s) => {
   const m = window.starfall.game.net.match;
   for (let i = 0; i < s * 20 && !m.over; i++) m.tick(0.05);
@@ -328,6 +333,7 @@ try {
     if (tog.afterKey !== tog.before) throw new Error(`the U key did not flip Chain back: ${JSON.stringify(tog)}`);
     if (tog.slotted.length) throw new Error(`a permanent button is on the bar: ${tog.slotted}`);
     await page.screenshot({ path: path.join(out, 'hud-combat-buttons.png') });
+    await drawPistol(page);
     // Fight: target the nearest enemy and switch auto-attack on; `hit` and `shot` events must arrive and draw effects.
     const res = await page.evaluate(async () => {
       const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
@@ -813,7 +819,7 @@ try {
     await page.locator('#respawn-body .shop').first().scrollIntoViewIfNeeded();
     const cards = await page.evaluate(() => [...document.querySelectorAll('#respawn-body .cell')].map((c) => ({ name: c.querySelector('b')?.textContent, spec: c.querySelector('small.spec')?.textContent, info: !!c.querySelector('.info'), title: c.querySelector('.item')?.title?.length || 0 })));
     console.log(`    ${tag} cards:`, JSON.stringify(cards));
-    if (cards.length < 9) throw new Error(`expected the sidearm, 7 primaries and 2 extras as cards, got ${cards.length}`);
+    if (cards.length < 9) throw new Error(`expected 3 units, the guns and the extras as cards, got ${cards.length}`);
     for (const c of cards) if (!c.spec || !c.info || !c.title) throw new Error(`card without its special-attack line, info button or tooltip: ${JSON.stringify(c)}`);
     if (!cards.some((c) => /Burst Volley, Suppress/.test(c.spec))) throw new Error('the carbine card should name its specials');
     const rec = await page.evaluate(() => { const r = window.starfall.game.actionBar.records; return { point: r['scatter.pointblank'].cooldown, concuss: r['scatter.concuss'].cooldown, aimed: r['rail.aimed'].cast }; });
@@ -824,6 +830,8 @@ try {
       await page.waitForTimeout(300);
       return detail.textContent();
     };
+    await shopTab(page, 'primary', '#respawn'); // the guns are in their own tab
+    await page.waitForTimeout(200);
     let text = await explain('Scattergun');
     console.log(`    ${tag} scatter:`, JSON.stringify(text));
     for (const want of ['Scattergun: special attacks', 'Point Blank', 'Concussive Blast', `Cooldown: ${rec.point} s`, `Cooldown: ${rec.concuss} s`, 'Cost: 1 round', 'Cast: instant', 'Range:', 'Your pairing:']) if (!text.includes(want)) throw new Error(`the Scattergun explanation lacks "${want}": ${text}`);
@@ -833,8 +841,15 @@ try {
     if (box.l < -1 || box.r > box.vw + 1) throw new Error(`the explanation overflows the screen: ${JSON.stringify(box)}`);
     text = await explain('Rail Lance'); // a cast with a break rule
     if (!text.includes(`Cast: ${rec.aimed} s (`) || !/breaks/.test(text)) throw new Error(`Aimed Shot should explain its cast: ${text}`);
-    text = await explain('Breaker'); // melee
-    if (!/Lunge/.test(text) || !/Stagger/.test(text) || !/Stuns the target/.test(text)) throw new Error(`the Breaker explanation lacks its melee specials: ${text}`);
+    await shopTab(page, 'unit', '#respawn'); // the race's three units: one weapon and one style each
+    await page.waitForTimeout(200);
+    const units = await page.locator('#respawn-body .shop.units .cell').allTextContents();
+    if (units.length !== 3 || !['Quick', 'Steady', 'Crushing'].every((s, i) => units[i].includes(s))) throw new Error(`expected three units, quick to crushing: ${JSON.stringify(units)}`);
+    await page.screenshot({ path: path.join(out, `loadout-units-${tag}.png`) });
+    if (tag === 'desktop') await page.locator('#respawn-body .shop.units .cell').nth(2).hover(); else await page.locator('#respawn-body .shop.units .cell').nth(2).locator('.info').tap();
+    await page.waitForTimeout(300);
+    text = await detail.textContent();
+    if (!/Lunge/.test(text) || !/Stagger/.test(text) || !/breaks a guard/.test(text)) throw new Error(`the top unit's explanation lacks its strikes: ${text}`);
     await shopTab(page, 'extras', '#respawn'); // the extras are in their own tab
     await page.waitForTimeout(200);
     text = await explain('Frag Grenade'); // an extra
@@ -867,7 +882,7 @@ try {
     if (tag === 'desktop') {
       if (before.scrollMax > 0) throw new Error(`the services screen should fit without scrolling: ${before.scrollMax} px over`);
       if (before.panel.t < 0 || before.panel.b > before.vh || before.panel.l < 0 || before.panel.r > before.vw) throw new Error(`the services screen is off the screen: ${JSON.stringify(before)}`);
-      for (const tab of ['extras', 'primary']) {
+      for (const tab of ['extras', 'unit', 'primary']) {
         await shopTab(page, tab, '.svc-panel');
         await page.waitForTimeout(200);
         const m = await measure();
@@ -1879,8 +1894,9 @@ try {
     await page.waitForTimeout(3000);
     await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match;
-      m.teams[g.team].tech.add('armory'); // unlock the Arc Blade for the team
-      g.hud.pick({ primary: 'arcblade' });
+      m.teams[g.team].tech.add('armory'); // unlock the second unit (Arc Blade) for the team
+      m.players.get(g.myId).credits = 900;
+      g.hud.pick({ unit: 2, primary: null });
     });
     await page.keyboard.press('Space');
     await fastForward(page, 30);
@@ -1888,9 +1904,9 @@ try {
       const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
       if (!me?.alive) throw new Error('the soldier did not deploy');
       if (me.arsenal.cur !== 'arcblade') throw new Error(`holding ${me.arsenal.cur}, expected the arcblade`);
-      const seen = { swings: 0, swingFx: 0 };
-      const dg = g.drawSwing.bind(g); g.drawSwing = (...a) => { seen.swings++; return dg(...a); };
-      const fx = g.effects.swing.bind(g.effects); g.effects.swing = (...a) => { seen.swingFx++; return fx(...a); };
+      const seen = { swings: 0, swingFx: 0 }; // frames in which my body plays the unit's own swing, and its cutting part (the trail)
+      const look = () => { const f = g.bodyOf(`p${g.myId}`)?.character?.fight; if (f?.move) seen.swings++; if (f?.cutting) seen.swingFx++; if (!done) requestAnimationFrame(look); };
+      let done = false; look();
       const foe = [...m.players.values()].find((q) => q.team !== me.team && q.role === 'soldier');
       if (!foe.alive) m.spawn(foe);
       foe.bot = null; me.bot = null;
@@ -1912,24 +1928,18 @@ try {
       const mine = { hits: 0, dmg: 0 };
       const dp = m.damagePlayer.bind(m);
       m.damagePlayer = (v, dmg, a, w, ...rest) => { const n = dp(v, dmg, a, w, ...rest); if (v === foe && a === me && w === 'arcblade') { mine.hits++; mine.dmg += n; } return n; };
-      while (!(seen.swings && mine.hits) && performance.now() - t0 < 10000) { pin([2.2, 2.6, 2.0, 3]); for (let i = 0; i < 4; i++) m.tick(0.05); await new Promise((r) => setTimeout(r, 50)); }
-      m.damagePlayer = dp;
+      while (!(seen.swings && seen.swingFx && mine.hits) && performance.now() - t0 < 10000) { pin([2.2, 2.6, 2.0, 3]); for (let i = 0; i < 4; i++) m.tick(0.05); await new Promise((r) => setTimeout(r, 50)); }
+      m.damagePlayer = dp; done = true;
       return { ...seen, myHits: mine.hits, myDamage: Math.round(mine.dmg * 10) / 10, foe: `${foe.race}.${foe.prof}`, swingsMade: m.combat.stats.meleeSwings };
     });
     console.log('    melee:', JSON.stringify(res));
     if (!(res.swings > 0 && res.swingFx > 0)) throw new Error(`no swing was drawn: ${JSON.stringify(res)}`);
     // Any foe, an Aegis in Iron Stance included, takes real blade damage (tests/aegis-melee.test.js).
     if (!(res.myHits > 0 && res.myDamage > 0)) throw new Error(`the blade did no damage: ${JSON.stringify(res)}`);
-    // Third person: freeze the effects a moment after a swing so the arc is on the screenshot.
-    await page.evaluate(() => { const g = window.starfall.game; g.effects.update = () => {}; });
-    await page.waitForTimeout(400);
+    // Third person: the picture mid-swing.
+    await page.waitForFunction(() => { const g = window.starfall.game; return !!g.bodyOf(`p${g.myId}`)?.character?.fight?.move; }, null, { timeout: 10000 });
     await page.screenshot({ path: path.join(out, 'melee-swing.png') });
-    // First person: the view model mid-swing.
-    await page.evaluate(() => {
-      const g = window.starfall.game, vm = g.soldier.viewModel, upd = vm.update.bind(vm);
-      vm.swingT = 0.55; vm.swingHeavy = false;
-      vm.update = (dt, sp, vis) => { vm.swingT = 0.55; upd(0, sp, vis); };
-    });
+    // First person: the unit's weapon in hand.
     await page.mouse.move(640, 300);
     for (let i = 0; i < 25; i++) await page.mouse.wheel(0, -100);
     await page.waitForTimeout(900);
@@ -1937,7 +1947,6 @@ try {
     // The ranged settle readout: with the pistol in hand and the target in range, running shows "Settling… (moving)".
     const settle = await page.evaluate(async () => {
       const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
-      g.soldier.viewModel.update = Object.getPrototypeOf(g.soldier.viewModel).update; // un-freeze
       g.soldier.select('pistol');
       for (let i = 0; i < 100 && me.arsenal.cur !== 'pistol'; i++) await new Promise((r) => setTimeout(r, 100)); // the match answers on its next tick
       return { cur: me.arsenal.cur };
@@ -2213,6 +2222,7 @@ try {
     for (let i = 0; i < 6 && !(await page.evaluate(() => window.starfall.game.mode === 'soldier')); i++) { await page.keyboard.press('Space'); await page.waitForTimeout(1200); }
     await page.waitForFunction(() => window.starfall.game.mode === 'soldier', null, { timeout: 15000 });
     await page.waitForTimeout(500);
+    await drawPistol(page);
   };
   const aimState = (page) => page.evaluate(() => {
     const g = window.starfall.game, c = document.getElementById('aim-cross'), b = document.querySelector('.aim-toggle');
@@ -2323,15 +2333,15 @@ try {
       const g = window.starfall.game, s = g.soldier, id = 'blade', sa = g.net.match.players.get(g.myId).arsenal;
       for (const a of [s.arsenal, sa]) { if (!a.items.includes(id)) a.items.push(id); a.ammo[id] = Infinity; a.cur = id; a.reloading = null; }
       s.viewModel.set(id);
-      window.__swings = 0;
-      const ch = g.myBody, orig = ch.swing.bind(ch);
-      ch.swing = (...a) => { window.__swings++; return orig(...a); };
+      window.__swings = 0;           // frames in which my picture (hands or body) plays the unit's swing
+      const look = () => { if (s.viewModel.fight?.move || g.bodyOf(`p${g.myId}`)?.character?.fight?.move) window.__swings++; requestAnimationFrame(look); };
+      look();
       return id;
     });
     if (melee) {
       await page.waitForTimeout(400);
       await page.mouse.down(); await page.waitForTimeout(80); await page.mouse.up();
-      await page.waitForTimeout(300);
+      await page.waitForFunction(() => window.__swings > 0, null, { timeout: 4000 }).catch(() => {});
       const sw = await page.evaluate(() => window.__swings);
       if (!(sw >= 1)) throw new Error(`a melee click should swing my body (${melee}): swings=${sw}`);
     }
@@ -2385,7 +2395,7 @@ try {
     // left button: a swing with a windup, then the blow
     await page.mouse.down(); await page.waitForTimeout(200); await page.mouse.up();
     const swing = await D(() => { const m = window.starfall.game.net.match, { me, foe, run } = window.duelT, k = m.guard.of(me).swing?.kind, before = foe.hp; run(0.6); return { k, lost: Math.round(before - foe.hp) }; });
-    if (swing.k !== 'light' || swing.lost !== 28) throw new Error(`the left button should swing and land for 28: ${JSON.stringify(swing)}`);
+    if (swing.k !== 'light' || swing.lost !== 26) throw new Error(`the left button should swing and land for 26: ${JSON.stringify(swing)}`);
     await D(() => window.duelT.run(1.5));
     // the rival swings, the right button guards
     await D(() => { window.starfall.game.net.match.guard.swing(window.duelT.foe); window.duelT.run(0.25); });
@@ -2399,7 +2409,7 @@ try {
     await page.screenshot({ path: path.join(out, 'duel-yard-guarded.png') });
     await page.mouse.up({ button: 'right' }); await page.waitForTimeout(200);
     guard.down = await D(() => window.starfall.game.net.match.guard.of(window.duelT.me).guardAt === null);
-    if (!guard.up || guard.lost !== 4 || !guard.stagger || !/Guarded/.test(guard.cue) || guard.poses.join() !== 'guard,stagger' || !guard.down) throw new Error(`the right button should guard and stagger the rival: ${JSON.stringify(guard)}`);
+    if (!guard.up || guard.lost !== 5 || !guard.stagger || !/Guarded/.test(guard.cue) || guard.poses.join() !== 'guard,stagger' || !guard.down) throw new Error(`the right button should guard and stagger the rival: ${JSON.stringify(guard)}`);
     // the wheel zooms out to third person and back
     await page.mouse.wheel(0, 100); await page.waitForTimeout(700);
     if (!(await D(() => window.starfall.game.soldier.rig.thirdPerson))) throw new Error('the wheel should zoom out');

@@ -3,6 +3,7 @@
 // Distances are metres from the EDGE of the stronghold (STRUCTURES.stronghold.radius).
 
 import { WEAPONS } from './data.js';
+import { unitTier, tierOfItems, tierOfWeapon } from './units-data.js';
 
 export const SERVICES = {
   // Entering (the interact key): a living soldier within this distance of their own complete stronghold.
@@ -47,14 +48,17 @@ export function swapCost(from, to, S = SERVICES) {
     if (a[k]) refund += WEAPONS[a[k]].cost * S.refundRate;
     if (b[k]) charge += WEAPONS[b[k]].cost * S.chargeRate;
   }
+  const u = unitTier(from?.unit), v = unitTier(to?.unit);
+  if (u !== v) { refund += u.cost * S.refundRate; charge += v.cost * S.chargeRate; }
   charge = Math.round(charge); refund = Math.round(refund);
   return { charge, refund, net: charge - refund };
 }
 
-/** The loadout ({ primary, mender, grenades }) an arsenal's items make up. */
+/** The loadout ({ unit, primary, mender, grenades }) an arsenal's items make up. */
 export function loadoutOfItems(items) {
   return {
-    primary: items.find((i) => i !== 'pistol' && i !== 'mender' && i !== 'grenade') || null,
+    unit: tierOfItems(items) || 1,
+    primary: items.find((i) => i !== 'pistol' && i !== 'mender' && i !== 'grenade' && !tierOfWeapon(i)) || null,
     mender: items.includes('mender'),
     grenades: items.includes('grenade'),
   };

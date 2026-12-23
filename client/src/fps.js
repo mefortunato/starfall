@@ -4,7 +4,8 @@
 
 import * as THREE from 'three';
 import { ANIM, TICK_RATE, RUN_ANIM_SPEED } from '../../shared/constants.js';
-import { WEAPONS, PRIMARIES } from '../../shared/game/data.js';
+import { WEAPONS } from '../../shared/game/data.js';
+import { loadoutOfItems } from '../../shared/game/services-data.js';
 import { isMelee } from '../../shared/game/melee-data.js';
 import {
   makeArsenal, consume, startReload, selectWeapon, update as updateArsenal,
@@ -64,11 +65,7 @@ export class Soldier {
     this.yaw = yaw;
     this.pitch = 0;
     this.alive = true;
-    const loadout = {
-      primary: items.find((i) => PRIMARIES.includes(i)) || null,
-      mender: items.includes('mender'), grenades: items.includes('grenade'),
-    };
-    this.arsenal = makeArsenal(loadout, this.stats);
+    this.arsenal = makeArsenal(loadoutOfItems(items), this.stats);
     this.viewModel.set(this.arsenal.cur);
   }
 

@@ -46,9 +46,9 @@ test('unlocked and affordable loadout weapon is equipped, shown in actions, and 
     loadout: { primary: 'carbine', mender: false, grenades: false },
   });
   assert.equal(p.arsenal.cur, 'carbine');
-  assert.deepEqual(p.arsenal.items, ['carbine', 'pistol']);
+  assert.deepEqual(p.arsenal.items, ['carbine', 'blade', 'pistol']);
   const spawn = got.filter((g) => g.t === 'spawn' && g.id === p.id).at(-1);
-  assert.deepEqual(spawn.items, ['carbine', 'pistol']);
+  assert.deepEqual(spawn.items, ['carbine', 'blade', 'pistol']);
   const avail = m.actions.available(p);
   assert.ok(avail.includes('carbine.burst'), 'carbine specials available');
 
@@ -72,7 +72,7 @@ test('tech gate: locked weapon falls back cleanly and primaryLoadoutIssue flags 
     loadout: { primary: 'rail', mender: false, grenades: false },
   });
   assert.notEqual(p.arsenal.cur, 'rail', 'locked railgun must not be equipped');
-  assert.equal(p.arsenal.cur, 'pistol');
+  assert.equal(p.arsenal.cur, 'blade', 'its unit\'s own weapon');
 });
 
 test('credit budget: unaffordable primary falls back and primaryLoadoutIssue flags cost', () => {

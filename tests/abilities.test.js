@@ -117,6 +117,7 @@ test('cloak: turrets ignore the soldier; attacking ends it with an event', () =>
   assert.equal(s.target, null);
   const foe = enemy(m);
   place(m, foe, p.pos.x + 6, p.pos.z + 8);
+  p.arsenal.cur = 'pistol';
   assert.equal(m.combat.setTarget(p, m.combat.idOf(foe)), null);
   m.combat.setAttack(p, true);
   m.combat.tick(0.05);

@@ -17,6 +17,8 @@ export class DuelBot {
   }
 
   get L() { return DUEL_LEVELS[this.level - 1]; }
+  /** How far a quick swing of p (this bot unless given) reaches. */
+  reach(p = this.p) { return this.m.guard.unit(p).swings.light.reach; }
   within([a, b]) { return a + (b - a) * this.m.rnd(); }
   chance(p) { return this.m.rnd() < p; }
 
@@ -25,14 +27,14 @@ export class DuelBot {
     this.guardFrom = null; this.guardTo = 0; this.noticed = 0; this.strikeAt = null; this.strikeKind = 'light';
     this.next = this.m.time + this.within(this.L.pause) * 0.5;
     this.side = this.chance(0.5) ? 1 : -1; this.sideAt = 0;
-    this.backUntil = 0; this.near = this.within(B.inReach);
+    this.backUntil = 0; this.near = this.reach() + this.within(B.inReach);
   }
 
   // The rest of a bot's interface (bots.js), which the match calls.
   onSpawn() { this.reset(); }
   onHurt() {}
   pickSpawn() { return null; }
-  chooseLoadout() { return { primary: null, mender: false, grenades: false }; }
+  chooseLoadout() { return { unit: this.p.unit, primary: null, mender: false, grenades: false }; }
 
   /** Plan an attack `delay` from now. */
   strike(delay, kind = 'light') { this.strikeAt = this.m.time + delay; this.strikeKind = kind; }
@@ -43,7 +45,7 @@ export class DuelBot {
     if (f.swing && f.swing !== this.seenSwing && f.swing.at < t) {      // (never within the tick it began: the order of play must not matter)
       this.seenSwing = f.swing;
       const at = t + this.within(L.react);
-      if (d < B.threat && !me.swing) {
+      if (d < this.reach(foe) + B.threat && !me.swing) {
         if (f.swing.kind === 'heavy' && this.chance(L.stop)) this.strike(at - t);
         else if (this.chance(L.read)) {
           this.noticed = f.swing.at + B.hold;    // until then its own swing may still start: a trade
@@ -79,7 +81,7 @@ export class DuelBot {
     this.watch(foe, d);
 
     // Guard: a planned one, or a nervous one.
-    if (this.guardFrom === null && me.guardAt === null && !me.swing && d < B.threat && this.chance(L.fidget * dt)) {
+    if (this.guardFrom === null && me.guardAt === null && !me.swing && d < this.reach(foe) + B.threat && this.chance(L.fidget * dt)) {
       this.guardFrom = this.noticed = t; this.guardTo = t + this.within(B.fidget);
     }
     if (this.guardFrom !== null) {
@@ -96,7 +98,7 @@ export class DuelBot {
     }
     if (this.strikeAt !== null && t >= this.strikeAt && open && facing && d < this.near) {
       const err = this.strikeKind === 'heavy' ? m.actions?.use(p, 'melee.stagger', `p${foe.id}`) : G.swing(p);
-      if (!err) { this.near = this.within(B.inReach); this.next = me.nextSwing + this.within(L.pause); this.backUntil = me.nextSwing - (1 - L.space) * B.retreat; }
+      if (!err) { this.near = this.reach() + this.within(B.inReach); this.next = me.nextSwing + this.within(L.pause); this.backUntil = me.nextSwing - (1 - L.space) * B.retreat; }
       if (!err || this.strikeKind === 'heavy') this.strikeAt = null;
     } else if (this.strikeAt !== null && t > this.strikeAt + 1) this.strikeAt = null;
     if (open && facing && d > B.lunge[0] && d < B.lunge[1] && this.chance(L.lunge * dt * 5)) m.actions?.use(p, 'melee.dash', `p${foe.id}`);
@@ -105,9 +107,9 @@ export class DuelBot {
     if (t >= this.sideAt) { this.sideAt = t + this.within(B.circle); if (this.chance(0.5)) this.side = -this.side; }
     const ux = (foe.pos.x - p.pos.x) / (d || 1), uz = (foe.pos.z - p.pos.z) / (d || 1);
     const going = this.strikeAt !== null || t >= this.next - 0.25 || (me.swing && !me.swing.landed);
-    const goal = going ? B.hit : B.close + (B.wait - B.close) * L.space;
+    const wait = this.reach(foe) + B.wait, goal = going ? this.reach() + B.hit : B.close + (wait - B.close) * L.space;
     let fwd = d > goal + 0.2 ? 1 : d < (going ? B.close : goal - 0.3) ? -1 : 0;
-    if (!going && t < this.backUntil && L.space > 0.4 && d < B.wait) fwd = -1;
+    if (!going && t < this.backUntil && L.space > 0.4 && d < wait) fwd = -1;
     const s = d < B.runFrom ? this.side * L.strafe : 0;
     let x = ux * fwd - uz * s, z = uz * fwd + ux * s;
     const l = Math.hypot(x, z);

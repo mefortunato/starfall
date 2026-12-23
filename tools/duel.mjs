@@ -10,6 +10,7 @@
 //
 // Exports runDuel / scenarios for tests/duel-balance.test.js.
 
+import { tierOfWeapon } from '../shared/game/units-data.js';
 import { Match } from '../shared/game/match.js';
 import { MATCH } from '../shared/game/data.js';
 import { WEAPON_COMBAT } from '../shared/game/combat-data.js';
@@ -97,11 +98,15 @@ function deploy(m, q, spec, x, z, yaw) {
   q.pos = { x, y: m.terrain.heightAt(x, z) + 0.2, z };
   q.vel = { x: 0, y: 0, z: 0 };
   q.yaw = yaw;
+  // A melee weapon is a unit's own: field that unit (systems/units.js). A gun kit leaves the blade out, to measure the gun: in a
+  // match both carry one, close in and finish with blades, which takes about 25 to 48 s here (2026-12-23).
+  const unit = tierOfWeapon(spec.weapon);
+  q.unit = unit || 1;
   m.refreshStats(q);
   const stats = m.statsOf(q);
   q.hp = q.maxHp = getRace(q.race).hp + stats.maxHp;
-  const primary = spec.weapon && spec.weapon !== 'pistol' ? spec.weapon : null;
-  q.arsenal = makeArsenal({ primary, ...(spec.extra ?? {}) }, stats);
+  const primary = spec.weapon && spec.weapon !== 'pistol' && !tierOfWeapon(spec.weapon) ? spec.weapon : null;
+  q.arsenal = makeArsenal({ unit, primary, ...(spec.extra ?? {}) }, stats);
   q.arsenal.cur = spec.weapon ?? 'pistol';
   q.lastUpdate = m.time;
 }

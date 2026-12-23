@@ -23,7 +23,8 @@ import { STRUCTURES, weaponUnlocked } from './data.js';
 import { WEAPON_COMBAT } from './combat-data.js';
 import { lockerVisit, lockerWork } from './bot-locker.js';
 import { swapCost, loadoutOfItems, SERVICES } from './services-data.js';
-import { STYLE_COMBAT, BOT_MELEE } from './bots-data.js';
+import { STYLE_COMBAT } from './bots-data.js';
+import { TOP_TIER, unitUnlocked } from './units-data.js';
 import { isMelee } from './melee-data.js';
 import { equipPlan } from './bot-gear.js';
 import { combatException } from './recall.js';
@@ -367,7 +368,7 @@ export function recalled(bot, RC = BOT_RECALL) {
 /** The best loadout a bot can switch to at the services for its credits and tech, or null if nothing is better. */
 export function bestLoadout(style, items, tech, credits, opts = {}) {
   const st = STYLE_COMBAT[style] ?? STYLE_COMBAT.rifleman;
-  const prefs = opts.melee ? [...BOT_MELEE.weapons, ...st.primary] : st.primary; // a melee bot keeps to melee weapons first
+  const prefs = opts.melee ? [] : st.primary; // a melee bot spends on its unit, not on guns
   const have = loadoutOfItems(items);
   const want = { ...have };
   const cost = () => swapCost(have, want).net;
@@ -379,10 +380,11 @@ export function bestLoadout(style, items, tech, credits, opts = {}) {
     if (cost() <= credits) break;
     want.primary = have.primary;
   }
+  if (opts.melee) for (let u = TOP_TIER; u > have.unit; u--) { if (!unitUnlocked(u, tech)) continue; want.unit = u; if (cost() <= credits) break; want.unit = have.unit; }
   if (st.mender && !want.mender && weaponUnlocked('mender', tech)) { want.mender = true; if (cost() > credits) want.mender = false; }
   const margin = opts.grenadeMargin ?? SV.grenadeMargin;
   if (!want.grenades && weaponUnlocked('grenade', tech)) { want.grenades = true; if (cost() + margin > credits) want.grenades = false; }
-  const same = want.primary === have.primary && want.mender === have.mender && want.grenades === have.grenades;
+  const same = want.unit === have.unit && want.primary === have.primary && want.mender === have.mender && want.grenades === have.grenades;
   return same ? null : want;
 }
 

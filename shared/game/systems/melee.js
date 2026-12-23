@@ -17,6 +17,7 @@ import { combineStats } from '../stats.js';
 import { WEAPON_COMBAT, COMBAT } from '../combat-data.js';
 import { STRUCTURES } from '../data.js';
 import { MELEE, ACTION_LIST } from '../melee-data.js';
+import { tierOfWeapon } from '../units-data.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 
@@ -79,6 +80,8 @@ export default function melee(match) {
   function dash(p, ctx) {
     const t = ctx.t, D = MELEE.dash, weapon = p.arsenal.cur;
     if (!t) return 'no_target';
+    const committed = match.guard && tierOfWeapon(weapon) > 0;
+    if (committed && match.guard.staggered(p)) return 'stunned';
     const dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
     const reach = WEAPON_COMBAT[weapon].range;
     const travel = d - radiusOf(t) - D.stopShort;
@@ -93,7 +96,7 @@ export default function melee(match) {
         (q) => !q.pos || (q.pos.x - spot.x) ** 2 + (q.pos.z - spot.z) ** 2 <= COMBAT.visualRange ** 2);
     }
     stats.dashes++;
-    if (match.guard) { match.guard.swing(p, 'lunge'); return null; }   // committed swings (guard.js): the blow has a windup like any other
+    if (committed) { match.guard.swing(p, 'lunge'); return null; }   // committed swings (guard.js): the blow has a windup like any other
     combat().resolveAttack(p, ctx.target, { weapon, source: ctx.id, dmgMul: D.dmgMul, arMul: D.arMul });
     return null;
   }
@@ -101,7 +104,7 @@ export default function melee(match) {
   function stagger(p, ctx) {
     const S = MELEE.stagger, weapon = p.arsenal.cur;
     if (!ctx.t) return 'no_target';
-    if (match.guard) return match.guard.swing(p, 'heavy') ? 'stunned' : null;   // the guard break (guard.js)
+    if (match.guard && tierOfWeapon(weapon)) { const err = match.guard.swing(p, 'heavy'); if (!err) stats.staggers++; return err ? 'stunned' : null; }   // the guard break (guard.js)
     const res = combat().resolveAttack(p, ctx.target, { weapon, source: ctx.id, dmgMul: S.dmgMul, arMul: S.arMul });
     stats.staggers++;
     if (res.r > 0 && ctx.t.kind !== 'structure') {

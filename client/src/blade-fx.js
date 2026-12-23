@@ -49,7 +49,7 @@ export class BladeTrail {
     this.mesh = new THREE.Mesh(g, additive(ribbonTexture())); this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 5;
     space.add(this.mesh);
     this.marks = Array.from({ length: KEEP }, () => ({ p: new THREE.Vector3(), q: new THREE.Quaternion(), t: 0, s: 1 }));
-    this.count = 0; this.time = 0; this.life = 0.15; this.tip = 0.78; this.open = false;
+    this.count = 0; this.time = 0; this.life = 0.15; this.tip = 0.78; this.from = null; this.open = false;
   }
   color(hex, hdr) { this.mesh.material.color.set(hex).multiplyScalar(hdr); }
 
@@ -72,7 +72,7 @@ export class BladeTrail {
     const put = (p, q, s, t) => {
       if (n >= SLICES) return;
       const age = Math.min(1, (this.time - t) / this.life);
-      _s.set(0, 0, -U.trail.from * s).applyQuaternion(q).add(p).toArray(this.pos, n * 6); _s.set(0, 0, -this.tip * s).applyQuaternion(q).add(p).toArray(this.pos, n * 6 + 3);
+      _s.set(0, 0, -(this.from ?? U.trail.from) * s).applyQuaternion(q).add(p).toArray(this.pos, n * 6); _s.set(0, 0, -this.tip * s).applyQuaternion(q).add(p).toArray(this.pos, n * 6 + 3);
       this.uv[n * 4] = this.uv[n * 4 + 2] = age; this.uv[n * 4 + 1] = 0; this.uv[n * 4 + 3] = 1; n++;
     };
     for (let i = this.count - 1; i > 0; i--) {
@@ -96,6 +96,7 @@ export class BladeEdge {
   update(blade, strength, hex) {
     if (blade && this.group.parent !== blade) blade.add(this.group);
     this.group.visible = !!blade && strength > 0.01;
+    if (this.group.visible) { const maul = blade.userData.holds?.kind === 'maul'; this.group.scale.set(maul ? 3 : 1, maul ? 3 : 1, maul ? 0.45 : 1); this.group.position.z = maul ? blade.userData.muzzle.z + 0.42 : 0; }
     if (this.group.visible) this.mat.color.set(hex).multiplyScalar(strength * 1.7);
   }
   dispose() { this.group.removeFromParent(); this.geo.dispose(); this.mat.dispose(); }

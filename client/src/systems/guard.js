@@ -2,24 +2,31 @@
 // sends the buttons and draws what the match says: the blade moves of every soldier (blade-moves.js) and what surrounds them (blade-fx.js:
 // trail, lit edge, ward), sparks, the short standstill of a clash and the jolt of the picture.
 //
-// game.guardCtl (null unless the match runs with `settings.guard`), used by systems/aim.js for the mouse buttons:
-//   swing()       the left button is down with a melee weapon: ask for a swing
-//   hold(on)      the right button: keep the guard up while it is down
+// Every unit fights with its own weapon and its own set of moves (units-data.js `look`), while that weapon is in hand.
+//
+// game.guardCtl (null when the match runs with `settings.guard: false`), used by systems/aim.js for the mouse buttons:
+//   swing()       the left button is down with my unit's weapon: ask for a swing
+//   hold(on)      the right button: keep the guard up while it is down (draws the unit's weapon first)
+// In tab mode the right button turns the camera, so the `guard` key does it there; it works in aim mode too.
 
 import './guard.css';
-import { GUARD } from '../../../shared/game/guard-data.js';
+import { unitTier, tierOfItems, tierOfWeapon } from '../../../shared/game/units-data.js';
 import { GUARD_UI as U } from '../guard-ui-data.js';
 import { BladeTrail, BladeEdge, Ward } from '../blade-fx.js';
+import { matches } from '../keybinds.js';
 import { sfx } from '../sfx.js';
 
 /** Which way a cut goes through its target, in the attacker's axes: [left, up, forward]. */
-const ALONG = { cutA: [0.86, -0.50, 0.1], cutB: [-0.97, -0.18, 0.1], heavy: [0, -1, 0.1], lunge: [0, 0.1, 1] };
+const ALONG = { cutA: [0.86, -0.50, 0.1], cutB: [-0.97, -0.18, 0.1], riseA: [0.72, 0.66, 0.1], cleaveB: [-0.76, -0.62, 0.1], sweepA: [1, 0, 0.1], sweepB: [-1, 0, 0.1], heavy: [0, -1, 0.1], lunge: [0, 0.1, 1] };
 
 export default function guard(game) {
-  let on = false, held = false, askedGuard = 0, askedSwing = 0, cueT = 0;
+  let on = false, held = false, keyHeld = false, askedGuard = 0, askedSwing = 0, cueT = 0;
   const bodies = new Map();       // id → { guardAt, swing: { kind, at, until }, staggerUntil, look: { body, view } } (performance.now() ms)
   const of = (id) => { let b = bodies.get(id); if (!b) bodies.set(id, b = { guardAt: null, swing: null, staggerUntil: 0, look: {} }); return b; };
   const mine = () => `p${game.myId}`;
+  /** The melee weapon a soldier has in hand now, or null when it is a gun; and the numbers of the unit it belongs to. */
+  const weaponOf = (id) => { const w = id === mine() ? game.soldier.arsenal?.cur : game.bodyOf(id)?.weapon; return tierOfWeapon(w) ? w : null; };
+  const unitOf = (id) => unitTier(tierOfWeapon(weaponOf(id)));
   const inFight = () => game.mode === 'soldier' && game.soldier.alive && !game.chatting;
 
   const cue = document.createElement('div');
@@ -70,15 +77,18 @@ export default function guard(game) {
       if (held === value) return;
       held = value;
       askedGuard = 0;
+      const s = game.soldier, tier = value && inFight() && tierOfItems(s.arsenal?.items);
+      if (tier && !tierOfWeapon(s.arsenal.cur)) s.select(unitTier(tier).weapon);
       if (!value) game.net.send({ t: 'guard', on: 0 });
     },
   };
 
   function onSwing(m) {
-    const b = of(m.a), now = performance.now(), heavy = m.k === 'heavy';
+    const b = of(m.a), now = performance.now(), heavy = m.k === 'heavy' || tierOfWeapon(m.w) === 3;
     b.swing = { kind: m.k, at: now, until: now + m.s * 1000 };
     b.guardAt = null;
     for (const L of layers(m.a)) L.swing(m.k, m.s);
+    if (m.a === mine()) { const t = game.soldier.now; game.hud.attackBar?.onAttack?.(t, t + (unitTier(tierOfWeapon(m.w)).swings[m.k]?.interval ?? 0)); }
     sfx.guard(heavy ? 'heavy' : 'windup', game.posOf(m.a));
   }
 
@@ -89,23 +99,25 @@ export default function guard(game) {
   }
 
   function onClash(m) {
-    const now = performance.now(), b = of(m.a), me = mine(), a = game.posOf(m.a), v = m.v ? game.posOf(m.v) : null, w = GUARD.weapon;
+    const now = performance.now(), b = of(m.a), me = mine(), a = game.posOf(m.a), v = m.v ? game.posOf(m.v) : null, w = weaponOf(m.a) || 'blade';
     const kind = b.swing?.kind || 'light', heavy = kind === 'heavy', Al = layers(m.a), move = (inFirst(m.a) ? Al[Al.length - 1] : Al[0])?.move?.id || 'cutA';
     b.swing = null;
     if (m.r === 'stop') { Al.forEach((L) => L.halt()); if (m.a === me) say(U.text.stop, 'bad'); else say(U.text.stopped, 'good'); return; }
     Al.forEach((L) => L.land());
     if (!v || !a) return;
-    const vb = of(m.v), Vl = layers(m.v), victim = game.bodyOf(m.v), yaw = Math.atan2(v[0] - a[0], v[2] - a[2]), P = U.punch, side = move === 'cutB' ? -1 : 1;
+    // a creature or a building is hit where the blade meets it, not at its middle
+    if (m.v[0] !== 'p') { const d = Math.hypot(v[0] - a[0], v[2] - a[2]) || 1, k = Math.min(1, U.contact / d); v[0] = a[0] + (v[0] - a[0]) * k; v[2] = a[2] + (v[2] - a[2]) * k; v[1] = a[1]; }
+    const vb = of(m.v), Vl = layers(m.v), victim = game.bodyOf(m.v), yaw = Math.atan2(v[0] - a[0], v[2] - a[2]), P = U.punch, side = /B$/.test(move) ? -1 : 1, W = U.weight[tierOfWeapon(w) - 1];
     if (victim) victim.hitFrom = { xz: [a[0], a[2]], at: now };
     if (m.a === me) game.combatText.onHit({ a: m.a, v: m.v, w, r: 1, n: m.n });
     if (m.a === me && m.r !== 'guard') game.hud.hitmarker(false, false);
-    const still = U.freeze[m.r];
+    const still = U.freeze[m.r] * W;
     for (const L of [...Al, ...Vl]) L.freeze(still);
     if (m.r === 'hit' || m.r === 'break') {
       const [l, u, f] = ALONG[move] || ALONG.cutA, c = Math.cos(yaw), s = Math.sin(yaw), at = [v[0] - s * 0.22, v[1] + 0.12, v[2] - c * 0.22];
       if (!inFirst(m.v)) game.effects.vfx.cut(at, [l * c + f * s, u, f * c - l * s], heavy, U.colors.cut);
       if (m.a === me) punch(-P.hit, 0, 0);
-      if (m.v === me) punch(P.hurt * 0.5, side * P.hurt * 0.6, side * P.hurt); else Vl.forEach((L) => L.hit(U.knock.hurt));
+      if (m.v === me) punch(P.hurt * 0.5 * W, side * P.hurt * 0.6 * W, side * P.hurt * W); else Vl.forEach((L) => L.hit(U.knock.hurt));
     }
     if (m.r === 'hit') { sfx.impact(false, v); return; }
     if (m.r === 'break') {
@@ -120,8 +132,8 @@ export default function guard(game) {
     const fresh = m.r === 'guard';
     game.effects.vfx.clash([v[0] - Math.sin(yaw) * 0.62, v[1] + 0.18, v[2] - Math.cos(yaw) * 0.62], yaw + Math.PI, fresh && !inFirst(m.v), U.colors[fresh ? 'fresh' : 'held']);
     for (const R of Object.values(vb.look)) R.ward.strike(side * -0.25, 0.25);
-    Vl.forEach((L) => L.hit(fresh ? U.knock.guarded : U.knock.held));
-    if (m.v === me) punch(P.guarded, 0, side * P.guarded);
+    Vl.forEach((L) => L.hit((fresh ? U.knock.guarded : U.knock.held) * W));
+    if (m.v === me) punch(P.guarded * W, 0, side * P.guarded * W);
     sfx.guard(m.r === 'guard' ? 'clash' : 'soft', v);
     if (m.r === 'guard') {
       b.staggerUntil = now + m.s * 1000;
@@ -136,27 +148,36 @@ export default function guard(game) {
   function light(id, b, side, L, blade, shown, now, dt) {
     const R = lookOf(id, b, side), T = U.trail, kind = b.swing?.kind || L.move?.kind || 'light', up = b.guardAt !== null, cutting = shown && L.cutting && !!blade;
     if (cutting && !R.was) {
-      R.trail.life = T.life[kind]; R.trail.color(U.colors[kind], T.hdr[side]);
-      sfx.shot(GUARD.weapon, game.posOf(id));
-      if (side === 'view' || inFirst(id) || id === mine()) { const [x, y, z] = U.punch.swing, s = L.move?.id === 'cutB' ? -1 : 1; punch(x, y * s, z * s); }
+      R.trail.life = T.life[kind]; R.trail.from = blade.userData.holds?.kind === 'maul' ? T.head : null; R.trail.color(U.colors[kind], T.hdr[side]);
+      sfx.shot(weaponOf(id) || 'blade', game.posOf(id));
+      if (side === 'view' || inFirst(id) || id === mine()) { const [x, y, z] = U.punch.swing, s = /B$/.test(L.move?.id) ? -1 : 1; punch(x, y * s, z * s); }
     }
     R.was = cutting;
     if (!shown) R.trail.count = 0;
     R.trail.update(L.stop > 0 ? 0 : dt, blade, cutting);
     const wind = b.swing && now < b.swing.until ? Math.min(1, (now - b.swing.at) / (b.swing.until - b.swing.at) / U.edge.rise) : 0;
     R.edge.update(shown ? blade : null, wind * wind * U.edge[kind] * (side === 'view' ? 0.5 : 1), U.colors[kind]);
-    R.ward.update(dt, up, up ? Math.max(0, 1 - (now - b.guardAt) / (GUARD.guard.fresh * 1000)) : R.ward.u.left.value, shown);
+    R.ward.update(dt, up, up ? Math.max(0, 1 - (now - b.guardAt) / (unitOf(id).guard.fresh * 1000)) : R.ward.u.left.value, shown);
     return R;
   }
 
+  /** A gun is in hand: the arms belong to it again, and the lights go out. */
+  function rest(id, b, C) {
+    if (id === mine() && game.soldier.viewModel.fight) game.soldier.viewModel.setFight(null);
+    if (C?.fight) C.setFight(null);
+    b.swing = null; b.guardAt = null;
+    for (const R of Object.values(b.look)) { R.was = false; R.trail.count = 0; R.trail.update(0, null, false); R.edge.update(null, 0, U.colors.light); R.ward.update(1, false, 0, false); }
+  }
+
   function draw(id, b, now, dt) {
-    const s = stance(id), first = inFirst(id), rec = game.bodyOf(id), C = rec?.character;
+    const s = stance(id), first = inFirst(id), rec = game.bodyOf(id), C = rec?.character, look = weaponOf(id) ? unitOf(id).look : null;
+    if (!look) { rest(id, b, C); return; }
     if (id === mine()) {
-      const vm = game.soldier.viewModel, L = vm.fight || vm.setFight(U.style, U.lamp);
+      const vm = game.soldier.viewModel, L = vm.fight?.name === look ? vm.fight : vm.setFight(look, game.freeView ? U.lamp : null);
       if (L.state === 'guard' || (L.state === 'ready' && b.guardAt !== null)) L.guard(b.guardAt !== null);
       light(id, b, 'view', L, vm.current, first && !!s, now, dt);
     }
-    const L = C && (C.fight || C.setFight(U.style));
+    const L = C && (C.fight?.name === look ? C.fight : C.setFight(look));
     if (L) {
       if (L.state === 'guard' || (L.state === 'ready' && b.guardAt !== null)) L.guard(b.guardAt !== null);
       const R = light(id, b, 'body', L, rec.gun, !first && !!s && C.group.visible && !C.dead, now, dt), W = U.ward.body;
@@ -166,6 +187,13 @@ export default function guard(game) {
 
   function clear() { for (const b of bodies.values()) { b.guardAt = null; b.swing = null; b.staggerUntil = 0; } for (const id of bodies.keys()) layers(id).forEach((L) => L.clear()); held = false; }
 
+  // the guard key (the only guard in tab mode, where the right button turns the camera)
+  const typing = (e) => game.chatting || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '');
+  const onKeyDown = (e) => { if (on && !game.disposed && !typing(e) && !e.repeat && inFight() && matches(game.controls.bindings, 'guard', e)) { keyHeld = true; ctl.hold(true); } };
+  const onKeyUp = (e) => { if (keyHeld && matches(game.controls.bindings, 'guard', e)) { keyHeld = false; ctl.hold(false); } };
+  const drop = () => { if (keyHeld) { keyHeld = false; ctl.hold(false); } };
+  window.addEventListener('keydown', onKeyDown); window.addEventListener('keyup', onKeyUp); window.addEventListener('blur', drop);
+
   return {
     id: 'guard',
 
@@ -173,8 +201,6 @@ export default function guard(game) {
       on = !!data?.on;
       if (!on) return;
       game.guardCtl = ctl;
-      const rig = game.soldier.rig;
-      rig.zoomTarget = rig.dist = U.camera.zoom; rig.shoulder = U.camera.shoulder; rig.pitch = U.camera.pitch;
     },
 
     onSnap(d) {
@@ -189,7 +215,7 @@ export default function guard(game) {
     frame(dt) {
       if (!on) return;
       const now = performance.now(), me = of(mine());
-      if (!inFight()) held = false;
+      if (!inFight()) held = keyHeld = false;
       if (held && me.guardAt === null && now - askedGuard > U.resend) { askedGuard = now; game.net.send({ t: 'guard', on: 1 }); }
       document.body.classList.toggle('staggered', now < me.staggerUntil);
       of(mine());
@@ -200,6 +226,7 @@ export default function guard(game) {
 
     dispose() {
       clearTimeout(cueT);
+      window.removeEventListener('keydown', onKeyDown); window.removeEventListener('keyup', onKeyUp); window.removeEventListener('blur', drop);
       cue.remove();
       document.body.classList.remove('staggered');
       for (const b of bodies.values()) for (const R of Object.values(b.look)) { R.trail.dispose(); R.edge.dispose(); R.ward.dispose(); }

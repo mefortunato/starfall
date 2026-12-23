@@ -71,6 +71,12 @@ export const PARAM_SOURCES = {
 };
 /** Per-weapon facts: record id -> (weaponId) -> text or null. */
 export const WEAPON_FACTS = {
-  'melee.stagger': (weaponId) => (MELEE.stagger.stun[weaponId] ? `Stuns the target for ${MELEE.stagger.stun[weaponId]} s with this weapon` : null),
+  'melee.stagger': (weaponId) => (MELEE.stagger.stun[weaponId] ? `Stuns a creature for ${MELEE.stagger.stun[weaponId]} s with this weapon` : null),
   'melee.dash': () => `Works from ${MELEE.dash.minRange} to ${MELEE.dash.maxRange} m`,
+};
+
+/** A unit's own weapon strikes with its own swings (units-data.js): what the two melee actions do with it. */
+export const UNIT_BLOWS = {
+  'melee.dash': (S) => [`${S.lunge.dmg} damage to a soldier`, `lands ${S.lunge.windup} s after you arrive`],
+  'melee.stagger': (S) => [`${S.heavy.dmg} damage to a soldier`, `lands after ${S.heavy.windup} s`, 'breaks a guard'],
 };

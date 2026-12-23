@@ -77,7 +77,7 @@ window.SHEET = async (shots, { w = 360, h = 560, cols = 4 } = {}) => {
       z += (sp[0] * Math.cos(yaw) - sp[1] * Math.sin(yaw)) * DT; x += (sp[0] * Math.sin(yaw) + sp[1] * Math.cos(yaw)) * DT; c.group.position.set(x, s.air ? 0.8 : 0, z); c.group.rotation.y = yaw;
       if (s.fire !== undefined && Math.abs(t - s.fire) < DT / 2) c.recoil?.('carbine');
       if (s.swing !== undefined && Math.abs(t - s.swing) < DT / 2) c.swing?.(s.weapon);
-      if (s.moves) { const L = c.fight || c.setFight('light'); if (t === 0) { L.clear(); L.step = -1; L.chainAt = -9; } for (const [at, f, ...a] of s.moves) if (Math.abs(t - at) < DT / 2) L[f](...a); }
+      if (s.moves) { const L = c.fight || c.setFight(s.set || 'light'); if (t === 0) { L.clear(); L.step = -1; L.chainAt = -9; } for (const [at, f, ...a] of s.moves) if (Math.abs(t - at) < DT / 2) L[f](...a); }
       c.animate(DT, 0, !!s.air, { real: true, pitch: s.pitch || 0, groundAt: s.slope ? (gx, gz) => (gz - z) * s.slope : () => 0 });
     }
     if (s.rest) { const b = c.q.asset.body; c.q.skeleton.bones.forEach((o) => o.quaternion.identity()); c.q.hips.position.set(...b.joints[b.names.indexOf('pelvis')].map((x, i) => x - (b.joints[0][i] ?? 0) * (b.names[0] === 'pelvis' ? 0 : 1))); }
@@ -125,7 +125,7 @@ window.FIRST = async (list, { w = 640, h = 360, cols = 3 } = {}) => {
     if (s.fit) for (const k of ['right', 'left']) vm.current.userData.holds = { ...vm.current.userData.holds, [k]: { ...vm.current.userData.holds[k], fit: Object.fromEntries(Object.entries(s.fit).map(([b, f]) => [b, f[k]])) } };
     if (s.grip) Object.assign(GRIP, s.grip); if (s.wrap) Object.assign(WRAP, s.wrap);
     const [ex, ey, ez] = s.eye || [0, 0, 0]; await vm.arms.ready;
-    for (let t = 0; t < (s.t ?? 0.8); t += DT) { if (s.fire !== undefined && Math.abs(t - s.fire) < DT / 2) vm.fire(); if (s.swing !== undefined && Math.abs(t - s.swing) < DT / 2) vm.swing(!!s.heavy); if (s.moves) { const L = vm.fight || vm.setFight('light'); for (const [at, f, ...a] of s.moves) if (Math.abs(t - at) < DT / 2) L[f](...a); } vm.update(DT, s.speed || 0, true); }
+    for (let t = 0; t < (s.t ?? 0.8); t += DT) { if (s.fire !== undefined && Math.abs(t - s.fire) < DT / 2) vm.fire(); if (s.swing !== undefined && Math.abs(t - s.swing) < DT / 2) vm.swing(!!s.heavy); if (s.moves) { const L = vm.fight || vm.setFight(s.set || 'light'); for (const [at, f, ...a] of s.moves) if (Math.abs(t - at) < DT / 2) L[f](...a); } vm.update(DT, s.speed || 0, true); }
     if (s.wrist) { const f = (v) => v.toArray().map((x) => x.toFixed(2)).join(' '), out = ['right', 'left'].filter((k) => vm.arms.arms[k].visible).map((k) => { const w = vm.arms.wrist(k); return `${k} ${Math.round(w.bend * 57.3)}deg twist ${Math.round(w.twist * 114.6)} q ${window.fq(vm.arms.wrist(k, true))} fore ${f(w.fore.set(-w.fore.x, w.fore.y, -w.fore.z))}`; }); console.warn('wrist', s.label, out.join(' | ')); }
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const shot = eye.clone(false); eye.updateMatrixWorld(true); shot.fov = s.fov || 75; shot.updateProjectionMatrix(); shot.position.add(new THREE.Vector3(ex, ey, ez)); if (s.look) shot.lookAt(new THREE.Vector3(...s.look).add(eye.position)); shot.updateMatrixWorld(true);

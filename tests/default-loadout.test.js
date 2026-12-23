@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
 import { MATCH, WEAPONS, PRIMARIES, weaponUnlocked, loadoutCost } from '../shared/game/data.js';
 import { WEAPON_COMBAT } from '../shared/game/combat-data.js';
+import { UNIT_TIERS } from '../shared/game/units-data.js';
 import { isMelee } from '../shared/game/melee-data.js';
 import { makeArsenal } from '../shared/game/arsenal.js';
 import { chooseDefaultLoadout, isMeleeProfession, preferredPrimaries } from '../shared/game/default-loadout.js';
@@ -18,30 +19,20 @@ const NONE = new Set();
 const FULL = new Set(['armory', 'nanolab', 'siege']);
 const tick = (m, n = 1) => { for (let i = 0; i < n; i++) m.tick(0.05); };
 
-test('the Service Blade is a free melee weapon, weaker than the Arc Blade, available with no building', () => {
-  const w = WEAPONS.blade;
-  assert.ok(w.melee && w.cost === 0 && !w.req);
-  assert.ok(weaponUnlocked('blade', NONE));
-  assert.ok(PRIMARIES.includes('blade'));
-  assert.equal(loadoutCost({ primary: 'blade' }), 0);
-  const a = WEAPON_COMBAT.arcblade, b = WEAPON_COMBAT.blade;
-  assert.ok(isMelee('blade') && b.range <= a.range);
-  assert.ok((b.dmg[0] + b.dmg[1]) / b.interval < (a.dmg[0] + a.dmg[1]) / a.interval, 'less damage per second than the Arc Blade');
-  const ars = makeArsenal({ primary: 'blade' });
-  assert.deepEqual(ars.items, ['blade', 'pistol'], 'the pistol stays as the secondary');
-  assert.equal(ars.cur, 'blade');
+test('nothing sells melee weapons: every soldier carries its unit\'s own, and the pistol', () => {
+  assert.ok(PRIMARIES.every((id) => id === 'ram' || !isMelee(id)));
+  for (const u of UNIT_TIERS) {
+    assert.equal(loadoutCost({ unit: u.tier, primary: null }), u.cost);
+    const ars = makeArsenal({ unit: u.tier });
+    assert.deepEqual([ars.items, ars.cur], [[u.weapon, 'pistol'], u.weapon]);
+    assert.deepEqual(makeArsenal({ unit: u.tier, primary: 'carbine' }).items, ['carbine', u.weapon, 'pistol']);
+  }
 });
 
-test('Aegis (melee profession) never defaults to the pistol, at start or when tech and credits are short', () => {
+test('Aegis (melee profession) defaults to the best unit it can pay for and no gun', () => {
   assert.ok(isMeleeProfession('aegis'));
-  for (const [tech, credits] of [[NONE, MATCH.startCredits], [NONE, 0], [FULL, 0], [FULL, 1000], [new Set(['armory']), 100]]) {
-    const l = chooseDefaultLoadout({ profession: 'aegis', tech, credits });
-    assert.ok(l.primary && isMelee(l.primary), `${[...tech]} ¤${credits}: ${l.primary}`);
-    assert.ok(loadoutCost(l) <= credits);
-  }
-  assert.equal(chooseDefaultLoadout({ profession: 'aegis', tech: NONE, credits: 160 }).primary, 'blade', 'the free blade at the start');
-  assert.equal(chooseDefaultLoadout({ profession: 'aegis', tech: FULL, credits: 1000 }).primary, 'breaker', 'the best available later');
-  assert.equal(chooseDefaultLoadout({ profession: 'aegis', tech: new Set(['armory']), credits: 100 }).primary, 'arcblade');
+  const unit = (tech, credits) => { const l = chooseDefaultLoadout({ profession: 'aegis', tech, credits }); assert.equal(l.primary, null); assert.ok(loadoutCost(l) <= credits); return l.unit; };
+  assert.deepEqual([unit(NONE, MATCH.startCredits), unit(NONE, 5000), unit(FULL, 0), unit(new Set(['armory']), 5000), unit(FULL, 200), unit(FULL, 1000)], [1, 1, 1, 2, 2, 3]);
 });
 
 test('ranged professions default to a ranged weapon: the pistol (primary null) until one is unlocked', () => {
@@ -53,12 +44,13 @@ test('ranged professions default to a ranged weapon: the pistol (primary null) u
   assert.equal(chooseDefaultLoadout({ profession: 'deadeye', tech: FULL, credits: 1000 }).primary, 'rail');
   assert.equal(chooseDefaultLoadout({ profession: 'lifewright', tech: FULL, credits: 1000 }).mender, true, 'a healer carries the mender');
   assert.equal(chooseDefaultLoadout({ profession: 'ravager', tech: FULL, credits: 1000 }).mender, false);
-  assert.ok(preferredPrimaries('aegis').every(isMelee));
-  assert.ok(DEFAULT_LOADOUT.meleeOrder.every((id) => isMelee(id)));
+  assert.deepEqual(preferredPrimaries('aegis'), []);
+  assert.equal(chooseDefaultLoadout({ profession: 'ravager', tech: FULL, credits: 1000 }).unit, 1, 'a person\'s credits are not spent on a unit unasked');
+  assert.ok(chooseDefaultLoadout({ profession: 'ravager', tech: FULL, credits: 1000, spare: true }).unit > 1, 'a bot\'s are');
 });
 
 test('a remembered choice is kept while it is possible, and replaced by the default when it is not', () => {
-  const last = { primary: 'scatter', mender: false, grenades: true };
+  const last = { unit: 1, primary: 'scatter', mender: false, grenades: true };
   assert.deepEqual(chooseDefaultLoadout({ profession: 'ravager', tech: FULL, credits: 500, last }), last);
   // Locked (no armory): the default, not a half-kept pick.
   assert.equal(chooseDefaultLoadout({ profession: 'ravager', tech: NONE, credits: 500, last }).primary, null);
@@ -69,17 +61,19 @@ test('a remembered choice is kept while it is possible, and replaced by the defa
   const tight = chooseDefaultLoadout({ profession: 'ravager', tech: FULL, credits: 100, last });
   assert.equal(tight.primary, 'scatter');
   assert.equal(tight.grenades, false);
-  // A melee profession's remembered "sidearm only" is not kept; a ranged one's is.
-  assert.equal(chooseDefaultLoadout({ profession: 'aegis', tech: NONE, credits: 100, last: { primary: null } }).primary, 'blade');
+  // The unit steps down to what is possible; the gun is kept when it still fits.
+  const big = { unit: 3, primary: 'carbine', mender: false, grenades: false };
+  const at = (tech, credits) => { const l = chooseDefaultLoadout({ profession: 'ravager', tech, credits, last: big }); return [l.unit, l.primary]; };
+  assert.deepEqual([at(FULL, 1000), at(FULL, 380), at(new Set(['armory']), 1000), at(FULL, 100)], [[3, 'carbine'], [3, null], [2, 'carbine'], [1, 'carbine']]);
   assert.equal(chooseDefaultLoadout({ profession: 'ravager', tech: FULL, credits: 500, last: { primary: null } }).primary, null);
-  // Aegis keeps a remembered melee pick.
-  assert.equal(chooseDefaultLoadout({ profession: 'aegis', tech: FULL, credits: 500, last: { primary: 'arcblade', mender: false, grenades: false } }).primary, 'arcblade');
+  // Aegis keeps a remembered pick below what it could pay for.
+  assert.equal(chooseDefaultLoadout({ profession: 'aegis', tech: FULL, credits: 500, last: { unit: 2, primary: null } }).unit, 2);
 });
 
-test('prefer: a bot style list replaces the profession list, a melee profession keeps only melee', () => {
+test('prefer: a bot style list replaces the profession list, a melee fighter takes only a ram from it', () => {
   assert.equal(chooseDefaultLoadout({ profession: 'ravager', tech: FULL, credits: 500, prefer: ['rail', 'carbine'] }).primary, 'rail');
-  assert.equal(chooseDefaultLoadout({ profession: 'ravager', tech: FULL, credits: 500, prefer: ['breaker', 'rail'] }).primary, 'breaker');
-  assert.equal(chooseDefaultLoadout({ profession: 'aegis', tech: FULL, credits: 500, prefer: ['rail', 'carbine'] }).primary, 'breaker');
+  assert.equal(chooseDefaultLoadout({ profession: 'ravager', tech: FULL, credits: 500, prefer: ['ram', 'rail'], melee: true }).primary, 'ram');
+  assert.equal(chooseDefaultLoadout({ profession: 'aegis', tech: FULL, credits: 500, prefer: ['rail', 'carbine'] }).primary, null);
   assert.equal(chooseDefaultLoadout({ profession: 'ravager', tech: FULL, credits: 500, mender: true }).mender, true);
 });
 
@@ -98,33 +92,34 @@ test('match: a person who has not chosen starts with the smart default and keeps
   assert.equal(p.arsenal.cur, 'blade', 'Aegis starts with the free blade in hand');
   assert.deepEqual(p.arsenal.items.slice(0, 2), ['blade', 'pistol']);
   const r = human('ravager');
-  assert.equal(r.p.arsenal.cur, 'pistol', 'a ranged profession with nothing unlocked has the pistol');
+  assert.deepEqual(r.p.arsenal.items, ['blade', 'pistol'], 'so does everyone while nothing is unlocked');
   assert.ok(!p.loadoutChosen && !r.p.loadoutChosen);
   // An explicit pick is remembered and used on respawn when possible.
   const h = human('ravager');
-  h.m.onLoadout(h.p, { primary: 'blade', mender: false, grenades: false });
+  h.m.teams[0].tech.add('armory'); h.p.credits = 500;
+  h.m.onLoadout(h.p, { unit: 2, primary: null, mender: false, grenades: false });
   assert.ok(h.p.loadoutChosen);
   h.p.alive = false;
   h.m.spawn(h.p);
-  assert.equal(h.p.arsenal.cur, 'blade');
-  // A pick that is locked falls back to the default for the profession (Aegis never the pistol).
-  const a = human('aegis', { primary: 'breaker', mender: false, grenades: false });
+  assert.equal(h.p.arsenal.cur, 'arcblade');
+  // A unit that is locked steps down.
+  const a = human('aegis', { unit: 3, primary: null, mender: false, grenades: false });
   a.p.alive = false;
   a.m.spawn(a.p);
-  assert.ok(isMelee(a.p.arsenal.cur), a.p.arsenal.cur);
+  assert.deepEqual([a.p.unit, a.p.arsenal.cur], [1, 'blade']);
   // `auto` clears the pick.
   a.m.onLoadout(a.p, { auto: true });
   assert.ok(!a.p.loadoutChosen);
 });
 
-test('bots use the same function: Aegis bots always start with a melee weapon, every loadout is affordable', () => {
+test('bots use the same function: Aegis bots fight with their unit\'s weapon, every loadout is affordable', () => {
   const m = new Match({ seed: 7, soldiers: 12, systems: SYSTEMS });
   let aegis = 0;
   for (const p of m.players.values()) {
     if (!p.bot) continue;
     for (const [tech, credits] of [[NONE, MATCH.startCredits], [FULL, 1000], [NONE, 0]]) {
       const l = p.bot.chooseLoadout(tech, credits);
-      if (p.prof === 'aegis') { aegis++; assert.ok(isMelee(l.primary), `${p.prof} bot takes ${l.primary}`); }
+      if (p.prof === 'aegis') { aegis++; assert.ok(!l.primary || l.primary === 'ram', `${p.prof} bot takes ${l.primary}`); if (tech === FULL) assert.ok(l.unit > 1); }
       assert.ok(loadoutCost(l) <= credits);
       assert.ok(!l.primary || weaponUnlocked(l.primary, tech));
     }

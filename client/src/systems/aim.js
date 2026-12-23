@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import { WEAPONS } from '../../../shared/game/data.js';
 import { WEAPON_COMBAT } from '../../../shared/game/combat-data.js';
 import { canFire } from '../../../shared/game/arsenal.js';
+import { tierOfWeapon } from '../../../shared/game/units-data.js';
 import { isMelee } from '../../../shared/game/melee-data.js';
 import { AIM_UI } from '../aim-ui-data.js';
 import { aimHelp, toggleBlock, wantedMode, refusalText, shouldFire, crosshairState, HitMerger, markerKind, wireDir, nextShotAt, swingEnd } from '../aim-ui-logic.js';
@@ -195,7 +196,7 @@ export default function aim(game) {
   function fireTick(now) {
     const s = game.soldier, a = s.arsenal;
     if (!a || !aimOn()) { edge = 0; return; }
-    if (isMelee(a.cur) && game.guardCtl) {             // committed swings (systems/guard.js): the match times them
+    if (tierOfWeapon(a.cur) && game.guardCtl) {        // a unit's own weapon: committed swings (systems/guard.js): the match times them
       if ((held || edge > performance.now()) && inSoldier() && lookOk()) game.guardCtl.swing();
       return;
     }
@@ -235,7 +236,7 @@ export default function aim(game) {
     if (e.button === 0) { held = true; edge = performance.now() + AIM_UI.pressBuffer * 1000; }
   }, true);
   on_(window, 'mouseup', (e) => { if (e.button === 0) held = false; if (e.button === 2) game.guardCtl?.hold(false); }, true);
-  on_(window, 'wheel', (e) => { if (aimOn() && canvasHit(e) && !game.guardCtl) e.stopImmediatePropagation(); }, true);
+  on_(window, 'wheel', (e) => { if (aimOn() && canvasHit(e) && !game.freeView) e.stopImmediatePropagation(); }, true);
   on_(document, 'mousemove', (e) => {
     const c = game.controls;
     let dx, dy;
@@ -254,7 +255,7 @@ export default function aim(game) {
     if (want && !applied) {
       applied = true;
       rig.beginSteer();                 // the character turns to where the camera looks; no orbit in aim mode
-      rig.force1p = !game.guardCtl;     // a duel may be fought in third person: the wheel zooms (systems/guard.js)
+      rig.force1p = !game.freeView;     // a duel may be fought in third person: the wheel zooms (systems/duel.js)
       game.inputMode = mode;
       if (game.engaged) { game.engaged = null; game.targeting?.slots.setEngaged(null); }   // entering aim mode leaves tab combat (the match does too)
       document.body.classList.add('aim-on');

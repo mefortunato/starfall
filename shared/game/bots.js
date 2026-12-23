@@ -17,6 +17,8 @@ import { STRUCTURES, WEAPONS, TEAMS, weaponUnlocked } from './data.js';
 import { WEAPON_COMBAT } from './combat-data.js';
 import { chooseDefaultLoadout } from './default-loadout.js';
 import { isMelee, isRanged, settleOf } from './melee-data.js';
+import { tierOfWeapon } from './units-data.js';
+import { guardTick, wantsBreak } from './bot-guard.js';
 import { LANES } from './lanes-data.js';
 import { walkableLine } from './lanes.js';
 import { selectWeapon, startReload, magSize } from './arsenal.js';
@@ -210,8 +212,8 @@ export class Bot {
   setTid(id, kind, score = 0) { this.tid = id; this.tkind = kind; this.tscore = score; }
   clearTarget() { this.tid = null; this.tkind = null; this.tscore = 0; this.seen = false; }
 
-  /** Carries a primary weapon (not just the pistol)? */
-  armed() { return this.p.arsenal?.items.some((w) => WEAPONS[w]?.slot === 1 && w !== 'mender' && w !== 'grenade'); }
+  /** Ready for a real fight: a gun or ram in the pack, or a melee fighter? */
+  armed() { return this.wantsMelee() || !!this.p.arsenal?.items.some((w) => WEAPONS[w]?.slot === 1 && !tierOfWeapon(w) && w !== 'mender' && w !== 'grenade'); }
 
   /** Fighting an enemy (soldier, decoy, alien or structure)? */
   engaged() { return !!this.tid && ENEMY_KINDS.has(this.tkind); }
@@ -390,10 +392,9 @@ export class Bot {
   chooseLoadout(tech, credits) {
     this.prepareGear();
     const st = STYLE_COMBAT[this.style];
-    // The same function people's defaults use (default-loadout.js); the bot adds its style's weapons and its melee habit.
-    let prefer = this.wantsMelee() ? [...BOT_MELEE.weapons, ...st.primary] : st.primary;
-    if (this.wantsRam()) prefer = ['ram', ...prefer];
-    return chooseDefaultLoadout({ profession: this.p.prof, tech, credits, prefer, mender: !!st.mender, grenadeReserve: BOT_MELEE.grenadeReserve });
+    // The same function people's defaults use (default-loadout.js); the bot adds its style's guns and its melee habit.
+    const prefer = this.wantsRam() ? ['ram', ...st.primary] : st.primary;
+    return chooseDefaultLoadout({ profession: this.p.prof, tech, credits, prefer, melee: this.wantsMelee(), spare: true, mender: !!st.mender, grenadeReserve: BOT_MELEE.grenadeReserve });
   }
 
   pickSpawn(points) {
@@ -564,6 +565,7 @@ export class Bot {
     let t = this.tid ? c.resolve(this.tid) : null;
     if (t && !t.alive) { this.clearTarget(); t = null; }
     if (t && tripIgnores(this, t)) t = null; // going home to the services: only fight back
+    const parry = casting ? null : guardTick(this);   // an enemy's blow is coming and the guard answers it (bot-guard.js)
     let wx = 0, wz = 0, faceTo = null, avoidGoal = null;
     const aimed = aiming(this); // A.3: in aim mode (no settle: it strafes while it shoots)
     if (t) {
@@ -719,6 +721,7 @@ export class Bot {
 
     // Face the target (the upper body in combat), else where it walks: programs without a target go that way.
     let yaw = p.yaw;
+    if (parry) faceTo = parry.pos;
     if (faceTo) yaw = Math.atan2(-(faceTo.x - p.pos.x), -(faceTo.z - p.pos.z));
     else if (Math.hypot(this.wish.x, this.wish.z) > 0.2) yaw = Math.atan2(-this.wish.x, -this.wish.z);
     const turn = (3.5 + this.skill * 6) * dt;
@@ -729,7 +732,7 @@ export class Bot {
     // Fight through the combat API (DESIGN §16.8): engage what we picked while it is a valid target for the weapon in hand
     // (combat.js pauses the attack out of range or sight). The aim only names the target actions fall back to. With no
     // target of its own, a fight that chain combat started goes on until the next decision.
-    if (casting) return;
+    if (casting || parry) return;
     const tid = t ? this.tid : null;
     if (tid !== c.targetOf(p)) c.setTarget(p, tid);
     const held = p.arsenal.cur;
@@ -873,9 +876,10 @@ export class Bot {
     if (a.reloading && a.reloading === a.cur && a.cur !== 'pistol' && WEAPONS[a.cur]?.slot === 1 && d > 10) return a.cur;
     // N.2b: a hurt melee fighter draws its pistol on a ranged foe it cannot close on.
     if (kind !== 'structure' && d > BOT_MELEE.pistolBeyond && hpShare(this.p) < BOT_MELEE.pistolHp && has('pistol')
-      && items.some(isMelee) && rangedFoe(obj)) return 'pistol';
-    // A Breach Ram is for structures: anything else gets the pistol.
-    if (kind !== 'structure' && items.includes('ram') && has('pistol')) return 'pistol';
+      && rangedFoe(obj)) return 'pistol';
+    // The unit's own weapon: always for a melee fighter, for the others when the foe is upon them.
+    const own = items.find(tierOfWeapon), melee = this.wantsMelee();
+    if (own && kind !== 'structure' && (melee || d < BOT_MELEE.bladeUse)) return own;
     if (kind === 'structure') {
       if (has('ram')) return 'ram';
       if (has('launcher')) return 'launcher';
@@ -885,7 +889,8 @@ export class Bot {
       if (has('rail') && d > KEEP.railUse) return 'rail';
       if (has('launcher') && d > KEEP.launcherUse[0] && d < KEEP.launcherUse[1]) return 'launcher';
     }
-    for (const w of items) if (w !== 'mender' && w !== 'grenade' && WEAPONS[w].slot === 1 && has(w)) return w;
+    for (const w of items) if (w !== 'mender' && w !== 'grenade' && w !== 'ram' && !tierOfWeapon(w) && WEAPONS[w].slot === 1 && has(w)) return w;
+    if (own && melee) return own;
     if (has('pistol')) return 'pistol';
     return items.includes(a.cur) && a.cur !== 'mender' && a.cur !== 'grenade' ? a.cur : 'pistol';
   }
@@ -1216,6 +1221,7 @@ export class Bot {
       case 'melee.dash':
         return foe && fd > BX.dashMin && inRange(fid, 18) ? { target: fid } : null;
       case 'melee.stagger':
+        if (foe?.kind === 'player' && m.guard) return foeOk && wantsBreak(this, foe.obj) ? { target: fid } : null;   // the guard break
         return foeOk && (foe.kind === 'player' || foe.obj.ai) && hpShare(foe.obj) > BX.staggerHp ? { target: fid } : null;
       case 'perk.breacher.charge':
         return struct && !this.threats && flatDist(struct, p.pos) - STRUCTURES[struct.type].radius <= BX.charge ? { target: fid } : null;

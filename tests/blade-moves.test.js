@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { BladeLayer, bladeSet } from '../client/src/blade-moves.js';
 import { swordGrip, flatGrip } from '../client/src/hands.js';
 import { BLADE_SETS, OFF_HOLDS, OFF_CURL, SWORD_GRIP } from '../client/src/blade-moves-data.js';
-import { GUARD } from '../shared/game/guard-data.js';
+import { UNIT_TIERS } from '../shared/game/units-data.js';
 
 const DT = 1 / 60, SIDES = ['body', 'view'];
 const run = (L, s) => { for (let t = 0; t < s - 1e-9; t += DT) L.update(DT); return L.out; };
@@ -14,7 +14,7 @@ const ahead = (side) => new THREE.Vector3(0, 0, side === 'body' ? 1 : -1);
 
 test('every set has every swing of the rules in both views, and the blade points at the target when the blow falls', () => {
   for (const [name, S] of Object.entries(BLADE_SETS)) for (const side of SIDES) {
-    const kinds = Object.keys(GUARD.swings).flatMap((k) => (k === 'light' ? S.chain : [k]));
+    const kinds = Object.keys(UNIT_TIERS[0].swings).flatMap((k) => (k === 'light' ? S.chain : [k]));
     for (const id of kinds) {
       const keys = S[side].moves[id];
       assert.ok(keys, `${name}/${side}/${id}`);
@@ -27,8 +27,8 @@ test('every set has every swing of the rules in both views, and the blade points
 });
 
 test('a swing reaches its impact pose at the end of the windup, however long that is, and returns to the stance', () => {
-  for (const side of SIDES) for (const [kind, K] of Object.entries(GUARD.swings)) {
-    const L = new BladeLayer('light', side); run(L, 0.2);
+  for (const U of UNIT_TIERS) for (const side of SIDES) for (const [kind, K] of Object.entries(U.swings)) {
+    const L = new BladeLayer(U.look, side); run(L, 0.2);
     const id = L.swing(kind, K.windup);
     run(L, K.windup * 0.7);
     assert.equal(L.cutting, false, 'no trail while it is raised');
@@ -48,11 +48,11 @@ test('quick swings alternate while they follow each other, and start over after 
 });
 
 test('nothing jumps: between two frames the grip stays under 14 m/s and the blade turns less than a radian', () => {
-  for (const side of SIDES) {
-    const L = new BladeLayer('light', side), p = L.out.pos.clone(), q = L.out.q.clone(), acts = { 10: () => L.swing('light', 0.5), 90: () => L.guard(true), 110: () => L.guard(false), 112: () => L.swing('heavy', 0.8), 140: () => L.halt(), 150: () => L.swing('lunge', 0.5), 180: () => L.stagger(0.9) };
+  for (const { look } of UNIT_TIERS) for (const side of SIDES) {
+    const L = new BladeLayer(look, side), p = L.out.pos.clone(), q = L.out.q.clone(), acts = { 10: () => L.swing('light', 0.5), 90: () => L.guard(true), 110: () => L.guard(false), 112: () => L.swing('heavy', 0.8), 140: () => L.halt(), 150: () => L.swing('lunge', 0.5), 180: () => L.stagger(0.9) };
     for (let i = 0; i < 300; i++) {
       acts[i]?.(); L.update(DT);
-      assert.ok(p.distanceTo(L.out.pos) < 14 * DT && q.angleTo(L.out.q) < 1, `${side} frame ${i}: ${p.distanceTo(L.out.pos).toFixed(2)} m, ${q.angleTo(L.out.q).toFixed(2)} rad`);
+      assert.ok(p.distanceTo(L.out.pos) < 14 * DT && q.angleTo(L.out.q) < 1, `${look}/${side} frame ${i}: ${p.distanceTo(L.out.pos).toFixed(2)} m, ${q.angleTo(L.out.q).toFixed(2)} rad`);
       p.copy(L.out.pos); q.copy(L.out.q);
     }
   }

@@ -9,6 +9,7 @@
 // transport (WebSocket or a direct function call) is someone else's business.
 
 import { chooseDefaultLoadout } from './default-loadout.js';
+import { cleanTier } from './units-data.js';
 import { Colliders } from '../collision.js';
 import { ANIM, MAX_SPEED, RUN_ANIM_SPEED, MAX_NAME_LENGTH, MAX_CHAT_LENGTH, SEA_LEVEL } from '../constants.js';
 import { RACES, DEFAULT_RACE, getRace } from '../races.js';
@@ -272,7 +273,7 @@ export class Match {
       color: shades[(id * 3) % shades.length], look, // Q.4b: the chosen { body, helm } (validated) or null = the seeded pick; bots always null
       alive: false, hp: 0, maxHp: getRace(race).hp,
       pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, onGround: true, yaw: 0, pitch: 0, anim: ANIM.IDLE,
-      arsenal: null, loadout: { primary: null, mender: false, grenades: false }, loadoutChosen: false, spawnAt: null,
+      arsenal: null, unit: 1, loadout: { unit: 1, primary: null, mender: false, grenades: false }, loadoutChosen: false, spawnAt: null,
       credits: MATCH.startCredits, respawnAt: this.time + MATCH.firstSpawnTime,
       kills: 0, deaths: 0, assists: 0, damage: 0, damagers: new Map(), lastUpdate: 0, lastMend: 0,
       engaged: null, // the fighting target's id (DESIGN §16.8); kept by match.combat
@@ -341,10 +342,10 @@ export class Match {
 
   onLoadout(p, msg) {
     // `auto: true` (or no weapon fields at all): the player has not picked, so each spawn uses the smart default (default-loadout.js).
-    if (msg.auto === true || !('primary' in msg || 'mender' in msg || 'grenades' in msg)) p.loadoutChosen = false;
+    if (msg.auto === true || !('unit' in msg || 'primary' in msg || 'mender' in msg || 'grenades' in msg)) p.loadoutChosen = false;
     else {
       const primary = PRIMARIES.includes(msg.primary) ? msg.primary : null;
-      p.loadout = { primary, mender: !!msg.mender, grenades: !!msg.grenades };
+      p.loadout = { unit: cleanTier(msg.unit), primary, mender: !!msg.mender, grenades: !!msg.grenades };
       p.loadoutChosen = true;
     }
     const s = this.structures.get(Number(msg.spawn));
@@ -370,6 +371,7 @@ export class Match {
     const want = p.bot ? p.bot.chooseLoadout(tech, p.credits)
       : chooseDefaultLoadout({ profession: p.prof, tech, credits: p.credits, last: p.loadoutChosen ? p.loadout : null });
     p.credits -= loadoutCost(want);
+    p.unit = want.unit;
 
     const r = STRUCTURES[at.type].radius + 3;
     let x = at.x, z = at.z;

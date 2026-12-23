@@ -4,13 +4,15 @@
 import { WEAPONS, PROJECTILES } from './data.js';
 import { WEAPON_COMBAT } from './combat-data.js';
 import { NEUTRAL_STATS } from './stats.js';
+import { unitTier } from './units-data.js';
 
 /**
- * A fresh arsenal for a loadout ({ primary, mender, grenades }). stats: the soldier's stats
+ * A fresh arsenal for a loadout ({ unit, primary, mender, grenades }); `unit` (1..3) brings that unit's melee weapon. stats: the soldier's stats
  * (fireRate, reload and magazine are read from it; kept by reference as a.stats).
  */
 export function makeArsenal(loadout, stats = NEUTRAL_STATS) {
   const items = ['pistol'];
+  if (loadout.unit) items.unshift(unitTier(loadout.unit).weapon);
   if (loadout.primary) items.unshift(loadout.primary);
   if (loadout.mender) items.push('mender');
   if (loadout.grenades) items.push('grenade');

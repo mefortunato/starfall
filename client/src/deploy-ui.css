@@ -43,7 +43,7 @@
   /* Hidden copies of every explanation share the panel's cell, so the panel is as tall as the longest one and the sheet
      keeps one size whatever you point at. On a short screen the copies reserve only what fits above the HUD under the
      sheet; a longer explanation then grows the panel (the sheet is top anchored, so only its bottom edge moves). */
-  --spec-cap: max(120px, calc(100vh - 580px));
+  --spec-cap: max(120px, calc(100vh - 505px));
   display: grid; margin-top: 8px;
 }
 .spec-wrap > * { grid-area: 1 / 1; min-width: 0; box-sizing: border-box; }
@@ -77,3 +77,6 @@
 }
 /* A long weapon blurb stops at four lines (the full text is its tooltip and the i panel), so one card can't stretch the sheet. */
 .shop .item small.blurb { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+/* The three units side by side, first to top. */
+.shop.units { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#hud .sheet .units .item small.unit-weapon { color: var(--sf-text); }

@@ -41,7 +41,8 @@ if (args.includes('--fields')) settings.fields = opt('fields', 1) === 0 ? false 
 // Alien instrumentation: a probe system that watches alien kills (nests cleared, raiders, the Tyrant).
 const alien = { kills: [0, 0], raiders: [0, 0], nests: [{}, {}], tyrant: null, nestAlive: new Map() };
 const outpostFights = { kills: 0, total: 0, per: {} };
-const meleeSpawns = [0, 0]; // soldiers that spawned with a melee primary, per team (N.2a)
+const meleeSpawns = [0, 0]; // soldiers that spawned with their unit's weapon in hand, per team (N.2a)
+const units = [[0, 0, 0], [0, 0, 0]], unitKills = [0, 0, 0], firstUnit = [null, null, null]; // deploys per team and tier, kills of soldiers per tier (§17.19)
 const ram = { spawns: [0, 0], dmg: [0, 0], launcher: [0, 0] }; // §8.7: Breach Ram carriers and structure damage by the ram and the Siege Launcher, per team
 const campBots = { bossKills: 0, mobKills: 0, reflectDeaths: 0, reflectHits: 0 };
 // A.5: nest and camp kills by soldiers, by the killer's distance to the creature (range bands, m) and by its distance to home.
@@ -66,8 +67,9 @@ const probe = (match) => ({
     return dmg;
   },
   onAttack(a, id, result, info) { if (a?.arsenal && info?.source === 'auto' && !info.heal) { const d = aimDealt[modeOf(match, a)]; d.autos++; if (result.r > 0) d.autoHits++; } },
-  onSpawn(p) { if (p.arsenal && isMelee(p.arsenal.items[0])) meleeSpawns[p.team]++; if (p.arsenal?.items.includes('ram')) ram.spawns[p.team]++; },
-  onKill(victim) {
+  onSpawn(p) { units[p.team][p.unit - 1]++; firstUnit[p.unit - 1] ??= m.time; if (p.arsenal && isMelee(p.arsenal.items[0])) meleeSpawns[p.team]++; if (p.arsenal?.items.includes('ram')) ram.spawns[p.team]++; },
+  onKill(victim, killer) {
+    if (killer?.unit && killer.team !== victim.team) unitKills[killer.unit - 1]++;
     if (victim.bot && match.time - (victim.simReflectAt ?? -99) < 8) campBots.reflectDeaths++;
     outpostFights.total++;
     const o = victim.pos && match.outposts?.near(victim.pos.x, victim.pos.z, 7); // within 25 m of an outpost's centre
@@ -337,6 +339,8 @@ console.log(actionsLine());
 console.log(professionsLine());
 console.log(rolesLines());
 console.log(meleeLine());
+const gs = m.guard?.stats ?? {};
+console.log(`  units: deployed t0 ${units[0].join('/')} t1 ${units[1].join('/')} (first at ${firstUnit.map((t) => (t === null ? '-' : `${Math.round(t)}s`)).join(' ')}) | soldier kills by tier ${unitKills.join('/')} | swings ${gs.swings} hit ${gs.hits} guarded ${gs.fresh} held ${gs.held} broken ${gs.broken} missed ${gs.missed} stopped ${gs.stopped} bites softened ${gs.bites}`);
 console.log(laneLine());
 console.log(engageLine());
 console.log(outpostLine());

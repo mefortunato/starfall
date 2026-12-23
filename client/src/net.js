@@ -37,10 +37,10 @@ export function connectOnline(onMessage, onClose) {
   };
 }
 
-export async function startSolo({ seed, soldiers, skill, settings, duel }, onMessage) {   // duel: a level 1..5, for the Duel Yard instead of a battle
+export async function startSolo({ seed, soldiers, skill, settings, duel, units }, onMessage) {   // duel: a level 1..5 (units: mine and the rival's), for the Duel Yard instead of a battle
   const { Match } = await import('../../shared/game/match.js');
   const log = (m) => console.log(m);
-  const match = new Match(duel ? (await import('../../shared/game/systems/duel.js')).yardOptions({ seed, level: duel, log }) : { seed, soldiers, skill, settings, log });
+  const match = new Match(duel ? (await import('../../shared/game/systems/duel.js')).yardOptions({ seed, level: duel, units, log }) : { seed, soldiers, skill, settings, log });
   // Deliver asynchronously, like a network would, so handlers never re-enter the simulation.
   const inbox = [];
   let scheduled = false;

@@ -152,9 +152,10 @@ test('services loadout: the best affordable upgrade its tech allows, nothing whe
   assert.equal(bestLoadout('marksman', ['carbine', 'pistol', 'grenade'], lab, 10000).primary, 'rail', 'tech allows: upgrade');
   assert.equal(bestLoadout('marksman', ['carbine', 'pistol', 'grenade'], lab, 50), null, 'cannot afford it');
   assert.equal(bestLoadout('rifleman', ['carbine', 'pistol', 'grenade'], lab, 10000), null, 'already its first choice');
-  assert.deepEqual(bestLoadout('rifleman', ['pistol'], armory, 100), { primary: 'carbine', mender: false, grenades: false }, 'grenades only with credits to spare');
+  assert.deepEqual(bestLoadout('rifleman', ['pistol'], armory, 100), { unit: 1, primary: 'carbine', mender: false, grenades: false }, 'grenades only with credits to spare');
   assert.equal(bestLoadout('medic', ['carbine', 'pistol', 'grenade'], lab, 10000).mender, true, 'a medic adds its mender');
-  assert.equal(bestLoadout('breacher', ['arcblade', 'pistol', 'grenade'], lab, 10000, { melee: true }).primary, 'breaker', 'a melee bot stays melee');
+  const best = bestLoadout('breacher', ['arcblade', 'pistol', 'grenade'], lab, 10000, { melee: true });
+  assert.deepEqual([best.unit, best.primary], [3, null], 'a melee bot buys the better unit, no gun');
 });
 
 test('movement advice: healers keep back, deadeyes stand still in range, tanks close in; melee keeps its reach', () => {

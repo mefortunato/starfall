@@ -249,7 +249,7 @@ export default function aliens(match) {
       if (edge > m.range + (tp ? 0.8 : ai.blocked ? 6.5 : 1.5)) return;
       ai.atkAt = t + m.cooldown * jitter;
       atkEvent(a, 'melee', tx, tp ? tp.pos.y + 1 : ts.y + 2, tz);
-      if (tp) damagePlayers(tp, m.dmg * a.scale);
+      if (tp) damagePlayers(tp, m.dmg * a.scale * (match.guard?.bite(tp, a.pos) ?? 1));
       else match.damageStructure(ts, m.dmg * m.structMul * a.scale, null);
     } else if (def.spit) {
       const sp = def.spit;

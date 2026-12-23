@@ -37,6 +37,7 @@ import { AUTO_ATTACK, AUTO_DEFAULTS, ENGAGE } from './auto-attack-data.js';
 import { hostileCandidates, pickClosest } from './auto-attack.js';
 import { canFire, consume, startReload, update as updateArsenal } from './arsenal.js';
 import { isMelee, settleOf } from './melee-data.js';
+import { tierOfWeapon } from './units-data.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -342,7 +343,7 @@ export function createCombat(match) {
     }
     n = Math.round(n);
     if (!turret && isMelee(weapon)) { stats.meleeSwings++; if (r > 0) stats.meleeHits++; }
-    announce(a, targetId, t, { r, n, w: weapon, head: !!opts.head, end: opts.end });
+    if (!opts.quiet) announce(a, targetId, t, { r, n, w: weapon, head: !!opts.head, end: opts.end });
     const result = { r, n };
     match.hook('onAttack', a, targetId, result, info);
     return result;
@@ -450,6 +451,7 @@ export function createCombat(match) {
     if (!match.reduce('canAutoAttack', true, p)) return;        // a system vetoes it (aim mode, A.1: shots are the player's own)
     const healing = id === 'mender', friendly = t.team === p.team;
     if (healing ? !friendly || t.kind === 'entity' : friendly) return;
+    if (match.guard && tierOfWeapon(id)) { if (canAttack(p, s.engaged, wc.range) === null && match.guard.of(p).guardAt === null && !p.bot?.ward) match.guard.swing(p); return; }   // committed swings (guard.js)
     // A burst of attacks per tick when the interval is shorter than a tick.
     for (let i = 0; i < 4; i++) {
       const now = match.time;

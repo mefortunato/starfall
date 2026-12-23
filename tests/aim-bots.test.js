@@ -160,10 +160,12 @@ test('a grenade is thrown on an arc and lands near the target', () => {
 
 test('melee: swings when in reach, not from afar', () => {
   const A = arena({ gap: 12, skill: 1 });
-  A.b.arsenal.items.push('blade'); A.b.arsenal.cur = 'blade'; A.b.arsenal.ammo.blade = Infinity; A.b.arsenal.nextFire = 0;
+  if (!A.b.arsenal.items.includes('blade')) A.b.arsenal.items.push('blade');
+  A.b.arsenal.cur = 'blade'; A.b.arsenal.ammo.blade = Infinity; A.b.arsenal.nextFire = 0;
   A.step(20 * 3);
   assert.equal(A.acc().shots, 0, 'out of reach: no swings');
   A.stand(A.e, A.x0 + 1.6, A.z0);
+  A.b.yaw = -Math.PI / 2;      // its brain does not run here: face the foe (+x)
   A.step(20 * 6);
   const s = A.acc();
   assert.ok(s.shots >= 2 && s.hits >= 1, `swings ${s.shots}, hits ${s.hits}`);

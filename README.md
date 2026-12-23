@@ -86,7 +86,7 @@ reports its state. If a server is full or online is off, the menu says so and so
 | Structure | Cost | Needs | Does |
 |---|---|---|---|
 | Flux Extractor / Flux Rig | 120 | a flux well | +flux income (1.0/s) |
-| Armory / Gunworks | 200 | | Carbine, Scattergun, Frag Grenades, Arc Blade |
+| Armory / Gunworks | 200 | | Carbine, Scattergun, Frag Grenades, your race's second unit |
 | Nanotech Lab / Nano Den | 240 | | Nano Mender (heal allies, repair structures), Recall Beacon |
 | Siege Foundry / Wrecking Yard | 300 | Armory | Siege Launcher, Breach Ram, Bastion Cannons |
 | Field Relay / Rally Totem | 150 | | Territory + forward spawn (max 3) |
@@ -96,7 +96,7 @@ reports its state. If a server is full or online is off, the menu says so and so
 | Shield Pylon / Ward Pylon | 160 | Nanotech Lab | Halves damage to friendly structures nearby |
 | Ore Depot / Scrap Cache | 80 | an ore seam within 32 m | Forward drop-off for ore (max 3, key **0**); needs no territory |
 
-Armory and Nanotech Lab together unlock the **Rail Lance** and the **Breaker**. Commander powers: **Orbital Lance / Skyfall Barrage**
+Armory and Nanotech Lab together unlock the **Rail Lance** and every race's **top unit**. Commander powers: **Orbital Lance / Skyfall Barrage**
 (delayed bombardment, 350 flux) and **Nano Surge / Patch Wave** (heals soldiers and repairs structures, 200 flux).
 
 ### AI
@@ -169,15 +169,14 @@ Keys button, and saved for your callsign):
   (T team chat).
 
 While dead, pick a loadout and a spawn point, or take the empty commander seat; press **Deploy** (or Space) when you're
-ready. If you pick nothing you get a sensible default for your profession (the **Aegis** carries a melee weapon, never
-just the pistol; everyone else a ranged weapon once the team has built one); your own pick is remembered per profession
+ready. If you pick nothing you get a sensible default for your profession (the **Aegis** fields the best unit it can pay for; everyone else buys a ranged weapon first, once the team has built one); your own pick is remembered per profession
 and used again at every respawn while the team and your credits allow it. You can deploy once the respawn wait is over, and pressing it earlier queues the deploy.
 
 Pointing at (or tapping) a **Deploy at** option shows where it is: a round map on the sheet and the minimap both mark the spawn
 point with a gold ring and its name, and the sheet's map pans to it; you can also click a spawn point on that map. The marker
 goes away once you deploy. Every weapon card lists its **special attacks**; hover a card (or tap its **i** button on a phone) to
 read what each does: effect, cost, cooldown, cast time, range and what your race and profession change. The deploy sheet and
-the Stronghold services screen split the loadout into two tabs, **Primary weapon** and **Extras** (each tab names what you
+the Stronghold services screen split the loadout into three tabs, **Unit**, **Primary weapon** and **Extras** (each tab names what you
 picked), so they fit the screen without scrolling; the deploy map sits beside them. The menu likewise has **Character**,
 **Profession** and **Match & options** tabs, and the gear window **Weapons & abilities** and **Commander modules** (hold a
 dragged item over a tab to open it); arrow keys move between tabs.
@@ -194,10 +193,11 @@ of staying alive with them, and attuned items never drop. Gear you brought stays
 (Shift keeps placing) · right-click to order the team to attack, defend or move there · Q/X powers · E clear order ·
 Space back to base · click a building to inspect or demolish it · "Leave the chair" to fight.
 
-**Duel Yard (solo prototype):** a one-on-one blade duel against a bot, built to judge how guarding feels. Open it from the title screen
+**Duel Yard (solo prototype):** a one-on-one blade duel against a bot, built to practise swinging and guarding with any unit. Open it from the title screen
 or with `/?duel=1` to `/?duel=5` (the bot's level). **Left mouse** swings after a short windup, **right mouse** guards: raise it just before the
 blow lands to stagger the attacker, then strike. A guard drains stamina and is beaten by a guard break (**E**), which any quick hit
-interrupts. **F** lunges, **Shift** sprints, the wheel zooms out, **J** changes the bot's level. None of this applies to normal matches yet.
+interrupts. **F** lunges, **Shift** sprints, the wheel zooms out. **U** changes your unit, **I** the
+bot's unit and **J** the bot's level.
 
 **Sandbox Armory (solo):** on the title screen, open **Armory** to practise with any gear. Pick a gear budget
 (Fresh 0 · Skirmish 8 · Veteran 24 · Unlimited), then fill your soldier slots (6 armor pieces, 3 implant sockets, two weapon mods, a
@@ -233,10 +233,20 @@ attacker beyond the first, so a skilled player can beat two careless ones; numbe
   have stood still for a moment it fires again. The target frame says **Settling… (moving)** while it waits. The wait is
   about 0.9 s and differs by weapon: the Pulse Pistol (0.5 s) and Scattergun are quicker, the Rail Lance and Siege Launcher take 1.5 s.
   Spitters, bots and weapon specials follow the same rule; the Nano Mender, grenades, turrets and the Wisp Drone (it hovers) do not.
-- **Melee weapons** (free from the first minute: the plain **Service Blade**; Armory: **Arc Blade**, a fast one-handed energy blade; Armory + Nanotech Lab: **Breaker**, a slow two-handed
-  maul) hit hard from about 3 m, use no ammo and can attack while you move. Pick them in the loadout screen like any weapon.
-  Holding one gives two extra actions on the bar: **Lunge** (dash up to 18 m to the target and strike at once) and **Stagger**
-  (a blow that stuns the target for a moment, longer with the Breaker; the Hive Tyrant shrugs it off).
+- **Every race fields three units**, and the unit decides your melee weapon. You choose one each time you deploy, on the **Unit** tab;
+  it is lost when you die. Melee weapons are not sold on their own. A gun is still a separate, optional purchase.
+
+  | Unit | Needs | Price per deploy | Plays |
+  |---|---|---|---|
+  | First: Picket, Hewer, Glint, Darter | nothing | free | **Quick:** the fastest swing and guard, the weakest blow; full speed |
+  | Second: Shieldhand, Bulwarker, Lattice Guard, Talonguard | Armory | ¤ 150 | **Steady:** the best guard; a well-timed guard makes your next swing hit 30% harder; +60 health |
+  | Top: Groundbreaker, Deepcrusher, Null Bearer, Skyfaller | Armory + Nanotech Lab | ¤ 350 | **Crushing:** slow, wide, very hard swings that hit up to three and push through a guard; slow to guard, 10% slower on foot; +130 health |
+
+- **Swinging and guarding.** A swing has a visible windup, then hits whoever is in front of you within about 3.5 m. There is no hit roll, and
+  you can move while you swing. Hold **right mouse** in aim mode, or **J** in either mode, to **guard**: raise it just before the blow lands and the attacker
+  staggers. A guard held too long only softens the blow, it covers only your front, and it drains stamina. It also softens creature bites.
+- **Lunge** dashes up to 18 m to the target and swings. **Stagger** is a slow blow that breaks a raised guard (and briefly stuns a
+  creature; the Hive Tyrant shrugs it off); any hit during its windup stops it.
 - **Breach Ram** (Siege Foundry): a heavy two-handed melee siege weapon. It does little to soldiers but tears through
   structures, far faster than the Siege Launcher, which works from range. Holding it adds a third action, **Breaching Blow**:
   a charged strike that only works on a structure and hits it for a large share of extra damage, then needs a long cooldown.

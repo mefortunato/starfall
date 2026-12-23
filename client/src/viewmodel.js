@@ -345,7 +345,7 @@ export class ViewModel {
         this.current.position.x += across * 0.08 * this.swingDir;
       }
     }
-    const fight = this.fight && this.current?.userData.holds?.kind === 'blade' ? this.fight : null;
+    const fight = this.fight && /^(blade|maul)$/.test(this.current?.userData.holds?.kind) ? this.fight : null;
     if (fight) {
       const o = fight.update(dt), k = fight.knock.x, calm = fight.busy ? 0.35 : 1, c = this.current;
       c.position.set(o.pos.x + Math.sin(this.bob) * amp * calm + k * 0.12, o.pos.y + Math.abs(Math.cos(this.bob)) * amp * calm - this.switchT * 0.9 + k * 0.18, o.pos.z + k * 0.6);

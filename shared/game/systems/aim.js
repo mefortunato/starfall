@@ -31,6 +31,7 @@ import { COMBAT, WEAPON_COMBAT } from '../combat-data.js';
 import { AIM } from '../aim-data.js';
 import { canFire, consume, startReload, update as updateArsenal } from '../arsenal.js';
 import { isMelee } from '../melee-data.js';
+import { tierOfWeapon } from '../units-data.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const isVec3 = (v) => Array.isArray(v) && v.length === 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x));
@@ -223,7 +224,7 @@ export default function aim(match) {
 
     const a = p.arsenal, id = a.cur, wc = WEAPON_COMBAT[id], t0 = now();
     if (!wc) return rej('weapon');
-    if (match.guard && isMelee(id)) { const why = match.guard.swing(p); return why ? rej(why) : { ok: true, n: 0, hits: 0 }; }   // committed swings (guard.js)
+    if (match.guard && tierOfWeapon(id)) { const why = match.guard.swing(p); if (why) return rej(why); s.shots++; return { ok: true, n: 0, hits: 0 }; }   // committed swings (guard.js)
     updateArsenal(a, t0);
     if (a.reloading) return rej('reloading');
     if (Number.isFinite(a.ammo[id]) && a.ammo[id] <= 0) { startReload(a, t0); return rej('ammo'); }
@@ -368,14 +369,16 @@ export default function aim(match) {
 
     modifyAttack(info, attacker) {
       if (info.source === 'turret' || !attacker?.arsenal || !mode(attacker)) return info;
-      return { ...info, noMiss: true, dmgMul: info.dmgMul * AIM.damageBonus };
+      return { ...info, noMiss: true, dmgMul: info.dmgMul * (info.source === 'guard' ? 1 : AIM.damageBonus) };
     },
 
     onAttack(attacker, targetId, result, info) {
       if (!attacker?.arsenal || info?.heal || !(result.n > 0)) return;
       const aimed = mode(attacker);
       dmgByMode[aimed ? 'aim' : 'tab'] += result.n;
-      if (aimed) S(attacker).dmg += result.n;
+      if (!aimed) return;
+      S(attacker).dmg += result.n;
+      if (info?.source === 'guard') S(attacker).hits++;     // a swing lands later than its `shot`
     },
 
     messages: {

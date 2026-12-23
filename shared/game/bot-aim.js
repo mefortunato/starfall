@@ -200,6 +200,7 @@ export function aimTick(bot, dt) {
   if (a.reloading) return;
   if (Number.isFinite(a.ammo[w]) && a.ammo[w] <= 0) { startReload(a, now); return; }
   if (!canFire(a, now)) return;
+  if (isMelee(w) && m.guard && (m.guard.of(p).guardAt !== null || now < m.guard.of(p).nextSwing)) return;   // committed swings: not yet
   const friendly = t.team === p.team;
   if (w === 'mender') {
     if (!friendly || !(t.obj.hp < t.obj.maxHp)) return;

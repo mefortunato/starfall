@@ -8,6 +8,8 @@ import { MATCH, WEAPONS, PRIMARIES, weaponUnlocked } from '../shared/game/data.j
 import { COMBAT, WEAPON_COMBAT } from '../shared/game/combat-data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import { MELEE, isMelee, isRanged, settleOf } from '../shared/game/melee-data.js';
+import { DEFAULT_LOADOUT } from '../shared/game/default-loadout-data.js';
+import { UNIT_TIERS } from '../shared/game/units-data.js';
 import { BOT_MELEE } from '../shared/game/bots-data.js';
 import { ALIENS } from '../shared/game/aliens-data.js';
 import { PROFESSIONS } from '../shared/game/professions-data.js';
@@ -54,6 +56,7 @@ function arena({ gap = 10, weapon = 'carbine', seed = 9 } = {}) {
       p.lastUpdate = m.time;
       p.vel.x = moving ? 6 : 0;
       m.combat.tick(0.05);
+      m.hook('afterMove', 0.05);
     }
     return attacks.filter((a, i) => i >= k && a.a === p).length;
   };
@@ -139,67 +142,60 @@ test('melee weapons, the Nano Mender and grenades never have to settle', () => {
 
 // ---------------------------------------------------------------- melee weapons
 
-test('the melee kit: data, tech gates, loadout', () => {
-  for (const id of ['arcblade', 'breaker']) {
-    assert.ok(isMelee(id) && WEAPONS[id].slot === 1 && PRIMARIES.includes(id));
-    assert.ok(WEAPON_COMBAT[id].range <= 3.5 && WEAPON_COMBAT[id].range >= 2.5, 'about 3 m');
-    assert.ok(WEAPONS[id].req.includes('armory'));
+test('the melee kit: one weapon per unit, none for sale, slower and heavier as the unit rises', () => {
+  const ids = UNIT_TIERS.map((u) => u.weapon);
+  for (const id of ids) {
+    assert.ok(isMelee(id) && WEAPONS[id].slot === 1 && !PRIMARIES.includes(id) && WEAPONS[id].cost === 0);
+    assert.ok(WEAPON_COMBAT[id].range <= 3.6 && WEAPON_COMBAT[id].range >= 2.5, 'about 3 m');
     assert.equal(WEAPONS[id].mag, undefined, 'no ammo');
   }
   const avg = (id) => (WEAPON_COMBAT[id].dmg[0] + WEAPON_COMBAT[id].dmg[1]) / 2;
-  assert.ok(avg('breaker') > avg('rail'), 'the heavy melee weapon hits harder per attack than the rail');
-  assert.ok(avg('arcblade') > avg('carbine') * 2, 'high damage per interval');
-  assert.ok(WEAPON_COMBAT.breaker.interval > WEAPON_COMBAT.arcblade.interval);
-  assert.ok(!weaponUnlocked('breaker', new Set(['armory'])) && weaponUnlocked('breaker', new Set(['armory', 'nanolab'])));
-  assert.ok(weaponUnlocked('arcblade', new Set(['armory'])));
+  for (const f of [avg, (id) => WEAPON_COMBAT[id].interval]) assert.ok(f(ids[0]) < f(ids[1]) && f(ids[1]) < f(ids[2]));
 });
 
-test('a melee weapon attacks within about 3 m while moving, hits for its damage, and not from farther', () => {
+test('a melee weapon attacks within about 3 m while moving, always hits what it reaches, and not from farther', () => {
   const near = arena({ weapon: 'arcblade', gap: 2.2 });
   near.engage();
-  const n = near.run(Math.ceil(3 * WEAPON_COMBAT.arcblade.interval * 20) + 4, true); // 3 swings' time, running the whole time
-  assert.ok(n >= 3, `swings while moving (${n})`);
-  const hits = near.attacks.filter((a) => a.r > 0);
-  assert.ok(hits.length >= 2);
-  const [lo, hi] = WEAPON_COMBAT.arcblade.dmg;
-  for (const h of hits) assert.ok(h.n >= lo - 1 && h.n <= hi * 1.5 * (1 + 1e-6) + 1, `damage ${h.n}`);
+  near.run(Math.ceil(3 * WEAPON_COMBAT.arcblade.interval * 20) + 4, true); // 3 swings' time, running the whole time
+  const hits = near.attacks.filter((a) => a.a === near.p);
+  assert.ok(hits.length >= 3, `swings while moving (${hits.length})`);
+  for (const h of hits) assert.ok(h.r > 0 && h.n > 0 && h.source === 'guard');
   assert.equal(near.p.arsenal.ammo.arcblade, Infinity);
-  assert.ok(near.m.combat.stats.meleeHits >= 2 && near.m.combat.stats.meleeSwings >= 3);
   assert.equal(near.m.combat.settleLeft(near.p), 0);
 
   const far = arena({ weapon: 'arcblade', gap: 6 });
   far.engage();
   assert.equal(far.run(40), 0, 'out of its 3 m reach it does nothing');
+  assert.equal(far.m.guard.stats.swings, 0);
   assert.equal(far.m.combat.canAttack(far.p, far.id(far.e)), 'range');
 
-  const heavy = arena({ weapon: 'breaker', gap: 2.5 });
-  heavy.engage();
-  assert.ok(heavy.run(Math.ceil(WEAPON_COMBAT.breaker.interval * 20) + 4) >= 1);
-  const big = heavy.attacks.find((a) => a.r > 0);
-  assert.ok(big && big.n >= WEAPON_COMBAT.breaker.dmg[0] - 1, 'a Breaker swing is a big hit');
+  const dealt = (weapon) => { const h = arena({ weapon, gap: 2.5 }); h.engage(); h.run(40); return h.attacks.find((a) => a.a === h.p).n; };
+  assert.ok(dealt('breaker') > dealt('arcblade') && dealt('arcblade') > dealt('blade'), 'each unit hits harder than the one below');
 });
 
 // ---------------------------------------------------------------- Lunge (gap closer) and Stagger (stun)
 
-test('Lunge: only with a melee weapon, closes the gap and strikes at once, then recharges', () => {
+test('Lunge: only with a melee weapon, closes the gap and swings, then recharges', () => {
   const r = arena({ weapon: 'carbine', gap: 12 });
   assert.ok(!r.m.actions.available(r.p).includes('melee.dash'), 'not for ranged weapons');
   assert.equal(r.m.actions.use(r.p, 'melee.dash', r.id(r.e)), 'unavailable');
 
-  const { m, p, e, id, attacks } = arena({ weapon: 'arcblade', gap: 12 });
+  const { m, p, e, id, attacks, run } = arena({ weapon: 'arcblade', gap: 12 });
   assert.ok(m.actions.available(p).includes('melee.dash') && m.actions.available(p).includes('melee.stagger'));
   m.combat.setTarget(p, id(e));
+  p.yaw = -Math.PI / 2;      // facing e
   const before = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
   assert.equal(m.actions.use(p, 'melee.dash', id(e)), null);
   const after = Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z);
   assert.ok(before > 11 && after < 3, `from ${before.toFixed(1)} to ${after.toFixed(1)} m`);
-  const strike = attacks.find((a) => a.source === 'melee.dash');
-  assert.ok(strike && strike.w === 'arcblade', 'it strikes at once');
+  assert.equal(m.guard.of(p).swing?.kind, 'lunge');
+  run(Math.ceil(UNIT_TIERS[1].swings.lunge.windup * 20) + 1);
+  assert.ok(attacks.some((a) => a.a === p && a.w === 'arcblade' && a.r > 0), 'the blow lands after its windup');
   assert.equal(m.melee.stats.dashes, 1);
-  assert.equal(m.actions.use(p, 'melee.dash', id(e)), 'gcd');
+  m.guard.clear(p);
   m.time += ACTION_CONFIG.gcd + 0.1;
   assert.equal(m.actions.use(p, 'melee.dash', id(e)), 'cooldown');
-  m.time += MELEE.dash.cooldown;
+  m.time += UNIT_TIERS[1].cooldowns['melee.dash'];
   assert.notEqual(m.actions.use(p, 'melee.dash', id(e)), 'cooldown');
 });
 
@@ -209,20 +205,12 @@ test('Lunge refuses a target out of its reach', () => {
   assert.equal(m.actions.use(p, 'melee.dash', id(e)), 'range');
 });
 
-test('Stagger stuns a soldier: it cannot attack or use actions, moves at a crawl, and recovers; no chain stuns', () => {
+test('a stunned soldier cannot attack or use actions, moves at a crawl, and recovers; no chain stuns', () => {
   const { m, p, e, id, engage, run, attacks } = arena({ weapon: 'breaker', gap: 2.4 });
   engage();
-  let stunned = false;
-  for (let i = 0; i < 12 && !stunned; i++) {
-    m.time += 15; // the cooldown
-    assert.equal(m.actions.use(p, 'melee.stagger', id(e)), null);
-    stunned = m.melee.stunned(e);
-  }
-  assert.ok(stunned, 'a hit stuns');
-  const dur = e.stunUntil - m.time;
-  assert.ok(dur > 1.5 && dur <= MELEE.stagger.stun.breaker + 1e-6, `a Breaker stun of ${dur.toFixed(2)} s`);
+  assert.equal(m.melee.stun(e, MELEE.stagger.stun.breaker, p), true);
   assert.equal(m.statsOf(e).speed, MELEE.stagger.speed, 'movement is nearly stopped through the speed stat');
-  assert.equal(m.actions.use(e, 'melee.stagger', id(p)), 'unavailable');
+  assert.equal(m.actions.use(e, 'melee.stagger', id(p)), 'stunned');
   // e (holding a pistol) cannot attack while stunned.
   e.arsenal.cur = 'pistol';
   m.combat.setTarget(e, id(p)); m.combat.setAttack(e, true);
@@ -236,10 +224,13 @@ test('Stagger stuns a soldier: it cannot attack or use actions, moves at a crawl
   assert.ok(count() > k, 'attacking again');
 });
 
-test('Stagger on an alien holds it; the Hive Tyrant is immune; walls and pets are not stunnable', () => {
-  const { m, x0, z0 } = arena({ weapon: 'breaker' });
+test('the guard break stuns a creature; the Hive Tyrant is immune; walls and pets are not stunnable', () => {
+  const { m, p, x0, z0, stand } = arena({ weapon: 'breaker' });
   const skit = m.aliens.spawn('skitter', x0 + 30, z0 + 30);
-  assert.equal(m.melee.stun(skit, 2), true);
+  skit.hp = skit.maxHp = 1e6;
+  stand(p, x0 + 28, z0 + 30); p.yaw = -Math.PI / 2;
+  assert.equal(m.guard.swing(p, 'heavy'), null);
+  m.time += UNIT_TIERS[2].swings.heavy.windup; m.hook('afterMove', 0.05);
   assert.ok(skit.stunUntil > m.time);
   const tyr = m.aliens.spawn('tyrant', x0 + 40, z0 + 40);
   assert.ok(ALIENS.tyrant.stunImmune);
@@ -301,7 +292,7 @@ test('professions: the tank is better with melee weapons, the Deadeye with range
 
 // ---------------------------------------------------------------- bots
 
-test('bots: melee fighters pick a melee primary by style or profession, others keep their usual weapons', () => {
+test('bots: melee fighters buy the best unit and no gun, by style or profession; others buy a gun first', () => {
   // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
   const m = new Match({ settings: { opening: false }, seed: 7, soldiers: 5, systems: [...SYSTEMS] });
   const bots = [...m.players.values()].filter((p) => p.bot);
@@ -316,11 +307,12 @@ test('bots: melee fighters pick a melee primary by style or profession, others k
       const want = p.prof === 'aegis';
       assert.equal(p.bot.wantsMelee(), want, `${p.prof}`);
       const l = p.bot.chooseLoadout(tech, 1000);
-      if (want) { assert.ok(isMelee(l.primary), `${p.prof} takes ${l.primary}`); melee++; } else { assert.ok(!isMelee(l.primary)); other++; }
-      // Without the armory there is nothing to buy: the free blade for a melee fighter, the usual fallback for the rest.
-      assert.equal(isMelee(p.bot.chooseLoadout(new Set(), 1000).primary), want);
-      // Too poor for a Breaker, rich enough for the blade.
-      if (want) assert.equal(p.bot.chooseLoadout(tech, WEAPONS.arcblade.cost).primary, 'arcblade');
+      if (want) { assert.deepEqual([l.unit, l.primary], [3, null], p.prof); melee++; } else { assert.ok(l.primary && !isMelee(l.primary)); other++; }
+      // Without the armory there is nothing to buy: the first unit for everyone.
+      const bare = p.bot.chooseLoadout(new Set(), 1000);
+      assert.deepEqual([bare.unit, bare.primary], [1, null]);
+      // Too poor for the top unit, rich enough for the second.
+      if (want) assert.equal(p.bot.chooseLoadout(tech, UNIT_TIERS[1].cost + DEFAULT_LOADOUT.unitReserve).unit, 2);
     }
     assert.ok(melee >= 1 && other >= 1, 'the sample has both kinds');
   } finally { Object.assign(BOT_MELEE, JSON.parse(saved)); }

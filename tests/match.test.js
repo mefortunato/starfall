@@ -248,6 +248,7 @@ test('hook onAttack sees every attack by people and bots, hit or miss', () => {
   m.spawn(foe); m.spawn(mine);
   mine.pos.x = foe.pos.x + 6; mine.pos.z = foe.pos.z; mine.pos.y = foe.pos.y;
   foe.bot = null; mine.bot = null;
+  foe.arsenal.cur = 'pistol';
   attackOnce(m, foe, mine);
   assert.equal(seen.length, 1);
   assert.deepEqual([seen[0][0], seen[0][1], seen[0][3]], [foe.id, `p${mine.id}`, foe.arsenal.cur]);

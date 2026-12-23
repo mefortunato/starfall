@@ -2,6 +2,8 @@
 // simulation (server or in-browser) and the client (menus, ghosts, HUD), so both sides
 // always agree on costs, requirements and ranges.
 
+import { unitTier } from './units-data.js';
+
 export const MATCH = {
   arenaRadius: 520,        // play area; cliffs rise at the edge
   baseDistance: 330,       // each stronghold's distance from the centre of the map
@@ -196,23 +198,10 @@ export const WEAPONS = {
   },
   // Melee (N.2a, DESIGN §17.2): short range, no ammo, no settle time. `melee: true` is what the rules read
   // (shared/game/melee-data.js isMelee); the swing is drawn by the client (effects.swing, viewmodel).
-  // The free starter melee weapon: always available (cost 0, no building), a notch below the Arc Blade, so a melee player
-  // can start with it from the first loadout. Numbers in combat-data.js WEAPON_COMBAT.
-  blade: {
-    name: 'Service Blade', slot: 1, melee: true, hands: 1,
-    structMul: 0.45, cost: 0, auto: true, tracer: '#c8e8ff',
-    blurb: 'Plain issue blade, free from the first minute: slower and weaker than an Arc Blade.',
-  },
-  arcblade: {
-    name: 'Arc Blade', slot: 1, melee: true, hands: 1,
-    structMul: 0.5, cost: 80, req: ['armory'], auto: true, tracer: '#8fe8ff',
-    blurb: 'One-handed energy blade: fast swings. Dash closes the gap.',
-  },
-  breaker: {
-    name: 'Breaker', slot: 1, melee: true, hands: 2,
-    structMul: 0.9, cost: 140, req: ['armory', 'nanolab'], auto: false, tracer: '#ffb060',
-    blurb: 'Two-handed maul: slow, crushing swings. Stagger stuns the target.',
-  },
+  // The units' own weapons (units-data.js): never bought, always carried. `unit`: the tier. Names here are the Terran ones.
+  blade: { name: 'Service Blade', slot: 1, melee: true, unit: 1, hands: 1, structMul: 0.45, cost: 0, req: [], auto: true, tracer: '#c8e8ff' },
+  arcblade: { name: 'Arc Blade', slot: 1, melee: true, unit: 2, hands: 1, structMul: 0.5, cost: 0, req: [], auto: true, tracer: '#8fe8ff' },
+  breaker: { name: 'Breaker Maul', slot: 1, melee: true, unit: 3, hands: 2, structMul: 0.9, cost: 0, req: [], auto: false, tracer: '#ffb060' },
   // The melee siege weapon (DESIGN §8.7): a piston-driven ram for breaking walls and turrets at a choke point. It wrecks
   // structures faster than the Siege Launcher, but only up close and it is a poor weapon against soldiers. `siege: true`:
   // what the rules read for siege weapons (Breaching Blow, bots' structure work). Numbers in combat-data.js WEAPON_COMBAT.
@@ -223,7 +212,7 @@ export const WEAPONS = {
   },
 };
 export const WEAPON_IDS = Object.keys(WEAPONS);
-export const PRIMARIES = ['carbine', 'scatter', 'rail', 'launcher', 'blade', 'arcblade', 'breaker', 'ram'];
+export const PRIMARIES = ['carbine', 'scatter', 'rail', 'launcher', 'ram'];
 
 export const PROJECTILES = {
   rocket: { speed: 55, gravity: 0, dmg: 85, splash: 4.5, structMul: 2.6, life: 5, selfMul: 0.5 },
@@ -231,9 +220,9 @@ export const PROJECTILES = {
   grenade: { speed: 24, gravity: 22, dmg: 90, splash: 6, structMul: 1.6, life: 3, selfMul: 0.5, fuse: 2.2 },
 };
 
-/** Price of a loadout ({ primary, mender, grenades }). */
+/** Price of a loadout ({ unit, primary, mender, grenades }). */
 export function loadoutCost(l) {
-  return (l.primary ? WEAPONS[l.primary].cost : 0) + (l.mender ? WEAPONS.mender.cost : 0) + (l.grenades ? WEAPONS.grenade.cost : 0);
+  return unitTier(l.unit).cost + (l.primary ? WEAPONS[l.primary].cost : 0) + (l.mender ? WEAPONS.mender.cost : 0) + (l.grenades ? WEAPONS.grenade.cost : 0);
 }
 
 /** True if a team with the given completed-structure set can use weapon id. */

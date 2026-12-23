@@ -336,7 +336,7 @@ export class QCharacter extends Character {
     if (!this.q) { super.animate(dt, speed, airborne, motion); return; }
     this.time += dt;
     const Q = this.q, M = Q_MOTION, g = this.group, A = Q.acts, act = this.act;
-    const fight = this.fight && !this.dead && this.holds?.kind === 'blade' ? this.fight : null, still = fight?.stop > 0;
+    const fight = this.fight && !this.dead && /^(blade|maul)$/.test(this.holds?.kind) ? this.fight : null, still = fight?.stop > 0;
     fight?.update(dt);
     act.update(still ? 0 : dt);                      // M.3d: swing, recoil spring, flinch envelope, death clock
 
@@ -389,7 +389,7 @@ export class QCharacter extends Character {
       else if (sp <= c[2]) { const t = (sp - c[1]) / (c[2] - c[1]); lo.walk = 1 - t; lo.jog = t; }
       else { const t = clamp((sp - c[2]) / (c[3] - c[2]), 0, 1); lo.jog = 1 - t; lo.sprint = t; }
     }
-    const sw = act.sw, hit = this.hitT >= 0, kind = this.holds?.kind;
+    const sw = act.sw, hit = this.hitT >= 0, kind = fight ? 'blade' : this.holds?.kind;
     const up = { idle: lo.idle, walk: lo.walk, jog: lo.jog, sprint: lo.sprint, jumpLoop: lo.jumpStart + lo.jumpLoop + lo.jumpLand };
     this.aimP += (clamp(motion?.pitch || 0, -1.4, 1.4) - this.aimP) * follow(dt, 12);
     const swingU = sw ? sw.t / sw.dur : 0, fadeU = Q_ACTION.swingFade / (sw ? sw.dur : 1);
@@ -404,7 +404,7 @@ export class QCharacter extends Character {
     const lower = share('l', lo, [...LOCO, ...AIR]), upper = share('u', up, [...LOCO, 'jumpLoop']);
     const d = set('death', deathGo, follow(dt, 1 / Q_DEATH.fadeIn)), run = set('run', moving ? 1 : 0), blade = set('blade', kind === 'blade' ? 1 : 0);
     // the fight owns arms and stance; in a run without a move the arms go back to running
-    this.fw = set('fight', !fight ? 0 : fight.busy ? 1 : 1 - 0.55 * lo.jog - 0.95 * lo.sprint, follow(dt, fight?.busy ? 26 : 9)); this.fo = fight && this.fw > 0.01 ? fight : null;
+    this.fw = set('fight', !fight ? 0 : fight.busy ? 1 : 1 - (0.55 * lo.jog + 0.95 * lo.sprint) * (1 - fight.set.carry), follow(dt, fight?.busy ? 26 : 9)); this.fo = fight && this.fw > 0.01 ? fight : null;
     this.stand = set('stand', fight && !moving && this.air === 'none' ? 1 : 0, follow(dt, 11));
     const over = Math.max(meleeW, hitW), stR = blade * lerp(BLADE_ARMS.right.idle, BLADE_ARMS.right.run, run), stL = blade * lerp(BLADE_ARMS.left.idle, BLADE_ARMS.left.run, run);
     for (const id of [...LOCO, ...AIR]) A.lower[id].setEffectiveWeight(lower[id] * (1 - d));
@@ -503,7 +503,7 @@ export class QCharacter extends Character {
 
   /** World-space rotations for the driven bones: the chest counter-twist, the side-on stance behind a weapon, the aim pitch and the action layer. */
   actionRots() {
-    const Q = this.q, M = Q_MOTION, act = this.act, off = this.offset, z = this.zero, C = CARRY[this.holds?.kind];
+    const Q = this.q, M = Q_MOTION, act = this.act, off = this.offset, z = this.zero, C = this.fight && this.holds?.kind === 'maul' ? null : CARRY[this.holds?.kind];
     z.lean = z.sway = z.chestYaw = z.headPitch = 0;
     for (const a of z.arms) a.shoulder = a.elbow = 0;
     if (act.active) act.apply(z);
@@ -538,14 +538,14 @@ export class QCharacter extends Character {
 
   /**
    * The weapon and the hands. A weapon with a carry (CARRY) stands on the body: between the aimed place, stock in the shoulder and muzzle on the aim, and
-   * the carried place in front of the chest, by `up`; the arms then reach for its holds. A blade, a swung maul and a dead soldier's weapon stand in the right fist.
+   * the carried place in front of the chest, by `up`; the arms then reach for its holds. A blade, a maul in a fight and a dead soldier's weapon stand in the right fist.
    */
   placeWeapon() {
     const rig = this.weaponRig;
     if (!this.q) { super.placeWeapon(); return; }
     const Q = this.q, H = this.holds;
     if (!rig || !H) return;
-    const R = rigAxes(Q.scene), C = this.dead ? null : CARRY[H.kind], S = WEAPON_SIZE, hands = Q.hands, act = this.act, pos = new THREE.Vector3(), quat = new THREE.Quaternion(), sw = act.sw, u = sw ? sw.t / sw.dur : 0;
+    const R = rigAxes(Q.scene), C = this.dead || (this.fight && H.kind === 'maul') ? null : CARRY[H.kind], S = WEAPON_SIZE, hands = Q.hands, act = this.act, pos = new THREE.Vector3(), quat = new THREE.Quaternion(), sw = act.sw, u = sw ? sw.t / sw.dur : 0;
     const slant = this.fo && !this.dead ? this.fightArms(R, pos, quat) : 0;
     closeHand(hands.r, curlFor(H.kind, 'right'), 1, H.right);
     const locked = C ? (sw && H.kind === 'maul' ? clamp(Math.min(u / 0.12, (1 - u) / 0.2), 0, 1) : 0) : 1;
@@ -589,9 +589,9 @@ export class QCharacter extends Character {
     const g = swordGrip(r, H.right, pos, quat, S, rigPoint(R, r.bones[0]), poleR, SWORD_GRIP), slant = g.tilt * w;
     reach(r, g.wrist, poleR, g.q, R, w, SWORD_GRIP.roll);
     heldAt(r, H.right, rigPoint(R, r.bones[2]), rigTurn(R, r.bones[2]), S, pos, quat, slant);
-    const hold = o.grip > o.brace ? 'grip' : 'brace', on = Math.max(o.grip, o.brace), free = at(o.off);
+    const hold = o.hold[o.grip > o.brace ? 'grip' : 'brace'], on = Math.max(o.grip, o.brace), free = at(o.off);
     if (on > 0.01) {
-      const h = hold === 'grip' ? swordGrip(l, OFF_HOLDS.grip, pos, quat, S, rigPoint(R, l.bones[0]), poleL, { ...SWORD_GRIP, keep: SWORD_GRIP.keepOff }) : flatGrip(l, OFF_HOLDS[hold], pos, quat, S, rigPoint(R, l.bones[0]), poleL); free.lerp(h.wrist, on);
+      const h = !OFF_HOLDS[hold].flat ? swordGrip(l, OFF_HOLDS[hold], pos, quat, S, rigPoint(R, l.bones[0]), poleL, { ...SWORD_GRIP, keep: SWORD_GRIP.keepOff }) : flatGrip(l, OFF_HOLDS[hold], pos, quat, S, rigPoint(R, l.bones[0]), poleL); free.lerp(h.wrist, on);
       reach(l, free, poleL, on > 0.5 ? h.q : null, R, w, -SWORD_GRIP.roll);
     } else reach(l, free, pole([0.6, -0.5, -0.8]), null, R, w);
     if (on <= 0.5) l.bones[2].quaternion.slerp(_tq.identity(), w);

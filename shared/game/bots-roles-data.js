@@ -91,7 +91,7 @@ export const BOT_RECALL = {
   range: 120,
   margin: 0.1,
   // Recall Beacon (N.9, bot-roles.js thinkRecall): a luxury a bot buys at spawn only with `reserve` credits to spare after its loadout.
-  buy: { reserve: 400 },  // B.3: 600 → 450, P3.2: → 400 (bots answering field windows walk farther and fight more; the N.9 sim check needs a few recalls)
+  buy: { reserve: 60 },  // B.3: 600 → 450, P3.2: → 400, units: → 60 (better units cost credits; bots answering field windows walk farther and fight more; the N.9 sim check needs a few recalls)
   // It uses the beacon instead of the long walk home: farther than `far` m from the stronghold and out of combat, when called
   // home to defend (see recalled above), or hurt below `hp` of its health with no enemy within `safe` m. A bot that may use it
   // in combat (the exception pair) also does when below `panicHp` with threats around. `retry` s between attempts.

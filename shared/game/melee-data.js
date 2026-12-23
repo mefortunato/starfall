@@ -35,9 +35,9 @@ export const MELEE = {
 const mel = (o) => ({ kind: 'weapon', group: 'melee', requires: { melee: true }, gcd: true, cast: 0, castBreak: null, cost: {}, los: true, ...o });
 export const ACTION_LIST = [
   mel({ id: 'melee.dash', name: 'Lunge', icon: 'lunge', target: 'enemy', kinds: ['player', 'entity'], range: MELEE.dash.maxRange,
-    cooldown: MELEE.dash.cooldown, desc: 'Close the gap: dash to an enemy up to 18 m away and strike it at once with a heavy blow. Melee weapons only.' }),
+    cooldown: MELEE.dash.cooldown, desc: 'Close the gap: dash to an enemy up to 18 m away and strike it. Melee weapons only.' }),
   mel({ id: 'melee.stagger', name: 'Stagger', icon: 'stagger', target: 'enemy', kinds: ['player', 'entity'], range: null,
-    cooldown: MELEE.stagger.cooldown, desc: 'A crushing blow that stuns the target: it cannot move or attack for a moment (Arc Blade 1.2 s, Breaker 2.2 s). Melee weapons only.' }),
+    cooldown: MELEE.stagger.cooldown, desc: 'A slow blow that breaks a raised guard. A hit taken before it lands stops it. Melee weapons only.' }),
   mel({ id: 'melee.breach', name: 'Breaching Blow', icon: 'breach', target: 'enemy', kinds: ['structure'], range: null, requires: { melee: true, weapon: 'ram' },
     cooldown: MELEE.breach.cooldown, desc: 'Drive the ram home: one charged strike at an enemy structure for 2.5x damage. Breach Ram only.' }),
 ];
