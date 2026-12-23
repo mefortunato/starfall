@@ -997,8 +997,17 @@ The owner asked how tab-target combat sits next to swinging and guarding, and ch
   length, so good footwork still beats it. It is off between swings and gives way when the mouse pulls the other way. `CONTROLS.swingAssist`. It changes only where the player looks: the match's rules are the same for all.
 - **Bots** aim with the skill model of `bot-aim.js` (reaction, spread, tracking lag) and swing and guard like people.
 
-**Open: race balance.** With the weapons soldiers really carry, two-on-two squads (`tools/pair-balance.mjs`, 16 fights a row, so about 12 points of
-noise in a row and 5 in a race) win Graven 71%, Lumen 67%, Terran 50%, Kestrel 43%. The targets of §17.8 were tuned with a carbine for everybody. Lumen's 6 health per second matters more the longer a fight lasts.
+**Race balance (X.7, built 2026-12-23).** The §17.8 numbers were tuned with a carbine for everybody. With the weapons soldiers really carry, two-on-two bot
+squads (`tools/pair-balance.mjs`) won Graven 65 to 71%, Lumen 67%, Kestrel 43 to 45% against Terran 50%. Two causes, found by changing one number at a time:
+- **Health decides even fights.** With equal health Graven and Kestrel fight a Terran evenly. Graven 225 -> 180, Kestrel 135 -> 152 (no race is more than 15% from Terran).
+- **Lumen healed inside duels.** Regeneration started 2 s after a hit, less than the gap between two blows. Now 4 s (`regenDelay` in `races.js`), longer than the slowest
+  swing. Their pets healed with no delay at all; they follow the same rule.
+
+Pairings: Graven Aegis lost the full-speed Iron Stance, the bigger Second Wind and 15 hp; Lumen Dronewright the drone's extra health and damage; Lumen Aegis takes 45% less
+damage in Iron Stance (was 40%); Lumen Lifewright's Renewal +40% (was 25%); Kestrel Deadeye +8% crit (was 4%).
+Result (40 seeds, 80 fights a row, about 6 points of noise in a row, 2 in a race): **Graven 57%, Lumen 55%, Kestrel 51%**; core pairs average 59%, niche 54%. In that run 12 of 21 pairs
+are inside the §17.8 bands (9 before), and the misses are within a row's noise of them. **One on one** the bodies still differ, because bots fight almost the same way every time: without
+pairings and with the light or heavy unit, Graven win about 70%, Lumen about 48%, Kestrel about 36%. Bots make little use of Kestrel speed and jumps or of a Graven's big outline, so playtest before going further.
 
 ### 17.11 Lure: a single-mob pulling tool for camps (owner note 2026-12-06; built in N.5c, as-built note at the end)
 

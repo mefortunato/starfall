@@ -6,7 +6,7 @@
 // health, regeneration, size) and the perk line; the race x profession pairings are in
 // shared/game/synergies-data.js.
 //
-// Health and the regeneration delay decide even fights (X.7, DESIGN §17.8): tune them with tools/pair-balance.mjs. The delay must stay
+// Health and the regeneration delay decide even fights (X.7, DESIGN §16.9): tune them with tools/pair-balance.mjs. The delay must stay
 // longer than the gap between two blows of a sword fight, or Lumen heal in the middle of a duel.
 
 export const RACES = {

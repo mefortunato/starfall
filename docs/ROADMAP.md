@@ -201,7 +201,7 @@ Vanguard lines.
 | X.4 | 4 | **Beastcaller and Dronewright.** Young and grown beast, Pounce, Shrieker; Wisp Drone, Tripwire, Siege Rig. | `systems/pets.js`, `pets-data.js` | | X.1 | built: `extras/beastcaller.js`, `extras/dronewright.js`, `PET_RANKS`; the launcher is the drone's |
 | X.5 | 5 | Perk cards, race synergies, all pairings at every rank, full-match balance. | data only | `tools/duel-yard.mjs` | X.2 to X.4 | built: 16 perk cards, gun cards only for the Deadeye, `tools/duel-yard.mjs --pairings <rank>`; pairings within about 40 to 60% bot against bot. Race synergies keep their §17.8 effects |
 | X.6 | 6 | **One way to fight** (owner decision 2026-12-23): tab-target combat removed; everyone aims; Tab marks a target for heals, pets and `directed` actions; swing assist. | `combat.js`, `systems/aim.js`, `swing-assist.js` | bots, targeting, controls, key bindings | X.5 | built 2026-12-23, DESIGN §16.9; left: a human playtest of the assist strength |
-| X.7 | 6 | **Race balance with real weapons.** `tools/pair-balance.mjs` now gives squads the blades they really carry: Graven 71%, Lumen 67%, Kestrel 43% against Terran 50%. Bring races within the §17.8 targets. | `races.js`, `synergies-data.js` | | X.6 | not started |
+| X.7 | 6 | **Race balance with real weapons.** Graven 180 hp, Kestrel 152 hp, Lumen (and their pets) regenerate only after 4 s unhurt, five pairings retuned: squads win Graven 57%, Lumen 55%, Kestrel 51% against Terran 50%. Open: one on one Graven are still ahead and Kestrel behind among bots; judge with people. | `races.js`, `synergies-data.js`, `systems/pets.js` | | X.6 | built 2026-12-23, DESIGN §16.9 |
 
 ## Track V: visual quality (independent)
 
