@@ -1006,7 +1006,12 @@ try {
     await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
     await fastForward(page, 30);
     // The match recomputes tech from the built structures at any tick, so buy in one step: tech, credits and the want together (the soldier is at its stronghold, which buys at once).
-    await page.evaluate(() => { const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId); if (me?.alive) { m.teams[me.team].tech.add('nanolab'); me.credits = 900; g.net.send({ t: 'recall', op: 'want', on: true }); } });
+    // The message is read on a later tick, and the tech may be recomputed before it: ask again until it is bought.
+    for (let k = 0; k < 8; k++) {
+      if (await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; return m.recall.n(m.players.get(g.myId)) === 1; })) break;
+      await page.evaluate(() => { const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId); if (me?.alive) { m.teams[me.team].tech.add('nanolab'); me.credits = 900; g.net.send({ t: 'recall', op: 'want', on: true }); } });
+      await page.waitForTimeout(400);
+    }
     await page.waitForTimeout(800); // the action list and the bar follow the buy a moment later
     const pre = await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
@@ -2360,7 +2365,7 @@ try {
       return id;
     });
     if (melee) {
-      await page.waitForTimeout(400);
+      await page.waitForFunction((t) => window.starfall.game.net.match.time > t, await page.evaluate(() => window.starfall.game.net.match.time + 1), { timeout: 20000 }); // a gun takes up to 0.6 s of match time to put away
       await page.mouse.down(); await page.waitForTimeout(80); await page.mouse.up();
       await page.waitForFunction(() => window.__swings > 0, null, { timeout: 4000 }).catch(() => {});
       const sw = await page.evaluate(() => window.__swings);
