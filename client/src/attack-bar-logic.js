@@ -68,7 +68,7 @@ export function computeAttackBarState({
   const readyAt = aimOn ? Math.max(aimNextAt || 0, arsenal.nextFire || 0) : (arsenal.nextFire || 0);
   const cooling = !reloading && now < readyAt;
   const pulse = now < (pulseUntil || 0);
-  const visible = !!(aimOn || reloading || cooling || pulse);
+  const visible = !!((aimOn && finite) || reloading || cooling || pulse);   // ready with a weapon that has no rounds to count: nothing to show
   if (!visible) {
     return { visible: false, state: 'ready', progress: 1, ammo: finite ? ammo : Infinity, mag, finite, reloading: false, pulse: false, inactive: false };
   }

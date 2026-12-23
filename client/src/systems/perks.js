@@ -41,7 +41,7 @@ export default function perks(game) {
   xpEl.append(row, track);
   const ownedEl = h('div'); ownedEl.id = 'perk-owned'; ownedEl.hidden = true;
   const picker = h('div'); picker.id = 'perk-picker'; picker.hidden = true;
-  root.append(ownedEl, picker);
+  root.append(ownedEl); placePanel(picker, 'perk-picker');
   placePanel(xpEl, 'perk-xp');
 
   const mine = () => teams[game.team] ?? teams[0];

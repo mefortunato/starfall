@@ -51,6 +51,7 @@ test('visibility: hidden when disabled, dead, or non-soldier; idle shows ready',
   assert.equal(aimIdle.visible, true);
   assert.equal(aimIdle.state, 'ready');
   assert.equal(aimIdle.progress, 1);
+  assert.equal(computeAttackBarState({ ...base, aimOn: true, arsenal: { ...a, cur: 'blade', ammo: { ...a.ammo, blade: Infinity } } }).visible, false, 'a ready blade: nothing to show');
 });
 
 test('cooling progress matches arsenal.nextFire, and nextShotAt once the client gates its own shots', () => {

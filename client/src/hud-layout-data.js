@@ -56,6 +56,7 @@ export const PANELS = {
   'field-capture': { region: 'centre', order: 60, priority: 100, steps: [] },
   'services-prompt': { region: 'centre', order: 61, priority: 100, steps: [] },
   'profession-panel': { region: 'centre', order: 63, priority: 90, steps: [] },
+  'perk-picker': { region: 'centre', order: 64, priority: 100, steps: [] },   // the commander's team perk cards (systems/perks.js)
 
   // ---- bottom row (never shared)
   'action-bar': { region: 'bottom', order: 10, priority: 100, steps: [] },
