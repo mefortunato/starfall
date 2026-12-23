@@ -15,7 +15,7 @@ COMBAT.pvpDamage = 1;
 const DT = 0.05;
 
 function arena({ gap = 20, seed = 9, skill = 0.5, combat = 'aim' } = {}) {
-  const m = new Match({ seed, soldiers: 3, systems: [...SYSTEMS], settings: { combat } });
+  const m = new Match({ seed, soldiers: 3, systems: [...SYSTEMS], settings: { extras: false, combat } });
   for (let i = 0; i < MATCH.firstSpawnTime * 20 + 60; i++) m.tick(DT);
   const flat = (x0, z0) => { const h = m.terrain.heightAt(x0, z0); for (let dx = 0; dx <= 40; dx += 5) for (let dz = -3; dz <= 30; dz += 5) if (Math.abs(m.terrain.heightAt(x0 + dx, z0 + dz) - h) > 0.35) return false; return true; };
   let x0 = null, z0 = null;

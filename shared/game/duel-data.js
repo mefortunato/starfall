@@ -7,10 +7,12 @@ export const YARD = {
   hp: 160,                  // health of the first unit, whatever the race; the unit adds its own
   radius: 16,               // inside of the ring wall
   wall: { count: 24, height: 4, thick: 0.35 },
-  start: 6,                 // each duellist's distance from the centre at the start of a round
+  gaps: [5, 12, 20, 40],    // m between the duellists at the start of a round, to choose from
+  gap: 12,
+  room: 4,                  // m kept free behind each: a long gap makes the ring wider
   countdown: 2,             // both stand ready, nobody can swing
   over: 2.6,                // after a kill, before the next round
-  spot: { step: 20, half: 400, baseGap: 140, wellGap: 32, edge: 80, slope: 0.7, rings: [6, 12, 18] },   // the search for level, open ground (slope: m of height difference allowed)
+  spot: { step: 20, half: 400, baseGap: 140, wellGap: 32, edge: 80, slope: 0.7, rings: [6, 12, 18, 24] },   // the search for level, open ground (slope: m of height difference allowed)
   target: 10,               // duels in a session goal: the HUD counts to it
   defaultLevel: 2,
   defaultUnits: [1, 1],     // yours, the rival's
@@ -57,4 +59,5 @@ export const DUEL_BOT = {
   fidget: [0.3, 1.8],       // how long a guard without a reason stays up (past the unit's `fresh` it is only good for breaking)
   heldFor: 0.45,            // a guard up this long counts as held
   retreat: 0.5,             // backs off this long after its own swing, x space
+  gun: { stow: 4.6, draw: 8, keep: 14, rest: 16, strafe: 0.6 },   // a Deadeye: puts the gun away when the foe is this near, takes it out when this far, gives ground within `keep`, stands for Dead Rest beyond `rest`
 };

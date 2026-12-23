@@ -272,7 +272,7 @@ async function playDuel(level = store.get('duelLevel', YARD.defaultLevel)) {
   inYard = true;
   const seed = (store.get('soloSeed', 1000) + 1) >>> 0;
   store.set('soloSeed', seed);
-  net = await startSolo({ seed, duel: level, units: store.get('duelUnits', YARD.defaultUnits), extras: store.get('duelExtras', [null, null]) }, router());
+  net = await startSolo({ seed, duel: level, units: store.get('duelUnits', YARD.defaultUnits), extras: store.get('duelExtras', [null, null]), gap: store.get('duelGap', YARD.gap) }, router());
   net.send({ ...joinMessage(), role: 'soldier', loadout: undefined });
 }
 

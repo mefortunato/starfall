@@ -24,7 +24,7 @@ const within = (v, [lo, hi]) => v >= lo - 1e-9 && v <= hi + 1e-9;
 function arena({ gap = 10, extra = [], race = 'terran', seed = 9, weapon = 'pistol' } = {}) {
   const attacks = [];
   const probe = () => ({ id: 'probe', onAttack: (a, id, result, info) => attacks.push({ a, id, ...result, w: info.weapon }) });
-  const m = new Match({ seed, soldiers: 3, systems: [...SYSTEMS, probe, ...extra] });
+  const m = new Match({ seed, soldiers: 3, settings: { extras: false }, systems: [...SYSTEMS, probe, ...extra] });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', race, team: 0, role: 'soldier' });

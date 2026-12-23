@@ -98,6 +98,7 @@ export default function guardSystem(match) {
     if (now() < s.nextGuard) return 'again';
     if ((match.stamina?.of(p)?.v ?? S.raise + 1) <= S.raise) return 'stamina';
     if (!armed(p) && (!tierOfItems(p.arsenal.items) || !selectWeapon(p.arsenal, unit(p).weapon))) return 'weapon';   // the client draws it too
+    if (match.extras?.stowing(p)) return 'again';
     spend(p, S.raise);
     s.guardAt = now();
     tell(p, { t: 'guard', a: idOf(p), on: 1 });
@@ -272,6 +273,8 @@ export default function guardSystem(match) {
       const mul = states.get(p)?.mul ?? 1;
       return mul === 1 ? s : combineStats(s, { speed: mul });
     },
+
+    canAutoAttack: (ok, p) => ok && !staggered(p) && !api.frozen,
 
     actionCooldown: (sec, p, id) => (BASE[id] && p?.arsenal && armed(p) ? sec * unit(p).cooldowns[id] / BASE[id] : sec),
 

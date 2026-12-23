@@ -89,7 +89,6 @@ test('Compel: a weakened creature changes sides for a while', () => {
   m.tick(0.05);
   const p = [...m.players.values()].find((q) => q.role === 'soldier' && q.team === 0);
   while (!p.alive) m.tick(0.05);
-  if (!m.extras) return;            // (needs the extras in a full match)
   m.extras.set(p, 'herald', 3); m.extras.charge(p, 100);
   const at = { x: p.pos.x - Math.sin(p.yaw) * 6, z: p.pos.z - Math.cos(p.yaw) * 6 }, a = m.aliens.spawn('skitter', at.x, at.z);
   a.hp = a.maxHp * 0.3; a.ai.thinkAt = Infinity; p.bot.update = function idle() { this.wish.x = this.wish.z = 0; };

@@ -2,9 +2,12 @@
 // the same rules as a person: it only calls match.guard and match.actions, turns at a limited speed, and answers what it
 // sees after a reaction time. Skill is one of DUEL_LEVELS (duel-data.js).
 
+import { selectWeapon } from './arsenal.js';
 import { DUEL_LEVELS, DUEL_BOT as B } from './duel-data.js';
 import { EXTRA_FX } from './extras-data.js';
 import { offAngle } from './systems/guard.js';
+import { aimTick } from './bot-aim.js';
+import { WEAPONS } from './data.js';
 import { useExtra, slamJump, dodgeChance, unseen, stalk } from './bot-extras.js';
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -77,6 +80,26 @@ export class DuelBot {
     }
   }
 
+  /** A Deadeye's guns: shoot from afar, giving ground; the blade when the foe is about to arrive. True: that was its turn. */
+  shoot(foe, d, dt) {
+    const m = this.m, p = this.p, a = p.arsenal, E = m.extras, S = B.gun;
+    const gun = E?.rank(p) && a.items.find((id) => WEAPONS[id].mag && a.ammo[id] + (a.reserve?.[id] ?? 0) >= 1);
+    if (!gun) return false;
+    const out = !!WEAPONS[a.cur].mag, G = m.guard;
+    if (out ? d < S.stow : d < S.draw) { if (out) selectWeapon(a, G.unit(p).weapon); return false; }
+    if (G.staggered(p) || G.of(p).swing) return false;
+    G.lower(p);
+    this.guardFrom = this.strikeAt = null;
+    if (a.cur !== gun && a.reloading === null) selectWeapon(a, gun);
+    m.combat.setTarget(p, `p${foe.id}`);
+    p.pitch = 0;
+    aimTick(this, dt);
+    if (m.time >= this.sideAt) { this.sideAt = m.time + this.within(B.circle); if (this.chance(0.5)) this.side = -this.side; }
+    const ux = (foe.pos.x - p.pos.x) / d, uz = (foe.pos.z - p.pos.z) / d, still = E.rank(p) >= 3 && d > S.rest, back = d < S.keep && !still ? -1 : 0, s = still ? 0 : this.side * S.strafe;
+    this.wish.x = ux * back - uz * s; this.wish.z = uz * back + ux * s;
+    return true;
+  }
+
   update(dt) {
     const m = this.m, p = this.p, t = m.time, L = this.L, G = m.guard;
     this.wish.x = this.wish.z = 0; this.sprint = false; this.jump = false;
@@ -98,6 +121,7 @@ export class DuelBot {
     p.pitch = 0;
     if (G.frozen) return;
     this.watch(foe, d);
+    if (this.shoot(foe, d, dt)) return;
 
     // Guard: a planned one, or a nervous one.
     if (this.guardFrom === null && me.guardAt === null && !me.swing && d < this.reach(foe) + B.threat && this.chance(L.fidget * dt)) {

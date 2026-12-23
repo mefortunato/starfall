@@ -13,16 +13,18 @@
 // Messages out: extra { k, ... } for looks (see docs/ARCHITECTURE.md). snap.sys.extras = [charge, rank, doses on me, slowed (s)].
 
 import { COMBAT, WEAPON_COMBAT } from '../combat-data.js';
-import { unitTier, tierOfItems } from '../units-data.js';
-import { ACTION_LIST, ACTION_BY_ID, CALM, CHARGE, EXTRAS, FOLLOW_BLOW, EXTRA_ERRORS } from '../extras-data.js';
+import { unitTier, tierOfItems, tierOfWeapon } from '../units-data.js';
+import { ACTION_LIST, ACTION_BY_ID, CALM, CHARGE, EXTRAS, RANKS,  FOLLOW_BLOW, EXTRA_ERRORS } from '../extras-data.js';
+import { outfit } from '../arms-data.js';
 import aegis from '../extras/aegis.js';
 import lifewright from '../extras/lifewright.js';
 import ravager from '../extras/ravager.js';
 import herald from '../extras/herald.js';
 import beastcaller from '../extras/beastcaller.js';
 import dronewright from '../extras/dronewright.js';
+import deadeye from '../extras/deadeye.js';
 
-const MODULES = [aegis, lifewright, ravager, herald, beastcaller, dronewright];
+const MODULES = [aegis, lifewright, ravager, herald, beastcaller, dronewright, deadeye];
 const mean = ([a, b]) => (a + b) / 2;
 
 export default function extras(match) {
@@ -81,6 +83,8 @@ export default function extras(match) {
   match.actions.provide((p) => (p && rank(p) ? EXTRAS[profOf(p)].actions.slice(0, rank(p)).filter(Boolean) : null));
 
   const api = match.extras = {
+    /** What decides which weapons p may carry (arms-data.js). */
+    who: (p) => ({ prof: profOf(p), rank: rank(p) }),
     rank, used, prof: profOf,
     /** Charge now; with `n` it is set (tests, tools). */
     charge(p, n) { if (n !== undefined) of(p).charge = n; return of(p).charge; },
@@ -98,9 +102,24 @@ export default function extras(match) {
   const hidden = match.abilities?.isCloaked;
   if (match.abilities) match.abilities.isCloaked = (p) => hidden(p) || api.veiled(p); else match.abilities = { isCloaked: api.veiled };
 
+  /** A normal match: level and buildings open ranks (the yard fixes them with set()). */
+  function promote(p) {
+    const s = of(p), R = RANKS[s.rank];
+    if (s.prof !== null || !R || !EXTRAS[p.prof] || !match.pperks || match.pperks.level(p) < R.level || (R.needs && !match.teams[p.team].tech.has(R.needs))) return;
+    s.rank++;
+    if (p.alive && match.pets?.of(p)) match.pets.renew(p);      // it grows where its owner stands
+    p.client?.send({ t: 'extra', k: 'rank', n: s.rank });
+    each('onRank', p, s.rank);
+  }
+
   return {
     id: 'extras',
-    tick(dt) { each('tick', dt); },
+    tick(dt) {
+      if (match.tickCount % 10 === 0 || match.tickCount === undefined) for (const p of match.players.values()) if (p.role === 'soldier') promote(p);
+      each('tick', dt);
+    },
+    onAlienKilled(a, killer) { if (killer?.arsenal && tierOfWeapon(killer.arsenal.cur)) gain(killer, CHARGE.creature); },
+    loadout: (l, p) => outfit(l, api.who(p)),
     onSpawn(p) { api.clear(p); },
     onLeave(p) { each('clear', p); },
     onKill(v, killer) { each('onKill', v, killer); each('clear', v); },
@@ -117,6 +136,6 @@ export default function extras(match) {
     modifyAttack: (info, p, id) => (p?.arsenal ? pass('modifyAttack', info, p, id) : info),
     modifyPlayerDamage: (dmg, v, a, weapon, structure) => pass('modifyPlayerDamage', dmg, v, a, weapon, structure),
     welcome: () => ({ on: 1 }),
-    snapshot(p) { return live(p) && rank(p) + api.doses(`p${p.id}`) + api.slowed(p) > 0 ? [Math.round(of(p).charge), rank(p), api.doses(`p${p.id}`), Math.round(api.slowed(p) * 10) / 10] : undefined; },
+    snapshot(p) { return p.role === 'soldier' && rank(p) + api.doses(`p${p.id}`) + api.slowed(p) > 0 ? [Math.round(of(p).charge), rank(p), api.doses(`p${p.id}`), Math.round(api.slowed(p) * 10) / 10] : undefined; },
   };
 }

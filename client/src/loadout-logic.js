@@ -8,14 +8,14 @@ import { chooseDefaultLoadout } from '../../shared/game/default-loadout.js';
  * Returns why the selected `primary` weapon cannot be deployed with right now (`locked` or `cost`)
  * along with the `fallback` weapon id that `chooseDefaultLoadout` will supply instead, or `null` if fine.
  */
-export function primaryLoadoutIssue({ primary, tech, credits, profession } = {}) {
+export function primaryLoadoutIssue({ primary, tech, credits, profession, who = null } = {}) {
   if (!primary || !WEAPONS[primary]) return null;
-  if (!weaponUnlocked(primary, tech)) {
-    const fallback = chooseDefaultLoadout({ profession, tech, credits }).primary;
+  if (!weaponUnlocked(primary, tech, who)) {
+    const fallback = chooseDefaultLoadout({ profession, tech, credits, who }).primary;
     return { kind: 'locked', fallback };
   }
   if (WEAPONS[primary].cost > credits) {
-    const fallback = chooseDefaultLoadout({ profession, tech, credits }).primary;
+    const fallback = chooseDefaultLoadout({ profession, tech, credits, who }).primary;
     return { kind: 'cost', fallback };
   }
   return null;

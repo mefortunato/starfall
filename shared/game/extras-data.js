@@ -6,7 +6,13 @@ export const CHARGE = {
   max: 100, start: 40,
   blow: [7, 13, 19],        // a landed swing of the first, second and top unit
   timed: 15,                // a timed guard
+  creature: 8,              // a creature killed with the blade
 };
+
+/** What opens each rank in a normal match: the soldier's personal level and a building of their team. Once open it stays open. */
+export const RANKS = [{ level: 3, needs: 'armory' }, { level: 8, needs: 'nanolab' }, { level: 13, needs: null }];
+/** Provoke against people: x what enemy soldiers in its reach deal to anybody but the Aegis. */
+export const PROVOKED = 0.75;
 
 /** An extra never staggers someone who stood staggered this recently. */
 export const CALM = 1.5;
@@ -48,6 +54,14 @@ export const EXTRAS = {
       { name: 'Compel', text: 'Hold on a creature under half health makes it fight for you for 45 s. One at a time, no bosses. Your Standard quickens swings twice as much.' },
     ],
   },
+  deadeye: {
+    name: 'Marksmanship', actions: [null, null], ammo: true,
+    ranks: [
+      { name: 'Guns', text: 'You alone carry guns: the Pulse Pistol, and for credits an Assault Carbine or a Scattergun. Three spare magazines; blows you land return some.' },
+      { name: 'Rail Lance', text: 'The Rail Lance, for credits: slow, precise, from far away. A guard halves every shot.' },
+      { name: 'Dead Rest', text: 'After standing still for 2 s with a gun in hand the next shot is a sure critical hit. A glint gives you away.' },
+    ],
+  },
   beastcaller: {
     name: 'The Beast', actions: [null, 'extra.beastcaller.pounce'],
     ranks: [
@@ -85,6 +99,8 @@ export const EXTRA_FX = {
   bloodletting: { more: 0.25, heal: 0.5, arc: 1.15 },                             // arc: half-angle at the back that counts as behind
   standard: { lasts: 12, reach: 10, hp: 60, radius: 0.3, height: 2.6, back: 0.6, side: 1.9, gain: 1.5, swing: 0.93, swing3: 0.84 },   // swing3: from the third rank; back, side: planted this far behind and to the left; swing: x swing time
   hold: { windup: 0.6, interval: 0.8, recover: 0.05, range: 15, width: 0.7, lasts: 1.5, more: 0.25 },   // more: extra damage of the Herald's side's blades to a held soldier
+  deadeye: { stow: 0.6, draw: 0.35, primary: ['carbine', 'rail', 'rail'] },   // stow: s before the blade is up after a gun; primary: per rank, in the Duel Yard
+  rest: { after: 2, still: 0.15 },                          // still: m of drift that count as standing
   pounce: { crouch: 0.6, flight: 0.35, rise: 1.1, range: 10, reach: 2.2, pin: 0.8, dmg: 3 },
   cry: { first: 4, every: 12, tell: 1, radius: 6, stops: 1 },
   tripwire: { windup: 0.4, interval: 0.6, recover: 0.05, arms: 2, lasts: 45, radius: 1.5, high: 1, seen: 10, dmg: 20, stagger: 0.5, most: 3, ahead: 0.8 },   // high: feet this high above it do not touch it
@@ -123,7 +139,7 @@ export const EXTRA_BOT = {
   lethargy: { within: 9 },
   vault: { from: 1.5, to: 7 },
   veil: { from: 4, ring: 3 },          // ring: how wide it walks around the foe
-  standard: { within: 9 },
+  standard: { within: 9, spare: 85 },     // spare: against creatures a Herald who can Compel keeps the price of a Hold back
   hold: { from: 2.2, to: 13, spare: 80 },
   tripwire: { from: 2.5, to: 8 },
 };

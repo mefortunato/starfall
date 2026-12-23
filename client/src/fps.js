@@ -66,7 +66,7 @@ export class Soldier {
     this.yaw = yaw;
     this.pitch = 0;
     this.alive = true;
-    this.arsenal = makeArsenal(loadoutOfItems(items), this.stats);
+    this.arsenal = makeArsenal({ ...loadoutOfItems(items), limited: !!this.g.extrasOn }, this.stats);
     this.viewModel.set(this.arsenal.cur);
   }
 

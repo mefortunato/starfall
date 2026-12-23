@@ -14,7 +14,7 @@ const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) 
 
 /** A match with one human soldier on team 0, spawned. Returns { m, p, got, c, inv }. */
 function setup({ seed = 9, race = 'terran', settings, gear, spawn = true } = {}) {
-  const m = new Match({ seed, soldiers: 1 });
+  const m = new Match({ seed, soldiers: 1, settings: { extras: false } });
   if (settings) m.settings = settings;
   const got = [];
   const c = m.addClient((msg) => got.push(msg));

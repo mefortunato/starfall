@@ -2,6 +2,7 @@
 // simulation (server or in-browser) and the client (menus, ghosts, HUD), so both sides
 // always agree on costs, requirements and ranges.
 
+import { mayCarry } from './arms-data.js';
 import { unitTier } from './units-data.js';
 
 export const MATCH = {
@@ -225,9 +226,9 @@ export function loadoutCost(l) {
   return unitTier(l.unit).cost + (l.primary ? WEAPONS[l.primary].cost : 0) + (l.mender ? WEAPONS.mender.cost : 0) + (l.grenades ? WEAPONS.grenade.cost : 0);
 }
 
-/** True if a team with the given completed-structure set can use weapon id. */
-export function weaponUnlocked(id, tech) {
-  return (WEAPONS[id].req || []).every((r) => tech.has(r));
+/** True if a team with the given completed-structure set can use weapon id. who: the soldier's { prof, rank } where the profession extras decide who carries what (arms-data.js). */
+export function weaponUnlocked(id, tech, who = null) {
+  return mayCarry(id, who) && (WEAPONS[id].req || []).every((r) => tech.has(r));
 }
 
 /** Freeing soldiers caught inside solids (a structure placed on them, a wall...). */

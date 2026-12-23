@@ -14,7 +14,7 @@ const last = (got, t) => got.filter((g) => g.t === t).at(-1);
 
 /** A match with one human soldier on team 0 (no bots), spawned. */
 function setup({ tech = [], credits = 500 } = {}) {
-  const m = new Match({ seed: 5, soldiers: 0 });
+  const m = new Match({ seed: 5, soldiers: 0, settings: { extras: false } });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', team: 0, role: 'soldier', loadout: { primary: 'carbine', mender: false, grenades: false } });

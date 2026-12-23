@@ -12,6 +12,7 @@
 //   counts(team) → { id: n }, handlers }.
 // No messages of its own: the choice is the `profession` field of join, the roster entries carry `prof`.
 
+import { PROVOKED } from '../extras-data.js';
 import { combineStats } from '../stats.js';
 
 import { WEAPON_COMBAT } from '../combat-data.js';
@@ -211,6 +212,12 @@ export default function professions(match) {
     },
 
     onSpawn(p) { register(); clear(p); },
+    /** Provoked soldiers do little to anybody but whoever provoked them. */
+    modifyPlayerDamage(dmg, v, a) {
+      if (!match.extras || !a?.arsenal || !taunts.size) return dmg;
+      for (const p of taunts.keys()) if (p !== v && p.team !== a.team && p.team === v.team && p.alive && dist(p.pos, a.pos) <= PROF_FX.provoke.radius) return dmg * PROVOKED;
+      return dmg;
+    },
     onLeave(p) { fx.delete(p); taunts.delete(p); },
     onKill(victim) { clear(victim); },
 

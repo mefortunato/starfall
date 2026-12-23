@@ -14,7 +14,7 @@ import { makeItem } from '../shared/game/items.js';
 const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) m.tick(0.05); };
 
 function setup({ tech = [], credits = 300, profession = 'trooper', loadout = null, sandbox = false, gearBudget = 0, gear = undefined } = {}) {
-  const m = new Match({ seed: 11, soldiers: 0, settings: { sandbox, gearBudget } });
+  const m = new Match({ seed: 11, soldiers: 0, settings: { extras: false, sandbox, gearBudget } });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   const msg = { t: 'join', deploy: true, name: 'Tester', team: 0, role: 'soldier', profession };

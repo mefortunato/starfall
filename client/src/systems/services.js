@@ -131,7 +131,8 @@ export default function services(game) {
       arsenal(msg) {
         const s = game.soldier;
         if (!s.arsenal) return;
-        const a = makeArsenal(loadoutOfItems(msg.items), s.stats);
+        const a = makeArsenal({ ...loadoutOfItems(msg.items), limited: !!game.extrasOn }, s.stats);
+        if (a.reserve && s.arsenal.reserve) for (const id in a.reserve) a.reserve[id] = msg.reserve?.[id] ?? s.arsenal.reserve[id] ?? a.reserve[id];
         for (const id of a.items) if (msg.ammo?.[id] !== undefined && msg.ammo[id] !== null) a.ammo[id] = msg.ammo[id];
         if (a.items.includes(msg.cur)) a.cur = msg.cur;
         s.arsenal = a;

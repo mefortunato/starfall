@@ -41,6 +41,7 @@ export const RECIPES = {
   'extra.vial': { vol: 0.35, cool: 80, prio: 2, vary: 0.05, layers: [n('bandpass', 1200, 1, 0.2, 0.8, { f2: 2400, att: 0.05 })] },
   'extra.burst': { vol: 0.7, cool: 80, prio: 3, vary: 0.05, layers: [n('highpass', 3800, 0.9, 0.12, 0.8), n('lowpass', 900, 0.7, 0.9, 0.8, { f2: 260 }), o('sine', 220, 0.3, 0.3, { f2: 90 })] },
   'extra.vault': { vol: 0.6, cool: 80, prio: 3, vary: 0.05, layers: [n('bandpass', 500, 1.2, 0.45, 0.9, { f2: 2400, att: 0.1 }), o('sine', 140, 0.3, 0.4, { f2: 420 })] },
+  'extra.rest': { vol: 0.45, cool: 80, prio: 3, vary: 0.02, layers: [o('sine', 1250, 0.25, 0.3, { f2: 1500 }), o('sine', 2500, 0.2, 0.12)] },
   'extra.veil': { vol: 0.5, cool: 80, prio: 3, vary: 0.03, layers: [o('sine', 900, 0.6, 0.3, { f2: 180 }), n('highpass', 5200, 0.8, 0.5, 0.5, { f2: 1800, att: 0.05 })] },
   'extra.banner': { vol: 0.8, cool: 80, prio: 3, vary: 0.03, layers: [o('sine', 90, 0.3, 0.8, { f2: 45 }), n('lowpass', 600, 0.7, 0.2, 0.8), o('sawtooth', 294, 0.8, 0.16, { att: 0.05 }), o('sawtooth', 440, 0.9, 0.14, { att: 0.16 })] },
   'extra.furl': { vol: 0.5, cool: 80, prio: 2, vary: 0.05, layers: [n('bandpass', 700, 0.9, 0.3, 0.8, { f2: 250 }), o('triangle', 260, 0.3, 0.3, { f2: 90 })] },

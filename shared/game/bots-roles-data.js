@@ -108,6 +108,8 @@ export const BOT_COMPOSITION = {
   tankEvery: 5,
   pets: 1,
   petAfter: 2,
+  gunEvery: 4,             // one Deadeye per this many bots of a team; the others of its styles take one of `noGun`
+  noGun: ['ravager', 'herald', 'aegis'],
   petStyles: { rifleman: 'beastcaller', breacher: 'beastcaller', marksman: 'dronewright', sapper: 'dronewright' },
 };
 

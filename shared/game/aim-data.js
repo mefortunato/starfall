@@ -56,6 +56,7 @@ export const AIM_BOT = {
     perSelf: 0.01,         // per m/s of the bot's own speed
   },
   skillMul: [0.55, 1.0],   // spread × (a + (1 - skill) × b)
+  marksman: 0.42,          // spread x this for a Deadeye with the profession extras on: the one soldier with a gun knows it
   head: [0.08, 0.3],       // share of shots aimed at the head: a + skill × b
   headAt: 0.9,             // head aim height, share of the body (trace() counts a hit above 0.8 as a head hit)
   splashAt: 0.15,          // rockets are aimed this low on the body: a near miss still splashes at the feet

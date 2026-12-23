@@ -20,7 +20,7 @@ COMBAT.critBase = 0; // crits only where a test asks for them
 const DT = 0.05;
 
 function arena({ gap = 20, seed = 9, combat } = {}) {
-  const m = new Match({ seed, soldiers: 3, systems: [...SYSTEMS], settings: combat ? { combat, lanes: false } : { lanes: false } });
+  const m = new Match({ seed, soldiers: 3, systems: [...SYSTEMS], settings: combat ? { combat, lanes: false, extras: false } : { lanes: false, extras: false } });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier' });

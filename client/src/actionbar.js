@@ -502,7 +502,7 @@ export class ActionBar {
     this.atkName.textContent = w?.name || '';
     if (a && cur) {
       const ammo = a.ammo[cur];
-      this.atkAmmo.textContent = a.reloading === cur ? 'reloading…' : Number.isFinite(ammo) ? `${ammo}${w.mag ? ` / ${magSize(a, cur)}` : ''}` : '∞';
+      this.atkAmmo.textContent = a.reloading === cur ? 'reloading…' : Number.isFinite(ammo) ? `${ammo}${w.mag ? ` / ${a.reserve ? Math.floor(a.reserve[cur] ?? 0) : magSize(a, cur)}` : ''}` : '∞';
     }
     let state = 'idle';
     if (g.engaged) state = !info ? 'waiting' : wc && (info.dist > wc.range || !info.los) ? 'paused' : 'attacking';
@@ -530,7 +530,7 @@ function ammoText(a, id) {
   if (!a) return '';
   const w = WEAPONS[id], v = a.ammo?.[id];
   if (v === undefined) return '';
-  return Number.isFinite(v) ? `${v}${w?.mag ? `/${magSize(a, id)}` : ''}` : '';
+  return Number.isFinite(v) ? `${v}${w?.mag ? `/${a.reserve ? Math.floor(a.reserve[id] ?? 0) : magSize(a, id)}` : ''}` : '';
 }
 
 // ---------------------------------------------------------------- the action book

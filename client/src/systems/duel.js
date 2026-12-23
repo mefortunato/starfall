@@ -4,8 +4,9 @@
 import './duel.css';
 import * as THREE from 'three';
 import { YARD } from '../../../shared/game/duel-data.js';
+import { loadoutOfItems } from '../../../shared/game/services-data.js';
 import { makeArsenal } from '../../../shared/game/arsenal.js';
-import { UNIT_TIERS, TOP_TIER, unitTier, unitInfo, tierOfItems } from '../../../shared/game/units-data.js';
+import { UNIT_TIERS, TOP_TIER, unitTier, unitInfo } from '../../../shared/game/units-data.js';
 import { EXTRAS } from '../../../shared/game/extras-data.js';
 import { EXTRAS_UI } from '../extras-ui-data.js';
 import { DUEL_UI as U, GUARD_UI } from '../guard-ui-data.js';
@@ -18,16 +19,19 @@ const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) 
 export default function duel(game) {
   let S = null;                    // the welcome's data, kept up to date by `duel` messages
   let big = null, bigT = 0, countUntil = 0, onKey = null;
-  const built = [];
+  const built = []; let walls = [];
 
   // ---------------------------------------------------------------- the ring
 
   function buildRing(ring) {
+    for (const w of walls) game.colliders.remove(w);
+    for (const m of built.splice(0)) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); }
+    walls = ringWalls(ring, (x, z) => game.terrain.heightAt(x, z));
     const ground = (x, z) => game.terrain.heightAt(x, z);
     const wallMat = new THREE.MeshStandardMaterial({ color: U.wall.color, roughness: 0.85, metalness: 0.2, emissive: U.wall.glow });
     const lightMat = new THREE.MeshBasicMaterial({ color: U.wall.edge });
     const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); game.scene.add(m); built.push(m); return m; };
-    for (const w of ringWalls(ring, ground)) {
+    for (const w of walls) {
       game.colliders.add(w);
       const height = w.top - w.y0, box = add(new THREE.BoxGeometry(w.hx * 2, height, w.hz * 2), wallMat);
       box.position.set(w.x, w.y0 + height / 2, w.z); box.rotation.y = w.yaw; box.castShadow = box.receiveShadow = true;
@@ -102,11 +106,18 @@ export default function duel(game) {
     }) : [])];
   }
 
-  /** My hands get the weapon of the unit the match gave me. */
+  /** Metres between the two when a round starts. */
+  function setGap(n) {
+    try { localStorage.setItem('starfall.duelGap', JSON.stringify(n)); } catch { /* private window */ }
+    game.net.send({ t: 'duelgap', n });
+    sfx.ui();
+  }
+
+  /** My hands get what the match gave me. */
   function arm() {
     const s = game.soldier;
-    if (!s.arsenal || tierOfItems(s.arsenal.items) === S.units[0]) return;
-    s.arsenal = makeArsenal({ unit: S.units[0] }, s.stats);
+    if (!s.arsenal || !S.items || (`${s.arsenal.items}` === `${S.items}` && !s.arsenal.reserve)) return;
+    s.arsenal = makeArsenal({ ...loadoutOfItems(S.items), limited: true }, s.stats);
     s.viewModel.set(s.arsenal.cur);
     game.actionBar?.refreshLayout();
   }
@@ -119,6 +130,11 @@ export default function duel(game) {
       const b = h('button', i + 1 === S.level ? 'on' : '', `${i + 1} ${name}`);
       b.type = 'button';
       b.onclick = () => { setLevel(i + 1); b.blur(); };
+      return b;
+    }), h('i', 'dy-gap'), h('kbd', null, U.gap.label), ...YARD.gaps.map((n) => {
+      const b = h('button', n === S.gap ? 'on' : '', U.text.apart(n));
+      b.type = 'button'; b.title = 'How far apart a round starts';
+      b.onclick = () => { setGap(n); b.blur(); };
       return b;
     }));
     const races = [game.race.id, game.roster.get(rival()?.id)?.race ?? 'terran'];
@@ -138,7 +154,8 @@ export default function duel(game) {
   }
 
   function onDuel(m) {
-    Object.assign(S, { level: m.level, units: m.units ?? S.units, extras: m.extras ?? S.extras, wins: m.wins, streak: m.streak, rounds: m.rounds });
+    Object.assign(S, { level: m.level, units: m.units ?? S.units, extras: m.extras ?? S.extras, wins: m.wins, streak: m.streak, rounds: m.rounds, gap: m.gap ?? S.gap, items: m.items ?? S.items });
+    if (m.r && m.r !== S.ring.r) { S.ring = { ...S.ring, r: m.r }; buildRing(S.ring); }
     game.duelExtras = S.extras;
     render();
     if (m.k === 'ready') {
@@ -157,6 +174,7 @@ export default function duel(game) {
   function onDown(e) {
     if (game.disposed || game.chatting || e.repeat || e.ctrlKey || e.altKey || e.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')) return;
     if (e.code === U.level.code) { setLevel(S.level % S.levels.length + 1); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (e.code === U.gap.code) { setGap(YARD.gaps[(YARD.gaps.indexOf(S.gap) + 1) % YARD.gaps.length]); e.preventDefault(); e.stopImmediatePropagation(); return; }
     const side = [U.unit.code, U.foeUnit.code].indexOf(e.code);
     if (side >= 0) { setUnit(side, S.units[side] % TOP_TIER + 1); e.preventDefault(); e.stopImmediatePropagation(); return; }
     const x = EXTRAS_UI.pick.findIndex((k) => k.code === e.code);
@@ -185,7 +203,7 @@ export default function duel(game) {
       game.quickRespawn = true;       // no deploy sheet, no flight back to the base, the saved action bar stays as it is
       game.deathAt = new THREE.Vector3(data.ring.x, game.terrain.heightAt(data.ring.x, data.ring.z), data.ring.z);
       document.body.classList.add('duel-yard');
-      game.world.clearing = { x: data.ring.x, z: data.ring.z, r: data.ring.r + U.wall.clear };
+      game.world.clearing = { x: data.ring.x, z: data.ring.z, r: Math.max(...YARD.gaps) / 2 + YARD.room + U.wall.clear };        // for the widest ring: the ground is drawn once
       buildRing(data.ring);
       big = h('div'); big.id = 'duel-shout';
       placePanel(panel, 'duel-panel'); placePanel(keys, 'duel-keys');

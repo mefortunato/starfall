@@ -8,9 +8,12 @@ import * as THREE from 'three';
 import './extras.css';
 import { TEAMS } from '../../../shared/game/data.js';
 import { EXTRAS, EXTRA_FX as FX, ACTION_BY_ID } from '../../../shared/game/extras-data.js';
+import { WEAPONS } from '../../../shared/game/data.js';
+import { tierOfWeapon } from '../../../shared/game/units-data.js';
 import { EXTRAS_UI as U } from '../extras-ui-data.js';
 import { placePanel } from '../hud-layout.js';
 import { sfx } from '../sfx.js';
+import { spareSize } from '../../../shared/game/arsenal.js';
 
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255].map((v) => v ** 2.2); };
@@ -31,11 +34,13 @@ export default function extras(game) {
   moves.style.display = 'contents';
   charge.append(fill, label); bar.append(charge, moves, ill);
 
+  const guns = () => (game.soldier.arsenal?.items ?? []).filter((w) => WEAPONS[w].mag);
   function build(E, id, rank) {
     bar.style.setProperty('--extra', U.colors[id] ?? '#7fe9ff');
     const acts = E.actions.slice(0, rank);
     charge.replaceChildren(fill, ...acts.filter(Boolean).map((a) => { const u = h('u'); u.style.left = `${ACTION_BY_ID[a].charge}%`; return u; }), label);
-    moves.replaceChildren(...acts.map((a, i) => {
+    const gunKeys = E.ammo && game.duelExtras ? U.gunKeys.map(([key, name]) => { const e = h('span', 'xb-move ok'); e.dataset.price = 0; e.append(h('kbd', null, key), h('span', null, name)); return e; }) : [];
+    moves.replaceChildren(...gunKeys, ...acts.map((a, i) => {
       if (!a) { const e = h('span', 'xb-move ok', E.ranks[i].name); e.title = E.ranks[i].text; e.dataset.price = 0; return e; }        // no button: it is simply there
       const e = h('span', 'xb-move'), rec = ACTION_BY_ID[a];
       e.title = rec.desc; e.dataset.price = rec.charge;
@@ -51,7 +56,12 @@ export default function extras(game) {
     if (has && key !== shown) build(E, id, rank);
     shown = has ? key : '';
     charge.hidden = !has; if (!has) moves.replaceChildren();
-    fill.style.width = `${n}%`; label.textContent = `${U.text.charge} ${n}`;
+    if (E?.ammo) {          // the Deadeye counts rounds, not charge
+      const a = game.soldier.arsenal, w = a && (WEAPONS[a.cur]?.mag ? a.cur : a.items.find((x) => WEAPONS[x].mag)), left = w && a.reserve ? Math.floor(a.reserve[w] ?? 0) : 0;
+      fill.style.width = `${w && a.reserve ? Math.min(100, left / spareSize(a, w) * 100) : 0}%`;
+      label.textContent = w ? `${WEAPONS[w].name} ${a.ammo[w]} · ${left}` : U.text.noGun;
+      charge.classList.toggle('dry', !!w && !left && !a.ammo[w]);
+    } else { fill.style.width = `${n}%`; label.textContent = `${U.text.charge} ${n}`; charge.classList.remove('dry'); }
     for (const e of moves.children) e.classList.toggle('ok', n >= +e.dataset.price);
     ill.textContent = [doses ? U.text.doses(doses) : '', slowed > 0 ? U.text.slowed : ''].filter(Boolean).join(' · ');
   }
@@ -312,12 +322,40 @@ export default function extras(game) {
   });
   const ownPet = (id) => game.systems.find((s) => s.id === 'pets')?.targets().find((t) => t.id === id)?.team === game.team;
 
+  // ---- ranks, the Deadeye's rounds and Dead Rest
+
+  Object.assign(DRAW, {
+    rank(m) {
+      const E = EXTRAS[prof()], R = E?.ranks[m.n - 1]; if (!R) return;
+      state = [state[0], m.n, state[2], state[3]];
+      game.hud.toast(U.text.rank(E.name, 'I'.repeat(m.n), R), 'good', 9000);
+      sfx.confirm();
+      const p = game.posOf(mine()), V = vfx(); if (!p || !game.soldier.alive) return;
+      V.plate(V.ring, p[0], ground(p[0], p[2]) + 0.12, p[2], 0, 1, 0, 0.8, 0.4, 3, 0, 0.12, rgb(U.colors[prof()]), 1);
+    },
+    ammo(m) { const a = game.soldier.arsenal; if (a?.reserve) { for (const id in m.r) if (id in a.reserve) a.reserve[id] = m.r[id]; render(); } },
+    rest(m) {
+      const p = game.posOf(m.a), me = m.a === mine(); if (!p) return;
+      if (me) { document.body.classList.toggle('dead-rest', !!m.on); if (m.on) say(U.text.rest, 'good'); }
+      if (!m.on) { glints.delete(m.a); return; }
+      glints.add(m.a); sfx.extra('rest', p);
+    },
+  });
+  const glints = new Set(); let glintAt = 0;
+
   function onExtra(m) { DRAW[m.k]?.(m); }
 
   // ---------------------------------------------------------------- the yard's own keys
 
   function onDown(e) {
     if (!game.duelExtras || game.disposed || game.chatting || e.repeat || e.ctrlKey || e.altKey || e.metaKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')) return;
+    if (EXTRAS[prof()]?.ammo && state[1] && (e.code === U.keys[0].code || e.code === U.keys[1].code)) {        // gun or blade, reload
+      const a = game.soldier.arsenal, g = guns();
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!a || !g.length) return;
+      if (e.code === U.keys[1].code) game.soldier.reload(); else game.soldier.select(WEAPONS[a.cur].mag ? a.items.find((w) => tierOfWeapon(w)) : g[0]);
+      return;
+    }
     const i = U.keys.findIndex((k) => k.code === e.code), id = EXTRAS[prof()]?.actions[i];
     if (i < 0 || !id || i >= state[1]) return;
     e.preventDefault(); e.stopImmediatePropagation();
@@ -329,6 +367,7 @@ export default function extras(game) {
     onWelcome(data) {
       on = game.extrasOn = !!data?.on;      // (before systems/pets.js draws its first pet)
       if (!on) return;
+      game.myArms = () => ({ prof: prof(), rank: state[1] });       // what the deploy sheet may offer (arms-data.js)
       placePanel(bar, 'extra-bar');
       window.addEventListener('keydown', onDown, true);
     },
@@ -355,7 +394,7 @@ export default function extras(game) {
       cone(p, yaw, FX.shockwave.range, FX.shockwave.arc, m.s, m.a === mine() ? U.colors.aegis : '#ff5a36');
       sfx.extra('gather', p);
     },
-    clear() { running.length = 0; },
+    clear() { running.length = 0; glints.clear(); document.body.classList.remove('dead-rest'); },
 
     frame(dt) {
       if (!on) return;
@@ -366,6 +405,11 @@ export default function extras(game) {
         if (clock >= R.next) { R.next = clock + R.every; R.draw(); }
       }
       for (const b of banners.values()) wave(b);
+      if (EXTRAS[prof()]?.ammo && state[1]) render();        // rounds change without a message
+      if (glints.size && clock >= glintAt) {                 // a rifle held dead still glints: the others are warned
+        glintAt = clock + 0.12;
+        for (const id of glints) { const p = game.posOf(id), b = p && hand(id); if (b && (id !== mine() || game.soldier.rig.thirdPerson)) vfx().put(vfx().glow, b[0], b[1] + 0.15, b[2], 0, 0, 0, 0.2, 0.3, 0.12, rgb(id === mine() ? U.colors.deadeye : '#ff5a36'), 1.8, 0.9); }
+      }
       for (const w of wires.values()) { const live = clock >= w.armed; w.ring.visible = live; w.light.visible = live ? (clock * 1.5) % 1 < 0.7 : (clock * 6) % 1 < 0.5; }
       // poison drips off whoever carries it
       const now = performance.now(), V = vfx();
@@ -376,6 +420,6 @@ export default function extras(game) {
         const p = game.posOf(id); if (p) V.put(V.glow, p[0] + V.r(-0.3, 0.3), p[1] + V.r(-0.3, 0.5), p[2] + V.r(-0.3, 0.3), 0, V.r(0.3, 0.9), 0, 0.7, 0.15, 0.03, rgb(U.colors.lifewright), 1.3, 0.9);
       }
     },
-    dispose() { window.removeEventListener('keydown', onDown, true); document.body.classList.remove('poisoned', 'veiled'); for (const id of [...banners.keys()]) lowerBanner(id); for (const id of [...wires.keys()]) unwire(id); bar.remove(); running.length = 0; },
+    dispose() { window.removeEventListener('keydown', onDown, true); document.body.classList.remove('poisoned', 'veiled', 'dead-rest'); for (const id of [...banners.keys()]) lowerBanner(id); for (const id of [...wires.keys()]) unwire(id); bar.remove(); running.length = 0; },
   };
 }

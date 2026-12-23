@@ -588,7 +588,7 @@ test('the match ends cleanly with pets alive (onFinish despawns them)', () => {
 });
 
 test('AI-only match with scripted pet owners: both kinds summon, fight, die and are summoned again without errors', () => {
-  const m = new Match({ seed: 11, soldiers: 6, systems: SYSTEMS });
+  const m = new Match({ seed: 11, soldiers: 6, settings: { extras: false }, systems: SYSTEMS });
   let owners = [];
   const script = { id: 'petScript', tick() {
     if (!owners.length) {

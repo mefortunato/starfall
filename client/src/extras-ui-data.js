@@ -3,6 +3,7 @@
 export const EXTRAS_UI = {
   keys: [{ code: 'KeyQ', label: 'Q' }, { code: 'KeyR', label: 'R' }],            // Duel Yard; in a battle the moves sit on the action bar
   pick: [{ code: 'KeyK', label: 'K' }, { code: 'KeyL', label: 'L' }],            // Duel Yard: my extra, the rival's (with Shift: the rank)
+  gunKeys: [['Q', 'Gun / blade'], ['R', 'Reload']],                               // Duel Yard, as a Deadeye
   ranks: ['I', 'II', 'III'],
   colors: { aegis: '#ffb45e', lifewright: '#8df06a', ravager: '#ff5d6c', herald: '#ffe07a', deadeye: '#7fd4ff', beastcaller: '#e69a52', dronewright: '#5fe6d0' },
   chain: { every: 0.03, link: 0.36, width: 0.028, lasts: 0.45, sag: 0.35 },       // s between redraws, m per link
@@ -20,6 +21,7 @@ export const EXTRAS_UI = {
     vaulted: 'Behind them!', leapt: 'Behind you!', noVault: 'Nobody to leap over', veiled: 'Veiled', unveiled: 'Seen', lost: 'They vanished',
     held: 'Held in place!', holds: 'Held! Strike now', noHold: 'The Hold found nobody', furled: 'Your Standard fell', compelled: 'It fights for you now',
     tripped: 'Your Tripwire caught someone', stepped: 'A Tripwire!', crouch: 'It is about to leap: guard!', fended: 'You threw it back', pinned: 'Pinned!', pins: 'Pinned! Strike now', cry: 'The cry keeps your guard down',
+    noGun: 'No gun', rest: 'Dead Rest: the next shot is critical', rank: (name, n, r) => `${name} ${n} opened. ${r.name}: ${r.text}`,
     slamHit: 'Shockwave! Strike now',
   },
 };

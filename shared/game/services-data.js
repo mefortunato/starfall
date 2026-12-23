@@ -61,5 +61,6 @@ export function loadoutOfItems(items) {
     primary: items.find((i) => i !== 'pistol' && i !== 'mender' && i !== 'grenade' && !tierOfWeapon(i)) || null,
     mender: items.includes('mender'),
     grenades: items.includes('grenade'),
+    ...(items.includes('pistol') ? null : { guns: false }),
   };
 }

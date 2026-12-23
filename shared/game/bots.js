@@ -18,6 +18,8 @@ import { WEAPON_COMBAT } from './combat-data.js';
 import { chooseDefaultLoadout } from './default-loadout.js';
 import { isMelee, isRanged, settleOf } from './melee-data.js';
 import { tierOfWeapon } from './units-data.js';
+import { mayCarry } from './arms-data.js';
+import { extraTick } from './bot-extras.js';
 import { guardTick, wantsBreak } from './bot-guard.js';
 import { LANES } from './lanes-data.js';
 import { walkableLine } from './lanes.js';
@@ -379,6 +381,7 @@ export class Bot {
 
   /** A melee fighter? A fixed hash of the id against the share of its profession (else style): the same bot always chooses alike. */
   wantsMelee() {
+    if (this.m.extras && !mayCarry('pistol', this.m.extras.who(this.p))) return true;      // no guns for this profession (yet)
     const share = BOT_MELEE.profShare[this.p.prof] ?? BOT_MELEE.styleShare[this.style] ?? 0;
     return ((Math.imul(this.p.id + 1, 2654435761) >>> 0) % 1000) / 1000 < share;
   }
@@ -394,7 +397,7 @@ export class Bot {
     const st = STYLE_COMBAT[this.style];
     // The same function people's defaults use (default-loadout.js); the bot adds its style's guns and its melee habit.
     const prefer = this.wantsRam() ? ['ram', ...st.primary] : st.primary;
-    return chooseDefaultLoadout({ profession: this.p.prof, tech, credits, prefer, melee: this.wantsMelee(), spare: true, mender: !!st.mender, grenadeReserve: BOT_MELEE.grenadeReserve });
+    return chooseDefaultLoadout({ profession: this.p.prof, tech, credits, prefer, melee: this.wantsMelee(), spare: true, mender: !!st.mender, who: this.m.extras?.who(this.p), grenadeReserve: BOT_MELEE.grenadeReserve });
   }
 
   pickSpawn(points) {
@@ -566,6 +569,7 @@ export class Bot {
     if (t && !t.alive) { this.clearTarget(); t = null; }
     if (t && tripIgnores(this, t)) t = null; // going home to the services: only fight back
     const parry = casting ? null : guardTick(this);   // an enemy's blow is coming and the guard answers it (bot-guard.js)
+    if (!casting && !parry && t) extraTick(this, t, dt);       // its profession's extra (bot-extras.js)
     let wx = 0, wz = 0, faceTo = null, avoidGoal = null;
     const aimed = aiming(this); // A.3: in aim mode (no settle: it strafes while it shoots)
     if (t) {
@@ -892,7 +896,8 @@ export class Bot {
     for (const w of items) if (w !== 'mender' && w !== 'grenade' && w !== 'ram' && !tierOfWeapon(w) && WEAPONS[w].slot === 1 && has(w)) return w;
     if (own && melee) return own;
     if (has('pistol')) return 'pistol';
-    return items.includes(a.cur) && a.cur !== 'mender' && a.cur !== 'grenade' ? a.cur : 'pistol';
+    if (own && a.reserve && !a.reloading) return own;
+    return items.includes(a.cur) && a.cur !== 'mender' && a.cur !== 'grenade' ? a.cur : own ?? 'pistol';
   }
 
   // ---------------------------------------------------------------- looking around

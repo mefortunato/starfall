@@ -79,7 +79,7 @@ test('prefer: a bot style list replaces the profession list, a melee fighter tak
 
 /** A match with one person on team 0 of `profession` who deploys at once. */
 function human(profession, loadout) {
-  const m = new Match({ seed: 9, soldiers: 3, systems: SYSTEMS });
+  const m = new Match({ seed: 9, soldiers: 3, settings: { extras: false }, systems: SYSTEMS });
   const c = m.addClient(() => {});
   m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier', profession, ...(loadout ? { loadout } : {}) });
   tick(m, MATCH.firstSpawnTime * 20 + 60);

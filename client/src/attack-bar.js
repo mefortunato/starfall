@@ -102,7 +102,7 @@ export class AttackBar {
     const tagText = st.state === 'reloading' ? 'RELOAD' : st.state === 'paused' ? (st.pauseReason === 'los' ? 'NO LOS' : 'RANGE') : '';
     if (this.tag.textContent !== tagText) this.tag.textContent = tagText;
 
-    const ammoText = st.finite ? (st.mag ? `${st.ammo}/${st.mag}` : `${st.ammo}`) : '';
+    const ammoText = st.finite ? (st.mag ? `${st.ammo}/${a?.reserve ? Math.floor(a.reserve[a.cur] ?? 0) : st.mag}` : `${st.ammo}`) : '';
     if (this.ammo.textContent !== ammoText) this.ammo.textContent = ammoText;
   }
 

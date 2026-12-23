@@ -375,10 +375,10 @@ export default function pets(match) {
     }, (q) => !q.pos || (q.pos.x - o.x) ** 2 + (q.pos.z - o.z) ** 2 <= R2);
   }
 
-  /** The siege launcher a drone of the third rank carries: enemy structures in range and sight, when nobody living needs it. */
+  /** The siege launcher a drone of the third rank carries: enemy structures in range and sight. */
   function siege(pet) {
     const R = pet.def.rig, t = match.time;
-    if (!R || t < pet.rigAt || pet.tgt || pet.mode === 'follow') return;
+    if (!R || t < pet.rigAt || pet.mode === 'follow') return;
     pet.rigAt = t + 0.5;
     const from = [pet.pos.x, pet.pos.y + pet.def.height * 0.5, pet.pos.z], want = combat().engagedOf(pet.ownerP);
     let best = null, bd = R.range;

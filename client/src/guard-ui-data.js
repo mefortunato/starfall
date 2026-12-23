@@ -31,9 +31,10 @@ export const GUARD_UI = {
 
 export const DUEL_UI = {
   unit: { code: 'KeyU', label: 'U' }, foeUnit: { code: 'KeyI', label: 'I' },
-  lunge: { code: 'KeyF', label: 'F' }, breaker: { code: 'KeyE', label: 'E' }, level: { code: 'KeyJ', label: 'J' },
+  lunge: { code: 'KeyF', label: 'F' }, breaker: { code: 'KeyE', label: 'E' }, level: { code: 'KeyJ', label: 'J' }, gap: { code: 'KeyO', label: 'O' },
   text: {
-    help: 'LMB swing · RMB guard (time it) · E guard break · F lunge · Shift sprint · Wheel view · U your unit · I rival unit · J rival level · K your extra · L rival extra (Shift: rank) · Esc menu',
+    help: 'LMB swing · RMB guard (time it) · E guard break · F lunge · Shift sprint · Wheel view · U your unit · I rival unit · J rival level · K your extra · L rival extra (Shift: rank) · O distance · Esc menu',
+    apart: (n) => `${n} m`,
     you: 'You', foe: 'Rival',
     ready: 'Ready', fight: 'Fight!', won: 'Duel won', lost: 'Duel lost', double: 'Both fall',
     goal: (n, of) => (n < of ? `Duel ${n + 1} of ${of}` : `Duel ${n + 1}`),

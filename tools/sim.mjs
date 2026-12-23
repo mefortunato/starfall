@@ -14,7 +14,7 @@
 //                      [--budget N] [--sandbox] [--fields 0|3|5] [--no-workers]   (match settings: gear budget, sandbox mode, Control Fields off / forced size, no hired workers)
 
 import { Match } from '../shared/game/match.js';
-import { MATCH } from '../shared/game/data.js';
+import { MATCH, WEAPONS } from '../shared/game/data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
 import { loadoutRating } from '../shared/game/items.js';
 import { pperkSummary } from './pperk-summary.mjs';
@@ -35,6 +35,7 @@ const quiet = flag('quiet'), profile = flag('profile');
 const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox'), workers: !flag('no-workers'), draft: true }; // draft: the end-of-match draft runs after the result (P5.3)
 if (args.includes('--aim-share')) settings.aimBots = opt('aim-share', 0); // A.1/A.3: this share of bots fights in aim mode (default AIM_BOT.share); --combat tab|aim sets the match option
 if (flag('aim-flip')) AIM.botFlip = true; // A.3b: the groups swap (aim <-> tab within each team), to read balance without the group's make-up
+if (flag('no-extras')) settings.extras = false; // §17.20 off: everybody carries guns, no profession extras
 if (args.includes('--combat')) settings.combat = args[args.indexOf('--combat') + 1];
 if (args.includes('--fields')) settings.fields = opt('fields', 1) === 0 ? false : opt('fields', 1) === 3 || opt('fields', 1) === 5 ? opt('fields', 1) : true; // P3.1: --fields 0 = no Control Fields, 3 or 5 = that many
 
@@ -42,6 +43,7 @@ if (args.includes('--fields')) settings.fields = opt('fields', 1) === 0 ? false 
 const alien = { kills: [0, 0], raiders: [0, 0], nests: [{}, {}], tyrant: null, nestAlive: new Map() };
 const outpostFights = { kills: 0, total: 0, per: {} };
 const meleeSpawns = [0, 0]; // soldiers that spawned with their unit's weapon in hand, per team (N.2a)
+const extraRanks = {}, seenRank = new Map(); let gunShots = 0; // §17.20
 const units = [[0, 0, 0], [0, 0, 0]], unitKills = [0, 0, 0], firstUnit = [null, null, null]; // deploys per team and tier, kills of soldiers per tier (§17.19)
 const ram = { spawns: [0, 0], dmg: [0, 0], launcher: [0, 0] }; // §8.7: Breach Ram carriers and structure damage by the ram and the Siege Launcher, per team
 const campBots = { bossKills: 0, mobKills: 0, reflectDeaths: 0, reflectHits: 0 };
@@ -66,7 +68,7 @@ const probe = (match) => ({
     }
     return dmg;
   },
-  onAttack(a, id, result, info) { if (a?.arsenal && info?.source === 'auto' && !info.heal) { const d = aimDealt[modeOf(match, a)]; d.autos++; if (result.r > 0) d.autoHits++; } },
+  onAttack(a, id, result, info) { if (a?.arsenal && WEAPONS[info?.weapon]?.mag) gunShots++; if (a?.arsenal && info?.source === 'auto' && !info.heal) { const d = aimDealt[modeOf(match, a)]; d.autos++; if (result.r > 0) d.autoHits++; } },
   onSpawn(p) { units[p.team][p.unit - 1]++; firstUnit[p.unit - 1] ??= m.time; if (p.arsenal && isMelee(p.arsenal.items[0])) meleeSpawns[p.team]++; if (p.arsenal?.items.includes('ram')) ram.spawns[p.team]++; },
   onKill(victim, killer) {
     if (killer?.unit && killer.team !== victim.team) unitKills[killer.unit - 1]++;
@@ -95,6 +97,7 @@ const probe = (match) => ({
     }
   },
   tick() {
+    if (match.extras && match.tickCount % 20 === 0) for (const p of match.players.values()) { const n = match.extras.rank(p); for (let k = (seenRank.get(p) ?? 0) + 1; k <= n; k++) (extraRanks[k] ??= []).push(match.time); seenRank.set(p, n); }
     if (match.tickCount % 20 || !match.aliens) return;
     for (const n of match.aliens.nests()) if (n.alive) alien.nestAlive.set(n.id, true);
   },
@@ -341,6 +344,10 @@ console.log(rolesLines());
 console.log(meleeLine());
 const gs = m.guard?.stats ?? {};
 console.log(`  units: deployed t0 ${units[0].join('/')} t1 ${units[1].join('/')} (first at ${firstUnit.map((t) => (t === null ? '-' : `${Math.round(t)}s`)).join(' ')}) | soldier kills by tier ${unitKills.join('/')} | swings ${gs.swings} hit ${gs.hits} guarded ${gs.fresh} held ${gs.held} broken ${gs.broken} missed ${gs.missed} stopped ${gs.stopped} bites softened ${gs.bites}`);
+if (m.extras) {   // DESIGN §17.20: ranks reached and how often each profession's moves were used
+  const who = [...m.players.values()].filter((p) => p.role === 'soldier'), E = Object.entries(extraRanks);
+  console.log(`  extras: professions t0 ${who.filter((p) => !p.team).map((p) => `${p.prof} ${m.extras.rank(p)}`).join(', ')} | t1 ${who.filter((p) => p.team).map((p) => `${p.prof} ${m.extras.rank(p)}`).join(', ')} | ranks opened ${E.map(([n, t]) => `${n}: ${t.length}x, median ${Math.round(t.sort((x, y) => x - y)[t.length >> 1] / 6) / 10} min`).join('; ')} | moves ${Object.entries(m.extras.used).map(([k, n]) => `${k.slice(6)} ${n}`).join(', ') || 'none'} | compelled ${m.extras.compelled()} | siege rockets ${m.pets?.stats?.rockets ?? 0} | gun shots ${gunShots}`);
+}
 console.log(laneLine());
 console.log(engageLine());
 console.log(outpostLine());

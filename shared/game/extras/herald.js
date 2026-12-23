@@ -100,6 +100,7 @@ export default function herald(match, { tell, foes, hurt, rank, idOf, live, comm
     api: {
       rooted: (p) => Math.max(0, (roots.get(p) ?? 0) - match.time),
       banner: (p) => banners.get(p) ?? null,
+      compellable: canCompel,
       thrall: (p) => thralls.get(p) ?? null,
       compelled: () => used,
     },

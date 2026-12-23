@@ -227,7 +227,7 @@ function shoot(bot, S, t, w, eye, dist, skill) {
   if (!d) return null;
   const sp = AB.spread;
   const self = Math.hypot(p.vel?.x ?? 0, p.vel?.z ?? 0);
-  const sigma = (sp.base + sp.perRange * dist / 100 + sp.perSpeed * speedOf(t, S) + sp.perSelf * self) * pair(AB.skillMul, skill);
+  const sigma = (sp.base + sp.perRange * dist / 100 + sp.perSpeed * speedOf(t, S) + sp.perSelf * self) * pair(AB.skillMul, skill) * (m.extras?.rank(p, 'deadeye') ? AB.marksman : 1);
   d = jitter(S, d, sigma);
   // A careful shooter: hold fire when the line (a miss flies on: the whole ray) passes a reflecting camp boss.
   if (noGo(bot, eye, d, (WEAPON_COMBAT[w]?.range ?? dist) * AIM.rangeMult + AIM.rangeSlack, w)) { S.waitUntil = now + AB.backoff; return null; }

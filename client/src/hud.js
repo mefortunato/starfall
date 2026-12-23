@@ -12,6 +12,8 @@ import { initHudWindows } from './hud-windows.js';
 import { DAMAGE_DIR, damageAngle, damageCenter } from './damage-dir.js';
 import { PROFESSIONS, DEFAULT_PROFESSION } from '../../shared/game/professions-data.js';
 import { WEAPON_COMBAT } from '../../shared/game/combat-data.js';
+import { ARMS, mayCarry } from '../../shared/game/arms-data.js';
+import { EXTRAS, RANKS } from '../../shared/game/extras-data.js';
 import { chooseDefaultLoadout } from '../../shared/game/default-loadout.js';
 import { UNIT_TIERS, unitTier, unitInfo, unitUnlocked } from '../../shared/game/units-data.js';
 import { getRace } from '../../shared/races.js';
@@ -279,11 +281,11 @@ export class Hud {
       return;
     }
     if (!this.loadoutChosen) this.loadout = this.defaultLoadout();
-    const tech = g.tech;
+    const tech = g.tech, who = g.myArms?.() ?? null;
     const points = g.spawnPoints();
     const chooseSpawn = (id) => { this.spawnAt = id; this.deployMap.hover = null; this.sendLoadout(); this.respawnKey = ''; sfx.ui(); };
     this.deployMap.setPoints(points, this.spawnAt, chooseSpawn);
-    const key = [...tech].join() + points.map((s) => s.data.id).join() + JSON.stringify(this.loadout) + this.spawnAt + Math.floor(g.credits / 10) + (g.teamInfo[g.team]?.commander ?? 'ai');
+    const key = [...tech].join() + (who ? `${who.prof}${who.rank}` : '') + points.map((s) => s.data.id).join() + JSON.stringify(this.loadout) + this.spawnAt + Math.floor(g.credits / 10) + (g.teamInfo[g.team]?.commander ?? 'ai');
     const wait = Math.ceil(g.respawnIn);
     $('respawn-timer').textContent = g.respawnIn > 0 ? `You can deploy in ${wait} s` : 'Ready to deploy';
     this.deployBtn.classList.toggle('queued', !!g.deployQueued);
@@ -309,8 +311,8 @@ export class Hud {
     body.append(cols);
     const cost = loadoutCost({
       unit: unitUnlocked(l.unit, tech) ? l.unit : 1,
-      primary: l.primary && weaponUnlocked(l.primary, tech) ? l.primary : null,
-      mender: l.mender && weaponUnlocked('mender', tech), grenades: l.grenades && weaponUnlocked('grenade', tech),
+      primary: l.primary && weaponUnlocked(l.primary, tech, who) ? l.primary : null,
+      mender: l.mender && weaponUnlocked('mender', tech, who), grenades: l.grenades && weaponUnlocked('grenade', tech),
     });
     const foot = el('div', 'rs-foot');
     const notes = el('div', 'rs-notes');
@@ -320,7 +322,7 @@ export class Hud {
       const race = g.race.id, pick = unitInfo(race, l.unit).name, get = unitInfo(race, ui.fallback).name;
       notes.append(el('p', 'cost short', ui.kind === 'locked' ? `${pick} isn't unlocked yet, so you'll deploy as ${get}.` : `${pick} costs ¤ ${unitTier(l.unit).cost} (you have ¤ ${g.credits}), so you'll deploy as ${get}.`));
     }
-    const issue = primaryLoadoutIssue({ primary: l.primary, tech, credits: g.credits, profession: this.profession() });
+    const issue = primaryLoadoutIssue({ primary: l.primary, tech, credits: g.credits, profession: this.profession(), who });
     if (issue?.kind === 'locked') {
       notes.append(el('p', 'cost short', `${WEAPONS[l.primary].name} isn't unlocked yet, so you'll deploy with ${issue.fallback ? WEAPONS[issue.fallback].name : 'no gun but the sidearm'}. Pick another weapon, or ask your commander to build what it needs.`));
     } else if (issue?.kind === 'cost') {
@@ -358,7 +360,7 @@ export class Hud {
    */
   loadoutShop(body, l, set) {
     const g = this.g;
-    const tech = g.tech;
+    const tech = g.tech, who = g.myArms?.() ?? null;
     // Special attacks (special-info.js): a short line on each card, the full explanation in a panel under the extras that
     // follows what you point at (hover or focus), else the weapon you pinned with its info button, else your primary.
     const me = g.roster.get(g.myId);
@@ -429,18 +431,21 @@ export class Hud {
       units.append(w);
     }
     tabs.pane('unit').append(units);
+    /** What is missing before weapon `id` may be bought: buildings, and the rank of the profession's extra (arms-data.js). */
+    const needs = (id) => [...WEAPONS[id].req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)), ...(mayCarry(id, who) ? [] : [`${EXTRAS[who.prof].name} ${'I'.repeat(ARMS[id][who.prof])}`])].join(' + ');
     const grid = el('div', 'shop');
-    for (const id of [null, ...PRIMARIES]) {
+    if (who && EXTRAS[who.prof]) grid.append(this.extraCard(who, tech));
+    for (const id of [null, ...PRIMARIES.filter((w) => mayCarry(w, who && { ...who, rank: 3 }))]) {      // what this profession can never carry is not offered
       const w = id ? WEAPONS[id] : null;
-      const unlocked = !id || weaponUnlocked(id, tech);
-      const picked = l.primary === id || (!id && l.primary && !weaponUnlocked(l.primary, tech));
+      const unlocked = !id || weaponUnlocked(id, tech, who);
+      const picked = l.primary === id || (!id && l.primary && !weaponUnlocked(l.primary, tech, who));
       if (picked) tabs.setNote('primary', w && unlocked ? w.name : 'No gun');
       const b = el('button', `item ${picked && unlocked ? 'on' : ''} ${unlocked ? '' : 'locked'}`);
       b.append(el('b', null, w ? w.name : 'No gun'), el('span', null, w ? `¤ ${w.cost}` : 'free'));
-      if (!unlocked) b.append(el('small', null, `Needs ${w.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ')}`));
-      else { const t = w ? weaponBlurb(id) : 'Your unit\'s weapon and the Pulse Pistol'; const sm = el('small', 'blurb', t); sm.title = t; b.append(sm); }
+      if (!unlocked) b.append(el('small', null, `Needs ${needs(id)}`));
+      else { const t = w ? weaponBlurb(id) : who && !mayCarry('pistol', who) ? 'Your unit\'s weapon alone' : 'Your unit\'s weapon and the Pulse Pistol'; const sm = el('small', 'blurb', t); sm.title = t; b.append(sm); }
       b.onclick = () => {
-        if (!unlocked) { this.toast(`${w.name} isn't unlocked yet: your team needs ${w.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ')}`, 'info', 2500); return; }
+        if (!unlocked) { this.toast(`${w.name} isn't unlocked yet: it needs ${needs(id)}`, 'info', 2500); return; }
         this.specPin = null;
         set({ primary: id });
       };
@@ -449,13 +454,14 @@ export class Hud {
     tabs.pane('primary').append(grid);
     const extras = el('div', 'shop');
     for (const [key2, wid] of [['mender', 'mender'], ['grenades', 'grenade']]) {
+      if (!mayCarry(wid, who)) continue;
       const w = WEAPONS[wid];
-      const unlocked = weaponUnlocked(wid, tech);
+      const unlocked = weaponUnlocked(wid, tech, who);
       const b = el('button', `item ${l[key2] && unlocked ? 'on' : ''} ${unlocked ? '' : 'locked'}`);
       b.append(el('b', null, w.name), el('span', null, `¤ ${w.cost}`));
-      b.append(el('small', unlocked ? 'blurb' : null, unlocked ? weaponBlurb(wid) : `Needs ${w.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ')}`));
+      b.append(el('small', unlocked ? 'blurb' : null, unlocked ? weaponBlurb(wid) : `Needs ${needs(wid)}`));
       b.onclick = () => {
-        if (!unlocked) { this.toast(`${w.name} isn't unlocked yet: your team needs ${w.req.filter((r) => !tech.has(r)).map((r) => structureName(r, g.team)).join(' + ')}`, 'info', 2500); return; }
+        if (!unlocked) { this.toast(`${w.name} isn't unlocked yet: it needs ${needs(wid)}`, 'info', 2500); return; }
         set({ [key2]: !l[key2] });
       };
       extras.append(cell(b, wid));
@@ -480,7 +486,20 @@ export class Hud {
   profession() { return this.g.roster.get(this.g.myId)?.prof || DEFAULT_PROFESSION; }
 
   /** What the match would give me with no pick of mine: the smart default for my profession, tech and credits. */
-  defaultLoadout() { return chooseDefaultLoadout({ profession: this.profession(), tech: this.g.tech, credits: this.g.credits }); }
+  /** What my profession fights with besides the blade: its three ranks, and what opens the next one (DESIGN §17.20). */
+  extraCard(who, tech) {
+    const E = EXTRAS[who.prof], card = el('div', 'extra-card');
+    card.append(el('b', null, E.name));
+    E.ranks.forEach((r, i) => {
+      const open = who.rank > i, R = RANKS[i], row = el('p', open ? 'open' : '');
+      row.append(el('i', null, 'I'.repeat(i + 1)), el('span', null, `${r.name}: ${r.text}`));
+      if (!open) row.append(el('small', null, `Personal level ${R.level}${R.needs && !tech.has(R.needs) ? ` and ${structureName(R.needs, this.g.team)}` : ''}`));
+      card.append(row);
+    });
+    return card;
+  }
+
+  defaultLoadout() { return chooseDefaultLoadout({ profession: this.profession(), tech: this.g.tech, credits: this.g.credits, who: this.g.myArms?.() ?? null }); }
 
   /** The player picks (part of) a loadout: remembered for this profession, sent to the match. */
   pick(patch) {

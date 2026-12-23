@@ -51,7 +51,7 @@ function person({ tech = ['armory', 'nanolab'], credits = 1000, race = 'graven',
 
 test('a deploy buys the chosen unit: its health, speed and weapon; death loses it, the choice stays', () => {
   const { m, p, got } = person({ loadout: { unit: 3, primary: null } });
-  assert.deepEqual([p.unit, p.arsenal.items], [3, [T3.weapon, 'pistol']]);
+  assert.deepEqual([p.unit, p.arsenal.items], [3, [T3.weapon]]);
   assert.ok(p.maxHp >= getRace('graven').hp + T3.hp);
   assert.ok(Math.abs(m.statsOf(p).speed - T3.speed) < 0.05);
   assert.ok(p.credits < 1000 - T3.cost + 10);

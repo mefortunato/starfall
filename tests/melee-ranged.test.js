@@ -23,7 +23,7 @@ function arena({ gap = 10, weapon = 'carbine', seed = 9 } = {}) {
   const attacks = [];
   const probe = () => ({ id: 'probe', onAttack: (a, id, result, info) => attacks.push({ a, id, ...result, w: info.weapon, source: info.source }) });
   // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
-  const m = new Match({ settings: { opening: false, combat: 'tab' }, seed, soldiers: 3, systems: [...SYSTEMS, probe] });
+  const m = new Match({ settings: { extras: false, opening: false, combat: 'tab' }, seed, soldiers: 3, systems: [...SYSTEMS, probe] });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier' });
@@ -294,7 +294,7 @@ test('professions: the tank is better with melee weapons, the Deadeye with range
 
 test('bots: melee fighters buy the best unit and no gun, by style or profession; others buy a gun first', () => {
   // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
-  const m = new Match({ settings: { opening: false }, seed: 7, soldiers: 5, systems: [...SYSTEMS] });
+  const m = new Match({ settings: { extras: false, opening: false }, seed: 7, soldiers: 5, systems: [...SYSTEMS] });
   const bots = [...m.players.values()].filter((p) => p.bot);
   const tech = new Set(['armory', 'nanolab', 'siege']);
   const saved = JSON.stringify(BOT_MELEE);
@@ -332,7 +332,7 @@ test('bots obey the settle rule: every ranged auto-attack in a real AI match com
     },
   });
   // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
-  const m = new Match({ settings: { opening: false }, seed: 7, soldiers: 5, systems: [...SYSTEMS, probe] });
+  const m = new Match({ settings: { extras: false, opening: false }, seed: 7, soldiers: 5, systems: [...SYSTEMS, probe] });
   for (let i = 0; i < 20 * 60 * 6; i++) m.tick(0.05); // (six minutes: the Q.11 villages change where seed 7's fights happen, and four gave 24 shots)
   assert.deepEqual(violations.slice(0, 3), []);
   assert.ok(seen.ranged > 30, `bots shot ${seen.ranged} times`);

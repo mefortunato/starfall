@@ -252,6 +252,9 @@ test('services trip: not with an enemy near, not for a hunting party member, not
 test('a pet-profession bot summons its pet by itself and sets its mode', () => {
   const { m, p } = quiet(9);
   p.prof = 'beastcaller';
+  for (let i = 0; i < 100; i++) m.tick(0.05);
+  assert.ok(!m.pets.of(p) && !p.bot.used['prof.beastcaller.summon'], 'no beast before the first rank');
+  m.extras.set(p, 'beastcaller', 1);
   for (let i = 0; i < 20 * 20 && !m.pets.of(p); i++) m.tick(0.05);
   const pet = m.pets.of(p);
   assert.ok(pet, 'summoned');

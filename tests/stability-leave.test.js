@@ -11,7 +11,7 @@ function connect(m, msg) {
 }
 
 test('onLeave: pet, services screen and team command of a departed player are dropped at once', () => {
-  const m = new Match({ seed: 17, soldiers: 3 });
+  const m = new Match({ seed: 17, soldiers: 3, settings: { extras: false } });
   const a = connect(m, { team: 0, profession: 'beastcaller' });
   const cmd = connect(m, { team: 0, role: 'commander', name: 'Cmd' });
   run(m, 25);

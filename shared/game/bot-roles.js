@@ -57,7 +57,8 @@ export function pickRoleProfession(style, counts, id, { pets = false } = {}) {
   const petProf = BC.petStyles[style];
   const petCount = Object.entries(counts).reduce((s, [k, v]) => s + (PROFESSIONS[k]?.pet ? v : 0), 0);
   if (pets && petProf && n >= BC.petAfter && petCount < BC.pets) return petProf;
-  return pickBotProfession(style, counts, id);
+  const prof = pickBotProfession(style, counts, id);
+  return prof === 'deadeye' && (counts.deadeye ?? 0) >= Math.max(1, Math.floor(n / BC.gunEvery)) ? BC.noGun[id % BC.noGun.length] : prof;      // few guns: a line of blades needs them, a line of guns loses
 }
 
 /**
@@ -120,7 +121,7 @@ export function roleView(bot, S) {
   return {
     now, prof: p.prof, role: roleOf(p), hp: S.hp, threats: bot.threats, self: p, foe, struct, allies, enemies, dead, focus,
     pet: pet && pet.alive !== false ? { mode: pet.mode } : null,
-    petReady: !!m.pets && m.pets.readyAt(p) <= now,
+    petReady: !!m.pets && m.extras?.rank(p) !== 0 && m.pets.readyAt(p) <= now,
     retreating: bot.retreating() || !!bot.rm?.retreat,
     defending: bot.defending() || !!bot.guard,
     hold: S.holding && S.g ? { x: S.g.x, z: S.g.z, d: S.gd } : null,
@@ -366,7 +367,7 @@ export function recalled(bot, RC = BOT_RECALL) {
 // ================================================================ trips to the stronghold services (N.4)
 
 /** The best loadout a bot can switch to at the services for its credits and tech, or null if nothing is better. */
-export function bestLoadout(style, items, tech, credits, opts = {}) {
+export function bestLoadout(style, items, tech, credits, opts = {}) {   // opts.who: arms-data.js
   const st = STYLE_COMBAT[style] ?? STYLE_COMBAT.rifleman;
   const prefs = opts.melee ? [] : st.primary; // a melee bot spends on its unit, not on guns
   const have = loadoutOfItems(items);
@@ -375,13 +376,13 @@ export function bestLoadout(style, items, tech, credits, opts = {}) {
   const rank = (w) => { const i = prefs.indexOf(w); return i < 0 ? Infinity : i; };
   for (const w of prefs) {
     if (rank(w) >= rank(have.primary)) break;
-    if (!weaponUnlocked(w, tech)) continue;
+    if (!weaponUnlocked(w, tech, opts.who)) continue;
     want.primary = w;
     if (cost() <= credits) break;
     want.primary = have.primary;
   }
   if (opts.melee) for (let u = TOP_TIER; u > have.unit; u--) { if (!unitUnlocked(u, tech)) continue; want.unit = u; if (cost() <= credits) break; want.unit = have.unit; }
-  if (st.mender && !want.mender && weaponUnlocked('mender', tech)) { want.mender = true; if (cost() > credits) want.mender = false; }
+  if (st.mender && !want.mender && weaponUnlocked('mender', tech, opts.who)) { want.mender = true; if (cost() > credits) want.mender = false; }
   const margin = opts.grenadeMargin ?? SV.grenadeMargin;
   if (!want.grenades && weaponUnlocked('grenade', tech)) { want.grenades = true; if (cost() + margin > credits) want.grenades = false; }
   const same = want.unit === have.unit && want.primary === have.primary && want.mender === have.mender && want.grenades === have.grenades;
@@ -411,7 +412,7 @@ function endTrip(bot) {
 function refit(bot) {
   const m = bot.m, p = bot.p, svc = m.services;
   const at = svc.enter?.(p);
-  const want = at && bestLoadout(bot.style, p.arsenal.items, m.teams[p.team].tech, p.credits, { melee: !!bot.wantsMelee?.() });
+  const want = at && bestLoadout(bot.style, p.arsenal.items, m.teams[p.team].tech, p.credits, { melee: !!bot.wantsMelee?.(), who: m.extras?.who(p) });
   if (want) {
     const r = svc.requestSwap(p, want);
     if (r.ok && !r.unchanged) bot.roleStats.swaps++;

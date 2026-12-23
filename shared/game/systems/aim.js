@@ -216,7 +216,7 @@ export default function aim(match) {
     if (s.sw) return rej('switching');
     if (match.services?.isOpen(p)) return rej('services');
     if (match.actions?.casting(p)) return rej('casting');
-    if (combat().stunned(p)) return rej('stunned');
+    if (combat().stunned(p) || match.guard?.staggered(p) || match.guard?.frozen) return rej('stunned');
     if (!isVec3(o) || !isVec3(d)) return rej('bad');
     if (!dirOk(d)) return rej('dir');
     const eye = combat().eyeOf(p);

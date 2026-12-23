@@ -368,8 +368,8 @@ export class Match {
     // Buy what the team has unlocked and the soldier can afford, best first.
     const tech = this.teams[p.team].tech;
     // People: their last pick if still possible, else the smart default for their profession (never the pistol for a melee one).
-    const want = p.bot ? p.bot.chooseLoadout(tech, p.credits)
-      : chooseDefaultLoadout({ profession: p.prof, tech, credits: p.credits, last: p.loadoutChosen ? p.loadout : null });
+    const want = this.reduce('loadout', p.bot ? p.bot.chooseLoadout(tech, p.credits)
+      : chooseDefaultLoadout({ profession: p.prof, tech, credits: p.credits, last: p.loadoutChosen ? p.loadout : null, who: this.extras?.who(p) }), p);
     p.credits -= loadoutCost(want);
     p.unit = want.unit;
 

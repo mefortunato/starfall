@@ -19,8 +19,8 @@ test('a person fights one bot: both start on their marks with even health, and n
   run(() => m.duel.state === 'ready');
   assert.equal(m.players.size, 2);
   assert.equal(me.hp, foe().hp);
-  assert.deepEqual(me.arsenal.items, ['blade', 'pistol']);
-  for (const p of [me, foe()]) assert.ok(Math.abs(Math.hypot(p.pos.x - m.duel.ring.x, p.pos.z - m.duel.ring.z) - YARD.start) < 1);
+  assert.deepEqual(me.arsenal.items, ['blade']);
+  for (const p of [me, foe()]) assert.ok(Math.abs(Math.hypot(p.pos.x - m.duel.ring.x, p.pos.z - m.duel.ring.z) - YARD.gap / 2) < 1);
   assert.equal(m.guard.swing(me), 'frozen');
   run(() => m.duel.state === 'fight');
   assert.equal(m.guard.swing(me), null);

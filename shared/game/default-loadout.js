@@ -8,11 +8,12 @@
 // last: the player's own last choice: each part is kept when still possible (unlocked, affordable); a unit that is not steps
 //   down to the best one below it. prefer: ordered guns or the ram that replace the profession's list (bots pass their style's).
 // melee: fights with its unit's weapon: the best unit it can pay for and no gun (default: by profession; a `prefer`red ram
-//   still comes along). spare: others spend what is left on a better unit, and everyone keeps `unitReserve` back (bots). mender: force it on or off (default: by role).
+//   still comes along). spare: others spend what is left on a better unit, and everyone keeps `unitReserve` back (bots). mender: force it on or off (default: by role). who: { prof, rank } where the profession extras decide who carries what (arms-data.js): others than a Deadeye put everything into their unit.
 // Every soldier carries its unit's melee weapon and the pistol whatever is chosen here.
 
 import { WEAPONS, weaponUnlocked } from './data.js';
 import { PROFESSIONS } from './professions-data.js';
+import { mayCarry } from './arms-data.js';
 import { isMelee } from './melee-data.js';
 import { TOP_TIER, unitTier, unitUnlocked } from './units-data.js';
 import { DEFAULT_LOADOUT as D } from './default-loadout-data.js';
@@ -32,9 +33,10 @@ export function preferredPrimaries(profession, prefer = null, melee = isMeleePro
   return melee ? (prefer || []).filter(isMelee) : [...list];
 }
 
-export function chooseDefaultLoadout({ profession, tech = new Set(), credits = 0, last = null, prefer = null, melee = isMeleeProfession(profession), spare = false, mender = undefined, grenadeReserve = D.grenadeReserve } = {}) {
+export function chooseDefaultLoadout({ profession, tech = new Set(), credits = 0, last = null, prefer = null, melee = isMeleeProfession(profession), spare = false, mender = undefined, who = null, grenadeReserve = D.grenadeReserve } = {}) {
+  if (who && !mayCarry('pistol', who)) melee = true;
   let left = credits;
-  const ok = (id, budget = left) => !!WEAPONS[id] && weaponUnlocked(id, tech) && WEAPONS[id].cost <= budget;
+  const ok = (id, budget = left) => !!WEAPONS[id] && weaponUnlocked(id, tech, who) && WEAPONS[id].cost <= budget;
   const take = (n) => { const u = bestUnit(n, tech, left - (spare ? D.unitReserve : 0)); left -= unitTier(u).cost; return u; };
   const ram = !last && melee ? preferredPrimaries(profession, prefer, melee).find((id) => ok(id)) ?? null : null;
   if (ram) left -= WEAPONS[ram].cost;
