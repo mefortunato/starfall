@@ -3,6 +3,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import aim from '../shared/game/systems/aim.js';
+import guard from '../shared/game/systems/guard.js';
 import { Match } from '../shared/game/match.js';
 import loot, { bandFor, supplySitePairs } from '../shared/game/systems/loot.js';
 import { BANDS, MAX_KILL_CHANCE, SUPPLY_SITES, SUPPLY_NOTE } from '../shared/game/loot-data.js';
@@ -235,7 +237,7 @@ test('supply sites are valid ground and mirrored for every seed tried', () => {
 });
 
 test('in a real match with the stub inventory, soldiers dying make kill crates', () => {
-  const m = new Match({ seed: 7, soldiers: 3, systems: [settingsSys({ gearBudget: 0 }), stubInventory(), loot] });
+  const m = new Match({ seed: 7, soldiers: 3, systems: [settingsSys({ gearBudget: 0 }), stubInventory(), loot, aim, guard] });
   let kills = 0;
   m.systems.push({ id: 'count', onKill: () => kills++ });
   for (let i = 0; i < 20 * 400 && !m.over; i++) m.tick(0.05);

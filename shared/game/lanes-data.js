@@ -62,5 +62,5 @@ export const LANES = {
   names: { lanes: [['Cinder Pass', 'Thorn Pass'], ['Gale Pass', 'Frost Pass']], hub: 'The Confluence' }, // lanes: [team 0's two, team 1's two]
   // The AI commander's defence of its gates (commander.js): walls across each access lane at `wallAt` m from the stronghold
   // (inside its territory), leaving a gap in the middle for its own soldiers, and turrets just behind them.
-  defence: { wallAt: [70, 67, 73], gap: 4.5, turretAt: 54, turretSpread: 8 },
+  defence: { wallAt: [70, 67, 73], gap: 7, turretAt: 54, turretSpread: 8 },
 };

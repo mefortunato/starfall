@@ -27,6 +27,7 @@ import { WEAPONS } from '../data.js';
 import { getRace } from '../../races.js';
 import { PROFESSIONS, DEFAULT_PROFESSION } from '../professions-data.js';
 import { scoreCard, botPerkRerollBelow } from '../bot-perks.js';
+import { mayCarry } from '../arms-data.js';
 import { PP, CARDS, CARDS_BY_ID, BUFFS, PERK_FX, PERK_ACTIONS, PERK_ACTION_BY_ID } from '../personal-perks-data.js';
 
 const ID = { charge: 'perk.breacher.charge', over: 'perk.breacher.overpressure', called: 'perk.marksman.called', mark: 'perk.marksman.mark',
@@ -119,6 +120,8 @@ export default function personalPerks(match) {
     if (rq) {
       for (const [t, n] of Object.entries(rq.tags ?? {})) if ((tags[t] ?? 0) < n) return false;
       for (const id of rq.cards ?? []) if (!S.owned.includes(id)) return false;
+      if (rq.rank && (match.extras?.rank(p) ?? 0) < rq.rank) return false;
+      if (rq.guns && !mayCarry('pistol', match.extras ? { prof: p.prof, rank: 1 } : null)) return false;
       if (rq.prof && !rq.prof.includes(p.prof ?? DEFAULT_PROFESSION)) return false;
     }
     return true;
@@ -332,7 +335,7 @@ export default function personalPerks(match) {
       if (t.team === p.team) return 'That structure is yours.';
       const why = match.combat.canAttack(p, id, PERK_FX.charge.range); // the charge is planted: line of sight does not matter
       if (why === 'range' || why === 'invalid') return 'Too far from the structure.';
-      match.combat.resolveAttack(p, id, { weapon: ID.charge, dmg: PERK_FX.charge.dmg, noMiss: true, source: ID.charge });
+      match.combat.resolveAttack(p, id, { weapon: ID.charge, dmg: PERK_FX.charge.dmg, source: ID.charge });
       return null;
     },
     [ID.over](p) {
@@ -448,6 +451,8 @@ export default function personalPerks(match) {
     rerolls: (p) => (isPlayer(p) ? tokensOf(stateOf(p)) : 0),
     shield: (p) => (isPlayer(p) ? stateOf(p).shield : 0),
     xpStats,
+    /** The product of p's cards' `fx[key]` (1: none). */
+    mod: modOf,
     pick,
     reroll,
     grant,
@@ -610,7 +615,7 @@ export default function personalPerks(match) {
           }
         } else if (S.called) {
           if (match.time < S.called && info.source !== ID.called) {
-            info = { ...info, noMiss: true, critAdd: info.critAdd + PERK_FX.called.critAdd };
+            info = { ...info, critAdd: info.critAdd + PERK_FX.called.critAdd };
             S.called = 0;
           } else if (match.time >= S.called) S.called = 0;
         }

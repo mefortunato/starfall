@@ -215,6 +215,9 @@ export const sfx = {
   /** A weapon fire or melee swing sound for a weapon id, at pos. */
   shot(weapon, pos) { const n = WEAPON_SOUND[weapon]; if (n) play(n, pos); },
   /** An attack landing on a target: flesh (players, creatures) or structure. */
+  /** Guard and committed swings: kind = windup | heavy | up | clash | soft | break. */
+  guard(kind, pos) { play(`guard.${kind}`, pos); },
+  extra(kind, pos) { play(`extra.${kind}`, pos); },
   impact(structure, pos) { play(structure ? 'impact.structure' : 'impact.flesh', pos); },
   mend(pos) { play('mend', pos); },
   boom(pos, big = false) { play(big ? 'boom.big' : 'boom', pos); },

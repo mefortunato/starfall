@@ -21,8 +21,7 @@ export const PET_OF_PROFESSION = { beastcaller: 'beast', dronewright: 'drone' };
  *   and ignores solids), guardAggro (m: what guard mode attacks around the pet), followDist (m kept from the owner).
  *   melee { range (edge to edge), dmg [min, max], cooldown }       the beast
  *   ranged { range, dmg [min, max], cooldown, keepMin, keepMax }   the drone: holds between keepMin and keepMax from its target.
- *          The ranged settle rule (DESIGN §17.2, COMBAT.rangedSettle) does not apply to it by design: it hovers and fires while moving
- *          (N.2a decision; the Ridgeback is melee)
+ *          It fires while it moves.
  *   repair { amount, every, range, below }                         the drone mends its owner under `below` of max hp
  */
 export const PETS = {
@@ -37,6 +36,23 @@ export const PETS = {
     ranged: { range: 24, dmg: [6, 9], cooldown: 0.5, keepMin: 9, keepMax: 18 },
     repair: { amount: 6, every: 1.5, range: 16, below: 0.9 },
   },
+};
+
+/**
+ * With the profession extras on (DESIGN §17.20) a pet comes with its owner's rank and grows with it: these fields replace the ones
+ * above when it is called. soldiers: x damage to soldiers. size: x the drawn model. stunned: s it reels after biting into a timed guard.
+ */
+export const PET_RANKS = {
+  beast: [
+    { name: 'Young Ridgeback', hp: 200, soldiers: 0.15, size: 0.75, radius: 0.6, height: 1, stunned: 1.6 },
+    { name: 'Ridgeback', hp: 260, soldiers: 0.095, size: 0.88, radius: 0.68, height: 1.15, stunned: 1.6 },
+    { name: 'Great Ridgeback', hp: 340, soldiers: 0.125, size: 1, stunned: 1.6 },
+  ],
+  drone: [
+    { hp: 95, soldiers: 0.15, hover: 1.5, repair: { amount: 0.8, every: 1.5, range: 16, below: 0.9 } },
+    { hp: 110, soldiers: 0.12, hover: 1.5, repair: { amount: 1.2, every: 1.5, range: 16, below: 0.9 } },
+    { hp: 125, soldiers: 0.16, hover: 1.5, repair: { amount: 1.4, every: 1.5, range: 16, below: 0.9 }, rig: { range: 55, every: 3.4, dmg: 210 } },   // rig: the siege launcher it carries, for structures only
+  ],
 };
 
 export const PET_SYSTEM = {
@@ -69,6 +85,7 @@ export const PET_SYSTEM = {
 };
 
 export const PET_ERRORS = {
+  rank: 'Your profession\'s first rank opens this (level 3 and an Armory).',
   notPet: 'Your profession has no companion.',
   dead: 'You cannot call a companion now.',
   recovering: 'Your companion is still recovering.',

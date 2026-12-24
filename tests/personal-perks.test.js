@@ -51,8 +51,8 @@ function offersSeen(pp, p, n = 40) {
 
 // ------------------------------------------------------------------ data
 
-test('data: a pool of 45-60 cards in four kinds, valid fields, every perk action on exactly one card', () => {
-  assert.ok(CARDS.length >= 45 && CARDS.length <= 60, `${CARDS.length} cards`);
+test('data: a pool of 45-75 cards in four kinds, valid fields, every perk action on exactly one card', () => {
+  assert.ok(CARDS.length >= 45 && CARDS.length <= 75, `${CARDS.length} cards`);
   const kinds = {};
   for (const c of CARDS) kinds[c.kind] = (kinds[c.kind] ?? 0) + 1;
   assert.ok(kinds.role >= 20 && kinds.theme >= 12 && kinds.combo >= 6 && kinds.keystone >= 7, JSON.stringify(kinds));
@@ -129,13 +129,13 @@ test('xp: kills, assists, structure damage and destruction, healing, repair, ali
   assert.equal(total(q), before, 'a stale damager gets nothing');
   levelTo(pp, q, pp.level(p)); // level with p: no catch-up from here
   const t0 = total(p);
-  m.hook('onAttack', p, 's99', { r: 1, n: 200 }, { weapon: 'pistol', source: 'auto' });
+  m.hook('onAttack', p, 's99', { r: 1, n: 200 }, { weapon: 'pistol', source: 'aim' });
   assert.ok(near(total(p) - t0, 200 * PP.xp.structDamage, 1e-6));
   const t1 = total(p);
-  m.hook('onAttack', p, `p${friend.id}`, { r: 1, n: 10 }, { weapon: 'mender', source: 'auto', heal: true });
+  m.hook('onAttack', p, `p${friend.id}`, { r: 1, n: 10 }, { weapon: 'mender', source: 'aim', heal: true });
   assert.ok(near(total(p) - t1, 10 * PP.xp.heal, 1e-6));
   const t2 = total(p);
-  m.hook('onAttack', p, 's99', { r: 1, n: 30 }, { weapon: 'mender', source: 'auto', heal: true });
+  m.hook('onAttack', p, 's99', { r: 1, n: 30 }, { weapon: 'mender', source: 'aim', heal: true });
   assert.ok(near(total(p) - t2, 30 * PP.xp.repair, 1e-6));
   const t3 = total(p);
   m.hook('onAttack', p, 's99', { r: 0, n: 0 }, { weapon: 'pistol' });
@@ -168,7 +168,7 @@ test('a real Nano Mender heal (full system list) awards xp', () => {
   place(m, p, 0, 0); place(m, friend, 3, 0);
   friend.hp = 10;
   const t0 = pp.xp(p) + pp.level(p) * 1e6;
-  m.hook('onAttack', p, `p${friend.id}`, { r: 1, n: 8 }, { weapon: 'mender', source: 'auto', heal: true });
+  m.hook('onAttack', p, `p${friend.id}`, { r: 1, n: 8 }, { weapon: 'mender', source: 'aim', heal: true });
   assert.ok(pp.xp(p) + pp.level(p) * 1e6 > t0);
 });
 
@@ -373,7 +373,7 @@ test('passives: stats stack through playerStats; attack tweaks by target and wea
   assert.ok(near(s.crit, base.crit + 0.02));
   assert.ok(near(s.heal, base.heal * 1.04));
   assert.equal(s.def, base.def + 2);
-  const info = { weapon: 'pistol', source: 'auto', dmg: [10, 10], dmgMul: 1, arMul: 1, critAdd: 0, noMiss: false };
+  const info = { weapon: 'pistol', source: 'aim', dmg: [10, 10], dmgMul: 1, arMul: 1, critAdd: 0 };
   give(m, p, 'overpressure', 'close_quarters', 'long_sight', 'xeno_tracker');
   assert.ok(near(m.reduce('modifyAttack', info, p, 's5').dmgMul, 1.03), 'structDmgMul vs structures');
   assert.equal(m.reduce('modifyAttack', info, p, 'p5').dmgMul, 1);
@@ -389,7 +389,7 @@ test('alien hunter: more damage to aliens only; Trophy Hunter raises alien XP', 
   const { m, p, pp } = setup({ extra: [aliensSystem] });
   give(m, p, 'xeno_tracker', 'trophy_hunter');
   const a = m.aliens.spawn('skitter', 50, 50);
-  const info = { weapon: 'pistol', source: 'auto', dmg: [10, 10], dmgMul: 1, arMul: 1, critAdd: 0, noMiss: false };
+  const info = { weapon: 'pistol', source: 'aim', dmg: [10, 10], dmgMul: 1, arMul: 1, critAdd: 0 };
   assert.ok(near(m.reduce('modifyAttack', info, p, a.id).dmgMul, 1.06 * 1.03));
   assert.equal(m.reduce('modifyAttack', info, p, 'p5').dmgMul, 1);
   const total = () => { let t = pp.xp(p); for (let l = 1; l < pp.level(p); l++) t += xpToNext(l); return t; };
@@ -480,7 +480,7 @@ test('trigger leech and healTaken: Leech Rounds heals 5% of damage dealt; other 
   give(m, p, 'leech_rounds');
   p.hp = 50;
   sysTick(m, 1);
-  m.hook('onAttack', p, 'p99', { r: 1, n: 100 }, { weapon: 'pistol', source: 'auto' });
+  m.hook('onAttack', p, 'p99', { r: 1, n: 100 }, { weapon: 'pistol', source: 'aim' });
   assert.ok(near(p.hp, 55));
   sysTick(m, 1);
   assert.ok(near(p.hp, 55), 'own leech is not halved');
@@ -514,11 +514,11 @@ test('trigger repair: Field Engineer doubles repairs on friendly structures', ()
   give(m, p, 'field_engineer');
   const s = m.teams[0].stronghold;
   s.hp = s.maxHp - 500;
-  m.hook('onAttack', p, `s${s.id}`, { r: 1, n: 40 }, { weapon: 'mender', source: 'auto', heal: true });
+  m.hook('onAttack', p, `s${s.id}`, { r: 1, n: 40 }, { weapon: 'mender', source: 'aim', heal: true });
   assert.equal(s.hp, s.maxHp - 460);
   const e = m.teams[1].stronghold;
   e.hp = e.maxHp - 500;
-  m.hook('onAttack', p, `s${e.id}`, { r: 1, n: 40 }, { weapon: 'mender', source: 'auto', heal: true });
+  m.hook('onAttack', p, `s${e.id}`, { r: 1, n: 40 }, { weapon: 'mender', source: 'aim', heal: true });
   assert.equal(e.hp, e.maxHp - 500, 'never the enemy\'s');
 });
 
@@ -596,7 +596,7 @@ test('charge: heavy structure damage on an enemy structure in reach, never on yo
 test('overpressure: the next 3 attacks on structures deal x1.5, then back to normal; expires', () => {
   const { m, p, pp } = setup();
   give(m, p, 'overpressure');
-  const info = { weapon: 'pistol', source: 'auto', dmg: [10, 10], dmgMul: 1, arMul: 1, critAdd: 0, noMiss: false };
+  const info = { weapon: 'pistol', source: 'aim', dmg: [10, 10], dmgMul: 1, arMul: 1, critAdd: 0 };
   const mul = (id = 's5') => m.reduce('modifyAttack', info, p, id).dmgMul;
   const plain = mul();
   assert.equal(pp.handlers['perk.breacher.overpressure'](p), null);
@@ -610,16 +610,15 @@ test('overpressure: the next 3 attacks on structures deal x1.5, then back to nor
   assert.ok(Math.abs(mul() - plain) < 1e-9, 'expired');
 });
 
-test('called shot: the next attack on a soldier cannot miss and crits, once', () => {
+test('called shot: the next attack on a soldier crits, once', () => {
   const { m, p, enemy, pp } = setup();
   give(m, p, 'called_shot');
-  const info = { weapon: 'pistol', source: 'auto', dmg: [10, 10], dmgMul: 1, arMul: 1, critAdd: 0, noMiss: false };
+  const info = { weapon: 'pistol', source: 'aim', dmg: [10, 10], dmgMul: 1, arMul: 1, critAdd: 0 };
   assert.equal(pp.handlers['perk.marksman.called'](p), null);
-  assert.equal(m.reduce('modifyAttack', info, p, 's5').noMiss, false, 'structures keep it');
+  assert.equal(m.reduce('modifyAttack', info, p, 's5').critAdd, 0, 'structures keep it');
   const a = m.reduce('modifyAttack', info, p, `p${enemy.id}`);
-  assert.equal(a.noMiss, true);
   assert.ok(a.critAdd >= 1);
-  assert.equal(m.reduce('modifyAttack', info, p, `p${enemy.id}`).noMiss, false, 'used up');
+  assert.equal(m.reduce('modifyAttack', info, p, `p${enemy.id}`).critAdd, 0, 'used up');
   // End to end: the attack is a crit hit.
   place(m, p, 0, 0); place(m, enemy, 8, 0);
   enemy.hp = enemy.maxHp = 1e9; enemy.spawnedAt = -99;
@@ -635,7 +634,7 @@ test('mark target: your team has more AR against the target for 10 s, the enemy 
   const H = pp.handlers['perk.marksman.mark'];
   assert.ok(H(p, { target: `p${friend.id}` }), 'not a friend');
   assert.ok(H(p, {}), 'needs a target');
-  const info = { weapon: 'pistol', source: 'auto', dmg: [10, 10], dmgMul: 1, arMul: 1, critAdd: 0, noMiss: false };
+  const info = { weapon: 'pistol', source: 'aim', dmg: [10, 10], dmgMul: 1, arMul: 1, critAdd: 0 };
   const id = `p${enemy.id}`;
   assert.equal(H(p, { target: id }), null);
   assert.equal(m.reduce('modifyAttack', info, friend, id).arMul, PERK_FX.mark.arMul);

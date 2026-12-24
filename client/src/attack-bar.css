@@ -1,4 +1,4 @@
-/* Attack timing bar (A.6): compact bar below the crosshair in tab and aim mode. */
+/* Attack timing bar (A.6): compact bar below the crosshair. */
 #attack-bar {
   position: absolute;
   left: 50%;
@@ -82,4 +82,8 @@
   #attack-bar[data-pulse="1"] { transform: translate(-50%, 22px) scale(1.07); }
   #attack-bar .atkbar-track { height: 4px; }
   #attack-bar .atkbar-meta { font-size: 9px; }
+}
+@media (pointer: coarse) and (max-height: 520px) { /* a phone on its side: the action bar reaches up to the crosshair, and panels open around it, so the bar goes under the top row */
+  #attack-bar { transform: translate(-50%, -112px); }
+  #attack-bar[data-pulse="1"] { transform: translate(-50%, -112px) scale(1.07); }
 }

@@ -9,7 +9,7 @@ export const REDEPLOY = {
   cost: 25,              // credits per redeploy
   channel: 4,            // s standing still next to the structure
   cooldown: 20,          // s after an arrival before the next redeploy may start (stops hopping back and forth)
-  combatWindow: 6,       // s after taking or dealing damage during which the start is refused (plus: engaged on a target)
+  combatWindow: 6,       // s after taking or dealing damage during which the start is refused
   minDistance: 40,       // m between two spawn structures: closer than that, walking is as good (not listed)
   // What cancels the channel: damage, a stun, another cast, a recall channel, death, and walking away.
   moveTolerance: 1.5,    // m the soldier may drift before the channel breaks
@@ -37,7 +37,6 @@ export const REDEPLOY_TEXT = {
   stunned: 'You are stunned',
   casting: 'You are busy casting',
   recalling: 'You are recalling',
-  engaged: 'You are in combat: leave the fight first (Q), then wait a few seconds',
   combat: (s) => `You are in combat: wait ${s} s`,
   cooldown: (s) => `Redeploy is recharging: ${s} s`,
   credits: (c) => `Not enough credits: redeploying costs ¤ ${c}`,

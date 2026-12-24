@@ -1,6 +1,5 @@
 /* Redeploy (client/src/systems/redeploy.js): prompt, destination sheet and channel bar. */
 .rdp-prompt {
-  position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%);
   padding: 4px 12px; font: 600 13px/20px var(--sf-font); color: #fff4d6;
   background: rgba(24, 20, 10, 0.7); border: 1px solid #f4c87188; border-radius: 4px;
   pointer-events: none; z-index: 5; white-space: nowrap;

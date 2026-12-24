@@ -18,7 +18,7 @@ const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** A full match whose commanders do nothing; every soldier but `n` team-0 bots is parked dead. */
 function arena({ seed = 7, n = 2 } = {}) {
-  const m = new Match({ seed, soldiers: 4, settings: { lanes: false } });
+  const m = new Match({ seed, soldiers: 4, settings: { extras: false, lanes: false } });
   m.vision.discoverAll(); // camp plans are tested here, not exploring
   run(m, MATCH.firstSpawnTime + 1);
   for (const t of m.teams) { t.ai.update = () => {}; t.order = null; }
@@ -55,8 +55,8 @@ test('the pull stand point keeps every other mob out of aggro, and goes past the
   for (const o of ring.slice(1)) assert.ok(flat(s, o.pos) > o.aggro + BC.pull.margin, `out of ${o.id}'s aggro`);
   assert.ok(flat(s, boss.pos) > CAMPS.aggro.bossZone + BC.pull.margin, 'out of the boss zone');
   assert.equal(bossCanWake(camp), false);
-  // Two mobs dead: the next kill wakes the boss, so the party stands past its leash.
-  const late = { ...camp, mobs: ring.slice(0, 2) };
+  // One mob left: the next kill wakes the boss, so the party stands past its leash.
+  const late = { ...camp, mobs: ring.slice(0, 1) };
   assert.equal(bossCanWake(late), true);
   const s2 = pullSpot(late, ring[0]);
   assert.ok(flat(s2, late) >= boss.def.leash - 5 && flat(s2, late) <= BC.pull.maxStand + 1e-6, `past the boss leash (${flat(s2, late).toFixed(1)} m)`);
@@ -177,7 +177,7 @@ test('bots that are not hunting walk round live camps', () => {
     closest = Math.min(closest, flat(q.pos, raw));
     for (const a of raw.mobs) if (a.alive && a.ai.tp === q) pulled++;
   });
-  assert.ok(closest > CAMPS.ring.radius + CAMPS.aggro.gloomtoad, `kept ${closest.toFixed(0)} m from the camp centre`);
+  assert.ok(closest > CAMPS.aggro.bossZone + 6, `kept ${closest.toFixed(0)} m from the camp centre`);
   assert.equal(pulled, 0, 'no camp mob aggroed');
 });
 

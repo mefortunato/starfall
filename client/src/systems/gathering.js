@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import './gathering.css';
 import { ECONOMY, ECONOMY_TEXT as T, GATHER_ID } from '../../../shared/game/economy-data.js';
 import { matches, comboLabel } from '../keybinds.js';
+import { placePanel } from '../hud-layout.js';
 import { sfx } from '../sfx.js';
 
 const h = (tag, cls, text) => {
@@ -41,7 +42,7 @@ export default function gathering(game) {
   const carryFill = h('i');
   carryBar.append(carryText, carryFill);
   prompt.hidden = carryBar.hidden = true;
-  hudRoot.append(prompt, carryBar);
+  hudRoot.append(carryBar); placePanel(prompt, 'gather-prompt');
 
   const alive = () => game.mode === 'soldier' && game.soldier?.alive;
   const send = (msg) => game.net.send(msg);

@@ -13,6 +13,7 @@ import { PROFESSIONS } from '../../shared/game/professions-data.js';
 import { makeTabs } from './ui-tabs.js';
 import { pairingModel, renderPairing } from './pairing-view.js';
 import { connectOnline, startSolo } from './net.js';
+import { YARD, DUEL_LEVELS } from '../../shared/game/duel-data.js';
 import { Game } from './game.js';
 import { TEAMS, MATCH } from '../../shared/game/data.js';
 import { mountArmory } from './armory.js';
@@ -71,8 +72,6 @@ const prefs = {
   role: store.get('role', 'soldier'),
   size: store.get('size', MATCH.soldiers),
   skill: store.get('skill', 0.5),
-  // A.2: solo combat option (Player choice / Tab-target only / Aim only); phones start with the default mode, tab-target, either way.
-  combat: store.get('combat', DEFAULT_SETTINGS.combat),
 };
 $('name').value = localStorage.getItem('starfall.name') || '';
 const profPicker = createProfessionPicker($('prof-picker'), store.get('profession', null));
@@ -127,7 +126,6 @@ toggles('role-pick', 'role', [
   ['commander', 'Commander', 'Build the base, lead the team'],
 ]);
 syncProf();
-toggles('combat-pick', 'combat', OPTIONS.combat);
 toggles('skill-pick', 'skill', [[0.25, 'Recruit', 'Forgiving bots'], [0.5, 'Veteran', 'Fair fight'], [0.85, 'Elite', 'Sharp shooters']]);
 $('size').value = prefs.size;
 $('size-label').textContent = `${prefs.size} v ${prefs.size}`;
@@ -216,11 +214,11 @@ function startGame(welcome, msgQueue) {
   game = new Game({
     renderer, net, welcome, name: $('name').value.trim(),
     onMenu: () => { stop(); showMenu(); },
-    onAgain: () => { stop(); playSolo(); },
+    onAgain: () => { stop(); if (inYard) playDuel(); else playSolo(); },
   });
   applyToGame(game);
   tips?.dispose();
-  tips = mountTips(game);
+  if (!welcome.sys?.duel) tips = mountTips(game);
   for (const m of msgQueue) game.onMessage(m);
 }
 
@@ -270,7 +268,22 @@ function router() {
   };
 }
 
+let inYard = false;
+/** The Duel Yard (DESIGN 17.19): one bot, one ring, round after round. */
+async function playDuel(level = store.get('duelLevel', YARD.defaultLevel)) {
+  reconnect?.cancel(); reconnect = null; lobbyVia = null;
+  status('Raking the yard…');
+  document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
+  await rendererReady;
+  inYard = true;
+  const seed = (store.get('soloSeed', 1000) + 1) >>> 0;
+  store.set('soloSeed', seed);
+  net = await startSolo({ seed, duel: level, units: store.get('duelUnits', YARD.defaultUnits), extras: store.get('duelExtras', [null, null]), gap: store.get('duelGap', YARD.gap) }, router());
+  net.send({ ...joinMessage(), role: 'soldier', loadout: undefined });
+}
+
 async function playSolo() {
+  inYard = false;
   reconnect?.cancel(); reconnect = null; lobbyVia = null;
   const problem = armory.problem();
   if (problem) { status(problem); armory.open(); return; }
@@ -279,7 +292,7 @@ async function playSolo() {
   await Promise.all([rendererReady, loadModels()]);
   const seed = (store.get('soloSeed', 1000) + 1) >>> 0;
   store.set('soloSeed', seed);
-  net = await startSolo({ seed, soldiers: prefs.size, skill: prefs.skill, settings: { ...armory.settings(), combat: prefs.combat, ...(new URLSearchParams(location.search).has('fog') ? { vision: true } : new URLSearchParams(location.search).has('nofog') ? { vision: false } : {}) } }, router()); // ?fog / ?nofog: force the fog of war on or off in solo (U.4: on by default, VISION.sandbox in vision-data.js; ?nofog is for smoke scenarios that need a fully visible map)
+  net = await startSolo({ seed, soldiers: prefs.size, skill: prefs.skill, settings: { ...armory.settings(), ...(new URLSearchParams(location.search).has('fog') ? { vision: true } : new URLSearchParams(location.search).has('nofog') ? { vision: false } : {}) } }, router()); // ?fog / ?nofog: force the fog of war on or off in solo (U.4: on by default, VISION.sandbox in vision-data.js; ?nofog is for smoke scenarios that need a fully visible map)
   const gear = armory.gear(); // Sandbox Armory loadout: solo only, online sends none
   net.send(gear ? { ...joinMessage(), gear } : joinMessage());
 }
@@ -328,6 +341,7 @@ function startReconnect() {
 }
 
 $('play-solo').onclick = () => playSolo();
+$('play-duel').onclick = () => playDuel();
 $('play-online').onclick = () => playOnline();
 $('login-form').onsubmit = (e) => { e.preventDefault(); playSolo(); };
 
@@ -349,4 +363,5 @@ window.starfall = {
 // ?solo or ?online jumps straight in (handy for testing).
 const q = new URLSearchParams(location.search);
 if (q.has('solo')) playSolo();
+else if (q.has('duel')) playDuel(Math.max(1, Math.min(DUEL_LEVELS.length, Math.round(+q.get('duel')) || store.get('duelLevel', YARD.defaultLevel))));
 else if (q.has('online')) playOnline();

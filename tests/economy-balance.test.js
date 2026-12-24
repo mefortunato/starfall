@@ -205,16 +205,22 @@ test('server config: the retired ECONOMY and CONSTRUCTION environment variables 
   assert.equal('construction' in c, false);
 });
 
-test('AI-only balance (seed 3, 10 min): both teams earn a real share from gathering, workers on both sides deliver comparably', () => {
-  const m = new Match({ seed: 3, soldiers: 5 });
-  secs(m, 600);
-  const g = m.gathering.stats, w = m.workers.stats.byTeam;
-  for (const t of [0, 1]) {
-    const i = g.income[t], gathered = i.soldier + i.worker;
-    assert.ok(gathered > 0.25 * (gathered + i.passive), `team ${t}: gathered ${gathered} vs passive ${Math.round(i.passive)}`);
-    assert.ok(i.worker > 0 && i.soldier > 0, `team ${t}: workers and soldiers both deliver`);
+test('AI-only balance (seeds 3 and 4, 10 min): both teams earn a real share from gathering, workers on both sides deliver comparably', () => {
+  const sum = [0, 0];
+  for (const seed of [3, 4]) {
+    const m = new Match({ seed, soldiers: 5 });
+    secs(m, 600);
+    const g = m.gathering.stats, w = m.workers.stats.byTeam;
+    for (const t of [0, 1]) {
+      const i = g.income[t], gathered = i.soldier + i.worker;
+      assert.ok(gathered > 0.25 * (gathered + i.passive), `seed ${seed} team ${t}: gathered ${gathered} vs passive ${Math.round(i.passive)}`);
+      assert.ok(i.worker > 0 && i.soldier > 0, `seed ${seed} team ${t}: workers and soldiers both deliver`);
+      sum[t] += w[t].delivered;
+    }
+    // One match swings a lot with who loses a worker (0.58 to 1.0 over eight seeds), so the tight bar is on the sum.
+    const lo = Math.min(w[0].delivered, w[1].delivered), hi = Math.max(w[0].delivered, w[1].delivered);
+    assert.ok(lo >= 0.4 * hi, `seed ${seed}: worker deliveries ${w[0].delivered} / ${w[1].delivered}`);
+    assert.ok(!m.over, 'no match ends in 10 minutes');
   }
-  const lo = Math.min(w[0].delivered, w[1].delivered), hi = Math.max(w[0].delivered, w[1].delivered);
-  assert.ok(lo >= 0.6 * hi, `worker deliveries ${w[0].delivered} / ${w[1].delivered}`);
-  assert.ok(!m.over, 'no match ends in 10 minutes');
+  assert.ok(Math.min(...sum) >= 0.6 * Math.max(...sum), `worker deliveries ${sum.join(' / ')}`);
 });

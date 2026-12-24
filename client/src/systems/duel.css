@@ -1,0 +1,28 @@
+/* The Duel Yard (systems/duel.js): the score at the top, the two action keys at the bottom, the word in the middle. */
+#duel-panel { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 14px; background: #0b1118c7; border: 1px solid #ffffff24; }
+#duel-panel .dy-top { display: flex; align-items: baseline; gap: 16px; }
+#duel-panel .dy-title { font-size: 13px; opacity: 0.8; }
+#duel-panel .dy-score { display: flex; gap: 10px; font-size: 20px; font-weight: 700; }
+#duel-panel em { font-style: normal; }
+#duel-panel .me { color: #7fe9ff; }
+#duel-panel .foe { color: #ff9a4d; }
+#duel-panel .dy-streak { font-size: 13px; color: #ffd98a; }
+#duel-panel .dy-streak:empty { display: none; }
+#duel-panel .dy-hp { align-self: stretch; height: 7px; background: #ffffff14; border: 1px solid #ffffff2e; }
+#duel-panel .dy-hp i { display: block; height: 100%; background: #ff9a4d; transition: width 0.12s; }
+#duel-panel .dy-levels { display: flex; align-items: center; gap: 4px; pointer-events: auto; }
+#duel-panel .dy-levels button { padding: 2px 8px; font-size: 12px; background: none; border: 1px solid transparent; color: #cfe0ea; opacity: 0.65; cursor: pointer; }
+#duel-panel .dy-levels button.on { opacity: 1; border-color: #ff9a4d; color: #ffcfa6; }
+#duel-keys { display: flex; gap: 8px; }
+#duel-keys .dy-key { position: relative; overflow: hidden; display: flex; align-items: center; gap: 6px; padding: 5px 10px; font-size: 13px; background: #0b1118c7; border: 1px solid #ffffff24; }
+#duel-keys .dy-key.wait span { opacity: 0.5; }
+#duel-keys .dy-key i { position: absolute; left: 0; bottom: 0; height: 3px; background: #ff9a4d; }
+#duel-shout { position: absolute; top: 24%; left: 50%; transform: translateX(-50%); font-size: 52px; font-weight: 800; white-space: nowrap; opacity: 0; transition: opacity 0.25s; pointer-events: none; text-shadow: 0 2px 8px #000c; }
+#duel-shout.on { opacity: 1; transition: none; }
+#duel-shout.good { color: #7fe9ff; }
+#duel-shout.bad { color: #ff9a4d; }
+/* What a battle shows and a duel does not need. */
+body.duel-yard .hl-panel:not([data-hud-panel^='duel-'], #extra-bar, #vitals, #help, #chat),
+body.duel-yard :is(#attack-bar, #order-marker) { display: none !important; }
+body.duel-yard #help { opacity: 1; color: #dbe7f2; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+#duel-panel .dy-gap { width: 14px; }

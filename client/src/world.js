@@ -37,9 +37,10 @@ export class World {
 
     this.trees = new Trees(scene, terrain); // visual-only groves (trees.js)
     this.ponds = new Ponds(scene, terrain); // visual-only water in low basins (ponds.js)
-    this.trees.exclude = (x, z) => this.ponds.near(x, z);
+    this.clearing = null;   // { x, z, r }: nothing grows or lies here; set before the ground is first drawn (the Duel Yard's ring)
+    this.trees.exclude = (x, z) => this.cleared(x, z) || this.ponds.near(x, z);
     this.flora = new Flora(scene, terrain); // near-field tufts, flowers, pebbles, boulders (flora.js)
-    this.flora.exclude = (x, z) => this.ponds.near(x, z, 0.4);
+    this.flora.exclude = (x, z) => this.cleared(x, z) || this.ponds.near(x, z, 0.4);
     // The stronghold flats are drawn as a paved pad with a grass edge (base-pad.js): the terrain under and around it
     // stays grass, so the pad blends into the land instead of being a flat pale tint.
     this.groundColors = grassOnly(terrain);
@@ -67,6 +68,8 @@ export class World {
     this.obeliskMat = new THREE.MeshStandardMaterial({ color: '#16131f', metalness: 0.6, roughness: 0.35 });
     this.obeliskGlowMat = new THREE.MeshBasicMaterial({ color: '#ffb238' });
   }
+
+  cleared(x, z) { const c = this.clearing; return !!c && (x - c.x) ** 2 + (z - c.z) ** 2 < c.r * c.r; }
 
   /** Changes draw distance and mesh detail; chunks are rebuilt or streamed on the next update(). */
   setDetail({ viewRadius = this.viewRadius, segments = this.segments, propRadius = this.propRadius, shadowExtent = this.shadowExtent, terrainDetail = getQuality().terrainDetail, terrainShader = getQuality().terrainShader } = {}) {
@@ -231,6 +234,7 @@ export class World {
         const r = hash2(gx, gz, seed);
         const x = (gx + hash2(gx, gz, seed + 1)) * PROP_CELL;
         const z = (gz + hash2(gx, gz, seed + 2)) * PROP_CELL;
+        if (this.cleared(x, z)) continue;
         const h = t.heightAt(x, z);
         if (h < SEA_LEVEL + 0.5) continue;
         const ci = t.cityInfluence(x, z);

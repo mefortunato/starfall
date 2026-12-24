@@ -158,11 +158,11 @@ export default function comms(game) {
     menu.hidden = false;
   }
   function close() { menuOpen = false; menu.hidden = true; hovered = -1; }
-  /** Quick press: attack the fighting target in combat, else rally at my own position. */
+  /** Quick press: attack my marked enemy or the one I am fighting, else rally at my own position. */
   function tap() {
     const t = clock();
     if (t - lastTap < PRESS.tapCooldown || !canMenu()) return;
-    const r = tapIntent({ attackOn: game.attackOn, engaged: game.engaged, pos: game.soldier.pos });
+    const r = tapIntent({ enemy: game.targeting.describe(game.targeting.aim)?.hostile ? game.targeting.aim : game.engaged, pos: game.soldier.pos });
     if (r.error) { game.hud.toast(r.error, 'err', 2200); return; }
     lastTap = t;
     game.net.send(r.msg);

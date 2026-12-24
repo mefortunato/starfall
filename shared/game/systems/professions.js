@@ -12,6 +12,7 @@
 //   counts(team) → { id: n }, handlers }.
 // No messages of its own: the choice is the `profession` field of join, the roster entries carry `prof`.
 
+import { PROVOKED } from '../extras-data.js';
 import { combineStats } from '../stats.js';
 
 import { WEAPON_COMBAT } from '../combat-data.js';
@@ -146,7 +147,7 @@ export default function professions(match) {
       const F = PROF_FX.pinpoint;
       if (!ctx.t) return 'no_target';
       match.combat.resolveAttack(p, ctx.target, {
-        weapon: p.arsenal.cur, source: ctx.id, dmg: baseDmg(p, F.fallbackDmg), dmgMul: F.dmgMul, critAdd: F.critAdd, noMiss: true,
+        weapon: p.arsenal.cur, source: ctx.id, dmg: baseDmg(p, F.fallbackDmg), dmgMul: F.dmgMul, critAdd: F.critAdd,
       });
     },
   };
@@ -211,6 +212,12 @@ export default function professions(match) {
     },
 
     onSpawn(p) { register(); clear(p); },
+    /** Provoked soldiers do little to anybody but whoever provoked them. */
+    modifyPlayerDamage(dmg, v, a) {
+      if (!match.extras || !a?.arsenal || !taunts.size) return dmg;
+      for (const p of taunts.keys()) if (p !== v && p.team !== a.team && p.team === v.team && p.alive && dist(p.pos, a.pos) <= PROF_FX.provoke.radius) return dmg * PROVOKED;
+      return dmg;
+    },
     onLeave(p) { fx.delete(p); taunts.delete(p); },
     onKill(victim) { clear(victim); },
 
@@ -231,7 +238,7 @@ export default function professions(match) {
       let { dmgMul, arMul } = info;
       if (a?.prof && a.arsenal) {   // race x profession synergies (§17.8): Rage while Frenzy lasts, Entrenched aim
         if (has(a, 'frenzy')) dmgMul *= syn.rageMul(a, a.hp / a.maxHp);
-        if (isRanged(info.weapon)) arMul *= syn.entrenchMul(a, match.combat.stillFor(a), match.combat.stillFor(a) < 0.1);
+        if (isRanged(info.weapon)) dmgMul *= syn.entrenchMul(a, match.combat.stillFor(a), match.combat.stillFor(a) < 0.1);
       }
       const A = a?.prof && a.arsenal ? PROFESSIONS[a.prof]?.attack : null;
       if (!A || (!A.close && !A.far && !A.melee && !A.ranged)) return dmgMul === info.dmgMul && arMul === info.arMul ? info : { ...info, dmgMul, arMul };
@@ -246,12 +253,6 @@ export default function professions(match) {
         if (r) { dmgMul *= r.dmgMul ?? 1; arMul *= r.arMul ?? 1; }
       }
       return dmgMul === info.dmgMul && arMul === info.arMul ? info : { ...info, dmgMul, arMul };
-    },
-
-    /** Ranged settle time (combat.js settleLeft): a ranged specialist is ready sooner after stopping. */
-    rangedSettle(seconds, p, weapon) {
-      if (!p?.prof || !isRanged(weapon)) return seconds;
-      return seconds * (PROFESSIONS[p.prof]?.attack?.ranged?.settleMul ?? 1) * syn.settleMul(p);
     },
 
     /** Race x profession synergies (§17.8): cooldowns and the cast, range and cast break of profession actions. */

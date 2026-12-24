@@ -3,13 +3,12 @@
 // Original names only.
 
 export const DEFAULT_LOADOUT = {
-  // Professions designed around melee: their default primary is always a melee weapon (never the pistol); the pistol is
-  // only the secondary there. The free Service Blade is the floor, so it is always possible.
+  // Professions designed around melee: by default they take the best unit they can pay for (units-data.js) and no gun.
   meleeProfessions: ['aegis'],
-  // Melee primaries, best first: the first one the team has unlocked and the soldier can afford is taken.
-  meleeOrder: ['breaker', 'arcblade', 'blade'],
+  // Bots buy a better unit only with this many credits to spare (it pays for their recall and scout beacons).
+  unitReserve: 100,
   // Ranged primaries by profession, best first (`default` for the rest). When none is unlocked and affordable the soldier
-  // starts with the free Pulse Pistol (primary null), the ranged floor.
+  // has the Pulse Pistol and its unit's melee weapon (primary null).
   rangedOrder: { default: ['carbine', 'scatter'], deadeye: ['rail', 'carbine'] },
   // Professions of these roles also carry the Nano Mender when it is unlocked and affordable.
   menderRoles: ['healer'],

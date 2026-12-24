@@ -152,9 +152,10 @@ test('services loadout: the best affordable upgrade its tech allows, nothing whe
   assert.equal(bestLoadout('marksman', ['carbine', 'pistol', 'grenade'], lab, 10000).primary, 'rail', 'tech allows: upgrade');
   assert.equal(bestLoadout('marksman', ['carbine', 'pistol', 'grenade'], lab, 50), null, 'cannot afford it');
   assert.equal(bestLoadout('rifleman', ['carbine', 'pistol', 'grenade'], lab, 10000), null, 'already its first choice');
-  assert.deepEqual(bestLoadout('rifleman', ['pistol'], armory, 100), { primary: 'carbine', mender: false, grenades: false }, 'grenades only with credits to spare');
+  assert.deepEqual(bestLoadout('rifleman', ['pistol'], armory, 100), { unit: 1, primary: 'carbine', mender: false, grenades: false }, 'grenades only with credits to spare');
   assert.equal(bestLoadout('medic', ['carbine', 'pistol', 'grenade'], lab, 10000).mender, true, 'a medic adds its mender');
-  assert.equal(bestLoadout('breacher', ['arcblade', 'pistol', 'grenade'], lab, 10000, { melee: true }).primary, 'breaker', 'a melee bot stays melee');
+  const best = bestLoadout('breacher', ['arcblade', 'pistol', 'grenade'], lab, 10000, { melee: true });
+  assert.deepEqual([best.unit, best.primary], [3, null], 'a melee bot buys the better unit, no gun');
 });
 
 test('movement advice: healers keep back, deadeyes stand still in range, tanks close in; melee keeps its reach', () => {
@@ -251,6 +252,9 @@ test('services trip: not with an enemy near, not for a hunting party member, not
 test('a pet-profession bot summons its pet by itself and sets its mode', () => {
   const { m, p } = quiet(9);
   p.prof = 'beastcaller';
+  for (let i = 0; i < 100; i++) m.tick(0.05);
+  assert.ok(!m.pets.of(p) && !p.bot.used['prof.beastcaller.summon'], 'no beast before the first rank');
+  m.extras.set(p, 'beastcaller', 1);
   for (let i = 0; i < 20 * 20 && !m.pets.of(p); i++) m.tick(0.05);
   const pet = m.pets.of(p);
   assert.ok(pet, 'summoned');
@@ -282,7 +286,7 @@ test('roles are deterministic and every role acts in a short AI-only match', () 
   const play = () => {
     // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
     const m = new Match({ settings: { opening: false }, seed: 11, soldiers: 5, systems: SYSTEMS });
-    run(m, 300);
+    run(m, 360);   // a pet comes with the first rank, which opens after about five minutes here
     return m;
   };
   const a = play(), b = play();

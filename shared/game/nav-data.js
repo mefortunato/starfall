@@ -6,5 +6,9 @@ export const NAV = {
   buildsPerTick: 1,    // flow fields the budgeted callers (bots, aliens, pets) may build per tick, across the whole match; the rest wait a tick (perf: one build is several ms)
   botSnap: 20,         // m: a bot's far chase goal snaps to this grid so bots share fields (only beyond botSnapFrom)
   botSnapFrom: 50,     // m: closer than this a bot's chase goal is exact
+  // A team's own walls (setStructures): a step across one costs `wallCross`, a cell beside one `wallNear`; steps are tested `wallMargin` m
+  // clear of the wall, a bot's own straight walk `wallTouch` m. Within `wallLook` m of one a bot picks its next cell by sight of the gap
+  // (pastWalls), leaving out centres nearer than `wallArrive` m (it is there already).
+  wallCross: 80, wallNear: 1, wallMargin: 0.7, wallTouch: 0.55, wallLook: 14, wallArrive: 1,
   openSearch: 12,      // cells: a point goal on a closed cell (a lane map's highland) seeds its field at the nearest open cell this close
 };

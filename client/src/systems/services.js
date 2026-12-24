@@ -1,7 +1,7 @@
 // Client half of stronghold services (shared/game/systems/services.js): the "E: Stronghold
 // services" prompt near the own stronghold, the services screen (the respawn screen's weapon
 // pickers via hud.loadoutShop plus the gear panel of the inventory system), and the heal indicator.
-// Sends intents only: svc { on }, swap { primary, mender, grenades }; the match decides.
+// Sends intents only: svc { on }, swap { unit, primary, mender, grenades }; the match decides.
 // Receives svc { on, why }, arsenal { items, cur, ammo, credits } and heal { s }.
 //
 // Keys are read in a capture-phase keydown listener through the player's bindings (interact).
@@ -69,7 +69,7 @@ export default function services(game) {
     if (!a) return;
     const have = loadoutOfItems(a.items);
     const q = swapCost(have, draft);
-    const same = have.primary === draft.primary && have.mender === draft.mender && have.grenades === draft.grenades;
+    const same = have.unit === draft.unit && have.primary === draft.primary && have.mender === draft.mender && have.grenades === draft.grenades;
     const afford = q.net <= game.credits;
     const line = same ? 'No change' : q.net >= 0 ? `Cost ¤ ${q.net}` : `Refund ¤ ${-q.net}`;
     const costText = `${line} · you have ¤ ${Math.floor(game.credits)}${afford ? '' : ' — you can\'t afford this'}`;
@@ -131,7 +131,8 @@ export default function services(game) {
       arsenal(msg) {
         const s = game.soldier;
         if (!s.arsenal) return;
-        const a = makeArsenal(loadoutOfItems(msg.items), s.stats);
+        const a = makeArsenal({ ...loadoutOfItems(msg.items), limited: !!game.extrasOn }, s.stats);
+        if (a.reserve && s.arsenal.reserve) for (const id in a.reserve) a.reserve[id] = msg.reserve?.[id] ?? s.arsenal.reserve[id] ?? a.reserve[id];
         for (const id of a.items) if (msg.ammo?.[id] !== undefined && msg.ammo[id] !== null) a.ammo[id] = msg.ammo[id];
         if (a.items.includes(msg.cur)) a.cur = msg.cur;
         s.arsenal = a;

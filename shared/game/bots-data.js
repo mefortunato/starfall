@@ -5,7 +5,6 @@
 /** Thinking: how often a bot looks around and decides, and how skill (0..1) shapes it. */
 export const BOT = {
   lineStep: 4,            // m between samples when a bot checks that a straight walk stays off a lane map's cliffs (bots.js walkableLine)
-  combat: { chain: true }, // combat intent flags bots use (DESIGN §16.8): chain engages the nearest hostile when the fighting target dies, until the next decision picks its own
   think: [0.22, 0.1],     // s between decisions: first + random × second ...
   thinkSlow: 0.35,        // ... + (1 - skill) × this (slow reactions)
   view: 85,               // m: how far bots notice enemies (× viewSkill[0] + skill × viewSkill[1])
@@ -20,7 +19,6 @@ export const BOT = {
   jumpChance: 0.15,       // × skill, per strafe flip
   keepBand: 5,            // m around the wanted range where the bot only strafes
   meleeBand: 0.9,         // m: the same for melee weapons (they have to stay inside ~3 m)
-  standToShoot: true,     // a bot holding a ranged weapon stops strafing once in its range band: ranged weapons cannot fire while moving (DESIGN §17.2)
   backOff: 0.8,           // speed share when backing off (kiting)
   healRange: 40,          // m: medics look this far for hurt allies
   healHp: 0.75,           // an ally below this is worth healing
@@ -36,18 +34,17 @@ export const TARGETING = {
   healer: 18,             // a soldier holding a Nano Mender
   threat: 28,             // the target is attacking this bot
   teamThreat: 12,         // the target is attacking a teammate or one of our structures
-  ar: 1.2,                // × the target's weapon AR (dangerous weapons first)
+  ar: 1.2,                // × the threat of the target's weapon (dangerous weapons first)
   turret: 30,             // turrets shoot back
   ram: { structure: 45, wall: 70 }, // §8.7: a Breach Ram carrier goes for structures, walls first (it breaks the chokes)
   goal: 30,               // the structure the bot was sent to
   blocking: 70,           // an enemy structure blocking the bot's path
   stick: 14,              // the current target (do not flip-flop)
   noise: 40,              // ± (1 - skill) × this / 2 random noise per candidate
-  smart: [0.3, 0.7],      // low-hp / healer / AR weights count × (first + skill × second)
+  smart: [0.3, 0.7],      // low-hp / healer / weapon weights count × (first + skill × second)
   huntNest: 45,           // an alien of the nest the bot is hunting
   core: 25,               // the nest's Broodmother (killing it clears the nest)
   raid: 35,               // a raiding alien near our base
-  tyrant: -60,            // leave the Tyrant alone unless hunting the lair
   alienNotice: 8,         // m beyond an alien's aggro radius: close enough to deal with it anyway (when not on the way)
   buddy: 25,              // m: on the way to an order, aliens attacking a teammate this close (structure: × 1.6) count
 };
@@ -65,34 +62,32 @@ export const STYLE_COMBAT = {
 };
 
 /**
- * Who takes a melee primary (N.2a): at each loadout choice a bot is a melee fighter if a hash of its id falls under its
- * share, taken from its profession if listed there, else from its style. `weapons`: tried in order (first unlocked and affordable).
- * A melee fighter that cannot get one of them takes its style's usual weapons.
+ * Who fights with its unit's melee weapon (N.2a, units-data.js): a bot is a melee fighter if a hash of its id falls under its
+ * share, taken from its profession if listed there, else from its style. It buys the best unit it can and no gun. The others
+ * carry a gun and draw the unit's weapon when a foe stands within `bladeUse` m.
  */
 export const BOT_MELEE = {
-  weapons: ['breaker', 'arcblade', 'blade'],
-  styleShare: { rifleman: 0.15, breacher: 0.5, marksman: 0, sapper: 0, medic: 0.1 },
-  profShare: { aegis: 0.75, ravager: 0.35, deadeye: 0 },
+  styleShare: { rifleman: 0.3, breacher: 0.55, marksman: 0, sapper: 0, medic: 0.1 },
+  profShare: { aegis: 0.85, ravager: 0.5, deadeye: 0 },
+  bladeUse: 3.6,
   // N.2b, by situation: a melee fighter draws its pistol against a target it cannot close on: one farther than
   // `pistolBeyond` m that is itself a ranged attacker holding its distance (a spitter, a soldier with a ranged weapon)
   // while the melee fighter is hurt below `pistolHp` (else it keeps charging).
   grenadeReserve: 40,   // a bot buys grenades only with this much to spare (default-loadout.js)
   // The Breach Ram (DESIGN §8.7): a bot of these styles takes it first, when its team has a Siege Foundry, if a hash of its id
-  // (salted apart from the melee one) falls under the share. A ram carrier uses it on structures and its pistol on the rest.
+  // (salted apart from the melee one) falls under the share. A ram carrier uses it on structures only.
   ramShare: { sapper: 0.5, breacher: 0.5 },
   pistolBeyond: 22,
   pistolHp: 0.45,
 };
 
 /**
- * Kiting and the stall detector (N.2b, DESIGN §17.2). A bot holding a ranged weapon whose foe is a melee fighter (a soldier
+ * Kiting (N.2b). A bot holding a ranged weapon whose foe is a melee fighter (a soldier
  * with a melee weapon in hand, or a melee alien) closer than min[weapon] m (edge) disengages: it sprints away for up to
  * `run` s or until the foe is `resume` m off, picking among `dirs` directions within ±`spread` rad of straight away the one
  * with the best score (cos of the turn + `coverBonus` when the spot `probe` m out is partly hidden from the foe, the cover
- * rule of combat.js), then stands at least `hold` s to settle and shoot before it may run again. Only foes slower than
+ * heights of combat.js), then fights for at least `hold` s before it may run again. Only foes slower than
  * `outrun` x its own sprint speed are worth running from (a Skitter is not).
- * Stall: holding a ranged weapon with its target in range and sight, moving, no shot for `stall.time` s and the gap grew
- * less than `stall.gain` m: it stands `stall.stand` s to shoot (the settle rule stops any ranged attack on the move).
  */
 export const BOT_KITE = {
   min: { pistol: 7, carbine: 8, rail: 12, launcher: 10, scatter: 0 },
@@ -104,7 +99,6 @@ export const BOT_KITE = {
   spread: 1.3,
   probe: 10,
   coverBonus: 0.8,
-  stall: { time: 2.2, gain: 3, stand: 2.2 },
 };
 
 /** AI commander flux sink: with this much flux banked, the build caps rise by `extraCaps` so it keeps spending. */
@@ -139,13 +133,13 @@ export const BOT_ACTIONS = {
   staggerHp: 0.35,        // Stagger a foe above this share of its hp (stunning one about to die wastes it)
   reloadBelow: 0.4,       // manual reload with no foe when the magazine is below this share
   burstHp: 0.55,          // Burst Volley / Quick Draw on a target below this hp (or any soldier with skill)
-  suppressAr: 11,         // Suppress the highest-AR enemy soldier in sight, if its AR is at least this
+  suppressAr: 11,         // Suppress the enemy soldier with the most dangerous weapon in sight, if its threat is at least this
   pointBlank: 7.5,        // m (edge): Point Blank
   concussRange: 12,       // m: Concussive Blast on a soldier this close ...
   concussHp: 0.6,         // ... when the bot is below this hp or the soldier holds a scattergun
   aimedSafe: 35,          // m: Aimed Shot only when nothing within this is attacking the bot
   aimedHp: 0.6,
-  overloadHit: 0.6,       // Overload when the hit chance on the target is below this (high DEF), or it is under 50% hp
+  overloadBelow: 1,       // Overload when its attacks on the target are worth less than this (a high DEF), or it is under 50% hp
   cluster: 2,             // enemies (soldiers or aliens) around a point for grenades / Shrapnel
   clusterRadius: 6,
   grenadeRange: 36,
@@ -227,4 +221,38 @@ export const BOT_PERKS = {
     marksman: ['damage', 'crit', 'ranged'],
     medic: ['healer', 'support', 'sustain'],
   },
+};
+
+/**
+ * The AI commander's assaults (M.4, commander.js assaultThink): every so often the whole team but a home guard drops its other
+ * errands (fields, camps, hunts, gathering), forms up in its own half and goes for the enemy stronghold together.
+ */
+/** Enemy soldiers at the base (M.4): the commander calls everyone home, also from fields, camps and an assault of its own. */
+export const HOME_ALARM = {
+  range: 115,             // m around the stronghold in which seen enemy soldiers count
+  count: 2,               // so many of them raise it; a single one does when the stronghold was hit ...
+  hit: 8,                 // ... in the last so many s
+  hold: 10,               // s it lasts after the last sight, so the defence does not turn round when an attacker hides
+};
+export const ASSAULT = {
+  from: 420,              // s into the match: the first one (units and a camp or two come before it)
+  every: 210,             // s from the end of one to the start of the next
+  lateEvery: 20,          // the same once the Hive has surged (match.lateGame)
+  minAlive: 0.75,         // of the team's bots alive and healthy enough to start
+  homeGuard: 1,           // bots left behind on a team of at least `guardFrom`
+  guardFrom: 4,
+  shortShare: 0.65,       // the rally point is this share of the way short of the enemy base: in the team's own half, so it crosses the middle together
+  wait: 80,               // s at the rally point for the others
+  push: 150,              // s the push lasts at most
+  giveUp: 0.3,            // it ends once at most this share of its members is left
+};
+
+/** The AI commander's attack waves (commander.js gatherWave): soldiers meet at a rally point short of the goal, then push together. */
+export const WAVE = {
+  short: 95,              // the rally point is at least this many m short of the goal ...
+  shortShare: 0.45,       // ... and this share of the way from home: a far target is rallied for near the middle, not under its turrets
+  near: 35,               // m from it: arrived
+  share: 0.6,             // the wave goes in once this share of the free soldiers (at least 2) is there ...
+  wait: 75,               // ... or after this many s
+  push: 120,              // s a push lasts before the commander regroups and rethinks
 };

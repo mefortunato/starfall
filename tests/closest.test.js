@@ -1,16 +1,13 @@
-// Chain combat helpers (DESIGN §16.8, shared/game/auto-attack.js): the closest-hostile pick chain combat uses. Engaging,
-// switching and chaining themselves are covered by tests/engage.test.js.
-// Same arena as the combat tests: soldier p on flat ground, a frozen enemy e `gap` m along +x.
+// The nearest hostile around a soldier (shared/game/closest.js, combat.closestHostile) and what counts as fighting (DESIGN
+// §16.9). Arena: soldier p on flat ground, a frozen enemy e `gap` m along +x.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
 import { MATCH } from '../shared/game/data.js';
-import { COMBAT } from '../shared/game/combat-data.js';
+import { COMBAT, FIGHT } from '../shared/game/combat-data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
-import { AUTO_ATTACK, AUTO_DEFAULTS } from '../shared/game/auto-attack-data.js';
-import { BOT } from '../shared/game/bots-data.js';
-import { pickClosest } from '../shared/game/auto-attack.js';
+import { pickClosest } from '../shared/game/closest.js';
 COMBAT.pvpDamage = 1;
 
 const tick = (m, n = 1) => { for (let i = 0; i < n; i++) m.tick(0.05); };
@@ -36,7 +33,7 @@ function arena({ gap = 10, seed = 9 } = {}) {
   p.arsenal.ammo.pistol = Infinity;
   got.length = 0;
   const id = (q) => m.combat.idOf(q);
-  /** Run the auto-attack loop n steps of 0.05 s. */
+  /** Run the combat upkeep n steps of 0.05 s. */
   const run = (n) => { for (let i = 0; i < n; i++) { m.time += 0.05; m.combat.tick(0.05); } };
   /** A fake alien at (x, z) of the arena. */
   const alien = (dx, dz, n = 1) => m.addEntity({
@@ -59,15 +56,15 @@ test('pickClosest: kind priority first, then nearest; only candidates that pass 
   assert.equal(pickClosest(cands, () => false), null);
   assert.equal(pickClosest(cands, () => true, { skip: 'p1' }), 'p2');
   assert.equal(pickClosest(cands.filter((c) => c.id !== 'p2'), (c) => c.kind === 'player', { skip: 'p1' }), 'p1', 'skip is a fallback, not a refusal');
-  assert.deepEqual(AUTO_ATTACK.priority.slice(0, 3), ['player', 'alien', 'structure']);
+  assert.deepEqual(FIGHT.priority.slice(0, 3), ['player', 'alien', 'structure']);
 });
 
 test('closestHostile: the nearest hostile in range and sight, soldiers before aliens; it selects nothing by itself', () => {
   const { m, p, e, id, alien } = arena({ gap: 14 });
   alien(4, 0); // nearer than the soldier, but aliens rank after soldiers
   assert.equal(m.combat.closestHostile(p), id(e));
-  assert.equal(m.combat.targetOf(p), null, 'no aim is set');
-  assert.equal(m.combat.engagedOf(p), null, 'and nothing is engaged');
+  assert.equal(m.combat.targetOf(p), null, 'nothing is chosen');
+  assert.equal(m.combat.engagedOf(p), null, 'and nobody is fought');
 });
 
 test('closestHostile: aliens are taken when no soldier qualifies; out-of-range and friendly ones never are', () => {
@@ -88,14 +85,6 @@ test('closestHostile: a target behind a wall (no line of sight) is not chosen; s
   assert.equal(m.combat.canAttack(p, id(e)), 'los');
 });
 
-test('the old persist / auto options are gone: one chain flag, off by default; bots use it through setOptions', () => {
-  const m = new Match({ seed: 5, soldiers: 3, systems: [...SYSTEMS] });
-  assert.deepEqual(AUTO_DEFAULTS, { chain: false });
-  const bots = [...m.players.values()].filter((q) => q.bot);
-  assert.ok(bots.length > 0);
-  for (const b of bots) assert.deepEqual(m.combat.optionsOf(b), { chain: !!BOT.combat.chain });
-});
-
 test('weapon switch: `sel` takes a weapon in the arsenal and refuses one that is not', () => {
   const { m, p, c } = arena();
   p.arsenal.items.unshift('carbine');
@@ -104,4 +93,51 @@ test('weapon switch: `sel` takes a weapon in the arsenal and refuses one that is
   assert.equal(p.arsenal.cur, other);
   m.message(c, { t: 'sel', w: 'siege' });
   assert.ok(p.arsenal.items.includes(p.arsenal.cur));
+});
+
+test('an attack makes its target the enemy you fight for a few seconds; choosing one with Tab does not', () => {
+  const { m, p, e, id, run } = arena();
+  m.combat.setTarget(p, id(e));
+  assert.equal(m.combat.engagedOf(p), null, 'choosing is not fighting');
+  run(40);
+  assert.equal(e.hp, 1e9, 'and nothing shoots by itself');
+  m.combat.resolveAttack(p, id(e), {});
+  assert.equal(m.combat.engagedOf(p), id(e));
+  run(Math.ceil((FIGHT.window - 0.2) * 20));
+  assert.equal(m.combat.engagedOf(p), id(e));
+  run(10);
+  assert.equal(m.combat.engagedOf(p), null, 'it wears off');
+});
+
+test('foeOf: the chosen enemy, else the one fought; a chosen friend is neither', () => {
+  const { m, p, e, friend, id } = arena();
+  m.combat.fight(p, id(e));
+  m.combat.setTarget(p, id(friend));
+  assert.equal(m.combat.foeOf(p), id(e));
+  const e2 = [...m.players.values()].find((q) => q.team === 1 && q !== e && q.role === 'soldier');
+  m.spawn(e2); e2.pos = { ...e.pos };
+  m.combat.setTarget(p, id(e2));
+  assert.equal(m.combat.foeOf(p), id(e2));
+});
+
+test('in combat: attacked just now, or hurt within FIGHT.hurtWindow s; the snapshot carries both', () => {
+  const { m, p, e, id, run, got } = arena();
+  const me = () => { got.length = 0; m.snapshot(); return got.find((x) => x.t === 'snap').me; };
+  assert.equal(m.combat.inCombat(p), false);
+  m.combat.fight(p, id(e));
+  assert.equal(m.combat.inCombat(p), true);
+  assert.deepEqual(me().slice(4), [id(e), 1]);
+  m.combat.disengage(p);
+  assert.equal(m.combat.inCombat(p), false);
+  assert.deepEqual(me().slice(4), [null, 0]);
+  m.damagePlayer(p, 1, e, 'pistol');
+  assert.equal(m.combat.inCombat(p), true, 'just hurt');
+  m.time += FIGHT.hurtWindow - 0.1;
+  assert.equal(m.combat.inCombat(p), true);
+  m.time += 0.2;
+  assert.equal(m.combat.inCombat(p), false, 'the window passed');
+  p.alive = false;
+  m.combat.fight(p, id(e));
+  assert.equal(m.combat.inCombat(p), false, 'the dead are not in combat');
+  void run;
 });

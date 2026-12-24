@@ -15,7 +15,7 @@ import { mulberry32 } from '../../shared/terrain.js';
 import { WEAPONS } from '../../shared/game/data.js';
 import { makeVfxMaterials } from './vfx-materials.js';
 import {
-  TEAM_FX, NEUTRAL_FX, TRACER_TEAM_MIX, FIRE, IMPACT, DECAL, BLAST, TELEGRAPH, HEAL, STUN, STRUCTURE_DAMAGE, SWING,
+  TEAM_FX, NEUTRAL_FX, TRACER_TEAM_MIX, FIRE, IMPACT, DECAL, BLAST, TELEGRAPH, HEAL, STUN, STRUCTURE_DAMAGE, CLASH, SWING,
 } from './vfx-data.js';
 
 const NEVER = 1e9;        // birth time of an empty slot: age is negative, so it is skipped
@@ -362,6 +362,28 @@ export class Vfx {
       this.put(this.glow, p[0], p[1], p[2], Math.sin(a) * sp, this.r(0.5, 4), Math.cos(a) * sp, this.r(0.15, 0.4), 0.09, 0.01, i % 2 ? c : hot, 1.5, 1, 12, 2.4, 1.3, 1);
     }
     if (heavy) this.plate(this.ring, p[0], p[1] - 0.8, p[2], 0, 1, 0, 0.3, 0.3, 2.6, 0, 0.2, c, 0.6);
+  }
+
+  /** Blade on a guard at p: a star flash, a fan of long hot sparks back toward the attacker (dirYaw) and a ring standing in the guard's plane. */
+  clash(p, dirYaw, strong, color) {
+    const c = asRgb(color), hot = rgb(SWING.hot), K = strong ? CLASH.strong : CLASH.soft, dx = Math.sin(dirYaw), dz = Math.cos(dirYaw);
+    this.put(this.glow, p[0], p[1], p[2], 0, 0, 0, K.flashFor, K.flash * 0.4, K.flash, hot, 1.8, 1, 0, 0.001, 0, 3);
+    for (let i = 0, n = this.n(K.sparks); i < n; i++) {
+      const a = dirYaw + this.r(-1, 1) * CLASH.spread, sp = this.r(K.speed[0], K.speed[1]);
+      this.put(this.glow, p[0], p[1], p[2], Math.sin(a) * sp, this.r(-1.5, 5), Math.cos(a) * sp, this.r(0.2, 0.55), 0.06, 0.012, i % 3 ? rgb(CLASH.ember) : hot, 1.7, 1, 13, 1.6, 2.6, 1);
+    }
+    if (strong) this.plate(this.ring, p[0], p[1], p[2], dx, 0, dz, 0.22, 0.15, CLASH.ring, 0, 0.22, c, 0.8);
+  }
+
+  /** A cut that landed at p: a slit of light along the blade's path (`along`: unit vector) and sparks thrown the way the blade went. */
+  cut(p, along, heavy, color) {
+    const c = asRgb(color), hot = rgb(SWING.hot), L = heavy ? CLASH.slit.heavy : CLASH.slit.light, [x, y, z] = along;
+    this.strip(p[0] - x * L, p[1] - y * L, p[2] - z * L, p[0] + x * L, p[1] + y * L, p[2] + z * L, 0.13, heavy ? 0.09 : 0.055, 0, 0, -0.7, hot, 1.8, 1);
+    this.put(this.glow, p[0], p[1], p[2], 0, 0, 0, 0.1, 0.3, heavy ? 1.3 : 0.8, c, 1.4, 0.8, 0, 0.001, 0, 0);
+    for (let i = 0, n = this.n(heavy ? 16 : 10); i < n; i++) {
+      const sp = this.r(3, heavy ? 11 : 8);
+      this.put(this.glow, p[0], p[1], p[2], x * sp + this.r(-1.6, 1.6), y * sp + this.r(0, 2.6), z * sp + this.r(-1.6, 1.6), this.r(0.2, 0.5), 0.06, 0.012, i % 2 ? rgb(CLASH.ember) : c, 1.5, 1, 13, 1.8, 2.2, 1);
+    }
   }
 
   /** Sparks shed along a swing's tip path (trails preset > 0). */

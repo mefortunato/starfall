@@ -3,6 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { shootAt } from './helpers/shoot.mjs';
 import { Match } from '../shared/game/match.js';
 import { MATCH, STRUCTURES } from '../shared/game/data.js';
 import { makeItem, abilityParams } from '../shared/game/items.js';
@@ -16,7 +17,7 @@ const last = (got, t) => got.filter((g) => g.t === t).at(-1);
 
 /** One human soldier on team 0 (spawned, moved to mid-field, ready), optionally with an item equipped. */
 function setup({ base = null, tier = 1, traits = [], seed = 9 } = {}) {
-  const m = new Match({ seed, soldiers: 1, settings: { workers: false } });
+  const m = new Match({ seed, soldiers: 1, settings: { extras: false, workers: false } });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier' });
@@ -117,9 +118,10 @@ test('cloak: turrets ignore the soldier; attacking ends it with an event', () =>
   assert.equal(s.target, null);
   const foe = enemy(m);
   place(m, foe, p.pos.x + 6, p.pos.z + 8);
+  p.arsenal.cur = 'pistol';
   assert.equal(m.combat.setTarget(p, m.combat.idOf(foe)), null);
-  m.combat.setAttack(p, true);
-  m.combat.tick(0.05);
+  assert.equal(ab.isCloaked(p), true, 'choosing a target does not');
+  assert.ok(shootAt(m, p, m.combat.idOf(foe)).ok);
   assert.equal(ab.isCloaked(p), false);
   const end = last(got, 'ability');
   assert.equal(end.base, 'program.cloak');

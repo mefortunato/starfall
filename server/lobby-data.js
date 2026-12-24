@@ -11,7 +11,6 @@ export const SETTING_OPTIONS = {
   skill: { recruit: 0.25, veteran: 0.5, elite: 0.8 },                            // bot skill 0..1
   fields: { 3: 3, 5: 5, auto: true },                                            // Control Fields; 'auto' = the seed picks (the default public match)
   pressure: { low: 'low', normal: 'normal', high: 'high' },                      // alien escalation speed
-  combat: { choice: 'choice', tab: 'tab', aim: 'aim' },                          // A.1: each player picks tab-target or aim mode / tab only / aim only (DESIGN §17.17)
 };
 // 'auto' fields is for the server's default match only; a creator picks 3 or 5.
 export const CREATOR_FIELDS = ['3', '5'];
@@ -20,16 +19,14 @@ export const SIZE = { min: 2, max: 10 };   // soldiers per team (humans and bots
 
 /** Defaults for a created match (DESIGN §5). */
 export const SETTING_DEFAULTS = {
-  budget: 'skirmish', size: 5, skill: 'veteran', fields: '5', pressure: 'normal', combat: 'choice',
+  budget: 'skirmish', size: 5, skill: 'veteran', fields: '5', pressure: 'normal',
 };
-// A.1: the combat option (DESIGN §17.17); A.2 folded its default into SETTING_DEFAULTS (the client form lists it). Kept as an alias.
-export const COMBAT_DEFAULT = SETTING_DEFAULTS.combat;
 
 /**
- * Settings that older clients still send (C.1 removed the economy and construction options: there is one of each). They are
+ * Settings that older clients still send (C.1 removed the economy and construction options: there is one of each; `combat` chose between Tab combat and aiming). They are
  * accepted and ignored, so an old client's create message is not refused.
  */
-export const RETIRED_SETTINGS = ['economy', 'construction'];
+export const RETIRED_SETTINGS = ['economy', 'construction', 'combat'];
 
 /** Fields a create message may carry besides `settings`. Anything else is ignored. */
 export const NAME = { max: 24, fallback: 'Match' };

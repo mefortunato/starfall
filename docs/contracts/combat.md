@@ -1,4 +1,10 @@
-# Contract: Phase C (tab-target combat, DESIGN §16)
+# Contract: Phase C (combat, DESIGN §16)
+
+**Superseded in part on 2026-12-23 (DESIGN §16.9).** Tab-target combat is gone. `match.combat` now is: `idOf, resolve, setTarget, targetOf` (the Tab mark),
+`fight, engagedOf, disengage` (the enemy last attacked), `foeOf` (whom pets go for), `inCombat, eyeOf, aimPoint, mend, closestHostile, canAttack, rating,
+hitChance` (turrets), `resolveAttack, turretFire, tick, clear, stillFor, stunned, stats`; see the header of `shared/game/combat.js`. There is no
+`setAttack`, `engage`, `attacking` or `settleLeft`, and no `attack`, `combat` or `aimmode` message. Snapshot `me` = `[hp, credits, respawn, deploy, engagedOf, inCombat]`.
+The target ids and hooks below still hold.
 
 Wave 1 is C.1 alone (combat core). C.2 (actions), C.3 (personal perks) and C.4 (client) build on the C.1 API below;
 their own contracts are added here before wave 2 starts.

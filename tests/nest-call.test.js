@@ -43,11 +43,12 @@ test('a hit home pack member calls only the mates within the call radius, after 
   const n = nestOf(m, 'home');
   const a = [...n.members].find((x) => x.def.speed > 0);
   const others = spread(m, n, a);
-  place(m, p, a.pos.x + 40, a.pos.z);
+  place(m, p, n.x + 20, n.z + 35); // within the pack's leash: past it the retaliation rule answers at once
   m.damageEntity(a, 1, p, 'carbine');
-  run(m, NESTS.call.home.delay * 0.5);
+  const at = { ...a.pos }, hold = (s) => { for (let i = 0; i < s * 20; i++) { Object.assign(a.pos, at); run(m, 0.05); } }; // the fight stays where it was hit
+  hold(NESTS.call.home.delay * 0.5);
   assert.deepEqual(awake(n, a), [], 'nobody before the delay');
-  run(m, NESTS.call.home.delay);
+  hold(NESTS.call.home.delay);
   const woke = awake(n, a);
   assert.ok(woke.includes(others[0]), 'the mate next to it came');
   for (const x of others.slice(1)) assert.ok(!woke.includes(x), 'only mates near the fight');

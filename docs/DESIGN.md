@@ -729,7 +729,10 @@ leaving early forfeits brought gear at the end of the match (or when it closes u
 - **New players:** Fresh matches, a free Tier 1 starter kit (one armor, one implant, one mod) and losing only what you
   bring keep the downside small.
 
-## 16. Combat: tab-target (replaces first-person shooting)
+## 16. Combat
+
+**The current rules are in §16.9 (owner decision 2026-12-23): everyone fights in first person and aims; tab-target combat is gone.** §16.1 to
+§16.3 and §16.8 describe the model it replaced and are kept as history; the action bar (§16.4), perks (§16.5) and pacing goals (§16.7) still hold.
 
 Decided 2026-12-05 by the owner: soldiers fight like a classic tab-target online RPG, not a shooter. You pick a target,
 your weapon auto-attacks it, and you play through positioning, target choice and an action bar. The commander layer,
@@ -973,6 +976,39 @@ Display: fighting target red ring plus an "Engaged" chip; aim target white brack
 
 **As built (C.2).** The match keeps both slots (`shared/game/combat.js`): the aim (`target` message, `targetOf`) and the fighting target (`engage` / `disengage` / `engagedOf`, mirrored on `p.engaged`). The `combat { on, id?, chain? }` message engages, switches or leaves; the old `attack` message is an alias for one release. A fighting target is valid while it is alive, in the match, a soldier (not a commander) or entity or structure, within select range (x1.15 once engaged), not cloaked beyond reveal range, and hostile, or a friendly soldier or structure while you hold the Nano Mender (mending is fighting for a friend). It is checked every tick; chain combat then engages the nearest hostile in weapon range and sight (`AUTO_ATTACK.priority`), else combat ends. `inCombat(p)` = engaged, or hurt within `ENGAGE.hurtWindow` (5 s), sent as `snap.me[6]`; the face assist and N.9 read these. Actions take the target the client sends (its aim), else the aim the match knows, else the fighting target, the first that fits; the match re-checks range and line of sight. Pets assist the owner's fighting target, else the owner's aim; "attack my target" uses the aim, else the fight. A cast holds the auto-attack but keeps the fight. Bots engage their own pick each decision with chain on (the next pick replaces a chained target), and the AI-only sim prints engages, switches and chains.
 
+### 16.9 One way to fight: aim, swing, guard, and mark (owner decision 2026-12-23; built)
+
+The owner asked how tab-target combat sits next to swinging and guarding, and chose to remove it completely. It is in the git history
+(last in commit `e7ba27d`) should it ever be wanted back.
+
+- **Everyone fights in first person**, with the same swinging and guarding. The mouse looks, left attacks, right guards, A/D step sideways. There is no
+  match option, no mode switch, no auto-attack, no chain combat, no face assist, and no waiting to stand still before a gun fires.
+- **What you hit is hit.** No roll for soldiers. Attack rating and DEF change the damage instead: `COMBAT.rating`, between x0.5 and x1.6. Turrets still
+  roll, so moving and cover still help against them. The outnumbered DEF bonus went with the rolls.
+- **Tab marks, it never attacks.** The first press takes the enemy nearest the crosshair, the next ones go round the others. The mark is used by friendly
+  actions and the Nano Mender (a marked friend), by pet orders, and by enemy actions with `directed: true` (Herald: Expose Weakness), as long as
+  the target is in range and in sight. All other enemy actions go to what the crosshair is on. With nobody marked: the friend you look at, else yourself; a pet
+  takes the enemy you last hit.
+- **So marking is the craft of the support and pet professions:** Lifewright, Beastcaller, Dronewright and in part the Herald. Aegis, Ravager and Deadeye
+  aim everything themselves.
+- **The fight.** The last enemy you attacked is "engaged" for `FIGHT.window` seconds (the red "Fighting" plate); "in combat" also counts being hurt lately.
+- **Swing assist** (for people who don't play first-person games; on by default, off in the key-binding screen). While a swing winds up, the view leans at most
+  0.9 rad/s toward the enemy it was started at, if that enemy was within 0.85 rad of the view and 0.7 m past reach. That is about half as fast as an enemy circles at arm's
+  length, so good footwork still beats it. It is off between swings and gives way when the mouse pulls the other way. `CONTROLS.swingAssist`. It changes only where the player looks: the match's rules are the same for all.
+- **Bots** aim with the skill model of `bot-aim.js` (reaction, spread, tracking lag) and swing and guard like people.
+
+**Race balance (X.7, built 2026-12-23).** The §17.8 numbers were tuned with a carbine for everybody. With the weapons soldiers really carry, two-on-two bot
+squads (`tools/pair-balance.mjs`) won Graven 65 to 71%, Lumen 67%, Kestrel 43 to 45% against Terran 50%. Two causes, found by changing one number at a time:
+- **Health decides even fights.** With equal health Graven and Kestrel fight a Terran evenly. Graven 225 -> 180, Kestrel 135 -> 152 (no race is more than 15% from Terran).
+- **Lumen healed inside duels.** Regeneration started 2 s after a hit, less than the gap between two blows. Now 4 s (`regenDelay` in `races.js`), longer than the slowest
+  swing. Their pets healed with no delay at all; they follow the same rule.
+
+Pairings: Graven Aegis lost the full-speed Iron Stance, the bigger Second Wind and 15 hp; Lumen Dronewright the drone's extra health and damage; Lumen Aegis takes 45% less
+damage in Iron Stance (was 40%); Lumen Lifewright's Renewal +40% (was 25%); Kestrel Deadeye +8% crit (was 4%).
+Result (40 seeds, 80 fights a row, about 6 points of noise in a row, 2 in a race): **Graven 57%, Lumen 55%, Kestrel 51%**; core pairs average 59%, niche 54%. In that run 12 of 21 pairs
+are inside the §17.8 bands (9 before), and the misses are within a row's noise of them. **One on one** the bodies still differ, because bots fight almost the same way every time: without
+pairings and with the light or heavy unit, Graven win about 70%, Lumen about 48%, Kestrel about 36%. Bots make little use of Kestrel speed and jumps or of a Graven's big outline, so playtest before going further.
+
 ### 17.11 Lure: a single-mob pulling tool for camps (owner note 2026-12-06; built in N.5c, as-built note at the end)
 
 Problem: early on, a lone soldier cannot clear a Brood camp because walking in to aggro one mob wakes the ring (aggro radii
@@ -1177,6 +1213,8 @@ Built in N.1a (data `shared/game/professions-data.js`, system `shared/game/syste
 Built in N.2a (data `shared/game/melee-data.js`, `combat-data.js`, `data.js`; system `shared/game/systems/melee.js`; client
 `client/src/systems/melee.js`, `effects.js swing`, `viewmodel.js`). N.2b (`wp/N.5b-bot-camps-kiting`) added kiting and the stall
 detector for bots (below).
+
+*(2026-12-23: the rule that ranged weapons wait until you stand still went with tab-target combat, §16.9. Spitters keep it.)*
 
 - A real mix of melee and ranged weapons and actions. **Ranged weapons cannot be fired while moving.** A soldier counts as moving
   when its server-tracked horizontal speed is above `COMBAT.movingSpeed` (0.8 m/s). The next attack waits until it has stood
@@ -1836,7 +1874,10 @@ The owner dislikes the generated race models and prefers existing assets. Direct
 
 Other ready-made art, all found on Quaternius pack pages (CC0, glTF) unless noted: **vegetation** from Stylized Nature MegaKit (116 models, 40 trees; decided, Q.6); **creatures** from Ultimate Monsters (50 animated) and the Sci-Fi Essentials Kit enemies (eye drone, quad shell, trilobite) (Q.7); **guns** from Sci-Fi Modular Gun Pack (78 modular parts and assembled guns) and the Essentials Kit guns (pistol, revolver, rifle, sniper) (Q.8), mapped by weapon id to parts and sockets in data; **melee** from CC0 packs on itch.io and the Quaternius Modular Weapons Pack (medieval; Blender conversion to glTF), with the sci-fi energy edge added in code because no free sci-fi blade pack exists (Q.9); **props and pickups** from the Essentials Kit (crates, barrels, lockers, grenade, mine, health pack) (Q.10). The Modular Sci-Fi MegaKit (277 grid-based interior pieces) is for corridors and rooms and does not suit outdoor base building. Buildings and the stronghold stay procedural for now: no ready-made set matches our structure types. Gameplay data (hit boxes, stats, timings) never changes because of a model swap.
 
-### 17.17 Aim mode: first-person shooting beside tab-target (owner request 2026-12-12; planned, Track A)
+### 17.17 Aim mode: first-person shooting beside tab-target (owner request 2026-12-12; built in Track A)
+
+*Since 2026-12-23 this is the only way to fight (§16.9): the match option, the switch and its delay, and everything about mixed modes below are gone. Shot
+validation, lag compensation, hit feedback and the bots' aim still work as described.*
 
 Tab-target (§16) stays the base combat model. **Aim mode** adds a true first-person shooter way to fight next to it.
 Each player picks their mode and can switch during a match. Aim mode takes more skill, so its hits deal a little more damage.
@@ -1985,3 +2026,282 @@ live in `camps-data.js`; the starting values below are for the balance pass to t
 - **Implant trim:** `IMPLANT_TRIM` tuned from `0.85` to `0.75` (`3 × 0.75 = 2.25×`, +12.5% over the old 2-slot cap instead of +27.5%).
 - **Set bonus:** `ARMOR_SET_BONUS.enabled` remains `false` so mixed sets from different camp signatures stay viable without adding power creep.
 - **Camp vs supply share:** `CAMPS.loot.mob.chance` raised `0.30 → 0.35`, `boss.chance` `0.40 → 0.50`, and supply crate intervals paced (`150 / 180 / 210 / 240 s`, Fresh `items: [1, 2]`). Sims (`seed 7`) across Fresh (`0`), Skirmish (`8`), and Veteran (`24`) yield 23, 34, and 24 camp items (5–7 camps cleared) and keep bots near budget (`8.2`, `11.4–13.3`, `23.3–27.0` avg rating).
+
+### 17.19 Melee duels and frame progression (owner request 2026-12-22; M.1 and M.2 are built, the rest is a proposal)
+
+The owner wants the arc and the melee of Savage XR: a quick, weak starting body; a stronger one when the commander's tech allows;
+a slow, powerful one late; duels decided by blocking; ranged weapons that matter without taking over. Rules and feel only: names,
+art and numbers here are our own.
+
+**What the reference does** (official unit, weapon and gameplay pages; community wiki; older S2 Games unit page)
+
+| | Tier 1 | Tier 2 | Tier 3 |
+|---|---|---|---|
+| Player price (gold) | free | 2500 | 4000 |
+| Needs | nothing | stronghold level 2 + research | stronghold level 3 + research |
+| Health (wiki, XR) | 250 | 400 | 550 |
+| Health (S2 page, original game) | 250 | 500 | 1000 |
+| Damage / attack speed rating (S2 page) | 50 / 7 | 80 / 5 | 120 / 3 |
+| Ranged weapon price at that tier | free | 250 | 500 |
+
+- All three human bodies have the **same speed rating** (7/10) on the S2 page. The heavy one is slow in its *swing*, not its legs; its swing is wide.
+- The middle body has the best melee damage over time; the heavy one trades that for health and reach.
+- A block stops the hit and **briefly stuns the attacker**; the blocker cannot walk meanwhile. Exact timings: not found.
+- Everyone always carries a melee weapon, plus at most one ranged weapon, with limited ammo.
+- The upgraded body costs about ten times the upgraded gun, and is lost on death.
+- Free bodies stay useful: they build and mine best, and a skilled one can beat a heavy ("not easy, but doable").
+
+**Where Starfall differs** (measured 2026-12-22 on `fe008c6`)
+
+1. **No defence to time.** Nothing blocks or parries. Stagger is a rolled stun on a 14 s cooldown.
+2. **A hit means little.** `COMBAT.pvpDamage` 0.22 leaves an Arc Blade hit at 5% of a Terran's health: 21 landed hits to kill.
+3. **Melee loses on paper.** Sustained auto-attack damage on a soldier per second: Service Blade 2.7, Arc Blade 4.2, Breaker 5.8;
+   free pistol 4.9, carbine 7.0. (Melee specials narrow this in real duels.)
+4. **Melee replaces the gun.** It uses the primary slot, so a rifleman has no answer up close.
+5. **Tech is over early.** AI matches (seeds 7, 11, 23) run 24 to 30 min; Armory, Nanotech Lab and Siege Foundry are all up by 3:51 to 5:14.
+6. **No body tier.** Health comes from race (135 to 225) and profession, fixed at join. Later power is private (perks, gear) and hard to read on an enemy.
+7. **Soldiers rarely fight soldiers.** Same three matches: 204 of 249 soldier deaths (82%) were to the Vey, 37 (15%) to enemy soldiers.
+
+**A. Guard and committed swings** (new system `guard`, extends `melee`)
+- Every melee swing has a visible **windup**, then lands on whoever is in reach and in front at that moment. No hit roll for melee
+  in either combat mode: guarding and footwork are the defence. AR against DEF becomes a small damage modifier (at most ±15%).
+- **Guard** (hold a key): covers a 120° front arc, stops you walking, drains stamina. A guarded swing does 15% damage and
+  **staggers the attacker**, opening a counter-hit. Sides and back are open. A guard held over 1.2 s still reduces damage but no
+  longer staggers, so it must be timed, not held.
+- Guarding also halves frontal ranged damage, at a stamina cost per hit.
+- Lunge stays the gap closer and the way round a guard. Stagger becomes a **guard break**: slow, obvious, beats a held guard, loses to a swing.
+- **Latency:** the server rewinds a guard press by up to `AIM.maxRewind`, as aim shots already do. The shortest windup is 0.45 s, or online players could not react.
+- Vey melee attacks use the same windup and guard, so fighting creatures teaches duelling.
+
+**B. A melee weapon for everyone.** Pistol, one optional ranged primary, and the frame's own melee weapon, on a one-key swap.
+Service Blade, Arc Blade and Breaker become the Light, Medium and Heavy melee weapons. The Breach Ram stays a bought primary.
+
+**C. Three frames, chosen at each deploy, paid in credits, lost on death**
+
+| Starting values (Terran) | Light | Medium | Heavy |
+|---|---|---|---|
+| Unlock | always | Stronghold II | Stronghold III |
+| Price (credits) | 0 | 150 | 350 |
+| Health | 160 | 220 | 290 |
+| Damage to a soldier per melee hit | 28 | 38 | 54 |
+| Windup / interval (s) | 0.45 / 1.3 | 0.55 / 1.6 | 0.8 / 2.4 |
+| Stagger suffered when guarded (s) | 0.9 | 1.1 | 1.5 |
+| Jog speed | 100% | 97% | 90% |
+| Sprint cost | x1 | x1.1 | x1.4 |
+| Special | gathers and builds 25% faster, captures normally | best melee damage over time | wide swing hits several; cannot hit what hugs it |
+
+- **Race** becomes a modifier of about ±10% health instead of 135 to 225; Graven would otherwise be a free Medium. **Profession** is unchanged and works in any frame.
+- Perks and gear together are capped at +25% health and +25% damage, below one frame step, so the frame is what you read on an enemy.
+- Frames must be recognisable by silhouette at 40 m, with the frame shown on the target plate and team window.
+- A kill pays a bounty of 25% of the victim's frame price, so feeding Heavies costs the team.
+
+**D. Commander tech that lasts the match**
+
+| Step | Cost (flux) | Needs | Target time | Opens |
+|---|---|---|---|---|
+| Stronghold II | 600, 60 s | Armory | 6 to 8 min | Medium, Scattergun, Breach Ram, Siege Launcher |
+| Stronghold III | 1200, 90 s | II + Nanotech Lab or Siege Foundry | 13 to 16 min | Heavy, Rail Lance, Bastion Cannon |
+
+Lost tech buildings close what they opened for *new* deploys only. Tier II should tempt a commander away from turrets and wells;
+if everyone always rushes it, the price is wrong. Announce it to both teams: the enemy's next tier is a threat to answer.
+
+**E. Ranged keeps its place.** Keep the settle rule. Add **limited reserve ammo** (about 3 magazines, refilled at the stronghold,
+relays, Vault and from kills). Raise ranged damage to soldiers about 25% (0.22 to 0.28) so a volley matters, with prices of 0, 60
+and 120 credits by tier. Intended rule: ranged wins beyond about 20 m or with a teammate in front; melee wins once it arrives.
+
+**F. Bring soldiers together.** Target: at least half of soldier deaths to enemy soldiers in the AI sim. Fewer creatures near the lanes,
+lower Vey damage to soldiers, more bots sent to open fields. Do this after A to C, or players meet more often in fights that are not yet fun.
+
+**F as built (M.4, 2026-12-23).** The owner raised the target: 75 to 80% of soldier deaths to enemy soldiers, the rest to camp bosses, not
+their adds. Creatures and camps are weak and unsocial: a place to build charge and find gear before an assault. Older creature, camp and
+nest numbers elsewhere in this document are superseded by the data files.
+- *Creatures* (`aliens-data.js`, `nests.js`, `camps-data.js`): less health, far less damage to soldiers (structure damage kept through
+  `structMul`), shorter aggro, 5% per threat step instead of 12%, help only from a mate within 5 m. The camp boss wakes when hit, when its
+  whole ring is dead, or up close; its reflect is unchanged, so the ring still has to be cleared. Creature kills pay 12 charge, bosses 40.
+- *Assaults* (`commander.js`, `ASSAULT` and `WAVE` in `bots-data.js`): from 7:00 and every 3.5 min the AI commander gathers everyone but a home
+  guard at a rally point and pushes together. Members leave fields, ore and camps. The fallen do not trickle after it.
+- *Home alarm* (`HOME_ALARM`): two enemies seen at the base, or one hitting it, call everyone home, also from fields, camps and an assault;
+  defenders go at the attacker they see. Without it two assaults passed each other and a base fell at 11 minutes.
+- *Measured* (12 AI matches, 5 soldiers a side): 77% of soldier deaths to enemy soldiers (51 to 89% a match; 5 to 22% before), 7% to camp
+  bosses, about 16% to everything else; matches 20 to 26 min.
+- *Fields:* every second window is the centre field (`WINDOWS.centreEvery`); bots answer fields up to 700 m away.
+- *Bots that never arrived:* bots got stuck on their own gate walls (now exact in `nav.js`; gate gap 7 m), took camp creatures for raids on
+  the base, and froze beside camps (`campAvoid`).
+- *Units:* `UNIT_CAP` and `BOUNTY` in `units-data.js`, applied in `systems/units.js`.
+- *Hive Surge:* structures take +1.5 per 90 s step instead of +0.75, because soldiers fighting each other lengthened matches.
+
+**Paper check.** A simple model of A and C (4000 fights each; guard read chance 30% average, 55% skilled; no movement, races, perks or gear):
+equal fights last 11 / 13 / 18 s of contact (Light / Medium / Heavy). An average Light beats an average Medium 15% and an average Heavy 2%;
+a *skilled* Light 41% and 17%; two average Lights beat an average Heavy 63%. Steeper steps (health x1.6 / x2.2, as in the reference)
+gave a skilled Light only 8% against a Heavy, hence the flatter ones here. A skilled Light against two average Lights wins about 1%:
+below the §16.7 goal, to be fixed by movement or a longer stagger. The model says the numbers are a sane start, not that it is fun.
+
+**Order**
+
+| Package | Contents | Done when |
+|---|---|---|
+| M.1 | A and B for Light only, bots that guard by skill, a solo **Duel Yard** (1v1 against a bot, five skill levels) | the owner enjoys ten duels in a row |
+| M.2 | C and D, AI commander researches tiers, bots buy frames | sim: II at 6 to 8 min, III at 13 to 16 min, all frames fielded, matches still end |
+| M.3 | E | duels at 5, 20 and 40 m favour melee, neither, ranged |
+| M.4 | F, cap on perks and gear, bounty | 75 to 80% of soldier deaths are to soldiers |
+
+M.1 is the gate: if the duel is not fun, the rest will not save it.
+
+**M.1 as built (2026-12-22, prototype).** Lives behind the match setting `guard`, which only the Duel Yard turns on: the normal
+game is unchanged. Numbers are in `guard-data.js` and `duel-data.js`; they win over the sketch above. What measuring changed:
+
+- Quick swing 28 damage, 0.5 s windup, one per 1.35 s; guard up in 0.05 s. A shorter windup could not be guarded on sight.
+- Guard break 18 damage, 0.8 s windup; beats a guard, and is stopped by any hit during its windup. Lunge ends in an ordinary swing.
+- A guard lets 15% through. Raised less than 1.2 s before the blow it also staggers the attacker 0.9 s: long enough for one sure counter.
+- Bots against bots (60 duels a pair, `node tools/duel-yard.mjs`): median duel 12 to 17 s. Level 2 beats 1 by 51 to 9, 3 beats 2 by 55
+  to 5, 4 beats 3 by 42 to 18, 5 beats 4 by 33 to 26. Scripted stand-ins for people say little about fun: only playing does.
+
+Looks (2026-12-22, after the owner's first playtest: fun, difficulty scales well, visuals too basic): moves are authored poses in
+`client/src/blade-moves-data.js` (body and first person), played by `blade-moves.js` and timed to the match's windup, so the blade is on
+the target when the blow falls. Quick swings alternate forehand and backhand; guard, guard break, Lunge and stagger have their own poses.
+The wrist stays nearly straight in
+every pose (`swordGrip` in `hands.js`; `tests/blade-moves.test.js` holds the limit). `blade-fx.js` draws the trail along the blade's real path, the lit edge of a windup and the guard's ward, whose rim burns down while it
+can still stagger.
+
+**M.2 as built (2026-12-23, owner request: "different units within each race, each unit uses a different weapon attached to a different play
+style, the first quick to attack and block with weaker attacks, the top slower but stronger").** `units-data.js` holds every number and wins
+over sketch C. Frames are called **units** and have names per race.
+
+| | First, Quick | Second, Steady | Top, Crushing |
+|---|---|---|---|
+| Weapon | blade | arcblade | breaker |
+| Price, needs | free | 150, Armory | 350, Armory + Nanotech Lab |
+| Health on top of the race, speed | +0, 100% | +60, 97% | +130, 90% |
+| Quick swing: damage, windup / interval (s) | 19, 0.4 / 0.8 | 38, 0.6 / 1.65 | 56, 0.85 / 2.4 |
+| Guard: up in, counts as timed for the first (s), lets through | 0.05, 1.1, 20% | 0.08, 1.5, 8% | 0.18, 0.8, 30% |
+| Of its own | can swing again almost at once | widest guard; the swing after a timed guard does x1.3 | hits up to three in a wide arc; 35% always passes a guard |
+| A timed guard staggers the attacker for (s) | 1.55: two swings | 1.1: one swing | 0.6: none |
+
+- **Melee weapons are not sold.** The unit brings its weapon; a gun is a separate purchase, and the Breach Ram stays one. A remembered loadout with a bought melee weapon becomes the unit that carries it.
+- **Guard and committed swings run in every match**, in both combat modes, against soldiers, creatures and structures; a guard softens creature bites. Melee has no hit roll any more, so AR and DEF no longer decide it.
+- **Bots** buy units by role and credits (melee fighters the best they can pay for, others a gun first; all keep a small reserve) and guard by skill.
+- **Looks:** each unit has its own move set in `BLADE_SETS`: alternating cuts, a rising cut and a cleave, two-handed sweeps, so the unit you face can be read from its stance.
+- **Measured** in the Duel Yard (after the owner's second note, 2026-12-23: a quicker first unit, and blocks that open for two, one and no swings): first against
+  first takes 14 to 17 s (median). At equal skill the higher unit nearly always wins; skill turns it: a level 5 first unit beats a level 2 second unit
+  48 to 12 and takes 20 of 60 from a level 2 top unit. Holding the attack button keeps swinging at the unit's pace, in both combat modes. AI matches
+  on seeds 5, 7, 11 and 23 all end, in 17 to 28 min, with all three units fielded.
+- **Left out:** Stronghold II and III (units open with today's buildings, so top units come early), sprint cost and faster gathering per unit, the
+  flatter race health (Graven keep their lead), kill bounty, and lag compensation for swings, so guarding online costs you your ping.
+
+**Later (owner direction 2026-12-22): extra combat per profession.** Melee stays the base for everyone. As the match progresses each profession
+opens one further kind of combat of its own: one gets the ranged weapons of today, pet professions get pets, the doctor better poisons, the
+tank something still to be designed. Designed in §17.20, together with the ranged balance; it replaces part E above.
+
+Limits of M.1, lifted by M.2 except for lag compensation and race: swings hit soldiers only (not structures or creatures); no lag compensation, so solo only; aim mode only; both
+sides have equal health and speed and no regeneration whatever their race.
+
+**Owner decisions needed** (as asked before M.2; what was built is above)**:** (1) melee drops its hit roll in tab-target too (changes §16.3); (2) race health flattens to ±10%;
+(3) contact time falls from 20 to 30 s (§16.7) to about 11 to 18 s, with approach and disengaging on top; (4) both factions get guard and Lunge.
+The reference gives one side block and the other leap; that could come later as faction flavour.
+
+### 17.20 Extra combat per profession, with the ranged balance (owner direction 2026-12-22; built 2026-12-23)
+
+Melee stays the base for everyone. As the match goes on, each profession opens **one more way to fight** on top of it. Replaces part E of
+§17.19 and most of its package M.3. All numbers are starting values for the data files.
+
+**What the references do.** From guides read on 2026-12-23; marked (m) where only a machine summary of the page was available.
+- *Savage*: everyone has melee and guard; ranged weapons, items and traps come on top and run on **limited ammo or mana** (m for mana).
+  A guard stuns the attacker; the other side leaps, which costs stamina. Items (m): slowing traps, mines, sensors, splash immunity, demolition charges.
+- *Anarchy Online*: tanks taunt and return damage (m); doctors poison and **slow attack speed**; engineers have a robot plus defensive and
+  offensive auras; meta-physicists have pets that attack, heal or confuse; bureaucrats charm, root and calm (m); shades strike from behind and
+  drain life (m); agents deliver aimed shots from concealment.
+
+**What we measured** (2026-12-23)
+
+| Question | Answer | So |
+|---|---|---|
+| What does more damage buy in an even duel? (Duel Yard, first units, 120 rounds each) | +10% wins 72% at level 3, 53% at level 5; +20% wins 74% and 71%; +50% wins 93% and 76% | an extra may not be a constant bonus; it must be spent, seen and answered |
+| Real damage pace of an even duel | 160 health in about 15 s: 10.7 per second | 1 health per second of anything is worth about +10% |
+| Today's pets against a soldier, every hit landing | Ridgeback 4.4 per second (+41%), Wisp Drone 3.3 (+31%) | both far too strong in a duel; halve them against soldiers |
+| Carbine on someone crossing 40 m (about 2.5 s of fire, 80% hits) | about 29 health, 18% of a Terran | already worth about as much as +20% damage: **do not raise ranged damage** (§17.19 E proposed +25%) |
+| Who breaks structures? (AI matches, seeds 7, 11, 23) | soldiers' own weapons deal 11 to 17%; the launcher at most 1% | taking guns from most soldiers does not endanger the end of a match |
+| When are levels reached? (median soldier, same matches) | level 3 at 3 to 6 min, 8 at 8 to 14, 13 at 13 to 22 | personal level can pace this; buildings cannot (all up by about 5 min) |
+
+**A. Rules for every extra**
+
+1. **Melee pays for it.** Extras cost **charge** (0 to 100, 40 at deploy). Charge comes only from fighting hand to hand: a landed quick swing
+   gives 7 / 13 / 19 by unit (the same per second), a timed guard 15, a creature killed in melee 8. None comes back by waiting.
+   The Deadeye uses ammo instead, and gets rounds back the same way.
+2. **Everything has an answer** that a melee fighter always has: guard it, sidestep it, interrupt it or break it. Each has a visible tell of
+   at least 0.4 s, the shortest windup in the game.
+3. **Three ranks.** Rank I at personal level 3 with an Armory, rank II at level 8 with a Nanotech Lab, rank III at level 13. Ranks last
+   for the match, through death. Losing the building closes nothing already opened. Before rank I everyone fights with the blade alone.
+4. **Two new buttons at most.** Rank I opens the first, rank II the second, rank III changes how they work. Today's profession actions stay
+   (same ids, so the race synergies of §17.8 keep working) except where the table says otherwise.
+5. **Smaller than a unit.** Target win rate in an even duel against someone with no extra: rank I at most 60%, II 65%, III 70%. The next
+   unit up wins about 95%, so the body and the blade stay the big decisions. Two professions of equal rank stay within 40 to 60%.
+
+**B. The seven**
+
+| Profession | Extra | Rank I | Rank II | Rank III | Answer |
+|---|---|---|---|---|---|
+| **Aegis** (tank) | **Retaliation:** guarding is its weapon; a timed guard gives 25 charge, not 15 | **Shockwave** (50): slam, 0.7 s tell, 6 m cone, 12 damage, 0.6 s stagger, passes a guard | **Chain** (40): hook thrown 14 m, 0.5 s tell, drags the target to 3 m | **Bastion:** its guard also covers allies within 3 m behind it, and 30% of a guarded shot flies back | jump or step out of the cone; guard stops the hook; go round the guard |
+| **Lifewright** (doctor) | **Toxins:** wins slowly, by lasting | **Envenom** (30): for 8 s landed swings leave a dose, up to 3; each 0.6 health per second for 5 s | **Lethargy** (45): vial thrown 12 m, 3 m cloud; swings (windup and interval) 15% slower in it and 4 s after | **Contagion:** doses jump to enemies within 6 m when the victim dies; a third of the poison's damage heals the Lifewright and the nearest ally | a guarded swing leaves no dose; back off until doses fade; leave the cloud |
+| **Herald** (support) | **Command:** controls the ground and who stands on it | **Standard** (50): banner for 12 s, 10 m; allies near it gain charge and stamina 50% faster | **Hold** (45): roots one enemy at 15 m for 1.5 s, 0.6 s tell; they can still guard and swing | **Compel:** Hold on a creature under half health makes it fight for you for 45 s; one at a time, no bosses | knock the banner over (60 health); break sight during the tell; kill the creature |
+| **Ravager** (burst) | **Ambush:** gets behind you | **Vault** (30): leaps over a foe within 8 m, lands behind, can swing 0.35 s after landing | **Veil** (60): 4 s as a faint shimmer, unseen beyond 8 m; ends on attacking or being hit | **Bloodletting:** swings from behind or on a staggered foe do +25%, half of the added damage heals | turn as it lands; back to a wall; any hit ends the Veil |
+| **Deadeye** (ranged) | **Marksmanship: today's guns, for this profession only** | Pulse Pistol, plus Assault Carbine or Scattergun for credits | Rail Lance for credits | **Dead Rest:** after 2 s standing still the next shot is a sure critical hit | guard halves shots; cover; close in: the gun needs 0.6 s to put away |
+| **Beastcaller** (pet) | **The Beast** (nothing before rank I) | **Call Beast:** young Ridgeback, 200 health, half damage to soldiers | **Pounce** (40): 0.6 s crouch, then it leaps and pins for 0.8 s | full-grown (340 health), plus a **Shrieker** whose cry (1 s tell, every 12 s) stops guards going up for 1 s within 6 m | guard blunts bites and stops the Pounce; a timed guard staggers the beast; kill it: 45 s wait |
+| **Dronewright** (pet) | **The Workshop** (nothing before rank I) | **Wisp Drone:** as now, half damage to soldiers, hovers at 2 m so blades reach it | **Tripwire** (40): mine, arms in 2 s, seen within 10 m, 20 damage and 0.5 s stagger; three at most | **Siege Rig:** the drone can carry the Siege Launcher, against structures only | swat the drone; walk round the mine or throw something at it |
+
+- *Provoke* finally means something to people: for its 6 s, enemy soldiers in reach deal 25% less to anyone but the Aegis.
+- A landed swing by a pet's owner also mends the pet by 5% of its health, so the owner fights beside it rather than behind it.
+- Poison check: 3 doses are 1.8 health per second, about +17% while full; at half the time full, about +8%.
+
+**C. Ranged balance**
+
+- **Only the Deadeye has guns.** Everyone else gives up the Pulse Pistol and the primaries. All keep two Frag Grenades (credits) as the
+  one thing to throw. The Breach Ram stays for everyone; the Siege Launcher moves to the Dronewright; the Nano Mender to the Lifewright and Dronewright.
+- Damage to soldiers stays at 0.22, the settle rule stays, a gun still costs credits that could have bought a better unit.
+- **Reserve ammo:** three magazines. Refilled at the stronghold, relays and the Vault; a landed swing returns a tenth of a magazine.
+- Target, Deadeye against a first unit of equal skill, starting at 40 / 20 / 5 m: Deadeye wins 65% / 50% / 35%.
+- Ranged perk cards are offered only to the Deadeye; each other profession gets two or three cards for its own extra in their place.
+
+**D. Bots.** Each button gets a use rule beside the profession rules in `bot-roles.js`, and answers scale with skill as guarding does (`GUARD_BOT`).
+Bots take the extra that fits their role; without guns the bot styles `rifleman` and `marksman` need new weapons or new names. A ranged bot
+survives only as a Deadeye, at most one per four soldiers. The sim must show every button used, by every profession, in every seed.
+
+**E. How it is built.** One new system, `systems/extras.js`, owns charge, ranks and gates; numbers and texts in `extras-data.js`; the buttons are
+ordinary actions on the C.2 registry (`extra.<profession>.<name>`), pets stay in `systems/pets.js`. Charge is one number in the soldier's
+own snapshot; a rank opening, a banner, a mine and a dose count are events.
+
+| Package | Contents | Done when |
+|---|---|---|
+| X.1 | Charge, ranks, the bar on the HUD; **Aegis and Lifewright**; the Duel Yard picks profession and rank for both sides | the owner enjoys both; win rates inside rule 5 |
+| X.2 | **Deadeye**: guns gated, reserve ammo, no pistol for others, bots re-armed; the yard gets a start distance | the three distances of C; AI matches still end |
+| X.3 | **Ravager and Herald** | as X.1; every button used in the sim |
+| X.4 | **Beastcaller and Dronewright**; launcher moved | as X.1; a pet duel stays inside rule 5 |
+| X.5 | Perk cards, race synergies, all 21 pairings at every rank, full matches | all pairings within 40 to 60% |
+
+X.1 comes first because it holds the two newest ideas, one that attacks by guarding and one that wins by waiting, and needs no change to normal
+matches while it is tried in the Duel Yard.
+
+**Risks.** (1) Guns disappear for six professions of seven: a big change to how a match looks and to people who like shooting. (2) A soldier
+without a gun cannot answer a turret or someone on a wall except with grenades, the Ram or the Chain; watch it in X.2. (3) Stagger from many sources could
+chain: after any stagger, 1.5 s without another from an extra. (4) The yard measures bots, which answer by numbers; whether a tell can be
+read is for people to say.
+
+**As built (2026-12-23).** `extras-data.js`, `arms-data.js` and `PET_RANKS` hold the live numbers. What differs from the tables above, after
+measuring bot against bot:
+- Rank III opens at personal level 11, not 13: AI matches end after 18 to 34 minutes, and at 13 most soldiers saw it only at the very end.
+- Shockwave 14 damage, 0.9 s stagger, 0.6 s tell. Poison 0.52 per dose and second; a quarter of it heals. Veil hides beyond 6 m.
+- The Standard also quickens swings, by 10%, and by 12.5% from rank III. Hold costs 35 and held soldiers take 25% more from blades.
+- Pounce costs 55 and also takes creatures. The Shrieker rides on the great beast's back. The drone fires the launcher by itself, at structures.
+- Pets deal 10 to 16% of their damage to soldiers, not half.
+- The Deadeye changes between gun and blade in 0.6 / 0.35 / 0.25 s by rank, and its shots hurt soldiers 15% more at rank II, 35% at rank III: the
+  Rail Lance alone was weaker up close than the Carbine it replaces.
+- Bots: in a battle they pick one opened move at random to save charge for, so dear moves are seen too.
+
+Shares of wins in the yard (`tools/duel-yard.mjs --pairings <rank>`, levels 3 and 5 together, 12 m apart, two runs of 400 rounds averaged): every pairing lies between
+about 39 and 61%. Against someone with no extra: rank I 49 to 60%, II 53 to 66%, III 55 to 70%. The Deadeye from 40 / 20 / 5 m (200 rounds a level):
+rank I 50 / 53 / 61%, II 55 / 48 / 49%, III 65 / 56 / 50%, against the 65 / 50 / 35% aimed for: its blade is as good as anyone's, so it is not weak up close. In eight AI matches (seeds 3, 5, 7, 11, 13, 17, 23, 31) every match
+ended and every move was used in at least three of them; a move is missing from a match where nobody plays its profession, or its rank opens late.
+Not measured: people against people, and whether every tell can be read.
+
+**Owner decisions** (taken as recommended while the owner was away; easy to turn back in `arms-data.js` and `extras-data.js`). (1) Do all others really lose the pistol? Recommended: yes, or the pistol stays the default answer to
+everything. (2) Pets only from rank I, about 3 to 6 minutes in? Recommended: yes, as everyone starts with the blade. (3) Does the launcher
+move to the Dronewright, or stay with the Deadeye? Recommended: Dronewright.

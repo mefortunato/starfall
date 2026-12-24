@@ -1,41 +1,38 @@
-// Client half of aim mode (shared/game/systems/aim.js, A.1; DESIGN §17.17): the toggle, the first-person lock, the crosshair,
-// firing and the hit markers. The server decides everything; this only sends intents and draws predictions.
+// Client half of aiming (shared/game/systems/aim.js; DESIGN §17.17): how a soldier looks and fires. The server decides
+// everything; this only sends intents and draws predictions.
 //
-//  - Toggle: the `aimMode` key (default Alt+`, rebindable) or the Aim button beside the Combat button; sends `aimmode { on }`.
-//    The switch takes the server's delay: the button shows the countdown, a refusal shows a toast. Only when the match option
-//    `combat` is 'choice' (welcome.sys.aim.combat): 'tab' never enters aim mode, 'aim' is always in it.
-//  - In aim mode: the camera is forced to first person (camera-rig.js force1p), the pointer is locked and the mouse always
-//    looks, A and D strafe (controls.js reads game.inputMode.turnIsStrafe), the left button fires the held weapon at its rate
-//    (hold for automatic weapons) as `shot { o, d, ts }`: o = the camera eye, d = the camera forward, ts = the match time of
-//    the world being drawn (game.renderMatchTime). The muzzle flash and tracer are drawn at once; the ammo is spent here too
-//    (game.inputMode.ownsAmmo stops the later `hit` event from spending it twice); the server's `hit` events make the markers.
-//  - Esc or a lost pointer lock pauses firing (click to resume); leaving the mode gives the old camera and keys back.
+//  - The camera is held in first person (camera-rig.js force1p), the pointer is locked and the mouse always looks. The left
+//    button swings the unit's weapon or fires the gun in hand (hold to go on) as `shot { o, d, ts }`: o = the camera eye,
+//    d = the camera forward, ts = the match time of the world being drawn (game.renderMatchTime). The muzzle flash and tracer
+//    are drawn at once; the ammo is spent here too (game.inputMode.ownsAmmo stops the later `hit` event from spending it twice);
+//    the server's `hit` events make the markers. The right button guards (systems/guard.js).
+//  - Esc or a lost pointer lock pauses firing (click to resume). A window that needs the mouse (AIM_UI.panels), the chat and
+//    death give the cursor back; it is taken again when they are over.
 //
-// game.inputMode (null outside aim mode) is the generic hook the rest of the client reads; see game.js.
+// game.inputMode (null for a commander) is the hook the rest of the client reads; see game.js.
 
 import './aim.css';
 import * as THREE from 'three';
 import { WEAPONS } from '../../../shared/game/data.js';
 import { WEAPON_COMBAT } from '../../../shared/game/combat-data.js';
 import { canFire } from '../../../shared/game/arsenal.js';
+import { tierOfWeapon } from '../../../shared/game/units-data.js';
 import { isMelee } from '../../../shared/game/melee-data.js';
 import { AIM_UI } from '../aim-ui-data.js';
-import { aimHelp, toggleBlock, wantedMode, refusalText, shouldFire, crosshairState, HitMerger, markerKind, wireDir, nextShotAt, swingEnd } from '../aim-ui-logic.js';
-import { comboLabel, matches } from '../keybinds.js';
+import { aimHelp, shouldFire, crosshairState, HitMerger, markerKind, wireDir, nextShotAt, swingEnd } from '../aim-ui-logic.js';
+import { comboLabel } from '../keybinds.js';
 import { sfx } from '../sfx.js';
 
-const TYPING = /^(INPUT|TEXTAREA|SELECT)$/;
-const isTouch = () => !!globalThis.matchMedia?.('(pointer: coarse)').matches;
+const PANELS = AIM_UI.panels.map((s) => `${s}:not([hidden])`).join(', ');
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 
 export default function aim(game) {
   let rangeMult = 1;           // welcome.sys.aim.rangeMult: the server's reach of a ray is the weapon's range x this
-  let combat = 'tab';          // the match option: choice | tab | aim
-  let on = false;              // the server's word on my mode
-  let pending = null;          // { to, localUntil, total } a switch in progress
   let held = false, edge = 0;  // left button down; a click not yet answered (performance.now() ms it expires, 0 = none)
   let nextAt = 0;              // s (soldier clock): the earliest the next shot goes out
-  let applied = false;         // the forced camera and key mapping are in place
+  let applied = false;         // the forced camera and input hook are in place
+  let panel = false;           // a window that needs the cursor is open
+  let wanted = false;          // the pointer should be locked (last frame)
   let lookX = 0, lookY = 0;
   const merger = new HitMerger();
   const hitAt = new Map();     // victim id → ms of my last hit on it
@@ -43,7 +40,7 @@ export default function aim(game) {
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
   const unbind = [];
 
-  // ---------------------------------------------------------------- DOM: crosshair and toggle button
+  // ---------------------------------------------------------------- DOM: the crosshair
 
   const cross = h('div');
   cross.id = 'aim-cross';
@@ -53,57 +50,17 @@ export default function aim(game) {
   cross.append(h('i', 'ac-dot'), h('i', 'ac-t ac-n'), h('i', 'ac-t ac-s'), h('i', 'ac-t ac-e'), h('i', 'ac-t ac-w'), marker, hint);
   (document.getElementById('crosshair') || document.getElementById('hud'))?.append(cross);
 
-  const btn = h('button', 'ab-toggle aim-toggle');
-  btn.type = 'button';
-  btn.dataset.toggle = 'aim';
-  const kbd = h('kbd'), label = h('b', null, AIM_UI.button.label), state = h('em'), prog = h('i', 'aim-prog');
-  btn.append(kbd, label, state, prog);
-  btn.hidden = true;
-  btn.onclick = () => { toggle(); btn.blur(); };
-  game.actionBar?.togglesEl?.append(btn);
-
   // ---------------------------------------------------------------- state
 
-  const lookOk = () => !!game.controls && (game.controls.locked || game.controls.noLock);
+  const lookOk = () => !panel && !!game.controls && (game.controls.locked || game.controls.noLock);
   const inSoldier = () => game.mode === 'soldier' && game.soldier.alive && !game.chatting;
-  const aimOn = () => on && game.role === 'soldier';
-
-  function setOn(value) {
-    on = !!value;
-  }
-
-  function toggle() {
-    const why = toggleBlock(combat, game.role);
-    if (why) { game.hud.toast(why, 'info', AIM_UI.toastMs); return; }
-    const to = wantedMode(on, pending);
-    game.net.send({ t: 'aimmode', on: to });
-  }
-
-  /** The aimmode message: mine changes my state; everyone's mode is not shown. */
-  function onAimMode(msg) {
-    if (msg.id !== game.myId) return;
-    if (msg.refused) { pending = null; setOn(msg.on); game.hud.toast(refusalText(msg.refused), 'info', AIM_UI.toastMs); return; }
-    if (msg.pending) {
-      const total = Math.max(0.1, msg.at - game.time);
-      pending = { to: !!msg.on, localUntil: performance.now() + total * 1000, total };
-      return;
-    }
-    const was = on, hadPending = !!pending;
-    pending = null;
-    setOn(msg.on);
-    if (was !== on) game.hud.toast(on ? AIM_UI.text.entered : AIM_UI.text.left, 'info', AIM_UI.toastMs);
-    else if (hadPending) game.hud.toast(AIM_UI.text.cancelled, 'info', 1500);
-  }
+  const aimOn = () => game.role === 'soldier';
 
   // ---------------------------------------------------------------- the generic hook other code reads
 
   const mode = {
-    turnIsStrafe: true,       // controls.js: A and D strafe instead of turning
-    noTabCombat: true,        // targeting.js / combat-toggles.js: Q, Combat, Chain and double-click engage do nothing in aim mode
-    cursorHidden: true,       // controls.js: ground points come from the screen centre
     ownsAmmo: (w) => w !== 'mender',   // fps.js attackMade: the shot already spent the round here (a Mender spends on the heal)
     get nextAt() { return nextAt; },
-    get pending() { return !!pending; },
     lookOk,
     /** A `hit` event of mine: hitscan hits make merged markers here; melee, projectiles and heals keep the usual path. */
     ownHit(msg) {
@@ -116,8 +73,8 @@ export default function aim(game) {
     onKill(msg) { killed(`p${msg.id}`); },
     /** A creature (alien, camp mob, boss) died by my hand (`aliendel { by }`): the same marker as for a soldier. */
     onCreatureKill(msg) { killed(String(msg.id)); },
-    /** The bottom hint line while this mode is on. */
-    helpText: () => aimHelp(game.controls.bindings, comboLabel),
+    /** The bottom hint line of a soldier. */
+    helpText: () => game.helpText ?? aimHelp(game.controls.bindings, comboLabel),
     /** An action pressed now takes the crosshair target on the server: the ray goes along. */
     actionRay() {
       const d = forward();
@@ -125,7 +82,7 @@ export default function aim(game) {
     },
   };
 
-  /** The victim died by my hand: the kill marker, if it was my aim-mode hit that did it (a merged hit still waiting shows it later). */
+  /** The victim died by my hand: the kill marker, if it was my hit that did it (a merged hit still waiting shows it later). */
   function killed(id) {
     const now = performance.now();
     killedAt.set(id, now);
@@ -195,15 +152,19 @@ export default function aim(game) {
   function fireTick(now) {
     const s = game.soldier, a = s.arsenal;
     if (!a || !aimOn()) { edge = 0; return; }
+    if (tierOfWeapon(a.cur) && game.guardCtl) {        // a unit's own weapon: committed swings (systems/guard.js): the match times them
+      if (((held && !game.guardCtl.guarding) || edge > performance.now()) && inSoldier() && lookOk()) game.guardCtl.swing();
+      return;
+    }
     const t = performance.now();
     const edgeLive = edge > t;
     if (!edgeLive) edge = 0;
     const can = shouldFire({
-      on: true, soldier: inSoldier(), lookOk: lookOk(), pending: !!pending, held,       edge: edgeLive, ready: ready(now),
+      on: true, soldier: inSoldier(), lookOk: lookOk(), held, edge: edgeLive, ready: ready(now),
     });
     if (!can) {
       // Held on an empty magazine (nothing reloading): reload, like the shot that emptied it. The click resumes after the reload.
-      if ((held || edgeLive) && lookOk() && inSoldier() && !pending && a.cur !== 'mender' && !(a.ammo[a.cur] > 0) && !a.reloading) s.reload();
+      if ((held || edgeLive) && lookOk() && inSoldier() && a.cur !== 'mender' && !(a.ammo[a.cur] > 0) && !a.reloading) s.reload();
       return;
     }
     edge = 0;
@@ -215,22 +176,18 @@ export default function aim(game) {
   const on_ = (target, type, fn, opts) => { target.addEventListener(type, fn, opts); unbind.push(() => target.removeEventListener(type, fn, opts)); };
   const canvasHit = (e) => e.target === game.canvas;
 
-  on_(window, 'keydown', (e) => {
-    if (game.disposed || game.chatting || TYPING.test(e.target?.tagName || '') || e.repeat) return;
-    if (!matches(game.controls.bindings, 'aimMode', e)) return;
-    e.preventDefault();
-    toggle();
-  });
-  // Capture phase: in aim mode the canvas buttons belong to this system (controls.js would orbit, steer or pick a target).
+  // Capture phase: a soldier's canvas buttons belong to this system.
   on_(window, 'mousedown', (e) => {
     if (!aimOn() || !canvasHit(e) || game.mode !== 'soldier') return;
     e.stopImmediatePropagation();
     e.preventDefault();
+    if (panel) return;
     if (!lookOk()) { game.controls.lock(); return; }  // the first click only takes the pointer
+    if (e.button === 2) game.guardCtl?.hold(true);
     if (e.button === 0) { held = true; edge = performance.now() + AIM_UI.pressBuffer * 1000; }
   }, true);
-  on_(window, 'mouseup', (e) => { if (e.button === 0) held = false; }, true);
-  on_(window, 'wheel', (e) => { if (aimOn() && canvasHit(e)) e.stopImmediatePropagation(); }, true);
+  on_(window, 'mouseup', (e) => { if (e.button === 0) held = false; if (e.button === 2) game.guardCtl?.hold(false); }, true);
+  on_(window, 'wheel', (e) => { if (aimOn() && canvasHit(e) && !game.freeView) e.stopImmediatePropagation(); }, true);
   on_(document, 'mousemove', (e) => {
     const c = game.controls;
     let dx, dy;
@@ -239,7 +196,7 @@ export default function aim(game) {
     if (!aimOn() || !inSoldier() || !lookOk()) return;
     game.soldier.rig.steer(dx, dy);
   });
-  on_(document, 'pointerlockchange', () => { if (!lookOk()) { held = false; edge = 0; } });
+  on_(document, 'pointerlockchange', () => { if (!lookOk()) { held = false; edge = 0; game.guardCtl?.hold(false); } });
   on_(window, 'blur', () => { held = false; edge = 0; });
 
   // ---------------------------------------------------------------- frame
@@ -248,59 +205,48 @@ export default function aim(game) {
     const rig = game.soldier.rig;
     if (want && !applied) {
       applied = true;
-      rig.beginSteer();                 // the character turns to where the camera looks; no orbit in aim mode
-      rig.force1p = true;
+      rig.force1p = !game.freeView;     // a duel may be fought in third person: the wheel zooms (systems/duel.js)
       game.inputMode = mode;
-      if (game.engaged) { game.engaged = null; game.targeting?.slots.setEngaged(null); }   // entering aim mode leaves tab combat (the match does too)
       document.body.classList.add('aim-on');
-      game.controls.lock();
     } else if (!want && applied) {
       applied = false;
       rig.force1p = false;
       if (game.inputMode === mode) game.inputMode = null;
       document.body.classList.remove('aim-on');
       held = false; edge = 0;
-      if (!game.controls.right && !game.controls.orbiting) game.controls.unlock();
+      wanted = false;
+      game.controls.unlock();
     }
   }
 
-  function frameButton(now) {
-    const show = game.role === 'soldier' && combat !== 'tab';
-    btn.hidden = !show;
-    if (!show) return;
-    const forced = combat === 'aim';
-    const key = comboLabel(game.controls.bindings.aimMode?.[0]);
-    const text = pending ? `${Math.max(0, (pending.localUntil - now) / 1000).toFixed(1)}s` : on ? (forced ? AIM_UI.button.forced : AIM_UI.button.aim) : AIM_UI.button.tab;
-    if (state.textContent !== text) state.textContent = text;
-    btn.className = `ab-toggle aim-toggle${on ? ' on' : ''}${pending ? ' pending' : ''}${forced ? ' forced' : ''}`;
-    btn.disabled = forced;
-    kbd.textContent = forced ? '' : key;
-    btn.title = isTouch() ? AIM_UI.text.touchNote : AIM_UI.text.title(key, pending ? AIM_UI.text.pending(pending.to, Math.max(0, (pending.localUntil - now) / 1000)) : on ? 'on' : 'off');
-    prog.style.width = pending ? `${Math.min(100, Math.max(0, (1 - (pending.localUntil - now) / (pending.total * 1000)) * 100))}%` : '0';
+  /** The cursor: taken while I fight, given back for a window that needs it, the chat and death. Only a change asks for the
+   *  lock: when the player let go of it with Esc, a click takes it again. */
+  function framePointer() {
+    panel = !!document.querySelector(PANELS);
+    const want = inSoldier() && !panel;
+    if (want === wanted) return;
+    wanted = want;
+    if (want) game.controls.lock();
+    else { held = false; edge = 0; game.guardCtl?.hold(false); game.controls.unlock(); }
   }
 
   return {
     id: 'aim',
 
     onWelcome(data) {
-      combat = data?.combat || 'tab';
       rangeMult = data?.rangeMult ?? 1;
-      setOn(!!data?.on);
     },
-
-    messages: { aimmode: onAimMode },
 
     frame() {
       const now = performance.now();
-      const sold = game.role === 'soldier';
-      applyMode(aimOn() && sold);
-      frameButton(now);
+      applyMode(aimOn());
+      if (applied) framePointer();
       flushHits(now);
       const show = aimOn() && game.mode === 'soldier';
       cross.hidden = !show;
       if (show) {
         const a = game.soldier.arsenal;
-        const st = crosshairState({ on: true, lookOk: lookOk(), pending: !!pending, reloading: !!a?.reloading, ammo: a ? a.ammo[a.cur] : undefined });
+        const st = crosshairState({ on: true, lookOk: lookOk(), reloading: !!a?.reloading, ammo: a ? a.ammo[a.cur] : undefined });
         if (cross.dataset.state !== st) cross.dataset.state = st;
       }
       fireTick(game.soldier.now);
@@ -311,7 +257,6 @@ export default function aim(game) {
       clearTimeout(markT);
       for (const u of unbind) u();
       cross.remove();
-      btn.remove();
     },
   };
 }

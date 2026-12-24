@@ -153,17 +153,14 @@ test('refused in combat with a clear message, allowed again once the window pass
   assert.equal(t.m.recall.stats.refused, 1);
 });
 
-test('refused while engaged on a fighting target, and after dealing damage', () => {
+test('refused after dealing damage', () => {
   const t = armed();
   const e = t.m.addPlayer({ name: 'Foe', race: 'terran', team: 1, bot: null, role: 'soldier' });
   e.alive = true; e.hp = e.maxHp = 100; e.arsenal = makeArsenal({ primary: null });
   e.pos = { x: t.p.pos.x + 10, y: t.p.pos.y, z: t.p.pos.z }; e.vel = { x: 0, y: 0, z: 0 };
-  t.m.combat.engage(t.p, `p${e.id}`);
-  assert.match(use(t), /in combat/);
-  t.m.combat.disengage(t.p);
   assert.equal(t.m.recall.canUse(t.p), null);
   t.m.damagePlayer(e, 3, t.p, 'pistol'); // we hurt somebody
-  assert.match(t.m.recall.canUse(t.p), /in combat/);
+  assert.match(use(t), /in combat/);
 });
 
 test('refused while stunned, near home, with no charge, and when dead', () => {

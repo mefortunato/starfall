@@ -1,6 +1,6 @@
 // Focus marks (N.10d, DESIGN §17.10 item 5): validation, permission, rate, one mark per marker, the team cap, expiry and
 // death, the event shape and team isolation, the focus command, the bots' preference, the bots' own marks, and the one
-// auto-focus pair (synergies `tricks.followFocus`, Kestrel Deadeye) with its behaviour.
+// Spotter pair (synergies `tricks.followFocus`, Kestrel Deadeye) with its damage bonus.
 
 import { runUntil } from './helpers/run.js';
 import test from 'node:test';
@@ -83,7 +83,7 @@ test('tricks.followFocus: exactly one pair (Kestrel Deadeye) carries it, and foc
   assert.deepEqual(FOCUS.follow.pairs, carriers);
   assert.ok(followsFocus({ race: 'kestrel', prof: 'deadeye' }));
   assert.ok(!followsFocus({ race: 'terran', prof: 'deadeye' }) && !followsFocus({ race: 'kestrel', prof: 'ravager' }));
-  assert.match(SYNERGIES['kestrel.deadeye'].text, /focus mark/, 'the picker text names the trick');
+  assert.match(SYNERGIES['kestrel.deadeye'].text, /marked for focus/, 'the picker text names the trick');
   for (const k of Object.keys(SYNERGIES)) if (k !== 'lumen.herald') assert.ok(!SYNERGIES[k].tricks?.recallInCombat, 'the recall exception is untouched');
 });
 
@@ -266,50 +266,17 @@ test('an AI-only match: bots mark their fights and the marks end', () => {
   assert.ok(s.rolls > 0, 'bots rolled obedience for teammates\' marks');
 });
 
-// ---------------------------------------------------------------- the auto-focus pair
+// ---------------------------------------------------------------- the Spotter pair
 
-function followSetup({ race = 'kestrel', chain = true } = {}) {
-  const S = setup({ eRace: race, eProf: 'deadeye' });
-  const { m, E, D, F, stand } = S;
-  assert.equal(E.p.prof, 'deadeye');
-  E.p.arsenal.cur = 'carbine';
-  const see = (o) => m.combat.canAttack(E.p, `p${o.id}`) === null;
-  assert.ok(findOpen((x, z) => { stand(E.p, x, z); stand(D.p, x + 8, z); stand(F.p, x + 14, z + 10); }, () => see(D.p) && see(F.p)));
-  m.message(E.c, { t: 'combat', chain: chain ? 1 : 0 });
-  m.combat.engage(E.p, `p${D.p.id}`);
-  assert.equal(m.combat.engagedOf(E.p), `p${D.p.id}`);
-  return S;
-}
-
-test('Kestrel Deadeye with chain on switches its fighting target to a mark in range and sight', () => {
-  const { m, B, E, F, mark, clear } = followSetup();
-  clear();
-  mark(B, `p${F.p.id}`);
-  run(m, FOCUS.follow.every + 0.1);
-  assert.equal(m.combat.engagedOf(E.p), `p${F.p.id}`);
-  assert.ok(E.got.some((g) => g.t === 'combat' && g.id === `p${F.p.id}` && g.focus === 1), 'the client is told');
-  assert.equal(m.focus.stats.follows, 1);
-  // Leaving it by hand: not pulled back before FOCUS.follow.again s.
-  m.combat.disengage(E.p);
-  run(m, FOCUS.follow.every * 2);
-  assert.equal(m.combat.engagedOf(E.p), null);
-  run(m, FOCUS.follow.again);
-  assert.equal(m.combat.engagedOf(E.p), `p${F.p.id}`);
-});
-
-test('no switch with chain off, for another race, or out of weapon range', () => {
-  for (const opts of [{ chain: false }, { race: 'terran' }]) {
-    const { m, B, E, D, F, mark } = followSetup(opts);
+test('the Spotter hits the team\'s focus marks harder, and only those; other pairs do not', () => {
+  const mulOn = (m, E, foe) => m.reduce('modifyAttack', { weapon: 'blade', source: 'aim', dmg: [1, 1], dmgMul: 1, arMul: 1, critAdd: 0 }, E.p, `p${foe.p.id}`).dmgMul;
+  for (const [race, want] of [['kestrel', SYNERGIES['kestrel.deadeye'].tricks.followFocus.dmgMul], ['terran', 1]]) {
+    const { m, B, E, D, F, mark } = setup({ eRace: race, eProf: 'deadeye' });
+    const before = mulOn(m, E, F), other = mulOn(m, E, D);
     mark(B, `p${F.p.id}`);
-    run(m, 1);
-    assert.equal(m.combat.engagedOf(E.p), `p${D.p.id}`, JSON.stringify(opts));
-    assert.equal(m.focus.stats.follows, 0);
+    assert.ok(Math.abs(mulOn(m, E, F) / before - want) < 1e-9, race);
+    assert.equal(mulOn(m, E, D), other, 'an unmarked enemy: nothing');
   }
-  const { m, B, E, D, F, mark, stand } = followSetup();
-  stand(F.p, E.p.pos.x + 300, E.p.pos.z);
-  mark(B, `p${F.p.id}`);
-  run(m, 1);
-  assert.equal(m.combat.engagedOf(E.p), `p${D.p.id}`);
 });
 
 // ---------------------------------------------------------------- client logic
@@ -371,7 +338,7 @@ test('AI commander: marks its wave goal, spaced by the cooldown, capped by the t
 });
 
 test('AI-only match: the AI commanders mark (counted apart from bots) and nothing is refused', () => {
-  const m = new Match({ seed: 2, soldiers: 5 }); // a seed whose AI commanders launch waves inside the 10 minutes (was 5 before the Track R perk draft shifted the seeded match; 2 marks the most of seeds 1-8)
+  const m = new Match({ seed: 8, soldiers: 5 }); // a seed whose AI commanders launch waves inside the 10 minutes (was 5 before the Track R perk draft shifted the seeded match; 2 marked the most of seeds 1-8 then; 8 does since the profession extras)
   run(m, 600);
   const f = m.focus.stats;
   assert.ok(f.byRole.ai > 0, `AI commander marks ${f.byRole.ai}`);

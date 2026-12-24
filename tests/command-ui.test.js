@@ -126,16 +126,12 @@ test('K.1 command key: a press shorter than the threshold is a tap, longer opens
   assert.equal(classifyPress(2), 'hold');
 });
 
-test('K.1 tap: in combat attack the fighting target, otherwise rally at my own position', () => {
+test('K.1 tap: with an enemy marked or fought attack it, otherwise rally at my own position', () => {
   const pos = { x: 10.26, y: 3, z: -4.04 };
-  assert.deepEqual(tapIntent({ attackOn: true, engaged: 'a5', pos }).msg, { t: 'cmd', k: 'attack', id: 'a5' });
-  assert.deepEqual(tapIntent({ attackOn: true, engaged: 'p3', pos }).msg, { t: 'cmd', k: 'attack', id: 'p3' });
-  assert.deepEqual(tapIntent({ attackOn: false, engaged: null, pos }).msg, { t: 'cmd', k: 'rally', x: 10.3, z: -4 });
-  // a remembered target without the combat toggle on is not "in combat"
-  assert.equal(tapIntent({ attackOn: false, engaged: 'a5', pos }).msg.k, 'rally');
-  // combat on but no usable target id: rally here
-  assert.equal(tapIntent({ attackOn: true, engaged: null, pos }).msg.k, 'rally');
-  assert.ok(tapIntent({ attackOn: false, pos: null }).error);
+  assert.deepEqual(tapIntent({ enemy: 'a5', pos }).msg, { t: 'cmd', k: 'attack', id: 'a5' });
+  assert.deepEqual(tapIntent({ enemy: 'p3', pos }).msg, { t: 'cmd', k: 'attack', id: 'p3' });
+  assert.deepEqual(tapIntent({ enemy: null, pos }).msg, { t: 'cmd', k: 'rally', x: 10.3, z: -4 });
+  assert.ok(tapIntent({ pos: null }).error);
 });
 
 test('K.1 long press: point commands use the soldier position, target commands keep the aim', () => {

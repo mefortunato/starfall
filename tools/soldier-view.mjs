@@ -16,7 +16,7 @@ for (let i = 0; i < 120; i++) { try { if ((await fetch(base)).ok) break; } catch
 const { chromium } = createRequire(import.meta.url)('playwright');
 const browser = await chromium.launch(args.includes('--webgpu') || opt('menu') === 'webgpu' ? { args: ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader'] } : {}), page = await browser.newPage({ viewport: { width: 900, height: 900 } });
 page.on('pageerror', (e) => console.error('page error:', e.message)); let said = 0;
-page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/WebGPU is not|GPU stall|vite|WebSocket/i.test(m.text()) && said++ < 8) console.error(m.type(), m.text().slice(0, 1500)); });
+page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/WebGPU is not|GPU stall|vite|WebSocket/i.test(m.text()) && said++ < 400) console.error(m.type(), m.text().slice(0, 1500)); });
 await page.route(`${base}/__sv.html*`, (r) => r.fulfill({ contentType: 'text/html', body: `<!doctype html><body><script type="module">import('/@fs${path.join(here, 'soldier-view-page.js')}').catch((e) => { document.title = 'ERR ' + e.stack; });</script></body>` }));
 await page.goto(`${base}/__sv.html?menu=${opt('menu', '')}${args.includes('--webgpu') ? '&webgpu' : ''}`);
 await page.waitForFunction(() => window.READY || document.title.startsWith('ERR'), null, { timeout: 90000 });

@@ -8,6 +8,7 @@ import { TEAM_FX, NEUTRAL_FX, FIRE } from './vfx-data.js';
 import { arsenalModel, onArsenal } from './arsenal.js';
 import { VIEW, PLAIN_HOLDS, KIND_OF } from './arsenal-data.js';
 import { isMelee } from '../../shared/game/melee-data.js';
+import { BladeLayer } from './blade-moves.js';
 import { makeArms } from './q-arms.js';
 
 let flareTex = null;
@@ -297,6 +298,13 @@ export class ViewModel {
     this.flashT = 0;
   }
 
+  /** Fight with the authored blade moves of set `name` (blade-moves.js) from now on; systems/guard.js drives the layer that is returned. */
+  setFight(name, lamp = null) {
+    this.fight = name ? new BladeLayer(name, 'view') : null;
+    if (lamp && !this.lamp) { this.lamp = new THREE.PointLight(lamp.color, lamp.power, lamp.reach, 1); this.lamp.position.set(...lamp.at); this.root.add(this.lamp); }
+    return this.fight;
+  }
+
   /** World position of the muzzle (for tracers). */
   muzzle(out) {
     if (!this.current) return out.set(0, 0, 0).applyMatrix4(this.camera.matrixWorld);
@@ -337,7 +345,13 @@ export class ViewModel {
         this.current.position.x += across * 0.08 * this.swingDir;
       }
     }
-    this.arms?.follow(this.current);   // the hands stay on the weapon, the arms reach for them
+    const fight = this.fight && /^(blade|maul)$/.test(this.current?.userData.holds?.kind) ? this.fight : null;
+    if (fight) {
+      const o = fight.update(dt), k = fight.knock.x, calm = fight.busy ? 0.35 : 1, c = this.current;
+      c.position.set(o.pos.x + Math.sin(this.bob) * amp * calm + k * 0.12, o.pos.y + Math.abs(Math.cos(this.bob)) * amp * calm - this.switchT * 0.9 + k * 0.18, o.pos.z + k * 0.6);
+      c.quaternion.copy(o.q);
+    }
+    this.arms?.follow(this.current, fight?.out);   // the hands stay on the weapon, the arms reach for them
   }
 
   dispose() {

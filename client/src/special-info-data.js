@@ -37,7 +37,6 @@ export const SPECIAL_TEXT = {
     close: (who, range, what) => `${who}: within ${range} m ${what}`,
     far: (who, range, what) => `${who}: beyond ${range} m ${what}`,
     kind: (who, kind, what) => `${who}: ${kind} weapons ${what}`,
-    settle: (who, pct) => `${who}: ranged weapons are ready ${pct} sooner after you stop`,
   },
   kindName: { melee: 'melee', ranged: 'ranged' },
 };
@@ -45,7 +44,7 @@ export const SPECIAL_TEXT = {
 /** How the numbers of an action record's `params` read. kind: 'mul' (x1.3), 'count', 'metres', 'range' ([a, b]), 'crit' (+35% chance). */
 export const PARAM_LABELS = {
   dmgMul: { label: 'Damage', kind: 'mul' },
-  arMul: { label: 'Accuracy', kind: 'mul' },
+  arMul: { label: 'Attack rating', kind: 'mul' },
   rolls: { label: 'Attack rolls', kind: 'count' },
   critAdd: { label: 'Crit chance', kind: 'crit' },
   push: { label: 'Knock-back', kind: 'metres' },
@@ -71,6 +70,12 @@ export const PARAM_SOURCES = {
 };
 /** Per-weapon facts: record id -> (weaponId) -> text or null. */
 export const WEAPON_FACTS = {
-  'melee.stagger': (weaponId) => (MELEE.stagger.stun[weaponId] ? `Stuns the target for ${MELEE.stagger.stun[weaponId]} s with this weapon` : null),
+  'melee.stagger': (weaponId) => (MELEE.stagger.stun[weaponId] ? `Stuns a creature for ${MELEE.stagger.stun[weaponId]} s with this weapon` : null),
   'melee.dash': () => `Works from ${MELEE.dash.minRange} to ${MELEE.dash.maxRange} m`,
+};
+
+/** A unit's own weapon strikes with its own swings (units-data.js): what the two melee actions do with it. */
+export const UNIT_BLOWS = {
+  'melee.dash': (S) => [`${S.lunge.dmg} damage to a soldier`, `lands ${S.lunge.windup} s after you arrive`],
+  'melee.stagger': (S) => [`${S.heavy.dmg} damage to a soldier`, `lands after ${S.heavy.windup} s`, 'breaks a guard'],
 };

@@ -103,7 +103,7 @@ export const EFFECTS = {
   structDmgEnemyTerritory: { unit: 'pct', scales: true, fmt: '+{v} damage to structures in enemy territory' },
   selfExplosiveDmg: { unit: 'pct', scales: true, fmt: '-{v} self-damage from explosives' },
   // Precision
-  steadySpread: { unit: 'pct', scales: true, fmt: '-{v} carbine and rail spread while crouched or still', params: { weapons: ['carbine', 'rail'] } },
+  steadySpread: { unit: 'pct', scales: true, fmt: '+{v} attack rating with the carbine and rail while standing still', params: { weapons: ['carbine', 'rail'] } },
   headshot: { unit: 'n', scales: true, fmt: '+{v} headshot multiplier' },
   // Assault
   killHeal: { unit: 'hp', scales: true, fmt: 'Kills restore {v} over 3 s', params: { duration: 3 } },

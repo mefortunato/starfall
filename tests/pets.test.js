@@ -191,7 +191,7 @@ test('a pet takes damage like any hostile entity: shots, splash, turrets see it 
   assert.equal(m.combat.targetOf(enemy), pet.id);
   assert.equal(m.combat.canAttack(enemy, pet.id, 80), null);
   const before = pet.hp;
-  for (let i = 0; i < 40 && pet.alive; i++) { m.combat.resolveAttack(enemy, pet.id, { noMiss: true }); }
+  for (let i = 0; i < 40 && pet.alive; i++) { m.combat.resolveAttack(enemy, pet.id, {}); }
   assert.ok(!pet.alive || pet.hp < before);
   // Friendly fire does nothing.
   const q = summon(t);
@@ -588,7 +588,7 @@ test('the match ends cleanly with pets alive (onFinish despawns them)', () => {
 });
 
 test('AI-only match with scripted pet owners: both kinds summon, fight, die and are summoned again without errors', () => {
-  const m = new Match({ seed: 11, soldiers: 6, systems: SYSTEMS });
+  const m = new Match({ seed: 11, soldiers: 6, settings: { extras: false }, systems: SYSTEMS });
   let owners = [];
   const script = { id: 'petScript', tick() {
     if (!owners.length) {

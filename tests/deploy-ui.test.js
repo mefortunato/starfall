@@ -1,6 +1,7 @@
 // The deploy screen helpers (client/src/special-info.js, deploy-map.js): the weapon special-attack explanations are
 // generated from the data records, and the spawn highlight maths. No browser needed.
 
+import { UNIT_TIERS } from '../shared/game/units-data.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PRIMARIES, WEAPONS } from '../shared/game/data.js';
@@ -65,14 +66,16 @@ test('statuses come from the status table', () => {
   assert.equal(statusText('slow', fake), 'Mired: -50% speed for 9 s');
 });
 
-test('melee specials read the melee numbers and the stun of the weapon in hand', () => {
-  const stag = describeSpecial(specialRecords('breaker').find((r) => r.id === 'melee.stagger'), 'breaker');
-  assert.ok(stag.facts.some((f) => f.includes(`${MELEE.stagger.stun.breaker} s`)));
-  const arc = describeSpecial(specialRecords('arcblade').find((r) => r.id === 'melee.stagger'), 'arcblade');
-  assert.ok(arc.facts.some((f) => f.includes(`${MELEE.stagger.stun.arcblade} s`)));
-  const dash = describeSpecial(specialRecords('blade').find((r) => r.id === 'melee.dash'), 'blade');
-  assert.ok(dash.numbers.includes(`Damage x${MELEE.dash.dmgMul}`));
-  assert.equal(dash.cooldown, `${MELEE.dash.cooldown} s`);
+test('a unit weapon explains Lunge and Stagger with the numbers of its unit; the ram keeps the shared ones', () => {
+  const of = (w, id) => describeSpecial(specialRecords(w).find((r) => r.id === id), w);
+  for (const u of UNIT_TIERS) {
+    const stag = of(u.weapon, 'melee.stagger'), dash = of(u.weapon, 'melee.dash');
+    assert.ok(stag.numbers.includes(`${u.swings.heavy.dmg} damage to a soldier`), u.weapon);
+    assert.ok(dash.numbers.includes(`${u.swings.lunge.dmg} damage to a soldier`), u.weapon);
+    assert.equal(stag.cooldown, `${u.cooldowns['melee.stagger']} s`);
+    assert.equal(dash.cooldown, `${u.cooldowns['melee.dash']} s`);
+  }
+  assert.ok(of('ram', 'melee.dash').numbers.includes(`Damage x${MELEE.dash.dmgMul}`));
 });
 
 test('summary line, none line and the plain text', () => {
@@ -119,7 +122,6 @@ test('professions modify the weapons they favour, from their own data', () => {
   const a = PROFESSIONS.deadeye.attack;
   assert.ok(ranged.includes(`+${Math.round((a.ranged.dmgMul - 1) * 100)}% damage`));
   assert.ok(ranged.includes(`beyond ${a.far.range} m`));
-  assert.ok(/ready \d+% sooner/.test(ranged));
   assert.deepEqual(pairingModifiers('breaker', me).filter((l) => /melee/.test(l)), []);
   const aeg = pairingModifiers('breaker', { race: 'terran', prof: 'aegis' }).join('\n');
   assert.ok(aeg.includes(`+${Math.round((PROFESSIONS.aegis.attack.melee.dmgMul - 1) * 100)}% damage`));

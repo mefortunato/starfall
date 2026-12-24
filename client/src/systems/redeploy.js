@@ -9,6 +9,7 @@ import './redeploy.css';
 import { STRUCTURES, structureName } from '../../../shared/game/data.js';
 import { REDEPLOY } from '../../../shared/game/redeploy-data.js';
 import { matches, comboLabel } from '../keybinds.js';
+import { placePanel } from '../hud-layout.js';
 import { sfx } from '../sfx.js';
 import { DeployMap } from '../deploy-ui.js';
 import { DEPLOY_TEXT } from '../deploy-map-data.js';
@@ -32,7 +33,7 @@ export default function redeploy(game) {
   const barText = h('span');
   bar.append(barText, fill);
   prompt.hidden = panel.hidden = bar.hidden = true;
-  hudRoot.append(prompt, panel, bar);
+  hudRoot.append(panel, bar); placePanel(prompt, 'redeploy-prompt');
 
   const alive = () => game.mode === 'soldier' && game.soldier.alive;
   const send = (msg) => game.net.send(msg);

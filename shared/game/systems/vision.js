@@ -265,7 +265,7 @@ export default function vision(match) {
       id: `v${num}`, num, team: p.team, owner: p.id, kind: 'beacon', beacon: true,
       pos: { x, y, z }, vel: { x: 0, y: 0, z: 0 }, radius: S.radius, height: S.height,
       hp: S.hp, maxHp: S.hp, born: match.time, until: S.life > 0 ? match.time + S.life : null,
-      // Turrets, chain combat and bots see it only once its enemy has found it.
+      // Turrets and bots see it only once its enemy has found it.
       get targetable() { return !on || detected[1 - this.team].has(this.id); },
       damage(dmg, attacker) { hurt(b, dmg, attacker); },
     };

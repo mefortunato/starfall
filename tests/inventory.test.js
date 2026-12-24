@@ -14,7 +14,7 @@ const run = (m, seconds) => { for (let i = 0; i < seconds * 20 && !m.over; i++) 
 
 /** A match with one human soldier on team 0, spawned. Returns { m, p, got, c, inv }. */
 function setup({ seed = 9, race = 'terran', settings, gear, spawn = true } = {}) {
-  const m = new Match({ seed, soldiers: 1 });
+  const m = new Match({ seed, soldiers: 1, settings: { extras: false } });
   if (settings) m.settings = settings;
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
@@ -221,7 +221,7 @@ test('weapon mods count only for the weapon in hand (refreshed on weapon switch)
   inv.give(p, drum, { equip: true });
   p.arsenal.items.unshift('carbine');
   p.arsenal.ammo.carbine = 30;
-  assert.equal(p.arsenal.cur, 'pistol');
+  assert.equal(p.arsenal.cur, 'blade');
   assert.equal(m.statsOf(p).magazine, 1);
   m.message(p.client, { t: 'sel', w: 'carbine' });
   m.tick(0.05);

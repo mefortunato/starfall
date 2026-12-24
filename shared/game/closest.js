@@ -1,10 +1,6 @@
-// Chain combat (DESIGN §16.8): pure helpers. combat.js keeps the per-player `chain` flag next to the aim, the engaged
-// (fighting) target and the attack state, and calls these when a fighting target is lost; numbers are in
-// auto-attack-data.js.
-//
-//   chain    when the fighting target dies or becomes invalid, the nearest hostile in range and sight is engaged
+// The nearest hostile things around a soldier: pure helpers for combat.js closestHostile. Numbers: combat-data.js FIGHT.
 
-import { AUTO_ATTACK } from './auto-attack-data.js';
+import { FIGHT } from './combat-data.js';
 
 /** The hostile things around soldier p as [{ id, kind, d }] (flat distance), within maxD metres. */
 export function hostileCandidates(match, p, maxD) {
@@ -29,11 +25,11 @@ export function hostileCandidates(match, p, maxD) {
 }
 
 /**
- * The id to auto-target: nearest candidate of the first kind in `priority` for which ok(candidate) holds (range and line of
+ * The nearest candidate of the first kind in `priority` for which ok(candidate) holds (range and line of
  * sight, decided by the caller), testing at most `maxChecks` per kind. `skip` (an id) is passed over if anything else
- * qualifies, so repeated Tabs walk outwards; null when nothing does.
+ * qualifies; null when nothing does.
  */
-export function pickClosest(cands, ok, { priority = AUTO_ATTACK.priority, maxChecks = AUTO_ATTACK.maxChecks, skip = null } = {}) {
+export function pickClosest(cands, ok, { priority = FIGHT.priority, maxChecks = FIGHT.maxChecks, skip = null } = {}) {
   let fallback = null;
   for (const kind of priority) {
     const list = cands.filter((c) => c.kind === kind).sort((a, b) => a.d - b.d || (a.id < b.id ? -1 : 1));

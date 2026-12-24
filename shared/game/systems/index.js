@@ -12,13 +12,12 @@
 //       onSpawn(p) {},                        // a soldier (bot or person) just spawned
 //       onKill(victim, killer, weapon, structure) {}, // a soldier died (not on silent removals)
 //       onStructureDestroyed(s, by) {},
-//       afterMove(dt) {},                     // every tick after soldiers have moved (bots) and before combat runs: sample positions (aim mode's lag compensation)
-//       canAutoAttack(ok, p) { return ok; },  // reduce: false = soldier p's auto-attack does not fire this tick (aim mode: shots come from `shot`)
-//       beforeAttack(p, weapon) {},           // soldier p's auto-attack is about to spend a round (set up weapon cadence)
-//       modifyAttack(info, attacker, targetId) { return info; }, // before an attack rolls (soldier or turret; also
-//                                             // C.2 actions). info = { weapon, source ('auto' | 'turret' | an action
-//                                             // id), dmg [min, max], dmgMul, arMul, critAdd, noMiss }; return the
-//                                             // new info (change dmgMul, arMul, critAdd, noMiss).
+//       afterMove(dt) {},                     // every tick after soldiers have moved (bots) and before combat runs: sample positions (lag compensation)
+//       beforeAttack(p, weapon) {},           // soldier p's shot is about to spend a round (set up weapon cadence)
+//       modifyAttack(info, attacker, targetId) { return info; }, // before an attack's damage is worked out (soldier or turret; also
+//                                             // C.2 actions). info = { weapon, source ('aim' | 'guard' | 'turret' | an action
+//                                             // id), dmg [min, max], dmgMul, arMul, critAdd }; return the
+//                                             // new info (change dmgMul, arMul, critAdd).
 //       onAttack(attacker, targetId, result, info) {}, // an attack resolved: result = { r (0 miss, 1 hit, 2 crit),
 //                                             // n (damage or healing) }; attacker is a soldier or a turret
 //                                             // (structure); a Nano Mender tick passes info.heal = true.
@@ -78,11 +77,12 @@
 //                                             //   multiplies damage; one entry at x, z by default);
 //                                             // surge: radius, heal (soldiers), repair (structures).
 //       onPower(team, kind, x, z) {},         // after a power was cast (a strike's hits land later)
+//       swingTime(mul, p) { return mul; },    // x the windup and interval of p's melee swings (guard.js)
+//       onBlow(p, targetId, result, swing) {}, // a melee swing of p landed: hit | guard | held | break (guard.js)
 //       actionCooldown(seconds, p, actionId) { return seconds; }, // cooldown a soldier's action starts with (C.2 actions)
 //       alienXp(xp, alien, team) { return xp; },          // team alien XP of an alien kill before catch-up and perks (N.5c: camps 0, nests boosted)
 //       petMods(mods, owner) { return mods; }, // a pet's multipliers when soldier owner calls it ({ hpMul, dmgMul, speedMul, repairMul, regenShare }; personal perks)
 //       actionParam(value, p, actionId, key) { return value; }, // an action's `range`, `cast` (seconds) or `castBreak` for soldier p (synergies, DESIGN §17.8)
-//       rangedSettle(seconds, p, weaponId) { return seconds; },   // how long p must stand still before a ranged weapon may attack (N.2a; combat.js settleLeft)
 //       messages: { mytype(p, msg, client) {} }, // client → match messages this system owns
 //       welcome(p) { return data; },          // sent once on join as welcome.sys[id]
 //       snapshot(p) { return data; },         // per client, every tick, as snap.sys[id] (omit if undefined)
@@ -139,5 +139,8 @@ import feats from './feats.js';
 import draft from './draft.js';
 import aim from './aim.js';
 import lanes from './lanes.js';
+import guard from './guard.js';
+import units from './units.js';
+import extras from './extras.js';
 
-export const SYSTEMS = [lanes, inventory, abilities, weaponMods, aim, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, vault, camps, gathering, workers, construction, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, feats, draft];
+export const SYSTEMS = [lanes, inventory, abilities, weaponMods, aim, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, vault, camps, gathering, workers, construction, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, feats, draft, units, extras, guard];

@@ -1,20 +1,16 @@
 // The action bar (DESIGN §16.1): slots 1-9 plus R, F, V, B and G, each holding an action (from the match's
-// `actions` list, docs/contracts/combat.md), a usable item, or a client-side action (combat like Q, weapon switch).
+// `actions` list, docs/contracts/combat.md), a usable item, or a client-side action (weapon switch).
 // Cooldown sweeps, the global cooldown, range tint, key labels, an action book to drag from, a cast bar, and the
-// attack indicator. Layouts are saved per player and profession (keybinds.js), never per weapon, so they survive deaths and
-// loadout changes. The two combat buttons (Combat, Chain; C.2, DESIGN 16.8) are permanent HUD
-// buttons beside the bar, not slots.
+// weapon in hand. Layouts are saved per player and profession (keybinds.js), never per weapon, so they survive deaths and
+// loadout changes.
 
 import { WEAPONS } from '../../shared/game/data.js';
 import { placePanel } from './hud-layout.js';
 import { magSize } from '../../shared/game/arsenal.js';
-import { WEAPON_COMBAT } from '../../shared/game/combat-data.js';
 import { CONTROLS as C, SLOT_NAMES } from './controls-data.js';
 import { comboLabel, kindOf, fillDefaults, loadLayout, saveLayout, styleOf } from './keybinds.js';
 import { DEFAULT_PROFESSION } from '../../shared/game/professions-data.js';
 import { sfx } from './sfx.js';
-import { COMBAT_TOGGLES } from './combat-toggles.js';
-import { actionTarget } from './target-slots.js';
 import { effectiveRecord } from './action-effective.js';
 import { isActionUsable } from './actionbar-logic.js';
 import { actionIconKey, actionIconSvg } from './action-icons-data.js';
@@ -111,7 +107,6 @@ export class ActionBar {
   }
 
   record(id) {
-    if (id === 'basic.attack') return { id, name: 'Combat', kind: 'basic', target: 'any', cooldown: 0, gcd: false, desc: 'Like Q: engage your aim (or the closest enemy), switch to your aim while fighting, or leave combat.' };
     if (id === 'basic.reload' && !this.records[id]) return { id, name: 'Reload', kind: 'basic', target: 'self', cooldown: 0, gcd: false, desc: 'Reload the weapon in hand.' };
     if (id.startsWith('weapon.')) {
       const w = WEAPONS[id.slice(7)];
@@ -153,7 +148,7 @@ export class ActionBar {
       const before = JSON.stringify(this.layout);
       const withRecords = Object.fromEntries(avail.map((id) => [id, this.record(id)]));
       this.layout = fillDefaults(this.layout, avail, withRecords, this.prof);
-      if (JSON.stringify(this.layout) !== before) saveLayout(g.myName, this.prof, this.layout);
+      if (JSON.stringify(this.layout) !== before && !g.quickRespawn) saveLayout(g.myName, this.prof, this.layout);
       this.book.dirty = true;
     }
   }
@@ -196,8 +191,7 @@ export class ActionBar {
   gcdLeft() { return Math.max(0, this.gcdUntil - this.now()); }
 
   use(id, slot) {
-    const g = this.g, t = g.targeting;
-    if (id === 'basic.attack') return t.engageKey();
+    const g = this.g;
     if (id.startsWith('weapon.')) {
       const wid = id.slice(7);
       if (!g.soldier.arsenal?.items?.includes(wid)) return this.deny(slot, `You aren't carrying ${WEAPONS[wid]?.name || wid}`);
@@ -215,16 +209,11 @@ export class ActionBar {
     if (left > 0.15) return this.deny(slot, `${rec.name} ready in ${left.toFixed(1)} s`);
     if (rec.gcd !== false && this.gcdLeft() > 0.15) return this.deny(slot);
     if (id === 'item.scout' && g.vision) return g.vision.useScout(); // placement mode: a ghost, planted by a click or this key again (B.2)
-    // The aim first, then the fighting target (DESIGN §16.8); the match checks range and line of sight again.
-    const msg = { t: 'action', id };
-    const target = actionTarget(rec.target, {
-      aim: t.aim, engaged: g.engaged, self: `p${g.myId}`,
-      hostile: (tid) => { const d = t.describe(tid); return d ? !!d.hostile && !d.me : null; },
-    });
-    const ray = rec.target === 'enemy' || rec.target === 'friendly' ? g.inputMode?.actionRay?.() : null; // aim mode: the match picks the target under the crosshair (A.1)
+    // Where I look goes along: the match takes the enemy there, and the target marked with Tab for heals and things that are
+    // sent (DESIGN §16.9). It checks range and line of sight itself.
+    const msg = { t: 'action', id }, ray = rec.target === 'enemy' || rec.target === 'friendly' ? g.inputMode?.actionRay?.() : null;
     if (rec.target === 'ground') msg.at = g.controls.groundPoint();
-    else if (rec.target === 'enemy' && !target && !ray) return this.deny(slot, `${rec.name} needs an enemy target (Tab, click or Q)`);
-    if (target) msg.target = target;
+    if (rec.target === 'self') msg.target = `p${g.myId}`;
     if (ray) { msg.d = ray.d; msg.ts = ray.ts; }
     g.net.send(msg);
     const now = this.now();
@@ -283,28 +272,12 @@ export class ActionBar {
     this.atk = h('div', 'ab-atk');
     this.atkName = h('b');
     this.atkAmmo = h('span');
-    this.atkState = h('em');
-    this.atk.append(this.atkName, this.atkAmmo, this.atkState);
-    this.atk.title = 'Combat (click: engage, switch or leave, like Q)';
-    this.atk.onclick = () => g.targeting.engageKey();
+    this.atk.append(this.atkName, this.atkAmmo);
     this.row.append(this.atk);
     for (const [i, name] of SLOT_NAMES.entries()) {
       if (i === 9) this.row.append(h('span', 'ab-gap'));
       this.row.append(this.slotEl(name));
     }
-    // The permanent combat toggles: always there, not slots, one source of truth with the keys and the options screen.
-    this.togglesEl = h('div', 'ab-toggles');
-    this.toggleBtns = new Map();
-    for (const t of COMBAT_TOGGLES) {
-      const b = h('button', 'ab-toggle'), key = h('kbd'), label = h('b', null, t.label), state = h('em');
-      b.type = 'button';
-      b.dataset.toggle = t.id;
-      b.append(key, label, state);
-      b.onclick = () => { t.flip(g); sfx.ui(); b.blur(); };
-      this.toggleBtns.set(t.id, { b, key, state, last: '' });
-      this.togglesEl.append(b);
-    }
-    this.row.append(h('span', 'ab-gap'), this.togglesEl);
     this.tools = h('div', 'ab-tools');
     for (const [label, fn, tip] of [
       ['Actions', () => this.book.toggle(), 'Action book: drag actions onto the bar'],
@@ -444,9 +417,9 @@ export class ActionBar {
         const ii = this.inventory()?.itemInfo?.(id.slice(5));
         if (ii) { left = ii.left; total = ii.total; charges = ii.charges; }
       }
-      const useGcd = rec.gcd !== false && gcdLeft > 0 && !id.startsWith('weapon.') && !id.startsWith('item:') && id !== 'basic.attack';
+      const useGcd = rec.gcd !== false && gcdLeft > 0 && !id.startsWith('weapon.') && !id.startsWith('item:');
       const out = this.rangeTint(rec, info);
-      const cls = ['ab-slot', usable ? '' : 'unavailable', left > 0.05 ? 'cooling' : '', out || '', id === 'basic.attack' && g.engaged ? 'active' : '', id === `weapon.${g.soldier.arsenal?.cur}` ? 'active' : '',
+      const cls = ['ab-slot', usable ? '' : 'unavailable', left > 0.05 ? 'cooling' : '', out || '', id === `weapon.${g.soldier.arsenal?.cur}` ? 'active' : '',
         (this.flash.get(`use:${name}`) ?? 0) > pnow ? 'used' : '', (this.flash.get(`deny:${name}`) ?? 0) > pnow ? 'denied' : '', this.casting?.id === id ? 'casting' : ''].filter(Boolean).join(' ');
       if (charges === null && this.charges.has(id)) charges = this.charges.get(id);
       sub = charges !== null ? `×${charges}` : id.startsWith('weapon.') ? ammoText(g.soldier.arsenal, id.slice(7)) : '';
@@ -465,49 +438,30 @@ export class ActionBar {
       s.cd.style.setProperty('--cd', total && left > 0 ? Math.min(1, left / total) : 0);
       s.gcd.style.setProperty('--cd', useGcd ? Math.min(1, gcdLeft / gcdLen) : 0);
     }
-    this.frameToggles();
-    this.frameAttack(g.targeting.fightInfo);
+    this.frameWeapon();
     this.frameCast(now);
     this.book.frame();
-  }
-
-  /** The permanent combat buttons: key label, on/off state. */
-  frameToggles() {
-    const g = this.g;
-    for (const t of COMBAT_TOGGLES) {
-      const v = this.toggleBtns.get(t.id), on = t.isOn(g), key = comboLabel(g.controls.bindings[t.cmd]?.[0]), text = t.state(g);
-      const sig = `${on}|${key}|${text}`;
-      if (sig === v.last) continue;
-      v.last = sig;
-      v.b.className = `ab-toggle${on ? ' on' : ''}`;
-      v.b.setAttribute('aria-pressed', on ? 'true' : 'false');
-      v.b.title = `${t.name}: ${text}${key ? ` (${key})` : ''}. ${t.desc}`;
-      v.key.textContent = key;
-      v.state.textContent = text;
-    }
   }
 
   /** Tint classes for an action that needs a target in range. */
   rangeTint(rec, info) {
     if (!rec.range || !['enemy', 'friendly', 'any'].includes(rec.target)) return '';
-    if (!info) return rec.target === 'enemy' ? 'notarget' : '';
+    if (rec.target === 'enemy' && !rec.directed) return '';              // goes where I look: the crosshair says it
+    if (!info || info.hostile === (rec.target === 'friendly')) return rec.target === 'enemy' ? 'notarget' : '';
     if (info.dist > rec.range) return 'far';
     if (rec.los !== false && !info.los) return 'blocked';
     return '';
   }
 
-  frameAttack(info) {
+  /** The weapon in hand and its ammunition. */
+  frameWeapon() {
     const g = this.g, a = g.soldier.arsenal, cur = a?.cur;
-    const wc = WEAPON_COMBAT[cur], w = WEAPONS[cur];
+    const w = WEAPONS[cur];
     this.atkName.textContent = w?.name || '';
     if (a && cur) {
       const ammo = a.ammo[cur];
-      this.atkAmmo.textContent = a.reloading === cur ? 'reloading…' : Number.isFinite(ammo) ? `${ammo}${w.mag ? ` / ${magSize(a, cur)}` : ''}` : '∞';
+      this.atkAmmo.textContent = a.reloading === cur ? 'reloading…' : Number.isFinite(ammo) ? `${ammo}${w.mag ? ` / ${a.reserve ? Math.floor(a.reserve[cur] ?? 0) : magSize(a, cur)}` : ''}` : '∞';
     }
-    let state = 'idle';
-    if (g.engaged) state = !info ? 'waiting' : wc && (info.dist > wc.range || !info.los) ? 'paused' : 'attacking';
-    this.atkState.textContent = state === 'idle' ? `${comboLabel(g.controls.bindings.attack[0])}: engage` : state;
-    this.atk.className = `ab-atk ${state}`;
   }
 
   frameCast(now) {
@@ -530,7 +484,7 @@ function ammoText(a, id) {
   if (!a) return '';
   const w = WEAPONS[id], v = a.ammo?.[id];
   if (v === undefined) return '';
-  return Number.isFinite(v) ? `${v}${w?.mag ? `/${magSize(a, id)}` : ''}` : '';
+  return Number.isFinite(v) ? `${v}${w?.mag ? `/${a.reserve ? Math.floor(a.reserve[id] ?? 0) : magSize(a, id)}` : ''}` : '';
 }
 
 // ---------------------------------------------------------------- the action book

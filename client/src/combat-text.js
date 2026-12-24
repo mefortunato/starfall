@@ -83,6 +83,7 @@ export class CombatText {
     const g = this.g, at = g.posOf(id);
     if (!at) return;
     const el = h('div', `ct-float ${cls}`, text);
+    el.style.transform = 'translate(-999px, -999px)';   // out of sight until its first frame() places it
     this.layer.append(el);
     this.floats.push({ el, at: [at[0], at[1] + 0.9, at[2]], born: performance.now(), dx: (Math.random() - 0.5) * 50 });
     while (this.floats.length > 40) this.floats.shift().el.remove();

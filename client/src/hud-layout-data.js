@@ -35,6 +35,8 @@ export const PANELS = {
   'threat-badge': { region: 'top', order: 30, priority: 60, steps: [] },
   'perk-xp': { region: 'top', order: 31, priority: 60, steps: [] },
 
+  'duel-panel': { region: 'top', order: 11, priority: 100, steps: [] },   // Duel Yard only: score and rival level (systems/duel.js)
+
   // ---- left column
   'target-frame': { region: 'left', order: 10, priority: 100, steps: [] },
   'fields-list': { region: 'left', order: 20, priority: 20, steps: ['title', 'hide'], titleH: 22, movable: true, modes: { commander: { region: 'right', order: 15 } } },
@@ -53,10 +55,16 @@ export const PANELS = {
   'field-banners': { region: 'centre', order: 20, priority: 40, steps: ['hide'] },
   'field-capture': { region: 'centre', order: 60, priority: 100, steps: [] },
   'services-prompt': { region: 'centre', order: 61, priority: 100, steps: [] },
+  'build-prompt': { region: 'centre', order: 62, priority: 100, steps: [] },      // systems/construction.js
+  'gather-prompt': { region: 'centre', order: 62, priority: 100, steps: [] },     // systems/gathering.js
+  'redeploy-prompt': { region: 'centre', order: 62, priority: 100, steps: [] },   // systems/redeploy.js
   'profession-panel': { region: 'centre', order: 63, priority: 90, steps: [] },
+  'perk-picker': { region: 'centre', order: 64, priority: 100, steps: [] },   // the commander's team perk cards (systems/perks.js)
 
   // ---- bottom row (never shared)
   'action-bar': { region: 'bottom', order: 10, priority: 100, steps: [] },
+  'duel-keys': { region: 'bottom', order: 12, priority: 100, steps: [] },   // Duel Yard only: guard break and Lunge, with their cooldowns
+  'extra-bar': { region: 'bottom', order: 13, priority: 100, steps: [] },   // charge and the moves of the profession's extra (systems/extras.js)
   'command-bar': { sel: '#cmdbar', region: 'bottom', order: 11, priority: 100, steps: [] },
   'profession-badge': { region: 'bottom', order: 21, priority: 100, steps: [] },
   vitals: { sel: '#vitals', region: 'bottom', order: 22, priority: 100, steps: [] },

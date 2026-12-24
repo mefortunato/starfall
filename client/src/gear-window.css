@@ -134,6 +134,7 @@
 
 .gw-right .gw-tabs { margin-top: 4px; }
 .gw-right .ui-tab-pane { display: flex; flex-direction: column; gap: 4px; }
+.gw-right .ui-tab-body.stack > .ui-tab-pane[hidden] { display: flex !important; } /* the same gaps while hidden, or the window changes size with the tab */
 .gw-right .ui-tab-pane h3:first-child { margin-top: 0; }
 .gw-right .inv-mods .inv-grid.mods { grid-template-columns: repeat(2, 1fr); }
 .gw-right .gw-pack { margin-top: 8px; padding-top: 4px; border-top: 1px solid rgba(166, 220, 234, 0.16); }

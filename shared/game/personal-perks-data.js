@@ -66,13 +66,15 @@ export const BUFFS = {
  *   attack    modifyAttack tweaks, per stack: structDmgMul, meleeDmgMul, meleeArMul, rangedArMul, alienDmgMul
  *   pet       your pet's multipliers when called: hpMul, dmgMul, speedMul, repairMul
  *   xpMul     { source: multiplier } on that XP source (PP.xp keys)
- *   fx        named multipliers the perk action handlers read: triageMul, markDuration, chargeMul
+ *   fx        named multipliers: triageMul, markDuration, chargeMul (perk actions); the rest are read by the profession extras
+ *             (match.pperks.mod; systems/extras.js and extras/*.js)
  *   action    perk action unlocked (records in PERK_ACTIONS below)
  *   triggers  [{ kind, ... }] handled once each in the system: onKill { buff }, onKillReset { action }, onStructureKill
  *             { buff }, onAlienKill { buff }, still { after, buff }, leech { frac }, healTaken { mul }, overflow { frac,
  *             maxFrac, decay }, repair { mul }, echo { chance, cdMul }, lowHp { below, shieldFrac, decay }, aura { radius,
  *             stats }, bonded { share }
- *   requires  { tags: { tag: count }, cards: [ids], prof: [profession ids] }: all must hold to be offered
+ *   requires  { tags: { tag: count }, cards: [ids], prof: [profession ids], rank (of the
+ *             profession's extra, §17.20), guns: true (someone who may carry guns) }: all must hold to be offered
  *   excludes  card ids that cannot be held together (checked both ways)
  *   ai        bots' extra weight for the card (bot-perks.js); default 0
  */
@@ -121,16 +123,33 @@ export const CARDS = [
   C({ id: 'hardened', name: 'Hardened', kind: 'theme', rarity: 'common', tags: ['sustain'], maxStacks: 3, stats: { maxHp: 7 }, desc: '+7 health.' }),
   C({ id: 'close_quarters', name: 'Close Quarters', kind: 'theme', rarity: 'common', tags: ['melee'], maxStacks: 3, attack: { meleeDmgMul: 1.05 }, desc: '+5% damage with melee weapons.' }),
   C({ id: 'brawler', name: 'Brawler', kind: 'theme', rarity: 'common', tags: ['melee', 'tank'], maxStacks: 2, attack: { meleeArMul: 1.04 }, stats: { def: 0.5 }, desc: '+4% attack rating with melee weapons, +0.5 defence.' }),
-  C({ id: 'long_sight', name: 'Long Sight', kind: 'theme', rarity: 'common', tags: ['ranged'], maxStacks: 3, attack: { rangedArMul: 1.04 }, desc: '+4% attack rating with ranged weapons.' }),
-  C({ id: 'quick_reload', name: 'Quick Reload', kind: 'theme', rarity: 'common', tags: ['ranged'], maxStacks: 2, stats: { reload: 0.93, magazine: 1.1 }, desc: '7% faster reloads, 10% larger magazines.' }),
+  C({ id: 'long_sight', name: 'Long Sight', kind: 'theme', rarity: 'common', tags: ['ranged'], maxStacks: 3, attack: { rangedArMul: 1.04 }, requires: { guns: true }, desc: '+4% attack rating with ranged weapons.' }),
+  C({ id: 'quick_reload', name: 'Quick Reload', kind: 'theme', rarity: 'common', tags: ['ranged'], maxStacks: 2, stats: { reload: 0.93, magazine: 1.1 }, requires: { guns: true }, desc: '7% faster reloads, 10% larger magazines.' }),
   C({ id: 'xeno_tracker', name: 'Xeno Tracker', kind: 'theme', rarity: 'common', tags: ['alien'], maxStacks: 3, attack: { alienDmgMul: 1.06 }, desc: '+6% damage to aliens.' }),
   C({ id: 'trophy_hunter', name: 'Trophy Hunter', kind: 'theme', rarity: 'rare', tags: ['alien'], maxStacks: 2, attack: { alienDmgMul: 1.03 }, xpMul: { alien: 1.25 }, desc: '+25% XP from alien kills, +3% damage to aliens.' }),
+  // ---------------------------------------------------------------- the profession extras (DESIGN §17.20): offered once the move is opened
+  C({ id: 'hot_blood', name: 'Hot Blood', kind: 'theme', rarity: 'common', tags: ['melee'], maxStacks: 2, fx: { charge: 1.12 }, requires: { prof: ['aegis', 'lifewright', 'ravager', 'herald', 'beastcaller', 'dronewright'], rank: 1 }, ai: 0.3, desc: 'You gain 12% more charge.' }),
+  C({ id: 'aftershock', name: 'Aftershock', kind: 'role', rarity: 'common', tags: ['tank', 'melee'], maxStacks: 2, fx: { slam: 1.2 }, requires: { prof: ['aegis'], rank: 1 }, ai: 0.4, desc: 'Your Shockwave does 20% more damage.' }),
+  C({ id: 'sharp_guard', name: 'Sharp Guard', kind: 'role', rarity: 'common', tags: ['tank'], maxStacks: 2, fx: { timed: 1.25 }, requires: { prof: ['aegis'], rank: 1 }, ai: 0.3, desc: 'A timed guard gives you 25% more charge.' }),
+  C({ id: 'retribution', name: 'Retribution', kind: 'role', rarity: 'rare', tags: ['tank', 'melee'], fx: { back: 1.5 }, requires: { prof: ['aegis'], rank: 3 }, ai: 0.4, desc: 'Your Bastion sends back 45% of what it stops (30% base).' }),
+  C({ id: 'virulence', name: 'Virulence', kind: 'role', rarity: 'common', tags: ['healer', 'melee'], maxStacks: 2, fx: { poison: 1.2 }, requires: { prof: ['lifewright'], rank: 1 }, ai: 0.4, desc: 'Your poison does 20% more damage.' }),
+  C({ id: 'thick_vapours', name: 'Thick Vapours', kind: 'role', rarity: 'common', tags: ['healer'], fx: { cloud: 1.4 }, requires: { prof: ['lifewright'], rank: 2 }, ai: 0.3, desc: 'Your Lethargy cloud stays 7 s (5 s base).' }),
+  C({ id: 'symbiosis', name: 'Symbiosis', kind: 'role', rarity: 'rare', tags: ['healer', 'sustain'], fx: { drain: 1.6 }, requires: { prof: ['lifewright'], rank: 3 }, ai: 0.4, desc: 'Contagion heals 40% of the poison damage (25% base).' }),
+  C({ id: 'long_shadow', name: 'Long Shadow', kind: 'role', rarity: 'common', tags: ['damage', 'mobility'], maxStacks: 2, fx: { veil: 1.25 }, requires: { prof: ['ravager'], rank: 2 }, ai: 0.3, desc: 'Your Veil lasts 25% longer.' }),
+  C({ id: 'open_wounds', name: 'Open Wounds', kind: 'role', rarity: 'rare', tags: ['damage', 'sustain'], fx: { blood: 1.6 }, requires: { prof: ['ravager'], rank: 3 }, ai: 0.4, desc: 'Bloodletting heals you for 80% of its extra damage (50% base).' }),
+  C({ id: 'iron_pole', name: 'Iron Pole', kind: 'role', rarity: 'common', tags: ['support'], maxStacks: 2, fx: { pole: 1.3 }, requires: { prof: ['herald'], rank: 1 }, ai: 0.4, desc: 'Your Standard lasts 30% longer and takes 30% more to cut down.' }),
+  C({ id: 'broad_banner', name: 'Broad Banner', kind: 'role', rarity: 'common', tags: ['support'], fx: { banner: 1.3 }, requires: { prof: ['herald'], rank: 1 }, ai: 0.3, desc: 'Your Standard reaches 13 m (10 m base).' }),
+  C({ id: 'firm_command', name: 'Firm Command', kind: 'role', rarity: 'rare', tags: ['support', 'alien'], fx: { thrall: 1.5 }, requires: { prof: ['herald'], rank: 3 }, ai: 0.4, desc: 'A creature you compel fights for you 50% longer and hits 50% harder.' }),
+  C({ id: 'shared_blood', name: 'Shared Blood', kind: 'role', rarity: 'common', tags: ['pet', 'melee'], maxStacks: 2, fx: { petMend: 1.4 }, requires: { prof: ['beastcaller', 'dronewright'], rank: 1 }, ai: 0.4, desc: 'Your blows mend your pet 40% more.' }),
+  C({ id: 'long_leap', name: 'Long Leap', kind: 'role', rarity: 'rare', tags: ['pet', 'mobility'], fx: { leap: 1.3 }, requires: { prof: ['beastcaller'], rank: 2 }, ai: 0.3, desc: 'Your beast pounces from up to 13 m (10 m base).' }),
+  C({ id: 'packed_charge', name: 'Packed Charge', kind: 'role', rarity: 'common', tags: ['pet'], maxStacks: 2, fx: { wire: 1.2 }, requires: { prof: ['dronewright'], rank: 2 }, ai: 0.4, desc: 'Your Tripwires do 20% more damage.' }),
+  C({ id: 'autoloader', name: 'Autoloader', kind: 'role', rarity: 'rare', tags: ['pet', 'siege'], fx: { rig: 0.75 }, requires: { prof: ['dronewright'], rank: 3 }, ai: 0.4, desc: 'Your drone\'s siege launcher fires 25% sooner.' }),
   // ---------------------------------------------------------------- combos (need tags already owned)
   C({ id: 'second_opinion', name: 'Second Opinion', kind: 'combo', rarity: 'rare', tags: ['healer'], fx: { triageMul: 1.4 }, stats: { heal: 1.03 }, requires: { tags: { healer: 2 }, cards: ['triage_field'] }, desc: 'Triage Field heals 40% more; +3% healing. Needs Triage Field and 2 healer cards.' }),
   C({ id: 'breakthrough', name: 'Breakthrough', kind: 'combo', rarity: 'rare', tags: ['siege', 'mobility'], triggers: [{ kind: 'onStructureKill', buff: 'breakthrough' }], stats: { dmgStructures: 1.03 }, requires: { tags: { siege: 2, mobility: 1 } }, desc: 'Destroying a structure gives a 4 s sprint (+30% speed); +3% damage to structures. Needs 2 siege, 1 mobility.' }),
   C({ id: 'juggernaut', name: 'Juggernaut', kind: 'combo', rarity: 'rare', tags: ['tank', 'melee'], stats: { def: 2 }, attack: { meleeDmgMul: 1.08 }, requires: { tags: { tank: 2, melee: 1 } }, desc: '+2 defence, +8% melee damage. Needs 2 tank, 1 melee.' }),
   C({ id: 'executioner', name: 'Executioner', kind: 'combo', rarity: 'rare', tags: ['damage', 'melee'], triggers: [{ kind: 'onKillReset', action: 'prof.ravager.execute' }], requires: { tags: { damage: 2 }, prof: ['ravager'] }, ai: 0.5, desc: 'A kill resets the cooldown of Execute. Needs 2 damage cards; Ravager.' }),
-  C({ id: 'dead_center', name: 'Dead Center', kind: 'combo', rarity: 'rare', tags: ['damage', 'ranged'], triggers: [{ kind: 'onKillReset', action: 'prof.deadeye.pinpoint' }], requires: { tags: { damage: 2 }, prof: ['deadeye'] }, ai: 0.5, desc: 'A kill resets the cooldown of Pinpoint. Needs 2 damage cards; Deadeye.' }),
+  C({ id: 'dead_center', name: 'Dead Center', kind: 'combo', rarity: 'rare', tags: ['damage', 'ranged'], triggers: [{ kind: 'onKillReset', action: 'prof.deadeye.pinpoint' }], requires: { guns: true, tags: { damage: 2 }, prof: ['deadeye'] }, ai: 0.5, desc: 'A kill resets the cooldown of Pinpoint. Needs 2 damage cards; Deadeye.' }),
   C({ id: 'killing_spree', name: 'Killing Spree', kind: 'combo', rarity: 'rare', tags: ['damage', 'crit'], triggers: [{ kind: 'onKill', buff: 'spree' }], requires: { tags: { damage: 2, crit: 1 } }, desc: 'A kill gives +10% crit chance for 6 s. Needs 2 damage, 1 crit.' }),
   C({ id: 'pack_tactics', name: 'Pack Tactics', kind: 'combo', rarity: 'rare', tags: ['pet'], pet: { dmgMul: 1.15 }, stats: { ar: 1.03 }, requires: { tags: { pet: 2 }, prof: ['beastcaller', 'dronewright'] }, desc: 'Your pet deals 15% more damage; +3% attack rating. Needs 2 pet cards.' }),
   C({ id: 'rally_point', name: 'Rally Point', kind: 'combo', rarity: 'rare', tags: ['support'], fx: { markDuration: 1.5 }, stats: { ar: 1.02 }, requires: { tags: { support: 2 }, cards: ['mark_target'] }, desc: 'Mark Target lasts 50% longer; +2% attack rating. Needs Mark Target and 2 support cards.' }),

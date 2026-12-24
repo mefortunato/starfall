@@ -1,15 +1,11 @@
-// Bots in aim mode (DESIGN §17.17, work package A.3). A bot in aim mode fires real shots through match.aim.fire, the same
-// path a person's `shot` message takes (rate, ammo, reload, origin, rewind, the ray), with a skill model instead of
-// perfect aim. Numbers: aim-data.js AIM_BOT.
+// How bots shoot (DESIGN §16.9). A bot fires real shots through match.aim.fire, the same path a person's `shot` message takes
+// (rate, ammo, reload, origin, rewind, the ray), with a skill model instead of perfect aim. Numbers: aim-data.js AIM_BOT.
 //
-//   pickMode(bot)          once, at the first spawn: a bot fights in aim mode by a fixed roll on its id when the match allows
-//                          a choice (share AIM_BOT.share, or settings.aimBots in the sim); forced settings need nothing
-//   aiming(bot)            is the bot in aim mode (and not switching)?
-//   aimTick(bot, dt)       every tick after the bot's decisions: track the fighting target, wait out the reaction time and
+//   aimTick(bot, dt)       every tick after the bot's decisions: track its target, wait out the reaction time and
 //                          fire when the weapon is ready (melee swings in reach, the scattergun only up close, the Mender at the
 //                          friend it mends, rockets low, grenades on a ballistic arc)
 //   throwGrenade(bot, id)  a real grenade throw on an arc at target id, when the weapon timer allows (else null)
-//   queueGrenade(bot, id)  act() uses it for grenade.throw in aim mode: aimTick throws at the next ready moment
+//   queueGrenade(bot, id)  act() uses it for grenade.throw: aimTick throws at the next ready moment
 //   crosshair(bot, id, fallback)   the target under the bot's crosshair for action id (an enemy, or a friend for friendly
 //                          actions), else fallback: what the server's `action` message with `d` would pick
 //
@@ -31,12 +27,6 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const len3 = (v) => Math.hypot(v[0], v[1], v[2]);
 const unit = (v) => { const l = len3(v) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
 
-/** The share of bots in aim mode for this match: settings.aimBots (sim knob) when given, else AIM_BOT.share. */
-export function aimShare(match) {
-  const raw = match.settings?.aimBots, s = raw === undefined || raw === null ? NaN : Number(raw);
-  return clamp(Number.isFinite(s) ? s : AB.share, 0, 1);
-}
-
 /** The bot's own aim state (seeded by the match seed and its id). */
 function stateOf(bot) {
   if (!bot.aimS) {
@@ -54,58 +44,6 @@ function stateOf(bot) {
 function gauss(S) {
   const u = Math.max(1e-9, S.rnd()), v = S.rnd();
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-}
-
-/** The aim-mode count a team of n bots aims for (AIM.botFlip, the sim's --aim-flip, takes the complement: aim and tab swap). */
-const targetCount = (match, n) => { const k = Math.round(aimShare(match) * n); return AIM.botFlip ? n - k : k; };
-
-/** Per match and team: the bots that have taken a mode (id -> aim?) once the team's plan was made. */
-const plans = new WeakMap();
-
-/**
- * The team's plan, made when its first bot spawns: group the team's bots by profession, shuffle the professions and the bots
- * in each (mulberry32 from the match seed and the team), then deal round-robin, one per profession in turn, to aim mode until
- * the count is reached. The rest fight in tab mode. Flip swaps the two groups.
- */
-function planTeam(m, team) {
-  const bots = [...m.players.values()].filter((q) => q.bot && q.role === 'soldier' && q.team === team).sort((x, y) => x.id - y.id);
-  const rnd = mulberry32(((m.seed ?? 0) * 0x2545f491 ^ 0xa3b0de ^ Math.imul(team + 1, 0x9e3779b1)) >>> 0);
-  const shuffle = (arr) => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
-  const byProf = new Map();
-  for (const q of bots) { if (!byProf.has(q.prof)) byProf.set(q.prof, []); byProf.get(q.prof).push(q); }
-  const groups = shuffle([...byProf.keys()].sort()).map((k) => shuffle(byProf.get(k)));
-  const take = Math.round(aimShare(m) * bots.length), aim = new Set();
-  // Round-robin, one per profession in turn; a profession with 2+ bots keeps its last one for tab mode until nothing else is left.
-  for (const cap of [(g) => (g.length > 1 ? g.length - 1 : g.length), (g) => g.length])
-    for (let round = 0; aim.size < take && round < bots.length; round++) for (const g of groups) if (round < cap(g) && aim.size < take) aim.add(g[round].id);
-  return new Map(bots.map((q) => [q.id, AIM.botFlip ? !aim.has(q.id) : aim.has(q.id)]));
-}
-
-/** Once per bot: take the mode its team's plan gives it (a late joiner: the one nearest the team's target) when the match allows a choice. */
-export function pickMode(bot) {
-  const m = bot.m, p = bot.p;
-  if (bot.aimPicked || !m.aim) return;
-  bot.aimPicked = true;
-  if (!m.aim.allowed()) return; // 'tab' or 'aim': the setting decides
-  let byTeam = plans.get(m);
-  if (!byTeam) plans.set(m, byTeam = new Map());
-  let plan = byTeam.get(p.team);
-  if (!plan) byTeam.set(p.team, plan = planTeam(m, p.team));
-  let on = plan.get(p.id);
-  if (on === undefined) { // joined after the plan: keep the team's count nearest the target
-    const mates = [...m.players.values()].filter((q) => q.bot && q.role === 'soldier' && q.team === p.team && plan.has(q.id));
-    const have = mates.filter((q) => plan.get(q.id)).length;
-    on = have < targetCount(m, mates.length + 1);
-    plan.set(p.id, on);
-  }
-  if (on !== m.aim.mode(p)) m.aim.setMode(p, on, { now: true });
-  bot.aimMode = on; // kept for the life of the match: no switching mid-fight
-}
-
-/** In aim mode and not switching? */
-export function aiming(bot) {
-  const m = bot.m;
-  return !!m.aim && m.aim.mode(bot.p) && !m.aim.switching(bot.p);
 }
 
 const skillOf = (bot) => clamp(bot.skill ?? 0.5, 0, 1);
@@ -154,14 +92,14 @@ export function arcDir(kind, o, at) {
 const speedOf = (t, S) => (t.obj?.vel && typeof t.obj.vel.x === 'number' ? Math.hypot(t.obj.vel.x, t.obj.vel.z) : Math.hypot(S.vel[0], S.vel[2]));
 
 /**
- * Every tick: track the fighting target and fire when the reaction time has passed and the weapon is ready. Fires only
+ * Every tick: track the target and fire when the reaction time has passed and the weapon is ready. Fires only
  * through match.aim.fire; a refusal is counted and waits AIM_BOT.backoff before the next try.
  */
 export function aimTick(bot, dt) {
   const m = bot.m, p = bot.p, c = m.combat, now = m.time;
-  if (!aiming(bot) || !p.alive) return;
+  if (!p.alive || !m.aim) return;   // (a match without the aim system: a test's)
   const S = stateOf(bot);
-  const tid = c.engagedOf(p) ?? c.targetOf(p);
+  const tid = c.targetOf(p);
   const t = tid ? c.resolve(tid) : null;
   if (!t || !t.alive) { S.tid = null; S.dir = null; return; }
   const a = p.arsenal, w = a?.cur, wc = WEAPON_COMBAT[w];
@@ -200,6 +138,7 @@ export function aimTick(bot, dt) {
   if (a.reloading) return;
   if (Number.isFinite(a.ammo[w]) && a.ammo[w] <= 0) { startReload(a, now); return; }
   if (!canFire(a, now)) return;
+  if (isMelee(w) && m.guard && (m.guard.of(p).guardAt !== null || now < m.guard.of(p).nextSwing)) return;   // committed swings: not yet
   const friendly = t.team === p.team;
   if (w === 'mender') {
     if (!friendly || !(t.obj.hp < t.obj.maxHp)) return;
@@ -226,7 +165,7 @@ function shoot(bot, S, t, w, eye, dist, skill) {
   if (!d) return null;
   const sp = AB.spread;
   const self = Math.hypot(p.vel?.x ?? 0, p.vel?.z ?? 0);
-  const sigma = (sp.base + sp.perRange * dist / 100 + sp.perSpeed * speedOf(t, S) + sp.perSelf * self) * pair(AB.skillMul, skill);
+  const sigma = (sp.base + sp.perRange * dist / 100 + sp.perSpeed * speedOf(t, S) + sp.perSelf * self) * pair(AB.skillMul, skill) * (m.extras?.rank(p, 'deadeye') ? AB.marksman : 1);
   d = jitter(S, d, sigma);
   // A careful shooter: hold fire when the line (a miss flies on: the whole ray) passes a reflecting camp boss.
   if (noGo(bot, eye, d, (WEAPON_COMBAT[w]?.range ?? dist) * AIM.rangeMult + AIM.rangeSlack, w)) { S.waitUntil = now + AB.backoff; return null; }
@@ -268,7 +207,7 @@ function noGo(bot, eye, d, reach, w) {
  */
 export function throwGrenade(bot, id) {
   const m = bot.m, p = bot.p, c = m.combat, a = p.arsenal, now = m.time;
-  if (!aiming(bot) || !a || !a.items.includes('grenade') || !(a.ammo.grenade > 0) || a.reloading) return null;
+  if (!a || !a.items.includes('grenade') || !(a.ammo.grenade > 0) || a.reloading) return null;
   const t = c.resolve(id);
   if (!t || !t.alive) return null;
   const S = stateOf(bot);
@@ -299,7 +238,7 @@ export function throwGrenade(bot, id) {
 /** act() wants a grenade on target id: thrown by aimTick as soon as the weapon timer allows (within AIM_BOT.tossWait s). */
 export function queueGrenade(bot, id) {
   const a = bot.p.arsenal;
-  if (!aiming(bot) || !a?.items.includes('grenade') || !(a.ammo.grenade > 0) || a.reloading) return false;
+  if (!a?.items.includes('grenade') || !(a.ammo.grenade > 0) || a.reloading) return false;
   stateOf(bot).toss = { id, until: bot.m.time + AB.tossWait };
   return true;
 }
@@ -307,7 +246,7 @@ export function queueGrenade(bot, id) {
 /** The target under the bot's crosshair for action id (what the server's `action` with `d` would take), else fallback. */
 export function crosshair(bot, id, fallback) {
   const m = bot.m, p = bot.p, S = bot.aimS, rec = m.actions?.get(id);
-  if (!S?.dir || !rec || (rec.target !== 'enemy' && rec.target !== 'friendly') || !aiming(bot)) return fallback;
+  if (!S?.dir || !rec || (rec.target !== 'enemy' && rec.target !== 'friendly')) return fallback;
   const friendly = rec.target === 'friendly';
   const range = (rec.range ?? WEAPON_COMBAT[p.arsenal.cur]?.range ?? 0) + AIM.rangeSlack;
   const tr = m.trace(m.combat.eyeOf(p), S.dir, range, p.team, p.id, friendly);

@@ -814,6 +814,9 @@ export class Character {
   /** A ranged shot of weapon `w`: a small kick that settles back. */
   recoil(w) { this.act.recoil(w); }
 
+  /** Authored blade moves (q-character.js); the old models have none. */
+  setFight() { return null; }
+
   /** Took damage worth `frac` of the maximum health from world position `from` ([x, z] or null): a brief flinch. */
   flinch(frac, from = null) {
     const g = this.group.position;

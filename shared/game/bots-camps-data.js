@@ -69,5 +69,5 @@ export const BOT_CAMPS = {
   // Bots that are not hunting a camp keep away from live camps: inside `radius` of a camp centre the inward part of their
   // walking wish turns sideways (round the camp), fully at `keep` (the ring plus a spitter's aggro and a margin); inside
   // `keep` they are also pushed out (x `push` x depth). Not when their goal is itself inside `radius`.
-  avoid: { radius: 62, keep: 42, push: 1.2 },
+  avoid: { radius: 32, keep: 20, push: 1.2, flip: 0.25, stuck: 2, least: 0.3 }, // flip: a route this strongly the other way round changes sides; stuck (s) or a walk shorter than `least`: ignore the camp
 };

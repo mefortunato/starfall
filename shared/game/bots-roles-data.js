@@ -91,7 +91,7 @@ export const BOT_RECALL = {
   range: 120,
   margin: 0.1,
   // Recall Beacon (N.9, bot-roles.js thinkRecall): a luxury a bot buys at spawn only with `reserve` credits to spare after its loadout.
-  buy: { reserve: 400 },  // B.3: 600 → 450, P3.2: → 400 (bots answering field windows walk farther and fight more; the N.9 sim check needs a few recalls)
+  buy: { reserve: 20 },  // B.3: 600 → 450, P3.2: → 400, units: → 60, X.7: → 20 (better units cost credits; bots answering field windows walk farther and fight more; the N.9 sim check needs a few recalls)
   // It uses the beacon instead of the long walk home: farther than `far` m from the stronghold and out of combat, when called
   // home to defend (see recalled above), or hurt below `hp` of its health with no enemy within `safe` m. A bot that may use it
   // in combat (the exception pair) also does when below `panicHp` with threats around. `retry` s between attempts.
@@ -108,6 +108,8 @@ export const BOT_COMPOSITION = {
   tankEvery: 5,
   pets: 1,
   petAfter: 2,
+  gunEvery: 4,             // one Deadeye per this many bots of a team; the others of its styles take one of `noGun`
+  noGun: ['ravager', 'herald', 'aegis'],
   petStyles: { rifleman: 'beastcaller', breacher: 'beastcaller', marksman: 'dronewright', sapper: 'dronewright' },
 };
 
@@ -178,7 +180,7 @@ export const BOT_GATHER = {
  */
 export const FIELD_AI = {
   joinBefore: 90,         // s: bots start walking this long before an announced window opens
-  maxDist: 400,           // m: only bots this near a field answer its window (P3.6: 340 left the centre field, ~330 m out, beyond bots healed at home)
+  maxDist: 700,           // m: only bots this near a field answer its window (the whole map: M.4 wants both teams at the centre field)
   share: { attack: 0.4, defend: 0.25 }, // of the team's bots, for a window of a field the enemy holds (or nobody) / the team's own
   roleWeight: { tank: 1.25, damage: 1, support: 0.9, healer: 0.9, pet: 0.8 }, // times the share (tanks hold the zone, pets lag)
   minSend: 2,             // a team sends at least this many if it has them

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { isMelee } from '../shared/game/melee-data.js';
 import { Match } from '../shared/game/match.js';
 import { MATCH } from '../shared/game/data.js';
 import { selectWeapon, makeArsenal } from '../shared/game/arsenal.js';
@@ -31,7 +32,7 @@ test('bot with empty primary and pistol selected reloads primary out of combat',
   run(m, 8);
   const bot = [...m.players.values()].find((p) => p.bot && p.alive);
   assert.ok(bot);
-  let primary = bot.arsenal.items.find((w) => w !== 'pistol' && w !== 'mender' && w !== 'grenade');
+  let primary = bot.arsenal.items.find((w) => w !== 'pistol' && w !== 'mender' && w !== 'grenade' && !isMelee(w));
   if (!primary) { bot.arsenal = makeArsenal({ primary: 'carbine' }, m.statsOf(bot)); primary = 'carbine'; }
 
   bot.arsenal.ammo[primary] = 0;

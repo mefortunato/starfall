@@ -1,4 +1,4 @@
-// A.6 attack timing bar: pure state, timings, reload, paused states and option persistence.
+// A.6 attack timing bar: pure state, timings, reload and option persistence.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeArsenal, consume, startReload } from '../shared/game/arsenal.js';
@@ -39,7 +39,7 @@ test('shotInterval and reloadDuration include fireRate and reload stats', () => 
   assert.ok(Math.abs(reloadDuration('rail', a) - WEAPONS.rail.reload * 0.8) < 1e-9);
 });
 
-test('visibility: hidden when disabled, dead, or non-soldier; tab idle hides, aim idle shows', () => {
+test('visibility: hidden when disabled, dead, or non-soldier; idle shows ready', () => {
   const a = makeArsenal({ primary: 'launcher' });
   const base = { enabled: true, mode: 'soldier', alive: true, arsenal: a, now: 10 };
   assert.equal(computeAttackBarState({ ...base, enabled: false, aimOn: true }).visible, false);
@@ -47,44 +47,40 @@ test('visibility: hidden when disabled, dead, or non-soldier; tab idle hides, ai
   assert.equal(computeAttackBarState({ ...base, mode: 'commander', aimOn: true }).visible, false);
   assert.equal(computeAttackBarState({ ...base, arsenal: null, aimOn: true }).visible, false);
 
-  assert.equal(computeAttackBarState({ ...base, aimOn: false, engaged: false }).visible, false);
   const aimIdle = computeAttackBarState({ ...base, aimOn: true });
   assert.equal(aimIdle.visible, true);
   assert.equal(aimIdle.state, 'ready');
   assert.equal(aimIdle.progress, 1);
-
-  const tabEngaged = computeAttackBarState({ ...base, aimOn: false, engaged: true });
-  assert.equal(tabEngaged.visible, true);
-  assert.equal(tabEngaged.state, 'ready');
+  assert.equal(computeAttackBarState({ ...base, aimOn: true, arsenal: { ...a, cur: 'blade', ammo: { ...a.ammo, blade: Infinity } } }).visible, false, 'a ready blade: nothing to show');
 });
 
-test('cooling progress matches arsenal.nextFire in tab mode and nextShotAt in aim mode', () => {
+test('cooling progress matches arsenal.nextFire, and nextShotAt once the client gates its own shots', () => {
   const a = makeArsenal({ primary: 'breaker' }, { fireRate: 1.2, reload: 1, magazine: 1 });
   const t0 = 5;
   consume(a, t0);
-  const tabMid = t0 + (a.nextFire - t0) * 0.5;
+  const mid = t0 + (a.nextFire - t0) * 0.5;
   const stEarly = computeAttackBarState({
-    mode: 'soldier', alive: true, arsenal: a, now: t0 + 0.05, engaged: true,
+    mode: 'soldier', alive: true, arsenal: a, now: t0 + 0.05,
     shotStart: t0, shotEnd: a.nextFire, pulseUntil: t0 + 0.16,
   });
   assert.equal(stEarly.pulse, true);
 
-  const stTab = computeAttackBarState({
-    mode: 'soldier', alive: true, arsenal: a, now: tabMid, engaged: true,
+  const stMid = computeAttackBarState({
+    mode: 'soldier', alive: true, arsenal: a, now: mid,
     shotStart: t0, shotEnd: a.nextFire, pulseUntil: t0 + 0.16,
   });
-  assert.equal(stTab.state, 'cooling');
-  assert.ok(Math.abs(stTab.progress - 0.5) < 1e-6);
+  assert.equal(stMid.state, 'cooling');
+  assert.ok(Math.abs(stMid.progress - 0.5) < 1e-6);
 
   const stDone = computeAttackBarState({
-    mode: 'soldier', alive: true, arsenal: a, now: a.nextFire, engaged: true,
+    mode: 'soldier', alive: true, arsenal: a, now: a.nextFire,
     shotStart: t0, shotEnd: a.nextFire, pulseUntil: t0 + 0.16,
   });
   assert.equal(stDone.state, 'ready');
   assert.equal(stDone.progress, 1);
   assert.equal(stDone.pulse, false);
 
-  // Aim mode includes AIM_UI.fireMargin via nextShotAt
+  // The client's own gate includes AIM_UI.fireMargin via nextShotAt
   const aimEnd = nextShotAt(t0, WEAPON_COMBAT.breaker.interval, 1.2);
   assert.ok(aimEnd > a.nextFire);
   const stAimBetween = computeAttackBarState({
@@ -101,7 +97,7 @@ test('reload state tracks reload progress and finite magazine', () => {
   assert.equal(a.reloading, 'rail');
   const dur = reloadDuration('rail', a);
   const st = computeAttackBarState({
-    mode: 'soldier', alive: true, arsenal: a, now: 10 + dur * 0.25, engaged: false,
+    mode: 'soldier', alive: true, arsenal: a, now: 10 + dur * 0.25,
   });
   assert.equal(st.visible, true);
   assert.equal(st.state, 'reloading');
@@ -120,30 +116,8 @@ test('reload state tracks reload progress and finite magazine', () => {
   assert.equal(st2.mag, WEAPONS.carbine.mag);
 });
 
-test('tab mode shows paused when out of range or without line of sight', () => {
-  const a = makeArsenal({ primary: 'launcher' });
-  const oor = computeAttackBarState({
-    mode: 'soldier', alive: true, arsenal: a, now: 10, engaged: true, targetInRange: false, targetLos: true,
-  });
-  assert.equal(oor.state, 'paused');
-  assert.equal(oor.pauseReason, 'range');
-
-  const noLos = computeAttackBarState({
-    mode: 'soldier', alive: true, arsenal: a, now: 10, engaged: true, targetInRange: true, targetLos: false,
-  });
-  assert.equal(noLos.state, 'paused');
-  assert.equal(noLos.pauseReason, 'los');
-
-  // Aim mode ignores tab-target range/LOS flags
-  const aim = computeAttackBarState({
-    mode: 'soldier', alive: true, arsenal: a, now: 10, aimOn: true, targetInRange: false, targetLos: false,
-  });
-  assert.equal(aim.state, 'ready');
-});
-
-test('aim mode inactive flag reflects pointer lock and pending switch', () => {
-  const a = makeArsenal({ primary: 'pistol' });
-  assert.equal(computeAttackBarState({ mode: 'soldier', alive: true, arsenal: a, now: 10, aimOn: true, aimLookOk: false }).inactive, true);
-  assert.equal(computeAttackBarState({ mode: 'soldier', alive: true, arsenal: a, now: 10, aimOn: true, aimPending: true }).inactive, true);
-  assert.equal(computeAttackBarState({ mode: 'soldier', alive: true, arsenal: a, now: 10, aimOn: true, aimLookOk: true, aimPending: false }).inactive, false);
+test('the inactive flag follows the pointer lock', () => {
+  const a = makeArsenal({ primary: 'pistol' }), at = (aimLookOk) => computeAttackBarState({ mode: 'soldier', alive: true, arsenal: a, now: 10, aimOn: true, aimLookOk });
+  assert.equal(at(false).inactive, true);
+  assert.equal(at(true).inactive, false);
 });

@@ -41,6 +41,7 @@ export const WINDOWS = {
   openingAt: 180,                  // the opening window: every field can be claimed
   openingSeconds: 90,
   every: 180,                      // then one field window this often (the first one `every` s after the opening window starts)
+  centreEvery: 2,                  // every n-th field window opens the centre field, equally far from both bases (0: it waits its turn)
   announce: 30,                    // a field window is announced this many seconds before it opens
   openingAnnounce: 90,             // the opening window is announced this long before (the whole map is fresh and far from the bases)
   seconds: 90,                     // a field window's length

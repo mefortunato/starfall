@@ -3,6 +3,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { shootAt } from './helpers/shoot.mjs';
 import { Match } from '../shared/game/match.js';
 import { MATCH, WEAPONS, PRIMARIES } from '../shared/game/data.js';
 import { COMBAT, WEAPON_COMBAT } from '../shared/game/combat-data.js';
@@ -18,7 +19,7 @@ const tick = (m, n = 1) => { for (let i = 0; i < n; i++) m.tick(0.05); };
  * `weapon`; the commanders are frozen. Returns { m, p, wall, e (a frozen enemy soldier), hit(seconds) → damage }.
  */
 function arena(weapon, { gap = 2 } = {}) {
-  const m = new Match({ settings: { opening: false, combat: 'tab', lanes: false }, seed: 9, soldiers: 3, systems: [...SYSTEMS] });
+  const m = new Match({ settings: { opening: false, lanes: false }, seed: 9, soldiers: 3, systems: [...SYSTEMS] });
   const c = m.addClient(() => {});
   m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier' });
   const p = c.player;
@@ -43,15 +44,13 @@ function arena(weapon, { gap = 2 } = {}) {
   p.arsenal.cur = weapon;
   const wall = m.addStructure(1, 'wall', x0 + gap + 1, z0, 0, 1);
   wall.hp = wall.maxHp = 1e6;
-  m.time += 3; // stood still long enough for any ranged settle
   let mine = 0; // the tester's own damage to the wall (aliens wandering by do not count)
   const damage = m.damageStructure.bind(m);
   m.damageStructure = (st, d, by, ...rest) => { if (st === wall && by === p) mine += d; return damage(st, d, by, ...rest); };
   const hit = (seconds) => {
     const hp0 = mine;
-    assert.equal(m.combat.setTarget(p, `s${wall.id}`), null);
-    m.combat.setAttack(p, true);
-    for (let i = 0; i < seconds * 20; i++) { p.lastUpdate = m.time; m.tick(0.05); } // the whole tick: rockets fly and land
+    p.yaw = -Math.PI / 2;   // facing the wall
+    for (let i = 0; i < seconds * 20; i++) { p.lastUpdate = m.time; shootAt(m, p, `s${wall.id}`); m.tick(0.05); } // the whole tick: rockets fly and land
     return mine - hp0;
   };
   return { m, p, e, wall, hit, x0, z0, stand };

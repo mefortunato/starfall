@@ -87,6 +87,9 @@ export default function fields(match) {
 
   /** The fields of the next field window: oldest last window, then held longest (neutral first), then the seeded rank. */
   function pick() {
+    // `windows` counts the opening window too: the first field window is number 1.
+    const centre = W.centreEvery > 0 && stats.windows % W.centreEvery === 1 % W.centreEvery ? list.find((e) => e.f.kind === 'centre' && !e.win) : null;
+    if (centre) return centre;
     let best = null;
     for (const e of list) {
       if (e.win) continue;

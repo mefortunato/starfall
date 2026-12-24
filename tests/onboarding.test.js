@@ -15,14 +15,14 @@ const memStore = () => {
 
 test('key labels read the live bindings', () => {
   const k = defaultBindings();
-  assert.equal(keyOf(k, 'attack'), 'Q');
-  assert.equal(keysOf(k, ['forward', 'turnLeft', 'back', 'turnRight']), 'W A S D');
+  assert.equal(keyOf(k, 'interact'), 'E');
+  assert.equal(keysOf(k, ['forward', 'strafeLeft', 'back', 'strafeRight']), 'W A S D');
   assert.equal(keyOf(k, 'targetNext'), 'Tab');
   assert.equal(keyOf(k, 'jump'), 'Space');
-  setBinding(k, 'attack', 0, 'KeyJ');
+  setBinding(k, 'targetNext', 0, 'KeyJ');
   setBinding(k, 'forward', 0, 'KeyI');
-  assert.equal(keyOf(k, 'attack'), 'J');
-  assert.match(soldierTips(k).find((t) => t.id === 'fight').text, /Press J /);
+  assert.equal(keyOf(k, 'targetNext'), 'J');
+  assert.match(soldierTips(k).find((t) => t.id === 'target').text, /Press J /);
   assert.match(soldierTips(k).find((t) => t.id === 'move').text, /^Move with I A S D/);
 });
 
@@ -44,9 +44,9 @@ test('action bar keys collapse to a range while the digits are stock', () => {
 test('soldier tips: six short steps with the topics the first match needs', () => {
   const tips = soldierTips(defaultBindings());
   assert.equal(tips.length, 6);
-  assert.deepEqual(tips.map((t) => t.id), ['move', 'target', 'fight', 'actions', 'services', 'goal']);
+  assert.deepEqual(tips.map((t) => t.id), ['move', 'fight', 'target', 'actions', 'services', 'goal']);
   const all = tips.map((t) => t.text).join(' ');
-  for (const word of ['WASD'.split('').join(' '), 'Tab', 'Q', 'E', 'M', 'O', 'stronghold']) assert.ok(all.includes(word), word);
+  for (const word of ['WASD'.split('').join(' '), 'Tab', 'left mouse', 'E', 'M', 'O', 'stronghold']) assert.ok(all.includes(word), word);
   for (const t of tips) { assert.ok(t.title && t.text); assert.ok(t.text.length < 260, `${t.id} is too long`); assert.ok(!t.text.includes('undefined')); }
 });
 
@@ -56,7 +56,6 @@ test('touch wording differs for the keyboard-only steps', () => {
   assert.notEqual(kb[0].text, touch[0].text);
   assert.notEqual(kb[1].text, touch[1].text);
   assert.equal(kb[2].text, touch[2].text);
-  assert.ok(!touch[1].text.includes('Tab'));
 });
 
 test('commander tips: four steps; tipsFor and howToPlay pick by seat', () => {

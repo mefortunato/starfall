@@ -110,6 +110,9 @@ export class TeamIntel {
     return this.searchAt(i < 0 ? sh.length - 1 : i);
   }
 
+  /** Where the enemy base must lie: the stronghold as known, else the last search point (the far keep on a lane map). */
+  farBase() { return this.enemyBase() ?? this.searchAt(this.searchShares().length - 1); }
+
   /** The shares of the way to the far side that the search walks (AI_VISION.commander.search). */
   searchShares() { return this.m.map.lanes ? AV.commander.search.laneShares : AV.commander.search.shares; }
 

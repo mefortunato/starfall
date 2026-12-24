@@ -7,12 +7,11 @@
 // read as "is this key down"; the others fire once when their combo is pressed.
 
 import { SLOT_NAMES } from './controls-data.js';
-import { CHAIN_OPTION } from './systems/auto-attack.js';
 import { MENU_KEY } from './command-ui-data.js';
-import { AIM_KEY } from './aim-ui-data.js';
 import { FOCUS_UI } from './focus-ui-data.js';
 import { HPBARS } from './hpbars-data.js';
 import { PRIMARIES } from '../../shared/game/data.js';
+import { UNIT_WEAPONS, cleanTier } from '../../shared/game/units-data.js';
 import { sfx, getMix, setMix } from './sfx.js';
 import { GAIT_LOOKS, GAIT_LABELS } from './anim-data.js';
 import { loadGait, saveGait } from './gait-look.js';
@@ -26,30 +25,25 @@ const pair = (a, b = null) => [a, b];
 export const COMMANDS = [
   { id: 'forward', label: 'Move forward', group: 'Movement', held: true, def: pair('KeyW', 'ArrowUp') },
   { id: 'back', label: 'Move back', group: 'Movement', held: true, def: pair('KeyS', 'ArrowDown') },
-  { id: 'turnLeft', label: 'Turn left', group: 'Movement', held: true, def: pair('KeyA', 'ArrowLeft') },
-  { id: 'turnRight', label: 'Turn right', group: 'Movement', held: true, def: pair('KeyD', 'ArrowRight') },
-  { id: 'strafeLeft', label: 'Strafe left', group: 'Movement', held: true, def: pair('KeyZ') },
-  { id: 'strafeRight', label: 'Strafe right', group: 'Movement', held: true, def: pair('KeyC') },
+  { id: 'strafeLeft', label: 'Step left', group: 'Movement', held: true, def: pair('KeyA', 'ArrowLeft') },
+  { id: 'strafeRight', label: 'Step right', group: 'Movement', held: true, def: pair('KeyD', 'ArrowRight') },
   { id: 'jump', label: 'Jump', group: 'Movement', held: true, def: pair('Space') },
   { id: 'sprint', label: 'Sprint (hold, or toggle: see options)', group: 'Movement', def: pair('ShiftLeft', 'ShiftRight'), modifierOk: true },
   { id: 'autorun', label: 'Autorun', group: 'Movement', def: pair('KeyY') },
   { id: 'resetCamera', label: 'Reset camera', group: 'Movement', def: pair('KeyH') },
-  { id: 'targetNext', label: 'Next enemy', group: 'Targeting', def: pair('Tab') },
-  { id: 'targetPrev', label: 'Previous enemy', group: 'Targeting', def: pair('Shift+Tab') },
-  { id: 'friendNext', label: 'Next friendly', group: 'Targeting', def: pair('Ctrl+Tab', 'BracketRight') },
-  { id: 'friendPrev', label: 'Previous friendly', group: 'Targeting', def: pair('Ctrl+Shift+Tab', 'BracketLeft') },
-  { id: 'healNext', label: 'Target the next teammate by lowest hp (healers)', group: 'Targeting', def: pair('Alt+KeyH') },
-  { id: 'targetSelf', label: 'Target yourself', group: 'Targeting', def: pair('F1') },
-  { id: 'squad1', label: 'Target teammate 1', group: 'Targeting', def: pair('F2') },
-  { id: 'squad2', label: 'Target teammate 2', group: 'Targeting', def: pair('F3') },
-  { id: 'squad3', label: 'Target teammate 3', group: 'Targeting', def: pair('F4') },
-  { id: 'squad4', label: 'Target teammate 4', group: 'Targeting', def: pair('F5') },
-  { id: 'squad5', label: 'Target teammate 5', group: 'Targeting', def: pair('F6') },
+  { id: 'targetNext', label: 'Mark an enemy (again: the next one)', group: 'Targeting', def: pair('Tab') },
+  { id: 'targetPrev', label: 'Mark the previous enemy', group: 'Targeting', def: pair('Shift+Tab') },
+  { id: 'friendNext', label: 'Mark a friend (again: the next one)', group: 'Targeting', def: pair('Ctrl+Tab', 'BracketRight') },
+  { id: 'friendPrev', label: 'Mark the previous friend', group: 'Targeting', def: pair('Ctrl+Shift+Tab', 'BracketLeft') },
+  { id: 'healNext', label: 'Mark the teammate with the lowest hp (again: the next)', group: 'Targeting', def: pair('Alt+KeyH') },
+  { id: 'targetSelf', label: 'Mark yourself', group: 'Targeting', def: pair('F1') },
+  { id: 'squad1', label: 'Mark teammate 1', group: 'Targeting', def: pair('F2') },
+  { id: 'squad2', label: 'Mark teammate 2', group: 'Targeting', def: pair('F3') },
+  { id: 'squad3', label: 'Mark teammate 3', group: 'Targeting', def: pair('F4') },
+  { id: 'squad4', label: 'Mark teammate 4', group: 'Targeting', def: pair('F5') },
+  { id: 'squad5', label: 'Mark teammate 5', group: 'Targeting', def: pair('F6') },
   { id: 'clearTarget', label: 'Clear target', group: 'Targeting', def: pair('Escape', 'Backspace') },
-  // DESIGN §16.8: Q is the only combat key; Combat and Chain are permanent HUD buttons. Defaults are free letter keys (never
-  // numpad, Home/End/Page keys or function keys; T, P, Backquote and the slot keys are taken elsewhere).
-  { id: 'attack', label: 'Combat: engage the aim (or the closest enemy), switch to the aim, or leave', group: 'Combat', def: pair('KeyQ') },
-  { id: 'chain', label: 'Chain combat on / off', group: 'Combat', def: pair('KeyU') },
+  { id: 'guard', label: 'Guard (hold) with your unit\'s weapon; also the right mouse button', group: 'Combat', def: pair('KeyJ') },
   { id: 'interact', label: 'Interact (pick up, open, use)', group: 'Combat', def: pair('KeyE') },
   // R.1: redeploy to another spawn point from next to the stronghold or a Field Relay (plain E also does it at a relay).
   // P4.2: the Vault sheet within reach of the own Vault. Plain interact (E) also opens it, unless a crate, the services screen or a seam owns E there.
@@ -66,9 +60,7 @@ export const COMMANDS = [
   // U.1: the minimap options also have small buttons on the map. Free letter / punctuation keys, never numpad or function keys.
   // N.10c: hold to open the team command menu (every letter is taken); with it held a minimap click pings a command there.
   { id: 'commandMenu', label: 'Team command (tap: rally here / attack target; hold: menu, digits pick; + minimap click pings)', group: 'Combat', def: pair(MENU_KEY) },
-  // A.2: aim mode on / off (only where the match lets you choose). Alt+` because the bare key is the command menu.
-  { id: 'aimMode', label: 'Aim mode on / off (first person, A and D strafe, left button fires)', group: 'Combat', def: pair(AIM_KEY) },
-  // N.10d: mark the aim (else the fighting target) as the team's focus; again on your own mark clears it. Q engages, Alt+Q marks.
+  // N.10d: mark my target (else the enemy I am fighting) as the team's focus; again on your own mark clears it.
   { id: 'markFocus', label: 'Mark the target for team focus', group: 'Combat', def: pair(FOCUS_UI.key) },
   { id: 'minimapTurn', label: 'Minimap: fixed or turns with you', group: 'Minimap', def: pair('KeyM') },
   { id: 'minimapZoom', label: 'Minimap: next zoom level', group: 'Minimap', def: pair('KeyO') },
@@ -171,7 +163,7 @@ export function loadBindings(player, store = defaultStore()) {
   if (saved && typeof saved === 'object') {
     for (let [cmd, list] of Object.entries(saved)) {
       if (cmd === 'walk' && !saved.sprint) cmd = 'sprint'; // N.7: the old walk key is the sprint key now
-      if (cmd === 'autoTarget' && !saved.chain) cmd = 'chain'; // C.2: auto-target closest became chain combat (persistAttack is gone)
+      if (/^turn(Left|Right)$/.test(cmd)) cmd = cmd.replace('turn', 'strafe'); else if (/^strafe/.test(cmd) && saved.turnLeft) continue; // the old turn keys step sideways now that the mouse turns
       if (!b[cmd] || !Array.isArray(list)) continue;
       b[cmd] = [0, 1].map((i) => (typeof list[i] === 'string' || list[i] === null ? list[i] ?? null : b[cmd][i]));
       if (LEGACY_DEFAULTS[cmd]) b[cmd] = b[cmd].map((k, i) => (LEGACY_DEFAULTS[cmd].includes(k) ? defaultBindings()[cmd][i] : k));
@@ -191,18 +183,18 @@ export const styleOf = (loadout) => (loadout?.primary || 'sidearm');
 export const hotbarKey = (player, profession) => `starfall.hotbar.${slug(player)}.${slug(profession)}`;
 export const legacySlotsKey = (player, style) => `starfall.slots.${slug(player)}.${slug(style)}`;
 export const slotsKey = hotbarKey;
-const LEGACY_STYLES = ['sidearm', ...PRIMARIES];
+const LEGACY_STYLES = ['sidearm', ...PRIMARIES, ...UNIT_WEAPONS];
 
-/** Actions that became permanent HUD buttons or options (H.1, C.2): never part of a saved bar any more. basic.attack stays a valid slot (it does what Q does). */
-export const PERMANENT_ACTIONS = ['basic.persist', 'basic.autotarget'];
+/** Actions of the old target-and-wait combat: dropped from a saved bar. */
+export const RETIRED_ACTIONS = ['basic.persist', 'basic.autotarget', 'basic.attack'];
 
-/** A well-formed layout from anything: only known slots, string or null values, the permanent buttons dropped (other slots stay as they are). */
+/** A well-formed layout from anything: only known slots, string or null values, the retired actions dropped (other slots stay as they are). */
 export function sanitizeLayout(saved) {
   const out = {};
   if (saved && typeof saved === 'object') {
     for (const n of SLOT_NAMES) {
       if (!(n in saved) || !(typeof saved[n] === 'string' || saved[n] === null)) continue;
-      if (PERMANENT_ACTIONS.includes(saved[n])) continue; // the slot is untouched again: a new default may fill it
+      if (RETIRED_ACTIONS.includes(saved[n])) continue; // the slot is untouched again: a new default may fill it
       out[n] = saved[n];
     }
   }
@@ -233,14 +225,16 @@ export function saveLayout(player, profession, layout, store = defaultStore()) {
 
 export const loadoutKey = (player, profession) => `starfall.loadout.${slug(player)}.${slug(profession)}`;
 
-/** The loadout the player picked last for this profession ({ primary, mender, grenades }), or null if they never picked. */
+/** The loadout the player picked last for this profession ({ unit, primary, mender, grenades }), or null if they never picked. */
 export function loadRememberedLoadout(player, profession, store = defaultStore()) {
   const v = read(store, loadoutKey(player, profession));
   if (!v || typeof v !== 'object') return null;
-  return { primary: typeof v.primary === 'string' ? v.primary : null, mender: v.mender === true, grenades: v.grenades === true };
+  // An old save may hold a melee weapon as the primary: those belong to the units now.
+  const primary = typeof v.primary === 'string' ? v.primary : null, old = UNIT_WEAPONS.indexOf(primary);
+  return { unit: old >= 0 ? old + 1 : cleanTier(v.unit), primary: old >= 0 ? null : primary, mender: v.mender === true, grenades: v.grenades === true };
 }
 export function saveRememberedLoadout(player, profession, loadout, store = defaultStore()) {
-  write(store, loadoutKey(player, profession), { primary: loadout.primary || null, mender: !!loadout.mender, grenades: !!loadout.grenades });
+  write(store, loadoutKey(player, profession), { unit: cleanTier(loadout.unit), primary: loadout.primary || null, mender: !!loadout.mender, grenades: !!loadout.grenades });
 }
 
 // ---------------------------------------------------------------- slot defaults
@@ -346,12 +340,6 @@ export function mountKeybindScreen(ctl, root) {
       sel.onchange = () => ctl.setSprintMode(sel.value);
       label.append(h('b', null, 'Sprint key mode '), sel, h('small', null, ' Hold: you sprint only while the sprint key (Shift) is held. Toggle: each press switches the sprint on or off. Sprinting drains stamina.'));
       mv.append(label);
-      const fa = h('label', 'cb-opt'), faBox = h('input');
-      faBox.type = 'checkbox';
-      faBox.checked = ctl.faceAssist;
-      faBox.onchange = () => ctl.setFaceAssist(faBox.checked);
-      fa.append(faBox, h('b', null, ' Combat face assist'), h('small', null, ' In combat your view eases back toward your fighting target about once a second, so you keep facing an enemy that circles. It never turns the camera while you hold the right mouse button.'));
-      mv.append(fa);
       const gl = h('label', 'cb-opt'), gsel = h('select');
       for (const look of GAIT_LOOKS) { const o = h('option', null, GAIT_LABELS[look]); o.value = look; gsel.append(o); }
       gsel.value = loadGait();
@@ -404,18 +392,14 @@ export function mountKeybindScreen(ctl, root) {
       snd.append(mute);
       panel.append(snd);
     }
-    if (ctl.g?.combatOptions || ctl.g?.hud?.attackBar) { // the combat options (saved in the browser)
+    { // the combat options (saved in the browser)
       const opts = h('section', 'cb-options');
       opts.append(h('h3', null, 'Combat options'));
-      if (ctl.g?.combatOptions) {
-        const label = h('label', 'cb-opt');
-        const box = h('input');
-        box.type = 'checkbox';
-        box.checked = ctl.g.combatOptions.chain;
-        box.onchange = () => ctl.g.combatOptions.set(box.checked);
-        label.append(box, h('b', null, ` ${CHAIN_OPTION.name}`), h('small', null, ` ${CHAIN_OPTION.desc}`));
-        opts.append(label);
-      }
+      const sa = h('label', 'cb-opt'), saBox = h('input');
+      saBox.type = 'checkbox'; saBox.checked = ctl.swingAssist; saBox.dataset.combat = 'swingAssist';
+      saBox.onchange = () => ctl.setSwingAssist(saBox.checked);
+      sa.append(saBox, h('b', null, ' Swing assist'), h('small', null, ' While your swing winds up, your view leans a little toward the enemy in front of you. It is slow, it never picks a new enemy during a swing, and moving the mouse the other way stops it.'));
+      opts.append(sa);
       if (ctl.g?.hud?.attackBar) {
         const label = h('label', 'cb-opt');
         const box = h('input');

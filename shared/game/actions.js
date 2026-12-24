@@ -1,5 +1,5 @@
 // The action system (DESIGN §16.4, contract docs/contracts/combat.md "Wave 2"): everything a soldier does besides the
-// auto-attack is an action with an id: weapon specials, programs and utilities, gear-granted actions, perk actions
+// plain attack is an action with an id: weapon specials, programs and utilities, gear-granted actions, perk actions
 // (registered by C.3) and basics. This file is the engine; systems/actions.js wires it into the match (messages,
 // ticks, hooks). Numbers and records: actions-data.js; how gear changes a special: weapon-mods-data.js `specials`.
 //
@@ -152,7 +152,6 @@ export function createActions(match) {
     const rec = entry.rec, s = st(p), a = p.arsenal, t0 = now();
     if (!isAvailable(p, rec)) return { err: 'unavailable' };
     if (combat().stunned(p)) return { err: 'stunned' };
-    if (rec.kind === 'weapon' && combat().settleLeft(p, weaponOf(p, rec)) > 0) return { err: 'moving' }; // ranged settle (DESIGN §17.2)
     if (!resume) {
       if (s.cast) return { err: 'casting' };
       if (rec.gcd && t0 < s.gcdUntil) return { err: 'gcd' };
@@ -168,14 +167,11 @@ export function createActions(match) {
     // Target and ground.
     let t = null, tid = null, gpos = null;
     if (rec.target !== 'self') {
-      // The client sends its aim; without one the aim the match knows, then the fighting target (DESIGN §16.8): the first
-      // that fits the action.
+      // The target the caller found (systems/aim.js: under a person's crosshair). Without one, a friendly or `directed` action
+      // takes the target chosen with Tab; a person's other enemy actions have to be aimed (DESIGN §16.9).
       const explicit = typeof targetId === 'string' && targetId ? targetId : null;
       let cand = explicit;
-      if (!cand) {
-        const slots = [combat().targetOf(p), combat().engagedOf?.(p)].filter(Boolean);
-        cand = slots.find((id) => fitsTarget(p, rec, combat().resolve(id))) ?? slots[0] ?? null;
-      }
+      if (!cand && ground == null && (p.bot || rec.target !== 'enemy' || rec.directed)) cand = combat().targetOf(p);
       if (ground != null) {
         if (!Array.isArray(ground) || ground.length !== 2 || !ground.every(Number.isFinite)
           || Math.hypot(ground[0], ground[1]) > match.map.radius) return { err: 'bad_ground' };
@@ -258,7 +254,7 @@ export function createActions(match) {
     s.cast = {
       id: ctx.id, until: now() + seconds, br: match.reduce('actionParam', ctx.rec.castBreak, p, ctx.id, 'castBreak'), target: ctx.target, ground: ctx.ground, weapon: p.arsenal.cur,
       x: p.pos.x, z: p.pos.z,
-    }; // the fighting target stays engaged; combat.js holds the auto-attack while the cast runs
+    };
     if (ctx.rec.gcd) s.gcdUntil = now() + ACTION_CONFIG.gcd;
     sendCast(p, ctx.id, s.cast.until);
     return null;

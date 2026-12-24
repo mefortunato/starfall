@@ -1,6 +1,5 @@
 /* Gathering (client/src/systems/gathering.js): the gather prompt, the carry bar and its "full" state. */
 .gth-prompt {
-  position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%);
   padding: 4px 12px; font: 600 13px/20px var(--sf-font); color: #e6fbff;
   background: rgba(8, 24, 30, 0.72); border: 1px solid #7fe9ff88; border-radius: 4px;
   pointer-events: auto; cursor: pointer; z-index: 5; white-space: nowrap;

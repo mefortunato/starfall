@@ -10,8 +10,8 @@
 //
 // Bots: bots.js perceive() calls match.focus.prefer(bot, cands, view): a mark in view gets FOCUS.bot.weight on its target
 // score once the bot passed an obedience roll for that mark (commands.js, seeded rng, rolled once per bot and mark). Bots
-// mark their own fights (FOCUS.bot.mark). The auto-focus pair (synergies `tricks.followFocus`, Kestrel Deadeye) with chain
-// combat on switches its fighting target to a mark in weapon range and sight, people and bots alike.
+// mark their own fights (FOCUS.bot.mark). The Spotter pair (synergies `tricks.followFocus`,
+// Kestrel Deadeye) deals x dmgMul damage to its team's marks, and its bots go for them first.
 // API: match.focus = { mark(p, msg), fromCommand(p, id, idk, role), marksOf(team), prefer(bot, cands, view), carrier(p), stats }.
 
 import { FOCUS } from '../focus-data.js';
@@ -29,12 +29,11 @@ export default function focusMark(match) {
   const teams = match.teams.map(() => ({ marks: [] }));
   const stamps = new Map();       // sender id → timestamps
   const rolls = new WeakMap();    // bot player → Map(mark seq → obeyed)
-  const followed = new WeakMap(); // carrier → { id, at } (the last mark it was switched onto)
   const botMarkAt = new WeakMap(); // bot player → time of its last mark
-  let seq = 0, followT = 0, botT = F.bot.mark.think;
+  let seq = 0, botT = F.bot.mark.think;
   const stats = {
     placed: 0, byRole: { commander: 0, field: 0, player: 0, ai: 0, bot: 0 }, fromCmd: 0, botMarks: 0, refused: 0, cleared: 0,
-    ended: { expired: 0, dead: 0, replaced: 0, cap: 0, cleared: 0 }, rolls: 0, obeyed: 0, preferred: 0, follows: 0, markedKills: 0,
+    ended: { expired: 0, dead: 0, replaced: 0, cap: 0, cleared: 0 }, rolls: 0, obeyed: 0, preferred: 0, spotted: 0, markedKills: 0,
   };
 
   const refuse = (p, why) => { stats.refused++; p?.client?.send({ t: 'err', m: why, id: 'mark' }); return { ok: false, why }; };
@@ -128,7 +127,7 @@ export default function focusMark(match) {
     const p = bot.p, marks = teams[p.team]?.marks;
     if (!marks?.length || !match.combat) return;
     const c = match.combat;
-    const follow = followsFocus(p) && c.optionsOf(p).chain;
+    const follow = followsFocus(p);
     const n = preferMarks(cands, marks, (mk) => {
       if (follow && c.canAttack(p, mk.id) === null) return F.follow.botWeight;
       return obeysMark(p, mk) ? F.bot.weight : null;
@@ -173,36 +172,6 @@ export default function focusMark(match) {
     }
   }
 
-  // ---------------------------------------------------------------- the auto-focus pair
-
-  function follow() {
-    const c = match.combat;
-    if (!c) return;
-    const now = match.time;
-    for (const p of match.players.values()) {
-      if (!p.alive || p.role !== 'soldier' || !followsFocus(p)) continue;
-      const marks = teams[p.team].marks;
-      if (!marks.length || !c.optionsOf(p).chain) continue;
-      const cur = c.engagedOf(p);
-      if (cur && marks.some((x) => x.id === cur)) continue; // already on a mark
-      let best = null, bd = Infinity;
-      for (const mk of marks) {
-        const t = markTarget(match, mk, p.team);
-        if (!t || c.canAttack(p, mk.id) !== null) continue; // weapon range and line of sight
-        const last = followed.get(p);
-        if (last && last.id === mk.id && now - last.at < F.follow.again) continue; // it just left this one
-        const d = Math.hypot(t.x - p.pos.x, t.z - p.pos.z);
-        if (d < bd) { bd = d; best = mk; }
-      }
-      if (!best) continue;
-      if (c.engage(p, best.id) === null && c.engagedOf(p) === best.id) {
-        followed.set(p, { id: best.id, at: now });
-        stats.follows++;
-        p.client?.send({ t: 'combat', id: best.id, focus: 1 });
-      }
-    }
-  }
-
   match.focus = { mark, fromCommand, marksOf, prefer, carrier, stats };
 
   const isMarked = (id) => teams.some((T) => T.marks.some((x) => x.id === id));
@@ -219,10 +188,13 @@ export default function focusMark(match) {
         }
       }
       if (match.over) return;
-      followT -= dt;
-      if (followT <= 0) { followT = F.follow.every; follow(); }
       botT -= dt;
       if (botT <= 0) { botT = F.bot.mark.think; botMarks(); }
+    },
+    modifyAttack(info, p, id) {
+      if (!p?.arsenal || !followsFocus(p) || !teams[p.team].marks.some((x) => x.id === id)) return info;
+      stats.spotted++;
+      return { ...info, dmgMul: info.dmgMul * F.follow.pairTricks[`${p.race}.${p.prof}`].dmgMul };
     },
     onKill(victim) { if (isMarked(`p${victim.id}`)) stats.markedKills++; },
     onAlienKilled(a) { if (isMarked(a.id)) stats.markedKills++; },

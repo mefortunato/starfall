@@ -1,6 +1,6 @@
 // One match on screen. Builds the scene from the server's welcome, applies everything the
-// match sends, and runs the frame loop for whichever seat the player is in: a soldier (tab-target
-// combat: Tab or a click picks a target, Q toggles auto-attack), the commander's top-down view, or
+// match sends, and runs the frame loop for whichever seat the player is in: a soldier (first
+// person: the mouse aims, Tab marks a target), the commander's top-down view, or
 // the respawn screen in between.
 
 import * as THREE from 'three';
@@ -9,6 +9,7 @@ import { getRace } from '../../shared/races.js';
 import { Colliders } from '../../shared/collision.js';
 import { TEAMS, STRUCTURES, WEAPON_IDS, structureSolids, structureName } from '../../shared/game/data.js';
 import { isMelee } from '../../shared/game/melee-data.js';
+import { tierOfItems, tierOfWeapon, unitTier } from '../../shared/game/units-data.js';
 import { generateMap, mapTerrain } from '../../shared/game/map.js';
 import { terrainHit, rayCylinder } from '../../shared/game/ray.js';
 import { World } from './world.js';
@@ -120,15 +121,13 @@ export class Game {
     this.scene.add(this.myBody.group);
     this.commanderCtl = null;
     this.hud = new Hud(this);
-    this.engaged = null;      // my fighting target's id (the match owns it; snap.me[4]); the aim is `target` (targeting.js)
-    this.settling = false;
-    this.attackOn = false;    // engaged (snap.me[5]: 0 no, 1 yes, 2 yes and a ranged weapon is settling)
-    this.inCombat = false;    // engaged or hurt lately (snap.me[6]; DESIGN §16.8)
+    this.engaged = null;      // the enemy I am fighting: the last one I attacked (snap.me[4]); the target marked with Tab is `target` (targeting.js)
+    this.inCombat = false;    // attacked or hurt lately (snap.me[5]; DESIGN §16.9)
     this.hud.sendLoadout();
     this.setRole(this.role);
     this.keys = new Set();      // held keys for the commander's camera
     this.mouse = { left: false, right: false };
-    this.inputMode = null;      // set by a system that takes over the soldier's input: { turnIsStrafe, cursorHidden, noTabCombat, ownsAmmo(w), ownHit(msg), onKill(msg), onCreatureKill(msg), helpText(), actionRay() }; aim mode (systems/aim.js) is the one user
+    this.inputMode = null;      // set by a system that takes over the soldier's input: { ownsAmmo(w), ownHit(msg), onKill(msg), onCreatureKill(msg), helpText(), actionRay() }; systems/aim.js is the one user
     this.chatting = false;
     this.showScores = false;
     this.snapPerf = performance.now();
@@ -146,8 +145,8 @@ export class Game {
     const at = this.map.bases[this.team];
     this.world.warmUp(new THREE.Vector3(at.x, 0, at.z), 3);
     this.lighting.syncMaterials();
-    this.hud.toast(`You fight for ${this.teamDef.name}. ${this.teamDef.motto}`, 'info', 6000);
-    this.hud.chat(null, `Battle on map ${this.seed}. Destroy the enemy ${structureName('stronghold', 1 - this.team)} to win.`, 'sys');
+    if (!welcome.sys?.duel) this.hud.toast(`You fight for ${this.teamDef.name}. ${this.teamDef.motto}`, 'info', 6000);
+    if (!welcome.sys?.duel) this.hud.chat(null, `Battle on map ${this.seed}. Destroy the enemy ${structureName('stronghold', 1 - this.team)} to win.`, 'sys');
     if (welcome.over) this.onEnd({ winner: welcome.over.winner, time: welcome.over.time, stats: welcome.over.stats });
 
     this.last = performance.now();
@@ -228,12 +227,14 @@ export class Game {
       dying: 0, team: p.team, maxHp: getRace(p.race).hp, hp: undefined, hitFrom: null, seenAt: performance.now(), hidden: false, // seenAt/hidden: the fog of war (systems/vision.js)
     };
     this.bodies.set(p.id, body);
+    this.unitOf(body, p.id, p.items);
     this.setGun(body, p.items?.[0] || 'pistol');
   }
 
   setGun(body, weapon) {
     if (body.weapon === weapon) return;
     body.weapon = weapon;
+    body.unit = tierOfWeapon(weapon) || body.unit;
     body.gun = weapon ? gunModel(weapon, body.team) : null;
     body.character.setWeapon(body.gun);        // parented to the hand and pointed along the aim (character.js)
   }
@@ -297,7 +298,7 @@ export class Game {
 
   onMessage(msg) {
     if (this.disposed) return;
-    if (msg.t === 'aliendel' && msg.by === this.myId) this.inputMode?.onCreatureKill?.(msg);   // creatures: the aliens system owns the message, aim mode only listens
+    if (msg.t === 'aliendel' && msg.by === this.myId) this.inputMode?.onCreatureKill?.(msg);   // creatures: the aliens system owns the message, systems/aim.js only listens
     switch (msg.t) {
       case 'snap': this.onSnap(msg); break;
       case 'pj': this.addRoster(msg.p); break;
@@ -331,14 +332,13 @@ export class Game {
         break;
       case 'hit': this.onHit(msg); break;
       case 'target': this.targeting.onTarget(msg); break;
-      case 'combat': this.targeting.onCombat(msg); break;
       case 'actions': this.actionBar.onActions(msg); break;
       case 'cast': this.actionBar.onCast(msg); this.vaultUi?.onCast(msg); break;
       case 'act': this.actionBar.onAct(msg); this.onActEvent(msg); break;
       case 'pperks': this.pperksPanel.onPerks(msg); break;
       case 'hurt': this.hud.hurt(msg.dmg, msg.from); this.myBody.flinch(msg.dmg / this.race.hp, msg.from); break;
       case 'push': this.soldier.vel.x += msg.v[0]; this.soldier.vel.y += msg.v[1]; this.soldier.vel.z += msg.v[2]; this.soldier.onGround = false; break;
-      case 'correct': this.soldier.pos.fromArray(msg.p); this.soldier.vel.set(0, 0, 0); break;
+      case 'correct': if (this.soldier.carry) break; this.soldier.pos.fromArray(msg.p); this.soldier.vel.set(0, 0, 0); break;
       case 'chat': this.hud.chat(msg, msg.m, null, msg.team !== null); break;
       case 'sys': this.hud.chat(null, msg.m, 'sys'); break;
       case 'note': this.hud.toast(msg.m, 'info', 3000); break;
@@ -358,12 +358,9 @@ export class Game {
     this.time = msg.time;
     this.snapPerf = performance.now();
     this.flux = msg.flux;
-    const [hp, credits, respawn, deploy, engaged, attack, inCombat] = msg.me;
+    const [hp, credits, respawn, deploy, engaged, inCombat] = msg.me;
     this.engaged = engaged ?? null;
-    this.targeting.onEngaged(this.engaged);
-    this.attackOn = attack >= 1;
     this.inCombat = inCombat === 1;
-    this.settling = attack === 2; // auto-attack on but a ranged weapon is waiting for me to stand still (DESIGN §17.2)
     this.hp = hp;
     this.credits = credits;
     this.respawnIn = respawn;
@@ -410,7 +407,6 @@ export class Game {
       this.hp = msg.hp;
       if (this.role === 'soldier') {
         this.mode = 'soldier';
-        this.soldier.rig.orbit = 0;
         this.actionBar.refreshLayout();
       }
       return;
@@ -423,7 +419,15 @@ export class Game {
     b.character.group.position.fromArray(msg.pos);
     b.character.group.rotation.set(0, msg.yaw + Math.PI, 0);
     b.character.group.visible = true;
+    this.unitOf(b, msg.id, msg.items);
     this.setGun(b, msg.items[0]);
+  }
+
+  /** Which unit a soldier is (units-data.js), from what they carry; their health bar starts at that unit's full health. */
+  unitOf(body, id, items) {
+    body.unit = tierOfItems(items) || 1;
+    body.maxHp = getRace(this.roster.get(id)?.race).hp + unitTier(body.unit).hp;
+    this.targeting?.seenMax.delete(id);
   }
 
   onDie(msg) {
@@ -434,9 +438,8 @@ export class Game {
     if (msg.by === this.myId && msg.id !== this.myId) this.inputMode?.onKill?.(msg);
     if (msg.id === this.myId) {
       this.soldier.die();
-      this.targeting?.slots.onDeath();
+      this.targeting?.onDeath();
       this.engaged = null;
-      this.attackOn = false;
       if (this.role === 'soldier') {
         this.mode = 'dead';
         this.deathAt = this.soldier.pos.clone();
@@ -453,9 +456,9 @@ export class Game {
     }
   }
 
-  // ---------------------------------------------------------------- tab-target combat (targeting.js, actionbar.js, combat-text.js)
+  // ---------------------------------------------------------------- combat (targeting.js, actionbar.js, combat-text.js)
 
-  /** My aim target's id (DESIGN §16.8: the manual aim, else the fighting target), or null. */
+  /** The id of the target marked with Tab, or null. */
   get target() { return this.targeting?.aim ?? null; }
 
   /** World position of a target id (a chest-height point), or null if unknown here. */
@@ -484,7 +487,7 @@ export class Game {
   /** A `hit` event: I attacked (or healed), or I was attacked. */
   onHit(msg) {
     const mine = msg.a === `p${this.myId}`;
-    if (mine && this.inputMode?.ownHit?.(msg)) return;   // aim mode shows its own merged hit feedback (and the combat text) for hitscan shots
+    if (mine && this.inputMode?.ownHit?.(msg)) return;   // systems/aim.js shows its own merged hit feedback (and the combat text) for hitscan shots
     this.combatText.onHit(msg);
     if (mine) {
       this.soldier.attackMade(msg.w);   // (spends nothing when inputMode.ownsAmmo says the shot already did)
@@ -496,7 +499,7 @@ export class Game {
   }
 
   /** Tracer and muzzle flash for an attack (a, v target ids). Projectile weapons show their projectile instead. */
-  drawAttack(a, v, w, r, own = false, end = null) {   // end: where the ray ended (aim mode shots), instead of the victim's position
+  drawAttack(a, v, w, r, own = false, end = null) {   // end: where the ray ended (aimed shots), instead of the victim's position
     if (w === 'mender') return;
     const shooter = this.bodyOf(a);
     if (shooter && !isMelee(w)) shooter.character.recoil(w);       // a small kick on every shot (action-anim.js)
@@ -564,7 +567,7 @@ export class Game {
   }
 
   onShot(msg) {
-    if (msg.e) { // an aim mode shot (A.1): drawn to where the ray ended; a scatter shot sends one event per pellet, so only the first flashes
+    if (msg.e) { // an aimed shot (A.1): drawn to where the ray ended; a scatter shot sends one event per pellet, so only the first flashes
       const key = `${msg.a}|${msg.w}`, now = performance.now(), again = this.lastPellet?.key === key && now - this.lastPellet.at < 40;
       this.lastPellet = { key, at: now };
       if (again) { const from = this.posOf(msg.a); if (from) this.effects.tracer(from, msg.e, msg.w); return; }
@@ -572,7 +575,7 @@ export class Game {
     this.drawAttack(msg.a, msg.v, msg.w, msg.r, false, msg.e || null);
   }
 
-  /** The match time (s) of the world being drawn right now: other soldiers are drawn `snap.shown` ms behind the newest snapshot. Aim mode stamps its shots with it (the server rewinds to it). */
+  /** The match time (s) of the world being drawn right now: other soldiers are drawn `snap.shown` ms behind the newest snapshot. systems/aim.js stamps its shots with it (the server rewinds to it). */
   renderMatchTime(now = performance.now()) {
     const off = this.serverClock.offset;
     let shown = INTERP.delay;
@@ -747,7 +750,7 @@ export class Game {
   spectate(cam, dt) {
     this.specT = (this.specT || 0) + dt;
     const base = this.strongholdOf(this.team)?.data || this.map.bases[this.team];
-    const at = this.deathAt && this.respawnIn > 4 ? this.deathAt : new THREE.Vector3(base.x, this.terrain.heightAt(base.x, base.z), base.z);
+    const at = this.deathAt && (this.respawnIn > 4 || this.quickRespawn) ? this.deathAt : new THREE.Vector3(base.x, this.terrain.heightAt(base.x, base.z), base.z);
     const a = this.specT * 0.15;
     cam.position.set(at.x + Math.sin(a) * 45, at.y + 30, at.z + Math.cos(a) * 45);
     cam.lookAt(at.x, at.y + 4, at.z);

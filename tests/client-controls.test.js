@@ -7,7 +7,7 @@ import {
   COMMANDS, keysKey, defaultBindings, loadBindings, saveBindings, setBinding, comboOf, comboLabel, commandFor, isDown, matches,
   loadLayout, saveLayout, fillDefaults, kindOf, styleOf,
 } from '../client/src/keybinds.js';
-import { rankCandidates, nextInCycle, threatColor } from '../client/src/targeting.js';
+import { rankCandidates, nextInCycle, firstPick, threatColor } from '../client/src/targeting.js';
 import { SLOT_NAMES } from '../client/src/controls-data.js';
 
 const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), m }; };
@@ -32,10 +32,9 @@ test('the control scheme defaults (DESIGN 16.1)', () => {
   assert.equal(b.friendNext[0], 'Ctrl+Tab');
   assert.equal(b.targetSelf[0], 'F1');
   assert.deepEqual([1, 2, 3, 4, 5].map((i) => b[`squad${i}`][0]), ['F2', 'F3', 'F4', 'F5', 'F6']);
-  assert.equal(b.attack[0], 'KeyQ');
   assert.equal(b.interact[0], 'KeyE');
-  assert.equal(b.strafeLeft[0], 'KeyZ');
-  assert.equal(b.strafeRight[0], 'KeyC');
+  assert.deepEqual([b.strafeLeft, b.strafeRight], [['KeyA', 'ArrowLeft'], ['KeyD', 'ArrowRight']], 'the mouse turns, A and D step sideways');
+  for (const gone of ['attack', 'chain', 'aimMode', 'turnLeft', 'turnRight']) assert.equal(b[gone], undefined, gone);
   assert.equal(b.sprint[0], 'ShiftLeft');
   assert.equal(b.autorun[0], 'KeyY');
   assert.equal(b.resetCamera[0], 'KeyH');
@@ -66,11 +65,11 @@ test('held commands match by key down, ignoring modifiers', () => {
 
 test('rebinding takes the combo from its old owner and refuses bad ones', () => {
   const b = defaultBindings();
-  const r = setBinding(b, 'slot.2', 0, 'KeyQ');
+  const r = setBinding(b, 'slot.2', 0, 'KeyY');
   assert.ok(r.ok);
-  assert.deepEqual(r.stolen, [{ cmd: 'attack', idx: 0 }]);
-  assert.equal(b.attack[0], null);
-  assert.equal(b['slot.2'][0], 'KeyQ');
+  assert.deepEqual(r.stolen, [{ cmd: 'autorun', idx: 0 }]);
+  assert.equal(b.autorun[0], null);
+  assert.equal(b['slot.2'][0], 'KeyY');
   assert.ok(!setBinding(b, 'forward', 0, 'Shift+KeyW').ok, 'movement cannot take a modifier combo');
   assert.ok(!setBinding(b, 'slot.1', 0, 'Escape').ok, 'Esc is reserved for clearing');
   assert.ok(setBinding(b, 'slot.1', 1, null).ok);
@@ -87,13 +86,30 @@ test('bindings save per player and load over the defaults', () => {
   setBinding(b, 'jump', 0, 'KeyJ');
   saveBindings('Ana', b, store);
   assert.equal(loadBindings('Ana', store).jump[0], 'KeyJ');
-  assert.equal(loadBindings('Ana', store).attack[0], 'KeyQ', 'unchanged commands keep their defaults');
+  assert.equal(loadBindings('Ana', store).autorun[0], 'KeyY', 'unchanged commands keep their defaults');
   assert.equal(loadBindings('Bo', store).jump[0], 'Space', 'another player is unaffected');
-  store.setItem('starfall.keys.ana', '{"jump": 5, "nonsense": ["x"], "attack": ["KeyY"]}');
+  store.setItem('starfall.keys.ana', '{"jump": 5, "nonsense": ["x"], "autorun": ["KeyO"]}');
   const odd = loadBindings('Ana', store);
   assert.equal(odd.jump[0], 'Space', 'malformed entries are ignored');
-  assert.equal(odd.attack[0], 'KeyY');
+  assert.equal(odd.autorun[0], 'KeyO');
   assert.equal(loadBindings('Ana', { getItem: () => '{bad json' }).jump[0], 'Space');
+});
+
+test('bindings saved while A and D still turned: those keys step sideways now, commands that are gone are dropped', () => {
+  const store = memory();
+  store.setItem(keysKey('Ana'), JSON.stringify({ turnLeft: ['KeyJ', null], turnRight: ['KeyL', null], strafeLeft: ['KeyZ', null], strafeRight: ['KeyC', null], attack: ['KeyQ', null], jump: ['KeyN', null] }));
+  const b = loadBindings('Ana', store);
+  assert.deepEqual([b.strafeLeft[0], b.strafeRight[0], b.jump[0]], ['KeyJ', 'KeyL', 'KeyN']);
+  for (const gone of ['attack', 'turnLeft', 'turnRight']) assert.equal(b[gone], undefined, gone);
+});
+
+test('Tab marks the enemy you look at first, then goes round the others', () => {
+  const near = 0.35, list = [{ id: 'p1', d: 5, off: 1.5 }, { id: 'p2', d: 30, off: 0.05 }, { id: 'p3', d: 12, off: 0.2 }];
+  assert.equal(firstPick(list, null, near), 'p2', 'the one nearest the crosshair, not the nearest one');
+  assert.equal(firstPick(list, 'p2', near), 'p3', 'it is marked already: the next one near the crosshair');
+  assert.equal(firstPick([{ ...list[1], off: 2 }, { ...list[2], off: 1 }], null, near), 'p2', 'nobody near the crosshair: the first of the list (the nearest)');
+  assert.equal(firstPick([list[0]], 'p1', near), 'p1', 'the only one stays marked');
+  assert.equal(firstPick([], null, near), null);
 });
 
 test('slot layouts save per player and profession', () => {
@@ -107,7 +123,7 @@ test('slot layouts save per player and profession', () => {
 });
 
 test('default slots fill from the available actions without touching the player\'s choices', () => {
-  const avail = ['carbine.burst', 'carbine.suppress', 'program.blink', 'utility.stim', 'perk.breacher.charge', 'basic.reload', 'grenade.throw', 'basic.attack', 'weapon.pistol', 'weapon.carbine'];
+  const avail = ['carbine.burst', 'carbine.suppress', 'program.blink', 'utility.stim', 'perk.breacher.charge', 'basic.reload', 'grenade.throw', 'weapon.pistol', 'weapon.carbine'];
   const l = fillDefaults({}, avail);
   assert.equal(l['1'], 'carbine.burst');
   assert.equal(l['2'], 'carbine.suppress');

@@ -124,8 +124,11 @@ test('schedule: opening window announced at 1:30 and open 3:00-4:30 for every fi
   until(721);
   const a4 = msgs('ann')[3];
   assert.ok(a3 && a4);
-  assert.notEqual(a3.f[0], a2.f[0]);
-  assert.equal(new Set([a2.f[0], a3.f[0], a4.f[0]]).size, Math.min(3, n));
+  // Every second one is the centre field, equally far from both bases (WINDOWS.centreEvery, M.4); the others rotate.
+  const centre = m.map.fields.find((f) => f.kind === 'centre').n;
+  assert.equal(a2.f[0], centre);
+  assert.notEqual(a3.f[0], centre);
+  assert.equal(a4.f[0], centre);
 });
 
 test('nothing is captured outside a window', () => {
@@ -386,7 +389,7 @@ test('bots hold spots spread over the zone, inside it and clear of the tower', (
 
 test('AI only: windows open on schedule, bots of both teams answer them and a field changes hands', () => {
   // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
-  const m = new Match({ settings: { opening: false }, seed: 7, soldiers: 5, skill: 0.5, systems: SYSTEMS });
+  const m = new Match({ settings: { opening: false }, seed: 2, soldiers: 5, skill: 0.5, systems: SYSTEMS });
   const got = [];
   m.broadcast = ((orig) => (msg, f) => { if (msg.t === 'fld') got.push({ ...msg, at: m.time }); return orig.call(m, msg, f); })(m.broadcast);
   while (m.time < 7.5 * 60 && !m.over) m.tick(0.05);

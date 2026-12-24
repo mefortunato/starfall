@@ -40,7 +40,7 @@ export const siteOf = (a) => a?.camp ?? a?.nest ?? null;
 export function botStats(m) {
   return (m.botStats ??= {
     campHunts: 0, campHuntsSelf: 0, mobsPulled: 0, campsCleared: 0, campLoot: 0, reflectFlees: 0,
-    kites: 0, kiteCover: 0, stalls: 0, stallSeconds: 0, ends: {},
+    kites: 0, kiteCover: 0, ends: {},
     lures: 0, lureRefused: 0, nestHunts: 0, nestsCleared: 0, soloParties: 0,
   });
 }
@@ -293,7 +293,7 @@ export function thinkCampHunt(bot) {
 const homeOf = (a) => ({ x: a.ai?.hx ?? a.pos.x, z: a.ai?.hz ?? a.pos.z });
 
 /**
- * Can the camp's boss be awake by the time the next mob dies (hurt lately, or that kill makes half the ring dead)? It then
+ * Can the camp's boss be awake by the time the next mob dies (hurt lately, or that kill ends the ring (CAMPS.halfRing))? It then
  * hunts anyone within its leash of home, so the party pulls from beyond it.
  */
 export function bossCanWake(camp, lure = false) {
@@ -743,7 +743,8 @@ export function splashRisk(m, pos) {
  */
 export function campAvoid(bot, wx, wz, goal) {
   const m = bot.m, p = bot.p, A = BC.avoid;
-  if (!m.camps || Math.hypot(wx, wz) < 0.1) return [wx, wz];
+  const x0 = wx, z0 = wz;
+  if (!m.camps || Math.hypot(wx, wz) < 0.1 || bot.stuckT >= A.stuck) return [wx, wz]; // pinned between a camp and a cliff: straight past it
   for (const camp of m.camps.sites) {
     if (camp.state !== 'alive' || bot.camp?.camp === camp.id) continue;
     const d = flat(camp, p.pos);
@@ -751,12 +752,16 @@ export function campAvoid(bot, wx, wz, goal) {
     const ox = (p.pos.x - camp.x) / (d || 1), oz = (p.pos.z - camp.z) / (d || 1);
     // Which way round: chosen on the way in and kept (a head-on approach would flip it every tick).
     const sides = (bot.avoidSide ??= {});
-    if (!sides[camp.id]) sides[camp.id] = -oz * wx + ox * wz < 0 ? -1 : 1;
-    const tx = -oz * sides[camp.id], tz = ox * sides[camp.id];
+    // A route that clearly leads round the other way wins: held against it, the two would cancel and the bot stand still.
+    const along = -oz * wx + ox * wz;
+    // It changes its mind once per camp (±2), so it cannot pace to and fro.
+    if (!sides[camp.id]) sides[camp.id] = along < 0 ? -1 : 1;
+    else if (Math.abs(sides[camp.id]) === 1 && along * sides[camp.id] < -A.flip) sides[camp.id] *= -2;
+    const side = Math.sign(sides[camp.id]), tx = -oz * side, tz = ox * side;
     const k = Math.min(1, (A.radius - d) / (A.radius - A.keep));
     const inward = wx * ox + wz * oz;
     if (inward < 0) { wx += (tx + ox) * -inward * k; wz += (tz + oz) * -inward * k; }
     if (d < A.keep) { const w = A.push * (1 - d / A.keep); wx += ox * w; wz += oz * w; }
   }
-  return [wx, wz];
+  return Math.hypot(wx, wz) < A.least ? [x0, z0] : [wx, wz]; // the pushes cancelled its walk
 }

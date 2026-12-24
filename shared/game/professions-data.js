@@ -2,7 +2,7 @@
 // one profession for the whole match: chosen at join (message field `profession`), locked afterwards (death and
 // respawn keep it), unknown or missing = DEFAULT_PROFESSION. Bots get one by style (pickBotProfession).
 // Professions are not tied to weapons: anyone can use anything. A profession gives passive `stats` (see
-// shared/game/stats.js), an `attack` tweak (damage or accuracy depending on the distance to the target) and 2 to 4
+// shared/game/stats.js), an `attack` tweak (damage depending on the distance to the target) and 2 to 4
 // signature actions on the C.2 action bar. Pet professions are data only until work package N.1b.
 // Every number lives here, none in the logic. Names and numbers are original.
 //
@@ -16,17 +16,16 @@ export const DEFAULT_PROFESSION = 'ravager';
 /**
  * stats: playerStats additions (multipliers multiply; maxHp, def, crit add).
  * attack: close = { range, dmgMul, arMul } applies at or under `range` m to the target; far = { range, dmgMul, arMul }
- *         at or over `range` m (both optional). melee / ranged = { dmgMul?, arMul?, settleMul? } apply by the kind of weapon
- *         used (N.2a: melee weapons are WEAPONS[id].melee; ranged are the rest that settle, see melee-data.js); settleMul
- *         scales the ranged settle time (0.6 = a ranged specialist is ready 40% sooner after stopping).
+ *         at or over `range` m (both optional). melee / ranged = { dmgMul?, arMul? } apply by the kind of weapon
+ *         used (N.2a: melee weapons are WEAPONS[id].melee; ranged are the guns, see melee-data.js).
  */
 export const PROFESSIONS = {
   aegis: {
     id: 'aegis', name: 'Aegis', role: 'tank',
     blurb: 'Holds the line: draws enemy attention, takes less damage and hits hard up close.',
     actions: ['prof.aegis.provoke', 'prof.aegis.stance', 'prof.aegis.secondwind'],
-    stats: { maxHp: 55, dmgTaken: 0.9, def: 2, speed: 0.97 },
-    attack: { close: { range: 12, dmgMul: 1.25, arMul: 1.1 }, melee: { dmgMul: 1.15, arMul: 1.1 } },
+    stats: { maxHp: 55, dmgTaken: 0.9, speed: 0.97 },
+    attack: { close: { range: 12, dmgMul: 1.25 }, melee: { dmgMul: 1.15 } },
   },
   lifewright: {
     id: 'lifewright', name: 'Lifewright', role: 'healer',
@@ -51,10 +50,10 @@ export const PROFESSIONS = {
   },
   deadeye: {
     id: 'deadeye', name: 'Deadeye', role: 'damage',
-    blurb: 'Sustained ranged specialist: steady aim and accurate shots from afar.',
+    blurb: 'Sustained ranged specialist: steady aim and hard-hitting shots from afar.',
     actions: ['prof.deadeye.steady', 'prof.deadeye.pinpoint'],
-    stats: { ar: 1.1, crit: 0.04 },
-    attack: { far: { range: 30, dmgMul: 1.08, arMul: 1.12 }, ranged: { dmgMul: 1.05, arMul: 1.1, settleMul: 0.6 } },
+    stats: { crit: 0.04 },
+    attack: { far: { range: 30, dmgMul: 1.08 }, ranged: { dmgMul: 1.05 } },
   },
   beastcaller: {
     id: 'beastcaller', name: 'Beastcaller', role: 'pet', pet: true,
@@ -67,7 +66,7 @@ export const PROFESSIONS = {
     id: 'dronewright', name: 'Dronewright', role: 'pet', pet: true,
     blurb: 'Summoner: deploys a fragile hovering drone that shoots from range and mends you.',
     actions: ['prof.dronewright.deploy', 'prof.dronewright.command'],
-    stats: { ar: 1.03, heal: 1.1 },
+    stats: { heal: 1.1 },
     attack: {},
   },
 };
@@ -100,7 +99,7 @@ export const PROF_FX = {
   chant: { radius: 20 },                              // allies (the caster too) within reach
   fleet: { radius: 15 },
   execute: { dmgMul: 2.2, arMul: 1.2, lowHp: 0.35, lowMul: 1.5, fallbackDmg: [14, 20] }, // x1.5 more under 35% hp
-  pinpoint: { dmgMul: 1.7, critAdd: 0.2, fallbackDmg: [14, 20] }, // never misses
+  pinpoint: { dmgMul: 1.7, critAdd: 0.2, fallbackDmg: [14, 20] },
 };
 
 const pf = (o) => ({ kind: 'perk', group: 'profession', gcd: true, cast: 0, castBreak: null, cost: {}, los: false, ...o });
@@ -109,7 +108,7 @@ const pf = (o) => ({ kind: 'perk', group: 'profession', gcd: true, cast: 0, cast
 export const ACTION_LIST = [
   // ---- Aegis (tank)
   pf({ id: 'prof.aegis.provoke', name: 'Provoke', icon: 'taunt', target: 'self', cooldown: 25,
-    desc: 'For 6 s aliens and enemy bots within 25 m attack you.' }),
+    desc: 'For 6 s aliens and enemy bots within 25 m attack you, and enemy soldiers in reach deal 25% less to anyone else.' }),
   pf({ id: 'prof.aegis.stance', name: 'Iron Stance', icon: 'bulwark', target: 'self', cooldown: 40,
     desc: 'For 10 s take 35% less damage and move 15% slower.' }),
   pf({ id: 'prof.aegis.secondwind', name: 'Second Wind', icon: 'patch', target: 'self', cooldown: 60,
@@ -126,7 +125,7 @@ export const ACTION_LIST = [
   // ---- Herald (support)
   pf({ id: 'prof.herald.chant', name: 'Battle Chant', icon: 'mark', target: 'self', cooldown: 45,
     desc: 'Allies within 20 m deal 12% more damage and have more attack rating and crit for 15 s.' }),
-  pf({ id: 'prof.herald.expose', name: 'Expose Weakness', icon: 'suppress', target: 'enemy', kinds: ['player'], range: 45, los: true, cooldown: 20,
+  pf({ id: 'prof.herald.expose', name: 'Expose Weakness', icon: 'suppress', target: 'enemy', kinds: ['player'], range: 45, los: true, directed: true, cooldown: 20,
     desc: 'The target takes 20% more damage and has less defence for 10 s.' }),
   pf({ id: 'prof.herald.fleet', name: 'Fleetfoot', icon: 'adrenal', target: 'self', cooldown: 30,
     desc: 'Allies within 15 m move 25% faster for 6 s.' }),

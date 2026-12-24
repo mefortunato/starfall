@@ -130,7 +130,7 @@ export function thinkGather(bot) {
   bot.gatherCheckAt = now;
   if (m.teams[p.team].flux >= G.poorFlux) return;
   if (bot.inFight() || bot.threats > 0 || bot.trip || bot.guard || bot.hunt || bot.camp || bot.equipAt || hpShare(p) < G.minHp) return;
-  if (m.over || m.lateGame || bot.cmd || !volunteers(bot) || jobs(m, p.team) >= G.maxPerTeam) return;
+  if (m.over || m.lateGame || bot.cmd || m.teams[p.team].ai?.assault?.members.has(p.id) || !volunteers(bot) || jobs(m, p.team) >= G.maxPerTeam) return;
   if (m.actions?.casting(p)) return;
   if (carried >= 1) { bot.gather = { phase: 'back', seam: null, since: now, ...homePoint(m, p) }; return; } // picked up a drop: deliver it
   const crew = escortsFor(bot);

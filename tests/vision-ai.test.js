@@ -184,7 +184,7 @@ test('bots plant at a scored spot near a purpose point, and hunt a found enemy b
   assert.ok(m.vision.stats.bot.killed >= 1);
 });
 
-test('leak closure: aiming at or engaging an unseen enemy by id is refused like a missing target', () => {
+test('leak closure: choosing an unseen enemy by id is refused like a missing target', () => {
   // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
   const m = new Match({ settings: { opening: false }, seed: 9, soldiers: 2 });
   const c = m.addClient(() => {});
@@ -201,8 +201,7 @@ test('leak closure: aiming at or engaging an unseen enemy by id is refused like 
   const before = m.combat.stats.blind;
   assert.equal(m.combat.setTarget(p, `p${foe.id}`), 'invalid');
   assert.equal(m.combat.setTarget(p, 'p9999'), 'invalid', 'the same reason as a missing id');
-  assert.equal(m.combat.engage(p, `p${foe.id}`), 'invalid');
-  assert.equal(m.combat.stats.blind, before + 2);
+  assert.equal(m.combat.stats.blind, before + 1);
   stand(m, foe, p.pos.x + 50, p.pos.z);
   assert.equal(m.combat.setTarget(p, `p${foe.id}`), null, 'seen: allowed');
 });

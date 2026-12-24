@@ -14,7 +14,7 @@ const last = (got, t) => got.filter((g) => g.t === t).at(-1);
 
 /** A match with one human soldier on team 0 (no bots), spawned. */
 function setup({ tech = [], credits = 500 } = {}) {
-  const m = new Match({ seed: 5, soldiers: 0 });
+  const m = new Match({ seed: 5, soldiers: 0, settings: { extras: false } });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', team: 0, role: 'soldier', loadout: { primary: 'carbine', mender: false, grenades: false } });
@@ -118,7 +118,7 @@ test('a swap changes the arsenal, charges the difference and tells the client', 
   const have = { primary: 'carbine', mender: false, grenades: false };
   const want = { primary: 'scatter', mender: true, grenades: true };
   m.message(c, { t: 'swap', ...want });
-  assert.deepEqual(p.arsenal.items, ['scatter', 'pistol', 'mender', 'grenade']);
+  assert.deepEqual(p.arsenal.items, ['scatter', 'blade', 'pistol', 'mender', 'grenade']);
   const cost = swapCost(have, want);
   assert.equal(p.credits, before - cost.net);
   const msg = last(got, 'arsenal');
@@ -129,7 +129,7 @@ test('a swap changes the arsenal, charges the difference and tells the client', 
   run(m, S.swapCooldown + 0.1);
   const mid = p.credits;
   m.message(c, { t: 'swap', ...have });
-  assert.deepEqual(p.arsenal.items, ['carbine', 'pistol']);
+  assert.deepEqual(p.arsenal.items, ['carbine', 'blade', 'pistol']);
   assert.ok(p.credits > mid - 1, 'a cheaper loadout does not cost more');
 });
 
@@ -165,7 +165,7 @@ test('swaps need the screen open and a place near the stronghold', () => {
   assert.equal(p.arsenal.items[0], 'carbine', 'closed screen: refused');
   const r = m.services.requestSwap(p, { primary: null, mender: false, grenades: false });
   assert.equal(r.ok, true, 'the helper works for bots without the screen');
-  assert.deepEqual(p.arsenal.items, ['pistol']);
+  assert.deepEqual(p.arsenal.items, ['blade', 'pistol']);
   at(m, p, 40);
   assert.equal(m.services.requestSwap(p, { primary: 'carbine' }).ok, false);
 });

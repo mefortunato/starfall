@@ -12,12 +12,12 @@
 
 import { WEAPONS } from '../../shared/game/data.js';
 import { ACTIONS, ACTION_CONFIG, STATUSES } from '../../shared/game/actions-data.js';
+import { tierOfWeapon, unitTier } from '../../shared/game/units-data.js';
 import { ACTION_LIST as MELEE_ACTIONS, isMelee, isRanged } from '../../shared/game/melee-data.js';
 import { PROFESSIONS } from '../../shared/game/professions-data.js';
 import { getRace } from '../../shared/races.js';
-import { settleMul as pairingSettleMul } from '../../shared/game/synergies.js';
 import { effectiveRecord } from './action-effective.js';
-import { SPECIAL_TEXT as T, PARAM_LABELS, PARAM_ORDER, STAT_LABELS, STATUS_TEXT, PARAM_SOURCES, WEAPON_FACTS } from './special-info-data.js';
+import { SPECIAL_TEXT as T, PARAM_LABELS, PARAM_ORDER, STAT_LABELS, STATUS_TEXT, PARAM_SOURCES, UNIT_BLOWS, WEAPON_FACTS } from './special-info-data.js';
 
 /** Every weapon-special record: the weapon actions of actions-data.js and the melee ones. */
 export const SPECIAL_RECORDS = [...Object.values(ACTIONS), ...MELEE_ACTIONS].filter((r) => r.kind === 'weapon');
@@ -101,11 +101,14 @@ export function recordModifiers(rec, me) {
 
 /** Describe one special for weapon `weaponId` and soldier `me`: the effective numbers plus the base-record explanation. */
 export function describeSpecial(rec, weaponId, me = null, statuses = STATUSES) {
+  const unit = tierOfWeapon(weaponId) ? unitTier(tierOfWeapon(weaponId)) : null, blow = unit && UNIT_BLOWS[rec.id];
+  if (blow) rec = { ...rec, cooldown: unit.cooldowns[rec.id] };             // the unit's own numbers (units-data.js) replace the record's
   const eff = (me && effectiveRecord(rec, me)) || rec;
-  const params = { ...(rec.params || {}), ...(PARAM_SOURCES[rec.id]?.() || {}) };
+  const params = { ...(rec.params || {}), ...(blow ? {} : PARAM_SOURCES[rec.id]?.() || {}) };
   const numbers = PARAM_ORDER.filter((k) => params[k] !== undefined).map((k) => paramText(k, params[k])).filter(Boolean);
   if (params.status) { const st = statusText(params.status, statuses); if (st) numbers.push(st); }
   const facts = [];
+  if (blow) numbers.push(...blow(unit.swings));
   const f = WEAPON_FACTS[rec.id]?.(weaponId);
   if (f) facts.push(f);
   const cast = eff.cast || 0;
@@ -128,7 +131,7 @@ export function describeSpecial(rec, weaponId, me = null, statuses = STATUSES) {
 const bonusText = (a) => {
   const parts = [];
   if (a.dmgMul && a.dmgMul !== 1) parts.push(`${percent(a.dmgMul)} damage`);
-  if (a.arMul && a.arMul !== 1) parts.push(`${percent(a.arMul)} accuracy`);
+  if (a.arMul && a.arMul !== 1) parts.push(`${percent(a.arMul)} attack rating`);
   return parts.join(', ');
 };
 
@@ -142,10 +145,6 @@ export function pairingModifiers(weaponId, me) {
   const kind = isMelee(weaponId) ? 'melee' : isRanged(weaponId) ? 'ranged' : null;
   const k = kind && a[kind];
   if (k && bonusText(k)) out.push(T.modifier.kind(who, T.kindName[kind], bonusText(k)));
-  if (kind === 'ranged') {
-    const mul = (a.ranged?.settleMul ?? 1) * (me.race ? pairingSettleMul(me) : 1);
-    if (mul < 1) out.push(T.modifier.settle(pairingName(me) || who, `${Math.round((1 - mul) * 100)}%`));
-  }
   return out;
 }
 

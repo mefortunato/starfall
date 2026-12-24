@@ -45,9 +45,9 @@ export const rigTurn = (R, bone, out = Q()) => bone.getWorldQuaternion(out).prem
 
 /**
  * Bend a limb so that its end reaches `target`, the joint pointing along `pole`; `endQ` turns the end bone (null: it keeps its present turn). All in
- * the rig's axes `R` (rigAxes). `w` blends from the present pose. Returns how far out of reach the target was (0: reached).
+ * the rig's axes `R` (rigAxes). `easy`: the roll of the hand that is easiest for the forearm (it follows up to half a turn either way). `w` blends from the present pose. Returns how far out of reach the target was (0: reached).
  */
-export function reach(L, target, pole, endQ, R, w = 1) {
+export function reach(L, target, pole, endQ, R, w = 1, easy = 0) {
   const [U, M, E] = L.bones, to = target.clone().sub(rigPoint(R, U)), full = L.a + L.b, d0 = to.length(), d = Math.min(Math.max(d0, Math.abs(L.a - L.b) + 0.01), full * 0.998), dir = to.normalize();
   const cos = Math.min(1, Math.max(-1, (L.a * L.a + d * d - L.b * L.b) / (2 * L.a * d))), side = V().copy(pole).addScaledVector(dir, -pole.dot(dir)).normalize();
   const mid = dir.clone().multiplyScalar(L.a * cos).addScaledVector(side, L.a * Math.sqrt(1 - cos * cos)), lo = dir.clone().multiplyScalar(d).sub(mid).normalize();
@@ -56,7 +56,7 @@ export function reach(L, target, pole, endQ, R, w = 1) {
   // the forearm takes half of the wrist's roll
   if (endQ) {
     const rel = qE.clone().multiply(qM.clone().invert()), ang = 2 * Math.atan2(_a.set(rel.x, rel.y, rel.z).dot(lo), rel.w);
-    qM.premultiply(_t.setFromAxisAngle(lo, Math.atan2(Math.sin(ang), Math.cos(ang)) * 0.5));
+    qM.premultiply(_t.setFromAxisAngle(lo, (easy + Math.atan2(Math.sin(ang - easy), Math.cos(ang - easy))) * 0.5));
   }
   U.quaternion.slerp(parent.invert().multiply(qU), w); M.quaternion.slerp(qU.invert().multiply(qM), w); E.quaternion.slerp(qM.clone().invert().multiply(qE), w);
   U.updateMatrixWorld(true);
@@ -64,15 +64,69 @@ export function reach(L, target, pole, endQ, R, w = 1) {
 }
 
 /** The wrist's place and the hand's turn for a hold on a weapon standing at `pos`, `quat` with size `size` (rig axes). */
-export function gripTarget(H, hold, pos, quat, size) {
-  const q = quat.clone().multiply(H.poses?.get(hold) ?? pose(H, hold));
-  return { q, wrist: wristAt(H, hold, size).applyQuaternion(quat).add(pos) };
+export function gripTarget(H, hold, pos, quat, size, tilt = 0) {
+  const g = gripIn(H, hold, size, tilt);
+  return { q: g.q.premultiply(quat), wrist: g.at.applyQuaternion(quat).add(pos) };
+}
+/** The wrist and the hand's turn in weapon axes. `tilt`: how far the handle lies slanted across the palm (rad, + = knuckles toward the blade). */
+function gripIn(H, hold, size, tilt) {
+  const at = wristAt(H, hold, size), q = (H.poses?.get(hold) ?? pose(H, hold)).clone();
+  if (tilt) {
+    const p = V(...hold.p).multiplyScalar(size), t = Q().setFromAxisAngle(V().crossVectors(_a.copy(H.along).applyQuaternion(q), BLADE).normalize(), tilt);
+    at.sub(p).applyQuaternion(t).add(p); q.premultiply(t);
+  }
+  return { at, q };
+}
+const BLADE = V(0, 0, -1);
+/** Where the elbow comes to stand when `L` reaches from `from` to `wrist`. Without a `pole`, `from` is the direction of the forearm itself. */
+export function elbowAt(L, from, wrist, pole) {
+  if (!pole) return wrist.clone().addScaledVector(from, -L.b);
+  const dir = wrist.clone().sub(from), d = Math.min(Math.max(dir.length(), Math.abs(L.a - L.b) + 0.01), (L.a + L.b) * 0.998);
+  dir.normalize();
+  const cos = Math.min(1, Math.max(-1, (L.a * L.a + d * d - L.b * L.b) / (2 * L.a * d)));
+  return V().copy(pole).addScaledVector(dir, -pole.dot(dir)).normalize().multiplyScalar(L.a * Math.sqrt(1 - cos * cos)).addScaledVector(dir, L.a * cos).add(from);
+}
+/**
+ * A sword grip the wrist can hold: the weapon keeps its place and direction, but it rolls in line with the forearm and the handle slants across the
+ * palm, so the wrist bends no more than it must. `G`: { slant: [least, most] rad, keep: how strongly the wanted roll of `quat` counts }. Returns
+ * { quat: the weapon's turn, tilt, q, wrist } for gripTarget, reach and heldAt.
+ */
+export function swordGrip(H, hold, pos, quat, size, from, pole, G) {
+  const d = BLADE.clone().applyQuaternion(quat), h0 = H.along.clone().applyQuaternion(H.poses?.get(hold) ?? pose(H, hold)), square = h0.angleTo(BLADE);
+  const flat = (v) => v.addScaledVector(d, -v.dot(d)), want = flat(h0.clone().applyQuaternion(quat)).normalize(), out = quat.clone();
+  let tilt = 0, g = gripTarget(H, hold, pos, out, size);
+  for (let i = 0; i < 4; i++) {
+    const fore = g.wrist.clone().sub(elbowAt(H, from, g.wrist, pole)).normalize(), across = flat(fore.clone()).addScaledVector(want, G.keep).normalize();
+    out.copy(quat).premultiply(_t.setFromAxisAngle(d, Math.atan2(_a.crossVectors(want, across).dot(d), want.dot(across))));
+    // the best slant points the knuckles along the forearm, seen in the plane of blade and hand
+    tilt = Math.min(G.slant[1], Math.max(G.slant[0], square - Math.atan2(fore.dot(across), fore.dot(d))));
+    g = gripTarget(H, hold, pos, out, size, tilt);
+  }
+  return { quat: out, tilt, ...g };
 }
 /** The wrist in weapon axes, for a weapon of this size: the palm stays at the hold. */
 function wristAt(H, hold, size) { const f = fitOf(H, hold), p = V(...hold.p); return f ? V(...f.at).addScaledVector(p, size - 1) : p.multiplyScalar(size).sub(_a.copy(H.center).applyQuaternion(H.poses?.get(hold) ?? pose(H, hold))); }
 function pose(H, hold) { const f = fitOf(H, hold), q = f ? new THREE.Quaternion(...f.q) : alignFrames(H.along, H.palm, V(...hold.along), V(...hold.palm)); (H.poses ||= new Map()).set(hold, q); return q; }
+/** A palm laid flat on the weapon: it stays where it is and turns on the spot until the fingers carry on the line of the forearm. */
+export function flatGrip(H, hold, pos, quat, size, from, pole) {
+  const g = gripTarget(H, hold, pos, quat, size), n = H.palm.clone().applyQuaternion(g.q), p = V(...hold.p).multiplyScalar(size).applyQuaternion(quat).add(pos), t = Q();
+  for (let i = 0; i < 3; i++) {
+    const h = H.along.clone().applyQuaternion(g.q), fore = g.wrist.clone().sub(elbowAt(H, from, g.wrist, pole)).projectOnPlane(n).normalize();
+    t.setFromAxisAngle(n, Math.atan2(_a.crossVectors(h, fore).dot(n), h.dot(fore)));
+    g.q.premultiply(t); g.wrist.sub(p).applyQuaternion(t).add(p);
+  }
+  return g;
+}
 /** The other way round: where a weapon stands when it is held in a hand at `wrist` turned by `turn`. */
-export function heldAt(H, hold, wrist, turn, size, pos, quat) {
-  quat.copy(turn).multiply(_t.copy(H.poses?.get(hold) ?? pose(H, hold)).invert());
-  pos.copy(wrist).sub(wristAt(H, hold, size).applyQuaternion(quat));
+export function heldAt(H, hold, wrist, turn, size, pos, quat, tilt = 0) {
+  const g = gripIn(H, hold, size, tilt);
+  quat.copy(turn).multiply(g.q.invert());
+  pos.copy(wrist).sub(g.at.applyQuaternion(quat));
+}
+
+/** How far the wrist is bent away from the forearm (rad), with both directions in the rig's axes: { bend, twist, fore, hand }; `twist` is the roll left between them. */
+export function wristBend(H, R) {
+  const [, M, E] = H.bones, hand = H.along.clone().applyQuaternion(rigTurn(R, E)), fore = rigPoint(R, E).sub(rigPoint(R, M)).normalize();
+  const r = E.quaternion, twist = 2 * Math.atan2(_a.set(r.x, r.y, r.z).dot(H.lo), r.w);
+  return { bend: fore.angleTo(hand), twist: Math.atan2(Math.sin(twist), Math.cos(twist)), fore, hand };
 }

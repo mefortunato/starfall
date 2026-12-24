@@ -3,13 +3,10 @@
 
 export const CONTROLS = {
   // Movement (multipliers of the jog speed; the gears and the stamina meter are in shared/game/stamina-data.js)
-  turnRate: 3.14,        // rad/s: A/D turn in place (about 180 deg/s)
   backScale: 0.6,        // backpedalling
-  strafeScale: 0.8,      // strafing (Z/C, or A/D while the right button is held)
+  strafeScale: 0.8,      // strafing
   // Mouse
-  sens: 0.0022,          // rad per pixel of mouse-look and orbit
-  clickSlop: 5,          // px: a left press that moves less than this is a click (pick a target), not an orbit
-  doubleClick: 0.4,      // s between two clicks on the same target to engage it (DESIGN §16.8)
+  sens: 0.0022,          // rad per pixel of mouse-look
   // Camera
   zoomMin: 0,            // 0 = first person
   zoomMax: 16,           // m: furthest third-person distance
@@ -23,24 +20,27 @@ export const CONTROLS = {
   pitchMax: 1.3,         // looking up
   pitchDefault: -0.2,
   pivotHeight: 1.0,      // camera pivot above the feet, as a fraction of the body's height
-  orbitEase: 5,          // 1/s: how fast an orbited camera swings back behind you once you move
   wallMargin: 0.45,      // m kept between the camera and a wall
   minDist: 0.6,
-  // Combat face assist (face-assist.js): in combat the look direction eases toward the fighting target on a pulse
-  faceAssistEvery: 1,    // s between pulses
-  faceAssistEase: 0.25,  // s a pulse takes to turn
-  faceAssistMaxStep: 0.7, // rad: the most one pulse turns (about 40 deg)
-  faceAssistMin: 0.05,   // rad: a smaller error is left alone
+  // Swing assist (swing-assist.js): while my swing winds up the view leans toward the enemy it is about to miss narrowly.
+  swingAssist: {
+    cone: 0.85,          // rad off the view an enemy may be when the swing starts (the blow itself lands within 0.7 or so)
+    slack: 0.7,          // m past the swing's reach an enemy may be (both are usually still moving)
+    rate: 0.9,           // rad/s the view turns: half as fast as an enemy circling at arm's length, so it helps and never aims for you
+    dead: 0.12,          // rad: close enough, the view is left alone
+    mouse: 0.006,        // rad the mouse must turn away from the enemy in a frame to count as "no thanks"
+    rest: 0.35,          // s the assist then stays out of the way
+  },
   // Targeting and HUD
   tabCone: -1,           // cos of the widest angle from the facing direction Tab considers (-1 = all around: an enemy behind you can be tabbed to; line of sight still applies, see targeting.cycle)
+  tabNear: 0.35,         // rad: a fresh press of Tab takes what is this close to the crosshair before the nearest
+  tabAgain: 1.5,         // s: a press this soon after the last one goes on to the next instead
   maxPlates: 12,         // name plates drawn at once
-  // Target marks (DESIGN §16.8): the fighting target gets a ring and an "Engaged" chip, the aim white corner brackets.
-  engagedRing: '#ff3b30',  // ring colour of a hostile fighting target (a friend you mend with the Mender keeps FRIENDLY_COLOR)
+  // The marks of the target chosen with Tab: white corner brackets.
   aimBracket: '#ffffff',
   bracketMinPx: 26,      // smallest bracket box side on screen
   bracketWidth: 0.7,     // bracket box width as a share of its height (a standing body)
   bracketPad: 6,         // px around the body
-  chipGap: 6,            // px between the bottom of the fighting target's box and its "Engaged" chip (the ring shows between)
   plateRange: 70,        // m: hostile name plates show this close
   gcd: 1.0,              // s: global cooldown length shown on the bar when the server does not say
   combatLogLines: 80,

@@ -47,7 +47,7 @@ test('table: all 28 race x profession pairs exist with the documented shape', ()
     const e = syn.synergyFor(r, pr);
     assert.ok(e, `${r}.${pr}`);
     assert.ok(SYNERGY_TIERS.includes(e.tier), `${r}.${pr} tier`);
-    assert.ok(e.name && e.text && e.stats && e.tweaks, `${r}.${pr} fields`);
+    assert.ok(e.name && e.text && e.stats && (e.tweaks || e.tricks), `${r}.${pr} fields`);
     assert.equal(syn.describeSynergy(r, pr).key, `${r}.${pr}`);
   }
   assert.equal(syn.synergyFor('terran', 'nope'), null);
@@ -108,7 +108,7 @@ test('mismatches: the flagged pairs carry a warning in numbers, others do not', 
 
 test('action overrides name real profession actions', () => {
   // item.gather (the N.6d Terran gathering perk) is the gathering system's action record (economy-data.js), not in actions-data.js.
-  for (const [k, e] of Object.entries(SYNERGIES)) for (const id of Object.keys(e.tweaks.action ?? {})) assert.ok(ACTION_BY_ID[id] || id === GATHER_ID, `${k} ${id}`);
+  for (const [k, e] of Object.entries(SYNERGIES)) for (const id of Object.keys(e.tweaks?.action ?? {})) assert.ok(ACTION_BY_ID[id] || id === GATHER_ID, `${k} ${id}`);
 });
 
 // ------------------------------------------------------------------ pure rules
@@ -144,8 +144,7 @@ test('pure rules: stats, cooldowns, action values, Rage and Entrenched', () => {
   assert.ok(Math.abs(syn.entrenchMul(as('graven', 'deadeye'), 1, false) - (1 + E.perSec)) < 1e-9);
   assert.ok(Math.abs(syn.entrenchMul(as('graven', 'deadeye'), 99, false) - (1 + E.max)) < 1e-9);
   assert.equal(syn.entrenchMul(as('graven', 'deadeye'), 99, true), E.moving);
-  // settle and pets
-  assert.equal(syn.settleMul(as('kestrel', 'deadeye')), SYNERGIES['kestrel.deadeye'].tweaks.settleMul);
+  // pets
   assert.equal(syn.petMods(as('lumen', 'dronewright')).repairMul, 1.5);
   assert.equal(syn.petMods(as('terran', 'beastcaller')).hpMul, 1);
 });
@@ -170,11 +169,11 @@ test('playerStats: a pairing changes the soldier stats as written', () => {
   assert.ok(Math.abs(setup('kestrel', 'deadeye').p.stats.crit - (PROFESSIONS.deadeye.stats.crit + SYNERGIES['kestrel.deadeye'].stats.crit)) < 1e-9);
 });
 
-test('Iron Stance: Graven Aegis and Kestrel Aegis keep their speed, Lumen Aegis doubles regen, Terran is slowed', () => {
+test('Iron Stance: Kestrel Aegis keeps its speed, Lumen Aegis doubles regen, Terran and Graven are slowed', () => {
   const run = (race) => { const { m, p } = setup(race, 'aegis'); const before = { ...p.stats }; m.professions.apply(p, 'stance', p); return { before, after: p.stats }; };
   const t = run('terran'), g = run('graven'), k = run('kestrel'), l = run('lumen');
   assert.ok(Math.abs(t.after.speed / t.before.speed - 0.85) < 1e-6);
-  assert.ok(Math.abs(g.after.speed / g.before.speed - 1) < 1e-3);
+  assert.ok(Math.abs(g.after.speed / g.before.speed - 0.85) < 1e-6);
   assert.ok(Math.abs(k.after.speed / k.before.speed - 1) < 1e-3);
   assert.ok(Math.abs(l.after.regen / l.before.regen - 2) < 1e-6);
   assert.ok(Math.abs(t.after.dmgTaken / t.before.dmgTaken - 0.65) < 1e-6, 'the damage cut stays');
@@ -257,11 +256,11 @@ test('Herald effects: Great Banner radius, Long Chant duration, Pathfinder radiu
   assert.ok(k.m.professions.has(k.friend, 'fleet'), 'lasts 8 s');
 });
 
-test('Second Wind: Graven Aegis heals 34.5%', () => {
+test('Second Wind: Graven Aegis heals 30%', () => {
   const { m, p } = setup('graven', 'aegis');
   p.hp = 10;
   assert.equal(m.actions.use(p, 'prof.aegis.secondwind'), null);
-  assert.ok(Math.abs(p.hp - (10 + p.maxHp * 0.345)) < 1e-6);
+  assert.ok(Math.abs(p.hp - (10 + p.maxHp * 0.3)) < 1e-6);
 });
 
 test('Resurrection: Graven Lifewright is not broken by damage, Terran is', () => {
@@ -281,7 +280,7 @@ test('pets: Link, Heavy Handler, Hardened Frame, Packrunner and Swift Wisp chang
   const pet = (race, prof) => { const t = setup(race, prof); const r = t.m.pets.summon(t.p); assert.ok(r.pet); return { ...t, pet: r.pet }; };
   assert.equal(pet('terran', 'beastcaller').pet.maxHp, PETS.beast.hp);
   assert.equal(pet('kestrel', 'beastcaller').pet.maxHp, Math.round(PETS.beast.hp * (SYNERGIES['kestrel.beastcaller'].tweaks.pet.hpMul ?? 1)));
-  assert.equal(pet('lumen', 'dronewright').pet.maxHp, Math.round(PETS.drone.hp * SYNERGIES['lumen.dronewright'].tweaks.pet.hpMul));
+  assert.equal(pet('lumen', 'dronewright').pet.maxHp, Math.round(PETS.drone.hp * (SYNERGIES['lumen.dronewright'].tweaks.pet.hpMul ?? 1)));
   assert.equal(pet('graven', 'dronewright').pet.maxHp, Math.round(PETS.drone.hp * 1.5));
   assert.equal(pet('graven', 'beastcaller').pet.mods.dmgMul, 1.15);
   assert.equal(pet('kestrel', 'dronewright').pet.mods.speedMul, 1.12);
@@ -299,14 +298,20 @@ test('pets: Link, Heavy Handler, Hardened Frame, Packrunner and Swift Wisp chang
   assert.ok(Math.abs(c.m.actions.casting(c.p).until - c.m.time - 1.2) < 0.06);
 });
 
-test('Entrenched and Skirmisher change ranged settle and aim', () => {
-  const k = setup('kestrel', 'deadeye'), t = setup('terran', 'deadeye');
-  const sk = k.m.reduce('rangedSettle', 1, k.p, 'rail'), st = t.m.reduce('rangedSettle', 1, t.p, 'rail');
-  assert.ok(Math.abs(sk / st - SYNERGIES['kestrel.deadeye'].tweaks.settleMul) < 1e-9);
-  const g = setup('graven', 'deadeye');
-  g.m.time += 10;
-  const info = { weapon: 'rail', dmgMul: 1, arMul: 1 };
-  assert.ok(g.m.reduce('modifyAttack', info, g.p, 'p1').arMul > 1 + SYNERGIES['graven.deadeye'].tweaks.entrench.max - 0.01, 'standing still: the full Entrenched AR');
+test('Entrenched: a gun hits harder the longer its user stands still, and less while they move', () => {
+  const g = setup('graven', 'deadeye'), t = setup('terran', 'deadeye'), E = SYNERGIES['graven.deadeye'].tweaks.entrench;
+  for (const q of [g, t]) q.m.time += 10;
+  const mul = (q, weapon = 'rail') => q.m.reduce('modifyAttack', { weapon, dmgMul: 1, arMul: 1 }, q.p, 'p1').dmgMul;
+  const base = mul(t);
+  assert.ok(Math.abs(mul(g) / base - (1 + E.max)) < 1e-6, 'standing still for long: the full bonus');
+  assert.ok(Math.abs(mul(g, 'blade') / mul(t, 'blade') - 1) < 1e-9, 'guns only');
+  g.p.vel.x = 6; g.p.lastUpdate = g.m.time; g.m.combat.tick(0.05);
+  assert.ok(Math.abs(mul(g) / base - E.moving) < 1e-6);
+});
+
+test('Skirmisher: a Kestrel Deadeye reloads faster', () => {
+  const k = setup('kestrel', 'deadeye').p, t = setup('terran', 'deadeye').p;
+  assert.ok(Math.abs(k.stats.reload / t.stats.reload - SYNERGIES['kestrel.deadeye'].stats.reload) < 1e-9);
 });
 
 test('the welcome carries the soldier own pairing for the stat sheet', () => {
@@ -329,4 +334,15 @@ test('all 28 pairs: a short match with every pair as a soldier runs without erro
     secs(m, 3);
     assert.ok(Number.isFinite(p.hp) && p.maxHp > 0, `${r}.${pr}`);
   }
+});
+
+test("a Lumen's pet regenerates like its owner: only after the delay unhurt", () => {
+  const w = setup('lumen', 'beastcaller'), { m, p } = w;
+  assert.equal(m.actions.use(p, 'prof.beastcaller.summon'), null);
+  secs(m, 2);
+  const pet = m.pets.of(p);
+  pet.damage(30, null, 'blade');
+  const hp = pet.hp;
+  secs(m, 3); assert.equal(pet.hp, hp, 'nothing in the first 3 s');
+  secs(m, 2.5); assert.ok(pet.hp > hp, 'then it heals');
 });

@@ -468,6 +468,8 @@ export default function inventory(game) {
 
     onSnap() { snapPerf = performance.now(); },
 
+    /** Draw player n see-through for `s` seconds (0: no longer): the Ravager's Veil (systems/extras.js). */
+    ghost(n, s) { fx.cloaked.set(n, now() + s); },
     messages: {
       inv(msg) {
         const { t, ...rest } = msg;

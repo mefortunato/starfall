@@ -1,51 +1,38 @@
-// The soldier's camera (DESIGN §16.1): a chase camera orbiting the character, from first person (fully
-// zoomed in) to a far third person. The character faces `soldier.yaw`; the camera looks along
-// `soldier.yaw + orbit`. Mouse-look (right button) turns both together; orbit (left button) turns only the
-// camera, which swings back behind the character once it moves. The camera never goes through walls or ground.
+// The soldier's camera (DESIGN §16.1): first person, looking along the character's own yaw. The duel yard may also be fought
+// from behind (systems/duel.js): a chase camera whose distance the wheel changes and which never goes through walls or ground.
 
 import * as THREE from 'three';
 import { CONTROLS as C } from './controls-data.js';
 import { CAMERA as K } from './anim-data.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class CameraRig {
   constructor(game, soldier) {
     this.g = game;
     this.s = soldier;
-    this.orbit = 0;          // camera yaw relative to the character's facing
     this.pitch = C.pitchDefault;
     this.zoomTarget = C.zoomDefault;
     this.dist = C.zoomDefault; // current (smoothed) distance asked for
     this.actual = C.zoomDefault; // after wall collision
-    this.orbiting = false;
+    this.turned = 0;         // rad the mouse turned the view since the swing assist last looked (controls.js)
     this._v = new THREE.Vector3();
     this._w = new THREE.Vector3();
     this.pv = null;      // smoothed pivot: trails the character a little (anim-data CAMERA)
     this.floorCorr = 0;  // smoothed ground clamp
-    this.force1p = false; // a system holds the camera in first person (aim mode, systems/aim.js); the zoom is kept for later
+    this.shoulder = 0;   // m to the right of the character, third person (systems/guard.js: so your own back does not hide the enemy)
+    this.punch = { x: 0, y: 0, z: 0 }; // rad added to pitch, yaw and roll of the picture only (blows given and taken, systems/guard.js); aiming ignores it
+    this.force1p = false; // a system holds the camera in first person (systems/aim.js); the zoom is kept
   }
 
-  get yaw() { return this.s.yaw + this.orbit; }
+  get yaw() { return this.s.yaw; }
   get thirdPerson() { return !this.force1p && (this.dist > C.firstPersonBelow || this.zoomTarget > C.firstPersonBelow); }
   get firstPerson() { return !this.thirdPerson; }
 
-  /** Right button held: the character and camera turn together. dx, dy in pixels. */
+  /** The mouse moved by dx, dy pixels: the character and camera turn together. */
   steer(dx, dy) {
     this.s.yaw -= dx * C.sens;
-    this.pitch = clamp(this.pitch - dy * C.sens, C.pitchMin, C.pitchMax);
-  }
-
-  /** Right button just went down: the character turns to face where the camera looks. */
-  beginSteer() {
-    this.s.yaw = wrap(this.s.yaw + this.orbit);
-    this.orbit = 0;
-  }
-
-  /** Left button held: orbit the camera around the character without turning it. */
-  orbitBy(dx, dy) {
-    this.orbit = wrap(this.orbit - dx * C.sens);
+    this.turned -= dx * C.sens;
     this.pitch = clamp(this.pitch - dy * C.sens, C.pitchMin, C.pitchMax);
   }
 
@@ -60,14 +47,12 @@ export class CameraRig {
 
   /** H (reset camera): straight behind the character at the default distance and tilt. */
   reset() {
-    this.orbit = 0;
     this.pitch = C.pitchDefault;
     this.zoomTarget = C.zoomDefault;
   }
 
-  /** Called every frame before placing the camera. moving: the character is walking, which pulls an orbited camera back. */
-  update(dt, moving) {
-    if (moving && !this.orbiting) this.orbit *= Math.exp(-K.orbitEase * dt);
+  /** Called every frame before placing the camera. */
+  update(dt) {
     this.dist += (this.zoomTarget - this.dist) * (1 - Math.exp(-C.zoomSmooth * dt));
     if (Math.abs(this.dist - this.zoomTarget) < 0.01) this.dist = this.zoomTarget;
     this.s.pitch = clamp(this.pitch, -1.4, 1.4); // what other soldiers see
@@ -81,7 +66,7 @@ export class CameraRig {
 
   place(cam, dt) {
     const g = this.g, yaw = this.yaw, pitch = this.pitch;
-    cam.rotation.set(pitch, yaw, 0, 'YXZ');
+    cam.rotation.set(pitch + this.punch.x, yaw + this.punch.y, this.punch.z, 'YXZ');
     if (!this.thirdPerson) {
       this.s.eye(cam.position);
       this.actual = 0;
@@ -95,6 +80,7 @@ export class CameraRig {
     const lead = Math.hypot(pivot.x - this.pv.x, pivot.z - this.pv.z);
     if (lead > K.maxLead) { const f = K.maxLead / lead; this.pv.x = pivot.x + (this.pv.x - pivot.x) * f; this.pv.z = pivot.z + (this.pv.z - pivot.z) * f; }
     pivot.copy(this.pv);
+    if (this.shoulder) { pivot.x += Math.cos(yaw) * this.shoulder; pivot.z -= Math.sin(yaw) * this.shoulder; }
     const cp = Math.cos(pitch);
     const back = this._w.set(Math.sin(yaw) * cp, -Math.sin(pitch), Math.cos(yaw) * cp); // from the pivot to the camera
     let want = Math.max(C.minDist, this.dist);

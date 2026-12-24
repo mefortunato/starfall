@@ -1,9 +1,6 @@
-// Aim mode, client side (DESIGN §17.17, work package A.2): the numbers and texts of the toggle, the crosshair and the hit
-// markers. The rules (damage bonus, switch delay, rewind) are the server's, in shared/game/aim-data.js; the client only
-// reads them from welcome.sys.aim. Pure helpers are in aim-ui-logic.js.
-
-/** Default toggle key (rebindable as the `aimMode` command in the key screen). Alt+` : the bare ` is the command menu. */
-export const AIM_KEY = 'Alt+Backquote';
+// Aiming, client side (DESIGN §17.17): the numbers and texts of the crosshair, the hit markers and the hint line. The rules
+// (damage bonus, rewind) are the server's, in shared/game/aim-data.js; the client only reads them from welcome.sys.aim. Pure
+// helpers are in aim-ui-logic.js.
 
 export const AIM_UI = {
   // Firing.
@@ -14,36 +11,18 @@ export const AIM_UI = {
   marker: { hit: 140, head: 260, kill: 420 },
   killAttributeMs: 400,     // a death counts as my kill when my last hitscan hit on it was this recent (creatures: when the event names no killer, or names me)
   mergeMs: 70,              // hits of one shot (scatter pellets) arrive within this: one marker, one number
-  // The toggle button's texts.
-  button: { label: 'Aim', tab: 'TAB', aim: 'AIM', forced: 'AIM' },
-  text: {
-    pending: (to, s) => `${to ? 'Aim mode' : 'Tab-target mode'} in ${s.toFixed(1)} s`,
-    entered: 'Aim mode: left button fires, A and D strafe, the mouse turns',
-    left: 'Tab-target mode',
-    cancelled: 'Mode switch cancelled',
-    refused: {
-      forced: 'This match does not let you change the combat mode',
-      role: 'Only soldiers have a combat mode',
-      casting: 'Finish your cast first',
-      same: 'Already in that mode',
-    },
-    refusedFallback: 'Cannot change the combat mode now',
-    notAllowedTab: 'This match is tab-target only',
-    notAllowedAim: 'This match is aim mode only',
-    clickToLock: 'Click to aim',
-    touchNote: 'Aim mode needs a mouse: on a touch screen it only turns the first-person view and crosshair on (untuned)',
-    title: (key, state) => `Aim mode: ${state}${key ? ` (${key})` : ''}. First person, left button fires, A and D strafe.`,
-  },
-  // The bottom hint line in aim mode (hud.js shows it instead of the normal line). Parts are joined with ' · '; {key} parts are
+  // Windows that need the mouse cursor (CSS selectors): while one is open the pointer is free and nothing fires.
+  panels: ['.ab-book', '.pp-backdrop', '.cb-backdrop', '#game-menu', '.inv-backdrop', '.svc-panel', '.lk-panel', '.vt-panel', '.rdp-panel'],
+  text: { clickToLock: 'Click to aim' },
+  // The bottom hint line of a soldier (hud.js shows it). Parts are joined with ' · '; {key} parts are
   // filled from the live key bindings (aim-ui-logic.js aimHelp); a part whose key is unbound is left out.
   help: {
     look: 'Mouse look',
-    fire: 'LMB fire',
-    strafe: (l, r) => `${l}/${r} strafe`,
-    tab: (k) => `${k} tab mode`,
+    fire: 'LMB attack (hold)',
+    guard: 'RMB guard',
+    mark: (k) => `${k} mark a target`,
     reload: (k) => `${k} reload`,
     actions: '1-9 actions',
     release: 'Esc release mouse',
   },
-  toastMs: 2600,
 };

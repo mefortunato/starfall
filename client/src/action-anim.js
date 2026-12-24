@@ -156,9 +156,9 @@ export class ActionLayer {
   }
 
   /** Start a melee swing of `w`. `style` defaults to the weapon's own. Restarting mid-swing begins the new one at once. */
-  swing(w, style, seconds) {
+  swing(w, style) {
     style = style || swingStyle(w);
-    this.sw = { style, t: 0, dur: seconds ?? swingTime(w, style), flip: this.flipNext };
+    this.sw = { style, t: 0, dur: swingTime(w, style), flip: this.flipNext };
     this.flipNext = !this.flipNext;
     return this.sw;
   }

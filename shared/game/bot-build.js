@@ -55,7 +55,7 @@ export function thinkBuild(bot) {
   if (now < B.minTime || now - (bot.buildAt ?? -1e9) < B.cooldown || now - (bot.buildCheckAt ?? -1e9) < B.checkEvery) return;
   bot.buildCheckAt = now;
   if (bot.inFight() || bot.threats > 0 || bot.trip || bot.guard || bot.hunt || bot.camp || bot.gather || bot.equipAt || hpShare(p) < B.minHp) return;
-  if (m.over || m.lateGame || bot.cmd || !buildVolunteer(bot) || jobs(m, p.team) >= B.maxPerTeam || m.actions?.casting(p)) return;
+  if (m.over || m.lateGame || bot.cmd || m.teams[p.team].ai?.assault?.members.has(p.id) || !buildVolunteer(bot) || jobs(m, p.team) >= B.maxPerTeam || m.actions?.casting(p)) return;
   const s = pickSite(bot);
   if (!s) return;
   const at = standPoint(s, p.pos.x, p.pos.z, B.stand);

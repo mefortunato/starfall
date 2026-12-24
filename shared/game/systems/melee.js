@@ -2,7 +2,7 @@
 //   - melee.dash (Lunge, a gap closer): jump next to an enemy up to 18 m away and strike it at once.
 //   - melee.stagger (Stagger, a stun): a heavy blow; on a hit the target cannot move or attack for a moment.
 // Both are C.2 actions (requires.melee) usable by any soldier holding a melee weapon (WEAPONS[id].melee: Arc Blade, Breaker); they need
-// no ammo and ignore the ranged settle rule (melee never settles). Numbers and records: melee-data.js.
+// no ammo. Numbers and records: melee-data.js.
 // Stun is a timestamp on the stunned thing (`stunUntil`): combat.js and actions.js stop a stunned soldier from attacking, the
 // stat `speed` x MELEE.stagger.speed slows it (bots and the client's prediction read stats), systems/aliens.js freezes a stunned
 // alien. Aliens flagged `stunImmune` (the Hive Tyrant) shrug it off; so do pets and walls. A fresh stun cannot be applied for
@@ -17,6 +17,7 @@ import { combineStats } from '../stats.js';
 import { WEAPON_COMBAT, COMBAT } from '../combat-data.js';
 import { STRUCTURES } from '../data.js';
 import { MELEE, ACTION_LIST } from '../melee-data.js';
+import { tierOfWeapon } from '../units-data.js';
 
 const r2 = (v) => Math.round(v * 100) / 100;
 
@@ -79,6 +80,9 @@ export default function melee(match) {
   function dash(p, ctx) {
     const t = ctx.t, D = MELEE.dash, weapon = p.arsenal.cur;
     if (!t) return 'no_target';
+    if (match.extras?.rooted(p)) return 'stunned';
+    const committed = match.guard && tierOfWeapon(weapon) > 0;
+    if (committed && match.guard.staggered(p)) return 'stunned';
     const dx = t.pos.x - p.pos.x, dz = t.pos.z - p.pos.z, d = Math.hypot(dx, dz) || 1, ux = dx / d, uz = dz / d;
     const reach = WEAPON_COMBAT[weapon].range;
     const travel = d - radiusOf(t) - D.stopShort;
@@ -93,6 +97,7 @@ export default function melee(match) {
         (q) => !q.pos || (q.pos.x - spot.x) ** 2 + (q.pos.z - spot.z) ** 2 <= COMBAT.visualRange ** 2);
     }
     stats.dashes++;
+    if (committed) { match.guard.swing(p, 'lunge'); return null; }   // committed swings (guard.js): the blow has a windup like any other
     combat().resolveAttack(p, ctx.target, { weapon, source: ctx.id, dmgMul: D.dmgMul, arMul: D.arMul });
     return null;
   }
@@ -100,6 +105,7 @@ export default function melee(match) {
   function stagger(p, ctx) {
     const S = MELEE.stagger, weapon = p.arsenal.cur;
     if (!ctx.t) return 'no_target';
+    if (match.guard && tierOfWeapon(weapon)) { const err = match.guard.swing(p, 'heavy'); if (!err) stats.staggers++; return err ? 'stunned' : null; }   // the guard break (guard.js)
     const res = combat().resolveAttack(p, ctx.target, { weapon, source: ctx.id, dmgMul: S.dmgMul, arMul: S.arMul });
     stats.staggers++;
     if (res.r > 0 && ctx.t.kind !== 'structure') {

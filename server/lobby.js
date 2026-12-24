@@ -11,7 +11,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { TICK_RATE } from '../shared/constants.js';
 import { Match } from '../shared/game/match.js';
 import { TokenBucket, RateTable } from './limiter.js';
-import { SETTING_OPTIONS, COMBAT_DEFAULT, CREATOR_FIELDS, SIZE, SETTING_DEFAULTS, RETIRED_SETTINGS, NAME, LOBBY, LOBBY_TEXT } from './lobby-data.js';
+import { SETTING_OPTIONS, CREATOR_FIELDS, SIZE, SETTING_DEFAULTS, RETIRED_SETTINGS, NAME, LOBBY, LOBBY_TEXT } from './lobby-data.js';
 
 const DT = 1 / TICK_RATE;
 const ID = /^[a-z0-9]{1,12}$/;
@@ -38,9 +38,9 @@ const own = (o, k) => Object.hasOwn(o, k);
 export function validateSettings(input) {
   if (input === undefined || input === null) input = {};
   if (typeof input !== 'object' || Array.isArray(input)) return { ok: false, field: 'settings' };
-  for (const k of Object.keys(input)) if (!own(SETTING_DEFAULTS, k) && k !== 'combat' && !RETIRED_SETTINGS.includes(k)) return { ok: false, field: k };
-  const s = { ...SETTING_DEFAULTS, combat: COMBAT_DEFAULT };
-  for (const k of ['budget', 'skill', 'pressure', 'fields', 'combat']) {
+  for (const k of Object.keys(input)) if (!own(SETTING_DEFAULTS, k) && !RETIRED_SETTINGS.includes(k)) return { ok: false, field: k };
+  const s = { ...SETTING_DEFAULTS };
+  for (const k of ['budget', 'skill', 'pressure', 'fields']) {
     if (input[k] === undefined) continue;
     const v = input[k];
     if (typeof v !== 'string' && typeof v !== 'number') return { ok: false, field: k };
@@ -63,7 +63,7 @@ export function matchArgs(s) {
     skill: SETTING_OPTIONS.skill[s.skill],
     settings: {
       gearBudget: SETTING_OPTIONS.budget[s.budget], fields: SETTING_OPTIONS.fields[s.fields],
-      pressure: SETTING_OPTIONS.pressure[s.pressure], combat: SETTING_OPTIONS.combat[s.combat],
+      pressure: SETTING_OPTIONS.pressure[s.pressure],
     },
   };
 }
@@ -76,7 +76,6 @@ export function defaultMatchSettings(cfg) {
   const s = {
     budget: budgetId, size: cfg.soldiers, skill: nearest(SETTING_OPTIONS.skill, cfg.skill), fields: 'auto',
     pressure: own(SETTING_OPTIONS.pressure, String(cfg.pressure)) ? String(cfg.pressure) : 'normal',
-    combat: own(SETTING_OPTIONS.combat, String(cfg.combat)) ? String(cfg.combat) : COMBAT_DEFAULT,
   };
   const args = matchArgs(s);
   args.skill = cfg.skill; // the exact number, not the nearest preset

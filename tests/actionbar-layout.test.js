@@ -1,17 +1,15 @@
 // H.1: the hotbar layout is remembered per (player, profession), not per weapon: it survives deaths and loadout changes,
-// never moves or refills what the player placed, and migrates old per-style saves. Plus the permanent combat toggles.
+// never moves or refills what the player placed, and migrates old per-style saves. Buttons that no longer exist are dropped.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  hotbarKey, legacySlotsKey, loadLayout, saveLayout, fillDefaults, sanitizeLayout, styleOf, PERMANENT_ACTIONS,
-  loadRememberedLoadout, saveRememberedLoadout, loadoutKey, defaultBindings, commandFor, COMMANDS,
+  hotbarKey, legacySlotsKey, loadLayout, saveLayout, fillDefaults, sanitizeLayout, styleOf, RETIRED_ACTIONS,
+  loadRememberedLoadout, saveRememberedLoadout, loadoutKey,
 } from '../client/src/keybinds.js';
-import { COMBAT_TOGGLES, toggleForCommand } from '../client/src/combat-toggles.js';
 import { SLOT_NAMES } from '../client/src/controls-data.js';
 
 const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), m }; };
-const key = (code) => ({ code, ctrlKey: false, shiftKey: false, altKey: false });
 
 const A1 = ['weapon.carbine', 'weapon.pistol', 'basic.reload', 'grenade.throw', 'prof.ravager.execute', 'prof.ravager.frenzy'];
 const A2 = [...A1, 'weapon.scatter', 'weapon.rail', 'perk.vanguard.charge']; // more actions after a loadout change
@@ -80,14 +78,14 @@ test('two professions and two players keep separate bars', () => {
   assert.equal(session(store, 'Ana', 'ravager').layout['1'], 'basic.reload');
 });
 
-test('old per-style saves migrate into the profession layout; the permanent buttons are dropped, other slots stay put', () => {
+test('old per-style saves migrate into the profession layout; the retired buttons are dropped, other slots stay put', () => {
   const store = memory();
   const old = { 1: 'weapon.carbine', 2: 'basic.persist', 3: 'prof.ravager.execute', 4: 'basic.autotarget', 5: null, R: 'basic.reload', F: 'basic.attack' };
   store.setItem(legacySlotsKey('Ana', 'carbine'), JSON.stringify(old));
   store.setItem(legacySlotsKey('Ana', 'sidearm'), JSON.stringify({ 1: 'weapon.pistol' }));
   const got = loadLayout('Ana', 'ravager', store, 'carbine');
-  assert.deepEqual(got, { 1: 'weapon.carbine', 3: 'prof.ravager.execute', 5: null, R: 'basic.reload', F: 'basic.attack' });
-  for (const id of PERMANENT_ACTIONS) assert.ok(!Object.values(got).includes(id));
+  assert.deepEqual(got, { 1: 'weapon.carbine', 3: 'prof.ravager.execute', 5: null, R: 'basic.reload' });
+  for (const id of RETIRED_ACTIONS) assert.ok(!Object.values(got).includes(id));
   assert.ok(store.getItem(hotbarKey('Ana', 'ravager')), 'saved under the new key');
   // Once migrated, the old saves are not read again.
   store.setItem(legacySlotsKey('Ana', 'carbine'), JSON.stringify({ 1: 'weapon.rail' }));
@@ -98,7 +96,7 @@ test('old per-style saves migrate into the profession layout; the permanent butt
   s2.setItem(legacySlotsKey('Bo', 'rail'), JSON.stringify({ 1: 'weapon.rail', 2: 'basic.reload', 3: 'basic.persist' }));
   assert.deepEqual(loadLayout('Bo', 'deadeye', s2), { 1: 'weapon.rail', 2: 'basic.reload' });
   // The removed slots were never the player's own empty choice: a new default may take them, the cleared slot 5 stays empty.
-  const filled = fillDefaults(got, [...A1, 'weapon.rail']);
+  const filled = fillDefaults(got, A2);
   assert.equal(filled['5'], null);
   assert.ok(filled['2'], 'slot 2 (was persist) can take a new action');
   assert.equal(filled['3'], 'prof.ravager.execute');
@@ -114,48 +112,16 @@ test('a saved layout that still holds the old option actions is cleaned on load 
 test('the remembered loadout is per player and profession', () => {
   const store = memory();
   assert.equal(loadRememberedLoadout('Ana', 'aegis', store), null);
-  saveRememberedLoadout('Ana', 'aegis', { primary: 'arcblade', mender: false, grenades: true }, store);
-  assert.deepEqual(loadRememberedLoadout('Ana', 'aegis', store), { primary: 'arcblade', mender: false, grenades: true });
+  const mine = { unit: 3, primary: 'carbine', mender: false, grenades: true };
+  saveRememberedLoadout('Ana', 'aegis', mine, store);
+  assert.deepEqual(loadRememberedLoadout('Ana', 'aegis', store), mine);
+  // Saved before units: a bought melee weapon becomes the unit that carries it.
+  saveRememberedLoadout('Ana', 'zealot', { primary: 'arcblade', mender: false, grenades: true }, store);
+  assert.deepEqual(loadRememberedLoadout('Ana', 'zealot', store), { unit: 2, primary: null, mender: false, grenades: true });
   assert.equal(loadRememberedLoadout('Ana', 'ravager', store), null);
   assert.equal(loadRememberedLoadout('Bo', 'aegis', store), null);
   store.setItem(loadoutKey('Ana', 'herald'), '{bad');
   assert.equal(loadRememberedLoadout('Ana', 'herald', store), null);
-});
-
-test('the two permanent buttons (Combat, Chain) read and write the one source of truth; keys flip them', () => {
-  const g = {
-    engaged: null,
-    targeting: { engageKey() { g.engaged = g.engaged ? null : 'p7'; }, describe: (id) => (id === 'p7' ? { name: 'Vex' } : null) },
-    combatOptions: { chain: false, toggle() { this.chain = !this.chain; } },
-  };
-  assert.deepEqual(COMBAT_TOGGLES.map((t) => t.id), ['combat', 'chain']);
-  for (const t of COMBAT_TOGGLES) {
-    assert.equal(t.isOn(g), false);
-    t.flip(g);
-    assert.equal(t.isOn(g), true, t.id);
-    t.flip(g);
-    assert.equal(t.isOn(g), false, t.id);
-  }
-  // Combat shows Idle or the fighting target's name; Chain shows ON / OFF.
-  const combat = toggleForCommand('attack'), chain = toggleForCommand('chain');
-  assert.equal(combat.state(g), 'Idle');
-  combat.flip(g);
-  assert.equal(combat.state(g), 'Vex');
-  assert.equal(chain.state(g), 'OFF');
-  chain.flip(g);
-  assert.equal(chain.state(g), 'ON');
-  // Each has a default key and a command; the key event maps to the toggle that flips it.
-  const b = defaultBindings();
-  for (const t of COMBAT_TOGGLES) {
-    assert.ok(COMMANDS.find((c) => c.id === t.cmd), t.cmd);
-    assert.equal(commandFor(b, key(b[t.cmd][0])), t.cmd);
-    assert.equal(toggleForCommand(t.cmd), t);
-  }
-  assert.equal(b.attack[0], 'KeyQ', 'Q is the combat key');
-  assert.equal(b.chain[0], 'KeyU', 'U is the chain key');
-  assert.ok(!COMMANDS.some((c) => c.id === 'persistAttack' || c.id === 'autoTarget'), 'the old option commands are gone');
-  assert.ok(!Object.values(b).some((l) => l.includes('KeyJ')), 'the J default is removed');
-  assert.equal(toggleForCommand('jump'), null);
 });
 
 test('own profession actions stay on the bar before the match lists them; another profession\'s are freed', () => {

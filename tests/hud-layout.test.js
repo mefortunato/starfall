@@ -87,5 +87,6 @@ test('the panel table is consistent', () => {
 
 test('the bottom row is never shared: only bottom-row panels live there', () => {
   const bottom = Object.entries(PANELS).filter(([, d]) => d.region === 'bottom').map(([id]) => id).sort();
-  assert.deepEqual(bottom, ['action-bar', 'command-bar', 'help', 'pperk-strip', 'profession-badge', 'services-heal', 'vitals']);
+  // duel-keys: Duel Yard only, in place of the action bar, which is hidden there (systems/duel.css); extra-bar: the profession's charge and moves
+  assert.deepEqual(bottom, ['action-bar', 'command-bar', 'duel-keys', 'extra-bar', 'help', 'pperk-strip', 'profession-badge', 'services-heal', 'vitals']);
 });

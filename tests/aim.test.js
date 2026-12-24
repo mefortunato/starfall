@@ -1,5 +1,5 @@
-// Aim mode in the shared sim (DESIGN §17.17, A.1): the match option, per-player modes and the switch, shot validation, lag
-// compensation, damage (+10%, head crit, no hit roll), mixed fights, scatter, mender, melee, structures and actions.
+// Aiming in the shared sim (DESIGN §16.9, §17.17): shot validation, lag compensation, damage (no roll to hit, head crits, the
+// rating of AR against DEF), scatter, mender, swings, structures, and whom an action goes to: the crosshair or the Tab mark.
 // Arena: soldier p (a person) on flat ground, an enemy e `gap` m along +x, another enemy e2 and a friend near by.
 
 import test from 'node:test';
@@ -8,18 +8,25 @@ import { Match } from '../shared/game/match.js';
 import { MATCH, STRUCTURES } from '../shared/game/data.js';
 import { COMBAT, WEAPON_COMBAT } from '../shared/game/combat-data.js';
 import { ALIEN_TYPES } from '../shared/game/aliens-data.js';
+import { UNIT_TIERS } from '../shared/game/units-data.js';
 import { AIM } from '../shared/game/aim-data.js';
 import { SYSTEMS } from '../shared/game/systems/index.js';
-import { validateSettings, matchArgs } from '../server/lobby.js';
-import { SETTING_OPTIONS } from '../server/lobby-data.js';
+import { validateSettings } from '../server/lobby.js';
 
 COMBAT.pvpDamage = 1;
 COMBAT.critBase = 0; // crits only where a test asks for them
 
 const DT = 0.05;
 
-function arena({ gap = 20, seed = 9, combat } = {}) {
-  const m = new Match({ seed, soldiers: 3, systems: [...SYSTEMS], settings: combat ? { combat, lanes: false } : { lanes: false } });
+/** e's DEF such that p's damage is neither raised nor lowered by it. */
+const EVEN = (m, p, e) => {
+  const s = m.statsOf(e);
+  let lo = -5000, hi = 5000;
+  for (let i = 0; i < 60; i++) { s.def = (lo + hi) / 2; if (m.combat.rating(p, m.combat.idOf(e)) > 1) lo = s.def; else hi = s.def; }
+};
+
+function arena({ gap = 20, seed = 9 } = {}) {
+  const m = new Match({ seed, soldiers: 3, systems: [...SYSTEMS], settings: { lanes: false, extras: false } });
   const got = [];
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', race: 'terran', team: 0, role: 'soldier' });
@@ -59,111 +66,24 @@ function arena({ gap = 20, seed = 9, combat } = {}) {
   return A;
 }
 
-const aimOn = (A) => { assert.equal(A.m.aim.setMode(A.p, true, { now: true }), null); assert.equal(A.m.aim.mode(A.p), true); };
-
-test('settings.combat: choice by default, tab and aim force the mode, unknown values fall back, welcome tells the client', () => {
+test('no combat option: everyone aims; the lobby drops an old saved choice, and the welcome carries what the client predicts with', () => {
   const A = arena();
-  assert.equal(A.m.aim.setting, 'choice');
-  assert.equal(A.m.aim.allowed(), true);
-  assert.equal(A.m.aim.mode(A.p), false);
-  const w = A.m.welcome(A.p);
-  assert.deepEqual({ ...w.sys.aim, modes: [] }, { combat: 'choice', on: false, delay: AIM.switchDelay, bonus: AIM.damageBonus, rangeMult: AIM.rangeMult, modes: [] });
-
-  const T = arena({ combat: 'tab' });
-  assert.equal(T.m.aim.allowed(), false);
-  assert.equal(T.m.aim.setMode(T.p, true, { now: true }), 'forced');
-  assert.equal(T.m.aim.mode(T.p), false);
-  assert.equal(T.m.aim.fire(T.p, T.eye(), [1, 0, 0], T.m.time).err, 'mode');
-
-  const F = arena({ combat: 'aim' });
-  assert.equal(F.m.aim.mode(F.p), true);
-  assert.equal(F.m.aim.mode(F.e), true, 'bots too');
-  assert.equal(F.m.aim.setMode(F.p, false), 'forced');
-  assert.equal(F.m.welcome(F.p).sys.aim.on, true);
-  assert.ok(F.m.welcome(F.p).sys.aim.modes.includes(F.e.id));
-
-  const U = new Match({ seed: 3, soldiers: 1, settings: { combat: 'bogus' } });
-  assert.equal(U.aim.setting, 'choice');
-});
-
-test('lobby: combat is validated like the other settings (unknown refused), defaults to choice, reaches the Match', () => {
-  assert.equal(validateSettings({}).settings.combat, 'choice');
-  assert.equal(validateSettings({ combat: 'aim' }).settings.combat, 'aim');
-  assert.deepEqual(validateSettings({ combat: 'shooter' }), { ok: false, field: 'combat' });
-  assert.deepEqual(validateSettings({ combat: 3 }), { ok: false, field: 'combat' });
-  assert.deepEqual(validateSettings({ combat: null }), { ok: false, field: 'combat' });
-  assert.deepEqual(Object.keys(SETTING_OPTIONS.combat), ['choice', 'tab', 'aim']);
-  const args = matchArgs(validateSettings({ combat: 'tab' }).settings);
-  assert.equal(args.settings.combat, 'tab');
-  assert.equal(new Match({ seed: 5, soldiers: 1, ...args }).aim.setting, 'tab');
-});
-
-test('switching: takes switchDelay, no shots, auto-attack or actions meanwhile, an aimmode event to everyone, refused during a cast', () => {
-  const A = arena();
-  const { m, p, e } = A;
-  A.send({ t: 'target', id: A.id(e) });
-  A.send({ t: 'combat', on: 1 });
-  assert.equal(m.combat.engagedOf(p), A.id(e));
-  A.got.length = 0;
-  A.send({ t: 'aimmode', on: true });
-  const pend = A.last('aimmode');
-  assert.deepEqual({ ...pend, at: 0 }, { t: 'aimmode', id: p.id, on: true, at: 0, pending: 1 });
-  assert.ok(Math.abs(pend.at - (AIM.switchDelay + m.time)) < 0.01);
-  assert.equal(m.aim.mode(p), false, 'not yet');
-  const hp = e.hp;
-  A.step(Math.round(AIM.switchDelay / DT) - 4);
-  assert.equal(e.hp, hp, 'the auto-attack is held during the switch');
-  assert.equal(m.aim.fire(p, A.eye(), [1, 0, 0], m.time).err, 'mode');
-  assert.equal(m.actions.use(p, 'pistol.quickdraw', A.id(e)), 'switching');
-  A.step(8);
-  assert.equal(m.aim.mode(p), true);
-  assert.equal(m.aim.switching(p), null);
-  assert.equal(A.last('aimmode').on, true);
-  assert.equal(A.last('aimmode').pending, undefined);
-  assert.equal(A.last('aimmode').id, p.id);
-  assert.equal(m.combat.engagedOf(p), null, 'entering aim mode drops the fight, nobody shoots for you');
-  assert.equal(m.combat.targetOf(p), A.id(e), 'but the aim target stays as a highlight');
-
-  // Leaving aim leaves combat; the same delay applies.
-  A.send({ t: 'aimmode', on: false });
-  assert.equal(m.aim.mode(p), true);
-  assert.equal(m.aim.fire(p, A.eye(), A.toward(...A.at(e)), m.time).err, 'switching');
-  A.step(Math.round(AIM.switchDelay / DT) + 1);
-  assert.equal(m.aim.mode(p), false);
-
-  // A pending switch can be cancelled by asking for the mode you are in; a bogus value is not a request.
-  A.send({ t: 'aimmode', on: true });
-  assert.ok(m.aim.switching(p));
-  A.send({ t: 'aimmode', on: false });
-  assert.equal(m.aim.switching(p), null);
-  assert.equal(m.aim.setMode(p, false), 'same');
-
-  // Not while casting.
-  const casting = m.actions.casting;
-  m.actions.casting = () => ({ id: 'rail.aimed', until: m.time + 1 });
-  A.got.length = 0;
-  A.send({ t: 'aimmode', on: true });
-  assert.deepEqual(A.last('aimmode'), { t: 'aimmode', id: p.id, on: false, refused: 'casting' });
-  assert.equal(m.aim.switching(p), null);
-  m.actions.casting = casting;
-});
-
-test('leaving aim mode leaves combat', () => {
-  const A = arena();
-  A.send({ t: 'combat', on: 1, id: A.id(A.e) });
-  assert.equal(A.m.combat.engagedOf(A.p), A.id(A.e));
-  aimOn(A);
-  assert.equal(A.m.combat.engagedOf(A.p), null);
-  A.m.aim.setMode(A.p, false, { now: true });
+  assert.deepEqual(A.m.welcome(A.p).sys.aim, { bonus: AIM.damageBonus, rangeMult: AIM.rangeMult });
+  const v = validateSettings({ combat: 'tab' });
+  assert.notEqual(v.ok, false);
+  assert.equal(v.settings.combat, undefined);
+  // The old messages do nothing.
+  A.send({ t: 'aimmode', on: true }); A.send({ t: 'combat', on: 1, id: A.id(A.e) }); A.send({ t: 'attack', on: true });
+  const hp = A.e.hp;
+  A.step(40);
+  assert.equal(A.e.hp, hp, 'nobody attacks for you');
   assert.equal(A.m.combat.engagedOf(A.p), null);
 });
 
-test('shot validation: mode, origin, direction, rate, ammo, reload, dead', () => {
+test('shot validation: origin, direction, rate, ammo, reload, dead', () => {
   const A = arena();
   const { m, p, e } = A;
   const d = A.toward(...A.at(e));
-  assert.equal(m.aim.fire(p, A.eye(), d, m.time).err, 'mode', 'not in aim mode');
-  aimOn(A);
   const hp = e.hp;
   const ok = m.aim.fire(p, A.eye(), d, m.time);
   assert.equal(ok.ok, true);
@@ -206,7 +126,6 @@ test('shot validation: mode, origin, direction, rate, ammo, reload, dead', () =>
 test('lag compensation: a target that moved is hit where it was within maxRewind, and not beyond', () => {
   const A = arena({ gap: 20 });
   const { m, p, e } = A;
-  aimOn(A);
   const trail = []; // e's positions, one per step (it walks 1 m along z every 0.05 s)
   for (let i = 0; i < 24; i++) { e.pos.z += 1; e.pos.y = m.terrain.heightAt(e.pos.x, e.pos.z) + 0.2; A.step(1); trail.push({ t: m.time, x: e.pos.x, y: e.pos.y, z: e.pos.z }); }
   const aimed = (back) => { const s = trail[trail.length - 1 - back]; return A.toward(s.x, s.y + 1.1, s.z); };
@@ -228,36 +147,35 @@ test('lag compensation: a target that moved is hit where it was within maxRewind
   assert.ok(AIM.historySeconds >= AIM.maxRewind);
 });
 
-test('damage: +10% on the normal roll, head hits crit, no hit roll and no DEF', () => {
+test('damage: +10% on the normal roll, head hits crit, no roll to hit', () => {
   const A = arena({ gap: 20 });
   const { m, p, e } = A;
   const old = WEAPON_COMBAT.pistol.dmg;
   WEAPON_COMBAT.pistol.dmg = [10, 10];
+  EVEN(m, p, e);
   try {
-    aimOn(A);
     let hp = e.hp;
     let r = A.shootAt(e, 0.5);
     assert.equal(r.head, false);
-    assert.equal(hp - e.hp, 10 * AIM.damageBonus, 'normal roll x 1.10');
+    assert.ok(Math.abs(hp - e.hp - 10 * AIM.damageBonus) < 1e-6, 'normal roll x 1.10');
     assert.equal(A.last('hit').n, 11);
     assert.equal(A.last('hit').head, undefined);
 
     hp = e.hp;
     r = A.shootAt(e, 0.97); // above 80% of the body: the head
     assert.equal(r.head, true);
-    assert.ok(Math.abs((hp - e.hp) - 10 * AIM.damageBonus * COMBAT.critMul) < 1e-9, 'head = crit at the normal crit damage');
+    assert.ok(Math.abs((hp - e.hp) - 10 * AIM.damageBonus * COMBAT.critMul) < 1e-6, 'head = crit at the normal crit damage');
     assert.equal(A.last('hit').head, 1);
     assert.equal(A.last('hit').r, 2);
 
-    // Armour still applies (dmgTaken is one of the usual multipliers); DEF and movement do not.
-    m.statsOf(e).def = 1000;
+    // Movement does not matter; armour still applies (dmgTaken is one of the usual multipliers).
     e.vel.x = 20;
     let hits = 0;
     for (let i = 0; i < 40; i++) if (A.shootAt(e, 0.5).hits === 1) hits++;
-    assert.equal(hits, 40, 'no AR/DEF roll: every ray that lands hits');
+    assert.equal(hits, 40, 'no roll: every ray that lands hits');
     m.statsOf(e).dmgTaken = 0.5;
     hp = e.hp; A.shootAt(e, 0.5);
-    assert.equal(hp - e.hp, 10 * AIM.damageBonus * 0.5);
+    assert.ok(Math.abs(hp - e.hp - 10 * AIM.damageBonus * 0.5) < 1e-6);
     const st = m.aim.stats(p);
     assert.equal(st.shots, 43); assert.equal(st.hits, 43); assert.equal(st.heads, 1);
     assert.equal(m.aim.report().totals.shots, 43);
@@ -267,7 +185,6 @@ test('damage: +10% on the normal roll, head hits crit, no hit roll and no DEF', 
 test('a ray that hits nothing deals nothing and a wall in between blocks it', () => {
   const A = arena({ gap: 20 });
   const { m, p, e } = A;
-  aimOn(A);
   const hp = e.hp;
   const miss = m.aim.fire(p, A.eye(), A.toward(...A.at(e, 0.6).map((v, i) => (i === 2 ? v + 8 : v))), m.time);
   assert.equal(miss.ok, true);
@@ -287,7 +204,6 @@ test('structures are hit by the ray like anything else and take the usual struct
   const { m, p, e } = A;
   A.stand(e, A.x0 + 20, A.z0 + 30);
   const s = m.addStructure(1, 'wall', A.x0 + 12, A.z0, 0, 1);
-  aimOn(A);
   const old = WEAPON_COMBAT.pistol.dmg;
   WEAPON_COMBAT.pistol.dmg = [10, 10];
   try {
@@ -300,52 +216,24 @@ test('structures are hit by the ray like anything else and take the usual struct
   } finally { WEAPON_COMBAT.pistol.dmg = old; }
 });
 
-test('mixed fights: a tab attacker still rolls against an aim player; an aim attacker never rolls', () => {
+test('AR against DEF makes a hit stronger or weaker, within bounds; it never misses for it', () => {
   const A = arena({ gap: 10 });
-  const { m, p, e } = A;
-  aimOn(A);
-  m.statsOf(p).def = 1000;       // the aim player's DEF is high: a tab attacker's roll is at the floor
-  const id = A.id(p);
-  assert.ok(m.combat.hitChance(e, id) <= COMBAT.minHit + 1e-9, 'tab vs aim: the roll of §16.3');
-  let hits = 0;
-  p.hp = p.maxHp = 1e9;
-  for (let i = 0; i < 300; i++) if (m.combat.resolveAttack(e, id, { weapon: 'pistol' }).r > 0) hits++;
-  assert.ok(hits > 0 && hits < 60, `about 5% of 300 rolls hit, got ${hits}`);
-  // The reverse: e is a tab player with huge DEF, p's aim shots always connect and carry the bonus.
-  m.statsOf(e).def = 1000;
-  let n = 0;
-  for (let i = 0; i < 30; i++) if (A.shootAt(e).hits) n++;
-  assert.equal(n, 30);
-  // Actions of an aim player skip the roll as well (hook modifyAttack).
-  let acted = 0;
-  for (let i = 0; i < 30; i++) if (m.combat.resolveAttack(p, A.id(e), { weapon: 'pistol', source: 'pistol.quickdraw' }).r > 0) acted++;
-  assert.equal(acted, 30);
-  // A tab-mode shooter against the same target still misses most of the time.
-  aimOff(A);
-  let tab = 0;
-  for (let i = 0; i < 100; i++) if (m.combat.resolveAttack(p, A.id(e), { weapon: 'pistol' }).r > 0) tab++;
-  assert.ok(tab < 20, `tab attacker rolls: ${tab}`);
+  const { m, p, e } = A, id = A.id(e), old = WEAPON_COMBAT.pistol.dmg;
+  WEAPON_COMBAT.pistol.dmg = [10, 10];
+  try {
+    const dealt = (def) => { m.statsOf(e).def = def; const hp = e.hp; assert.equal(A.shootAt(e, 0.5).hits, 1); return hp - e.hp; };
+    m.statsOf(e).def = 0;
+    const weak = dealt(1e6), strong = dealt(-1e6), even = dealt(m.statsOf(p).ar);
+    assert.ok(weak < even && even < strong, `${weak} < ${even} < ${strong}`);
+    assert.ok(weak >= 10 * AIM.damageBonus * 0.5 - 1e-6 && strong <= 10 * AIM.damageBonus * 1.6 + 1e-6, `within bounds: ${weak}, ${strong}`);
+    // An action never rolls either.
+    m.statsOf(e).def = 1000;
+    for (let i = 0; i < 30; i++) assert.ok(m.combat.resolveAttack(p, id, { weapon: 'pistol', source: 'pistol.quickdraw' }).r > 0);
+  } finally { WEAPON_COMBAT.pistol.dmg = old; }
 });
-const aimOff = (A) => { A.m.aim.setMode(A.p, false, { now: true }); };
-
-test('an aim player does not auto-attack; a tab player does', () => {
-  const A = arena({ gap: 10 });
-  const { m, p, e } = A;
-  A.send({ t: 'combat', on: 1, id: A.id(e) });
-  let hp = e.hp;
-  A.step(25);
-  assert.ok(e.hp < hp, 'tab: the engaged target is attacked');
-  aimOn(A);
-  A.send({ t: 'combat', on: 1, id: A.id(e) });
-  hp = e.hp;
-  A.step(40);
-  assert.equal(e.hp, hp, 'aim: only shots hurt');
-});
-
 test('scatter: pellets in a seeded cone share one damage roll', () => {
   const run = () => {
     const A = arena({ gap: 6 });
-    aimOn(A);
     A.p.arsenal.items.push('scatter'); A.p.arsenal.cur = 'scatter'; A.p.arsenal.ammo.scatter = 6;
     const hp = A.e.hp;
     const r = A.shootAt(A.e);
@@ -361,7 +249,6 @@ test('scatter: pellets in a seeded cone share one damage roll', () => {
   assert.equal(a.A.p.arsenal.ammo.scatter, 5);
   // Far away the cone is wider than the target: fewer pellets connect.
   const far = arena({ gap: 22 });
-  aimOn(far);
   far.p.arsenal.items.push('scatter'); far.p.arsenal.cur = 'scatter'; far.p.arsenal.ammo.scatter = 6;
   assert.ok(far.shootAt(far.e).hits < AIM.scatterPellets);
 });
@@ -369,7 +256,6 @@ test('scatter: pellets in a seeded cone share one damage roll', () => {
 test('Nano Mender: the beam heals the friendly under the crosshair, spends nothing when there is none to heal', () => {
   const A = arena({ gap: 20 });
   const { m, p, friend } = A;
-  aimOn(A);
   p.arsenal.items.push('mender'); p.arsenal.cur = 'mender'; p.arsenal.ammo.mender = Infinity;
   friend.maxHp = 100; friend.hp = 40;
   p.arsenal.nextFire = 0;
@@ -389,32 +275,27 @@ test('Nano Mender: the beam heals the friendly under the crosshair, spends nothi
   assert.equal(A.e.hp, 50);
 });
 
-test('melee: the first valid target in the cone within the weapon range', () => {
-  const A = arena({ gap: 2 });
-  const { m, p, e } = A;
-  aimOn(A);
-  p.arsenal.items.push('blade'); p.arsenal.cur = 'blade'; p.arsenal.ammo.blade = Infinity;
-  const eye = A.eye();
-  const rot = (a) => [Math.cos(a), 0, Math.sin(a)]; // a swing aimed `a` radians off the line to e (e is along +x)
-  const swing = (a) => { p.arsenal.nextFire = 0; const hp = e.hp; const r = m.aim.fire(p, eye, rot(a), m.time); return { r, hit: e.hp < hp }; };
-  assert.equal(swing(0).hit, true, 'straight at it');
-  assert.equal(swing(AIM.meleeCone * 0.8).hit, true, 'inside the cone');
-  assert.equal(swing(AIM.meleeCone * 1.6).hit, false, 'outside the cone');
-  assert.equal(swing(Math.PI).hit, false, 'behind');
-  A.stand(e, A.x0 + 6, A.z0);
-  assert.equal(swing(0).hit, false, 'beyond the weapon range');
-  A.stand(e, A.x0 + 2, A.z0);
-  const hp = e.hp;
-  swing(0);
-  assert.ok(m.aim.stats(p).shots >= 5, 'swings count as shots');
-  const dmg = hp - e.hp;
-  assert.ok(dmg >= WEAPON_COMBAT.blade.dmg[0] * AIM.damageBonus - 1e-6, `blade damage ${dmg} (at least the bonus roll; professions may add)`);
+test('melee: a shot with the unit\'s weapon starts a committed swing, which lands in front and within reach', () => {
+  const swing = (gap, yaw = 0) => {
+    const A = arena({ gap }), { m, p, e } = A;
+    p.arsenal.cur = 'blade';
+    p.yaw = -Math.PI / 2 + yaw;     // e is along +x
+    const hp = e.hp, L = UNIT_TIERS[0].swings.light, r = m.aim.fire(p, A.eye(), [1, 0, 0], m.time);
+    assert.equal(r.ok, true);
+    assert.equal(e.hp, hp, 'nothing before the windup ends');
+    m.time += L.windup; m.guard.of(p); m.hook('afterMove', 0.05);
+    return { hit: e.hp < hp, stats: m.aim.stats(p), again: m.aim.fire(p, A.eye(), [1, 0, 0], m.time).err };
+  };
+  const a = swing(2);
+  assert.deepEqual([a.hit, a.stats.swings, a.stats.swingHits, a.stats.shots, a.again], [true, 1, 1, 0, 'busy']);
+  assert.equal(swing(2, 0.5).hit, true, 'inside the arc');
+  assert.equal(swing(2, 1.2).hit, false, 'outside the arc');
+  assert.equal(swing(6).hit, false, 'beyond the reach');
 });
 
 test('launcher: the rocket flies along the aim direction and splashes where it lands', () => {
   const A = arena({ gap: 30 });
   const { m, p, e } = A;
-  aimOn(A);
   p.arsenal.items.push('launcher'); p.arsenal.cur = 'launcher'; p.arsenal.ammo.launcher = 3;
   const hp = e.hp;
   const n0 = m.projectiles.size;
@@ -429,10 +310,9 @@ test('launcher: the rocket flies along the aim direction and splashes where it l
   assert.equal(p.arsenal.ammo.launcher, 2);
 });
 
-test('actions in aim mode: a ray `d` picks the target under the crosshair; range and line of sight are still checked', () => {
+test('enemy actions: the ray `d` picks the target under the crosshair; range and line of sight are still checked', () => {
   const A = arena({ gap: 20 });
   const { m, p, e, e2 } = A;
-  aimOn(A);
   A.send({ t: 'target', id: A.id(e2) }); // the aim target is somewhere else
   const hp = e.hp, hp2 = e2.hp;
   A.got.length = 0;
@@ -440,55 +320,88 @@ test('actions in aim mode: a ray `d` picks the target under the crosshair; range
   assert.equal(A.got.find((x) => x.t === 'err'), undefined);
   assert.ok(e.hp < hp, 'the enemy under the crosshair took the shots');
   assert.equal(e2.hp, hp2);
-  // No ray, or a ray at nothing: the client's target as before.
-  p.arsenal.nextFire = 0; m.actions.reset?.(p);
-  A.send({ t: 'action', id: 'pistol.quickdraw', d: [0, 1, 0] });
+  // A ray at nothing does not fall back on the marked enemy, nor does a target the client names.
+  p.arsenal.nextFire = 0; m.actions.reset(p);
+  A.send({ t: 'action', id: 'pistol.quickdraw', d: [0, 1, 0], target: A.id(e2) });
+  assert.equal(A.last('err')?.code, 'no_target');
+  assert.equal(e2.hp, hp2);
   // Out of the action's range it is refused by the engine as always.
   const far = arena({ gap: 20 });
-  aimOn(far);
   far.stand(far.e, far.x0 + 20, far.z0);
   far.got.length = 0;
   far.send({ t: 'action', id: 'scatter.pointblank', d: far.toward(...far.at(far.e)) });
   assert.ok(far.got.find((x) => x.t === 'err') || far.p.arsenal.cur !== 'scatter');
-  // A pending mode switch refuses actions (people and bots alike).
-  const sw = arena({ gap: 20 });
-  sw.send({ t: 'aimmode', on: true });
-  sw.got.length = 0;
-  sw.send({ t: 'action', id: 'pistol.quickdraw', target: sw.id(sw.e) });
-  assert.equal(sw.last('err')?.code, 'switching');
 });
 
-test('hooks: afterMove runs once per tick and canAutoAttack can veto', () => {
+test('the Tab mark: heals go to the marked friend, else to the one looked at, else to yourself', () => {
+  const heal = (setup) => {
+    const A = arena();
+    A.p.prof = 'lifewright'; A.p.level = 20;
+    for (const q of [A.p, A.friend]) { q.maxHp = 1000; q.hp = 300; }
+    const id = [...m0(A)][0];
+    assert.ok(id, 'a Lifewright has a friendly action');
+    A.got.length = 0;
+    const d = setup(A);
+    A.send({ t: 'action', id, d });
+    assert.equal(A.last('err'), undefined, JSON.stringify(A.last('err')));
+    for (let i = 0; i < 60; i++) A.step(1);
+    return { friend: A.friend.hp - 300, me: A.p.hp - 300 };
+  };
+  const m0 = (A) => A.m.actions.available(A.p).filter((id) => { const r = A.m.actions.get(id); return r.target === 'friendly' && id.startsWith('prof.lifewright.'); });
+  const up = [0, 1, 0];
+  const marked = heal((A) => { A.send({ t: 'target', id: A.id(A.friend) }); return up; });
+  assert.ok(marked.friend > marked.me, `marked: ${JSON.stringify(marked)}`);
+  const looked = heal((A) => A.toward(...A.at(A.friend)));
+  assert.ok(looked.friend > looked.me, `looked at: ${JSON.stringify(looked)}`);
+  const self = heal(() => up);
+  assert.ok(self.me > self.friend, `nobody: ${JSON.stringify(self)}`);
+});
+
+test('the Nano Mender mends the marked friend while you look elsewhere, and nobody out of sight', () => {
+  const A = arena({ gap: 20 });
+  const { m, p, friend } = A;
+  p.arsenal.items.push('mender'); p.arsenal.cur = 'mender'; p.arsenal.ammo.mender = Infinity; p.arsenal.nextFire = 0;
+  friend.maxHp = 100; friend.hp = 40;
+  A.send({ t: 'target', id: A.id(friend) });
+  m.aim.fire(p, A.eye(), [0, 1, 0], m.time);
+  assert.ok(friend.hp > 40);
+  const hp = friend.hp;
+  A.stand(friend, A.x0 + 3, A.z0 + 400);
+  p.arsenal.nextFire = 0;
+  m.aim.fire(p, A.eye(), [0, 1, 0], m.time);
+  assert.equal(friend.hp, hp, 'too far');
+});
+
+test('foeOf (pet orders, directed actions): the marked enemy, else the one last attacked; a marked friend is no foe', () => {
+  const A = arena({ gap: 10 }), c = A.m.combat;
+  assert.equal(c.foeOf(A.p), null);
+  A.shootAt(A.e);
+  assert.equal(c.foeOf(A.p), A.id(A.e));
+  A.send({ t: 'target', id: A.id(A.e2) });
+  assert.equal(c.foeOf(A.p), A.id(A.e2));
+  A.send({ t: 'target', id: A.id(A.friend) });
+  assert.equal(c.foeOf(A.p), A.id(A.e));
+});
+
+test('hooks: afterMove runs once per tick', () => {
   let moves = 0;
   const m = new Match({ seed: 4, soldiers: 1, systems: [() => ({ id: 'probe', afterMove() { moves++; } })] });
   for (let i = 0; i < 5; i++) m.tick(DT);
   assert.equal(moves, 5);
 });
 
-test('bots in aim mode fire through the same path (A.3 skill model, bot-aim.js)', () => {
-  const m = new Match({ seed: 11, soldiers: 2, systems: [...SYSTEMS], settings: { combat: 'aim' } });
+test('bots fire and swing through the same path (bot-aim.js)', () => {
+  const m = new Match({ seed: 11, soldiers: 2, systems: [...SYSTEMS] });
   for (let i = 0; i < 20 * 120; i++) m.tick(DT);
   const t = m.aim.report().totals;
-  assert.ok(t.shots > 0, `bots shot (${t.shots})`);
-  assert.ok(t.hits > 0);
+  assert.ok(t.shots + t.swings > 0, `bots attacked (${JSON.stringify(t)})`);
+  assert.ok(t.hits + t.swingHits > 0);
   assert.equal(t.rejected, 0, 'bots only fire when the weapon is ready');
-  const off = new Match({ seed: 11, soldiers: 2, systems: [...SYSTEMS], settings: { combat: 'tab' } });
-  for (let i = 0; i < 20 * 120; i++) off.tick(DT);
-  assert.equal(off.aim.report().totals.shots, 0);
-  assert.ok(off.aim.report().totals.tabDmg > 0);
 });
 
-test('the sim knob settings.aimBots puts a share of bots in aim mode when the match allows a choice', () => {
-  const m = new Match({ seed: 11, soldiers: 4, systems: [...SYSTEMS], settings: { aimBots: 0.5 } });
-  for (let i = 0; i < 20 * 40; i++) m.tick(DT);
-  const t = m.aim.report().totals;
-  assert.ok(t.aimPlayers > 0 && t.aimPlayers < t.players, `${t.aimPlayers} of ${t.players}`);
-});
-
-test('range: an aim-mode ray reaches only the weapon\'s tab-mode range x AIM.rangeMult (soldier, creature, structure)', () => {
+test('range: a ray reaches only the weapon\'s range x AIM.rangeMult (soldier, creature, structure)', () => {
   const A = arena({ gap: 12 });
   const { m, p, e } = A;
-  aimOn(A);
   const oldRange = WEAPON_COMBAT.pistol.range, oldMult = AIM.rangeMult;
   WEAPON_COMBAT.pistol.range = 15;
   try {
@@ -513,15 +426,3 @@ test('range: an aim-mode ray reaches only the weapon\'s tab-mode range x AIM.ran
   } finally { WEAPON_COMBAT.pistol.range = oldRange; AIM.rangeMult = oldMult; }
 });
 
-test('aim mode: an engage message is ignored (no tab combat), leaving still works, entering leaves combat', () => {
-  const A = arena({ gap: 10 });
-  const { m, p, e } = A;
-  A.send({ t: 'combat', on: 1, id: A.id(e) });
-  assert.equal(m.combat.attacking(p), true, 'tab: engaged');
-  aimOn(A);
-  assert.equal(m.combat.attacking(p), false, 'entering aim mode left the fight');
-  A.send({ t: 'combat', on: 1, id: A.id(e) });
-  assert.equal(m.combat.attacking(p), false, 'engage ignored in aim mode');
-  A.send({ t: 'combat', chain: true });
-  assert.ok(!m.combat.options?.(p)?.chain, 'chain ignored in aim mode');
-});

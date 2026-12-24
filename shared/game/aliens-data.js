@@ -24,38 +24,38 @@ export const ALIEN_TYPES = ['skitter', 'spitter', 'carapace', 'broodmother', 'ty
  */
 export const ALIENS = {
   skitter: {
-    name: 'Skitter', hp: 45, speed: 11, radius: 0.55, height: 1.0, step: 0.8,
-    aggro: 34, leash: 80,
-    melee: { range: 0.9, dmg: 9, cooldown: 0.65, structMul: 0.8 },
+    name: 'Skitter', hp: 32, speed: 11, radius: 0.55, height: 1.0, step: 0.8,
+    aggro: 20, leash: 80,
+    melee: { range: 0.9, dmg: 2, cooldown: 0.65, structMul: 3.6 },
     defense: 5,
     xp: 4,
   },
   spitter: {
-    name: 'Spitter', hp: 95, speed: 7.5, radius: 0.8, height: 1.7, step: 0.8,
-    aggro: 46, leash: 85,
-    spit: { range: 38, keepMin: 14, keepMax: 28, speed: 22, gravity: 16, dmg: 20, splash: 3, structMul: 1.2, cooldown: 2.4, hitRadius: 1.3, settle: 0.5 },
+    name: 'Spitter', hp: 60, speed: 7.5, radius: 0.8, height: 1.7, step: 0.8,
+    aggro: 26, leash: 85,
+    spit: { range: 38, keepMin: 14, keepMax: 28, speed: 22, gravity: 16, dmg: 4, splash: 3, structMul: 6, cooldown: 2.4, hitRadius: 1.3, settle: 0.5 },
     defense: 2,
     xp: 8,
   },
   carapace: {
-    name: 'Carapace', hp: 480, speed: 5.6, radius: 1.3, height: 2.8, step: 1.1,
-    aggro: 30, leash: 75,
-    melee: { range: 1.6, dmg: 34, cooldown: 1.5, structMul: 2.2 },
+    name: 'Carapace', hp: 200, speed: 5.6, radius: 1.3, height: 2.8, step: 1.1,
+    aggro: 18, leash: 75,
+    melee: { range: 1.6, dmg: 5, cooldown: 1.5, structMul: 15 },
     front: 0.4, frontDot: 0.5,
     defense: 0,
     xp: 20,
   },
   broodmother: {
-    name: 'Broodmother', hp: 1000, speed: 0, radius: 2.6, height: 3.4, step: 1,
+    name: 'Broodmother', hp: 480, speed: 0, radius: 2.6, height: 3.4, step: 1,
     aggro: 40, leash: 0,
-    brood: { every: 16, everyAlert: 7, cap: 8, child: 'skitter', spread: 5 },
+    brood: { every: 20, everyAlert: 14, cap: 3, child: 'skitter', spread: 5 },
     defense: -4,
     xp: 40,
   },
   tyrant: {
     name: 'Hive Tyrant', hp: 4500, speed: 4.5, radius: 2.4, height: 5, step: 1.6,
-    aggro: 45, leash: 95,
-    melee: { range: 2.6, dmg: 60, cooldown: 2, structMul: 3 },
+    aggro: 12, leash: 45, // it leaves passers-by alone: the centre field is near its lair
+    melee: { range: 2.6, dmg: 36, cooldown: 2, structMul: 5 },
     stunImmune: true,
     brain: 'tyrant',   // a per-type brain in shared/game/tyrant.js (tuning in TYRANT below)
     defense: -2,
@@ -64,9 +64,9 @@ export const ALIENS = {
   // The camp boss of the Brood camps (N.5, systems/camps.js, numbers in ../camps-data.js): a heavy melee Vey, far
   // above a Carapace, far below the Tyrant. aggro is its quiet zone (the camps system raises it when it is hurt).
   warden: {
-    name: 'Brood Warden', hp: 1100, speed: 4.8, radius: 1.9, height: 3.6, step: 1.3,
+    name: 'Brood Warden', hp: 550, speed: 4.8, radius: 1.9, height: 3.6, step: 1.3,
     aggro: 16, leash: 70,
-    melee: { range: 2.2, dmg: 44, cooldown: 1.7, structMul: 2.4 },
+    melee: { range: 2.2, dmg: 38, cooldown: 1.7, structMul: 2.4 },
     defense: 0,
     xp: 60,
   },
@@ -90,12 +90,12 @@ export const CAMP_TYPES = Object.keys(ALIENS).filter((k) => ALIENS[k].camp);
 /** The Hive Tyrant (P2.6, shared/game/tyrant.js): the lair boss. Damage numbers × the alien's threat scale. */
 export const TYRANT = {
   wakeThreat: 4,                    // sleeps (untargetable, still) until match.threat reaches this
-  threatScale: 0.18,                // hp and damage × (1 + this × (threat - 1)), fixed when it wakes
+  threatScale: 0.1,                 // hp and damage × (1 + this × (threat - 1)), fixed when it wakes
   wakeMsg: 'The Hive Tyrant has awoken in the lair!',
   deathMsg: 'The Hive Tyrant is slain! Its loot lies at the lair.',
   slam: {
     trigger: 7, windup: 1.3, cooldown: 7,   // starts within trigger m of its target (edge), then telegraphs for windup s
-    dmg: 75, splash: 11, structMul: 1.6,    // blast numbers (match.blast: knock-back is built in)
+    dmg: 45, splash: 9, structMul: 2.7,    // blast numbers (match.blast: knock-back is built in)
   },
   summon: {
     every: 15, count: 3, cap: 9, child: 'skitter', spread: 4,   // while fighting; cap = live summoned kids
@@ -126,7 +126,7 @@ export const BRAIN = {
   settleLead: 0.5,                  // s: a spitter stops this long before its settle time starts (it has to be still to spit)
   provokeRange: 1.6,                // a hit by someone within aggro × this makes it attack them
   alarmEvery: 2,                    // s between nest alarms
-  alarmRange: 55,                   // m: nest mates that join in
+  alarmRange: 14,                   // m: nest mates that join in
   arenaMargin: 40,                  // m kept from the arena edge
   marchArrive: 14,                  // m: a marching alien (raid) has arrived and starts guarding there
 };
@@ -142,10 +142,10 @@ export const BRAIN = {
  * gone). maxRange covers a Rail Lance shot at a creature standing on the longest leash (95 + 120 m). `slack`: m past the
  * range a retaliating creature may stray before it gives up.
  */
-export const RETALIATE = { margin: 15, window: 12, maxRange: 220, wake: 14, slack: 6 };
+export const RETALIATE = { margin: 15, window: 12, maxRange: 220, wake: 5, slack: 6 };
 
 export const ALIEN_SYSTEM = {
-  threatScale: 0.12,                // hp and damage × (1 + this × (threat - 1))
+  threatScale: 0.05,                // hp and damage × (1 + this × (threat - 1))
   hitMsgEvery: 0.25,                // s: alienhit throttle per alien
   hurtAnim: 0.25,                   // s the 'hurt' animation shows after a hit
   attackAnim: 0.4,                  // s the 'attack' animation shows after an attack

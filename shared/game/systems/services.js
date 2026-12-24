@@ -17,8 +17,11 @@
 // s 0 none, 1 healing, 2 blocked (enemies near or just hurt), 3 in range and unhurt). Nothing per tick
 // in snapshots. match.healTicks counts healing ticks (tools/sim.mjs reports it).
 
+import { getRace } from '../../races.js';
+import { cleanTier, unitUnlocked } from '../units-data.js';
 import { STRUCTURES, PRIMARIES, WEAPONS, weaponUnlocked } from '../data.js';
 import { makeArsenal } from '../arsenal.js';
+import { outfit } from '../arms-data.js';
 import { SERVICES as S, swapCost, loadoutOfItems } from '../services-data.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -88,19 +91,20 @@ export default function services(match) {
   function requestSwap(p, loadout) {
     if (!canUseServices(match, p)) return { ok: false, error: 'You must be at your stronghold.' };
     if (!loadout || typeof loadout !== 'object') return { ok: false, error: 'Bad loadout.' };
-    const want = { primary: loadout.primary ?? null, mender: !!loadout.mender, grenades: !!loadout.grenades };
-    if (want.primary !== null && !PRIMARIES.includes(want.primary)) return { ok: false, error: 'Unknown weapon.' };
     const have = loadoutOfItems(p.arsenal.items);
-    const tech = match.teams[p.team].tech;
+    const want = { unit: loadout.unit === undefined ? have.unit : cleanTier(loadout.unit), primary: loadout.primary ?? null, mender: !!loadout.mender, grenades: !!loadout.grenades };
+    if (want.primary !== null && !PRIMARIES.includes(want.primary)) return { ok: false, error: 'Unknown weapon.' };
+    const tech = match.teams[p.team].tech, who = match.extras?.who(p) ?? null;
     // A weapon being added must be unlocked (one already carried may stay).
     const added = [];
     if (want.primary && want.primary !== have.primary) added.push(want.primary);
     if (want.mender && !have.mender) added.push('mender');
     if (want.grenades && !have.grenades) added.push('grenade');
-    const locked = added.find((id) => !weaponUnlocked(id, tech));
+    const locked = added.find((id) => !weaponUnlocked(id, tech, who));
     if (locked) return { ok: false, error: `${WEAPONS[locked].name} isn't unlocked yet.` };
+    if (want.unit !== have.unit && !unitUnlocked(want.unit, tech)) return { ok: false, error: 'That unit isn\'t unlocked yet.' };
     const cost = swapCost(have, want);
-    if (!added.length && have.primary === want.primary && have.mender === want.mender && have.grenades === want.grenades) {
+    if (!added.length && have.unit === want.unit && have.primary === want.primary && have.mender === want.mender && have.grenades === want.grenades) {
       return { ok: true, cost, loadout: want, unchanged: true };
     }
     if (match.time - (lastSwap.get(p) ?? -99) < S.swapCooldown) return { ok: false, error: 'Wait a moment before swapping again.' };
@@ -108,13 +112,20 @@ export default function services(match) {
 
     const old = p.arsenal;
     p.credits -= cost.net;
-    const next = makeArsenal(want, match.statsOf(p));
+    if (p.unit !== want.unit) {      // the new body keeps the share of health the old one had
+      const share = p.hp / p.maxHp;
+      p.unit = want.unit;
+      match.refreshStats(p);
+      p.maxHp = getRace(p.race).hp + match.statsOf(p).maxHp; p.hp = p.maxHp * share;
+    }
+    const next = makeArsenal(outfit(want, who), match.statsOf(p));
+    if (next.reserve && old.reserve) for (const id in next.reserve) next.reserve[id] = old.reserve[id] ?? next.reserve[id];
     for (const id of next.items) if (old.items.includes(id) && Number.isFinite(old.ammo[id])) next.ammo[id] = old.ammo[id];
     if (next.items.includes(old.cur)) next.cur = old.cur;
     p.arsenal = next;
     lastSwap.set(p, match.time);
     match.refreshStats(p);
-    send(p, { t: 'arsenal', items: next.items, cur: next.cur, ammo: { ...next.ammo }, credits: Math.floor(p.credits) });
+    send(p, { t: 'arsenal', items: next.items, cur: next.cur, ammo: { ...next.ammo }, reserve: next.reserve, credits: Math.floor(p.credits) });
     return { ok: true, cost, loadout: want };
   }
 

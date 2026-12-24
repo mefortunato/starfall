@@ -1,7 +1,7 @@
 // The match: the authoritative simulation of one game of Starfall.
 //
 // Two teams, each with a commander (a person or the AI) who spends flux on structures,
-// and soldiers (people or bots) who fight tab-target (combat.js) with the weapons those
+// and soldiers (people or bots) who fight by aiming (combat.js, systems/aim.js) with the weapons those
 // structures unlock. A team wins when its soldiers destroy the enemy stronghold.
 //
 // The same class runs on the server for multiplayer and inside the browser for solo play.
@@ -9,6 +9,7 @@
 // transport (WebSocket or a direct function call) is someone else's business.
 
 import { chooseDefaultLoadout } from './default-loadout.js';
+import { cleanTier } from './units-data.js';
 import { Colliders } from '../collision.js';
 import { ANIM, MAX_SPEED, RUN_ANIM_SPEED, MAX_NAME_LENGTH, MAX_CHAT_LENGTH, SEA_LEVEL } from '../constants.js';
 import { RACES, DEFAULT_RACE, getRace } from '../races.js';
@@ -194,8 +195,7 @@ export class Match {
     if (!p) { if (msg.t === 'join') this.join(client, msg); return; }
     switch (msg.t) {
       case 's': this.onState(p, msg); break;
-      case 'target': this.combat.setTarget(p, msg.id ?? null); break; // the aim (DESIGN §16.8)
-      case 'combat': case 'attack': this.combat.intent(p, msg); break; // engage / leave / chain; `attack` is the old name
+      case 'target': this.combat.setTarget(p, msg.id ?? null); break; // the target chosen with Tab (DESIGN §16.9)
       case 'reload': if (p.alive) startReload(p.arsenal, this.time); break;
       case 'sel': if (p.alive && WEAPONS[msg.w]) selectWeapon(p.arsenal, msg.w); break;
       case 'loadout': this.onLoadout(p, msg); break;
@@ -272,10 +272,9 @@ export class Match {
       color: shades[(id * 3) % shades.length], look, // Q.4b: the chosen { body, helm } (validated) or null = the seeded pick; bots always null
       alive: false, hp: 0, maxHp: getRace(race).hp,
       pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, onGround: true, yaw: 0, pitch: 0, anim: ANIM.IDLE,
-      arsenal: null, loadout: { primary: null, mender: false, grenades: false }, loadoutChosen: false, spawnAt: null,
+      arsenal: null, unit: 1, loadout: { unit: 1, primary: null, mender: false, grenades: false }, loadoutChosen: false, spawnAt: null,
       credits: MATCH.startCredits, respawnAt: this.time + MATCH.firstSpawnTime,
       kills: 0, deaths: 0, assists: 0, damage: 0, damagers: new Map(), lastUpdate: 0, lastMend: 0,
-      engaged: null, // the fighting target's id (DESIGN §16.8); kept by match.combat
     };
     this.players.set(id, p);
     if (!bot) this.broadcast({ t: 'pj', p: rosterEntry(p) }); // a bot is announced by addBot once its style has chosen its profession
@@ -341,10 +340,10 @@ export class Match {
 
   onLoadout(p, msg) {
     // `auto: true` (or no weapon fields at all): the player has not picked, so each spawn uses the smart default (default-loadout.js).
-    if (msg.auto === true || !('primary' in msg || 'mender' in msg || 'grenades' in msg)) p.loadoutChosen = false;
+    if (msg.auto === true || !('unit' in msg || 'primary' in msg || 'mender' in msg || 'grenades' in msg)) p.loadoutChosen = false;
     else {
       const primary = PRIMARIES.includes(msg.primary) ? msg.primary : null;
-      p.loadout = { primary, mender: !!msg.mender, grenades: !!msg.grenades };
+      p.loadout = { unit: cleanTier(msg.unit), primary, mender: !!msg.mender, grenades: !!msg.grenades };
       p.loadoutChosen = true;
     }
     const s = this.structures.get(Number(msg.spawn));
@@ -367,9 +366,10 @@ export class Match {
     // Buy what the team has unlocked and the soldier can afford, best first.
     const tech = this.teams[p.team].tech;
     // People: their last pick if still possible, else the smart default for their profession (never the pistol for a melee one).
-    const want = p.bot ? p.bot.chooseLoadout(tech, p.credits)
-      : chooseDefaultLoadout({ profession: p.prof, tech, credits: p.credits, last: p.loadoutChosen ? p.loadout : null });
+    const want = this.reduce('loadout', p.bot ? p.bot.chooseLoadout(tech, p.credits)
+      : chooseDefaultLoadout({ profession: p.prof, tech, credits: p.credits, last: p.loadoutChosen ? p.loadout : null, who: this.extras?.who(p) }), p);
     p.credits -= loadoutCost(want);
+    p.unit = want.unit;
 
     const r = STRUCTURES[at.type].radius + 3;
     let x = at.x, z = at.z;
@@ -394,7 +394,7 @@ export class Match {
     p.spawnedAt = this.time;
     if (p.bot) p.bot.onSpawn();
     this.hook('onSpawn', p);
-    this.broadcast({ t: 'spawn', id: p.id, pos: [x, p.pos.y, z], yaw: p.yaw, items: p.arsenal.items, hp: p.hp, credits: p.credits });
+    this.broadcast({ t: 'spawn', id: p.id, pos: [p.pos.x, p.pos.y, p.pos.z], yaw: p.yaw, items: p.arsenal.items, hp: p.hp, credits: p.credits });
   }
 
   onState(p, msg) {
@@ -424,7 +424,7 @@ export class Match {
     p._moveTickDist = tickDist;
     if (y < ground - 1) y = ground;
     const vdt = dt > 0 ? dt : Math.max(tickDt, 0.02);
-    p.vel.x = dx / vdt; p.vel.z = dz / vdt; // people's velocity, for the movement bonus to DEF
+    p.vel.x = dx / vdt; p.vel.z = dz / vdt; // people's velocity, for the movement bonus against turrets
     p.pos.x = x; p.pos.y = y; p.pos.z = z;
     if (Number.isFinite(msg.r)) p.yaw = msg.r;
     if (Number.isFinite(msg.pi)) p.pitch = Math.max(-1.6, Math.min(1.6, msg.pi));
@@ -957,7 +957,7 @@ export class Match {
       p.credits = Math.min(MATCH.maxCredits, p.credits + MATCH.creditsPerSecond * dt);
       const race = getRace(p.race);
       const stats = this.statsOf(p);
-      if (race.regen && this.time - (p.lastHurt || 0) > 2) p.hp = Math.min(p.maxHp, p.hp + race.regen * stats.regen * dt);
+      if (race.regen && this.time - (p.lastHurt || 0) > race.regenDelay) p.hp = Math.min(p.maxHp, p.hp + race.regen * stats.regen * dt);
       updateArsenal(p.arsenal, this.time);
       if (p.bot) {
         p.bot.update(dt);
@@ -971,7 +971,7 @@ export class Match {
       // Safety net: anyone left inside a solid (a wall that went up on them...) is moved out.
       if ((this.tickCount + p.id) % STUCK.checkEvery === 0) this.unstick(p);
     }
-    this.hook('afterMove', dt);   // everyone has moved this tick, combat has not run: position history (aim mode lag compensation)
+    this.hook('afterMove', dt);   // everyone has moved this tick, combat has not run: position history (lag compensation of shots)
     this.combat.tick(dt);
     this.updateProjectiles(dt);
     this.updateStrikes();
@@ -1000,7 +1000,7 @@ export class Match {
       const snap = {
         t: 'snap', time: r2(this.time), ps, st, aims, flux: flux[p.team],
         me: [Math.ceil(p.hp), Math.floor(p.credits), p.alive ? -1 : Math.max(0, r2(p.respawnAt - this.time)), p.deployReady ? 1 : 0,
-          this.combat.engagedOf(p), this.combat.attacking(p) ? (this.combat.settling(p) > 0 ? 2 : 1) : 0, this.combat.inCombat(p) ? 1 : 0],
+          this.combat.engagedOf(p), this.combat.inCombat(p) ? 1 : 0],
       };
       const sys = this.systemData('snapshot', p);
       if (sys) snap.sys = sys;
