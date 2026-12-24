@@ -51,3 +51,16 @@ test('picker choices force the body and helm of your own soldier', () => {
     assert.equal(pickLook(id, i, { body: 'auto', helm: 'auto' }).helm, pickLook(id, i).helm);
   }
 });
+
+test('preloading covers every head texture a soldier can be given, and each file exists', async () => {
+  const { headTextures } = await import('../client/src/q-character.js');
+  const { SOLDIER_LOOKS } = await import('../client/src/soldier-data.js');
+  const { existsSync } = await import('node:fs');
+  const list = new Set(headTextures());
+  for (const t of list) assert.ok(existsSync(new URL(`../client/public/models/soldier/${t}.webp`, import.meta.url)), t);
+  for (const race of Object.keys(SOLDIER_LOOKS)) for (let i = 0; i < 60; i++) {
+    const L = pickLook(race, `seed${i}`);
+    assert.ok(list.has(`skin-${SOLDIER_LOOKS[race][L.body].skins[L.skin]}`));
+    assert.ok(!L.hair || L.hair === 'none' || list.has(`hair-${L.hair}`), L.hair);
+  }
+});

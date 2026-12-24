@@ -256,6 +256,9 @@ try {
     }
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    // the models are loaded before the match starts: every soldier is complete from the first frame, with no stand-in before it
+    const first = await page.evaluate(() => [...window.starfall.game.bodies.values()].map((b) => b.character).filter((c) => !c.shown || !c.q || !c.q.scene.children.some((o) => o.userData.qrole === 'armour')).length);
+    if (first) throw new Error(`${first} soldiers were not complete when the match appeared`);
     await deployKey(page);
     await fastForward(page, 15);
     await page.waitForFunction(() => [...window.starfall.game.bodies.values()].some((b) => b.character.q), null, { timeout: 30000 });

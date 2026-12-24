@@ -89,7 +89,7 @@ client/
   src/atmosphere.js, look-data.js  Sun, haze and sky colours shared by sky, fog and post (`installAtmosphere(scene)`); the numbers live in look-data.js
   src/grass-field.js, grass-data.js  GPU grass around the soldier camera: one instanced draw per ring (`PRESETS.*.grassRings`), ground read from two scrolling textures
   src/surface-detail.js  Shared TSL surfaces: scanRock, organic, membrane, facade, moulded
-  src/q-character.js, q-character-data.js  The soldier others see: clips in one gait phase (q-locomotion.js), lean, feet on slopes, both hands on the weapon
+  src/q-character.js, q-character-data.js  The soldier others see: clips in one gait phase (q-locomotion.js), lean, feet on slopes, both hands on the weapon. Not drawn until body and armour are loaded; `preloadSoldiers` fetches all of it on the menu and main.js starts a match when that is done
   src/soldier-kit.js, soldier-data.js  Bodies, armour pieces and their materials from `models/soldier/*.sfm`; a piece is refitted to each body (made by tools/characters/soldiers/)
   src/blade-moves.js, blade-moves-data.js, blade-fx.js  Authored sword moves for bodies and first person, one set per fighting style; trail, lit edge, ward
   src/retarget.js, hands.js, q-twist.js  Clips onto our skeleton; arm and finger reach; laying turns over the mixer's pose without drift
