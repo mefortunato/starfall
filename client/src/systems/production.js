@@ -55,8 +55,10 @@ export default function production(game) {
       for (const c of cards) {
         const b = el('button', `wr-card ${c.state}`);
         b.dataset.job = c.job;
-        const right = c.state === 'done' ? U.done : c.state === 'busy' ? U.busy : `◆ ${c.cost}${c.supply ? ` · ${c.supply} supply` : ''} · ${c.time} s`;
-        b.append(el('b', null, c.name), el('span', 'wr-cost', right), el('small', null, c.state === 'locked' ? c.why : c.blurb));
+        const short = c.state === 'locked' || c.state === 'done' || c.state === 'busy';
+        const right = c.state === 'done' ? U.done : c.state === 'busy' ? U.busy : c.state === 'locked' ? c.why : `◆ ${c.cost}${c.supply ? ` · ${c.supply} supply` : ''} · ${c.time} s`;
+        b.append(el('b', null, c.name), el('span', 'wr-cost', right));
+        if (!short) b.append(el('small', null, c.blurb));
         b.title = c.why ? `${c.blurb}\n${c.why}` : c.blurb;
         b.onclick = () => { if (c.state !== 'done' && c.state !== 'busy') queue(d.id, c.job); }; // refused ones too: the match says why
         panel.append(b);

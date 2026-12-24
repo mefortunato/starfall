@@ -36,3 +36,15 @@
 .wr-box { position: fixed; z-index: 5; pointer-events: none; border: 1px solid #dfe8ee; background: #a6dcea22; }
 .wr-box[hidden] { display: none; }
 #hud .bb.wr-assault { border-color: #ffcf5a88; }
+/* A card you cannot use now is one line (the reason in full is its tooltip), so the stronghold's list stays short. */
+#hud .wr-card.locked, #hud .wr-card.done, #hud .wr-card.busy { padding: 2px 7px; font-size: 11px; grid-template-columns: auto minmax(0, 1fr); }
+.wr-card.locked .wr-cost { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; color: #9fb7c0; }
+.wr-card.done .wr-cost, .wr-card.busy .wr-cost { text-align: right; }
+/* The build bar holds 18 buttons now: buildings, powers and orders flow in one run of rows instead of a block each. */
+#hud #cmdbar { gap: 4px; }
+#hud #cmd-build, #hud #cmd-powers { display: contents; }
+#hud #cmdbar .bb { min-width: 0; padding: 4px 8px; }
+@media (max-width: 1300px) {
+  #hud #cmdbar .bb { padding: 3px 7px; column-gap: 5px; }
+  #hud #cmdbar .bb b { font-size: 12px; } #hud #cmdbar .bb span { font-size: 11px; } #hud #cmdbar .bb kbd { font-size: 16px; }
+}

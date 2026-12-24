@@ -80,6 +80,16 @@ export function forceOpen(view) {
     try { $('.prof-badge')?.click(); } catch { notes.push('profession panel'); }
   } else {
     try { document.getElementById('hud').classList.add('show-mods'); } catch { notes.push('modules'); }
+    try { // §17.21: units in the Warband list, a production card with a queue, an assault under way
+      const m = g.net.match, s = m.teams[g.team].stronghold;
+      m.teams[g.team].flux = 4000;
+      for (const kind of ['skimmer', 'warden', 'warden', 'crawler']) m.warband.spawn(g.team, kind);
+      const b = m.teams[1 - g.team].stronghold, l = Math.hypot(b.x - s.x, b.z - s.z), relay = m.addStructure(g.team, 'beacon', s.x + (b.x - s.x) / l * 150, s.z + (b.z - s.z) / l * 150, 0, 1);
+      m.production.queue(g.team, s.id, 'tech.cargo'); m.production.queue(g.team, s.id, 'tech.deepbore');
+      m.assault.call(g.team, relay.id);
+      g.commanderCtl.selected = s.id;
+      setTimeout(() => g.warbandUi.all(), 300);
+    } catch (e) { notes.push(`war room (${e.message})`); }
   }
   return notes;
 }
@@ -134,6 +144,7 @@ export async function prepareView(page, base, view) {
   } else {
     await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
     await fastForward(page, 100);
+    await page.waitForFunction(() => !document.getElementById('cmdbar').hidden && document.getElementById('cmd-build').children.length > 0, null, { timeout: 15000 }); // a slow page has not drawn the bar yet
   }
   await page.waitForTimeout(800);
 }
@@ -142,6 +153,8 @@ export async function prepareView(page, base, view) {
 export async function openAndMeasure(page, view) {
   const notes = await page.evaluate(forceOpen, view);
   await page.waitForTimeout(700);
+  if (view === 'commander') await page.waitForFunction(() => document.querySelector('.wr-prod:not([hidden])') && document.querySelector('.wr-band:not([hidden])'), null, { timeout: 15000 });
+  await page.waitForTimeout(500);
   const m = await page.evaluate(measure);
   return { count: m.boxes.length, ...findProblems(m.boxes, m.vw, m.vh), notes };
 }

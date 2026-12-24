@@ -292,6 +292,7 @@ export default function warband(game) {
       e.yaw = lerpAngle(e.yaw, e.yawTo, Math.min(1, dt * 8));
       m.root.position.set(e.x, e.y, e.z);
       m.root.rotation.y = e.yaw;
+      m.root.scale.setScalar(commander() ? V.commanderScale : 1);
       e.phase += dt * e.speed * 1.1;
       e.kick = Math.max(0, e.kick - dt * 4);
       e.hurt = Math.max(0, e.hurt - dt);

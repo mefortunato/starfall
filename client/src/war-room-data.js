@@ -13,6 +13,7 @@ export const BAND_VIEW = {
   interpDelay: 110, staleAfter: 700, dropAfter: 5000,   // ms: like the Haulers
   farRange: 240, farRangeCommander: 460,
   pickPx: 38,
+  commanderScale: 1.5,                                   // units are drawn this much larger from above, so they read at a distance
   hurtFlash: 0.18, deathTime: 0.5, barWidth: 1.8,
   minimap: { own: 4, enemy: 3.4 },
   shellArc: 26,                                          // m a crawler's shell rises

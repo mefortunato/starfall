@@ -42,9 +42,9 @@ export const PANELS = {
   // ---- left column
   'target-frame': { region: 'left', order: 10, priority: 100, steps: [] },
   'fields-list': { region: 'left', order: 20, priority: 20, steps: ['title', 'hide'], titleH: 22, movable: true, modes: { commander: { region: 'right', order: 15 } } },
-  advisor: { region: 'left', order: 11, priority: 70, steps: ['title'], titleH: 26 },      // the commander's phase and next steps (systems/advisor.js)
+  advisor: { region: 'left', order: 11, priority: 70, steps: ['title', 'hide'], titleH: 26 },      // the commander's phase and next steps (systems/advisor.js)
   production: { region: 'left', order: 12, priority: 80, steps: ['title'], titleH: 26 },           // jobs of the selected structure (systems/production.js)
-  modules: { region: 'left', order: 25, priority: 60, steps: ['title'], titleH: 30 },
+  modules: { region: 'left', order: 25, priority: 60, steps: ['title', 'hide'], titleH: 30 },
   'combat-log': { region: 'left', order: 60, priority: 35, steps: ['title', 'hide'], titleH: 30, movable: true },
   chat: { sel: '#chat', region: 'left', order: 70, priority: 50, steps: ['hide'], movable: true },
 

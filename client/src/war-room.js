@@ -74,7 +74,7 @@ export function advise(s) {
   if (phase === 'war' && s.assault.ph === 0 && s.assault.ready <= s.time && outposts.length) tip('assault', 'Your soldiers are ready: call an assault (M)', { assault: true });
 
   if (s.haulers < Math.min(A.haulers, s.haulerCap)) tip('haulers', `Hire Haulers (${s.haulers} working): they gather and build`, { hire: true });
-  if (count('extractor') < (phase === 'economy' ? A.extractors : A.extractors + 3) && s.wells > 0) tip('extractor', `Free wells in reach: build an ${name('extractor')}`, { place: 'extractor' });
+  if (count('extractor') < (phase === 'economy' ? A.extractors : A.extractors + 3) && s.wells > 0) tip('extractor', `Free wells in reach: claim one with the ${name('extractor')}`, { place: 'extractor' });
   for (const t of ['armory', 'works', 'nanolab', 'siege']) if (lacks(t) && (t === 'armory' || phase !== 'economy' || count('armory'))) { tip(t, `Build the ${name(t)}: ${WHY[t]}`, { place: t }); break; }
   if (s.time > A.relayAt && !own.some((x) => x.type === 'beacon' && x.far >= A.minHomeDist)) tip('relay', `Build a ${name('beacon')} far forward: more territory, supply and a place to launch assaults`, { place: 'beacon' });
 
