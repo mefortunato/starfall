@@ -2027,7 +2027,7 @@ try {
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await deployKey(page);
     await fastForward(page, 20);
-    await page.waitForFunction(() => document.querySelectorAll('.ab-slot:not(.empty)').length > 0, null, { timeout: 8000 });
+    await page.waitForFunction(() => document.querySelectorAll('.ab-slot:not(.empty)').length > 0, null, { timeout: 30000 }); // the bar comes with the first drawn frames, slow beside two other browsers
     const slots = () => page.evaluate(() => [...document.querySelectorAll('.ab-slot:not(.empty)')].map((el) => {
       const n = el.querySelector('.ab-name');
       return { slot: el.dataset.slot, svg: !!el.querySelector('.ab-icon svg'), letters: el.querySelector('.ab-icon').textContent.trim(), name: n.textContent, shown: getComputedStyle(n).display !== 'none' && n.getBoundingClientRect().height > 4 };
