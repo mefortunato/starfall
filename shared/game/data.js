@@ -117,6 +117,12 @@ export const STRUCTURES = {
     solids: [{ kind: 'box', hx: 2.6, hz: 2.2, h: 3.4 }],
     blurb: 'Forward drop-off for ore: soldiers and workers deliver here. Must be near an ore seam; needs no territory.',
   },
+  // The Machine Works (§17.21): trains the commander's Warband units (warband-data.js, systems/production.js).
+  works: {
+    names: ['Machine Works', 'Scrap Forge'], hp: 1600, cost: 170, time: 24, radius: 7, max: 2,
+    solids: [{ kind: 'box', hx: 5.6, hz: 4.6, h: 6.4 }],
+    blurb: 'Trains units you command directly: scouts, escorts and siege crawlers. +2 supply.',
+  },
   // P4.1: the Vault (DESIGN section 6, vault-data.js): the team's shared stash; soldiers bank and withdraw items standing near it. One
   // per team (also counting one on a field pad), anywhere in territory or on a held field's pad. In BUILD_MENU (P4.2).
   vault: {
@@ -126,7 +132,7 @@ export const STRUCTURES = {
   },
 };
 export const STRUCTURE_IDS = Object.keys(STRUCTURES);
-export const BUILD_MENU = ['extractor', 'armory', 'nanolab', 'siege', 'beacon', 'sentry', 'cannon', 'wall', 'pylon', 'depot', 'vault']; // key 0 = the 10th; the 11th (vault) has no digit, client BUILD_EXTRA_KEYS (client/src/vault-view-data.js)
+export const BUILD_MENU = ['extractor', 'armory', 'nanolab', 'siege', 'beacon', 'sentry', 'cannon', 'wall', 'pylon', 'depot', 'vault', 'works']; // key 0 = the 10th; the ones after it have no digit, client BUILD_EXTRA_KEYS (client/src/vault-view-data.js)
 export const structureName = (type, team) => STRUCTURES[type].names[TEAMS[team].faction === 'aurex' ? 0 : 1];
 
 /** Circles (in world space) that a structure occupies, for overlap tests and navigation. */
@@ -156,6 +162,15 @@ export const POWERS = {
   surge: {
     names: ['Nano Surge', 'Patch Wave'], cost: 200, cooldown: 40, radius: 24,
     heal: 160, repair: 450, blurb: 'Instantly heals soldiers and repairs structures around a spot.',
+  },
+  // §17.21, systems/assault.js. `req`: a structure type; `tech`: a research id (production-data.js).
+  scan: {
+    names: ['Deep Scan', 'Flare Shot'], cost: 60, cooldown: 45, radius: 45, req: ['nanolab'],
+    blurb: 'Shows everything around a spot for 12 s: find targets, spot for your crawlers.',
+  },
+  blackout: {
+    names: ['Blackout', 'Fuse Popper'], cost: 220, cooldown: 110, radius: 28, req: ['siege'], tech: 'blackout',
+    blurb: 'Enemy turrets around a spot stop firing for 10 s. Time it with an assault.',
   },
 };
 export const POWER_IDS = Object.keys(POWERS);

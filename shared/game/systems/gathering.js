@@ -92,14 +92,15 @@ export default function gathering(match) {
     const k = at && STRUCTURES[at.type]?.depot ? 'depot' : 'stronghold';
     stats.points[k][who] += n; stats.points[k].n++;
   }
-  const seamFor = (p) => (live(p) ? seamNear(seams.filter((s) => s.stock >= 1), p.pos.x, p.pos.z) : null);
+  const near = (p, min) => seamNear(match.starfall?.rocks().filter((s) => s.stock >= min) ?? [], p.pos.x, p.pos.z) ?? seamNear(min ? seams.filter((s) => s.stock >= min) : seams, p.pos.x, p.pos.z); // §17.21: a fallen rock counts as a seam
+  const seamFor = (p) => (live(p) ? near(p, 1) : null);
 
   /** Why p cannot gather here now, or null. */
   function canGather(p) {
     if (match.over) return T.over;
     if (!live(p)) return T.far;
     if (isFull(oreOf(p))) return T.full;
-    if (!seamNear(seams, p.pos.x, p.pos.z)) return T.far;
+    if (!near(p, 0)) return T.far;
     if (!seamFor(p)) return T.empty;
     return null;
   }
@@ -116,7 +117,7 @@ export default function gathering(match) {
     const err = canGather(p);
     if (err) return err;
     const seam = seamFor(p), c = st(p);
-    const n = gatherAmount(seam.kind, seam.stock, c.ore);
+    const n = seam.star ? Math.max(0, Math.min(seam.chunk, seam.stock, E.carry.capacity - c.ore)) : gatherAmount(seam.kind, seam.stock, c.ore);
     if (n <= 0) return T.empty;
     seam.stock -= n;
     if (c.ore <= 0) c.from = p.team;

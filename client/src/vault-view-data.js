@@ -2,7 +2,7 @@
 // shared/game/vault-data.js; this is only what the page shows.
 
 // Build-menu entries past the tenth have no digit key: a key of their own (the commander's other keys are WASD, arrows, R Q X E, B V G T H F).
-export const BUILD_EXTRA_KEYS = { vault: { code: 'Minus', label: '-' } };
+export const BUILD_EXTRA_KEYS = { vault: { code: 'Minus', label: '-' }, works: { code: 'Equal', label: '=' } };
 
 export const VAULT_UI = {
   title: 'Team Vault',

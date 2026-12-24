@@ -35,11 +35,15 @@ export const PANELS = {
   'threat-badge': { region: 'top', order: 30, priority: 60, steps: [] },
   'perk-xp': { region: 'top', order: 31, priority: 60, steps: [] },
 
+  'assault-chip': { region: 'top', order: 32, priority: 60, steps: [] },   // an assault gathering or under way (systems/assault.js)
+
   'duel-panel': { region: 'top', order: 11, priority: 100, steps: [] },   // Duel Yard only: score and rival level (systems/duel.js)
 
   // ---- left column
   'target-frame': { region: 'left', order: 10, priority: 100, steps: [] },
   'fields-list': { region: 'left', order: 20, priority: 20, steps: ['title', 'hide'], titleH: 22, movable: true, modes: { commander: { region: 'right', order: 15 } } },
+  advisor: { region: 'left', order: 11, priority: 70, steps: ['title'], titleH: 26 },      // the commander's phase and next steps (systems/advisor.js)
+  production: { region: 'left', order: 12, priority: 80, steps: ['title'], titleH: 26 },           // jobs of the selected structure (systems/production.js)
   modules: { region: 'left', order: 25, priority: 60, steps: ['title'], titleH: 30 },
   'combat-log': { region: 'left', order: 60, priority: 35, steps: ['title', 'hide'], titleH: 30, movable: true },
   chat: { sel: '#chat', region: 'left', order: 70, priority: 50, steps: ['hide'], movable: true },
@@ -47,6 +51,7 @@ export const PANELS = {
   // ---- right column
   killfeed: { sel: '#killfeed', region: 'right', order: 10, priority: 10, steps: ['hide'], movable: true },
   workers: { region: 'right', order: 20, priority: 30, steps: ['title'], titleH: 26 },
+  warband: { region: 'right', order: 21, priority: 40, steps: ['title'], titleH: 26 },             // the commander's units (systems/warband.js)
   'team-window': { region: 'right', order: 30, priority: 25, steps: ['title', 'hide'], titleH: 24, movable: true },
   minimap: { sel: '#side', region: 'right', order: 90, priority: 100, steps: [] },
 

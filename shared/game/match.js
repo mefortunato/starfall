@@ -830,6 +830,8 @@ export class Match {
     const def = POWERS[kind], t = this.teams[team];
     if (!def || !Number.isFinite(x) || !Number.isFinite(z) || this.over) return 'Cannot do that';
     if ((t.cooldowns[kind] || 0) > this.time) return `${powerName(kind, team)} is recharging`;
+    const refused = this.reduce('powerCheck', null, team, kind); // §17.21: powers behind a structure or research
+    if (refused) return refused;
     const cost = this.powerCost(team, kind);
     if (t.flux < cost) return 'Not enough flux';
     // The cast is a plain description of what the power does; systems may reshape it (powerCast hook).

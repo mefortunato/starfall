@@ -48,6 +48,8 @@ import { OUTPOSTS as OUT, FIELD_PLAN } from './fields-data.js';
 import { fieldThink, fieldOrders, fieldBusy, fieldWaveDue, padBuildBlocked, padBuilt } from './commander-fields.js';
 import { commanderVault, vaultSaving } from './commander-vault.js';
 import { AI_VAULT } from './vault-data.js';
+import { warThink, warSaving, musterRally, musterGo } from './commander-war.js';
+import { WAR } from './commander-war-data.js';
 import { COMMANDER_CAPS, COMMANDER_OPENING, COMMANDER_CYCLE } from './commander-data.js';
 
 const CAPS = COMMANDER_CAPS, OPENING = COMMANDER_OPENING;
@@ -72,6 +74,7 @@ export class CommanderAI {
     this.fieldOp = null;
     this.fieldGuard = null;
     this.vaultThink = 4;   // P4.3: the team's Vault (commander-vault.js; vaultId / vaultDone / vaultLostAt live there)
+    this.warThinkIn = 3;   // §17.21: production, the Warband, assaults (commander-war.js; its state fields live there)
     this.wallSlot = 0;
     this.target = null;
     this.wave = null; // { phase: 'gather' | 'push', rally, since }
@@ -138,6 +141,11 @@ export class CommanderAI {
       this.vaultThink = AI_VAULT.think;
       commanderVault(this);
     }
+    this.warThinkIn -= dt;
+    if (this.warThinkIn <= 0) {
+      this.warThinkIn = WAR.think;
+      warThink(this);
+    }
     this.fieldPlanAt -= dt;
     if (this.fieldPlanAt <= 0) {
       this.fieldPlanAt = FIELD_PLAN.think;
@@ -183,7 +191,7 @@ export class CommanderAI {
     const m = this.m, base = BW.targetSites;
     const poor = m.teams[this.team].flux < BO.poorFlux ? BO.extraPoor : 0;
     const depots = this.own('depot').filter((s) => s.progress >= 1).length;
-    return Math.min(m.workers?.cap ?? base, BO.maxWorkers, base + poor + depots * BO.perDepot);
+    return Math.min(m.workers?.capOf(this.team) ?? base, BO.maxWorkers, base + poor + depots * BO.perDepot);
   }
 
   // ---------------------------------------------------------------- the ore plan (N.6d)
@@ -202,7 +210,7 @@ export class CommanderAI {
     if (!wk?.on) return;
     const enemyNear = (x, z, r) => [...m.players.values()].some((q) => q.alive && q.team !== team && q.role === 'soldier' && q.pos && Math.hypot(q.pos.x - x, q.pos.z - z) < r);
     for (const w of wk.of(team)) {
-      if (w.order?.k !== 'gather') continue;
+      if (w.order?.k !== 'gather' || this.starCrew?.has(w.id)) continue;
       const seam = m.gathering.seams.find((q) => q.id === w.order.seam);
       if (!seam || !enemyNear(seam.x, seam.z, BO.contested.threat)) continue;
       const alt = m.gathering.seams.filter((q) => knows(m, team, 'seam', q.id) && q.side === team && q.kind !== 'camp' && q.id !== seam.id && q.stock >= 100 && !enemyNear(q.x, q.z, BO.contested.threat))
@@ -285,8 +293,8 @@ export class CommanderAI {
     if (!cs || !wk?.on || !this.base) return;
     const sites = cs.openSites(team).sort((a, b) => a.id - b.id);
     this.noteLostSites(sites);
-    const mine = wk.of(team);
-    if (!mine.length) {
+    const mine = wk.of(team).filter((w) => !this.starCrew?.has(w.id)); // §17.21: the ones at a starfall stay there
+    if (!wk.count(team)) {
       const poor = m.teams[team].flux < wk.cost(team) + BW.reserve;
       const old = sites.find((s) => cs.idleFor(s.id) > BS.cancelAfter);
       if (old && poor) {
@@ -352,6 +360,7 @@ export class CommanderAI {
     const team = this.m.teams[this.team];
     if (!this.base) return;
     if (vaultSaving(this)) return; // P4.3: saving up for the team's Vault (commander-vault.js)
+    if (warSaving(this)) return; // §17.21: saving up for a due unit, research or upgrade
     const type = this.nextType();
     const def = STRUCTURES[type];
     const banked = team.flux >= COMMANDER_BANK.flux ? COMMANDER_BANK.extraCaps[type] ?? 0 : 0; // spend a late hoard
@@ -463,7 +472,7 @@ export class CommanderAI {
     }
     for (let i = 0; i < 40; i++) {
       let x, z;
-      if (type === 'armory' || type === 'nanolab' || type === 'siege') {
+      if (type === 'armory' || type === 'nanolab' || type === 'siege' || type === 'works') {
         [x, z] = polar(Math.PI + (rnd() - 0.5) * 2.4, 24 + rnd() * 22); // behind the stronghold
       } else if ((type === 'sentry' || type === 'cannon') && gates.length && rnd() < 0.6) {
         const g = gates[Math.floor(rnd() * gates.length)], D = LANES.defence, o = (rnd() - 0.5) * 2 * D.turretSpread;
@@ -655,7 +664,7 @@ export class CommanderAI {
     const m = this.m, base = this.base;
     if (!this.wave) {
       const ang = Math.atan2(base.x - to.x, base.z - to.z), short = Math.max(WAVE.short, Math.hypot(base.x - to.x, base.z - to.z) * (members ? ASSAULT.shortShare : WAVE.shortShare));
-      const rally = onLanes(m.map, { x: to.x + Math.sin(ang) * short, z: to.z + Math.cos(ang) * short }, LANES.goalMargin);
+      const rally = (members && musterRally(this, to)) || onLanes(m.map, { x: to.x + Math.sin(ang) * short, z: to.z + Math.cos(ang) * short }, LANES.goalMargin);
       this.wave = { phase: 'gather', rally, since: m.time, search };
     }
     const w = this.wave;
@@ -665,6 +674,7 @@ export class CommanderAI {
     if (there >= Math.max(2, Math.ceil(mine.length * (members ? 1 : WAVE.share))) || m.time - w.since > (members ? ASSAULT.wait : WAVE.wait)) {
       w.phase = 'push';
       w.since = m.time;
+      if (members) musterGo(this);
       return false;
     }
     this.order({ kind: 'move', x: w.rally.x, z: w.rally.z });

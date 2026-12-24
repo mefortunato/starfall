@@ -3,11 +3,12 @@
 //
 // Mouse: left click places / selects, right click orders (enemy structure: attack it; own
 // structure: defend it; ground: move there) or cancels placement. Keys: W/S (up/down arrows) pan forward and back,
-// A/D (left/right arrows) turn the camera like the soldier, Z/C strafe (like the soldier), wheel zooms, R rotates the ghost, 1-9 and 0 build, Q/X powers, E clears the order,
+// A/D (left/right arrows) turn the camera like the soldier, Z/C strafe (like the soldier), wheel zooms, R rotates the ghost, 1-9 and 0 build, Q/X/Y/U powers, M assault, E clears the order,
 // Space jumps to the stronghold, Delete demolishes the selected structure. Workers (N.6b, systems/workers.js): click selects one,
 // right-click orders the selected ones (a seam: gather; one of your soldiers: follow; the ground: go and hold), B hires, V all, G auto, T return, H hold, F follow. Alt+Q (remappable `markFocus`, or the Mark
 // button in the command bar) marks the enemy under the cursor (soldier, creature, structure) or the one last clicked as the
-// team's focus; Alt+L (`locker`) opens the Team Locker.
+// team's focus; Alt+L (`locker`) opens the Team Locker. Warband units (§17.21, systems/warband.js): click or drag a box to select, N takes all,
+// Alt+1-4 stores a group and Shift+1-4 recalls it, right-click attacks, escorts or advances (Shift: move without fighting), H holds, F escorts.
 
 import * as THREE from 'three';
 import { STRUCTURES, BUILD_MENU, POWERS, structureName } from '../../shared/game/data.js';
@@ -18,6 +19,7 @@ import { sfx } from './sfx.js';
 import { commandFor } from './keybinds.js';
 import { BUILD_EXTRA_KEYS } from './vault-view-data.js';
 import { pickNearest } from './focus-ui.js';
+import { POWER_KEYS, POWER_COLORS, DRAG_PX } from './war-room-data.js';
 
 const ghostOk = new THREE.MeshBasicMaterial({ color: '#5dff8a', transparent: true, opacity: 0.45, depthWrite: false });
 const ghostBad = new THREE.MeshBasicMaterial({ color: '#ff4a3a', transparent: true, opacity: 0.45, depthWrite: false });
@@ -66,15 +68,17 @@ export class Commander {
     const cmd = e ? commandFor(this.g.controls.bindings, e) : null;
     if (cmd === 'markFocus') { this.g.focusMarks?.markCurrent(); return; }
     if (cmd === 'locker') { this.g.lockerUi?.toggleKey(); return; }
+    if (this.g.warbandUi?.key(code, e)) { if (code === 'Escape') e?.preventDefault(); return; } // §17.21: control groups, N all units, H F while units are selected
     if (this.g.workersUi?.key(code)) { if (code === 'Escape') e?.preventDefault(); return; } // N.6b: B hire, V G T H F orders for the selected workers (systems/workers.js)
     const i = code === 'Digit0' ? 9 : Number(code.replace('Digit', '')) - 1; // N.6d: 0 is the 10th entry (the depot)
     if (code.startsWith('Digit') && BUILD_MENU[i] && i < 10) return this.startPlacing(BUILD_MENU[i]);
     const extra = BUILD_MENU.find((type) => BUILD_EXTRA_KEYS[type]?.code === code); // entries past the tenth (the Vault)
     if (extra) return this.startPlacing(extra);
+    const power = Object.keys(POWER_KEYS).find((k) => POWER_KEYS[k].code === code);
+    if (power) return this.startPower(power);
+    if (this.g.assaultUi?.key(code)) return; // M: call the assault, then send it in
     switch (code) {
       case 'KeyR': if (this.placing) this.placing.rot += STRUCTURES[this.placing.type].wall ? Math.PI / 8 : Math.PI / 4; break;
-      case 'KeyQ': this.startPower('strike'); break;
-      case 'KeyX': this.startPower('surge'); break;
       case 'KeyE': this.g.net.send({ t: 'order', kind: 'clear' }); break;
       case 'Space': { const b = this.g.map.bases[this.g.team]; this.target.set(b.x, b.z); break; }
       case 'Delete': case 'Backspace': this.demolish(); break;
@@ -90,7 +94,7 @@ export class Commander {
   onMouseDown(e) {
     if (e.button === 2) {
       if (this.placing || this.power) { this.cancel(); return; }
-      this.order();
+      this.order(e.shiftKey);
       return;
     }
     if (e.button !== 0) return;
@@ -110,6 +114,8 @@ export class Commander {
       if (!e.shiftKey) this.cancel();
       return;
     }
+    this.drag = { x: e.clientX, y: e.clientY, shift: e.shiftKey }; // §17.21: held and moved, it draws a selection box (onMouseUp)
+    if (this.g.warbandUi?.click(e.shiftKey)) { this.selected = null; if (!e.shiftKey) this.g.workersUi?.select([]); return; }
     if (this.g.workersUi?.click(e.shiftKey)) { this.selected = null; return; } // a worker under the cursor: select it (systems/workers.js)
     const s = this.pick();
     this.selected = s ? s.id : null;
@@ -118,8 +124,24 @@ export class Commander {
     if (s) sfx.ui();
   }
 
-  /** The enemy soldier or creature nearest the cursor, else the enemy structure under it: a mark id ('p3', 's12', 'a5') or null. */
-  hoverEnemy() {
+  /** The drag rectangle on screen { x0, y0, x1, y1 }, or null while the mouse has not moved far enough to be one. */
+  dragBox() {
+    const d = this.drag, s = this.screen;
+    if (!d || !s || Math.hypot(s[0] - d.x, s[1] - d.y) < DRAG_PX) return null;
+    return { x0: Math.min(d.x, s[0]), y0: Math.min(d.y, s[1]), x1: Math.max(d.x, s[0]), y1: Math.max(d.y, s[1]) };
+  }
+  onMouseUp(e) {
+    if (e.button !== 0 || !this.drag) return;
+    const box = this.dragBox(), { shift } = this.drag;
+    this.drag = null;
+    if (box && (this.g.warbandUi?.box(box, shift) || this.g.workersUi?.box(box, shift))) { this.selected = null; sfx.ui(); }
+  }
+
+  /**
+   * The enemy soldier or creature nearest the cursor, else the enemy structure under it: a mark id ('p3', 's12', 'a5') or null.
+   * units: enemy Haulers and Warband units count too (orders to the own Warband; they cannot be marked).
+   */
+  hoverEnemy(units = false) {
     const g = this.g, t = g.targeting;
     if (!this.mouseIn || !this.screen || !t) return null;
     const cands = [];
@@ -128,7 +150,7 @@ export class Commander {
       if (p) cands.push({ id, x: p.x, y: p.y });
     };
     for (const r of g.roster.values()) if (r.team !== g.team && r.role === 'soldier') add(`p${r.id}`);
-    for (const a of t.extra()) if (a.kind === 'alien') add(a.id);
+    for (const a of t.extra()) if (a.kind === 'alien' || (units && (a.kind === 'worker' || a.kind === 'warband'))) add(a.id);
     const e = pickNearest(cands, this.screen[0], this.screen[1]);
     if (e) return e;
     const s = this.pick();
@@ -156,7 +178,7 @@ export class Commander {
     this.cancel();
     this.power = kind;
     this.powerRing.scale.setScalar(POWERS[kind].radius);
-    this.powerRing.material.color.set(kind === 'strike' ? '#ff6a4a' : '#7dffb0');
+    this.powerRing.material.color.set(POWER_COLORS[kind] ?? '#ffffff');
   }
 
   cancel() {
@@ -175,7 +197,8 @@ export class Commander {
     this.selected = null;
   }
 
-  order() {
+  order(shift = false) {
+    if (this.g.warbandUi?.order(shift)) return; // §17.21: units selected (attack, escort, go there) or the works selected (rally point)
     if (this.g.workersUi?.order()) return; // workers selected: they take the order (gather a seam, follow a soldier, go there)
     const s = this.pick();
     const g = this.g;

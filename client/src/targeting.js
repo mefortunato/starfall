@@ -183,7 +183,7 @@ export class Targeting {
       const def = STRUCTURES[s.type];
       return {
         id, kind: 'structure', name: structureName(s.type, s.team), sub: `${TEAMS[s.team].short} · structure`, team: s.team, me: false,
-        hp: Math.max(0, Math.round(s.hp)), max: def.hp, alive: s.hp > 0, radius: def.radius, height: 4, hostile: s.team !== g.team,
+        hp: Math.max(0, Math.round(s.hp)), max: Math.round(g.maxHpOf?.(s) ?? def.hp), alive: s.hp > 0, radius: def.radius, height: 4, hostile: s.team !== g.team,
       };
     }
     const a = this.extra().find((t) => t.id === id);

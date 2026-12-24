@@ -146,7 +146,7 @@ export default function construction(game) {
     buttons(d, el) {
       if (!on || d.team !== game.team || !commander()) return [];
       const out = [];
-      const site = d.progress < 1, hurt = !site && d.hp < (STRUCTURES[d.type]?.hp ?? d.maxHp) - 1;
+      const site = d.progress < 1, hurt = !site && d.hp < (game.maxHpOf?.(d) ?? STRUCTURES[d.type]?.hp) - 1;
       if (site || hurt) {
         const b = el('button', 'small', site ? 'Send workers' : 'Repair');
         b.title = site ? 'Order the selected workers (or all of them) to build it' : 'Order the selected workers (or all of them) to repair it';

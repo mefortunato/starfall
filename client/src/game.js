@@ -327,7 +327,8 @@ export class Game {
         break;
       case 'power':
         if (msg.kind === 'strike') this.effects.strikeMarker(msg.x, msg.y, msg.z, msg.team, msg.delay);
-        else this.effects.surge(msg.x, msg.y, msg.z);
+        else if (msg.kind === 'surge') this.effects.surge(msg.x, msg.y, msg.z);
+        else this.assaultUi?.onPower(msg); // §17.21: scan, blackout
         if (msg.kind === 'strike' && msg.team !== this.team) this.hud.toast('Orbital strike incoming!', 'alert', 3000);
         break;
       case 'hit': this.onHit(msg); break;
@@ -598,6 +599,7 @@ export class Game {
     const chatInput = document.getElementById('chat-input');
     // The soldier's mouse and keys are in controls.js; this is chat, the scoreboard, the commander and resizing.
     on(this.canvas, 'mousedown', (e) => { if (this.mode === 'commander') this.commanderCtl.onMouseDown(e); });
+    on(window, 'mouseup', (e) => { if (this.mode === 'commander') this.commanderCtl.onMouseUp(e); });
     on(this.canvas, 'contextmenu', (e) => e.preventDefault());
     on(document.getElementById('minimap'), 'contextmenu', (e) => e.preventDefault());
     on(window, 'wheel', (e) => {
