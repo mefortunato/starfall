@@ -262,7 +262,7 @@ export default function workers(game) {
   function seamAt(x, z) {
     const gs = game.systems.find((s) => s.id === 'gathering');
     let best = null, bd = VIEW.seamPick;
-    for (const s of gs?.seams?.() ?? []) {
+    for (const s of [...(gs?.seams?.() ?? []), ...(game.starfallUi?.rocks() ?? [])]) {
       const d = Math.hypot(s.x - x, s.z - z);
       if (d <= bd) { bd = d; best = s; }
     }
@@ -299,7 +299,7 @@ export default function workers(game) {
     if (q) { wcmd('follow', { pid: q.id }); flashAt(game.bodies.get(q.id)?.pos.x ?? at?.x ?? 0, game.bodies.get(q.id)?.pos.z ?? at?.z ?? 0, '#9fffb0'); return true; }
     if (!at) return false;
     const st = cmd.pick?.(); // N.6c: an own unfinished or damaged structure: build or repair it
-    if (st && st.data.team === game.team && (st.data.progress < 1 || st.data.hp < (STRUCTURES[st.data.type]?.hp ?? st.data.maxHp) - 1)) {
+    if (st && st.data.team === game.team && (st.data.progress < 1 || st.data.hp < (game.maxHpOf?.(st.data) ?? STRUCTURES[st.data.type]?.hp) - 1)) {
       wcmd('build', { sid: st.data.id }); flashAt(st.data.x, st.data.z, '#ffcf5a'); return true;
     }
     const s = seamAt(at.x, at.z);
@@ -329,7 +329,16 @@ export default function workers(game) {
     }
   }
 
-  game.workersUi = { click, order, key, build: (sid) => wcmd('build', { sid }), select: (nums) => { sel.clear(); for (const k of nums) if (ents.get(k)?.mine) sel.add(k); }, hire };
+  /** Drag box: selects the own workers inside the screen rectangle. False when there is none. */
+  function box(r, shift) {
+    const hit = mine().filter((e) => { const p = e.show !== false && game.project(e.x, e.y + 0.9, e.z); return p && p.x >= r.x0 && p.x <= r.x1 && p.y >= r.y0 && p.y <= r.y1; });
+    if (!hit.length) return false;
+    if (!shift) sel.clear();
+    for (const e of hit) sel.add(e.num);
+    return true;
+  }
+
+  game.workersUi = { box, info: () => ({ on, n, cap, price }), selected: () => sel.size, near: () => pickWorker(), click, order, key, build: (sid) => wcmd('build', { sid }), select: (nums) => { sel.clear(); for (const k of nums) if (ents.get(k)?.mine) sel.add(k); }, hire };
 
   // ---------------------------------------------------------------- the hire button (in the commander's build bar) and the panel
 

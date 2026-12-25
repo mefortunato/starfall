@@ -62,7 +62,15 @@ export default function workers(match) {
     return s && s.hp > 0 && s.progress >= 1 && match.structures.has(s.id) ? s : null;
   };
   const commanderOf = (team) => { const id = match.teams[team]?.commander; return id === null || id === undefined ? null : match.players.get(id) ?? null; };
-  const seamById = (id) => g()?.seams.find((s) => s.id === id) ?? null;
+  const seamById = (id) => g()?.seams.find((s) => s.id === id) ?? match.starfall?.rock(id) ?? null;
+  const capOf = (team) => match.reduce('workerCap', S.cap, team);
+  // §17.21: research changes what a hauler carries and how fast it walks.
+  let kit = { at: -1, of: [null, null] };
+  function kitOf(team) {
+    if (kit.at !== match.time) kit = { at: match.time, of: [null, null] };
+    return (kit.of[team] ??= match.reduce('workerStats', { carry: 0, speed: 1 }, team));
+  }
+  const carryOf = (w) => w.def.carry + kitOf(w.team).carry;
   const cost = (team, kind = DEFAULT_KIND) => WORKERS[kind]?.cost ?? 0;
 
   // ---------------------------------------------------------------- spawning, hiring and dying
@@ -75,9 +83,9 @@ export default function workers(match) {
     w.vel.x = w.vel.z = 0;
   }
 
-  function teamInfo(team) { return { t: 'wk', k: 'team', n: count(team), cap: S.cap, cost: cost(team), at: r1(readyAt[team]) }; }
+  function teamInfo(team) { return { t: 'wk', k: 'team', n: count(team), cap: capOf(team), cost: cost(team), at: r1(readyAt[team]) }; }
   function sendTeam(team, force = false) {
-    const n = count(team), key = `${n}|${Math.round(readyAt[team] * 10)}`;
+    const n = count(team), key = `${n}|${capOf(team)}|${Math.round(readyAt[team] * 10)}`;
     if (!force && teamSent[team].key === key) return;
     teamSent[team].key = key;
     match.toTeam(team, teamInfo(team));
@@ -90,7 +98,7 @@ export default function workers(match) {
     if (match.over) return { error: T.off };
     const home = homeOf(team);
     if (!home) return { error: T.noBase };
-    if (count(team) >= S.cap) return { error: T.cap(S.cap) };
+    if (count(team) >= capOf(team)) return { error: T.cap(capOf(team)) };
     if (match.time < readyAt[team]) return { error: T.wait };
     const price = cost(team, kind), t = match.teams[team];
     if (t.flux < price) return { error: T.poor(price) };
@@ -190,6 +198,8 @@ export default function workers(match) {
     const home = homeOf(w.team), A = S.auto;
     if (!home) return null;
     let best = null, bs = Infinity;
+    const star = match.starfall?.pick(w, byId, threatNear); // §17.21: a fallen rock in reach goes first
+    if (star) return star;
     for (const s of gs.seams) {
       if (!knows(match, w.team, 'seam', s.id) || s.side !== w.team || !A.kinds.includes(s.kind) || s.stock < A.minStock) continue;
       const drop = g().nearestDropOff?.(w.team, s.x, s.z);
@@ -347,8 +357,7 @@ export default function workers(match) {
   }
 
   function finishGather(w, seam) {
-    const def = w.def;
-    const n = Math.max(0, Math.min(E.kinds[seam.kind].chunk, seam.stock, def.carry - w.ore));
+    const n = Math.max(0, Math.min(seam.chunk ?? E.kinds[seam.kind].chunk, seam.stock, carryOf(w) - w.ore));
     if (n <= 0) return;
     seam.stock -= n;
     w.ore += n;
@@ -364,9 +373,9 @@ export default function workers(match) {
       else if (t < w.castEnd) return;
       else { finishGather(w, seam); stop(w); }
     }
-    if (w.ore >= def.carry - 0.5) { goDrop(w, home); w.seamId = null; return; }
+    if (w.ore >= carryOf(w) - 0.5) { goDrop(w, home); w.seamId = null; return; }
     if (!fixed) {
-      if (!seam || seam.stock < S.auto.minStock * 0.5 || threatNear(w.team, seam.x, seam.z, S.auto.safe)) seam = pickSeam(w);
+      if (!seam || seam.stock < S.auto.minStock * 0.5 || (!seam.star && w.ore < 1 && match.starfall?.pick(w, byId, threatNear)) || threatNear(w.team, seam.x, seam.z, S.auto.safe)) seam = pickSeam(w);
       w.seamId = seam?.id ?? null;
     } else w.seamId = fixed.id;
     if (!seam || seam.stock < 1) {
@@ -448,7 +457,7 @@ export default function workers(match) {
       const dx = tx - pos.x, dz = tz - pos.z, d = Math.hypot(dx, dz);
       if (d > 0.6) { wx = dx / d; wz = dz / d; }
     }
-    const sp = def.speed * w.speedMul, k = 1 - Math.exp(-S.accel * dt);
+    const sp = def.speed * w.speedMul * kitOf(w.team).speed, k = 1 - Math.exp(-S.accel * dt);
     vel.x += (wx * sp - vel.x) * k;
     vel.z += (wz * sp - vel.z) * k;
     const v2 = vel.x * vel.x + vel.z * vel.z;
@@ -562,6 +571,7 @@ export default function workers(match) {
     byId: (id) => byId.get(id) ?? null,
     byNum: (n) => byId.get(`h${n}`) ?? null,
     kill: (w, killer = null) => kill(w, killer),
+    capOf,
     lastLoss: (team) => lastLoss[team],
     readyAt: (team) => readyAt[team],
   };
@@ -634,7 +644,7 @@ export default function workers(match) {
 
     welcome(p) {
       if (!on) return { on: false };
-      const d = { on, cap: S.cap, cost: cost(p.team), kind: DEFAULT_KIND, n: count(p.team), at: r1(readyAt[p.team]) };
+      const d = { on, cap: capOf(p.team), cost: cost(p.team), kind: DEFAULT_KIND, n: count(p.team), at: r1(readyAt[p.team]) };
       const data = dataFor(p);
       if (data) {
         d.w = data.w; d.e = data.e;

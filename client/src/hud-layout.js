@@ -155,7 +155,7 @@ export function relayout() {
       const st = ent.el.dataset.hl;
       if (ent.el.hidden) { delete ent.el.dataset.hl; continue; }
       if (st === 'hide') { // a hidden panel has no size: use the last full height
-        if (ent.h) items.push({ id: ent.id, h: ent.h, priority: ent.def.priority, steps: ent.def.steps, titleH: ent.titleH, order: ent.def.order });
+        if (ent.h) items.push({ id: ent.id, h: ent.h, priority: ent.def.priority, steps: ent.def.steps, titleH: ent.titleH, hideH: ent.el.offsetHeight, order: ent.def.order });
         continue;
       }
       if (!st || st === FULL) ent.h = ent.el.offsetHeight;

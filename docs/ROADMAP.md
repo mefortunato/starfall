@@ -203,6 +203,20 @@ Vanguard lines.
 | X.6 | 6 | **One way to fight** (owner decision 2026-12-23): tab-target combat removed; everyone aims; Tab marks a target for heals, pets and `directed` actions; swing assist. | `combat.js`, `systems/aim.js`, `swing-assist.js` | bots, targeting, controls, key bindings | X.5 | built 2026-12-23, DESIGN §16.9; left: a human playtest of the assist strength |
 | X.7 | 6 | **Race balance with real weapons.** Graven 180 hp, Kestrel 152 hp, Lumen (and their pets) regenerate only after 4 s unhurt, five pairings retuned: squads win Graven 57%, Lumen 55%, Kestrel 51% against Terran 50%. Open: one on one Graven are still ahead and Kestrel behind among bots; judge with people. | `races.js`, `synergies-data.js`, `systems/pets.js` | | X.6 | built 2026-12-23, DESIGN §16.9 |
 
+## Track W: the commander's war room (owner request 2026-12-24; DESIGN §17.21)
+
+| ID | Package | Status |
+|---|---|---|
+| W.1 | Production queues, tech tree with doctrines, Mark II upgrades | built |
+| W.2 | Warband units: Skimmer, Warden, Siege Crawler, supply, direct orders | built |
+| W.3 | Starfalls | built |
+| W.4 | Assaults from outposts, Deep Scan, Blackout | built |
+| W.5 | Advisor, selection box, control groups | built |
+| W.6 | Balance after people have played it (assault bonus, supply, attention early) | open |
+
+As built: systems `production`, `warband`, `starfall`, `assault` (match and client) plus the client-only `advisor`; the AI commander's half is
+`commander-war.js`. `npm run sim` prints a "war room" block per team. Tests: `tests/war-room.test.js`, `tests/war-room-ui.test.js`; smoke `war-room`.
+
 ## Track V: visual quality (independent)
 
 Renderer and art upgrades that don't change rules. Can run beside any phase; touches only client files. Measure frame

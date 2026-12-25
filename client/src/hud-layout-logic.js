@@ -14,9 +14,9 @@ export function nextStep(item, state) {
   return null;
 }
 
-/** Height a panel takes in a state. */
+/** Height a panel takes in a state. hideH: what still shows of a hidden one (the chat's input row while someone types). */
 export function heightIn(item, state) {
-  if (state === HIDE) return 0;
+  if (state === HIDE) return item.hideH ?? 0;
   if (state === TITLE) return Math.min(item.titleH ?? item.h, item.h);
   return item.h;
 }

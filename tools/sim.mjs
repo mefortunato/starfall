@@ -408,6 +408,19 @@ const workersLine = () => {
 console.log(staminaLine());
 console.log(gatherLine());
 console.log(workersLine());
+// §17.21: production, the Warband, starfalls and assaults, per team.
+const warLine = () => {
+  const pr = m.production, wb = m.warband, sf = m.starfall?.stats, as = m.assault?.stats;
+  if (!pr) return '  war room: none';
+  const one = (t) => {
+    const b = wb.stats.byTeam[t], ai = m.teams[t].ai?.stats.war ?? {}, sp = pr.stats.spent[t], sup = pr.supply(t);
+    return `team ${t}: flux units ${sp.train} / research ${sp.research} / upgrades ${sp.upgrade} (${pr.stats.upgrades[t]}), tech ${pr.stats.research[t].map(([k, at]) => `${k}@${Math.round(at / 60)}`).join(' ') || 'none'}, `
+      + `units ${b.trained} trained ${b.lost} lost, supply ${sup.used}/${sup.cap}, soldiers killed ${b.kills}, haulers killed ${b.workers}, structure damage ${Math.round(b.structDmg)}, AI orders ${ai.orders ?? 0}, `
+      + `assaults ${as.called[t]} called ${as.pushed[t]} pushed (${as.pushed[t] ? (as.present[t] / as.pushed[t]).toFixed(1) : 0} present), scans ${as.scans[t]}, blackouts ${as.blackouts[t]}`;
+  };
+  return `  war room (§17.21): ${one(0)}\n    ${one(1)}\n    starfalls: ${sf.showers} showers, ${sf.rocks} rocks, ore mined ${Math.round(sf.mined)}, burnt out ${sf.expired}`;
+};
+console.log(warLine());
 const constructionLine = () => {
   const s = m.construction?.stats;
   if (!s) return '  construction: none';

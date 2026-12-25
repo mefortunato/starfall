@@ -2305,3 +2305,49 @@ Not measured: people against people, and whether every tell can be read.
 **Owner decisions** (taken as recommended while the owner was away; easy to turn back in `arms-data.js` and `extras-data.js`). (1) Do all others really lose the pistol? Recommended: yes, or the pistol stays the default answer to
 everything. (2) Pets only from rank I, about 3 to 6 minutes in? Recommended: yes, as everyone starts with the blade. (3) Does the launcher
 move to the Dronewright, or stay with the Deadeye? Recommended: Dronewright.
+
+### 17.21 The commander's war room: economy, tech, war (owner request 2026-12-24; built 2026-12-24)
+
+The owner: the commander must not sit and watch. Early on the seat is about resources, then the tech tree, and late about outposts and
+assaults on the stronghold, with units it controls directly. Numbers: `production-data.js`, `warband-data.js`, `starfall-data.js`,
+`assault-data.js`, and `commander-war-data.js` for the AI.
+
+**The rule behind it.** Soldiers stay the main force and win the match. Everything the commander gets either feeds them, shows them something
+or opens a door for them, and every layer needs ground that soldiers hold.
+
+**Early: starfalls.** At 2:20 and then every 190 s a mirrored pair of meteors lands, announced 25 s ahead to both teams, for 160 s. The first
+two showers fall on each team's own side (320 ore each), later ones near the middle (480 each), where either team can take both. Haulers and
+soldiers mine them like a seam, a Hauler fills up in one gather. So the choice is how many builders to pull off the base, and who covers them.
+
+**Middle: production and the tech tree.** Select a finished structure to queue up to 5 jobs in it: paid at once, cancelled for a full refund,
+half refunded when the structure falls.
+- *Research*, once per team: Deep Bores, Cargo Frames, Forward Command (stronghold), Composite Plating, Field Drills (armory), Long Optics,
+  Nanite Seams (lab), Shaped Charges, Blackout Array (siege foundry).
+- *Doctrine*, one of three after Forward Command: **Industry** (income, two more Haulers, faster building), **Vanguard** (supply, faster
+  training, stronger assaults) or **Breach** (cheaper powers, longer crawler reach).
+- *Mark II* for one structure: extractor +50% flux, relay to **Forward Base** (double health, +2 supply, heals, quicker assaults), sentry, cannon.
+
+**The Warband.** The **Machine Works** (170 flux) trains three kinds, each with one job:
+
+| Unit | Cost, supply | Job | Weakness |
+|---|---|---|---|
+| Skimmer / Scrap Hornet | 70, 1 | scouts, hunts Haulers, spots for crawlers | dies to anything |
+| Warden / Junk Brute | 130, 2 | escorts Haulers, outposts, crawlers; soaks hits | slow to kill |
+| Siege Crawler / Wreck Crawler | 280, 3 (siege foundry) | outranges every turret (78 m) | structures only, only what the team sees, helpless within 20 m |
+
+Supply starts at 2 and comes from the works, relays, Forward Bases, held Control Fields and research, 16 at most: holding ground makes the army.
+Orders: advance (fight on the way), move, attack, escort, hold; an idle unit guards its spot and does not chase beyond 26 m. Units obey the fog.
+
+**Late: assaults.** From a finished relay or field structure at least 95 m from home the commander calls an assault (160 flux). The team has 35 s
+to gather (20 s at a Forward Base) and respawns faster meanwhile. When it goes in, everyone within 38 m gets 75 s of extra damage to structures:
+10%, plus 6% per soldier and 3% per unit present, 45% at most (Vanguard adds 10%). The fallen lose it. The enemy hears the horns.
+**Deep Scan** (60 flux, needs the lab) shows 45 m for 12 s, enough for crawlers to fire. **Blackout** (220, researched) stops turrets within 28 m for 10 s.
+
+**The advisor.** A panel names the phase and up to three things worth doing now; each is a button that takes the first step.
+
+**The AI commander** plays all of it: a job plan tied to its build order (it holds the order back at most 40 s to save), Hauler crews with a
+Warden sent to starfalls, skimmers that scout, hunt and spot, crawlers that go in with the wave, and its waves gather at the most forward outpost
+and call the assault when half have arrived.
+
+**Not measured:** people playing it. Watch whether three unit kinds are enough, whether the assault bonus decides matches by itself, and
+whether the commander's attention is stretched too thin early.

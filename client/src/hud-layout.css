@@ -44,8 +44,9 @@
 .ct-log[data-hl="title"] header { margin-bottom: 0; }
 .tw-panel[data-hl="title"] .tw-list { display: none; }
 .tw-panel[data-hl="title"] .tw-head { border-bottom: 0; }
-.inv-cmd[data-hl="title"] > :not(h3) { display: none; }
+.inv-cmd[data-hl="title"] > :not(h3, button) { display: none; } /* its buttons (gear, Team Locker, Vault) stay in reach */
 .inv-cmd[data-hl="title"] { max-height: none !important; }
+.inv-cmd[data-hl="title"] h3 { margin-bottom: 2px; }
 /* The chat gives way by hiding its lines; the input row stays while someone types. */
 #chat.hl-panel[data-hl="hide"] { display: block !important; }
 #chat[data-hl="hide"] #chat-log { display: none; }

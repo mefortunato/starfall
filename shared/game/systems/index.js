@@ -70,6 +70,8 @@
 //                                             // { q, d2, score } (q a soldier or a targetable entity,
 //                                             // d2 the squared distance); filter, add, or change score
 //                                             // (lowest first; default d2). Line of sight checked after.
+//       powerCheck(why, team, kind) { return why; },       // a text refuses the power (§17.21: its structure or research is missing)
+//       workerStats(stats, team) { return stats; },        // { carry, speed } of the team's haulers (added / multiplier); workerCap(cap, team): how many it may employ
 //       powerCost(cost, team, kind) { return cost; },      // power flux cost; read via match.powerCost(team, kind)
 //       powerCast(cast, team) { return cast; },            // reshape a power before it resolves. cast =
 //                                             // { kind, x, z, cooldown, strikes?, radius?, heal?, repair? }:
@@ -142,5 +144,9 @@ import lanes from './lanes.js';
 import guard from './guard.js';
 import units from './units.js';
 import extras from './extras.js';
+import production from './production.js';
+import warband from './warband.js';
+import starfall from './starfall.js';
+import assault from './assault.js';
 
-export const SYSTEMS = [lanes, inventory, abilities, weaponMods, aim, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, vault, camps, gathering, workers, construction, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, feats, draft, units, extras, guard];
+export const SYSTEMS = [lanes, inventory, abilities, weaponMods, aim, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, vault, camps, gathering, starfall, workers, production, warband, assault, construction, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, feats, draft, units, extras, guard];

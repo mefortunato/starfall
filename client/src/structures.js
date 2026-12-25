@@ -195,6 +195,26 @@ const AUREX = {
     b.animate((dt, t) => { core.rotation.y += dt; core.rotation.x += dt * 0.6; core.position.y = 5.2 + Math.sin(t * 1.5) * 0.3; });
     b.glow(CYAN, 7, 0, 5.2, 0);
   },
+  works(b) { // §17.21 Machine Works: a long assembly bay with a roll-up gate, a gantry crane over the roof and a unit cradle inside
+    b.chamfer(AM.panel, 11.2, 0.5, 9.2, 0, 0, 0, 0.3);
+    b.chamfer(AM.white, 10.2, 4.2, 7.4, 0, 0.5, -0.6, 0.4);
+    b.box(AM.cyan, 10.3, 0.18, 7.5, 0, 3.6, -0.6);
+    b.block(AM.dark, 5.4, 3.4, 0.3, 0, 0.5, 3.0);            // the gate at the front
+    b.box(AM.goldGlow, 5.8, 0.25, 0.4, 0, 4.0, 3.1);
+    for (let x = -2; x <= 2; x += 2) b.block(AM.gold, 0.2, 3.4, 0.35, x, 0.5, 3.05);
+    b.chamfer(AM.panel, 6, 0.9, 5, 0, 4.7, -0.8, 0.3);        // the raised roof light
+    b.box(AM.glass, 5, 0.3, 4, 0, 5.6, -0.8);
+    for (const sx of [-1, 1]) {
+      b.chamfer(AM.white, 0.8, 6.4, 0.8, sx * 5, 0, 3.6, 0.15); // the gantry's legs
+      b.chamfer(AM.white, 0.8, 6.4, 0.8, sx * 5, 0, -4, 0.15);
+      b.box(AM.steel, 0.5, 0.5, 8, sx * 5, 6.5, -0.2);
+      decal(b, 'aurex', 1, 2, 1, sx * 3.9, 2.2, 3.13);
+    }
+    b.box(AM.gold, 10.4, 0.45, 0.7, 0, 6.8, 1.2);              // the crane bridge
+    b.block(AM.dark, 0.9, 0.7, 0.9, 0, 6.0, 1.2);
+    decal(b, 'aurex', 0, 1.5, 1.5, 0, 5.15, 1.72);
+    b.glow(CYAN, 3, 0, 5.8, 1.2);
+  },
   siege(b) {
     b.chamfer(AM.panel, 13.6, 4.2, 9.6, 0, 0, 0, 0.4);
     b.box(AM.cyan, 13.7, 0.22, 9.7, 0, 3.2, 0);
@@ -409,6 +429,26 @@ const UNBOUND = {
     flag(b, 3.6, -2.6, 8.5, 0.4, 1.3, 2.2);
     b.glow('#7dff9a', 4, 0, 3.2, 5.2, true);
     b.glow('#ff5040', 1.5, 1.5, 12, 0, true);
+  },
+  works(b) { // §17.21 Scrap Forge: a patched shed over a glowing furnace, a leaning crane and heaps of parts
+    b.block(UM.concrete, 11.2, 0.5, 9.2);
+    b.block(UM.rust, 7.2, 4.4, 6.4, -1.5, 0.5, -1);
+    b.box(UM.scrap, 7.8, 0.3, 7.2, -1.5, 5.1, -0.9, 0, 0, 0.1);
+    b.block(UM.dark, 4.0, 3.2, 0.25, -1.6, 0.5, 2.25);        // the open mouth
+    b.box(UM.ember, 3.2, 0.5, 0.2, -1.6, 1.0, 2.38);
+    for (const [x, z] of [[2.6, 3.6], [5, 3.6], [5, -3.6]]) b.block(UM.scrap, 0.35, 5, 0.35, x, 0.5, z);
+    leanTo(b, UM.rust2, 3, 7, 5, 4.6, 0, 0.12);
+    b.beam(UM.rust2, [4.6, 0.5, -3.4], [2.6, 9, -1], 0.4);     // the crane
+    b.beam(UM.scrap, [2.6, 9, -1], [-1.8, 7.8, 1.2], 0.28);
+    b.beam(UM.dark, [-1.8, 7.8, 1.2], [-1.8, 5.8, 1.2], 0.08);
+    b.cyl(UM.dark, 0.55, 0.7, 4.2, 8, -4.2, 5, -2.6);          // the chimney
+    b.at(3.6, 0.5, 1.4, 0.4, () => crate(b, 1.2));
+    b.at(3.9, 0.5, -0.6, -0.2, () => barrel(b));
+    b.at(1.9, 0.5, 3.3, 0, () => burnBarrel(b));
+    patch(b, UM.aurexWhite, 1.8, 1.1, 0.9, 3.6, 2.22);
+    decal(b, 'unbound', 0, 1.7, 1.7, -4.0, 3.4, 2.24);
+    decal(b, 'unbound', 1, 2, 1, -1.4, 4.4, 2.24);
+    b.glow(FIRE, 5, -1.6, 1.6, 2.6, true);
   },
   siege(b) {
     b.block(UM.concrete, 14, 0.5, 10);
@@ -637,7 +677,7 @@ export class StructureView {
     const p = Math.min(1, s.progress);
     this.inner.scale.y = p < 1 ? 0.08 + 0.92 * p : 1;
     this.holo.visible = p < 1;
-    const frac = Math.max(0, s.hp / this.def.hp);
+    const frac = Math.max(0, Math.min(1, s.hp / (s.maxHp || this.def.hp)));
     const key = Math.round(frac * 64) + (p < 1 ? 100 : 0);
     if (key !== this.lastBar) {
       this.lastBar = key;

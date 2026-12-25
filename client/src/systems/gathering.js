@@ -117,7 +117,7 @@ export default function gathering(game) {
       const d = Math.hypot(s.x - p.x, s.z - p.z);
       if (d <= bd) { bd = d; best = s; }
     }
-    return best;
+    return best && best.stock >= 1 ? best : game.starfallUi?.near(p.x, p.z, range) ?? best; // §17.21: a fallen star is gathered like a seam
   }
   function gatherNow() {
     const s = near();
@@ -225,7 +225,7 @@ export default function gathering(game) {
         const txt = `${key}|${spent}|${s.kind}|${Math.round(s.stock / 10)}`;
         if (prompt.dataset.k !== txt) {
           prompt.dataset.k = txt;
-          prompt.replaceChildren(h('kbd', null, key), h('span', null, spent ? 'Seam spent' : ECONOMY.fx.prompt), h('small', null, `${ECONOMY.kinds[s.kind]?.name ?? 'Seam'} · ${Math.round(s.stock)} left · ${ECONOMY.gather.cast} s`));
+          prompt.replaceChildren(h('kbd', null, key), h('span', null, spent ? 'Seam spent' : ECONOMY.fx.prompt), h('small', null, `${ECONOMY.kinds[s.kind]?.name ?? 'Starfall'} · ${Math.round(s.stock)} left · ${ECONOMY.gather.cast} s`));
         }
       }
       carryBar.hidden = !(on && carry > 0 && alive());

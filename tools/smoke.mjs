@@ -1075,6 +1075,98 @@ try {
     if (after.carry !== 0 || after.delivered < 100) throw new Error(`the load was not delivered: ${JSON.stringify({ before, after })}`);
   });
 
+  // §17.21 war room: the commander opens production at the Machine Works, trains and orders units with the mouse, sees a starfall and calls an
+  // assault at a forward relay; the advisor, production card, unit list and assault chip are on screen.
+  await scenario(browser, 'war-room', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 0, size: 3 });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(2500);
+    await fastForward(page, 5);
+    const sys = (id) => page.evaluate((k) => window.starfall.game.systems.find((x) => x.id === k).state, id);
+    const advisor = await sys('advisor');
+    console.log('    advisor:', JSON.stringify(advisor));
+    if (!(await page.locator('.wr-advisor .wr-tip').first().isVisible()) || !advisor.tips?.length || advisor.phase !== 'economy') throw new Error(`the advisor should speak at the start: ${JSON.stringify(advisor)}`);
+    const works = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, b = m.teams[g.team].stronghold, e = m.teams[1 - g.team].stronghold, l = Math.hypot(e.x - b.x, e.z - b.z);
+      const at = (d, side = 0) => [b.x + (e.x - b.x) / l * d - (e.z - b.z) / l * side, b.z + (e.z - b.z) / l * d + (e.x - b.x) / l * side];
+      m.teams[g.team].flux = 3000;
+      const s = m.addStructure(g.team, 'works', ...at(42, 6), 0, 1);
+      m.addStructure(g.team, 'siege', ...at(-34), 0, 1); m.addStructure(g.team, 'beacon', ...at(170), 0, 1); m.refreshTech(g.team);
+      return { id: s.id, x: s.x, z: s.z };
+    });
+    await fastForward(page, 0.5);
+    await page.evaluate((w) => { const g = window.starfall.game; g.commanderCtl.height = 60; g.commanderCtl.focus(w.x, w.z); g.commanderCtl.selected = w.id; }, works);
+    await page.waitForTimeout(700);
+    for (const job of ['train.warden', 'train.skimmer']) { await page.locator(`.wr-prod [data-job="${job}"]`).click(); await page.waitForTimeout(250); }
+    await page.screenshot({ path: path.join(out, 'war-room-production.png') });
+    const prod = await sys('production');
+    if (prod.q[0]?.[1].length !== 2) throw new Error(`two jobs should be queued: ${JSON.stringify(prod)}`);
+    await fastForward(page, 32);
+    await page.waitForTimeout(700);
+    // Drag a box over the whole view: both units are selected, and nothing else is.
+    await page.evaluate(() => { const g = window.starfall.game, u = g.net.match.warband.of(g.team)[0]; g.commanderCtl.height = 70; g.commanderCtl.focus(u.pos.x, u.pos.z); });
+    await page.waitForTimeout(400);
+    const view = page.viewportSize();
+    await page.mouse.move(view.width * 0.4, view.height * 0.2);
+    await page.mouse.down();
+    await page.mouse.move(view.width * 0.7, view.height * 0.72, { steps: 6 });
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: path.join(out, 'war-room-box.png') });
+    await page.mouse.up();
+    let band = await sys('warband');
+    console.log('    band:', JSON.stringify(band));
+    if (band.mine.length !== 2 || band.selected.length !== 2 || !band.panel) throw new Error(`the drag box should select both units: ${JSON.stringify(band)}`);
+    await page.mouse.move(view.width * 0.55, view.height * 0.35);
+    await page.waitForTimeout(150);
+    await page.mouse.click(view.width * 0.55, view.height * 0.35, { button: 'right' });
+    await page.waitForTimeout(300);
+    const orders = await page.evaluate(() => { const g = window.starfall.game; return g.net.match.warband.of(g.team).map((u) => u.order?.k ?? null); });
+    console.log('    orders:', JSON.stringify(orders));
+    if (!orders.every((k) => k === 'advance' || k === 'escort')) throw new Error(`a right-click should order both units: ${JSON.stringify(orders)}`);
+    await page.keyboard.press('Alt+1');
+    await page.keyboard.press('Escape');
+    if ((await sys('warband')).selected.length) throw new Error('Escape should clear the selection');
+    await page.keyboard.press('Shift+1');
+    if ((await sys('warband')).selected.length !== 2) throw new Error('Shift+1 should recall the group');
+    if (await page.evaluate(() => !!window.starfall.game.commanderCtl.placing)) throw new Error('the group keys must not start placing a building');
+    await page.waitForTimeout(500);
+    // A close look at each kind of unit, both factions side by side.
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, u = m.warband.of(g.team)[0], v = g.systems.find((x) => x.id === 'warband');
+      const c = m.warband.spawn(g.team, 'crawler', m.teams[g.team].stronghold), p = { x: u.pos.x + 7, z: u.pos.z };
+      Object.assign(c.pos, p, { y: m.terrain.heightAt(p.x, p.z) }); c.post = p;
+      g.commanderCtl.height = 35; g.commanderCtl.focus(u.pos.x + 3, u.pos.z); void v;
+    });
+    await fastForward(page, 0.4);
+    await page.waitForTimeout(700);
+    await page.screenshot({ path: path.join(out, 'war-room-units.png') });
+    // The assault: M calls it at the forward relay.
+    await page.keyboard.press('KeyM');
+    await fastForward(page, 1);
+    await page.waitForTimeout(400);
+    const called = await sys('assault');
+    console.log('    assault:', JSON.stringify(called));
+    if (called.ph !== 1 || !called.chip || !called.ring || !called.button) throw new Error(`M should call an assault: ${JSON.stringify(called)}`);
+    await page.evaluate(() => { const g = window.starfall.game, a = g.systems.find((x) => x.id === 'assault').state; g.commanderCtl.height = 120; g.commanderCtl.focus(a.x, a.z); });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(out, 'war-room-assault.png') });
+    // The first starfall lands.
+    await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; for (let i = 0; i < 4000 && !m.starfall.next; i++) m.tick(0.05); });
+    await page.waitForTimeout(500);
+    const warn = await sys('starfall');
+    if (!warn.warn) throw new Error(`a starfall should be announced: ${JSON.stringify(warn)}`);
+    await fastForward(page, warn.warn.in + 1);
+    await page.waitForTimeout(2200);
+    const fall = await sys('starfall');
+    console.log('    starfall:', JSON.stringify(fall));
+    if (fall.rocks.length !== 2) throw new Error(`two rocks should be on the ground: ${JSON.stringify(fall)}`);
+    await page.evaluate((r) => { const g = window.starfall.game; g.commanderCtl.height = 45; g.commanderCtl.focus(r.x, r.z); }, fall.rocks[0]);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(out, 'war-room-starfall.png') });
+  });
+
   // N.6b workers: the commander hires Haulers from the build bar, selects one by clicking, right-clicks a seam to send it gathering,
   // and the team is paid for what it delivers; the panel and the minimap show them.
   await scenario(browser, 'workers', async (page) => {
@@ -1935,7 +2027,7 @@ try {
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await deployKey(page);
     await fastForward(page, 20);
-    await page.waitForFunction(() => document.querySelectorAll('.ab-slot:not(.empty)').length > 0, null, { timeout: 8000 });
+    await page.waitForFunction(() => document.querySelectorAll('.ab-slot:not(.empty)').length > 0, null, { timeout: 30000 }); // the bar comes with the first drawn frames, slow beside two other browsers
     const slots = () => page.evaluate(() => [...document.querySelectorAll('.ab-slot:not(.empty)')].map((el) => {
       const n = el.querySelector('.ab-name');
       return { slot: el.dataset.slot, svg: !!el.querySelector('.ab-icon svg'), letters: el.querySelector('.ab-icon').textContent.trim(), name: n.textContent, shown: getComputedStyle(n).display !== 'none' && n.getBoundingClientRect().height > 4 };

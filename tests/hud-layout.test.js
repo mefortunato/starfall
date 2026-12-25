@@ -90,3 +90,9 @@ test('the bottom row is never shared: only bottom-row panels live there', () => 
   // duel-keys: Duel Yard only, in place of the action bar, which is hidden there (systems/duel.css); extra-bar: the profession's charge and moves
   assert.deepEqual(bottom, ['action-bar', 'command-bar', 'duel-keys', 'extra-bar', 'help', 'pperk-strip', 'profession-badge', 'services-heal', 'vitals']);
 });
+
+test('what still shows of a hidden panel keeps its room (the chat input row)', () => {
+  const items = [{ id: 'chat', h: 100, priority: 1, steps: ['hide'], hideH: 40 }, { id: 'card', h: 100, priority: 2, steps: ['title'], titleH: 20 }];
+  assert.deepEqual([...planColumn(items, 120, 0).values()], ['hide', 'title']);
+  assert.deepEqual([...planColumn(items, 140, 0).values()], ['hide', 'full']);
+});

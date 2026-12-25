@@ -21,6 +21,7 @@ import { primaryLoadoutIssue, unitIssue, unitLines, UNIT_TEXT } from './loadout-
 import { targetMarks, targetPulse, makeView, worldToMap, mapToWorld, yawToArrow, horizontalFov, coneHalf, markScale, pulseRings, rimDirection, nextZoom, toggleOrient, loadPrefs, savePrefs } from './minimap.js';
 import { ZOOMS, ORIENT_LABEL, ORIENT_BUTTON, SIZES, COLORS, PULSE, TARGET } from './minimap-data.js';
 import { BUILD_EXTRA_KEYS } from './vault-view-data.js';
+import { POWER_KEYS } from './war-room-data.js';
 import { loadRememberedLoadout, saveRememberedLoadout } from './keybinds.js';
 import { DeployMap, renderSpecials } from './deploy-ui.js';
 import { weaponSpecials, specialsSummary, specialsText } from './special-info.js';
@@ -201,7 +202,7 @@ export class Hud {
     $('cmdbar').hidden = mode !== 'commander';
     if (mode !== 'commander') this.root.classList.remove('show-mods');
     $('help').textContent = mode === 'commander'
-      ? 'W/S pan · A/D turn · Z/C strafe · edges pan · wheel zoom · 1-0 build · R rotate · Shift+click keep building · right-click order · Q/X powers · E clear order · Space home · Tab scores'
+      ? 'W/S pan · A/D turn · Z/C strafe · edges pan · wheel zoom · 1-0 build · R rotate · drag select · N all units · right-click order · Q/X/Y/U powers · M assault · E clear order · Space home · Tab scores'
       : g.inputMode?.helpText() ?? '';
     this.topbar();
     this.vitals();
@@ -541,12 +542,14 @@ export class Hud {
 
     const pw = $('cmd-powers');
     pw.replaceChildren();
-    POWER_IDS.forEach((id, i) => {
+    POWER_IDS.forEach((id) => {
       const def = POWERS[id];
       const cd = Math.max(0, (info.cooldowns?.[id] || 0) - g.time);
-      const b = el('button', `bb power ${cmd.power === id ? 'on' : ''} ${cd > 0 ? 'locked' : g.flux < def.cost ? 'poor' : ''}`);
-      b.append(el('kbd', null, i ? 'X' : 'Q'), el('b', null, powerName(id, g.team)), el('span', null, cd > 0 ? `${Math.ceil(cd)} s` : `◆ ${def.cost}`));
-      b.title = def.blurb;
+      const why = g.assaultUi?.powerLock(id) ?? null; // §17.21: what it still needs
+      const b = el('button', `bb power ${cmd.power === id ? 'on' : ''} ${cd > 0 || why ? 'locked' : g.flux < def.cost ? 'poor' : ''}`);
+      b.append(el('kbd', null, POWER_KEYS[id].label), el('b', null, powerName(id, g.team)), el('span', null, cd > 0 ? `${Math.ceil(cd)} s` : `◆ ${def.cost}`));
+      b.title = why ? `${def.blurb}\n${why}` : def.blurb;
+      b.dataset.power = id;
       b.onclick = () => { cmd.startPower(id); sfx.ui(); };
       pw.append(b);
     });
@@ -557,7 +560,7 @@ export class Hud {
       const d = sel.data, def = STRUCTURES[d.type];
       const name = el('b', null, structureName(d.type, d.team));
       name.style.color = TEAMS[d.team].color;
-      selBox.append(name, el('div', null, d.progress < 1 ? (g.constructionUi?.status(d) ?? `Building ${Math.round(d.progress * 100)}%`) : `Health ${Math.max(0, Math.ceil(d.hp))} / ${def.hp}`));
+      selBox.append(name, el('div', null, d.progress < 1 ? (g.constructionUi?.status(d) ?? `Building ${Math.round(d.progress * 100)}%`) : `Health ${Math.max(0, Math.ceil(d.hp))} / ${Math.ceil(g.maxHpOf?.(d) ?? def.hp)}`));
       if (d.team === g.team) selBox.append(...(g.constructionUi?.buttons(d, el) ?? [])); // N.6c: send workers to a site, repair
       if (d.team === g.team && d.type !== 'stronghold') {
         const del = el('button', 'small', g.constructionUi?.cancelLabel(d) ?? 'Demolish (Del)');
@@ -864,6 +867,7 @@ export class Hud {
     const [x, z] = this.unmap((e.clientX - r.left) / r.width * N, (e.clientY - r.top) / r.height * N, N);
     if (g.commsUi?.onMinimap(e, [x, z])) return; // the command key held: ping a team command there
     if (g.mode !== 'commander') return;
+    if (e.button === 2 && g.warbandUi?.orderAt(x, z, e.shiftKey)) return; // §17.21: selected units go there
     if (e.button === 2) g.net.send({ t: 'order', kind: 'move', x, z });
     else g.commanderCtl.focus(x, z);
   }
