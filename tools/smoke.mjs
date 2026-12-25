@@ -239,6 +239,7 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true, race: 'terran' });
     await page.evaluate(() => localStorage.setItem('starfall.race', 'terran'));
     await page.goto(base);
+    await menuView(page, 'soldier');
     await page.waitForSelector('[data-mode="qchar-faction"]', { timeout: 30000 });
     await page.waitForTimeout(3000);
     if (await page.evaluate(() => document.querySelector('[data-mode="qchar-faction"]').hidden)) throw new Error('the picker does not default to the new soldier model');
@@ -2657,7 +2658,7 @@ try {
     if (await page.isVisible('.ob-card')) throw new Error(`${tag}: tips came back after a reload`);
     // Show tips again from the key bindings screen.
     await page.keyboard.press('F10');
-    await page.waitForSelector('.cb-panel', { state: 'visible' });
+    await page.waitForSelector('.cb-panel.sheet', { state: 'visible' });
     await page.screenshot({ path: path.join(out, `onboarding-keys-${tag}.png`) });
     await page.click('.cb-panel footer button:has-text("Show tips again")');
     await page.waitForSelector('.ob-card', { timeout: 5000 });
@@ -3463,6 +3464,8 @@ try {
     await page.click('#account .acct-go');
     if (!/at least|10/.test(await page.textContent('#account .acct-note'))) throw new Error('short password was not refused');
     await noOverflow(page, `${tag} account form`);
+    const tall = await page.evaluate(() => Math.max(...[...document.querySelectorAll('#account input')].map((e) => e.offsetHeight)));
+    if (tall > 60) throw new Error(`the account form's fields are ${tall} px tall`);
     await page.screenshot({ path: path.join(out, `account-${tag}-form.png`) });
     await page.fill('#account input[name=password]', pass);
     await page.click('#account .acct-go');
@@ -3608,6 +3611,8 @@ try {
     if (!reg.token) throw new Error(`register failed: ${JSON.stringify(reg)}`);
     const acct = reg.account.id;
     // as a guest: the sheet explains
+    await page.goto(url);
+    await setPrefs(page, { role: 'soldier', team: 'auto' });
     await page.goto(url);
     await page.waitForSelector('#account[data-state=out]', { timeout: 30000 });
     await openWorkshop(page);

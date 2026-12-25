@@ -32,7 +32,7 @@
 .ws-body { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; margin-top: 6px; align-items: start; }
 .ws-stash { order: 1; min-width: 0; }
 .ws-panel { order: 2; min-width: 0; position: sticky; top: 0; }
-.ws-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 6px; }
+.ws-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 6px; }
 
 .ws-card { --tier: #c9d3dc; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; padding: 6px 8px; border: 1px solid var(--sf-line-soft); border-left: 3px solid var(--tier); border-radius: var(--sf-radius-sm); background: var(--sf-panel-2); min-width: 0; position: relative; }
 .ws-card-top { display: flex; flex-direction: column; gap: 0; width: 100%; }

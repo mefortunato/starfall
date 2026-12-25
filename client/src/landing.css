@@ -27,7 +27,7 @@
 .acct-pop { position: absolute; z-index: 10; right: 0; top: calc(100% + 4px); width: 320px; padding: 16px; text-align: left; background: var(--sf-panel); border: 1px solid var(--sf-line); box-shadow: var(--sf-shadow); }
 .acct-pop .acct-form { flex-direction: column; align-items: stretch; margin: 0; }
 .acct-pop .acct-why { margin: 0 0 12px; line-height: 1.45; }
-.acct-pop .acct-form input { width: 100%; min-height: 38px; }
+.acct-pop .acct-form input { flex: none; width: 100%; min-height: 38px; }
 #menu .acct-pop .acct-form button { min-height: 36px; font-size: 14px; }
 
 /* Play */
