@@ -1,5 +1,5 @@
-// Title screen and match bootstrap: pick a callsign, race, faction and seat, then play solo
-// against bots (the match runs in this page) or join the online battle on the server.
+// Title screen and match bootstrap: the landing page's controls (landing.js holds its pages), then play solo against bots
+// (the match runs in this page), take the training match, or join the online battle on the server.
 
 import { mountFeedback, noteSeen } from './feedback.js'; // first: it starts the console-error buffer
 import * as THREE from 'three';
@@ -17,7 +17,12 @@ import { YARD, DUEL_LEVELS } from '../../shared/game/duel-data.js';
 import { Game } from './game.js';
 import { TEAMS, MATCH } from '../../shared/game/data.js';
 import { mountArmory } from './armory.js';
-import { mountHowTo, mountTips } from './onboarding.js';
+import { mountHowTo, mountTips, TIPS_AGAIN_EVENT } from './onboarding.js';
+import { resetTips } from './onboarding-data.js';
+import { mountLanding } from './landing.js';
+import { mountSettings } from './menu-settings.js';
+import { TRAINING } from '../../shared/game/training-data.js';
+import { getRace } from '../../shared/races.js';
 import { versionLabel } from './version.js';
 import { loadRememberedLoadout } from './keybinds.js';
 import { initQuality, rendererOptions, applyToRenderer, applyToGame, onQualityChange, mountQualitySelector, setQuality, rendererBackend } from './quality.js';
@@ -78,11 +83,10 @@ const profPicker = createProfessionPicker($('prof-picker'), store.get('professio
 profPicker.onChange((id) => store.set('profession', id));
 const picker = createRacePicker($('race-picker'), $('race-preview'), localStorage.getItem('starfall.race'));
 loadModels();
-// The menu fits the screen without a scroll bar: the sections of index.html go into three tabs (ui-tabs.js); each tab's note
-// shows the current pick, so nothing is hidden that you need to see. The pairing, callsign and play buttons stay under them.
+// The Soldier page: two tabs (ui-tabs.js); each tab's note shows the current pick, and the pairing of the two stays under them.
 const menuTabs = makeTabs({
   cls: 'menu-tab-bar',
-  tabs: [{ id: 'character', label: 'Character' }, { id: 'profession', label: 'Profession' }, { id: 'match', label: 'Match & options' }],
+  tabs: [{ id: 'character', label: 'Character' }, { id: 'profession', label: 'Profession' }],
   active: 'character',
 });
 for (const sec of [...$('menu-tabs').querySelectorAll('.menu-sec')]) menuTabs.pane(sec.dataset.tab).append(sec);
@@ -91,8 +95,7 @@ function syncMenuNotes() {
   const race = document.querySelector('#race-picker .race-card.on b')?.textContent || '';
   menuTabs.setNote('character', race);
   menuTabs.setNote('profession', prefs.role === 'soldier' ? PROFESSIONS[profPicker.profession]?.name : 'None as commander');
-  const side = prefs.team === 'auto' ? 'Auto side' : TEAMS[prefs.team]?.name;
-  menuTabs.setNote('match', `${prefs.role === 'soldier' ? 'Soldier' : 'Commander'} · ${side} · ${prefs.size} v ${prefs.size}`);
+  $('you-line').textContent = prefs.role === 'soldier' ? `${getRace(picker.race).name} ${PROFESSIONS[profPicker.profession]?.name}` : `Commander, ${getRace(picker.race).name}`;
 }
 // The race x profession pairing panel (DESIGN §17.8): follows both pickers, soldier seat only.
 const syncPairing = () => { renderPairing($('pairing'), prefs.role === 'soldier' ? pairingModel(picker.race, profPicker.profession) : null); syncMenuNotes(); };
@@ -129,12 +132,11 @@ syncProf();
 toggles('skill-pick', 'skill', [[0.25, 'Recruit', 'Forgiving bots'], [0.5, 'Veteran', 'Fair fight'], [0.85, 'Elite', 'Sharp shooters']]);
 $('size').value = prefs.size;
 $('size-label').textContent = `${prefs.size} v ${prefs.size}`;
-mountQualitySelector(document.querySelector('#menu .solo-opts'));
-const armory = mountArmory($('armory'), $('open-armory'));
+const armory = mountArmory($('armory'), $('gear-line'), { embedded: true });
 $('size').oninput = () => { prefs.size = Number($('size').value); store.set('size', prefs.size); $('size-label').textContent = `${prefs.size} v ${prefs.size}`; syncMenuNotes(); };
 
 const howTo = mountHowTo(() => $('name').value.trim());
-$('open-howto').onclick = () => howTo.open();
+window.addEventListener(TIPS_AGAIN_EVENT, () => resetTips(localStorage));
 $('version').textContent = versionLabel();
 const feedback = mountFeedback({ seed: () => game?.seed });
 $('open-feedback').onclick = () => feedback.open();
@@ -143,9 +145,8 @@ $('open-feedback').onclick = () => feedback.open();
 fetch('/healthz').then((r) => r.json()).then((j) => {
   if (j?.online === false) {
     $('open-lobby').disabled = true; $('open-lobby').dataset.off = '1';
-    $('play-online').disabled = true;
-    $('play-online').textContent = 'Online is off, play solo';
-    $('play-online').dataset.off = '1';
+    $('play-online').disabled = true; $('play-online').dataset.off = '1';
+    for (const id of ['play-online', 'open-lobby']) $(id).querySelector('span').textContent = 'Online is off on this server. Solo works.';
   }
 }).catch(() => {});
 
@@ -167,9 +168,34 @@ const predeploy = mountPredeploy($('predeploy'), {
   onLeave: () => { net?.send({ t: 'lobby', op: 'leave' }); net?.close(); net = null; lobbyReset(''); lobbyUi.open(); },
 });
 $('open-lobby').onclick = () => lobbyUi.open();
-const workshopUi = mountWorkshop($('workshop'), account, { onBack: () => {} }); // P6.3: needs an account; guests are told to sign in
-$('open-workshop').onclick = () => workshopUi.open();
+const workshopUi = mountWorkshop($('workshop'), account, { embedded: true, onSignIn: () => accountUi.ask() }); // P6.3: needs an account; guests are told to sign in
+
+// The landing page (landing.js). Gear is two tabs: what your account owns, and the free armory of solo battles.
+// The armory comes first until somebody is signed in: a guest has no stash to look at.
+let gearTab = 'armory';
+let gearSeen = false;
+const gearPages = { stash: workshopUi, armory };
+const gearTabs = makeTabs({
+  tabs: [{ id: 'stash', label: 'Your stash', note: 'Online, with an account' }, { id: 'armory', label: 'Solo armory', note: 'Free, solo only' }],
+  active: gearTab, stack: false,
+  onChange(id) { gearPages[gearTab].close(); gearTab = id; gearPages[id].open(); },
+});
+gearTabs.pane('stash').append($('workshop')); gearTabs.pane('armory').append($('armory'));
+$('gear-tabs').append(gearTabs.bar, gearTabs.body);
+const settingsRoot = document.querySelector('.view[data-view=settings]');
+mountQualitySelector(settingsRoot);
+const landing = mountLanding({
+  player: () => $('name').value.trim(),
+  onTraining: () => playTraining(),
+  pages: { gear: { open: () => { if (!gearSeen && account.state().username) gearTabs.select('stash'); gearSeen = true; gearPages[gearTab].open(); }, close: () => gearPages[gearTab].close() }, settings: mountSettings(settingsRoot, () => $('name').value.trim()) },
+});
+const goArmory = () => { gearSeen = true; landing.go('gear'); gearTabs.select('armory'); };
+$('gear-line').onclick = goArmory;
+$('play-training').onclick = () => playTraining();
+
+/** While a match loads nothing else can be pressed; `data-off` buttons stay off. */
 const enableButtons = () => document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; });
+const disableButtons = () => document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
 /** Back to the browser after a lobby attempt ended without a game. */
 function lobbyReset(text) {
   predeploy.hide(); lobbyVia = null; enableButtons(); lobbyUi.setBusy(false); lobbyUi.setStatus(text);
@@ -211,14 +237,15 @@ function startGame(welcome, msgQueue) {
   predeploy.hide();
   if (previewOn) { picker.dispose(); previewOn = false; }
   $('menu').hidden = true;
+  landing.leave();
   game = new Game({
     renderer, net, welcome, name: $('name').value.trim(),
     onMenu: () => { stop(); showMenu(); },
-    onAgain: () => { stop(); if (inYard) playDuel(); else playSolo(); },
+    onAgain: () => { stop(); if (inYard) playDuel(); else playSolo(); },   // (after the training match: a real battle)
   });
   applyToGame(game);
   tips?.dispose();
-  if (!welcome.sys?.duel) tips = mountTips(game);
+  if (!welcome.sys?.duel && !welcome.sys?.training) tips = mountTips(game);
   for (const m of msgQueue) game.onMessage(m);
 }
 
@@ -237,7 +264,8 @@ function stop() {
 function showMenu() {
   $('menu').hidden = false;
   $('hud').hidden = true;
-  document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; });
+  enableButtons();
+  landing.enter();
   status('');
   location.hash = '';
 }
@@ -250,7 +278,7 @@ function router() {
     if (msg.t === 'refused') { // the server cannot take us (full, off, restarting): say so, stay on the menu
       refusedText = msg.m || 'The server cannot take you right now.';
       if (game) game.hud.chat(null, refusedText, 'sys');
-      else { status(refusedText); document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; }); }
+      else { status(refusedText); enableButtons(); }
       return;
     }
     if (msg.t === 'welcome') {
@@ -273,7 +301,7 @@ let inYard = false;
 async function playDuel(level = store.get('duelLevel', YARD.defaultLevel)) {
   reconnect?.cancel(); reconnect = null; lobbyVia = null;
   status('Raking the yard…');
-  document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
+  disableButtons();
   await rendererReady;
   inYard = true;
   const seed = (store.get('soloSeed', 1000) + 1) >>> 0;
@@ -282,13 +310,25 @@ async function playDuel(level = store.get('duelLevel', YARD.defaultLevel)) {
   net.send({ ...joinMessage(), role: 'soldier', loadout: undefined });
 }
 
+/** The training match (DESIGN 17.22): one player, step by step through both seats. Always a soldier first, on the same map. */
+async function playTraining() {
+  inYard = false;
+  reconnect?.cancel(); reconnect = null; lobbyVia = null;
+  status('Preparing the training ground…');
+  disableButtons();
+  await Promise.all([rendererReady, loadModels()]);
+  net = await startSolo({ seed: TRAINING.seed, training: true }, router());
+  const join = joinMessage();
+  net.send({ ...join, team: join.team ?? 0, role: 'soldier', loadout: undefined });
+}
+
 async function playSolo() {
   inYard = false;
   reconnect?.cancel(); reconnect = null; lobbyVia = null;
   const problem = armory.problem();
-  if (problem) { status(problem); armory.open(); return; }
+  if (problem) { goArmory(); status(problem); return; }
   status('Preparing the battlefield…');
-  document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
+  disableButtons();
   await Promise.all([rendererReady, loadModels()]);
   const seed = (store.get('soloSeed', 1000) + 1) >>> 0;
   store.set('soloSeed', seed);
@@ -304,7 +344,7 @@ async function playOnline(retry = false, via = null) {
     reconnect?.cancel(); reconnect = null;
     status('Establishing uplink…');
     refusedText = '';
-    document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
+    disableButtons();
   }
   await Promise.all([rendererReady, loadModels()]);
   let closed = false;
@@ -326,7 +366,7 @@ async function playOnline(retry = false, via = null) {
 
 /** Up to RECONNECT.delaysMs.length attempts to rejoin; otherwise the menu message. */
 function startReconnect() {
-  document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
+  disableButtons();
   status(RECONNECT.tryText(1, RECONNECT.delaysMs.length));
   reconnect = createReconnect({
     delays: RECONNECT.delaysMs,
@@ -334,7 +374,7 @@ function startReconnect() {
     onGiveUp: (why) => {
       reconnect = null;
       status(`${why || RECONNECT.lostText} ${RECONNECT.giveUpSuffix}`);
-      document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; });
+      enableButtons();
     },
   });
   reconnect.begin();
@@ -365,3 +405,5 @@ const q = new URLSearchParams(location.search);
 if (q.has('solo')) playSolo();
 else if (q.has('duel')) playDuel(Math.max(1, Math.min(DUEL_LEVELS.length, Math.round(+q.get('duel')) || store.get('duelLevel', YARD.defaultLevel))));
 else if (q.has('online')) playOnline();
+else if (q.has('training')) playTraining();
+else { landing.enter(); landing.welcome(); }

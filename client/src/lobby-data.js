@@ -11,6 +11,7 @@ export const ACCOUNT_TEXT = {
   guestsOnly: 'Accounts are off on this server: guests only.',
   signedOut: 'Playing as a guest.',
   signedIn: (name) => `Signed in as ${name}`,
+  why: 'An account keeps the gear you win online, and the workshop to improve it. No email needed. Solo works without one.',
   expired: 'Your session has ended. You are playing as a guest.',
   username: `Username: ${USERNAME.min}-${USERNAME.max} letters, digits, - or _`,
   password: `Password: at least ${PASSWORD.min} characters`,

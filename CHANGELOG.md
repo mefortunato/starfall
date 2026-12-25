@@ -1,36 +1,70 @@
 # Changelog
 
-What changed in each release. Newest first. Format: `docs/RELEASE_NOTES_TEMPLATE.md`.
+What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
+out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
-## Release 0 (pre-alpha) · v0.2.0 · in progress
+## A front door and a first lesson · v0.2 · 25 December 2026
 
-The first public test build: a playable base-building and first-person battle for two factions, solo against AI or
-online.
+A new menu, and a training match for anyone who has never played.
 
 ### New
-- Two factions (Aurex Consortium, The Unbound), four races, seven professions with race pairings, commander and
-  soldier seats, bots and an AI commander in every empty seat.
-- Combat with targeting, a hotbar, melee and ranged weapons, gear, loot, perks, alien camps and nests, and a minimap.
-- Personal perks are a roguelike draft: 20 levels, three cards per level (role, build, wild), keystones, rerolls, and a
-  picker that opens on the respawn screen (K, keys 1/2/3, R). Bots draft their own builds.
-- Every hotbar action has its own icon, and opening the action book (N) names each slot.
-- First-run tips, a How to play panel, and a version label on the menu.
-- Graphics presets (low, medium, high) chosen from your device.
-- A new look: golden-hour light and haze, a ringed planet over scanned cliffs and ground, fields of moving grass (Medium and
-  High), ambient occlusion and light shafts (High), worn armour and hulls, and a redesigned menu and HUD.
-- New soldiers: male and female bodies for each race, eight armour families whose pieces fit the body one by one, and
-  running, turning and slopes with arms and legs in step.
-- New models for all eleven weapons, with extra parts on better ones, held in both hands in first and third person.
-- A "Report a bug or idea" form in the menu footer and the key-binding screen.
-- Online play on one shared match, with a "server full" and "online is off" message instead of a dead button.
+- Training: a guided match that takes you through both seats in about five minutes. You walk, fight, guard, find gear, build, give orders and bring down a stronghold. It is offered the first time you open the game and stays on the Play page.
+- The menu has pages: Play, Soldier, Gear, How to play, What's new and Settings.
+- Graphics, sound, combat options and every key can be set before a battle, on the Settings page.
+- Your stash, the workshop and the solo armory are together on the Gear page.
+- Sign in or create an account from the corner of any page.
+
+## The commander's war room · v0.2 · 24 December 2026
+
+### New
+- Select a building to research, upgrade it, or train units of your own at the Machine Works: Skimmers, Wardens and Siege Crawlers.
+- After Forward Command your team follows one of three doctrines: Industry, Vanguard or Breach.
+- Starfalls: rich ore drops from the sky, announced ahead. Whoever gets there first takes it.
+- Assaults: gather the team at a forward outpost and send it in with a damage bonus against buildings.
+- An advisor names the phase of the battle and the most useful next steps.
+
+## Blades, guards and professions · v0.2 · 23 December 2026
+
+### New
+- Melee is a duel now: swings take a moment to land, a guard stops them, and Stagger breaks a guard.
+- Every race fields three units, each with its own weapon and style. Pick one each time you deploy.
+- Every profession has a set of combat moves of its own, in three ranks.
+- The Duel Yard: one against one in a ring, with five levels of rival.
+- Killing a soldier in a better unit pays a bounty.
+
+### Changed
+- Everybody aims. Tab only marks a target, for heals and pet orders.
+- Races are balanced for the weapons soldiers really carry.
+- AI commanders gather their soldiers and attack together.
+
+## A new look · v0.2 · 22 December 2026
+
+### New
+- Golden-hour light and haze, a ringed planet over scanned cliffs, and fields of moving grass on Medium and High.
+- New soldiers: male and female bodies for each race, and eight armour families whose pieces fit one by one.
+- New models for the weapons, held in both hands in first and third person.
+- A redesigned HUD.
+
+## The first test build · v0.2 · 20 December 2026
+
+The first public test build: a base-building and first-person battle for two factions, solo against AI or online.
+
+### New
+- Two factions, four races, seven professions, and an AI in every empty seat, commander included.
+- Personal perks are a draft: 20 levels, three cards each, some of which bend the rules at a price.
+- Gear, loot, beast camps and alien nests, and an alien threat that grows until every match ends.
+- Accounts, a stash that keeps what you win online, and a workshop to improve it.
+- A match browser: join a running match or start one with your own rules.
+- Low, Medium and High graphics, chosen from your device.
+- A form to report a bug or idea.
 
 ### For hosts
-- Several matches per server (`MAX_MATCHES`, default 4): the default public match plus matches created through the lobby protocol; `GET /api/matches` lists them. Lobby screen to follow.
+- Several matches per server (`MAX_MATCHES`, default 4): the default public match plus matches created in the match browser; `GET /api/matches` lists them.
 - `/healthz`, limits on connections, players, message rate and size, clean shutdown, `DISABLE_ONLINE=1` solo fallback,
   a privacy-light JSON log. See `docs/DEPLOY.md`.
 - WebSocket compression on by default: about 87% less outbound traffic per online player (68 MB to 9 MB per
   player-hour) for about 0.2% of a core per player. `WS_COMPRESSION=0` turns it off.
 
 ### Known problems
-- Race models and movement still look rough in places.
-- No audio yet.
+- Movement and hands still look rough in places.
+- Made for a desktop with a mouse and keyboard. Touch screens are not supported yet.

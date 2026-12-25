@@ -56,7 +56,7 @@ export default function professions(game) {
       }
       if (p && !toasted && game.mode === 'soldier') {
         toasted = true;
-        game.hud.toast(`You are ${/^[AEIOU]/i.test(p.name) ? 'an' : 'a'} ${p.name}. ${cardBlurb(p)}`, 'info', 6000);
+        if (!game.scripted) game.hud.toast(`You are ${/^[AEIOU]/i.test(p.name) ? 'an' : 'a'} ${p.name}. ${cardBlurb(p)}`, 'info', 6000);
       }
     },
     dispose() { badge.remove(); panel.remove(); },

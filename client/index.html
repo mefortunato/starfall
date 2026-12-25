@@ -10,59 +10,78 @@
   <canvas id="game"></canvas>
 
   <div id="menu" class="overlay">
+    <!-- The landing page: a header (title, pages, account), one page at a time, and a footer. landing.js moves the `.view`s
+         into the pages and switches between them; only the longer pages (gear, guide, news, settings) scroll, inside. -->
     <div class="panel">
       <header class="menu-head">
-        <div class="menu-title">
-          <h1>STARFALL</h1>
-          <p class="tag">K-7 · Aurex Consortium vs The Unbound · command the base, fight on the ground</p>
-        </div>
+        <h1>STARFALL</h1>
+        <div id="menu-nav"></div>
         <div id="account" hidden></div>
       </header>
-      <!-- The menu fits the screen without a scroll bar: three tabs (main.js moves these sections into them), then the
-           pairing summary, the callsign and the play buttons, always in view. -->
-      <div id="menu-tabs">
-        <section class="menu-sec" data-tab="character">
-          <div id="race-select">
-            <canvas id="race-preview" width="400" height="300"></canvas>
-            <div id="race-picker"></div>
+      <div id="menu-views">
+        <section class="view" data-view="play">
+          <div class="play-main">
+            <form id="login-form">
+              <label for="name">Callsign</label>
+              <input id="name" maxlength="16" placeholder="What others call you" autocomplete="off" autofocus />
+              <button type="button" id="play-solo">Play solo against the AI</button>
+            </form>
+            <div class="modes">
+              <button type="button" id="play-training" class="mode"><b>Training</b><span>Learn both seats in about five minutes, step by step.</span></button>
+              <button type="button" id="play-online" class="mode"><b>Join online battle</b><span>One shared battle on this server. AI fills the empty seats.</span></button>
+              <button type="button" id="open-lobby" class="mode"><b>Match browser</b><span>See every match, or start one with your own rules.</span></button>
+              <button type="button" id="play-duel" class="mode"><b>Duel Yard</b><span>One against one in a ring, five levels of rival.</span></button>
+            </div>
+            <div class="setup">
+              <div><h4>Side</h4><div id="team-pick" class="opts"></div></div>
+              <div><h4>Seat</h4><div id="role-pick" class="opts"></div></div>
+              <div><h4>Bots (solo)</h4><div id="skill-pick" class="opts"></div></div>
+              <div><h4>Team size (solo) <span id="size-label"></span></h4><input id="size" type="range" min="2" max="10" step="1" aria-label="Team size" /></div>
+            </div>
           </div>
+          <aside class="play-side">
+            <section class="side-card">
+              <h3>You fight as</h3>
+              <p id="you-line"></p>
+              <button type="button" id="gear-line" class="link"></button>
+              <button type="button" class="ghost small" data-go="soldier">Change soldier</button>
+            </section>
+            <section class="side-card" id="news-teaser"></section>
+          </aside>
         </section>
-        <section class="menu-sec" data-tab="profession">
-          <div id="prof-picker"></div>
-          <p class="prof-off">Commanders lead from the chair and pick no profession. Choose the Soldier seat under Match &amp; options to fight on the ground.</p>
-        </section>
-        <section class="menu-sec" data-tab="match">
-          <div class="choices">
-            <div><h4>Side</h4><div id="team-pick" class="opts"></div></div>
-            <div><h4>Seat</h4><div id="role-pick" class="opts"></div></div>
+        <section class="view" data-view="soldier">
+          <div id="menu-tabs">
+            <section class="menu-sec" data-tab="character">
+              <div id="race-select">
+                <canvas id="race-preview" width="400" height="300"></canvas>
+                <div id="race-picker"></div>
+              </div>
+            </section>
+            <section class="menu-sec" data-tab="profession">
+              <div id="prof-picker"></div>
+              <p class="prof-off">Commanders lead from the chair and pick no profession. Choose the Soldier seat on the Play page to fight on the ground.</p>
+            </section>
           </div>
-          <div class="solo-opts">
-            <div><h4>Bots</h4><div id="skill-pick" class="opts"></div></div>
-            <div><h4>Team size <span id="size-label"></span></h4><input id="size" type="range" min="2" max="10" step="1" /></div>
-          </div>
+          <div id="pairing" hidden></div>
         </section>
+        <section class="view" data-view="gear">
+          <div id="gear-tabs"></div>
+          <div id="workshop" hidden></div>
+          <div id="armory"></div>
+        </section>
+        <section class="view" data-view="guide"></section>
+        <section class="view" data-view="news"></section>
+        <section class="view" data-view="settings"></section>
       </div>
-      <div id="pairing" hidden></div>
-      <form id="login-form">
-        <input id="name" maxlength="16" placeholder="Callsign" autocomplete="off" autofocus />
-        <button type="button" id="play-solo">Solo vs AI</button>
-        <button type="button" id="play-duel" class="ghost" title="One against one with a blade and a guard, five skill levels">Duel Yard</button>
-        <button type="button" id="play-online" class="ghost">Join online battle</button>
-        <button type="button" id="open-lobby" class="ghost">Match browser</button>
-        <button type="button" id="open-workshop" class="ghost" title="Merge, fuse, reroll and salvage your stash">Workshop</button>
-        <button type="button" id="open-armory" class="ghost" title="Sandbox Armory: gear for solo play">Armory</button>
-      </form>
-      <p id="login-status" class="status"></p>
       <div class="menu-foot">
-        <button type="button" id="open-howto" class="ob-btn ghost">How to play</button>
         <button type="button" id="open-feedback" class="ob-btn ghost">Report a bug or idea</button>
-        <span id="version"></span>
+        <p id="login-status" class="status" role="status"></p>
+        <button type="button" id="version" class="link" data-go="news"></button>
       </div>
     </div>
-    <div id="armory"></div>
     <div id="lobby" hidden></div>
     <div id="predeploy" hidden></div>
-    <div id="workshop" hidden></div>
+    <div id="welcome" hidden></div>
   </div>
 
   <div id="hud" hidden>

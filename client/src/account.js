@@ -150,9 +150,9 @@ export function mountAccount(host, account) {
       row.append(el('span', 'acct-line', ACCOUNT_TEXT.signedOut));
       if (!form) row.append(button('Sign in', () => { form = 'login'; note = ''; render(); }), button('Create account', () => { form = 'register'; note = ''; render(); }));
       host.append(row);
-      if (form) host.append(formEl());
+      if (form) { const pop = el('div', 'acct-pop'); pop.append(el('p', 'acct-why', ACCOUNT_TEXT.why), formEl()); host.append(pop); }
     }
-    if (note) host.append(el('p', 'acct-note', note));
+    if (note) (host.querySelector('.acct-pop') ?? host).append(el('p', 'acct-note', note));
   }
 
   function formEl() {
@@ -162,6 +162,7 @@ export function mountAccount(host, account) {
     const p = el('input'); p.name = 'password'; p.type = 'password'; p.placeholder = 'Password'; p.maxLength = PASSWORD.max; p.autocomplete = register ? 'new-password' : 'current-password';
     const go = el('button', 'acct-go', register ? 'Create account' : 'Sign in'); go.type = 'submit';
     const cancel = button('Cancel', () => { form = null; note = ''; render(); });
+    f.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); cancel.click(); } };
     f.append(u, p, go, cancel);
     if (register) f.append(el('small', 'acct-hint', `${ACCOUNT_TEXT.username}. ${ACCOUNT_TEXT.password}.`));
     f.onsubmit = async (e) => {
@@ -175,7 +176,7 @@ export function mountAccount(host, account) {
       go.disabled = false;
       note = r.error;
       let n = f.parentElement.querySelector('.acct-note');
-      if (!n) { n = el('p', 'acct-note'); host.append(n); }
+      if (!n) { n = el('p', 'acct-note'); f.parentElement.append(n); }
       n.textContent = note;
     };
     queueMicrotask(() => u.focus());
@@ -184,5 +185,15 @@ export function mountAccount(host, account) {
 
   account.onChange(render);
   render();
-  return { render, setNote(text) { note = text; render(); } };
+  return {
+    render,
+    setNote(text) { note = text; render(); },
+    /** Opens the form ('login' or 'register'); false when there is nothing to sign in to, or someone already is. */
+    ask(which = 'login') {
+      const { available, username } = account.state();
+      if (!available || username) return false;
+      form = which; note = ''; render();
+      return true;
+    },
+  };
 }

@@ -243,7 +243,7 @@ export function budgetText(rating, budget) {
  * settings, gear() the join message field (or null), problem() a reason the loadout can't be
  * used (over budget), or null. State is saved to localStorage on every change.
  */
-export function mountArmory(root, button) {
+export function mountArmory(root, button, { embedded = false } = {}) {
   const doc = globalThis.document;
   let state;
   try { state = parseSaved(localStorage.getItem(STORAGE_KEY)); } catch { state = parseSaved(null); }
@@ -257,8 +257,9 @@ export function mountArmory(root, button) {
   };
 
   root.classList.add('armory');
+  root.classList.toggle('embedded', embedded);
   root.hidden = true;
-  root.setAttribute('role', 'dialog');
+  if (!embedded) root.setAttribute('role', 'dialog');
   root.setAttribute('aria-label', 'Sandbox Armory');
   const sheet = el('div', 'arm-sheet');
   root.append(sheet);
@@ -267,7 +268,8 @@ export function mountArmory(root, button) {
   const title = el('h2', null, 'Sandbox Armory');
   const close = el('button', 'arm-close', 'Done');
   close.type = 'button';
-  head.append(title, close);
+  head.append(title);
+  if (!embedded) head.append(close);
 
   const note = el('p', 'arm-note', 'Solo practice only: gear chosen here never carries over to online play, and solo matches grant nothing. Weapons are picked on the deploy screen.');
 
@@ -467,8 +469,8 @@ export function mountArmory(root, button) {
 
   const onKey = (e) => { if (e.key === 'Escape') api.close(); };
   const api = {
-    open() { root.hidden = false; doc.addEventListener('keydown', onKey); close.focus(); },
-    close() { root.hidden = true; doc.removeEventListener('keydown', onKey); button?.focus(); },
+    open() { root.hidden = false; if (embedded) return; doc.addEventListener('keydown', onKey); close.focus(); },
+    close() { root.hidden = true; if (embedded) return; doc.removeEventListener('keydown', onKey); button?.focus(); },
     budgetId: () => state.budget,
     settings: () => soloSettings(state.budget),
     gear: () => gearMessage(state.loadout),
@@ -480,8 +482,8 @@ export function mountArmory(root, button) {
     },
   };
   close.onclick = () => api.close();
-  root.addEventListener('click', (e) => { if (e.target === root) api.close(); });
-  if (button) button.onclick = () => api.open();
+  if (!embedded) root.addEventListener('click', (e) => { if (e.target === root) api.close(); });
+  if (button && !embedded) button.onclick = () => api.open();
   renderAll();
   return api;
 }
