@@ -904,14 +904,14 @@ export class Hud {
     box.hidden = false;
     box.replaceChildren();
     const won = winner === g.team;
-    const title = el('h1', won ? 'win' : 'lose', won ? 'VICTORY' : 'DEFEAT');
-    const sub = el('p', null, `${TEAMS[winner].name} destroyed the enemy stronghold after ${fmtTime(time)}.`);
+    const title = el('h1', won ? 'win' : 'lose', (won && g.endText?.win) || (won ? 'VICTORY' : 'DEFEAT'));
+    const sub = el('p', null, (won && g.endText?.sub) || `${TEAMS[winner].name} destroyed the enemy stronghold after ${fmtTime(time)}.`);
     const scores = el('div', 'sb');
     this.scoreboard(stats, scores);
     const actions = el('div', 'actions');
     if (online) actions.append(el('p', 'muted', `Next battle starts in ${MATCH.restartDelay} seconds…`));
     else {
-      const again = el('button', null, 'Play again');
+      const again = el('button', null, g.endText?.again ?? 'Play again');
       again.onclick = onAgain;
       actions.append(again);
     }

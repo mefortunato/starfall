@@ -217,6 +217,16 @@ Vanguard lines.
 As built: systems `production`, `warband`, `starfall`, `assault` (match and client) plus the client-only `advisor`; the AI commander's half is
 `commander-war.js`. `npm run sim` prints a "war room" block per team. Tests: `tests/war-room.test.js`, `tests/war-room-ui.test.js`; smoke `war-room`.
 
+## Track T: first contact (owner request 2026-12-25; DESIGN §17.22)
+
+| ID | Package | Status |
+|---|---|---|
+| T.1 | Training match: 14 steps through both seats, offered on the first visit | built 2026-12-25 |
+| T.2 | Landing page: Play, Soldier, Gear, How to play, What's new, Settings, account | built 2026-12-25 |
+| T.3 | Watch a few real beginners play the training, then adjust steps and words | open |
+
+Tests: `tests/training.test.js`, `tests/landing.test.js`; smoke `landing`, `training`.
+
 ## Track V: visual quality (independent)
 
 Renderer and art upgrades that don't change rules. Can run beside any phase; touches only client files. Measure frame

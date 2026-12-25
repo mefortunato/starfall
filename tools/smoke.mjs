@@ -116,8 +116,11 @@ const deployKey = async (page) => {
   await page.waitForFunction(() => { const g = window.starfall?.game; return !!(g && g.myId != null && g.net?.match?.players?.get(g.myId) && g.mode === 'dead'); }, null, { timeout: 60000 });
   await page.keyboard.press('Space');
 };
-// The title menu is three tabs (Character, Profession, Match & options): open the one a control is in before using it.
-const menuTab = (page, id) => page.click(`#menu-tabs .ui-tab[data-tab="${id}"]`);
+// The landing page: one page at a time (play, soldier, gear, guide, news, settings). Open the one a control is on before using it.
+const menuView = (page, id) => page.click(`#menu-nav .ui-tab[data-tab="${id}"]`);
+/** The Soldier page's two tabs: character, profession. */
+const menuTab = async (page, id) => { await menuView(page, 'soldier'); await page.click(`#menu-tabs .ui-tab[data-tab="${id}"]`); };
+const openWorkshop = async (page) => { await menuView(page, 'gear'); await page.click('#gear-tabs .ui-tab[data-tab="stash"]'); };
 // The loadout pickers (deploy sheet, services screen) are two tabs: primary weapon and extras.
 const shopTab = (page, id, root = '') => page.click(`${root} .shop-tabs .ui-tab[data-tab="${id}"]`.trim());
 /** A soldier without a bought gun starts with the unit's blade in hand: draw the pistol (its key, V). */
@@ -187,10 +190,12 @@ try {
     await page.click('.race-card:nth-child(4)');
     await menuTab(page, 'profession');
     await page.click('#prof-picker .prof-card[data-prof="deadeye"]');
-    await menuTab(page, 'match');
+    await menuView(page, 'play');
     await page.click('#role-pick .opt:nth-child(2)');
+    await menuTab(page, 'character');
     if (!(await page.locator('#pairing').isHidden())) throw new Error('the pairing panel should hide for the commander seat');
     if (await page.locator('#prof-picker').isVisible()) throw new Error('the picker should hide for the commander seat');
+    await menuView(page, 'play');
     await page.click('#role-pick .opt:nth-child(1)');
     await page.click('#play-solo');
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
@@ -210,16 +215,17 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(base);
     await page.waitForSelector('#prof-picker .prof-card', { state: 'attached', timeout: 30000 });
+    await menuTab(page, 'character');
     await page.click('.race-card:nth-child(4)');
     await menuTab(page, 'profession');
     await page.click('#prof-picker .prof-card[data-prof="aegis"]');
     const r = await page.evaluate(() => {
       const box = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right }; };
-      return { p: box('#pairing'), tabs: box('#menu-tabs'), form: box('#login-form'), w: innerWidth, sw: document.querySelector('.panel').scrollWidth, cw: document.querySelector('.panel').clientWidth, warn: !!document.querySelector('#pairing .pair-warn') };
+      return { p: box('#pairing'), tabs: box('#menu-tabs'), form: box('#menu .menu-foot'), w: innerWidth, sw: document.querySelector('.panel').scrollWidth, cw: document.querySelector('.panel').clientWidth, warn: !!document.querySelector('#pairing .pair-warn') };
     });
     if (!r.warn) throw new Error('mobile: no mismatch warning');
     if (r.p.left < 0 || r.p.right > r.w + 1 || r.sw > r.cw + 1) throw new Error(`mobile: pairing panel overflows: ${JSON.stringify(r)}`);
-    // the pairing sits between the tabs (race and profession pickers) and the play buttons
+    // the pairing sits between the tabs (race and profession pickers) and the footer
     if (r.p.top < r.tabs.bottom - 1 || r.p.bottom > r.form.top + 1) throw new Error(`mobile: pairing panel overlaps the pickers or the buttons: ${JSON.stringify(r)}`);
     await page.locator('#pairing').scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(out, 'pairing-mobile.png') });
@@ -923,7 +929,12 @@ try {
     await page.goto(base);
     await page.waitForSelector('#prof-picker .prof-card', { state: 'attached', timeout: 30000 });
     await page.waitForTimeout(500);
+    await menuView(page, 'soldier');
     await tabsFit('#menu .panel', '#menu-tabs .ui-tab', 'menu');
+    await menuView(page, 'play');
+    await page.waitForTimeout(250);
+    const front = await overflowing('#menu .panel');
+    if (front.length) throw new Error(`the Play page needs a scroll bar: ${front.join(', ')}`);
     await page.goto(`${base}/?solo`);
     await page.waitForSelector('#respawn:not([hidden]) .shop', { timeout: 60000 });
     await page.evaluate(() => { // the most crowded deploy sheet a match usually has: five Field Relays beside the War Hall
@@ -2428,6 +2439,123 @@ try {
     await page.screenshot({ path: path.join(out, 'duel-yard-extra.png') });
   });
 
+  // The landing page: every page opens and shows its content, settings changed here hold in a battle, and the welcome comes once.
+  await scenario(browser, 'landing', async (page) => {
+    await page.goto(base);
+    await page.waitForSelector('#welcome .wl-go', { timeout: 30000 });       // a browser that never saw the game
+    await page.screenshot({ path: path.join(out, 'landing-welcome.png') });
+    await page.fill('#wl-name', 'Ember');
+    await page.click('#welcome .ghost');
+    if ((await page.inputValue('#name')) !== 'Ember') throw new Error('the callsign from the welcome was lost');
+    const views = { play: /Training[\s\S]*Join online battle[\s\S]*You fight as[\s\S]*What's new/, soldier: /Terran[\s\S]*Pairing/, gear: /Solo armory/, guide: /How a battle goes[\s\S]*Two seats[\s\S]*Lifewright/, news: /December 2026[\s\S]*Known problems/, settings: /(?=[\s\S]*Graphics)(?=[\s\S]*Sound)[\s\S]*Move forward/ };
+    for (const [id, want] of Object.entries(views)) {
+      await menuView(page, id);
+      await page.waitForTimeout(250);
+      const text = await page.innerText(`.view[data-view=${id}]`);
+      if (!want.test(text)) throw new Error(`the ${id} page lacks its content: ${text.slice(0, 300)}`);
+      const wide = await page.evaluate((v) => { const e = document.querySelector(`.view[data-view=${v}]`); return e.scrollWidth > e.clientWidth + 1; }, id);
+      if (wide) throw new Error(`the ${id} page is wider than its frame`);
+      await page.screenshot({ path: path.join(out, `landing-${id}.png`) });
+      if (id === 'news' && /For hosts|MAX_MATCHES/.test(text)) throw new Error('notes for hosts are shown to players');
+    }
+    // a key and an option changed on the menu are there in the battle
+    await page.locator('.cb-row', { hasText: 'Autorun' }).locator('.cb-key').first().click();
+    await page.keyboard.press('KeyU');
+    await page.locator('.cb-opt', { hasText: 'Swing assist' }).locator('input').uncheck();
+    await menuView(page, 'guide'); await menuView(page, 'settings');
+    if (!/^U$/.test((await page.locator('.cb-row', { hasText: 'Autorun' }).locator('.cb-key').first().innerText()).trim())) throw new Error('the new key was not kept');
+    await menuView(page, 'play');
+    await page.click('#play-solo');
+    await page.waitForFunction(() => window.starfall?.game?.controls?.bindings, null, { timeout: 60000 });
+    const got = await page.evaluate(() => { const c = window.starfall.game.controls; return { key: c.bindings.autorun, assist: c.swingAssist }; });
+    if (!JSON.stringify(got.key).includes('KeyU') || got.assist !== false) throw new Error(`settings from the menu did not reach the battle: ${JSON.stringify(got)}`);
+    await page.goto(base);
+    await page.waitForSelector('#menu-nav .ui-tab', { timeout: 30000 });
+    await page.waitForTimeout(500);
+    if (await page.isVisible('#welcome')) throw new Error('the welcome came a second time');
+  });
+
+  // The training match (DESIGN §17.22), from the welcome to the win, with the real keys, mouse buttons and screens.
+  await scenario(browser, 'training', async (page) => {
+    await page.goto(base);
+    await page.waitForSelector('#welcome .wl-go', { timeout: 30000 });
+    await page.evaluate(() => localStorage.setItem('starfall.nolock', 'true'));
+    await page.click('#welcome .wl-go');
+    await page.waitForFunction(() => window.starfall?.game?.net.match?.training, null, { timeout: 60000 });
+    const D = (fn, arg) => page.evaluate(fn, arg);
+    const at = async (id, limit = 60000) => {
+      await page.waitForFunction((w) => { const t = window.starfall.game.net.match.training; return t.id === w && !t.done; }, id, { timeout: limit })
+        .catch(async () => { throw new Error(`training: "${id}" did not come, at ${await D(() => { const t = window.starfall.game.net.match.training; return `${t.id} ${t.have}/${t.need}`; })}`); });
+      await page.waitForTimeout(250);
+    };
+    const shot = async (id) => { await page.waitForTimeout(300); await page.screenshot({ path: path.join(out, `training-${id}.png`) }); };
+    // The view follows a point: `where` is 'mark' (the light), 'foe' or 'hall'; the keys and buttons are pressed for real.
+    const look = (where) => D((w) => {
+      clearInterval(window.trainLook);
+      window.trainLook = w && setInterval(() => {
+        const g = window.starfall?.game, m = g?.net?.match; if (!m || !g.soldier) return;
+        const me = m.players.get(g.myId), foe = [...m.players.values()].find((p) => p.team !== me.team);
+        const to = w === 'foe' ? foe?.pos : w === 'hall' ? m.teams[1 - me.team].stronghold : m.training.state();
+        if (to?.x === undefined) return;
+        g.soldier.yaw = Math.atan2(-(to.x - g.soldier.pos.x), -(to.z - g.soldier.pos.z)); g.soldier.pitch = g.soldier.rig.pitch = 0;
+      }, 30);
+    }, where);
+    const near = (where, d) => page.waitForFunction(([w, l]) => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), foe = [...m.players.values()].find((p) => p.team !== me.team);
+      const to = w === 'foe' ? foe?.pos : w === 'hall' ? m.teams[1 - me.team].stronghold : m.training.state();
+      return to?.x !== undefined && Math.hypot(to.x - g.soldier.pos.x, to.z - g.soldier.pos.z) < l;
+    }, [where, d], { timeout: 90000 });
+    await at('move'); await page.mouse.move(640, 300); await shot('move');
+    await look('mark');
+    await page.keyboard.down('KeyW'); await at('sprint'); await shot('sprint');
+    await page.keyboard.down('ShiftLeft'); await at('strike'); await page.keyboard.up('ShiftLeft');
+    await look('foe'); await near('foe', 2.4); await page.keyboard.up('KeyW'); await shot('strike');
+    await page.mouse.down(); await at('guard'); await page.mouse.up();
+    await shot('guard');
+    await page.mouse.down({ button: 'right' }); await at('break'); await page.mouse.up({ button: 'right' });
+    await shot('break');
+    const stagger = await D(() => Object.entries(window.starfall.game.actionBar.layout).find(([, id]) => id === 'melee.stagger')?.[0]);
+    if (!stagger) throw new Error('Stagger is not on the action bar');
+    if (!(await page.innerText('#training-card')).includes('(')) throw new Error(`the card does not name the key: ${await page.innerText('#training-card')}`);
+    for (let i = 0; i < 30 && (await D(() => window.starfall.game.net.match.training.id)) === 'break'; i++) { await page.keyboard.press(/\d/.test(stagger) ? `Digit${stagger}` : `Key${stagger}`); await page.waitForTimeout(500); }
+    await at('duel'); await shot('duel');
+    await D(() => { const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId); [...m.players.values()].find((p) => p.team !== me.team).hp = 20; });   // the fight itself: tests/training.test.js
+    await page.keyboard.down('KeyW'); await page.mouse.down(); await at('loot', 90000); await page.mouse.up();
+    await look('mark'); await near('mark', 1.6); await page.keyboard.up('KeyW'); await shot('loot');
+    for (let i = 0; i < 20 && (await D(() => window.starfall.game.net.match.training.id)) === 'loot'; i++) { await page.keyboard.press('KeyE'); await page.waitForTimeout(400); }
+    await look(null);
+    await at('chair'); await page.waitForSelector('#respawn:not([hidden]) .take-command', { timeout: 20000 }); await shot('chair');
+    await page.click('.take-command');
+    await at('hire'); await shot('hire');
+    await page.keyboard.press('KeyB');
+    await at('build');
+    await page.keyboard.press('Digit2'); await page.waitForTimeout(400); await shot('build');
+    for (const [x, y] of [[760, 330], [520, 330], [640, 260], [800, 420], [480, 420], [860, 300], [420, 300]]) {
+      if (await D(() => [...window.starfall.game.net.match.structures.values()].some((e) => e.type === 'armory'))) break;
+      await page.mouse.move(x, y); await page.waitForTimeout(300); await page.mouse.click(x, y); await page.waitForTimeout(500);
+    }
+    if (!(await D(() => [...window.starfall.game.net.match.structures.values()].some((e) => e.type === 'armory')))) throw new Error('no Armory could be placed with the mouse near the start view');
+    await fastForward(page, 12);
+    await at('order', 90000); await shot('order');
+    await page.mouse.click(700, 320, { button: 'right' });
+    await at('leave'); await shot('leave');
+    await page.click('#cmd-leave');
+    await at('deploy'); await page.waitForSelector('#respawn:not([hidden]) #deploy-btn', { timeout: 20000 }); await shot('deploy');
+    await page.waitForFunction(() => !document.getElementById('deploy-btn').disabled, null, { timeout: 30000 });
+    await page.click('#deploy-btn');
+    await at('siege'); await look('hall'); await page.mouse.move(640, 300); await shot('siege');
+    await D(() => { const g = window.starfall.game, m = g.net.match; m.teams[1 - m.players.get(g.myId).team].stronghold.hp = 60; });   // a few swings instead of a minute of them
+    await page.keyboard.down('KeyW'); await page.mouse.down();
+    await page.waitForFunction(() => window.starfall.game.net.match.over, null, { timeout: 120000 });
+    await page.mouse.up(); await page.keyboard.up('KeyW'); await look(null);
+    await page.waitForFunction(() => /TRAINING COMPLETE/i.test(document.body.innerText), null, { timeout: 20000 });
+    await shot('end');
+    const over = await D(() => ({ won: window.starfall.game.net.match.over.winner === window.starfall.game.net.match.players.get(window.starfall.game.myId).team, saved: localStorage.getItem('starfall.training') }));
+    if (!over.won || !/done/.test(over.saved)) throw new Error(`the end of the training: ${JSON.stringify(over)}`);
+    await page.click('button:has-text("Play a real battle")');
+    await page.waitForFunction(() => { const m = window.starfall?.game?.net?.match; return m && !m.training; }, null, { timeout: 60000 });
+  });
+
   // A.6 attack timing bar: visible below the crosshair (cooling, pulse, reload), plus settings toggle.
   await scenario(browser, 'attack-bar', async (page) => {
     await aimStart(page);
@@ -2499,15 +2627,11 @@ try {
     }, sel);
     const version = await page.textContent('#version');
     if (!/Release 0 · v\d+\.\d+\.\d+/.test(version)) throw new Error(`${tag}: version label is "${version}"`);
-    await page.locator('#open-howto').scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(out, `onboarding-menu-${tag}.png`) });
-    await page.click('#open-howto');
-    await page.waitForSelector('.ob-howto', { state: 'visible' });
-    const hp = await fits('.ob-howto');
+    await menuView(page, 'guide');
+    const hp = await fits('.view[data-view=guide]');
     if (hp.l < 0 || hp.r > hp.w + 1 || hp.t < 0 || hp.b > hp.h + 1) throw new Error(`${tag}: How to play overflows ${JSON.stringify(hp)}`);
     await page.screenshot({ path: path.join(out, `onboarding-howto-${tag}.png`) });
-    await page.keyboard.press('Escape');
-    if (await page.isVisible('.ob-howto')) throw new Error(`${tag}: Escape did not close How to play`);
     await page.goto(`${base}/?solo`);
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await deployKey(page); // deploy
@@ -3486,10 +3610,11 @@ try {
     // as a guest: the sheet explains
     await page.goto(url);
     await page.waitForSelector('#account[data-state=out]', { timeout: 30000 });
-    await page.click('#open-workshop');
+    await openWorkshop(page);
     if (!/Sign in/.test(await page.textContent('#workshop-gate'))) throw new Error('a guest was not told to sign in');
     await noOverflow(page, `${tag} workshop guest`);
-    await page.click('#workshop-back');
+    await page.click('#workshop .lob-go');
+    if (!(await page.isVisible('#account input[name=username]'))) throw new Error('Sign in on the gear page did not open the form');
     const [m1, m2, rr, ft, fd] = await addItems(app.db, acct, [
       makeItem('armor.weave.chest', 1, [{ id: 'headshot', roll: 0.3 }]), makeItem('armor.weave.chest', 1, [{ id: 'tight_spread', roll: 0.6 }]),
       makeItem('armor.weave.chest', 3, [{ id: 'headshot', roll: 0.8 }]), makeItem('armor.weave.chest', 2), makeItem('armor.weave.chest', 3, [{ id: 'max_hp', roll: 0.5 }]),
@@ -3498,7 +3623,7 @@ try {
     await page.addInitScript(([key, session]) => { localStorage.setItem(key, JSON.stringify(session)); }, ['starfall.session', { token: reg.token, username: user, expiresAt: reg.expiresAt }]);
     await page.goto(url);
     await page.waitForSelector('#account[data-state=in]', { timeout: 30000 });
-    await page.click('#open-workshop');
+    await menuView(page, 'gear');      // signed in: the stash comes first
     await page.waitForSelector('#workshop-stash .ws-card', { timeout: 10000 });
     if ((await page.locator('#workshop-stash .ws-card').count()) !== 5) throw new Error('the stash grid should show five items');
     if ((await page.locator('#workshop-stash .ws-grid > *').count()) !== 60) throw new Error('the stash grid should have 60 places');
@@ -3575,8 +3700,8 @@ try {
       await noOverflow(page, `${tag} workshop result`);
       await page.screenshot({ path: path.join(out, `workshop-${tag}-salvage.png`) });
     }
-    await page.click('#workshop-back');
-    if (!(await page.locator('#workshop').isHidden())) throw new Error('Back should close the workshop');
+    await menuView(page, 'play');
+    if (await page.locator('#workshop').isVisible()) throw new Error('leaving the Gear page should close the workshop');
   }
   const wsDir = path.join(stateDir, 'workshop-db');
   rmSync(wsDir, { recursive: true, force: true });

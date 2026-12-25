@@ -4,7 +4,7 @@
 
 import { loadBindings } from './keybinds.js';
 import {
-  tipsFor, howToPlay, shouldShowTips, markTipsSeen, resetTips, tipCursor,
+  tipsFor, howToPlay, guide, shouldShowTips, markTipsSeen, resetTips, tipCursor,
 } from './onboarding-data.js';
 import './onboarding.css';
 
@@ -78,6 +78,33 @@ export function mountHowTo(player = () => '') {
     dispose() { window.removeEventListener('keydown', onKey, true); window.removeEventListener(HOWTO_EVENT, onEvent); back.remove(); },
   };
   return api;
+}
+
+/** The How to play page of the menu. `onTraining` starts the training match. */
+export function renderGuide(host, player, onTraining) {
+  const G = guide(loadBindings(player));
+  const part = (cls, title, ...nodes) => { const s = h('section', `gd-${cls}`); s.append(h('h3', null, title), ...nodes); return s; };
+  const list = (tag, items) => { const l = h(tag); for (const [a, b] of items) { const li = h('li'); li.append(h('b', null, a), h('span', null, b)); l.append(li); } return l; };
+  const intro = h('div', 'gd-intro'), go = h('button', 'gd-go', 'Start training');
+  go.type = 'button'; go.onclick = onTraining;
+  const words = h('div');
+  words.append(h('h2', null, 'How to play'), h('p', null, G.goal));
+  intro.append(words, go);
+  const seats = h('div', 'gd-two');
+  for (const s of G.seats) { const d = h('div'); d.append(h('b', null, s.title), h('p', null, s.text)); seats.append(d); }
+  const profs = h('ul');
+  for (const p of G.professions) { const li = h('li'), b = h('b', null, p.name); b.append(h('small', null, p.role)); li.append(b, h('span', null, p.text)); profs.append(li); }
+  const keys = h('div', 'gd-two');
+  for (const t of G.keys) {
+    const d = h('div'), dl = h('dl');
+    for (const [key, what] of t.rows) { const dt = h('dt'); dt.append(h('kbd', null, key)); dl.append(dt, h('dd', null, what)); }
+    d.append(h('b', null, t.title), dl);
+    keys.append(d);
+  }
+  const change = h('button', 'link', 'Change your keys in Settings');
+  change.type = 'button'; change.dataset.go = 'settings';
+  host.replaceChildren(intro, part('battle', 'How a battle goes', list('ol', G.battle)), part('seats', 'Two seats', seats),
+    part('duel', 'Fighting with a blade', list('ul', G.duel)), part('keys', 'Keys', keys, change), part('profs', 'Seven professions', profs));
 }
 
 /**

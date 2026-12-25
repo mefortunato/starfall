@@ -39,6 +39,8 @@ export const PANELS = {
 
   'duel-panel': { region: 'top', order: 11, priority: 100, steps: [] },   // Duel Yard only: score and rival level (systems/duel.js)
 
+  'training-card': { region: 'top', order: 12, priority: 100, steps: [] },   // training only: the step at hand (systems/training.js)
+
   // ---- left column
   'target-frame': { region: 'left', order: 10, priority: 100, steps: [] },
   'fields-list': { region: 'left', order: 20, priority: 20, steps: ['title', 'hide'], titleH: 22, movable: true, modes: { commander: { region: 'right', order: 15 } } },

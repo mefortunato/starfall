@@ -127,6 +127,7 @@ export class Game {
     this.setRole(this.role);
     this.keys = new Set();      // held keys for the commander's camera
     this.mouse = { left: false, right: false };
+    this.endText = null;        // { win, sub, again }: a system's own words for the end screen (systems/training.js)
     this.inputMode = null;      // set by a system that takes over the soldier's input: { ownsAmmo(w), ownHit(msg), onKill(msg), onCreatureKill(msg), helpText(), actionRay() }; systems/aim.js is the one user
     this.chatting = false;
     this.showScores = false;
@@ -145,8 +146,9 @@ export class Game {
     const at = this.map.bases[this.team];
     this.world.warmUp(new THREE.Vector3(at.x, 0, at.z), 3);
     this.lighting.syncMaterials();
-    if (!welcome.sys?.duel) this.hud.toast(`You fight for ${this.teamDef.name}. ${this.teamDef.motto}`, 'info', 6000);
-    if (!welcome.sys?.duel) this.hud.chat(null, `Battle on map ${this.seed}. Destroy the enemy ${structureName('stronghold', 1 - this.team)} to win.`, 'sys');
+    const scripted = this.scripted = !!(welcome.sys?.duel || welcome.sys?.training);   // the Duel Yard and the training match speak for themselves
+    if (!scripted) this.hud.toast(`You fight for ${this.teamDef.name}. ${this.teamDef.motto}`, 'info', 6000);
+    if (!scripted) this.hud.chat(null, `Battle on map ${this.seed}. Destroy the enemy ${structureName('stronghold', 1 - this.team)} to win.`, 'sys');
     if (welcome.over) this.onEnd({ winner: welcome.over.winner, time: welcome.over.time, stats: welcome.over.stats });
 
     this.last = performance.now();

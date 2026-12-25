@@ -1,11 +1,13 @@
 /* Sandbox Armory (title screen, solo play). */
 
-#open-armory.over { border-color: var(--sf-clay); color: #ffd6c8; }
+#gear-line.over { border-color: var(--sf-clay); color: #ffd6c8; }
 
 .armory {
   position: fixed; inset: 0; z-index: 20; display: flex; justify-content: center; align-items: flex-start;
   padding: 2vh 12px; overflow-y: auto; background: #060a0fcc; text-align: left; font-family: var(--sf-font); color: var(--sf-text);
 }
+.armory.embedded { position: static; padding: 0; background: none; overflow: visible; }
+.armory.embedded .arm-sheet { max-width: none; padding: 0; border: 0; background: none; box-shadow: none; }
 .arm-sheet {
   width: 100%; max-width: 1080px; padding: 18px 22px 22px; border: 1px solid var(--sf-line-soft); border-radius: 2px;
   background: var(--sf-panel); box-shadow: var(--sf-shadow);

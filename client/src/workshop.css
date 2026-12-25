@@ -5,6 +5,8 @@
   position: fixed; inset: 0; z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding: 2vh 12px; overflow-y: auto;
   background: #060a0fcc; text-align: left; font-family: var(--sf-font); color: var(--sf-text);
 }
+.workshop.embedded { position: static; padding: 0; background: none; overflow: visible; }
+.workshop.embedded .ws-sheet { max-width: none; width: 100%; padding: 0; border: 0; background: none; box-shadow: none; backdrop-filter: none; }
 .workshop[hidden] { display: none; }
 .workshop .ws-sheet { max-width: 1000px; }
 .workshop button { font: inherit; cursor: pointer; border-radius: var(--sf-radius-sm); border: 1px solid var(--sf-line); background: var(--sf-ink); color: var(--sf-accent-hi); padding: 6px 12px; }

@@ -18,7 +18,14 @@ npm install
 npm run dev          # http://localhost:3000, hot reload for the client
 ```
 
-Pick **Solo vs AI** (the whole match runs in your browser) or **Join online battle** (the match runs on the server;
+The first time you open the game it offers **Training**: a guided match of about five minutes that takes you through both
+seats (walk, fight, guard, loot, build, order, siege). You can skip any step (**F8**) or leave, and play it again from the menu; `/?training` goes straight there.
+
+The menu has six pages: **Play** (ways to play, side, seat, bots, team size), **Soldier** (race, look, profession), **Gear**
+(your stash and the workshop with an account, the solo armory without one), **How to play**, **What's new** (`CHANGELOG.md`) and **Settings**
+(graphics, sound, combat options, every key). Sign in or create an account at the top right.
+
+Pick **Play solo against the AI** (the whole match runs in your browser) or **Join online battle** (the match runs on the server;
 open more tabs or machines to fill seats). `/?solo` and `/?online` skip the menu. **Match browser** (online) lists the running matches, joins one or creates your own (gear budget, team size 2-10, bot skill, 3 or 5 Control Fields, alien pressure); a pre-deploy screen shows the match, its gear budget and, when signed in, your stash: pick the gear you bring (up to three one-click buttons reselect the last loadouts you brought; soldier gear and commander modules each up to the budget; win and you keep it, lose and it is gone unless banked in the Vault, leaving early counts as a loss). When an online match with accounts ends, the winners draft the loot (everything found and not banked, plus the losers' brought gear) one item each in contribution order, 20 s per pick; your result (kept, lost, banked, picked) is saved to your stash. Signed-in players also earn **catalysts** for feats in online matches (kills, structure damage, healing, field holds, banking and more; up to 3 per match plus 1 for a win), stored per family. **Menu → Workshop** (signed-in players) spends them: merge two copies of an item into a higher tier, fuse a trait onto another item, reroll a trait's roll, or salvage a tier 3+ item into a catalyst, each with a preview of the cost and result. Guests and solo play keep nothing. When the server has accounts, the menu offers **Sign in / Create account** (username and password); otherwise it says guests only.
 
 Checks (see `CLAUDE.md` for details):
@@ -117,7 +124,7 @@ bring Breach Rams to break the enemy's gate walls on the way to the stronghold.
 **Moving the HUD windows:** the combat log, team window, Control Fields list, chat and kill feed can be moved (soldier and commander view). Drag a window by its title bar (the dotted grip; the chat and kill feed have a small tab on top); it snaps flush (a 4 px gap) to the edges of other windows, aligns with their tops, bottoms, lefts and rights, and snaps to the screen and column edges. A faint line and outline show what it will snap to. **Hold Alt** while dragging to turn snapping off; **Esc** cancels a drag. A window stays on screen and clear of the action bar and vitals row, and never lands on top of another window. Double-click a title bar to fold the window (the log also has a fold button); the log and chat have a resize corner. Positions are saved in your browser per screen type (desktop, phone landscape, phone portrait) and follow the screen edges when the window is resized. **Controls (F10) > HUD windows > Reset layout** puts everything back. On touch screens windows only move after **Unlock layout** in the same place (it locks again after 45 s idle).
 
 **First run:** a small tips card walks you through the soldier controls (6 steps) or the commander's (4 steps) once; it never
-blocks play, and **Skip tips** ends it. The same text is under **How to play** on the menu and in the key-binding screen
+blocks play, and **Skip tips** ends it. The same text is under **How to play** in the Esc menu (the menu's own How to play page tells more) and in the key-binding screen
 (**F10** or the Keys button), which also has **Show tips again** to replay it. The menu shows the game version (Release 0).
 
 **Soldier** (first person; you aim every swing and shot yourself; every key below is remappable in the key-binding screen, **F10** or the
@@ -177,7 +184,7 @@ goes away once you deploy. Every weapon card lists its **special attacks**; hove
 read what each does: effect, cost, cooldown, cast time, range and what your race and profession change. The deploy sheet and
 the Stronghold services screen split the loadout into three tabs, **Unit**, **Primary weapon** and **Extras** (each tab names what you
 picked), so they fit the screen without scrolling; the deploy map sits beside them. The menu likewise has **Character**,
-**Profession** and **Match & options** tabs, and the gear window **Weapons & abilities** and **Commander modules** (hold a
+**Profession** tabs, and the gear window **Weapons & abilities** and **Commander modules** (hold a
 dragged item over a tab to open it); arrow keys move between tabs.
 
 **Gear:** I opens your gear (equipment, pack, commander modules): click to equip or unequip, drag between slots,
@@ -199,7 +206,7 @@ interrupts. **F** lunges, **Shift** sprints, the wheel zooms out. **U** changes 
 bot's unit and **J** the bot's level. **K** picks the profession whose extra moves you fight with and **L** the bot's (with **Shift**: the rank I to III); **Q** and **R** are
 those moves (for a Deadeye: gun or blade, and reload). **O** sets how far apart a round starts (5, 12, 20 or 40 m).
 
-**Sandbox Armory (solo):** on the title screen, open **Armory** to practise with any gear. Pick a gear budget
+**Sandbox Armory (solo):** on the menu, open **Gear** and **Solo armory** to practise with any gear. Pick a gear budget
 (Fresh 0 · Skirmish 8 · Veteran 24 · Unlimited), then fill your soldier slots (6 armor pieces, 3 implant sockets, two weapon mods, a
 program, a utility) and your four commander module slots with any item at any tier, choosing its traits and their rolls.
 Soldier gear and modules each get the full budget. Presets fill everything in one click. The loadout is remembered and

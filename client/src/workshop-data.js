@@ -24,6 +24,7 @@ export const RATE_RETRY_MIN_MS = 1000;
 export const WORKSHOP_TEXT = {
   title: 'Workshop',
   open: 'Workshop',
+  signIn: 'Sign in',
   guest: 'Sign in to use the workshop. Your stash and catalysts belong to your account.',
   noAccounts: 'The workshop needs accounts, which are off on this server (guests only).',
   loading: 'Loading your stash...',

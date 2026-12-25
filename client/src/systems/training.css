@@ -1,0 +1,36 @@
+/* The training match (systems/training.js): the step card, the label of the light to walk to, and a glow on what to press. */
+#training-card { width: 460px; max-width: 92vw; padding: 10px 14px 12px; background: #0b1118e6; border: 1px solid #ffb84d66; border-top: 3px solid #ffb84d; pointer-events: auto; text-align: left; }
+#training-card header, #training-card footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#training-card small { font-size: 12px; letter-spacing: 0.06em; color: #ffb84d; }
+#training-card b { display: block; margin: 2px 0; font: 700 21px/1.2 'Barlow Condensed', sans-serif; color: #fff; }
+#training-card p { margin: 0 0 8px; font-size: 14.5px; line-height: 1.4; color: #dbe7f2; }
+#training-card.done { border-color: #6fe39a; }
+#training-card.done p { color: #6fe39a; font-weight: 600; }
+#training-card .tr-skip { display: flex; align-items: center; gap: 6px; min-height: 0; padding: 2px 6px; font-size: 12px; background: none; border: 1px solid transparent; color: #b9c6d3; cursor: pointer; }
+#training-card .tr-skip:hover, #training-card .tr-skip:focus-visible { color: #fff; border-color: #ffffff44; }
+#training-card .tr-bar { flex: 1; height: 4px; background: #ffffff1f; }
+#training-card .tr-bar i { display: block; height: 100%; background: #ffb84d; transition: width 0.3s; }
+#training-card .tr-pips { display: flex; gap: 5px; }
+#training-card .tr-pips:empty { display: none; }
+#training-card .tr-pips i { width: 14px; height: 8px; border: 1px solid #ffb84d; }
+#training-card .tr-pips i.on { background: #ffb84d; }
+/* Over the deploy sheet: one flat strip along the bottom of the screen. */
+#training-card.over { position: fixed; left: 50%; bottom: 6px; transform: translateX(-50%); z-index: 60; width: min(1000px, 96vw); padding: 7px 16px 8px; background: #0b1118; display: grid; grid-template-columns: 210px 1fr auto; column-gap: 20px; align-items: center; }
+#training-card.over header, #training-card.over footer { display: contents; }
+#training-card.over small { grid-area: 1 / 1; align-self: end; }
+#training-card.over b { grid-area: 2 / 1; margin: 0; align-self: start; }
+#training-card.over p { grid-area: 1 / 2 / 3 / 3; margin: 0; }
+#training-card.over .tr-skip { grid-area: 1 / 3 / 3 / 4; }
+#training-card.over :is(.tr-bar, .tr-pips) { display: none; }
+/* What the lesson does not need: the alien threat, its perks and the commander's advisor. */
+body.training :is(#threat-badge, [data-hud-panel='perk-xp'], [data-hud-panel='advisor']) { display: none !important; }
+#training-mark { position: absolute; left: 0; top: 0; padding: 3px 9px; font-size: 13px; font-weight: 600; color: #1a1205; background: #ffb84d; pointer-events: none; white-space: nowrap; }
+#training-mark[hidden] { display: none; }
+
+@keyframes tr-glow { 50% { box-shadow: 0 0 0 5px #ffb84d44; } }
+body[data-training='chair'] .take-command,
+body[data-training='build'] #cmd-build .bb[data-type='armory'],
+body[data-training='leave'] #cmd-leave,
+body[data-training='deploy'] #deploy-btn,
+body[data-training='hire'] #workers .wk-hire { outline: 2px solid #ffb84d; outline-offset: 2px; animation: tr-glow 1.2s infinite; }
+@media (prefers-reduced-motion: reduce) { body.training :is(.take-command, .bb, #cmd-leave, #deploy-btn) { animation: none !important; } }

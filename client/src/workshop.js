@@ -12,8 +12,8 @@ if (globalThis.document) import('./workshop.css');
  * Mounts the sheet into `host`. `account` is the account controller (state(), onChange(), stash(), post()).
  * Returns { open(), close(), isOpen() }; `onBack` runs when the Back button is pressed.
  */
-export function mountWorkshop(host, account, { onBack }) {
-  host.className = 'workshop';
+export function mountWorkshop(host, account, { onBack, onSignIn, embedded = false } = {}) {
+  host.className = `workshop${embedded ? ' embedded' : ''}`;
   host.hidden = true;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
   const btn = (cls, text, onclick) => { const b = el('button', cls, text); b.type = 'button'; if (onclick) b.onclick = onclick; return b; };
@@ -26,7 +26,9 @@ export function mountWorkshop(host, account, { onBack }) {
 
   function header() {
     const head = el('div', 'lob-head');
-    head.append(el('h2', null, T.title), btn('lob-back', T.back, () => { close(); onBack?.(); }));
+    head.append(el('h2', null, T.title));
+    if (embedded) return head;               // a page of the menu: the navigation leads away from it
+    head.append(btn('lob-back', T.back, () => { close(); onBack?.(); }));
     head.querySelector('button').id = 'workshop-back';
     return head;
   }
@@ -36,6 +38,7 @@ export function mountWorkshop(host, account, { onBack }) {
     const { available } = account.state();
     const p = el('p', 'ws-note', available === false ? T.noAccounts : T.guest); p.id = 'workshop-gate';
     sheet.append(p);
+    if (available && onSignIn) sheet.append(btn('lob-go', T.signIn, onSignIn));
   }
 
   function render() {

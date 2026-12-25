@@ -3,6 +3,8 @@
 
 import { comboLabel, defaultBindings } from './keybinds.js';
 import { SLOT_NAMES } from './controls-data.js';
+import { PROFESSIONS } from '../../shared/game/professions-data.js';
+import { ROLE_LABEL, cardBlurb } from './profession-picker.js';
 
 export const TIPS_KEY = 'starfall.tips';
 export const SEATS = ['soldier', 'commander'];
@@ -64,6 +66,40 @@ export function howToPlay(k, touch = false) {
   ];
 }
 
+/** The How to play page of the menu: longer than the panel, for reading before a battle. Keys come from `k`, the bindings. */
+export function guide(k) {
+  return {
+    goal: 'Two teams, two bases, one rule: the team whose soldiers destroy the enemy stronghold wins. Every seat on both sides can be a person or the AI, so a battle is always full.',
+    battle: [
+      ['Deploy', 'Pick a unit and a place to start. Better units cost credits, which you earn by fighting, and buildings your commander puts up.'],
+      ['Grow', 'The commander spends flux on buildings. Extractors on glowing wells and Haulers fetching ore bring more of it.'],
+      ['Take ground', 'Hold the Control Fields, clear the beasts\' camps for gear, and meet the enemy on the lanes between the bases.'],
+      ['Break through', 'Gather the team, get past the turrets and walls, and bring the stronghold down.'],
+    ],
+    seats: [
+      { title: 'Soldier', text: 'First person, with a blade in hand. You fight, find gear, level up, and pick a profession that decides what else you can do.' },
+      { title: 'Commander', text: 'From above. You build the base, research, train units of your own and tell the soldiers where to go. One per team; the AI does it if nobody wants to.' },
+    ],
+    duel: [
+      ['A guard stops a swing', 'Raise it just in time and whoever struck you stands open for a moment.'],
+      ['Stagger breaks a guard', 'It is slow, but a guard does not help against it.'],
+      ['A swing stops a Stagger', 'Hit first, while they wind up, and it never lands.'],
+    ],
+    professions: Object.values(PROFESSIONS).map((p) => ({ name: p.name, role: ROLE_LABEL[p.role], text: cardBlurb(p) })),
+    keys: [
+      { title: 'Soldier', rows: [
+        [keysOf(k, ['forward', 'strafeLeft', 'back', 'strafeRight']), 'Move'], [keyOf(k, 'sprint'), 'Sprint'], [keyOf(k, 'jump'), 'Jump'],
+        ['Left mouse', 'Attack'], ['Right mouse', 'Guard (hold)'], [slotKeys(k), 'Actions on the bar'], [keyOf(k, 'interact'), 'Pick up, open, use'],
+        [keyOf(k, 'targetNext'), 'Mark an enemy'], [keyOf(k, 'gear'), 'Your gear'], [keyOf(k, 'perksPanel'), 'Your perks'], [keyOf(k, 'actionBook'), 'All your actions'],
+      ] },
+      { title: 'Commander', rows: [
+        ['1-9 0', 'Pick a building'], ['Left mouse', 'Place it, select'], ['R', 'Rotate it'], ['B', 'Hire a Hauler'], ['Right mouse', 'Order soldiers or units'],
+        ['W S', 'Pan'], ['A D', 'Turn the view'], ['Wheel', 'Zoom'], ['Space', 'Back to your base'],
+      ] },
+    ],
+  };
+}
+
 // ---------------------------------------------------------------- once-only storage
 
 /** The seats whose tips were already shown: { soldier: 1, ... }. A broken or missing record counts as none. */
@@ -96,4 +132,30 @@ export function tipCursor(count) {
     back() { if (i > 0) i--; return i; },
     skip() { done = true; },
   };
+}
+
+// ---------------------------------------------------------------- the training match and the first visit
+
+export const TRAINING_KEY = 'starfall.training';
+/** What a browser that has played before holds; any of them means "not new". */
+const PLAYED_KEYS = ['starfall.name', 'starfall.soloSeed', 'starfall.role', 'starfall.team', TIPS_KEY];
+
+/** How far this browser's player got with training: null (never asked), 'later', 'started' or 'done'. */
+export function trainingState(store) {
+  try {
+    const v = JSON.parse(store?.getItem(TRAINING_KEY) ?? 'null');
+    return ['later', 'started', 'done'].includes(v) ? v : null;
+  } catch { return null; }
+}
+
+/** Remember it; 'done' stays done. A finished training also covers the first-run tips of both seats. */
+export function setTraining(store, value) {
+  if (trainingState(store) === 'done') return;
+  try { store?.setItem(TRAINING_KEY, JSON.stringify(value)); } catch { /* private mode or full */ }
+  if (value === 'done') for (const seat of SEATS) markTipsSeen(store, seat);
+}
+
+/** Is this the first time the game is opened here? Then the page offers the training before anything else. */
+export function firstVisit(store) {
+  try { return trainingState(store) === null && PLAYED_KEYS.every((k) => !store?.getItem(k)); } catch { return false; }
 }

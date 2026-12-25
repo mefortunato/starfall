@@ -295,10 +295,10 @@ const h = (tag, cls, text) => {
  * non-movement commands). `ctl` is the Controls: ctl.bindings, ctl.saveBindings(), ctl.resetBindings().
  * Returns { open(), close(), toggle(), el }.
  */
-export function mountKeybindScreen(ctl, root) {
-  const back = h('div', 'cb-backdrop');
+export function mountKeybindScreen(ctl, root, { inline = false } = {}) {
+  const back = h('div', inline ? 'cb-inline' : 'cb-backdrop');
   back.hidden = true;
-  const panel = h('div', 'cb-panel sheet');
+  const panel = h('div', inline ? 'cb-panel' : 'cb-panel sheet');
   back.append(panel);
   root.append(back);
   let capturing = null, pendingMod = null, note = '';
@@ -310,7 +310,7 @@ export function mountKeybindScreen(ctl, root) {
     const close = h('button', 'ghost small', 'Close');
     close.onclick = () => api.close();
     head.append(close);
-    panel.append(head, h('p', 'cb-help', 'Click a key box, then press the new key. Shift/Ctrl/Alt combinations work for everything except movement. A/D strafe instead of turning while the right mouse button is held. Saved for your callsign. Mouse: hold right button to mouse-look, left button to orbit the camera, both to run forward, wheel to zoom.'));
+    panel.append(head, h('p', 'cb-help', 'Click a key box, then press the new key. Shift, Ctrl and Alt combinations work for everything except movement. Saved for your callsign.'));
     if (note) panel.append(h('p', 'cb-note', note));
     const cols = h('div', 'cb-cols');
     for (const g of GROUPS) {
@@ -437,7 +437,7 @@ export function mountKeybindScreen(ctl, root) {
     const report = h('button', 'ghost small', 'Report a bug or idea');
     report.onclick = () => window.dispatchEvent(new CustomEvent('starfall:feedback'));
     const tipsAgain = h('button', 'ghost small', 'Show tips again');
-    tipsAgain.onclick = () => { window.dispatchEvent(new CustomEvent('starfall:tips-again')); api.close(); };
+    tipsAgain.onclick = () => { window.dispatchEvent(new CustomEvent('starfall:tips-again')); if (inline) { note = 'The tips will show in your next battle.'; render(); } else api.close(); };
     foot.append(reset, howto, report, tipsAgain, h('small', null, 'Right-click a key box to clear it.'));
     panel.append(foot);
   };
@@ -452,7 +452,7 @@ export function mountKeybindScreen(ctl, root) {
   };
   const onKeyDown = (e) => {
     if (back.hidden) return;
-    if (!capturing) { if (e.code === 'Escape') { api.close(); e.preventDefault(); e.stopImmediatePropagation(); } return; }
+    if (!capturing) { if (e.code === 'Escape' && !inline) { api.close(); e.preventDefault(); e.stopImmediatePropagation(); } return; }
     e.preventDefault(); e.stopImmediatePropagation();
     if (e.repeat) return;
     if (e.code === 'Escape' && capturing.cmd !== 'clearTarget') { capturing = null; render(); return; }
@@ -467,7 +467,7 @@ export function mountKeybindScreen(ctl, root) {
   };
   window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp, true);
-  back.addEventListener('mousedown', (e) => { if (e.target === back) api.close(); });
+  if (!inline) back.addEventListener('mousedown', (e) => { if (e.target === back) api.close(); });
 
   const api = {
     el: back,

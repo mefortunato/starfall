@@ -2351,3 +2351,25 @@ and call the assault when half have arrived.
 
 **Not measured:** people playing it. Watch whether three unit kinds are enough, whether the assault bonus decides matches by itself, and
 whether the commander's attention is stretched too thin early.
+
+### 17.22 The front door and the training match (owner request 2026-12-25; built 2026-12-25)
+
+**The menu** is a landing page: Play, Soldier, Gear, How to play, What's new, Settings, and the account at the top right. Play and Soldier fit
+one screen; the others scroll. What's new is `CHANGELOG.md` itself, with a dot on the tab when this browser has seen an older release.
+
+**The training match** is a solo match with its own system (`systems/training.js`, numbers in `training-data.js`) and 14 steps: walk, sprint,
+strike, guard, break a guard, win a fight, take loot, take the chair, hire a Hauler, build an Armory, give an order, leave the chair, deploy
+at the front, destroy the stronghold.
+
+- **It teaches the real game.** Every step is done with the ordinary keys, buttons and screens and is judged by the ordinary rules. There are no
+  practice versions of anything. The card on screen says what to do, a light shows where, and the button it is about glows.
+- **Nobody can fail.** Neither you nor the sparring partner drops below a floor of health until the fight you are meant to win. No timer. F8
+  finishes a step for you.
+- **Both seats.** The step between them is the real deploy screen, where the chair is offered, so a beginner learns where to find it.
+- **It ends in a win.** The enemy stronghold is weak and your team has a Field Relay in front of it.
+- **Always the same map** (`TRAINING.seed`), without lanes, camps in the way, or an AI commander on either side.
+
+**First visit.** A browser with no trace of the game gets one question: training or the menu. Whoever played before is not asked. The Play page
+recommends training until it was finished once. The older tips card (R0.4) shows in the first real battle only if training was not finished.
+
+**Not measured:** a real beginner. Watch where they press F8, whether guarding is learnt from two blows, and whether the commander half is too short.
