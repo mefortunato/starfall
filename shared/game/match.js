@@ -112,6 +112,7 @@ export class Match {
   systemData(name, p) {
     let out;
     for (const s of this.systems) {
+      if (p.role === 'spectator' && !s.observe) continue;
       const d = s[name]?.(p);
       if (d !== undefined) (out ??= {})[s.id] = d;
     }
@@ -154,10 +155,28 @@ export class Match {
     return client;
   }
 
+  /**
+   * Registers a spectator: a viewer without a seat. Its stand-in player has no team and no position and is not in
+   * `players`, so it changes nothing in the simulation. It gets what everyone gets (both teams, no fog of war), nothing
+   * sent to one team (team chat, notes, alerts), and the data of the systems marked `observe` (systems/index.js).
+   * Who may watch, and how far behind the live match, is the caller's business (server/spectate.js).
+   */
+  addObserver(send) {
+    const client = { send, observer: true, player: { id: 0, team: null, role: 'spectator', name: '', bot: null, alive: false, client: null } };
+    this.clients.add(client);
+    return client;
+  }
+
+  /** The whole match as a spectator sees it now: what a stream of an observer's messages can start from. */
+  observerWelcome(client) {
+    const w = this.welcome(client.player);
+    return { ...w, players: w.players.map((e) => { const p = this.players.get(e.id); return { ...e, kills: p.kills, deaths: p.deaths, hp: Math.ceil(p.hp) }; }) };
+  }
+
   removeClient(client) {
     this.clients.delete(client);
     const p = client.player;
-    if (!p) return;
+    if (!p || client.observer) return;
     this.removePlayer(p);
     this.broadcast({ t: 'sys', m: `${p.name} left the battle.` });
     this.balance(p.team);
@@ -191,6 +210,7 @@ export class Match {
 
   message(client, msg) {
     if (!msg || typeof msg !== 'object') return;
+    if (client.observer) { if (msg.t === 'ping') client.send({ t: 'pong', c: msg.c }); return; } // a spectator only watches
     const p = client.player;
     if (!p) { if (msg.t === 'join') this.join(client, msg); return; }
     switch (msg.t) {
@@ -1000,8 +1020,8 @@ export class Match {
       const p = c.player;
       if (!p) continue;
       const snap = {
-        t: 'snap', time: r2(this.time), ps, st, aims, flux: flux[p.team],
-        me: [Math.ceil(p.hp), Math.floor(p.credits), p.alive ? -1 : Math.max(0, r2(p.respawnAt - this.time)), p.deployReady ? 1 : 0,
+        t: 'snap', time: r2(this.time), ps, st, aims, flux: c.observer ? flux : flux[p.team], // a spectator: both teams, and no `me`
+        me: c.observer ? null : [Math.ceil(p.hp), Math.floor(p.credits), p.alive ? -1 : Math.max(0, r2(p.respawnAt - this.time)), p.deployReady ? 1 : 0,
           this.combat.engagedOf(p), this.combat.inCombat(p) ? 1 : 0],
       };
       const sys = this.systemData('snapshot', p);

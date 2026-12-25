@@ -189,9 +189,14 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
       if (ws.bufferedAmount > 1024 * 1024) { ws.terminate(); return; }
       ws.send(JSON.stringify(msg));
     };
+    const sendRaw = (text) => { // the spectators' stream is one text for all of them (spectate.js)
+      if (ws.readyState !== ws.OPEN) return;
+      if (ws.bufferedAmount > 1024 * 1024) { ws.terminate(); return; }
+      ws.send(text);
+    };
     // account: { id, username } once a join carried a valid session token; null for guests. The Match never sees it.
     // entry/client: the match this connection is in (set by the lobby; null until it joins or names one).
-    const conn = { ws, send, addr, join: null, account: null, entry: null, client: null, bucket: new TokenBucket(cfg.messageBurst, cfg.messagesPerSec), drops: 0, refused: false };
+    const conn = { ws, send, sendRaw, addr, join: null, account: null, entry: null, client: null, bucket: new TokenBucket(cfg.messageBurst, cfg.messagesPerSec), drops: 0, refused: false };
     conns.add(conn);
     peak = Math.max(peak, conns.size);
 

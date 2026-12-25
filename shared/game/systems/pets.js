@@ -509,6 +509,7 @@ export default function pets(match) {
 
   return {
     id: 'pets',
+    observe: true, // spectators see it (index.js)
 
     tick(dt) {
       if (match.over || !byId.size) return;

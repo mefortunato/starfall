@@ -86,6 +86,9 @@
 //       petMods(mods, owner) { return mods; }, // a pet's multipliers when soldier owner calls it ({ hpMul, dmgMul, speedMul, repairMul, regenShare }; personal perks)
 //       actionParam(value, p, actionId, key) { return value; }, // an action's `range`, `cast` (seconds) or `castBreak` for soldier p (synergies, DESIGN §17.8)
 //       messages: { mytype(p, msg, client) {} }, // client → match messages this system owns
+//       observe: true,                        // spectators get this system's welcome and snapshot data too. Only for data about
+//                                             // the world both teams share: the hooks are then also called with a stand-in
+//                                             // player { team: null, role: 'spectator' } without a position (Match.addObserver)
 //       welcome(p) { return data; },          // sent once on join as welcome.sys[id]
 //       snapshot(p) { return data; },         // per client, every tick, as snap.sys[id] (omit if undefined)
 //       filterMessage(msg, p) { return msg; }, // every broadcast, welcome and snapshot on its way to p's client (not direct

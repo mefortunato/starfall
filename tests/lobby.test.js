@@ -106,7 +106,7 @@ test('create, list, join, leave', () => {
   const list = guest.last('list');
   assert.equal(list.matches.length, 1);
   const row = list.matches[0];
-  assert.deepEqual(Object.keys(row).sort(), ['age', 'connected', 'id', 'main', 'name', 'players', 'seats', 'settings', 'state', 'time']);
+  assert.deepEqual(Object.keys(row).sort(), ['age', 'connected', 'id', 'main', 'name', 'players', 'seats', 'settings', 'state', 'time', 'watching']);
   const dump = JSON.stringify(list);
   assert.ok(!dump.includes('10.0.0.1') && !dump.includes('user1'), 'no address or account in a listing');
   assert.equal(row.state, 'playing');

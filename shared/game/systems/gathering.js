@@ -215,6 +215,7 @@ export default function gathering(match) {
 
   return {
     id: 'gathering',
+    observe: true, // spectators see it (index.js)
 
     onSpawn(p) { if (p.role === 'soldier') { const c = st(p); c.ore = 0; c.from = null; } },
     onLeave(p) { if (carry.has(p)) { if (p.alive && p.pos) dropLoad(p); carry.delete(p); } },

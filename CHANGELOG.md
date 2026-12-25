@@ -3,6 +3,17 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## Watch a battle · v0.2 · 25 December 2026
+
+### New
+- Watch a match without taking a seat: press Watch in the match browser. The camera follows a player from behind, and you can switch between everyone on the field.
+- A free camera: press Space and fly anywhere over the map.
+- Watch a battle on the Play page shows bots fighting bots.
+- To keep battles fair, you see them 60 seconds late once people are playing, and you cannot join a battle you have watched.
+
+### For hosts
+- New settings: `MAX_SPECTATORS`, `SPECTATE_DELAY_SECONDS` and `SPECTATE_ADDRESS_LOCK` (`docs/DEPLOY.md`). Guests are recognised by address, so two people in one household cannot play and watch the same match unless you set the last one to `0`.
+
 ## A front door and a first lesson · v0.2 · 25 December 2026
 
 A new menu, and a training match for anyone who has never played.

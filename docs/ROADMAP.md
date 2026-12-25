@@ -227,6 +227,16 @@ As built: systems `production`, `warband`, `starfall`, `assault` (match and clie
 
 Tests: `tests/training.test.js`, `tests/landing.test.js`; smoke `landing`, `training`.
 
+## Track S: spectators (owner request 2026-12-25; DESIGN §17.23)
+
+| ID | Package | Status |
+|---|---|---|
+| S.1 | Watching a match: delayed stream, seat lock, caps, Watch in the match browser | built 2026-12-25 |
+| S.2 | The spectator's view: camera behind a player, switching, free camera, team lists, bots-only battle in the page (`?watch`) | built 2026-12-25 |
+| S.3 | Ideas, not decided: replays from the same tape, watch a team mate while waiting to respawn, an automatic director, a place in the next battle's queue | open |
+
+Tests: `tests/spectate.test.js`, `tests/spectate-view.test.js`; smoke `spectate`, `spectate-hud`, `spectate-online`.
+
 ## Track V: visual quality (independent)
 
 Renderer and art upgrades that don't change rules. Can run beside any phase; touches only client files. Measure frame

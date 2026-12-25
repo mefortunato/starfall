@@ -90,6 +90,7 @@ export default function escalation(match) {
 
   return {
     id: 'escalation',
+    observe: true, // spectators see it (index.js)
     tick() {
       while (next !== null && match.time >= next) advance();
       if (match.time >= nextRaid) { raid(); nextRaid = match.time + E.raidEvery; }

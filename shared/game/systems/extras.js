@@ -117,6 +117,7 @@ export default function extras(match) {
 
   return {
     id: 'extras',
+    observe: true, // spectators see it (index.js)
     tick(dt) {
       if (match.tickCount % 10 === 0 || match.tickCount === undefined) for (const p of match.players.values()) if (p.role === 'soldier') promote(p);
       each('tick', dt);

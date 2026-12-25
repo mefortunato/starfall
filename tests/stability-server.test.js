@@ -159,7 +159,7 @@ test('rapid join/leave from many sockets leaves a consistent match', async () =>
     await until(() => s.app.stats().open === 0, 5000);
     const m = s.app.match;
     assert.equal(humans(s.app).length, 0);
-    assert.equal(m.clients.size, 0);
+    assert.equal([...m.clients].filter((c) => !c.observer).length, 0); // (the spectators' tape stays: server/spectate.js)
     for (const t of m.teams) {
       assert.equal(t.commander, null, 'no orphaned commander seat');
       assert.equal(players(s.app).filter((p) => p.team === t.id && p.role === 'soldier').length, m.soldiers, 'bots filled back up');

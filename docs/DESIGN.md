@@ -2373,3 +2373,30 @@ at the front, destroy the stronghold.
 recommends training until it was finished once. The older tips card (R0.4) shows in the first real battle only if training was not finished.
 
 **Not measured:** a real beginner. Watch where they press F8, whether guarding is learnt from two blows, and whether the commander half is too short.
+
+### 17.23 Spectators (owner request 2026-12-25; built 2026-12-25)
+
+Anyone may watch a match without taking a seat. A spectator sees everything (both teams, no fog of war), so the rules are about keeping that
+out of the battle. Numbers: `SPECTATE` in `server/lobby-data.js`; code: `server/spectate.js`.
+
+**What keeps it fair.** Two limits, because each covers what the other cannot.
+
+- **The picture is 60 s old.** The server holds it back; the client never has anything newer. This is the limit that works against a friend on
+  voice chat, a second account or a VPN: positions and plans are stale by the time they are told. What stays useful after a minute is where
+  buildings stand and roughly what a team is teching towards.
+- **Who has watched a battle cannot play in it.** The lock is on the account and on the address, starts with the first moment they see, and ends
+  with that battle. The reverse holds too: whoever has a seat cannot watch.
+- A match with only bots has nobody to protect: it is shown live and leaves no lock. When the first person takes a seat, the picture stands
+  still until it is 60 s behind.
+- Team chat, orders' notes and alerts sent to one team never reach a spectator, spectators cannot chat, and players see only how many watch.
+- At most 8 people watch one match. They take no player's seat. The list shows how many are watching.
+
+**The known price.** Guests are recognised by address, so two people in one household cannot have one play and the other watch the same match. A
+host who wants that sets `SPECTATE_ADDRESS_LOCK=0`; accounts are still checked and the delay still holds.
+
+**The view.** Behind a player, in third person: the camera swings round with them, the mouse turns it, and it goes back behind them when the mouse
+rests. Arrow keys, mouse buttons, number keys or a click on the lists change player; F keeps to one team. When a player falls the camera waits
+with them until they are back. Space lets the camera fly free anywhere over the map; a click on the minimap takes it there. Commanders are not on the field and
+cannot be followed; the free camera is the way to look at their work.
+
+**Solo.** Watch a battle on the Play page (`?watch`) is a battle of bots in the page, live. It is also the easiest way to look at bot behaviour.

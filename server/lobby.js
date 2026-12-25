@@ -5,13 +5,14 @@
 // Guarantees: every field of a create request is validated against server/lobby-data.js; a connection is in at most one
 // match and its messages only reach that match; list rows carry no addresses, accounts or player names; matches are
 // bounded (LOBBY.maxMatches, per-address creation limits) and the server says `busy` instead of degrading.
-// Protocol (docs/ARCHITECTURE.md): client `lobby { op: 'list' | 'create' | 'join' | 'leave' }`, server `lobby { k }`.
+// Protocol (docs/ARCHITECTURE.md): client `lobby { op: 'list' | 'create' | 'join' | 'watch' | 'leave' }`, server `lobby { k }`.
 
 import { randomBytes, randomInt } from 'node:crypto';
 import { TICK_RATE } from '../shared/constants.js';
 import { Match } from '../shared/game/match.js';
 import { TokenBucket, RateTable } from './limiter.js';
-import { SETTING_OPTIONS, CREATOR_FIELDS, SIZE, SETTING_DEFAULTS, RETIRED_SETTINGS, NAME, LOBBY, LOBBY_TEXT } from './lobby-data.js';
+import { createSpectators } from './spectate.js';
+import { SETTING_OPTIONS, CREATOR_FIELDS, SIZE, SETTING_DEFAULTS, RETIRED_SETTINGS, NAME, LOBBY, SPECTATE, LOBBY_TEXT } from './lobby-data.js';
 
 const DT = 1 / TICK_RATE;
 const ID = /^[a-z0-9]{1,12}$/;
@@ -119,6 +120,11 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     entry.seats = new Map();                         // player id -> { account | null, bring: [stash uids] }
     entry.settle = null;
     entry.overAt = null;
+    entry.spectators ??= createSpectators({
+      delay: cfg.spectateDelay ?? SPECTATE.delay, max: cfg.maxSpectators ?? SPECTATE.perMatch, addressLock: cfg.spectateAddressLock ?? SPECTATE.addressLock,
+      seated: (conn) => seatedIn(entry, conn), onRefused: (conn, code) => { detach(conn); err(conn, code); },
+    });
+    entry.spectators.start(m);
     return m;
   }
 
@@ -143,11 +149,19 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
   const humans = (e) => { let n = 0; for (const p of e.match.players.values()) if (!p.bot) n++; return n; };
   const seatsOf = (e) => e.settings.size * 2;
   const stateOf = (e) => (e.match.over ? 'ended' : e.conns.size ? 'playing' : 'waiting');
+  /** Does this person hold a seat in the entry's game: over this connection, their account, or (guests) their address? */
+  const seatedIn = (e, conn) => {
+    for (const c of e.conns) {
+      if (!c.client?.player) continue;
+      if (c === conn || (conn.account?.id != null && c.account?.id === conn.account.id) || ((cfg.spectateAddressLock ?? SPECTATE.addressLock) && conn.addr && c.addr === conn.addr)) return true;
+    }
+    return false;
+  };
 
   function publicRow(e) {
     return {
       id: e.id, name: e.name, main: e.isMain, settings: { ...e.settings }, players: humans(e), connected: e.conns.size, seats: seatsOf(e),
-      state: stateOf(e), age: Math.round((wall() - e.createdAt) / 1000), time: Math.round(e.match.time),
+      state: stateOf(e), age: Math.round((wall() - e.createdAt) / 1000), time: Math.round(e.match.time), watching: e.spectators.size,
     };
   }
 
@@ -175,6 +189,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
   function detach(conn) {
     const e = conn.entry;
     if (!e) return null;
+    if (conn.watch) { e.spectators.remove(conn); conn.entry = null; return e; }
     logAimFlags(e);
     try { e.match.removeClient(conn.client); } catch (x) { log.error?.('leave', x); }
     e.conns.delete(conn);
@@ -188,7 +203,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     if (e.closed) return;
     e.closed = true;
     if (why !== 'closed') settleOnClose(e); // a server shutdown ('closed') saves nothing: gear brought is never lost to a restart
-    for (const conn of [...e.conns]) {
+    for (const conn of [...e.conns, ...e.spectators.list()]) {
       detach(conn);
       conn.send({ t: 'lobby', k: 'left', id: e.id, why });
     }
@@ -196,8 +211,9 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     if (e === main) main = null;
   }
 
-  function canJoin(e) {
+  function canJoin(e, conn) {
     if (e.closed) return 'closed';
+    if (e.spectators.locked(conn)) return 'watched';
     if (e.conns.size >= seatsOf(e) + 2) return 'full'; // every soldier seat and both commander seats
     return null;
   }
@@ -228,9 +244,24 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     if (!ID.test(id)) return err(conn, 'unknown');
     const e = entries.get(id);
     if (!e) return err(conn, 'unknown');
-    const no = canJoin(e);
+    const no = canJoin(e, conn);
     if (no) return err(conn, no);
     attach(conn, e);
+    return { ok: true, entry: e };
+  }
+
+  /** Watch a match without a seat: a delayed stream (spectate.js). `id` defaults to the public match. */
+  function watch(conn, msg) {
+    if (conn.entry) return err(conn, 'busyself');
+    const id = msg.id === undefined ? MAIN_ID : typeof msg.id === 'string' ? msg.id.toLowerCase() : '';
+    const e = id === MAIN_ID ? ensureMain() : ID.test(id) ? entries.get(id) : null;
+    if (!e) return err(conn, 'unknown');
+    const no = e.closed ? 'closed' : e.spectators.refusal(conn);
+    if (no) return err(conn, no);
+    conn.entry = e;
+    e.spectators.add(conn);
+    conn.send({ t: 'lobby', k: 'watching', ...publicRow(e), delay: e.spectators.guarded ? e.spectators.delay : 0 });
+    e.spectators.begin(conn);
     return { ok: true, entry: e };
   }
 
@@ -238,7 +269,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
   function quickJoin(conn) {
     if (conn.entry) return { ok: true, entry: conn.entry };
     const e = ensureMain();
-    const no = canJoin(e);
+    const no = canJoin(e, conn);
     if (no) return err(conn, no);
     attach(conn, e, false);
     return { ok: true, entry: e };
@@ -260,6 +291,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
       case 'list': conn.send({ t: 'lobby', k: 'list', matches: list(), max: maxMatches }); return { ok: true };
       case 'create': return create(conn, msg);
       case 'join': return join(conn, msg);
+      case 'watch': return watch(conn, msg);
       case 'leave': return leave(conn);
       default: return err(conn, 'bad');
     }
@@ -271,10 +303,16 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
    * the connection's own match, and only to it. Returns false when the message was refused.
    */
   function route(conn, msg, bring = null) {
+    if (conn.watch) { // a spectator only watches: to play they leave first, and then the lock decides
+      if (msg.t === 'ping') conn.send({ t: 'pong', c: msg.c });
+      else if (msg.t === 'join') err(conn, 'busyself');
+      return false;
+    }
     if (msg.t === 'join') {
       if (!conn.entry && !quickJoin(conn).ok) return false;
       const e = conn.entry;
       const ids = (bring ?? []).map((b) => b.suid);
+      if (e.spectators.locked(conn)) { outcomes?.release(ids, e.matchId); err(conn, 'watched'); detach(conn); return false; } // checked here too: they may have signed in, or watched in another window, since they came in
       if (e.match.over || e.settle || e.closed) { outcomes?.release(ids, e.matchId); err(conn, 'closed'); detach(conn); return false; }
       if (conn.account?.id && [...e.seats.values()].some((s) => s.account === conn.account.id)) { outcomes?.release(ids, e.matchId); err(conn, 'busyself'); detach(conn); return false; }
       const place = seatFor(e, msg);
@@ -288,7 +326,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
         throw x;
       }
       const pid = conn.client?.player?.id;
-      if (pid !== undefined) { e.seats.set(pid, { account: conn.account?.id ?? null, bring: ids }); outcomes?.remember(conn.account?.id ?? null, ids); } // P5.5: the newest loadout preset
+      if (pid !== undefined) { e.spectators.guard(); e.seats.set(pid, { account: conn.account?.id ?? null, bring: ids }); outcomes?.remember(conn.account?.id ?? null, ids); } // P5.5: the newest loadout preset
       else outcomes?.release(ids, e.matchId);
       return true;
     }
@@ -307,6 +345,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
    */
   async function prepareBring(conn, msg) {
     if (msg.t !== 'join' || msg.bring === undefined || msg.bring === null || (Array.isArray(msg.bring) && !msg.bring.length)) return { ok: true, items: [] };
+    if (conn.watch) return err(conn, 'busyself');
     if (!conn.entry && !quickJoin(conn).ok) return { ok: false };
     const e = conn.entry;
     if (e.match.over || e.settle || e.closed) return err(conn, 'bring', { m: 'This match has already ended.' });
@@ -350,12 +389,12 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
       c.client = e.match.addClient(c.send);
       try { if (c.join) e.match.message(c.client, c.join); } catch (x) { log.error?.('rejoin', x); } // one bad join must not take the process down
       const pid = c.client?.player?.id;
-      if (pid !== undefined) e.seats.set(pid, { account: c.account?.id ?? null, bring: [] });
+      if (pid !== undefined) { e.spectators.guard(); e.seats.set(pid, { account: c.account?.id ?? null, bring: [] }); }
     }
   }
 
   /**
-   * One scheduler pass (call it TICK_RATE times a second). Every match somebody is connected to is owed one tick; they run
+   * One scheduler pass (call it TICK_RATE times a second). Every match somebody is connected to (or watches) is owed one tick; they run
    * most-owed first (ties: least recently run) until the pass budget is spent. A match that does not fit owes the tick to the
    * next pass, and a debt past maxOwedTicks is dropped, so a crowded server slows every match a little instead of letting one
    * starve or bursting to catch up. Also the end-of-match bookkeeping and garbage collection.
@@ -364,7 +403,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     const t0 = now();
     pass++;
     const active = [];
-    for (const e of entries.values()) if (e.conns.size) { e.owed = Math.min(maxOwed, e.owed + 1); active.push(e); }
+    for (const e of entries.values()) if (e.conns.size || e.spectators.size) { e.owed = Math.min(maxOwed, e.owed + 1); active.push(e); }
     active.sort((a, b) => b.owed - a.owed || a.lastPass - b.lastPass);
     for (let i = 0; i < active.length; i++) {
       const e = active[i];
@@ -379,6 +418,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
           log.matchEnd?.({ seed: e.seed, winner: e.match.over.winner, seconds: e.match.over.time, humans: humans(e) });
         }
         if (e.match.draft?.on && e.match.draft.done && !e.settle) settle(e);
+        e.spectators.tick();
       } catch (x) { log.error?.('tick', x); }
       const ms = now() - t1;
       e.tickMs = e.tickMs ? e.tickMs * 0.95 + ms * 0.05 : ms;
@@ -432,7 +472,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
         }
         continue;
       }
-      if (e.match.over && e.endedAt !== null && t - e.endedAt >= (cfg.endedCloseSeconds ?? LOBBY.endedCloseSeconds) * 1000) close(e, 'ended');
+      if (e.match.over && e.endedAt !== null && t - e.endedAt >= ((cfg.endedCloseSeconds ?? LOBBY.endedCloseSeconds) + (e.spectators.size ? e.spectators.delay : 0)) * 1000) close(e, 'ended');
       else if (!e.conns.size && e.emptySince !== null && t - e.emptySince >= (cfg.emptyCloseSeconds ?? LOBBY.emptyCloseSeconds) * 1000) close(e, 'empty');
     }
   }

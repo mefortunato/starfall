@@ -27,6 +27,9 @@ Needs Node 20 or newer (22.13 or newer if you use a local SQLite file for accoun
 | `MAX_MATCHES` | 4 | Matches held at once, the default public match included (P5.2). A create past it is answered `busy`. Each running match costs about 2 ms of CPU per tick in a 5v5 (50 ms tick period), so 4 fit comfortably on one small core |
 | `MATCHES_PER_ADDRESS` | 1 | Live matches one address or account may have created |
 | `LOBBY_GUEST_CREATE` | on | `0` requires an account to create a match (guests can still join) |
+| `MAX_SPECTATORS` | 8 | People watching one match; `0` turns watching off |
+| `SPECTATE_DELAY_SECONDS` | 60 | How far behind the match spectators see it once a person plays in it; `0` = live |
+| `SPECTATE_ADDRESS_LOCK` | on | Whoever has watched a game cannot play in it, recognised by account and by address. `0` = by account only: people behind one address (a household, a LAN) may then watch and play the same match, and so may a guest with a second window |
 | `GEAR_BUDGET` | fresh | Gear budget of the default public match: `fresh`, `skirmish`, `veteran`, `unlimited` (created matches pick their own) |
 | `ALIEN_PRESSURE` | normal | Alien escalation of the default public match: `low`, `normal`, `high` |
 | `EMPTY_CLOSE_SECONDS` | 60 | A created match nobody is connected to closes after this long (also the time to rejoin it) |

@@ -1,7 +1,7 @@
 // Server settings: defaults from limits-data.js, overridden by environment variables. See docs/DEPLOY.md for the list.
 
 import { LIMITS, FEEDBACK } from './limits-data.js';
-import { LOBBY, SETTING_OPTIONS } from './lobby-data.js';
+import { LOBBY, SETTING_OPTIONS, SPECTATE } from './lobby-data.js';
 import { MATCH } from '../shared/game/data.js';
 
 const num = (v, d, lo, hi) => {
@@ -34,6 +34,9 @@ export function loadConfig(env = process.env, over = {}) {
     perAddressMatches: Math.round(num(env.MATCHES_PER_ADDRESS, LOBBY.perAddressMatches, 1, 16)),
     emptyCloseSeconds: num(env.EMPTY_CLOSE_SECONDS, LOBBY.emptyCloseSeconds, 1, 3600),
     endedCloseSeconds: num(env.ENDED_CLOSE_SECONDS, LOBBY.endedCloseSeconds, 1, 3600),
+    spectateDelay: num(env.SPECTATE_DELAY_SECONDS, SPECTATE.delay, 0, 600),
+    maxSpectators: Math.round(num(env.MAX_SPECTATORS, SPECTATE.perMatch, 0, 200)),
+    spectateAddressLock: env.SPECTATE_ADDRESS_LOCK === undefined || env.SPECTATE_ADDRESS_LOCK === '' ? SPECTATE.addressLock : flag(env.SPECTATE_ADDRESS_LOCK),
     tickBudgetMs: num(env.TICK_BUDGET_MS, LOBBY.tickBudgetMs, 5, 200),
     messagesPerSec: num(env.MSG_RATE, LIMITS.messagesPerSec, 1, 1000),
     messageBurst: num(env.MSG_BURST, LIMITS.messageBurst, 1, 5000),

@@ -234,6 +234,7 @@ export default function guardSystem(match) {
 
   return {
     id: 'guard',
+    observe: true, // spectators see it (index.js)
 
     // After everyone has moved: blows that fall in the same tick are all judged before any is dealt, so neither side is favoured.
     afterMove(dt) {

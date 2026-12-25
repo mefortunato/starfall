@@ -441,6 +441,7 @@ export default function aliens(match) {
 
   return {
     id: 'aliens',
+    observe: true, // spectators see it (index.js)
 
     tick(dt) {
       if (match.over) return;

@@ -48,6 +48,18 @@ export const LOBBY = {
   draftMaxSeconds: 400,       // a finished match whose draft is still running after this long is drafted out with automatic picks and saved
 };
 
+/**
+ * Spectators (server/spectate.js, DESIGN §17.23). Two limits keep what they see out of the battle: the stream runs `delay`
+ * seconds behind the match once a person plays in it, and whoever has seen a played match cannot take a seat in it.
+ * Overridable: SPECTATE_DELAY_SECONDS (0 = live), MAX_SPECTATORS (0 = no watching), SPECTATE_ADDRESS_LOCK (0 = accounts only).
+ */
+export const SPECTATE = {
+  delay: 60,            // seconds behind the match
+  perMatch: 8,          // people watching one match
+  addressLock: true,    // guests are recognised by their address; off: housemates may watch and play the same match (and so may cheats)
+  keyEvery: 2,          // seconds between the full states a stream can start from
+};
+
 /** Texts the client shows for a lobby `err` (field `code`). */
 export const LOBBY_TEXT = {
   busy: 'The server is hosting as many matches as it can. Join one from the list, or try again in a few minutes.',
@@ -61,4 +73,8 @@ export const LOBBY_TEXT = {
   busyself: 'Leave your current match first.',
   bad: 'That request makes no sense.',
   bring: 'Your gear could not be brought.',
+  watched: 'You have watched this battle, so you cannot join it. You can play in the next one, or in another match.',
+  playing: 'You are playing in this battle, so you cannot watch it. If somebody else on your network is playing, their seat blocks this too.',
+  crowded: 'That match has all the spectators it can take.',
+  nowatch: 'Watching is off on this server.',
 };

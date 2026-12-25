@@ -23,7 +23,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { prepareView, openAndMeasure, describeProblems } from './hud-audit-lib.mjs';
+import { prepareView, openAndMeasure, describeProblems, measure, findProblems } from './hud-audit-lib.mjs';
 import { formatResultLine } from './gate-lib.mjs';
 
 const args = process.argv.slice(2);
@@ -2367,6 +2367,133 @@ try {
     }
   };
   await scenario(browser, 'aiming', aimingCheck);
+
+  // Spectating (DESIGN §17.23) a battle of bots in the page: the camera behind a player, switching by key, click and team, the free camera, a
+  // followed player's death, the minimap click, no way to act, and the end screen.
+  await scenario(browser, 'spectate', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { size: 5, nolock: true });
+    await page.goto(base);
+    await page.click('#play-watch');
+    await page.waitForFunction(() => window.starfall?.game?.spectateCtl?.who != null, null, { timeout: 60000 });
+    const S = () => page.evaluate(() => {
+      const g = window.starfall.game, c = g.spectateCtl, b = g.bodies.get(c.who), p = g.camera.position;
+      return { mode: c.mode, who: c.who, team: g.roster.get(c.who)?.team, alive: b?.alive, dist: b ? Math.hypot(p.x - b.pos.x, p.y - b.pos.y, p.z - b.pos.z) : null, at: [p.x, p.y, p.z], name: g.roster.get(c.who)?.name, card: document.querySelector('.spc-card').innerText, badge: document.querySelector('.spc-badge').innerText };
+    });
+    const need = (ok, what, got) => { if (!ok) throw new Error(`${what}: ${JSON.stringify(got)}`); };
+    await fastForward(page, 45);
+    await page.waitForTimeout(1500);
+    const a = await S();
+    need(a.mode === 'follow' && a.dist < 9 && a.card.includes(a.name) && /live/i.test(a.badge), 'it should follow a player from behind', a);
+    await page.screenshot({ path: path.join(out, 'spectate-follow.png') });
+    const hudSays = await page.evaluate(() => ({ rows: document.querySelectorAll('.spc-row').length, vitals: document.getElementById('vitals').offsetParent !== null, sheet: !document.getElementById('respawn').hidden, you: /you\)/.test(document.getElementById('topbar').innerText) }));
+    need(hudSays.rows >= 10 && !hudSays.vitals && !hudSays.sheet && !hudSays.you, 'the screen should be a spectator\'s', hudSays);
+    await page.keyboard.press('ArrowRight'); await page.waitForTimeout(400);
+    const b = await S();
+    need(b.who !== a.who && b.dist < 9, 'the right arrow should go to the next player', b);
+    await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(300);
+    need((await S()).who === a.who, 'the left arrow should go back', await S());
+    await page.keyboard.press('KeyF'); await page.keyboard.press('KeyF'); await page.waitForTimeout(300);
+    need((await S()).team === 1, 'F twice should keep to the second team', await S());
+    await page.keyboard.press('KeyF');
+    await page.locator('.spc-team').first().locator('.spc-row').nth(1).click(); await page.waitForTimeout(400);
+    const c = await S();
+    need(c.team === 0 && c.mode === 'follow', 'a click on the list should follow that player', c);
+    await page.mouse.move(640, 300); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(100);
+    need((await S()).who === c.who, 'the first click only takes the mouse', await S());
+    await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(300);
+    need((await S()).who !== c.who, 'a click then goes to the next player', await S());
+    // A followed player who falls stays the one followed until they are back.
+    const fell = await page.evaluate(() => { const g = window.starfall.game, m = g.net.match, p = m.players.get(g.spectateCtl.who); if (p.alive) m.kill(p, null, 'blade'); return p.id; });
+    await page.waitForTimeout(500);
+    const d = await S();
+    need(d.who === fell && !d.alive && /respawn/i.test(d.card), 'the camera should stay with the fallen', d);
+    // The free camera.
+    await page.keyboard.press('Space'); await page.waitForTimeout(200);
+    const e = await S();
+    await page.keyboard.down('KeyW'); await page.keyboard.down('KeyE'); await page.waitForTimeout(1200); await page.keyboard.up('KeyW'); await page.keyboard.up('KeyE');
+    const f = await S();
+    need(e.mode === 'free' && Math.hypot(...f.at.map((v, i) => v - e.at[i])) > 8, 'the free camera should fly', { e, f });
+    const mm = await page.locator('#minimap').boundingBox();
+    await page.mouse.click(mm.x + mm.width / 2, mm.y + mm.height / 2); await page.waitForTimeout(700);
+    await page.screenshot({ path: path.join(out, 'spectate-free.png') });
+    need((await S()).mode === 'free', 'a click on the minimap should move the free camera', await S());
+    // A player's own tools stay shut, and nothing reaches the match.
+    for (const k of ['KeyI', 'KeyL', 'KeyB', 'Enter', 'KeyT', 'KeyV']) await page.keyboard.press(k);
+    await page.waitForTimeout(200);
+    const shut = await page.evaluate(() => ({ chat: window.starfall.game.chatting, inv: !!document.querySelector('.inv-back:not([hidden])'), people: [...window.starfall.game.net.match.players.values()].filter((p) => !p.bot).length }));
+    need(!shut.chat && !shut.inv && shut.people === 0, 'a spectator has no tools of a player', shut);
+    await page.keyboard.press('Space'); await page.waitForTimeout(200);
+    need((await S()).mode === 'follow', 'Space should go back to a player', await S());
+    await page.keyboard.down('Tab'); await page.waitForTimeout(200);
+    need(await page.isVisible('#scoreboard'), 'Tab should show the scores');
+    await page.keyboard.up('Tab');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(150); await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+    need(await page.isVisible('#game-menu'), 'Esc should open the menu');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { const m = window.starfall.game.net.match; m.finish(1); });
+    await page.waitForSelector('#endscreen:not([hidden])', { timeout: 10000 });
+    await page.waitForTimeout(400);
+    const end = await page.innerText('#endscreen');
+    need(/Unbound wins/i.test(end) && !/victory|defeat/i.test(end) && /Watch another/.test(end), 'the end screen takes no side', end);
+    await page.screenshot({ path: path.join(out, 'spectate-end.png') });
+  });
+
+  // The spectator's screen with the biggest teams: no two boxes overlap and nothing is cut off, at four sizes and in both cameras.
+  await scenario(browser, 'spectate-hud', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { size: 10, nolock: true });
+    await page.goto(`${base}/?watch`);
+    await page.waitForFunction(() => window.starfall?.game?.spectateCtl?.who != null, null, { timeout: 60000 });
+    const bad = [];
+    for (const [w, hgt] of [[1920, 1080], [1280, 720], [1000, 700], [800, 600]]) {
+      await page.setViewportSize({ width: w, height: hgt });
+      for (const cam of ['follow', 'free']) {
+        await page.evaluate((c) => { const g = window.starfall.game; if (g.spectateCtl.mode !== c) g.spectateCtl.fly(c === 'free'); const r = [...g.roster.values()]; for (let i = 0; i < 4; i++) g.hud.kill(r[i], r[r.length - 1 - i], 'rifle'); }, cam);
+        await page.waitForTimeout(500);
+        const res = findProblems((await page.evaluate(measure)).boxes, w, hgt);
+        if (res.overlaps.length || res.clipped.length) bad.push(describeProblems(res, `${w}x${hgt} ${cam}`));
+        await page.screenshot({ path: path.join(out, `spectate-hud-${w}-${cam}.png`) });
+      }
+    }
+    if (bad.length) throw new Error(bad.flat().join('; '));
+  });
+
+  // Watching a match on the server: live while only bots play; when a person joins, the broadcast stands still until it is behind.
+  await scenario(browser, 'spectate-online', async (page) => {
+    const own = port + 5, at = `http://localhost:${own}`;
+    const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(own), SPECTATE_DELAY_SECONDS: '5', SPECTATE_ADDRESS_LOCK: '0' }, stdio: 'ignore' });
+    try {
+      for (let i = 0; i < 60; i++) { try { if ((await fetch(at)).ok) break; } catch { /* not up yet */ } await new Promise((r) => setTimeout(r, 500)); }
+      await page.goto(at);
+      await setPrefs(page, { nolock: true });
+      await page.goto(at);
+      await page.click('#open-lobby');
+      await page.waitForSelector('.lob-watch', { timeout: 10000 });
+      await page.screenshot({ path: path.join(out, 'spectate-lobby.png') });
+      await page.click('.lob-watch');
+      await page.waitForFunction(() => window.starfall?.game?.spectateCtl?.who != null, null, { timeout: 60000 });
+      const S = () => page.evaluate(() => ({ time: window.starfall.game.time, badge: document.querySelector('.spc-badge').innerText }));
+      await page.waitForTimeout(500);
+      if (!/live/i.test((await S()).badge)) throw new Error(`a match of bots is shown live: ${JSON.stringify(await S())}`);
+      const others = await browser.newContext(), player = await others.newPage();
+      await player.goto(`${at}/healthz`);
+      await player.evaluate(() => new Promise((ok, no) => { const ws = window.ws = new WebSocket(`ws://${location.host}/ws`); ws.onerror = no; ws.onopen = () => ws.send(JSON.stringify({ t: 'join', name: 'Someone', race: 'terran', role: 'soldier' })); ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'snap') { window.at = m.time; ok(); } }; }));
+      await page.bringToFront();
+      await page.waitForFunction(() => /back in/.test(document.querySelector('.spc-badge').innerText), null, { timeout: 5000 });
+      const held = await S();
+      await page.screenshot({ path: path.join(out, 'spectate-hold.png') });
+      await page.waitForFunction((t) => window.starfall.game.time > t + 1, held.time, { timeout: 20000 });
+      const now = await S(), live = await player.evaluate(() => window.at);
+      if (!/5 s behind/.test(now.badge) || live - now.time < 4.5) throw new Error(`the broadcast should run 5 s behind: ${JSON.stringify({ now, live })}`);
+      const next = await others.newPage();   // somebody else comes to watch now: they start in the past too
+
+      await next.goto(`${at}/healthz`);
+      const seen = await next.evaluate(() => new Promise((ok) => { const ws = new WebSocket(`ws://${location.host}/ws`); ws.onopen = () => ws.send(JSON.stringify({ t: 'lobby', op: 'watch' })); ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === 'welcome') ok(m.time); }; }));
+      const liveNow = await player.evaluate(() => window.at);
+      if (liveNow - seen < 4.5) throw new Error(`a new spectator saw ${seen} when the match was at ${liveNow}`);
+    } finally { srv.kill(); }
+  });
 
   // M.1 the Duel Yard (DESIGN §17.19): from the menu button into the ring, the real mouse buttons swing and guard, a guarded blow
   // staggers the rival, a lost and a won duel lead to the next round without a deploy screen, J changes the rival's level.

@@ -41,7 +41,10 @@ export const PANELS = {
 
   'training-card': { region: 'top', order: 12, priority: 100, steps: [] },   // training only: the step at hand (systems/training.js)
 
+  'spectate-badge': { region: 'top', order: 13, priority: 100, steps: [] },   // spectators only (systems/spectate.js): how far behind the match the picture is
+
   // ---- left column
+  'spectate-team0': { region: 'left', order: 10, priority: 90, steps: ['title'], titleH: 24 },   // spectators: one team's soldiers
   'target-frame': { region: 'left', order: 10, priority: 100, steps: [] },
   'fields-list': { region: 'left', order: 20, priority: 20, steps: ['title', 'hide'], titleH: 22, movable: true, modes: { commander: { region: 'right', order: 15 } } },
   advisor: { region: 'left', order: 11, priority: 70, steps: ['title', 'hide'], titleH: 26 },      // the commander's phase and next steps (systems/advisor.js)
@@ -55,6 +58,7 @@ export const PANELS = {
   workers: { region: 'right', order: 20, priority: 30, steps: ['title'], titleH: 26 },
   warband: { region: 'right', order: 21, priority: 40, steps: ['title'], titleH: 26 },             // the commander's units (systems/warband.js)
   'team-window': { region: 'right', order: 30, priority: 25, steps: ['title', 'hide'], titleH: 24, movable: true },
+  'spectate-team1': { region: 'right', order: 12, priority: 90, steps: ['title'], titleH: 24 },
   minimap: { sel: '#side', region: 'right', order: 90, priority: 100, steps: [] },
 
   // ---- centre column (start: toasts and banners; end, from order 60: prompts)
@@ -69,6 +73,7 @@ export const PANELS = {
   'perk-picker': { region: 'centre', order: 64, priority: 100, steps: [] },   // the commander's team perk cards (systems/perks.js)
 
   // ---- bottom row (never shared)
+  'spectate-card': { region: 'bottom', order: 10, priority: 100, steps: [] },   // spectators: who is followed, and the keys
   'action-bar': { region: 'bottom', order: 10, priority: 100, steps: [] },
   'duel-keys': { region: 'bottom', order: 12, priority: 100, steps: [] },   // Duel Yard only: guard break and Lunge, with their cooldowns
   'extra-bar': { region: 'bottom', order: 13, priority: 100, steps: [] },   // charge and the moves of the profession's extra (systems/extras.js)

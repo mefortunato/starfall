@@ -179,7 +179,7 @@ export default function fields(game) {
   // ---------------------------------------------------------------- announcements and cues
 
   const teamLabel = (t) => (t === 0 || t === 1 ? TEAMS[t].short : 'nobody');
-  const mineNow = () => (game.team === 0 || game.team === 1 ? game.team : -1);
+  const mineNow = () => (game.spectating ? -1 : game.team === 0 || game.team === 1 ? game.team : -1);
 
   function renderBanners() {
     const key = queue.items.map((i) => i.id).join();
@@ -311,6 +311,10 @@ export default function fields(game) {
   /** What the held fields give the viewer's team (at their weights), both Bulwarks and dominance: [class, text, tooltip] lines. */
   function bonusLines() {
     if (!dom) return [];
+    if (game.spectating) { // no side of their own: both Bulwarks and the score
+      const all = TEAMS.map((T) => ['', `${T.short} Bulwark: ${dom.bw[T.id] <= 0 ? 'broken' : `-${Math.round(dom.bw[T.id] * 100)}% damage`}`, 'Strongholds take less damage until the enemy holds most of the fields']);
+      return [...all, ['', `Dominance ${dom.d[0]} : ${dom.d[1]}`, `Each held field adds 1 point per ${D.every} s`]];
+    }
     const mine = game.team, theirs = 1 - mine, out = [];
     const w = dom.fx?.[mine] ?? {};
     const wt = (v) => (v < 0.995 ? ` x${Math.round(v * 100)}%` : '');
