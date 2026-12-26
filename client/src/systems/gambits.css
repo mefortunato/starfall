@@ -26,3 +26,12 @@
 #hud .gmb-stand button b { display: block; font-size: 14px; margin-bottom: 3px; }
 #hud .gmb-stand button:hover { border-color: #8fe0ff; }
 #hud .gmb-stand button.locked { opacity: 0.55; border-top-color: #667; cursor: default; }
+/* Small windows: the cards stack, so they are flat. */
+@media (max-width: 960px) {
+  .gmb-stand { gap: 4px; }
+  .gmb-stand .gmb-head { font-size: 12px; line-height: 15px; padding: 2px 8px; }
+  .gmb-stand .gmb-cards { gap: 4px; }
+  #hud .gmb-stand button { width: 216px; padding: 3px 8px; font-size: 11px; line-height: 13px; border-top-width: 2px; }
+  #hud .gmb-stand button b { font-size: 12px; margin-bottom: 0; }
+}
+@media (max-width: 860px) { #hud #cmdbar { gap: 3px; } #hud #cmdbar .bb { padding-top: 2px; padding-bottom: 2px; } } /* room for Feint and False order */

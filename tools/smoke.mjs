@@ -3704,7 +3704,7 @@ try {
     await page.waitForTimeout(2000);
     await page.evaluate(() => {
       const m = window.starfall.game.net.match;
-      m.damageStructure(m.teams[1].stronghold, 1e9, null);
+      m.destroyStructure(m.teams[1].stronghold, null); // (a single blow stops at a Last Stand, §17.29)
     });
     await page.waitForSelector('#endscreen:not([hidden])', { timeout: 5000 });
   });
