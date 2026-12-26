@@ -142,7 +142,7 @@ export class Hud {
       b.style.color = p ? TEAMS[p.team].color : fallback ? '#ddd' : '#ddd';
       return b;
     };
-    const how = structure ? structureName(structure.type, structure.team) : weapon === 'strike' ? 'orbital strike' : WEAPONS[weapon]?.name || weapon || '';
+    const how = structure ? structureName(structure.type, structure.team) : weapon === 'strike' ? 'orbital strike' : weapon === 'star' ? 'falling star' : WEAPONS[weapon]?.name || weapon || '';
     if (killer && killer !== victim) e.append(name(killer), how ? ` [${how}] ` : ' ✕ ', name(victim)); // no weapon when the kill was out of sight (die.hid)
     else if (structure) {
       const sb = el('b', null, structureName(structure.type, structure.team));
@@ -205,7 +205,7 @@ export class Hud {
     $('cmdbar').hidden = mode !== 'commander';
     if (mode !== 'commander') this.root.classList.remove('show-mods');
     $('help').textContent = g.spectating ? '' : mode === 'commander'
-      ? 'W/S pan · A/D turn · Z/C strafe · edges pan · wheel zoom · 1-0 build · R rotate · drag select · N all units · right-click order · Q/X/Y/U powers · M assault · E clear order · Space home · Tab scores'
+      ? 'W/S pan · A/D turn · Z/C strafe · edges pan · wheel zoom · 1-0 build · R rotate · drag select · N all units · right-click order · Q/X/Y/U powers · M assault · J feint · E clear order · Space home · Tab scores'
       : g.inputMode?.helpText() ?? '';
     this.topbar();
     this.vitals();
@@ -426,7 +426,7 @@ export class Hud {
       const b = el('button', `item ${on ? 'on' : ''} ${unlocked ? '' : 'locked'}`);
       b.dataset.unit = U.tier;
       b.append(el('b', null, info.name), el('span', null, U.cost ? `¤ ${U.cost}` : 'free'), el('small', 'unit-weapon', `${info.weapon} · ${U.style}`));
-      if (!unlocked) b.append(el('small', null, `Needs ${need}`));
+      if (!unlocked) b.append(el('small', null, need ? `Needs ${need}` : 'Given up for the Last Stand'));
       for (const t of unitLines(U, getRace(race))) b.append(el('small', null, t));
       const w = cell(b, U.weapon);
       b.title = `${info.text}\n${UNIT_TEXT[U.style]}`;

@@ -1,0 +1,28 @@
+/* The gambits (DESIGN §17.26 to §17.29): prompts, chips, the wiretap's lines and the Last Stand cards. */
+.gmb-prompt {
+  padding: 4px 12px; font: 600 13px/20px var(--sf-font); color: #f2eaff; background: #160e24c8; border: 1px solid #c08bff88; border-radius: 4px;
+  pointer-events: auto; cursor: pointer; z-index: 5; white-space: nowrap;
+}
+.gmb-prompt kbd { display: inline-block; min-width: 18px; padding: 0 5px; margin-right: 6px; text-align: center; background: #c08bff33; border: 1px solid #c08bff; border-radius: 3px; }
+.gmb-prompt.tap { color: #e8fff2; background: #0a2016c8; border-color: #7dffb088; }
+.gmb-prompt.tap kbd { background: #7dffb033; border-color: #7dffb0; }
+.gmb-prompt[hidden], .gmb-chip[hidden], .gmb-tap[hidden], .gmb-stand[hidden] { display: none; }
+.gmb-chip { padding: 4px 12px; font: 600 14px/1.3 var(--sf-font); color: #fff; background: #1c1030dd; border: 1px solid #c08bff; border-radius: 3px; }
+.gmb-chip.foe { background: #2c0e0add; border-color: #ff6a4a; }
+.gmb-chip.shield { background: #0a2230dd; border-color: #8fe0ff; }
+.gmb-tap { width: 250px; padding: 6px 8px 8px; font: 12px/1.35 var(--sf-font); color: #e9eff3; background: #0a1118dd; border: 1px solid #7dffb055; border-radius: 3px; z-index: 6; }
+.gmb-tap .gmb-title { display: flex; justify-content: space-between; font-weight: 600; color: #7dffb0; margin-bottom: 3px; }
+.gmb-tap .gmb-title span, .gmb-tap small { font-weight: 400; color: #b9cbd3; }
+.gmb-tap .gmb-line { display: flex; justify-content: space-between; gap: 8px; }
+.gmb-tap .gmb-line small { white-space: nowrap; }
+.gmb-tap[data-hl="title"] > :not(.gmb-title) { display: none; }
+.gmb-stand { display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; max-width: 100%; }
+.gmb-stand .gmb-head { font: 600 15px/20px var(--sf-font); color: #fff; padding: 3px 12px; background: #2c0e0add; border: 1px solid #ff6a4a; border-radius: 3px; }
+.gmb-stand .gmb-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+#hud .gmb-stand button {
+  width: 178px; padding: 9px 10px; text-align: left; cursor: pointer; pointer-events: auto; font: 12px/16px var(--sf-font); color: #e8f0ff;
+  background: #0a1118ee; border: 1px solid #ffffff33; border-top: 4px solid #8fe0ff; border-radius: 2px;
+}
+#hud .gmb-stand button b { display: block; font-size: 14px; margin-bottom: 3px; }
+#hud .gmb-stand button:hover { border-color: #8fe0ff; }
+#hud .gmb-stand button.locked { opacity: 0.55; border-top-color: #667; cursor: default; }

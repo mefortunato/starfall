@@ -1092,6 +1092,124 @@ try {
 
   // §17.21 war room: the commander opens production at the Machine Works, trains and orders units with the mouse, sees a starfall and calls an
   // assault at a forward relay; the advisor, production card, unit list and assault chip are on screen.
+  // §17.26 to §17.29: the lodestone and the wiretap as a soldier, then the feint, the false order and the Last Stand as the commander.
+  await scenario(browser, 'gambits', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 0, size: 3, nolock: true });
+    await page.goto(`${base}/?solo&nofog`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
+    await fastForward(page, 20);
+    const sys = (id) => page.evaluate((k) => window.starfall.game.systems.find((x) => x.id === k).state, id);
+    const need = (ok, what, v) => { if (!ok) throw new Error(`${what}: ${JSON.stringify(v)}`); };
+    /** Puts my soldier at (x, z), looking at (lx, lz), and keeps everybody else far away. */
+    const stand = (x, z, lx, lz) => page.evaluate(([x, z, lx, lz]) => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId), y = m.terrain.heightAt(x, z) + 0.1;
+      if (!me.alive) m.spawn(me);
+      me.hp = me.maxHp = 5000; me.lastHurt = -99;
+      Object.assign(me.pos, { x, y, z }); g.soldier.pos.set(x, y, z); g.soldier.vel.set(0, 0, 0);
+      g.soldier.yaw = me.yaw = Math.atan2(-(lx - x), -(lz - z)); g.soldier.pitch = -0.12;
+      for (const q of m.players.values()) if (q !== me && q.pos) { q.pos.x = m.map.bases[q.team].x * 1.05; q.pos.z = m.map.bases[q.team].z * 1.05; }
+    }, [x, z, lx, lz]);
+    // A star is coming and a stone lies in front of me, an enemy turret farther on.
+    const spot = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, e = m.teams[1].stronghold, k = (d) => ({ x: e.x * d, z: e.z * d });
+      for (let i = 0; i < 4000 && !m.starfall.next; i++) m.tick(0.05);
+      const at = k(0.5), gun = m.addStructure(1, 'beacon', k(0.42).x, k(0.42).z, 0, 1);
+      m.starfall.next.at = m.time + 22; Object.assign(m.starfall.next.spots[0], k(0.55));
+      m.lodestone.add(at.x, at.z);
+      return { at, gun: { id: gun.id, x: gun.x, z: gun.z } };
+    });
+    await stand(spot.at.x + 1.5, spot.at.z, spot.gun.x, spot.gun.z);
+    await page.waitForTimeout(900);
+    let lode = await sys('lodestone');
+    console.log('    lodestone:', JSON.stringify(lode));
+    need(/Take/.test(lode.prompt ?? '') && lode.stones.length > 0, 'a prompt at the stone', lode);
+    await page.screenshot({ path: path.join(out, 'gambits-stone.png') });
+    await page.keyboard.press('KeyE');
+    await page.waitForFunction(() => window.starfall.game.systems.find((x) => x.id === 'lodestone').state.heavy, null, { timeout: 15000 });
+    await page.waitForTimeout(1500);
+    lode = await sys('lodestone');
+    need(/Throw/.test(lode.prompt ?? '') && /dragging/.test(lode.chip ?? '') && lode.stones.some((s) => s.star >= 0), 'the star is caught', lode);
+    await page.screenshot({ path: path.join(out, 'gambits-carry.png') });
+    await page.keyboard.press('KeyE');
+    await page.waitForFunction(() => !window.starfall.game.systems.find((x) => x.id === 'lodestone').state.heavy, null, { timeout: 15000 });
+    await page.evaluate((gun) => { const m = window.starfall.game.net.match, s = m.lodestone.stones().find((q) => q.live); Object.assign(s, { x: gun.x + 4, z: gun.z }); }, spot.gun);
+    await page.evaluate((id) => { const g = window.starfall.game, m = g.net.match; for (let i = 0; i < 800 && m.starfall.next; i++) m.tick(0.05); if (m.structures.has(id)) throw new Error('the star should have broken the relay'); }, spot.gun.id);
+    // An enemy relay to tap.
+    const relay = await page.evaluate(() => { const g = window.starfall.game, m = g.net.match, e = m.teams[1].stronghold, s = m.addStructure(1, 'beacon', e.x * 0.3, e.z * 0.3, 0, 1); return { id: s.id, x: s.x, z: s.z }; });
+    await stand(relay.x + 5, relay.z, relay.x, relay.z);
+    await page.waitForTimeout(700);
+    need(/Tap/.test((await sys('wiretap')).prompt ?? ''), 'a prompt at the relay', await sys('wiretap'));
+    await page.keyboard.press('KeyE');
+    await page.waitForFunction((id) => window.starfall.game.net.match.wiretap.on(id), relay.id, { timeout: 25000 });
+    await page.evaluate(() => { const m = window.starfall.game.net.match, b = m.teams[0].stronghold; m.setOrder(1, { kind: 'attack', x: b.x * 0.8, z: b.z * 0.8, sid: null }); });
+    await fastForward(page, 10);
+    await page.waitForTimeout(600);
+    const tap = await sys('wiretap');
+    console.log('    wiretap:', JSON.stringify(tap));
+    need(tap.mine.length === 1 && tap.panel && tap.lines.length > 0 && tap.boxes === 1, 'their orders come in', tap);
+    await page.screenshot({ path: path.join(out, 'gambits-wiretap.png') });
+
+    // The commander's side.
+    await page.goto(base);
+    await setPrefs(page, { role: 'commander', team: 0, size: 3 });
+    await page.goto(`${base}/?solo&nofog`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.waitForTimeout(1500);
+    await fastForward(page, 5);
+    const own = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, b = m.teams[0].stronghold, e = m.teams[1].stronghold, k = (d, s) => [b.x + (e.x - b.x) * d - s, b.z + (e.z - b.z) * d + s];
+      m.teams[0].flux = 3000;
+      const who = [...m.players.values()].filter((p) => p.team === 0 && p.role === 'soldier');
+      for (let i = 0; i < 4; i++) m.feint.record(0, { pts: Array.from({ length: 60 }, (_, j) => [...k(0.35 + j * 0.005, i * 6), m.map.bases[0].facing + Math.PI]), race: who[i % who.length].race, unit: 1 + i % 3, pid: who[i % who.length].id, weapon: ['blade', 'carbine', 'breaker', 'arcblade'][i] });
+      const r = m.addStructure(0, 'beacon', ...k(0.2, 0), 0, 1);
+      m.addStructure(0, 'sentry', ...k(0.07, 0), 0, 1); m.addStructure(0, 'sentry', ...k(0.07, 9), 0, 1);
+      return { sid: r.id, see: k(0.42, 10) };
+    });
+    await page.keyboard.press('KeyJ');
+    await fastForward(page, 14);
+    await page.evaluate(([x, z]) => { const g = window.starfall.game; g.commanderCtl.height = 45; g.commanderCtl.focus(x, z); }, own.see);
+    await page.waitForTimeout(900);
+    const fnt = await sys('feint');
+    console.log('    feint:', JSON.stringify(fnt));
+    need(fnt.on && fnt.echoes.length >= 3 && fnt.echoes.every((e) => e.holo) && fnt.button, 'J should send the Echoes', fnt);
+    await page.screenshot({ path: path.join(out, 'gambits-echoes.png') });
+    // A tap on my relay that my people have found: the False order button, then a click on the ground.
+    await page.evaluate((sid) => {
+      const g = window.starfall.game, m = g.net.match, s = m.structures.get(sid), foe = [...m.players.values()].find((p) => p.team === 1 && p.role === 'soldier'), me = [...m.players.values()].find((p) => p.team === 0 && p.role === 'soldier');
+      for (const p of [foe, me]) { if (!p.alive) m.spawn(p); p.hp = p.maxHp = 9999; }
+      Object.assign(foe.pos, { x: s.x + 4.5, z: s.z }); m.wiretap.plant(foe); foe.pos.x += 80;
+      for (let i = 0; i < 40; i++) { Object.assign(me.pos, { x: s.x - 3.6, z: s.z }); m.tick(0.05); }
+    }, own.sid);
+    await page.waitForTimeout(500);
+    let wire = await sys('wiretap');
+    need(wire.found.length === 1 && wire.button, 'a False order button', wire);
+    await page.keyboard.press('KeyK');
+    await page.waitForTimeout(150);
+    need((await sys('wiretap')).picking, 'K should ask for a place', await sys('wiretap'));
+    const view = page.viewportSize();
+    await page.mouse.move(view.width * 0.5, view.height * 0.45);
+    await page.waitForTimeout(400);
+    await page.mouse.click(view.width * 0.5, view.height * 0.45);
+    await page.waitForTimeout(400);
+    wire = await page.evaluate(() => ({ lies: window.starfall.game.net.match.wiretap.stats.lies[0], order: window.starfall.game.net.match.teams[0].order }));
+    need(wire.lies === 1, 'the click should send the false order', wire);
+    // The stronghold is worn down: three cards.
+    await page.evaluate(() => { const g = window.starfall.game, m = g.net.match, s = m.teams[0].stronghold; s.hp = s.maxHp * 0.6; m.dirty.add(s.id); m.tick(0.05); g.commanderCtl.height = 70; g.commanderCtl.focus(s.x, s.z); });
+    await page.waitForTimeout(600);
+    let last = await sys('laststand');
+    need(last.picker, 'the Last Stand cards', last);
+    await page.screenshot({ path: path.join(out, 'gambits-laststand.png') });
+    await page.locator('.gmb-stand [data-stand="reserves"]').click();
+    await page.waitForTimeout(700);
+    last = await sys('laststand');
+    console.log('    last stand:', JSON.stringify(last));
+    need(!last.picker && last.gone[0].includes('reserves') && last.domes[0] && last.chip, 'the shield should be up', last);
+    await page.screenshot({ path: path.join(out, 'gambits-shield.png') });
+  });
+
   await scenario(browser, 'war-room', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'commander', team: 0, size: 3 });

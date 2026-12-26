@@ -607,11 +607,12 @@ export class Match {
     });
   }
 
-  damageStructure(s, dmg, attacker) {
+  /** `source`: what hit it when that matters to a system ('strike' the Orbital Lance, 'star' a lodestone's star). */
+  damageStructure(s, dmg, attacker, source = null) {
     if (s.hp <= 0 || this.over) return 0;
     if (shielded(this.structures.values(), s)) dmg *= 0.5;
     if (attacker) dmg *= this.statsOf(attacker).dmgStructures;
-    dmg = this.reduce('modifyStructureDamage', dmg, s, attacker);
+    dmg = this.reduce('modifyStructureDamage', dmg, s, attacker, source);
     s.hp -= dmg;
     s.lastHit = this.time;
     this.dirty.add(s.id);
@@ -806,7 +807,8 @@ export class Match {
 
   refreshTech(team) {
     const t = this.teams[team];
-    const tech = teamTech(this.structures.values(), team);
+    let tech = teamTech(this.structures.values(), team);
+    if (this.systems) tech = this.reduce('teamTech', tech, team);
     const changed = tech.size !== t.tech.size || [...tech].some((x) => !t.tech.has(x));
     t.tech = tech;
     if (changed) this.sendTeam(team);
@@ -854,6 +856,7 @@ export class Match {
   setOrder(team, order) {
     this.teams[team].order = order ? { ...order, time: this.time } : null;
     this.sendTeam(team);
+    this.hook('onOrder', team, this.teams[team].order);
   }
 
   onOrder(p, msg) {
@@ -920,7 +923,7 @@ export class Match {
       for (const s of [...this.structures.values()]) {
         if (s.team === st.team) continue;
         const d = Math.max(0, Math.hypot(s.x - st.x, s.z - st.z) - STRUCTURES[s.type].radius);
-        if (d < st.radius) this.damageStructure(s, def.structDmg * st.scale * (1 - 0.5 * d / st.radius), null);
+        if (d < st.radius) this.damageStructure(s, def.structDmg * st.scale * (1 - 0.5 * d / st.radius), null, 'strike');
       }
     }
   }

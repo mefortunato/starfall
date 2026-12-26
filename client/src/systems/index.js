@@ -47,6 +47,10 @@ import production from './production.js';
 import warband from './warband.js';
 import starfall from './starfall.js';
 import assault from './assault.js';
+import lodestone from './lodestone.js';
+import feint from './feint.js';
+import wiretap from './wiretap.js';
+import laststand from './laststand.js';
 import advisor from './advisor.js';
 import teamWindow from './team-window.js';
 import draft from './draft.js';
@@ -62,8 +66,8 @@ import teamView from './team-view.js';
 import { SPECTATOR_SYSTEMS } from '../spectate-data.js';
 
 // gameMenu is first: its capture-phase key listener must run before the other systems' ones (systems/game-menu.js).
-export const CLIENT_SYSTEMS = [gameMenu, stats, inventory, aliens, escalation, perks, outposts, services, locker, vault, professions, pets, melee, camps, stamina, recall, audio, comms, focusMarks, vision, redeploy, gathering, workers, construction, production, warband, starfall, assault, advisor, fields, teamWindow, draft, feats, aim, guard, extras, teamView, duel, training];
+export const CLIENT_SYSTEMS = [gameMenu, stats, inventory, aliens, escalation, perks, outposts, services, locker, vault, professions, pets, melee, camps, stamina, recall, audio, comms, focusMarks, vision, redeploy, gathering, workers, construction, production, warband, starfall, assault, lodestone, feint, wiretap, laststand, advisor, fields, teamWindow, draft, feats, aim, guard, extras, teamView, duel, training];
 
 /** What runs for a spectator (DESIGN §17.23): the systems that draw the world, named in spectate-data.js. spectate's key listener comes right after the menu's, before the others'. */
-const BY_NAME = { gameMenu, spectate, stats, inventory, aliens, escalation, outposts, pets, melee, camps, audio, gathering, workers, warband, starfall, fields, guard, extras };
+const BY_NAME = { gameMenu, spectate, stats, inventory, aliens, escalation, outposts, pets, melee, camps, audio, gathering, workers, warband, starfall, fields, guard, extras, lodestone, feint, laststand };
 export const spectatorSystems = () => SPECTATOR_SYSTEMS.map((name) => BY_NAME[name]);

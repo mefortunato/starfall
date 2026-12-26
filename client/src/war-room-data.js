@@ -5,7 +5,7 @@ export const POWER_KEYS = {
   strike: { code: 'KeyQ', label: 'Q' }, surge: { code: 'KeyX', label: 'X' }, scan: { code: 'KeyY', label: 'Y' }, blackout: { code: 'KeyU', label: 'U' },
 };
 export const POWER_COLORS = { strike: '#ff6a4a', surge: '#7dffb0', scan: '#7fd8ff', blackout: '#b48cff' };
-export const WAR_KEYS = { all: 'KeyN', hold: 'KeyH', escort: 'KeyF', assault: 'KeyM' };
+export const WAR_KEYS = { all: 'KeyN', hold: 'KeyH', escort: 'KeyF', assault: 'KeyM', feint: 'KeyJ', lie: 'KeyK' };
 export const GROUPS = 4;       // Alt+1..4 stores, Shift+1..4 recalls
 export const DRAG_PX = 8;      // px the mouse moves with the button down before it is a selection box
 
@@ -19,7 +19,7 @@ export const BAND_VIEW = {
   shellArc: 26,                                          // m a crawler's shell rises
   markColors: { attack: '#ff6a4a', escort: '#9fffb0', advance: '#ffcf5a', move: '#ffffff', hold: '#6ab8ff', rally: '#ffcf5a' },
 };
-export const STAR_VIEW = { warn: '#ffd36a', rock: '#ffb84a', core: '#fff1c2', beamHeight: 170, beamRadius: 1.6, fallHeight: 260, fallFor: 1.2, gatherRing: 4 };
+export const STAR_VIEW = { warn: '#ffd36a', rock: '#ffb84a', core: '#fff1c2', beamHeight: 170, beamRadius: 1.6, fallHeight: 260, fallFor: 1.2, gatherRing: 4, glide: 8 };
 export const ASSAULT_VIEW = { gather: '#ffcf5a', push: '#ff6a4a', dark: '#b48cff', scan: '#7fd8ff' };
 
 export const WAR_UI = {

@@ -30,6 +30,7 @@ import {
 import { HOME_ALARM, BOT, TARGETING as TW, STYLE_COMBAT, KEEP, BOT_ACTIONS as BX, BOT_HUNT as BH, BOT_MELEE, BOT_KITE as BK } from './bots-data.js';
 import { thinkRedeploy } from './bot-redeploy.js'; // R.1
 import { thinkGather } from './bot-gather.js'; // N.6a: gathering ore for the team's flux
+import { thinkErrand } from './bot-errands.js'; // §17.26, §17.28: lodestones and wiretaps
 import { thinkBuild } from './bot-build.js'; // N.6c: helping to build the team's construction sites
 import { thinkVault, vaultGoal } from './bot-vault.js'; // P4.3: banking at the team's Vault
 import { actRole, thinkRole, thinkTrip, thinkRecall, tripIgnores, roleKeep, roleGoal, newRoleStats, recalled } from './bot-roles.js'; // N.1d role AI + services trips
@@ -183,6 +184,7 @@ export class Bot {
     this.lootT = 0;
     this.hurtBy = null;       // { id, at }
     this.rm = null;           // role movement advice (bot-roles.js thinkRole)
+    this.errand = null;       // a lodestone or wiretap job { k, since, ... } (bot-errands.js)
     this.gather = null;       // a gather job { phase, seam, since, x, z } (bot-gather.js, N.6a)
     this.build = null;        // a build job { site, since, x, z } (bot-build.js, N.6c)
     this.vault = null;        // a vault job { op, ref, x, z, since, started } (bot-vault.js, P4.3)
@@ -574,6 +576,7 @@ export class Bot {
       campLure(this); // N.5c: a hunter at its stand point lures the mob it pulls
       this.perceive();
       thinkRole(this);
+      thinkErrand(this);
       thinkGather(this);
       thinkBuild(this);
       thinkVault(this);
@@ -688,11 +691,11 @@ export class Bot {
           const st = this.steer(g.x, g.z);
           if (st) { wx = st.x; wz = st.z; }
           this.sprint = dist > 25;
-        } else if (dist < (g.trip || g.beacon || g.vault || (g.gather || g.field !== undefined) ? 2 : 9) && g.kind === 'point') { // a trip home walks right up to the services (B.3: and a beacon spot)
+        } else if (dist < (g.trip || g.beacon || g.vault || g.errand || (g.gather || g.field !== undefined) ? 2 : 9) && g.kind === 'point') { // a trip home walks right up to the services (B.3: and a beacon spot)
           // Arrived: hold around the spot.
           this.strafeT -= dt;
           if (this.strafeT <= 0) { this.strafeT = 1.5 + m.rnd() * 3; this.idleDir = m.rnd() * Math.PI * 2; this.idleMove = m.rnd() < 0.5; }
-          if (this.idleMove && !g.gather && !g.vault) { wx = Math.sin(this.idleDir) * 0.5; wz = Math.cos(this.idleDir) * 0.5; }
+          if (this.idleMove && !g.gather && !g.vault && !g.errand) { wx = Math.sin(this.idleDir) * 0.5; wz = Math.cos(this.idleDir) * 0.5; }
         } else if (step) {
           wx = step.x; wz = step.z;
           this.sprint = dist > 40 || (!!this.rm?.lead && dist > this.rm.lead); // a tank leads the push

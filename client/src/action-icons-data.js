@@ -71,6 +71,10 @@ export const ACTION_ICONS = Object.freeze({
   recall: '<path d="M3.5 11L12 3.5l8.5 7.5"/><path d="M5.5 9.5V21h13V9.5"/><path d="M12 18v-6.5M9 14.5l3-3 3 3"/>', // home, with a way back
   scout: `<path d="M2 12s4-6.5 10-6.5S22 12 22 12s-4 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><circle ${F} cx="12" cy="12" r="1.2"/>`, // an open eye
   gather: '<path d="M9 4.5Q19.5 2 19.5 15"/><path d="M14.5 9.5L4 20" stroke-width="2.4"/><path d="M6 3l2 2.5-2 3-2-3z"/>', // a pick and a crystal
+  lodestone: `<path d="M8 21l-4-6 3-7 6-2 6 4 1 7-5 4z"/><path d="M12 6l1 6 6-2M13 12l-5 9M13 12l7 5"/><path d="M4 2l3 3M12 1v2.5M20 2l-3 3"/>`, // a cracked stone that draws lines down to itself
+  lodethrow: '<path d="M4 20l-2-4 2-4 4-1 3 3-1 5z"/><path d="M10 9Q14 3 20 8"/><path d="M21 3v5.5h-5.5"/>', // the stone and the arc it flies
+  wiretap: '<path d="M7 21V8M3 21h8M4 8h6"/><circle cx="7" cy="5" r="2.2"/><path d="M12 13a4 4 0 0 1 4 4M12 9a8 8 0 0 1 8 8" /><path d="M7 14l5 3"/>', // a mast with a wire and what comes out of it
+  wirecut: '<path d="M2 8h7M15 8h7"/><path d="M8 20l7-13M16 20L9 7"/><circle cx="6.8" cy="21" r="1.8"/><circle cx="17.2" cy="21" r="1.8"/>', // pliers across a wire
   build: '<rect x="11" y="2.5" width="10" height="5" rx="1" transform="rotate(45 16 5)"/><path d="M13.8 10.2L4 20" stroke-width="2.6"/>', // a hammer
 
   // ---------------------------------------------------------------- weapons (the weapon-select slots)

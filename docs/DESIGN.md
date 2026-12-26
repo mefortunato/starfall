@@ -382,6 +382,8 @@ two teams end up with different perk sets.
   Control Fields**, starting at those fields. Holding many fields gets expensive.
 - **Threat 7: Hive Surge.** Raids now target both **strongholds**, which also take +50% damage from all sources,
   rising with each further step. This is what ensures every match ends, as overtime did before.
+- **The Orbital Lance and falling stars never finish a stronghold** (2026-12-26). The surge does not multiply them, and they stop at 15% of its health. Before this
+  rule 10 of 24 bots' battles ended with a beam from the sky; now the last blow is struck by something that walked there.
 
 ## 8. Control Fields
 
@@ -2429,3 +2431,59 @@ to another. It stays on for your next deaths in the battle until you press V aga
 
 It gives away nothing: you see what your team sees, with the fog of war as it is. The match is told whom you watch (`view`) only to send you the
 creatures near them instead of those near your body. It is off in the Duel Yard and in training. Bots have no use for it.
+
+### 17.26 Lodestones (owner request 2026-12-26; built 2026-12-26)
+
+Falling stars used to be something the commander's economy waited for. A lodestone makes the next one a weapon that somebody has to carry. Numbers:
+`shared/game/lodestone-data.js`; code: `systems/lodestone.js`.
+
+- **Where it comes from.** Every rock that lands (§17.21 D) leaves a lodestone 11 m beside it; at most three lie in the world.
+- **Carrying.** E takes it (1.2 s). The carrier walks 12% slower and cannot sprint. E again throws it 15 m ahead. It falls where its carrier falls, and
+  anybody of either side may take it up. A stone that was carried and lies about for 40 s with no star coming goes dead.
+- **The pull.** Once a shower is announced (25 s ahead), each star is caught by the nearest live stone within 330 m, and its landing point moves
+  toward that stone at 11 m a second. 2.5 s before the landing it stops: the last chance to run, for everybody.
+- **The landing** of a caught star hurts both sides alike within 14 m: 130 to soldiers, 1500 to buildings, 30% of that to a stronghold, which it can never finish (§7.4). The
+  ore lies where it struck, so the attacker may have paid the enemy's Haulers. The stone burns up with it.
+- **Who knows what.** Before the announcement only the carrier's own team sees where a carried stone is. During the warning everybody sees the carrier, the
+  stone and the star it drags. A defender's answers: kill the carrier, pick the stone up and run, or stand clear.
+- **Bots** (until the Hive Surge, when everything goes at the strongholds) fetch one when a shower is near, wait short of the target until the star is announced, bring it in and throw it. Defenders carry it off.
+
+### 17.27 Feints and Echoes (owner request 2026-12-26; built 2026-12-26)
+
+A bluff only works if it looks like the truth, so the fake attack is made of real ones. Numbers: `shared/game/feint-data.js`; code: `systems/feint.js`.
+
+- **Recording.** The match keeps the path of every soldier who came within 55 m of an enemy building: the last ten runs a side, bots' and people's.
+- **The feint** (commander, J, 70 flux, 110 s cooldown, at least 3 runs recorded). After 6 s the enemy hears the same war horns as for an assault (§17.21 E), and up to
+  6 **Echoes** walk recorded runs, each with the look, name and weapon of the soldier whose run it is.
+- **The tell.** An Echo never shoots, guards or looks round. Turrets stay silent at it: a base whose guns do not fire is being lied to. One good hit
+  bursts it. An enemy soldier within 15 m with a clear view for 1.2 s sees through all of them, and their whole team is told.
+- **The use.** Horns call defenders to the front of the base. Send the feint on one side and the assault on the other, or cry wolf so often that nobody answers the real one.
+- **AI.** The AI commander bluffs from minute 5: in quiet times, or 5 s after its own assault went in. Its bots answer war horns
+  with 2 soldiers or about a third of the team; they cannot tell real from false until somebody gets close.
+
+### 17.28 Wiretaps (owner request 2026-12-26; built 2026-12-26)
+
+A Field Relay carries the commander's voice, so it can be listened to. Numbers: `shared/game/wiretap-data.js`; code: `systems/wiretap.js`.
+
+- **Planting.** E at a finished enemy relay, a 4 s channel. Pays 60 credits. Two taps a team, each for 260 s or until the relay falls.
+- **What it hears,** 9 s late: the enemy commander's team orders and where they point, what is placed and where, research and units queued, and
+  where an assault gathers. A feint sounds exactly like an assault on the wire. It does not hear chat or orders to single soldiers.
+- **Finding it.** A soldier of the relay's owner within 2.6 m for a second finds it. E cuts it (2 s, 50 credits).
+- **Or leave it in.** While a found tap stands, the commander may give a **false order** (K, then a click on the ground): for 45 s the listeners hear
+  that and none of the real ones. The listeners are never told that their tap was found.
+- **AI.** Bots tap relays that no gun they know of covers, and cut or leave the ones they find; the AI commander feeds about half of them false orders. Under a commander who is a
+  person they leave a found tap alone for 45 s, so there is time to use it.
+  When a tap hears an attack on an own building, two bots go there early.
+
+### 17.29 Last Stand (owner request 2026-12-26; built 2026-12-26)
+
+The loser of a siege gets one more decision, and it costs something. Numbers: `shared/game/laststand-data.js`; code: `systems/laststand.js`.
+
+- **When.** The stronghold falls to 66%, and again at 33%. Its shield goes up at once, and the commander has 8 s to say what pays for it, for the
+  rest of the battle; then the match chooses. No blow carries past such a stage while the team has something left to give: a Breach Ram late in the surge
+  hits for more than a whole stronghold, and without this rule most battles ended before anybody could choose.
+- **What.** *Turret power*: every turret of the team goes dark (needs two finished turrets). *Reserves*: every respawn takes 5 s longer. *The top unit*:
+  nobody can deploy as it again (needs to have been unlocked). Each can be given once, so by the second stage the best answer may be gone.
+- **For it.** A shield over the stronghold for 10 s that lets 35% of all damage through: long enough for the defenders to come back, not enough to stop an overwhelming assault.
+- **The enemy hears what was given up,** their next assault is ready at once, and they should change its plan: walk in where the guns are dark, or trade lives when reinforcements are slow.
+- **AI.** The AI commander gives up what is worth least at that moment: turrets by number and place, the top unit by who can field it.

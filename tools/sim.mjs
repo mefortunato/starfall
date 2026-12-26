@@ -427,6 +427,20 @@ const warLine = () => {
   return `  war room (§17.21): ${one(0)}\n    ${one(1)}\n    starfalls: ${sf.showers} showers, ${sf.rocks} rocks, ore mined ${Math.round(sf.mined)}, burnt out ${sf.expired}`;
 };
 console.log(warLine());
+// §17.26 to §17.29: lodestones, feints, wiretaps and the Last Stand.
+const gambitLine = () => {
+  const L = m.lodestone?.stats, F = m.feint?.stats, W = m.wiretap?.stats, S = m.laststand?.stats;
+  if (!L || !F || !W || !S) return '  gambits: none';
+  const jobs = {};
+  for (const p of m.players.values()) for (const [k, n] of Object.entries(p.bot?.roleStats.errands ?? {})) jobs[k] = (jobs[k] ?? 0) + n;
+  const two = (a) => a.join('/');
+  return `  gambits (§17.26-29): lodestones ${L.born} left, taken ${two(L.taken)}, thrown ${two(L.thrown)}, lost with their carrier ${two(L.lost)}, taken off the enemy ${two(L.returned)}, stars caught ${L.drags}, `
+    + `enemy buildings struck ${two(L.hits)}, own ${two(L.own)} (strongholds ${L.strongholds}), landed on nothing ${L.misses}\n`
+    + `    feints: runs recorded ${two(F.recorded)}, called ${two(F.called)}, echoes ${two(F.echoes)} (shot ${two(F.burst)}), seen through ${two(F.exposed)}, ran their course ${two(F.ran)}, warnings heeded ${two(m.teams.map((t) => t.ai?.stats.heeds ?? 0))}\n`
+    + `    wiretaps: planted ${two(W.planted)}, found ${two(W.found)} (left in ${two(W.left)}), cut ${two(W.cut)}, run down ${W.expired}, lines heard ${two(W.lines)}, acted on ${two(W.heeded)}, false orders ${two(W.lies)}\n`
+    + `    last stands: asked ${two(S.asked)}, gave up ${S.gave.map((g) => g.join('+') || 'nothing').join(' / ')}, damage kept off ${two(S.absorbed.map(Math.round))} | bot jobs ${Object.entries(jobs).map(([k, n]) => `${k} ${n}`).join(' ') || 'none'}`;
+};
+console.log(gambitLine());
 const constructionLine = () => {
   const s = m.construction?.stats;
   if (!s) return '  construction: none';

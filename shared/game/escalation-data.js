@@ -14,6 +14,9 @@ export const ESCALATION = {
   surgeDamage: 2,          // structure damage multiplier when the surge starts
   surgeStepSeconds: 90,    // every this many seconds after the surge ...
   surgeStepAdd: 1.5,       // ... structures take this much more damage (additive)
+  // Artillery and falling stars (damage sources, match.damageStructure) wear a stronghold down but never finish it: the surge does not
+  // multiply them there, and they stop at `floor` of its health. Soldiers strike the last blow (DESIGN §7.4).
+  siege: { sources: ['strike', 'star'], floor: 0.15 },
   // Raid pack by threat level: counts per alien type.
   raidPack: (threat) => {
     const t = Math.max(1, threat);

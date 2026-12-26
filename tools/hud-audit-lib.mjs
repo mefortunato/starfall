@@ -91,6 +91,15 @@ export function forceOpen(view) {
       setTimeout(() => g.warbandUi.all(), 300);
     } catch (e) { notes.push(`war room (${e.message})`); }
   }
+  try { // §17.26 to §17.29: a found and a planted wiretap with lines, a Last Stand to decide, a carried lodestone
+    const m = g.net.match, b = m.teams[g.team].stronghold, e = m.teams[1 - g.team].stronghold, S = (id) => g.systems.find((x) => x.id === id);
+    const r = m.addStructure(1 - g.team, 'beacon', e.x * 0.5, e.z * 0.5, 0, 1), o = m.addStructure(g.team, 'beacon', b.x * 0.5, b.z * 0.5, 0, 1);
+    const T = S('wiretap').messages.tap;
+    T({ k: 'on', sid: r.id }); T({ k: 'found', sid: o.id });
+    for (let i = 0; i < 4; i++) T({ k: 'line', l: { at: g.time, k: 'order', kind: 'attack', x: i * 40, z: 90 - i * 60 } });
+    S('laststand').onWelcome({ gone: [[], []], shield: [0, 0], ask: { until: g.time + 600, pct: 62 } });
+    if (view === 'soldier') { const p = m.players.get(g.myId), s = p?.alive && m.lodestone.add(p.pos.x, p.pos.z); if (s) m.lodestone.take(p); }
+  } catch (err) { notes.push(`gambits (${err.message})`); }
   return notes;
 }
 

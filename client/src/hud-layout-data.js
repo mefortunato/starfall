@@ -37,6 +37,9 @@ export const PANELS = {
 
   'assault-chip': { region: 'top', order: 32, priority: 60, steps: [] },   // an assault gathering or under way (systems/assault.js)
 
+  'gambit-chip': { region: 'top', order: 33, priority: 60, steps: [] },   // a star that a lodestone drags, a Last Stand's shield (systems/lodestone.js, laststand.js)
+  'stand-chip': { region: 'top', order: 34, priority: 60, steps: [] },
+
   'duel-panel': { region: 'top', order: 11, priority: 100, steps: [] },   // Duel Yard only: score and rival level (systems/duel.js)
 
   'training-card': { region: 'top', order: 12, priority: 100, steps: [] },   // training only: the step at hand (systems/training.js)
@@ -49,6 +52,7 @@ export const PANELS = {
   'fields-list': { region: 'left', order: 20, priority: 20, steps: ['title', 'hide'], titleH: 22, movable: true, modes: { commander: { region: 'right', order: 15 } } },
   advisor: { region: 'left', order: 11, priority: 70, steps: ['title', 'hide'], titleH: 26 },      // the commander's phase and next steps (systems/advisor.js)
   production: { region: 'left', order: 12, priority: 80, steps: ['title'], titleH: 26 },           // jobs of the selected structure (systems/production.js)
+  wiretap: { region: 'left', order: 24, priority: 45, steps: ['title', 'hide'], titleH: 26 },      // what the enemy commander says (systems/wiretap.js)
   modules: { region: 'left', order: 25, priority: 60, steps: ['title', 'hide'], titleH: 30 },
   'combat-log': { region: 'left', order: 60, priority: 35, steps: ['title', 'hide'], titleH: 30, movable: true },
   chat: { sel: '#chat', region: 'left', order: 70, priority: 50, steps: ['hide'], movable: true },
@@ -68,8 +72,11 @@ export const PANELS = {
   'services-prompt': { region: 'centre', order: 61, priority: 100, steps: [] },
   'build-prompt': { region: 'centre', order: 62, priority: 100, steps: [] },      // systems/construction.js
   'gather-prompt': { region: 'centre', order: 62, priority: 100, steps: [] },     // systems/gathering.js
+  'lode-prompt': { region: 'centre', order: 62, priority: 100, steps: [] },       // systems/lodestone.js
+  'tap-prompt': { region: 'centre', order: 62, priority: 100, steps: [] },        // systems/wiretap.js
   'redeploy-prompt': { region: 'centre', order: 62, priority: 100, steps: [] },   // systems/redeploy.js
   'profession-panel': { region: 'centre', order: 63, priority: 90, steps: [] },
+  'stand-picker': { region: 'centre', order: 65, priority: 100, steps: [] },  // the commander's Last Stand cards (systems/laststand.js)
   'perk-picker': { region: 'centre', order: 64, priority: 100, steps: [] },   // the commander's team perk cards (systems/perks.js)
 
   // ---- bottom row (never shared)

@@ -90,7 +90,7 @@ test('system hooks: tick, spawn, messages, data, damage, finish', () => {
   const before = sh.hp;
   m.damageStructure(sh, 10, null);
   assert.ok(Math.abs(before - sh.hp - 20) < 1e-6, 'modifier doubled the damage');
-  m.damageStructure(sh, 1e9, null);
+  m.destroyStructure(sh, null); // (a single blow stops at a Last Stand, §17.29)
   assert.equal(seen.finish, 0);
   assert.equal(ended.winner, 0);
 });

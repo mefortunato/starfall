@@ -8,6 +8,7 @@ import { intelOf } from './ai-vision.js';
 import { WAR } from './commander-war-data.js';
 import { RESEARCH, jobDef } from './production-data.js';
 import { MUSTER } from './assault-data.js';
+import { FEINT, FEINT_AI } from './feint-data.js';
 import { BS } from './warband-data.js';
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -195,6 +196,15 @@ function powers(ai) {
   if (best && m.usePower(team, 'blackout', best.x, best.z) === true) warStats(ai).blackouts++;
 }
 
+/** Feints (§17.27): a second set of horns just after its own assault went in, or while its own base is under attack, to pull people off it. */
+function feints(ai) {
+  const m = ai.m, F = m.feint, team = ai.team;
+  if (!F || m.time < FEINT_AI.after || m.teams[team].flux < FEINT.cost + FEINT_AI.reserve || F.check(team)) return;
+  const push = m.assault?.of(team);
+  if (!(push?.phase === 'push' && m.time - (push.until - MUSTER.push) >= FEINT_AI.divert) && !ai.homeAlarm) return;
+  if (F.call(team).ok) warStats(ai).feints = (warStats(ai).feints ?? 0) + 1;
+}
+
 export function warThink(ai) {
   if (!ai.base || ai.m.over || !ai.m.production) return;
   produce(ai);
@@ -202,4 +212,5 @@ export function warThink(ai) {
   command(ai);
   assaults(ai);
   powers(ai);
+  feints(ai);
 }

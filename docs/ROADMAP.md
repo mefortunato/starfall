@@ -240,6 +240,21 @@ Tests: `tests/training.test.js`, `tests/landing.test.js`; smoke `landing`, `trai
 
 Tests: `tests/spectate.test.js`, `tests/spectate-view.test.js`; smoke `spectate`, `spectate-hud`, `spectate-online`, `replay`, `team-view`. Also `tests/replay.test.js`.
 
+## Track X: gambits, bluff and brinkmanship (owner request 2026-12-26; DESIGN §17.26 to §17.29)
+
+Four mechanics that give an experienced player something to read, fake or gamble on.
+
+| ID | Package | Status |
+|---|---|---|
+| X.1 | The Orbital Lance and falling stars never finish a stronghold and get no surge bonus (§7.4) | built 2026-12-26 |
+| X.2 | Lodestones (§17.26): carry a stone, drag the next star | built 2026-12-26 |
+| X.3 | Feints and Echoes (§17.27): fake assaults made of recorded runs | built 2026-12-26 |
+| X.4 | Wiretaps (§17.28): hear the enemy commander late, or feed the listeners false orders | built 2026-12-26 |
+| X.5 | Last Stand (§17.29): give something up for a shield | built 2026-12-26 |
+| X.6 | Tuning with people playing: price and rate of feints, how often a dragged star should hit, whether taps are found too easily | open |
+
+Tests: `tests/gambits.test.js`; smoke `gambits`. `npm run sim` prints a "gambits" block with how often the AI used each.
+
 ## Track V: visual quality (independent)
 
 Renderer and art upgrades that don't change rules. Can run beside any phase; touches only client files. Measure frame

@@ -562,6 +562,9 @@ export class CommanderAI {
       endCampParty(m, team);
       return;
     }
+    // War horns or an overheard order (systems/feint.js, wiretap.js): a few soldiers wait where the attack should come.
+    const heed = this.heedNow();
+    if (heed || this.defence?.heed) this.defence = heed;
     if (this.assaultThink(intel)) return;
     // A Vey raid marching at (or into) the base: defenders meet it where the raiders are; everyone when it is in.
     const raid = m.aliens ? raidOn(m, team) : null;
@@ -579,7 +582,7 @@ export class CommanderAI {
       this.sendDefence(raid);
     } else {
       this.raid = null;
-      this.defence = null;
+      this.defence = heed;
     }
     if (!fieldWaveDue(this)) { // P3.6: no new party while the wave heads for a Control Field window
       this.updateParty();
@@ -630,9 +633,10 @@ export class CommanderAI {
       const fit = soldiers.filter((p) => p.alive && !p.bot.cmd);
       if (!fit.length || fit.length < soldiers.length * ASSAULT.minAlive) return false;
       fit.sort((a, b) => (b.bot.role === 'defend') - (a.bot.role === 'defend') || a.id - b.id); // a base defender stays, if there is one
-      const go = fit.slice(soldiers.length >= ASSAULT.guardFrom ? ASSAULT.homeGuard : 0);
+      const wire = (p) => !m.lateGame && ['tap', 'cut'].includes(p.bot.errand?.k); // §17.28: whoever is at a relay finishes the job and follows later
+      const go = fit.slice(soldiers.length >= ASSAULT.guardFrom ? ASSAULT.homeGuard : 0).filter((p) => !wire(p));
       this.assault = { members: new Set(go.map((p) => p.id)), size: go.length, since: m.time };
-      for (const p of go) { const b = p.bot; b.role = b.role === 'defend' ? 'attack' : b.role; b.hunt = null; b.camp = null; b.guard = null; b.gather = null; b.build = null; }
+      for (const p of go) { const b = p.bot; b.role = b.role === 'defend' ? 'attack' : b.role; b.hunt = null; b.camp = null; b.guard = null; b.gather = null; b.build = null; b.errand = null; }
       this.party = null;
       this.defence = null;
       endCampParty(m, team);
@@ -740,6 +744,27 @@ export class CommanderAI {
   }
 
   /** Sends the soldiers nearest the raid (one per BOT_HUNT.raidPer raiders) to meet it; keeps the ones already sent. */
+  /** Something says an attack is coming at (x, z): `men` soldiers go and wait there for `seconds`. False when it is busy with an earlier warning. */
+  heed(x, z, seconds, men) {
+    const m = this.m;
+    if (m.over || m.lateGame || this.homeAlarm || (this.heeded && m.time < this.heeded.until)) return false;
+    this.heeded = { x, z, until: m.time + seconds, men, members: new Set() };
+    this.stats.heeds = (this.stats.heeds ?? 0) + 1;
+    return true;
+  }
+  /** The party that answers the warning, as a `defence` ({ x, z, members, heed }), or null. */
+  heedNow() {
+    const m = this.m, h = this.heeded;
+    if (!h) return null;
+    if (m.time >= h.until || m.lateGame) { this.heeded = null; return null; }
+    const busy = (p) => this.assault?.members.has(p.id) || this.party?.members.has(p.id) || p.bot.errand || p.bot.cmd;
+    for (const id of h.members) { const p = m.players.get(id); if (!p?.alive || busy(p)) h.members.delete(id); }
+    const free = [...m.players.values()].filter((p) => p.team === this.team && p.role === 'soldier' && p.bot && p.alive && !h.members.has(p.id) && !busy(p))
+      .sort((a, b) => Math.hypot(a.pos.x - h.x, a.pos.z - h.z) - Math.hypot(b.pos.x - h.x, b.pos.z - h.z) || a.id - b.id);
+    for (const p of free) { if (h.members.size >= h.men) break; h.members.add(p.id); }
+    return { x: h.x, z: h.z, members: h.members, heed: true };
+  }
+
   sendDefence(raid) {
     const m = this.m, team = this.team;
     const soldiers = [...m.players.values()].filter((p) => p.team === team && p.role === 'soldier' && p.bot);

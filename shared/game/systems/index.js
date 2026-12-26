@@ -46,7 +46,11 @@
 //       onAlienKilled(alien, killer, team) {}, // system-to-system (called by the aliens system): an alien died;
 //                                             // killer = soldier or null, team = the killer's team or null
 //       modifyPlayerDamage(dmg, victim, attacker, weapon, structure) { return dmg; },
-//       modifyStructureDamage(dmg, s, attacker) { return dmg; },
+//       modifyStructureDamage(dmg, s, attacker, source) { return dmg; }, // source: 'strike' (Orbital Lance), 'star' (a lodestone's star) or null
+//       teamTech(tech, team) { return tech; }, // the Set of what a team has unlocked (its finished structures' types); may be changed. Call match.refreshTech(team) when the answer changes
+//       onOrder(team, order) {},              // a commander (person or AI) gave or cleared (null) the team's order
+//       onStarfall(shower, rocks) {},         // a starfall came down (systems/starfall.js): shower = { at, middle, spots, pulled }
+//       onMuster(team, x, z, phase, fake) {}, // system-to-system: an assault gathers at (x, z) ('gather') or goes in ('horns') (systems/assault.js); fake: a feint does (systems/feint.js)
 //       modifyEntityDamage(dmg, e, attacker, weapon) { return dmg; }, // every hit on a match entity (aliens, pets, walls),
 //                                             // whatever its source: soldier attacks and actions, pets, turrets, splash (match.blast).
 //                                             // attacker = soldier or null; weapon = a weapon id, a pet (entity) or a turret
@@ -151,5 +155,9 @@ import production from './production.js';
 import warband from './warband.js';
 import starfall from './starfall.js';
 import assault from './assault.js';
+import lodestone from './lodestone.js';
+import feint from './feint.js';
+import wiretap from './wiretap.js';
+import laststand from './laststand.js';
 
-export const SYSTEMS = [lanes, inventory, abilities, weaponMods, aim, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, vault, camps, gathering, starfall, workers, production, warband, assault, construction, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, feats, draft, units, extras, guard];
+export const SYSTEMS = [lanes, inventory, abilities, weaponMods, aim, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, vault, camps, gathering, starfall, lodestone, workers, production, warband, assault, feint, wiretap, laststand, construction, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, feats, draft, units, extras, guard];

@@ -95,7 +95,10 @@ export default function escalation(match) {
       while (next !== null && match.time >= next) advance();
       if (match.time >= nextRaid) { raid(); nextRaid = match.time + E.raidEvery; }
     },
-    modifyStructureDamage: (dmg) => dmg * mul(),
+    modifyStructureDamage(dmg, s, attacker, source) {
+      if (s.type !== 'stronghold' || !E.siege.sources.includes(source)) return dmg * mul();
+      return Math.min(dmg, Math.max(0, s.hp - s.maxHp * E.siege.floor));
+    },
     welcome: () => ({ level, next }),
   };
 }

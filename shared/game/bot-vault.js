@@ -87,7 +87,7 @@ function endJob(bot, key) {
 
 /** Busy with something that must not be interrupted by a walk to the Vault? (A trip home that reached the services may.) */
 function busy(bot) {
-  return !!((bot.trip && bot.trip.phase !== 'heal') || bot.build || bot.loot || bot.guard || bot.hunt?.party || bot.camp || bot.cmd || bot.gather?.phase === 'back');
+  return !!((bot.trip && bot.trip.phase !== 'heal') || bot.errand || bot.build || bot.loot || bot.guard || bot.hunt?.party || bot.camp || bot.cmd || bot.gather?.phase === 'back');
 }
 
 /** Each think: start, advance or end the bot's vault job. */

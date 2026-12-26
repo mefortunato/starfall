@@ -86,7 +86,9 @@ export const tierOfWeapon = (id) => UNIT_WEAPONS.indexOf(id) + 1;
 export const tierOfItems = (items) => (items || []).reduce((t, id) => t || tierOfWeapon(id), 0);
 /** { name, weapon, text } of a race's unit. */
 export const unitInfo = (race, tier) => (UNITS[race] || UNITS.terran)[cleanTier(tier) - 1];
-export const unitUnlocked = (tier, tech) => unitTier(tier).req.every((r) => tech.has(r));
+/** `tech` holds NO_ELITE when the team gave its top unit up for a Last Stand (systems/laststand.js). */
+export const NO_ELITE = 'gave:elite';
+export const unitUnlocked = (tier, tech) => unitTier(tier).req.every((r) => tech.has(r)) && !(cleanTier(tier) === TOP_TIER && tech.has(NO_ELITE));
 
 /** Perks and gear together add at most this much health (share of the race's) and damage to soldiers: less than one unit step. */
 export const UNIT_CAP = { health: 0.25, damage: 0.25, sources: ['inventory', 'perks', 'pperks'] };

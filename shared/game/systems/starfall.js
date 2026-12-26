@@ -3,8 +3,8 @@
 // fall is a race and a fight, not a surprise. Numbers: starfall-data.js.
 //
 // API (match.starfall): rocks() (live ones: { id, star, kind: 'star', x, z, stock, max, chunk, until, side }), rock(id), next (the announced
-//   shower or null: { at, middle, spots }), pick(worker, workers, threatNear) (the rock an idle Hauler should go for, or null), stats.
-// Wire: `star` { k: 'warn', at, mid, s: [[x, z]] } | { k: 'land', r: [[id, x, z, stock, max]], until } | { k: 'stock', s: [[id, stock]] } | { k: 'gone', id };
+//   shower or null: { at, middle, spots, pulled: [bool] }), steer(i, x, z) (moves where star i of it comes down: systems/lodestone.js), pick(worker, workers, threatNear) (the rock an idle Hauler should go for, or null), stats.
+// Wire: `star` { k: 'warn', at, mid, s: [[x, z]] } | { k: 'move', s: [[x, z]] } (steered) | { k: 'land', r: [[id, x, z, stock, max]], until } | { k: 'stock', s: [[id, stock]] } | { k: 'gone', id };
 //   welcome.sys.starfall { r, warn }. No fog: a fall is seen from anywhere.
 
 import { mulberry32 } from '../../terrain.js';
@@ -19,7 +19,7 @@ export default function starfall(match) {
   const on = match.settings?.starfall !== false;
   const rnd = mulberry32((match.seed ^ S.salt) >>> 0);
   const rocks = new Map();
-  let round = 0, nextAt = S.first, next = null, num = 1, syncAt = 0;
+  let round = 0, nextAt = S.first, next = null, num = 1, syncAt = 0, steerAt = 0;
   const stats = { showers: 0, rocks: 0, mined: 0, expired: 0 };
 
   /** A walkable, clear spot for team 0's half (the other rock is its reflection), or null. */
@@ -51,18 +51,28 @@ export default function starfall(match) {
   function announce() {
     const middle = round >= S.homeRounds, at = spot(middle);
     if (!at) { nextAt += S.every; return; }
-    next = { at: nextAt, middle, spots: [at, { x: -at.x, z: -at.z }] };
+    next = { at: nextAt, middle, spots: [at, { x: -at.x, z: -at.z }], pulled: [false, false] };
     match.broadcast({ t: 'star', k: 'warn', at: r1(next.at), mid: middle ? 1 : 0, s: next.spots.map((p) => [p.x, p.z]) });
   }
   function land() {
-    const max = next.middle ? S.stock.middle : S.stock.home, out = [];
+    const max = next.middle ? S.stock.middle : S.stock.home, out = [], shower = next;
     next.spots.forEach((p, i) => {
-      const r = { id: `r${num++}`, star: true, kind: 'star', x: p.x, z: p.z, stock: max, max, sent: max, chunk: S.chunk, until: match.time + S.life, side: next.middle ? null : i };
+      const r = { id: `r${num++}`, star: true, kind: 'star', x: p.x, z: p.z, stock: max, max, sent: max, chunk: S.chunk, until: match.time + S.life, side: next.middle || next.pulled[i] ? null : i };
       rocks.set(r.id, r); out.push(r);
     });
     stats.showers++; stats.rocks += out.length;
     match.broadcast({ t: 'star', k: 'land', r: out.map(rowOf), until: r1(match.time + S.life) });
     next = null; round++; nextAt += S.every;
+    match.hook('onStarfall', shower, out);
+  }
+
+  /** A lodestone drags star i: where it comes down moves to (x, z). Everybody sees the light move (told every S.steerEvery s). */
+  function steer(i, x, z) {
+    if (!next?.spots[i]) return;
+    next.spots[i].x = r1(x); next.spots[i].z = r1(z); next.pulled[i] = true;
+    if (match.time < steerAt) return;
+    steerAt = match.time + S.steerEvery;
+    match.broadcast({ t: 'star', k: 'move', s: next.spots.map((p) => [p.x, p.z]) });
   }
 
   /** The rock an idle Hauler goes for: in reach, unthreatened, with room beside it. */
@@ -83,7 +93,7 @@ export default function starfall(match) {
     return best;
   }
 
-  match.starfall = { on, stats, rocks: () => [...rocks.values()], rock: (id) => rocks.get(id) ?? null, get next() { return next; }, pick };
+  match.starfall = { on, stats, rocks: () => [...rocks.values()], rock: (id) => rocks.get(id) ?? null, get next() { return next; }, get nextAt() { return next?.at ?? nextAt; }, steer, pick };
 
   return {
     id: 'starfall',

@@ -62,6 +62,7 @@ export default function assault(match) {
     stats.called[team]++;
     if (orders) match.setOrder(team, { kind: 'move', x: s.x, z: s.z, sid: null });
     match.toTeam(team, { t: 'note', m: T.gather(structureName(s.type, team)) });
+    match.hook('onMuster', team, s.x, s.z, 'gather', false);
     sync(team);
     return { ok: true };
   }
@@ -81,6 +82,7 @@ export default function assault(match) {
     }
     match.toTeam(team, { t: 'note', m: T.push(q.s + q.u, Math.round(q.bonus * 100)) });
     match.toTeam(1 - team, { t: 'alert', m: T.warn });
+    match.hook('onMuster', team, a.x, a.z, 'horns', false);
     sync(team);
     return { ok: true, n: q.ids.length };
   }
@@ -118,7 +120,7 @@ export default function assault(match) {
   const sync = (team) => match.toTeam(team, { t: 'mst', ...state(team) });
   const zoneRow = (z) => ({ x: r1(z.x), z: r1(z.z), r: z.r, until: r1(z.until) });
 
-  match.assault = { call, go, cancel, check, anchors, bestAnchor, of: (team) => cur[team], bonusOf: (o) => pushing(o)?.bonus ?? 0, readyAt: (team) => ready[team], stats };
+  match.assault = { call, go, cancel, check, anchors, bestAnchor, of: (team) => cur[team], bonusOf: (o) => pushing(o)?.bonus ?? 0, readyAt: (team) => ready[team], again(team) { ready[team] = Math.min(ready[team], match.time); }, stats };
 
   return {
     id: 'assault',
