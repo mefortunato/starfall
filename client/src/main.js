@@ -12,7 +12,9 @@ import { createProfessionPicker } from './profession-picker.js';
 import { PROFESSIONS } from '../../shared/game/professions-data.js';
 import { makeTabs } from './ui-tabs.js';
 import { pairingModel, renderPairing } from './pairing-view.js';
-import { connectOnline, startSolo } from './net.js';
+import { connectOnline, startSolo, startReplay } from './net.js';
+import { openReplay } from './replay-files.js';
+import { mountReplays, REPLAY_TEXT } from './replays-page.js';
 import { YARD, DUEL_LEVELS } from '../../shared/game/duel-data.js';
 import { Game } from './game.js';
 import { TEAMS, MATCH } from '../../shared/game/data.js';
@@ -160,8 +162,9 @@ account.onChange(() => { const n = account.state().username; if (n && !$('name')
 account.init();
 const lobbyUi = mountLobby($('lobby'), {
   onJoin: (id) => playOnline(false, { msg: { op: 'join', id } }),
+  onWatch: (id) => playOnline(false, { msg: { op: 'watch', id } }),
   onCreate: ({ name, settings }) => playOnline(false, { msg: { op: 'create', name, settings } }),
-  onBack: () => lobbyUi.close(),
+  onBack: () => { if (lobbyVia?.msg.op === 'watch' && !game) { net?.close(); net = null; lobbyReset(''); status(''); } lobbyUi.close(); }, // (also calls off waiting for a broadcast)
 });
 const predeploy = mountPredeploy($('predeploy'), {
   onDeploy: (bring) => net?.send({ ...onlineJoin(), ...(bring?.length ? { bring } : {}) }), // P5.3: stash uids chosen to bring (the server validates)
@@ -182,12 +185,13 @@ const gearTabs = makeTabs({
 });
 gearTabs.pane('stash').append($('workshop')); gearTabs.pane('armory').append($('armory'));
 $('gear-tabs').append(gearTabs.bar, gearTabs.body);
+const replaysUi = mountReplays(document.querySelector('.view[data-view=replays]'), { play: (getBlob, title) => playReplay(getBlob, title) });
 const settingsRoot = document.querySelector('.view[data-view=settings]');
 mountQualitySelector(settingsRoot);
 const landing = mountLanding({
   player: () => $('name').value.trim(),
   onTraining: () => playTraining(),
-  pages: { gear: { open: () => { if (!gearSeen && account.state().username) gearTabs.select('stash'); gearSeen = true; gearPages[gearTab].open(); }, close: () => gearPages[gearTab].close() }, settings: mountSettings(settingsRoot, () => $('name').value.trim()) },
+  pages: { gear: { open: () => { if (!gearSeen && account.state().username) gearTabs.select('stash'); gearSeen = true; gearPages[gearTab].open(); }, close: () => gearPages[gearTab].close() }, replays: replaysUi, settings: mountSettings(settingsRoot, () => $('name').value.trim()) },
 });
 const goArmory = () => { gearSeen = true; landing.go('gear'); gearTabs.select('armory'); };
 $('gear-line').onclick = goArmory;
@@ -198,7 +202,7 @@ const enableButtons = () => document.querySelectorAll('#menu button').forEach((b
 const disableButtons = () => document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
 /** Back to the browser after a lobby attempt ended without a game. */
 function lobbyReset(text) {
-  predeploy.hide(); lobbyVia = null; enableButtons(); lobbyUi.setBusy(false); lobbyUi.setStatus(text);
+  clearInterval(waitTimer); predeploy.hide(); lobbyVia = null; enableButtons(); lobbyUi.setBusy(false); lobbyUi.setStatus(text);
 }
 
 function joinMessage() {
@@ -219,21 +223,38 @@ function serverNotice(msg) {
     if (lobbyVia) lobbyVia.id = msg.id;
     if (reconnect) net.send(onlineJoin()); // a reconnect into the same match: no pre-deploy screen
     else { lobbyUi.close(); predeploy.show(msg, { account }); }
-  } else if (msg.k === 'err') {
+  } else if (msg.k === 'wait') showWait(msg.s);
+  else if (msg.k === 'hold') game?.spectateCtl?.hold(msg.s);
+  else if (msg.k === 'err') {
     const text = errorText(msg);
     if (msg.code === 'bring' && !game && predeploy.isOpen()) { predeploy.refused(text); return; } // P5.3: the gear was refused: stay and change it
+    if (game?.spectating) { stop(); showMenu(); status(text); return; } // the broadcast ended for us: they took a seat in another window
     if (game) { game.hud.chat(null, text, 'sys'); return; }
     refusedText = text;
     if (reconnect) { net?.close(); reconnect.failed(text); return; }
     net?.close(); net = null; lobbyReset(text);
+  } else if (msg.k === 'left' && lobbyVia?.msg.op === 'watch' && game?.mode !== 'over') { // the match closed under a spectator
+    if (game) { stop(); showMenu(); } else { net?.close(); net = null; lobbyReset(''); }
+    status(LOBBY_UI.spectatorEnded);
   } else if (msg.k === 'left' && game && msg.why !== 'ended' && msg.why !== 'leave') {
     stop(); showMenu(); status(LOBBY_UI.lost);
   }
 }
 
+let waitTimer = null;
+/** The broadcast has nothing old enough to show yet: count down in the match browser (Back calls it off). */
+function showWait(seconds) {
+  const until = performance.now() + seconds * 1000;
+  const say = () => { const text = LOBBY_UI.waiting(Math.max(0, Math.ceil((until - performance.now()) / 1000))); lobbyUi.setStatus(text); status(text); };
+  clearInterval(waitTimer);
+  waitTimer = setInterval(say, 500);
+  say();
+}
+
 function status(text) { $('login-status').textContent = text; }
 
 function startGame(welcome, msgQueue) {
+  clearInterval(waitTimer); lobbyUi.close(); lobbyUi.setBusy(false);
   predeploy.hide();
   if (previewOn) { picker.dispose(); previewOn = false; }
   $('menu').hidden = true;
@@ -241,11 +262,15 @@ function startGame(welcome, msgQueue) {
   game = new Game({
     renderer, net, welcome, name: $('name').value.trim(),
     onMenu: () => { stop(); showMenu(); },
-    onAgain: () => { stop(); if (inYard) playDuel(); else playSolo(); },   // (after the training match: a real battle)
+    onReplay: () => { stop(); playReplay(lastBattle.blob, lastBattle.title); },
+    onAgain: () => {
+      if (net.replay) { net.replay.seek(0); net.replay.playing = true; return; }
+      const watched = !!game.spectating; stop(); if (watched) playWatch(); else if (inYard) playDuel(); else playSolo();   // (after the training match: a real battle)
+    },
   });
   applyToGame(game);
   tips?.dispose();
-  if (!welcome.sys?.duel && !welcome.sys?.training) tips = mountTips(game);
+  if (!welcome.spectator && !welcome.sys?.duel && !welcome.sys?.training) tips = mountTips(game);
   for (const m of msgQueue) game.onMessage(m);
 }
 
@@ -254,7 +279,9 @@ onQualityChange(() => {
   if (game) applyToGame(game);
 });
 
+let lastBattle = null;   // the last battle fought or watched in this page, as a replay: { title, blob(), ...digest }
 function stop() {
+  if (net?.recording?.ready) { const r = net.recording; lastBattle = { title: r.title, blob: r.blob, ...r.digest }; replaysUi.setLast(lastBattle); }
   tips?.dispose(); tips = null;
   if (game) { game.dispose(); game = null; }
   else if (net) net.close();
@@ -283,6 +310,7 @@ function router() {
     }
     if (msg.t === 'welcome') {
       reconnect?.succeeded(); reconnect = null;
+      const view = game?.net.replay ? game.spectateCtl.save() : null; // a jump in a replay: the same view of a new scene
       if (game) {
         // The server started the next match: rebuild the scene around the same connection.
         game.net = { ...net, close() {} };
@@ -290,6 +318,7 @@ function router() {
         game = null;
       }
       startGame(msg, []);
+      if (view) game.spectateCtl.restore(view);
       return;
     }
     if (game) game.onMessage(msg);
@@ -320,6 +349,33 @@ async function playTraining() {
   net = await startSolo({ seed: TRAINING.seed, training: true }, router());
   const join = joinMessage();
   net.send({ ...join, team: join.team ?? 0, role: 'soldier', loadout: undefined });
+}
+
+/** Watch a battle of bots in this page (DESIGN 17.23): no seat, no delay, no lock. */
+async function playWatch() {
+  inYard = false;
+  reconnect?.cancel(); reconnect = null; lobbyVia = null;
+  status('Preparing the battlefield…');
+  disableButtons();
+  await Promise.all([rendererReady, loadModels()]);
+  const seed = (store.get('soloSeed', 1000) + 1) >>> 0;
+  store.set('soloSeed', seed);
+  net = await startSolo({ seed, soldiers: prefs.size, skill: prefs.skill, watch: true }, router());
+}
+
+/** Plays a saved battle (DESIGN 17.24). getBlob: () => Promise of the file. */
+async function playReplay(getBlob, title = '') {
+  inYard = false;
+  reconnect?.cancel(); reconnect = null; lobbyVia = null;
+  if (game) { stop(); }
+  $('menu').hidden = false; $('hud').hidden = true;
+  status(REPLAY_TEXT.busy);
+  disableButtons();
+  try {
+    const [replay] = await Promise.all([getBlob().then(openReplay), rendererReady, loadModels()]);
+    net = startReplay(replay, title, router());
+    net.replay.seek(0);
+  } catch (e) { stop(); showMenu(); status(e.message); }
 }
 
 async function playSolo() {
@@ -360,7 +416,7 @@ async function playOnline(retry = false, via = null) {
   });
   // The same name as before: the server seats us as a fresh player in whatever match it has now. A lobby match is entered
   // with a `lobby` message first; its `joined` answer (serverNotice) leads to the pre-deploy screen and then the join.
-  if (lobbyVia) net.send({ t: 'lobby', ...(retry && lobbyVia.id ? { op: 'join', id: lobbyVia.id } : lobbyVia.msg), token: account.token() || undefined });
+  if (lobbyVia) net.send({ t: 'lobby', ...(lobbyVia.msg.op === 'watch' ? { name: $('name').value.trim() } : {}), ...(retry && lobbyVia.id && lobbyVia.msg.op !== 'watch' ? { op: 'join', id: lobbyVia.id } : lobbyVia.msg), token: account.token() || undefined });
   else net.send(onlineJoin());
 }
 
@@ -381,6 +437,7 @@ function startReconnect() {
 }
 
 $('play-solo').onclick = () => playSolo();
+$('play-watch').onclick = () => playWatch();
 $('play-duel').onclick = () => playDuel();
 $('play-online').onclick = () => playOnline();
 $('login-form').onsubmit = (e) => { e.preventDefault(); playSolo(); };
@@ -400,9 +457,11 @@ window.starfall = {
   setQuality(name) { return setQuality(name).name; },
 };
 
-// ?solo or ?online jumps straight in (handy for testing).
+// ?solo, ?online, ?watch (bots here) or ?watch=main (a match on the server, by id) jumps straight in (handy for testing).
 const q = new URLSearchParams(location.search);
 if (q.has('solo')) playSolo();
+else if (q.get('watch')) playOnline(false, { msg: { op: 'watch', id: q.get('watch') } });
+else if (q.has('watch')) playWatch();
 else if (q.has('duel')) playDuel(Math.max(1, Math.min(DUEL_LEVELS.length, Math.round(+q.get('duel')) || store.get('duelLevel', YARD.defaultLevel))));
 else if (q.has('online')) playOnline();
 else if (q.has('training')) playTraining();

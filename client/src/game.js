@@ -32,7 +32,8 @@ import { onArsenal } from './arsenal.js';
 import { DEATH, FLINCH, SWING } from './action-anim-data.js';
 import { INTERP } from './anim-data.js';
 import { sfx, setListener } from './sfx.js';
-import { CLIENT_SYSTEMS } from './systems/index.js';
+import { CLIENT_SYSTEMS, spectatorSystems } from './systems/index.js';
+import { SPECTATE_VIEW, SPECTATE_TEXT } from './spectate-data.js';
 import { createPost } from './post.js';
 import { RenderBudget } from './render-budget.js';
 import { Controls } from './controls.js';
@@ -47,12 +48,14 @@ import './hud-windows.css';
 
 
 export class Game {
-  constructor({ renderer, net, welcome, name, onMenu, onAgain }) {
+  constructor({ renderer, net, welcome, name, onMenu, onAgain, onReplay }) {
     this.renderer = renderer;
     this.canvas = renderer.domElement;
-    this.net = net;
+    this.spectating = welcome.spectator ? { delay: welcome.spectator.delay } : null; // watching without a seat (DESIGN §17.23)
+    this.net = this.spectating ? Object.assign(Object.create(net), { send(m) { if (net.online && m.t === 'chat') net.send(m); } }) : net; // a spectator only talks
     this.onMenu = onMenu;
     this.onAgain = onAgain;
+    this.onReplay = onReplay;
     this.myName = name;
     this.disposed = false;
 
@@ -97,7 +100,8 @@ export class Game {
     this.structures = new Map();
     this.teamInfo = [];
     this.time = welcome.time;
-    const me = welcome.players.find((p) => p.id === this.myId);
+    // A spectator has no player and no side; team 0 stands in where the drawing needs one (whose workers come first, say).
+    const me = this.spectating ? { id: 0, team: 0, race: 'terran', role: 'spectator', color: '#ffffff' } : welcome.players.find((p) => p.id === this.myId);
     this.team = me.team;
     this.teamDef = TEAMS[this.team];
     this.race = getRace(me.race);
@@ -123,6 +127,7 @@ export class Game {
     this.hud = new Hud(this);
     this.engaged = null;      // the enemy I am fighting: the last one I attacked (snap.me[4]); the target marked with Tab is `target` (targeting.js)
     this.inCombat = false;    // attacked or hurt lately (snap.me[5]; DESIGN §16.9)
+    if (this.spectating) this.soldier.pos.set(1e6, 0, 1e6); // nowhere near anything
     this.hud.sendLoadout();
     this.setRole(this.role);
     this.keys = new Set();      // held keys for the commander's camera
@@ -140,15 +145,16 @@ export class Game {
     this.controls = new Controls(this);
     this.keybindScreen = mountKeybindScreen(this.controls, document.getElementById('hud'));
     this.bindInput();
-    this.systems = CLIENT_SYSTEMS.map((make) => make(this));
+    this.systems = (this.spectating ? spectatorSystems() : CLIENT_SYSTEMS).map((make) => make(this));
     for (const sys of this.systems) sys.onWelcome?.(welcome.sys?.[sys.id]);
 
     const at = this.map.bases[this.team];
     this.world.warmUp(new THREE.Vector3(at.x, 0, at.z), 3);
     this.lighting.syncMaterials();
     const scripted = this.scripted = !!(welcome.sys?.duel || welcome.sys?.training);   // the Duel Yard and the training match speak for themselves
-    if (!scripted) this.hud.toast(`You fight for ${this.teamDef.name}. ${this.teamDef.motto}`, 'info', 6000);
-    if (!scripted) this.hud.chat(null, `Battle on map ${this.seed}. Destroy the enemy ${structureName('stronghold', 1 - this.team)} to win.`, 'sys');
+    if (this.spectating && !net.replay) this.hud.toast(SPECTATE_TEXT.welcome, 'info', 6000);
+    else if (!scripted && !this.spectating) this.hud.toast(`You fight for ${this.teamDef.name}. ${this.teamDef.motto}`, 'info', 6000);
+    if (!scripted && !this.spectating) this.hud.chat(null, `Battle on map ${this.seed}. Destroy the enemy ${structureName('stronghold', 1 - this.team)} to win.`, 'sys');
     if (welcome.over) this.onEnd({ winner: welcome.over.winner, time: welcome.over.time, stats: welcome.over.stats });
 
     this.last = performance.now();
@@ -219,7 +225,7 @@ export class Game {
 
   makeBody(p) {
     const ally = p.team === this.team;
-    const character = makeCharacter(p.race, p.color, ally ? p.name : null, { seed: p.id, look: p.look, worn: this.wornGear.get(p.id) ?? {} });
+    const character = makeCharacter(p.race, p.color, ally || this.spectating ? p.name : null, { seed: p.id, look: p.look, worn: this.wornGear.get(p.id) ?? {} });
     character.group.visible = !!p.alive;
     this.scene.add(character.group);
     const [x, y, z] = p.pos || [0, 0, 0];
@@ -291,7 +297,7 @@ export class Game {
     } else {
       if (this.commanderCtl) { this.commanderCtl.dispose(); this.commanderCtl = null; }
       for (const s of this.structures.values()) s.view.showBar = false;
-      this.mode = this.soldier.alive ? 'soldier' : 'dead';
+      this.mode = this.spectating ? 'spectate' : this.soldier.alive ? 'soldier' : 'dead';
       this.scene.fog.near = LOOK.fog.soldier.near; this.scene.fog.far = LOOK.fog.soldier.far;
     }
   }
@@ -331,7 +337,7 @@ export class Game {
         if (msg.kind === 'strike') this.effects.strikeMarker(msg.x, msg.y, msg.z, msg.team, msg.delay);
         else if (msg.kind === 'surge') this.effects.surge(msg.x, msg.y, msg.z);
         else this.assaultUi?.onPower(msg); // §17.21: scan, blackout
-        if (msg.kind === 'strike' && msg.team !== this.team) this.hud.toast('Orbital strike incoming!', 'alert', 3000);
+        if (msg.kind === 'strike' && msg.team !== this.team && !this.spectating) this.hud.toast('Orbital strike incoming!', 'alert', 3000);
         break;
       case 'hit': this.onHit(msg); break;
       case 'target': this.targeting.onTarget(msg); break;
@@ -358,8 +364,10 @@ export class Game {
   }
 
   onSnap(msg) {
+    if (this.spectating && performance.now() - this.snapPerf > SPECTATE_VIEW.gap) this.serverClock.offset = null; // the broadcast stood still
     this.time = msg.time;
     this.snapPerf = performance.now();
+    if (this.spectating) { this.bothFlux = msg.flux; this.onWorld(msg); return; }
     this.flux = msg.flux;
     const [hp, credits, respawn, deploy, engaged, inCombat] = msg.me;
     this.engaged = engaged ?? null;
@@ -368,8 +376,13 @@ export class Game {
     this.credits = credits;
     this.respawnIn = respawn;
     this.deployQueued = deploy === 1;
+    this.onWorld(msg);
+  }
+
+  /** The part of a snapshot that is the same for everyone: soldiers, structures and the systems' data. */
+  onWorld(msg) {
     const now = performance.now();
-    const stamp = this.serverClock.stamp(msg.time * 1000, now);
+    const stamp = this.serverClock.stamp((msg.clock ?? msg.time) * 1000, now);
     for (const [id, x, y, z, r, pi, a, hp2, w] of msg.ps) {
       if (id === this.myId) continue;
       const b = this.bodies.get(id);
@@ -591,7 +604,7 @@ export class Game {
     document.exitPointerLock?.();
     this.soldier.die();
     this.hud.end(msg.winner, msg.time, msg.stats, this.net.online, () => this.onAgain(), () => this.onMenu());
-    sfx.stinger(msg.winner === this.team);
+    sfx.stinger(this.spectating || msg.winner === this.team);
   }
 
   // ================================================================ input
@@ -648,7 +661,7 @@ export class Game {
     this.keys.clear();
     this.controls.releaseAll();
     input.hidden = false;
-    input.placeholder = team ? 'Say to your team…' : 'Say to everyone…';
+    input.placeholder = this.spectating ? SPECTATE_TEXT.chatHint : team ? 'Say to your team…' : 'Say to everyone…';
     input.value = '';
     setTimeout(() => input.focus(), 0);
     for (const e of document.getElementById('chat-log').children) e.classList.remove('faded');
@@ -677,9 +690,10 @@ export class Game {
 
     // Camera.
     const cam = this.camera;
-    if (this.mode === 'soldier') this.soldier.camera(cam, dt);
+    if (this.spectateCtl) this.spectateCtl.camera(cam, dt);
+    else if (this.mode === 'soldier') this.soldier.camera(cam, dt);
     else if (this.mode === 'commander') this.commanderCtl.camera(cam);
-    else this.spectate(cam, dt);
+    else if (!this.teamView?.camera(cam, dt)) this.spectate(cam, dt);
     if (this.mode !== 'soldier') this.soldier.viewModel.update(dt, 0, false);
 
     const focus = this.mode === 'commander'
@@ -692,7 +706,7 @@ export class Game {
     }
     for (const { v } of this.wells) v.update(dt, t);
     const o = this.teamInfo[this.team]?.order;
-    this.orderBeam.visible = !!o && this.mode !== 'over';
+    this.orderBeam.visible = !!o && this.mode !== 'over' && !this.spectating;
     if (o) {
       this.orderBeam.position.set(o.x, this.terrain.heightAt(o.x, o.z), o.z);
       this.orderBeam.material.color.set(o.kind === 'attack' ? '#ff6a4a' : o.kind === 'defend' ? '#6ab8ff' : '#ffffff');
@@ -701,7 +715,7 @@ export class Game {
     const sp = this.mode === 'commander' ? focus.setY(this.terrain.heightAt(focus.x, focus.z)) : cam.position;
     this.lighting.update(sp, this.mode);
     this.sky.update(cam, performance.now() / 1000);
-    setListener(this.mode === 'soldier' ? this.soldier.pos : cam.position, this.mode === 'soldier' ? this.soldier.rig.yaw : null);
+    setListener(this.mode === 'soldier' ? this.soldier.pos : cam.position, this.mode === 'soldier' ? this.soldier.rig.yaw : this.spectateCtl?.yaw ?? null);
 
     this.hud.frame(dt);
     for (const sys of this.systems) sys.frame?.(dt);

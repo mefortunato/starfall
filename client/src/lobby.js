@@ -39,9 +39,10 @@ export function rowModel(row) {
     state,
     full,
     joinable: !full && row.state !== 'ended',
+    watchable: row.state !== 'ended',
     meta: [
       LOBBY_UI.sizeLabel(s.size ?? '?'), budget ? budget.label : String(s.budget ?? ''), `${s.fields ?? '?'} fields`,
-      `${row.players ?? 0} ${row.players === 1 ? 'player' : 'players'}`, state,
+      `${row.players ?? 0} ${row.players === 1 ? 'player' : 'players'}`, row.watching > 0 ? LOBBY_UI.watching(row.watching) : '', state,
     ].filter(Boolean),
   };
 }
@@ -65,10 +66,10 @@ export async function fetchMatches(fetchFn = (...a) => globalThis.fetch(...a)) {
 // ---- screen
 
 /**
- * Mounts the browser into `host`. Callbacks: onJoin(id), onCreate({ name, settings }), onBack().
+ * Mounts the browser into `host`. Callbacks: onJoin(id), onWatch(id), onCreate({ name, settings }), onBack().
  * Returns { open(), close(), isOpen(), setBusy(bool), setStatus(text), refresh() }.
  */
-export function mountLobby(host, { onJoin, onCreate, onBack }) {
+export function mountLobby(host, { onJoin, onWatch, onCreate, onBack }) {
   host.className = 'lobby';
   host.hidden = true;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -79,7 +80,7 @@ export function mountLobby(host, { onJoin, onCreate, onBack }) {
   const list = el('div', 'lob-list'); list.id = 'lobby-list';
   const status = el('p', 'status lob-status'); status.id = 'lobby-status';
   const createBox = el('form', 'lob-create'); createBox.id = 'lobby-create'; createBox.noValidate = true;
-  sheet.append(head, list, status, createBox);
+  sheet.append(head, list, el('p', 'lob-note', LOBBY_UI.watchTitle), status, createBox);
   host.append(sheet);
 
   const form = { ...DEFAULT_SETTINGS, name: '' };
@@ -148,7 +149,11 @@ export function mountLobby(host, { onJoin, onCreate, onBack }) {
       const join = el('button', 'lob-join', m.full ? LOBBY_UI.fullText : 'Join'); join.type = 'button';
       join.disabled = busy || !m.joinable;
       join.onclick = () => onJoin(m.id);
-      r.append(text, join);
+      const watch = el('button', 'lob-watch ghost', LOBBY_UI.watch); watch.type = 'button';
+      watch.title = LOBBY_UI.watchTitle;
+      watch.disabled = busy || !m.watchable;
+      watch.onclick = () => onWatch(m.id);
+      r.append(text, watch, join);
       list.append(r);
     }
   }

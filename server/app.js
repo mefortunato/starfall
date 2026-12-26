@@ -20,6 +20,7 @@ import { createAuth } from './auth.js';
 import { createApi, baseHeaders, isHttps } from './api.js';
 import { createLobby } from './lobby.js';
 import { createOutcomes } from './outcome.js';
+import { createReplays } from './replays.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = process.env.APP_VERSION || JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -56,7 +57,8 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
   const connRate = new RateTable(cfg.connectBurst, cfg.connectPerMin / 60);
   const perAddress = new Map(); // address -> open sockets (memory only, never logged)
   let peak = 0, closing = false;
-  const lobby = createLobby({ cfg, log });
+  const replays = createReplays({ dir: path.resolve(cfg.replaysDir), keep: cfg.replaysKeep, maxMb: cfg.replaysMaxMb, version: VERSION, log });
+  const lobby = createLobby({ cfg, log, replays });
   const timers = [];
 
   const addressOf = (req) => {
@@ -123,7 +125,7 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
     try {
       new URL(req.url || '/', 'http://x'); // a malformed target (e.g. "//") is a 400, never a crash
       baseHeaders(res, { https: isHttps(req, cfg.trustProxy) });
-      if (matchesApi(req, res)) return;
+      if (matchesApi(req, res) || replays.http(req, res, addressOf(req))) return;
       if (await accountApi(req, res)) return;
     } catch (e) {
       log.error('request', e);
@@ -189,9 +191,14 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
       if (ws.bufferedAmount > 1024 * 1024) { ws.terminate(); return; }
       ws.send(JSON.stringify(msg));
     };
+    const sendRaw = (text) => { // the spectators' stream is one text for all of them (spectate.js)
+      if (ws.readyState !== ws.OPEN) return;
+      if (ws.bufferedAmount > 1024 * 1024) { ws.terminate(); return; }
+      ws.send(text);
+    };
     // account: { id, username } once a join carried a valid session token; null for guests. The Match never sees it.
     // entry/client: the match this connection is in (set by the lobby; null until it joins or names one).
-    const conn = { ws, send, addr, join: null, account: null, entry: null, client: null, bucket: new TokenBucket(cfg.messageBurst, cfg.messagesPerSec), drops: 0, refused: false };
+    const conn = { ws, send, sendRaw, addr, join: null, account: null, entry: null, client: null, bucket: new TokenBucket(cfg.messageBurst, cfg.messagesPerSec), drops: 0, refused: false };
     conns.add(conn);
     peak = Math.max(peak, conns.size);
 
@@ -305,6 +312,7 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
     async stop() {
       if (closing) return;
       closing = true;
+      replays.close();
       for (const t of timers) { if (t.close) await t.close(); else clearInterval(t); }
       for (const c of conns) { c.send({ t: 'refused', reason: 'closed', m: REFUSED_TEXT.closed }); c.ws.close(1001, 'closed'); }
       const forced = setTimeout(() => { for (const ws of wss.clients) ws.terminate(); }, cfg.shutdownMs);

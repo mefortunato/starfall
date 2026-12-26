@@ -87,6 +87,7 @@ export default function starfall(match) {
 
   return {
     id: 'starfall',
+    observe: true, // spectators see it (index.js)
     tick() {
       if (!on) return;
       const t = match.time;

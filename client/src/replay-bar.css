@@ -1,0 +1,9 @@
+/* A replay's controls on the spectator's card (client/src/replay-bar.js). */
+.rpb { display: flex; align-items: center; gap: 6px; margin: 2px 0 6px; padding-bottom: 6px; border-bottom: 1px solid #ffffff1f; font-variant-numeric: tabular-nums; pointer-events: auto; }
+#hud .rpb button { flex: none; min-width: 26px; min-height: 0; margin: 0; padding: 2px 7px; font: inherit; line-height: 18px; color: #dfe8ee; background: #ffffff14; border: 1px solid #ffffff33; border-radius: 2px; box-shadow: none; cursor: pointer; }
+#hud .rpb button:hover { background: #ffffff2e; }
+#hud .rpb button:first-child { width: 52px; color: #1a1206; background: var(--sf-accent); border-color: var(--sf-accent); }
+.rpb input { flex: 1; min-width: 90px; height: 16px; margin: 0; appearance: none; background: linear-gradient(90deg, var(--sf-accent) var(--at, 0%), #ffffff33 var(--at, 0%)) center / 100% 4px no-repeat; cursor: pointer; }
+.rpb input::-webkit-slider-thumb { appearance: none; width: 10px; height: 16px; background: #fff; border-radius: 2px; }
+.rpb input::-moz-range-thumb { width: 10px; height: 16px; background: #fff; border: 0; border-radius: 2px; }
+.rpb-speed { flex: none; min-width: 24px; text-align: center; }

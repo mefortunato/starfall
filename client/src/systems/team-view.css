@@ -1,0 +1,8 @@
+/* Watching a team mate while waiting to respawn (client/src/systems/team-view.js). The card is the spectator's (spectate.css). */
+#hud #respawn > .tv-open { grid-area: watch; margin: 0; padding: 10px 14px; }
+.tv-card { pointer-events: auto; }
+.tv-row { display: flex; justify-content: center; gap: 8px; margin-top: 4px; }
+#hud .tv-row button { min-height: 0; margin: 0; padding: 6px 14px; font-size: 14px; }
+#hud .tv-row .tv-deploy { min-width: 250px; background: #0a1118cc; color: #dfe8ee; border: 1px solid #ffffff44; box-shadow: none; }
+#hud .tv-row .tv-deploy.ready { color: var(--sf-on-accent); background: var(--sf-accent); border-color: var(--sf-accent); }
+#hud .tv-row .tv-deploy.queued { color: var(--sf-gold); background: #f0c67422; border-color: var(--sf-gold); }

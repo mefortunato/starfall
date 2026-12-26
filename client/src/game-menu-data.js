@@ -27,7 +27,7 @@ export const GAME_MENU = {
  */
 export function escOpensMenu({ mode, chatting, typing, consumed, open }) {
   if (open || consumed || chatting || typing) return false;
-  return mode === 'soldier' || mode === 'dead' || mode === 'commander'; // 'over' has the end screen with its own Main menu
+  return mode === 'soldier' || mode === 'dead' || mode === 'commander' || mode === 'spectate'; // 'over' has the end screen with its own Main menu
 }
 
 /** Whether the match should be paused while the menu is open: only the in-page solo match can be. */

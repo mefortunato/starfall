@@ -11,6 +11,7 @@
 //
 //   node tools/sim.mjs [--seed 7] [--minutes 35] [--soldiers 5] [--skill 0.5] [--quiet] [--expect-end]
 //                      [--profile]   (per-phase p95/max and the slowest ticks' phase breakdown)
+//                      [--record DIR]   (saves the match as DIR/seed-N.replay.gz, to watch on the Replays page, and its figures as DIR/seed-N.json, for tools/balance.mjs)
 //                      [--budget N] [--sandbox] [--fields 0|3|5] [--no-workers]   (match settings: gear budget, sandbox mode, Control Fields off / forced size, no hired workers)
 
 import { Match } from '../shared/game/match.js';
@@ -24,6 +25,7 @@ import { botStats } from '../shared/game/bot-camps.js';
 import { Bot } from '../shared/game/bots.js';
 import { vaultBotStats } from '../shared/game/bot-vault.js';
 import { CAMPS } from '../shared/game/camps-data.js';
+import { saveRecording } from './record.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 ? Number(args[i + 1]) : def; };
@@ -97,6 +99,9 @@ const probe = (match) => ({
   },
 });
 const m = new Match({ seed, soldiers, skill, settings, systems: [...SYSTEMS, probe], log: quiet ? () => {} : (s) => console.log(`  [match] ${s}`) });
+
+const recordTo = args.includes('--record') ? args[args.indexOf('--record') + 1] : null;
+const recording = recordTo ? saveRecording(m, recordTo, `seed-${seed}`, { skill }) : null;
 
 // --profile: per-phase timing. Wraps the match phases on the instance; each tick's phase times are kept so the report can
 // show per-phase p95 / max and the phase breakdown of the slowest ticks.
@@ -324,6 +329,7 @@ for (let i = 0; i < minutes * 60 * 20 && !m.over; i++) {
 let draftTicks = 0;
 while (m.over && m.draft?.on && !m.draft.done && draftTicks++ < 20 * 60 * 30) m.tick(0.05);
 const wall = Math.round(performance.now() - t0);
+if (recording) console.log(recording.close() ? `recorded ${recording.file}` : 'not recorded: the match did not end');
 console.log(m.over ? `RESULT winner=team${m.over.winner} time=${Math.round(m.over.time)}s` : `RESULT no winner after ${minutes} min`);
 console.log(gearLine());
 console.log(modulesLine());

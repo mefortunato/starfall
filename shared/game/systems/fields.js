@@ -233,6 +233,7 @@ export default function fields(match) {
 
   return {
     id: 'fields',
+    observe: true, // spectators see it (index.js)
 
     tick(dt) {
       if (!enabled) return;

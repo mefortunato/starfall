@@ -388,6 +388,7 @@ export default function inventory(match) {
 
   return {
     id: 'inventory',
+    observe: true, // spectators see it (index.js)
 
     tick(dt) {
       for (const c of [...crates.values()]) if (c.until !== null && c.until <= match.time) removeCrate(c.id);
@@ -498,7 +499,7 @@ export default function inventory(match) {
         const w = wornOf(q);
         if (Object.keys(w).length) worn[q.id] = w;
       }
-      return { inv: invMsg(p), loot: [...crates.values()].map((c) => { const { t, ...rest } = lootMsg(c); return rest; }), worn };
+      return { inv: p.role === 'spectator' ? null : invMsg(p), loot: [...crates.values()].map((c) => { const { t, ...rest } = lootMsg(c); return rest; }), worn };
     },
   };
 }

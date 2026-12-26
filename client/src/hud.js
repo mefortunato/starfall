@@ -29,6 +29,7 @@ import { DEPLOY_TEXT } from './deploy-map-data.js';
 import { SPECIAL_TEXT } from './special-info-data.js';
 import { AttackBar } from './attack-bar.js';
 import { makeTabs } from './ui-tabs.js';
+import { SPECTATE_TEXT } from './spectate-data.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -44,6 +45,7 @@ export class Hud {
     this.g = game;
     this.root = $('hud');
     this.root.hidden = false;
+    this.root.classList.toggle('spectating', !!game.spectating);
     initHudLayout(this.root);
     initHudWindows(this.root);
     for (const id of ['killfeed', 'toasts', 'chat-log', 'cmd-build', 'cmd-powers', 'cmd-selected', 'scoreboard', 'endscreen', 'respawn-body']) $(id).replaceChildren();
@@ -121,6 +123,7 @@ export class Hud {
     const e = el('div', cls);
     if (from?.kind) e.dataset.kind = from.kind; // callout / order / ack: the chat filter hides by it (systems/comms.js)
     if (from) {
+      if (from.spec) { e.classList.add('spec'); e.append(el('span', 'spec-tag', SPECTATE_TEXT.tag)); } // set by the server, so no name can fake or hide it
       const n = el('b', null, `${team ? '[team] ' : ''}${from.name}: `);
       n.style.color = from.color;
       e.append(n);
@@ -201,7 +204,7 @@ export class Hud {
     $('vitals').hidden = mode !== 'soldier';
     $('cmdbar').hidden = mode !== 'commander';
     if (mode !== 'commander') this.root.classList.remove('show-mods');
-    $('help').textContent = mode === 'commander'
+    $('help').textContent = g.spectating ? '' : mode === 'commander'
       ? 'W/S pan · A/D turn · Z/C strafe · edges pan · wheel zoom · 1-0 build · R rotate · drag select · N all units · right-click order · Q/X/Y/U powers · M assault · E clear order · Space home · Tab scores'
       : g.inputMode?.helpText() ?? '';
     this.topbar();
@@ -219,8 +222,8 @@ export class Hud {
     for (const t of TEAMS) {
       const s = g.strongholdOf(t.id);
       const hp = s ? Math.max(0, s.data.hp / STRUCTURES.stronghold.hp) : 0;
-      const side = el('div', `sh ${t.id === g.team ? 'mine' : ''}`);
-      const label = el('span', null, `${t.short}${t.id === g.team ? ' (you)' : ''}`);
+      const side = el('div', `sh ${t.id === g.team && !g.spectating ? 'mine' : ''}`);
+      const label = el('span', null, `${t.short}${t.id === g.team && !g.spectating ? ' (you)' : ''}`);
       label.style.color = t.color;
       const bar = el('i');
       const fill = el('em');
@@ -254,7 +257,7 @@ export class Hud {
     const g = this.g;
     const o = g.teamInfo[g.team]?.order;
     const m = $('order-marker');
-    if (!o || g.mode === 'over' || g.commsUi?.hasMarker()) { m.hidden = true; return; }
+    if (!o || g.spectating || g.mode === 'over' || g.commsUi?.hasMarker()) { m.hidden = true; return; }
     const p = g.project(o.x, g.terrain.heightAt(o.x, o.z) + 4, o.z);
     if (!p) { m.hidden = true; return; }
     m.hidden = false;
@@ -268,10 +271,16 @@ export class Hud {
 
   // ---------------------------------------------------------------- respawn & loadout
 
+  /** What a deploy button says now: on the sheet, and on the card of systems/team-view.js. */
+  deployState() {
+    const g = this.g, wait = Math.ceil(g.respawnIn), queued = !!g.deployQueued, ready = g.respawnIn <= 0;
+    return { queued, ready, text: queued ? (ready ? 'Deploying…' : `Deploying in ${wait} s · Space to cancel`) : ready ? 'Deploy (Space)' : `Deploy when ready (Space) · ${wait} s` };
+  }
+
   respawnPanel() {
     const g = this.g;
     const panel = $('respawn');
-    const show = g.mode === 'dead' && !g.quickRespawn;   // quickRespawn: the match deploys us itself (the Duel Yard)
+    const show = g.mode === 'dead' && !g.quickRespawn && !g.teamView?.on;   // quickRespawn: the match deploys us itself (the Duel Yard)
     panel.hidden = !show;
     if (!show) { // deployed: the deploy map and its marker go with the sheet
       this.respawnKey = '';
@@ -286,13 +295,11 @@ export class Hud {
     const chooseSpawn = (id) => { this.spawnAt = id; this.deployMap.hover = null; this.sendLoadout(); this.respawnKey = ''; sfx.ui(); };
     this.deployMap.setPoints(points, this.spawnAt, chooseSpawn);
     const key = [...tech].join() + (who ? `${who.prof}${who.rank}` : '') + points.map((s) => s.data.id).join() + JSON.stringify(this.loadout) + this.spawnAt + Math.floor(g.credits / 10) + (g.teamInfo[g.team]?.commander ?? 'ai');
-    const wait = Math.ceil(g.respawnIn);
+    const wait = Math.ceil(g.respawnIn), d = this.deployState();
     $('respawn-timer').textContent = g.respawnIn > 0 ? `You can deploy in ${wait} s` : 'Ready to deploy';
-    this.deployBtn.classList.toggle('queued', !!g.deployQueued);
-    this.deployBtn.classList.toggle('ready', g.respawnIn <= 0);
-    this.deployBtn.textContent = g.deployQueued
-      ? (g.respawnIn > 0 ? `Deploying in ${wait} s · Space to cancel` : 'Deploying…')
-      : (g.respawnIn > 0 ? `Deploy when ready (Space) · ${wait} s` : 'Deploy (Space)');
+    this.deployBtn.classList.toggle('queued', d.queued);
+    this.deployBtn.classList.toggle('ready', d.ready);
+    this.deployBtn.textContent = d.text;
     if (key === this.respawnKey) return;
     this.respawnKey = key;
 
@@ -511,6 +518,7 @@ export class Hud {
 
   /** Tell the match my loadout (my pick, or `auto`: use the smart default at every spawn) and spawn point. */
   sendLoadout() {
+    if (this.g.spectating) return;
     this.g.net.send({ t: 'loadout', ...(this.loadoutChosen ? this.loadout : { auto: true }), spawn: this.spawnAt });
   }
 
@@ -605,6 +613,9 @@ export class Hud {
   /** What the map is centred on and which way it faces: your soldier, or the commander's camera. */
   mapSubject() {
     const g = this.g;
+    if (g.spectateCtl) return g.spectateCtl.mapSubject();
+    const mate = g.teamView?.mapSubject();
+    if (mate) return mate;
     if (g.mode === 'commander') return { pos: { x: g.commanderCtl.target.x, z: g.commanderCtl.target.y }, yaw: g.commanderCtl.yaw, shown: true };
     return { pos: g.soldier.pos, yaw: g.soldier.yaw, shown: g.mode === 'soldier' };
   }
@@ -690,7 +701,7 @@ export class Hud {
     for (const [id, b] of g.bodies) {
       const r = g.roster.get(id);
       if (!b.alive || !r) continue;
-      const enemy = r.team !== g.team;
+      const enemy = r.team !== g.team && !g.spectating;
       if (enemy) {
         const seen = g.vision?.on ? !b.hidden : allies.some((p) => Math.hypot(p.x - b.pos.x, p.z - b.pos.z) < 70) || ownStructs.some((st) => Math.hypot(st.x - b.pos.x, st.z - b.pos.z) < 55);
         if (!seen) continue;
@@ -704,10 +715,11 @@ export class Hud {
       ctx.stroke();
     }
     // Order.
-    const o = g.teamInfo[g.team]?.order;
-    if (o) {
+    for (const t of g.spectating ? [0, 1] : [g.team]) {
+      const o = g.teamInfo[t]?.order;
+      if (!o) continue;
       const [x, y] = this.map(o.x, o.z, N);
-      ctx.strokeStyle = o.kind === 'attack' ? '#ff6a4a' : o.kind === 'defend' ? '#6ab8ff' : '#ffffff';
+      ctx.strokeStyle = g.spectating ? TEAMS[t].color : o.kind === 'attack' ? '#ff6a4a' : o.kind === 'defend' ? '#6ab8ff' : '#ffffff';
       ctx.lineWidth = 2 * s;
       ctx.beginPath();
       ctx.arc(x, y, 6 * s, 0, Math.PI * 2);
@@ -715,7 +727,7 @@ export class Hud {
     }
     // Home: when the map is turned or zoomed and your base is off it, a small arrow on the rim points the way.
     const hb = g.map.bases[g.team], [hx, hy] = this.map(hb.x, hb.z, N), dir = rimDirection(hx, hy, N);
-    if (dir) {
+    if (dir && !g.spectating) {
       const px = N / 2 + dir[0] * (N / 2 - 7 * s), py = N / 2 + dir[1] * (N / 2 - 7 * s), a = Math.atan2(dir[1], dir[0]);
       ctx.beginPath();
       ctx.moveTo(px + Math.cos(a) * 5 * s, py + Math.sin(a) * 5 * s);
@@ -729,7 +741,7 @@ export class Hud {
       ctx.stroke();
     }
     ctx.restore();
-    ctx.strokeStyle = g.teamDef.color;
+    ctx.strokeStyle = g.spectating ? COLORS.allyEdge : g.teamDef.color;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(N / 2, N / 2, N / 2 - 1, 0, Math.PI * 2);
@@ -861,10 +873,11 @@ export class Hud {
 
   onMinimap(e) {
     const g = this.g;
-    if (g.mode !== 'commander' && !g.commsUi) return;
+    if (g.mode !== 'commander' && !g.commsUi && !g.spectateCtl) return;
     const r = this.minimap.getBoundingClientRect();
     const N = this.minimap.width;
     const [x, z] = this.unmap((e.clientX - r.left) / r.width * N, (e.clientY - r.top) / r.height * N, N);
+    if (g.spectateCtl) { g.spectateCtl.flyTo(x, z); return; }
     if (g.commsUi?.onMinimap(e, [x, z])) return; // the command key held: ping a team command there
     if (g.mode !== 'commander') return;
     if (e.button === 2 && g.warbandUi?.orderAt(x, z, e.shiftKey)) return; // §17.21: selected units go there
@@ -904,16 +917,21 @@ export class Hud {
     box.hidden = false;
     box.replaceChildren();
     const won = winner === g.team;
-    const title = el('h1', won ? 'win' : 'lose', (won && g.endText?.win) || (won ? 'VICTORY' : 'DEFEAT'));
+    const title = g.spectating ? el('h1', 'win', SPECTATE_TEXT.won(TEAMS[winner].name)) : el('h1', won ? 'win' : 'lose', (won && g.endText?.win) || (won ? 'VICTORY' : 'DEFEAT'));
     const sub = el('p', null, (won && g.endText?.sub) || `${TEAMS[winner].name} destroyed the enemy stronghold after ${fmtTime(time)}.`);
     const scores = el('div', 'sb');
     this.scoreboard(stats, scores);
     const actions = el('div', 'actions');
     if (online) actions.append(el('p', 'muted', `Next battle starts in ${MATCH.restartDelay} seconds…`));
     else {
-      const again = el('button', null, g.endText?.again ?? 'Play again');
+      const again = el('button', null, g.endText?.again ?? (g.net.replay ? SPECTATE_TEXT.againReplay : g.spectating ? SPECTATE_TEXT.againSolo : 'Play again'));
       again.onclick = onAgain;
       actions.append(again);
+      if (g.net.recording?.ready && g.onReplay) {
+        const replay = el('button', 'ghost', SPECTATE_TEXT.endReplay);
+        replay.onclick = () => g.onReplay();
+        actions.append(replay);
+      }
     }
     const menu = el('button', 'ghost', 'Main menu');
     menu.onclick = onMenu;

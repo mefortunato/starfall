@@ -26,13 +26,19 @@ The menu has six pages: **Play** (ways to play, side, seat, bots, team size), **
 (graphics, sound, combat options, every key). Sign in or create an account at the top right.
 
 Pick **Play solo against the AI** (the whole match runs in your browser) or **Join online battle** (the match runs on the server;
-open more tabs or machines to fill seats). `/?solo` and `/?online` skip the menu. **Match browser** (online) lists the running matches, joins one or creates your own (gear budget, team size 2-10, bot skill, 3 or 5 Control Fields, alien pressure); a pre-deploy screen shows the match, its gear budget and, when signed in, your stash: pick the gear you bring (up to three one-click buttons reselect the last loadouts you brought; soldier gear and commander modules each up to the budget; win and you keep it, lose and it is gone unless banked in the Vault, leaving early counts as a loss). When an online match with accounts ends, the winners draft the loot (everything found and not banked, plus the losers' brought gear) one item each in contribution order, 20 s per pick; your result (kept, lost, banked, picked) is saved to your stash. Signed-in players also earn **catalysts** for feats in online matches (kills, structure damage, healing, field holds, banking and more; up to 3 per match plus 1 for a win), stored per family. **Menu → Workshop** (signed-in players) spends them: merge two copies of an item into a higher tier, fuse a trait onto another item, reroll a trait's roll, or salvage a tier 3+ item into a catalyst, each with a preview of the cost and result. Guests and solo play keep nothing. When the server has accounts, the menu offers **Sign in / Create account** (username and password); otherwise it says guests only.
+open more tabs or machines to fill seats). `/?solo`, `/?online` and `/?watch` skip the menu. **Match browser** (online) lists the running matches, joins one or creates your own (gear budget, team size 2-10, bot skill, 3 or 5 Control Fields, alien pressure); a pre-deploy screen shows the match, its gear budget and, when signed in, your stash: pick the gear you bring (up to three one-click buttons reselect the last loadouts you brought; soldier gear and commander modules each up to the budget; win and you keep it, lose and it is gone unless banked in the Vault, leaving early counts as a loss). When an online match with accounts ends, the winners draft the loot (everything found and not banked, plus the losers' brought gear) one item each in contribution order, 20 s per pick; your result (kept, lost, banked, picked) is saved to your stash. Signed-in players also earn **catalysts** for feats in online matches (kills, structure damage, healing, field holds, banking and more; up to 3 per match plus 1 for a win), stored per family. **Menu → Workshop** (signed-in players) spends them: merge two copies of an item into a higher tier, fuse a trait onto another item, reroll a trait's roll, or salvage a tier 3+ item into a catalyst, each with a preview of the cost and result. Guests and solo play keep nothing. When the server has accounts, the menu offers **Sign in / Create account** (username and password); otherwise it says guests only.
+
+**Watching:** **Watch a battle** on the Play page shows bots against bots in your browser; **Watch** in the match browser shows a match on the
+server. Once people play in a match, spectators see it 60 seconds late, and whoever has watched a battle cannot join it (they can play in the next one).
+Spectators may write in the open chat; their lines are tagged. **Replays** (menu) has the finished battles saved on the server and your last solo one: P pauses,
+J and L jump 10 s, [ and ] change the speed. While you wait to respawn, V lets you watch a teammate.
 
 Checks (see `CLAUDE.md` for details):
 
 ```bash
 npm test             # unit tests for the shared simulation (one process per file, all cores)
 npm run sim          # headless AI-vs-AI match with a per-minute report
+npm run balance      # plays a set of AI battles, saves them as replays and adds up win rates, professions, weapons...
 npm run smoke        # drives the real client in headless Chromium in parallel workers (--jobs N, default 3; --only a,b; --list), screenshots in smoke-out/
 npm run check        # tests + an AI-only match that must end + production build, run together
 npm run check:quick  # while iterating: the unit tests that can see your change + a small smoke subset (not the merge gate)
@@ -66,7 +72,8 @@ reports its state. If a server is full or online is off, the menu says so and so
   20 console errors and the last 5 server notes. Reports are appended to a size-capped file on the server
   (`docs/FEEDBACK.md`).
 - **Privacy:** the server logs only match start and end, connection counts, refusals, `aim_flag` anti-cheat review flags (seed and player ID only, never names or IPs) and errors, as JSON lines on stdout.
-  It never records IP addresses (they are used in memory for rate limits and forgotten), player names or chat. Your
+  The logs never hold IP addresses (they are used in memory for rate limits and forgotten), player names or chat. Finished battles are
+  saved as replays that anybody on the server can watch: they show the players' callsigns, never what was typed (`REPLAYS_KEEP=0` turns this off). Your
   callsign, race and settings stay in your browser's local storage; there are no accounts, cookies or analytics. A
   report stores only what you type, plus the diagnostics if you ticked the box.
 - **Licence:** the code is MIT (`LICENSE`). Where every asset comes from is in `docs/ASSETS.md`. Starfall uses only its
@@ -118,6 +125,8 @@ bring Breach Rams to break the enemy's gate walls on the way to the stronghold.
 ## Controls
 
 **Soldier looks:** every race has its own build on a shared soldier body (Terran baseline, Graven heavy and wide, Lumen tall with glowing suit lines, Kestrel long-legged and light), in Aurex or Unbound colours; bodies, skins, hair and helms vary per player. The race picker previews both factions and lets you choose your body (male or female) and helm (open or closed); for now only you see that choice, others see a look picked from your id. `?oldchar` in the URL brings back the old models. The Body and Helm you pick in the race picker are what other players see too ('auto' keeps the per-player random look).
+
+**Watching a battle:** ← → or the mouse buttons change player, 1-0 or a click on the lists pick one, F keeps to one team, the mouse turns the camera and the wheel changes its distance. Space switches to the free camera: W A S D to fly, E and Q up and down, Shift faster, the wheel for speed, a click on the minimap to go there. Tab shows the scores, Esc frees the mouse and then opens the menu.
 
 **Running look (undecided, for the owner):** two looks, Sprinter (true to the game speeds, both feet leave the ground) and Runner (feet stay down longer, a little foot slide). Set it under Controls > Movement options > Running look (saved as `starfall.gait`; Sprinter by default).
 

@@ -11,6 +11,7 @@
     "test": "node tools/run-tests.mjs",
     "test:serial": "node --test tests/*.test.js",
     "sim": "node tools/sim.mjs",
+    "balance": "node tools/balance.mjs",
     "smoke": "node tools/smoke.mjs",
     "check": "node tools/gate.mjs --only unit,sim,build",
     "check:quick": "node tools/check-quick.mjs",

@@ -43,7 +43,7 @@ export class HpBars {
   get range() { return this.prefs.range; }
 
   /** True while these bars stand in for the creatures' own 3D bars (pets.js, workers.js, aliens.js hide theirs then). */
-  replaces3d() { return this.prefs.on && this.g.mode === 'soldier'; }
+  replaces3d() { return this.prefs.on && (this.g.mode === 'soldier' || !!this.g.spectating); }
 
   setOptions({ on = this.prefs.on, range = this.prefs.range } = {}) {
     this.prefs = { on: !!on, range };
@@ -91,7 +91,7 @@ export class HpBars {
    */
   update(soldier, aimId, d, at, fightId, fd, fat, ranges = null) {
     const g = this.g, cam = g.camera;
-    if (!soldier) { this.hidePlain(0); this.hidePlate(this.plates.aim); this.hidePlate(this.plates.fight); return; }
+    if (!soldier && !g.spectateCtl?.live) { this.hidePlain(0); this.hidePlate(this.plates.aim); this.hidePlate(this.plates.fight); return; }
     cam.updateMatrixWorld();
     const aim = aimId, fight = fightId;
     if (this.prefs.on) this.collect(cam, aim, fight); else this.candN = 0;
@@ -137,9 +137,10 @@ export class HpBars {
       if (pid === g.myId || pid === aimN || pid === fightN || !b.alive || b.hidden) continue;
       const r = g.roster.get(pid);
       if (!r || r.role === 'commander' || (b.faint && r.team !== myTeam)) continue;
-      const race = getRace(r.race), rel = relationOf({ team: r.team, myTeam });
+      if (g.spectateCtl?.follows(pid)) continue; // the card shows their health
+      const race = getRace(r.race), rel = g.spectating ? `team${r.team}` : relationOf({ team: r.team, myTeam });
       const hp = b.hp, max = this.t.playerMax(pid, race, hp);
-      this.add(cam, b.pos.x, b.pos.y + race.height + gap, b.pos.z, rel, hpFraction(hp, max), r.name, rel !== 'friend', range);
+      this.add(cam, b.pos.x, b.pos.y + race.height + gap, b.pos.z, rel, hpFraction(hp, max), r.name, !g.spectating && rel !== 'friend', range); // (a spectator reads every name on the bodies)
     }
     // My own soldier, only when the camera can see it (the orbit / third-person view).
     const me = `p${g.myId}`;
@@ -151,7 +152,7 @@ export class HpBars {
       if (!sys.targets) continue;
       for (const t of sys.targets()) {
         if (t.id === aim || t.id === fight || t.hp === undefined || t.hp <= 0) continue;
-        const rel = relationOf({ team: t.team ?? null, myTeam });
+        const rel = g.spectating && t.team != null ? `team${t.team}` : relationOf({ team: t.team ?? null, myTeam });
         this.add(cam, t.x, t.y + t.height + gap, t.z, rel, Math.min(1, t.hp), t.name || '', rel !== 'friend', range);
       }
     }

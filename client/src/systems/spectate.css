@@ -1,0 +1,32 @@
+/* The spectator's screen (client/src/systems/spectate.js): badge in the top strip, a team at each side, the card at the bottom (places: hud-layout-data.js). */
+.spc-badge { padding: 3px 10px; font-size: 12px; letter-spacing: 0.06em; background: #0a1118cc; border: 1px solid #ffffff44; }
+.spc-badge.hold { max-width: 460px; border-color: #ffd24a; color: #ffe7a6; letter-spacing: 0; }
+.spc-team { width: 196px; background: #0a1118cc; border: 1px solid #ffffff22; border-left: 3px solid var(--c); font-size: 12px; pointer-events: auto; }
+.spc-team[hidden], .spc-card[hidden], .spc-bar[hidden], .spc-look[hidden] { display: none; }
+.spc-team.off { opacity: 0.45; }
+.spc-team h3 { margin: 0; padding: 3px 6px; display: flex; justify-content: space-between; font-size: 12px; font-weight: normal; color: var(--c); border-bottom: 1px solid #ffffff1f; }
+.spc-team h3 em { font-style: normal; color: #dfe8ee; }
+.spc-team[data-hl="title"] .spc-rows { display: none; }
+#hud .spc-row { position: relative; display: flex; align-items: baseline; gap: 6px; width: 100%; min-height: 0; margin: 0; padding: 2px 6px 5px; font: inherit; line-height: 15px; color: #dfe8ee; text-align: left; background: none; border: 0; border-radius: 0; box-shadow: none; cursor: pointer; }
+#hud .spc-row:hover { background: #ffffff18; }
+#hud .spc-row.on { background: color-mix(in srgb, var(--c) 28%, transparent); }
+.spc-row kbd { flex: none; width: 10px; font: inherit; font-size: 10px; opacity: 0.6; }
+.spc-row b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: normal; }
+.spc-row.person b { font-weight: bold; }
+.spc-row small { flex: none; font-size: 11px; opacity: 0.75; }
+.spc-row i { position: absolute; left: 22px; bottom: 2px; height: 2px; max-width: calc(100% - 28px); background: var(--c); transition: width 0.15s; }
+.spc-row.down { opacity: 0.5; }
+.spc-card { min-width: 320px; max-width: 760px; padding: 6px 14px; text-align: center; background: #0a1118cc; border: 1px solid #ffffff33; font-size: 12px; }
+.spc-top { display: flex; justify-content: center; align-items: baseline; gap: 8px; }
+.spc-top b { font-size: 17px; }
+.spc-bar { position: relative; height: 14px; width: 280px; margin: 4px auto; background: #ffffff1a; border: 1px solid #ffffff44; }
+.spc-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #3f9d5a; transition: width 0.15s; }
+.spc-bar span { position: absolute; inset: 0; font-size: 11px; line-height: 13px; text-shadow: 0 1px 2px #000; }
+.spc-meta { min-height: 15px; }
+.spc-keys { margin-top: 4px; font-size: 11px; opacity: 0.75; }
+.spc-look { margin-bottom: 4px; color: #ffe7a6; }
+/* A spectator's line in everybody's chat. */
+#chat-log .spec { font-style: italic; border-left: 2px solid #b7c3cc; }
+.spec-tag { display: inline-block; margin-right: 5px; padding: 0 5px; font: 600 10px/14px var(--sf-font); font-style: normal; letter-spacing: 0.05em; text-transform: uppercase; color: #11181e; background: #b7c3cc; border-radius: 2px; }
+/* What only a player has. */
+#hud.spectating #vitals, #hud.spectating #crosshair, #hud.spectating #flux, #hud.spectating #credits, #hud.spectating .ct-log, #hud.spectating #vignette, #hud.spectating #order-marker { display: none; }

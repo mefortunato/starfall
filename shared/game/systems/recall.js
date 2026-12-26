@@ -122,7 +122,7 @@ export default function recall(match) {
 
   function event(p, msg, ...spots) {
     const range = COMBAT.visualRange;
-    const tests = [msg.at, ...spots].filter(Boolean).map((o) => (q) => q.pos && Math.hypot(q.pos.x - o[0], q.pos.z - o[2]) <= range);
+    const tests = [msg.at, ...spots].filter(Boolean).map((o) => (q) => !q.pos || Math.hypot(q.pos.x - o[0], q.pos.z - o[2]) <= range);
     match.broadcast({ t: 'recall', id: p.id, ...msg }, (q) => q === p || tests.some((f) => f(q)));
   }
   const spot = (p) => [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)];

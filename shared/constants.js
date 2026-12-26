@@ -14,6 +14,7 @@ export const GRAVITY = 30;
 
 export const MAX_NAME_LENGTH = 16;
 export const MAX_CHAT_LENGTH = 200;
+export const SPECTATOR_COLOR = '#b7c3cc';   // of a spectator's name in the chat: neither team's
 
 // Animation states sent over the wire.
 export const ANIM = { IDLE: 0, WALK: 1, RUN: 2, AIR: 3 };

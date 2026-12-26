@@ -217,7 +217,7 @@ body { font-family: var(--sf-font); font-variant-numeric: tabular-nums; color: v
 /* The deploy sheet fits the screen without a scroll bar: a header row (timer, gear button, deploy button), then the loadout in tabs
    beside the spawn map (hud.js respawnPanel, deploy-ui.css). */
 #respawn { left: 50%; top: max(8px, calc(50vh - 350px)); transform: translateX(-50%); /* top anchored: content that grows (the specials panel) moves only the bottom edge, never the cards under the mouse */ width: min(1120px, 96vw); max-height: calc(100vh - 16px); overflow-y: auto;
-  display: grid; grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "title gear btn" "body body body"; align-items: center; column-gap: 12px; z-index: 18; }
+  display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); grid-template-areas: "title gear watch btn" "body body body body"; align-items: center; column-gap: 12px; z-index: 18; }
 #respawn > h2 { grid-area: title; min-width: 12em; }
 #respawn > #deploy-btn { grid-area: btn; }
 #hud #respawn > .inv-respawn-btn { grid-area: gear; margin: 0; padding: 10px 14px; }

@@ -13,6 +13,7 @@ npm install
 npm run dev        # dev server with hot reload, http://localhost:3000 (PORT to change)
 npm test           # unit tests for the shared simulation (tools/run-tests.mjs: one process per file, longest first, all cores)
 npm run sim        # headless AI-vs-AI match with a per-minute report (--seed --minutes --soldiers --quiet --expect-end)
+npm run balance    # plays N AI battles, saves replays + figures, prints win rates, professions, races, weapons (--games --out --before DIR; report DIR)
 npm run smoke      # drives the real client in headless Chromium, in parallel workers (--jobs N, default 3; --only a,b; --list; --port; --artifacts), screenshots in smoke-out/
 npm run check      # test + a full AI-vs-AI match that must end + production build, run together
 npm run check:quick  # iteration only: unit tests that can see your changes + a small smoke subset + cheap source rules (not the merge gate)

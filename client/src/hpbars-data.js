@@ -22,6 +22,8 @@ export const HPBARS = {
     me: ['#6dff9a', '#ffd24a', '#ff4a3a'],
     friend: ['#5bc8ff', '#ffd24a', '#ff4a3a'],
     enemy: ['#ff5a4a', '#ffb24a', '#fff2a8'],
+    team0: ['#ffcf5a', '#ffb24a', '#ff4a3a'],   // a spectator sees the two factions in their own colours
+    team1: ['#ff6a3d', '#ffb24a', '#ff4a3a'],
     neutral: ['#ffb04a', '#ffd86a', '#ff4a3a'],
   },
   // The targeted plate: larger, framed, named, with numbers. Same colours as the minimap's target marks (minimap-data TARGET).

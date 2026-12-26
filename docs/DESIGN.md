@@ -2373,3 +2373,59 @@ at the front, destroy the stronghold.
 recommends training until it was finished once. The older tips card (R0.4) shows in the first real battle only if training was not finished.
 
 **Not measured:** a real beginner. Watch where they press F8, whether guarding is learnt from two blows, and whether the commander half is too short.
+
+### 17.23 Spectators (owner request 2026-12-25; built 2026-12-25)
+
+Anyone may watch a match without taking a seat. A spectator sees everything (both teams, no fog of war), so the rules are about keeping that
+out of the battle. Numbers: `SPECTATE` in `server/lobby-data.js`; code: `server/spectate.js`.
+
+**What keeps it fair.** Two limits, because each covers what the other cannot.
+
+- **The picture is 60 s old.** The server holds it back; the client never has anything newer. This is the limit that works against a friend on
+  voice chat, a second account or a VPN: positions and plans are stale by the time they are told. What stays useful after a minute is where
+  buildings stand and roughly what a team is teching towards.
+- **Who has watched a battle cannot play in it.** The lock is on the account and on the address, starts with the first moment they see, and ends
+  with that battle. The reverse holds too: whoever has a seat cannot watch.
+- A match with only bots has nobody to protect: it is shown live and leaves no lock. When the first person takes a seat, the picture stands
+  still until it is 60 s behind.
+- Team chat, orders' notes and alerts sent to one team never reach a spectator, and players see only how many watch.
+- **Spectators may write in the open chat** (owner decision 2026-12-26), never to one team. The server marks the line, and every client shows a
+  **Spectator** tag before the name, so no name can hide it. Both teams read it at once; what they answer reaches spectators with the picture, 60 s
+  later. What a spectator can give away is old by then, and both sides read it. A few lines at once, then one every 4 s.
+- At most 8 people watch one match. They take no player's seat. The list shows how many are watching.
+
+**The known price.** Guests are recognised by address, so two people in one household cannot have one play and the other watch the same match. A
+host who wants that sets `SPECTATE_ADDRESS_LOCK=0`; accounts are still checked and the delay still holds.
+
+**The view.** Behind a player, in third person: the camera swings round with them, the mouse turns it, and it goes back behind them when the mouse
+rests. Arrow keys, mouse buttons, number keys or a click on the lists change player; F keeps to one team. When a player falls the camera waits
+with them until they are back. Space lets the camera fly free anywhere over the map; a click on the minimap takes it there. Commanders are not on the field and
+cannot be followed; the free camera is the way to look at their work.
+
+**Solo.** Watch a battle on the Play page (`?watch`) is a battle of bots in the page, live. It is also the easiest way to look at bot behaviour.
+
+### 17.24 Replays and balance figures (owner request 2026-12-26; built 2026-12-26)
+
+A battle can be watched again from its start, with the spectator's cameras, at any speed from a quarter to eight times, and with jumps. Numbers:
+`shared/game/replay-data.js`; code: `shared/game/replay.js`.
+
+- **What is saved** is what a spectator is sent (messages, not inputs), five snapshots a second; playback draws the way between them. So a replay
+  still plays, and still shows what happened, after the balance has changed. About 1 MB per 8 minutes. A file from before a change to the messages
+  themselves may not draw right; the format number then goes up and old files are refused with a sentence.
+- **What people type is never saved.** Callsigns are, as every player and spectator saw them.
+- **On the server** every battle a person played is kept once it is over, the newest 40, and offered to anybody on the Replays page. Nothing is offered
+  while the battle is on, so a replay is no way round the spectators' delay. Unfinished battles and those under two minutes are dropped.
+- **Solo**, the last battle is there until the page is closed (end screen, Replays page) and can be saved to a file and sent to somebody.
+- **For balance work** each saved battle has its figures beside it (`shared/game/match-digest.js`: per soldier race, profession and score, per weapon
+  kills and time in hand, buildings, a line a minute; no names). `npm run balance` plays a set of bots' battles, saves them, and adds them up;
+  `--before DIR` compares two sets; `npm run balance -- report data/replays` reads the battles people played. The report gives the
+  likely range of a win rate, because a dozen battles cannot show a difference of a few per cent.
+
+### 17.25 Watching a teammate while down (built 2026-12-26)
+
+While you wait to respawn, a button on the deploy sheet (or V) folds the sheet away and puts the camera behind a living soldier of your team. The card
+says who it is and when you can deploy; Space deploys as before. Arrow keys or a click change teammate, dragging turns the view. When they fall the view goes on
+to another. It stays on for your next deaths in the battle until you press V again.
+
+It gives away nothing: you see what your team sees, with the fog of war as it is. The match is told whom you watch (`view`) only to send you the
+creatures near them instead of those near your body. It is off in the Duel Yard and in training. Bots have no use for it.

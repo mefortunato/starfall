@@ -41,6 +41,11 @@ export const LOBBY_UI = {
   nameLabel: 'Match name (optional)',
   sizeLabel: (n) => `${n} v ${n}`,
   fullText: 'Full',
+  watch: 'Watch',
+  watchTitle: 'Watch without a seat, and chat as a spectator. Once people play in a match you see it about a minute late, and you cannot join it afterwards.',
+  watching: (n) => `${n} watching`,
+  waiting: (s) => `The broadcast runs behind the battle. It starts in ${s} s.`,
+  spectatorEnded: 'That battle is over.',
   errors: {
     name: `Match names are at most ${NAME_MAX} characters.`,
     size: `Team size is a whole number from ${SIZE.min} to ${SIZE.max}.`,
@@ -63,6 +68,10 @@ export const LOBBY_ERRORS = {
   busyself: 'Leave your current match first.',
   bad: 'That request makes no sense.',
   bring: 'Your gear could not be brought.',
+  watched: 'You have watched this battle, so you cannot join it. You can play in the next one, or in another match.',
+  playing: 'You are playing in this battle, so you cannot watch it. If somebody else on your network is playing, their seat blocks this too.',
+  crowded: 'That match has all the spectators it can take.',
+  nowatch: 'Watching is off on this server.',
 };
 
 export const PREDEPLOY = {

@@ -80,7 +80,7 @@ export default function redeploy(match) {
 
   function event(p, msg, ...spots) {
     const range = COMBAT.visualRange;
-    const tests = spots.filter(Boolean).map((o) => (q) => q.pos && Math.hypot(q.pos.x - o[0], q.pos.z - o[2]) <= range);
+    const tests = spots.filter(Boolean).map((o) => (q) => !q.pos || Math.hypot(q.pos.x - o[0], q.pos.z - o[2]) <= range);
     match.broadcast({ t: 'rdp', id: p.id, ...msg }, (q) => q === p || tests.some((f) => f(q)));
   }
   const spot = (o) => [r2(o.x), r2(o.y ?? match.terrain.heightAt(o.x, o.z)), r2(o.z)];

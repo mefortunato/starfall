@@ -592,12 +592,13 @@ export default function workers(match) {
   function dataFor(p) {
     if (!byId.size) return undefined;
     const all = rows(), team = p.team;
+    if (p.role === 'spectator') return { w: all[0].map(([, r]) => r), e: all[1].map(([, r]) => r) }; // a spectator: w is team 0, e team 1
     const w = all[team]?.map(([, r]) => r) ?? [];
     const e = [];
-    const soldier = p.role === 'soldier' && p.pos;
+    const soldier = p.role === 'soldier' && p.pos ? match.viewPos(p) : null;
     const R2 = S.snapshotRange * S.snapshotRange;
     for (const [q, r] of all[1 - team] ?? []) {
-      if (soldier && (q.pos.x - p.pos.x) ** 2 + (q.pos.z - p.pos.z) ** 2 > R2) continue;
+      if (soldier && (q.pos.x - soldier.x) ** 2 + (q.pos.z - soldier.z) ** 2 > R2) continue;
       if (match.vision && !match.vision.canSee(team, q)) continue;
       e.push(r);
     }
@@ -608,6 +609,7 @@ export default function workers(match) {
 
   return {
     id: 'workers',
+    observe: true, // spectators see it (index.js)
 
     tick(dt) {
       if (match.over || !byId.size) { if (on) { sendTeam(0); sendTeam(1); } return; }
@@ -644,6 +646,7 @@ export default function workers(match) {
 
     welcome(p) {
       if (!on) return { on: false };
+      if (p.role === 'spectator') return { on, cap: 0, cost: 0, kind: DEFAULT_KIND, n: 0, at: 0, ...dataFor(p) };
       const d = { on, cap: capOf(p.team), cost: cost(p.team), kind: DEFAULT_KIND, n: count(p.team), at: r1(readyAt[p.team]) };
       const data = dataFor(p);
       if (data) {

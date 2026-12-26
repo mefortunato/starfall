@@ -439,6 +439,7 @@ export default function camps(match) {
   let acc = 0;
   return {
     id: 'camps',
+    observe: true, // spectators see it (index.js)
 
     tick(dt) {
       if (match.over || !list.length) return;
