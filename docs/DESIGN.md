@@ -2465,7 +2465,7 @@ A bluff only works if it looks like the truth, so the fake attack is made of rea
 
 A Field Relay carries the commander's voice, so it can be listened to. Numbers: `shared/game/wiretap-data.js`; code: `systems/wiretap.js`.
 
-- **Planting.** E at a finished enemy relay, a 4 s channel. Pays 60 credits. Two taps a team, each for 260 s or until the relay falls.
+- **Planting.** E at a finished enemy relay, a 4 s channel that moving breaks and being hit does not. Pays 60 credits. Two taps a team, each for 260 s or until the relay falls.
 - **What it hears,** 9 s late: the enemy commander's team orders and where they point, what is placed and where, research and units queued, and
   where an assault gathers. A feint sounds exactly like an assault on the wire. It does not hear chat or orders to single soldiers.
 - **Finding it.** A soldier of the relay's owner within 2.6 m for a second finds it. E cuts it (2 s, 50 credits).
@@ -2486,4 +2486,4 @@ The loser of a siege gets one more decision, and it costs something. Numbers: `s
   nobody can deploy as it again (needs to have been unlocked). Each can be given once, so by the second stage the best answer may be gone.
 - **For it.** A shield over the stronghold for 10 s that lets 35% of all damage through: long enough for the defenders to come back, not enough to stop an overwhelming assault.
 - **The enemy hears what was given up,** their next assault is ready at once, and they should change its plan: walk in where the guns are dark, or trade lives when reinforcements are slow.
-- **AI.** The AI commander gives up what is worth least at that moment: turrets by number and place, the top unit by who can field it.
+- **AI.** Its soldiers all come home and stay until 30 s after the shield. The AI commander gives up what is worth least at that moment: turrets by number and place, the top unit by who can field it.

@@ -232,6 +232,7 @@ export const HOME_ALARM = {
   range: 115,             // m around the stronghold in which seen enemy soldiers count
   count: 2,               // so many of them raise it; a single one does when the stronghold was hit ...
   hit: 8,                 // ... in the last so many s
+  stand: 30,              // s it lasts after a Last Stand's shield is down (before the surge)
   hold: 10,               // s it lasts after the last sight, so the defence does not turn round when an attacker hides
 };
 export const ASSAULT = {

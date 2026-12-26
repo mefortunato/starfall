@@ -553,6 +553,7 @@ export class CommanderAI {
     const intel = intelOf(m, team);
     const raiders = [...m.players.values()].filter((p) => p.alive && p.team !== team && Math.hypot(p.pos.x - base.x, p.pos.z - base.z) < HOME_ALARM.range && intel.sees(p));
     if (raiders.length >= HOME_ALARM.count || (raiders.length && m.time - (base.lastHit ?? -99) < HOME_ALARM.hit)) this.alarmUntil = m.time + HOME_ALARM.hold;
+    if (!m.lateGame && m.laststand?.shielded(team)) this.alarmUntil = Math.max(this.alarmUntil ?? 0, m.time + HOME_ALARM.stand); // §17.29: the shield buys time to come home, so they do
     if (this.homeAlarm) {
       this.endAssault();
       this.order({ kind: 'defend', x: base.x, z: base.z });

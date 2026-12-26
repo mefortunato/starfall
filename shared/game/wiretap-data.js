@@ -18,7 +18,7 @@ export const TAP_PULL = 'item.wirecut';
 
 export const ACTION_LIST = [
   {
-    id: TAP_PLANT, name: 'Tap Relay', kind: 'perk', icon: 'wiretap', target: 'self', gcd: false, cooldown: WIRETAP.plant.cooldown, cast: WIRETAP.plant.cast, castBreak: 'both',
+    id: TAP_PLANT, name: 'Tap Relay', kind: 'perk', icon: 'wiretap', target: 'self', gcd: false, cooldown: WIRETAP.plant.cooldown, cast: WIRETAP.plant.cast, castBreak: 'move',
     desc: `Tap an enemy relay: your team hears their commander's orders and building plans ${WIRETAP.delay} s late, until they find the tap.`,
   },
   {
@@ -45,7 +45,7 @@ export const TAP_TEXT = {
 /** How bots and the AI commander use them (bot-errands.js, systems/wiretap.js). */
 export const BOT_TAP = {
   after: 200, every: 40,    // s into the match; s between two tries of a team
-  maxDist: 300, minHp: 0.6,
+  maxDist: 300, minHp: 0.8,
   threats: 3, quitHp: 0.2,  // more enemies near than this, or less health, and it gives up
   guns: 34,                 // m: a remembered enemy turret this near a relay keeps bots off it
   cutDist: 140,             // m: how far a bot comes to cut a tap its team has found
