@@ -595,10 +595,10 @@ export default function workers(match) {
     if (p.role === 'spectator') return { w: all[0].map(([, r]) => r), e: all[1].map(([, r]) => r) }; // a spectator: w is team 0, e team 1
     const w = all[team]?.map(([, r]) => r) ?? [];
     const e = [];
-    const soldier = p.role === 'soldier' && p.pos;
+    const soldier = p.role === 'soldier' && p.pos ? match.viewPos(p) : null;
     const R2 = S.snapshotRange * S.snapshotRange;
     for (const [q, r] of all[1 - team] ?? []) {
-      if (soldier && (q.pos.x - p.pos.x) ** 2 + (q.pos.z - p.pos.z) ** 2 > R2) continue;
+      if (soldier && (q.pos.x - soldier.x) ** 2 + (q.pos.z - soldier.z) ** 2 > R2) continue;
       if (match.vision && !match.vision.canSee(team, q)) continue;
       e.push(r);
     }

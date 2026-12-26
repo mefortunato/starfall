@@ -45,6 +45,9 @@ Needs Node 20 or newer (22.13 or newer if you use a local SQLite file for accoun
 | `STARFALL_COOKIE_SECURE` | auto | `1` / `0` to force the Secure flag on the session cookie. Auto = on when the request is https (`TRUST_PROXY=1` lets `X-Forwarded-Proto` count). |
 | `STARFALL_CORS_ORIGINS` | none | Comma-separated origins allowed to call `/api/` from another site (bearer token only, no cookies). Same-origin needs nothing. |
 | `STARFALL_MAX_BODY` | 4096 | Largest JSON request body of the account API, in bytes. |
+| `REPLAYS_KEEP` | 40 | Battles kept as replays, the newest ones; `0` = save none. A replay holds the callsigns of those who played, no chat and no addresses, and anybody who can open the site can watch it |
+| `REPLAYS_MAX_MB` | 400 | Disk space for all of them (about 1 MB per 8 minutes of battle) |
+| `REPLAYS_DIR` | `replays` in `FEEDBACK_DIR` | Where they are written |
 | `FEEDBACK_DIR` | `./data` | Where `feedback.jsonl` is written (see `docs/FEEDBACK.md`) |
 | `DISABLE_FEEDBACK` | off | `1` switches `POST /feedback` off |
 

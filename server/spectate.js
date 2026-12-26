@@ -13,6 +13,7 @@
 
 import { TICK_RATE } from '../shared/constants.js';
 import { SPECTATE } from './lobby-data.js';
+import { TokenBucket } from './limiter.js';
 
 /**
  * @param {{ delay: number, addressLock?: boolean, max?: number, seated: (conn) => boolean, onRefused: (conn, code) => void }} o
@@ -106,7 +107,19 @@ export function createSpectators({ delay, addressLock = SPECTATE.addressLock, ma
       if (game.guarded && seated(conn)) return 'playing';
       return watchers.size >= max ? 'crowded' : null;
     },
-    add(conn) { conn.watch = { seq: 0, started: false, game: null, locked: null, waitSent: false }; watchers.add(conn); },
+    /** `name`: what they call themselves in the chat. */
+    add(conn, name = '') { conn.watch = { seq: 0, started: false, game: null, locked: null, waitSent: false, name, chat: new TokenBucket(SPECTATE.chatBurst, SPECTATE.chatPerSec) }; watchers.add(conn); },
+    /**
+     * A spectator says something to everybody: the players and the other spectators get it at once, marked as a spectator's. What the
+     * players answer comes with the picture, so late; that is what keeps the live battle out of a spectator's hands.
+     */
+    say(conn, text) {
+      const w = conn.watch;
+      if (!w?.started) return;
+      if (!w.chat.take()) { conn.send({ t: 'sys', m: SPECTATE.chatSlow }); return; }
+      const out = game.match.spectatorChat(w.name, text);
+      if (out) for (const c of watchers) if (c.watch.started) c.send(out);
+    },
     /** Sends a watcher what is due already, so nobody waits for the next tick to see something. */
     begin: deliver,
     remove(conn) { watchers.delete(conn); conn.watch = null; },

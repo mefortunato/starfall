@@ -478,12 +478,12 @@ export default function aliens(match) {
     snapshot(p) {
       if (!byId.size) return undefined;
       const all = list(), t = match.time;
-      const everyone = !p?.pos || p.role === 'commander';
+      const everyone = !p?.pos || p.role === 'commander', at = everyone ? null : match.viewPos(p);
       const R2 = S.snapshotRange * S.snapshotRange;
       const out = [];
       for (let i = 0; i < all.length; i++) {
         const a = all[i];
-        if (!everyone && (a.pos.x - p.pos.x) ** 2 + (a.pos.z - p.pos.z) ** 2 > R2) continue;
+        if (!everyone && (a.pos.x - at.x) ** 2 + (a.pos.z - at.z) ** 2 > R2) continue;
         out.push([a.num, r1(a.pos.x), r1(a.pos.y), r1(a.pos.z), r2(a.yaw), animOf(a, t)]);
       }
       return { a: out };

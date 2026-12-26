@@ -88,7 +88,7 @@ export function defaultMatchSettings(cfg) {
  * cfg fields used: seed, soldiers, skill, budget, pressure, maxMatches, restartDelay, guestCreate,
  * perAddressMatches, emptyCloseSeconds, endedCloseSeconds, createBurst, createPerMin, tickBudgetMs, maxOwedTicks.
  */
-export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error() {}, event() {} }, now = () => performance.now(), outcomes: outcomes0 = null }) {
+export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error() {}, event() {} }, now = () => performance.now(), outcomes: outcomes0 = null, replays = null }) {
   let outcomes = outcomes0; // P5.3 (server/outcome.js): with it matches run the end-of-match draft and persist results; without it they never do
   const entries = new Map();
   const createRate = new RateTable(cfg.createBurst ?? LOBBY.createBurst, (cfg.createPerMin ?? LOBBY.createPerMin) / 60);
@@ -125,6 +125,8 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
       seated: (conn) => seatedIn(entry, conn), onRefused: (conn, code) => { detach(conn); err(conn, code); },
     });
     entry.spectators.start(m);
+    entry.recording?.stop();
+    entry.recording = replays?.record(m, { name: entry.name }) ?? null; // server/replays.js: kept once it has ended
     return m;
   }
 
@@ -202,6 +204,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
   function close(e, why) {
     if (e.closed) return;
     e.closed = true;
+    e.recording?.stop(); // (an unfinished battle is not kept)
     if (why !== 'closed') settleOnClose(e); // a server shutdown ('closed') saves nothing: gear brought is never lost to a restart
     for (const conn of [...e.conns, ...e.spectators.list()]) {
       detach(conn);
@@ -259,7 +262,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     const no = e.closed ? 'closed' : e.spectators.refusal(conn);
     if (no) return err(conn, no);
     conn.entry = e;
-    e.spectators.add(conn);
+    e.spectators.add(conn, typeof msg.name === 'string' ? msg.name : '');
     conn.send({ t: 'lobby', k: 'watching', ...publicRow(e), delay: e.spectators.guarded ? e.spectators.delay : 0 });
     e.spectators.begin(conn);
     return { ok: true, entry: e };
@@ -303,8 +306,9 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
    * the connection's own match, and only to it. Returns false when the message was refused.
    */
   function route(conn, msg, bring = null) {
-    if (conn.watch) { // a spectator only watches: to play they leave first, and then the lock decides
-      if (msg.t === 'ping') conn.send({ t: 'pong', c: msg.c });
+    if (conn.watch) { // a spectator only watches and talks: to play they leave first, and then the lock decides
+      if (msg.t === 'chat') conn.entry.spectators.say(conn, msg.m);
+      else if (msg.t === 'ping') conn.send({ t: 'pong', c: msg.c });
       else if (msg.t === 'join') err(conn, 'busyself');
       return false;
     }

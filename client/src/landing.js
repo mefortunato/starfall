@@ -15,7 +15,7 @@ const storage = () => { try { return globalThis.localStorage; } catch { return n
 
 export const VIEWS = [
   { id: 'play', label: 'Play' }, { id: 'soldier', label: 'Soldier' }, { id: 'gear', label: 'Gear' },
-  { id: 'guide', label: 'How to play' }, { id: 'news', label: 'What\'s new' }, { id: 'settings', label: 'Settings' },
+  { id: 'replays', label: 'Replays' },   { id: 'guide', label: 'How to play' }, { id: 'news', label: 'What\'s new' }, { id: 'settings', label: 'Settings' },
 ];
 export const releases = parseChangelog(changelog);
 

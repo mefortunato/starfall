@@ -26,6 +26,8 @@ export const SPECTATE_VIEW = {
     mapHeight: 45,         // m above the ground after a click on the minimap
   },
   lostAfter: 0.5,          // s a followed player may be missing before the view goes on to the next one
+  dragPx: 6,               // px the mouse may move in a click before it is a drag (systems/team-view.js)
+  mateLostAfter: 1.5,      // s the view stays with a team mate who fell before it goes on to the next one
   gap: 1000,               // ms without a snapshot after which the clock starts afresh (the broadcast stood still)
 };
 
@@ -34,6 +36,7 @@ export const SPECTATOR_SYSTEMS = ['gameMenu', 'spectate', 'stats', 'inventory', 
 
 export const SPECTATE_TEXT = {
   live: 'Spectating · live',
+  replay: (title) => `Replay${title ? ` · ${title}` : ''}`,
   behind: (s) => `Spectating · ${s} s behind`,
   hold: (s) => `A player has joined this battle. To keep it fair, the broadcast now runs behind: back in ${s} s.`,
   free: 'Free camera',
@@ -42,9 +45,25 @@ export const SPECTATE_TEXT = {
   nobody: 'Nobody on the field yet',
   keysFollow: '← → or click: change player · 1-0: pick · F: which team · Space: free camera · wheel: distance · Tab: scores',
   keysFree: 'W A S D: fly · E Q: up, down · Shift: fast · wheel: speed · ← →: back to a player · Space: follow · Tab: scores',
+  keysChat: ' · Enter: chat',
+  keysReplay: ' · P: pause · J L: 10 s back, on · [ ]: speed',
+  chatHint: 'Say to everyone. You are marked as a spectator, and you see answers when the broadcast reaches them.',
+  tag: 'Spectator',
   look: 'Click the view to look around with the mouse · Esc releases it',
   filter: { all: 'Both teams', team: (name) => `${name} only` },
   welcome: 'You are watching. Nobody in the battle sees you here.',
+  againReplay: 'Watch again',
+  endReplay: 'Watch the replay',
   won: (name) => `${name} wins`,
   againSolo: 'Watch another',
+};
+
+/** Watching a team mate while waiting to respawn (systems/team-view.js). */
+export const TEAM_VIEW_TEXT = {
+  open: 'Watch a teammate (V)',
+  openTitle: 'Fold this away and follow somebody of your team until you deploy',
+  back: 'Loadout and map (V)',
+  nobody: 'Nobody of your team is on the field',
+  down: 'Down',
+  keys: '← → or click: change teammate · drag: look around · wheel: distance · Space: deploy',
 };

@@ -11,7 +11,7 @@
 import { chooseDefaultLoadout } from './default-loadout.js';
 import { cleanTier } from './units-data.js';
 import { Colliders } from '../collision.js';
-import { ANIM, MAX_SPEED, RUN_ANIM_SPEED, MAX_NAME_LENGTH, MAX_CHAT_LENGTH, SEA_LEVEL } from '../constants.js';
+import { ANIM, MAX_SPEED, RUN_ANIM_SPEED, MAX_NAME_LENGTH, MAX_CHAT_LENGTH, SPECTATOR_COLOR, SEA_LEVEL } from '../constants.js';
 import { RACES, DEFAULT_RACE, getRace } from '../races.js';
 import { cleanProfession } from './professions-data.js';
 import { pickRoleProfession, pickBotRace } from './bot-roles.js';
@@ -173,6 +173,25 @@ export class Match {
     return { ...w, players: w.players.map((e) => { const p = this.players.get(e.id); return { ...e, kills: p.kills, deaths: p.deaths, hp: Math.ceil(p.hp) }; }) };
   }
 
+  /**
+   * A spectator speaks to everyone who holds a seat. The message says so itself (`spec`), so no name can hide it. Other
+   * spectators are the caller's business (server/spectate.js): what the match sends them comes late. Returns the message, or null.
+   */
+  spectatorChat(name, text) {
+    const m = cleanText(text, MAX_CHAT_LENGTH);
+    if (!m) return null;
+    const out = { t: 'chat', id: null, spec: true, name: cleanText(name, MAX_NAME_LENGTH) || 'Spectator', color: SPECTATOR_COLOR, m, team: null };
+    this.broadcast(out, (p) => p.role !== 'spectator');
+    return out;
+  }
+
+  /** Where p looks at the world from: their own place, or while they wait to respawn that of the team mate they watch (`view`). Snapshots are cut to what is near it. */
+  viewPos(p) {
+    if (p.alive || p.viewing == null) return p.pos;
+    const q = this.players.get(p.viewing);
+    return q?.alive && q.team === p.team && q.role === 'soldier' ? q.pos : p.pos;
+  }
+
   removeClient(client) {
     this.clients.delete(client);
     const p = client.player;
@@ -220,6 +239,7 @@ export class Match {
       case 'sel': if (p.alive && WEAPONS[msg.w]) selectWeapon(p.arsenal, msg.w); break;
       case 'loadout': this.onLoadout(p, msg); break;
       case 'deploy': if (!p.alive && p.role === 'soldier') p.deployReady = msg.on !== false; break;
+      case 'view': p.viewing = !p.alive && this.players.get(msg.id)?.team === p.team ? msg.id : null; break; // watching a team mate while down (viewPos)
       case 'build': this.onBuild(p, msg); break;
       case 'order': this.onOrder(p, msg); break;
       case 'demolish': this.onDemolish(p, msg); break;
@@ -560,6 +580,7 @@ export class Match {
 
   kill(v, killer, weapon, silent = false, structure = null) {
     v.alive = false;
+    v.viewing = null;
     v.hp = 0;
     v.deaths++;
     const respawn = Math.max(1, this.reduce('respawnDelay', MATCH.respawnTime, v));

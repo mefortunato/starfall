@@ -1,0 +1,11 @@
+/* The Replays page of the menu (client/src/replays-page.js). */
+.view[data-view=replays] section { max-width: 860px; padding: 14px 0 20px; }
+.view[data-view=replays] section + section { border-top: 1px solid var(--sf-line-soft); }
+#menu .view[data-view=replays] h3 { margin-bottom: 10px; font-size: 18px; }
+.rp-note { margin: 0 0 10px; font-size: 14px; color: var(--sf-text-dim); }
+.rp-list { display: flex; flex-direction: column; gap: 6px; }
+.rp-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #0f1720b8; border: 1px solid var(--sf-line-soft); border-radius: 2px; }
+.rp-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rp-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #fff; }
+.rp-text small { color: var(--sf-text-dim); }
+#menu .rp-row button, #menu .view[data-view=replays] section > button { flex: none; width: auto; min-height: 34px; margin: 0; padding: 4px 14px; font: 500 14px var(--sf-font); }

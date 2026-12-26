@@ -7,7 +7,9 @@
 
 import './spectate.css';
 import { SPECTATE_VIEW as V, SPECTATE_TEXT as T } from '../spectate-data.js';
-import { fieldOrder, stepPlayer, nextFilter, keyOf, placeOfKey, wheelFactor, turn, flyStep, followStep, wrap } from '../spectate-logic.js';
+import { fieldOrder, stepPlayer, nextFilter, keyOf, placeOfKey, wheelFactor, turn, flyStep } from '../spectate-logic.js';
+import { createFollowCam } from '../follow-cam.js';
+import { createReplayBar } from '../replay-bar.js';
 import { TEAMS, WEAPONS } from '../../../shared/game/data.js';
 import { PROFESSIONS } from '../../../shared/game/professions-data.js';
 import { getRace } from '../../../shared/races.js';
@@ -34,18 +36,18 @@ export default function spectate(game) {
   let missing = 0, holdUntil = 0, uiT = 0;
   let captured = false;           // the mouse turns the view
   const held = new Set();
-  const rig = { dist: V.follow.dist, actual: V.follow.dist, offYaw: 0, offPitch: 0, idle: 99, yaw: 0, tilt: V.follow.pitch };
+  const rig = createFollowCam(game);
+  const replay = game.net.replay ?? null;   // a saved battle (client/src/net.js startReplay), with its own controls on the card
   const free = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: -0.6, speed: V.free.speed };
   let shown = { pos: [0, 0, 0], yaw: 0, pitch: 0 };   // what the camera shows now
   const ground = (x, z) => game.terrain.heightAt(x, z);
-  const wall = (from, dir, dist) => game.trace(from, dir, dist, false, true).t;
   const order = () => fieldOrder(game.roster.values());
 
   // ---------------------------------------------------------------- whom to follow
 
   function follow(id) {
     if (id == null || !game.roster.has(id)) return false;
-    if (id !== who) { who = id; rig.x = undefined; } // a cut
+    if (id !== who) { who = id; rig.cut(); }
     mode = 'follow'; missing = 0; uiT = 0;
     return true;
   }
@@ -86,16 +88,14 @@ export default function spectate(game) {
   on(document, 'mousemove', (e) => {
     if (!captured || (game.controls.noLock && e.target !== game.canvas)) return;
     if (mode === 'free') { turn(free, e.movementX, e.movementY, V.free); return; }
-    rig.offYaw = wrap(rig.offYaw - e.movementX * V.sens);
-    rig.offPitch = Math.max(V.follow.pitchMin - rig.tilt, Math.min(V.follow.pitchMax - rig.tilt, rig.offPitch - e.movementY * V.sens));
-    rig.idle = 0;
+    rig.look(e.movementX, e.movementY);
   });
   on(document, 'pointerlockchange', () => { if (!document.pointerLockElement) captured = false; uiT = 0; });
   on(game.canvas, 'wheel', (e) => {
     if (game.mode !== 'spectate') return;
     e.preventDefault();
     if (mode === 'free') free.speed = Math.max(V.free.min, Math.min(V.free.max, free.speed * wheelFactor(-e.deltaY, V.free.wheelStep)));
-    else rig.dist = Math.max(V.follow.min, Math.min(V.follow.max, rig.dist * wheelFactor(e.deltaY, V.follow.zoomStep)));
+    else rig.zoom(e.deltaY);
   }, { passive: false });
   on(window, 'blur', () => held.clear());
   on(window, 'keyup', (e) => held.delete(e.code));
@@ -110,6 +110,8 @@ export default function spectate(game) {
     e.preventDefault();
     held.add(e.code);
     if (e.repeat) return;
+    if (replay && bar.key(e.code)) return;
+    if (e.code === 'Enter' || e.code === 'KeyT') { if (game.net.online) { held.clear(); game.openChat(false); } return; } // to everybody, marked as a spectator (server/spectate.js)
     if (e.code === 'Space') fly(mode === 'follow');
     else if (e.code === 'ArrowRight') step(1);
     else if (e.code === 'ArrowLeft') step(-1);
@@ -137,8 +139,7 @@ export default function spectate(game) {
       flyStep(free, keysNow(), dt, { ground, radius: game.map.radius });
       shown = { pos: [free.x, free.y, free.z], yaw: free.yaw, pitch: free.pitch };
     } else if (r && b) {
-      // (their body turns with its own drawing, so it is the snapshots' facing that is followed; a fallen one keeps their last)
-      shown = followStep(rig, { x: b.pos.x, y: b.pos.y, z: b.pos.z, yaw: b.alive ? b.snap.out.r : rig.yaw, pitch: b.alive ? b.snap.out.pi : 0, height: getRace(r.race).height }, dt, { wall, ground });
+      shown = rig.step(r, b, dt);
     } else if (who === null) { // an empty field: look over the map until somebody deploys
       const s = game.strongholdOf(0)?.data ?? game.map.bases[0];
       shown = { pos: [s.x + 40, ground(s.x, s.z) + 40, s.z + 40], yaw: Math.PI / 4, pitch: -0.6 };
@@ -157,7 +158,8 @@ export default function spectate(game) {
   const card = h('div', 'spc-card'), cTop = h('div', 'spc-top'), cName = h('b'), cSub = h('small'), cBar = h('div', 'spc-bar'), cFill = h('i'), cHp = h('span');
   const cMeta = h('div', 'spc-meta'), cKeys = h('div', 'spc-keys'), cLook = h('div', 'spc-look', T.look);
   cTop.append(cName, cSub); cBar.append(cFill, cHp);
-  card.append(cLook, cTop, cBar, cMeta, cKeys);
+  const bar = replay ? createReplayBar(replay) : null;
+  card.append(...(bar ? [bar.el] : []), cLook, cTop, cBar, cMeta, cKeys);
   placePanel(card, 'spectate-card');
   const lists = TEAMS.map((def) => {
     const box = h('div', 'spc-team'), head = h('h3'), flux = h('em'), rows = h('div', 'spc-rows');
@@ -186,7 +188,7 @@ export default function spectate(game) {
 
   function render() {
     const now = performance.now(), delay = game.spectating.delay, on = game.mode === 'spectate';
-    if (holdUntil) set(badge, T.hold(Math.max(0, Math.ceil((holdUntil - now) / 1000)))); else set(badge, delay ? T.behind(delay) : T.live);
+    if (holdUntil) set(badge, T.hold(Math.max(0, Math.ceil((holdUntil - now) / 1000)))); else set(badge, replay ? T.replay(replay.title) : delay ? T.behind(delay) : T.live);
     badge.classList.toggle('hold', !!holdUntil);
     card.hidden = !on;
     const list = order();
@@ -217,7 +219,8 @@ export default function spectate(game) {
     cBar.hidden = !is;
     if (is) { cFill.style.width = `${hpOf(who) * 100}%`; set(cHp, b.alive ? `${Math.ceil(b.hp ?? maxOf(who, b))} / ${maxOf(who, b)}` : T.down); }
     set(cMeta, is ? `${WEAPONS[b.weapon]?.name ?? ''} · ${r.kills} kills, ${r.deaths} deaths` : mode === 'free' ? `${Math.round(free.speed)} m/s` : '');
-    set(cKeys, `${mode === 'free' ? T.keysFree : T.keysFollow}${team === null ? '' : ` · ${T.filter.team(TEAMS[team].short)}`}`);
+    bar?.render();
+    set(cKeys, `${mode === 'free' ? T.keysFree : T.keysFollow}${replay ? T.keysReplay : game.net.online ? T.keysChat : ''}${team === null ? '' : ` · ${T.filter.team(TEAMS[team].short)}`}`);
     cLook.hidden = captured;
   }
 
@@ -232,6 +235,14 @@ export default function spectate(game) {
     get yaw() { return shown.yaw; },
     follows: (id) => mode === 'follow' && id === who,
     follow, step, fly,
+    /** What the viewer looks at, and putting it back: a jump in a replay builds a new scene (main.js). */
+    save: () => ({ mode, who, team, captured, dist: rig.dist, free: { ...free } }),
+    restore(s) {
+      team = s.team; rig.dist = s.dist; captured = s.captured;
+      if (s.who != null) follow(s.who);
+      if (s.mode === 'free') { mode = 'free'; Object.assign(free, s.free, { vx: 0, vy: 0, vz: 0 }); }
+      uiT = 0;
+    },
     /** The minimap: centred on who or what is watched. */
     mapSubject: () => {
       const b = mode === 'follow' && game.bodies.get(who);

@@ -21,10 +21,13 @@
 
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdirSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import fs, { mkdirSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { prepareView, openAndMeasure, describeProblems, measure, findProblems } from './hud-audit-lib.mjs';
 import { formatResultLine } from './gate-lib.mjs';
+import { Match } from '../shared/game/match.js';
+import { saveRecording } from './record.mjs';
 
 const args = process.argv.slice(2);
 const opt = (n, d) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : d; };
@@ -2486,6 +2489,12 @@ try {
       await page.waitForFunction((t) => window.starfall.game.time > t + 1, held.time, { timeout: 20000 });
       const now = await S(), live = await player.evaluate(() => window.at);
       if (!/5 s behind/.test(now.badge) || live - now.time < 4.5) throw new Error(`the broadcast should run 5 s behind: ${JSON.stringify({ now, live })}`);
+      await player.evaluate(() => { window.said = []; window.ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.t === 'chat') window.said.push(m); }); });
+      await page.keyboard.press('Enter'); await page.fill('#chat-input', 'good luck'); await page.keyboard.press('Enter');
+      await player.waitForFunction(() => window.said.length, null, { timeout: 5000 });
+      const said = await player.evaluate(() => window.said[0]), shown = await page.innerText('#chat-log .spec');
+      if (!said.spec || said.m !== 'good luck' || said.team !== null || !/spectator/i.test(shown)) throw new Error(`a spectator's line should be marked: ${JSON.stringify({ said, shown })}`);
+      await page.screenshot({ path: path.join(out, 'spectate-chat.png') });
       const next = await others.newPage();   // somebody else comes to watch now: they start in the past too
 
       await next.goto(`${at}/healthz`);
@@ -2493,6 +2502,125 @@ try {
       const liveNow = await player.evaluate(() => window.at);
       if (liveNow - seen < 4.5) throw new Error(`a new spectator saw ${seen} when the match was at ${liveNow}`);
     } finally { srv.kill(); }
+  });
+
+  // Replays (DESIGN §17.24): a solo battle's end screen leads to its replay; pause, speeds, jumps both ways, the time line, the end and again; then
+  // the Replays page: the last battle, saving it to a file and opening that file, and a battle the server kept.
+  await scenario(browser, 'replay', async (page) => {
+    const need = (ok, what, got) => { if (!ok) throw new Error(`${what}: ${JSON.stringify(got)}`); };
+    const own = port + 6, at = `http://localhost:${own}`, dir = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-smoke-')), id = '1766700000000-0123abcd';
+    const kept = new Match({ seed: 4, soldiers: 2 }), rec = saveRecording(kept, dir, id, { ended: new Date().toISOString(), people: 2 });
+    for (let i = 0; i < 20 * 60; i++) kept.tick(0.05);
+    kept.finish(1); rec.close();
+    fs.writeFileSync(path.join(dir, `${id}.json`), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(dir, `${id}.json`))), name: 'Evening battle' }));
+    const srv = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(own), REPLAYS_DIR: dir }, stdio: 'ignore' });
+    try {
+      for (let i = 0; i < 60; i++) { try { if ((await fetch(at)).ok) break; } catch { /* not up yet */ } await new Promise((r) => setTimeout(r, 500)); }
+      await page.goto(at);
+      await setPrefs(page, { role: 'soldier', team: 0, size: 3, nolock: true });
+      await page.goto(at);
+      await page.click('#play-solo');
+      await deployKey(page);
+      await fastForward(page, 95);
+      await page.evaluate(() => window.starfall.game.net.match.finish(0));
+      await page.waitForSelector('#endscreen:not([hidden])', { timeout: 10000 });
+      await page.click('#endscreen button:has-text("Watch the replay")');
+      await page.waitForFunction(() => window.starfall?.game?.net.replay && window.starfall.game.spectateCtl?.who != null, null, { timeout: 60000 });
+      const S = () => page.evaluate(() => { const g = window.starfall.game, r = g.net.replay, c = g.spectateCtl; return { pos: r.pos, len: r.length, speed: r.speed, on: r.playing, time: g.time, mode: c.mode, who: c.who, name: g.roster.get(c.who)?.name, bodies: g.bodies.size, badge: document.querySelector('.spc-badge').innerText, bar: document.querySelector('.rpb').innerText }; });
+      await page.waitForFunction(() => window.starfall.game.net.replay.pos > 1.5, null, { timeout: 20000 });
+      const a = await S();
+      need(/replay/i.test(a.badge) && a.len > 90 && a.on && a.speed === 1, 'the replay should play', a);
+      await page.keyboard.press('KeyP'); await page.waitForTimeout(150); const p1 = await S(); await page.waitForTimeout(500); const p2 = await S();
+      need(!p1.on && p1.pos === p2.pos, 'P should pause', { p1, p2 });
+      await page.keyboard.press('KeyL'); const f = await S();
+      need(Math.abs(f.pos - p2.pos - 10) < 0.1 && Math.abs(f.time - f.pos) < 0.3, 'L should go 10 s on', f);
+      const who = await page.evaluate(() => { const c = window.starfall.game.spectateCtl; c.step(1); c.step(1); return c.who; });
+      const took = await page.evaluate(() => { const l = document.querySelector('.rpb input'), t = performance.now(); l.value = 60; l.dispatchEvent(new Event('input')); l.dispatchEvent(new Event('change')); return performance.now() - t; });
+      const j = await S();
+      console.log(`     a jump took ${Math.round(took)} ms`);
+      need(Math.abs(j.pos - 60) < 0.1 && j.who === who && j.bodies === 6, 'the time line should go there and keep the player followed', { j, who });
+      await page.keyboard.press('KeyJ'); need(Math.abs((await S()).pos - 50) < 0.1, 'J should go 10 s back', await S());
+      await page.keyboard.press('BracketRight'); await page.keyboard.press('BracketRight'); await page.keyboard.press('KeyP');
+      const s1 = await S(); await page.waitForTimeout(1500); const s2 = await S();
+      need(s2.speed === 4 && s2.pos - s1.pos > 3, '] should speed it up', { s1, s2 });
+      const bad = [];
+      for (const [w, hgt] of [[1920, 1080], [1280, 720], [800, 600]]) {
+        await page.setViewportSize({ width: w, height: hgt }); await page.waitForTimeout(400);
+        const res = findProblems((await page.evaluate(measure)).boxes, w, hgt);
+        if (res.overlaps.length || res.clipped.length) bad.push(describeProblems(res, `${w}x${hgt}`));
+        if (w === 1280) await page.screenshot({ path: path.join(out, 'replay-controls.png') });
+      }
+      if (bad.length) throw new Error(bad.flat().join('; '));
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await page.keyboard.press('Space'); await page.keyboard.press('KeyJ'); await page.waitForTimeout(200);
+      need((await S()).mode === 'free', 'the free camera should survive a jump', await S());
+      await page.evaluate(() => { const r = window.starfall.game.net.replay; r.seek(r.length - 2); });
+      await page.waitForSelector('#endscreen:not([hidden])', { timeout: 15000 });
+      await page.click('#endscreen button:has-text("Watch again")');
+      await page.waitForFunction(() => { const g = window.starfall.game; return g.mode === 'spectate' && g.net.replay.playing && g.net.replay.pos < 10; }, null, { timeout: 20000 });
+      await page.evaluate(() => window.starfall.game.onMenu());
+      await menuView(page, 'replays');
+      await page.waitForSelector('.rp-row[data-id]', { timeout: 10000 });
+      await page.screenshot({ path: path.join(out, 'replays-page.png') });
+      const text = await page.innerText('.view[data-view=replays]');
+      need(/Solo battle/.test(text) && /3 v 3/.test(text) && /Evening battle/.test(text) && /2 people/.test(text), 'the page should list both battles', text);
+      const [file] = await Promise.all([page.waitForEvent('download'), page.locator('.rp-row').first().locator('button', { hasText: 'Save' }).click()]);
+      const saved = path.join(dir, 'mine.replay.gz'); await file.saveAs(saved);
+      await page.setInputFiles('#replay-file', { name: 'notes.gz', mimeType: 'application/gzip', buffer: Buffer.from('hello') });
+      await page.waitForFunction(() => /not a Starfall replay/.test(document.getElementById('login-status').textContent), null, { timeout: 15000 });
+      await page.setInputFiles('#replay-file', saved);
+      await page.waitForFunction(() => window.starfall?.game?.net.replay?.title === 'mine', null, { timeout: 30000 });
+      await page.evaluate(() => window.starfall.game.onMenu());
+      await page.click(`.rp-row[data-id="${id}"] .rp-watch`);
+      await page.waitForFunction(() => window.starfall?.game?.net.replay?.title === 'Evening battle', null, { timeout: 30000 });
+    } finally { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  // Watching a team mate while down (DESIGN §17.25): the sheet folds away, the camera is behind the mate, keys and clicks change them, the creatures
+  // near them are drawn, a fallen mate gives way to another, Space still deploys, and the next death opens the same way.
+  await scenario(browser, 'team-view', async (page) => {
+    const need = (ok, what, got) => { if (!ok) throw new Error(`${what}: ${JSON.stringify(got)}`); };
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 0, size: 5, nolock: true });
+    await page.goto(base);
+    await page.click('#play-solo');
+    await deployKey(page);
+    await fastForward(page, 60);
+    const live = () => page.waitForFunction(() => window.starfall.game.mode === 'soldier', null, { timeout: 30000 });
+    await live();
+    const die = () => page.evaluate(() => { const g = window.starfall.game, m = g.net.match; m.kill(m.players.get(g.myId), null, 'blade'); });
+    await die();
+    await page.waitForSelector('#respawn:not([hidden]) .tv-open', { timeout: 10000 });
+    await page.screenshot({ path: path.join(out, 'team-view-sheet.png') });
+    await page.click('.tv-open'); await page.waitForTimeout(700);
+    const S = () => page.evaluate(() => { const g = window.starfall.game, c = g.teamView, b = g.bodies.get(c.who), p = g.camera.position, r = g.roster.get(c.who); return { on: c.on, who: c.who, team: r?.team, alive: b?.alive, dist: b ? Math.hypot(p.x - b.pos.x, p.y - b.pos.y, p.z - b.pos.z) : null, sheet: !document.getElementById('respawn').hidden, card: document.querySelector('.tv-card').innerText, mode: g.mode, viewing: g.net.match.players.get(g.myId).viewing, queued: g.deployQueued }; });
+    const a = await S();
+    need(a.on && !a.sheet && a.team === 0 && a.alive && a.dist < 9 && a.viewing === a.who && /Deploy/.test(a.card), 'the camera should be behind a team mate', a);
+    await page.screenshot({ path: path.join(out, 'team-view-follow.png') });
+    const bad = [];
+    for (const [w, hgt] of [[1920, 1080], [1280, 720], [1000, 700], [800, 600]]) {
+      await page.setViewportSize({ width: w, height: hgt }); await page.waitForTimeout(400);
+      const res = findProblems((await page.evaluate(measure)).boxes, w, hgt);
+      if (res.overlaps.length || res.clipped.length) bad.push(describeProblems(res, `${w}x${hgt}`));
+    }
+    if (bad.length) throw new Error(bad.flat().join('; '));
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.keyboard.press('ArrowRight'); await page.waitForTimeout(300);
+    const b = await S(); need(b.who !== a.who && b.team === 0 && b.viewing === b.who, 'the right arrow should go to the next one', b);
+    await page.mouse.move(640, 250); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(200);
+    const c = await S(); need(c.who !== b.who, 'a click should too', c);
+    await page.mouse.down(); await page.mouse.move(740, 260, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(200);
+    need((await S()).who === c.who, 'dragging only turns the view', await S());
+    await page.evaluate((id) => { const m = window.starfall.game.net.match; for (let i = 0; i < 1; i++) m.kill(m.players.get(id), null, 'blade'); }, c.who);
+    await page.waitForFunction((id) => { const t = window.starfall.game.teamView; return t.who !== id; }, c.who, { timeout: 10000 });
+    await page.keyboard.press('KeyV'); await page.waitForTimeout(200);
+    need((await S()).sheet && !(await S()).on, 'V should bring the sheet back', await S());
+    await page.keyboard.press('KeyV'); await page.waitForTimeout(200);
+    await page.keyboard.press('Space');
+    await live();
+    need(await page.evaluate(() => document.querySelector('.tv-card').hidden || !document.querySelector('.tv-card').offsetParent) , 'the card should go when you deploy');
+    await die(); await page.waitForTimeout(700);
+    need((await S()).on && !(await S()).sheet, 'the next death should open the same way', await S());
   });
 
   // M.1 the Duel Yard (DESIGN §17.19): from the menu button into the ring, the real mouse buttons swing and guard, a guarded blow
@@ -2575,7 +2703,7 @@ try {
     await page.fill('#wl-name', 'Ember');
     await page.click('#welcome .ghost');
     if ((await page.inputValue('#name')) !== 'Ember') throw new Error('the callsign from the welcome was lost');
-    const views = { play: /Training[\s\S]*Join online battle[\s\S]*You fight as[\s\S]*What's new/, soldier: /Terran[\s\S]*Pairing/, gear: /Solo armory/, guide: /How a battle goes[\s\S]*Two seats[\s\S]*Lifewright/, news: /December 2026[\s\S]*Known problems/, settings: /(?=[\s\S]*Graphics)(?=[\s\S]*Sound)[\s\S]*Move forward/ };
+    const views = { play: /Training[\s\S]*Join online battle[\s\S]*You fight as[\s\S]*What's new/, soldier: /Terran[\s\S]*Pairing/, gear: /Solo armory/, replays: /Your last solo battle[\s\S]*Battles on this server[\s\S]*From a file/, guide: /How a battle goes[\s\S]*Two seats[\s\S]*Lifewright/, news: /December 2026[\s\S]*Known problems/, settings: /(?=[\s\S]*Graphics)(?=[\s\S]*Sound)[\s\S]*Move forward/ };
     for (const [id, want] of Object.entries(views)) {
       await menuView(page, id);
       await page.waitForTimeout(250);

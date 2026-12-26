@@ -12,7 +12,9 @@ import { createProfessionPicker } from './profession-picker.js';
 import { PROFESSIONS } from '../../shared/game/professions-data.js';
 import { makeTabs } from './ui-tabs.js';
 import { pairingModel, renderPairing } from './pairing-view.js';
-import { connectOnline, startSolo } from './net.js';
+import { connectOnline, startSolo, startReplay } from './net.js';
+import { openReplay } from './replay-files.js';
+import { mountReplays, REPLAY_TEXT } from './replays-page.js';
 import { YARD, DUEL_LEVELS } from '../../shared/game/duel-data.js';
 import { Game } from './game.js';
 import { TEAMS, MATCH } from '../../shared/game/data.js';
@@ -183,12 +185,13 @@ const gearTabs = makeTabs({
 });
 gearTabs.pane('stash').append($('workshop')); gearTabs.pane('armory').append($('armory'));
 $('gear-tabs').append(gearTabs.bar, gearTabs.body);
+const replaysUi = mountReplays(document.querySelector('.view[data-view=replays]'), { play: (getBlob, title) => playReplay(getBlob, title) });
 const settingsRoot = document.querySelector('.view[data-view=settings]');
 mountQualitySelector(settingsRoot);
 const landing = mountLanding({
   player: () => $('name').value.trim(),
   onTraining: () => playTraining(),
-  pages: { gear: { open: () => { if (!gearSeen && account.state().username) gearTabs.select('stash'); gearSeen = true; gearPages[gearTab].open(); }, close: () => gearPages[gearTab].close() }, settings: mountSettings(settingsRoot, () => $('name').value.trim()) },
+  pages: { gear: { open: () => { if (!gearSeen && account.state().username) gearTabs.select('stash'); gearSeen = true; gearPages[gearTab].open(); }, close: () => gearPages[gearTab].close() }, replays: replaysUi, settings: mountSettings(settingsRoot, () => $('name').value.trim()) },
 });
 const goArmory = () => { gearSeen = true; landing.go('gear'); gearTabs.select('armory'); };
 $('gear-line').onclick = goArmory;
@@ -259,7 +262,11 @@ function startGame(welcome, msgQueue) {
   game = new Game({
     renderer, net, welcome, name: $('name').value.trim(),
     onMenu: () => { stop(); showMenu(); },
-    onAgain: () => { const watched = !!game.spectating; stop(); if (watched) playWatch(); else if (inYard) playDuel(); else playSolo(); },   // (after the training match: a real battle)
+    onReplay: () => { stop(); playReplay(lastBattle.blob, lastBattle.title); },
+    onAgain: () => {
+      if (net.replay) { net.replay.seek(0); net.replay.playing = true; return; }
+      const watched = !!game.spectating; stop(); if (watched) playWatch(); else if (inYard) playDuel(); else playSolo();   // (after the training match: a real battle)
+    },
   });
   applyToGame(game);
   tips?.dispose();
@@ -272,7 +279,9 @@ onQualityChange(() => {
   if (game) applyToGame(game);
 });
 
+let lastBattle = null;   // the last battle fought or watched in this page, as a replay: { title, blob(), ...digest }
 function stop() {
+  if (net?.recording?.ready) { const r = net.recording; lastBattle = { title: r.title, blob: r.blob, ...r.digest }; replaysUi.setLast(lastBattle); }
   tips?.dispose(); tips = null;
   if (game) { game.dispose(); game = null; }
   else if (net) net.close();
@@ -301,6 +310,7 @@ function router() {
     }
     if (msg.t === 'welcome') {
       reconnect?.succeeded(); reconnect = null;
+      const view = game?.net.replay ? game.spectateCtl.save() : null; // a jump in a replay: the same view of a new scene
       if (game) {
         // The server started the next match: rebuild the scene around the same connection.
         game.net = { ...net, close() {} };
@@ -308,6 +318,7 @@ function router() {
         game = null;
       }
       startGame(msg, []);
+      if (view) game.spectateCtl.restore(view);
       return;
     }
     if (game) game.onMessage(msg);
@@ -352,6 +363,21 @@ async function playWatch() {
   net = await startSolo({ seed, soldiers: prefs.size, skill: prefs.skill, watch: true }, router());
 }
 
+/** Plays a saved battle (DESIGN 17.24). getBlob: () => Promise of the file. */
+async function playReplay(getBlob, title = '') {
+  inYard = false;
+  reconnect?.cancel(); reconnect = null; lobbyVia = null;
+  if (game) { stop(); }
+  $('menu').hidden = false; $('hud').hidden = true;
+  status(REPLAY_TEXT.busy);
+  disableButtons();
+  try {
+    const [replay] = await Promise.all([getBlob().then(openReplay), rendererReady, loadModels()]);
+    net = startReplay(replay, title, router());
+    net.replay.seek(0);
+  } catch (e) { stop(); showMenu(); status(e.message); }
+}
+
 async function playSolo() {
   inYard = false;
   reconnect?.cancel(); reconnect = null; lobbyVia = null;
@@ -390,7 +416,7 @@ async function playOnline(retry = false, via = null) {
   });
   // The same name as before: the server seats us as a fresh player in whatever match it has now. A lobby match is entered
   // with a `lobby` message first; its `joined` answer (serverNotice) leads to the pre-deploy screen and then the join.
-  if (lobbyVia) net.send({ t: 'lobby', ...(retry && lobbyVia.id && lobbyVia.msg.op !== 'watch' ? { op: 'join', id: lobbyVia.id } : lobbyVia.msg), token: account.token() || undefined });
+  if (lobbyVia) net.send({ t: 'lobby', ...(lobbyVia.msg.op === 'watch' ? { name: $('name').value.trim() } : {}), ...(retry && lobbyVia.id && lobbyVia.msg.op !== 'watch' ? { op: 'join', id: lobbyVia.id } : lobbyVia.msg), token: account.token() || undefined });
   else net.send(onlineJoin());
 }
 

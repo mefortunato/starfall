@@ -3,6 +3,21 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## Watch it again · v0.2 · 26 December 2026
+
+### New
+- Replays: watch a finished battle again from any player's shoulder or with the free camera. Pause, jump, slow it down or run it up to eight times faster.
+- The new Replays page lists the battles saved on the server and your last solo battle. Save a replay to a file to keep it or send it to a friend.
+- Watch a teammate while you wait to respawn: press V on the deploy screen. Space still deploys you.
+- Spectators can write in the open chat. Their lines carry a Spectator tag.
+
+### Good to know
+- Saved battles show callsigns. What people type is never saved.
+
+### For hosts
+- New settings: `REPLAYS_KEEP`, `REPLAYS_MAX_MB` and `REPLAYS_DIR` (`docs/DEPLOY.md`). The server keeps the last 40 battles people played; `REPLAYS_KEEP=0` turns it off.
+- `npm run balance` plays a set of bot battles and adds up win rates, professions, races, weapons and buildings; it also reads the battles your server saved.
+
 ## Watch a battle · v0.2 · 25 December 2026
 
 ### New

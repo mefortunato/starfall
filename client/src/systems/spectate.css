@@ -25,5 +25,8 @@
 .spc-meta { min-height: 15px; }
 .spc-keys { margin-top: 4px; font-size: 11px; opacity: 0.75; }
 .spc-look { margin-bottom: 4px; color: #ffe7a6; }
+/* A spectator's line in everybody's chat. */
+#chat-log .spec { font-style: italic; border-left: 2px solid #b7c3cc; }
+.spec-tag { display: inline-block; margin-right: 5px; padding: 0 5px; font: 600 10px/14px var(--sf-font); font-style: normal; letter-spacing: 0.05em; text-transform: uppercase; color: #11181e; background: #b7c3cc; border-radius: 2px; }
 /* What only a player has. */
 #hud.spectating #vitals, #hud.spectating #crosshair, #hud.spectating #flux, #hud.spectating #credits, #hud.spectating .ct-log, #hud.spectating #vignette, #hud.spectating #order-marker { display: none; }

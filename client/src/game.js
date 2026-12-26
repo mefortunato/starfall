@@ -48,13 +48,14 @@ import './hud-windows.css';
 
 
 export class Game {
-  constructor({ renderer, net, welcome, name, onMenu, onAgain }) {
+  constructor({ renderer, net, welcome, name, onMenu, onAgain, onReplay }) {
     this.renderer = renderer;
     this.canvas = renderer.domElement;
     this.spectating = welcome.spectator ? { delay: welcome.spectator.delay } : null; // watching without a seat (DESIGN §17.23)
-    this.net = this.spectating ? Object.assign(Object.create(net), { send() {} }) : net; // a spectator has nothing to say to the match
+    this.net = this.spectating ? Object.assign(Object.create(net), { send(m) { if (net.online && m.t === 'chat') net.send(m); } }) : net; // a spectator only talks
     this.onMenu = onMenu;
     this.onAgain = onAgain;
+    this.onReplay = onReplay;
     this.myName = name;
     this.disposed = false;
 
@@ -151,8 +152,8 @@ export class Game {
     this.world.warmUp(new THREE.Vector3(at.x, 0, at.z), 3);
     this.lighting.syncMaterials();
     const scripted = this.scripted = !!(welcome.sys?.duel || welcome.sys?.training);   // the Duel Yard and the training match speak for themselves
-    if (this.spectating) this.hud.toast(SPECTATE_TEXT.welcome, 'info', 6000);
-    else if (!scripted) this.hud.toast(`You fight for ${this.teamDef.name}. ${this.teamDef.motto}`, 'info', 6000);
+    if (this.spectating && !net.replay) this.hud.toast(SPECTATE_TEXT.welcome, 'info', 6000);
+    else if (!scripted && !this.spectating) this.hud.toast(`You fight for ${this.teamDef.name}. ${this.teamDef.motto}`, 'info', 6000);
     if (!scripted && !this.spectating) this.hud.chat(null, `Battle on map ${this.seed}. Destroy the enemy ${structureName('stronghold', 1 - this.team)} to win.`, 'sys');
     if (welcome.over) this.onEnd({ winner: welcome.over.winner, time: welcome.over.time, stats: welcome.over.stats });
 
@@ -381,7 +382,7 @@ export class Game {
   /** The part of a snapshot that is the same for everyone: soldiers, structures and the systems' data. */
   onWorld(msg) {
     const now = performance.now();
-    const stamp = this.serverClock.stamp(msg.time * 1000, now);
+    const stamp = this.serverClock.stamp((msg.clock ?? msg.time) * 1000, now);
     for (const [id, x, y, z, r, pi, a, hp2, w] of msg.ps) {
       if (id === this.myId) continue;
       const b = this.bodies.get(id);
@@ -660,7 +661,7 @@ export class Game {
     this.keys.clear();
     this.controls.releaseAll();
     input.hidden = false;
-    input.placeholder = team ? 'Say to your team…' : 'Say to everyone…';
+    input.placeholder = this.spectating ? SPECTATE_TEXT.chatHint : team ? 'Say to your team…' : 'Say to everyone…';
     input.value = '';
     setTimeout(() => input.focus(), 0);
     for (const e of document.getElementById('chat-log').children) e.classList.remove('faded');
@@ -692,7 +693,7 @@ export class Game {
     if (this.spectateCtl) this.spectateCtl.camera(cam, dt);
     else if (this.mode === 'soldier') this.soldier.camera(cam, dt);
     else if (this.mode === 'commander') this.commanderCtl.camera(cam);
-    else this.spectate(cam, dt);
+    else if (!this.teamView?.camera(cam, dt)) this.spectate(cam, dt);
     if (this.mode !== 'soldier') this.soldier.viewModel.update(dt, 0, false);
 
     const focus = this.mode === 'commander'

@@ -229,3 +229,52 @@ test('limits: how many, off, unknown matches; the tape does not grow', () => {
   l.drop(w);
   assert.equal(l.main.spectators.size, 0);
 });
+
+test('a spectator may speak to everybody: marked as one, at once, a few lines at a time, and only on the open channel', () => {
+  const l = lobbyOf(), p = conn('10.0.0.1'), w = conn('10.0.0.2'), v = conn('10.0.0.3');
+  l.route(p, joinMsg('Ann', { team: 0 }));
+  l.handle(w, { t: 'lobby', op: 'watch', name: 'Ann\u0007' });
+  l.route(w, { t: 'chat', m: 'too early' }); // nothing on their screen yet
+  assert.equal(p.of('chat').length, 0);
+  l.handle(v, { t: 'lobby', op: 'watch' });
+  steps(l, DELAY + 1);
+  p.msgs.length = w.msgs.length = v.msgs.length = 0;
+  l.route(w, { t: 'chat', m: 'nice\u0000 shot', team: true, spec: false, name: 'Admin', id: 1 });
+  for (const c of [p, w, v]) {
+    const [m] = c.of('chat');
+    assert.deepEqual([m.spec, m.name, m.m, m.team, m.id], [true, 'Ann', 'nice shot', null, null], 'a team line becomes an open one, and the mark is the server\'s');
+  }
+  steps(l, DELAY + 1);
+  assert.equal(w.of('chat').length, 1, 'it does not come a second time with the late picture');
+  for (let i = 0; i < 10; i++) l.route(v, { t: 'chat', m: `spam ${i}` });
+  assert.ok(p.of('chat').length <= 1 + 4 && v.of('sys').length > 0, 'a flood is held back');
+  l.route(p, { t: 'chat', m: 'thanks' });
+  steps(l, 1);
+  assert.ok(!w.of('chat').some((m) => m.m === 'thanks'), 'the answer comes with the picture');
+  steps(l, DELAY);
+  assert.ok(w.of('chat').some((m) => m.m === 'thanks' && !m.spec));
+});
+
+test('a soldier who is down may look over a team mate\'s shoulder: the creatures near them are sent', () => {
+  const m = new Match({ seed: 5, soldiers: 2, settings: { vision: false } }), got = [], c = m.addClient((x) => got.push(x));
+  m.message(c, joinMsg('Ann', { team: 0, deploy: true }));
+  for (let i = 0; i < 20 * 12; i++) m.tick(1 / TICK_RATE);
+  const me = c.player, mate = [...m.players.values()].find((p) => p !== me && p.team === 0 && p.role === 'soldier'), foe = [...m.players.values()].find((p) => p.team === 1 && p.role === 'soldier');
+  assert.ok(me.alive);
+  m.message(c, { t: 'view', id: mate.id });
+  assert.equal(me.viewing, null, 'only while down');
+  m.kill(me, null, 'blade', true);
+  if (!mate.alive) m.spawn(mate);
+  m.message(c, { t: 'view', id: foe.id });
+  assert.equal(m.viewPos(me), me.pos, 'never an enemy');
+  m.message(c, { t: 'view', id: mate.id });
+  assert.equal(m.viewPos(me), mate.pos);
+  const near = (at) => { const n = m.aliens.list().filter((a) => a.alive && Math.hypot(a.pos.x - at.x, a.pos.z - at.z) <= 250).length; return n; };
+  me.pos.x = m.map.bases[0].x; mate.pos.x = m.map.bases[1].x; mate.pos.z = m.map.bases[1].z;
+  got.length = 0; m.snapshot();
+  assert.equal(got.find((x) => x.t === 'snap').sys?.aliens?.a.length ?? 0, near(mate.pos));
+  mate.alive = false;
+  assert.equal(m.viewPos(me), me.pos);
+  mate.alive = true; m.spawn(me); m.kill(me, null, 'blade', true);
+  assert.equal(me.viewing, null, 'each death starts afresh');
+});

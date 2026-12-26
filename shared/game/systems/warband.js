@@ -351,9 +351,9 @@ export default function warband(match) {
   }
   function dataFor(p) {
     if (!units.size) return undefined;
-    const all = rows(), soldier = p.role === 'soldier' && p.pos;
+    const all = rows(), soldier = p.role === 'soldier' && p.pos ? match.viewPos(p) : null;
     if (p.role === 'spectator') return { w: all[0].map(([, r]) => r), e: all[1].map(([, r]) => r) }; // a spectator: w is team 0, e team 1
-    const e = all[1 - p.team].filter(([u]) => (!soldier || flat(u.pos, p.pos) < S.snapshotRange) && sees(p.team, u)).map(([, r]) => r);
+    const e = all[1 - p.team].filter(([u]) => (!soldier || flat(u.pos, soldier) < S.snapshotRange) && sees(p.team, u)).map(([, r]) => r);
     const w = all[p.team].map(([, r]) => r);
     return w.length || e.length ? { w, e } : undefined;
   }

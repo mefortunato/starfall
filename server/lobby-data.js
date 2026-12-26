@@ -58,6 +58,16 @@ export const SPECTATE = {
   perMatch: 8,          // people watching one match
   addressLock: true,    // guests are recognised by their address; off: housemates may watch and play the same match (and so may cheats)
   keyEvery: 2,          // seconds between the full states a stream can start from
+  chatBurst: 3, chatPerSec: 0.25,   // what one spectator may say to everybody: a few lines at once, then one every 4 s
+  chatSlow: 'You are writing too fast. Wait a few seconds.',
+};
+
+// Saved battles (server/replays.js, DESIGN §17.24). The recording itself: shared/game/replay-data.js.
+export const REPLAYS = {
+  keep: 40,             // battles; the oldest go first (REPLAYS_KEEP, 0 = save nothing)
+  maxMb: 400,           // all of them together (REPLAYS_MAX_MB); one is about 1 MB per 8 minutes
+  listMax: 40,
+  burst: 12, perMin: 12, // downloads per address
 };
 
 /** Texts the client shows for a lobby `err` (field `code`). */

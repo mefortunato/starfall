@@ -74,6 +74,7 @@ export const PANELS = {
 
   // ---- bottom row (never shared)
   'spectate-card': { region: 'bottom', order: 10, priority: 100, steps: [] },   // spectators: who is followed, and the keys
+  'team-view': { region: 'bottom', order: 10, priority: 100, steps: [] },   // a soldier who waits to respawn and watches a team mate (systems/team-view.js)
   'action-bar': { region: 'bottom', order: 10, priority: 100, steps: [] },
   'duel-keys': { region: 'bottom', order: 12, priority: 100, steps: [] },   // Duel Yard only: guard break and Lunge, with their cooldowns
   'extra-bar': { region: 'bottom', order: 13, priority: 100, steps: [] },   // charge and the moves of the profession's extra (systems/extras.js)

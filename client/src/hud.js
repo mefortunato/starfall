@@ -123,6 +123,7 @@ export class Hud {
     const e = el('div', cls);
     if (from?.kind) e.dataset.kind = from.kind; // callout / order / ack: the chat filter hides by it (systems/comms.js)
     if (from) {
+      if (from.spec) { e.classList.add('spec'); e.append(el('span', 'spec-tag', SPECTATE_TEXT.tag)); } // set by the server, so no name can fake or hide it
       const n = el('b', null, `${team ? '[team] ' : ''}${from.name}: `);
       n.style.color = from.color;
       e.append(n);
@@ -270,10 +271,16 @@ export class Hud {
 
   // ---------------------------------------------------------------- respawn & loadout
 
+  /** What a deploy button says now: on the sheet, and on the card of systems/team-view.js. */
+  deployState() {
+    const g = this.g, wait = Math.ceil(g.respawnIn), queued = !!g.deployQueued, ready = g.respawnIn <= 0;
+    return { queued, ready, text: queued ? (ready ? 'Deploying…' : `Deploying in ${wait} s · Space to cancel`) : ready ? 'Deploy (Space)' : `Deploy when ready (Space) · ${wait} s` };
+  }
+
   respawnPanel() {
     const g = this.g;
     const panel = $('respawn');
-    const show = g.mode === 'dead' && !g.quickRespawn;   // quickRespawn: the match deploys us itself (the Duel Yard)
+    const show = g.mode === 'dead' && !g.quickRespawn && !g.teamView?.on;   // quickRespawn: the match deploys us itself (the Duel Yard)
     panel.hidden = !show;
     if (!show) { // deployed: the deploy map and its marker go with the sheet
       this.respawnKey = '';
@@ -288,13 +295,11 @@ export class Hud {
     const chooseSpawn = (id) => { this.spawnAt = id; this.deployMap.hover = null; this.sendLoadout(); this.respawnKey = ''; sfx.ui(); };
     this.deployMap.setPoints(points, this.spawnAt, chooseSpawn);
     const key = [...tech].join() + (who ? `${who.prof}${who.rank}` : '') + points.map((s) => s.data.id).join() + JSON.stringify(this.loadout) + this.spawnAt + Math.floor(g.credits / 10) + (g.teamInfo[g.team]?.commander ?? 'ai');
-    const wait = Math.ceil(g.respawnIn);
+    const wait = Math.ceil(g.respawnIn), d = this.deployState();
     $('respawn-timer').textContent = g.respawnIn > 0 ? `You can deploy in ${wait} s` : 'Ready to deploy';
-    this.deployBtn.classList.toggle('queued', !!g.deployQueued);
-    this.deployBtn.classList.toggle('ready', g.respawnIn <= 0);
-    this.deployBtn.textContent = g.deployQueued
-      ? (g.respawnIn > 0 ? `Deploying in ${wait} s · Space to cancel` : 'Deploying…')
-      : (g.respawnIn > 0 ? `Deploy when ready (Space) · ${wait} s` : 'Deploy (Space)');
+    this.deployBtn.classList.toggle('queued', d.queued);
+    this.deployBtn.classList.toggle('ready', d.ready);
+    this.deployBtn.textContent = d.text;
     if (key === this.respawnKey) return;
     this.respawnKey = key;
 
@@ -609,6 +614,8 @@ export class Hud {
   mapSubject() {
     const g = this.g;
     if (g.spectateCtl) return g.spectateCtl.mapSubject();
+    const mate = g.teamView?.mapSubject();
+    if (mate) return mate;
     if (g.mode === 'commander') return { pos: { x: g.commanderCtl.target.x, z: g.commanderCtl.target.y }, yaw: g.commanderCtl.yaw, shown: true };
     return { pos: g.soldier.pos, yaw: g.soldier.yaw, shown: g.mode === 'soldier' };
   }
@@ -917,9 +924,14 @@ export class Hud {
     const actions = el('div', 'actions');
     if (online) actions.append(el('p', 'muted', `Next battle starts in ${MATCH.restartDelay} seconds…`));
     else {
-      const again = el('button', null, g.endText?.again ?? (g.spectating ? SPECTATE_TEXT.againSolo : 'Play again'));
+      const again = el('button', null, g.endText?.again ?? (g.net.replay ? SPECTATE_TEXT.againReplay : g.spectating ? SPECTATE_TEXT.againSolo : 'Play again'));
       again.onclick = onAgain;
       actions.append(again);
+      if (g.net.recording?.ready && g.onReplay) {
+        const replay = el('button', 'ghost', SPECTATE_TEXT.endReplay);
+        replay.onclick = () => g.onReplay();
+        actions.append(replay);
+      }
     }
     const menu = el('button', 'ghost', 'Main menu');
     menu.onclick = onMenu;

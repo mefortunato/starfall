@@ -5,6 +5,9 @@
 
 import { TICK_RATE } from '../../shared/constants.js';
 import { INTERP } from './anim-data.js';
+import { createPlayback } from '../../shared/game/replay.js';
+import { PLAYBACK } from '../../shared/game/replay-data.js';
+import { keepMatch } from './replay-files.js';
 
 /**
  * How many simulation ticks a solo timer callback runs. The timer fires every half tick; ticks that fell behind (a long
@@ -49,6 +52,7 @@ export async function startSolo({ seed, soldiers, skill, settings, duel, units, 
     inbox.push(msg);
     if (!scheduled) { scheduled = true; queueMicrotask(flush); }
   };
+  const recording = duel || training ? null : keepMatch(match, { name: watch ? 'Bots against bots' : 'Solo battle' });   // the battle as a replay, once it is over (replay-files.js)
   const client = watch ? match.addObserver(deliver) : match.addClient(deliver);
   if (watch) setTimeout(() => deliver({ ...match.observerWelcome(client), spectator: { delay: 0 } }), 0); // (once the caller holds the connection) only bots play: nobody to keep secrets from
   let last = performance.now(), acc = 0, paused = false;
@@ -63,10 +67,23 @@ export async function startSolo({ seed, soldiers, skill, settings, duel, units, 
   return {
     online: false,
     match,
+    recording,
     send(msg) { match.message(client, msg); },
     /** Hold or release the solo match (the Esc game menu). Messages are still handled; time does not pass. */
     setPaused(on) { paused = !!on; },
     get paused() { return paused; },
-    close() { clearInterval(timer); },
+    close() { clearInterval(timer); if (!recording?.ready) recording?.stop(); },
   };
+}
+
+/** Plays a saved battle (readReplay) as if it were a match being watched. Nothing arrives before `replay.seek(0)`. */
+export function startReplay(replay, title, onMessage) {
+  const play = Object.assign(createPlayback(replay, onMessage), { title });
+  let last = performance.now(), held = false;
+  const timer = setInterval(() => {
+    const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000);   // (a page in the background does not run ahead)
+    last = now;
+    if (!held) play.step(dt);
+  }, PLAYBACK.tickMs);
+  return { online: false, replay: play, send() {}, setPaused(on) { held = !!on; }, close() { clearInterval(timer); } };
 }

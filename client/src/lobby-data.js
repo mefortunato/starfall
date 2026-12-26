@@ -42,7 +42,7 @@ export const LOBBY_UI = {
   sizeLabel: (n) => `${n} v ${n}`,
   fullText: 'Full',
   watch: 'Watch',
-  watchTitle: 'Watch without a seat. Once people play in a match you see it about a minute late, and you cannot join it afterwards.',
+  watchTitle: 'Watch without a seat, and chat as a spectator. Once people play in a match you see it about a minute late, and you cannot join it afterwards.',
   watching: (n) => `${n} watching`,
   waiting: (s) => `The broadcast runs behind the battle. It starts in ${s} s.`,
   spectatorEnded: 'That battle is over.',

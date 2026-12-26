@@ -566,11 +566,11 @@ export default function pets(match) {
       const mine = p ? byOwner.get(p) : null;
       if (!byId.size) return undefined;
       const t = match.time, all = list();
-      const everyone = !p?.pos || p.role === 'commander';
+      const everyone = !p?.pos || p.role === 'commander', at = everyone ? null : match.viewPos(p);
       const R2 = S.snapshotRange * S.snapshotRange;
       const out = [];
       for (const pet of all) {
-        if (!everyone && pet !== mine && (pet.pos.x - p.pos.x) ** 2 + (pet.pos.z - p.pos.z) ** 2 > R2) continue;
+        if (!everyone && pet !== mine && (pet.pos.x - at.x) ** 2 + (pet.pos.z - at.z) ** 2 > R2) continue;
         out.push(row(pet, t));
       }
       const data = { p: out };

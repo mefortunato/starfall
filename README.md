@@ -30,12 +30,15 @@ open more tabs or machines to fill seats). `/?solo`, `/?online` and `/?watch` sk
 
 **Watching:** **Watch a battle** on the Play page shows bots against bots in your browser; **Watch** in the match browser shows a match on the
 server. Once people play in a match, spectators see it 60 seconds late, and whoever has watched a battle cannot join it (they can play in the next one).
+Spectators may write in the open chat; their lines are tagged. **Replays** (menu) has the finished battles saved on the server and your last solo one: P pauses,
+J and L jump 10 s, [ and ] change the speed. While you wait to respawn, V lets you watch a teammate.
 
 Checks (see `CLAUDE.md` for details):
 
 ```bash
 npm test             # unit tests for the shared simulation (one process per file, all cores)
 npm run sim          # headless AI-vs-AI match with a per-minute report
+npm run balance      # plays a set of AI battles, saves them as replays and adds up win rates, professions, weapons...
 npm run smoke        # drives the real client in headless Chromium in parallel workers (--jobs N, default 3; --only a,b; --list), screenshots in smoke-out/
 npm run check        # tests + an AI-only match that must end + production build, run together
 npm run check:quick  # while iterating: the unit tests that can see your change + a small smoke subset (not the merge gate)
@@ -69,7 +72,8 @@ reports its state. If a server is full or online is off, the menu says so and so
   20 console errors and the last 5 server notes. Reports are appended to a size-capped file on the server
   (`docs/FEEDBACK.md`).
 - **Privacy:** the server logs only match start and end, connection counts, refusals, `aim_flag` anti-cheat review flags (seed and player ID only, never names or IPs) and errors, as JSON lines on stdout.
-  It never records IP addresses (they are used in memory for rate limits and forgotten), player names or chat. Your
+  The logs never hold IP addresses (they are used in memory for rate limits and forgotten), player names or chat. Finished battles are
+  saved as replays that anybody on the server can watch: they show the players' callsigns, never what was typed (`REPLAYS_KEEP=0` turns this off). Your
   callsign, race and settings stay in your browser's local storage; there are no accounts, cookies or analytics. A
   report stores only what you type, plus the diagnostics if you ticked the box.
 - **Licence:** the code is MIT (`LICENSE`). Where every asset comes from is in `docs/ASSETS.md`. Starfall uses only its
