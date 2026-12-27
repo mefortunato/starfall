@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import {
-  Fn, uniform, positionLocal, positionWorld, normalWorld, normalize, dot, max, pow, mix, smoothstep, cameraPosition,
+  Fn, uniform, positionLocal, positionWorld, normalWorld, normalize, dot, max, pow, mix, smoothstep, cameraPosition, cameraProjectionMatrix, modelViewMatrix,
   clamp, floor, fract, vec2, vec3, vec4, float, abs, atan, asin, texture, length, step,
 } from 'three/tsl';
 import { LOOK } from './look-data.js';
@@ -121,8 +121,12 @@ export function createSky(scene) {
 
   const domeMat = new MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
   domeMat.colorNode = skyColorNode;
+  domeMat.vertexNode = Fn(() => {   // at the far plane, behind everything whatever the draw distance
+    const p = cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(positionLocal, 1.0))).toVar();
+    return vec4(p.xy, p.w.mul(0.999999), p.w);
+  })();
   const dome = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 24), domeMat);
-  dome.renderOrder = -2;
+  dome.renderOrder = 5;   // last of the opaque things: only the pixels left open are shaded, none at all looking down
   root.add(dome);
 
   // Gas giant: banded storms, a soft terminator from the real sun direction and a night side that vanishes into the blue, as a

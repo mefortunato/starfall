@@ -343,9 +343,8 @@ export function createTerrainMaterial() {
     return vec4(col, 1.0);
   })();
   lite.roughnessNode = Fn(() => {
-    const { dirtK, rockK } = liteBlend();
-    const [rg, rd, rr] = L.lite.roughness;
-    return mix(mix(float(rg), float(rd), dirtK), float(rr), rockK);
+    const [rg, rd, rr] = L.lite.roughness, steep = float(1.0).sub(clamp(normalize(normalWorld).y, 0.0, 1.0));   // from the slope alone: no second round of noise
+    return mix(mix(float(rg), float(rd), smoothstep(L.dirtSlope[0], L.dirtSlope[1], steep)), float(rr), smoothstep(L.rockSlope[0], L.rockSlope[1], steep));
   })();
 
   mat.userData.shaders = { full, lite };
