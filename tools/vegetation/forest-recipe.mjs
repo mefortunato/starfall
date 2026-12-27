@@ -5,10 +5,10 @@
 //   (feather wears the ash sprays: its own bake to near-solid blobs)
 //   wood [LOD0, LOD1] (most triangles), exemplars (clumps baked to the atlas; shared by plants with the same `atlas`) }
 export const PLANTS = {
-  oliveA: { asset: 'island_tree_01', node: '', leaf: /leaves/, twig: /^$/, wood: /^island_tree_01$|branches/, height: 10.5, clusters: [390, 245, 34], woodTris: [2600, 420], atlas: 'olive' },
-  oliveB: { asset: 'island_tree_02', node: '', leaf: /leaves/, twig: /^$/, wood: /^island_tree_02$|branches/, height: 8.2, clusters: [350, 220, 32], woodTris: [2400, 400], atlas: 'olive' },
-  ash: { asset: 'tree_small_02', node: '', leaf: /leaves/, twig: /^$/, wood: /trunk|branches/, height: 12, clusters: [390, 245, 30], woodTris: [2200, 380], atlas: 'ash', stems: 1.15 },
-  feather: { asset: 'jacaranda_tree', node: '', leaf: /leaves/, twig: /branches/, wood: /trunk|branches/, height: 13.5, clusters: [450, 280, 40], woodTris: [3400, 500], atlas: 'ash' },
+  oliveA: { asset: 'island_tree_01', node: '', leaf: /leaves/, twig: /^$/, wood: /^island_tree_01$|branches/, height: 10.5, clusters: [500, 310, 34], woodTris: [2600, 420], atlas: 'olive' },
+  oliveB: { asset: 'island_tree_02', node: '', leaf: /leaves/, twig: /^$/, wood: /^island_tree_02$|branches/, height: 8.2, clusters: [450, 280, 32], woodTris: [2400, 400], atlas: 'olive' },
+  ash: { asset: 'tree_small_02', node: '', leaf: /leaves/, twig: /^$/, wood: /trunk|branches/, height: 12, clusters: [500, 310, 30], woodTris: [2200, 380], atlas: 'ash', stems: 1.15 },
+  feather: { asset: 'jacaranda_tree', node: '', leaf: /leaves/, twig: /branches/, wood: /trunk|branches/, height: 13.5, clusters: [570, 350, 40], woodTris: [3400, 500], atlas: 'ash' },
   firA: { asset: 'fir_tree_01', node: '_a_', leaf: /twig/, twig: /^$/, wood: /trunk|bark|dead/, height: 17.5, clusters: [400, 250, 36], woodTris: [1600, 260], atlas: 'fir' },
   firB: { asset: 'fir_tree_01', node: '_b_', leaf: /twig/, twig: /^$/, wood: /trunk|bark|dead/, height: 14, clusters: [330, 205, 30], woodTris: [1500, 240], atlas: 'fir' },
   pineA: { asset: 'pine_tree_01', node: '_a_', leaf: /twig/, twig: /^$/, wood: /trunk|bark|dead/, height: 18, clusters: [400, 250, 36], woodTris: [1600, 260], atlas: 'pine' },
