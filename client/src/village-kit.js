@@ -9,6 +9,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { VILLAGE, VILLAGE_LOOK } from './village-kit-data.js';
+import { RUIN } from './outpost-ruin-data.js';
+import { hash3 } from './props.js';
 import { procVillageRequested } from './village-kit-logic.js';
 
 let kit = null;
@@ -56,6 +58,36 @@ function bake(mesh) {
   if (src.index) g.setIndex(new THREE.BufferAttribute(Uint32Array.from(src.index.array), 1));
   g.applyMatrix4(mesh.matrixWorld);
   if (!g.attributes.normal) g.computeVertexNormals();
+  return g;
+}
+
+const A = RUIN.aging, MOSS = new THREE.Color(A.mossColor), aged = new THREE.Color();
+
+/** Fills `out` with the tint `c` weathered per vertex: a damp foot, uneven bleaching, moss on roofs and other faces turned up. */
+function age(g, c, ground, roof, out) {
+  const p = g.attributes.position, nn = g.attributes.normal;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), up = Math.max(0, nn.getY(i));
+    const blot = 0.5 + 0.5 * Math.sin(x * 1.3 + Math.sin(z * 0.9) * 2) * Math.sin(z * 1.1 + Math.sin(x * 0.7) * 2);
+    aged.copy(c).multiplyScalar(1 - A.spread / 2 + hash3(x, y, z, 5) * A.spread);
+    aged.multiplyScalar(1 - A.foot * Math.max(0, 1 - (y - ground) / A.footHeight));
+    if (roof || up > 0.5) aged.lerp(MOSS, A.moss * blot * (roof ? 0.4 + up * 0.6 : 0.5));
+    out[i * 3] = aged.r; out[i * 3 + 1] = aged.g; out[i * 3 + 2] = aged.b;
+  }
+}
+
+/** Copy of a roof's tiles (or the boards under them) without the triangles its wear took (village-kit-logic.js roofWear), edges ragged by a hash. */
+function worn(src, it, tiles) {
+  const g = src.clone(), p = g.attributes.position, idx = g.index ? g.index.array : Uint32Array.from({ length: p.count }, (_, i) => i), keep = [];
+  const { holes, cut } = it.wear, rag = RUIN.roof.ragged, reach = tiles ? 0 : RUIN.roof.boards;
+  for (let i = 0; i < idx.length; i += 3) {
+    const x = (p.getX(idx[i]) + p.getX(idx[i + 1]) + p.getX(idx[i + 2])) / 3 * it.sx, z = (p.getZ(idx[i]) + p.getZ(idx[i + 1]) + p.getZ(idx[i + 2])) / 3 * it.sz;
+    const r = (hash3(Math.round(x * 3), 0, Math.round(z * 3), 3) - 0.5) * rag;
+    if (cut && (z - cut.z) * cut.side > reach + r) continue;
+    if (holes.some((h) => Math.hypot(x - h.x, z - h.z) < h.r + r * 0.7)) continue;
+    keep.push(idx[i], idx[i + 1], idx[i + 2]);
+  }
+  g.setIndex(new THREE.BufferAttribute(Uint32Array.from(keep), 1));
   return g;
 }
 
@@ -113,10 +145,10 @@ export class VillageKit {
       for (const part of model.parts) {
         const pal = this.colours.get(part.palette);
         const base = pal[Math.min(pal.length - 1, Math.floor((it.tone ?? 0) * pal.length))];
-        const g = part.geometry.clone().applyMatrix4(m);
+        const g = (it.wear && (part.palette === 'tiles' || it.wear.cut) ? worn(part.geometry, it, part.palette === 'tiles') : part.geometry.clone()).applyMatrix4(m);
         c.copy(base).multiplyScalar((it.shade ?? 1) * (VILLAGE.gain[part.palette] ?? 1));
         const n = g.attributes.position.count, col = new Float32Array(n * 3);
-        for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+        age(g, c, ground, part.palette === 'tiles', col);
         g.setAttribute('color', new THREE.BufferAttribute(col, 3));
         if (!by.has(part.material)) by.set(part.material, []);
         by.get(part.material).push(g);
