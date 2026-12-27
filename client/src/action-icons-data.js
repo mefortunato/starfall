@@ -75,6 +75,9 @@ export const ACTION_ICONS = Object.freeze({
   lodethrow: '<path d="M4 20l-2-4 2-4 4-1 3 3-1 5z"/><path d="M10 9Q14 3 20 8"/><path d="M21 3v5.5h-5.5"/>', // the stone and the arc it flies
   wiretap: '<path d="M7 21V8M3 21h8M4 8h6"/><circle cx="7" cy="5" r="2.2"/><path d="M12 13a4 4 0 0 1 4 4M12 9a8 8 0 0 1 8 8" /><path d="M7 14l5 3"/>', // a mast with a wire and what comes out of it
   wirecut: '<path d="M2 8h7M15 8h7"/><path d="M8 20l7-13M16 20L9 7"/><circle cx="6.8" cy="21" r="1.8"/><circle cx="17.2" cy="21" r="1.8"/>', // pliers across a wire
+  gland: '<path d="M12 3c4 3 7 6.500 7 11a7 7 0 0 1-14 0c0-4.500 3-8 7-11z"/><path d="M9 13q3-3 6 0M8.500 17q3.500 2.500 7 0"/><circle cx="12" cy="15" r="1"/>', // a swollen drop with veins
+  smear: '<path d="M4 20V9l6-4v15z"/><path d="M13 8q3-3 5 0t4 0M13 13q3-3 5 0t4 0M13 18q3-3 5 0t4 0"/>', // a wall and what steams off it
+  scrub: '<path d="M4 20V9l6-4v15z"/><path d="M13 7l8 10M21 7l-8 10"/>', // the wall without it
   build: '<rect x="11" y="2.5" width="10" height="5" rx="1" transform="rotate(45 16 5)"/><path d="M13.8 10.2L4 20" stroke-width="2.6"/>', // a hammer
 
   // ---------------------------------------------------------------- weapons (the weapon-select slots)

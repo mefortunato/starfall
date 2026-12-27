@@ -607,7 +607,7 @@ export class Match {
     });
   }
 
-  /** `source`: what hit it when that matters to a system ('strike' the Orbital Lance, 'star' a lodestone's star). */
+  /** `source`: what hit it when that matters to a system ('strike' the Orbital Lance, 'star' a lodestone's star, 'vey' a creature). */
   damageStructure(s, dmg, attacker, source = null) {
     if (s.hp <= 0 || this.over) return 0;
     if (shielded(this.structures.values(), s)) dmg *= 0.5;

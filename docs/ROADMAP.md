@@ -251,6 +251,8 @@ Four mechanics that give an experienced player something to read, fake or gamble
 | X.3 | Feints and Echoes (§17.27): fake assaults made of recorded runs | built 2026-12-26 |
 | X.4 | Wiretaps (§17.28): hear the enemy commander late, or feed the listeners false orders | built 2026-12-26 |
 | X.5 | Last Stand (§17.29): give something up for a shield | built 2026-12-26 |
+| X.7 | The Vey only end stalemates: the Breach at 30:00, longer respawns from the Hive Surge on, pushes that go on while they are ahead (§7.4) | built 2026-12-27 |
+| X.8 | The brood's scent (§17.30): send the next raid at an enemy building and go in with it | built 2026-12-27 |
 | X.6 | Tuning with people playing: price and rate of feints, how often a dragged star should hit, whether taps are found too easily | open |
 
 Tests: `tests/gambits.test.js`; smoke `gambits`. `npm run sim` prints a "gambits" block with how often the AI used each.

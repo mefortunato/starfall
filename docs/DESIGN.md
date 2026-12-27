@@ -379,9 +379,14 @@ two teams end up with different perk sets.
 - **Threat level** rises from 1 to 8, one step every 3 minutes (2 minutes on High pressure, 4 on Low).
 - Each step: alien hp and damage +12%, new types join nests (table above), nests regrow faster.
 - **Threat 5: alien raids.** Every 2 minutes a pack spawns at the map edge and attacks the team holding the **most
-  Control Fields**, starting at those fields. Holding many fields gets expensive.
-- **Threat 7: Hive Surge.** Raids now target both **strongholds**, which also take +50% damage from all sources,
-  rising with each further step. This is what ensures every match ends, as overtime did before.
+  Control Fields**, starting at those fields. Holding many fields gets expensive. A soldier can send the raid elsewhere (§17.30).
+- **Threat 7: Hive Surge** (18:00). All structures take twice the damage, rising every 90 s. The fallen are gone for longer and
+  longer (+8 s at once, +3.5 s a minute, at most +40 s), so a team that wins a fight has time to reach the stronghold. The AI commander uses it: with two
+  more soldiers standing than the enemy everybody goes in at once, and next to the stronghold they hit that rather than whoever shoots.
+- **The Breach** (10 threat steps: 30:00, 20:00 on High pressure, 40:00 on Low; 2026-12-27). Until then the Vey neither march at a
+  stronghold nor harm one: players end the battle. After it the raids go for the strongholds, at about an eighth of their strength against it, then harder every
+  minute, so that it takes several raids and there is still time to win. They go for the team with **fewer** Control Fields (two times out of three; in turn when it is even), unless a scent
+  draws them. This is what ensures that an even match ends.
 - **The Orbital Lance and falling stars never finish a stronghold** (2026-12-26). The surge does not multiply them, and they stop at 15% of its health. Before this
   rule 10 of 24 bots' battles ended with a beam from the sky; now the last blow is struck by something that walked there. Late in the match the AI commander aims its
   Lances at the turrets around the stronghold, to open the way for its soldiers.
@@ -2488,3 +2493,20 @@ The loser of a siege gets one more decision, and it costs something. Numbers: `s
 - **For it.** A shield over the stronghold for 7 s that lets half of all damage through: long enough for the defenders to come back, not enough to stop an overwhelming assault.
 - **The enemy hears what was given up,** their next assault is ready at once, and they should change its plan: walk in where the guns are dark, or trade lives when reinforcements are slow.
 - **AI.** Its soldiers all come home and stay until 30 s after the shield. The AI commander gives up what is worth least at that moment: turrets by number and place, the top unit by who can field it.
+
+### 17.30 The brood's scent
+
+Status: **built 2026-12-27** (owner request: the Vey should end stalemates only, and there should be some strategy to using them). Code:
+`shared/game/systems/scent.js`, `scent-data.js`, `client/src/systems/scent.js`; raid timing in `systems/escalation.js`.
+
+- **The gland.** A nest's Broodmother killed from threat 4 on, and the last creature of a raid whoever kills it, leave a brood gland. Anyone may
+  take it (E, 1.2 s). It dries out after 200 s on the ground. Its carrier drops it when they fall; raiding Vey ignore them while they hold it.
+- **Smear it** on an enemy building (E, 2.5 s, 80 credits). The next raid comes for that building with half as many creatures again, and
+  leaves the side that laid the scent alone, soldiers and buildings, until one of them shoots it (then that creature turns on them).
+- **After the Breach** any smeared building sends the raid at that team's stronghold.
+- **Against it.** The owners smell it when one of them comes within 9 m, or when the raid is announced 30 s ahead. They have until it comes to scrub
+  it off (E, 3 s, 60 credits). Beating the raid leaves a gland: send the next one back.
+- **Both sides at once:** the raid splits up.
+- **On screen.** Everyone sees 30 s ahead whom the raid will hit; a haze over the smeared building and a ring on the minimap for those who know of it.
+- **Bots** fetch glands, smear the nearest building they know of (rather one without turrets about it) and scrub their own. The AI commander starts
+  an assault up to 45 s before its raid, to go in with it.

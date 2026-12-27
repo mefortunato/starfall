@@ -1,11 +1,12 @@
 // Bot jobs that a single soldier sneaks off to do: carry a lodestone to the enemy, or one away from home (DESIGN §17.26), tap an enemy relay
-// or cut a tap out of an own one (§17.28). Decided on the bot's think cadence (bots.js); the movement reads errandGoal through roleGoal.
-// bot.errand = { k: 'fetch' | 'carry' | 'rescue' | 'away' | 'tap' | 'cut', since, x, z, stone?, sid?, tid? }. One bot of a team carries, one taps; two rescue.
+// or cut a tap out of an own one (§17.28), fetch a brood gland, smear it on an enemy building or scrub one off (§17.30). Decided on the bot's think cadence (bots.js); the movement reads errandGoal through roleGoal.
+// bot.errand = { k: 'fetch' | 'carry' | 'rescue' | 'away' | 'tap' | 'cut' | 'gland' | 'smear' | 'scrub', since, x, z, stone?, gland?, sid?, tid? }. One bot of a team carries, one taps; two rescue.
 // A bot knows only what its team sees or remembers (ai-vision.js), plus what everyone is shown: stones on the ground, and carriers while a star is coming.
 
 import { STRUCTURES } from './data.js';
 import { intelOf } from './ai-vision.js';
 import { LODE_TAKE, LODE_THROW, LODESTONE, BOT_LODE as BL } from './lodestone-data.js';
+import { SCENT, SCENT_TAKE, SCENT_SMEAR, SCENT_SCRUB, BOT_SCENT as BS } from './scent-data.js';
 import { TAP_PLANT, TAP_PULL, WIRETAP, BOT_TAP as BT } from './wiretap-data.js';
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -116,21 +117,75 @@ function tapJobs(bot) {
   return true;
 }
 
+// ---------------------------------------------------------------- the brood's scent (§17.30)
+
+/** Free enough for it: even somebody of an assault may leave for this, late in the match everybody is in one. */
+const loose = (bot) => !bot.trip && !bot.guard && !bot.cmd && !bot.equipAt && !bot.inFight() && !bot.threats;
+/** The enemy building a carrier makes for: near, and rather one without turrets about it. */
+function smearAt(bot) {
+  const known = intelOf(bot.m, bot.p.team).structures().filter((s) => s.type !== 'wall'), guns = known.filter((s) => STRUCTURES[s.type].turret);
+  const cost = (s) => flat(s, bot.p.pos) + (guns.some((g) => flat(g, s) < BS.guns) ? BS.gunPenalty : 0);
+  return known.sort((a, b) => cost(a) - cost(b))[0] ?? null;
+}
+function leaveAssault(bot) { bot.m.teams[bot.p.team].ai?.assault?.members.delete(bot.p.id); }
+function scentJobs(bot) {
+  const m = bot.m, p = bot.p, C = m.scent;
+  if (!C || hpShare(p) < BS.minHp) return false;
+  for (const k of C.marks()) { // one the team has noticed on a building of its own
+    if (k.by === p.team || !k.known) continue;
+    const s = m.structures.get(k.sid);
+    if (!s || crew(m, p.team, ['scrub']).length || !likeliest(bot, s, BS.scrubDist, loose)) continue;
+    leaveAssault(bot);
+    start(bot, 'scrub', s, { sid: s.id });
+    return true;
+  }
+  if (crew(m, p.team, ['gland', 'smear']).length || C.marks().some((k) => k.by === p.team)) return false;
+  const g = C.glands().filter((q) => !q.held && !bot.enemiesNear(q.x, q.z, 30).length).sort((a, b) => flat(a, p.pos) - flat(b, p.pos))[0];
+  if (!g || !likeliest(bot, g, BS.maxDist, loose)) return false;
+  leaveAssault(bot);
+  start(bot, 'gland', g, { gland: g });
+  return true;
+}
+/** With a gland in hand: to the building, and smear it. */
+function carryGland(bot) {
+  const m = bot.m, p = bot.p, j = bot.errand;
+  const here = m.scent.smearable(p);
+  if (here) { j.x = p.pos.x; j.z = p.pos.z; j.sid = undefined; act(bot, SCENT_SMEAR); return; }
+  const s = smearAt(bot);
+  j.k = 'smear'; j.sid = s?.id;
+  const to = s ?? intelOf(m, p.team).farBase();
+  j.x = to.x; j.z = to.z;
+}
+
 /** On each bot think: start, advance or end a job. */
 export function thinkErrand(bot) {
   const m = bot.m, p = bot.p;
-  if (!m.lodestone && !m.wiretap) return;
+  if (!m.lodestone && !m.wiretap && !m.scent) return;
   if (!p.alive || m.over) { bot.errand = null; return; }
   const held = m.lodestone?.carrying(p) ?? null;
   if (held) { bot.errand ??= { k: 'carry', since: m.time, x: p.pos.x, z: p.pos.z }; carry(bot, held); return; }
+  if (m.scent?.carrying(p)) { if (!bot.errand) start(bot, 'smear', p.pos); carryGland(bot); return; }
   const j = bot.errand;
+  if (!j && loose(bot) && !m.actions?.casting(p) && scentJobs(bot)) return;
   if (!j) { if (spare(bot) && !m.actions?.casting(p)) { if (!(free(bot) && stoneJobs(bot))) tapJobs(bot); } return; }
-  if (j.k === 'carry' || j.k === 'away' || m.time - j.since > GIVE_UP || bot.cmd || bot.trip) { bot.errand = null; return; } // thrown, lost or called away
+  if (j.k === 'smear' || j.k === 'carry' || j.k === 'away' || m.time - j.since > GIVE_UP || bot.cmd || bot.trip) { bot.errand = null; return; } // thrown, lost or called away
   if (j.k === 'fetch' || j.k === 'rescue') {
     const s = j.stone;
     if (s.held || !m.lodestone.stones().includes(s) || (j.k === 'fetch' && bot.threats > 2)) { bot.errand = null; return; }
     j.x = s.x; j.z = s.z;
     if (flat(p.pos, s) <= LODESTONE.take.range - 0.4) act(bot, LODE_TAKE);
+    return;
+  }
+  if (j.k === 'gland') {
+    const g = j.gland;
+    if (g.held || !m.scent.glands().includes(g) || bot.threats > BS.threats) { bot.errand = null; return; }
+    if (flat(p.pos, g) <= SCENT.take.range - 0.4) act(bot, SCENT_TAKE);
+    return;
+  }
+  if (j.k === 'scrub') {
+    const s = m.structures.get(j.sid);
+    if (!s || !m.scent.marks().some((k) => k.sid === j.sid && k.by !== p.team) || hpShare(p) < BS.quitHp) { bot.errand = null; return; }
+    if (flat(p.pos, s) - STRUCTURES[s.type].radius <= SCENT.scrub.range - 0.4) act(bot, SCENT_SCRUB);
     return;
   }
   const s = m.structures.get(j.sid), done = j.k === 'tap' ? m.wiretap.on(j.sid) : !m.wiretap.on(j.sid);

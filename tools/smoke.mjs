@@ -1152,6 +1152,27 @@ try {
     need(tap.mine.length === 1 && tap.panel && tap.lines.length > 0 && tap.boxes === 1, 'their orders come in', tap);
     await page.screenshot({ path: path.join(out, 'gambits-wiretap.png') });
 
+    // §17.30: a brood gland to take, an enemy building to smear it on, and the raid that follows.
+    await stand(relay.x + 30, relay.z, relay.x, relay.z);
+    await page.evaluate(([x, z]) => { const m = window.starfall.game.net.match; m.scent.add(x, z); }, [relay.x + 29, relay.z]);
+    await page.waitForTimeout(700);
+    need(/gland/.test((await sys('scent')).prompt ?? ''), 'a prompt at the gland', await sys('scent'));
+    await page.keyboard.press('KeyE');
+    await page.waitForFunction(() => { const s = window.starfall.game.systems.find((x) => x.id === 'scent').state; return s.glands.some((g) => g.held === window.starfall.game.myId); }, null, { timeout: 15000 });
+    const hut = await page.evaluate(([x, z]) => { const m = window.starfall.game.net.match, s = m.addStructure(1, 'depot', x, z, 0, 1); return { id: s.id, x: s.x, z: s.z }; }, [relay.x + 60, relay.z]);
+    await stand(hut.x - 5.4, hut.z, hut.x, hut.z);
+    await page.waitForTimeout(700);
+    need(/Smear/.test((await sys('scent')).prompt ?? ''), 'a prompt at the building', await sys('scent'));
+    await page.keyboard.press('KeyE');
+    await page.waitForFunction((id) => window.starfall.game.net.match.scent.marks().some((k) => k.sid === id), hut.id, { timeout: 20000 });
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 20000 && !(m.escalation.raidAt - m.time < 20); i++) { if (!m.scent.marks().length) { m.scent.add(0, 0); break; } m.tick(0.05); } });
+    await stand(hut.x - 16, hut.z, hut.x, hut.z);
+    await page.waitForTimeout(1200);
+    const reek = await sys('scent');
+    console.log('    scent:', JSON.stringify(reek));
+    need(reek.marks.length === 1 && /going for the enemy/.test(reek.chip ?? ''), 'the raid is announced', reek);
+    await page.screenshot({ path: path.join(out, 'gambits-scent.png') });
+
     // The commander's side.
     await page.goto(base);
     await setPrefs(page, { role: 'commander', team: 0, size: 3 });

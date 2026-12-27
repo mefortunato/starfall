@@ -6,9 +6,12 @@
 .gmb-prompt kbd { display: inline-block; min-width: 18px; padding: 0 5px; margin-right: 6px; text-align: center; background: #c08bff33; border: 1px solid #c08bff; border-radius: 3px; }
 .gmb-prompt.tap { color: #e8fff2; background: #0a2016c8; border-color: #7dffb088; }
 .gmb-prompt.tap kbd { background: #7dffb033; border-color: #7dffb0; }
+.gmb-prompt.scent { color: #f4ffe0; background: #14200ac8; border-color: #b6e84a88; }
+.gmb-prompt.scent kbd { background: #b6e84a33; border-color: #b6e84a; }
 .gmb-prompt[hidden], .gmb-chip[hidden], .gmb-tap[hidden], .gmb-stand[hidden] { display: none; }
 .gmb-chip { padding: 4px 12px; font: 600 14px/1.3 var(--sf-font); color: #fff; background: #1c1030dd; border: 1px solid #c08bff; border-radius: 3px; }
-.gmb-chip.foe { background: #2c0e0add; border-color: #ff6a4a; }
+.gmb-chip.scent { background: #1a260cdd; border-color: #b6e84a; }
+.gmb-chip.foe, .gmb-chip.scent.foe { background: #2c0e0add; border-color: #ff6a4a; }
 .gmb-chip.shield { background: #0a2230dd; border-color: #8fe0ff; }
 .gmb-tap { width: 250px; padding: 6px 8px 8px; font: 12px/1.35 var(--sf-font); color: #e9eff3; background: #0a1118dd; border: 1px solid #7dffb055; border-radius: 3px; z-index: 6; }
 .gmb-tap .gmb-title { display: flex; justify-content: space-between; font-weight: 600; color: #7dffb0; margin-bottom: 3px; }

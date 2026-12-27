@@ -34,6 +34,7 @@ import { STRUCTURES, POWERS, TEAMS } from './data.js';
 import { canPlace } from './rules.js';
 import { commanderGearRng, generateModules } from './bot-gear.js';
 import { BOT_HUNT as BH, COMMANDER_BANK, ASSAULT, HOME_ALARM, WAVE } from './bots-data.js';
+import { BOT_SCENT } from './scent-data.js';
 import { nestSites, raidOn, teamLags } from './bots.js';
 import { commanderReserve } from './bot-locker.js';
 import { BOT_LOCKER } from './locker-data.js';
@@ -629,13 +630,20 @@ export class CommanderAI {
   assaultThink(intel) {
     const m = this.m, team = this.team;
     const soldiers = [...m.players.values()].filter((p) => p.team === team && p.bot && p.role === 'soldier');
+    // Everybody reads the kill feed: how many enemies are left standing.
+    let foes = 0;
+    for (const p of m.players.values()) if (p.team !== team && p.role === 'soldier' && p.alive) foes++;
+    // Late in the match the fallen are gone for long (§7.4): with enough more people standing, everybody goes in at once and nobody waits for the others.
+    const opening = m.lateGame && soldiers.filter((p) => p.alive).length - foes >= ASSAULT.opening;
     if (!this.assault) {
-      if (m.time < ASSAULT.from || m.time - this.assaultAt < (m.lateGame ? ASSAULT.lateEvery : ASSAULT.every)) return false;
+      const ride = m.scent?.due(team) <= BOT_SCENT.ride; // §17.30: go in with the raid our scent draws
+      if (m.time < ASSAULT.from || (!ride && !opening && m.time - this.assaultAt < (m.lateGame ? ASSAULT.lateEvery : ASSAULT.every))) return false;
       const fit = soldiers.filter((p) => p.alive && !p.bot.cmd);
-      if (!fit.length || fit.length < soldiers.length * ASSAULT.minAlive) return false;
+      if (!fit.length || (!opening && fit.length < soldiers.length * ASSAULT.minAlive)) return false;
       fit.sort((a, b) => (b.bot.role === 'defend') - (a.bot.role === 'defend') || a.id - b.id); // a base defender stays, if there is one
-      const wire = (p) => !m.lateGame && ['tap', 'cut'].includes(p.bot.errand?.k); // §17.28: whoever is at a relay finishes the job and follows later
-      const go = fit.slice(soldiers.length >= ASSAULT.guardFrom ? ASSAULT.homeGuard : 0).filter((p) => !wire(p));
+      if (ride) this.stats.rides = (this.stats.rides ?? 0) + 1;
+      const wire = (p) => ['gland', 'smear', 'scrub'].includes(p.bot.errand?.k) || (!m.lateGame && ['tap', 'cut'].includes(p.bot.errand?.k)); // §17.28: whoever is at a relay finishes the job and follows later
+      const go = fit.slice(!opening && soldiers.length >= ASSAULT.guardFrom ? ASSAULT.homeGuard : 0).filter((p) => !wire(p));
       this.assault = { members: new Set(go.map((p) => p.id)), size: go.length, since: m.time };
       for (const p of go) { const b = p.bot; b.role = b.role === 'defend' ? 'attack' : b.role; b.hunt = null; b.camp = null; b.guard = null; b.gather = null; b.build = null; b.errand = null; }
       this.party = null;
@@ -648,7 +656,14 @@ export class CommanderAI {
     const A = this.assault;
     for (const id of A.members) { const p = m.players.get(id); if (!p?.alive || p.team !== team || p.bot?.cmd) A.members.delete(id); } // the fallen do not trickle after it
     const goal = intel.farBase(), known = intel.enemyBase();
-    if (A.members.size <= A.size * ASSAULT.giveUp || (this.wave?.phase === 'push' && m.time - this.wave.since > ASSAULT.push)) { this.endAssault(); return false; }
+    if (opening) {
+      for (const p of soldiers) if (p.alive && !p.bot.cmd && !A.members.has(p.id) && !p.bot.errand) { A.members.add(p.id); p.bot.guard = null; A.size = Math.max(A.size, A.members.size); }
+      if (!A.rushed) { A.rushed = true; this.stats.rushes = (this.stats.rushes ?? 0) + 1; }
+      if (this.wave?.phase !== 'push') { this.wave = { phase: 'push', rally: null, since: m.time, search: null }; musterGo(this); }
+    }
+    // A push that has more people left than the enemy has standing goes on.
+    const ahead = A.members.size > foes, late = this.wave?.phase === 'push' ? m.time - this.wave.since : 0;
+    if (!A.members.size || (A.members.size <= A.size * ASSAULT.giveUp && !ahead) || late > (ahead ? ASSAULT.pushAhead : ASSAULT.push)) { this.endAssault(); return false; }
     if (this.gatherWave(goal, null, A.members)) return true;
     this.order({ kind: 'attack', x: goal.x, z: goal.z, sid: known?.id ?? null });
     this.trySurge();

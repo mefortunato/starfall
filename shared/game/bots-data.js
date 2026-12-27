@@ -37,6 +37,7 @@ export const TARGETING = {
   ar: 1.2,                // × the threat of the target's weapon (dangerous weapons first)
   turret: 30,             // turrets shoot back
   ram: { structure: 45, wall: 70 }, // §8.7: a Breach Ram carrier goes for structures, walls first (it breaks the chokes)
+  finish: { score: 130, dist: 32 }, // the enemy stronghold this near (m) in an assault once the Hive has surged
   goal: 30,               // the structure the bot was sent to
   blocking: 70,           // an enemy structure blocking the bot's path
   stick: 14,              // the current target (do not flip-flop)
@@ -245,6 +246,8 @@ export const ASSAULT = {
   shortShare: 0.65,       // the rally point is this share of the way short of the enemy base: in the team's own half, so it crosses the middle together
   wait: 80,               // s at the rally point for the others
   push: 150,              // s the push lasts at most
+  opening: 2,             // once the Hive has surged: this many more soldiers standing than the enemy has, and everybody goes in at once
+  pushAhead: 240,         // ... and while more of them are left than enemies stand
   giveUp: 0.3,            // it ends once at most this share of its members is left
 };
 

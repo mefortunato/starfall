@@ -119,7 +119,7 @@ export function raidOn(m, team) {
   const found = [];
   let near = 0, sx = 0, sz = 0, mx = 0, mz = 0, marching = 0;
   for (const a of list) {
-    if (!a.alive || !isRaider(a) || (m.vision && !m.vision.canSee(team, a))) continue; // B.3: only raiders the team sees
+    if (!a.alive || !isRaider(a) || a.spare === team || (m.vision && !m.vision.canSee(team, a))) continue; // B.3: only raiders the team sees
     const ai = a.ai;
     const attacking = ai?.ts?.team === team || ai?.tp?.team === team;
     const here = nearOwn(a.pos.x, a.pos.z);
@@ -975,6 +975,7 @@ export class Bot {
         const d = flatDist(a.pos, p.pos);
         const ai = a.ai;
         const onMe = ai?.tp === p;
+        if (a.spare === p.team && !onMe) continue; // it follows our scent: no shot at it (§17.30)
         if (onMe && d < view) this.threats++;
         if (!huntLair && !onMe && (a.type === 'tyrant' || lair.has(a.nest))) continue; // the centre lair is left asleep in passing (M.4)
         if (a.camp && campSkip(this, a, onMe, !onMe && (ai?.tp?.team === p.team || ai?.ts?.team === p.team))) continue; // N.5b
@@ -1010,6 +1011,7 @@ export class Bot {
       if (def.turret) sc += w('turret');
       if (ram) sc += def.wall ? ram.wall : ram.structure;
       if (g && g.id === s.id) sc += TW.goal;
+      if (m.lateGame && s.type === 'stronghold' && d < TW.finish.dist && assaulting(this)) sc += TW.finish.score; // the surge breaks it fast: end it, whoever shoots
       if (this.blocker?.id === s.id) sc += TW.blocking;
       cands.push([sc, `s${s.id}`, 'structure']);
     }

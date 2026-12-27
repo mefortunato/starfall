@@ -37,6 +37,7 @@ export const PANELS = {
 
   'assault-chip': { region: 'top', order: 32, priority: 60, steps: [] },   // an assault gathering or under way (systems/assault.js)
 
+  'raid-chip': { region: 'top', order: 32, priority: 58, steps: [] },     // the Vey raid that is coming, a carried brood gland (systems/scent.js)
   'gambit-chip': { region: 'top', order: 33, priority: 60, steps: [] },   // a star that a lodestone drags, a Last Stand's shield (systems/lodestone.js, laststand.js)
   'stand-chip': { region: 'top', order: 34, priority: 60, steps: [] },
 
@@ -72,6 +73,7 @@ export const PANELS = {
   'services-prompt': { region: 'centre', order: 61, priority: 100, steps: [] },
   'build-prompt': { region: 'centre', order: 62, priority: 100, steps: [] },      // systems/construction.js
   'gather-prompt': { region: 'centre', order: 62, priority: 100, steps: [] },     // systems/gathering.js
+  'scent-prompt': { region: 'centre', order: 62, priority: 100, steps: [] },      // systems/scent.js
   'lode-prompt': { region: 'centre', order: 62, priority: 100, steps: [] },       // systems/lodestone.js
   'tap-prompt': { region: 'centre', order: 62, priority: 100, steps: [] },        // systems/wiretap.js
   'redeploy-prompt': { region: 'centre', order: 62, priority: 100, steps: [] },   // systems/redeploy.js

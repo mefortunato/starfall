@@ -1,4 +1,4 @@
-// Looks and words of the four gambits on screen (DESIGN §17.26 to §17.29): systems/lodestone.js, feint.js, wiretap.js, laststand.js.
+// Looks and words of the four gambits on screen (DESIGN §17.26 to §17.29): systems/lodestone.js, feint.js, wiretap.js, laststand.js; and the brood's scent (§17.30), scent.js.
 // The rules live in shared/game (lodestone-data.js, feint-data.js, wiretap-data.js, laststand-data.js).
 
 export const LODE_VIEW = {
@@ -46,4 +46,16 @@ export const STAND_UI = {
   asking: (s) => `Last Stand: your commander decides · ${s} s`,
   shield: (own, s) => `${own ? 'Your' : 'Enemy'} stronghold is shielded · ${s} s`,
   head: (pct, s) => `Stronghold at ${pct}%. Choose what pays for the shield · ${s} s`,
+};
+
+export const SCENT_VIEW = {
+  gland: '#5f8a2a', glow: '#b6e84a', danger: '#ff6a4a',
+  size: 0.42, over: 2.5,          // m: the gland, and how high above a carrier's feet it hangs
+  glide: 6, minimap: 3.6,
+  puffs: 7, height: 7, rise: 0.16, // the haze over a smeared building: how many clouds, m they rise, rises a second
+};
+export const SCENT_UI = {
+  take: 'Take the brood gland', smear: 'Smear the scent on it', scrub: 'Scrub off the scent',
+  carry: 'Brood gland: smear it on an enemy building and the next Vey raid goes there',
+  raid: (s, us, foe) => `Vey raid in ${s} s${us && foe ? ' · for both sides' : us ? ' · coming for you' : foe ? ' · going for the enemy' : ''}`,
 };

@@ -46,7 +46,7 @@
 //       onAlienKilled(alien, killer, team) {}, // system-to-system (called by the aliens system): an alien died;
 //                                             // killer = soldier or null, team = the killer's team or null
 //       modifyPlayerDamage(dmg, victim, attacker, weapon, structure) { return dmg; },
-//       modifyStructureDamage(dmg, s, attacker, source) { return dmg; }, // source: 'strike' (Orbital Lance), 'star' (a lodestone's star) or null
+//       modifyStructureDamage(dmg, s, attacker, source) { return dmg; }, // source: 'strike' (Orbital Lance), 'star' (a lodestone's star), 'vey' (a creature) or null
 //       teamTech(tech, team) { return tech; }, // the Set of what a team has unlocked (its finished structures' types); may be changed. Call match.refreshTech(team) when the answer changes
 //       onOrder(team, order) {},              // a commander (person or AI) gave or cleared (null) the team's order
 //       onStarfall(shower, rocks) {},         // a starfall came down (systems/starfall.js): shower = { at, middle, spots, pulled }
@@ -159,5 +159,6 @@ import lodestone from './lodestone.js';
 import feint from './feint.js';
 import wiretap from './wiretap.js';
 import laststand from './laststand.js';
+import scent from './scent.js';
 
-export const SYSTEMS = [lanes, inventory, abilities, weaponMods, aim, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, outposts, services, locker, vault, camps, gathering, starfall, lodestone, workers, production, warband, assault, feint, wiretap, laststand, construction, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, feats, draft, units, extras, guard];
+export const SYSTEMS = [lanes, inventory, abilities, weaponMods, aim, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, scent, outposts, services, locker, vault, camps, gathering, starfall, lodestone, workers, production, warband, assault, feint, wiretap, laststand, construction, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, feats, draft, units, extras, guard];

@@ -9,7 +9,7 @@
 // The roles lines (N.1d) show, per profession role, the bots, their kills / deaths / damage and the role's key actions
 // (taunts, heals, resurrects, buffs, bursts, pet summons and mode commands), and the bots' trips to the stronghold services.
 //
-//   node tools/sim.mjs [--seed 7] [--minutes 35] [--soldiers 5] [--skill 0.5] [--quiet] [--expect-end]
+//   node tools/sim.mjs [--seed 7] [--minutes 45] [--soldiers 5] [--skill 0.5] [--quiet] [--expect-end]
 //                      [--profile]   (per-phase p95/max and the slowest ticks' phase breakdown)
 //                      [--record DIR]   (saves the match as DIR/seed-N.replay.gz, to watch on the Replays page, and its figures as DIR/seed-N.json, for tools/balance.mjs)
 //                      [--budget N] [--sandbox] [--fields 0|3|5] [--no-workers]   (match settings: gear budget, sandbox mode, Control Fields off / forced size, no hired workers)
@@ -30,7 +30,7 @@ import { saveRecording } from './record.mjs';
 const args = process.argv.slice(2);
 const opt = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 ? Number(args[i + 1]) : def; };
 const flag = (name) => args.includes(`--${name}`);
-const seed = opt('seed', 7), minutes = opt('minutes', 35), soldiers = opt('soldiers', 5), skill = opt('skill', 0.5);
+const seed = opt('seed', 7), minutes = opt('minutes', 45), soldiers = opt('soldiers', 5), skill = opt('skill', 0.5);
 const quiet = flag('quiet'), profile = flag('profile');
 const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox'), workers: !flag('no-workers'), draft: true }; // draft: the end-of-match draft runs after the result (P5.3)
 if (flag('no-extras')) settings.extras = false; // §17.20 off: everybody carries guns, no profession extras
@@ -441,6 +441,12 @@ const gambitLine = () => {
     + `    last stands: asked ${two(S.asked)}, gave up ${S.gave.map((g) => g.join('+') || 'nothing').join(' / ')}, damage kept off ${two(S.absorbed.map(Math.round))} | bot jobs ${Object.entries(jobs).map(([k, n]) => `${k} ${n}`).join(' ') || 'none'}`;
 };
 console.log(gambitLine());
+const scentLine = () => {
+  const C = m.scent?.stats, two = (a) => a.join('/');
+  return C ? `  the brood's scent (§17.30): glands ${C.born.nest} from nests ${C.born.raid} from raids (${C.dried} dried out), taken ${two(C.taken)}, lost with their carrier ${two(C.lost)}, smeared ${two(C.smeared)}, noticed ${two(C.found)}, scrubbed ${two(C.scrubbed)}, `
+    + `raids drawn ${two(C.raids)}, raids beaten ${two(C.beaten)}, assaults timed with one ${two(m.teams.map((t) => t.ai?.stats.rides ?? 0))}` : '  scent: none';
+};
+console.log(scentLine());
 const constructionLine = () => {
   const s = m.construction?.stats;
   if (!s) return '  construction: none';

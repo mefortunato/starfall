@@ -99,6 +99,7 @@ export function forceOpen(view) {
     for (let i = 0; i < 4; i++) T({ k: 'line', l: { at: g.time, k: 'order', kind: 'attack', x: i * 40, z: 90 - i * 60 } });
     S('laststand').onWelcome({ gone: [[], []], shield: [0, 0], ask: { until: g.time + 600, pct: 62 } });
     if (view === 'soldier') { const p = m.players.get(g.myId), s = p?.alive && m.lodestone.add(p.pos.x, p.pos.z); if (s) m.lodestone.take(p); }
+    S('scent').messages.scent({ k: 'raid', at: g.time + 600, to: [1, 1] }); // §17.30
   } catch (err) { notes.push(`gambits (${err.message})`); }
   return notes;
 }

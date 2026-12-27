@@ -391,3 +391,147 @@ test('no blow carries past a stage while there is something left to give', () =>
   k.m.damageStructure(h, 1e6, null);
   assert.equal(k.m.over?.winner, 1, 'after the second stage it falls');
 });
+
+// ---------------------------------------------------------------- §7.4 the Breach, §17.30 the brood's scent
+
+const vey = (m, team) => { const s = m.teams[team].stronghold, b = s.hp; m.damageStructure(s, 100, null, 'vey'); return b - s.hp; };
+/** A raid at once; returns { r, list } with the creatures it spawned. */
+function raidNow(m, threat = 6) {
+  const list = [];
+  m.aliens.spawn = (type, x, z, o) => { const a = { id: `f${list.length}`, type, alive: true, ...o }; list.push(a); return a; };
+  m.threat = threat;
+  return { r: m.escalation.raid(), list };
+}
+
+test('the Vey neither harm nor march at a stronghold before the Breach; after it they do, harder and harder', () => {
+  const { m, p } = setup({ settings: { bulwark: false }, systems: SYSTEMS.filter((s) => s.name !== 'laststand') });
+  assert.equal(m.escalation.breachAt, 1800);
+  assert.equal(vey(m, 1), 0);
+  const gun = put(m, 1, 'sentry', 60), hp = gun.hp;
+  m.damageStructure(gun, 50, null, 'vey');
+  assert.ok(gun.hp < hp, 'other buildings are fair game');
+  const s = m.teams[1].stronghold, b = s.hp;
+  m.damageStructure(s, 100, p[0]);
+  assert.ok(s.hp < b, 'soldiers may at any time');
+  m.time = 1801; m.tick(0.05);
+  assert.ok(m.escalation.breached);
+  const first = vey(m, 1);
+  assert.ok(first > 0);
+  m.time += ESCALATION.breach.stepSeconds; m.tick(0.05);
+  assert.ok(vey(m, 1) > first);
+  const { r } = raidNow(m), home = m.teams[r.team].stronghold;
+  assert.ok(flat(r.goal, home) < 1, 'raids go for the stronghold itself');
+});
+
+test('after the Breach the side with fewer Control Fields is raided', () => {
+  const { m } = setup();
+  m.time = 1801; m.tick(0.05);
+  m.fields = { owned: (t) => (t === 0 ? 3 : 1) };
+  m.aliens.spawn = () => null;
+  assert.deepEqual([m.escalation.raid().team, m.escalation.raid().team, m.escalation.raid().team], [1, 1, 0], 'and now and then the other');
+});
+
+test('from the Hive Surge on the fallen are gone for longer and longer', () => {
+  const { m, p } = setup();
+  const wait = () => m.reduce('respawnDelay', 8, p[0]);
+  const before = wait();
+  m.time = 1080; m.tick(0.05);
+  const at = wait();
+  m.time = 1500; m.tick(0.05);
+  assert.ok(before < at && at < wait());
+  m.time = 9000; m.tick(0.05);
+  assert.ok(wait() <= before + ESCALATION.fallen.max + 1e-6);
+});
+
+test('a gland smeared on an enemy building draws the next raid there, bigger, and it spares the side that laid it', () => {
+  const { m, p, got } = setup();
+  const gun = put(m, 1, 'sentry', 60), plain = raidNow(m).list.length;
+  at(m, p[0], 0, 0); at(m, p[1], 0, 300);
+  assert.ok(m.scent.take(p[0]), 'nothing there');
+  m.scent.add(p[0].pos.x + 1, p[0].pos.z);
+  assert.equal(m.scent.take(p[0]), null);
+  assert.ok(m.scent.smear(p[0]), 'only at an enemy building');
+  at(m, p[0], gun.x + STRUCTURES.sentry.radius + 1, gun.z);
+  assert.equal(m.scent.smear(p[0]), null);
+  assert.equal(m.scent.carrying(p[0]), null);
+  secs(m, 1);
+  const last = (g) => g.filter((x) => x.t === 'scent' && x.k === 'st').at(-1);
+  assert.equal(last(got.s[0]).m.length, 1);
+  assert.equal(last(got.s[1]).m.length, 0, 'they do not know');
+  const { r, list } = raidNow(m);
+  assert.ok(r.scent && r.team === 1 && list.length > plain);
+  assert.ok(list.every((a) => a.spare === 0 && flat(a.march, gun) < 1));
+  assert.equal(m.scent.marks().length, 0, 'used up');
+});
+
+test('the owners smell the scent when they come near, or when the raid is announced, and can scrub it off', () => {
+  const { m, p, got } = setup();
+  const gun = put(m, 1, 'sentry', 60), lay = () => { m.scent.add(p[0].pos.x, p[0].pos.z); assert.equal(m.scent.take(p[0]), null); assert.equal(m.scent.smear(p[0]), null); };
+  at(m, p[0], gun.x + STRUCTURES.sentry.radius + 1, gun.z); at(m, p[1], 0, 300);
+  lay();
+  assert.ok(m.scent.scrub(p[1]), 'too far');
+  p[0].pos.x += 200; at(m, p[1], gun.x - STRUCTURES.sentry.radius - 1, gun.z);
+  secs(m, 0.2);
+  assert.ok(m.scent.marks()[0].known);
+  assert.equal(m.scent.scrub(p[1]), null);
+  assert.equal(m.scent.marks().length, 0);
+  at(m, p[1], 0, 300); at(m, p[0], gun.x + STRUCTURES.sentry.radius + 1, gun.z);
+  lay();
+  m.time = 720; m.tick(0.05); m.time = m.escalation.raidAt - 29; got.s[1].length = 0; m.tick(0.05);
+  assert.ok(m.scent.marks()[0].known);
+  const word = got.s[1].find((x) => x.t === 'scent' && x.k === 'raid');
+  assert.deepEqual(word.to, [0, 1]);
+});
+
+test('scents of both sides split the raid', () => {
+  const { m, p } = setup();
+  for (const t of [0, 1]) { const s = put(m, 1 - t, 'sentry', 60); at(m, p[t], s.x + STRUCTURES.sentry.radius + 1, s.z); m.scent.add(p[t].pos.x, p[t].pos.z); m.scent.take(p[t]); assert.equal(m.scent.smear(p[t]), null); }
+  const { list } = raidNow(m);
+  assert.ok(list.some((a) => a.spare === 0) && list.some((a) => a.spare === 1));
+});
+
+test('the last creature of a raid and a late Broodmother leave a gland; a fallen carrier drops it', () => {
+  const { m, p } = setup();
+  const a = [1, 2].map((i) => ({ id: `r${i}`, type: 'skitter', alive: true, pos: { x: i, z: 5 } }));
+  m.scent.pack(a, null);
+  a[0].alive = false; m.hook('onAlienKilled', a[0], p[0], 0);
+  assert.equal(m.scent.glands().length, 0);
+  a[1].alive = false; m.hook('onAlienKilled', a[1], p[0], 0);
+  assert.equal(m.scent.glands().length, 1);
+  const mother = { id: 'b', type: 'broodmother', nest: 'n1', alive: false, pos: { x: 40, z: 5 } };
+  m.threat = 1; m.hook('onAlienKilled', mother, p[0], 0);
+  assert.equal(m.scent.glands().length, 1, 'too early');
+  m.threat = 4; m.hook('onAlienKilled', mother, p[0], 0);
+  assert.equal(m.scent.glands().length, 2);
+  at(m, p[0], 40, 5); assert.equal(m.scent.take(p[0]), null);
+  at(m, p[0], 60, 5); m.hook('onKill', p[0], null);
+  assert.ok(m.scent.glands().some((g) => !g.held && Math.abs(g.x - 60) < 0.2));
+});
+
+test('a real raid that follows a scent walks past the side that laid it, until it is shot', () => {
+  const m = new Match({ seed: 5, soldiers: 0, settings: { lanes: false, outposts: false, starfall: false, fields: false } });
+  const p = [0, 1].map((team) => { const h = m.addClient(() => {}); m.message(h, { t: 'join', name: `S${team}`, team, role: 'soldier' }); m.spawn(h.player); return h.player; });
+  at(m, p[0], 0, 60); at(m, p[1], 0, 300);
+  const mk = (x) => m.aliens.spawn('skitter', x, 60, { threat: 1, spare: 0, march: { x: 0, z: 200 } });
+  const a = mk(9);
+  for (let i = 0; i < 20; i++) { at(m, p[0], 0, 60); m.tick(0.05); }
+  assert.notEqual(a.ai.tp, p[0]);
+  a.damage(1, p[0], 'carbine');
+  assert.equal(a.spare, null);
+  assert.equal(a.ai.tp, p[0]);
+});
+
+test('late in the match an AI team with two more soldiers standing goes straight in; earlier it does not', () => {
+  const m = new Match({ seed: 5, soldiers: 4, settings: { fields: false } });
+  const dead = [...m.players.values()].filter((p) => p.team === 1 && p.role === 'soldier').slice(0, 2);
+  const fell = () => { for (const p of dead) { p.alive = false; p.respawnAt = m.time + 60; } };
+  secs(m, 1);
+  const ai = m.teams[0].ai;
+  ai.endAssault(); ai.assaultAt = m.time; m.time = 500; ai.assaultAt = 499;
+  fell(); ai.giveOrders();
+  assert.equal(ai.assault ?? null, null);
+  m.time = 1081; m.tick(0.05); ai.endAssault(); ai.assaultAt = m.time; ai.alarmUntil = -1;
+  fell(); ai.giveOrders();
+  assert.ok(ai.assault);
+  assert.equal(ai.wave.phase, 'push');
+});
