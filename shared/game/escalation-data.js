@@ -14,6 +14,14 @@ export const ESCALATION = {
   surgeDamage: 2,          // structure damage multiplier when the surge starts
   surgeStepSeconds: 90,    // every this many seconds after the surge ...
   surgeStepAdd: 1.5,       // ... structures take this much more damage (additive)
+  // From the surge on the fallen are gone for longer and longer, so that a fight won opens the way to the stronghold: seconds on top of the usual respawn.
+  fallen: { first: 8, perMinute: 3.5, max: 40 },
+  // Artillery and falling stars (damage sources, match.damageStructure) wear a stronghold down but never finish it: the surge does not
+  // multiply them there, and they stop at `floor` of its health. Soldiers strike the last blow (DESIGN §7.4).
+  siege: { sources: ['strike', 'star'], floor: 0.15 },
+  // The Breach: until this many threat steps have passed (normal pressure: 30:00) the Vey neither march at a stronghold nor harm one, so the two teams get
+  // to end the battle. After it they go for the strongholds, and this multiplier on their damage there starts low and climbs.
+  breach: { steps: 10, damage: 0.12, stepSeconds: 60, stepAdd: 0.08 },
   // Raid pack by threat level: counts per alien type.
   raidPack: (threat) => {
     const t = Math.max(1, threat);
@@ -24,3 +32,4 @@ export const ESCALATION = {
 };
 
 export const THREAT_NAMES = ['', 'Quiet', 'Stirring', 'Restless', 'Hostile', 'Swarming', 'Rampant', 'Hive Surge', 'Extinction'];
+export const BREACH_TEXT = 'The Breach! The Vey now attack the strongholds.';

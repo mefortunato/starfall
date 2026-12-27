@@ -24,6 +24,7 @@ import { WEAPON_COMBAT } from './combat-data.js';
 import { lockerVisit, lockerWork } from './bot-locker.js';
 import { swapCost, loadoutOfItems, SERVICES } from './services-data.js';
 import { STYLE_COMBAT } from './bots-data.js';
+import { errandGoal } from './bot-errands.js';
 import { TOP_TIER, unitUnlocked } from './units-data.js';
 import { isMelee } from './melee-data.js';
 import { equipPlan } from './bot-gear.js';
@@ -482,13 +483,14 @@ export function thinkRecall(bot) {
 
 /** While going home a bot ignores targets that are not fighting it (it still fights back). */
 export function tripIgnores(bot, t) {
-  return !!t && (bot.trip?.phase === 'go' || (!!bot.gather && bot.gather.phase !== 'escort')) && !bot.threats && t.team !== bot.p.team // N6d: an escort fights
+  return !!t && (bot.trip?.phase === 'go' || !!bot.errand || (!!bot.gather && bot.gather.phase !== 'escort')) && !bot.threats && t.team !== bot.p.team // N6d: an escort fights
     && !(bot.hurtBy && bot.m.time - bot.hurtBy.at < 3);
 }
 
 /** The goal a role gives a bot out of a fight (before its loot and orders), or null: the trip home, else loot, else the healer's trail. */
 export function roleGoal(bot, loot, fallback = null) {
   if (bot.trip) return { kind: 'point', x: bot.trip.x, z: bot.trip.z, trip: true };
+  if (bot.errand) return errandGoal(bot); // §17.26, §17.28: a lodestone to carry, a relay to tap
   if (bot.gather) return gatherGoal(bot); // N.6a: a gather job (to a seam, or home with the load)
   if (bot.build) return buildGoal(bot); // N.6c: a build job (to the site)
   if (loot) return loot;

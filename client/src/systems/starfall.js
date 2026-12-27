@@ -92,6 +92,7 @@ export default function starfall(game) {
     messages: {
       star(m) {
         if (m.k === 'warn') { setWarn(m); hud?.toast(T.warn(left(), !!m.mid), 'info', 6000); sfx.scout('found'); }
+        else if (m.k === 'move') { if (warn) warn.s = m.s; } // a lodestone drags it (systems/lodestone.js)
         else if (m.k === 'land') { setWarn(null); for (const r of m.r) addRock(r, true); hud?.toast(T.land, 'info', 4000); }
         else if (m.k === 'stock') for (const [id, v] of m.s) { const r = rocks.get(id); if (r) r.stock = v; }
         else if (m.k === 'gone') { drop(m.id); if (!rocks.size) hud?.toast(T.gone, 'info', 2500); }
@@ -100,6 +101,10 @@ export default function starfall(game) {
     frame(dt) {
       const t = performance.now() / 1000;
       mat.beam.opacity = 0.14 + 0.12 * (0.5 + 0.5 * Math.sin(t * 5));
+      beams.forEach((b, i) => { // glide to where the star is being dragged
+        const [x, z] = warn?.s[i] ?? [b.position.x, b.position.z], k = Math.min(1, dt * V.glide);
+        b.position.x += (x - b.position.x) * k; b.position.z += (z - b.position.z) * k; b.position.y = ground(b.position.x, b.position.z);
+      });
       for (const b of beams) b.children[1].scale.setScalar(V.gatherRing + Math.sin(t * 5) * 0.6);
       for (const r of rocks.values()) {
         const y = ground(r.x, r.z);

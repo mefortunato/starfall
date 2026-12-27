@@ -30,6 +30,7 @@ import {
 import { HOME_ALARM, BOT, TARGETING as TW, STYLE_COMBAT, KEEP, BOT_ACTIONS as BX, BOT_HUNT as BH, BOT_MELEE, BOT_KITE as BK } from './bots-data.js';
 import { thinkRedeploy } from './bot-redeploy.js'; // R.1
 import { thinkGather } from './bot-gather.js'; // N.6a: gathering ore for the team's flux
+import { thinkErrand } from './bot-errands.js'; // §17.26, §17.28: lodestones and wiretaps
 import { thinkBuild } from './bot-build.js'; // N.6c: helping to build the team's construction sites
 import { thinkVault, vaultGoal } from './bot-vault.js'; // P4.3: banking at the team's Vault
 import { actRole, thinkRole, thinkTrip, thinkRecall, tripIgnores, roleKeep, roleGoal, newRoleStats, recalled } from './bot-roles.js'; // N.1d role AI + services trips
@@ -118,7 +119,7 @@ export function raidOn(m, team) {
   const found = [];
   let near = 0, sx = 0, sz = 0, mx = 0, mz = 0, marching = 0;
   for (const a of list) {
-    if (!a.alive || !isRaider(a) || (m.vision && !m.vision.canSee(team, a))) continue; // B.3: only raiders the team sees
+    if (!a.alive || !isRaider(a) || a.spare === team || (m.vision && !m.vision.canSee(team, a))) continue; // B.3: only raiders the team sees
     const ai = a.ai;
     const attacking = ai?.ts?.team === team || ai?.tp?.team === team;
     const here = nearOwn(a.pos.x, a.pos.z);
@@ -183,6 +184,7 @@ export class Bot {
     this.lootT = 0;
     this.hurtBy = null;       // { id, at }
     this.rm = null;           // role movement advice (bot-roles.js thinkRole)
+    this.errand = null;       // a lodestone or wiretap job { k, since, ... } (bot-errands.js)
     this.gather = null;       // a gather job { phase, seam, since, x, z } (bot-gather.js, N.6a)
     this.build = null;        // a build job { site, since, x, z } (bot-build.js, N.6c)
     this.vault = null;        // a vault job { op, ref, x, z, since, started } (bot-vault.js, P4.3)
@@ -574,6 +576,7 @@ export class Bot {
       campLure(this); // N.5c: a hunter at its stand point lures the mob it pulls
       this.perceive();
       thinkRole(this);
+      thinkErrand(this);
       thinkGather(this);
       thinkBuild(this);
       thinkVault(this);
@@ -688,11 +691,11 @@ export class Bot {
           const st = this.steer(g.x, g.z);
           if (st) { wx = st.x; wz = st.z; }
           this.sprint = dist > 25;
-        } else if (dist < (g.trip || g.beacon || g.vault || (g.gather || g.field !== undefined) ? 2 : 9) && g.kind === 'point') { // a trip home walks right up to the services (B.3: and a beacon spot)
+        } else if (dist < (g.trip || g.beacon || g.vault || g.errand || (g.gather || g.field !== undefined) ? 2 : 9) && g.kind === 'point') { // a trip home walks right up to the services (B.3: and a beacon spot)
           // Arrived: hold around the spot.
           this.strafeT -= dt;
           if (this.strafeT <= 0) { this.strafeT = 1.5 + m.rnd() * 3; this.idleDir = m.rnd() * Math.PI * 2; this.idleMove = m.rnd() < 0.5; }
-          if (this.idleMove && !g.gather && !g.vault) { wx = Math.sin(this.idleDir) * 0.5; wz = Math.cos(this.idleDir) * 0.5; }
+          if (this.idleMove && !g.gather && !g.vault && !g.errand) { wx = Math.sin(this.idleDir) * 0.5; wz = Math.cos(this.idleDir) * 0.5; }
         } else if (step) {
           wx = step.x; wz = step.z;
           this.sprint = dist > 40 || (!!this.rm?.lead && dist > this.rm.lead); // a tank leads the push
@@ -972,6 +975,7 @@ export class Bot {
         const d = flatDist(a.pos, p.pos);
         const ai = a.ai;
         const onMe = ai?.tp === p;
+        if (a.spare === p.team && !onMe) continue; // it follows our scent: no shot at it (§17.30)
         if (onMe && d < view) this.threats++;
         if (!huntLair && !onMe && (a.type === 'tyrant' || lair.has(a.nest))) continue; // the centre lair is left asleep in passing (M.4)
         if (a.camp && campSkip(this, a, onMe, !onMe && (ai?.tp?.team === p.team || ai?.ts?.team === p.team))) continue; // N.5b
@@ -1007,6 +1011,7 @@ export class Bot {
       if (def.turret) sc += w('turret');
       if (ram) sc += def.wall ? ram.wall : ram.structure;
       if (g && g.id === s.id) sc += TW.goal;
+      if (m.lateGame && s.type === 'stronghold' && d < TW.finish.dist && assaulting(this)) sc += TW.finish.score; // the surge breaks it fast: end it, whoever shoots
       if (this.blocker?.id === s.id) sc += TW.blocking;
       cands.push([sc, `s${s.id}`, 'structure']);
     }

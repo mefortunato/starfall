@@ -3,6 +3,34 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## The brood's scent · v0.2 · 27 December 2026
+
+The battle is yours to finish, and the Vey are yours to aim.
+
+### New
+- The brood's scent: a Broodmother killed late enough, or the last creature of a raid, leaves a gland. Smear it on an enemy building and the next raid goes there. It leaves your side alone unless you shoot it, so go in with it. Smell it on your own building? Scrub it off with E.
+- Everyone hears 30 seconds ahead whom a Vey raid will hit.
+
+### Changed
+- The Vey cannot harm a stronghold before the Breach at 30:00. After it they go for the strongholds, first of all that of the team with fewer Control Fields.
+- From the Hive Surge on, the fallen wait longer and longer to come back: win a fight and you have time to reach the stronghold.
+- Computer-led teams press on while they are ahead, and go in together with a raid they have drawn.
+- The Last Stand's shield is shorter and weaker.
+
+## Bluffs and last stands · v0.2 · 26 December 2026
+
+Four new ways to outthink the other side.
+
+### New
+- Lodestones: a fallen star leaves a stone. Carry it, and the next star follows you down. Bring it to the enemy's walls, throw it and run.
+- Feints: the commander presses J for a fake assault. The enemy hears your war horns and sees Echoes that replay attacks your team really made.
+- Wiretaps: press E at an enemy relay to hear their commander's orders a few seconds late. If you find a tap on your own relay, cut it, or press K as commander and send them a false order.
+- Last Stand: when your stronghold is badly hurt a shield goes up, and the commander chooses what pays for it: turrets, quick respawns or the top unit. The enemy hears what you gave up.
+
+### Good to know
+- The Orbital Lance and falling stars can no longer finish a stronghold. Somebody has to go there.
+- Turrets never shoot at Echoes, and Echoes never shoot at all.
+
 ## Watch it again · v0.2 · 26 December 2026
 
 ### New
