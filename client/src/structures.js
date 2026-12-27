@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { Builder, glowMat, canvasTexture } from './cities/kit.js';
 import { M as AM, drawAurexMark } from './cities/aurex.js';
 import { M as UM, container, barrel, crate, burnBarrel, drawUnboundMark } from './cities/unbound.js';
+import { commandSpire } from './spire-aurex.js';
 import { STRUCTURES, TEAMS } from '../../shared/game/data.js';
 import { getQuality } from './quality.js';
 
@@ -94,54 +95,7 @@ function xBrace(b, mat, a, c, y0, y1, t = 0.1) {
 // ------------------------------------------------------------------ Aurex Consortium
 
 const AUREX = {
-  stronghold(b) {
-    // Chamfered plinth and glass body, four spired corner pillars, a hex spire with vertical fins and a halo.
-    b.chamfer(AM.white, 20, 3, 20, 0, 0, 0, 0.45);
-    b.chamfer(AM.glassDeep, 18.6, 6.4, 18.6, 0, 2.9, 0, 0.35);
-    b.chamfer(AM.white, 20.4, 3, 20.4, 0, 9, 0, 0.4);
-    b.block(AM.gold, 20.5, 0.4, 20.5, 0, 11.7, 0);
-    b.box(AM.cyan, 20.4, 0.3, 20.4, 0, 6, 0);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      b.chamfer(AM.white, 2.4, 12.4, 2.4, sx * 8.8, 0, sz * 8.8, 0.3);
-      b.box(AM.cyan, 0.1, 9.4, 0.5, sx * 10.0, 6.2, sz * 8.8);
-      b.box(AM.cyan, 0.5, 9.4, 0.1, sx * 8.8, 6.2, sz * 10.0);
-      spire(b, AM.white, 0.8, 6.5, sx * 8.8, 12.4, sz * 8.8);
-      b.cyl(AM.gold, 0.03, 0.14, 1.1, 4, sx * 8.8, 18.9, sz * 8.8, PI / 4);
-    }
-    // Entrance on +Z: dark door, cyan frame, steps and the gold mark above it.
-    b.block(AM.dark, 6.4, 3.5, 0.3, 0, 0, 10.0);
-    b.box(AM.cyan, 6.8, 0.2, 0.34, 0, 3.7, 10.02);
-    for (const sx of [-1, 1]) b.box(AM.cyan, 0.2, 3.6, 0.34, sx * 3.3, 1.9, 10.02);
-    b.block(AM.white, 9, 0.35, 0.9, 0, 0, 10.4);
-    decal(b, 'aurex', 0, 3.2, 3.2, 0, 10.4, 10.22);
-    decal(b, 'aurex', 1, 2.6, 1.3, -7, 10.4, 10.22);
-    decal(b, 'aurex', 1, 2.6, 1.3, 7, 10.4, 10.22);
-    b.glow(CYAN, 2.5, 0, 2.5, 10.6);
-    let y = 12;
-    for (const [r, h] of [[5.5, 8], [4.6, 6], [3.6, 3]]) {
-      b.cyl(AM.glass, r * 0.95, r, h, 6, 0, y, 0, PI / 6);
-      for (let yy = y + 1.5; yy < y + h - 0.5; yy += 2.2) b.cyl(AM.window, r * 0.99, r * 0.99, 0.3, 6, 0, yy, 0, PI / 6);
-      y += h;
-      b.cyl(AM.white, r + 0.5, r + 0.5, 0.6, 6, 0, y, 0, PI / 6);
-      y += 0.6;
-    }
-    // Four vertical fins hugging the spire, each with a cyan seam.
-    for (let k = 0; k < 4; k++) {
-      b.at(0, 0, 0, k * PI / 2, () => {
-        b.chamfer(AM.white, 0.55, 13, 1.5, 0, 12.4, 5.3, 0.16);
-        b.box(AM.cyan, 0.12, 11, 0.12, 0, 18.4, 6.1);
-        b.cyl(AM.gold, 0.02, 0.2, 1.2, 4, 0, 25.2, 5.3, PI / 4);
-      });
-    }
-    b.cyl(AM.gold, 0.3, 1.6, 9, 6, 0, y, 0);
-    b.box(AM.blink, 0.6, 0.6, 0.6, 0, y + 9.3, 0);
-    b.glow('#ff5050', 4, 0, y + 9.3, 0);
-    const halo = new THREE.Mesh(new THREE.TorusGeometry(7, 0.35, 6, 40), AM.goldGlow);
-    halo.rotation.x = PI / 2 + 0.15;
-    halo.position.y = y - 2;
-    b.object(halo);
-    b.animate((dt) => { halo.rotation.z += dt * 0.25; });
-  },
+  stronghold: commandSpire,
   extractor(b) {
     b.chamfer(AM.panel, 7, 1, 7, 0, 0, 0, 0.3);
     b.chamfer(AM.white, 6, 3.7, 6, 0, 0.9, 0, 0.35);
@@ -710,7 +664,7 @@ export class StructureView {
     if (this.fire) {
       this.fire.children.forEach((f, i) => { f.scale.setScalar(0.8 + Math.sin(t * 11 + i * 2) * 0.25); });
     }
-    const dmg = this.s.hp < this.def.hp * 0.995 || this.s.progress < 1;
+    const dmg = this.s.hp < (this.s.maxHp || this.def.hp) * 0.995 || this.s.progress < 1;
     const near = camPos.distanceToSquared(this.group.position) < 90 * 90;
     this.bar.visible = this.showBar || (dmg && near);
   }

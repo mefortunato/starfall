@@ -20,6 +20,14 @@ export const TRIM_STYLES = Object.freeze({
     edgeWidth: 0.09, edgeAmt: 0.35, edgeColor: '#ffffff',
     texPack: 'aurex', texScale: 0.11, normalStrength: 0.6, roughMix: 0.8, grainMix: 0.42,
   }),
+  // Aurex slate (plinths, spandrels, doors, shields): the hull's calm dark partner, quiet seams and a soft cool edge.
+  aurexSlate: Object.freeze({
+    panel: [4.8, 2.4], seam: 0.035, seamAmt: 0.35, tone: 0.05,
+    patch: 0, patchColor: '#ffffff', streak: 0, streakColor: '#000000',
+    dirtHeight: 1.4, dirtAmt: 0.35, dirtColor: '#5b5348',
+    edgeWidth: 0.06, edgeAmt: 0.22, edgeColor: '#8b97a8',
+    texPack: 'aurex', texScale: 0.09, normalStrength: 0.3, roughMix: 0.4, grainMix: 0.3,
+  }),
   // Aurex metal (steel, graphite, gold): fine seams and a hot edge, almost no dirt, brushed metal grain.
   aurexMetal: Object.freeze({
     panel: [3.6, 2.4], seam: 0.03, seamAmt: 0.36, tone: 0.05,
