@@ -165,6 +165,9 @@ export class Trees {
       this.near = { key, mats, meshes: new Map() };
     }
     for (const [k, m] of this.near.meshes) m.castShadow = !!p.treeShadows && !k.endsWith('.4');
+    const lite = p.terrainShader === 'lite';
+    if (this.far && lite !== this.farLite) { this.group.remove(this.far); this.far.geometry.dispose(); this.far.material.dispose(); this.far = null; }   // grown again below
+    this.farLite = lite;
     if (this.far) this.sizeFar();
     this.dirty = true;
   }
@@ -192,7 +195,7 @@ export class Trees {
     const trees = this.grow().filter((t) => t.kind !== 2);
     if (!trees.length) return;
     this.farRanks = trees.map((t) => t.rank);
-    this.far = this.kit.farMesh(trees, this.view, this.uSwitch[2], this.uSwitch[3]);
+    this.far = this.kit.farMesh(trees, this.view, this.uSwitch[2], this.uSwitch[3], this.farLite);
     this.far.receiveShadow = true;
     this.group.add(this.far);
     this.sizeFar();

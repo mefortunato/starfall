@@ -4,7 +4,7 @@
 // The levels hand over by a dithered cross-fade around the eye, so nothing pops. Placement is forest-plan.js, the instance
 // lists trees.js and flora.js. If a file is missing the callers keep their procedural meshes.
 import * as THREE from 'three';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshLambertNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
   Fn, abs, asin, atan, attribute, cameraPosition, cameraViewMatrix, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, length, log2, max, min, mix, normalMap, normalize,
   positionView, positionWorld, pow, screenCoordinate, select, sign, sin, smoothstep, step, texture, uniform, uv as uvOf, varying, vec2, vec3, vec4,
@@ -133,10 +133,18 @@ export class ForestKit {
     view.t.value = near ? 0 : 1;
   }
   static stepView(view, time) { if (view.t.value < 1) view.t.value = Math.min(1, Math.max(0, (time - view.start) / F.look.dissolve)); }
+  /** Whether an instance at `at` belongs to the range `from`..`to` as seen from the last and from the present place. */
+  static weights(view, at, from, to) {
+    return [view.was, view.now].map((eye) => { const d = at.sub(eye).length(); return step(from, d).mul(float(1.0).sub(step(to, d))); });
+  }
+  /** `position`, or one point for all corners of an instance outside its range, which then costs no pixels at all. */
+  static folded(view, at, from, to, position) {
+    const [a, b] = ForestKit.weights(view, at, from, to);
+    return select(a.add(b).greaterThan(0.5), position, at);
+  }
   /** Mask of an instance at `at` drawn from `from` to `to` metres: neighbouring levels share out the pixels of a dissolve. */
   static drawn(view, at, from, to) {
-    const inside = (eye) => { const d = at.sub(eye).length(); return step(from, d).mul(float(1.0).sub(step(to, d))); };
-    const a = inside(view.was), b = inside(view.now), w = varying(vec2(mix(a, b, view.t), b.sub(a))), noise = dither();
+    const [a, b] = ForestKit.weights(view, at, from, to), w = varying(vec2(mix(a, b, view.t), b.sub(a))), noise = dither();
     return select(w.y.greaterThan(-0.5), noise.lessThan(w.x), noise.greaterThanEqual(float(1.0).sub(w.x)));
   }
 
@@ -163,7 +171,7 @@ export class ForestKit {
     const flutter = vec3(sin(flap), sin(flap.mul(1.31).add(2.0)).mul(0.6), cos(flap.mul(0.87))).mul(gust.mul(0.8).add(0.35));
     const blow = vec3(0.86, 0.0, 0.5).mul(swing.mul(plant.w).mul(bush ? W.sway * 0.35 : W.sway))
       .add(flutter.mul(clamp(plant.w.mul(3.0), 0.0, 1.0)).mul(W.flutter).mul(vUv.x.greaterThan(0.0).select(1.0, 0.0)));
-    mat.positionNode = iPos.xyz.add(local).add(lean).add(blow);
+    mat.positionNode = ForestKit.folded(view, iPos.xyz, from, to, iPos.xyz.add(local).add(lean).add(blow));
 
     const n = varying(turn(attribute('normal', 'vec4').xyz, c, s)), isLeaf = varying(vUv.x.greaterThan(0.0).select(1.0, 0.0));
     const uv = varying(vUv), tint = varying(iTint.rgb), base = varying(vCol), p = varying(local);
@@ -247,7 +255,7 @@ export class ForestKit {
    * Every tree of the map beyond the distance `from`, up to `to`, as one mesh. `trees`: [{ x, y, z, s, rot, lean, lean2, sheet (row in
    * FOREST.sheet), r, g, b, crowd }].
    */
-  farMesh(trees, view, from, to) {
+  farMesh(trees, view, from, to, lite = false) {
     const L = F.look, S = F.farSheet, tex = this.tex, n = trees.length;
     const geo = new THREE.InstancedBufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
@@ -259,13 +267,14 @@ export class ForestKit {
       P.set([t.x, t.y, t.z, t.s], o);
       A.set([Math.cos(t.rot), Math.sin(t.rot), t.sheet, t.crowd], o);
       B.set([t.lean, t.lean2, plant.height * 0.5, Math.max(plant.height * 0.54, plant.radius * 1.08)], o);
-      C.set([t.r, t.g, t.b, 1], o);
+      C.set([t.r, t.g, t.b, Math.min(1, (plant.radius * 1.08) / B[o + 3])], o);   // w: how much of the square tile a slim tree fills
     });
     for (const [k, a] of [['iPos', P], ['iShape', A], ['iBox', B], ['iTint', C]]) geo.setAttribute(k, new THREE.InstancedBufferAttribute(a, 4));
     geo.instanceCount = n;
 
-    const mat = new MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
-    const iPos = attribute('iPos', 'vec4'), iShape = attribute('iShape', 'vec4'), iBox = attribute('iBox', 'vec4'), corner = attribute('position', 'vec3').xy;
+    const mat = lite ? new MeshLambertNodeMaterial({ side: THREE.DoubleSide }) : new MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
+    const iPos = attribute('iPos', 'vec4'), iShape = attribute('iShape', 'vec4'), iBox = attribute('iBox', 'vec4'), iTint = attribute('iTint', 'vec4');
+    const corner = attribute('position', 'vec3').xy.mul(vec2(iTint.w, 1.0));
     const c = iShape.x, s = iShape.y, mid = iPos.xyz.add(vec3(0.0, iBox.z.mul(iPos.w), 0.0));
     const reach = iBox.w.mul(iPos.w);
     const lean = (y) => vec3(iBox.x.mul(y), 0.0, iBox.y.mul(y));
@@ -281,8 +290,8 @@ export class ForestKit {
       return vec2(atan(V.x.mul(c).sub(V.z.mul(s)), V.x.mul(s).add(V.z.mul(c))).div(Math.PI * 2).mul(S.az).add(S.az), row);
     };
     const toEye = normalize(this.uEye.sub(mid));
-    mat.positionNode = card(toEye);
-    mat.castShadowPositionNode = card(sunDir);
+    mat.positionNode = ForestKit.folded(view, iPos.xyz, from, to, card(toEye));
+    mat.castShadowPositionNode = ForestKit.folded(view, iPos.xyz, from, to, card(sunDir));
     // Trees shade each other, not themselves: the shadow lookup sits in front of the card, towards the sun.
     mat.receivedShadowPositionNode = positionWorld.add(sunDir.mul(varying(reach.mul(1.15))));
 
@@ -301,15 +310,15 @@ export class ForestKit {
     const here = ForestKit.drawn(view, iPos.xyz, from, to);
     // Small mip levels turn a crown into a smooth lump: a fine grain fixed to the tree breaks its outline up again.
     // Around the foot of the card the cut-out is generous, or thin trunks would vanish and leave a crown in the air.
-    const grain = groundNoise(q.mul(23.0).add(varying(iPos.xz))).add(groundNoise(q.mul(51.0).add(varying(iPos.zx)))).mul(0.5);
+    const grain = lite ? float(0.5) : groundNoise(q.mul(23.0).add(varying(iPos.xz))).add(groundNoise(q.mul(51.0).add(varying(iPos.zx)))).mul(0.5);
     mat.maskNode = here.and(leaf.a.greaterThan(select(abs(q.x).lessThan(0.09).and(q.y.lessThan(0.25)), 0.2, grain.sub(0.5).mul(L.farGrain).add(L.farAlpha))));
     mat.maskShadowNode = here.and(pick(tex.far, sunView).a.greaterThan(L.alpha));
 
     const h = varying(corner.y.add(1.0).mul(reach));
     const shade = mix(1.0, mix(1.0 - L.crowd, 1.0, smoothstep(1.0, 9.0, h)), varying(iShape.w));
-    const col = leaf.rgb.mul(L.gain).mul(varying(attribute('iTint', 'vec4').rgb)).mul(shade).toVar();
+    const col = leaf.rgb.mul(L.gain).mul(varying(iTint.rgb)).mul(shade).toVar();
     mat.colorNode = col;
-    const N = turn(pick(tex.farNormal, eyeView).xyz.mul(2.0).sub(1.0), varying(c), varying(s)).toVar();
+    const N = lite ? normalize(varying(vec3(0.0, 0.5, 0.0).add(toEye))) : turn(pick(tex.farNormal, eyeView).xyz.mul(2.0).sub(1.0), varying(c), varying(s)).toVar();
     mat.normalNode = normalize(cameraViewMatrix.mul(vec4(normalize(N), 0.0)).xyz);
     mat.emissiveNode = col.mul(sunTint).mul(ForestKit.back(N, float(L.farThrough)));
 
