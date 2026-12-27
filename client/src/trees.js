@@ -149,20 +149,21 @@ export class Trees {
     if (this.kit) return;
     this.kit = kit;
     if (this.builtIn) this.dropBuiltIn();
-    this.uSwitch = [uniform(0), uniform(0), uniform(0), uniform(0)];   // from, LOD0 | LOD1, LOD1 | card, out of sight
+    this.uSwitch = Array.from({ length: 6 }, () => uniform(0));   // from, LOD0 | LOD1, LOD1 | card, out of sight, bush LOD0 | LOD1, bushes end
     this.applyDetail();
   }
 
   applyDetail() {
     const p = this.preset, u = this.uSwitch, near = p.treeLodDist;
-    u[1].value = near; u[2].value = near * F.look.lod1; u[3].value = p.treeRadius;
+    u[1].value = near; u[2].value = near * F.look.lod1; u[3].value = p.treeRadius; u[4].value = Math.min(near, F.bushes.near); u[5].value = p.bushRadius;
     const key = `${p.terrainShader}`;
     if (this.near?.key !== key) {
       this.dropNear();
-      const detail = p.terrainShader === 'full', mats = [this.kit.nearMaterial(u[0], u[1], { detail }), this.kit.nearMaterial(u[1], u[2], { detail }), this.kit.nearMaterial(u[1], u[3], { detail })];
+      const detail = p.terrainShader === 'full', m = (i, j, more) => this.kit.nearMaterial(u[i], u[j], { detail, ...more });
+      const mats = [m(0, 1), m(1, 2), m(1, 3), m(0, 4, { bush: true }), m(4, 5, { bush: true, detail: false })];   // LOD0, LOD1, dead wood, bush LOD0, bush LOD1
       this.near = { key, mats, meshes: new Map() };
     }
-    for (const m of this.near.meshes.values()) m.castShadow = !!p.treeShadows;
+    for (const [k, m] of this.near.meshes) m.castShadow = !!p.treeShadows && !k.endsWith('.4');
     if (this.far) this.sizeFar();
     this.dirty = true;
   }
@@ -206,9 +207,9 @@ export class Trees {
     const key = `${plant}.${level}`, N = this.near;
     let m = N.meshes.get(key);
     if (!m) {
-      m = this.kit.mesh(plant, Math.min(level, 1), N.mats[level], F.near.capacity, level === 2 || key.startsWith('dead'));
+      m = this.kit.mesh(plant, [0, 1, 1, 0, 1][level], N.mats[level], level === 4 ? F.near.bushes : F.near.capacity, level === 2);
       m.name = `tree-${key}`;
-      m.castShadow = !!this.preset.treeShadows;
+      m.castShadow = !!this.preset.treeShadows && level !== 4;   // far shrubs are too small to throw one
       m.receiveShadow = true;
       N.meshes.set(key, m);
       this.group.add(m);
@@ -230,6 +231,14 @@ export class Trees {
       if (t.kind === 2) { if (d < R) add(t, 2); continue; }     // dead wood has no far card: its bare branches are light
       if (d < out0) add(t, 0);
       if (d > in1 && d < out1) add(t, 1);
+    }
+    const B = p.bushRadius, b0 = this.uSwitch[4].value * (1 + L.fade) + slack, b1 = this.uSwitch[4].value * (1 - L.fade) - slack;
+    for (let cz = at(eye.z - B); cz <= at(eye.z + B); cz++) for (let cx = at(eye.x - B); cx <= at(eye.x + B); cx++) for (const t of this.plan.chunkBushes(cx, cz)) {
+      const d = Math.hypot(t.x - eye.x, t.z - eye.z, t.y - eye.y);
+      if (d > B * (1 + L.fade) + slack || t.rank >= p.treeDensity) continue;
+      if (!t.plant) { t.plant = F.bushes.list[pickWeighted(F.bushes.list, t.pick)].name; const b = 1 + (t.tint - 0.5) * 2 * T.tint, h = (t.hue - 0.5) * 2 * T.hueShift; [t.r, t.g, t.b] = [b * (1 + h), b, b * (1 - h)]; t.crowd = 0; }
+      if (d < b0) add(t, 3);
+      if (d > b1) add(t, 4);
     }
     for (const m of this.near.meshes.values()) ForestKit.flush(m);
   }

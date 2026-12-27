@@ -91,6 +91,32 @@ export class ForestPlan {
     return list;
   }
 
+  /** Shrubs of one chunk: most at the edges of woods, a few in the open. */
+  chunkBushes(cx, cz) {
+    const key = `b${cx},${cz}`;
+    let list = this.lists.get(key);
+    if (list) return list;
+    list = [];
+    const t = this.terrain, B = F.bushes, seed = t.seed ^ T.seedSalt ^ B.seed, x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE, n = Math.ceil(CHUNK_SIZE / B.cell) + 1;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const gx = Math.floor(x0 / B.cell) + i, gz = Math.floor(z0 / B.cell) + j;
+      const x = (gx + hash2(gx, gz, seed + 1)) * B.cell, z = (gz + hash2(gx, gz, seed + 2)) * B.cell;
+      if (Math.floor(x / CHUNK_SIZE) !== cx || Math.floor(z / CHUNK_SIZE) !== cz) continue;
+      const depth = t.wallDepth(x, z), high = depth > 0;
+      if (high && depth < F.highland.from - 1) continue;
+      const g = high ? this.wood(x, z) : this.grove(x, z), edge = 1 - Math.abs(g * 2 - 1);
+      if (hash2(gx, gz, seed) > B.open + (B.edge - B.open) * Math.max(edge, g * 0.35)) continue;
+      if (t.arena && Math.hypot(x, z) > t.arena.radius) continue;
+      if (t.cities.some((c) => (x - c.x) ** 2 + (z - c.z) ** 2 < (c.radius + B.clearing) ** 2) || (this.exclude && this.exclude(x, z))) continue;
+      const h = t.heightAt(x, z), steep = Math.hypot(t.heightAt(x + 1.5, z) - h, t.heightAt(x, z + 1.5) - h) / 1.5;
+      if (steep > B.maxGradient || h > F.highland.treeline[1]) continue;
+      const [s0, s1] = B.scale;
+      list.push({ x, y: h - 0.06 - steep * 0.3, z, s: s0 + (s1 - s0) * hash2(gx, gz, seed + 3), rot: hash2(gx, gz, seed + 4) * 6.2832, lean: 0, lean2: 0, tint: hash2(gx, gz, seed + 5), hue: hash2(gx, gz, seed + 6), rank: hash2(gx, gz, seed + 7), pick: hash2(gx, gz, seed + 8) });
+    }
+    this.lists.set(key, list);
+    return list;
+  }
+
   /** Chunk range that can hold trees: [from, to] on both axes. */
   span() {
     const R = this.terrain.arena ? this.terrain.arena.radius + T.edgeBeyond : 512, n = Math.ceil(R / CHUNK_SIZE);

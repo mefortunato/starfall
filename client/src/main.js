@@ -36,7 +36,6 @@ import { mountPredeploy } from './predeploy.js';
 import { mountWorkshop } from './workshop.js';
 import { hudWindows } from './hud-windows.js';
 import { ACCOUNT_TEXT, LOBBY_UI, OPTIONS, DEFAULT_SETTINGS } from './lobby-data.js';
-import { startNatureKit } from './vegetation.js';
 import { startForestKit } from './forest-kit.js';
 import './theme.css'; // last: the skin over the components' own sheets
 import { startPropKit } from './propkit.js';
@@ -50,7 +49,6 @@ const loadVillageKit = startVillageKit(); // Q.11: outposts from the Medieval Vi
 const loadPropKit = startPropKit(); // Q.10: crates, barrels, lockers, mines and more from the Essentials Kit; the procedural props stay if it fails or with ?procprops
 const loadArsenal = startArsenal();   // the held weapons; plain built-in ones stay if it fails or with ?procgun
 const loadCreatureKit = startCreatureKit(); // Q.7: animated creature models (Vey and pets) from Ultimate Monsters and the Essentials Kit; the procedural creatures stay if it fails or with ?proccreatures
-const loadNatureKit = startNatureKit(); // Q.6: trees, bushes, rocks and ground cover from the nature kit; the procedural ones stay if it fails
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -68,7 +66,7 @@ const rendererReady = renderer.init().then(() => {
 // nobody sees plain stand-in models change into the real ones.
 let modelsReady = null;
 const loadModels = () => (modelsReady ||= Promise.race([
-  Promise.allSettled([preloadSoldiers(), loadVillageKit, loadPropKit, loadArsenal, loadCreatureKit, loadNatureKit, loadForestKit]),
+  Promise.allSettled([preloadSoldiers(), loadVillageKit, loadPropKit, loadArsenal, loadCreatureKit, loadForestKit]),
   new Promise((r) => setTimeout(r, MODEL_WAIT * 1000)),
 ]));
 const store = {

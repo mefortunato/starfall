@@ -135,7 +135,7 @@ export function createSky(scene) {
   const middle = positionWorld.sub(vec3(...P.position)).sub(cameraPosition);   // the sky root follows the camera
   const ringLanes = (r) => {                                       // r: distance from the axis in planet radii
     const k = r.sub(P.ringRange[0]).div(P.ringRange[1] - P.ringRange[0]);
-    const lanes = tslVnoise(vec2(k.mul(9.0), 2.5)).mul(0.5).add(tslVnoise(vec2(k.mul(34.0), 7.5)).mul(0.32)).add(tslVnoise(vec2(k.mul(90.0), 3.5)).mul(0.18));
+    const lanes = tslVnoise(vec2(k.mul(7.0), 2.5)).mul(0.62).add(tslVnoise(vec2(k.mul(22.0), 7.5)).mul(0.26)).add(tslVnoise(vec2(k.mul(60.0), 3.5)).mul(0.12)).add(0.12);
     const gap = float(1.0).sub(smoothstep(0.02, 0.0, abs(k.sub(0.62))).mul(0.85));
     return smoothstep(0.18, 0.75, lanes).mul(gap).mul(smoothstep(0.0, 0.06, k)).mul(smoothstep(1.0, 0.9, k));
   };
@@ -152,7 +152,8 @@ export function createSky(scene) {
   const ringShade = ringLanes(onRing).mul(step(0.0, toRing)).mul(0.6);
   planetMat.colorNode = mix(mix(c3(P.bands[0]), c3(P.bands[1]), smoothstep(0.25, 0.55, band)), c3(P.bands[2]), smoothstep(0.5, 0.78, band))
     .mul(mix(0.72, 1.0, smoothstep(0.0, 0.5, facing))).mul(float(1.0).sub(ringShade)).mul(day.mul(1.08).add(0.1));
-  planetMat.opacityNode = day.mul(P.opacity).mul(smoothstep(0.0, 0.1, facing));
+  const behind = (n) => n.mul(float(1.0).sub(cloudsAt(normalize(positionWorld.sub(cameraPosition))).cover));   // clouds pass in front
+  planetMat.opacityNode = behind(day.mul(P.opacity).mul(smoothstep(0.0, 0.1, facing)));
   planet.add(new THREE.Mesh(new THREE.SphereGeometry(P.radius, 96, 64), planetMat));
   const ringMat = new MeshBasicNodeMaterial({ transparent: true, side: THREE.DoubleSide, depthWrite: false, fog: false });
   const m = middle.div(P.radius), ray = normalize(positionWorld.sub(cameraPosition));
@@ -160,7 +161,7 @@ export function createSky(scene) {
   const b1 = dot(m, ray), hidden = step(length(m.sub(ray.mul(b1))), 1.0).mul(step(0.0, b1));
   const s1 = dot(m, sun), off = length(m.sub(sun.mul(s1))), dark = smoothstep(1.03, 0.97, off).mul(step(s1, 0.0));
   ringMat.colorNode = c3(P.ring).mul(tslVnoise(vec2(length(m).mul(14.0), 1.5)).mul(0.25).add(0.85));
-  ringMat.opacityNode = ringLanes(length(m)).mul(float(1.0).sub(hidden)).mul(float(1.0).sub(dark.mul(0.92))).mul(P.opacity * 0.62);
+  ringMat.opacityNode = behind(ringLanes(length(m)).mul(float(1.0).sub(hidden)).mul(float(1.0).sub(dark.mul(0.92))).mul(P.opacity * 0.62));
   const ring = new THREE.Mesh(new THREE.RingGeometry(P.radius * P.ringRange[0], P.radius * P.ringRange[1], 160), ringMat);
   ring.rotation.x = Math.PI / 2;
   planet.add(ring);

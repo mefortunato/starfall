@@ -3,7 +3,7 @@ export const GRASS = Object.freeze({
   mapSize: 128,             // texels of the ground window that follows the camera (1 texel = 1 m; must exceed twice the largest ring)
   moveStep: 3,              // m the camera moves before the window scrolls
   height: [0.2, 0.52],      // m, blade length range
-  width: 0.017,             // m, half width of a blade at its root (rings scale it)
+  width: 0.0125,             // m, half width of a blade at its root (rings scale it)
   tuftRadius: 0.2,          // m, spread of the blades of a tuft
   lean: 0.55,               // how far tips hang over
   clump: 0.8,               // length variation over a few metres

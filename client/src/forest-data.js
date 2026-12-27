@@ -5,6 +5,7 @@ export const FOREST = Object.freeze({
   files: Object.freeze({
     model: '/models/forest.bin', leaf: '/textures/forest_leaf.webp', leafHalf: '/textures/forest_leaf_md.webp', leafNormal: '/textures/forest_leaf_n.webp',
     far: '/textures/forest_far.webp', farNormal: '/textures/forest_far_n.webp', bark: '/textures/bark.webp',
+    under: '/models/undergrowth.bin', underLeaf: '/textures/undergrowth.webp', rock: '/textures/rocks.webp', rockNormal: '/textures/rocks_n.webp',
   }),
   // Species mixes: plant names of forest.bin with weights. The far sheet holds the trees in the order of `sheet`.
   sheet: Object.freeze(['oliveA', 'oliveB', 'feather', 'ash', 'firA', 'firB', 'pineA', 'pineC']),
@@ -12,6 +13,24 @@ export const FOREST = Object.freeze({
     broadleaf: Object.freeze([{ name: 'ash', weight: 3.4 }, { name: 'feather', weight: 2.2 }, { name: 'oliveA', weight: 2.2 }, { name: 'oliveB', weight: 1.4 }]),
     conifer: Object.freeze([{ name: 'firA', weight: 2.2 }, { name: 'firB', weight: 1.8 }, { name: 'pineA', weight: 1.6 }, { name: 'pineC', weight: 1.6 }]),
     snag: Object.freeze([{ name: 'ash', weight: 1 }, { name: 'oliveA', weight: 0.7 }]),
+  }),
+  // Shrubs grow at the edge of the woods and here and there in the open: [chance in open ground, chance at a wood's edge] per cell.
+  bushes: Object.freeze({
+    list: Object.freeze([{ name: 'bushA', weight: 3 }, { name: 'bushB', weight: 2.4 }]),
+    cell: 4.2, open: 0.035, edge: 0.3, scale: [0.6, 1.35], near: 20, clearing: 3, maxGradient: 0.95, seed: 0xb05,
+  }),
+  // Small plants of flora.js: what grows in the open, under trees and in flower patches.
+  under: Object.freeze({
+    open: Object.freeze([{ name: 'sedgeB', weight: 4 }, { name: 'sedgeA', weight: 2.5 }, { name: 'weedA', weight: 1.6 }, { name: 'weedB', weight: 1.4 }, { name: 'dandelion', weight: 0.9 }, { name: 'nettle', weight: 0.7 }]),
+    shade: Object.freeze([{ name: 'fernA', weight: 3 }, { name: 'fernB', weight: 3 }, { name: 'nettle', weight: 1.4 }, { name: 'weedB', weight: 1 }, { name: 'periwinkleB', weight: 0.7 }]),
+    flowers: Object.freeze([{ name: 'periwinkleA', weight: 1 }, { name: 'dandelion', weight: 1 }, { name: 'periwinkleB', weight: 1 }]),
+    reeds: Object.freeze([{ name: 'reedA', weight: 1 }, { name: 'reedB', weight: 1 }, { name: 'reedC', weight: 1 }]),
+    boulders: Object.freeze([{ name: 'rockA', weight: 1 }, { name: 'rockB', weight: 1 }, { name: 'rockC', weight: 1 }, { name: 'rockD', weight: 1 }, { name: 'rockE', weight: 1 }]),
+    pebbles: Object.freeze([{ name: 'stoneA', weight: 1 }, { name: 'stoneB', weight: 1 }]),
+    shadeFrom: 0.3,             // canopy cover where the plants of the wood take over
+    near: 9,                    // m: full detail up to here
+    capacity: 2600,
+    gain: 1.15,
   }),
   farSheet: Object.freeze({ az: 8, rows: 4, tile: 192, w: 3072, h: 3072, blockW: 1536, blockH: 768 }),   // IMPOSTOR of tools/vegetation/forest-recipe.mjs
   sink: Object.freeze({ firA: 0.35, firB: 0.35, pineA: 0.35, pineC: 0.3, default: 0.12 }),   // m a trunk stands in the ground
@@ -26,17 +45,18 @@ export const FOREST = Object.freeze({
   }),
   coniferHeight: [24, 60],      // m of height over which conifers take over
   look: Object.freeze({
-    fade: 0.09,                 // half width of the dithered LOD cross-fade, share of the switch distance
+    fade: 0.05,                 // half width of the dithered LOD cross-fade, share of the switch distance
     lod1: 2.3,                  // the far sheet takes over at treeLodDist x this
     alpha: 0.42,                // leaf cut-off
     barkScale: 0.55,            // 1/m of the bark scan
     aoFloor: 0.35,              // darkest occlusion inside a crown (also baked into the far sheet)
     through: 0.62,              // sunlight let through leaves seen against the sun
-    wrap: 0.2,                  // soft light on the shaded side of a crown
-    crowd: 0.35,                // how dark the lower trunks of closed woodland get
-    gain: 1.25,               // brightness of the foliage
+    wrap: 0.3,                  // soft light on the shaded side of a crown
+    crowd: 0.28,                // how dark the lower trunks of closed woodland get
+    gain: 1.5,                // brightness of the foliage
+    rock: [0.98, 0.94, 0.88],   // tint of the scanned rocks
     snag: [0.62, 0.6, 0.58],    // weathered grey of dead wood
   }),
   wind: Object.freeze({ sway: 0.34, speed: 0.9, flutter: 0.05, flutterSpeed: 5.2, gust: 0.021 }),
-  near: Object.freeze({ step: 5, slack: 7, capacity: 420 }),   // the near lists are refilled every `step` m; `slack` m of overlap
+  near: Object.freeze({ step: 5, slack: 7, capacity: 420, bushes: 1400 }),   // the near lists are refilled every `step` m; `slack` m of overlap
 });

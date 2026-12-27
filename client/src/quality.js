@@ -30,6 +30,7 @@ export const PRESETS = Object.freeze({
     treeRadius: 300,         // m: trees are drawn within this distance of the camera (0 = none)
     treeLodDist: 12,         // m: full trees up to here, light ones to FOREST.look.lod1 x this, then one card each
     forestTexture: 'half',   // 'full' | 'half': size of the leaf atlas (read once at start)
+    bushRadius: 60,          // m: shrubs are drawn within this distance
     treeDensity: 0.7,        // 0..1: share of the seed's trees kept (deterministic thinning)
     treeShadows: false,      // near trees cast shadows
     pondStep: 4,             // m: water mesh grid (0 = no ponds); the shoreline follows the ground at this resolution
@@ -93,6 +94,7 @@ export const PRESETS = Object.freeze({
     treeRadius: 440,
     treeLodDist: 18,
     forestTexture: 'full',
+    bushRadius: 110,
     treeDensity: 1,
     treeShadows: true,
     pondStep: 3,
@@ -155,6 +157,7 @@ export const PRESETS = Object.freeze({
     treeRadius: 640,
     treeLodDist: 28,
     forestTexture: 'full',
+    bushRadius: 190,
     treeDensity: 1,
     treeShadows: true,
     pondStep: 2.5,
@@ -174,7 +177,7 @@ export const PRESETS = Object.freeze({
     aoSamples: 16,
     shafts: 20,
     grain: 0.016,
-    grassRings: [[17, 21000, 6, 1], [60, 24000, 5, 3]],
+    grassRings: [[16, 27000, 6, 1], [60, 24000, 5, 3.4]],
     ibl: true,
     cascades: 3,
     particles: 1,

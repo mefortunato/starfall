@@ -18,6 +18,9 @@ import { getQuality } from './quality.js';
 import { PROPS } from './props-data.js';
 import { hash2, mulberry32 } from '../../shared/terrain.js';
 import { vegMaterial, surfaceMaterial, tuftGeometry, rockGeometry, merge, place, prep, col } from './props.js';
+import { FOREST } from './forest-data.js';
+import { ForestKit, onForestKit } from './forest-kit.js';
+import { pickWeighted } from './vegetation-logic.js';
 import { groundNoise } from './terrain-material.js';
 
 const c3 = (hex) => { const c = new THREE.Color(hex); return vec3(c.r, c.g, c.b); };
@@ -157,6 +160,7 @@ export class Ponds {
     this.time = 0;
     this.mesh = null;
     this.step = 0;
+    onForestKit((kit) => { this.kit = kit; if (this.gone) return; if (this.edge) { this.scene.remove(this.edge.group); this.edge = null; } this.setEdge(getQuality()); });
     this.edge = null;     // { reeds, rocks, nReeds, nRocks }: instanced reeds and rocks on the banks (built lazily)
     this.setDetail();
   }
@@ -227,9 +231,8 @@ export class Ponds {
     if (!this.edgeOn) { if (this.edge) this.edge.group.visible = false; return; }
     if (!this.edge) this.edge = this.buildEdge();
     this.edge.group.visible = true;
-    this.edge.reeds.count = Math.floor(this.edge.nReeds * share);
-    this.edge.rocks.count = Math.floor(this.edge.nRocks * share);
-    this.edge.rocks.castShadow = !!preset.shadows;
+    for (const [mesh, n] of this.edge.meshes) { if (mesh.isInstancedMesh) mesh.count = Math.floor(n * share); else mesh.geometry.instanceCount = Math.floor(n * share); }
+    for (const [mesh] of this.edge.meshes) mesh.castShadow = !!preset.shadows;
   }
 
   buildEdge() {
@@ -273,15 +276,37 @@ export class Ponds {
       mesh.name = name;
       return mesh;
     };
-    this.reedMat = vegMaterial({ amount: 0.14, speed: 1.2 });
-    this.rockMat = surfaceMaterial({ roughness: 1 });
-    const group = new THREE.Group();
+    const group = new THREE.Group(), meshes = [];
     group.name = 'pond-edge';
-    const reedMesh = make(reeds, reedGeometry(), this.reedMat, 'pond-reeds');
-    const rockMesh = make(rocks, rockGeometry(0.7, 29, { detail: 1, squash: 0.6, moss: 0.5 }), this.rockMat, 'pond-rocks');
-    group.add(reedMesh, rockMesh);
+    if (this.kit) {
+      const U = FOREST.under, all = uniform(400);
+      this.kitMat ||= this.kit.nearMaterial(uniform(0), all, { detail: false, bush: true, map: this.kit.tex.under, gain: U.gain });
+      U.reeds.forEach((e, i) => {
+        const items = reeds.filter((r) => pickWeighted(U.reeds, r.t) === i).sort((a, b) => a.rank - b.rank), mesh = this.kit.mesh(e.name, 0, this.kitMat, Math.max(1, items.length));
+        for (const r of items) { const b = 0.6 + r.t * 0.25; ForestKit.put(mesh, { ...r, lean: (r.rank - 0.5) * 0.25, lean2: (r.t - 0.5) * 0.25 }, b, b, b * 0.8, 0); }
+        ForestKit.flush(mesh);
+        meshes.push([mesh, items.length]);
+      });
+      U.boulders.forEach((e, i) => {
+        const items = rocks.filter((r) => pickWeighted(U.boulders, r.t) === i), { geometry, material } = this.kit.rock(e.name, 1);
+        meshes.push([make(items.map((r) => ({ ...r, s: r.s * 0.55 })), geometry, material, `pond-rocks-${i}`), items.length]);
+      });
+    } else {
+      this.reedMat = vegMaterial({ amount: 0.14, speed: 1.2 });
+      this.rockMat = surfaceMaterial({ roughness: 1 });
+      meshes.push([make(reeds, reedGeometry(), this.reedMat, 'pond-reeds'), reeds.length]);
+      meshes.push([make(rocks, rockGeometry(0.7, 29, { detail: 1, squash: 0.6, moss: 0.5 }), this.rockMat, 'pond-rocks'), rocks.length]);
+    }
+    for (const [m] of meshes) { m.receiveShadow = true; group.add(m); }
     this.scene.add(group);
-    return { group, reeds: reedMesh, rocks: rockMesh, nReeds: reeds.length, nRocks: rocks.length };
+    return { group, meshes };
+  }
+
+  dispose() {
+    this.gone = true;
+    if (this.mesh) { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); }
+    if (this.edge) this.scene.remove(this.edge.group);
+    this.mat.dispose(); this.kitMat?.dispose(); this.waves.dispose();
   }
 
   update(time, topDown = false) {

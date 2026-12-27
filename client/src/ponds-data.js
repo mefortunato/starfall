@@ -19,8 +19,8 @@ export const PONDS = Object.freeze({
   // Lane maps have few basins on the walkable ground and room for tarns on the wooded highland: looser rules, lane water first.
   lanes: Object.freeze({ maxFloor: 27, minArea: 110, minorRadius: 2, minSeparation: 45, scanStep: 6, depth: [1.1, 2.0], clearingMargin: 2 }),
   look: Object.freeze({
-    absorb: [0.95, 0.42, 0.5],            // 1/m: how fast red, green and blue are lost along the light's way through the water
-    scatter: '#23372f', murk: 0.5,        // colour of the water itself and how much of it (1/m)
+    absorb: [0.9, 0.62, 0.9],            // 1/m: how fast red, green and blue are lost along the light's way through the water
+    scatter: '#2a3626', murk: 0.5,        // colour of the water itself and how much of it (1/m)
     refract: 0.055,                       // how far waves shift what lies under the water
     f0: 0.02,                             // reflection looking straight down
     shore: 0.07,                          // m of depth over which the water's edge appears

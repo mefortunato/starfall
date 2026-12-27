@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, abs, asin, atan, attribute, cameraPosition, cameraViewMatrix, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, length, log2, max, mix, normalize,
-  positionView, positionWorld, pow, screenCoordinate, select, sign, sin, smoothstep, texture, uniform, varying, vec2, vec3, vec4,
+  Fn, abs, asin, atan, attribute, cameraPosition, cameraViewMatrix, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, length, log2, max, mix, normalMap, normalize,
+  positionView, positionWorld, pow, screenCoordinate, select, sign, sin, smoothstep, texture, uniform, uv as uvOf, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { FOREST as F } from './forest-data.js';
 import { LOOK } from './look-data.js';
@@ -32,11 +32,13 @@ export function startForestKit({ half = false } = {}) {
     t.anisotropy = repeat ? 4 : 2;
     return t;
   });
+  const model = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); });
   started = Promise.all([
-    fetch(file.model).then((r) => { if (!r.ok) throw new Error(`${file.model}: ${r.status}`); return r.arrayBuffer(); }),
+    model(file.model),
     tex(half ? file.leafHalf : file.leaf, true), tex(file.leafNormal), tex(file.far, true), tex(file.farNormal), tex(file.bark, false, true),
-  ]).then(([bin, leaf, leafNormal, far, farNormal, bark]) => {
-    kit = new ForestKit(readForest(bin), { leaf, leafNormal, far, farNormal, bark });
+    model(file.under), tex(file.underLeaf, true), tex(file.rock, true), tex(file.rockNormal),
+  ]).then(([bin, leaf, leafNormal, far, farNormal, bark, small, under, rock, rockNormal]) => {
+    kit = new ForestKit({ ...readForest(bin), ...readForest(small) }, { leaf, leafNormal, far, farNormal, bark, under, rock, rockNormal });
     for (const fn of listeners.splice(0)) fn(kit);
     return kit;
   }).catch((err) => { console.warn('Forest kit unavailable, keeping the built-in trees.', err); return null; });
@@ -123,9 +125,9 @@ export class ForestKit {
 
   /**
    * Material of near plants, drawn between the distances `from` and `to` (uniforms, m from the eye). `detail`: bark and leaf
-   * normal maps. `bush`: no trunk sway.
+   * normal maps. `bush`: a low plant (little sway, no dark trunks). `map`: its cut-out leaf texture.
    */
-  nearMaterial(from, to, { detail = true, bush = false } = {}) {
+  nearMaterial(from, to, { detail = true, bush = false, map = this.tex.leaf, gain = F.look.gain } = {}) {
     const L = F.look, W = F.wind, tex = this.tex;
     const mat = new MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
     const plant = attribute('plant', 'vec4'), iPos = attribute('iPos', 'vec4'), iShape = attribute('iShape', 'vec4'), iTint = attribute('iTint', 'vec4');
@@ -151,9 +153,9 @@ export class ForestKit {
     const shade = varying(mix(1.0, mix(1.0 - L.crowd, 1.0, smoothstep(1.0, 9.0, local.y)), bush ? 0.0 : iTint.w));
 
     // Cut-out: thin leaves keep their cover in the small mip levels.
-    const size = tex.leaf.image.width;
+    const size = map.image.width;
     const mip = max(log2(max(length(dFdx(uv)), length(dFdy(uv))).mul(size)), 0.0);
-    const leaf = texture(tex.leaf, uv);
+    const leaf = texture(map, uv);
     // Cards seen edge-on would read as streaks: they thin out instead.
     const face = normalize(cross(dFdx(positionView), dFdy(positionView))), edge = smoothstep(0.04, 0.34, abs(dot(face, normalize(positionView))));
     const alpha = leaf.a.mul(mip.mul(0.16).add(1.0));
@@ -168,7 +170,7 @@ export class ForestKit {
     const bark = mix(bz, bx, wx).toVar();
     const ao = mix(L.aoFloor, 1.0, base.a);
     const wood = pow(base.rgb, vec3(2.2)).mul(detail ? pow(bark.r, 2.2).mul(4.0) : 1.0);
-    const col = mix(wood, leaf.rgb.mul(base.rgb).mul(1.2).mul(L.gain), isLeaf).mul(tint).mul(ao).mul(shade).toVar();
+    const col = mix(wood, leaf.rgb.mul(base.rgb).mul(1.2).mul(gain), isLeaf).mul(tint).mul(ao).mul(shade).toVar();
     mat.colorNode = col;
     mat.roughnessNode = mix(0.92, 0.74, isLeaf);
 
@@ -188,6 +190,27 @@ export class ForestKit {
     } else mat.normalNode = normalize(nView);
     mat.emissiveNode = col.mul(sunTint).mul(ForestKit.back(n, through)).mul(isLeaf).mul(ao);
     return mat;
+  }
+
+  /** A scanned rock as ordinary instancing parts: { geometry, material } (float positions in metres, base near y = 0). */
+  rock(name, lod = 0) {
+    const key = `rock.${name}.${lod}`;
+    let r = this.geos.get(key);
+    if (!r) {
+      const s = this.source(name, lod), k = this.plants[name].scale / 32767, n = s.position.count, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) { pos[i * 3 + a] = s.position.array[i * 4 + a] * k; nor[i * 3 + a] = s.normal.array[i * 4 + a] / 127; }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geometry.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      geometry.setAttribute('uv', s.uv); geometry.setAttribute('aTint', s.aTint); geometry.setIndex(s.index);
+      geometry.computeBoundingSphere();
+      if (!this.rockMat) {
+        const m = (this.rockMat = new MeshStandardNodeMaterial({ roughness: 0.93, metalness: 0 }));
+        m.colorNode = texture(this.tex.rock, uvOf()).rgb.mul(mix(0.45, 1.0, attribute('aTint', 'vec4').w)).mul(vec3(...F.look.rock));
+        m.normalNode = normalMap(texture(this.tex.rockNormal, uvOf()), vec2(1.0, -1.0));
+      }
+      this.geos.set(key, r = { geometry, material: this.rockMat });
+    }
+    return r;
   }
 
   /** Sunlight that comes through the leaves: strongest looking into the sun, a little on every shaded side. */

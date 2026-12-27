@@ -24,7 +24,7 @@ export const TERRAIN_LOOK = Object.freeze({
   rockHeightBlend: 8,         // m over which hill crests fade to bare stony ground above GRASSLAND_PALETTE.rockHeight
   crestDirt: 0.42,            // how bare those crests get
   noiseWarp: 0.09,            // slope jitter from noise so the edges between layers are not contour lines
-  patchDirt: 0.3,            // bare earth patches on level ground (share of the noise range)
+  patchDirt: 0.24,           // bare earth patches on level ground (share of the noise range)
   grassVariation: 0.34,       // brightness patchiness of grass
   detailScale: 1.7,           // 1/m of the procedural micro-detail noise
   rockTint: 0.92,             // rock brightness
@@ -38,7 +38,7 @@ export const TERRAIN_LOOK = Object.freeze({
   farMix: 0.72,
   heightBlend: 0.55,          // how strongly the layers' height maps shape the seams
   ledgeMoss: 0.75,            // grass on upward-facing cliff ledges
-  grade: Object.freeze({ grass: [0.92, 0.84, 0.62], dry: [1.2, 0.98, 0.55], earth: [0.8, 0.86, 0.92], rockWarm: [1.12, 1.0, 0.86], rockCool: [0.84, 0.92, 1.02] }),
+  grade: Object.freeze({ grass: [0.92, 0.84, 0.62], dry: [1.2, 0.98, 0.55], earth: [0.6, 0.74, 0.86], rockWarm: [1.12, 1.0, 0.86], rockCool: [0.84, 0.92, 1.02] }),
   normalStrength: 1.15,       // normal perturbation strength at uDetail = 1
   steppeDirtShift: 0.04,      // Dry Steppe exposes earth on gentler slopes
   hillRockShift: 0.05,        // Rolling Foothills exposes rock earlier
@@ -270,13 +270,14 @@ export function createTerrainMaterial() {
     const gP = vec3(gS.x, 0.0, gS.y).mul(0.8), dP = vec3(dS.x, 0.0, dS.y);
     const rP = mix(vec3(rzS.x, rzS.y, 0.0), vec3(0.0, rxS.y, rxS.x), wx).mul(1.35);
     const ledge = smoothstep(0.18, 0.62, wNrm.y.add(rP.y.mul(0.75)).add(nMid.sub(0.5).mul(0.35))).mul(rockK).mul(L.ledgeMoss).toVar();
-    const bump = mix(mix(gP, dP, dirtK), rP, rockK.mul(float(1.0).sub(ledge.mul(0.5)))).toVar();
+    const bump = mix(mix(gP, dP, max(dirtK, mapAt(wPos).under)), rP, rockK.mul(float(1.0).sub(ledge.mul(0.5)))).toVar();
 
     // Colour.
     const gain = L.albedoGain;
     const dry = smoothstep(0.45, 0.85, nPatch.mul(0.5).add(nMacro.mul(0.5)).add(vBiome.x.mul(0.2)));
     const grass = vertexColor().rgb.mul(mix(vec3(...G.grass), vec3(...G.dry), dry)).mul(layer(tex.grassAlbedo, gUv, far).rgb.mul(gain))
-      .mul(float(1.0 - L.grassVariation * 0.5).add(nMid.mul(0.6).add(nFine.mul(0.4)).mul(L.grassVariation))).toVar();
+      .mul(float(1.0 - L.grassVariation * 0.5).add(nMid.mul(0.6).add(nFine.mul(0.4)).mul(L.grassVariation)))
+      .mul(mix(GL.sward, 1.0, smoothstep(3.0, 26.0, positionView.length()))).toVar();
     const dirt = uDirt.mul(vec3(...G.earth)).mul(layer(tex.dirtAlbedo, dUv, far).rgb.mul(gain)).mul(float(0.7).add(nPatch.mul(0.4)));
     const rockTex = mix(layer(tex.rockAlbedo, rUvZ, farR).rgb, layer(tex.rockAlbedo, rUvX, farR).rgb, wx).mul(gain);
     const rock = uRock.mul(rockTex).mul(mix(vec3(...G.rockWarm), vec3(...G.rockCool), smoothstep(0.3, 0.7, nMacro))).mul(float(0.62).add(rH.mul(0.5)));

@@ -9,9 +9,9 @@ import { createTerrainMaterial, setGroundMap, setTerrainDetail } from './terrain
 import { Trees } from './trees.js';
 import { Ponds } from './ponds.js';
 import { Flora } from './flora.js';
-import { VEGETATION as VEG } from './vegetation-data.js';
+import { FOREST } from './forest-data.js';
 import { pickWeighted } from './vegetation-logic.js';
-import { onNatureKit } from './vegetation.js';
+import { onForestKit } from './forest-kit.js';
 import { buildBasePads, grassOnly } from './base-pad.js';
 import { GrassField } from './grass-field.js';
 import { GroundMap } from './ground-map.js';
@@ -58,11 +58,10 @@ export class World {
     // Boulders: one squashed, jittered icosahedron, instanced per chunk.
     this.rockGeo = rockGeometry(1, 17, { detail: 1, squash: 0.62, moss: 0.4 }).translate(0, 0.1, 0);
     this.rockMat = surfaceMaterial({ roughness: 1 });
-    this.rockVariants = null;   // Q.6: the nature kit's boulders once loaded (geometry + material per model)
-    onNatureKit((kit) => {
-      const list = VEG.propRocks.map((e) => ({ name: e.name, lod: kit.variant(e.name, e.scale, null)?.lods[0] }));
-      if (list.some((r) => !r.lod)) return;
-      this.rockVariants = list.map((r) => ({ geometry: r.lod.geometry, material: r.lod.materials }));
+    this.rockVariants = null;   // the forest kit's scanned rocks once loaded (geometry + material each)
+    onForestKit((kit) => {
+      if (this.gone) return;
+      this.rockVariants = FOREST.under.boulders.map((e) => kit.rock(e.name, 1));
       // Chunks built before the kit arrived are rebuilt with the new boulders.
       for (const chunk of this.chunks.values()) chunk.stale = true;
       this.center = null;
@@ -170,7 +169,7 @@ export class World {
   mapGround() {
     if (this.groundMap) return;
     this.groundMap = new GroundMap(this.trees.grow(), this.ponds.list);
-    this.grass.canopy = (x, z) => this.groundMap.coverAt(x, z);
+    this.flora.canopy = this.grass.canopy = (x, z) => this.groundMap.coverAt(x, z);
     setGroundMap(this.groundMat, this.groundMap.texture);
   }
 
@@ -311,7 +310,7 @@ export class World {
     };
     const stretch = (sc, it) => sc.set(it.s * 1.2, it.s, it.s);
     if (this.rockVariants) {
-      this.rockVariants.forEach((rv, i) => addInstanced(rv.geometry, rv.material, rocks.filter((r) => pickWeighted(VEG.propRocks, r.pick) === i), stretch));
+      this.rockVariants.forEach((rv, i) => addInstanced(rv.geometry, rv.material, rocks.filter((r) => pickWeighted(FOREST.under.boulders, r.pick) === i), stretch));
     } else addInstanced(this.rockGeo, this.rockMat, rocks, stretch);
 
     // Landmark obelisks: rare, tall, with glowing bands you can see from far away.
@@ -338,6 +337,7 @@ export class World {
   }
 
   dispose() {
+    this.gone = true;
     for (const chunk of this.chunks.values()) this.disposeChunk(chunk);
     this.chunks.clear();
     this.trees?.dispose?.();
