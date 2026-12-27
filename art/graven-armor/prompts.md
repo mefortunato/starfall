@@ -1,4 +1,4 @@
-# Gemini prompts for the Graven armor (DRAFT)
+# Gemini prompts for the Graven armor
 
 Do them in this order, in one chat. Do not go on until the front view is right: the others copy it.
 
@@ -21,19 +21,33 @@ Do them in this order, in one chat. Do not go on until the front view is right: 
 > Every part is solid and opaque, thick and chunky. Left and right sides are perfect mirror images. Plain flat background #D9D9D9, soft even studio light, clear empty background between arms and body and between the legs.
 > Do not add: weapons, spikes, horns, straps, cables, hoses, antennae, capes, chains, skulls, backpack, writing, symbols, logos, scratches, dirt, glow, cast shadow, ground.
 
-## 2. Back view (attach your chosen front view and `body-back.png`)
+`front.jpg` is the second round of this prompt. The edit asked for a blunt helmet without grille or tubes, forearms a third bigger, a blue
+gap above the boots and a cloth half as long.
 
-> Show the same man in the same armor from directly behind. The first picture is the armor: keep every part, shape, thickness and color. The second picture is the exact pose, scale and camera. Straight back view, no perspective, whole figure, square image.
-> On the back: a broad back slab in two halves with one thick raised spine of four large square blocks down the middle, close to the body, no backpack. The backs of the shoulder slabs, collar, forearm guards, hip slabs, shin guards (with a rust red calf plate) and boots continue the front design. The back of the helmet is a smooth thick slab with one wide seam. The backs of the thighs have a plain green padded cloth panel. The same blue undersuit gaps as in the front view.
-> Same flat colors, same soft even light, plain flat background #D9D9D9. Every part solid and opaque. No face, no chest lamp and no eye slit can be seen from here. No weapons, text, glow, cast shadow, ground, straps or cables.
+## 2. Back view (attach `front.jpg` and `body-back.png`)
 
-## 3. Side view (attach your chosen front view and `body-side.png`)
+> The first attached picture shows a man in armor from the front. The second shows the same body from behind. Draw the man in the armor of the first picture seen from directly behind, in exactly the pose, scale, camera and position in the frame of the second picture. Straight back view, no perspective, whole figure, square image. Keep every armor part at the same height, size, thickness and color as in the first picture.
+>
+> What is seen from behind:
+> - Helmet: a plain, thick, blocky grey back with one wide vertical seam. The yellow brow slab ends at the sides and does not go round the back.
+> - Shoulders: the same wide wedge slabs with rust red borders, and the back of the thick collar.
+> - Back: one broad grey back slab in two halves, with a raised spine of four large square rust red blocks down the middle, close to the body. No backpack.
+> - Waist: the same dark belt, plain at the back, and the same grey hip slabs at the sides. No cloth at the back.
+> - Arms: the backs of the grey upper arm plates, black elbow blocks and massive grey forearm guards. Black gloves.
+> - Legs: a flat green padded panel on the back of each thigh, plain blue undersuit behind the knees, a thick rust red plate on each calf between the edges of the grey shin guards.
+> - Boots: thick grey heel blocks and black soles.
+>
+> The plain blue undersuit shows in the same gaps as in the first picture: below the shoulder slabs, around the elbows, at the waist, behind the knees, and in a clear band between each calf plate and boot.
+>
+> Same flat colors and same soft even light as the first picture. Plain flat background #D9D9D9. Every part solid and opaque, thick and chunky, left and right perfect mirror images. The face, eye slit, chest lamp, belt buckle and green front cloth cannot be seen from here. No weapons, straps, cables, hoses, text, symbols, glow, cast shadow or ground.
+
+## 3. Side view (attach `front.jpg` and `body-side.png`)
 
 > A flat side elevation of the same man in the same armor, like a technical drawing: the camera is exactly level and exactly at 90 degrees to him, and he faces the left edge of the picture. Only one eye end of the helmet slit, one shoulder, one arm and one leg can be seen, because the near ones exactly cover the far ones. His chest and back are seen edge-on: none of the front of the chest can be seen. This is not a three-quarter view.
 > The first picture is the armor: keep every part, thickness and color. The second picture is the exact pose, scale and camera. No perspective, whole figure, square image. The armor stays close to the body: the chest slab and the spine blocks each stand out from the body by about the thickness of his hand.
 > Same flat colors, soft even light, plain flat background #D9D9D9. Every part solid and opaque. No weapons, text, glow, cast shadow, ground, straps or cables.
 
-## 4. Helmet close-up (attach your chosen front view)
+## 4. Helmet close-up (attach `front.jpg`)
 
 > Only the helmet from the attached picture, enlarged to fill about three quarters of a square image. Empty helmet, no neck, no shoulders, no body. Straight front view, no perspective, exactly the same design, proportions and colors: medium grey thick slabs, yellow brow edge and chin bumpers, near-black grille, flat cyan eye slit that is painted and not glowing. The bottom edge is a clean thick rim. Left and right are perfect mirror images. Plain flat background #D9D9D9, soft even light, every part solid and opaque. No horns, spikes, antennae, hoses, text, glow or cast shadow.
 
