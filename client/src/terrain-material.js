@@ -27,7 +27,7 @@ export const TERRAIN_LOOK = Object.freeze({
   patchDirt: 0.24,           // bare earth patches on level ground (share of the noise range)
   grassVariation: 0.34,       // brightness patchiness of grass
   detailScale: 1.7,           // 1/m of the procedural micro-detail noise
-  rockPatch: 0.6, rockStreak: 0.4,   // cliff: strength of the large light and dark patches and of the run-off streaks
+  rockPatch: 0.6, rockStreak: 0.3,   // cliff: strength of the large light and dark patches and of the run-off streaks
   rockTint: 0.92,             // rock brightness
   macroScale: 0.012,          // 1/m of the large-scale tint noise
   albedoGain: 4.59,           // 1 / mean linear value of the neutral albedo scans (0.5 ^ 2.2)
@@ -39,7 +39,7 @@ export const TERRAIN_LOOK = Object.freeze({
   farMix: 0.72,
   heightBlend: 0.55,          // how strongly the layers' height maps shape the seams
   ledgeMoss: 0.75,            // grass on upward-facing cliff ledges
-  grade: Object.freeze({ grass: [0.86, 0.82, 0.86], dry: [1.12, 0.96, 0.78], earth: [0.6, 0.74, 0.86], rockWarm: [1.12, 1.0, 0.86], rockCool: [0.84, 0.92, 1.02] }),
+  grade: Object.freeze({ grass: [0.93, 0.81, 0.76], dry: [1.12, 0.96, 0.78], earth: [0.6, 0.74, 0.86], rockWarm: [1.12, 1.0, 0.86], rockCool: [0.84, 0.92, 1.02] }),
   normalStrength: 1.15,       // normal perturbation strength at uDetail = 1
   steppeDirtShift: 0.04,      // Dry Steppe exposes earth on gentler slopes
   hillRockShift: 0.05,        // Rolling Foothills exposes rock earlier
@@ -284,7 +284,7 @@ export function createTerrainMaterial() {
     const rock = uRock.mul(rockTex).mul(mix(vec3(...G.rockWarm), vec3(...G.rockCool), smoothstep(0.3, 0.7, nMacro))).mul(float(0.62).add(rH.mul(0.5)))
       // Big weathered patches, and dark streaks where water runs down the face.
       .mul(groundNoise(vec2(wPos.x.add(wPos.z).mul(0.045), wPos.y.mul(0.07))).mul(L.rockPatch).add(1.0 - L.rockPatch * 0.5))
-      .mul(float(1.0).sub(smoothstep(0.55, 0.8, groundNoise(vec2(wPos.x.sub(wPos.z).mul(0.31), wPos.y.mul(0.035)))).mul(L.rockStreak)));
+      .mul(float(1.0).sub(smoothstep(0.55, 0.8, groundNoise(vec2(wPos.x.sub(wPos.z).mul(0.23).add(groundNoise(wPos.xz.mul(0.09).add(wPos.y.mul(0.12))).mul(2.2)), wPos.y.mul(0.05)))).mul(L.rockStreak)));
     // Under trees the grass gives way to old leaves; banks are wet, the bed of a pond is mud.
     const map = mapAt(wPos);
     const litterK = smoothstep(0.25, 0.85, map.canopy.add(nMid.sub(0.5).mul(0.5)).add(dN.b.sub(0.5).mul(0.35))).mul(GL.litterMix).toVar();

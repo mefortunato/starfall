@@ -109,7 +109,7 @@ export class ForestPlan {
       // In the open they gather in thickets and at the foot of the cliffs, and leave real clearings between.
       const thick = Math.min(1, Math.max(0, (valueNoise(x * B.thicket.scale, z * B.thicket.scale, seed) - B.thicket.from) / 0.15)) * B.thicket.chance;
       const foot = !high && depth > -7 ? B.foot : 0;
-      if (hash2(gx, gz, seed) > Math.max(B.open + (B.edge - B.open) * Math.max(edge, g * 0.35), high ? 0 : thick, foot)) continue;
+      if (hash2(gx, gz, seed) > Math.max(B.open + (B.edge - B.open) * Math.max(smoothstep(B.rim[0], B.rim[1], edge), g * 0.35), high ? 0 : thick, foot)) continue;
       if (t.arena && Math.hypot(x, z) > t.arena.radius) continue;
       if (t.cities.some((c) => (x - c.x) ** 2 + (z - c.z) ** 2 < (c.radius + B.clearing) ** 2) || (this.exclude && this.exclude(x, z))) continue;
       const h = t.heightAt(x, z), steep = Math.hypot(t.heightAt(x + 1.5, z) - h, t.heightAt(x, z + 1.5) - h) / 1.5;

@@ -181,7 +181,9 @@ export class ForestKit {
     const alpha = leaf.a.mul(min(mip, 2.0).mul(0.14).add(1.0)).add(grain.sub(0.5).mul(L.nearGrain).sub(0.1).mul(far));
     const cut = (limit, a = alpha) => isLeaf.lessThan(0.5).or(a.greaterThan(limit));
     const here = ForestKit.drawn(view, iPos.xyz, from, to);
-    mat.maskNode = cut(L.alpha, alpha.mul(edge)).and(here);
+    // Nobody bumps into a bough, so one at the eye would fill the screen: what is within reach clears away.
+    const clear = smoothstep(L.atEye[0], L.atEye[1], length(positionView)).greaterThan(dither());
+    mat.maskNode = cut(L.alpha, alpha.mul(edge)).and(here).and(clear);
     mat.maskShadowNode = cut(L.alpha * 0.8).and(here);
 
     const side = pow(abs(n), vec3(4.0)), wx = side.x.div(side.x.add(side.z).add(1e-4));

@@ -18,7 +18,7 @@ export const FOREST = Object.freeze({
   bushes: Object.freeze({
     tint: Object.freeze([0.8, 0.95, 0.66]),
     list: Object.freeze([{ name: 'bushA', weight: 3 }, { name: 'bushB', weight: 2.4 }]),
-    cell: 3.4, open: 0.012, edge: 0.34, foot: 0.3, thicket: Object.freeze({ scale: 0.028, from: 0.68, chance: 0.42 }), scale: [0.6, 1.35], near: 20, clearing: 3, maxGradient: 0.95, seed: 0xb05,
+    cell: 3.4, open: 0.004, edge: 0.34, rim: [0.35, 0.95], foot: 0.3, thicket: Object.freeze({ scale: 0.028, from: 0.7, chance: 0.55 }), scale: [0.6, 1.35], near: 20, clearing: 3, maxGradient: 0.95, seed: 0xb05,
   }),
   // Small plants of flora.js: what grows in the open, under trees and in flower patches.
   under: Object.freeze({
@@ -50,6 +50,7 @@ export const FOREST = Object.freeze({
     farSharp: 0.6, farAlpha: 0.5, farGrain: 0.55, farThrough: 0.28,   // far cards: mip sharpening, cut-out, ragged outline, light through
     nearSharp: -0.8, nearGrain: 0.7,   // near leaves: mip bias, and how ragged small clumps get
     wood: 1.7,                     // brightness of trunks and branches
+    atEye: [0.75, 1.35],           // m from the eye: plants are gone .. whole
     dissolve: 0.4,                 // s a plant takes to dissolve from one level of detail to the next
     alpha: 0.42,                // leaf cut-off
     barkScale: 0.55,            // 1/m of the bark scan

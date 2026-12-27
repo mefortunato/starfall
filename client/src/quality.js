@@ -29,7 +29,7 @@ export const PRESETS = Object.freeze({
     exposure: 1,             // tone-mapping exposure (ACES) for this preset
     treeRadius: 300,         // m: trees are drawn within this distance of the camera (0 = none)
     treeLodDist: 13,         // m: full trees up to here, light ones up to treeCardDist, then one card each
-    treeCardDist: 38,
+    treeCardDist: 46,
     forestTexture: 'half',   // 'full' | 'half': size of the leaf atlas (read once at start)
     bushRadius: 60,          // m: shrubs are drawn within this distance
     treeDensity: 0.7,        // 0..1: share of the seed's trees kept (deterministic thinning)

@@ -15,7 +15,7 @@ import { GroundMap } from '../client/src/ground-map.js';
 import { GROUND_MAP } from '../client/src/ground-data.js';
 import { findPonds } from '../client/src/ponds-find.js';
 import { waveTexture } from '../client/src/ponds.js';
-import { pickWeighted } from '../client/src/vegetation-logic.js';
+import { pickWeighted, valueNoise } from '../client/src/vegetation-logic.js';
 import { PLANTS } from '../tools/vegetation/forest-recipe.mjs';
 import { PRESETS } from '../client/src/quality.js';
 
@@ -123,4 +123,14 @@ test('presets: Low draws the least', () => {
   const { low, medium, high } = PRESETS;
   for (const k of ['treeRadius', 'treeLodDist', 'treeCardDist', 'bushRadius', 'pondMarch', 'floraRadius']) assert.ok(low[k] <= medium[k] && medium[k] <= high[k], k);
   for (const p of [low, medium, high]) assert.ok(['half', 'full'].includes(p.forestTexture) && ['half', 'full'].includes(p.cloudTexture));
+});
+
+test('thicket noise is seeded, smooth and stays within 0..1', () => {
+  for (let i = 0; i < 400; i++) {
+    const x = i * 0.173 - 30, z = i * 0.311 - 50, v = valueNoise(x, z, 9);
+    assert.ok(v >= 0 && v <= 1);
+    assert.equal(v, valueNoise(x, z, 9));
+    assert.ok(Math.abs(v - valueNoise(x + 0.01, z, 9)) < 0.05);
+  }
+  assert.notEqual(valueNoise(3.4, 1.2, 9), valueNoise(3.4, 1.2, 10));
 });
