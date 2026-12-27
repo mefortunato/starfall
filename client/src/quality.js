@@ -155,7 +155,7 @@ export const PRESETS = Object.freeze({
     terrainSegments: 32,
     exposure: 1,
     treeRadius: 640,
-    treeLodDist: 28,
+    treeLodDist: 36,
     forestTexture: 'full',
     bushRadius: 190,
     treeDensity: 1,

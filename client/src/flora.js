@@ -84,8 +84,9 @@ export class Flora {
     if (this.kit) return;
     group.name = 'flora-kit';
     this.kit = kit;
+    this.view = ForestKit.view();
     this.uRange = [uniform(0), uniform(U.near), uniform(500)];
-    this.kitMats = [0, 1].map((i) => kit.nearMaterial(this.uRange[i], this.uRange[i + 1], { detail: false, bush: true, map: kit.tex.under, gain: U.gain }));
+    this.kitMats = [0, 1].map((i) => kit.nearMaterial(this.view, this.uRange[i], this.uRange[i + 1], { detail: false, bush: true, map: kit.tex.under, gain: U.gain }));
     this.plants = new Map();   // `${name}.${level}` -> kit mesh
     for (const name of new Set([...U.open, ...U.shade, ...U.flowers].map((e) => e.name))) for (const level of [0, 1]) {
       const m = kit.mesh(name, level, this.kitMats[level], U.capacity);
@@ -221,9 +222,11 @@ export class Flora {
     this.group.visible = R > 0 && !this.kit;
     if (this.kitGroup) this.kitGroup.visible = R > 0;
     if (R <= 0) return;
+    if (this.view) ForestKit.stepView(this.view, time);
     if (!this.dirty && this.center && (pos.x - this.center.x) ** 2 + (pos.z - this.center.z) ** 2 < F.rebuildMove * F.rebuildMove) return;
     this.center = { x: pos.x, z: pos.z };
     this.dirty = false;
+    if (this.view) ForestKit.moveView(this.view, pos, time);
     this.rebuild();
   }
 
@@ -300,8 +303,8 @@ export class Flora {
       const name = list[it.kind === KIND.flower ? it.color % list.length : pickWeighted(list, it.pick)].name;
       const t = { x: it.x, y: it.y, z: it.z, s: (0.75 + it.s * 0.55) * fade, rot: it.rot, lean: (it.tint - 0.5) * 0.2, lean2: (it.pick - 0.5) * 0.2 };
       const tone = [b * (1 + (dry[0] - 1) * it.dry), b * (1 + (dry[1] - 1) * it.dry), b * (1 + (dry[2] - 1) * it.dry)];
-      if (d < U.near * 1.1 + F.rebuildMove) ForestKit.put(this.plants.get(`${name}.0`), t, ...tone, 0);
-      if (d > U.near * 0.9 - F.rebuildMove) ForestKit.put(this.plants.get(`${name}.1`), t, ...tone, 0);
+      if (d < U.near + F.rebuildMove + 2) ForestKit.put(this.plants.get(`${name}.0`), t, ...tone, 0);
+      if (d > U.near - F.rebuildMove - 2) ForestKit.put(this.plants.get(`${name}.1`), t, ...tone, 0);
       return;
     }
     const s = it.s * (fade > 0.5 ? 1 : fade * 2), k = it.kind === KIND.pebbles ? 'pebble' : 'boulder', list = k === 'pebble' ? U.pebbles : U.boulders;

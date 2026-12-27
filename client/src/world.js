@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { CHUNK_SIZE, SEA_LEVEL } from '../../shared/constants.js';
 import { hash2 } from '../../shared/terrain.js';
+import { LOOK } from './look-data.js';
 import { getQuality, viewRadiusFor } from './quality.js';
 import { createTerrainMaterial, setGroundMap, setTerrainDetail } from './terrain-material.js';
 import { Trees } from './trees.js';
@@ -22,7 +23,7 @@ import { rockGeometry, surfaceMaterial } from './props.js';
 const MAX_VIEW_RADIUS = 8;   // chunks
 const SHADOW_SLACK = 1.35;   // chunks within shadowExtent x this of the camera cast shadows
 const BUILDS_PER_FRAME = 2;  // limits stutter while moving fast
-const BACKDROP_STEP = 16;    // m between the vertices of the far ground (a divisor of CHUNK_SIZE)
+const BACKDROP_STEP = 8;     // m between the vertices of the far ground (a divisor of CHUNK_SIZE)
 const BACKDROP_BEYOND = 90;  // m of it past the arena radius
 const PROP_CELL = 8;         // prop scatter grid inside a chunk
 
@@ -163,6 +164,20 @@ export class World {
         if (!this.chunks.has(key)) this.chunks.set(key, this.buildChunk(cx + dx, cz + dz));
       }
     }
+  }
+
+  /** Exposure for an eye at `eye`: eyes open up under a closed canopy (LOOK.adapt), and settle over a second or so. */
+  exposureAt(eye, dt) {
+    const A = LOOK.adapt, base = getQuality().exposure;
+    if (!this.groundMap) return base;
+    let cover = 0;
+    for (const [x, z] of [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]]) cover += this.groundMap.coverAt(eye.x + x, eye.z + z) / 5;
+    const low = Math.min(1, Math.max(0, 1 - (eye.y - this.terrain.heightAt(eye.x, eye.z) - A.height[0]) / (A.height[1] - A.height[0])));
+    const want = cover * low, cut = !this.eyeWas || this.eyeWas.distanceTo(eye) > 20;     // a jump of the camera settles at once
+    const k = cut ? 1 : 1 - Math.exp(-dt / A.seconds);
+    (this.eyeWas ??= new THREE.Vector3()).copy(eye);
+    this.shadeSeen = (this.shadeSeen ?? 0) + (want - (this.shadeSeen ?? 0)) * k;
+    return base * (1 + A.gain * this.shadeSeen);
   }
 
   /** The canopy and water map of the arena, once: after `clearing` is set, before anything is drawn. */

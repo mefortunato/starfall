@@ -28,8 +28,15 @@ export class GroundMap {
       splat(shade, t.x - (SUN_DIR.x / flat) * d, t.z - (SUN_DIR.z / flat) * d, r * 1.3, 0.8);
     }
     for (const p of ponds) {
-      const [x0, z0, x1, z1] = p.bbox, at = (v) => Math.floor((v + R) / m), b = G.bank;
-      for (let j = at(z0 - b); j <= at(z1 + b); j++) for (let i = at(x0 - b); i <= at(x1 + b); i++) if (i >= 0 && j >= 0 && i < N && j < N) level[j * N + i] = p.level;
+      // Only ground close to the flooded cells knows the level, so a hollow behind the bank stays dry land; it eases off outwards.
+      const at = (v) => Math.floor((v + R) / m), b = G.bank;
+      for (let c = 0; c < p.cells.length; c += 2) {
+        const x = p.cells[c], z = p.cells[c + 1];
+        for (let j = Math.max(0, at(z - b)); j <= Math.min(N - 1, at(z + b)); j++) for (let i = Math.max(0, at(x - b)); i <= Math.min(N - 1, at(x + b)); i++) {
+          const d = Math.hypot((i + 0.5) * m - R - x, (j + 0.5) * m - R - z), k = j * N + i;
+          if (d < b) level[k] = Math.max(level[k], p.level - Math.max(0, d - b * 0.5) * G.bankFall);
+        }
+      }
     }
     const data = new Uint16Array(N * N * 4);
     for (let k = 0; k < N * N; k++) { data[k * 4] = half(cover[k]); data[k * 4 + 1] = half(shade[k]); data[k * 4 + 2] = half(level[k]); data[k * 4 + 3] = half(1); }

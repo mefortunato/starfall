@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, abs, asin, atan, attribute, cameraPosition, cameraViewMatrix, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, length, log2, max, mix, normalMap, normalize,
-  positionView, positionWorld, pow, screenCoordinate, select, sign, sin, smoothstep, texture, uniform, uv as uvOf, varying, vec2, vec3, vec4,
+  Fn, abs, asin, atan, attribute, cameraPosition, cameraViewMatrix, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, length, log2, max, min, mix, normalMap, normalize,
+  positionView, positionWorld, pow, screenCoordinate, select, sign, sin, smoothstep, step, texture, uniform, uv as uvOf, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { FOREST as F } from './forest-data.js';
 import { LOOK } from './look-data.js';
@@ -120,14 +120,31 @@ export class ForestKit {
     for (const k of ['iPos', 'iShape', 'iTint']) { const a = mesh.geometry.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, mesh.geometry.instanceCount * 4); a.needsUpdate = true; }
   }
 
-  /** Share of the way through the hand-over at distance `at` (0 before, 1 after). */
-  static cross(d, at) { return smoothstep(at.mul(1 - F.look.fade), at.mul(1 + F.look.fade), d); }
+  /**
+   * Where the levels of detail are measured from. Moving it (`moveView`) hands over the plants whose level changed in a short
+   * dissolve; a picture at rest never holds a half-dissolved plant.
+   */
+  static view() { return { was: uniform(new THREE.Vector3(0, 1e6, 0)), now: uniform(new THREE.Vector3(0, 1e6, 0)), t: uniform(1), start: 0 }; }
+  static moveView(view, eye, time) {
+    const near = view.now.value.distanceTo(eye) < F.near.slack;
+    view.was.value.copy(near ? view.now.value : eye);
+    view.now.value.copy(eye);
+    view.start = time;
+    view.t.value = near ? 0 : 1;
+  }
+  static stepView(view, time) { if (view.t.value < 1) view.t.value = Math.min(1, Math.max(0, (time - view.start) / F.look.dissolve)); }
+  /** Mask of an instance at `at` drawn from `from` to `to` metres: neighbouring levels share out the pixels of a dissolve. */
+  static drawn(view, at, from, to) {
+    const inside = (eye) => { const d = at.sub(eye).length(); return step(from, d).mul(float(1.0).sub(step(to, d))); };
+    const a = inside(view.was), b = inside(view.now), w = varying(vec2(mix(a, b, view.t), b.sub(a))), noise = dither();
+    return select(w.y.greaterThan(-0.5), noise.lessThan(w.x), noise.greaterThanEqual(float(1.0).sub(w.x)));
+  }
 
   /**
    * Material of near plants, drawn between the distances `from` and `to` (uniforms, m from the eye). `detail`: bark and leaf
    * normal maps. `bush`: a low plant (little sway, no dark trunks). `map`: its cut-out leaf texture.
    */
-  nearMaterial(from, to, { detail = true, bush = false, map = this.tex.leaf, gain = F.look.gain } = {}) {
+  nearMaterial(view, from, to, { detail = true, bush = false, map = this.tex.leaf, gain = F.look.gain } = {}) {
     const L = F.look, W = F.wind, tex = this.tex;
     const mat = new MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
     const plant = attribute('plant', 'vec4'), iPos = attribute('iPos', 'vec4'), iShape = attribute('iShape', 'vec4'), iTint = attribute('iTint', 'vec4');
@@ -147,7 +164,6 @@ export class ForestKit {
       .add(flutter.mul(clamp(plant.w.mul(3.0), 0.0, 1.0)).mul(W.flutter).mul(vUv.x.greaterThan(0.0).select(1.0, 0.0)));
     mat.positionNode = iPos.xyz.add(local).add(lean).add(blow);
 
-    const d = varying(iPos.xyz.sub(this.uEye).length());
     const n = varying(turn(attribute('normal', 'vec4').xyz, c, s)), isLeaf = varying(vUv.x.greaterThan(0.0).select(1.0, 0.0));
     const uv = varying(vUv), tint = varying(iTint.rgb), base = varying(vCol), p = varying(local);
     const shade = varying(mix(1.0, mix(1.0 - L.crowd, 1.0, smoothstep(1.0, 9.0, local.y)), bush ? 0.0 : iTint.w));
@@ -155,13 +171,15 @@ export class ForestKit {
     // Cut-out: thin leaves keep their cover in the small mip levels.
     const size = map.image.width;
     const mip = max(log2(max(length(dFdx(uv)), length(dFdy(uv))).mul(size)), 0.0);
-    const leaf = texture(map, uv);
+    const leaf = texture(map, uv).bias(L.nearSharp).toVar();
     // Cards seen edge-on would read as streaks: they thin out instead.
     const face = normalize(cross(dFdx(positionView), dFdy(positionView))), edge = smoothstep(0.04, 0.34, abs(dot(face, normalize(positionView))));
-    const alpha = leaf.a.mul(mip.mul(0.16).add(1.0));
+    const far = smoothstep(1.2, 3.2, mip);
+    // ... but a clump that has shrunk to a few dozen pixels would close to one big leaf: a grain on the card opens it again.
+    const grain = groundNoise(uv.mul(size * 0.06)).add(groundNoise(uv.mul(size * 0.13).add(7.3))).mul(0.5);
+    const alpha = leaf.a.mul(min(mip, 2.0).mul(0.14).add(1.0)).add(grain.sub(0.5).mul(L.nearGrain).sub(0.1).mul(far));
     const cut = (limit, a = alpha) => isLeaf.lessThan(0.5).or(a.greaterThan(limit));
-    const noise = dither();
-    const here = noise.greaterThanEqual(ForestKit.cross(d, to)).and(noise.lessThan(ForestKit.cross(d, from).add(from.lessThan(0.01).select(1.0, 0.0))));
+    const here = ForestKit.drawn(view, iPos.xyz, from, to);
     mat.maskNode = cut(L.alpha, alpha.mul(edge)).and(here);
     mat.maskShadowNode = cut(L.alpha * 0.8).and(here);
 
@@ -169,7 +187,7 @@ export class ForestKit {
     const bx = texture(tex.bark, vec2(p.z, p.y.negate()).mul(L.barkScale)), bz = texture(tex.bark, vec2(p.x, p.y.negate()).mul(L.barkScale));
     const bark = mix(bz, bx, wx).toVar();
     const ao = mix(L.aoFloor, 1.0, base.a);
-    const wood = pow(base.rgb, vec3(2.2)).mul(detail ? pow(bark.r, 2.2).mul(4.0) : 1.0);
+    const wood = pow(base.rgb, vec3(2.2)).mul(detail ? pow(bark.r, 2.2).mul(4.0 * L.wood) : L.wood);
     const col = mix(wood, leaf.rgb.mul(base.rgb).mul(1.2).mul(gain), isLeaf).mul(tint).mul(ao).mul(shade).toVar();
     mat.colorNode = col;
     mat.roughnessNode = mix(0.92, 0.74, isLeaf);
@@ -177,7 +195,7 @@ export class ForestKit {
     const nView = cameraViewMatrix.mul(vec4(normalize(n), 0.0)).xyz;
     let through = float(0.6);
     if (detail) {
-      const ln = texture(tex.leafNormal, uv);
+      const ln = texture(tex.leafNormal, uv).bias(L.nearSharp);
       through = ln.b;
       const e = ln.rg.mul(2.0).sub(1.0);
       const p1 = dFdx(positionView), p2 = dFdy(positionView), u1 = dFdx(uv), u2 = dFdy(uv);
@@ -188,7 +206,8 @@ export class ForestKit {
       const nBark = nView.add(cameraViewMatrix.mul(vec4(vec3(g.x.mul(float(1.0).sub(wx)), g.y, g.x.mul(wx)), 0.0)).xyz);
       mat.normalNode = normalize(mix(nBark, nLeaf, isLeaf));
     } else mat.normalNode = normalize(nView);
-    mat.emissiveNode = col.mul(sunTint).mul(ForestKit.back(n, through)).mul(isLeaf).mul(ao);
+    // Light from above also seeps through the crowns: leaves seen from below in the shade are green, not black.
+    mat.emissiveNode = col.mul(sunTint).mul(ForestKit.back(n, through).mul(ao).add(through.mul(L.seep))).mul(isLeaf);
     return mat;
   }
 
@@ -224,7 +243,7 @@ export class ForestKit {
    * Every tree of the map beyond the distance `from`, up to `to`, as one mesh. `trees`: [{ x, y, z, s, rot, lean, lean2, sheet (row in
    * FOREST.sheet), r, g, b, crowd }].
    */
-  farMesh(trees, from, to) {
+  farMesh(trees, view, from, to) {
     const L = F.look, S = F.farSheet, tex = this.tex, n = trees.length;
     const geo = new THREE.InstancedBufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
@@ -257,26 +276,29 @@ export class ForestKit {
       const row = select(e.lessThan(20.0), e.div(20.0), select(e.lessThan(45.0), e.sub(20.0).div(25.0).add(1.0), e.sub(45.0).div(30.0).add(2.0)));
       return vec2(atan(V.x.mul(c).sub(V.z.mul(s)), V.x.mul(s).add(V.z.mul(c))).div(Math.PI * 2).mul(S.az).add(S.az), row);
     };
-    const toEye = normalize(this.uEye.sub(mid)), d = varying(iPos.xyz.sub(this.uEye).length());
+    const toEye = normalize(this.uEye.sub(mid));
     mat.positionNode = card(toEye);
     mat.castShadowPositionNode = card(sunDir);
     // Trees shade each other, not themselves: the shadow lookup sits in front of the card, towards the sun.
     mat.receivedShadowPositionNode = positionWorld.add(sunDir.mul(varying(reach.mul(1.15))));
 
     const q = varying(corner), block = varying(vec2(iShape.z.mod(2.0).mul(S.blockW), floor(iShape.z.div(2.0)).mul(S.blockH)));
-    const noise = dither();
-    // Pixels near the border between two baked views take one or the other by the dither: no double image, no jump.
+    // The baked view nearest to a direction; a change of view dissolves like a change of level.
+    const nearest = (V) => { const v = pose(V); return varying(vec2(floor(v.x.add(0.5)).mod(S.az), clamp(floor(v.y.add(0.5)), 0.0, S.rows - 1))); };
+    const eyeOf = (eye) => nearest(normalize(eye.sub(mid)));
     const sample = (view) => {
-      const col = floor(view.x.add(0.5).add(noise.sub(0.5).mul(0.12))).mod(S.az), row = clamp(floor(view.y.add(0.5).add(noise.sub(0.5).mul(0.12))), 0.0, S.rows - 1);
+      const col = floor(view.x.add(0.5)), row = floor(view.y.add(0.5));
       const inTile = vec2(q.x.mul(0.5).add(0.5), float(0.5).sub(q.y.mul(0.5))).mul(S.tile - 2).add(1.0);
       return { uv: block.add(vec2(col, row).mul(S.tile)).add(inTile).div(vec2(S.w, S.h)), smooth: inTile.div(vec2(S.w, S.h)) };
     };
-    const eyeView = sample(varying(pose(toEye))), sunView = sample(varying(pose(sunDir)));
-    const pick = (map, v) => texture(map, v.uv).grad(dFdx(v.smooth), dFdy(v.smooth));
+    const eyeView = sample(mix(eyeOf(view.was), eyeOf(view.now), step(dither(), view.t))), sunView = sample(nearest(sunDir));
+    const pick = (map, v) => texture(map, v.uv).grad(dFdx(v.smooth).mul(L.farSharp), dFdy(v.smooth).mul(L.farSharp));
     const leaf = pick(tex.far, eyeView).toVar();
-    const mip = max(log2(max(length(dFdx(eyeView.smooth)), length(dFdy(eyeView.smooth))).mul(S.w)), 0.0);
-    const here = noise.lessThan(ForestKit.cross(d, from)).and(noise.greaterThanEqual(smoothstep(to.mul(0.9), to, d)));
-    mat.maskNode = here.and(leaf.a.mul(mip.mul(0.1).add(1.0)).greaterThan(L.alpha));
+    const here = ForestKit.drawn(view, iPos.xyz, from, to);
+    // Small mip levels turn a crown into a smooth lump: a fine grain fixed to the tree breaks its outline up again.
+    // Around the foot of the card the cut-out is generous, or thin trunks would vanish and leave a crown in the air.
+    const grain = groundNoise(q.mul(23.0).add(varying(iPos.xz))).add(groundNoise(q.mul(51.0).add(varying(iPos.zx)))).mul(0.5);
+    mat.maskNode = here.and(leaf.a.greaterThan(select(abs(q.x).lessThan(0.09).and(q.y.lessThan(0.25)), 0.2, grain.sub(0.5).mul(L.farGrain).add(L.farAlpha))));
     mat.maskShadowNode = here.and(pick(tex.far, sunView).a.greaterThan(L.alpha));
 
     const h = varying(corner.y.add(1.0).mul(reach));
@@ -285,7 +307,7 @@ export class ForestKit {
     mat.colorNode = col;
     const N = turn(pick(tex.farNormal, eyeView).xyz.mul(2.0).sub(1.0), varying(c), varying(s)).toVar();
     mat.normalNode = normalize(cameraViewMatrix.mul(vec4(normalize(N), 0.0)).xyz);
-    mat.emissiveNode = col.mul(sunTint).mul(ForestKit.back(N, float(0.5)));
+    mat.emissiveNode = col.mul(sunTint).mul(ForestKit.back(N, float(L.farThrough)));
 
     const mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false;

@@ -11,7 +11,7 @@ import {
   perspectiveDepthToViewZ, positionView, positionWorld, pow, reflect, screenCoordinate, screenUV, smoothstep, texture, uniform, vec2, vec3, vec4, viewportDepthTexture, viewportSharedTexture,
 } from 'three/tsl';
 import { PONDS as P } from './ponds-data.js';
-import { findPonds, nearPond } from './ponds-find.js';
+import { besideWater, findPonds, nearPond } from './ponds-find.js';
 import { LOOK } from './look-data.js';
 import { SUN_DIR, skyWithClouds } from './sky.js';
 import { getQuality } from './quality.js';
@@ -193,12 +193,12 @@ export class Ponds {
     for (const p of this.list) {
       const [x0, z0, x1, z1] = p.bbox;
       const nx = Math.ceil((x1 - x0) / step) + 1, nz = Math.ceil((z1 - z0) / step) + 1;
-      const base = pos.length / 3;
+      const base = pos.length / 3, wet = besideWater(p, 4);
       for (let j = 0; j < nz; j++) {
         for (let i = 0; i < nx; i++) {
           const x = x0 + i * step, z = z0 + j * step;
           pos.push(x, p.level, z);
-          depth.push(p.level - t.heightAt(x, z));
+          depth.push(wet(x, z) ? p.level - t.heightAt(x, z) : -1);
         }
       }
       for (let j = 0; j < nz - 1; j++) {
@@ -232,7 +232,7 @@ export class Ponds {
     if (!this.edge) this.edge = this.buildEdge();
     this.edge.group.visible = true;
     for (const [mesh, n] of this.edge.meshes) { if (mesh.isInstancedMesh) mesh.count = Math.floor(n * share); else mesh.geometry.instanceCount = Math.floor(n * share); }
-    for (const [mesh] of this.edge.meshes) mesh.castShadow = !!preset.shadows;
+    for (const [mesh] of this.edge.meshes) mesh.castShadow = !!preset.shadows && !mesh.geometry.isInstancedBufferGeometry;   // thin blades would only shade themselves
   }
 
   buildEdge() {
@@ -241,11 +241,13 @@ export class Ponds {
     const cell = 1.6;
     for (const [pi, p] of this.list.entries()) {
       const [x0, z0, x1, z1] = p.bbox;
+      const beside = besideWater(p, 7);
       const gx0 = Math.floor((x0 - 6) / cell), gx1 = Math.ceil((x1 + 6) / cell), gz0 = Math.floor((z0 - 6) / cell), gz1 = Math.ceil((z1 + 6) / cell);
       for (let gz = gz0; gz <= gz1; gz++) {
         for (let gx = gx0; gx <= gx1; gx++) {
           const k = hash2(gx, gz, seed + pi * 31);
           const x = (gx + hash2(gx, gz, seed + 1)) * cell, z = (gz + hash2(gx, gz, seed + 2)) * cell;
+          if (!beside(x, z)) continue;
           const h = t.heightAt(x, z), wet = p.level - h;      // > 0 in the water, < 0 on the bank
           if (wet > 0.55 || wet < -E.ring[1] * 0.55) continue;
           // Bank slope: how quickly the ground rises, to keep reeds on gentle shores.
@@ -279,8 +281,8 @@ export class Ponds {
     const group = new THREE.Group(), meshes = [];
     group.name = 'pond-edge';
     if (this.kit) {
-      const U = FOREST.under, all = uniform(400);
-      this.kitMat ||= this.kit.nearMaterial(uniform(0), all, { detail: false, bush: true, map: this.kit.tex.under, gain: U.gain });
+      const U = FOREST.under, all = uniform(1e9);
+      this.kitMat ||= this.kit.nearMaterial(ForestKit.view(), uniform(0), all, { detail: false, bush: true, map: this.kit.tex.under, gain: U.gain });
       U.reeds.forEach((e, i) => {
         const items = reeds.filter((r) => pickWeighted(U.reeds, r.t) === i).sort((a, b) => a.rank - b.rank), mesh = this.kit.mesh(e.name, 0, this.kitMat, Math.max(1, items.length));
         for (const r of items) { const b = 0.6 + r.t * 0.25; ForestKit.put(mesh, { ...r, lean: (r.rank - 0.5) * 0.25, lean2: (r.t - 0.5) * 0.25 }, b, b, b * 0.8, 0); }

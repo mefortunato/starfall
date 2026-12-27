@@ -16,6 +16,7 @@ import { GROUND_MAP } from '../client/src/ground-data.js';
 import { findPonds } from '../client/src/ponds-find.js';
 import { waveTexture } from '../client/src/ponds.js';
 import { pickWeighted } from '../client/src/vegetation-logic.js';
+import { PLANTS } from '../tools/vegetation/forest-recipe.mjs';
 import { PRESETS } from '../client/src/quality.js';
 
 const terrainOf = (seed, opts) => mapTerrain(generateMap(seed, opts));
@@ -70,7 +71,7 @@ test('without the kit (Node, a failed load) the built-in trees are drawn', () =>
 test('every plant the data names is in the shipped models, sound and light', () => {
   const forest = readForest(bin('forest.bin')), under = readForest(bin('undergrowth.bin'));
   for (const k of KINDS) for (const e of FOREST.mix[k]) assert.ok(forest[e.name] && !forest[e.name].bush, e.name);
-  assert.deepEqual([...FOREST.sheet].sort(), Object.keys(forest).filter((n) => !forest[n].bush).sort(), 'the far sheet has a block per tree');
+  assert.deepEqual(FOREST.sheet, Object.keys(PLANTS).filter((n) => !PLANTS[n].bush), 'the far sheet holds the trees in the order they were baked');
   for (const e of FOREST.bushes.list) assert.ok(forest[e.name]?.bush, e.name);
   for (const list of Object.values(FOREST.under).filter(Array.isArray)) for (const e of list) assert.ok(under[e.name], e.name);
   for (const [name, p] of Object.entries({ ...forest, ...under })) {

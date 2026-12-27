@@ -162,15 +162,16 @@ test('pond edge: reeds and rocks sit on the banks, more on higher presets', () =
   const { terrain } = setup(1001);
   const ponds = new Ponds(new THREE.Scene(), terrain);
   ponds.setDetail(PRESETS.high);
-  const high = ponds.edge.reeds.count;
+  const reeds = () => ponds.edge.meshes.find(([m]) => m.name === 'pond-reeds')[0];   // the built-in shapes: no kit in Node
+  const high = reeds().count;
   ponds.setDetail(PRESETS.low);
-  const low = ponds.edge.reeds.count;
+  const low = reeds().count;
   assert.ok(high > 20, `${high} reeds at High`);
   assert.ok(low > 0 && low < high, `Low keeps fewer reeds (${low} < ${high})`);
   const m = new THREE.Matrix4(), p = new THREE.Vector3();
   const list = findPonds(terrain);
   for (let i = 0; i < Math.min(40, high); i++) {
-    ponds.edge.reeds.getMatrixAt(i, m);
+    reeds().getMatrixAt(i, m);
     p.setFromMatrixPosition(m);
     const near = list.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < Math.max(q.bbox[2] - q.bbox[0], q.bbox[3] - q.bbox[1]) / 2 + 8);
     assert.ok(near, 'a reed stands at a pond');

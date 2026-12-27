@@ -4,7 +4,8 @@ export const GROUND_MAP = Object.freeze({
   reach: 640,                // ... over -reach..reach metres
   crown: [6.2, 3.4],         // m: crown radius of a broadleaf and a conifer at scale 1
   height: [7.5, 9.5],        // m: height of the middle of their crowns
-  bank: 14,                  // m around a pond that know its water level
+  bank: 7,                   // m around a pond's water that know its level ...
+  bankFall: 0.25,            // ... which counts as this much lower per metre in the outer half
   dry: -100,                 // level where there is no water near
 });
 export const GROUND_LOOK = Object.freeze({

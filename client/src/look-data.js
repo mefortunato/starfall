@@ -36,6 +36,8 @@ export const LOOK = Object.freeze({
       position: [-430, 265, -470], radius: 92, opacity: 0.72, bands: ['#8f7fb2', '#d9c8e4', '#f3e6ea'], ring: '#efdcc8', ringRange: [1.38, 2.15],
     }),
   }),
+  // Exposure under trees: up to 1 + gain where the canopy is closed, for eyes lower than `height` m (none above the second).
+  adapt: Object.freeze({ gain: 0.55, height: [4, 9], seconds: 0.9 }),
   lighting: Object.freeze({
     ibl: Object.freeze({
       intensity: 0.85,       // environment map strength when preset.ibl is true

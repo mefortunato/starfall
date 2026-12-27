@@ -149,6 +149,7 @@ export class Trees {
     if (this.kit) return;
     this.kit = kit;
     if (this.builtIn) this.dropBuiltIn();
+    this.view = ForestKit.view();
     this.uSwitch = Array.from({ length: 6 }, () => uniform(0));   // from, LOD0 | LOD1, LOD1 | card, out of sight, bush LOD0 | LOD1, bushes end
     this.applyDetail();
   }
@@ -159,7 +160,7 @@ export class Trees {
     const key = `${p.terrainShader}`;
     if (this.near?.key !== key) {
       this.dropNear();
-      const detail = p.terrainShader === 'full', m = (i, j, more) => this.kit.nearMaterial(u[i], u[j], { detail, ...more });
+      const detail = p.terrainShader === 'full', m = (i, j, more) => this.kit.nearMaterial(this.view, u[i], u[j], { detail, ...more });
       const mats = [m(0, 1), m(1, 2), m(1, 3), m(0, 4, { bush: true }), m(4, 5, { bush: true, detail: false })];   // LOD0, LOD1, dead wood, bush LOD0, bush LOD1
       this.near = { key, mats, meshes: new Map() };
     }
@@ -191,7 +192,7 @@ export class Trees {
     const trees = this.grow().filter((t) => t.kind !== 2);
     if (!trees.length) return;
     this.farRanks = trees.map((t) => t.rank);
-    this.far = this.kit.farMesh(trees, this.uSwitch[2], this.uSwitch[3]);
+    this.far = this.kit.farMesh(trees, this.view, this.uSwitch[2], this.uSwitch[3]);
     this.far.receiveShadow = true;
     this.group.add(this.far);
     this.sizeFar();
@@ -220,7 +221,7 @@ export class Trees {
   /** Refills the near lists around the eye: each tree joins every level whose range (plus some slack) it is in. */
   fillNear(eye) {
     const p = this.preset, near = p.treeLodDist, L = F.look, slack = F.near.slack, l1 = near * L.lod1;
-    const out0 = near * (1 + L.fade) + slack, in1 = near * (1 - L.fade) - slack, out1 = l1 * (1 + L.fade) + slack;
+    const out0 = near + slack, in1 = near - slack, out1 = l1 + slack;
     for (const m of this.near.meshes.values()) ForestKit.clear(m);
     const add = (t, level) => ForestKit.put(this.nearMesh(t.plant, level), t, t.r, t.g, t.b, t.crowd);
     const R = Math.max(out1, Math.min(p.treeRadius, 260)), at = (v) => Math.floor(v / CHUNK_SIZE);
@@ -232,10 +233,10 @@ export class Trees {
       if (d < out0) add(t, 0);
       if (d > in1 && d < out1) add(t, 1);
     }
-    const B = p.bushRadius, b0 = this.uSwitch[4].value * (1 + L.fade) + slack, b1 = this.uSwitch[4].value * (1 - L.fade) - slack;
+    const B = p.bushRadius, b0 = this.uSwitch[4].value + slack, b1 = this.uSwitch[4].value - slack;
     for (let cz = at(eye.z - B); cz <= at(eye.z + B); cz++) for (let cx = at(eye.x - B); cx <= at(eye.x + B); cx++) for (const t of this.plan.chunkBushes(cx, cz)) {
       const d = Math.hypot(t.x - eye.x, t.z - eye.z, t.y - eye.y);
-      if (d > B * (1 + L.fade) + slack || t.rank >= p.treeDensity) continue;
+      if (d > B + slack || t.rank >= p.treeDensity) continue;
       if (!t.plant) { t.plant = F.bushes.list[pickWeighted(F.bushes.list, t.pick)].name; const b = 1 + (t.tint - 0.5) * 2 * T.tint, h = (t.hue - 0.5) * 2 * T.hueShift; [t.r, t.g, t.b] = [b * (1 + h), b, b * (1 - h)]; t.crowd = 0; }
       if (d < b0) add(t, 3);
       if (d > b1) add(t, 4);
@@ -292,10 +293,12 @@ export class Trees {
     this.kit?.setView(time, eye);
     if (this.kit) {
       if (!this.far) this.growFar();
+      ForestKit.stepView(this.view, time);
       const c = this.center;
       if (!this.dirty && c && Math.hypot(eye.x - c.x, eye.y - c.y, eye.z - c.z) < F.near.step) return;
       this.center = { x: eye.x, y: eye.y, z: eye.z };
       this.dirty = false;
+      ForestKit.moveView(this.view, eye, time);
       this.fillNear(eye);
       return;
     }

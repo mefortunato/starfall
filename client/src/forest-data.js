@@ -8,7 +8,7 @@ export const FOREST = Object.freeze({
     under: '/models/undergrowth.bin', underLeaf: '/textures/undergrowth.webp', rock: '/textures/rocks.webp', rockNormal: '/textures/rocks_n.webp',
   }),
   // Species mixes: plant names of forest.bin with weights. The far sheet holds the trees in the order of `sheet`.
-  sheet: Object.freeze(['oliveA', 'oliveB', 'feather', 'ash', 'firA', 'firB', 'pineA', 'pineC']),
+  sheet: Object.freeze(['oliveA', 'oliveB', 'ash', 'feather', 'firA', 'firB', 'pineA', 'pineC']),
   mix: Object.freeze({
     broadleaf: Object.freeze([{ name: 'ash', weight: 3.4 }, { name: 'feather', weight: 2.2 }, { name: 'oliveA', weight: 2.2 }, { name: 'oliveB', weight: 1.4 }]),
     conifer: Object.freeze([{ name: 'firA', weight: 2.2 }, { name: 'firB', weight: 1.8 }, { name: 'pineA', weight: 1.6 }, { name: 'pineC', weight: 1.6 }]),
@@ -45,11 +45,15 @@ export const FOREST = Object.freeze({
   }),
   coniferHeight: [24, 60],      // m of height over which conifers take over
   look: Object.freeze({
-    fade: 0.05,                 // half width of the dithered LOD cross-fade, share of the switch distance
-    lod1: 2.3,                  // the far sheet takes over at treeLodDist x this
+    seep: 0.09,                    // sky and sun light that seeps through leaves everywhere
+    farSharp: 0.6, farAlpha: 0.5, farGrain: 0.55, farThrough: 0.28,   // far cards: mip sharpening, cut-out, ragged outline, light through
+    nearSharp: -0.8, nearGrain: 0.95,   // near leaves: mip bias, and how ragged small clumps get
+    wood: 1.7,                     // brightness of trunks and branches
+    dissolve: 0.4,                 // s a plant takes to dissolve from one level of detail to the next
+    lod1: 1.75,                  // the far sheet takes over at treeLodDist x this
     alpha: 0.42,                // leaf cut-off
     barkScale: 0.55,            // 1/m of the bark scan
-    aoFloor: 0.35,              // darkest occlusion inside a crown (also baked into the far sheet)
+    aoFloor: 0.45,              // darkest occlusion inside a crown (also baked into the far sheet)
     through: 0.62,              // sunlight let through leaves seen against the sun
     wrap: 0.3,                  // soft light on the shaded side of a crown
     crowd: 0.28,                // how dark the lower trunks of closed woodland get

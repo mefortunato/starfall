@@ -38,7 +38,7 @@ export const TERRAIN_LOOK = Object.freeze({
   farMix: 0.72,
   heightBlend: 0.55,          // how strongly the layers' height maps shape the seams
   ledgeMoss: 0.75,            // grass on upward-facing cliff ledges
-  grade: Object.freeze({ grass: [0.92, 0.84, 0.62], dry: [1.2, 0.98, 0.55], earth: [0.6, 0.74, 0.86], rockWarm: [1.12, 1.0, 0.86], rockCool: [0.84, 0.92, 1.02] }),
+  grade: Object.freeze({ grass: [0.86, 0.82, 0.86], dry: [1.12, 0.96, 0.78], earth: [0.6, 0.74, 0.86], rockWarm: [1.12, 1.0, 0.86], rockCool: [0.84, 0.92, 1.02] }),
   normalStrength: 1.15,       // normal perturbation strength at uDetail = 1
   steppeDirtShift: 0.04,      // Dry Steppe exposes earth on gentler slopes
   hillRockShift: 0.05,        // Rolling Foothills exposes rock earlier

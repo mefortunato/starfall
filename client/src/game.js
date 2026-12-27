@@ -700,6 +700,7 @@ export class Game {
       ? new THREE.Vector3(this.commanderCtl.target.x, 0, this.commanderCtl.target.y)
       : cam.position;
     this.world.update(focus, cam.position);
+    this.renderer.toneMappingExposure = this.world.exposureAt(cam.position, dt);
     const t = now / 1000;
     for (const s of this.structures.values()) {
       if (s.view.group.position.distanceToSquared(cam.position) < 500 * 500) s.view.update(dt, t, cam.position);
