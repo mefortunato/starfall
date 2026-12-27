@@ -38,3 +38,5 @@
   #hud .gmb-stand button b { font-size: 12px; margin-bottom: 0; }
 }
 @media (max-width: 860px) { #hud #cmdbar { gap: 3px; } #hud #cmdbar .bb { padding-top: 2px; padding-bottom: 2px; } } /* room for Feint and False order */
+/* The notices under the clock share one row in a small window: a second row would push the columns into the build bar. */
+@media (max-width: 860px) { #hud [data-hud-panel='assault-chip'], #hud [data-hud-panel='raid-chip'], #hud [data-hud-panel='gambit-chip'] { font-size: 11px; padding: 3px 6px; } }

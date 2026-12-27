@@ -1170,7 +1170,8 @@ try {
     await page.waitForTimeout(1200);
     const reek = await sys('scent');
     console.log('    scent:', JSON.stringify(reek));
-    need(reek.marks.length === 1 && /going for the enemy/.test(reek.chip ?? ''), 'the raid is announced', reek);
+    // the enemy's bots may have smeared a building of ours meanwhile: then it splits up
+    need(reek.marks.some(([sid, by]) => sid === hut.id && by === 0) && reek.raid?.to[1] === 1 && /for the enemy|for both sides/.test(reek.chip ?? ''), 'the raid is announced', reek);
     await page.screenshot({ path: path.join(out, 'gambits-scent.png') });
 
     // The commander's side.
