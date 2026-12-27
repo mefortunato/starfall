@@ -282,7 +282,7 @@ export class Ponds {
     group.name = 'pond-edge';
     if (this.kit) {
       const U = FOREST.under, all = uniform(1e9);
-      this.kitMat ||= this.kit.nearMaterial(ForestKit.view(), uniform(0), all, { detail: false, bush: true, map: this.kit.tex.under, gain: U.gain });
+      this.kitMat ||= this.kit.nearMaterial(ForestKit.view(), uniform(0), all, { detail: false, bush: true, map: this.kit.tex.under, gain: U.gain * 0.7 });
       U.reeds.forEach((e, i) => {
         const items = reeds.filter((r) => pickWeighted(U.reeds, r.t) === i).sort((a, b) => a.rank - b.rank), mesh = this.kit.mesh(e.name, 0, this.kitMat, Math.max(1, items.length));
         for (const r of items) { const b = 0.6 + r.t * 0.25; ForestKit.put(mesh, { ...r, lean: (r.rank - 0.5) * 0.25, lean2: (r.t - 0.5) * 0.25 }, b, b, b * 0.8, 0); }

@@ -121,6 +121,6 @@ test('the wave map tiles and is the same every time', () => {
 
 test('presets: Low draws the least', () => {
   const { low, medium, high } = PRESETS;
-  for (const k of ['treeRadius', 'treeLodDist', 'bushRadius', 'pondMarch', 'floraRadius']) assert.ok(low[k] <= medium[k] && medium[k] <= high[k], k);
+  for (const k of ['treeRadius', 'treeLodDist', 'treeCardDist', 'bushRadius', 'pondMarch', 'floraRadius']) assert.ok(low[k] <= medium[k] && medium[k] <= high[k], k);
   for (const p of [low, medium, high]) assert.ok(['half', 'full'].includes(p.forestTexture) && ['half', 'full'].includes(p.cloudTexture));
 });

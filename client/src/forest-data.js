@@ -16,6 +16,7 @@ export const FOREST = Object.freeze({
   }),
   // Shrubs grow at the edge of the woods and here and there in the open: [chance in open ground, chance at a wood's edge] per cell.
   bushes: Object.freeze({
+    tint: Object.freeze([0.8, 0.95, 0.66]),
     list: Object.freeze([{ name: 'bushA', weight: 3 }, { name: 'bushB', weight: 2.4 }]),
     cell: 4.2, open: 0.035, edge: 0.3, scale: [0.6, 1.35], near: 20, clearing: 3, maxGradient: 0.95, seed: 0xb05,
   }),
@@ -50,7 +51,6 @@ export const FOREST = Object.freeze({
     nearSharp: -0.8, nearGrain: 0.95,   // near leaves: mip bias, and how ragged small clumps get
     wood: 1.7,                     // brightness of trunks and branches
     dissolve: 0.4,                 // s a plant takes to dissolve from one level of detail to the next
-    lod1: 1.75,                  // the far sheet takes over at treeLodDist x this
     alpha: 0.42,                // leaf cut-off
     barkScale: 0.55,            // 1/m of the bark scan
     aoFloor: 0.45,              // darkest occlusion inside a crown (also baked into the far sheet)

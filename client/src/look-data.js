@@ -5,7 +5,7 @@
 export const LOOK = Object.freeze({
   // Late golden hour: a low amber sun rakes across the land so every rock, wall and soldier throws a long shadow, against
   // cool blue sky fill. Elevation is about 27 degrees: lower would put the sunken keeps in shade.
-  sun: Object.freeze({ color: '#ffd2a0', intensity: 4.6, dir: [0.74, 0.47, -0.52] }),
+  sun: Object.freeze({ color: '#ffdab2', intensity: 4.6, dir: [0.74, 0.47, -0.52] }),
   hemisphere: Object.freeze({ sky: '#93b4e0', ground: '#6e5a44', intensity: 1.35 }),
   // Aerial perspective: the haze colour away from the sun; towards it the haze takes sky.sunHazeColor (atmosphere.js).
   fog: Object.freeze({

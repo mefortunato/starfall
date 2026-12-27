@@ -156,7 +156,7 @@ export class Trees {
 
   applyDetail() {
     const p = this.preset, u = this.uSwitch, near = p.treeLodDist;
-    u[1].value = near; u[2].value = near * F.look.lod1; u[3].value = p.treeRadius; u[4].value = Math.min(near, F.bushes.near); u[5].value = p.bushRadius;
+    u[1].value = near; u[2].value = p.treeCardDist; u[3].value = p.treeRadius; u[4].value = Math.min(near, F.bushes.near); u[5].value = p.bushRadius;
     const key = `${p.terrainShader}`;
     if (this.near?.key !== key) {
       this.dropNear();
@@ -220,7 +220,7 @@ export class Trees {
 
   /** Refills the near lists around the eye: each tree joins every level whose range (plus some slack) it is in. */
   fillNear(eye) {
-    const p = this.preset, near = p.treeLodDist, L = F.look, slack = F.near.slack, l1 = near * L.lod1;
+    const p = this.preset, near = p.treeLodDist, slack = F.near.slack, l1 = p.treeCardDist;
     const out0 = near + slack, in1 = near - slack, out1 = l1 + slack;
     for (const m of this.near.meshes.values()) ForestKit.clear(m);
     const add = (t, level) => ForestKit.put(this.nearMesh(t.plant, level), t, t.r, t.g, t.b, t.crowd);
@@ -237,7 +237,7 @@ export class Trees {
     for (let cz = at(eye.z - B); cz <= at(eye.z + B); cz++) for (let cx = at(eye.x - B); cx <= at(eye.x + B); cx++) for (const t of this.plan.chunkBushes(cx, cz)) {
       const d = Math.hypot(t.x - eye.x, t.z - eye.z, t.y - eye.y);
       if (d > B + slack || t.rank >= p.treeDensity) continue;
-      if (!t.plant) { t.plant = F.bushes.list[pickWeighted(F.bushes.list, t.pick)].name; const b = 1 + (t.tint - 0.5) * 2 * T.tint, h = (t.hue - 0.5) * 2 * T.hueShift; [t.r, t.g, t.b] = [b * (1 + h), b, b * (1 - h)]; t.crowd = 0; }
+      if (!t.plant) { t.plant = F.bushes.list[pickWeighted(F.bushes.list, t.pick)].name; const b = 1 + (t.tint - 0.5) * 2 * T.tint, h = (t.hue - 0.5) * 2 * T.hueShift; [t.r, t.g, t.b] = F.bushes.tint.map((v, i) => v * b * (1 + h * (1 - i))); t.crowd = 0; }
       if (d < b0) add(t, 3);
       if (d > b1) add(t, 4);
     }
@@ -263,7 +263,7 @@ export class Trees {
   }
 
   fillBuiltIn(px, pz) {
-    const R = Math.min(this.preset.treeRadius, 420), lod2 = (this.preset.treeLodDist * F.look.lod1) ** 2, { meshes } = this.builtIn;
+    const R = Math.min(this.preset.treeRadius, 420), lod2 = this.preset.treeCardDist ** 2, { meshes } = this.builtIn;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pv = new THREE.Vector3(), sv = new THREE.Vector3(), c = new THREE.Color();
     for (const mesh of Object.values(meshes)) mesh.count = 0;
     const at = (v) => Math.floor(v / CHUNK_SIZE);

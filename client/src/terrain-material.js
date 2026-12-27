@@ -45,7 +45,7 @@ export const TERRAIN_LOOK = Object.freeze({
   // The 'lite' shader (Low preset): grass and dirt are one planar sample each, rock is untextured, roughness is
   // per layer, and there are no detail normals. About 2 texture samples and 2 noise lookups a pixel.
   lite: Object.freeze({
-    grassTint: [0.8, 1.06, 0.72],  // no grass field on Low, so the ground itself carries the green
+    grassTint: [0.68, 1.0, 0.44],  // no grass field on Low, so the ground itself carries the green
     roughness: [0.95, 0.9, 0.82], // grass, dirt, rock
     rockVariation: 0.4,           // brightness patchiness of untextured rock (from the macro and mid noise)
   }),
@@ -331,7 +331,7 @@ export function createTerrainMaterial() {
     const rv = L.lite.rockVariation;
     const rock = uRock.mul(float(1.0 - rv * 0.5).add(nMacro.mul(0.5).add(nMid.mul(0.5)).mul(rv)));
     const map = mapAt(positionWorld);
-    const col = mix(mix(mix(mix(grass, vec3(...GL.litter), map.canopy.mul(GL.litterMix)), dirt, dirtK), vec3(...GL.mud), map.under), rock, rockK)
+    const col = mix(mix(mix(mix(grass, vec3(...GL.litter), map.canopy.mul(GL.litterMix * 0.5)), dirt, dirtK), vec3(...GL.mud), map.under), rock, rockK)
       .mul(map.shade).mul(float(1.0).sub(map.wet.mul(1 - GL.wet.dark))).toVar();
     applyFog(col, wp);
     return vec4(col, 1.0);
