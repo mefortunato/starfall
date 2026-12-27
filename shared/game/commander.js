@@ -853,11 +853,13 @@ export class CommanderAI {
   tryStrike(target, intel = intelOf(this.m, this.team)) {
     const m = this.m, t = m.teams[this.team], fresh = AI_VISION.commander.strikeConf;
     if ((t.cooldowns.strike || 0) > m.time || t.flux < m.powerCost(this.team, 'strike') + 100) return;
-    if (!(m.lateGame && target.type === 'stronghold') && intel.conf(target) < fresh) return; // no strike into the blue
+    const last = m.lateGame && target.type === 'stronghold';
+    if (!last && intel.conf(target) < fresh) return; // no strike into the blue
     let best = target, bestScore = 0;
-    // Late in the match, strikes go into the stronghold itself instead of clearing turrets first.
-    const known = intel.structures().filter((s) => intel.conf(s) >= fresh);
-    if (!(m.lateGame && target.type === 'stronghold')) for (const s of known) {
+    // A strike cannot finish a stronghold (§7.4), so late in the match it still opens the way: the surge makes it wreck what guards the place. The
+    // stronghold's own turrets are worth a try from memory by then; with none left it goes into the stronghold itself.
+    const known = intel.structures().filter((s) => last || intel.conf(s) >= fresh);
+    for (const s of known) {
       if (!STRUCTURES[s.type].turret || Math.hypot(s.x - target.x, s.z - target.z) > 50) continue;
       let score = 0;
       for (const o of known) if (Math.hypot(o.x - s.x, o.z - s.z) < 12) score += STRUCTURES[o.type].turret ? 2 : 1;

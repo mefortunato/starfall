@@ -383,7 +383,8 @@ two teams end up with different perk sets.
 - **Threat 7: Hive Surge.** Raids now target both **strongholds**, which also take +50% damage from all sources,
   rising with each further step. This is what ensures every match ends, as overtime did before.
 - **The Orbital Lance and falling stars never finish a stronghold** (2026-12-26). The surge does not multiply them, and they stop at 15% of its health. Before this
-  rule 10 of 24 bots' battles ended with a beam from the sky; now the last blow is struck by something that walked there.
+  rule 10 of 24 bots' battles ended with a beam from the sky; now the last blow is struck by something that walked there. Late in the match the AI commander aims its
+  Lances at the turrets around the stronghold, to open the way for its soldiers.
 
 ## 8. Control Fields
 
@@ -2479,11 +2480,11 @@ A Field Relay carries the commander's voice, so it can be listened to. Numbers: 
 
 The loser of a siege gets one more decision, and it costs something. Numbers: `shared/game/laststand-data.js`; code: `systems/laststand.js`.
 
-- **When.** The stronghold falls to 66%, and again at 33%. Its shield goes up at once, and the commander has 8 s to say what pays for it, for the
+- **When.** The stronghold falls to 66%, and again at 33%. Its shield goes up at once, and the commander has 6 s to say what pays for it, for the
   rest of the battle; then the match chooses. No blow carries past such a stage while the team has something left to give: a Breach Ram late in the surge
   hits for more than a whole stronghold, and without this rule most battles ended before anybody could choose.
 - **What.** *Turret power*: every turret of the team goes dark (needs two finished turrets). *Reserves*: every respawn takes 5 s longer. *The top unit*:
   nobody can deploy as it again (needs to have been unlocked). Each can be given once, so by the second stage the best answer may be gone.
-- **For it.** A shield over the stronghold for 10 s that lets 35% of all damage through: long enough for the defenders to come back, not enough to stop an overwhelming assault.
+- **For it.** A shield over the stronghold for 7 s that lets half of all damage through: long enough for the defenders to come back, not enough to stop an overwhelming assault.
 - **The enemy hears what was given up,** their next assault is ready at once, and they should change its plan: walk in where the guns are dark, or trade lives when reinforcements are slow.
 - **AI.** Its soldiers all come home and stay until 30 s after the shield. The AI commander gives up what is worth least at that moment: turrets by number and place, the top unit by who can field it.

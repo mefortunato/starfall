@@ -2,9 +2,9 @@
 
 export const LAST_STAND = {
   stages: [0.66, 0.33],       // stronghold health shares that open a choice, once each
-  decide: 8,                 // s a person has to choose what pays for it; then the match chooses for them
+  decide: 6,                 // s a person has to choose what pays for it; then the match chooses for them
   aiDecide: 1.5,              // s the AI commander takes
-  shield: { seconds: 10, taken: 0.35 },  // from the moment the stage is crossed; the stronghold takes this share of all damage
+  shield: { seconds: 7, taken: 0.5 },  // from the moment the stage is crossed; the stronghold takes this share of all damage
   respawnAdd: 5,              // s: every respawn takes this much longer once the reserves are given up
   minTurrets: 2,              // finished turrets a team needs before their power is worth anything to give up
   // What the AI thinks each one is worth now (it gives up the cheapest).
