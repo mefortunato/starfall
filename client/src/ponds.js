@@ -94,9 +94,12 @@ function waterMaterial(waves, { march = 0, clear = true } = {}) {
       Loop({ start: int(0), end: int(march) }, ({ i }) => {
         const t = pow(float(i).add(jitter.mul(0.5)).add(0.3).div(march), 2.0).mul(L.march.length).add(0.15).toVar();
         const p = from.add(dir.mul(t)).toVar();
-        If(p.z.greaterThan(-0.2), () => Break());
+        If(p.z.greaterThan(-0.2), () => { found.assign(0.0); Break(); });
         const u = project(p).toVar();
         If(u.x.lessThan(0.0).or(u.x.greaterThan(1.0)).or(u.y.lessThan(0.0)).or(u.y.greaterThan(1.0)), () => Break());
+        // A ray that meets nothing shows what the screen shows where it ends (sky through the leaves): one source for all, no speckle.
+        hit.assign(u);
+        found.assign(1.0);
         const g = gap(p, u).toVar();
         If(g.greaterThan(0.0).and(g.lessThan(t.sub(last).add(L.march.thick))), () => {
           // Close in between the last free point and this one.
@@ -106,7 +109,6 @@ function waterMaterial(waves, { march = 0, clear = true } = {}) {
             If(gap(q, project(q)).greaterThan(0.0), () => { hi.assign(m); }).Else(() => { lo.assign(m); });
           }
           hit.assign(project(from.add(dir.mul(hi))));
-          found.assign(1.0);
           Break();
         });
         last.assign(t);

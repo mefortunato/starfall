@@ -102,7 +102,7 @@ export class GrassField {
     const bend = out.mul(a.w.mul(G.lean)).add(wind).add(push);
     const curve = t.mul(t);
     const side = vec2(sin(ang).negate(), cos(ang));
-    const w = float(G.width * wide).mul(float(1.0).sub(t.mul(t).mul(0.45)));
+    const w = max(float(G.width * Math.min(wide, 1.3)), dist.mul(G.widthPerMetre)).mul(float(1.0).sub(t.mul(t).mul(0.45)));
     const drop = float(1.0).sub(bend.length().mul(0.28).mul(curve));
     const xz = foot.add(side.mul(px).mul(w).mul(len.greaterThan(0.02).select(1.0, 0.0))).add(bend.mul(curve).mul(len));
     mat.positionNode = vec3(xz.x, map.x.sub(0.03).add(t.mul(len).mul(drop)), xz.y);

@@ -29,4 +29,4 @@ export const COVER = {
 export const SOURCES = ['island_tree_01', 'island_tree_02', 'jacaranda_tree', 'tree_small_02', 'fir_tree_01', 'pine_tree_01', 'searsia_lucida', 'searsia_burchellii', 'othonna_cerarioides', 'fern_02', 'weed_plant_02', 'nettle_plant', 'shrub_sorrel_01', 'dandelion_01', 'periwinkle_plant', 'rock_moss_set_01', 'rock_moss_set_02', 'grass_medium_01'];
 export const TILES = { cols: 12, rows: 6, size: 341, width: 4096, height: 2048 };   // forest_leaf.webp
 // Far LOD: every tree (not the bushes) from AZ directions around it at each elevation, one row of tiles per elevation.
-export const IMPOSTOR = { az: 8, el: [0, 20, 45, 75], tile: 192, cols: 2, width: 3072, height: 3072 };
+export const IMPOSTOR = { az: 8, el: [0, 20, 45, 75], tile: 256, cols: 2, width: 4096, height: 4096 };

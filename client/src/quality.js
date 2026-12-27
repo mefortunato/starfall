@@ -51,7 +51,7 @@ export const PRESETS = Object.freeze({
     aoSamples: 0,            // GTAO samples per pixel
     shafts: 0,               // sun shafts: 0 off, else march steps (needs post)
     grain: 0,                // film grain strength (needs post)
-    grassRings: [],          // GPU grass field around the soldier camera: [radius m, tufts, blades per tuft, blade width factor] per ring
+    grassRings: [],          // GPU grass field around the soldier camera: [radius m, tufts, blades per tuft, tuft spread factor] per ring
     ibl: false,              // V.3
     cascades: 1,             // V.3
     particles: 0.4,          // V.6: scale on particle counts, 0..1
@@ -116,7 +116,7 @@ export const PRESETS = Object.freeze({
     aoSamples: 8,
     shafts: 0,
     grain: 0.012,
-    grassRings: [[13, 7000, 5, 1.3], [36, 7000, 4, 3]],
+    grassRings: [[13, 7000, 5, 1.3], [36, 9000, 5, 3]],
     ibl: true,
     cascades: 2,
     particles: 0.7,
@@ -180,7 +180,7 @@ export const PRESETS = Object.freeze({
     aoSamples: 16,
     shafts: 20,
     grain: 0.016,
-    grassRings: [[16, 27000, 6, 1], [60, 24000, 5, 3.4]],
+    grassRings: [[16, 27000, 6, 1], [60, 30000, 7, 3.4]],
     ibl: true,
     cascades: 3,
     particles: 1,

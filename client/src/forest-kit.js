@@ -310,7 +310,8 @@ export class ForestKit {
     const here = ForestKit.drawn(view, iPos.xyz, from, to);
     // Small mip levels turn a crown into a smooth lump: a fine grain fixed to the tree breaks its outline up again.
     // Around the foot of the card the cut-out is generous, or thin trunks would vanish and leave a crown in the air.
-    const grain = lite ? float(0.5) : groundNoise(q.mul(23.0).add(varying(iPos.xz))).add(groundNoise(q.mul(51.0).add(varying(iPos.zx)))).mul(0.5);
+    const grain = lite ? float(0.5) : groundNoise(q.mul(23.0).add(varying(iPos.xz))).add(groundNoise(q.mul(51.0).add(varying(iPos.zx)))).mul(0.5)
+      .add(groundNoise(q.mul(110.0)).sub(0.5).mul(1.1).mul(smoothstep(1.0, 0.35, max(length(dFdx(q)), length(dFdy(q))).mul(110.0))));   // leaf-sized teeth where a card is seen large
     mat.maskNode = here.and(leaf.a.greaterThan(select(abs(q.x).lessThan(0.09).and(q.y.lessThan(0.25)), 0.2, grain.sub(0.5).mul(L.farGrain).add(L.farAlpha))));
     mat.maskShadowNode = here.and(pick(tex.far, sunView).a.greaterThan(L.alpha));
 

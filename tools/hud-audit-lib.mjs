@@ -155,6 +155,15 @@ export async function openAndMeasure(page, view) {
   await page.waitForTimeout(700);
   if (view === 'commander') await page.waitForFunction(() => document.querySelector('.wr-prod:not([hidden])') && document.querySelector('.wr-band:not([hidden])'), null, { timeout: 15000 });
   await page.waitForTimeout(500);
-  const m = await page.evaluate(measure);
+  // The layout moves panels over a few frames: measure it at rest, however slow the page is. What stays wrong still fails.
+  const frames = () => page.evaluate(() => new Promise((done) => { let n = 3; const f = () => (n-- ? requestAnimationFrame(f) : done()); f(); }));
+  const places = (r) => JSON.stringify(r.boxes, (k, v) => (typeof v === 'number' ? Math.round(v / 4) : v));
+  let m = await page.evaluate(measure);
+  for (let i = 0; i < 12; i++) {
+    await frames();
+    const next = await page.evaluate(measure), still = places(next) === places(m);
+    m = next;
+    if (still) break;
+  }
   return { count: m.boxes.length, ...findProblems(m.boxes, m.vw, m.vh), notes };
 }

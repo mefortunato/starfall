@@ -33,7 +33,7 @@ export const FOREST = Object.freeze({
     capacity: 2600,
     gain: 1.15,
   }),
-  farSheet: Object.freeze({ az: 8, rows: 4, tile: 192, w: 3072, h: 3072, blockW: 1536, blockH: 768 }),   // IMPOSTOR of tools/vegetation/forest-recipe.mjs
+  farSheet: Object.freeze({ az: 8, rows: 4, tile: 256, w: 4096, h: 4096, blockW: 2048, blockH: 1024 }),   // IMPOSTOR of tools/vegetation/forest-recipe.mjs
   sink: Object.freeze({ firA: 0.35, firB: 0.35, pineA: 0.35, pineC: 0.3, default: 0.12 }),   // m a trunk stands in the ground
   // Lane maps: the highland behind the cliffs is woodland; the lanes keep the open groves of trees-data.js.
   highland: Object.freeze({
