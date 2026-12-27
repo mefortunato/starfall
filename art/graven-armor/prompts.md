@@ -41,11 +41,19 @@ gap above the boots and a cloth half as long.
 >
 > Same flat colors and same soft even light as the first picture. Plain flat background #D9D9D9. Every part solid and opaque, thick and chunky, left and right perfect mirror images. The face, eye slit, chest lamp, belt buckle and green front cloth cannot be seen from here. No weapons, straps, cables, hoses, text, symbols, glow, cast shadow or ground.
 
-## 3. Side view (attach `front.jpg` and `body-side.png`)
+## 3. Side view (attach `front.jpg`, `back.jpg` and `body-side.png`)
 
-> A flat side elevation of the same man in the same armor, like a technical drawing: the camera is exactly level and exactly at 90 degrees to him, and he faces the left edge of the picture. Only one eye end of the helmet slit, one shoulder, one arm and one leg can be seen, because the near ones exactly cover the far ones. His chest and back are seen edge-on: none of the front of the chest can be seen. This is not a three-quarter view.
-> The first picture is the armor: keep every part, thickness and color. The second picture is the exact pose, scale and camera. No perspective, whole figure, square image. The armor stays close to the body: the chest slab and the spine blocks each stand out from the body by about the thickness of his hand.
-> Same flat colors, soft even light, plain flat background #D9D9D9. Every part solid and opaque. No weapons, text, glow, cast shadow, ground, straps or cables.
+> The first two attached pictures show a man in armor from the front and from the back. The third shows the same body from the side. Draw the man in this armor as a flat side elevation, like a technical drawing, in exactly the pose, scale, camera and position in the frame of the third picture: he faces the left edge of the picture and the camera is level, at exactly 90 degrees to him. No perspective, whole figure, square image. This is not a three-quarter view.
+>
+> Only one shoulder slab, one arm, one hip slab and one leg can be seen, because the near ones exactly cover the far ones. The chest and the back are seen edge-on: the chest lamp, the belt buckle and the front of the breastplate cannot be seen, only their thickness in profile.
+>
+> Keep every armor part at the same height, size and color as in the first two pictures. In profile:
+> - Helmet: the thick yellow brow slab juts forward over the end of the cyan slit, the jaw slab slopes down and back with its yellow block at the lower corner, the back of the head is smooth and grey.
+> - Body: the breastplate, the belly slabs and the back slab lie close to the body. The four rust red spine blocks stand out from the back by about the thickness of his hand.
+> - The near arm hangs straight down in front of the body, as in the third picture: wedge shoulder slab, grey upper arm plate, black elbow block, massive grey forearm guard, black glove.
+> - Leg: grey hip slab, grey thigh slab in front with the green panel behind it, black knee block in front, grey shin guard in front with the rust red calf plate behind it, a clear band of blue undersuit above the boot, a huge square-toed boot with a thick black sole.
+>
+> Same flat colors and same soft even light. Plain flat background #D9D9D9. Every part solid and opaque, thick and chunky. No weapons, straps, cables, hoses, text, symbols, glow, cast shadow or ground.
 
 ## 4. Helmet close-up (attach `front.jpg`)
 
