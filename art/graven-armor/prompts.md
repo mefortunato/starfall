@@ -67,7 +67,7 @@ Then in the same chat:
 
 > The same helmet, exactly the same design, size, colors and light, seen from directly behind. The yellow brow bar ends at the sides. The back is one thick, smooth, blocky grey slab with one wide vertical seam. The slit and the jaw cannot be seen.
 
-> The same helmet, exactly the same design, size, colors and light, as a flat side elevation facing the left edge of the picture, camera level and at exactly 90 degrees. Not a three-quarter view: only the near end of the cyan slit and one yellow jaw block can be seen.
+> The same helmet, exactly the same design, size, colors and light, as a flat side elevation facing the left edge of the picture, camera level and at exactly 90 degrees. Not a three-quarter view: only the near end of the cyan slit and one yellow jaw block can be seen. The helmet is deep from front to back: the jaw slab juts forward almost as far as the brow bar, with plenty of room inside for a face and nose.
 
 ## Choosing pictures
 
