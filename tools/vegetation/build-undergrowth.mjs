@@ -40,6 +40,14 @@ function reed({ blades, heads, seed }, H, lod) {
       for (const s of [-1, 1]) { P.push(x + dx * out - dz * s * ww, y, z + dz * out + dx * s * ww); N.push(dx * 0.6 - dz * s * 0.5, 0.5, dz * 0.6 + dx * s * 0.5); U.push(0.05 + (s * 0.5 + 0.5) * 0.6, 0.97 - t * 0.94); }
       if (i) { const q = k + i * 2; I.push(q - 2, q - 1, q, q, q - 1, q + 1); }
     }
+    if (head) {   // the same stalk once more, turned a quarter: a flat one would vanish edge-on and leave its head in the air
+      const from = P.length / 3 - (seg + 1) * 2, m = P.length / 3;
+      for (let i = 0; i <= seg; i++) {
+        const l = (from + i * 2) * 3, r = l + 3, u = (from + i * 2) * 2, mx = (P[l] + P[r]) / 2, mz = (P[l + 2] + P[r + 2]) / 2, hx = P[r] - mx, hz = P[r + 2] - mz;
+        P.push(mx - hz, P[l + 1], mz + hx, mx + hz, P[l + 1], mz - hx); N.push(...N.slice(l, l + 6)); U.push(...U.slice(u, u + 4));
+        if (i < seg) I.push(m + i * 2, m + i * 2 + 1, m + i * 2 + 3, m + i * 2, m + i * 2 + 3, m + i * 2 + 2);
+      }
+    }
     if (head) {   // a slim blunt cylinder with the dry spike of the male flower above it
       const m = P.length / 3, y0 = len * 0.84, sides = lod ? 4 : 7, R = [0.002, 0.0095, 0.0115, 0.0115, 0.009, 0.0025, 0.0015], T = [0, 0.03, 0.12, 0.62, 0.68, 0.72, 1], hh = 0.2 + rnd() * 0.06;
       for (let j = 0; j < R.length; j++) for (let i = 0; i < sides; i++) { const q = (i / sides) * 6.283, t = T[j], along = (y0 + t * hh) / len, o = over * len * along * along * 0.8; P.push(x + dx * o + Math.cos(q) * R[j], y0 + t * hh, z + dz * o + Math.sin(q) * R[j]); N.push(Math.cos(q), 0.1, Math.sin(q)); U.push(0.8 + 0.15 * (i / sides), 0.9 - t * 0.8); }
