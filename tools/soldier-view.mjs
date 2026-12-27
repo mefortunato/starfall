@@ -1,6 +1,7 @@
 // Contact sheets of real soldiers (body, armour, movement) under studio light, for looking at models and gaits.
 // Usage: node tools/soldier-view.mjs <shots.json | '[{...}]'> [--out sheet.png] [--w 360 --h 560 --cols 4] [--port 3531] [--stats] [--menu webgpu|webgl: another renderer draws first, as the game's menu does] [--webgpu: on real WebGPU (software adapter), which checks shaders and buffers more strictly than WebGL]
 // Shots with `fp` are the first-person view: { fp: weapon, race, faction, tier, hands, fire, swing }. Shots without `worn` are weapons alone: { weapon, faction, tier, az, el, dist }. Else each shot: { race, sex, faction, worn: 'weave' | { chest: 'weave' }, weapon, v: [forward, left] m/s, t: seconds, az, el, at, dist, label }.
+// More for these: plain (true or a colour: flat background, even light, no perspective; `view` = metres shown top to bottom), black (outline only), bare (no armour or hair), rest (as modelled), pose ({ bone: direction }), all used by the art references in art/.
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
