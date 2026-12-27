@@ -50,7 +50,9 @@ export const FOREST = Object.freeze({
     farSharp: 0.6, farAlpha: 0.5, farGrain: 0.55, farThrough: 0.28,   // far cards: mip sharpening, cut-out, ragged outline, light through
     nearSharp: -0.8, nearGrain: 0.7,   // near leaves: mip bias, and how ragged small clumps get
     wood: 1.7,                     // brightness of trunks and branches
-    atEye: [0.75, 1.35],           // m from the eye: plants are gone .. whole
+    atEye: [0.6, 1.3],             // m from the eye: leaves are gone .. whole
+    woodAtEye: 0.35,               // m from the eye at which wood is cut open
+    duck: [0.7, 2.4],              // m from the eye over which a reed clump rises to its height
     dissolve: 0.4,                 // s a plant takes to dissolve from one level of detail to the next
     alpha: 0.42,                // leaf cut-off
     barkScale: 0.55,            // 1/m of the bark scan

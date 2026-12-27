@@ -16,6 +16,8 @@ export const GROUND_LOOK = Object.freeze({
   farShadeRange: [120, 200],     // ... faded in over these metres
   shade: Object.freeze({ tint: [1.05, 1.0, 0.5], mix: 0.6 }),   // colour of greenery under trees (times its brightness) and how much of it
   bounce: [0.65, 0.5, 0.1],     // light under a closed canopy that comes through and off the leaves (times the ground's colour)
-  wet: Object.freeze({ rise: [0.05, 0.6], dark: 0.42, gloss: 0.6 }),   // m above the water that stay wet
+  litterFar: Object.freeze({ range: [9, 30], keep: 0.4 }),   // m over which the grass between hides the litter, and how much still shows
+  wet: Object.freeze({ rise: [0.03, 0.17], dark: 0.4, gloss: 0.62 }),   // m above the water that stay wet
+  shore: Object.freeze({ color: [0.3, 0.25, 0.165], rise: [0.24, 0.5], ragged: 0.34 }),   // bare sand and silt: colour, m above the water where it ends, how ragged
   mud: [0.075, 0.066, 0.043],    // the bed
 });

@@ -180,7 +180,7 @@ export const PRESETS = Object.freeze({
     aoSamples: 16,
     shafts: 20,
     grain: 0.016,
-    grassRings: [[16, 27000, 6, 1], [60, 30000, 7, 3.4]],
+    grassRings: [[16, 27000, 6, 1], [34, 30000, 6, 1.9], [62, 30000, 7, 3.4]],
     ibl: true,
     cascades: 3,
     particles: 1,

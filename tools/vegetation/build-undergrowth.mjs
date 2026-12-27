@@ -40,9 +40,9 @@ function reed({ blades, heads, seed }, H, lod) {
       for (const s of [-1, 1]) { P.push(x + dx * out - dz * s * ww, y, z + dz * out + dx * s * ww); N.push(dx * 0.6 - dz * s * 0.5, 0.5, dz * 0.6 + dx * s * 0.5); U.push(0.05 + (s * 0.5 + 0.5) * 0.6, 0.97 - t * 0.94); }
       if (i) { const q = k + i * 2; I.push(q - 2, q - 1, q, q, q - 1, q + 1); }
     }
-    if (head) {   // spindle
-      const m = P.length / 3, y0 = len * 0.84, sides = lod ? 4 : 7, R = [0.004, 0.017, 0.019, 0.015, 0.003], hh = len * 0.17;
-      for (let j = 0; j < R.length; j++) for (let i = 0; i < sides; i++) { const q = (i / sides) * 6.283, t = j / (R.length - 1), o = over * len * 0.7; P.push(x + dx * o + Math.cos(q) * R[j], y0 + t * hh, z + dz * o + Math.sin(q) * R[j]); N.push(Math.cos(q), 0.1, Math.sin(q)); U.push(0.8 + 0.15 * (i / sides), 0.9 - t * 0.8); }
+    if (head) {   // a slim blunt cylinder with the dry spike of the male flower above it
+      const m = P.length / 3, y0 = len * 0.84, sides = lod ? 4 : 7, R = [0.002, 0.0095, 0.0115, 0.0115, 0.009, 0.0025, 0.0015], T = [0, 0.03, 0.12, 0.62, 0.68, 0.72, 1], hh = 0.2 + rnd() * 0.06;
+      for (let j = 0; j < R.length; j++) for (let i = 0; i < sides; i++) { const q = (i / sides) * 6.283, t = T[j], o = over * len * 0.7; P.push(x + dx * o + Math.cos(q) * R[j], y0 + t * hh, z + dz * o + Math.sin(q) * R[j]); N.push(Math.cos(q), 0.1, Math.sin(q)); U.push(0.8 + 0.15 * (i / sides), 0.9 - t * 0.8); }
       for (let j = 0; j < R.length - 1; j++) for (let i = 0; i < sides; i++) { const q = m + j * sides + i, n = m + j * sides + ((i + 1) % sides); I.push(q, q + sides, n, n, q + sides, n + sides); }
     }
   }

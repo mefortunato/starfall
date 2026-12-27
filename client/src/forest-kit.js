@@ -159,7 +159,9 @@ export class ForestKit {
     const plant = attribute('plant', 'vec4'), iPos = attribute('iPos', 'vec4'), iShape = attribute('iShape', 'vec4'), iTint = attribute('iTint', 'vec4');
     const vCol = attribute('aTint', 'vec4'), vUv = attribute('uv', 'vec2');
     const c = iShape.x, s = iShape.y;
-    const local = turn(plant.xyz.mul(iPos.w), c, s).toVar();
+    // Reeds are blades from root to tip: a clump at the eye ducks away as a whole.
+    const duck = overWater ? mix(0.12, 1.0, smoothstep(L.duck[0], L.duck[1], this.uEye.xz.sub(iPos.xz).length())) : float(1.0);
+    const local = turn(plant.xyz.mul(iPos.w).mul(vec3(1.0, duck, 1.0)), c, s).toVar();
     const lean = vec3(iShape.z.mul(local.y), 0.0, iShape.w.mul(local.y));
 
     // Wind: gusts roll over the land; stems lean with them, twigs flutter on their own.
@@ -190,8 +192,11 @@ export class ForestKit {
     const cut = (limit, a = alpha) => isLeaf.lessThan(0.5).or(a.greaterThan(limit));
     const here = ForestKit.drawn(view, iPos.xyz, from, to);
     // Nobody bumps into a bough, so one at the eye would fill the screen: what is within reach clears away.
-    const clear = smoothstep(L.atEye[0], L.atEye[1], length(positionView)).greaterThan(dither());
-    mat.maskNode = cut(L.alpha, alpha.mul(edge)).and(here).and(clear);
+    // Leaves wear away from their edges inwards; wood is cut clean, and only where the eye is all but inside it.
+    const reach = length(positionView), worn = smoothstep(L.atEye[1], L.atEye[0], reach);
+    const wear = worn.mul(groundNoise(uv.mul(size * 0.035)).mul(0.7).add(0.65));
+    const clear = isLeaf.lessThan(0.5).select(reach.greaterThan(L.woodAtEye), overWater ? true : worn.lessThan(0.98));
+    mat.maskNode = cut(L.alpha, overWater ? alpha.mul(edge) : alpha.mul(edge).sub(wear)).and(here).and(clear);
     mat.maskShadowNode = cut(L.alpha * 0.8).and(here);
 
     const side = pow(abs(n), vec3(4.0)), wx = side.x.div(side.x.add(side.z).add(1e-4));

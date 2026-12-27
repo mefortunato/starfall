@@ -191,7 +191,7 @@ export function createTerrainMaterial() {
       canopy: m.r, on: m.a,
       shade: mix(1.0, GL.farShade, m.g.mul(smoothstep(GL.farShadeRange[0], GL.farShadeRange[1], positionView.length()))),
       wet: smoothstep(GL.wet.rise[1], GL.wet.rise[0], above).mul(m.a),
-      under: smoothstep(0.03, -0.12, above).mul(m.a),
+      under: smoothstep(0.0, -0.1, above).mul(m.a), above,
     };
   };
 
@@ -287,12 +287,16 @@ export function createTerrainMaterial() {
       .mul(float(1.0).sub(smoothstep(0.55, 0.8, groundNoise(vec2(wPos.x.sub(wPos.z).mul(0.23).add(groundNoise(wPos.xz.mul(0.09).add(wPos.y.mul(0.12))).mul(2.2)), wPos.y.mul(0.05)))).mul(L.rockStreak)));
     // Under trees the grass gives way to old leaves; banks are wet, the bed of a pond is mud.
     const map = mapAt(wPos);
-    const litterK = smoothstep(0.25, 0.85, map.canopy.add(nMid.sub(0.5).mul(0.5)).add(dN.b.sub(0.5).mul(0.35))).mul(GL.litterMix).toVar();
+    const litterK = smoothstep(0.25, 0.85, map.canopy.add(nMid.sub(0.5).mul(0.5)).add(dN.b.sub(0.5).mul(0.35))).mul(GL.litterMix).mul(mix(1.0, GL.litterFar.keep, smoothstep(GL.litterFar.range[0], GL.litterFar.range[1], positionView.length()))).toVar();
     const dirtTex = layer(tex.dirtAlbedo, dUv, far).rgb.mul(gain);
     const litter = vec3(...GL.litter).mul(dirtTex.mul(0.7).add(0.3)).mul(float(0.75).add(nFine.mul(0.5)));
     const soil = mix(mix(mix(grass, vec3(...GL.shade.tint).mul(dot(grass, vec3(0.3, 0.6, 0.1))), map.canopy.mul(GL.shade.mix)), litter, litterK), dirt, dirtK);
     const mud = vec3(...GL.mud).mul(dirtTex.mul(0.6).add(0.4));
-    const col = mix(mix(soil, mud, map.under), rock, rockK);
+    // Above the waterline a ragged strip of sand and silt that no grass holds.
+    const ragged = nMid.sub(0.5).add(nFine.sub(0.5).mul(0.6)).add(dN.b.sub(0.5).mul(0.35)).mul(GL.shore.ragged);
+    const shoreK = smoothstep(GL.shore.rise[1], GL.shore.rise[0], map.above.add(ragged)).mul(map.on);
+    const sand = vec3(...GL.shore.color).mul(dirtTex.mul(0.75).add(0.25)).mul(float(0.8).add(nFine.mul(0.4)));
+    const col = mix(mix(mix(soil, sand, shoreK), mud, map.under), rock, rockK);
     const color = mix(col, grass.mul(0.8), ledge).mul(map.shade).mul(float(1.0).sub(map.wet.mul(1 - GL.wet.dark)));
 
     const rGrass = layer(tex.roughness, gUv, far).r, rDirt = layer(tex.roughness, dUv, far).g;

@@ -55,7 +55,7 @@ export const PROPS = Object.freeze({
     reed: Object.freeze({ stem: '#6a8a3a', tip: '#a8b860', head: '#5a3a22', height: [1.1, 1.9] }),
     near: Object.freeze({ full: 14, end: 150, step: 5, slack: 7, capacity: 2600 }),   // m: full reeds, light reeds, none; refilled every `step`
     cell: 0.62,             // m between the places a scanned reed clump may stand ...
-    bed: Object.freeze({ scale: 0.11, from: 0.48, chance: 0.75 }),   // ... in beds of this noise
+    bed: Object.freeze({ scale: 0.13, from: 0.54, chance: 0.6 }),   // ... in beds of this noise
     seedSalt: 0x4e3d,
   }),
 

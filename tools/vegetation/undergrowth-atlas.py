@@ -18,7 +18,7 @@ for i, name in enumerate(S['order']):
         r = np.random.default_rng(5); fibre = np.convolve(r.random(t), np.ones(3) / 3, 'same'); v = np.linspace(1, 0, t)[:, None]; blot = np.asarray(Image.fromarray((r.random((12, 6)) * 255).astype('uint8')).resize((t, t), Image.BICUBIC)) / 255.
         dry = np.clip((v - 0.72) * 3 + (blot - 0.55) * 1.1, 0, 1)[..., None]; c = np.array([92, 112, 50.]) * (1 - dry) + np.array([164, 146, 92.]) * dry
         c = c * (0.78 + 0.44 * fibre[None, :, None]) * (0.62 + 0.38 * np.clip(v * 3, 0, 1))[..., None]; k = int(t * 0.74)
-        c[:, k:] = np.array([104, 74, 46.]) * (0.7 + 0.6 * r.random((t, t - k, 1))); sheet[y:y + t, x:x + t] = np.dstack([c, np.full((t, t), 255.)]); continue
+        c[:, k:] = np.array([74, 50, 33.]) * (0.75 + 0.5 * r.random((t, t - k, 1))); sheet[y:y + t, x:x + t] = np.dstack([c, np.full((t, t), 255.)]); continue
     d = os.path.join(src, name, 'textures')
     rgb = np.asarray(Image.open(f'{d}/{name}_diff_1k.jpg').convert('RGB').resize((t, t), Image.LANCZOS)).astype(float)
     a = np.asarray(Image.open(f'{d}/{name}_alpha_1k.png').convert('L').resize((t, t), Image.LANCZOS)).astype(float) / 255
