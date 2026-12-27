@@ -5,9 +5,9 @@
 //   (feather wears the ash sprays: its own bake to near-solid blobs)
 //   wood [LOD0, LOD1] (most triangles), exemplars (clumps baked to the atlas; shared by plants with the same `atlas`) }
 export const PLANTS = {
-  oliveA: { asset: 'island_tree_01', node: '', leaf: /leaves/, twig: /branches/, wood: /^island_tree_01$|branches/, height: 10.5, clusters: [500, 310, 34], woodTris: [2600, 420], atlas: 'olive' },
-  oliveB: { asset: 'island_tree_02', node: '', leaf: /leaves/, twig: /branches/, wood: /^island_tree_02$|branches/, height: 8.2, clusters: [450, 280, 32], woodTris: [2400, 400], atlas: 'olive' },
-  ash: { asset: 'tree_small_02', node: '', leaf: /leaves/, twig: /^$/, wood: /trunk|branches/, height: 12, clusters: [500, 310, 30], woodTris: [2200, 380], atlas: 'ash' },
+  oliveA: { asset: 'island_tree_01', node: '', leaf: /leaves/, twig: /^$/, wood: /^island_tree_01$|branches/, height: 10.5, clusters: [500, 310, 34], woodTris: [2600, 420], atlas: 'olive' },
+  oliveB: { asset: 'island_tree_02', node: '', leaf: /leaves/, twig: /^$/, wood: /^island_tree_02$|branches/, height: 8.2, clusters: [450, 280, 32], woodTris: [2400, 400], atlas: 'olive' },
+  ash: { asset: 'tree_small_02', node: '', leaf: /leaves/, twig: /^$/, wood: /trunk|branches/, height: 12, clusters: [500, 310, 30], woodTris: [2200, 380], atlas: 'ash', stems: 1.15 },
   feather: { asset: 'jacaranda_tree', node: '', leaf: /leaves/, twig: /branches/, wood: /trunk|branches/, height: 13.5, clusters: [570, 350, 40], woodTris: [3400, 500], atlas: 'ash' },
   firA: { asset: 'fir_tree_01', node: '_a_', leaf: /twig/, twig: /^$/, wood: /trunk|bark|dead/, height: 17.5, clusters: [400, 250, 36], woodTris: [1600, 260], atlas: 'fir' },
   firB: { asset: 'fir_tree_01', node: '_b_', leaf: /twig/, twig: /^$/, wood: /trunk|bark|dead/, height: 14, clusters: [330, 205, 30], woodTris: [1500, 240], atlas: 'fir' },
@@ -18,9 +18,9 @@ export const PLANTS = {
   bushC: { asset: 'othonna_cerarioides', node: '_a', leaf: /leaves/, twig: /./, wood: /^othonna_cerarioides$/, height: 1.7, clusters: [70, 24, 10], woodTris: [160, 40], atlas: 'juniper', bush: true },
 };
 export const EXEMPLARS = 4;            // clumps per atlas set, each baked from above and from the side
-export const BAKE_MARGIN = 1.12;       // half a tile in clump radii (forest-bake.html)
+export const BAKE_MARGIN = 1.26;       // half a tile in clump radii (forest-bake.html)
 // Mean colour (sRGB) each atlas set is pulled towards: the scans come from different light, these from photographs of summer woodland.
-export const TINT = { olive: [88, 108, 48], ash: [80, 106, 50], fir: [64, 80, 40], pine: [74, 88, 50], bush: [102, 114, 60], scrub: [90, 106, 52], juniper: [86, 106, 74] };
+export const TINT = { olive: [98, 110, 54], ash: [80, 106, 50], fir: [64, 80, 40], pine: [74, 88, 50], bush: [102, 114, 60], scrub: [98, 107, 60], juniper: [86, 106, 74] };
 export const ATLAS_SETS = [...new Set(Object.values(PLANTS).map((p) => p.atlas))];
 // Small plants and rocks, kept as real meshes with their own scanned texture: name -> { asset, nodes, tris, height (m, longest side) }
 export const COVER = {

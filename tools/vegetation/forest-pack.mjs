@@ -22,9 +22,9 @@ for (const [name, R] of Object.entries(PLANTS)) {
       const p = W.P.slice(v * 3, v * 3 + 3), h = Math.max(0, p[1] / R.height);
       P.push(...p, h * h * 0.6); N.push(...W.N.slice(v * 3, v * 3 + 3)); U.push(0, 0); C.push(...W.C.slice(v * 3, v * 3 + 3), W.O[v]);
     }
-    I.push(...W.I); const wood = I.length;
+    I.push(...W.I); const wood = I.length, sizeOf = (c) => Math.max(c.e[0][1] - c.e[0][0], c.e[1][1] - c.e[1][0]), typical = G.lods[li].map(sizeOf).sort((a, b) => a - b)[G.lods[li].length >> 1];
     for (const c of G.lods[li]) {
-      const size = Math.max(c.e[0][1] - c.e[0][0], c.e[1][1] - c.e[1][0]), half = size * 0.62 * BAKE_MARGIN * (li ? 1.12 : 1.16);
+      const size = Math.min(1.35 * typical, Math.max(0.75 * typical, sizeOf(c))), half = size * 0.62 * BAKE_MARGIN * (li ? 1.12 : 1.16);
       const ex = Math.floor(rnd() * EXEMPLARS), flip = rnd() < 0.5 ? -1 : 1, roll = (rnd() - 0.5) * 0.5, cr = Math.cos(roll), sr = Math.sin(roll);
       const v0 = c.v.map((x, i) => x * cr + c.n[i] * sr), n0 = c.n.map((x, i) => x * cr - c.v[i] * sr);
       const rim = [c.c[0] - G.mid[0], (c.c[1] - G.mid[1]) * (G.conifer ? 0.25 : 0.9), c.c[2] - G.mid[2]];

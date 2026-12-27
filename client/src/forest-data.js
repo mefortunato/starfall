@@ -57,7 +57,7 @@ export const FOREST = Object.freeze({
     woodAtEye: 0.35,               // m from the eye at which wood is cut open
     duck: [0.7, 2.4],              // m from the eye over which a reed clump rises to its height
     edge: [0.2, 0.62],             // how far a card must turn to the eye before its leaves appear .. are whole
-    sunlit: [0.62, 0.88, 0.48], throughTint: [0.86, 1.06, 0.42],   // tint of leaves facing the sun, and of light that came through them
+    sunlit: [0.8, 0.96, 0.7], throughTint: [0.95, 1.03, 0.6],   // tint of leaves facing the sun, and of light that came through them
     dissolve: 0.4,                 // s a plant takes to dissolve from one level of detail to the next
     alpha: 0.42,                // leaf cut-off
     barkScale: 0.55,            // 1/m of the bark scan

@@ -132,14 +132,17 @@ async function main(name, out) {
   });
 
   // Exemplars: clumps of the LOD0 grouping with typical size and many leaves, far apart from each other.
-  const wantN = EXEMPLARS, base = lods[0], byCount = [...base].sort((a, b) => b.n0 - a.n0).slice(Math.floor(base.length * 0.12), Math.ceil(base.length * 0.55));
+  // Typical size matters: a small clump blown up over a big one would grow leaves like plates.
+  const size = (c) => Math.max(c.e[0][1] - c.e[0][0], c.e[1][1] - c.e[1][0]), typical = lods[0].map(size).sort((a, b) => a - b)[lods[0].length >> 1];
+  const wantN = EXEMPLARS, base = lods[0].filter((c) => Math.abs(size(c) / typical - 1.05) < 0.17), byCount = [...base].sort((a, b) => b.n0 - a.n0).slice(Math.floor(base.length * 0.04), Math.max(12, Math.ceil(base.length * 0.35)));
   const ex = []; while (ex.length < wantN) { let best = null, bd = -1; for (const c of byCount) { const d = ex.length ? Math.min(...ex.map((e) => Math.hypot(e.c[0] - c.c[0], e.c[1] - c.c[1], e.c[2] - c.c[2]))) : c.n0; if (d > bd) { bd = d; best = c; } } ex.push(best); }
-  const size = (c) => Math.max(c.e[0][1] - c.e[0][0], c.e[1][1] - c.e[1][0]);
   const exOut = ex.map((c, i) => {
     const half = size(c) * 0.62, inside = (x, y, z) => { const d = [x - c.c[0], y - c.c[1], z - c.c[2]], a = dot(d, c.u) / half, b = dot(d, c.v) / half, e = dot(d, c.n) / half; return a * a + b * b + e * e * 0.8 < 1; };
     const parts = [];
     for (const p of [...leaves, ...twigs]) {
       const q = p === L ? pc : pieces(p), keep = new Uint8Array(q.n); for (let k = 0; k < q.n; k++) keep[k] = inside(q.centre[k * 3], q.centre[k * 3 + 1], q.centre[k * 3 + 2]) ? 1 : 0;
+      // Bare stems in the leaf mesh would bake to bright straps: long pieces that are not a spray of leaves stay out.
+      if (p === L && R.stems) { const lo2 = new Float32Array(q.n * 3).fill(1e9), hi2 = new Float32Array(q.n * 3).fill(-1e9); for (let t = 0; t < q.of.length; t++) for (let j = 0; j < 3; j++) for (let a = 0; a < 3; a++) { const x = p.pos[p.idx[t * 3 + j] * 3 + a], o = q.of[t] * 3 + a; if (x < lo2[o]) lo2[o] = x; if (x > hi2[o]) hi2[o] = x; } for (let k = 0; k < q.n; k++) if (Math.hypot(hi2[k * 3] - lo2[k * 3], hi2[k * 3 + 1] - lo2[k * 3 + 1], hi2[k * 3 + 2] - lo2[k * 3 + 2]) > half * R.stems) keep[k] = 0; }
       const map = new Map(), P = [], N = [], U = [], I = [];
       const whole = p !== L;   // twigs are long pieces: cut them by triangle instead
       for (let t = 0; t < q.of.length; t++) {

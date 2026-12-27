@@ -6,7 +6,7 @@ const post = (name, blob) => fetch(`/__save/${name}`, { method: 'POST', body: bl
 const png = () => new Promise((r) => renderer.domElement.toBlob(r, 'image/png'));
 const loader = new THREE.TextureLoader(), tex = new Map();
 const map = async (f) => { if (!tex.has(f)) { const t = await loader.loadAsync(`/__src?f=${encodeURIComponent(f)}`); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; tex.set(f, t); } return tex.get(f); };
-const cam = new THREE.OrthographicCamera(-1.12, 1.12, 1.12, -1.12, -4, 4);   // room for leaves past the clump's edge: BAKE_MARGIN of the recipe cam.position.z = 0;
+const cam = new THREE.OrthographicCamera(-1.26, 1.26, 1.26, -1.26, -4, 4);   // room for leaves past the clump's edge: BAKE_MARGIN of the recipe cam.position.z = 0;
 // Pass 0: colour with self-shadowing by depth inside the clump. Pass 1: normal in the card's frame (xy), light passing through (z).
 const mat = (t, cut, leaf, pass, near) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { t: { value: t }, cut: { value: cut } },
   vertexShader: 'varying vec2 u; varying vec3 n; varying vec3 p; void main(){ u = uv; n = normalMatrix * normal; p = (modelMatrix * vec4(position,1.)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
