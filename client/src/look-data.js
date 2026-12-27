@@ -35,7 +35,7 @@ export const LOOK = Object.freeze({
     ridgeColor: '#4d5f7c',
     // K-7's ringed gas giant, lit by the same sun and fading into the haze.
     planet: Object.freeze({
-      position: [-430, 265, -470], radius: 92, opacity: 0.72, bands: ['#8f7fb2', '#d9c8e4', '#f3e6ea'], ring: '#efdcc8', ringRange: [1.38, 2.15],
+      position: [-430, 265, -470], radius: 92, opacity: 0.72, bands: ['#8f7fb2', '#d9c8e4', '#f3e6ea'], ring: '#d9d3dc', ringRange: [1.38, 2.15], ringShadow: 0.68,
     }),
   }),
   // Exposure under trees: up to 1 + gain where the canopy is closed, for eyes lower than `height` m (none above the second).

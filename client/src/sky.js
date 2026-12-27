@@ -163,9 +163,9 @@ export function createSky(scene) {
   const m = middle.div(P.radius), ray = normalize(positionWorld.sub(cameraPosition));
   // Hidden where the line of sight meets the planet before the ring; dark where the planet stands between the ring and the sun.
   const b1 = dot(m, ray), hidden = step(length(m.sub(ray.mul(b1))), 1.0).mul(step(0.0, b1));
-  const s1 = dot(m, sun), off = length(m.sub(sun.mul(s1))), dark = smoothstep(1.03, 0.97, off).mul(step(s1, 0.0));
+  const s1 = dot(m, sun), off = length(m.sub(sun.mul(s1))), dark = smoothstep(1.12, 0.8, off).mul(smoothstep(0.1, -0.3, s1));
   ringMat.colorNode = c3(P.ring).mul(tslVnoise(vec2(length(m).mul(14.0), 1.5)).mul(0.25).add(0.85));
-  ringMat.opacityNode = behind(ringLanes(length(m)).mul(float(1.0).sub(hidden)).mul(float(1.0).sub(dark.mul(0.92))).mul(P.opacity * 0.62));
+  ringMat.opacityNode = behind(ringLanes(length(m)).mul(float(1.0).sub(hidden)).mul(float(1.0).sub(dark.mul(P.ringShadow))).mul(P.opacity * 0.62));
   const ring = new THREE.Mesh(new THREE.RingGeometry(P.radius * P.ringRange[0], P.radius * P.ringRange[1], 160), ringMat);
   ring.rotation.x = Math.PI / 2;
   planet.add(ring);

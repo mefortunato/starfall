@@ -32,7 +32,7 @@ function reed({ blades, heads, seed }, H, lod) {
   const P = [], N = [], U = [], I = [], seg = lod ? 2 : 4;
   for (let b = 0; b < blades; b++) {
     const head = b < heads, ang = rnd() * 6.283, r = Math.sqrt(rnd()) * 0.22, x = Math.cos(ang) * r, z = Math.sin(ang) * r, turn = ang + (rnd() - 0.5) * 1.6;
-    const len = H * (head ? 0.92 + rnd() * 0.16 : 0.6 + rnd() * 0.45), over = head ? 0.05 : 0.12 + rnd() * rnd() * 0.75, w = (head ? 0.006 : 0.011 + rnd() * 0.008) * (lod ? 1.5 : 1), dx = Math.cos(turn), dz = Math.sin(turn);
+    const len = H * (head ? 0.92 + rnd() * 0.16 : 0.6 + rnd() * 0.45), over = head ? 0.05 : 0.12 + rnd() * rnd() * 0.75, w = (head ? 0.0072 : 0.011 + rnd() * 0.008) * (lod ? 1.5 : 1), dx = Math.cos(turn), dz = Math.sin(turn);
     if (lod && !head && b % 3 === 0) continue;
     const k = P.length / 3;
     for (let i = 0; i <= seg; i++) {
@@ -42,7 +42,7 @@ function reed({ blades, heads, seed }, H, lod) {
     }
     if (head) {   // a slim blunt cylinder with the dry spike of the male flower above it
       const m = P.length / 3, y0 = len * 0.84, sides = lod ? 4 : 7, R = [0.002, 0.0095, 0.0115, 0.0115, 0.009, 0.0025, 0.0015], T = [0, 0.03, 0.12, 0.62, 0.68, 0.72, 1], hh = 0.2 + rnd() * 0.06;
-      for (let j = 0; j < R.length; j++) for (let i = 0; i < sides; i++) { const q = (i / sides) * 6.283, t = T[j], o = over * len * 0.7; P.push(x + dx * o + Math.cos(q) * R[j], y0 + t * hh, z + dz * o + Math.sin(q) * R[j]); N.push(Math.cos(q), 0.1, Math.sin(q)); U.push(0.8 + 0.15 * (i / sides), 0.9 - t * 0.8); }
+      for (let j = 0; j < R.length; j++) for (let i = 0; i < sides; i++) { const q = (i / sides) * 6.283, t = T[j], along = (y0 + t * hh) / len, o = over * len * along * along * 0.8; P.push(x + dx * o + Math.cos(q) * R[j], y0 + t * hh, z + dz * o + Math.sin(q) * R[j]); N.push(Math.cos(q), 0.1, Math.sin(q)); U.push(0.8 + 0.15 * (i / sides), 0.9 - t * 0.8); }
       for (let j = 0; j < R.length - 1; j++) for (let i = 0; i < sides; i++) { const q = m + j * sides + i, n = m + j * sides + ((i + 1) % sides); I.push(q, q + sides, n, n, q + sides, n + sides); }
     }
   }

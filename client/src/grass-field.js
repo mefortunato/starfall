@@ -91,7 +91,7 @@ export class GrassField {
     const slopeS = float(1.0).sub(float(1.0).div(vec2(map.y, map.z).length().pow(2.0).add(1.0).sqrt()));
     const earth = smoothstep(TERRAIN_LOOK.dirtSlope[0], TERRAIN_LOOK.dirtSlope[1], slopeS.add(nMid.sub(0.5).add(nPatch.sub(0.5)).mul(TERRAIN_LOOK.noiseWarp)));
     const grow = clamp(map.w, 0.0, 1.0).mul(float(1.0).sub(max(earth, smoothstep(0.25, 0.7, bare)))).mul(smoothstep(radius, radius * G.fade, dist));
-    const len = mix(G.height[0], G.height[1], a.z.mul(0.6).add(seed.mul(0.4))).mul(mix(1.0 - G.clump * 0.5, 1.0 + G.clump * 0.5, nMid)).mul(smoothstep(0.08, 0.5, grow)).toVar();
+    const len = mix(G.height[0], G.height[1], a.z.mul(0.6).add(seed.mul(0.4))).mul(mix(1.0 - G.clump * 0.5, 1.0 + G.clump * 0.5, nMid)).mul(mix(G.tussock.height[0], G.tussock.height[1], smoothstep(0.25, 0.75, groundNoise(foot.mul(G.tussock.scale))))).mul(smoothstep(0.08, 0.5, grow)).toVar();
 
     // Shape: lean outwards, bend with the wind and away from the eye.
     const gust = groundNoise(foot.mul(W2.scale).sub(vec2(this.uTime.mul(W2.speed * 0.42), this.uTime.mul(W2.speed * 0.2))));
@@ -99,22 +99,23 @@ export class GrassField {
     const wind = normalize(vec2(0.85, 0.5)).mul(smoothstep(0.25, 0.85, gust).mul(W2.gust).add(flutter));
     const away = foot.sub(eye);
     const push = away.div(max(away.length(), 0.05)).mul(smoothstep(G.push.radius, 0.2, away.length()).mul(G.push.amount));
-    const bend = out.mul(a.w.mul(G.lean)).add(wind).add(push);
+    const combed = vec2(groundNoise(foot.mul(G.comb.scale)), groundNoise(foot.mul(G.comb.scale).add(31.7))).sub(0.5).mul(G.comb.amount * 2);   // rain and wind lay patches one way or another
+    const bend = out.mul(a.w.mul(G.lean)).add(combed).add(wind).add(push);
     const curve = t.mul(t);
     const side = vec2(sin(ang).negate(), cos(ang));
-    const w = max(float(G.width * Math.min(wide, 1.3)), dist.mul(G.widthPerMetre)).mul(float(1.0).sub(t.mul(t).mul(0.45)));
+    const w = max(float(G.width * Math.min(wide, 1.3)), dist.mul(G.widthPerMetre)).mul(a.y.mul(0.8).add(0.6)).mul(float(1.0).sub(t.mul(t).mul(0.45)));
     const drop = float(1.0).sub(bend.length().mul(0.28).mul(curve));
     const xz = foot.add(side.mul(px).mul(w).mul(len.greaterThan(0.02).select(1.0, 0.0))).add(bend.mul(curve).mul(len));
     mat.positionNode = vec3(xz.x, map.x.sub(0.03).add(t.mul(len).mul(drop)), xz.y);
 
     // Lit mostly like the ground it grows from, with a little shape across the blade.
     const up = normalize(vec3(map.y.negate(), 1.0, map.z.negate())).add(vec3(out.x, 0.0, out.y).mul(0.32)).add(vec3(side.x, 0.0, side.y).mul(px.mul(0.35)));
-    const vN = varying(up), vT = varying(t), vVar = varying(a.z.mul(0.55).add(seed.mul(0.45)));
+    const vN = varying(up), vT = varying(t), vVar = varying(a.z.mul(0.55).add(seed.mul(0.45))), straw = varying(smoothstep(1.0 - G.straw.share, 1.02 - G.straw.share, fract(a.x.mul(7.31).add(seed.mul(3.7)))));
     const tint = texture(this.tint, foot.add(0.5).div(N), 0), vCol = varying(tint.rgb), vShade = varying(tint.a);
     const vDry = varying(smoothstep(0.45, 0.85, nPatch.mul(0.5).add(groundNoise(foot.mul(TERRAIN_LOOK.macroScale)).mul(0.5))));
     mat.normalNode = normalize(cameraViewMatrix.mul(vec4(normalize(vN), 0.0)).xyz);
     const grade = TERRAIN_LOOK.grade;
-    const base = vCol.mul(mix(vec3(...grade.grass), vec3(...grade.dry), vDry)).mul(mix(vec3(0.86, 0.96, 0.8), vec3(1.2, 1.08, 0.86), vVar));
+    const green = vCol.mul(mix(vec3(...grade.grass), vec3(...grade.dry), vDry)).mul(mix(vec3(0.86, 0.96, 0.8), vec3(1.2, 1.08, 0.86), vVar)), base = mix(green, vec3(...G.straw.color).mul(dot(green, vec3(0.3, 0.6, 0.1))), straw);
     const far = Math.min(1, Math.max(0, (wide - 1) * 0.5));
     const calm = mix(base, vec3(...GROUND_LOOK.shade.tint).mul(dot(base, vec3(0.3, 0.6, 0.1))), vShade.mul(GROUND_LOOK.shade.mix));   // no emerald under trees
     const col = calm.mul(mix(mix(G.root, G.farRoot, far), mix(G.tip, G.farTip, far), vT.mul(vT).mul(0.6).add(vT.mul(0.4))));

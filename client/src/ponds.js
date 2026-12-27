@@ -74,10 +74,10 @@ function waterMaterial(waves, { march = 0, clear = true } = {}) {
     const b = texture(waves, vec2(wp.x.mul(0.8).sub(wp.y.mul(0.6)), wp.x.mul(0.6).add(wp.y.mul(0.8))).mul(W.scale[1]).sub(vec2(uTime.mul(W.speed[1] * 0.3), uTime.mul(W.speed[1])))).rg;
     const gust = mix(W.calm, 1.0, smoothstep(0.3, 0.7, groundNoise(wp.mul(W.calmScale).add(uTime.mul(0.03)))));
     const far = smoothstep(W.far[0], W.far[1], dist);
-    const slope = a.add(b).sub(1.0).mul(W.slope * 2).mul(gust).mul(uRipple).mul(mix(1.0, 0.3, far)).mul(smoothstep(0.0, 0.5, depth).mul(0.75).add(0.25)).toVar();
+    const slope = a.add(b).sub(1.0).mul(W.slope * 2).mul(gust).mul(uRipple).mul(mix(1.0, 0.3, far)).mul(smoothstep(0.0, 0.3, depth).mul(0.5).add(0.5)).toVar();
     const N = normalize(vec3(slope.x.negate(), 1.0, slope.y.negate())).toVar();
     const nv = clamp(dot(N, V), 0.02, 1.0);
-    const fresnel = float(L.f0).add(pow(float(1.0).sub(nv), 5.0).mul(1.0 - L.f0)).toVar();
+    const fresnel = float(L.f0).add(pow(float(1.0).sub(nv), L.grazing).mul(1.0 - L.f0)).toVar();
 
     // What the surface mirrors.
     const R = reflect(V.negate(), N).toVar();
@@ -128,7 +128,7 @@ function waterMaterial(waves, { march = 0, clear = true } = {}) {
 
     const power = mix(L.glint.near, L.glint.far, far);
     const glint = pow(max(dot(R, sun), 0.0), power).mul(L.glint.strength);
-    const col = mix(body, mirror, fresnel).add(c3(LOOK.sky.sunColor).mul(glint).mul(fresnel.mul(4.0).add(0.15)));
+    const col = mix(body, mirror.mul(L.gloss), fresnel).add(c3(LOOK.sky.sunColor).mul(glint).mul(fresnel.mul(4.0).add(0.15)));
     const edge = smoothstep(0.0, L.shore, depth);
     return vec4(col, clear ? edge : edge.mul(clamp(fresnel.add(float(1.0).sub(exp(path.mul(-1.1)))), 0.0, 1.0)));
   })();
@@ -306,7 +306,7 @@ export class Ponds {
       this.reedsAt = null;
       U.boulders.forEach((e, i) => {
         const items = rocks.filter((r) => pickWeighted(U.boulders, r.t) === i), { geometry, material } = this.kit.rock(e.name, 1);
-        meshes.push([make(items.map((r) => ({ ...r, s: r.s * 0.55 })), geometry, material, `pond-rocks-${i}`), items.length]);
+        meshes.push([make(items.map((r) => ({ ...r, y: r.y - r.s * 0.09, s: r.s * 0.55 })), geometry, material, `pond-rocks-${i}`), items.length]);
       });
     } else {
       this.reedMat = vegMaterial({ amount: 0.14, speed: 1.2 });
