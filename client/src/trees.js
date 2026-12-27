@@ -1,29 +1,24 @@
-// Trees (V.2c): three procedural silhouettes (broadleaf, conifer, dead snag) drawn as instanced meshes,
-// scattered from the map seed into groves with open meadows between. Visual only: no collision, nothing in
-// shared/ reads them. Trees stay out of base, well, nest and outpost clearings (the map's flats), off steep
-// ground and out of ponds. Each species has a full mesh near the camera and a tiny one farther out; the
-// preset sets how far trees are drawn (treeRadius), where the LOD switches (treeLodDist), how many survive
-// thinning (treeDensity) and whether they cast shadows (treeShadows). That is 6 draw calls in total.
-// Q.6: once the Quaternius nature kit has loaded (vegetation.js) the procedural meshes give way to its tree models: a few
-// variants per species, picked from a seeded hash, each with a full and a far LOD; the placement below is unchanged. If
-// the kit fails to load, the procedural trees stay.
+// Trees: scanned broadleaves, conifers and dead snags, visual only (no collision; nothing in shared/ reads them). Where they
+// stand is forest-plan.js. With the forest kit loaded (forest-kit.js) trees near the eye are real branches in two levels of
+// detail, listed again every few metres, and every tree of the map beyond them is one card in a single draw call. The preset
+// sets how far trees are drawn (treeRadius), where the levels change (treeLodDist), how many survive thinning (treeDensity)
+// and whether they cast shadows (treeShadows). Without the kit (Node, a failed load, ?procveg) three simple built-in shapes are drawn.
 
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { uniform, positionLocal, positionGeometry, positionWorld, sin, cos, vec3 } from 'three/tsl';
-import { createNoise2D } from 'simplex-noise';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CHUNK_SIZE } from '../../shared/constants.js';
-import { hash2, mulberry32, smoothstep } from '../../shared/terrain.js';
+import { hash2 } from '../../shared/terrain.js';
 import { TREES as T } from './trees-data.js';
 import { getQuality } from './quality.js';
-import { VEGETATION as VEG } from './vegetation-data.js';
-import { pickWeighted, lodFor } from './vegetation-logic.js';
-import { onNatureKit } from './vegetation.js';
+import { pickWeighted } from './vegetation-logic.js';
+import { FOREST as F } from './forest-data.js';
+import { ForestPlan, KINDS } from './forest-plan.js';
+import { ForestKit, onForestKit } from './forest-kit.js';
 
-const KINDS = ['broadleaf', 'conifer', 'snag'];
-const CAPACITY = 2600;     // instances per mesh (a hard cap on a dense preset)
-const REBUILD_MOVE = 14;   // m the camera moves before the instance lists are rebuilt
+const CAPACITY = 2600;     // instances per built-in mesh
+const REBUILD_MOVE = 14;   // m the camera moves before the built-in lists are refilled
 
 const col = (hex) => new THREE.Color(hex);
 
@@ -117,204 +112,213 @@ function windMaterial() {
 }
 
 export class Trees {
-  /**
-   * terrain: the shared Terrain (its flats are the clearings). Add `exclude(x, z)` later (ponds): trees skip
-   * any point it returns true for.
-   */
+  /** terrain: the shared Terrain. Set `exclude(x, z)` before the first update: no trunk stands where it returns true. */
   constructor(scene, terrain) {
     this.scene = scene;
-    this.terrain = terrain;
-    this.exclude = null;
-    const rnd = mulberry32(terrain.seed ^ T.seedSalt);
-    this.nGrove = createNoise2D(rnd);
-    this.nKind = createNoise2D(rnd);
-    this.lists = new Map();      // chunk key -> trees
-    this.center = null;          // camera position at the last rebuild
+    this.plan = new ForestPlan(terrain);
     this.preset = null;
+    this.kit = null;
+    this.builtIn = null;
+    this.near = null;            // kit: { mats, meshes: Map(name.level -> mesh) }
+    this.far = null;             // kit: the one mesh of far trees
+    this.center = null;          // where the lists were last filled
     this.dirty = true;
-
-    const geos = buildTreeGeometries();
-    this.mat = windMaterial();
-    this.meshes = {};
     this.group = new THREE.Group();
     this.group.name = 'trees';
-    for (const kind of KINDS) for (const lod of ['full', 'far']) {
-      const m = new THREE.InstancedMesh(geos[kind][lod], this.mat, CAPACITY);
-      m.count = 0;
-      m.frustumCulled = false;   // instances are spread over the whole view; the lists are already range-limited
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      m.setColorAt(0, new THREE.Color(1, 1, 1));
-      m.instanceColor.setUsage(THREE.DynamicDrawUsage);
-      this.meshes[`${kind}.${lod}`] = m;
-      this.group.add(m);
-    }
     scene.add(this.group);
-    this.kit = null;
     this.setDetail();
-    onNatureKit((kit) => this.setKit(kit));
+    onForestKit((kit) => { if (!this.gone) this.setKit(kit); });
   }
 
-  /** Swaps the procedural trees for the kit's models (no-op if a model is missing). Safe to call before or after setDetail. */
-  setKit(kit) {
-    const names = Object.values(VEG.species).flat().map((e) => e.name);
-    if (this.kit || !names.every((n) => kit.has(n))) return;
-    const meshes = {};
-    const group = new THREE.Group();
-    group.name = 'trees-kit';
-    for (const kind of KINDS) {
-      VEG.species[kind].forEach((entry, vi) => {
-        const variant = kit.variant(entry.name, entry.scale, 'tree');
-        variant.lods.forEach((lod, li) => {
-          const m = new THREE.InstancedMesh(lod.geometry, lod.materials, VEG.capacity.tree);
-          m.count = 0;
-          m.frustumCulled = false;
-          m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-          m.setColorAt(0, new THREE.Color(1, 1, 1));
-          m.instanceColor.setUsage(THREE.DynamicDrawUsage);
-          m.name = `tree-${kind}-${vi}-${li}`;
-          meshes[`${kind}.${vi}.${li}`] = m;
-          group.add(m);
-        });
-      });
-    }
-    this.kit = kit;
-    this.procMeshes = this.meshes;
-    this.meshes = meshes;
-    this.group.visible = false;
-    this.kitGroup = group;
-    this.scene.add(group);
-    this.setDetail(this.preset);
-  }
+  get exclude() { return this.plan.exclude; }
+  set exclude(fn) { this.plan.exclude = fn; }
+  chunkTrees(cx, cz) { return this.plan.chunkTrees(cx, cz); }
 
   /** Re-reads the preset (range, density, shadows). Call after a preset change. */
   setDetail(preset = getQuality()) {
     this.preset = preset;
-    const on = preset.treeRadius > 0;
-    this.group.visible = on && !this.kit;
-    if (this.kitGroup) this.kitGroup.visible = on;
-    for (const [name, m] of Object.entries(this.meshes)) m.castShadow = !!preset.treeShadows && (name.endsWith('.full') || name.endsWith('.0'));
+    this.group.visible = preset.treeRadius > 0;
+    this.dirty = true;
+    if (this.kit) this.applyDetail();
+    else if (this.builtIn) for (const [name, m] of Object.entries(this.builtIn.meshes)) m.castShadow = !!preset.treeShadows && name.endsWith('.full');
+  }
+
+  // ---------------------------------------------------------------- forest kit
+
+  setKit(kit) {
+    if (this.kit) return;
+    this.kit = kit;
+    if (this.builtIn) this.dropBuiltIn();
+    this.uSwitch = [uniform(0), uniform(0), uniform(0), uniform(0)];   // from, LOD0 | LOD1, LOD1 | card, out of sight
+    this.applyDetail();
+  }
+
+  applyDetail() {
+    const p = this.preset, u = this.uSwitch, near = p.treeLodDist;
+    u[1].value = near; u[2].value = near * F.look.lod1; u[3].value = p.treeRadius;
+    const key = `${p.terrainShader}`;
+    if (this.near?.key !== key) {
+      this.dropNear();
+      const detail = p.terrainShader === 'full', mats = [this.kit.nearMaterial(u[0], u[1], { detail }), this.kit.nearMaterial(u[1], u[2], { detail }), this.kit.nearMaterial(u[1], u[3], { detail })];
+      this.near = { key, mats, meshes: new Map() };
+    }
+    for (const m of this.near.meshes.values()) m.castShadow = !!p.treeShadows;
+    if (this.far) this.sizeFar();
     this.dirty = true;
   }
 
-  /** True where `x, z` may carry a trunk (ignoring the grove noise): outside clearings, ponds and the rim. */
-  allowed(x, z) {
-    const t = this.terrain;
-    if (t.arena && Math.hypot(x, z) > t.arena.radius - T.edgeMargin) return false;
-    for (const c of t.cities) {
-      const r = c.radius + c.blend + T.clearingMargin;
-      if ((x - c.x) ** 2 + (z - c.z) ** 2 < r * r) return false;
+  /** Every tree of the map, with its plant and colour (generated once). */
+  grow() {
+    if (this.all) return this.all;
+    const [a, b] = this.plan.span(), all = [];
+    for (let cz = a; cz <= b; cz++) for (let cx = a; cx <= b; cx++) for (const t of this.plan.chunkTrees(cx, cz)) all.push(this.dress(t));
+    return (this.all = all.sort((x, y) => x.rank - y.rank));
+  }
+
+  /** The drawing side of a planned tree: plant name, its row in the far sheet, colour, depth in the ground. */
+  dress(t) {
+    if (t.plant) return t;
+    t.plant = F.mix[KINDS[t.kind]][pickWeighted(F.mix[KINDS[t.kind]], t.pick)].name;
+    t.sheet = F.sheet.indexOf(t.plant);
+    t.y -= (F.sink[t.plant] ?? F.sink.default) * t.s;
+    const b = 1 + (t.tint - 0.5) * 2 * T.tint, h = (t.hue - 0.5) * 2 * T.hueShift, dead = t.kind === 2;
+    [t.r, t.g, t.b] = dead ? F.look.snag.map((v) => v * b * 1.4) : [b * (1 + h), b, b * (1 - h)];
+    return t;
+  }
+
+  growFar() {
+    const trees = this.grow().filter((t) => t.kind !== 2);
+    if (!trees.length) return;
+    this.farRanks = trees.map((t) => t.rank);
+    this.far = this.kit.farMesh(trees, this.uSwitch[2], this.uSwitch[3]);
+    this.far.receiveShadow = true;
+    this.group.add(this.far);
+    this.sizeFar();
+  }
+
+  sizeFar() {
+    const d = this.preset.treeDensity, n = this.farRanks.findIndex((r) => r >= d);
+    this.far.geometry.instanceCount = n < 0 ? this.farRanks.length : n;
+    this.far.castShadow = !!this.preset.treeShadows;
+  }
+
+  nearMesh(plant, level) {
+    const key = `${plant}.${level}`, N = this.near;
+    let m = N.meshes.get(key);
+    if (!m) {
+      m = this.kit.mesh(plant, Math.min(level, 1), N.mats[level], F.near.capacity, level === 2 || key.startsWith('dead'));
+      m.name = `tree-${key}`;
+      m.castShadow = !!this.preset.treeShadows;
+      m.receiveShadow = true;
+      N.meshes.set(key, m);
+      this.group.add(m);
     }
-    return !(this.exclude && this.exclude(x, z));
+    return m;
   }
 
-  /** Grove strength 0..1 at a point: dense in blobs, zero on open meadow. */
-  grove(x, z) {
-    const G = T.groves;
-    const n = this.nGrove(x * G.scale[0], z * G.scale[0]) * G.mix + this.nGrove(x * G.scale[1] + 50, z * G.scale[1]) * (1 - G.mix);
-    return smoothstep(G.threshold - 0.5, G.threshold - 0.5 + G.soft, n);
-  }
-
-  /** The trees of one terrain chunk, generated once (deterministic from the seed). */
-  chunkTrees(cx, cz) {
-    const key = `${cx},${cz}`;
-    let list = this.lists.get(key);
-    if (list) return list;
-    list = [];
-    const t = this.terrain, seed = t.seed ^ T.seedSalt, cell = T.cell;
-    const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE, n = Math.ceil(CHUNK_SIZE / cell);
-    for (let j = 0; j < n; j++) {
-      for (let i = 0; i < n; i++) {
-        const gx = Math.floor(x0 / cell) + i, gz = Math.floor(z0 / cell) + j;
-        const x = (gx + hash2(gx, gz, seed + 1)) * cell, z = (gz + hash2(gx, gz, seed + 2)) * cell;
-        if (Math.floor(x / CHUNK_SIZE) !== cx || Math.floor(z / CHUNK_SIZE) !== cz) continue;
-        const g = this.grove(x, z);
-        if (g <= 0.02 || hash2(gx, gz, seed) > g * T.groves.peak) continue;
-        if (!this.allowed(x, z)) continue;
-        const h = t.heightAt(x, z);
-        if (h > T.maxHeight) continue;
-        const gradX = (t.heightAt(x + 2, z) - t.heightAt(x - 2, z)) / 4, gradZ = (t.heightAt(x, z + 2) - t.heightAt(x, z - 2)) / 4;
-        if (Math.hypot(gradX, gradZ) > T.maxGradient) continue;
-        const w = t.weights(x, z);
-        const r = hash2(gx, gz, seed + 3);
-        const conifer = T.coniferBias * (0.25 + 0.75 * Math.min(1, w.high * 1.6)) + (this.nKind(x * 0.01, z * 0.01) * 0.5 + 0.5 - 0.5) * 0.3;
-        const kind = r < T.snagChance ? 2 : hash2(gx, gz, seed + 4) < conifer ? 1 : 0;
-        const [s0, s1] = T.species[KINDS[kind]].scale;
-        list.push({
-          x, y: h - 0.15, z, kind,
-          s: s0 + (s1 - s0) * hash2(gx, gz, seed + 5) * (0.6 + 0.4 * g),
-          rot: hash2(gx, gz, seed + 6) * Math.PI * 2,
-          lean: (hash2(gx, gz, seed + 7) - 0.5) * 0.08,
-          tint: hash2(gx, gz, seed + 8), hue: hash2(gx, gz, seed + 9),
-          rank: hash2(gx, gz, seed + 10),  // for density thinning: a tree is kept when rank < treeDensity
-          pick: hash2(gx, gz, seed + 11),  // which kit model variant of its species this tree is
-        });
-      }
+  /** Refills the near lists around the eye: each tree joins every level whose range (plus some slack) it is in. */
+  fillNear(eye) {
+    const p = this.preset, near = p.treeLodDist, L = F.look, slack = F.near.slack, l1 = near * L.lod1;
+    const out0 = near * (1 + L.fade) + slack, in1 = near * (1 - L.fade) - slack, out1 = l1 * (1 + L.fade) + slack;
+    for (const m of this.near.meshes.values()) ForestKit.clear(m);
+    const add = (t, level) => ForestKit.put(this.nearMesh(t.plant, level), t, t.r, t.g, t.b, t.crowd);
+    const R = Math.max(out1, Math.min(p.treeRadius, 260)), at = (v) => Math.floor(v / CHUNK_SIZE);
+    for (let cz = at(eye.z - R); cz <= at(eye.z + R); cz++) for (let cx = at(eye.x - R); cx <= at(eye.x + R); cx++) for (const t of this.plan.chunkTrees(cx, cz)) {
+      if (t.rank >= p.treeDensity) continue;
+      const d = Math.hypot(t.x - eye.x, t.z - eye.z, t.y - eye.y);
+      this.dress(t);
+      if (t.kind === 2) { if (d < R) add(t, 2); continue; }     // dead wood has no far card: its bare branches are light
+      if (d < out0) add(t, 0);
+      if (d > in1 && d < out1) add(t, 1);
     }
-    this.lists.set(key, list);
-    return list;
+    for (const m of this.near.meshes.values()) ForestKit.flush(m);
   }
 
-  /** Per-frame: refills the instance lists when the camera has moved or the preset changed. */
-  update(pos, time = 0) {
-    this.mat.userData.uTime.value = time;
-    this.kit?.setTime(time);
+  // ---------------------------------------------------------------- built-in shapes
+
+  makeBuiltIn() {
+    const geos = buildTreeGeometries(), mat = windMaterial(), meshes = {};
+    for (const kind of KINDS) for (const lod of ['full', 'far']) {
+      const m = new THREE.InstancedMesh(geos[kind][lod], mat, CAPACITY);
+      m.count = 0;
+      m.frustumCulled = false;
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.setColorAt(0, new THREE.Color(1, 1, 1));
+      m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      m.castShadow = !!this.preset.treeShadows && lod === 'full';
+      meshes[`${kind}.${lod}`] = m;
+      this.group.add(m);
+    }
+    this.builtIn = { mat, meshes };
+  }
+
+  fillBuiltIn(px, pz) {
+    const R = Math.min(this.preset.treeRadius, 420), lod2 = (this.preset.treeLodDist * F.look.lod1) ** 2, { meshes } = this.builtIn;
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pv = new THREE.Vector3(), sv = new THREE.Vector3(), c = new THREE.Color();
+    for (const mesh of Object.values(meshes)) mesh.count = 0;
+    const at = (v) => Math.floor(v / CHUNK_SIZE);
+    for (let cz = at(pz - R); cz <= at(pz + R); cz++) for (let cx = at(px - R); cx <= at(px + R); cx++) for (const t of this.plan.chunkTrees(cx, cz)) {
+      const d2 = (t.x - px) ** 2 + (t.z - pz) ** 2, mesh = meshes[`${KINDS[t.kind]}.${d2 < lod2 ? 'full' : 'far'}`];
+      if (t.rank >= this.preset.treeDensity || d2 > R * R || mesh.count >= CAPACITY) continue;
+      q.setFromEuler(e.set(t.lean, t.rot, t.lean2));
+      mesh.setMatrixAt(mesh.count, m.compose(pv.set(t.x, t.y, t.z), q, sv.setScalar(t.s * T.builtInScale)));
+      const b = 1 + (t.tint - 0.5) * 2 * T.tint, h = (t.hue - 0.5) * 2 * T.hueShift;
+      mesh.setColorAt(mesh.count++, c.setRGB(b * (1 + h), b, b * (1 - h)));
+    }
+    for (const mesh of Object.values(meshes)) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+  }
+
+  dropBuiltIn() {
+    for (const m of Object.values(this.builtIn.meshes)) { this.group.remove(m); m.geometry.dispose(); m.dispose(); }
+    this.builtIn.mat.dispose();
+    this.builtIn = null;
+  }
+
+  // ---------------------------------------------------------------- frame
+
+  /** Per frame: `pos` is the view's focus, `eye` the camera (the same for a soldier). */
+  update(pos, time = 0, eye = pos) {
     const p = this.preset;
     if (!p || p.treeRadius <= 0) return;
+    this.kit?.setView(time, eye);
+    if (this.kit) {
+      if (!this.far) this.growFar();
+      const c = this.center;
+      if (!this.dirty && c && Math.hypot(eye.x - c.x, eye.y - c.y, eye.z - c.z) < F.near.step) return;
+      this.center = { x: eye.x, y: eye.y, z: eye.z };
+      this.dirty = false;
+      this.fillNear(eye);
+      return;
+    }
+    if (!this.builtIn) this.makeBuiltIn();
+    this.builtIn.mat.userData.uTime.value = time;
     if (!this.dirty && this.center && (pos.x - this.center.x) ** 2 + (pos.z - this.center.z) ** 2 < REBUILD_MOVE * REBUILD_MOVE) return;
-    this.center = { x: pos.x, z: pos.z };
+    this.center = { x: pos.x, y: 0, z: pos.z };
     this.dirty = false;
-    this.rebuild();
-  }
-
-  rebuild() {
-    const { x: px, z: pz } = this.center;
-    const R = this.preset.treeRadius, R2 = R * R, lod2 = this.preset.treeLodDist ** 2, density = this.preset.treeDensity;
-    const counts = {};
-    for (const k of Object.keys(this.meshes)) counts[k] = 0;
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pv = new THREE.Vector3(), sv = new THREE.Vector3();
-    const c = new THREE.Color();
-    const c0x = Math.floor((px - R) / CHUNK_SIZE), c1x = Math.floor((px + R) / CHUNK_SIZE);
-    const c0z = Math.floor((pz - R) / CHUNK_SIZE), c1z = Math.floor((pz + R) / CHUNK_SIZE);
-    for (let cz = c0z; cz <= c1z; cz++) {
-      for (let cx = c0x; cx <= c1x; cx++) {
-        for (const tr of this.chunkTrees(cx, cz)) {
-          if (tr.rank >= density) continue;
-          const d2 = (tr.x - px) ** 2 + (tr.z - pz) ** 2;
-          if (d2 > R2) continue;
-          const kind = KINDS[tr.kind];
-          const name = this.kit
-            ? `${kind}.${pickWeighted(VEG.species[kind], tr.pick)}.${lodFor(d2, this.preset.treeLodDist * VEG.lodScale, 3, VEG.lodStep)}`
-            : `${kind}.${d2 < lod2 ? 'full' : 'far'}`;
-          const mesh = this.meshes[name], i = counts[name];
-          if (i >= mesh.instanceMatrix.count) continue;
-          counts[name] = i + 1;
-          e.set(tr.lean, tr.rot, tr.lean * 0.7);
-          q.setFromEuler(e);
-          m.compose(pv.set(tr.x, tr.y, tr.z), q, sv.setScalar(tr.s));
-          mesh.setMatrixAt(i, m);
-          const b = 1 + (tr.tint - 0.5) * 2 * T.tint, hs = (tr.hue - 0.5) * 2 * T.hueShift;
-          mesh.setColorAt(i, c.setRGB(b * (1 + hs), b, b * (1 - hs)));
-        }
-      }
-    }
-    for (const [name, mesh] of Object.entries(this.meshes)) {
-      mesh.count = counts[name];
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
+    this.fillBuiltIn(pos.x, pos.z);
   }
 
   /** Instances currently drawn, per mesh (diagnostics and tests). */
   stats() {
-    const out = { total: 0 };
-    for (const [name, mesh] of Object.entries(this.meshes)) { out[name] = mesh.count; out.total += mesh.count; }
+    const out = { total: 0 }, add = (k, n) => { out[k] = n; out.total += n; };
+    if (this.builtIn) for (const [k, m] of Object.entries(this.builtIn.meshes)) add(k, m.count);
+    if (this.near) for (const [k, m] of this.near.meshes) add(k, m.geometry.instanceCount);
+    if (this.far) add('far', this.far.geometry.instanceCount);
     return out;
   }
 
+  dropNear() {
+    if (!this.near) return;
+    for (const m of this.near.meshes.values()) { this.group.remove(m); m.geometry.dispose(); }
+    for (const m of this.near.mats) m.dispose();
+    this.near = null;
+  }
+
   dispose() {
+    this.gone = true;
     this.scene.remove(this.group);
-    for (const mesh of Object.values(this.procMeshes ?? this.meshes)) { mesh.geometry.dispose(); mesh.dispose(); }
-    if (this.kitGroup) { this.scene.remove(this.kitGroup); for (const mesh of Object.values(this.meshes)) mesh.dispose(); }
-    this.mat.dispose();
+    if (this.builtIn) this.dropBuiltIn();
+    this.dropNear();
+    if (this.far) { this.far.geometry.dispose(); this.far.material.dispose(); }
   }
 }

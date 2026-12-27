@@ -20,18 +20,26 @@ export const LOOK = Object.freeze({
     sunColor: '#ffe2b4', sunDisc: 26, sunGlow: 0.22,
     sunHazeColor: '#ffbe7d', sunHazeStrength: 0.92,
     groundColor: '#4d4436',
-    cloudColor: '#fff0dc', cloudShade: '#7f8fae', cloudCover: 0.5, cloudSoftness: 0.26, cloudHeight: 0.3, cloudSpeed: 0.004,
-    cirrus: 0.16,           // strength of the thin high streaks
+    // Clouds: a photographed layer (tools/sky/build-clouds.py) relit by this sun. `sunU` is where the photo's sun stood; the
+    // layer is turned so that it meets ours. It sways by `drift` rad over `period` s: slow enough to keep the light right.
+    clouds: Object.freeze({
+      map: '/textures/sky_clouds.webp', mapFull: '/textures/sky_clouds_hd.webp', sunU: 0.5951, pow: 0.75,
+      lit: '#fff1de', litSun: '#ffdcae', shade: '#8794ad', gain: 1.16, drift: 0.16, period: 900,
+      haze: [0.03, 0.3],    // elevation over which clouds sink into the haze
+      lining: 1.1,          // bright rims of thin cloud near the sun
+    }),
     // Mountain silhouettes on the horizon, far beyond the map: [elevation, noise frequency, haze 0..1] per range, far to near.
     ridges: Object.freeze([Object.freeze([0.085, 5.2, 0.8]), Object.freeze([0.05, 8.5, 0.62])]),
     ridgeColor: '#4d5f7c',
     // K-7's ringed gas giant, lit by the same sun and fading into the haze.
-    planet: Object.freeze({ position: [-430, 265, -470], radius: 92, opacity: 0.6, tint: '#e8dcf2', ring: '#efdcc8' }),
+    planet: Object.freeze({
+      position: [-430, 265, -470], radius: 92, opacity: 0.72, bands: ['#8f7fb2', '#d9c8e4', '#f3e6ea'], ring: '#efdcc8', ringRange: [1.32, 2.25],
+    }),
   }),
   lighting: Object.freeze({
     ibl: Object.freeze({
       intensity: 0.85,       // environment map strength when preset.ibl is true
-      hemiScaleWithIbl: 0.5, // trim hemisphere fill when IBL supplies sky/ground bounce
+      hemiScaleWithIbl: 0.9, // trim hemisphere fill when IBL supplies sky/ground bounce
       sunGlow: 6.0,          // HDR sun lobe intensity baked into the PMREM cubemap
       sunPower: 256,         // sharpness of the HDR sun lobe for metallic speculars
     }),

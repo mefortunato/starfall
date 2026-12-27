@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { CHUNK_SIZE, SEA_LEVEL } from '../../shared/constants.js';
 import { hash2 } from '../../shared/terrain.js';
 import { getQuality, viewRadiusFor } from './quality.js';
-import { createTerrainMaterial, setTerrainDetail } from './terrain-material.js';
+import { createTerrainMaterial, setGroundMap, setTerrainDetail } from './terrain-material.js';
 import { Trees } from './trees.js';
 import { Ponds } from './ponds.js';
 import { Flora } from './flora.js';
@@ -14,6 +14,7 @@ import { pickWeighted } from './vegetation-logic.js';
 import { onNatureKit } from './vegetation.js';
 import { buildBasePads, grassOnly } from './base-pad.js';
 import { GrassField } from './grass-field.js';
+import { GroundMap } from './ground-map.js';
 import { rockGeometry, surfaceMaterial } from './props.js';
 
 // View radius (chunks in each direction) and mesh detail (quads per chunk edge) come from the
@@ -21,6 +22,8 @@ import { rockGeometry, surfaceMaterial } from './props.js';
 const MAX_VIEW_RADIUS = 8;   // chunks
 const SHADOW_SLACK = 1.35;   // chunks within shadowExtent x this of the camera cast shadows
 const BUILDS_PER_FRAME = 2;  // limits stutter while moving fast
+const BACKDROP_STEP = 16;    // m between the vertices of the far ground (a divisor of CHUNK_SIZE)
+const BACKDROP_BEYOND = 90;  // m of it past the arena radius
 const PROP_CELL = 8;         // prop scatter grid inside a chunk
 
 export class World {
@@ -49,6 +52,7 @@ export class World {
     if (this.pads) scene.add(this.pads);
     this.groundMat = createTerrainMaterial();
     setTerrainDetail(this.groundMat, getQuality().terrainDetail, getQuality().terrainShader);
+    this.backdrop = null;   // the land beyond the streamed chunks, coarse (buildBackdrop)
 
     // Shared prop geometry and materials (reused by every chunk).
     // Boulders: one squashed, jittered icosahedron, instanced per chunk.
@@ -92,8 +96,10 @@ export class World {
     this.center = null; // re-plan on the next update
   }
 
-  update(pos) {
-    this.trees.update(pos, performance.now() / 1000);
+  /** pos: the view's focus (the camera, or the commander's ground target at y = 0); eye: the camera. */
+  update(pos, eye = pos) {
+    this.mapGround();
+    this.trees.update(pos, performance.now() / 1000, eye);
     this.ponds.update(performance.now() / 1000, pos.y === 0);
     // The commander's view passes its ground target (y = 0); a soldier's camera is always above the terrain.
     this.flora.update(pos, performance.now() / 1000, pos.y === 0);
@@ -122,6 +128,8 @@ export class World {
         }
       }
       this.pending.sort((a, b) => b.d - a.d); // pop() takes the nearest
+      if (!this.backdrop) this.buildBackdrop();
+      this.clipBackdrop(cx, cz);
     }
 
     for (let i = 0; i < BUILDS_PER_FRAME && this.pending.length; i++) {
@@ -148,6 +156,7 @@ export class World {
 
   /** Builds everything at once (used for the first frame so the player never sees a void). */
   warmUp(pos, radius = 2) {
+    this.mapGround();
     const cx = Math.floor(pos.x / CHUNK_SIZE), cz = Math.floor(pos.z / CHUNK_SIZE);
     for (let dz = -radius; dz <= radius; dz++) {
       for (let dx = -radius; dx <= radius; dx++) {
@@ -157,13 +166,44 @@ export class World {
     }
   }
 
-  buildChunk(cx, cz, props = true) {
-    const t = this.terrain;
-    const group = new THREE.Group();
-    const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
-    const SEGMENTS = this.segments;
-    const step = CHUNK_SIZE / SEGMENTS;
-    const n = SEGMENTS + 1;
+  /** The canopy and water map of the arena, once: after `clearing` is set, before anything is drawn. */
+  mapGround() {
+    if (this.groundMap) return;
+    this.groundMap = new GroundMap(this.trees.grow(), this.ponds.list);
+    this.grass.canopy = (x, z) => this.groundMap.coverAt(x, z);
+    setGroundMap(this.groundMat, this.groundMap.texture);
+  }
+
+  /** The whole arena as one coarse mesh; its quads under loaded chunks are left out (the index is refilled when the centre moves). */
+  buildBackdrop() {
+    const t = this.terrain, S = BACKDROP_STEP, R = Math.ceil(((t.arena?.radius ?? 512) + BACKDROP_BEYOND) / CHUNK_SIZE) * CHUNK_SIZE, n = (R * 2) / S + 1;
+    const geo = this.groundGeometry(-R, -R, S, n);
+    const p = geo.attributes.position.array;
+    this.backdrop = { mesh: new THREE.Mesh(geo, this.groundMat), all: geo.index.array.slice(), n: n - 1, R, S, p };
+    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(this.backdrop.all.length), 1).setUsage(THREE.DynamicDrawUsage));
+    this.backdrop.mesh.name = 'ground-far';
+    this.backdrop.mesh.receiveShadow = false;
+    this.scene.add(this.backdrop.mesh);
+  }
+
+  /** Leaves out what the chunks around (cx, cz) cover, but for a rim that hides the seam. */
+  clipBackdrop(cx, cz) {
+    const b = this.backdrop, r = this.viewRadius, lo = [(cx - r) * CHUNK_SIZE, (cz - r) * CHUNK_SIZE], hi = [(cx + r + 1) * CHUNK_SIZE, (cz + r + 1) * CHUNK_SIZE];
+    const index = b.mesh.geometry.index;
+    let k = 0;
+    for (let j = 0; j < b.n; j++) for (let i = 0; i < b.n; i++) {
+      const x = -b.R + i * b.S, z = -b.R + j * b.S;
+      if (x >= lo[0] && x + b.S <= hi[0] && z >= lo[1] && z + b.S <= hi[1]) continue;
+      index.array.set(b.all.subarray((j * b.n + i) * 6, (j * b.n + i + 1) * 6), k);
+      k += 6;
+    }
+    index.needsUpdate = true;
+    b.mesh.geometry.setDrawRange(0, k);
+  }
+
+  /** An n x n vertex grid of ground from (x0, z0), `step` m apart. */
+  groundGeometry(x0, z0, step, n) {
+    const t = this.terrain, SEGMENTS = n - 1;
 
     const positions = new Float32Array(n * n * 3);
     const colors = new Float32Array(n * n * 3);
@@ -212,7 +252,13 @@ export class World {
     geo.setIndex(new THREE.BufferAttribute(indices, 1));
     geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     geo.computeBoundingSphere();
+    return geo;
+  }
 
+  buildChunk(cx, cz, props = true) {
+    const group = new THREE.Group();
+    const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
+    const geo = this.groundGeometry(x0, z0, CHUNK_SIZE / this.segments, this.segments + 1);
     const ground = new THREE.Mesh(geo, this.groundMat);
     ground.receiveShadow = true;
     ground.castShadow = true;
@@ -298,9 +344,11 @@ export class World {
     this.ponds?.dispose?.();
     this.flora?.dispose?.();
     this.grass?.dispose?.();
+    if (this.backdrop) { this.scene.remove(this.backdrop.mesh); this.backdrop.mesh.geometry.dispose(); }
     this.pads?.traverse?.((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
     this.pads?.removeFromParent?.();
     this.groundMat?.dispose?.();
+    this.groundMap?.dispose();
     this.rockGeo?.dispose?.();
     this.rockMat?.dispose?.();
     this.obeliskGeo?.dispose?.();

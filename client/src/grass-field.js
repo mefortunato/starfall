@@ -128,7 +128,7 @@ export class GrassField {
     const h = t.heightAt(x, z), dx = t.heightAt(x + 0.7, z) - h, dz = t.heightAt(x, z + 0.7) - h;
     const gx = dx / 0.7, gz = dz / 0.7, steep = Math.hypot(gx, gz);
     const [s0, s1] = G.maxSlope;
-    const grow = steep > s1 || !this.allowed(x, z) ? 0 : Math.min(1, (s1 - steep) / (s1 - s0));
+    const grow = steep > s1 || !this.allowed(x, z) ? 0 : Math.min(1, (s1 - steep) / (s1 - s0)) * (1 - G.shaded * (this.canopy?.(x, z) ?? 0));
     g[i] = half(h); g[i + 1] = half(gx); g[i + 2] = half(gz); g[i + 3] = half(grow);
     const col = this.col ||= [0, 0, 0];
     this.colors.colorAt(x, z, h, Math.min(1, steep / 2), col);

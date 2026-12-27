@@ -1,6 +1,6 @@
 // Pond tunables (V.2c): where basins become water and how the water looks. Data only. Ponds are visual:
 // no rule in shared/ reads them and the ground under the water stays walkable. Per-preset detail
-// (pondStep, pondRipple) lives in quality.js PRESETS.
+// (pondStep, pondRipple, pondMarch) lives in quality.js PRESETS.
 
 export const PONDS = Object.freeze({
   seedSalt: 0x90d5,
@@ -16,12 +16,18 @@ export const PONDS = Object.freeze({
   maxRadius: 42,          // m: a basin that leaks beyond this is lowered until it holds
   minArea: 260,           // m^2: smaller puddles are dropped
   levelStep: 0.15,        // m the water level is lowered per attempt
-  shoreFade: 0.55,        // m of water depth over which the shoreline fades in
+  // Lane maps have few basins on the walkable ground and room for tarns on the wooded highland: looser rules, lane water first.
+  lanes: Object.freeze({ maxFloor: 27, minArea: 110, minorRadius: 2, minSeparation: 45, scanStep: 6, depth: [1.1, 2.0], clearingMargin: 2 }),
   look: Object.freeze({
-    shallow: '#6fb1a8', deep: '#2f6f93', fullDepth: 1.6,   // tinted by depth (m to reach the deep colour)
-    reflectStrength: 0.85, fresnelPower: 3.2, baseOpacity: 0.78,
-    sunSpec: 1.4, sunPower: 220,
-    rippleScale: 0.9, rippleSpeed: 0.7,
+    absorb: [0.95, 0.42, 0.5],            // 1/m: how fast red, green and blue are lost along the light's way through the water
+    scatter: '#23372f', murk: 0.5,        // colour of the water itself and how much of it (1/m)
+    refract: 0.055,                       // how far waves shift what lies under the water
+    f0: 0.02,                             // reflection looking straight down
+    shore: 0.07,                          // m of depth over which the water's edge appears
+    wave: Object.freeze({ scale: [0.16, 0.43], speed: [0.021, 0.034], slope: 0.115, calm: 0.35, calmScale: 0.035, far: [14, 130] }),   // 1/m, tiles/s; far: m over which waves flatten to their average
+    glint: Object.freeze({ near: 900, far: 110, strength: 5.5 }),   // sun glitter: sharp up close, broad far away
+    trees: Object.freeze({ height: [0.1, 0.34], color: '#20291d' }), // dark treeline mirrored where the screen has no answer
+    march: Object.freeze({ length: 90, thick: 3.5 }),  // screen-space reflection: m searched, m an object is taken to be deep
   }),
   margin: 3,              // m beyond the waterline where trees are kept out
 });

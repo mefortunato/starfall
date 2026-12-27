@@ -13,6 +13,7 @@ import {
 } from 'three/tsl';
 import { GRASSLAND_PALETTE } from '../../shared/terrain.js';
 import { VISION_UI } from './vision-ui-data.js';
+import { GROUND_LOOK as GL, GROUND_MAP } from './ground-data.js';
 
 const FOG_LOOK = VISION_UI.fog;
 
@@ -179,7 +180,22 @@ export function createTerrainMaterial() {
   const fogFallbackTex = makeSolidTexture(0, 0, 0, 0, THREE.NoColorSpace);
   const fogTexNode = texture(fogFallbackTex);
 
+  const noMap = makeSolidTexture(0, 0, 0, 0, THREE.NoColorSpace);
+  const mapNode = texture(noMap);        // ground-map.js; a zero alpha says it is not there yet
+  /** Canopy, far shade and wetness at a ground point. */
+  const mapAt = (wPos) => {
+    const m = mapNode.sample(wPos.xz.div(GROUND_MAP.reach * 2).add(0.5)).toVar();
+    const above = wPos.y.sub(m.b);
+    return {
+      canopy: m.r, on: m.a,
+      shade: mix(1.0, GL.farShade, m.g.mul(smoothstep(GL.farShadeRange[0], GL.farShadeRange[1], positionView.length()))),
+      wet: smoothstep(GL.wet.rise[1], GL.wet.rise[0], above).mul(m.a),
+      under: smoothstep(0.03, -0.12, above).mul(m.a),
+    };
+  };
+
   const uniforms = {
+    uGroundMap: { get value() { return mapNode.value; }, set value(v) { mapNode.value = v || noMap; } },
     uDirt,
     uRock,
     uRockHeight,
@@ -264,12 +280,19 @@ export function createTerrainMaterial() {
     const dirt = uDirt.mul(vec3(...G.earth)).mul(layer(tex.dirtAlbedo, dUv, far).rgb.mul(gain)).mul(float(0.7).add(nPatch.mul(0.4)));
     const rockTex = mix(layer(tex.rockAlbedo, rUvZ, farR).rgb, layer(tex.rockAlbedo, rUvX, farR).rgb, wx).mul(gain);
     const rock = uRock.mul(rockTex).mul(mix(vec3(...G.rockWarm), vec3(...G.rockCool), smoothstep(0.3, 0.7, nMacro))).mul(float(0.62).add(rH.mul(0.5)));
-    const col = mix(mix(grass, dirt, dirtK), rock, rockK);
-    const color = mix(col, grass.mul(0.8), ledge);
+    // Under trees the grass gives way to old leaves; banks are wet, the bed of a pond is mud.
+    const map = mapAt(wPos);
+    const litterK = smoothstep(0.25, 0.85, map.canopy.add(nMid.sub(0.5).mul(0.5)).add(dN.b.sub(0.5).mul(0.35))).mul(GL.litterMix).toVar();
+    const dirtTex = layer(tex.dirtAlbedo, dUv, far).rgb.mul(gain);
+    const litter = vec3(...GL.litter).mul(dirtTex.mul(0.7).add(0.3)).mul(float(0.75).add(nFine.mul(0.5)));
+    const soil = mix(mix(grass, litter, litterK), dirt, dirtK);
+    const mud = vec3(...GL.mud).mul(dirtTex.mul(0.6).add(0.4));
+    const col = mix(mix(soil, mud, map.under), rock, rockK);
+    const color = mix(col, grass.mul(0.8), ledge).mul(map.shade).mul(float(1.0).sub(map.wet.mul(1 - GL.wet.dark)));
 
     const rGrass = layer(tex.roughness, gUv, far).r, rDirt = layer(tex.roughness, dUv, far).g;
     const rRock = mix(texture(tex.roughness, rUvZ).b, texture(tex.roughness, rUvX).b, wx);
-    const rough = clamp(mix(mix(rGrass, rDirt.mul(0.4).add(0.52), dirtK), rRock, rockK), 0.45, 1.0);
+    const rough = clamp(mix(mix(rGrass, rDirt.mul(0.4).add(0.52), dirtK), rRock, rockK).mul(float(1.0).sub(map.wet.mul(1 - GL.wet.gloss))), 0.2, 1.0);
     return { wp, color, rough, bump };
   })();
 
@@ -306,7 +329,9 @@ export function createTerrainMaterial() {
     const dirt = uDirt.mul(vec3(...L.grade.earth)).mul(texture(tex.dirtAlbedo, wp.mul(L.dirtTexScale)).rgb.mul(L.albedoGain)).mul(float(0.85).add(nMid.mul(0.3)));
     const rv = L.lite.rockVariation;
     const rock = uRock.mul(float(1.0 - rv * 0.5).add(nMacro.mul(0.5).add(nMid.mul(0.5)).mul(rv)));
-    const col = mix(mix(grass, dirt, dirtK), rock, rockK).toVar();
+    const map = mapAt(positionWorld);
+    const col = mix(mix(mix(mix(grass, vec3(...GL.litter), map.canopy.mul(GL.litterMix)), dirt, dirtK), vec3(...GL.mud), map.under), rock, rockK)
+      .mul(map.shade).mul(float(1.0).sub(map.wet.mul(1 - GL.wet.dark))).toVar();
     applyFog(col, wp);
     return vec4(col, 1.0);
   })();
@@ -329,6 +354,9 @@ function useShader(mat, name) {
   mat.userData.shader = name;
   mat.needsUpdate = true;
 }
+
+/** Gives the terrain material the arena's canopy and water map (GroundMap.texture). */
+export function setGroundMap(mat, tex) { mat.userData.uniforms.uGroundMap.value = tex; }
 
 /**
  * Applies the preset's detail strength and shader variant ('lite' | 'full', the preset's terrainShader) to a terrain

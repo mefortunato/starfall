@@ -3,13 +3,14 @@
 // water level that stays inside a closed basin of limited size.
 
 import { mulberry32 } from '../../shared/terrain.js';
-import { PONDS as P } from './ponds-data.js';
+import { PONDS } from './ponds-data.js';
 
 /**
  * Returns [{ x, z, level, floor, radius, area, bbox: [x0, z0, x1, z1] }] sorted by strength. `terrain` is the
  * shared Terrain (heightAt, cities as the clearings, arena).
  */
-export function findPonds(terrain, { clearing = P.clearingMargin } = {}) {
+export function findPonds(terrain) {
+  const P = terrain.lanes ? { ...PONDS, ...PONDS.lanes } : PONDS, clearing = P.clearingMargin;
   const seed = (terrain.seed ^ P.seedSalt) >>> 0;
   const R = Math.min(P.scanRadius, terrain.arena ? terrain.arena.radius - P.rimMargin : P.scanRadius);
   const step = P.scanStep, n = Math.ceil((R * 2) / step) + 1, o = -R;
@@ -37,7 +38,7 @@ export function findPonds(terrain, { clearing = P.clearingMargin } = {}) {
         if (v < h || (v === h && (dj < 0 || (dj === 0 && di < 0)))) { low = false; break; }
         rim += v - h;
       }
-      if (low) cands.push({ i, j, x, z, h, strength: rim / ((2 * m + 1) ** 2) });
+      if (low) cands.push({ i, j, x, z, h, strength: rim / ((2 * m + 1) ** 2) + (terrain.lanes && terrain.wallDepth(x, z) < 0 ? 100 : 0) });
     }
   }
   cands.sort((a, b) => b.strength - a.strength || a.x - b.x || a.z - b.z);
@@ -48,14 +49,14 @@ export function findPonds(terrain, { clearing = P.clearingMargin } = {}) {
     if (ponds.length >= P.maxPonds) break;
     if (ponds.some((p) => (p.x - c.x) ** 2 + (p.z - c.z) ** 2 < P.minSeparation ** 2)) continue;
     const want = P.depth[0] + (P.depth[1] - P.depth[0]) * rnd();
-    const pond = fill(terrain, c, want, free);
+    const pond = fill(terrain, c, want, free, P);
     if (pond) ponds.push(pond);
   }
   return ponds;
 }
 
 /** Fills the basin at `c` to `want` metres, lowering the level until the water stays closed and small. */
-function fill(terrain, c, want, free) {
+function fill(terrain, c, want, free, P) {
   const fine = 2;                                // m: flood-fill grid
   const maxCells = Math.ceil(P.maxRadius / fine);
   const half = maxCells + 1, w = half * 2 + 1;
@@ -94,7 +95,7 @@ function fill(terrain, c, want, free) {
 }
 
 /** True when (x, z) is within `margin` metres of a pond's water (cheap: ellipse by bbox, then ground height). */
-export function nearPond(ponds, terrain, x, z, margin = P.margin) {
+export function nearPond(ponds, terrain, x, z, margin = PONDS.margin) {
   for (const p of ponds) {
     const b = p.bbox;
     if (x < b[0] - margin || x > b[2] + margin || z < b[1] - margin || z > b[3] + margin) continue;

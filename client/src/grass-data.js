@@ -8,6 +8,7 @@ export const GRASS = Object.freeze({
   lean: 0.55,               // how far tips hang over
   clump: 0.8,               // length variation over a few metres
   maxSlope: [0.42, 0.72],   // grass thins out between these gradients (rise over run)
+  shaded: 0.62,             // how much thinner and shorter grass grows under closed trees
   fade: 0.62,               // fraction of a ring's radius where its blades start shrinking away
   wind: Object.freeze({ gust: 0.34, flutter: 0.06, speed: 1.15, scale: 0.055 }),
   push: Object.freeze({ radius: 1.15, amount: 0.6 }),  // blades part around the camera
