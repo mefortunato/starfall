@@ -44,6 +44,14 @@ export const TRIM_STYLES = Object.freeze({
     edgeWidth: 0.22, edgeAmt: 0.45, edgeColor: '#a7978a',
     texPack: 'unbound', texScale: 0.34, normalStrength: 1.5, roughMix: 0.8, grainMix: 0.9,
   }),
+  // Unbound salvage (their buildings): whole plates of one alloy, so the patchwork comes from the pieces and not from a printed grid.
+  unboundSalvage: Object.freeze({
+    panel: [3.1, 2.3], seam: 0.03, seamAmt: 0.3, tone: 0.1,
+    patch: 0, patchColor: '#ffffff', streak: 0.7, streakColor: '#4a2414',
+    dirtHeight: 1.6, dirtAmt: 0.45, dirtColor: '#3a2f26',
+    edgeWidth: 0.09, edgeAmt: 0.5, edgeColor: '#b59a84',
+    texPack: 'unbound', texScale: 0.34, normalStrength: 1.2, roughMix: 0.75, grainMix: 0.7,
+  }),
   // Unbound ground-level mass (concrete, sand bags): big slabs, thick dirt, no patches.
   unboundGround: Object.freeze({
     panel: [2.6, 2.0], seam: 0.06, seamAmt: 0.4, tone: 0.12,

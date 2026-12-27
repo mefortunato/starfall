@@ -9,7 +9,7 @@ import { loft, blade, hoop } from './build-shapes.js';
 import { commandSpire } from './spire-aurex.js';
 
 const PI = Math.PI, CYAN = '#7fefff', FLUX = '#5dffc8';
-const M_FLUX = glowMat(FLUX, 1.3), M_ORB = glowMat('#4fd4ff', 1.5);
+const M_FLUX = glowMat('#1fc78d', 0.75), M_ORB = glowMat('#4fd4ff', 1.5);
 const HALF = PI / 2;
 const sides = (b, n, fn, a0 = 0) => { for (let k = 0; k < n; k++) b.at(0, 0, 0, a0 + k * 2 * PI / n, () => fn(k)); };
 const mirror = (fn) => { fn(-1); fn(1); };
@@ -48,7 +48,7 @@ export const AUREX = {
     b.cyl(M_FLUX, 0.62, 0.62, 2.9, 8, 0, 3, 0);
     sides(b, 4, () => {
       blade(b, M.white, [[4.45, 0.4], [4.5, 1.3], [3.9, 3.3], [2.7, 5.2], [1.5, 6.3], [0.8, 6.5], [0.8, 5.9], [1.7, 5.2], [2.7, 3.6], [3.1, 1.8], [3.1, 0.4]], 0.75, 0.14);
-      b.beam(M.gold, [4.2, 2.35, 0], [3.62, 3.8, 0], 0.14);
+      b.beam(M.gold, [4.42, 1.55, 0], [3.95, 3.15, 0], 0.14);
     }, PI / 4);
     loft(b, M.slate, [[5.8, 1.15, 1.15, 0.4], [6.3, 1.0, 1.0, 0.35]]);
     loft(b, M.gold, [[6.3, 0.85, 0.85, 0.3], [6.42, 0.85, 0.85, 0.3]]);
@@ -75,8 +75,8 @@ export const AUREX = {
     mirror((s) => {
       loft(b, M.white, [[0.3, 1.15, 1.2, 0.3], [1.0, 1.15, 1.2, 0.3], [1.3, 1.0, 1.05, 0.3], [7.6, 0.8, 0.8, 0.25]], s * 4.6, 3.3);
       loft(b, M.slate, [[7.6, 0.68, 0.68, 0.2], [7.95, 0.68, 0.68, 0.2]], s * 4.6, 3.3);
-      loft(b, M.white, [[7.95, 0.95, 0.95, 0.3], [8.6, 0.95, 0.95, 0.3], [9.0, 0.6, 0.6, 0.2]], s * 4.6, 3.3);
-      finial(b, s * 4.6, 9, 3.3, 0.26, 1.6);
+      loft(b, M.white, [[7.95, 0.86, 0.86, 0.26], [8.5, 0.86, 0.86, 0.26], [8.9, 0.5, 0.5, 0.16]], s * 4.6, 3.3);
+      finial(b, s * 4.6, 8.9, 3.3, 0.26, 1.6);
       slit(b, s * 4.6, 2.2, 4.3, 4.4, 0.035);
       // shells standing in a slate rack
       b.block(M.slate, 0.3, 3.3, 5.2, s * 5.35, 1.4, -0.9);
@@ -108,13 +108,14 @@ export const AUREX = {
     const inner = arc.map(([r, y]) => [r * 0.87, 3.2 + (y - 3.2) * 0.9]).reverse();
     sides(b, 6, () => {
       blade(b, M.white, [[5.05, 0.5], [5.05, 1.8], ...arc, ...inner, [4.2, 0.5]], 0.5, 0.1);
-      b.beam(M.gold, [5.06, 1.0, 0], [5.0, 2.6, 0], 0.12);
-    }, PI / 6);
+      b.beam(M.gold, [5.05, 0.7, 0], [5.05, 1.7, 0], 0.12);
+    });
     loft(b, M.white, [[8.3, 1.3, 1.3, 0.55], [8.9, 1.3, 1.3, 0.55], [9.1, 1.0, 1.0, 0.4]]);
     loft(b, M.gold, [[9.1, 0.9, 0.9, 0.38], [9.2, 0.9, 0.9, 0.38]]);
     sides(b, 3, () => blade(b, M.white, [[1.0, 9.1], [1.05, 10.2], [0.55, 11.6], [0.45, 11.5], [0.7, 10.2], [0.7, 9.1]], 0.16, 0.03), HALF);
     door(b, 1.9, 2.3, 4.55, 0.35, 0.35);
-    emblem(b, M.gold, 0.42, 3.0 + 0.55, 4.85);
+    b.block(M.slate, 1.25, 1.05, 0.2, 0, 3.02, 4.75);
+    emblem(b, M.gold, 0.42, 3.55, 4.9);
     if (b.full) sides(b, 4, (k) => { if (k) vent(b, 0, 1.2, 4.55, 2.2, 0.8); });
     const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.42).scale(1, 1.7, 1), M_ORB);
     core.position.y = 10.1;

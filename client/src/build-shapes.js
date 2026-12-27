@@ -46,3 +46,20 @@ export function hoop(b, mat, r0, r1, h, y, seg) {
   const pts = [[r0, 0], [r1, 0], [r1, h], [r0, h], [r0, 0]].map(([r, v]) => new THREE.Vector2(r, v));
   b.geo(new THREE.LatheGeometry(pts, seg), mat, 0, y, 0, PI / seg);
 }
+
+/** Ribbed sheet `w` wide (x) and `len` long (z), lying flat at the origin. */
+export function corrugated(b, mat, w, len, pitch = 0.4, amp = 0.09) {
+  const n = Math.max(3, Math.round(w / pitch)), top = [], bottom = [];
+  for (let i = 0; i <= n * 2; i++) { const x = -w / 2 + i * w / (n * 2), y = i % 2 ? amp : 0; top.push([x, y + 0.04]); bottom.push([x, y]); }
+  blade(b, mat, [...top, ...bottom.reverse()], len, 0);
+}
+
+/** Toothed wheel of radius r in the xy plane, t thick. */
+export function cog(b, mat, r, teeth, t) {
+  const pts = [];
+  for (let k = 0; k < teeth; k++) for (const [f, q] of [[-0.3, 0.84], [-0.18, 1], [0.18, 1], [0.3, 0.84]]) { const a = (k + f) / teeth * 2 * PI; pts.push([Math.cos(a) * r * q, Math.sin(a) * r * q]); }
+  blade(b, mat, pts, t, 0.04);
+}
+
+/** Repeatable 0..1 number for piece k of a hand-built looking thing. */
+export const vary = (k) => { const s = Math.sin(k * 127.1 + 3.7) * 43758.5453; return s - Math.floor(s); };
