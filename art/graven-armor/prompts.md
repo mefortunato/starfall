@@ -55,15 +55,19 @@ gap above the boots and a cloth half as long.
 >
 > Same flat colors and same soft even light. Plain flat background #D9D9D9. Every part solid and opaque, thick and chunky. No weapons, straps, cables, hoses, text, symbols, glow, cast shadow or ground.
 
-## 4. Helmet close-up (attach `front.jpg`)
+## 4. Helmet close-up (attach `front.jpg`, `side.jpg` and `back.jpg`)
 
-> Only the helmet from the attached picture, enlarged to fill about three quarters of a square image. Empty helmet, no neck, no shoulders, no body. Straight front view, no perspective, exactly the same design, proportions and colors: medium grey thick slabs, yellow brow edge and chin bumpers, near-black grille, flat cyan eye slit that is painted and not glowing. The bottom edge is a clean thick rim. Left and right are perfect mirror images. Plain flat background #D9D9D9, soft even light, every part solid and opaque. No horns, spikes, antennae, hoses, text, glow or cast shadow.
+> The attached pictures show a man in armor from the front, the side and the back. Draw only his helmet, enlarged to fill about three quarters of a square image. An empty helmet: no head, no neck, no collar, no shoulders, no body. Straight front view, no perspective.
+>
+> Keep the same design and colors, but make it more powerful: about one quarter wider, lower and blockier, with a flatter top, like a blunt battering ram. The thick yellow brow slab is one solid heavy bar that is part of the helmet and juts forward, as wide as the whole helmet, not a headband. Under it one narrow horizontal cyan slit. Below that a plain solid sloping grey jaw slab with one short, thick, square yellow block at each lower corner. The sides are thick flat grey plates instead of round ear parts. The bottom edge is a clean thick rim.
+>
+> Few large, thick shapes with wide beveled edges. Main color medium neutral grey #8C8C8C, yellow #E0B020, slit flat cyan #00E5E0 that is painted and not glowing. Left and right are perfect mirror images. Plain flat background #D9D9D9, soft even light, every part solid and opaque. No grille, tubes, horns, spikes, antennae, text, symbols, scratches, glow or cast shadow.
 
 Then in the same chat:
 
-> The same helmet, same size and light, from directly behind.
+> The same helmet, exactly the same design, size, colors and light, seen from directly behind. The yellow brow bar ends at the sides. The back is one thick, smooth, blocky grey slab with one wide vertical seam. The slit and the jaw cannot be seen.
 
-> The same helmet as a flat side elevation, facing the left edge of the picture, camera at exactly 90 degrees, not a three-quarter view.
+> The same helmet, exactly the same design, size, colors and light, as a flat side elevation facing the left edge of the picture, camera level and at exactly 90 degrees. Not a three-quarter view: only the near end of the cyan slit and one yellow jaw block can be seen.
 
 ## Choosing pictures
 
