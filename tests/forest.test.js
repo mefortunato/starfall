@@ -87,7 +87,7 @@ test('every plant the data names is in the shipped models, sound and light', () 
 
 test('the forest files stay small', () => {
   const size = (f) => fs.statSync(new URL(`../client/public/${f}`, import.meta.url)).size / 1024;
-  const low = ['model', 'leafHalf', 'leafNormal', 'far', 'farNormal', 'bark', 'under', 'underLeaf', 'rock', 'rockNormal'].reduce((s, k) => s + size(FOREST.files[k]), 0);
+  const low = ['model', 'leafHalf', 'leafNormal', 'farHalf', 'farNormalHalf', 'bark', 'under', 'underLeaf', 'rock', 'rockNormal'].reduce((s, k) => s + size(FOREST.files[k]), 0);
   assert.ok(low < 7 * 1024, `${low | 0} KB on Low`);
 });
 

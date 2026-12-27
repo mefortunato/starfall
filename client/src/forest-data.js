@@ -4,7 +4,7 @@
 export const FOREST = Object.freeze({
   files: Object.freeze({
     model: '/models/forest.bin', leaf: '/textures/forest_leaf.webp', leafHalf: '/textures/forest_leaf_md.webp', leafNormal: '/textures/forest_leaf_n.webp',
-    far: '/textures/forest_far.webp', farNormal: '/textures/forest_far_n.webp', bark: '/textures/bark.webp',
+    far: '/textures/forest_far.webp', farNormal: '/textures/forest_far_n.webp', farHalf: '/textures/forest_far_md.webp', farNormalHalf: '/textures/forest_far_n_md.webp', bark: '/textures/bark.webp',
     under: '/models/undergrowth.bin', underLeaf: '/textures/undergrowth.webp', rock: '/textures/rocks.webp', rockNormal: '/textures/rocks_n.webp',
   }),
   // Species mixes: plant names of forest.bin with weights. The far sheet holds the trees in the order of `sheet`.

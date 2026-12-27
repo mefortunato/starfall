@@ -19,4 +19,6 @@ for k, n in enumerate(names):
         im = np.concatenate([full, np.clip(al * 1.15, 0, 1)], -1) if ps == 0 else full
         sheet.paste(Image.fromarray((np.clip(im, 0, 1) * 255 + .5).astype(np.uint8)), ((k % I['cols']) * sw, (k // I['cols']) * sh))
 col.save(out / 'forest_far.webp', quality=84, method=6, exact=True); nrm.save(out / 'forest_far_n.webp', quality=82, method=6)
+for im, f in ((col, 'forest_far_md.webp'), (nrm, 'forest_far_n_md.webp')):   # Low
+    im.resize((im.width // 2, im.height // 2), Image.BOX).save(out / f, quality=84, method=6, **({'exact': True} if im.mode == 'RGBA' else {}))
 print('impostors', names, [(out / f).stat().st_size // 1024 for f in ('forest_far.webp', 'forest_far_n.webp')], 'KB')

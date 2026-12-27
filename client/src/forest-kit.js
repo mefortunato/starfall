@@ -20,7 +20,7 @@ const listeners = [];
 /** Calls `fn(kit)` now if the kit is loaded, else when it arrives (never if it fails). */
 export function onForestKit(fn) { if (kit) fn(kit); else listeners.push(fn); }
 
-/** Starts loading (once). Resolves to the kit, or null on failure. Browser only. `half`: the half-size leaf atlas. */
+/** Starts loading (once). Resolves to the kit, or null on failure. Browser only. `half`: the half-size leaf atlas and far sheets. */
 export function startForestKit({ half = false } = {}) {
   if (started) return started;
   if (globalThis.location?.search?.includes('procveg')) return (started = Promise.resolve(null));
@@ -35,7 +35,7 @@ export function startForestKit({ half = false } = {}) {
   const model = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); });
   started = Promise.all([
     model(file.model),
-    tex(half ? file.leafHalf : file.leaf, true), tex(file.leafNormal), tex(file.far, true), tex(file.farNormal), tex(file.bark, false, true),
+    tex(half ? file.leafHalf : file.leaf, true), tex(file.leafNormal), tex(half ? file.farHalf : file.far, true), tex(half ? file.farNormalHalf : file.farNormal), tex(file.bark, false, true),
     model(file.under), tex(file.underLeaf, true), tex(file.rock, true), tex(file.rockNormal),
   ]).then(([bin, leaf, leafNormal, far, farNormal, bark, small, under, rock, rockNormal]) => {
     kit = new ForestKit({ ...readForest(bin), ...readForest(small) }, { leaf, leafNormal, far, farNormal, bark, under, rock, rockNormal });
