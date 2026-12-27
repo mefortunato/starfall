@@ -26,18 +26,41 @@ function reduce(m, tris) {
   const [I] = S.simplifyWithAttributes(m.I, m.P, 3, attr, 5, [0.2, 0.2, 0.2, 0.6, 0.6], null, tris * 3, 1, ['Prune']);
   return I;
 }
+/** A reed clump: blades of four segments that rise and arch over, and brown seed heads on straight stems. Tile: left 3/4 blade, rest head. */
+function reed({ blades, heads, seed }, H, lod) {
+  let a = seed * 7919; const rnd = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const P = [], N = [], U = [], I = [], seg = lod ? 2 : 4;
+  for (let b = 0; b < blades; b++) {
+    const head = b < heads, ang = rnd() * 6.283, r = Math.sqrt(rnd()) * 0.22, x = Math.cos(ang) * r, z = Math.sin(ang) * r, turn = ang + (rnd() - 0.5) * 1.6;
+    const len = H * (head ? 0.92 + rnd() * 0.16 : 0.6 + rnd() * 0.45), over = head ? 0.05 : 0.12 + rnd() * rnd() * 0.75, w = (head ? 0.006 : 0.011 + rnd() * 0.008) * (lod ? 1.5 : 1), dx = Math.cos(turn), dz = Math.sin(turn);
+    if (lod && !head && b % 3 === 0) continue;
+    const k = P.length / 3;
+    for (let i = 0; i <= seg; i++) {
+      const t = i / seg, out = over * len * t * t * 0.8, y = len * (t - over * 0.45 * t * t * t), ww = w * (head ? 1 : Math.pow(1 - t, 0.55) * (0.6 + 1.2 * t * (1 - t)) + 0.03);
+      for (const s of [-1, 1]) { P.push(x + dx * out - dz * s * ww, y, z + dz * out + dx * s * ww); N.push(dx * 0.6 - dz * s * 0.5, 0.5, dz * 0.6 + dx * s * 0.5); U.push(0.05 + (s * 0.5 + 0.5) * 0.6, 0.97 - t * 0.94); }
+      if (i) { const q = k + i * 2; I.push(q - 2, q - 1, q, q, q - 1, q + 1); }
+    }
+    if (head) {   // spindle
+      const m = P.length / 3, y0 = len * 0.84, sides = lod ? 4 : 7, R = [0.004, 0.017, 0.019, 0.015, 0.003], hh = len * 0.17;
+      for (let j = 0; j < R.length; j++) for (let i = 0; i < sides; i++) { const q = (i / sides) * 6.283, t = j / (R.length - 1), o = over * len * 0.7; P.push(x + dx * o + Math.cos(q) * R[j], y0 + t * hh, z + dz * o + Math.sin(q) * R[j]); N.push(Math.cos(q), 0.1, Math.sin(q)); U.push(0.8 + 0.15 * (i / sides), 0.9 - t * 0.8); }
+      for (let j = 0; j < R.length - 1; j++) for (let i = 0; i < sides; i++) { const q = m + j * sides + i, n = m + j * sides + ((i + 1) % sides); I.push(q, q + sides, n, n, q + sides, n + sides); }
+    }
+  }
+  return { P: Float32Array.from(P), N: Float32Array.from(N), U: Float32Array.from(U), I: Uint32Array.from(I) };
+}
 const chunks = [], plants = {};
 let at = 0;
 const put = (a) => { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength), o = at; chunks.push(b); at += b.length; const pad = (4 - (at % 4)) % 4; if (pad) { chunks.push(Buffer.alloc(pad)); at += pad; } return [o, a.length]; };
 for (const [name, R] of [...Object.entries(UNDER), ...Object.entries(ROCKS)]) {
-  const rock = !!R.size, m = mesh(R.asset, R.node), n = m.P.length / 3, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+  const rock = !!R.size, made = R.reed && [reed(R.reed, R.height, 0), reed(R.reed, R.height, 1)]; let m = made ? made[0] : mesh(R.asset, R.node); const n = m.P.length / 3, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
   for (let i = 0; i < m.P.length; i++) { lo[i % 3] = Math.min(lo[i % 3], m.P[i]); hi[i % 3] = Math.max(hi[i % 3], m.P[i]); }
   const k = rock ? R.size / Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : R.height / hi[1], c = rock ? [(lo[0] + hi[0]) / 2, 0, (lo[2] + hi[2]) / 2] : [0, 0, 0];
   let reach = 0, radius = 0;
   for (let i = 0; i < n; i++) { const q = [0, 1, 2].map((a) => (m.P[i * 3 + a] - c[a]) * k); reach = Math.max(reach, ...q.map(Math.abs)); radius = Math.max(radius, Math.hypot(q[0], q[2])); }
-  const tile = rock ? ROCK_SETS.indexOf(R.asset) : SHEET.order.indexOf(R.asset), cols = rock ? 2 : SHEET.width / SHEET.tile, rows = rock ? 1 : SHEET.height / SHEET.tile;
-  const lods = R.tris.map((tris) => {
-    const I = reduce(m, tris), map = new Map(), idx = new Uint16Array(I.length);
+  const tile = rock ? ROCK_SETS.indexOf(R.asset) : SHEET.order.indexOf(R.asset ?? 'reed'), cols = rock ? 2 : SHEET.width / SHEET.tile, rows = rock ? 1 : SHEET.height / SHEET.tile;
+  const lods = (R.tris ?? [0, 1]).map((tris) => {
+    if (made) m = made[tris];
+    const I = made ? m.I : reduce(m, tris), map = new Map(), idx = new Uint16Array(I.length);
     I.forEach((v, i) => { if (!map.has(v)) map.set(v, map.size); idx[i] = map.get(v); });
     const nV = map.size, pos = new Int16Array(nV * 4), nor = new Int8Array(nV * 4), uv = new Uint16Array(nV * 2), col = new Uint8Array(nV * 4), clamp = (v) => Math.max(0, Math.min(1, v));
     for (const [v, o] of map) {
@@ -46,7 +69,7 @@ for (const [name, R] of [...Object.entries(UNDER), ...Object.entries(ROCKS)]) {
       if (!rock) { if (N[1] < 0) N = N.map((x) => -x); N = [N[0] * 0.6, N[1] * 0.6 + 0.7, N[2] * 0.6]; }     // leaves are lit with the meadow, not one by one
       const l = Math.hypot(...N) || 1;
       for (let a = 0; a < 3; a++) { pos[o * 4 + a] = Math.round((p[a] / reach) * 32767); nor[o * 4 + a] = Math.round((N[a] / l) * 127); }
-      pos[o * 4 + 3] = rock ? 0 : Math.round(clamp(h * h * 0.5 + r * h * 0.3) * R.height * 32767);
+      pos[o * 4 + 3] = rock ? 0 : Math.round(clamp((h * h * 0.5 + r * h * 0.3) * Math.min(1, R.height)) * 32767);
       const u = clamp(m.U[v * 2] - Math.floor(m.U[v * 2] - 1e-6)), w = clamp(m.U[v * 2 + 1] - Math.floor(m.U[v * 2 + 1] - 1e-6));
       uv[o * 2] = Math.max(1, Math.round(((tile % cols) + u) / cols * 65535)); uv[o * 2 + 1] = Math.round((Math.floor(tile / cols) + w) / rows * 65535);
       const ao = rock ? clamp(0.55 + h * 1.1) : clamp(0.25 + h * 0.9 + r * 0.25);

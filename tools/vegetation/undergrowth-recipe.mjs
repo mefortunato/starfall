@@ -9,14 +9,14 @@ export const UNDER = {
   dandelion: { asset: 'dandelion_01', node: '_c_', height: 0.24, tris: [800, 130] },
   periwinkleA: { asset: 'periwinkle_plant', node: '_03_', height: 0.5, tris: [1200, 130] },
   periwinkleB: { asset: 'periwinkle_plant', node: '_05_', height: 0.38, tris: [900, 130] },
-  sedgeA: { asset: 'grass_medium_01', node: 'tall_a', height: 0.8, tris: [290, 130] },
   sedgeB: { asset: 'grass_medium_01', node: 'mid_a', height: 0.55, tris: [800, 130] },
-  reedA: { asset: 'grass_medium_01', node: 'tall_a', height: 1.55, tris: [290, 130] },
-  reedB: { asset: 'grass_medium_01', node: 'tall_b', height: 1.35, tris: [310, 130] },
-  reedC: { asset: 'grass_medium_01', node: 'tall_c', height: 1.2, tris: [340, 130] },
+  // Reeds have no good scan: long arching blades and a few seed heads, made in build-undergrowth.mjs on a painted tile.
+  reedA: { reed: { blades: 15, heads: 3, seed: 11 }, height: 1.75 },
+  reedB: { reed: { blades: 17, heads: 1, seed: 23 }, height: 1.45 },
+  reedC: { reed: { blades: 12, heads: 0, seed: 37 }, height: 1.15 },
 };
 // Tiles of undergrowth.webp (2048 x 1024, 512 px each) and the mean colour (sRGB) each is graded to.
-export const SHEET = { width: 2048, height: 1024, tile: 512, order: ['fern_02', 'nettle_plant', 'weed_plant_02', 'dandelion_01', 'periwinkle_plant', 'grass_medium_01'],
+export const SHEET = { width: 2048, height: 1024, tile: 512, order: ['fern_02', 'nettle_plant', 'weed_plant_02', 'dandelion_01', 'periwinkle_plant', 'grass_medium_01', 'reed'],
   mean: { fern_02: [86, 112, 46], nettle_plant: [76, 100, 48], weed_plant_02: [92, 108, 56], dandelion_01: [98, 118, 56], periwinkle_plant: [96, 112, 70], grass_medium_01: [112, 118, 66] } };
 // Rocks: size = longest side in metres at scale 1; the two scan sets sit side by side in rocks.webp.
 export const ROCKS = {

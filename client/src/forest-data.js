@@ -18,11 +18,11 @@ export const FOREST = Object.freeze({
   bushes: Object.freeze({
     tint: Object.freeze([0.8, 0.95, 0.66]),
     list: Object.freeze([{ name: 'bushA', weight: 3 }, { name: 'bushB', weight: 2.4 }]),
-    cell: 4.2, open: 0.035, edge: 0.3, scale: [0.6, 1.35], near: 20, clearing: 3, maxGradient: 0.95, seed: 0xb05,
+    cell: 3.4, open: 0.012, edge: 0.34, foot: 0.3, thicket: Object.freeze({ scale: 0.028, from: 0.68, chance: 0.42 }), scale: [0.6, 1.35], near: 20, clearing: 3, maxGradient: 0.95, seed: 0xb05,
   }),
   // Small plants of flora.js: what grows in the open, under trees and in flower patches.
   under: Object.freeze({
-    open: Object.freeze([{ name: 'sedgeB', weight: 4 }, { name: 'sedgeA', weight: 2.5 }, { name: 'weedA', weight: 1.6 }, { name: 'weedB', weight: 1.4 }, { name: 'dandelion', weight: 0.9 }, { name: 'nettle', weight: 0.7 }]),
+    open: Object.freeze([{ name: 'sedgeB', weight: 4 }, { name: 'weedA', weight: 1.6 }, { name: 'weedB', weight: 1.4 }, { name: 'dandelion', weight: 0.9 }, { name: 'nettle', weight: 0.7 }]),
     shade: Object.freeze([{ name: 'fernA', weight: 3 }, { name: 'fernB', weight: 3 }, { name: 'nettle', weight: 1.4 }, { name: 'weedB', weight: 1 }, { name: 'periwinkleB', weight: 0.7 }]),
     flowers: Object.freeze([{ name: 'periwinkleA', weight: 1 }, { name: 'dandelion', weight: 1 }, { name: 'periwinkleB', weight: 1 }]),
     reeds: Object.freeze([{ name: 'reedA', weight: 1 }, { name: 'reedB', weight: 1 }, { name: 'reedC', weight: 1 }]),
@@ -48,7 +48,7 @@ export const FOREST = Object.freeze({
   look: Object.freeze({
     seep: 0.09,                    // sky and sun light that seeps through leaves everywhere
     farSharp: 0.6, farAlpha: 0.5, farGrain: 0.55, farThrough: 0.28,   // far cards: mip sharpening, cut-out, ragged outline, light through
-    nearSharp: -0.8, nearGrain: 0.95,   // near leaves: mip bias, and how ragged small clumps get
+    nearSharp: -0.8, nearGrain: 0.7,   // near leaves: mip bias, and how ragged small clumps get
     wood: 1.7,                     // brightness of trunks and branches
     dissolve: 0.4,                 // s a plant takes to dissolve from one level of detail to the next
     alpha: 0.42,                // leaf cut-off
@@ -58,6 +58,7 @@ export const FOREST = Object.freeze({
     wrap: 0.3,                  // soft light on the shaded side of a crown
     crowd: 0.28,                // how dark the lower trunks of closed woodland get
     gain: 1.5,                // brightness of the foliage
+    rockColor: 0.45,            // how much of the scans' orange stays
     rock: [0.98, 0.94, 0.88],   // tint of the scanned rocks
     snag: [0.62, 0.6, 0.58],    // weathered grey of dead wood
   }),

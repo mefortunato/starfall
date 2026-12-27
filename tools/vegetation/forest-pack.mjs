@@ -39,7 +39,7 @@ for (const [name, R] of Object.entries(PLANTS)) {
           const o = unit(rim), bulge = [0, 1, 2].map((i) => c.u[i] * s * 0.35 + ac[i] * t * flip * 0.35);
           N.push(...unit([o[0] + bulge[0], o[1] + bulge[1] + 0.55, o[2] + bulge[2]]));
           U.push((tx + (s * 0.5 + 0.5) * (TILES.size - 1) + 0.5) / TILES.width, (ty + (0.5 - t * 0.5) * (TILES.size - 1) + 0.5) / TILES.height);
-          const v = 0.9 + rnd() * 0.0 + ((c.c[0] * 13.7 + c.c[1] * 7.3) % 1 + 1) % 1 * 0.2; C.push(v / 1.2, v / 1.2, v / 1.2 * 0.98, c.ao);
+          const v = 0.95 + ((c.c[0] * 13.7 + c.c[1] * 7.3) % 1 + 1) % 1 * 0.1; C.push(v / 1.2, v / 1.2, v / 1.2 * 0.98, c.ao);
         }
         I.push(b, b + 1, b + 2, b, b + 2, b + 3);
       }

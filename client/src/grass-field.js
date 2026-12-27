@@ -12,6 +12,7 @@ import {
 } from 'three/tsl';
 import { GRASS as G } from './grass-data.js';
 import { LOOK } from './look-data.js';
+import { GROUND_LOOK } from './ground-data.js';
 import { SUN_DIR } from './atmosphere.js';
 import { getQuality } from './quality.js';
 import { bareEarth, groundNoise, TERRAIN_LOOK } from './terrain-material.js';
@@ -109,16 +110,18 @@ export class GrassField {
     // Lit mostly like the ground it grows from, with a little shape across the blade.
     const up = normalize(vec3(map.y.negate(), 1.0, map.z.negate())).add(vec3(out.x, 0.0, out.y).mul(0.32)).add(vec3(side.x, 0.0, side.y).mul(px.mul(0.35)));
     const vN = varying(up), vT = varying(t), vVar = varying(a.z.mul(0.55).add(seed.mul(0.45)));
-    const vCol = varying(texture(this.tint, foot.add(0.5).div(N), 0).rgb);
+    const tint = texture(this.tint, foot.add(0.5).div(N), 0), vCol = varying(tint.rgb), vShade = varying(tint.a);
     const vDry = varying(smoothstep(0.45, 0.85, nPatch.mul(0.5).add(groundNoise(foot.mul(TERRAIN_LOOK.macroScale)).mul(0.5))));
     mat.normalNode = normalize(cameraViewMatrix.mul(vec4(normalize(vN), 0.0)).xyz);
     const grade = TERRAIN_LOOK.grade;
     const base = vCol.mul(mix(vec3(...grade.grass), vec3(...grade.dry), vDry)).mul(mix(vec3(0.86, 0.96, 0.8), vec3(1.2, 1.08, 0.86), vVar));
-    const col = base.mul(mix(G.root, G.tip, vT.mul(vT).mul(0.6).add(vT.mul(0.4))));
+    const far = Math.min(1, Math.max(0, (wide - 1) * 0.5));
+    const calm = mix(base, vec3(...GROUND_LOOK.shade.tint).mul(dot(base, vec3(0.3, 0.6, 0.1))), vShade.mul(GROUND_LOOK.shade.mix));   // no emerald under trees
+    const col = calm.mul(mix(mix(G.root, G.farRoot, far), mix(G.tip, G.farTip, far), vT.mul(vT).mul(0.6).add(vT.mul(0.4))));
     mat.colorNode = col;
     const view = normalize(positionWorld.sub(cameraPosition));
     const sun = new THREE.Color(LOOK.sun.color);
-    mat.emissiveNode = col.mul(vec3(sun.r, sun.g, sun.b)).mul(pow(max(dot(view, vec3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z)), 0.0), 3.0)).mul(vT).mul(G.glow);
+    mat.emissiveNode = col.mul(vec3(sun.r, sun.g, sun.b)).mul(pow(max(dot(view, vec3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z)), 0.0), 3.0)).mul(vT).mul(G.glow).add(col.mul(vec3(...GROUND_LOOK.bounce)).mul(vShade));
     return mat;
   }
 
@@ -132,7 +135,7 @@ export class GrassField {
     g[i] = half(h); g[i + 1] = half(gx); g[i + 2] = half(gz); g[i + 3] = half(grow);
     const col = this.col ||= [0, 0, 0];
     this.colors.colorAt(x, z, h, Math.min(1, steep / 2), col);
-    c[i] = col[0] * 255; c[i + 1] = col[1] * 255; c[i + 2] = col[2] * 255; c[i + 3] = 255;
+    c[i] = col[0] * 255; c[i + 1] = col[1] * 255; c[i + 2] = col[2] * 255; c[i + 3] = (this.canopy?.(x, z) ?? 0) * 255;
   }
 
   update(pos, time, commander) {

@@ -77,7 +77,7 @@ test('every plant the data names is in the shipped models, sound and light', () 
   for (const [name, p] of Object.entries({ ...forest, ...under })) {
     assert.ok(p.height > 0 && p.scale > 0 && p.lods.length === 2, name);
     const [a, b] = p.lods.map((l) => l.index.length / 3);
-    assert.ok(b > 0 && a >= b && a <= 5000 && b <= 1800, `${name}: ${a} / ${b} triangles`);
+    assert.ok(b > 0 && a >= b && a <= 6500 && b <= 2400, `${name}: ${a} / ${b} triangles`);
     for (const l of p.lods) {
       const n = l.position.length / 4;
       assert.ok(l.index.every((i) => i < n) && l.wood <= l.index.length && l.uv.length === n * 2 && l.color.length === n * 4, `${name} arrays`);

@@ -144,9 +144,10 @@ export class ForestKit {
    * Material of near plants, drawn between the distances `from` and `to` (uniforms, m from the eye). `detail`: bark and leaf
    * normal maps. `bush`: a low plant (little sway, no dark trunks). `map`: its cut-out leaf texture.
    */
-  nearMaterial(view, from, to, { detail = true, bush = false, map = this.tex.leaf, gain = F.look.gain } = {}) {
+  nearMaterial(view, from, to, { detail = true, bush = false, overWater = false, map = this.tex.leaf, gain = F.look.gain } = {}) {
     const L = F.look, W = F.wind, tex = this.tex;
-    const mat = new MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide });
+    // `overWater`: drawn after the water, which then neither mirrors nor bends these thin blades into specks.
+    const mat = new MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide, transparent: overWater, depthWrite: true });
     const plant = attribute('plant', 'vec4'), iPos = attribute('iPos', 'vec4'), iShape = attribute('iShape', 'vec4'), iTint = attribute('iTint', 'vec4');
     const vCol = attribute('aTint', 'vec4'), vUv = attribute('uv', 'vec2');
     const c = iShape.x, s = iShape.y;
@@ -173,7 +174,7 @@ export class ForestKit {
     const mip = max(log2(max(length(dFdx(uv)), length(dFdy(uv))).mul(size)), 0.0);
     const leaf = texture(map, uv).bias(L.nearSharp).toVar();
     // Cards seen edge-on would read as streaks: they thin out instead.
-    const face = normalize(cross(dFdx(positionView), dFdy(positionView))), edge = smoothstep(0.04, 0.34, abs(dot(face, normalize(positionView))));
+    const face = normalize(cross(dFdx(positionView), dFdy(positionView))), edge = smoothstep(0.1, 0.5, abs(dot(face, normalize(positionView))));
     const far = smoothstep(1.2, 3.2, mip);
     // ... but a clump that has shrunk to a few dozen pixels would close to one big leaf: a grain on the card opens it again.
     const grain = groundNoise(uv.mul(size * 0.06)).add(groundNoise(uv.mul(size * 0.13).add(7.3))).mul(0.5);
@@ -201,7 +202,7 @@ export class ForestKit {
       const p1 = dFdx(positionView), p2 = dFdy(positionView), u1 = dFdx(uv), u2 = dFdy(uv);
       const flip = sign(u1.x.mul(u2.y).sub(u2.x.mul(u1.y)));
       const T = normalize(p1.mul(u2.y).sub(p2.mul(u1.y)).mul(flip).add(vec3(0.0, 1e-9, 0.0))), B = normalize(p2.mul(u1.x).sub(p1.mul(u2.x)).mul(flip).add(vec3(1e-9, 0.0, 0.0)));
-      const nLeaf = nView.add(T.mul(e.x).sub(B.mul(e.y)).mul(0.9));
+      const nLeaf = nView.add(T.mul(e.x).sub(B.mul(e.y)).mul(0.6));
       const g = bark.gb.mul(2.0).sub(1.0).mul(0.9);
       const nBark = nView.add(cameraViewMatrix.mul(vec4(vec3(g.x.mul(float(1.0).sub(wx)), g.y, g.x.mul(wx)), 0.0)).xyz);
       mat.normalNode = normalize(mix(nBark, nLeaf, isLeaf));
@@ -224,7 +225,8 @@ export class ForestKit {
       geometry.computeBoundingSphere();
       if (!this.rockMat) {
         const m = (this.rockMat = new MeshStandardNodeMaterial({ roughness: 0.93, metalness: 0 }));
-        m.colorNode = texture(this.tex.rock, uvOf()).rgb.mul(mix(0.45, 1.0, attribute('aTint', 'vec4').w)).mul(vec3(...F.look.rock));
+        const stone = texture(this.tex.rock, uvOf()).rgb;
+        m.colorNode = mix(vec3(dot(stone, vec3(0.3, 0.6, 0.1))), stone, F.look.rockColor).mul(mix(0.45, 1.0, attribute('aTint', 'vec4').w)).mul(vec3(...F.look.rock));
         m.normalNode = normalMap(texture(this.tex.rockNormal, uvOf()), vec2(1.0, -1.0));
       }
       this.geos.set(key, r = { geometry, material: this.rockMat });

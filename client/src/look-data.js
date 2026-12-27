@@ -25,11 +25,13 @@ export const LOOK = Object.freeze({
     clouds: Object.freeze({
       map: '/textures/sky_clouds.webp', mapFull: '/textures/sky_clouds_hd.webp', sunU: 0.5951, pow: 0.75,
       lit: '#fff1de', litSun: '#ffdcae', shade: '#8794ad', gain: 1.16, drift: 0.16, period: 900,
+      cut: [0.16, 0.97],    // coverage read as clear sky .. solid cloud (the photo leaves a faint outline below the first)
+      depth: 1.7,           // contrast between lit tops and shaded bases
       haze: [0.03, 0.3],    // elevation over which clouds sink into the haze
-      lining: 1.1,          // bright rims of thin cloud near the sun
+      lining: 0.45,          // bright rims of thin cloud near the sun
     }),
     // Mountain silhouettes on the horizon, far beyond the map: [elevation, noise frequency, haze 0..1] per range, far to near.
-    ridges: Object.freeze([Object.freeze([0.085, 5.2, 0.8]), Object.freeze([0.05, 8.5, 0.62])]),
+    ridges: Object.freeze([Object.freeze([0.085, 5.2, 0.88]), Object.freeze([0.05, 8.5, 0.78])]),
     ridgeColor: '#4d5f7c',
     // K-7's ringed gas giant, lit by the same sun and fading into the haze.
     planet: Object.freeze({

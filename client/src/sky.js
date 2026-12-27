@@ -76,7 +76,7 @@ const cloudsAt = (d) => {
   const h = clamp(d.y, 0.0, 1.0);
   const turn = atan(d.z, d.x).sub(Math.atan2(SUN_DIR.z, SUN_DIR.x)).add(uDrift).div(Math.PI * 2);
   const tex = cloudMap.sample(vec2(turn.add(C.sunU), pow(asin(h).div(Math.PI / 2), C.pow))).level(0);
-  return { light: tex.r, cover: tex.g.mul(smoothstep(0.004, 0.05, h)) };
+  return { light: tex.r, cover: smoothstep(C.cut[0], C.cut[1], tex.g).mul(smoothstep(0.004, 0.05, h)) };
 };
 
 /** The clear sky with the cloud layer over it (no sun disc). `d` is a unit direction above the horizon. */
@@ -86,7 +86,7 @@ export const skyWithClouds = (d) => {
   const c = cover.toVar();
   const lining = pow(s, 14.0).mul(c.mul(float(1.0).sub(c)).mul(4.0)).mul(C.lining);
   const lit = mix(c3(C.lit), c3(C.litSun), pow(s, 2.0)).mul(C.gain);
-  const body = mix(c3(C.shade), lit, light).add(c3(LOOK.sky.sunColor).mul(lining));
+  const body = mix(c3(C.shade), lit, pow(light, C.depth)).add(c3(LOOK.sky.sunColor).mul(lining));
   const hazed = mix(hazeColor(s, h), body, smoothstep(C.haze[0], C.haze[1], h));
   return { color: mix(skyRadiance(d), hazed, c), cover: c, s };
 };
@@ -113,7 +113,7 @@ export function createSky(scene) {
       const m = smoothstep(top, top.sub(0.0016), h);
       const facet = tslVnoise(vec2(az.x.sub(az.y).mul(freq * 9.0), h.mul(130.0))).sub(0.5).mul(0.3);
       const face = c3(S.ridgeColor).mul(float(0.95).add(facet)).add(c3(S.sunColor).mul(max(facet, 0.0).mul(0.35)));
-      const mistUp = smoothstep(elev * 0.9, 0.0, h).mul(1.0 - haze);
+      const mistUp = smoothstep(elev * 1.1, 0.0, h).mul(1.0 - haze);
       col.assign(mix(col, mix(face, hazeColor(s, h), clamp(mistUp.add(haze), 0.0, 1.0)), m));
     });
     return vec4(col, 1.0);

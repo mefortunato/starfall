@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { MeshBasicNodeMaterial } from 'three/webgpu';
 import {
   Fn, If, Loop, Break, abs, attribute, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, dot, exp, float, int, max, min, mix, normalize,
-  perspectiveDepthToViewZ, positionView, positionWorld, pow, reflect, screenCoordinate, screenUV, smoothstep, texture, uniform, vec2, vec3, vec4, viewportDepthTexture, viewportSharedTexture,
+  perspectiveDepthToViewZ, positionView, positionWorld, pow, reflect, screenCoordinate, screenUV, smoothstep, texture, uniform, vec2, vec3, vec4, viewportDepthTexture, viewportMipTexture, viewportSharedTexture,
 } from 'three/tsl';
 import { PONDS as P } from './ponds-data.js';
 import { besideWater, findPonds, nearPond } from './ponds-find.js';
@@ -20,7 +20,7 @@ import { hash2, mulberry32 } from '../../shared/terrain.js';
 import { vegMaterial, surfaceMaterial, tuftGeometry, rockGeometry, merge, place, prep, col } from './props.js';
 import { FOREST } from './forest-data.js';
 import { ForestKit, onForestKit } from './forest-kit.js';
-import { pickWeighted } from './vegetation-logic.js';
+import { pickWeighted, valueNoise } from './vegetation-logic.js';
 import { groundNoise } from './terrain-material.js';
 
 const c3 = (hex) => { const c = new THREE.Color(hex); return vec3(c.r, c.g, c.b); };
@@ -92,7 +92,7 @@ function waterMaterial(waves, { march = 0, clear = true } = {}) {
       const project = (p) => { const q = cameraProjectionMatrix.mul(vec4(p, 1.0)); const n = q.xy.div(q.w).mul(0.5).add(0.5); return vec2(n.x, float(1.0).sub(n.y)); };
       const gap = (p, u) => perspectiveDepthToViewZ(viewportDepthTexture(u).r, cameraNear, cameraFar).sub(p.z);   // > 0: the point is behind what the screen shows
       Loop({ start: int(0), end: int(march) }, ({ i }) => {
-        const t = pow(float(i).add(jitter.mul(0.8)).add(0.3).div(march), 2.0).mul(L.march.length).add(0.15).toVar();
+        const t = pow(float(i).add(jitter.mul(0.5)).add(0.3).div(march), 2.0).mul(L.march.length).add(0.15).toVar();
         const p = from.add(dir.mul(t)).toVar();
         If(p.z.greaterThan(-0.2), () => Break());
         const u = project(p).toVar();
@@ -112,7 +112,7 @@ function waterMaterial(waves, { march = 0, clear = true } = {}) {
         last.assign(t);
       });
       const edge = smoothstep(0.0, 0.08, hit.x).mul(smoothstep(1.0, 0.92, hit.x)).mul(smoothstep(0.0, 0.08, hit.y)).mul(smoothstep(1.0, 0.97, hit.y));
-      mirror.assign(mix(mirror, min(viewportSharedTexture(hit).rgb, vec3(4.0)), found.mul(edge)));
+      mirror.assign(mix(mirror, min(viewportMipTexture(hit, L.march.blur).rgb, vec3(4.0)), found.mul(edge)));
     }
 
     // Under the surface.
@@ -231,14 +231,16 @@ export class Ponds {
     if (!this.edgeOn) { if (this.edge) this.edge.group.visible = false; return; }
     if (!this.edge) this.edge = this.buildEdge();
     this.edge.group.visible = true;
-    for (const [mesh, n] of this.edge.meshes) { if (mesh.isInstancedMesh) mesh.count = Math.floor(n * share); else mesh.geometry.instanceCount = Math.floor(n * share); }
+    for (const [mesh, n] of this.edge.meshes) if (mesh.isInstancedMesh) mesh.count = Math.floor(n * share);
+    this.reedShare = share;
+    this.reedsAt = null;
     for (const [mesh] of this.edge.meshes) mesh.castShadow = !!preset.shadows && !mesh.geometry.isInstancedBufferGeometry;   // thin blades would only shade themselves
   }
 
   buildEdge() {
     const E = PROPS.pondEdge, t = this.terrain, seed = (t.seed ^ E.seedSalt) | 0;
     const reeds = [], rocks = [];
-    const cell = 1.6;
+    const cell = this.kit ? E.cell : 1.6;
     for (const [pi, p] of this.list.entries()) {
       const [x0, z0, x1, z1] = p.bbox;
       const beside = besideWater(p, 7);
@@ -252,6 +254,10 @@ export class Ponds {
           if (wet > 0.55 || wet < -E.ring[1] * 0.55) continue;
           // Bank slope: how quickly the ground rises, to keep reeds on gentle shores.
           const bank = 1 - Math.min(1, Math.max(0, (-wet) / (E.ring[1] * 0.55)));
+          // Real reeds stand in dense beds with open shore between them.
+          const bed = this.kit ? Math.min(1, Math.max(0, (valueNoise(x * E.bed.scale, z * E.bed.scale, seed) - E.bed.from) / 0.12)) : 1;
+          if (this.kit && wet > -0.35 && wet < 0.5) { if (k < E.bed.chance * bed) reeds.push({ x, y: h - 0.05, z, s: (0.7 + hash2(gx, gz, seed + 3) * 0.5) * (0.65 + 0.35 * bed), rot: hash2(gx, gz, seed + 4) * 6.28, rank: hash2(gx, gz, seed + 5), t: hash2(gx, gz, seed + 6) }); else if (k > 0.965 && wet < 0.15) rocks.push({ x, y: h - 0.1, z, s: 0.25 + hash2(gx, gz, seed + 7) ** 2 * 1.3, rot: hash2(gx, gz, seed + 8) * 6.28, rank: hash2(gx, gz, seed + 9), t: hash2(gx, gz, seed + 10) }); continue; }
+          if (this.kit) continue;
           if (wet < 0.1 && k < 0.5 * bank) {
             reeds.push({ x, y: h - 0.05, z, s: 0.7 + hash2(gx, gz, seed + 3) * 0.7, rot: hash2(gx, gz, seed + 4) * 6.28, rank: hash2(gx, gz, seed + 5), t: hash2(gx, gz, seed + 6) });
           } else if (wet > 0.1 && wet < 0.5 && k < 0.14) {
@@ -281,14 +287,21 @@ export class Ponds {
     const group = new THREE.Group(), meshes = [];
     group.name = 'pond-edge';
     if (this.kit) {
-      const U = FOREST.under, all = uniform(1e9);
-      this.kitMat ||= this.kit.nearMaterial(ForestKit.view(), uniform(0), all, { detail: false, bush: true, map: this.kit.tex.under, gain: U.gain * 0.7 });
-      U.reeds.forEach((e, i) => {
-        const items = reeds.filter((r) => pickWeighted(U.reeds, r.t) === i).sort((a, b) => a.rank - b.rank), mesh = this.kit.mesh(e.name, 0, this.kitMat, Math.max(1, items.length));
-        for (const r of items) { const b = 0.6 + r.t * 0.25; ForestKit.put(mesh, { ...r, lean: (r.rank - 0.5) * 0.25, lean2: (r.t - 0.5) * 0.25 }, b, b, b * 0.8, 0); }
-        ForestKit.flush(mesh);
-        meshes.push([mesh, items.length]);
-      });
+      const U = FOREST.under, E2 = E.near;
+      if (!this.reedMats) {
+        this.view = ForestKit.view();
+        const u = [0, E2.full, E2.end].map((v) => uniform(v));
+        this.reedMats = [0, 1].map((i) => this.kit.nearMaterial(this.view, u[i], u[i + 1], { detail: false, bush: true, map: this.kit.tex.under, gain: U.gain * 0.8, overWater: true }));
+      }
+      this.reeds = reeds.map((r) => { const b = 0.6 + r.t * 0.25; return { ...r, plant: U.reeds[pickWeighted(U.reeds, r.t)].name, b, lean: (r.rank - 0.5) * 0.25, lean2: (r.t - 0.5) * 0.25 }; });
+      this.reedMeshes = new Map();
+      for (const { name } of U.reeds) for (const lod of [0, 1]) {
+        const mesh = this.kit.mesh(name, lod, this.reedMats[lod], E2.capacity);
+        mesh.renderOrder = 2;
+        this.reedMeshes.set(`${name}.${lod}`, mesh);
+        meshes.push([mesh, 0]);
+      }
+      this.reedsAt = null;
       U.boulders.forEach((e, i) => {
         const items = rocks.filter((r) => pickWeighted(U.boulders, r.t) === i), { geometry, material } = this.kit.rock(e.name, 1);
         meshes.push([make(items.map((r) => ({ ...r, s: r.s * 0.55 })), geometry, material, `pond-rocks-${i}`), items.length]);
@@ -308,10 +321,28 @@ export class Ponds {
     this.gone = true;
     if (this.mesh) { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); }
     if (this.edge) this.scene.remove(this.edge.group);
-    this.mat.dispose(); this.kitMat?.dispose(); this.waves.dispose();
+    this.mat.dispose(); for (const m of this.reedMats ?? []) m.dispose(); this.waves.dispose();
   }
 
-  update(time, topDown = false) {
+  /** The scanned reeds near the eye, in two levels of detail (refilled as it moves). */
+  fillReeds(eye, time) {
+    ForestKit.stepView(this.view, time);
+    const N = PROPS.pondEdge.near;
+    if (this.reedsAt && this.reedsAt.distanceTo(eye) < N.step) return;
+    (this.reedsAt ??= new THREE.Vector3()).copy(eye);
+    ForestKit.moveView(this.view, eye, time);
+    for (const m of this.reedMeshes.values()) ForestKit.clear(m);
+    for (const r of this.reeds) {
+      const d = Math.hypot(r.x - eye.x, r.y - eye.y, r.z - eye.z);
+      if (d > N.end + N.slack || r.rank >= this.reedShare) continue;
+      if (d < N.full + N.slack) ForestKit.put(this.reedMeshes.get(`${r.plant}.0`), r, r.b, r.b, r.b * 0.8, 0);
+      if (d > N.full - N.slack) ForestKit.put(this.reedMeshes.get(`${r.plant}.1`), r, r.b, r.b, r.b * 0.8, 0);
+    }
+    for (const m of this.reedMeshes.values()) ForestKit.flush(m);
+  }
+
+  update(time, topDown = false, eye = null) {
+    if (eye && this.reedMeshes && this.edgeOn) this.fillReeds(eye, time);
     this.mat.userData.uniforms.uTime.value = time;
     // Reeds are small: the commander's overview skips them unless the preset also draws flora there.
     if (this.edge) this.edge.group.visible = this.edgeOn && (!topDown || this.edgePreset.floraCommanderRadius > 0);

@@ -6,6 +6,7 @@ import { CHUNK_SIZE } from '../../shared/constants.js';
 import { hash2, mulberry32, smoothstep } from '../../shared/terrain.js';
 import { TREES as T } from './trees-data.js';
 import { FOREST as F } from './forest-data.js';
+import { valueNoise } from './vegetation-logic.js';
 
 export const KINDS = Object.freeze(['broadleaf', 'conifer', 'snag']);
 
@@ -105,7 +106,10 @@ export class ForestPlan {
       const depth = t.wallDepth(x, z), high = depth > 0;
       if (high && depth < F.highland.from - 1) continue;
       const g = high ? this.wood(x, z) : this.grove(x, z), edge = 1 - Math.abs(g * 2 - 1);
-      if (hash2(gx, gz, seed) > B.open + (B.edge - B.open) * Math.max(edge, g * 0.35)) continue;
+      // In the open they gather in thickets and at the foot of the cliffs, and leave real clearings between.
+      const thick = Math.min(1, Math.max(0, (valueNoise(x * B.thicket.scale, z * B.thicket.scale, seed) - B.thicket.from) / 0.15)) * B.thicket.chance;
+      const foot = !high && depth > -7 ? B.foot : 0;
+      if (hash2(gx, gz, seed) > Math.max(B.open + (B.edge - B.open) * Math.max(edge, g * 0.35), high ? 0 : thick, foot)) continue;
       if (t.arena && Math.hypot(x, z) > t.arena.radius) continue;
       if (t.cities.some((c) => (x - c.x) ** 2 + (z - c.z) ** 2 < (c.radius + B.clearing) ** 2) || (this.exclude && this.exclude(x, z))) continue;
       const h = t.heightAt(x, z), steep = Math.hypot(t.heightAt(x + 1.5, z) - h, t.heightAt(x, z + 1.5) - h) / 1.5;

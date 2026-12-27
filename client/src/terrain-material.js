@@ -27,6 +27,7 @@ export const TERRAIN_LOOK = Object.freeze({
   patchDirt: 0.24,           // bare earth patches on level ground (share of the noise range)
   grassVariation: 0.34,       // brightness patchiness of grass
   detailScale: 1.7,           // 1/m of the procedural micro-detail noise
+  rockPatch: 0.6, rockStreak: 0.4,   // cliff: strength of the large light and dark patches and of the run-off streaks
   rockTint: 0.92,             // rock brightness
   macroScale: 0.012,          // 1/m of the large-scale tint noise
   albedoGain: 4.59,           // 1 / mean linear value of the neutral albedo scans (0.5 ^ 2.2)
@@ -270,7 +271,7 @@ export function createTerrainMaterial() {
     const gP = vec3(gS.x, 0.0, gS.y).mul(0.8), dP = vec3(dS.x, 0.0, dS.y);
     const rP = mix(vec3(rzS.x, rzS.y, 0.0), vec3(0.0, rxS.y, rxS.x), wx).mul(1.35);
     const ledge = smoothstep(0.18, 0.62, wNrm.y.add(rP.y.mul(0.75)).add(nMid.sub(0.5).mul(0.35))).mul(rockK).mul(L.ledgeMoss).toVar();
-    const bump = mix(mix(gP, dP, max(dirtK, mapAt(wPos).under)), rP, rockK.mul(float(1.0).sub(ledge.mul(0.5)))).toVar();
+    const bump = mix(mix(gP, dP, max(dirtK, mapAt(wPos).under)), rP, rockK.mul(float(1.0).sub(ledge.mul(0.5)))).mul(float(1.0).sub(mapAt(wPos).under.mul(0.85)).mul(float(1.0).sub(mapAt(wPos).wet.mul(0.6)))).toVar();
 
     // Colour.
     const gain = L.albedoGain;
@@ -280,21 +281,24 @@ export function createTerrainMaterial() {
       .mul(mix(GL.sward, 1.0, smoothstep(3.0, 26.0, positionView.length()))).toVar();
     const dirt = uDirt.mul(vec3(...G.earth)).mul(layer(tex.dirtAlbedo, dUv, far).rgb.mul(gain)).mul(float(0.7).add(nPatch.mul(0.4)));
     const rockTex = mix(layer(tex.rockAlbedo, rUvZ, farR).rgb, layer(tex.rockAlbedo, rUvX, farR).rgb, wx).mul(gain);
-    const rock = uRock.mul(rockTex).mul(mix(vec3(...G.rockWarm), vec3(...G.rockCool), smoothstep(0.3, 0.7, nMacro))).mul(float(0.62).add(rH.mul(0.5)));
+    const rock = uRock.mul(rockTex).mul(mix(vec3(...G.rockWarm), vec3(...G.rockCool), smoothstep(0.3, 0.7, nMacro))).mul(float(0.62).add(rH.mul(0.5)))
+      // Big weathered patches, and dark streaks where water runs down the face.
+      .mul(groundNoise(vec2(wPos.x.add(wPos.z).mul(0.045), wPos.y.mul(0.07))).mul(L.rockPatch).add(1.0 - L.rockPatch * 0.5))
+      .mul(float(1.0).sub(smoothstep(0.55, 0.8, groundNoise(vec2(wPos.x.sub(wPos.z).mul(0.31), wPos.y.mul(0.035)))).mul(L.rockStreak)));
     // Under trees the grass gives way to old leaves; banks are wet, the bed of a pond is mud.
     const map = mapAt(wPos);
     const litterK = smoothstep(0.25, 0.85, map.canopy.add(nMid.sub(0.5).mul(0.5)).add(dN.b.sub(0.5).mul(0.35))).mul(GL.litterMix).toVar();
     const dirtTex = layer(tex.dirtAlbedo, dUv, far).rgb.mul(gain);
     const litter = vec3(...GL.litter).mul(dirtTex.mul(0.7).add(0.3)).mul(float(0.75).add(nFine.mul(0.5)));
-    const soil = mix(mix(grass, litter, litterK), dirt, dirtK);
+    const soil = mix(mix(mix(grass, vec3(...GL.shade.tint).mul(dot(grass, vec3(0.3, 0.6, 0.1))), map.canopy.mul(GL.shade.mix)), litter, litterK), dirt, dirtK);
     const mud = vec3(...GL.mud).mul(dirtTex.mul(0.6).add(0.4));
     const col = mix(mix(soil, mud, map.under), rock, rockK);
     const color = mix(col, grass.mul(0.8), ledge).mul(map.shade).mul(float(1.0).sub(map.wet.mul(1 - GL.wet.dark)));
 
     const rGrass = layer(tex.roughness, gUv, far).r, rDirt = layer(tex.roughness, dUv, far).g;
     const rRock = mix(texture(tex.roughness, rUvZ).b, texture(tex.roughness, rUvX).b, wx);
-    const rough = clamp(mix(mix(rGrass, rDirt.mul(0.4).add(0.52), dirtK), rRock, rockK).mul(float(1.0).sub(map.wet.mul(1 - GL.wet.gloss))), 0.2, 1.0);
-    return { wp, color, rough, bump };
+    const rough = clamp(mix(mix(rGrass, rDirt.mul(0.4).add(0.52), dirtK), rRock, rockK).mul(float(1.0).sub(map.wet.mul(1 - GL.wet.gloss))), 0.2, 1.0).max(map.under);   // the glitter belongs to the water, not to its bed
+    return { wp, color, rough, bump, canopy: map.canopy };
   })();
 
   const full = {};
@@ -303,6 +307,8 @@ export function createTerrainMaterial() {
     applyFog(col, surface.wp);
     return vec4(col, 1.0);
   })();
+  // Sun-lit leaves overhead give the shade below them a warm green light.
+  full.emissiveNode = surface.color.mul(vec3(...GL.bounce)).mul(surface.canopy);
   full.roughnessNode = surface.rough;
   full.normalNode = normalize(normalView.add(cameraViewMatrix.mul(vec4(surface.bump, 0.0)).xyz.mul(uDetail.mul(L.normalStrength))));
 

@@ -13,6 +13,8 @@ export const GRASS = Object.freeze({
   wind: Object.freeze({ gust: 0.34, flutter: 0.06, speed: 1.15, scale: 0.055 }),
   push: Object.freeze({ radius: 1.15, amount: 0.6 }),  // blades part around the camera
   root: 0.34,               // brightness at the foot (self-shadowing) ...
+  farRoot: 0.78,            // ... of the wide far blades, which must not read as dark spikes
+  farTip: 1.08,
   tip: 1.42,                // ... and at the tip
   glow: 0.55,               // sunlight through the blades when looking towards the sun
 });

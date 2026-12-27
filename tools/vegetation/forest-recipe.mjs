@@ -5,14 +5,14 @@
 //   (feather wears the ash sprays: its own bake to near-solid blobs)
 //   wood [LOD0, LOD1] (most triangles), exemplars (clumps baked to the atlas; shared by plants with the same `atlas`) }
 export const PLANTS = {
-  oliveA: { asset: 'island_tree_01', node: '', leaf: /leaves/, twig: /branches/, wood: /^island_tree_01$|branches/, height: 10.5, clusters: [330, 218, 34], woodTris: [2600, 420], atlas: 'olive' },
-  oliveB: { asset: 'island_tree_02', node: '', leaf: /leaves/, twig: /branches/, wood: /^island_tree_02$|branches/, height: 8.2, clusters: [300, 198, 32], woodTris: [2400, 400], atlas: 'olive' },
-  ash: { asset: 'tree_small_02', node: '', leaf: /leaves/, twig: /branches/, wood: /trunk|branches/, height: 12, clusters: [300, 198, 30], woodTris: [2200, 380], atlas: 'ash' },
-  feather: { asset: 'jacaranda_tree', node: '', leaf: /leaves/, twig: /branches/, wood: /trunk|branches/, height: 13.5, clusters: [420, 277, 40], woodTris: [3400, 500], atlas: 'ash' },
-  firA: { asset: 'fir_tree_01', node: '_a_', leaf: /twig/, twig: /^$/, wood: /trunk|bark|dead/, height: 17.5, clusters: [340, 224, 36], woodTris: [1600, 260], atlas: 'fir' },
-  firB: { asset: 'fir_tree_01', node: '_b_', leaf: /twig/, twig: /^$/, wood: /trunk|bark|dead/, height: 14, clusters: [280, 185, 30], woodTris: [1500, 240], atlas: 'fir' },
-  pineA: { asset: 'pine_tree_01', node: '_a_', leaf: /twig/, twig: /^$/, wood: /trunk|bark|dead/, height: 18, clusters: [340, 224, 36], woodTris: [1600, 260], atlas: 'pine' },
-  pineC: { asset: 'pine_tree_01', node: '_c_', leaf: /twig/, twig: /^$/, wood: /trunk|bark|dead/, height: 15.5, clusters: [320, 211, 34], woodTris: [1600, 260], atlas: 'pine' },
+  oliveA: { asset: 'island_tree_01', node: '', leaf: /leaves/, twig: /branches/, wood: /^island_tree_01$|branches/, height: 10.5, clusters: [560, 370, 34], woodTris: [2600, 420], atlas: 'olive' },
+  oliveB: { asset: 'island_tree_02', node: '', leaf: /leaves/, twig: /branches/, wood: /^island_tree_02$|branches/, height: 8.2, clusters: [500, 330, 32], woodTris: [2400, 400], atlas: 'olive' },
+  ash: { asset: 'tree_small_02', node: '', leaf: /leaves/, twig: /branches/, wood: /trunk|branches/, height: 12, clusters: [560, 370, 30], woodTris: [2200, 380], atlas: 'ash' },
+  feather: { asset: 'jacaranda_tree', node: '', leaf: /leaves/, twig: /branches/, wood: /trunk|branches/, height: 13.5, clusters: [640, 420, 40], woodTris: [3400, 500], atlas: 'ash' },
+  firA: { asset: 'fir_tree_01', node: '_a_', leaf: /twig/, twig: /^$/, wood: /trunk|bark|dead/, height: 17.5, clusters: [440, 290, 36], woodTris: [1600, 260], atlas: 'fir' },
+  firB: { asset: 'fir_tree_01', node: '_b_', leaf: /twig/, twig: /^$/, wood: /trunk|bark|dead/, height: 14, clusters: [360, 240, 30], woodTris: [1500, 240], atlas: 'fir' },
+  pineA: { asset: 'pine_tree_01', node: '_a_', leaf: /twig/, twig: /^$/, wood: /trunk|bark|dead/, height: 18, clusters: [440, 290, 36], woodTris: [1600, 260], atlas: 'pine' },
+  pineC: { asset: 'pine_tree_01', node: '_c_', leaf: /twig/, twig: /^$/, wood: /trunk|bark|dead/, height: 15.5, clusters: [410, 270, 34], woodTris: [1600, 260], atlas: 'pine' },
   bushA: { asset: 'searsia_lucida', node: '_a_', leaf: /leaves/, twig: /./, wood: /^searsia_lucida$/, height: 2.1, clusters: [70, 24, 10], woodTris: [260, 60], atlas: 'bush', bush: true },
   bushB: { asset: 'searsia_burchellii', node: 'large', leaf: /leaves/, twig: /./, wood: /^searsia_burchellii$/, height: 2.0, clusters: [90, 30, 12], woodTris: [300, 60], atlas: 'scrub', bush: true },
   bushC: { asset: 'othonna_cerarioides', node: '_a', leaf: /leaves/, twig: /./, wood: /^othonna_cerarioides$/, height: 1.7, clusters: [70, 24, 10], woodTris: [160, 40], atlas: 'juniper', bush: true },

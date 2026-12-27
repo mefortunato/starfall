@@ -24,10 +24,10 @@ export const PONDS = Object.freeze({
     refract: 0.055,                       // how far waves shift what lies under the water
     f0: 0.02,                             // reflection looking straight down
     shore: 0.07,                          // m of depth over which the water's edge appears
-    wave: Object.freeze({ scale: [0.16, 0.43], speed: [0.021, 0.034], slope: 0.115, calm: 0.35, calmScale: 0.035, far: [14, 130] }),   // 1/m, tiles/s; far: m over which waves flatten to their average
+    wave: Object.freeze({ scale: [0.16, 0.43], speed: [0.034, 0.055], slope: 0.095, calm: 0.35, calmScale: 0.035, far: [14, 130] }),   // 1/m, tiles/s; far: m over which waves flatten to their average
     glint: Object.freeze({ near: 900, far: 110, strength: 5.5 }),   // sun glitter: sharp up close, broad far away
     trees: Object.freeze({ height: [0.1, 0.34], color: '#20291d' }), // dark treeline mirrored where the screen has no answer
-    march: Object.freeze({ length: 90, thick: 3.5 }),  // screen-space reflection: m searched, m an object is taken to be deep
+    march: Object.freeze({ length: 90, thick: 3.5, blur: 1.6 }),  // screen-space reflection: m searched, m an object is taken to be deep
   }),
   margin: 3,              // m beyond the waterline where trees are kept out
 });

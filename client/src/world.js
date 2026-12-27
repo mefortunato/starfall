@@ -100,7 +100,7 @@ export class World {
   update(pos, eye = pos) {
     this.mapGround();
     this.trees.update(pos, performance.now() / 1000, eye);
-    this.ponds.update(performance.now() / 1000, pos.y === 0);
+    this.ponds.update(performance.now() / 1000, pos.y === 0, eye);
     // The commander's view passes its ground target (y = 0); a soldier's camera is always above the terrain.
     this.flora.update(pos, performance.now() / 1000, pos.y === 0);
     this.grass.update(pos, performance.now() / 1000, pos.y === 0);
