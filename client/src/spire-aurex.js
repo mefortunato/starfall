@@ -6,71 +6,12 @@
 // mirror-symmetric in x. The target it is judged against is in artifacts/art-direction.md, "Command Spire".
 
 import * as THREE from 'three';
-import { M as AM } from './cities/aurex.js';
-import { mat, glowMat } from './cities/kit.js';
-import { applyTrim } from './structure-trim.js';
-
-const M = {
-  ...AM,
-  slate: applyTrim(mat('#39414e', { roughness: 0.55, metalness: 0.25 }), 'aurexSlate'),
-  gold: mat('#e2ab45', { metalness: 0.6, roughness: 0.34, emissive: '#3d2705' }), // a little light of its own: pure metal goes olive in the shade
-  core: glowMat('#4fd4ff', 1.7),
-};
+import { M, emblem, vent } from './aurex-parts.js';
+import { loft, blade, hoop } from './build-shapes.js';
 
 const PI = Math.PI;
 const SIDES = [0, 1, 2, 3];
 const CYAN = '#7fefff';
-
-/** Flat-shaded triangle soup from quads and triangles given as point lists; every face is turned away from `inside`. */
-function facesGeometry(faces, inside) {
-  const pos = [], ab = new THREE.Vector3(), ac = new THREE.Vector3(), out = new THREE.Vector3();
-  for (const f of faces) {
-    ab.set(f[1][0] - f[0][0], f[1][1] - f[0][1], f[1][2] - f[0][2]);
-    ac.set(f[2][0] - f[0][0], f[2][1] - f[0][1], f[2][2] - f[0][2]);
-    const c = inside(f);
-    out.set(f[0][0] - c[0], f[0][1] - c[1], f[0][2] - c[2]);
-    const pts = ab.cross(ac).dot(out) < 0 ? [...f].reverse() : f;
-    for (let i = 1; i < pts.length - 1; i++) pos.push(...pts[0], ...pts[i], ...pts[i + 1]);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  return g;
-}
-
-/** Tapering mass with cut corners. rings: [y, half width, half depth, corner cut], from the bottom up. */
-function loft(b, mat, rings, x = 0, z = 0, ry = 0) {
-  const ring = ([y, w, d, c]) => [[w, d - c], [w - c, d], [c - w, d], [-w, d - c], [-w, c - d], [c - w, -d], [w - c, -d], [w, c - d]].map(([px, pz]) => [px, y, pz]);
-  const rs = rings.map(ring), faces = [];
-  for (let i = 0; i + 1 < rs.length; i++) for (let k = 0; k < 8; k++) faces.push([rs[i][k], rs[i][(k + 1) % 8], rs[i + 1][(k + 1) % 8], rs[i + 1][k]]);
-  faces.push(rs[0], rs[rs.length - 1]);
-  const y0 = rings[0][0], y1 = rings[rings.length - 1][0];
-  // side faces look away from the axis at their own height, the caps away from the middle
-  const mid = (f) => (f.length === 8 ? [0, (y0 + y1) / 2, 0] : [0, (f[0][1] + f[2][1]) / 2, 0]);
-  b.geo(facesGeometry(faces, mid), mat, x, 0, z, ry);
-}
-
-/** Plate cut to a profile in the (radius, height) plane, `t` thick with chamfered edges, standing out along +x. */
-function blade(b, mat, profile, t, bevel) {
-  const shape = new THREE.Shape(profile.map(([r, y]) => new THREE.Vector2(r, y)));
-  const g = new THREE.ExtrudeGeometry(shape, { depth: t - 2 * bevel, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 1, steps: 1 });
-  g.translate(0, 0, bevel - t / 2);
-  b.geo(g, mat);
-}
-
-/** Flat hoop with a rectangular section from radius r0 to r1 and height h, lying at y. */
-function hoop(b, mat, r0, r1, h, y, seg) {
-  const pts = [[r0, 0], [r1, 0], [r1, h], [r0, h], [r0, 0]].map(([r, v]) => new THREE.Vector2(r, v));
-  b.geo(new THREE.LatheGeometry(pts, seg), mat, 0, y, 0, PI / seg);
-}
-
-/** The Aurex mark in relief (ring, chevron, crossbar), radius r, centred at (0, y) on a wall at z. */
-function emblem(b, mat, r, y, z) {
-  b.geo(new THREE.TorusGeometry(r, r * 0.09, 4, 24), mat, 0, y, z);
-  const w = r * 0.2;
-  for (const s of [-1, 1]) b.beam(mat, [s * r * 0.55, y - r * 0.52, z], [-s * r * 0.05, y + r * 0.6, z], w);
-  b.beam(mat, [-r * 0.36, y - r * 0.12, z], [r * 0.36, y - r * 0.12, z], w * 0.7);
-}
 
 function bastion(b) {
   // stands at a corner of the keep, leaning back as it rises; the outer faces carry a lit slit in a dark groove
@@ -96,12 +37,7 @@ function bays(b) {
   }
   b.block(M.slate, 14.2, 0.8, 0.45, 0, 5.8, 9.15);
   b.box(M.cyan, 14.2, 0.08, 0.06, 0, 5.74, 9.4);
-  if (b.full) for (const s of [-1, 1]) vent(b, s * 4.9, 2.4);
-}
-
-function vent(b, x, w) {
-  b.block(M.slate, w, 1.1, 0.12, x, 1.5, 9.93);
-  for (let k = 0; k < 4; k++) b.box(M.panel, w - 0.2, 0.08, 0.2, x, 1.68 + k * 0.25, 9.98, 0, 0.6);
+  if (b.full) for (const s of [-1, 1]) vent(b, s * 4.9, 1.5, 9.93, 2.4);
 }
 
 /** Company banner hung in the bay beside the gate. */
@@ -124,7 +60,7 @@ function portal(b) {
     for (const y of [0.75, 1.55, 2.35, 3.15]) b.beam(M.panel, [s * 2.75, y, 10.12], [s * 0.35, y + 0.55, 10.12], 0.18);
     b.block(M.gold, 0.12, 4.3, 0.1, s * 0.16, 0, 10.14);
     banner(b, s * 5.95);
-    if (b.full) vent(b, s * 5.95, 1.4);
+    if (b.full) vent(b, s * 5.95, 1.5, 9.93, 1.4);
   }
   b.box(M.cyan, 0.07, 4.3, 0.06, 0, 2.2, 10.14);
   // lintel, then the dark shield with the mark
