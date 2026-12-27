@@ -47,6 +47,7 @@ export const FOREST = Object.freeze({
   }),
   coniferHeight: [24, 60],      // m of height over which conifers take over
   look: Object.freeze({
+    sheen: 0.4, farSheen: 0.06,    // how much leaves, and crowns seen from afar, mirror the light
     seep: 0.09,                    // sky and sun light that seeps through leaves everywhere
     farSharp: 0.6, farAlpha: 0.5, farGrain: 0.3, farThrough: 0.28,   // far cards: mip sharpening, cut-out, ragged outline, light through
     // Leaf sprays laid over far cards seen large: m across, tiles per set and layout of forest_leaf.webp, mean brightness, light in the gaps, bite into the outline.

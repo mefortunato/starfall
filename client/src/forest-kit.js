@@ -4,7 +4,7 @@
 // The levels hand over by a dithered cross-fade around the eye, so nothing pops. Placement is forest-plan.js, the instance
 // lists trees.js and flora.js. If a file is missing the callers keep their procedural meshes.
 import * as THREE from 'three';
-import { MeshLambertNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshLambertNodeMaterial, MeshPhysicalNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
   Fn, abs, asin, atan, attribute, cameraPosition, cameraViewMatrix, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, length, log2, max, min, mix, normalMap, normalize,
   positionView, positionWorld, pow, screenCoordinate, select, sign, sin, smoothstep, step, texture, uniform, uv as uvOf, varying, vec2, vec3, vec4,
@@ -166,7 +166,7 @@ export class ForestKit {
   nearMaterial(view, from, to, { detail = true, bush = false, overWater = false, map = this.tex.leaf, gain = F.look.gain } = {}) {
     const L = F.look, W = F.wind, tex = this.tex;
     // `overWater`: drawn after the water, which then neither mirrors nor bends these thin blades into specks.
-    const mat = new MeshStandardNodeMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide, transparent: overWater, depthWrite: true });
+    const mat = new MeshPhysicalNodeMaterial({ roughness: 0.82, metalness: 0, side: THREE.DoubleSide, transparent: overWater, depthWrite: true });
     const plant = attribute('plant', 'vec4'), iPos = attribute('iPos', 'vec4'), iShape = attribute('iShape', 'vec4'), iTint = attribute('iTint', 'vec4');
     const vCol = attribute('aTint', 'vec4'), vUv = attribute('uv', 'vec2');
     const c = iShape.x, s = iShape.y;
@@ -218,6 +218,7 @@ export class ForestKit {
     const col = mix(wood, leaf.rgb.mul(base.rgb).mul(1.2).mul(gain).mul(ForestKit.sunlit(n)), isLeaf).mul(tint).mul(ao).mul(shade).toVar();
     mat.colorNode = col;
     mat.roughnessNode = mix(0.92, 0.74, isLeaf);
+    mat.specularIntensityNode = mix(1.0, L.sheen, isLeaf);
 
     const nView = cameraViewMatrix.mul(vec4(normalize(n), 0.0)).xyz;
     let through = float(0.6);
@@ -292,7 +293,7 @@ export class ForestKit {
     geo.setAttribute('iSet', new THREE.InstancedBufferAttribute(Float32Array.from(trees, (t) => F.sheetSet[t.sheet]), 1));   // its leaves in the near sheet
     geo.instanceCount = n;
 
-    const mat = lite ? new MeshLambertNodeMaterial({ side: THREE.DoubleSide }) : new MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
+    const mat = lite ? new MeshLambertNodeMaterial({ side: THREE.DoubleSide }) : new MeshPhysicalNodeMaterial({ roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
     const iPos = attribute('iPos', 'vec4'), iShape = attribute('iShape', 'vec4'), iBox = attribute('iBox', 'vec4'), iTint = attribute('iTint', 'vec4');
     const corner = attribute('position', 'vec3').xy.mul(vec2(iTint.w, 1.0));
     const c = iShape.x, s = iShape.y, mid = iPos.xyz.add(vec3(0.0, iBox.z.mul(iPos.w), 0.0));
@@ -350,6 +351,7 @@ export class ForestKit {
     const N = lite ? normalize(varying(vec3(0.0, 0.5, 0.0).add(toEye))) : turn(pick(tex.farNormal, eyeView).xyz.mul(2.0).sub(1.0), varying(c), varying(s)).toVar();
     const col = leaf.rgb.mul(L.gain).mul(varying(iTint.rgb)).mul(shade).mul(ForestKit.sunlit(N)).mul(fine).toVar();
     mat.colorNode = col;
+    if (!lite) mat.specularIntensityNode = float(L.farSheen);   // a crown has no surface to mirror the low sun: its sheen turned whole trees beige
     mat.normalNode = normalize(cameraViewMatrix.mul(vec4(normalize(N), 0.0)).xyz);
     mat.emissiveNode = col.mul(sunTint).mul(ForestKit.back(N, float(L.farThrough)));
 

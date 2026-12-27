@@ -6,9 +6,9 @@ export const GRASS = Object.freeze({
   width: 0.0125,             // m, half width of a blade at its root ...
   widthPerMetre: 0.00072,   // ... and at least this much per metre of distance: about a pixel, so far grass neither flickers nor turns into tusks
   tuftRadius: 0.2,          // m, spread of the blades of a tuft (rings scale it)
-  lean: 0.55,               // how far tips hang over
-  tussock: Object.freeze({ scale: 1.6, height: [0.55, 1.45] }),   // 1/m, and how much shorter and taller the blades of a tussock are
-  comb: Object.freeze({ scale: 0.33, amount: 0.66 }),             // 1/m, and how far whole patches lie over
+  lean: 0.5,               // how far tips hang over
+  tussock: Object.freeze({ scale: 1.6, height: [0.72, 1.4] }),   // 1/m, and how much shorter and taller the blades of a tussock are
+  comb: Object.freeze({ scale: 0.33, amount: 0.4 }),             // 1/m, and how far whole patches lie over
   straw: Object.freeze({ share: 0.13, color: [1.75, 1.3, 0.72] }),   // dead blades among the green ones, colour times brightness
   clump: 0.8,               // length variation over a few metres
   maxSlope: [0.42, 0.72],   // grass thins out between these gradients (rise over run)
