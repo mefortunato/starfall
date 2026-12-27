@@ -218,7 +218,7 @@ export class ForestKit {
     const col = mix(wood, leaf.rgb.mul(base.rgb).mul(1.2).mul(gain).mul(ForestKit.sunlit(n)), isLeaf).mul(tint).mul(ao).mul(shade).toVar();
     mat.colorNode = col;
     mat.roughnessNode = mix(0.92, 0.74, isLeaf);
-    mat.specularIntensityNode = mix(1.0, ForestKit.sheen(L.sheen), isLeaf);
+    mat.specularIntensityNode = mix(1.0, L.sheen, isLeaf);
 
     const nView = cameraViewMatrix.mul(vec4(normalize(n), 0.0)).xyz;
     let through = float(0.6);
@@ -263,9 +263,6 @@ export class ForestKit {
 
   /** Leaves in the low amber sun keep their green: its red would turn them to straw. */
   static sunlit(n) { return mix(vec3(1.0), vec3(...F.look.sunlit), smoothstep(-0.2, 0.7, dot(normalize(n), sunDir))); }
-
-  /** How much leaves mirror the light. Looking towards the low sun a crown would mirror it whole and turn beige: there it falls to `against`. */
-  static sheen(against) { return mix(1.0, against, smoothstep(F.look.sheenView[0], F.look.sheenView[1], dot(normalize(positionWorld.sub(cameraPosition)), sunDir))); }
 
   /** Sunlight that comes through the leaves: strongest looking into the sun, a little on every shaded side. */
   static back(n, through) {
@@ -354,7 +351,7 @@ export class ForestKit {
     const N = lite ? normalize(varying(vec3(0.0, 0.5, 0.0).add(toEye))) : turn(pick(tex.farNormal, eyeView).xyz.mul(2.0).sub(1.0), varying(c), varying(s)).toVar();
     const col = leaf.rgb.mul(L.gain).mul(varying(iTint.rgb)).mul(shade).mul(ForestKit.sunlit(N)).mul(fine).toVar();
     mat.colorNode = col;
-    if (!lite) mat.specularIntensityNode = ForestKit.sheen(L.farSheen);
+    if (!lite) mat.specularIntensityNode = float(L.farSheen);   // a crown has no surface to mirror the light: the low sun turned whole trees beige, the sky veiled them in blue
     mat.normalNode = normalize(cameraViewMatrix.mul(vec4(normalize(N), 0.0)).xyz);
     mat.emissiveNode = col.mul(sunTint).mul(ForestKit.back(N, float(L.farThrough)));
 
