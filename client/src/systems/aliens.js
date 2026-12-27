@@ -11,6 +11,7 @@ import {
   TYPES, VIEW, SPEC, COL, buildAlien, buildNest, setNestLook, Particles, sharedMats, geos, impostorFor, disposeAlien, resetImpostors,
 } from '../aliens-view.js';
 import { onCreatureKit } from '../creatures.js';
+import { getHiveKit, onHiveKit } from '../hive-kit.js';
 import { mixerRate } from '../creature-models-logic.js';
 import { CREATURE_VIEW } from '../creature-models-data.js';
 import { InstanceBatch } from '../actor-lod.js';
@@ -160,17 +161,24 @@ export default function aliens(game) {
 
   // ---------------------------------------------------------------- nests
 
+  function nestObject(n) {
+    const obj = buildNest(n.kind);
+    obj.position.set(n.x, groundY(n.x, n.z), n.z);
+    obj.rotation.y = (idNum(n.id) || 0) * 1.3;
+    root.add(obj);
+    setNestLook(obj, n.alive !== false);
+    obj.userData.tilt.scale.y = n.alive === false ? 0.6 : 1;
+    return obj;
+  }
+
+  // The hive model can arrive after the first nests are drawn: rebuild them.
+  const offHive = onHiveKit(() => { for (const v of nests.values()) { root.remove(v.obj); v.obj = nestObject(v.data); } });
+
   function setNest(n) {
     let v = nests.get(n.id);
     if (!v) {
-      const obj = buildNest(n.kind);
-      obj.position.set(n.x, groundY(n.x, n.z), n.z);
-      obj.rotation.y = (idNum(n.id) || 0) * 1.3;
-      root.add(obj);
-      v = { data: { ...n }, obj, regrow: 0 };
+      v = { data: { ...n }, obj: nestObject(n), regrow: 0 };
       nests.set(n.id, v);
-      setNestLook(obj, n.alive !== false);
-      obj.userData.tilt.scale.y = n.alive === false ? 0.6 : 1;
     }
     return v;
   }
@@ -445,6 +453,7 @@ export default function aliens(game) {
     for (const b of imps.values()) b.end();
     pipBatch.end();
     const nestFar = (cmd ? q.actorFarCommander : q.actorFarRange) + 120;
+    getHiveKit()?.beat(t);
     for (const v of nests.values()) {
       v.obj.visible = v.obj.position.distanceToSquared(cp) < nestFar * nestFar;
       const tilt = v.obj.userData.tilt;
@@ -555,7 +564,7 @@ export default function aliens(game) {
     frame,
 
     dispose() {
-      offKit();
+      offKit(); offHive();
       if (origDraw && hud) hud.drawMinimap = origDraw;
       for (const e of [...ents.values()]) drop(e);
       for (const b of imps.values()) b.dispose();

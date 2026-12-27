@@ -12,6 +12,7 @@ The battle is yours to finish, and the Vey are yours to aim.
 - Everyone hears 30 seconds ahead whom a Vey raid will hit.
 
 ### Changed
+- Vey hives have a new look: armoured mounds crowned with horns, with glowing sacs that go dark when the hive is cleared.
 - The Vey cannot harm a stronghold before the Breach at 30:00. After it they go for the strongholds, first of all that of the team with fewer Control Fields.
 - From the Hive Surge on, the fallen wait longer and longer to come back: win a fight and you have time to reach the stronghold.
 - Computer-led teams press on while they are ahead, and go in together with a raid they have drawn.

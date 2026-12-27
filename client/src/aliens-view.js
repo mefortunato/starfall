@@ -11,6 +11,8 @@ import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { organic, membrane } from './surface-detail.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bakeVertexColored, mergeByKey } from './actor-lod.js';
+import { getHiveKit } from './hive-kit.js';
+import { HIVE } from './hive-kit-data.js';
 import { clusterDecimate, BUDGET_TUNING } from './render-budget.js';
 import { getQuality } from './quality.js';
 import { actorLooks } from './actor-look.js';
@@ -412,7 +414,7 @@ export function impostorGeometry(type) {
 
 // ------------------------------------------------------------------ nest model
 
-/** A hive mound. Rebuilt meshes are tagged with userData.role so alive/cleared can swap materials. */
+/** A hive: the V.11 model when it is loaded, else a mound of primitives. Rebuilt meshes are tagged with userData.role so alive/cleared can swap materials. */
 export function buildNest(kind) {
   const g = geos(), S = sharedMats();
   const R = VIEW.nestRadius[kind] || VIEW.nestRadius.home;
@@ -420,6 +422,26 @@ export function buildNest(kind) {
   const tilt = new THREE.Group(); // scaled for regrow / sunken look
   root.add(tilt);
   const tag = (o, role) => { o.userData.role = role; return o; };
+  const kit = getHiveKit();
+  if (!kit) buildMound(tilt, kind, R, tag);
+  const eggs = [];
+  const nEggs = kind === 'lair' ? 9 : 6;
+  for (let i = 0; i < nEggs; i++) {
+    const a = (i / nEggs) * Math.PI * 2 + 0.4;
+    const r = R * ((kit ? HIVE.eggRing : 1.02) + (i % 2) * 0.12);
+    const e = tag(put(tilt, g.sphere, S.nestGlow, Math.cos(a) * r, R * 0.08, Math.sin(a) * r, R * 0.1, R * 0.13, R * 0.1), 'egg');
+    eggs.push(e);
+  }
+  // Static parts merge into one mesh per role (mound, glow, rib, egg): ~25 draw calls become 4.
+  mergeByKey(tilt, (o) => o.userData.role || 'part');
+  if (kit) tilt.add(kit.build(R)); // after the merge: it has its own levels of detail
+  root.userData = { tilt, R, eggs: [] };
+  return root;
+}
+
+/** The procedural mound (no model file, or ?proccreatures). */
+function buildMound(tilt, kind, R, tag) {
+  const g = geos(), S = sharedMats();
   tag(put(tilt, g.dome, S.mound, 0, 0, 0, R, R * 0.5, R, true), 'mound');
   tag(put(tilt, g.dome, S.mound, 0, R * 0.2, 0, R * 0.55, R * 0.45, R * 0.55), 'mound');
   tag(put(tilt, g.torus, S.nestGlow, 0, R * 0.66, 0, R * 0.26, R * 0.26, R * 0.26), 'glow');
@@ -431,18 +453,6 @@ export function buildNest(kind) {
     const s = tag(put(tilt, g.cone, S.rib, Math.cos(a) * r, R * 0.05, Math.sin(a) * r, R * 0.07, R * (0.35 + (i % 3) * 0.14), R * 0.07), 'rib');
     s.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35);
   }
-  const eggs = [];
-  const nEggs = kind === 'lair' ? 9 : 6;
-  for (let i = 0; i < nEggs; i++) {
-    const a = (i / nEggs) * Math.PI * 2 + 0.4;
-    const r = R * (1.02 + (i % 2) * 0.12);
-    const e = tag(put(tilt, g.sphere, S.nestGlow, Math.cos(a) * r, R * 0.08, Math.sin(a) * r, R * 0.1, R * 0.13, R * 0.1), 'egg');
-    eggs.push(e);
-  }
-  // Static parts merge into one mesh per role (mound, glow, rib, egg): ~25 draw calls become 4.
-  mergeByKey(tilt, (o) => o.userData.role || 'part');
-  root.userData = { tilt, R, eggs: [] };
-  return root;
 }
 
 /** Alive nests glow and bristle; cleared nests are dull husks (eggs gone, sunken). */
@@ -451,7 +461,8 @@ export function setNestLook(root, alive) {
   root.traverse((o) => {
     const role = o.userData?.role;
     if (!role) return;
-    if (role === 'mound') o.material = alive ? S.mound : S.moundDead;
+    if (role === 'hive') o.material = alive ? getHiveKit().alive : getHiveKit().dead;
+    else if (role === 'mound') o.material = alive ? S.mound : S.moundDead;
     else if (role === 'rib') o.material = alive ? S.rib : S.ribDead;
     else if (role === 'glow') o.material = alive ? S.nestGlow : S.nestDead;
     else if (role === 'egg') { o.visible = alive; }
