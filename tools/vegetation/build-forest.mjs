@@ -14,7 +14,7 @@ import { promisify } from 'node:util';
 import { PLANTS, ATLAS_SETS, EXEMPLARS, TINT } from './forest-recipe.mjs';
 
 const here = import.meta.dirname, root = path.resolve(here, '../..'), work = path.join(root, 'assets-src/forest'), out = path.join(root, 'client/public');
-const arg = process.argv.indexOf('--stage'), stages = arg > 0 ? process.argv[arg + 1].split(',') : ['geometry', 'bake', 'atlas', 'pack', 'impostor'];
+const arg = process.argv.indexOf('--stage'), stages = arg > 0 ? process.argv[arg + 1].split(',') : ['geometry', 'bake', 'atlas', 'pack', 'impostor', 'mips'];
 fs.mkdirSync(work, { recursive: true });
 const run = promisify(execFile), node = (f, ...a) => run(process.execPath, ['--max-old-space-size=7000', path.join(here, f), ...a], { maxBuffer: 1 << 26 }).then((r) => console.log(r.stdout.trim()));
 if (stages.includes('geometry')) { const q = Object.keys(PLANTS); await Promise.all([0, 1].map(async () => { while (q.length) await node('forest-geometry.mjs', q.shift(), work); })); }
@@ -25,3 +25,4 @@ if (stages.includes('atlas')) {
 }
 if (stages.includes('pack')) await node('forest-pack.mjs', work, path.join(out, 'models'));
 if (stages.includes('impostor')) await node('forest-impostor.mjs', work, out);
+if (stages.includes('mips')) for (const f of ['forest_leaf', 'forest_far']) console.log(execFileSync('python3', ['-I', path.join(here, 'leafy-mips.py'), path.join(out, `textures/${f}.webp`), path.join(out, `textures/${f}_mip.webp`)]).toString().trim());

@@ -32,10 +32,21 @@ export function startForestKit({ half = false } = {}) {
     t.anisotropy = repeat ? 4 : 2;
     return t;
   });
+  // Cut-out sheets bring their own small levels, in which leaves stay leaves (tools/vegetation/leafy-mips.py).
+  const leafy = async (full, md, strip) => {
+    const [t, next, small] = await Promise.all([tex(half ? md : full, true), half ? null : tex(md, true), tex(strip, true)]);
+    const w = small.image.width, ratio = t.image.height / t.image.width, levels = [];
+    for (let k = 0, y = 0, size = w; y + size * ratio <= small.image.height; k++, y += size * ratio, size /= 2) {
+      levels.push(createImageBitmap(small.image, 0, y, size, size * ratio, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
+    }
+    t.mipmaps = [t.image, ...(next ? [next.image] : []), ...await Promise.all(levels)];
+    t.generateMipmaps = false;
+    return t;
+  };
   const model = (url) => fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.arrayBuffer(); });
   started = Promise.all([
     model(file.model),
-    tex(half ? file.leafHalf : file.leaf, true), tex(file.leafNormal), tex(half ? file.farHalf : file.far, true), tex(half ? file.farNormalHalf : file.farNormal), tex(file.bark, false, true),
+    leafy(file.leaf, file.leafHalf, file.leafMip), tex(file.leafNormal), leafy(file.far, file.farHalf, file.farMip), tex(half ? file.farNormalHalf : file.farNormal), tex(file.bark, false, true),
     model(file.under), tex(file.underLeaf, true), tex(file.rock, true), tex(file.rockNormal),
   ]).then(([bin, leaf, leafNormal, far, farNormal, bark, small, under, rock, rockNormal]) => {
     kit = new ForestKit({ ...readForest(bin), ...readForest(small) }, { leaf, leafNormal, far, farNormal, bark, under, rock, rockNormal });
@@ -184,11 +195,11 @@ export class ForestKit {
     const mip = max(log2(max(length(dFdx(uv)), length(dFdy(uv))).mul(size)), 0.0);
     const leaf = texture(map, uv).bias(L.nearSharp).toVar();
     // Cards seen edge-on would read as streaks: they thin out instead.
-    const face = normalize(cross(dFdx(positionView), dFdy(positionView))), edge = smoothstep(0.1, 0.5, abs(dot(face, normalize(positionView))));
+    const face = normalize(cross(dFdx(positionView), dFdy(positionView))), edge = smoothstep(L.edge[0], L.edge[1], abs(dot(face, normalize(positionView))));
     const far = smoothstep(1.2, 3.2, mip);
     // ... but a clump that has shrunk to a few dozen pixels would close to one big leaf: a grain on the card opens it again.
     const grain = groundNoise(uv.mul(size * 0.06)).add(groundNoise(uv.mul(size * 0.13).add(7.3))).mul(0.5);
-    const alpha = leaf.a.mul(min(mip, 2.0).mul(0.14).add(1.0)).add(grain.sub(0.5).mul(L.nearGrain).sub(0.1).mul(far));
+    const alpha = leaf.a.add(grain.sub(0.5).mul(L.nearGrain).mul(far));
     const cut = (limit, a = alpha) => isLeaf.lessThan(0.5).or(a.greaterThan(limit));
     const here = ForestKit.drawn(view, iPos.xyz, from, to);
     // Nobody bumps into a bough, so one at the eye would fill the screen: what is within reach clears away.
@@ -204,7 +215,7 @@ export class ForestKit {
     const bark = mix(bz, bx, wx).toVar();
     const ao = mix(L.aoFloor, 1.0, base.a);
     const wood = pow(base.rgb, vec3(2.2)).mul(detail ? pow(bark.r, 2.2).mul(4.0 * L.wood) : L.wood);
-    const col = mix(wood, leaf.rgb.mul(base.rgb).mul(1.2).mul(gain), isLeaf).mul(tint).mul(ao).mul(shade).toVar();
+    const col = mix(wood, leaf.rgb.mul(base.rgb).mul(1.2).mul(gain).mul(ForestKit.sunlit(n)), isLeaf).mul(tint).mul(ao).mul(shade).toVar();
     mat.colorNode = col;
     mat.roughnessNode = mix(0.92, 0.74, isLeaf);
 
@@ -249,11 +260,14 @@ export class ForestKit {
     return r;
   }
 
+  /** Leaves in the low amber sun keep their green: its red would turn them to straw. */
+  static sunlit(n) { return mix(vec3(1.0), vec3(...F.look.sunlit), smoothstep(-0.2, 0.7, dot(normalize(n), sunDir))); }
+
   /** Sunlight that comes through the leaves: strongest looking into the sun, a little on every shaded side. */
   static back(n, through) {
     const view = normalize(positionWorld.sub(cameraPosition));
     const into = pow(max(dot(view, sunDir), 0.0), 3.0), away = clamp(dot(normalize(n), sunDir).negate().mul(0.6).add(0.5), 0.0, 1.0);
-    return into.mul(away.mul(0.6).add(0.4)).mul(F.look.through).add(away.mul(F.look.wrap)).mul(through);
+    return into.mul(away.mul(0.6).add(0.4)).mul(F.look.through).add(away.mul(F.look.wrap)).mul(through).mul(vec3(...F.look.throughTint));
   }
 
   /**
@@ -275,6 +289,7 @@ export class ForestKit {
       C.set([t.r, t.g, t.b, Math.min(1, (plant.radius * 1.08) / B[o + 3])], o);   // w: how much of the square tile a slim tree fills
     });
     for (const [k, a] of [['iPos', P], ['iShape', A], ['iBox', B], ['iTint', C]]) geo.setAttribute(k, new THREE.InstancedBufferAttribute(a, 4));
+    geo.setAttribute('iSet', new THREE.InstancedBufferAttribute(Float32Array.from(trees, (t) => F.sheetSet[t.sheet]), 1));   // its leaves in the near sheet
     geo.instanceCount = n;
 
     const mat = lite ? new MeshLambertNodeMaterial({ side: THREE.DoubleSide }) : new MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0, side: THREE.DoubleSide });
@@ -313,18 +328,28 @@ export class ForestKit {
     const pick = (map, v) => texture(map, v.uv).grad(dFdx(v.smooth).mul(L.farSharp), dFdy(v.smooth).mul(L.farSharp));
     const leaf = pick(tex.far, eyeView).toVar();
     const here = ForestKit.drawn(view, iPos.xyz, from, to);
-    // Small mip levels turn a crown into a smooth lump: a fine grain fixed to the tree breaks its outline up again.
+    // Seen larger than it was baked, a crown would be a smooth lump: sprays of the near trees' leaf sheet, at their real size, are
+    // laid over it and break up its light, its gaps and its outline. Trunks are left alone.
+    const spray = (shift) => {
+      const D = L.farSpray, at = q.mul(varying(reach)).div(D.size).add(varying(iPos.xz)).add(shift), id = floor(at), h = fract(sin(dot(id, vec2(12.9898, 78.233))).mul(43758.5453));
+      const f = at.sub(id), side = vec2(select(fract(h.mul(7.0)).lessThan(0.5), f.x, float(1.0).sub(f.x)), f.y), n = varying(attribute('iSet', 'float')).add(0.5).floor().mul(D.tiles).add(floor(h.mul(D.tiles)));
+      const corner = vec2(n.mod(D.cols), floor(n.div(D.cols))), size = vec2(D.tile / D.w, D.tile / D.h);
+      return texture(tex.leaf, corner.add(side.mul(0.96).add(0.02)).mul(size)).grad(dFdx(at).mul(size), dFdy(at).mul(size));
+    };
+    const near = lite ? float(0.0) : smoothstep(1.3, 0.55, max(length(dFdx(q)), length(dFdy(q))).mul(S.tile / 2)).mul(smoothstep(1.0, 1.25, leaf.g.div(leaf.r.add(0.002)))).toVar();
+    const s1 = lite ? null : spray(vec2(0.0)).toVar(), s2 = lite ? null : spray(vec2(0.5, 0.37)).toVar();
+    const over = lite ? null : mix(s2, s1, step(L.alpha, s1.a)).toVar(), lum = (v) => dot(v, vec3(0.3, 0.6, 0.1));
+    const fine = lite ? float(1.0) : mix(1.0, mix(L.farSpray.gap, clamp(lum(over.rgb).div(L.farSpray.mean), 0.5, 1.9), smoothstep(0.2, 0.6, over.a)), near);
     // Around the foot of the card the cut-out is generous, or thin trunks would vanish and leave a crown in the air.
-    const grain = lite ? float(0.5) : groundNoise(q.mul(23.0).add(varying(iPos.xz))).add(groundNoise(q.mul(51.0).add(varying(iPos.zx)))).mul(0.5)
-      .add(groundNoise(q.mul(110.0)).sub(0.5).mul(1.1).mul(smoothstep(1.0, 0.35, max(length(dFdx(q)), length(dFdy(q))).mul(110.0))));   // leaf-sized teeth where a card is seen large
+    const grain = lite ? float(0.5) : groundNoise(q.mul(23.0).add(varying(iPos.xz))).add(groundNoise(q.mul(51.0).add(varying(iPos.zx)))).mul(0.5).add(float(1.0).sub(over.a).mul(near).mul(L.farSpray.bite));
     mat.maskNode = here.and(leaf.a.greaterThan(select(abs(q.x).lessThan(0.09).and(q.y.lessThan(0.25)), 0.2, grain.sub(0.5).mul(L.farGrain).add(L.farAlpha))));
     mat.maskShadowNode = here.and(pick(tex.far, sunView).a.greaterThan(L.alpha));
 
     const h = varying(corner.y.add(1.0).mul(reach));
     const shade = mix(1.0, mix(1.0 - L.crowd, 1.0, smoothstep(1.0, 9.0, h)), varying(iShape.w));
-    const col = leaf.rgb.mul(L.gain).mul(varying(iTint.rgb)).mul(shade).toVar();
-    mat.colorNode = col;
     const N = lite ? normalize(varying(vec3(0.0, 0.5, 0.0).add(toEye))) : turn(pick(tex.farNormal, eyeView).xyz.mul(2.0).sub(1.0), varying(c), varying(s)).toVar();
+    const col = leaf.rgb.mul(L.gain).mul(varying(iTint.rgb)).mul(shade).mul(ForestKit.sunlit(N)).mul(fine).toVar();
+    mat.colorNode = col;
     mat.normalNode = normalize(cameraViewMatrix.mul(vec4(normalize(N), 0.0)).xyz);
     mat.emissiveNode = col.mul(sunTint).mul(ForestKit.back(N, float(L.farThrough)));
 

@@ -28,15 +28,17 @@ for (const [name, R] of Object.entries(PLANTS)) {
       const ex = Math.floor(rnd() * EXEMPLARS), flip = rnd() < 0.5 ? -1 : 1, roll = (rnd() - 0.5) * 0.5, cr = Math.cos(roll), sr = Math.sin(roll);
       const v0 = c.v.map((x, i) => x * cr + c.n[i] * sr), n0 = c.n.map((x, i) => x * cr - c.v[i] * sr);
       const rim = [c.c[0] - G.mid[0], (c.c[1] - G.mid[1]) * (G.conifer ? 0.25 : 0.9), c.c[2] - G.mid[2]];
-      for (const [view, across, off] of [[0, v0, n0], [1, n0, v0]]) {
-        const b = P.length / 4, tile = (set * EXEMPLARS + ex) * 2 + view, tx = (tile % TILES.cols) * TILES.size, ty = Math.floor(tile / TILES.cols) * TILES.size;
+      // Two cards along the clump and one across its end: a crown is mostly seen from outside, straight at the ends of its clumps.
+      const ex2 = (ex + 1 + Math.floor(rnd() * (EXEMPLARS - 1))) % EXEMPLARS;
+      for (const [view, across, off, long, k] of [[0, v0, n0, c.u, 1], [1, n0, v0, c.u, 1], [0, n0, c.u, v0, 0.86]]) {
+        const b = P.length / 4, tile = (set * EXEMPLARS + (k < 1 ? ex2 : ex)) * 2 + view, tx = (tile % TILES.cols) * TILES.size, ty = Math.floor(tile / TILES.cols) * TILES.size;
         const lean = (rnd() - 0.5) * 0.35, ac = unit(across.map((x, i) => x + off[i] * lean));
         for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-          const p = [0, 1, 2].map((i) => c.c[i] + (c.u[i] * s + ac[i] * t * flip) * half);
+          const p = [0, 1, 2].map((i) => c.c[i] + (long[i] * s + ac[i] * t * flip) * half * k + (k < 1 ? c.u[i] * half * 0.3 : 0));
           const r = Math.hypot(p[0], p[2]) / R.height, h = Math.max(0, p[1] / R.height);
           P.push(...p, h * h * 0.6 + r * 0.55 + (s > 0 ? 0.12 : 0));
           // Lit as one soft volume: outwards from the crown's heart, up, and a little along the card's own bulge.
-          const o = unit(rim), bulge = [0, 1, 2].map((i) => c.u[i] * s * 0.35 + ac[i] * t * flip * 0.35);
+          const o = unit(rim), bulge = [0, 1, 2].map((i) => long[i] * s * 0.35 + ac[i] * t * flip * 0.35);
           N.push(...unit([o[0] + bulge[0], o[1] + bulge[1] + 0.55, o[2] + bulge[2]]));
           U.push((tx + (s * 0.5 + 0.5) * (TILES.size - 1) + 0.5) / TILES.width, (ty + (0.5 - t * 0.5) * (TILES.size - 1) + 0.5) / TILES.height);
           const v = 0.95 + ((c.c[0] * 13.7 + c.c[1] * 7.3) % 1 + 1) % 1 * 0.1; C.push(v / 1.2, v / 1.2, v / 1.2 * 0.98, c.ao);
