@@ -5,7 +5,7 @@
 // The look (art-direction "Abandoned outposts: target"): pale stone ring walls with broken crests, pilasters and end piers; a stone watch
 // platform carrying the pair's landmark (outpost-ruin.js: bell tower, windpump or broken dome); a paved plaza; village houses (Q.11 kit)
 // with holed, mossy roofs and bare rafters; ivy and grass over all of it. Weathered and neutral, no faction colour. One merged mesh per
-// outpost, one small moving mesh (bell, rotor, sphere), the kits' meshes, and one instanced mesh each for tufts and ivy; the surface
+// outpost, one instanced mesh per kind of moving part (bell, rotor, sphere), the kits' meshes, and one instanced mesh each for tufts and ivy; the surface
 // shader (props.js surfaceMaterial) draws the masonry courses, rust streaks and wood grain from world position.
 // Colliders are the match's boxes and stay exactly as the shared system defines them.
 
@@ -343,6 +343,19 @@ function outpostGeometry(o, ground, kit = null, vkit = null) {
   return { geos, tufts, props, ivy, moving, village: villageList };
 }
 
+const dummy = new THREE.Object3D();
+/** Sets a moving part's instances for time t (s): a rotor spins, a bell sways, a sphere turns. */
+function pose({ mesh, kind, at }, t) {
+  const M = RUIN.motion;
+  at.forEach((a, i) => {
+    dummy.position.set(a.x, a.y, a.z);
+    dummy.rotation.set(kind === 'sway' ? Math.sin(t * M.swayRate) * M.sway : 0, a.ry + (kind === 'turn' ? t * M.rotor * 0.4 : 0), kind === 'spin' ? t * M.rotor : 0, 'YXZ');
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+}
+
 export default function outposts(game) {
   const list = game.map?.outposts || [];
   const group = new THREE.Group();
@@ -351,12 +364,12 @@ export default function outposts(game) {
   const material = surfaceMaterial({ roughness: LOOK.roughness });
   const tuftMat = vegMaterial({ amount: 0.12, speed: 1.1 });
   const ivyMat = vegMaterial({ amount: RUIN.ivy.sway, speed: 1.4 });
-  const movingMat = surfaceMaterial({ space: 'local', roughness: LOOK.roughness });
+  const movingMat = surfaceMaterial({ space: 'geometry', roughness: LOOK.roughness });
   let meshes = [];
   const solids = [];
   let kitMeshes = [];   // Essentials Kit props (Q.10) and the village kit (Q.11): per outpost, merged per material
   let tuftMesh = null, ivyMesh = null;
-  let movers = [];      // bells, rotors, spheres: { mesh, kind }
+  let movers = [];      // bells, rotors, spheres: { mesh (instanced), kind, at }
   let sources = [];     // per-outpost geometry, kept to build one merged mesh for the commander's view on Low
   let merged = null;
   const grounds = list.map((o) => outpostGround(game.terrain, o));
@@ -364,7 +377,7 @@ export default function outposts(game) {
 
   /** Builds (or rebuilds, when the props kit arrives late) every mesh of every outpost. */
   function build(kit, vkit) {
-    const allTufts = [], allIvy = [];
+    const allTufts = [], allIvy = [], moves = [];
     sources = [];
     list.forEach((o, i) => {
       const { geos, tufts, ivy, moving, props: kitProps, village } = outpostGeometry(o, grounds[i], kit, vkit);
@@ -382,16 +395,22 @@ export default function outposts(game) {
       mesh.matrixAutoUpdate = false;
       group.add(mesh);
       meshes.push(mesh);
-      if (moving) {
-        const m = new THREE.Mesh(merge(moving.geos), movingMat);
-        m.name = `outpost-${o.id}-${moving.kind}`;
-        m.position.set(moving.x, moving.y, moving.z);
-        m.rotation.set(0, moving.ry, 0, 'YXZ');
-        m.castShadow = true;
-        group.add(m);
-        movers.push({ mesh: m, kind: moving.kind });
-      }
+      if (moving) moves.push(moving);
     });
+    // The moving parts: one instanced mesh per kind (both halves of a pair carry the same landmark).
+    for (const kind of new Set(moves.map((m) => m.kind))) {
+      const at = moves.filter((m) => m.kind === kind);
+      for (const m of at.slice(1)) for (const g of m.geos) g.dispose();
+      const mesh = new THREE.InstancedMesh(merge(at[0].geos), movingMat, at.length);
+      mesh.name = `outpost-${kind}`;
+      mesh.castShadow = true;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      const mover = { mesh, kind, at: at.map(({ x, y, z, ry }) => ({ x, y, z, ry })) };
+      pose(mover, 0);
+      mesh.computeBoundingSphere();
+      group.add(mesh);
+      movers.push(mover);
+    }
     if (allIvy.length) {
       ivyMesh = new THREE.InstancedMesh(ivyGeometry(), ivyMat, allIvy.length);
       const o3 = new THREE.Object3D(), c = new THREE.Color();
@@ -429,7 +448,7 @@ export default function outposts(game) {
     if (merged) { group.remove(merged); merged.geometry.dispose(); merged = null; }
     if (tuftMesh) { group.remove(tuftMesh); tuftMesh.geometry.dispose(); tuftMesh.dispose(); tuftMesh = null; }
     if (ivyMesh) { group.remove(ivyMesh); ivyMesh.geometry.dispose(); ivyMesh.dispose(); ivyMesh = null; }
-    for (const m of movers) { group.remove(m.mesh); m.mesh.geometry.dispose(); }
+    for (const m of movers) { group.remove(m.mesh); m.mesh.geometry.dispose(); m.mesh.dispose(); }
     meshes = []; kitMeshes = []; sources = []; movers = [];
   }
 
@@ -464,11 +483,7 @@ export default function outposts(game) {
       if (want !== !!(merged && merged.visible)) setMerged(want);
       const t = performance.now() / 1000;
       tuftMat.userData.uTime.value = ivyMat.userData.uTime.value = t;
-      for (const { mesh, kind } of movers) {
-        if (kind === 'spin') mesh.rotation.z = t * RUIN.motion.rotor;
-        else if (kind === 'sway') mesh.rotation.x = Math.sin(t * RUIN.motion.swayRate) * RUIN.motion.sway;
-        else mesh.rotation.y = t * RUIN.motion.rotor * 0.4;
-      }
+      for (const m of movers) if (m.mesh.visible) pose(m, t);
     },
     dispose() {
       offQuality();

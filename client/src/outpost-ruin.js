@@ -100,7 +100,7 @@ export function landmark(kind, half, top, ground, seed, geos) {
       }
     }
     // what is left of the pointed roof: the hip over the standing corner
-    const ry = y + 2.2, apex = [0.1, ry + 2.7, -0.1];
+    const ry = y + 2.2, apex = [0.1, ry + 2.3, -0.1];
     for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1]]) geos.push(woody(beam([sx * (c + 0.25), ry, sz * (c + 0.25)], apex, 0.17, PAL.wood[1], SURF.wood), PAL.wood[1], seed + 60 + sx));
     for (const [a, b, m] of [[[-1, -1], [1, -1], 5], [[1, -1], [1, 1], 3]]) for (let k = 0; k < m; k++) {
       const f0 = k / 5, f1 = (k + 1.12) / 5, e = c + 0.4, at = (q, f) => new THREE.Vector3(q[0] * e * (1 - f) + apex[0] * f, ry + 0.05 + (apex[1] - ry) * f, q[1] * e * (1 - f) + apex[2] * f);
@@ -123,7 +123,7 @@ export function landmark(kind, half, top, ground, seed, geos) {
   }
   if (kind === 'windpump') {
     piers([0.9, 0.5, 0.8, 0.6]);
-    const y1 = top + 7.2, t = 0.32, leg = (sx, sz, f) => [sx * (c + (t - c) * f), top + 0.3 + (y1 - top - 0.3) * f, sz * (c + (t - c) * f)];
+    const y1 = top + 6.8, t = 0.32, leg = (sx, sz, f) => [sx * (c + (t - c) * f), top + 0.3 + (y1 - top - 0.3) * f, sz * (c + (t - c) * f)];
     for (const [sx, sz] of corners) geos.push(rusty(beam(leg(sx, sz, 0), leg(sx, sz, 1), 0.15, PAL.iron), PAL.iron, seed + sx * 3 + sz));
     for (const [k, f] of [0.38, 0.6, 0.8].entries()) corners.forEach(([sx, sz], i) => {
       const [nx, nz] = corners[(i + 1) % 4], f2 = [0.6, 0.8, 0.97][k];
