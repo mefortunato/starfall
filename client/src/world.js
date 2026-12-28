@@ -6,7 +6,7 @@ import { CHUNK_SIZE, SEA_LEVEL } from '../../shared/constants.js';
 import { hash2 } from '../../shared/terrain.js';
 import { LOOK } from './look-data.js';
 import { getQuality, viewRadiusFor } from './quality.js';
-import { createTerrainMaterial, setGroundMap, setTerrainDetail } from './terrain-material.js';
+import { createTerrainMaterial, farGroundMaterial, setGroundMap, setTerrainDetail } from './terrain-material.js';
 import { Trees } from './trees.js';
 import { Ponds } from './ponds.js';
 import { Flora } from './flora.js';
@@ -24,6 +24,7 @@ const MAX_VIEW_RADIUS = 8;   // chunks
 const SHADOW_SLACK = 1.35;   // chunks within shadowExtent x this of the camera cast shadows
 const BUILDS_PER_FRAME = 2;  // limits stutter while moving fast
 const BACKDROP_STEP = 8;     // m between the vertices of the far ground (a divisor of CHUNK_SIZE)
+const BACKDROP_TILES = 6;    // tiles of it along each side, skipped when out of view
 const BACKDROP_BEYOND = 90;  // m of it past the arena radius
 const PROP_CELL = 8;         // prop scatter grid inside a chunk
 
@@ -78,6 +79,7 @@ export class World {
   /** Changes draw distance and mesh detail; chunks are rebuilt or streamed on the next update(). */
   setDetail({ viewRadius = this.viewRadius, segments = this.segments, propRadius = this.propRadius, shadowExtent = this.shadowExtent, terrainDetail = getQuality().terrainDetail, terrainShader = getQuality().terrainShader } = {}) {
     setTerrainDetail(this.groundMat, terrainDetail, terrainShader);
+    for (const { mesh } of this.backdrop?.tiles ?? []) mesh.material = farGroundMaterial(this.groundMat);
     this.trees.setDetail(getQuality());
     this.ponds.setDetail(getQuality());
     this.flora.setDetail(getQuality());
@@ -188,31 +190,49 @@ export class World {
     setGroundMap(this.groundMat, this.groundMap.texture);
   }
 
-  /** The whole arena as one coarse mesh; its quads under loaded chunks are left out (the index is refilled when the centre moves). */
+  /**
+   * The whole arena once more, coarse: tiles that share one vertex grid, so those out of view are skipped. Quads under loaded chunks are
+   * left out (the indices are refilled when the centre moves), and the rest is drawn after the ground and trees that may hide it.
+   */
   buildBackdrop() {
-    const t = this.terrain, S = BACKDROP_STEP, R = Math.ceil(((t.arena?.radius ?? 512) + BACKDROP_BEYOND) / CHUNK_SIZE) * CHUNK_SIZE, n = (R * 2) / S + 1;
-    const geo = this.groundGeometry(-R, -R, S, n);
-    const p = geo.attributes.position.array;
-    this.backdrop = { mesh: new THREE.Mesh(geo, this.groundMat), all: geo.index.array.slice(), n: n - 1, R, S, p };
-    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(this.backdrop.all.length), 1).setUsage(THREE.DynamicDrawUsage));
-    this.backdrop.mesh.name = 'ground-far';
-    this.backdrop.mesh.receiveShadow = false;
-    this.scene.add(this.backdrop.mesh);
+    const t = this.terrain, S = BACKDROP_STEP, R = Math.ceil(((t.arena?.radius ?? 512) + BACKDROP_BEYOND) / CHUNK_SIZE) * CHUNK_SIZE, n = (R * 2) / S;
+    const grid = this.groundGeometry(-R, -R, S, n + 1), size = Math.ceil(n / BACKDROP_TILES), group = new THREE.Group(), tiles = [];
+    const P = grid.attributes.position.array, box = new THREE.Box3(), v = new THREE.Vector3();
+    group.name = 'ground-far';
+    for (let j0 = 0; j0 < n; j0 += size) for (let i0 = 0; i0 < n; i0 += size) {
+      const i1 = Math.min(n, i0 + size), j1 = Math.min(n, j0 + size), geo = new THREE.BufferGeometry();
+      for (const [name, attribute] of Object.entries(grid.attributes)) geo.setAttribute(name, attribute);
+      geo.setIndex(new THREE.BufferAttribute(new Uint32Array((i1 - i0) * (j1 - j0) * 6), 1).setUsage(THREE.DynamicDrawUsage));
+      box.makeEmpty();
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) box.expandByPoint(v.fromArray(P, (j * (n + 1) + i) * 3));
+      geo.boundingBox = box.clone();
+      geo.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      const mesh = new THREE.Mesh(geo, farGroundMaterial(this.groundMat));
+      mesh.renderOrder = 4;            // before the sky (5), after everything else that is solid
+      mesh.receiveShadow = false;
+      group.add(mesh);
+      tiles.push({ mesh, i0, i1, j0, j1 });
+    }
+    this.backdrop = { group, tiles, all: grid.index.array, n, R, S };
+    this.scene.add(group);
   }
 
   /** Leaves out what the chunks around (cx, cz) cover, but for a rim that hides the seam. */
   clipBackdrop(cx, cz) {
     const b = this.backdrop, r = this.viewRadius, lo = [(cx - r) * CHUNK_SIZE, (cz - r) * CHUNK_SIZE], hi = [(cx + r + 1) * CHUNK_SIZE, (cz + r + 1) * CHUNK_SIZE];
-    const index = b.mesh.geometry.index;
-    let k = 0;
-    for (let j = 0; j < b.n; j++) for (let i = 0; i < b.n; i++) {
-      const x = -b.R + i * b.S, z = -b.R + j * b.S;
-      if (x >= lo[0] && x + b.S <= hi[0] && z >= lo[1] && z + b.S <= hi[1]) continue;
-      index.array.set(b.all.subarray((j * b.n + i) * 6, (j * b.n + i + 1) * 6), k);
-      k += 6;
+    for (const { mesh, i0, i1, j0, j1 } of b.tiles) {
+      const index = mesh.geometry.index;
+      let k = 0;
+      for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
+        const x = -b.R + i * b.S, z = -b.R + j * b.S;
+        if (x >= lo[0] && x + b.S <= hi[0] && z >= lo[1] && z + b.S <= hi[1]) continue;
+        index.array.set(b.all.subarray((j * b.n + i) * 6, (j * b.n + i + 1) * 6), k);
+        k += 6;
+      }
+      index.needsUpdate = true;
+      mesh.geometry.setDrawRange(0, k);
+      mesh.visible = k > 0;
     }
-    index.needsUpdate = true;
-    b.mesh.geometry.setDrawRange(0, k);
   }
 
   /** An n x n vertex grid of ground from (x0, z0), `step` m apart. */
@@ -359,7 +379,7 @@ export class World {
     this.ponds?.dispose?.();
     this.flora?.dispose?.();
     this.grass?.dispose?.();
-    if (this.backdrop) { this.scene.remove(this.backdrop.mesh); this.backdrop.mesh.geometry.dispose(); }
+    if (this.backdrop) { this.backdrop.group.removeFromParent(); for (const { mesh } of this.backdrop.tiles) mesh.geometry.dispose(); }
     this.pads?.traverse?.((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
     this.pads?.removeFromParent?.();
     this.groundMat?.dispose?.();

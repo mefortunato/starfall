@@ -5,10 +5,10 @@
 // function; fog of war stays intact.
 
 import * as THREE from 'three';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshLambertNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
   Fn, uniform, attribute, texture, positionWorld, positionView, normalWorld, normalView,
-  cameraViewMatrix, vertexColor, floor, fract, mix, smoothstep, clamp, abs,
+  cameraViewMatrix, normalLocal, positionLocal, varying, vertexColor, floor, fract, mix, smoothstep, clamp, abs,
   pow, max, dot, normalize, vec2, vec3, vec4, float, If,
 } from 'three/tsl';
 import { GRASSLAND_PALETTE } from '../../shared/terrain.js';
@@ -351,7 +351,22 @@ export function createTerrainMaterial() {
     return mix(mix(float(rg), float(rd), smoothstep(L.dirtSlope[0], L.dirtSlope[1], steep)), float(rr), smoothstep(L.rockSlope[0], L.rockSlope[1], steep));
   })();
 
+  // The land beyond the loaded chunks with 'lite': the same colours without the noise and textures nobody can see from there, worked
+  // out per vertex, so that a pixel costs next to nothing.
+  const far = new MeshLambertNodeMaterial();
+  const farColor = Fn(() => {
+    const vBiome = attribute('biome', 'vec3'), s = float(1.0).sub(normalLocal.y), m = mapNode.sample(positionLocal.xz.div(GROUND_MAP.reach * 2).add(0.5)).level(0);
+    const dirtK = smoothstep(float(L.dirtSlope[0]).sub(vBiome.x.mul(L.steppeDirtShift)), float(L.dirtSlope[1]).sub(vBiome.x.mul(L.steppeDirtShift * 0.5)), s);
+    const rockK = max(smoothstep(L.rockSlope[0], L.rockSlope[1], s), smoothstep(uRockHeight, uRockHeight.add(L.rockHeightBlend), positionLocal.y).mul(0.5));
+    const grass = attribute('color', 'vec3').mul(vec3(...L.grade.grass)).mul(vec3(...L.lite.grassTint));
+    return mix(mix(mix(grass, vec3(...GL.litter), m.r.mul(GL.litterMix * 0.5)), uDirt.mul(vec3(...L.grade.earth)), dirtK), uRock, rockK).mul(mix(1.0, GL.farShade, m.g));
+  });
+  const farShaded = varying(farColor());
+  far.colorNode = Fn(() => { const col = farShaded.toVar(); applyFog(col, positionWorld.xz); return vec4(col, 1.0); })();
+  mat.addEventListener('dispose', () => far.dispose());
+
   mat.userData.shaders = { full, lite };
+  mat.userData.far = far;
   useShader(mat, 'full');
   return mat;
 }
@@ -364,6 +379,9 @@ function useShader(mat, name) {
   mat.userData.shader = name;
   mat.needsUpdate = true;
 }
+
+/** The material for land beyond the loaded chunks: a cheap one with the 'lite' shader, else the terrain material itself. */
+export function farGroundMaterial(mat) { return mat.userData.shader === 'lite' ? mat.userData.far : mat; }
 
 /** Gives the terrain material the arena's canopy and water map (GroundMap.texture). */
 export function setGroundMap(mat, tex) { mat.userData.uniforms.uGroundMap.value = tex; }
