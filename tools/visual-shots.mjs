@@ -2,7 +2,7 @@
 //
 //   node tools/visual-shots.mjs --out <dir> [--quality high] [--only base,lane] [--port 3277] [--seed 1001] [--width 1120] [--height 630] [--scale 1] [--query '&proccreatures']
 //
-// Views: menu, base, stronghold, gate, lane, vista, field, skyline, characters, unbound, nest, lair and husk (Vey hives: a flank nest, the centre one, a cleared one), brood and broodhome (the Broodmother in her hive), tyrant and slam (the lair boss, walking and mid-windup), keyart (the menu background), soldier, tps, commander. Renders in software in cloud sessions, so a
+// Views: menu, base, stronghold, gate, lane, vista, field, skyline, characters, unbound, nest, lair and husk (Vey hives: a flank nest, the centre one, a cleared one), brood and broodhome (the Broodmother in her hive), tyrant and slam (the lair boss, walking and mid-windup), keyart (the menu background), spire-front/-door/-corner/-high/-far/-back (the Aurex stronghold), soldier, tps, commander. Renders in software in cloud sessions, so a
 // frame takes seconds; read the pictures for looks, never for frame rate. Prints render counts per view.
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -67,7 +67,7 @@ const KEYART = [
   { race: 'kestrel', sex: 'female', worn: 'kestrel', tier: 2, weapon: 'rail', at: [4.9, -1.25], turn: -0.7, pitch: -0.12 },
   { race: 'lumen', sex: 'female', worn: 'lumen', tier: 3, weapon: 'carbine', at: [5.1, -0.05], turn: -0.35, pitch: -0.15, speed: 1.6, t: 1.7 },
 ];
-const free = ['base', 'stronghold', 'gate', 'lane', 'vista', 'field', 'skyline', 'characters', 'unbound', 'nest', 'lair', 'husk', 'brood', 'broodhome', 'tyrant', 'slam', 'beasts', 'pets', 'keyart'].filter(want);
+const free = ['base', 'stronghold', 'gate', 'lane', 'vista', 'field', 'skyline', 'characters', 'unbound', 'nest', 'lair', 'husk', 'brood', 'broodhome', 'tyrant', 'slam', 'beasts', 'pets', 'keyart', 'spire-front', 'spire-door', 'spire-corner', 'spire-high', 'spire-far', 'spire-back'].filter(want);
 if (free.length) {
   const page = await open('soldier', '?solo&nofog');
   await inGame(page); await ff(page, Number(opt('time', 200)));
@@ -90,6 +90,12 @@ if (free.length) {
         vista: [at(len / 2 - 90, 30, 26), at(len / 2, 0, 4)],
         field: [at(len / 2 - 26, 14, 3), at(len / 2, 0, 9)],
         unbound: [at(len - 34, 18, 2.2), at(len, 0, 9)],
+        'spire-front': [at(34, 0, 1.8), at(0, 0, 13)],
+        'spire-door': [at(17, 5, 1.8), at(9, 0, 4)],
+        'spire-corner': [at(24, 24, 3), at(0, 0, 13)],
+        'spire-high': [at(34, -26, 38), at(0, 0, 12)],
+        'spire-far': [at(150, 12, 6), at(0, 0, 14)],
+        'spire-back': [at(-24, -18, 6), at(0, 0, 14)],
         skyline: [at(len / 2 - 40, 0, 3), at(len / 2 - 140, 40, 30)],
       };
       if (['nest', 'lair', 'husk'].includes(n)) {

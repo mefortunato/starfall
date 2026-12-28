@@ -3,6 +3,16 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## Worth fighting over · v0.2 · 27 December 2026
+
+### New
+- Every building has a new look. The Aurex build in pale stone, gold and glass under a tall Command Spire. The Unbound build with pumpjacks, boilers, cranes and wrecked hulls round the furnace of their War Hall.
+- You can tell a building by its outline from across the map.
+- The abandoned outposts are now overgrown ruins with ivy, broken walls and holed roofs. Look for the bell tower, the windpump or the broken dome to know which one you are heading for.
+
+### Good to know
+- Walls, doors, cover and building sizes are exactly as before.
+
 ## The brood's scent · v0.2 · 27 December 2026
 
 The battle is yours to finish, and the Vey are yours to aim.

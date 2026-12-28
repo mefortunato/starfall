@@ -34,17 +34,16 @@ export const VILLAGE = Object.freeze({
   modelOverhang: 0.5,            // m a roof reaches past the walls on every side
   // Retint: per kit material (source name) a colour multiplied onto its texture, then per building a tone picked from these lists.
   tint: Object.freeze({
-    plaster: Object.freeze(['#c9b896', '#b9a98c', '#a99c84', '#c2ab88']),    // weathered sand and ash plaster
-    brick: Object.freeze(['#9a7a62', '#8c7260', '#a08068']),                // dull clay
-    timber: Object.freeze(['#7a6a58', '#6c5f50', '#837060']),               // grey, sun-bleached wood
-    tiles: Object.freeze(['#7a6252', '#6f5d50', '#66594d', '#7c6448']),     // faded, soot-dulled terracotta and bleached timber-brown     // faded terracotta and rust, moss-dulled
-    stone: Object.freeze(['#8d8a84', '#7f7c76', '#9a968c']),                // borders, floors, rubble
-    wood: '#6f6252',                                                        // fences, supports, wagon
+    plaster: Object.freeze(['#c4bcab', '#b3ab9b', '#bdb09a', '#aaa598']),    // lime plaster gone grey
+    brick: Object.freeze(['#8f8778', '#857f73', '#989080']),                // pale fieldstone, like the ring wall
+    timber: Object.freeze(['#707f8a', '#68757e', '#7b8890']),               // silvered wood
+    tiles: Object.freeze(['#46787a', '#4d7470', '#407274', '#557766']),     // green-grey over the texture's red: faded, lichen-dulled tiles
+    stone: Object.freeze(['#a39b8b', '#968e7f', '#aea696']),                // borders, floors, rubble
+    wood: '#717d84',                                                        // fences, supports, wagon
   }),
   // The textures are mid-brightness and the tints multiply them: a gain per palette (on the linear colour) brings them back up outdoors.
-  gain: Object.freeze({ plaster: 2.5, brick: 3.0, timber: 3.2, tiles: 1.8, stone: 2.7, wood: 3.2 }),
+  gain: Object.freeze({ plaster: 2.5, brick: 3.4, timber: 4.6, tiles: 4.2, stone: 2.7, wood: 4.4 }),
   shade: Object.freeze({ lo: 0.86, hi: 1.08 }),   // per-module brightness spread
-  broken: Object.freeze({ tileHoles: 0 }),
   fence: 'Prop_WoodenFence_Single',
   border: 'Prop_ExteriorBorder_Straight1',
   floor: Object.freeze({ wood: 'Floor_WoodDark', brick: 'Floor_UnevenBrick', lift: 0.03 }),
@@ -56,7 +55,7 @@ export const VILLAGE = Object.freeze({
   }),
   // Roof model by footprint (short side x long side, metres); anything else is scaled from the nearest.
   roofs: Object.freeze({ '4x4': 'Roof_RoundTiles_4x4', '4x6': 'Roof_RoundTiles_4x6', '4x8': 'Roof_RoundTiles_4x8', '6x6': 'Roof_RoundTiles_6x6', '6x8': 'Roof_RoundTiles_6x8', '8x8': 'Roof_RoundTiles_8x8' }),
-  ring: Object.freeze({ wall: 'Wall_UnevenBrick_Straight', rubble: ['Prop_Brick1', 'Prop_Brick2', 'Prop_Brick3'], rubblePerStub: 3 }),
+  ring: Object.freeze({ rubble: ['Prop_Brick1', 'Prop_Brick2', 'Prop_Brick3'] }),
   wagon: 'Prop_Wagon',
 });
 
@@ -69,11 +68,9 @@ export const VILLAGE_LOOK = Object.freeze({
   moduleDepth: 0.4,            // m: its thickness (z from -0.3 to 0.1)
   moduleMidZ: -0.1,            // z of the middle of a wall module's thickness
   outward: 1,                  // +1: a wall module's front (+z) is its outer face; -1: turn it round
-  ringDepthScale: 2.4,         // the ring wall is 1 m thick: the module is stretched in depth (front faces keep their texture)
   roofY: 3.0,                  // m: roof model origin above the floor
   roofTilt: Object.freeze([0.8, 1.2]),   // clamp on the roof's height scale
-  brokenShare: 0.5,            // a broken roof covers this share of the ridge length
-  brokenDrop: 0.9,             // its height scale factor
+  rafterPitch: 0.55,           // rise of the bare rafters per metre of the building's short side
   cornerPost: 'Corner_Exterior_Wood',
   borderChance: 0.65,          // a solid module has a stone border at its foot
   dishChance: 0.35,            // a roofed building carries a satellite dish (props kit)

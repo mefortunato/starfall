@@ -368,7 +368,7 @@ client/    src/main.js  Menu, solo/online start
            src/game.js  Scene, message handling, interpolation of other players, input
            src/fps.js, viewmodel.js  Soldier view: prediction, firing, held weapon
            src/commander.js  Top-down camera, building placement, orders, powers
-           src/structures.js Aurex and Unbound building models (built with the city kit)
+           src/structures.js Buildings on the map; models in structures-aurex.js and structures-unbound.js (built with the city kit)
            src/systems/  Client halves of match systems
            src/hud.js, effects.js, sfx.js  HUD, minimap, shop, scoreboard; tracers/explosions; synthesized sound
            src/world.js, sky.js, character.js, humanmodel.js, racepicker.js, cities/  Terrain, sky, characters, asset kit
