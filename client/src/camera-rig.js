@@ -1,9 +1,10 @@
-// The soldier's camera (DESIGN §16.1): first person, looking along the character's own yaw. The duel yard may also be fought
-// from behind (systems/duel.js): a chase camera whose distance the wheel changes and which never goes through walls or ground.
+// The soldier's camera (DESIGN §16.9): first person, looking along the character's own yaw, or, zoomed out with the wheel, a
+// chase camera over the right shoulder that never goes through walls or ground. aimDir() is where attacks go in either view.
 
 import * as THREE from 'three';
 import { CONTROLS as C } from './controls-data.js';
 import { CAMERA as K } from './anim-data.js';
+import { crosshairPoint, dirTo } from './shoulder-aim.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -20,9 +21,9 @@ export class CameraRig {
     this._w = new THREE.Vector3();
     this.pv = null;      // smoothed pivot: trails the character a little (anim-data CAMERA)
     this.floorCorr = 0;  // smoothed ground clamp
-    this.shoulder = 0;   // m to the right of the character, third person (systems/guard.js: so your own back does not hide the enemy)
+    this.shoulder = C.shoulder; // m to the right of the character, third person (the duel yard sets its own)
     this.punch = { x: 0, y: 0, z: 0 }; // rad added to pitch, yaw and roll of the picture only (blows given and taken, systems/guard.js); aiming ignores it
-    this.force1p = false; // a system holds the camera in first person (systems/aim.js); the zoom is kept
+    this.force1p = false; // a system holds the camera in first person (tools/q4-fpv.mjs); the zoom is kept
   }
 
   get yaw() { return this.s.yaw; }
@@ -45,10 +46,26 @@ export class CameraRig {
     }
   }
 
-  /** H (reset camera): straight behind the character at the default distance and tilt. */
-  reset() {
-    this.pitch = C.pitchDefault;
-    this.zoomTarget = C.zoomDefault;
+  /** H (reset camera): levels the view; the zoom stays as the player chose it. */
+  reset() { this.pitch = C.pitchDefault; }
+
+  /** The first thing the crosshair is on, [x, y, z]; `bodies` false: only ground and walls. */
+  lookPoint(bodies = true) {
+    const g = this.g, cam = g.camera;
+    cam.updateMatrixWorld();
+    return crosshairPoint({
+      eye: this.s.eye(this._v).toArray(), cam: cam.position.toArray(), fwd: cam.getWorldDirection(this._w).toArray(),
+      trace: (o, d, range) => g.trace(o, d, range, true, !bodies), bodies: bodies ? g.targeting.extra().map((e) => ({ ...e, h: e.height })) : [],
+      range: C.aimRange, min: this.thirdPerson ? C.aimNear : 0,
+    });
+  }
+
+  /** Unit vector [x, y, z] from my eye along which my attacks go: the camera's own in first person, else to what the crosshair is on. */
+  aimDir() {
+    this.g.camera.updateMatrixWorld();
+    if (!this.thirdPerson) return this.g.camera.getWorldDirection(this._w).toArray();
+    const at = this.lookPoint();
+    return dirTo(this.s.eye(this._v).toArray(), at);
   }
 
   /** Called every frame before placing the camera. */
@@ -70,6 +87,7 @@ export class CameraRig {
     if (!this.thirdPerson) {
       this.s.eye(cam.position);
       this.actual = 0;
+      this.pv = null;
       return;
     }
     const pivot = this.pivot(this._v);
@@ -80,7 +98,11 @@ export class CameraRig {
     const lead = Math.hypot(pivot.x - this.pv.x, pivot.z - this.pv.z);
     if (lead > K.maxLead) { const f = K.maxLead / lead; this.pv.x = pivot.x + (this.pv.x - pivot.x) * f; this.pv.z = pivot.z + (this.pv.z - pivot.z) * f; }
     pivot.copy(this.pv);
-    if (this.shoulder) { pivot.x += Math.cos(yaw) * this.shoulder; pivot.z -= Math.sin(yaw) * this.shoulder; }
+    if (this.shoulder) {
+      const side = [Math.cos(yaw), 0, -Math.sin(yaw)], wide = this.shoulder * Math.min(1, this.actual / C.shoulderFull);
+      const out = Math.min(wide, Math.max(0, g.trace(pivot.toArray(), side, wide + C.wallMargin, false, true).t - C.wallMargin)); // not into a wall beside me
+      pivot.x += side[0] * out; pivot.z += side[2] * out;
+    }
     const cp = Math.cos(pitch);
     const back = this._w.set(Math.sin(yaw) * cp, -Math.sin(pitch), Math.cos(yaw) * cp); // from the pivot to the camera
     let want = Math.max(C.minDist, this.dist);

@@ -10,8 +10,8 @@ export const CONTROLS = {
   sens: 0.0022,          // rad per pixel of mouse-look
   // Camera
   zoomMin: 0,            // 0 = first person
-  zoomMax: 16,           // m: furthest third-person distance
-  zoomDefault: 6,
+  zoomMax: 9,            // m: furthest third-person distance (further out you would see over walls)
+  zoomDefault: 0,        // a match starts in first person; the wheel zooms out
   zoomStep: 1.18,        // each wheel notch multiplies / divides the distance
   zoomFirstAt: 1.3,      // zooming in past this snaps to first person
   zoomFirstOut: 2.4,     // zooming out from first person jumps to this distance
@@ -23,6 +23,10 @@ export const CONTROLS = {
   pivotHeight: 1.0,      // camera pivot above the feet, as a fraction of the body's height
   wallMargin: 0.45,      // m kept between the camera and a wall
   minDist: 0.6,
+  shoulder: 0.75,        // m the third-person camera stands to the right, so your own back does not hide what you aim at
+  shoulderFull: 2.4,     // m of camera distance from which the whole shoulder offset is used (less when a wall pushes the camera in)
+  aimRange: 160,         // m: how far the crosshair's line is followed to find what it is on
+  aimNear: 2.5,          // m: the attack ray never meets the crosshair's line closer than this
   // Swing assist (swing-assist.js): while my swing winds up the view leans toward the enemy it is about to miss narrowly.
   swingAssist: {
     cone: 0.85,          // rad off the view an enemy may be when the swing starts (the blow itself lands within 0.7 or so)

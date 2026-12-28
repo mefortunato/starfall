@@ -54,7 +54,7 @@ export function wireDir(d) {
 export function aimHelp(bindings, comboLabel) {
   const key = (cmd) => comboLabel(bindings?.[cmd]?.[0]);
   const H = AIM_UI.help, mark = key('targetNext'), rl = key('slot.R');
-  return [H.look, H.fire, H.guard, mark ? H.mark(mark) : null, rl ? H.reload(rl) : null, H.actions, H.release]
+  return [H.look, H.fire, H.guard, mark ? H.mark(mark) : null, rl ? H.reload(rl) : null, H.view, H.actions, H.release]
     .filter(Boolean).join(' · ');
 }
 

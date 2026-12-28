@@ -403,12 +403,14 @@ try {
     if (!(res.drawn > 0)) throw new Error(`attacks drew no effects (drawn/added): ${JSON.stringify(res)}`);
     if (!res.target || !res.fighting || res.engaged !== res.target) throw new Error(`mark/fight state did not reach the client: ${JSON.stringify(res)}`);
     if (!(res.foeHurt > 0)) throw new Error('the shots did no damage');
-    // Real input: always first person, D strafes without turning, the mouse turns, Esc clears the mark.
+    // Real input: the wheel zooms out to third person and back in, D strafes without turning, the mouse turns, Esc clears the mark.
     const st = () => page.evaluate(() => { const g = window.starfall.game, s = g.soldier; return { x: s.pos.x, z: s.pos.z, yaw: s.yaw, first: s.rig.firstPerson, target: g.target }; });
     await page.mouse.move(640, 300);
-    for (let i = 0; i < 5; i++) await page.mouse.wheel(0, 100);
+    for (let i = 0; i < 3; i++) await page.mouse.wheel(0, 100);
     await page.waitForTimeout(500);
-    if (!(await st()).first) throw new Error('the wheel took the soldier out of first person');
+    if ((await st()).first) throw new Error('the wheel should zoom out to third person');
+    for (let i = 0; i < 8; i++) await page.mouse.wheel(0, -100);
+    await page.waitForFunction(() => window.starfall.game.soldier.rig.firstPerson, null, { timeout: 8000 });
     const a = await st();
     await page.keyboard.down('KeyD');
     await page.waitForTimeout(1300);
@@ -2400,7 +2402,7 @@ try {
   await scenario(browser, 'hud-layout', (page) => hudLayoutCheck(page, 'desktop'));
   await scenario(browser, 'hud-layout-phone', (page) => hudLayoutCheck(page, 'phone'), { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
 
-  // Aiming (DESIGN §16.9): always first person with a crosshair, D strafes, the mouse looks, the left button fires a `shot` that
+  // Aiming (DESIGN §16.9): first person from the start with a crosshair, D strafes, the mouse looks, the left button fires a `shot` that
   // hurts an enemy placed in front of the camera (hit marker shown), holding repeats it, a blade swings; a window takes the cursor.
   const aimStart = async (page) => {
     await page.goto(base);
@@ -2510,6 +2512,48 @@ try {
     }
   };
   await scenario(browser, 'aiming', aimingCheck);
+
+  // The third-person combat camera (DESIGN §16.9): the wheel zooms out, my body and the crosshair show, and a shot from behind the
+  // shoulder hits the enemy the crosshair is on, near and far.
+  await scenario(browser, 'third-person', async (page) => {
+    await aimStart(page);
+    await page.mouse.move(640, 360);
+    for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 100);
+    await page.waitForFunction(() => { const r = window.starfall.game.soldier.rig; return r.thirdPerson && r.dist === r.zoomTarget; }, null, { timeout: 15000 });
+    for (const far of [4, 14]) {
+      const placed = await page.evaluate(async (far) => {
+        const g = window.starfall.game, m = g.net.match, s = g.soldier, me = m.players.get(g.myId), eyeAt = () => s.eye({ set: (...v) => v });
+        me.hp = me.maxHp = 1e6;
+        const others = [...m.players.values()].filter((q) => q !== me && q.role === 'soldier'), enemy = window.__foe ||= others.find((q) => q.team !== me.team);
+        for (const q of others) if (q !== enemy) { q.alive = false; q.respawnAt = 1e9; q.bot = null; }
+        if (!enemy.alive || enemy.bot) m.spawn(enemy);
+        enemy.bot = null; enemy.hp = enemy.maxHp = 1e5; enemy.spawnedAt = -99; enemy.vel.x = enemy.vel.z = 0;
+        const eye = eyeAt();
+        for (let k = 0; k < 24; k++) {      // a direction with nothing in the way, the camera's shoulder included
+          const yaw = s.yaw + k * (Math.PI / 12), x = s.pos.x - Math.sin(yaw) * far, z = s.pos.z - Math.cos(yaw) * far, y = m.terrain.heightAt(x, z), clear = [-1, 0, 1].every((o) => {
+            const v = [x + Math.cos(yaw) * o - eye[0], y + 1.2 - eye[1], z - Math.sin(yaw) * o - eye[2]], l = Math.hypot(...v);
+            return g.trace(eye, v.map((q) => q / l), l, true, true).t >= l - 0.2;
+          });
+          if (clear) { s.yaw = yaw; enemy.pos.x = x; enemy.pos.z = z; enemy.pos.y = y + 0.05; break; }
+        }
+        await new Promise((r) => setTimeout(r, 1500));
+        const frame = () => new Promise((r) => requestAnimationFrame(r));
+        for (let i = 0; i < 40; i++) {      // turn until the crosshair (the camera, not the eye) is on its chest
+          const c = g.camera.position, dx = enemy.pos.x - c.x, dy = enemy.pos.y + 1.2 - c.y, dz = enemy.pos.z - c.z;
+          s.yaw = Math.atan2(-dx, -dz); s.rig.pitch = Math.atan2(dy, Math.hypot(dx, dz)); await frame();
+        }
+        const a = s.arsenal; a.ammo[a.cur] = 30; m.players.get(g.myId).arsenal.ammo[a.cur] = 30;
+        return { hits: m.aim.stats(me).hits, body: g.myBody.group.visible, cross: !!document.getElementById('aim-cross')?.offsetParent || !document.getElementById('crosshair').hidden, actual: s.rig.actual };
+      }, far);
+      if (!placed.body || !placed.cross) throw new Error(`third person should show my body and the crosshair: ${JSON.stringify(placed)}`);
+      await page.screenshot({ path: path.join(out, `third-person-${far}m.png`) });
+      await page.mouse.down(); await page.waitForTimeout(80); await page.mouse.up();
+      await page.waitForFunction((n) => { const m = window.starfall.game.net.match; return m.aim.stats(m.players.get(window.starfall.game.myId)).hits > n; }, placed.hits, { timeout: 8000 })
+        .catch(() => { throw new Error(`a third-person shot should hit what the crosshair is on at ${far} m: ${JSON.stringify(placed)}`); });
+    }
+    for (let i = 0; i < 12; i++) await page.mouse.wheel(0, -100);
+    await page.waitForFunction(() => { const g = window.starfall.game; return g.soldier.rig.firstPerson && !g.myBody.group.visible; }, null, { timeout: 8000 });
+  });
 
   // Spectating (DESIGN §17.23) a battle of bots in the page: the camera behind a player, switching by key, click and team, the free camera, a
   // followed player's death, the minimap click, no way to act, and the end screen.
