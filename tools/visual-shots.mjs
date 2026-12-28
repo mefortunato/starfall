@@ -62,10 +62,10 @@ if (want('menu')) { const page = await open('soldier', ''); await page.waitForTi
 
 // The menu background's squad. at: metres ahead of the camera and to its right; turn: radians away from facing the camera; speed: m/s; t: seconds walked (the stride).
 const KEYART = [
-  { race: 'terran', sex: 'male', worn: 'weave', tier: 3, weapon: 'carbine', at: [3.15, 0.5], turn: -0.6, pitch: -0.3, speed: 1.6, t: 1.5 },
-  { race: 'graven', sex: 'male', worn: 'aegis', tier: 3, weapon: 'scatter', at: [4.1, 1.85], turn: -0.5, pitch: -0.3 },
-  { race: 'kestrel', sex: 'female', worn: 'kestrel', tier: 1, weapon: 'rail', at: [5.2, -0.75], turn: -0.75, pitch: -0.2 },
-  { race: 'lumen', sex: 'female', worn: 'lumen', tier: 2, weapon: 'carbine', at: [8.5, 2.35], turn: -0.5, pitch: -0.2, speed: 1.6, t: 1.7 },
+  { race: 'terran', sex: 'male', worn: 'weave', tier: 3, weapon: 'carbine', at: [3.5, 0.72], turn: -0.55, pitch: -0.12, speed: 1.6, t: 1.5 },
+  { race: 'graven', sex: 'male', worn: 'graven', tier: 3, weapon: 'scatter', at: [4.3, 2.2], turn: -0.45, pitch: -0.2 },
+  { race: 'kestrel', sex: 'female', worn: 'kestrel', tier: 2, weapon: 'rail', at: [4.9, -1.25], turn: -0.7, pitch: -0.12 },
+  { race: 'lumen', sex: 'female', worn: 'lumen', tier: 3, weapon: 'carbine', at: [5.1, -0.05], turn: -0.35, pitch: -0.15, speed: 1.6, t: 1.7 },
 ];
 const free = ['base', 'stronghold', 'gate', 'lane', 'vista', 'field', 'skyline', 'characters', 'unbound', 'nest', 'lair', 'husk', 'tyrant', 'slam', 'keyart'].filter(want);
 if (free.length) {
