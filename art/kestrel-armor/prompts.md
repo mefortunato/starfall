@@ -22,3 +22,28 @@ Colors, flat and consistent, each material always the same color and never mixed
 Every part is solid and opaque, thick enough to be carved from wood. Few large shapes with wide beveled edges. Left and right sides are perfect mirror images. Plain flat background #D9D9D9, soft even studio light, clear empty background between arms and body and between the legs.
 Do not add: weapons, spikes, thin fins, wings, feathers, straps, cables, hoses, antennae, capes, backpack, writing, symbols, logos, scratches, dirt, glow, cast shadow, ground.
 ```
+
+`front.jpg` is the second round: an edit asked for a wedge helmet with a visor band and swept side plates, much bigger flared shin guards,
+arrow-shaped shoulder caps and no thigh straps. When building: shins about a quarter bigger than drawn, and the helmet's side plates thicker
+and leaning back, so they do not read as ears.
+
+## 2. Back view (attach `front.jpg` and `body-back.png`)
+
+```
+The first attached picture shows a man in light armor from the front. The second shows the same body from behind. Draw the man in the armor of the first picture seen from directly behind, in exactly the pose, scale, camera and position in the frame of the second picture. Straight back view, no perspective, whole figure, square image. Keep every armor part at the same height, size, thickness and color as in the first picture.
+
+What is seen from behind:
+- Helmet: a smooth grey back that narrows toward the neck, with the low, thick yellow ridge running down its middle. The two flat grey side plates sweep back and up past the head, thick like planks, not thin ears.
+- Neck: the back of the green cloth cowl, short and close to the neck.
+- Shoulders: the same arrow-shaped grey caps with rust red edges.
+- Back: one short grey back plate shaped like a broad arrowhead pointing down, ending at the ribs, with one thick rust red ridge down the middle. The lower back is bare blue undersuit. No backpack.
+- Waist: the same narrow black belt, plain at the back, with the two green pouches at the hips.
+- Arms: bare blue upper arms, black elbow pads, slim grey forearm guards with the yellow blade edge along the outside, black gloves.
+- Legs: the backs of the thighs are bare blue undersuit, with only the outer edge of the grey thigh plates showing. Behind each knee plain blue.
+- Lower legs, the boldest part of the back: a thick grey calf guard with the same broad flared top as the front. On each calf stands one big, thick, curved yellow running blade: it starts at the top of the calf, bows outward behind the leg and comes back in just above the heel, like the spring of a sprinter. Seen from directly behind it is one thick vertical yellow bar down the middle of each calf.
+- Boots: slim grey heel, thick black sole.
+
+The plain blue undersuit shows in the same gaps as in the first picture, with a clear band between each calf guard and boot.
+
+Same flat colors and same soft even light as the first picture. Plain flat background #D9D9D9. Every part solid and opaque, thick, with wide beveled edges, left and right perfect mirror images. The visor, chin guard, chest lamp and belt buckle cannot be seen from here. No weapons, straps, cables, hoses, wings, text, symbols, glow, cast shadow or ground.
+```
