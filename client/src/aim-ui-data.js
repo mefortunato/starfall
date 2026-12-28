@@ -22,6 +22,7 @@ export const AIM_UI = {
     guard: 'RMB guard',
     mark: (k) => `${k} mark a target`,
     reload: (k) => `${k} reload`,
+    view: 'Wheel view',
     actions: '1-9 actions',
     release: 'Esc release mouse',
   },

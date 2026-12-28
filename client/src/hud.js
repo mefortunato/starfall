@@ -199,7 +199,7 @@ export class Hud {
   update() {
     const g = this.g;
     const mode = g.mode;
-    $('crosshair').hidden = !(mode === 'soldier' && g.soldier.rig.firstPerson);
+    $('crosshair').hidden = mode !== 'soldier';
     setHudMode(mode);
     $('vitals').hidden = mode !== 'soldier';
     $('cmdbar').hidden = mode !== 'commander';

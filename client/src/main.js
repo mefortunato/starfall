@@ -129,7 +129,7 @@ toggles('team-pick', 'team', [
   [1, TEAMS[1].name, TEAMS[1].motto, TEAMS[1].color],
 ]);
 toggles('role-pick', 'role', [
-  ['soldier', 'Soldier', 'Fight in first person'],
+  ['soldier', 'Soldier', 'Fight in first or third person'],
   ['commander', 'Commander', 'Build the base, lead the team'],
 ]);
 syncProf();

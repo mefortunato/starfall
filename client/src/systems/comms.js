@@ -10,7 +10,6 @@
 // package: it listens for the `starfall:commandHeard` event on document (detail = the command record).
 
 import './comms.css';
-import * as THREE from 'three';
 import { MENU, MARKER, PRESS, CHAT_FILTER_LABEL, PERMS, PERM_LABEL } from '../command-ui-data.js';
 import { parsePhrase, cmdPayload, classifyPress, menuSnapshotAt, tapIntent, markerState, recTarget, chatVisible, nextFilter, loadFilter, saveFilter, cmdLine, permText } from '../command-ui.js';
 import { COMMANDS } from '../../../shared/game/comms-data.js';
@@ -133,11 +132,8 @@ export default function comms(game) {
     let ground = null;
     if (game.mode === 'commander') ground = [game.commanderCtl.target.x, game.commanderCtl.target.y];
     else {
-      const cam = game.camera;
-      cam.updateMatrixWorld();
-      const d = cam.getWorldDirection(new THREE.Vector3());
-      const hit = game.trace(cam.position.toArray(), d.toArray(), 160, true, true);
-      ground = [hit.end[0], hit.end[2]];
+      const at = game.soldier.rig.lookPoint(false);
+      ground = [at[0], at[2]];
     }
     const id = game.targeting?.aim ?? null;
     const dsc = id ? game.targeting.describe(id) : null;

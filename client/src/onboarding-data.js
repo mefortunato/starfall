@@ -34,7 +34,7 @@ export function soldierTips(k, touch = false) {
   return [
     { id: 'move', title: 'Move and look', text: touch
       ? 'Best on a keyboard and mouse. On a touch screen, tap the buttons and enemies on screen; the minimap and action bar are tappable.'
-      : `Move with ${move}; ${keyOf(k, 'sprint')} sprints and ${keyOf(k, 'jump')} jumps. The mouse looks around; Esc lets go of it.` },
+      : `Move with ${move}; ${keyOf(k, 'sprint')} sprints and ${keyOf(k, 'jump')} jumps. The mouse looks around and its wheel zooms out to third person; Esc lets go of it.` },
     { id: 'fight', title: 'Fight', text: touch
       ? 'Fighting needs a mouse: the left button attacks where you look, the right button guards.'
       : 'The left mouse button attacks where you look; hold it to keep swinging. Hold the right button to guard: a blow you guard staggers whoever struck it, but Stagger, on the action bar, breaks a guard.' },
@@ -60,7 +60,7 @@ export const tipsFor = (seat, k, touch = false) => (seat === 'commander' ? comma
 /** The text of the How to play panel: the goal, then every tip sequence. */
 export function howToPlay(k, touch = false) {
   return [
-    { title: 'The match', paras: ['Each side has a commander who builds the base from above and soldiers who fight in first person. Destroy the enemy stronghold to win. Empty seats are filled by AI, commander included.'] },
+    { title: 'The match', paras: ['Each side has a commander who builds the base from above and soldiers who fight on foot, in first or third person. Destroy the enemy stronghold to win. Empty seats are filled by AI, commander included.'] },
     { title: 'As a soldier', tips: soldierTips(k, touch) },
     { title: 'As the commander', tips: commanderTips() },
   ];
@@ -77,7 +77,7 @@ export function guide(k) {
       ['Break through', 'Gather the team, get past the turrets and walls, and bring the stronghold down.'],
     ],
     seats: [
-      { title: 'Soldier', text: 'First person, with a blade in hand. You fight, find gear, level up, and pick a profession that decides what else you can do.' },
+      { title: 'Soldier', text: 'On foot, in first or third person, with a blade in hand. You fight, find gear, level up, and pick a profession that decides what else you can do.' },
       { title: 'Commander', text: 'From above. You build the base, research, train units of your own and tell the soldiers where to go. One per team; the AI does it if nobody wants to.' },
     ],
     duel: [
@@ -89,7 +89,7 @@ export function guide(k) {
     keys: [
       { title: 'Soldier', rows: [
         [keysOf(k, ['forward', 'strafeLeft', 'back', 'strafeRight']), 'Move'], [keyOf(k, 'sprint'), 'Sprint'], [keyOf(k, 'jump'), 'Jump'],
-        ['Left mouse', 'Attack'], ['Right mouse', 'Guard (hold)'], [slotKeys(k), 'Actions on the bar'], [keyOf(k, 'interact'), 'Pick up, open, use'],
+        ['Left mouse', 'Attack'], ['Right mouse', 'Guard (hold)'], ['Wheel', 'First or third person'], [slotKeys(k), 'Actions on the bar'], [keyOf(k, 'interact'), 'Pick up, open, use'],
         [keyOf(k, 'targetNext'), 'Mark an enemy'], [keyOf(k, 'gear'), 'Your gear'], [keyOf(k, 'perksPanel'), 'Your perks'], [keyOf(k, 'actionBook'), 'All your actions'],
       ] },
       { title: 'Commander', rows: [
