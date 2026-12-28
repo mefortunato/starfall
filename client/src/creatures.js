@@ -236,6 +236,7 @@ export class CreatureRig {
       m.metalness = Math.min(m.metalness ?? 0, V.metalCap);
       m.roughness = Math.max(m.roughness ?? 1, V.roughnessMin);
       if (accent && spec.paint && m.map) m.map = ownerMap(m.map, accent, spec.paint);
+      if (accent && spec.paint?.glow && m.emissiveMap) m.emissiveMap = ownerMap(m.emissiveMap, accent, spec.paint);
       o.material = m;
       this.materials.push(m);
       o.castShadow = false;

@@ -27,6 +27,7 @@ const VIEW = {
   pickPx: 34,              // px from the cursor within which a worker (or a soldier to follow) is picked
   seamPick: 9,             // m from a seam's centre a right-click still counts as that seam
   hurtFlash: 0.18, deathTime: 0.7, barWidth: 1.1,
+  commanderScale: 1.5,     // drawn this much larger from above, like the Warband (BAND_VIEW)
   minimap: { own: 3.2, enemy: 2.6 },
 };
 const KEYS = { hire: 'KeyB', all: 'KeyV', auto: 'KeyG', ret: 'KeyT', hold: 'KeyH', follow: 'KeyF' };
@@ -392,13 +393,14 @@ export default function workers(game) {
       e.x = x; e.y = y; e.z = z;
       e.group.position.set(x, y, z);
       e.group.rotation.y = e.yaw;
+      e.group.scale.setScalar(commander() ? VIEW.commanderScale : 1);
       if (e.hurt > 0) e.hurt = Math.max(0, e.hurt - dt);
       e.model.animate({ dt, t, num: e.num, state: e.state, speed: e.speed, top: e.def.speed, hurt: e.hurt / VIEW.hurtFlash, rate: mixerRate(d2) === 'full' ? 'full' : 'slow' });   // never frozen: a commander watches them from far above
       if (e.hp < 0.999 && e.hp > 0 && !game.targeting?.bars?.replaces3d()) {
         const b = bar(e);
         b.group.visible = true;
         const sc = Math.min(4, Math.max(1, Math.sqrt(d2) / 30));
-        b.group.position.set(x, y + e.model.top + 0.3 * sc, z);
+        b.group.position.set(x, y + e.model.top * e.group.scale.x + 0.3 * sc, z);
         b.group.quaternion.copy(game.camera.quaternion);
         b.group.scale.setScalar(sc);
         const w = VIEW.barWidth - 0.04, hp = Math.max(0.03, e.hp);
@@ -412,7 +414,7 @@ export default function workers(game) {
       c.t += dt;
       const k = Math.min(1, c.t / VIEW.deathTime);
       if (c.tip) c.group.rotation.z = c.tip * k * 1.3; else c.model.kit.update(dt);   // its own death clip, or tipped over
-      c.group.scale.setScalar(1 - Math.max(0, k - 0.6) * 2.4);
+      c.group.scale.setScalar((commander() ? VIEW.commanderScale : 1) * (1 - Math.max(0, k - 0.6) * 2.4));
       if (k >= 1) { root.remove(c.group); disposeModel(c.model); dying.splice(i, 1); }
     }
     // Selection rings (commander) and order flashes.
@@ -424,7 +426,7 @@ export default function workers(game) {
         const r = ringFor(ri++);
         r.visible = true;
         r.position.set(e.x, e.y + 0.12, e.z);
-        r.scale.setScalar(1.15 + Math.sin(t * 4) * 0.06);
+        r.scale.setScalar(1.45 + Math.sin(t * 4) * 0.06);
       }
     }
     for (; ri < rings.length; ri++) rings[ri].visible = false;

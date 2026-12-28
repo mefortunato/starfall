@@ -4,6 +4,8 @@ import { both, chain, feet, wave, cosine } from './lib.mjs';
 const Z = 0.095;   // the body stands in front of the middle of the model, because of the hopper
 const LEG = [[0.095, 0.33, Z], [0.12, 0.21, Z + 0.02], [0.135, 0.075, Z - 0.01]], ARM = [[0.2, 0.68, Z - 0.02], [0.275, 0.55, Z - 0.02], [0.345, 0.435, Z], [0.39, 0.32, Z + 0.02]];
 const DOWN = -0.42;   // the art holds the arms out: this brings them to the sides
+const WIDE = both({ step_foot: [0.025, 0, 0] });
+const READY = { at: [0, -0.03, 0], body: [0.12, 0, 0], chest: [0.15, 0.05, 0], head: [0.05, 0, 0], armR: [-0.7, 0, 0.35], foreR: [-0.7, 0, 0], handR: [0.2, 0, 0], armL: [-0.1, 0, -0.3], foreL: [-0.5, 0, 0], ...WIDE };
 
 export default {
   node: 'Hauler', kind: 'hauler', raw: 'art/hauler/hauler-raw.glb',
@@ -36,16 +38,16 @@ export default {
       Run: { dur: 0.5, pose: (p) => ({ at: [0, -0.01 - 0.022 * cosine(p, 0.06, 2), 0.01], body: [0.1, 0.12 * cosine(p), 0.03 * wave(p)], chest: [0.1, -0.26 * cosine(p), -0.03 * wave(p)], head: [-0.15, 0.14 * cosine(p), 0], pack: [0.06 * cosine(p, 0.12, 2), 0, 0.03 * wave(p)],
         armL: [0.8 * cosine(p), 0, DOWN], armR: [-0.8 * cosine(p), 0, -DOWN], foreL: [-1.1 + 0.2 * cosine(p), 0, 0], foreR: [-1.1 - 0.2 * cosine(p), 0, 0],
         ...feet(p, { footL: 0, footR: 0.5 }, stride * 1.9, { down: 0.4, lift: 0.13, roll: 0.7, max: 0.19 }) }) },
-      // The pick: up over the right shoulder, down in front of the boots, and a tug to free it.
+      // The pick, in the right hand: up over the shoulder, down in front of the boots, and a tug to free it. The left arm balances.
       Dig: { dur: 1.2, keys: [
-        [0, { at: [0, -0.03, 0], body: [0.14, 0, 0], chest: [0.2, 0.1, 0], head: [0.05, 0, 0], armR: [-0.7, 0, 0.3], foreR: [-0.5, 0, 0], armL: [-0.75, 0, -0.5], foreL: [-0.6, 0, 0], ...both({ step_foot: [0.02, 0, 0] }) }],
-        [0.5, { at: [0, 0, -0.02], body: [-0.05, -0.1, 0], chest: [-0.2, -0.25, 0], head: [0.15, 0.2, 0], armR: [-2.5, 0, 0.15], foreR: [-0.7, 0, 0], armL: [-2, 0, -0.6], foreL: [-0.8, 0, 0], ...both({ step_foot: [0.02, 0, 0] }) }],
-        [0.72, { at: [0, -0.06, 0.02], body: [0.3, 0.05, 0], chest: [0.4, 0.15, 0], head: [-0.2, -0.1, 0], armR: [-0.95, 0, 0.3], foreR: [-0.15, 0, 0], armL: [-1, 0, -0.5], foreL: [-0.3, 0, 0], ...both({ step_foot: [0.02, 0, 0] }) }],
-        [0.9, { at: [0, -0.055, 0.02], body: [0.28, 0.05, 0], chest: [0.36, 0.15, 0], head: [-0.18, -0.1, 0], armR: [-0.9, 0, 0.3], foreR: [-0.25, 0, 0], armL: [-0.95, 0, -0.5], foreL: [-0.4, 0, 0], ...both({ step_foot: [0.02, 0, 0] }) }],
-        [1.2, { at: [0, -0.03, 0], body: [0.14, 0, 0], chest: [0.2, 0.1, 0], head: [0.05, 0, 0], armR: [-0.7, 0, 0.3], foreR: [-0.5, 0, 0], armL: [-0.75, 0, -0.5], foreL: [-0.6, 0, 0], ...both({ step_foot: [0.02, 0, 0] }) }]] },
+        [0, { ...READY }],
+        [0.5, { at: [0, 0.005, -0.02], body: [-0.06, -0.12, 0], chest: [-0.2, -0.35, 0], head: [0.2, 0.3, 0], armR: [-1.9, 0, 0.1], foreR: [-1.2, 0, 0], handR: [-0.3, 0, 0], armL: [-0.7, 0, -0.1], foreL: [-0.5, 0, 0], ...WIDE }],
+        [0.7, { at: [0, -0.07, 0.02], body: [0.32, 0.05, 0], chest: [0.4, 0.3, 0], head: [-0.25, -0.2, 0], armR: [-1, 0, 0.45], foreR: [-0.1, 0, 0], handR: [0.75, 0, 0], armL: [0.35, 0, -0.1], foreL: [-0.6, 0, 0], ...WIDE }],
+        [0.88, { at: [0, -0.065, 0.02], body: [0.3, 0.05, 0], chest: [0.37, 0.3, 0], head: [-0.22, -0.2, 0], armR: [-0.95, 0, 0.45], foreR: [-0.2, 0, 0], handR: [0.55, 0, 0], armL: [0.3, 0, -0.1], foreL: [-0.6, 0, 0], ...WIDE }],
+        [1.2, { ...READY }]] },
       // The welder: a low crouch, the right hand drawing a seam from side to side, the left one shading the visor.
       Weld: { dur: 2, pose: (t) => ({ at: [0, -0.045 + 0.004 * wave(t, 0, 2), 0], body: [0.16, 0, 0], chest: [0.22, 0.12 * wave(t), 0], head: [0.08, 0.1 * wave(t, 0.05), 0],
-        armR: [-1.05 + 0.05 * wave(t, 0, 4), 0.18 * wave(t), 0.3], foreR: [-0.35, 0, 0], armL: [-1.25, 0, -0.35], foreL: [-1.0 + 0.05 * wave(t, 0.3), 0, 0], ...both({ step_foot: [0.025, 0, 0] }) }) },
+        armR: [-1.05 + 0.05 * wave(t, 0, 4), 0.18 * wave(t), 0.3], foreR: [-0.35, 0, 0], handR: [0.75, 0, 0], armL: [-1.25, 0, -0.35], foreL: [-1.0 + 0.05 * wave(t, 0.3), 0, 0], ...both({ step_foot: [0.025, 0, 0] }) }) },
       Hit: { dur: 0.35, keys: [[0, rest()], [0.09, { at: [0, -0.02, -0.03], chest: [-0.2, 0.2, 0.05], head: [-0.2, 0.2, 0.05], ...rest({ arm: [-0.3, 0, -0.1], fore: [-0.7, 0, 0] }) }], [0.35, rest()]] },
       // To its knees, then onto its face under the hopper.
       Death: { dur: 1.2, ground: true, keys: [
