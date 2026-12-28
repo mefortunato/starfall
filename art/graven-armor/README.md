@@ -8,5 +8,6 @@
   `node tools/soldier-view.mjs <file.json> --out body-front.png --w 2048 --h 2048 --cols 1`
 - `prompts.md`: the Gemini prompts. all of them done. The helmet has flat sides as in `helmet-side.jpg`, not the round ear parts of the other two.
 
-Not converted yet. The color key in the prompts tells the armor classes of `client/src/soldier-data.js` apart: grey = plate,
+Not converted: the set is rebuilt from this art by code, as six pieces that fit every body (`graven` in
+`tools/characters/soldiers/families.py`), so it needed no image-to-3D run. The color key in the prompts tells the armor classes of `client/src/soldier-data.js` apart: grey = plate,
 rust red = second, black = dark, yellow = trim, green = cloth, cyan = glow, blue = undersuit (cut away).

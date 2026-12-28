@@ -31,7 +31,7 @@ export const PAINT = {
 /** How a family changes its faction's paint: multipliers on the plate and second colours, roughness and wear. */
 export const FAMILY_PAINT = {
   base: {}, weave: {}, aegis: { plate: [0.93, 0.95, 1.0], second: [0.8, 0.85, 1.0], rough: -0.06 }, scrapmail: { plate: [0.8, 0.72, 0.62], second: [1.15, 0.9, 0.7], rough: 0.14, wear: 1.5 },
-  rig: { plate: [0.62, 0.6, 0.52], second: [1.1, 1.0, 0.8], rough: 0.12 }, graven: { plate: [0.5, 0.47, 0.46], second: [1.2, 0.8, 0.65], rough: 0.08, wear: 1.3 },
+  rig: { plate: [0.62, 0.6, 0.52], second: [1.1, 1.0, 0.8], rough: 0.12 }, graven: { plate: [0.42, 0.41, 0.42], second: [1.35, 0.8, 0.62], rough: 0.06, wear: 1.1 },
   kestrel: { plate: [0.86, 0.78, 0.66], second: [1.3, 0.95, 0.7], rough: -0.02 }, lumen: { plate: [1.06, 1.08, 1.12], second: [0.95, 1.1, 1.35], rough: -0.16, wear: 0.4 }, sapper: { plate: [0.86, 0.66, 0.34], second: [0.9, 0.9, 0.9], rough: 0.1, wear: 1.2 },
 };
 /** Families whose helm leaves the face free by design. */
