@@ -25,7 +25,7 @@ export const VIEW = {
   heavy: { pos: [0.200, -0.205, -0.260], rot: [0.02, 0.05, 0], scale: 0.80 },
   blade: { pos: [0.210, -0.195, -0.460], rot: [0.75, 0.30, -0.25], scale: 0.90 },
   maul: { pos: [0.190, -0.215, -0.430], rot: [0.85, 0.45, -0.20], scale: 0.85 },
-  ram: { pos: [0.165, -0.235, -0.330], rot: [0.05, 0.08, 0], scale: 0.80 },
+  ram: { pos: [0.165, -0.280, -0.430], rot: [0.18, 0.08, 0], scale: 0.80 },
   throw: { pos: [0.150, -0.145, -0.420], rot: [0, 0, 0], scale: 0.95 },
 };
 /** The first-person arms hang from here (metres from the eye; right side, the left is mirrored) and the elbows point this way. */
@@ -41,8 +41,8 @@ export const VIEW_BLADE_ARMS = { shoulder: [0.34, -0.12, 0.02], elbow: [0.60, -0
  */
 export const CARRY = {
   rifle: { along: 0.74, butt: [0, 0.005, 0.105], ready: { pos: [-0.115, -0.170, 0.250], dir: [0.80, -0.42, 0.42], up: [0.25, 0.85, 0.45] }, blade: 0.62, cheek: [0.16, 0.20] },
-  heavy: { along: 0.86, butt: [0, 0.085, 0.03], ready: { pos: [-0.170, -0.020, 0.230], dir: [0.18, 0.30, 0.94], up: [0, 1, -0.3] }, blade: 0.40, cheek: [0.0, 0.05] },
-  pistol: { at: [-0.035, 0.125, 0.560], ready: { pos: [-0.060, -0.130, 0.300], dir: [0.42, -0.68, 0.60], up: [0, 0.6, 0.8] }, blade: 0.18, cheek: [0.05, 0.03] },
+  heavy: { along: 0.86, butt: [0, 0.085, 0.19], ready: { pos: [-0.170, -0.020, 0.230], dir: [0.18, 0.30, 0.94], up: [0, 1, -0.3] }, blade: 0.40, cheek: [0.0, 0.05] },
+  pistol: { at: [-0.035, 0.125, 0.560], ready: { pos: [-0.090, -0.180, 0.340], dir: [0.30, -0.28, 0.92], up: [0, 0.85, 0.5] }, blade: 0.18, cheek: [0.05, 0.03] },
   maul: { at: [-0.160, -0.090, 0.330], dir: [-0.42, 0.85, 0.30], up: [0.1, -0.35, 0.93], ready: { pos: [-0.180, -0.170, 0.290], dir: [-0.62, 0.62, 0.48], up: [0.1, -0.5, 0.86] }, blade: 0.25, cheek: [0, 0] },
   ram: { at: [-0.230, -0.250, 0.130], ready: { pos: [-0.200, -0.260, 0.120], dir: [0.42, 0.10, 0.90], up: [0, 1, 0] }, blade: 0.45, cheek: [0.05, 0], thrust: 0.42 },
 };
@@ -67,6 +67,11 @@ export const PLAIN_HOLDS = {
   blade: { kind: 'blade', right: SWORD }, maul: { kind: 'blade', right: SWORD }, ram: { kind: 'blade', right: SWORD }, throw: { kind: 'throw', right: { p: [0.03, 0, 0], along: [0, 0.1, -1], palm: [-1, 0, 0] } },
 };
 export const KIND_OF = { pistol: 'pistol', mender: 'pistol', grenade: 'throw', blade: 'blade', arcblade: 'blade', breaker: 'maul', ram: 'ram', launcher: 'heavy' };   // else 'rifle'
+
+/** Half the thickness (m) of the handle a fist closes round, by kind of weapon. */
+export const HANDLE = { blade: 0.0125, maul: 0.0175 };
+/** Where a fist sits on such a handle against the fitted open grip (m): [deeper into the palm, further back from the guard]. */
+export const FIST_SEAT = { blade: [0.009, 0], arcblade: [0.009, 0.018], breaker: [0.009, 0] };
 
 /** How far the fingers close per hold (radians per joint, first to last) and the thumb. */
 export const FIST = { fingers: [0.95, 1.15, 0.7], thumb: [0.25, 0.35, 0.45] };
