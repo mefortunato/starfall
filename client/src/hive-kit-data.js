@@ -14,6 +14,8 @@ export const HIVE = Object.freeze({
   glow: 1.1,            // strength of the lime sacs and the mouth
   pulse: 0.22, pulseSpeed: 1.7,   // they beat slowly: share of the glow, radians per second
   dead: Object.freeze({ tint: '#8f8880', gain: 1.5, roughness: 0.95 }),   // a cleared hive: a dull husk with no glow
+  // The Broodmother stands in its mouth: her feet this far up and her size, both against the drawn radius (her model is CREATURE_MODELS.broodmother.height tall).
+  brood: Object.freeze({ rise: 0.42, size: 1 / 4.5 }),
   farAt: 9,             // the thin model takes over this many radii away
 });
 

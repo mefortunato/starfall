@@ -23,6 +23,9 @@ The battle is yours to finish, and the Vey are yours to aim.
 
 ### Changed
 - Vey hives have a new look: armoured mounds crowned with horns, with glowing sacs that go dark when the hive is cleared.
+- The Broodmother has a new look too, and she no longer hides: she towers out of the mouth of her hive, and rears up before a new Skitter crawls out.
+- Every Vey, every camp creature and both pets have a new look and their own moves. Spitters and Gloomtoads swell before they spit. A Hoarfur's crystals go dark as its pack dies.
+- Your Ridgeback or Wisp Drone wears your colour.
 - The Hive Tyrant has a new look and moves to match: it raises both fists before its ground slam, so watch its arms.
 - Graven armour has a new look: a miner's blast-door suit with wedge shoulders, square forearm guards and a ram of a helmet. The horns are gone. In Aurex colours it is dark steel and blue instead of white.
 - Kestrel armour has a new look: a sprinter with a wedge helmet, big flared shins and a running blade behind each calf.

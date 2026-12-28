@@ -348,6 +348,7 @@ export default function aliens(match) {
     kid.parent = a;
     kid.ai.hx = a.pos.x; kid.ai.hz = a.pos.z;
     a.kids.add(kid);
+    atkEvent(a, 'brood', kid.pos.x, kid.pos.y + 0.5, kid.pos.z);   // the client shows the birth
     const n = a.nest ? nestState.get(a.nest) : null;
     if (n) { n.members.add(kid); toughen(n, kid); const ag = nestAggro(n, kid.type); if (ag !== undefined) kid.aggro = ag; }
     if (a.ai.tp) { kid.ai.tp = a.ai.tp; kid.ai.thinkAt = t + 0.1; }
@@ -375,6 +376,7 @@ export default function aliens(match) {
         }
         const a = spawn(type, x, z, { nest: n.id, threat });
         a.ai.hx = n.x; a.ai.hz = n.z;
+        if (a.def.perch?.[n.kind]) a.height = a.def.perch[n.kind];
         toughen(n, a);
         const ag = nestAggro(n, type);
         if (ag !== undefined) a.aggro = ag;

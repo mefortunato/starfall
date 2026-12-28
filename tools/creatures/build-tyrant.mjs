@@ -65,6 +65,7 @@ function solve(pose) {
 }
 function sampled(clip, t) {
   if (clip.pose) return clip.pose(t / clip.dur);
+  t = Math.min(t, clip.keys.at(-1)[0]);   // single-precision times can land just past the end
   const i = Math.max(0, clip.keys.findIndex(([at]) => at >= t) - 1), [t0, a] = clip.keys[i], [t1, b] = clip.keys[i + 1], k = ss(0, 1, (t - t0) / (t1 - t0)), out = {};
   for (const c of new Set([...Object.keys(a), ...Object.keys(b)])) out[c] = [0, 1, 2].map((j) => (a[c]?.[j] ?? 0) * (1 - k) + (b[c]?.[j] ?? 0) * k);
   return out;
