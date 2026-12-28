@@ -27,17 +27,21 @@ export const PRESETS = Object.freeze({
     drawDistance: 240,       // m: fog end for soldiers; terrain view radius follows it
     terrainSegments: 16,     // quads per terrain chunk edge
     exposure: 1,             // tone-mapping exposure (ACES) for this preset
-    treeRadius: 140,         // m: trees are drawn within this distance of the camera (0 = none)
-    treeLodDist: 50,         // m: trees nearer than this use the full mesh, the rest a tiny one
+    treeRadius: 300,         // m: trees are drawn within this distance of the camera (0 = none)
+    treeLodDist: 13,         // m: full trees up to here, light ones up to treeCardDist, then one card each
+    treeCardDist: 46,
+    forestTexture: 'half',   // 'full' | 'half': size of the leaf atlas and the far-tree sheets (read once at start)
+    bushRadius: 60,          // m: shrubs are drawn within this distance
     treeDensity: 0.7,        // 0..1: share of the seed's trees kept (deterministic thinning)
     treeShadows: false,      // near trees cast shadows
     pondStep: 4,             // m: water mesh grid (0 = no ponds); the shoreline follows the ground at this resolution
-    pondRipple: 0,           // 0..1 strength of the animated ripples in the water reflection
+    pondRipple: 0.6,         // 0..1 strength of the waves on the water
+    pondMarch: 0,            // steps of the screen-space reflection on water (0 = mirrored sky and treeline only; needs post)
     pondReeds: 0.5,          // pond-edge reed clumps and rocks (share of the full shoreline set, 0 = none)
     floraRadius: 26,         // m: grass tufts, flowers, pebbles and boulders are drawn within this distance (0 = none)
     floraDensity: 0.5,       // 0..1: share of the seed's flora kept (deterministic thinning)
     floraCommanderRadius: 0, // m: flora radius in the commander's top-down view (0 = none; saves draw calls)
-    cloudOctaves: 2,         // sky cloud noise octaves (the sky shader's main cost)
+    cloudTexture: 'half',    // 'half' | 'full': size of the cloud layer (4096 or 8192 px around)
     terrainDetail: 0,        // 0..1 strength of the terrain detail normal (0 skips it)
     terrainShader: 'lite',   // 'lite': 2 texture samples, no triplanar or texture roughness | 'full': V.4 triplanar PBR (~14 samples + detail normals)
     post: 'off',             // 'off' | 'low' | 'high' (V.2)
@@ -47,7 +51,7 @@ export const PRESETS = Object.freeze({
     aoSamples: 0,            // GTAO samples per pixel
     shafts: 0,               // sun shafts: 0 off, else march steps (needs post)
     grain: 0,                // film grain strength (needs post)
-    grassRings: [],          // GPU grass field around the soldier camera: [radius m, tufts, blades per tuft, blade width factor] per ring
+    grassRings: [],          // GPU grass field around the soldier camera: [radius m, tufts, blades per tuft, tuft spread factor] per ring
     ibl: false,              // V.3
     cascades: 1,             // V.3
     particles: 0.4,          // V.6: scale on particle counts, 0..1
@@ -88,17 +92,21 @@ export const PRESETS = Object.freeze({
     drawDistance: 330,
     terrainSegments: 32,
     exposure: 1,
-    treeRadius: 260,
-    treeLodDist: 80,
+    treeRadius: 440,
+    treeLodDist: 20,
+    treeCardDist: 54,
+    forestTexture: 'full',
+    bushRadius: 110,
     treeDensity: 1,
     treeShadows: true,
     pondStep: 3,
     pondRipple: 0.6,
+    pondMarch: 14,
     pondReeds: 1,
     floraRadius: 46,
     floraDensity: 0.85,
     floraCommanderRadius: 0,
-    cloudOctaves: 4,
+    cloudTexture: 'half',
     terrainDetail: 0.7,
     terrainShader: 'full',
     post: 'low',
@@ -108,7 +116,7 @@ export const PRESETS = Object.freeze({
     aoSamples: 8,
     shafts: 0,
     grain: 0.012,
-    grassRings: [[13, 7000, 5, 1.3], [36, 7000, 4, 3]],
+    grassRings: [[13, 7000, 5, 1.3], [36, 9000, 5, 3]],
     ibl: true,
     cascades: 2,
     particles: 0.7,
@@ -148,17 +156,21 @@ export const PRESETS = Object.freeze({
     drawDistance: 420,
     terrainSegments: 32,
     exposure: 1,
-    treeRadius: 420,
-    treeLodDist: 130,
+    treeRadius: 640,
+    treeLodDist: 28,
+    treeCardDist: 62,
+    forestTexture: 'full',
+    bushRadius: 190,
     treeDensity: 1,
     treeShadows: true,
     pondStep: 2.5,
     pondRipple: 1,
+    pondMarch: 32,
     pondReeds: 1.5,
     floraRadius: 78,
     floraDensity: 1,
     floraCommanderRadius: 26,
-    cloudOctaves: 5,
+    cloudTexture: 'full',
     terrainDetail: 1,
     terrainShader: 'full',
     post: 'high',
@@ -168,7 +180,7 @@ export const PRESETS = Object.freeze({
     aoSamples: 16,
     shafts: 20,
     grain: 0.016,
-    grassRings: [[17, 21000, 6, 1], [60, 24000, 5, 3]],
+    grassRings: [[16, 27000, 6, 1], [34, 30000, 6, 1.9], [60, 30000, 7, 3.4]],
     ibl: true,
     cascades: 3,
     particles: 1,

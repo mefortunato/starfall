@@ -15,6 +15,18 @@ out there), so write it for players. Each heading is `## Title · version · dat
 - Speeds, stamina, jump height and your aim are exactly as before.
 - Too much movement on screen? Set **Camera motion** to Reduced or Off under Controls > Movement options.
 
+## Into the woods · v0.2 · 27 December 2026
+
+### New
+- Real trees: the cartoon trees, bushes and rocks have made way for scanned ones, with bark, leaves that let the sun through and wind that rolls over the land. The highlands are now wooded.
+- Ponds reflect the trees and the sky, show their bed in the shallows and wet their banks. Beds of reeds and cattails stand along the shore.
+- New clouds, a calmer ringed planet, and ferns, nettles and dandelions underfoot.
+- Your eyes adjust when you walk under trees.
+
+### Good to know
+- Nothing about the rules changed: trees and plants still don't stop shots or block your way.
+- If the game runs slowly, pick Medium or Low under Settings.
+
 ## Worth fighting over · v0.2 · 27 December 2026
 
 ### New
