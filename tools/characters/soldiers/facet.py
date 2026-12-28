@@ -65,3 +65,16 @@ def seams(fn, *lines):
                 d = d + k * sdf.sat((w - np.abs(at(p))) / (w * .5))
         return d
     return f
+
+
+def slat(pts, thick, plane, bevel=.006):
+    """a flat board with the outline `pts` (2D) in the plane (origin, u, v), beveled all round"""
+    o, u, v = (np.asarray(x, float) for x in plane); u = sdf.unit(u); v = sdf.unit(v - (v @ u) * u); n = np.cross(u, v)
+    return lambda p: sdf.cmax(sdf.poly(np.stack([(p - o) @ u, (p - o) @ v], -1), pts), np.abs((p - o) @ n) - thick / 2, bevel)
+
+
+def ribbon(curve, half, steps=14):
+    """outline of a band `half` wide to each side of a smooth curve through the given 2D points"""
+    from scipy.interpolate import CubicSpline
+    C = np.asarray(curve, float); k = np.r_[0, np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]; f = CubicSpline(k, C); t = np.linspace(0, k[-1], steps); T = f(t, 1); N = np.stack([-T[:, 1], T[:, 0]], 1) / np.linalg.norm(T, axis=1)[:, None]
+    return np.concatenate([f(t) + N * half, (f(t) - N * half)[::-1]])
