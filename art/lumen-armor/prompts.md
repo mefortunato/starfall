@@ -24,3 +24,26 @@ Colors, flat and consistent, each material always the same color and never mixed
 Every part is solid and opaque, thick enough to be carved from wood. Few large shapes, smooth and round, no flat facets, no small details. Left and right sides are perfect mirror images. Plain flat background #D9D9D9, soft even studio light, clear empty background between arms and body and between the legs.
 Do not add: weapons, spikes, wings, halo, crown, robe, cape, loose cloth, straps, cables, antennae, gems, engraving, writing, symbols, logos, scratches, glow, cast shadow, ground.
 ```
+
+`front.jpg` is the second round: an edit asked for petals in place of the knight-like helmet, breastplate, shoulders and shins (three petals
+round the head, a chest crossed like a robe, long shoulder petals with a red border). When building: longer shoulder petals and shins with a
+softer, more pointed top than drawn.
+
+## 2. Back view (attach `front.jpg` and `body-back.png`)
+
+```
+The first attached picture shows a man in smooth shell armor from the front. The second shows the same body from behind. Draw the man in the armor of the first picture seen from directly behind, in exactly the pose, scale, camera and position in the frame of the second picture. Straight back view, no perspective, whole figure, square image. Keep every armor part at the same height, size, thickness and color as in the first picture.
+
+What is seen from behind:
+- Helmet: the backs of the same three smooth petals. The broad middle petal curves over the top and down the back of the head and ends in one soft rounded point at the nape. The two side petals wrap round from the sides and overlap it with thick, clearly visible edges; their soft tips rise a little higher than the middle. One yellow inlay line runs down the middle of the back petal. The whole head is covered, no hair or skin visible.
+- Collar: the high grey shell collar, one smooth curve from behind, with a thin rust red edge along the top.
+- Shoulders: the same long petals with rust red borders, flowing over the shoulders and down the outside of the upper arms.
+- Back: two long, smooth grey petals that start at the shoulders, meet along the spine and taper together to one soft point just above the belt, like folded wings of a beetle, with rust red borders. One long, narrow yellow inlay line runs down the middle between them. The sides of the ribs and waist show plain blue undersuit.
+- Waist: the same slim black belt, plain at the back.
+- Hips: the back edges of the two long hip petals on the outside of the thighs, with their rust red border, ending above the knee. The seat and the backs of the thighs are plain blue undersuit.
+- Arms: blue upper arms and elbows, the long smooth grey forearm shells with the rounded tip past the elbow, black gloves.
+- Lower legs: one smooth grey calf petal on each leg, starting in a soft rounded tip below the knee and tapering to a slim ankle, without a yellow line. Behind the knees plain blue.
+- Boots: slim smooth grey heel, flat black sole.
+
+Same flat colors, same matte clay look and same soft even light as the first picture. Plain flat background #D9D9D9. Every part solid and opaque, thick, smooth and round, left and right perfect mirror images. The face, the lamp and the buckle cannot be seen from here. No weapons, wings, cape, loose cloth, straps, cables, text, symbols, glow, cast shadow or ground.
+```
