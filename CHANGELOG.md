@@ -3,6 +3,18 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## Sure-footed · v0.2 · 28 December 2026
+
+### New
+- Soldiers move like people. Feet stay where they land instead of skating, and starting, stopping, strafing, backing off and turning on the spot are all made of real steps.
+- Landing from a running jump carries straight on into the run.
+- Your own view has weight: a light stride, knees that give on landing, a slight lean into a strafe, a wider view at a sprint, and a weapon that trails your hands as you turn.
+- Jumps forgive your timing. Press a moment before you land, or a moment after you run off an edge, and you still jump.
+
+### Good to know
+- Speeds, stamina, jump height and your aim are exactly as before.
+- Too much movement on screen? Set **Camera motion** to Reduced or Off under Controls > Movement options.
+
 ## Into the woods · v0.2 · 27 December 2026
 
 ### New

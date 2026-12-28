@@ -15,6 +15,8 @@ import { UNIT_WEAPONS, cleanTier } from '../../shared/game/units-data.js';
 import { sfx, getMix, setMix } from './sfx.js';
 import { GAIT_LOOKS, GAIT_LABELS } from './anim-data.js';
 import { loadGait, saveGait } from './gait-look.js';
+import { loadViewMotion, saveViewMotion } from './view-feel.js';
+import { VIEW_MOTION_LABELS } from './view-feel-data.js';
 import { ATTACK_BAR_OPTION } from './attack-bar-data.js';
 import { hudWindows } from './hud-windows.js';
 import { TEXT as HUDW_TEXT } from './hud-windows-data.js';
@@ -346,6 +348,13 @@ export function mountKeybindScreen(ctl, root, { inline = false } = {}) {
       gsel.onchange = () => saveGait(gsel.value);
       gl.append(h('b', null, 'Running look '), gsel, h('small', null, ' How running bodies are drawn. Sprinter: true to the game speeds, both feet leave the ground for much of a stride. Runner: feet stay down longer (a little foot slide). Applies to bodies spawned from now on.'));
       mv.append(gl);
+      const vl = h('label', 'cb-opt'), vsel = h('select');
+      vsel.dataset.opt = 'view-motion';
+      for (const [v, t] of Object.entries(VIEW_MOTION_LABELS)) { const o = h('option', null, t); o.value = v; vsel.append(o); }
+      vsel.value = loadViewMotion();
+      vsel.onchange = () => { saveViewMotion(vsel.value); if (ctl.g?.soldier) ctl.g.soldier.motion = vsel.value; };
+      vl.append(h('b', null, 'Camera motion '), vsel, h('small', null, ' How much the first-person view moves with your steps, landings, strafes and sprint. Turn it down if it makes you uncomfortable. It never affects your aim.'));
+      mv.append(vl);
       panel.append(mv);
     }
     if (ctl.g?.targeting?.bars) { // display options: health bars over characters, the team window (saved in the browser)

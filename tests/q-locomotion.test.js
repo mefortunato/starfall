@@ -67,16 +67,17 @@ test('a flick of direction (left strafe straight to right strafe) swings through
 
 test('direction noise at the reverse boundary does not chatter (hysteresis)', () => {
   let st = makeLocoState(), flips = 0, last = 1;
-  // oscillate +-4 deg around 120 deg (between the exit 105 and enter 135 thresholds), 600 frames
+  // oscillate +-4 deg around the middle between the exit and enter thresholds, 600 frames
+  const deg = (r) => r * 180 / Math.PI, mid = deg((P.reverseEnter + P.reverseExit) / 2);
   for (let i = 0; i < 600; i++) {
-    const [f, l] = dirTo(120 + (i % 2 ? 4 : -4), 8.5);
+    const [f, l] = dirTo(mid + (i % 2 ? 4 : -4), 8.5);
     st = locoStep(st, f, l, DT, P);
     if (st.mode !== last) { flips++; last = st.mode; }
   }
   assert.equal(flips, 0);
   // and around the enter threshold only a few switches while the input crosses back and forth
   st = makeLocoState(); flips = 0; last = 1;
-  for (let i = 0; i < 600; i++) { const [f, l] = dirTo(135 + (i % 2 ? 6 : -6), 8.5); st = locoStep(st, f, l, DT, P); if (st.mode !== last) { flips++; last = st.mode; } }
+  for (let i = 0; i < 600; i++) { const [f, l] = dirTo(deg(P.reverseEnter) + (i % 2 ? 6 : -6), 8.5); st = locoStep(st, f, l, DT, P); if (st.mode !== last) { flips++; last = st.mode; } }
   assert.ok(flips <= 1, `${flips} switches`);
 });
 

@@ -38,7 +38,7 @@ export const Q_MOTION = {
   maxTwist: 1.05,                                   // rad (60 deg): the most the legs turn away from the aim, at any input
   turnFollow: 9,                                    // 1/s, how fast the legs follow their target
   maxTurnRate: 7,                                   // rad/s: the legs never swing faster than this, whatever the input does
-  reverseEnter: 2.36, reverseExit: 1.83,            // rad (135 / 105 deg) off the aim: start / stop playing the jog backwards (hysteresis)
+  reverseEnter: 2.0, reverseExit: 1.75,             // rad (115 / 100 deg) off the aim: walking back and sideways (about 127 deg) must already count as backwards; exit above 90 so that a strafe always runs forward: start / stop playing the jog backwards (hysteresis)
   twistRamp: 2.0,                                   // m/s above idleBelow over which the twist builds up (slow shuffles do not twist)
   dirFollow: 12,                                    // 1/s, forward <-> reverse clip direction easing
   chestShare: [0.25, 0.4, 0.35],                    // spine.001..003: how the chest takes back the leg turn
@@ -53,6 +53,17 @@ export const Q_MOTION = {
   // The body answers changes of speed: it leans into them (rad per m/s^2, at most `leanMax`), banks into turns and sinks on landing.
   lean: 0.0075, bank: 0.0085, leanMax: 0.17, leanFollow: 7,
   land: { depth: 0.13, freq: 15, damp: 0.75, perSpeed: 0.09 },   // m, rad/s, -, share of the depth per m/s of falling
+  // Feet that stay put (foot-plant.js). Heights over the resting foot (m): down under `enter`, up over `exit`; it is put down once the clip's foot
+  // moves slower than `still` x the body (at least `stillMin` m/s). A foot `stretch` m behind its place steps after the body in `catchTime` s; `ease` s back onto the clip; a foot in a hurry
+  // is held `clear` m up (`settle` s to get there).
+  // Standing: a foot more than `stepAt` m or `stepYaw` rad from its place steps there in `stepTime` s, lifted `hopPer` x the distance (within `hop`, m).
+  plant: { enter: 0.055, exit: 0.09, still: 0.45, stillMin: 1.2, stretch: 0.26, catchTime: 0.13, stretchStand: 0.5, yawMax: 0.9, ease: 0.09, clear: 0.06, settle: 0.025, warp: 60, stepAt: 0.09, stepYaw: 0.5, stepTime: 0.2, hopPer: 0.3, hop: [0.035, 0.1] },
+  strideSwing: 0.9,                                 // rad: the most the strides are swung round toward travel the legs cannot face
+  startPhase: 0,                                    // point of the stride (0..1) that a start from standing begins with: the one whose feet stand as they do at rest (tools/move-feel.mjs --phases)
+  // A landing on the run goes straight back into the stride: the landing clip only counts below these speeds (all of it .. none), m/s x race speed.
+  landRun: [1.5, 5],
+  airRun: { from: [2, 7], share: 0.55, rate: 0.3 }, // jumping on the run: this much of the stride stays in the legs, turning over at this share of its pace
+  gaitFade: 0.07,                                   // s: extra easing between idle and the gaits (the speed they follow is smooth already)
   pitchLean: 0.30, pitchHead: 0.38,                 // share of the aim pitch taken by the torso and by the head
   slope: { max: 0.45, off: 0.3, follow: 14 },       // m, how far a foot follows the ground up or down; not on floors further than `off` from the terrain; 1/s
 };
