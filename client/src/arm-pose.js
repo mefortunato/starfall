@@ -132,9 +132,8 @@ export function spinFor(H, fore, q, ax, want) {
  */
 export function offHand(H, HOLDS, o, pos, quat, size, free, loose, bend) {
   const parts = ['grip', 'brace'].filter((k) => o[k] > 0.001).map((k) => { const hold = HOLDS[o.hold[k]]; 
-    if (hold.flat) return { w: o[k], g: secondHand(H, hold, pos, quat, size, o.flatL, o.slantL) };
-    const g = secondHand(H, hold, pos, quat, size, 0, o.slantL);   // the elbow first, then the fist round the handle, twice: the wrist moves a little with it
-    let spin = 0; for (let i = 0; i < 2; i++) { const s = secondHand(H, hold, pos, quat, size, spin, o.slantL); spin = spinFor(H, bend(s.wrist).q, g.q, _a.copy(BLADE).applyQuaternion(quat).normalize().clone(), { roll: o.rollL, flex: o.flexL, radial: o.radialL }); }
+    const ax = (hold.flat ? _a.set(...hold.palm) : _a.copy(BLADE)).applyQuaternion(quat).normalize().clone(), g = secondHand(H, hold, pos, quat, size, 0, o.slantL);   // the elbow first, then the fist round the handle, twice: the wrist moves a little with it
+    let spin = 0; for (let i = 0; i < 2; i++) { const s = secondHand(H, hold, pos, quat, size, spin, o.slantL); spin = spinFor(H, bend(s.wrist).q, g.q, ax, { roll: o.rollL, flex: o.flexL, radial: o.radialL }); }
     return { w: o[k], g: secondHand(H, hold, pos, quat, size, spin, o.slantL) };
   });
   const on = parts.reduce((s, p) => s + p.w, 0), rest = Math.max(0, 1 - on), all = on + rest, wrist = V().addScaledVector(free, rest / all), out = { wrist, on: Math.min(1, on), roll: loose.roll * rest / all, flex: loose.flex * rest / all, radial: loose.radial * rest / all };

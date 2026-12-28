@@ -81,7 +81,9 @@ export function gripTarget(H, hold, pos, quat, size, tilt = 0) {
   return { q: g.q.premultiply(quat), wrist: g.at.applyQuaternion(quat).add(pos) };
 }
 /** The wrist and the hand's turn in weapon axes. `tilt`: how far the handle lies slanted across the palm (rad, + = knuckles toward the blade). */
-function gripIn(H, hold, size, tilt) {
+/** The angle (rad) between the fingers' line and the handle in this body's own grip on `hold`: bodies fitted to a weapon differ in it. */
+export const gripLean = (H, hold) => _a.copy(H.along).applyQuaternion(H.poses?.get(hold) ?? pose(H, hold)).angleTo(BLADE);
+export function gripIn(H, hold, size, tilt) {
   const at = wristAt(H, hold, size), q = (H.poses?.get(hold) ?? pose(H, hold)).clone();
   if (tilt) {
     const p = V(...hold.p).multiplyScalar(size), t = Q().setFromAxisAngle(V().crossVectors(_a.copy(H.along).applyQuaternion(q), BLADE).normalize(), tilt);
@@ -119,16 +121,6 @@ export function swordGrip(H, hold, pos, quat, size, from, pole, G) {
 /** The wrist in weapon axes, for a weapon of this size: the palm stays at the hold. */
 function wristAt(H, hold, size) { const f = fitOf(H, hold), p = V(...hold.p); return f ? V(...f.at).addScaledVector(p, size - 1) : p.multiplyScalar(size).sub(_a.copy(H.center).applyQuaternion(H.poses?.get(hold) ?? pose(H, hold))); }
 function pose(H, hold) { const f = fitOf(H, hold), q = f ? new THREE.Quaternion(...f.q) : alignFrames(H.along, H.palm, V(...hold.along), V(...hold.palm)); (H.poses ||= new Map()).set(hold, q); return q; }
-/** A palm laid flat on the weapon: it stays where it is and turns on the spot until the fingers carry on the line of the forearm. */
-export function flatGrip(H, hold, pos, quat, size, from, pole) {
-  const g = gripTarget(H, hold, pos, quat, size), n = H.palm.clone().applyQuaternion(g.q), p = V(...hold.p).multiplyScalar(size).applyQuaternion(quat).add(pos), t = Q();
-  for (let i = 0; i < 3; i++) {
-    const h = H.along.clone().applyQuaternion(g.q), fore = g.wrist.clone().sub(elbowAt(H, from, g.wrist, pole)).projectOnPlane(n).normalize();
-    t.setFromAxisAngle(n, Math.atan2(_a.crossVectors(h, fore).dot(n), h.dot(fore)));
-    g.q.premultiply(t); g.wrist.sub(p).applyQuaternion(t).add(p);
-  }
-  return g;
-}
 /** The other way round: where a weapon stands when it is held in a hand at `wrist` turned by `turn`. */
 export function heldAt(H, hold, wrist, turn, size, pos, quat, tilt = 0) {
   const g = gripIn(H, hold, size, tilt);

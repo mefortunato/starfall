@@ -68,8 +68,8 @@ export const PLAIN_HOLDS = {
 };
 export const KIND_OF = { pistol: 'pistol', mender: 'pistol', grenade: 'throw', blade: 'blade', arcblade: 'blade', breaker: 'maul', ram: 'ram', launcher: 'heavy' };   // else 'rifle'
 
-/** Weapons whose fitted grip leaves the thumb standing off the handle: it closes as it does on this one, whose handle is as thick. */
-export const THUMB_AS = { arcblade: 'blade', breaker: 'blade' };
+/** Half the thickness (m) of the handle a fist closes round, by kind of weapon. */
+export const HANDLE = { blade: 0.0125, maul: 0.0175 };
 
 /** How far the fingers close per hold (radians per joint, first to last) and the thumb. */
 export const FIST = { fingers: [0.95, 1.15, 0.7], thumb: [0.25, 0.35, 0.45] };

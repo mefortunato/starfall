@@ -32,10 +32,11 @@ import { makeLocoState, locoStep, torsoTwist, gaitStep, weaponUp, curve } from '
 import { BladeLayer } from './blade-moves.js';
 import { OFF_HOLDS, OFF_CURL, SHRUG, FREE_HAND } from './blade-moves-data.js';
 import { ARM_RIG } from './blade-arms-data.js';
+import { wrapHand } from './hand-wrap.js';
 import { easyPole, bendArm, handTurn, offHand, shrug } from './arm-pose.js';
 import { makeTwister, release, keep, rotateBoneWorld } from './q-twist.js';
 import { handRest, limbRest, closeHand, reach, rigAxes, rigPoint, rigTurn, gripTarget, heldAt, settleArm } from './hands.js';
-import { CARRY, CARRY_MOVE, curlFor, WEAPON_SIZE, PLAIN_HOLDS, BLADE_ARMS, RAM_BLOW } from './arsenal-data.js';
+import { CARRY, CARRY_MOVE, HANDLE, curlFor, WEAPON_SIZE, PLAIN_HOLDS, BLADE_ARMS, RAM_BLOW } from './arsenal-data.js';
 import { retargetClips } from './retarget.js';
 import { SOLDIER, SOLDIER_LOOKS, FAMILY_PAINT, OPEN_HELMS } from './soldier-data.js';
 import { RACE_DEFAULT_FAMILY, fullSetWorn } from './gear-data.js';
@@ -596,7 +597,7 @@ export class QCharacter extends Character {
     if (!rig || !H) { settleArm(Q.hands.r); settleArm(Q.hands.l); return; }
     const R = rigAxes(Q.scene), C = this.dead || (this.fight && H.kind === 'maul') ? null : CARRY[H.kind], S = WEAPON_SIZE, hands = Q.hands, act = this.act, pos = new THREE.Vector3(), quat = new THREE.Quaternion(), sw = act.sw, u = sw ? sw.t / sw.dur : 0;
     const slant = this.fo && !this.dead ? this.fightArms(R, pos, quat) : 0;
-    closeHand(hands.r, curlFor(H.kind, 'right'), 1, H.right);
+    if (HANDLE[H.kind]) wrapHand(hands.r, H.right, S, HANDLE[H.kind], slant); else closeHand(hands.r, curlFor(H.kind, 'right'), 1, H.right);
     const locked = C ? (sw && H.kind === 'maul' ? clamp(Math.min(u / 0.12, (1 - u) / 0.2), 0, 1) : 0) : 1;
     if (locked > 0) heldAt(hands.r, H.right, rigPoint(R, hands.r.bones[2]), rigTurn(R, hands.r.bones[2]), S, pos, quat, slant);
     if (C) {
@@ -641,7 +642,7 @@ export class QCharacter extends Character {
       if (q.w < 0.99999) { C.quaternion.premultiply(rigTurn(R, C.parent).invert().multiply(_tq.identity().slerp(q, w)).multiply(rigTurn(R, C.parent))); C.updateMatrixWorld(true); }
       return rigPoint(R, U);
     };
-    const go = dir(o.arm).multiplyScalar(span).add(dir(_p.set(-K * 0.25, K * 0.35, -K))), pole = dir(o.pole), at = shoulder(r, go), wrist = go.add(at), A = bendArm(r, at, wrist, pole);
+    const go = dir(o.arm).multiplyScalar(span).add(dir(_p.set(-K * 0.20, K * 0.25, -K * 0.6))), pole = dir(o.pole), at = shoulder(r, go), wrist = go.add(at), A = bendArm(r, at, wrist, pole);
     reach(r, wrist, pole, A.q.multiply(handTurn(r, o.roll, o.flex, o.radial)), R, w, -o.roll);
     const slant = o.slant * w;
     heldAt(r, H.right, rigPoint(R, r.bones[2]), rigTurn(R, r.bones[2]), S, pos, quat, slant);
@@ -651,7 +652,9 @@ export class QCharacter extends Character {
     const J = offHand(l, OFF_HOLDS, o, pos, quat, S, free, loose, (W) => bendArm(l, atL, W, poleL)), L = bendArm(l, atL, J.wrist, poleL), on = J.on, hand = L.q.clone().multiply(handTurn(l, J.roll, J.flex, J.radial));
     const D = _p.copy(o.drag).applyQuaternion(turn).multiplyScalar(1 - on), s = D.addScaledVector(L.lo, -D.dot(L.lo)).length(); if (s > 1e-3) hand.premultiply(_tq.setFromAxisAngle(_Z.crossVectors(L.lo, D).normalize(), s));
     reach(l, J.wrist, poleL, hand, R, w, J.roll);
-    closeHand(l, on > 0.5 ? OFF_CURL[o.hold[o.grip > o.brace ? 'grip' : 'brace']] : OFF_CURL.free, w);
+    const grip = OFF_HOLDS[o.hold[o.grip > o.brace ? 'grip' : 'brace']], fist = grip.flat ? 0 : clamp(on * 2.5 - 1.5, 0, 1);   // it closes as it arrives
+    closeHand(l, on > 0.5 && grip.flat ? OFF_CURL.brace : OFF_CURL.free, w);
+    if (fist > 0) wrapHand(l, grip, S, HANDLE[H.kind], o.slantL, w * fist);
     Q.scene.updateMatrixWorld(true);
     return slant;
   }

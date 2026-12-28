@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { BLADE_SETS, BLADE_MOTION as M } from './blade-moves-data.js';
 import { ARM_KEYS, ARM_RIG } from './blade-arms-data.js';
-import { heldAt } from './hands.js';
+import { heldAt, gripLean } from './hands.js';
 import { bendArm, handTurn, chestTurn } from './arm-pose.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), smooth = (u) => u * u * (3 - 2 * u);
@@ -18,9 +18,9 @@ const V = (a = [0, 0, 0]) => new THREE.Vector3(...a);
 // ---- a pose as a list of numbers, so that one curve carries all of it
 
 /** What the numbers of a pose are: name -> how many. `arm`: shoulder to wrist; `pole`: where the elbow points (in first person the forearm's direction); `...L` the left arm on the weapon; `off` the free hand. */
-const FIELDS = { hips: 1, foot: 3, yaw: 1, lean: 1, tilt: 1, arm: 3, pole: 3, roll: 1, flex: 1, radial: 1, slant: 1, off: 3, poleL: 3, spinL: 1, flatL: 1, slantL: 1, rollL: 1, flexL: 1, radialL: 1, free: 1, grip: 1, brace: 1 };
+const FIELDS = { hips: 1, foot: 3, yaw: 1, lean: 1, tilt: 1, arm: 3, pole: 3, roll: 1, flex: 1, radial: 1, slant: 1, off: 3, poleL: 3, spinL: 1, flatL: 1, slantL: 1, rollL: 1, flexL: 1, radialL: 1, flare: 1, flareL: 1, free: 1, grip: 1, brace: 1 };
 /** Which part of the body a number belongs to: the parts of the chain that start a blow one after another. */
-const PART = { hips: 'hips', foot: 'hips', yaw: 'chest', lean: 'chest', tilt: 'chest', arm: 'arm', pole: 'arm', roll: 'wrist', flex: 'wrist', radial: 'wrist', slant: 'arm' };
+const PART = { hips: 'hips', foot: 'hips', yaw: 'chest', lean: 'chest', tilt: 'chest', arm: 'arm', pole: 'arm', flare: 'arm', roll: 'wrist', flex: 'wrist', radial: 'wrist', slant: 'arm' };
 const AT = {}, PARTS = ['hips', 'chest', 'arm', 'wrist', 'off'], partOf = [];
 let SIZE = 0;
 for (const [k, n] of Object.entries(FIELDS)) { AT[k] = SIZE; for (let i = 0; i < n; i++) partOf.push(PARTS.indexOf(PART[k] || 'off')); SIZE += n; }
@@ -30,7 +30,7 @@ function pack(k, j) {
   const p = new Float64Array(SIZE), put = (n, v) => { if (Array.isArray(v)) v.forEach((x, i) => { p[AT[n] + i] = x; }); else p[AT[n]] = v || 0; };
   for (const n of ['yaw', 'lean', 'tilt', 'hips']) put(n, k[n]);
   put('foot', k.foot || [0, 0, 0]);
-  for (const n of ['arm', 'pole', 'roll', 'flex', 'radial', 'slant', 'poleL', 'spinL', 'flatL', 'slantL', 'rollL', 'flexL', 'radialL']) put(n, j[n]);
+  for (const n of ['arm', 'pole', 'roll', 'flex', 'radial', 'slant', 'poleL', 'spinL', 'flatL', 'slantL', 'rollL', 'flexL', 'radialL', 'flare', 'flareL']) put(n, j[n]);
   put('off', Array.isArray(k.off) ? k.off : j.off); put('free', Array.isArray(k.off) ? 1 : 0); put('grip', k.off === 'grip' ? 1 : 0); put('brace', k.off === 'brace' ? 1 : 0);
   return p;
 }
@@ -38,13 +38,13 @@ function pack(k, j) {
 /** Moves of the profession extras that borrow another; anything unknown is thrown with the left hand. */
 const CASTS = { slam: 'heavy' };
 const compiled = new Map(), HOLD = { grip: 'grip', brace: 'brace' };
-/** A set's poses ready to play: { ready, guard, stagger, moves: { id: [{ t, p }] }, chain, chainFor, carry, hold }. */
+/** A set's poses ready to play: { ready, guard, stagger: [{ t, p }], moves: { id: [{ t, p }] }, thrust, chain, chainFor, carry, hold }. */
 export function bladeSet(name = 'light', side = 'body') {
   const key = `${name}/${side}`;
   if (!compiled.has(key)) {
     const S = BLADE_SETS[name], D = S[side], J = ARM_KEYS[name][side], moves = {};
     for (const [id, keys] of Object.entries(D.moves)) moves[id] = keys.map((k, i) => ({ t: k.t, p: pack(k, J.moves[id][i]) }));
-    compiled.set(key, { ready: pack(D.ready, J.ready), guard: pack(D.guard, J.guard), stagger: pack(D.stagger, J.stagger), moves, chain: S.chain, chainFor: S.chainFor, carry: S.carry ?? 0, hold: S.hold || HOLD });
+    compiled.set(key, { ready: pack(D.ready, J.ready), guard: pack(D.guard, J.guard), stagger: D.stagger.map((k, i) => ({ t: k.t, p: pack(k, J.stagger[i]) })), moves, thrust: S.thrust || [], chain: S.chain, chainFor: S.chainFor, carry: S.carry ?? 0, hold: S.hold || HOLD });
   }
   return compiled.get(key);
 }
@@ -54,7 +54,7 @@ export function bladeSet(name = 'light', side = 'body') {
 /** A hand that is off the weapon takes the turn it will have on it, so that it comes to the handle ready to close: these numbers mean nothing while it is free. */
 function reachAhead(keys) {
   const FLAT = [['flatL'], (p) => p[AT.brace] > 0], HANDLE = [['spinL', 'slantL', 'flexL', 'radialL'], (p) => p[AT.grip] > 0 || p[AT.brace] > 0];
-  const out = keys.map((k) => ({ t: k.t, p: Float64Array.from(k.p) }));
+  const out = keys.map((k) => ({ ...k, p: Float64Array.from(k.p) }));
   for (const [names, held] of [FLAT, HANDLE]) out.forEach((k, i) => {
     if (held(k.p)) return;
     let from = null; for (let d = 1; d < out.length && !from; d++) from = [out[i - d], out[i + d]].find((x) => x && held(x.p));
@@ -77,8 +77,9 @@ class Track {
       for (const [k, size] of Object.entries(FIELDS)) {
         const o = AT[k]; let d0 = 0, d1 = 0, m = 0;
         for (let x = o; x < o + size; x++) { const u = (b.p[x] - a.p[x]) / h0, v = (c.p[x] - b.p[x]) / h1; out[x] = (u * h1 + v * h0) / (h0 + h1); d0 += u * u; d1 += v * v; m += out[x] * out[x]; }
-        const most = M.pass * Math.sqrt(Math.min(d0, d1)), len = Math.sqrt(m);
-        if (len > most) for (let x = o; x < o + size; x++) out[x] *= most / len;
+        // the blow falls while the arm is still gaining speed: it arrives faster than it came on the average, as far as the way beyond can take that up
+        const len = Math.sqrt(m), most = b.blow ? Math.max(Math.min(M.arrive * Math.sqrt(d0), M.passBlow * Math.sqrt(d1)), 0) : M.pass * Math.sqrt(Math.min(d0, d1));
+        if (len > most || (b.blow && len > 1e-6)) for (let x = o; x < o + size; x++) out[x] *= most / len;
       }
     }
     if (v0) { const h = keys[1].t - keys[0].t; for (let x = 0; x < SIZE; x++) this.speed[0][x] = v0[x] * Math.min(1, M.carryOver / h); }
@@ -114,8 +115,9 @@ function wield(o, side, set) {
   const H = nominalHand('r'), hold = nominalHold(set), view = side === 'view' && ARM_RIG.view[set];
   if (view) _s.set(...view.shoulder); else _s.copy(H.shoulder).applyQuaternion(chestTurn(o.yaw, o.lean, o.tilt, ARM_RIG.rest, _q));
   _w.copy(o.arm).add(_s);
+  H.flare = view ? o.flare : 0;
   const A = view ? bendArm(H, _s, _w, null, o.pole) : bendArm(H, _s, _w, o.pole);
-  heldAt(H, hold, _w, A.q.multiply(handTurn(H, o.roll, o.flex, o.radial, _q)), view ? 1 : ARM_RIG.size, o.pos, o.q, o.slant);
+  heldAt(H, hold, _w, A.q.multiply(handTurn(H, o.roll, o.flex, o.radial, _q)), view ? 1 : ARM_RIG.size, o.pos, o.q, o.slant); o.q.normalize();
   if (view) { o.pos.set(-o.pos.x, o.pos.y, -o.pos.z).multiplyScalar(view.size); o.q.premultiply(_q.set(0, 1, 0, 0)); }   // the arm's axes are the camera's turned half round
 }
 
@@ -125,7 +127,7 @@ export class BladeLayer {
     this.set = bladeSet(name, side);
     this.pose = Float64Array.from(this.set.ready); this.was = Float64Array.from(this.pose); this.vel = new Float64Array(SIZE); this.slip = new Float64Array(SIZE); this.now = new Float64Array(SIZE);
     this.shift = new Float64Array(PARTS.length);
-    this.out = { pos: V(), q: new THREE.Quaternion(), foot: V(), arm: V(), pole: V(), off: V(), poleL: V(), drag: V(), hold: this.set.hold };
+    this.out = { pos: V(), q: new THREE.Quaternion(), foot: V(), arm: V(), pole: V(), off: V(), poleL: V(), drag: V(), hold: this.set.hold, seat: gripLean(nominalHand('r'), nominalHold(name)) };
     this.time = 0; this.chainAt = -9; this.step = -1;
     this.clear();
     this.show();
@@ -146,14 +148,16 @@ export class BladeLayer {
     let id = kind;
     if (kind === 'light') { this.step = this.time - this.chainAt > S.chainFor ? 0 : (this.step + 1) % S.chain.length; this.chainAt = this.time; id = S.chain[this.step]; }
     const keys = S.moves[id] ?? S.moves[CASTS[kind] ?? 'cast'], at = (t) => (t <= 1 ? t * windup : windup + t - 1), last = keys[keys.length - 1], hit = keys.findIndex((k) => k.t >= 1);
-    this.enter('move', [...keys.map((k) => ({ t: at(k.t), p: k.p })), { t: at(last.t) + M.settle, p: S.ready }]);
+    const end = [{ t: at(last.t) + M.settle, p: S.ready }];
+    if (kind === 'light') { end[0].t += M.linger.for; end.unshift({ t: at(last.t) + M.linger.for, p: last.p.map((x, i) => x + (S.ready[i] - x) * M.linger.home) }); }
+    this.enter('move', [...keys.map((k, i) => ({ t: at(k.t), p: k.p, blow: i === hit })), ...end]);
     this.move = { id, kind, keys, windup, top: at(keys[Math.max(0, hit - 1)].t) };
     return id;
   }
   guard(on) {
     if (on) { if (this.state !== 'guard') this.enter('guard', [{ t: M.blend.guard, p: this.set.guard }]); } else if (this.state === 'guard') this.enter('ready', [{ t: M.blend.lower, p: this.set.ready }]);
   }
-  stagger(seconds) { this.enter('stagger', [{ t: M.blend.stagger, p: this.set.stagger }]); this.staggerFor = seconds; }
+  stagger(seconds) { this.enter('stagger', this.set.stagger.map((k) => ({ t: k.t * seconds, p: k.p }))); this.staggerFor = seconds; }
   /** The match says the blow fell now: a blade that is a moment behind is where it should be at once. */
   land() {
     if (this.state !== 'move' || this.t >= this.move.windup) return;
@@ -182,7 +186,7 @@ export class BladeLayer {
     const S = this.shift, m = this.move, C = M.chain, t = this.t; S.fill(0);
     if (m) {
       const w = m.windup, gather = t < w ? Math.sin(Math.PI * t / w) : 0, down = t > m.top && t < w ? Math.sin(Math.PI * (t - m.top) / (w - m.top)) : 0;
-      S[0] = C.hips * w * gather; S[1] = C.chest * w * gather; S[3] = -C.wrist * (w - m.top) * down; S[4] = -C.off * smooth(clamp(t / 0.15, 0, 1));
+      S[0] = C.hips * w * gather; S[1] = C.chest * w * gather; S[3] = this.set.thrust.includes(m.id) ? 0 : -C.wrist * (w - m.top) * down; S[4] = -C.off * smooth(clamp(t / 0.15, 0, 1));
     }
     this.track.at(t, S, out);
   }

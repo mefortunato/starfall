@@ -8,8 +8,9 @@ import { Q_ACCENT } from './q-race-data.js';
 import { SOLDIER_LOOKS, BASE_PIECES } from './soldier-data.js';
 import { RACE_DEFAULT_FAMILY } from './gear-data.js';
 import { OFF_HOLDS, OFF_CURL, SWORD_GRIP, MELEE_GRIP } from './blade-moves-data.js';
-import { VIEW_ARMS, VIEW_BLADE_ARMS, curlFor } from './arsenal-data.js';
-import { handRest, closeHand, reach, rigAxes, rigPoint, rigTurn, gripTarget, swordGrip, settleArm, wristBend } from './hands.js';
+import { VIEW_ARMS, VIEW_BLADE_ARMS, HANDLE, curlFor } from './arsenal-data.js';
+import { handRest, closeHand, reach, rigAxes, rigPoint, rigTurn, gripLean, gripTarget, swordGrip, settleArm, wristBend } from './hands.js';
+import { wrapHand } from './hand-wrap.js';
 import { easyPole, bendArm, handTurn, offHand, secondHand } from './arm-pose.js';
 import { loadBodyFile, loadFamily, loadTex, buildBody, makeSkeleton, pieceGeometry, skinMaterial, suitMaterial, armourMaterial } from './soldier-kit.js';
 
@@ -64,15 +65,15 @@ export function makeArms(faction, look, hands) {
       const pos = held.position.clone().applyQuaternion(turn).divideScalar(size); q.copy(turn).multiply(held.quaternion);
       const from = shoulder.clone().applyQuaternion(turn).divideScalar(size), pole = V().set(A.elbow[0] * s, A.elbow[1], A.elbow[2]).applyQuaternion(turn), left = side === 'left';
       hand.span ??= hand.a; hand.elbow ??= hand.bones[1].position.clone();
-      let g, easy = 0, frame = null;
+      let g, easy = 0, frame = null, slant = fight ? (left ? fight.slantL : fight.slant) : 0;
       if (fight) {
         // while fighting the move says how the forearm lies and rolls; the rest of the arm follows from it, out of the picture
         const fore = left ? fight.poleL : fight.pole;
         if (left) {   // off the weapon it goes down out of the picture (the arm's axes are turned half round)
-          hand.flare = hold.flat ? on : 0;
+          hand.flare = fight.flareL;
           const near = secondHand(hand, hold, pos, q, 1, hold.flat ? fight.flatL : fight.spinL, fight.slantL).wrist.add(_away.set(0.25, -0.75, 0)), J = offHand(hand, OFF_HOLDS, { ...fight, free: 1 - on }, pos, q, 1, near, { roll: fight.rollL, flex: 0, radial: 0 }, (W) => bendArm(hand, from, W, null, fore));
           frame = bendArm(hand, from, J.wrist, null, fore).q; g = { wrist: J.wrist, q: frame.clone().multiply(handTurn(hand, J.roll, J.flex, J.radial)) }; easy = J.roll;
-        } else { g = gripTarget(hand, hold, pos, q, 1, fight.slant); frame = bendArm(hand, from, g.wrist, null, fore).q; easy = -fight.roll; }
+        } else { hand.flare = fight.flare; slant += gripLean(hand, hold) - fight.seat; g = gripTarget(hand, hold, pos, q, 1, slant); frame = bendArm(hand, from, g.wrist, null, fore).q; easy = -fight.roll; }
         const e = g.wrist.clone().addScaledVector(fore, -hand.b), k = Math.min(ARM_STRETCH, Math.max(1, from.distanceTo(e) / hand.span)); hand.a = hand.span * k; hand.bones[1].position.copy(hand.elbow).multiplyScalar(k); from.sub(e).setLength(hand.a).add(e); pole.copy(e).sub(from);
       } else {
         const melee = !left && MELEE_GRIP[H.kind];
@@ -86,7 +87,8 @@ export function makeArms(faction, look, hands) {
       arm.updateMatrixWorld(true);
       const R = rigAxes(arm), move = from.sub(rigPoint(R, hand.bones[0]));
       arm.children[0].position.add(move); arm.updateMatrixWorld(true);
-      closeHand(hand, left && on ? OFF_CURL[take] : curlFor(H.kind, side, hold.palm[1] > 0.5), 1, hold);
+      closeHand(hand, left && on ? OFF_CURL[hold.flat ? 'brace' : 'free'] : curlFor(H.kind, side, hold.palm[1] > 0.5), 1, hold);
+      if (HANDLE[H.kind] && !hold.flat) wrapHand(hand, hold, 1, HANDLE[H.kind], fight ? slant : g.tilt || 0, left ? Math.min(1, Math.max(0, on * 2.5 - 1.5)) : 1);
       reach(hand, g.wrist, pole, g.q, R, 1, easy, frame); settleArm(hand);
     }
     fresh = !!fight;

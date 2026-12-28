@@ -37,7 +37,7 @@ export async function view(weapon, { race = 'terran', sex = 'male' } = {}) {
 const DEG = 180 / Math.PI, DT = 1 / 60, at = (o, f, p = new THREE.Vector3()) => f.worldToLocal(o.localToWorld(p));
 /**
  * Plays `shot` ({ set, moves: [[time, call, ...args]], t, v: [forward, left] }) on a body or a view at 60 Hz. Returns a row per step:
- * { t, r, l: { flex, radial, roll, skin, elbow (deg), hand, elbowAt, shoulder (m) }, grip, tip }.
+ * `shot.each(row, who)` may measure more while the soldier stands so. { t, r, l: { flex, radial, roll, skin, elbow (deg), hand, elbowAt, shoulder (m) }, grip, tip }.
  */
 export function play(who, shot, dt = DT) {
   const c = who.q ? who : null, frame = c ? c.group : who.camera, out = [];
@@ -54,7 +54,7 @@ export function play(who, shot, dt = DT) {
       row[k].shoulder = at(X.bones[0], frame).toArray(); row[k].elbowAt = at(X.bones[1], frame).toArray(); row[k].hand = at(X.bones[2], frame).toArray();
     }
     row.grip = at(gun, frame).toArray(); row.tip = at(gun, frame, new THREE.Vector3(0, 0, -0.8)).toArray();
-    out.push(row);
+    shot.each?.(row, who); out.push(row);
   }
   return out;
 }
