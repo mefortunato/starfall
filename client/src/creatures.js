@@ -194,6 +194,7 @@ function boxOf(root) {
  * One creature: the model under `root` (origin on the ground between its feet, facing -Z like soldiers; the caller sets
  * position and yaw), its mixer and the state machine over its clips.
  *   setLocomotion(speed)         idle / walk / run clip at a time scale that matches the ground speed
+ *   setLoop(state)               the looping clip of another state (a worker digging) instead of locomotion
  *   attack(kind, dur)            a one-shot attack fitted to `dur` seconds (our attack time), back to locomotion after
  *   tell(windup)                 the attack's wind-up fitted to `windup` seconds, held at the strike pose until attack() comes
  *   cancelTell()                 drops a tell that turned out not to be an attack
@@ -299,6 +300,16 @@ export class CreatureRig {
       this.curName = loco.state;
     }
     a.timeScale = loco.scale;
+  }
+
+  setLoop(state) {
+    if (this.dead || this.one) return;
+    const a = this.action(clipFor(this.spec, state));
+    if (!a || a === this.cur) return;
+    this._fadeTo(a);
+    a.setLoop(THREE.LoopRepeat, Infinity);
+    a.timeScale = 1;
+    this.curName = state;
   }
 
   _oneShot(name, from, scale, hold = null) {
