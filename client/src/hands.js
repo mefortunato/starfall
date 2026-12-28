@@ -118,8 +118,8 @@ export function swordGrip(H, hold, pos, quat, size, from, pole, G) {
   }
   return { quat: out, tilt, ...g };
 }
-/** The wrist in weapon axes, for a weapon of this size: the palm stays at the hold. */
-function wristAt(H, hold, size) { const f = fitOf(H, hold), p = V(...hold.p); return f ? V(...f.at).addScaledVector(p, size - 1) : p.multiplyScalar(size).sub(_a.copy(H.center).applyQuaternion(H.poses?.get(hold) ?? pose(H, hold))); }
+/** The wrist in weapon axes, for a weapon of this size: the palm stays at the hold; `hold.seat` = [deeper onto the handle, further back along it] (m) takes a fist from the fitted open grip. */
+function wristAt(H, hold, size) { const f = fitOf(H, hold), p = V(...hold.p); const [deep, back] = hold.seat || [0, 0]; return f ? V(0, 0, back).add(V(...f.at)).addScaledVector(p, size - 1).addScaledVector(_a.copy(H.palm).applyQuaternion(H.poses?.get(hold) ?? pose(H, hold)), deep) : p.multiplyScalar(size).sub(_a.copy(H.center).applyQuaternion(H.poses?.get(hold) ?? pose(H, hold))); }
 function pose(H, hold) { const f = fitOf(H, hold), q = f ? new THREE.Quaternion(...f.q) : alignFrames(H.along, H.palm, V(...hold.along), V(...hold.palm)); (H.poses ||= new Map()).set(hold, q); return q; }
 /** The other way round: where a weapon stands when it is held in a hand at `wrist` turned by `turn`. */
 export function heldAt(H, hold, wrist, turn, size, pos, quat, tilt = 0) {

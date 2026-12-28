@@ -53,11 +53,12 @@ test('the blade is near its fastest when the blow falls, on every swing seen fro
 const fromHandle = (gun, bone) => { const p = gun.worldToLocal(at(bone)); return Math.hypot(p.x, p.y) / bone.getWorldScale(V()).x; };
 
 test('the fingers close round the handle, however it lies in the fist', async () => {
+  // on a handle that slants far across the palm the outer two reach for its ends
   for (const who of BODIES) for (const U of UNIT_TIERS) {
     const c = await body(U.weapon, who), near = HANDLE[KIND_OF[U.weapon]] * WEAPON_SIZE + 0.018;
     for (const [id, moves, t] of shots(U)) play(c, { set: U.look, moves, t, each: (r) => {
       if (r.t < T0) return;
-      for (const f of ['index', 'middle', 'ring', 'pinky']) { const d = fromHandle(c.weaponRig, c.q.bones.get(`${f}_03_r`)); assert.ok(d < near + (f === 'pinky' ? 0.016 : 0), `${who.race} ${U.look} ${id} at ${r.t.toFixed(2)} s: the ${f} finger stands ${(d * 100).toFixed(1)} cm off`); }
+      for (const f of ['index', 'middle', 'ring', 'pinky']) { const d = fromHandle(c.weaponRig, c.q.bones.get(`${f}_03_r`)); assert.ok(d < near + (f === 'pinky' ? 0.016 : f === 'index' ? 0.006 : 0), `${who.race} ${U.look} ${id} at ${r.t.toFixed(2)} s: the ${f} finger stands ${(d * 100).toFixed(1)} cm off`); }
     } });
   }
 });

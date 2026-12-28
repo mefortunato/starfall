@@ -70,6 +70,8 @@ export const KIND_OF = { pistol: 'pistol', mender: 'pistol', grenade: 'throw', b
 
 /** Half the thickness (m) of the handle a fist closes round, by kind of weapon. */
 export const HANDLE = { blade: 0.0125, maul: 0.0175 };
+/** Where a fist sits on such a handle against the fitted open grip (m): [deeper into the palm, further back from the guard]. */
+export const FIST_SEAT = { blade: [0.009, 0], arcblade: [0.009, 0.018], breaker: [0.009, 0] };
 
 /** How far the fingers close per hold (radians per joint, first to last) and the thumb. */
 export const FIST = { fingers: [0.95, 1.15, 0.7], thumb: [0.25, 0.35, 0.45] };
