@@ -78,3 +78,19 @@ test('a maul stays in both hands and out of the thighs', async () => {
     } });
   }
 });
+
+test('in first person the arms stay on the weapon however the player runs, jumps and turns', async () => {
+  // measured in the camera's own axes, where a moving soldier must look exactly like one who stands
+  const guns = ['rifle', 'pistol'].map((weapon) => ({ weapon, look: null })), ways = [[0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0], [0, 1, 0], [0, -1, 0]], step = 12 / 30;
+  for (const who of BODIES) for (const U of [...UNIT_TIERS, ...guns]) {
+    const vm = await view(U.weapon, who), eye = vm.camera; vm.setFight(U.look);
+    const joints = () => { eye.updateMatrixWorld(true); return Object.values(vm.arms.hands()).flatMap((H) => H.bones.map((b) => eye.worldToLocal(at(b)))); };
+    // no time passes between the pictures, so the weapon itself stands still and only the camera goes on
+    for (let i = 0; i < 30; i++) vm.update(1 / 30, 0, true);
+    vm.update(0, 0, true); const still = joints();
+    for (const way of ways) for (const turn of [0, 0.3]) {
+      eye.position.addScaledVector(V(...way), step); eye.rotation.y += turn; vm.update(0, 0, true);
+      joints().forEach((p, i) => { const d = p.distanceTo(still[i]); assert.ok(d < 0.002, `${who.race} ${who.sex} ${U.weapon} moving ${way} turning ${turn}: joint ${i} is ${(d * 100).toFixed(1)} cm out of place`); });
+    }
+  }
+});

@@ -178,7 +178,10 @@ window.MOTION = async (s, { w = 360, h = 480, at = [], log = true } = {}) => {
     const t = i * DT;
     for (const [when, f, ...a] of s.moves || []) if (Math.round(when / DT) === i) (L ? L[f](...a) : fp ? vm[f](...a) : c[f](...a));
     const v = s.v || [0, 0];
-    if (c) { c.group.position.z += v[0] * DT; c.group.position.x += v[1] * DT; c.animate(DT, 0, false, { real: true, pitch: s.pitch || 0, groundAt: () => 0 }); } else vm.update(DT, s.speed || 0, true);
+    if (c) { c.group.position.z += v[0] * DT; c.group.position.x += v[1] * DT; c.animate(DT, 0, false, { real: true, pitch: s.pitch || 0, groundAt: () => 0 }); } else {   // the eye really travels: a view that only stands still hides whatever lags behind the camera
+      eye.position.z -= v[0] * DT; eye.position.x += v[1] * DT; for (const l of [key, rim]) for (const o of [l, l.target]) { o.position.z -= v[0] * DT; o.position.x += v[1] * DT; }
+      vm.update(DT, s.speed || 0, true);
+    }
     if (log) {
       const row = { t: +t.toFixed(4) }, H = c ? c.q.hands : vm.arms.hands(), frame = c ? c.group : eye, gun = c ? c.weaponRig : vm.current; frame.updateMatrixWorld(true);
       const local = (p) => v3(frame.worldToLocal(p));

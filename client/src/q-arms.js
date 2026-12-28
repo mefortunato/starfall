@@ -84,7 +84,7 @@ export function makeArms(faction, look, hands) {
         const gap = g.wrist.clone().sub(from), len = (hand.a + hand.b) * 0.97;
         if (gap.length() > len) from.addScaledVector(gap.normalize(), g.wrist.distanceTo(from) - len);
       }
-      arm.updateMatrixWorld(true);
+      arm.updateWorldMatrix(true, true);   // the camera has moved since the last picture: camera, arm and bones must all stand in the same moment
       const R = rigAxes(arm), move = from.sub(rigPoint(R, hand.bones[0]));
       arm.children[0].position.add(move); arm.updateMatrixWorld(true);
       closeHand(hand, left && on ? OFF_CURL[hold.flat ? 'brace' : 'free'] : curlFor(H.kind, side, hold.palm[1] > 0.5), 1, hold);
