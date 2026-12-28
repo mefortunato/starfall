@@ -27,7 +27,7 @@ import { TRAINING } from '../../shared/game/training-data.js';
 import { getRace } from '../../shared/races.js';
 import { versionLabel } from './version.js';
 import { loadRememberedLoadout } from './keybinds.js';
-import { initQuality, rendererOptions, applyToRenderer, applyToGame, onQualityChange, mountQualitySelector, setQuality, rendererBackend } from './quality.js';
+import { initQuality, getQuality, rendererOptions, applyToRenderer, applyToGame, onQualityChange, mountQualitySelector, setQuality, rendererBackend } from './quality.js';
 import { createReconnect } from './reconnect.js';
 import { RECONNECT } from './reconnect-data.js';
 import { createAccount, mountAccount } from './account.js';
@@ -36,7 +36,7 @@ import { mountPredeploy } from './predeploy.js';
 import { mountWorkshop } from './workshop.js';
 import { hudWindows } from './hud-windows.js';
 import { ACCOUNT_TEXT, LOBBY_UI, OPTIONS, DEFAULT_SETTINGS } from './lobby-data.js';
-import { startNatureKit } from './vegetation.js';
+import { startForestKit } from './forest-kit.js';
 import './theme.css'; // last: the skin over the components' own sheets
 import { startPropKit } from './propkit.js';
 import { startArsenal } from './arsenal.js';
@@ -51,11 +51,11 @@ const loadPropKit = startPropKit(); // Q.10: crates, barrels, lockers, mines and
 const loadArsenal = startArsenal();   // the held weapons; plain built-in ones stay if it fails or with ?procgun
 const loadCreatureKit = startCreatureKit(); // Q.7: animated creature models (Vey and pets) from Ultimate Monsters and the Essentials Kit; the procedural creatures stay if it fails or with ?proccreatures
 const loadHiveKit = startHiveKit(); // V.11: the Vey hive; the procedural mound stays if it fails or with ?proccreatures
-const loadNatureKit = startNatureKit(); // Q.6: trees, bushes, rocks and ground cover from the nature kit; the procedural ones stay if it fails
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
 initQuality(); // saved or detected graphics preset, F3 overlay
+const loadForestKit = startForestKit({ half: getQuality().forestTexture === 'half' }); // scanned trees and bushes; the built-in shapes stay if it fails
 const forceWebGL = new URLSearchParams(location.search).has('webgl');
 const renderer = new WebGPURenderer({ canvas, ...rendererOptions(), forceWebGL });
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -68,7 +68,7 @@ const rendererReady = renderer.init().then(() => {
 // nobody sees plain stand-in models change into the real ones.
 let modelsReady = null;
 const loadModels = () => (modelsReady ||= Promise.race([
-  Promise.allSettled([preloadSoldiers(), loadVillageKit, loadPropKit, loadArsenal, loadCreatureKit, loadHiveKit, loadNatureKit]),
+  Promise.allSettled([preloadSoldiers(), loadVillageKit, loadPropKit, loadArsenal, loadCreatureKit, loadHiveKit, loadForestKit]),
   new Promise((r) => setTimeout(r, MODEL_WAIT * 1000)),
 ]));
 const store = {
