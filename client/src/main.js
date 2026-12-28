@@ -41,6 +41,7 @@ import './theme.css'; // last: the skin over the components' own sheets
 import { startPropKit } from './propkit.js';
 import { startArsenal } from './arsenal.js';
 import { startCreatureKit } from './creatures.js';
+import { startHiveKit } from './hive-kit.js';
 import { mountDesktopOnly } from './desktop-only.js';
 import { startVillageKit } from './village-kit.js';
 
@@ -49,6 +50,7 @@ const loadVillageKit = startVillageKit(); // Q.11: outposts from the Medieval Vi
 const loadPropKit = startPropKit(); // Q.10: crates, barrels, lockers, mines and more from the Essentials Kit; the procedural props stay if it fails or with ?procprops
 const loadArsenal = startArsenal();   // the held weapons; plain built-in ones stay if it fails or with ?procgun
 const loadCreatureKit = startCreatureKit(); // Q.7: animated creature models (Vey and pets) from Ultimate Monsters and the Essentials Kit; the procedural creatures stay if it fails or with ?proccreatures
+const loadHiveKit = startHiveKit(); // V.11: the Vey hive; the procedural mound stays if it fails or with ?proccreatures
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('game');
@@ -66,7 +68,7 @@ const rendererReady = renderer.init().then(() => {
 // nobody sees plain stand-in models change into the real ones.
 let modelsReady = null;
 const loadModels = () => (modelsReady ||= Promise.race([
-  Promise.allSettled([preloadSoldiers(), loadVillageKit, loadPropKit, loadArsenal, loadCreatureKit, loadForestKit]),
+  Promise.allSettled([preloadSoldiers(), loadVillageKit, loadPropKit, loadArsenal, loadCreatureKit, loadHiveKit, loadForestKit]),
   new Promise((r) => setTimeout(r, MODEL_WAIT * 1000)),
 ]));
 const store = {
@@ -100,7 +102,7 @@ function syncMenuNotes() {
   $('you-line').textContent = prefs.role === 'soldier' ? `${getRace(picker.race).name} ${PROFESSIONS[profPicker.profession]?.name}` : `Commander, ${getRace(picker.race).name}`;
 }
 // The race x profession pairing panel (DESIGN §17.8): follows both pickers, soldier seat only.
-const syncPairing = () => { renderPairing($('pairing'), prefs.role === 'soldier' ? pairingModel(picker.race, profPicker.profession) : null); syncMenuNotes(); };
+const syncPairing = () => { renderPairing($('pairing'), prefs.role === 'soldier' ? pairingModel(picker.race, profPicker.profession) : null); picker.setProfession(prefs.role === 'soldier' ? profPicker.profession : null); syncMenuNotes(); };
 profPicker.onChange(syncPairing);
 picker.onChange(syncPairing);
 const syncProf = () => { profPicker.show(prefs.role === 'soldier'); syncPairing(); };

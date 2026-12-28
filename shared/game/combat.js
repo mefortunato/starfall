@@ -97,7 +97,9 @@ export function createCombat(match) {
     const t = resolve(id);
     if (!t || !t.alive) return 'invalid';
     const from = eyeOf(p), aim = aimPoint(t);
-    if (Math.hypot(aim[0] - from[0], aim[1] - from[1], aim[2] - from[2]) - radiusOf(t) > range) return 'range';
+    // A perched creature (the Broodmother in her hive) is as wide low down as at her chest: reach counts at the attacker's own height.
+    const y = t.obj.def?.perch ? Math.max(t.pos.y, Math.min(from[1], aim[1])) : aim[1];
+    if (Math.hypot(aim[0] - from[0], y - from[1], aim[2] - from[2]) - radiusOf(t) > range) return 'range';
     if (!match.los(from, aim, ignoreOf(t))) return 'los';
     return null;
   }

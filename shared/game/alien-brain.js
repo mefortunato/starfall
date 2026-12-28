@@ -135,7 +135,7 @@ function scan(c, a) {
   const aggro = a.aggro ?? def.aggro; // a.aggro: set by a system that tunes it per alien (camps, N.5)
   const leash2 = def.leash > 0 ? (def.leash - 5) * (def.leash - 5) : Infinity;
   for (const q of m.players.values()) {
-    if (!q.alive || q.role !== 'soldier') continue;
+    if (!q.alive || q.role !== 'soldier' || q.team === a.spare || (a.raid && m.scent?.masked(q))) continue; // the brood's scent (§17.30)
     const dx = q.pos.x - ax, dz = q.pos.z - az;
     const d2 = dx * dx + dz * dz;
     if (d2 < nearSoldier2) nearSoldier2 = d2;
@@ -145,7 +145,7 @@ function scan(c, a) {
   }
   const pen = B.structPenalty * B.structPenalty;
   for (const s of m.structures.values()) {
-    if (s.hp <= 0) continue;
+    if (s.hp <= 0 || s.team === a.spare || (s.type === 'stronghold' && m.escalation?.breached === false)) continue; // the Breach (§7.4)
     const reach = structReach(s.type);
     const dx = s.x - ax, dz = s.z - az;
     const d2 = dx * dx + dz * dz;

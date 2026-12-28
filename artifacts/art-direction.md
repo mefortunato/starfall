@@ -54,6 +54,33 @@ contest ground that is not a well. Forms are neutral-ruin (weathered stone and r
 colour) so neither side owns them; a faint team-neutral glow marks any capturable point later. Walls and towers are
 real colliders in the shared simulation; bots path around and use them; solo `npm run sim` must exercise them.
 
+## Buildings: targets (2026-12-27)
+
+Method for any building: write down what it is in one sentence, build it in code to its existing solids, photograph it in the
+game from the same places before and after (`tools/structure-shots.mjs`, `tools/visual-shots.mjs`, `tools/outpost-shots.mjs`),
+fix the worst thing, at most three rounds. The first question of every round: can you name it from 60 m?
+
+**Command Spire (Aurex stronghold).** A pale stone keep with sloped, buttressed walls and tall lit slits; from it a slender shaft
+that narrows, then opens into four horns holding a gold ring and a floating crystal. Symmetric, the tallest thing on the map,
+one tall door facing the enemy.
+
+**Aurex set.** One family: graphite plinth, battered pale stone, a gold line under the cornice, dark slate panels with
+louvres, thin cyan light. Each type has its own outline: well-head under four ribs (extractor), vault with a shell rack
+(armory), glazed dome (nanolab), barrel hall with two towers (siege), gantry hall (works), dish on a strongbox (vault).
+
+**War Hall (Unbound stronghold).** A ring fort of overlapping scrap plates and hull ribs round a roaring furnace stack with a
+toothed crown; a gate with teeth above and below; four corner towers, no two alike; one lookout.
+
+**Unbound set.** Machines and wreckage put back to work, each one a thing with a name: pumpjack (extractor), tin barrel vault
+with a dud for a shop sign (armory), three plumbed boilers (nanolab), breaker's yard with a wrecking crane (siege), forge and
+drop hammer (works), ore skip (depot), chained drop pod (vault), hull-rib arch with a fire basket (beacon). Iron carries the
+mass; rust, one old orange and pale stolen plate break it up. Nothing straight, nothing symmetric.
+
+**Abandoned outposts.** A pale limestone settlement older than the war: ring walls with broken crests and end piers, a paved
+round plaza, houses with greyed plaster, holed roofs and bare rafters, ivy on everything. The watch platform carries a landmark
+that names the outpost from far off: a bell tower, a windpump or a broken dome, the same one for both halves of a mirrored
+pair. No gold, cyan, ember or amber. Landmarks have no collision, so between deck and head height there are only corner posts.
+
 ## Material language
 
 - Few shared material roles, each a preset-aware material: `stone` (Aurex hull), `scrap` (Unbound hull), `chitin` (Vey),

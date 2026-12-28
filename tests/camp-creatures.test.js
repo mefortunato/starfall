@@ -11,7 +11,7 @@ import camps from '../shared/game/systems/camps.js';
 import { ALIENS, ALIEN_TYPES, CAMP_TYPES } from '../shared/game/aliens-data.js';
 import { CAMPS } from '../shared/game/camps-data.js';
 import { NESTS, nestPack } from '../shared/game/nests.js';
-import { CREATURE_MODELS, CLIP_STATES } from '../client/src/creature-models-data.js';
+import { OWN_MODELS, CREATURE_MODELS, CLIP_STATES } from '../client/src/creature-models-data.js';
 
 const VEY = ['skitter', 'spitter', 'carapace', 'broodmother', 'tyrant'];
 const NEW = { sporecap: 'skitter', gloomtoad: 'spitter', gravelmaw: 'carapace', hoarfur: 'warden' };
@@ -57,11 +57,13 @@ test('the Vey stay the Vey: no nest pack holds a camp creature, no camp holds a 
   assert.equal(MATCH.firstSpawnTime > 0, true);
 });
 
-test('every camp creature maps to a model and clips that exist in the built creatures.glb', () => {
-  const b = fs.readFileSync(new URL('../client/public/models/creatures.glb', import.meta.url));
-  const j = JSON.parse(b.slice(20, 20 + b.readUInt32LE(12)).toString());
-  const clips = new Set(j.animations.map((a) => a.name));
-  const nodes = new Set(j.scenes[j.scene ?? 0].nodes.map((n) => j.nodes[n].name));
+test('every camp creature maps to a model and clips that exist in the built files', () => {
+  const clips = new Set(), nodes = new Set();
+  for (const url of ['/models/creatures.glb', ...OWN_MODELS.map((m) => m.url)]) {
+    const b = fs.readFileSync(new URL(`../client/public${url}`, import.meta.url)), j = JSON.parse(b.slice(20, 20 + b.readUInt32LE(12)).toString());
+    for (const a of j.animations) clips.add(a.name);
+    for (const n of j.scenes[j.scene ?? 0].nodes) nodes.add(j.nodes[n].name);
+  }
   const used = new Set(Object.entries(CREATURE_MODELS).filter(([k, v]) => v && !CAMP_TYPES.includes(k)).map(([, v]) => v.model));
   for (const t of CAMP_TYPES) {
     const s = CREATURE_MODELS[t];

@@ -7,6 +7,7 @@
 import { hash2 } from '../../shared/terrain.js';
 import { OUTPOSTS as O } from '../../shared/game/outposts-data.js';
 import { VILLAGE, VILLAGE_LOOK as L } from './village-kit-data.js';
+import { RUIN } from './outpost-ruin-data.js';
 
 /** True when `?procvillage` is in a query string. */
 export function procVillageRequested(search) { return /(^|[?&])procvillage(=|&|$)/.test(search || ''); }
@@ -31,7 +32,7 @@ export function moduleName(style, mod) {
 
 /** Every kit model name the layout can ask for (a test checks they are all in the glb). */
 export function usedModels() {
-  const names = new Set([VILLAGE.ring.wall, ...VILLAGE.ring.rubble, VILLAGE.floor.wood, VILLAGE.floor.brick, VILLAGE.border, L.cornerPost, VILLAGE.wagon,
+  const names = new Set([...VILLAGE.ring.rubble, VILLAGE.floor.wood, VILLAGE.floor.brick, VILLAGE.border, L.cornerPost, VILLAGE.wagon,
     ...L.fenceVariants, ...Object.values(VILLAGE.roofs)]);
   for (const set of Object.values(VILLAGE.walls)) for (const list of Object.values(set)) for (const n of list) names.add(n);
   return [...names];
@@ -42,16 +43,14 @@ const wallPlacement = (p, name, lx, shade, tone, sx = 1, sy = 1, sz = 1) => {
   return { name, x, y: 0, z, ry: p.yaw + (L.outward > 0 ? 0 : Math.PI), sx, sy, sz, tone, shade };
 };
 
-/** Placements for one piece (a ring wall or stub, a building wall run, a door's jamb, a fence run or the wagon). */
+/** Placements for one piece (the rubble of a ring wall or stub, a building wall run, a door's jamb, a fence run or the wagon). */
 export function piecePlacements(p) {
   const out = [];
   const rnd = stream(p.tone ?? p.h, p.hx + (p.mods ? p.mods.length * 0.37 : 0), 0x6b1);
   const M = L.moduleWidth;
   switch (p.k) {
     case 'wall': case 'stub': {
-      const len = p.hx * 2, n = Math.max(1, Math.round(len / M)), s = len / n / M;
-      const tone = rnd(), sy = p.h / L.moduleHeight;
-      for (let i = 0; i < n; i++) out.push(wallPlacement(p, VILLAGE.ring.wall, -p.hx + (i + 0.5) * len / n, shadeOf(rnd()), tone, s, sy * (p.k === 'stub' ? 0.85 + rnd() * 0.3 : 1), L.ringDepthScale));
+      const len = p.hx * 2, tone = rnd();   // the wall itself is drawn by outposts-view.js; the kit adds fallen bricks
       const rubble = p.k === 'stub' ? L.rubble.perStub : L.rubble.perWall * (rnd() < 0.5 ? 1 : 0);
       for (let i = 0; i < rubble; i++) {
         const [x, z] = toWorld(p, (rnd() - 0.5) * len, (rnd() < 0.5 ? -1 : 1) * (p.hz + 0.3 + rnd() * 0.5));
@@ -90,6 +89,39 @@ export function piecePlacements(p) {
 }
 
 /**
+ * What a roof has lost, in its own frame at world scale (ridge along z, metres from the middle): `holes` [{ x, z, r }] in the tiles and, on
+ * a broken roof, `cut` { side, z }: tiles past z on that side (+1 or -1) of the ridge are gone, with a ragged edge.
+ */
+export function roofWear(bld) {
+  const rnd = stream(bld.tone, bld.W * 17 + bld.D * 3, 0x3e5), G = RUIN.roof;
+  const short = Math.min(bld.W, bld.D), long = Math.max(bld.W, bld.D), holes = [];
+  if (bld.roof === 'broken') {
+    const side = rnd() < 0.5 ? -1 : 1, left = G.brokenLeft[0] + rnd() * (G.brokenLeft[1] - G.brokenLeft[0]);
+    return { holes, cut: { side, z: side * long * (left - 0.5) } };
+  }
+  if (rnd() < G.holeChance) {
+    const n = G.holes[0] + Math.floor(rnd() * (G.holes[1] - G.holes[0] + 1));
+    for (let i = 0; i < n; i++) holes.push({ x: (rnd() < 0.5 ? -1 : 1) * short * (0.12 + rnd() * 0.25), z: (rnd() - 0.5) * long * 0.75, r: G.radius[0] + rnd() * (G.radius[1] - G.radius[0]) });
+  }
+  return { holes, cut: null };
+}
+
+/** The bare rafters of an outpost's roofs: { x, z, ry, w, len, y, rise, tone, keep(z, side) } (roof frame, y above the ground). */
+export function roofFrames(o, dims) {
+  const out = [];
+  for (const { bld } of o.pieces) {
+    if (!bld) continue;
+    const short = Math.min(bld.W, bld.D), long = Math.max(bld.W, bld.D), d = dims(VILLAGE.roofs[`${short}x${long}`] || VILLAGE.roofs['4x4']);
+    if (!d) continue;
+    if (bld.roof === 'full') continue;   // its holes show the boards under the tiles
+    const { cut } = roofWear(bld);
+    const keep = bld.roof === 'none' ? (z, s) => Math.floor(z * 3 + s * 5 + bld.tone * 50) % 3 !== 0 : (z) => (z - cut.z) * cut.side > RUIN.roof.boards - 0.2;
+    out.push({ x: bld.x, z: bld.z, ry: bld.yaw + (bld.W > bld.D ? Math.PI / 2 : 0), w: short, len: long - 0.3, y: L.roofY, rise: short * L.rafterPitch, tone: bld.tone, keep });
+  }
+  return out;
+}
+
+/**
  * Floor tiles, corner posts, roof and rafters of one building (`bld` is on the first piece of a building).
  * `dims(name)` -> { x, y, z } of a kit model at scale 1 (the roof is stretched to the footprint plus the overhang).
  * Returns { placements, dish } with dish = { x, y, z, ry, size } or null.
@@ -117,19 +149,14 @@ export function buildingPlacements(bld, dims) {
     if (d) {
       const ov = VILLAGE.modelOverhang * 2;
       const sx = (short + ov) / d.x;
-      let sz = (long + ov) / d.z, shift = 0, sy = Math.min(L.roofTilt[1], Math.max(L.roofTilt[0], (sx + sz) / 2));
-      if (bld.roof === 'broken') {
-        const share = L.brokenShare;
-        sz *= share; sy *= L.brokenDrop;
-        shift = (rnd() < 0.5 ? -1 : 1) * (long / 2) * (1 - share);
-      }
-      // `shift` runs along the ridge: in the roof's own frame that is its z axis.
+      const sz = (long + ov) / d.z, sy = Math.min(L.roofTilt[1], Math.max(L.roofTilt[0], (sx + sz) / 2));
+      const wear = roofWear(bld);
       const c = Math.cos(ridgeYaw), s = Math.sin(ridgeYaw);
-      placements.push({ name: model, x: bld.x + shift * s, y: L.roofY, z: bld.z + shift * c, ry: ridgeYaw, sx, sy, sz, tone: bld.tone, shade: 1 });
+      placements.push({ name: model, x: bld.x, y: L.roofY, z: bld.z, ry: ridgeYaw, sx, sy, sz, tone: bld.tone, shade: 1, wear });
       if (rnd() < L.dishChance) {
         const dd = L.dish;
         // On the ridge, at the end the roof still covers.
-        const along = bld.roof === 'broken' ? shift : (rnd() - 0.5) * long * 0.4;
+        const along = wear.cut ? -wear.cut.side * long * 0.35 : (rnd() - 0.5) * long * 0.4;
         dish = { x: bld.x + along * s, y: L.roofY + d.y * sy * 0.85, z: bld.z + along * c, ry: rnd() * 6.28, model: dd.model, size: dd.size };
       }
     }
@@ -151,5 +178,5 @@ export function outpostPlacements(o, dims) {
   return { placements, dishes };
 }
 
-/** Piece kinds the village kit draws (the rest stay procedural). */
-export const VILLAGE_KINDS = Object.freeze(['wall', 'stub', 'bwall', 'jamb', 'fence', 'wagon']);
+/** Piece kinds the village kit draws whole (the rest are procedural). */
+export const VILLAGE_KINDS = Object.freeze(['bwall', 'jamb', 'fence', 'wagon']);

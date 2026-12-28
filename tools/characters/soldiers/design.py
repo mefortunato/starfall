@@ -60,6 +60,13 @@ class Bench:
         ch = sphere_chart(c, .06, R); z = R[:, 2]; fn = plate(self.skin, ch, outline, off, bevel, [("dome", 0, 0, .06, bulge), *deco]); k.setdefault("stiff", .7); k.setdefault("only", only)
         return self.add(piece, name, lambda p: np.maximum(np.maximum(fn(p), -((p - c) @ z) + .004), np.linalg.norm(p - c, axis=-1) - pad), c - pad, c + pad, base=self.skin, **k)
 
+    # ---- plates cut from a faceted form (facet.py) instead of from the skin: flat faces, hard bevels, a thick edge that reaches down to the suit
+    def slab(self, piece, name, form, chart, outline, off, lo, hi, bevel=.006, deco=(), half=True, tuck=.04, **k):
+        return self.add(piece, name, plate(form, chart, outline, off, bevel, deco, under=0, half=half, tuck=tuck), lo, hi, base=self.skin, **k)
+
+    def block(self, piece, name, fn, pts, pad=.012, **k):
+        P = np.asarray(pts); lo, hi = P.min(0) - pad, P.max(0) + pad; lo[0] = max(lo[0], 0.0); return self.add(piece, name, fn, lo, hi, **k)
+
     def sphere_plate(self, piece, name, base, chart, outline, off, lo, hi, thick=.007, bevel=.003, deco=(), half="s", **k):
         return self.add(piece, name, plate(base, chart, outline, off, bevel, deco, thick=thick, half=half), lo, hi, **k)
 

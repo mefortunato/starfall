@@ -77,6 +77,7 @@ export class Commander {
     const power = Object.keys(POWER_KEYS).find((k) => POWER_KEYS[k].code === code);
     if (power) return this.startPower(power);
     if (this.g.assaultUi?.key(code)) return; // M: call the assault, then send it in
+    if (this.g.feintUi?.key(code) || this.g.wiretapUi?.key(code)) return; // §17.27 J: a feint; §17.28 K: a false order for a wiretap
     switch (code) {
       case 'KeyR': if (this.placing) this.placing.rot += STRUCTURES[this.placing.type].wall ? Math.PI / 8 : Math.PI / 4; break;
       case 'KeyE': this.g.net.send({ t: 'order', kind: 'clear' }); break;

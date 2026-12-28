@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import {
-  Fn, uniform, attribute, positionLocal, positionGeometry, positionWorld, normalLocal, normalWorld,
+  Fn, uniform, attribute, positionLocal, positionGeometry, normalGeometry, positionWorld, normalLocal, normalWorld,
   vertexColor, floor, fract, dot, mix, smoothstep, step, abs, min, normalize,
   sin, cos, vec2, vec3, vec4, float, If,
 } from 'three/tsl';
@@ -162,8 +162,8 @@ export function surfaceMaterial({ space = 'world', roughness = 0.9, metalness = 
   // (squaring the colours). Instance colours are still applied by NodeMaterial either way.
   const mat = new MeshStandardNodeMaterial({ vertexColors: false, flatShading: true, roughness, metalness });
   const aSurf = attribute('aSurf', 'float');
-  const wp = space === 'world' ? positionWorld : positionLocal;
-  const wn = space === 'world' ? normalWorld : normalLocal;
+  const wp = space === 'world' ? positionWorld : space === 'geometry' ? positionGeometry : positionLocal;   // 'geometry': stays put on instances that move
+  const wn = space === 'world' ? normalWorld : space === 'geometry' ? normalGeometry : normalLocal;
 
   mat.colorNode = Fn(() => {
     const col = vertexColor().rgb.toVar();

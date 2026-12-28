@@ -117,6 +117,32 @@ export class PropKit {
     return m;
   }
 
+  /** The kit material as decades in the sun leave it (cached): colours washed out by `wash` (0..1), then multiplied by `tint`. */
+  faded(material, { wash, tint }) {
+    const key = `faded|${wash}|${tint}`;
+    let map = this.tints.get(material);
+    if (!map) this.tints.set(material, (map = new Map()));
+    let m = map.get(key);
+    if (!m) {
+      m = material.clone();
+      const grey = m.color.r * 0.3 + m.color.g * 0.59 + m.color.b * 0.11, img = m.map?.image;
+      m.color.lerp(new THREE.Color(grey, grey, grey), wash).multiply(new THREE.Color(...tint));
+      if (img?.width) {
+        const c = document.createElement('canvas');
+        c.width = img.width; c.height = img.height;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0);
+        ctx.globalCompositeOperation = 'saturation';   // the picture keeps its light and dark and loses its colour
+        ctx.globalAlpha = wash; ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, c.width, c.height);
+        const t = new THREE.CanvasTexture(c);
+        for (const k of ['wrapS', 'wrapT', 'flipY', 'colorSpace', 'anisotropy', 'channel']) t[k] = m.map[k];
+        m.map = t; m.userData.ownMap = t;
+      }
+      map.set(key, m);
+    }
+    return m;
+  }
+
   /**
    * One Mesh (a Group of Meshes when the model has several materials) sharing the kit geometry, scaled by `s`.
    * `glow` ({ color, intensity }) lights the materials from within in that colour.
@@ -138,10 +164,10 @@ export class PropKit {
 
   /**
    * Static meshes for a list of placements `{ name, x, y, z, ry, rz?, s }`: every part is baked into world space and merged
-   * per material, so a whole outpost's props cost one draw call per material (not one per model). The meshes own their
+   * per material, so a whole outpost's props cost one draw call per material (not one per model); `fade` ({ wash, tint }) weathers them. The meshes own their
    * (merged) geometry: the caller disposes it. Materials stay shared with the kit.
    */
-  merged(list, { shadows = true } = {}) {
+  merged(list, { shadows = true, fade = null } = {}) {
     const by = new Map();   // material -> geometries
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3();
     for (const it of list) {
@@ -159,7 +185,7 @@ export class PropKit {
       const geometry = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
       if (geos.length > 1) for (const g of geos) g.dispose();
       geometry.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geometry, material);
+      const mesh = new THREE.Mesh(geometry, fade ? this.faded(material, fade) : material);
       mesh.name = 'kit:props';
       mesh.castShadow = shadows; mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
@@ -171,7 +197,7 @@ export class PropKit {
   dispose() {
     for (const v of this.models.values()) for (const p of v.parts) p.geometry.dispose();
     for (const m of this.materials.values()) m.dispose();
-    for (const t of this.tints.values()) for (const m of t.values()) m.dispose();
+    for (const t of this.tints.values()) for (const m of t.values()) { m.userData.ownMap?.dispose(); m.dispose(); }
     this.models.clear(); this.materials.clear(); this.tints.clear();
   }
 }

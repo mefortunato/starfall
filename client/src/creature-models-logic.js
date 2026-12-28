@@ -85,3 +85,22 @@ export function checkSpecs(specs, kinds) {
 
 /** True when `?proccreatures` is in a query string. */
 export function procCreaturesRequested(search) { return /(^|[?&])proccreatures(=|&|$)/.test(search || ''); }
+
+/**
+ * Gives the blue parts of an image the owner's colour, keeping their light and shade (see `paint` in creature-models-data.js).
+ * px: RGBA bytes, changed in place; accent: [r, g, b] bytes. Returns how many pixels changed.
+ */
+export function repaint(px, accent, { over, full, bright }) {
+  let n = 0;
+  for (let i = 0; i < px.length; i += 4) {
+    const r = px[i], g = px[i + 1], b = px[i + 2];
+    if (b < 40 || b <= g || b <= r * over) continue;
+    const k = Math.min(1, (b / Math.max(1, r) - over) / (full - over)), light = b / 255 / bright;
+    for (let c = 0; c < 3; c++) {
+      const v = light <= 1 ? accent[c] * light : accent[c] + (255 - accent[c]) * Math.min(1, light - 1);
+      px[i + c] = Math.round(px[i + c] * (1 - k) + v * k);
+    }
+    n++;
+  }
+  return n;
+}

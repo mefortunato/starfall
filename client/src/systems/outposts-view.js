@@ -2,12 +2,11 @@
 // client's own colliders their walls, so movement prediction, shots and the camera see what the match sees.
 // The layout comes from map.outposts (the same seed gives the same pieces), so there is no wire traffic.
 //
-// Authored ruin kit (V.2e-b): masonry walls built of columns with broken, uneven crests, capstones and fallen blocks at
-// the foot; a watch platform with a rusted deck, posts and a half-collapsed roof frame; stepped ramp; rust-plate
-// barricades with ribs, braces and sandbags; wooden crates with planks and corner posts; loose rocks, cracked paving and
-// a toppled column in the clearing; grass tufts creeping over the walls. Weathered stone and rust, no faction colour.
-// One merged mesh per outpost (6 draw calls for the map) plus one instanced tuft mesh; the surface shader
-// (props.js surfaceMaterial) draws the masonry courses, rust streaks and wood grain from world position.
+// The look (art-direction "Abandoned outposts: target"): pale stone ring walls with broken crests, pilasters and end piers; a stone watch
+// platform carrying the pair's landmark (outpost-ruin.js: bell tower, windpump or broken dome); a paved plaza; village houses (Q.11 kit)
+// with holed, mossy roofs and bare rafters; ivy and grass over all of it. Weathered and neutral, no faction colour. One merged mesh per
+// outpost, one instanced mesh per kind of moving part (bell, rotor, sphere), the kits' meshes, and one instanced mesh each for tufts and ivy; the surface
+// shader (props.js surfaceMaterial) draws the masonry courses, rust streaks and wood grain from world position.
 // Colliders are the match's boxes and stay exactly as the shared system defines them.
 
 import * as THREE from 'three';
@@ -22,61 +21,25 @@ import { PROPKIT } from '../propkit-data.js';
 import { outpostCrateModel, crateTurn, fitScale, heightScale, outpostExtras, pickEntry } from '../propkit-logic.js';
 import { getPropKit, onPropKit } from '../propkit.js';
 import { getVillageKit, onVillageKit } from '../village-kit.js';
-import { outpostPlacements, VILLAGE_KINDS } from '../village-kit-logic.js';
+import { outpostPlacements, roofFrames, VILLAGE_KINDS } from '../village-kit-logic.js';
+import { RUIN } from '../outpost-ruin-data.js';
+import { PAL, pick, stream, weather, rusty, woody, stoneBox, arch, landmark, plaza, rafters, ivyGeometry } from '../outpost-ruin.js';
 
 const R = PROPS.ruin;
-const PAL = {
-  stone: R.palette.stone.map(col), stoneDark: col(R.palette.stoneDark), rust: R.palette.rust.map(col),
-  iron: col(R.palette.iron), wood: R.palette.wood.map(col), moss: col(R.palette.moss), dirt: col(R.palette.dirt),
-};
 const tmp = new THREE.Color();
-const pick = (list, k) => list[Math.min(list.length - 1, Math.floor(k * list.length))];
-
-/** Deterministic stream of [0, 1) from a seed (no Math.random: every client draws the same ruin). */
-function stream(seed) {
-  let n = 0;
-  return () => hash2(n++, seed | 0, 0x2f1d);
-}
-
-/** Weathers a stone geometry: per-vertex variation, sun-bleached crest, moss and damp stain at the foot. */
-function weather(g, base, ground, seed) {
-  g.computeBoundingBox();
-  const y0 = g.boundingBox.min.y, y1 = g.boundingBox.max.y;
-  paint(g, (x, y, z, nx, ny, nz, out) => {
-    const rel = Math.max(0, y - ground);
-    out.copy(base).multiplyScalar((0.9 + hash3(x, y, z, seed) * 0.16) * (1 + (LOOK.topLight - 1) * Math.min(1, (y - y0) / Math.max(0.01, y1 - y0))));
-    out.lerp(PAL.stoneDark, Math.max(0, 1 - rel / 1.4) * 0.3);                                   // damp, dark foot
-    const moss = Math.max(0, 1 - rel / LOOK.mossHeight) * (0.35 + hash3(x * 2, 0, z * 2, seed) * 0.4);
-    out.lerp(PAL.moss, Math.min(0.75, moss));
-    if (ny > 0.6) out.lerp(PAL.moss, 0.18 * hash3(x * 3, 1, z * 3, seed + 3));                    // lichen on top faces
-  });
-  return g;
-}
-
-/** Rust colouring: weathered orange-brown with darker pits and a pale dust at the top. */
-function rusty(g, base, seed) {
-  paint(g, (x, y, z, nx, ny, nz, out) => {
-    out.copy(base).multiplyScalar(0.82 + hash3(x, y, z, seed) * 0.34);
-    if (ny > 0.6) out.lerp(PAL.dirt, 0.25);
-  });
-  return g;
-}
-
-function woody(g, base, seed) {
-  paint(g, (x, y, z, nx, ny, nz, out) => { out.copy(base).multiplyScalar(0.85 + hash3(x, y, z, seed) * 0.3); if (ny > 0.6) out.multiplyScalar(1.1); });
-  return g;
-}
 
 /** Local (outpost-piece frame) to world: the pieces' yaw is a rotation about +y. */
 const toWorld = (p, lx, lz) => [p.x + lx * Math.cos(p.yaw) + lz * Math.sin(p.yaw), p.z - lx * Math.sin(p.yaw) + lz * Math.cos(p.yaw)];
 
 // ---------------------------------------------------------------- piece builders (local frame; geometry y is world height)
 
-function stoneBox(w, h, d, color, ground, seed, t = {}, surf = SURF.masonry) {
-  const g = slab(w, h, d, color, surf);
-  jitter(g, 0.03, seed); reshade(g);
-  place(g, t);
-  return weather(g, color, ground, seed);
+/** Ivy up both faces of a wall L long whose faces are `off` from its middle; ok(lx) keeps it off windows. */
+function climb(p, L, off, ground, h, rnd, out, ok = () => true, sides = [-1, 1]) {
+  const n = L * RUIN.ivy.perMetre;
+  for (const side of sides) for (let k = 0; k < n; k++) {
+    const u = rnd(), lx = (rnd() - 0.5) * (L - 0.8), s = 0.8 + rnd() * 0.5, tall = Math.min(1.25, h / RUIN.ivy.height * (0.7 + rnd() * 0.4));
+    if (u < Math.min(1, n - k) && ok(lx)) out.ivy.push({ lx, lz: side * off, y: ground - 0.05, ry: side > 0 ? 0 : Math.PI, s, tall });
+  }
 }
 
 function buildWall(p, ground, out) {
@@ -100,6 +63,19 @@ function buildWall(p, ground, out) {
     if (!y && rnd() < 0.3) out.tufts.push({ lx: cx, lz: (rnd() - 0.5) * T * 0.7, y: ch, s: 0.5 + rnd() * 0.4 });   // weeds on the crest
   }
   if (y) return;
+  if (!stub) {
+    // A string course (stones missing), pilasters, and a pier closing each end of the run.
+    const band = ground + p.h * 0.62;
+    for (let c = 0; c < n; c++) if (rnd() < 0.78) out.geos.push(stoneBox(w * 1.01, 0.16, T * 1.14, pick(PAL.stone, rnd()), ground, c + 130, { x: -p.hx + w * (c + 0.5), y: band }, SURF.plain));
+    const bays = Math.max(1, Math.round(L / 3));
+    for (let k = 1; k < bays; k++) out.geos.push(stoneBox(0.5, p.h * (0.6 + rnd() * 0.02), T * 1.26, base, ground, k + 150, { x: -p.hx + k * L / bays, y: bottom }));
+    for (const e of [-1, 1]) {
+      const h = p.h + (rnd() < 0.6 ? 0.3 : -0.25), px = e * (p.hx - 0.42);
+      out.geos.push(stoneBox(0.86, ground + h - bottom, T * 1.18, base, ground, 160 + e, { x: px, y: bottom }));
+      if (h > p.h) out.geos.push(stoneBox(1.02, 0.2, T * 1.34, pick(PAL.stone, rnd()), ground, 170 + e, { x: px, y: ground + h - 0.02, ry: (rnd() - 0.5) * 0.08 }, SURF.plain));
+    }
+  }
+  climb(p, L, T / 2, ground, p.h, rnd, out);
   // Foot dressing: grass along both faces and fallen blocks and stones.
   const tufts = Math.round(L * R.tuftsPerMetre * (stub ? 0.7 : 1));
   for (let i = 0; i < tufts; i++) {
@@ -126,22 +102,21 @@ function buildTower(p, ground, out) {
   out.geos.push(stoneBox(W, top - 0.3 - bottom, W, base, ground, 5, { y: bottom }));
   out.geos.push(stoneBox(W * 1.08, 0.5 + OUTPOSTS.below * 0.5, W * 1.08, PAL.stoneDark, ground, 6, { y: bottom }, SURF.plain));
   out.geos.push(stoneBox(W * 1.07, 0.16, W * 1.07, pick(PAL.stone, rnd()), ground, 7, { y: top - 0.46 }, SURF.plain));
-  // Rusted deck plates (one corner missing), then posts and a half-fallen roof frame.
-  const rust = pick(PAL.rust, rnd());
-  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    if (sx === 1 && sz === 1) continue;
-    out.geos.push(rusty(slab(p.hx * 0.98, 0.16, p.hx * 0.98, rust, SURF.metal, { x: sx * p.hx * 0.5, z: sz * p.hx * 0.5, y: top - 0.16 }), rust, 9 + sx + sz));
+  // Quoined corners, corbels under the deck, and a walled-up arch on the two outer faces.
+  for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) out.geos.push(stoneBox(0.7, p.h - 0.7, 0.7, pick(PAL.stone, rnd()), ground, 40 + sx + sz * 3, { x: sx * (p.hx - 0.24), z: sz * (p.hx - 0.24), y: ground }));
+  for (const ry of [0, Math.PI / 2]) {
+    const at = (x, z) => (ry ? { x: z, z: -x } : { x, z });
+    for (let k = 0; k < 6; k++) out.geos.push(stoneBox(0.3, 0.3, 0.3, base, ground, 60 + k, { ...at(-p.hx + 0.55 + k * (W - 1.1) / 5, p.hx + 0.02), y: top - 0.76, ry }, SURF.plain));
+    out.geos.push(stoneBox(1.5, 1.35, 0.1, PAL.stoneDark, ground, 70, { ...at(0, p.hx), y: ground + 0.4, ry }));
+    arch(out.geos, ground, 80 + p.k.length, { r: 0.76, ...at(0, p.hx + 0.04), y: ground + 1.72, ry, depth: 0.22, band: 0.3 });
+    out.geos.push(stoneBox(1.1, 0.5, 0.1, PAL.stoneDark, ground, 71, { ...at(0, p.hx), y: ground + 1.72, ry }));
   }
-  const posts = [[-1, -1, 2.0], [1, -1, 1.1], [-1, 1, 2.3], [1, 1, 0.5]];
-  for (const [sx, sz, hgt] of posts) {
-    const x = sx * (p.hx - 0.2), z = sz * (p.hx - 0.2);
-    out.geos.push(rusty(beam([x, top, z], [x, top + hgt, z], 0.16, PAL.iron, SURF.metal), PAL.iron, 20 + sx * 3 + sz));
-  }
-  const hi = (p.hx - 0.2);
-  out.geos.push(rusty(beam([-hi, top + 2.0, -hi], [-hi, top + 2.3, hi], 0.13, rust, SURF.metal), rust, 31));            // roof beam still standing
-  out.geos.push(rusty(beam([-hi, top + 2.3, hi], [hi * 0.3, top + 1.5, hi * 0.6], 0.1, rust, SURF.metal), rust, 32));    // hanging brace
-  out.geos.push(woody(slab(1.5, 0.05, 0.4, pick(PAL.wood, rnd()), SURF.wood, { x: -0.5, y: top + 0.04, z: 0.2, ry: 0.5 }), PAL.wood[0], 33));  // a fallen plank on the deck
-  for (let i = 0; i < 5; i++) out.tufts.push({ lx: (rnd() - 0.5) * W * 1.7, lz: (rnd() < 0.5 ? -1 : 1) * (p.hx + 0.2 + rnd() * 0.4), y: ground, s: 0.8 + rnd() * 0.6 });
+  // Worn deck, and the landmark on top of it.
+  out.geos.push(stoneBox(W * 0.99, 0.12, W * 0.99, pick(PAL.stone, rnd()), ground, 8, { y: top - 0.12 }, SURF.plain));
+  const seed = 300 + Math.floor(rnd() * 50);
+  out.moving = landmark(out.landmark, p.hx, top, ground, seed, out.geos);
+  climb(p, W, p.hx + 0.1, ground, p.h, rnd, out, (lx) => Math.abs(lx) > 0.9, [1]);
+  for (let i = 0; i < 9; i++) out.tufts.push({ lx: (rnd() - 0.5) * W * 1.7, lz: (rnd() < 0.5 ? -1 : 1) * (p.hx + 0.2 + rnd() * 0.4), y: ground, s: 0.8 + rnd() * 0.6 });
 }
 
 function buildRamp(p, ground, out) {
@@ -318,15 +293,23 @@ function buildClearing(o, ground, world) {
 
 /** Every geometry of one outpost in world space, plus the grass tufts to plant (world x, y, z, scale). */
 function outpostGeometry(o, ground, kit = null, vkit = null) {
-  const geos = [], tufts = [], props = [];
+  const geos = [], tufts = [], props = [], ivy = [];
+  let moving = null;
   for (const p of o.pieces) {
+    if (p.k === 'bwall') {   // ivy on the houses' outer walls, off the windows
+      const side = { ivy: [] }, rnd = stream(p.x * 3 + p.z * 11 + 9);
+      climb(p, p.hx * 2, p.hz - 0.08, ground, p.h, rnd, side, (lx) => p.mods[Math.max(0, Math.min(p.mods.length - 1, Math.floor((lx + p.hx) / OUTPOSTS.buildings.module)))].k === 'p', [1]);
+      for (const t of side.ivy) { const [x, z] = toWorld(p, t.lx, t.lz); ivy.push({ ...t, x, z, ry: p.yaw + t.ry }); }
+    }
     if (vkit && VILLAGE_KINDS.includes(p.k)) continue;   // drawn from the village kit
-    const local = { geos: [], tufts: [], props: [], kit };
+    const local = { geos: [], tufts: [], props: [], ivy: [], kit, landmark: RUIN.landmarks[o.pair % RUIN.landmarks.length], moving: null };
     BUILDERS[p.k](p, ground, local);
     for (const it of local.props) {
       const [x, z] = toWorld(p, it.lx, it.lz);
       props.push({ name: it.name, x, y: it.y, z, ry: p.yaw + it.ry, s: it.s });
     }
+    for (const t of local.ivy) { const [x, z] = toWorld(p, t.lx, t.lz); ivy.push({ ...t, x, z, ry: p.yaw + t.ry }); }
+    if (local.moving) { const [x, z] = toWorld(p, local.moving.x, local.moving.z); moving = { ...local.moving, x, z, ry: p.yaw + local.moving.ry }; }
     for (const g of local.geos) {
       g.rotateY(p.yaw);
       g.translate(p.x, 0, p.z);
@@ -345,6 +328,10 @@ function outpostGeometry(o, ground, kit = null, vkit = null) {
     villageList = v.placements;
     if (kit) for (const d of v.dishes) if (kit.has(d.model)) props.push({ name: d.model, x: d.x, y: ground + d.y, z: d.z, ry: d.ry, s: heightScale(kit.dims(d.model), d.size) });
   }
+  if (vkit) for (const f of roofFrames(o, (n) => vkit.dims(n))) {
+    rafters(geos, (g) => { g.rotateY(f.ry); return g.translate(f.x, ground, f.z); }, f.w, f.len, f.y, f.rise, Math.round(f.tone * 1e4), f.keep);
+  }
+  plaza(geos, o, ground, Math.round(o.x * 7 + o.z), (x, z) => !blocked(o.pieces, x, z, RUIN.plaza.clear));
   buildClearing(o, ground, world);
   if (kit) {
     // Extra dressing (lockers, shelves, a tarped crate, ...) from its own seeded stream, off every footprint.
@@ -353,7 +340,20 @@ function outpostGeometry(o, ground, kit = null, vkit = null) {
       props.push({ name: e.name, x: e.x, y: ground - 0.02, z: e.z, ry: e.ry, rz: e.lean, s: heightScale(kit.dims(e.name), e.size) });
     }
   }
-  return { geos, tufts, props, village: villageList };
+  return { geos, tufts, props, ivy, moving, village: villageList };
+}
+
+const dummy = new THREE.Object3D();
+/** Sets a moving part's instances for time t (s): a rotor spins, a bell sways, a sphere turns. */
+function pose({ mesh, kind, at }, t) {
+  const M = RUIN.motion;
+  at.forEach((a, i) => {
+    dummy.position.set(a.x, a.y, a.z);
+    dummy.rotation.set(kind === 'sway' ? Math.sin(t * M.swayRate) * M.sway : 0, a.ry + (kind === 'turn' ? t * M.rotor * 0.4 : 0), kind === 'spin' ? t * M.rotor : 0, 'YXZ');
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
 }
 
 export default function outposts(game) {
@@ -363,10 +363,13 @@ export default function outposts(game) {
   game.scene.add(group);
   const material = surfaceMaterial({ roughness: LOOK.roughness });
   const tuftMat = vegMaterial({ amount: 0.12, speed: 1.1 });
+  const ivyMat = vegMaterial({ amount: RUIN.ivy.sway, speed: 1.4 });
+  const movingMat = surfaceMaterial({ space: 'geometry', roughness: LOOK.roughness });
   let meshes = [];
   const solids = [];
   let kitMeshes = [];   // Essentials Kit props (Q.10) and the village kit (Q.11): per outpost, merged per material
-  let tuftMesh = null;
+  let tuftMesh = null, ivyMesh = null;
+  let movers = [];      // bells, rotors, spheres: { mesh (instanced), kind, at }
   let sources = [];     // per-outpost geometry, kept to build one merged mesh for the commander's view on Low
   let merged = null;
   const grounds = list.map((o) => outpostGround(game.terrain, o));
@@ -374,13 +377,14 @@ export default function outposts(game) {
 
   /** Builds (or rebuilds, when the props kit arrives late) every mesh of every outpost. */
   function build(kit, vkit) {
-    const allTufts = [];
+    const allTufts = [], allIvy = [], moves = [];
     sources = [];
     list.forEach((o, i) => {
-      const { geos, tufts, props: kitProps, village } = outpostGeometry(o, grounds[i], kit, vkit);
+      const { geos, tufts, ivy, moving, props: kitProps, village } = outpostGeometry(o, grounds[i], kit, vkit);
       allTufts.push(...tufts);
+      allIvy.push(...ivy);
       // Kit props: merged per material for each outpost (a handful of draw calls, and a far outpost's props are culled whole).
-      if (kit && kitProps.length) for (const m of kit.merged(kitProps)) { kitMeshes.push(m); group.add(m); }
+      if (kit && kitProps.length) for (const m of kit.merged(kitProps, { fade: RUIN.props })) { kitMeshes.push(m); group.add(m); }
       if (vkit && village) for (const m of vkit.merged(village, grounds[i])) { kitMeshes.push(m); group.add(m); }
       const geometry = merge(geos);
       sources.push(geometry);
@@ -391,7 +395,35 @@ export default function outposts(game) {
       mesh.matrixAutoUpdate = false;
       group.add(mesh);
       meshes.push(mesh);
+      if (moving) moves.push(moving);
     });
+    // The moving parts: one instanced mesh per kind (both halves of a pair carry the same landmark).
+    for (const kind of new Set(moves.map((m) => m.kind))) {
+      const at = moves.filter((m) => m.kind === kind);
+      for (const m of at.slice(1)) for (const g of m.geos) g.dispose();
+      const mesh = new THREE.InstancedMesh(merge(at[0].geos), movingMat, at.length);
+      mesh.name = `outpost-${kind}`;
+      mesh.castShadow = true;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      const mover = { mesh, kind, at: at.map(({ x, y, z, ry }) => ({ x, y, z, ry })) };
+      pose(mover, 0);
+      mesh.computeBoundingSphere();
+      group.add(mesh);
+      movers.push(mover);
+    }
+    if (allIvy.length) {
+      ivyMesh = new THREE.InstancedMesh(ivyGeometry(), ivyMat, allIvy.length);
+      const o3 = new THREE.Object3D(), c = new THREE.Color();
+      allIvy.forEach((t, i) => {
+        o3.position.set(t.x, t.y, t.z); o3.rotation.set(0, t.ry, 0); o3.scale.set(t.s, t.tall, 1); o3.updateMatrix();
+        ivyMesh.setMatrixAt(i, o3.matrix);
+        ivyMesh.setColorAt(i, c.setScalar(0.8 + hash2(i, 6, 79) * 0.4));
+      });
+      ivyMesh.computeBoundingSphere();
+      ivyMesh.name = 'outpost-ivy';
+      ivyMesh.receiveShadow = true;
+      group.add(ivyMesh);
+    }
     // Grass over the ruin: one instanced mesh for the whole map.
     if (allTufts.length) {
       const geo = tuftGeometry({ blades: 14, radius: 0.24, height: 0.7, width: 0.045, seed: 11, root: "#3a6a2c", mid: "#6a9a40", tip: "#b8d276" });
@@ -415,7 +447,9 @@ export default function outposts(game) {
     for (const m of kitMeshes) { group.remove(m); m.geometry.dispose(); }   // the kit owns the materials
     if (merged) { group.remove(merged); merged.geometry.dispose(); merged = null; }
     if (tuftMesh) { group.remove(tuftMesh); tuftMesh.geometry.dispose(); tuftMesh.dispose(); tuftMesh = null; }
-    meshes = []; kitMeshes = []; sources = [];
+    if (ivyMesh) { group.remove(ivyMesh); ivyMesh.geometry.dispose(); ivyMesh.dispose(); ivyMesh = null; }
+    for (const m of movers) { group.remove(m.mesh); m.mesh.geometry.dispose(); m.mesh.dispose(); }
+    meshes = []; kitMeshes = []; sources = []; movers = [];
   }
 
   // The kits usually arrive before a match starts; when one arrives late the ruins are rebuilt once with it.
@@ -435,6 +469,8 @@ export default function outposts(game) {
     }
     if (merged) merged.visible = on;
     for (const m of meshes) m.visible = !on;
+    if (ivyMesh) ivyMesh.visible = !on;
+    for (const m of movers) m.mesh.visible = !on;
     for (const m of kitMeshes) m.visible = !on;   // the commander's merged view on Low skips the kit props too (draw calls)
   }
   const offQuality = onQualityChange(() => { setMerged(false); });
@@ -445,7 +481,9 @@ export default function outposts(game) {
       if (!meshes.length) return;
       const want = commanderMerge();
       if (want !== !!(merged && merged.visible)) setMerged(want);
-      if (tuftMesh) tuftMat.userData.uTime.value = performance.now() / 1000;
+      const t = performance.now() / 1000;
+      tuftMat.userData.uTime.value = ivyMat.userData.uTime.value = t;
+      for (const m of movers) if (m.mesh.visible) pose(m, t);
     },
     dispose() {
       offQuality();
@@ -455,6 +493,8 @@ export default function outposts(game) {
       teardown();
       material.dispose();
       tuftMat.dispose();
+      ivyMat.dispose();
+      movingMat.dispose();
       game.scene.remove(group);
     },
   };

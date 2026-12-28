@@ -4,8 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { CREATURE_MODELS, CREATURE_VIEW, CLIP_STATES, KIT_MODELS } from '../client/src/creature-models-data.js';
-import { creatureSpec, clipFor, fitTimeScale, locomotion, attackPlan, mixerRate, checkSpecs, procCreaturesRequested } from '../client/src/creature-models-logic.js';
+import { CREATURE_MODELS, CREATURE_VIEW, CLIP_STATES, KIT_MODELS, OWN_MODELS } from '../client/src/creature-models-data.js';
+import { creatureSpec, clipFor, fitTimeScale, locomotion, attackPlan, mixerRate, checkSpecs, procCreaturesRequested, repaint } from '../client/src/creature-models-logic.js';
 import { CreatureRig } from '../client/src/creatures.js';
 import { ALIEN_TYPES, ALIENS } from '../shared/game/aliens-data.js';
 import { PET_KINDS, PETS } from '../shared/game/pets-data.js';
@@ -19,11 +19,11 @@ test('every alien type and pet kind has an entry: a model, or null for the proce
 });
 
 test('every model entry names a model of the build list and maps every state to a clip or a defined fallback', () => {
-  const names = new Set(KIT_MODELS.map((m) => m.name));
+  const names = new Set([...KIT_MODELS, ...OWN_MODELS].map((m) => m.name));
   for (const k of KINDS) {
     const s = creatureSpec(k);
     if (!s) continue;
-    assert.ok(names.has(s.model), `${k}: ${s.model} is not in KIT_MODELS`);
+    assert.ok(names.has(s.model), `${k}: ${s.model} is in neither KIT_MODELS nor OWN_MODELS`);
     for (const st of CLIP_STATES) {
       const c = clipFor(s, st);
       if (st === 'idle' || st === 'walk' || st === 'run' || st === 'attack') assert.ok(c, `${k}: ${st} has no clip`);   // walk/run fall back to idle
@@ -46,13 +46,15 @@ test('the models are sized to the hit boxes (presentation never drifts far from 
   }
 });
 
-test('the clips the data maps exist in the built creatures.glb, and the file is small', () => {
-  const file = new URL('../client/public/models/creatures.glb', import.meta.url);
-  const b = fs.readFileSync(file);
-  assert.ok(b.length < 3 * 1024 * 1024, `creatures.glb is ${b.length} bytes`);
-  const j = JSON.parse(b.slice(20, 20 + b.readUInt32LE(12)).toString());
-  const clips = new Set(j.animations.map((a) => a.name));
-  const nodes = new Set(j.scenes[j.scene ?? 0].nodes.map((n) => j.nodes[n].name));
+test('the clips the data maps exist in the built files, and the files are small', () => {
+  const clips = new Set(), nodes = new Set();
+  for (const [url, max] of [['/models/creatures.glb', 3072], ...OWN_MODELS.map((m) => [m.url, 640])]) {
+    const b = fs.readFileSync(new URL(`../client/public${url}`, import.meta.url));
+    assert.ok(b.length < max * 1024, `${url} is ${b.length} bytes`);
+    const j = JSON.parse(b.slice(20, 20 + b.readUInt32LE(12)).toString());
+    for (const a of j.animations) clips.add(a.name);
+    for (const n of j.scenes[j.scene ?? 0].nodes) nodes.add(j.nodes[n].name);
+  }
   for (const k of KINDS) {
     const s = CREATURE_MODELS[k];
     if (!s) continue;
@@ -198,4 +200,13 @@ test('rig: a frozen mixer does not move, a slow one catches up', () => {
   let moved = false;
   for (let i = 0; i < CREATURE_VIEW.slowEvery; i++) { r.update(0.1, 'slow'); moved ||= r.cur.time !== t0; }
   assert.ok(moved);
+});
+
+test('repaint: blue parts take the owner colour with their shading, everything else stays', () => {
+  const rule = CREATURE_MODELS.beast.paint, hi = Math.round(rule.bright * 255);
+  const px = Uint8Array.from([20, 100, hi, 255, 10, 50, hi / 2, 255, 150, 80, 50, 255, 90, 80, 75, 255, 20, 25, 30, 255]);
+  assert.equal(repaint(px, [250, 130, 40], rule), 2);
+  assert.ok(Math.abs(px[0] - 250) <= 2 && Math.abs(px[1] - 130) <= 2 && Math.abs(px[2] - 40) <= 2, 'a plate of the usual brightness: the colour itself');
+  assert.ok(Math.abs(px[4] - 125) <= 2 && Math.abs(px[5] - 65) <= 2, 'half as bright: half the colour');
+  assert.deepEqual([...px.slice(8)], [150, 80, 50, 255, 90, 80, 75, 255, 20, 25, 30, 255], 'fur, stone and shadow untouched');
 });
