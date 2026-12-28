@@ -32,6 +32,6 @@ export const FLORA = Object.freeze({
   padEdge: Object.freeze({ inner: -2, outer: 12, boost: 2.4 }),  // m from a base flat's radius: denser tufts fringing the pad
   // Keep-out beyond a flat's radius (m), by the flat's id prefix. A negative number lets flora grow inside the flat
   // (the pad fringe), a positive one keeps a margin around the clearing.
-  clear: Object.freeze({ base: -9, well: 2.5, nest: 1, outpost: -3, default: 0 }),
+  clear: Object.freeze({ base: -9, well: 2.5, nest: -4, outpost: -3, default: 0 }),
   colors: Object.freeze({ root: '#3a6a2c', mid: '#6a9a40', tip: '#b8d276' }),
 });

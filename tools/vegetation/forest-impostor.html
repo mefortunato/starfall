@@ -1,0 +1,42 @@
+<!doctype html><meta charset="utf-8"><script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script><body><script type="module">
+import * as THREE from 'three';
+// Leaves are finer than a texel here. Averaging them gives smooth lumps, so each texel shows mostly one of its samples (as in leafy-mips.py).
+const cfg = await (await fetch('/__cfg')).json(), I = cfg.IMPOSTOR, SS = 4, T = I.tile * SS;
+const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, preserveDrawingBuffer: true }); renderer.setSize(T, T); renderer.setClearColor(0, 0); renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+const buf = await (await fetch('/forest.bin')).arrayBuffer(), n = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), base = 4 + n;
+const load = async (f) => { const t = await new THREE.TextureLoader().loadAsync(f); t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; return t; };
+const leaf = await load('/textures/forest_leaf.webp');
+const mat = (wood, pass) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { t: { value: leaf } }, vertexColors: true,
+  vertexShader: 'attribute vec4 col; varying vec2 u; varying vec3 n; varying vec4 c; void main(){ u = uv; n = normal; c = col; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+  fragmentShader: `uniform sampler2D t; varying vec2 u; varying vec3 n; varying vec4 c; void main(){ vec4 k = ${wood ? 'vec4(pow(c.rgb, vec3(2.2)), 1.)' : 'texture2D(t, u); k.rgb = pow(k.rgb, vec3(2.2)) * c.rgb * 1.2'}; if (k.a < .42) discard;
+    ${pass ? 'gl_FragColor = vec4(normalize(n) * .5 + .5, 1.);' : 'gl_FragColor = vec4(pow(k.rgb * mix(0.35, 1., c.a), vec3(1. / 2.2)), 1.);'} }` });
+for (const [name, p] of Object.entries(head.plants)) {
+  if (p.bush) continue;
+  const L = p.lods[0], g = new THREE.BufferGeometry(), arr = (T, [o, c]) => new T(buf, base + o, c);
+  const pos = arr(Int16Array, L.position), P = new Float32Array(pos.length / 4 * 3); for (let v = 0; v < pos.length / 4; v++) for (let a = 0; a < 3; a++) P[v * 3 + a] = pos[v * 4 + a] / 32767 * p.scale;
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(arr(Int8Array, L.normal), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(arr(Uint16Array, L.uv), 2, true)); g.setAttribute('col', new THREE.BufferAttribute(arr(Uint8Array, L.color), 4, true));
+  g.setIndex(new THREE.BufferAttribute(arr(Uint16Array, L.index), 1)); g.addGroup(0, L.wood, 0); g.addGroup(L.wood, Infinity, 1);
+  const half = Math.max(p.height * 0.54, p.radius * 1.08), cam = new THREE.OrthographicCamera(-half, half, half, -half, -60, 60), mid = p.height * 0.5;
+  for (const pass of [0, 1]) {
+    const scene = new THREE.Scene(); scene.add(new THREE.Mesh(g, [mat(true, pass), mat(false, pass)]));
+    const sheet = document.createElement('canvas'); sheet.width = I.az * I.tile; sheet.height = I.el.length * I.tile; const c2 = sheet.getContext('2d'); c2.imageSmoothingQuality = 'high';
+    const pick = document.createElement('canvas'); pick.width = pick.height = I.tile; const px = pick.getContext('2d'), gl = renderer.getContext(), raw = new Uint8Array(T * T * 4); let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    I.el.forEach((el, r) => { for (let a = 0; a < I.az; a++) {
+      const f = a / I.az * Math.PI * 2, e = el * Math.PI / 180, d = new THREE.Vector3(Math.sin(f) * Math.cos(e), Math.sin(e), Math.cos(f) * Math.cos(e));
+      cam.position.copy(d).add(new THREE.Vector3(0, mid, 0)); cam.lookAt(0, mid, 0); cam.updateMatrixWorld(); renderer.render(scene, cam);
+      gl.readPixels(0, 0, T, T, gl.RGBA, gl.UNSIGNED_BYTE, raw); seed = 7 + a + r * I.az;   // the same samples in both passes
+      const im = px.createImageData(I.tile, I.tile);
+      for (let y = 0; y < I.tile; y++) for (let x = 0; x < I.tile; x++) {
+        const at = (i, j) => ((T - 1 - (y * SS + j)) * T + x * SS + i) * 4, one = at(Math.floor(rnd() * SS), Math.floor(rnd() * SS)), o = (y * I.tile + x) * 4, m = [0, 0, 0, 0];
+        for (let j = 0; j < SS; j++) for (let i = 0; i < SS; i++) { const k = at(i, j), al = raw[k + 3]; m[3] += al; for (let c = 0; c < 3; c++) m[c] += raw[k + c] * al; }
+        const cover = m[3] / (SS * SS), solid = raw[one + 3] > 0;
+        for (let c = 0; c < 3; c++) { const mean = m[3] ? m[c] / m[3] : 0; im.data[o + c] = solid ? mean * 0.4 + raw[one + c] * 0.6 : mean; }
+        im.data[o + 3] = cover * 0.45 + raw[one + 3] * 0.55;
+      }
+      px.putImageData(im, 0, 0); c2.drawImage(pick, a * I.tile, r * I.tile);
+    } });
+    await fetch(`/__save/imp_${name}_${pass}.png?half=${half}`, { method: 'POST', body: await new Promise((r) => sheet.toBlob(r)) });
+  }
+}
+await fetch('/__save/done', { method: 'POST', body: 'x' });
+</script>

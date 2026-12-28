@@ -4,16 +4,18 @@
 import * as THREE from 'three';
 import { CHUNK_SIZE, SEA_LEVEL } from '../../shared/constants.js';
 import { hash2 } from '../../shared/terrain.js';
+import { LOOK } from './look-data.js';
 import { getQuality, viewRadiusFor } from './quality.js';
-import { createTerrainMaterial, setTerrainDetail } from './terrain-material.js';
+import { createTerrainMaterial, farGroundMaterial, setGroundMap, setTerrainDetail } from './terrain-material.js';
 import { Trees } from './trees.js';
 import { Ponds } from './ponds.js';
 import { Flora } from './flora.js';
-import { VEGETATION as VEG } from './vegetation-data.js';
+import { FOREST } from './forest-data.js';
 import { pickWeighted } from './vegetation-logic.js';
-import { onNatureKit } from './vegetation.js';
+import { onForestKit } from './forest-kit.js';
 import { buildBasePads, grassOnly } from './base-pad.js';
 import { GrassField } from './grass-field.js';
+import { GroundMap } from './ground-map.js';
 import { rockGeometry, surfaceMaterial } from './props.js';
 
 // View radius (chunks in each direction) and mesh detail (quads per chunk edge) come from the
@@ -21,6 +23,9 @@ import { rockGeometry, surfaceMaterial } from './props.js';
 const MAX_VIEW_RADIUS = 8;   // chunks
 const SHADOW_SLACK = 1.35;   // chunks within shadowExtent x this of the camera cast shadows
 const BUILDS_PER_FRAME = 2;  // limits stutter while moving fast
+const BACKDROP_STEP = 8;     // m between the vertices of the far ground (a divisor of CHUNK_SIZE)
+const BACKDROP_TILES = 6;    // tiles of it along each side, skipped when out of view
+const BACKDROP_BEYOND = 90;  // m of it past the arena radius
 const PROP_CELL = 8;         // prop scatter grid inside a chunk
 
 export class World {
@@ -49,16 +54,16 @@ export class World {
     if (this.pads) scene.add(this.pads);
     this.groundMat = createTerrainMaterial();
     setTerrainDetail(this.groundMat, getQuality().terrainDetail, getQuality().terrainShader);
+    this.backdrop = null;   // the land beyond the streamed chunks, coarse (buildBackdrop)
 
     // Shared prop geometry and materials (reused by every chunk).
     // Boulders: one squashed, jittered icosahedron, instanced per chunk.
     this.rockGeo = rockGeometry(1, 17, { detail: 1, squash: 0.62, moss: 0.4 }).translate(0, 0.1, 0);
     this.rockMat = surfaceMaterial({ roughness: 1 });
-    this.rockVariants = null;   // Q.6: the nature kit's boulders once loaded (geometry + material per model)
-    onNatureKit((kit) => {
-      const list = VEG.propRocks.map((e) => ({ name: e.name, lod: kit.variant(e.name, e.scale, null)?.lods[0] }));
-      if (list.some((r) => !r.lod)) return;
-      this.rockVariants = list.map((r) => ({ geometry: r.lod.geometry, material: r.lod.materials }));
+    this.rockVariants = null;   // the forest kit's scanned rocks once loaded (geometry + material each)
+    onForestKit((kit) => {
+      if (this.gone) return;
+      this.rockVariants = FOREST.under.boulders.map((e) => kit.rock(e.name, 1));
       // Chunks built before the kit arrived are rebuilt with the new boulders.
       for (const chunk of this.chunks.values()) chunk.stale = true;
       this.center = null;
@@ -74,6 +79,7 @@ export class World {
   /** Changes draw distance and mesh detail; chunks are rebuilt or streamed on the next update(). */
   setDetail({ viewRadius = this.viewRadius, segments = this.segments, propRadius = this.propRadius, shadowExtent = this.shadowExtent, terrainDetail = getQuality().terrainDetail, terrainShader = getQuality().terrainShader } = {}) {
     setTerrainDetail(this.groundMat, terrainDetail, terrainShader);
+    for (const { mesh } of this.backdrop?.tiles ?? []) mesh.material = farGroundMaterial(this.groundMat);
     this.trees.setDetail(getQuality());
     this.ponds.setDetail(getQuality());
     this.flora.setDetail(getQuality());
@@ -92,9 +98,11 @@ export class World {
     this.center = null; // re-plan on the next update
   }
 
-  update(pos) {
-    this.trees.update(pos, performance.now() / 1000);
-    this.ponds.update(performance.now() / 1000, pos.y === 0);
+  /** pos: the view's focus (the camera, or the commander's ground target at y = 0); eye: the camera. */
+  update(pos, eye = pos) {
+    this.mapGround();
+    this.trees.update(pos, performance.now() / 1000, eye);
+    this.ponds.update(performance.now() / 1000, pos.y === 0, eye);
     // The commander's view passes its ground target (y = 0); a soldier's camera is always above the terrain.
     this.flora.update(pos, performance.now() / 1000, pos.y === 0);
     this.grass.update(pos, performance.now() / 1000, pos.y === 0);
@@ -122,6 +130,8 @@ export class World {
         }
       }
       this.pending.sort((a, b) => b.d - a.d); // pop() takes the nearest
+      if (!this.backdrop) this.buildBackdrop();
+      this.clipBackdrop(cx, cz);
     }
 
     for (let i = 0; i < BUILDS_PER_FRAME && this.pending.length; i++) {
@@ -148,6 +158,7 @@ export class World {
 
   /** Builds everything at once (used for the first frame so the player never sees a void). */
   warmUp(pos, radius = 2) {
+    this.mapGround();
     const cx = Math.floor(pos.x / CHUNK_SIZE), cz = Math.floor(pos.z / CHUNK_SIZE);
     for (let dz = -radius; dz <= radius; dz++) {
       for (let dx = -radius; dx <= radius; dx++) {
@@ -157,13 +168,76 @@ export class World {
     }
   }
 
-  buildChunk(cx, cz, props = true) {
-    const t = this.terrain;
-    const group = new THREE.Group();
-    const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
-    const SEGMENTS = this.segments;
-    const step = CHUNK_SIZE / SEGMENTS;
-    const n = SEGMENTS + 1;
+  /** Exposure for an eye at `eye`: eyes open up under a closed canopy (LOOK.adapt), and settle over a second or so. */
+  exposureAt(eye, dt) {
+    const A = LOOK.adapt, base = getQuality().exposure;
+    if (!this.groundMap) return base;
+    let cover = 0;
+    for (const [x, z] of [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]]) cover += this.groundMap.coverAt(eye.x + x, eye.z + z) / 5;
+    const low = Math.min(1, Math.max(0, 1 - (eye.y - this.terrain.heightAt(eye.x, eye.z) - A.height[0]) / (A.height[1] - A.height[0])));
+    const want = cover * low, cut = !this.eyeWas || this.eyeWas.distanceTo(eye) > 20;     // a jump of the camera settles at once
+    const k = cut ? 1 : 1 - Math.exp(-dt / A.seconds);
+    (this.eyeWas ??= new THREE.Vector3()).copy(eye);
+    this.shadeSeen = (this.shadeSeen ?? 0) + (want - (this.shadeSeen ?? 0)) * k;
+    return base * (1 + A.gain * this.shadeSeen);
+  }
+
+  /** The canopy and water map of the arena, once: after `clearing` is set, before anything is drawn. */
+  mapGround() {
+    if (this.groundMap) return;
+    this.groundMap = new GroundMap(this.trees.grow(), this.ponds.list);
+    this.flora.canopy = this.grass.canopy = (x, z) => this.groundMap.coverAt(x, z);
+    setGroundMap(this.groundMat, this.groundMap.texture);
+  }
+
+  /**
+   * The whole arena once more, coarse: tiles that share one vertex grid, so those out of view are skipped. Quads under loaded chunks are
+   * left out (the indices are refilled when the centre moves), and the rest is drawn after the ground and trees that may hide it.
+   */
+  buildBackdrop() {
+    const t = this.terrain, S = BACKDROP_STEP, R = Math.ceil(((t.arena?.radius ?? 512) + BACKDROP_BEYOND) / CHUNK_SIZE) * CHUNK_SIZE, n = (R * 2) / S;
+    const grid = this.groundGeometry(-R, -R, S, n + 1), size = Math.ceil(n / BACKDROP_TILES), group = new THREE.Group(), tiles = [];
+    const P = grid.attributes.position.array, box = new THREE.Box3(), v = new THREE.Vector3();
+    group.name = 'ground-far';
+    for (let j0 = 0; j0 < n; j0 += size) for (let i0 = 0; i0 < n; i0 += size) {
+      const i1 = Math.min(n, i0 + size), j1 = Math.min(n, j0 + size), geo = new THREE.BufferGeometry();
+      for (const [name, attribute] of Object.entries(grid.attributes)) geo.setAttribute(name, attribute);
+      geo.setIndex(new THREE.BufferAttribute(new Uint32Array((i1 - i0) * (j1 - j0) * 6), 1).setUsage(THREE.DynamicDrawUsage));
+      box.makeEmpty();
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) box.expandByPoint(v.fromArray(P, (j * (n + 1) + i) * 3));
+      geo.boundingBox = box.clone();
+      geo.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+      const mesh = new THREE.Mesh(geo, farGroundMaterial(this.groundMat));
+      mesh.renderOrder = 4;            // before the sky (5), after everything else that is solid
+      mesh.receiveShadow = false;
+      group.add(mesh);
+      tiles.push({ mesh, i0, i1, j0, j1 });
+    }
+    this.backdrop = { group, tiles, all: grid.index.array, n, R, S };
+    this.scene.add(group);
+  }
+
+  /** Leaves out what the chunks around (cx, cz) cover, but for a rim that hides the seam. */
+  clipBackdrop(cx, cz) {
+    const b = this.backdrop, r = this.viewRadius, lo = [(cx - r) * CHUNK_SIZE, (cz - r) * CHUNK_SIZE], hi = [(cx + r + 1) * CHUNK_SIZE, (cz + r + 1) * CHUNK_SIZE];
+    for (const { mesh, i0, i1, j0, j1 } of b.tiles) {
+      const index = mesh.geometry.index;
+      let k = 0;
+      for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
+        const x = -b.R + i * b.S, z = -b.R + j * b.S;
+        if (x >= lo[0] && x + b.S <= hi[0] && z >= lo[1] && z + b.S <= hi[1]) continue;
+        index.array.set(b.all.subarray((j * b.n + i) * 6, (j * b.n + i + 1) * 6), k);
+        k += 6;
+      }
+      index.needsUpdate = true;
+      mesh.geometry.setDrawRange(0, k);
+      mesh.visible = k > 0;
+    }
+  }
+
+  /** An n x n vertex grid of ground from (x0, z0), `step` m apart. */
+  groundGeometry(x0, z0, step, n) {
+    const t = this.terrain, SEGMENTS = n - 1;
 
     const positions = new Float32Array(n * n * 3);
     const colors = new Float32Array(n * n * 3);
@@ -212,7 +286,13 @@ export class World {
     geo.setIndex(new THREE.BufferAttribute(indices, 1));
     geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     geo.computeBoundingSphere();
+    return geo;
+  }
 
+  buildChunk(cx, cz, props = true) {
+    const group = new THREE.Group();
+    const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
+    const geo = this.groundGeometry(x0, z0, CHUNK_SIZE / this.segments, this.segments + 1);
     const ground = new THREE.Mesh(geo, this.groundMat);
     ground.receiveShadow = true;
     ground.castShadow = true;
@@ -265,7 +345,7 @@ export class World {
     };
     const stretch = (sc, it) => sc.set(it.s * 1.2, it.s, it.s);
     if (this.rockVariants) {
-      this.rockVariants.forEach((rv, i) => addInstanced(rv.geometry, rv.material, rocks.filter((r) => pickWeighted(VEG.propRocks, r.pick) === i), stretch));
+      this.rockVariants.forEach((rv, i) => addInstanced(rv.geometry, rv.material, rocks.filter((r) => pickWeighted(FOREST.under.boulders, r.pick) === i), stretch));
     } else addInstanced(this.rockGeo, this.rockMat, rocks, stretch);
 
     // Landmark obelisks: rare, tall, with glowing bands you can see from far away.
@@ -292,15 +372,18 @@ export class World {
   }
 
   dispose() {
+    this.gone = true;
     for (const chunk of this.chunks.values()) this.disposeChunk(chunk);
     this.chunks.clear();
     this.trees?.dispose?.();
     this.ponds?.dispose?.();
     this.flora?.dispose?.();
     this.grass?.dispose?.();
+    if (this.backdrop) { this.backdrop.group.removeFromParent(); for (const { mesh } of this.backdrop.tiles) mesh.geometry.dispose(); }
     this.pads?.traverse?.((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
     this.pads?.removeFromParent?.();
     this.groundMat?.dispose?.();
+    this.groundMap?.dispose();
     this.rockGeo?.dispose?.();
     this.rockMat?.dispose?.();
     this.obeliskGeo?.dispose?.();

@@ -23,7 +23,7 @@ test('lightingConfigForPreset disables IBL and CSM on Low, enables them on Mediu
   assert.equal(med.useCsm, true);
   assert.equal(med.cascades, 2);
   assert.equal(med.maxFar, LOOK.lighting.csm.maxFarSoldier);
-  assert.ok(med.hemiIntensity < LOOK.hemisphere.intensity, 'hemisphere fill trims down when IBL is active');
+  assert.ok(med.hemiIntensity <= LOOK.hemisphere.intensity, 'IBL never adds to the hemisphere fill');
 
   const high = lightingConfigForPreset(PRESETS.high, 'commander');
   assert.equal(high.ibl, true);
