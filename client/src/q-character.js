@@ -29,6 +29,7 @@ import { getRace } from '../../shared/races.js';
 import { Q_MODEL, Q_CLIPS, Q_MOTION, Q_BONES, Q_LOOK_BY_RACE, Q_GAIT, Q_ACTION, Q_DEATH, Q_LOD } from './q-character-data.js';
 import { Q_ACCENT, Q_RACE_LOOK, pickLook, lookPrefs } from './q-race-data.js';
 import { makeLocoState, locoStep, torsoTwist, gaitStep, weaponUp, curve } from './q-locomotion.js';
+import { FootPlant, swingStride, strideAngle } from './foot-plant.js';
 import { BladeLayer } from './blade-moves.js';
 import { OFF_HOLDS, OFF_CURL, SHRUG, FREE_HAND } from './blade-moves-data.js';
 import { ARM_RIG } from './blade-arms-data.js';
@@ -187,7 +188,7 @@ export class QCharacter extends Character {
     this.aimP = 0;
     this.phase = 0; this.up = 1; this.sinceShot = Infinity;
     this.lean = { vx: 0, vz: 0, f: 0, l: 0 }; this.sink = { x: 0, v: 0 }; this.feet = [0, 0, 0];
-    this.air = 'none'; this.airT = 0;
+    this.air = 'none'; this.airT = 0; this.plant = new FootPlant(Q_MOTION.plant); this.strideTurn = 0;
     this.w = {};            // smoothed layer weights
     this.hitT = -1; this.hitAmp = 0;
     this.deathYaw = 0;
@@ -301,7 +302,7 @@ export class QCharacter extends Character {
       scene, skeleton, mixer, acts, faction, hips: get(Q_BONES.hips), bones, asset, chest: get('spine_03'), clavicle: get('clavicle_r'), shoulder: get('upperarm_r'),
       driven: [...Q_BONES.spine.map(get), get(Q_BONES.neck), get(Q_BONES.head), get('upperarm_l'), get('upperarm_r')],
       hands: { l: handRest(bones, 'l', B.id), r: handRest(bones, 'r', B.id) },   // the skeleton stands in its rest pose here
-      legs: ['l', 'r'].map((x) => Object.assign(limbRest(bones, [`thigh_${x}`, `calf_${x}`, `foot_${x}`]), { hinge: new THREE.Vector3(1, 0, 0), ball: get(`ball_${x}`) })),
+      legs: ['l', 'r'].map((x) => limbRest(bones, [`thigh_${x}`, `calf_${x}`, `foot_${x}`])).map((L, i) => Object.assign(L, { hinge: new THREE.Vector3(1, 0, 0), ball: get(`ball_${i ? 'r' : 'l'}`), home: L.at(`ball_${i ? 'r' : 'l'}`) })),   // home: where the ball of the foot rests
       twist: makeTwister(), k,
       meleeLen: asset.clips.arms[Q_CLIPS[Q_ACTION.swingClip]].duration,
       hitLen: asset.clips.upper[Q_CLIPS.hit].duration,
@@ -383,7 +384,7 @@ export class QCharacter extends Character {
   relocate() {
     super.relocate();
     if (!this.pos) return;
-    this.pos.ok = false; this.aimOk = false; this.air = 'none';
+    this.pos.ok = false; this.aimOk = false; this.air = 'none'; this.plant.reset();
     this.lean = { vx: 0, vz: 0, f: 0, l: 0 }; this.sink = { x: 0, v: 0 }; this.feet = [0, 0, 0]; this.vel.f = this.vel.l = 0;
     this.legs = makeLocoState(); this.offset = 0;
     if (this.yaw && !this.dead) this.yaw.rotation.y = 0;
@@ -441,10 +442,9 @@ export class QCharacter extends Character {
 
     // --- target weights
     const sp = vel.s, at = M.speedAt, rs = this.race.speed;
-    const lo = { idle: 0, walk: 0, jog: 0, sprint: 0, jumpStart: 0, jumpLoop: 0, jumpLand: 0 };
-    if (this.air !== 'none') lo[this.air === 'start' ? 'jumpStart' : this.air === 'loop' ? 'jumpLoop' : 'jumpLand'] = 1;
-    else if (!moving) {
-      const tw = lo0.turning ? M.turnStepWeight : 0;   // the feet step round to the aim: the walk clip comes in
+    const lo = { idle: 0, walk: 0, jog: 0, sprint: 0, jumpStart: 0, jumpLoop: 0, jumpLand: 0 }, planted = (this.qLod ?? 0) === 0 && !!motion?.groundAt;
+    if (!moving) {
+      const tw = lo0.turning && !planted ? M.turnStepWeight : 0;   // the feet step round to the aim: the walk clip comes in (close up they really step, foot-plant.js)
       lo.idle = 1 - tw; lo.walk = tw;
     } else {
       const c = [0, at.walk, at.jog * rs, at.sprint * rs];
@@ -452,6 +452,10 @@ export class QCharacter extends Character {
       else if (sp <= c[2]) { const t = (sp - c[1]) / (c[2] - c[1]); lo.walk = 1 - t; lo.jog = t; }
       else { const t = clamp((sp - c[2]) / (c[3] - c[2]), 0, 1); lo.jog = 1 - t; lo.sprint = t; }
     }
+    // in the air the jump clips take over, but a running jump keeps some of the stride; landing on the run goes straight back into it
+    const ramp = (v, [a, b]) => { const u = clamp((v / rs - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+    const airW = this.air === 'none' ? 0 : this.air === 'land' ? 1 - ramp(sp, M.landRun) : 1 - M.airRun.share * ramp(sp, M.airRun.from);
+    if (airW > 0) { for (const id of LOCO) lo[id] *= 1 - airW; lo[this.air === 'start' ? 'jumpStart' : this.air === 'loop' ? 'jumpLoop' : 'jumpLand'] = airW; }
     const sw = act.sw, hit = this.hitT >= 0, kind = fight ? 'blade' : this.holds?.kind;
     const up = { idle: lo.idle, walk: lo.walk, jog: lo.jog, sprint: lo.sprint, jumpLoop: lo.jumpStart + lo.jumpLoop + lo.jumpLand };
     this.aimP += (clamp(motion?.pitch || 0, -1.4, 1.4) - this.aimP) * follow(dt, 12);
@@ -463,8 +467,8 @@ export class QCharacter extends Character {
 
     const W = this.w, t = follow(dt, 1 / M.fade);
     const set = (key, v, rate = t) => { W[key] = (W[key] ?? v) + (v - (W[key] ?? v)) * rate; return W[key]; };
-    const share = (key, from, ids) => { const o = {}; let sum = 0; for (const id of ids) { o[id] = set(`${key}.${id}`, from[id]); sum += o[id]; } for (const id of ids) o[id] /= sum || 1; return o; };
-    const lower = share('l', lo, [...LOCO, ...AIR]), upper = share('u', up, [...LOCO, 'jumpLoop']);
+    const share = (key, from, ids, rate) => { const o = {}; let sum = 0; for (const id of ids) { o[id] = set(`${key}.${id}`, from[id], rate); sum += o[id]; } for (const id of ids) o[id] /= sum || 1; return o; };
+    const pace = this.air === 'none' ? follow(dt, 1 / M.gaitFade) : t, lower = share('l', lo, [...LOCO, ...AIR], pace), upper = share('u', up, [...LOCO, 'jumpLoop'], pace);
     const d = set('death', deathGo, follow(dt, 1 / Q_DEATH.fadeIn)), run = set('run', moving ? 1 : 0), blade = set('blade', kind === 'blade' ? 1 : 0);
     // the fight owns arms and stance; in a run without a move the arms go back to running
     this.fw = set('fight', !fight ? 0 : fight.busy ? 1 : 1 - (0.55 * lo.jog + 0.95 * lo.sprint) * (1 - fight.set.carry), follow(dt, fight?.busy ? 26 : 9)); this.fo = fight && this.fw > 0.01 ? fight : null;
@@ -482,8 +486,10 @@ export class QCharacter extends Character {
     A.death.setEffectiveWeight(d);
 
     // --- one phase for every gait clip of every body part, moved by the ground covered (backwards when moving backwards)
-    const stepping = !moving && lo0.turning;
-    this.phase += (stepping ? M.stepRate * dt : moving ? gaitStep(sp / Q.k, lower, M.stride, dt) : 0) * this.gaitCadence * this.legs.dir;
+    if (moving && !this.wasMoving && W['l.idle'] > 0.7) this.phase = M.startPhase;   // set off from standing with the stride that fits the feet
+    this.wasMoving = moving;
+    const stepping = !moving && lo0.turning && !planted;
+    this.phase += (stepping ? M.stepRate * dt : moving ? gaitStep(sp / Q.k, lower, M.stride, dt) : 0) * this.gaitCadence * this.legs.dir * (this.air === 'start' || this.air === 'loop' ? M.airRun.rate : 1);
     this.phase -= Math.floor(this.phase);
     for (const part of [A.lower, A.spine, A.arms]) for (const id of GAITS) part[id].time = this.phase * part[id].getClip().duration;
     // the swing clip is played over the swing's own time; the hit clip over its own
@@ -512,7 +518,7 @@ export class QCharacter extends Character {
     this.atWork = set('work', work && !moving && !airborne ? 1 : 0, follow(dt, 11));
     if (work && this.atWork > 0.01) { const o = work.out; this.footwork({ foot: _w.set(o.sink, 0, o.stride * work.weight), hips: o.hips * work.weight }, this.atWork); }
     if (!this.dead) this.actionRots().forEach((q, i) => q && rotateBoneWorld(Q.driven[i], q));
-    if (!this.dead && motion?.groundAt && !airborne) this.plantFeet(dt, motion.groundAt);
+    if (!this.dead && motion?.groundAt) this.plantFeet(dt, motion.groundAt, moving, airborne); else this.plant.reset();
     this.placeWeapon();
     if (work) this.placeWork();
   }
@@ -545,24 +551,43 @@ export class QCharacter extends Character {
     });
   }
 
-  /** Feet on uneven ground: the hips come down by the lower foot, each leg reaches for the ground under it and the sole follows the slope. Also bends the knees on landing. */
-  plantFeet(dt, groundAt) {
-    const Q = this.q, P = Q_MOTION.slope, g = this.group.position, F = this.feet, t = follow(dt, P.follow), near = (this.qLod ?? 0) === 0, base = near ? groundAt(g.x, g.z) : g.y + 9;
-    const w = Q.legs.map((L) => L.bones[2].getWorldPosition(new THREE.Vector3())), on = Math.abs(base - g.y) < P.off ? 1 : 0;
-    const dh = w.map((v) => (on ? clamp(groundAt(v.x, v.z) - g.y, -P.max, P.max) : 0) / Q.k);
-    dh.forEach((h, i) => { F[i] += (h - F[i]) * t; });
+  /**
+   * The feet, after the clips: strides swing round to the real direction of travel, a foot on the ground stays on its spot (foot-plant.js), and on uneven ground the
+   * hips come down by the lower foot, each leg reaches for the ground under it and the sole follows the slope. Also bends the knees on landing.
+   */
+  plantFeet(dt, groundAt, moving, airborne) {
+    const Q = this.q, M = Q_MOTION, P = M.slope, g = this.group.position, F = this.feet, t = follow(dt, P.follow), near = (this.qLod ?? 0) === 0;
+    const R = rigAxes(Q.scene), pts = Q.legs.map((L) => L.bones.map((b) => rigPoint(R, b))), balls = Q.legs.map((L) => rigPoint(R, L.ball)), home = Q.legs.map((L) => L.home);
+    const yaw = this.group.rotation.y + this.offset, sin = Math.sin(yaw), cos = Math.cos(yaw), k = Q.k, move = pts.map(() => new THREE.Vector3());   // `move`: what is added to each foot, in the rig
+    let feet = null;
+    if (near) {
+      const angle = moving && !airborne ? strideAngle(this.vel.f, this.vel.l, this.offset, this.legs.mode, M.strideSwing) : 0;
+      this.strideTurn += (angle - this.strideTurn) * follow(dt, M.turnFollow);
+      const want = balls.map((b, i) => {
+        const z = b.z - home[i].z, o = swingStride(0, z, this.strideTurn); move[i].set(o.x, 0, o.z - z);
+        const x = (b.x + o.x) * k, fz = (b.z + o.z - z) * k;
+        return { x: g.x + x * cos + fz * sin, z: g.z - x * sin + fz * cos, h: (b.y - home[i].y) * k, yaw };
+      });
+      feet = this.plant.update(dt, want, this.vel.s, airborne || this.fight?.busy || this.atWork > 0.01 ? 'free' : moving ? 'move' : 'stand');
+      feet.forEach((f, i) => { move[i].x += (f.dx * cos - f.dz * sin) / k; move[i].z += (f.dx * sin + f.dz * cos) / k; move[i].y += f.lift / k; });
+    } else this.plant.reset();
+    const base = near && !airborne ? groundAt(g.x, g.z) : g.y + 9, on = Math.abs(base - g.y) < P.off ? 1 : 0;
+    const w = Q.legs.map((L, i) => { const p = pts[i][2], x = (p.x + move[i].x) * k, z = (p.z + move[i].z) * k; return { x: g.x + x * cos + z * sin, z: g.z - x * sin + z * cos }; });
+    w.forEach((v, i) => { F[i] += ((on ? clamp(groundAt(v.x, v.z) - g.y, -P.max, P.max) : 0) / k - F[i]) * t; });
     const drop = Math.min(F[0], F[1], 0) - Math.max(0, this.sink.x);
-    if (Math.abs(F[0]) + Math.abs(F[1]) + Math.abs(drop) < 0.006) return;
-    const R = rigAxes(Q.scene), pts = Q.legs.map((L) => L.bones.map((b) => rigPoint(R, b)));
+    if (Math.abs(F[0]) + Math.abs(F[1]) + Math.abs(drop) + move[0].length() + move[1].length() < 0.006) return;
     Q.hips.position.y += drop; Q.hips.updateMatrixWorld(true);
     Q.legs.forEach((L, i) => {
       const [hip, knee, foot] = pts[i], pole = knee.clone().sub(hip.clone().add(foot).multiplyScalar(0.5)); pole.z += 0.05;
       let turn = rigTurn(R, L.bones[2]);
       if (on) {   // the sole follows the ground while the foot is low
-        const b = L.ball.getWorldPosition(_v), run = Math.hypot(b.x - w[i].x, b.z - w[i].z), low = clamp(1 - (foot.y - 0.10) / 0.12, 0, 1);
-        if (run > 0.03) turn = _tq.setFromAxisAngle(_X.set(1, 0, 0), -Math.atan(clamp((groundAt(b.x, b.z) - groundAt(w[i].x, w[i].z)) / run, -0.8, 0.8)) * low).clone().multiply(turn);
+        const run = Math.hypot(balls[i].x - foot.x, balls[i].z - foot.z) * k, low = clamp(1 - (foot.y - 0.10) / 0.12, 0, 1), dx = (balls[i].x - foot.x) * k, dz = (balls[i].z - foot.z) * k;
+        if (run > 0.03 && low > 0) turn = _tq.setFromAxisAngle(_X.set(1, 0, 0), -Math.atan(clamp((groundAt(w[i].x + dx * cos + dz * sin, w[i].z - dx * sin + dz * cos) - groundAt(w[i].x, w[i].z)) / run, -0.8, 0.8)) * low).clone().multiply(turn);
       }
-      foot.y += F[i];
+      if (feet && Math.abs(feet[i].dyaw) > 1e-4) {   // turned about the ball of the foot, which is what stands still
+        const q = _tq.setFromAxisAngle(_Y, feet[i].dyaw), arm = foot.clone().sub(balls[i]); foot.add(arm.clone().applyQuaternion(q).sub(arm)); turn.premultiply(q); pole.applyQuaternion(q);
+      }
+      foot.add(move[i]); foot.y += F[i];
       reach(L, foot, pole, turn, R);
     });
   }

@@ -10,6 +10,18 @@ out there), so write it for players. Each heading is `## Title · version · dat
 - Building a site is done with an arc welder, and repairing with the Nano Mender now works along the damage with a beam and sparks.
 - You see it in first person, from behind, and on everyone else, bots included. An enemy with a pick in hand is an enemy who is busy.
 
+## Sure-footed · v0.2 · 28 December 2026
+
+### New
+- Soldiers move like people. Feet stay where they land instead of skating, and starting, stopping, strafing, backing off and turning on the spot are all made of real steps.
+- Landing from a running jump carries straight on into the run.
+- Your own view has weight: a light stride, knees that give on landing, a slight lean into a strafe, a wider view at a sprint, and a weapon that trails your hands as you turn.
+- Jumps forgive your timing. Press a moment before you land, or a moment after you run off an edge, and you still jump.
+
+### Good to know
+- Speeds, stamina, jump height and your aim are exactly as before.
+- Too much movement on screen? Set **Camera motion** to Reduced or Off under Controls > Movement options.
+
 ## Into the woods · v0.2 · 27 December 2026
 
 ### New

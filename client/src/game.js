@@ -695,7 +695,7 @@ export class Game {
     else if (this.mode === 'soldier') this.soldier.camera(cam, dt);
     else if (this.mode === 'commander') this.commanderCtl.camera(cam);
     else if (!this.teamView?.camera(cam, dt)) this.spectate(cam, dt);
-    if (this.mode !== 'soldier') this.soldier.viewModel.update(dt, 0, false);
+    if (this.mode !== 'soldier') { this.soldier.viewModel.update(dt, 0, false); this.soldier.widen(cam, 0); }
 
     const focus = this.mode === 'commander'
       ? new THREE.Vector3(this.commanderCtl.target.x, 0, this.commanderCtl.target.y)

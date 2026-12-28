@@ -340,15 +340,17 @@ export class ViewModel {
     return out.copy(this.current.userData.eject).applyMatrix4(this.current.matrixWorld);
   }
 
-  update(dt, speed, visible) {
+  /** `sway` (view-feel.js): how the weapon and the hands on it, together, trail the view: { x, y, z, rx, ry, rz }. Without it the weapon bobs by itself. */
+  update(dt, speed, visible, sway = null) {
     this.root.visible = visible;
+    if (sway) { this.root.position.set(sway.x, sway.y, sway.z); this.root.rotation.set(sway.rx, sway.ry, sway.rz); } else { this.root.position.set(0, 0, 0); this.root.rotation.set(0, 0, 0); }
     this.kick = Math.max(0, this.kick - dt * 6);
     this.swingT = Math.max(0, this.swingT - dt * (this.swingHeavy ? 2.6 : 4.2));
     this.switchT = Math.max(0, this.switchT - dt);
     this.flash.intensity = Math.max(0, this.flash.intensity - dt * 80);
     this.updateFlash(dt);
-    this.bob += dt * (speed > 0.5 ? 6 + speed * 0.5 : 1.5);
-    const amp = speed > 0.5 ? Math.min(speed / 16, 1) * 0.010 : 0.0017;
+    this.bob += dt * (speed > 0.5 && !sway ? 6 + speed * 0.5 : 1.5);
+    const amp = speed > 0.5 && !sway ? Math.min(speed / 16, 1) * 0.010 : 0.0017;
     if (this.current) {
       const vp = this.viewPlace;
       this.current.position.set(Math.sin(this.bob) * amp + (vp ? vp.pos[0] : 0), Math.abs(Math.cos(this.bob)) * amp - this.switchT * 0.9 + (vp ? vp.pos[1] : 0), this.kick * 0.035 + (vp ? vp.pos[2] : 0));

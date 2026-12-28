@@ -106,6 +106,8 @@ client/
   src/landing.js, landing.css  The menu's pages (Play, Soldier, Gear, How to play, What's new, Settings), the first-visit welcome. `main.js` holds the controls and starts matches
   src/changelog.js  Reads `CHANGELOG.md` for the What's new page (sections named "For hosts" are left out)
   src/menu-settings.js  The Settings page: the key-binding screen without a running game
+  src/foot-plant.js  Feet that stay on their spot: pins a standing foot, steps after the body when it is left behind, shuffles one foot at a time when standing (q-character.js `plantFeet`)
+  src/view-feel.js, view-feel-data.js, jump-assist.js  The weight of the first-person view (stride, landing, lean, sprint view, weapon sway; it never turns the aim) and forgiving jump timing
   src/q-character.js, q-character-data.js  The soldier others see: clips in one gait phase (q-locomotion.js), lean, feet on slopes, both hands on the weapon. Not drawn until body and armour are loaded; `preloadSoldiers` fetches all of it on the menu and main.js starts a match when that is done
   src/soldier-kit.js, soldier-data.js  Bodies, armour pieces and their materials from `models/soldier/*.sfm`; a piece is refitted to each body (made by tools/characters/soldiers/)
   src/blade-moves.js, blade-moves-data.js, blade-fx.js  Authored sword moves for bodies and first person, one set per fighting style; trail, lit edge, ward. Each move is one smooth curve through its poses: hips first, then chest, arm and wrist
@@ -404,4 +406,5 @@ entry (title bar selector, size limits, fold). Never make the action bar, vitals
   `--jobs` worker processes (own ports, own browser, own state dir each). Screenshots land in `smoke-out/`; look at them.
   A new scenario is one `await scenario(browser, 'name', ...)` call in `tools/smoke.mjs` (the runner finds names in the source);
   it must not rely on another scenario having run before it, and must use `stateDir`, not `out`, for scratch files.
+- `node tools/move-feel.mjs`: how a soldier's feet behave when starting, stopping, strafing, turning, jumping: slide in numbers, `--out` for picture strips. Run it before and after touching movement or clips.
 - `npm run gate` / `npm run check:quick`: the merge gate and the iteration check, see `docs/GATES.md`.

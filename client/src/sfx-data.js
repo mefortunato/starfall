@@ -215,6 +215,8 @@ export const recipeLength = (r) => Math.max(...r.layers.map((l) => (l.delay || 0
  * { ev: 'step', scale }, { ev: 'jump' }, { ev: 'land', hard }.
  */
 export function makeGait() { return { dist: 0, wasGround: true, fall: 0 }; }
+/** Metres between two footfalls at this speed. */
+export const strideFor = (speed, sprinting) => (sprinting || speed > FOOTSTEP.sprintSpeed ? FOOTSTEP.sprintStride : FOOTSTEP.stride);
 export function stepGait(s, { speed, onGround, vy, sprinting, dt }) {
   const out = [];
   if (onGround) {
@@ -224,7 +226,7 @@ export function stepGait(s, { speed, onGround, vy, sprinting, dt }) {
     }
     if (speed > FOOTSTEP.minSpeed) {
       s.dist += speed * dt;
-      const stride = sprinting || speed > FOOTSTEP.sprintSpeed ? FOOTSTEP.sprintStride : FOOTSTEP.stride;
+      const stride = strideFor(speed, sprinting);
       if (s.dist >= stride) { s.dist -= stride; out.push({ ev: 'step', scale: sprinting ? FOOTSTEP.loudScale : speed < 3 ? FOOTSTEP.quietScale : 1 }); }
     } else s.dist = 0;
   } else {

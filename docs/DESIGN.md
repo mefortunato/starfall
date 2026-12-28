@@ -803,6 +803,12 @@ is as steady as one's own. The legs are drawn for a visual velocity that eases d
 leans back) while the shared physics is untouched; standing turns are made in pivot steps; the weapon is held in the
 right hand and follows the aim pitch, the other arm swings freely. These are visual only: no rule depends on them.
 
+**Fluid movement (2026-12-28).** Speeds, stamina and jump height are untouched. A foot on the ground stays on its spot (`foot-plant.js`); one that is left
+behind by a start or a change of direction steps after the body; a standing soldier shuffles one foot at a time. The strides swing round to travel the hips
+do not face. A landing on the run goes straight back into the stride. In first person the eye and the weapon carry the stride, the landing, the strafe and
+the sprint (`view-feel.js`, player setting Camera motion: Full, Reduced, Off). None of it may turn the view's direction, because that is the aim. A jump
+pressed 0.13 s before landing or 0.1 s after running off an edge counts (`jump-assist.js`); bots press on the right frame and need no help.
+
 **Targeting**
 - A **target frame** shows name, faction, hp, gear rating or alien type, distance, and whether you have range and line
   of sight; the target in the world gets a ring and a framed plate (name, hp numbers, a chevron; white for the aim, red for the
