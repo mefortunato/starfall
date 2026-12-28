@@ -59,6 +59,10 @@ export const RECIPES = {
   'boom': { vol: 1, cool: 60, prio: 3, vary: 0.05, layers: [n('lowpass', 500, 0.4, 0.9, 1), o('sine', 120, 0.5, 0.4, { f2: 40 })] },
   'boom.big': { vol: 1.6, cool: 120, prio: 3, vary: 0.04, layers: [n('lowpass', 300, 0.4, 1.6, 1), o('sine', 100, 0.8, 0.45, { f2: 32 })] },
   'mend': { vol: 0.05, cool: 120, prio: 1, vary: 0.05, layers: [o('triangle', 900, 0.15, 1, { f2: 1300 })] },
+  // ---- work with the hands (systems/work.js): the pick in the ground, the crystal that gives, the arc
+  'work.pick': { vol: 0.42, cool: 60, prio: 2, vary: 0.08, layers: [n('bandpass', 2600, 1.8, 0.07, 0.9), o('triangle', 1450, 0.16, 0.28, { f2: 1320 }), n('lowpass', 420, 0.8, 0.14, 1), o('sine', 120, 0.12, 0.5, { f2: 55 })] },
+  'work.crack': { vol: 0.24, cool: 60, prio: 1, vary: 0.12, layers: [n('highpass', 3600, 1, 0.09, 0.7), o('sine', 2100, 0.22, 0.35, { f2: 1850 }), o('sine', 3150, 0.16, 0.2, { f2: 2900 })] },
+  'work.arc': { vol: 0.13, cool: 70, prio: 1, vary: 0.2, layers: [n('bandpass', 3400, 1.4, 0.13, 1, { f2: 2300 }), o('sawtooth', 118, 0.13, 0.35, { f2: 104 })] },
   // ---- the player's body
   'step.ground': { vol: 0.16, cool: 90, prio: 1, vary: 0.18, layers: [n('lowpass', 520, 0.9, 0.08, 1, { att: 0.005 }), n('highpass', 3000, 0.7, 0.04, 0.2)] },
   'step.hard': { vol: 0.15, cool: 90, prio: 1, vary: 0.15, layers: [n('bandpass', 1400, 1.5, 0.06, 1), o('triangle', 300, 0.05, 0.3, { f2: 180 })] },

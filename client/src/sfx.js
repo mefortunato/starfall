@@ -220,6 +220,8 @@ export const sfx = {
   extra(kind, pos) { play(`extra.${kind}`, pos); },
   impact(structure, pos) { play(structure ? 'impact.structure' : 'impact.flesh', pos); },
   mend(pos) { play('mend', pos); },
+  /** Work with the hands: 'pick' | 'crack' | 'arc'. */
+  work(kind, pos) { play(`work.${kind}`, pos); },
   boom(pos, big = false) { play(big ? 'boom.big' : 'boom', pos); },
   hit(kill) { play(kill ? 'hit.kill' : 'hit.mark'); },
   hurt() { play('hurt'); },

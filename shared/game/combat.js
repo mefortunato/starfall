@@ -355,7 +355,7 @@ export function createCombat(match) {
       p.credits = Math.min(MATCH.maxCredits, p.credits + COMBAT.menderCredits.repair);
     }
     const from = eyeOf(p), to = aimPoint(t);
-    match.broadcast({ t: 'mend', id: p.id, o: from.map(r2), e: to.map(r2) }, (q) => q.id !== p.id);
+    match.broadcast({ t: 'mend', id: p.id, v: targetId, o: from.map(r2), e: to.map(r2) }, (q) => q.id !== p.id);
     const result = { r: 1, n: Math.round(amount) };
     announce(p, targetId, t, { ...result, w: 'mender', heal: true });
     match.hook('onAttack', p, targetId, result, { weapon: 'mender', source: 'aim', heal: true });

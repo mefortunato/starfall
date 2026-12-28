@@ -305,6 +305,27 @@ export class ViewModel {
     return this.fight;
   }
 
+  /** Work with the hands (systems/work.js): `layer` (work-moves.js WorkLayer, side 'view') says where `tool` is held; without a tool the weapon itself is worked with. null: the weapon again. */
+  setWork(layer, tool = null) {
+    if (this.tool) { this.tool.removeFromParent(); disposeGun(this.tool); }
+    if (this.current) this.current.visible = true;
+    this.work = layer; this.tool = tool;
+    if (tool) { tool.visible = false; this.root.add(tool); }
+  }
+
+  /** The weapon or the tool where the work layer wants it, the hands on it. */
+  poseWork(dt) {
+    const L = this.work, o = L.update(dt), c = this.current;
+    if (this.tool) {
+      const up = L.tooled;
+      this.tool.visible = up;
+      if (c) c.visible = !up;
+      if (up) { this.tool.position.copy(o.pos); this.tool.quaternion.copy(o.q); this.arms?.follow(this.tool); return; }
+      if (c) { c.position.lerp(L.stow.pos, L.away); c.quaternion.slerp(L.stow.q, L.away); }
+    } else if (c) { c.position.lerp(o.pos, L.weight); c.quaternion.slerp(o.q, L.weight); }
+    this.arms?.follow(c);
+  }
+
   /** World position of the muzzle (for tracers). */
   muzzle(out) {
     if (!this.current) return out.set(0, 0, 0).applyMatrix4(this.camera.matrixWorld);
@@ -351,11 +372,13 @@ export class ViewModel {
       c.position.set(o.pos.x + Math.sin(this.bob) * amp * calm + k * 0.12, o.pos.y + Math.abs(Math.cos(this.bob)) * amp * calm - this.switchT * 0.9 + k * 0.18, o.pos.z + k * 0.6);
       c.quaternion.copy(o.q);
     }
+    if (this.work?.active) { this.poseWork(dt); return; }
     this.arms?.follow(this.current, fight?.out);   // the hands stay on the weapon, the arms reach for them
   }
 
   dispose() {
     this.offArsenal?.();
+    this.setWork(null);
     if (this.current) {
       this.flare.removeFromParent(); this.flareCore.removeFromParent();
       this.root.remove(this.current);
