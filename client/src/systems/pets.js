@@ -140,9 +140,9 @@ function buildDrone(accent) {
 
 /**
  * The ready-made model of a pet (Q.7) in the same shape as the procedural ones, or null (kit not loaded, ?proccreatures, no
- * model for the kind). The owner's colour shows as a faint self-light and, for the walking beast, a ring on the ground.
+ * model for the kind). The owner's colour shows on the model's blue parts (`paint`), as a faint self-light and, for the walking beast, a ring on the ground.
  */
-function buildKitPet(kind, accent) {
+export function buildKitPet(kind, accent) {
   const kit = getCreatureKit();
   const rig = kit && creatureSpec(kind) ? kit.create(kind, { accent }) : null;
   if (!rig) return null;
@@ -158,14 +158,14 @@ function buildKitPet(kind, accent) {
 }
 
 /** What the third rank of a pet profession carries (DESIGN §17.20): a small Shrieker on the beast's back, a launcher under the drone. */
-function dress(model, kind, rank, accent) {
+export function dress(model, kind, rank, accent) {
   const size = PET_RANKS[kind]?.[rank - 1]?.size ?? 1;
   model.root.scale.setScalar(size);
   if (rank < 3) return;
   const g = geos(), M = baseMats(), acc = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.6, emissive: accent, emissiveIntensity: 0.25, flatShading: true }), extra = new THREE.Group();
   model.owned.push(acc);
   if (kind === 'beast') {
-    extra.position.set(0, model.kit ? model.top * 0.92 : 1.22, 0.1);
+    extra.position.set(...(model.kit?.spec.seat ?? [0, 1.22, 0.1]));
     mesh(g.sphere, M.dark, 0.3, 0.42, 0.34, 0, 0.24, 0, extra);
     mesh(g.sphere, M.dark, 0.24, 0.24, 0.26, 0, 0.52, -0.08, extra);
     const beak = mesh(g.cone, acc, 0.12, 0.26, 0.12, 0, 0.5, -0.26, extra); beak.rotation.x = -Math.PI / 2;
@@ -177,7 +177,7 @@ function dress(model, kind, rank, accent) {
     mesh(g.torus, acc, 0.34, 0.34, 0.34, 0, 0, -0.5, extra);
     mesh(g.box, M.hull, 0.1, 0.2, 0.3, 0, 0.18, 0, extra);
   }
-  model.body.add(extra);
+  (model.kit ? model.root : model.body).add(extra);   // a kit body is scaled and turned; its root is in metres
 }
 
 // ---------------------------------------------------------------- the system

@@ -67,7 +67,7 @@ const KEYART = [
   { race: 'kestrel', sex: 'female', worn: 'kestrel', tier: 1, weapon: 'rail', at: [5.2, -0.75], turn: -0.75, pitch: -0.2 },
   { race: 'lumen', sex: 'female', worn: 'lumen', tier: 2, weapon: 'carbine', at: [8.5, 2.35], turn: -0.5, pitch: -0.2, speed: 1.6, t: 1.7 },
 ];
-const free = ['base', 'stronghold', 'gate', 'lane', 'vista', 'field', 'skyline', 'characters', 'unbound', 'nest', 'lair', 'husk', 'brood', 'broodhome', 'tyrant', 'slam', 'keyart'].filter(want);
+const free = ['base', 'stronghold', 'gate', 'lane', 'vista', 'field', 'skyline', 'characters', 'unbound', 'nest', 'lair', 'husk', 'brood', 'broodhome', 'tyrant', 'slam', 'beasts', 'pets', 'keyart'].filter(want);
 if (free.length) {
   const page = await open('soldier', '?solo&nofog');
   await inGame(page); await ff(page, Number(opt('time', 200)));
@@ -108,6 +108,16 @@ if (free.length) {
         g.scene.add(rig.root); rig.root.position.set(X, T.heightAt(X, Z), Z); rig.root.rotation.y = Math.atan2(-9, 6);
         if (n === 'tyrant') { rig.setLocomotion(3); rig.update(0.3); } else { rig.tell(1.3); rig.setGlow(1); rig.update(1.3); }
         const x = X + 9, z = Z - 6; views[n] = [[x, T.heightAt(x, z) + 1.7, z], [X, T.heightAt(X, Z) + 3.1, Z], 50];
+      }
+      if (n === 'beasts' || n === 'pets') { // copies of the models in a row: the camp's creatures, or two owners' pets of every rank
+        const { getCreatureKit } = await import('/src/creatures.js'), { buildKitPet, dress } = await import('/src/systems/pets.js'), kit = getCreatureKit(), [X, , Z] = at(150, 34, 0);
+        for (const o of window.__row ?? []) g.scene.remove(o); window.__row = [];
+        const row = n === 'beasts' ? [['sporecap', -4.5], ['gloomtoad', -1.8], ['gravelmaw', 2], ['hoarfur', 6.5]] : [['beast', -4, 1, '#ff8a3c'], ['beast', -1.6, 2, '#38c7ff'], ['beast', 1.4, 3, '#58d868'], ['drone', 3.8, 1, '#ff8a3c'], ['drone', 5.6, 3, '#38c7ff']];
+        for (const [kind, off, rank, colour] of row) {
+          const m = rank ? buildKitPet(kind, colour) : null, rig = m?.kit ?? kit.create(kind); if (rank) dress(m, kind, rank, colour);
+          const x = X + ux * off, z = Z + uz * off; rig.root.position.set(x, T.heightAt(x, z) + (kind === 'drone' ? 1.2 : 0), z); rig.root.rotation.y = Math.atan2(-uz, ux) + 0.5; rig.setLocomotion(kind === 'gloomtoad' ? 0 : 2); rig.update(0.2); g.scene.add(rig.root); window.__row.push(rig.root);
+        }
+        const D = n === 'beasts' ? 9.5 : 6, x = X + ux + uz * D, z = Z + uz - ux * D; views[n] = [[x, T.heightAt(x, z) + 1.7, z], [X + ux, T.heightAt(X, Z) + (n === 'beasts' ? 1.6 : 0.8), Z + uz], 52];
       }
       if (n === 'keyart') { // the menu background: a squad on a rise, looking at the ringed planet (--time 40 --width 1920 --height 1080)
         const dir = [-0.675, -0.738], right = [0.738, -0.675], [x, , z] = at(len / 2 - 40, 0, 0);

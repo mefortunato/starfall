@@ -30,6 +30,7 @@ const AURA = {
   minScale: 0.42,       // share of the radius left with one mob alive
   lift: 1.9,            // m above the boss's feet
   pulse: 0.05,
+  crystals: [0.15, 1.35], // light of the boss's crystals: with its pack dead, and at a full ring
   viewRange: 260,       // m: the aura is drawn within this distance of the camera
 };
 
@@ -161,6 +162,7 @@ export default function camps(game) {
     for (const c of byId.values()) {
       const e = c.b && view ? view.get(c.b) : null;
       const k = reflectFraction(c.a, c.n, base) / base;   // 1 at a full ring, 0 with none
+      e?.model?.kit?.setCharge(AURA.crystals[0] + (AURA.crystals[1] - AURA.crystals[0]) * k);   // its crystals go dark with its pack
       if (!e || e.shown === false || k <= 0) { if (c.aura) c.aura.visible = false; continue; }
       const dx = e.x - cam.x, dz = e.z - cam.z;
       if (dx * dx + dz * dz > AURA.viewRange * AURA.viewRange) { if (c.aura) c.aura.visible = false; continue; }

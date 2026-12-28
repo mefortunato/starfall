@@ -36,6 +36,10 @@ export const OWN_MODELS = Object.freeze([
   { name: 'Broodmother', url: '/models/broodmother.glb' },
   { name: 'Skitter', url: '/models/skitter.glb' },
   { name: 'Spitter', url: '/models/spitter.glb' },
+  { name: 'Ridgeback', url: '/models/ridgeback.glb' },
+  { name: 'Hoarfur', url: '/models/hoarfur.glb' },
+  { name: 'Gravelmaw', url: '/models/gravelmaw.glb' },
+  { name: 'Sporecap', url: '/models/sporecap.glb' },
 ]);
 
 const BIG = { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Punch', hit: 'HitReact', death: 'Death' };
@@ -45,6 +49,7 @@ const CAMP_GLOW = ['#1a1612', 0.8];   // warm self-light: the camp beasts are no
 const TYRANT = { idle: 'Idle', walk: 'Walk', attack: 'Swipe', hit: 'Hit', death: 'Death' };
 const BROOD = { idle: 'Idle', attack: 'Heave', hit: 'Hit', death: 'Death' };   // rooted in her hive: no walk
 const BEAST = { idle: 'Idle', walk: 'Walk', attack: 'Bite', hit: 'Hit', death: 'Death' };
+const OWNER_BLUE = { over: 1.25, full: 1.7, bright: 0.72 };   // see `paint` below
 const BLOB = { idle: 'Idle', walk: 'Walk', attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death' };
 
 /**
@@ -59,7 +64,10 @@ const BLOB = { idle: 'Idle', walk: 'Walk', attack: 'Bite_Front', hit: 'HitReciev
  *   strike    fraction of the attack clip at which the blow lands (aligns the clip with our strike moment)
  *   shadow    radius (m) of the contact blob under it
  *   flash     emissive colour of the hit flash
+ *   paint     the blue parts of the model take the owner's colour: from blue = over x red (none of it) to full x red (all of it);
+ *             a part of brightness `bright` (0..1) gets the colour as it is, darker and lighter parts are shaded from it
  *   barY      health bar height (m)
+ *   seat      where the rank III pet carries its extra (m from its feet; -z is forward)
  */
 export const CREATURE_MODELS = Object.freeze({
   skitter: { model: 'Skitter', height: 1.2, gain: 1.55, tint: '#ffffff', glow: ['#ffffff', 1.1], clips: BEAST, stride: 1.5, strike: 0.5, shadow: 0.55, flash: '#e64d33', barY: 1.4 },
@@ -71,11 +79,11 @@ export const CREATURE_MODELS = Object.freeze({
   tyrant: { model: 'Hive_Tyrant', height: 5.6, gain: 1.55, tint: '#ffffff', glow: ['#ffffff', 1.1], clips: TYRANT, attackBy: { slam: 'Slam' }, stride: 3.4, strike: 0.5, shadow: 3.2, flash: '#e64d33', barY: 9.5 },
   warden: { model: 'Big_Orc_Skull', height: 3.8, tint: '#a9c9bd', glow: ['#06201a', 1], clips: BIG, stride: 3.0, strike: 0.5, shadow: 1.9, flash: '#e64d33', barY: 5.4 },
   // Camp creatures (Q.7b, shared/game/aliens-data.js `camp: true`): same heights and timings as the Vey they stand in for.
-  sporecap: { model: 'Blob_Mushnub_Evolved', height: 1.3, tint: null, glow: CAMP_GLOW, clips: BLOB, stride: 2.0, strike: 0.5, shadow: 0.55, flash: '#e64d33', barY: 1.4 },
+  sporecap: { model: 'Sporecap', height: 1.35, gain: 1.45, tint: '#ffffff', glow: ['#ffffff', 1], clips: BEAST, stride: 1.1, strike: 0.5, shadow: 0.55, flash: '#e64d33', barY: 1.4 },
   gloomtoad: { model: 'Big_Frog', height: 1.9, tint: null, glow: CAMP_GLOW, clips: BIG, attackBy: { spit: 'Punch' }, stride: 1.6, runSpeed: 99, strike: 0.5, shadow: 0.7, flash: '#e64d33', barY: 2.1 },
-  gravelmaw: { model: 'Big_Fish', height: 2.6, tint: '#a8b0a4', glow: CAMP_GLOW, clips: BIG, stride: 2.4, runSpeed: 99, strike: 0.5, shadow: 1.5, flash: '#e64d33', barY: 2.9 },
-  hoarfur: { model: 'Big_Yeti', height: 3.8, tint: '#b9bcc0', glow: CAMP_GLOW, clips: BIG, stride: 3.0, strike: 0.5, shadow: 1.9, flash: '#e64d33', barY: 5.4 },
-  beast: { model: 'Blob_Dog', height: 1.2, tint: null, glow: ['#000000', 0], clips: BLOB, stride: 1.6, strike: 0.5, shadow: 0.6, flash: '#e64d33', barY: 1.5 },
+  gravelmaw: { model: 'Gravelmaw', height: 2.4, gain: 1.45, tint: '#ffffff', glow: ['#ffffff', 1], clips: BEAST, stride: 2.4, strike: 0.5, shadow: 1.5, flash: '#e64d33', barY: 2.9 },
+  hoarfur: { model: 'Hoarfur', height: 4.2, gain: 1.45, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, attack: 'Slam' }, stride: 2.4, strike: 0.5, shadow: 1.9, flash: '#e64d33', barY: 5.4 },
+  beast: { model: 'Ridgeback', height: 1.4, gain: 1.4, tint: '#ffffff', glow: ['#ffffff', 0.8], clips: { ...BEAST, run: 'Run' }, stride: 1.6, runSpeed: 5, runStride: 3.4, strike: 0.5, shadow: 0.7, flash: '#e64d33', barY: 1.6, paint: OWNER_BLUE, seat: [0, 1.06, 0.12] },
   drone: { model: 'Enemy_EyeDrone', height: 0.9, tint: null, glow: ['#000000', 0], clips: EYE, stride: 1.5, strike: 0.5, shadow: 0.5, flash: '#e64d33', barY: 1.2, hover: true },
 });
 
