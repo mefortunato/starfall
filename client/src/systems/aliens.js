@@ -12,6 +12,7 @@ import {
 } from '../aliens-view.js';
 import { onCreatureKit } from '../creatures.js';
 import { getHiveKit, onHiveKit } from '../hive-kit.js';
+import { HIVE } from '../hive-kit-data.js';
 import { mixerRate } from '../creature-models-logic.js';
 import { CREATURE_VIEW } from '../creature-models-data.js';
 import { InstanceBatch } from '../actor-lod.js';
@@ -76,7 +77,20 @@ export default function aliens(game) {
     ents.set(key, e);
     model.root.position.set(x, y, z);
     model.root.rotation.y = yaw;
+    seat(e);
     return e;
+  }
+
+  /** The Broodmother stands in the mouth of her hive: lifted and sized to it once both models are there (e.rise, e.sc). */
+  function seat(e) {
+    if (e.name !== 'broodmother') return;
+    let nest = null;
+    for (const v of nests.values()) if (Math.hypot(v.data.x - e.x, v.data.z - e.z) < 1.5) nest = v;
+    if (nest) e.nestKind = nest.data.kind;
+    if (!nest || !e.model.kit || !getHiveKit()) return;
+    const R = nest.obj.userData.R;
+    e.rise = R * HIVE.brood.rise; e.sc = R * HIVE.brood.size;
+    e.group.scale.setScalar(e.sc); e.group.position.y = e.y + e.rise;
   }
 
   function drop(e) {
@@ -156,6 +170,7 @@ export default function aliens(game) {
       disposeAlien(old);
       root.add(model.root);
       e.model = model; e.group = model.root;
+      seat(e);
     }
   });
 
@@ -172,7 +187,7 @@ export default function aliens(game) {
   }
 
   // The hive model can arrive after the first nests are drawn: rebuild them.
-  const offHive = onHiveKit(() => { for (const v of nests.values()) { root.remove(v.obj); v.obj = nestObject(v.data); } });
+  const offHive = onHiveKit(() => { for (const v of nests.values()) { root.remove(v.obj); v.obj = nestObject(v.data); } for (const e of ents.values()) seat(e); });
 
   function setNest(n) {
     let v = nests.get(n.id);
@@ -215,6 +230,10 @@ export default function aliens(game) {
       e.model.kit?.attack(msg.kind, e.atkDur);   // the clip is fitted to our attack time (a held wind-up continues from its pose)
     }
     const tx = msg.tx, ty = msg.ty, tz = msg.tz;
+    if (msg.kind === 'brood') {   // a birth, not a blow: no strike effects
+      particles.burst(tx, ty, tz, 14, COL.ichor, 3.5, 0.12, 0.6);
+      return;
+    }
     if (msg.kind === 'spit') {
       game.effects.vfx.flare([msg.x, msg.y, msg.z], COL.acid, 1.1, 0.25, -0.7);
       const dist = Math.hypot(tx - msg.x, tz - msg.z);
@@ -423,7 +442,7 @@ export default function aliens(game) {
       if (e.name === 'tyrant') tyrantTell(e, x, y, z);
       if (s.a.anim === 3 && !e.hurtSeen) { e.hurt = VIEW.hurtFlash; e.hurtSeen = true; } else if (s.a.anim !== 3) e.hurtSeen = false;
       e.x = x; e.y = y; e.z = z; e.yaw = yaw;
-      e.group.position.set(x, y, z);
+      e.group.position.set(x, y + (e.rise || 0), z);
       e.group.rotation.y = yaw;
       if (cmd) {
         // From the commander's height a Vey is a few pixels: a glowing ground marker keeps it readable.
@@ -431,7 +450,7 @@ export default function aliens(game) {
         pipBatch.add(x, y + 0.2, z, 0, pr, pr, pr);
       }
       if (!e.full) {
-        impBatch(e.name).add(x, y, z, yaw, e.sc);
+        impBatch(e.name).add(x, y + (e.rise || 0), z, yaw, e.sc);
         if (e.bar) e.bar.group.visible = false;
         continue;
       }
@@ -442,7 +461,7 @@ export default function aliens(game) {
         b.group.visible = true;
         const dist = Math.sqrt(d2);
         const sc = Math.min(5, Math.max(1, dist / 28)) * (e.name === 'tyrant' ? 3 : (ALIENS[e.name]?.stands ?? e.name) === 'skitter' ? 0.7 : 1);
-        b.group.position.set(x, y + SPEC[e.name].barY * e.sc + 0.2 * sc, z);
+        b.group.position.set(x, y + (e.rise || 0) + SPEC[e.name].barY * e.sc + 0.2 * sc, z);
         b.group.quaternion.copy(cam.quaternion);
         b.group.scale.setScalar(sc);
         const w = 1.24, hp = Math.max(0.02, e.hp);
@@ -522,7 +541,7 @@ export default function aliens(game) {
       const out = [];
       for (const e of ents.values()) {
         const d = ALIENS[e.name];
-        if (e.shown !== false && !e.dormant && d) out.push({ id: `a${e.key}`, name: d.name, x: e.x, y: e.y, z: e.z, radius: d.radius, height: d.height, hp: e.hp });
+        if (e.shown !== false && !e.dormant && d) out.push({ id: `a${e.key}`, name: d.name, x: e.x, y: e.y, z: e.z, radius: d.radius, height: d.perch?.[e.nestKind] ?? d.height, hp: e.hp });
       }
       return out;
     },

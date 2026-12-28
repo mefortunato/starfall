@@ -2,7 +2,7 @@
 //
 //   node tools/visual-shots.mjs --out <dir> [--quality high] [--only base,lane] [--port 3277] [--seed 1001] [--width 1120] [--height 630] [--scale 1] [--query '&proccreatures']
 //
-// Views: menu, base, stronghold, gate, lane, vista, field, skyline, characters, unbound, nest, lair and husk (Vey hives: a flank nest, the centre one, a cleared one), tyrant and slam (the lair boss, walking and mid-windup), keyart (the menu background), soldier, tps, commander. Renders in software in cloud sessions, so a
+// Views: menu, base, stronghold, gate, lane, vista, field, skyline, characters, unbound, nest, lair and husk (Vey hives: a flank nest, the centre one, a cleared one), brood and broodhome (the Broodmother in her hive), tyrant and slam (the lair boss, walking and mid-windup), keyart (the menu background), soldier, tps, commander. Renders in software in cloud sessions, so a
 // frame takes seconds; read the pictures for looks, never for frame rate. Prints render counts per view.
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -67,7 +67,7 @@ const KEYART = [
   { race: 'kestrel', sex: 'female', worn: 'kestrel', tier: 1, weapon: 'rail', at: [5.2, -0.75], turn: -0.75, pitch: -0.2 },
   { race: 'lumen', sex: 'female', worn: 'lumen', tier: 2, weapon: 'carbine', at: [8.5, 2.35], turn: -0.5, pitch: -0.2, speed: 1.6, t: 1.7 },
 ];
-const free = ['base', 'stronghold', 'gate', 'lane', 'vista', 'field', 'skyline', 'characters', 'unbound', 'nest', 'lair', 'husk', 'tyrant', 'slam', 'keyart'].filter(want);
+const free = ['base', 'stronghold', 'gate', 'lane', 'vista', 'field', 'skyline', 'characters', 'unbound', 'nest', 'lair', 'husk', 'brood', 'broodhome', 'tyrant', 'slam', 'keyart'].filter(want);
 if (free.length) {
   const page = await open('soldier', '?solo&nofog');
   await inGame(page); await ff(page, Number(opt('time', 200)));
@@ -97,6 +97,10 @@ if (free.length) {
         if (n === 'husk') g.net.match.broadcast({ t: 'nest', id: h.id, alive: false, x: h.x, z: h.z });
         const side = n === 'lair' ? -1 : 1, x = h.x - R * 2.6 * side, z = h.z + R * 1.9 * side; // the lair from its sunny side
         views[n] = [[x, Math.max(T.heightAt(x, z) + 1.7, y + R * 0.75), z], [h.x, y + R * 0.35, h.z], 50];
+      }
+      if (n === 'brood' || n === 'broodhome') { // the Broodmother in the mouth of a flank or home hive, from a soldier's height
+        const kind = n === 'brood' ? 'flank' : 'home', h = g.net.match.map.nests.find((o) => o.kind === kind), R = kind === 'flank' ? 6 : 4.5, y = T.heightAt(h.x, h.z);
+        const x = h.x - R * 1.9, z = h.z - R * 1.5; views[n] = [[x, Math.max(T.heightAt(x, z) + 1.7, y + R * 0.6), z], [h.x, y + R * 0.8, h.z], 50];
       }
       if (n === 'tyrant' || n === 'slam') { // its own copy of the model, posed, beside a soldier-high camera
         const { getCreatureKit } = await import('/src/creatures.js'), kit = getCreatureKit();

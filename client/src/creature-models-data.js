@@ -30,14 +30,18 @@ export const KIT_MODELS = Object.freeze([
 ]);
 
 export const CREATURES_URL = '/models/creatures.glb';
-/** Our own models (V.12), one file each with the same layout (a node named after the model, clips "<model>|<clip>"): built by tools/creatures/build-tyrant.mjs. */
-export const OWN_MODELS = Object.freeze([{ name: 'Hive_Tyrant', url: '/models/hive-tyrant.glb' }]);
+/** Our own models (V.12), one file each with the same layout (a node named after the model, clips "<model>|<clip>"): built by tools/creatures/build-tyrant.mjs and build-rigged.mjs. */
+export const OWN_MODELS = Object.freeze([
+  { name: 'Hive_Tyrant', url: '/models/hive-tyrant.glb' },
+  { name: 'Broodmother', url: '/models/broodmother.glb' },
+]);
 
 const BIG = { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Punch', hit: 'HitReact', death: 'Death' };
 const QUAD = { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Attack', hit: 'Hit', death: 'TurnOff' };
 const EYE = { idle: 'Idle', attack: 'Attack', hit: 'Hit' };
 const CAMP_GLOW = ['#1a1612', 0.8];   // warm self-light: the camp beasts are not green Vey
 const TYRANT = { idle: 'Idle', walk: 'Walk', attack: 'Swipe', hit: 'Hit', death: 'Death' };
+const BROOD = { idle: 'Idle', attack: 'Heave', hit: 'Hit', death: 'Death' };   // rooted in her hive: no walk
 const BLOB = { idle: 'Idle', walk: 'Walk', attack: 'Bite_Front', hit: 'HitRecieve', death: 'Death' };
 
 /**
@@ -58,7 +62,8 @@ export const CREATURE_MODELS = Object.freeze({
   skitter: { model: 'Blob_GreenSpikyBlob', height: 1.3, tint: '#8fd9b8', glow: ['#06201a', 1], clips: BLOB, stride: 2.0, strike: 0.5, shadow: 0.55, flash: '#e64d33', barY: 1.4 },
   spitter: { model: 'Big_Alien', height: 1.9, tint: '#b7e6c8', glow: ['#06201a', 1], clips: BIG, attackBy: { spit: 'Punch' }, stride: 1.6, runSpeed: 99, strike: 0.5, shadow: 0.7, flash: '#e64d33', barY: 2.1 },
   carapace: { model: 'Enemy_QuadShell', height: 1.9, tint: '#4f9f7c', gain: 1.7, glow: ['#06201a', 1], clips: QUAD, stride: 2.4, runSpeed: 99, strike: 0.5, shadow: 1.5, flash: '#e64d33', barY: 2.9 },
-  broodmother: { model: 'Blob_GreenBlob', height: 3.4, tint: '#7fc79a', glow: ['#06201a', 1], clips: BLOB, stride: 2.4, strike: 0.5, shadow: 2.2, flash: '#e64d33', barY: 3.6 },
+  // V.13: our own model, standing in the mouth of her hive (HIVE.brood lifts and sizes her to it). The heave is a birth.
+  broodmother: { model: 'Broodmother', height: 4.7, gain: 1.55, tint: '#ffffff', glow: ['#ffffff', 1.1], clips: BROOD, stride: 2.4, strike: 0.5, shadow: 2.2, flash: '#e64d33', barY: 4.9 },
   // V.12: our own model (hive-tyrant.glb), with its own ground slam. The glow drives its sacs and eyes, not the whole body.
   tyrant: { model: 'Hive_Tyrant', height: 5.6, gain: 1.55, tint: '#ffffff', glow: ['#ffffff', 1.1], clips: TYRANT, attackBy: { slam: 'Slam' }, stride: 3.4, strike: 0.5, shadow: 3.2, flash: '#e64d33', barY: 9.5 },
   warden: { model: 'Big_Orc_Skull', height: 3.8, tint: '#a9c9bd', glow: ['#06201a', 1], clips: BIG, stride: 3.0, strike: 0.5, shadow: 1.9, flash: '#e64d33', barY: 5.4 },

@@ -13,6 +13,7 @@ The battle is yours to finish, and the Vey are yours to aim.
 
 ### Changed
 - Vey hives have a new look: armoured mounds crowned with horns, with glowing sacs that go dark when the hive is cleared.
+- The Broodmother has a new look too, and she no longer hides: she towers out of the mouth of her hive, and rears up before a new Skitter crawls out.
 - The Hive Tyrant has a new look and moves to match: it raises both fists before its ground slam, so watch its arms.
 - The Vey cannot harm a stronghold before the Breach at 30:00. After it they go for the strongholds, first of all that of the team with fewer Control Fields.
 - From the Hive Surge on, the fallen wait longer and longer to come back: win a fight and you have time to reach the stronghold.
