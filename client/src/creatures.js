@@ -374,6 +374,13 @@ export class CreatureRig {
   setFlash(k) { if (Math.abs(k - this.flash) > 0.01) { this.flash = k; this._emissive(); } }
   setGlow(k) { if (Math.abs(k - this.glowK) > 0.01) { this.glowK = k; this._emissive(); } }
 
+  /** Hangs `object` (placed in metres from the feet, like the root) on a bone, so that it moves with the animation. */
+  mount(object, bone) {
+    this.root.add(object);
+    this.root.updateWorldMatrix(true, true);
+    this.body.getObjectByName(bone)?.attach(object);
+  }
+
   /** How strongly its own light shines, 1 = as authored (the Hoarfur's crystals). */
   setCharge(k) { if (Math.abs(k - this.charge) > 0.01) { this.charge = k; this._emissive(); } }
 

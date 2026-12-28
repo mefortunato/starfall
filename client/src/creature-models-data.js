@@ -42,6 +42,7 @@ export const OWN_MODELS = Object.freeze([
   { name: 'Sporecap', url: '/models/sporecap.glb' },
   { name: 'Gloomtoad', url: '/models/gloomtoad.glb' },
   { name: 'Carapace', url: '/models/carapace.glb' },
+  { name: 'Wisp_Drone', url: '/models/wisp-drone.glb' },
 ]);
 
 const BIG = { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Punch', hit: 'HitReact', death: 'Death' };
@@ -69,7 +70,7 @@ const BLOB = { idle: 'Idle', walk: 'Walk', attack: 'Bite_Front', hit: 'HitReciev
  *   paint     the blue parts of the model take the owner's colour: from blue = over x red (none of it) to full x red (all of it);
  *             a part of brightness `bright` (0..1) gets the colour as it is, darker and lighter parts are shaded from it
  *   barY      health bar height (m)
- *   seat      where the rank III pet carries its extra (m from its feet; -z is forward)
+ *   seat      where the rank III pet carries its extra (m from its feet; -z is forward), and the bone it moves with (`seatBone`)
  */
 export const CREATURE_MODELS = Object.freeze({
   skitter: { model: 'Skitter', height: 1.2, gain: 1.55, tint: '#ffffff', glow: ['#ffffff', 1.1], clips: BEAST, stride: 1.5, strike: 0.5, shadow: 0.55, flash: '#e64d33', barY: 1.4 },
@@ -85,8 +86,8 @@ export const CREATURE_MODELS = Object.freeze({
   gloomtoad: { model: 'Gloomtoad', height: 1.8, gain: 1.45, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, attack: 'Spit' }, stride: 1.6, strike: 0.5, shadow: 0.7, flash: '#e64d33', barY: 2.1 },
   gravelmaw: { model: 'Gravelmaw', height: 2.4, gain: 1.45, tint: '#ffffff', glow: ['#ffffff', 1], clips: BEAST, stride: 2.4, strike: 0.5, shadow: 1.5, flash: '#e64d33', barY: 2.9 },
   hoarfur: { model: 'Hoarfur', height: 4.2, gain: 1.45, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, attack: 'Slam' }, stride: 2.4, strike: 0.5, shadow: 1.9, flash: '#e64d33', barY: 5.4 },
-  beast: { model: 'Ridgeback', height: 1.4, gain: 1.4, tint: '#ffffff', glow: ['#ffffff', 0.8], clips: { ...BEAST, run: 'Run' }, stride: 1.6, runSpeed: 5, runStride: 3.4, strike: 0.5, shadow: 0.7, flash: '#e64d33', barY: 1.6, paint: OWNER_BLUE, seat: [0, 1.06, 0.12] },
-  drone: { model: 'Enemy_EyeDrone', height: 0.9, tint: null, glow: ['#000000', 0], clips: EYE, stride: 1.5, strike: 0.5, shadow: 0.5, flash: '#e64d33', barY: 1.2, hover: true },
+  beast: { model: 'Ridgeback', height: 1.4, gain: 1.4, tint: '#ffffff', glow: ['#ffffff', 0.8], clips: { ...BEAST, run: 'Run' }, stride: 1.6, runSpeed: 5, runStride: 3.4, strike: 0.5, shadow: 0.7, flash: '#e64d33', barY: 1.6, paint: OWNER_BLUE, seat: [0, 1.06, 0.12], seatBone: 'chest' },
+  drone: { model: 'Wisp_Drone', height: 0.8, gain: 1.4, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, walk: 'Fly', attack: 'Shoot' }, stride: 8, strike: 0.3, shadow: 0.5, flash: '#e64d33', barY: 1.2, hover: true, paint: OWNER_BLUE, seat: [0, 0.82, -0.2], seatBone: 'body' },
 });
 
 /** Mixers and cost (presentation only). */
