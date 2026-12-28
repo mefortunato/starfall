@@ -208,7 +208,8 @@ def bake(parts, V_, F_, UV, NC, part_of, size, body):
             d = np.clip(part(p), -0.006, 0.006); p = p - d[:, None] * grad(part, p, 0.0015) * 0.9
         g = grad(part, p, 0.0006); flip = (g * n).sum(1) < 0.05; g[flip] = n[flip]
         A = np.stack([gu[k], gv[k], n], -1); x = np.linalg.solve(A, g[:, :, None])[:, :, 0]; x /= np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-9)
-        near = [other_side(q) if part.side and q.side and part.side != q.side else q for j, q in enumerate(parts) if j != i and q.piece == part.piece and (lohi[i][0] < lohi[j][1]).all() and (lohi[j][0] < lohi[i][1]).all()]
+        # (a part worn on both sides shares its map between them, so a neighbour on one side only must not shade it)
+        near = [other_side(q) if part.side and q.side and part.side != q.side else q for j, q in enumerate(parts) if j != i and q.piece == part.piece and (part.side or not q.side) and (lohi[i][0] < lohi[j][1]).all() and (lohi[j][0] < lohi[i][1]).all()]
         occ = np.zeros(len(p))
         for h, w in ((0.004, 0.5), (0.011, 0.55), (0.026, 0.5)):
             a = p + g * h; m = np.minimum(part(a), skin(np.abs(a) * [1, 0, 0] + a * [0, 1, 1]))

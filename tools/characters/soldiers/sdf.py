@@ -239,7 +239,7 @@ def height(q, o, deco):
 
 
 class Part:
-    def __init__(self, name, piece, fn, lo, hi, cls="plate", tris=600, w=None, stiff=0.5, base=None, paint=None, vox=0.004, only=None, side=None):
+    def __init__(self, name, piece, fn, lo, hi, cls="plate", tris=600, w=None, stiff=0.5, base=None, paint=None, vox=0.004, only=None, side=None, far=.12):
         self.__dict__.update(locals()); del self.__dict__["self"]
 
     def __call__(self, p):

@@ -184,7 +184,7 @@ export function armourMaterial(faction, family, tier, { normal, mask }) {
     // exposed edges and scuffs lose their paint; crevices and the lower legs hold dirt
     const chip = clamp(smoothstep(0.62, 0.80, wear.add(mid.sub(0.5).mul(0.42 * k))).mul(0.9).add(smoothstep(0.80, 0.86, broad.mul(0.55).add(mid.mul(0.3)).add(fine.mul(0.15 * k))).mul(0.7)), 0, 1).mul(painted).mul(Math.min(1, 0.45 + 0.4 * k));
     const grime = clamp(smoothstep(0.46, 0.22, wear).mul(0.7).add(smoothstep(0.75, 0.35, ao).mul(0.5)).add(smoothstep(0.55, 0.0, p.y).mul(broad.mul(0.9)).mul(0.8)).add(smoothstep(0.55, 0.95, broad).mul(0.3)), 0, 1).mul(F_.dirt * (T.dirt ?? 1)).mul(float(1).sub(is('glow')));
-    const tone = (c) => (c === 'plate' ? T.plate : c === 'second' ? T.second : null);
+    const tone = (c) => T[c];
     const base = mix(choose((c) => rgb(F_[c][0], tone(c))), rgb(F_.accent), M.b.mul(painted)).mul(mix(float(1), broad.mul(0.16).add(fine.mul(0.08)).add(0.88), solid.add(is('cloth'))));
     m.colorNode = mix(mix(base, rgb(F_.metal), chip), rgb(F_.grime).mul(0.7), grime.mul(0.75)).mul(mix(float(1), ao, 0.35));
     const rough = choose((c) => float(F_[c][1] + (c === 'plate' || c === 'second' ? T.rough ?? 0 : c === 'trim' ? V.trimRough * 0.6 : 0)));
