@@ -25,20 +25,20 @@ Design:
 
 Colors, flat and consistent, each part one single color: main armor pale warm stone white #D9D4CC; mechanical parts dark graphite #2B2F38; marked parts strong gold #FFCF5A; lights flat cyan #37E8FF, painted color only, not glowing. No other colors.
 
-Every part is solid and opaque, thick and chunky, like a carved wooden toy with softly beveled edges. Few large shapes, no small details. Plain flat background #D9D9D9, soft even studio light.
+Every part is solid and opaque, thick and chunky, like a carved wooden toy with softly beveled edges. Few large shapes, no small details. Plain flat background medium grey #868B90, soft even studio light.
 Do not add: people, faces, thin wires, cables, hoses, antennae, text, letters, numbers, symbols, logos, scratches, smoke, fire, glow, cast shadow, ground.
 ```
 
 Back view (attach the first view):
 
 ```
-Draw exactly the same machine as in the attached picture, seen from directly behind. Camera level, no perspective, the whole machine, square image. Same shape, same proportions, same colors, every part at the same height, size and thickness as in the attached picture. What was on the left side of a front view is now on the right side. Every part is solid and opaque, thick and chunky, like a carved wooden toy with softly beveled edges. Few large shapes, no small details. Plain flat background #D9D9D9, soft even studio light. Do not add: people, faces, thin wires, cables, hoses, antennae, text, letters, numbers, symbols, logos, scratches, smoke, fire, glow, cast shadow, ground.
+Draw exactly the same machine as in the attached picture, seen from directly behind. Camera level, no perspective, the whole machine, square image. Same shape, same proportions, same colors, every part at the same height, size and thickness as in the attached picture. What was on the left side of a front view is now on the right side. Every part is solid and opaque, thick and chunky, like a carved wooden toy with softly beveled edges. Few large shapes, no small details. Plain flat background medium grey #868B90, soft even studio light. Do not add: people, faces, thin wires, cables, hoses, antennae, text, letters, numbers, symbols, logos, scratches, smoke, fire, glow, cast shadow, ground.
 ```
 
 Top view (attach the first view):
 
 ```
-Draw exactly the same machine as in the attached picture, seen from directly above, like a plan drawing. Its front points towards the top edge of the picture. No perspective, the whole machine, square image. Same shape, same proportions, same colors, every part at the same length, width and thickness as in the attached picture. Every part is solid and opaque, thick and chunky, like a carved wooden toy with softly beveled edges. Few large shapes, no small details. Plain flat background #D9D9D9, soft even studio light. Do not add: people, faces, thin wires, cables, hoses, antennae, text, letters, numbers, symbols, logos, scratches, smoke, fire, glow, cast shadow, ground.
+Draw exactly the same machine as in the attached picture, seen from directly above, like a plan drawing. Its front points towards the top edge of the picture. No perspective, the whole machine, square image. Same shape, same proportions, same colors, every part at the same length, width and thickness as in the attached picture. Every part is solid and opaque, thick and chunky, like a carved wooden toy with softly beveled edges. Few large shapes, no small details. Plain flat background medium grey #868B90, soft even studio light. Do not add: people, faces, thin wires, cables, hoses, antennae, text, letters, numbers, symbols, logos, scratches, smoke, fire, glow, cast shadow, ground.
 ```
 
 ## Scrap Hornet (Unbound scout): `art/scrap-hornet/`
@@ -99,20 +99,20 @@ Design:
 
 Colors, flat and consistent, each part one single color: main armor pale warm stone white #D9D4CC; mechanical parts dark graphite #2B2F38; marked parts strong gold #FFCF5A; lights flat cyan #37E8FF, painted color only, not glowing. No other colors.
 
-Every part is solid and opaque, thick and chunky, like a carved wooden toy with softly beveled edges. Few large shapes, no small details. Plain flat background #D9D9D9, soft even studio light.
+Every part is solid and opaque, thick and chunky, like a carved wooden toy with softly beveled edges. Few large shapes, no small details. Plain flat background medium grey #868B90, soft even studio light.
 Do not add: people, faces, thin wires, cables, hoses, antennae, text, letters, numbers, symbols, logos, scratches, smoke, fire, glow, cast shadow, ground.
 ```
 
 Back view (attach the first view):
 
 ```
-Draw exactly the same machine as in the attached picture, seen from directly behind. Camera level, no perspective, the whole machine, square image. Same shape, same proportions, same colors, every part at the same height, size and thickness as in the attached picture. What was on the left side of a front view is now on the right side. Every part is solid and opaque, thick and chunky, like a carved wooden toy with softly beveled edges. Few large shapes, no small details. Plain flat background #D9D9D9, soft even studio light. Do not add: people, faces, thin wires, cables, hoses, antennae, text, letters, numbers, symbols, logos, scratches, smoke, fire, glow, cast shadow, ground.
+Draw exactly the same machine as in the attached picture, seen from directly behind. Camera level, no perspective, the whole machine, square image. Same shape, same proportions, same colors, every part at the same height, size and thickness as in the attached picture. What was on the left side of a front view is now on the right side. Every part is solid and opaque, thick and chunky, like a carved wooden toy with softly beveled edges. Few large shapes, no small details. Plain flat background medium grey #868B90, soft even studio light. Do not add: people, faces, thin wires, cables, hoses, antennae, text, letters, numbers, symbols, logos, scratches, smoke, fire, glow, cast shadow, ground.
 ```
 
 Side view (attach the first view):
 
 ```
-Draw exactly the same machine as in the attached picture as a flat side elevation, like a technical drawing. It faces the left edge of the picture and the camera is level, at exactly 90 degrees. This is not a three-quarter view. No perspective, the whole machine, square image. Same shape, same proportions, same colors, every part at the same height, size and thickness as in the attached picture. Every part is solid and opaque, thick and chunky, like a carved wooden toy with softly beveled edges. Few large shapes, no small details. Plain flat background #D9D9D9, soft even studio light. Do not add: people, faces, thin wires, cables, hoses, antennae, text, letters, numbers, symbols, logos, scratches, smoke, fire, glow, cast shadow, ground.
+Draw exactly the same machine as in the attached picture as a flat side elevation, like a technical drawing. It faces the left edge of the picture and the camera is level, at exactly 90 degrees. This is not a three-quarter view. No perspective, the whole machine, square image. Same shape, same proportions, same colors, every part at the same height, size and thickness as in the attached picture. Every part is solid and opaque, thick and chunky, like a carved wooden toy with softly beveled edges. Few large shapes, no small details. Plain flat background medium grey #868B90, soft even studio light. Do not add: people, faces, thin wires, cables, hoses, antennae, text, letters, numbers, symbols, logos, scratches, smoke, fire, glow, cast shadow, ground.
 ```
 
 ## Junk Brute (Unbound escort): `art/junk-brute/`
@@ -172,20 +172,20 @@ Design:
 
 Colors, flat and consistent, each part one single color: main armor pale warm stone white #D9D4CC; mechanical parts dark graphite #2B2F38; marked parts strong gold #FFCF5A; lights flat cyan #37E8FF, painted color only, not glowing. No other colors.
 
-Every part is solid and opaque, thick and chunky, like a carved wooden toy with softly beveled edges. Few large shapes, no small details. Plain flat background #D9D9D9, soft even studio light.
+Every part is solid and opaque, thick and chunky, like a carved wooden toy with softly beveled edges. Few large shapes, no small details. Plain flat background medium grey #868B90, soft even studio light.
 Do not add: people, faces, thin wires, cables, hoses, antennae, text, letters, numbers, symbols, logos, scratches, smoke, fire, glow, cast shadow, ground.
 ```
 
 Side view (attach the first view):
 
 ```
-Draw exactly the same machine as in the attached picture as a flat side elevation, like a technical drawing. It faces the left edge of the picture and the camera is level, at exactly 90 degrees. This is not a three-quarter view. No perspective, the whole machine, square image. Same shape, same proportions, same colors, every part at the same height, size and thickness as in the attached picture. Every part is solid and opaque, thick and chunky, like a carved wooden toy with softly beveled edges. Few large shapes, no small details. Plain flat background #D9D9D9, soft even studio light. Do not add: people, faces, thin wires, cables, hoses, antennae, text, letters, numbers, symbols, logos, scratches, smoke, fire, glow, cast shadow, ground.
+Draw exactly the same machine as in the attached picture as a flat side elevation, like a technical drawing. It faces the left edge of the picture and the camera is level, at exactly 90 degrees. This is not a three-quarter view. No perspective, the whole machine, square image. Same shape, same proportions, same colors, every part at the same height, size and thickness as in the attached picture. Every part is solid and opaque, thick and chunky, like a carved wooden toy with softly beveled edges. Few large shapes, no small details. Plain flat background medium grey #868B90, soft even studio light. Do not add: people, faces, thin wires, cables, hoses, antennae, text, letters, numbers, symbols, logos, scratches, smoke, fire, glow, cast shadow, ground.
 ```
 
 Top view (attach the first view):
 
 ```
-Draw exactly the same machine as in the attached picture, seen from directly above, like a plan drawing. Its front points towards the top edge of the picture. No perspective, the whole machine, square image. Same shape, same proportions, same colors, every part at the same length, width and thickness as in the attached picture. Every part is solid and opaque, thick and chunky, like a carved wooden toy with softly beveled edges. Few large shapes, no small details. Plain flat background #D9D9D9, soft even studio light. Do not add: people, faces, thin wires, cables, hoses, antennae, text, letters, numbers, symbols, logos, scratches, smoke, fire, glow, cast shadow, ground.
+Draw exactly the same machine as in the attached picture, seen from directly above, like a plan drawing. Its front points towards the top edge of the picture. No perspective, the whole machine, square image. Same shape, same proportions, same colors, every part at the same length, width and thickness as in the attached picture. Every part is solid and opaque, thick and chunky, like a carved wooden toy with softly beveled edges. Few large shapes, no small details. Plain flat background medium grey #868B90, soft even studio light. Do not add: people, faces, thin wires, cables, hoses, antennae, text, letters, numbers, symbols, logos, scratches, smoke, fire, glow, cast shadow, ground.
 ```
 
 ## Wreck Crawler (Unbound artillery): `art/wreck-crawler/`
