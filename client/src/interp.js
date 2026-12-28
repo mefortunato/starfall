@@ -123,8 +123,12 @@ function set(o, a, c, k, prev, next) {
     const m1 = next ? (next[f] - a[f]) / ((next.t - a.t) / 1000) : seg;
     o[f] = h00 * a[f] + h10 * span * m0 + h01 * c[f] + h11 * span * m1;
   }
-  o.r = a.r + wrap(c.r - a.r) * k;
-  o.pi = a.pi + (c.pi - a.pi) * k;
+  // turning is smoothed the same way, but may never swing past where it is going (a flick to a target would overshoot)
+  for (const f of ['r', 'pi']) {
+    const by = wrap(c[f] - a[f]), easy = (n, d) => { const m = n / d * (c.t - a.t); return m * by <= 0 ? 0 : clamp(m, -2 * Math.abs(by), 2 * Math.abs(by)); };
+    const m0 = prev ? easy(wrap(a[f] - prev[f]) + by, c.t - prev.t) : by, m1 = next ? easy(wrap(next[f] - c[f]) + by, next.t - a.t) : by;
+    o[f] = a[f] + h10 * m0 + h01 * by + h11 * m1;
+  }
   o.a = k < 0.5 ? a.a : c.a;
   return o;
 }

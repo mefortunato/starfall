@@ -5,6 +5,7 @@ export const CONTROLS = {
   // Movement (multipliers of the jog speed; the gears and the stamina meter are in shared/game/stamina-data.js)
   backScale: 0.6,        // backpedalling
   strafeScale: 0.8,      // strafing
+  jump: { early: 0.13, late: 0.1 },   // s: a jump pressed this long before landing or after running off an edge still counts (jump-assist.js)
   // Mouse
   sens: 0.0022,          // rad per pixel of mouse-look
   // Camera
