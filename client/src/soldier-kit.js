@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { attribute, clamp, float, mix, normalMap, positionGeometry, smoothstep, sqrt, step, texture, uv, vec2, vec3 } from 'three/tsl';
-import { SOLDIER, PAINT, FAMILY_PAINT, CLASSES, BASE_PIECES } from './soldier-data.js';
+import { PACK, SOLDIER, PAINT, FAMILY_PAINT, CLASSES, BASE_PIECES } from './soldier-data.js';
 import { TIER_VISUALS } from './gear-data.js';
 import { noise3 } from './surface-detail.js';
 
@@ -232,7 +232,7 @@ export function eyeMaterial(id, map) { return once(mats, `eye|${id}`, () => new 
 // ------------------------------------------------------------------ dressing
 
 /** The pieces to draw for what is worn: [{ piece, family, tier }]; empty slots fall back to the soft kit every soldier has. `headPiece` names the helm mesh. */
-export function outfit(worn, { openHelm = false, openFamilies = [] } = {}) {
+export function outfit(worn, { openHelm = false, openFamilies = [], pack = null } = {}) {
   const out = [];
   for (const piece of ['head', 'shoulders', 'chest', 'hands', 'legs', 'feet']) {
     const w = worn?.[piece];
@@ -241,7 +241,20 @@ export function outfit(worn, { openHelm = false, openFamilies = [] } = {}) {
       out.push({ slot: piece, piece: swap ? 'headopen' : piece, family: swap ? 'base' : w.f, tier: Math.min(5, Math.max(1, Math.round(w.t || 1))) });
     } else if (BASE_PIECES.includes(piece)) out.push({ slot: piece, piece, family: 'base', tier: 1 });
   }
+  if (pack) out.push({ slot: 'pack', piece: pack, family: PACK.family, tier: 1 });
   return out;
+}
+
+const backs = new Map();
+/** Where an item on the back goes on a body in this chest armour: [x, y, z] from where it is modelled. */
+export function packSpot(body, chest, file) {
+  return once(backs, `${body.id}|${chest}`, () => {
+    const at = (chest && pieceGeometry(body, chest, 'chest', file)?.[0].attributes.position.array) || body.pos, b = body.names.indexOf(PACK.bone);
+    const up = body.joints[b][1] - body.file.meta.joints[body.file.meta.ref][b][1];
+    let back = 0;
+    for (const a of [at, body.pos]) for (let i = 0; i < a.length; i += 3) if (Math.abs(a[i]) < PACK.half && a[i + 1] > PACK.from + up && a[i + 1] < PACK.to + up) back = Math.min(back, a[i + 2]);
+    return [0, up, back + PACK.sink - PACK.back];
+  });
 }
 
 /** Hang `list` (outfit()) on a soldier's scene once its files are there: all pieces change together. Resolves to the meshes, or null when a later call won. */
@@ -256,7 +269,8 @@ export async function dress(scene, body, skeleton, faction, list) {
     if (!geos) continue;
     const m = new THREE.SkinnedMesh(geos[0], armourMaterial(faction, family, tier, fam));
     m.name = `armour-${slot}`; m.userData = { qrole: 'armour', qpiece: slot, family, tier, lods: geos }; m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
-    m.bind(skeleton, new THREE.Matrix4()); scene.add(m); meshes.push(m);
+    const chest = slot === 'pack' ? list.find((l) => l.slot === 'chest')?.family : null;
+    m.bind(skeleton, slot === 'pack' ? new THREE.Matrix4().makeTranslation(...packSpot(body, chest, got.get(chest)?.file)) : new THREE.Matrix4()); scene.add(m); meshes.push(m);
   }
   return meshes;
 }

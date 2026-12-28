@@ -3,6 +3,7 @@ import numpy as np
 import sdf
 from sdf import V, plate, ellipsoid, box, cyl, torus, horn, blade, union, smin, smax, cmax, poly, line, rect, euler, unit, round_axis, sphere_chart, planar
 from design import *
+from packs import packs
 from facet import Hull, curve, frame, inset, loft, mirrored, ribbon, rings, seams, slat
 
 LEFTONLY = ("L",)
@@ -534,4 +535,4 @@ def sapper(b):
     b.add("head", "filter", cyl((.040, 1.592, .150), (.054, 1.582, .194), .020), (.0, 1.54, .11), (.10, 1.64, .23), cls="trim", tris=200, w=HEADW, vox=.0028)
 
 
-FAMILIES = {f.__name__: f for f in (base, weave, aegis, scrapmail, rig, graven, kestrel, lumen, sapper)}
+FAMILIES = {f.__name__: f for f in (base, weave, aegis, scrapmail, rig, graven, kestrel, lumen, sapper, packs)}

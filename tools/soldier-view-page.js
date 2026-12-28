@@ -31,10 +31,10 @@ const cam = new THREE.PerspectiveCamera(26, 1, 0.05, 100), COLORS = { aurex: '#f
 
 const made = new Map();
 async function soldier(s) {
-  const k = JSON.stringify([s.race, s.sex, s.faction, s.worn, s.helm, s.weapon, s.seed]);
+  const k = JSON.stringify([s.race, s.sex, s.faction, s.worn, s.helm, s.weapon, s.seed, s.prof]);
   if (!made.has(k)) {
     const f = s.faction || 'aurex', worn = typeof s.worn === 'string' ? fullSetWorn(s.worn, s.tier || 1) : Object.fromEntries(Object.entries(s.worn || {}).map(([p, x]) => [p, { f: x, t: s.tier || 1 }]));
-    const c = new QCharacter(s.race || 'terran', COLORS[f], null, { faction: f, seed: s.seed ?? 'view', prefs: { body: s.sex || 'male', helm: s.helm || 'closed' }, worn });
+    const c = new QCharacter(s.race || 'terran', COLORS[f], null, { faction: f, seed: s.seed ?? 'view', prefs: { body: s.sex || 'male', helm: s.helm || 'closed' }, worn, prof: s.prof });
     for (let i = 0; i < 600 && !c.q; i++) await new Promise((r) => setTimeout(r, 20));
     if (!c.q) throw new Error('soldier did not load');
     await c.dressed;
