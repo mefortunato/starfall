@@ -3,7 +3,7 @@ import numpy as np
 import sdf
 from sdf import V, plate, ellipsoid, box, cyl, torus, horn, blade, union, smin, smax, cmax, poly, line, rect, euler, unit, round_axis, sphere_chart, planar
 from design import *
-from facet import Hull, frame, mirrored, ribbon, rings, seams, slat
+from facet import Hull, curve, frame, inset, loft, mirrored, ribbon, rings, seams, slat
 
 LEFTONLY = ("L",)
 
@@ -396,48 +396,63 @@ def kestrel(b):
 
 
 def lumen(b):
-    """Light-woven shell: long smooth petals split by lit seams."""
-    b.torso("chest", "breast", [(-.05, 1.400), (.020, 1.420), (.070, 1.500), (.130, 1.502), (.160, 1.440), (.196, 1.370), (.190, 1.310), (.120, 1.270), (.040, 1.250), (-.05, 1.240)], .013, 1.24, 1.5, bevel=.008,
-            deco=[("raise", [(.012, 1.250), (.018, 1.410), (.076, 1.498), (.090, 1.498), (.030, 1.400), (.024, 1.250)], -.005, .003), ("raise", [(.040, 1.350), (.110, 1.366), (.196, 1.350), (.196, 1.344), (.110, 1.358), (.040, 1.342)], -.004, .002)], tris=1200, stiff=.35)
-    b.torso("chest", "seam", [(.013, 1.254), (.019, 1.408), (.074, 1.490), (.086, 1.490), (.029, 1.402), (.023, 1.254)], .0095, 1.25, 1.49, cls="glow", tris=240, bevel=.001, stiff=.35)
-    b.torso("chest", "heart", [(-.05, 1.300), (.0, 1.300), (.022, 1.345), (.0, 1.392), (-.05, 1.392)], .024, 1.29, 1.40, cls="trim", tris=220, bevel=.005, stiff=.35, deco=[("raise", [(-.05, 1.322), (-.002, 1.322), (.010, 1.345), (-.002, 1.370), (-.05, 1.370)], -.003, .002)])
-    b.torso("chest", "heartlight", [(-.05, 1.324), (-.003, 1.324), (.008, 1.345), (-.003, 1.368), (-.05, 1.368)], .0255, 1.29, 1.40, cls="glow", tris=60, bevel=.002, stiff=.35)
-    b.torso("chest", "petal", [(.030, 1.228), (.110, 1.250), (.190, 1.290), (.210, 1.250), (.140, 1.120), (.060, 1.050), (.040, 1.120)], .009, 1.05, 1.29, bevel=.007, cls="plate", deco=[("raise", [(.050, 1.200), (.120, 1.220), (.180, 1.262), (.182, 1.256), (.122, 1.212), (.052, 1.192)], -.004, .002)], tris=560)
-    b.torso("chest", "stomach", [(-.05, 1.230), (.018, 1.230), (.026, 1.120), (.010, 1.050), (-.05, 1.040)], .008, 1.04, 1.23, bevel=.005, cls="second", deco=[("groove", [(-.1, y), (.1, y)], .004, .003) for y in (1.09, 1.14, 1.19)], tris=280)
-    b.torso("chest", "back", [(-.05, 1.500), (.120, 1.496), (.170, 1.430), (.190, 1.350), (.110, 1.260), (.040, 1.160), (-.05, 1.140)], .012, 1.14, 1.5, back=True, bevel=.008, deco=[("raise", [(.018, 1.16), (.026, 1.42), (.080, 1.50), (.092, 1.50), (.038, 1.415), (.030, 1.17)], -.005, .003)], tris=700, stiff=.35)
-    b.torso("chest", "backseam", [(.020, 1.180), (.027, 1.418), (.078, 1.490), (.088, 1.490), (.036, 1.416), (.029, 1.180)], .0085, 1.18, 1.49, back=True, cls="glow", tris=220, bevel=.001, stiff=.35)
-    for i, y in enumerate(np.linspace(1.20, 1.46, 6)):   # lit nodes along the spine
-        z = -.108 - .012 * np.sin(i / 5 * np.pi); disc(b, "chest", f"node{i}", (0, y, z), (0, .1, -1), .013, .008, cls="trim", glow=.55, tris=90, w={"spine_03" if y > 1.3 else "spine_02": 1.0})
-    collar(b, off=.011, y0=1.500, y1=1.585, cls="plate", front=.026, deco=[("inset", .009, .003, .003)])
-    belt(b, off=.011, pouches=0, cls="second")
-    dome = [(-.090, -.010), (-.080, .070), (-.030, .116), (.040, .116), (.086, .070), (.092, -.010), (.050, -.070), (0, -.118), (-.050, -.070)]
-    b.shoulder("pauldron", dome, .012, .012, bevel=.008, deco=[("raise", [(-.070, .000), (0, .034), (.070, .000), (.068, -.008), (0, .024), (-.068, -.008)], -.005, .003)], tris=880)
-    b.shoulder("seam", [(-.068, -.001), (0, .031), (.068, -.001), (.067, -.006), (0, .025), (-.067, -.006)], .0095, .012, cls="glow", bevel=.001, tris=160)
-    b.limb("hands", "sleeve", "ua", [(.056, .110), (.116, .110), (.120, .190), (.086, .234), (.052, .190)], .008, bevel=.006, cls="second", tris=260, deco=[("inset", .009, .003, .002)])
-    b.cap("hands", "elbow", "elbow", [(-.030, -.040), (.030, -.040), (.038, .010), (0, .054), (-.038, .010)], .008, .008, bevel=.006, tris=240)
-    b.limb("hands", "vambrace", "fa", [(.000, .080), (.068, .040), (.136, .080), (.140, .190), (.110, .250), (.026, .250), (-.004, .190)], .011, bevel=.007, deco=[("raise", [(.062, .060), (.074, .060), (.074, .240), (.062, .240)], -.005, .003)], tris=680)
-    b.limb("hands", "vamseam", "fa", [(.0635, .072), (.0725, .072), (.0725, .232), (.0635, .232)], .0078, cls="glow", tris=90, bevel=.001)
-    glove(b, off=.005, knuckles=False)
-    disc(b, "hands", "handnode", WR + HY * .055 + HN * .020, HN, .010, .006, cls="trim", glow=.6, w={"hand_l": 1.0}, tris=90)
-    b.limb("legs", "hip", "th", [(.060, -.020), (.130, -.060), (.196, -.020), (.186, .080), (.130, .160), (.080, .080)], .013, bevel=.008, deco=[("raise", [(.120, -.03), (.132, -.03), (.132, .12), (.124, .12)], -.004, .003)], tris=460, stiff=.6)
-    b.limb("legs", "hipseam", "th", [(.1215, -.020), (.1305, -.020), (.1305, .110), (.1255, .110)], .0100, cls="glow", tris=80, bevel=.001, stiff=.6)
-    b.limb("legs", "cuisse", "th", [(-.060, .180), (.020, .140), (.110, .190), (.110, .290), (.040, .384), (-.040, .310)], .011, bevel=.008, deco=[("raise", [(-.040, .240), (.030, .262), (.10, .240), (.10, .232), (.030, .252), (-.040, .232)], -.004, .002)], tris=700)
-    b.cap("legs", "knee", "knee", [(-.044, -.020), (-.034, .056), (0, .080), (.034, .056), (.044, -.020), (0, -.070)], .011, .010, bevel=.007, tris=340, cls="plate")
-    b.limb("legs", "greave", "ca", [(-.070, .100), (0, .064), (.070, .100), (.080, .210), (.040, .360), (-.040, .360), (-.080, .210)], .017, bevel=.008, deco=[("ridge", [(0, .06), (0, .37)], .008, .05), ("raise", [(-.044, .11), (-.034, .11), (-.020, .32), (-.026, .32)], -.005, .003), ("raise", [(.034, .11), (.044, .11), (.026, .32), (.020, .32)], -.005, .003)], tris=820)
-    for s in (-1, 1):
-        b.limb("legs", f"shinseam{s}", "ca", [(s * .0355, .118), (s * .0425, .118), (s * .0252, .312), (s * .0208, .312)], .0160, cls="glow", tris=80, bevel=.001)
-    b.limb("legs", "calfplate", "cab", [(-.060, .080), (.060, .080), (.066, .180), (0, .280), (-.066, .180)], .022, bevel=.007, cls="second", deco=[("inset", .010, .003, .003)], tris=360)
-    boots(b, top=.200, off=.011, cap=False, cls="second")
-    ch = planar((.21, 0, 0), (1, 0, 0), (0, 0, 1))
-    b.hug("feet", "toeplate", ch, [(-.05, .110), (0, .060), (.05, .110), (.08, .28), (-.08, .28)], .018, (.12, .0, .03), (.30, .17, .29), bevel=.006, deco=[("raise", [(-.003, .06), (.003, .06), (.003, .22), (-.003, .22)], -.004, .002)], tris=460, only=("ball", "foot"), stiff=.1)
-    # a halo helm: a smooth crown open at the face, temple nodes and a brow light
-    skull = helm_base(.101, .118, .128, jaw=(.05, .05, .06), jy=1.65, jz=.07)
-    b.sphere_plate("head", "crown", skull, HC, [(-.45, .062), (.0, .044), (.060, .062), (.120, .030), (.150, -.040), (.190, -.076), (.45, -.080), (.45, .30), (-.45, .30)], .015, (0, 1.56, -.13), (.15, 1.88, .24), thick=.012, bevel=.004, tris=1700, w=HEADW,
-                   deco=[("raise", [(-.003, .06), (.003, .06), (.003, .30), (-.003, .30)], -.005, .003), ("raise", [(.140, .050), (.200, .080), (.34, .060), (.34, .050), (.200, .068), (.146, .040)], -.006, .003), ("ridge", [(.0, .05), (.060, .070), (.13, .040)], .005, .016)])
-    b.sphere_plate("head", "browseam", skull, HC, [(.143, .047), (.200, .0765), (.33, .058), (.33, .052), (.200, .0705), (.147, .042)], .0185, (0, 1.6, -.13), (.15, 1.82, .16), thick=.004, bevel=.001, cls="glow", tris=120, w=HEADW, half=False)
-    disc(b, "head", "temple", (.108, 1.694, .050), (1, .05, .1), .020, .010, cls="trim", glow=.6, w=HEADW, tris=200)
-    disc(b, "head", "brow", (0, 1.752, .181), (0, .35, 1), .012, .006, cls="trim", glow=.62, w=HEADW, tris=110)
-    b.add("head", "vane", blade([(.030, -.012), (-.020, -.014), (-.130, .064), (-.040, .024)], .006, .010, (V(.110, 1.716, .020), unit(V(.04, -.05, 1)), unit(V(.12, 1, .05)))), (.06, 1.66, -.15), (.16, 1.82, .09), cls="plate", tris=130, w=HEADW, vox=.0026)
+    """Living porcelain, from the art in art/lumen-armor: long smooth petals with a coloured border, a chest crossed like a robe, the face free."""
+    sk = b.skin; both = lambda p: sk(np.stack([np.abs(p[..., 0]), p[..., 1], p[..., 2]], -1)); sym = lambda half: curve(half + [(-s, t) for s, t in half[::-1] if s > 1e-6])
+
+    def petal(piece, name, form, chart, line, off, lo, hi, rim=.011, tris=700, tuck=.03, half=False, deco=(), **k):
+        """a smooth shell with a border of the second colour round it"""
+        hole = inset(line, rim + .009); at = lambda p: poly(chart(p) * ([1, 1] if not half else [0, 1]) + (np.abs(chart(p)) * [1, 0] if half else 0), hole)
+        ring = lambda fn: lambda p: np.maximum(fn(p), -at(p))   # only a ring: a whole second shell would show through the first in the simpler meshes
+        for nm, l, o, c, n, d in ((name + "rim", line, off, "second", tris * 2 // 3, ()), (name, inset(line, rim), off + .004, "plate", tris, deco)):
+            fn = plate(form, chart, l, o, .006, d, under=0, half=half, tuck=tuck); b.parts.append(sdf.Part(nm, piece, ring(fn) if c == "second" else fn, lo, hi, base=both, cls=c, tris=n, **k))
+    # ---- chest: two long petals, his left one over the right, a tongue below them and one long shell behind
+    trunk = loft((V(0, 0, .02), V(0, 1, 0), V(0, 0, 1), V(1, 0, 0)), [(.90, .130, .122, .195, .195), (1.00, .136, .124, .182, .182), (1.08, .138, .104, .170, .170), (1.17, .136, .094, .166, .166), (1.26, .145, .116, .194, .194), (1.36, .153, .141, .224, .224), (1.46, .122, .128, .218, .218), (1.54, .086, .082, .172, .172)])
+    robe = curve([(.012, 1.450), (.060, 1.500), (.110, 1.522), (.152, 1.512), (.176, 1.450), (.160, 1.360), (.112, 1.265), (.045, 1.165), (-.015, 1.085), (-.048, 1.052), (-.070, 1.100), (-.078, 1.200), (-.068, 1.300), (-.036, 1.390)])
+    lo, hi, tor = (-.13, 1.02, -.06), (.30, 1.56, .24), dict(only=("spine",), stiff=.6, vox=.0032); y = 1.352; gem = lambda k: curve([(0, y - .056 * k), (.013 * k, y - .024 * k), (.013 * k, y + .024 * k), (0, y + .056 * k), (-.013 * k, y + .024 * k), (-.013 * k, y - .024 * k)], 24)
+    petal("chest", "robe", trunk, TOR, robe, .009, lo, hi, tris=1300, side="L", deco=[("raise", gem(1.25), -.005, .003)], **tor)
+    petal("chest", "under", trunk, TOR, robe, .000, lo, hi, tris=1000, side="R", **tor)
+    b.slab("chest", "lamp", trunk, TOR, gem(1.0), .012, (0, 1.27, .08), (.05, 1.44, .23), bevel=.003, half="s", cls="glow", tris=110, only=("spine",), stiff=1)
+    b.slab("chest", "tongue", trunk, TOR, curve([(-.066, 1.25), (.066, 1.25), (.070, 1.12), (.052, 1.00), (.026, .935), (0, .915), (-.026, .935), (-.052, 1.00), (-.070, 1.12)]), -.004, (0, .88, .0), (.12, 1.28, .22), bevel=.005, half="s", cls="second", tris=420, only=("spine", "pelvis"), stiff=.4)
+    petal("chest", "back", trunk, BAK, sym([(0, 1.532), (.070, 1.530), (.135, 1.522), (.172, 1.450), (.162, 1.350), (.118, 1.220), (.064, 1.110), (0, 1.056)]), .002, (0, 1.03, -.19), (.30, 1.56, .06), tris=1000, tuck=.05, half="s", **tor)
+    b.slab("chest", "backline", trunk, BAK, [(-.05, 1.505), (.0065, 1.505), (.005, 1.085), (-.05, 1.085)], .0105, (0, 1.06, -.18), (.04, 1.53, .0), bevel=.003, half="s", cls="trim", tris=160, **tor)
+    collar(b, off=.006, y0=1.540, y1=1.600, cls="cloth", front=.018, lip=False, deco=[("groove", [(-.1, y), (.4, y + .010)], .005, .003) for y in (1.560, 1.580)])
+    neck = loft((V(0, 0, .012), V(0, 1, 0), V(0, 0, 1), V(1, 0, 0)), [(1.44, .130, .108, .140, .140), (1.51, .104, .092, .112, .112), (1.57, .104, .100, .106, .106), (1.63, .120, .120, .122, .122)], 2); ch = round_axis((0, 0, .012), (0, 1, 0), R0=.075)
+    b.hug("chest", "yoke", planar((0, 0, 0), (1, 0, 0), (0, 0, 1)), sym([(0, -.125), (.070, -.118), (.135, -.080), (.168, -.012), (.140, .052), (.080, .088), (0, .100)]), .017, (0, 1.44, -.14), (.20, 1.60, .13), bevel=.006, half="s", tris=700, only=("spine", "clavicle"), stiff=.5)
+    top = curve([(.002, 1.450), (.024, 1.490), (.052, 1.545), (.090, 1.592), (.150, 1.617), (.250, 1.622)], 24, closed=False); lo, hi, cw = (0, 1.42, -.17), (.19, 1.66, .20), {"spine_03": 1.0}
+    b.slab("chest", "collar", neck, ch, np.concatenate([top, [(.25, 1.45), (.0, 1.43)]]), .0, lo, hi, bevel=.005, half="s", tuck=.011, tris=800, w=cw)
+    b.slab("chest", "collarrim", neck, ch, ribbon(top[::4], .0065, 24), .003, lo, hi, bevel=.004, half="s", tuck=.014, cls="second", tris=560, w=cw, vox=.003)
+    belt(b, off=.013, y0=1.000, y1=1.038, pouches=0, buckle=False)
+    b.torso("chest", "buckle", sym([(0, .994), (.026, 1.001), (.038, 1.019), (.026, 1.037), (0, 1.044)]), .025, .97, 1.07, cls="trim", tris=200, bevel=.006, only=("pelvis", "spine"), stiff=1)
+    # ---- shoulders and arms
+    fu, ff = frame(SH, EL), frame(EL, WR); uo, fo = round_axis(SH, EL, front=fu[3], out=fu[2], R0=.055), round_axis(EL, WR, front=ff[3], out=ff[2], R0=.045)
+    arm = loft(fu, [(-.10, .088, .084, .070, .07), (-.03, .094, .088, .078, .08), (.04, .090, .086, .080, .08), (.12, .074, .072, .070, .07), (.21, .070, .064, .062, .07)])
+    petal("shoulders", "petal", arm, uo, sym([(0, -.092), (.050, -.072), (.084, -.015), (.088, .055), (.064, .135), (.030, .180), (0, .194)]), .0, np.minimum(SH, EL) - .13, np.maximum(SH, EL) + .13, tris=1000, tuck=.034, w={"clavicle_l": .4, "upperarm_l": .6})
+    fore = loft(ff, [(-.05, .060, .054, .060, .054), (.05, .066, .055, .061, .056), (.15, .051, .048, .051, .046), (.265, .041, .039, .038, .035)]); lo, hi = np.minimum(EL, WR) - .11, np.maximum(EL, WR) + .11
+    b.slab("hands", "vambrace", fore, fo, np.concatenate([curve([(-.16, .090), (-.105, .082), (-.056, .030), (0, -.034), (.056, .030), (.105, .082), (.16, .090)], 28, closed=False), [(.16, .250), (-.16, .250)]]), .0, lo, hi, bevel=.006, tuck=.013, tris=1100, only=("lowerarm",), stiff=.9)
+    glove(b, off=.008, knuckles=False)
+    # ---- legs: the long hip petals, an oval knee, smooth shins with one gold line
+    ft, fc = frame(HIP, KN), frame(KN, AN); ho = round_axis(HIP, KN, front=ft[3], out=ft[2], R0=.085)
+    thigh = loft(ft, [(-.08, .128, .112, .110, .11), (.04, .146, .110, .118, .11), (.18, .146, .100, .118, .11), (.30, .128, .092, .106, .10), (.40, .108, .086, .098, .09)], 2.1)
+    petal("legs", "petal", thigh, ho, sym([(0, -.056), (.052, -.040), (.094, .020), (.100, .110), (.080, .220), (.040, .325), (0, .368)]), .0, HIP - V(.06, .42, .17), HIP + V(.22, .12, .20), rim=.013, tris=1100, tuck=.020, only=("thigh",), stiff=.9)
+    c = KN + V(0, .034, .050); b.add("legs", "knee", ellipsoid(c, (.045, .062, .046)), c - .08, c + .08, base=sk, tris=300, w={"calf_l": .5, "thigh_l": .5})
+    shin = loft(fc, [(-.06, .096, .090, .080, .064), (.05, .082, .112, .090, .066), (.15, .074, .117, .094, .069), (.28, .061, .095, .080, .055), (.375, .060, .074, .062, .044)]); lo, hi = np.minimum(KN, AN) - .15, np.maximum(KN, AN) + .15
+    b.slab("legs", "greave", shin, CA, np.concatenate([curve([(-.19, .072), (-.115, .080), (-.060, .035), (0, -.030), (.060, .035), (.115, .080), (.19, .072)], 28, closed=False), [(.19, .356), (.04, .360), (0, .374), (-.04, .360), (-.19, .356)]]), .0, lo, hi, bevel=.006, tuck=.014, tris=1500, only=("calf",), stiff=.7, deco=[("groove", [(s * .104, .06), (s * .088, .38)], .005, .004) for s in (-1, 1)])
+    b.slab("legs", "shinline", shin, CA, [(0, -.012), (.0048, .010), (.0036, .345), (-.0036, .345), (-.0048, .010)], .005, lo, hi, bevel=.003, cls="trim", tris=200, only=("calf",), stiff=.7)
+    # ---- boots: one smooth last on a flat sole
+    toe = ellipsoid((.210, .034, .138), (.051, .044, .102)); sole = curve([(.198, -.066), (.236, -.054), (.248, .0), (.254, .080), (.268, .160), (.248, .226), (.212, .250), (.176, .232), (.154, .160), (.152, .080), (.150, .0), (.162, -.054)])
+    b.add("feet", "upper", lambda p: smax(smax(smin(sk(p) - .012, toe(p), .02), p[..., 1] - .146, .004), .012 - p[..., 1], .004), (.10, -.01, -.13), (.32, .18, .29), base=sk, tris=1000, only=("foot", "ball", "calf"), stiff=.1)
+    b.add("feet", "sole", lambda p: cmax(poly(p[..., [0, 2]], sole), np.abs(p[..., 1] - .012) - .014, .005), (.12, -.02, -.10), (.31, .05, .29), cls="dark", tris=380, only=("foot", "ball"), stiff=0, vox=.0035)
+    # ---- helm: a cap and three petals leaning back, open at the face
+    form = helm_base(.113, .136, .143, jaw=(.062, .060, .066), jy=1.632, jz=.052, k=.05, c=(0, 1.712, .047)); H = dict(w=HEADW, vox=.003)
+    b.sphere_plate("head", "cap", form, HC, [(-.45, .062), (.0, .062), (.060, .064), (.118, .034), (.150, -.030), (.200, -.074), (.45, -.084), (.45, .30), (-.45, .30)], .006, (0, 1.56, -.14), (.16, 1.90, .25), thick=.011, bevel=.004, tris=1500, w=HEADW, deco=[("dome", .120, .030, .080, .015)])
+    o, n = V(0, 1.800, .110), unit(V(0, .6, .8)); ch = planar(o, (1, 0, 0), (0, .8, -.6)); line = sym([(0, -.094), (.028, -.070), (.052, -.022), (.056, .035), (.036, .092), (0, .124)]); lift = ("tilt", (0, -.09), (0, 1), .055)
+    for nm, l, off, cls, tris in (("browrim", line, .010, "trim", 520), ("brow", inset(line, .007), .014, "plate", 620)):
+        fn = plate(form, ch, l, off, .004, [lift], thick=.018, half="s"); hole = inset(line, .016) if cls == "trim" else None
+        b.add("head", nm, lambda p, fn=fn, hole=hole: np.maximum(np.maximum(fn(p), -((p - o) @ n) - .075), -poly(np.abs(ch(p)) * [1, 0] + ch(p) * [0, 1], hole) if hole is not None else -9.0), (0, 1.70, -.06), (.08, 1.94, .26), cls=cls, tris=tris, **H)
+    line = curve([(.118, 1.566), (.122, 1.622), (.094, 1.668), (.050, 1.722), (.000, 1.780), (-.054, 1.824), (-.112, 1.846), (-.106, 1.800), (-.070, 1.735), (-.016, 1.672), (.040, 1.608), (.084, 1.564)], 48)
+    fn = plate(form, planar((0, 0, 0), (0, 0, 1), (0, 1, 0)), line, .016, .005, [("tilt", (.05, 1.70), (-.75, .66), .07)], thick=.016, half=False)
+    b.add("head", "sidepetal", lambda p: np.maximum(fn(p), .030 - p[..., 0]), (.02, 1.54, -.15), (.18, 1.88, .15), tris=900, **H)
+    b.add("head", "napeline", lambda p: np.maximum(cmax(np.abs(form(p) - .006) - .003, p[..., 0] - .004, .002), np.maximum(p[..., 2] + .030, 1.640 - p[..., 1])), (0, 1.62, -.14), (.03, 1.88, .0), cls="trim", tris=160, **H)
 
 
 def sapper(b):

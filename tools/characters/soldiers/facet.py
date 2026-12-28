@@ -78,3 +78,29 @@ def ribbon(curve, half, steps=14):
     from scipy.interpolate import CubicSpline
     C = np.asarray(curve, float); k = np.r_[0, np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]; f = CubicSpline(k, C); t = np.linspace(0, k[-1], steps); T = f(t, 1); N = np.stack([-T[:, 1], T[:, 0]], 1) / np.linalg.norm(T, axis=1)[:, None]
     return np.concatenate([f(t) + N * half, (f(t) - N * half)[::-1]])
+
+
+# ---- smooth shells: a form without edges, and outlines that are curves
+def loft(axis, rows, square=2.3):
+    """a smooth tube along a limb or the trunk: rows (t, front, back, out, in) in metres from the axis = (a, u, F, S); `square` > 2 fills the corners"""
+    from scipy.interpolate import PchipInterpolator
+    a, u, F, S = axis; T = np.array(rows, float); T[:, 1:] = np.abs(T[:, 1:]); g = PchipInterpolator(T[:, 0], T[:, 1:])
+
+    def f(p):
+        w = p - a; z, x = w @ F, w @ S; R = g(np.clip(w @ u, T[0, 0], T[-1, 0])); r = np.hypot(x, z) + 1e-9
+        k = (np.abs(z) / np.where(z > 0, R[..., 0], R[..., 1])) ** square + (np.abs(x) / np.where(x > 0, R[..., 2], R[..., 3])) ** square
+        return .93 * (r - r / (k + 1e-12) ** (1 / square))
+    return f
+
+
+def curve(pts, n=40, closed=True):
+    """a smooth line through the 2D points"""
+    from scipy.interpolate import CubicSpline
+    P = np.asarray(pts, float); P = np.concatenate([P, P[:1]]) if closed else P; k = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1) ** .5)]
+    return CubicSpline(k, P, bc_type="periodic" if closed else "natural")(np.linspace(0, k[-1], n, endpoint=not closed))
+
+
+def inset(line, d):
+    """a closed outline moved inward by d"""
+    T = np.roll(line, -1, 0) - np.roll(line, 1, 0); N = np.stack([-T[:, 1], T[:, 0]], 1) / np.linalg.norm(T, axis=1)[:, None]; x, y = line.T
+    return line + N * d * np.sign((x * np.roll(y, -1) - np.roll(x, -1) * y).sum())

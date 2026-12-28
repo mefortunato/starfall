@@ -63,11 +63,20 @@ def mesh_part(part, body):
         sdf.FINE = True
 
 
+def crosses(part):
+    """a part for one side only that reaches over the middle of the body: it is not cut there"""
+    return bool(part.side) and part.lo[0] < 0
+
+
+def other_side(fn):
+    return lambda p: fn(p * [-1, 1, 1])
+
+
 def _mesh_part(part, body):
     """marching cubes on x >= 0, buried faces dropped, simplified to the part's triangle budget"""
     from skimage.measure import marching_cubes
     lo, hi = np.array(part.lo, float), np.array(part.hi, float); vx = part.vox
-    mid = lo[0] <= 0
+    mid = lo[0] <= 0 and not crosses(part)
     lo -= vx * np.array([0.37, 0.41, 0.43])   # off the round numbers parts are cut at: a face on a grid plane comes out as zero-area triangles
     if mid:
         lo[0] = 0.0
@@ -199,10 +208,10 @@ def bake(parts, V_, F_, UV, NC, part_of, size, body):
             d = np.clip(part(p), -0.006, 0.006); p = p - d[:, None] * grad(part, p, 0.0015) * 0.9
         g = grad(part, p, 0.0006); flip = (g * n).sum(1) < 0.05; g[flip] = n[flip]
         A = np.stack([gu[k], gv[k], n], -1); x = np.linalg.solve(A, g[:, :, None])[:, :, 0]; x /= np.maximum(np.linalg.norm(x, axis=1, keepdims=True), 1e-9)
-        near = [q for j, q in enumerate(parts) if j != i and q.piece == part.piece and (lohi[i][0] < lohi[j][1]).all() and (lohi[j][0] < lohi[i][1]).all()]
+        near = [other_side(q) if part.side and q.side and part.side != q.side else q for j, q in enumerate(parts) if j != i and q.piece == part.piece and (lohi[i][0] < lohi[j][1]).all() and (lohi[j][0] < lohi[i][1]).all()]
         occ = np.zeros(len(p))
         for h, w in ((0.004, 0.5), (0.011, 0.55), (0.026, 0.5)):
-            a = p + g * h; m = np.minimum(part(a), skin(a))
+            a = p + g * h; m = np.minimum(part(a), skin(np.abs(a) * [1, 0, 0] + a * [0, 1, 1]))
             for q in near:
                 m = np.minimum(m, q(a))
             occ += w * np.clip((h - m) / h, 0, 1)
