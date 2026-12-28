@@ -35,6 +35,7 @@ export const OWN_MODELS = Object.freeze([
   { name: 'Hive_Tyrant', url: '/models/hive-tyrant.glb' },
   { name: 'Broodmother', url: '/models/broodmother.glb' },
   { name: 'Skitter', url: '/models/skitter.glb' },
+  { name: 'Spitter', url: '/models/spitter.glb' },
 ]);
 
 const BIG = { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Punch', hit: 'HitReact', death: 'Death' };
@@ -62,7 +63,7 @@ const BLOB = { idle: 'Idle', walk: 'Walk', attack: 'Bite_Front', hit: 'HitReciev
  */
 export const CREATURE_MODELS = Object.freeze({
   skitter: { model: 'Skitter', height: 1.2, gain: 1.55, tint: '#ffffff', glow: ['#ffffff', 1.1], clips: BEAST, stride: 1.5, strike: 0.5, shadow: 0.55, flash: '#e64d33', barY: 1.4 },
-  spitter: { model: 'Big_Alien', height: 1.9, tint: '#b7e6c8', glow: ['#06201a', 1], clips: BIG, attackBy: { spit: 'Punch' }, stride: 1.6, runSpeed: 99, strike: 0.5, shadow: 0.7, flash: '#e64d33', barY: 2.1 },
+  spitter: { model: 'Spitter', height: 2.1, gain: 1.55, tint: '#ffffff', glow: ['#ffffff', 1.1], clips: { ...BEAST, attack: 'Spit' }, stride: 1.6, strike: 0.5, shadow: 0.7, flash: '#e64d33', barY: 2.35 },
   carapace: { model: 'Enemy_QuadShell', height: 1.9, tint: '#4f9f7c', gain: 1.7, glow: ['#06201a', 1], clips: QUAD, stride: 2.4, runSpeed: 99, strike: 0.5, shadow: 1.5, flash: '#e64d33', barY: 2.9 },
   // V.13: our own model, standing in the mouth of her hive (HIVE.brood lifts and sizes her to it). The heave is a birth.
   broodmother: { model: 'Broodmother', height: 4.7, gain: 1.55, tint: '#ffffff', glow: ['#ffffff', 1.1], clips: BROOD, stride: 2.4, strike: 0.5, shadow: 2.2, flash: '#e64d33', barY: 4.9 },
