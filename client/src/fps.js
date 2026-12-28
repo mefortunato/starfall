@@ -3,7 +3,7 @@
 // ammo and reload timing when the server reports an attack (attackMade).
 
 import * as THREE from 'three';
-import { ANIM, TICK_RATE, RUN_ANIM_SPEED } from '../../shared/constants.js';
+import { ANIM, TICK_RATE, RUN_ANIM_SPEED, JOG_SPEED, SPRINT_SPEED } from '../../shared/constants.js';
 import { WEAPONS } from '../../shared/game/data.js';
 import { loadoutOfItems } from '../../shared/game/services-data.js';
 import { isMelee } from '../../shared/game/melee-data.js';
@@ -17,6 +17,9 @@ import { ViewModel } from './viewmodel.js';
 import { weaponTier } from './arsenal-data.js';
 import { getBase } from '../../shared/game/items.js';
 import { CameraRig } from './camera-rig.js';
+import { CONTROLS } from './controls-data.js';
+import { ViewFeel, loadViewMotion } from './view-feel.js';
+import { makeJumpAssist, stepJumpAssist } from './jump-assist.js';
 import { sfx } from './sfx.js';
 
 const KICK = { pistol: 0.25, carbine: 0.15, scatter: 0.6, rail: 0.7, launcher: 0.6, grenade: 0, mender: 0 }; // view model kick
@@ -33,6 +36,9 @@ export class Soldier {
     this.arsenal = null;
     this.alive = false;
     this.rig = new CameraRig(game, this); // first person; the wheel zooms out to third
+    this.feel = new ViewFeel();           // the weight of the first-person view (view-feel.js)
+    this.motion = loadViewMotion();
+    this.jumps = makeJumpAssist();
     this.sendT = 0;
     this.viewModel = new ViewModel(game.camera, game.team);
     this.body = raceBody(game.race);
@@ -66,6 +72,7 @@ export class Soldier {
     this.yaw = yaw;
     this.pitch = 0;
     this.alive = true;
+    this.feel.reset(); this.jumps = makeJumpAssist();
     this.arsenal = makeArsenal({ ...loadoutOfItems(items), limited: !!this.g.extrasOn }, this.stats);
     this.viewModel.set(this.arsenal.cur);
   }
@@ -108,7 +115,9 @@ export class Soldier {
     // N.7: the sprint gear is gated by the stamina meter, stepped with the same shared function the match runs.
     this.sprinting = g.stamina ? g.stamina.step(dt, m.sprint, this.speed) : false;
     if (this.carry && !this.carry(dt)) this.carry = null;      // something moves me (a Vault): the match knows where to, so nothing is reported meanwhile
-    if (this.carry) { this.speed = 0; this.vel.set(0, 0, 0); this.onGround = false; } else this.speed = moveBody(this, m.wx, m.wz, this.sprinting, m.jump, dt, g.race, g.terrain, g.colliders, this.body, g.map.radius, stats);
+    const J = stepJumpAssist(this.jumps, { down: m.jump, onGround: this.onGround, vy: this.vel.y, dt }, CONTROLS.jump);
+    if (J.ground && !this.carry) this.onGround = true;
+    if (this.carry) { this.speed = 0; this.vel.set(0, 0, 0); this.onGround = false; } else this.speed = moveBody(this, m.wx, m.wz, this.sprinting, J.jump, dt, g.race, g.terrain, g.colliders, this.body, g.map.radius, stats);
     this.anim = !this.onGround ? ANIM.AIR : this.speed > RUN_ANIM_SPEED ? ANIM.RUN : this.speed > 0.5 ? ANIM.WALK : ANIM.IDLE;
 
     updateArsenal(this.arsenal, this.now);
@@ -142,11 +151,33 @@ export class Soldier {
   /** Places the camera (camera-rig.js) and the first-person gun. */
   camera(cam, dt) {
     this.rig.place(cam, dt);
+    const feel = this.feelView(cam, dt);
     const inv = this.g.systems?.find((x) => x.id === 'inventory')?.state?.inv;
     if (this._tierInv !== inv || this._tierCur !== this.arsenal?.cur) {   // equipped weapon mods change: show their tier on the gun (cheap, cached on the inventory object)
       this._tierInv = inv; this._tierCur = this.arsenal?.cur;
       this.viewModel.setTier(weaponTier(inv?.eq ? Object.values(inv.eq).flat() : [], this.arsenal?.cur, getBase));
     }
-    this.viewModel.update(dt, this.speed, this.alive && !this.rig.thirdPerson);
+    this.viewModel.update(dt, this.speed, this.alive && !this.rig.thirdPerson, feel.weapon);
+  }
+
+  /** The view's own movement (view-feel.js) on top of where the rig put the camera. It never turns the aim. */
+  feelView(cam, dt) {
+    const c = Math.cos(this.yaw), s = Math.sin(this.yaw), v = this.vel, race = this.g.race.speed * this.stats.speed, fight = this.viewModel.fight;
+    const o = this.feel.update(dt, {
+      f: -v.x * s - v.z * c, l: v.x * c - v.z * s, onGround: this.onGround, vy: v.y, y: this.pos.y, yaw: this.yaw, pitch: this.rig.pitch,
+      jog: JOG_SPEED * race, sprint: SPRINT_SPEED * race, sprinting: this.sprinting, busy: !!fight?.busy || this.viewModel.swingT > 0 || this.viewModel.kick > 0.05,
+    }, this.motion);
+    if (!this.rig.thirdPerson) {
+      cam.position.x += c * o.x; cam.position.z -= s * o.x; cam.position.y += o.y;
+      cam.rotation.z += o.roll;
+    }
+    this.widen(cam, o.fov);
+    return o;
+  }
+
+  /** Field of view: the standing one plus `add` degrees. */
+  widen(cam, add) {
+    this.baseFov ??= cam.fov;
+    if (Math.abs(cam.fov - this.baseFov - add) > 0.01 || (!add && cam.fov !== this.baseFov)) { cam.fov = this.baseFov + add; cam.updateProjectionMatrix(); }
   }
 }
