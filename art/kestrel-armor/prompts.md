@@ -47,3 +47,24 @@ The plain blue undersuit shows in the same gaps as in the first picture, with a 
 
 Same flat colors and same soft even light as the first picture. Plain flat background #D9D9D9. Every part solid and opaque, thick, with wide beveled edges, left and right perfect mirror images. The visor, chin guard, chest lamp and belt buckle cannot be seen from here. No weapons, straps, cables, hoses, wings, text, symbols, glow, cast shadow or ground.
 ```
+
+`back.jpg` is the first answer.
+
+## 3. Side view (attach `front.jpg`, `back.jpg` and `body-side.png`)
+
+```
+The first two attached pictures show the same man in light armor from the front and from the back. The third shows his body from the side. Draw the man in this armor as a flat side elevation, like a technical drawing: he faces the left edge of the picture, exact profile, no perspective, not turned toward the viewer at all. Use exactly the pose, scale, camera and position in the frame of the third picture. Whole figure, square image. Only one arm and one leg are visible, because the others are exactly behind them. Keep every armor part at the same height, size and color as in the first two pictures.
+
+What is seen from the side:
+- Helmet: a long, smooth, swept-back shape. The front is a wedge whose blunt edge reaches clearly in front of the nose, with enough room inside for the whole face. The purple visor band runs from the front edge far back along the side. Below it the rust red chin guard. One thick, flat grey side plate starts at the cheek and sweeps backward and slightly up, well past the back of the head, ending in a blunt tip; it leans back like a tail wing, it does not stand upright like an ear. The low yellow ridge follows the top of the head.
+- Neck: the green cloth cowl, short and close.
+- Shoulder: the small grey arrow-shaped cap with its rust red edge.
+- Body: a slim breastplate in front and a slim back plate behind, meeting under the arm, both ending at the ribs. Bare blue undersuit below. Narrow black belt with one green pouch on the hip.
+- Arm: bare blue upper arm, black elbow pad, slim grey forearm guard with the yellow blade edge, black glove.
+- Thigh: the grey thigh plate covers the front and outer side; the back of the thigh is bare blue.
+- Knee: a pointed grey knee guard in front.
+- Lower leg, the boldest part: the big grey shin guard with its rust red front panel, flared at the top. Behind the calf, one big, thick, curved yellow running blade in the shape of a wide letter C: it is attached at the top of the calf guard, bows backward well behind the leg, and comes back in just above the heel. There is a clear open gap with plain background between the blade and the calf. The blade is as thick as his wrist everywhere and does not touch the ground.
+- Boot: slim and grey, with a thick black sole.
+
+The plain blue undersuit shows in the same gaps as in the first two pictures. Same flat colors and same soft even light. Plain flat background #D9D9D9. Every part solid and opaque, thick, with wide beveled edges. No weapons, straps, cables, hoses, wings, text, symbols, glow, cast shadow or ground.
+```
