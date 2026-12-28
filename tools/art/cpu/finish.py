@@ -1,18 +1,25 @@
 """finish.py <run dir> <out.glb>: seals the raw surface, thins it, unwraps it and paints a texture from the Gaussian colours."""
 import io, sys, time, numpy as np, trimesh, xatlas, fast_simplification
 from scipy import ndimage
+from scipy.sparse import coo_matrix, diags
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 from skimage.measure import marching_cubes
 from PIL import Image
 run, out = sys.argv[1:3]; t0 = time.time(); say = lambda *a: print('%4.0fs' % (time.time() - t0), *a, flush=True)
-z = np.load(run + '/mesh.npz'); v, t = z['v'], z['t']; N, C, PAD = 400, 3, 10; h = 1.02 / N
+z = np.load(run + "/mesh.npz"); v, t = z["v"], z["t"]; k, part = connected_components(coo_matrix((np.ones(2 * len(t)), (t[:, [0, 1]].T.ravel(), t[:, [1, 2]].T.ravel())), shape=(len(v),) * 2), directed=False)
+keep = np.bincount(part[t[:, 0]], minlength=k)[part[t[:, 0]]] >= 2000; used, t = np.unique(t[keep], return_inverse=True); v = v[used]; t = t.reshape(-1, 3)   # loose crumbs off
+N, C, PAD = 400, 3, 10; h = 1.02 / N
 def cell(p): return np.clip(((p + .51) / h).astype(int) + PAD, 0, N + 2 * PAD - 1)
 g = np.zeros((N + 2 * PAD,) * 3, bool); tri = v[t]
 for a, b in ((1/3, 1/3), (0, 0), (1, 0), (0, 1), (.5, .5), (.5, 0), (0, .5)): g[tuple(cell(tri[:, 0] * (1 - a - b) + tri[:, 1] * a + tri[:, 2] * b).T)] = True
 d = ndimage.distance_transform_edt(~g); far = d > C; lab, _ = ndimage.label(far); outside = lab == lab[0, 0, 0]   # the air that can be reached with the gaps closed
 solid = ndimage.distance_transform_edt(~outside) > C + .5; lab, n = ndimage.label(solid); solid = lab == 1 + np.argmax(np.bincount(lab.ravel())[1:])
 f = ndimage.gaussian_filter(solid.astype(np.float32), 1.0); mv, mt, _, _ = marching_cubes(f, .5); mv = (mv - PAD + .5) * h - .51; say('sealed', mv.shape, mt.shape)
-kd = cKDTree(v); dist, i = kd.query(mv, k=4, workers=4); near = v[i].mean(1) - mv; w = np.clip(1 - dist[:, 0] / (2.5 * h), 0, 1)[:, None]; mv = mv + near * w   # back onto the detailed surface
+kd = cKDTree(v); dist, i = kd.query(mv, k=4, workers=4); near = v[i].mean(1) - mv; w = np.clip(1 - dist[:, 0] / (2.5 * h), 0, 1)[:, None]; near *= w
+e = np.r_[mt[:, [0, 1]], mt[:, [1, 2]], mt[:, [2, 0]]]; A = coo_matrix((np.ones(len(e) * 2, np.float32), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), shape=(len(mv),) * 2).tocsr(); A = diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A
+for _ in range(4): near = .4 * near + .6 * (A @ near)   # neighbours move together, or the surface folds into slits
+mv = mv + near   # back onto the detailed surface
 m = trimesh.Trimesh(mv, mt[:, ::-1], process=False)
 if m.volume < 0: m.invert()
 sv, st = fast_simplification.simplify(m.vertices.astype(np.float32), m.faces.astype(np.int32), target_count=60000); say('thinned', len(st))
