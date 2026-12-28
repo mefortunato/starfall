@@ -40,6 +40,7 @@ export const OWN_MODELS = Object.freeze([
   { name: 'Hoarfur', url: '/models/hoarfur.glb' },
   { name: 'Gravelmaw', url: '/models/gravelmaw.glb' },
   { name: 'Sporecap', url: '/models/sporecap.glb' },
+  { name: 'Gloomtoad', url: '/models/gloomtoad.glb' },
 ]);
 
 const BIG = { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Punch', hit: 'HitReact', death: 'Death' };
@@ -80,7 +81,7 @@ export const CREATURE_MODELS = Object.freeze({
   warden: { model: 'Big_Orc_Skull', height: 3.8, tint: '#a9c9bd', glow: ['#06201a', 1], clips: BIG, stride: 3.0, strike: 0.5, shadow: 1.9, flash: '#e64d33', barY: 5.4 },
   // Camp creatures (Q.7b, shared/game/aliens-data.js `camp: true`): same heights and timings as the Vey they stand in for.
   sporecap: { model: 'Sporecap', height: 1.35, gain: 1.45, tint: '#ffffff', glow: ['#ffffff', 1], clips: BEAST, stride: 1.1, strike: 0.5, shadow: 0.55, flash: '#e64d33', barY: 1.4 },
-  gloomtoad: { model: 'Big_Frog', height: 1.9, tint: null, glow: CAMP_GLOW, clips: BIG, attackBy: { spit: 'Punch' }, stride: 1.6, runSpeed: 99, strike: 0.5, shadow: 0.7, flash: '#e64d33', barY: 2.1 },
+  gloomtoad: { model: 'Gloomtoad', height: 1.8, gain: 1.45, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, attack: 'Spit' }, stride: 1.6, strike: 0.5, shadow: 0.7, flash: '#e64d33', barY: 2.1 },
   gravelmaw: { model: 'Gravelmaw', height: 2.4, gain: 1.45, tint: '#ffffff', glow: ['#ffffff', 1], clips: BEAST, stride: 2.4, strike: 0.5, shadow: 1.5, flash: '#e64d33', barY: 2.9 },
   hoarfur: { model: 'Hoarfur', height: 4.2, gain: 1.45, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, attack: 'Slam' }, stride: 2.4, strike: 0.5, shadow: 1.9, flash: '#e64d33', barY: 5.4 },
   beast: { model: 'Ridgeback', height: 1.4, gain: 1.4, tint: '#ffffff', glow: ['#ffffff', 0.8], clips: { ...BEAST, run: 'Run' }, stride: 1.6, runSpeed: 5, runStride: 3.4, strike: 0.5, shadow: 0.7, flash: '#e64d33', barY: 1.6, paint: OWNER_BLUE, seat: [0, 1.06, 0.12] },
