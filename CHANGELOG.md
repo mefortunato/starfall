@@ -13,6 +13,42 @@ out there), so write it for players. Each heading is `## Title · version · dat
 ### Good to know
 - Walls, doors, cover and building sizes are exactly as before.
 
+## The brood's scent · v0.2 · 27 December 2026
+
+The battle is yours to finish, and the Vey are yours to aim.
+
+### New
+- The brood's scent: a Broodmother killed late enough, or the last creature of a raid, leaves a gland. Smear it on an enemy building and the next raid goes there. It leaves your side alone unless you shoot it, so go in with it. Smell it on your own building? Scrub it off with E.
+- Everyone hears 30 seconds ahead whom a Vey raid will hit.
+
+### Changed
+- Vey hives have a new look: armoured mounds crowned with horns, with glowing sacs that go dark when the hive is cleared.
+- The Hive Tyrant has a new look and moves to match: it raises both fists before its ground slam, so watch its arms.
+- Graven armour has a new look: a miner's blast-door suit with wedge shoulders, square forearm guards and a ram of a helmet. The horns are gone. In Aurex colours it is dark steel and blue instead of white.
+- Kestrel armour has a new look: a sprinter with a wedge helmet, big flared shins and a running blade behind each calf.
+- Lumen armour has a new look: smooth porcelain petals with a coloured border, a chest crossed like a robe and long petals at the hips.
+- Every soldier carries the item of their profession on the back, so you can tell a healer from a tank at a glance. The target panel shows the same icon.
+- The menu background shows all four races in their new armour.
+- Terran armour has a new look: a settler's field kit with a miner's hat, a padded vest, one big shoulder plate and a blanket roll.
+- The Vey cannot harm a stronghold before the Breach at 30:00. After it they go for the strongholds, first of all that of the team with fewer Control Fields.
+- From the Hive Surge on, the fallen wait longer and longer to come back: win a fight and you have time to reach the stronghold.
+- Computer-led teams press on while they are ahead, and go in together with a raid they have drawn.
+- The Last Stand's shield is shorter and weaker.
+
+## Bluffs and last stands · v0.2 · 26 December 2026
+
+Four new ways to outthink the other side.
+
+### New
+- Lodestones: a fallen star leaves a stone. Carry it, and the next star follows you down. Bring it to the enemy's walls, throw it and run.
+- Feints: the commander presses J for a fake assault. The enemy hears your war horns and sees Echoes that replay attacks your team really made.
+- Wiretaps: press E at an enemy relay to hear their commander's orders a few seconds late. If you find a tap on your own relay, cut it, or press K as commander and send them a false order.
+- Last Stand: when your stronghold is badly hurt a shield goes up, and the commander chooses what pays for it: turrets, quick respawns or the top unit. The enemy hears what you gave up.
+
+### Good to know
+- The Orbital Lance and falling stars can no longer finish a stronghold. Somebody has to go there.
+- Turrets never shoot at Echoes, and Echoes never shoot at all.
+
 ## Watch it again · v0.2 · 26 December 2026
 
 ### New

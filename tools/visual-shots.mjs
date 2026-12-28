@@ -1,8 +1,8 @@
 // Repeatable beauty shots for art passes: same seed, same match time, same cameras, so two runs compare directly.
 //
-//   node tools/visual-shots.mjs --out <dir> [--quality high] [--only base,lane] [--port 3277] [--seed 1001] [--width 1120] [--height 630] [--scale 1]
+//   node tools/visual-shots.mjs --out <dir> [--quality high] [--only base,lane] [--port 3277] [--seed 1001] [--width 1120] [--height 630] [--scale 1] [--query '&proccreatures']
 //
-// Views: menu, base, stronghold, gate, lane, vista, field, skyline, characters, unbound, keyart (the menu background), spire-front/-door/-corner/-high/-far/-back (the Aurex stronghold), soldier, tps, commander. Renders in software in cloud sessions, so a
+// Views: menu, base, stronghold, gate, lane, vista, field, skyline, characters, unbound, nest, lair and husk (Vey hives: a flank nest, the centre one, a cleared one), tyrant and slam (the lair boss, walking and mid-windup), keyart (the menu background), spire-front/-door/-corner/-high/-far/-back (the Aurex stronghold), soldier, tps, commander. Renders in software in cloud sessions, so a
 // frame takes seconds; read the pictures for looks, never for frame rate. Prints render counts per view.
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
@@ -35,7 +35,7 @@ async function open(role, query) {
     set('tips', { soldier: 1, commander: 1 }); set('role', r); set('team', 0); set('size', 5); set('nolock', true); set('soloSeed', s - 1);
     localStorage.setItem('starfall.quality', q);
   }, [role, seed, quality]);
-  await page.goto(`http://localhost:${port}/${query}`);
+  await page.goto(`http://localhost:${port}/${query}${opt('query', '')}`);
   return page;
 }
 // Runs n game frames without drawing (chunks stream, trees and actors update), then draws a few: software rendering takes seconds a frame.
@@ -62,12 +62,12 @@ if (want('menu')) { const page = await open('soldier', ''); await page.waitForTi
 
 // The menu background's squad. at: metres ahead of the camera and to its right; turn: radians away from facing the camera; speed: m/s; t: seconds walked (the stride).
 const KEYART = [
-  { race: 'terran', sex: 'male', worn: 'weave', tier: 3, weapon: 'carbine', at: [3.15, 0.5], turn: -0.6, pitch: -0.3, speed: 1.6, t: 1.5 },
-  { race: 'graven', sex: 'male', worn: 'aegis', tier: 3, weapon: 'scatter', at: [4.1, 1.85], turn: -0.5, pitch: -0.3 },
-  { race: 'kestrel', sex: 'female', worn: 'kestrel', tier: 1, weapon: 'rail', at: [5.2, -0.75], turn: -0.75, pitch: -0.2 },
-  { race: 'lumen', sex: 'female', worn: 'lumen', tier: 2, weapon: 'carbine', at: [8.5, 2.35], turn: -0.5, pitch: -0.2, speed: 1.6, t: 1.7 },
+  { race: 'terran', sex: 'male', worn: 'weave', tier: 3, weapon: 'carbine', at: [3.5, 0.72], turn: -0.55, pitch: -0.12, speed: 1.6, t: 1.5 },
+  { race: 'graven', sex: 'male', worn: 'graven', tier: 3, weapon: 'scatter', at: [4.3, 2.2], turn: -0.45, pitch: -0.2 },
+  { race: 'kestrel', sex: 'female', worn: 'kestrel', tier: 2, weapon: 'rail', at: [4.9, -1.25], turn: -0.7, pitch: -0.12 },
+  { race: 'lumen', sex: 'female', worn: 'lumen', tier: 3, weapon: 'carbine', at: [5.1, -0.05], turn: -0.35, pitch: -0.15, speed: 1.6, t: 1.7 },
 ];
-const free = ['base', 'stronghold', 'gate', 'lane', 'vista', 'field', 'skyline', 'characters', 'unbound', 'keyart', 'spire-front', 'spire-door', 'spire-corner', 'spire-high', 'spire-far', 'spire-back'].filter(want);
+const free = ['base', 'stronghold', 'gate', 'lane', 'vista', 'field', 'skyline', 'characters', 'unbound', 'nest', 'lair', 'husk', 'tyrant', 'slam', 'keyart', 'spire-front', 'spire-door', 'spire-corner', 'spire-high', 'spire-far', 'spire-back'].filter(want);
 if (free.length) {
   const page = await open('soldier', '?solo&nofog');
   await inGame(page); await ff(page, Number(opt('time', 200)));
@@ -98,6 +98,19 @@ if (free.length) {
         'spire-back': [at(-24, -18, 6), at(0, 0, 14)],
         skyline: [at(len / 2 - 40, 0, 3), at(len / 2 - 140, 40, 30)],
       };
+      if (['nest', 'lair', 'husk'].includes(n)) {
+        const h = g.net.match.map.nests.find((o) => o.kind === (n === 'lair' ? 'lair' : 'flank')), R = n === 'lair' ? 10 : 6, y = T.heightAt(h.x, h.z);
+        if (n === 'husk') g.net.match.broadcast({ t: 'nest', id: h.id, alive: false, x: h.x, z: h.z });
+        const side = n === 'lair' ? -1 : 1, x = h.x - R * 2.6 * side, z = h.z + R * 1.9 * side; // the lair from its sunny side
+        views[n] = [[x, Math.max(T.heightAt(x, z) + 1.7, y + R * 0.75), z], [h.x, y + R * 0.35, h.z], 50];
+      }
+      if (n === 'tyrant' || n === 'slam') { // its own copy of the model, posed, beside a soldier-high camera
+        const { getCreatureKit } = await import('/src/creatures.js'), kit = getCreatureKit();
+        const h = g.net.match.map.nests.find((o) => o.kind === 'lair'), X = h.x + 17, Z = h.z - 13, rig = window.__rig ||= kit.create('tyrant');
+        g.scene.add(rig.root); rig.root.position.set(X, T.heightAt(X, Z), Z); rig.root.rotation.y = Math.atan2(-9, 6);
+        if (n === 'tyrant') { rig.setLocomotion(3); rig.update(0.3); } else { rig.tell(1.3); rig.setGlow(1); rig.update(1.3); }
+        const x = X + 9, z = Z - 6; views[n] = [[x, T.heightAt(x, z) + 1.7, z], [X, T.heightAt(X, Z) + 3.1, Z], 50];
+      }
       if (n === 'keyart') { // the menu background: a squad on a rise, looking at the ringed planet (--time 40 --width 1920 --height 1080)
         const dir = [-0.675, -0.738], right = [0.738, -0.675], [x, , z] = at(len / 2 - 40, 0, 0);
         const stand = (f, r, h = 0) => { const X = x + dir[0] * f + right[0] * r, Z = z + dir[1] * f + right[1] * r; return [X, T.heightAt(X, Z) + h, Z]; };

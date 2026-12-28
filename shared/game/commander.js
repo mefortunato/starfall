@@ -34,6 +34,7 @@ import { STRUCTURES, POWERS, TEAMS } from './data.js';
 import { canPlace } from './rules.js';
 import { commanderGearRng, generateModules } from './bot-gear.js';
 import { BOT_HUNT as BH, COMMANDER_BANK, ASSAULT, HOME_ALARM, WAVE } from './bots-data.js';
+import { BOT_SCENT } from './scent-data.js';
 import { nestSites, raidOn, teamLags } from './bots.js';
 import { commanderReserve } from './bot-locker.js';
 import { BOT_LOCKER } from './locker-data.js';
@@ -553,6 +554,7 @@ export class CommanderAI {
     const intel = intelOf(m, team);
     const raiders = [...m.players.values()].filter((p) => p.alive && p.team !== team && Math.hypot(p.pos.x - base.x, p.pos.z - base.z) < HOME_ALARM.range && intel.sees(p));
     if (raiders.length >= HOME_ALARM.count || (raiders.length && m.time - (base.lastHit ?? -99) < HOME_ALARM.hit)) this.alarmUntil = m.time + HOME_ALARM.hold;
+    if (!m.lateGame && m.laststand?.shielded(team)) this.alarmUntil = Math.max(this.alarmUntil ?? 0, m.time + HOME_ALARM.stand); // §17.29: the shield buys time to come home, so they do
     if (this.homeAlarm) {
       this.endAssault();
       this.order({ kind: 'defend', x: base.x, z: base.z });
@@ -562,6 +564,9 @@ export class CommanderAI {
       endCampParty(m, team);
       return;
     }
+    // War horns or an overheard order (systems/feint.js, wiretap.js): a few soldiers wait where the attack should come.
+    const heed = this.heedNow();
+    if (heed || this.defence?.heed) this.defence = heed;
     if (this.assaultThink(intel)) return;
     // A Vey raid marching at (or into) the base: defenders meet it where the raiders are; everyone when it is in.
     const raid = m.aliens ? raidOn(m, team) : null;
@@ -579,7 +584,7 @@ export class CommanderAI {
       this.sendDefence(raid);
     } else {
       this.raid = null;
-      this.defence = null;
+      this.defence = heed;
     }
     if (!fieldWaveDue(this)) { // P3.6: no new party while the wave heads for a Control Field window
       this.updateParty();
@@ -625,14 +630,22 @@ export class CommanderAI {
   assaultThink(intel) {
     const m = this.m, team = this.team;
     const soldiers = [...m.players.values()].filter((p) => p.team === team && p.bot && p.role === 'soldier');
+    // Everybody reads the kill feed: how many enemies are left standing.
+    let foes = 0;
+    for (const p of m.players.values()) if (p.team !== team && p.role === 'soldier' && p.alive) foes++;
+    // Late in the match the fallen are gone for long (§7.4): with enough more people standing, everybody goes in at once and nobody waits for the others.
+    const opening = m.lateGame && soldiers.filter((p) => p.alive).length - foes >= ASSAULT.opening;
     if (!this.assault) {
-      if (m.time < ASSAULT.from || m.time - this.assaultAt < (m.lateGame ? ASSAULT.lateEvery : ASSAULT.every)) return false;
+      const ride = m.scent?.due(team) <= BOT_SCENT.ride; // §17.30: go in with the raid our scent draws
+      if (m.time < ASSAULT.from || (!ride && !opening && m.time - this.assaultAt < (m.lateGame ? ASSAULT.lateEvery : ASSAULT.every))) return false;
       const fit = soldiers.filter((p) => p.alive && !p.bot.cmd);
-      if (!fit.length || fit.length < soldiers.length * ASSAULT.minAlive) return false;
+      if (!fit.length || (!opening && fit.length < soldiers.length * ASSAULT.minAlive)) return false;
       fit.sort((a, b) => (b.bot.role === 'defend') - (a.bot.role === 'defend') || a.id - b.id); // a base defender stays, if there is one
-      const go = fit.slice(soldiers.length >= ASSAULT.guardFrom ? ASSAULT.homeGuard : 0);
+      if (ride) this.stats.rides = (this.stats.rides ?? 0) + 1;
+      const wire = (p) => ['gland', 'smear', 'scrub'].includes(p.bot.errand?.k) || (!m.lateGame && ['tap', 'cut'].includes(p.bot.errand?.k)); // §17.28: whoever is at a relay finishes the job and follows later
+      const go = fit.slice(!opening && soldiers.length >= ASSAULT.guardFrom ? ASSAULT.homeGuard : 0).filter((p) => !wire(p));
       this.assault = { members: new Set(go.map((p) => p.id)), size: go.length, since: m.time };
-      for (const p of go) { const b = p.bot; b.role = b.role === 'defend' ? 'attack' : b.role; b.hunt = null; b.camp = null; b.guard = null; b.gather = null; b.build = null; }
+      for (const p of go) { const b = p.bot; b.role = b.role === 'defend' ? 'attack' : b.role; b.hunt = null; b.camp = null; b.guard = null; b.gather = null; b.build = null; b.errand = null; }
       this.party = null;
       this.defence = null;
       endCampParty(m, team);
@@ -643,7 +656,14 @@ export class CommanderAI {
     const A = this.assault;
     for (const id of A.members) { const p = m.players.get(id); if (!p?.alive || p.team !== team || p.bot?.cmd) A.members.delete(id); } // the fallen do not trickle after it
     const goal = intel.farBase(), known = intel.enemyBase();
-    if (A.members.size <= A.size * ASSAULT.giveUp || (this.wave?.phase === 'push' && m.time - this.wave.since > ASSAULT.push)) { this.endAssault(); return false; }
+    if (opening) {
+      for (const p of soldiers) if (p.alive && !p.bot.cmd && !A.members.has(p.id) && !p.bot.errand) { A.members.add(p.id); p.bot.guard = null; A.size = Math.max(A.size, A.members.size); }
+      if (!A.rushed) { A.rushed = true; this.stats.rushes = (this.stats.rushes ?? 0) + 1; }
+      if (this.wave?.phase !== 'push') { this.wave = { phase: 'push', rally: null, since: m.time, search: null }; musterGo(this); }
+    }
+    // A push that has more people left than the enemy has standing goes on.
+    const ahead = A.members.size > foes, late = this.wave?.phase === 'push' ? m.time - this.wave.since : 0;
+    if (!A.members.size || (A.members.size <= A.size * ASSAULT.giveUp && !ahead) || late > (ahead ? ASSAULT.pushAhead : ASSAULT.push)) { this.endAssault(); return false; }
     if (this.gatherWave(goal, null, A.members)) return true;
     this.order({ kind: 'attack', x: goal.x, z: goal.z, sid: known?.id ?? null });
     this.trySurge();
@@ -740,6 +760,27 @@ export class CommanderAI {
   }
 
   /** Sends the soldiers nearest the raid (one per BOT_HUNT.raidPer raiders) to meet it; keeps the ones already sent. */
+  /** Something says an attack is coming at (x, z): `men` soldiers go and wait there for `seconds`. False when it is busy with an earlier warning. */
+  heed(x, z, seconds, men) {
+    const m = this.m;
+    if (m.over || m.lateGame || this.homeAlarm || (this.heeded && m.time < this.heeded.until)) return false;
+    this.heeded = { x, z, until: m.time + seconds, men, members: new Set() };
+    this.stats.heeds = (this.stats.heeds ?? 0) + 1;
+    return true;
+  }
+  /** The party that answers the warning, as a `defence` ({ x, z, members, heed }), or null. */
+  heedNow() {
+    const m = this.m, h = this.heeded;
+    if (!h) return null;
+    if (m.time >= h.until || m.lateGame) { this.heeded = null; return null; }
+    const busy = (p) => this.assault?.members.has(p.id) || this.party?.members.has(p.id) || p.bot.errand || p.bot.cmd;
+    for (const id of h.members) { const p = m.players.get(id); if (!p?.alive || busy(p)) h.members.delete(id); }
+    const free = [...m.players.values()].filter((p) => p.team === this.team && p.role === 'soldier' && p.bot && p.alive && !h.members.has(p.id) && !busy(p))
+      .sort((a, b) => Math.hypot(a.pos.x - h.x, a.pos.z - h.z) - Math.hypot(b.pos.x - h.x, b.pos.z - h.z) || a.id - b.id);
+    for (const p of free) { if (h.members.size >= h.men) break; h.members.add(p.id); }
+    return { x: h.x, z: h.z, members: h.members, heed: true };
+  }
+
   sendDefence(raid) {
     const m = this.m, team = this.team;
     const soldiers = [...m.players.values()].filter((p) => p.team === team && p.role === 'soldier' && p.bot);
@@ -827,11 +868,13 @@ export class CommanderAI {
   tryStrike(target, intel = intelOf(this.m, this.team)) {
     const m = this.m, t = m.teams[this.team], fresh = AI_VISION.commander.strikeConf;
     if ((t.cooldowns.strike || 0) > m.time || t.flux < m.powerCost(this.team, 'strike') + 100) return;
-    if (!(m.lateGame && target.type === 'stronghold') && intel.conf(target) < fresh) return; // no strike into the blue
+    const last = m.lateGame && target.type === 'stronghold';
+    if (!last && intel.conf(target) < fresh) return; // no strike into the blue
     let best = target, bestScore = 0;
-    // Late in the match, strikes go into the stronghold itself instead of clearing turrets first.
-    const known = intel.structures().filter((s) => intel.conf(s) >= fresh);
-    if (!(m.lateGame && target.type === 'stronghold')) for (const s of known) {
+    // A strike cannot finish a stronghold (§7.4), so late in the match it still opens the way: the surge makes it wreck what guards the place. The
+    // stronghold's own turrets are worth a try from memory by then; with none left it goes into the stronghold itself.
+    const known = intel.structures().filter((s) => last || intel.conf(s) >= fresh);
+    for (const s of known) {
       if (!STRUCTURES[s.type].turret || Math.hypot(s.x - target.x, s.z - target.z) > 50) continue;
       let score = 0;
       for (const o of known) if (Math.hypot(o.x - s.x, o.z - s.z) < 12) score += STRUCTURES[o.type].turret ? 2 : 1;

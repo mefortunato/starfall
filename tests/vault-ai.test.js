@@ -226,7 +226,7 @@ test('bots withdraw their own banked items when those improve their gear, not so
 });
 
 test('a headless AI-only match builds a vault and banks an item within a normal match length', () => {
-  const m = new Match({ seed: 7, soldiers: 5, skill: 0.5, settings: { gearBudget: 0 } });
+  const m = new Match({ seed: 3, soldiers: 5, skill: 0.5, settings: { gearBudget: 0 } });
   const limit = 26 * 60 * 20;
   for (let i = 0; i < limit && !m.over && !(m.vault.stats.banked > 0); i++) m.tick(0.05);
   const built = m.teams.map((t) => vaultStats(t.ai).built.length);

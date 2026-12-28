@@ -13,6 +13,7 @@ export const STARFALL = {
   chunk: 80,             // ore per gather: a Hauler fills up in one
   home: { from: 0.18, to: 0.45 },   // how far along a lane from the team's gate (open map: share of the way to the middle)
   middle: { from: 0.62, to: 0.88 },
+  steerEvery: 0.25,      // s between two messages about a star that a lodestone drags
   clear: 24,             // m kept from structures and seams
   tries: 40,
   auto: { minStock: 40, maxDist: 330, safe: 38, workers: 2, bonus: 90 }, // idle Haulers: how many go for one rock and how much they prefer it (m)

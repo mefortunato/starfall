@@ -36,7 +36,7 @@ test('welcome carries level and next', () => {
   const c = m.addClient((msg) => got.push(msg));
   m.message(c, { t: 'join', deploy: true, name: 'A', race: 'terran', team: 0, role: 'soldier' });
   const w = got.find((x) => x.t === 'welcome');
-  assert.deepEqual(w.sys.escalation, { level: 1, next: 180 });
+  assert.deepEqual(w.sys.escalation, { level: 1, next: 180, breachAt: 1800 });
 });
 
 test('no raids before threat 5; then one every 2 min marching at the leader', () => {

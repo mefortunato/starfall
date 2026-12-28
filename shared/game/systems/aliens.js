@@ -55,7 +55,7 @@ export default function aliens(match) {
 
   // ---------------------------------------------------------------- spawning and dying
 
-  function spawn(type, x, z, { nest = null, threat = null, march = null } = {}) {
+  function spawn(type, x, z, { nest = null, threat = null, march = null, spare = null } = {}) {
     const def = ALIENS[type];
     if (!def) throw new Error(`unknown alien type ${type}`);
     const th = Math.max(1, threat ?? match.threat ?? 1);
@@ -71,6 +71,7 @@ export default function aliens(match) {
       targetable: true, hp: def.hp * scale, maxHp: def.hp * scale, nest, scale, threat: th,
       hurtUntil: 0, attackUntil: 0, hitSent: -9, hitPending: false, broodAt: match.time + def.brood?.every * (0.3 + rnd() * 0.7) || 0, kids: def.brood ? new Set() : null, parent: null,
       ai: null,
+      spare,         // the team a raid leaves alone because it follows their scent (systems/scent.js), until one of them shoots it
       damage(dmg, attacker, weapon) { hurt(a, dmg, attacker, weapon); },
     };
     a.ai = newBrain(ctx, x, z, march);
@@ -120,6 +121,7 @@ export default function aliens(match) {
       const dx = attacker.pos.x - a.pos.x, dz = attacker.pos.z - a.pos.z, l = Math.hypot(dx, dz);
       if (l > 1e-3 && (dx * -Math.sin(a.yaw) + dz * -Math.cos(a.yaw)) / l > def.frontDot) dmg *= def.front;
     }
+    if (a.spare !== null && attacker && attacker.team === a.spare) a.spare = null;
     a.hp -= dmg;
     a.hurtUntil = t + S.hurtAnim;
     // Retaliation leash (A.5): a hit from beyond the leash brings the pack after the shooter (a kill too, before it leaves the pack).
@@ -251,7 +253,7 @@ export default function aliens(match) {
       ai.atkAt = t + m.cooldown * jitter;
       atkEvent(a, 'melee', tx, tp ? tp.pos.y + 1 : ts.y + 2, tz);
       if (tp) damagePlayers(tp, m.dmg * a.scale * (match.guard?.bite(tp, a.pos) ?? 1));
-      else match.damageStructure(ts, m.dmg * m.structMul * a.scale, null);
+      else match.damageStructure(ts, m.dmg * m.structMul * a.scale, null, 'vey');
     } else if (def.spit) {
       const sp = def.spit;
       if (d - a.radius > sp.range + 2) return;
@@ -300,7 +302,7 @@ export default function aliens(match) {
       if (s.hp <= 0) continue;
       const dist = Math.max(0, Math.hypot(s.x - x, s.z - z) - structReach(s.type));
       if (dist >= R) continue;
-      match.damageStructure(s, sp.dmg * sp.structMul * p.scale * (1 - 0.5 * dist / R), null);
+      match.damageStructure(s, sp.dmg * sp.structMul * p.scale * (1 - 0.5 * dist / R), null, 'vey');
     }
   }
 

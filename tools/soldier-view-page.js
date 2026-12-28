@@ -31,10 +31,10 @@ const cam = new THREE.PerspectiveCamera(26, 1, 0.05, 100), COLORS = { aurex: '#f
 
 const made = new Map();
 async function soldier(s) {
-  const k = JSON.stringify([s.race, s.sex, s.faction, s.worn, s.helm, s.weapon, s.seed]);
+  const k = JSON.stringify([s.race, s.sex, s.faction, s.worn, s.helm, s.weapon, s.seed, s.prof]);
   if (!made.has(k)) {
     const f = s.faction || 'aurex', worn = typeof s.worn === 'string' ? fullSetWorn(s.worn, s.tier || 1) : Object.fromEntries(Object.entries(s.worn || {}).map(([p, x]) => [p, { f: x, t: s.tier || 1 }]));
-    const c = new QCharacter(s.race || 'terran', COLORS[f], null, { faction: f, seed: s.seed ?? 'view', prefs: { body: s.sex || 'male', helm: s.helm || 'closed' }, worn });
+    const c = new QCharacter(s.race || 'terran', COLORS[f], null, { faction: f, seed: s.seed ?? 'view', prefs: { body: s.sex || 'male', helm: s.helm || 'closed' }, worn, prof: s.prof });
     for (let i = 0; i < 600 && !c.q; i++) await new Promise((r) => setTimeout(r, 20));
     if (!c.q) throw new Error('soldier did not load');
     await c.dressed;
@@ -64,6 +64,30 @@ async function menuFirst(s) {
   sc.remove(c.group); c.dispose(); r.dispose();
 }
 
+/** Puts the skeleton in a pose given as { bone: direction in model axes, or null to stand as modelled }; bones left out follow their parent. */
+function strike(c, pose) {
+  const { names, joints, tips } = c.q.asset.body, turned = new Map(), one = new THREE.Quaternion();
+  c.q.skeleton.bones.forEach((o, i) => {
+    const up = turned.get(o.parent) || one, aim = pose[names[i]];
+    const q = aim === undefined ? up.clone() : aim === null ? new THREE.Quaternion() : new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(...tips[i]).sub(new THREE.Vector3(...joints[i])).normalize(), new THREE.Vector3(...aim).normalize());
+    turned.set(o, q); o.quaternion.copy(up).invert().multiply(q);
+  });
+}
+const soft = new THREE.Group(); soft.add(new THREE.HemisphereLight('#ffffff', '#c4c8cc', 2.4));
+for (const [x, z, k] of [[-2, 3, 1.1], [2.4, 3, 0.7], [0, -3, 0.9]]) { const l = new THREE.DirectionalLight('#ffffff', k); l.position.set(x, 2.6, z); soft.add(l); }
+/** `plain` shots: no floor, shadow or perspective, even light, on one flat colour. `view` = metres from the bottom to the top of the picture; `black` draws the outline only. */
+async function plainPicture(s, c, w, h) {
+  const p = c.group.position, H = s.view ?? c.height * 1.12, az = s.az ?? 0, mid = s.at === undefined ? H / 2 - (s.foot ?? 0.05) * H : c.height * s.at, o = new THREE.OrthographicCamera(-H * w / h / 2, H * w / h / 2, H / 2, -H / 2, 0.05, 40);
+  o.position.set(p.x + Math.sin(az) * 10, mid, p.z + Math.cos(az) * 10); o.lookAt(p.x, mid, p.z);
+  const was = scene.background, off = [floor, grid, key, rim]; scene.background = null; for (const x of off) x.visible = false; scene.add(soft); soft.rotation.y = az;
+  const out = document.createElement('canvas'), g = out.getContext('2d'); out.width = w; out.height = h; renderer.setClearColor('#000000', 0);
+  g.drawImage(await picture(scene, o), 0, 0);
+  if (s.black) { g.globalCompositeOperation = 'source-in'; g.fillStyle = '#15181c'; g.fillRect(0, 0, w, h); }
+  g.globalCompositeOperation = 'destination-over'; g.fillStyle = s.plain === true ? '#d9d9d9' : s.plain; g.fillRect(0, 0, w, h);
+  scene.background = was; for (const x of off) x.visible = true; scene.remove(soft);
+  return out;
+}
+
 /** shots: [{ race, sex, faction, worn, weapon, v: [forward, left], t, yaw, pitch, air, events, az, el, at, dist, label }] -> sheet data URL */
 window.SHEET = async (shots, { w = 360, h = 560, cols = 4 } = {}) => {
   renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
@@ -80,8 +104,10 @@ window.SHEET = async (shots, { w = 360, h = 560, cols = 4 } = {}) => {
       if (s.moves) { const L = c.fight || c.setFight(s.set || 'light'); if (t === 0) { L.clear(); L.step = -1; L.chainAt = -9; } for (const [at, f, ...a] of s.moves) if (Math.abs(t - at) < DT / 2) L[f](...a); }
       c.animate(DT, 0, !!s.air, { real: true, pitch: s.pitch || 0, groundAt: s.slope ? (gx, gz) => (gz - z) * s.slope : () => 0 });
     }
-    if (s.rest) { const b = c.q.asset.body; c.q.skeleton.bones.forEach((o) => o.quaternion.identity()); c.q.hips.position.set(...b.joints[b.names.indexOf('pelvis')].map((x, i) => x - (b.joints[0][i] ?? 0) * (b.names[0] === 'pelvis' ? 0 : 1))); }
+    if (s.rest) { const b = c.q.asset.body; c.q.skeleton.bones.forEach((o) => o.quaternion.identity()); c.q.hips.position.set(...b.joints[b.names.indexOf('pelvis')]); }
     if (s.wrist) { const R = rigAxes(c.q.scene), f = (v) => v.toArray().map((x) => x.toFixed(2)).join(' '); console.warn('wrist', s.label, ['r', 'l'].map((k) => { const w = wristBend(c.q.hands[k], R); return `${k} ${Math.round(w.bend * 57.3)}deg twist ${Math.round(w.twist * 114.6)} q ${window.fq(rigTurn(R, c.q.hands[k].bones[1]))} fore ${f(w.fore)}`; }).join(' | ')); }
+    if (s.pose) strike(c, s.pose);
+    const hidden = s.bare ? c.q.scene.children.filter((m) => m.userData.qrole === 'armour' || /hair/i.test(m.name)) : []; for (const m of hidden) m.visible = false;
     const p = c.group.position, H = c.height, az = (s.az ?? 0.5) + c.group.rotation.y, el = s.el ?? 0.08, d = s.dist ?? 4.6, at = s.at ?? 0.5;
     cam.position.set(p.x + Math.sin(az) * Math.cos(el) * d, p.y + H * at + Math.sin(el) * d, p.z + Math.cos(az) * Math.cos(el) * d); cam.lookAt(p.x, p.y + H * at, p.z);
     key.position.set(p.x - 2.6, 4.2, p.z + 3.4); key.target.position.copy(p); rim.position.set(p.x + 3, 3, p.z - 4); rim.target.position.copy(p);
@@ -92,8 +118,8 @@ window.SHEET = async (shots, { w = 360, h = 560, cols = 4 } = {}) => {
       if (s.arms === 'mid') { renderer.setRenderTarget(null); await picture(scene, cam); }
       const a = makeArms(s.faction || 'aurex', c.qlook, null); await a.ready; for (const x of Object.values(a.arms)) x.visible = true; scene.add(a.group); await picture(scene, cam); a.dispose(); scene.remove(a.group);
     }
-    g.drawImage(await picture(scene, cam), (i % cols) * w, Math.floor(i / cols) * h);
-    if (s.label) { g.fillStyle = '#fff'; g.font = 'bold 14px sans-serif'; g.fillText(s.label, (i % cols) * w + 8, Math.floor(i / cols) * h + 20); }
+    g.drawImage(s.plain ? await plainPicture(s, c, w, h) : await picture(scene, cam), (i % cols) * w, Math.floor(i / cols) * h); for (const m of hidden) m.visible = true;
+    if (s.label) { g.fillStyle = s.plain ? '#222' : '#fff'; g.font = 'bold 14px sans-serif'; g.fillText(s.label, (i % cols) * w + 8, Math.floor(i / cols) * h + 20); }
     scene.remove(c.group);
   }
   return out.toDataURL('image/png');

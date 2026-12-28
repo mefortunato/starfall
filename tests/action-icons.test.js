@@ -6,7 +6,7 @@ import { ACTION_ICONS, actionIconKey, actionIconSvg } from '../client/src/action
 import { WEAPONS } from '../shared/game/data.js';
 
 // The same data modules and record shapes the action bar reads (client/src/actionbar.js extractRecords).
-const MODULES = ['actions-data', 'personal-perks-data', 'professions-data', 'melee-data', 'recall-data', 'vision-data', 'camps-data', 'economy-data', 'construction-data'];
+const MODULES = ['actions-data', 'personal-perks-data', 'professions-data', 'melee-data', 'recall-data', 'vision-data', 'camps-data', 'economy-data', 'construction-data', 'scent-data'];
 const records = {};
 for (const f of MODULES) {
   const m = await import(`../shared/game/${f}.js`);

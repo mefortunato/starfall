@@ -86,8 +86,10 @@ def export_family(b, fam, out, size):
         F.meta["pieces"][name] = dict(tris=int(len(ix))); part = g("part")
         F.add(f"{name}/pos", g("pos"), "i2", -2, 2); F.add(f"{name}/nrm", g("nrm"), "i1", -1, 1); F.add(f"{name}/uv", g("uv"), "u2", 0, 1); F.add(f"{name}/ji", g("ji"), "u1"); F.add(f"{name}/jw", g("jw"), "u1", 0, 1)
         F.add(f"{name}/bi", g("bi"), "u2"); F.add(f"{name}/bw", g("bw"), "u1", 0, 1); F.add(f"{name}/cls", cls[part], "u1"); F.add(f"{name}/side", side[part], "u1"); F.add(f"{name}/idx/0", ix.reshape(-1), "u2")
-        for i, l in enumerate(lods(g("pos"), ix)):
-            F.add(f"{name}/idx/{i + 1}", l.reshape(-1), "u2")
+        far = np.array([p.far for p in q.parts])[part[ix[:, 0]]]   # loose cloth keeps more far away, or the body shows through it
+        sets = [lods(g("pos"), ix[far == x], (max(.38, x), x)) for x in np.unique(far)]
+        for i, l in enumerate(zip(*sets)):
+            F.add(f"{name}/idx/{i + 1}", np.concatenate(l).reshape(-1), "u2")
     print(fam, "triangles", 2 * len(r["idx"]), "verts", 2 * len(r["pos"])); F.write(f"{out}/{fam}.sfm")
 
 

@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
-import { CREATURES_URL, CREATURE_MODELS, CREATURE_VIEW as V } from './creature-models-data.js';
+import { CREATURES_URL, OWN_MODELS, CREATURE_MODELS, CREATURE_VIEW as V } from './creature-models-data.js';
 import { clipFor, fitTimeScale, locomotion, attackPlan, procCreaturesRequested } from './creature-models-logic.js';
 
 let kit = null;
@@ -31,8 +31,11 @@ export function startCreatureKit(url = CREATURES_URL) {
   if (started) return started;
   if (procCreaturesRequested(globalThis.location?.search)) return (started = Promise.resolve(null));
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  started = loader.loadAsync(url).then((gltf) => {
+  // Our own models come in files of their own; one that fails only costs its own creature (which stays procedural).
+  const own = OWN_MODELS.map((m) => loader.loadAsync(m.url).catch((err) => { console.warn(`${m.name} unavailable, keeping the built-in one.`, err); return null; }));
+  started = Promise.all([loader.loadAsync(url), ...own]).then(([gltf, ...more]) => {
     kit = new CreatureKit(gltf.scene, gltf.animations);
+    for (const g of more) if (g) kit.add(g.scene, g.animations);
     for (const fn of listeners.splice(0)) fn(kit);
     return kit;
   }).catch((err) => {
@@ -50,6 +53,11 @@ const _glow = new THREE.Color();
 export class CreatureKit {
   constructor(scene, animations) {
     this.models = new Map();      // model name -> { root, clips: Map(clip name -> AnimationClip), dims: Vector3 }
+    this.add(scene, animations);
+  }
+
+  /** Adds the models of one file. */
+  add(scene, animations) {
     for (const node of scene.children) {
       if (!node.name) continue;
       const clips = new Map();
@@ -236,7 +244,10 @@ export class CreatureRig {
     if (this.accent) _glow.add(_tint.set(this.accent).multiplyScalar(V.accentGlow));
     _flash.set(sp.flash).multiplyScalar(this.flash * V.flashGain);
     _tint.set(sp.telegraph ?? '#ff6a1f').multiplyScalar(this.glowK * 1.2);
-    for (const m of this.materials) m.emissive.copy(_glow).add(_flash).add(_tint);
+    for (const m of this.materials) {
+      m.emissive.copy(_glow).add(_flash).add(_tint);
+      if (m.emissiveMap) { const b = m.userData.base; m.color.setRGB(b.r, b.g, b.b).lerp(_flash, this.flash * V.flashGain); }  // a glow map keeps the flash off the body: tint the paint too
+    }
   }
 
   action(name) {
