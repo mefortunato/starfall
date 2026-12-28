@@ -2167,8 +2167,9 @@ game is unchanged. Numbers are in `guard-data.js` and `duel-data.js`; they win o
 Looks (2026-12-22, after the owner's first playtest: fun, difficulty scales well, visuals too basic): moves are authored poses in
 `client/src/blade-moves-data.js` (body and first person), played by `blade-moves.js` and timed to the match's windup, so the blade is on
 the target when the blow falls. Quick swings alternate forehand and backhand; guard, guard break, Lunge and stagger have their own poses.
-The wrist stays nearly straight in
-every pose (`swordGrip` in `hands.js`; `tests/blade-moves.test.js` holds the limit). `blade-fx.js` draws the trail along the blade's real path, the lit edge of a windup and the guard's ward, whose rim burns down while it
+Each pose says where grip and blade are;
+`tools/blade-solve.mjs` finds arm joints a real arm can hold it with, and the move plays those joints as one curve, hips first and wrist last, at
+nearly full speed when the blow falls (2026-12-28; `tests/blade-arms.test.js` holds the limits on every body). `blade-fx.js` draws the trail along the blade's real path, the lit edge of a windup and the guard's ward, whose rim burns down while it
 can still stagger.
 
 **M.2 as built (2026-12-23, owner request: "different units within each race, each unit uses a different weapon attached to a different play
