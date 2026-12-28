@@ -197,6 +197,7 @@ export default function duel(game) {
       S = { ...data };
       game.duelExtras = S.extras;
       game.helpText = U.text.help;
+      game.myBody?.setProfession?.(null);   // seen from behind, a banner on my own back would hide the rival
       game.freeView = true;           // a duel may be watched from behind: the wheel zooms (systems/aim.js)
       const rig = game.soldier.rig, cam = GUARD_UI.camera;
       rig.zoomTarget = rig.dist = cam.zoom; rig.shoulder = cam.shoulder; rig.pitch = cam.pitch;

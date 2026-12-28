@@ -1,6 +1,7 @@
 // Profession selection on the menu (soldier seat): a card grid grouped by role. Everything shown comes from
 // shared/game/professions-data.js (name, role, blurb, passive stats, signature action names).
 
+import { professionIcon } from './prof-icons-data.js';
 import { PROFESSIONS, PROFESSION_IDS, DEFAULT_PROFESSION, ROLES, ACTION_BY_ID } from '../../shared/game/professions-data.js';
 
 export const ROLE_LABEL = { tank: 'Tank', healer: 'Healer', support: 'Support', damage: 'Damage', pet: 'Summoner' };
@@ -62,7 +63,7 @@ export function createProfessionPicker(container, initial) {
       b.className = 'prof-card';
       b.dataset.prof = id;
       b.innerHTML = '<b></b><span class="pb"></span><span class="ps"></span><span class="pa"></span>';
-      b.querySelector('b').textContent = p.name;
+      b.querySelector('b').innerHTML = professionIcon(id); b.querySelector('b').append(p.name);
       b.querySelector('.pb').textContent = cardBlurb(p);
       b.querySelector('.ps').textContent = statSummary(p);
       b.querySelector('.pa').textContent = `Actions: ${actionNames(p).join(', ')}`;

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { attribute, clamp, float, mix, normalMap, positionGeometry, smoothstep, sqrt, step, texture, uv, vec2, vec3 } from 'three/tsl';
-import { SOLDIER, PAINT, FAMILY_PAINT, CLASSES, BASE_PIECES } from './soldier-data.js';
+import { PACK, SOLDIER, PAINT, FAMILY_PAINT, CLASSES, BASE_PIECES } from './soldier-data.js';
 import { TIER_VISUALS } from './gear-data.js';
 import { noise3 } from './surface-detail.js';
 
@@ -176,7 +176,7 @@ const mats = new Map();
 /** The paint of one faction, family and tier: one material for a whole piece (the vertex class picks plate, metal, cloth, lamp or glass). */
 export function armourMaterial(faction, family, tier, { normal, mask }) {
   return once(mats, `armour|${faction}|${family}|${tier}`, () => {
-    const F_ = PAINT[faction] || PAINT.aurex, T = FAMILY_PAINT[family] || {}, V = TIER_VISUALS[tier] || TIER_VISUALS[1], m = new MeshStandardNodeMaterial();
+    const F_ = PAINT[faction] || PAINT.aurex, T = { ...FAMILY_PAINT[family], ...FAMILY_PAINT[family]?.[faction] }, V = TIER_VISUALS[tier] || TIER_VISUALS[1], m = new MeshStandardNodeMaterial();
     const cls = attribute('cls', 'float'), choose = (f) => CLASSES.slice(1).reduce((a, c, i) => mix(a, f(c), step(i + 0.5, cls)), f('plate'));
     const is = (c) => { const i = CLASSES.indexOf(c); return step(i - 0.5, cls).mul(step(cls, i + 0.5)); };
     const M = texture(mask), ao = M.r, wear = M.g, p = positionGeometry, broad = noise3(p.mul(11)), fine = noise3(p.mul(75)), mid = noise3(p.mul(31));
@@ -184,7 +184,7 @@ export function armourMaterial(faction, family, tier, { normal, mask }) {
     // exposed edges and scuffs lose their paint; crevices and the lower legs hold dirt
     const chip = clamp(smoothstep(0.62, 0.80, wear.add(mid.sub(0.5).mul(0.42 * k))).mul(0.9).add(smoothstep(0.80, 0.86, broad.mul(0.55).add(mid.mul(0.3)).add(fine.mul(0.15 * k))).mul(0.7)), 0, 1).mul(painted).mul(Math.min(1, 0.45 + 0.4 * k));
     const grime = clamp(smoothstep(0.46, 0.22, wear).mul(0.7).add(smoothstep(0.75, 0.35, ao).mul(0.5)).add(smoothstep(0.55, 0.0, p.y).mul(broad.mul(0.9)).mul(0.8)).add(smoothstep(0.55, 0.95, broad).mul(0.3)), 0, 1).mul(F_.dirt * (T.dirt ?? 1)).mul(float(1).sub(is('glow')));
-    const tone = (c) => (c === 'plate' ? T.plate : c === 'second' ? T.second : null);
+    const tone = (c) => T[c];
     const base = mix(choose((c) => rgb(F_[c][0], tone(c))), rgb(F_.accent), M.b.mul(painted)).mul(mix(float(1), broad.mul(0.16).add(fine.mul(0.08)).add(0.88), solid.add(is('cloth'))));
     m.colorNode = mix(mix(base, rgb(F_.metal), chip), rgb(F_.grime).mul(0.7), grime.mul(0.75)).mul(mix(float(1), ao, 0.35));
     const rough = choose((c) => float(F_[c][1] + (c === 'plate' || c === 'second' ? T.rough ?? 0 : c === 'trim' ? V.trimRough * 0.6 : 0)));
@@ -232,7 +232,7 @@ export function eyeMaterial(id, map) { return once(mats, `eye|${id}`, () => new 
 // ------------------------------------------------------------------ dressing
 
 /** The pieces to draw for what is worn: [{ piece, family, tier }]; empty slots fall back to the soft kit every soldier has. `headPiece` names the helm mesh. */
-export function outfit(worn, { openHelm = false, openFamilies = [] } = {}) {
+export function outfit(worn, { openHelm = false, openFamilies = [], pack = null } = {}) {
   const out = [];
   for (const piece of ['head', 'shoulders', 'chest', 'hands', 'legs', 'feet']) {
     const w = worn?.[piece];
@@ -241,7 +241,20 @@ export function outfit(worn, { openHelm = false, openFamilies = [] } = {}) {
       out.push({ slot: piece, piece: swap ? 'headopen' : piece, family: swap ? 'base' : w.f, tier: Math.min(5, Math.max(1, Math.round(w.t || 1))) });
     } else if (BASE_PIECES.includes(piece)) out.push({ slot: piece, piece, family: 'base', tier: 1 });
   }
+  if (pack) out.push({ slot: 'pack', piece: pack, family: PACK.family, tier: 1 });
   return out;
+}
+
+const backs = new Map();
+/** Where an item on the back goes on a body in this chest armour: [x, y, z] from where it is modelled. */
+export function packSpot(body, chest, file) {
+  return once(backs, `${body.id}|${chest}`, () => {
+    const at = (chest && pieceGeometry(body, chest, 'chest', file)?.[0].attributes.position.array) || body.pos, b = body.names.indexOf(PACK.bone);
+    const up = body.joints[b][1] - body.file.meta.joints[body.file.meta.ref][b][1];
+    let back = 0;
+    for (const a of [at, body.pos]) for (let i = 0; i < a.length; i += 3) if (Math.abs(a[i]) < PACK.half && a[i + 1] > PACK.from + up && a[i + 1] < PACK.to + up) back = Math.min(back, a[i + 2]);
+    return [0, up, back + PACK.sink - PACK.back];
+  });
 }
 
 /** Hang `list` (outfit()) on a soldier's scene once its files are there: all pieces change together. Resolves to the meshes, or null when a later call won. */
@@ -256,7 +269,8 @@ export async function dress(scene, body, skeleton, faction, list) {
     if (!geos) continue;
     const m = new THREE.SkinnedMesh(geos[0], armourMaterial(faction, family, tier, fam));
     m.name = `armour-${slot}`; m.userData = { qrole: 'armour', qpiece: slot, family, tier, lods: geos }; m.castShadow = m.receiveShadow = true; m.frustumCulled = false;
-    m.bind(skeleton, new THREE.Matrix4()); scene.add(m); meshes.push(m);
+    const chest = slot === 'pack' ? list.find((l) => l.slot === 'chest')?.family : null;
+    m.bind(skeleton, slot === 'pack' ? new THREE.Matrix4().makeTranslation(...packSpot(body, chest, got.get(chest)?.file)) : new THREE.Matrix4()); scene.add(m); meshes.push(m);
   }
   return meshes;
 }
