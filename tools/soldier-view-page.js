@@ -2,6 +2,7 @@
 import { makeArms } from '/src/q-arms.js';
 import * as THREE from 'three/webgpu';
 import { wristBend, rigAxes, rigTurn } from '/src/hands.js';
+import { armAngles } from '/src/arm-pose.js';
 window.fq = (q) => q.toArray().map((x) => x.toFixed(4)).join(',');
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { QCharacter } from '/src/q-character.js';
@@ -158,5 +159,44 @@ window.FIRST = async (list, { w = 640, h = 360, cols = 3 } = {}) => {
     g.drawImage(await picture(scene, shot), (i % cols) * w, Math.floor(i / cols) * h); g.fillStyle = '#fff'; g.font = 'bold 14px sans-serif'; g.fillText(s.label || s.fp, (i % cols) * w + 8, Math.floor(i / cols) * h + 20); vm.dispose();
   }
   return out.toDataURL('image/png');
+};
+/**
+ * One moving soldier, frame by frame (tools/swing-view.mjs): a shot as for SHEET or FIRST with `moves`, stepped at 60 Hz without starting over.
+ * Returns { frames: JPEG data URLs at the times `at`, log: per step { t, r, l: joint angles (deg), hand, off, elbow, tip, grip: places in the body's axes (m) } }.
+ */
+window.MOTION = async (s, { w = 360, h = 480, at = [], log = true } = {}) => {
+  renderer.setSize(w, h, false); const frames = [], out = [], T = s.t ?? 1.6, fp = !!s.fp, V3 = () => new THREE.Vector3();
+  let vm = null, c = null, eye = null;
+  if (fp) {
+    eye = new THREE.PerspectiveCamera(s.fov || 75, w / h, 0.05, 200); eye.position.set(0, 1.65, 0); scene.add(eye); floor.visible = grid.visible = false;
+    key.position.set(-2.6, 4.2, 1); key.target.position.set(0, 1.2, -1); rim.position.set(3, 3, -4); rim.target.position.set(0, 1, 0);
+    vm = new ViewModel(eye, s.faction === 'unbound' ? 1 : 0); vm.setArms(s.faction || 'aurex', pickLook(s.race || 'terran', 'view', { body: s.sex || 'male' }), undefined); vm.set(s.fp); await vm.arms.ready;
+  } else { cam.aspect = w / h; cam.updateProjectionMatrix(); c = await soldier(s); scene.add(c.group); c.group.position.set(0, 0, 0); c.group.rotation.y = 0; c.relocate(); c.revive?.(); }
+  if (s.set !== null) (vm || c).setFight(s.set || 'light'); else (vm || c).setFight(null);
+  const L = (vm || c).fight, deg = (x) => +(x * 57.2958).toFixed(1), v3 = (v) => v.toArray().map((x) => +x.toFixed(4)), steps = Math.round(T / DT), shots = new Set(at.map((t) => Math.round(t / DT)));
+  for (let i = 0; i <= steps; i++) {
+    const t = i * DT;
+    for (const [when, f, ...a] of s.moves || []) if (Math.round(when / DT) === i) (L ? L[f](...a) : fp ? vm[f](...a) : c[f](...a));
+    const v = s.v || [0, 0];
+    if (c) { c.group.position.z += v[0] * DT; c.group.position.x += v[1] * DT; c.animate(DT, 0, false, { real: true, pitch: s.pitch || 0, groundAt: () => 0 }); } else vm.update(DT, s.speed || 0, true);
+    if (log) {
+      const row = { t: +t.toFixed(4) }, H = c ? c.q.hands : vm.arms.hands(), frame = c ? c.group : eye, gun = c ? c.weaponRig : vm.current; frame.updateMatrixWorld(true);
+      const local = (p) => v3(frame.worldToLocal(p));
+      if (H) for (const [k, X] of Object.entries(H)) { const a = armAngles(X); row[k] = Object.fromEntries(Object.entries(a).map(([n, x]) => [n, deg(x)])); row[k].hand = local(X.bones[2].getWorldPosition(V3())); row[k].elbowAt = local(X.bones[1].getWorldPosition(V3())); row[k].shoulder = local(X.bones[0].getWorldPosition(V3())); }
+      row.grip = local(gun.getWorldPosition(V3())); row.tip = local(gun.localToWorld(V3().set(0, 0, -0.8))); if (c) row.chest = local(c.q.chest.getWorldPosition(V3()));
+      out.push(row);
+    }
+    if (!shots.has(i)) continue;
+    let look = cam;
+    if (c) {
+      const p = c.group.position, az = s.az ?? 0.5, el = s.el ?? 0.08, d = s.dist ?? 4.6, m = s.track ? c.q.bones.get(s.track).getWorldPosition(V3()) : V3().set(p.x, p.y + c.height * (s.at ?? 0.5), p.z);
+      cam.position.set(m.x + Math.sin(az) * Math.cos(el) * d, m.y + Math.sin(el) * d, m.z + Math.cos(az) * Math.cos(el) * d); cam.lookAt(m);
+      key.position.set(p.x - 2.6, 4.2, p.z + 3.4); key.target.position.copy(p); rim.position.set(p.x + 3, 3, p.z - 4); rim.target.position.copy(p);
+    } else { eye.updateMatrixWorld(true); look = eye; }
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await picture(scene, look); frames.push(canvas.toDataURL('image/jpeg', 0.92));
+  }
+  if (c) scene.remove(c.group); else { vm.dispose(); scene.remove(eye); floor.visible = grid.visible = true; }
+  return { frames, log: out };
 };
 window.READY = true;

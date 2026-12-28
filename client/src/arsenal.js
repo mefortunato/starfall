@@ -6,7 +6,7 @@ import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { attribute, clamp, float, mix, positionGeometry, smoothstep, step, vec3 } from 'three/tsl';
 import { parseSfm } from './soldier-kit.js';
 import { noise3 } from './surface-detail.js';
-import { ARSENAL_URL, WEAPON_PAINT, TIER_GLOW, VIEW, clampTier, procGunRequested } from './arsenal-data.js';
+import { ARSENAL_URL, WEAPON_PAINT, TIER_GLOW, THUMB_AS, VIEW, clampTier, procGunRequested } from './arsenal-data.js';
 import { TEAMS } from '../../shared/game/data.js';
 
 let file = null, started = null;
@@ -18,12 +18,19 @@ export function onArsenal(fn) {
   listeners.push(fn);
   return () => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); };
 }
+/** The right thumb's three joints of `THUMB_AS`, body by body. */
+function closeThumbs(weapons) {
+  for (const [id, as] of Object.entries(THUMB_AS)) {
+    const fit = weapons[id]?.right.fit, from = weapons[as]?.right.fit;
+    for (const b of Object.keys(fit || {})) if (from?.[b]) fit[b].joints.splice(0, 3, ...from[b].joints.slice(0, 3));
+  }
+}
 /** Starts loading (once); resolves to true when the weapons are there. */
 export function startArsenal(url = ARSENAL_URL) {
   if (started) return started;
   if (procGunRequested(globalThis.location?.search)) return (started = Promise.resolve(false));
   started = fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); })
-    .then((buf) => { file = parseSfm(buf); for (const fn of listeners.splice(0)) fn(); return true; })
+    .then((buf) => { file = parseSfm(buf); closeThumbs(file.meta.weapons); for (const fn of listeners.splice(0)) fn(); return true; })
     .catch((e) => { console.warn('Weapon models unavailable, keeping the built-in ones.', e.message); return false; });
   return started;
 }
