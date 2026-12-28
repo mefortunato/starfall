@@ -3,6 +3,12 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## Hired hands · v0.2 · 28 December 2026
+
+### New
+- Haulers have a new look: a stocky worker with a hard hat and a hopper on the back, in your team's color. They swing a pick at the ore, carry it home in the hopper and weld what they build and repair.
+- Commanders see their Haulers a little larger from above, so they are easier to find and click.
+
 ## Into the woods · v0.2 · 27 December 2026
 
 ### New
