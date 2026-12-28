@@ -1,4 +1,4 @@
-// The Sporecap (V.13): a sour-faced toadstool on four stubby legs. It comes in packs: kept light. Its cap wobbles after it.
+// The Sporecap (V.15): a sour-faced toadstool on four stubby legs. It comes in packs: kept light. Its cap wobbles after it.
 import { both, chain, feet, wave, cosine } from './lib.mjs';
 const LEG = (s) => [[0.2, 0.25, 0.16 * s], [0.29, 0.18, 0.21 * s], [0.25, 0.07, 0.2 * s], [0.25, 0, 0.24 * s]];
 

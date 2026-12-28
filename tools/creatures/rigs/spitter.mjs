@@ -1,4 +1,4 @@
-// The Spitter (V.13): an upright two-legged Vey with a great acid sac on its back. The source stands mid-stride, so each leg has its own joints.
+// The Spitter (V.15): an upright two-legged Vey with a great acid sac on its back. The source stands mid-stride, so each leg has its own joints.
 import { both, chain, feet, wave, cosine } from './lib.mjs';
 const LEG = { L: [[0.12, 0.43, 0], [0.14, 0.25, 0.07], [0.14, 0.13, -0.06]], R: [[-0.12, 0.43, 0], [-0.14, 0.25, 0.03], [-0.14, 0.13, -0.17]] };
 const ARM = [[0.16, 0.73, 0.02], [0.23, 0.58, -0.02], [0.29, 0.44, 0.05], [0.3, 0.3, 0.1]];

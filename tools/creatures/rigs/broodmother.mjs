@@ -1,4 +1,4 @@
-// The Broodmother (V.13): rooted in the mouth of her hive, so she has no legs and no walk. See build-rigged.mjs for the layout.
+// The Broodmother (V.15): rooted in the mouth of her hive, so she has no legs and no walk. See build-rigged.mjs for the layout.
 const { sin, PI } = Math;
 const both = (o) => { const out = {}; for (const [k, [x, y, z]] of Object.entries(o)) { out[`${k}L`] = [x, y, z]; out[`${k}R`] = [x, -y, -z]; } return out; };
 /** Where the gap between the body and the arm runs. */

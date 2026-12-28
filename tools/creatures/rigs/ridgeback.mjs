@@ -1,4 +1,4 @@
-// The Ridgeback (V.13), the Beastcaller's companion: a heavy, hyena-like dog. Its blue ridge takes the owner's colour in the game.
+// The Ridgeback (V.15), the Beastcaller's companion: a heavy, hyena-like dog. Its blue ridge takes the owner's colour in the game.
 import { both, chain, feet, wave, cosine } from './lib.mjs';
 const FRONT = [[0.16, 0.55, 0.3], [0.17, 0.33, 0.23], [0.17, 0.1, 0.29], [0.17, 0, 0.38]], REAR = [[0.16, 0.5, -0.33], [0.16, 0.31, -0.32], [0.155, 0.19, -0.475], [0.17, 0, -0.42]];
 const RUN = 3.4 / 1.6;   // runStride / stride

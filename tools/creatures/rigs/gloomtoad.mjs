@@ -1,4 +1,4 @@
-// The Gloomtoad (V.13): a surly toad that hops, and spits from its violet throat pouch.
+// The Gloomtoad (V.15): a surly toad that hops, and spits from its violet throat pouch.
 import { both, chain, feet, wave } from './lib.mjs';
 const FRONT = [[0.33, 0.48, 0.18], [0.36, 0.27, 0.15], [0.34, 0.09, 0.27], [0.34, 0, 0.42]], REAR = [[0.27, 0.28, -0.42], [0.36, 0.22, -0.13], [0.35, 0.09, -0.42]];
 const pouch = (k) => [k, k, k];

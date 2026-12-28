@@ -17,6 +17,12 @@ The battle is yours to finish, and the Vey are yours to aim.
 - Every Vey, every camp creature and both pets have a new look and their own moves. Spitters and Gloomtoads swell before they spit. A Hoarfur's crystals go dark as its pack dies.
 - Your Ridgeback or Wisp Drone wears your colour.
 - The Hive Tyrant has a new look and moves to match: it raises both fists before its ground slam, so watch its arms.
+- Graven armour has a new look: a miner's blast-door suit with wedge shoulders, square forearm guards and a ram of a helmet. The horns are gone. In Aurex colours it is dark steel and blue instead of white.
+- Kestrel armour has a new look: a sprinter with a wedge helmet, big flared shins and a running blade behind each calf.
+- Lumen armour has a new look: smooth porcelain petals with a coloured border, a chest crossed like a robe and long petals at the hips.
+- Every soldier carries the item of their profession on the back, so you can tell a healer from a tank at a glance. The target panel shows the same icon.
+- The menu background shows all four races in their new armour.
+- Terran armour has a new look: a settler's field kit with a miner's hat, a padded vest, one big shoulder plate and a blanket roll.
 - The Vey cannot harm a stronghold before the Breach at 30:00. After it they go for the strongholds, first of all that of the team with fewer Control Fields.
 - From the Hive Surge on, the fallen wait longer and longer to come back: win a fight and you have time to reach the stronghold.
 - Computer-led teams press on while they are ahead, and go in together with a raid they have drawn.

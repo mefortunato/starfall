@@ -1,4 +1,4 @@
-// The Wisp Drone (V.13), the Dronewright's companion: two tilting engines, a gun, two folded tool arms. Its blue parts take the owner's colour.
+// The Wisp Drone (V.15), the Dronewright's companion: two tilting engines, a gun, two folded tool arms. Its blue parts take the owner's colour.
 import { both, wave } from './lib.mjs';
 
 export default {

@@ -1,4 +1,4 @@
-// The Gravelmaw (V.13): a boulder-backed brute on four legs, half of it mouth.
+// The Gravelmaw (V.15): a boulder-backed brute on four legs, half of it mouth.
 import { both, chain, feet, wave, cosine } from './lib.mjs';
 const FRONT = [[0.42, 0.62, 0], [0.5, 0.36, -0.04], [0.47, 0.13, 0.08], [0.47, 0, 0.22]], REAR = [[0.25, 0.42, -0.38], [0.28, 0.26, -0.33], [0.25, 0.11, -0.5], [0.28, 0, -0.4]];
 

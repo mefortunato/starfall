@@ -9,6 +9,7 @@ import { placePanel } from './hud-layout.js';
 import { sfx } from './sfx.js';
 import { getRace } from '../../shared/races.js';
 import { PROFESSIONS } from '../../shared/game/professions-data.js';
+import { professionIcon } from './prof-icons-data.js';
 import { TEAMS, STRUCTURES, structureName } from '../../shared/game/data.js';
 import { ALIENS } from '../../shared/game/aliens-data.js';
 import { COMBAT, WEAPON_COMBAT } from '../../shared/game/combat-data.js';
@@ -83,10 +84,11 @@ export class Targeting {
     // Target frame.
     this.frame = h('div', 'tg-frame');
     this.frame.hidden = true;
+    this.fProf = h('i', 'tg-prof');
     this.fName = h('b', 'tg-name');
     this.fSub = h('small', 'tg-sub');
     const head = h('div', 'tg-head');
-    head.append(this.fName, this.fSub);
+    head.append(this.fProf, this.fName, this.fSub);
     this.fBar = h('div', 'tg-bar');
     this.fFill = h('i');
     this.fHp = h('span');
@@ -172,7 +174,7 @@ export class Targeting {
       const max = this.playerMax(n, race, hp);
       const alive = me ? g.soldier.alive : !!b?.alive;
       return {
-        id, kind: 'player', name: r.name, sub: `${TEAMS[r.team].short}${r.bot ? ' · bot' : ''}${PROFESSIONS[r.prof] ? ` · ${PROFESSIONS[r.prof].name}` : ''} · ${race.name || race.id} ${unitInfo(race.id, me ? tierOfItems(g.soldier.arsenal?.items) : b?.unit).name}`, team: r.team, me,
+        id, kind: 'player', name: r.name, prof: r.prof, sub: `${TEAMS[r.team].short}${r.bot ? ' · bot' : ''}${PROFESSIONS[r.prof] ? ` · ${PROFESSIONS[r.prof].name}` : ''} · ${race.name || race.id} ${unitInfo(race.id, me ? tierOfItems(g.soldier.arsenal?.items) : b?.unit).name}`, team: r.team, me,
         hp: hp === undefined ? null : Math.max(0, Math.round(hp)), max: Math.round(max), alive,
         radius: race.radius, height: race.height, hostile: r.team !== g.team,
       };
@@ -343,7 +345,7 @@ export class Targeting {
     const relation = d.hostile ? 'enemy' : 'friend';
     const color = d.me || !d.hostile ? FRIENDLY_COLOR : d.kind === 'structure' ? NEUTRAL_COLOR : threatColor(d.max, this.myMax()).color;
     this.frame.className = `tg-frame ${relation}${d.me ? ' me' : ''}`;
-    this.fName.textContent = d.name;
+    this.fName.textContent = d.name; this.showProfession(d.prof);
     this.fSub.textContent = d.sub;
     const frac = d.hp === null ? 1 : Math.min(1, d.hp / Math.max(1, d.max));
     this.fFill.style.width = `${frac * 100}%`;
@@ -359,12 +361,15 @@ export class Targeting {
     if (cast) { this.fCastFill.style.width = `${cast.frac * 100}%`; this.fCastName.textContent = cast.name; }
   }
 
+  /** The small icon of the target's profession, beside the name. */
+  showProfession(id) { if (this.profShown !== id) { this.profShown = id; this.fProf.innerHTML = professionIcon(id); } }
+
   /** The target frame for a marked enemy that is out of sight: its name, no hp, no range, and "out of sight". */
   frameOutOfSight(d) {
     this.frame.hidden = false;
     this.info = null;
     this.frame.className = 'tg-frame enemy';
-    this.fName.textContent = d.name;
+    this.fName.textContent = d.name; this.showProfession(d.prof);
     this.fSub.textContent = d.sub;
     this.fFill.style.width = '0%';
     this.fHp.textContent = '';

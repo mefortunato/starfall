@@ -1,4 +1,4 @@
-// The Skitter (V.13): four walking legs under the body, two claw arms in front. Small and many: kept light.
+// The Skitter (V.15): four walking legs under the body, two claw arms in front. Small and many: kept light.
 import { both, chain, feet, wave, cosine } from './lib.mjs';
 const MID = [[0.15, 0.4, 0], [0.35, 0.43, 0.04], [0.49, 0.17, 0.11], [0.53, 0, 0.13]], REAR = [[0.15, 0.4, -0.22], [0.31, 0.44, -0.39], [0.385, 0.17, -0.49], [0.41, 0, -0.54]];
 const ARM = [[0.17, 0.56, 0.24], [0.2, 0.39, 0.3], [0.22, 0.5, 0.48], [0.25, 0.15, 0.67]];

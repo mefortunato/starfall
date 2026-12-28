@@ -102,7 +102,7 @@ function syncMenuNotes() {
   $('you-line').textContent = prefs.role === 'soldier' ? `${getRace(picker.race).name} ${PROFESSIONS[profPicker.profession]?.name}` : `Commander, ${getRace(picker.race).name}`;
 }
 // The race x profession pairing panel (DESIGN §17.8): follows both pickers, soldier seat only.
-const syncPairing = () => { renderPairing($('pairing'), prefs.role === 'soldier' ? pairingModel(picker.race, profPicker.profession) : null); syncMenuNotes(); };
+const syncPairing = () => { renderPairing($('pairing'), prefs.role === 'soldier' ? pairingModel(picker.race, profPicker.profession) : null); picker.setProfession(prefs.role === 'soldier' ? profPicker.profession : null); syncMenuNotes(); };
 profPicker.onChange(syncPairing);
 picker.onChange(syncPairing);
 const syncProf = () => { profPicker.show(prefs.role === 'soldier'); syncPairing(); };

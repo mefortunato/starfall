@@ -1,4 +1,4 @@
-// The Carapace (V.13): a tusked battering ram, armoured in front, soft and glowing behind.
+// The Carapace (V.15): a tusked battering ram, armoured in front, soft and glowing behind.
 import { both, chain, feet, wave, cosine } from './lib.mjs';
 const FRONT = [[0.25, 0.5, 0.18], [0.25, 0.3, 0.08], [0.24, 0.09, 0.2], [0.23, 0, 0.3]], REAR = [[0.21, 0.45, -0.32], [0.21, 0.27, -0.34], [0.2, 0.09, -0.47], [0.2, 0, -0.4]];
 

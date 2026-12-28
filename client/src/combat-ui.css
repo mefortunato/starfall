@@ -8,6 +8,9 @@
 .tg-frame.friend { border-color: #5bc8ff88; }
 .tg-frame.me { border-color: #7edc9388; }
 .tg-head { display: flex; align-items: baseline; gap: 8px; }
+.tg-prof:empty { display: none; }
+.tg-prof svg, .prof-card b svg { width: 18px; height: 18px; display: inline-block; vertical-align: -3px; }
+.prof-card b svg { margin-right: 7px; color: var(--rc); }
 .tg-name { font-size: 14px; flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tg-sub { flex: 1 1 0; min-width: 0; font-size: 10px; opacity: 0.65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @keyframes tg-pulse { to { opacity: 0.35; } }

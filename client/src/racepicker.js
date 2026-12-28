@@ -19,6 +19,7 @@ const FACTION_LABEL = { aurex: 'Aurex', unbound: 'The Unbound' };
 export function createRacePicker(container, canvas, initial) {
   let race = getRace(initial).id;
   const onChange = [];
+  let prof = null;
 
   // ---------------------------------------------------------------- DOM
   const cards = document.createElement('div');
@@ -184,7 +185,7 @@ export function createRacePicker(container, canvas, initial) {
     for (const f of onChange) f(id);
     for (const st of stages) {
       if (st.character) { st.scene.remove(st.character.group); st.character.dispose(); }
-      st.character = makeCharacter(id, PREVIEW_COLORS[previewFaction], null, { gait: st.look, faction: previewFaction, seed: 'picker', prefs: qPrefs() });
+      st.character = makeCharacter(id, PREVIEW_COLORS[previewFaction], null, { gait: st.look, faction: previewFaction, seed: 'picker', prefs: qPrefs(), prof });
       const q = !!st.character.q || qcharEnabled();
       st.isQ = q;
       arm(st);
@@ -236,6 +237,8 @@ export function createRacePicker(container, canvas, initial) {
   return {
     get race() { return race; },
     onChange: (f) => onChange.push(f),
+    /** The profession whose item the preview wears on its back (null: none). */
+    setProfession(id) { prof = id; for (const st of stages) st.character?.setProfession?.(id); },
     get preview() { return preview; },
     dispose() {
       disposed = true; offArsenal();

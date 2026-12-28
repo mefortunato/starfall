@@ -9,6 +9,13 @@ undersuit, and eight armour families of six pieces plus the base harness. `clien
 - `export.py <work dir> <system assets dir> client/public/models/soldier body|<family>...`: the undersuit (`suit.py`) or
   armour (`families.py`, built from the shapes in `kit.py`, `design.py` and `sdf.py`), three levels of detail, normal and mask maps.
 
+The profession items worn on the back are one more file, `packs` (`packs.py`): one piece per profession id, modelled behind the Terran
+male. The game moves each to where the worn chest armour ends (`packSpot` in `client/src/soldier-kit.js`).
+
+Block armour (the Graven and Kestrel sets) is cut from flat, beveled solids: `facet.py` (`Hull`, `rings`, `slat`) with `Bench.slab` and `Bench.block`. Smooth shells (the Lumen set) use the same `slab` on a `loft`, with outlines
+from `curve` and `inset`. A part for one side that crosses the middle of the body needs `side="L"` or `"R"` and a negative `lo` x.
+Loose cloth that covers the body (the Terran trousers) sets `far`: the share of its triangles kept in the version seen from far away. A set takes about 30 s to export.
+
 Python needs `bpy` (Blender as a module), `numpy`, `scipy`, `libigl` and `Pillow`. The armour is modelled on the Terran male and
 refitted to every other body in the game, so change a family once. `node tools/soldier-view.mjs out.png '[{"worn":"weave"}]'`
 draws a sheet; the weapons are in `tools/weapons/` (`python tools/weapons/build.py client/public/models/arsenal.sfm`).

@@ -191,6 +191,7 @@ export class QCharacter extends Character {
     this.qlook = pickLook(getRace(race).id, opts.seed ?? `${race}:preview`, opts.prefs || lookPrefs(opts.look) || (opts.mine ? qPrefs() : {}));   // Q.4b: a look chosen by the player (roster) wins over the seeded pick
     this.lookId = this.qlook.body;
     this.worn = opts.worn !== undefined ? opts.worn : null;
+    this.prof = opts.prof ?? null;                       // the profession: its item is worn on the back
     Promise.all([loadQ(this.race.id, this.qlook.body), loadHead(this.qlook).catch(() => null)]).then(([asset, head]) => {
       if (this.disposed) return;
       if (asset && head) this.installQ(asset, head);
@@ -227,9 +228,11 @@ export class QCharacter extends Character {
 
   /** G.4: update the worn armour pieces (`{ head?: { f, t }, ... }`; `{}` is the bare suit). The pieces change once their files are loaded. */
   setGear(worn) { this.worn = worn ? { ...worn } : {}; if (this.q) this.dressUp(); }
+  /** Change the profession (the menu preview): only the item on the back differs. */
+  setProfession(prof) { if (prof === this.prof) return; this.prof = prof; if (this.q) this.dressUp(); }
   dressUp() {
     const Q = this.q, h = this.gear().head;
-    this.dressed = dress(Q.scene, Q.asset.body, Q.skeleton, Q.faction, outfit(this.gear(), { openHelm: h?.f ? this.openHelm(h.f) : false, openFamilies: OPEN_HELMS })).then((m) => {
+    this.dressed = dress(Q.scene, Q.asset.body, Q.skeleton, Q.faction, outfit(this.gear(), { openHelm: h?.f ? this.openHelm(h.f) : false, openFamilies: OPEN_HELMS, pack: this.prof })).then((m) => {
       if (m && !this.disposed) { const t = this.qLod ?? 0; this.qLod = -1; this.setLod(t); this.show(); }
       return m;
     });

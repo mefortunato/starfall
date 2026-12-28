@@ -76,7 +76,7 @@ export const CREATURE_MODELS = Object.freeze({
   skitter: { model: 'Skitter', height: 1.2, gain: 1.55, tint: '#ffffff', glow: ['#ffffff', 1.1], clips: BEAST, stride: 1.5, strike: 0.5, shadow: 0.55, flash: '#e64d33', barY: 1.4 },
   spitter: { model: 'Spitter', height: 2.1, gain: 1.55, tint: '#ffffff', glow: ['#ffffff', 1.1], clips: { ...BEAST, attack: 'Spit' }, stride: 1.6, strike: 0.5, shadow: 0.7, flash: '#e64d33', barY: 2.35 },
   carapace: { model: 'Carapace', height: 2.5, gain: 1.55, tint: '#ffffff', glow: ['#ffffff', 1.1], clips: { ...BEAST, attack: 'Gore' }, stride: 2.4, strike: 0.5, shadow: 1.5, flash: '#e64d33', barY: 2.9 },
-  // V.13: our own model, standing in the mouth of her hive (HIVE.brood lifts and sizes her to it). The heave is a birth.
+  // V.15: our own model, standing in the mouth of her hive (HIVE.brood lifts and sizes her to it). The heave is a birth.
   broodmother: { model: 'Broodmother', height: 4.7, gain: 1.55, tint: '#ffffff', glow: ['#ffffff', 1.1], clips: BROOD, stride: 2.4, strike: 0.5, shadow: 2.2, flash: '#e64d33', barY: 4.9 },
   // V.12: our own model (hive-tyrant.glb), with its own ground slam. The glow drives its sacs and eyes, not the whole body.
   tyrant: { model: 'Hive_Tyrant', height: 5.6, gain: 1.55, tint: '#ffffff', glow: ['#ffffff', 1.1], clips: TYRANT, attackBy: { slam: 'Slam' }, stride: 3.4, strike: 0.5, shadow: 3.2, flash: '#e64d33', barY: 9.5 },

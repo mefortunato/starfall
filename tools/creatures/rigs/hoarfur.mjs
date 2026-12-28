@@ -1,4 +1,4 @@
-// The Hoarfur (V.13), the camp boss: an old shaggy alpha with violet crystals on its back (they shine while its pack lives).
+// The Hoarfur (V.15), the camp boss: an old shaggy alpha with violet crystals on its back (they shine while its pack lives).
 import { both, chain, feet, wave, cosine } from './lib.mjs';
 const LEG = [[0.14, 0.26, -0.02], [0.155, 0.155, 0.02], [0.155, 0.06, -0.03]], ARM = [[0.27, 0.66, 0], [0.33, 0.47, 0], [0.35, 0.28, 0.03], [0.34, 0.14, 0.06]];
 
