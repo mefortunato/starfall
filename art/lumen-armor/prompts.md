@@ -47,3 +47,24 @@ What is seen from behind:
 
 Same flat colors, same matte clay look and same soft even light as the first picture. Plain flat background #D9D9D9. Every part solid and opaque, thick, smooth and round, left and right perfect mirror images. The face, the lamp and the buckle cannot be seen from here. No weapons, wings, cape, loose cloth, straps, cables, text, symbols, glow, cast shadow or ground.
 ```
+
+`back.jpg` is the first answer. When building: the tip of the back shell ends at the belt, not below it, so it does not cut into the seat when he bends.
+
+## 3. Side view (attach `front.jpg`, `back.jpg` and `body-side.png`)
+
+```
+The first two attached pictures show the same man in smooth shell armor from the front and from the back. The third shows his body from the side. Draw the man in this armor as a flat side elevation, like a technical drawing: he faces the left edge of the picture, exact profile, no perspective, not turned toward the viewer at all. Use exactly the pose, scale, camera and position in the frame of the third picture. Whole figure, square image. Only one arm and one leg are visible, because the others are exactly behind them. Keep every armor part at the same height, size and color as in the first two pictures.
+
+What is seen from the side:
+- Helmet: smooth petals like a closed tulip bud leaning backward. The middle petal starts high on the forehead, curves over the top and down the back of the head to the nape. The long side petal starts beside the jaw, covers the ear and sweeps up and back in one flowing curve, ending in a soft rounded tip behind and slightly above the back of the head. The edge where it overlaps the middle petal is thick and clearly visible. The face is completely free: forehead, eyes, nose, mouth and chin are seen in profile in front of the helmet.
+- Collar: the high grey shell collar with its rust red edge, open at the throat, higher at the back, clearly apart from the jaw and the helmet.
+- Shoulder: the long petal with its rust red border, flowing over the shoulder and hanging down the outside of the upper arm, ending in a soft rounded tip.
+- Body: the slim crossed chest petals in front and the long smooth back shell behind, both close to the body and tapering toward the belt. Between them the side of the ribs and waist is plain blue undersuit from the armpit to the belt.
+- Waist: slim black belt.
+- Hip, the boldest part: the long petal hangs from the belt over the outside of the thigh. Seen from the side it is one broad, smooth, long leaf shape: rounded at the top, widest at the upper thigh, tapering to a soft tip just above the knee, with a rust red border all the way round. Blue undersuit shows in front of it and behind it.
+- Arm: blue upper arm below the shoulder petal, blue elbow, the long smooth grey forearm shell with a rounded tip that reaches past the elbow, black glove with a small grey plate.
+- Lower leg: a small smooth oval knee shell in front, then the smooth shin shell with a tall soft rounded tip at the front, and the calf shell behind it, meeting in one clean line down the side.
+- Boot: slim, smooth and grey, with a flat black sole.
+
+Same flat colors, same matte clay look and same soft even light as the first two pictures. Plain flat background #D9D9D9. Every part solid and opaque, thick, smooth and round. No weapons, wings, cape, loose cloth, straps, cables, text, symbols, glow, cast shadow or ground.
+```
