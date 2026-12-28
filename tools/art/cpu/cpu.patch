@@ -1,0 +1,240 @@
+diff -ruN a/trellis/__init__.py b/trellis/__init__.py
+--- a/trellis/__init__.py
++++ b/trellis/__init__.py
+@@ -1,6 +1 @@
+-from . import models
+-from . import modules
+-from . import pipelines
+-from . import renderers
+-from . import representations
+-from . import utils
++from . import models, modules
+diff -ruN a/trellis/models/sparse_structure_flow.py b/trellis/models/sparse_structure_flow.py
+--- a/trellis/models/sparse_structure_flow.py
++++ b/trellis/models/sparse_structure_flow.py
+@@ -88,7 +88,7 @@
+         self.share_mod = share_mod
+         self.qk_rms_norm = qk_rms_norm
+         self.qk_rms_norm_cross = qk_rms_norm_cross
+-        self.dtype = torch.float16 if use_fp16 else torch.float32
++        self.dtype = torch.bfloat16 if use_fp16 else torch.float32
+ 
+         self.t_embedder = TimestepEmbedder(model_channels)
+         if share_mod:
+diff -ruN a/trellis/models/sparse_structure_vae.py b/trellis/models/sparse_structure_vae.py
+--- a/trellis/models/sparse_structure_vae.py
++++ b/trellis/models/sparse_structure_vae.py
+@@ -129,7 +129,7 @@
+         self.num_res_blocks_middle = num_res_blocks_middle
+         self.norm_type = norm_type
+         self.use_fp16 = use_fp16
+-        self.dtype = torch.float16 if use_fp16 else torch.float32
++        self.dtype = torch.bfloat16 if use_fp16 else torch.float32
+ 
+         self.input_layer = nn.Conv3d(in_channels, channels[0], 3, padding=1)
+ 
+@@ -170,7 +170,7 @@
+         Convert the torso of the model to float16.
+         """
+         self.use_fp16 = True
+-        self.dtype = torch.float16
++        self.dtype = torch.bfloat16
+         self.blocks.apply(convert_module_to_f16)
+         self.middle_block.apply(convert_module_to_f16)
+ 
+@@ -238,7 +238,7 @@
+         self.num_res_blocks_middle = num_res_blocks_middle
+         self.norm_type = norm_type
+         self.use_fp16 = use_fp16
+-        self.dtype = torch.float16 if use_fp16 else torch.float32
++        self.dtype = torch.bfloat16 if use_fp16 else torch.float32
+ 
+         self.input_layer = nn.Conv3d(latent_channels, channels[0], 3, padding=1)
+ 
+@@ -279,7 +279,7 @@
+         Convert the torso of the model to float16.
+         """
+         self.use_fp16 = True
+-        self.dtype = torch.float16
++        self.dtype = torch.bfloat16
+         self.blocks.apply(convert_module_to_f16)
+         self.middle_block.apply(convert_module_to_f16)
+ 
+diff -ruN a/trellis/models/structured_latent_flow.py b/trellis/models/structured_latent_flow.py
+--- a/trellis/models/structured_latent_flow.py
++++ b/trellis/models/structured_latent_flow.py
+@@ -108,7 +108,7 @@
+         self.share_mod = share_mod
+         self.qk_rms_norm = qk_rms_norm
+         self.qk_rms_norm_cross = qk_rms_norm_cross
+-        self.dtype = torch.float16 if use_fp16 else torch.float32
++        self.dtype = torch.bfloat16 if use_fp16 else torch.float32
+ 
+         if self.io_block_channels is not None:
+             assert int(np.log2(patch_size)) == np.log2(patch_size), "Patch size must be a power of 2"
+diff -ruN a/trellis/models/structured_latent_vae/base.py b/trellis/models/structured_latent_vae/base.py
+--- a/trellis/models/structured_latent_vae/base.py
++++ b/trellis/models/structured_latent_vae/base.py
+@@ -56,7 +56,7 @@
+         self.use_fp16 = use_fp16
+         self.use_checkpoint = use_checkpoint
+         self.qk_rms_norm = qk_rms_norm
+-        self.dtype = torch.float16 if use_fp16 else torch.float32
++        self.dtype = torch.bfloat16 if use_fp16 else torch.float32
+ 
+         if pe_mode == "ape":
+             self.pos_embedder = AbsolutePositionEmbedder(model_channels)
+diff -ruN a/trellis/modules/sparse/basic.py b/trellis/modules/sparse/basic.py
+--- a/trellis/modules/sparse/basic.py
++++ b/trellis/modules/sparse/basic.py
+@@ -215,7 +215,7 @@
+         return self.replace(new_feats, new_coords)
+ 
+     def half(self) -> 'SparseTensor':
+-        new_feats = self.feats.half()
++        new_feats = self.feats.bfloat16()
+         return self.replace(new_feats)
+     
+     def float(self) -> 'SparseTensor':
+diff -ruN a/trellis/modules/utils.py b/trellis/modules/utils.py
+--- a/trellis/modules/utils.py
++++ b/trellis/modules/utils.py
+@@ -20,7 +20,7 @@
+     """
+     if isinstance(l, FP16_MODULES):
+         for p in l.parameters():
+-            p.data = p.data.half()
++            p.data = p.data.bfloat16()
+ 
+ 
+ def convert_module_to_f32(l):
+diff -ruN a/trellis/pipelines/__init__.py b/trellis/pipelines/__init__.py
+--- a/trellis/pipelines/__init__.py
++++ b/trellis/pipelines/__init__.py
+@@ -1,25 +1 @@
+ from . import samplers
+-from .trellis_image_to_3d import TrellisImageTo3DPipeline
+-from .trellis_text_to_3d import TrellisTextTo3DPipeline
+-
+-
+-def from_pretrained(path: str):
+-    """
+-    Load a pipeline from a model folder or a Hugging Face model hub.
+-
+-    Args:
+-        path: The path to the model. Can be either local path or a Hugging Face model name.
+-    """
+-    import os
+-    import json
+-    is_local = os.path.exists(f"{path}/pipeline.json")
+-
+-    if is_local:
+-        config_file = f"{path}/pipeline.json"
+-    else:
+-        from huggingface_hub import hf_hub_download
+-        config_file = hf_hub_download(path, "pipeline.json")
+-
+-    with open(config_file, 'r') as f:
+-        config = json.load(f)
+-    return globals()[config['name']].from_pretrained(path)
+diff -ruN a/trellis/representations/__init__.py b/trellis/representations/__init__.py
+--- a/trellis/representations/__init__.py
++++ b/trellis/representations/__init__.py
+@@ -1,4 +1,2 @@
+-from .radiance_field import Strivec
+-from .octree import DfsOctree as Octree
+-from .gaussian import Gaussian
+ from .mesh import MeshExtractResult
++Gaussian = Strivec = Octree = None
+diff -ruN a/trellis/representations/gaussian/gaussian_model.py b/trellis/representations/gaussian/gaussian_model.py
+--- a/trellis/representations/gaussian/gaussian_model.py
++++ b/trellis/representations/gaussian/gaussian_model.py
+@@ -14,7 +14,7 @@
+             scaling_bias : float = 0.01,
+             opacity_bias : float = 0.1,
+             scaling_activation : str = "exp",
+-            device='cuda'
++            device="cpu"
+         ):
+         self.init_params = {
+             'aabb': aabb,
+@@ -63,10 +63,10 @@
+ 
+         self.rotation_activation = torch.nn.functional.normalize
+         
+-        self.scale_bias = self.inverse_scaling_activation(torch.tensor(self.scaling_bias)).cuda()
+-        self.rots_bias = torch.zeros((4)).cuda()
++        self.scale_bias = self.inverse_scaling_activation(torch.tensor(self.scaling_bias))
++        self.rots_bias = torch.zeros((4))
+         self.rots_bias[0] = 1
+-        self.opacity_bias = self.inverse_opacity_activation(torch.tensor(self.opacity_bias)).cuda()
++        self.opacity_bias = self.inverse_opacity_activation(torch.tensor(self.opacity_bias))
+ 
+     @property
+     def get_scaling(self):
+diff -ruN a/trellis/representations/gaussian/general_utils.py b/trellis/representations/gaussian/general_utils.py
+--- a/trellis/representations/gaussian/general_utils.py
++++ b/trellis/representations/gaussian/general_utils.py
+@@ -62,7 +62,7 @@
+     return helper
+ 
+ def strip_lowerdiag(L):
+-    uncertainty = torch.zeros((L.shape[0], 6), dtype=torch.float, device="cuda")
++    uncertainty = torch.zeros((L.shape[0], 6), dtype=torch.float, device="cpu")
+ 
+     uncertainty[:, 0] = L[:, 0, 0]
+     uncertainty[:, 1] = L[:, 0, 1]
+@@ -80,7 +80,7 @@
+ 
+     q = r / norm[:, None]
+ 
+-    R = torch.zeros((q.size(0), 3, 3), device='cuda')
++    R = torch.zeros((q.size(0), 3, 3), device="cpu")
+ 
+     r = q[:, 0]
+     x = q[:, 1]
+@@ -99,7 +99,7 @@
+     return R
+ 
+ def build_scaling_rotation(s, r):
+-    L = torch.zeros((s.shape[0], 3, 3), dtype=torch.float, device="cuda")
++    L = torch.zeros((s.shape[0], 3, 3), dtype=torch.float, device="cpu")
+     R = build_rotation(r)
+ 
+     L[:,0,0] = s[:,0]
+diff -ruN a/trellis/representations/mesh/cube2mesh.py b/trellis/representations/mesh/cube2mesh.py
+--- a/trellis/representations/mesh/cube2mesh.py
++++ b/trellis/representations/mesh/cube2mesh.py
+@@ -56,7 +56,7 @@
+ 
+ 
+ class SparseFeatures2Mesh:
+-    def __init__(self, device="cuda", res=64, use_color=True):
++    def __init__(self, device="cpu", res=64, use_color=True):
+         '''
+         a model to generate a mesh from sparse features structures using flexicube
+         '''
+diff -ruN a/trellis/representations/mesh/flexicubes/flexicubes.py b/trellis/representations/mesh/flexicubes/flexicubes.py
+--- a/trellis/representations/mesh/flexicubes/flexicubes.py
++++ b/trellis/representations/mesh/flexicubes/flexicubes.py
+@@ -22,7 +22,7 @@
+ 
+ 
+ class FlexiCubes:
+-    def __init__(self, device="cuda"):
++    def __init__(self, device="cpu"):
+ 
+         self.device = device
+         self.dmc_table = torch.tensor(dmc_table, dtype=torch.long, device=device, requires_grad=False)
+diff -ruN a/trellis/representations/mesh/utils_cube.py b/trellis/representations/mesh/utils_cube.py
+--- a/trellis/representations/mesh/utils_cube.py
++++ b/trellis/representations/mesh/utils_cube.py
+@@ -5,7 +5,7 @@
+ cube_edges = torch.tensor([0, 1, 1, 5, 4, 5, 0, 4, 2, 3, 3, 7, 6, 7, 2, 6,
+                 2, 0, 3, 1, 7, 5, 6, 4], dtype=torch.long, requires_grad=False)
+      
+-def construct_dense_grid(res, device='cuda'):
++def construct_dense_grid(res, device="cpu"):
+     '''construct a dense grid based on resolution'''
+     res_v = res + 1
+     vertsid = torch.arange(res_v ** 3, device=device)

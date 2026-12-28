@@ -18,6 +18,7 @@ export const ALIEN_TYPES = ['skitter', 'spitter', 'carapace', 'broodmother', 'ty
  *   stunImmune  a Stagger (melee.stagger) does not hold it
  *   front  damage multiplier for hits from the front (Carapace: -60%), frontDot: cosine of the frontal arc
  *   brood  { every, everyAlert, cap, child, spread } (Broodmother)
+ *   perch  height of the hit box in a nest, by nest kind; `height` stays for one spawned outside a nest
  *   defense  DEF against attack rolls (combat-data.js; higher = harder to hit)
  *   xp     value for the alien XP system (P2.4)
  *   brain  id of a per-type brain (the Tyrant: shared/game/tyrant.js)
@@ -48,6 +49,7 @@ export const ALIENS = {
   broodmother: {
     name: 'Broodmother', hp: 480, speed: 0, radius: 2.6, height: 3.4, step: 1,
     aggro: 40, leash: 0,
+    perch: { home: 6.6, flank: 8.8 },   // she stands in the mouth of her hive: how high her head is there, by nest kind (hit box and aim)
     brood: { every: 20, everyAlert: 14, cap: 3, child: 'skitter', spread: 5 },
     defense: -4,
     xp: 40,

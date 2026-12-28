@@ -29,7 +29,7 @@ export const VIEW = {
   staleAfter: 500,       // ms without a snapshot before an alien is hidden (out of range)
   animRange: 170,        // m: beyond this distance legs and bob are not animated
   hurtFlash: 0.18,       // s
-  attackTime: { skitter: 0.28, spitter: 0.45, carapace: 0.55, broodmother: 0.5, tyrant: 0.9, warden: 0.7, sporecap: 0.28, gloomtoad: 0.45, gravelmaw: 0.55, hoarfur: 0.7 },
+  attackTime: { skitter: 0.28, spitter: 0.45, carapace: 0.55, broodmother: 1.4, tyrant: 0.9, warden: 0.7, sporecap: 0.28, gloomtoad: 0.45, gravelmaw: 0.55, hoarfur: 0.7 },
   deathTime: 0.7,        // s the corpse takes to shrink away
   barSeconds: 0,         // health bars stay visible while damaged
   spitSpeed: 22,         // m/s of the visual projectile
@@ -51,7 +51,7 @@ const SPEC = {
   skitter: { scale: 1, step: 0.9, bob: 0.03, barY: 1.0, ichor: 5 },
   spitter: { scale: 1, step: 1.3, bob: 0.06, barY: 2.0, ichor: 8 },
   carapace: { scale: 1, step: 1.6, bob: 0.05, barY: 2.9, ichor: 14 },
-  broodmother: { scale: 1, step: 1.6, bob: 0.05, barY: 3.6, ichor: 22 },
+  broodmother: { scale: 1, step: 1.6, bob: 0.05, barY: 4.9, ichor: 22 },
   tyrant: { scale: 1, step: 2.6, bob: 0.1, barY: 9.5, ichor: 50 },
   warden: { scale: 1, step: 2.1, bob: 0.07, barY: 5.4, ichor: 32 },   // the Brood camp boss (N.5), replaced by Hoarfur (Q.7b)
   // Camp creatures (Q.7b): same spec as the Vey they stand in for; the procedural fallback draws them as those Vey.

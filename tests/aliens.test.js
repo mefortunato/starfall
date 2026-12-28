@@ -145,6 +145,27 @@ test('a broodmother spawns skitters over time, up to its cap', () => {
   assert.ok(al.list().filter((a) => a.type === 'skitter').length <= ALIENS.broodmother.brood.cap);
 });
 
+test('in a nest the Broodmother stands tall in the mouth of the hive, a blade still reaches her from its foot, and a birth is announced', () => {
+  const { m, p, got, al } = setup();
+  const [x, z] = near(p, 0, 60), blade = 3;
+  for (const kind of ['home', 'flank']) {
+    m.map.nests = [{ id: `n-${kind}`, kind, x, z: z + (kind === 'flank' ? 80 : 0), radius: 20 }];
+    m.tick(0.05);
+    const b = al.list().find((a) => a.type === 'broodmother' && a.nest === `n-${kind}`);
+    assert.equal(b.height, ALIENS.broodmother.perch[kind]);
+    place(m, p, b.pos.x + b.radius + blade - 0.2, b.pos.z);
+    p.pos.y = b.pos.y;
+    assert.notEqual(m.combat.canAttack(p, b.id, blade), 'range', `${kind}: a blade reaches her`);
+    place(m, p, b.pos.x + b.radius + blade + 0.5, b.pos.z);
+    p.pos.y = b.pos.y;
+    assert.equal(m.combat.canAttack(p, b.id, blade), 'range', `${kind}: but from no further than before`);
+  }
+  assert.equal(al.spawn('broodmother', 0, 0).height, ALIENS.broodmother.height, 'outside a nest: her own height');
+  p.hp = 1e9;
+  run(m, ALIENS.broodmother.brood.every + 2);
+  assert.ok(got.some((g) => g.t === 'alienatk' && g.kind === 'brood'), 'the client hears of the birth');
+});
+
 test('threat scales hp and damage by ALIEN_SYSTEM.threatScale per step over 1', () => {
   const { m, p, al } = setup({ threat: 1 });
   const [x, z] = near(p, 20);

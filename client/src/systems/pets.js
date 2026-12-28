@@ -140,9 +140,9 @@ function buildDrone(accent) {
 
 /**
  * The ready-made model of a pet (Q.7) in the same shape as the procedural ones, or null (kit not loaded, ?proccreatures, no
- * model for the kind). The owner's colour shows as a faint self-light and, for the walking beast, a ring on the ground.
+ * model for the kind). The owner's colour shows on the model's blue parts (`paint`), as a faint self-light and, for the walking beast, a ring on the ground.
  */
-function buildKitPet(kind, accent) {
+export function buildKitPet(kind, accent) {
   const kit = getCreatureKit();
   const rig = kit && creatureSpec(kind) ? kit.create(kind, { accent }) : null;
   if (!rig) return null;
@@ -157,27 +157,27 @@ function buildKitPet(kind, accent) {
   return { root: rig.root, body: rig.body, kit: rig, hit: [], owned, top: spec.barY, baseY: rig.body.position.y };
 }
 
-/** What the third rank of a pet profession carries (DESIGN §17.20): a small Shrieker on the beast's back, a launcher under the drone. */
-function dress(model, kind, rank, accent) {
+/** What the third rank of a pet profession carries (DESIGN §17.20): a small Shrieker on the beast's back, a launcher on the drone. */
+export function dress(model, kind, rank, accent) {
   const size = PET_RANKS[kind]?.[rank - 1]?.size ?? 1;
   model.root.scale.setScalar(size);
   if (rank < 3) return;
   const g = geos(), M = baseMats(), acc = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.6, emissive: accent, emissiveIntensity: 0.25, flatShading: true }), extra = new THREE.Group();
   model.owned.push(acc);
   if (kind === 'beast') {
-    extra.position.set(0, model.kit ? model.top * 0.92 : 1.22, 0.1);
+    extra.position.set(...(model.kit?.spec.seat ?? [0, 1.22, 0.1]));
     mesh(g.sphere, M.dark, 0.3, 0.42, 0.34, 0, 0.24, 0, extra);
     mesh(g.sphere, M.dark, 0.24, 0.24, 0.26, 0, 0.52, -0.08, extra);
     const beak = mesh(g.cone, acc, 0.12, 0.26, 0.12, 0, 0.5, -0.26, extra); beak.rotation.x = -Math.PI / 2;
     const crest = mesh(g.cone, acc, 0.1, 0.3, 0.16, 0, 0.72, 0.02, extra); crest.rotation.x = 0.5;
     model.wings = [-1, 1].map((s) => { const w = new THREE.Group(); w.position.set(0.12 * s, 0.34, 0.02); mesh(g.box, acc, 0.5, 0.04, 0.3, 0.27 * s, 0, 0.04, w); extra.add(w); return w; });
   } else {
-    extra.position.set(0, -0.3, 0);
+    extra.position.set(...(model.kit?.spec.seat ?? [0, -0.3, 0]));
     const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 1.05, 10).rotateX(Math.PI / 2), M.hullDark); extra.add(tube); model.owned.push(tube.geometry);
     mesh(g.torus, acc, 0.34, 0.34, 0.34, 0, 0, -0.5, extra);
-    mesh(g.box, M.hull, 0.1, 0.2, 0.3, 0, 0.18, 0, extra);
+    mesh(g.box, M.hull, 0.1, 0.2, 0.3, 0, model.kit ? -0.14 : 0.18, model.kit ? 0.2 : 0, extra);
   }
-  model.body.add(extra);
+  if (model.kit) model.kit.mount(extra, model.kit.spec.seatBone); else model.body.add(extra);
 }
 
 // ---------------------------------------------------------------- the system
@@ -307,7 +307,7 @@ export default function pets(game) {
 
   // ---------------------------------------------------------------- animation
 
-  /** The ready-made model: flash, locomotion clip from the real speed, a hovering drone bobs and leans like the procedural one. */
+  /** The ready-made model: flash, locomotion clip from the real speed, a hovering drone bobs (its clips lean and tilt the engines). */
   function animateKit(e, dt, t, d2) {
     const k = e.model.kit, m = e.model;
     if (e.atk > 0) e.atk = Math.max(0, e.atk - dt);
@@ -318,7 +318,6 @@ export default function pets(game) {
       const moving = Math.min(1, e.speed / (e.def.speed * 0.6));
       e.mv += (moving - e.mv) * Math.min(1, dt * 10);
       m.body.position.y = m.baseY + 0.4 + Math.sin(t * 2.4 + e.num) * 0.08;
-      m.body.rotation.x = e.atk > 0 ? -0.18 : e.mv * 0.25;
     }
     k.update(dt, mixerRate(d2));
   }
@@ -404,7 +403,7 @@ export default function pets(game) {
         c.model.kit.update(dt, 'full');
         const f = Math.max(0, (k - CREATURE_VIEW.deathClipShare) / (1 - CREATURE_VIEW.deathClipShare));
         c.group.scale.setScalar(Math.max(0.02, 1 - f * f));
-        c.group.position.y = c.y - f * c.model.kit.height * CREATURE_VIEW.sink;
+        c.group.position.y = c.y - f * c.model.kit.height * CREATURE_VIEW.sink - (c.kind === 'drone' ? k * k * 2.5 : 0);
       } else {
         c.group.rotation.z = c.tip * k * 1.3;
         c.group.position.y = c.y - (c.kind === 'drone' ? k * 2.5 : 0);

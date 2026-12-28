@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { CREATURE_MODELS, CREATURE_VIEW, CLIP_STATES, KIT_MODELS, OWN_MODELS } from '../client/src/creature-models-data.js';
-import { creatureSpec, clipFor, fitTimeScale, locomotion, attackPlan, mixerRate, checkSpecs, procCreaturesRequested } from '../client/src/creature-models-logic.js';
+import { creatureSpec, clipFor, fitTimeScale, locomotion, attackPlan, mixerRate, checkSpecs, procCreaturesRequested, repaint } from '../client/src/creature-models-logic.js';
 import { CreatureRig } from '../client/src/creatures.js';
 import { ALIEN_TYPES, ALIENS } from '../shared/game/aliens-data.js';
 import { PET_KINDS, PETS } from '../shared/game/pets-data.js';
@@ -200,4 +200,13 @@ test('rig: a frozen mixer does not move, a slow one catches up', () => {
   let moved = false;
   for (let i = 0; i < CREATURE_VIEW.slowEvery; i++) { r.update(0.1, 'slow'); moved ||= r.cur.time !== t0; }
   assert.ok(moved);
+});
+
+test('repaint: blue parts take the owner colour with their shading, everything else stays', () => {
+  const rule = CREATURE_MODELS.beast.paint, hi = Math.round(rule.bright * 255);
+  const px = Uint8Array.from([20, 100, hi, 255, 10, 50, hi / 2, 255, 150, 80, 50, 255, 90, 80, 75, 255, 20, 25, 30, 255]);
+  assert.equal(repaint(px, [250, 130, 40], rule), 2);
+  assert.ok(Math.abs(px[0] - 250) <= 2 && Math.abs(px[1] - 130) <= 2 && Math.abs(px[2] - 40) <= 2, 'a plate of the usual brightness: the colour itself');
+  assert.ok(Math.abs(px[4] - 125) <= 2 && Math.abs(px[5] - 65) <= 2, 'half as bright: half the colour');
+  assert.deepEqual([...px.slice(8)], [150, 80, 50, 255, 90, 80, 75, 255, 20, 25, 30, 255], 'fur, stone and shadow untouched');
 });

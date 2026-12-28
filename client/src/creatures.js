@@ -10,7 +10,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { CREATURES_URL, OWN_MODELS, CREATURE_MODELS, CREATURE_VIEW as V } from './creature-models-data.js';
-import { clipFor, fitTimeScale, locomotion, attackPlan, procCreaturesRequested } from './creature-models-logic.js';
+import { repaint, clipFor, fitTimeScale, locomotion, attackPlan, procCreaturesRequested } from './creature-models-logic.js';
 
 let kit = null;
 let started = null;
@@ -48,6 +48,22 @@ export function startCreatureKit(url = CREATURES_URL) {
 const _tint = new THREE.Color();
 const _flash = new THREE.Color();
 const _glow = new THREE.Color();
+
+const painted = new Map();   // one texture per model texture and owner colour, shared by all pets of that owner
+function ownerMap(map, accent, rule) {
+  const key = `${map.uuid} ${accent}`;
+  if (!painted.has(key)) {
+    const { width, height } = map.image, canvas = Object.assign(document.createElement('canvas'), { width, height }), ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(map.image, 0, 0);
+    const data = ctx.getImageData(0, 0, width, height), c = _tint.set(accent).getHex();
+    repaint(data.data, [c >> 16, (c >> 8) & 255, c & 255], rule);
+    ctx.putImageData(data, 0, 0);
+    const t = map.clone();
+    t.source = new THREE.TextureSource(canvas); t.needsUpdate = true;
+    painted.set(key, t);
+  }
+  return painted.get(key);
+}
 
 /** One model of the kit: the source scene node, its clips by name, its size at the pose the rig starts in. */
 export class CreatureKit {
@@ -183,7 +199,7 @@ function boxOf(root) {
  *   cancelTell()                 drops a tell that turned out not to be an attack
  *   hit()                        the hit reaction (if the model has one), back to locomotion after
  *   die(dur)                     the death clip fitted to `dur` seconds, held at its last pose
- *   setFlash(k), setGlow(k)      0..1 hit flash and telegraph glow (emissive)
+ *   setFlash(k), setGlow(k)      0..1 hit flash and telegraph glow (emissive); setCharge(k) how strongly its own light shines
  *   update(dt, rate)             rate 'full' | 'slow' | 'frozen' (see mixerRate)
  */
 export class CreatureRig {
@@ -209,7 +225,7 @@ export class CreatureRig {
     this.dead = false;
     this.lagged = 0; this.skip = 0;
     this.materials = [];
-    this.flash = 0; this.glowK = 0;
+    this.flash = 0; this.glowK = 0; this.charge = 1;
     this.accent = accent;
     let big = null, bigN = -1;
     this.body.traverse((o) => {
@@ -218,6 +234,7 @@ export class CreatureRig {
       const m = o.material.clone();
       m.metalness = Math.min(m.metalness ?? 0, V.metalCap);
       m.roughness = Math.max(m.roughness ?? 1, V.roughnessMin);
+      if (accent && spec.paint && m.map) m.map = ownerMap(m.map, accent, spec.paint);
       o.material = m;
       this.materials.push(m);
       o.castShadow = false;
@@ -240,7 +257,7 @@ export class CreatureRig {
 
   _emissive() {
     const sp = this.spec;
-    _glow.set(sp.glow?.[0] ?? '#000000').multiplyScalar(sp.glow?.[1] ?? 0);
+    _glow.set(sp.glow?.[0] ?? '#000000').multiplyScalar((sp.glow?.[1] ?? 0) * this.charge);
     if (this.accent) _glow.add(_tint.set(this.accent).multiplyScalar(V.accentGlow));
     _flash.set(sp.flash).multiplyScalar(this.flash * V.flashGain);
     _tint.set(sp.telegraph ?? '#ff6a1f').multiplyScalar(this.glowK * 1.2);
@@ -356,6 +373,16 @@ export class CreatureRig {
 
   setFlash(k) { if (Math.abs(k - this.flash) > 0.01) { this.flash = k; this._emissive(); } }
   setGlow(k) { if (Math.abs(k - this.glowK) > 0.01) { this.glowK = k; this._emissive(); } }
+
+  /** Hangs `object` (placed in metres from the feet, like the root) on a bone, so that it moves with the animation. */
+  mount(object, bone) {
+    this.root.add(object);
+    this.root.updateWorldMatrix(true, true);
+    this.body.getObjectByName(bone)?.attach(object);
+  }
+
+  /** How strongly its own light shines, 1 = as authored (the Hoarfur's crystals). */
+  setCharge(k) { if (Math.abs(k - this.charge) > 0.01) { this.charge = k; this._emissive(); } }
 
   update(dt, rate = 'full') {
     if (rate === 'frozen') return;

@@ -64,8 +64,9 @@ export function paint(image, o) {
   let lit = 0;
   for (let i = 0; i < px.length; i += 3) {
     const [r, g, b] = [px[i], px[i + 1], px[i + 2]];
-    if (g > lime.min && b < g * lime.blueMax && r > g * lime.redMin && r < g * lime.redMax) { lit++; colour[i] = px[i] = Math.round(r * lime.redGain); }
+    if (lime && g > lime.min && b < g * lime.blueMax && r > g * lime.redMin && r < g * lime.redMax) { lit++; colour[i] = px[i] = Math.round(r * lime.redGain); }
     else if (eyes && r > eyes.min && g < r * eyes.greenMax && b < r * eyes.blueMax) { lit++; for (let k = 0; k < 3; k++) colour[i + k] = px[i + k] = eyes.to[k]; }
+    else if (o.shines?.(r, g, b)) lit++;
     else for (let k = 0; k < 3; k++) px[i + k] = toByte(toLinear(px[i + k]) * o.fill);
   }
   const save = (name, buf, ...more) => {
