@@ -679,7 +679,8 @@ export class Game {
   frame(now) {
     if (this.disposed) return;
     this.raf = requestAnimationFrame((t) => this.frame(t));
-    const dt = Math.min((now - this.last) / 1000, 0.1);
+    // The first frame's timestamp can lie before the moment the game was built: time never runs backwards, or every timer would stall.
+    const dt = Math.max(0, Math.min((now - this.last) / 1000, 0.1));
     this.last = now;
 
     if (this.mode === 'soldier') this.soldier.update(dt);

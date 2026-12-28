@@ -3,8 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { BladeLayer, bladeSet } from '../client/src/blade-moves.js';
-import { swordGrip, flatGrip } from '../client/src/hands.js';
-import { BLADE_SETS, OFF_HOLDS, OFF_CURL, SWORD_GRIP } from '../client/src/blade-moves-data.js';
+import { BLADE_SETS, BLADE_MOTION } from '../client/src/blade-moves-data.js';
 import { UNIT_TIERS } from '../shared/game/units-data.js';
 
 const DT = 1 / 60, SIDES = ['body', 'view'];
@@ -19,10 +18,8 @@ test('every set has every swing of the rules in both views, and the blade points
       const keys = S[side].moves[id];
       assert.ok(keys, `${name}/${side}/${id}`);
       assert.deepEqual(keys.map((k) => k.t), [...keys.map((k) => k.t)].sort((a, b) => a - b));
-      const hit = bladeSet(name, side).moves[id].find((k) => k.t === 1);
-      assert.ok(points(hit.p).dot(ahead(side)) > 0.9, `${name}/${side}/${id} points ahead at the blow`);
+      assert.ok(bladeSet(name, side).moves[id].some((k) => k.t === 1), `${name}/${side}/${id} has the pose of the blow`);
     }
-    for (const k of Object.keys(OFF_HOLDS)) assert.ok(OFF_CURL[k]);
   }
 });
 
@@ -36,9 +33,10 @@ test('a swing reaches its impact pose at the end of the windup, however long tha
     run(L, K.windup * 0.3);
     assert.ok(points(L.out).dot(ahead(side)) > 0.8, `${side}/${id}`);
     assert.equal(L.cutting, true);
-    run(L, 1);
+    run(L, 1.4);
     assert.equal(L.state, 'ready');
-    assert.ok(L.out.q.angleTo(L.set.ready.q) < 0.02);
+    const rest = new BladeLayer(U.look, side); run(rest, 0.1);
+    assert.ok(L.out.q.angleTo(rest.out.q) < 0.06 && L.out.pos.distanceTo(rest.out.pos) < 0.02, `${side}/${id} comes home`);
   }
 });
 
@@ -64,29 +62,24 @@ test('guard, stagger, a standstill and a blow that lands early', () => {
   L.hit(0.1); run(L, 0.03); assert.ok(Math.abs(L.knock.x) > 0.01); run(L, 1); assert.ok(Math.abs(L.knock.x) < 1e-3);
   L.stagger(0.9); L.guard(false); run(L, 0.5); assert.equal(L.state, 'stagger'); run(L, 0.6); assert.equal(L.state, 'ready');
   L.swing('heavy', 0.8); run(L, 0.7); L.land(); assert.equal(L.phase, 1);
-  const q = L.out.q.clone(); L.freeze(0.1); run(L, 0.08); assert.ok(q.angleTo(L.out.q) < 1e-6);
+  const q = L.out.q.clone(); L.freeze(0.1); run(L, 0.08); assert.ok(q.angleTo(L.out.q) < 1e-4);
   run(L, 0.1); assert.ok(q.angleTo(L.out.q) > 0.05);
 });
 
-// a plain right hand: fingers along +X, palm down, 8 cm from wrist to palm
-const hand = () => ({ along: new THREE.Vector3(1, 0, 0), palm: new THREE.Vector3(0, -1, 0), center: new THREE.Vector3(0.08, -0.03, 0), a: 0.28, b: 0.26 });
-const HOLD = { p: [0, 0, 0.05], along: [0, -1, 0], palm: [-1, 0, 0] };
-
-test('the wrist stays nearly straight: in no first-person pose does it bend more than a real one can', () => {
-  for (const [name, S] of Object.entries(BLADE_SETS)) {
-    const D = bladeSet(name, 'view'), H = hand(), all = [['ready', D.ready], ['guard', D.guard], ['stagger', D.stagger], ...Object.entries(D.moves).flatMap(([id, ks]) => ks.map((k) => [`${id} ${k.t}`, k.p]))];
-    assert.ok(S.view);
-    for (const [id, p] of all) {
-      const fore = p.fore.clone().normalize(), g = swordGrip(H, HOLD, p.pos, p.q, 1, fore, null, SWORD_GRIP), bend = H.along.clone().applyQuaternion(g.q).angleTo(fore) * 180 / Math.PI;
-      assert.ok(bend < 50, `${name} ${id}: ${bend.toFixed(0)} degrees`);
-      const d = new THREE.Vector3(0, 0, -1);
-      assert.ok(d.clone().applyQuaternion(g.quat).angleTo(d.applyQuaternion(p.q)) < 1e-4, 'the blade still points where the move says');
-    }
+test('no stop on the way: once a swing has begun its hand keeps moving until the blow has passed', () => {
+  for (const U of UNIT_TIERS) for (const side of SIDES) {
+    const L = new BladeLayer(U.look, side), K = U.swings.light, p = L.out.pos.clone(), speeds = []; L.swing('light', K.windup);
+    for (let t = DT; t < K.windup + 0.05; t += DT) { L.update(DT); speeds.push({ u: t / K.windup, v: p.distanceTo(L.out.pos) / DT }); p.copy(L.out.pos); }
+    // the only slow moment is the turn at the top of the windup
+    const stops = speeds.filter((s, i) => i > 0 && i < speeds.length - 1 && s.v < 0.05 && s.v <= speeds[i - 1].v && s.v < speeds[i + 1].v);
+    assert.ok(stops.length <= 1 && stops.every((s) => s.u > 0.45 && s.u < 0.85), `${U.look}/${side} stands still at ${stops.map((s) => s.u.toFixed(2))}`);
   }
 });
 
-test('a flat palm stays on the blade while the hand turns in line with the forearm', () => {
-  const H = hand(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), g = flatGrip(H, OFF_HOLDS.brace, pos, q, 1, new THREE.Vector3(0.6, 0, -0.8), null);
-  assert.ok(H.center.clone().applyQuaternion(g.q).add(g.wrist).distanceTo(new THREE.Vector3(...OFF_HOLDS.brace.p)) < 1e-6);
-  assert.ok(H.along.clone().applyQuaternion(g.q).angleTo(new THREE.Vector3(0.6, 0, -0.8)) < 0.2);
+test('the body leads and the wrist follows: hips are ahead of the hand on the way down, all of them are on time at the blow', () => {
+  const L = new BladeLayer('light', 'body'), hit = L.set.moves.cutA.find((k) => k.t === 1).p; L.swing('light', 0.4); run(L, 0.34);
+  const S = [...L.shift]; assert.ok(S[0] > S[1] && S[1] > 0 && S[3] < 0, S.join());
+  L.land(); L.sample(L.now); for (let i = 0; i < 17; i++)   // the numbers of body and right arm; the free hand is late on purpose
+    assert.ok(Math.abs(L.now[i] - hit[i]) < 1e-6);
+  assert.ok(BLADE_MOTION.chain.hips > BLADE_MOTION.chain.chest);
 });

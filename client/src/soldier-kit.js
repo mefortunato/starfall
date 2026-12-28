@@ -124,30 +124,64 @@ function gloveOf(file, attrs) {
   return out;
 }
 
+/**
+ * The forearm's second bone. Turning the hand turns the skin of a real forearm little at the elbow and wholly at the wrist; with one bone the whole turn falls on
+ * the wrist, which then wrings like a cloth. `foretwist_*` lies on the forearm and hands.js settleArm turns it most of the way: the weights that a file puts on the
+ * forearm go over to it, more the nearer to the wrist. A stiff part (`cls`: armour) keeps one share all over, or it would shear.
+ */
+export const TWIST_BONES = ['l', 'r'].map((s) => ({ name: `foretwist_${s}`, parent: `lowerarm_${s}`, hand: `hand_${s}` }));
+export function twistWeights(pos, ji, jw, names, joints, idx = null) {
+  const n = ji.length / 4, share = new Float32Array(n), out = { ji: Uint16Array.from(ji), jw: Float32Array.from(jw) };
+  TWIST_BONES.forEach((T, k) => {
+    const arm = names.indexOf(T.parent), at = joints[arm], to = joints[names.indexOf(T.hand)], d = to.map((x, i) => x - at[i]), L2 = d[0] ** 2 + d[1] ** 2 + d[2] ** 2, on = [];
+    for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) if (ji[i * 4 + c] === arm && jw[i * 4 + c] > 0) {
+      const u = ((pos[i * 3] - at[0]) * d[0] + (pos[i * 3 + 1] - at[1]) * d[1] + (pos[i * 3 + 2] - at[2]) * d[2]) / L2, v = Math.min(1, Math.max(0, (u - 0.12) / 0.76));
+      share[i] = v * v * (3 - 2 * v); on.push(i); break;
+    }
+    if (idx) {   // stiff parts: every connected piece as one
+      const up = new Map(on.map((i) => [i, i])), root = (i) => { while (up.get(i) !== i) { up.set(i, up.get(up.get(i))); i = up.get(i); } return i; };
+      const key = new Map(), sum = new Map();
+      for (const i of on) { const h = `${Math.round(pos[i * 3] * 2e3)},${Math.round(pos[i * 3 + 1] * 2e3)},${Math.round(pos[i * 3 + 2] * 2e3)}`; if (key.has(h)) up.set(root(i), root(key.get(h))); else key.set(h, i); }
+      for (let t = 0; t < idx.length; t += 3) { const v = [idx[t], idx[t + 1], idx[t + 2]].filter((i) => up.has(i)); for (let q = 1; q < v.length; q++) up.set(root(v[q]), root(v[0])); }
+      for (const i of on) { const r = root(i), a = sum.get(r) || [0, 0]; a[0] += share[i]; a[1]++; sum.set(r, a); }
+      for (const i of on) { const a = sum.get(root(i)); share[i] = a[0] / a[1]; }
+    }
+    for (const i of on) {
+      let c = 0, low = 0; for (let q = 0; q < 4; q++) { if (ji[i * 4 + q] === arm) c = q; if (out.jw[i * 4 + q] < out.jw[i * 4 + low]) low = q; }
+      const w = out.jw[i * 4 + c] * share[i]; if (w < 1e-3) continue;
+      if (low === c || out.jw[i * 4 + low] > w) { if (share[i] > 0.5) out.ji[i * 4 + c] = names.length + k; continue; }   // no room for a fifth bone
+      const lost = out.jw[i * 4 + low]; out.jw[i * 4 + c] -= w; out.ji[i * 4 + low] = names.length + k; out.jw[i * 4 + low] = w;
+      const all = 1 / (out.jw[i * 4] + out.jw[i * 4 + 1] + out.jw[i * 4 + 2] + out.jw[i * 4 + 3]); if (lost > 0) for (let q = 0; q < 4; q++) out.jw[i * 4 + q] *= all;
+    }
+  });
+  return out;
+}
+
 /** The shared part of one body: positions, skeleton, geometry of the body and of what sits on the head. Cached. */
 const bodies = new Map();
 export function buildBody(file, id) {
   return once(bodies, id, () => {
     const pos = file.get(`pos/${id}`), ref = file.get(`pos/${file.meta.ref}`), weld = file.get('weld'), nrm = vertexNormals(pos, file.get('wtri'));
-    const attrs = { position: F(pick(pos, 3, weld), 3), normal: F(pick(nrm, 3, weld), 3), uv: F(file.get('uv'), 2), ...skinAttrs(pick(file.get('ji'), 4, weld), pick(file.get('jw'), 4, weld)) };
+    const bare = file.meta.bones.map((b) => b.name), T = twistWeights(pos, file.get('ji'), file.get('jw'), bare, file.meta.joints[id]);
+    const attrs = { position: F(pick(pos, 3, weld), 3), normal: F(pick(nrm, 3, weld), 3), uv: F(file.get('uv'), 2), ...skinAttrs(pick(T.ji, 4, weld), pick(T.jw, 4, weld)) };
     const lods = (part, more) => lodGeometries({ ...attrs, ...more }, [0, 1, 2].map((l) => file.get(`idx/${part}/${l}`)));
     const geo = { skin: lods('skin'), suit: lods('suit', { glove: F(gloveOf(file, attrs), 1) }) };
-    const names = file.meta.bones.map((b) => b.name), head = names.indexOf('head');
+    const names = [...bare, ...TWIST_BONES.map((b) => b.name)], head = names.indexOf('head'), elbows = TWIST_BONES.map((b) => bare.indexOf(b.parent));
     const attach = {};
     for (const p of Object.keys(file.meta.attach)) {
       const at = refit(file.get(`${p}/pos`), file.get(`${p}/bi`), file.get(`${p}/bw`), ref, pos), idx = file.get(`${p}/idx`), n = at.length / 3;
       const ji = new Uint16Array(n * 4), jw = new Float32Array(n * 4); for (let i = 0; i < n; i++) { ji[i * 4] = head; jw[i * 4] = 1; }
       attach[p] = lodGeometries({ position: F(at, 3), normal: F(vertexNormals(at, idx), 3), uv: F(file.get(`${p}/uv`), 2), ...skinAttrs(ji, jw) }, [idx])[0];
     }
-    return { id, file, pos, ref, geo, attach, names, joints: file.meta.joints[id], tips: file.meta.tips[id] };
+    return { id, file, pos, ref, geo, attach, names, bones: [...file.meta.bones, ...TWIST_BONES], joints: [...file.meta.joints[id], ...elbows.map((i) => file.meta.joints[id][i])], tips: [...file.meta.tips[id], ...elbows.map((i) => file.meta.tips[id][i])] };
   });
 }
 
 /** A fresh skeleton for a body: bones rest unrotated in model axes, at the joints. The head bone is called `Head`, as in the clips' data. */
 export function makeSkeleton(body) {
-  const bones = body.file.meta.bones.map((b) => { const o = new THREE.Bone(); o.name = b.name === 'head' ? 'Head' : b.name; return o; });
+  const bones = body.bones.map((b) => { const o = new THREE.Bone(); o.name = b.name === 'head' ? 'Head' : b.name; return o; });
   const root = new THREE.Group(); root.name = 'soldier-rig';
-  body.file.meta.bones.forEach((b, i) => {
+  body.bones.forEach((b, i) => {
     const p = body.names.indexOf(b.parent), at = body.joints[i], from = p >= 0 ? body.joints[p] : [0, 0, 0];
     bones[i].position.set(at[0] - from[0], at[1] - from[1], at[2] - from[2]);
     (p >= 0 ? bones[p] : root).add(bones[i]);
@@ -161,8 +195,8 @@ const pieceGeos = new Map();
 export function pieceGeometry(body, family, piece, file) {
   return once(pieceGeos, `${body.id}|${family}|${piece}`, () => {
     if (!file.meta.pieces[piece]) return null;
-    const m = mirrorPiece(file, piece, body.file);
-    return lodGeometries({ position: F(refit(m.pos, m.bi, m.bw, body.ref, body.pos), 3), normal: F(m.nrm, 3), uv: F(m.uv, 2), cls: F(m.cls, 1), ...skinAttrs(m.ji, m.jw) }, m.idx);
+    const m = mirrorPiece(file, piece, body.file), pos = refit(m.pos, m.bi, m.bw, body.ref, body.pos), T = twistWeights(pos, m.ji, m.jw, body.names.slice(0, -TWIST_BONES.length), body.joints, m.idx[0]);
+    return lodGeometries({ position: F(pos, 3), normal: F(m.nrm, 3), uv: F(m.uv, 2), cls: F(m.cls, 1), ...skinAttrs(T.ji, T.jw) }, m.idx);
   });
 }
 

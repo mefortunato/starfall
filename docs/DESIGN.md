@@ -989,7 +989,9 @@ Display: fighting target red ring plus an "Engaged" chip; aim target white brack
 The owner asked how tab-target combat sits next to swinging and guarding, and chose to remove it completely. It is in the git history
 (last in commit `e7ba27d`) should it ever be wanted back.
 
-- **Everyone fights in first person**, with the same swinging and guarding. The mouse looks, left attacks, right guards, A/D step sideways. There is no
+- **Everyone fights in first person or over the shoulder** (owner decision 2026-12-28: the wheel zooms out to third person, up to 9 m, and back; a match starts in first person), with the same swinging and guarding.
+  Attacks always leave the soldier's eye. In third person the ray is turned to meet the crosshair's line at the first thing on it (`client/src/shoulder-aim.js`), so guns and actions hit what the crosshair is on; what stands between the camera and your back never
+  counts, and cover right in front of the soldier still stops a shot. Swings go where the body faces, as in first person. Walls and ground push the camera in. The match's rules do not know which view a player uses. The mouse looks, left attacks, right guards, A/D step sideways. There is no
   match option, no mode switch, no auto-attack, no chain combat, no face assist, and no waiting to stand still before a gun fires.
 - **What you hit is hit.** No roll for soldiers. Attack rating and DEF change the damage instead: `COMBAT.rating`, between x0.5 and x1.6. Turrets still
   roll, so moving and cover still help against them. The outnumbered DEF bonus went with the rolls.
@@ -2167,8 +2169,9 @@ game is unchanged. Numbers are in `guard-data.js` and `duel-data.js`; they win o
 Looks (2026-12-22, after the owner's first playtest: fun, difficulty scales well, visuals too basic): moves are authored poses in
 `client/src/blade-moves-data.js` (body and first person), played by `blade-moves.js` and timed to the match's windup, so the blade is on
 the target when the blow falls. Quick swings alternate forehand and backhand; guard, guard break, Lunge and stagger have their own poses.
-The wrist stays nearly straight in
-every pose (`swordGrip` in `hands.js`; `tests/blade-moves.test.js` holds the limit). `blade-fx.js` draws the trail along the blade's real path, the lit edge of a windup and the guard's ward, whose rim burns down while it
+Each pose says where grip and blade are;
+`tools/blade-solve.mjs` finds arm joints a real arm can hold it with, and the move plays those joints as one curve, hips first and wrist last, at
+nearly full speed when the blow falls (2026-12-28; `tests/blade-arms.test.js` holds the limits on every body). `blade-fx.js` draws the trail along the blade's real path, the lit edge of a windup and the guard's ward, whose rim burns down while it
 can still stagger.
 
 **M.2 as built (2026-12-23, owner request: "different units within each race, each unit uses a different weapon attached to a different play

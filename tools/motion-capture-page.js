@@ -307,6 +307,7 @@ export async function captureRace(race, names = Object.keys(SCENARIOS), { seed =
     const soldier = { pos: new THREE.Vector3(), yaw: Math.PI, pitch: 0 };
     const game = { trace: () => ({ t: 1e9 }), terrain: flat, race: R };
     const rig = new CameraRig(game, soldier);
+    rig.dist = rig.zoomTarget = rig.actual = 6; rig.shoulder = 0;   // straight behind the body
     // the weapon in the right hand, as game.setGun does (Character.setWeapon); every scenario carries one (default carbine)
     const wid = S.weapon || 'carbine';
     const gun = gunModel(wid, 0);

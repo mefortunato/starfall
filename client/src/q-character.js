@@ -30,10 +30,13 @@ import { Q_MODEL, Q_CLIPS, Q_MOTION, Q_BONES, Q_LOOK_BY_RACE, Q_GAIT, Q_ACTION, 
 import { Q_ACCENT, Q_RACE_LOOK, pickLook, lookPrefs } from './q-race-data.js';
 import { makeLocoState, locoStep, torsoTwist, gaitStep, weaponUp, curve } from './q-locomotion.js';
 import { BladeLayer } from './blade-moves.js';
-import { OFF_HOLDS, OFF_CURL, SWORD_GRIP } from './blade-moves-data.js';
+import { OFF_HOLDS, OFF_CURL, SHRUG, FREE_HAND } from './blade-moves-data.js';
+import { ARM_RIG } from './blade-arms-data.js';
+import { wrapHand } from './hand-wrap.js';
+import { easyPole, bendArm, handTurn, offHand, shrug } from './arm-pose.js';
 import { makeTwister, release, keep, rotateBoneWorld } from './q-twist.js';
-import { handRest, limbRest, closeHand, reach, rigAxes, rigPoint, rigTurn, gripTarget, swordGrip, flatGrip, heldAt } from './hands.js';
-import { CARRY, CARRY_MOVE, curlFor, WEAPON_SIZE, PLAIN_HOLDS, BLADE_ARMS, RAM_BLOW } from './arsenal-data.js';
+import { handRest, limbRest, closeHand, reach, rigAxes, rigPoint, rigTurn, gripTarget, heldAt, settleArm } from './hands.js';
+import { CARRY, CARRY_MOVE, HANDLE, curlFor, WEAPON_SIZE, PLAIN_HOLDS, BLADE_ARMS, RAM_BLOW } from './arsenal-data.js';
 import { retargetClips } from './retarget.js';
 import { SOLDIER, SOLDIER_LOOKS, FAMILY_PAINT, OPEN_HELMS } from './soldier-data.js';
 import { RACE_DEFAULT_FAMILY, fullSetWorn } from './gear-data.js';
@@ -156,6 +159,9 @@ const _X = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.
 const vec = (a) => new THREE.Vector3(...a);
 /** Turn of a weapon (barrel along -Z, up +Y) that points along `dir`. */
 const pointing = (dir, up) => { const z = dir.clone().normalize().negate(), x = up.clone().cross(z).normalize(); return new THREE.Quaternion().setFromRotationMatrix(_m.makeBasis(x, z.clone().cross(x), z)); };
+
+/** Length of the arm the fight poses were made for. */
+const ARM_SPAN = ARM_RIG.hands.r.a + ARM_RIG.hands.r.b;
 
 const LOCO = ['idle', 'walk', 'jog', 'sprint'];
 const AIR = ['jumpStart', 'jumpLoop', 'jumpLand'];
@@ -314,6 +320,7 @@ export class QCharacter extends Character {
     this.meleeHeld = !!obj && (id ? isMelee(id) : /^melee:/.test(obj.name || ''));
     this.holds = obj ? obj.userData.holds || PLAIN_HOLDS.rifle : null;
     this.up = 1;
+    this.newWeapon = true;
     super.setWeapon(obj, this.q ? WEAPON_SIZE * this.q.k : scale);
     if (this.weaponRig) this.weaponRig.visible = this.shown;
   }
@@ -376,6 +383,7 @@ export class QCharacter extends Character {
 
   animate(dt, speed, airborne, motion = null) {
     if (!this.q) { super.animate(dt, speed, airborne, motion); return; }
+    this.frameTime = dt;
     this.time += dt;
     const Q = this.q, M = Q_MOTION, g = this.group, A = Q.acts, act = this.act;
     const fight = this.fight && !this.dead && /^(blade|maul)$/.test(this.holds?.kind) ? this.fight : null, still = fight?.stop > 0;
@@ -586,10 +594,10 @@ export class QCharacter extends Character {
     const rig = this.weaponRig;
     if (!this.q) { super.placeWeapon(); return; }
     const Q = this.q, H = this.holds;
-    if (!rig || !H) return;
+    if (!rig || !H) { settleArm(Q.hands.r); settleArm(Q.hands.l); return; }
     const R = rigAxes(Q.scene), C = this.dead || (this.fight && H.kind === 'maul') ? null : CARRY[H.kind], S = WEAPON_SIZE, hands = Q.hands, act = this.act, pos = new THREE.Vector3(), quat = new THREE.Quaternion(), sw = act.sw, u = sw ? sw.t / sw.dur : 0;
     const slant = this.fo && !this.dead ? this.fightArms(R, pos, quat) : 0;
-    closeHand(hands.r, curlFor(H.kind, 'right'), 1, H.right);
+    if (HANDLE[H.kind]) wrapHand(hands.r, H.right, S, HANDLE[H.kind], slant); else closeHand(hands.r, curlFor(H.kind, 'right'), 1, H.right);
     const locked = C ? (sw && H.kind === 'maul' ? clamp(Math.min(u / 0.12, (1 - u) / 0.2), 0, 1) : 0) : 1;
     if (locked > 0) heldAt(hands.r, H.right, rigPoint(R, hands.r.bones[2]), rigTurn(R, hands.r.bones[2]), S, pos, quat, slant);
     if (C) {
@@ -607,37 +615,46 @@ export class QCharacter extends Character {
       const r = chest.clone().add(vec(C.ready.pos).add(b).applyQuaternion(cq)), qR = pointing(vec(C.ready.dir).applyQuaternion(cq), vec(C.ready.up).applyQuaternion(cq)).multiply(_tq.setFromAxisAngle(_Z.set(0, 0, 1), Math.sin(ph) * M.roll * run));
       r.lerp(a, up); qR.slerp(qAim, up);
       if (locked) { pos.lerpVectors(r, pos, locked); quat.slerpQuaternions(qR, quat.clone(), locked); } else { pos.copy(r); quat.copy(qR); }
-      const pole = (v) => vec(v).applyQuaternion(axes);
-      if (locked < 1) { const g = gripTarget(hands.r, H.right, pos, quat, S); reach(hands.r, g.wrist, pole(M.elbowR), g.q, R, 1 - locked); }
+      const pole = (h, v, g) => easyPole(h, rigPoint(R, h.bones[0]), g.wrist, vec(v).applyQuaternion(axes), g.q, this.frameTime || 0, this.newWeapon);
+      if (locked < 1) { const g = gripTarget(hands.r, H.right, pos, quat, S); reach(hands.r, g.wrist, pole(hands.r, M.elbowR, g), g.q, R, 1 - locked); }
       if (H.left) {
-        const g = gripTarget(hands.l, H.left, pos, quat, S), far = reach(hands.l, g.wrist, pole(M.elbowL), g.q, R);
-        if (far > 0.01) reach(hands.l, g.wrist.add(_v.set(0, 0, far * 1.3).applyQuaternion(quat)), pole(M.elbowL), g.q, R);   // too far out: the hand slides back along the weapon
+        const g = gripTarget(hands.l, H.left, pos, quat, S), side = pole(hands.l, M.elbowL, g), far = reach(hands.l, g.wrist, side, g.q, R);
+        if (far > 0.01) reach(hands.l, g.wrist.add(_v.set(0, 0, far * 1.3).applyQuaternion(quat)), side, g.q, R);   // too far out: the hand slides back along the weapon
         closeHand(hands.l, curlFor(H.kind, 'left', H.left.palm[1] > 0.5), 1, H.left);
       }
+      this.newWeapon = false;
     }
     // from the rig to the group
     _m.compose(pos, quat, _one).premultiply(Q.scene.matrixWorld).premultiply(this.group.matrixWorld.clone().invert());
     _m.decompose(rig.position, rig.quaternion, _v);
-    if (locked < 1 || !C) Q.scene.updateMatrixWorld(true);
+    settleArm(hands.r); settleArm(hands.l); Q.scene.updateMatrixWorld(true);
   }
 
-  /** Both arms to where the blade move wants them (weight `fw` over the running arms). The weapon then stands in the right fist as always. */
+  /**
+   * Both arms as the blade move holds them (weight `fw` over the running arms): the right one joint by joint from its own shoulder, so any body swings the same way and
+   * the weapon goes where the fist takes it; the left one on the weapon or free. The collarbones help. Returns how the handle lies in the fist.
+   */
   fightArms(R, pos, quat) {
-    const Q = this.q, H = this.holds, o = this.fo.out, w = this.fw, S = WEAPON_SIZE, { l, r } = Q.hands, K = this.fo.knock.x;
-    const axes = this.group.getWorldQuaternion(new THREE.Quaternion()).premultiply(R.q), chest = rigPoint(R, Q.chest), tilt = _tq.setFromAxisAngle(_X.set(1, 0, 0), -this.aimP * 0.6).clone(), turn = axes.clone().multiply(tilt);
-    const at = (v) => v.clone().applyQuaternion(turn).add(chest), pole = (v) => vec(v).applyQuaternion(axes);
-    pos.copy(at(_p.copy(o.pos).add(_v.set(-K * 0.25, K * 0.35, -K)))); quat.copy(turn).multiply(o.q);
-    const high = clamp(o.pos.y * 2.2, 0, 1), poleR = pole([-0.75 - high * 0.4 + o.elbow * 1.5, -1 + high * 0.9, -0.35 + high * 0.2]), poleL = pole([0.8, -1 + high, 0]);
-    const g = swordGrip(r, H.right, pos, quat, S, rigPoint(R, r.bones[0]), poleR, SWORD_GRIP), slant = g.tilt * w;
-    reach(r, g.wrist, poleR, g.q, R, w, SWORD_GRIP.roll);
+    const Q = this.q, H = this.holds, o = this.fo.out, w = this.fw, S = WEAPON_SIZE, { l, r } = Q.hands, K = this.fo.knock.x, span = (r.a + r.b) / ARM_SPAN;
+    const axes = this.group.getWorldQuaternion(new THREE.Quaternion()).premultiply(R.q), turn = axes.clone().multiply(_tq.setFromAxisAngle(_X.set(1, 0, 0), -this.aimP * 0.6)), dir = (v) => v.clone().applyQuaternion(turn);
+    const shoulder = (h, to) => {   // the collarbone lifts the shoulder toward the hand; returns where the shoulder then is
+      const [U] = h.bones, C = U.parent, at = rigPoint(R, U), q = shrug(rigPoint(R, C), at, at.clone().add(to), _v.set(0, -1, 0), SHRUG, _gq);
+      if (q.w < 0.99999) { C.quaternion.premultiply(rigTurn(R, C.parent).invert().multiply(_tq.identity().slerp(q, w)).multiply(rigTurn(R, C.parent))); C.updateMatrixWorld(true); }
+      return rigPoint(R, U);
+    };
+    const go = dir(o.arm).multiplyScalar(span).add(dir(_p.set(-K * 0.20, K * 0.25, -K * 0.6))), pole = dir(o.pole), at = shoulder(r, go), wrist = go.add(at), A = bendArm(r, at, wrist, pole);
+    reach(r, wrist, pole, A.q.multiply(handTurn(r, o.roll, o.flex, o.radial)), R, w, -o.roll);
+    const slant = o.slant * w;
     heldAt(r, H.right, rigPoint(R, r.bones[2]), rigTurn(R, r.bones[2]), S, pos, quat, slant);
-    const hold = o.hold[o.grip > o.brace ? 'grip' : 'brace'], on = Math.max(o.grip, o.brace), free = at(o.off);
-    if (on > 0.01) {
-      const h = !OFF_HOLDS[hold].flat ? swordGrip(l, OFF_HOLDS[hold], pos, quat, S, rigPoint(R, l.bones[0]), poleL, { ...SWORD_GRIP, keep: SWORD_GRIP.keepOff }) : flatGrip(l, OFF_HOLDS[hold], pos, quat, S, rigPoint(R, l.bones[0]), poleL); free.lerp(h.wrist, on);
-      reach(l, free, poleL, on > 0.5 ? h.q : null, R, w, -SWORD_GRIP.roll);
-    } else reach(l, free, pole([0.6, -0.5, -0.8]), null, R, w);
-    if (on <= 0.5) l.bones[2].quaternion.slerp(_tq.identity(), w);
-    closeHand(l, on > 0.5 ? OFF_CURL[hold] : OFF_CURL.free, w);
+    // the left hand: on the weapon, or free, a loose wrist trailing behind its own movement
+    const chest = rigPoint(R, Q.chest), free = dir(o.off).multiplyScalar(span).add(chest), poleL = dir(o.poleL), loose = { roll: o.rollL, ...FREE_HAND };
+    const from = rigPoint(R, l.bones[0]), first = offHand(l, OFF_HOLDS, o, pos, quat, S, free, loose, (W) => bendArm(l, from, W, poleL)), atL = shoulder(l, first.wrist.sub(from));
+    const J = offHand(l, OFF_HOLDS, o, pos, quat, S, free, loose, (W) => bendArm(l, atL, W, poleL)), L = bendArm(l, atL, J.wrist, poleL), on = J.on, hand = L.q.clone().multiply(handTurn(l, J.roll, J.flex, J.radial));
+    const D = _p.copy(o.drag).applyQuaternion(turn).multiplyScalar(1 - on), s = D.addScaledVector(L.lo, -D.dot(L.lo)).length(); if (s > 1e-3) hand.premultiply(_tq.setFromAxisAngle(_Z.crossVectors(L.lo, D).normalize(), s));
+    reach(l, J.wrist, poleL, hand, R, w, J.roll);
+    const grip = OFF_HOLDS[o.hold[o.grip > o.brace ? 'grip' : 'brace']], fist = grip.flat ? 0 : clamp(on * 2.5 - 1.5, 0, 1);   // it closes as it arrives
+    closeHand(l, on > 0.5 && grip.flat ? OFF_CURL.brace : OFF_CURL.free, w);
+    if (fist > 0) wrapHand(l, grip, S, HANDLE[H.kind], o.slantL, w * fist);
     Q.scene.updateMatrixWorld(true);
     return slant;
   }

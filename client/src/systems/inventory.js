@@ -8,7 +8,6 @@
 
 import './inventory.css';
 import { placePanel } from '../hud-layout.js';
-import * as THREE from 'three';
 import {
   SLOTS, PACK_SIZE, MODULE_SLOTS, getBase, itemEffects, loadoutRating,
 } from '../../../shared/game/items.js';
@@ -173,8 +172,7 @@ export default function inventory(game) {
   }
 
   function aim() {
-    const d = game.camera.getWorldDirection(new THREE.Vector3());
-    return [d.x, d.y, d.z].map((v) => Math.round(v * 1000) / 1000);
+    return game.soldier.rig.aimDir().map((v) => Math.round(v * 1000) / 1000);
   }
 
   function useProgram() {

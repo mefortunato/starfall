@@ -8,8 +8,10 @@ import { Q_ACCENT } from './q-race-data.js';
 import { SOLDIER_LOOKS, BASE_PIECES } from './soldier-data.js';
 import { RACE_DEFAULT_FAMILY } from './gear-data.js';
 import { OFF_HOLDS, OFF_CURL, SWORD_GRIP, MELEE_GRIP } from './blade-moves-data.js';
-import { VIEW_ARMS, VIEW_BLADE_ARMS, curlFor } from './arsenal-data.js';
-import { handRest, closeHand, reach, rigAxes, rigPoint, rigTurn, gripTarget, swordGrip, flatGrip, elbowAt, wristBend } from './hands.js';
+import { VIEW_ARMS, VIEW_BLADE_ARMS, HANDLE, curlFor } from './arsenal-data.js';
+import { handRest, closeHand, reach, rigAxes, rigPoint, rigTurn, gripLean, gripTarget, swordGrip, settleArm, wristBend } from './hands.js';
+import { wrapHand } from './hand-wrap.js';
+import { easyPole, bendArm, handTurn, offHand, secondHand } from './arm-pose.js';
 import { loadBodyFile, loadFamily, loadTex, buildBody, makeSkeleton, pieceGeometry, skinMaterial, suitMaterial, armourMaterial } from './soldier-kit.js';
 
 const V = () => new THREE.Vector3(), _away = V();
@@ -48,7 +50,7 @@ export function makeArms(faction, look, hands) {
   group.name = 'q-arms';
   let gone = false, want = hands === undefined ? { f: RACE_DEFAULT_FAMILY[look.race] || 'weave', t: 1 } : hands, turn = 0;
   for (const side of ['right', 'left']) { arms[side] = new THREE.Group(); arms[side].rotation.y = Math.PI; arms[side].visible = false; group.add(arms[side]); }
-  let parts = null, held = null, fight = null;
+  let parts = null, held = null, fight = null, fresh = true;
   /** Hands onto the weapon where it stands now. A shoulder comes along when the arm is too short: it is never in the picture. */
   const pose = () => {
     if (!parts || !held) return;
@@ -61,23 +63,35 @@ export function makeArms(faction, look, hands) {
       arm.scale.setScalar(size); arm.position.set(0, 0, 0); arm.updateMatrix();
       // the weapon in the arm's own axes: turned half round, in body metres
       const pos = held.position.clone().applyQuaternion(turn).divideScalar(size); q.copy(turn).multiply(held.quaternion);
-      const base = shoulder.clone().applyQuaternion(turn).divideScalar(size), pole = V().set(A.elbow[0] * s, A.elbow[1], A.elbow[2]).applyQuaternion(turn), off = side === 'left' && on, melee = !fight && side === 'right' && MELEE_GRIP[H.kind], sword = melee || (fight && (!off || !OFF_HOLDS[take].flat));
-      // while fighting the move says how the forearm lies; the rest of the arm follows from it, out of the picture
-      const fore = fight && V().set(fight.fore.x * s, fight.fore.y, fight.fore.z).applyQuaternion(turn).normalize();
-      const g = sword ? swordGrip(hand, hold, pos, q, 1, fore || base, fore ? null : pole, melee || off ? { ...SWORD_GRIP, keep: melee || SWORD_GRIP.keepOff } : SWORD_GRIP) : off ? flatGrip(hand, hold, pos, q, 1, fore, null) : gripTarget(hand, hold, pos, q, 1);
-      if (sword && !off) held.quaternion.copy(turn).invert().multiply(g.quat);
-      if (off) g.wrist.add(_away.set(0.3, -0.75, 0).multiplyScalar(1 - on));      // comes up from below the picture (the arm's axes are turned half round)
+      const from = shoulder.clone().applyQuaternion(turn).divideScalar(size), pole = V().set(A.elbow[0] * s, A.elbow[1], A.elbow[2]).applyQuaternion(turn), left = side === 'left';
       hand.span ??= hand.a; hand.elbow ??= hand.bones[1].position.clone();
-      if (!fight && hand.a !== hand.span) { hand.a = hand.span; hand.bones[1].position.copy(hand.elbow); }
-      const from = base, gap = g.wrist.clone().sub(from), len = (hand.a + hand.b) * 0.97;
-      if (fight) { const e = elbowAt(hand, fore, g.wrist, null); const far = from.distanceTo(e), k = Math.min(ARM_STRETCH, Math.max(1, far / hand.span)); hand.a = hand.span * k; hand.bones[1].position.copy(hand.elbow).multiplyScalar(k); from.sub(e).setLength(hand.a).add(e); pole.copy(e).sub(from); }
-      else if (gap.length() > len) from.addScaledVector(gap.normalize(), g.wrist.distanceTo(from) - len);
-      arm.updateMatrixWorld(true);
+      let g, easy = 0, frame = null, slant = fight ? (left ? fight.slantL : fight.slant) : 0;
+      if (fight) {
+        // while fighting the move says how the forearm lies and rolls; the rest of the arm follows from it, out of the picture
+        const fore = left ? fight.poleL : fight.pole;
+        if (left) {   // off the weapon it goes down out of the picture (the arm's axes are turned half round)
+          hand.flare = fight.flareL;
+          const near = secondHand(hand, hold, pos, q, 1, hold.flat ? fight.flatL : fight.spinL, fight.slantL).wrist.add(_away.set(0.25, -0.75, 0)), J = offHand(hand, OFF_HOLDS, { ...fight, free: 1 - on }, pos, q, 1, near, { roll: fight.rollL, flex: 0, radial: 0 }, (W) => bendArm(hand, from, W, null, fore));
+          frame = bendArm(hand, from, J.wrist, null, fore).q; g = { wrist: J.wrist, q: frame.clone().multiply(handTurn(hand, J.roll, J.flex, J.radial)) }; easy = J.roll;
+        } else { hand.flare = fight.flare; slant += gripLean(hand, hold) - fight.seat; g = gripTarget(hand, hold, pos, q, 1, slant); frame = bendArm(hand, from, g.wrist, null, fore).q; easy = -fight.roll; }
+        const e = g.wrist.clone().addScaledVector(fore, -hand.b), k = Math.min(ARM_STRETCH, Math.max(1, from.distanceTo(e) / hand.span)); hand.a = hand.span * k; hand.bones[1].position.copy(hand.elbow).multiplyScalar(k); from.sub(e).setLength(hand.a).add(e); pole.copy(e).sub(from);
+      } else {
+        const melee = !left && MELEE_GRIP[H.kind];
+        g = melee ? swordGrip(hand, hold, pos, q, 1, from, pole, { ...SWORD_GRIP, keep: melee }) : gripTarget(hand, hold, pos, q, 1);
+        if (melee) held.quaternion.copy(turn).invert().multiply(g.quat);
+        if (!melee) pole.copy(easyPole(hand, from, g.wrist, pole, g.q, 1 / 60, fresh));
+        if (hand.a !== hand.span) { hand.a = hand.span; hand.bones[1].position.copy(hand.elbow); }
+        const gap = g.wrist.clone().sub(from), len = (hand.a + hand.b) * 0.97;
+        if (gap.length() > len) from.addScaledVector(gap.normalize(), g.wrist.distanceTo(from) - len);
+      }
+      arm.updateWorldMatrix(true, true);   // the camera has moved since the last picture: camera, arm and bones must all stand in the same moment
       const R = rigAxes(arm), move = from.sub(rigPoint(R, hand.bones[0]));
       arm.children[0].position.add(move); arm.updateMatrixWorld(true);
-      closeHand(hand, side === 'left' && on ? OFF_CURL[take] : curlFor(H.kind, side, hold.palm[1] > 0.5), 1, hold);
-      reach(hand, g.wrist, pole, g.q, R, 1, sword ? SWORD_GRIP.roll * s : 0);
+      closeHand(hand, left && on ? OFF_CURL[hold.flat ? 'brace' : 'free'] : curlFor(H.kind, side, hold.palm[1] > 0.5), 1, hold);
+      if (HANDLE[H.kind] && !hold.flat) wrapHand(hand, hold, 1, HANDLE[H.kind], fight ? slant : g.tilt || 0, left ? Math.min(1, Math.max(0, on * 2.5 - 1.5)) : 1);
+      reach(hand, g.wrist, pole, g.q, R, 1, easy, frame); settleArm(hand);
     }
+    fresh = !!fight;
   };
   const mesh = (side, geo, mat, skeleton, parent) => {
     if (!geo) return null;
@@ -91,7 +105,7 @@ export function makeArms(faction, look, hands) {
     const body = buildBody(file, `${SOLDIER_LOOKS[look.race] ? look.race : 'terran'}-${sexFile}`), mats = { skin: skinMaterial(skin, map, look.tint, look.glow && { color: Q_ACCENT[faction]?.light, intensity: look.glow.intensity }), suit: suitMaterial(faction, n, k)};
     const built = {};
     for (const [side, s] of [['right', 'r'], ['left', 'l']]) {
-      const { root, skeleton } = makeSkeleton(body), bones = new Set(body.names.flatMap((b, i) => (new RegExp(`^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky).*_${s}$`).test(b) ? [i] : [])));
+      const { root, skeleton } = makeSkeleton(body), bones = new Set(body.names.flatMap((b, i) => (new RegExp(`^(upperarm|lowerarm|foretwist|hand|thumb|index|middle|ring|pinky).*_${s}$`).test(b) ? [i] : [])));
       const hand = handRest(new Map(skeleton.bones.map((b) => [b.name, b])), s, body.id);
       arms[side].add(root);
       for (const part of ['skin', 'suit']) mesh(side, armOf(body.geo[part][0], bones), mats[part], skeleton, arms[side]);
@@ -117,7 +131,7 @@ export function makeArms(faction, look, hands) {
   return {
     group, arms, ready: done,
     /** The weapon in hand (viewmodel.js gunModel) or null: its holds say where the hands go. */
-    setWeapon(obj) { held = obj || null; group.visible = !!held; pose(); },
+    setWeapon(obj) { held = obj || null; fresh = true; group.visible = !!held; pose(); },
     /** The gauntlets changed: { f, t } or null. */
     setHands(piece) { if (piece?.f === want?.f && piece?.t === want?.t) return; want = piece || null; dressHands().catch(() => {}); },
     /** Follow the weapon through its bob, kick and swing. */
@@ -125,6 +139,8 @@ export function makeArms(faction, look, hands) {
     follow(obj, moves = null) { if (obj) { held = obj; fight = moves; pose(); } },
     /** The bend of a wrist now (hands.js wristBend; the arm's axes are the camera's turned half round), for tools and tests. */
     wrist(side = 'right', turn = false) { return parts && (turn ? rigTurn(rigAxes(arms[side]), parts[side].hand.bones[1]) : wristBend(parts[side].hand, rigAxes(arms[side]))); },
+    /** The two arms' measurements (hands.js handRest) as they stand, or null while loading: { r, l }; an arm out of the picture is left out. */
+    hands() { return parts && Object.fromEntries([['r', 'right'], ['l', 'left']].filter(([, k]) => arms[k].visible).map(([s, k]) => [s, parts[k].hand])); },
     dispose() { gone = true; made.forEach(freeArm); },
   };
 }

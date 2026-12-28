@@ -6,7 +6,7 @@ import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { attribute, clamp, float, mix, positionGeometry, smoothstep, step, vec3 } from 'three/tsl';
 import { parseSfm } from './soldier-kit.js';
 import { noise3 } from './surface-detail.js';
-import { ARSENAL_URL, WEAPON_PAINT, TIER_GLOW, VIEW, clampTier, procGunRequested } from './arsenal-data.js';
+import { ARSENAL_URL, WEAPON_PAINT, TIER_GLOW, VIEW, FIST_SEAT, clampTier, procGunRequested } from './arsenal-data.js';
 import { TEAMS } from '../../shared/game/data.js';
 
 let file = null, started = null;
@@ -23,7 +23,7 @@ export function startArsenal(url = ARSENAL_URL) {
   if (started) return started;
   if (procGunRequested(globalThis.location?.search)) return (started = Promise.resolve(false));
   started = fetch(url).then((r) => { if (!r.ok) throw new Error(`${url}: ${r.status}`); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); })
-    .then((buf) => { file = parseSfm(buf); for (const fn of listeners.splice(0)) fn(); return true; })
+    .then((buf) => { file = parseSfm(buf); for (const [id, w] of Object.entries(file.meta.weapons)) if (FIST_SEAT[id]) w.right.seat = FIST_SEAT[id]; for (const fn of listeners.splice(0)) fn(); return true; })
     .catch((e) => { console.warn('Weapon models unavailable, keeping the built-in ones.', e.message); return false; });
   return started;
 }

@@ -32,7 +32,7 @@ export class Soldier {
     this.anim = ANIM.IDLE;
     this.arsenal = null;
     this.alive = false;
-    this.rig = new CameraRig(game, this); // third person by default; the wheel zooms to first person
+    this.rig = new CameraRig(game, this); // first person; the wheel zooms out to third
     this.sendT = 0;
     this.viewModel = new ViewModel(game.camera, game.team);
     this.body = raceBody(game.race);
