@@ -176,7 +176,7 @@ const mats = new Map();
 /** The paint of one faction, family and tier: one material for a whole piece (the vertex class picks plate, metal, cloth, lamp or glass). */
 export function armourMaterial(faction, family, tier, { normal, mask }) {
   return once(mats, `armour|${faction}|${family}|${tier}`, () => {
-    const F_ = PAINT[faction] || PAINT.aurex, T = FAMILY_PAINT[family] || {}, V = TIER_VISUALS[tier] || TIER_VISUALS[1], m = new MeshStandardNodeMaterial();
+    const F_ = PAINT[faction] || PAINT.aurex, T = { ...FAMILY_PAINT[family], ...FAMILY_PAINT[family]?.[faction] }, V = TIER_VISUALS[tier] || TIER_VISUALS[1], m = new MeshStandardNodeMaterial();
     const cls = attribute('cls', 'float'), choose = (f) => CLASSES.slice(1).reduce((a, c, i) => mix(a, f(c), step(i + 0.5, cls)), f('plate'));
     const is = (c) => { const i = CLASSES.indexOf(c); return step(i - 0.5, cls).mul(step(cls, i + 0.5)); };
     const M = texture(mask), ao = M.r, wear = M.g, p = positionGeometry, broad = noise3(p.mul(11)), fine = noise3(p.mul(75)), mid = noise3(p.mul(31));
