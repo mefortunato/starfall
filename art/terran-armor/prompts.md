@@ -22,3 +22,28 @@ Colors, flat and consistent, each material always the same color and never mixed
 Every part is solid and opaque, thick enough to be carved from wood. Few large, chunky, simple shapes with soft worn edges. Cloth is thick and padded with only a few big folds. Plain flat background #D9D9D9, soft even studio light, clear empty background between arms and body and between the legs.
 Do not add: weapons, knives, grenades, camouflage, flags, badges, writing, symbols, logos, numbers, thin straps, cables, hoses, antennae, spikes, cape, scarf, scratches, dirt, glow, cast shadow, ground.
 ```
+
+`front.jpg` is the second round: an edit asked for a face shield and a work lamp in place of goggles and gas mask, a bigger shoulder plate, a
+vest with wide padded bands and no thin straps. When building: a shoulder plate about a quarter bigger than drawn in two plates instead of
+three, a wider brim, one pouch per hip, no straps on arms and no laces.
+
+## 2. Back view (attach `front.jpg` and `body-back.png`)
+
+```
+The first attached picture shows a man in frontier field gear from the front. The second shows the same body from behind. Draw the man in the gear of the first picture seen from directly behind, in exactly the pose, scale, camera and position in the frame of the second picture. Straight back view, no perspective, whole figure, square image. Keep every part at the same height, size, thickness and color as in the first picture.
+
+Important: the gear is different on the left and the right. From behind, everything changes sides: the big shoulder plate is now on the LEFT side of the picture, and the small green shoulder patch is on the RIGHT side of the picture.
+
+What is seen from behind:
+- Helmet: the back of the round grey hard hat with its wide brim all the way round, one low, thick ridge over the middle from front to back. Below the brim a thick black neck guard covers the back of the head down to the collar. No skin or hair visible.
+- Neck: the back of the thick green padded collar.
+- Left side of the picture: the big, thick, square-cut grey shoulder plates with the wide rust red stripe on the upper one, standing out beyond the shoulder. Right side of the picture: only the small green padded shoulder patch.
+- Back: the same green vest with wide soft padded bands. In the middle of the upper back one solid, thick, square grey back plate with rounded corners. The broad black strap runs diagonally across the back, from the shoulder on the right side of the picture down to the hip on the left side of the picture.
+- Lower back, the boldest part: one big, thick, rolled-up green blanket lies straight across the lower back just above the belt, a little wider than his waist, a fat round roll with a simple spiral at each end, held by two broad, thick black bands.
+- Waist: the same wide black belt, plain at the back, with the green pouches at both hips.
+- Arms: the green rolled sleeves, blue undersuit at the elbows, plain grey forearm guards with the rust red edge at the wrist, black gloves.
+- Legs: the baggy green trousers gathered below the knees. On the LEFT side of the picture the edge of the one grey thigh plate can be seen on the outside of the thigh. Behind the knees only trousers, no straps.
+- Boots: plain, heavy, high black boots with a thick sole and a plain grey heel plate, the edges of the grey shin plates just visible at the sides.
+
+Same flat colors and same soft even light as the first picture. Plain flat background #D9D9D9. Every part solid and opaque, thick, chunky and simple. The face shield, lamps, chest plate and buckle cannot be seen from here. No weapons, tools, backpack, thin straps, laces, cables, hoses, text, symbols, glow, cast shadow or ground.
+```

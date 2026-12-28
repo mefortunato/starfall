@@ -4,4 +4,5 @@
   `reference.json` as described in `art/graven-armor/README.md`.
 - `prompts.md`: the Gemini prompts.
 
-No art yet. The set (`weave` in `tools/characters/soldiers/families.py`) will be rebuilt from it by code, like the other three races.
+`front.jpg` is concept art made with Google Gemini (Nano Banana) by the project owner from a prompt written for this game (2026-12-28).
+The set (`weave` in `tools/characters/soldiers/families.py`) will be rebuilt from it by code, like the other three races.
