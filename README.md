@@ -136,10 +136,11 @@ bring Breach Rams to break the enemy's gate walls on the way to the stronghold.
 blocks play, and **Skip tips** ends it. The same text is under **How to play** in the Esc menu (the menu's own How to play page tells more) and in the key-binding screen
 (**F10** or the Keys button), which also has **Show tips again** to replay it. The menu shows the game version (Release 0).
 
-**Soldier** (first person; you aim every swing and shot yourself; every key below is remappable in the key-binding screen, **F10** or the
+**Soldier** (first person, or third person with the mouse wheel; you aim every swing and shot yourself; every key below is remappable in the key-binding screen, **F10** or the
 Keys button, and saved for your callsign):
 
-- **Mouse:** the mouse looks around. **Hold the left button** to attack where you look, **hold the right button** (or **J**) to guard. The cursor
+- **Mouse:** the mouse looks around. The **wheel** zooms out to third person, a camera over your right shoulder, and back in to first person; attacks go to what the
+  crosshair is on in both. **Hold the left button** to attack where you look, **hold the right button** (or **J**) to guard. The cursor
   comes back by itself when a window needs it (action book, gear, services, chat) and when you press **Esc**; click to look around again.
 - **Move:** W/S forward and back (back is slower) · **A/D step sideways** · Space jump · **Shift**
   sprints while held (two gears: a free jog, and a faster sprint that drains the **stamina bar** under your health bar; it

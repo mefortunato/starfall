@@ -90,7 +90,7 @@ client/
   src/pairing-view.js   Race x profession pairing text and panel (N.8b): the menu picker panel and the in-match profession badge panel
   src/action-effective.js  The action bar's cast / cooldown / range with the player's pairing applied (N.8b)
   src/fps.js            Soldier: local movement prediction, arsenal mirror, camera hand-off
-  src/controls.js, camera-rig.js, keybinds.js, controls-data.js  Soldier input (mouse, keys, remappable bindings), chase camera, tunables
+  src/controls.js, camera-rig.js, keybinds.js, controls-data.js  Soldier input (mouse, keys, remappable bindings), first-person and over-the-shoulder camera, tunables; `shoulder-aim.js` turns the attack ray to the crosshair
   src/swing-assist.js   Mild help on swings (DESIGN 16.9, pure): leans the view toward the enemy a swing was started at; numbers CONTROLS.swingAssist; wired in controls.js
   src/targeting.js, actionbar.js, combat-text.js, pperks-panel.js, combat-ui.css  Target frame of the marked target, its brackets, plates, action bar and book, floating text and log, the personal perk draft picker and XP strip
   src/commander.js      Commander: top-down camera, placement ghost, orders, powers

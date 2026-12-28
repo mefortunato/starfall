@@ -110,12 +110,8 @@ export class Controls {
 
   /** The point on the ground (or a wall) under the crosshair: for ground-targeted actions. */
   groundPoint() {
-    const g = this.g, cam = g.camera;
-    cam.updateMatrixWorld();
-    const o = cam.position.toArray();
-    const v = cam.getWorldDirection(new THREE.Vector3()).toArray();
-    const hit = g.trace(o, v, 160, true, true);
-    return [hit.end[0], hit.end[2]];
+    const at = this.rig.lookPoint(false);
+    return [at[0], at[2]];
   }
 
   // ---------------------------------------------------------------- keyboard

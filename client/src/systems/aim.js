@@ -1,9 +1,9 @@
 // Client half of aiming (shared/game/systems/aim.js; DESIGN §17.17): how a soldier looks and fires. The server decides
 // everything; this only sends intents and draws predictions.
 //
-//  - The camera is held in first person (camera-rig.js force1p), the pointer is locked and the mouse always looks. The left
-//    button swings the unit's weapon or fires the gun in hand (hold to go on) as `shot { o, d, ts }`: o = the camera eye,
-//    d = the camera forward, ts = the match time of the world being drawn (game.renderMatchTime). The muzzle flash and tracer
+//  - The pointer is locked and the mouse always looks, in first person or, zoomed out with the wheel, over the shoulder. The left
+//    button swings the unit's weapon or fires the gun in hand (hold to go on) as `shot { o, d, ts }`: o = the soldier's eye,
+//    d = toward what the crosshair is on (camera-rig.js aimDir), ts = the match time of the world being drawn (game.renderMatchTime). The muzzle flash and tracer
 //    are drawn at once; the ammo is spent here too (game.inputMode.ownsAmmo stops the later `hit` event from spending it twice);
 //    the server's `hit` events make the markers. The right button guards (systems/guard.js).
 //  - Esc or a lost pointer lock pauses firing (click to resume). A window that needs the mouse (AIM_UI.panels), the chat and
@@ -37,7 +37,7 @@ export default function aim(game) {
   const merger = new HitMerger();
   const hitAt = new Map();     // victim id → ms of my last hit on it
   const killedAt = new Map();  // victim id → ms I killed it
-  const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+  const v1 = new THREE.Vector3();
   const unbind = [];
 
   // ---------------------------------------------------------------- DOM: the crosshair
@@ -77,8 +77,7 @@ export default function aim(game) {
     helpText: () => game.helpText ?? aimHelp(game.controls.bindings, comboLabel),
     /** An action pressed now takes the crosshair target on the server: the ray goes along. */
     actionRay() {
-      const d = forward();
-      return { d: wireDir([d.x, d.y, d.z]), ts: round3(game.renderMatchTime()) };
+      return { d: wireDir(game.soldier.rig.aimDir()), ts: round3(game.renderMatchTime()) };
     },
   };
 
@@ -91,11 +90,6 @@ export default function aim(game) {
 
   const pendingGroup = (id) => [...merger.groups.values()].some((g) => g.v === id);
   const round3 = (x) => Math.round(x * 1000) / 1000;
-
-  function forward() {
-    game.camera.updateMatrixWorld();
-    return game.camera.getWorldDirection(v2);
-  }
 
   // ---------------------------------------------------------------- markers
 
@@ -131,8 +125,7 @@ export default function aim(game) {
   function shoot(now) {
     const s = game.soldier, a = s.arsenal, w = a.cur, wc = WEAPON_COMBAT[w];
     if (!wc) return;
-    game.camera.updateMatrixWorld();
-    const eye = s.eye(v1), d = wireDir(forward().toArray());
+    const eye = s.eye(v1), d = wireDir(s.rig.aimDir());
     const o = [round3(eye.x), round3(eye.y), round3(eye.z)];
     game.net.send({ t: 'shot', o, d, ts: round3(game.renderMatchTime()) });
     nextAt = nextShotAt(now, wc.interval, a.stats?.fireRate ?? 1);
@@ -187,7 +180,6 @@ export default function aim(game) {
     if (e.button === 0) { held = true; edge = performance.now() + AIM_UI.pressBuffer * 1000; }
   }, true);
   on_(window, 'mouseup', (e) => { if (e.button === 0) held = false; if (e.button === 2) game.guardCtl?.hold(false); }, true);
-  on_(window, 'wheel', (e) => { if (aimOn() && canvasHit(e) && !game.freeView) e.stopImmediatePropagation(); }, true);
   on_(document, 'mousemove', (e) => {
     const c = game.controls;
     let dx, dy;
@@ -202,15 +194,12 @@ export default function aim(game) {
   // ---------------------------------------------------------------- frame
 
   function applyMode(want) {
-    const rig = game.soldier.rig;
     if (want && !applied) {
       applied = true;
-      rig.force1p = !game.freeView;     // a duel may be fought in third person: the wheel zooms (systems/duel.js)
       game.inputMode = mode;
       document.body.classList.add('aim-on');
     } else if (!want && applied) {
       applied = false;
-      rig.force1p = false;
       if (game.inputMode === mode) game.inputMode = null;
       document.body.classList.remove('aim-on');
       held = false; edge = 0;
