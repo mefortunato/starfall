@@ -5,14 +5,15 @@
 // function; fog of war stays intact.
 
 import * as THREE from 'three';
-import { MeshStandardNodeMaterial } from 'three/webgpu';
+import { MeshLambertNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
 import {
   Fn, uniform, attribute, texture, positionWorld, positionView, normalWorld, normalView,
-  cameraViewMatrix, vertexColor, floor, fract, mix, smoothstep, clamp, abs,
+  cameraViewMatrix, normalLocal, positionLocal, varying, vertexColor, floor, fract, mix, smoothstep, clamp, abs,
   pow, max, dot, normalize, vec2, vec3, vec4, float, If,
 } from 'three/tsl';
 import { GRASSLAND_PALETTE } from '../../shared/terrain.js';
 import { VISION_UI } from './vision-ui-data.js';
+import { GROUND_LOOK as GL, GROUND_MAP } from './ground-data.js';
 
 const FOG_LOOK = VISION_UI.fog;
 
@@ -23,9 +24,10 @@ export const TERRAIN_LOOK = Object.freeze({
   rockHeightBlend: 8,         // m over which hill crests fade to bare stony ground above GRASSLAND_PALETTE.rockHeight
   crestDirt: 0.42,            // how bare those crests get
   noiseWarp: 0.09,            // slope jitter from noise so the edges between layers are not contour lines
-  patchDirt: 0.3,            // bare earth patches on level ground (share of the noise range)
+  patchDirt: 0.24,           // bare earth patches on level ground (share of the noise range)
   grassVariation: 0.34,       // brightness patchiness of grass
   detailScale: 1.7,           // 1/m of the procedural micro-detail noise
+  rockPatch: 0.6, rockStreak: 0.3,   // cliff: strength of the large light and dark patches and of the run-off streaks
   rockTint: 0.92,             // rock brightness
   macroScale: 0.012,          // 1/m of the large-scale tint noise
   albedoGain: 4.59,           // 1 / mean linear value of the neutral albedo scans (0.5 ^ 2.2)
@@ -37,14 +39,14 @@ export const TERRAIN_LOOK = Object.freeze({
   farMix: 0.72,
   heightBlend: 0.55,          // how strongly the layers' height maps shape the seams
   ledgeMoss: 0.75,            // grass on upward-facing cliff ledges
-  grade: Object.freeze({ grass: [0.92, 0.84, 0.62], dry: [1.2, 0.98, 0.55], earth: [0.8, 0.86, 0.92], rockWarm: [1.12, 1.0, 0.86], rockCool: [0.84, 0.92, 1.02] }),
+  grade: Object.freeze({ grass: [0.93, 0.81, 0.76], dry: [1.12, 0.96, 0.78], earth: [0.6, 0.74, 0.86], rockWarm: [1.12, 1.0, 0.86], rockCool: [0.84, 0.92, 1.02] }),
   normalStrength: 1.15,       // normal perturbation strength at uDetail = 1
   steppeDirtShift: 0.04,      // Dry Steppe exposes earth on gentler slopes
   hillRockShift: 0.05,        // Rolling Foothills exposes rock earlier
   // The 'lite' shader (Low preset): grass and dirt are one planar sample each, rock is untextured, roughness is
   // per layer, and there are no detail normals. About 2 texture samples and 2 noise lookups a pixel.
   lite: Object.freeze({
-    grassTint: [0.8, 1.06, 0.72],  // no grass field on Low, so the ground itself carries the green
+    grassTint: [0.68, 1.0, 0.44],  // no grass field on Low, so the ground itself carries the green
     roughness: [0.95, 0.9, 0.82], // grass, dirt, rock
     rockVariation: 0.4,           // brightness patchiness of untextured rock (from the macro and mid noise)
   }),
@@ -179,7 +181,22 @@ export function createTerrainMaterial() {
   const fogFallbackTex = makeSolidTexture(0, 0, 0, 0, THREE.NoColorSpace);
   const fogTexNode = texture(fogFallbackTex);
 
+  const noMap = makeSolidTexture(0, 0, 0, 0, THREE.NoColorSpace);
+  const mapNode = texture(noMap);        // ground-map.js; a zero alpha says it is not there yet
+  /** Canopy, far shade and wetness at a ground point. */
+  const mapAt = (wPos) => {
+    const m = mapNode.sample(wPos.xz.div(GROUND_MAP.reach * 2).add(0.5)).toVar();
+    const above = wPos.y.sub(m.b);
+    return {
+      canopy: m.r, on: m.a,
+      shade: mix(1.0, GL.farShade, m.g.mul(smoothstep(GL.farShadeRange[0], GL.farShadeRange[1], positionView.length()))),
+      wet: smoothstep(GL.wet.rise[1], GL.wet.rise[0], above).mul(m.a),
+      under: smoothstep(0.0, -0.1, above).mul(m.a), above,
+    };
+  };
+
   const uniforms = {
+    uGroundMap: { get value() { return mapNode.value; }, set value(v) { mapNode.value = v || noMap; } },
     uDirt,
     uRock,
     uRockHeight,
@@ -254,23 +271,38 @@ export function createTerrainMaterial() {
     const gP = vec3(gS.x, 0.0, gS.y).mul(0.8), dP = vec3(dS.x, 0.0, dS.y);
     const rP = mix(vec3(rzS.x, rzS.y, 0.0), vec3(0.0, rxS.y, rxS.x), wx).mul(1.35);
     const ledge = smoothstep(0.18, 0.62, wNrm.y.add(rP.y.mul(0.75)).add(nMid.sub(0.5).mul(0.35))).mul(rockK).mul(L.ledgeMoss).toVar();
-    const bump = mix(mix(gP, dP, dirtK), rP, rockK.mul(float(1.0).sub(ledge.mul(0.5)))).toVar();
+    const bump = mix(mix(gP, dP, max(dirtK, mapAt(wPos).under)), rP, rockK.mul(float(1.0).sub(ledge.mul(0.5)))).mul(float(1.0).sub(mapAt(wPos).under.mul(0.85)).mul(float(1.0).sub(mapAt(wPos).wet.mul(0.6)))).toVar();
 
     // Colour.
     const gain = L.albedoGain;
     const dry = smoothstep(0.45, 0.85, nPatch.mul(0.5).add(nMacro.mul(0.5)).add(vBiome.x.mul(0.2)));
     const grass = vertexColor().rgb.mul(mix(vec3(...G.grass), vec3(...G.dry), dry)).mul(layer(tex.grassAlbedo, gUv, far).rgb.mul(gain))
-      .mul(float(1.0 - L.grassVariation * 0.5).add(nMid.mul(0.6).add(nFine.mul(0.4)).mul(L.grassVariation))).toVar();
+      .mul(float(1.0 - L.grassVariation * 0.5).add(nMid.mul(0.6).add(nFine.mul(0.4)).mul(L.grassVariation)))
+      .mul(mix(GL.sward, 1.0, smoothstep(3.0, 26.0, positionView.length()))).toVar();
     const dirt = uDirt.mul(vec3(...G.earth)).mul(layer(tex.dirtAlbedo, dUv, far).rgb.mul(gain)).mul(float(0.7).add(nPatch.mul(0.4)));
     const rockTex = mix(layer(tex.rockAlbedo, rUvZ, farR).rgb, layer(tex.rockAlbedo, rUvX, farR).rgb, wx).mul(gain);
-    const rock = uRock.mul(rockTex).mul(mix(vec3(...G.rockWarm), vec3(...G.rockCool), smoothstep(0.3, 0.7, nMacro))).mul(float(0.62).add(rH.mul(0.5)));
-    const col = mix(mix(grass, dirt, dirtK), rock, rockK);
-    const color = mix(col, grass.mul(0.8), ledge);
+    const rock = uRock.mul(rockTex).mul(mix(vec3(...G.rockWarm), vec3(...G.rockCool), smoothstep(0.3, 0.7, nMacro))).mul(float(0.62).add(rH.mul(0.5)))
+      // Big weathered patches, and dark streaks where water runs down the face.
+      .mul(groundNoise(vec2(wPos.x.add(wPos.z).mul(0.045), wPos.y.mul(0.07))).mul(L.rockPatch).add(1.0 - L.rockPatch * 0.5))
+      .mul(float(1.0).sub(smoothstep(0.55, 0.8, groundNoise(vec2(wPos.x.sub(wPos.z).mul(0.23).add(groundNoise(wPos.xz.mul(0.09).add(wPos.y.mul(0.12))).mul(2.2)), wPos.y.mul(0.05)))).mul(L.rockStreak)));
+    // Under trees the grass gives way to old leaves; banks are wet, the bed of a pond is mud.
+    const map = mapAt(wPos);
+    const litterK = smoothstep(0.25, 0.85, map.canopy.add(nMid.sub(0.5).mul(0.5)).add(dN.b.sub(0.5).mul(0.35))).mul(GL.litterMix).mul(mix(1.0, GL.litterFar.keep, smoothstep(GL.litterFar.range[0], GL.litterFar.range[1], positionView.length()))).toVar();
+    const dirtTex = layer(tex.dirtAlbedo, dUv, far).rgb.mul(gain);
+    const litter = vec3(...GL.litter).mul(dirtTex.mul(0.7).add(0.3)).mul(float(0.75).add(nFine.mul(0.5)));
+    const soil = mix(mix(mix(grass, vec3(...GL.shade.tint).mul(dot(grass, vec3(0.3, 0.6, 0.1))), map.canopy.mul(GL.shade.mix)), litter, litterK), dirt, dirtK);
+    const mud = vec3(...GL.mud).mul(dirtTex.mul(0.6).add(0.4));
+    // Above the waterline a ragged strip of sand and silt that no grass holds.
+    const ragged = nMid.sub(0.5).add(nFine.sub(0.5).mul(0.6)).add(dN.b.sub(0.5).mul(0.35)).mul(GL.shore.ragged);
+    const shoreK = smoothstep(GL.shore.rise[1], GL.shore.rise[0], map.above.add(ragged)).mul(map.on);
+    const sand = vec3(...GL.shore.color).mul(dirtTex.mul(0.75).add(0.25)).mul(float(0.8).add(nFine.mul(0.4)));
+    const col = mix(mix(mix(soil, sand, shoreK), mud, map.under), rock, rockK);
+    const color = mix(col, grass.mul(0.8), ledge).mul(map.shade).mul(float(1.0).sub(map.wet.mul(1 - GL.wet.dark)));
 
     const rGrass = layer(tex.roughness, gUv, far).r, rDirt = layer(tex.roughness, dUv, far).g;
     const rRock = mix(texture(tex.roughness, rUvZ).b, texture(tex.roughness, rUvX).b, wx);
-    const rough = clamp(mix(mix(rGrass, rDirt.mul(0.4).add(0.52), dirtK), rRock, rockK), 0.45, 1.0);
-    return { wp, color, rough, bump };
+    const rough = clamp(mix(mix(rGrass, rDirt.mul(0.4).add(0.52), dirtK), rRock, rockK).mul(float(1.0).sub(map.wet.mul(1 - GL.wet.gloss))), 0.2, 1.0).max(map.under);   // the glitter belongs to the water, not to its bed
+    return { wp, color, rough, bump, canopy: map.canopy };
   })();
 
   const full = {};
@@ -279,6 +311,8 @@ export function createTerrainMaterial() {
     applyFog(col, surface.wp);
     return vec4(col, 1.0);
   })();
+  // Sun-lit leaves overhead give the shade below them a warm green light.
+  full.emissiveNode = surface.color.mul(vec3(...GL.bounce)).mul(surface.canopy);
   full.roughnessNode = surface.rough;
   full.normalNode = normalize(normalView.add(cameraViewMatrix.mul(vec4(surface.bump, 0.0)).xyz.mul(uDetail.mul(L.normalStrength))));
 
@@ -306,17 +340,33 @@ export function createTerrainMaterial() {
     const dirt = uDirt.mul(vec3(...L.grade.earth)).mul(texture(tex.dirtAlbedo, wp.mul(L.dirtTexScale)).rgb.mul(L.albedoGain)).mul(float(0.85).add(nMid.mul(0.3)));
     const rv = L.lite.rockVariation;
     const rock = uRock.mul(float(1.0 - rv * 0.5).add(nMacro.mul(0.5).add(nMid.mul(0.5)).mul(rv)));
-    const col = mix(mix(grass, dirt, dirtK), rock, rockK).toVar();
+    const map = mapAt(positionWorld);
+    const col = mix(mix(mix(mix(grass, vec3(...GL.litter), map.canopy.mul(GL.litterMix * 0.5)), dirt, dirtK), vec3(...GL.mud), map.under), rock, rockK)
+      .mul(map.shade).mul(float(1.0).sub(map.wet.mul(1 - GL.wet.dark))).toVar();
     applyFog(col, wp);
     return vec4(col, 1.0);
   })();
   lite.roughnessNode = Fn(() => {
-    const { dirtK, rockK } = liteBlend();
-    const [rg, rd, rr] = L.lite.roughness;
-    return mix(mix(float(rg), float(rd), dirtK), float(rr), rockK);
+    const [rg, rd, rr] = L.lite.roughness, steep = float(1.0).sub(clamp(normalize(normalWorld).y, 0.0, 1.0));   // from the slope alone: no second round of noise
+    return mix(mix(float(rg), float(rd), smoothstep(L.dirtSlope[0], L.dirtSlope[1], steep)), float(rr), smoothstep(L.rockSlope[0], L.rockSlope[1], steep));
   })();
 
+  // The land beyond the loaded chunks with 'lite': the same colours without the noise and textures nobody can see from there, worked
+  // out per vertex, so that a pixel costs next to nothing.
+  const far = new MeshLambertNodeMaterial();
+  const farColor = Fn(() => {
+    const vBiome = attribute('biome', 'vec3'), s = float(1.0).sub(normalLocal.y), m = mapNode.sample(positionLocal.xz.div(GROUND_MAP.reach * 2).add(0.5)).level(0);
+    const dirtK = smoothstep(float(L.dirtSlope[0]).sub(vBiome.x.mul(L.steppeDirtShift)), float(L.dirtSlope[1]).sub(vBiome.x.mul(L.steppeDirtShift * 0.5)), s);
+    const rockK = max(smoothstep(L.rockSlope[0], L.rockSlope[1], s), smoothstep(uRockHeight, uRockHeight.add(L.rockHeightBlend), positionLocal.y).mul(0.5));
+    const grass = attribute('color', 'vec3').mul(vec3(...L.grade.grass)).mul(vec3(...L.lite.grassTint));
+    return mix(mix(mix(grass, vec3(...GL.litter), m.r.mul(GL.litterMix * 0.5)), uDirt.mul(vec3(...L.grade.earth)), dirtK), uRock, rockK).mul(mix(1.0, GL.farShade, m.g));
+  });
+  const farShaded = varying(farColor());
+  far.colorNode = Fn(() => { const col = farShaded.toVar(); applyFog(col, positionWorld.xz); return vec4(col, 1.0); })();
+  mat.addEventListener('dispose', () => far.dispose());
+
   mat.userData.shaders = { full, lite };
+  mat.userData.far = far;
   useShader(mat, 'full');
   return mat;
 }
@@ -329,6 +379,12 @@ function useShader(mat, name) {
   mat.userData.shader = name;
   mat.needsUpdate = true;
 }
+
+/** The material for land beyond the loaded chunks: a cheap one with the 'lite' shader, else the terrain material itself. */
+export function farGroundMaterial(mat) { return mat.userData.shader === 'lite' ? mat.userData.far : mat; }
+
+/** Gives the terrain material the arena's canopy and water map (GroundMap.texture). */
+export function setGroundMap(mat, tex) { mat.userData.uniforms.uGroundMap.value = tex; }
 
 /**
  * Applies the preset's detail strength and shader variant ('lite' | 'full', the preset's terrainShader) to a terrain

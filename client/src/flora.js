@@ -2,8 +2,8 @@
 // detail close up. Six instanced meshes (tufts, flower stems, flower heads, two boulder shapes, pebble clusters), no
 // collision, nothing in shared/ reads them. Placement comes from the map seed (hash2 plus seeded noise): one jittered
 // candidate per cell, thinned by grass patches, flower patches and biome; kept out of base pads, well and nest
-// clearings, outposts, ponds and steep ground. Q.6: once the Quaternius nature kit has loaded (vegetation.js) the procedural
-// meshes give way to its models (grass, clover, fern and plant variants, bushes, flower groups, boulders, pebbles): same
+// clearings, outposts, ponds and steep ground. Once the forest kit has loaded (forest-kit.js) the procedural meshes give way
+// to its scanned plants and rocks (sedge, weeds and flowers in the open, ferns under trees, mossy boulders and stones): same
 // cells, same chance, the model is a seeded pick. The preset sets how far flora is drawn (floraRadius), how much of it
 // survives (floraDensity) and whether the commander's top-down view draws it at all (floraCommanderRadius).
 
@@ -13,9 +13,10 @@ import { CHUNK_SIZE } from '../../shared/constants.js';
 import { hash2, mulberry32, smoothstep } from '../../shared/terrain.js';
 import { FLORA as F } from './flora-data.js';
 import { getQuality } from './quality.js';
-import { VEGETATION as VEG } from './vegetation-data.js';
-import { pickWeighted, isBush } from './vegetation-logic.js';
-import { onNatureKit } from './vegetation.js';
+import { FOREST } from './forest-data.js';
+import { pickWeighted } from './vegetation-logic.js';
+import { ForestKit, onForestKit } from './forest-kit.js';
+import { uniform } from 'three/tsl';
 import { vegMaterial, surfaceMaterial, tuftGeometry, flowerGeometries, rockGeometry, merge, place, col } from './props.js';
 
 const KIND = Object.freeze({ tuft: 0, flower: 1, boulderA: 2, boulderB: 3, pebbles: 4 });
@@ -42,6 +43,7 @@ export class Flora {
     this.scene = scene;
     this.terrain = terrain;
     this.exclude = null;
+    this.canopy = null;       // (x, z) => tree cover 0..1 (set by World): ferns grow under trees
     const rnd = mulberry32(terrain.seed ^ F.seedSalt);
     this.nPatch = createNoise2D(rnd);
     this.nFlower = createNoise2D(rnd);
@@ -73,32 +75,39 @@ export class Flora {
     scene.add(this.group);
     this.kit = null;
     this.setDetail();
-    onNatureKit((kit) => this.setKit(kit));
+    onForestKit((kit) => { if (!this.gone) this.setKit(kit); });
   }
 
-  /** Swaps the procedural flora for the kit's models (no-op if a model is missing). */
+  /** Swaps the procedural flora for the kit's scanned plants and rocks. */
   setKit(kit) {
-    const lists = { cover: VEG.cover, bush: VEG.bushes, flower: VEG.flowers, boulder: VEG.boulders, pebble: VEG.pebbles };
-    const wind = { cover: 'cover', bush: 'cover', flower: 'cover', boulder: null, pebble: null };
-    if (this.kit || !Object.values(lists).flat().every((e) => kit.has(e.name))) return;
-    const meshes = {};
-    const group = new THREE.Group();
+    const U = FOREST.under, group = new THREE.Group();
+    if (this.kit) return;
     group.name = 'flora-kit';
-    for (const [kind, list] of Object.entries(lists)) {
-      list.forEach((entry, i) => {
-        const lod = kit.variant(entry.name, entry.scale, wind[kind]).lods[0];
-        const m = new THREE.InstancedMesh(lod.geometry, lod.materials, VEG.capacity.flora);
-        m.count = 0;
-        m.frustumCulled = false;
-        m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        m.setColorAt(0, new THREE.Color(1, 1, 1));
-        m.instanceColor.setUsage(THREE.DynamicDrawUsage);
-        m.name = `flora-${kind}-${i}`;
-        meshes[`${kind}.${i}`] = m;
-        group.add(m);
-      });
-    }
     this.kit = kit;
+    this.view = ForestKit.view();
+    this.uRange = [uniform(0), uniform(U.near), uniform(500)];
+    this.kitMats = [0, 1].map((i) => kit.nearMaterial(this.view, this.uRange[i], this.uRange[i + 1], { detail: false, bush: true, map: kit.tex.under, gain: U.gain }));
+    this.plants = new Map();   // `${name}.${level}` -> kit mesh
+    for (const name of new Set([...U.open, ...U.shade, ...U.flowers].map((e) => e.name))) for (const level of [0, 1]) {
+      const m = kit.mesh(name, level, this.kitMats[level], U.capacity);
+      m.name = `flora-${name}-${level}`;
+      m.receiveShadow = true;
+      this.plants.set(`${name}.${level}`, m);
+      group.add(m);
+    }
+    const meshes = {};
+    for (const [kind, list] of [['boulder', U.boulders], ['pebble', U.pebbles]]) list.forEach((e, i) => {
+      const { geometry, material } = kit.rock(e.name, kind === 'pebble' ? 1 : 0), m = new THREE.InstancedMesh(geometry, material, U.capacity);
+      m.count = 0;
+      m.frustumCulled = false;
+      m.receiveShadow = true;
+      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.setColorAt(0, new THREE.Color(1, 1, 1));
+      m.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      m.name = `flora-${kind}-${i}`;
+      meshes[`${kind}.${i}`] = m;
+      group.add(m);
+    });
     this.procMeshes = this.meshes;
     this.meshes = meshes;
     this.group.visible = false;
@@ -171,7 +180,6 @@ export class Flora {
           rank: hash2(gx, gz, seed + 6),
           dry: w.wastes,
           pick: hash2(gx, gz, seed + 15),     // which kit model of its kind (seeded)
-          bush: hash2(gx, gz, seed + 16),     // below VEGETATION.bushShare a tuft cell grows a bush
         };
         const rockP = F.rocks.chance + w.high * F.rocks.highGain;
         if (u < rockP) {
@@ -209,15 +217,16 @@ export class Flora {
    */
   update(pos, time = 0, topDown = false) {
     this.veg.userData.uTime.value = time;
-    this.kit?.setTime(time);
     if (topDown !== this.topDown) { this.topDown = topDown; this.dirty = true; }
     const R = this.radius();
     this.group.visible = R > 0 && !this.kit;
     if (this.kitGroup) this.kitGroup.visible = R > 0;
     if (R <= 0) return;
+    if (this.view) ForestKit.stepView(this.view, time);
     if (!this.dirty && this.center && (pos.x - this.center.x) ** 2 + (pos.z - this.center.z) ** 2 < F.rebuildMove * F.rebuildMove) return;
     this.center = { x: pos.x, z: pos.z };
     this.dirty = false;
+    if (this.view) ForestKit.moveView(this.view, pos, time);
     this.rebuild();
   }
 
@@ -227,6 +236,7 @@ export class Flora {
     const { x: px, z: pz } = this.center;
     const R = this.radius(), R2 = R * R, density = this.preset.floraDensity, fade0 = R * F.fadeStart;
     const counts = {};
+    if (this.kit) for (const mesh of this.plants.values()) ForestKit.clear(mesh);
     for (const k of Object.keys(this.meshes)) counts[k] = 0;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), pv = new THREE.Vector3(), sv = new THREE.Vector3();
     const c = new THREE.Color(), flower = F.flowers.colors.map(col), dry = F.grass.dryTint;
@@ -253,7 +263,7 @@ export class Flora {
           const s = it.s * fade;
           const b = 1 + (it.tint - 0.5) * 2 * F.tint;
           if (this.kit) {
-            this.putKit(put, it, fade, b, c, flower, dry);
+            this.putKit(put, it, d, fade, b, c, dry);
           } else if (it.kind === KIND.tuft) {
             c.setRGB(b * (1 + (dry[0] - 1) * it.dry), b * (1 + (dry[1] - 1) * it.dry), b * (1 + (dry[2] - 1) * it.dry));
             put('grass', it, s, c);
@@ -273,6 +283,7 @@ export class Flora {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
+    if (this.kit) for (const mesh of this.plants.values()) ForestKit.flush(mesh);
     // Drop chunk lists far from the focus.
     if (this.lists.size > F.cacheChunks) {
       for (const key of [...this.lists.keys()]) {
@@ -282,30 +293,36 @@ export class Flora {
     }
   }
 
-  /** Kit mode: one flora item as kit instances (cover or bush, flower group over a tuft, boulder, pebbles). */
-  putKit(put, it, fade, b, c, flower, dry) {
-    if (it.kind === KIND.tuft) {
-      c.setRGB(b * (1 + (dry[0] - 1) * it.dry), b * (1 + (dry[1] - 1) * it.dry), b * (1 + (dry[2] - 1) * it.dry));
-      if (isBush(it.bush, VEG.bushShare)) put(`bush.${pickWeighted(VEG.bushes, it.pick)}`, it, (0.85 + it.pick * 0.5) * fade, c);
-      else put(`cover.${pickWeighted(VEG.cover, it.pick)}`, it, it.s * fade, c);
-    } else if (it.kind === KIND.flower) {
-      put(`flower.${it.color % VEG.flowers.length}`, it, it.s * fade, c.setRGB(b, b, b).lerp(flower[it.color], 0.22));
-      put('cover.0', it, it.s * 0.7 * fade, c.setRGB(b, b, b));
-    } else {
-      const s = it.s * (fade > 0.5 ? 1 : fade * 2);
-      if (it.kind === KIND.pebbles) put(`pebble.${pickWeighted(VEG.pebbles, it.pick)}`, it, s, c.setRGB(b, b, b));
-      else put(`boulder.${pickWeighted(VEG.boulders, it.pick)}`, it, s, c.setRGB(b, b, b));
+  /** Kit mode: one flora item as a scanned plant or rock. */
+  putKit(put, it, d, fade, b, c, dry) {
+    const U = FOREST.under;
+    if (it.kind === KIND.tuft || it.kind === KIND.flower) {
+      const shade = (it.shade ??= this.canopy?.(it.x, it.z) ?? 0) > U.shadeFrom;
+      const list = it.kind === KIND.flower ? U.flowers : shade ? U.shade : U.open;
+      // A patch of flowers is one kind; elsewhere every plant is its own pick.
+      const name = list[it.kind === KIND.flower ? it.color % list.length : pickWeighted(list, it.pick)].name;
+      const t = { x: it.x, y: it.y, z: it.z, s: (0.75 + it.s * 0.55) * fade, rot: it.rot, lean: (it.tint - 0.5) * 0.2, lean2: (it.pick - 0.5) * 0.2 };
+      const tone = [b * (1 + (dry[0] - 1) * it.dry), b * (1 + (dry[1] - 1) * it.dry), b * (1 + (dry[2] - 1) * it.dry)];
+      if (d < U.near + F.rebuildMove + 2) ForestKit.put(this.plants.get(`${name}.0`), t, ...tone, 0);
+      if (d > U.near - F.rebuildMove - 2) ForestKit.put(this.plants.get(`${name}.1`), t, ...tone, 0);
+      return;
     }
+    const s = it.s * (fade > 0.5 ? 1 : fade * 2), k = it.kind === KIND.pebbles ? 'pebble' : 'boulder', list = k === 'pebble' ? U.pebbles : U.boulders;
+    put(`${k}.${pickWeighted(list, it.pick)}`, it, k === 'pebble' ? s : s * F.rocks.boulderRadius, c.setRGB(b, b, b));
   }
 
   /** Instances currently drawn, per mesh (diagnostics and tests). */
   stats() {
     const out = { total: 0 };
     for (const [name, mesh] of Object.entries(this.meshes)) { out[name] = mesh.count; out.total += mesh.count; }
+    for (const [name, mesh] of this.plants ?? []) { out[name] = mesh.geometry.instanceCount; out.total += out[name]; }
     return out;
   }
 
   dispose() {
+    this.gone = true;
+    for (const mesh of this.plants?.values() ?? []) mesh.geometry.dispose();
+    for (const m of this.kitMats ?? []) m.dispose();
     this.scene.remove(this.group);
     for (const mesh of Object.values(this.procMeshes ?? this.meshes)) { mesh.geometry.dispose(); mesh.dispose(); }
     if (this.kitGroup) { this.scene.remove(this.kitGroup); for (const mesh of Object.values(this.meshes)) mesh.dispose(); }

@@ -10,6 +10,18 @@ out there), so write it for players. Each heading is `## Title · version · dat
 - Building a site is done with an arc welder, and repairing with the Nano Mender now works along the damage with a beam and sparks.
 - You see it in first person, from behind, and on everyone else, bots included. An enemy with a pick in hand is an enemy who is busy.
 
+## Into the woods · v0.2 · 27 December 2026
+
+### New
+- Real trees: the cartoon trees, bushes and rocks have made way for scanned ones, with bark, leaves that let the sun through and wind that rolls over the land. The highlands are now wooded.
+- Ponds reflect the trees and the sky, show their bed in the shallows and wet their banks. Beds of reeds and cattails stand along the shore.
+- New clouds, a calmer ringed planet, and ferns, nettles and dandelions underfoot.
+- Your eyes adjust when you walk under trees.
+
+### Good to know
+- Nothing about the rules changed: trees and plants still don't stop shots or block your way.
+- If the game runs slowly, pick Medium or Low under Settings.
+
 ## Worth fighting over · v0.2 · 27 December 2026
 
 ### New
