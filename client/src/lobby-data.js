@@ -69,6 +69,7 @@ export const LOBBY_ERRORS = {
   busyself: 'Leave your current match first.',
   bad: 'That request makes no sense.',
   bring: 'Your gear could not be brought.',
+  kicked: 'You were removed from that match, so you cannot rejoin it for a while.',
   watched: 'You have watched this battle, so you cannot join it. You can play in the next one, or in another match.',
   playing: 'You are playing in this battle, so you cannot watch it. If somebody else on your network is playing, their seat blocks this too.',
   crowded: 'That match has all the spectators it can take.',
