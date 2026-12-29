@@ -5,7 +5,8 @@ extraction-style risk; shared alien XP with commander perks; and Control Fields 
 It builds on the current match: the commander's buildings unlock tech, soldiers fight in first person, and a team wins
 by destroying the enemy stronghold.
 
-Status: **design**. Nothing here is implemented yet. Numbers are starting points for tuning, not final values.
+Status: **mostly built**. This document mixes design intent with "as built" notes; where they differ, the as-built note, the data
+files in `shared/game/` and the newer section win. `docs/ROADMAP.md` says what is left. Numbers here are starting values.
 
 ---
 
@@ -43,8 +44,8 @@ Status: **design**. Nothing here is implemented yet. Numbers are starting points
 | Gear budget for commanders? | Soldier gear and modules are each checked against the full budget (§5: "commanders get the same budget for modules"). |
 | Picking up your own brought item? | It becomes *found*: once dropped, it is loot like any other. |
 | Can soldiers find commander modules? | Yes. Any player can carry and equip modules (module slots can be changed any time); they apply while that player holds the commander seat. |
-| How do soldiers fight? | Tab/click targeting, auto-attack and an action bar, with hits decided by stat rolls, not aim (§16). Replaces first-person shooting (owner, 2026-12-05). |
-| Can soldiers aim and shoot for real? | Yes, as **aim mode** beside tab-target (§17.17, owner 2026-12-12): first person only, no hit roll, +10% damage, the player switches during the match; the match option `settings.combat` allows choice, tab only or aim only. |
+| How do soldiers fight? | Tab/click targeting, auto-attack and an action bar, with hits decided by stat rolls, not aim (§16). Replaces first-person shooting (owner, 2026-12-05). **Replaced 2026-12-23: everyone aims (§16.9).** |
+| Can soldiers aim and shoot for real? | Yes, as **aim mode** beside tab-target (§17.17, owner 2026-12-12): first person only, no hit roll, +10% damage, the player switches during the match; the match option `settings.combat` allows choice, tab only or aim only. **Replaced 2026-12-23: aiming is the only way, the option is gone (§16.9).** |
 | How many nests? | 7 sites: 2 weak 'home' nests near each base, a mirrored pair of 'flank' nests, and the centre lair (§7.2 read as "2 per base + 2 flanks + lair"). |
 | Does the AI commander use modules? | Yes: its seat gets generated modules up to the budget, like bots get gear (§5). |
 | Generated bot gear tier? | At most Tier 4; Relics only come from loot, so bots never start with the largest effects. |
@@ -348,7 +349,7 @@ Aliens attack whichever team is nearest. They use the existing flow-field naviga
   stronger at the current threat level.
 - Nests drop loot: weak nests mostly Tier 1–2; flank nests Tier 2–3; the Hive Tyrant one guaranteed Tier 4 plus a
   Hunter catalyst for every player of the killing team.
-- **Roles (owner decisions 2026-12-06, DESIGN §17.12; planned, not built).** Nests are the **alien XP source**: nest kills
+- **Roles (owner decisions 2026-12-06, DESIGN §17.12; built in N.5c).** Nests are the **alien XP source**: nest kills
   (Broodmother, pack members, regrown packs) give boosted team-wide alien XP for the commander's perk cards, and little or no
   item loot. **Home nests** (weak) are an **early-game solo activity**; **flank nests** (medium) stay **hard to solo early but
   technically possible** and become **easier to solo as the mid game arrives** (see the scaling rule in 17.12); the
@@ -498,7 +499,8 @@ is chosen at random.
   60, 50 %. Flux +1.2/s, Forward respawn -2 s, Salvage kill-drop chance x1.15 and a Tier 2-3 cache at the capture, Hive alien XP x1.4, Uplink: the team
   sees 50 m around every held field (vision source) and power cooldowns x0.85. A majority (2 of 3, 3 of 5) adds one perk card to the commander's offers.
   *Not built:* Hive's slower nest regrow (fields keep 65 m from nests, so no nest lies within 60 m; it waits for nests on fields) and the dominance share
-  of the contribution score (§9; the score does not exist yet). Window Intel and the Requisition card still wait for their own packages.
+  of the contribution score (§9; the score does not exist yet). Window Intel and the Requisition card still wait for their own packages (the Window Intel module is
+  in the catalog, but nothing reads its effect yet, and the same goes for the Deep Scan module).
 - *Bulwark:* strongholds take 30% less damage; the reduction halves while the enemy holds a majority and is gone while it holds every field. The
   stronghold's hp is scaled by 0.75 (5500 to 4125): with its Bulwark it lasts about 7% longer than before, stripped 25% shorter (the §8.5
   figures 8000 and 6500 are for a different base hp). AI-only matches: seed 7 21.4 min, seed 11 24.4 min. With fields off there is no Bulwark and the old hp.
@@ -592,6 +594,9 @@ refused climbs, ram carriers, ram and launcher structure damage, Breaching Blows
 **Contribution score** decides the draft order. Points for: damage to players and structures, kills and assists,
 field captures and window defence, alien kills, healing and repair, items banked for teammates. The commander scores
 for buildings completed, perk picks and team success (scaled so commanders land in the middle of the order).
+
+**As built** (`draft-data.js`): the score counts damage, kills, assists and items banked (commanders: the team median plus
+buildings). Field captures, alien kills and healing are not counted yet.
 
 **Winners**
 - Keep all brought gear and everything banked.
@@ -1165,7 +1170,7 @@ one camp soldier and one nest soldier.
 
 ## 17. Planned (owner notes, 2026-12-05): professions, melee/ranged, auto-attack modes, stronghold services
 
-Not built yet; scheduled as Phase N in `docs/ROADMAP.md`. Inspired by classic MMO role design (Anarchy Online among
+Built in Phase N (`docs/ROADMAP.md`), except where a section says otherwise; later sections replace parts of it. Inspired by classic MMO role design (Anarchy Online among
 the references); every profession, name, ability and number here is original and must not copy any game's.
 
 ### 17.1 Professions
@@ -1330,7 +1335,7 @@ placed out in the open land.
   delay), `shared/game/systems/camps.js` (placement from the map seed, spawn through the aliens system, link mob kills
   to loot), a client half for markers on the minimap, and tests in `tests/camps.test.js`.
 
-**Roles of camps and nests (owner decisions 2026-12-06; planned, see 17.11-17.12).** Camps are the **gear and item source**
+**Roles of camps and nests (owner decisions 2026-12-06; built in N.5c, see 17.11-17.12).** Camps are the **gear and item source**
 and are meant to be cleared by one soldier (Lure, 17.11). **Camp kills give no alien XP** (the camps system cancels the team
 alien XP of mob and boss kills; data flag `axp: 0`). Loot found at camps can be **shared through the Team Locker** (17.12).
 Nests are the alien XP source (7.2), so the two jobs give different rewards and the team can assign one soldier to each.
@@ -1494,7 +1499,7 @@ the own hands in first person. `systems/work.js` puts who works and where in the
 
 **As built (N6d, rebalance and bots; N.6 is complete).** Numbers in `economy-data.js` (INCOME, DEPOT, BOT_ORE, MATCH_OPTIONS), `data.js` STRUCTURES.depot, `bots-roles-data.js` BOT_GATHER (`minVolunteers`, `camp`), `construction-data.js` (`repair.fluxPerHp`, `rate.mender`, `mender.window`), `workers-data.js` (`auto.tripWeight`), `synergies-data.js` (the Terran entries); logic in `systems/gathering.js` (teamIncome, drop-offs, income and delivery stats), `systems/workers.js` (`goDrop`), `bot-gather.js`, `commander.js` (`workerTarget`, `orePlan`, `placeDepot`, `moveGatherers`), `systems/construction.js` (`assist`, repair cost), `rules.js` (depot placement, sites claim no territory); client `client/src/match-options.js`, the depot models in `structures.js`, key 0 in the build bar; server `ECONOMY` / `CONSTRUCTION`; tests `tests/economy-balance.test.js`, `tests/depot.test.js`; smoke `economy-depot`. Choices: (1) **Income.** In a gathered economy the stronghold earns 1.2 flux/s and an extractor 1.0/s (the gathering system scales `teamIncome`, so modules and perks still multiply on top) and a team starts with 560 flux instead of 450, so the opening (pre-built extractor and sentry, two hires, a first build) is no slower than a classic one; `classic` keeps 2 / 1.6 / 450 and has no seams, depots or workers. (2) **Ore Depot / Scrap Cache** (80 flux, 700 hp, 14 s, radius 3.2, max 3 per team, key 0, no territory of its own): it must stand within 32 m of an ore seam and then ignores the territory rule (any seam; the AI uses its own side's). A finished own depot is a drop-off like the stronghold (6 m from its edge): soldiers deliver on arrival, loaded workers and gathering bots walk to the nearest drop-off; a worker's auto seam choice weighs the loaded walk (`tripWeight` 0.5), so a depot beside a flank seam pulls workers there. (3) **Menu.** Economy (Gathered / Classic) and Construction (Sites / Auto) toggles under the solo options (remembered; Classic forces Auto); online the server reads `ECONOMY` and `CONSTRUCTION`. (4) **Bots.** Every team has at least 2 gather volunteers (its bots with the highest weight over their roll), which removes the "one team gathers nothing" cases of N6a-c. A gatherer may take a rich camp seam once the camp beside it is cleared and it can bring 1-2 escorts (idle team bots within 90 m whose second fixed roll is under their escort weight, tanks and damage most); escorts stand 7 m off the seam, fight (they do not ignore targets like a carrier) and leave when the gatherer's job ends. A gatherer walking its load to the stronghold may use a Recall Beacon like a trip home. **The AI commander's ore plan:** worker target 3 (sites) plus 1 while its flux is under 260 plus 1 per finished depot, at most 5; every 5 s it moves a worker on a gather order off a seam with an enemy soldier within 40 m, and after 5 build steps it places a depot (one per 45 s, within its open-site allowance) beside the nearest own flank or camp seam that is more than 120 m from its stronghold, has no drop-off within 70 m, no living camp within 50 m and nothing hostile within 45 m (a fixed sweep of spots, nearest the stronghold first). **Professions' gathering perk:** the N.8 table gives every Terran pairing `item.gather` cast 3.2 s (4 s base), the "quartermaster" niche; other pairings have none. (5) **N6c leftovers fixed:** a Nano Mender hit (beam or the mending action) on an own site makes its holder a builder at rate 0.5 for 1.2 s, counted with the other builders (diminishing returns), instead of adding progress directly (Nano Surge only heals hp, as before); an unfinished site (`s.site` with progress < 1) claims no territory (the client marks own unfinished structures as sites for its ghost); worker repairs cost 0.02 flux per hp (1000 hp = 20 flux; a broke team's workers wait). Sim (full matches, `--expect-end` now also needs a depot delivery): seeds 3 / 7 / 11 end at 25.6 / 26.1 / 26.1 min (before N6d: 22.8 / 25.5 / 27.0); gathered ore is 39-52% of a team's flux (passive 46-61%), workers deliver comparably on both sides (seed 3: 5268 / 4960; 7: 3216 / 4701; 11: 5286 / 5192), depots took 132-1885 soldier ore and 3771-4636 worker ore a match; repairs cost 410-422 flux a match. Escorted camp-seam jobs are rare (none on these three seeds in the final run, one with 200 ore on seed 7 in a tuning run; the unit test drives one): camps are seldom cleared near a poor team's idle bots. `--economy classic` (seed 7) ends at 21.1 min and `--construction auto` at 21.2 min. Not built: depots placed by soldiers (only the commander and the AI commander place them), a worker carry upgrade, a visible delivery ring around depots, per-profession (rather than per-race) gathering perks, a soldier gather order from the commander, the online menu choosing the server's economy (the server's settings decide).
 
-### 17.8 Race x profession synergies (owner note, 2026-12-06; review and proposal, not built)
+### 17.8 Race x profession synergies (owner note, 2026-12-06; built in N.8)
 
 **Review (code as of ed31818):** race and profession do not know about each other. Race gives body numbers (hp, speed,
 jump, gravity, regen, size via `raceDef`, Terran `raceAr`) and a few stamina mods; professions give passives and actions
@@ -1583,7 +1588,7 @@ uses stay at 1-6: a bot carrying one is "in combat" (damage in the last 8 s) abo
 mostly dies with it; a reserve of 800-900 leaves some seeds with no recall at all (the sim gate needs one). Matching
 purchases to uses needs a bot that disengages to recall, a behaviour change left for later.
 
-### 17.9 Recall scroll: a consumable return to the stronghold (owner note, 2026-12-06; proposal, not built)
+### 17.9 Recall scroll: a consumable return to the stronghold (owner note, 2026-12-06; built in N.9)
 
 - **What:** a loadout consumable ("Recall Beacon") chosen in the deploy/loadout window like grenades or the mender, one
   charge per life, listed with its price. On use (key or action-bar slot, `item.recall`), a 6 s channel starts and then
@@ -1716,7 +1721,7 @@ phrases are left to the client (N.10c sends `cmd`). The sim prints a `bot comms`
 
 **As built (L.1, K.1).** The human commander marks from the top-down view with Alt+Q or the Mark enemy button (the enemy under the cursor, else the last one clicked; again clears). The AI commander marks too (`CommanderAI.markThink`; numbers in `FOCUS.ai`: cooldown 30 s, none while the team holds 2, front range 60 m, base range 75 m), counted in the sim marks line. K.1: the command key is tap or hold for soldiers (`PRESS` in `command-ui-data.js`, tap under 0.25 s): a tap attacks the fighting target when in combat, else rallies at the soldier's position; a hold opens the menu, whose point commands use the soldier's own position (Attack, Defend, Follow and Focus still use the aim); the minimap ping and typed phrases are unchanged; the commander is unchanged. Commander keys: A/D turn the camera, Z/C strafe, Q/X powers, E clears the order.
 
-### 17.13 Vision beacons and the fog of war (owner note 2026-12-08; B.1 built: design, data, server system; client B.2 and AI B.3 to come)
+### 17.13 Vision beacons and the fog of war (owner note 2026-12-08; built: server B.1, client B.2, AI B.3, exploration U.4)
 
 **Owner note.** "The commander should not be able to see the whole map. Add an item that soldiers can place on the map that
 reveals the map and events occurring on the map to the team. The enemy can destroy these items, so gameplay involves trying
@@ -1888,7 +1893,7 @@ so a modified client can compute where sites are (and the terrain flattens at th
 3. **A test that fails on overlap.** `tools/hud-overlap.mjs` opens every optional window at the listed viewport sizes and fails if any two visible HUD boxes intersect or one leaves the viewport; it runs in smoke (U.3) so the next panel cannot regress this.
 4. **Rules for new panels.** A new panel declares its region and priority in one place (`hud-layout.js`), never its own `position: absolute` coordinates.
 
-### 17.16 Ready-made character base and sci-fi gear (owner request 2026-12-11; planned, spike Q.1)
+### 17.16 Ready-made character base and sci-fi gear (owner request 2026-12-11; superseded by our own soldier models, ROADMAP V.9)
 
 The owner dislikes the generated race models and prefers existing assets. Direction: Quaternius Universal Base Characters (CC0 per the pack page) plus the Universal Animation Library on one humanoid rig, with our own sci-fi armour, helmets, packs and weapons added as bone-attached parts (procedural or Blender-modelled). Races differ by body proportions (the base ships Superhero, Regular and Teen proportions), scale and armour; factions by palette and trim. Open points the spike answers: separate body parts or one mesh (hiding skin under plates), bone names and sockets, triangle and file budget, quality of the clips for melee and death, and whether the Graven and Kestrel silhouettes work on a human rig. Licence: only CC0 assets may be committed to the public repo; Quaternius Asset Licence v1.0 assets (no redistribution as assets) are fetched by script and kept out of git, and the built game files that incorporate them are a Product (allowed). Record every asset's source and licence in `docs/ASSETS.md`.
 
@@ -1962,7 +1967,7 @@ ratio 1.06 to 1.15), hitting about 20% of shots against tab's ~70% roll.
 **Protocol (to register in ARCHITECTURE when built):** client `aimmode { on }`, `shot { o, d, ts }`; server `aimmode { id, on, at }`
 (mode change event, so other clients can show it), shot results through the existing `hit` event with a `head` flag.
 
-### 17.18 Gear overhaul: body slots, item art and a paper-doll window (owner request 2026-12-14; planned, Track G)
+### 17.18 Gear overhaul: body slots, item art and a paper-doll window (owner request 2026-12-14; built in Track G)
 
 The owner's view after playtesting: the draft window doesn't say what an item is (armor, program, implant ...). The whole gear
 experience needs an overhaul: a better-designed gear window, more armor pieces mapped to parts of the body, a body
@@ -2047,7 +2052,7 @@ live in `camps-data.js`; the starting values below are for the balance pass to t
 - **Set bonus:** `ARMOR_SET_BONUS.enabled` remains `false` so mixed sets from different camp signatures stay viable without adding power creep.
 - **Camp vs supply share:** `CAMPS.loot.mob.chance` raised `0.30 → 0.35`, `boss.chance` `0.40 → 0.50`, and supply crate intervals paced (`150 / 180 / 210 / 240 s`, Fresh `items: [1, 2]`). Sims (`seed 7`) across Fresh (`0`), Skirmish (`8`), and Veteran (`24`) yield 23, 34, and 24 camp items (5–7 camps cleared) and keep bots near budget (`8.2`, `11.4–13.3`, `23.3–27.0` avg rating).
 
-### 17.19 Melee duels and frame progression (owner request 2026-12-22; M.1 and M.2 are built, the rest is a proposal)
+### 17.19 Melee duels and frame progression (owner request 2026-12-22; A, B, C and F built; D not built; E replaced by §17.20)
 
 The owner wants the arc and the melee of Savage XR: a quick, weak starting body; a stronger one when the commander's tech allows;
 a slow, powerful one late; duels decided by blocking; ranged weapons that matter without taking over. Rules and feel only: names,
