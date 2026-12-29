@@ -30,6 +30,13 @@ out there), so write it for players. Each heading is `## Title · version · dat
 ### Good to know
 - Only matches from now on are counted. Solo matches and matches shorter than a minute are not. Only you can see your page.
 
+## Eyes and credit · v0.2 · 29 December 2026
+
+### Fixed
+- The **Window Intel** commander module works: your team hears of a field window 60 seconds ahead, the enemy 30.
+- The **Deep Scan** commander module works: every alien nest and loot crate shows on your team's minimap.
+- The end-of-match draft order now counts capturing and defending fields, killing aliens, healing and repairing, not only fighting and banking.
+
 ## Hands on the job · v0.2 · 28 December 2026
 
 ### New
