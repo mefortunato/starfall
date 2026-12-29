@@ -309,13 +309,13 @@ test('effects: Trophy Hunters and the Xenologist module scale alien xp', () => {
   assert.ok(Math.abs(m.perks.xp(1) - 110) < 1e-9);
 });
 
-test('score: capstones and same-branch cards rank higher; stubs rank lower', () => {
+test('score: capstones and same-branch cards rank higher', () => {
   const { m } = setup();
   const before = m.perks.score(0, 'assault.speed');
   m.perks.grant(0, 'assault.dmg');
   assert.ok(m.perks.score(0, 'assault.speed') > before);
   assert.ok(m.perks.score(0, 'bastion.fortress') > m.perks.score(0, 'bastion.turret'));
-  assert.ok(m.perks.score(0, 'hunter.tamer') < m.perks.score(0, 'hunter.hp'), 'a stub capstone is not chosen by the AI');
+  assert.ok(m.perks.score(0, 'hunter.tamer') > m.perks.score(0, 'hunter.hp'));
   m.perks.grant(1, 'bastion.fortress');
   assert.ok(m.perks.score(0, 'assault.blitz') > 0);
 });

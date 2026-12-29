@@ -375,6 +375,15 @@ two teams end up with different perk sets.
 | Hunter | +20% alien damage; aliens drop loot +25% more often; +1 Vault slot | **Tamer:** cleared nests near your territory fight for you until they regrow |
 | Logistics | +10% flux income; loadouts −15% credits; structure repair +25% | **Requisition:** an extra commander power: Supply Drop (a guaranteed Tier 3 cache) |
 
+**As built (the Tamer and Requisition capstones).** Numbers in `shared/game/perks-data.js` (`TAMER`, `REQUISITION`) and `data.js` `POWERS.supply`.
+- *Tamer* (`systems/tamer.js`): a cleared home or flank nest within 260 m of the team's stronghold, or 110 m of a finished Field Relay or a held Control Field,
+  sends out a brood 4 s later (home: 3 skitters and a spitter; flank: 4 and 2) that replaces what is left of the wild pack. It fights on the team's side until the
+  nest regrows: it goes for enemy soldiers, pets, units and structures (never the stronghold) within 60 m of the nest and walks back when there are none. It takes
+  no orders, its bites are 3 times a wild creature's, and killing it gives no alien XP. The centre lair cannot be tamed.
+- *Requisition* (`systems/requisition.js`): the commander power **Supply Drop / Care Package** (key `.`, 250 flux, 120 s cooldown) drops a crate of 2 Tier 3 items
+  on any spot 4 s later. Anyone can loot it; the team's bots within 90 m go for it, and the AI commander drops one where two or more of its soldiers stand with no
+  enemy in sight nearby.
+
 ### 7.4 Escalation (replaces overtime)
 
 - **Threat level** rises from 1 to 8, one step every 3 minutes (2 minutes on High pressure, 4 on Low).
@@ -496,8 +505,7 @@ is chosen at random.
 - *Bonuses* (`systems/dominance.js`): each type's bonus is weighted by the field's place in the team's held list (longest held first) at 100, 100, 80,
   60, 50 %. Flux +1.2/s, Forward respawn -2 s, Salvage kill-drop chance x1.15 and a Tier 2-3 cache at the capture, Hive alien XP x1.4, Uplink: the team
   sees 50 m around every held field (vision source) and power cooldowns x0.85. A majority (2 of 3, 3 of 5) adds one perk card to the commander's offers.
-  *Not built:* the dominance share of the contribution score (§9; capture and defence points stand in for it). The Requisition
-  card still waits for its own package.
+  *Not built:* the dominance share of the contribution score (§9; capture and defence points stand in for it).
   *Deep Scan module* (`systems/modules.js`): the team discovers every nest and sees every nest and loot crate on its minimap; its
   bots go 2.5 times farther for a crate.
 - *Bulwark:* strongholds take 30% less damage; the reduction halves while the enemy holds a majority and is gone while it holds every field. The

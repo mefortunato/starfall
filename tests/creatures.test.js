@@ -4,15 +4,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { CREATURE_MODELS, CREATURE_VIEW, CLIP_STATES, KIT_MODELS, OWN_MODELS } from '../client/src/creature-models-data.js';
+import { CREATURE_MODELS, CREATURE_VIEW, CLIP_STATES, KIT_MODELS, OWN_MODELS, UNIT_LOOKS } from '../client/src/creature-models-data.js';
 import { creatureSpec, clipFor, fitTimeScale, locomotion, attackPlan, mixerRate, checkSpecs, procCreaturesRequested, repaint } from '../client/src/creature-models-logic.js';
 import { CreatureRig } from '../client/src/creatures.js';
 import { ALIEN_TYPES, ALIENS } from '../shared/game/aliens-data.js';
 import { PET_KINDS, PETS } from '../shared/game/pets-data.js';
+import { WORKER_KINDS, WORKERS } from '../shared/game/workers-data.js';
 
-const KINDS = [...ALIEN_TYPES, ...PET_KINDS];
+const KINDS = [...ALIEN_TYPES, ...PET_KINDS, ...WORKER_KINDS, ...Object.values(UNIT_LOOKS).flat().filter(Boolean)];
 
-test('every alien type and pet kind has an entry: a model, or null for the procedural fallback', () => {
+test('every alien type, pet kind and hired worker and war machine has an entry: a model, or null for the procedural fallback', () => {
   for (const k of KINDS) assert.ok(k in CREATURE_MODELS, `${k} has no entry in CREATURE_MODELS`);
   assert.deepEqual(checkSpecs(CREATURE_MODELS, KINDS.filter((k) => CREATURE_MODELS[k])), []);
   for (const k of Object.keys(CREATURE_MODELS)) assert.ok(KINDS.includes(k), `${k} is not a creature kind`);
@@ -40,8 +41,8 @@ test('the models are sized to the hit boxes (presentation never drifts far from 
     const s = CREATURE_MODELS[k], d = ALIENS[k];
     assert.ok(s.height >= d.height * 0.6 && s.height <= d.height * 1.6, `${k}: model height ${s.height} vs hit box ${d.height}`);
   }
-  for (const k of PET_KINDS) {
-    const s = CREATURE_MODELS[k], d = PETS[k];
+  for (const k of [...PET_KINDS, ...WORKER_KINDS]) {
+    const s = CREATURE_MODELS[k], d = PETS[k] ?? WORKERS[k];
     assert.ok(s.height >= d.height * 0.6 && s.height <= d.height * 1.6, `${k}: model height ${s.height} vs hit box ${d.height}`);
   }
 });
@@ -130,6 +131,19 @@ function fakeRig(extra = {}) {
   const spec = { model: 'x', height: 4, tint: '#808080', glow: ['#102030', 1], clips: { idle: 'Idle', walk: 'Walk', attack: 'Punch', hit: 'Hit', death: 'Death' }, stride: 2, strike: 0.5, flash: '#ff0000', ...extra };
   return new CreatureRig(spec, { root, clips, dims: new THREE.Vector3(1, 2, 1), floor: -1 });
 }
+
+test('rig: a job loops until it moves on, also after a hit', () => {
+  const r = fakeRig(), z = () => r.body.children[0].position.z;
+  r.spec.clips.dig = 'Punch';
+  for (let i = 0; i < 30; i++) { r.setLoop('dig'); r.update(0.1); }          // 3 s of a 0.8 s clip: still going
+  const a = z(); r.setLoop('dig'); r.update(0.1);
+  assert.notEqual(z(), a);
+  r.hit();
+  for (let i = 0; i < 12; i++) { r.setLoop('dig'); r.update(0.1); }
+  assert.equal(r.cur, r.action('Punch'), 'back at work after the hit');
+  r.setLocomotion(2);
+  assert.equal(r.cur, r.action('Walk'));
+});
 
 test('rig: scale to the height, stand on the ground, face -Z, own materials', () => {
   const r = fakeRig();

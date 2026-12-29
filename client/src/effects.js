@@ -338,6 +338,14 @@ export class Effects {
     this.vfx.beam([x, y, z], [x, y + 160, z], color, delay, 0.35, 1.5, 1.1, 0.35);
   }
 
+  /** Supply Drop: a disc where the crate will land and a column of light that lasts until it does. */
+  supplyDrop(x, y, z, team, delay) {
+    const def = POWERS.supply, color = TEAMS[team].color;
+    this.vfx.telegraph(x, y, z, def.radius, delay, color);
+    this.vfx.beam([x, y, z], [x, y + 120, z], '#ffc04a', delay, 0.3, 1.2, 0.9, 0.3);
+    this.vfx.pulse(x, y + 0.3, z, 1, def.radius * 2, 1, color, 0.9, 0.08);
+  }
+
   strikeImpact(pos) {
     this.vfx.beam([pos[0], pos[1] + 320, pos[2]], pos, '#ffffff', 0.7, 3.2, -0.6, 1.5, 0.95);
     this.vfx.explosion(pos, POWERS.strike.radius, '#9fe8ff', this.terrain.heightAt(pos[0], pos[2]));

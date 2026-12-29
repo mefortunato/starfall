@@ -129,7 +129,7 @@ Armory and Nanotech Lab together unlock the **Rail Lance**.
 | Stronghold III / War Hall III | 1200 flux, 90 s | II, and a Nanotech Lab or a Siege Foundry | the top unit; the Bastion Cannon (with a Siege Foundry) |
 
 Commander powers: **Orbital Lance / Skyfall Barrage**
-(delayed bombardment, 350 flux) and **Nano Surge / Patch Wave** (heals soldiers and repairs structures, 200 flux).
+(delayed bombardment, 350 flux) and **Nano Surge / Patch Wave** (heals soldiers and repairs structures, 200 flux). Two perk capstones add to a team: **Requisition** gives the commander **Supply Drop** (**.** key, 250 flux: a crate of Tier 3 gear on any spot), and with **Tamer** a cleared nest near your territory sends a brood to fight for you until it regrows.
 
 ### AI
 

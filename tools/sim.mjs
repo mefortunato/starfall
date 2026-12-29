@@ -171,7 +171,8 @@ const alienLines = () => m.teams.map((t) => {
   const lv = m.pperks ? soldiersOf.map((p) => m.pperks.level(p)) : [];
   const ps = m.pperks ? pperkSummary(m, soldiersOf) : null;
   return `  aliens team ${id}: killed ${alien.kills[id]} (raiders ${alien.raiders[id]}) | nests cleared ${fmt(alien.nests[id])} `
-    + `| alien level ${m.perks?.level(id) ?? '-'} | cards ${cards}\n`
+    + `| alien level ${m.perks?.level(id) ?? '-'} | cards ${cards}`
+    + (m.tamer ? ` | tamed broods ${m.tamer.stats.broods[id]} | supply drops ${m.requisition.stats.drops[id]}\n` : '\n')
     + `  AI team ${id}: hunting parties ${fmt(ai.parties || {})} | raid defences ${ai.raids || 0}\n`
     + `  pperks team ${id}: levels ${lv.join(' ') || '-'} (avg ${lv.length ? (lv.reduce((a, b) => a + b, 0) / lv.length).toFixed(1) : 0})`
     + (ps ? ` | builds ${ps.builds.join(' ')} | keystones ${fmt(ps.keystones)} | diversity ${ps.diversity}/${soldiersOf.length} | rerolls ${ps.rerolls}` : '')

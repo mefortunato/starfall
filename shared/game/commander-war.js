@@ -4,6 +4,7 @@
 // ai.stats.war feeds tools/sim.mjs: { jobs, saves, orders, musters, scans, blackouts }.
 
 import { STRUCTURES, POWERS } from './data.js';
+import { REQUISITION } from './perks-data.js';
 import { intelOf } from './ai-vision.js';
 import { WAR } from './commander-war-data.js';
 import { RESEARCH, jobDef } from './production-data.js';
@@ -188,12 +189,26 @@ function powers(ai) {
     const at = m.combat.resolve(blind.order.id)?.pos;
     if (at && m.usePower(team, 'scan', at.x, at.z) === true) { ai.scanAt = m.time; warStats(ai).scans++; }
   }
+  if (can('supply') && T.flux >= m.powerCost(team, 'supply') + REQUISITION.ai.reserve) supplyDrop(ai);
   if (ai.wave?.phase !== 'push' || !can('blackout')) return;
   const mates = [...m.players.values()].filter((p) => p.alive && p.team === team && p.role === 'soldier');
   const turrets = intelOf(m, team).structures().filter((s) => STRUCTURES[s.type].turret && mates.filter((p) => flat(p.pos, s) < WAR.blackout.near).length >= 2);
   let best = null, bn = WAR.blackout.turrets - 1;
   for (const s of turrets) { const n = turrets.filter((o) => flat(o, s) < POWERS.blackout.radius).length; if (n > bn) { bn = n; best = s; } }
   if (best && m.usePower(team, 'blackout', best.x, best.z) === true) warStats(ai).blackouts++;
+}
+
+/** Requisition: a Supply Drop in the middle of a group of its soldiers that has no enemy near. */
+function supplyDrop(ai) {
+  const m = ai.m, team = ai.team, S = REQUISITION.ai;
+  const men = [...m.players.values()].filter((p) => p.alive && p.role === 'soldier');
+  const mates = men.filter((p) => p.team === team), foes = men.filter((p) => p.team !== team && (!m.vision || m.vision.canSee(team, p)));
+  for (const p of mates) {
+    const group = mates.filter((q) => flat(q.pos, p.pos) < S.group);
+    if (group.length < S.mates || foes.some((q) => flat(q.pos, p.pos) < S.safe)) continue;
+    m.usePower(team, 'supply', p.pos.x, p.pos.z);
+    return;
+  }
 }
 
 /** Feints (§17.27): a second set of horns just after its own assault went in, or while its own base is under attack, to pull people off it. */
