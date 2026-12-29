@@ -21,6 +21,7 @@ Needs Node 20 or newer (22.13 or newer if you use a local SQLite file for accoun
 | `WORLD_SEED` | 20261204 | Map of the first match (each later match uses the next seed) |
 | `TEAM_SIZE` | 5 | Soldiers per team (bots fill empty seats) |
 | `BOT_SKILL` | 0.5 | 0 to 1 |
+| `ONLINE_MAP` | alternate | Map of the default public match: `alternate` (the two maps take turns, one game each), `passes` or `braid` |
 | `DISABLE_ONLINE` | off | `1` refuses online joins with a clear message; the menu shows "Online is off, play solo". Solo play is unaffected (it runs in the browser) |
 | `MAX_PLAYERS` | 20 | People in the match; the next person is told the server is full |
 | `MAX_CONNECTIONS` | 40 | Open sockets, joined or not |

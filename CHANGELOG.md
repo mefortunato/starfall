@@ -3,6 +3,11 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## Both maps online · v0.2 · 29 December 2026
+
+### Changed
+- **Join online battle** now takes the two maps in turn: one game on The Passes, the next on The Braid.
+
 ## The Braid · v0.2 · 29 December 2026
 
 A second map. Pick it under **Map** on the Play page, or when you create a match in the match browser.

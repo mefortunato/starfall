@@ -74,12 +74,12 @@ export function matchArgs(s) {
 const nearest = (table, v) => Object.keys(table).reduce((a, b) => (Math.abs(table[b] - v) < Math.abs(table[a] - v) ? b : a));
 
 /** The default public match's settings from the server config (the one-click ?online flow), as public ids plus raw Match args. */
-export function defaultMatchSettings(cfg) {
+export function defaultMatchSettings(cfg, map = SETTING_DEFAULTS.map) {
   const budgetId = own(SETTING_OPTIONS.budget, String(cfg.budget)) ? String(cfg.budget) : 'fresh';
   const s = {
     budget: budgetId, size: cfg.soldiers, skill: nearest(SETTING_OPTIONS.skill, cfg.skill), fields: 'auto',
     pressure: own(SETTING_OPTIONS.pressure, String(cfg.pressure)) ? String(cfg.pressure) : 'normal',
-    map: SETTING_DEFAULTS.map,
+    map,
   };
   const args = matchArgs(s);
   args.skill = cfg.skill; // the exact number, not the nearest preset
@@ -102,6 +102,10 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
   const tickBudget = cfg.tickBudgetMs ?? LOBBY.tickBudgetMs;
   const maxOwed = cfg.maxOwedTicks ?? LOBBY.maxOwedTicks;
   let main = null, mainSeed = cfg.seed >>> 0, pass = 0;
+  // The public match's map: one fixed by ONLINE_MAP, else the maps take turns, one game each, from `firstMap`.
+  const maps = Object.keys(SETTING_OPTIONS.map);
+  const fixedMap = maps.includes(cfg.onlineMap) ? cfg.onlineMap : null;
+  let mainMap = fixedMap ?? (maps.includes(cfg.firstMap) ? cfg.firstMap : SETTING_DEFAULTS.map);
   const stats = { passes: 0, ticks: 0, skipped: 0, passMs: 0, passMsMax: 0, tickMsMax: 0 };
   const wall = () => Date.now();
 
@@ -152,7 +156,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
   /** The default public match (created on first need; it is never closed, only restarted when it ends). */
   function ensureMain() {
     if (main && !main.closed) return main;
-    const d = defaultMatchSettings(cfg);
+    const d = defaultMatchSettings(cfg, mainMap);
     main = addEntry({ id: MAIN_ID, name: 'Public match', settings: d.settings, args: d.args, seed: mainSeed, owner: null, isMain: true });
     return main;
   }
@@ -448,6 +452,8 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     if (e.matchId) outcomes?.releaseMatch?.(e.matchId);
     mainSeed = (mainSeed + 1) >>> 0;
     e.seed = mainSeed;
+    if (!fixedMap) mainMap = maps[(maps.indexOf(mainMap) + 1) % maps.length];
+    ({ settings: e.settings, args: e.args } = defaultMatchSettings(cfg, mainMap));
     e.endedAt = null;
     e.aimFlagged = new Set();
     e.match = makeMatch(e); // a new matchId and seats: the next game's gear is a fresh request
@@ -546,7 +552,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
   }
 
   return {
-    handle, route, prepareBring, quickJoin, create, join, leave, drop, list, step, sweep, close, ensureMain, stats,
+    handle, route, prepareBring, quickJoin, create, join, leave, drop, list, step, sweep, close, ensureMain, restartMain, stats,
     setOutcomes(o) { outcomes = o; },
     setCareer(c) { career = c; },
     /** Call before the sockets are closed on shutdown. */
