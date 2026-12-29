@@ -31,10 +31,11 @@ export default function gameMenu(game) {
   const settings = h('button', 'ghost', T.settings);
   const howTo = h('button', 'ghost', T.howTo);
   const report = h('button', 'ghost', T.report);
+  const people = h('button', 'ghost', T.people);
   const leave = h('button', 'ghost gm-leave', T.leave);
   const note = h('p', 'gm-note');
-  for (const [b, id] of [[resume, 'resume'], [settings, 'settings'], [howTo, 'howto'], [report, 'report'], [leave, 'leave']]) { b.type = 'button'; b.dataset.gm = id; }
-  panel.append(h('h2', null, T.title), state, resume, settings, howTo, report, leave, note, h('p', 'gm-hint', T.hint));
+  for (const [b, id] of [[resume, 'resume'], [settings, 'settings'], [howTo, 'howto'], [report, 'report'], [people, 'people'], [leave, 'leave']]) { b.type = 'button'; b.dataset.gm = id; }
+  panel.append(h('h2', null, T.title), state, resume, people, settings, howTo, report, leave, note, h('p', 'gm-hint', T.hint));
   back.append(panel);
   document.getElementById('hud')?.append(back);
 
@@ -58,6 +59,7 @@ export default function gameMenu(game) {
   const show = () => {
     open = true;
     back.hidden = false;
+    people.hidden = !game.social?.available; // online only (systems/social.js)
     resetLeave();
     game.controls?.releaseAll(); // held keys, buttons and the locked cursor
     game.keys?.clear();
@@ -75,6 +77,7 @@ export default function gameMenu(game) {
   };
 
   resume.onclick = () => { sfx.ui(); close(); };
+  people.onclick = () => { sfx.ui(); close(); game.social?.open(); };
   settings.onclick = () => {
     sfx.ui();
     open = false; back.hidden = true; settingsOut = true; // stays paused while the settings are open
