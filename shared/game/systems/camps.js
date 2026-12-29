@@ -27,12 +27,11 @@
 
 import { SEA_LEVEL } from '../../constants.js';
 import { mulberry32 } from '../../terrain.js';
-import { SUPPLY_SITES } from '../loot-data.js';
 import { CAMPS as D, campPairs, mobCount, mixAt, reflectFraction, campTierWeights } from '../camps-data.js';
 import { ALIENS } from '../aliens-data.js';
 import { ARMOR_FAMILIES, ARMOR_PIECES, rollItem } from '../items.js';
 import { bandFor } from './loot.js';
-import { walkableOn } from '../lanes.js';
+import { walkableOn, supplySites } from '../lanes.js';
 import { LANES } from '../lanes-data.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -74,7 +73,7 @@ export function campSites(map, terrain) {
   const cu = Math.cos(map.angle), su = Math.sin(map.angle);
   const toWorld = (u, v) => ({ x: u * cu - v * su, z: u * su + v * cu });
   const supply = [];
-  for (const s of SUPPLY_SITES) {
+  for (const s of supplySites(map)) {
     const a = toWorld(s.u, s.v);
     supply.push(a, { x: -a.x, z: -a.z });
   }

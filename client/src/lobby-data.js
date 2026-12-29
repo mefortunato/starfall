@@ -22,15 +22,16 @@ export const ACCOUNT_TEXT = {
 };
 
 export const OPTIONS = {
+  map: [['passes', 'The Passes', 'Four lanes, one hub'], ['braid', 'The Braid', 'Crossroads and back doors']],
   budget: [['fresh', 'Fresh', 'No gear'], ['skirmish', 'Skirmish', 'A few pieces'], ['veteran', 'Veteran', 'A full kit'], ['unlimited', 'Unlimited', 'Anything goes']],
   skill: [['recruit', 'Recruit', 'Forgiving'], ['veteran', 'Veteran', 'Fair fight'], ['elite', 'Elite', 'Sharp']],
   fields: [['3', 'Three', 'Short match'], ['5', 'Five', 'Full map']],
   pressure: [['low', 'Low', 'Slow aliens'], ['normal', 'Normal', 'Standard'], ['high', 'High', 'Fast aliens']],
 };
-export const OPTION_TITLES = { budget: 'Gear budget', skill: 'Bot skill', fields: 'Control Fields', pressure: 'Alien pressure' };
+export const OPTION_TITLES = { map: 'Map', budget: 'Gear budget', skill: 'Bot skill', fields: 'Control Fields', pressure: 'Alien pressure' };
 export const SIZE = { min: 2, max: 10 };
 export const NAME_MAX = 24;
-export const DEFAULT_SETTINGS = { budget: 'skirmish', size: 5, skill: 'veteran', fields: '5', pressure: 'normal' };
+export const DEFAULT_SETTINGS = { budget: 'skirmish', size: 5, skill: 'veteran', fields: '5', pressure: 'normal', map: 'passes' };
 
 export const LOBBY_UI = {
   pollMs: 3000,

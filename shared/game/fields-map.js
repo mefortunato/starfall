@@ -11,10 +11,8 @@
 
 import { SEA_LEVEL } from '../constants.js';
 import { mulberry32, Terrain } from '../terrain.js';
-import { SUPPLY_SITES } from './loot-data.js';
 import { FIELDS as F } from './fields-data.js';
-import { terrainOpts, walkableOn, onLanes } from './lanes.js';
-import { LANES } from './lanes-data.js';
+import { terrainOpts, walkableOn, onLanes, supplySites } from './lanes.js';
 
 /** The id of the flat (map.flats entry) under a field. */
 export const fieldFlatId = (f) => `field${f.n}`;
@@ -58,7 +56,7 @@ export function generateFields(map, { count = null } = {}) {
   const terrain = new Terrain(map.seed, terrainOpts(map));
   const room = F.zoneRadius + 2; // lane maps: m of walkable ground to spare around the tower
   const supply = [];
-  for (const s of SUPPLY_SITES) {
+  for (const s of supplySites(map)) {
     const a = toWorld(s.u, s.v);
     supply.push(a, { x: -a.x, z: -a.z });
   }
@@ -119,7 +117,7 @@ export function generateFields(map, { count = null } = {}) {
     return toUV(onLanes(map, f, room));
   };
   const layout = map.lanes
-    ? { centre: [0, LANES.centreField.v], flank: laneSite('flank'), home: laneSite('home') }
+    ? { centre: [0, map.lanes.centreV], flank: laneSite('flank'), home: laneSite('home') }
     : { centre: [F.centre.u, F.centre.v], flank: F.flank, home: F.home };
 
   const sites = [];                   // { kind, side, x, z, pad, type, mate }

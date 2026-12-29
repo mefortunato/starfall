@@ -23,9 +23,10 @@ const WELL_LAYOUT = [
  * opts.outposts = false: a map without abandoned outposts (tests that need open flat ground; see match settings).
  * opts.fields: 3 | 5 forces the number of Control Fields, true (default) lets the seed pick (5 on a lane map: one per lane and
  *   the centre), false = a map without fields.
+ * opts.layout = 'passes' (default) | 'braid': which lane network (lanes-data.js MAPS).
  * opts.lanes = false: the open map (no lanes, no cliffs; tests that need open ground). Default: the lane network (lanes.js).
  */
-export function generateMap(seed, { outposts = true, fields = true, lanes = true } = {}) {
+export function generateMap(seed, { outposts = true, fields = true, lanes = true, layout = 'passes' } = {}) {
   const rnd = mulberry32(seed ^ 0x5eed);
   const angle = rnd() * Math.PI * 2;
   const cu = Math.cos(angle), su = Math.sin(angle);
@@ -40,7 +41,7 @@ export function generateMap(seed, { outposts = true, fields = true, lanes = true
   });
 
   // Lanes (lanes.js): drawn from a stream of their own, before anything is placed, so everything else can keep to them.
-  const net = lanes ? generateLanes({ seed, angle, bases }) : null;
+  const net = lanes ? generateLanes({ seed, angle, bases, layout }) : null;
   const wells = [];
   WELL_LAYOUT.forEach(([u0, v0], i) => {
     const u = u0 + (rnd() - 0.5) * 24, v = v0 + (rnd() - 0.5) * 30; // drawn on every map, so the stream after the wells is the same

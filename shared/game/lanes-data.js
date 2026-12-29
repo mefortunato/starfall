@@ -62,5 +62,50 @@ export const LANES = {
   names: { lanes: [['Cinder Pass', 'Thorn Pass'], ['Gale Pass', 'Frost Pass']], hub: 'The Confluence' }, // lanes: [team 0's two, team 1's two]
   // The AI commander's defence of its gates (commander.js): walls across each access lane at `wallAt` m from the stronghold
   // (inside its territory), leaving a gap in the middle for its own soldiers, and turrets just behind them.
-  defence: { wallAt: [70, 67, 73], gap: 7, turretAt: 54, turretSpread: 8 },
+  defence: { posternNear: 20, wallAt: [70, 67, 73], gap: 7, turretAt: 54, turretSpread: 8 },
 };
+
+// The second map, "The Braid" (docs/DESIGN.md §8.8; generator: lanes-braid.js). Two strands run from keep to keep and cross
+// three times (the near knot of each side and the Crown in the middle), and two long narrow back roads run round the outside
+// into a postern gate behind each stronghold. Team 0's half in (u, v), for the v > 0 side: the other side is its mirror image
+// and team 1's half the point reflection. Cliffs, edges, nav and placement rules are shared with LANES above.
+export const BRAID = {
+  crown: { radius: 100, fieldV: 76 },  // the middle crossing: the Tyrant's lair, and the centre field off to one side of it
+  gate: { angle: [0.68, 0.82], from: 30, to: 110, halfWidth: 12 },   // front gates: a strand leaves through each
+  strand: {                                                          // gate → bulge → near knot → far bulge (other side) → Crown
+    bulge: { u: [-250, -238], v: [116, 130], halfWidth: 21 },
+    knot: { u: [-180, -170], halfWidth: 36 },                        // both strands cross here; its Control Field is the choke
+    cross: { u: [-96, -84], v: [136, 150], halfWidth: 18 },
+  },
+  postern: { angle: [2.02, 2.18], from: 30, to: 112, halfWidth: 9 }, // back gates: rad off the line to the enemy
+  road: {                                                            // the back road past its postern, to the middle of its side
+    points: [{ u: -390, v: 196 }, { u: -300, v: 252 }, { u: -165, v: 258 }],
+    mid: { v: 250, halfWidth: 34 },                                  // the clearing that holds the road's Control Field
+    jitter: 8, halfWidth: 11,
+  },
+  rung: { halfWidth: 10 },                                           // from a road's middle down to the strand bulges either side
+  field: { roadU: -20 },                                             // the road fields stand this far to their owner's side of the middle
+  pockets: { radius: [36, 40], overlap: 8, strandT: 0.66, roadT: [0.3, 0.6, 0.86] },
+  // Flux wells of team 0 (team 1 gets the reflection).
+  wells: [
+    { u: -372, v: -6 },    // natural: behind the stronghold
+    { u: -232, v: 108 },   // one strand's bulge
+    { u: -230, v: -112 },  // the other's
+    { u: -76, v: -112 },   // forward, past the near knot
+    { u: -240, v: 256 },   // out on a back road: far from everyone's eyes
+  ],
+  wellJitter: 5,
+  // Supply drop sites (u, v), each with its point reflection (loot-data.js SUPPLY_SITES is the open map's): the road
+  // middles, the Crown and between the Crown and a near knot.
+  supply: [{ u: 72, v: 248 }, { u: 60, v: 4 }, { u: -122, v: 0 }],
+  names: { lanes: [['Warp Run', 'Weft Run', 'Kite Road', 'Adder Road'], ['Shuttle Run', 'Selvage Run', 'Heron Road', 'Otter Road']], hub: 'The Crown' },
+  // The AI commander's back road assaults (commander.js): every `every`-th wave that knows the enemy stronghold gathers on a
+  // back road `short` share of the way from its middle to the enemy's postern, and goes in from behind.
+  backAttack: { every: 3, after: 420, t: 0.45, wait: 160 },
+};
+
+/** The maps a match can be played on (match setting `map`). */
+export const MAPS = [
+  { id: 'passes', name: 'The Passes' },
+  { id: 'braid', name: 'The Braid' },
+];
