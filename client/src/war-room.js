@@ -2,7 +2,7 @@
 // the job cards of a structure, control groups, what a right-click means for selected units, and the advisor's phase and suggestions.
 
 import { STRUCTURES, structureName } from '../../shared/game/data.js';
-import { RESEARCH, RESEARCH_IDS, UPGRADES, jobsAt, jobDef, jobName, PRODUCTION, PRODUCTION_TEXT as T } from '../../shared/game/production-data.js';
+import { RESEARCH, RESEARCH_IDS, UPGRADES, jobsAt, jobDef, jobName, missingStructures, PRODUCTION, PRODUCTION_TEXT as T } from '../../shared/game/production-data.js';
 import { ADVISOR as A, GROUPS } from './war-room-data.js';
 
 /** Is a research done or queued anywhere? st: the `prod` state { done, q, mk, sup }. */
@@ -22,8 +22,8 @@ export function jobCards(d, st, { team, flux, tech }) {
     if (def.kind === 'upgrade' && st.mk.some(([sid]) => sid === d.id)) return lock('done', null);
     if (def.kind === 'upgrade' && q.some((j) => j[0] === 'mk2')) return lock('busy', null);
     if (d.progress < 1) return lock('locked', T.building);
-    const need = (def.req ?? []).filter((r) => !tech.has(r));
-    if (need.length) return lock('locked', T.needs(need.map((r) => structureName(r, team)).join(', ')));
+    const need = missingStructures(def, tech, team);
+    if (need) return lock('locked', T.needs(need));
     const after = (def.after ?? []).filter((r) => !st.done.includes(r));
     if (after.length) return lock('locked', T.needs(after.map((r) => RESEARCH[r].names[team]).join(', ')));
     if (def.group && RESEARCH_IDS.some((r) => r !== def.key && RESEARCH[r].group === def.group && isBusy(st, r))) return lock('locked', T.exclusive);

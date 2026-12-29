@@ -8,9 +8,9 @@
 // Wire (docs/ARCHITECTURE.md): client -> match `prod` { op: 'queue' | 'cancel' | 'rally', sid, job?, i?, x?, z? }; match -> own team `prod`
 //   (the whole state, only when it changed); welcome.sys.production is the same record.
 
-import { STRUCTURES, structureName } from '../data.js';
+import { STRUCTURES, otherTeam } from '../data.js';
 import { combineStats } from '../stats.js';
-import { PRODUCTION as P, RESEARCH, PRODUCTION_TEXT as T, UPGRADES, jobDef, jobName } from '../production-data.js';
+import { PRODUCTION as P, RESEARCH, RESEARCH_IDS, PRODUCTION_TEXT as T, UPGRADES, jobDef, jobName, missingStructures } from '../production-data.js';
 import { SUPPLY } from '../warband-data.js';
 
 const r1 = (v) => Math.round(v * 10) / 10;
@@ -25,6 +25,8 @@ export default function production(match) {
 
   const has = (team, id) => done[team].has(id);
   const mark2 = (s) => s.mk === 2;
+  /** The team's stronghold tier, 1 to 3. */
+  const tierOf = (team) => RESEARCH_IDS.reduce((n, id) => (has(team, id) ? Math.max(n, RESEARCH[id].tier ?? 1) : n), 1);
   function fx(team, key) {
     let n = 0;
     for (const id of done[team]) n += RESEARCH[id].fx[key] ?? 0;
@@ -58,8 +60,8 @@ export default function production(match) {
     if (s.progress < 1) return T.building;
     const q = queues.get(sid) ?? [];
     if (q.length >= P.queue) return T.full;
-    const need = (def.req ?? []).filter((r) => !match.teams[team].tech.has(r));
-    if (need.length) return T.needs(need.map((r) => structureName(r, team)).join(', '));
+    const need = missingStructures(def, match.teams[team].tech, team);
+    if (need) return T.needs(need);
     if (def.kind === 'research') {
       if (busy(team, def.key)) return T.known;
       const after = (def.after ?? []).filter((r) => !has(team, r));
@@ -109,6 +111,18 @@ export default function production(match) {
     return { ok: true };
   }
 
+  /** A tier is up: the team's tech and everyone's view of its stronghold change. */
+  function raise(team) {
+    match.refreshTech(team);
+    match.broadcast({ t: 'tier', team, tier: tierOf(team) });
+  }
+  /** Research `id` at once, unpaid (tests and tools). */
+  function grant(team, id) {
+    done[team].add(id);
+    if (RESEARCH[id].tier) raise(team);
+    sync(team);
+  }
+
   function finish(s, j) {
     const team = s.team, def = j.def;
     if (def.kind === 'train') {
@@ -119,6 +133,10 @@ export default function production(match) {
     if (def.kind === 'research') {
       done[team].add(def.key);
       stats.research[team].push([def.key, Math.round(match.time)]);
+      if (def.tier) {
+        raise(team);
+        match.toTeam(otherTeam(team), { t: 'note', m: T.enemyTier(jobName(j.id, s.type, team)) });
+      }
       if (def.fx.soldierTaken) for (const p of match.players.values()) if (p.alive && p.team === team && p.role === 'soldier') match.refreshStats(p);
       if (def.fx.unitHp) match.warband?.refit(team);
     } else {
@@ -168,7 +186,7 @@ export default function production(match) {
     }
   }
 
-  match.production = { queue, cancel, check, has, busy, fx, mark2, supply, rally, stats, jobs: (sid) => (queues.get(sid) ?? []).map((j) => ({ id: j.id, left: j.left, kind: j.def.kind, key: j.def.key })), teamJobs: (team) => [...teamJobs(team)].map(({ s, j }) => ({ sid: s.id, id: j.id, kind: j.def.kind })) };
+  match.production = { queue, cancel, check, has, busy, tierOf, grant, fx, mark2, supply, rally, stats, jobs: (sid) => (queues.get(sid) ?? []).map((j) => ({ id: j.id, left: j.left, kind: j.def.kind, key: j.def.key })), teamJobs: (team) => [...teamJobs(team)].map(({ s, j }) => ({ sid: s.id, id: j.id, kind: j.def.kind })) };
 
   const say = (p, r) => { if (r.error) p.client?.send({ t: 'err', m: r.error }); };
   return {
@@ -198,6 +216,11 @@ export default function production(match) {
       match.teams[s.team].flux += q.reduce((n, j) => n + j.paid, 0) * P.lostRefund;
     },
 
+    teamTech(tech, team) {
+      for (const id of done[team]) if (RESEARCH[id].tier) tech.add(id);
+      return tech;
+    },
+
     teamIncome(amount, team, s) {
       return s?.type === 'extractor' ? amount * (1 + fx(team, 'extractorIncome')) * (mark2(s) ? 1 + UPGRADES.extractor.fx.income : 1) : amount;
     },
@@ -219,6 +242,6 @@ export default function production(match) {
       },
     },
 
-    welcome(p) { return state(p.team); },
+    welcome(p) { return { ...state(p.team), tiers: [tierOf(0), tierOf(1)] }; },
   };
 }

@@ -32,7 +32,7 @@ export const TRAINING = {
   sameBlow: 0.25,           // hits closer together than this are one strike
   crate: { base: ['armor.weave.chest', 'armor.scrapmail.chest'], tier: 1 },   // what lies in the crate, per team
   base: { flux: 600, buildTime: 9 },           // the commander's part: at least this much flux, and quick building
-  siege: { hp: 900, relay: 46, spread: 8 },    // the enemy stronghold's health, and how far from it your relay stands
+  siege: { hp: 700, relay: 46, spread: 8 },    // the enemy stronghold's health, and how far from it your relay stands
 };
 
 /**

@@ -6,6 +6,7 @@
 // Logic: systems/production.js (match.production). The AI commander's plan: commander-war-data.js.
 
 import { WARBAND } from './warband-data.js';
+import { structureName } from './data.js';
 
 export const PRODUCTION = {
   queue: 5,              // jobs one structure holds
@@ -19,7 +20,12 @@ export const PRODUCTION = {
 export const DOCTRINE = 'doctrine';
 
 export const RESEARCH = {
-  // ---- stronghold: the economy first, then the command tier
+  // ---- stronghold: its own tiers (`tier`: announced to both teams and shown on the building), then the economy and the command tier.
+  // `any`: one of these structures besides `req`. What a tier opens: the `req` lists in data.js and units-data.js.
+  hold2: { at: 'stronghold', cost: 600, time: 60, req: ['armory'], tier: 2, names: ['Stronghold II', 'War Hall II'], fx: {},
+    blurb: 'Opens the second unit, and the Breach Ram with a Siege Foundry. The enemy is told.' },
+  hold3: { at: 'stronghold', cost: 1200, time: 90, any: ['nanolab', 'siege'], after: ['hold2'], tier: 3, names: ['Stronghold III', 'War Hall III'], fx: {},
+    blurb: 'Opens the top unit, and the Bastion Cannon with a Siege Foundry. The enemy is told.' },
   deepbore: { at: 'stronghold', cost: 180, time: 40, names: ['Deep Bores', 'Longer Straws'], fx: { extractorIncome: 0.25 },
     blurb: 'Extractors earn 25% more flux.' },
   cargo: { at: 'stronghold', cost: 140, time: 30, names: ['Cargo Frames', 'Bigger Sacks'], fx: { carry: 30, haulerSpeed: 0.1 },
@@ -72,6 +78,12 @@ export function jobDef(id, type) {
   if (kind === 'research') return Object.hasOwn(RESEARCH, key) && RESEARCH[key].at === type ? { kind, key, ...RESEARCH[key] } : null;
   return null;
 }
+/** The names of the structures a job still lacks (`req` all of them, `any` one), or null. tech: the team's Set. */
+export function missingStructures(def, tech, team) {
+  const out = (def.req ?? []).filter((r) => !tech.has(r)).map((r) => structureName(r, team));
+  if (def.any && !def.any.some((r) => tech.has(r))) out.push(def.any.map((r) => structureName(r, team)).join(PRODUCTION_TEXT.or));
+  return out.length ? out.join(', ') : null;
+}
 /** The job ids a structure type offers, in menu order. */
 export function jobsAt(type) {
   const out = [];
@@ -92,6 +104,8 @@ export const PRODUCTION_TEXT = {
   marked: 'Already upgraded',
   poor: (n) => `Not enough flux: it costs ${n}`,
   needs: (what) => `Requires ${what}`,
+  or: ' or ',
+  enemyTier: (name) => `The enemy has raised a ${name}`,
   supply: (n) => `Not enough supply (${n} needed): build relays, hold fields or research Forward Command`,
   done: (name) => `${name} complete.`,
 };

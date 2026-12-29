@@ -30,7 +30,7 @@
 
 import { LANES } from './lanes-data.js';
 import { onLanes } from './lanes.js';
-import { STRUCTURES, POWERS, TEAMS } from './data.js';
+import { STRUCTURES, POWERS, TEAMS, STRONGHOLD_TIERS } from './data.js';
 import { canPlace } from './rules.js';
 import { commanderGearRng, generateModules } from './bot-gear.js';
 import { BOT_HUNT as BH, COMMANDER_BANK, ASSAULT, HOME_ALARM, WAVE } from './bots-data.js';
@@ -350,7 +350,7 @@ export class CommanderAI {
     }
     // A lost prerequisite comes first.
     for (let k = 0; k < 3; k++) {
-      const missing = (STRUCTURES[type].req || []).find((r) => !this.own(r).length);
+      const missing = (STRUCTURES[type].req || []).find((r) => STRUCTURES[r] && !this.own(r).length); // a stronghold tier cannot be built
       if (!missing) break;
       type = missing;
     }
@@ -366,6 +366,8 @@ export class CommanderAI {
     const def = STRUCTURES[type];
     const banked = team.flux >= COMMANDER_BANK.flux ? COMMANDER_BANK.extraCaps[type] ?? 0 : 0; // spend a late hoard
     if (this.own(type).length >= (CAPS[type] ?? 99) + banked) { this.step++; return; }
+    // A stronghold tier still to come (systems/production.js): this step is skipped, the cycle brings it round again.
+    if ((def.req || []).some((r) => STRONGHOLD_TIERS[r] && !team.tech.has(r))) { this.step++; return; }
     if ((def.req || []).some((r) => !team.tech.has(r)) && (def.req || []).every((r) => this.own(r).length)) return; // wait for tech
     // Sites on: it waits on its builders (open sites within what its workers can staff), and on a site that has stood stalled for long.
     const cs = this.m.construction;
