@@ -11,6 +11,16 @@ out there), so write it for players. Each heading is `## Title · version · dat
 ### Changed
 - Your race's second unit and the Breach Ram now need Stronghold II. The top unit and the Bastion Cannon need Stronghold III.
 
+## Marks of service · v0.2 · 29 December 2026
+
+### New
+- Feats now earn cosmetics: emblems for your breast and shoulder, painted markings, and hardware finishes. They work on every race, profession and armour set.
+- **Gear > Cosmetics** shows what earns each one and how far you are. Try any of them on before you have earned it.
+
+### Good to know
+- They are paint only. Nothing about how you play changes, and team colours, gear tiers and silhouettes look as before.
+- Progress counts from this release, in online matches while signed in.
+
 ## Bring your friends · v0.2 · 29 December 2026
 
 ### New
