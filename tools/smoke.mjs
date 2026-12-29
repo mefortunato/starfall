@@ -3298,7 +3298,7 @@ try {
       window.starfall.game.keybindScreen.open();
       return { sliders: document.querySelectorAll('input[data-sound]').length };
     });
-    if (ui.sliders !== 4) throw new Error(`the options screen should have 3 sliders and a mute box: ${JSON.stringify(ui)}`);
+    if (ui.sliders !== 5) throw new Error(`the options screen should have 4 sliders and a mute box: ${JSON.stringify(ui)}`);
     await page.screenshot({ path: path.join(out, 'audio-options.png') });
   });
 
