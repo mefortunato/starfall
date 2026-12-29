@@ -18,7 +18,10 @@ export const DRAFT = {
   poolMax: 48,
   // Contribution score (DESIGN §9): the draft order. A commander scores the median of the own team's soldiers, so the commander
   // lands in the middle of the order. Ties are broken by a seeded hash of the player id (tieSalt), never Math.random.
-  score: { damage: 0.1, kill: 50, assist: 20, banked: 30, built: 8 },
+  // Points per: damage dealt (hp), kill, assist, item banked, building completed (commander), Control Field captured (each
+  // soldier in the zone), field defended (held to the window's end after standing in it against an attacker), alien killed
+  // (per point of its alien XP value: a skitter 8, a Broodmother 80, the Tyrant 300), hp healed on team mates, hp repaired.
+  score: { damage: 0.1, kill: 50, assist: 20, banked: 30, built: 8, capture: 60, defend: 30, alienXp: 2, heal: 0.1, repair: 0.05 },
   tieSalt: 0x5d4af7,
   // Value of an item for the AI pick and the timeout pick: gear rating first, then tier, then the lowest pool id.
   value: { rating: 100, tier: 10 },

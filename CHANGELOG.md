@@ -3,6 +3,16 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## Marks of service · v0.2 · 29 December 2026
+
+### New
+- Feats now earn cosmetics: emblems for your breast and shoulder, painted markings, and hardware finishes. They work on every race, profession and armour set.
+- **Gear > Cosmetics** shows what earns each one and how far you are. Try any of them on before you have earned it.
+
+### Good to know
+- They are paint only. Nothing about how you play changes, and team colours, gear tiers and silhouettes look as before.
+- Progress counts from this release, in online matches while signed in.
+
 ## Hired hands and war machines · v0.2 · 29 December 2026
 
 ### New
@@ -26,6 +36,13 @@ out there), so write it for players. Each heading is `## Title · version · dat
 
 ### Good to know
 - Only matches from now on are counted. Solo matches and matches shorter than a minute are not. Only you can see your page.
+
+## Eyes and credit · v0.2 · 29 December 2026
+
+### Fixed
+- The **Window Intel** commander module works: your team hears of a field window 60 seconds ahead, the enemy 30.
+- The **Deep Scan** commander module works: every alien nest and loot crate shows on your team's minimap.
+- The end-of-match draft order now counts capturing and defending fields, killing aliens, healing and repairing, not only fighting and banking.
 
 ## Hands on the job · v0.2 · 28 December 2026
 
