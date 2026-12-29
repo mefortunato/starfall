@@ -34,7 +34,7 @@ function setup({ equip = {}, systems = [modules], seed = 5 } = {}) {
 }
 function spotFor(m, type, team = 0) {
   const b = m.map.bases[team];
-  const ctx = () => ({ ...m.placementContext(team), flux: 1e9, tech: new Set(['armory', 'nanolab', 'siege']) });
+  const ctx = () => ({ ...m.placementContext(team), flux: 1e9, tech: new Set(['armory', 'nanolab', 'siege', 'hold2', 'hold3']) });
   const near = [...m.map.wells].sort((u, v) => Math.hypot(u.x - b.x, u.z - b.z) - Math.hypot(v.x - b.x, v.z - b.z));
   if (type === 'extractor') for (const w of near) { const res = canPlace(ctx(), team, type, w.x, w.z, 0); if (res.ok) return res; }
   for (let r = 20; r < 70; r += 4) for (let a = 0; a < 6.28; a += 0.4) {

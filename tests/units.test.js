@@ -38,7 +38,7 @@ test('the first unit is quick and weak, the top one slow and strong, in attack a
   assert.ok(T1.swings.light.windup >= 0.4, 'a person can still answer the fastest swing');
 });
 
-function person({ tech = ['armory', 'nanolab'], credits = 1000, race = 'graven', loadout = { unit: 1, primary: null } } = {}) {
+function person({ tech = ['armory', 'nanolab', 'hold2', 'hold3'], credits = 1000, race = 'graven', loadout = { unit: 1, primary: null } } = {}) {
   const m = new Match({ seed: 9, soldiers: 1, settings: { combat: 'tab' } }), got = [];
   const c = m.addClient((x) => got.push(x));
   m.message(c, { t: 'join', deploy: true, name: 'Tester', race, team: 0, role: 'soldier', profession: 'ravager', loadout });
@@ -64,8 +64,9 @@ test('a deploy buys the chosen unit: its health, speed and weapon; death loses i
 });
 
 test('a unit needs its structures', () => {
-  assert.ok(unitUnlocked(1, new Set()) && !unitUnlocked(2, new Set()) && unitUnlocked(2, new Set(['armory'])) && !unitUnlocked(3, new Set(['armory'])));
-  assert.equal(person({ tech: ['armory'], loadout: { unit: 3 } }).p.unit, 2);
+  const has = (...t) => new Set(['armory', ...t]);
+  assert.ok(unitUnlocked(1, new Set()) && !unitUnlocked(2, new Set()) && !unitUnlocked(2, has()) && unitUnlocked(2, has('hold2')) && !unitUnlocked(3, has('hold2')) && unitUnlocked(3, has('hold2', 'hold3')));
+  assert.equal(person({ tech: ['armory', 'hold2'], loadout: { unit: 3 } }).p.unit, 2);
 });
 
 test('the stronghold services change the unit for the difference, keeping the share of health', () => {
@@ -80,7 +81,7 @@ test('the stronghold services change the unit for the difference, keeping the sh
   assert.deepEqual([p.unit, p.arsenal.cur], [2, T2.weapon]);
   assert.ok(Math.abs(p.hp / p.maxHp - 0.5) < 0.01);
   assert.equal(Math.round(before - p.credits), swapCost(have, want).net);
-  m.teams[0].tech.delete('nanolab');
+  m.teams[0].tech.delete('hold3');
   run(m, 6);
   assert.equal(m.services.requestSwap(p, { ...have, unit: 3 }).ok, false);
 });
@@ -184,10 +185,10 @@ test('a bot in a normal match answers a blow with its guard, by skill', () => {
 });
 
 test('the deploy sheet says why a unit cannot be fielded and what it falls back to', () => {
-  const all = new Set(['armory', 'nanolab']);
+  const all = new Set(['armory', 'hold2', 'hold3']);
   assert.equal(unitIssue({ unit: 1, tech: new Set(), credits: 0 }), null);
   assert.equal(unitIssue({ unit: 3, tech: all, credits: unitTier(3).cost }), null);
-  assert.deepEqual(unitIssue({ unit: 3, tech: new Set(['armory']), credits: 999 }), { kind: 'locked', fallback: 2 });
+  assert.deepEqual(unitIssue({ unit: 3, tech: new Set(['armory', 'hold2']), credits: 999 }), { kind: 'locked', fallback: 2 });
   assert.deepEqual(unitIssue({ unit: 3, tech: all, credits: unitTier(3).cost - 1 }), { kind: 'cost', fallback: 2 });
   assert.deepEqual(unitIssue({ unit: 2, tech: all, credits: 0 }), { kind: 'cost', fallback: 1 });
   assert.match(unitLines(unitTier(3), { hp: 160 })[1], new RegExp(`^${160 + unitTier(3).hp} health · 10% slower`));

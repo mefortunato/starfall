@@ -43,7 +43,7 @@ export function validateSettings(input) {
   if (typeof input !== 'object' || Array.isArray(input)) return { ok: false, field: 'settings' };
   for (const k of Object.keys(input)) if (!own(SETTING_DEFAULTS, k) && !RETIRED_SETTINGS.includes(k)) return { ok: false, field: k };
   const s = { ...SETTING_DEFAULTS };
-  for (const k of ['budget', 'skill', 'pressure', 'fields']) {
+  for (const k of ['budget', 'skill', 'pressure', 'fields', 'map']) {
     if (input[k] === undefined) continue;
     const v = input[k];
     if (typeof v !== 'string' && typeof v !== 'number') return { ok: false, field: k };
@@ -66,7 +66,7 @@ export function matchArgs(s) {
     skill: SETTING_OPTIONS.skill[s.skill],
     settings: {
       gearBudget: SETTING_OPTIONS.budget[s.budget], fields: SETTING_OPTIONS.fields[s.fields],
-      pressure: SETTING_OPTIONS.pressure[s.pressure],
+      pressure: SETTING_OPTIONS.pressure[s.pressure], map: SETTING_OPTIONS.map[s.map],
     },
   };
 }
@@ -79,6 +79,7 @@ export function defaultMatchSettings(cfg) {
   const s = {
     budget: budgetId, size: cfg.soldiers, skill: nearest(SETTING_OPTIONS.skill, cfg.skill), fields: 'auto',
     pressure: own(SETTING_OPTIONS.pressure, String(cfg.pressure)) ? String(cfg.pressure) : 'normal',
+    map: SETTING_DEFAULTS.map,
   };
   const args = matchArgs(s);
   args.skill = cfg.skill; // the exact number, not the nearest preset

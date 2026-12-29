@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { Builder } from './cities/kit.js';
 import { AUREX } from './structures-aurex.js';
 import { UNBOUND } from './structures-unbound.js';
+import { tierDressing } from './stronghold-tiers.js';
 import { STRUCTURES, TEAMS } from '../../shared/game/data.js';
 import { getQuality } from './quality.js';
 
@@ -105,8 +106,18 @@ export class StructureView {
     }
   }
 
+  /** The parts a stronghold's tier adds (stronghold-tiers.js). */
+  setTier(tier) {
+    if (tier === (this.tier ?? 1)) return;
+    this.tier = tier;
+    if (this.dressing) { this.inner.remove(this.dressing.group); this.dressing.dispose(); }
+    this.dressing = tierDressing(TEAMS[this.s.team].faction, tier, getQuality().kitDetail >= 0.5);
+    if (this.dressing) this.inner.add(this.dressing.group);
+  }
+
   update(dt, t, camPos) {
     this.model.update(dt, t);
+    this.dressing?.update(dt, t);
     if (this.model.head && this.aim !== null) {
       const local = this.aim - this.s.rot;
       const h = this.model.head;
@@ -123,6 +134,7 @@ export class StructureView {
   dispose() {
     this.scene.remove(this.group);
     this.model.dispose();
+    this.dressing?.dispose();
     this.holo.traverse((o) => o.geometry?.dispose());
     this.barTex.dispose();
     this.bar.material.dispose();

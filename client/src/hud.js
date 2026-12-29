@@ -550,7 +550,7 @@ export class Hud {
 
     const pw = $('cmd-powers');
     pw.replaceChildren();
-    POWER_IDS.forEach((id) => {
+    POWER_IDS.filter((id) => !POWERS[id].perk || g.perksUi?.owns(POWERS[id].perk)).forEach((id) => {
       const def = POWERS[id];
       const cd = Math.max(0, (info.cooldowns?.[id] || 0) - g.time);
       const why = g.assaultUi?.powerLock(id) ?? null; // §17.21: what it still needs

@@ -17,6 +17,7 @@ import { mixerRate } from '../creature-models-logic.js';
 import { CREATURE_VIEW } from '../creature-models-data.js';
 import { InstanceBatch } from '../actor-lod.js';
 import { sfx } from '../sfx.js';
+import { TEAMS } from '../../../shared/game/data.js';
 import { getQuality } from '../quality.js';
 import { ALIENS, TYRANT } from '../../../shared/game/aliens-data.js';
 import { VEY } from '../vfx-data.js';
@@ -45,6 +46,14 @@ export default function aliens(game) {
   const pipBatch = new InstanceBatch(root, g.disc, S.pip, 192);
   pipBatch.mesh.renderOrder = 4;
 
+  const tameBatches = [];
+  const teamRing = (t) => {
+    const b = new InstanceBatch(root, g.disc, new THREE.MeshBasicMaterial({ color: TEAMS[t].color, transparent: true, opacity: 0.55, depthWrite: false }), 24);
+    b.mesh.renderOrder = 4;
+    b.begin();
+    return b;
+  };
+
   let types = TYPES;
   const ents = new Map();      // idNum → alien view state
   const corpses = [];          // { group, t, model }
@@ -58,7 +67,7 @@ export default function aliens(game) {
 
   // ---------------------------------------------------------------- aliens
 
-  function make(id, type, x, y, z, yaw = 0, hp01 = 1, dormant = 0) {
+  function make(id, type, x, y, z, yaw = 0, hp01 = 1, dormant = 0, team = null) {
     const key = idNum(id);
     if (!Number.isFinite(key)) return null;
     let e = ents.get(key);
@@ -72,7 +81,7 @@ export default function aliens(game) {
     e = {
       key, name, model, group: model.root, sc, hp: hp01, anim: 0, phase: Math.random() * 6, speed: 0, mv: 0,
       atk: 0, atkDur: 0.3, hurt: 0, seed: key * 1.7, bar: null, lastSeen: performance.now(),
-      buf: [{ t: performance.now(), x, y, z, yaw, anim: 0 }], x, y, z, yaw, shown: true, dormant: !!dormant,
+      buf: [{ t: performance.now(), x, y, z, yaw, anim: 0 }], x, y, z, yaw, shown: true, dormant: !!dormant, team,
     };
     ents.set(key, e);
     model.root.position.set(x, y, z);
@@ -429,6 +438,7 @@ export default function aliens(game) {
     }
     for (const b of imps.values()) b.begin();
     pipBatch.begin();
+    for (const b of tameBatches) b?.begin();
     for (const e of ents.values()) {
       const d2 = e.d2, show = e.show;
       e.group.visible = show && e.full;
@@ -444,7 +454,11 @@ export default function aliens(game) {
       e.x = x; e.y = y; e.z = z; e.yaw = yaw;
       e.group.position.set(x, y + (e.rise || 0), z);
       e.group.rotation.y = yaw;
-      if (cmd) {
+      if (e.team !== null) { // a tamed brood (Tamer): its team's ring at its feet
+        const rr = VIEW.pipRadius[e.name];
+        (tameBatches[e.team] ??= teamRing(e.team)).add(x, y + 0.2, z, 0, rr, rr, rr);
+      }
+      if (cmd && e.team === null) {
         // From the commander's height a Vey is a few pixels: a glowing ground marker keeps it readable.
         const pr = VIEW.pipRadius[e.name] * Math.min(4, Math.max(1, Math.sqrt(d2) / 40));
         pipBatch.add(x, y + 0.2, z, 0, pr, pr, pr);
@@ -471,6 +485,7 @@ export default function aliens(game) {
     }
     for (const b of imps.values()) b.end();
     pipBatch.end();
+    for (const b of tameBatches) b?.end();
     const nestFar = (cmd ? q.actorFarCommander : q.actorFarRange) + 120;
     getHiveKit()?.beat(t);
     for (const v of nests.values()) {
@@ -526,7 +541,7 @@ export default function aliens(game) {
       const vey = ALIENS[e.name]?.stands ?? e.name;
       const r = vey === 'tyrant' ? 4 : vey === 'skitter' ? 1.3 : vey === 'spitter' ? 1.7 : 2.4;
       ctx.fillStyle = COL.mapHalo; ctx.fillRect(x - r - 1, y - r - 1, r * 2 + 2, r * 2 + 2); // dark halo so a Vey reads on green ground
-      ctx.fillStyle = COL.mapAlien; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      ctx.fillStyle = e.team === null ? COL.mapAlien : TEAMS[e.team].color; ctx.fillRect(x - r, y - r, r * 2, r * 2);
     }
     ctx.restore();
   }
@@ -541,7 +556,7 @@ export default function aliens(game) {
       const out = [];
       for (const e of ents.values()) {
         const d = ALIENS[e.name];
-        if (e.shown !== false && !e.dormant && d) out.push({ id: `a${e.key}`, name: d.name, x: e.x, y: e.y, z: e.z, radius: d.radius, height: d.perch?.[e.nestKind] ?? d.height, hp: e.hp });
+        if (e.shown !== false && !e.dormant && d) out.push({ id: `a${e.key}`, name: d.name, ...(e.team !== null && { team: e.team, sub: 'Tamed brood' }), x: e.x, y: e.y, z: e.z, radius: d.radius, height: d.perch?.[e.nestKind] ?? d.height, hp: e.hp });
       }
       return out;
     },
@@ -550,7 +565,7 @@ export default function aliens(game) {
       if (!data) return;
       if (data.types?.length) types = data.types;
       for (const n of data.nests || []) setNest(n);
-      for (const [id, type, x, y, z, yaw, hp01, dormant] of data.aliens || []) make(id, type, x, y, z, yaw, hp01, dormant);
+      for (const [id, type, x, y, z, yaw, hp01, dormant, team] of data.aliens || []) make(id, type, x, y, z, yaw, hp01, dormant, team ?? null);
     },
 
     onSnap(data) {
@@ -567,7 +582,7 @@ export default function aliens(game) {
 
     messages: {
       alienadd(msg) {
-        const e = make(msg.id, msg.type, msg.x, msg.y, msg.z, 0, 1);
+        const e = make(msg.id, msg.type, msg.x, msg.y, msg.z, 0, 1, 0, msg.m ?? null);
         if (e) {
           const p = e.group.position;
           particles.burst(p.x, p.y + 0.2, p.z, 8, COL.core, 2.5, 0.1, 0.5);
@@ -588,6 +603,7 @@ export default function aliens(game) {
       for (const e of [...ents.values()]) drop(e);
       for (const b of imps.values()) b.dispose();
       pipBatch.dispose(); impMat.dispose();
+      for (const b of tameBatches) { if (b) { b.mesh.material.dispose(); b.dispose(); } }
       for (const c of corpses) disposeAlien(c.model);
       for (const r of rings) r.mesh.material.dispose();
       particles.dispose(scene);

@@ -28,7 +28,7 @@ export const UNIT_TIERS = [
     cooldowns: { 'melee.dash': 6, 'melee.stagger': 5 },
   },
   {
-    tier: 2, style: 'Steady', weapon: 'arcblade', look: 'steady', hp: 60, speed: 0.97, cost: 150, req: ['armory'],
+    tier: 2, style: 'Steady', weapon: 'arcblade', look: 'steady', hp: 60, speed: 0.97, cost: 150, req: ['armory', 'hold2'],
     swings: {
       light: { dmg: 38, windup: 0.6, interval: 1.65, recover: 0.25, reach: 3.5, arc: 0.75 },
       lunge: { dmg: 38, windup: 0.6, interval: 1.8, recover: 0.35, reach: 3.5, arc: 0.7 },
@@ -38,7 +38,7 @@ export const UNIT_TIERS = [
     cooldowns: { 'melee.dash': 8, 'melee.stagger': 6 },
   },
   {
-    tier: 3, style: 'Crushing', weapon: 'breaker', look: 'heavy', hp: 130, speed: 0.9, cost: 350, req: ['armory', 'nanolab'],
+    tier: 3, style: 'Crushing', weapon: 'breaker', look: 'heavy', hp: 130, speed: 0.9, cost: 350, req: ['armory', 'hold3'],
     swings: {
       light: { dmg: 56, windup: 0.85, interval: 2.4, recover: 0.45, reach: 3.9, arc: 1.15, targets: 3, through: 0.35 },
       lunge: { dmg: 56, windup: 0.85, interval: 2.6, recover: 0.5, reach: 3.8, arc: 0.8, through: 0.35 },
