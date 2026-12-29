@@ -3,6 +3,15 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## The Braid · v0.2 · 29 December 2026
+
+A second map. Pick it under **Map** on the Play page, or when you create a match in the match browser.
+
+### New
+- Two lanes weave from base to base and cross three times. Every push up the front goes through a crossroads.
+- Two long back roads skip the crossroads and come into each base through a rear gate, behind the stronghold.
+- Control Fields stand on the crossroads and halfway along each back road.
+
 ## Higher ground · v0.2 · 29 December 2026
 
 ### New

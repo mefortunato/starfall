@@ -5,9 +5,8 @@
 
 import { SEA_LEVEL } from '../constants.js';
 import { mulberry32, Terrain } from '../terrain.js';
-import { SUPPLY_SITES } from './loot-data.js';
 import { nestFlats } from './nests.js';
-import { terrainOpts, onLanes, walkableOn, reservedSites } from './lanes.js';
+import { terrainOpts, onLanes, walkableOn, reservedSites, supplySites } from './lanes.js';
 import { LANES } from './lanes-data.js';
 import { OUTPOSTS as O } from './outposts-data.js';
 
@@ -276,7 +275,7 @@ export function generateOutposts(map, rng) {
   const room = O.radius + 4;            // lane maps: m of walkable ground to spare around the compound
   const reserved = reservedSites(map);  // lane maps: the lane fields' clearings stay free
   const supply = [];
-  for (const s of SUPPLY_SITES) {
+  for (const s of supplySites(map)) {
     const a = toWorld(s.u, s.v);
     supply.push(a, { x: -a.x, z: -a.z });
   }
@@ -304,7 +303,7 @@ export function generateOutposts(map, rng) {
   }
 
   const half0 = [];
-  O.sites.forEach(([u0, v0], i) => {
+  (map.lanes?.outpostSites ?? O.sites).forEach(([u0, v0], i) => {
     // Every roll is drawn whether or not the site is usable, so one dropped pair never shifts the others.
     const ju = (rng() - 0.5) * 2 * O.jitter.u, jv = (rng() - 0.5) * 2 * O.jitter.v;
     const yaw = rng() * Math.PI * 2;

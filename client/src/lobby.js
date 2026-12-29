@@ -41,7 +41,7 @@ export function rowModel(row) {
     joinable: !full && row.state !== 'ended',
     watchable: row.state !== 'ended',
     meta: [
-      LOBBY_UI.sizeLabel(s.size ?? '?'), budget ? budget.label : String(s.budget ?? ''), `${s.fields ?? '?'} fields`,
+      LOBBY_UI.sizeLabel(s.size ?? '?'), OPTIONS.map.find(([id]) => id === s.map)?.[1] ?? '', budget ? budget.label : String(s.budget ?? ''), `${s.fields ?? '?'} fields`,
       `${row.players ?? 0} ${row.players === 1 ? 'player' : 'players'}`, row.watching > 0 ? LOBBY_UI.watching(row.watching) : '', state,
     ].filter(Boolean),
   };

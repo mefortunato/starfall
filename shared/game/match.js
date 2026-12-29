@@ -57,7 +57,7 @@ export class Match {
     this.systems = [];
     this.combat = createCombat(this);
     this.rnd = mulberry32(this.seed ^ 0xbadc0de);
-    this.mapOpts = { outposts: this.settings.outposts !== false, lanes: this.settings.lanes !== false, fields: this.settings.fields === false ? false : (this.settings.fields === 3 || this.settings.fields === 5 ? this.settings.fields : true) };
+    this.mapOpts = { layout: this.settings.map === 'braid' ? 'braid' : 'passes', outposts: this.settings.outposts !== false, lanes: this.settings.lanes !== false, fields: this.settings.fields === false ? false : (this.settings.fields === 3 || this.settings.fields === 5 ? this.settings.fields : true) };
     this.map = generateMap(this.seed, this.mapOpts);
     this.terrain = mapTerrain(this.map);
     this.colliders = new Colliders();

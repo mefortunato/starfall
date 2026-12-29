@@ -18,11 +18,11 @@
 import { mulberry32 } from '../../terrain.js';
 import { SEA_LEVEL } from '../../constants.js';
 import { TEAMS } from '../data.js';
-import { walkableOn, onLanes } from '../lanes.js';
+import { walkableOn, onLanes, supplySites } from '../lanes.js';
 import { LANES } from '../lanes-data.js';
 import { rollItem, itemEffects, basesWhere } from '../items.js';
 import {
-  LOOT_SEED, DEFAULT_BUDGET, KIND_WEIGHTS, MAX_KILL_CHANCE, BANDS, SUPPLY_SITES, PLACEMENT, SUPPLY_NOTE,
+  LOOT_SEED, DEFAULT_BUDGET, KIND_WEIGHTS, MAX_KILL_CHANCE, BANDS, PLACEMENT, SUPPLY_NOTE,
 } from '../loot-data.js';
 
 /** The budget band for a gearBudget (number, Infinity for Unlimited; missing → DEFAULT_BUDGET). */
@@ -74,7 +74,7 @@ export function supplySitePairs(match) {
       offsets.push([Math.cos(a) * r, Math.sin(a) * r]);
     }
   }
-  return SUPPLY_SITES.map(({ u, v }) => {
+  return supplySites(match.map).map(({ u, v }) => {
     const at = (du, dv, sign) => toWorld(sign * (u + du), sign * (v + dv));
     for (const [du, dv] of offsets) {
       const a = at(du, dv, 1), b = at(du, dv, -1);

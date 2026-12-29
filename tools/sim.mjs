@@ -12,6 +12,7 @@
 //   node tools/sim.mjs [--seed 7] [--minutes 45] [--soldiers 5] [--skill 0.5] [--quiet] [--expect-end]
 //                      [--profile]   (per-phase p95/max and the slowest ticks' phase breakdown)
 //                      [--record DIR]   (saves the match as DIR/seed-N.replay.gz, to watch on the Replays page, and its figures as DIR/seed-N.json, for tools/balance.mjs)
+//                      [--map passes|braid]   (the lane layout)
 //                      [--budget N] [--sandbox] [--fields 0|3|5] [--no-workers]   (match settings: gear budget, sandbox mode, Control Fields off / forced size, no hired workers)
 
 import { Match } from '../shared/game/match.js';
@@ -32,7 +33,7 @@ const opt = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 
 const flag = (name) => args.includes(`--${name}`);
 const seed = opt('seed', 7), minutes = opt('minutes', 45), soldiers = opt('soldiers', 5), skill = opt('skill', 0.5);
 const quiet = flag('quiet'), profile = flag('profile');
-const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox'), workers: !flag('no-workers'), draft: true }; // draft: the end-of-match draft runs after the result (P5.3)
+const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox'), workers: !flag('no-workers'), draft: true, map: args.includes('--map') ? args[args.indexOf('--map') + 1] : 'passes' }; // draft: the end-of-match draft runs after the result (P5.3)
 if (flag('no-extras')) settings.extras = false; // §17.20 off: everybody carries guns, no profession extras
 if (args.includes('--fields')) settings.fields = opt('fields', 1) === 0 ? false : opt('fields', 1) === 3 || opt('fields', 1) === 5 ? opt('fields', 1) : true; // P3.1: --fields 0 = no Control Fields, 3 or 5 = that many
 
@@ -275,7 +276,8 @@ const laneLine = () => {
     && m.lanes.gates(t).some((g) => Math.hypot(s.x - g.x, s.z - g.z) < 40)).length);
   return `  lanes (DESIGN 8.7): ${m.map.lanes.name}, gate walls standing t0 ${gateWalls[0]} t1 ${gateWalls[1]}, climbs refused ${m.lanes.stats.refused} `
     + `| Breach Ram carriers spawned t0 ${ram.spawns[0]} t1 ${ram.spawns[1]}, ram structure damage t0 ${Math.round(ram.dmg[0])} t1 ${Math.round(ram.dmg[1])} `
-    + `(launcher t0 ${Math.round(ram.launcher[0])} t1 ${Math.round(ram.launcher[1])}), breaching blows ${m.melee?.stats.breaches ?? 0}`;
+    + `(launcher t0 ${Math.round(ram.launcher[0])} t1 ${Math.round(ram.launcher[1])}), breaching blows ${m.melee?.stats.breaches ?? 0}`
+    + (m.map.lanes.layout === 'braid' ? ` | at enemy rear gates t0 ${m.lanes.stats.postern[0]} t1 ${m.lanes.stats.postern[1]}, back road waves ${[0, 1].map((t) => m.teams[t].ai?.stats.backRoads ?? 0).join(' / ')}` : '');
 };
 // P4.3: each team's Vault (built when, placed / lost by the AI commander, items in it now) and the bots' banking.
 const vaultLine = () => {

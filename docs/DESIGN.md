@@ -596,6 +596,30 @@ stats). The ram is `WEAPONS.ram` (data.js) and `WEAPON_COMBAT.ram`; the Breachin
 systems/melee.js). Tests: `tests/lanes.test.js`, `tests/breach-ram.test.js`; `npm run sim` prints a lanes line (gate walls,
 refused climbs, ram carriers, ram and launcher structure damage, Breaching Blows).
 
+### 8.8 The Braid: the second map (owner request 2026-12-29)
+
+Match setting `map: 'braid'` (solo: **Map** on the Play page; online: the create form; `?map=braid`). The default stays the map of
+§8.7, now called **The Passes**. Terrain, cliffs, nav, the ram and the gate walls work as there; the shape is different.
+
+- **Two strands** leave each keep through two front gates, cross at that side's **near knot**, cross again at **the Crown** (the
+  Tyrant's lair and the centre field), then at the enemy's near knot. The highland between them leaves closed "eyes".
+- **Two back roads**, long and narrow, run round the outside into a **postern**, a rear gate behind each stronghold. They skip
+  all three crossings.
+- **Rungs** lead from the middle of each back road down to the strands either side of the Crown.
+- **Fields:** the centre in the Crown, one on each near knot, one in the middle of each back road.
+
+**What it asks of a commander.** A fort on the near knot's pads sits across both strands, so it does the work of two gate walls,
+but a back road goes round it. There are four keep gates to wall instead of two. A relay on a back road's field is a forward
+spawn (and assault point) on the way to the enemy's rear.
+
+**AI.** Walls go across all four gates (a narrow gate's walls close in). Every third wave or assault against the enemy
+stronghold, after 7:00, gathers on a back road past its middle and goes in through the postern, the two roads taking turns
+(`BRAID.backAttack`). Fields, outposts and relays are planned as on any lane map.
+
+**As built.** Data: `BRAID` in `lanes-data.js`; generator `generateBraid` in `lanes.js` (same output as the Passes' generator, plus
+its own nest, outpost and supply sites). Tests: `tests/braid.test.js`. **Not measured:** people playing it. In AI matches the back
+road attacks often break up before they reach the postern.
+
 ## 9. End of match
 
 **Contribution score** decides the draft order. Points for: damage to players and structures, kills and assists,
