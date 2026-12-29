@@ -64,12 +64,13 @@ import training from './training.js';
 import extras from './extras.js';
 import gameMenu from './game-menu.js';
 import spectate from './spectate.js';
+import tiers from './tiers.js';
 import teamView from './team-view.js';
 import { SPECTATOR_SYSTEMS } from '../spectate-data.js';
 
 // gameMenu is first: its capture-phase key listener must run before the other systems' ones (systems/game-menu.js).
-export const CLIENT_SYSTEMS = [gameMenu, stats, inventory, aliens, escalation, perks, outposts, services, locker, vault, professions, pets, melee, camps, stamina, recall, audio, comms, focusMarks, vision, redeploy, gathering, workers, construction, production, warband, starfall, assault, lodestone, feint, wiretap, laststand, scent, advisor, fields, teamWindow, draft, feats, aim, guard, work, extras, teamView, duel, training];
+export const CLIENT_SYSTEMS = [gameMenu, stats, inventory, aliens, escalation, perks, outposts, services, locker, vault, professions, pets, melee, camps, stamina, recall, audio, comms, focusMarks, vision, redeploy, gathering, workers, construction, production, warband, tiers, starfall, assault, lodestone, feint, wiretap, laststand, scent, advisor, fields, teamWindow, draft, feats, aim, guard, work, extras, teamView, duel, training];
 
 /** What runs for a spectator (DESIGN §17.23): the systems that draw the world, named in spectate-data.js. spectate's key listener comes right after the menu's, before the others'. */
-const BY_NAME = { gameMenu, spectate, stats, inventory, aliens, escalation, outposts, pets, melee, camps, audio, gathering, workers, warband, starfall, fields, guard, work, extras, lodestone, feint, laststand, scent };
+const BY_NAME = { gameMenu, spectate, stats, inventory, aliens, escalation, outposts, pets, melee, camps, audio, gathering, workers, warband, tiers, starfall, fields, guard, work, extras, lodestone, feint, laststand, scent };
 export const spectatorSystems = () => SPECTATOR_SYSTEMS.map((name) => BY_NAME[name]);

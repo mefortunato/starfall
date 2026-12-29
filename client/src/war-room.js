@@ -14,7 +14,9 @@ export const isBusy = (st, id) => st.done.includes(id) || st.q.some(([, l]) => l
  */
 export function jobCards(d, st, { team, flux, tech }) {
   const q = st.q.find(([sid]) => sid === d.id)?.[1] ?? [];
-  return jobsAt(d.type).map((job) => {
+  // Of the stronghold's tiers only the next one is a card: a reached tier shows on the building, and III is not offered before II.
+  const offered = (job) => { const def = jobDef(job, d.type); return !def.tier || (!st.done.includes(def.key) && (def.after ?? []).every((r) => st.done.includes(r))); };
+  return jobsAt(d.type).filter(offered).map((job) => {
     const def = jobDef(job, d.type), card = { job, name: jobName(job, d.type, team), cost: def.cost, time: def.time, blurb: def.blurb, supply: def.supply ?? 0, state: 'ok', why: null };
     const lock = (state, why) => { card.state = state; card.why = why; return card; };
     if (def.kind === 'research' && st.done.includes(def.key)) return lock('done', null);

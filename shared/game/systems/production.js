@@ -242,6 +242,6 @@ export default function production(match) {
       },
     },
 
-    welcome(p) { return { ...state(p.team), tiers: [tierOf(0), tierOf(1)] }; },
+    welcome(p) { return state(p.team); },
   };
 }
