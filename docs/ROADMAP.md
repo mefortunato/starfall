@@ -16,7 +16,7 @@ and `docs/AGENTS.md` describe the older single-coordinator setup.
 **Needs people (built, not yet judged):** movement (V.19), melee units and profession extras (M.2, X.1), swing assist and race
 balance one on one (X.6, X.7), war room balance (W.6), training with beginners (T.3), gambit tuning (Track X), lane widths (L.1),
 perk picker and card numbers (R.4), running look (M.3e), frame rate on real GPUs and a Chromebook (V.8, V.16, V.18).
-**Not built:** Stronghold II / III tiers (DESIGN §17.19 D); Tamer and Requisition perk capstones and Blitz's instant relay (§7.3);
+**Not built:** Blitz's instant relay (§7.3).
 The Window Intel and Deep Scan modules and the contribution score's captures, field defence, alien kills, healing and repair
 are built (2026-12-29); they need a playtest.
 **Owner items:** the playtests above. The live server is connected to Turso (owner, 2026-12-29).
@@ -94,7 +94,7 @@ Goal: neutral alien nests, team-wide alien XP, commander perk cards, and escalat
 
 | ID | Wave | Package | Owns | Touches | Depends on | Status |
 |---|---|---|---|---|---|---|
-| P2.4 | 2 | **XP and perks.** Team alien XP with catch-up, 10 levels, perk cards in 4 branches with capstones, `perk` message, 20 s auto-pick; perk effects through existing hooks. | `shared/game/systems/perks.js`, `shared/game/perks-data.js`, `tests/perks.test.js` | `systems/index.js` | P2.1 | done (`systems/perks.js`, `tests/perks.test.js`); Tamer and Requisition capstones and Blitz's instant relay are still stubs |
+| P2.4 | 2 | **XP and perks.** Team alien XP with catch-up, 10 levels, perk cards in 4 branches with capstones, `perk` message, 20 s auto-pick; perk effects through existing hooks. | `shared/game/systems/perks.js`, `shared/game/perks-data.js`, `tests/perks.test.js` | `systems/index.js` | P2.1 | done (`systems/perks.js`, `tests/perks.test.js`); Tamer and Requisition capstones built (`systems/tamer.js`, `systems/requisition.js`); Blitz's instant relay is still a stub |
 | P2.7 | 2 | **Client: perks and XP.** XP bar, level-up card picker for the commander, team notice of picks, threat-level display. | `client/src/systems/perks.js`, `.css` | `client/src/systems/index.js` | P2.4 message format | done (`client/src/systems/perks.js`) |
 | P2.8 | 3 | **AI for aliens** (folded into C.5). Bots hunt nests when idle and defend against raids; AI commander scores perk cards and sends hunting parties. | — | `bots.js`, `commander.js` | P2.1–P2.5 | done (folded into C.5): bots hunt nests and turn on raids, the AI commander picks perk cards |
 
@@ -143,7 +143,7 @@ Note: P3.3 "Outposts" (control-field outposts) is a different thing from the aba
 | ID | Wave | Package | Owns | Touches | Depends on | Status |
 |---|---|---|---|---|---|---|
 | M.1 | 1 | **Duel prototype.** Guard and committed swings for the Light frame, bots that guard by skill, the solo Duel Yard (`?duel=1..5`). | `systems/guard.js`, `systems/duel.js`, `bot-duel.js`, `guard-data.js`, `duel-data.js`, `tools/duel-yard.mjs` | small hooks in aim, melee, character, camera | | built behind the setting `guard`; played by the owner 2026-12-22: fun, difficulty scales well, visuals too basic; swing and guard visuals redone since, then extended to every match by M.2 |
-| M.2 | 2 | **Three units per race, each with its own melee weapon and style** (owner request 2026-12-23): Quick, Steady, Crushing, chosen at each deploy; melee weapons left the shop; guard and committed swings in every match; bots buy, swing and guard; the Duel Yard picks both units. | `units-data.js`, `systems/units.js`, `systems/guard.js`, `bot-guard.js`, `blade-moves-data.js` | hooks in arsenal, combat, aim, melee, bots, hud | M.1 | built, **waiting for the owner's playtest**; Stronghold II and III are not built (units open with the Armory and the Nanotech Lab) |
+| M.2 | 2 | **Three units per race, each with its own melee weapon and style** (owner request 2026-12-23): Quick, Steady, Crushing, chosen at each deploy; melee weapons left the shop; guard and committed swings in every match; bots buy, swing and guard; the Duel Yard picks both units. | `units-data.js`, `systems/units.js`, `systems/guard.js`, `bot-guard.js`, `blade-moves-data.js` | hooks in arsenal, combat, aim, melee, bots, hud | M.1 | built, **waiting for the owner's playtest**; Stronghold II and III built 2026-12-29 (DESIGN §17.19 D as built) |
 | M.4 | after X.2 | Bounty on units, cap on perks and gear, soldiers brought together. | `systems/units.js`, `commander.js`, `bots.js`, `nav.js`, creature and camp data | | X.2 | built 2026-12-23, DESIGN §17.19 F |
 | X.1 | 3 | **Extra combat per profession: base, Aegis, Lifewright.** Charge earned in melee, three ranks, HUD bar; Shockwave, Chain, Bastion; Envenom, Lethargy, Contagion; the Duel Yard picks profession and rank. | `systems/extras.js`, `extras-data.js` | action bar, bot-roles, duel | M.2 | built 2026-12-23, in the Duel Yard and in every match; **waiting for the owner's playtest** |
 | X.2 | 4 | **Deadeye and the ranged balance.** Guns for the Deadeye only, reserve ammo, others re-armed, bots too. | `extras-data.js`, `combat-data.js` | arsenal, loadout, bots | X.1, owner decisions | built: `arms-data.js`, `extras/deadeye.js`; spare rounds, start distances in the yard, bots re-armed (at most one Deadeye per four bots of a team) |

@@ -3,6 +3,14 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## Higher ground · v0.2 · 29 December 2026
+
+### New
+- The stronghold can be raised to II and III. The commander researches each tier there, the other team is told, and the building grows to show it.
+
+### Changed
+- Your race's second unit and the Breach Ram now need Stronghold II. The top unit and the Bastion Cannon need Stronghold III.
+
 ## Marks of service · v0.2 · 29 December 2026
 
 ### New

@@ -40,6 +40,11 @@
 #hud .wr-card.locked, #hud .wr-card.done, #hud .wr-card.busy { padding: 2px 7px; font-size: 11px; grid-template-columns: auto minmax(0, 1fr); }
 .wr-card.locked .wr-cost { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; color: #9fb7c0; }
 .wr-card.done .wr-cost, .wr-card.busy .wr-cost { text-align: right; }
+/* On a short screen the list closes up, so it does not push the chat into the build bar. */
+@media (max-height: 650px) {
+  #hud .wr-card { margin-top: 1px; padding: 2px 7px; }
+  #hud .wr-card.locked, #hud .wr-card.done, #hud .wr-card.busy { padding: 0 7px; }
+}
 /* The build bar holds 18 buttons now: buildings, powers and orders flow in one run of rows instead of a block each. */
 #hud #cmdbar { gap: 4px; }
 #hud #cmd-build, #hud #cmd-powers { display: contents; }

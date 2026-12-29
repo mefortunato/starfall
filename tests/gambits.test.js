@@ -354,6 +354,7 @@ test('the second stage, a commander who does not answer, and each price', () => 
   const { m, p } = setup();
   const hold = m.teams[0].stronghold;
   put(m, 0, 'armory', 34, 12); put(m, 0, 'nanolab', 34, -14);
+  m.production.grant(0, 'hold2'); m.production.grant(0, 'hold3');
   assert.ok(unitUnlocked(TOP_TIER, m.teams[0].tech));
   const wait = m.reduce('respawnDelay', 5, p[0]);
   hold.hp = hold.maxHp * 0.6;
@@ -383,6 +384,7 @@ test('no blow carries past a stage while there is something left to give', () =>
   assert.ok(hold.hp <= 0 && m.over?.winner === 1);
   const k = setup();
   for (const [t, d, s] of [['armory', 34, 12], ['nanolab', 34, -14]]) put(k.m, 0, t, d, s);
+  k.m.production.grant(0, 'hold2'); k.m.production.grant(0, 'hold3');
   const h = k.m.teams[0].stronghold;
   k.m.damageStructure(h, 1e6, null); secs(k.m, LAST_STAND.shield.seconds + 1);
   k.m.damageStructure(h, 1e6, null);

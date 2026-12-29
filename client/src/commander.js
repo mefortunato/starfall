@@ -176,6 +176,7 @@ export class Commander {
   }
 
   startPower(kind) {
+    if (POWERS[kind].perk && !this.g.perksUi?.owns(POWERS[kind].perk)) return; // Supply Drop: only with the card
     this.cancel();
     this.power = kind;
     this.powerRing.scale.setScalar(POWERS[kind].radius);

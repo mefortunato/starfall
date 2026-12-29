@@ -16,7 +16,7 @@ import { SYSTEMS } from '../shared/game/systems/index.js';
 import { COMMANDS, defaultBindings } from '../client/src/keybinds.js';
 
 const NONE = new Set();
-const FULL = new Set(['armory', 'nanolab', 'siege']);
+const FULL = new Set(['armory', 'nanolab', 'siege', 'hold2', 'hold3']);
 const tick = (m, n = 1) => { for (let i = 0; i < n; i++) m.tick(0.05); };
 
 test('nothing sells melee weapons: every soldier carries its unit\'s own, and the pistol', () => {
@@ -32,7 +32,7 @@ test('nothing sells melee weapons: every soldier carries its unit\'s own, and th
 test('Aegis (melee profession) defaults to the best unit it can pay for and no gun', () => {
   assert.ok(isMeleeProfession('aegis'));
   const unit = (tech, credits) => { const l = chooseDefaultLoadout({ profession: 'aegis', tech, credits }); assert.equal(l.primary, null); assert.ok(loadoutCost(l) <= credits); return l.unit; };
-  assert.deepEqual([unit(NONE, MATCH.startCredits), unit(NONE, 5000), unit(FULL, 0), unit(new Set(['armory']), 5000), unit(FULL, 200), unit(FULL, 1000)], [1, 1, 1, 2, 2, 3]);
+  assert.deepEqual([unit(NONE, MATCH.startCredits), unit(NONE, 5000), unit(FULL, 0), unit(new Set(['armory', 'hold2']), 5000), unit(FULL, 200), unit(FULL, 1000)], [1, 1, 1, 2, 2, 3]);
 });
 
 test('ranged professions default to a ranged weapon: the pistol (primary null) until one is unlocked', () => {
@@ -64,7 +64,7 @@ test('a remembered choice is kept while it is possible, and replaced by the defa
   // The unit steps down to what is possible; the gun is kept when it still fits.
   const big = { unit: 3, primary: 'carbine', mender: false, grenades: false };
   const at = (tech, credits) => { const l = chooseDefaultLoadout({ profession: 'ravager', tech, credits, last: big }); return [l.unit, l.primary]; };
-  assert.deepEqual([at(FULL, 1000), at(FULL, 380), at(new Set(['armory']), 1000), at(FULL, 100)], [[3, 'carbine'], [3, null], [2, 'carbine'], [1, 'carbine']]);
+  assert.deepEqual([at(FULL, 1000), at(FULL, 380), at(new Set(['armory', 'hold2']), 1000), at(FULL, 100)], [[3, 'carbine'], [3, null], [2, 'carbine'], [1, 'carbine']]);
   assert.equal(chooseDefaultLoadout({ profession: 'ravager', tech: FULL, credits: 500, last: { primary: null } }).primary, null);
   // Aegis keeps a remembered pick below what it could pay for.
   assert.equal(chooseDefaultLoadout({ profession: 'aegis', tech: FULL, credits: 500, last: { unit: 2, primary: null } }).unit, 2);
@@ -96,7 +96,7 @@ test('match: a person who has not chosen starts with the smart default and keeps
   assert.ok(!p.loadoutChosen && !r.p.loadoutChosen);
   // An explicit pick is remembered and used on respawn when possible.
   const h = human('ravager');
-  h.m.teams[0].tech.add('armory'); h.p.credits = 500;
+  h.m.teams[0].tech.add('armory'); h.m.teams[0].tech.add('hold2'); h.p.credits = 500;
   h.m.onLoadout(h.p, { unit: 2, primary: null, mender: false, grenades: false });
   assert.ok(h.p.loadoutChosen);
   h.p.alive = false;
