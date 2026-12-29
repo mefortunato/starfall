@@ -59,6 +59,7 @@ shared/                 Runs on both server and client
     bot-build.js        Bots help build a stalled own site (N.6c): volunteer roll, job to the site, the Build action; weights in construction-data.js BOT_BUILD
     commander.js        CommanderAI: build order, placement, waves, powers
     commander-fields.js The AI commander and Control Fields (P3.6): field scores, the next window predicted from public data, staged waves and powers at windows, the field guard, pad spending rules; numbers in fields-data.js FIELD_PLAN and OUTPOSTS.ai
+client/src/profile.js    The Career menu page: totals, professions, match history (words in profile-data.js)
 client/src/account.js   P5.4 account panel: session token in localStorage, /api/register|login|logout|me|status|stash (DOM-free controller + panel); texts and allowed values in lobby-data.js
 client/src/lobby.js     P5.4 match browser: GET /api/matches polling, join, create form (validateCreate), lobby `err` texts; lobby.css styles it, the account panel and the pre-deploy screen
 client/src/predeploy.js P5.4 pre-deploy screen: match, gear budget and the stash with the choice of gear to bring (P5.3: `bring` on the `join`); client/src/systems/draft.js (+ draft-view-logic.js, item-label.js) the draft screen
@@ -78,6 +79,7 @@ server/storage/         Async storage interface: index.js (picks driver, migrate
 server/auth.js          Register/login/logout/verify: scrypt passwords, hashed session tokens, rate limits (ratelimit.js)
 server/stash.js         Stash items and catalysts (server-side writes; GET /api/stash is read-only); addItemsIn / removeItemsIn for code already inside a transaction
 server/outcome.js       P5.3 brought gear (checkBring: stash, budget, in-use lock) and result persistence (settle: one transaction per account, idempotent through match_results)
+server/career.js        Match history and career stats: record (one row per account and match: left, ended or given up; numbers in career-data.js) and readProfile
 server/api.js           HTTP JSON API under /api/ (table below)
                         (server/app.js opens the storage, mounts the API and binds a token on join)
 client/
@@ -353,6 +355,7 @@ JSON in and out; every response is `Cache-Control: no-store` with security heade
 | GET /api/matches | — | `{ matches: [row...], max, online }`, the lobby listing (same rows as `lobby { k: 'list' }`); public, read-only, no accounts needed, 405 for other methods |
 | GET /api/replays | — | `{ replays: [{ id, name, size, time, winner, people, ended, bytes }], on }`: finished battles the server kept, newest first; public |
 | GET /api/replays/&lt;id&gt; | — | The replay, `application/gzip`; 404 when it is gone, 429 after too many downloads from one address |
+| GET /api/profile[?before=cursor] | — | Your own career (401 for guests): `{ account: { id, username, createdAt }, totals, professions: [{ prof, matches, wins }], matches: [20, newest first], next }`; `next` pages back |
 | GET /api/stash | — | `{ cap: 60, catalystCap: 99, items: [{ uid, base, tier, traits }], catalysts: { family: n } }` |
 
 The stash is read-only over HTTP: items and catalysts are written only by server code (`server/stash.js`, used by P5.3

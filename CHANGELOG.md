@@ -12,6 +12,15 @@ A second map. Pick it under **Map** on the Play page, or when you create a match
 - Two long back roads skip the crossroads and come into each base through a rear gate, behind the stronghold.
 - Control Fields stand on the crossroads and halfway along each back road.
 
+## Your record · v0.2 · 29 December 2026
+
+### New
+- A **Career** page on the menu. Sign in and every online match you play is kept: won or lost, your side, race and profession, how long you fought, kills, deaths, assists and damage.
+- Your totals and win rate are at the top, with a count for each profession.
+
+### Good to know
+- Only matches from now on are counted. Solo matches and matches shorter than a minute are not. Only you can see your page.
+
 ## Hands on the job · v0.2 · 28 December 2026
 
 ### New

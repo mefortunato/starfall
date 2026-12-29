@@ -91,6 +91,8 @@ export function defaultMatchSettings(cfg) {
  */
 export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error() {}, event() {} }, now = () => performance.now(), outcomes: outcomes0 = null, replays = null }) {
   let outcomes = outcomes0; // P5.3 (server/outcome.js): with it matches run the end-of-match draft and persist results; without it they never do
+  let career = null; // server/career.js (with a database): match history
+  let stopping = false; // the server is going down: nobody who drops now has walked out of a match
   const entries = new Map();
   const createRate = new RateTable(cfg.createBurst ?? LOBBY.createBurst, (cfg.createPerMin ?? LOBBY.createPerMin) / 60);
   const maxMatches = Math.max(1, cfg.maxMatches ?? LOBBY.maxMatches);
@@ -120,6 +122,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     entry.matchId = randomBytes(8).toString('hex'); // one id per game: results are written once per match and account
     entry.seats = new Map();                         // player id -> { account | null, bring: [stash uids] }
     entry.settle = null;
+    entry.recorded = false;
     entry.overAt = null;
     entry.spectators ??= createSpectators({
       delay: cfg.spectateDelay ?? SPECTATE.delay, max: cfg.maxSpectators ?? SPECTATE.perMatch, addressLock: cfg.spectateAddressLock ?? SPECTATE.addressLock,
@@ -194,6 +197,9 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     if (!e) return null;
     if (conn.watch) { e.spectators.remove(conn); conn.entry = null; return e; }
     logAimFlags(e);
+    const pid = conn.client?.player?.id;
+    if (e.match.over) recordEnd(e); // nobody who saw the end is missed
+    else if (!stopping && !e.recorded) career?.record(e, e.seats.get(pid), conn.client?.player, 'left');
     try { e.match.removeClient(conn.client); } catch (x) { log.error?.('leave', x); }
     e.conns.delete(conn);
     if (!e.conns.size) e.emptySince = wall();
@@ -201,11 +207,19 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     return e;
   }
 
+  /** Match history for everybody still seated: once the match is over, or (with `outcome`) when it is given up before that. */
+  function recordEnd(e, outcome) {
+    if (!career || e.recorded) return;
+    e.recorded = true;
+    for (const [pid, seat] of e.seats) career.record(e, seat, e.match.players.get(pid), e.match.over ? undefined : outcome);
+  }
+
   /** Closes an entry: everybody still in it is told and put back outside any match. */
   function close(e, why) {
     if (e.closed) return;
     e.closed = true;
     e.recording?.stop(); // (an unfinished battle is not kept)
+    if (why === 'closed') stopping = true;
     if (why !== 'closed') settleOnClose(e); // a server shutdown ('closed') saves nothing: gear brought is never lost to a restart
     for (const conn of [...e.conns, ...e.spectators.list()]) {
       detach(conn);
@@ -331,7 +345,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
         throw x;
       }
       const pid = conn.client?.player?.id;
-      if (pid !== undefined) { e.spectators.guard(); e.seats.set(pid, { account: conn.account?.id ?? null, bring: ids }); outcomes?.remember(conn.account?.id ?? null, ids); } // P5.5: the newest loadout preset
+      if (pid !== undefined) { e.spectators.guard(); e.seats.set(pid, { account: conn.account?.id ?? null, bring: ids, joined: e.match.time }); outcomes?.remember(conn.account?.id ?? null, ids); } // P5.5: the newest loadout preset
       else outcomes?.release(ids, e.matchId);
       return true;
     }
@@ -394,7 +408,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
       c.client = e.match.addClient(c.send);
       try { if (c.join) e.match.message(c.client, c.join); } catch (x) { log.error?.('rejoin', x); } // one bad join must not take the process down
       const pid = c.client?.player?.id;
-      if (pid !== undefined) { e.spectators.guard(); e.seats.set(pid, { account: c.account?.id ?? null, bring: [] }); }
+      if (pid !== undefined) { e.spectators.guard(); e.seats.set(pid, { account: c.account?.id ?? null, bring: [], joined: 0 }); }
     }
   }
 
@@ -420,6 +434,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
           e.match.reported = true;
           if (e.match.draft?.on) e.overAt = wall(); else e.endedAt = wall(); // with a draft the end screen starts when it is saved
           logAimFlags(e);
+          recordEnd(e);
           log.matchEnd?.({ seed: e.seed, winner: e.match.over.winner, seconds: e.match.over.time, humans: humans(e) });
         }
         if (e.match.draft?.on && e.match.draft.done && !e.settle) settle(e);
@@ -458,6 +473,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
 
   /** A match is closing: save what can be saved. A finished one is drafted out and written; one nobody finished is an abandoned loss. */
   function settleOnClose(e) {
+    recordEnd(e, 'unfinished');
     if (!outcomes || e.settle || !e.match.draft?.on) return;
     const d = e.match.draft;
     if (e.match.over) { d.finishNow(); settle(e); return; }
@@ -485,10 +501,13 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
   return {
     handle, route, prepareBring, quickJoin, create, join, leave, drop, list, step, sweep, close, ensureMain, stats,
     setOutcomes(o) { outcomes = o; },
+    setCareer(c) { career = c; },
+    /** Call before the sockets are closed on shutdown. */
+    stopping() { stopping = true; },
     /** Give back the commitment of items prepareBring validated for a join that did not happen. */
     unbring(conn, items) { if (items?.length) outcomes?.release(items.map((i) => i.suid), conn.entry?.matchId); },
     /** Resolves when every result being written has been (before the database is closed). */
-    async idle() { await Promise.allSettled([...entries.values()].map((x) => x.settle).filter(Boolean)); await outcomes?.idle(); },
+    async idle() { await Promise.allSettled([...entries.values()].map((x) => x.settle).filter(Boolean)); await outcomes?.idle(); await career?.idle(); },
     get(id) { return entries.get(id) ?? null; },
     get size() { return entries.size; },
     get main() { return main; },
