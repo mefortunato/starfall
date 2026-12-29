@@ -458,7 +458,7 @@ const constructionLine = () => {
   const ai = m.teams.map((t) => t.ai?.stats ?? {});
   const bots = [...m.players.values()].reduce((a, p) => a + (p.bot?.roleStats.builds ?? 0), 0);
   return `  construction sites (N.6c): ${s.placed} placed (${s.opening} pre-built opening), ${s.finished} finished (${s.finishedByWorkers} by workers, ${s.finishedBySoldiers} by soldiers, ${s.finishedOther} other), ${s.cancelled} cancelled (${s.refunded} flux back) | `
-    + `builder time ${s.workerSeconds.toFixed(0)} s workers / ${s.soldierSeconds.toFixed(0)} s soldiers (${bots} bot build casts), stalled ${s.stallSeconds.toFixed(0)} site-s, repaired ${s.repaired.toFixed(0)} hp | AI assigned ${ai[0].assigned ?? 0} / ${ai[1].assigned ?? 0}, open now ${m.construction.sites().length}`;
+    + `builder time ${s.workerSeconds.toFixed(0)} s workers / ${s.soldierSeconds.toFixed(0)} s soldiers (${bots} bot build casts), stalled ${s.stallSeconds.toFixed(0)} site-s, repaired ${s.repaired.toFixed(0)} hp (${s.repairedBySoldiers.toFixed(0)} by soldiers) | AI assigned ${ai[0].assigned ?? 0} / ${ai[1].assigned ?? 0}, open now ${m.construction.sites().length}`;
 };
 console.log(constructionLine());
 // N.6d: where each team's flux came from, the depots and who delivered where, the bots on rich camp seams, repair costs.

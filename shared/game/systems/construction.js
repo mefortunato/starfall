@@ -8,7 +8,8 @@
 //    action (`item.build`, listed within reach of an own site) at CONSTRUCTION.rate.soldier. The site's speed is builderRate(rates) /
 //    s.buildTime progress per second (diminishing returns past 3 builders, construction.js). N6d: a Nano Mender beam on a site makes
 //    its holder a builder at CONSTRUCTION.rate.mender for CONSTRUCTION.mender.window s (assist), under the same rules.
-//  * Repair: workers in the repair state restore hp of a damaged finished structure (CONSTRUCTION.repair); N6d: it costs the team
+//  * Repair: workers in the repair state, and soldiers casting the Repair action (`item.repair`, listed within reach of an own damaged finished
+//    structure when no site is in reach), restore hp of a damaged finished structure (CONSTRUCTION.repair); N6d: it costs the team
 //    CONSTRUCTION.repair.fluxPerHp flux per hp (no flux, no repair).
 //  * Territory (N6d): an open site claims no ground (rules.js inTerritory skips `s.site`) until it is finished.
 //  * Stalled: no builder for CONSTRUCTION.stallAfter s. The client shows a progress bar and "Needs a builder".
@@ -17,24 +18,26 @@
 //
 // Messages (match -> client, own team only): site { k: 'st', id, n, stall }  a site's builder count and stalled flag changed (stall 1 =
 // needs a builder); site { k: 'done', id }  it was finished. Client -> match: none new (`demolish` cancels, `wcmd` k build/repair orders
-// workers, `action` item.build is the soldier's Build). welcome.sys.construction = { sites: [[id, n, stall]] } for the team.
-// API (match.construction): { sites(), openSites(team), site(id), cancel(team, id) -> { refund } | { error }, siteFor(p), builders(id),
-//   stalled(id), stats }.
+// workers, `action` item.build / item.repair is the soldier's Build / Repair). welcome.sys.construction = { sites: [[id, n, stall]] } for the team.
+// API (match.construction): { sites(), openSites(team), site(id), cancel(team, id) -> { refund } | { error }, siteFor(p), repairFor(p), workFor(p),
+//   job(id), builders(id), repairers(id), stalled(id), stats }.
 
 import { STRUCTURES, structureName } from '../data.js';
 import { WS } from '../workers-data.js';
 import {
-  CONSTRUCTION as C, CONSTRUCTION_TEXT as T, BUILD_ID, ACTION_LIST,
+  CONSTRUCTION as C, CONSTRUCTION_TEXT as T, BUILD_ID, REPAIR_ID, ACTION_LIST,
 } from '../construction-data.js';
-import { builderRate, inReach } from '../construction.js';
+import { builderRate, edgeDist, inReach } from '../construction.js';
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export default function construction(match) {
+  const repairing = new Map();  // structure id -> who repaired it in the last tick
+  const reports = new Map();    // soldier id -> { sid, hp, at }: repaired since the last report
   const sites = new Map();      // structure id -> { s, n, since (last time it had a builder), sent: { n, stall }, sentAt, work: { worker, soldier } }
   const stats = {
     placed: 0, finished: 0, finishedByWorkers: 0, finishedBySoldiers: 0, finishedOther: 0, cancelled: 0, refunded: 0,
-    stallSeconds: 0, workerSeconds: 0, soldierSeconds: 0, menderSeconds: 0, repaired: 0, repairFlux: 0, openMax: 0, opening: 0,
+    stallSeconds: 0, workerSeconds: 0, soldierSeconds: 0, menderSeconds: 0, repaired: 0, repairedBySoldiers: 0, repairFlux: 0, openMax: 0, opening: 0,
     byTeam: [0, 1].map(() => ({ placed: 0, finished: 0, cancelled: 0 })),
   };
 
@@ -52,6 +55,26 @@ export default function construction(match) {
       if (d < bd) { bd = d; best = s; }
     }
     return best;
+  }
+
+  const hurt = (s, below = 1) => s.progress >= 1 && s.hp > 0 && s.hp < s.maxHp * below;
+  const canPay = (team) => C.repair.fluxPerHp <= 0 || match.teams[team].flux > 0;
+  /** The own damaged finished structure soldier p repairs or could repair: the nearest edge within reach, or null (also when the team has no flux). */
+  function repairFor(p) {
+    if (!p?.pos || p.role !== 'soldier' || !canPay(p.team)) return null;
+    const below = match.actions?.casting(p)?.id === REPAIR_ID ? 1 : C.repair.below; // a scratch is no reason to start, but what was begun is finished
+    let best = null, bd = Infinity;
+    for (const s of match.structures.values()) {
+      if (s.team !== p.team || !hurt(s, below) || !inReach(s, p.pos.x, p.pos.z, C.action.range - C.range)) continue;
+      const d = edgeDist(s, p.pos.x, p.pos.z);
+      if (d < bd) { bd = d; best = s; }
+    }
+    return best;
+  }
+  /** What soldier p can work on here: { id: the action, s: the structure } or null. Unfinished sites come before damage. */
+  function workFor(p) {
+    const site = siteFor(p), s = site ?? repairFor(p);
+    return s && { id: site ? BUILD_ID : REPAIR_ID, s };
   }
 
   const sendSite = (team, msg) => match.toTeam(team, { t: 'site', ...msg });
@@ -107,8 +130,8 @@ export default function construction(match) {
   // ---------------------------------------------------------------- the Build action
 
   if (match.actions?.register) {
-    match.actions.register(ACTION_LIST[0], () => undefined); // the work happens in tick() while the cast runs
-    match.actions.provide((p) => (siteFor(p) ? [BUILD_ID] : null));
+    for (const rec of ACTION_LIST) match.actions.register(rec, () => undefined); // the work happens in tick() while the cast runs
+    match.actions.provide((p) => { const w = workFor(p); return w && [w.id]; });
   }
 
   match.construction = {
@@ -116,7 +139,11 @@ export default function construction(match) {
     sites: () => openSites(),
     openSites,
     site: (id) => { const s = match.structures.get(Number(id)); return open(s) ? s : null; },
-    cancel, siteFor,
+    cancel, siteFor, repairFor, workFor,
+    /** Structure `id` while there is work on it: an open site or a damaged finished structure; else null. */
+    job: (id) => { const s = match.structures.get(Number(id)); return s && (open(s) || hurt(s, C.repair.below)) ? s : null; },
+    /** How many repair structure `id` now. */
+    repairers: (id) => repairing.get(Number(id)) ?? 0,
     /** N6d: soldier p's mender hit structure s. On an own open site p counts as a builder for a moment; true when it was a site. */
     assist(s, p) {
       if (!p || s.team !== p.team) return false;
@@ -139,7 +166,7 @@ export default function construction(match) {
   /** Builders of this tick: Map(structure id -> [{ rate, who }]) for sites, and the repairers of damaged structures. */
   function collect() {
     const build = new Map(), repair = new Map();
-    const push = (map, id, rate, who) => { let l = map.get(id); if (!l) map.set(id, l = []); l.push({ rate, who }); };
+    const push = (map, id, rate, who, p) => { let l = map.get(id); if (!l) map.set(id, l = []); l.push({ rate, who, p }); };
     for (const w of match.workers?.list?.() ?? []) {
       if (!w.alive || !w.siteId || (w.state !== WS.BUILD && w.state !== WS.REPAIR)) continue;
       const s = match.structures.get(w.siteId);
@@ -148,9 +175,11 @@ export default function construction(match) {
       else if (s.progress >= 1 && s.hp < s.maxHp) push(repair, s.id, w.def.repairRate, 'worker');
     }
     for (const p of match.players.values()) {
-      if (!p.alive || p.role !== 'soldier' || match.actions?.casting(p)?.id !== BUILD_ID) continue;
-      const s = siteFor(p);
-      if (s) push(build, s.id, C.rate.soldier, 'soldier');
+      const cast = p.alive && p.role === 'soldier' ? match.actions?.casting(p)?.id : null;
+      if (cast === BUILD_ID) { const s = siteFor(p); if (s) push(build, s.id, C.rate.soldier, 'soldier'); }
+      if (cast !== REPAIR_ID) continue;
+      const s = repairFor(p);
+      if (s) push(repair, s.id, C.repair.soldier, 'soldier', p); else match.actions.cancel(p, 'done'); // whole again, or no flux left
     }
     for (const rec of sites.values()) { // N6d: mender beams on sites (assist), not on top of the same soldier's Build cast
       for (const [pid, until] of rec.assist) {
@@ -161,6 +190,20 @@ export default function construction(match) {
       }
     }
     return { build, repair };
+  }
+
+  /** Soldier p restored `hp` of structure s: reported once a second the way the Nano Mender's repairs are. */
+  function credit(p, s, hp) {
+    stats.repairedBySoldiers += hp;
+    let r = reports.get(p.id);
+    if (r && r.sid !== s.id) { report(p, r); r = null; }
+    if (!r) reports.set(p.id, r = { sid: s.id, hp: 0, at: match.time });
+    r.hp += hp;
+  }
+  function report(p, r) {
+    reports.delete(p.id);
+    const n = Math.round(r.hp);
+    if (n > 0) match.hook('onAttack', p, `s${r.sid}`, { r: 1, n }, { weapon: 'mender', source: REPAIR_ID, heal: true });
   }
 
   return {
@@ -211,7 +254,9 @@ export default function construction(match) {
         }
       }
       stats.openMax = Math.max(stats.openMax, sites.size);
+      repairing.clear();
       for (const [id, list] of repair) {
+        repairing.set(id, list.length);
         const s = match.structures.get(id);
         if (!s || s.hp >= s.maxHp) continue;
         let hp = Math.min(s.maxHp - s.hp, s.maxHp * C.repair.frac * builderRate(list.map((b) => b.rate)) * dt);
@@ -220,9 +265,15 @@ export default function construction(match) {
         if (hp <= 0) continue;
         t.flux -= hp * C.repair.fluxPerHp;
         stats.repairFlux += hp * C.repair.fluxPerHp;
-        s.hp += hp;
+        s.hp = s.maxHp - s.hp - hp < 1e-6 ? s.maxHp : s.hp + hp; // exactly whole at the end, or the last crumb would be repaired for ever
         stats.repaired += hp;
         match.dirty.add(s.id);
+        const raw = list.reduce((a, b) => a + b.rate, 0) || 1;
+        for (const b of list) if (b.p) credit(b.p, s, hp * b.rate / raw);
+      }
+      for (const [pid, r] of [...reports]) {
+        const p = match.players.get(pid);
+        if (!p) reports.delete(pid); else if (now - r.at >= C.credit) report(p, r);
       }
     },
 

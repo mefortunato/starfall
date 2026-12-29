@@ -1,17 +1,17 @@
 // Client half of the construction system (shared/game/systems/construction.js, N.6c): a floating label over each unfinished structure of
 // the own team ("Needs a builder" in orange while nobody works on it, else the builder count), the soldier's "Hold E: Build" prompt
-// beside an own site (the Build action repeats while the key stays down), and the commander's buttons in the selection box
+// beside an own site or "Hold E: Repair" beside a damaged own structure (the action repeats while the key stays down), and the commander's buttons in the selection box
 // (game.constructionUi: send workers to a site, repair a damaged structure, cancel a site). The progress bar itself is the structure's own
 // bar (structures.js shows it for every unfinished structure).
 //
 // Receives welcome.sys.construction { sites: [[id, n, stall]] } and the `site` messages { k: 'st', id, n, stall } / { k: 'done', id }.
-// Sends the C.2 action message { t: 'action', id: 'item.build' }, `wcmd` k 'build' (through game.workersUi) and `demolish` (cancels a site).
+// Sends the C.2 action message { t: 'action', id: 'item.build' or 'item.repair' }, `wcmd` k 'build' (through game.workersUi) and `demolish` (cancels a site).
 
 import * as THREE from 'three';
 import './construction.css';
-import { CONSTRUCTION as C, CONSTRUCTION_TEXT as T, BUILD_ID } from '../../../shared/game/construction-data.js';
+import { CONSTRUCTION as C, CONSTRUCTION_TEXT as T, BUILD_ID, REPAIR_ID } from '../../../shared/game/construction-data.js';
 import { STRUCTURES, structureName } from '../../../shared/game/data.js';
-import { inReach } from '../../../shared/game/construction.js';
+import { edgeDist, inReach } from '../../../shared/game/construction.js';
 import { matches, comboLabel } from '../keybinds.js';
 import { placePanel } from '../hud-layout.js';
 
@@ -29,7 +29,7 @@ export default function construction(game) {
   game.scene.add(root);
   const rows = new Map();     // structure id -> { n, stall }
   const labels = new Map();   // structure id -> { sprite, tex, canvas, key }
-  let on = false, holding = false, lastSend = 0;
+  let on = false, holding = false, lastSend = 0, short = null, downAt = 0;   // short: what a short press opens instead (shareKey)
 
   const prompt = h('div', 'cn-prompt');
   prompt.hidden = true;
@@ -98,7 +98,7 @@ export default function construction(game) {
     for (const id of [...labels.keys()]) if (!seen.has(id)) dropLabel(id);
   }
 
-  // ---------------------------------------------------------------- the soldier's Build action
+  // ---------------------------------------------------------------- the soldier's Build and Repair actions
 
   /** The own site within reach of the soldier (the server checks the same distance), or null. */
   function siteNear() {
@@ -112,26 +112,58 @@ export default function construction(game) {
     }
     return best;
   }
+  const maxHp = (d) => game.maxHpOf?.(d) ?? STRUCTURES[d.type].hp;
+  const shown = (sel) => !!document.querySelector(sel);
+  const casting = () => game.actionBar?.casting?.id;
+  /** The damaged finished structure of the team within reach (nearest edge, as on the server), or null; other prompts that use up the key go first. */
+  function hurtNear() {
+    if (!on || !alive() || shown('.gmb-prompt:not([hidden]), .svc-panel:not([hidden]), .rdp-panel:not([hidden]), .vt-panel:not([hidden])')) return null;
+    const p = game.soldier.pos, below = casting() === REPAIR_ID ? 1 : C.repair.below;
+    let best = null, bd = Infinity;
+    for (const s of game.structures.values()) {
+      const d = s.data;
+      if (d.team !== game.team || d.progress < 1 || d.hp <= 0 || d.hp >= maxHp(d) * below || !inReach(d, p.x, p.z, C.action.range - C.range)) continue;
+      const e = edgeDist(d, p.x, p.z);
+      if (e < bd) { bd = e; best = s; }
+    }
+    return best;
+  }
+  /** What the key does here: { id, s } or null. */
+  function workNear() {
+    const site = siteNear(), s = site ?? hurtNear();
+    return s && { id: site ? BUILD_ID : REPAIR_ID, s };
+  }
+  const payable = (w) => w.id === BUILD_ID || game.flux > 0;
   function buildNow() {
-    if (!siteNear()) return false;
-    const bar = game.actionBar;
-    if (bar?.casting?.id === BUILD_ID) return true;
-    send({ t: 'action', id: BUILD_ID });
+    const w = workNear();
+    if (!w || !payable(w)) return false;
+    if (casting() === w.id) return true;
+    if (performance.now() - downAt < C.tap * 1000 && short) return true;   // still a short press
+    short = null;
+    send({ t: 'action', id: w.id });
     lastSend = performance.now();
     return true;
   }
-  prompt.onclick = () => { holding = false; buildNow(); };
+  prompt.onclick = () => { holding = false; short = null; buildNow(); };
 
   const onKey = (e) => {
     if (game.disposed || typing(e) || !alive() || !matches(game.controls.bindings, 'interact', e)) return;
     if (document.querySelector('.inv-prompt:not([hidden])') || document.querySelector('.gth-prompt:not([hidden])')) return; // a crate or a seam goes first
     if (e.repeat) { if (holding) e.preventDefault(); return; }
+    if (holding) { e.preventDefault(); return; }   // shareKey has taken this press
     holding = true;
     if (buildNow()) e.preventDefault(); else holding = false;
   };
-  const onUp = (e) => { if (matches(game.controls.bindings, 'interact', e)) holding = false; };
+  const release = () => { holding = false; short = null; };
+  const onUp = (e) => {
+    if (!holding || !matches(game.controls.bindings, 'interact', e)) return;
+    const open = short;
+    release();
+    if (open && alive() && performance.now() - downAt < C.tap * 1000) open();
+  };
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('keyup', onUp, true);
+  window.addEventListener('blur', release);
 
   // ---------------------------------------------------------------- the commander's buttons (the hud's selection box calls these)
 
@@ -154,6 +186,13 @@ export default function construction(game) {
         out.push(b);
       }
       return out;
+    },
+    /** Another system's E opens something here (`open`). True when the key also repairs here: then a short press opens it and holding repairs. */
+    shareKey(open) {
+      const w = shown('.inv-prompt:not([hidden]), .gth-prompt:not([hidden])') ? null : workNear();
+      if (w?.id !== REPAIR_ID || !payable(w)) return false;
+      holding = true; short = open; downAt = performance.now();
+      return true;
     },
     cancelLabel: (d) => (on && d.team === game.team && d.progress < 1 ? `Cancel site (Del, ${Math.round(C.refund * 100)}% back)` : null),
     state: stateOf,
@@ -179,17 +218,22 @@ export default function construction(game) {
     frame() {
       if (!on) return;
       updateLabels();
+      if (holding && !alive()) release();
       if (holding && alive() && !game.chatting && performance.now() - lastSend > VIEW.repeat * 1000) buildNow();
-      const s = siteNear();
-      const show = !!s && !game.chatting && !document.querySelector('.gth-prompt:not([hidden])');
+      const w = workNear(), s = w?.s;
+      const show = !!w && !game.chatting && !document.querySelector('.gth-prompt:not([hidden])');
       if (show === prompt.hidden) prompt.hidden = !show;
       if (show) {
         const key = comboLabel(game.controls.bindings.interact?.[0]) || 'E';
-        const st = stateOf(s.data.id), txt = `${key}|${s.data.type}|${Math.round(s.data.progress * 100)}|${st.n}`;
+        const fix = w.id === REPAIR_ID;
+        prompt.classList.toggle('fix', fix); // the Vault shares its key with a repair, not with a site
+        const st = stateOf(s.data.id), max = maxHp(s.data), pct = fix ? Math.min(99, Math.floor(s.data.hp / max * 100)) : Math.round(s.data.progress * 100);
+        const note = !fix ? `${T.building(st.n)} · half a worker's speed` : payable(w) ? T.repairCost(Math.max(1, Math.ceil((max - s.data.hp) * C.repair.fluxPerHp))) : T.noRepairFlux;
+        const txt = `${key}|${w.id}|${s.data.type}|${pct}|${note}`;
         if (prompt.dataset.k !== txt) {
           prompt.dataset.k = txt;
-          prompt.replaceChildren(h('kbd', null, key), h('span', null, `Hold to ${T.prompt.toLowerCase()} ${structureName(s.data.type, game.team)}`),
-            h('small', null, `${Math.round(s.data.progress * 100)}% · ${T.building(st.n)} · half a worker's speed`));
+          prompt.replaceChildren(h('kbd', null, key), h('span', null, `Hold to ${(fix ? T.repair : T.prompt).toLowerCase()} ${structureName(s.data.type, game.team)}`),
+            h('small', null, `${pct}% · ${note}`));
         }
       }
     },
@@ -197,6 +241,7 @@ export default function construction(game) {
     dispose() {
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('keyup', onUp, true);
+      window.removeEventListener('blur', release);
       for (const id of [...labels.keys()]) dropLabel(id);
       game.scene.remove(root);
       prompt.remove();
@@ -204,6 +249,6 @@ export default function construction(game) {
     },
 
     /** For tests and the console. */
-    get state() { return { on, sites: [...rows.entries()].map(([id, r]) => ({ id, ...r })), labels: labels.size, prompt: !prompt.hidden }; },
+    get state() { return { on, sites: [...rows.entries()].map(([id, r]) => ({ id, ...r })), labels: labels.size, prompt: !prompt.hidden, text: prompt.hidden ? null : prompt.textContent }; },
   };
 }

@@ -170,7 +170,11 @@ export default function vault(game) {
     }
     if (open || !alive() || !reach()) return;
     const b = game.controls.bindings;
-    if (matches(b, 'vault', e) || (!blocked() && matches(b, 'interact', e))) { setOpen(true); e.preventDefault(); }
+    const show = () => setOpen(true);
+    if (matches(b, 'vault', e)) show();
+    else if (blocked() || !matches(b, 'interact', e)) return;
+    else if (!game.constructionUi?.shareKey(show)) show(); // a damaged Vault: a short press opens it, holding E repairs
+    e.preventDefault();
   };
   window.addEventListener('keydown', onKey, true);
   prompt.onclick = () => { if (!open && alive() && reach()) setOpen(true); };

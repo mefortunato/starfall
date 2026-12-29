@@ -11,7 +11,7 @@ import gathering from '../shared/game/systems/gathering.js';
 import workers from '../shared/game/systems/workers.js';
 import construction from '../shared/game/systems/construction.js';
 import {
-  CONSTRUCTION as C, BOT_SITES, BOT_BUILD, BUILD_ID, ACTION_LIST,
+  CONSTRUCTION as C, BOT_SITES, BOT_BUILD, BUILD_ID, REPAIR_ID, ACTION_LIST,
 } from '../shared/game/construction-data.js';
 import { builderRate, edgeDist, standPoint } from '../shared/game/construction.js';
 import { WORKERS, WORKER_SYSTEM as WS_, WS, BOT_WORKERS } from '../shared/game/workers-data.js';
@@ -307,6 +307,80 @@ test('the other team\'s soldiers cannot build my site, and a finished structure 
   assert.equal(m.construction.siteFor(p), null);
 });
 
+/** A rifleman of team 0 standing beside a finished structure at `share` of its health. */
+function repairer(share = 0.5, type = 'sentry') {
+  const t = setup({ systems: SYSTEMS });
+  const { m } = t;
+  const sc = m.addClient(() => {});
+  m.message(sc, { t: 'join', deploy: true, name: 'Grunt', team: 0, role: 'soldier', loadout: { primary: 'carbine', mender: false, grenades: false } });
+  const p = sc.player;
+  for (let i = 0; i < 20 * 90 && !p.alive; i++) m.tick(0.05);
+  m.teams[0].flux = 5000;
+  const spot = m.teams[0].ai.place(type), s = m.addStructure(0, type, spot.x, spot.z, spot.rot, 1, null);
+  s.hp = s.maxHp * share;
+  const stand = () => put(m, p, s.x + STRUCTURES[type].radius + 2, s.z);
+  stand();
+  /** Holds the key for `sec` seconds: the action starts again whenever it ends. */
+  const hold = (sec) => { for (let i = 0; i < sec * 20; i++) { p.lastHurt = -99; if (!m.actions.casting(p)) m.actions.use(p, REPAIR_ID); m.tick(0.05); stand(); } };
+  return { ...t, p, s, stand, hold };
+}
+
+test('a soldier repairs a finished structure with the Repair action: a worker\'s speed and price, and it counts for the soldier', () => {
+  const { m, p, s, hold } = repairer();
+  assert.deepEqual(m.actions.available(p).filter((id) => id === BUILD_ID || id === REPAIR_ID), [REPAIR_ID]);
+  const seen = [], hook = m.hook.bind(m);
+  m.hook = (name, ...a) => { if (name === 'onAttack' && a[3]?.source === REPAIR_ID) seen.push(a); return hook(name, ...a); };
+  const hp0 = s.hp, paid0 = m.construction.stats.repairFlux;
+  hold(10);
+  const hp = s.hp - hp0, full = s.maxHp * C.repair.frac * C.repair.soldier * 10;
+  assert.ok(hp > full * 0.9 && hp <= full * 1.02, `about ${full.toFixed(0)} hp in 10 s (got ${hp.toFixed(0)})`);
+  assert.ok(Math.abs(m.construction.stats.repairFlux - paid0 - hp * C.repair.fluxPerHp) < 0.05, 'the team pays what a worker\'s repair costs');
+  assert.ok(Math.abs(m.construction.stats.repairedBySoldiers - hp) < 0.01);
+  assert.equal(m.construction.repairers(s.id), 1);
+  assert.ok(seen.length >= 8 && seen.length <= 11, `reported about once a second (${seen.length})`);
+  assert.ok(seen.every(([who, id, , info]) => who === p && id === `s${s.id}` && info.heal), 'as healing of that structure');
+  assert.ok(Math.abs(seen.reduce((a, x) => a + x[2].n, 0) - hp) < full * 0.15);
+});
+
+test('repairing ends at full health, stops when hit, and needs flux, reach and damage', () => {
+  const { m, p, s, stand, hold } = repairer(0.97);
+  hold(6);
+  assert.equal(s.hp, s.maxHp, 'whole again');
+  assert.equal(m.actions.casting(p), null, 'and the action ended');
+  assert.equal(m.actions.available(p).includes(REPAIR_ID), false, 'a whole structure does not list it');
+  s.hp = s.maxHp * 0.5;
+  assert.equal(m.actions.use(p, REPAIR_ID), null);
+  tick(m, 2); stand();
+  m.damagePlayer(p, 40, null, 'test');
+  tick(m, 2);
+  assert.equal(m.actions.casting(p), null, 'a hit stops it');
+  stand();
+  m.teams[0].flux = -100;
+  assert.equal(m.actions.available(p).includes(REPAIR_ID), false, 'no flux, no repair');
+  m.teams[0].flux = 1000;
+  assert.ok(m.actions.available(p).includes(REPAIR_ID));
+  put(m, p, s.x + 60, s.z);
+  assert.equal(m.construction.repairFor(p), null, 'out of reach');
+  stand();
+  s.team = 1;
+  assert.equal(m.construction.repairFor(p), null, 'not the enemy\'s');
+});
+
+test('beside both, an unfinished site is worked on before damage; the stronghold can be repaired too', () => {
+  const t = repairer(), { m, p, s, home } = t;
+  const site = placeSite(t, 'wall');
+  put(m, p, site.x + STRUCTURES.wall.radius + 2, site.z);
+  Object.assign(s, { x: p.pos.x + STRUCTURES.sentry.radius + 1, z: p.pos.z }); // the damaged sentry is nearer than the site
+  assert.equal(m.construction.repairFor(p), s);
+  assert.deepEqual(m.construction.workFor(p), { id: BUILD_ID, s: site });
+  site.progress = 1;
+  site.hp = site.maxHp;
+  assert.deepEqual(m.construction.workFor(p), { id: REPAIR_ID, s });
+  home.hp = home.maxHp * 0.6;
+  put(m, p, home.x + STRUCTURES.stronghold.radius + 2, home.z);
+  assert.equal(m.construction.workFor(p)?.s, home);
+});
+
 test('welcome and the site messages (the wire): own team only, builders and the stalled flag, done', () => {
   const t = setup({ both: true });
   const { m, got, got1 } = t;
@@ -397,6 +471,25 @@ test('bots: a volunteer helps a site that has stood without a worker, using the 
   }
   assert.ok(helped, 'a bot built on it');
   assert.equal(m.workers.count(0), 0, 'with no worker at all');
+});
+
+test('bots: a volunteer repairs a badly damaged structure that nobody repairs', () => {
+  const m = new Match({ seed: 5, soldiers: 5 });
+  m.addClient(() => {});
+  secs(m, BOT_BUILD.minTime + 2);
+  const vol = [...m.players.values()].filter((p) => p.team === 0 && p.bot && buildVolunteer(p.bot));
+  const s = [...m.structures.values()].find((q) => q.team === 0 && q.type === 'sentry' && q.progress >= 1);
+  assert.ok(vol.length && s);
+  let helped = false;
+  for (let i = 0; i < 20 * 60 && !helped; i++) {
+    m.teams[0].flux = Math.max(m.teams[0].flux, 500);
+    if (!helped) s.hp = Math.min(s.hp, s.maxHp * 0.5);
+    for (const q of m.construction.sites()) q.progress = Math.max(q.progress, 0.999); // no site to prefer
+    m.tick(0.05);
+    for (const v of vol) if (v.alive && !v.bot.build && !v.bot.inFight()) { put(m, v, s.x + 6, s.z); v.hp = Math.max(v.hp, v.maxHp * 0.9); }
+    helped = m.construction.stats.repairedBySoldiers > 0;
+  }
+  assert.ok(helped, 'a bot repaired it');
 });
 
 test('determinism: the same seed gives the same construction stats and structures', () => {
