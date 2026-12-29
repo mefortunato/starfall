@@ -48,6 +48,8 @@ export const OWN_MODELS = Object.freeze([
   { name: 'Scrap_Hornet', url: '/models/scrap-hornet.glb' },
   { name: 'Warden_Aurex', url: '/models/warden-aurex.glb' },
   { name: 'Wreck_Crawler', url: '/models/wreck-crawler.glb' },
+  { name: 'Junk_Brute', url: '/models/junk-brute.glb' },
+  { name: 'Siege_Crawler', url: '/models/siege-crawler.glb' },
 ]);
 
 const BIG = { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Punch', hit: 'HitReact', death: 'Death' };
@@ -99,12 +101,14 @@ export const CREATURE_MODELS = Object.freeze({
   scrapHornet: { model: 'Scrap_Hornet', height: 1.1, gain: 1.3, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, walk: 'Fly', attack: 'Shoot' }, stride: 10, strike: 0.3, shadow: 0.8, flash: '#e64d33', barY: 2.0, hover: true, hoverAt: 0.45, jet: { at: [0, 0.6, 1.24], size: 0.24, color: '#e0701f', bone: 'body' } },
   wardenAurex: { model: 'Warden_Aurex', height: 2.5, gain: 1.15, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, attack: 'Shoot' }, stride: 2.4, strike: 0.15, shadow: 1.1, flash: '#e64d33', barY: 2.8 },
   wreckCrawler: { model: 'Wreck_Crawler', height: 3.3, gain: 1.3, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, attack: 'Shoot' }, stride: 4, strike: 0.06, shadow: 1.8, flash: '#e64d33', barY: 3.7 },
+  junkBrute: { model: 'Junk_Brute', height: 2.5, gain: 1.3, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, attack: 'Shoot' }, stride: 2.4, strike: 0.15, shadow: 1.1, flash: '#e64d33', barY: 2.8 },
+  siegeCrawler: { model: 'Siege_Crawler', height: 3.2, gain: 1.1, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, attack: 'Shoot' }, stride: 4, strike: 0.06, shadow: 1.8, flash: '#e64d33', barY: 3.6, lamps: { at: [[-0.19, 0.91, 1.93], [0.19, 0.91, 1.93]], size: 0.2, color: '#7fefff', bone: 'hull' } },
   // The commander's hired worker (V.21, worker-model.js). Its two looping jobs are clip states of their own.
   hauler: { model: 'Hauler', height: 1.95, gain: 1.4, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, run: 'Run', attack: 'Dig', dig: 'Dig', weld: 'Weld' }, stride: 1.2, runSpeed: 3, runStride: 2.5, strike: 0.6, shadow: 0.55, flash: '#e64d33', barY: 2.15, paint: { over: 1.25, full: 1.7, bright: 0.95, glow: true } },
 });
 
-/** The models of the Warband by unit kind: [Aurex, the Unbound]. null: no model of its own yet, the procedural machine stays (unit-model.js). */
-export const UNIT_LOOKS = Object.freeze({ skimmer: ['skimmer', 'scrapHornet'], warden: ['wardenAurex', null], crawler: [null, 'wreckCrawler'] });
+/** The models of the Warband by unit kind: [Aurex, the Unbound]. null: the procedural machine stays (unit-model.js). */
+export const UNIT_LOOKS = Object.freeze({ skimmer: ['skimmer', 'scrapHornet'], warden: ['wardenAurex', 'junkBrute'], crawler: ['siegeCrawler', 'wreckCrawler'] });
 export const UNIT_VIEW = Object.freeze({
   bob: 0.1,                          // m a hovering unit rises and sinks
   shootTime: { skimmer: 0.35, warden: 0.45, crawler: 1.2 },   // s its shot clip takes

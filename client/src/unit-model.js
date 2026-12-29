@@ -94,8 +94,19 @@ function jet(rig, { at, size, color, bone }) {
   return { mat, set(k) { hold.visible = k > 0; flame.scale.set(size, size * k, size); flame.position.z = size * k / 2; } };
 }
 
+/** Round lights on the back of the hull. */
+function lampsOf(rig, { at, size, color, bone }) {
+  const mat = new THREE.MeshBasicMaterial({ color });
+  for (const p of at) {
+    const m = new THREE.Mesh(G.cyl, mat), hold = new THREE.Group();
+    m.scale.set(size, 0.03, size); m.rotation.x = Math.PI / 2;
+    hold.position.set(...p); hold.add(m); rig.mount(hold, bone);
+  }
+  return mat;
+}
+
 function fromKit(rig, kind) {
-  const { spec } = rig, baseY = rig.body.position.y, flame = spec.jet && jet(rig, spec.jet);
+  const { spec } = rig, baseY = rig.body.position.y, flame = spec.jet && jet(rig, spec.jet), lamps = spec.lamps && lampsOf(rig, spec.lamps);
   return {
     root: rig.root, kit: rig, top: spec.barY,
     animate({ dt, t, num, speed, hurt, rate }) {
@@ -107,7 +118,7 @@ function fromKit(rig, kind) {
     },
     shoot() { rig.attack('shoot', U.shootTime[kind]); },
     die(dur) { flame?.set(0); return rig.die(dur); },
-    dispose() { flame?.mat.dispose(); rig.dispose(); },
+    dispose() { flame?.mat.dispose(); lamps?.dispose(); rig.dispose(); },
   };
 }
 
