@@ -136,6 +136,7 @@
   "gathering": 15.1,
   "workers": 23,
   "construction": 20.3,
+  "repair": 20,
   "economy-depot": 16.6,
   "redeploy": 17.6,
   "fields": 39.2,

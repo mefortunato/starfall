@@ -1486,6 +1486,67 @@ try {
     if (after.open !== 0 || after.cancelled !== 1 || after.flux < before + 14) throw new Error(`cancelling should remove the site and refund half: ${JSON.stringify({ before, after })}`);
   });
 
+  // Repairing finished buildings with E: the prompt at a damaged sentry, holding the key repairs it with the welder in the hands; at a damaged
+  // stronghold a short press still opens the services and holding the key repairs.
+  await scenario(browser, 'repair', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(`${base}/?solo&nofog`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await deployKey(page);
+    await page.evaluate(() => { const m = window.starfall.game.net.match; for (let i = 0; i < 2; i++) m.tick(0.05); });
+    await fastForward(page, 30);
+    const damage = (type) => page.evaluate((type) => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      if (!me?.alive) throw new Error('the soldier did not deploy');
+      m.workers.order(me.team, null, { k: 'hold' });
+      m.teams[me.team].flux = 900;
+      for (const q of m.players.values()) if (q !== me) { q.pos.x = -200; q.pos.z = -200; } // nobody interrupts or helps
+      const s = [...m.structures.values()].find((q) => q.team === me.team && q.type === type && q.progress >= 1);
+      s.hp = s.maxHp * 0.7; m.dirty.add(s.id); // above the half that calls a Last Stand
+      const d = Math.hypot(s.x, s.z) || 1, r = { sentry: 3.5, stronghold: 14 }[type];
+      me.pos.x = s.x - s.x / d * r; me.pos.z = s.z - s.z / d * r; me.pos.y = m.terrain.heightAt(me.pos.x, me.pos.z) + 0.2; me.vel.x = me.vel.z = 0; me.lastHurt = -99;
+      g.soldier.pos.set(me.pos.x, me.pos.y, me.pos.z);
+      g.soldier.yaw = Math.atan2(-(s.x - me.pos.x), -(s.z - me.pos.z));
+      return { id: s.id, by: m.construction.stats.repairedBySoldiers };
+    }, type);
+    const look = (id) => page.evaluate((id) => {
+      const g = window.starfall.game, m = g.net.match, s = m.structures.get(id), me = m.players.get(g.myId);
+      return { hp: s.hp, cast: m.actions.casting(me)?.id ?? null, prompt: g.systems.find((x) => x.id === 'construction').state.text, tool: !!g.soldier.viewModel.tool?.visible, services: !document.querySelector('.svc-panel').hidden };
+    }, id);
+    const sentry = await damage('sentry');
+    await page.waitForFunction(() => /Hold to repair/.test(window.starfall.game.systems.find((x) => x.id === 'construction').state.text ?? ''), null, { timeout: 8000 })
+      .catch(async () => { throw new Error(`no repair prompt at the damaged sentry: ${JSON.stringify(await look(sentry.id))}`); });
+    await page.screenshot({ path: path.join(out, 'repair-prompt.png') });
+    await page.keyboard.down('KeyE');
+    await page.waitForFunction(({ by }) => { const g = window.starfall.game; return g.net.match.construction.stats.repairedBySoldiers > by + 5 && g.soldier.viewModel.tool?.visible; }, sentry, { timeout: 12000 })
+      .catch(async () => { throw new Error(`holding E did not repair the sentry with the tool in hand: ${JSON.stringify(await look(sentry.id))}`); });
+    await page.screenshot({ path: path.join(out, 'repair-sentry.png') });
+    console.log('    sentry:', JSON.stringify(await look(sentry.id)));
+    await page.keyboard.up('KeyE');
+    await fastForward(page, 3);
+    const base2 = await damage('stronghold');
+    await page.waitForFunction(() => /Hold to repair/.test(window.starfall.game.systems.find((x) => x.id === 'construction').state.text ?? '') && !document.querySelector('.svc-prompt').hidden, null, { timeout: 8000 })
+      .catch(async () => { throw new Error(`the damaged stronghold should offer both: ${JSON.stringify(await look(base2.id))}`); });
+    await page.screenshot({ path: path.join(out, 'repair-stronghold.png') });
+    // both key events in one go: a slow frame between them must not turn the short press into a long one
+    const press = (type) => page.evaluate((type) => { window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyE', key: 'e', bubbles: true })); }, type);
+    await page.evaluate(() => { for (const type of ['keydown', 'keyup']) window.dispatchEvent(new KeyboardEvent(type, { code: 'KeyE', key: 'e', bubbles: true })); });
+    await page.waitForFunction(() => !document.querySelector('.svc-panel').hidden, null, { timeout: 8000 })
+      .catch(async () => { throw new Error(`a short press should open the services: ${JSON.stringify(await look(base2.id))}`); });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.querySelector('.svc-panel').hidden, null, { timeout: 8000 });
+    const { by } = await damage('stronghold');
+    await page.waitForFunction(() => window.starfall.game.systems.find((x) => x.id === 'construction').state.prompt, null, { timeout: 8000 });
+    await press('keydown');
+    await page.waitForFunction((by) => window.starfall.game.net.match.construction.stats.repairedBySoldiers > by + 20, by, { timeout: 12000 })
+      .catch(async () => { throw new Error(`holding E did not repair the stronghold: ${JSON.stringify(await look(base2.id))}`); });
+    const held = await look(base2.id);
+    await press('keyup');
+    console.log('    stronghold:', JSON.stringify(held));
+    if (held.services) throw new Error('holding E at the stronghold should not open the services');
+  });
+
   // N.6d: the Ore Depot: key 0 picks it in the
   // commander's build bar, a placed depot is a site a worker builds, then a worker delivers its ore there (not at the far stronghold).
   await scenario(browser, 'economy-depot', async (page) => {

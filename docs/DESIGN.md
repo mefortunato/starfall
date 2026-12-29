@@ -1303,6 +1303,9 @@ floor and adds a gathered income that is worth more than it, so gathering is a r
 - Workers (Haulers): commanded or automatic, flee when hit, never auto-pick a guarded seam, and can be killed by anyone.
 - Sites: progress is the sum of builder rates (worker 1, soldier or Nano Mender 0.5) with diminishing returns after 3 and at most 6.
   Cancelling pays back half. Repair by workers costs 0.02 flux per hp. An unfinished site claims no territory.
+- Soldiers repair (owner request 2026-12-29): holding E beside a damaged own building, the stronghold included, repairs at a
+  worker's speed and price. A site in reach goes first. Where E also opens something (services, relay map, Vault) a short press
+  opens it. It counts as healing for score and perk XP and pays no credits. Volunteer bots do it below 70% health.
 
 **Owner decision 2026-12-11 (C.1): one economy, one construction mode.** The `classic`/`gathered` and `auto`/`sites` options are removed, with every setting, env var (`ECONOMY`, `CONSTRUCTION`), menu toggle, lobby field and sim flag that selected them. Match: **gathered** economy (seams, workers, `MATCH.strongholdIncome` 1.2, extractor income 1.0, `MATCH.startFlux` 560, now plain constants in `data.js`) and **construction sites** only (every structure a commander or the AI places is a site built by workers or soldiers; the stronghold and map outposts are not sites; the instant/auto build and the "no workers falls back to auto" rule are gone). Old clients that still send `economy`/`construction` in a create message are tolerated (`RETIRED_SETTINGS` in `server/lobby-data.js`: accepted and dropped); stale `starfall.economy`/`starfall.construction` localStorage values are never read. Tests that wanted instant structures use `opening: false` (a bare start) or `tests/helpers/sites.js` `finishSites(match)`; smoke uses an in-page `finishSites` that completes open sites. The notes below describe the options as they were built.
 
