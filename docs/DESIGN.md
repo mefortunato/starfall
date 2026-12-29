@@ -470,90 +470,25 @@ is chosen at random.
   Caches can be stolen.
 - Dominance also feeds the contribution score (§9) of players who captured or defended.
 
-**As built (P3.1, P3.2).** Fields exist on the map and can be captured; the rest of §8 waits for its packages.
-- *Layout* (`shared/game/fields-map.js`, numbers `fields-data.js`): the seed picks 3 or 5 fields (a 50% chance of 5; the match setting
-  `fields` = 3 | 5 | false forces it or turns them off). Fields 0-2 are the centre field and the flank pair; 3-4 the home pair. The
-  centre field cannot be point-mirrored, so it sits on the centre line (equally far from both bases) and slides along it, on the side
-  the seed picks. Sites keep clear of bases (120 m), wells (50), nests (65), supply sites (40), outposts (62) and each other (90); the
-  camps are drawn afterwards and keep 62 m from fields (the one change to existing camp placement; `fields: false` gives the old
-  camps). Each field adds a level clearing (25 m + 18 m blend), so the zone stands on level ground. Types: each pair shares one,
-  the centre's is random, distinct while there are enough. Towers are solid colliders and nav blockers, not structures.
-- *Windows* (`systems/fields.js`, `WINDOWS`): as §8.2, with three differences. Fields start neutral and every field is claimable at the
-  opening window. The opening window is announced from 1:30 (the map is large and
-  fresh), field windows 30 s ahead. The next field is the one whose last window is oldest, then the one held longest (neutral
-  first), then a seeded rank. Capture: a lone team that is not the holder builds the bar at 1/40, 1/28 or 1/22 per second; an
-  opposing bar is undone first (1.5x as fast); the holder alone in the zone undoes the attackers' bar; an empty zone loses 1/120 per
-  second; both teams in the zone freezes it. A contested window stays open up to 30 s past its end and closes as soon as the contest
-  ends; progress is lost at the close. Window Intel: its team hears of a field window (not the opening one) 60 s ahead. A flip pays each capturer 120 credits and calls
-  the system hook `onFieldFlip`. Fields are not yet reflected in anything except `match.fields.owned(team)` (the escalation system's
-  leader check already reads it).
-- *Bots* (`bot-fields.js`, `FIELD_AI` in `bots-roles-data.js`): from announcement, 40% of a team's free bots (25% for a window of a
-  field the team already holds; roles weighted, at least 2) walk to the nearest announced or open field they are within 340 m of
-  and hold a personal spot in the zone, spread by id. Bots on a hunt, camp party, guard, services trip, command, hurt or in the base
-  defender role are not sent. The AI commander's planning is P3.6 (as-built note below).
+**Changes from the plan (map and windows).** The seed picks 3 or 5 fields on the open map (lane maps always have 5). Fields start
+neutral and all are claimable at the opening window, which is announced from 1:30. The next window goes to the field whose last one
+is oldest. An opposing bar is undone 1.5 times as fast, an empty zone's bar drains, and progress is lost when a window closes. A flip
+pays each capturer 120 credits. Bots send part of their free soldiers to an announced window and spread out in the zone. Window Intel
+is built (§3.6).
 
-**As built (P3.3, P3.4).** Outposts and the field bonuses work (the numbers are in `fields-data.js` OUTPOSTS, BONUSES, BULWARK, DOMINANCE).
-- *Outposts* (`field-pads.js`, `systems/field-outposts.js`): `canPlace` asks the pad rule through `ctx.pads`. The holder builds a Sentry Turret, Bastion
-  Cannon, Barrier Wall, Shield Pylon or Field Relay (the usual tech and flux rules) by clicking within 6 m of a pad, which snaps the building onto the pad
-  centre; a pad takes one structure and a field one relay. Pads need no territory and do not count towards the team's relay limit; everything else
-  inside a zone (plus 6 m) refuses buildings; a neutral or enemy field refuses everything, with its own message. The Vault Uplink waits for the vault
-  (Phase 4). The relay is the ordinary Field Relay (`beacon`), so it is a spawn point and a redeploy target for the holder (reduce hook
-  `spawnPoints`); a relay on a Forward field builds in 5 s. When a field flips from a team, all the structures on its pads collapse and the capturers take
-  turns collecting the structure-kill credits. A relay's territory (42 m) still extends past the zone; only the zone itself is pads-only. The AI commander
-  (`commander.js buildOutpost`) builds sentry, relay, cannon on the pads of the fields it holds once its opening has 8 steps done, with a 25 s pause
-  between two builds on a field; bots spawn at the relay nearest their goal.
-- *Bonuses* (`systems/dominance.js`): each type's bonus is weighted by the field's place in the team's held list (longest held first) at 100, 100, 80,
-  60, 50 %. Flux +1.2/s, Forward respawn -2 s, Salvage kill-drop chance x1.15 and a Tier 2-3 cache at the capture, Hive alien XP x1.4, Uplink: the team
-  sees 50 m around every held field (vision source) and power cooldowns x0.85. A majority (2 of 3, 3 of 5) adds one perk card to the commander's offers.
-  *Not built:* the dominance share of the contribution score (§9; capture and defence points stand in for it).
-  *Deep Scan module* (`systems/modules.js`): the team discovers every nest and sees every nest and loot crate on its minimap; its
-  bots go 2.5 times farther for a crate.
-- *Bulwark:* strongholds take 30% less damage; the reduction halves while the enemy holds a majority and is gone while it holds every field. The
-  stronghold's hp is scaled by 0.75 (5500 to 4125): with its Bulwark it lasts about 7% longer than before, stripped 25% shorter (the §8.5
-  figures 8000 and 6500 are for a different base hp). AI-only matches: seed 7 21.4 min, seed 11 24.4 min. With fields off there is no Bulwark and the old hp.
-- *Dominance:* 1 point per held field per 10 s; every 30 points a supply cache (2 Tier 1-3 items, a normal crate anyone can take) drops on one of the
-  team's held fields. A flip of a field held by the team ahead in dominance pays its capturers +60 credits and the capturing team +200 alien XP.
-- *Client* (`client/src/systems/fields.js`): free and built pads, the placement ghost snapping onto pads, and bonus lines under the field list (what your
-  held fields give, both Bulwarks, dominance and the next cache).
-
-**As built (P3.6, the AI).** `shared/game/commander-fields.js` (numbers `fields-data.js` FIELD_PLAN and OUTPOSTS.ai); `commander.js` calls it from small
-hooks (its own 2 s timer, one line in `giveOrders`, one in `buildOutpost`, `busy`).
-- *Under the fog:* the AI knows the owners, held-since times, windows and their zone counts (everyone is told those) and, of the enemy near a field, only
-  what its team saw (`intelOf`: soldiers seen in the last 15 s within 45 m, turrets remembered on the pads).
-- *Scores:* a field is worth its type (flux 1, forward 0.85, uplink 0.7, salvage 0.6, hive 0.45), +0.4 for a first field, +0.8 when it gives a majority,
-  +1.2 when it gives every field (the enemy's Bulwark), +0.5 when it breaks the enemy's majority, +0.3 for a bounty, less 0.0015 per m from the base and
-  0.15 per remembered enemy soldier, 0.25 per remembered pad turret. A held field is defended: +0.7 when losing it costs the majority (again when it
-  holds them all); quiet it scores half, threatened +0.15 per enemy seen near or standing in the zone.
-- *Windows:* it plans for every announced or open window and, 100 s ahead, for the predicted next one (oldest last window, then held longest; on a
-  tie the seed decides, so it waits for the announcement before committing). The best one is its op; a window scoring 0.9 or more takes the main
-  wave (and keeps it down to 0.6, at most 45% of the time since the opening window, never in the Hive Surge). The wave moves to a staging point 38 m
-  short of the field when the median free soldier needs that long to arrive 12 s before the opening (4.2 m/s), calls off the hunting and camp parties
-  and starts no new ones, then attacks into the zone once it opens; there the AI marks enemies, strikes a clump of 2+ seen enemy soldiers (or a fresh
-  enemy pad turret) and surges 2+ hurt holders. The chosen window's bot share grows by 20% (80% once a committed window is open), so most of the wave
-  holds spread-out spots (`bot-fields.js`).
-- *Field guard:* a held field with a pad structure that was hit in the last 10 s, or 2+ enemy soldiers seen at it, gets 2-3 free bots (within 420 m)
-  that hold its zone until 20 s pass quietly (90 s at most).
-- *Pads:* at most 6 live pad structures per team, 4 builds per field per hold (rebuilds count), 60 s after a loss, none while the field is under
-  attack (a pad structure hit in the last 12 s, an enemy seen within 45 m in the last 12 s). Sim seeds 3 / 7 / 11 built 4-9 pad structures per team
-  (the 22 seen before is gone).
-- *Bots:* `FIELD_AI.maxDist` 400 (the centre field sits ~330 m from the bases, so bots healed at home were out of reach at 340); a bot that leaves a
-  window hurt or for a services trip answers it again once healed (counted in the sim).
-- *Sim* (`field AI` line): seeds 3 / 7 / 11 end at 22.5 / 21.7 / 28.4 min with 4 / 3 / 1 flips. Waves mostly arrive late: most bots are busy with
-  raid defence, hunts, commands or the base-defender role when a window opens, which this package left as it was.
-
-**As built (P3.5, the client look).** Presentation only; no rule or number changed. `client/src/fields-view.js` builds the towers procedurally in the prop-kit
-style (merged vertex-coloured geometry, the shared surface material, no assets): *Forward* a stepped stone-and-timber watchtower with banners and a mast
-flag, *Flux* a pale obelisk with glowing veins crowned by a ring and three spinning shards, *Salvage* a rust-red scrap hut with a crane boom and a lamp on
-the hook, *Hive* a swollen chitin pod on creeping roots with three horns and glowing spores, *Uplink* a lattice mast with a slowly scanning dish and four
-whip antennas. Each is two meshes per field (a shared stone body, and an accent mesh with its own material that carries the owner's colour; unowned
-towers are pale and dim) plus the spinning part; pads are a matching low octagonal paving with a tinted ring. The capture bar also drives a glow: the accent
-brightens, a halo and the plinth ring grow with the progress (in the capturing team's colour), and while both teams stand in the zone everything pulses
-towards red. `fields-view-data.js` holds the look and icon tables (one inline-SVG / Path2D icon per type, used in the window list, the banners and on the
-minimap hexagons) and the pure banner logic. Announcements are a stack of at most 3 banners at the top centre (warning 30 s ahead, open, captured, lost,
-taken by the enemy, contested) built from the `fld` messages; the server's field `alert` text now carries `b: 1` and the client shows no toast or alarm
-for it (older text path unchanged for every other alert). Six procedural cues (`field.warn`, `field.open`, `field.tick` as your capture starts within
-12 m of the zone, `field.captured`, `field.lost`, `field.contested`; sfx-data.js CUES) follow the effects slider. In the commander view the window list sits
-on the right under the perk bar, clear of the Modules panel; on phone-sized screens it loses its bonus lines (they stay in the desktop list).
+**Changes from the plan (outposts, bonuses, AI, look).**
+- Outposts: building within 6 m of a pad snaps onto it; one structure a pad and one relay a field. Pads need no territory and do not
+  count towards the relay limit; nothing else can be built inside a zone (plus 6 m). The Forward field's relay builds in 5 s.
+- Bonuses are weighted 100, 100, 80, 60, 50 % by how long each field has been held. A majority adds one perk card.
+- The Deep Scan module reveals every nest and loot crate on the minimap, and the team's bots go 2.5 times farther for a crate.
+- Bulwark halves while the enemy holds a majority and is gone while it holds every field. Stronghold hp is 4125 (was 5500).
+- Dominance: a supply cache every 30 points; flipping a field of the team ahead pays +60 credits and +200 alien XP.
+- AI commander: it values fields by type and by what holding them would give, plans for the next window under the fog, sends the main
+  wave at a valuable one, keeps a guard on a threatened field, and keeps at most 6 pad structures. In AI matches waves mostly
+  arrived late, because bots were busy with raids, hunts and base defence.
+- *Not built:* the dominance share of the contribution score (capture and defence points stand in for it).
+- Look: each field type has its own tower (watchtower, obelisk, scrap hut, chitin pod, mast) in the owner's colour, with a capture
+  glow, banners, minimap icons and sound cues.
 
 ### 8.7 Lane maps and the Breach Ram
 
@@ -598,8 +533,8 @@ refused climbs, ram carriers, ram and launcher structure damage, Breaching Blows
 
 ### 8.8 The Braid: the second map (owner request 2026-12-29)
 
-Match setting `map: 'braid'` (solo: **Map** on the Play page; online: the create form; `?map=braid`). The default stays the map of
-§8.7, now called **The Passes**. Terrain, cliffs, nav, the ram and the gate walls work as there; the shape is different.
+Match setting `map: 'braid'` (solo: **Map** on the Play page; online: the create form; `?map=braid`). Solo and created matches default to the
+map of §8.7, now called **The Passes**; the public online match takes the two in turn (the first is drawn when the server starts). Terrain, cliffs, nav, the ram and the gate walls work as there; the shape is different.
 
 - **Two strands** leave each keep through two front gates, cross at that side's **near knot**, cross again at **the Crown** (the
   Tyrant's lair and the centre field), then at the enemy's near knot. The highland between them leaves closed "eyes".
@@ -708,20 +643,7 @@ along the skeleton's limbs and the emblem is projected onto whatever chest and s
 
 ## 12. Implementation plan
 
-Each phase is playable and shippable on its own.
-
-1. **Items in a match.** Item catalog and rolls (`shared/game/items.js`), slots, pack and equipping, loot pickups
-   and crates, backpack drops, trait effects in damage and movement, commander modules. In solo, everything comes from
-   the Sandbox Armory. Bots equip and pick up gear.
-2. **Aliens and perks.** Vey types and AI, nests and regrowth, alien XP, perk cards and the commander picker,
-   escalation replacing overtime, Hive Tyrant.
-3. **Control Fields.** Fields, windows, capture, outposts, field types, Bulwark, dominance and caches. AI commander
-   times attacks to windows.
-4. **Vault Uplink.** Building, banking and withdrawing, capacity, spill on destruction.
-5. **Accounts and persistence.** Accounts (username + password hashed with scrypt from `node:crypto`; session
-   tokens), stash in SQLite (`node:sqlite`, available in Node 22), multiple online matches with settings and a match
-   browser, pre-deploy screen with the budget, end-of-match draft, loss of brought gear, reconnect grace.
-6. **Workshop.** Catalysts from feats, merge, fuse, reroll, salvage, the stash screen in the menu.
+Done. All six phases are built (items, aliens and perks, Control Fields, Vault, accounts, Workshop); the history is in git.
 
 ## 13. Server and protocol changes
 
@@ -736,43 +658,16 @@ Each phase is playable and shippable on its own.
   offered), `field` (state and window timers), `alien` (aliens go into snapshots like players), `draft`.
 - **Snapshots** add aliens, field state and the Vault contents. Aliens use the same interpolation as players.
 
-**As built (P5.1, accounts and storage).** Storage is a thin async interface in `server/storage/` with two drivers over
-one SQLite dialect: Turso (libSQL, `@libsql/client`) in production and a local SQLite file (`node:sqlite`) for
-development and tests; the choice and credentials come only from `STARFALL_DB_URL` / `STARFALL_DB_TOKEN`. With no
-database configured the server runs guest-only and solo play never touches storage. Accounts use scrypt passwords and
-hashed, expiring session tokens; the stash holds items as validated JSON rows (60 per account, a unique uid each) and
-catalysts per family (99 cap). The stash is read-only over HTTP; only server code writes it. `join` may carry a session
-token to bind a connection to an account; guests are still allowed. Multiple matches, the budget check, `onEnd`
-persistence and the draft are later packages (P5.2 and P5.3). See `docs/ARCHITECTURE.md` for the API table.
-
-**As built (P5.2, multiple matches and settings).** `server/lobby.js` holds every Match; `server/lobby-data.js` has the
-allowed settings and caps. Settings are the §5 table (budget Fresh/Skirmish/Veteran/Unlimited, team size 2-10, bot skill
-Recruit 0.25 / Veteran 0.5 / Elite 0.8, fields 3 or 5, alien pressure) plus economy and construction, validated field by
-field (unknown values are refused, never changed) and passed into `Match` (`soldiers`, `skill`, `settings.gearBudget`,
-`fields`, `pressure`, `economy`, `construction`). Created matches default to Skirmish; the default public match (what the
-one-click `?online` flow joins, never closed, restarted on a new seed after each game) keeps the server's own settings
-(Fresh budget, the seed picks the fields) so nothing changes for people who just press play. A server holds `MAX_MATCHES`
-(default 4); a create past it is answered `busy`, and one address or account may have one created match at a time.
-Created matches are closed 60 s after the last person leaves (that is also the reconnect grace) and 30 s after the
-end screen; a match with nobody connected does not tick. Seats: each team takes at most `size` human soldiers, a full
-team sends the player to the other, both full is `full`; commanders are extra. One scheduler pass ticks every occupied
-match once, most-owed first, within a 40 ms budget; a match that does not fit owes its tick to the next pass (debt capped
-at 3), so load slows matches evenly. Measured headless on the dev box: one 5v5 match 2.1 ms per pass, four matches 8 ms
-(p95 21 ms), over 9000 ticks, so the default of 4 leaves most of the 50 ms period free. No module-level state leaks
-between matches (`tests/lobby.test.js` runs two matches interleaved and solo and compares them). The brought-gear check,
-`onEnd` persistence and the draft are still P5.3; the lobby screen is P5.4.
-
-**As built (P5.3, outcomes and the draft).** Brought gear, the end-of-match result and the draft are `shared/game/systems/draft.js`
-(numbers in `draft-data.js`) plus `server/outcome.js`; the Match still knows nothing about accounts. A `join` may carry stash item
-ids; the server checks them against the stash and the budget (soldier gear and modules each against the full budget) and an
-in-memory lock so one item is in one running match, and the stash is only changed when the match is over. At the end each brought item is
-kept (carried by its owner on the winning team), banked (kept always), lost (to the pool when carried on the losing team; dropped
-or taken items are loot), forfeit (the owner left) or spent (a used-up utility). Winners draft one item each in contribution order
-(§9), 20 s per turn, the best item on a timeout or for a leaver. Bots and the AI
-commander draft too, in contribution order together with the people (owner decision 2026-12-11: a player who is out-contributed
-by a bot loses that pick, so outplaying the bots matters, and an AI-only `npm run sim` runs the whole flow); their picks are
-never stored. `DRAFT.botsLast` in `shared/game/draft-data.js` switches back to bots-after-people. Results are written once per match and account in one transaction; guests and solo keep nothing;
-leaving early forfeits brought gear at the end of the match (or when it closes unfinished), a server restart loses nothing.
+**As built.**
+- Storage: one SQLite dialect, Turso in production and a local file for development, chosen by `STARFALL_DB_URL` / `STARFALL_DB_TOKEN`.
+  With no database the server runs guest-only; solo never touches storage. Passwords use scrypt, session tokens are hashed and expire,
+  and the stash (60 items, 99 catalysts a family) is written only by the server.
+- Matches: the lobby holds several (default 4) with the §5 settings. The default public match is never closed. A created match closes
+  60 s after the last person leaves, which is also the reconnect grace. One per address or account.
+- Outcomes: the server checks brought items against the stash and budget and locks each to one running match; the stash changes only
+  when the match is over. Bots and the AI commander draft in contribution order with the people (owner decision 2026-12-11), and
+  their picks are not stored. Leaving early forfeits brought gear; a server restart loses nothing.
+- Protocol: `docs/ARCHITECTURE.md`.
 
 ## 14. Balance targets and risks
 
@@ -799,39 +694,7 @@ names and numbers.
 
 ### 16.1 Movement, camera and targeting
 
-The owner wants movement and camera control to strongly resemble Anarchy Online's (the feel, not its names or art):
-a third-person character you steer with the keyboard and the mouse, mouse-look on the right button, and strafing while
-it's held. Confirmed from sources: Tab cycles nearest enemies, Ctrl+Tab nearest friendlies, F1 targets yourself, F2–F6
-your teammates; combat is tab-target auto-attack; the camera is a free third person with an optional first person; a
-clicked target shows its name and a health bar. The mouse and movement details below follow the owner's description and
-the standard MMO scheme of that era; they are Starfall's choices and stay rebindable. A reference study of the original's controls and HUD
-(sources cited, feel only) is in `docs/reference/movement-camera-combat.md`: it confirms A/D turn in place, Z/C strafe,
-Q toggles combat, right-button steering and left-button orbit.
-
-**Mouse**
-- **Hold right mouse button: mouse-look.** The cursor hides; moving the mouse turns the camera *and* the character
-  (the character always faces where the camera looks). Releasing it brings the cursor back where it was.
-- **While right mouse is held, A/D strafe** (instead of turning), and W/S move along the camera's facing.
-- **Hold left mouse button: orbit the camera** around the character without turning them (look around, then let go).
-- **Both buttons held: run forward** in the camera's direction (steer with the mouse).
-- **Left click** on a character, alien or building: aim at it; double-click: engage it; clicking empty ground clears the
-  aim (§16.8).
-- **Mouse wheel:** zoom from first person (fully in) to a far third-person view; the camera pulls in when a wall is
-  behind the character so it never clips.
-
-**Keyboard**
-- **W/S** forward/back; **A/D** turn (strafe while the right button is held); **Z/C** always strafe left/right.
-- **Space** jump; **Shift** sprints (hold, or toggle in the key options; N.7: a stamina meter limits it, see §16.1a); **Y** autorun (any move key stops it).
-- **Tab / Shift+Tab** cycle nearest enemies; **Ctrl+Tab** nearest friendlies; **F1** self; **F2–F6** squad; **Esc**
-  clears the aim. These set the aim, never the fighting target (§16.8).
-- **Q** engages, switches or leaves combat (§16.8; also double-clicking a target engages it); **U** toggles chain combat.
-- **Action keys: 1–9 plus R, F, V, B and G.** Each is a slot you fill with any action (weapon special, program,
-  utility, perk action, gear-granted action, reload, grenade, ...) or a usable item, by dragging it onto the slot or
-  from the action list; the bar shows the bound key on each slot. Every binding is remappable in a key-binding
-  screen, and layouts are saved per player and per role style (soldier loadouts differ).
-- **E** is the interaction key: pick up loot, open a crate, use the Vault, revive, and other context actions on whatever
-  you face or target (it replaces F for pickup; programs move to the action bar).
-- **H** resets the camera behind the character; zooming fully in with the wheel is first person.
+The controls and camera are in §16.9 and `README.md`; the tab-target controls that were here are gone. What still holds:
 
 **Stamina and sprint (N.7, §16.1a).** Two gears only: the base jog (8.5 m/s, free) and the sprint (13 m/s, hold Shift). The
 sprint drains a stamina meter of 100 points at 20/s while you are moving; the meter refills at 12/s (20/s standing still)
@@ -869,32 +732,11 @@ pressed 0.13 s before landing or 0.1 s after running off an edge counts (`jump-a
 
 ### 16.2 Auto-attack
 
-- **Q** (or double-clicking a target) engages it as your fighting target (§16.8 has the full Q table; the old toggle and
-  the persist / auto-target options of §17.3 are replaced). While engaged, your held weapon attacks the fighting target
-  every *attack interval* if it is in range and line of sight; it pauses (without leaving combat) when either fails.
-- Moving is allowed. Facing doesn't matter for ranged weapons; it does for the few melee-range actions.
-- Weapons keep their roles and tech gates (Armory, Nanotech Lab, Siege Foundry). Each weapon has: attack interval,
-  damage range (min–max), range, base attack rating (AR), structure multiplier, ammo and reload (reload is downtime
-  in the rhythm, done automatically when empty or with R). The Nano Mender auto-heals a friendly target.
-- Reload happens automatically when a magazine empties; a manual Reload action can be bound to a slot.
-- Projectile weapons (Siege Launcher, grenades) roll like any other attack; their splash then hits around the target.
+Removed 2026-12-23 (§16.9).
 
 ### 16.3 Hit resolution (stat rolls, no aim)
 
-For an attack by A on target T:
-- **Hit chance** = clamp(base + (AR(A) − DEF(T)) × k, 5%, 95%). AR = weapon AR × gear/perk/stat multipliers.
-  DEF = armor and gear defense + movement bonus (a target running fast is harder to hit) + cover (a structure between
-  you and the target partially blocking the line) − size (Graven are easier to hit, Kestrel harder).
-- **Crit chance** from gear/perks (default 5%), crit damage ×1.5 (Precision traits raise both).
-- **Damage** = roll in the weapon's range × damage multipliers (existing `dmgPlayers`, `dmgStructures`, `dmgTaken`,
-  alien damage) × the target's mitigation.
-- **Structures** are never missed (they're buildings); weapon structure multipliers and shields still apply.
-- Turrets use the same rolls against their targets.
-- Every resolved attack sends one small event to the players involved (`hit`: miss / hit / crit, amount) for floating
-  combat text and the log.
-
-The existing stats map over: `fireRate` → attack speed, `spread` → AR bonus (lower spread = higher AR), `magazine` and
-`reload` as before, `dmg*`, `maxHp`, `regen`, `heal` unchanged.
+Removed for soldiers 2026-12-23: what you hit is hit, and attack rating against DEF changes damage (§16.9). Turrets still roll.
 
 ### 16.4 The action bar
 
@@ -982,8 +824,7 @@ owned, offer, queued, rerolls }` to that soldier on a level-up, pick or reroll (
 
 ### 16.6 What goes away
 
-The first-person shooter path: client-side aiming, the `fire` message with shot directions, spread cones, recoil,
-client hit prediction and tracers from the camera. The view model stays only as an optional first-person camera.
+Reversed: aiming came back and tab-target went (§16.9).
 
 ### 16.7 Pacing and skill vs numbers (B.3, owner note 2026-12-06)
 
@@ -1028,17 +869,9 @@ help a stand-up fight. The 1v2 script loses with the Arc Blade (it cannot use co
 and draws a lot as an Aegis or Lifewright (naive Lifewright bots back off out of their range band and then cannot fire while
 moving: a bot behaviour for N.2b kiting).
 
-### 16.8 Aim target and fighting target (owner note 2026-12-06; built in C.2; supersedes the Q and persist/auto rules in 16.2 and 17.3)
+### 16.8 Aim target and fighting target
 
-Two target slots. **Aim target:** what Tab, clicks and the target frame select; abilities act on it (falling back to the fighting target); never attacked automatically. **Fighting target:** who you are engaged with; only auto-attack and the face assist use it; Tab does not change it. With no manual aim, the aim follows the fighting target; Tab (or a click) breaks the link, and the manual aim **stays until cleared** (its target dies or becomes invalid, or a click on empty ground), with no timeout.
-
-**Q is the only combat key:** not in combat and an aim is set: engage it; not in combat, no aim: engage the closest valid enemy (Tab's closest-first and line-of-sight rules); in combat and the aim differs from the fighting target: switch the fighting target to the aim and stay in combat; in combat and the aim is the fighting target or empty: leave combat. Double-clicking a target engages it (replaces "double-click toggles auto-attack"). Engaging an out-of-range target is allowed; attacks pause until in range and line of sight.
-
-**Persistent auto-attack is removed** (Tab no longer drops combat). **Auto-target closest becomes the one setting "Chain combat":** when the fighting target dies or becomes invalid, the closest valid enemy (the 17.3 priority list) is engaged and combat continues; off ends combat at the kill. Migration: either old option on means chain on. The permanent HUD buttons become two: Combat (Idle or the fighting target's name; key Q) and Chain (key U); the J default is removed.
-
-Display: fighting target red ring plus an "Engaged" chip; aim target white brackets; both on one target when they coincide; the target frame shows the aim with the fighting target as a chip beneath when they differ. The face assist turns toward the fighting target (and still yields to right-mouse look). "In combat" for the Recall Beacon (N.9) means a fighting target is set or the player was damaged within a few seconds. Bots use only the fighting target and the chain flag. Protocol: a combat intent message (on/off, target id) registered in the ARCHITECTURE table; the server keeps `p.engaged`.
-
-**As built (C.2).** The match keeps both slots (`shared/game/combat.js`): the aim (`target` message, `targetOf`) and the fighting target (`engage` / `disengage` / `engagedOf`, mirrored on `p.engaged`). The `combat { on, id?, chain? }` message engages, switches or leaves; the old `attack` message is an alias for one release. A fighting target is valid while it is alive, in the match, a soldier (not a commander) or entity or structure, within select range (x1.15 once engaged), not cloaked beyond reveal range, and hostile, or a friendly soldier or structure while you hold the Nano Mender (mending is fighting for a friend). It is checked every tick; chain combat then engages the nearest hostile in weapon range and sight (`AUTO_ATTACK.priority`), else combat ends. `inCombat(p)` = engaged, or hurt within `ENGAGE.hurtWindow` (5 s), sent as `snap.me[6]`; the face assist and N.9 read these. Actions take the target the client sends (its aim), else the aim the match knows, else the fighting target, the first that fits; the match re-checks range and line of sight. Pets assist the owner's fighting target, else the owner's aim; "attack my target" uses the aim, else the fight. A cast holds the auto-attack but keeps the fight. Bots engage their own pick each decision with chain on (the next pick replaces a chained target), and the AI-only sim prints engages, switches and chains.
+Removed 2026-12-23: there are no two target slots and no auto-attack. Tab marks a friend or a directed target (§16.9).
 
 ### 16.9 One way to fight: aim, swing, guard, and mark (owner decision 2026-12-23; built)
 
@@ -1323,11 +1156,7 @@ detector for bots (below).
 
 ### 17.3 Auto-attack modes
 
-Replaced by §16.8 (C.2). Persistent auto-attack is gone (Tab never changes the fight, so there is nothing to persist), and
-auto-target closest became the one setting **Chain combat**: when the fighting target dies or becomes invalid, the nearest
-hostile in range and line of sight is engaged (soldiers, then aliens, then structures; deliberately no smart priority) and
-combat continues. It is an intent flag in the shared sim (bots use it) and a client setting; an old save with either
-option on turns it on.
+Removed (§16.9).
 
 ### 17.4 Stronghold services
 
@@ -1391,36 +1220,9 @@ of the Vey it replaced (`camp: true` and `stands` in `aliens-data.js`), so camp 
 - **Gravelmaw** (the heavy melee brute, late camps): a stone-toothed digger that shrugs off blows from the front. Model: Big Fish, tinted stone grey.
 - **Hoarfur** (the camp boss, was the Brood Warden): an ancient shaggy alpha that rules the camp and shares its hurts with its pack through the reflect. Model: Big Yeti.
 
-**As built (N.5, `wp/N.5-camps`).** Numbers are in `shared/game/camps-data.js`; the system is `systems/camps.js`.
-- 6 to 10 camps by arena size (8 at the 520 m arena): mirrored pairs from the seed, the first two pairs 32-42 m from an
-  abandoned outpost, the rest in open dry ground at least 150 m from a base, 75 m from a nest and 95 m from each other.
-  A camp is a Brood Warden (alien type `warden`, 1100 hp, 44 melee damage; replaced by Hoarfur in Q.7b, see below)
-  and 4 mobs at threat 1 (+1 per two threat levels, up to 8; carapaces from threat 4, at most two) at 7.5 m.
-- Aggro: skitters 22 m, spitters 30 m, carapaces 18 m (nest packs use 34-46 and call each other; camps do not).
-  The boss sleeps (16 m zone) until it is hit (from any range), until half the ring is dead while the fight goes on, or
-  until someone walks into its zone; it then hunts within 75 m of itself for 12 s after the last trigger. A mob or the
-  boss farther than 50 / 55 m from the camp walks back to its slot and heals. A cleared camp (boss and ring) refills
-  after 420 s, waiting while a soldier stands within 35 m.
-- Reflect: 60% x alive mobs / starting mobs (four mobs: 60, 45, 30, 15, 0%). A reflected hit is capped at 30% of the
-  victim's max hp and 90 hp, and never takes the victim below 1 hp. The reflect goes back to the pet or turret that hit
-  when there was one, else to the soldier; a source with nobody to hit back (a commander power) is not reflected.
-- Loot: a mob kill drops one item with 10% (88% Tier 1, 12% Tier 2); the boss always drops a Tier 1-2 item (65% Tier 2)
-  and has a 40% chance at a second one of Tier 3 (88%) or Tier 4 (12%). Items go in crates of kind `crate` that lie
-  300 s, rolled from a stream seeded by the camp and its kill index (`match.camps.dropFor`).
-- **Bots and the AI commander (N.5b, `shared/game/bot-camps.js`, numbers in `bots-camps-data.js`).** When it has no nest
-  party out, from 150 s and every 75 s at most, the AI commander sends a camp party of 2-3 fit soldiers (a non-splash weapon
-  of 60 m+ range, the pistol counts, not a medic, 60%+ hp, personal level 1 + 0.5 per mob beyond 4) to the camp near its base that its free
-  soldiers are nearest (own half preferred), keeping two on the attack; idle bots of a team with a human commander form one
-  themselves. The party walks to a stand point outside the ring and never cuts through the camp (it walks round it). It pulls
-  the mob nearest its side: it stands on the ray through that mob, 24 m beyond it and farther out until every other mob is
-  out of aggro, shoots it, and the mob comes alone; once the next kill would wake the boss (half the ring dead) it stands past
-  the boss's reach (66 m) and shoots the rest from there. With the ring dead (reflect 0) it fights the boss within 30 m of
-  the camp, the boss's target circling it when too close, then picks up the crates and goes back to its orders (170 s at
-  most). **Every bot:** a camp boss whose reflect is above 5% is never a target and splash weapons are not used next to it;
-  one going for a bot (or a resting one it is about to walk up to) sends it running 70 m out (past its leash), or until the boss lets go of it; a boss busy with something else is left alone. Bots not hunting a camp ignore its mobs
-  unless one attacks them or a teammate, and walk round live camps (the inward part of their wish turns sideways within
-  62 m, fully at 42 m). `tools/sim.mjs` prints a bot camps line (hunts, mobs pulled, camps cleared by parties, camp kills
-  by bots, crates looted, reflect flees and bot deaths right after a reflected hit).
+**As built.** `camps-data.js` holds the numbers and wins over the sketch above; §17.19 F later made camps and creatures weaker and
+less social. Camps are mirrored pairs from the seed, a boss with a small ring. The reflect is 60% times the share of mobs alive,
+capped per hit, and never takes a soldier below 1 hp. Bots pull the ring one mob at a time and never attack a reflecting boss.
 
 ### 17.6 Vey colour: green, not purple (owner note, 2026-12-06)
 
@@ -1494,56 +1296,25 @@ floor and adds a gathered income that is worth more than it, so gathering is a r
    default after balance? (b) Should soldiers be able to build sites, or workers only? (c) Should carried ore drop
    on death for the enemy to take (adds risk, proposed yes)? (d) Is a flux-only economy right, or a second resource?
 
-**As built (N6a, soldier gathering).** `shared/game/economy-data.js` (all numbers and texts, the `item.gather` record), `economy.js` (pure: `generateSeams`,
-amounts, regrowth), `systems/gathering.js` (`match.gathering`), `bot-gather.js` (weights in `bots-roles-data.js` `BOT_GATHER`); client
-`systems/gathering.js`; tests `tests/gathering.test.js`; the sim prints a `gathering (N.6a)` line and `--expect-end` needs a bot delivery. Choices where
-the open questions stayed open (proposal defaults): (a) match option `settings.economy` `'gathered'` (default, N6a) or `'classic'` (no seams, no action); passive
-income is NOT reduced yet (N6d). (b) Soldiers only gather; building by soldiers is for N6c. (c) Carried ore drops on death for anyone to take (yes). (d) Flux only.
-Numbers: seams are `safe` (stock 600, chunk 25, regrow 0.9/s, two per side near the base), `flank` (800, 32, 0.8/s, two per side) and `camp` (1200, 45, 0.7/s,
-two per side beside the nearest team-side camps, then outposts, 17-22 m from their centre, so inside a camp's aggro); the stock is in flux-worth of ore, so ore
-delivered = flux paid, 1:1. Gather: item.gather, a 4 s cast within 5 m of a seam, broken by moving or any damage (the system also cancels on hits under the
-action engine's 10 hp limit); it takes min(chunk, stock, room). Carry 100 (about 4 safe gathers); full = speed x0.85 (`playerStats`) and no sprint (the
-`canSprint` hook: the system sits before `stamina` in `SYSTEMS` so bots obey it, the client gate reads `game.carryFull`). Delivery is automatic when within 8 m of
-the own stronghold's edge. A death drops the load (lives 90 s, picked up by walking within 2.6 m, 40 live drops at most); the picker may be the enemy and pays their
-own team. Payoff check (a safe loop of about 34 s per 100 ore): roughly 5 loads in 3 minutes, about 530 flux, against 2 extractors' 576 in the same time; a
-risky camp seam pays more per trip (45 per gather). Seams use their own seed stream (`seed ^ ECONOMY.seedSalt`), validated for dry, flat ground and clearance from
-bases, wells, nests, outposts and each other, and mirrored through the centre; they never move wells, nests, camps or outposts and add no flats to the terrain.
-Bots: a poor team (flux below 330, after 40 s) sends up to 2 volunteers (a fixed roll on the bot id against role + style weights: supports and medics most,
-tanks and breachers rarely) to the nearest safe or flank seam with no enemy within 38 m; a threat ends the job, a loaded bot heads home; guarded camp seams stay a
-human choice. Sim, seed 3, 12 min: 88 gathers, 2035 ore delivered (170 flux/min) by 2 bots, none lost. Not built in N6a: the Depot structure (it needs a
-structure kit, a build-menu entry, an AI placement rule and client models; the stronghold is the only drop-off, a candidate for N6d), a match-menu control for the
-option (set `settings.economy` by hand for now), professions' gathering perks, and ore on the AI commander's plan. Seam stock regrowth is told to clients every 2 s.
-
-**As built (N6b, hired workers).** `shared/game/workers-data.js` (numbers, state and order lists, texts, `BOT_WORKERS`), `systems/workers.js` (`match.workers`), the AI
-commander's hiring in `commander.js`; client `systems/workers.js` (+ css), the `hire` / `wcmd` / `wk` messages (ARCHITECTURE table); tests `tests/workers.test.js`; the sim prints a
-`workers (N.6b)` line and `--expect-end` needs a worker delivery (`--no-workers` switches them off for comparisons); smoke scenario `workers`. Only the Hauler exists (the
-Builder of the proposal is the same body in N6c: `build` and `repair` are states of the machine and `buildRate` / `repairRate` are in the data, unused until then).
-Numbers: hire 90 flux (no upkeep), cap 6 per team, 2.5 s between hires, hp 150, speed 6.4 m/s (a soldier jogs 8.5), carry 80, a 5 s gather per chunk at a seam within
-4 m. A worker is a match entity `h<n>` (shots, splash, turrets and bots treat the other team's as enemies; bots see them like decoys). States: idle, goto, gather,
-deliver, flee, build, repair. Orders (`wcmd`): auto (none: idle workers pick the nearest own-side safe or flank seam with stock >= 20 and no enemy soldier or Vey within 38
-m, at most 3 per seam, so the guarded rich seams are never an auto choice), gather a seam (any seam, guarded included), goto (then holds), return (deliver, then hold),
-hold, follow one of the team's soldiers (holds when it dies). Delivery: walking within 8 m of the stronghold's edge pays the carried ore as flux, as for soldiers; ore
-gathered by workers uses the same seam stock (`match.gathering.seams`) and a killed worker's load drops as an ordinary drop (`gathering.drop`). Flee reflex: any
-enemy hit sends the worker to the stronghold at x1.2 speed; it waits there until 4 s have passed without a hit and no enemy soldier or Vey is within 30 m, then resumes its
-order. Vey: the alien brain does not know workers, so (like pets) aliens within reach hit them (`contact`, x0.8 damage; spitters at 18 m). A kill by a soldier pays that
-soldier 15 credits. Fog: snapshots carry `[num, x, z, state]` rows only (hp comes as `wk hp` events to the own team); enemy rows go to a client only while its team sees the
-worker (`match.vision.canSee`), soldiers get enemy rows within 240 m. Workers are not vision sources (a candidate for N6c). The AI commander (`BOT_WORKERS`): once its
-opening has done 2 build steps and it has an own seam with stock, it keeps 2 workers, waits 8 s after a loss, and while a hire is due the build order saves 90 + 30 flux
-for it first; it leaves them on auto (flee reflex included). Sim, seed 3, 12 min: 4 hired, 198 gathers, 3840 ore delivered (320 flux/min for both teams: about 80
-flux/min per worker, below an extractor's 96); full matches at seeds 3 and 7 end at 20.8 and 21.1 min (without workers 21.3 and 26.4). Not built in N6b: workers
-building or repairing, a Builder variant, box selection (click, shift-click, the panel and V select), Depots, worker upkeep, workers as vision sources, an escort command.
-
-**As built (N6c, construction sites).** `shared/game/construction-data.js` (numbers, the Build action record, `BOT_SITES`, `BOT_BUILD`, texts), `construction.js` (pure: `builderRate`, reach and stand point), `systems/construction.js` (`match.construction`), the workers' build and repair work in `systems/workers.js`, the AI commander's planner in `commander.js`, `bot-build.js`; client `systems/construction.js` (labels, soldier prompt, selection-box buttons); tests `tests/construction.test.js`; the sim prints a `construction sites (N.6c)` line and `--expect-end` needs a site finished by workers (`--construction auto` runs the old rule); smoke scenario `construction`. Two small match hooks: `onPlaced(s, cost)` in `match.build` and `if (s.site) continue` in `updateStructures` (a site never advances by itself). Choices: (a) match option `settings.construction` `'sites'` (default) or `'auto'` (old automatic build, no pre-built opening); sites need workers, so with workers off or a classic economy the mode is `'auto'`. (b) Soldiers can build too: the Build action (`item.build`, listed within 5 m of an own site, a 2.5 s cast that repeats while the key is held, moving or a hit breaks it) counts as a builder at rate 0.5. (c) The stronghold, map outposts and anything added with `addStructure` stay as they were. Numbers: a site's progress per second is `sum(builder rates) / buildTime` (a worker's rate is 1, so one worker takes the structure's `time`); the first 3 builders count fully, each further one 0.55, at most 6 count; a worker works within 5 m of the edge and walks to 2.6 m; a site starts with 30% hp (rising to full), cancelling pays back 50% of what was paid (`s.paid`, through the `demolish` message or `construction.cancel`); no builder for 3 s = stalled (`site` events to the own team, the client shows "Needs a builder" and a bar). Repair: workers in the repair state restore 1.2% of max hp per second each (diminishing sum), free of charge. Orders: `wcmd` `build` / `repair` take a structure id (one order: a site is built, a damaged structure repaired, then the worker is auto again); idle workers on auto help the nearest own site (up to 4 per site, none with a hostile near, ore delivered first) and repair structures below 85% hp (one worker each, finished once started). The opening base (an extractor and a sentry, complete and paid for) is pre-built at the start and the AI commander's build order skips those two steps. The AI commander hires first (target 3 workers with sites, re-hire 8 s after a loss), queues a build only while open sites < living workers (1 to 4; none alive means none queued), keeps one worker gathering on an explicit order while it has 3 and flux is below 500, sends the nearest free workers (2 per site) to open sites oldest first, then 1 to structures below 70% hp, stays 150 s away from the spot of a site that was destroyed unfinished, and cancels a site that has had no builder for 120 s when it has no worker and cannot afford a hire. Bots: volunteers by a fixed roll on the id (supports, sappers, tanks a little; `BOT_BUILD`) help a site that has stood without a worker for 12 s, within 150 m, nothing hostile within 38 m, at most 2 bots per team. Sim (seeds 7 and 11, full matches): 26.8 and 26.4 min; seed 7: 113 sites placed, 83 finished (76 by workers, 7 by soldiers), workers still gather (211 gathers, 155 flux/min); seed 11: 139 placed, 69 finished. A Nano Mender still adds progress to a site directly (a soldier's tool, not the commander's), and structure territory still counts unfinished sites. Not built: a worker cap per site UI, builders shown in the site label by name, charging flux for repairs, Depots (N6d).
-
-**As built (V.22, soldiers repair with E; owner request 2026-12-29).** The action `item.repair` is listed beside an own finished structure under `CONSTRUCTION.repair.below` of its health (stronghold included) when no site is in reach. It is held like Build (2.5 s casts that repeat; moving or a hit stops it) and repairs at `repair.soldier` = 1 worker's rate (1.2% of max health a second, with the shared diminishing rule), for the same flux as a worker; with no flux nothing is repaired. It ends by itself at full health. Repaired hp is reported once a second like the Nano Mender's, so it counts for contribution, feats and perk XP; it pays no credits. Where E also opens something (services, relay map, Vault) a press shorter than `CONSTRUCTION.tap` opens it and a longer one repairs (`game.constructionUi.shareKey`). Bots that volunteer to build also repair structures under 70% that nobody repairs, while the team has 60 flux. The speed and price are first guesses, not playtested.
+**Gathering as built.** Numbers are in `economy-data.js`, `workers-data.js` and `construction-data.js`; they win over the proposal.
+- Seams (stock is in flux, so ore delivered is flux paid): safe, flank and rich camp seams, mirrored. A soldier gathers in a 4 s
+  channel, carries 100, is slowed and cannot sprint when full, delivers at the stronghold or a Depot, and drops the load on death
+  for anyone to take.
+- Workers (Haulers): commanded or automatic, flee when hit, never auto-pick a guarded seam, and can be killed by anyone.
+- Sites: progress is the sum of builder rates (worker 1, soldier or Nano Mender 0.5) with diminishing returns after 3 and at most 6.
+  Cancelling pays back half. Repair by workers costs 0.02 flux per hp. An unfinished site claims no territory.
+- Soldiers repair (owner request 2026-12-29): holding E beside a damaged own building, the stronghold included, repairs at a
+  worker's speed and price. A site in reach goes first. Where E also opens something (services, relay map, Vault) a short press
+  opens it. It counts as healing for score and perk XP and pays no credits. Volunteer bots do it below 70% health.
 
 **Owner decision 2026-12-11 (C.1): one economy, one construction mode.** The `classic`/`gathered` and `auto`/`sites` options are removed, with every setting, env var (`ECONOMY`, `CONSTRUCTION`), menu toggle, lobby field and sim flag that selected them. Match: **gathered** economy (seams, workers, `MATCH.strongholdIncome` 1.2, extractor income 1.0, `MATCH.startFlux` 560, now plain constants in `data.js`) and **construction sites** only (every structure a commander or the AI places is a site built by workers or soldiers; the stronghold and map outposts are not sites; the instant/auto build and the "no workers falls back to auto" rule are gone). Old clients that still send `economy`/`construction` in a create message are tolerated (`RETIRED_SETTINGS` in `server/lobby-data.js`: accepted and dropped); stale `starfall.economy`/`starfall.construction` localStorage values are never read. Tests that wanted instant structures use `opening: false` (a bare start) or `tests/helpers/sites.js` `finishSites(match)`; smoke uses an in-page `finishSites` that completes open sites. The notes below describe the options as they were built.
 
-**As built (work animations, 2026-12-28).** Mining, building and repairing are seen on the soldier, not only on the cast bar: a pick that comes down once a second and
-knocks chips off the seam, an arc welder led along the site in two seams, and the Nano Mender worked along the damage. The same moves run on every body, bots included, and on
-the own hands in first person. `systems/work.js` puts who works and where in the snapshot (fog applies); nothing about the rules changed. Looks in `client/src/work-look-data.js`.
+Mining, building and repairing are animated on every body and in first person (2026-12-28); looks only.
 
-**As built (N6d, rebalance and bots; N.6 is complete).** Numbers in `economy-data.js` (INCOME, DEPOT, BOT_ORE, MATCH_OPTIONS), `data.js` STRUCTURES.depot, `bots-roles-data.js` BOT_GATHER (`minVolunteers`, `camp`), `construction-data.js` (`repair.fluxPerHp`, `rate.mender`, `mender.window`), `workers-data.js` (`auto.tripWeight`), `synergies-data.js` (the Terran entries); logic in `systems/gathering.js` (teamIncome, drop-offs, income and delivery stats), `systems/workers.js` (`goDrop`), `bot-gather.js`, `commander.js` (`workerTarget`, `orePlan`, `placeDepot`, `moveGatherers`), `systems/construction.js` (`assist`, repair cost), `rules.js` (depot placement, sites claim no territory); client `client/src/match-options.js`, the depot models in `structures.js`, key 0 in the build bar; server `ECONOMY` / `CONSTRUCTION`; tests `tests/economy-balance.test.js`, `tests/depot.test.js`; smoke `economy-depot`. Choices: (1) **Income.** In a gathered economy the stronghold earns 1.2 flux/s and an extractor 1.0/s (the gathering system scales `teamIncome`, so modules and perks still multiply on top) and a team starts with 560 flux instead of 450, so the opening (pre-built extractor and sentry, two hires, a first build) is no slower than a classic one; `classic` keeps 2 / 1.6 / 450 and has no seams, depots or workers. (2) **Ore Depot / Scrap Cache** (80 flux, 700 hp, 14 s, radius 3.2, max 3 per team, key 0, no territory of its own): it must stand within 32 m of an ore seam and then ignores the territory rule (any seam; the AI uses its own side's). A finished own depot is a drop-off like the stronghold (6 m from its edge): soldiers deliver on arrival, loaded workers and gathering bots walk to the nearest drop-off; a worker's auto seam choice weighs the loaded walk (`tripWeight` 0.5), so a depot beside a flank seam pulls workers there. (3) **Menu.** Economy (Gathered / Classic) and Construction (Sites / Auto) toggles under the solo options (remembered; Classic forces Auto); online the server reads `ECONOMY` and `CONSTRUCTION`. (4) **Bots.** Every team has at least 2 gather volunteers (its bots with the highest weight over their roll), which removes the "one team gathers nothing" cases of N6a-c. A gatherer may take a rich camp seam once the camp beside it is cleared and it can bring 1-2 escorts (idle team bots within 90 m whose second fixed roll is under their escort weight, tanks and damage most); escorts stand 7 m off the seam, fight (they do not ignore targets like a carrier) and leave when the gatherer's job ends. A gatherer walking its load to the stronghold may use a Recall Beacon like a trip home. **The AI commander's ore plan:** worker target 3 (sites) plus 1 while its flux is under 260 plus 1 per finished depot, at most 5; every 5 s it moves a worker on a gather order off a seam with an enemy soldier within 40 m, and after 5 build steps it places a depot (one per 45 s, within its open-site allowance) beside the nearest own flank or camp seam that is more than 120 m from its stronghold, has no drop-off within 70 m, no living camp within 50 m and nothing hostile within 45 m (a fixed sweep of spots, nearest the stronghold first). **Professions' gathering perk:** the N.8 table gives every Terran pairing `item.gather` cast 3.2 s (4 s base), the "quartermaster" niche; other pairings have none. (5) **N6c leftovers fixed:** a Nano Mender hit (beam or the mending action) on an own site makes its holder a builder at rate 0.5 for 1.2 s, counted with the other builders (diminishing returns), instead of adding progress directly (Nano Surge only heals hp, as before); an unfinished site (`s.site` with progress < 1) claims no territory (the client marks own unfinished structures as sites for its ghost); worker repairs cost 0.02 flux per hp (1000 hp = 20 flux; a broke team's workers wait). Sim (full matches, `--expect-end` now also needs a depot delivery): seeds 3 / 7 / 11 end at 25.6 / 26.1 / 26.1 min (before N6d: 22.8 / 25.5 / 27.0); gathered ore is 39-52% of a team's flux (passive 46-61%), workers deliver comparably on both sides (seed 3: 5268 / 4960; 7: 3216 / 4701; 11: 5286 / 5192), depots took 132-1885 soldier ore and 3771-4636 worker ore a match; repairs cost 410-422 flux a match. Escorted camp-seam jobs are rare (none on these three seeds in the final run, one with 200 ore on seed 7 in a tuning run; the unit test drives one): camps are seldom cleared near a poor team's idle bots. `--economy classic` (seed 7) ends at 21.1 min and `--construction auto` at 21.2 min. Not built: depots placed by soldiers (only the commander and the AI commander place them), a worker carry upgrade, a visible delivery ring around depots, per-profession (rather than per-race) gathering perks, a soldier gather order from the commander, the online menu choosing the server's economy (the server's settings decide).
+**Balance as built.** The stronghold earns 1.2 flux/s, an extractor 1.0/s, and a team starts with 560. The Depot (80 flux, max 3,
+within 32 m of a seam, no territory needed) is a second drop-off. Measured in AI matches: about 25 to 27 minutes; gathered ore is
+39 to 52% of a team's flux; escorted runs to camp seams are rare. Not built: soldiers placing depots, worker carry upgrades, a
+commander order telling a soldier to gather.
 
 ### 17.8 Race x profession synergies (owner note, 2026-12-06; built in N.8)
 
@@ -1599,40 +1370,10 @@ line naming the cost in numbers ("slower than the field: -8% speed, hitbox +0.7 
 generated from the same table: an entry flagged `mismatch` in `synergies-data.js` carries its `warn` text, and a
 balance test requires every flagged pair to measure clearly below Terran in the sim and every unflagged pair not to.
 
-**As built (N.8a, data + rules + tests).** `shared/game/synergies-data.js` holds all 28 entries (`tier`, `name`, `stats`, `tweaks`, `text`, `trick`/`cost`, `mismatch`/`warn`); `shared/game/synergies.js` has the pure rules; the professions system applies them through `playerStats`, `actionCooldown`, the new generic `actionParam` hook (range, cast, cast break; wired in `actions.js`), `rangedSettle` and `modifyAttack`, and the pets system through `petMods` (copied onto the pet when it is called). The old `mend.boost.lumen` is gone: Lumen Lifewright is the table entry `fx.mendHeal: 1.5` (identical behaviour). Core: Graven Aegis, Lumen Beastcaller, Lumen Dronewright, Lumen Lifewright, Kestrel Ravager, Kestrel Deadeye. Niche (15): Graven Lifewright, Herald, Ravager, Deadeye (mismatch), Beastcaller, Dronewright (mismatch); Lumen Aegis, Herald, Ravager, Deadeye; Kestrel Aegis (mismatch), Herald, Lifewright, Beastcaller, Dronewright. Terran: 7 neutral entries, profession cooldowns x0.95. The `bonus` field (0.10 core, 0.03 Terran) is the design target the picker may show; the real effects are the tweaks. Deviations: Kestrel Herald's Fleetfoot grows in radius (21 m) and duration (8 s) rather than doubling on the caster; Lumen Ravager and Deadeye share Overclock (cooldowns x0.8 when used at 90% hp or more); Graven Aegis waives the size penalty as +2.5 DEF. N.8b (client): the menu Pairing panel, the in-match panel behind the profession badge and the action bar's effective cast, cooldown and range are built (`client/src/pairing-view.js`, `action-effective.js`). Not yet: the sim win-rate-per-pair table and the balance requirement on flagged pairs are N.8c.
-
-**As built (N.8c, bots and balance).** Bots pick the profession first, then a race from `BOT_RACE` in `bots-roles-data.js`
-(`pickBotRace`, one seeded roll: 60% a natural fit, 25% a specialist race that is not a mismatch, 10% Terran, 5% any race;
-Herald has no core race and gives that share to its specialists). `tools/pair-balance.mjs` is the win-rate table: a squad
-mirror on the duel arena (the subject plus a Terran Ravager against the same pair with a Terran of the subject's
-profession, 24 seeds x 2 sides, about 3 minutes on 4 cores) prints win%, the difference to Terran, hp edge, damage,
-kills and healing per pair, the race means, each pair's synergy share (win% minus its race's mean) and the targets;
-`--matches N` runs full AI matches with races assigned round-robin (per pair: win%, kills/min, damage and healing share;
-far too noisy per pair at a minute a match). Last squad table after the balance pass (win% over Terran; a row's standard
-error is about 7 points): core Graven Aegis +12, Lumen Lifewright +17, Lumen Beastcaller +2, Lumen Dronewright 0, Kestrel
-Ravager -6, Kestrel Deadeye -1; niche Graven Lifewright -7..-12, Herald +10, Ravager +17, Deadeye +22, Beastcaller +12,
-Dronewright +10, Lumen Aegis +2, Herald -4, Ravager +2, Deadeye 0, Kestrel Lifewright +6, Herald -6, Beastcaller +4,
-Dronewright -10; mismatch Kestrel Aegis -15. Race means: Graven 61%, Lumen 53%, Kestrel 46% (Terran 50 by construction).
-The targets are only roughly met: the race bodies (`races.js`: Graven 225 hp, Kestrel 135 hp) move every pair of a race
-by more than the synergies do, and the measurement noise is wider than the target bands, so tuning stopped there. A
-race-body pass is the follow-up (outside the synergy table). In full matches (8 seeds) Kestrel is not behind (kills/min
-Terran 0.04, Graven 0.11, Lumen 0.13, Kestrel 0.12), so the squad fight overweights hp. Balance changes (all in
-`synergies-data.js`, texts and README regenerated): Lumen Lifewright Renewal x1.25 (was 1.15) and Mending Touch cooldown
-18 s; Lumen Beastcaller bite x1.2; Lumen Dronewright drone hp x1.5 and shots x1.3; Kestrel Ravager +12% damage to soldiers,
-+5% crit, Frenzy without its extra damage taken; Kestrel Deadeye settle x0.7, +10% AR, +4% crit; Graven Ravager Rage up to
-+22% (was 30%); Graven Deadeye Entrenched +2%/s up to +5% (was 3%/s to 15%), -15% moving; Graven Lifewright cost 21 s (was
-23 s); Lumen Aegis regen x1.35 always and Iron Stance 40% damage cut; Kestrel Herald Battle Chant x1.2 duration; Kestrel
-Beastcaller and Dronewright lost their costs and gained pet damage (and drone hp). **Mismatch flags follow the
-measurement**: Graven Deadeye and Graven Dronewright measure above Terran (the Graven body), so the flag is off for them;
-only Kestrel Aegis stays flagged. `tests/pair-balance.test.js` checks the flag rule and a small fixed-seed sample (Kestrel
-Aegis below its mirror, Graven Aegis and Kestrel Lifewright not); the full rule over all 21 pairs is the tool's check. The
-Lumen Herald recall exception now lives in the table as `tricks.recallInCombat: { channel: 9, damageBelow: 12 }`
-(`recall-data.js` derives `combatPairs` / `pairTricks` from it; a test enforces exactly one carrier); N.10's auto-focus
-flag will be another `tricks` entry. Bot Recall Beacon (`BOT_RECALL`): buy with 600 spare credits (was 250), use from 55 m
-(was 90) when below 95% hp (was 55%) with no enemy within 25 m (was 45). Purchases fell (18 to 3-15 a match by seed) but
-uses stay at 1-6: a bot carrying one is "in combat" (damage in the last 8 s) about two thirds of the time, so the beacon
-mostly dies with it; a reserve of 800-900 leaves some seeds with no recall at all (the sim gate needs one). Matching
-purchases to uses needs a bot that disengages to recall, a behaviour change left for later.
+**As built.** `synergies-data.js` holds all 28 pairings and wins over the sketch above. Bots mostly pick a natural fit (60%), else a
+specialist race (25%), Terran (10%) or anything (5%). Measured with `tools/pair-balance.mjs` (standard error about 7 points): race
+bodies moved results more than synergies did, so synergy tuning stopped and the race bodies were retuned later (§16.9). Only Kestrel
+Aegis stays flagged as a mismatch. Bots rarely finish a Recall Beacon channel, because they are usually in combat.
 
 ### 17.9 Recall scroll: a consumable return to the stronghold (owner note, 2026-12-06; built in N.9)
 
@@ -1723,49 +1464,14 @@ panel for appointing, chat filter; N.10d focus marks (server state, client chevr
 flag after N.8a). Owner decisions: default permission is "everyone"; Kestrel Deadeye is the auto-focus pair (confirmed); audio cues for
 commands are wanted later, as part of the audio package.
 
-**As built (N.10a).** `comms-data.js` (command table, priorities, `lockSeconds` 6, expiry 90 s, max 2 field commanders, rate limits, obedience and
-AI field-commander numbers), `commands.js` (pure: permission, shape check, conflict, rate window, seeded obedience roll), `systems/comms.js` (`cmd`,
-`fcmd`, `cmdinfo`, welcome data, `match.comms` API with stats). Decisions: one active command per team for now (squad scopes later);
-a higher priority replaces the active command at once, only equal priority waits for the lock; `focus` needs an enemy id (the mark itself is
-N.10d), `follow` a living teammate soldier, clear camp / clear nest an explicit x, z (not yet checked against camp or nest sites); the existing
-`order` message and `team.order` are untouched (bots read them), so commander commands are not yet mirrored into `team.order` (N.10b);
-the AI commander appoints its best-rated bot (kills, assists, deaths, damage weights) and keeps the `everyone` permission; field commanders keep the
-role through death and lose it when they leave. Bots issue none until N.10b; `npm run sim` prints a `comms` line.
-
-**As built (N.10c).** Client only (plus the typed-id fix in `systems/comms.js`). `client/src/systems/comms.js` with `command-ui.js` (pure: phrase parsing,
-menu choice to `cmd`, marker fade, chat filter, log lines; `tests/command-ui.test.js`) and `command-ui-data.js` (menu table, key, colours, labels).
-Decisions: (1) the menu key is **hold `` ` ``** (`Backquote`, left hand; remappable as `commandMenu`; moved from `;` on owner request 2026-12-07, the soldier scoreboard took `;`): every letter key is already taken; digits 1-9 pick while it is
-open, hovering and releasing also picks, and the point and aim are captured when it opens. (2) **Typed ids** fix the player/structure id clash found in
-N.10b: `cmd.id` is `p3` / `s12` / an entity's own string id (or a number with `kind`); records and `cmdinfo` carry `idk`; `bot-comms` reads it so a bot
-attacks the structure it was told to. (3) Minimap ping: command key held + click = Rally, right-click = Attack. (4) One world marker per scope
-(team, and a dashed one for a direct command to me) following its target; while one is shown the older team-order marker steps aside. (5) The chat
-filter hides bot lines by `kind` with CSS (`#chat-log[data-hide]`); people's lines always show; saved in `localStorage` `starfall.chatfilter`. (6) The commander's
-panel opens from the "Commands: ..." chip above the chat (everyone sees the chip); soldiers see a diamond on field commanders in nameplates and the
-scoreboard. (7) Audio cue hook: a `starfall:commandHeard` event on `document`.
-
-**As built (N.10b).** `comms-lines-data.js` (line templates with a few variants each, team-relative place words, rate limits, answer and
-call numbers, the AI commander's order mirror), `bot-comms.js` (pure-ish bot half: line fill and pick by the seeded comms rng, place
-words, obedience answer with a decline reason, what an accepted command does, `cmdGoal` read first by `bots.js goal()`) and
-`systems/bot-comms.js` (after `comms`; `match.botComms = { say, clear, stats }`). Lines are team `chat` with `kind` `callout` / `order` /
-`ack` (one call-out per bot per 20 s, 3 call-outs and 6 lines per team per 10 s, acks skip the per-bot limit). Call-outs: camp, nest,
-raid guard, retreat, recall, trip home, pushing a structure of its own choosing. Decisions: (1) **scopes** added to `systems/comms.js`:
-a `to` field makes a *direct* command with its own slot per receiver (the team slot is untouched); a plain bot's command is a *call*
-kept per sender and heard only by bots nearby (so bots never replace anyone's command, as §3 says); field-commander bots use the team
-slot only while it is free. (2) The AI commander issues as role `ai`, priority 0.5 (above bots, below every person), so in solo play
-a person can command the bots over the AI's standing order; its order changes (defend/move/attack) become team commands (`defend`,
-`rally`, `attack`) and it gives its camp soldier `clearcamp` and its nest party `clearnest` as direct commands (the N.5b/N.5c
-assignment code still picks them; the command is the announcement and an ack). (3) A person's team command: every living bot rolls
-obedience; obeying bots leave their camp, hunt or raid guard and follow it (`bot.cmd`, for `BOT_COMMS.hold[k]` s at most, until
-replaced, reached for a rally or retreat, or the one to follow is gone); two ack, one decliner says why (hurt, fight, camp). A direct
-command is always answered. A *person commander's* command is also mirrored into `team.order` (rally → move, hold → defend there,
-retreat → defend at the stronghold). The AI commander's own team commands are not rolled (bots follow `team.order` already).
-(4) Bots call `need` (hurt in a fight with a medic on the team; medics nearby answer first) and `rally` (pushing an enemy structure
-nearly alone); nearby bots get +0.1 and at most two join. `focus` is acknowledged but does nothing until N.10d. Typed `/attack`
-phrases are left to the client (N.10c sends `cmd`). The sim prints a `bot comms` line.
-
-**As built (N.10d).** `focus-data.js`, `focus.js` (pure), `systems/focus-mark.js`; client `systems/focus-marks.js`, `focus-ui.js`. (1) Mark key is **Alt+Q** (`markFocus`; bare letters are taken, Shift+Q is sprint); it marks the aim or fighting target, again clears. (2) A valid `cmd` focus places the same mark even when a higher-priority command holds the team slot (no refusal). (3) Bots add +45 to the marked target's score after one seeded obedience roll per bot and mark, and place their own marks (chance 0.35, cooldown 25 s). (4) Kestrel Deadeye (`tricks.followFocus`, one carrier enforced by test) switches its fighting target to the nearest mark in range and line of sight when chain combat is on, with a 4 s grace after leaving a mark by hand. (5) Ring has no depth test; the chevron is a DOM overlay. Not built: commander command-bar marking, AI commander marks. Sim seed 7: 70 marks, 19 targets killed, 51 expired (consider a lower bot chance); 0 auto-focus switches (no Deadeye on the roster).
-
-**As built (L.1, K.1).** The human commander marks from the top-down view with Alt+Q or the Mark enemy button (the enemy under the cursor, else the last one clicked; again clears). The AI commander marks too (`CommanderAI.markThink`; numbers in `FOCUS.ai`: cooldown 30 s, none while the team holds 2, front range 60 m, base range 75 m), counted in the sim marks line. K.1: the command key is tap or hold for soldiers (`PRESS` in `command-ui-data.js`, tap under 0.25 s): a tap attacks the fighting target when in combat, else rallies at the soldier's position; a hold opens the menu, whose point commands use the soldier's own position (Attack, Defend, Follow and Focus still use the aim); the minimap ping and typed phrases are unchanged; the commander is unchanged. Commander keys: A/D turn the camera, Z/C strafe, Q/X powers, E clears the order.
+**Changes from the plan.**
+- One team command at a time; a higher priority replaces it at once, only an equal one waits for the 6 s lock. A command can also be
+  direct (one receiver), and a plain bot's command is only a call heard by bots nearby, so bots never replace a person's command.
+- The AI commander ranks above bots and below every person. Its bot field commanders take the team slot only while it is free.
+- Command menu: hold `` ` `` (tap: attack the fighting target, or rally). Minimap ping: command key + click to rally, right-click
+  to attack. Mark key: Alt+Q, again to clear; the commander and the AI commander mark too. Up to 2 field commanders.
+- Kestrel Deadeye alone switches to the focus mark by itself (that rule was written for tab-target; §16.9).
+- Not built: squad scopes. Measured once: 70 marks, 19 targets killed, 51 expired, so bots may mark too often.
 
 ### 17.13 Vision beacons and the fog of war (owner note 2026-12-08; built: server B.1, client B.2, AI B.3, exploration U.4)
 
@@ -1862,50 +1568,11 @@ message too? (4) Should the commander's own top-down camera reveal anything (a s
 built)? (5) Should a found beacon show on the enemy minimap (as built: yes, while found)? (6) Line of sight for soldier vision
 (a cliff blocks it) is more realistic but costs ray casts every tick; as built it is radius only.
 
-**As built (B.1).** `shared/game/vision-data.js` (all numbers and texts, the `item.scout` record), `vision.js` (pure: radii,
-sources, point test, beacon detection, placement, buying), `systems/vision.js` (`match.vision = { on, visibleTo, canSee, seenId,
-sources, beacons, detected, beaconById, place, plant, plantError, buy, want, n, stats }`), a generic match hook `filterMessage`
-(every broadcast, welcome and snapshot per receiver), the bots' perception filter and default use in `bots.js` and
-`systems/vision.js`, `tests/vision.test.js`. Client (fog drawing, beacon model and placement, loadout entry) is B.2; the AI
-plan (where to plant, hunting beacons, the AI commander under fog) is B.3.
-
-**As built (B.3, the AI half).** The AI never reads hidden state. `shared/game/ai-vision.js` keeps one team memory (enemy structures
-as last seen with confidence falling linearly, destroyed-unseen structures stay as ghosts, soldiers and found beacons forgotten after
-a while, camps remembered from the last sighting, an unseen camp assumed alive with 6 mobs); `systems/ai-vision.js` refreshes it every
-0.5 s, gives the AI commander one flank scout per side, and drives bots: buy Scout Beacons at spawn (team cap on planted + carried),
-plant at scored spots (low ground, rocks or ruins beside it, away from the lane, remembered turrets and camps; rewards new vision),
-and hunt found enemy beacons. The AI commander counts only seen raiders, takes wave targets from memory, needs confidence >= 0.55 for
-a strike (except the late stronghold strike) and sends the nearest free bot 45 m short of a target not seen for 70 s (`ai.scoutTrip`).
-`bots.js`, `bot-camps.js` and `bot-comms.js` go through the fog or memory. `combat.js` refuses aiming at or engaging an enemy the
-team cannot see with `'invalid'` (counted in `combat.stats.blind`). Numbers in `ai-vision-data.js`; API
-`match.aiVision = { intel, goal, botState, errand, planted, stats }`; tests `tests/vision-ai.test.js`; `sim` prints an `ai vision (B.3)`
-line. Trees and bushes are not in shared data, so "cover" means low ground plus nearby rocks or ruins. Bot recall buy reserve is
-450 (was 600) because bots earn less under the fog.
-
-**As built (U.4, exploration; owner reports 2026-12-11).** What a team knows of the map is a per-team **discovered set**. A location
-(Brood camp, alien nest, Control Field, abandoned outpost, ore seam, flux well; the enemy stronghold and other enemy structures through
-`known`/`sadd`) is discovered the first time its centre is in the team's vision (a soldier, structure, pet or beacon radius, plus the
-location's own radius and `VISION.discover.pad`) and then stays a **remembered mark**: dimmed on the minimap, with no live state (a camp
-is not "alive" or "cleared", a field has no holder or progress, a seam no stock, a nest no alive or dead look). The **live layer**
-(positions, hp, holders, camp and nest state, ore stock, enemy dots) shows only inside current vision or a beacon, as before; the
-news of a remembered place waits until it is seen (`camp`, `nest`, `ore stock`, and the holder of a field as a silent `fld { k: 'own' }`).
-At the start a team knows its base area (the stronghold sees 140 m), so the minimap shows that and a faint shade elsewhere; the **explored
-shade** is a 30 m grid of cells the team has had in vision (`VISION.discover.cell`), drawn into the same fog image the commander's terrain
-uses (unexplored 0.86 fog, explored but out of vision 0.72, in vision clear).
-**Server:** `match.vision.knows(team, kind, id)`, `.state()` ('live' | 'mem' | null), `.discovered(team)`, `.explored(team)`, `.discoverAll()`
-(tests and tools); the welcome and `filterMessage` cut the camp, nest, field and seam rows to the discovered ones, `disc` events carry
-new discoveries (rows only for what needs server data), `welcome.sys.vision.disc` carries the set and the explored cells (hex) for a
-reconnect. The enemy stronghold is no longer known from the start (`VISION.discover.knownEnemyStronghold` restores it).
-**Solo:** `VISION.sandbox` is now `true`: solo vs AI runs the same fog, the same filter in the in-page match and the same exploration;
-that one switch (or `settings.vision = false` for one match) gives a fully visible solo map to tests and tools.
-**AI:** bots and the AI commander plan only against discovered locations (`knows()` in `ai-vision.js`: camps, nests, fields, seams,
-wells; `TeamIntel.enemyBase()` for the stronghold). Until the stronghold is found the wave and idle bots **search**: they walk to
-`AI_VISION.commander.search.shares` of the way from their stronghold to the far side of the map (the map's direction is known, like the
-minimap's fixed orientation; the base itself is not). The sim prints a `discovery (U.4)` line (discovered and explored share per team per
-minute). Cost: first contact between AI teams comes later (first damage on seed 11 at 689 s, was 322 s).
-**Known limits:** the client still derives the terrain and the seed-made map (wells, nests, outposts, fields, camp sites) from the seed,
-so a modified client can compute where sites are (and the terrain flattens at them); what it cannot get is any server data about them
-(rows, state) before discovery. The 3D pieces of undiscovered outposts are not hidden in the commander's view (undiscovered wells are); the `alert` banner text of a Control Field window names the field.
+**As built.** The client draws the fog from its own team's sources. The AI never reads hidden state: it keeps one team memory of what
+was seen (confidence falls with time), plans only against discovered places, sends scouts and plants beacons. Trees and bushes are
+not in shared data, so they hide nothing. Exploration: a team remembers places it has seen as dimmed marks with no live state, and
+starts knowing only its own base area; the enemy stronghold has to be found. Solo has the same fog. Known limit: a modified client
+can work out where sites are from the seed, but gets no server data about them.
 
 ### 17.14 Redeploy at any spawn point (owner request 2026-12-08; R.1 built)
 
@@ -1939,79 +1606,21 @@ so a modified client can compute where sites are (and the terrain flattens at th
 3. **A test that fails on overlap.** `tools/hud-overlap.mjs` opens every optional window at the listed viewport sizes and fails if any two visible HUD boxes intersect or one leaves the viewport; it runs in smoke (U.3) so the next panel cannot regress this.
 4. **Rules for new panels.** A new panel declares its region and priority in one place (`hud-layout.js`), never its own `position: absolute` coordinates.
 
-### 17.16 Ready-made character base and sci-fi gear (owner request 2026-12-11; superseded by our own soldier models, ROADMAP V.9)
+### 17.16 Ready-made character base and sci-fi gear
 
-The owner dislikes the generated race models and prefers existing assets. Direction: Quaternius Universal Base Characters (CC0 per the pack page) plus the Universal Animation Library on one humanoid rig, with our own sci-fi armour, helmets, packs and weapons added as bone-attached parts (procedural or Blender-modelled). Races differ by body proportions (the base ships Superhero, Regular and Teen proportions), scale and armour; factions by palette and trim. Open points the spike answers: separate body parts or one mesh (hiding skin under plates), bone names and sockets, triangle and file budget, quality of the clips for melee and death, and whether the Graven and Kestrel silhouettes work on a human rig. Licence: only CC0 assets may be committed to the public repo; Quaternius Asset Licence v1.0 assets (no redistribution as assets) are fetched by script and kept out of git, and the built game files that incorporate them are a Product (allowed). Record every asset's source and licence in `docs/ASSETS.md`.
+Superseded: the Quaternius bodies gave way to our own soldier models (only their animation clips stay). The licence rule holds: only
+CC0 assets are committed to the public repo, and every asset's source and licence is recorded in `docs/ASSETS.md`.
 
-Other ready-made art, all found on Quaternius pack pages (CC0, glTF) unless noted: **vegetation** from Stylized Nature MegaKit (116 models, 40 trees; decided, Q.6); **creatures** from Ultimate Monsters (50 animated) and the Sci-Fi Essentials Kit enemies (eye drone, quad shell, trilobite) (Q.7); **guns** from Sci-Fi Modular Gun Pack (78 modular parts and assembled guns) and the Essentials Kit guns (pistol, revolver, rifle, sniper) (Q.8), mapped by weapon id to parts and sockets in data; **melee** from CC0 packs on itch.io and the Quaternius Modular Weapons Pack (medieval; Blender conversion to glTF), with the sci-fi energy edge added in code because no free sci-fi blade pack exists (Q.9); **props and pickups** from the Essentials Kit (crates, barrels, lockers, grenade, mine, health pack) (Q.10). The Modular Sci-Fi MegaKit (277 grid-based interior pieces) is for corridors and rooms and does not suit outdoor base building. Buildings and the stronghold stay procedural for now: no ready-made set matches our structure types. Gameplay data (hit boxes, stats, timings) never changes because of a model swap.
+### 17.17 Aim mode: first-person shooting
 
-### 17.17 Aim mode: first-person shooting beside tab-target (owner request 2026-12-12; built in Track A)
-
-*Since 2026-12-23 this is the only way to fight (§16.9): the match option, the switch and its delay, and everything about mixed modes below are gone. Shot
-validation, lag compensation, hit feedback and the bots' aim still work as described.*
-
-Tab-target (§16) stays the base combat model. **Aim mode** adds a true first-person shooter way to fight next to it.
-Each player picks their mode and can switch during a match. Aim mode takes more skill, so its hits deal a little more damage.
-
-**Owner decisions (2026-12-12):**
-- **Damage bonus +10%** on aim-mode hits (`AIM.damageBonus = 1.10` in `aim-data.js`; tuned later from playtests).
-- **First person only.** Aim mode always uses the first-person camera. The narrower view of the field is part of the trade.
-- **No hit roll** in aim mode to start with: a shot hits whatever `match.trace()` hits, and a miss is the player's own miss.
-- **Per-match option** `settings.combat`: `'choice'` (default: each player picks and may switch), `'tab'` (tab-target only) or
-  `'aim'` (aim mode only). Solo and the lobby's match settings expose it like the other options (§5).
-
-**Rules.**
-- **Keys (owner 2026-12-12):** the toggle defaults to **Alt+`** (beside the command menu, which stays on `` ` ``); both go into the
-  rebindable key table (`keybinds.js`; the command key is hardcoded in `command-ui-data.js` today). In aim mode **A/D strafe** and the
-  mouse turns (standard shooter layout, mouse-look always on under pointer lock); tab mode keeps A/D turning and Z/C strafing.
-- **Switching:** the toggle key works when `settings.combat` is `'choice'`. A switch takes `AIM.switchDelay`
-  (about 2.5 s, no firing or casts during it) and cannot start during a cast. This stops players flipping modes shot by shot.
-  Switching from tab keeps the aim target (§16.8) as a highlight. Switching from aim leaves combat.
-- **Firing:** in aim mode the left mouse button fires the held weapon at its normal attack interval, ammo and reload. The client sends
-  `shot { o, d, ts }` (origin, unit direction, client time). The server checks the origin is near the player's eye (`AIM.originSlack`),
-  the weapon's attack interval and ammo, and `d` is a unit vector. It then rewinds soldiers and creatures to the shot's time
-  (lag compensation, at most `AIM.maxRewind`, about 250 ms) and calls `match.trace()`.
-- **Damage:** a hit deals the weapon's normal damage roll × `AIM.damageBonus` × the usual multipliers and mitigation. A head hit (the
-  `head` flag `trace()` already reports) is a crit at the normal crit damage. Aim-mode shots skip the AR/DEF hit-chance roll and the DEF
-  movement and cover bonuses, because aiming already pays for those (a running target is harder to aim at and cover blocks the ray).
-- **Mixed fights:** the attacker's mode decides. A tab player attacking an aim player rolls as in §16.3; an aim player's shot at a tab
-  player uses the ray.
-- **Weapons:** scatter fires `AIM.scatterPellets` rays in a cone, each carrying a share of the damage. Launcher and grenades fire their
-  projectile along the aim direction and splash where it lands. The Nano Mender heals the friendly under the crosshair. Melee swings hit
-  the first target in a short cone in front (`AIM.meleeCone`, range from the weapon).
-- **Action bar:** works unchanged. Targeted actions take what is under the crosshair (within the action's range), else the aim target.
-  Rail *Aimed Shot* and similar casts fire along the crosshair when the cast ends.
-- **Structures** are hit by the ray like anything else (they are never "missed" in tab mode either).
-- **HUD:** pointer lock, a crosshair, hit markers (hit, head, kill), and a mode indicator next to the Combat button. Phones default
-  to tab; aim mode on touch is allowed but not tuned.
-
-**Bots.** Bots can use aim mode (codebase rule: every mechanic works for bots). A bot in aim mode fires real `shot`s through the same
-server path, with a skill model in data (`AIM_BOT`: reaction time, aim spread growing with range and target speed, tracking lag, head
-aim share). Bots choose a mode by a fixed roll on their id (`AIM_BOT.share`) when the match allows a choice. The AI-only sim prints
-damage per mode, so the bonus can be compared with tab play.
-
-**Risks.**
-- **Cheating:** browser aimbots are easy to write and the bonus rewards them. The server validates every shot, rate-limits, and logs
-  accuracy and head-hit rates per player (`AIM.flag` thresholds) for review. Keep the bonus modest.
-- **Balance needs humans:** bots are not people, so the sim only checks that aim mode works and is in range. The bonus is tuned from playtests.
-  Rough comparison: tab expected damage = hit chance × damage; aim = accuracy × damage × 1.10.
-- **Netcode:** without rewind the game feels wrong (other soldiers are drawn about 100 ms in the past at 20 Hz snapshots). The position
-  history is about 1 s per soldier and creature, kept on the server only.
-
-**As built (A.1).** Aim-mode actions also skip the hit roll and get x1.10, not only shots. Aim mode ignores the ranged settle rule.
-A cloaked soldier beyond reveal range is a miss. An `action` message may carry the aim direction `d`, and the server picks the target
-under the ray. The switch completes on a timer and leaves combat in both directions, keeping the aim target. Per-player accuracy is in
-`match.aim.stats` and `report()`.
-
-**Owner decision 2026-12-13:** bots' aim mode is spread evenly per team and across professions (same aiming count per team, round-robin
-over professions), replacing the per-id roll (A.3b).
-
-**As built (A.3).** Bots aim with a skill model (`bot-aim.js`, `AIM_BOT`): reaction time, flick error, tracking lag, spread by range and
-speed, head share; 40% of bots aim, rolled once on their id. At default skill aim bots deal about the same damage as tab bots (sim
-ratio 1.06 to 1.15), hitting about 20% of shots against tab's ~70% roll.
-
-**Protocol (to register in ARCHITECTURE when built):** client `aimmode { on }`, `shot { o, d, ts }`; server `aimmode { id, on, at }`
-(mode change event, so other clients can show it), shot results through the existing `hit` event with a `head` flag.
+Added beside tab-target on 2026-12-12; since 2026-12-23 it is the only way to fight (§16.9). The mode switch, its delay, the match
+option and the +10% bonus over tab are gone. What still holds:
+- A client sends `shot { o, d, ts }`. The server checks the origin is near the eye, the direction is a unit vector, and the weapon's
+  interval, ammo and reload. It rewinds soldiers and creatures to the shot's time (at most about 250 ms) and traces the ray.
+- A head hit is a crit. Scatter fires several rays in a cone; launcher and grenades fly along the aim; melee hits in a short cone.
+- Cheating risk: browser aimbots are easy to write, so the server validates and rate-limits every shot and logs accuracy and
+  head-hit rates per player for review.
+- Bots fire real shots through the same path with a skill model (`AIM_BOT`: reaction time, spread, tracking lag, head share).
 
 ### 17.18 Gear overhaul: body slots, item art and a paper-doll window (owner request 2026-12-14; built in Track G)
 

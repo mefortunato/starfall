@@ -64,7 +64,7 @@ never grants permanent items. Setup steps, every variable and backups are in `do
 Environment variables: `PORT` (default 3000), `WORLD_SEED` (map of the first online match; each later match uses the
 next seed), `TEAM_SIZE` (soldiers per team online, default 5), `BOT_SKILL` (0–1, default 0.5), and for public hosting
 `DISABLE_ONLINE=1`, `MAX_PLAYERS`, `MAX_CONNECTIONS`, `MSG_RATE`, `FEEDBACK_DIR` and more (all in `docs/DEPLOY.md`, with a
-Dockerfile, a systemd unit and TLS notes). The server starts a new default match on a new map 20 s after one ends. It can hold several matches at once (`MAX_MATCHES`, default 4): the default public match that **Join online battle** enters, plus matches created with the lobby protocol (budget, team size, bot skill, fields, alien pressure); `GET /api/matches` lists them. The menu's **Match browser** lists them, joins one by id and creates one. `GET /healthz`
+Dockerfile, a systemd unit and TLS notes). The server starts a new default match on a new map 20 s after one ends; The Passes and The Braid take turns there (`ONLINE_MAP` pins one). It can hold several matches at once (`MAX_MATCHES`, default 4): the default public match that **Join online battle** enters, plus matches created with the lobby protocol (budget, team size, bot skill, fields, alien pressure); `GET /api/matches` lists them. The menu's **Match browser** lists them, joins one by id and creates one. `GET /healthz`
 reports its state. If a server is full or online is off, the menu says so and solo still works.
 
 ## Feedback, privacy and licence
@@ -410,9 +410,4 @@ tools/     sim.mjs, smoke.mjs  Headless AI match and browser smoke test; gate.mj
 
 ## Next steps
 
-The planned next layer (gear that carries over between matches, extraction-style risk, aliens with commander perks, and Control Fields) is designed in [docs/DESIGN.md](docs/DESIGN.md). [docs/ROADMAP.md](docs/ROADMAP.md) splits it into phases and work packages, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the code and protocol, and [docs/AGENTS.md](docs/AGENTS.md) is the playbook for building it with parallel agents.
-
-
-- Lag compensation for hitscan (shots are checked against current, not past, positions)
-- More structures (vehicles, a research tree), more maps, area-of-interest filtering for big matches
-- Persistence: leaderboards, unlockable cosmetics
+[docs/DESIGN.md](docs/DESIGN.md) explains the mechanics and why they are that way, [docs/ROADMAP.md](docs/ROADMAP.md) lists what is left, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the code and protocol.

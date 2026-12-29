@@ -432,3 +432,20 @@ test('over sockets: a full server says busy', async () => {
     b.ws.close();
   } finally { a.ws.close(); await s.app.stop(); }
 });
+
+test('the public match takes the maps in turn, or keeps the one it is told to', () => {
+  const play = (over) => {
+    const lobby = createLobby({ cfg: loadConfig({}, { soldiers: 2, restartDelay: 0, ...over }) });
+    const got = [];
+    const main = lobby.ensureMain();
+    for (let i = 0; i < 3; i++) {
+      got.push([main.settings.map, main.match.mapOpts.layout]);
+      lobby.restartMain(main);
+    }
+    return got;
+  };
+  assert.deepEqual(play({}), [['passes', 'passes'], ['braid', 'braid'], ['passes', 'passes']]);
+  assert.deepEqual(play({ firstMap: 'braid' }).map(([m]) => m), ['braid', 'passes', 'braid']);
+  assert.deepEqual(play({ onlineMap: 'braid' }).map(([, m]) => m), ['braid', 'braid', 'braid']);
+  assert.equal(loadConfig({ ONLINE_MAP: 'nonsense' }).onlineMap, 'alternate');
+});

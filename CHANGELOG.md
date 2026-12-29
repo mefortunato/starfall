@@ -11,6 +11,11 @@ out there), so write it for players. Each heading is `## Title · version · dat
 - At the stronghold, a Field Relay and the Vault, a short press of E still opens the usual screen. Hold E to repair.
 - Bots repair badly damaged buildings that nobody is looking after.
 
+## Both maps online · v0.2 · 29 December 2026
+
+### Changed
+- **Join online battle** now takes the two maps in turn: one game on The Passes, the next on The Braid.
+
 ## The Braid · v0.2 · 29 December 2026
 
 A second map. Pick it under **Map** on the Play page, or when you create a match in the match browser.

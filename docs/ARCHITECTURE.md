@@ -56,7 +56,7 @@ shared/                 Runs on both server and client
     scent-data.js       The brood's scent (DESIGN 17.30): glands, smearing, scrubbing, how the AI uses it (system systems/scent.js; looks in client/src/gambits-data.js)
     bot-errands.js      Bots' errands (17.26, 17.28, 17.30): fetch, carry and rescue a lodestone, plant and cut a wiretap, fetch a gland, smear it, scrub one off
     commander-war.js    The AI commander's war room (DESIGN 17.21): the job plan and saving for it, unit orders, starfall crews, assaults, scan and blackout; numbers in commander-war-data.js WAR
-    bot-build.js        Bots help build a stalled own site (N.6c) or repair a badly damaged structure (V.22): volunteer roll, job to it, the Build / Repair action; weights in construction-data.js BOT_BUILD
+    bot-build.js        Bots help build a stalled own site (N.6c) or repair a badly damaged structure: volunteer roll, job to it, the Build / Repair action; weights in construction-data.js BOT_BUILD
     commander.js        CommanderAI: build order, placement, waves, powers
     commander-fields.js The AI commander and Control Fields (P3.6): field scores, the next window predicted from public data, staged waves and powers at windows, the field guard, pad spending rules; numbers in fields-data.js FIELD_PLAN and OUTPOSTS.ai
 client/src/profile.js    The Career menu page: totals, professions, match history (words in profile-data.js)

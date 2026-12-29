@@ -2,9 +2,9 @@
 
 Starfall is a browser RTS/FPS hybrid. Two factions (Aurex Consortium vs The Unbound) each have a commander who builds a
 base top-down and soldiers who fight in first person; destroying the enemy stronghold wins. Empty seats are filled by
-AI (bots and an AI commander). Read `README.md` for the game, `docs/DESIGN.md` for the planned mechanics,
-`docs/ARCHITECTURE.md` for how the code fits together, and `docs/ROADMAP.md` for what to build next.
-The docs are large (DESIGN.md is about 46k tokens): read the section you need with `npm run doc`, not the whole file.
+AI (bots and an AI commander). Read `README.md` for the game, `docs/DESIGN.md` for the mechanics and why
+they are that way, `docs/ARCHITECTURE.md` for how the code fits together, and `docs/ROADMAP.md` for what is left and the
+owner's decisions in force. DESIGN.md is large (about 48k tokens): read the section you need with `npm run doc`.
 
 ## Commands
 
@@ -18,7 +18,7 @@ npm run smoke      # drives the real client in headless Chromium, in parallel wo
 npm run check      # test + a full AI-vs-AI match that must end + production build, run together
 npm run check:quick  # iteration only: unit tests that can see your changes + a small smoke subset + cheap source rules (not the merge gate)
 npm run gate       # the full merge gate: check, then full smoke and the HUD audit, one-screen summary (docs/GATES.md)
-npm run doc -- 17.17   # print one section of a big doc (DESIGN.md default; --file docs/ROADMAP.md, --toc, --row <ID>)
+npm run doc -- 17.17   # print one section of a big doc (DESIGN.md default; --file <doc>, --toc)
 ```
 
 `?solo` / `?online` in the URL skip the menu. In the browser console, `window.starfall.game` is the running Game and
@@ -52,10 +52,4 @@ npm run doc -- 17.17   # print one section of a big doc (DESIGN.md default; --fi
    order and prints one summary; while iterating use `npm run check:quick` (it is not a substitute for the gate).
 2. `npm run smoke` passes for anything touching the client (and `node tools/hud-overlap.mjs` for HUD changes; `gate` runs both); look at the screenshots in `smoke-out/`. Smoke does not touch tracked files unless you pass `--artifacts`.
 3. New logic has tests in `tests/<feature>.test.js`.
-4. `docs/ROADMAP.md` status is updated; `README.md` is updated when controls or rules visible to players change.
-
-## Working in parallel
-
-`docs/AGENTS.md` is the playbook for a coordinating session that splits work across sub-agents: work packages,
-file ownership, branch and merge order, and a prompt template. Follow it when asked to run several work packages at
-once.
+4. `docs/ROADMAP.md` and `docs/DESIGN.md` still say what is true (remove what you finished); `README.md` is updated when controls or rules visible to players change.

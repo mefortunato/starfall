@@ -1,6 +1,6 @@
-// Print one section of a large doc instead of reading the whole file (DESIGN.md is ~46k tokens, ROADMAP.md was ~44k).
+// Print one section of a large doc instead of reading the whole file (DESIGN.md is ~48k tokens).
 //
-//   node tools/doc.mjs <section> [--file docs/DESIGN.md]    e.g. `npm run doc -- 17.17`, `npm run doc -- "Track A" --file docs/ROADMAP.md`
+//   node tools/doc.mjs <section> [--file docs/DESIGN.md]    e.g. `npm run doc -- 17.17`, `npm run doc -- "Owner" --file docs/ROADMAP.md`
 //   node tools/doc.mjs --toc [--file docs/ROADMAP.md]       headings with line numbers
 //   node tools/doc.mjs --row G.1 [--file docs/ROADMAP.md]   one table row by its first cell (a work package)
 //
