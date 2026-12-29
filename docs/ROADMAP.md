@@ -17,9 +17,8 @@ and `docs/AGENTS.md` describe the older single-coordinator setup.
 balance one on one (X.6, X.7), war room balance (W.6), training with beginners (T.3), gambit tuning (Track X), lane widths (L.1),
 perk picker and card numbers (R.4), running look (M.3e), frame rate on real GPUs and a Chromebook (V.8, V.16, V.18).
 **Not built:** Stronghold II / III tiers (DESIGN §17.19 D); Tamer and Requisition perk capstones and Blitz's instant relay (§7.3);
-Window Intel and Deep Scan commander modules do nothing yet (their effects are never read); nests on fields, so no "overrun"
-field and no Hive regrow slow (§8.1, §8.4); the contribution score leaves out captures, alien kills and healing (§9).
-**Owner items:** confirm the production database (R0.10); the playtests above.
+Window Intel and Deep Scan commander modules do nothing yet (their effects are never read); the contribution score leaves out captures, alien kills and healing (§9).
+**Owner items:** the playtests above. The live server is connected to Turso (owner, 2026-12-29).
 **Ask before starting:** anything that changes balance, or a new mechanic.
 
 **Owner decisions in force:** one way to fight, you aim everything and tab only marks (2026-12-23, DESIGN §16.9); first person, with
@@ -54,7 +53,7 @@ rolling releases. Estimate: closed testers about 1-2 weeks of sessions after the
 | Gate | Needs | Status |
 |---|---|---|
 | R0.1 | **Characters and movement** (tester-visible first impression). Movement accepted by the owner (2026-12-08). Race models: the owner chose the Quaternius base characters (2026-12-12), so this gate now means **Q.2** (rig and animation port, Quaternius as the default) and **Q.4** (four races, two factions) done; Q.3 gear sockets and Q.5 tier visuals can follow the first deploy | done: the Quaternius bodies were since replaced by our own soldier models (V.9); movement was redone in V.19, which awaits the owner's playtest |
-| R0.10 | **Production database**: the owner creates the Turso database and sets `STARFALL_DB_URL` / `STARFALL_DB_TOKEN` (`docs/DEPLOY.md`); without it the server is guest-only (no stash, draft, catalysts, workshop, presets) | owner: to confirm. `/healthz` reports `db: true` also when no database is configured, so the deploy log cannot show it |
+| R0.10 | **Production database**: the owner creates the Turso database and sets `STARFALL_DB_URL` / `STARFALL_DB_TOKEN` (`docs/DEPLOY.md`); without it the server is guest-only (no stash, draft, catalysts, workshop, presets) | done: the live server is connected to Turso (owner, 2026-12-29) |
 | R0.11 | **Aim mode sanity pass** (Track A): one human playtest of aim vs tab with the +10% bonus; if aim mode is not ready, deploy with the match option defaulting to `'tab'` instead of `'choice'` (one data change, `SETTING_DEFAULTS.combat`) | no longer applies: tab-target combat was removed (X.6, DESIGN §16.9). The human playtest that is left is the swing assist and aim feel |
 | R0.12 | **Release smoke on a quiet machine**: `npm run gate` passes with no flakes on the release commit; the known load flakes (`fields`, `vision-fog`, `gathering`, `services-sticky`, `online-reconnect`) pass alone | ongoing |
 | R0.2 | **Hotbar package**: per-profession layout, free starter melee, smart default loadout, permanent combat toggles | done (H.1); action icons (`client/src/action-icons-data.js`: a drawn glyph for every action, weapon and Combat, programs/utilities reuse the G.2 item art; letters only as a fallback) and slot names shown while the action book is open; `tests/action-icons.test.js`, smoke `actionbar-icons` |
