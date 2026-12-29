@@ -104,14 +104,15 @@ $('menu-tabs').append(menuTabs.bar, menuTabs.body);
 function syncMenuNotes() {
   const race = document.querySelector('#race-picker .race-card.on b')?.textContent || '';
   menuTabs.setNote('character', race);
-  menuTabs.setNote('profession', prefs.role === 'soldier' ? PROFESSIONS[profPicker.profession]?.name : 'None as commander');
-  $('you-line').textContent = prefs.role === 'soldier' ? `${getRace(picker.race).name} ${PROFESSIONS[profPicker.profession]?.name}` : `Commander, ${getRace(picker.race).name}`;
+  const prof = PROFESSIONS[profPicker.profession]?.name;
+  menuTabs.setNote('profession', prof);
+  $('you-line').textContent = prefs.role === 'soldier' ? `${getRace(picker.race).name} ${prof}` : `Commander, ${getRace(picker.race).name} ${prof} on foot`;
 }
-// The race x profession pairing panel (DESIGN §17.8): follows both pickers, soldier seat only.
-const syncPairing = () => { renderPairing($('pairing'), prefs.role === 'soldier' ? pairingModel(picker.race, profPicker.profession) : null); picker.setProfession(prefs.role === 'soldier' ? profPicker.profession : null); syncMenuNotes(); };
+// The race x profession pairing panel (DESIGN §17.8): follows both pickers. A commander picks too: it is who they are on foot.
+const syncPairing = () => { renderPairing($('pairing'), pairingModel(picker.race, profPicker.profession)); picker.setProfession(profPicker.profession); syncMenuNotes(); };
 profPicker.onChange(syncPairing);
 picker.onChange(syncPairing);
-const syncProf = () => { profPicker.show(prefs.role === 'soldier'); syncPairing(); };
+const syncProf = () => { $('prof-commander').hidden = prefs.role !== 'commander'; syncPairing(); };
 
 // Faction and seat toggles.
 function toggles(id, key, options) {
