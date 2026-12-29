@@ -88,7 +88,7 @@ export function fieldIntel(ai, intel = intelOf(ai.m, ai.team)) {
   const m = ai.m, team = ai.team, now = m.time;
   const foes = intel.soldiers().filter((e) => now - e.at <= P.foeAge);
   const turrets = intel.structures().filter((e) => STRUCTURES[e.type]?.turret && e.type !== 'stronghold');
-  const views = m.fields.list().filter((v) => knows(m, team, 'field', v.n)); // U.4: only discovered fields
+  const views = m.fields.list(team).filter((v) => knows(m, team, 'field', v.n)); // U.4: only discovered fields
   const held = [0, 1].map((t) => views.filter((v) => v.owner === t).length);
   const dom = [0, 1].map((t) => m.dominance?.dominance?.(t) ?? 0);
   const of = (v) => ({
@@ -110,7 +110,7 @@ export function fieldThink(ai) {
   const k = fieldIntel(ai, intel);
   const cands = [];
   for (const v of k.views) if (v.win) cands.push({ v, openAt: v.win.openAt, closeAt: v.win.closeAt, predicted: false });
-  const nx = fs.nextWindow();
+  const nx = fs.nextWindow(team);
   if (nx && !nx.announced && nx.at - now <= P.prepare) {
     const guess = predictNext(k.views, nx), sure = nx.kind === 'opening' || guess.length === 1; // a tie: the seed decides, so wait for the announcement
     for (const v of guess) cands.push({ v, openAt: nx.at, closeAt: nx.at + (nx.kind === 'opening' ? W.openingSeconds : W.seconds), predicted: true, sure });
@@ -209,7 +209,7 @@ export const fieldWaveDue = (ai) => !!ai.fieldOp?.due;
 export function fieldOrders(ai, intel = intelOf(ai.m, ai.team), dt = 6) {
   const m = ai.m, team = ai.team, op = ai.fieldOp;
   if (!op?.commit || !ai.base) return false;
-  const v = m.fields.get(op.n);
+  const v = m.fields.get(op.n, ai.team);
   if (!v) return false;
   const st = fieldStats(ai);
   const open = !!v.win && v.win.state !== 'announced';

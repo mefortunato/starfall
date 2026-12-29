@@ -344,7 +344,7 @@ Aliens attack whichever team is nearest. They use the existing flow-field naviga
 ### 7.2 Nests
 
 - 7 nest sites, in mirrored pairs like the flux wells: 2 close to each base (weak), 2 on the flanks (medium) and the
-  centre lair (Hive Tyrant). Each Control Field also starts with a nest on it (§8.1).
+  centre lair (Hive Tyrant).
 - A nest is a Broodmother plus a pack. Killing the Broodmother clears the nest; it **regrows after 3 minutes**,
   stronger at the current threat level.
 - Nests drop loot: weak nests mostly Tier 1–2; flank nests Tier 2–3; the Hive Tyrant one guaranteed Tier 4 plus a
@@ -400,17 +400,15 @@ two teams end up with different perk sets.
   the **centre field**.
 - Each field: a 20 m capture zone around a **Control Tower** (indestructible; its beam shows the owning team's colour)
   and 3 building pads.
-- Every field starts **overrun** with a nest. It can't be captured until its Broodmother is dead.
 
 ### 8.2 Capture windows
 
 Fields change hands only during windows.
 
-- **Opening window** at 3:00: every cleared, neutral field can be claimed. 90 s.
+- **Opening window** at 3:00: every neutral field can be claimed. 90 s.
 - After that, **one field window every 3 minutes**, announced 30 s in advance (60 s with Window Intel). The window
   lasts 90 s.
-- **Which field opens:** the field held longest since its last window; ties are broken by the seed. Neutral fields
-  that were still overrun at the opening window join the rotation once cleared.
+- **Which field opens:** the field held longest since its last window; ties are broken by the seed.
 - During a window:
   - Capture speed in soldiers in the zone: 1 → 40 s, 2 → 28 s, 3 or more → 22 s (more soldiers don't speed it up).
   - If both teams are in the zone it's **contested** and the bar freezes.
@@ -439,7 +437,7 @@ is chosen at random.
 | Flux | +1.2 flux/s |
 | Forward | Respawn −2 s for the team; relay on this field builds in 5 s |
 | Salvage | +15% team loot drop chance; a Tier 2–3 cache at capture |
-| Hive | Alien XP ×1.4; nests within 60 m regrow 50% slower |
+| Hive | Alien XP ×1.4 |
 | Uplink | Enemies within 50 m of any held field show on your team's minimap; power cooldowns −15% |
 
 ### 8.5 Holding several fields
@@ -472,12 +470,12 @@ is chosen at random.
   camps). Each field adds a level clearing (25 m + 18 m blend), so the zone stands on level ground. Types: each pair shares one,
   the centre's is random, distinct while there are enough. Towers are solid colliders and nav blockers, not structures.
 - *Windows* (`systems/fields.js`, `WINDOWS`): as §8.2, with three differences. Fields start neutral and every field is claimable at the
-  opening window (the nest/Broodmother "overrun" rule needs P2). The opening window is announced from 1:30 (the map is large and
+  opening window. The opening window is announced from 1:30 (the map is large and
   fresh), field windows 30 s ahead. The next field is the one whose last window is oldest, then the one held longest (neutral
   first), then a seeded rank. Capture: a lone team that is not the holder builds the bar at 1/40, 1/28 or 1/22 per second; an
   opposing bar is undone first (1.5x as fast); the holder alone in the zone undoes the attackers' bar; an empty zone loses 1/120 per
   second; both teams in the zone freezes it. A contested window stays open up to 30 s past its end and closes as soon as the contest
-  ends; progress is lost at the close. Window Intel (60 s) does not exist yet. A flip pays each capturer 120 credits and calls
+  ends; progress is lost at the close. Window Intel: its team hears of a field window (not the opening one) 60 s ahead. A flip pays each capturer 120 credits and calls
   the system hook `onFieldFlip`. Fields are not yet reflected in anything except `match.fields.owned(team)` (the escalation system's
   leader check already reads it).
 - *Bots* (`bot-fields.js`, `FIELD_AI` in `bots-roles-data.js`): from announcement, 40% of a team's free bots (25% for a window of a
@@ -498,9 +496,10 @@ is chosen at random.
 - *Bonuses* (`systems/dominance.js`): each type's bonus is weighted by the field's place in the team's held list (longest held first) at 100, 100, 80,
   60, 50 %. Flux +1.2/s, Forward respawn -2 s, Salvage kill-drop chance x1.15 and a Tier 2-3 cache at the capture, Hive alien XP x1.4, Uplink: the team
   sees 50 m around every held field (vision source) and power cooldowns x0.85. A majority (2 of 3, 3 of 5) adds one perk card to the commander's offers.
-  *Not built:* Hive's slower nest regrow (fields keep 65 m from nests, so no nest lies within 60 m; it waits for nests on fields) and the dominance share
-  of the contribution score (§9; the score does not exist yet). Window Intel and the Requisition card still wait for their own packages (the Window Intel module is
-  in the catalog, but nothing reads its effect yet, and the same goes for the Deep Scan module).
+  *Not built:* the dominance share of the contribution score (§9; capture and defence points stand in for it). The Requisition
+  card still waits for its own package.
+  *Deep Scan module* (`systems/modules.js`): the team discovers every nest and sees every nest and loot crate on its minimap; its
+  bots go 2.5 times farther for a crate.
 - *Bulwark:* strongholds take 30% less damage; the reduction halves while the enemy holds a majority and is gone while it holds every field. The
   stronghold's hp is scaled by 0.75 (5500 to 4125): with its Bulwark it lasts about 7% longer than before, stripped 25% shorter (the §8.5
   figures 8000 and 6500 are for a different base hp). AI-only matches: seed 7 21.4 min, seed 11 24.4 min. With fields off there is no Bulwark and the old hp.
@@ -595,8 +594,10 @@ refused climbs, ram carriers, ram and launcher structure damage, Breaching Blows
 field captures and window defence, alien kills, healing and repair, items banked for teammates. The commander scores
 for buildings completed, perk picks and team success (scaled so commanders land in the middle of the order).
 
-**As built** (`draft-data.js`): the score counts damage, kills, assists and items banked (commanders: the team median plus
-buildings). Field captures, alien kills and healing are not counted yet.
+**As built** (`draft-data.js`): the score counts damage, kills, assists, items banked, field captures (60 each), window
+defence (30: the field's holder when the window opened still holds it at the close, and the soldier stood in the zone
+against an attacker), alien kills (2 per point of the alien's XP value), healing team mates (0.1 per hp) and repairing or
+building (0.05 per hp). Commanders score the team median plus buildings; perk picks and team success are not counted.
 
 **Winners**
 - Keep all brought gear and everything banked.
@@ -660,6 +661,18 @@ Feats in online matches give catalysts. Each catalyst belongs to a trait family.
   commander modules.
 - Stash limit: 60 items, 99 of each catalyst.
 - Merge is the main upgrade path, in the style of merge games: duplicates are always useful.
+
+### 11.4 Cosmetics earned by feats (built)
+
+Signed-in players keep a lifetime count of each feat (§11.1), added with the match result in online matches. Totals unlock
+cosmetics (`shared/game/cosmetics-data.js`): an **emblem** per feat family (3 feats of that family; Command 2), **markings**
+(3, 15 and 40 feats; Tyrant Claws for the Tyrant Slayer feat) and **hardware finishes** (25, 60 and 120 feats).
+
+Rules that keep them out of play: they are paint in the armour material, so no geometry, hitbox or outline changes; faction
+plate and glow, gear tier trim and the profession item on the back are left alone; nothing in the simulation reads them;
+bots wear none, so a cosmetic always means a person earned it. They fit every family and body because markings are laid out
+along the skeleton's limbs and the emblem is projected onto whatever chest and shoulder plate is worn
+(`client/src/cosmetic-paint.js`). Decoys (§17.27) copy them.
 
 ## 12. Implementation plan
 
@@ -1165,7 +1178,6 @@ one camp soldier and one nest soldier.
 
 - Trading between players
 - Seasons or periodic stash resets
-- Cosmetics earned by feats
 - More alien species and field types per map
 
 ## 17. Planned (owner notes, 2026-12-05): professions, melee/ranged, auto-attack modes, stronghold services

@@ -5,6 +5,8 @@ import { mountFeedback, noteSeen } from './feedback.js'; // first: it starts the
 import * as THREE from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { createRacePicker } from './racepicker.js';
+import { createWardrobe } from './cosmetics-logic.js';
+import { mountCosmetics } from './cosmetics-page.js';
 import { qPrefs, preloadSoldiers } from './q-character.js';
 import { MODEL_WAIT } from './q-character-data.js';
 import { joinLook } from './q-race-data.js';
@@ -32,6 +34,7 @@ import { createReconnect } from './reconnect.js';
 import { RECONNECT } from './reconnect-data.js';
 import { createAccount, mountAccount } from './account.js';
 import { mountLobby, errorText } from './lobby.js';
+import { mountProfile } from './profile.js';
 import { mountPredeploy } from './predeploy.js';
 import { mountWorkshop } from './workshop.js';
 import { hudWindows } from './hud-windows.js';
@@ -43,6 +46,8 @@ import { startArsenal } from './arsenal.js';
 import { startCreatureKit } from './creatures.js';
 import { startHiveKit } from './hive-kit.js';
 import { mountDesktopOnly } from './desktop-only.js';
+import { parseInvite } from './social-logic.js';
+import { mountInvite } from './invite.js';
 import { startVillageKit } from './village-kit.js';
 
 mountDesktopOnly(); // desktop-first (owner decision 2026-12-14): a notice with "Try anyway" on touch-only devices
@@ -159,9 +164,10 @@ let lobbyVia = null; // P5.4: { msg: the lobby create/join message, id: the matc
 
 // Accounts, match browser and pre-deploy screen (P5.4). Guests keep working: no token is sent.
 const account = createAccount();
+const wardrobe = createWardrobe(account); // cosmetics earned by feats: what this account has and wears
 const accountUi = mountAccount($('account'), account);
 account.onChange(() => { const n = account.state().username; if (n && !$('name').value.trim()) $('name').value = n.slice(0, 16); });
-account.init();
+account.init().then(() => wardrobe.refresh());
 const lobbyUi = mountLobby($('lobby'), {
   onJoin: (id) => playOnline(false, { msg: { op: 'join', id } }),
   onWatch: (id) => playOnline(false, { msg: { op: 'watch', id } }),
@@ -179,21 +185,23 @@ const workshopUi = mountWorkshop($('workshop'), account, { embedded: true, onSig
 // The armory comes first until somebody is signed in: a guest has no stash to look at.
 let gearTab = 'armory';
 let gearSeen = false;
-const gearPages = { stash: workshopUi, armory };
+const cosmeticsUi = mountCosmetics($('cosmetics'), account, wardrobe, { race: () => picker.race, onSignIn: () => accountUi.ask() });
+const gearPages = { stash: workshopUi, armory, cosmetics: cosmeticsUi };
 const gearTabs = makeTabs({
-  tabs: [{ id: 'stash', label: 'Your stash', note: 'Online, with an account' }, { id: 'armory', label: 'Solo armory', note: 'Free, solo only' }],
+  tabs: [{ id: 'stash', label: 'Your stash', note: 'Online, with an account' }, { id: 'armory', label: 'Solo armory', note: 'Free, solo only' }, { id: 'cosmetics', label: 'Cosmetics', note: 'Earned by feats' }],
   active: gearTab, stack: false,
   onChange(id) { gearPages[gearTab].close(); gearTab = id; gearPages[id].open(); },
 });
-gearTabs.pane('stash').append($('workshop')); gearTabs.pane('armory').append($('armory'));
+gearTabs.pane('stash').append($('workshop')); gearTabs.pane('armory').append($('armory')); gearTabs.pane('cosmetics').append($('cosmetics'));
 $('gear-tabs').append(gearTabs.bar, gearTabs.body);
 const replaysUi = mountReplays(document.querySelector('.view[data-view=replays]'), { play: (getBlob, title) => playReplay(getBlob, title) });
+const profileUi = mountProfile(document.querySelector('.view[data-view=career]'), account, { onSignIn: () => accountUi.ask() });
 const settingsRoot = document.querySelector('.view[data-view=settings]');
 mountQualitySelector(settingsRoot);
 const landing = mountLanding({
   player: () => $('name').value.trim(),
   onTraining: () => playTraining(),
-  pages: { gear: { open: () => { if (!gearSeen && account.state().username) gearTabs.select('stash'); gearSeen = true; gearPages[gearTab].open(); }, close: () => gearPages[gearTab].close() }, replays: replaysUi, settings: mountSettings(settingsRoot, () => $('name').value.trim()) },
+  pages: { gear: { open: () => { if (!gearSeen && account.state().username) gearTabs.select('stash'); gearSeen = true; gearPages[gearTab].open(); }, close: () => gearPages[gearTab].close() }, career: profileUi, replays: replaysUi, settings: mountSettings(settingsRoot, () => $('name').value.trim()) },
 });
 const goArmory = () => { gearSeen = true; landing.go('gear'); gearTabs.select('armory'); };
 $('gear-line').onclick = goArmory;
@@ -204,7 +212,9 @@ const enableButtons = () => document.querySelectorAll('#menu button').forEach((b
 const disableButtons = () => document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
 /** Back to the browser after a lobby attempt ended without a game. */
 function lobbyReset(text) {
+  const invited = lobbyVia?.team !== undefined; // came by an invite link: the lobby screen is not open, so say it on the menu
   clearInterval(waitTimer); predeploy.hide(); lobbyVia = null; enableButtons(); lobbyUi.setBusy(false); lobbyUi.setStatus(text);
+  if (invited) { invite.open(); status(text); }
 }
 
 function joinMessage() {
@@ -216,7 +226,7 @@ function joinMessage() {
   return { t: 'join', name, race: picker.race, team: prefs.team === 'auto' ? null : prefs.team, role: prefs.role, profession: profPicker.profession, loadout, look: joinLook(picker.race, qPrefs()) };
 }
 
-const onlineJoin = () => ({ ...joinMessage(), token: account.token() || undefined }); // the session token rides the join (guests send none)
+const onlineJoin = () => ({ ...joinMessage(), ...(lobbyVia?.team != null ? { team: lobbyVia.team } : {}), token: account.token() || undefined }); // the session token rides the join (guests send none); an invite link names the side
 
 /** `acct` and `lobby` answers from the server (P5.4). */
 function serverNotice(msg) {
@@ -235,6 +245,9 @@ function serverNotice(msg) {
     refusedText = text;
     if (reconnect) { net?.close(); reconnect.failed(text); return; }
     net?.close(); net = null; lobbyReset(text);
+  } else if (msg.k === 'left' && msg.why === 'kicked') { // removed by the host or a vote: no reconnect
+    if (game) { stop(); showMenu(); } else { net?.close(); net = null; lobbyReset(''); }
+    status(msg.m);
   } else if (msg.k === 'left' && lobbyVia?.msg.op === 'watch' && game?.mode !== 'over') { // the match closed under a spectator
     if (game) { stop(); showMenu(); } else { net?.close(); net = null; lobbyReset(''); }
     status(LOBBY_UI.spectatorEnded);
@@ -320,6 +333,8 @@ function router() {
         game = null;
       }
       startGame(msg, []);
+      const wanted = lobbyVia?.team, got = msg.players?.find((p) => p.id === msg.you)?.team;
+      if (wanted != null && got != null && got !== wanted) game.hud.toast(`${TEAMS[wanted].name} is full, so you fight for ${TEAMS[got].name}.`, 'info', 7000);
       if (view) game.spectateCtl.restore(view);
       return;
     }
@@ -392,11 +407,13 @@ async function playSolo() {
   store.set('soloSeed', seed);
   net = await startSolo({ seed, soldiers: prefs.size, skill: prefs.skill, settings: { ...armory.settings(), ...(new URLSearchParams(location.search).has('fog') ? { vision: true } : new URLSearchParams(location.search).has('nofog') ? { vision: false } : {}) } }, router()); // ?fog / ?nofog: force the fog of war on or off in solo (U.4: on by default, VISION.sandbox in vision-data.js; ?nofog is for smoke scenarios that need a fully visible map)
   const gear = armory.gear(); // Sandbox Armory loadout: solo only, online sends none
-  net.send(gear ? { ...joinMessage(), gear } : joinMessage());
+  const mine = { ...joinMessage(), cosmetics: wardrobe.worn() }; // solo has no server to read them from the account
+  net.send(gear ? { ...mine, gear } : mine);
 }
 
 async function playOnline(retry = false, via = null) {
   if (via) lobbyVia = via; else if (!retry) lobbyVia = null;
+  if (!retry) invite.hide();
   if (!retry) {
     if (via) { lobbyUi.setBusy(true); lobbyUi.setStatus('Establishing uplink…'); }
     reconnect?.cancel(); reconnect = null;
@@ -438,6 +455,9 @@ function startReconnect() {
   reconnect.begin();
 }
 
+// An invite link (`?join=<match>&team=<0|1>`): a card on the Play page instead of jumping straight in, so the friend can name themselves first.
+const invite = mountInvite($('invite'), parseInvite(location.search), { onJoin: ({ id, team }) => playOnline(false, { msg: { op: 'join', id }, team }) });
+
 $('play-solo').onclick = () => playSolo();
 $('play-watch').onclick = () => playWatch();
 $('play-duel').onclick = () => playDuel();
@@ -467,4 +487,4 @@ else if (q.has('watch')) playWatch();
 else if (q.has('duel')) playDuel(Math.max(1, Math.min(DUEL_LEVELS.length, Math.round(+q.get('duel')) || store.get('duelLevel', YARD.defaultLevel))));
 else if (q.has('online')) playOnline();
 else if (q.has('training')) playTraining();
-else { landing.enter(); landing.welcome(); }
+else { landing.enter(); if (!invite.open()) landing.welcome(); }

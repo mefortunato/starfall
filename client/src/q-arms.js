@@ -45,7 +45,7 @@ export function freeArm(g) {
  * The first-person arms of a soldier: { group, setWeapon(weaponObject), setHands(worn piece), follow(weaponObject), dispose }. `look` is pickLook's
  * result; `hands` the worn gauntlets ({ f, t }), null for none, undefined for the race's own. The arms appear once their files are loaded.
  */
-export function makeArms(faction, look, hands) {
+export function makeArms(faction, look, hands, cosmetics = null) {
   const group = new THREE.Group(), arms = {}, made = [];
   group.name = 'q-arms';
   let gone = false, want = hands === undefined ? { f: RACE_DEFAULT_FAMILY[look.race] || 'weave', t: 1 } : hands, turn = 0;
@@ -123,7 +123,7 @@ export function makeArms(faction, look, hands) {
       const b = R.built[side];
       for (const m of arms[side].children.filter((o) => o.userData.gauntlet)) arms[side].remove(m);
       const geo = fam && pieceGeometry(R.body, w.f, 'hands', fam.file);
-      const m = geo && mesh(side, armOf(geo[0], b.bones), armourMaterial(faction, w.f, w.t || 1, fam), b.skeleton, arms[side]);
+      const m = geo && mesh(side, armOf(geo[0], b.bones), armourMaterial(faction, w.f, w.t || 1, fam, cosmetics && { cos: cosmetics, slot: 'hands', body: R.body, piece: geo[0] }), b.skeleton, arms[side]);
       if (m) m.userData.gauntlet = true;
     }
   };

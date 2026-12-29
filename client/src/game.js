@@ -52,7 +52,7 @@ export class Game {
     this.renderer = renderer;
     this.canvas = renderer.domElement;
     this.spectating = welcome.spectator ? { delay: welcome.spectator.delay } : null; // watching without a seat (DESIGN §17.23)
-    this.net = this.spectating ? Object.assign(Object.create(net), { send(m) { if (net.online && m.t === 'chat') net.send(m); } }) : net; // a spectator only talks
+    this.net = this.spectating ? Object.assign(Object.create(net), { send(m) { if (net.online && (m.t === 'chat' || m.t === 'social')) net.send(m); } }) : net; // a spectator only talks
     this.onMenu = onMenu;
     this.onAgain = onAgain;
     this.onReplay = onReplay;
@@ -118,9 +118,9 @@ export class Game {
 
     // ---- controllers & UI
     this.soldier = new Soldier(this);
-    this.myBody = makeCharacter(this.race.id, me.color, null, { seed: this.myId, mine: true, look: me.look, worn: {}, prof: me.prof });   // Q.4: the look is picked from the player id
+    this.myBody = makeCharacter(this.race.id, me.color, null, { seed: this.myId, mine: true, look: me.look, worn: {}, prof: me.prof, cosmetics: me.cosmetics });   // Q.4: the look is picked from the player id
     this.myBody.group.visible = false;
-    this.soldier.viewModel.setArms(TEAMS[this.team].faction, this.myBody.qlook || pickLook(this.race.id, this.myId, qPrefs()), null);   // first-person arms: my soldier's own; the gauntlets follow the worn gear
+    this.soldier.viewModel.setArms(TEAMS[this.team].faction, this.myBody.qlook || pickLook(this.race.id, this.myId, qPrefs()), null, me.cosmetics);   // first-person arms: my soldier's own; the gauntlets follow the worn gear
     this.myBodyRec = { character: this.myBody, weapon: null, gun: null, team: this.team };   // so setGun treats my body like the others
     this.scene.add(this.myBody.group);
     this.commanderCtl = null;
@@ -225,7 +225,7 @@ export class Game {
 
   makeBody(p) {
     const ally = p.team === this.team;
-    const character = makeCharacter(p.race, p.color, ally || this.spectating ? p.name : null, { seed: p.id, look: p.look, worn: this.wornGear.get(p.id) ?? {}, prof: p.prof });
+    const character = makeCharacter(p.race, p.color, ally || this.spectating ? p.name : null, { seed: p.id, look: p.look, worn: this.wornGear.get(p.id) ?? {}, prof: p.prof, cosmetics: p.cosmetics });
     character.group.visible = !!p.alive;
     this.scene.add(character.group);
     const [x, y, z] = p.pos || [0, 0, 0];
@@ -348,7 +348,7 @@ export class Game {
       case 'hurt': this.hud.hurt(msg.dmg, msg.from); this.myBody.flinch(msg.dmg / this.race.hp, msg.from); break;
       case 'push': this.soldier.vel.x += msg.v[0]; this.soldier.vel.y += msg.v[1]; this.soldier.vel.z += msg.v[2]; this.soldier.onGround = false; break;
       case 'correct': if (this.soldier.carry) break; this.soldier.pos.fromArray(msg.p); this.soldier.vel.set(0, 0, 0); break;
-      case 'chat': this.hud.chat(msg, msg.m, null, msg.team !== null); break;
+      case 'chat': if (msg.id === this.myId || !this.social?.muted(msg.name)) this.hud.chat(msg, msg.m, null, msg.team !== null); break;
       case 'sys': this.hud.chat(null, msg.m, 'sys'); break;
       case 'note': this.hud.toast(msg.m, 'info', 3000); break;
       case 'alert': if (msg.b) break; this.hud.toast(msg.m, 'alert', 4000); sfx.alarm(); break; // b: 1: the sender's client system shows it (field banners)

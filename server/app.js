@@ -14,6 +14,7 @@ import { REFUSED_TEXT } from './limits-data.js';
 import { TokenBucket, RateTable } from './limiter.js';
 import { createLogger } from './log.js';
 import { createStore, createFeedbackHandler } from './feedback.js';
+import { MODERATION } from '../shared/moderation-data.js';
 import { describeDb } from './config.js';
 import { openStorage } from './storage/index.js';
 import { createAuth } from './auth.js';
@@ -21,6 +22,7 @@ import { createApi, baseHeaders, isHttps } from './api.js';
 import { createLobby } from './lobby.js';
 import { createOutcomes } from './outcome.js';
 import { createReplays } from './replays.js';
+import { createCareer } from './career.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = process.env.APP_VERSION || JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -58,7 +60,8 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
   const perAddress = new Map(); // address -> open sockets (memory only, never logged)
   let peak = 0, closing = false;
   const replays = createReplays({ dir: path.resolve(cfg.replaysDir), keep: cfg.replaysKeep, maxMb: cfg.replaysMaxMb, version: VERSION, log });
-  const lobby = createLobby({ cfg, log, replays });
+  const reports = createStore({ dir: path.resolve(cfg.feedbackDir), file: MODERATION.file });
+  const lobby = createLobby({ cfg, log, replays, reports });
   const timers = [];
 
   const addressOf = (req) => {
@@ -99,6 +102,7 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
   const auth = db ? createAuth(db) : null;
   const outcomes = db ? createOutcomes({ db, log }) : null;
   if (outcomes) lobby.setOutcomes(outcomes); // P5.3: brought gear, the end-of-match draft and result persistence
+  if (db) lobby.setCareer(createCareer({ db, log })); // match history and career stats
   const accountApi = createApi({ db, auth, config: cfg, log, locked: outcomes ? outcomes.locked : undefined }); // the workshop refuses items brought to a running match
   if (auth) timers.push(setInterval(() => auth.sweep().catch(() => {}), 3600e3));
   const feedback = createFeedbackHandler({
@@ -238,6 +242,7 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
             if (!r.ok) continue;
             bring = r.items;
           }
+          if (msg.t === 'join' && !conn.join) conn.cosmetics = conn.account && outcomes ? await outcomes.cosmetics(conn.account.id) : null; // what this account wears; a client's own claim is dropped by the lobby
           handle(msg, bring);
         }
       } finally {
@@ -312,6 +317,7 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
     async stop() {
       if (closing) return;
       closing = true;
+      lobby.stopping(); // a restart is not a player leaving: no match history for matches cut off
       replays.close();
       for (const t of timers) { if (t.close) await t.close(); else clearInterval(t); }
       for (const c of conns) { c.send({ t: 'refused', reason: 'closed', m: REFUSED_TEXT.closed }); c.ws.close(1001, 'closed'); }
