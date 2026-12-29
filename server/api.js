@@ -5,6 +5,7 @@
 //   POST /api/login     { username, password }  → { account, token, expiresAt }   + session cookie
 //   POST /api/logout                             → { ok: true }                    clears the cookie
 //   GET  /api/me                                 → { account }
+//   GET  /api/profile[?before=cursor]            → { account, totals, professions, matches, next }   (your own; server/career.js)
 //   GET  /api/stash                              → { cap, catalystCap, items, catalysts, presets }   (read-only; items brought into a running match carry locked: true;
 //                                                   presets: the last 3 brought loadouts, newest first, [{ uids, at }])
 //   GET  /api/cosmetics → { totals: { featId: n }, equipped }     (server/cosmetics.js, DESIGN §11.4)
@@ -23,6 +24,7 @@ import { readStash, StashError } from './stash.js';
 import { listPresets } from './presets.js';
 import { readCosmetics, equipCosmetics } from './cosmetics.js';
 import { createWorkshop, WorkshopError } from './workshop.js';
+import { readProfile } from './career.js';
 import { RateLimiter } from './ratelimit.js';
 import { WORKSHOP_LIMIT } from './limits-data.js';
 
@@ -151,6 +153,11 @@ export function createApi({ db, auth, config, log = null, locked = () => false, 
       if (out.error) throw new HttpError(out.error === 'locked' ? 409 : 422, out.error, out.error === 'locked' ? 'You have not earned that yet' : 'Unknown cosmetic');
       return { body: out };
     },
+    'GET /api/profile': async (req, url) => {
+      const acct = await need(req);
+      const account = { ...pub(acct), createdAt: acct.createdAt };
+      return { body: { account, ...(await readProfile(db, acct.id, { before: url.searchParams.get('before') ?? undefined })) } };
+    },
     'POST /api/workshop/preview': async (req) => {
       const acct = await need(req);
       throttle(acct.id);
@@ -206,7 +213,7 @@ export function createApi({ db, auth, config, log = null, locked = () => false, 
         throw new HttpError(404, 'not_found', 'Not found');
       }
       if (!auth && url.pathname !== '/api/status') throw new HttpError(503, 'accounts_unavailable', 'Accounts are not enabled on this server');
-      const out = await route(req);
+      const out = await route(req, url);
       const headers = { ...cors };
       if (out.cookie) headers['Set-Cookie'] = cookie(req, out.cookie.token, Math.floor(SESSION.ttlMs / 1000));
       if (out.clearCookie) headers['Set-Cookie'] = cookie(req, '', 0);
