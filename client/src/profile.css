@@ -1,0 +1,18 @@
+/* The Career page (profile.js). Colours: style.css. */
+#menu .profile h3 { margin: 18px 0 8px; }
+.pf-head { display: flex; align-items: baseline; gap: 14px; margin: 4px 0 14px; }
+.pf-head small, .pf-note, .pf-profs { font-size: 13px; color: var(--sf-gold); }
+.pf-totals { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
+.pf-totals div { padding: 8px 14px; background: #0f1720b8; border: 1px solid var(--sf-line-soft); border-radius: 2px; }
+.pf-totals dt { font-size: 12px; color: var(--sf-gold); }
+.pf-totals dd { margin: 0; font-family: var(--sf-font-title); font-size: 24px; color: #fff; }
+.pf-history { width: 100%; border-collapse: collapse; font-size: 14px; }
+.pf-history th { padding: 4px 10px; font-size: 12px; font-weight: 500; text-align: right; color: var(--sf-gold); }
+.pf-history th:nth-child(-n+2) { text-align: left; }
+.pf-history td { padding: 7px 10px; border-top: 1px solid var(--sf-line-soft); vertical-align: middle; }
+.pf-history td small { display: block; font-size: 12px; opacity: 0.75; }
+.pf-result { white-space: nowrap; font-weight: 600; }
+.pf-match.win .pf-result { color: var(--sf-accent-hi); }
+.pf-match.left .pf-result, .pf-match.unfinished .pf-result { opacity: 0.6; }
+.pf-num { text-align: right; font-variant-numeric: tabular-nums; }
+.pf-history + button { margin-top: 10px; }
