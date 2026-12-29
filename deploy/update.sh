@@ -22,6 +22,10 @@ main() {
     git reset --hard FETCH_HEAD
     set_env STARFALL_TAG "$sha"
     cd deploy
+    # Every deploy pulls a newly tagged image, and a plain `image prune` never removes tagged ones, so they would fill
+    # the disk. Remove all images no container uses (the running one stays) to make room before pulling. Older versions
+    # are still in the registry for a rollback.
+    docker image prune -af >/dev/null
     docker compose pull starfall
     docker compose up -d --no-build
   else

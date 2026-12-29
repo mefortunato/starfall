@@ -180,7 +180,8 @@ Two workflows in `.github/workflows/`:
 - **`deploy.yml`** runs on every push to `main` (and by hand from the Actions tab): the same check, then it builds the
   image natively for **arm64** (GitHub's ARM runner; ARM VMs such as AWS Graviton) and **amd64** (the standard runner; e2-micro, Cloud
   Run, most VMs) in parallel, joins them in `ghcr.io/mefortunato/starfall` as `:<commit sha>` and `:latest` (each
-  server pulls its own CPU's variant), then connects to the server over SSH and runs `deploy <sha>`. The server moves its checkout to that commit, pulls that image, restarts and checks `/healthz`.
+  server pulls its own CPU's variant), then connects to the server over SSH and runs `deploy <sha>`. The server moves its checkout to that commit, removes images no container uses (so old
+  versions do not fill the disk), pulls that image, restarts and checks `/healthz`.
 
 The SSH key can do nothing but that: its `authorized_keys` line forces `/usr/local/bin/starfall-deploy`, which accepts
 only `deploy <40-character sha>` and runs `deploy/update.sh` through one sudoers rule. Anyone who can push to `main`
