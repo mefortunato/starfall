@@ -381,10 +381,10 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
       if (conn.account?.id && [...e.seats.values()].some((s) => s.account === conn.account.id)) { outcomes?.release(ids, e.matchId); err(conn, 'busyself'); detach(conn); return false; }
       const place = seatFor(e, msg);
       if (!place) { outcomes?.release(ids, e.matchId); err(conn, 'full'); detach(conn); return false; }
-      conn.join = { t: 'join', name: msg.name, race: msg.race, team: place.team, role: place.role, loadout: msg.loadout, profession: msg.profession, deploy: msg.deploy, look: msg.look };
+      conn.join = { t: 'join', name: msg.name, race: msg.race, team: place.team, role: place.role, loadout: msg.loadout, profession: msg.profession, deploy: msg.deploy, look: msg.look, cosmetics: conn.cosmetics ?? undefined };
       const { bring: _ignored, ...clean } = msg; // a client's own `bring` never reaches the match: only what prepareBring validated does
       try {
-        e.match.message(conn.client, { ...clean, team: place.team, role: place.role, ...(bring?.length ? { bring } : {}) });
+        e.match.message(conn.client, { ...clean, cosmetics: conn.cosmetics ?? undefined, team: place.team, role: place.role, ...(bring?.length ? { bring } : {}) });
       } catch (x) {
         outcomes?.release(ids, e.matchId);
         throw x;

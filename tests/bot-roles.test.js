@@ -147,7 +147,7 @@ test('composition: a healer per squad, a tank, at most a pet bot when the pets s
 });
 
 test('services loadout: the best affordable upgrade its tech allows, nothing when nothing is better', () => {
-  const armory = new Set(['armory']), lab = new Set(['armory', 'nanolab']);
+  const armory = new Set(['armory']), lab = new Set(['armory', 'nanolab', 'hold2', 'hold3']);
   assert.equal(bestLoadout('marksman', ['carbine', 'pistol', 'grenade'], armory, 10000), null, 'the rail is not unlocked');
   assert.equal(bestLoadout('marksman', ['carbine', 'pistol', 'grenade'], lab, 10000).primary, 'rail', 'tech allows: upgrade');
   assert.equal(bestLoadout('marksman', ['carbine', 'pistol', 'grenade'], lab, 50), null, 'cannot afford it');

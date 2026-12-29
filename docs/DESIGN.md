@@ -670,6 +670,18 @@ Feats in online matches give catalysts. Each catalyst belongs to a trait family.
 - Stash limit: 60 items, 99 of each catalyst.
 - Merge is the main upgrade path, in the style of merge games: duplicates are always useful.
 
+### 11.4 Cosmetics earned by feats (built)
+
+Signed-in players keep a lifetime count of each feat (§11.1), added with the match result in online matches. Totals unlock
+cosmetics (`shared/game/cosmetics-data.js`): an **emblem** per feat family (3 feats of that family; Command 2), **markings**
+(3, 15 and 40 feats; Tyrant Claws for the Tyrant Slayer feat) and **hardware finishes** (25, 60 and 120 feats).
+
+Rules that keep them out of play: they are paint in the armour material, so no geometry, hitbox or outline changes; faction
+plate and glow, gear tier trim and the profession item on the back are left alone; nothing in the simulation reads them;
+bots wear none, so a cosmetic always means a person earned it. They fit every family and body because markings are laid out
+along the skeleton's limbs and the emblem is projected onto whatever chest and shoulder plate is worn
+(`client/src/cosmetic-paint.js`). Decoys (§17.27) copy them.
+
 ## 12. Implementation plan
 
 Each phase is playable and shippable on its own.
@@ -1174,7 +1186,6 @@ one camp soldier and one nest soldier.
 
 - Trading between players
 - Seasons or periodic stash resets
-- Cosmetics earned by feats
 - More alien species and field types per map
 
 ## 17. Planned (owner notes, 2026-12-05): professions, melee/ranged, auto-attack modes, stronghold services
@@ -2061,7 +2072,7 @@ live in `camps-data.js`; the starting values below are for the balance pass to t
 - **Set bonus:** `ARMOR_SET_BONUS.enabled` remains `false` so mixed sets from different camp signatures stay viable without adding power creep.
 - **Camp vs supply share:** `CAMPS.loot.mob.chance` raised `0.30 → 0.35`, `boss.chance` `0.40 → 0.50`, and supply crate intervals paced (`150 / 180 / 210 / 240 s`, Fresh `items: [1, 2]`). Sims (`seed 7`) across Fresh (`0`), Skirmish (`8`), and Veteran (`24`) yield 23, 34, and 24 camp items (5–7 camps cleared) and keep bots near budget (`8.2`, `11.4–13.3`, `23.3–27.0` avg rating).
 
-### 17.19 Melee duels and frame progression (owner request 2026-12-22; A, B, C and F built; D not built; E replaced by §17.20)
+### 17.19 Melee duels and frame progression (owner request 2026-12-22; A, B, C, D and F built; E replaced by §17.20)
 
 The owner wants the arc and the melee of Savage XR: a quick, weak starting body; a stronger one when the commander's tech allows;
 a slow, powerful one late; duels decided by blocking; ranged weapons that matter without taking over. Rules and feel only: names,
@@ -2138,6 +2149,14 @@ Service Blade, Arc Blade and Breaker become the Light, Medium and Heavy melee we
 
 Lost tech buildings close what they opened for *new* deploys only. Tier II should tempt a commander away from turrets and wells;
 if everyone always rushes it, the price is wrong. Announce it to both teams: the enemy's next tier is a threat to answer.
+
+**D as built (2026-12-29).** The tiers are research at the stronghold (`hold2`, `hold3` in `production-data.js`), at the costs and times
+above; the team's tech set carries them and the `req` lists name them. The second unit needs II and an Armory, the top unit III and an
+Armory, the Breach Ram II, the Bastion Cannon III (both also the Siege Foundry). **The guns are not tied to tiers:** since §17.20 the
+Scattergun, Rail Lance and Siege Launcher belong to profession ranks, and stay on buildings and ranks. `tier` messages and the parts in
+`client/src/stronghold-tiers.js` show each stronghold's tier to everyone. The AI commander saves for both (`commander-war-data.js`).
+Measured on 8 AI matches (seeds 3, 5, 7, 11, 13, 17, 23, 31): II up at 6 to 11 min (median 8), III at 13 to 22 (median 16), all
+matches ended, mean length 30 min (33 before, same seeds).
 
 **E. Ranged keeps its place.** Keep the settle rule. Add **limited reserve ammo** (about 3 magazines, refilled at the stronghold,
 relays, Vault and from kills). Raise ranged damage to soldiers about 25% (0.22 to 0.28) so a volley matters, with prices of 0, 60
@@ -2220,7 +2239,7 @@ over sketch C. Frames are called **units** and have names per race.
   first takes 14 to 17 s (median). At equal skill the higher unit nearly always wins; skill turns it: a level 5 first unit beats a level 2 second unit
   48 to 12 and takes 20 of 60 from a level 2 top unit. Holding the attack button keeps swinging at the unit's pace, in both combat modes. AI matches
   on seeds 5, 7, 11 and 23 all end, in 17 to 28 min, with all three units fielded.
-- **Left out:** Stronghold II and III (units open with today's buildings, so top units come early), sprint cost and faster gathering per unit, the
+- **Left out** (Stronghold II and III came later, D): sprint cost and faster gathering per unit, the
   flatter race health (Graven keep their lead), kill bounty, and lag compensation for swings, so guarding online costs you your ping.
 
 **Later (owner direction 2026-12-22): extra combat per profession.** Melee stays the base for everyone. As the match progresses each profession

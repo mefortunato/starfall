@@ -2,7 +2,7 @@
 // the job cards of a structure, control groups, what a right-click means for selected units, and the advisor's phase and suggestions.
 
 import { STRUCTURES, structureName } from '../../shared/game/data.js';
-import { RESEARCH, RESEARCH_IDS, UPGRADES, jobsAt, jobDef, jobName, PRODUCTION, PRODUCTION_TEXT as T } from '../../shared/game/production-data.js';
+import { RESEARCH, RESEARCH_IDS, UPGRADES, jobsAt, jobDef, jobName, missingStructures, PRODUCTION, PRODUCTION_TEXT as T } from '../../shared/game/production-data.js';
 import { ADVISOR as A, GROUPS } from './war-room-data.js';
 
 /** Is a research done or queued anywhere? st: the `prod` state { done, q, mk, sup }. */
@@ -14,7 +14,9 @@ export const isBusy = (st, id) => st.done.includes(id) || st.q.some(([, l]) => l
  */
 export function jobCards(d, st, { team, flux, tech }) {
   const q = st.q.find(([sid]) => sid === d.id)?.[1] ?? [];
-  return jobsAt(d.type).map((job) => {
+  // Of the stronghold's tiers only the next one is a card: a reached tier shows on the building, and III is not offered before II.
+  const offered = (job) => { const def = jobDef(job, d.type); return !def.tier || (!st.done.includes(def.key) && (def.after ?? []).every((r) => st.done.includes(r))); };
+  return jobsAt(d.type).filter(offered).map((job) => {
     const def = jobDef(job, d.type), card = { job, name: jobName(job, d.type, team), cost: def.cost, time: def.time, blurb: def.blurb, supply: def.supply ?? 0, state: 'ok', why: null };
     const lock = (state, why) => { card.state = state; card.why = why; return card; };
     if (def.kind === 'research' && st.done.includes(def.key)) return lock('done', null);
@@ -22,8 +24,8 @@ export function jobCards(d, st, { team, flux, tech }) {
     if (def.kind === 'upgrade' && st.mk.some(([sid]) => sid === d.id)) return lock('done', null);
     if (def.kind === 'upgrade' && q.some((j) => j[0] === 'mk2')) return lock('busy', null);
     if (d.progress < 1) return lock('locked', T.building);
-    const need = (def.req ?? []).filter((r) => !tech.has(r));
-    if (need.length) return lock('locked', T.needs(need.map((r) => structureName(r, team)).join(', ')));
+    const need = missingStructures(def, tech, team);
+    if (need) return lock('locked', T.needs(need));
     const after = (def.after ?? []).filter((r) => !st.done.includes(r));
     if (after.length) return lock('locked', T.needs(after.map((r) => RESEARCH[r].names[team]).join(', ')));
     if (def.group && RESEARCH_IDS.some((r) => r !== def.key && RESEARCH[r].group === def.group && isBusy(st, r))) return lock('locked', T.exclusive);

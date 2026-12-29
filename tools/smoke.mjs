@@ -952,7 +952,7 @@ try {
     await deployKey(page);
     await fastForward(page, 5);
     await page.keyboard.press('KeyI');
-    await page.waitForSelector('.gw-panel .gw-tabs', { timeout: 10000 });
+    await page.waitForSelector('.gw-panel .gw-tabs', { timeout: 60000 }); // without a GPU and beside two other workers it can take more than 10 s
     await tabsFit('.gw-panel', '.gw-panel .gw-tabs .ui-tab', 'gear window');
   });
 
@@ -1224,9 +1224,11 @@ try {
     await page.waitForTimeout(400);
     wire = await page.evaluate(() => ({ lies: window.starfall.game.net.match.wiretap.stats.lies[0], order: window.starfall.game.net.match.teams[0].order }));
     need(wire.lies === 1, 'the click should send the false order', wire);
-    // The stronghold is worn down: three cards.
+    // The stronghold is worn down: three cards. They stand for 6 s of match time and the shield for 7, less than a screenshot and a click can
+    // take without a GPU: the match is held (manual ticks still run) so that neither runs out under the test.
+    await page.evaluate(() => window.starfall.game.net.setPaused(true));
     await page.evaluate(() => { const g = window.starfall.game, m = g.net.match, s = m.teams[0].stronghold; s.hp = s.maxHp * 0.6; m.dirty.add(s.id); m.tick(0.05); g.commanderCtl.height = 70; g.commanderCtl.focus(s.x, s.z); });
-    await page.waitForTimeout(600);
+    await page.waitForFunction(() => window.starfall.game.systems.find((x) => x.id === 'laststand').state.picker, null, { timeout: 15000 });
     let last = await sys('laststand');
     need(last.picker, 'the Last Stand cards', last);
     await page.screenshot({ path: path.join(out, 'gambits-laststand.png') });
@@ -1236,6 +1238,7 @@ try {
     console.log('    last stand:', JSON.stringify(last));
     need(!last.picker && last.gone[0].includes('reserves') && last.domes[0] && last.chip, 'the shield should be up', last);
     await page.screenshot({ path: path.join(out, 'gambits-shield.png') });
+    await page.evaluate(() => window.starfall.game.net.setPaused(false));
   });
 
   await scenario(browser, 'war-room', async (page) => {
@@ -2127,7 +2130,7 @@ try {
     await page.waitForTimeout(3000);
     await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match;
-      m.teams[g.team].tech.add('armory'); // unlock the second unit (Arc Blade) for the team
+      m.teams[g.team].tech.add('armory'); m.teams[g.team].tech.add('hold2'); // unlock the second unit (Arc Blade) for the team
       m.players.get(g.myId).credits = 900;
       g.hud.pick({ unit: 2, primary: null });
     });
@@ -2729,8 +2732,12 @@ try {
       need(Math.abs(j.pos - 60) < 0.1 && j.who === who && j.bodies === 6, 'the time line should go there and keep the player followed', { j, who });
       await page.keyboard.press('KeyJ'); need(Math.abs((await S()).pos - 50) < 0.1, 'J should go 10 s back', await S());
       await page.keyboard.press('BracketRight'); await page.keyboard.press('BracketRight'); await page.keyboard.press('KeyP');
-      const s1 = await S(); await page.waitForTimeout(1500); const s2 = await S();
-      need(s2.speed === 4 && s2.pos - s1.pos > 3, '] should speed it up', { s1, s2 });
+      // Not against the wall clock: a step is capped at 0.25 s (client/src/net.js), so a page that draws slowly plays slower than asked.
+      // Instead count the time the player is handed, and see that the replay goes 4 times as far.
+      await page.evaluate(() => { const r = window.starfall.game.net.replay, step = r.step; window.__rp = { from: r.pos, fed: 0 }; r.step = (dt) => { window.__rp.fed += dt; return step.call(r, dt); }; });
+      await page.waitForFunction(() => window.starfall.game.net.replay.pos - window.__rp.from > 3, null, { timeout: 20000 });
+      const sped = await page.evaluate(() => { const r = window.starfall.game.net.replay; return { speed: r.speed, went: r.pos - window.__rp.from, fed: window.__rp.fed }; });
+      need(sped.speed === 4 && Math.abs(sped.went - 4 * sped.fed) < 0.01, '] should speed it up', sped);
       const bad = [];
       for (const [w, hgt] of [[1920, 1080], [1280, 720], [800, 600]]) {
         await page.setViewportSize({ width: w, height: hgt }); await page.waitForTimeout(400);
@@ -4221,6 +4228,62 @@ try {
       await scenario(browser, 'workshop-phone', (page) => workshopCheck(page, 'phone', wsUrl, wsApp, { rich: false }), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     }
   } finally { await wsApp?.stop().catch(() => {}); }
+
+  // Cosmetics earned by feats (DESIGN §11.4). A guest tries one on in Gear; an account that earned some wears them and takes them
+  // into a solo battle, on its own body and first-person arms.
+  const cosDir = path.join(stateDir, 'cosmetics-db');
+  rmSync(cosDir, { recursive: true, force: true });
+  mkdirSync(cosDir, { recursive: true });
+  let cosApp = null;
+  try {
+    if (!only || /cosmetics/.test(only)) {
+      const { createApp } = await import('../server/app.js');
+      const { loadConfig } = await import('../server/config.js');
+      cosApp = await createApp(loadConfig({ STARFALL_DB_URL: path.join(cosDir, 'cosmetics.db') }, { port: 0, soldiers: 2, feedbackDir }), { prod: false, quiet: true });
+      const url = `http://localhost:${await cosApp.start()}/`;
+      await scenario(browser, 'cosmetics', async (page) => {
+        const openCosmetics = async () => { await menuView(page, 'gear'); await page.click('#gear-tabs .ui-tab[data-tab="cosmetics"]'); await page.waitForSelector('#cosmetics .cos-card'); };
+        await page.goto(url);
+        await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+        await page.goto(url);
+        await page.waitForSelector('#account[data-state=out]', { timeout: 30000 });
+        await openCosmetics();
+        const locked = await page.locator('#cosmetics .cos-card.locked').count();
+        if (locked !== 16) throw new Error(`a guest should see 16 locked cosmetics, saw ${locked}`);
+        await page.click('#cosmetics [data-id="emblem.hunter"]');
+        if (!/Trying on/.test(await page.textContent('#cosmetics .cos-note'))) throw new Error('a locked cosmetic should be tried on');
+        await page.waitForTimeout(4000);
+        await page.screenshot({ path: path.join(out, 'cosmetics-guest.png') });
+        const user = `cos${Date.now() % 100000}`;
+        const reg = await (await fetch(`${url}api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: user, password: 'a long smoke pass 42' }) })).json();
+        if (!reg.token) throw new Error(`register failed: ${JSON.stringify(reg)}`);
+        for (const [feat, n] of [['hunter.mothers', 3], ['assault.kills', 12]]) await cosApp.db.run('INSERT INTO feat_totals (account, feat, count) VALUES (?, ?, ?)', [reg.account.id, feat, n]);
+        await page.addInitScript(([key, session]) => { localStorage.setItem(key, JSON.stringify(session)); }, ['starfall.session', { token: reg.token, username: user, expiresAt: reg.expiresAt }]);
+        await page.goto(url);
+        await page.waitForSelector('#account[data-state=in]', { timeout: 30000 });
+        await openCosmetics();
+        // leaving and coming back must not change the preview's resolution
+        const size = () => page.evaluate(() => document.querySelector('.cos-preview').width);
+        const first = await size();
+        await menuView(page, 'play'); await openCosmetics(); await page.waitForTimeout(1000);
+        if (await size() !== first) throw new Error(`the preview changed size on reopening: ${first} -> ${await size()}`);
+        for (const id of ['emblem.hunter', 'marking.bands']) {
+          await page.click(`#cosmetics [data-id="${id}"]`);
+          await page.waitForSelector(`#cosmetics [data-id="${id}"].on`, { timeout: 10000 });
+        }
+        await page.waitForTimeout(4000);
+        await page.screenshot({ path: path.join(out, 'cosmetics-account.png') });
+        await menuView(page, 'play');
+        await page.click('#play-solo');
+        await deployKey(page);
+        await page.waitForFunction(() => { const g = window.starfall.game; return g.mode === 'soldier' && g.myBody.q && g.myBody.cosmetics?.emblem === 'emblem.hunter'; }, null, { timeout: 60000 });
+        const mine = await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; return { me: m.players.get(g.myId).cosmetics, bots: [...m.players.values()].filter((p) => p.bot && p.cosmetics).length }; });
+        if (mine.me?.marking !== 'marking.bands' || mine.bots) throw new Error(`wrong cosmetics in the match: ${JSON.stringify(mine)}`);
+        await page.waitForTimeout(3000);
+        await page.screenshot({ path: path.join(out, 'cosmetics-battle.png') });
+      });
+    }
+  } finally { await cosApp?.stop().catch(() => {}); }
 
   await browser.close();
 } catch (e) {

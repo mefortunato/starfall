@@ -208,7 +208,7 @@ test('bots: melee fighters buy the best unit and no gun, by style or profession;
   // N.6c: this test assumes a bare start (opening: false, no pre-built base); sites have their own tests in construction.test.js
   const m = new Match({ settings: { extras: false, opening: false }, seed: 7, soldiers: 5, systems: [...SYSTEMS] });
   const bots = [...m.players.values()].filter((p) => p.bot);
-  const tech = new Set(['armory', 'nanolab', 'siege']);
+  const tech = new Set(['armory', 'nanolab', 'siege', 'hold2', 'hold3']);
   const saved = JSON.stringify(BOT_MELEE);
   try {
     BOT_MELEE.profShare = { aegis: 1, ravager: 0, deadeye: 0, herald: 0, lifewright: 0 };

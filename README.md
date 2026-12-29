@@ -26,7 +26,7 @@ The menu has eight pages: **Play** (ways to play, side, seat, bots, team size), 
 (graphics, sound, combat options, every key). Sign in or create an account at the top right.
 
 Pick **Play solo against the AI** (the whole match runs in your browser) or **Join online battle** (the match runs on the server;
-open more tabs or machines to fill seats). `/?solo`, `/?online` and `/?watch` skip the menu. **Match browser** (online) lists the running matches, joins one or creates your own (gear budget, team size 2-10, bot skill, 3 or 5 Control Fields, alien pressure); a pre-deploy screen shows the match, its gear budget and, when signed in, your stash: pick the gear you bring (up to three one-click buttons reselect the last loadouts you brought; soldier gear and commander modules each up to the budget; win and you keep it, lose and it is gone unless banked in the Vault, leaving early counts as a loss). When an online match with accounts ends, the winners draft the loot (everything found and not banked, plus the losers' brought gear) one item each in contribution order (damage, kills, assists, items banked, fields captured and defended, alien kills, healing and repair), 20 s per pick; your result (kept, lost, banked, picked) is saved to your stash. Signed-in players also earn **catalysts** for feats in online matches (kills, structure damage, healing, field holds, banking and more; up to 3 per match plus 1 for a win), stored per family. **Menu → Workshop** (signed-in players) spends them: merge two copies of an item into a higher tier, fuse a trait onto another item, reroll a trait's roll, or salvage a tier 3+ item into a catalyst, each with a preview of the cost and result. Guests and solo play keep nothing. When the server has accounts, the menu offers **Sign in / Create account** (username and password); otherwise it says guests only.
+open more tabs or machines to fill seats). `/?solo`, `/?online` and `/?watch` skip the menu. **Match browser** (online) lists the running matches, joins one or creates your own (gear budget, team size 2-10, bot skill, 3 or 5 Control Fields, alien pressure); a pre-deploy screen shows the match, its gear budget and, when signed in, your stash: pick the gear you bring (up to three one-click buttons reselect the last loadouts you brought; soldier gear and commander modules each up to the budget; win and you keep it, lose and it is gone unless banked in the Vault, leaving early counts as a loss). When an online match with accounts ends, the winners draft the loot (everything found and not banked, plus the losers' brought gear) one item each in contribution order (damage, kills, assists, items banked, fields captured and defended, alien kills, healing and repair), 20 s per pick; your result (kept, lost, banked, picked) is saved to your stash. Signed-in players also earn **catalysts** for feats in online matches (kills, structure damage, healing, field holds, banking and more; up to 3 per match plus 1 for a win), stored per family. The same feats earn **cosmetics** (emblems, markings and hardware finishes, painted on whatever armour you wear; no effect on play), chosen under **Gear → Cosmetics**. **Menu → Workshop** (signed-in players) spends them: merge two copies of an item into a higher tier, fuse a trait onto another item, reroll a trait's roll, or salvage a tier 3+ item into a catalyst, each with a preview of the cost and result. Guests and solo play keep nothing. When the server has accounts, the menu offers **Sign in / Create account** (username and password); otherwise it says guests only.
 
 **Friends and moderation (online):** **Esc → Players and invite** copies a link that brings a friend into your match, on your side or the other one (a full side sends them across). The same panel lists everybody in the match: **Mute** hides their chat and call-outs for you (your browser remembers it), **Report** sends the server's owner the reason, your note and their recent chat, and **Remove** (the match's creator) or **Vote to remove** (everyone else: more than half of the other players, at least two) takes them out for 30 minutes. A removed player keeps the gear they brought.
 
@@ -108,17 +108,26 @@ reports its state. If a server is full or online is off, the menu says so and so
 | Structure | Cost | Needs | Does |
 |---|---|---|---|
 | Flux Extractor / Flux Rig | 120 | a flux well | +flux income (1.0/s) |
-| Armory / Gunworks | 200 | | Carbine and Scattergun (Deadeye), Frag Grenades, your race's second unit |
+| Armory / Gunworks | 200 | | Carbine and Scattergun (Deadeye), Frag Grenades; allows Stronghold II and your race's higher units |
 | Nanotech Lab / Nano Den | 240 | | Nano Mender (Lifewright and Dronewright: heal allies, repair structures), Rail Lance (Deadeye), Recall Beacon |
-| Siege Foundry / Wrecking Yard | 300 | Armory | Breach Ram, Bastion Cannons |
+| Siege Foundry / Wrecking Yard | 300 | Armory | Breach Ram (with Stronghold II), Bastion Cannons (with III) |
 | Field Relay / Rally Totem | 150 | | Territory + forward spawn (max 3) |
 | Sentry Turret / Scrap Sentry | 90 | | Fast short-range turret |
-| Bastion Cannon / Hellmouth | 220 | Siege Foundry | Long-range explosive turret |
+| Bastion Cannon / Hellmouth | 220 | Siege Foundry + Stronghold III | Long-range explosive turret |
 | Barrier Wall / Barricade | 30 | | 10 m wall section; blocks movement and shots |
 | Shield Pylon / Ward Pylon | 160 | Nanotech Lab | Halves damage to friendly structures nearby |
 | Ore Depot / Scrap Cache | 80 | an ore seam within 32 m | Forward drop-off for ore (max 3, key **0**); needs no territory |
 
-Armory and Nanotech Lab together unlock the **Rail Lance** and every race's **top unit**. Commander powers: **Orbital Lance / Skyfall Barrage**
+Armory and Nanotech Lab together unlock the **Rail Lance**.
+
+**Stronghold tiers.** The commander researches them by selecting the stronghold. Both teams are told, and the stronghold grows to show it.
+
+| Tier | Cost, time | Needs | Opens |
+|---|---|---|---|
+| Stronghold II / War Hall II | 600 flux, 60 s | Armory | your race's second unit; the Breach Ram (with a Siege Foundry) |
+| Stronghold III / War Hall III | 1200 flux, 90 s | II, and a Nanotech Lab or a Siege Foundry | the top unit; the Bastion Cannon (with a Siege Foundry) |
+
+Commander powers: **Orbital Lance / Skyfall Barrage**
 (delayed bombardment, 350 flux) and **Nano Surge / Patch Wave** (heals soldiers and repairs structures, 200 flux). Two perk capstones add to a team: **Requisition** gives the commander **Supply Drop** (**.** key, 250 flux: a crate of Tier 3 gear on any spot), and with **Tamer** a cleared nest near your territory sends a brood to fight for you until it regrows.
 
 ### AI
@@ -267,8 +276,8 @@ player can beat two careless ones; numbers still win when both sides play alike.
   | Unit | Needs | Price per deploy | Plays |
   |---|---|---|---|
   | First: Picket, Hewer, Glint, Darter | nothing | free | **Quick:** by far the fastest swing, the fastest guard, the weakest blow; full speed |
-  | Second: Shieldhand, Bulwarker, Lattice Guard, Talonguard | Armory | ¤ 150 | **Steady:** the best guard; a well-timed guard makes your next swing hit 30% harder; +60 health |
-  | Top: Groundbreaker, Deepcrusher, Null Bearer, Skyfaller | Armory + Nanotech Lab | ¤ 350 | **Crushing:** slow, wide, very hard swings that hit up to three and push through a guard; slow to guard, 10% slower on foot; +130 health |
+  | Second: Shieldhand, Bulwarker, Lattice Guard, Talonguard | Stronghold II + Armory | ¤ 150 | **Steady:** the best guard; a well-timed guard makes your next swing hit 30% harder; +60 health |
+  | Top: Groundbreaker, Deepcrusher, Null Bearer, Skyfaller | Stronghold III + Armory | ¤ 350 | **Crushing:** slow, wide, very hard swings that hit up to three and push through a guard; slow to guard, 10% slower on foot; +130 health |
 
 - **Swinging and guarding.** A swing has a visible windup, then hits whoever is in front of you within about 3.5 m. There is no hit roll, and
   you can move while you swing. **Hold the left mouse button** to keep attacking at your unit's pace. Hold **right mouse** (or **J**) to **guard**: raise it just before the blow lands and the attacker
