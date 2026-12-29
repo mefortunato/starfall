@@ -13,7 +13,7 @@ gambits (X), new art and movement (V). `CHANGELOG.md` says what players got.
 and `docs/AGENTS.md` describe the older single-coordinator setup.
 **In flight:** the Hauler's new model (PR #59); more commander unit models.
 
-**Needs people (built, not yet judged):** movement (V.19), melee units and profession extras (M.2, X.1), swing assist and race
+**Needs people (built, not yet judged):** controller support with a real gamepad (feel, stick speed, button layout; no aim assist for sticks), movement (V.19), melee units and profession extras (M.2, X.1), swing assist and race
 balance one on one (X.6, X.7), war room balance (W.6), training with beginners (T.3), gambit tuning (Track X), lane widths (L.1),
 perk picker and card numbers (R.4), running look (M.3e), frame rate on real GPUs and a Chromebook (V.8, V.16, V.18).
 **Not built:** Stronghold II / III tiers (DESIGN §17.19 D); Tamer and Requisition perk capstones and Blitz's instant relay (§7.3);

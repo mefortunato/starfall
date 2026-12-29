@@ -15,6 +15,8 @@ import { UNIT_WEAPONS, cleanTier } from '../../shared/game/units-data.js';
 import { sfx, getMix, setMix } from './sfx.js';
 import { GAIT_LOOKS, GAIT_LABELS } from './anim-data.js';
 import { loadGait, saveGait } from './gait-look.js';
+import { PAD, HELP } from './gamepad-data.js';
+import { loadPadPrefs, savePadPrefs } from './gamepad-logic.js';
 import { loadViewMotion, saveViewMotion } from './view-feel.js';
 import { VIEW_MOTION_LABELS } from './view-feel-data.js';
 import { ATTACK_BAR_OPTION } from './attack-bar-data.js';
@@ -420,6 +422,26 @@ export function mountKeybindScreen(ctl, root, { inline = false } = {}) {
         opts.append(label);
       }
       panel.append(opts);
+    }
+    { // the controller (gamepad.js): its options and fixed layout
+      const sec = h('section', 'cb-options cb-pad');
+      sec.append(h('h3', null, 'Controller'));
+      sec.append(h('small', null, 'Plug one in or pair it, then press a button. Names are the Xbox ones.'));
+      const prefs = loadPadPrefs();
+      const row = h('label', 'cb-opt'), range = h('input'), R = PAD.sensitivity;
+      range.type = 'range'; range.min = R.min; range.max = R.max; range.step = R.step; range.value = prefs.sensitivity; range.dataset.pad = 'sensitivity';
+      range.oninput = () => savePadPrefs({ ...loadPadPrefs(), sensitivity: +range.value });
+      row.append(h('b', null, 'Look speed '), range);
+      const inv = h('label', 'cb-opt'), box = h('input');
+      box.type = 'checkbox'; box.checked = prefs.invertY; box.dataset.pad = 'invertY';
+      box.onchange = () => savePadPrefs({ ...loadPadPrefs(), invertY: box.checked });
+      inv.append(box, h('b', null, ' Invert look up / down'));
+      sec.append(row, inv);
+      for (const [title, rows] of Object.entries(HELP)) {
+        sec.append(h('h4', null, title));
+        for (const [buttons, what] of rows) { const p = h('p', 'cb-opt'); p.append(h('b', null, buttons), h('small', null, ` ${what}`)); sec.append(p); }
+      }
+      panel.append(sec);
     }
     { // HUD windows (U.2): where the windows stand is saved per viewport class; Reset layout puts them back
       const sec = h('section', 'cb-options');
