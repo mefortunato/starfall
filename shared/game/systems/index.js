@@ -160,5 +160,6 @@ import feint from './feint.js';
 import wiretap from './wiretap.js';
 import laststand from './laststand.js';
 import scent from './scent.js';
+import work from './work.js';
 
-export const SYSTEMS = [lanes, inventory, abilities, weaponMods, aim, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, scent, outposts, services, locker, vault, camps, gathering, starfall, lodestone, workers, production, warband, assault, feint, wiretap, laststand, construction, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, feats, draft, units, extras, guard];
+export const SYSTEMS = [lanes, inventory, abilities, weaponMods, aim, actions, loot, modules, aliens, perks, personalPerks, professions, melee, pets, escalation, scent, outposts, services, locker, vault, camps, gathering, starfall, lodestone, workers, production, warband, assault, feint, wiretap, laststand, construction, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, feats, draft, units, extras, guard, work];

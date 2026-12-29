@@ -206,13 +206,14 @@ export default function gathering(game) {
       },
     },
 
-    frame() {
+    frame(dt = 0) {
       const t = (performance.now() - t0) / 1000;
       game.carryFull = on && carry >= cap && ECONOMY.carry.fullNoSprint;
       for (const s of seams.values()) {
         const f = Math.max(0.15, Math.min(1, s.stock / s.max));
-        s.mesh.scale.setScalar(0.55 + 0.45 * f);
-        s.mesh.rotation.y = t * 0.15;
+        s.hit = Math.max(0, (s.hit ?? 0) - dt * 5);
+        s.mesh.scale.setScalar((0.55 + 0.45 * f) * (1 + 0.09 * s.hit));
+        s.mesh.rotation.y = t * 0.15 + Math.sin(s.hit * 14) * 0.06 * s.hit;
       }
       for (const d of drops.values()) d.mesh.rotation.y = t * 1.4;
       const s = near();
@@ -245,6 +246,12 @@ export default function gathering(game) {
       for (const m of Object.values(mats)) m.dispose();
       prompt.remove(); carryBar.remove();
       delete game.carryFull;
+    },
+
+    /** A pick struck the seam at (x, z) (systems/work.js): it shudders. Returns { kind, color } or null when there is no seam. */
+    struck(x, z) {
+      for (const s of seams.values()) if (Math.hypot(s.x - x, s.z - z) < 1) { s.hit = 1; return { kind: s.kind, color: KIND_COLOR[s.kind] ?? ECONOMY.fx.color }; }
+      return null;
     },
 
     /** For tests and the console. */

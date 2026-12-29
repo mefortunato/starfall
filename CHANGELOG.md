@@ -3,6 +3,13 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## Hands on the job · v0.2 · 28 December 2026
+
+### New
+- Mining looks like mining: your soldier takes out a pick and swings it at the seam, and chips of ore fly into the pack.
+- Building a site is done with an arc welder, and repairing with the Nano Mender now works along the damage with a beam and sparks.
+- You see it in first person, from behind, and on everyone else, bots included. An enemy with a pick in hand is an enemy who is busy.
+
 ## Sure-footed · v0.2 · 28 December 2026
 
 ### New

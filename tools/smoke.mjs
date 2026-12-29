@@ -1056,6 +1056,10 @@ try {
     });
     console.log('    channel:', JSON.stringify(mid));
     if (!mid.cast || !mid.bar) throw new Error(`the gather channel or its cast bar did not start: ${JSON.stringify(mid)}`);
+    // the work shows on the soldier: the pick is in the own hands (systems/work.js)
+    await page.waitForFunction(() => { const g = window.starfall.game, T = g.soldier.viewModel.tool; return !!T?.visible && g.systems.find((x) => x.id === 'work').state.some((j) => j.id === g.myId && j.kind === 'mine'); }, null, { timeout: 6000 })
+      .catch(() => { throw new Error('no pick in the hands while gathering'); });
+    await page.screenshot({ path: path.join(out, 'gathering-pick.png') });
     await fastForward(page, 4.5);
     await page.waitForTimeout(500);
     const got = await page.evaluate(() => {

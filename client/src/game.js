@@ -324,7 +324,7 @@ export class Game {
       case 'spawn': this.onSpawn(msg); break;
       case 'die': this.onDie(msg); break;
       case 'shot': this.onShot(msg); break;
-      case 'mend': this.effects.beam(msg.o, msg.e); sfx.mend(msg.o); break;
+      case 'mend': this.effects.beam(msg.o, msg.e); sfx.mend(msg.o); this.workUi?.mend(msg.id, msg.v); break;
       case 'proj': this.effects.addProjectile(msg); if (msg.kind !== 'grenade') sfx.shot(msg.kind === 'shell' ? 'launcher' : 'launcher', msg.pos); break;
       case 'boom':
         if (msg.id) this.effects.removeProjectile(msg.id);
@@ -507,7 +507,7 @@ export class Game {
     this.combatText.onHit(msg);
     if (mine) {
       this.soldier.attackMade(msg.w);   // (spends nothing when inputMode.ownsAmmo says the shot already did)
-      if (msg.heal) { sfx.mend(); } else {
+      if (msg.heal) { sfx.mend(); if (msg.w === 'mender') this.workUi?.mend(this.myId, msg.v); } else {
         if (msg.r > 0) this.hud.hitmarker(false, msg.v?.[0] === 's');
         this.drawAttack(msg.a, msg.v, msg.w, msg.r, true);
       }
