@@ -26,6 +26,7 @@ export function totalsModel(t) {
     [T.winRate, decided ? `${Math.round((100 * t.wins) / decided)}%` : '–'],
     [T.time, playTime(t.seconds)], [T.commanded, count(t.commanded)],
     [T.kills, count(t.kills)], [T.deaths, count(t.deaths)], [T.assists, count(t.assists)], [T.damage, count(t.damage)],
+    [T.score, count(t.score)], [T.captures, count(t.captures)], [T.defences, count(t.defences)], [T.alienKills, count(t.alienKills)], [T.healed, count(t.healed)],
   ];
 }
 
@@ -40,7 +41,7 @@ export function matchModel(m) {
     title: String(m.name),
     meta: [TEAMS[m.team]?.name, who, T.size(m.size), T.people(m.people), playTime(m.seconds)].filter(Boolean).join(' · '),
     when: new Date(m.endedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
-    figures: [m.kills, m.deaths, m.assists, m.damage].map(count),
+    figures: [m.score === undefined ? '–' : count(m.score), ...[m.kills, m.deaths, m.assists, m.damage].map(count)], // no score on matches from before it was kept
   };
 }
 

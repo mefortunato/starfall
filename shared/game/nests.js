@@ -7,9 +7,8 @@
 
 import { SEA_LEVEL } from '../constants.js';
 import { Terrain } from '../terrain.js';
-import { terrainOpts, onLanes, walkableOn, reservedSites, laneCandidates, laneCentreDist } from './lanes.js';
+import { terrainOpts, onLanes, walkableOn, reservedSites, laneCandidates, laneCentreDist, supplySites } from './lanes.js';
 import { LANES } from './lanes-data.js';
-import { SUPPLY_SITES } from './loot-data.js';
 
 export const NESTS = {
   regrowSeconds: 180,
@@ -129,7 +128,7 @@ export function generateNests(map, rng) {
   const toWorld = (u, v) => ({ x: u * cu - v * su, z: u * su + v * cu });
   const terrain = new Terrain(map.seed, terrainOpts(map));
   const supply = [];
-  for (const s of SUPPLY_SITES) {
+  for (const s of supplySites(map)) {
     const a = toWorld(s.u, s.v);
     supply.push(a, { x: -a.x, z: -a.z });
   }
@@ -229,22 +228,23 @@ export function generateNests(map, rng) {
   // The point of a mirrored pair on team 0's side (u < 0).
   const team0Half = (pair) => (pair[0].x * cu + pair[0].z * su <= 0 ? pair[0] : pair[1]);
 
+  const layout = map.lanes?.nestSites ?? NESTS; // a lane layout may name its own nest sites
   const homes = [];
-  for (const [u, v] of NESTS.home) {
+  for (const [u, v] of layout.home) {
     const pair = resolve(u, v, 'home', true);
     placed.push(...pair);
     homes.push(team0Half(pair));
   }
   for (const p of homes) push(p, 'home', 0);
   for (const p of homes) push({ x: -p.x, z: -p.z }, 'home', 1);
-  for (const [u, v] of NESTS.flank) {
+  for (const [u, v] of layout.flank) {
     const pair = resolve(u, v, 'flank', true);
     placed.push(...pair);
     const p = team0Half(pair);
     push(p, 'flank', 0);
     push({ x: -p.x, z: -p.z }, 'flank', 1);
   }
-  const [lu, lv] = NESTS.lair;
+  const [lu, lv] = layout.lair;
   push(resolve(lu, lv, 'lair', false)[0], 'lair', null);
   return out;
 }

@@ -375,6 +375,15 @@ two teams end up with different perk sets.
 | Hunter | +20% alien damage; aliens drop loot +25% more often; +1 Vault slot | **Tamer:** cleared nests near your territory fight for you until they regrow |
 | Logistics | +10% flux income; loadouts −15% credits; structure repair +25% | **Requisition:** an extra commander power: Supply Drop (a guaranteed Tier 3 cache) |
 
+**As built (the Tamer and Requisition capstones).** Numbers in `shared/game/perks-data.js` (`TAMER`, `REQUISITION`) and `data.js` `POWERS.supply`.
+- *Tamer* (`systems/tamer.js`): a cleared home or flank nest within 260 m of the team's stronghold, or 110 m of a finished Field Relay or a held Control Field,
+  sends out a brood 4 s later (home: 3 skitters and a spitter; flank: 4 and 2) that replaces what is left of the wild pack. It fights on the team's side until the
+  nest regrows: it goes for enemy soldiers, pets, units and structures (never the stronghold) within 60 m of the nest and walks back when there are none. It takes
+  no orders, its bites are 3 times a wild creature's, and killing it gives no alien XP. The centre lair cannot be tamed.
+- *Requisition* (`systems/requisition.js`): the commander power **Supply Drop / Care Package** (key `.`, 250 flux, 120 s cooldown) drops a crate of 2 Tier 3 items
+  on any spot 4 s later. Anyone can loot it; the team's bots within 90 m go for it, and the AI commander drops one where two or more of its soldiers stand with no
+  enemy in sight nearby.
+
 ### 7.4 Escalation (replaces overtime)
 
 - **Threat level** rises from 1 to 8, one step every 3 minutes (2 minutes on High pressure, 4 on Low).
@@ -496,8 +505,7 @@ is chosen at random.
 - *Bonuses* (`systems/dominance.js`): each type's bonus is weighted by the field's place in the team's held list (longest held first) at 100, 100, 80,
   60, 50 %. Flux +1.2/s, Forward respawn -2 s, Salvage kill-drop chance x1.15 and a Tier 2-3 cache at the capture, Hive alien XP x1.4, Uplink: the team
   sees 50 m around every held field (vision source) and power cooldowns x0.85. A majority (2 of 3, 3 of 5) adds one perk card to the commander's offers.
-  *Not built:* the dominance share of the contribution score (§9; capture and defence points stand in for it). The Requisition
-  card still waits for its own package.
+  *Not built:* the dominance share of the contribution score (§9; capture and defence points stand in for it).
   *Deep Scan module* (`systems/modules.js`): the team discovers every nest and sees every nest and loot crate on its minimap; its
   bots go 2.5 times farther for a crate.
 - *Bulwark:* strongholds take 30% less damage; the reduction halves while the enemy holds a majority and is gone while it holds every field. The
@@ -587,6 +595,30 @@ the lanes. The `lanes` match system (`systems/lanes.js`) checks people's movemen
 stats). The ram is `WEAPONS.ram` (data.js) and `WEAPON_COMBAT.ram`; the Breaching Blow is `melee.breach` (melee-data.js,
 systems/melee.js). Tests: `tests/lanes.test.js`, `tests/breach-ram.test.js`; `npm run sim` prints a lanes line (gate walls,
 refused climbs, ram carriers, ram and launcher structure damage, Breaching Blows).
+
+### 8.8 The Braid: the second map (owner request 2026-12-29)
+
+Match setting `map: 'braid'` (solo: **Map** on the Play page; online: the create form; `?map=braid`). The default stays the map of
+§8.7, now called **The Passes**. Terrain, cliffs, nav, the ram and the gate walls work as there; the shape is different.
+
+- **Two strands** leave each keep through two front gates, cross at that side's **near knot**, cross again at **the Crown** (the
+  Tyrant's lair and the centre field), then at the enemy's near knot. The highland between them leaves closed "eyes".
+- **Two back roads**, long and narrow, run round the outside into a **postern**, a rear gate behind each stronghold. They skip
+  all three crossings.
+- **Rungs** lead from the middle of each back road down to the strands either side of the Crown.
+- **Fields:** the centre in the Crown, one on each near knot, one in the middle of each back road.
+
+**What it asks of a commander.** A fort on the near knot's pads sits across both strands, so it does the work of two gate walls,
+but a back road goes round it. There are four keep gates to wall instead of two. A relay on a back road's field is a forward
+spawn (and assault point) on the way to the enemy's rear.
+
+**AI.** Walls go across all four gates (a narrow gate's walls close in). Every third wave or assault against the enemy
+stronghold, after 7:00, gathers on a back road past its middle and goes in through the postern, the two roads taking turns
+(`BRAID.backAttack`). Fields, outposts and relays are planned as on any lane map.
+
+**As built.** Data: `BRAID` in `lanes-data.js`; generator `generateBraid` in `lanes.js` (same output as the Passes' generator, plus
+its own nest, outpost and supply sites). Tests: `tests/braid.test.js`. **Not measured:** people playing it. In AI matches the back
+road attacks often break up before they reach the postern.
 
 ## 9. End of match
 

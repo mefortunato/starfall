@@ -141,6 +141,8 @@ export default function perks(game) {
     }
   }
 
+  game.perksUi = { owns: (id) => !!mine().owned?.includes(id) };
+
   return {
     id: 'perks',
     onWelcome(d) {

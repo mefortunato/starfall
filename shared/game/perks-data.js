@@ -12,7 +12,6 @@
 //             strongholdRegen  hp/s the stronghold regenerates
 //             vaultSlots       extra Vault slots (read by the vault system, Phase 4)
 //   needs   a match capability the card relies on ('vault'): not offered while match[needs] is missing
-//   stub    the effect is not wired yet (a note, see systems/perks.js header)
 
 export const PERKS = {
   maxLevel: 10,
@@ -32,8 +31,7 @@ export const PERKS = {
   // Scoring (AI commander and auto-pick): card weight + sameBranch per card already owned in the card's
   // branch (heading for a capstone, but not so much that a good card elsewhere is ignored) + capstone for a capstone.
   // A capstone the other team already holds scores sameCapstone less (the teams end up with different sets).
-  // Stub cards (effect not wired yet) score stubPenalty less.
-  score: { sameBranch: 0.6, capstone: 8, sameCapstone: 9, stubPenalty: 9 },
+  score: { sameBranch: 0.6, capstone: 8, sameCapstone: 9 },
   maxCapstoneCards: 2, // at most this many capstones in one offer
 };
 
@@ -82,11 +80,8 @@ export const CARDS = [
   },
   {
     id: 'hunter.tamer', branch: 'hunter', capstone: true, name: 'Tamer',
-    desc: 'Cleared nests near your territory fight for you until they regrow.', weight: 5, stub: true,
-    // TODO(Phase 3, Control Fields / nests): owning it is tracked (match.perks.has(team, 'hunter.tamer')); the aliens
-    // system has to let a cleared nest's brood side with that team. Until then the card has no effect beyond a small
-    // alien XP bonus, so it scores low.
-    fx: { alienXp: 1.1 },
+    desc: 'Cleared nests near your territory send a brood to fight for you until they regrow.', weight: 6,
+    fx: {}, // systems/tamer.js (numbers in TAMER)
   },
 
   // ---------------------------------------------------------------- Logistics
@@ -96,12 +91,37 @@ export const CARDS = [
   { id: 'logistics.power', branch: 'logistics', name: 'Orbital Contract', desc: 'Commander powers cost 10% less flux.', weight: 4.5, fx: { powerCost: 0.9 } },
   {
     id: 'logistics.requisition', branch: 'logistics', capstone: true, name: 'Requisition',
-    desc: 'An extra commander power: Supply Drop (a guaranteed Tier 3 cache).', weight: 5, stub: true,
-    // TODO: needs a new commander power (data.js POWERS + usePower in match.js) and the loot system's crate
-    // spawner. Owning it is tracked (match.perks.has(team, 'logistics.requisition')); until then it makes every
-    // commander power cost 10% less, so it is not dead weight.
-    fx: { powerCost: 0.9 },
+    desc: 'An extra commander power: Supply Drop (a guaranteed Tier 3 cache).', weight: 6,
+    fx: {}, // systems/requisition.js; the power's cost and cooldown are data.js POWERS.supply, the rest is REQUISITION
   },
 ];
+
+/** The Tamer capstone (systems/tamer.js). Distances in m, times in s. */
+export const TAMER = {
+  card: 'hunter.tamer',
+  // Which nests count as near a team's territory: within `stronghold` of its stronghold, or within `outpost` of a finished
+  // Field Relay or a held Control Field. The nearer team wins when both hold the card. The centre lair is never tamed.
+  near: { stronghold: 260, outpost: 110 },
+  hatch: 4,          // s after the nest is cleared (or the card is taken) before the brood comes out
+  minLeft: 10,       // no brood when the nest regrows sooner than this
+  brood: { home: ['skitter', 'skitter', 'skitter', 'spitter'], flank: ['skitter', 'skitter', 'skitter', 'skitter', 'spitter', 'spitter'] },
+  stand: 0.8,        // x the nest's radius: where they wait
+  guard: 60,         // they go for enemies within this of their nest, and come back when there are none
+  dmg: 3,            // x the creature's own damage (a wild one's is tuned to be shrugged off)
+  think: 0.4,
+  note: (name) => `A brood at ${name} fights for you until the nest regrows.`,
+  where: { home: 'a home nest', flank: 'a flank nest' },
+};
+
+/** The Requisition capstone (systems/requisition.js). */
+export const REQUISITION = {
+  card: 'logistics.requisition',
+  items: 2, tierWeights: [0, 0, 100, 0, 0], ttl: 240,
+  bots: 90,          // the team's soldiers this close go and collect it
+  note: 'Supply Drop landed: Tier 3 gear.',
+  locked: 'Needs the Requisition perk',
+  // The AI commander: where its soldiers are (at least `mates` within `group`), no enemy it can see within `safe`.
+  ai: { reserve: 150, mates: 2, group: 25, safe: 45 },
+};
 
 export const CARD_BY_ID = Object.fromEntries(CARDS.map((c) => [c.id, c]));

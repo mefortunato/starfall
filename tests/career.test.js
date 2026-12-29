@@ -37,6 +37,7 @@ test('a finished match writes one row per signed-in player, with the server\'s o
   const m = lobby.main.match;
   Object.assign(a.client.player, { kills: 4, deaths: 2, assists: 1, damage: 312.6 });
   m.time += CAREER.minSeconds + 30;
+  const score = m.draft.contribution().get(a.client.player.id);
   m.finish(0);
   lobby.step();
   lobby.step();
@@ -45,6 +46,11 @@ test('a finished match writes one row per signed-in player, with the server\'s o
   assert.deepEqual(got.map((r) => [r.account, r.outcome]), [['acc1', 'win'], ['acc2', 'loss']]);
   assert.deepEqual([got[0].kills, got[0].deaths, got[0].assists, got[0].damage, got[0].race, got[0].prof, got[0].role, got[0].people], [4, 2, 1, 313, 'terran', 'aegis', 'soldier', 3]);
   assert.ok(got[0].seconds >= CAREER.minSeconds + 30);
+  const extra = JSON.parse(got[0].extra);
+  assert.ok(score > 0);
+  assert.deepEqual([extra.score, extra.captures, extra.alienKills, extra.healed], [score, 0, 0, 0]);
+  const p = await readProfile(db, 'acc1');
+  assert.deepEqual([p.totals.score, p.totals.captures, p.matches[0].score], [score, 0, score]);
   lobby.drop(a); // leaving the end screen changes nothing
   await career.idle();
   assert.equal((await rows())[0].outcome, 'win');
@@ -102,7 +108,8 @@ test('profile: totals, professions and pages of history, newest first, each acco
   assert.equal(new Set([...p.matches, ...q.matches].map((m) => m.id)).size, n);
   assert.equal(p.matches[0].id, `m${String(n - 1).padStart(3, '0')}`);
   const none = await readProfile(db, 'acc2', { before: 'junk' });
-  assert.deepEqual([none.totals.matches, none.totals.kills, none.matches.length, none.next], [0, 0, 0, null]);
+  assert.equal(p.matches[0].score, undefined, 'a row without the figures');
+  assert.deepEqual([none.totals.matches, none.totals.score, none.matches.length, none.next], [0, 0, 0, null]);
   await db.close();
 });
 
