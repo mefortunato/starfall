@@ -10,6 +10,17 @@ import { CAREER } from './career-data.js';
 const whole = (n) => Math.max(0, Math.round(Number(n) || 0));
 
 const COLUMNS = ['account', 'match_id', 'ended_at', 'match_name', 'team_size', 'people', 'team', 'race', 'prof', 'role', 'outcome', 'seconds', 'kills', 'deaths', 'assists', 'damage', 'extra'];
+// The figures kept in `extra`: the match's contribution score and what fed it (systems/draft.js).
+const DEEDS = ['captures', 'defences', 'alienKills', 'healed', 'repaired'];
+const EXTRA = ['score', ...DEEDS];
+const extraSum = (k) => `SUM(json_extract(extra, '$.${k}')) AS ${k}`;
+
+function extraOf(match, p) {
+  const d = match.draft?.deeds(p.id);
+  if (!d) return {};
+  return { score: whole(match.draft.contribution().get(p.id)), ...Object.fromEntries(DEEDS.map((k) => [k, whole(d[k])])) };
+}
+
 const UPSERT = `INSERT INTO match_history (${COLUMNS.join(', ')}) VALUES (${COLUMNS.map(() => '?').join(', ')})
   ON CONFLICT (account, match_id) DO UPDATE SET ${COLUMNS.slice(2).map((c) => `${c} = excluded.${c}`).join(', ')}`;
 
@@ -30,7 +41,7 @@ export function createCareer({ db, log = {}, now = Date.now, minSeconds = CAREER
     const result = outcome ?? (match.over.winner === p.team ? 'win' : 'loss');
     const row = [
       seat.account, entry.matchId, now(), entry.name, entry.settings.size, people, p.team, p.race, p.prof ?? null, p.role, result,
-      seconds, whole(p.kills), whole(p.deaths), whole(p.assists), whole(p.damage), '{}',
+      seconds, whole(p.kills), whole(p.deaths), whole(p.assists), whole(p.damage), JSON.stringify(extraOf(match, p)),
     ];
     const write = db.run(UPSERT, row).catch((e) => { log.error?.('career', e); });
     flights.add(write);
@@ -49,7 +60,8 @@ export async function readProfile(db, account, { before, limit = CAREER.pageSize
   const t = await db.get(
     `SELECT COUNT(*) AS matches, SUM(outcome = 'win') AS wins, SUM(outcome = 'loss') AS losses, SUM(outcome = 'left') AS "left",
             SUM(outcome = 'unfinished') AS unfinished, SUM(role = 'commander') AS commanded, SUM(seconds) AS seconds,
-            SUM(kills) AS kills, SUM(deaths) AS deaths, SUM(assists) AS assists, SUM(damage) AS damage
+            SUM(kills) AS kills, SUM(deaths) AS deaths, SUM(assists) AS assists, SUM(damage) AS damage,
+            ${EXTRA.map(extraSum).join(', ')}
        FROM match_history WHERE account = ?`,
     [account],
   );
@@ -61,7 +73,7 @@ export async function readProfile(db, account, { before, limit = CAREER.pageSize
   );
   const cursor = /^(\d{1,15})-([A-Za-z0-9_]{1,64})$/.exec(before ?? '');
   const rows = await db.query(
-    `SELECT match_id, ended_at, match_name, team_size, people, team, race, prof, role, outcome, seconds, kills, deaths, assists, damage
+    `SELECT match_id, ended_at, match_name, team_size, people, team, race, prof, role, outcome, seconds, kills, deaths, assists, damage, extra
        FROM match_history WHERE account = ? ${cursor ? 'AND (ended_at < ? OR (ended_at = ? AND match_id < ?))' : ''}
       ORDER BY ended_at DESC, match_id DESC LIMIT ?`,
     [account, ...(cursor ? [Number(cursor[1]), Number(cursor[1]), cursor[2]] : []), limit + 1],
@@ -72,7 +84,7 @@ export async function readProfile(db, account, { before, limit = CAREER.pageSize
     totals, professions,
     matches: page.map((r) => ({
       id: r.match_id, endedAt: r.ended_at, name: r.match_name, size: r.team_size, people: r.people, team: r.team, race: r.race, prof: r.prof,
-      role: r.role, outcome: r.outcome, seconds: r.seconds, kills: r.kills, deaths: r.deaths, assists: r.assists, damage: r.damage,
+      role: r.role, outcome: r.outcome, seconds: r.seconds, kills: r.kills, deaths: r.deaths, assists: r.assists, damage: r.damage, ...JSON.parse(r.extra),
     })),
     next: rows.length > limit ? `${last.ended_at}-${last.match_id}` : null,
   };
