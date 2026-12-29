@@ -53,7 +53,7 @@ try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch {
 }
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const server = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(port), FEEDBACK_DIR: feedbackDir }, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(port), FEEDBACK_DIR: feedbackDir, ONLINE_MAP: 'passes' }, stdio: ['ignore', 'pipe', 'pipe'] });
 let serverLog = '';
 server.stdout.on('data', (d) => { serverLog += d; });
 server.stderr.on('data', (d) => { serverLog += d; });

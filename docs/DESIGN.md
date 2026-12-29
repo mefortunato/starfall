@@ -598,8 +598,8 @@ refused climbs, ram carriers, ram and launcher structure damage, Breaching Blows
 
 ### 8.8 The Braid: the second map (owner request 2026-12-29)
 
-Match setting `map: 'braid'` (solo: **Map** on the Play page; online: the create form; `?map=braid`). The default stays the map of
-§8.7, now called **The Passes**. Terrain, cliffs, nav, the ram and the gate walls work as there; the shape is different.
+Match setting `map: 'braid'` (solo: **Map** on the Play page; online: the create form; `?map=braid`). Solo and created matches default to the
+map of §8.7, now called **The Passes**; the public online match takes the two in turn (the first is drawn when the server starts). Terrain, cliffs, nav, the ram and the gate walls work as there; the shape is different.
 
 - **Two strands** leave each keep through two front gates, cross at that side's **near knot**, cross again at **the Crown** (the
   Tyrant's lair and the centre field), then at the enemy's near knot. The highland between them leaves closed "eyes".
