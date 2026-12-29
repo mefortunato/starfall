@@ -662,6 +662,18 @@ Feats in online matches give catalysts. Each catalyst belongs to a trait family.
 - Stash limit: 60 items, 99 of each catalyst.
 - Merge is the main upgrade path, in the style of merge games: duplicates are always useful.
 
+### 11.4 Cosmetics earned by feats (built)
+
+Signed-in players keep a lifetime count of each feat (§11.1), added with the match result in online matches. Totals unlock
+cosmetics (`shared/game/cosmetics-data.js`): an **emblem** per feat family (3 feats of that family; Command 2), **markings**
+(3, 15 and 40 feats; Tyrant Claws for the Tyrant Slayer feat) and **hardware finishes** (25, 60 and 120 feats).
+
+Rules that keep them out of play: they are paint in the armour material, so no geometry, hitbox or outline changes; faction
+plate and glow, gear tier trim and the profession item on the back are left alone; nothing in the simulation reads them;
+bots wear none, so a cosmetic always means a person earned it. They fit every family and body because markings are laid out
+along the skeleton's limbs and the emblem is projected onto whatever chest and shoulder plate is worn
+(`client/src/cosmetic-paint.js`). Decoys (§17.27) copy them.
+
 ## 12. Implementation plan
 
 Each phase is playable and shippable on its own.
@@ -1166,7 +1178,6 @@ one camp soldier and one nest soldier.
 
 - Trading between players
 - Seasons or periodic stash resets
-- Cosmetics earned by feats
 - More alien species and field types per map
 
 ## 17. Planned (owner notes, 2026-12-05): professions, melee/ranged, auto-attack modes, stronghold services

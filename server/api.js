@@ -8,6 +8,8 @@
 //   GET  /api/profile[?before=cursor]            → { account, totals, professions, matches, next }   (your own; server/career.js)
 //   GET  /api/stash                              → { cap, catalystCap, items, catalysts, presets }   (read-only; items brought into a running match carry locked: true;
 //                                                   presets: the last 3 brought loadouts, newest first, [{ uids, at }])
+//   GET  /api/cosmetics → { totals: { featId: n }, equipped }     (server/cosmetics.js, DESIGN §11.4)
+//   POST /api/cosmetics  { emblem?, marking?, finish? } (id or null) → { equipped }; 409 for one not earned
 //   POST /api/workshop/merge|fuse|reroll|salvage  one transaction each (server/workshop.js, DESIGN §11.2) → { ok, action, result?, consumed, cost, spent, gain?, stash }
 //   POST /api/workshop/preview  { action, ...same fields }  → what the action would do, nothing changes
 //
@@ -20,6 +22,7 @@ import { SESSION } from './account-data.js';
 import { AuthError } from './auth.js';
 import { readStash, StashError } from './stash.js';
 import { listPresets } from './presets.js';
+import { readCosmetics, equipCosmetics } from './cosmetics.js';
 import { createWorkshop, WorkshopError } from './workshop.js';
 import { readProfile } from './career.js';
 import { RateLimiter } from './ratelimit.js';
@@ -141,6 +144,14 @@ export function createApi({ db, auth, config, log = null, locked = () => false, 
     'GET /api/stash': async (req) => {
       const id = (await need(req)).id;
       return { body: { ...(await readStash(db, id, { locked })), presets: await listPresets(db, id) } };
+    },
+    'GET /api/cosmetics': async (req) => ({ body: await readCosmetics(db, (await need(req)).id) }),
+    'POST /api/cosmetics': async (req) => {
+      const acct = await need(req);
+      throttle(acct.id);
+      const out = await equipCosmetics(db, acct.id, await readJson(req, config.maxBodyBytes));
+      if (out.error) throw new HttpError(out.error === 'locked' ? 409 : 422, out.error, out.error === 'locked' ? 'You have not earned that yet' : 'Unknown cosmetic');
+      return { body: out };
     },
     'GET /api/profile': async (req, url) => {
       const acct = await need(req);

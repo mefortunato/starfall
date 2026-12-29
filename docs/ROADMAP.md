@@ -40,6 +40,12 @@ Status values: `todo`, `in progress (branch)`, `review`, `done`, `blocked (why)`
 
 Finished phases (0, 1, 3, 4, 5, 6, C, Track U, movement feel) and the old handoff notes are in `docs/ROADMAP-archive.md`.
 
+## Cosmetics earned by feats (owner request 2026-12-29; DESIGN §11.4)
+
+| ID | Package | Status |
+|---|---|---|
+| K.1 | Lifetime feat counts, 16 cosmetics (emblems, markings, finishes) on every family and body, Gear > Cosmetics, migration 007 | review (claude/project-thread-kky7vx); unlock thresholds are first guesses, tune after play |
+
 ## Release 0: first public deployment (owner asked 2026-12-06; gate list)
 
 Goal: a deliberately unstable "pre-alpha" that strangers can open, understand and finish a match in; a living project with

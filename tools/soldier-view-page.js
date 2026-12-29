@@ -35,10 +35,10 @@ const cam = new THREE.PerspectiveCamera(26, 1, 0.05, 100), COLORS = { aurex: '#f
 
 const made = new Map();
 async function soldier(s) {
-  const k = JSON.stringify([s.race, s.sex, s.faction, s.worn, s.helm, s.weapon, s.seed, s.prof]);
+  const k = JSON.stringify([s.race, s.sex, s.faction, s.worn, s.helm, s.weapon, s.seed, s.prof, s.tier, s.cos]);
   if (!made.has(k)) {
     const f = s.faction || 'aurex', worn = typeof s.worn === 'string' ? fullSetWorn(s.worn, s.tier || 1) : Object.fromEntries(Object.entries(s.worn || {}).map(([p, x]) => [p, { f: x, t: s.tier || 1 }]));
-    const c = new QCharacter(s.race || 'terran', COLORS[f], null, { faction: f, seed: s.seed ?? 'view', prefs: { body: s.sex || 'male', helm: s.helm || 'closed' }, worn, prof: s.prof });
+    const c = new QCharacter(s.race || 'terran', COLORS[f], null, { faction: f, seed: s.seed ?? 'view', prefs: { body: s.sex || 'male', helm: s.helm || 'closed' }, worn, prof: s.prof, cosmetics: s.cos });
     for (let i = 0; i < 600 && !c.q; i++) await new Promise((r) => setTimeout(r, 20));
     if (!c.q) throw new Error('soldier did not load');
     await c.dressed;
@@ -151,7 +151,7 @@ window.FIRST = async (list, { w = 640, h = 360, cols = 3 } = {}) => {
   const out = document.createElement('canvas'); out.width = w * cols; out.height = h * Math.ceil(list.length / cols); const g = out.getContext('2d');
   for (let i = 0; i < list.length; i++) {
     const s = list[i], f = s.faction || 'aurex', vm = new ViewModel(eye, f === 'aurex' ? 0 : 1);
-    vm.setArms(f, pickLook(s.race || 'terran', 'view', { body: s.sex || 'male' }), s.hands === undefined ? undefined : s.hands && { f: s.hands, t: s.tier || 1 }); vm.tier = s.tier || 1; vm.set(s.fp); if (s.holds) vm.current.userData.holds = { ...vm.current.userData.holds, ...s.holds };
+    vm.setArms(f, pickLook(s.race || 'terran', 'view', { body: s.sex || 'male' }), s.hands === undefined ? undefined : s.hands && { f: s.hands, t: s.tier || 1 }, s.cos); vm.tier = s.tier || 1; vm.set(s.fp); if (s.holds) vm.current.userData.holds = { ...vm.current.userData.holds, ...s.holds };
     if (s.fit) for (const k of ['right', 'left']) vm.current.userData.holds = { ...vm.current.userData.holds, [k]: { ...vm.current.userData.holds[k], fit: Object.fromEntries(Object.entries(s.fit).map(([b, f]) => [b, f[k]])) } };
     if (s.grip) Object.assign(GRIP, s.grip); if (s.wrap) Object.assign(WRAP, s.wrap);
     const [ex, ey, ez] = s.eye || [0, 0, 0]; await vm.arms.ready;

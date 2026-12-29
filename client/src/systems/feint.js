@@ -27,7 +27,7 @@ export default function feint(game) {
   function make([id, x, z, yaw, pid, weapon, team]) {
     const who = game.roster.get(pid), race = getRace(who?.race);
     const ally = team === game.team;
-    const body = makeCharacter(race.id, who?.color ?? TEAMS[team].color, ally || game.spectating ? who?.name ?? null : null, { seed: pid, look: who?.look, worn: game.wornGear?.get(pid) ?? {}, prof: who?.prof });
+    const body = makeCharacter(race.id, who?.color ?? TEAMS[team].color, ally || game.spectating ? who?.name ?? null : null, { seed: pid, look: who?.look, worn: game.wornGear?.get(pid) ?? {}, prof: who?.prof, cosmetics: who?.cosmetics });
     body.setWeapon(gunModel(weapon, team));
     body.group.position.set(x, game.terrain.heightAt(x, z), z);
     const holo = new THREE.Mesh(holoGeo, holoMat);
