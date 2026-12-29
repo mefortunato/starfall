@@ -9,8 +9,8 @@ import { WINDOWS } from '../shared/game/fields-data.js';
 const mod = (base) => ({ uid: `${base}#1`, base: `module.${base}`, tier: 1, traits: [], found: 0 });
 
 /** A match with one person per team; team 0's commander carries `equip`. AI commanders have no gear (budget 0). */
-function setup(equip, seed = 5) {
-  const m = new Match({ seed, soldiers: 2, systems: SYSTEMS, settings: { gearBudget: 0 } });
+function setup(equip, settings = {}, seed = 5) {
+  const m = new Match({ seed, soldiers: 2, systems: SYSTEMS, settings: { gearBudget: 0, ...settings } });
   const orig = m.inventory.modulesOf;
   m.inventory.modulesOf = (p) => (p.name === 'Cmd' ? equip : orig(p));
   const join = (name, team, role) => {
@@ -24,7 +24,8 @@ function setup(equip, seed = 5) {
 const run = (m, until) => { while (m.time < until && !m.over) m.tick(0.05); };
 
 test('Window Intel: the team hears of a field window 30 s before everybody else, once', () => {
-  const { m, a, b } = setup([mod('windowintel')]);
+  // Fog off: a team only hears of a field it has found, and which fields each AI team finds by then is down to chance.
+  const { m, a, b } = setup([mod('windowintel')], { vision: false });
   const at = WINDOWS.openingAt + WINDOWS.every;
   const anns = (who) => who.got.filter((g) => g.t === 'fld' && g.k === 'ann' && g.w === 'field');
   run(m, at - WINDOWS.announce - 31);
