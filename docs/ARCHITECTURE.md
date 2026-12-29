@@ -101,6 +101,7 @@ client/
   src/hud-layout.js     HUD regions: where every panel stands (data: hud-layout-data.js, logic: hud-layout-logic.js, css: hud-layout.css)
   src/structures.js     Building models per faction (uses cities/kit.js Builder)
   src/effects.js, sfx.js, viewmodel.js  Tracers/explosions, synthesized audio, first-person guns
+  src/music-data.js, systems/music.js  Soundtrack: which looped track (public/music/) plays when
   src/systems/          Client halves of match systems; index.js lists them
   src/world.js, sky.js, character.js, humanmodel.js, cities/  Terrain chunks, sky, characters, asset kit
   src/atmosphere.js, look-data.js  Sun, haze and sky colours shared by sky, fog and post (`installAtmosphere(scene)`); the numbers live in look-data.js

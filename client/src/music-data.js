@@ -1,5 +1,6 @@
 // The soundtrack's rules, as data and pure helpers (no WebAudio, no DOM), so tests import them in Node. Played by
-// systems/music.js. The files in client/public/music/ were generated for this game (docs/ASSETS.md).
+// systems/music.js. The files in client/public/music/ were generated for this game (docs/ASSETS.md) and made
+// into loops by tools/music/make-loops.py.
 
 export const MUSIC = {
   path: '/music/',
@@ -14,7 +15,7 @@ export const MUSIC = {
   volume: { floor: 0.6, maxThreat: 8, level: 0.55 }, // the base score swells from floor to full as the threat climbs; level: all music against the effects
   fade: { battleIn: 0.6, battleOut: 4, tier: 6 },   // seconds
   near: 3,      // m: a creature's attack that lands this close to you is an attack on you
-  cache: 3,     // decoded tracks kept in memory (each is about 25 MB)
+  cache: 2,     // decoded tracks kept in memory, the newest ones (a 3 minute track is about 70 MB)
 };
 
 /** The base track for a threat level. */
