@@ -3,6 +3,14 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## Bring your friends · v0.2 · 29 December 2026
+
+### New
+- Invite links: press Esc in an online battle, open **Players and invite** and copy a link. Your friend lands in your match, on your side (or across from you, if you pick that link).
+- **Mute** anybody to hide their chat and call-outs. It is remembered in your browser.
+- **Report** a player or spectator to the server's owner.
+- **Remove** troublemakers: the creator of a match can at once; otherwise the players vote.
+
 ## Hands on the job · v0.2 · 28 December 2026
 
 ### New

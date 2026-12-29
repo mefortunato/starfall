@@ -14,6 +14,7 @@ import { REFUSED_TEXT } from './limits-data.js';
 import { TokenBucket, RateTable } from './limiter.js';
 import { createLogger } from './log.js';
 import { createStore, createFeedbackHandler } from './feedback.js';
+import { MODERATION } from '../shared/moderation-data.js';
 import { describeDb } from './config.js';
 import { openStorage } from './storage/index.js';
 import { createAuth } from './auth.js';
@@ -58,7 +59,8 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
   const perAddress = new Map(); // address -> open sockets (memory only, never logged)
   let peak = 0, closing = false;
   const replays = createReplays({ dir: path.resolve(cfg.replaysDir), keep: cfg.replaysKeep, maxMb: cfg.replaysMaxMb, version: VERSION, log });
-  const lobby = createLobby({ cfg, log, replays });
+  const reports = createStore({ dir: path.resolve(cfg.feedbackDir), file: MODERATION.file });
+  const lobby = createLobby({ cfg, log, replays, reports });
   const timers = [];
 
   const addressOf = (req) => {
