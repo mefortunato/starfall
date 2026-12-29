@@ -68,6 +68,10 @@ fixed-wait scenarios (`waitForTimeout(800)` after a fast-forward, polling UI) th
 commands, minimap, services-sticky, redeploy, sprint-key) are among them. The runner prints the load average and warns when the machine is busy. `services-sticky` was rechecked on 2026-12-12: 10/10 passes quiet and 3/3 under a synthetic load of 3.6.
 `fields` failed most often under load but passes alone every time (42s).
 
+Checked on 2026-12-29 on a 4-core cloud machine (main d2b41e6, two full gates, about 37 min each, scenarios 2 to 3 times slower than the
+table above): unit, sim, build and HUD passed both times. Smoke failed `gambits` and `replay` in the first run (both depended on frame speed; fixed)
+and `no-scroll` in the second (a 10 s limit on the gear window appearing; raised to 60 s).
+
 ## Leftovers
 
 - Under external load the 3-worker smoke is not reliable; use `--jobs 2` or `--retry 1` then, and read FLAKY as "rerun alone".
