@@ -3,7 +3,6 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
-<<<<<<< HEAD
 ## Higher ground · v0.2 · 29 December 2026
 
 ### New
@@ -11,7 +10,7 @@ out there), so write it for players. Each heading is `## Title · version · dat
 
 ### Changed
 - Your race's second unit and the Breach Ram now need Stronghold II. The top unit and the Bastion Cannon need Stronghold III.
-=======
+
 ## Bring your friends · v0.2 · 29 December 2026
 
 ### New
@@ -28,7 +27,6 @@ out there), so write it for players. Each heading is `## Title · version · dat
 
 ### Good to know
 - Only matches from now on are counted. Solo matches and matches shorter than a minute are not. Only you can see your page.
->>>>>>> origin/main
 
 ## Hands on the job · v0.2 · 28 December 2026
 
