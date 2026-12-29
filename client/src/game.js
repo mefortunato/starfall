@@ -336,6 +336,7 @@ export class Game {
       case 'power':
         if (msg.kind === 'strike') this.effects.strikeMarker(msg.x, msg.y, msg.z, msg.team, msg.delay);
         else if (msg.kind === 'surge') this.effects.surge(msg.x, msg.y, msg.z);
+        else if (msg.kind === 'supply') this.effects.supplyDrop(msg.x, msg.y, msg.z, msg.team, msg.delay);
         else this.assaultUi?.onPower(msg); // §17.21: scan, blackout
         if (msg.kind === 'strike' && msg.team !== this.team && !this.spectating) this.hud.toast('Orbital strike incoming!', 'alert', 3000);
         break;

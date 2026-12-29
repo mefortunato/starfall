@@ -15,9 +15,8 @@
 // buildTime, turretRange, teamIncome, modifyStructureDamage, powerCost, powerCast) and the
 // stronghold regeneration in tick. Numbers and cards: ../perks-data.js.
 //
-// Stubs (see TODO notes in perks-data.js): Tamer and Requisition (need Phase 3 nests/fields and a new
-// commander power), Blitz's field-window instant relay, the Vault slot card (Phase 4; only offered when
-// match.vault exists). Their ownership is tracked: match.perks.has(team, id).
+// Tamer and Requisition have their own systems (tamer.js, requisition.js). Not built (see the TODO notes in
+// perks-data.js): Blitz's field-window instant relay. The Vault slot card is only offered when match.vault exists. Their ownership is tracked: match.perks.has(team, id).
 //
 // API: match.perks = { level(t), xp(t), next(t), owned(t) → [ids], has(t, id), pick(t, id) → null|error,
 //   offer(t) → cards|null, score(t, id), value(t, fxKey), grant(t, id) }.
@@ -78,7 +77,6 @@ export default function perks(match) {
       const other = teams[1 - t] && capstoneOf(1 - t);
       if (other === id) s -= S.sameCapstone;
     }
-    if (c.stub) s -= S.stubPenalty;
     return s;
   }
 

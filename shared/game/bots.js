@@ -12,6 +12,7 @@
 // the same code. skill (0..1) scales decision quality: reaction time, how cleverly it picks targets, how promptly
 // it uses actions and how well it strafes. Numbers: bots-data.js (combat, actions, hunting), bot-gear.js (gear).
 
+import { REQUISITION } from './perks-data.js';
 import { STRUCTURES, WEAPONS, TEAMS, weaponUnlocked } from './data.js';
 import { WEAPON_COMBAT } from './combat-data.js';
 import { chooseDefaultLoadout } from './default-loadout.js';
@@ -309,7 +310,7 @@ export class Bot {
     let best = null, bs = -Infinity;
     for (const c of inv.crates.values()) {
       const d = Math.hypot(c.x - p.pos.x, c.z - p.pos.z);
-      if (d > (c.kind === 'supply' && this.scavenger ? BOT_LOOT.supplyRange : BOT_LOOT.detour)) continue;
+      if (d > (c.kind === 'supply' && this.scavenger ? BOT_LOOT.supplyRange : c.for === p.team ? REQUISITION.bots : BOT_LOOT.detour)) continue; // for: a Supply Drop
       const pick = bestCrateItem(c, mine, weapons);
       if (!pick || pick.gain < BOT_LOOT.minGain) continue;
       if (this.enemyNear(c.x, c.z, BOT_LOOT.safeRadius)) continue;
@@ -960,7 +961,7 @@ export class Bot {
       if (d < view) cands.push([w('player') - d * TW.dist + smart * 10 * TW.ar, dc.id, 'decoy']);
     }
     // Aliens: the ones coming at us, our base or our team, the nest we hunt, and raiders when defending.
-    const aliens = m.aliens?.list?.() ?? [];
+    const aliens = [...(m.aliens?.list?.() ?? []), ...(m.tamer?.against(p.team) ?? [])];
     if (aliens.length) {
       const team = m.teams[p.team];
       const order = team.order;
@@ -1151,7 +1152,7 @@ export class Bot {
     for (const q of m.players.values()) {
       if (q.alive && q.team !== p.team && q.role === 'soldier' && Math.hypot(q.pos.x - x, q.pos.z - z) < r && this.sees(q)) out.push({ id: `p${q.id}`, obj: q, pos: q.pos });
     }
-    for (const a of m.aliens?.list?.() ?? []) {
+    for (const a of [...(m.aliens?.list?.() ?? []), ...(m.tamer?.against(p.team) ?? [])]) {
       if (a.alive && a.targetable !== false && !a.dormant && Math.hypot(a.pos.x - x, a.pos.z - z) < r && this.sees(a)) out.push({ id: a.id, obj: a, pos: a.pos });
     }
     return out;

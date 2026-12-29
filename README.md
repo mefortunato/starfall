@@ -113,7 +113,7 @@ reports its state. If a server is full or online is off, the menu says so and so
 | Ore Depot / Scrap Cache | 80 | an ore seam within 32 m | Forward drop-off for ore (max 3, key **0**); needs no territory |
 
 Armory and Nanotech Lab together unlock the **Rail Lance** and every race's **top unit**. Commander powers: **Orbital Lance / Skyfall Barrage**
-(delayed bombardment, 350 flux) and **Nano Surge / Patch Wave** (heals soldiers and repairs structures, 200 flux).
+(delayed bombardment, 350 flux) and **Nano Surge / Patch Wave** (heals soldiers and repairs structures, 200 flux). Two perk capstones add to a team: **Requisition** gives the commander **Supply Drop** (**.** key, 250 flux: a crate of Tier 3 gear on any spot), and with **Tamer** a cleared nest near your territory sends a brood to fight for you until it regrows.
 
 ### AI
 

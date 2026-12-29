@@ -489,11 +489,11 @@ export default function vision(match) {
         if (visibleTo(team, k.x, k.z, k.r)) { known[team].delete(id); toTeam(team, { t: 'sdel', id, by: null, boom: false }); }
       }
       // Aliens: first seen → alienadd (with its hp); the snapshots carry it from then on.
-      for (const a of match.aliens?.list?.() ?? []) {
+      for (const a of match.aliens?.all?.() ?? []) { // all: the compelled and tamed ones too
         if (!a.alive || knownAliens[team].has(a.id) || !canSee(team, a)) continue;
         knownAliens[team].add(a.id);
         stats.revealedAliens++;
-        toTeam(team, { t: 'alienadd', id: a.id, type: a.typeIndex, x: r1(a.pos.x), y: r1(a.pos.y), z: r1(a.pos.z), nest: a.nest ?? null });
+        toTeam(team, { t: 'alienadd', id: a.id, type: a.typeIndex, x: r1(a.pos.x), y: r1(a.pos.y), z: r1(a.pos.z), nest: a.nest ?? null, ...(a.tamed !== undefined && { m: a.tamed }) });
         if (a.hp < a.maxHp) toTeam(team, { t: 'alienhit', id: a.id, hp01: r2(Math.max(0, a.hp / a.maxHp)) });
       }
       // Deferred events whose spot is now seen.

@@ -375,6 +375,15 @@ two teams end up with different perk sets.
 | Hunter | +20% alien damage; aliens drop loot +25% more often; +1 Vault slot | **Tamer:** cleared nests near your territory fight for you until they regrow |
 | Logistics | +10% flux income; loadouts −15% credits; structure repair +25% | **Requisition:** an extra commander power: Supply Drop (a guaranteed Tier 3 cache) |
 
+**As built (the Tamer and Requisition capstones).** Numbers in `shared/game/perks-data.js` (`TAMER`, `REQUISITION`) and `data.js` `POWERS.supply`.
+- *Tamer* (`systems/tamer.js`): a cleared home or flank nest within 260 m of the team's stronghold, or 110 m of a finished Field Relay or a held Control Field,
+  sends out a brood 4 s later (home: 3 skitters and a spitter; flank: 4 and 2) that replaces what is left of the wild pack. It fights on the team's side until the
+  nest regrows: it goes for enemy soldiers, pets, units and structures (never the stronghold) within 60 m of the nest and walks back when there are none. It takes
+  no orders, its bites are 3 times a wild creature's, and killing it gives no alien XP. The centre lair cannot be tamed.
+- *Requisition* (`systems/requisition.js`): the commander power **Supply Drop / Care Package** (key `.`, 250 flux, 120 s cooldown) drops a crate of 2 Tier 3 items
+  on any spot 4 s later. Anyone can loot it; the team's bots within 90 m go for it, and the AI commander drops one where two or more of its soldiers stand with no
+  enemy in sight nearby.
+
 ### 7.4 Escalation (replaces overtime)
 
 - **Threat level** rises from 1 to 8, one step every 3 minutes (2 minutes on High pressure, 4 on Low).
@@ -499,7 +508,7 @@ is chosen at random.
   60, 50 %. Flux +1.2/s, Forward respawn -2 s, Salvage kill-drop chance x1.15 and a Tier 2-3 cache at the capture, Hive alien XP x1.4, Uplink: the team
   sees 50 m around every held field (vision source) and power cooldowns x0.85. A majority (2 of 3, 3 of 5) adds one perk card to the commander's offers.
   *Not built:* Hive's slower nest regrow (fields keep 65 m from nests, so no nest lies within 60 m; it waits for nests on fields) and the dominance share
-  of the contribution score (§9; the score does not exist yet). Window Intel and the Requisition card still wait for their own packages (the Window Intel module is
+  of the contribution score (§9; the score does not exist yet). Window Intel still waits for its own package (the module is
   in the catalog, but nothing reads its effect yet, and the same goes for the Deep Scan module).
 - *Bulwark:* strongholds take 30% less damage; the reduction halves while the enemy holds a majority and is gone while it holds every field. The
   stronghold's hp is scaled by 0.75 (5500 to 4125): with its Bulwark it lasts about 7% longer than before, stripped 25% shorter (the §8.5
