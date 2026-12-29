@@ -21,7 +21,7 @@ npm run dev          # http://localhost:3000, hot reload for the client
 The first time you open the game it offers **Training**: a guided match of about five minutes that takes you through both
 seats (walk, fight, guard, loot, build, order, siege). You can skip any step (**F8**) or leave, and play it again from the menu; `/?training` goes straight there.
 
-The menu has eight pages: **Play** (ways to play, side, seat, bots, team size), **Soldier** (race, look, profession), **Gear**
+The menu has eight pages: **Play** (ways to play, side, seat, bots, team size), **Soldier** (race, look, profession; commanders pick one too, for when they leave the chair), **Gear**
 (your stash and the workshop with an account, the solo armory without one), **Career** (with an account: your wins, losses, kills and other totals, and every online match you played), **Replays**, **How to play**, **What's new** (`CHANGELOG.md`) and **Settings**
 (graphics, sound, combat options, every key). Sign in or create an account at the top right.
 

@@ -196,8 +196,10 @@ try {
     await menuView(page, 'play');
     await page.click('#role-pick .opt:nth-child(2)');
     await menuTab(page, 'character');
-    if (!(await page.locator('#pairing').isHidden())) throw new Error('the pairing panel should hide for the commander seat');
-    if (await page.locator('#prof-picker').isVisible()) throw new Error('the picker should hide for the commander seat');
+    await menuTab(page, 'profession');
+    if (!(await page.locator('#prof-picker').isVisible())) throw new Error('a commander should be able to pick a profession');
+    if (!(await page.locator('#prof-commander').isVisible())) throw new Error('the commander note is missing');
+    await page.screenshot({ path: path.join(out, 'profession-commander.png') });
     await menuView(page, 'play');
     await page.click('#role-pick .opt:nth-child(1)');
     await page.click('#play-solo');
