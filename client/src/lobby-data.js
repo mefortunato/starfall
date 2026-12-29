@@ -22,7 +22,7 @@ export const ACCOUNT_TEXT = {
 };
 
 export const OPTIONS = {
-  map: [['passes', 'The Passes', 'Four lanes, one hub'], ['braid', 'The Braid', 'Crossroads and back doors']],
+  map: [['passes', 'The Passes', 'Four lanes'], ['braid', 'The Braid', 'Back doors']],
   budget: [['fresh', 'Fresh', 'No gear'], ['skirmish', 'Skirmish', 'A few pieces'], ['veteran', 'Veteran', 'A full kit'], ['unlimited', 'Unlimited', 'Anything goes']],
   skill: [['recruit', 'Recruit', 'Forgiving'], ['veteran', 'Veteran', 'Fair fight'], ['elite', 'Elite', 'Sharp']],
   fields: [['3', 'Three', 'Short match'], ['5', 'Five', 'Full map']],
