@@ -13,6 +13,14 @@ out there), so write it for players. Each heading is `## Title · version · dat
 - They are paint only. Nothing about how you play changes, and team colours, gear tiers and silhouettes look as before.
 - Progress counts from this release, in online matches while signed in.
 
+## Bring your friends · v0.2 · 29 December 2026
+
+### New
+- Invite links: press Esc in an online battle, open **Players and invite** and copy a link. Your friend lands in your match, on your side (or across from you, if you pick that link).
+- **Mute** anybody to hide their chat and call-outs. It is remembered in your browser.
+- **Report** a player or spectator to the server's owner.
+- **Remove** troublemakers: the creator of a match can at once; otherwise the players vote.
+
 ## Your record · v0.2 · 29 December 2026
 
 ### New

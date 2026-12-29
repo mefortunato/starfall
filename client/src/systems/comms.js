@@ -275,6 +275,7 @@ export default function comms(game) {
 
   // ---------------------------------------------------------------- messages
   function heard(rec) {
+    if (rec.by !== game.myId && rec.name && game.social?.muted(rec.name)) return; // muted: the marker stays (it is the team's plan), the noise goes
     const text = cmdLine(rec, game.myId);
     if (text && rec.by !== game.myId) game.hud.toast(text, 'info', MARKER.toastMs);
     if (text) game.hud.chat(null, text, 'sys cmdline');

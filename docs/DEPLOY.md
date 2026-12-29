@@ -167,6 +167,7 @@ VM or run `sudo google_metadata_script_runner startup`.
   `/healthz`; an online match in progress is cut off for the ~10 s restart.
 - **Logs:** `cd /opt/starfall/deploy && sudo docker compose logs -f starfall` (the JSON lines described below).
 - **Feedback reports:** in the `starfall-data` volume (`sudo docker compose exec starfall cat /data/feedback.jsonl`).
+- **Player reports:** next to them (`sudo docker compose exec starfall cat /data/reports.jsonl`): one line each, with the reason, both names (and accounts when signed in), the note and the reported player's recent chat. No addresses.
 - **Cloudflare in front later:** set its SSL mode to **Full (strict)**. Caddy then sees Cloudflare's address, not the
   player's, so before turning the proxy on add Cloudflare's ranges to Caddy's `trusted_proxies` (see Caddy's docs) or
   rate limits will count all players as a few addresses.

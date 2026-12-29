@@ -3893,6 +3893,50 @@ try {
     await scenario(browser, 'lobby-guest-phone', (page) => lobbyGuestCheck(page, 'phone'), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   } finally { for (const sv of lobbyServers) sv.kill('SIGKILL'); }
 
+  // Invite links and moderation: a host makes a match, a friend comes in by the copied link, is muted, reported and removed.
+  {
+    const socialPort = port + 7;
+    const server = (only && !/invite-moderate/.test(only)) ? null : spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(socialPort), FEEDBACK_DIR: feedbackDir }, stdio: 'ignore' });
+    try {
+      if (server) await spareUp(socialPort);
+      await scenario(browser, 'invite-moderate', async (host) => {
+        const base = `http://localhost:${socialPort}`;
+        await host.goto(base);
+        await setPrefs(host, { role: 'soldier', team: 'auto', name: 'Host' });
+        await host.goto(base);
+        await host.click('#open-lobby');
+        await host.click('#lobby-create-go');
+        await host.click('#predeploy-deploy', { timeout: 60000 });
+        await host.waitForFunction(() => window.starfall?.game, null, { timeout: 60000 });
+        await host.evaluate(() => window.starfall.game.social.open());
+        await host.click('#social-panel .so-copy');
+        const url = await host.inputValue('#social-panel .so-link');
+        const ctx = await host.context().browser().newContext({ viewport: { width: 1280, height: 720 } });
+        try {
+          const friend = await ctx.newPage();
+          await friend.goto(url);
+          await friend.fill('#name', 'Buddy');
+          await friend.click('#invite .invite-join', { timeout: 30000 });
+          await friend.click('#predeploy-deploy', { timeout: 60000 });
+          await friend.waitForFunction(() => window.starfall?.game, null, { timeout: 60000 });
+          const team = (p) => p.evaluate(() => window.starfall.game.team);
+          if (await team(friend) !== await team(host)) throw new Error('the invite link did not put the friend on the host\'s team');
+          const row = host.locator('#social-panel .so-row', { hasText: 'Buddy' });
+          await row.locator('.so-mute').click();
+          await friend.evaluate(() => window.starfall.game.net.send({ t: 'chat', m: 'muted words' }));
+          await host.waitForTimeout(1500);
+          if ((await host.textContent('#chat-log')).includes('muted words')) throw new Error('a muted player\'s chat was shown');
+          await row.locator('.so-report-b').click();
+          await host.click('#social-panel .so-send');
+          await host.waitForFunction(() => /Report sent/.test(document.querySelector('.so-status').textContent), null, { timeout: 15000 });
+          await host.screenshot({ path: path.join(out, 'invite-moderate.png') });
+          await row.locator('.so-kick').click();
+          await friend.waitForFunction(() => /removed/.test(document.getElementById('login-status').textContent), null, { timeout: 15000 });
+        } finally { await ctx.close(); }
+      });
+    } finally { server?.kill('SIGKILL'); }
+  }
+
   async function accountCheck(page, tag, url) {
     await onlyMain(dbPort);
     const user = `smoke${tag}${Date.now() % 100000}`, pass = 'a long smoke pass 42';

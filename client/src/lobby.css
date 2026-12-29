@@ -71,3 +71,12 @@
   .lob-row { flex-wrap: wrap; }
   .lob-join { width: 100%; }
 }
+
+/* The invite card (invite.js) */
+.invite { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 14px; padding: 14px 16px; border: 1px solid var(--sf-accent); border-radius: var(--sf-radius); background: var(--sf-panel-2); }
+.invite[hidden], .invite button[hidden] { display: none; }
+.invite b { flex-basis: 100%; color: var(--sf-gold); font-size: 16px; }
+.invite p { flex-basis: 100%; margin: 0; color: var(--sf-text-dim); font-size: 13px; }
+.invite button { padding: 9px 16px; }
+.invite button.invite-join { background: var(--sf-accent); color: var(--sf-on-accent); border: 1px solid var(--sf-accent-hi); font-weight: bold; }
+.invite button.ghost { background: var(--sf-ink); color: var(--sf-accent-hi); border: 1px solid var(--sf-line); }
