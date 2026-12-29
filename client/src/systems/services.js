@@ -114,7 +114,8 @@ export default function services(game) {
       return;
     }
     if (matches(game.controls.bindings, 'interact', e) && canOpen() && !crateNear()) {
-      send({ t: 'svc', on: true });
+      const show = () => send({ t: 'svc', on: true });
+      if (!game.constructionUi?.shareKey(show)) show(); // at a damaged stronghold a short press opens this and holding E repairs
       e.preventDefault();
     }
   };

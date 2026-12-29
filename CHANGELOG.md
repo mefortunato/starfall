@@ -3,6 +3,14 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## Hands-on repairs · v0.2 · 29 December 2026
+
+### New
+- Soldiers can repair finished buildings. Stand beside a damaged building of your team and hold E. It works on the stronghold too.
+- You repair as fast as a Hauler, and the team pays the same: 1 flux for every 50 health. Moving or being hit stops it.
+- At the stronghold, a Field Relay and the Vault, a short press of E still opens the usual screen. Hold E to repair.
+- Bots repair badly damaged buildings that nobody is looking after.
+
 ## The Braid · v0.2 · 29 December 2026
 
 A second map. Pick it under **Map** on the Play page, or when you create a match in the match browser.
