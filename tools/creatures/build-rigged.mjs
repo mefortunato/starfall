@@ -4,6 +4,7 @@
 // The Hive Tyrant has its own older builder (build-tyrant.mjs). What a rig file holds:
 //   node, kind     the model's name in the file, and its key in CREATURE_MODELS
 //   raw, turn      the source mesh; turn: true when it faces -z, 'x' when it faces +x
+//   adjust(x, y, z)  optional: where a point of the source mesh should really be, to put right a part that came out in the wrong place
 //   build          triangles, texture, quality, fill, lime, eyes, accent (see paint in sculpt-lib.mjs), smooth (weight softening passes), fps
 //   bones, sided   bone: [parent, joint]; units of the model's height, feet on y = 0, facing +z, left side at +x. A sided bone is
 //                  written once for the left side and mirrored; its parent may be sided or not. The first bone is the root.
@@ -25,6 +26,7 @@ async function build(file) {
   const raw = await readRaw(rig.raw), { lo, hi } = raw, s = 1 / (hi[1] - lo[1]), f = rig.turn ? -1 : 1, cx = (lo[0] + hi[0]) / 2, cz = (lo[2] + hi[2]) / 2;
   for (let i = 0; i < raw.pos.length; i += 3) { raw.pos[i] = (raw.pos[i] - cx) * s * f; raw.pos[i + 1] = (raw.pos[i + 1] - lo[1]) * s; raw.pos[i + 2] = (raw.pos[i + 2] - cz) * s * f; }
   if (rig.turn === 'x') for (const a of [raw.pos, raw.normal]) for (let i = 0; a && i < a.length; i += 3) [a[i], a[i + 2]] = [a[i + 2], -a[i]];   // (x, z) -> (z, -x), on top of the half turn above
+  if (rig.adjust) for (let i = 0; i < raw.pos.length; i += 3) { const q = rig.adjust(raw.pos[i], raw.pos[i + 1], raw.pos[i + 2]); for (let k = 0; k < 3; k++) raw.pos[i + k] = q[k]; }
   const mesh = thin(raw, B.triangles), n = mesh.pos.length / 3;
 
   // ---- skeleton
