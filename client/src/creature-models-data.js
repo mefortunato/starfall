@@ -90,7 +90,7 @@ export const CREATURE_MODELS = Object.freeze({
   hoarfur: { model: 'Hoarfur', height: 4.2, gain: 1.45, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, attack: 'Slam' }, stride: 2.4, strike: 0.5, shadow: 1.9, flash: '#e64d33', barY: 5.4 },
   beast: { model: 'Ridgeback', height: 1.4, gain: 1.4, tint: '#ffffff', glow: ['#ffffff', 0.8], clips: { ...BEAST, run: 'Run' }, stride: 1.6, runSpeed: 5, runStride: 3.4, strike: 0.5, shadow: 0.7, flash: '#e64d33', barY: 1.6, paint: OWNER_BLUE, seat: [0, 1.06, 0.12], seatBone: 'chest' },
   drone: { model: 'Wisp_Drone', height: 0.8, gain: 1.4, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, walk: 'Fly', attack: 'Shoot' }, stride: 8, strike: 0.3, shadow: 0.5, flash: '#e64d33', barY: 1.2, hover: true, paint: OWNER_BLUE, seat: [0, 0.82, -0.2], seatBone: 'body' },
-  // The commander's hired worker (V.20, worker-model.js). Its two looping jobs are clip states of their own.
+  // The commander's hired worker (V.21, worker-model.js). Its two looping jobs are clip states of their own.
   hauler: { model: 'Hauler', height: 1.95, gain: 1.4, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, run: 'Run', attack: 'Dig', dig: 'Dig', weld: 'Weld' }, stride: 1.2, runSpeed: 3, runStride: 2.5, strike: 0.6, shadow: 0.55, flash: '#e64d33', barY: 2.15, paint: { over: 1.25, full: 1.7, bright: 0.95, glow: true } },
 });
 

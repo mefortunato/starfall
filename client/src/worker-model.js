@@ -1,4 +1,4 @@
-// How a hired worker looks (N.6b, V.20): our own Hauler model (client/public/models/hauler.glb, built from art/hauler/) with the pick, the
+// How a hired worker looks (N.6b, V.21): our own Hauler model (client/public/models/hauler.glb, built from art/hauler/) with the pick, the
 // welder and the load of ore it carries, or the procedural figure while the file loads, when it fails and with ?proccreatures.
 // buildWorker(accent) gives { root, kit (its rig, or null), top (bar height, m), animate(o), die(seconds), dispose() }. Presentation only.
 

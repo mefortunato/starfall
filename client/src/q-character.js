@@ -154,7 +154,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const follow = (dt, rate) => 1 - Math.exp(-rate * dt);
 const lerp = (a, b, t) => a + (b - a) * t;
 const wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));
-const _v = new THREE.Vector3(), _p = new THREE.Vector3(), _m = new THREE.Matrix4();
+const _w = new THREE.Vector3(), _v = new THREE.Vector3(), _p = new THREE.Vector3(), _m = new THREE.Matrix4();
 const _gq = new THREE.Quaternion(), _tq = new THREE.Quaternion();
 const _X = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
 const vec = (a) => new THREE.Vector3(...a);
@@ -162,6 +162,7 @@ const vec = (a) => new THREE.Vector3(...a);
 const pointing = (dir, up) => { const z = dir.clone().normalize().negate(), x = up.clone().cross(z).normalize(); return new THREE.Quaternion().setFromRotationMatrix(_m.makeBasis(x, z.clone().cross(x), z)); };
 
 /** Length of the arm the fight poses were made for. */
+const disposeTool = (rig) => rig.traverse((o) => { if (o.geometry && !o.userData.shared) o.geometry.dispose(); });
 const ARM_SPAN = ARM_RIG.hands.r.a + ARM_RIG.hands.r.b;
 
 const LOCO = ['idle', 'walk', 'jog', 'sprint'];
@@ -331,6 +332,16 @@ export class QCharacter extends Character {
   /** Fight with the authored blade moves of set `name` (blade-moves.js) from now on; systems/guard.js drives the layer that is returned. null: no more. */
   setFight(name) { this.fight = name ? new BladeLayer(name, 'body') : null; return this.fight; }
 
+  /** Work with the hands (systems/work.js): `layer` (work-moves.js WorkLayer, side 'body') says where `tool` is held; without a tool the weapon itself is worked with. null: the weapon again. */
+  setWork(layer, tool = null) {
+    if (this.workRig) { this.group.remove(this.workRig); disposeTool(this.workRig); this.workRig = null; }
+    if (this.weaponRig) this.weaponRig.visible = this.shown;
+    this.work = layer; this.newWeapon = true;
+    if (!tool) return;
+    tool.scale.setScalar(WEAPON_SIZE * (this.q?.k ?? 1));
+    this.workRig = new THREE.Group(); this.workRig.visible = false; this.workRig.add(tool); this.group.add(this.workRig);
+  }
+
   /** A melee swing: the M.3d layer times it (the weapon's attack interval, style, special) and the sword clip is played over that time. */
   swing(w, special = null) {
     super.swing(w, special);
@@ -387,7 +398,9 @@ export class QCharacter extends Character {
     this.frameTime = dt;
     this.time += dt;
     const Q = this.q, M = Q_MOTION, g = this.group, A = Q.acts, act = this.act;
-    const fight = this.fight && !this.dead && /^(blade|maul)$/.test(this.holds?.kind) ? this.fight : null, still = fight?.stop > 0;
+    const work = this.work?.active && !this.dead ? this.work : null;
+    if (work) { work.update(dt); if (work.face !== null) g.rotation.y += wrapPi(work.face - g.rotation.y) * work.weight; }   // at work the body turns to what it works on (the game sets the aim anew every frame)
+    const fight = this.fight && !work && !this.dead && /^(blade|maul)$/.test(this.holds?.kind) ? this.fight : null, still = fight?.stop > 0;
     fight?.update(dt);
     act.update(still ? 0 : dt);                      // M.3d: swing, recoil spring, flinch envelope, death clock
 
@@ -502,9 +515,12 @@ export class QCharacter extends Character {
     this.yaw.rotation.y = this.dead ? this.deathYaw : this.offset;
     this.group.updateWorldMatrix(true, false); this.group.updateMatrixWorld(true);
     if (this.fo && this.stand > 0.01) this.footwork(this.fo.out, this.stand * this.fw);
+    this.atWork = set('work', work && !moving && !airborne ? 1 : 0, follow(dt, 11));
+    if (work && this.atWork > 0.01) { const o = work.out; this.footwork({ foot: _w.set(o.sink, 0, o.stride * work.weight), hips: o.hips * work.weight }, this.atWork); }
     if (!this.dead) this.actionRots().forEach((q, i) => q && rotateBoneWorld(Q.driven[i], q));
     if (!this.dead && motion?.groundAt) this.plantFeet(dt, motion.groundAt, moving, airborne); else this.plant.reset();
     this.placeWeapon();
+    if (work) this.placeWork();
   }
 
   /** The body's answer to being moved: leaning into changes of speed, banking into turns, sinking on landing. Turns `hbody` about the feet. */
@@ -552,7 +568,7 @@ export class QCharacter extends Character {
         const x = (b.x + o.x) * k, fz = (b.z + o.z - z) * k;
         return { x: g.x + x * cos + fz * sin, z: g.z - x * sin + fz * cos, h: (b.y - home[i].y) * k, yaw };
       });
-      feet = this.plant.update(dt, want, this.vel.s, airborne || this.fight?.busy ? 'free' : moving ? 'move' : 'stand');
+      feet = this.plant.update(dt, want, this.vel.s, airborne || this.fight?.busy || this.atWork > 0.01 ? 'free' : moving ? 'move' : 'stand');
       feet.forEach((f, i) => { move[i].x += (f.dx * cos - f.dz * sin) / k; move[i].z += (f.dx * sin + f.dz * cos) / k; move[i].y += f.lift / k; });
     } else this.plant.reset();
     const base = near && !airborne ? groundAt(g.x, g.z) : g.y + 9, on = Math.abs(base - g.y) < P.off ? 1 : 0;
@@ -583,11 +599,12 @@ export class QCharacter extends Character {
     for (const a of z.arms) a.shoulder = a.elbow = 0;
     if (act.active) act.apply(z);
     const F = this.fo?.out, fw = F ? this.fw : 0, turnF = F ? (F.yaw - F.hips * this.stand) * fw : 0;
-    const swinging = !!act.sw, sc = swinging ? Q_ACTION.swing : 1, aimed = C ? this.up : 0;
+    const K = this.work?.active ? this.work : null, free = K ? 1 - K.weight : 1;   // at work the back and the chest follow the work, not the weapon
+    const swinging = !!act.sw, sc = swinging ? Q_ACTION.swing : 1, aimed = C ? this.up * free : 0;
     // the character's own axes (x its left, z forward), from the group's aim
     this.group.getWorldQuaternion(_gq);
     _X.set(1, 0, 0).applyQuaternion(_gq); _Z.set(0, 0, 1).applyQuaternion(_gq);
-    const tw = torsoTwist(off, M.chestShare), side = C ? -C.blade * lerp(0.35, 1, aimed) : 0, look = -this.aimP;
+    const tw = torsoTwist(off, M.chestShare), side = C ? -C.blade * lerp(0.35, 1, aimed) * free : 0, look = -this.aimP;
     const out = this.rots || (this.rots = DRIVEN.map(() => new THREE.Quaternion()));
     const on = DRIVEN.map(() => false);
     const add = (i, axis, ang) => { if (Math.abs(ang) < 1e-5) return; out[i].premultiply(_tq.setFromAxisAngle(axis, ang)); on[i] = true; };
@@ -595,11 +612,13 @@ export class QCharacter extends Character {
     for (let i = 0; i < 3; i++) {
       add(i, _Y, tw[i] + z.chestYaw * sc * Q_ACTION.yaw[i] + side * M.chestShare[i] + turnF * Q_ACTION.yaw[i]);
       add(i, _X, z.lean * sc * Q_ACTION.lean[i] + look * M.pitchLean / 3 + (F ? F.lean * fw * Q_ACTION.lean[i] : 0));
+      if (K) { add(i, _Y, K.out.twist * Q_ACTION.yaw[i]); add(i, _X, K.out.lean * Q_ACTION.lean[i]); }
       add(i, _Z, z.sway * sc / 3 - (F ? F.tilt * fw / 3 : 0));
     }
     for (const [i, s] of [[3, 0.5], [4, 0.5]]) {   // the head keeps looking where the soldier aims, leaning to the sights
       add(i, _Y, (F ? -F.yaw * fw * 0.85 : -side) * s);
       if (F) add(i, _X, -F.lean * fw * 0.6 * s);
+      if (K) { add(i, _Y, -K.out.twist * 0.8 * s); add(i, _X, -K.out.lean * 0.45 * s); }
       add(i, _Z, (C ? C.cheek[0] * aimed : 0) * s);
       add(i, _X, z.headPitch * sc * (i === 3 ? Q_ACTION.neck : 1 - Q_ACTION.neck) + look * M.pitchHead * s + (C ? C.cheek[1] * aimed : 0) * s);
     }
@@ -655,6 +674,33 @@ export class QCharacter extends Character {
     settleArm(hands.r); settleArm(hands.l); Q.scene.updateMatrixWorld(true);
   }
 
+  /** At work: the tool stands where the work layer says, in the soldier's own axes from between the feet, and both arms reach for its holds. While tools are changed the weapon goes down to the hip and the tool comes up from there. */
+  placeWork() {
+    const Q = this.q, L = this.work, o = L.out, up = L.tooled && !!this.workRig, rig = up ? this.workRig : this.weaponRig;
+    if (this.workRig) { this.workRig.visible = up && this.shown; if (this.weaponRig) this.weaponRig.visible = !up && this.shown; }
+    const H = rig?.children[0]?.userData.holds;
+    if (!H) return;
+    const R = rigAxes(Q.scene), axes = this.group.getWorldQuaternion(new THREE.Quaternion()).premultiply(R.q), S = WEAPON_SIZE, pos = new THREE.Vector3(), quat = new THREE.Quaternion(), HALF = _gq.setFromAxisAngle(_Y, Math.PI);
+    const stand = (p, q) => { pos.copy(p).applyQuaternion(axes).add(rigPoint(R, this.group)); quat.copy(axes).multiply(HALF).multiply(q); };
+    if (up) stand(o.pos, o.q);
+    else {   // from where the weapon was held (placeWeapon has just put it there)
+      const w = L.move.same ? L.weight : L.away, at = new THREE.Matrix4().compose(rig.position, rig.quaternion, _one).premultiply(this.group.matrixWorld).premultiply(R.inv), p0 = new THREE.Vector3(), q0 = new THREE.Quaternion();
+      at.decompose(p0, q0, _v);
+      if (L.move.same) stand(o.pos, o.q); else stand(L.stow.pos, L.stow.q);
+      pos.lerpVectors(p0, pos, w); quat.slerpQuaternions(q0, quat.clone(), w);
+    }
+    for (const [h, hold, elbow, side] of [[Q.hands.r, H.right, CARRY_MOVE.elbowR, 'right'], [Q.hands.l, H.left, CARRY_MOVE.elbowL, 'left']]) {
+      if (!hold) continue;
+      const g = gripTarget(h, hold, pos, quat, S);
+      reach(h, g.wrist, easyPole(h, rigPoint(R, h.bones[0]), g.wrist, vec(elbow).applyQuaternion(axes), g.q, this.frameTime || 0, this.newWeapon), g.q, R);
+      closeHand(h, curlFor(H.kind, side, hold.palm[1] > 0.5), 1, hold); settleArm(h);
+    }
+    this.newWeapon = false;
+    _m.compose(pos, quat, _one).premultiply(Q.scene.matrixWorld).premultiply(this.group.matrixWorld.clone().invert());
+    _m.decompose(rig.position, rig.quaternion, _v);
+    Q.scene.updateMatrixWorld(true);
+  }
+
   /**
    * Both arms as the blade move holds them (weight `fw` over the running arms): the right one joint by joint from its own shoulder, so any body swings the same way and
    * the weapon goes where the fist takes it; the left one on the weapon or free. The collarbones help. Returns how the handle lies in the fist.
@@ -685,6 +731,7 @@ export class QCharacter extends Character {
   }
 
   dispose() {
+    this.setWork(null);
     this.q?.mixer.stopAllAction();
     if (this.q) this.q.mixer.uncacheRoot(this.q.scene);
     super.dispose();

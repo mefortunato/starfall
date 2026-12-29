@@ -12,6 +12,9 @@ import { ViewModel } from '/src/viewmodel.js';
 import { pickLook } from '/src/q-race-data.js';
 import { GRIP, WRAP } from '/src/arsenal-data.js';
 import { startArsenal } from '/src/arsenal.js';
+import { WorkLayer } from '/src/work-moves.js';
+import { workTool } from '/src/work-tools.js';
+import { WORK_MOVES, WORK_VIEW_SCALE } from '/src/work-look-data.js';
 await startArsenal();
 
 const canvas = document.createElement('canvas'); document.body.append(canvas);
@@ -173,6 +176,12 @@ window.MOTION = async (s, { w = 360, h = 480, at = [], log = true } = {}) => {
     vm = new ViewModel(eye, s.faction === 'unbound' ? 1 : 0); vm.setArms(s.faction || 'aurex', pickLook(s.race || 'terran', 'view', { body: s.sex || 'male' }), undefined); vm.set(s.fp); await vm.arms.ready;
   } else { cam.aspect = w / h; cam.updateProjectionMatrix(); c = await soldier(s); scene.add(c.group); c.group.position.set(0, 0, 0); c.group.rotation.y = 0; c.relocate(); c.revive?.(); }
   if (s.set !== null) (vm || c).setFight(s.set || 'light'); else (vm || c).setFight(null);
+  if (s.work) {   // at work from the start: 'mine' | 'build' | 'mend' (tools/work-view.mjs)
+    const W = new WorkLayer(fp ? 'view' : 'body'), id = WORK_MOVES[s.work].tool, tool = id && workTool(id, s.faction === 'unbound' ? 1 : 0);
+    if (tool && fp) tool.scale.setScalar(WORK_VIEW_SCALE[id]);
+    W.set(s.work); (vm || c).setWork(W, tool);
+    (s.moves ||= []).push([s.stop ?? 1e9, 'stopWork']); (vm || c).stopWork = () => W.set(null);
+  } else (vm || c).setWork(null);
   const L = (vm || c).fight, deg = (x) => +(x * 57.2958).toFixed(1), v3 = (v) => v.toArray().map((x) => +x.toFixed(4)), steps = Math.round(T / DT), shots = new Set(at.map((t) => Math.round(t / DT)));
   for (let i = 0; i <= steps; i++) {
     const t = i * DT;
