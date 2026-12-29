@@ -333,6 +333,7 @@ if (recording) console.log(recording.close() ? `recorded ${recording.file}` : 'n
 console.log(m.over ? `RESULT winner=team${m.over.winner} time=${Math.round(m.over.time)}s` : `RESULT no winner after ${minutes} min`);
 console.log(gearLine());
 console.log(modulesLine());
+console.log(`  modules: Window Intel early field windows ${(m.fields?.stats.early ?? [0, 0]).join('/')} | Deep Scan lists sent ${(m.moduleStats?.scans ?? [0, 0]).join('/')} (nests ${(m.moduleStats?.nests ?? [0, 0]).join('/')}, most crates ${(m.moduleStats?.crates ?? [0, 0]).join('/')})`);
 console.log(alienLines());
 console.log(actionsLine());
 console.log(professionsLine());
@@ -362,6 +363,7 @@ const draftLine = () => {
   const fates = {};
   for (const b of r?.brought ?? []) fates[b.fate] = (fates[b.fate] || 0) + 1;
   return `  draft (P5.3): ${d.done ? 'done' : `STUCK in ${d.phase}`} in ${s.seconds} s | pool ${s.pool} (found ${s.poolFound}, brought ${s.poolBrought}) | drafters ${s.drafters} (${s.humans} people, ${s.bots} bots) `
+    + `| contribution: ${s.contrib.captures} captures, ${s.contrib.defences} defences, ${s.contrib.aliens} alien kills, ${Math.round(s.contrib.healed)} hp healed, ${Math.round(s.contrib.repaired)} hp repaired `
     + `| picks ${s.picks} (${s.auto} automatic, ${s.botPicks} by bots, ${rated} to keep) | brought items ${s.brought} (fates ${fmt(fates)}) | winner order ${m.draft.state().order.slice(0, 3).map((o) => `${o.name}:${o.score}`).join(' ') || '-'}`;
 };
 console.log(draftLine());
