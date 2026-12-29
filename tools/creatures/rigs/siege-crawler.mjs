@@ -8,7 +8,7 @@ export default {
   bones: { tracks: [null, [0, 0.15, 0]], hull: ['tracks', [0, 0.25, -0.05]], gun: ['hull', [0, ...GUN.at]] },
   region(x, y, z) {
     if (onGun([x, y, z], GUN)) return { gun: 1 };
-    return y < 0.26 && x > 0.2 ? { tracks: 1 } : { hull: 1 };
+    return y < 0.12 || (y < 0.26 && x > 0.2) ? { tracks: 1 } : { hull: 1 };
   },
-  clips: crawlerClips(GUN.tilt),
+  clips: crawlerClips(GUN.tilt, 0.14),
 };

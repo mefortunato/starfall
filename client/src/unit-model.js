@@ -94,7 +94,7 @@ function jet(rig, { at, size, color, bone }) {
   return { mat, set(k) { hold.visible = k > 0; flame.scale.set(size, size * k, size); flame.position.z = size * k / 2; } };
 }
 
-function fromKit(rig) {
+function fromKit(rig, kind) {
   const { spec } = rig, baseY = rig.body.position.y, flame = spec.jet && jet(rig, spec.jet);
   return {
     root: rig.root, kit: rig, top: spec.barY,
@@ -105,7 +105,7 @@ function fromKit(rig) {
       flame?.set(U.jet.idle + U.jet.perSpeed * speed + U.jet.flicker * Math.sin(t * 43 + num));
       rig.update(dt, rate);
     },
-    shoot() { rig.attack('shoot', U.shootTime); },
+    shoot() { rig.attack('shoot', U.shootTime[kind]); },
     die(dur) { flame?.set(0); return rig.die(dur); },
     dispose() { flame?.mat.dispose(); rig.dispose(); },
   };
@@ -114,5 +114,5 @@ function fromKit(rig) {
 /** A unit of the band in the look of its team. */
 export function unitModel(kind, team) {
   const look = UNIT_LOOKS[kind]?.[team], rig = look && getCreatureKit()?.create(look);
-  return rig ? fromKit(rig) : builtIn(kind, team);
+  return rig ? fromKit(rig, kind) : builtIn(kind, team);
 }
