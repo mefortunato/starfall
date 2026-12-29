@@ -475,7 +475,7 @@ is chosen at random.
   first), then a seeded rank. Capture: a lone team that is not the holder builds the bar at 1/40, 1/28 or 1/22 per second; an
   opposing bar is undone first (1.5x as fast); the holder alone in the zone undoes the attackers' bar; an empty zone loses 1/120 per
   second; both teams in the zone freezes it. A contested window stays open up to 30 s past its end and closes as soon as the contest
-  ends; progress is lost at the close. Window Intel (60 s) does not exist yet. A flip pays each capturer 120 credits and calls
+  ends; progress is lost at the close. Window Intel: its team hears of a field window (not the opening one) 60 s ahead. A flip pays each capturer 120 credits and calls
   the system hook `onFieldFlip`. Fields are not yet reflected in anything except `match.fields.owned(team)` (the escalation system's
   leader check already reads it).
 - *Bots* (`bot-fields.js`, `FIELD_AI` in `bots-roles-data.js`): from announcement, 40% of a team's free bots (25% for a window of a
@@ -496,9 +496,10 @@ is chosen at random.
 - *Bonuses* (`systems/dominance.js`): each type's bonus is weighted by the field's place in the team's held list (longest held first) at 100, 100, 80,
   60, 50 %. Flux +1.2/s, Forward respawn -2 s, Salvage kill-drop chance x1.15 and a Tier 2-3 cache at the capture, Hive alien XP x1.4, Uplink: the team
   sees 50 m around every held field (vision source) and power cooldowns x0.85. A majority (2 of 3, 3 of 5) adds one perk card to the commander's offers.
-  *Not built:* the dominance share
-  of the contribution score (§9; the score does not exist yet). Window Intel and the Requisition card still wait for their own packages (the Window Intel module is
-  in the catalog, but nothing reads its effect yet, and the same goes for the Deep Scan module).
+  *Not built:* the dominance share of the contribution score (§9; capture and defence points stand in for it). The Requisition
+  card still waits for its own package.
+  *Deep Scan module* (`systems/modules.js`): the team discovers every nest and sees every nest and loot crate on its minimap; its
+  bots go 2.5 times farther for a crate.
 - *Bulwark:* strongholds take 30% less damage; the reduction halves while the enemy holds a majority and is gone while it holds every field. The
   stronghold's hp is scaled by 0.75 (5500 to 4125): with its Bulwark it lasts about 7% longer than before, stripped 25% shorter (the §8.5
   figures 8000 and 6500 are for a different base hp). AI-only matches: seed 7 21.4 min, seed 11 24.4 min. With fields off there is no Bulwark and the old hp.
@@ -593,8 +594,10 @@ refused climbs, ram carriers, ram and launcher structure damage, Breaching Blows
 field captures and window defence, alien kills, healing and repair, items banked for teammates. The commander scores
 for buildings completed, perk picks and team success (scaled so commanders land in the middle of the order).
 
-**As built** (`draft-data.js`): the score counts damage, kills, assists and items banked (commanders: the team median plus
-buildings). Field captures, alien kills and healing are not counted yet.
+**As built** (`draft-data.js`): the score counts damage, kills, assists, items banked, field captures (60 each), window
+defence (30: the field's holder when the window opened still holds it at the close, and the soldier stood in the zone
+against an attacker), alien kills (2 per point of the alien's XP value), healing team mates (0.1 per hp) and repairing or
+building (0.05 per hp). Commanders score the team median plus buildings; perk picks and team success are not counted.
 
 **Winners**
 - Keep all brought gear and everything banked.

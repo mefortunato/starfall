@@ -11,12 +11,16 @@
 // Implemented here: turret range, cost and damage; build time; structure hp; relay build
 // time and hp; wall cost and build time; extractor income and cost; demolish refund; power
 // cooldowns; Split Lance (strike splits); Lingering Surge (heal zone, less instant healing).
-// Read only, for later systems through match.teamModules(t): vaultSlots, uplinkCost,
-// extraPerkCard, fieldIntel, nestReveal, teamAlienXp.
+// Deep Scan module (nestReveal) is here too: the team discovers every nest (vision.discover, so its bots and AI commander
+// hunt them) and is sent every nest and crate for its minimap.
+// Read only, for other systems through match.teamModules(t): vaultSlots, uplinkCost,
+// extraPerkCard, fieldIntel (systems/fields.js), teamAlienXp.
 //
 // Wire: welcome.sys.modules = { fx, costs, zones } for the joining player's team, and
 // { t: 'modules', team, fx, costs } to a team when its effects change, { t: 'modules', zone }
 // to everyone when a heal zone appears. fx holds only non-neutral keys; costs only changed ones.
+// Deep Scan: { t: 'deepscan', team, n: [[x, z, alive]], c: [[x, z, supply]] } to the team when it changes (empty lists when
+// the module goes), and welcome.sys.modules.scan.
 
 import { STRUCTURES, BUILD_MENU, POWERS } from '../data.js';
 import { MODULE_KEYS, moduleEffects, baseModuleEffects } from '../items.js';
@@ -53,6 +57,9 @@ export default function modules(match) {
   const zones = []; // Lingering Surge zones: { team, x, z, r, until }
   const sent = match.teams.map(() => JSON.stringify({ fx: {}, costs: {} })); // neutral: nothing to send
   let nextCheck = 0;
+  const scans = match.teams.map(() => null); // Deep Scan: the last list sent to each team (JSON), null while it has none
+  const stats = { scans: [0, 0], nests: [0, 0], crates: [0, 0] };
+  match.moduleStats = stats;
 
   const fxOf = (t) => {
     const c = cache[t];
@@ -74,6 +81,25 @@ export default function modules(match) {
   };
   const teamInfo = (t) => ({ fx: changed(fxOf(t)), costs: costs(t) });
   const r2 = (v) => Math.round(v * 100) / 100;
+  const scanOf = () => ({
+    n: (match.map.nests ?? []).map((n) => [r2(n.x), r2(n.z), match.aliens?.nestById?.(n.id)?.alive === false ? 0 : 1]),
+    c: [...(match.inventory?.crates?.values() ?? [])].map((c) => [r2(c.x), r2(c.z), c.kind === 'supply' ? 1 : 0]),
+  });
+  function scan(t) {
+    const on = fxOf(t).nestReveal > 0;
+    if (!on && scans[t] === null) return;
+    const data = on ? scanOf() : { n: [], c: [] };
+    const key = JSON.stringify(data);
+    if (on) {
+      match.vision?.discover?.(t, 'nest', (match.map.nests ?? []).map((n) => n.id));
+      if (key === scans[t]) return;
+      stats.scans[t]++;
+      stats.nests[t] = data.n.length;
+      stats.crates[t] = Math.max(stats.crates[t], data.c.length);
+    }
+    scans[t] = on ? key : null;
+    match.toTeam(t, { t: 'deepscan', team: t, ...data });
+  }
   const zoneEntry = (z) => ({ team: z.team, x: r2(z.x), z: r2(z.z), r: z.r, until: r2(z.until) });
 
   return {
@@ -93,6 +119,7 @@ export default function modules(match) {
       if (match.time < nextCheck) return;
       nextCheck = match.time + MODULE_RULES.refresh;
       for (const t of match.teams) {
+        scan(t.id);
         const info = teamInfo(t.id), key = JSON.stringify(info);
         if (key === sent[t.id]) continue;
         sent[t.id] = key;
@@ -173,7 +200,7 @@ export default function modules(match) {
     },
 
     welcome(p) {
-      return { ...teamInfo(p.team), zones: zones.map(zoneEntry) };
+      return { ...teamInfo(p.team), zones: zones.map(zoneEntry), ...(fxOf(p.team).nestReveal > 0 ? { scan: scanOf() } : {}) };
     },
   };
 }
