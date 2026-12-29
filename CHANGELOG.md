@@ -12,6 +12,16 @@ A second map. Pick it under **Map** on the Play page, or when you create a match
 - Two long back roads skip the crossroads and come into each base through a rear gate, behind the stronghold.
 - Control Fields stand on the crossroads and halfway along each back road.
 
+## Marks of service · v0.2 · 29 December 2026
+
+### New
+- Feats now earn cosmetics: emblems for your breast and shoulder, painted markings, and hardware finishes. They work on every race, profession and armour set.
+- **Gear > Cosmetics** shows what earns each one and how far you are. Try any of them on before you have earned it.
+
+### Good to know
+- They are paint only. Nothing about how you play changes, and team colours, gear tiers and silhouettes look as before.
+- Progress counts from this release, in online matches while signed in.
+
 ## Bring your friends · v0.2 · 29 December 2026
 
 ### New
@@ -28,6 +38,13 @@ A second map. Pick it under **Map** on the Play page, or when you create a match
 
 ### Good to know
 - Only matches from now on are counted. Solo matches and matches shorter than a minute are not. Only you can see your page.
+
+## Eyes and credit · v0.2 · 29 December 2026
+
+### Fixed
+- The **Window Intel** commander module works: your team hears of a field window 60 seconds ahead, the enemy 30.
+- The **Deep Scan** commander module works: every alien nest and loot crate shows on your team's minimap.
+- The end-of-match draft order now counts capturing and defending fields, killing aliens, healing and repairing, not only fighting and banking.
 
 ## Hands on the job · v0.2 · 28 December 2026
 

@@ -4222,6 +4222,62 @@ try {
     }
   } finally { await wsApp?.stop().catch(() => {}); }
 
+  // Cosmetics earned by feats (DESIGN §11.4). A guest tries one on in Gear; an account that earned some wears them and takes them
+  // into a solo battle, on its own body and first-person arms.
+  const cosDir = path.join(stateDir, 'cosmetics-db');
+  rmSync(cosDir, { recursive: true, force: true });
+  mkdirSync(cosDir, { recursive: true });
+  let cosApp = null;
+  try {
+    if (!only || /cosmetics/.test(only)) {
+      const { createApp } = await import('../server/app.js');
+      const { loadConfig } = await import('../server/config.js');
+      cosApp = await createApp(loadConfig({ STARFALL_DB_URL: path.join(cosDir, 'cosmetics.db') }, { port: 0, soldiers: 2, feedbackDir }), { prod: false, quiet: true });
+      const url = `http://localhost:${await cosApp.start()}/`;
+      await scenario(browser, 'cosmetics', async (page) => {
+        const openCosmetics = async () => { await menuView(page, 'gear'); await page.click('#gear-tabs .ui-tab[data-tab="cosmetics"]'); await page.waitForSelector('#cosmetics .cos-card'); };
+        await page.goto(url);
+        await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+        await page.goto(url);
+        await page.waitForSelector('#account[data-state=out]', { timeout: 30000 });
+        await openCosmetics();
+        const locked = await page.locator('#cosmetics .cos-card.locked').count();
+        if (locked !== 16) throw new Error(`a guest should see 16 locked cosmetics, saw ${locked}`);
+        await page.click('#cosmetics [data-id="emblem.hunter"]');
+        if (!/Trying on/.test(await page.textContent('#cosmetics .cos-note'))) throw new Error('a locked cosmetic should be tried on');
+        await page.waitForTimeout(4000);
+        await page.screenshot({ path: path.join(out, 'cosmetics-guest.png') });
+        const user = `cos${Date.now() % 100000}`;
+        const reg = await (await fetch(`${url}api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: user, password: 'a long smoke pass 42' }) })).json();
+        if (!reg.token) throw new Error(`register failed: ${JSON.stringify(reg)}`);
+        for (const [feat, n] of [['hunter.mothers', 3], ['assault.kills', 12]]) await cosApp.db.run('INSERT INTO feat_totals (account, feat, count) VALUES (?, ?, ?)', [reg.account.id, feat, n]);
+        await page.addInitScript(([key, session]) => { localStorage.setItem(key, JSON.stringify(session)); }, ['starfall.session', { token: reg.token, username: user, expiresAt: reg.expiresAt }]);
+        await page.goto(url);
+        await page.waitForSelector('#account[data-state=in]', { timeout: 30000 });
+        await openCosmetics();
+        // leaving and coming back must not change the preview's resolution
+        const size = () => page.evaluate(() => document.querySelector('.cos-preview').width);
+        const first = await size();
+        await menuView(page, 'play'); await openCosmetics(); await page.waitForTimeout(1000);
+        if (await size() !== first) throw new Error(`the preview changed size on reopening: ${first} -> ${await size()}`);
+        for (const id of ['emblem.hunter', 'marking.bands']) {
+          await page.click(`#cosmetics [data-id="${id}"]`);
+          await page.waitForSelector(`#cosmetics [data-id="${id}"].on`, { timeout: 10000 });
+        }
+        await page.waitForTimeout(4000);
+        await page.screenshot({ path: path.join(out, 'cosmetics-account.png') });
+        await menuView(page, 'play');
+        await page.click('#play-solo');
+        await deployKey(page);
+        await page.waitForFunction(() => { const g = window.starfall.game; return g.mode === 'soldier' && g.myBody.q && g.myBody.cosmetics?.emblem === 'emblem.hunter'; }, null, { timeout: 60000 });
+        const mine = await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; return { me: m.players.get(g.myId).cosmetics, bots: [...m.players.values()].filter((p) => p.bot && p.cosmetics).length }; });
+        if (mine.me?.marking !== 'marking.bands' || mine.bots) throw new Error(`wrong cosmetics in the match: ${JSON.stringify(mine)}`);
+        await page.waitForTimeout(3000);
+        await page.screenshot({ path: path.join(out, 'cosmetics-battle.png') });
+      });
+    }
+  } finally { await cosApp?.stop().catch(() => {}); }
+
   await browser.close();
 } catch (e) {
   console.error(e.message);
