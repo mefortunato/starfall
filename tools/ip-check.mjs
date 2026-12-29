@@ -30,7 +30,6 @@ export const ALLOW = {
   'docs/ARCHITECTURE.md': ['Savage', 'anarchy online'],
   'docs/DESIGN.md': ['Savage', 'anarchy online'],
   'docs/ROADMAP.md': ['Savage', 'anarchy online'],
-  'docs/AGENTS.md': ['Savage', 'anarchy online'],
   'docs/ASSETS.md': ['Savage', 'anarchy online'],
   'README.md': ['Savage', 'anarchy online'],
   'docs/reference/movement-camera-combat.md': ['anarchy online'], // a feel-only research note (no names, art or assets reused)

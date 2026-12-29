@@ -89,7 +89,7 @@ Quaternius' site also publishes the Quaternius Asset Licence v1.0 for newer rele
   formats FBX and glTF, average 13k triangles. The itch.io page (https://quaternius.itch.io/universal-base-characters) says
   "Asset license: Creative Commons Zero v1.0 Universal"; the free Standard zip (122 MB) has 2 base models and 5 hairstyles, the
   full 6 models and 20 hairstyles are in a paid Source zip. **Not downloaded yet**: the only download path is itch.io's
-  browser flow, which the Q.1 session could not use (see ROADMAP Q.1); the owner supplied it for Q.1b.
+  browser flow, which the Q.1 session could not use; the owner supplied it for Q.1b.
 - quaternius.com/packs/universalanimationlibrary.html: CC0 (same wording). The Standard pack (45 clips, rig, Mannequin) is mirrored on
   OpenGameArt under CC0 and is what the spike uses; the 120+ clip Source version is only on Quaternius's site.
 - quaternius.com/license.html: Quaternius Asset License (QAL) v1.0 for newer releases: free in personal, educational and commercial
