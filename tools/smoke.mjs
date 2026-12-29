@@ -2768,6 +2768,7 @@ try {
       await page.evaluate(() => window.starfall.game.onMenu());
       await page.click(`.rp-row[data-id="${id}"] .rp-watch`);
       await page.waitForFunction(() => window.starfall?.game?.net.replay?.title === 'Evening battle', null, { timeout: 30000 });
+      await page.goto('about:blank'); // leave the game first: it fetches its music late, and would find this server gone
     } finally { srv.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
   });
 
@@ -3305,7 +3306,7 @@ try {
       window.starfall.game.keybindScreen.open();
       return { sliders: document.querySelectorAll('input[data-sound]').length };
     });
-    if (ui.sliders !== 4) throw new Error(`the options screen should have 3 sliders and a mute box: ${JSON.stringify(ui)}`);
+    if (ui.sliders !== 5) throw new Error(`the options screen should have 4 sliders and a mute box: ${JSON.stringify(ui)}`);
     await page.screenshot({ path: path.join(out, 'audio-options.png') });
   });
 

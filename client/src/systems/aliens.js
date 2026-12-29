@@ -551,6 +551,9 @@ export default function aliens(game) {
   return {
     id: 'aliens',
 
+    /** The type key of a creature id ('a<n>'), or null. */
+    typeOf(id) { return ents.get(idNum(id))?.name ?? null; },
+
     /** Living aliens for targeting: [{ id ('a<n>'), name, x, y, z, radius, height, hp (0..1) }]. */
     targets() {
       const out = [];
@@ -592,7 +595,7 @@ export default function aliens(game) {
       alienwake(msg) { const e = ents.get(idNum(msg.id)); if (e) { e.dormant = false; sfx.alien('aggro', [e.x, e.y, e.z]); } },
       alienhit(msg) { const e = ents.get(idNum(msg.id)); if (e) hit(e, msg.hp01); },
       nest(msg) { nestEvent(msg); },
-      alienatk(msg) { attack(msg); },
+      alienatk(msg) { attack(msg); game.systems.find((s) => s.id === 'music')?.onAlienAttack(msg); },
     },
 
     frame,
