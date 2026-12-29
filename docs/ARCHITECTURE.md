@@ -80,7 +80,7 @@ server/storage/         Async storage interface: index.js (picks driver, migrate
 server/auth.js          Register/login/logout/verify: scrypt passwords, hashed session tokens, rate limits (ratelimit.js)
 server/stash.js         Stash items and catalysts (server-side writes; GET /api/stash is read-only); addItemsIn / removeItemsIn for code already inside a transaction
 server/outcome.js       P5.3 brought gear (checkBring: stash, budget, in-use lock) and result persistence (settle: one transaction per account, idempotent through match_results)
-server/career.js        Match history and career stats: record (one row per account and match: left, ended or given up; numbers in career-data.js) and readProfile
+server/career.js        Match history and career stats: record (one row per account and match: left, ended or given up, with the contribution score and deeds; numbers in career-data.js) and readProfile
 server/api.js           HTTP JSON API under /api/ (table below)
                         (server/app.js opens the storage, mounts the API and binds a token on join)
 client/

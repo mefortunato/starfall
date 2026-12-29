@@ -129,7 +129,7 @@ Note: P3.3 "Outposts" (control-field outposts) is a different thing from the aba
 
 | ID | What | Status |
 |---|---|---|
-| P.1 | **Player profiles and match history**: career totals, per-profession record and the list of online matches on a Career menu page (`server/career.js`, migration 006, `GET /api/profile`; `tests/career.test.js`, smoke `landing`, `draft`). Not built: viewing other players, leaderboards, captures / alien kills / healing (they follow the contribution score, §9) | review |
+| P.1 | **Player profiles and match history**: career totals, per-profession record and the list of online matches on a Career menu page (`server/career.js`, migration 006, `GET /api/profile`; `tests/career.test.js`, smoke `landing`, `draft`). Not built: viewing other players, leaderboards. Score, captures, defences, alien kills and healing are kept too | done |
 
 ## Track L: lane maps and the Breach Ram (owner request 2026-12-19; DESIGN §8.7)
 
