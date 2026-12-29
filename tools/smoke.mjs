@@ -952,7 +952,7 @@ try {
     await deployKey(page);
     await fastForward(page, 5);
     await page.keyboard.press('KeyI');
-    await page.waitForSelector('.gw-panel .gw-tabs', { timeout: 10000 });
+    await page.waitForSelector('.gw-panel .gw-tabs', { timeout: 60000 }); // without a GPU and beside two other workers it can take more than 10 s
     await tabsFit('.gw-panel', '.gw-panel .gw-tabs .ui-tab', 'gear window');
   });
 
@@ -1224,9 +1224,11 @@ try {
     await page.waitForTimeout(400);
     wire = await page.evaluate(() => ({ lies: window.starfall.game.net.match.wiretap.stats.lies[0], order: window.starfall.game.net.match.teams[0].order }));
     need(wire.lies === 1, 'the click should send the false order', wire);
-    // The stronghold is worn down: three cards.
+    // The stronghold is worn down: three cards. They stand for 6 s of match time and the shield for 7, less than a screenshot and a click can
+    // take without a GPU: the match is held (manual ticks still run) so that neither runs out under the test.
+    await page.evaluate(() => window.starfall.game.net.setPaused(true));
     await page.evaluate(() => { const g = window.starfall.game, m = g.net.match, s = m.teams[0].stronghold; s.hp = s.maxHp * 0.6; m.dirty.add(s.id); m.tick(0.05); g.commanderCtl.height = 70; g.commanderCtl.focus(s.x, s.z); });
-    await page.waitForTimeout(600);
+    await page.waitForFunction(() => window.starfall.game.systems.find((x) => x.id === 'laststand').state.picker, null, { timeout: 15000 });
     let last = await sys('laststand');
     need(last.picker, 'the Last Stand cards', last);
     await page.screenshot({ path: path.join(out, 'gambits-laststand.png') });
@@ -1236,6 +1238,7 @@ try {
     console.log('    last stand:', JSON.stringify(last));
     need(!last.picker && last.gone[0].includes('reserves') && last.domes[0] && last.chip, 'the shield should be up', last);
     await page.screenshot({ path: path.join(out, 'gambits-shield.png') });
+    await page.evaluate(() => window.starfall.game.net.setPaused(false));
   });
 
   await scenario(browser, 'war-room', async (page) => {
@@ -2729,8 +2732,12 @@ try {
       need(Math.abs(j.pos - 60) < 0.1 && j.who === who && j.bodies === 6, 'the time line should go there and keep the player followed', { j, who });
       await page.keyboard.press('KeyJ'); need(Math.abs((await S()).pos - 50) < 0.1, 'J should go 10 s back', await S());
       await page.keyboard.press('BracketRight'); await page.keyboard.press('BracketRight'); await page.keyboard.press('KeyP');
-      const s1 = await S(); await page.waitForTimeout(1500); const s2 = await S();
-      need(s2.speed === 4 && s2.pos - s1.pos > 3, '] should speed it up', { s1, s2 });
+      // Not against the wall clock: a step is capped at 0.25 s (client/src/net.js), so a page that draws slowly plays slower than asked.
+      // Instead count the time the player is handed, and see that the replay goes 4 times as far.
+      await page.evaluate(() => { const r = window.starfall.game.net.replay, step = r.step; window.__rp = { from: r.pos, fed: 0 }; r.step = (dt) => { window.__rp.fed += dt; return step.call(r, dt); }; });
+      await page.waitForFunction(() => window.starfall.game.net.replay.pos - window.__rp.from > 3, null, { timeout: 20000 });
+      const sped = await page.evaluate(() => { const r = window.starfall.game.net.replay; return { speed: r.speed, went: r.pos - window.__rp.from, fed: window.__rp.fed }; });
+      need(sped.speed === 4 && Math.abs(sped.went - 4 * sped.fed) < 0.01, '] should speed it up', sped);
       const bad = [];
       for (const [w, hgt] of [[1920, 1080], [1280, 720], [800, 600]]) {
         await page.setViewportSize({ width: w, height: hgt }); await page.waitForTimeout(400);
