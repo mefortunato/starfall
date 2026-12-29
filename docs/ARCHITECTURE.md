@@ -59,7 +59,7 @@ shared/                 Runs on both server and client
     bot-build.js        Bots help build a stalled own site (N.6c): volunteer roll, job to the site, the Build action; weights in construction-data.js BOT_BUILD
     commander.js        CommanderAI: build order, placement, waves, powers
     commander-fields.js The AI commander and Control Fields (P3.6): field scores, the next window predicted from public data, staged waves and powers at windows, the field guard, pad spending rules; numbers in fields-data.js FIELD_PLAN and OUTPOSTS.ai
-shared/game/cosmetics-data.js, cosmetics.js  Cosmetics earned by feats (§11.4): catalogue and unlock rules; store server/cosmetics.js (GET/POST /api/cosmetics, migration 007); look client/src/cosmetic-paint.js, cosmetics-look-data.js; menu client/src/cosmetics-page.js
+shared/game/cosmetics-data.js, cosmetics.js  Cosmetics earned by feats (§11.4): catalogue and unlock rules; store server/cosmetics.js (GET/POST /api/cosmetics, migration 006); look client/src/cosmetic-paint.js, cosmetics-look-data.js; menu client/src/cosmetics-page.js
 client/src/account.js   P5.4 account panel: session token in localStorage, /api/register|login|logout|me|status|stash (DOM-free controller + panel); texts and allowed values in lobby-data.js
 client/src/lobby.js     P5.4 match browser: GET /api/matches polling, join, create form (validateCreate), lobby `err` texts; lobby.css styles it, the account panel and the pre-deploy screen
 client/src/predeploy.js P5.4 pre-deploy screen: match, gear budget and the stash with the choice of gear to bring (P5.3: `bring` on the `join`); client/src/systems/draft.js (+ draft-view-logic.js, item-label.js) the draft screen
