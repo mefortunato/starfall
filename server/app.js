@@ -238,6 +238,7 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
             if (!r.ok) continue;
             bring = r.items;
           }
+          if (msg.t === 'join' && !conn.join) conn.cosmetics = conn.account && outcomes ? await outcomes.cosmetics(conn.account.id) : null; // what this account wears; a client's own claim is dropped by the lobby
           handle(msg, bring);
         }
       } finally {

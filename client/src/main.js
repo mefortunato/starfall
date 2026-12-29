@@ -5,6 +5,8 @@ import { mountFeedback, noteSeen } from './feedback.js'; // first: it starts the
 import * as THREE from 'three';
 import { WebGPURenderer } from 'three/webgpu';
 import { createRacePicker } from './racepicker.js';
+import { createWardrobe } from './cosmetics-logic.js';
+import { mountCosmetics } from './cosmetics-page.js';
 import { qPrefs, preloadSoldiers } from './q-character.js';
 import { MODEL_WAIT } from './q-character-data.js';
 import { joinLook } from './q-race-data.js';
@@ -159,9 +161,10 @@ let lobbyVia = null; // P5.4: { msg: the lobby create/join message, id: the matc
 
 // Accounts, match browser and pre-deploy screen (P5.4). Guests keep working: no token is sent.
 const account = createAccount();
+const wardrobe = createWardrobe(account); // cosmetics earned by feats: what this account has and wears
 const accountUi = mountAccount($('account'), account);
 account.onChange(() => { const n = account.state().username; if (n && !$('name').value.trim()) $('name').value = n.slice(0, 16); });
-account.init();
+account.init().then(() => wardrobe.refresh());
 const lobbyUi = mountLobby($('lobby'), {
   onJoin: (id) => playOnline(false, { msg: { op: 'join', id } }),
   onWatch: (id) => playOnline(false, { msg: { op: 'watch', id } }),
@@ -179,13 +182,14 @@ const workshopUi = mountWorkshop($('workshop'), account, { embedded: true, onSig
 // The armory comes first until somebody is signed in: a guest has no stash to look at.
 let gearTab = 'armory';
 let gearSeen = false;
-const gearPages = { stash: workshopUi, armory };
+const cosmeticsUi = mountCosmetics($('cosmetics'), account, wardrobe, { race: () => picker.race, onSignIn: () => accountUi.ask() });
+const gearPages = { stash: workshopUi, armory, cosmetics: cosmeticsUi };
 const gearTabs = makeTabs({
-  tabs: [{ id: 'stash', label: 'Your stash', note: 'Online, with an account' }, { id: 'armory', label: 'Solo armory', note: 'Free, solo only' }],
+  tabs: [{ id: 'stash', label: 'Your stash', note: 'Online, with an account' }, { id: 'armory', label: 'Solo armory', note: 'Free, solo only' }, { id: 'cosmetics', label: 'Cosmetics', note: 'Earned by feats' }],
   active: gearTab, stack: false,
   onChange(id) { gearPages[gearTab].close(); gearTab = id; gearPages[id].open(); },
 });
-gearTabs.pane('stash').append($('workshop')); gearTabs.pane('armory').append($('armory'));
+gearTabs.pane('stash').append($('workshop')); gearTabs.pane('armory').append($('armory')); gearTabs.pane('cosmetics').append($('cosmetics'));
 $('gear-tabs').append(gearTabs.bar, gearTabs.body);
 const replaysUi = mountReplays(document.querySelector('.view[data-view=replays]'), { play: (getBlob, title) => playReplay(getBlob, title) });
 const settingsRoot = document.querySelector('.view[data-view=settings]');
@@ -392,7 +396,8 @@ async function playSolo() {
   store.set('soloSeed', seed);
   net = await startSolo({ seed, soldiers: prefs.size, skill: prefs.skill, settings: { ...armory.settings(), ...(new URLSearchParams(location.search).has('fog') ? { vision: true } : new URLSearchParams(location.search).has('nofog') ? { vision: false } : {}) } }, router()); // ?fog / ?nofog: force the fog of war on or off in solo (U.4: on by default, VISION.sandbox in vision-data.js; ?nofog is for smoke scenarios that need a fully visible map)
   const gear = armory.gear(); // Sandbox Armory loadout: solo only, online sends none
-  net.send(gear ? { ...joinMessage(), gear } : joinMessage());
+  const mine = { ...joinMessage(), cosmetics: wardrobe.worn() }; // solo has no server to read them from the account
+  net.send(gear ? { ...mine, gear } : mine);
 }
 
 async function playOnline(retry = false, via = null) {
