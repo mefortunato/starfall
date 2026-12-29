@@ -14,6 +14,10 @@ export const MODULE_RULES = {
     radius: 0.7,      // blast radius of each strike, as a share of a full strike's
     stagger: 0.35,    // s between consecutive strikes (the first lands on the normal delay)
   },
+  // Deep Scan module: every alien nest and loot crate shows on the team's minimap (sent when it changes, checked every `refresh`).
+  deepScan: {
+    botDetour: 2.5,   // bots of the team go this many times farther for a crate they can see on the map
+  },
   // Lingering Surge: the heal wave leaves a zone that regenerates friendly soldiers.
   healZone: {
     radius: 1,        // as a share of the heal wave's radius

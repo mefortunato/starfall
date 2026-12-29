@@ -17,8 +17,9 @@ and `docs/AGENTS.md` describe the older single-coordinator setup.
 balance one on one (X.6, X.7), war room balance (W.6), training with beginners (T.3), gambit tuning (Track X), lane widths (L.1),
 perk picker and card numbers (R.4), running look (M.3e), frame rate on real GPUs and a Chromebook (V.8, V.16, V.18).
 **Not built:** Stronghold II / III tiers (DESIGN §17.19 D); Tamer and Requisition perk capstones and Blitz's instant relay (§7.3);
-Window Intel and Deep Scan commander modules do nothing yet (their effects are never read); nests on fields, so no "overrun"
-field and no Hive regrow slow (§8.1, §8.4); the contribution score leaves out captures, alien kills and healing (§9).
+Nests on fields, so no "overrun"
+field and no Hive regrow slow (§8.1, §8.4). The Window Intel and Deep Scan modules and the contribution score's captures,
+field defence, alien kills, healing and repair are built (2026-12-29); they need a playtest.
 **Owner items:** confirm the production database (R0.10); the playtests above.
 **Ask before starting:** anything that changes balance, or a new mechanic.
 

@@ -41,3 +41,9 @@ export const PULSE = { seconds: 1.8, rings: 2, gap: 0.25, maxRadius: 30 };
 
 /** View cone half-angle when the camera field of view is unknown, and the limits we draw. */
 export const CONE = { fallbackHalf: 0.75, minHalf: 0.25, maxHalf: 1.25 };
+
+/** The Deep Scan commander module's marks (systems/modules.js): a ring on every alien nest, a square on every loot crate. */
+export const DEEP_SCAN_MARKS = {
+  line: 1.2, nestRadius: 7, nest: '#d58cff', deadNest: '#77707f',
+  crateHalf: 2, supplyHalf: 2.8, crate: '#e8e2c8', supply: '#ffd24a', crateEdge: '#1b1a14',
+};
