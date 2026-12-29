@@ -43,6 +43,13 @@ export const OWN_MODELS = Object.freeze([
   { name: 'Gloomtoad', url: '/models/gloomtoad.glb' },
   { name: 'Carapace', url: '/models/carapace.glb' },
   { name: 'Wisp_Drone', url: '/models/wisp-drone.glb' },
+  { name: 'Hauler', url: '/models/hauler.glb' },
+  { name: 'Skimmer', url: '/models/skimmer.glb' },
+  { name: 'Scrap_Hornet', url: '/models/scrap-hornet.glb' },
+  { name: 'Warden_Aurex', url: '/models/warden-aurex.glb' },
+  { name: 'Wreck_Crawler', url: '/models/wreck-crawler.glb' },
+  { name: 'Junk_Brute', url: '/models/junk-brute.glb' },
+  { name: 'Siege_Crawler', url: '/models/siege-crawler.glb' },
 ]);
 
 const BIG = { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Punch', hit: 'HitReact', death: 'Death' };
@@ -68,7 +75,8 @@ const BLOB = { idle: 'Idle', walk: 'Walk', attack: 'Bite_Front', hit: 'HitReciev
  *   shadow    radius (m) of the contact blob under it
  *   flash     emissive colour of the hit flash
  *   paint     the blue parts of the model take the owner's colour: from blue = over x red (none of it) to full x red (all of it);
- *             a part of brightness `bright` (0..1) gets the colour as it is, darker and lighter parts are shaded from it
+ *             a part of brightness `bright` (0..1) gets the colour as it is, darker and lighter parts are shaded from it; `glow`: also
+ *             in the model's own light, so that a warm colour is not lit blue
  *   barY      health bar height (m)
  *   seat      where the rank III pet carries its extra (m from its feet; -z is forward), and the bone it moves with (`seatBone`)
  */
@@ -88,6 +96,32 @@ export const CREATURE_MODELS = Object.freeze({
   hoarfur: { model: 'Hoarfur', height: 4.2, gain: 1.45, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, attack: 'Slam' }, stride: 2.4, strike: 0.5, shadow: 1.9, flash: '#e64d33', barY: 5.4 },
   beast: { model: 'Ridgeback', height: 1.4, gain: 1.4, tint: '#ffffff', glow: ['#ffffff', 0.8], clips: { ...BEAST, run: 'Run' }, stride: 1.6, runSpeed: 5, runStride: 3.4, strike: 0.5, shadow: 0.7, flash: '#e64d33', barY: 1.6, paint: OWNER_BLUE, seat: [0, 1.06, 0.12], seatBone: 'chest' },
   drone: { model: 'Wisp_Drone', height: 0.8, gain: 1.4, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, walk: 'Fly', attack: 'Shoot' }, stride: 8, strike: 0.3, shadow: 0.5, flash: '#e64d33', barY: 1.2, hover: true, paint: OWNER_BLUE, seat: [0, 0.82, -0.2], seatBone: 'body' },
+  // The Warband (V.21, unit-model.js), in the colours of their faction. hoverAt: m the lowest point floats above the ground; jet: an engine's flame.
+  skimmer: { model: 'Skimmer', height: 1.4, gain: 1.1, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, walk: 'Fly', attack: 'Shoot' }, stride: 10, strike: 0.3, shadow: 0.8, flash: '#e64d33', barY: 2.1, hover: true, hoverAt: 0.45, jet: { at: [0, 0.64, 0.93], size: 0.3, color: '#1f9fe0', bone: 'body' } },
+  scrapHornet: { model: 'Scrap_Hornet', height: 1.1, gain: 1.3, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, walk: 'Fly', attack: 'Shoot' }, stride: 10, strike: 0.3, shadow: 0.8, flash: '#e64d33', barY: 2.0, hover: true, hoverAt: 0.45, jet: { at: [0, 0.6, 1.24], size: 0.24, color: '#e0701f', bone: 'body' } },
+  wardenAurex: { model: 'Warden_Aurex', height: 2.5, gain: 1.15, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, attack: 'Shoot' }, stride: 2.4, strike: 0.15, shadow: 1.1, flash: '#e64d33', barY: 2.8 },
+  wreckCrawler: { model: 'Wreck_Crawler', height: 3.3, gain: 1.3, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, attack: 'Shoot' }, stride: 4, strike: 0.06, shadow: 1.8, flash: '#e64d33', barY: 3.7 },
+  junkBrute: { model: 'Junk_Brute', height: 2.5, gain: 1.3, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, attack: 'Shoot' }, stride: 2.4, strike: 0.15, shadow: 1.1, flash: '#e64d33', barY: 2.8 },
+  siegeCrawler: { model: 'Siege_Crawler', height: 3.2, gain: 1.1, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, attack: 'Shoot' }, stride: 4, strike: 0.06, shadow: 1.8, flash: '#e64d33', barY: 3.6, lamps: { at: [[-0.19, 0.91, 1.93], [0.19, 0.91, 1.93]], size: 0.2, color: '#7fefff', bone: 'hull' } },
+  // The commander's hired worker (V.21, worker-model.js). Its two looping jobs are clip states of their own.
+  hauler: { model: 'Hauler', height: 1.95, gain: 1.4, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, run: 'Run', attack: 'Dig', dig: 'Dig', weld: 'Weld' }, stride: 1.2, runSpeed: 3, runStride: 2.5, strike: 0.6, shadow: 0.55, flash: '#e64d33', barY: 2.15, paint: { over: 1.25, full: 1.7, bright: 0.95, glow: true } },
+});
+
+/** The models of the Warband by unit kind: [Aurex, the Unbound]. null: the procedural machine stays (unit-model.js). */
+export const UNIT_LOOKS = Object.freeze({ skimmer: ['skimmer', 'scrapHornet'], warden: ['wardenAurex', 'junkBrute'], crawler: ['siegeCrawler', 'wreckCrawler'] });
+export const UNIT_VIEW = Object.freeze({
+  bob: 0.1,                          // m a hovering unit rises and sinks
+  shootTime: { skimmer: 0.35, warden: 0.45, crawler: 1.2 },   // s its shot clip takes
+  jet: { idle: 0.9, perSpeed: 0.17, flicker: 0.12 },   // flame length in flame widths: standing, more per m/s, and how much it trembles
+});
+
+/** What a Hauler holds and carries (worker-model.js), in metres from its feet, facing -Z, as the model stands in the file (arms out). */
+export const WORKER_GEAR = Object.freeze({
+  grip: [0.74, 0.7, -0.22],          // the right fist
+  pick: { handle: 0.8, head: 0.36 },
+  seat: [0, 1.58, 0.24],              // the middle of the hopper's mouth
+  ore: [[0, 0.02, 0, 0.2], [-0.24, 0.01, 0.01, 0.21], [0.25, 0.01, -0.01, 0.21], [-0.12, 0.04, 0, 0.18], [0.13, 0.04, 0.01, 0.19]],   // x, y, z, size
+  workBelow: 1.2,                    // m/s: slower than this it works, faster it is still on its way
 });
 
 /** Mixers and cost (presentation only). */

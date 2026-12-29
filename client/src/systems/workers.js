@@ -1,4 +1,4 @@
-// Client half of the workers system (shared/game/systems/workers.js, N.6b): draws the hired Haulers, lets the commander hire,
+// Client half of the workers system (shared/game/systems/workers.js, N.6b): draws the hired Haulers (worker-model.js), lets the commander hire,
 // select and order them, and puts them on the minimap. Receives welcome.sys.workers { on, cap, cost, n, at, w, e, hp }, snap.sys.workers
 // { w: own rows, e: enemy rows the team sees } (rows [num, x, z, state]) and the `wk` messages (add, del, hp, team). Sends `hire` and `wcmd`.
 //
@@ -14,6 +14,10 @@ import { placePanel } from '../hud-layout.js';
 import { WORKERS, WORKER_SYSTEM as S, WORKER_TEXT as T, WS, DEFAULT_KIND } from '../../../shared/game/workers-data.js';
 import { TEAMS, STRUCTURES } from '../../../shared/game/data.js';
 import { sfx } from '../sfx.js';
+import { buildWorker } from '../worker-model.js';
+import { onCreatureKit } from '../creatures.js';
+import { mixerRate } from '../creature-models-logic.js';
+import { CREATURE_VIEW } from '../creature-models-data.js';
 
 const VIEW = {
   interpDelay: 110,        // ms drawn in the past
@@ -23,88 +27,34 @@ const VIEW = {
   pickPx: 34,              // px from the cursor within which a worker (or a soldier to follow) is picked
   seamPick: 9,             // m from a seam's centre a right-click still counts as that seam
   hurtFlash: 0.18, deathTime: 0.7, barWidth: 1.1,
+  commanderScale: 1.5,     // drawn this much larger from above, like the Warband (BAND_VIEW)
   minimap: { own: 3.2, enemy: 2.6 },
 };
 const KEYS = { hire: 'KeyB', all: 'KeyV', auto: 'KeyG', ret: 'KeyT', hold: 'KeyH', follow: 'KeyF' };
 const lerpAngle = (a, b, k) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * k; };
 const numOf = (id) => (typeof id === 'number' ? id : parseInt(String(id).replace(/\D/g, ''), 10));
-const h = (tag, cls, text) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined && text !== null) e.textContent = text;
-  return e;
-};
-
-// ---------------------------------------------------------------- the model (procedural, shared geometry)
-
 const G = {};
 function geos() {
-  if (G.box) return G;
-  G.box = new THREE.BoxGeometry(1, 1, 1);
-  G.gem = new THREE.OctahedronGeometry(0.5, 0);
+  if (G.plane) return G;
   G.plane = new THREE.PlaneGeometry(1, 1);
   G.ring = new THREE.RingGeometry(0.82, 1, 28).rotateX(-Math.PI / 2);
   return G;
 }
 const M = {};
 function mats() {
-  if (M.suit) return M;
-  M.suit = new THREE.MeshStandardMaterial({ color: '#6c7683', roughness: 0.7, metalness: 0.2, flatShading: true });
-  M.dark = new THREE.MeshStandardMaterial({ color: '#2a2f38', roughness: 0.8, flatShading: true });
-  M.visor = new THREE.MeshBasicMaterial({ color: '#9fefff' });
-  M.ore = new THREE.MeshBasicMaterial({ color: '#7fe9ff' });
+  if (M.ring) return M;
   M.barBack = new THREE.MeshBasicMaterial({ color: '#10141a', transparent: true, opacity: 0.7, depthTest: false, depthWrite: false });
   M.barFill = new THREE.MeshBasicMaterial({ color: '#5fe08a', depthTest: false, depthWrite: false });
   M.ring = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
   M.flash = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
   return M;
 }
-function part(geo, mat, sx, sy, sz, x, y, z, parent) {
-  const m = new THREE.Mesh(geo, mat);
-  m.scale.set(sx, sy, sz);
-  m.position.set(x, y, z);
-  parent.add(m);
-  return m;
-}
-
-/** A stocky hauler in a team-coloured harness with a cargo pack. Faces -Z; the origin is at the feet. */
-function buildHauler(accent) {
-  const g = geos(), m = mats();
-  const acc = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.5, emissive: accent, emissiveIntensity: 0.3, flatShading: true });
-  const suit = m.suit.clone();
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-  part(g.box, suit, 0.62, 0.72, 0.38, 0, 1.0, 0, body);                  // torso
-  part(g.box, acc, 0.66, 0.16, 0.42, 0, 1.2, 0, body);                   // harness band
-  part(g.box, m.dark, 0.5, 0.2, 0.34, 0, 0.62, 0, body);                 // hips
-  const head = new THREE.Group();
-  head.position.set(0, 1.55, -0.02);
-  body.add(head);
-  part(g.box, suit, 0.4, 0.36, 0.38, 0, 0, 0, head);
-  part(g.box, m.visor, 0.3, 0.1, 0.05, 0, 0.03, -0.2, head);
-  part(g.box, acc, 0.44, 0.1, 0.42, 0, 0.2, 0, head);                    // cap
-  const pack = new THREE.Group();
-  pack.position.set(0, 1.08, 0.36);
-  body.add(pack);
-  part(g.box, acc, 0.58, 0.62, 0.34, 0, 0, 0, pack);
-  const ore = part(g.gem, m.ore, 0.34, 0.5, 0.34, 0, 0.42, 0, pack);     // shown while it carries a load
-  ore.visible = false;
-  const arms = [], legs = [];
-  for (const sx of [-1, 1]) {
-    const arm = new THREE.Group();
-    arm.position.set(sx * 0.42, 1.28, 0);
-    part(g.box, suit, 0.16, 0.6, 0.18, 0, -0.28, 0, arm);
-    body.add(arm);
-    arms.push(arm);
-    const leg = new THREE.Group();
-    leg.position.set(sx * 0.17, 0.6, 0);
-    part(g.box, m.dark, 0.2, 0.62, 0.22, 0, -0.3, 0, leg);
-    root.add(leg);
-    legs.push(leg);
-  }
-  return { root, body, head, arms, legs, ore, hit: [suit], owned: [acc, suit], top: 1.9 };
-}
+const h = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = text;
+  return e;
+};
 
 // ---------------------------------------------------------------- the system
 
@@ -133,18 +83,30 @@ export default function workers(game) {
   function make(num, team, x, z, hp = 1) {
     let e = ents.get(num);
     if (e) return e;
-    const model = buildHauler(accentOf(team));
+    const model = buildWorker(accentOf(team));
     root.add(model.root);
     const now = performance.now(), y = ground(x, z);
     e = {
-      num, team, mine: team === game.team, def: WORKERS[DEFAULT_KIND], model, group: model.root, hp, state: 0, phase: num * 1.9, speed: 0, mv: 0, hurt: 0,
+      num, team, mine: team === game.team, def: WORKERS[DEFAULT_KIND], model, group: model.root, hp, state: 0, speed: 0, hurt: 0,
       lastSeen: now, buf: [{ t: now, x, y, z, state: 0 }], x, y, z, yaw: 0, show: true, bar: null, flash: 0,
     };
     ents.set(num, e);
     model.root.position.set(x, y, z);
     return e;
   }
-  function disposeModel(model) { for (const m of model.owned) m.dispose(); }
+  const disposeModel = (model) => model.dispose();
+  // The model file can arrive after the first workers exist: swap theirs in place.
+  const offKit = onCreatureKit(() => {
+    for (const e of ents.values()) {
+      if (e.model.kit) continue;
+      const model = buildWorker(accentOf(e.team));
+      if (!model.kit) { model.dispose(); return; }
+      root.remove(e.group); disposeModel(e.model);
+      e.model = model; e.group = model.root;
+      model.root.position.set(e.x, e.y, e.z); model.root.rotation.y = e.yaw;
+      root.add(model.root);
+    }
+  });
   function drop(e) {
     root.remove(e.group);
     if (e.bar) root.remove(e.bar.group);
@@ -160,7 +122,7 @@ export default function workers(game) {
     sel.delete(e.num);
     if (!killed) { disposeModel(e.model); return; }
     root.add(grp);
-    dying.push({ group: grp, model: e.model, t: 0, tip: e.num % 2 ? 1 : -1 });
+    dying.push({ group: grp, model: e.model, t: 0, tip: e.model.die(VIEW.deathTime * CREATURE_VIEW.deathClipShare) ? 0 : e.num % 2 ? 1 : -1 });
   }
   function bar(e) {
     if (e.bar) return e.bar;
@@ -195,26 +157,6 @@ export default function workers(game) {
     const span = c.t - a.t;
     const k = span > 0 ? Math.min(1, Math.max(0, (renderT - a.t) / span)) : 1;
     return { a, c, k, span };
-  }
-
-  function animate(e, dt, t) {
-    const m = e.model;
-    const moving = Math.min(1, e.speed / (e.def.speed * 0.7));
-    e.mv += (moving - e.mv) * Math.min(1, dt * 10);
-    e.phase += dt * (3 + e.speed * 0.9);
-    if (e.hurt > 0) e.hurt = Math.max(0, e.hurt - dt);
-    const flash = e.hurt > 0 ? e.hurt / VIEW.hurtFlash : 0;
-    for (const hm of m.hit) hm.emissive?.setRGB(flash * 0.9, flash * 0.15, flash * 0.1);
-    const sw = Math.sin(e.phase) * 0.7 * e.mv;
-    m.legs[0].rotation.x = sw; m.legs[1].rotation.x = -sw;
-    const digging = e.state === WS.GATHER || e.state === WS.BUILD || e.state === WS.REPAIR; // N.6c: building and repairing swing the arms like digging
-    const dig = digging ? Math.sin(t * (e.state === WS.GATHER ? 5 : 8) + e.num) * 0.5 : 0;
-    m.arms[0].rotation.x = -sw * 0.8 + (digging ? -1.1 + dig : 0);
-    m.arms[1].rotation.x = sw * 0.8 + (digging ? -1.1 - dig : 0);
-    m.body.rotation.x = (digging ? 0.35 : 0) + (e.state === WS.FLEE ? 0.15 : 0);
-    m.body.position.y = Math.abs(Math.sin(e.phase)) * 0.05 * e.mv;
-    m.ore.visible = e.state === WS.DELIVER || e.state === WS.FLEE;
-    m.ore.rotation.y = t * 1.5;
   }
 
   // ---------------------------------------------------------------- selection, rings and marks
@@ -451,12 +393,14 @@ export default function workers(game) {
       e.x = x; e.y = y; e.z = z;
       e.group.position.set(x, y, z);
       e.group.rotation.y = e.yaw;
-      animate(e, dt, t);
+      e.group.scale.setScalar(commander() ? VIEW.commanderScale : 1);
+      if (e.hurt > 0) e.hurt = Math.max(0, e.hurt - dt);
+      e.model.animate({ dt, t, num: e.num, state: e.state, speed: e.speed, top: e.def.speed, hurt: e.hurt / VIEW.hurtFlash, rate: mixerRate(d2) === 'full' ? 'full' : 'slow' });   // never frozen: a commander watches them from far above
       if (e.hp < 0.999 && e.hp > 0 && !game.targeting?.bars?.replaces3d()) {
         const b = bar(e);
         b.group.visible = true;
         const sc = Math.min(4, Math.max(1, Math.sqrt(d2) / 30));
-        b.group.position.set(x, y + e.model.top + 0.3 * sc, z);
+        b.group.position.set(x, y + e.model.top * e.group.scale.x + 0.3 * sc, z);
         b.group.quaternion.copy(game.camera.quaternion);
         b.group.scale.setScalar(sc);
         const w = VIEW.barWidth - 0.04, hp = Math.max(0.03, e.hp);
@@ -469,8 +413,8 @@ export default function workers(game) {
       const c = dying[i];
       c.t += dt;
       const k = Math.min(1, c.t / VIEW.deathTime);
-      c.group.rotation.z = c.tip * k * 1.3;
-      c.group.scale.setScalar(1 - Math.max(0, k - 0.6) * 2.4);
+      if (c.tip) c.group.rotation.z = c.tip * k * 1.3; else c.model.kit.update(dt);   // its own death clip, or tipped over
+      c.group.scale.setScalar((commander() ? VIEW.commanderScale : 1) * (1 - Math.max(0, k - 0.6) * 2.4));
       if (k >= 1) { root.remove(c.group); disposeModel(c.model); dying.splice(i, 1); }
     }
     // Selection rings (commander) and order flashes.
@@ -482,7 +426,7 @@ export default function workers(game) {
         const r = ringFor(ri++);
         r.visible = true;
         r.position.set(e.x, e.y + 0.12, e.z);
-        r.scale.setScalar(1.15 + Math.sin(t * 4) * 0.06);
+        r.scale.setScalar(1.45 + Math.sin(t * 4) * 0.06);
       }
     }
     for (; ri < rings.length; ri++) rings[ri].visible = false;
@@ -538,7 +482,7 @@ export default function workers(game) {
           if (e) die(e, msg.why === 'killed');
         } else if (msg.k === 'hp') {
           const e = ents.get(numOf(msg.id));
-          if (e) { if (msg.hp / 100 < e.hp) e.hurt = VIEW.hurtFlash; e.hp = msg.hp / 100; }
+          if (e) { if (msg.hp / 100 < e.hp) { e.hurt = VIEW.hurtFlash; e.model.kit?.hit(); } e.hp = msg.hp / 100; }
         } else if (msg.k === 'team') {
           n = msg.n; cap = msg.cap ?? cap; price = msg.cost ?? price; readyAt = msg.at ?? readyAt;
         }
@@ -548,6 +492,7 @@ export default function workers(game) {
     frame,
 
     dispose() {
+      offKit();
       for (const e of [...ents.values()]) drop(e);
       for (const c of dying) { root.remove(c.group); disposeModel(c.model); }
       for (const m of marks) m.mesh.material.dispose();

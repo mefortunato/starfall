@@ -21,6 +21,13 @@ out there), so write it for players. Each heading is `## Title · version · dat
 - They are paint only. Nothing about how you play changes, and team colours, gear tiers and silhouettes look as before.
 - Progress counts from this release, in online matches while signed in.
 
+## Hired hands and war machines · v0.2 · 29 December 2026
+
+### New
+- Haulers have a new look: a stocky worker with a hard hat and a hopper on the back, in your team's color. They swing a pick at the ore, carry it home in the hopper and weld what they build and repair.
+- Every war machine has a new look, different for each side: the Skimmer and the Scrap Hornet, the Warden and the Junk Brute, the Siege Crawler and the Wreck Crawler. Scouts lean into their flight and trail a flame, escorts walk behind their shields, and the big guns recoil.
+- Commanders see their Haulers a little larger from above, so they are easier to find and click.
+
 ## Bring your friends · v0.2 · 29 December 2026
 
 ### New
