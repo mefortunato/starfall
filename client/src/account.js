@@ -116,6 +116,16 @@ export function createAccount({ fetchFn = (...a) => globalThis.fetch(...a), stor
         return { ok: false, error: problem(r) };
       } catch { return { ok: false, error: ACCOUNT_TEXT.network }; }
     },
+    /** GET /api/profile (your career and match history): { ok, profile } or { ok: false, error }. `before` pages back. */
+    async profile(before) {
+      if (!session) return { ok: false, error: null };
+      try {
+        const r = await call(`/api/profile${before ? `?before=${encodeURIComponent(before)}` : ''}`, { token: session.token });
+        if (r.ok && r.json?.totals) return { ok: true, profile: r.json };
+        if (r.status === 401) this.expire();
+        return { ok: false, error: problem(r) };
+      } catch { return { ok: false, error: ACCOUNT_TEXT.network }; }
+    },
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
   };
 }

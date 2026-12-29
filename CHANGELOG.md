@@ -3,12 +3,21 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
-## Hired hands · v0.2 · 28 December 2026
+## Hired hands and war machines · v0.2 · 29 December 2026
 
 ### New
 - Haulers have a new look: a stocky worker with a hard hat and a hopper on the back, in your team's color. They swing a pick at the ore, carry it home in the hopper and weld what they build and repair.
 - Every war machine has a new look, different for each side: the Skimmer and the Scrap Hornet, the Warden and the Junk Brute, the Siege Crawler and the Wreck Crawler. Scouts lean into their flight and trail a flame, escorts walk behind their shields, and the big guns recoil.
 - Commanders see their Haulers a little larger from above, so they are easier to find and click.
+
+## Your record · v0.2 · 29 December 2026
+
+### New
+- A **Career** page on the menu. Sign in and every online match you play is kept: won or lost, your side, race and profession, how long you fought, kills, deaths, assists and damage.
+- Your totals and win rate are at the top, with a count for each profession.
+
+### Good to know
+- Only matches from now on are counted. Solo matches and matches shorter than a minute are not. Only you can see your page.
 
 ## Hands on the job · v0.2 · 28 December 2026
 
