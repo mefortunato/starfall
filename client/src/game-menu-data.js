@@ -12,6 +12,7 @@ export const GAME_MENU = {
     settings: 'Settings and controls',
     howTo: 'How to play',
     report: 'Report a bug or idea',
+    people: 'Players and invite',
     leave: 'Leave match',
     leaveConfirm: 'Leave the match? Click again to go to the main menu.',
     leaveSure: 'Yes, leave',

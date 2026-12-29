@@ -2891,7 +2891,7 @@ try {
     await page.fill('#wl-name', 'Ember');
     await page.click('#welcome .ghost');
     if ((await page.inputValue('#name')) !== 'Ember') throw new Error('the callsign from the welcome was lost');
-    const views = { play: /Training[\s\S]*Join online battle[\s\S]*You fight as[\s\S]*What's new/, soldier: /Terran[\s\S]*Pairing/, gear: /Solo armory/, replays: /Your last solo battle[\s\S]*Battles on this server[\s\S]*From a file/, guide: /How a battle goes[\s\S]*Two seats[\s\S]*Lifewright/, news: /December 2026[\s\S]*Known problems/, settings: /(?=[\s\S]*Graphics)(?=[\s\S]*Sound)[\s\S]*Move forward/ };
+    const views = { play: /Training[\s\S]*Join online battle[\s\S]*You fight as[\s\S]*What's new/, soldier: /Terran[\s\S]*Pairing/, gear: /Solo armory/, career: /Accounts are off|Sign in to keep your career/, replays: /Your last solo battle[\s\S]*Battles on this server[\s\S]*From a file/, guide: /How a battle goes[\s\S]*Two seats[\s\S]*Lifewright/, news: /December 2026[\s\S]*Known problems/, settings: /(?=[\s\S]*Graphics)(?=[\s\S]*Sound)[\s\S]*Move forward/ };
     for (const [id, want] of Object.entries(views)) {
       await menuView(page, id);
       await page.waitForTimeout(250);
@@ -3893,6 +3893,50 @@ try {
     await scenario(browser, 'lobby-guest-phone', (page) => lobbyGuestCheck(page, 'phone'), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   } finally { for (const sv of lobbyServers) sv.kill('SIGKILL'); }
 
+  // Invite links and moderation: a host makes a match, a friend comes in by the copied link, is muted, reported and removed.
+  {
+    const socialPort = port + 7;
+    const server = (only && !/invite-moderate/.test(only)) ? null : spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(socialPort), FEEDBACK_DIR: feedbackDir }, stdio: 'ignore' });
+    try {
+      if (server) await spareUp(socialPort);
+      await scenario(browser, 'invite-moderate', async (host) => {
+        const base = `http://localhost:${socialPort}`;
+        await host.goto(base);
+        await setPrefs(host, { role: 'soldier', team: 'auto', name: 'Host' });
+        await host.goto(base);
+        await host.click('#open-lobby');
+        await host.click('#lobby-create-go');
+        await host.click('#predeploy-deploy', { timeout: 60000 });
+        await host.waitForFunction(() => window.starfall?.game, null, { timeout: 60000 });
+        await host.evaluate(() => window.starfall.game.social.open());
+        await host.click('#social-panel .so-copy');
+        const url = await host.inputValue('#social-panel .so-link');
+        const ctx = await host.context().browser().newContext({ viewport: { width: 1280, height: 720 } });
+        try {
+          const friend = await ctx.newPage();
+          await friend.goto(url);
+          await friend.fill('#name', 'Buddy');
+          await friend.click('#invite .invite-join', { timeout: 30000 });
+          await friend.click('#predeploy-deploy', { timeout: 60000 });
+          await friend.waitForFunction(() => window.starfall?.game, null, { timeout: 60000 });
+          const team = (p) => p.evaluate(() => window.starfall.game.team);
+          if (await team(friend) !== await team(host)) throw new Error('the invite link did not put the friend on the host\'s team');
+          const row = host.locator('#social-panel .so-row', { hasText: 'Buddy' });
+          await row.locator('.so-mute').click();
+          await friend.evaluate(() => window.starfall.game.net.send({ t: 'chat', m: 'muted words' }));
+          await host.waitForTimeout(1500);
+          if ((await host.textContent('#chat-log')).includes('muted words')) throw new Error('a muted player\'s chat was shown');
+          await row.locator('.so-report-b').click();
+          await host.click('#social-panel .so-send');
+          await host.waitForFunction(() => /Report sent/.test(document.querySelector('.so-status').textContent), null, { timeout: 15000 });
+          await host.screenshot({ path: path.join(out, 'invite-moderate.png') });
+          await row.locator('.so-kick').click();
+          await friend.waitForFunction(() => /removed/.test(document.getElementById('login-status').textContent), null, { timeout: 15000 });
+        } finally { await ctx.close(); }
+      });
+    } finally { server?.kill('SIGKILL'); }
+  }
+
   async function accountCheck(page, tag, url) {
     await onlyMain(dbPort);
     const user = `smoke${tag}${Date.now() % 100000}`, pass = 'a long smoke pass 42';
@@ -4003,6 +4047,7 @@ try {
     // (the old 'draft' flake, 1 run in 3). So the pool always holds more items than the winning team has drafters.
     const drafters = [...entry.match.players.values()].filter((p) => p.team === human.team).length;
     for (let i = 0; i < drafters + 1; i++) entry.match.inventory.spawnCrate({ x: spawn.x + 6, z: spawn.z + 6, items: [entry.match.inventory.newItem({ base: i % 2 ? 'armor.weave.chest' : 'implant.reflex', tier: 3 + (i % 2) }, { found: true })] });
+    entry.match.time += 90; // long enough to go on the career page
     entry.match.finish(win ? human.team : 1 - human.team);
     await page.waitForSelector('#draft:not([hidden]) #draft-pool .dft-item', { timeout: 15000 });
     await noOverflow(page, `${tag} draft`);
@@ -4023,6 +4068,15 @@ try {
     await page.click('#draft-hide');
     if (!(await page.locator('#draft').isHidden())) throw new Error('the draft sheet should hide');
     await page.screenshot({ path: path.join(out, `draft-${tag}-hidden.png`) });
+    // The match is on the account's Career page.
+    await page.goto(url);
+    await page.waitForSelector('#account[data-state=in]', { timeout: 30000 });
+    await menuView(page, 'career');
+    await page.waitForSelector('.view[data-view=career] .pf-match', { timeout: 15000 });
+    const career = await page.innerText('.view[data-view=career]');
+    if (!(win ? /Won/ : /Lost/).test(career) || !/Match history/.test(career)) throw new Error(`the career page lacks the match: ${career.slice(0, 300)}`);
+    await noOverflow(page, `${tag} career`);
+    await page.screenshot({ path: path.join(out, `career-${tag}.png`) });
   }
   const draftDir = path.join(stateDir, 'draft-db');
   rmSync(draftDir, { recursive: true, force: true });

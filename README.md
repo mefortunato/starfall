@@ -21,12 +21,14 @@ npm run dev          # http://localhost:3000, hot reload for the client
 The first time you open the game it offers **Training**: a guided match of about five minutes that takes you through both
 seats (walk, fight, guard, loot, build, order, siege). You can skip any step (**F8**) or leave, and play it again from the menu; `/?training` goes straight there.
 
-The menu has six pages: **Play** (ways to play, side, seat, bots, team size), **Soldier** (race, look, profession), **Gear**
-(your stash and the workshop with an account, the solo armory without one), **How to play**, **What's new** (`CHANGELOG.md`) and **Settings**
+The menu has eight pages: **Play** (ways to play, side, seat, bots, team size), **Soldier** (race, look, profession), **Gear**
+(your stash and the workshop with an account, the solo armory without one), **Career** (with an account: your wins, losses, kills and other totals, and every online match you played), **Replays**, **How to play**, **What's new** (`CHANGELOG.md`) and **Settings**
 (graphics, sound, combat options, every key). Sign in or create an account at the top right.
 
 Pick **Play solo against the AI** (the whole match runs in your browser) or **Join online battle** (the match runs on the server;
-open more tabs or machines to fill seats). `/?solo`, `/?online` and `/?watch` skip the menu. **Match browser** (online) lists the running matches, joins one or creates your own (gear budget, team size 2-10, bot skill, 3 or 5 Control Fields, alien pressure); a pre-deploy screen shows the match, its gear budget and, when signed in, your stash: pick the gear you bring (up to three one-click buttons reselect the last loadouts you brought; soldier gear and commander modules each up to the budget; win and you keep it, lose and it is gone unless banked in the Vault, leaving early counts as a loss). When an online match with accounts ends, the winners draft the loot (everything found and not banked, plus the losers' brought gear) one item each in contribution order, 20 s per pick; your result (kept, lost, banked, picked) is saved to your stash. Signed-in players also earn **catalysts** for feats in online matches (kills, structure damage, healing, field holds, banking and more; up to 3 per match plus 1 for a win), stored per family. **Menu → Workshop** (signed-in players) spends them: merge two copies of an item into a higher tier, fuse a trait onto another item, reroll a trait's roll, or salvage a tier 3+ item into a catalyst, each with a preview of the cost and result. Guests and solo play keep nothing. When the server has accounts, the menu offers **Sign in / Create account** (username and password); otherwise it says guests only.
+open more tabs or machines to fill seats). `/?solo`, `/?online` and `/?watch` skip the menu. **Match browser** (online) lists the running matches, joins one or creates your own (gear budget, team size 2-10, bot skill, 3 or 5 Control Fields, alien pressure); a pre-deploy screen shows the match, its gear budget and, when signed in, your stash: pick the gear you bring (up to three one-click buttons reselect the last loadouts you brought; soldier gear and commander modules each up to the budget; win and you keep it, lose and it is gone unless banked in the Vault, leaving early counts as a loss). When an online match with accounts ends, the winners draft the loot (everything found and not banked, plus the losers' brought gear) one item each in contribution order (damage, kills, assists, items banked, fields captured and defended, alien kills, healing and repair), 20 s per pick; your result (kept, lost, banked, picked) is saved to your stash. Signed-in players also earn **catalysts** for feats in online matches (kills, structure damage, healing, field holds, banking and more; up to 3 per match plus 1 for a win), stored per family. **Menu → Workshop** (signed-in players) spends them: merge two copies of an item into a higher tier, fuse a trait onto another item, reroll a trait's roll, or salvage a tier 3+ item into a catalyst, each with a preview of the cost and result. Guests and solo play keep nothing. When the server has accounts, the menu offers **Sign in / Create account** (username and password); otherwise it says guests only.
+
+**Friends and moderation (online):** **Esc → Players and invite** copies a link that brings a friend into your match, on your side or the other one (a full side sends them across). The same panel lists everybody in the match: **Mute** hides their chat and call-outs for you (your browser remembers it), **Report** sends the server's owner the reason, your note and their recent chat, and **Remove** (the match's creator) or **Vote to remove** (everyone else: more than half of the other players, at least two) takes them out for 30 minutes. A removed player keeps the gear they brought.
 
 **Watching:** **Watch a battle** on the Play page shows bots against bots in your browser; **Watch** in the match browser shows a match on the
 server. Once people play in a match, spectators see it 60 seconds late, and whoever has watched a battle cannot join it (they can play in the next one).
@@ -74,8 +76,12 @@ reports its state. If a server is full or online is off, the menu says so and so
 - **Privacy:** the server logs only match start and end, connection counts, refusals, `aim_flag` anti-cheat review flags (seed and player ID only, never names or IPs) and errors, as JSON lines on stdout.
   The logs never hold IP addresses (they are used in memory for rate limits and forgotten), player names or chat. Finished battles are
   saved as replays that anybody on the server can watch: they show the players' callsigns, never what was typed (`REPLAYS_KEEP=0` turns this off). Your
-  callsign, race and settings stay in your browser's local storage; there are no accounts, cookies or analytics. A
+  callsign, race and settings stay in your browser's local storage; there are no analytics. An account is optional and
+  asks for no email; for signed-in players the server keeps their stash and their match history (result, side, race,
+  profession, time, kills, deaths, assists, damage), which only they can see. A
   report stores only what you type, plus the diagnostics if you ticked the box.
+  A **player report** is the exception to "no names or chat": it is written to `reports.jsonl` with both callsigns (and account
+  names), the reason, your note and the reported player's recent chat in that match, never an address.
 - **Licence:** the code is MIT (`LICENSE`). Where every asset comes from is in `docs/ASSETS.md`. Starfall uses only its
   own names, factions and designs (`npm test` runs an original-IP check). Changes per release: `CHANGELOG.md`.
 
@@ -209,7 +215,8 @@ dragged item over a tab to open it); arrow keys move between tabs.
 **Gear:** I opens your gear (equipment, pack, commander modules): click to equip or unequip, drag between slots,
 right-click to drop. Tier 1 and 2 gear can be changed anywhere; tier 3 to 5 gear only at your stronghold, a Field Relay or one of your outposts, or while dead. E picks up the item shown next
 to a loot crate (X cycles through a crate with several). Programs and utilities are used from the action bar (they
-appear in the action book once equipped). Commanders fit modules in the panel top-left. Loot drops from kills and from
+appear in the action book once equipped). Commanders fit modules in the panel top-left: **Window Intel** tells the team
+about a field window 60 s ahead instead of 30, and **Deep Scan** puts every alien nest and loot crate on the team's minimap. Loot drops from kills and from
 supply crates in the middle of the map; dying drops ONE item you found (a random mid-rated one, never your best or worst) in a backpack anyone can loot. Found items
 become attuned (a lock on the item, with a ring that fills while you carry it) after 2 minutes (tier 1) to 10 minutes (tier 5)
 of staying alive with them, and attuned items never drop. Gear you brought stays with you.
@@ -397,4 +404,4 @@ The planned next layer (gear that carries over between matches, extraction-style
 
 - Lag compensation for hitscan (shots are checked against current, not past, positions)
 - More structures (vehicles, a research tree), more maps, area-of-interest filtering for big matches
-- Persistence: accounts, stats, unlockable cosmetics
+- Persistence: leaderboards, unlockable cosmetics

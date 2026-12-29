@@ -736,6 +736,11 @@ export default function vision(match) {
     place, plant, plantError, buy, want, n: (p) => carry.get(p)?.n ?? 0,
     // U.4: exploration. knows(team, kind, id): is the location discovered (true with the exploration off); state(team, kind, id):
     // 'live' | 'mem' | null; discovered(team): the keys; explored(team): the cells; exploredShare(team): 0..1 of the map's cells
+    /** The team learns of these locations without seeing them (the Deep Scan module); the events go out at the next pass. */
+    discover(team, kind, ids) {
+      if (!isTeam(team)) return;
+      for (const id of ids) { const key = locKey(kind, id); if (locOf(kind, id) && !disc[team].has(key)) { disc[team].add(key); fresh[team].loc.push(key); } }
+    },
     /** Tests and tools: the team (or both) knows every location from now on (the events go out at the next pass). */
     discoverAll(team = null) {
       for (const t of team === null ? TEAMS2 : [team]) for (const l of locs()) if (!disc[t].has(l.key)) { disc[t].add(l.key); fresh[t].loc.push(l.key); }
