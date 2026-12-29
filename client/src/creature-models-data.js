@@ -44,6 +44,7 @@ export const OWN_MODELS = Object.freeze([
   { name: 'Carapace', url: '/models/carapace.glb' },
   { name: 'Wisp_Drone', url: '/models/wisp-drone.glb' },
   { name: 'Hauler', url: '/models/hauler.glb' },
+  { name: 'Skimmer', url: '/models/skimmer.glb' },
 ]);
 
 const BIG = { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Punch', hit: 'HitReact', death: 'Death' };
@@ -90,8 +91,18 @@ export const CREATURE_MODELS = Object.freeze({
   hoarfur: { model: 'Hoarfur', height: 4.2, gain: 1.45, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, attack: 'Slam' }, stride: 2.4, strike: 0.5, shadow: 1.9, flash: '#e64d33', barY: 5.4 },
   beast: { model: 'Ridgeback', height: 1.4, gain: 1.4, tint: '#ffffff', glow: ['#ffffff', 0.8], clips: { ...BEAST, run: 'Run' }, stride: 1.6, runSpeed: 5, runStride: 3.4, strike: 0.5, shadow: 0.7, flash: '#e64d33', barY: 1.6, paint: OWNER_BLUE, seat: [0, 1.06, 0.12], seatBone: 'chest' },
   drone: { model: 'Wisp_Drone', height: 0.8, gain: 1.4, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, walk: 'Fly', attack: 'Shoot' }, stride: 8, strike: 0.3, shadow: 0.5, flash: '#e64d33', barY: 1.2, hover: true, paint: OWNER_BLUE, seat: [0, 0.82, -0.2], seatBone: 'body' },
+  // The Warband (V.21, unit-model.js), in the colours of their faction. hoverAt: m the lowest point floats above the ground; jet: an engine's flame.
+  skimmer: { model: 'Skimmer', height: 1.3, gain: 1.35, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, walk: 'Fly', attack: 'Shoot' }, stride: 10, strike: 0.3, shadow: 0.8, flash: '#e64d33', barY: 2.0, hover: true, hoverAt: 0.45, jet: { at: [0, 0.6, 0.95], size: 0.3, color: '#7fefff', bone: 'body' } },
   // The commander's hired worker (V.21, worker-model.js). Its two looping jobs are clip states of their own.
   hauler: { model: 'Hauler', height: 1.95, gain: 1.4, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, run: 'Run', attack: 'Dig', dig: 'Dig', weld: 'Weld' }, stride: 1.2, runSpeed: 3, runStride: 2.5, strike: 0.6, shadow: 0.55, flash: '#e64d33', barY: 2.15, paint: { over: 1.25, full: 1.7, bright: 0.95, glow: true } },
+});
+
+/** The models of the Warband by unit kind: [Aurex, the Unbound]. null: no model of its own yet, the procedural machine stays (unit-model.js). */
+export const UNIT_LOOKS = Object.freeze({ skimmer: ['skimmer', null], warden: [null, null], crawler: [null, null] });
+export const UNIT_VIEW = Object.freeze({
+  bob: 0.1,                          // m a hovering unit rises and sinks
+  shootTime: 0.35,                   // s its shot clip takes
+  jet: { idle: 0.9, perSpeed: 0.17, flicker: 0.12 },   // flame length in flame widths: standing, more per m/s, and how much it trembles
 });
 
 /** What a Hauler holds and carries (worker-model.js), in metres from its feet, facing -Z, as the model stands in the file (arms out). */

@@ -4,16 +4,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
-import { CREATURE_MODELS, CREATURE_VIEW, CLIP_STATES, KIT_MODELS, OWN_MODELS } from '../client/src/creature-models-data.js';
+import { CREATURE_MODELS, CREATURE_VIEW, CLIP_STATES, KIT_MODELS, OWN_MODELS, UNIT_LOOKS } from '../client/src/creature-models-data.js';
 import { creatureSpec, clipFor, fitTimeScale, locomotion, attackPlan, mixerRate, checkSpecs, procCreaturesRequested, repaint } from '../client/src/creature-models-logic.js';
 import { CreatureRig } from '../client/src/creatures.js';
 import { ALIEN_TYPES, ALIENS } from '../shared/game/aliens-data.js';
 import { PET_KINDS, PETS } from '../shared/game/pets-data.js';
 import { WORKER_KINDS, WORKERS } from '../shared/game/workers-data.js';
 
-const KINDS = [...ALIEN_TYPES, ...PET_KINDS, ...WORKER_KINDS];
+const KINDS = [...ALIEN_TYPES, ...PET_KINDS, ...WORKER_KINDS, ...Object.values(UNIT_LOOKS).flat().filter(Boolean)];
 
-test('every alien type, pet kind and hired worker has an entry: a model, or null for the procedural fallback', () => {
+test('every alien type, pet kind and hired worker and war machine has an entry: a model, or null for the procedural fallback', () => {
   for (const k of KINDS) assert.ok(k in CREATURE_MODELS, `${k} has no entry in CREATURE_MODELS`);
   assert.deepEqual(checkSpecs(CREATURE_MODELS, KINDS.filter((k) => CREATURE_MODELS[k])), []);
   for (const k of Object.keys(CREATURE_MODELS)) assert.ok(KINDS.includes(k), `${k} is not a creature kind`);
