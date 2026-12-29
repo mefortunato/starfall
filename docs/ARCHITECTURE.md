@@ -289,6 +289,15 @@ database configured) play as before.
 |---|---|---|
 | lobby | op `'list'` (no fields) / `'create'` (`name?`, `settings?`) / `'join'` (`id`) / `'watch'` (`id?`, default the public match; `name?`, for the chat) / `'leave'`, `token?` | P5.2 lobby. A connection is in at most one match. `create` makes a match from validated settings, puts you in it and answers `joined`; `join` answers `joined` or `err`; after `joined` send the ordinary `join` message (name, race, team, role...). A plain `join` with no lobby op still lands in the default public match (the one-click `?online` flow; it sends no `lobby` message). `settings` keys, all optional: `budget` (`fresh` / `skirmish` / `veteran` / `unlimited`), `size` (integer 2-10, soldiers per team), `skill` (`recruit` / `veteran` / `elite`), `fields` (`3` / `5`), `pressure` (`low` / `normal` / `high`), `economy`, `construction`; defaults in `server/lobby-data.js` (skirmish, 5, veteran, 5, normal). An unknown key or value is refused (`err` with `code: 'invalid'`, `field`), never changed. A listing row is `{ id, name, main, settings, players, connected, seats, state ('waiting' / 'playing' / 'ended'), age (s), time (match s), watching (spectators) }`: no addresses, accounts or player names. `err` codes: `invalid`, `busy` (the server holds `MAX_MATCHES` already), `limit` (you already created one), `guest` (accounts required), `rate`, `unknown`, `full`, `closed`, `busyself`, `bad`, and for spectators `watched` (you have seen this game: no seat), `playing` (you have a seat: no watching), `crowded`, `nowatch`. After `watch` the server sends a spectator's stream (DESIGN §17.23): `welcome` with `you: 0` and `spectator: { delay }`, then the match's messages; `snap.flux` is `[team 0, team 1]`, `snap.me` is null, and only systems marked `observe: true` add data. A spectator's messages are ignored except `ping`. Lobby messages have their own rate limit on top of the socket's. Names are text: render with `textContent`. |
 
+**Moderation (server only, never reaches a Match; `server/moderation.js`, numbers in `shared/moderation-data.js`):**
+
+| t | Direction | Meaning |
+|---|---|---|
+| social | client → server | op `'people'`, `'report'` (`sid`, `reason`, `note?`) or `'kick'` (`sid`; the match's creator removes at once, others vote). Only from somebody seated in or watching a match; its own rate limit. Muting is client-side only |
+| social | server → client | k `'people'` (`you`, `host`, `match: {id, name}`, `people: [{ sid, name, team, spec, host, votes, need, voted }]`), `'result'` (`ok`, `m`) |
+
+A removed person gets `lobby { k: 'left', why: 'kicked', m }` and `err` `kicked` on trying to join or watch that match again (by account and address, `MODERATION.banSeconds`). Reports go to `reports.jsonl` in `FEEDBACK_DIR`. Invite links are `/?join=<match id>&team=<0|1>` (`client/src/social-logic.js`): an ordinary lobby `join` followed by a `join` naming the team.
+
 **Reserved for planned systems** (claim here before using; see `docs/ROADMAP.md`):
 
 | System | Client → match | Match → client |

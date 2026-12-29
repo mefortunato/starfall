@@ -1,0 +1,21 @@
+/* Players and invite panel: client/src/systems/social.js */
+#hud .so-back { position: absolute; inset: 0; z-index: 50; display: grid; place-items: center; background: #04070baa; pointer-events: auto; font-family: var(--sf-font); }
+#hud .so-back[hidden] { display: none; }
+#hud .so-panel { width: min(520px, 94vw); max-height: 84vh; overflow: auto; padding: 18px 20px; background: var(--sf-panel-glass); border: 1px solid var(--sf-line); border-radius: var(--sf-radius); box-shadow: var(--sf-shadow); color: var(--sf-text); display: flex; flex-direction: column; gap: 10px; }
+#hud .so-head { display: flex; align-items: center; justify-content: space-between; }
+#hud .so-head h2 { margin: 0; font-family: var(--sf-font-title); font-size: 20px; color: var(--sf-gold); }
+#hud .so-panel button { padding: 6px 10px; font-size: 12px; }
+#hud .so-panel button.ghost { background: var(--sf-ink); color: var(--sf-accent-hi); border: 1px solid var(--sf-line); }
+#hud .so-panel button.ghost:hover { border-color: var(--sf-accent); background: var(--sf-panel-2); }
+#hud .so-invite { display: flex; flex-wrap: wrap; gap: 8px; }
+#hud .so-panel button.so-copy { background: var(--sf-accent); color: var(--sf-on-accent); border: 1px solid var(--sf-accent-hi); font-weight: bold; }
+#hud .so-link, #hud .so-report select, #hud .so-report textarea { width: 100%; box-sizing: border-box; padding: 6px 8px; background: var(--sf-ink); color: var(--sf-text); border: 1px solid var(--sf-line); border-radius: var(--sf-radius); font: 12px var(--sf-font); }
+#hud .so-list { display: flex; flex-direction: column; gap: 6px; }
+#hud .so-row { display: flex; align-items: center; gap: 8px; }
+#hud .so-row b { overflow-wrap: anywhere; }
+#hud .so-row small { flex: 1; color: var(--sf-text-dim); }
+#hud .so-row button[hidden], #hud .so-link[hidden], #hud .so-report[hidden] { display: none; }
+#hud .so-report { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--sf-line); padding-top: 10px; }
+#hud .so-about, #hud .so-hint, #hud .so-status { margin: 0; font-size: 12px; }
+#hud .so-hint { color: var(--sf-text-dim); }
+#hud .so-status { min-height: 15px; color: var(--sf-sky); }

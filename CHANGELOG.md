@@ -10,6 +10,14 @@ out there), so write it for players. Each heading is `## Title · version · dat
 - Every war machine has a new look, different for each side: the Skimmer and the Scrap Hornet, the Warden and the Junk Brute, the Siege Crawler and the Wreck Crawler. Scouts lean into their flight and trail a flame, escorts walk behind their shields, and the big guns recoil.
 - Commanders see their Haulers a little larger from above, so they are easier to find and click.
 
+## Bring your friends · v0.2 · 29 December 2026
+
+### New
+- Invite links: press Esc in an online battle, open **Players and invite** and copy a link. Your friend lands in your match, on your side (or across from you, if you pick that link).
+- **Mute** anybody to hide their chat and call-outs. It is remembered in your browser.
+- **Report** a player or spectator to the server's owner.
+- **Remove** troublemakers: the creator of a match can at once; otherwise the players vote.
+
 ## Your record · v0.2 · 29 December 2026
 
 ### New
