@@ -78,7 +78,7 @@ export const STRUCTURES = {
     names: ['Siege Foundry', 'Wrecking Yard'], hp: 1800, cost: 300, time: 36, radius: 8.5,
     req: ['armory'],
     solids: [{ kind: 'box', hx: 7, hz: 5, h: 9 }],
-    blurb: 'Unlocks the Siege Launcher, the Breach Ram and the Bastion Cannon.',
+    blurb: 'Unlocks the Siege Launcher. With Stronghold II the Breach Ram, with III the Bastion Cannon.',
   },
   beacon: {
     names: ['Field Relay', 'Rally Totem'], hp: 800, cost: 150, time: 20, radius: 2.8,
@@ -94,7 +94,7 @@ export const STRUCTURES = {
   },
   cannon: {
     names: ['Bastion Cannon', 'Hellmouth'], hp: 1200, cost: 220, time: 24, radius: 3,
-    req: ['siege'],
+    req: ['siege', 'hold3'],
     solids: [{ kind: 'cyl', r: 2.4, h: 4.4 }],
     turret: { range: 68, rate: 0.6, projectile: 'shell', muzzle: 4.2 },
     blurb: 'Heavy turret: 68 m range, explosive shells.',
@@ -133,7 +133,13 @@ export const STRUCTURES = {
 };
 export const STRUCTURE_IDS = Object.keys(STRUCTURES);
 export const BUILD_MENU = ['extractor', 'armory', 'nanolab', 'siege', 'beacon', 'sentry', 'cannon', 'wall', 'pylon', 'depot', 'vault', 'works']; // key 0 = the 10th; the ones after it have no digit, client BUILD_EXTRA_KEYS (client/src/vault-view-data.js)
-export const structureName = (type, team) => STRUCTURES[type].names[TEAMS[team].faction === 'aurex' ? 0 : 1];
+/**
+ * Stronghold II and III (DESIGN §17.19 D): researched at the stronghold (production-data.js `hold2`, `hold3`). The team's tech set holds the
+ * id while the tier stands, so a `req` list names a tier beside buildings. Names per faction, as in STRUCTURES.
+ */
+export const STRONGHOLD_TIERS = { hold2: ['Stronghold II', 'War Hall II'], hold3: ['Stronghold III', 'War Hall III'] };
+/** The name of a structure type, or of a stronghold tier. */
+export const structureName = (type, team) => (STRUCTURES[type]?.names ?? STRONGHOLD_TIERS[type])[TEAMS[team].faction === 'aurex' ? 0 : 1];
 
 /** Circles (in world space) that a structure occupies, for overlap tests and navigation. */
 export function footprintCircles(type, x, z, rot) {
@@ -223,7 +229,7 @@ export const WEAPONS = {
   // what the rules read for siege weapons (Breaching Blow, bots' structure work). Numbers in combat-data.js WEAPON_COMBAT.
   ram: {
     name: 'Breach Ram', slot: 1, melee: true, hands: 2, siege: true,
-    structMul: 6.5, cost: 180, req: ['siege'], auto: false, tracer: '#ffd27a',
+    structMul: 6.5, cost: 180, req: ['siege', 'hold2'], auto: false, tracer: '#ffd27a',
     blurb: 'Two-handed piston ram: tears through walls, turrets and strongholds faster than any rocket. Weak against soldiers.',
   },
 };

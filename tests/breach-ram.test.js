@@ -59,7 +59,7 @@ function arena(weapon, { gap = 2 } = {}) {
 test('data: the Breach Ram is a two-handed melee siege primary from the Siege Foundry, with its own Breaching Blow', () => {
   const w = WEAPONS.ram;
   assert.ok(w && w.melee && w.siege && w.slot === 1 && w.hands === 2);
-  assert.deepEqual(w.req, ['siege']);
+  assert.deepEqual(w.req, ['siege', 'hold2']);
   assert.ok(PRIMARIES.includes('ram'));
   assert.ok(isMelee('ram'));
   assert.ok(WEAPON_COMBAT.ram.range < 5, 'a melee reach');
@@ -110,7 +110,7 @@ test('bots: sappers and breachers carry the ram when the foundry is up; it is fo
     for (const p of bots) {
       const want = p.bot.style === 'sapper' || p.bot.style === 'breacher';
       assert.equal(p.bot.wantsRam(), want, p.bot.style);
-      const l = p.bot.chooseLoadout(new Set(['armory', 'nanolab', 'siege']), 1000);
+      const l = p.bot.chooseLoadout(new Set(['armory', 'nanolab', 'siege', 'hold2', 'hold3']), 1000);
       if (want) { assert.equal(l.primary, 'ram', `${p.bot.style} takes ${l.primary}`); carriers++; } else assert.notEqual(l.primary, 'ram');
       // Without the Siege Foundry there is no ram to take.
       assert.notEqual(p.bot.chooseLoadout(new Set(['armory']), 1000).primary, 'ram');

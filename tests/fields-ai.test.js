@@ -211,7 +211,7 @@ test('pad spending: a live cap, a per-hold budget, a pause after a loss and no b
   run(m, 1);
   const ai = m.teams[0].ai;
   m.teams[0].flux = 1e6;
-  m.teams[0].tech = new Set(['armory', 'nanolab', 'siege']);
+  m.teams[0].tech = new Set(['armory', 'nanolab', 'siege', 'hold2', 'hold3']);
   m.fields.capture(0, 0);
   ai.step = O.ai.minStep;
   const f = () => m.fields.get(0);
@@ -249,7 +249,7 @@ test('the AI does not rebuild a pad structure lost under attack at once (one fie
   run(m, 1);
   const ai = m.teams[0].ai;
   m.teams[0].flux = 1e6;
-  m.teams[0].tech = new Set(['armory', 'nanolab', 'siege']);
+  m.teams[0].tech = new Set(['armory', 'nanolab', 'siege', 'hold2', 'hold3']);
   m.fields.capture(0, 0);
   ai.step = O.ai.minStep + 1;
   let built = 0;

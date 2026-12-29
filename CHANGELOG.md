@@ -12,6 +12,14 @@ A second map. Pick it under **Map** on the Play page, or when you create a match
 - Two long back roads skip the crossroads and come into each base through a rear gate, behind the stronghold.
 - Control Fields stand on the crossroads and halfway along each back road.
 
+## Higher ground · v0.2 · 29 December 2026
+
+### New
+- The stronghold can be raised to II and III. The commander researches each tier there, the other team is told, and the building grows to show it.
+
+### Changed
+- Your race's second unit and the Breach Ram now need Stronghold II. The top unit and the Bastion Cannon need Stronghold III.
+
 ## Marks of service · v0.2 · 29 December 2026
 
 ### New
