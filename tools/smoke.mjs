@@ -2823,7 +2823,7 @@ try {
   // staggers the rival, a lost and a won duel lead to the next round without a deploy screen, J changes the rival's level.
   await scenario(browser, 'duel-yard', async (page) => {
     await page.goto(base);
-    await setPrefs(page, { role: 'commander', team: 'auto', nolock: true, duelLevel: 2 });   // the menu's seat does not matter here
+    await setPrefs(page, { role: 'commander', team: 'auto', nolock: true, duelLevel: 2, yardMode: 'duel' });   // the menu's seat does not matter here
     await page.goto(base);
     await page.click('#play-duel');
     const D = (fn, arg) => page.evaluate(fn, arg);
@@ -2889,6 +2889,46 @@ try {
     if (slam.k !== 'slam' || slam.charge !== 50) throw new Error(`Q should slam and cost 50: ${JSON.stringify(slam)}`);
     await page.waitForTimeout(150);
     await page.screenshot({ path: path.join(out, 'duel-yard-extra.png') });
+  });
+
+  // The practice yard's other half: the dummy, the action book, the setup sheet with gear that grants an action, and back to the duel.
+  await scenario(browser, 'practice-yard', async (page) => {
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 0, nolock: true, profession: 'aegis' });
+    await page.goto(base);
+    // Settings: a bar per profession, arranged before a match, is the one the yard shows.
+    await page.click('.menu-nav [data-tab=settings]');
+    await page.click('.hb-profs [data-prof=aegis]');
+    await page.click('.hb-book [data-action="prof.aegis.secondwind"]');
+    await page.click('.hb-bar [data-slot="5"]');
+    await page.locator('.hb-bar [data-slot="1"]').dragTo(page.locator('.hb-bar [data-slot="2"]'));
+    await page.screenshot({ path: path.join(out, 'hotbar-settings.png') });
+    await page.click('button:has-text("Try it in the practice yard")');
+    const D = (fn, arg) => page.evaluate(fn, arg);
+    await page.waitForFunction(() => window.starfall?.game?.net.match.practice && window.starfall.game.soldier.alive, null, { timeout: 90000 });
+    await page.waitForTimeout(1500);
+    const seen = await D(() => ({ panel: document.getElementById('practice-panel')?.innerText, bar: document.querySelector('[data-hud-panel="action-bar"]')?.offsetWidth ?? 0, sheet: !document.getElementById('respawn').hidden }));
+    if (!/Training dummy/.test(seen.panel) || !/600 \/ 600/.test(seen.panel) || !seen.bar || seen.sheet) throw new Error(`the yard should open on the dummy with the action bar: ${JSON.stringify(seen)}`);
+    const bar = await D(() => window.starfall.game.actionBar.layout);
+    if (bar['5'] !== 'prof.aegis.secondwind' || bar['2'] !== 'melee.dash' || bar['1'] !== 'melee.stagger') throw new Error(`the bar arranged in Settings: ${JSON.stringify(bar)}`);
+    await page.screenshot({ path: path.join(out, 'practice-yard.png') });
+    await page.keyboard.press('KeyN'); await page.waitForTimeout(400);
+    const book = await page.innerText('.ab-book');
+    if (!/Provoke/.test(book) || !/Shockwave/.test(book)) throw new Error(`the action book: ${book}`);
+    await page.screenshot({ path: path.join(out, 'practice-yard-book.png') });
+    await page.keyboard.press('KeyN');
+    await page.keyboard.press('F9'); await page.waitForTimeout(400);
+    const chest = page.locator('.pr-sheet label:has(span:text-is("Chest")) select');
+    await chest.selectOption({ label: await chest.locator('option', { hasText: 'Graven' }).first().innerText() });
+    await page.waitForFunction(() => { const g = window.starfall.game; return g.net.match.actions.available(g.net.match.players.get(g.myId)).includes('gear.shockwave'); }, null, { timeout: 30000 });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(out, 'practice-yard-setup.png') });
+    await page.locator('.pr-sheet label:has(span:text-is("Profession")) select').selectOption('herald');
+    await page.waitForFunction(() => { const g = window.starfall?.game; return g?.net.match.practice && g.net.match.players.get(g.myId)?.prof === 'herald' && g.soldier.alive; }, null, { timeout: 90000 });
+    await page.click('#practice-panel button:has-text("Duel a rival")');
+    await page.waitForFunction(() => window.starfall?.game?.net.match.duel, null, { timeout: 90000 });
+    await page.click('#duel-panel button:has-text("Training dummy")');
+    await page.waitForFunction(() => window.starfall?.game?.net.match.practice, null, { timeout: 90000 });
   });
 
   // The landing page: every page opens and shows its content, settings changed here hold in a battle, and the welcome comes once.

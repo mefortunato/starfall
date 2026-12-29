@@ -3,6 +3,15 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## Practice yard and hotbars · v0.2 · 29 December 2026
+
+### New
+- **Settings** has a **Hotbars** page: arrange one action bar for each profession before a match.
+- A **training dummy** to try your profession, hotbar and gear on. Swap gear from your workshop stash or the free catalog while you are there.
+
+### Changed
+- The Duel Yard is now the **Practice yard**: pick the training dummy, or duel a rival as before.
+
 ## Both maps online · v0.2 · 29 December 2026
 
 ### Changed

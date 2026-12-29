@@ -1832,6 +1832,10 @@ below the §16.7 goal, to be fixed by movement or a longer stagger. The model sa
 
 M.1 is the gate: if the duel is not fun, the rest will not save it.
 
+**Practice yard (2026-12-29).** The Duel Yard and a training dummy are one place on the menu (owner's choice over two). The rival side keeps the duel's even
+rules. The dummy side (`systems/practice.js`) runs the soldier's real kit: profession, every extra move, inventory gear with no budget, the saved action bar.
+The dummy stands, can hold its guard and mends itself. Not in it: perk actions (drafted per battle), Recall and Scout Beacons, and anything that needs a building.
+
 **M.1 as built (2026-12-22, prototype).** Lives behind the match setting `guard`, which only the Duel Yard turns on: the normal
 game is unchanged. Numbers are in `guard-data.js` and `duel-data.js`; they win over the sketch above. What measuring changed:
 

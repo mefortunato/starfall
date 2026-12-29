@@ -370,6 +370,16 @@ export default function inventory(match) {
     changed(p);
   }
 
+  /** Swap the soldier gear a person wears for `gear.eq` (the practice yard only: no budget, no zone). Returns an error text or null. */
+  function setGear(p, gear) {
+    const g = parseGear(gear);
+    if (typeof g === 'string') return g;
+    const s = state(p);
+    for (const [slot, arr] of Object.entries(s.inv.eq)) for (let i = 0; i < arr.length; i++) arr[i] = g.eq[slot]?.[i] ? newItem(g.eq[slot][i], { found: false }) : null;
+    changed(p);
+    return null;
+  }
+
   // ---- effects
 
   function nearOwnPylon(p, radius) {
@@ -382,7 +392,7 @@ export default function inventory(match) {
 
   const api = {
     crates, newItem, spawnCrate, removeCrate, invOf: (p) => state(p).inv, wornOf, equipped, modulesOf, programOf, utilityOf,
-    chargesOf, useCharge, give, pickup, drop, equip, canEquipNow, canMoveNow, changed, deathDropStats: stats,
+    chargesOf, useCharge, give, pickup, drop, equip, canEquipNow, canMoveNow, changed, setGear, deathDropStats: stats,
   };
   match.inventory = api;
 

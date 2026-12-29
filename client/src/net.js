@@ -40,10 +40,10 @@ export function connectOnline(onMessage, onClose) {
   };
 }
 
-export async function startSolo({ seed, soldiers, skill, settings, duel, units, extras, gap, training, watch }, onMessage) {   // duel: a level 1..5 (units: mine and the rival's), for the Duel Yard instead of a battle; training: the training match; watch: no seat, a spectator of a bots-only battle
+export async function startSolo({ seed, soldiers, skill, settings, duel, units, extras, gap, training, practice, watch }, onMessage) {   // practice: what the training dummy's yard starts with   // duel: a level 1..5 (units: mine and the rival's), for the Duel Yard instead of a battle; training: the training match; watch: no seat, a spectator of a bots-only battle
   const { Match } = await import('../../shared/game/match.js');
   const log = (m) => console.log(m);
-  const match = new Match(training ? (await import('../../shared/game/systems/training.js')).trainingOptions({ seed, log }) : duel ? (await import('../../shared/game/systems/duel.js')).yardOptions({ seed, level: duel, units, extras, gap, log }) : { seed, soldiers, skill, settings, log });
+  const match = new Match(training ? (await import('../../shared/game/systems/training.js')).trainingOptions({ seed, log }) : practice ? (await import('../../shared/game/systems/practice.js')).practiceOptions({ seed, setup: practice, log }) : duel ? (await import('../../shared/game/systems/duel.js')).yardOptions({ seed, level: duel, units, extras, gap, log }) : { seed, soldiers, skill, settings, log });
   // Deliver asynchronously, like a network would, so handlers never re-enter the simulation.
   const inbox = [];
   let scheduled = false;
@@ -52,7 +52,7 @@ export async function startSolo({ seed, soldiers, skill, settings, duel, units, 
     inbox.push(msg);
     if (!scheduled) { scheduled = true; queueMicrotask(flush); }
   };
-  const recording = duel || training ? null : keepMatch(match, { name: watch ? 'Bots against bots' : 'Solo battle' });   // the battle as a replay, once it is over (replay-files.js)
+  const recording = duel || training || practice ? null : keepMatch(match, { name: watch ? 'Bots against bots' : 'Solo battle' });   // the battle as a replay, once it is over (replay-files.js)
   const client = watch ? match.addObserver(deliver) : match.addClient(deliver);
   if (watch) setTimeout(() => deliver({ ...match.observerWelcome(client), spectator: { delay: 0 } }), 0); // (once the caller holds the connection) only bots play: nobody to keep secrets from
   let last = performance.now(), acc = 0, paused = false;
