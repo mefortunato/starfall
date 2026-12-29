@@ -7,7 +7,7 @@ const ARM = { L: [[0.235, 0.8, Z], [0.32, 0.585, Z], [0.37, 0.42, Z], [0.39, 0.3
 
 export default {
   node: 'Junk_Brute', kind: 'junkBrute', raw: 'art/junk-brute/junk-brute-raw.glb',
-  build: { triangles: 6000, texture: 1024, quality: 86, fill: 0.16, smooth: 0, fps: 30, shines: (r, g, b) => r > 225 && g > 150 && b < 150 },
+  build: { triangles: 6000, texture: 1024, quality: 86, fill: 0.16, smooth: 0, fps: 30, shines: (r, g, b) => r > 185 && g > 140 && b < 140 },
   bones: {
     body: [null, [0, 0.44, Z]], chest: ['body', [0, 0.49, Z]], head: ['chest', [0, 0.83, Z]],
     arm: ['chest', ARM.L[0]], fore: ['arm', ARM.L[1]], hand: ['fore', ARM.L[2]], hip: ['body', LEG[0]], knee: ['hip', LEG[1]], foot: ['knee', LEG[2]],
