@@ -21,8 +21,8 @@ npm run dev          # http://localhost:3000, hot reload for the client
 The first time you open the game it offers **Training**: a guided match of about five minutes that takes you through both
 seats (walk, fight, guard, loot, build, order, siege). You can skip any step (**F8**) or leave, and play it again from the menu; `/?training` goes straight there.
 
-The menu has six pages: **Play** (ways to play, side, seat, bots, team size), **Soldier** (race, look, profession), **Gear**
-(your stash and the workshop with an account, the solo armory without one), **How to play**, **What's new** (`CHANGELOG.md`) and **Settings**
+The menu has eight pages: **Play** (ways to play, side, seat, bots, team size), **Soldier** (race, look, profession), **Gear**
+(your stash and the workshop with an account, the solo armory without one), **Career** (with an account: your wins, losses, kills and other totals, and every online match you played), **Replays**, **How to play**, **What's new** (`CHANGELOG.md`) and **Settings**
 (graphics, sound, combat options, every key). Sign in or create an account at the top right.
 
 Pick **Play solo against the AI** (the whole match runs in your browser) or **Join online battle** (the match runs on the server;
@@ -74,7 +74,9 @@ reports its state. If a server is full or online is off, the menu says so and so
 - **Privacy:** the server logs only match start and end, connection counts, refusals, `aim_flag` anti-cheat review flags (seed and player ID only, never names or IPs) and errors, as JSON lines on stdout.
   The logs never hold IP addresses (they are used in memory for rate limits and forgotten), player names or chat. Finished battles are
   saved as replays that anybody on the server can watch: they show the players' callsigns, never what was typed (`REPLAYS_KEEP=0` turns this off). Your
-  callsign, race and settings stay in your browser's local storage; there are no accounts, cookies or analytics. A
+  callsign, race and settings stay in your browser's local storage; there are no analytics. An account is optional and
+  asks for no email; for signed-in players the server keeps their stash and their match history (result, side, race,
+  profession, time, kills, deaths, assists, damage), which only they can see. A
   report stores only what you type, plus the diagnostics if you ticked the box.
 - **Licence:** the code is MIT (`LICENSE`). Where every asset comes from is in `docs/ASSETS.md`. Starfall uses only its
   own names, factions and designs (`npm test` runs an original-IP check). Changes per release: `CHANGELOG.md`.
@@ -397,4 +399,4 @@ The planned next layer (gear that carries over between matches, extraction-style
 
 - Lag compensation for hitscan (shots are checked against current, not past, positions)
 - More structures (vehicles, a research tree), more maps, area-of-interest filtering for big matches
-- Persistence: accounts, stats, unlockable cosmetics
+- Persistence: leaderboards, unlockable cosmetics

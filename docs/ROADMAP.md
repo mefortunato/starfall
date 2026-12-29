@@ -117,6 +117,12 @@ Note: P3.3 "Outposts" (control-field outposts) is a different thing from the aba
 | N.11b | **Weapon-range badge on the target plates** (owner request 2026-12-19). The aim's and the fighting target's plates carry a badge on their top right: "In range" (green), "Out of range" (amber) or "No sight" (red) for the weapon in hand, from the target frame's own measurement (the match's `canAttack` test); none for yourself or for a friend your weapon cannot heal or repair. Client only: bots already check range in the sim. | done (`hpbars-logic.js` `rangeState`, `hpbars-data.js` `plate.range`, `hpbars.js`, `targeting.js`; `tests/hpbars.test.js`; smoke `hpbars` checks the badge) |
 | C.1 | **One economy, one construction mode** (owner decision 2026-12-11). Removed the `classic` economy and `auto` construction and every option that selected them: `settings.economy` / `settings.construction`, `ECONOMY` / `CONSTRUCTION` env vars, the title-screen toggles (`client/src/match-options.js` deleted), the lobby create-form fields, sim `--economy` / `--construction`, smoke `?construction=auto`. **Done** (branch `wp/C1-one-economy`). As built: the gathered numbers are plain constants (`MATCH.strongholdIncome` 1.2, extractor 1.0, `MATCH.startFlux` 560; `INCOME` is gone); structures are always sites (`systems/construction.js` has no mode, the self-build path in `match.updateStructures` is deleted); the server drops retired settings from old clients (`RETIRED_SETTINGS`); tests use `opening: false` or `tests/helpers/sites.js` `finishSites(match)`; smoke uses an in-page `finishSites`. DESIGN 17.7 has the decision note. |
 
+## Track P: around the match (owner request 2026-12-29)
+
+| ID | What | Status |
+|---|---|---|
+| P.1 | **Player profiles and match history**: career totals, per-profession record and the list of online matches on a Career menu page (`server/career.js`, migration 006, `GET /api/profile`; `tests/career.test.js`, smoke `landing`, `draft`). Not built: viewing other players, leaderboards, captures / alien kills / healing (they follow the contribution score, §9) | review |
+
 ## Track L: lane maps and the Breach Ram (owner request 2026-12-19; DESIGN §8.7)
 
 | ID | Package | Status |

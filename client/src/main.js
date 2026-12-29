@@ -32,6 +32,7 @@ import { createReconnect } from './reconnect.js';
 import { RECONNECT } from './reconnect-data.js';
 import { createAccount, mountAccount } from './account.js';
 import { mountLobby, errorText } from './lobby.js';
+import { mountProfile } from './profile.js';
 import { mountPredeploy } from './predeploy.js';
 import { mountWorkshop } from './workshop.js';
 import { hudWindows } from './hud-windows.js';
@@ -188,12 +189,13 @@ const gearTabs = makeTabs({
 gearTabs.pane('stash').append($('workshop')); gearTabs.pane('armory').append($('armory'));
 $('gear-tabs').append(gearTabs.bar, gearTabs.body);
 const replaysUi = mountReplays(document.querySelector('.view[data-view=replays]'), { play: (getBlob, title) => playReplay(getBlob, title) });
+const profileUi = mountProfile(document.querySelector('.view[data-view=career]'), account, { onSignIn: () => accountUi.ask() });
 const settingsRoot = document.querySelector('.view[data-view=settings]');
 mountQualitySelector(settingsRoot);
 const landing = mountLanding({
   player: () => $('name').value.trim(),
   onTraining: () => playTraining(),
-  pages: { gear: { open: () => { if (!gearSeen && account.state().username) gearTabs.select('stash'); gearSeen = true; gearPages[gearTab].open(); }, close: () => gearPages[gearTab].close() }, replays: replaysUi, settings: mountSettings(settingsRoot, () => $('name').value.trim()) },
+  pages: { gear: { open: () => { if (!gearSeen && account.state().username) gearTabs.select('stash'); gearSeen = true; gearPages[gearTab].open(); }, close: () => gearPages[gearTab].close() }, career: profileUi, replays: replaysUi, settings: mountSettings(settingsRoot, () => $('name').value.trim()) },
 });
 const goArmory = () => { gearSeen = true; landing.go('gear'); gearTabs.select('armory'); };
 $('gear-line').onclick = goArmory;
