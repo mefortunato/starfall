@@ -16,7 +16,7 @@ and `docs/AGENTS.md` describe the older single-coordinator setup.
 **Needs people (built, not yet judged):** movement (V.19), melee units and profession extras (M.2, X.1), swing assist and race
 balance one on one (X.6, X.7), war room balance (W.6), training with beginners (T.3), gambit tuning (Track X), lane widths (L.1),
 perk picker and card numbers (R.4), running look (M.3e), frame rate on real GPUs and a Chromebook (V.8, V.16, V.18).
-**Not built:** Tamer and Requisition perk capstones and Blitz's instant relay (§7.3);
+**Not built:** Blitz's instant relay (§7.3).
 The Window Intel and Deep Scan modules and the contribution score's captures, field defence, alien kills, healing and repair
 are built (2026-12-29); they need a playtest.
 **Owner items:** the playtests above. The live server is connected to Turso (owner, 2026-12-29).
@@ -94,7 +94,7 @@ Goal: neutral alien nests, team-wide alien XP, commander perk cards, and escalat
 
 | ID | Wave | Package | Owns | Touches | Depends on | Status |
 |---|---|---|---|---|---|---|
-| P2.4 | 2 | **XP and perks.** Team alien XP with catch-up, 10 levels, perk cards in 4 branches with capstones, `perk` message, 20 s auto-pick; perk effects through existing hooks. | `shared/game/systems/perks.js`, `shared/game/perks-data.js`, `tests/perks.test.js` | `systems/index.js` | P2.1 | done (`systems/perks.js`, `tests/perks.test.js`); Tamer and Requisition capstones and Blitz's instant relay are still stubs |
+| P2.4 | 2 | **XP and perks.** Team alien XP with catch-up, 10 levels, perk cards in 4 branches with capstones, `perk` message, 20 s auto-pick; perk effects through existing hooks. | `shared/game/systems/perks.js`, `shared/game/perks-data.js`, `tests/perks.test.js` | `systems/index.js` | P2.1 | done (`systems/perks.js`, `tests/perks.test.js`); Tamer and Requisition capstones built (`systems/tamer.js`, `systems/requisition.js`); Blitz's instant relay is still a stub |
 | P2.7 | 2 | **Client: perks and XP.** XP bar, level-up card picker for the commander, team notice of picks, threat-level display. | `client/src/systems/perks.js`, `.css` | `client/src/systems/index.js` | P2.4 message format | done (`client/src/systems/perks.js`) |
 | P2.8 | 3 | **AI for aliens** (folded into C.5). Bots hunt nests when idle and defend against raids; AI commander scores perk cards and sends hunting parties. | — | `bots.js`, `commander.js` | P2.1–P2.5 | done (folded into C.5): bots hunt nests and turn on raids, the AI commander picks perk cards |
 

@@ -55,7 +55,7 @@ export default function aliens(match) {
 
   // ---------------------------------------------------------------- spawning and dying
 
-  function spawn(type, x, z, { nest = null, threat = null, march = null, spare = null } = {}) {
+  function spawn(type, x, z, { nest = null, threat = null, march = null, spare = null, tamed = null, brain = null } = {}) {
     const def = ALIENS[type];
     if (!def) throw new Error(`unknown alien type ${type}`);
     const th = Math.max(1, threat ?? match.threat ?? 1);
@@ -77,12 +77,13 @@ export default function aliens(match) {
     a.ai = newBrain(ctx, x, z, march);
     a.pack = nest ? nestState.get(nest) ?? null : null; // the retaliation leash's group (A.5); camps set their own
     a.retalBy = null;
-    a.brain = def.brain ? BRAINS[def.brain] : null;
+    a.brain = brain ?? (def.brain ? BRAINS[def.brain] : null);
+    if (tamed !== null) Object.assign(a, { team: tamed, thrall: { tamed }, tamed }); // systems/tamer.js: on a faction's side from the start
     match.addEntity(a);
     byId.set(a.id, a);
     dirty = true;
-    match.broadcast({ t: 'alienadd', id: a.id, type: a.typeIndex, x: r1(x), y: r1(y), z: r1(z), nest });
-    a.brain?.init(a, brainEnv);
+    match.broadcast({ t: 'alienadd', id: a.id, type: a.typeIndex, x: r1(x), y: r1(y), z: r1(z), nest, ...(tamed !== null && { m: tamed }) });
+    a.brain?.init?.(a, brainEnv);
     return a;
   }
 
@@ -429,7 +430,8 @@ export default function aliens(match) {
 
 
   match.aliens = {
-    spawn, list: () => { list(); return wild; }, refresh() { dirty = true; }, byId: (id) => byId.get(id) ?? null, kill: (a, killer = null) => kill(a, killer), despawn,
+    spawn, list: () => { list(); return wild; }, all: () => list(), // all: the compelled and tamed ones too
+    refresh() { dirty = true; }, byId: (id) => byId.get(id) ?? null, kill: (a, killer = null) => kill(a, killer), despawn,
     nests: () => [...nestState.values()].map((n) => ({ id: n.id, kind: n.kind, alive: n.alive, regrowAt: n.regrowAt })),
     /** The nest an alien belongs to: { id, kind, x, z, radius, side, core (the Broodmother or null), members (live Set, read-only) } or null. */
     nestOf: (a) => (a?.nest ? nestState.get(a.nest) ?? null : null),
@@ -474,7 +476,7 @@ export default function aliens(match) {
       if (!byId.size && !nestState.size) return undefined;
       return {
         types: ALIEN_TYPES,
-        aliens: list().map((a) => [a.id, a.typeIndex, r1(a.pos.x), r1(a.pos.y), r1(a.pos.z), r2(a.yaw), r2(a.hp / a.maxHp), a.dormant ? 1 : 0]),
+        aliens: list().map((a) => [a.id, a.typeIndex, r1(a.pos.x), r1(a.pos.y), r1(a.pos.z), r2(a.yaw), r2(a.hp / a.maxHp), a.dormant ? 1 : 0, a.tamed ?? null]),
         nests: [...nestState.values()].map((n) => ({ id: n.id, x: n.x, z: n.z, kind: n.kind, alive: n.alive })),
       };
     },

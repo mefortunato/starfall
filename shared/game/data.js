@@ -178,6 +178,11 @@ export const POWERS = {
     names: ['Blackout', 'Fuse Popper'], cost: 220, cooldown: 110, radius: 28, req: ['siege'], tech: 'blackout',
     blurb: 'Enemy turrets around a spot stop firing for 10 s. Time it with an assault.',
   },
+  // systems/requisition.js. `perk`: only a team holding that card has the power.
+  supply: {
+    names: ['Supply Drop', 'Care Package'], cost: 250, cooldown: 120, delay: 4, radius: 4, perk: 'logistics.requisition',
+    blurb: 'Drops a crate of Tier 3 gear on a spot 4 s later. Anyone can loot it.',
+  },
 };
 export const POWER_IDS = Object.keys(POWERS);
 export const powerName = (id, team) => POWERS[id].names[TEAMS[team].faction === 'aurex' ? 0 : 1];
