@@ -2,17 +2,17 @@
 import { both, feet, wave, cosine } from './lib.mjs';
 const WIDE = both({ step_foot: [0.02, 0, 0] });
 // The cannon level, the shield in front of the chest.
-const GUARD = { armL: [-0.45, 0, -0.1], foreL: [-0.75, 0.35, 0], armR: [-0.55, 0, 0.3], foreR: [-0.85, 0, 0.1] };
+const GUARD = { armL: [-0.4, -0.1, -0.05], foreL: [0.05, -0.9, 0], armR: [-0.45, 0, 0.35], foreR: [-1.35, 0.4, 0.1] };
 
 export const escortClips = (stride) => ({
   Idle: { dur: 4, pose: (t) => ({ at: [0, -0.008 - 0.004 * wave(t), 0], chest: [0.02 + 0.012 * wave(t), 0.05 * wave(t, 0.2), 0], head: [0, 0.4 * wave(t), 0], armL: [-0.2 + 0.02 * wave(t, 0.1), 0, -0.05], foreL: [-0.35, 0.15, 0], armR: [-0.1 + 0.02 * wave(t, 0.3), 0, 0.15], foreR: [-0.3, 0, 0], ...WIDE }) },
   // A heavy tread: the weight drops on each step, the shield stays up.
   Walk: { dur: 0.9, pose: (p) => ({ at: [0.02 * wave(p), -0.018 - 0.014 * cosine(p, 0.05, 2), 0], body: [0.05, 0.08 * cosine(p), 0.04 * wave(p)], chest: [0.04, -0.14 * cosine(p), -0.03 * wave(p)], head: [-0.06, 0.06 * cosine(p), 0],
-    ...GUARD, armL: [-0.45 + 0.08 * cosine(p), 0, -0.1], armR: [-0.4 - 0.12 * cosine(p), 0, 0.3],
+    ...GUARD, armL: [-0.4 + 0.08 * cosine(p), 0, -0.1], armR: [-0.4 - 0.12 * cosine(p), 0, 0.3],
     ...feet(p, { footL: 0, footR: 0.5 }, stride, { down: 0.58, lift: 0.07, roll: 0.3, max: 0.17 }) }) },
   Shoot: { dur: 0.45, keys: [
     [0, { ...GUARD, ...WIDE }],
-    [0.07, { at: [0, -0.015, -0.03], chest: [-0.1, -0.12, 0], ...GUARD, armR: [-0.35, 0, 0.3], foreR: [-1.2, 0, 0.1], ...WIDE }],
+    [0.07, { at: [0, -0.015, -0.03], chest: [-0.1, -0.12, 0], ...GUARD, armR: [-0.35, 0, 0.3], foreR: [-1.65, 0.4, 0.1], ...WIDE }],
     [0.45, { ...GUARD, ...WIDE }]] },
   Hit: { dur: 0.35, keys: [[0, GUARD], [0.09, { at: [0, -0.015, -0.025], chest: [-0.14, 0.16, 0.04], head: [-0.15, 0.1, 0], ...GUARD, armL: [-0.7, 0, 0] }], [0.35, GUARD]] },
   // The knees give, then it topples backwards behind its shield.

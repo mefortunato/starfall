@@ -46,6 +46,7 @@ export const OWN_MODELS = Object.freeze([
   { name: 'Hauler', url: '/models/hauler.glb' },
   { name: 'Skimmer', url: '/models/skimmer.glb' },
   { name: 'Scrap_Hornet', url: '/models/scrap-hornet.glb' },
+  { name: 'Warden_Aurex', url: '/models/warden-aurex.glb' },
 ]);
 
 const BIG = { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Punch', hit: 'HitReact', death: 'Death' };
@@ -95,12 +96,13 @@ export const CREATURE_MODELS = Object.freeze({
   // The Warband (V.21, unit-model.js), in the colours of their faction. hoverAt: m the lowest point floats above the ground; jet: an engine's flame.
   skimmer: { model: 'Skimmer', height: 1.4, gain: 1.1, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, walk: 'Fly', attack: 'Shoot' }, stride: 10, strike: 0.3, shadow: 0.8, flash: '#e64d33', barY: 2.1, hover: true, hoverAt: 0.45, jet: { at: [0, 0.64, 0.93], size: 0.3, color: '#1f9fe0', bone: 'body' } },
   scrapHornet: { model: 'Scrap_Hornet', height: 1.1, gain: 1.3, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, walk: 'Fly', attack: 'Shoot' }, stride: 10, strike: 0.3, shadow: 0.8, flash: '#e64d33', barY: 2.0, hover: true, hoverAt: 0.45, jet: { at: [0, 0.6, 1.24], size: 0.24, color: '#e0701f', bone: 'body' } },
+  wardenAurex: { model: 'Warden_Aurex', height: 2.5, gain: 1.15, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, attack: 'Shoot' }, stride: 2.4, strike: 0.15, shadow: 1.1, flash: '#e64d33', barY: 2.8 },
   // The commander's hired worker (V.21, worker-model.js). Its two looping jobs are clip states of their own.
   hauler: { model: 'Hauler', height: 1.95, gain: 1.4, tint: '#ffffff', glow: ['#ffffff', 1], clips: { ...BEAST, run: 'Run', attack: 'Dig', dig: 'Dig', weld: 'Weld' }, stride: 1.2, runSpeed: 3, runStride: 2.5, strike: 0.6, shadow: 0.55, flash: '#e64d33', barY: 2.15, paint: { over: 1.25, full: 1.7, bright: 0.95, glow: true } },
 });
 
 /** The models of the Warband by unit kind: [Aurex, the Unbound]. null: no model of its own yet, the procedural machine stays (unit-model.js). */
-export const UNIT_LOOKS = Object.freeze({ skimmer: ['skimmer', 'scrapHornet'], warden: [null, null], crawler: [null, null] });
+export const UNIT_LOOKS = Object.freeze({ skimmer: ['skimmer', 'scrapHornet'], warden: ['wardenAurex', null], crawler: [null, null] });
 export const UNIT_VIEW = Object.freeze({
   bob: 0.1,                          // m a hovering unit rises and sinks
   shootTime: 0.35,                   // s its shot clip takes
