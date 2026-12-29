@@ -1,5 +1,5 @@
 // Synthesized sound (R0.9): every sound is built at play time from the recipes in sfx-data.js with WebAudio oscillators and
-// filtered noise. No audio files, no network. Mixer: master / effects / ambient sliders and a mute, saved in localStorage.
+// filtered noise. No audio files, no network. Mixer: master / effects / music / ambient sliders and a mute, saved in localStorage.
 // Safe by design: with no AudioContext (tests, headless, old browsers) every call is a silent no-op and nothing throws.
 // Browsers only start audio after a user gesture, so the context is created and resumed on the first pointer or key press.
 //
@@ -15,7 +15,7 @@ import { getQuality, onQualityChange } from './quality.js';
 const hasWindow = typeof window !== 'undefined';
 const store = () => { try { return globalThis.localStorage || null; } catch { return null; } };
 
-let ctx = null, master = null, fxBus = null, ambBus = null, noise = null, ambient = null;
+let ctx = null, master = null, fxBus = null, ambBus = null, musBus = null, noise = null, ambient = null;
 let listener = { x: 0, y: 0, z: 0 }, yaw = null;
 let mix = (() => { try { return sanitizeMix(JSON.parse(store()?.getItem(MIX_KEY) ?? 'null')); } catch { return { ...MIX_DEFAULTS }; } })();
 const limiter = makeLimiter();
@@ -31,6 +31,7 @@ function applyMix() {
   master.gain.setTargetAtTime(mix.muted ? 0 : mix.master * MASTER_GAIN, t, 0.02);
   fxBus.gain.setTargetAtTime(mix.effects, t, 0.02);
   ambBus.gain.setTargetAtTime(mix.ambient, t, 0.05);
+  musBus.gain.setTargetAtTime(mix.music, t, 0.05);
 }
 
 function init() {
@@ -42,6 +43,8 @@ function init() {
     master = ctx.createGain();
     fxBus = ctx.createGain();
     ambBus = ctx.createGain();
+    musBus = ctx.createGain();
+    musBus.connect(master);
     fxBus.connect(master);
     ambBus.connect(master);
     master.connect(ctx.destination);
@@ -196,13 +199,16 @@ try { onQualityChange(() => startAmbient()); } catch { /* quality module unavail
 export function setListener(p, facingYaw = null) { listener = p; yaw = facingYaw; }
 
 export const getMix = () => ({ ...mix });
-/** Change mixer values ({ master, effects, ambient, muted }); applied at once and saved. */
+/** Change mixer values ({ master, effects, music, ambient, muted }); applied at once and saved. */
 export function setMix(patch) {
   mix = sanitizeMix({ ...mix, ...patch });
   applyMix();
   try { store()?.setItem(MIX_KEY, JSON.stringify(mix)); } catch { /* private mode */ }
   return getMix();
 }
+
+/** Where the soundtrack plays (systems/music.js): { ctx, bus }, or null while audio is not running or the music cannot be heard. */
+export const musicOut = () => (running() && !mix.muted && mix.music > 0 && mix.master > 0 ? { ctx, bus: musBus } : null);
 
 /** Audio state for tests and the options screen: 'running', 'suspended' or 'unavailable' (no AudioContext yet or at all). */
 export const audioState = () => (ctx ? ctx.state : 'unavailable');

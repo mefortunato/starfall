@@ -385,7 +385,7 @@ export function mountKeybindScreen(ctl, root, { inline = false } = {}) {
       const snd = h('section', 'cb-options');
       snd.append(h('h3', null, 'Sound'));
       const mix = getMix();
-      for (const [k, label] of [['master', 'Master volume'], ['effects', 'Effects'], ['ambient', 'Ambient']]) {
+      for (const [k, label] of [['master', 'Master volume'], ['effects', 'Effects'], ['music', 'Music'], ['ambient', 'Ambient']]) {
         const row = h('label', 'cb-opt'), r = h('input');
         r.type = 'range'; r.min = 0; r.max = 100; r.step = 1; r.value = Math.round(mix[k] * 100);
         r.dataset.sound = k;

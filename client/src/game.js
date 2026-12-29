@@ -503,6 +503,7 @@ export class Game {
   /** A `hit` event: I attacked (or healed), or I was attacked. */
   onHit(msg) {
     const mine = msg.a === `p${this.myId}`;
+    for (const sys of this.systems) sys.onHit?.(msg);
     if (mine && this.inputMode?.ownHit?.(msg)) return;   // systems/aim.js shows its own merged hit feedback (and the combat text) for hitscan shots
     this.combatText.onHit(msg);
     if (mine) {

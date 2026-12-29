@@ -39,6 +39,7 @@ export default function escalation(game) {
 
   return {
     id: 'escalation',
+    level: () => level,
     onWelcome(d) { if (d) { level = d.level; next = d.next; breachAt = d.breachAt ?? null; } render(); },
     messages: { threat(msg) { level = msg.level; next = msg.next; render(); } },
     frame() { render(); },
