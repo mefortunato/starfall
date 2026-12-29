@@ -3,11 +3,14 @@
 export const WAR = {
   think: 2,               // s between decisions
   reserve: 40,            // flux it keeps after paying for a job
-  saveMax: 40,            // s it holds the build order back for one job at most, then lets it build again
+  saveMax: 40,            // s it holds the build order back for one job at most, then lets it build again (a plan entry's `save` overrides it)
   saveRest: 30,           // s before it may hold it back for the next one
   // The job plan, in order. step: build-order steps done; time: match seconds; n: how many units of the kind to keep alive.
   plan: [
     { job: 'train.skimmer', step: 5, n: 1 },
+    // Stronghold II and III come before what follows them in the plan: the commander saves for them (longer than for a unit).
+    { job: 'tech.hold2', step: 5, time: 240, save: 120 },
+    { job: 'tech.hold3', step: 11, time: 600, save: 120 },
     { job: 'tech.cargo', step: 6 },
     { job: 'mk2', type: 'extractor', step: 8, n: 1 },
     { job: 'train.warden', step: 9, n: 1 },

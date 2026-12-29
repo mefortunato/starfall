@@ -41,7 +41,7 @@ export function nextJob(ai) {
       sites = ai.own(r.at);
     }
     const s = sites.find((x) => !pr.jobs(x.id).length && !pr.check(team, x.id, job, { price: false }));
-    if (s) return { sid: s.id, job, cost: jobDef(job, s.type).cost };
+    if (s) return { sid: s.id, job, cost: jobDef(job, s.type).cost, save: q.save };
   }
   return null;
 }
@@ -52,7 +52,7 @@ export function warSaving(ai) {
   if (!ai.warJob || ai.homeAlarm) return false;
   if (now < (ai.saveRestUntil ?? 0)) return false;
   if (ai.savingSince === undefined || ai.savingSince === null) { ai.savingSince = now; warStats(ai).saves++; }
-  if (now - ai.savingSince <= WAR.saveMax) return true;
+  if (now - ai.savingSince <= (ai.warJob.save ?? WAR.saveMax)) return true;
   ai.savingSince = null; ai.saveRestUntil = now + WAR.saveRest;
   return false;
 }

@@ -2130,7 +2130,7 @@ try {
     await page.waitForTimeout(3000);
     await page.evaluate(() => {
       const g = window.starfall.game, m = g.net.match;
-      m.teams[g.team].tech.add('armory'); // unlock the second unit (Arc Blade) for the team
+      m.teams[g.team].tech.add('armory'); m.teams[g.team].tech.add('hold2'); // unlock the second unit (Arc Blade) for the team
       m.players.get(g.myId).credits = 900;
       g.hud.pick({ unit: 2, primary: null });
     });

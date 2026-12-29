@@ -108,17 +108,26 @@ reports its state. If a server is full or online is off, the menu says so and so
 | Structure | Cost | Needs | Does |
 |---|---|---|---|
 | Flux Extractor / Flux Rig | 120 | a flux well | +flux income (1.0/s) |
-| Armory / Gunworks | 200 | | Carbine and Scattergun (Deadeye), Frag Grenades, your race's second unit |
+| Armory / Gunworks | 200 | | Carbine and Scattergun (Deadeye), Frag Grenades; allows Stronghold II and your race's higher units |
 | Nanotech Lab / Nano Den | 240 | | Nano Mender (Lifewright and Dronewright: heal allies, repair structures), Rail Lance (Deadeye), Recall Beacon |
-| Siege Foundry / Wrecking Yard | 300 | Armory | Breach Ram, Bastion Cannons |
+| Siege Foundry / Wrecking Yard | 300 | Armory | Breach Ram (with Stronghold II), Bastion Cannons (with III) |
 | Field Relay / Rally Totem | 150 | | Territory + forward spawn (max 3) |
 | Sentry Turret / Scrap Sentry | 90 | | Fast short-range turret |
-| Bastion Cannon / Hellmouth | 220 | Siege Foundry | Long-range explosive turret |
+| Bastion Cannon / Hellmouth | 220 | Siege Foundry + Stronghold III | Long-range explosive turret |
 | Barrier Wall / Barricade | 30 | | 10 m wall section; blocks movement and shots |
 | Shield Pylon / Ward Pylon | 160 | Nanotech Lab | Halves damage to friendly structures nearby |
 | Ore Depot / Scrap Cache | 80 | an ore seam within 32 m | Forward drop-off for ore (max 3, key **0**); needs no territory |
 
-Armory and Nanotech Lab together unlock the **Rail Lance** and every race's **top unit**. Commander powers: **Orbital Lance / Skyfall Barrage**
+Armory and Nanotech Lab together unlock the **Rail Lance**.
+
+**Stronghold tiers.** The commander researches them by selecting the stronghold. Both teams are told, and the stronghold grows to show it.
+
+| Tier | Cost, time | Needs | Opens |
+|---|---|---|---|
+| Stronghold II / War Hall II | 600 flux, 60 s | Armory | your race's second unit; the Breach Ram (with a Siege Foundry) |
+| Stronghold III / War Hall III | 1200 flux, 90 s | II, and a Nanotech Lab or a Siege Foundry | the top unit; the Bastion Cannon (with a Siege Foundry) |
+
+Commander powers: **Orbital Lance / Skyfall Barrage**
 (delayed bombardment, 350 flux) and **Nano Surge / Patch Wave** (heals soldiers and repairs structures, 200 flux).
 
 ### AI
@@ -268,8 +277,8 @@ player can beat two careless ones; numbers still win when both sides play alike.
   | Unit | Needs | Price per deploy | Plays |
   |---|---|---|---|
   | First: Picket, Hewer, Glint, Darter | nothing | free | **Quick:** by far the fastest swing, the fastest guard, the weakest blow; full speed |
-  | Second: Shieldhand, Bulwarker, Lattice Guard, Talonguard | Armory | ¤ 150 | **Steady:** the best guard; a well-timed guard makes your next swing hit 30% harder; +60 health |
-  | Top: Groundbreaker, Deepcrusher, Null Bearer, Skyfaller | Armory + Nanotech Lab | ¤ 350 | **Crushing:** slow, wide, very hard swings that hit up to three and push through a guard; slow to guard, 10% slower on foot; +130 health |
+  | Second: Shieldhand, Bulwarker, Lattice Guard, Talonguard | Stronghold II + Armory | ¤ 150 | **Steady:** the best guard; a well-timed guard makes your next swing hit 30% harder; +60 health |
+  | Top: Groundbreaker, Deepcrusher, Null Bearer, Skyfaller | Stronghold III + Armory | ¤ 350 | **Crushing:** slow, wide, very hard swings that hit up to three and push through a guard; slow to guard, 10% slower on foot; +130 health |
 
 - **Swinging and guarding.** A swing has a visible windup, then hits whoever is in front of you within about 3.5 m. There is no hit roll, and
   you can move while you swing. **Hold the left mouse button** to keep attacking at your unit's pace. Hold **right mouse** (or **J**) to **guard**: raise it just before the blow lands and the attacker
