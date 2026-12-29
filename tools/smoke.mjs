@@ -952,7 +952,7 @@ try {
     await deployKey(page);
     await fastForward(page, 5);
     await page.keyboard.press('KeyI');
-    await page.waitForSelector('.gw-panel .gw-tabs', { timeout: 10000 });
+    await page.waitForSelector('.gw-panel .gw-tabs', { timeout: 60000 }); // without a GPU and beside two other workers it can take more than 10 s
     await tabsFit('.gw-panel', '.gw-panel .gw-tabs .ui-tab', 'gear window');
   });
 
