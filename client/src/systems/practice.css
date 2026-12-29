@@ -1,0 +1,19 @@
+/* The practice yard's dummy mode (systems/practice.js): the dummy's panel at the top, the setup sheet on the right. */
+#practice-panel { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 14px; background: #0b1118c7; border: 1px solid #ffffff24; min-width: 340px; }
+#practice-panel .pr-top { display: flex; align-items: baseline; gap: 14px; }
+#practice-panel .pr-meter { font-size: 12px; opacity: 0.85; font-variant-numeric: tabular-nums; }
+#practice-panel .pr-hp { align-self: stretch; height: 7px; background: #ffffff14; border: 1px solid #ffffff2e; }
+#practice-panel .pr-hp i { display: block; height: 100%; background: #ff9a4d; transition: width 0.12s; }
+#practice-panel .pr-row { display: flex; gap: 6px; pointer-events: auto; }
+#hud .pr-sheet { right: 16px; left: auto; top: 16px; transform: none; width: 360px; max-height: calc(100vh - 200px); overflow-y: auto; padding: 12px 14px; pointer-events: auto; z-index: 32; }
+.pr-sheet[hidden] { display: none; }
+.pr-sheet header { display: flex; justify-content: space-between; align-items: baseline; }
+.pr-sheet h2 { margin: 0; font-size: 16px; color: #a6dcea; letter-spacing: 0.1em; }
+.pr-sheet h3 { margin: 12px 0 4px; font-size: 10px; letter-spacing: 0.2em; color: #9db0bf; font-weight: normal; text-transform: uppercase; }
+.pr-field { display: grid; grid-template-columns: 92px 1fr; gap: 8px; align-items: center; margin-top: 4px; font-size: 12px; }
+.pr-field select { min-width: 0; padding: 3px 4px; background: #0a1118; color: #e9eff3; border: 1px solid #a6dcea55; font-size: 12px; }
+.pr-note { margin: 6px 0; font-size: 11px; opacity: 0.65; }
+/* What a battle shows and the yard does not need. */
+body.practice-yard .hl-panel:not([data-hud-panel='practice-panel'], [data-hud-panel='action-bar'], [data-hud-panel='target-frame'], [data-hud-panel='combat-log'], #extra-bar, #vitals, #help, #chat),
+body.practice-yard #order-marker { display: none !important; }
+body.practice-yard #help { opacity: 1; color: #dbe7f2; text-shadow: 0 1px 3px #000, 0 0 6px #000; }

@@ -236,12 +236,19 @@ of staying alive with them, and attuned items never drop. Gear you brought stays
 (Shift keeps placing) · right-click to order the team to attack, defend or move there · Q/X/Y/U powers · M assault · J feint · K false order · E clear order ·
 Space back to base · click a building to inspect or demolish it · "Leave the chair" to fight.
 
-**Duel Yard (solo prototype):** a one-on-one blade duel against a bot, built to practise swinging and guarding with any unit. Open it from the title screen
-or with `/?duel=1` to `/?duel=5` (the bot's level). **Left mouse** swings after a short windup, **right mouse** guards: raise it just before the
-blow lands to stagger the attacker, then strike. A guard drains stamina and is beaten by a guard break (**E**), which any quick hit
-interrupts. **F** lunges, **Shift** sprints, the wheel zooms out. **U** changes your unit, **I** the
-bot's unit and **J** the bot's level. **K** picks the profession whose extra moves you fight with and **L** the bot's (with **Shift**: the rank I to III); **Q** and **R** are
-those moves (for a Deadeye: gun or blade, and reload). **O** sets how far apart a round starts (5, 12, 20 or 40 m).
+**Practice yard (solo):** a walled ring, opened from the title screen (**Practice yard**), with two kinds of opponent.
+
+- **Training dummy** (`/?practice`): your profession with all its extra moves, your saved hotbar and any gear. The dummy never strikes, can hold its guard
+  up, and mends itself after 4 s without a hit; the panel shows the last hit and the damage of the last 10 s. **F9** opens the setup sheet: profession, unit,
+  gun, distance and gear, taken from your workshop stash (signed in) or the free catalog. Nothing worn here carries over. **N** opens the action book.
+- **Duel a rival** (`/?duel=1` to `/?duel=5`, the bot's level): a one-on-one blade duel on even terms. **Left mouse** swings after a short windup, **right
+  mouse** guards: raise it just before the blow lands to stagger the attacker, then strike. A guard drains stamina and is beaten by a guard break (**E**),
+  which any quick hit interrupts. **F** lunges, **Shift** sprints, the wheel zooms out. **U** changes your unit, **I** the bot's unit and **J** the bot's
+  level. **K** picks the profession whose extra moves you fight with and **L** the bot's (with **Shift**: the rank I to III); **Q** and **R** are those moves
+  (for a Deadeye: gun or blade, and reload). **O** sets how far apart a round starts (5, 12, 20 or 40 m).
+
+**Hotbars:** under **Settings** on the menu, arrange one action bar for each profession before a match, the same way the action book (**N**) does it in
+battle. Bars are saved in the browser for your callsign.
 
 **Sandbox Armory (solo):** on the menu, open **Gear** and **Solo armory** to practise with any gear. Pick a gear budget
 (Fresh 0 · Skirmish 8 · Veteran 24 · Unlimited), then fill your soldier slots (6 armor pieces, 3 implant sockets, two weapon mods, a

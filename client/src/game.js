@@ -151,7 +151,7 @@ export class Game {
     const at = this.map.bases[this.team];
     this.world.warmUp(new THREE.Vector3(at.x, 0, at.z), 3);
     this.lighting.syncMaterials();
-    const scripted = this.scripted = !!(welcome.sys?.duel || welcome.sys?.training);   // the Duel Yard and the training match speak for themselves
+    const scripted = this.scripted = !!(welcome.sys?.duel || welcome.sys?.practice || welcome.sys?.training);   // the practice yard and the training match speak for themselves
     if (this.spectating && !net.replay) this.hud.toast(SPECTATE_TEXT.welcome, 'info', 6000);
     else if (!scripted && !this.spectating) this.hud.toast(`You fight for ${this.teamDef.name}. ${this.teamDef.motto}`, 'info', 6000);
     if (!scripted && !this.spectating) this.hud.chat(null, `Battle on map ${this.seed}. Destroy the enemy ${structureName('stronghold', 1 - this.team)} to win.`, 'sys');

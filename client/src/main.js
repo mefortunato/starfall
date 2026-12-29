@@ -29,6 +29,9 @@ import { TRAINING } from '../../shared/game/training-data.js';
 import { getRace } from '../../shared/races.js';
 import { versionLabel } from './version.js';
 import { loadRememberedLoadout } from './keybinds.js';
+import { setYardHost } from './yard-context.js';
+import { loadPracticeSetup } from './practice-setup.js';
+import { mountHotbarSettings } from './hotbar-settings.js';
 import { initQuality, getQuality, rendererOptions, applyToRenderer, applyToGame, onQualityChange, mountQualitySelector, setQuality, rendererBackend } from './quality.js';
 import { createReconnect } from './reconnect.js';
 import { RECONNECT } from './reconnect-data.js';
@@ -90,7 +93,7 @@ const prefs = {
 };
 $('name').value = localStorage.getItem('starfall.name') || '';
 const profPicker = createProfessionPicker($('prof-picker'), store.get('profession', null));
-profPicker.onChange((id) => store.set('profession', id));
+profPicker.onChange((id) => { store.set('profession', id); store.set('practiceProf', id); });
 const picker = createRacePicker($('race-picker'), $('race-preview'), localStorage.getItem('starfall.race'));
 loadModels();
 // The Soldier page: two tabs (ui-tabs.js); each tab's note shows the current pick, and the pairing of the two stays under them.
@@ -201,10 +204,18 @@ const replaysUi = mountReplays(document.querySelector('.view[data-view=replays]'
 const profileUi = mountProfile(document.querySelector('.view[data-view=career]'), account, { onSignIn: () => accountUi.ask() });
 const settingsRoot = document.querySelector('.view[data-view=settings]');
 mountQualitySelector(settingsRoot);
+const hotbars = mountHotbarSettings(settingsRoot, {
+  player: () => $('name').value.trim(),
+  profession: () => profPicker.profession,
+  onPractice: (prof) => { store.set('yardMode', 'dummy'); store.set('practiceProf', prof); playDummy(prof); },
+});
+let keysPage = null;
+const settingsPage = { open() { hotbars.open(); keysPage.open(); }, close() { hotbars.close(); keysPage.close(); } };
+keysPage = mountSettings(settingsRoot, () => $('name').value.trim());
 const landing = mountLanding({
   player: () => $('name').value.trim(),
   onTraining: () => playTraining(),
-  pages: { gear: { open: () => { if (!gearSeen && account.state().username) gearTabs.select('stash'); gearSeen = true; gearPages[gearTab].open(); }, close: () => gearPages[gearTab].close() }, career: profileUi, replays: replaysUi, settings: mountSettings(settingsRoot, () => $('name').value.trim()) },
+  pages: { gear: { open: () => { if (!gearSeen && account.state().username) gearTabs.select('stash'); gearSeen = true; gearPages[gearTab].open(); }, close: () => gearPages[gearTab].close() }, career: profileUi, replays: replaysUi, settings: settingsPage },
 });
 const goArmory = () => { gearSeen = true; landing.go('gear'); gearTabs.select('armory'); };
 $('gear-line').onclick = goArmory;
@@ -283,12 +294,12 @@ function startGame(welcome, msgQueue) {
     onReplay: () => { stop(); playReplay(lastBattle.blob, lastBattle.title); },
     onAgain: () => {
       if (net.replay) { net.replay.seek(0); net.replay.playing = true; return; }
-      const watched = !!game.spectating; stop(); if (watched) playWatch(); else if (inYard) playDuel(); else playSolo();   // (after the training match: a real battle)
+      const watched = !!game.spectating; stop(); if (watched) playWatch(); else if (inYard) playYard(); else playSolo();   // (after the training match: a real battle)
     },
   });
   applyToGame(game);
   tips?.dispose();
-  if (!welcome.spectator && !welcome.sys?.duel && !welcome.sys?.training) tips = mountTips(game);
+  if (!welcome.spectator && !welcome.sys?.duel && !welcome.sys?.practice && !welcome.sys?.training) tips = mountTips(game);
   for (const m of msgQueue) game.onMessage(m);
 }
 
@@ -358,6 +369,34 @@ async function playDuel(level = store.get('duelLevel', YARD.defaultLevel)) {
   net = await startSolo({ seed, duel: level, units: store.get('duelUnits', YARD.defaultUnits), extras: store.get('duelExtras', [null, null]), gap: store.get('duelGap', YARD.gap) }, router());
   net.send({ ...joinMessage(), role: 'soldier', loadout: undefined });
 }
+
+/** The practice yard's other half (DESIGN 17.19): the same ring with a training dummy, the player's own profession and gear. */
+async function playDummy(profession = store.get('practiceProf', profPicker.profession)) {
+  reconnect?.cancel(); reconnect = null; lobbyVia = null;
+  status('Raking the yard…');
+  disableButtons();
+  await Promise.all([rendererReady, loadModels()]);
+  inYard = true;
+  const seed = (store.get('soloSeed', 1000) + 1) >>> 0;
+  store.set('soloSeed', seed);
+  net = await startSolo({ seed, practice: loadPracticeSetup() }, router());
+  net.send({ ...joinMessage(), team: joinMessage().team ?? 0, role: 'soldier', profession, loadout: undefined });
+}
+
+/** The practice yard, on the side last used. */
+const playYard = () => (store.get('yardMode', 'dummy') === 'duel' ? playDuel() : playDummy());
+
+setYardHost({
+  account: () => account,
+  /** From inside the yard: switch between the dummy and the duel, or change profession (both start the yard afresh). */
+  open({ mode, profession }) {
+    if (mode) store.set('yardMode', mode);
+    if (profession) store.set('practiceProf', profession);
+    stop();
+    $('hud').hidden = true;
+    playYard();
+  },
+});
 
 /** The training match (DESIGN 17.22): one player, step by step through both seats. Always a soldier first, on the same map. */
 async function playTraining() {
@@ -463,7 +502,7 @@ const invite = mountInvite($('invite'), parseInvite(location.search), { onJoin: 
 
 $('play-solo').onclick = () => playSolo();
 $('play-watch').onclick = () => playWatch();
-$('play-duel').onclick = () => playDuel();
+$('play-duel').onclick = () => playYard();
 $('play-online').onclick = () => playOnline();
 $('login-form').onsubmit = (e) => { e.preventDefault(); playSolo(); };
 
@@ -487,6 +526,7 @@ const q = new URLSearchParams(location.search);
 if (q.has('solo')) playSolo();
 else if (q.get('watch')) playOnline(false, { msg: { op: 'watch', id: q.get('watch') } });
 else if (q.has('watch')) playWatch();
+else if (q.has('practice')) playDummy();
 else if (q.has('duel')) playDuel(Math.max(1, Math.min(DUEL_LEVELS.length, Math.round(+q.get('duel')) || store.get('duelLevel', YARD.defaultLevel))));
 else if (q.has('online')) playOnline();
 else if (q.has('training')) playTraining();
