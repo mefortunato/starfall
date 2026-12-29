@@ -11,7 +11,7 @@
 //   legs           [{ hip, knee, foot }]: solved from hip to foot, so planted feet never slide
 //   clips(stride)  { name: { dur, pose(t 0..1) } or { dur, keys: [[s, pose], ...] }, ground? }. Pose channels: at (root offset), <bone>
 //                  (angles around the world axes of the rest pose: +x leans forward, +y turns left, +z on the left lifts outwards),
-//                  step_<foot> (foot offset), sole_<foot> (foot angles), size_<bone> (added to its scale of 1)
+//                  move_<bone> (slides a bone that is not the root, along its parent's axes), step_<foot> (foot offset), sole_<foot> (foot angles), size_<bone> (added to its scale of 1)
 import * as THREE from 'three';
 import { CREATURE_MODELS } from '../../client/src/creature-models-data.js';
 import { readRaw, thin, paint, newModel, writeModel, placeKey } from './sculpt-lib.mjs';
@@ -60,11 +60,12 @@ async function build(file) {
 
   // ---- poses -> { local, world, sizes }: rotations of every bone, with the legs solved
   function solve(pose) {
-    const local = new Map(), turn = new Map(), at = new Map(), sizes = new Map();
+    const local = new Map(), turn = new Map(), at = new Map(), sizes = new Map(), moves = new Map();
     for (const b of bones) {
       const p = b.parent ? bones[order.get(b.parent)] : null, pq = p ? turn.get(p.name) : new THREE.Quaternion();
-      at.set(b.name, p ? b.at.clone().sub(p.at).applyQuaternion(pq).add(at.get(p.name)) : b.at.clone().add(V3(pose.at ?? [0, 0, 0])));
+      at.set(b.name, p ? b.at.clone().sub(p.at).add(V3(pose[`move_${b.name}`] ?? [0, 0, 0])).applyQuaternion(pq).add(at.get(p.name)) : b.at.clone().add(V3(pose.at ?? [0, 0, 0])));
       if (pose[`size_${b.name}`]) sizes.set(b.name, V3(pose[`size_${b.name}`]).add(ONE));
+      if (p && pose[`move_${b.name}`]) moves.set(b.name, V3(pose[`move_${b.name}`]).add(b.at).sub(p.at));
       const l = legOf.get(b.name);
       if (l) {
         const knee = bones[order.get(l.knee)].at, foot = bones[order.get(l.foot)].at, H = at.get(b.name), T = foot.clone().add(V3(pose[`step_${l.foot}`] ?? [0, 0, 0]));
@@ -78,7 +79,7 @@ async function build(file) {
       } else if (!solved.has(b.name)) turn.set(b.name, pq.clone().multiply(E(pose[b.name])));
       local.set(b.name, pq.clone().invert().multiply(turn.get(b.name)));
     }
-    return { local, turn, at, sizes };
+    return { local, turn, at, sizes, moves };
   }
   function sampled(clip, t) {
     if (clip.pose) return clip.pose(t / clip.dur);
@@ -112,7 +113,7 @@ async function build(file) {
     .setAttribute('JOINTS_0', acc('VEC4', joints)).setAttribute('WEIGHTS_0', acc('VEC4', weights)).setIndices(acc('SCALAR', mesh.idx)).setMaterial(mat))));
   for (const [name, clip] of Object.entries(rig.clips((spec.stride ?? 1) / spec.height))) {
     const count = Math.round(clip.dur * B.fps) + 1, times = Float32Array.from({ length: count }, (_, i) => i / (count - 1) * clip.dur), anim = doc.createAnimation(`${NAME}|${name}`);
-    const rot = bones.map(() => new Float32Array(count * 4)), move = new Float32Array(count * 3), size = new Map(), input = acc('SCALAR', times);
+    const rot = bones.map(() => new Float32Array(count * 4)), move = new Float32Array(count * 3), size = new Map(), slid = new Map(), input = acc('SCALAR', times);
     let floor = 0;
     times.forEach((t, f) => {
       const pose = sampled(clip, t);
@@ -121,12 +122,15 @@ async function build(file) {
       if (!rig.floats && f % 5 === 0) floor = Math.min(floor, lowest(o));
       move.set(o.at.get(rootBone.name).toArray(), f * 3);
       bones.forEach((b, i) => { const r = o.local.get(b.name); if (f && r.dot(new THREE.Quaternion().fromArray(rot[i], (f - 1) * 4)) < 0) r.set(-r.x, -r.y, -r.z, -r.w); rot[i].set(r.toArray(), f * 4); });
+      for (const b of o.moves.keys()) if (!slid.has(b)) { const home = nodes[order.get(b)].getTranslation(), d = new Float32Array(count * 3); for (let i = 0; i < count; i++) d.set(home, i * 3); slid.set(b, d); }
+      for (const [b, v] of o.moves) slid.get(b).set(v.toArray(), f * 3);
       for (const [b, v] of o.sizes) { if (!size.has(b)) size.set(b, new Float32Array(count * 3).fill(1)); size.get(b).set(v.toArray(), f * 3); }
     });
     const track = (node, path, type, data) => { const sm = doc.createAnimationSampler().setInput(input).setOutput(acc(type, data)); anim.addSampler(sm).addChannel(doc.createAnimationChannel().setTargetNode(node).setTargetPath(path).setSampler(sm)); };
     if (floor < -0.02) console.warn(`${file} ${name}: goes ${(-floor * spec.height).toFixed(2)} m under the ground`);
     bones.forEach((b, i) => { if (rot[i].some((v, k) => Math.abs(v - (k % 4 === 3 ? 1 : 0)) > 1e-5)) track(nodes[i], 'rotation', 'VEC4', rot[i]); });
     track(nodes[0], 'translation', 'VEC3', move);
+    for (const [b, data] of slid) track(nodes[order.get(b)], 'translation', 'VEC3', data);
     for (const [b, data] of size) track(nodes[order.get(b)], 'scale', 'VEC3', data);
   }
   const out = `client/public/models/${file}.glb`, kb = await writeModel(doc, out);

@@ -1,0 +1,14 @@
+// The Siege Crawler (V.21), the Aurex siege machine.
+import { crawlerClips, onGun } from './crawler-lib.mjs';
+const GUN = { at: [0.625, -0.225], tilt: 0.42, r: 0.12, wide: 0.105, back: 0.2, front: 1.2 };
+
+export default {
+  node: 'Siege_Crawler', kind: 'siegeCrawler', raw: 'art/siege-crawler/siege-crawler-raw.glb',
+  build: { triangles: 6000, texture: 1024, quality: 86, fill: 0.16, smooth: 0, fps: 30, shines: (r, g, b) => b > 170 && g > 150 && r < g * 0.65 },
+  bones: { tracks: [null, [0, 0.15, 0]], hull: ['tracks', [0, 0.25, -0.05]], gun: ['hull', [0, ...GUN.at]] },
+  region(x, y, z) {
+    if (onGun([x, y, z], GUN)) return { gun: 1 };
+    return y < 0.26 && x > 0.2 ? { tracks: 1 } : { hull: 1 };
+  },
+  clips: crawlerClips(GUN.tilt),
+};
