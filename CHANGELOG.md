@@ -3,6 +3,7 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+<<<<<<< HEAD
 ## Higher ground · v0.2 · 29 December 2026
 
 ### New
@@ -10,6 +11,24 @@ out there), so write it for players. Each heading is `## Title · version · dat
 
 ### Changed
 - Your race's second unit and the Breach Ram now need Stronghold II. The top unit and the Bastion Cannon need Stronghold III.
+=======
+## Bring your friends · v0.2 · 29 December 2026
+
+### New
+- Invite links: press Esc in an online battle, open **Players and invite** and copy a link. Your friend lands in your match, on your side (or across from you, if you pick that link).
+- **Mute** anybody to hide their chat and call-outs. It is remembered in your browser.
+- **Report** a player or spectator to the server's owner.
+- **Remove** troublemakers: the creator of a match can at once; otherwise the players vote.
+
+## Your record · v0.2 · 29 December 2026
+
+### New
+- A **Career** page on the menu. Sign in and every online match you play is kept: won or lost, your side, race and profession, how long you fought, kills, deaths, assists and damage.
+- Your totals and win rate are at the top, with a count for each profession.
+
+### Good to know
+- Only matches from now on are counted. Solo matches and matches shorter than a minute are not. Only you can see your page.
+>>>>>>> origin/main
 
 ## Hands on the job · v0.2 · 28 December 2026
 

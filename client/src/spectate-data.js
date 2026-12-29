@@ -32,7 +32,11 @@ export const SPECTATE_VIEW = {
 };
 
 /** Client systems that run for a spectator: those that draw the world. The others are a player's own tools. */
+<<<<<<< HEAD
 export const SPECTATOR_SYSTEMS = ['gameMenu', 'spectate', 'stats', 'inventory', 'aliens', 'escalation', 'outposts', 'pets', 'melee', 'camps', 'audio', 'gathering', 'workers', 'warband', 'tiers', 'starfall', 'fields', 'guard', 'work', 'extras', 'lodestone', 'feint', 'laststand', 'scent'];
+=======
+export const SPECTATOR_SYSTEMS = ['gameMenu', 'spectate', 'stats', 'inventory', 'aliens', 'escalation', 'outposts', 'pets', 'melee', 'camps', 'audio', 'gathering', 'workers', 'warband', 'starfall', 'fields', 'guard', 'work', 'extras', 'lodestone', 'feint', 'laststand', 'scent', 'social'];
+>>>>>>> origin/main
 
 export const SPECTATE_TEXT = {
   live: 'Spectating · live',

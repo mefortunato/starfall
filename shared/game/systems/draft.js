@@ -265,6 +265,8 @@ export default function draft(match) {
     state: () => ({ phase, pool: pool.map((x) => ({ ...x })), order: order.map((o) => ({ ...o })), turn: order[turn]?.id ?? null, picks: picks.length }),
     brought: (p) => [...brought.values()].filter((b) => b.pid === p.id).map((b) => ({ suid: b.suid, item: b.item })),
     markSpent: (uid) => spent.add(uid),
+    /** p is being removed by a kick: what they brought was never at risk, so a vote cannot cost them their gear. */
+    spare: (p) => { for (const [uid, b] of brought) if (b.pid === p.id) brought.delete(uid); },
   };
 
   return {
