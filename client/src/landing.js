@@ -14,7 +14,7 @@ const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) 
 const storage = () => { try { return globalThis.localStorage; } catch { return null; } };
 
 export const VIEWS = [
-  { id: 'play', label: 'Play' }, { id: 'soldier', label: 'Soldier' }, { id: 'gear', label: 'Gear' },
+  { id: 'play', label: 'Play' }, { id: 'soldier', label: 'Soldier' }, { id: 'gear', label: 'Gear' }, { id: 'career', label: 'Career' },
   { id: 'replays', label: 'Replays' },   { id: 'guide', label: 'How to play' }, { id: 'news', label: 'What\'s new' }, { id: 'settings', label: 'Settings' },
 ];
 export const releases = parseChangelog(changelog);

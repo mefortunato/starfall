@@ -139,3 +139,17 @@ test('mute list and invite links', () => {
   assert.equal(parseInvite('?join=../../x'), null);
   assert.equal(parseInvite('?solo'), null);
 });
+
+test('a removed player gets no "left" on their career, someone who walks out does', () => {
+  const { lobby } = setup();
+  const rows = [];
+  lobby.setCareer({ record: (e, seat, p, outcome) => rows.push([p?.name, outcome]), idle: async () => {} });
+  const host = conn();
+  lobby.handle(host, { t: 'lobby', op: 'create', name: 'Mine', settings: {} });
+  seat(lobby, 'Host', host);
+  const [b, c] = ['Bea', 'Cy'].map((n) => { const x = conn(); lobby.handle(x, { t: 'lobby', op: 'join', id: host.entry.id }); return seat(lobby, n, x); });
+  kick(lobby, host, sidOf(lobby, host, 'Bea'));
+  assert.equal(b.entry, null);
+  lobby.leave(c);
+  assert.deepEqual(rows, [['Cy', 'left']]);
+});

@@ -2891,7 +2891,7 @@ try {
     await page.fill('#wl-name', 'Ember');
     await page.click('#welcome .ghost');
     if ((await page.inputValue('#name')) !== 'Ember') throw new Error('the callsign from the welcome was lost');
-    const views = { play: /Training[\s\S]*Join online battle[\s\S]*You fight as[\s\S]*What's new/, soldier: /Terran[\s\S]*Pairing/, gear: /Solo armory/, replays: /Your last solo battle[\s\S]*Battles on this server[\s\S]*From a file/, guide: /How a battle goes[\s\S]*Two seats[\s\S]*Lifewright/, news: /December 2026[\s\S]*Known problems/, settings: /(?=[\s\S]*Graphics)(?=[\s\S]*Sound)[\s\S]*Move forward/ };
+    const views = { play: /Training[\s\S]*Join online battle[\s\S]*You fight as[\s\S]*What's new/, soldier: /Terran[\s\S]*Pairing/, gear: /Solo armory/, career: /Accounts are off|Sign in to keep your career/, replays: /Your last solo battle[\s\S]*Battles on this server[\s\S]*From a file/, guide: /How a battle goes[\s\S]*Two seats[\s\S]*Lifewright/, news: /December 2026[\s\S]*Known problems/, settings: /(?=[\s\S]*Graphics)(?=[\s\S]*Sound)[\s\S]*Move forward/ };
     for (const [id, want] of Object.entries(views)) {
       await menuView(page, id);
       await page.waitForTimeout(250);
@@ -3895,7 +3895,7 @@ try {
 
   // Invite links and moderation: a host makes a match, a friend comes in by the copied link, is muted, reported and removed.
   {
-    const socialPort = port + 5;
+    const socialPort = port + 7;
     const server = (only && !/invite-moderate/.test(only)) ? null : spawn(process.execPath, ['server/index.js'], { cwd: root, env: { ...process.env, PORT: String(socialPort), FEEDBACK_DIR: feedbackDir }, stdio: 'ignore' });
     try {
       if (server) await spareUp(socialPort);
@@ -4047,6 +4047,7 @@ try {
     // (the old 'draft' flake, 1 run in 3). So the pool always holds more items than the winning team has drafters.
     const drafters = [...entry.match.players.values()].filter((p) => p.team === human.team).length;
     for (let i = 0; i < drafters + 1; i++) entry.match.inventory.spawnCrate({ x: spawn.x + 6, z: spawn.z + 6, items: [entry.match.inventory.newItem({ base: i % 2 ? 'armor.weave.chest' : 'implant.reflex', tier: 3 + (i % 2) }, { found: true })] });
+    entry.match.time += 90; // long enough to go on the career page
     entry.match.finish(win ? human.team : 1 - human.team);
     await page.waitForSelector('#draft:not([hidden]) #draft-pool .dft-item', { timeout: 15000 });
     await noOverflow(page, `${tag} draft`);
@@ -4067,6 +4068,15 @@ try {
     await page.click('#draft-hide');
     if (!(await page.locator('#draft').isHidden())) throw new Error('the draft sheet should hide');
     await page.screenshot({ path: path.join(out, `draft-${tag}-hidden.png`) });
+    // The match is on the account's Career page.
+    await page.goto(url);
+    await page.waitForSelector('#account[data-state=in]', { timeout: 30000 });
+    await menuView(page, 'career');
+    await page.waitForSelector('.view[data-view=career] .pf-match', { timeout: 15000 });
+    const career = await page.innerText('.view[data-view=career]');
+    if (!(win ? /Won/ : /Lost/).test(career) || !/Match history/.test(career)) throw new Error(`the career page lacks the match: ${career.slice(0, 300)}`);
+    await noOverflow(page, `${tag} career`);
+    await page.screenshot({ path: path.join(out, `career-${tag}.png`) });
   }
   const draftDir = path.join(stateDir, 'draft-db');
   rmSync(draftDir, { recursive: true, force: true });

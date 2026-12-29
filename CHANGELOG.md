@@ -11,6 +11,15 @@ out there), so write it for players. Each heading is `## Title · version · dat
 - **Report** a player or spectator to the server's owner.
 - **Remove** troublemakers: the creator of a match can at once; otherwise the players vote.
 
+## Your record · v0.2 · 29 December 2026
+
+### New
+- A **Career** page on the menu. Sign in and every online match you play is kept: won or lost, your side, race and profession, how long you fought, kills, deaths, assists and damage.
+- Your totals and win rate are at the top, with a count for each profession.
+
+### Good to know
+- Only matches from now on are counted. Solo matches and matches shorter than a minute are not. Only you can see your page.
+
 ## Hands on the job · v0.2 · 28 December 2026
 
 ### New

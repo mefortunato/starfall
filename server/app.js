@@ -22,6 +22,7 @@ import { createApi, baseHeaders, isHttps } from './api.js';
 import { createLobby } from './lobby.js';
 import { createOutcomes } from './outcome.js';
 import { createReplays } from './replays.js';
+import { createCareer } from './career.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = process.env.APP_VERSION || JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -101,6 +102,7 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
   const auth = db ? createAuth(db) : null;
   const outcomes = db ? createOutcomes({ db, log }) : null;
   if (outcomes) lobby.setOutcomes(outcomes); // P5.3: brought gear, the end-of-match draft and result persistence
+  if (db) lobby.setCareer(createCareer({ db, log })); // match history and career stats
   const accountApi = createApi({ db, auth, config: cfg, log, locked: outcomes ? outcomes.locked : undefined }); // the workshop refuses items brought to a running match
   if (auth) timers.push(setInterval(() => auth.sweep().catch(() => {}), 3600e3));
   const feedback = createFeedbackHandler({
@@ -314,6 +316,7 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
     async stop() {
       if (closing) return;
       closing = true;
+      lobby.stopping(); // a restart is not a player leaving: no match history for matches cut off
       replays.close();
       for (const t of timers) { if (t.close) await t.close(); else clearInterval(t); }
       for (const c of conns) { c.send({ t: 'refused', reason: 'closed', m: REFUSED_TEXT.closed }); c.ws.close(1001, 'closed'); }
