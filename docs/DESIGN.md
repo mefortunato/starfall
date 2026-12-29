@@ -1055,7 +1055,7 @@ the references); every profession, name, ability and number here is original and
 Built in N.1a (data `shared/game/professions-data.js`, system `shared/game/systems/professions.js`; numbers all in the data).
 
 - On top of race, each soldier picks one **profession** at join (`join.profession`) and cannot change it for the match
-  (death and respawn keep it). Unknown or missing = the default (Ravager, which has no passives). The roster (welcome
+  (death and respawn keep it). A player who joins as commander picks one too: it is theirs if they leave the chair. Unknown or missing = the default (Ravager, which has no passives). The roster (welcome
   and `pj`) carries it as `prof`. Bots take one by style (`BOT_PROFESSIONS`): the one their team has fewest of among
   the style's choices, ties by a hash of the id; on top of that (N.1d, `BOT_COMPOSITION`) a team keeps one Lifewright per 4
   bots and one Aegis per 5, and with the pets system loaded one bot per team takes a pet profession.

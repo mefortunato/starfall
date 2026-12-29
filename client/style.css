@@ -131,8 +131,7 @@ body { font-family: var(--sf-font); font-variant-numeric: tabular-nums; color: v
 .solo-opts .quality-pick p { margin: 4px 0 0; }
 .menu-sec .solo-opts .quality-pick { grid-column: auto; }
 .menu-sec .solo-opts .quality-pick h4 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.prof-off { display: none; margin: 0; color: var(--sf-text-dim); font-size: 14px; }
-#prof-picker[hidden] + .prof-off { display: block; }
+.prof-note { margin: 0 0 8px; color: var(--sf-text-dim); font-size: 14px; }
 .choices h4, .solo-opts h4 { margin: 0 0 6px; font-size: 12px; letter-spacing: 0.14em; color: var(--sf-gold); font-weight: normal; text-transform: uppercase; }
 .opts { display: flex; gap: 6px; }
 .opt { --c: var(--sf-accent); flex: 1; font: inherit; padding: 8px 6px; border: 1px solid var(--sf-line-soft); border-radius: var(--sf-radius-sm); background: var(--sf-panel-2); color: var(--sf-text); cursor: pointer; display: flex; flex-direction: column; gap: 2px; text-align: center; }
