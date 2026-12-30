@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
 import { yardOptions } from '../shared/game/systems/duel.js';
+import { WEAPON_SWITCH } from '../shared/game/combat-data.js';
 import { GUARD } from '../shared/game/guard-data.js';
 import { UNIT_TIERS } from '../shared/game/units-data.js';
 
@@ -108,8 +109,10 @@ test('a guard costs stamina, stops the feet, and falls when the stamina is gone'
 test('a guard halves shots from the front only, and drawing it puts the blade in hand', () => {
   const { m, a, b, run, g } = pair(6);
   b.arsenal.cur = 'pistol';
-  assert.equal(g.raise(b), null);
+  assert.equal(g.raise(b), 'drawing');
   assert.equal(b.arsenal.cur, U.weapon);
+  run(WEAPON_SWITCH.time);
+  assert.equal(g.raise(b), null);
   run(0.1);
   const front = m.damagePlayer(b, 20, a, 'pistol');
   b.yaw += Math.PI;

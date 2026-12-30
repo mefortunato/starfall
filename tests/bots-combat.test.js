@@ -2,6 +2,7 @@
 // actions used when their triggers hold, nest hunting when idle, raid defence, and the AI commander's hunting
 // parties. Most tests freeze everything but one bot and call its decision methods directly.
 
+import { WEAPON_SWITCH } from '../shared/game/combat-data.js';
 import { runUntil } from './helpers/run.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -215,6 +216,7 @@ test('support actions: surge heal on a hurt ally, bulwark under focus fire, taun
     const calls = spy(m);
     p.bot.perceive();
     p.bot.update(0.05); // switches to the mender
+    m.time += WEAPON_SWITCH.time; // which takes a moment to come out
     p.bot.act();
     assert.equal(usedOk(calls, 'mender.surge').length, 1, 'surge heal');
   }

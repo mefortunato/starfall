@@ -86,7 +86,7 @@ export function computeAttackBarState({
   } else if (cooling) {
     state = 'cooling';
     const span = shotEnd > shotStart && Math.abs(readyAt - shotEnd) < 0.05 ? (shotEnd - shotStart) : shotInterval(cur, arsenal);
-    progress = clamp01(1 - (readyAt - now) / Math.max(0.01, span));
+    progress = clamp01(1 - (readyAt - now) / Math.max(0.01, now < (arsenal.drawUntil ?? 0) ? arsenal.drawFor : span));   // taking a weapon out fills the bar too
   }
 
   const inactive = !!(aimOn && !aimLookOk);

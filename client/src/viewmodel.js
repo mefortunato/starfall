@@ -193,6 +193,7 @@ export class ViewModel {
     this.swingDir = 1;       // alternate the stroke each swing
     this.bob = 0;
     this.switchT = 0;
+    this.switchFor = 0.25;
     this.flash = new THREE.PointLight('#ffd27a', 0, 6);
     this.flash.position.set(0.2, -0.2, -0.45);
     this.root.add(this.flash);
@@ -263,9 +264,12 @@ export class ViewModel {
     this.flare.material.color.copy(c).multiplyScalar(1.5);
     this.flareCore.material.color.set(tint.hot).multiplyScalar(1.7);
     this.flashSize = (FIRE[weapon] || FIRE.fallback).flash * 0.27;
-    this.switchT = 0.25;
+    this.switchT = this.switchFor = 0.25;
     this.armsFor(weapon);
   }
+
+  /** The weapon in hand comes up over `seconds` (the draw of a switch, arsenal.js). */
+  draw(seconds) { if (seconds > 0) this.switchT = this.switchFor = seconds; }
 
   fire(strength = 1) {
     this.kick = Math.min(1.5, this.kick + strength);
@@ -353,7 +357,7 @@ export class ViewModel {
     const amp = speed > 0.5 && !sway ? Math.min(speed / 16, 1) * 0.010 : 0.0017;
     if (this.current) {
       const vp = this.viewPlace;
-      this.current.position.set(Math.sin(this.bob) * amp + (vp ? vp.pos[0] : 0), Math.abs(Math.cos(this.bob)) * amp - this.switchT * 0.9 + (vp ? vp.pos[1] : 0), this.kick * 0.035 + (vp ? vp.pos[2] : 0));
+      this.current.position.set(Math.sin(this.bob) * amp + (vp ? vp.pos[0] : 0), Math.abs(Math.cos(this.bob)) * amp - this.switchT / this.switchFor * 0.225 + (vp ? vp.pos[1] : 0), this.kick * 0.035 + (vp ? vp.pos[2] : 0));
       this.current.rotation.x = this.kick * 0.12 + (vp ? vp.rot[0] : 0);
       this.current.rotation.y = vp ? vp.rot[1] : 0;
       this.current.rotation.z = vp ? vp.rot[2] : 0;
@@ -371,7 +375,7 @@ export class ViewModel {
     const fight = this.fight && /^(blade|maul)$/.test(this.current?.userData.holds?.kind) ? this.fight : null;
     if (fight) {
       const o = fight.update(dt), k = fight.knock.x, calm = fight.busy ? 0.35 : 1, c = this.current;
-      c.position.set(o.pos.x + Math.sin(this.bob) * amp * calm + k * 0.12, o.pos.y + Math.abs(Math.cos(this.bob)) * amp * calm - this.switchT * 0.9 + k * 0.18, o.pos.z + k * 0.6);
+      c.position.set(o.pos.x + Math.sin(this.bob) * amp * calm + k * 0.12, o.pos.y + Math.abs(Math.cos(this.bob)) * amp * calm - this.switchT / this.switchFor * 0.225 + k * 0.18, o.pos.z + k * 0.6);
       c.quaternion.copy(o.q);
     }
     if (this.work?.active) { this.poseWork(dt); return; }

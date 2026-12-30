@@ -39,6 +39,12 @@ export const COMBAT = {
 // Per weapon: interval (s between attacks, before the fireRate stat), dmg [min, max] (for projectile weapons the
 // blast's damage), range (m, to the target's edge), threat (how dangerous bots think it is). B.3 slowed the combat clock: intervals x1.5
 // (melee more). The mender heals (heal) a friendly soldier or repairs (repair) a friendly structure per interval.
+/**
+ * Changing the weapon in hand (arsenal.js selectWeapon): nothing can be done with the new one for `time` seconds. Gear (`swapSpeed`,
+ * weapon-mods.js) and the Deadeye's ranks (extras-data.js `swap`) shorten it, through the soldier stat `swap`; gear takes at most `maxFaster` off.
+ */
+export const WEAPON_SWITCH = { time: 0.5, maxFaster: 0.6 };
+
 export const WEAPON_COMBAT = {
   pistol: { interval: 0.429, dmg: [14, 20], range: 60, threat: 10 },
   carbine: { interval: 0.167, dmg: [9, 13], range: 75, threat: 10 },

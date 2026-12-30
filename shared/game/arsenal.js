@@ -2,7 +2,7 @@
 // simulation's shots (systems/aim.js) run it; the client mirrors it for the ammo display.
 
 import { WEAPONS, PROJECTILES } from './data.js';
-import { WEAPON_COMBAT } from './combat-data.js';
+import { WEAPON_COMBAT, WEAPON_SWITCH } from './combat-data.js';
 import { NEUTRAL_STATS } from './stats.js';
 import { unitTier } from './units-data.js';
 import { AMMO } from './arms-data.js';
@@ -18,7 +18,7 @@ export function makeArsenal(loadout, stats = NEUTRAL_STATS) {
   if (loadout.mender) items.push('mender');
   if (loadout.grenades) items.push('grenade');
   const ammo = {};
-  const a = { items, cur: items[0], ammo, nextFire: 0, reloadUntil: 0, reloading: null, stats };
+  const a = { items, cur: items[0], ammo, nextFire: 0, drawUntil: 0, drawFor: 0, reloadUntil: 0, reloading: null, stats };
   for (const id of items) ammo[id] = WEAPONS[id].count ?? magSize(a, id) ?? Infinity;
   if (loadout.limited) { a.reserve = {}; for (const id of items) if (WEAPONS[id].mag) a.reserve[id] = spareSize(a, id); }   // spare rounds; without `reserve` they never run out
   return a;
@@ -44,14 +44,23 @@ export function setArsenalStats(a, stats = NEUTRAL_STATS) {
   }
 }
 
-export function selectWeapon(a, id) {
+/**
+ * Takes weapon id in hand at time now (seconds, the same clock as canFire). It is ready after WEAPON_SWITCH.time x the `swap` stat
+ * (a.drawFor, until a.drawUntil). Without `now` there is no draw: only for following an attack that already happened.
+ */
+export function selectWeapon(a, id, now) {
   if (!a.items.includes(id) || a.cur === id) return false;
   a.cur = id;
   a.reloading = null; // switching cancels a reload
   a.burstLeft = 0;
-  a.nextFire = Math.max(a.nextFire, 0);
+  a.drawFor = now === undefined ? 0 : WEAPON_SWITCH.time * (a.stats?.swap ?? 1);
+  a.drawUntil = now === undefined ? 0 : now + a.drawFor;
+  a.nextFire = Math.max(a.nextFire, a.drawUntil);
   return true;
 }
+
+/** Seconds until the weapon in hand is out (0 when it is). */
+export const drawLeft = (a, now) => Math.max(0, (a.drawUntil ?? 0) - now);
 
 /** Ready to attack with the current weapon at time now (seconds)? slack loosens the timing. */
 export function canFire(a, now, slack = 0) {

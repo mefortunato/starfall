@@ -86,11 +86,11 @@ export class DuelBot {
     const gun = E?.rank(p) && a.items.find((id) => WEAPONS[id].mag && a.ammo[id] + (a.reserve?.[id] ?? 0) >= 1);
     if (!gun) return false;
     const out = !!WEAPONS[a.cur].mag, G = m.guard;
-    if (out ? d < S.stow : d < S.draw) { if (out) selectWeapon(a, G.unit(p).weapon); return false; }
+    if (out ? d < S.stow : d < S.draw) { if (out) selectWeapon(a, G.unit(p).weapon, m.time); return false; }
     if (G.staggered(p) || G.of(p).swing) return false;
     G.lower(p);
     this.guardFrom = this.strikeAt = null;
-    if (a.cur !== gun && a.reloading === null) selectWeapon(a, gun);
+    if (a.cur !== gun && a.reloading === null) selectWeapon(a, gun, m.time);
     m.combat.setTarget(p, `p${foe.id}`);
     p.pitch = 0;
     aimTick(this, dt);

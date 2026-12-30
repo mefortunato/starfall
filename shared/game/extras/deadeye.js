@@ -56,6 +56,7 @@ export default function deadeye(match, { tell, rank, idOf, live }) {
         if (refill && a.reserve && supplied(p)) add(p, AMMO.refill * AMMO.mags);
       }
     },
+    playerStats(s, p) { const n = rank(p, 'deadeye'); return n ? { ...s, swap: s.swap * D.swap[n - 1] } : s; },
     modifyAttack(info, p, id) {
       const s = of(p), n = rank(p, 'deadeye');
       if (info.source === 'guard' || !n || !isGun(info.weapon)) return info;
