@@ -628,6 +628,10 @@ try {
     console.log(`    ${tag} click:`, JSON.stringify(after));
     if (after.aim !== mate || after.lit !== mate) throw new Error(`clicking a name should aim that teammate and light its row: ${JSON.stringify(after)}`);
     await page.screenshot({ path: path.join(out, `team-window-${tag}-aimed.png`) });
+    const squad = await page.evaluate(() => window.starfall.game.squads.mine());
+    await page.click('.tw-squad');
+    await page.waitForFunction((was) => window.starfall.game.squads.mine() === 1 - was, squad, { timeout: 5000 });
+    await page.screenshot({ path: path.join(out, `team-window-${tag}-squad.png`) });
     // The hp sort is remembered.
     await page.click('.tw-panel .tw-btn:first-of-type');
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('starfall.teamwindow')));
@@ -3596,6 +3600,15 @@ try {
     await page.waitForTimeout(600);
     const after = await page.evaluate(() => window.starfall.game.focusMarks.marks().filter((x) => x.by === window.starfall.game.myId).length);
     if (after !== 0) throw new Error('pressing the mark key on my own mark should clear it');
+    await page.keyboard.press('Alt+KeyF'); // the squad key: only my squad sees it
+    await page.waitForTimeout(800);
+    const sq = await page.evaluate(() => {
+      const g = window.starfall.game, mine = g.focusMarks.marks().find((x) => x.by === g.myId);
+      const node = [...document.querySelectorAll('.fm-mark')].find((n) => !n.hidden);
+      return { sq: mine?.sq, mySquad: g.squads.mine(), chevron: node ? node.innerText : null };
+    });
+    if (sq.sq === null || sq.sq !== sq.mySquad || !/squad/i.test(sq.chevron ?? '')) throw new Error(`the squad key should mark for my squad: ${JSON.stringify(sq)}`);
+    await page.screenshot({ path: path.join(out, 'focus-mark-squad.png') });
   });
 
   // N.5d: the Team Locker button in the services screen, put and take, and the commander's panel.

@@ -141,6 +141,7 @@ import lure from './lure.js';
 import comms from './comms.js';
 import botComms from './bot-comms.js';
 import focusMark from './focus-mark.js';
+import squads from './squads.js';
 import vision from './vision.js';
 import aiVision from './ai-vision.js';
 import redeploy from './redeploy.js';
@@ -166,4 +167,4 @@ import laststand from './laststand.js';
 import scent from './scent.js';
 import work from './work.js';
 
-export const SYSTEMS = [lanes, inventory, abilities, weaponMods, aim, actions, loot, modules, aliens, perks, tamer, requisition, personalPerks, professions, melee, pets, escalation, scent, outposts, services, locker, vault, camps, gathering, starfall, lodestone, workers, production, tiers, warband, assault, feint, wiretap, laststand, construction, soldierDepot, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, feats, draft, units, extras, guard, work];
+export const SYSTEMS = [lanes, inventory, abilities, weaponMods, aim, actions, loot, modules, aliens, perks, tamer, requisition, personalPerks, professions, melee, pets, escalation, scent, outposts, services, locker, vault, camps, gathering, starfall, lodestone, workers, production, tiers, warband, assault, feint, wiretap, laststand, construction, soldierDepot, stamina, recall, nestRewards, lure, comms, botComms, squads, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, feats, draft, units, extras, guard, work];

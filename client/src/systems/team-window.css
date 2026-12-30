@@ -5,7 +5,9 @@
 .tw-head b { flex: 1; font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; color: #5bc8ff; font-weight: normal; }
 #hud .tw-btn { min-width: 22px; min-height: 0; padding: 0 5px; font-size: 11px; line-height: 16px; background: #ffffff12; color: #dfe8ee; border: 1px solid #ffffff33; cursor: pointer; }
 #hud .tw-btn:hover { border-color: #fff; }
-.tw-panel.collapsed .tw-list { display: none; }
+.tw-panel.collapsed .tw-list, .tw-panel.collapsed .tw-squad { display: none; }
+#hud .tw-squad { margin: 0 2px 2px; flex: none; }
+#hud .tw-squad[hidden] { display: none; }
 .tw-panel.collapsed .tw-head { border-bottom: 0; }
 .tw-list { overflow-y: auto; padding: 2px; }
 .tw-row { position: relative; padding: 2px 5px 3px; margin-bottom: 2px; cursor: pointer; border: 1px solid transparent; border-left: 3px solid var(--st, transparent); user-select: none; }

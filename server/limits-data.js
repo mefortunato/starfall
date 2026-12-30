@@ -14,6 +14,8 @@ export const LIMITS = {
   wsCompression: true,     // permessage-deflate with ws defaults (context takeover): ~87% less snapshot traffic for ~0.2% of a core and ~250 KB per socket; WS_COMPRESSION=0 turns it off
   idleMs: 10000,           // ping interval; a socket that misses one pong is dropped
   shutdownMs: 4000,        // clean shutdown: wait this long for sockets to close before forcing it
+  drainMinutes: 0,         // wait for matches on SIGTERM; off unless the host waits too (deploy/compose.yaml sets 45); DRAIN_MINUTES
+  drainPollMs: 500,        // how often a waiting server looks whether the matches are done
   logEveryMs: 60000,       // connection-count summary line
 };
 

@@ -740,7 +740,7 @@ export class CommanderAI {
   markThink(goal) {
     const m = this.m, F = FOCUS.ai, T = m.teams[this.team];
     if (!m.focus || T.commander !== null || m.time - this.markAt < F.cooldown) return;
-    const marks = m.focus.marksOf(this.team);
+    const marks = m.focus.marksOf(this.team).filter((k) => (k.sq ?? null) === null); // the team's, not a squad's
     if (marks.length >= F.teamMax) return;
     const at = goal ?? this.base;
     if (!at) return;

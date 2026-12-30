@@ -169,6 +169,7 @@ export class Controls {
       case 'targetSelf': t.self(); return true;
       case 'healNext': g.teamWindow?.aimNextLowest(); return true;
       case 'markFocus': g.focusMarks?.markCurrent(); return true;
+      case 'markSquad': g.focusMarks?.markCurrent(true); return true;
       case 'clearTarget': return t.clear() || e?.code !== 'Escape'; // Esc with no aim is left for the game menu (systems/game-menu.js)
       case 'autorun': this.autorun = !this.autorun; return true;
       case 'resetCamera': this.rig.reset(); return true;
