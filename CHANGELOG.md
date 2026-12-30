@@ -3,6 +3,12 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## Leaderboards · v0.2 · 30 December 2026
+
+### New
+- **Career** has **Leaderboards**: wins, win rate, score, kills, captures and healing, with a switch for matches played with other people.
+- Click a name to see that player's career and match history. Signed-in players can see yours.
+
 ## Drawing a weapon · v0.2 · 30 December 2026
 
 ### Changed

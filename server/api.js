@@ -6,6 +6,8 @@
 //   POST /api/logout                             → { ok: true }                    clears the cookie
 //   GET  /api/me                                 → { account }
 //   GET  /api/profile[?before=cursor]            → { account, totals, professions, matches, next }   (your own; server/career.js)
+//   GET  /api/player?name=username[&before=cursor] → { account: { username, createdAt }, totals, professions, matches, next }   (anyone's; signed in)
+//   GET  /api/leaderboard?by=wins|winRate|score|kills|captures|healed[&people=others] → { by, rows: [{ rank, username, value, matches }], you, minDecided }
 //   GET  /api/stash                              → { cap, catalystCap, items, catalysts, presets }   (read-only; items brought into a running match carry locked: true;
 //                                                   presets: the last 3 brought loadouts, newest first, [{ uids, at }])
 //   GET  /api/cosmetics → { totals: { featId: n }, equipped }     (server/cosmetics.js, DESIGN §11.4)
@@ -24,7 +26,8 @@ import { readStash, StashError } from './stash.js';
 import { listPresets } from './presets.js';
 import { readCosmetics, equipCosmetics } from './cosmetics.js';
 import { createWorkshop, WorkshopError } from './workshop.js';
-import { readProfile } from './career.js';
+import { readProfile, findPlayer, readStandings, rankBoard, BOARDS } from './career.js';
+import { CAREER } from './career-data.js';
 import { RateLimiter } from './ratelimit.js';
 import { WORKSHOP_LIMIT } from './limits-data.js';
 
@@ -106,6 +109,7 @@ async function readJson(req, limit) {
 export function createApi({ db, auth, config, log = null, locked = () => false, now = Date.now }) {
   const workshop = db ? createWorkshop({ db, locked }) : null;
   const workshopLimit = new RateLimiter(WORKSHOP_LIMIT, { now });
+  const standings = new Map(); // others (bool) -> { at, rows }: the leaderboard sums, shared by every board and caller
   const secureCookie = (req) => (config.cookieSecure === 'auto' ? isHttps(req, config.trustProxy) : config.cookieSecure);
   const cookie = (req, value, maxAgeS) =>
     `${SESSION.cookie}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeS}${secureCookie(req) ? '; Secure' : ''}`;
@@ -157,6 +161,22 @@ export function createApi({ db, auth, config, log = null, locked = () => false, 
       const acct = await need(req);
       const account = { ...pub(acct), createdAt: acct.createdAt };
       return { body: { account, ...(await readProfile(db, acct.id, { before: url.searchParams.get('before') ?? undefined })) } };
+    },
+    'GET /api/player': async (req, url) => {
+      await need(req);
+      const who = await findPlayer(db, url.searchParams.get('name'));
+      if (!who) throw new HttpError(404, 'not_found', 'No player by that name');
+      const account = { username: who.username, createdAt: who.createdAt };
+      return { body: { account, ...(await readProfile(db, who.id, { before: url.searchParams.get('before') ?? undefined })) } };
+    },
+    'GET /api/leaderboard': async (req, url) => {
+      const acct = await need(req);
+      const by = url.searchParams.get('by') ?? 'wins';
+      if (!Object.hasOwn(BOARDS, by)) throw new HttpError(422, 'unknown_board', 'No such leaderboard');
+      const others = url.searchParams.get('people') === 'others';
+      let hit = standings.get(others);
+      if (!hit || now() - hit.at >= CAREER.boardCacheMs) standings.set(others, (hit = { at: now(), rows: await readStandings(db, { others }) }));
+      return { body: rankBoard(hit.rows, by, acct.username) };
     },
     'POST /api/workshop/preview': async (req) => {
       const acct = await need(req);

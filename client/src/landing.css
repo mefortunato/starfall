@@ -151,6 +151,7 @@
 }
 /* Small screens only have to work (the game is for a desktop). */
 @media (max-width: 760px) {
+  #menu .menu-head { flex-wrap: nowrap; } /* stacked here: left to wrap, a long page pushed the tabs into a second column off to the side */
   #menu .view[data-view=play] { display: block; }
   .play-side { padding: 18px 0 0; border: 0; }
   #menu-nav .ui-tabs { flex-wrap: wrap; gap: 0 14px; }

@@ -59,7 +59,7 @@ shared/                 Runs on both server and client
     bot-build.js        Bots help build a stalled own site (N.6c) or repair a badly damaged structure: volunteer roll, job to it, the Build / Repair action; weights in construction-data.js BOT_BUILD
     commander.js        CommanderAI: build order, placement, waves, powers
     commander-fields.js The AI commander and Control Fields (P3.6): field scores, the next window predicted from public data, staged waves and powers at windows, the field guard, pad spending rules; numbers in fields-data.js FIELD_PLAN and OUTPOSTS.ai
-client/src/profile.js    The Career menu page: totals, professions, match history (words in profile-data.js)
+client/src/profile.js    The Career menu page: your totals, professions and match history, the leaderboards, other players' careers (words in profile-data.js)
 shared/game/cosmetics-data.js, cosmetics.js  Cosmetics earned by feats (§11.4): catalogue and unlock rules; store server/cosmetics.js (GET/POST /api/cosmetics, migration 007); look client/src/cosmetic-paint.js, cosmetics-look-data.js; menu client/src/cosmetics-page.js
 client/src/account.js   P5.4 account panel: session token in localStorage, /api/register|login|logout|me|status|stash (DOM-free controller + panel); texts and allowed values in lobby-data.js
 client/src/lobby.js     P5.4 match browser: GET /api/matches polling, join, create form (validateCreate), lobby `err` texts; lobby.css styles it, the account panel and the pre-deploy screen
@@ -80,7 +80,7 @@ server/storage/         Async storage interface: index.js (picks driver, migrate
 server/auth.js          Register/login/logout/verify: scrypt passwords, hashed session tokens, rate limits (ratelimit.js)
 server/stash.js         Stash items and catalysts (server-side writes; GET /api/stash is read-only); addItemsIn / removeItemsIn for code already inside a transaction
 server/outcome.js       P5.3 brought gear (checkBring: stash, budget, in-use lock) and result persistence (settle: one transaction per account, idempotent through match_results)
-server/career.js        Match history and career stats: record (one row per account and match: left, ended or given up, with the contribution score and deeds; numbers in career-data.js) and readProfile
+server/career.js        Match history and career stats: record (one row per account and match: left, ended or given up, with the contribution score and deeds; numbers in career-data.js) readProfile, and the leaderboards (readStandings, rankBoard)
 server/api.js           HTTP JSON API under /api/ (table below)
                         (server/app.js opens the storage, mounts the API and binds a token on join)
 client/
@@ -374,6 +374,8 @@ JSON in and out; every response is `Cache-Control: no-store` with security heade
 | GET /api/replays | — | `{ replays: [{ id, name, size, time, winner, people, ended, bytes }], on }`: finished battles the server kept, newest first; public |
 | GET /api/replays/&lt;id&gt; | — | The replay, `application/gzip`; 404 when it is gone, 429 after too many downloads from one address |
 | GET /api/profile[?before=cursor] | — | Your own career (401 for guests): `{ account: { id, username, createdAt }, totals, professions: [{ prof, matches, wins }], matches: [20, newest first], next }`; `next` pages back |
+| GET /api/player?name=username[&before=cursor] | — | Another player's career (signed in only; any letter case; 404 for no such name): as /api/profile but `account` has no id |
+| GET /api/leaderboard?by=board[&people=others] | — | Signed in only. `by`: wins, winRate, score, kills, captures, healed. `{ by, rows: [{ rank, username, value, matches }], you, minDecided }`; sums are cached for 30 s |
 | GET /api/stash | — | `{ cap: 60, catalystCap: 99, items: [{ uid, base, tier, traits }], catalysts: { family: n } }` |
 
 The stash is read-only over HTTP: items and catalysts are written only by server code (`server/stash.js`, used by P5.3
