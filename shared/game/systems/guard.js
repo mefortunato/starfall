@@ -16,7 +16,12 @@
 //   frozen                                nobody swings or guards (the Duel Yard's countdown)
 //   interrupt(v)                          a blow stops v's fragile windup
 //   stats                                 { swings, hits, fresh, held, broken, missed, stopped, bites }
-// Messages in: guard { on }, swing {} (a light one; Lunge and Stagger go out as actions). Out, to everyone near: swing { a, k, w, s } (s = windup), guard { a, on },
+// Lag (online play): a person's client reports `lag { rtt, view }` (round trip, and how far in the past it draws others; capped by
+// GUARD.lag). Their swing then lands on people and creatures where their screen showed them when the blade came down (position
+// history: aim.js), from where they stood then; a guard press counts from when it was made, and a blow at someone who could still
+// guard it in time on their screen is held until their answer can have arrived. Bots report nothing: no rewind, no wait.
+//
+// Messages in: lag { rtt, view } (s), guard { on }, swing {} (a light one; Lunge and Stagger go out as actions). Out, to everyone near: swing { a, k, w, s } (s = windup), guard { a, on },
 // clash { a, v, r, n, s } (r: hit | guard | held | break | miss | stop; n = damage, s = seconds of stagger it caused).
 // snap.sys.guard = [guard up, stagger seconds left].
 
@@ -44,8 +49,11 @@ export default function guardSystem(match) {
   if (match.settings.guard === false) return { id: 'guard' };
   const S = GUARD.stamina;
   const states = new WeakMap();
-  const fresh = () => ({ swing: null, guardAt: null, staggerUntil: 0, nextSwing: 0, nextGuard: 0, riposteUntil: 0, mul: 1 });
+  const fresh = () => ({ swing: null, guardAt: null, staggerUntil: 0, nextSwing: 0, nextGuard: 0, riposteUntil: 0, freeAt: 0, was: null, mul: 1 });
   const of = (p) => { let s = states.get(p); if (!s) states.set(p, s = fresh()); return s; };
+  const lags = new WeakMap(), NO_LAG = { rtt: 0, view: 0 };   // outlives spawns and deaths, unlike the states
+  const lagOf = (p) => lags.get(p) ?? NO_LAG;
+  let pending = [];      // blows that have come down and wait to be judged: { p, id, sw, until }
   const stats = { swings: 0, hits: 0, fresh: 0, held: 0, broken: 0, missed: 0, stopped: 0, bites: 0 };
   const unit = (p) => unitTier(tierOfItems(p.arsenal?.items));
   const armed = (p) => tierOfWeapon(p.arsenal?.cur) > 0;      // its unit's weapon is in hand
@@ -82,6 +90,7 @@ export default function guardSystem(match) {
   function lower(p, again = unit(p).guard.again) {
     const s = of(p);
     if (s.guardAt === null) return null;
+    s.was = { from: s.guardAt, until: now() - lagOf(p).rtt };      // for a blow that came down before this and is judged after
     s.guardAt = null;
     s.nextGuard = Math.max(s.nextGuard, now() + again);
     tell(p, { t: 'guard', a: idOf(p), on: 0 });
@@ -101,7 +110,9 @@ export default function guardSystem(match) {
     if (match.extras?.stowing(p)) return 'again';
     if (drawLeft(p.arsenal, now()) > 1e-6) return 'drawing';                            // (the client asks again while the button is down)
     spend(p, S.raise);
-    s.guardAt = now();
+    const back = lagOf(p).rtt;       // pressed that long ago, on their screen: but not while they still could not have
+    s.guardAt = Math.min(now(), Math.max(now() - back, s.nextGuard - back, s.staggerUntil, s.freeAt, p.arsenal.drawUntil ?? 0));   // nor before the blade was out
+    s.was = null;
     tell(p, { t: 'guard', a: idOf(p), on: 1 });
     pace(p);
     return null;
@@ -119,6 +130,7 @@ export default function guardSystem(match) {
     const draw = drawLeft(p.arsenal, now()), windup = draw + K.windup * slow;              // a blade still coming out: the windup waits for it
     if (!own) s.riposteUntil = 0;
     s.swing = { kind, w: p.arsenal.cur, K, mul: sure, at: now(), impact: now() + windup, free: now() + windup + K.recover * slow, landed: false, land };
+    s.freeAt = s.swing.free;
     s.nextSwing = now() + draw + K.interval * slow;
     if (!own) stats.swings++;
     tell(p, { t: 'swing', a: idOf(p), k: kind, w: p.arsenal.cur, s: r2(windup) });
@@ -135,11 +147,39 @@ export default function guardSystem(match) {
     pace(p);
   }
 
-  function guarding(p, from) {
-    const s = of(p), G = unit(p).guard;
-    if (s.guardAt === null || now() < s.guardAt + G.raise - 1e-6 || offAngle(p.pos, p.yaw, from) > G.arc) return null;
-    return now() - s.guardAt <= G.fresh ? 'fresh' : 'held';
+  /** Would p's guard stop a blow from `from` that came down at time `at`? (A guard let go since still counts for a blow before that.) */
+  function guarding(p, from, at = now()) {
+    const s = of(p), G = unit(p).guard, up = s.guardAt ?? (s.was && at < s.was.until ? s.was.from : null);
+    if (up === null || at < up + G.raise - 1e-6 || offAngle(p.pos, p.yaw, from) > G.arc) return null;
+    return at - up <= G.fresh ? 'fresh' : 'held';
   }
+
+  /** The blade has come down: who is under it, as the swinger saw it. Each blow then waits for whoever might still answer it. */
+  function launch(p, sw) {
+    const L = lagOf(p), look = () => victims(p, sw.K);
+    const hit = (L.rtt || L.view) && match.aim ? match.aim.rewound(sw.impact - L.view, p, look) : look();
+    for (const id of hit.length ? hit : [null]) {
+      const v = id?.[0] === 'p' ? match.players.get(+id.slice(1)) : null;
+      const wait = v && !of(v).swing && !staggered(v) ? lagOf(v).rtt : 0;
+      pending.push({ p, id, sw, until: sw.impact + wait });
+    }
+  }
+
+  /** Judges every blow that is ready (its victim's guard is in, or can no longer be on its way), then deals them all. */
+  function resolve() {
+    const due = [], waiting = [];
+    for (const d of pending) {
+      const v = d.id?.[0] === 'p' ? match.players.get(+d.id.slice(1)) : null;
+      if (d.id?.[0] === 'p' && !v?.alive) continue;
+      const how = v ? guarding(v, d.p.pos, d.sw.impact) : null;
+      if (!how && now() < d.until - 1e-6) waiting.push(d);
+      else due.push({ ...d, how });
+    }
+    pending = waiting;                 // (before dealing: a kill may launch the dead one's own blow, see onKill)
+    for (const d of due) land(d);
+  }
+
+  const drop = (p) => { const id = idOf(p); pending = pending.filter((d) => d.p !== p && d.id !== id); };
 
   /**
    * What a swing of p lands on now, nearest first: enemy soldiers and creatures in reach, in front and not behind a wall; a
@@ -178,9 +218,9 @@ export default function guardSystem(match) {
   const strike = (p, id, sw, dmg) => match.combat.resolveAttack(p, id, { weapon: sw.w, source: 'guard', dmg, critAdd: -COMBAT.critBase, quiet: true }).n;
 
   /** A blow in the windup of a fragile move stops it. */
-  function interrupt(v) {
+  function interrupt(v, at = now()) {
     const s = of(v), w = s.swing;
-    if (!w?.K.fragile || now() >= w.impact) return;
+    if (!w?.K.fragile || at >= w.impact || at < w.at) return;
     s.swing = null; stats.stopped++;
     tell(v, { t: 'clash', a: idOf(v), v: null, r: 'stop', n: 0, k: w.kind });
     pace(v);
@@ -218,7 +258,7 @@ export default function guardSystem(match) {
       }
     } else {
       stats.hits++;
-      interrupt(v);
+      interrupt(v, sw.impact);
     }
     const n = strike(p, id, sw, [dmg / COMBAT.pvpDamage, dmg / COMBAT.pvpDamage]);   // damagePlayer applies pvpDamage
     tell(p, { t: 'clash', a, v: id, r, n: Math.round(n), s: sec });
@@ -232,7 +272,7 @@ export default function guardSystem(match) {
     return GUARD.creature;
   }
 
-  const api = match.guard = { swing, interrupt, raise, lower, of, unit, guarding, bite, stagger, staggered, frozen: false, stats, clear: (p) => { states.set(p, fresh()); match.refreshStats(p); } };
+  const api = match.guard = { swing, interrupt, raise, lower, of, unit, guarding, bite, stagger, staggered, frozen: false, stats, clear: (p) => { drop(p); states.set(p, fresh()); match.refreshStats(p); } };
 
   return {
     id: 'guard',
@@ -240,30 +280,34 @@ export default function guardSystem(match) {
 
     // After everyone has moved: blows that fall in the same tick are all judged before any is dealt, so neither side is favoured.
     afterMove(dt) {
-      const due = [], own = [];
+      const own = [];
       for (const p of match.players.values()) {
         if (!p.alive || p.role !== 'soldier') continue;
         const s = of(p);
         if (s.guardAt !== null && !spend(p, S.drain * dt)) lower(p, GUARD.broken.again);   // out of breath
         if (s.swing && p.arsenal.cur !== s.swing.w) s.swing = null;                         // put the blade away
         if (s.guardAt !== null && !armed(p)) lower(p);
-        if (s.swing && !s.swing.landed && now() >= s.swing.impact - 1e-6) {
+        // (a swinger with lag: their own steps of the windup are still on the way, so the blow is looked at once they are in)
+        if (s.swing && !s.swing.landed && now() >= s.swing.impact + (s.swing.land ? 0 : lagOf(p).rtt) - 1e-6) {
           s.swing.landed = true;
           if (s.swing.land) { own.push([p, s.swing.land]); continue; }
-          const hit = victims(p, s.swing.K);
-          for (const id of hit.length ? hit : [null]) due.push({ p, id, sw: s.swing, how: id?.[0] === 'p' ? guarding(match.players.get(+id.slice(1)), p.pos) : null });
+          launch(p, s.swing);
         }
         if (s.swing?.landed && now() >= s.swing.free) s.swing = null;
         if (s.asked && !s.swing && now() >= s.nextSwing - 1e-6) { s.asked = false; swing(p); }
         pace(p);
       }
-      for (const d of due) land(d);
+      resolve();
       for (const [p, fn] of own) if (p.alive && !staggered(p)) fn(p);
     },
 
-    onSpawn(p) { states.set(p, fresh()); },
-    onLeave(p) { states.delete(p); },
-    onKill(v) { states.set(v, fresh()); },
+    onSpawn(p) { drop(p); states.set(p, fresh()); },
+    onLeave(p) { drop(p); states.delete(p); },
+    onKill(v) {
+      const w = states.get(v)?.swing;
+      if (w && !w.landed && !w.land && now() >= w.impact - 1e-6) launch(v, w);     // it had come down before they fell: it still counts
+      states.set(v, fresh());
+    },
 
     modifyPlayerDamage(dmg, v, attacker, weapon) {
       if (!attacker?.pos || !weapon || isMelee(weapon) || GUARD.unguardable.includes(weapon) || !guarding(v, attacker.pos)) return dmg;
@@ -280,6 +324,10 @@ export default function guardSystem(match) {
     actionCooldown: (sec, p, id) => (BASE[id] && p?.arsenal && armed(p) ? sec * unit(p).cooldowns[id] / BASE[id] : sec),
 
     messages: {
+      lag(p, msg) {
+        const cap = (x, max) => (Number.isFinite(x) ? Math.min(Math.max(x, 0), max) : 0), rtt = cap(msg.rtt, GUARD.lag.rtt);
+        lags.set(p, { rtt: rtt < GUARD.lag.floor ? 0 : rtt, view: cap(msg.view, GUARD.lag.view) });
+      },
       guard(p, msg) { if (msg.on) { of(p).asked = false; raise(p); } else lower(p); },
       swing(p) { const s = of(p); if (swing(p) === 'busy' && s.nextSwing - now() <= GUARD.buffer) s.asked = true; },
     },

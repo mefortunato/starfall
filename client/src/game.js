@@ -593,11 +593,15 @@ export class Game {
     this.drawAttack(msg.a, msg.v, msg.w, msg.r, false, msg.e || null);
   }
 
+  /** How far (ms) behind the newest snapshot other soldiers are drawn. */
+  viewDelay() {
+    for (const b of this.bodies.values()) if (b.alive && !b.hidden) return b.snap.shown;
+    return INTERP.delay;
+  }
+
   /** The match time (s) of the world being drawn right now: other soldiers are drawn `snap.shown` ms behind the newest snapshot. systems/aim.js stamps its shots with it (the server rewinds to it). */
   renderMatchTime(now = performance.now()) {
-    const off = this.serverClock.offset;
-    let shown = INTERP.delay;
-    for (const b of this.bodies.values()) { if (b.alive && !b.hidden) { shown = b.snap.shown; break; } }
+    const off = this.serverClock.offset, shown = this.viewDelay();
     return off == null ? this.time - INTERP.delay / 1000 : Math.min(this.time, (now - shown - off) / 1000); // never newer than the newest snapshot (a slow in-page match runs behind the clock)
   }
 
