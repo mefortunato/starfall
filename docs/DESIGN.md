@@ -338,7 +338,8 @@ games.
 | Broodmother | Nest core; spawns Skitters | 1 (nests only) |
 | Hive Tyrant | Boss in the centre lair; ground slam, summons | Wakes at threat 4 |
 
-Aliens attack whichever team is nearest. They use the existing flow-field navigation and a simplified bot brain
+Aliens attack whichever team is nearest. Deployed things count too: a decoy (the utility's or a Feint's Echo) passes for
+a soldier, a Bastion Wall counts like a structure, and an alien held up by a wall turns on it. They use the existing flow-field navigation and a simplified bot brain
 (no loadouts, no tactics beyond swarm, kite and charge).
 
 ### 7.2 Nests

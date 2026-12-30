@@ -27,7 +27,7 @@ Built, but not yet judged by people:
 - Blitz perk: the instant relay during field windows is not built (DESIGN §7.3).
 - Braid: back road attacks often break up before the rear gate; `tools/balance.mjs` has no `--map`.
 - Movement: hard strafe changes still slide a little; there are no strafe clips.
-- Aliens do not target walls or decoys; turrets miss a Skitter hugging them.
+- Turrets miss a Skitter hugging them.
 - Bots: resurrection is rare (most allies die far from their healer, and damage breaks most casts). Ram carriers use the
   Breaching Blow when in reach but seldom get there. A lone bot clears nests better without the Lure than with it, and the
   flank nest targets (DESIGN §17.11) are not met (`tools/solo-clear.mjs`).

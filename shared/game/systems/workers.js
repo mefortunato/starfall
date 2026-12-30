@@ -488,7 +488,7 @@ export default function workers(match) {
         const edge = Math.hypot(dx, dz) - a.radius - w.radius, def = a.def;
         let dmg = 0, cd = 0;
         if (def.melee && edge <= def.melee.range + A.reach) { dmg = def.melee.dmg; cd = def.melee.cooldown; }
-        else if (def.spit && !a.ai.tp && !a.ai.ts && edge <= Math.min(def.spit.range, A.spitRange)
+        else if (def.spit && !a.ai.tp && !a.ai.ts && !a.ai.te && edge <= Math.min(def.spit.range, A.spitRange)
           && match.los([a.pos.x, a.pos.y + a.height * 0.8, a.pos.z], [w.pos.x, w.pos.y + w.height * 0.6, w.pos.z])) { dmg = def.spit.dmg; cd = def.spit.cooldown; }
         if (!dmg) continue;
         alienBite.set(a, t + cd * (0.9 + rnd() * 0.2));

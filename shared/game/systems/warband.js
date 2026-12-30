@@ -278,7 +278,7 @@ export default function warband(match) {
       for (const u of units.values()) {
         const d = flat(a.pos, u.pos) - a.radius - u.radius;
         if (d > A.spitRange) continue;
-        const m = a.def.melee && d <= a.def.melee.range + A.reach ? a.def.melee : a.def.spit && !a.ai.tp && !a.ai.ts && d <= Math.min(a.def.spit.range, A.spitRange) ? a.def.spit : null;
+        const m = a.def.melee && d <= a.def.melee.range + A.reach ? a.def.melee : a.def.spit && !a.ai.tp && !a.ai.ts && !a.ai.te && d <= Math.min(a.def.spit.range, A.spitRange) ? a.def.spit : null;
         if (!m) continue;
         bitten.set(a, t + m.cooldown);
         a.attackUntil = t + 0.35;
