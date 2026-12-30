@@ -144,7 +144,7 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store');
       res.end(JSON.stringify({
-        ok: healthy, db: !dbFailed, version: VERSION, online: online(), feedback: cfg.feedbackEnabled, uptime: Math.round(process.uptime()),
+        ok: healthy, draining: lobby.draining, db: !dbFailed, version: VERSION, online: online(), feedback: cfg.feedbackEnabled, uptime: Math.round(process.uptime()),
         connections: s.open, players: s.joined, maxPlayers: cfg.maxPlayers, full: s.joined >= cfg.maxPlayers || s.open >= cfg.maxConnections,
         matches: lobby.size, maxMatches: cfg.maxMatches,
       }));
@@ -299,6 +299,19 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
     /** The default public match (the one-click flow). */
     get match() { return lobby.main?.match ?? null; },
     get closing() { return closing; },
+    /**
+     * Waits, at most `ms`, for the matches being played to finish (lobby.js drain) while the server keeps running. Resolves
+     * with the number of matches still going: 0 unless the time ran out or stop() was called.
+     */
+    async drain(ms) {
+      const end = Date.now() + ms;
+      lobby.drain();
+      log.event('drain', { matches: lobby.busy(), minutes: Math.round(ms / 60000) });
+      while (!closing && lobby.busy() && Date.now() < end) await new Promise((r) => setTimeout(r, cfg.drainPollMs));
+      const left = lobby.busy();
+      log.event('drained', { matches: left });
+      return left;
+    },
     /** Starts listening (port 0 picks a free one). Resolves with the port. */
     start() {
       lobby.ensureMain();
