@@ -21,6 +21,7 @@ import { isMelee } from '../../../shared/game/melee-data.js';
 import { AIM_UI } from '../aim-ui-data.js';
 import { aimHelp, shouldFire, crosshairState, HitMerger, markerKind, wireDir, nextShotAt, swingEnd } from '../aim-ui-logic.js';
 import { comboLabel } from '../keybinds.js';
+import { PAD_HELP_LINE } from '../gamepad-data.js';
 import { sfx } from '../sfx.js';
 
 const PANELS = AIM_UI.panels.map((s) => `${s}:not([hidden])`).join(', ');
@@ -52,7 +53,7 @@ export default function aim(game) {
 
   // ---------------------------------------------------------------- state
 
-  const lookOk = () => !panel && !!game.controls && (game.controls.locked || game.controls.noLock);
+  const lookOk = () => !panel && !!game.controls && (game.controls.locked || game.controls.noLock || game.controls.padActive);
   const inSoldier = () => game.mode === 'soldier' && game.soldier.alive && !game.chatting;
   const aimOn = () => game.role === 'soldier';
 
@@ -62,6 +63,11 @@ export default function aim(game) {
     ownsAmmo: (w) => w !== 'mender',   // fps.js attackMade: the shot already spent the round here (a Mender spends on the heal)
     get nextAt() { return nextAt; },
     lookOk,
+    /** The controller's attack button (gamepad.js): what the left mouse button does. */
+    fire(down) {
+      held = down && !panel;
+      if (held) edge = performance.now() + AIM_UI.pressBuffer * 1000;
+    },
     /** A `hit` event of mine: hitscan hits make merged markers here; melee, projectiles and heals keep the usual path. */
     ownHit(msg) {
       if (msg.heal || WEAPONS[msg.w]?.projectile || typeof msg.v !== 'string') return false;
@@ -74,7 +80,7 @@ export default function aim(game) {
     /** A creature (alien, camp mob, boss) died by my hand (`aliendel { by }`): the same marker as for a soldier. */
     onCreatureKill(msg) { killed(String(msg.id)); },
     /** The bottom hint line of a soldier. */
-    helpText: () => game.helpText ?? aimHelp(game.controls.bindings, comboLabel),
+    helpText: () => game.helpText ?? (game.controls.padActive ? PAD_HELP_LINE : aimHelp(game.controls.bindings, comboLabel)),
     /** An action pressed now takes the crosshair target on the server: the ray goes along. */
     actionRay() {
       return { d: wireDir(game.soldier.rig.aimDir()), ts: round3(game.renderMatchTime()) };
@@ -181,6 +187,7 @@ export default function aim(game) {
   }, true);
   on_(window, 'mouseup', (e) => { if (e.button === 0) held = false; if (e.button === 2) game.guardCtl?.hold(false); }, true);
   on_(document, 'mousemove', (e) => {
+    if (!e.isTrusted) return; // the controller's pointer never turns the view
     const c = game.controls;
     let dx, dy;
     if (c?.locked) { dx = e.movementX; dy = e.movementY; } else { dx = e.clientX - lookX; dy = e.clientY - lookY; }

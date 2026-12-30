@@ -9,6 +9,12 @@ out there), so write it for players. Each heading is `## Title · version · dat
 - Changing weapons now takes half a second. A swing you ask for while the blade is coming out winds up that much longer.
 - The **Reflex Booster** now really does make swaps faster, and a Deadeye's ranks do too.
 
+## Controller support · v0.2 · 30 December 2026
+
+### New
+- Play with a **gamepad**: menus, on foot and in the commander's chair. Press a button to start using it. The button list, look speed and inverted look are under **Settings**, or **Controls** in a match.
+- Typing a callsign or chat still needs a keyboard.
+
 ## Depots, ore packs and gather orders · v0.2 · 30 December 2026
 
 ### New

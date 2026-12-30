@@ -49,6 +49,7 @@ import { startArsenal } from './arsenal.js';
 import { startCreatureKit } from './creatures.js';
 import { startHiveKit } from './hive-kit.js';
 import { mountDesktopOnly } from './desktop-only.js';
+import { mountGamepad } from './gamepad.js';
 import { parseInvite } from './social-logic.js';
 import { mountInvite } from './invite.js';
 import { startVillageKit } from './village-kit.js';
@@ -155,6 +156,8 @@ window.addEventListener(TIPS_AGAIN_EVENT, () => resetTips(localStorage));
 $('version').textContent = versionLabel();
 const feedback = mountFeedback({ seed: () => game?.seed });
 $('open-feedback').onclick = () => feedback.open();
+
+mountGamepad(() => game); // a controller works on the menus and in every seat
 
 // Ask the server whether online play is on (R0.7). A static host without /healthz just keeps the button as it is.
 fetch('/healthz').then((r) => r.json()).then((j) => {
