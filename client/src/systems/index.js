@@ -38,6 +38,7 @@ import recall from './recall.js';
 import audio from './audio.js';
 import comms from './comms.js';
 import focusMarks from './focus-marks.js';
+import squads from './squads.js';
 import vision from './vision.js';
 import redeploy from './redeploy.js';
 import gathering from './gathering.js';
@@ -74,7 +75,7 @@ import music from './music.js';
 import { SPECTATOR_SYSTEMS } from '../spectate-data.js';
 
 // gameMenu is first: its capture-phase key listener must run before the other systems' ones (systems/game-menu.js).
-export const CLIENT_SYSTEMS = [gameMenu, stats, inventory, aliens, escalation, perks, outposts, services, locker, vault, professions, pets, melee, camps, stamina, recall, audio, comms, focusMarks, vision, redeploy, gathering, workers, construction, production, warband, tiers, starfall, assault, lodestone, feint, wiretap, laststand, scent, advisor, fields, teamWindow, draft, feats, aim, guard, work, extras, modules, teamView, duel, practice, training, social, music];
+export const CLIENT_SYSTEMS = [gameMenu, stats, inventory, aliens, escalation, perks, outposts, services, locker, vault, professions, pets, melee, camps, stamina, recall, audio, comms, squads, focusMarks, vision, redeploy, gathering, workers, construction, production, warband, tiers, starfall, assault, lodestone, feint, wiretap, laststand, scent, advisor, fields, teamWindow, draft, feats, aim, guard, work, extras, modules, teamView, duel, practice, training, social, music];
 
 /** What runs for a spectator (DESIGN §17.23): the systems that draw the world, named in spectate-data.js. spectate's key listener comes right after the menu's, before the others'. */
 const BY_NAME = { gameMenu, spectate, stats, inventory, aliens, escalation, outposts, pets, melee, camps, audio, gathering, workers, warband, tiers, starfall, fields, guard, work, extras, lodestone, feint, laststand, scent, social, music };

@@ -4,7 +4,8 @@
 // Pure logic: focus-ui.js; looks: focus-ui-data.js.
 //
 // Receives mark { id, idk, by, name, role, since, until } / { id: null, by, was, why } and welcome.sys.focus = { marks }.
-// Sends mark { id } (the aim, else the fighting target; again on my own mark clears it). Hook: game.focusMarks.markCurrent().
+// Sends mark { id, squad? } (the aim, else the fighting target; again on my own mark clears it; `squad`: the squad key, seen by
+// my squad only, drawn in its own colour). Hook: game.focusMarks.markCurrent(squad).
 // The commander marks from the top-down view too: the key (or the command bar's Mark button, added here) acts on the enemy under
 // the cursor or the last one clicked (commander.js markTargetId); the chevron, ring and blip draw in that view as well.
 
@@ -32,11 +33,11 @@ export default function focusMarks(game) {
   const geo = new THREE.RingGeometry(U.ring.radius - U.ring.width, U.ring.radius, 40);
   geo.rotateX(-Math.PI / 2);
   const now = () => game.time ?? 0;
-  const colorOf = (mk) => (mk.by === game.myId ? U.ownColor : U.color);
+  const colorOf = (mk) => ((mk.sq ?? null) !== null ? U.squadColor : mk.by === game.myId ? U.ownColor : U.color);
 
   function view(mk) {
     let v = views.get(mk.by);
-    if (v && v.id === mk.id) return v;
+    if (v && v.id === mk.id && v.sq === mk.sq) return v;
     drop(mk.by);
     const node = el('div', 'fm-mark');
     node.append(el('i', null, '▼'), el('b'), el('small'));
@@ -47,7 +48,7 @@ export default function focusMarks(game) {
     ring.renderOrder = 999;
     ring.visible = false;
     root.add(ring);
-    v = { node, ring, id: mk.id, text: '' };
+    v = { node, ring, id: mk.id, sq: mk.sq, text: '' };
     views.set(mk.by, v);
     return v;
   }
@@ -61,15 +62,17 @@ export default function focusMarks(game) {
   }
 
   const nameOf = (id) => game.targeting?.describe(id)?.name ?? null;
-  function markCurrent() {
+  /** `squad`: for my squad only (soldiers; the commander has none). */
+  function markCurrent(squad = false) {
     const cmdr = game.mode === 'commander';
+    if (cmdr && squad) return false;
     if (!cmdr && !(game.mode === 'soldier' && game.soldier?.alive)) return false;
     const t = game.targeting;
     const pointed = cmdr ? game.commanderCtl?.markTargetId() ?? null : null;
     if (cmdr && !pointed && marks.get(game.myId)) { game.net.send({ t: 'mark', id: null }); return true; } // nothing pointed at: the button clears mine
     const r = markIntent({
       aim: cmdr ? pointed : t?.current ?? null, engaged: cmdr ? null : game.engaged ?? null,
-      hostile: (id) => !!t?.describe(id)?.hostile, mine: marks.get(game.myId) ?? null, hint: cmdr ? U.buttonHint : undefined });
+      hostile: (id) => !!t?.describe(id)?.hostile, mine: marks.get(game.myId) ?? null, squad, hint: cmdr ? U.buttonHint : undefined });
     if (r.error) { game.hud?.toast(r.error, 'err', 2000); return false; }
     game.net.send(r.msg);
     return true;
@@ -173,7 +176,7 @@ export default function focusMarks(game) {
         v.node.style.setProperty('--c', colorOf(mk));
         const d = me ? Math.hypot(at[0] - me.x, at[2] - me.z) : null;
         const text = `${mk.by === game.myId ? 'Your mark' : mk.name ?? ''}${d !== null && d <= U.maxLabelDistance ? ` · ${Math.round(d)} m` : ''}`;
-        if (text !== v.text) { v.text = text; v.node.children[1].textContent = 'Focus'; v.node.children[2].textContent = text; }
+        if (text !== v.text) { v.text = text; v.node.children[1].textContent = (mk.sq ?? null) === null ? 'Focus' : 'Squad'; v.node.children[2].textContent = text; }
       }
     },
 

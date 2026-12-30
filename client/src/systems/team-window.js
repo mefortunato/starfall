@@ -13,6 +13,8 @@ import { placePanel } from '../hud-layout.js';
 import { getRace } from '../../../shared/races.js';
 import { PROFESSIONS } from '../../../shared/game/professions-data.js';
 import { TEAMWIN } from '../team-window-data.js';
+import { SQUADS } from '../../../shared/game/squads-data.js';
+import { SQUADS_UI } from '../squads-ui-data.js';
 import { HPBARS } from '../hpbars-data.js';
 import { rowOf, sortRows, nextLowest, rowTarget, rowColor, loadPrefs, savePrefs } from '../team-window-logic.js';
 
@@ -37,7 +39,11 @@ export default function teamWindow(game) {
   sortBtn.type = foldBtn.type = 'button';
   head.append(title, sortBtn, foldBtn);
   const list = el('div', 'tw-list');
-  root.append(head, list);
+  const squadBtn = el('button', 'tw-btn tw-squad'); // my squad; click to move to the other one
+  squadBtn.type = 'button';
+  squadBtn.title = SQUADS_UI.title;
+  squadBtn.hidden = true;
+  root.append(head, list, squadBtn);
   root.hidden = true;
   placePanel(root, 'team-window');
 
@@ -66,7 +72,8 @@ export default function teamWindow(game) {
       const alive = me ? !!g.soldier.alive : b ? !!b.alive : !!r.alive;
       const hp = me ? g.hp : b?.hp;
       const max = me ? g.targeting.myMax() : g.targeting.playerMax(pid, race, hp);
-      out.push(rowOf({ id: `p${pid}`, name: r.name, tag, order: order++, me, alive, hp, max, seenAgoMs: me || !b ? 0 : now - (b.seenAt ?? now) }));
+      const sq = g.squads?.of(pid) ?? null;
+      out.push(rowOf({ id: `p${pid}`, name: r.name, tag: sq === null ? tag : `${SQUADS_UI.letter[sq]} · ${tag}`, order: order++, me, alive, hp, max, seenAgoMs: me || !b ? 0 : now - (b.seenAt ?? now) }));
     }
     return out;
   }
@@ -79,7 +86,7 @@ export default function teamWindow(game) {
     for (let i = 0; i < sorted.length; i++) {
       const r = sorted[i], p = pool(i);
       const tgt = rowTarget(r.id, aim, fight);
-      const cache = `${r.id}|${r.state}|${r.text}|${r.stage}|${tgt}|${r.frac.toFixed(3)}|${r.name}`;
+      const cache = `${r.id}|${r.tag}|${r.state}|${r.text}|${r.stage}|${tgt}|${r.frac.toFixed(3)}|${r.name}`;
       if (p.node.hidden) p.node.hidden = false;
       if (cache === p.cache) continue;
       p.cache = cache; p.id = r.id;
@@ -94,6 +101,12 @@ export default function teamWindow(game) {
     }
     for (let i = sorted.length; i < rows.length; i++) rows[i].node.hidden = true;
     title.textContent = `${TEAMWIN.text.title} (${sorted.length})`;
+    const sq = game.squads?.mine() ?? null;
+    squadBtn.hidden = sq === null;
+    if (sq !== null) {
+      const n = SQUADS.names.length, text = `${SQUADS.names[sq]} squad · ${SQUADS_UI.join(SQUADS.names[(sq + 1) % n])}`;
+      if (squadBtn.textContent !== text) squadBtn.textContent = text;
+    }
   }
 
   let layoutKey = '';
@@ -111,6 +124,7 @@ export default function teamWindow(game) {
   }
 
   const save = () => savePrefs(storage(), prefs);
+  squadBtn.onclick = () => { squadBtn.blur(); game.squads?.switchSquad(); clock = 0; };
   foldBtn.onclick = () => { prefs.collapsed = !collapsed(); save(); layout(); };
   sortBtn.onclick = () => { prefs.sort = prefs.sort === 'hp' ? 'order' : 'hp'; save(); layout(); clock = 0; };
   list.addEventListener('click', (e) => {

@@ -1471,7 +1471,13 @@ commands are wanted later, as part of the audio package.
 - Command menu: hold `` ` `` (tap: attack the fighting target, or rally). Minimap ping: command key + click to rally, right-click
   to attack. Mark key: Alt+Q, again to clear; the commander and the AI commander mark too. Up to 2 field commanders.
 - Kestrel Deadeye alone switches to the focus mark by itself (that rule was written for tab-target; §16.9).
-- Not built: squad scopes. Measured once: 70 marks, 19 targets killed, 51 expired, so bots may mark too often.
+- Squad marks (built 2026-12-29). The game had no squads, so each team's soldiers are split into two, Alpha and Bravo
+  (`systems/squads.js`): a newcomer joins the smaller, a person may switch from the team window, bots move to even them, the
+  commander has none. Alt+F marks for your squad only (Alt+Q still marks for the team); only that squad sees it, its bots
+  prefer it and its Spotter hits harder. Squad marks have their own cap (2 per squad). Bots mark an enemy soldier this way
+  when the only friends near them are squadmates. Commands (§17.10 item 2) have no squad scope. The two-squad split was
+  the coordinator's pick for the owner, who can change it.
+- Measured once: 70 marks, 19 targets killed, 51 expired, so bots may mark too often.
 
 ### 17.13 Vision beacons and the fog of war (owner note 2026-12-08; built: server B.1, client B.2, AI B.3, exploration U.4)
 
