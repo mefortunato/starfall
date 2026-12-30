@@ -3,6 +3,86 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## Practice yard and hotbars · v0.2 · 29 December 2026
+
+### New
+- **Settings** has a **Hotbars** page: arrange one action bar for each profession before a match.
+- A **training dummy** to try your profession, hotbar and gear on. Swap gear from your workshop stash or the free catalog while you are there.
+
+### Changed
+- The Duel Yard is now the **Practice yard**: pick the training dummy, or duel a rival as before.
+
+## Hands-on repairs · v0.2 · 29 December 2026
+
+### New
+- Soldiers can repair finished buildings. Stand beside a damaged building of your team and hold E. It works on the stronghold too.
+- You repair as fast as a Hauler, and the team pays the same: 1 flux for every 50 health. Moving or being hit stops it.
+- At the stronghold, a Field Relay and the Vault, a short press of E still opens the usual screen. Hold E to repair.
+- Bots repair badly damaged buildings that nobody is looking after.
+
+## Both maps online · v0.2 · 29 December 2026
+
+### Changed
+- **Join online battle** now takes the two maps in turn: one game on The Passes, the next on The Braid.
+
+## The Braid · v0.2 · 29 December 2026
+
+A second map. Pick it under **Map** on the Play page, or when you create a match in the match browser.
+
+### New
+- Two lanes weave from base to base and cross three times. Every push up the front goes through a crossroads.
+- Two long back roads skip the crossroads and come into each base through a rear gate, behind the stronghold.
+- Control Fields stand on the crossroads and halfway along each back road.
+
+## Higher ground · v0.2 · 29 December 2026
+
+### New
+- The stronghold can be raised to II and III. The commander researches each tier there, the other team is told, and the building grows to show it.
+
+### Changed
+- Your race's second unit and the Breach Ram now need Stronghold II. The top unit and the Bastion Cannon need Stronghold III.
+
+## Marks of service · v0.2 · 29 December 2026
+
+### New
+- Feats now earn cosmetics: emblems for your breast and shoulder, painted markings, and hardware finishes. They work on every race, profession and armour set.
+- **Gear > Cosmetics** shows what earns each one and how far you are. Try any of them on before you have earned it.
+
+### Good to know
+- They are paint only. Nothing about how you play changes, and team colours, gear tiers and silhouettes look as before.
+- Progress counts from this release, in online matches while signed in.
+
+## Hired hands and war machines · v0.2 · 29 December 2026
+
+### New
+- Haulers have a new look: a stocky worker with a hard hat and a hopper on the back, in your team's color. They swing a pick at the ore, carry it home in the hopper and weld what they build and repair.
+- Every war machine has a new look, different for each side: the Skimmer and the Scrap Hornet, the Warden and the Junk Brute, the Siege Crawler and the Wreck Crawler. Scouts lean into their flight and trail a flame, escorts walk behind their shields, and the big guns recoil.
+- Commanders see their Haulers a little larger from above, so they are easier to find and click.
+
+## Bring your friends · v0.2 · 29 December 2026
+
+### New
+- Invite links: press Esc in an online battle, open **Players and invite** and copy a link. Your friend lands in your match, on your side (or across from you, if you pick that link).
+- **Mute** anybody to hide their chat and call-outs. It is remembered in your browser.
+- **Report** a player or spectator to the server's owner.
+- **Remove** troublemakers: the creator of a match can at once; otherwise the players vote.
+
+## Your record · v0.2 · 29 December 2026
+
+### New
+- A **Career** page on the menu. Sign in and every online match you play is kept: won or lost, your side, race and profession, how long you fought, kills, deaths, assists and damage, plus your match score, captures, defences, alien kills and healing.
+- Your totals and win rate are at the top, with a count for each profession.
+
+### Good to know
+- Only matches from now on are counted. Solo matches and matches shorter than a minute are not. Only you can see your page.
+
+## Eyes and credit · v0.2 · 29 December 2026
+
+### Fixed
+- The **Window Intel** commander module works: your team hears of a field window 60 seconds ahead, the enemy 30.
+- The **Deep Scan** commander module works: every alien nest and loot crate shows on your team's minimap.
+- The end-of-match draft order now counts capturing and defending fields, killing aliens, healing and repairing, not only fighting and banking.
+
 ## Hands on the job · v0.2 · 28 December 2026
 
 ### New

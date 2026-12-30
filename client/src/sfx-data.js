@@ -144,7 +144,7 @@ export const MIN_AUDIBLE = 0.004;   // below this gain a sound is not started
 export const PAN_WIDTH = 0.8;       // max stereo pan for a sound exactly to one side
 
 /** Slider defaults and the storage key. */
-export const MIX_DEFAULTS = { master: 0.8, effects: 1, ambient: 0.6, muted: false };
+export const MIX_DEFAULTS = { master: 0.8, effects: 1, music: 0.6, ambient: 0.6, muted: false };
 export const MIX_KEY = 'starfall.audio';
 
 /** Footsteps: metres per step by gait, loudness by gait, and the fall speeds that make a landing audible or hard. */
@@ -158,7 +158,7 @@ const clamp01 = (x) => Math.min(1, Math.max(0, x));
 export function sanitizeMix(saved) {
   const m = { ...MIX_DEFAULTS };
   if (saved && typeof saved === 'object') {
-    for (const k of ['master', 'effects', 'ambient']) if (Number.isFinite(saved[k])) m[k] = clamp01(saved[k]);
+    for (const k of ['master', 'effects', 'music', 'ambient']) if (Number.isFinite(saved[k])) m[k] = clamp01(saved[k]);
     if (typeof saved.muted === 'boolean') m.muted = saved.muted;
   }
   return m;

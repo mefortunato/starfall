@@ -52,7 +52,7 @@ export class Game {
     this.renderer = renderer;
     this.canvas = renderer.domElement;
     this.spectating = welcome.spectator ? { delay: welcome.spectator.delay } : null; // watching without a seat (DESIGN §17.23)
-    this.net = this.spectating ? Object.assign(Object.create(net), { send(m) { if (net.online && m.t === 'chat') net.send(m); } }) : net; // a spectator only talks
+    this.net = this.spectating ? Object.assign(Object.create(net), { send(m) { if (net.online && (m.t === 'chat' || m.t === 'social')) net.send(m); } }) : net; // a spectator only talks
     this.onMenu = onMenu;
     this.onAgain = onAgain;
     this.onReplay = onReplay;
@@ -118,9 +118,9 @@ export class Game {
 
     // ---- controllers & UI
     this.soldier = new Soldier(this);
-    this.myBody = makeCharacter(this.race.id, me.color, null, { seed: this.myId, mine: true, look: me.look, worn: {}, prof: me.prof });   // Q.4: the look is picked from the player id
+    this.myBody = makeCharacter(this.race.id, me.color, null, { seed: this.myId, mine: true, look: me.look, worn: {}, prof: me.prof, cosmetics: me.cosmetics });   // Q.4: the look is picked from the player id
     this.myBody.group.visible = false;
-    this.soldier.viewModel.setArms(TEAMS[this.team].faction, this.myBody.qlook || pickLook(this.race.id, this.myId, qPrefs()), null);   // first-person arms: my soldier's own; the gauntlets follow the worn gear
+    this.soldier.viewModel.setArms(TEAMS[this.team].faction, this.myBody.qlook || pickLook(this.race.id, this.myId, qPrefs()), null, me.cosmetics);   // first-person arms: my soldier's own; the gauntlets follow the worn gear
     this.myBodyRec = { character: this.myBody, weapon: null, gun: null, team: this.team };   // so setGun treats my body like the others
     this.scene.add(this.myBody.group);
     this.commanderCtl = null;
@@ -151,7 +151,7 @@ export class Game {
     const at = this.map.bases[this.team];
     this.world.warmUp(new THREE.Vector3(at.x, 0, at.z), 3);
     this.lighting.syncMaterials();
-    const scripted = this.scripted = !!(welcome.sys?.duel || welcome.sys?.training);   // the Duel Yard and the training match speak for themselves
+    const scripted = this.scripted = !!(welcome.sys?.duel || welcome.sys?.practice || welcome.sys?.training);   // the practice yard and the training match speak for themselves
     if (this.spectating && !net.replay) this.hud.toast(SPECTATE_TEXT.welcome, 'info', 6000);
     else if (!scripted && !this.spectating) this.hud.toast(`You fight for ${this.teamDef.name}. ${this.teamDef.motto}`, 'info', 6000);
     if (!scripted && !this.spectating) this.hud.chat(null, `Battle on map ${this.seed}. Destroy the enemy ${structureName('stronghold', 1 - this.team)} to win.`, 'sys');
@@ -225,7 +225,7 @@ export class Game {
 
   makeBody(p) {
     const ally = p.team === this.team;
-    const character = makeCharacter(p.race, p.color, ally || this.spectating ? p.name : null, { seed: p.id, look: p.look, worn: this.wornGear.get(p.id) ?? {}, prof: p.prof });
+    const character = makeCharacter(p.race, p.color, ally || this.spectating ? p.name : null, { seed: p.id, look: p.look, worn: this.wornGear.get(p.id) ?? {}, prof: p.prof, cosmetics: p.cosmetics });
     character.group.visible = !!p.alive;
     this.scene.add(character.group);
     const [x, y, z] = p.pos || [0, 0, 0];
@@ -336,6 +336,7 @@ export class Game {
       case 'power':
         if (msg.kind === 'strike') this.effects.strikeMarker(msg.x, msg.y, msg.z, msg.team, msg.delay);
         else if (msg.kind === 'surge') this.effects.surge(msg.x, msg.y, msg.z);
+        else if (msg.kind === 'supply') this.effects.supplyDrop(msg.x, msg.y, msg.z, msg.team, msg.delay);
         else this.assaultUi?.onPower(msg); // §17.21: scan, blackout
         if (msg.kind === 'strike' && msg.team !== this.team && !this.spectating) this.hud.toast('Orbital strike incoming!', 'alert', 3000);
         break;
@@ -348,7 +349,7 @@ export class Game {
       case 'hurt': this.hud.hurt(msg.dmg, msg.from); this.myBody.flinch(msg.dmg / this.race.hp, msg.from); break;
       case 'push': this.soldier.vel.x += msg.v[0]; this.soldier.vel.y += msg.v[1]; this.soldier.vel.z += msg.v[2]; this.soldier.onGround = false; break;
       case 'correct': if (this.soldier.carry) break; this.soldier.pos.fromArray(msg.p); this.soldier.vel.set(0, 0, 0); break;
-      case 'chat': this.hud.chat(msg, msg.m, null, msg.team !== null); break;
+      case 'chat': if (msg.id === this.myId || !this.social?.muted(msg.name)) this.hud.chat(msg, msg.m, null, msg.team !== null); break;
       case 'sys': this.hud.chat(null, msg.m, 'sys'); break;
       case 'note': this.hud.toast(msg.m, 'info', 3000); break;
       case 'alert': if (msg.b) break; this.hud.toast(msg.m, 'alert', 4000); sfx.alarm(); break; // b: 1: the sender's client system shows it (field banners)
@@ -503,6 +504,7 @@ export class Game {
   /** A `hit` event: I attacked (or healed), or I was attacked. */
   onHit(msg) {
     const mine = msg.a === `p${this.myId}`;
+    for (const sys of this.systems) sys.onHit?.(msg);
     if (mine && this.inputMode?.ownHit?.(msg)) return;   // systems/aim.js shows its own merged hit feedback (and the combat text) for hitscan shots
     this.combatText.onHit(msg);
     if (mine) {

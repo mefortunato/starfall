@@ -28,9 +28,9 @@
 // The Vault (P4.3): one per team beside the stronghold once the core economy stands, saved up for and rebuilt after a loss
 // (commander-vault.js; numbers in vault-data.js AI_VAULT).
 
-import { LANES } from './lanes-data.js';
-import { onLanes } from './lanes.js';
-import { STRUCTURES, POWERS, TEAMS } from './data.js';
+import { LANES, BRAID } from './lanes-data.js';
+import { onLanes, backRoadPoint } from './lanes.js';
+import { STRUCTURES, POWERS, TEAMS, STRONGHOLD_TIERS } from './data.js';
 import { canPlace } from './rules.js';
 import { commanderGearRng, generateModules } from './bot-gear.js';
 import { BOT_HUNT as BH, COMMANDER_BANK, ASSAULT, HOME_ALARM, WAVE } from './bots-data.js';
@@ -350,7 +350,7 @@ export class CommanderAI {
     }
     // A lost prerequisite comes first.
     for (let k = 0; k < 3; k++) {
-      const missing = (STRUCTURES[type].req || []).find((r) => !this.own(r).length);
+      const missing = (STRUCTURES[type].req || []).find((r) => STRUCTURES[r] && !this.own(r).length); // a stronghold tier cannot be built
       if (!missing) break;
       type = missing;
     }
@@ -366,6 +366,8 @@ export class CommanderAI {
     const def = STRUCTURES[type];
     const banked = team.flux >= COMMANDER_BANK.flux ? COMMANDER_BANK.extraCaps[type] ?? 0 : 0; // spend a late hoard
     if (this.own(type).length >= (CAPS[type] ?? 99) + banked) { this.step++; return; }
+    // A stronghold tier still to come (systems/production.js): this step is skipped, the cycle brings it round again.
+    if ((def.req || []).some((r) => STRONGHOLD_TIERS[r] && !team.tech.has(r))) { this.step++; return; }
     if ((def.req || []).some((r) => !team.tech.has(r)) && (def.req || []).every((r) => this.own(r).length)) return; // wait for tech
     // Sites on: it waits on its builders (open sites within what its workers can staff), and on a site that has stood stalled for long.
     const cs = this.m.construction;
@@ -444,11 +446,11 @@ export class CommanderAI {
     const gates = m.lanes?.gates(this.team) ?? [];
     if (type === 'wall' && gates.length) {
       const D = LANES.defence;
-      const lat = D.gap / 2 + 3.75 + STRUCTURES.wall.radius; // a wall's centre off the gate's axis
+      const off = D.gap / 2 + 3.75 + STRUCTURES.wall.radius; // a wall's centre off the gate's axis
       for (const r of D.wallAt) {
         for (let k = 0; k < gates.length * 2; k++) {
           const g = gates[(this.wallSlot + k) % gates.length], side = k < gates.length ? 1 : -1;
-          const ax = b.x + g.dx * r, az = b.z + g.dz * r;
+          const ax = b.x + g.dx * r, az = b.z + g.dz * r, lat = Math.min(off, g.w - 2); // a narrow gate's walls close in
           const s = tryAt(ax - g.dz * lat * side, az + g.dx * lat * side, Math.atan2(g.dx, g.dz));
           if (s) { this.wallSlot = (this.wallSlot + 1) % gates.length; return s; }
         }
@@ -684,14 +686,15 @@ export class CommanderAI {
     const m = this.m, base = this.base;
     if (!this.wave) {
       const ang = Math.atan2(base.x - to.x, base.z - to.z), short = Math.max(WAVE.short, Math.hypot(base.x - to.x, base.z - to.z) * (members ? ASSAULT.shortShare : WAVE.shortShare));
-      const rally = (members && musterRally(this, to)) || onLanes(m.map, { x: to.x + Math.sin(ang) * short, z: to.z + Math.cos(ang) * short }, LANES.goalMargin);
-      this.wave = { phase: 'gather', rally, since: m.time, search };
+      const behind = search ? null : this.backRoad(to);
+      const rally = behind || (members && musterRally(this, to)) || onLanes(m.map, { x: to.x + Math.sin(ang) * short, z: to.z + Math.cos(ang) * short }, LANES.goalMargin);
+      this.wave = { phase: 'gather', rally, since: m.time, search, wait: behind ? BRAID.backAttack.wait : null }; // the long way takes longer to walk
     }
     const w = this.wave;
     if (w.phase !== 'gather') return false;
     const mine = [...m.players.values()].filter((p) => p.team === this.team && p.alive && p.role === 'soldier' && (members ? members.has(p.id) : !this.busy(p.id)));
     const there = mine.filter((p) => Math.hypot(p.pos.x - w.rally.x, p.pos.z - w.rally.z) < WAVE.near).length;
-    if (there >= Math.max(2, Math.ceil(mine.length * (members ? 1 : WAVE.share))) || m.time - w.since > (members ? ASSAULT.wait : WAVE.wait)) {
+    if (there >= Math.max(2, Math.ceil(mine.length * (members ? 1 : WAVE.share))) || m.time - w.since > (w.wait ?? (members ? ASSAULT.wait : WAVE.wait))) {
       w.phase = 'push';
       w.since = m.time;
       if (members) musterGo(this);
@@ -699,6 +702,19 @@ export class CommanderAI {
     }
     this.order({ kind: 'move', x: w.rally.x, z: w.rally.z });
     return true;
+  }
+
+  /**
+   * The Braid (BRAID.backAttack): every few waves against the enemy stronghold gather on a back road, behind their near
+   * knot, and go in through a postern. The two roads take turns. Null when this wave takes the ordinary way.
+   */
+  backRoad(to) {
+    const A = BRAID.backAttack, foe = this.m.map.bases.find((b) => b.team !== this.team);
+    if (this.m.map.lanes?.layout !== 'braid' || this.m.time < A.after || Math.hypot(to.x - foe.x, to.z - foe.z) > LANES.bowl.radius * 2) return null;
+    this.waves = (this.waves ?? this.m.seed % A.every) + 1;
+    if (this.waves % A.every) return null;
+    this.stats.backRoads = (this.stats.backRoads ?? 0) + 1;
+    return backRoadPoint(this.m.map, 1 - this.team, this.stats.backRoads % 2 ? 1 : -1, A.t);
   }
 
   /**

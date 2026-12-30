@@ -20,7 +20,7 @@ export default function work(match) {
     for (const p of match.players.values()) {
       if (!p.alive || p.role !== 'soldier') continue;
       const kind = WORK_OF[match.actions?.casting(p)?.id];
-      const place = kind === WORK.mine ? match.gathering?.seamFor(p) : kind === WORK.build ? match.construction?.siteFor(p) : null;
+      const place = kind === WORK.mine ? match.gathering?.seamFor(p) : kind === WORK.build ? match.construction?.workFor(p)?.s : null;
       if (place) rows.push([p, [p.id, kind, r1(place.x), r1(place.z)]]);
     }
     return rows;

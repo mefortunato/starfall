@@ -1,0 +1,23 @@
+/* Gear > Cosmetics (cosmetics-page.js): the preview on the left, the lists beside it; stacked when narrow. */
+.cos { display: flex; gap: 20px; align-items: flex-start; text-align: left; font-family: var(--sf-font); color: var(--sf-text); }
+.cos[hidden] { display: none; }
+.cos-side { position: sticky; top: 0; flex: 0 0 auto; width: min(300px, 34vw); }
+.cos-preview { width: 100%; height: auto; touch-action: none; cursor: grab; border: 1px solid var(--sf-line-soft); background: radial-gradient(ellipse at 50% 35%, #2b3a4a, #0b1118); }
+.cos-controls { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.cos-controls select { flex: 1 1 80px; font: inherit; font-size: 12px; padding: 4px; background: var(--sf-ink); color: var(--sf-text); border: 1px solid var(--sf-line); }
+.cos-note { min-height: 1.4em; margin: 6px 0; font-size: 13px; color: var(--sf-gold); }
+.cos-list { flex: 1 1 320px; min-width: 0; }
+.cos-list h4 { margin: 14px 0 2px; font-size: 13px; font-weight: 500; color: var(--sf-gold); }
+.cos-intro, .cos-hint { margin: 0 0 6px; font-size: 13px; color: var(--sf-text-dim); }
+.cos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+#menu .cos-card, .cos-card { display: flex; gap: 10px; align-items: center; text-align: left; padding: 8px; font: inherit; font-weight: normal; cursor: pointer; background: var(--sf-ink); color: var(--sf-text); border: 1px solid var(--sf-line-soft); box-shadow: none; }
+#menu .cos-card:hover, .cos-card:hover { border-color: var(--sf-accent); background: var(--sf-panel-2); }
+#menu .cos-card.on, .cos-card.on { border-color: var(--sf-accent); box-shadow: inset 0 -2px 0 var(--sf-accent); }
+#menu .cos-card.trying, .cos-card.trying { border-style: dashed; border-color: var(--sf-gold); }
+.cos-card canvas { flex: 0 0 36px; width: 36px; height: 36px; }
+.cos-card .cos-chip { flex: 0 0 36px; height: 36px; border-radius: 50%; border: 1px solid #0008; }
+.cos-card span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cos-card small { font-size: 11px; color: var(--sf-text-dim); line-height: 1.25; }
+.cos-card em { font-style: normal; font-size: 11px; color: var(--sf-clay); }
+.cos-card.locked canvas, .cos-card.locked .cos-chip { filter: grayscale(1) brightness(0.7); }
+@media (max-width: 640px) { .cos { flex-direction: column; } .cos-side { position: static; width: 100%; max-width: 300px; } }

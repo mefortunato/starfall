@@ -2,7 +2,7 @@
 // same canPlace(), so a green ghost is a placement the server will accept.
 
 import { SEA_LEVEL } from '../constants.js';
-import { STRUCTURES, footprintCircles } from './data.js';
+import { STRUCTURES, footprintCircles, structureName } from './data.js';
 import { DEPOT, ECONOMY_TEXT } from './economy-data.js';
 
 /** Completed structure types of a team, as a Set. structures: iterable of structure records. */
@@ -44,7 +44,7 @@ export function canPlace(ctx, team, type, x, z, rot) {
   const def = STRUCTURES[type];
   if (!def || def.buildable === false) return { ok: false, reason: 'Cannot build that' };
   const missing = (def.req || []).filter((r) => !ctx.tech.has(r));
-  if (missing.length) return { ok: false, reason: `Requires ${missing.map((m) => STRUCTURES[m].names[0]).join(', ')}` };
+  if (missing.length) return { ok: false, reason: `Requires ${missing.map((m) => structureName(m, team)).join(', ')}` };
   if (ctx.flux < def.cost) return { ok: false, reason: 'Not enough flux' };
   const structures = [...ctx.structures];
   const pad = ctx.pads?.rule(team, type, x, z) ?? null; // P3.3: null = no field here

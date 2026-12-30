@@ -43,6 +43,8 @@ export const PANELS = {
 
   'duel-panel': { region: 'top', order: 11, priority: 100, steps: [] },   // Duel Yard only: score and rival level (systems/duel.js)
 
+  'practice-panel': { region: 'top', order: 11, priority: 100, steps: [] },   // Practice yard only: the dummy's health and the damage meter (systems/practice.js)
+
   'training-card': { region: 'top', order: 12, priority: 100, steps: [] },   // training only: the step at hand (systems/training.js)
 
   'spectate-badge': { region: 'top', order: 13, priority: 100, steps: [] },   // spectators only (systems/spectate.js): how far behind the match the picture is

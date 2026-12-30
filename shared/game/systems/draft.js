@@ -25,9 +25,11 @@
 import { DRAFT, DRAFT_TEXT as T } from '../draft-data.js';
 import { SLOTS, getBase, gearRating, loadoutRating, validateItem } from '../items.js';
 import { mulberry32 } from '../../terrain.js';
+import { ALIENS } from '../aliens-data.js';
 
 const pub = (it) => ({ base: it.base, tier: it.tier, traits: (it.traits || []).map((t) => ({ id: t.id, roll: t.roll })) });
 const ID = /^itm_[a-f0-9]{1,64}$/;
+const NO_DEEDS = Object.freeze({ captures: 0, defences: 0, alienKills: 0, alienXp: 0, healed: 0, repaired: 0 });
 
 /** Value of an item for the AI pick (higher is better). */
 export const valueOf = (it) => gearRating(it) * DRAFT.value.rating + (it.tier || 0) * DRAFT.value.tier;
@@ -56,7 +58,9 @@ export function bringError(items, budget) {
 
 export default function draft(match) {
   const on = !!match.settings?.draft;
-  const stats = { joined: 0, brought: 0, refused: 0, pool: 0, poolFound: 0, poolBrought: 0, drafters: 0, humans: 0, bots: 0, picks: 0, auto: 0, botPicks: 0, seconds: 0, forfeited: 0 };
+  const stats = { joined: 0, brought: 0, refused: 0, pool: 0, poolFound: 0, poolBrought: 0, drafters: 0, humans: 0, bots: 0, picks: 0, auto: 0, botPicks: 0, seconds: 0, forfeited: 0,
+    contrib: { captures: 0, defences: 0, aliens: 0, healed: 0, repaired: 0 } }; // what fed the contribution score
+  const deeds = new Map();     // pid -> { captures, defences, alienXp, healed, repaired }
   const brought = new Map();   // match item uid -> { suid, pid, team, item }
   const leavers = new Map();   // pid -> { pid, team, name }: left before the end
   let phase = on ? 'play' : 'off';
@@ -66,6 +70,13 @@ export default function draft(match) {
   const spent = new Set();     // brought utility uids whose charges were all consumed
 
   const err = (p, m) => p?.client?.send({ t: 'err', id: 'draft', m });
+
+  function deed(p, key, n) {
+    if (!p || p.role !== 'soldier' || !(n > 0)) return;
+    let d = deeds.get(p.id);
+    if (!d) deeds.set(p.id, d = { ...NO_DEEDS });
+    d[key] += n;
+  }
 
   // ---------------------------------------------------------------- brought gear
 
@@ -153,7 +164,9 @@ export default function draft(match) {
     for (const t of [0, 1]) for (const e of match.vault?.list(t) ?? []) bankedBy.set(e.by, (bankedBy.get(e.by) ?? 0) + 1);
     for (const p of match.players.values()) {
       if (p.role !== 'soldier') continue;
-      rows.set(p.id, Math.round((p.damage || 0) * S.damage + (p.kills || 0) * S.kill + (p.assists || 0) * S.assist + (bankedBy.get(p.id) ?? 0) * S.banked));
+      const d = deeds.get(p.id);
+      const extra = d ? d.captures * S.capture + d.defences * S.defend + d.alienXp * S.alienXp + d.healed * S.heal + d.repaired * S.repair : 0;
+      rows.set(p.id, Math.round((p.damage || 0) * S.damage + (p.kills || 0) * S.kill + (p.assists || 0) * S.assist + (bankedBy.get(p.id) ?? 0) * S.banked + extra));
     }
     for (const p of match.players.values()) {
       if (p.role === 'soldier') continue;
@@ -263,14 +276,44 @@ export default function draft(match) {
     get done() { return phase === 'done'; },
     result: () => res, abandon, finishNow, stats,
     state: () => ({ phase, pool: pool.map((x) => ({ ...x })), order: order.map((o) => ({ ...o })), turn: order[turn]?.id ?? null, picks: picks.length }),
+    contribution, // Map player id -> score, as of now
+    /** Player p's deeds that the score counts beyond damage, kills, assists and items banked (match.draft.on or not). */
+    deeds: (pid) => ({ ...(deeds.get(pid) ?? NO_DEEDS) }),
     brought: (p) => [...brought.values()].filter((b) => b.pid === p.id).map((b) => ({ suid: b.suid, item: b.item })),
     markSpent: (uid) => spent.add(uid),
+    /** p is being removed by a kick: what they brought was never at risk, so a vote cannot cost them their gear. */
+    spare: (p) => { for (const [uid, b] of brought) if (b.pid === p.id) brought.delete(uid); },
   };
 
   return {
     id: 'draft',
 
     onJoin,
+
+    onFieldFlip(field, from, to, capturers) {
+      for (const p of capturers ?? []) { deed(p, 'captures', 1); stats.contrib.captures++; }
+    },
+
+    onFieldHeld(field, team, defenders) {
+      for (const p of defenders) { deed(p, 'defences', 1); stats.contrib.defences++; }
+    },
+
+    onAlienKilled(alien, killer) {
+      const xp = ALIENS[alien.type]?.xp ?? 0;
+      if (!killer || !xp) return;
+      deed(killer, 'alienXp', xp);
+      deed(killer, 'alienKills', 1);
+      stats.contrib.aliens++;
+    },
+
+    // Healing team mates and repairing or building structures (the Nano Mender, programs and perk actions all report here).
+    onAttack(p, targetId, result, info) {
+      if (!info?.heal || !(result?.n > 0) || targetId === `p${p.id}`) return;
+      const key = targetId[0] === 'p' ? 'healed' : targetId[0] === 's' ? 'repaired' : null;
+      if (!key) return;
+      deed(p, key, result.n);
+      stats.contrib[key] += result.n;
+    },
 
     onLeave(p) {
       if (!on || p.bot) return;

@@ -211,10 +211,10 @@ export class ViewModel {
   }
 
   /** Q.4: the soldier's own forearms (race and faction armour, skin tone), drawn with the weapon. `look` is q-race-data.js pickLook. */
-  setArms(faction, look, hands) {
+  setArms(faction, look, hands, cosmetics) {
     this.arms?.group.removeFromParent();
     this.arms?.dispose();
-    this.arms = look ? makeArms(faction, look, hands) : null;
+    this.arms = look ? makeArms(faction, look, hands, cosmetics) : null;
     if (this.arms) { this.root.add(this.arms.group); this.armsFor(this.weapon); }
   }
 

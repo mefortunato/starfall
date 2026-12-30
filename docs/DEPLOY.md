@@ -21,6 +21,7 @@ Needs Node 20 or newer (22.13 or newer if you use a local SQLite file for accoun
 | `WORLD_SEED` | 20261204 | Map of the first match (each later match uses the next seed) |
 | `TEAM_SIZE` | 5 | Soldiers per team (bots fill empty seats) |
 | `BOT_SKILL` | 0.5 | 0 to 1 |
+| `ONLINE_MAP` | alternate | Map of the default public match: `alternate` (the two maps take turns, one game each), `passes` or `braid` |
 | `DISABLE_ONLINE` | off | `1` refuses online joins with a clear message; the menu shows "Online is off, play solo". Solo play is unaffected (it runs in the browser) |
 | `MAX_PLAYERS` | 20 | People in the match; the next person is told the server is full |
 | `MAX_CONNECTIONS` | 40 | Open sockets, joined or not |
@@ -167,6 +168,7 @@ VM or run `sudo google_metadata_script_runner startup`.
   `/healthz`; an online match in progress is cut off for the ~10 s restart.
 - **Logs:** `cd /opt/starfall/deploy && sudo docker compose logs -f starfall` (the JSON lines described below).
 - **Feedback reports:** in the `starfall-data` volume (`sudo docker compose exec starfall cat /data/feedback.jsonl`).
+- **Player reports:** next to them (`sudo docker compose exec starfall cat /data/reports.jsonl`): one line each, with the reason, both names (and accounts when signed in), the note and the reported player's recent chat. No addresses.
 - **Cloudflare in front later:** set its SSL mode to **Full (strict)**. Caddy then sees Cloudflare's address, not the
   player's, so before turning the proxy on add Cloudflare's ranges to Caddy's `trusted_proxies` (see Caddy's docs) or
   rate limits will count all players as a few addresses.
@@ -179,7 +181,8 @@ Two workflows in `.github/workflows/`:
 - **`deploy.yml`** runs on every push to `main` (and by hand from the Actions tab): the same check, then it builds the
   image natively for **arm64** (GitHub's ARM runner; ARM VMs such as AWS Graviton) and **amd64** (the standard runner; e2-micro, Cloud
   Run, most VMs) in parallel, joins them in `ghcr.io/mefortunato/starfall` as `:<commit sha>` and `:latest` (each
-  server pulls its own CPU's variant), then connects to the server over SSH and runs `deploy <sha>`. The server moves its checkout to that commit, pulls that image, restarts and checks `/healthz`.
+  server pulls its own CPU's variant), then connects to the server over SSH and runs `deploy <sha>`. The server moves its checkout to that commit, removes images no container uses (so old
+  versions do not fill the disk), pulls that image, restarts and checks `/healthz`.
 
 The SSH key can do nothing but that: its `authorized_keys` line forces `/usr/local/bin/starfall-deploy`, which accepts
 only `deploy <40-character sha>` and runs `deploy/update.sh` through one sudoers rule. Anyone who can push to `main`

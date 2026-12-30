@@ -489,11 +489,11 @@ export default function vision(match) {
         if (visibleTo(team, k.x, k.z, k.r)) { known[team].delete(id); toTeam(team, { t: 'sdel', id, by: null, boom: false }); }
       }
       // Aliens: first seen → alienadd (with its hp); the snapshots carry it from then on.
-      for (const a of match.aliens?.list?.() ?? []) {
+      for (const a of match.aliens?.all?.() ?? []) { // all: the compelled and tamed ones too
         if (!a.alive || knownAliens[team].has(a.id) || !canSee(team, a)) continue;
         knownAliens[team].add(a.id);
         stats.revealedAliens++;
-        toTeam(team, { t: 'alienadd', id: a.id, type: a.typeIndex, x: r1(a.pos.x), y: r1(a.pos.y), z: r1(a.pos.z), nest: a.nest ?? null });
+        toTeam(team, { t: 'alienadd', id: a.id, type: a.typeIndex, x: r1(a.pos.x), y: r1(a.pos.y), z: r1(a.pos.z), nest: a.nest ?? null, ...(a.tamed !== undefined && { m: a.tamed }) });
         if (a.hp < a.maxHp) toTeam(team, { t: 'alienhit', id: a.id, hp01: r2(Math.max(0, a.hp / a.maxHp)) });
       }
       // Deferred events whose spot is now seen.
@@ -736,6 +736,11 @@ export default function vision(match) {
     place, plant, plantError, buy, want, n: (p) => carry.get(p)?.n ?? 0,
     // U.4: exploration. knows(team, kind, id): is the location discovered (true with the exploration off); state(team, kind, id):
     // 'live' | 'mem' | null; discovered(team): the keys; explored(team): the cells; exploredShare(team): 0..1 of the map's cells
+    /** The team learns of these locations without seeing them (the Deep Scan module); the events go out at the next pass. */
+    discover(team, kind, ids) {
+      if (!isTeam(team)) return;
+      for (const id of ids) { const key = locKey(kind, id); if (locOf(kind, id) && !disc[team].has(key)) { disc[team].add(key); fresh[team].loc.push(key); } }
+    },
     /** Tests and tools: the team (or both) knows every location from now on (the events go out at the next pass). */
     discoverAll(team = null) {
       for (const t of team === null ? TEAMS2 : [team]) for (const l of locs()) if (!disc[t].has(l.key)) { disc[t].add(l.key); fresh[t].loc.push(l.key); }

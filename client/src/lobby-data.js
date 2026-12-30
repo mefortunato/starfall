@@ -22,15 +22,16 @@ export const ACCOUNT_TEXT = {
 };
 
 export const OPTIONS = {
+  map: [['passes', 'The Passes', 'Four lanes'], ['braid', 'The Braid', 'Back doors']],
   budget: [['fresh', 'Fresh', 'No gear'], ['skirmish', 'Skirmish', 'A few pieces'], ['veteran', 'Veteran', 'A full kit'], ['unlimited', 'Unlimited', 'Anything goes']],
   skill: [['recruit', 'Recruit', 'Forgiving'], ['veteran', 'Veteran', 'Fair fight'], ['elite', 'Elite', 'Sharp']],
   fields: [['3', 'Three', 'Short match'], ['5', 'Five', 'Full map']],
   pressure: [['low', 'Low', 'Slow aliens'], ['normal', 'Normal', 'Standard'], ['high', 'High', 'Fast aliens']],
 };
-export const OPTION_TITLES = { budget: 'Gear budget', skill: 'Bot skill', fields: 'Control Fields', pressure: 'Alien pressure' };
+export const OPTION_TITLES = { map: 'Map', budget: 'Gear budget', skill: 'Bot skill', fields: 'Control Fields', pressure: 'Alien pressure' };
 export const SIZE = { min: 2, max: 10 };
 export const NAME_MAX = 24;
-export const DEFAULT_SETTINGS = { budget: 'skirmish', size: 5, skill: 'veteran', fields: '5', pressure: 'normal' };
+export const DEFAULT_SETTINGS = { budget: 'skirmish', size: 5, skill: 'veteran', fields: '5', pressure: 'normal', map: 'passes' };
 
 export const LOBBY_UI = {
   pollMs: 3000,
@@ -68,6 +69,7 @@ export const LOBBY_ERRORS = {
   busyself: 'Leave your current match first.',
   bad: 'That request makes no sense.',
   bring: 'Your gear could not be brought.',
+  kicked: 'You were removed from that match, so you cannot rejoin it for a while.',
   watched: 'You have watched this battle, so you cannot join it. You can play in the next one, or in another match.',
   playing: 'You are playing in this battle, so you cannot watch it. If somebody else on your network is playing, their seat blocks this too.',
   crowded: 'That match has all the spectators it can take.',

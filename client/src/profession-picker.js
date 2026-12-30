@@ -87,6 +87,5 @@ export function createProfessionPicker(container, initial) {
     get profession() { return current; },
     select,
     onChange: (f) => onChange.push(f),
-    show(on) { container.hidden = !on; },
   };
 }

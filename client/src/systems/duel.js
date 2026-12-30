@@ -10,7 +10,8 @@ import { UNIT_TIERS, TOP_TIER, unitTier, unitInfo } from '../../../shared/game/u
 import { EXTRAS } from '../../../shared/game/extras-data.js';
 import { EXTRAS_UI } from '../extras-ui-data.js';
 import { DUEL_UI as U, GUARD_UI } from '../guard-ui-data.js';
-import { ringWalls } from '../../../shared/game/duel-ring.js';
+import { yardRing } from '../yard-ring.js';
+import { openYard } from '../yard-context.js';
 import { placePanel } from '../hud-layout.js';
 import { sfx } from '../sfx.js';
 
@@ -19,43 +20,21 @@ const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) 
 export default function duel(game) {
   let S = null;                    // the welcome's data, kept up to date by `duel` messages
   let big = null, bigT = 0, countUntil = 0, onKey = null;
-  const built = []; let walls = [];
+  const yard = yardRing(game);
 
   // ---------------------------------------------------------------- the ring
 
-  function buildRing(ring) {
-    for (const w of walls) game.colliders.remove(w);
-    for (const m of built.splice(0)) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); }
-    walls = ringWalls(ring, (x, z) => game.terrain.heightAt(x, z));
-    const ground = (x, z) => game.terrain.heightAt(x, z);
-    const wallMat = new THREE.MeshStandardMaterial({ color: U.wall.color, roughness: 0.85, metalness: 0.2, emissive: U.wall.glow });
-    const lightMat = new THREE.MeshBasicMaterial({ color: U.wall.edge });
-    const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); game.scene.add(m); built.push(m); return m; };
-    for (const w of walls) {
-      game.colliders.add(w);
-      const height = w.top - w.y0, box = add(new THREE.BoxGeometry(w.hx * 2, height, w.hz * 2), wallMat);
-      box.position.set(w.x, w.y0 + height / 2, w.z); box.rotation.y = w.yaw; box.castShadow = box.receiveShadow = true;
-      const edge = add(new THREE.BoxGeometry(w.hx * 2, U.wall.edgeHeight, w.hz * 2.1), lightMat);
-      edge.position.set(w.x, w.top + U.wall.edgeHeight / 2, w.z); edge.rotation.y = w.yaw;
-    }
-    // A thin circle on the ground, half way out: it shows distance and slope.
-    const r = ring.r / 2, n = 72, pos = [], idx = [];
-    for (let i = 0; i <= n; i++) for (const d of [0, U.floor.width]) {
-      const a = i / n * Math.PI * 2, x = ring.x + Math.sin(a) * (r + d), z = ring.z + Math.cos(a) * (r + d);
-      pos.push(x, ground(x, z) + 0.05, z);
-    }
-    for (let i = 0; i < n; i++) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-    add(g, new THREE.MeshBasicMaterial({ color: U.floor.color, transparent: true, opacity: U.floor.opacity, side: THREE.DoubleSide, depthWrite: false }));
-  }
+  const buildRing = (ring) => yard.build(ring);
 
   // ---------------------------------------------------------------- the panel
 
   const panel = h('div'), title = h('b', 'dy-title'), score = h('span', 'dy-score'), streak = h('span', 'dy-streak'), foeHp = h('div', 'dy-hp'), pills = h('div', 'dy-levels'), units = [h('div', 'dy-levels dy-units'), h('div', 'dy-levels dy-units')], keys = h('div', 'dy-keys');
   panel.id = 'duel-panel';
   const top = h('div', 'dy-top');
-  top.append(title, score, streak);
+  const toDummy = h('button', 'dy-dummy', 'Training dummy');
+  toDummy.type = 'button'; toDummy.title = 'Leave the duel: try your profession, hotbar and gear on a dummy';
+  toDummy.onclick = () => openYard({ mode: 'dummy' });
+  top.append(title, score, streak, toDummy);
   foeHp.append(h('i'));
   foeHp.title = 'Your rival\'s health';
   panel.append(top, foeHp, ...units, pills);
@@ -239,7 +218,7 @@ export default function duel(game) {
       clearTimeout(bigT);
       document.body.classList.remove('duel-yard');
       panel.remove(); keys.remove(); big?.remove();
-      for (const m of built) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); }
+      yard.dispose();
     },
   };
 }

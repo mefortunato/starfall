@@ -12,7 +12,7 @@ import { WEAPONS } from '../shared/game/data.js';
 import { CARDS_BY_ID } from '../shared/game/personal-perks-data.js';
 import { readFileSync, readdirSync } from 'node:fs';
 
-const TECH = new Set(['armory', 'nanolab', 'siege']);
+const TECH = new Set(['armory', 'nanolab', 'siege', 'hold2', 'hold3']);
 function battle(profession, credits = 1000) {
   const m = new Match({ seed: 9, soldiers: 1, settings: { combat: 'aim' } }), got = [], c = m.addClient((x) => got.push(x));
   m.message(c, { t: 'join', name: 'A', team: 0, race: 'terran', role: 'soldier', profession });

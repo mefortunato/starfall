@@ -15,6 +15,7 @@
 //    only locked in memory, so one item cannot be in two running matches.
 
 import { savePreset } from './presets.js';
+import { addFeatsIn, equippedCosmetics } from './cosmetics.js';
 import { listItems, addItemsIn, removeItemsIn, StashError } from './stash.js';
 import { bringError } from '../shared/game/systems/draft.js';
 import { DRAFT, DRAFT_TEXT as T } from '../shared/game/draft-data.js';
@@ -111,16 +112,17 @@ export function createOutcomes({ db, log = {}, now = Date.now, sleep = (ms) => n
     return stored;
   }
 
-  async function writeAccount(matchId, account, sum, awards = []) {
+  async function writeAccount(matchId, account, sum, awards = [], done = []) {
     return db.transaction(async (tx) => {
       if (await tx.get('SELECT 1 AS x FROM match_results WHERE match_id = ? AND account = ?', [matchId, account])) return { duplicate: true };
       const removed = await removeItemsIn(tx, account, sum.lost.map((x) => x.suid));
       const add = [...sum.banked, ...sum.picked];
       const { stored, dropped } = await addItemsIn(tx, account, add, { now, partial: true });
       const catalysts = await addCatalystsIn(tx, account, awards);
-      const row = { won: sum.won, catalysts, abandoned: sum.abandoned, kept: sum.kept.length, lost: sum.lost.length, removed, banked: sum.banked.length, picked: sum.picked.length, stored: stored.length, dropped };
+      const unlocked = await addFeatsIn(tx, account, done); // cosmetics (DESIGN §11.4)
+      const row = { won: sum.won, unlocked, catalysts, abandoned: sum.abandoned, kept: sum.kept.length, lost: sum.lost.length, removed, banked: sum.banked.length, picked: sum.picked.length, stored: stored.length, dropped };
       await tx.run('INSERT INTO match_results (match_id, account, result, created_at) VALUES (?, ?, ?, ?)', [matchId, account, JSON.stringify(row), now()]);
-      return { duplicate: false, removed, stored: stored.length, dropped, catalysts };
+      return { duplicate: false, removed, stored: stored.length, dropped, catalysts, unlocked };
     });
   }
 
@@ -147,7 +149,7 @@ export function createOutcomes({ db, log = {}, now = Date.now, sleep = (ms) => n
         const fe = featsOf(result, pids);
         let r = null, error = null;
         for (let attempt = 0; attempt < OUTCOME.retries && !r; attempt++) {
-          try { r = await writeAccount(matchId, account, sum, fe.awards); } catch (e) {
+          try { r = await writeAccount(matchId, account, sum, fe.awards, fe.done); } catch (e) {
             error = e;
             if (e instanceof StashError && e.code === 'bad_item') break; // retrying cannot fix a bad item
             if (attempt + 1 < OUTCOME.retries) await sleep(OUTCOME.retryMs * 2 ** attempt);
@@ -158,7 +160,7 @@ export function createOutcomes({ db, log = {}, now = Date.now, sleep = (ms) => n
           if (r.duplicate) stats.duplicates++; else { stats.lostItems += r.removed; stats.addedItems += r.stored; stats.droppedItems += r.dropped; }
           out.push({ account, ok: true, duplicate: r.duplicate, dropped: r.dropped ?? 0 });
           notify(pids, { t: 'draft', k: 'result', saved: !r.duplicate, why: r.duplicate ? undefined : T.saved, dropped: r.dropped ?? 0, ...sum });
-          notify(pids, { t: 'feats', saved: !r.duplicate, ...fe, stored: r.catalysts ?? {} });
+          notify(pids, { t: 'feats', saved: !r.duplicate, ...fe, stored: r.catalysts ?? {}, unlocked: r.unlocked ?? [] });
         } else {
           stats.failed++;
           log.error?.('outcome', error); // message only; no account data
@@ -183,5 +185,8 @@ export function createOutcomes({ db, log = {}, now = Date.now, sleep = (ms) => n
     return p;
   }
 
-  return { checkBring, remember, release, releaseMatch, settle, stats, locked: (id) => locks.has(id), idle: () => Promise.allSettled([...flights]) };
+  /** What an account wears into a match, or null. Never throws. */
+  const cosmetics = async (account) => { try { return account ? await equippedCosmetics(db, account) : null; } catch (e) { log.error?.('cosmetics', e); return null; } };
+
+  return { cosmetics, checkBring, remember, release, releaseMatch, settle, stats, locked: (id) => locks.has(id), idle: () => Promise.allSettled([...flights]) };
 }

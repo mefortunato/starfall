@@ -1,0 +1,22 @@
+// The words of the Career page (profile.js).
+export const PROFILE_TEXT = {
+  off: 'Accounts are off on this server, so no career is kept.',
+  guest: 'Sign in to keep your career: every online match you play, with your wins, kills and more.',
+  signIn: 'Sign in',
+  loading: 'Loading your career…',
+  since: (date) => `Playing since ${date}`,
+  empty: 'No matches yet. Play an online battle while signed in and it appears here.',
+  only: 'Online matches played while signed in are counted. Solo matches and matches shorter than a minute are not.',
+  matches: 'Matches', wins: 'Wins', losses: 'Losses', winRate: 'Win rate', time: 'Time played', commanded: 'As commander',
+  kills: 'Kills', deaths: 'Deaths', assists: 'Assists', damage: 'Damage',
+  score: 'Score', captures: 'Captures', defences: 'Defences', alienKills: 'Alien kills', healed: 'Healing',
+  history: 'Match history',
+  columns: ['Result', 'Match', 'Score', 'Kills', 'Deaths', 'Assists', 'Damage'],
+  outcomes: { win: 'Won', loss: 'Lost', left: 'Left early', unfinished: 'Unfinished' },
+  commander: 'Commander',
+  size: (n) => `${n}v${n}`,
+  people: (n) => (n === 1 ? '1 person' : `${n} people`),
+  profession: (name, matches, wins) => `${name}: ${matches} played, ${wins} won`,
+  more: 'Show older matches',
+  retry: 'Could not load. Try again',
+};

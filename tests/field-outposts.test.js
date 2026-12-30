@@ -29,7 +29,7 @@ function setup({ seed = 7, count = 5 } = {}) {
   m.message(sc, { t: 'join', deploy: true, name: 'S0', team: 0, role: 'soldier', loadout: { primary: 'pistol', mender: false, grenades: false } });
   const p = sc.player;
   run(m, MATCH.firstSpawnTime + 0.5);
-  for (const t of m.teams) { t.flux = 5000; t.tech = new Set(['armory', 'nanolab', 'siege']); }
+  for (const t of m.teams) { t.flux = 5000; t.tech = new Set(['armory', 'nanolab', 'siege', 'hold2', 'hold3']); }
   return { m, got, p, cmds, f: (n) => m.fields.get(n) };
 }
 const padOf = (m, n, i = 0) => m.fields.get(n).pads[i];

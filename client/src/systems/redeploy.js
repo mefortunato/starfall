@@ -129,7 +129,8 @@ export default function redeploy(game) {
     if (!sur.here) return;
     const atRelay = sur.here.data.type !== 'stronghold';
     if (matches(game.controls.bindings, 'redeploy', e) || (atRelay && matches(game.controls.bindings, 'interact', e) && !document.querySelector('.inv-prompt:not([hidden])'))) {
-      setOpen(true);
+      const show = () => setOpen(true);
+      if (matches(game.controls.bindings, 'redeploy', e) || !game.constructionUi?.shareKey(show)) show(); // a damaged relay: a short press opens the map, holding E repairs
       e.preventDefault();
     }
   };

@@ -11,6 +11,7 @@ export const SETTING_OPTIONS = {
   skill: { recruit: 0.25, veteran: 0.5, elite: 0.8 },                            // bot skill 0..1
   fields: { 3: 3, 5: 5, auto: true },                                            // Control Fields; 'auto' = the seed picks (the default public match)
   pressure: { low: 'low', normal: 'normal', high: 'high' },                      // alien escalation speed
+  map: { passes: 'passes', braid: 'braid' },                                     // the lane layout (shared/game/lanes-data.js MAPS)
 };
 // 'auto' fields is for the server's default match only; a creator picks 3 or 5.
 export const CREATOR_FIELDS = ['3', '5'];
@@ -19,7 +20,7 @@ export const SIZE = { min: 2, max: 10 };   // soldiers per team (humans and bots
 
 /** Defaults for a created match (DESIGN §5). */
 export const SETTING_DEFAULTS = {
-  budget: 'skirmish', size: 5, skill: 'veteran', fields: '5', pressure: 'normal',
+  budget: 'skirmish', size: 5, skill: 'veteran', fields: '5', pressure: 'normal', map: 'passes',
 };
 
 /**
@@ -83,6 +84,7 @@ export const LOBBY_TEXT = {
   busyself: 'Leave your current match first.',
   bad: 'That request makes no sense.',
   bring: 'Your gear could not be brought.',
+  kicked: 'You were removed from that match, so you cannot rejoin it for a while.',
   watched: 'You have watched this battle, so you cannot join it. You can play in the next one, or in another match.',
   playing: 'You are playing in this battle, so you cannot watch it. If somebody else on your network is playing, their seat blocks this too.',
   crowded: 'That match has all the spectators it can take.',

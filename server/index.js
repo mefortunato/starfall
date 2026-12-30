@@ -3,11 +3,15 @@
 //   npm run dev     Vite dev server + game server, hot reload
 //   npm start       --prod: serves dist/ (run `npm run build` first)
 
+import { randomInt } from 'node:crypto';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
+import { SETTING_OPTIONS } from './lobby-data.js';
 
 const prod = process.argv.includes('--prod');
-const cfg = loadConfig();
+const maps = Object.keys(SETTING_OPTIONS.map);
+// Which map the public match opens with is drawn at each start: a server that is redeployed often would else rarely get past the first.
+const cfg = loadConfig(process.env, { firstMap: maps[randomInt(maps.length)] });
 const app = await createApp(cfg, { prod });
 await app.start();
 

@@ -12,6 +12,7 @@
 //   node tools/sim.mjs [--seed 7] [--minutes 45] [--soldiers 5] [--skill 0.5] [--quiet] [--expect-end]
 //                      [--profile]   (per-phase p95/max and the slowest ticks' phase breakdown)
 //                      [--record DIR]   (saves the match as DIR/seed-N.replay.gz, to watch on the Replays page, and its figures as DIR/seed-N.json, for tools/balance.mjs)
+//                      [--map passes|braid]   (the lane layout)
 //                      [--budget N] [--sandbox] [--fields 0|3|5] [--no-workers]   (match settings: gear budget, sandbox mode, Control Fields off / forced size, no hired workers)
 
 import { Match } from '../shared/game/match.js';
@@ -32,7 +33,7 @@ const opt = (name, def) => { const i = args.indexOf(`--${name}`); return i >= 0 
 const flag = (name) => args.includes(`--${name}`);
 const seed = opt('seed', 7), minutes = opt('minutes', 45), soldiers = opt('soldiers', 5), skill = opt('skill', 0.5);
 const quiet = flag('quiet'), profile = flag('profile');
-const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox'), workers: !flag('no-workers'), draft: true }; // draft: the end-of-match draft runs after the result (P5.3)
+const settings = { gearBudget: opt('budget', 0), sandbox: flag('sandbox'), workers: !flag('no-workers'), draft: true, map: args.includes('--map') ? args[args.indexOf('--map') + 1] : 'passes' }; // draft: the end-of-match draft runs after the result (P5.3)
 if (flag('no-extras')) settings.extras = false; // §17.20 off: everybody carries guns, no profession extras
 if (args.includes('--fields')) settings.fields = opt('fields', 1) === 0 ? false : opt('fields', 1) === 3 || opt('fields', 1) === 5 ? opt('fields', 1) : true; // P3.1: --fields 0 = no Control Fields, 3 or 5 = that many
 
@@ -170,7 +171,8 @@ const alienLines = () => m.teams.map((t) => {
   const lv = m.pperks ? soldiersOf.map((p) => m.pperks.level(p)) : [];
   const ps = m.pperks ? pperkSummary(m, soldiersOf) : null;
   return `  aliens team ${id}: killed ${alien.kills[id]} (raiders ${alien.raiders[id]}) | nests cleared ${fmt(alien.nests[id])} `
-    + `| alien level ${m.perks?.level(id) ?? '-'} | cards ${cards}\n`
+    + `| alien level ${m.perks?.level(id) ?? '-'} | cards ${cards}`
+    + (m.tamer ? ` | tamed broods ${m.tamer.stats.broods[id]} | supply drops ${m.requisition.stats.drops[id]}\n` : '\n')
     + `  AI team ${id}: hunting parties ${fmt(ai.parties || {})} | raid defences ${ai.raids || 0}\n`
     + `  pperks team ${id}: levels ${lv.join(' ') || '-'} (avg ${lv.length ? (lv.reduce((a, b) => a + b, 0) / lv.length).toFixed(1) : 0})`
     + (ps ? ` | builds ${ps.builds.join(' ')} | keystones ${fmt(ps.keystones)} | diversity ${ps.diversity}/${soldiersOf.length} | rerolls ${ps.rerolls}` : '')
@@ -274,7 +276,8 @@ const laneLine = () => {
     && m.lanes.gates(t).some((g) => Math.hypot(s.x - g.x, s.z - g.z) < 40)).length);
   return `  lanes (DESIGN 8.7): ${m.map.lanes.name}, gate walls standing t0 ${gateWalls[0]} t1 ${gateWalls[1]}, climbs refused ${m.lanes.stats.refused} `
     + `| Breach Ram carriers spawned t0 ${ram.spawns[0]} t1 ${ram.spawns[1]}, ram structure damage t0 ${Math.round(ram.dmg[0])} t1 ${Math.round(ram.dmg[1])} `
-    + `(launcher t0 ${Math.round(ram.launcher[0])} t1 ${Math.round(ram.launcher[1])}), breaching blows ${m.melee?.stats.breaches ?? 0}`;
+    + `(launcher t0 ${Math.round(ram.launcher[0])} t1 ${Math.round(ram.launcher[1])}), breaching blows ${m.melee?.stats.breaches ?? 0}`
+    + (m.map.lanes.layout === 'braid' ? ` | at enemy rear gates t0 ${m.lanes.stats.postern[0]} t1 ${m.lanes.stats.postern[1]}, back road waves ${[0, 1].map((t) => m.teams[t].ai?.stats.backRoads ?? 0).join(' / ')}` : '');
 };
 // P4.3: each team's Vault (built when, placed / lost by the AI commander, items in it now) and the bots' banking.
 const vaultLine = () => {
@@ -333,6 +336,7 @@ if (recording) console.log(recording.close() ? `recorded ${recording.file}` : 'n
 console.log(m.over ? `RESULT winner=team${m.over.winner} time=${Math.round(m.over.time)}s` : `RESULT no winner after ${minutes} min`);
 console.log(gearLine());
 console.log(modulesLine());
+console.log(`  modules: Window Intel early field windows ${(m.fields?.stats.early ?? [0, 0]).join('/')} | Deep Scan lists sent ${(m.moduleStats?.scans ?? [0, 0]).join('/')} (nests ${(m.moduleStats?.nests ?? [0, 0]).join('/')}, most crates ${(m.moduleStats?.crates ?? [0, 0]).join('/')})`);
 console.log(alienLines());
 console.log(actionsLine());
 console.log(professionsLine());
@@ -362,6 +366,7 @@ const draftLine = () => {
   const fates = {};
   for (const b of r?.brought ?? []) fates[b.fate] = (fates[b.fate] || 0) + 1;
   return `  draft (P5.3): ${d.done ? 'done' : `STUCK in ${d.phase}`} in ${s.seconds} s | pool ${s.pool} (found ${s.poolFound}, brought ${s.poolBrought}) | drafters ${s.drafters} (${s.humans} people, ${s.bots} bots) `
+    + `| contribution: ${s.contrib.captures} captures, ${s.contrib.defences} defences, ${s.contrib.aliens} alien kills, ${Math.round(s.contrib.healed)} hp healed, ${Math.round(s.contrib.repaired)} hp repaired `
     + `| picks ${s.picks} (${s.auto} automatic, ${s.botPicks} by bots, ${rated} to keep) | brought items ${s.brought} (fates ${fmt(fates)}) | winner order ${m.draft.state().order.slice(0, 3).map((o) => `${o.name}:${o.score}`).join(' ') || '-'}`;
 };
 console.log(draftLine());
@@ -453,7 +458,7 @@ const constructionLine = () => {
   const ai = m.teams.map((t) => t.ai?.stats ?? {});
   const bots = [...m.players.values()].reduce((a, p) => a + (p.bot?.roleStats.builds ?? 0), 0);
   return `  construction sites (N.6c): ${s.placed} placed (${s.opening} pre-built opening), ${s.finished} finished (${s.finishedByWorkers} by workers, ${s.finishedBySoldiers} by soldiers, ${s.finishedOther} other), ${s.cancelled} cancelled (${s.refunded} flux back) | `
-    + `builder time ${s.workerSeconds.toFixed(0)} s workers / ${s.soldierSeconds.toFixed(0)} s soldiers (${bots} bot build casts), stalled ${s.stallSeconds.toFixed(0)} site-s, repaired ${s.repaired.toFixed(0)} hp | AI assigned ${ai[0].assigned ?? 0} / ${ai[1].assigned ?? 0}, open now ${m.construction.sites().length}`;
+    + `builder time ${s.workerSeconds.toFixed(0)} s workers / ${s.soldierSeconds.toFixed(0)} s soldiers (${bots} bot build casts), stalled ${s.stallSeconds.toFixed(0)} site-s, repaired ${s.repaired.toFixed(0)} hp (${s.repairedBySoldiers.toFixed(0)} by soldiers) | AI assigned ${ai[0].assigned ?? 0} / ${ai[1].assigned ?? 0}, open now ${m.construction.sites().length}`;
 };
 console.log(constructionLine());
 // N.6d: where each team's flux came from, the depots and who delivered where, the bots on rich camp seams, repair costs.

@@ -1,0 +1,20 @@
+/* The menu's hotbar page (hotbar-settings.js). Slots and action entries are the battle's own (combat-ui.css). */
+.hb-panel { margin: 14px 0; }
+.hb-panel h2 { margin: 0; font-size: 16px; color: #a6dcea; letter-spacing: 0.1em; }
+.hb-panel h3 { margin: 10px 0 4px; font-size: 10px; letter-spacing: 0.2em; color: #9db0bf; font-weight: normal; text-transform: uppercase; }
+.hb-profs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+#menu .hb-profs button { display: flex; align-items: center; gap: 6px; padding: 5px 10px; width: auto; }
+.hb-profs svg { width: 16px; height: 16px; }
+.hb-bar { display: flex; flex-wrap: wrap; gap: 3px; padding-bottom: 18px; }
+#menu .hb-bar .ab-slot { width: 52px; height: 52px; padding: 0; overflow: visible; }
+.hb-name { position: absolute; left: -1px; right: -1px; top: calc(100% + 2px); font-size: 9px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #cfe0ea; font-weight: normal; text-transform: none; letter-spacing: 0; }
+.hb-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0; }
+.hb-book { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 18px; align-items: start; }
+#menu .hb-book .ab-entry { width: 100%; text-align: left; background: none; color: inherit; font-family: inherit; }
+#menu .hb-book .ab-entry.armed { background: #f4c87122; border-color: #f4c871; }
+.hb-book .ab-entry span, .hb-book .ab-entry small { justify-self: start; }
+.hb-panel .ab-icon[data-kind='weapon'] { --kc: #ffb04a; }
+.hb-panel .ab-icon[data-kind='program'] { --kc: #6ab8ff; }
+.hb-panel .ab-icon[data-kind='utility'] { --kc: #5dffc8; }
+.hb-panel .ab-icon[data-kind='perk'] { --kc: #d69aff; }
+.hb-panel .ab-icon[data-kind='gear'] { --kc: #ffe08a; }

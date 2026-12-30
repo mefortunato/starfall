@@ -21,6 +21,7 @@
       <div id="menu-views">
         <section class="view" data-view="play">
           <div class="play-main">
+            <div id="invite" class="invite" hidden></div>
             <form id="login-form">
               <label for="name">Callsign</label>
               <input id="name" maxlength="16" placeholder="What others call you" autocomplete="off" autofocus />
@@ -31,11 +32,12 @@
               <button type="button" id="play-online" class="mode"><b>Join online battle</b><span>One shared battle on this server. AI fills the empty seats.</span></button>
               <button type="button" id="open-lobby" class="mode"><b>Match browser</b><span>See every match, or start one with your own rules.</span></button>
               <button type="button" id="play-watch" class="mode"><b>Watch a battle</b><span>Bots against bots on your computer. People's battles: Match browser.</span></button>
-              <button type="button" id="play-duel" class="mode"><b>Duel Yard</b><span>One against one in a ring, five levels of rival.</span></button>
+              <button type="button" id="play-duel" class="mode"><b>Practice yard</b><span>Try your hotbar and gear on a dummy, or duel a rival.</span></button>
             </div>
             <div class="setup">
               <div><h4>Side</h4><div id="team-pick" class="opts"></div></div>
               <div><h4>Seat</h4><div id="role-pick" class="opts"></div></div>
+              <div><h4>Map (solo)</h4><div id="map-pick" class="opts"></div></div>
               <div><h4>Bots (solo)</h4><div id="skill-pick" class="opts"></div></div>
               <div><h4>Team size (solo) <span id="size-label"></span></h4><input id="size" type="range" min="2" max="10" step="1" aria-label="Team size" /></div>
             </div>
@@ -59,8 +61,8 @@
               </div>
             </section>
             <section class="menu-sec" data-tab="profession">
+              <p id="prof-commander" class="prof-note" hidden>This is who you are if you leave the chair to fight. It is locked for the match.</p>
               <div id="prof-picker"></div>
-              <p class="prof-off">Commanders lead from the chair and pick no profession. Choose the Soldier seat on the Play page to fight on the ground.</p>
             </section>
           </div>
           <div id="pairing" hidden></div>
@@ -70,7 +72,9 @@
           <div id="gear-tabs"></div>
           <div id="workshop" hidden></div>
           <div id="armory"></div>
+          <div id="cosmetics" hidden></div>
         </section>
+        <section class="view" data-view="career"></section>
         <section class="view" data-view="guide"></section>
         <section class="view" data-view="news"></section>
         <section class="view" data-view="settings"></section>

@@ -35,6 +35,7 @@ import { terrainHit, rayCylinder } from './ray.js';
 import { CommanderAI } from './commander.js';
 import { SYSTEMS } from './systems/index.js';
 import { cleanLook } from './look-data.js';
+import { cleanCosmetics } from './cosmetics.js';
 
 const ASSIST_WINDOW = 10;
 
@@ -56,7 +57,7 @@ export class Match {
     this.systems = [];
     this.combat = createCombat(this);
     this.rnd = mulberry32(this.seed ^ 0xbadc0de);
-    this.mapOpts = { outposts: this.settings.outposts !== false, lanes: this.settings.lanes !== false, fields: this.settings.fields === false ? false : (this.settings.fields === 3 || this.settings.fields === 5 ? this.settings.fields : true) };
+    this.mapOpts = { layout: this.settings.map === 'braid' ? 'braid' : 'passes', outposts: this.settings.outposts !== false, lanes: this.settings.lanes !== false, fields: this.settings.fields === false ? false : (this.settings.fields === 3 || this.settings.fields === 5 ? this.settings.fields : true) };
     this.map = generateMap(this.seed, this.mapOpts);
     this.terrain = mapTerrain(this.map);
     this.colliders = new Colliders();
@@ -270,7 +271,7 @@ export class Match {
       team = humans[0] < humans[1] ? 0 : humans[1] < humans[0] ? 1 : (this.rnd() < 0.5 ? 0 : 1);
     }
     const wantsCommand = msg.role === 'commander' && this.teams[team].commander === null;
-    const p = this.addPlayer({ name, race, team, bot: null, role: wantsCommand ? 'commander' : 'soldier', prof: cleanProfession(msg.profession), look: cleanLook(race, msg.look) });
+    const p = this.addPlayer({ name, race, team, bot: null, role: wantsCommand ? 'commander' : 'soldier', prof: cleanProfession(msg.profession), look: cleanLook(race, msg.look), cosmetics: cleanCosmetics(msg.cosmetics) });
     p.client = client;
     client.player = p;
     if (wantsCommand) this.teams[team].commander = p.id;
@@ -304,12 +305,13 @@ export class Match {
 
   // ================================================================ players
 
-  addPlayer({ name, race, team, bot, role, prof, look = null }) {
+  addPlayer({ name, race, team, bot, role, prof, look = null, cosmetics = null }) {
     const id = this.nextPid++;
     const shades = TEAM_SHADES[team];
     const p = {
       id, name, race, team, bot, role, client: null, prof: cleanProfession(prof), // profession: chosen at join, locked for the match
       color: shades[(id * 3) % shades.length], look, // Q.4b: the chosen { body, helm } (validated) or null = the seeded pick; bots always null
+      cosmetics, // earned paint (DESIGN §11.4): no rule reads it; bots always null
       alive: false, hp: 0, maxHp: getRace(race).hp,
       pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, onGround: true, yaw: 0, pitch: 0, anim: ANIM.IDLE,
       arsenal: null, unit: 1, loadout: { unit: 1, primary: null, mender: false, grenades: false }, loadoutChosen: false, spawnAt: null,
@@ -1076,7 +1078,7 @@ const targetHeight = (q) => q.height ?? getRace(q.race).height;
 
 function rosterEntry(p) {
   return { id: p.id, name: p.name, race: p.race, team: p.team, bot: !!p.bot, role: p.role, color: p.color, alive: p.alive, prof: p.prof,
-    pos: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], yaw: p.yaw, items: p.arsenal?.items || [], ...(p.look ? { look: p.look } : {}) };
+    pos: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], yaw: p.yaw, items: p.arsenal?.items || [], ...(p.look ? { look: p.look } : {}), ...(p.cosmetics ? { cosmetics: p.cosmetics } : {}) };
 }
 function structureEntry(s) {
   return { id: s.id, team: s.team, type: s.type, x: s.x, y: s.y, z: s.z, rot: s.rot, hp: Math.ceil(s.hp), maxHp: Math.ceil(s.maxHp), progress: s.progress, well: s.well };

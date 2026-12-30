@@ -27,6 +27,7 @@ export const VAULT_UI = {
   buttonSelector: '.inv-cmd',
   // Elements that already own the interact key at the same spot: the Vault prompt waits for them.
   // (the Vault then answers to its own key, Alt+V by default, and the prompt moves up a little)
-  yieldTo: ['.inv-prompt', '.gth-prompt', '.svc-prompt', '.cn-prompt', '.rdp-prompt'],
+  yieldTo: ['.inv-prompt', '.gth-prompt', '.svc-prompt', '.cn-prompt:not(.fix)', '.rdp-prompt'],
+  // (a Repair prompt shares the key: a short press opens the Vault, holding repairs)
   closeExtra: 3,   // m beyond the range the sheet stays open (the server cancels a channel at the range itself)
 };

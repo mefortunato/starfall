@@ -26,3 +26,4 @@ body.duel-yard .hl-panel:not([data-hud-panel^='duel-'], #extra-bar, #vitals, #he
 body.duel-yard :is(#attack-bar, #order-marker) { display: none !important; }
 body.duel-yard #help { opacity: 1; color: #dbe7f2; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
 #duel-panel .dy-gap { width: 14px; }
+#duel-panel .dy-dummy { pointer-events: auto; padding: 2px 8px; font-size: 12px; background: none; border: 1px solid #ffffff38; color: #cfe0ea; cursor: pointer; }

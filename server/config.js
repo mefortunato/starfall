@@ -30,6 +30,8 @@ export function loadConfig(env = process.env, over = {}) {
     // public match (the one-click flow) is one of them. Gear budget and alien pressure are those of the default match.
     budget: pick(env.GEAR_BUDGET, Object.keys(SETTING_OPTIONS.budget), 'fresh'),
     pressure: pick(env.ALIEN_PRESSURE, Object.keys(SETTING_OPTIONS.pressure), 'normal'),
+    // The public match's map (ONLINE_MAP): a map id keeps it; 'alternate' (the default) takes the maps in turn.
+    onlineMap: pick(env.ONLINE_MAP, ['alternate', ...Object.keys(SETTING_OPTIONS.map)], 'alternate'),
     maxMatches: Math.round(num(env.MAX_MATCHES, LOBBY.maxMatches, 1, 16)),
     guestCreate: env.LOBBY_GUEST_CREATE === undefined ? LOBBY.guestCreate : flag(env.LOBBY_GUEST_CREATE),
     perAddressMatches: Math.round(num(env.MATCHES_PER_ADDRESS, LOBBY.perAddressMatches, 1, 16)),

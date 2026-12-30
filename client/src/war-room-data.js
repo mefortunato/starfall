@@ -2,9 +2,9 @@
 // and advisor.js. The rules live in shared/game (production-data.js, warband-data.js, starfall-data.js, assault-data.js).
 
 export const POWER_KEYS = {
-  strike: { code: 'KeyQ', label: 'Q' }, surge: { code: 'KeyX', label: 'X' }, scan: { code: 'KeyY', label: 'Y' }, blackout: { code: 'KeyU', label: 'U' },
+  strike: { code: 'KeyQ', label: 'Q' }, surge: { code: 'KeyX', label: 'X' }, scan: { code: 'KeyY', label: 'Y' }, blackout: { code: 'KeyU', label: 'U' }, supply: { code: 'Period', label: '.' },
 };
-export const POWER_COLORS = { strike: '#ff6a4a', surge: '#7dffb0', scan: '#7fd8ff', blackout: '#b48cff' };
+export const POWER_COLORS = { strike: '#ff6a4a', surge: '#7dffb0', scan: '#7fd8ff', blackout: '#b48cff', supply: '#ffc04a' };
 export const WAR_KEYS = { all: 'KeyN', hold: 'KeyH', escort: 'KeyF', assault: 'KeyM', feint: 'KeyJ', lie: 'KeyK' };
 export const GROUPS = 4;       // Alt+1..4 stores, Shift+1..4 recalls
 export const DRAG_PX = 8;      // px the mouse moves with the button down before it is a selection box

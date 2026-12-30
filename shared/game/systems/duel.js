@@ -26,7 +26,7 @@ import pets from './pets.js';
 import { EXTRAS, EXTRA_FX } from '../extras-data.js';
 
 /** A level, open spot away from both bases; the search order depends on the seed. */
-function findSpot(m) {
+export function findSpot(m) {
   const S = YARD.spot, spots = [];
   for (let z = -S.half; z <= S.half; z += S.step) for (let x = -S.half; x <= S.half; x += S.step) spots.push([x, z]);
   let best = null, bs = Infinity;

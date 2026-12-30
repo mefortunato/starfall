@@ -9,7 +9,8 @@
 
 import { createNoise2D } from 'simplex-noise';
 import { mulberry32, smoothstep } from '../terrain.js';
-import { LANES as L } from './lanes-data.js';
+import { LANES as L, BRAID as B } from './lanes-data.js';
+import { SUPPLY_SITES } from './loot-data.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const pick = ([a, b], r) => a + (b - a) * r;
@@ -23,6 +24,7 @@ const pick = ([a, b], r) => a + (b - a) * r;
  * lane at the edge of the keep, (dx, dz) pointing out.
  */
 export function generateLanes(map) {
+  if (map.layout === 'braid') return generateBraid(map);
   const rnd = mulberry32((map.seed ^ L.seedSalt) >>> 0);
   const cu = Math.cos(map.angle), su = Math.sin(map.angle);
   const toWorld = (u, v) => ({ x: u * cu - v * su, z: u * su + v * cu });
@@ -78,7 +80,7 @@ export function generateLanes(map) {
       const q = pointAlong(pts.slice(1), pk.t);
       const off = q.w + pk.r - L.pockets.overlap;
       const c = { x: q.x + q.nx * off * pk.side, z: q.z + q.nz * off * pk.side, r: pk.r };
-      pockets.push({ ...c, path: `L${h.lane}` }, { ...reflect(c), r: pk.r, path: `L${h.lane + 2}` });
+      pockets.push({ ...c, path: `L${h.lane}`, team: 0 }, { ...reflect(c), r: pk.r, path: `L${h.lane + 2}`, team: 1 });
     }
   }
   const bowls = map.bases.map((b) => ({ team: b.team, x: b.x, z: b.z, r: L.bowl.radius }));
@@ -89,6 +91,7 @@ export function generateLanes(map) {
   // The Control Field clearings (lane fields of both halves and both spots of the centre field): lane wells keep clear of them.
   const fields = [...fieldSites.flatMap((f) => [f, reflect(f)]), toWorld(0, L.centreField.v), toWorld(0, -L.centreField.v)];
   const clear = (p) => fields.every((f) => Math.hypot(p.x - f.x, p.z - f.z) >= L.wellFieldMin);
+  lanes.centreV = L.centreField.v;
   lanes.wells = L.wells.map((w) => {
     const j = L.wellJitter, jx = (rnd() - 0.5) * 2 * j, jz = (rnd() - 0.5) * 2 * j;
     const put = (p) => shape.snap(p.x + jx, p.z + jz, 10);
@@ -104,6 +107,79 @@ export function generateLanes(map) {
       if (clear(p)) return p;
     }
     return at(w.t);
+  });
+  return lanes;
+}
+
+/**
+ * The Braid (BRAID, lanes-data.js): the same shape of data as generateLanes. paths are half routes of team 0 (and their point
+ * reflections): two strands from the front gates to the Crown, two back roads from the posterns to the middle of each side and
+ * two rungs from there down to the strands. Also: backRoads (team 0's and team 1's road paths are the ones with road: true).
+ */
+function generateBraid(map) {
+  const rnd = mulberry32((map.seed ^ L.seedSalt ^ 0xb4a1d) >>> 0);
+  const cu = Math.cos(map.angle), su = Math.sin(map.angle);
+  const toWorld = (u, v) => ({ x: u * cu - v * su, z: u * su + v * cu });
+  const b0 = map.bases.find((b) => b.team === 0) ?? map.bases[0];
+  const base = { u: b0.x * cu + b0.z * su, v: -b0.x * su + b0.z * cu };
+  const reflect = (p) => ({ ...p, x: -p.x, z: -p.z });
+  const world = (p) => ({ ...toWorld(p.u, p.v), w: p.w });
+  // Drawn once and mirrored across the centre line, so the two strands (and the two roads) of a side are equals.
+  const bulge = { u: pick(B.strand.bulge.u, rnd()), v: pick(B.strand.bulge.v, rnd()), w: B.strand.bulge.halfWidth };
+  const knot = { u: pick(B.strand.knot.u, rnd()), v: 0, w: B.strand.knot.halfWidth };
+  const cross = { u: pick(B.strand.cross.u, rnd()), v: pick(B.strand.cross.v, rnd()), w: B.strand.cross.halfWidth };
+  const gateAng = pick(B.gate.angle, rnd()), backAng = pick(B.postern.angle, rnd());
+  const J = () => (rnd() - 0.5) * 2 * B.road.jitter;
+  const bends = B.road.points.map((p) => ({ u: p.u + J(), v: p.v + J(), w: B.road.halfWidth }));
+  const mid = { u: 0, v: B.road.mid.v, w: B.road.mid.halfWidth };
+
+  const paths = [], gates = [], pockets = [];
+  const add = (lane, pts, extra = {}) => {
+    const w = pts.map(world);
+    paths.push({ id: `L${lane}`, team: 0, lane, name: B.names.lanes[0][lane] ?? null, pts: w, ...extra });
+    paths.push({ id: `L${lane}r`, team: 1, lane, name: B.names.lanes[1][lane] ?? null, pts: w.map(reflect), ...extra });
+    return w;
+  };
+  const addGate = (lane, ang, G, kind) => {
+    const dir = { u: Math.cos(ang), v: Math.sin(ang) };
+    const g = toWorld(base.u + dir.u * L.bowl.radius, base.v + dir.v * L.bowl.radius), d = toWorld(dir.u, dir.v);
+    const gate = { team: 0, lane, kind, x: g.x, z: g.z, dx: d.x, dz: d.z, w: G.halfWidth };
+    gates.push(gate, { ...gate, team: 1, x: -g.x, z: -g.z, dx: -d.x, dz: -d.z });
+    return [G.from, G.to].map((r) => ({ u: base.u + dir.u * r, v: base.v + dir.v * r, w: G.halfWidth }));
+  };
+  // A pocket off a route at share t, on the side that leads away from the centre line: into the highland between a strand and
+  // a road, or out beyond a road, so none can join two routes or fill one of the braid's eyes. Returns its (u, v).
+  const pocket = (lane, pts, t) => {
+    const r = pick(B.pockets.radius, rnd()), q = pointAlong(pts.slice(1), t), off = q.w + r - B.pockets.overlap;
+    const at = (side) => ({ x: q.x + q.nx * off * side, z: q.z + q.nz * off * side, r });
+    const out = (c) => Math.abs(-c.x * su + c.z * cu);
+    const c = out(at(1)) > out(at(-1)) ? at(1) : at(-1);
+    pockets.push({ ...c, path: `L${lane}`, team: 0 }, { ...reflect(c), path: `L${lane}r`, team: 1 });
+    return [c.x * cu + c.z * su, -c.x * su + c.z * cu];
+  };
+  const nestSites = { home: [], flank: [], lair: [0, 0] }; // nests.js: in side pockets, never on a route
+  const jit = (t) => t + (rnd() - 0.5) * 0.06;
+  const strandT = jit(B.pockets.strandT), roadT = B.pockets.roadT.map(jit);
+  const outpostSites = [];
+  for (const [i, s] of [[0, 1], [1, -1]]) {
+    const flip = (p) => ({ ...p, v: p.v * s });
+    const strand = add(i, [...addGate(i, gateAng * s, B.gate, 'front'), flip(bulge), knot, flip({ ...cross, v: -cross.v }), { u: 0, v: 0, w: L.entryHalfWidth }]);
+    const road = add(i + 2, [...addGate(i + 2, backAng * s, B.postern, 'postern'), ...bends.map(flip), flip(mid)], { road: true, side: s });
+    add(i + 4, [flip(mid), flip(cross)], { rung: true });
+    add(i + 6, [flip(mid), flip({ ...cross, u: -cross.u })].map((p) => ({ ...p, w: B.rung.halfWidth })), { rung: true });
+    nestSites.home.push(pocket(i, strand, strandT));
+    const outer = roadT.map((t) => pocket(i + 2, road, t));
+    if (i === 0) nestSites.flank.push(outer[0]);
+    outpostSites.push(outer[1], outer[2]);
+  }
+  for (const p of paths) if (p.rung) p.pts.forEach((q) => { q.w = Math.min(q.w, B.rung.halfWidth); });
+  const bowls = map.bases.map((b) => ({ team: b.team, x: b.x, z: b.z, r: L.bowl.radius }));
+  const fieldSites = [{ kind: 'home', lane: 0, ...toWorld(knot.u, 0) }, { kind: 'flank', lane: 2, ...toWorld(B.field.roadU, mid.v) }];
+  const lanes = { layout: 'braid', hub: { x: 0, z: 0, r: B.crown.radius }, bowls, paths, pockets, gates, fieldSites, centreV: B.crown.fieldV, nestSites, outpostSites, supply: B.supply, name: B.names.hub };
+  const shape = laneShape(lanes, map.seed);
+  lanes.wells = B.wells.map((w) => {
+    const j = B.wellJitter, p = toWorld(w.u + (rnd() - 0.5) * 2 * j, w.v + (rnd() - 0.5) * 2 * j);
+    return shape.snap(p.x, p.z, 10);
   });
   return lanes;
 }
@@ -136,11 +212,14 @@ export function onLanes(map, p, margin = 0) {
   return map.lanes ? laneShape(map.lanes, map.seed).snap(p.x, p.z, margin) : p;
 }
 
+/** The supply drop sites of a map as team-0 (u, v) entries (each stands with its point reflection). */
+export const supplySites = (map) => map.lanes?.supply ?? SUPPLY_SITES;
+
 /** Lane maps: points other placers keep clear of (the clearings of the lane fields, both halves). Empty on an open map. */
 export function reservedSites(map) {
   if (!map.lanes) return [];
   // Both spots the centre field may take (fields-map.js draws its side later), then the lane fields of both halves.
-  const cu = Math.cos(map.angle), su = Math.sin(map.angle), v = L.centreField.v;
+  const cu = Math.cos(map.angle), su = Math.sin(map.angle), v = map.lanes.centreV;
   const centre = [{ x: -v * su, z: v * cu }, { x: v * su, z: -v * cu }];
   return [...centre, ...map.lanes.fieldSites.flatMap((f) => [{ x: f.x, z: f.z }, { x: -f.x, z: -f.z }])];
 }
@@ -159,10 +238,17 @@ export function laneCandidates(map, near, step = L.place.candidateStep) {
     const n = Math.max(1, Math.ceil(len / step));
     for (let i = 0; i <= n; i++) { const q = pointAlong(path.pts, i / n); out.push({ x: q.x, z: q.z }); }
   }
-  for (const p of map.lanes.pockets) if (p.path === 'L0' || p.path === 'L1') out.push({ x: p.x, z: p.z });
+  for (const p of map.lanes.pockets) if (p.team === 0) out.push({ x: p.x, z: p.z });
   for (const b of map.lanes.bowls) if (b.team === 0) out.push({ x: b.x, z: b.z });
   const d = (p) => Math.hypot(p.x - near.x, p.z - near.z);
   return out.sort((a, b) => d(a) - d(b));
+}
+
+/** The Braid: the point a share `t` of the way from the middle of a back road to `team`'s postern (`side` ±1: which road). */
+export function backRoadPoint(map, team, side, t) {
+  const road = map.lanes.paths.find((p) => p.road && p.team === team && p.side === side);
+  const q = pointAlong(road.pts, 1 - t);
+  return { x: q.x, z: q.z };
 }
 
 /** Is (x, z) walkable with `margin` m to spare? Always true on an open map. */
