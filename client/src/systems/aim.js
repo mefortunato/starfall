@@ -123,7 +123,7 @@ export default function aim(game) {
 
   function ready(now) {
     const a = game.soldier.arsenal;
-    if (!a || now < nextAt) return false;
+    if (!a || now < nextAt || now < a.drawUntil) return false;
     if (a.cur === 'mender') return true;               // the match spends it only when something is mended
     return canFire(a, now);
   }

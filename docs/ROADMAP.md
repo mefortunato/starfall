@@ -31,7 +31,6 @@ Built, but not yet judged by people:
 - Bots: resurrection is rare (most allies die far from their healer, and damage breaks most casts). Ram carriers use the
   Breaching Blow when in reach but seldom get there. A lone bot clears nests better without the Lure than with it, and the
   flank nest targets (DESIGN §17.11) are not met (`tools/solo-clear.mjs`).
-- Weapon mods: `swapSpeed` does nothing, because switching has no delay.
 - Online: no account-wide ban or report review screen, no friends
   list, no viewing other players or leaderboards.
 - Gate: `npm run gate` should pass without flakes before a release.

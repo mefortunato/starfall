@@ -48,7 +48,7 @@ import { getRace } from '../races.js';
 import { NAV } from './nav-data.js';
 import { AI_VISION } from './ai-vision-data.js';
 import { intelOf, knows } from './ai-vision.js';
-import { aimTick, queueGrenade, crosshair } from './bot-aim.js';
+import { aimTick, queueGrenade, crosshair, tossing } from './bot-aim.js';
 
 export const BOT_NAMES = [
   'Vex', 'Rook', 'Sable', 'Juno', 'Kade', 'Orrin', 'Talon', 'Mira', 'Brask', 'Ilya', 'Corvin', 'Nyx',
@@ -621,7 +621,7 @@ export class Bot {
       const d = flatDist(t.pos, p.pos), edge = d - radius;
       let want = friendly ? 'mender' : this.weaponFor(d, t.kind, t.obj);
       if (!friendly) want = campWeapon(this, want, t, edge); // N.5b: pistol pulls, no splash by a reflecting boss
-      if (!casting && want && p.arsenal.cur !== want) selectWeapon(p.arsenal, want);
+      if (!casting && want && p.arsenal.cur !== want && !tossing(this)) selectWeapon(p.arsenal, want, m.time);
       const held = p.arsenal.cur;
       let keep;
       if (friendly) keep = isStruct ? KEEP.vsStructure.mender + 1 : KEEP.mender;
@@ -683,11 +683,11 @@ export class Bot {
         }
       }
     } else {
-      if (!casting && !p.arsenal.reloading) {
+      if (!casting && !p.arsenal.reloading && !tossing(this)) {
         if (p.arsenal.cur && p.arsenal.ammo[p.arsenal.cur] === 0) startReload(p.arsenal, m.time);
         else {
           const dry = p.arsenal.items.find((w) => WEAPONS[w]?.slot === 1 && p.arsenal.ammo[w] === 0);
-          if (dry) { selectWeapon(p.arsenal, dry); startReload(p.arsenal, m.time); }
+          if (dry) { selectWeapon(p.arsenal, dry, m.time); startReload(p.arsenal, m.time); }
         }
       }
       const g = vaultGoal(this) || roleGoal(this, this.lootGoal(), () => this.goal());

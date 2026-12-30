@@ -100,7 +100,7 @@ export const EXTRA_FX = {
   bloodletting: { more: 0.25, heal: 0.5, arc: 1.15 },                             // arc: half-angle at the back that counts as behind
   standard: { lasts: 12, reach: 10, hp: 60, radius: 0.3, height: 2.6, back: 0.6, side: 1.9, gain: 1.5, swing: 0.9, swing3: 0.875 },   // swing3: from the third rank; back, side: planted this far behind and to the left; swing: x swing time
   hold: { windup: 0.6, interval: 0.8, recover: 0.05, range: 15, width: 0.7, pick: 0.8, lasts: 1.5, more: 0.25 },   // pick: rad off the crosshair at which it still takes the target chosen with Tab; more: extra damage of the Herald's side's blades to a held soldier
-  deadeye: { stow: [0.6, 0.35, 0.25], draw: [0.35, 0.2, 0.15], more: [0, 0.15, 0.35], primary: ['carbine', 'rail', 'rail'] },   // stow, draw: s before the blade is up after a gun, and the gun after the blade, per rank; more: extra damage of its shots at soldiers, per rank; primary: per rank, in the Duel Yard
+  deadeye: { stow: [0.6, 0.35, 0.25], draw: [0.35, 0.2, 0.15], swap: [0.7, 0.4, 0.3], more: [0, 0.15, 0.35], primary: ['carbine', 'rail', 'rail'] },   // stow, draw: s before the blade is up after a gun, and the gun after the blade, per rank; swap: x the draw of any weapon (combat-data.js WEAPON_SWITCH), so that draw stays what it was; more: extra damage of its shots at soldiers, per rank; primary: per rank, in the Duel Yard
   rest: { after: 2, still: 0.15 },                          // still: m of drift that count as standing
   pounce: { crouch: 0.6, flight: 0.35, rise: 1.1, range: 10, reach: 2.2, pin: 0.8, dmg: 3 },
   cry: { first: 4, every: 12, tell: 1, radius: 6, stops: 1 },

@@ -25,6 +25,7 @@ export const ACTION_ERRORS = {
   unknown: 'Unknown action',
   unavailable: 'You cannot use that now',
   casting: 'You are busy casting',
+  drawing: 'Your weapon is not out yet',
   gcd: 'Not ready yet',
   cooldown: 'Still recharging',
   no_target: 'Select a target first',

@@ -742,6 +742,11 @@ Removed for soldiers 2026-12-23: what you hit is hit, and attack rating against 
 
 ### 16.4 The action bar
 
+**Changing weapons takes 0.5 s** (owner decision 2026-12-30; `WEAPON_SWITCH`). Until the new weapon is out it cannot fire,
+guard or use its specials. A swing asked for meanwhile winds up that much longer, so a defender sees it coming. The Reflex
+Booster's faster swaps shorten it, and so do Deadeye ranks (0.35, 0.2, 0.15 s); putting a gun away for the blade still
+takes the Deadeye's own, longer time. Bots wait the same.
+
 Action slots **1–9** and **R, F, V, B, G** (and clicks) fire actions (§16.1). One **global cooldown** (1.5 s since B.3) between most actions, plus each action's own
 cooldown; some have a short cast (interrupted by taking a big hit or moving, as stated per action). Actions use the
 current target unless they're self or ground actions. Four sources fill the bar:

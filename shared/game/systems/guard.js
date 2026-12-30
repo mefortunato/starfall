@@ -29,7 +29,7 @@ import { getRace } from '../../races.js';
 import { COMBAT, WEAPON_COMBAT } from '../combat-data.js';
 import { STRUCTURES } from '../data.js';
 import { combineStats } from '../stats.js';
-import { selectWeapon } from '../arsenal.js';
+import { selectWeapon, drawLeft } from '../arsenal.js';
 import { isMelee, MELEE } from '../melee-data.js';
 import { unitTier, tierOfItems, tierOfWeapon } from '../units-data.js';
 import { GUARD } from '../guard-data.js';
@@ -106,11 +106,12 @@ export default function guardSystem(match) {
     if (s.swing) return 'busy';
     if (now() < s.nextGuard) return 'again';
     if ((match.stamina?.of(p)?.v ?? S.raise + 1) <= S.raise) return 'stamina';
-    if (!armed(p) && (!tierOfItems(p.arsenal.items) || !selectWeapon(p.arsenal, unit(p).weapon))) return 'weapon';   // the client draws it too
+    if (!armed(p) && (!tierOfItems(p.arsenal.items) || !selectWeapon(p.arsenal, unit(p).weapon, now()))) return 'weapon';   // the client draws it too
     if (match.extras?.stowing(p)) return 'again';
+    if (drawLeft(p.arsenal, now()) > 1e-6) return 'drawing';                            // (the client asks again while the button is down)
     spend(p, S.raise);
     const back = lagOf(p).rtt;       // pressed that long ago, on their screen: but not while they still could not have
-    s.guardAt = Math.min(now(), Math.max(now() - back, s.nextGuard - back, s.staggerUntil, s.freeAt));
+    s.guardAt = Math.min(now(), Math.max(now() - back, s.nextGuard - back, s.staggerUntil, s.freeAt, p.arsenal.drawUntil ?? 0));   // nor before the blade was out
     s.was = null;
     tell(p, { t: 'guard', a: idOf(p), on: 1 });
     pace(p);
@@ -121,15 +122,16 @@ export default function guardSystem(match) {
   function swing(p, kind = 'light', own = null, land = null) {
     const U = unit(p), K = own ?? U.swings[kind], err = ready(p);
     if (err) return err;
-    if (!armed(p) && !(own && tierOfItems(p.arsenal.items) && selectWeapon(p.arsenal, U.weapon))) return 'weapon';
+    if (!armed(p) && !(own && tierOfItems(p.arsenal.items) && selectWeapon(p.arsenal, U.weapon, now()))) return 'weapon';
     const s = of(p);
     if (s.swing || now() < s.nextSwing - 1e-6) return 'busy';
     lower(p);
-    const sure = !own && U.guard.riposte && s.riposteUntil > now() ? U.guard.riposte.mul : 1, slow = own ? 1 : match.reduce('swingTime', 1, p), windup = K.windup * slow;
+    const sure = !own && U.guard.riposte && s.riposteUntil > now() ? U.guard.riposte.mul : 1, slow = own ? 1 : match.reduce('swingTime', 1, p);
+    const draw = drawLeft(p.arsenal, now()), windup = draw + K.windup * slow;              // a blade still coming out: the windup waits for it
     if (!own) s.riposteUntil = 0;
     s.swing = { kind, w: p.arsenal.cur, K, mul: sure, at: now(), impact: now() + windup, free: now() + windup + K.recover * slow, landed: false, land };
     s.freeAt = s.swing.free;
-    s.nextSwing = now() + K.interval * slow;
+    s.nextSwing = now() + draw + K.interval * slow;
     if (!own) stats.swings++;
     tell(p, { t: 'swing', a: idOf(p), k: kind, w: p.arsenal.cur, s: r2(windup) });
     pace(p);

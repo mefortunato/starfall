@@ -9,6 +9,7 @@
  *   speed, jump      movement speed and jump velocity
  *   fireRate         shots per second (2 = twice as fast)
  *   reload           reload time (0.75 = 25% faster)
+ *   swap             time to change the weapon in hand (0.75 = 25% faster; combat-data.js WEAPON_SWITCH)
  *   magazine         magazine size (rounded, at least 1)
  *   maxHp            extra health (additive)
  *   dmgPlayers       damage dealt to soldiers
@@ -23,7 +24,7 @@
  *   critMul          crit damage (multiplier on the crit multiplier)
  */
 export const STAT_DEFAULTS = Object.freeze({
-  speed: 1, jump: 1, fireRate: 1, reload: 1, magazine: 1, maxHp: 0,
+  speed: 1, jump: 1, fireRate: 1, reload: 1, magazine: 1, swap: 1, maxHp: 0,
   dmgPlayers: 1, dmgStructures: 1, dmgTaken: 1, spread: 1, regen: 1, heal: 1,
   ar: 1, def: 0, crit: 0, critMul: 1,
 });

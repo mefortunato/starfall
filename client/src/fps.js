@@ -87,9 +87,10 @@ export class Soldier {
   select(id) {
     if (!this.alive || !this.arsenal) return;
     const prev = this.arsenal.cur;
-    if (selectWeapon(this.arsenal, id)) {
+    if (selectWeapon(this.arsenal, id, this.now)) {
       this.last = prev;
       this.viewModel.set(id);
+      this.viewModel.draw(this.arsenal.drawFor);
       this.g.net.send({ t: 'sel', w: id });
       sfx.ui();
     }

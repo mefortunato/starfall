@@ -140,6 +140,11 @@ test('a grenade is thrown on an arc and lands near the target', () => {
     A.step(20); // tracked, past the reaction time
     A.b.arsenal.nextFire = 0;
     const hp = A.e.hp;
+    assert.equal(throwGrenade(A.bot, A.m.combat.idOf(A.e)), null, 'first it takes the grenade out');
+    assert.equal(A.b.arsenal.cur, 'grenade');
+    A.step(12);
+    assert.equal(booms.length, 0, 'nothing thrown while it draws');
+    A.b.arsenal.cur === 'grenade' || assert.fail('the grenade stays in hand');
     const res = throwGrenade(A.bot, A.m.combat.idOf(A.e));
     assert.ok(res?.ok, `thrown at ${gap} m`);
     assert.equal(A.b.arsenal.cur, 'pistol', 'back to the weapon it held');

@@ -237,7 +237,7 @@ export class Match {
       case 's': this.onState(p, msg); break;
       case 'target': this.combat.setTarget(p, msg.id ?? null); break; // the target chosen with Tab (DESIGN §16.9)
       case 'reload': if (p.alive) startReload(p.arsenal, this.time); break;
-      case 'sel': if (p.alive && WEAPONS[msg.w]) selectWeapon(p.arsenal, msg.w); break;
+      case 'sel': if (p.alive && WEAPONS[msg.w]) selectWeapon(p.arsenal, msg.w, this.time); break;
       case 'loadout': this.onLoadout(p, msg); break;
       case 'deploy': if (!p.alive && p.role === 'soldier') p.deployReady = msg.on !== false; break;
       case 'view': p.viewing = !p.alive && this.players.get(msg.id)?.team === p.team ? msg.id : null; break; // watching a team mate while down (viewPos)

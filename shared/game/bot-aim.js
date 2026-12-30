@@ -202,8 +202,9 @@ function noGo(bot, eye, d, reach, w) {
 }
 
 /**
- * A real grenade throw at target id: the grenade in hand for the throw, an arc solved to the target, the usual error, back to
- * the weapon it held. Returns the fire result, or null when it could not throw (out of reach, no grenade, reloading).
+ * A real grenade throw at target id: the grenade is taken in hand first (that takes a moment), then an arc solved to the target,
+ * the usual error, and back to the weapon it held. Returns the fire result, or null when it did not throw (yet): still drawing, out of
+ * reach, no grenade, reloading.
  */
 export function throwGrenade(bot, id) {
   const m = bot.m, p = bot.p, c = m.combat, a = p.arsenal, now = m.time;
@@ -212,34 +213,44 @@ export function throwGrenade(bot, id) {
   if (!t || !t.alive) return null;
   const S = stateOf(bot);
   if (now < S.waitUntil || now + 1e-9 < a.nextFire) return null;
-  const prev = a.cur;
-  if (prev !== 'grenade') selectWeapon(a, 'grenade');
-  let res = null;
-  if (canFire(a, now)) {
-    const eye = c.eyeOf(p), at = c.aimPoint(t);
-    const dist = Math.hypot(at[0] - eye[0], at[2] - eye[2]);
-    if (dist <= WEAPON_COMBAT.grenade.range) {
-      const skill = skillOf(bot), sp = AB.spread;
-      const d0 = arcDir('grenade', eye, at);
-      if (d0) {
-        const sigma = (sp.base + sp.perRange * dist / 100 + sp.perSpeed * speedOf(t, S)) * pair(AB.skillMul, skill);
-        const d = jitter(S, d0, sigma);
-        res = noGo(bot, eye, d, dist + 4, 'grenade') ? null : m.aim.fire(p, eye, d, now);
-        if (!res) { if (prev !== 'grenade') selectWeapon(a, prev); return null; }
-        if (res.ok) S.grenades++;
-        else { S.refused[res.err] = (S.refused[res.err] || 0) + 1; S.waitUntil = now + AB.backoff; }
-      }
-    }
+  const eye = c.eyeOf(p), at = c.aimPoint(t);
+  const dist = Math.hypot(at[0] - eye[0], at[2] - eye[2]);
+  if (dist > WEAPON_COMBAT.grenade.range) return null;
+  const drop = () => { S.toss = null; S.out = false; };
+  if (a.cur !== 'grenade') {                          // take it out; the throw comes when it is in hand
+    // Something else took the hands meanwhile (a parry draws the blade), or there is no clear arc: leave this throw.
+    const line = !S.out && arcDir('grenade', eye, at);
+    if (!line || noGo(bot, eye, line, dist + 4, 'grenade')) { drop(); return null; }
+    S.back = a.cur;
+    S.out = true;
+    selectWeapon(a, 'grenade', now);
+    return null;
   }
-  if (prev !== 'grenade') selectWeapon(a, prev);
+  const back = () => { if (S.back && S.back !== 'grenade') selectWeapon(a, S.back, now); S.back = null; S.out = false; };
+  if (!canFire(a, now)) return null;                  // still coming out: keep hold of it
+  const skill = skillOf(bot), sp = AB.spread;
+  const d0 = arcDir('grenade', eye, at);
+  let res = null;
+  if (d0) {
+    const sigma = (sp.base + sp.perRange * dist / 100 + sp.perSpeed * speedOf(t, S)) * pair(AB.skillMul, skill);
+    const d = jitter(S, d0, sigma);
+    res = noGo(bot, eye, d, dist + 4, 'grenade') ? null : m.aim.fire(p, eye, d, now);
+    if (res?.ok) S.grenades++;
+    else if (res) { S.refused[res.err] = (S.refused[res.err] || 0) + 1; S.waitUntil = now + AB.backoff; }
+  }
+  back();
+  if (!res?.ok) drop();                               // not this time: act() asks again, no juggling meanwhile
   return res;
 }
+
+/** Is a throw waiting (the grenade is on its way out)? The bot leaves its hands alone meanwhile. */
+export const tossing = (bot) => { const t = stateOf(bot).toss; return !!t && bot.m.time <= t.until; };
 
 /** act() wants a grenade on target id: thrown by aimTick as soon as the weapon timer allows (within AIM_BOT.tossWait s). */
 export function queueGrenade(bot, id) {
   const a = bot.p.arsenal;
   if (!a?.items.includes('grenade') || !(a.ammo.grenade > 0) || a.reloading) return false;
-  stateOf(bot).toss = { id, until: bot.m.time + AB.tossWait };
+  Object.assign(stateOf(bot), { toss: { id, until: bot.m.time + AB.tossWait }, out: false });
   return true;
 }
 

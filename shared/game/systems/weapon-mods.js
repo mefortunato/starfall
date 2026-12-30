@@ -12,12 +12,12 @@
 // Uses the match hooks beforeAttack, modifyAttack, onAttack, onHeal, projectileImpact, onExplode, canSprint and
 // modifyPlayerDamage. Reads equipped items from match.inventory (the inventory system).
 //
-// Not implemented: swapSpeed (weapon switching has no delay to shorten, so it has no effect yet).
+// swapSpeed shortens the draw of a weapon (arsenal.js) through the soldier stat `swap`.
 // Overcharge is "damage scales with the time the weapon has been ready" (no hold-to-charge input).
 
 import { itemEffects, EFFECTS } from '../items.js';
 import { PROJECTILES } from '../data.js';
-import { WEAPON_COMBAT } from '../combat-data.js';
+import { WEAPON_COMBAT, WEAPON_SWITCH } from '../combat-data.js';
 import { WEAPON_MODS } from '../weapon-mods-data.js';
 import { mulberry32 } from '../../terrain.js';
 
@@ -88,6 +88,12 @@ export default function weaponMods(match) {
 
   return {
     id: 'weapon-mods',
+
+    /** Faster hands (swapSpeed): a shorter draw, on both sides, since stats reach the client. */
+    playerStats(stats, p) {
+      const faster = weaponFx(match.inventory?.equipped(p), null).swapSpeed;
+      return faster ? { ...stats, swap: stats.swap * (1 - Math.min(faster, WEAPON_SWITCH.maxFaster)) } : stats;
+    },
 
     /** Burst cadence and overcharge measuring: runs just before a shot spends ammo. */
     beforeAttack(p, id) {

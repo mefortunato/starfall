@@ -22,7 +22,7 @@ import { WEAPONS, PROJECTILES, STRUCTURES } from './data.js';
 import { getRace } from '../races.js';
 import { mulberry32 } from '../terrain.js';
 import { combineStats } from './stats.js';
-import { startReload } from './arsenal.js';
+import { startReload, drawLeft } from './arsenal.js';
 import { isMelee } from './melee-data.js';
 import { ACTIONS, ACTION_CONFIG, ACTION_DEFAULTS, ACTION_NUMBERS, STATUSES } from './actions-data.js';
 
@@ -198,6 +198,7 @@ export function createActions(match) {
         if (R !== null && Math.hypot(gpos[0] - p.pos.x, gpos[1] - p.pos.z) > R) return { err: 'range' };
       }
     }
+    if ((rec.kind === 'weapon' || rec.requires.weapon || rec.requires.melee) && drawLeft(p.arsenal, now()) > 1e-6) return { err: 'drawing' };
     const weapon = rec.kind === 'weapon' ? wid : null;
     const fx = weapon ? weaponFx(equippedItems(p), weapon) : {};
     return { ctx: { p, id, rec, t, target: tid, targetId: tid, ground: gpos, weapon, fx, plan: weapon ? specialPlan(fx, id) : null } };

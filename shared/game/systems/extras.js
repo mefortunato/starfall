@@ -91,7 +91,7 @@ export default function extras(match) {
     rank, used, prof: profOf,
     /** Charge now; with `n` it is set (tests, tools). */
     charge(p, n) { if (n !== undefined) of(p).charge = n; return of(p).charge; },
-    set(p, prof, n) { const s = of(p); s.prof = EXTRAS[prof] ? prof : 'none'; s.rank = EXTRAS[prof] ? Math.max(0, Math.min(3, n)) : 0; },
+    set(p, prof, n) { const s = of(p); s.prof = EXTRAS[prof] ? prof : 'none'; s.rank = EXTRAS[prof] ? Math.max(0, Math.min(3, n)) : 0; match.refreshStats(p); },
     clear(p) { of(p).charge = CHARGE.start; each('clear', p); },
     /** A timed guard of v stopped something other than a blade (a beast's teeth). */
     timed(v) { gain(v, (EXTRAS[profOf(v)]?.timed ?? CHARGE.timed) * tools.mod(v, 'timed')); },
@@ -110,6 +110,7 @@ export default function extras(match) {
     const s = of(p), R = RANKS[s.rank];
     if (s.prof !== null || !R || !EXTRAS[p.prof] || !match.pperks || match.pperks.level(p) < R.level || (R.needs && !match.teams[p.team].tech.has(R.needs))) return;
     s.rank++;
+    match.refreshStats(p);
     if (p.alive && match.pets?.of(p)) match.pets.renew(p);      // it grows where its owner stands
     p.client?.send({ t: 'extra', k: 'rank', n: s.rank });
     each('onRank', p, s.rank);

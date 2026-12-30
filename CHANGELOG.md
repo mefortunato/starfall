@@ -3,6 +3,12 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## Drawing a weapon · v0.2 · 30 December 2026
+
+### Changed
+- Changing weapons now takes half a second. A swing you ask for while the blade is coming out winds up that much longer.
+- The **Reflex Booster** now really does make swaps faster, and a Deadeye's ranks do too.
+
 ## Controller support · v0.2 · 30 December 2026
 
 ### New
