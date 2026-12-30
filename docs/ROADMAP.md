@@ -31,7 +31,7 @@ Built, but not yet judged by people:
 - Bots: rarely use the Breaching Blow or form camp parties; resurrection almost never happens. Noted before the 2026-12-23
   combat rework, so measure again. The Lure and flank nest targets (DESIGN §17.11) need the same.
 - Weapon mods: `swapSpeed` does nothing, because switching has no delay.
-- Online: no auto-reconnect, no draining of matches before a restart, no account-wide ban or report review screen, no friends
+- Online: no account-wide ban or report review screen, no friends
   list, no viewing other players or leaderboards.
 - Gate: `npm run gate` should pass without flakes before a release.
 - Cleanup: drop the unused Dino from `creatures.glb` at its next rebuild (needs the raw pack).

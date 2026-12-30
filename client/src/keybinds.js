@@ -66,6 +66,7 @@ export const COMMANDS = [
   { id: 'commandMenu', label: 'Team command (tap: rally here / attack target; hold: menu, digits pick; + minimap click pings)', group: 'Combat', def: pair(MENU_KEY) },
   // N.10d: mark my target (else the enemy I am fighting) as the team's focus; again on your own mark clears it.
   { id: 'markFocus', label: 'Mark the target for team focus', group: 'Combat', def: pair(FOCUS_UI.key) },
+  { id: 'markSquad', label: 'Mark the target for your squad only', group: 'Combat', def: pair(FOCUS_UI.squadKey) },
   { id: 'minimapTurn', label: 'Minimap: fixed or turns with you', group: 'Minimap', def: pair('KeyM') },
   { id: 'minimapZoom', label: 'Minimap: next zoom level', group: 'Minimap', def: pair('KeyO') },
   ...SLOT_NAMES.map((n) => ({

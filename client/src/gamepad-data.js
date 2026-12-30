@@ -32,7 +32,7 @@ export const SOLDIER = {
 export const CHORD_ORDER = ['A', 'B', 'X', 'Y', 'Up', 'Right', 'Down', 'Left'];
 export const CHORDS = {
   LB: ['slot.1', 'slot.2', 'slot.3', 'slot.4', 'slot.5', 'slot.6', 'slot.7', 'slot.8'],
-  RB: ['slot.9', 'slot.R', 'slot.F', 'slot.V', 'slot.B', 'slot.G', 'perksPanel', 'scores'],
+  RB: ['slot.9', 'slot.R', 'slot.F', 'slot.V', 'slot.B', 'slot.G', 'markSquad', 'scores'],
 };
 
 // Text of the Controls screen: [button(s), what it does].
@@ -41,7 +41,7 @@ export const HELP = {
     ['Left stick', 'Move (click: sprint until you stop)'], ['Right stick', 'Look (click: first / third person)'],
     ['RT / LT', 'Attack / guard'], ['A / B', 'Jump / clear the mark'], ['X / Y', 'Interact / mark the next enemy'],
     ['D-pad', 'Up: weakest teammate. Down: gear. Left: team command. Right: team focus'],
-    ['LB + A B X Y, d-pad', 'Action slots 1 to 8'], ['RB + A B X Y, d-pad', 'Slots 9 R F V B G, perks, scoreboard (hold)'],
+    ['LB + A B X Y, d-pad', 'Action slots 1 to 8'], ['RB + A B X Y, d-pad', 'Slots 9 R F V B G, squad mark, scoreboard (hold)'],
     ['Back / Start', 'Pointer for the HUD / game menu'],
   ],
   'Menus and windows': [

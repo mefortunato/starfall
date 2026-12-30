@@ -43,22 +43,32 @@ export function markTarget(m, ref, team) {
 }
 
 /**
- * Adds mark rec to a team's list (oldest first) and returns { list, dropped: [{ mark, why }] }: the marker's earlier mark
- * ('replaced'), another mark on the same target ('replaced'), and the oldest past the cap ('cap') go.
+ * Adds mark rec to a team's list (oldest first) and returns { list, dropped: [{ mark, why }] }. A mark is for the team
+ * (sq null) or for one squad (sq its index). The marker's earlier mark of either sort ('replaced'), another mark on the
+ * same target for the same audience ('replaced') and the audience's oldest past its cap ('cap') go.
  */
-export function admitMark(list, rec, cap = FOCUS.teamCap, perMarker = FOCUS.perMarker) {
+export function admitMark(list, rec, cap = null, perMarker = FOCUS.perMarker) {
   const dropped = [];
   let next = [];
+  const sq = rec.sq ?? null, same = (x) => (x.sq ?? null) === sq;
   const mine = list.filter((x) => x.by === rec.by);
   const keepMine = new Set(mine.slice(Math.max(0, mine.length - (perMarker - 1))));
   for (const x of list) {
-    if (x.id === rec.id || (x.by === rec.by && !keepMine.has(x))) dropped.push({ mark: x, why: 'replaced' });
+    if ((x.id === rec.id && same(x)) || (x.by === rec.by && !keepMine.has(x))) dropped.push({ mark: x, why: 'replaced' });
     else next.push(x);
   }
   next.push(rec);
-  while (next.length > cap) dropped.push({ mark: next.shift(), why: 'cap' });
+  const limit = cap ?? (sq === null ? FOCUS.teamCap : FOCUS.squadCap);
+  while (next.filter(same).length > limit) {
+    const old = next.find(same);
+    next = next.filter((x) => x !== old);
+    dropped.push({ mark: old, why: 'cap' });
+  }
   return { list: next, dropped };
 }
+
+/** May a soldier of squad `squad` (null: the commander) see mark mk? */
+export const markVisible = (mk, squad) => (mk.sq ?? null) === null || mk.sq === squad;
 
 /**
  * The bots' preference: adds `weight(mark)` (a number, or null to skip) to the candidate of each mark in cands
@@ -82,4 +92,4 @@ export function preferMarks(cands, marks, weight, extra = () => null) {
 export const followsFocus = (p, F = FOCUS) => !!p && F.follow.pairs.includes(`${p.race}.${p.prof}`);
 
 /** The wire form of a mark (the `mark` event and welcome.sys.focus.marks). */
-export const markWire = (mk) => ({ id: mk.id, idk: mk.idk, by: mk.by, name: mk.name, role: mk.role, since: mk.since, until: mk.until });
+export const markWire = (mk) => ({ id: mk.id, idk: mk.idk, by: mk.by, name: mk.name, role: mk.role, since: mk.since, until: mk.until, ...((mk.sq ?? null) === null ? {} : { sq: mk.sq }) });

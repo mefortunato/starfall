@@ -9,6 +9,12 @@ out there), so write it for players. Each heading is `## Title · version · dat
 - Play with a **gamepad**: menus, on foot and in the commander's chair. Press a button to start using it. The button list, look speed and inverted look are under **Settings**, or **Controls** in a match.
 - Typing a callsign or chat still needs a keyboard.
 
+## Squads · v0.2 · 30 December 2026
+
+### New
+- Each team's soldiers are split into two **squads**, Alpha and Bravo. The team window shows who is in which and has a button to switch.
+- **Alt+F** marks a target for your squad only. **Alt+Q** still marks it for the whole team.
+
 ## Practice yard and hotbars · v0.2 · 29 December 2026
 
 ### New

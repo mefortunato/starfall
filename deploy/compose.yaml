@@ -17,6 +17,9 @@ services:
     env_file: .env
     environment:
       TRUST_PROXY: "1"            # Caddy sets X-Forwarded-For to the real client address
+      # A deploy lets online matches finish first, for at most this long; set DRAIN_MINUTES in .env to change it (0 = no wait).
+      DRAIN_MINUTES: ${DRAIN_MINUTES:-45}
+    stop_grace_period: 2h         # longer than the largest DRAIN_MINUTES (110), so Docker never cuts the wait short
     volumes:
       - starfall-data:/data       # feedback reports (and a local SQLite file if you point STARFALL_DB_URL there)
     expose:

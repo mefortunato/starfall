@@ -3,10 +3,13 @@
 // per marker, FOCUS.teamCap per team (the oldest goes), FOCUS.expire s or until the target dies. Rules: focus.js; numbers:
 // focus-data.js. A `focus` command (cmd) places the same mark (systems/comms.js calls fromCommand).
 //
-// Messages: mark { id (typed: 'p3', 's12', an entity's string id; or a number with `kind`), kind? } (client → server; id null
+// A soldier may also mark for their squad only (`squad: true`, systems/squads.js): just that squad sees it, is told of it and
+// gets the bot preference and the Spotter bonus from it. Squad marks have their own cap (FOCUS.squadCap).
+//
+// Messages: mark { id (typed: 'p3', 's12', an entity's string id; or a number with `kind`), kind?, squad? } (client → server; id null
 // clears the sender's own mark; refusals come back as `err` with id 'mark'), mark { id, idk, by, name, role, since, until }
-// (server → own team: a new mark) and mark { id: null, by, was, why } (a mark ended: 'expired' | 'dead' | 'replaced' |
-// 'cap' | 'cleared'). welcome.sys.focus = { marks: [the team's marks] }. No snapshot data.
+// (server → own team, or the squad when `sq` is its index: a new mark) and mark { id: null, by, was, why } (a mark ended: 'expired' | 'dead' | 'replaced' |
+// 'cap' | 'cleared'). welcome.sys.focus = { marks: [the marks the receiver may see] }. No snapshot data.
 //
 // Bots: bots.js perceive() calls match.focus.prefer(bot, cands, view): a mark in view gets FOCUS.bot.weight on its target
 // score once the bot passed an obedience roll for that mark (commands.js, seeded rng, rolled once per bot and mark). Bots
@@ -15,7 +18,7 @@
 // API: match.focus = { mark(p, msg), fromCommand(p, id, idk, role), marksOf(team), prefer(bot, cands, view), carrier(p), stats }.
 
 import { FOCUS } from '../focus-data.js';
-import { parseMarkRef, markTarget, admitMark, preferMarks, followsFocus, markWire } from '../focus.js';
+import { parseMarkRef, markTarget, admitMark, markVisible, preferMarks, followsFocus, markWire } from '../focus.js';
 import { permissionError, rateAllow, obeys } from '../commands.js';
 import { obeyContext } from '../bot-comms.js';
 import { TARGETING as TW } from '../bots-data.js';
@@ -32,7 +35,7 @@ export default function focusMark(match) {
   const botMarkAt = new WeakMap(); // bot player → time of its last mark
   let seq = 0, botT = F.bot.mark.think;
   const stats = {
-    placed: 0, byRole: { commander: 0, field: 0, player: 0, ai: 0, bot: 0 }, fromCmd: 0, botMarks: 0, refused: 0, cleared: 0,
+    placed: 0, squad: 0, byRole: { commander: 0, field: 0, player: 0, ai: 0, bot: 0 }, fromCmd: 0, botMarks: 0, refused: 0, cleared: 0,
     ended: { expired: 0, dead: 0, replaced: 0, cap: 0, cleared: 0 }, rolls: 0, obeyed: 0, preferred: 0, spotted: 0, markedKills: 0,
   };
 
@@ -40,27 +43,46 @@ export default function focusMark(match) {
   const roleOf = (p) => match.comms?.roleOf(p) ?? (p.role === 'commander' ? 'commander' : p.bot ? 'bot' : 'player');
   const senderOk = (p) => !!p && (p.role === 'commander' || (p.role === 'soldier' && !!p.alive));
 
+  const squadOf = (p) => (p.role === 'soldier' ? match.squads?.of(p) ?? null : null);
+  /** The marks soldier or commander p may see. */
+  const marksFor = (p) => { const sq = squadOf(p); return (teams[p.team]?.marks ?? []).filter((mk) => markVisible(mk, sq)); };
+  /** A mark event goes to the team, or to the squad the mark is for. */
+  const tell = (team, sq, msg) => (sq === null ? match.toTeam(team, msg) : match.broadcast(msg, (p) => p.team === team && squadOf(p) === sq));
+  const gone = (mk, why) => ({ t: 'mark', id: null, by: mk.by, was: mk.id, why });
+
+  // A soldier who changes squad loses the old squad's marks and their own squad mark, and hears the new squad's.
+  match.squads?.listen((p) => {
+    const T = teams[p.team], sq = match.squads.of(p);
+    for (const mk of T.marks.filter((x) => x.sq !== null && x.by === p.id)) {
+      p.client?.send(gone(mk, 'cleared')); // no longer in the squad end() tells
+      end(p.team, mk, 'cleared');
+    }
+    for (const mk of T.marks) if (mk.sq !== null) p.client?.send(mk.sq === sq ? { t: 'mark', ...markWire(mk) } : gone(mk, 'cleared'));
+  });
+
   function end(team, mk, why) {
     const T = teams[team];
     const i = T.marks.indexOf(mk);
     if (i >= 0) T.marks.splice(i, 1);
     stats.ended[why] = (stats.ended[why] ?? 0) + 1;
-    match.toTeam(team, { t: 'mark', id: null, by: mk.by, was: mk.id, why });
+    tell(team, mk.sq, gone(mk, why));
   }
 
   /** Places a checked mark for p on ref ({ id, idk }) and tells the team. */
-  function place(p, ref, role) {
+  function place(p, ref, role, sq = null) {
     const T = teams[p.team], now = match.time;
-    const rec = { id: ref.id, idk: ref.idk, by: p.id, name: p.name, role, since: now, until: now + F.expire, seq: ++seq };
+    const rec = { id: ref.id, idk: ref.idk, by: p.id, name: p.name, role, since: now, until: now + F.expire, seq: ++seq, sq };
     const { list, dropped } = admitMark(T.marks, rec);
     T.marks = list;
     for (const d of dropped) {
       stats.ended[d.why]++;
-      if (d.mark.by !== rec.by || d.mark.id !== rec.id) match.toTeam(p.team, { t: 'mark', id: null, by: d.mark.by, was: d.mark.id, why: d.why });
+      // the same marker on the same target for the same audience is just refreshed by the new event below
+      if (d.mark.by !== rec.by || d.mark.id !== rec.id || d.mark.sq !== rec.sq) tell(p.team, d.mark.sq, gone(d.mark, d.why));
     }
     stats.placed++;
+    if (sq !== null) stats.squad++;
     stats.byRole[role] = (stats.byRole[role] ?? 0) + 1;
-    match.toTeam(p.team, { t: 'mark', ...markWire(rec) });
+    tell(p.team, sq, { t: 'mark', ...markWire(rec) });
     return rec;
   }
 
@@ -90,7 +112,9 @@ export default function focusMark(match) {
     let own = stamps.get(p.id);
     if (!own) stamps.set(p.id, own = []);
     if (!rateAllow(own, match.time, F.rate)) return refuse(p, R.rate);
-    return { ok: true, mark: place(p, ref, role) };
+    const sq = msg.squad ? squadOf(p) : null;
+    if (msg.squad && sq === null) return refuse(p, R.squad);
+    return { ok: true, mark: place(p, ref, role, sq) };
   }
 
   /** A `focus` command that passed systems/comms.js (permission, rate, shape): the same mark. Returns true when placed. */
@@ -103,7 +127,7 @@ export default function focusMark(match) {
     return true;
   }
 
-  const marksOf = (team) => teams[team]?.marks ?? [];
+  const marksOf = (team) => teams[team]?.marks ?? []; // all of the team's marks, squad marks (sq set) included
   const carrier = (p) => followsFocus(p);
 
   // ---------------------------------------------------------------- bots
@@ -124,8 +148,8 @@ export default function focusMark(match) {
 
   /** bots.js perceive(): raises the score of the team's marks (and adds a mark in sight it had not listed). */
   function prefer(bot, cands, view) {
-    const p = bot.p, marks = teams[p.team]?.marks;
-    if (!marks?.length || !match.combat) return;
+    const p = bot.p, marks = marksFor(p);
+    if (!marks.length || !match.combat) return;
     const c = match.combat;
     const follow = followsFocus(p);
     const n = preferMarks(cands, marks, (mk) => {
@@ -158,21 +182,29 @@ export default function focusMark(match) {
       if (!bot.tid || !['player', 'alien', 'structure'].includes(bot.tkind)) continue;
       if (now - (botMarkAt.get(q) ?? -1e9) < M.cooldown) continue;
       const T = teams[q.team];
-      if (T.marks.length >= F.teamCap || T.marks.some((x) => x.id === bot.tid || x.by === q.id)) continue;
+      const sq = squadOf(q);
+      if (T.marks.some((x) => x.by === q.id || (x.id === bot.tid && markVisible(x, sq)))) continue;
       const ref = parseMarkRef(bot.tid);
       const t = ref ? markTarget(match, ref, q.team) : null;
       if (!t || Math.hypot(t.x - q.pos.x, t.z - q.pos.z) > M.within || !wantsMark(q, t)) continue;
-      let allies = 0;
-      for (const o of match.players.values()) if (o !== q && o.team === q.team && o.alive && o.role === 'soldier' && Math.hypot(o.pos.x - q.pos.x, o.pos.z - q.pos.z) < M.allyRange) allies++;
+      let allies = 0, others = 0;
+      for (const o of match.players.values()) {
+        if (o === q || o.team !== q.team || !o.alive || o.role !== 'soldier' || Math.hypot(o.pos.x - q.pos.x, o.pos.z - q.pos.z) >= M.allyRange) continue;
+        allies++;
+        if (squadOf(o) !== sq) others++;
+      }
       if (allies < M.allies) continue;
+      const own = sq !== null && !others && M.squadKinds.includes(t.kind); // only squadmates around: keep it in the squad
+      const audience = own ? sq : null;
+      if (T.marks.filter((x) => x.sq === audience).length >= (own ? F.squadCap : F.teamCap)) continue;
       const chance = M.chance * (match.comms?.roleOf(q) === 'field' ? M.fieldMul : 1);
       if (rng() >= chance) continue;
       botMarkAt.set(q, now);
-      if (mark(q, { id: bot.tid }).ok) stats.botMarks++;
+      if (mark(q, { id: bot.tid, squad: own }).ok) stats.botMarks++;
     }
   }
 
-  match.focus = { mark, fromCommand, marksOf, prefer, carrier, stats };
+  match.focus = { mark, fromCommand, marksOf, marksFor, prefer, carrier, stats };
 
   const isMarked = (id) => teams.some((T) => T.marks.some((x) => x.id === id));
 
@@ -192,7 +224,7 @@ export default function focusMark(match) {
       if (botT <= 0) { botT = F.bot.mark.think; botMarks(); }
     },
     modifyAttack(info, p, id) {
-      if (!p?.arsenal || !followsFocus(p) || !teams[p.team].marks.some((x) => x.id === id)) return info;
+      if (!p?.arsenal || !followsFocus(p) || !marksFor(p).some((x) => x.id === id)) return info;
       stats.spotted++;
       return { ...info, dmgMul: info.dmgMul * F.follow.pairTricks[`${p.race}.${p.prof}`].dmgMul };
     },
@@ -202,6 +234,6 @@ export default function focusMark(match) {
     messages: {
       mark(p, msg) { mark(p, msg ?? {}); },
     },
-    welcome(p) { return { marks: marksOf(p.team).map(markWire) }; },
+    welcome(p) { return { marks: marksFor(p).map(markWire) }; },
   };
 }
