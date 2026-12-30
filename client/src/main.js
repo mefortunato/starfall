@@ -17,6 +17,7 @@ import { pairingModel, renderPairing } from './pairing-view.js';
 import { connectOnline, startSolo, startReplay } from './net.js';
 import { openReplay } from './replay-files.js';
 import { mountReplays, REPLAY_TEXT } from './replays-page.js';
+import { mountReports } from './reports-page.js';
 import { YARD, DUEL_LEVELS } from '../../shared/game/duel-data.js';
 import { Game } from './game.js';
 import { TEAMS, MATCH } from '../../shared/game/data.js';
@@ -205,6 +206,7 @@ gearTabs.pane('stash').append($('workshop')); gearTabs.pane('armory').append($('
 $('gear-tabs').append(gearTabs.bar, gearTabs.body);
 const replaysUi = mountReplays(document.querySelector('.view[data-view=replays]'), { play: (getBlob, title) => playReplay(getBlob, title) });
 const profileUi = mountProfile(document.querySelector('.view[data-view=career]'), account, { onSignIn: () => accountUi.ask() });
+const reportsUi = mountReports(document.querySelector('.view[data-view=reports]'), account);
 const settingsRoot = document.querySelector('.view[data-view=settings]');
 mountQualitySelector(settingsRoot);
 const hotbars = mountHotbarSettings(settingsRoot, {
@@ -218,8 +220,10 @@ keysPage = mountSettings(settingsRoot, () => $('name').value.trim());
 const landing = mountLanding({
   player: () => $('name').value.trim(),
   onTraining: () => playTraining(),
-  pages: { gear: { open: () => { if (!gearSeen && account.state().username) gearTabs.select('stash'); gearSeen = true; gearPages[gearTab].open(); }, close: () => gearPages[gearTab].close() }, career: profileUi, replays: replaysUi, settings: settingsPage },
+  pages: { gear: { open: () => { if (!gearSeen && account.state().username) gearTabs.select('stash'); gearSeen = true; gearPages[gearTab].open(); }, close: () => gearPages[gearTab].close() }, career: profileUi, replays: replaysUi, settings: settingsPage, reports: reportsUi },
 });
+const reportsTab = () => landing.showTab('reports', Boolean(account.state().admin));
+account.onChange(reportsTab); reportsTab();
 const goArmory = () => { gearSeen = true; landing.go('gear'); gearTabs.select('armory'); };
 $('gear-line').onclick = goArmory;
 $('play-training').onclick = () => playTraining();

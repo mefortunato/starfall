@@ -300,7 +300,7 @@ database configured) play as before.
 | social | client → server | op `'people'`, `'report'` (`sid`, `reason`, `note?`) or `'kick'` (`sid`; the match's creator removes at once, others vote). Only from somebody seated in or watching a match; its own rate limit. Muting is client-side only |
 | social | server → client | k `'people'` (`you`, `host`, `match: {id, name}`, `people: [{ sid, name, team, spec, host, votes, need, voted }]`), `'result'` (`ok`, `m`) |
 
-A removed person gets `lobby { k: 'left', why: 'kicked', m }` and `err` `kicked` on trying to join or watch that match again (by account and address, `MODERATION.banSeconds`). Reports go to `reports.jsonl` in `FEEDBACK_DIR`. Invite links are `/?join=<match id>&team=<0|1>` (`client/src/social-logic.js`): an ordinary lobby `join` followed by a `join` naming the team.
+A removed person gets `lobby { k: 'left', why: 'kicked', m }` and `err` `kicked` on trying to join or watch that match again (by account and address, `MODERATION.banSeconds`). Reports go to `reports.jsonl` in `FEEDBACK_DIR`. Account bans (`server/bans.js`, migration 008) are HTTP only: `/api/admin/*` (listed in `server/api.js`) answers 404 to anyone not in `STARFALL_ADMINS`; a ban ends the account's sessions and removes its connections as a kick does (`lobby.ban`). Invite links are `/?join=<match id>&team=<0|1>` (`client/src/social-logic.js`): an ordinary lobby `join` followed by a `join` naming the team.
 
 **Reserved for planned systems** (claim here before using; see `docs/ROADMAP.md`):
 

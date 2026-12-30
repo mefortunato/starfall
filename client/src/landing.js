@@ -16,6 +16,7 @@ const storage = () => { try { return globalThis.localStorage; } catch { return n
 export const VIEWS = [
   { id: 'play', label: 'Play' }, { id: 'soldier', label: 'Soldier' }, { id: 'gear', label: 'Gear' }, { id: 'career', label: 'Career' },
   { id: 'replays', label: 'Replays' },   { id: 'guide', label: 'How to play' }, { id: 'news', label: 'What\'s new' }, { id: 'settings', label: 'Settings' },
+  { id: 'reports', label: 'Reports', hidden: true }, // shown to a server's admins (reports-page.js)
 ];
 export const releases = parseChangelog(changelog);
 
@@ -32,6 +33,7 @@ export function mountLanding({ pages, player, onTraining }) {
   let last = nav.active;
   for (const v of document.querySelectorAll('#menu .view')) nav.pane(v.dataset.view).append(v);
   $('menu-nav').append(nav.bar);
+  for (const v of VIEWS) if (v.hidden) nav.show(v.id, false);
   $('menu-views').append(nav.body);
   const dot = h('i', 'nav-dot');
   dot.title = 'New since your last visit';
@@ -72,6 +74,7 @@ export function mountLanding({ pages, player, onTraining }) {
   const box = $('welcome');
   const api = {
     go: (id) => nav.select(id),
+    showTab: (id, on) => nav.show(id, on),
     get view() { return nav.active; },
     /** The menu is on screen (again) / a match took its place. */
     enter() { if (shown) return; shown = true; api.sync(); pages[last]?.open?.(); },

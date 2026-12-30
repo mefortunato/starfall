@@ -84,6 +84,8 @@ reports its state. If a server is full or online is off, the menu says so and so
   names), the reason, your note and the reported player's recent chat in that match, never an address.
 - **Licence:** the code is MIT (`LICENSE`). Where every asset comes from is in `docs/ASSETS.md`. Starfall uses only its
   own names, factions and designs (`npm test` runs an original-IP check). Changes per release: `CHANGELOG.md`.
+- **Bans:** a server's admins (`STARFALL_ADMINS`, see `docs/DEPLOY.md`) get a **Reports** page on the menu: read player
+  reports, dismiss them, and ban or unban accounts. A banned account cannot sign in; guest play is not blocked.
 
 ## The match
 
