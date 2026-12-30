@@ -214,6 +214,7 @@ export default function perks(match) {
         if (p.role !== 'commander') return p.client?.send({ t: 'err', m: 'Only the commander picks perks.' });
         const err = pick(p.team, msg.id);
         if (err) p.client?.send({ t: 'err', m: err });
+        else match.hook('onPerkPick', p, msg.id); // the commander's own choice (the score counts it; auto-picks do not)
       },
     },
 

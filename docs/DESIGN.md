@@ -469,6 +469,7 @@ is chosen at random.
 - Every 30 dominance: a **supply cache** drops on one of the team's held fields (a loot crate with 2 Tier 1–3 items).
   Caches can be stolen.
 - Dominance also feeds the contribution score (§9) of players who captured or defended.
+  Each of them earns the dominance their field makes while the team still holds it.
 
 **Changes from the plan (map and windows).** The seed picks 3 or 5 fields on the open map (lane maps always have 5). Fields start
 neutral and all are claimable at the opening window, which is announced from 1:30. The next window goes to the field whose last one
@@ -486,7 +487,6 @@ is built (§3.6).
 - AI commander: it values fields by type and by what holding them would give, plans for the next window under the fog, sends the main
   wave at a valuable one, keeps a guard on a threatened field, and keeps at most 6 pad structures. In AI matches waves mostly
   arrived late, because bots were busy with raids, hunts and base defence.
-- *Not built:* the dominance share of the contribution score (capture and defence points stand in for it).
 - Look: each field type has its own tower (watchtower, obelisk, scrap hut, chitin pod, mast) in the owner's colour, with a capture
   glow, banners, minimap icons and sound cues.
 
@@ -564,7 +564,9 @@ for buildings completed, perk picks and team success (scaled so commanders land 
 **As built** (`draft-data.js`): the score counts damage, kills, assists, items banked, field captures (60 each), window
 defence (30: the field's holder when the window opened still holds it at the close, and the soldier stood in the zone
 against an attacker), alien kills (2 per point of the alien's XP value), healing team mates (0.1 per hp) and repairing or
-building (0.05 per hp). Commanders score the team median plus buildings; perk picks and team success are not counted.
+building (0.05 per hp), and field dominance (2 per point a field makes while the team holds it, to each soldier who
+captured or defended it). Commanders score the team median plus buildings and 25 per perk card they pick themselves (an
+auto-pick after a timeout does not count); team success is not counted.
 
 **Winners**
 - Keep all brought gear and everything banked.
