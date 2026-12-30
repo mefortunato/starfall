@@ -1,6 +1,6 @@
 // The friends list (DESIGN §11.6): requests, acceptance, removal, and whether each friend is around. A friendship needs both
 // sides, and only friends learn where somebody is. Who is in which match comes from the lobby (`where`); "online" is a memory of
-// who asked for their list lately. Rows: storage/migrations/008-friends.sql.
+// who asked for their list lately. Rows: storage/migrations/009-friends.sql.
 
 import { FRIENDS, USERNAME } from './account-data.js';
 import { RateLimiter } from './ratelimit.js';
