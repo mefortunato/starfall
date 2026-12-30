@@ -2,7 +2,7 @@
 // into bots.js and, for the AI commander's camp parties, commander.js). The camps themselves: camps-data.js and
 // systems/camps.js. Distances in m, times in s, hp as a share of max hp. Names and numbers are original.
 //
-// A camp hunt is a party of 2+ bots: they walk to a stand point outside the ring, pull the small mobs one at a time
+// A camp hunt is a party of bots (one gun, or two or more with blades): they walk to a stand point outside the ring, pull the small mobs one at a time
 // (shoot the nearest from range so only it comes, fight it at the stand point), clear the ring, then kill the boss once
 // its reflect is at or below `reflectMax`, then pick up the crates. Bots that are not hunting keep out of camps.
 

@@ -569,6 +569,17 @@ export class Bot {
     if (best) this.hunt = { nest: best.id, kind: best.kind, x: best.x, z: best.z, party: false };
   }
 
+  /** Truly wedged: hop 3 m, the first way round from angle `a` that does not land up a lane cliff. */
+  hopFree(a) {
+    const m = this.m, p = this.p;
+    for (let k = 0; k < 8; k++) {
+      const x = p.pos.x + Math.sin(a + k * Math.PI / 4) * 3, z = p.pos.z + Math.cos(a + k * Math.PI / 4) * 3;
+      if (m.terrain.wallDepth(x, z) > LANES.block) continue;
+      p.pos.x = x; p.pos.z = z; p.pos.y = m.terrain.heightAt(x, z) + 0.5;
+      return;
+    }
+  }
+
   // ---------------------------------------------------------------- per tick
 
   update(dt) {
@@ -727,10 +738,7 @@ export class Bot {
       this.stuckT = wanted && moved < 1.2 ? this.stuckT + 1 : 0;
       if (this.stuckT >= 2) { this.unstick = 0.8; this.strafe = -this.strafe; this.jump = true; }
       if (this.stuckT >= 6) {
-        // Truly wedged: hop to a nearby free spot.
-        const a = m.rnd() * Math.PI * 2;
-        p.pos.x += Math.sin(a) * 3; p.pos.z += Math.cos(a) * 3;
-        p.pos.y = m.terrain.heightAt(p.pos.x, p.pos.z) + 0.5;
+        this.hopFree(m.rnd() * Math.PI * 2);
         this.stuckT = 0;
       }
       this.check = { x: p.pos.x, z: p.pos.z, t: 0 };
