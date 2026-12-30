@@ -15,7 +15,7 @@ Built, but not yet judged by people:
 - Feel: movement, swing assist, melee units, profession extras, the perk picker and card numbers.
 - Balance: races one on one, war room (assault bonus, supply, early attention), feint and lodestone tuning, how easily wiretaps
   are found, repairing with E (speed, price), the contribution score, Window Intel and Deep Scan modules,
-  cosmetic unlock thresholds.
+  cosmetic unlock thresholds, soldier depots, ore packs and the gather order (§17.7: prices, reach, AI order rate).
 - Maps and first contact: lane widths and gate chokes, The Braid, the training match with real beginners.
 - Sound: the soundtrack (track matching, loop seams, when battle music starts and stops).
 - Frame rate on a real graphics card (High) and a Chromebook (Low).

@@ -36,6 +36,8 @@
 //       tickOver(dt) {},                      // every tick AFTER the match ended (tick() no longer runs): the end-of-match draft's clock (P5.3)
 //       onFieldFlip(field, from, to) {},      // system-to-system (called by the fields system): a Control Field changed hands
 //                                             // (field = a view from match.fields.get(n); from = the old owner -1 | 0 | 1, to = the new team)
+//       onDominance(n, team, points) {},      // system-to-system (dominance system, each tick): field n made `points` dominance for its holder
+//       onPerkPick(p, cardId) {},             // system-to-system (perks system): commander p picked a card themselves (not an auto-pick)
 //       onPetKilled(pet, killer, team) {},   // system-to-system (called by the pets system): a pet was killed; killer = an
 //                                             // enemy soldier or null, team = the killer's team or null
 //       onPlaced(s, cost) {},                 // a commander or the AI commander placed structure s through match.build (flux paid: cost, s.progress 0);
@@ -133,6 +135,7 @@ import camps from './camps.js';
 import gathering from './gathering.js';
 import workers from './workers.js';
 import construction from './construction.js';
+import soldierDepot from './soldier-depot.js';
 import stamina from './stamina.js';
 import recall from './recall.js';
 import nestRewards from './nest-rewards.js';
@@ -166,4 +169,4 @@ import laststand from './laststand.js';
 import scent from './scent.js';
 import work from './work.js';
 
-export const SYSTEMS = [lanes, inventory, abilities, weaponMods, aim, actions, loot, modules, aliens, perks, tamer, requisition, personalPerks, professions, melee, pets, escalation, scent, outposts, services, locker, vault, camps, gathering, starfall, lodestone, workers, production, tiers, warband, assault, feint, wiretap, laststand, construction, stamina, recall, nestRewards, lure, comms, botComms, squads, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, feats, draft, units, extras, guard, work];
+export const SYSTEMS = [lanes, inventory, abilities, weaponMods, aim, actions, loot, modules, aliens, perks, tamer, requisition, personalPerks, professions, melee, pets, escalation, scent, outposts, services, locker, vault, camps, gathering, starfall, lodestone, workers, production, tiers, warband, assault, feint, wiretap, laststand, construction, soldierDepot, stamina, recall, nestRewards, lure, comms, botComms, squads, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, feats, draft, units, extras, guard, work];

@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import './gathering.css';
-import { ECONOMY, ECONOMY_TEXT as T, GATHER_ID } from '../../../shared/game/economy-data.js';
+import { ECONOMY, ECONOMY_TEXT as T, GATHER_ID, DEPOT_ID, PACKS, SOLDIER_DEPOT } from '../../../shared/game/economy-data.js';
 import { matches, comboLabel } from '../keybinds.js';
 import { placePanel } from '../hud-layout.js';
 import { sfx } from '../sfx.js';
@@ -28,7 +28,7 @@ export default function gathering(game) {
   game.scene.add(root);
   const seams = new Map();   // id -> { id, x, z, kind, side, stock, max, mesh }
   const drops = new Map();   // id -> { id, x, z, n, mesh }
-  let on = false, cap = ECONOMY.carry.capacity, range = ECONOMY.gather.range, carry = 0, index = [];
+  let on = false, cap = ECONOMY.carry.capacity, range = ECONOMY.gather.range, carry = 0, index = [], pack = 0;
   const geo = new THREE.OctahedronGeometry(1, 0);
   const mats = {};
   const matFor = (c) => (mats[c] ||= new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.9 }));
@@ -128,9 +128,14 @@ export default function gathering(game) {
     return true;
   }
   prompt.onclick = () => { gatherNow(); };
+  const setUpDepot = () => send({ t: 'action', id: DEPOT_ID }); // the match answers with the reason if it cannot
 
   const onKey = (e) => {
     if (game.disposed || typing(e) || e.repeat || !alive()) return;
+    if (matches(game.controls.bindings, 'depot', e)) {
+      if (game.actionBar?.server?.has(DEPOT_ID)) { setUpDepot(); e.preventDefault(); }
+      return;
+    }
     if (!matches(game.controls.bindings, 'interact', e)) return;
     if (document.querySelector('.inv-prompt:not([hidden])')) return; // a crate to pick up goes first
     if (gatherNow()) e.preventDefault();
@@ -177,13 +182,30 @@ export default function gathering(game) {
     ctx.restore();
   }
 
+  // The stronghold services screen asks for the ore pack on offer (systems/services.js).
+  game.gatherUi = {
+    /** { key, text, button, disabled, buy() } for the services screen, or null without the gathering rules. */
+    packOffer() {
+      if (!on) return null;
+      const next = PACKS[pack];
+      const afford = !!next && game.credits >= next.cost;
+      return {
+        key: `${pack}|${afford}`,
+        text: next ? `Ore pack: you carry ${cap}. ${next.name} carries ${next.capacity}.` : `Ore pack: you carry ${cap}, the most there is.`,
+        button: next ? `Buy ¤ ${next.cost}` : null,
+        disabled: !afford,
+        buy: () => send({ t: 'pack' }),
+      };
+    },
+  };
+
   return {
     id: 'gathering',
 
     onWelcome(d) {
       clear();
       on = !!d;
-      cap = d?.cap ?? cap; range = d?.range ?? range;
+      cap = d?.cap ?? ECONOMY.carry.capacity; range = d?.range ?? range; pack = d?.pack ?? 0;
       for (const s of d?.seams ?? []) setSeam(s);
       index = [];
       game.map.seams = [];
@@ -198,6 +220,7 @@ export default function gathering(game) {
 
     messages: {
       ore(msg) {
+        if (msg.k === 'pack') { pack = msg.level; cap = msg.cap; game.hud.toast(T.pack(PACKS[pack - 1].name, cap), 'info', 2500); sfx.buy(); return; }
         if (msg.k === 'stock') { for (const [i, v] of msg.s ?? []) { const s = seams.get(index[i]); if (s) s.stock = v; } }
         else if (msg.k === 'drop') setDrop(msg);
         else if (msg.k === 'gone') { const d = drops.get(msg.id); if (d) { root.remove(d.mesh); drops.delete(msg.id); } }
@@ -217,16 +240,28 @@ export default function gathering(game) {
       }
       for (const d of drops.values()) d.mesh.rotation.y = t * 1.4;
       const s = near();
-      const showPrompt = !!s && !game.chatting && carry < cap && game.mode === 'soldier';
+      const canGather = !!s && carry < cap;
+      const canDepot = alive() && !!game.actionBar?.server?.has(DEPOT_ID);
+      const showPrompt = (canGather || canDepot) && !game.chatting && game.mode === 'soldier';
       if (showPrompt === prompt.hidden) prompt.hidden = !showPrompt;
       if (showPrompt) {
-        const spent = s.stock < 1;
+        const spent = canGather && s.stock < 1;
         prompt.classList.toggle('blocked', spent);
         const key = comboLabel(game.controls.bindings.interact?.[0]) || 'E';
-        const txt = `${key}|${spent}|${s.kind}|${Math.round(s.stock / 10)}`;
+        const dkey = comboLabel(game.controls.bindings.depot?.[0]) || 'Alt+B';
+        const poor = game.credits < SOLDIER_DEPOT.cost;
+        const txt = `${key}|${canGather}|${spent}|${s?.kind}|${Math.round((s?.stock ?? 0) / 10)}|${canDepot}|${dkey}|${poor}`;
         if (prompt.dataset.k !== txt) {
           prompt.dataset.k = txt;
-          prompt.replaceChildren(h('kbd', null, key), h('span', null, spent ? 'Seam spent' : ECONOMY.fx.prompt), h('small', null, `${ECONOMY.kinds[s.kind]?.name ?? 'Starfall'} · ${Math.round(s.stock)} left · ${ECONOMY.gather.cast} s`));
+          const rows = [];
+          if (canGather) rows.push(h('kbd', null, key), h('span', null, spent ? 'Seam spent' : ECONOMY.fx.prompt), h('small', null, `${ECONOMY.kinds[s.kind]?.name ?? 'Starfall'} · ${Math.round(s.stock)} left · ${ECONOMY.gather.cast} s`));
+          if (canDepot) {
+            const d = h('div', `gth-depot${poor ? ' poor' : ''}`);
+            d.append(h('kbd', null, dkey), h('span', null, 'Set up depot'), h('small', null, `¤ ${SOLDIER_DEPOT.cost} of your credits`));
+            d.onclick = (e) => { e.stopPropagation(); setUpDepot(); };
+            rows.push(d);
+          }
+          prompt.replaceChildren(...rows);
         }
       }
       carryBar.hidden = !(on && carry > 0 && alive());
@@ -246,6 +281,7 @@ export default function gathering(game) {
       for (const m of Object.values(mats)) m.dispose();
       prompt.remove(); carryBar.remove();
       delete game.carryFull;
+      delete game.gatherUi;
     },
 
     /** A pick struck the seam at (x, z) (systems/work.js): it shudders. Returns { kind, color } or null when there is no seam. */

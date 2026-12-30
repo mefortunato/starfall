@@ -9,6 +9,13 @@ out there), so write it for players. Each heading is `## Title · version · dat
 - Changing weapons now takes half a second. A swing you ask for while the blade is coming out winds up that much longer.
 - The **Reflex Booster** now really does make swaps faster, and a Deadeye's ranks do too.
 
+## Depots, ore packs and gather orders · v0.2 · 30 December 2026
+
+### New
+- Near an ore seam with no drop-off, **Alt+B** spends 100 of your credits on an Ore Depot site. Build it, or let Haulers do it.
+- Your stronghold sells bigger **ore packs**: carry 150 ore, then 200.
+- **Gather ore** is a team command (**/gather**, or **G** in the command menu), and the commander has a **Gather** button for each soldier.
+
 ## Squads · v0.2 · 30 December 2026
 
 ### New

@@ -29,7 +29,7 @@ import { ALIENS } from '../aliens-data.js';
 
 const pub = (it) => ({ base: it.base, tier: it.tier, traits: (it.traits || []).map((t) => ({ id: t.id, roll: t.roll })) });
 const ID = /^itm_[a-f0-9]{1,64}$/;
-const NO_DEEDS = Object.freeze({ captures: 0, defences: 0, alienKills: 0, alienXp: 0, healed: 0, repaired: 0 });
+const NO_DEEDS = Object.freeze({ captures: 0, defences: 0, alienKills: 0, alienXp: 0, healed: 0, repaired: 0, dominance: 0, perkPicks: 0 });
 
 /** Value of an item for the AI pick (higher is better). */
 export const valueOf = (it) => gearRating(it) * DRAFT.value.rating + (it.tier || 0) * DRAFT.value.tier;
@@ -59,8 +59,9 @@ export function bringError(items, budget) {
 export default function draft(match) {
   const on = !!match.settings?.draft;
   const stats = { joined: 0, brought: 0, refused: 0, pool: 0, poolFound: 0, poolBrought: 0, drafters: 0, humans: 0, bots: 0, picks: 0, auto: 0, botPicks: 0, seconds: 0, forfeited: 0,
-    contrib: { captures: 0, defences: 0, aliens: 0, healed: 0, repaired: 0 } }; // what fed the contribution score
-  const deeds = new Map();     // pid -> { captures, defences, alienXp, healed, repaired }
+    contrib: { captures: 0, defences: 0, aliens: 0, healed: 0, repaired: 0, dominance: 0, perkPicks: 0 } }; // what fed the contribution score
+  const deeds = new Map();     // pid -> { captures, defences, alienXp, healed, repaired, dominance, perkPicks }
+  const holders = new Map();   // field n -> Set of player ids who captured or defended it for its owner
   const brought = new Map();   // match item uid -> { suid, pid, team, item }
   const leavers = new Map();   // pid -> { pid, team, name }: left before the end
   let phase = on ? 'play' : 'off';
@@ -71,8 +72,8 @@ export default function draft(match) {
 
   const err = (p, m) => p?.client?.send({ t: 'err', id: 'draft', m });
 
-  function deed(p, key, n) {
-    if (!p || p.role !== 'soldier' || !(n > 0)) return;
+  function deed(p, key, n, role = 'soldier') {
+    if (!p || p.role !== role || !(n > 0)) return;
     let d = deeds.get(p.id);
     if (!d) deeds.set(p.id, d = { ...NO_DEEDS });
     d[key] += n;
@@ -165,13 +166,14 @@ export default function draft(match) {
     for (const p of match.players.values()) {
       if (p.role !== 'soldier') continue;
       const d = deeds.get(p.id);
-      const extra = d ? d.captures * S.capture + d.defences * S.defend + d.alienXp * S.alienXp + d.healed * S.heal + d.repaired * S.repair : 0;
+      const extra = d ? d.captures * S.capture + d.defences * S.defend + d.alienXp * S.alienXp + d.healed * S.heal + d.repaired * S.repair + d.dominance * S.dominance + d.perkPicks * S.perkPick : 0;
       rows.set(p.id, Math.round((p.damage || 0) * S.damage + (p.kills || 0) * S.kill + (p.assists || 0) * S.assist + (bankedBy.get(p.id) ?? 0) * S.banked + extra));
     }
     for (const p of match.players.values()) {
       if (p.role === 'soldier') continue;
       const mates = [...match.players.values()].filter((q) => q.team === p.team && q.role === 'soldier').map((q) => rows.get(q.id) ?? 0);
-      rows.set(p.id, Math.round(median(mates) + (match.teams[p.team].built || 0) * S.built));
+      const picked = (deeds.get(p.id)?.perkPicks ?? 0) * S.perkPick;
+      rows.set(p.id, Math.round(median(mates) + (match.teams[p.team].built || 0) * S.built + picked));
     }
     return rows;
   }
@@ -291,11 +293,29 @@ export default function draft(match) {
     onJoin,
 
     onFieldFlip(field, from, to, capturers) {
+      holders.set(field.n, new Set((capturers ?? []).map((p) => p.id)));
       for (const p of capturers ?? []) { deed(p, 'captures', 1); stats.contrib.captures++; }
     },
 
     onFieldHeld(field, team, defenders) {
+      if (!holders.has(field.n)) holders.set(field.n, new Set());
+      for (const p of defenders) holders.get(field.n).add(p.id);
       for (const p of defenders) { deed(p, 'defences', 1); stats.contrib.defences++; }
+    },
+
+    // Field dominance: everyone who captured or defended the field earns what it makes while their team holds it.
+    onDominance(n, team, points) {
+      for (const id of holders.get(n) ?? []) {
+        const p = match.players.get(id);
+        if (p?.team !== team || p.role !== 'soldier') continue;
+        deed(p, 'dominance', points);
+        stats.contrib.dominance += points;
+      }
+    },
+
+    onPerkPick(p) {
+      deed(p, 'perkPicks', 1, 'commander');
+      stats.contrib.perkPicks++;
     },
 
     onAlienKilled(alien, killer) {

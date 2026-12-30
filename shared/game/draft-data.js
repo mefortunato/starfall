@@ -20,8 +20,10 @@ export const DRAFT = {
   // lands in the middle of the order. Ties are broken by a seeded hash of the player id (tieSalt), never Math.random.
   // Points per: damage dealt (hp), kill, assist, item banked, building completed (commander), Control Field captured (each
   // soldier in the zone), field defended (held to the window's end after standing in it against an attacker), alien killed
-  // (per point of its alien XP value: a skitter 8, a Broodmother 80, the Tyrant 300), hp healed on team mates, hp repaired.
-  score: { damage: 0.1, kill: 50, assist: 20, banked: 30, built: 8, capture: 60, defend: 30, alienXp: 2, heal: 0.1, repair: 0.05 },
+  // (per point of its alien XP value: a skitter 8, a Broodmother 80, the Tyrant 300), hp healed on team mates, hp repaired,
+  // dominance (per point a field makes while the team holds it, to each soldier who captured or defended it: 1 point per 10 s)
+  // and perk card picked (commander; the auto-pick after a timeout does not count).
+  score: { damage: 0.1, kill: 50, assist: 20, banked: 30, built: 8, capture: 60, defend: 30, alienXp: 2, heal: 0.1, repair: 0.05, dominance: 2, perkPick: 25 },
   tieSalt: 0x5d4af7,
   // Value of an item for the AI pick and the timeout pick: gear rating first, then tier, then the lowest pool id.
   value: { rating: 100, tier: 10 },
