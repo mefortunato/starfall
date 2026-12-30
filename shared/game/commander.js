@@ -701,31 +701,50 @@ export class CommanderAI {
     const m = this.m, base = this.base;
     if (!this.wave) {
       const ang = Math.atan2(base.x - to.x, base.z - to.z), short = Math.max(WAVE.short, Math.hypot(base.x - to.x, base.z - to.z) * (members ? ASSAULT.shortShare : WAVE.shortShare));
-      const behind = search ? null : this.backRoad(to);
+      const behind = members ? this.assaultRoad(to) : null;
       const rally = behind || (members && musterRally(this, to)) || onLanes(m.map, { x: to.x + Math.sin(ang) * short, z: to.z + Math.cos(ang) * short }, LANES.goalMargin);
-      this.wave = { phase: 'gather', rally, since: m.time, search, wait: behind ? BRAID.backAttack.wait : null }; // the long way takes longer to walk
+      this.wave = { phase: 'gather', rally, since: m.time, search };
+      // The long way round starts on the own end of that road: from there the march stays on it.
+      if (behind) Object.assign(this.wave, { back: true, rally: this.assault.road.start, via: behind });
     }
     const w = this.wave;
-    if (w.phase !== 'gather') return false;
+    if (w.phase === 'push') return false;
     const mine = [...m.players.values()].filter((p) => p.team === this.team && p.alive && p.role === 'soldier' && (members ? members.has(p.id) : !this.busy(p.id)));
     const there = mine.filter((p) => Math.hypot(p.pos.x - w.rally.x, p.pos.z - w.rally.z) < WAVE.near).length;
-    if (there >= Math.max(2, Math.ceil(mine.length * (members ? 1 : WAVE.share))) || m.time - w.since > (w.wait ?? (members ? ASSAULT.wait : WAVE.wait))) {
-      w.phase = 'push';
+    const share = w.back ? BRAID.backAttack.share : members ? 1 : WAVE.share;
+    const limit = w.back ? BRAID.backAttack[w.phase === 'march' ? 'march' : 'wait'] : members ? ASSAULT.wait : WAVE.wait;
+    if (there >= Math.max(2, Math.ceil(mine.length * share)) || m.time - w.since > limit) {
       w.since = m.time;
-      if (members) musterGo(this);
-      return false;
+      if (w.phase === 'gather' && w.via) { // together along the road to the enemy's end of it, then in
+        w.phase = 'march';
+        w.rally = w.via;
+      } else {
+        w.phase = 'push';
+        if (members) musterGo(this);
+        return false;
+      }
     }
     this.order({ kind: 'move', x: w.rally.x, z: w.rally.z });
     return true;
   }
 
+  /** The Braid: the point an assault marches to on a back road, or null for the ordinary way. Decided once per assault. */
+  assaultRoad(to) {
+    const A = this.assault;
+    if (A.road === undefined) {
+      const via = this.backRoad(to);
+      A.road = via && { via, start: backRoadPoint(this.m.map, this.team, this.stats.backRoads % 2 ? -1 : 1, BRAID.backAttack.start) };
+    }
+    return A.road?.via ?? null;
+  }
+
   /**
-   * The Braid (BRAID.backAttack): every few waves against the enemy stronghold gather on a back road, behind their near
-   * knot, and go in through a postern. The two roads take turns. Null when this wave takes the ordinary way.
+   * The Braid (BRAID.backAttack): every few assaults on the enemy stronghold go the long way. This is the point past the middle
+   * of a back road they march to before going in through the postern; the two roads take turns. Null when not this time.
    */
   backRoad(to) {
     const A = BRAID.backAttack, foe = this.m.map.bases.find((b) => b.team !== this.team);
-    if (this.m.map.lanes?.layout !== 'braid' || this.m.time < A.after || Math.hypot(to.x - foe.x, to.z - foe.z) > LANES.bowl.radius * 2) return null;
+    if (this.m.map.lanes?.layout !== 'braid' || this.m.time < A.after || this.m.lateGame || Math.hypot(to.x - foe.x, to.z - foe.z) > LANES.bowl.radius * 2) return null;
     this.waves = (this.waves ?? this.m.seed % A.every) + 1;
     if (this.waves % A.every) return null;
     this.stats.backRoads = (this.stats.backRoads ?? 0) + 1;

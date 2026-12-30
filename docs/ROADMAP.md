@@ -25,7 +25,6 @@ Built, but not yet judged by people:
 ## Open work
 
 - Blitz perk: the instant relay during field windows is not built (DESIGN §7.3).
-- Braid: back road attacks often break up before the rear gate; `tools/balance.mjs` has no `--map`.
 - Movement: hard strafe changes still slide a little; there are no strafe clips.
 - Aliens do not target walls or decoys; turrets miss a Skitter hugging them.
 - Bots: resurrection is rare (most allies die far from their healer, and damage breaks most casts). Ram carriers use the

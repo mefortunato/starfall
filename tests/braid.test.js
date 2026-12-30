@@ -62,7 +62,7 @@ test('braid: the back roads bypass the knots, and each way in can be shut on its
   }
 });
 
-test('braid: the AI sends some late waves round a back road, and walls both kinds of gate', () => {
+test('braid: the AI sends some late assaults round a back road, and walls both kinds of gate', () => {
   const m = new Match({ seed: 7, soldiers: 2, skill: 0.5, log: () => {}, settings: { map: 'braid' } });
   assert.equal(m.mapOpts.layout, 'braid');
   m.tick(0.05);
@@ -74,6 +74,44 @@ test('braid: the AI sends some late waves round a back road, and walls both kind
   assert.equal(ways.length, 2);
   assert.deepEqual(ways, [backRoadPoint(m.map, 1, 1, BRAID.backAttack.t), backRoadPoint(m.map, 1, -1, BRAID.backAttack.t)]);
   assert.ok(ways.every((p) => m.terrain.walkable(p.x, p.z, 0)));
+});
+
+test('braid: an assault forms up on its own end of a back road, marches along it, then goes in', () => {
+  const B = BRAID.backAttack;
+  const m = new Match({ seed: 7, soldiers: 4, skill: 0.5, log: () => {}, settings: { map: 'braid' } });
+  m.tick(0.05);
+  const ai = m.teams[0].ai, foe = m.map.bases[1];
+  const squad = [...m.players.values()].filter((p) => p.team === 0 && p.role === 'soldier');
+  const stand = (at) => squad.forEach((p) => { p.alive = true; p.pos.x = at.x; p.pos.z = at.z; });
+  const members = new Set(squad.map((p) => p.id));
+  const start = () => { ai.wave = null; ai.assault = { members, size: members.size, since: m.time }; return ai.gatherWave(foe, null, members); };
+  m.time = B.after + 1;
+  ai.waves = B.every - 1; // the next assault is one that goes the long way
+  stand(m.map.bases[0]);
+  assert.ok(start());
+  assert.ok(ai.wave.back);
+  const side = ai.stats.backRoads % 2 ? 1 : -1;
+  assert.deepEqual(ai.wave.rally, backRoadPoint(m.map, 0, -side, B.start), 'own end of the same road');
+  assert.ok(ai.gatherWave(foe, null, members));
+  stand(ai.wave.rally);
+  assert.ok(ai.gatherWave(foe, null, members));
+  assert.equal(ai.wave.phase, 'march');
+  assert.deepEqual(ai.wave.rally, backRoadPoint(m.map, 1, side, B.t));
+  stand(ai.wave.rally);
+  assert.equal(ai.gatherWave(foe, null, members), false);
+  assert.equal(ai.wave.phase, 'push');
+  // Called again within the same assault (the wave was reset), it keeps its road.
+  const picked = ai.stats.backRoads;
+  ai.wave = null;
+  ai.gatherWave(foe, null, members);
+  assert.equal(ai.stats.backRoads, picked);
+  assert.ok(ai.wave.back);
+  // An ordinary wave (no members) never takes a back road.
+  stand(m.map.bases[0]);
+  ai.assault = null;
+  ai.wave = null;
+  ai.gatherWave(foe);
+  assert.ok(!ai.wave.back);
 });
 
 test('the default map is still the Passes', () => {
