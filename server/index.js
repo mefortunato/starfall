@@ -15,8 +15,8 @@ const cfg = loadConfig(process.env, { firstMap: maps[randomInt(maps.length)] });
 const app = await createApp(cfg, { prod });
 await app.start();
 
-let stopping = false;
-const shutdown = (signal) => {
+let stopping = false, draining = false;
+const stop = (signal) => {
   if (stopping) return;
   stopping = true;
   app.log.event('signal', { signal });
@@ -24,7 +24,12 @@ const shutdown = (signal) => {
   force.unref();
   app.stop().then(() => process.exit(0), (e) => { app.log.error('shutdown', e); process.exit(1); });
 };
-process.on('SIGTERM', () => shutdown('SIGTERM'));
-process.on('SIGINT', () => shutdown('SIGINT'));
-process.on('uncaughtException', (e) => { app.log.error('uncaught', e); shutdown('error'); });
+// SIGTERM is how a deploy asks: matches being played finish first (DRAIN_MINUTES). A second one, or SIGINT, stops now.
+process.on('SIGTERM', () => {
+  if (draining || stopping || !cfg.drainMinutes) { stop('SIGTERM'); return; }
+  draining = true;
+  app.drain(cfg.drainMinutes * 60e3).then(() => stop('SIGTERM'), (e) => { app.log.error('drain', e); stop('SIGTERM'); });
+});
+process.on('SIGINT', () => stop('SIGINT'));
+process.on('uncaughtException', (e) => { app.log.error('uncaught', e); stop('error'); });
 process.on('unhandledRejection', (e) => app.log.error('unhandled', e));
