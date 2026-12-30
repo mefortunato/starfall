@@ -189,3 +189,16 @@ test('RateTable stays bounded', () => {
   assert.equal(t.take('d', 0), false, 'a full table of active keys refuses new ones');
   assert.ok(t.size <= 3);
 });
+
+test('drain: the server stays up while a match is being played and gives up after the limit', async () => {
+  const s = await boot({ drainPollMs: 20 });
+  try {
+    const a = client(s.url); await a.opened; join(a);
+    await a.next('welcome');
+    const waited = s.app.drain(200);
+    assert.equal((await (await fetch(`${s.http}/healthz`)).json()).draining, true);
+    assert.equal(a.ws.readyState, WebSocket.OPEN);
+    assert.equal(await waited, 1, 'the time ran out with the match still going');
+    a.ws.close();
+  } finally { await s.app.stop(); }
+});

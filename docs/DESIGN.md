@@ -1473,7 +1473,13 @@ commands are wanted later, as part of the audio package.
 - Command menu: hold `` ` `` (tap: attack the fighting target, or rally). Minimap ping: command key + click to rally, right-click
   to attack. Mark key: Alt+Q, again to clear; the commander and the AI commander mark too. Up to 2 field commanders.
 - Kestrel Deadeye alone switches to the focus mark by itself (that rule was written for tab-target; §16.9).
-- Not built: squad scopes. Measured once: 70 marks, 19 targets killed, 51 expired, so bots may mark too often.
+- Squad marks (built 2026-12-29). The game had no squads, so each team's soldiers are split into two, Alpha and Bravo
+  (`systems/squads.js`): a newcomer joins the smaller, a person may switch from the team window, bots move to even them, the
+  commander has none. Alt+F marks for your squad only (Alt+Q still marks for the team); only that squad sees it, its bots
+  prefer it and its Spotter hits harder. Squad marks have their own cap (2 per squad). Bots mark an enemy soldier this way
+  when the only friends near them are squadmates. Commands (§17.10 item 2) have no squad scope. The two-squad split was
+  the coordinator's pick for the owner, who can change it.
+- Measured once: 70 marks, 19 targets killed, 51 expired, so bots may mark too often.
 
 ### 17.13 Vision beacons and the fog of war (owner note 2026-12-08; built: server B.1, client B.2, AI B.3, exploration U.4)
 
@@ -1752,7 +1758,10 @@ art and numbers here are our own.
   longer staggers, so it must be timed, not held.
 - Guarding also halves frontal ranged damage, at a stamina cost per hit.
 - Lunge stays the gap closer and the way round a guard. Stagger becomes a **guard break**: slow, obvious, beats a held guard, loses to a swing.
-- **Latency:** the server rewinds a guard press by up to `AIM.maxRewind`, as aim shots already do. The shortest windup is 0.45 s, or online players could not react.
+- **Latency (built):** a client reports its round trip and how far behind it draws others (capped by `GUARD.lag`). A swing lands on people and creatures
+  where the swinger's screen showed them when the blade came down, from where the swinger stood then (the blow is looked at one round trip later). A guard press
+  counts from when it was made, and a blow at someone who could still answer it is held up to one round trip (at most 0.25 s), so it can land that much
+  after the animation. Bots have no lag and no wait. Profession moves with their own rules, and creature and pet bites, are not compensated.
 - Vey melee attacks use the same windup and guard, so fighting creatures teaches duelling.
 
 **B. A melee weapon for everyone.** Pistol, one optional ranged primary, and the frame's own melee weapon, on a one-key swap.
@@ -1887,7 +1896,7 @@ over sketch C. Frames are called **units** and have names per race.
 opens one further kind of combat of its own: one gets the ranged weapons of today, pet professions get pets, the doctor better poisons, the
 tank something still to be designed. Designed in §17.20, together with the ranged balance; it replaces part E above.
 
-Limits of M.1, lifted by M.2 except for lag compensation and race: swings hit soldiers only (not structures or creatures); no lag compensation, so solo only; aim mode only; both
+Limits of M.1, lifted since except for race: swings hit soldiers only (not structures or creatures); no lag compensation; aim mode only; both
 sides have equal health and speed and no regeneration whatever their race.
 
 **Owner decisions needed** (as asked before M.2; what was built is above)**:** (1) melee drops its hit roll in tab-target too (changes §16.3); (2) race health flattens to ±10%;
