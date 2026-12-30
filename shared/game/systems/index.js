@@ -133,6 +133,7 @@ import camps from './camps.js';
 import gathering from './gathering.js';
 import workers from './workers.js';
 import construction from './construction.js';
+import soldierDepot from './soldier-depot.js';
 import stamina from './stamina.js';
 import recall from './recall.js';
 import nestRewards from './nest-rewards.js';
@@ -165,4 +166,4 @@ import laststand from './laststand.js';
 import scent from './scent.js';
 import work from './work.js';
 
-export const SYSTEMS = [lanes, inventory, abilities, weaponMods, aim, actions, loot, modules, aliens, perks, tamer, requisition, personalPerks, professions, melee, pets, escalation, scent, outposts, services, locker, vault, camps, gathering, starfall, lodestone, workers, production, tiers, warband, assault, feint, wiretap, laststand, construction, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, feats, draft, units, extras, guard, work];
+export const SYSTEMS = [lanes, inventory, abilities, weaponMods, aim, actions, loot, modules, aliens, perks, tamer, requisition, personalPerks, professions, melee, pets, escalation, scent, outposts, services, locker, vault, camps, gathering, starfall, lodestone, workers, production, tiers, warband, assault, feint, wiretap, laststand, construction, soldierDepot, stamina, recall, nestRewards, lure, comms, botComms, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, feats, draft, units, extras, guard, work];

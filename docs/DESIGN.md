@@ -1313,8 +1313,17 @@ Mining, building and repairing are animated on every body and in first person (2
 
 **Balance as built.** The stronghold earns 1.2 flux/s, an extractor 1.0/s, and a team starts with 560. The Depot (80 flux, max 3,
 within 32 m of a seam, no territory needed) is a second drop-off. Measured in AI matches: about 25 to 27 minutes; gathered ore is
-39 to 52% of a team's flux; escorted runs to camp seams are rare. Not built: soldiers placing depots, worker carry upgrades, a
-commander order telling a soldier to gather.
+39 to 52% of a team's flux; escorted runs to camp seams are rare. Worker carry upgrades are war room research (§17.21).
+
+**Soldiers and ore (built 2026-12-30; numbers in `economy-data.js`, first guesses).**
+- *Depots.* Within 20 m of a seam that has no drop-off within 45 m, a soldier pays 100 of their own credits (never team flux, so
+  nobody can drain the commander) for a depot site, one standing each, inside the team's limit of three. The commander can always
+  demolish it: no flux for the team, half the credits back to the buyer. Bots do it from 4:00 at far seams.
+- *Ore packs.* Bought at the stronghold services: 150 ore for 60 credits, then 200 for 120, kept for the match. More carried is
+  more lost on death.
+- *Gather order.* A team command like any other (§17.10), to one soldier or the team; a person is only asked. A bot works seams
+  trip after trip for 150 s or until its next command. A poor AI commander (under 250 flux, from 2:00, three bots or more) orders
+  one bot at a time, at most once a minute.
 
 ### 17.8 Race x profession synergies (owner note, 2026-12-06; built in N.8)
 
