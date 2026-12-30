@@ -1,7 +1,13 @@
 # Changelog
 
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
-out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
+out there), so write it for players. Each heading is `## Squads · v0.2 · 30 December 2026
+
+### New
+- Each team's soldiers are split into two **squads**, Alpha and Bravo. The team window shows who is in which and has a button to switch.
+- **Alt+F** marks a target for your squad only. **Alt+Q** still marks it for the whole team.
+
+## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
 ## Practice yard and hotbars · v0.2 · 29 December 2026
 
