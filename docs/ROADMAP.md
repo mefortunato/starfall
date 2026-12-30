@@ -27,9 +27,9 @@ Built, but not yet judged by people:
 - Braid: back road attacks often break up before the rear gate; `tools/balance.mjs` has no `--map`.
 - Movement: hard strafe changes still slide a little; there are no strafe clips.
 - Aliens do not target walls or decoys; turrets miss a Skitter hugging them.
-- Bots: resurrection is still uncommon, because healers are usually far from where allies die. Ram carriers use the
-  Breaching Blow when in reach but seldom get there. The flank nest targets (DESIGN §17.11) are not met, and a lone
-  bot clears nests better without the Lure than with it (`tools/solo-clear.mjs`).
+- Bots: resurrection is rare (most allies die far from their healer, and damage breaks most casts). Ram carriers use the
+  Breaching Blow when in reach but seldom get there. A lone bot clears nests better without the Lure than with it, and the
+  flank nest targets (DESIGN §17.11) are not met (`tools/solo-clear.mjs`).
 - Weapon mods: `swapSpeed` does nothing, because switching has no delay.
 - Online: no auto-reconnect, no draining of matches before a restart, no account-wide ban or report review screen, no friends
   list, no viewing other players or leaderboards.

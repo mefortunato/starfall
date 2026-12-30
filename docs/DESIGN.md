@@ -1094,8 +1094,7 @@ Built in N.1a (data `shared/game/professions-data.js`, system `shared/game/syste
   Provoke when 2+ foes are near and an ally is there to shield (or a foe is on an ally healer), hold Iron Stance when
   focused, Second Wind when low, and step between an attacked squishier ally and its attacker. *Healers* trail the group,
   keep 26 m from enemies, Mend the lowest ally (tanks first), put Renewal on allies in a fight before the burst, Resurrect
-  a fallen ally when no foe is near them and its respawn is still over 5 s off (walking to it if there is time), join the
-  nearest teammate's fight when nobody is around, and fall back when left alone. *Supports* Chant
+  a fallen ally when nothing is near and its respawn is still over 5 s off, and fall back when left alone. *Supports* Chant
   before a fight with allies near, Expose the enemy soldier their team focuses, Fleetfoot to disengage. *Ravagers* open
   with Frenzy and Rend low targets (anything while frenzied); *Deadeyes* keep beyond 30 m, stand still to aim, Steady and
   Pinpoint when nothing is on them. *Pet professions* summon when they have no pet and may (`pets.readyAt`), set it to

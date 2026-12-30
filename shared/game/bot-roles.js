@@ -31,7 +31,6 @@ import { equipPlan } from './bot-gear.js';
 import { combatException } from './recall.js';
 import { ROLE_AI as R, BOT_SERVICES as SV, BOT_COMPOSITION as BC, BOT_RECALL, BOT_RACE } from './bots-roles-data.js';
 import { RACE_IDS } from '../races.js';
-import { JOG_SPEED } from '../constants.js';
 import { gatherGoal } from './bot-gather.js';
 import { buildGoal } from './bot-build.js';
 
@@ -276,12 +275,12 @@ export function actRole(bot, S) {
  * bot.rm, recomputed after each perceive(): { keepMin, keepMax, strafe, anchor {x,z} | null, retreat, lead (m),
  * trail {x,z} | null }. bots.js clamps the distance it keeps from an enemy soldier or alien with keepMin/keepMax,
  * scales its strafing, walks to the anchor when off it, falls back when retreat, sprints ahead while farther than lead
- * from its goal, and walks to trail (out of a fight) instead of its goal. A healer also gets raise (the way to a fallen
- * ally, for Resurrection) and join (a teammate's fight, when nobody is near), both ahead of its goal.
+ * from its goal, and walks to
+ * trail (out of a fight) instead of its goal.
  */
 export function thinkRole(bot) {
   const m = bot.m, p = bot.p, role = roleOf(p);
-  const rm = { keepMin: 0, keepMax: Infinity, strafe: 1, anchor: null, retreat: false, lead: 0, trail: null, raise: null, join: null };
+  const rm = { keepMin: 0, keepMax: Infinity, strafe: 1, anchor: null, retreat: false, lead: 0, trail: null };
   bot.rm = rm;
   if (!p.alive || !role) return rm;
   const hp = hpShare(p), fight = bot.inFight(), foe = fight ? bot.enemy() : null;
@@ -314,20 +313,10 @@ export function thinkRole(bot) {
   } else if (role === 'healer') {
     const H = R.healer;
     rm.keepMin = H.keepMin;
-    rm.raise = raiseSpot(bot);
-    if (rm.raise) { rm.anchor = rm.raise; rm.keepMin = 0; return rm; }
     const others = bot.alliesNear(H.groupRange).filter((q) => roleOf(q) !== 'healer');
     if (fight) {
       const alone = !bot.alliesNear(H.aloneRange).length;
       rm.retreat = alone && (bot.threats > 0 || (foe && flat(foe.pos, p.pos) < H.keepMin));
-    } else if (!others.length && !bot.threats) {
-      // Nobody to look after here: go to the nearest teammate who is in a fight.
-      let bd = H.joinRange;
-      for (const q of m.players.values()) {
-        if (q === p || q.team !== p.team || !q.alive || q.role !== 'soldier' || !q.bot?.inFight() || roleOf(q) === 'healer') continue;
-        const d = flat(q.pos, p.pos);
-        if (d < bd) { bd = d; rm.join = { x: q.pos.x, z: q.pos.z }; }
-      }
     } else if (others.length) {
       let x = 0, z = 0;
       for (const q of others) { x += q.pos.x; z += q.pos.z; }
@@ -351,27 +340,6 @@ export function thinkRole(bot) {
     rm.keepMax = R.pet.beastKeep;
   }
   return rm;
-}
-
-/**
- * With Resurrection ready: where to walk to get a fallen ally in reach before it redeploys (just inside the cast's reach
- * of the body, if that can be walked in time and nobody is on the bot), else null. The ally comes back beside the caster,
- * so a foe standing over the body does not matter.
- */
-export function raiseSpot(bot, RS = R.healer.resurrect) {
-  const m = bot.m, p = bot.p, A = m.actions, id = 'prof.lifewright.resurrect';
-  if (bot.threats || !A?.available(p).includes(id) || A.readyAt(p, id) > m.time) return null;
-  let best = null, bd = RS.seek;
-  for (const q of m.players.values()) {
-    if (q.alive || q.team !== p.team || q.role !== 'soldier' || q === p || !q.pos) continue;
-    const d = flat(q.pos, p.pos);
-    if (d <= RS.range || d > bd) continue;
-    if ((q.respawnAt ?? 0) - m.time - (d - RS.range) / JOG_SPEED < RS.minWait) continue;
-    bd = d; best = q;
-  }
-  if (!best) return null;
-  const k = (bd - RS.range + 2) / bd; // 2 m inside the reach
-  return { x: p.pos.x + (best.pos.x - p.pos.x) * k, z: p.pos.z + (best.pos.z - p.pos.z) * k };
 }
 
 /** The distance a bot keeps from target t, after its role (only against soldiers, decoys and aliens). */
@@ -522,11 +490,9 @@ export function tripIgnores(bot, t) {
 /** The goal a role gives a bot out of a fight (before its loot and orders), or null: the trip home, else loot, else the healer's trail. */
 export function roleGoal(bot, loot, fallback = null) {
   if (bot.trip) return { kind: 'point', x: bot.trip.x, z: bot.trip.z, trip: true };
-  if (bot.rm?.raise) return { kind: 'point', x: bot.rm.raise.x, z: bot.rm.raise.z }; // to a fallen ally (Resurrection)
   if (bot.errand) return errandGoal(bot); // §17.26, §17.28: a lodestone to carry, a relay to tap
   if (bot.gather) return gatherGoal(bot); // N.6a: a gather job (to a seam, or home with the load)
   if (bot.build) return buildGoal(bot); // N.6c: a build job (to the site)
-  if (bot.rm?.join) return { kind: 'point', x: bot.rm.join.x, z: bot.rm.join.z }; // a lone healer joins a fight
   if (loot) return loot;
   const g = fallback?.();
   if (g) return g;
