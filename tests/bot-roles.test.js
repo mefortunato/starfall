@@ -11,7 +11,7 @@ import { makeArsenal } from '../shared/game/arsenal.js';
 import { PROFESSIONS, ROLES } from '../shared/game/professions-data.js';
 import {
   roleOf, pickRoleProfession, decideTank, decideHealer, decideSupport, decideDamage, decidePet, petMode, DECIDE,
-  bestLoadout, thinkTrip, thinkRole, roleKeep, recalled,
+  bestLoadout, thinkTrip, thinkRole, roleKeep, recalled, raiseSpot,
 } from '../shared/game/bot-roles.js';
 import { ROLE_AI as R, BOT_SERVICES as SV, BOT_COMPOSITION as BC, BOT_RECALL } from '../shared/game/bots-roles-data.js';
 
@@ -349,4 +349,22 @@ test('addBot: bots pick their race by profession, the same for the same seed', (
   const all = [21, 22, 23, 24, 25].flatMap(races);
   const core = all.filter((k) => ['graven.aegis', 'lumen.lifewright', 'lumen.beastcaller', 'lumen.dronewright', 'kestrel.ravager', 'kestrel.deadeye'].includes(k)).length;
   assert.ok(core / all.length > 0.35, `natural fits ${core} of ${all.length}: ${all.join(' ')}`);
+});
+
+test('healer: walks to a fallen ally it can still reach, and joins a fight when nobody is near', () => {
+  const m = new Match({ seed: 7, soldiers: 3, settings: { lanes: false } });
+  run(m, MATCH.firstSpawnTime + 1);
+  const [healer, mate, other] = [...m.players.values()].filter((q) => q.role === 'soldier' && q.team === 0);
+  healer.prof = 'lifewright';
+  const put = (q, x) => { if (!q.alive) m.spawn(q); q.pos.x = x; q.pos.z = 0; };
+  put(healer, 0); put(mate, 25); put(other, 300);
+  m.actions.available = () => ['prof.lifewright.resurrect'];
+  healer.bot.enemiesNear = () => [];
+  mate.alive = false; mate.respawnAt = m.time + 8;
+  const spot = raiseSpot(healer.bot);
+  assert.ok(spot && spot.x > 25 - R.healer.resurrect.range && spot.x < 25, 'steps just inside reach of the body');
+  mate.respawnAt = m.time + 3;
+  assert.equal(raiseSpot(healer.bot), null, 'it redeploys before the cast could end');
+  mate.alive = true; mate.pos.x = 120; mate.bot.inFight = () => true; other.alive = false;
+  assert.deepEqual(thinkRole(healer.bot).join, { x: 120, z: 0 });
 });

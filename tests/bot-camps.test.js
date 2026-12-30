@@ -236,3 +236,27 @@ test('G.6: bot camp interest weighs empty/weak signature slots and camp tier, an
   assert.ok((ai.stats.campFarms ?? 0) >= 1, 'recorded behind-on-gear farm squad');
 });
 
+
+/** Turns an arena bot into a blade fighter with no gun, as most professions are. */
+function bladeOnly(m, q) {
+  q.arsenal = makeArsenal({ primary: 'blade' }, m.statsOf(q));
+  q.arsenal.items = ['blade'];
+  q.arsenal.cur = 'blade';
+  q.bot.wantsMelee = () => true;
+}
+
+test('a blade fighter hunts camps with the Lure, in a party of two or more', () => {
+  const { m, bots } = arena({ n: 4 });
+  const camp = ownCamp(m);
+  for (const q of bots) { bladeOnly(m, q); stand(m, q, camp.x + 90, camp.z); }
+  assert.equal(fitFor(m, bots[0], camp), true);
+  bots[0].bot.lureOff = true;
+  assert.equal(fitFor(m, bots[0], camp), false, 'no gun and no Lure: not for it');
+  bots[0].bot.lureOff = false;
+  m.time = Math.max(m.time, BC.party.minTime + 1);
+  for (const q of bots) stand(m, q, camp.x + 90, camp.z);
+  m.threat = 1; // where a gun hunts alone
+  const ai = m.teams[0].ai;
+  commanderCamps(ai);
+  assert.ok((partyOf(m, 0)?.members.size ?? 0) >= BC.party.size[0]);
+});

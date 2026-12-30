@@ -935,8 +935,8 @@ ring" step but not the fight.** The camp stays hard through its reflect boss, th
   camp in at least 70% of seeded runs with Lure and in under 30% without; if Lure makes it above ~90%, lower the range or raise
   the cooldown (all numbers in `camps-data.js`).
 - **Bots:** the camp party logic (`bot-camps.js`) uses Lure from the stand point, pulls one mob, retreats toward its
-  fighting spot, and the AI commander sends a single bot to a threat 1-2 camp (parties of 2-3 only for higher threat), so a
-  camp is a one-soldier role for bots too. The sim reports lures, pulled-and-killed mobs, add-pulls and bot deaths per camp.
+  fighting spot, and the AI commander sends a single bot with a gun to a threat 1-2 camp (parties of 2-3 for higher threat,
+  and whenever the hunter fights with a blade: most professions carry no gun, so the Lure is how they take a camp). The sim reports lures, pulled-and-killed mobs, add-pulls and bot deaths per camp.
 - **Presentation:** a short tether or pulse from the caster to the mob, a snarl ping on the mob, a cooldown on the bar and a
   refusal message ("only camp creatures can be lured"); look-only, in the VFX system.
 - **Nests (owner decision 2026-12-06):** Lure also works on nest pack members (Skitters, Spitters, Carapaces; not the
@@ -1094,7 +1094,8 @@ Built in N.1a (data `shared/game/professions-data.js`, system `shared/game/syste
   Provoke when 2+ foes are near and an ally is there to shield (or a foe is on an ally healer), hold Iron Stance when
   focused, Second Wind when low, and step between an attacked squishier ally and its attacker. *Healers* trail the group,
   keep 26 m from enemies, Mend the lowest ally (tanks first), put Renewal on allies in a fight before the burst, Resurrect
-  a fallen ally when nothing is near and its respawn is still over 5 s off, and fall back when left alone. *Supports* Chant
+  a fallen ally when no foe is near them and its respawn is still over 5 s off (walking to it if there is time), join the
+  nearest teammate's fight when nobody is around, and fall back when left alone. *Supports* Chant
   before a fight with allies near, Expose the enemy soldier their team focuses, Fleetfoot to disengage. *Ravagers* open
   with Frenzy and Rend low targets (anything while frenzied); *Deadeyes* keep beyond 30 m, stand still to aim, Steady and
   Pinpoint when nothing is on them. *Pet professions* summon when they have no pet and may (`pets.readyAt`), set it to
