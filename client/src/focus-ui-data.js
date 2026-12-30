@@ -3,8 +3,10 @@
 
 export const FOCUS_UI = {
   key: 'Alt+KeyQ',          // default of the `markFocus` key
+  squadKey: 'Alt+KeyF',     // default of the `markSquad` key (only your squad sees it)
   color: '#ff3d6e',         // the chevron, ring and blip of a team mark
   ownColor: '#ffd23d',      // my own mark
+  squadColor: '#3dffc8',    // a mark for my squad only
   ring: { radius: 1.25, width: 0.18, lift: 0.15, pulse: 0.12, opacity: 0.85 }, // m; the ring at the target's feet (seen through walls)
   chevronLift: 2.4,         // m above the target's chest point (clear of its nameplate)
   fadeSeconds: 5,           // the chevron fades over the last seconds of the mark

@@ -13,6 +13,7 @@ export const COMMANDS = {
   need:      { label: 'Need help',  needs: 'none',   hint: 'help or a heal at the sender\'s position' },
   clearcamp: { label: 'Clear camp', needs: 'pos',    hint: 'a Brood camp at x, z' },
   clearnest: { label: 'Clear nest', needs: 'pos',    hint: 'an alien nest at x, z' },
+  gather:    { label: 'Gather ore', needs: 'none',   hint: 'work the ore seams (x, z: the seam there)' },
 };
 export const COMMAND_KINDS = Object.keys(COMMANDS);
 

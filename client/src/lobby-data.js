@@ -74,6 +74,7 @@ export const LOBBY_ERRORS = {
   playing: 'You are playing in this battle, so you cannot watch it. If somebody else on your network is playing, their seat blocks this too.',
   crowded: 'That match has all the spectators it can take.',
   nowatch: 'Watching is off on this server.',
+  updating: 'The server is about to restart for an update, so no new match can start. Try again in a few minutes, or play solo.',
 };
 
 export const PREDEPLOY = {

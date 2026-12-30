@@ -469,6 +469,7 @@ is chosen at random.
 - Every 30 dominance: a **supply cache** drops on one of the team's held fields (a loot crate with 2 Tier 1–3 items).
   Caches can be stolen.
 - Dominance also feeds the contribution score (§9) of players who captured or defended.
+  Each of them earns the dominance their field makes while the team still holds it.
 
 **Changes from the plan (map and windows).** The seed picks 3 or 5 fields on the open map (lane maps always have 5). Fields start
 neutral and all are claimable at the opening window, which is announced from 1:30. The next window goes to the field whose last one
@@ -486,7 +487,6 @@ is built (§3.6).
 - AI commander: it values fields by type and by what holding them would give, plans for the next window under the fog, sends the main
   wave at a valuable one, keeps a guard on a threatened field, and keeps at most 6 pad structures. In AI matches waves mostly
   arrived late, because bots were busy with raids, hunts and base defence.
-- *Not built:* the dominance share of the contribution score (capture and defence points stand in for it).
 - Look: each field type has its own tower (watchtower, obelisk, scrap hut, chitin pod, mast) in the owner's colour, with a capture
   glow, banners, minimap icons and sound cues.
 
@@ -564,7 +564,9 @@ for buildings completed, perk picks and team success (scaled so commanders land 
 **As built** (`draft-data.js`): the score counts damage, kills, assists, items banked, field captures (60 each), window
 defence (30: the field's holder when the window opened still holds it at the close, and the soldier stood in the zone
 against an attacker), alien kills (2 per point of the alien's XP value), healing team mates (0.1 per hp) and repairing or
-building (0.05 per hp). Commanders score the team median plus buildings; perk picks and team success are not counted.
+building (0.05 per hp), and field dominance (2 per point a field makes while the team holds it, to each soldier who
+captured or defended it). Commanders score the team median plus buildings and 25 per perk card they pick themselves (an
+auto-pick after a timeout does not count); team success is not counted.
 
 **Winners**
 - Keep all brought gear and everything banked.
@@ -1313,8 +1315,17 @@ Mining, building and repairing are animated on every body and in first person (2
 
 **Balance as built.** The stronghold earns 1.2 flux/s, an extractor 1.0/s, and a team starts with 560. The Depot (80 flux, max 3,
 within 32 m of a seam, no territory needed) is a second drop-off. Measured in AI matches: about 25 to 27 minutes; gathered ore is
-39 to 52% of a team's flux; escorted runs to camp seams are rare. Not built: soldiers placing depots, worker carry upgrades, a
-commander order telling a soldier to gather.
+39 to 52% of a team's flux; escorted runs to camp seams are rare. Worker carry upgrades are war room research (§17.21).
+
+**Soldiers and ore (built 2026-12-30; numbers in `economy-data.js`, first guesses).**
+- *Depots.* Within 20 m of a seam that has no drop-off within 45 m, a soldier pays 100 of their own credits (never team flux, so
+  nobody can drain the commander) for a depot site, one standing each, inside the team's limit of three. The commander can always
+  demolish it: no flux for the team, half the credits back to the buyer. Bots do it from 4:00 at far seams.
+- *Ore packs.* Bought at the stronghold services: 150 ore for 60 credits, then 200 for 120, kept for the match. More carried is
+  more lost on death.
+- *Gather order.* A team command like any other (§17.10), to one soldier or the team; a person is only asked. A bot works seams
+  trip after trip for 150 s or until its next command. A poor AI commander (under 250 flux, from 2:00, three bots or more) orders
+  one bot at a time, at most once a minute.
 
 ### 17.8 Race x profession synergies (owner note, 2026-12-06; built in N.8)
 
@@ -1471,7 +1482,13 @@ commands are wanted later, as part of the audio package.
 - Command menu: hold `` ` `` (tap: attack the fighting target, or rally). Minimap ping: command key + click to rally, right-click
   to attack. Mark key: Alt+Q, again to clear; the commander and the AI commander mark too. Up to 2 field commanders.
 - Kestrel Deadeye alone switches to the focus mark by itself (that rule was written for tab-target; §16.9).
-- Not built: squad scopes. Measured once: 70 marks, 19 targets killed, 51 expired, so bots may mark too often.
+- Squad marks (built 2026-12-29). The game had no squads, so each team's soldiers are split into two, Alpha and Bravo
+  (`systems/squads.js`): a newcomer joins the smaller, a person may switch from the team window, bots move to even them, the
+  commander has none. Alt+F marks for your squad only (Alt+Q still marks for the team); only that squad sees it, its bots
+  prefer it and its Spotter hits harder. Squad marks have their own cap (2 per squad). Bots mark an enemy soldier this way
+  when the only friends near them are squadmates. Commands (§17.10 item 2) have no squad scope. The two-squad split was
+  the coordinator's pick for the owner, who can change it.
+- Measured once: 70 marks, 19 targets killed, 51 expired, so bots may mark too often.
 
 ### 17.13 Vision beacons and the fog of war (owner note 2026-12-08; built: server B.1, client B.2, AI B.3, exploration U.4)
 
@@ -1750,7 +1767,10 @@ art and numbers here are our own.
   longer staggers, so it must be timed, not held.
 - Guarding also halves frontal ranged damage, at a stamina cost per hit.
 - Lunge stays the gap closer and the way round a guard. Stagger becomes a **guard break**: slow, obvious, beats a held guard, loses to a swing.
-- **Latency:** the server rewinds a guard press by up to `AIM.maxRewind`, as aim shots already do. The shortest windup is 0.45 s, or online players could not react.
+- **Latency (built):** a client reports its round trip and how far behind it draws others (capped by `GUARD.lag`). A swing lands on people and creatures
+  where the swinger's screen showed them when the blade came down, from where the swinger stood then (the blow is looked at one round trip later). A guard press
+  counts from when it was made, and a blow at someone who could still answer it is held up to one round trip (at most 0.25 s), so it can land that much
+  after the animation. Bots have no lag and no wait. Profession moves with their own rules, and creature and pet bites, are not compensated.
 - Vey melee attacks use the same windup and guard, so fighting creatures teaches duelling.
 
 **B. A melee weapon for everyone.** Pistol, one optional ranged primary, and the frame's own melee weapon, on a one-key swap.
@@ -1885,7 +1905,7 @@ over sketch C. Frames are called **units** and have names per race.
 opens one further kind of combat of its own: one gets the ranged weapons of today, pet professions get pets, the doctor better poisons, the
 tank something still to be designed. Designed in §17.20, together with the ranged balance; it replaces part E above.
 
-Limits of M.1, lifted by M.2 except for lag compensation and race: swings hit soldiers only (not structures or creatures); no lag compensation, so solo only; aim mode only; both
+Limits of M.1, lifted since except for race: swings hit soldiers only (not structures or creatures); no lag compensation; aim mode only; both
 sides have equal health and speed and no regeneration whatever their race.
 
 **Owner decisions needed** (as asked before M.2; what was built is above)**:** (1) melee drops its hit roll in tab-target too (changes §16.3); (2) race health flattens to ±10%;

@@ -18,3 +18,4 @@
 .gth-carry i { display: block; height: 4px; margin-top: 3px; background: #7fe9ff; border-radius: 2px; transform-origin: left; }
 .gth-carry.full { border-color: #ff9a5a; color: #ffe2cf; }
 .gth-carry.full i { background: #ff9a5a; }
+.gth-depot.poor { opacity: 0.6; }

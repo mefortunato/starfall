@@ -11,7 +11,8 @@
 //  - Dominance: each held field adds 1 point per DOMINANCE.every s; every DOMINANCE.cacheEvery points a supply cache (2 Tier 1-3 items, a normal crate
 //    anyone can take) drops on one of the team's held fields. A flip of a field held by the team ahead in dominance pays its capturers +50%
 //    capture credits and the capturing team +200 alien XP (the perks system's XP).
-//  Not built (needs pieces that are absent): nests on fields (Hive's slower regrow), the contribution score (§9).
+//  Each held field's dominance also goes out as onDominance(n, team, points), which the contribution score counts (draft.js).
+//  Not built (needs pieces that are absent): nests on fields (Hive's slower regrow).
 //
 // Wire: dom { d: [dominance points per team], fx: [{ type: weight } per team], bw: [Bulwark reduction on each team's stronghold], mj: [majority 0|1 per team],
 //   cd: [points to the next cache per team] } to everyone, on every change of what it shows (a flip, a whole dominance point); the same object (without t)
@@ -153,6 +154,7 @@ export default function dominance(match) {
           const flux = B.flux.perSecond * weight(t, 'flux') * step;
           if (flux > 0) { match.teams[t].flux += flux; stats.flux[t] += flux; }
           dom[t] += held * step / D.every;
+          for (const n of heldList[t]) match.hook('onDominance', n, t, step / D.every);
           dominanceCaches(t);
           stats.weighted[t] += Object.values(fx[t]).reduce((a, b) => a + b, 0) * step;
           if (major[t]) stats.majoritySeconds[t] += step;

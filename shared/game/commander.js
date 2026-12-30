@@ -28,6 +28,7 @@
 // The Vault (P4.3): one per team beside the stronghold once the core economy stands, saved up for and rebuilt after a loss
 // (commander-vault.js; numbers in vault-data.js AI_VAULT).
 
+import { gatherWeight } from './bot-gather.js';
 import { LANES, BRAID } from './lanes-data.js';
 import { onLanes, backRoadPoint } from './lanes.js';
 import { STRUCTURES, POWERS, TEAMS, STRONGHOLD_TIERS } from './data.js';
@@ -203,6 +204,20 @@ export class CommanderAI {
     if (!gs || !this.base || m.over) return;
     this.moveGatherers();
     this.placeDepot();
+    this.orderGatherer();
+  }
+
+  /** A poor team: one bot soldier at a time is told to gather (BOT_ORE.order), the likeliest gatherer among the free ones. */
+  orderGatherer() {
+    const m = this.m, team = this.team, O = BO.order;
+    if (!m.comms || m.time < O.minTime || m.teams[team].flux >= O.belowFlux || m.time - (this.orderedAt ?? -1e9) < O.every) return;
+    const bots = [...m.players.values()].filter((p) => p.team === team && p.role === 'soldier' && p.bot);
+    if (bots.length < O.minBots || bots.some((p) => p.bot.gatherOrder && p.bot.gatherOrder.until > m.time)) return;
+    const free = bots.filter(({ bot, id, alive }) => alive && !bot.gather && !bot.cmd && !bot.camp && !bot.hunt && !bot.guard && !bot.trip && !bot.build && !bot.errand && !bot.inFight() && !this.assault?.members.has(id))
+      .sort((a, b) => gatherWeight(b.bot) - gatherWeight(a.bot) || a.id - b.id)[0];
+    if (!free || !m.comms.issue(this.seat, { k: 'gather', to: free.id })?.ok) return;
+    this.orderedAt = m.time;
+    this.stats.gatherOrders = (this.stats.gatherOrders ?? 0) + 1;
   }
 
   /** A worker on a gather order whose seam has an enemy soldier near goes to the safest own seam (or back to auto). */
@@ -725,7 +740,7 @@ export class CommanderAI {
   markThink(goal) {
     const m = this.m, F = FOCUS.ai, T = m.teams[this.team];
     if (!m.focus || T.commander !== null || m.time - this.markAt < F.cooldown) return;
-    const marks = m.focus.marksOf(this.team);
+    const marks = m.focus.marksOf(this.team).filter((k) => (k.sq ?? null) === null); // the team's, not a squad's
     if (marks.length >= F.teamMax) return;
     const at = goal ?? this.base;
     if (!at) return;

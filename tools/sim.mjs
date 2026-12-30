@@ -366,7 +366,7 @@ const draftLine = () => {
   const fates = {};
   for (const b of r?.brought ?? []) fates[b.fate] = (fates[b.fate] || 0) + 1;
   return `  draft (P5.3): ${d.done ? 'done' : `STUCK in ${d.phase}`} in ${s.seconds} s | pool ${s.pool} (found ${s.poolFound}, brought ${s.poolBrought}) | drafters ${s.drafters} (${s.humans} people, ${s.bots} bots) `
-    + `| contribution: ${s.contrib.captures} captures, ${s.contrib.defences} defences, ${s.contrib.aliens} alien kills, ${Math.round(s.contrib.healed)} hp healed, ${Math.round(s.contrib.repaired)} hp repaired `
+    + `| contribution: ${s.contrib.captures} captures, ${s.contrib.defences} defences, ${s.contrib.aliens} alien kills, ${Math.round(s.contrib.healed)} hp healed, ${Math.round(s.contrib.repaired)} hp repaired, ${Math.round(s.contrib.dominance)} soldier dominance `
     + `| picks ${s.picks} (${s.auto} automatic, ${s.botPicks} by bots, ${rated} to keep) | brought items ${s.brought} (fates ${fmt(fates)}) | winner order ${m.draft.state().order.slice(0, 3).map((o) => `${o.name}:${o.score}`).join(' ') || '-'}`;
 };
 console.log(draftLine());
@@ -395,7 +395,7 @@ const commsLine = () => {
   const lines = b ? Object.entries(b.byLine).map(([k, n]) => `${k} ${n}`).join(', ') || 'none' : '';
   return `  comms (N.10a/b): ${s.issued} commands issued (${kinds}; by ${roles}; ${s.direct} direct, ${s.calls} bot calls), conflicts resolved: ${s.replaced} replaced, ${s.ignored} ignored, ${s.refused} refused | field commanders ${s.appointed} appointed, ${s.revoked} revoked | permission ${m.teams.map((t) => m.comms.permOf(t.id)).join(' / ')}`
     + (b ? `\n  bot comms (N.10b): call-outs sent ${b.callouts}, order lines ${b.orderLines}, acks ${b.acks} (declines said ${b.declineLines}), dropped by rate ${b.dropped} | lines by type: ${lines} | bots heard ${b.heard}: obeyed ${b.obeyed}, declined ${b.declined}, joined a call ${b.joined} | bot calls ${b.botCalls}, field commander commands ${b.fieldCmds} | AI commander commands ${b.aiCommands} (clearcamp ${b.aiAssign.camp}, clearnest ${b.aiAssign.nest}), orders mirrored ${b.mirrored}` : '')
-    + (f ? `\n  marks (N.10d): ${f.placed} placed (${fr}; ${f.botMarks} by bots, ${f.byRole.ai ?? 0} by the AI commander, ${f.fromCmd} from focus commands), ${f.refused} refused | ended: ${Object.entries(f.ended).map(([k, n]) => `${k} ${n}`).join(', ')} | marked targets killed ${f.markedKills} | bot obedience rolls ${f.rolls} (obeyed ${f.obeyed}), target picks raised ${f.preferred}` : '');
+    + (f ? `\n  marks (N.10d): ${f.placed} placed (${f.squad} for one squad; ${m.squads?.stats.balanced ?? 0} bots moved to even the squads; ${fr}; ${f.botMarks} by bots, ${f.byRole.ai ?? 0} by the AI commander, ${f.fromCmd} from focus commands), ${f.refused} refused | ended: ${Object.entries(f.ended).map(([k, n]) => `${k} ${n}`).join(', ')} | marked targets killed ${f.markedKills} | bot obedience rolls ${f.rolls} (obeyed ${f.obeyed}), target picks raised ${f.preferred}` : '');
 };
 const gatherLine = () => {
   const s = m.gathering?.stats;
@@ -418,6 +418,7 @@ const workersLine = () => {
 };
 console.log(staminaLine());
 console.log(gatherLine());
+if (m.soldierDepot) console.log(`  quartermaster: soldier depots ${m.soldierDepot.stats.placed} (bots ${m.soldierDepot.stats.bots}), ore packs bought ${m.gathering.stats.packs} (bots ${m.gathering.stats.bot.packs}), AI gather orders ${m.teams.map((t) => t.ai?.stats.gatherOrders ?? 0).join(' / ')}`);
 console.log(workersLine());
 // §17.21: production, the Warband, starfalls and assaults, per team.
 const warLine = () => {

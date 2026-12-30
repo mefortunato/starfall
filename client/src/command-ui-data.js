@@ -14,12 +14,13 @@ export const MENU = [
   { k: 'clearcamp', key: '8', glyph: '◎', color: '#ffa04a', at: 'ground' },
   { k: 'clearnest', key: '9', glyph: '◉', color: '#9aff5a', at: 'ground' },
   { k: 'focus',     key: '0', glyph: '▼', color: '#ff3d6e', at: 'aim' },   // N.10d: also places the sender's focus mark
+  { k: 'gather',    key: 'G', glyph: '◆', color: '#7fe9ff', at: 'none' },
 ];
 
 /** Typed words (after a slash) and what they mean. */
 export const PHRASES = {
   attack: 'attack', atk: 'attack', defend: 'defend', def: 'defend', rally: 'rally', retreat: 'retreat', fallback: 'retreat',
-  hold: 'hold', follow: 'follow', need: 'need', help: 'need', camp: 'clearcamp', clearcamp: 'clearcamp', nest: 'clearnest', clearnest: 'clearnest', focus: 'focus', mark: 'focus',
+  hold: 'hold', follow: 'follow', need: 'need', help: 'need', camp: 'clearcamp', clearcamp: 'clearcamp', nest: 'clearnest', clearnest: 'clearnest', focus: 'focus', mark: 'focus', gather: 'gather', ore: 'gather',
 };
 
 /** The key that opens the menu (every letter already has a use). Rebindable as the `commandMenu` command in the key screen. */

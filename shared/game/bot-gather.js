@@ -9,7 +9,7 @@
 // fights what comes; tripIgnores does not apply to it).
 
 import { BOT_GATHER as G } from './bots-roles-data.js';
-import { GATHER_ID, ECONOMY as E, DEPOT } from './economy-data.js';
+import { GATHER_ID, DEPOT_ID, ECONOMY as E, DEPOT, PACKS, BOT_QUARTERMASTER as Q, BOT_ORE } from './economy-data.js';
 import { STRUCTURES } from './data.js';
 import { PROFESSIONS } from './professions-data.js';
 import { knows } from './ai-vision.js';
@@ -75,6 +75,22 @@ function pickSeam(bot, crew) {
   return best;
 }
 
+/** The seam of a gather order: the one at the place the sender gave, else the usual pick, else the nearest own seam with stock. */
+function orderedSeam(bot, order) {
+  const m = bot.m, p = bot.p;
+  const near = (list, at) => list.reduce((a, b) => (!a || flat(b, at) < flat(a, at) ? b : a), null);
+  const known = m.gathering.seams.filter((s) => s.stock >= 1 && knows(m, p.team, 'seam', s.id));
+  if (order.spot) return near(known, order.spot);
+  return pickSeam(bot, []) ?? near(known.filter((s) => s.side === p.team && s.kind !== 'camp'), p.pos);
+}
+
+/** At the stronghold a gatherer with credits to spare buys the next ore pack. */
+function buyPack(bot) {
+  const m = bot.m, p = bot.p, g = m.gathering, next = PACKS[g.packOf(p)];
+  if (!next || p.credits < next.cost + Q.packReserve || !m.services?.canUseServices(p)) return;
+  if (bot.gatherOrder || volunteers(bot)) g.buyPack(p);
+}
+
 /** The point beside the nearest drop-off (stronghold or depot, N6d) on the side the bot comes from, inside its delivery range. */
 function homePoint(m, p) {
   const n = m.gathering.nearestDropOff?.(p.team, p.pos.x, p.pos.z);
@@ -106,6 +122,8 @@ export function thinkGather(bot) {
   if (!p.alive || !home || home.hp <= 0 || !m.structures.has(home.id)) { bot.gather = null; return; }
   if (job?.phase === 'escort') { thinkEscort(bot, job); return; }
   const carried = g.carryOf(p);
+  if (bot.gatherOrder && now >= bot.gatherOrder.until) bot.gatherOrder = null;
+  buyPack(bot);
 
   if (job) {
     if (bot.guard || bot.hunt?.party || bot.camp) { if (carried >= 1 && job.phase === 'go') toHome(bot, job); else if (carried < 1) end(bot); return; }
@@ -117,11 +135,27 @@ export function thinkGather(bot) {
     }
     const seam = job.seam;
     if (g.full(p)) { toHome(bot, job); return; }
+    // A seam no drop-off covers: a bot with the credits sets up a depot there first.
+    if (flat(p.pos, seam) <= E.gather.range - 0.5 && !m.actions.casting(p) && now >= Q.depotAfter && flat(seam, home) > BOT_ORE.depot.minHomeDist && m.soldierDepot?.why(p) === null && p.credits >= m.soldierDepot.price + Q.depotReserve && m.actions.readyAt(p, DEPOT_ID) <= now) {
+      if (!m.actions.use(p, DEPOT_ID)) { bot.roleStats.depots = (bot.roleStats.depots ?? 0) + 1; return; }
+    }
     if (seam.stock < 1) { if (carried >= G.minLoad) toHome(bot, job); else end(bot); return; }
     if (flat(p.pos, seam) <= E.gather.range - 0.5 && !m.actions.casting(p) && g.canGather(p) === null && m.actions.readyAt(p, GATHER_ID) <= now) {
       const err = m.actions.use(p, GATHER_ID);
       if (!err) bot.roleStats.gathers = (bot.roleStats.gathers ?? 0) + 1;
     }
+    return;
+  }
+
+  // Under orders: no waiting, no poor team, no limit on how many.
+  const order = bot.gatherOrder;
+  if (order) {
+    if (bot.inFight() || bot.threats > 0 || hpShare(p) < G.minHp || m.over || m.teams[p.team].ai?.assault?.members.has(p.id) || m.actions?.casting(p)) return;
+    if (g.full(p)) { bot.gather = { phase: 'back', seam: null, since: now, ...homePoint(m, p) }; return; }
+    const seam = orderedSeam(bot, order);
+    if (!seam) return;
+    bot.gather = { phase: 'go', seam, since: now, x: seam.x, z: seam.z };
+    bot.roleStats.gatherOrders = (bot.roleStats.gatherOrders ?? 0) + 1;
     return;
   }
 

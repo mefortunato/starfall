@@ -77,6 +77,7 @@ export function freeBot(bot) {
   ai?.defence?.members.delete(p.id);
   bot.hunt = null;
   bot.guard = null;
+  bot.gather = bot.gatherOrder = null; // a gather order ends with the next command
 }
 
 /** The live Brood camp nearest (x, z) within `r` m, or null. */
@@ -128,6 +129,13 @@ export function applyCommand(bot, rec, scope) {
     bot.cmd = null;
     bot.hunt = { nest: n.id, kind: n.kind, x: n.x, z: n.z, party: false };
     bot.huntT = 0;
+    return true;
+  }
+  if (k === 'gather') { // bot-gather.js works it, trip after trip, until the time is up
+    freeBot(bot);
+    bot.cmd = null;
+    bot.build = bot.trip = null;
+    bot.gatherOrder = { until: now + BCM.hold.gather, from: rec.by, spot: rec.spot ? { x: rec.x, z: rec.z } : null };
     return true;
   }
   if (k === 'focus') return true; // the mark itself steers bots (systems/focus-mark.js prefer, N.10d)

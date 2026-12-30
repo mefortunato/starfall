@@ -628,6 +628,10 @@ try {
     console.log(`    ${tag} click:`, JSON.stringify(after));
     if (after.aim !== mate || after.lit !== mate) throw new Error(`clicking a name should aim that teammate and light its row: ${JSON.stringify(after)}`);
     await page.screenshot({ path: path.join(out, `team-window-${tag}-aimed.png`) });
+    const squad = await page.evaluate(() => window.starfall.game.squads.mine());
+    await page.click('.tw-squad');
+    await page.waitForFunction((was) => window.starfall.game.squads.mine() === 1 - was, squad, { timeout: 5000 });
+    await page.screenshot({ path: path.join(out, `team-window-${tag}-squad.png`) });
     // The hp sort is remembered.
     await page.click('.tw-panel .tw-btn:first-of-type');
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('starfall.teamwindow')));
@@ -1096,6 +1100,34 @@ try {
     });
     console.log('    delivered:', JSON.stringify({ before, ...after }));
     if (after.carry !== 0 || after.delivered < 100) throw new Error(`the load was not delivered: ${JSON.stringify({ before, after })}`);
+    // A bigger ore pack, bought at the stronghold services with credits.
+    await page.evaluate(() => { const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId); me.credits = 600; me.lastHurt = -99; g.soldier.pos.set(me.pos.x, me.pos.y, me.pos.z); });
+    await page.waitForTimeout(1200);
+    await page.keyboard.press('KeyE');
+    await page.waitForSelector('.svc-buy-pack:not([disabled])', { timeout: 15000 });
+    await page.screenshot({ path: path.join(out, 'gathering-pack.png') });
+    await page.evaluate(() => document.querySelector('.svc-buy-pack').click());
+    await page.waitForFunction(() => window.starfall.game.systems.find((x) => x.id === 'gathering').state.cap === 150, null, { timeout: 10000 });
+    await page.keyboard.press('Escape');
+    // A depot set up by the soldier beside a far seam.
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      const home = m.teams[me.team].stronghold, far = (s) => Math.hypot(s.x - home.x, s.z - home.z);
+      const seam = m.gathering.seams.filter((s) => s.side === me.team && s.kind === 'flank').sort((a, b) => far(b) - far(a))[0];
+      me.pos.x = seam.x + 3; me.pos.z = seam.z; me.pos.y = m.terrain.heightAt(me.pos.x, me.pos.z) + 0.2; me.credits = 600;
+      g.soldier.pos.set(me.pos.x, me.pos.y, me.pos.z);
+    });
+    await fastForward(page, 1);
+    await page.waitForSelector('.gth-depot', { timeout: 15000 });
+    await page.screenshot({ path: path.join(out, 'gathering-depot.png') });
+    await page.keyboard.press('Alt+KeyB');
+    await page.waitForTimeout(500);
+    await fastForward(page, 4);
+    await page.waitForTimeout(500);
+    const depot = await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; return { placed: m.soldierDepot.stats.placed, credits: Math.floor(m.players.get(g.myId).credits), seen: [...g.structures.values()].some((s) => s.data.type === 'depot' && s.data.team === g.team) }; });
+    console.log('    depot:', JSON.stringify(depot));
+    if (depot.placed < 1 || !depot.seen) throw new Error(`the depot site was not set up: ${JSON.stringify(depot)}`);
+    await page.screenshot({ path: path.join(out, 'gathering-depot-site.png') });
   });
 
   // §17.21 war room: the commander opens production at the Machine Works, trains and orders units with the mouse, sees a starfall and calls an
@@ -3524,6 +3556,9 @@ try {
     await page.waitForTimeout(600);
     const s = await page.evaluate(() => ({ s: window.starfall.game.commsUi.state(), chip: document.querySelector('.cu-chip').textContent, row: document.querySelector('.cu-panel .cu-row b').textContent }));
     if (s.s.fields.length !== 1 || s.s.perm !== 'field' || s.chip !== 'Commands: field commanders' || !s.row.startsWith('◆')) throw new Error(`appoint or permission did not stick: ${JSON.stringify(s)}`);
+    // The Gather button beside a soldier sends them a direct order.
+    await page.click('.cu-panel .cu-row button.cu-gather');
+    await page.waitForFunction(() => window.starfall.game.net.match.comms.stats.direct > 0, null, { timeout: 5000 });
     await page.screenshot({ path: path.join(out, 'commands-commander.png') });
   });
 
@@ -3565,6 +3600,15 @@ try {
     await page.waitForTimeout(600);
     const after = await page.evaluate(() => window.starfall.game.focusMarks.marks().filter((x) => x.by === window.starfall.game.myId).length);
     if (after !== 0) throw new Error('pressing the mark key on my own mark should clear it');
+    await page.keyboard.press('Alt+KeyF'); // the squad key: only my squad sees it
+    await page.waitForTimeout(800);
+    const sq = await page.evaluate(() => {
+      const g = window.starfall.game, mine = g.focusMarks.marks().find((x) => x.by === g.myId);
+      const node = [...document.querySelectorAll('.fm-mark')].find((n) => !n.hidden);
+      return { sq: mine?.sq, mySquad: g.squads.mine(), chevron: node ? node.innerText : null };
+    });
+    if (sq.sq === null || sq.sq !== sq.mySquad || !/squad/i.test(sq.chevron ?? '')) throw new Error(`the squad key should mark for my squad: ${JSON.stringify(sq)}`);
+    await page.screenshot({ path: path.join(out, 'focus-mark-squad.png') });
   });
 
   // N.5d: the Team Locker button in the services screen, put and take, and the commander's panel.
@@ -3810,6 +3854,176 @@ try {
   });
 
   // L.1: the commander marks an enemy from the top-down view (key and button), the chevron draws there, and J opens the locker.
+  // Controller support (client/src/gamepad.js): a fake standard gamepad drives the menu, the soldier, the game menu and the
+  // commander's view. Only the pad is used to get into the match and play.
+  await scenario(browser, 'gamepad', async (page) => {
+    await page.addInitScript(() => {
+      const names = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right'];
+      const pad = { connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: names.map(() => ({ pressed: false, value: 0 })) };
+      navigator.getGamepads = () => [pad];
+      window.__pad = {
+        set(name, on) { pad.buttons[names.indexOf(name)] = { pressed: on, value: on ? 1 : 0 }; },
+        axes(lx, ly, rx, ry) { pad.axes = [lx, ly, rx, ry]; },
+      };
+    });
+    const set = (name, on) => page.evaluate(([n, v]) => window.__pad.set(n, v), [name, on]);
+    const axes = (...a) => page.evaluate((v) => window.__pad.axes(...v), a);
+    const tap = async (name) => { await set(name, true); await page.waitForTimeout(250); await set(name, false); await page.waitForTimeout(250); };
+    // Put the controller's pointer on a control with the sticks' own path: the d-pad and left stick are slow to aim in a test,
+    // so steer until the pointer is inside the control.
+    const pointAt = async (selector) => {
+      let box = null;
+      for (let i = 0; i < 20 && !box; i++) box = await page.locator(selector).first().boundingBox(); // the build bar is rebuilt every second
+      if (!box) throw new Error(`not on screen: ${selector}`);
+      const goal = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      for (let i = 0; i < 200; i++) {
+        const at = await page.evaluate(() => { const m = /translate\(([\d.]+)px, ([\d.]+)px\)/.exec(document.getElementById('pad-cursor').style.transform); return m ? { x: +m[1], y: +m[2] } : { x: innerWidth / 2, y: innerHeight / 2 }; });
+        const dx = goal.x - at.x, dy = goal.y - at.y, d = Math.hypot(dx, dy);
+        if (d < Math.min(box.width, box.height) / 3 + 2) { await axes(0, 0, 0, 0); return; }
+        const k = Math.min(1, 0.25 + d / 600);
+        await axes((dx / d) * k, (dy / d) * k, 0, 0);
+        await sleep(40);
+        await axes(0, 0, 0, 0);
+      }
+      throw new Error(`the pointer never reached ${selector}`);
+    };
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+    await page.goto(base);
+    await page.waitForSelector('#play-solo', { timeout: 30000 });
+    await tap('Down'); // wakes the pad: the pointer shows
+    if (await page.evaluate(() => document.getElementById('pad-cursor').hidden)) throw new Error('no controller pointer on the menu');
+    for (let i = 0; i < 4 && await page.locator('.ob-back:not([hidden])').count(); i++) await tap('B'); // the first-visit welcome
+    await pointAt('#play-solo');
+    await tap('A');
+    await page.waitForFunction(() => window.starfall?.game?.mode === 'dead', null, { timeout: 60000 });
+    await page.waitForTimeout(1000);
+    await tap('X'); // deploy
+    await fastForward(page, 40);
+    await page.waitForFunction(() => window.starfall.game.mode === 'soldier' && window.starfall.game.soldier.alive, null, { timeout: 30000 });
+    await page.waitForTimeout(500);
+    const state = () => page.evaluate(() => { const g = window.starfall.game, s = g.soldier; return { x: s.pos.x, z: s.pos.z, yaw: s.yaw, zoom: s.rig.zoomTarget, cursor: !document.getElementById('pad-cursor').hidden }; });
+    await page.evaluate(() => { window.__shots = 0; const g = window.starfall.game, send = g.net.send.bind(g.net); g.net.send = (m) => { if (m.t === 'shot' || m.t === 'swing') window.__shots++; send(m); }; });
+    const before = await state();
+    if (before.cursor) throw new Error('the pointer stays on screen while fighting');
+    await axes(0, -1, 0, 0); await page.waitForTimeout(1200); await axes(0, 0, 0.9, 0); await page.waitForTimeout(600); await axes(0, 0, 0, 0);
+    const after = await state();
+    if (Math.hypot(after.x - before.x, after.z - before.z) < 2) throw new Error(`the left stick did not move the soldier: ${JSON.stringify([before, after])}`);
+    if (Math.abs(after.yaw - before.yaw) < 0.3) throw new Error(`the right stick did not turn the view: ${JSON.stringify([before, after])}`);
+    await set('RT', true); await page.waitForTimeout(1500); await set('RT', false);
+    if (!(await page.evaluate(() => window.__shots))) throw new Error('RT did not attack');
+    await tap('R3');
+    if ((await state()).zoom <= 0) throw new Error('R3 did not zoom out');
+    await page.screenshot({ path: path.join(out, 'gamepad-soldier.png') });
+    await tap('Start');
+    await page.waitForSelector('#game-menu:not([hidden])', { timeout: 5000 });
+    await pointAt('[data-gm="settings"]');
+    await tap('A');
+    await page.waitForSelector('.cb-backdrop:not([hidden]) .cb-pad', { timeout: 5000 });
+    await page.screenshot({ path: path.join(out, 'gamepad-settings.png') });
+    await tap('B');
+    await page.waitForSelector('#game-menu:not([hidden])', { timeout: 5000 });
+    await tap('B');
+    await page.waitForSelector('#game-menu', { state: 'hidden', timeout: 5000 });
+    await tap('Down'); // gear window
+    await page.waitForSelector('.inv-backdrop:not([hidden])', { timeout: 5000 });
+    await tap('B');
+    await page.waitForSelector('.inv-backdrop', { state: 'hidden', timeout: 5000 });
+
+    // Holding d-pad left opens the team commands: A moves the highlight, letting go sends it.
+    await page.evaluate(() => { window.__cmds = []; const g = window.starfall.game, send = g.net.send.bind(g.net); g.net.send = (m) => { if (m.t === 'cmd') window.__cmds.push(m.k); send(m); }; });
+    await set('Left', true);
+    await page.waitForSelector('.cu-menu:not([hidden])', { timeout: 8000 });
+    await tap('A'); await tap('A'); // second entry: defend
+    await set('Left', false);
+    await page.waitForFunction(() => window.__cmds.includes('defend'), null, { timeout: 8000 })
+      .catch(async () => { throw new Error(`the held command menu sent ${await page.evaluate(() => window.__cmds.join())}`); });
+
+    // Holding X repairs a damaged building, as holding E does.
+    const by = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      m.workers.order(me.team, null, { k: 'hold' });
+      m.teams[me.team].flux = 900;
+      for (const q of m.players.values()) if (q !== me) { q.pos.x = -200; q.pos.z = -200; }
+      const s = [...m.structures.values()].find((q) => q.team === me.team && q.type === 'sentry' && q.progress >= 1);
+      s.hp = s.maxHp * 0.7; m.dirty.add(s.id);
+      const d = Math.hypot(s.x, s.z) || 1;
+      me.pos.x = s.x - s.x / d * 3.5; me.pos.z = s.z - s.z / d * 3.5; me.pos.y = m.terrain.heightAt(me.pos.x, me.pos.z) + 0.2; me.vel.x = me.vel.z = 0; me.lastHurt = -99;
+      me.hp = me.maxHp;
+      g.soldier.pos.set(me.pos.x, me.pos.y, me.pos.z);
+      g.soldier.yaw = Math.atan2(-(s.x - me.pos.x), -(s.z - me.pos.z));
+      return m.construction.stats.repairedBySoldiers;
+    });
+    await page.waitForFunction(() => /Hold to repair/.test(window.starfall.game.systems.find((x) => x.id === 'construction').state.text ?? ''), null, { timeout: 8000 })
+      .catch(async () => { throw new Error(`no repair prompt: ${JSON.stringify(await page.evaluate(() => { const g = window.starfall.game, me = g.net.match.players.get(g.myId); return { mode: g.mode, alive: me.alive, paused: g.gameMenu?.open, text: g.systems.find((x) => x.id === 'construction').state.text, at: [me.pos.x, me.pos.z, g.soldier.pos.x, g.soldier.pos.z], inv: !!document.querySelector('.inv-prompt:not([hidden])'), gth: !!document.querySelector('.gth-prompt:not([hidden])'), sentry: [...g.net.match.structures.values()].filter((q) => q.team === me.team && q.type === 'sentry').map((q) => [q.x, q.z, q.hp, q.maxHp, q.progress]) }; }))}`); });
+    await set('X', true);
+    await page.waitForFunction((n) => window.starfall.game.net.match.construction.stats.repairedBySoldiers > n + 5, by, { timeout: 15000 });
+    await set('X', false);
+
+    // The hotbar page in Settings: A picks an action and a slot, X (right click) clears the slot.
+    await page.goto(base);
+    await page.waitForSelector('#menu-nav .ui-tab[data-tab="settings"]', { timeout: 30000 });
+    await tap('Down');
+    for (let i = 0; i < 4 && await page.locator('.ob-back:not([hidden])').count(); i++) await tap('B');
+    await pointAt('#menu-nav .ui-tab[data-tab="settings"]');
+    await tap('A');
+    await page.waitForSelector('.hb-panel .hb-bar', { timeout: 5000 });
+    const slotHas = () => page.evaluate(() => !!document.querySelector('.hb-bar [data-slot="4"] .ab-icon'));
+    await pointAt('.hb-book .ab-entry');
+    await tap('A');
+    await pointAt('.hb-bar [data-slot="4"]');
+    await tap('A');
+    if (!(await slotHas())) throw new Error('A did not put the action on the slot');
+    await tap('X');
+    if (await slotHas()) throw new Error('X did not clear the slot');
+
+    // The practice yard: Back brings out the pointer, the setup sheet's lists change with the d-pad, B closes it.
+    await page.goto(`${base}/`);
+    await setPrefs(page, { role: 'soldier', yardMode: 'dummy', nolock: true });
+    await page.goto(`${base}/`);
+    await page.waitForSelector('#play-duel', { timeout: 30000 });
+    await tap('Down');
+    for (let i = 0; i < 4 && await page.locator('.ob-back:not([hidden])').count(); i++) await tap('B');
+    await page.locator('#play-duel').scrollIntoViewIfNeeded();
+    await pointAt('#play-duel');
+    await tap('A');
+    await page.waitForFunction(() => window.starfall?.game?.mode === 'soldier' && window.starfall.game.soldier.alive, null, { timeout: 60000 });
+    await page.waitForSelector('#practice-panel', { timeout: 15000 });
+    await tap('Back');
+    await pointAt('#practice-panel button');
+    await tap('A');
+    await page.waitForSelector('.pr-sheet:not([hidden])', { timeout: 5000 });
+    const picked = () => page.evaluate(() => [...document.querySelectorAll('.pr-sheet select')].map((s) => s.selectedIndex).join());
+    const was = await picked();
+    await pointAt('.pr-sheet select >> nth=1');
+    await tap('Right');
+    if (await picked() === was) throw new Error('the d-pad did not change the list');
+    await page.screenshot({ path: path.join(out, 'gamepad-practice.png') });
+    await tap('B');
+    await page.waitForSelector('.pr-sheet', { state: 'hidden', timeout: 5000 });
+
+    // The commander's view: pan, turn, zoom, and place a building from the build bar.
+    await setPrefs(page, { role: 'commander', team: 1, size: 3 });
+    await page.goto(`${base}/?solo`);
+    await page.waitForFunction(() => window.starfall?.game?.mode === 'commander', null, { timeout: 60000 });
+    await page.waitForTimeout(1500);
+    const cam = () => page.evaluate(() => { const c = window.starfall.game.commanderCtl; return { x: c.target.x, y: c.target.y, yaw: c.yaw, h: c.height, placing: c.placing?.type ?? null }; });
+    const c0 = await cam();
+    await axes(0, 0, 0, -1); await set('LB', true); await set('LT', true); await page.waitForTimeout(800);
+    await axes(0, 0, 0, 0); await set('LB', false); await set('LT', false); await page.waitForTimeout(300);
+    const c1 = await cam();
+    if (Math.hypot(c1.x - c0.x, c1.y - c0.y) < 5 || c1.yaw === c0.yaw || c1.h <= c0.h) throw new Error(`pan, turn or zoom did nothing: ${JSON.stringify([c0, c1])}`);
+    await page.waitForSelector('#cmdbar button:visible', { timeout: 30000 });
+    await pointAt('#cmdbar button:visible');
+    await tap('A');
+    if (!(await cam()).placing) throw new Error('A on a build button did not start placing');
+    await page.screenshot({ path: path.join(out, 'gamepad-commander.png') });
+    await tap('B');
+    if ((await cam()).placing) throw new Error('B did not cancel the building');
+  });
+
   await scenario(browser, 'commander-mark', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'commander', team: 1, size: 3 });

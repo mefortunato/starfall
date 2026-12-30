@@ -79,6 +79,7 @@ export const ACTION_ICONS = Object.freeze({
   smear: '<path d="M4 20V9l6-4v15z"/><path d="M13 8q3-3 5 0t4 0M13 13q3-3 5 0t4 0M13 18q3-3 5 0t4 0"/>', // a wall and what steams off it
   scrub: '<path d="M4 20V9l6-4v15z"/><path d="M13 7l8 10M21 7l-8 10"/>', // the wall without it
   repair: '<path d="M14.5 9.500L4 20" stroke-width="2.6"/><path d="M20.500 6.500a5 5 0 0 1-6.500 5 5 5 0 0 1-3-6.500l3 3 2.500-.500.500-2.500-3-3a5 5 0 0 1 6.500 4.500z"/>', // a wrench
+  depot: '<path d="M3 10l9-6 9 6"/><path d="M5 10v10h14V10"/><path d="M12 12l3 3-3 3-3-3z"/>', // a shed and a crystal
   build: '<rect x="11" y="2.5" width="10" height="5" rx="1" transform="rotate(45 16 5)"/><path d="M13.8 10.2L4 20" stroke-width="2.6"/>', // a hammer
 
   // ---------------------------------------------------------------- weapons (the weapon-select slots)

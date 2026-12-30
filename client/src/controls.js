@@ -47,6 +47,8 @@ export class Controls {
     this.autorun = false;
     this.swingAssist = loadSwingAssist();
     this.assist = newSwingAssist();
+    this.padActive = false;    // a controller is in use (gamepad.js): aiming needs no pointer lock
+    this.pad = { fwd: 0, strafe: 0, jump: false, sprint: false }; // its analog move (-1..1), jump and sprint toggle
     this.sprintArmed = false;
     this.sprintMoved = false;  // toggle mode: the soldier has moved since the sprint was switched on
     // Pointer lock hides the cursor and gives raw mouse deltas; `localStorage starfall.nolock = true` turns it off (the cursor
@@ -86,6 +88,7 @@ export class Controls {
   /** Let go of everything (chat opened, died, window lost focus): held keys, the locked cursor. */
   releaseAll() {
     this.keys.clear();
+    Object.assign(this.pad, { fwd: 0, strafe: 0, jump: false, sprint: false });
     if (this.sprintMode === 'hold') this.sprint = false; // a held sprint key is lost with the focus
     this.unlock();
   }
@@ -169,6 +172,7 @@ export class Controls {
       case 'targetSelf': t.self(); return true;
       case 'healNext': g.teamWindow?.aimNextLowest(); return true;
       case 'markFocus': g.focusMarks?.markCurrent(); return true;
+      case 'markSquad': g.focusMarks?.markCurrent(true); return true;
       case 'clearTarget': return t.clear() || e?.code !== 'Escape'; // Esc with no aim is left for the game menu (systems/game-menu.js)
       case 'autorun': this.autorun = !this.autorun; return true;
       case 'resetCamera': this.rig.reset(); return true;
@@ -210,8 +214,9 @@ export class Controls {
     const s = this.g.soldier;
     if (!this.active) return { wx: 0, wz: 0, sprint: false, jump: false, moving: false };
     const D = (c) => (this.down_(c) ? 1 : 0);
-    let fwd = D('forward') - D('back');
-    const strafe = D('strafeRight') - D('strafeLeft');
+    const clamp1 = (v) => Math.max(-1, Math.min(1, v));
+    let fwd = clamp1(D('forward') - D('back') + this.pad.fwd);
+    const strafe = clamp1(D('strafeRight') - D('strafeLeft') + this.pad.strafe);
     if (fwd !== 0 || strafe !== 0) this.autorun = false;
     this.assistSwing(dt);
     if (this.autorun) fwd = Math.max(fwd, 1);
@@ -223,6 +228,7 @@ export class Controls {
     if (this.sprintMode === 'toggle') { // a toggled sprint ends when you stop moving (not before you start)
       if (len > 0) this.sprintMoved = true; else if (this.sprintMoved) { this.sprint = false; this.sprintMoved = false; }
     }
-    return { wx, wz, sprint: this.sprint && !noSprint, jump: this.down_('jump'), moving: len > 0 };
+    if (len === 0) this.pad.sprint = false; // the stick's sprint lasts until you stop
+    return { wx, wz, sprint: (this.sprint || this.pad.sprint) && !noSprint, jump: this.down_('jump') || this.pad.jump, moving: len > 0 };
   }
 }

@@ -12,10 +12,11 @@ Work runs as threads in one Claude project, one branch and pull request per thre
 
 Built, but not yet judged by people:
 
+- Controller: stick speed and button layout on a real gamepad (no aim assist for sticks).
 - Feel: movement, swing assist, melee units, profession extras, the perk picker and card numbers.
 - Balance: races one on one, war room (assault bonus, supply, early attention), feint and lodestone tuning, how easily wiretaps
   are found, repairing with E (speed, price), the contribution score, Window Intel and Deep Scan modules,
-  cosmetic unlock thresholds.
+  cosmetic unlock thresholds, soldier depots, ore packs and the gather order (§17.7: prices, reach, AI order rate).
 - Maps and first contact: lane widths and gate chokes, The Braid, the training match with real beginners.
 - Sound: the soundtrack (track matching, loop seams, when battle music starts and stops).
 - Frame rate on a real graphics card (High) and a Chromebook (Low).
@@ -31,7 +32,7 @@ Built, but not yet judged by people:
   Breaching Blow when in reach but seldom get there. A lone bot clears nests better without the Lure than with it, and the
   flank nest targets (DESIGN §17.11) are not met (`tools/solo-clear.mjs`).
 - Weapon mods: `swapSpeed` does nothing, because switching has no delay.
-- Online: no auto-reconnect, no draining of matches before a restart, no account-wide ban or report review screen, no friends
+- Online: no account-wide ban or report review screen, no friends
   list, no viewing other players or leaderboards.
 - Gate: `npm run gate` should pass without flakes before a release.
 - Cleanup: drop the unused Dino from `creatures.glb` at its next rebuild (needs the raw pack).

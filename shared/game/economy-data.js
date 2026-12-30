@@ -78,6 +78,36 @@ export const ECONOMY = {
 };
 
 /**
+ * Bigger ore packs: a soldier buys them with their own credits at the stronghold services, one level at a time, and keeps them
+ * for the whole match (death does not lose them). A bigger pack also means more ore at risk. Level 0 is ECONOMY.carry.capacity.
+ */
+export const PACKS = [
+  { name: 'Large ore pack', capacity: 150, cost: 60 },
+  { name: 'Hauling frame', capacity: 200, cost: 120 },
+];
+
+/**
+ * An Ore Depot set up by a soldier: the action `item.depot` near a seam that no drop-off covers. The soldier pays `cost` of their
+ * own credits (never the team's flux), and a construction site appears that soldiers or workers build. It counts toward the team's
+ * depot limit (STRUCTURES.depot.max). Cancelling or demolishing it pays no flux; its buyer gets `refund` of the credits back.
+ */
+export const SOLDIER_DEPOT = {
+  cost: 100,                // credits
+  reach: 20,                // m from a seam's centre the soldier may set it up
+  cover: 45,                // m: not while a depot, a depot site or the stronghold is this near the seam
+  rings: [15, 18, 22],      // m from the seam it is placed at (outside gathering reach, so the two keys never clash)
+  angles: 16,               // spots tried per ring, nearest the soldier's side first
+  clear: 1.5,               // m beyond its footprint no soldier may stand
+  perSoldier: 1,            // standing (or unfinished) depots one soldier may own
+  cast: 3,                  // s
+  cooldown: 30,             // s after a use
+  refund: 0.5,              // share of the credits back when the commander removes it
+};
+
+/** Bots and gathering: who buys packs and sets up depots keeps this many credits over the price. */
+export const BOT_QUARTERMASTER = { packReserve: 60, depotReserve: 20, depotAfter: 240 }; // depotAfter (s): the commander gets the first go at depots
+
+/**
  * The AI commander's ore plan (N6d, commander.js oreThink): how many workers it hires by its flux, where it puts depots and when it
  * moves its standing gatherer off a contested seam.
  */
@@ -92,15 +122,22 @@ export const BOT_ORE = {
     hostileSafe: 45 },      // m: no awake Vey or enemy soldier this near the seam
   // Contested seam: an enemy soldier within `threat` m of the seam a worker is ordered to gather at moves it to the safest seam.
   contested: { threat: 40 },
+  // Gather orders: a poor AI commander tells one bot soldier at a time to gather (the same order a person's commander gives).
+  order: { belowFlux: 250, every: 60, minTime: 120, minBots: 3 }, // not in the opening, and not from a squad smaller than minBots
 };
 
 export const GATHER_ID = 'item.gather';
+export const DEPOT_ID = 'item.depot';
 
 /** The action record (the client's action bar reads ACTION_LIST). kind 'perk' = only through the system's provider (near a seam). */
 export const ACTION_LIST = [{
   id: GATHER_ID, name: 'Gather Ore', kind: 'perk', icon: 'gather', target: 'self', gcd: false, cooldown: ECONOMY.gather.cooldown,
   cast: ECONOMY.gather.cast, castBreak: 'both',
-  desc: `Stand at an ore seam for ${ECONOMY.gather.cast} s to take a load of ore. Carry up to ${ECONOMY.carry.capacity}, slowed ${Math.round((1 - ECONOMY.carry.fullSpeed) * 100)}% and unable to sprint while full; walk it to your stronghold to pay the team's flux. Moving or being hit stops it; a killed carrier drops the ore.`,
+  desc: `Stand at an ore seam for ${ECONOMY.gather.cast} s to take a load of ore. Carry up to ${ECONOMY.carry.capacity}, slowed ${Math.round((1 - ECONOMY.carry.fullSpeed) * 100)}% and unable to sprint while full; walk it to your stronghold to pay the team's flux. Moving or being hit stops it; a killed carrier drops the ore. Bigger ore packs are sold at the stronghold.`,
+}, {
+  id: DEPOT_ID, name: 'Set Up Depot', kind: 'perk', icon: 'depot', target: 'self', gcd: false, cooldown: SOLDIER_DEPOT.cooldown,
+  cast: SOLDIER_DEPOT.cast, castBreak: 'both',
+  desc: `Near an ore seam with no drop-off, pay ${SOLDIER_DEPOT.cost} of your own credits to start an Ore Depot. You or a Hauler then have to build it; your team delivers ore there.`,
 }];
 
 export const ECONOMY_TEXT = {
@@ -112,5 +149,16 @@ export const ECONOMY_TEXT = {
   delivered: (n) => `Delivered ${n} ore: +${n} flux`,
   picked: (n) => `Picked up ${n} ore`,
   dropped: 'You dropped your ore',
+  pack: (name, cap) => `${name}: you now carry ${cap} ore`,
+  packAtBase: 'Ore packs are sold at your stronghold',
+  packMax: 'You have the biggest ore pack',
+  packPoor: (n) => `Not enough credits: that costs \u00a4 ${n}.`,
+  depotPlaced: (who) => `${who} set up an Ore Depot site: it needs a builder`,
+  depotStarted: 'Depot site placed: walk to it and hold E to build',
+  depot: {
+    far: 'Move near an ore seam to set up a depot', covered: 'A drop-off is already near this seam',
+    max: 'Your team has all the depots it can', own: 'You already have a depot up',
+    poor: `A depot costs \u00a4 ${SOLDIER_DEPOT.cost}`, room: 'No room for a depot here',
+  },
   cancelled: { damage: 'Gathering interrupted: you were hit', move: 'Gathering interrupted: you moved', cancel: 'Gathering cancelled', dead: '', weapon: 'Gathering interrupted' },
 };
