@@ -89,4 +89,11 @@ export const LOBBY_TEXT = {
   playing: 'You are playing in this battle, so you cannot watch it. If somebody else on your network is playing, their seat blocks this too.',
   crowded: 'That match has all the spectators it can take.',
   nowatch: 'Watching is off on this server.',
+  updating: 'The server is about to restart for an update, so no new match can start. Try again in a few minutes, or play solo.',
+};
+
+/** What the people in a match are told while an update waits for them (lobby.js drain, config drainMinutes). */
+export const DRAIN_TEXT = {
+  waiting: 'A game update is ready. The server will restart after this match.',
+  over: 'The server restarts for the game update in about half a minute.',
 };
