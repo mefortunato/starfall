@@ -366,7 +366,7 @@ const draftLine = () => {
   const fates = {};
   for (const b of r?.brought ?? []) fates[b.fate] = (fates[b.fate] || 0) + 1;
   return `  draft (P5.3): ${d.done ? 'done' : `STUCK in ${d.phase}`} in ${s.seconds} s | pool ${s.pool} (found ${s.poolFound}, brought ${s.poolBrought}) | drafters ${s.drafters} (${s.humans} people, ${s.bots} bots) `
-    + `| contribution: ${s.contrib.captures} captures, ${s.contrib.defences} defences, ${s.contrib.aliens} alien kills, ${Math.round(s.contrib.healed)} hp healed, ${Math.round(s.contrib.repaired)} hp repaired `
+    + `| contribution: ${s.contrib.captures} captures, ${s.contrib.defences} defences, ${s.contrib.aliens} alien kills, ${Math.round(s.contrib.healed)} hp healed, ${Math.round(s.contrib.repaired)} hp repaired, ${Math.round(s.contrib.dominance)} soldier dominance `
     + `| picks ${s.picks} (${s.auto} automatic, ${s.botPicks} by bots, ${rated} to keep) | brought items ${s.brought} (fates ${fmt(fates)}) | winner order ${m.draft.state().order.slice(0, 3).map((o) => `${o.name}:${o.score}`).join(' ') || '-'}`;
 };
 console.log(draftLine());
