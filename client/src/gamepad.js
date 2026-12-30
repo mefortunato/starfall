@@ -8,12 +8,12 @@
 import './gamepad.css';
 import { AIM_UI } from './aim-ui-data.js';
 import { CONTROLS } from './controls-data.js';
-import { PAD } from './gamepad-data.js';
+import { PAD, EXTRA_PANELS } from './gamepad-data.js';
 import {
   stick, curved, buttonsDown, soldierAction, keyOf, nextZoom, nextInDirection, loadPadPrefs,
 } from './gamepad-logic.js';
 
-const PANELS = AIM_UI.panels.map((s) => `${s}:not([hidden])`).join(', ');
+const PANELS = [...AIM_UI.panels, ...EXTRA_PANELS].map((s) => `${s}:not([hidden])`).join(', ');
 const CLICKABLE = 'button, a[href], input, select, textarea, summary, [role=button], [role=tab]';
 
 export function mountGamepad(getGame) {
@@ -55,16 +55,21 @@ export function mountGamepad(getGame) {
     el = el.closest(CLICKABLE) ?? el;
     mouse(el, 'mousedown', button);
     mouse(el, 'mouseup', button);
-    if (button !== 0) return null;
-    if (el.tagName === 'SELECT') { // a synthetic click cannot open the list: step through it
-      el.selectedIndex = (el.selectedIndex + 1) % el.options.length;
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-      return null;
-    }
+    if (button !== 0) { mouse(el, 'contextmenu', button); return null; } // clears a slot, drops an item
+    if (el.tagName === 'SELECT') { stepSelect(el, 1); return null; }
     el.focus?.({ preventScroll: true });
     mouse(el, 'click');
     return null;
+  }
+
+  const changed = (el) => {
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  /** A synthetic click cannot open a drop-down list: step through it (A, d-pad left and right). */
+  function stepSelect(el, by) {
+    el.selectedIndex = (el.selectedIndex + by + el.options.length) % el.options.length;
+    changed(el);
   }
 
   /** The buttons on screen that can be pressed now, with their centres. */
@@ -85,11 +90,9 @@ export function mountGamepad(getGame) {
 
   function jump(dir) {
     const el = under();
-    if (el?.type === 'range' && (dir === 'Left' || dir === 'Right')) {
-      if (dir === 'Right') el.stepUp(); else el.stepDown();
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.dispatchEvent(new Event('change', { bubbles: true }));
-      return;
+    if (dir === 'Left' || dir === 'Right') {
+      if (el?.type === 'range') { if (dir === 'Right') el.stepUp(); else el.stepDown(); changed(el); return; }
+      if (el?.tagName === 'SELECT') { stepSelect(el, dir === 'Right' ? 1 : -1); return; }
     }
     const list = targets(), i = nextInDirection(at, list, dir);
     if (i < 0) { scroll(el, dir === 'Down' ? 200 : dir === 'Up' ? -200 : 0); return; }
@@ -117,7 +120,7 @@ export function mountGamepad(getGame) {
 
   /** B: close what is open. */
   function back() {
-    if (pointer) pointer = false;
+    if (pointer && !document.querySelector(PANELS)) pointer = false; // a window opened with the pointer closes first
     else tap('Escape');
   }
 
@@ -142,13 +145,17 @@ export function mountGamepad(getGame) {
       case 'A': return press(0);
       case 'B': back(); return null;
       case 'X':
-        if (game?.mode === 'commander') return press(2);
-        if (game?.mode === 'dead') tap('Space'); // deploy
-        return null;
+        if (context !== 'commander' && game?.mode === 'dead') { tap('Space'); return null; } // deploy
+        return press(2);
       case 'Start': gameMenuButton(); return null;
       case 'Back': if (pointer) pointer = false; return null;
       case 'Up': case 'Down': case 'Left': case 'Right': jump(button); return null;
       default: break;
+    }
+    if (game?.mode === 'dead' || game?.mode === 'spectate') { // change who is watched; follow a teammate or fly free
+      if (button === 'LB') return hold({ code: 'ArrowLeft' });
+      if (button === 'RB') return hold({ code: 'ArrowRight' });
+      if (button === 'Y') return hold({ code: game.mode === 'dead' ? 'KeyV' : 'Space' });
     }
     if (context !== 'commander') return null;
     if (button === 'Y') return hold({ code: 'Space' });

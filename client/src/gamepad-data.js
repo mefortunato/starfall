@@ -3,6 +3,9 @@
 
 export const BUTTONS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right'];
 
+// Windows on top of the ones that already free the mouse (AIM_UI.panels): while one is open the pad moves the pointer.
+export const EXTRA_PANELS = ['.pr-sheet', '.so-back'];
+
 export const PAD = {
   deadzone: 0.16,          // stick travel ignored around the centre
   press: 0.4,              // a trigger counts as pressed past this
@@ -43,7 +46,8 @@ export const HELP = {
   ],
   'Menus and windows': [
     ['Left stick', 'Move the pointer'], ['D-pad', 'Jump to the next button'], ['A / B', 'Click / close or back'],
-    ['Right stick', 'Scroll'], ['X (waiting to deploy)', 'Deploy'],
+    ['Right stick', 'Scroll'], ['X', 'Right click (clear a slot, drop an item); deploys while waiting'],
+    ['D-pad left / right on a list or slider', 'Change it'], ['LB / RB, Y (dead or watching)', 'Change who you watch, follow or fly'],
   ],
   Commander: [
     ['Left stick', 'Pointer (the screen edge pans)'], ['Right stick', 'Pan'], ['LB / RB', 'Turn'], ['LT / RT', 'Zoom out / in'],

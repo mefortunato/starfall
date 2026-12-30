@@ -3888,6 +3888,69 @@ try {
     await tap('B');
     await page.waitForSelector('.inv-backdrop', { state: 'hidden', timeout: 5000 });
 
+    // Holding X repairs a damaged building, as holding E does.
+    const by = await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      m.workers.order(me.team, null, { k: 'hold' });
+      m.teams[me.team].flux = 900;
+      for (const q of m.players.values()) if (q !== me) { q.pos.x = -200; q.pos.z = -200; }
+      const s = [...m.structures.values()].find((q) => q.team === me.team && q.type === 'sentry' && q.progress >= 1);
+      s.hp = s.maxHp * 0.7; m.dirty.add(s.id);
+      const d = Math.hypot(s.x, s.z) || 1;
+      me.pos.x = s.x - s.x / d * 3.5; me.pos.z = s.z - s.z / d * 3.5; me.pos.y = m.terrain.heightAt(me.pos.x, me.pos.z) + 0.2; me.vel.x = me.vel.z = 0; me.lastHurt = -99;
+      me.hp = me.maxHp;
+      g.soldier.pos.set(me.pos.x, me.pos.y, me.pos.z);
+      g.soldier.yaw = Math.atan2(-(s.x - me.pos.x), -(s.z - me.pos.z));
+      return m.construction.stats.repairedBySoldiers;
+    });
+    await page.waitForFunction(() => /Hold to repair/.test(window.starfall.game.systems.find((x) => x.id === 'construction').state.text ?? ''), null, { timeout: 8000 })
+      .catch(async () => { throw new Error(`no repair prompt: ${JSON.stringify(await page.evaluate(() => { const g = window.starfall.game, me = g.net.match.players.get(g.myId); return { mode: g.mode, alive: me.alive, paused: g.gameMenu?.open, text: g.systems.find((x) => x.id === 'construction').state.text, at: [me.pos.x, me.pos.z, g.soldier.pos.x, g.soldier.pos.z], inv: !!document.querySelector('.inv-prompt:not([hidden])'), gth: !!document.querySelector('.gth-prompt:not([hidden])'), sentry: [...g.net.match.structures.values()].filter((q) => q.team === me.team && q.type === 'sentry').map((q) => [q.x, q.z, q.hp, q.maxHp, q.progress]) }; }))}`); });
+    await set('X', true);
+    await page.waitForFunction((n) => window.starfall.game.net.match.construction.stats.repairedBySoldiers > n + 5, by, { timeout: 15000 });
+    await set('X', false);
+
+    // The hotbar page in Settings: A picks an action and a slot, X (right click) clears the slot.
+    await page.goto(base);
+    await page.waitForSelector('#menu-nav .ui-tab[data-tab="settings"]', { timeout: 30000 });
+    await tap('Down');
+    for (let i = 0; i < 4 && await page.locator('.ob-back:not([hidden])').count(); i++) await tap('B');
+    await pointAt('#menu-nav .ui-tab[data-tab="settings"]');
+    await tap('A');
+    await page.waitForSelector('.hb-panel .hb-bar', { timeout: 5000 });
+    const slotHas = () => page.evaluate(() => !!document.querySelector('.hb-bar [data-slot="4"] .ab-icon'));
+    await pointAt('.hb-book .ab-entry');
+    await tap('A');
+    await pointAt('.hb-bar [data-slot="4"]');
+    await tap('A');
+    if (!(await slotHas())) throw new Error('A did not put the action on the slot');
+    await tap('X');
+    if (await slotHas()) throw new Error('X did not clear the slot');
+
+    // The practice yard: Back brings out the pointer, the setup sheet's lists change with the d-pad, B closes it.
+    await page.goto(`${base}/`);
+    await setPrefs(page, { role: 'soldier', yardMode: 'dummy', nolock: true });
+    await page.goto(`${base}/`);
+    await page.waitForSelector('#play-duel', { timeout: 30000 });
+    await tap('Down');
+    for (let i = 0; i < 4 && await page.locator('.ob-back:not([hidden])').count(); i++) await tap('B');
+    await page.locator('#play-duel').scrollIntoViewIfNeeded();
+    await pointAt('#play-duel');
+    await tap('A');
+    await page.waitForFunction(() => window.starfall?.game?.mode === 'soldier' && window.starfall.game.soldier.alive, null, { timeout: 60000 });
+    await page.waitForSelector('#practice-panel', { timeout: 15000 });
+    await tap('Back');
+    await pointAt('#practice-panel button');
+    await tap('A');
+    await page.waitForSelector('.pr-sheet:not([hidden])', { timeout: 5000 });
+    const picked = () => page.evaluate(() => [...document.querySelectorAll('.pr-sheet select')].map((s) => s.selectedIndex).join());
+    const was = await picked();
+    await pointAt('.pr-sheet select >> nth=1');
+    await tap('Right');
+    if (await picked() === was) throw new Error('the d-pad did not change the list');
+    await page.screenshot({ path: path.join(out, 'gamepad-practice.png') });
+    await tap('B');
+    await page.waitForSelector('.pr-sheet', { state: 'hidden', timeout: 5000 });
+
     // The commander's view: pan, turn, zoom, and place a building from the build bar.
     await setPrefs(page, { role: 'commander', team: 1, size: 3 });
     await page.goto(`${base}/?solo`);
