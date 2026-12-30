@@ -23,7 +23,7 @@ const ALONG = { cutA: [0.86, -0.50, 0.1], cutB: [-0.97, -0.18, 0.1], riseA: [0.7
 const AS = { slam: 'heavy' }, asSwing = (k) => AS[k] ?? (U.colors[k] ? k : null);
 
 export default function guard(game) {
-  let on = false, held = false, keyHeld = false, askedGuard = 0, askedSwing = 0, cueT = 0;
+  let on = false, held = false, keyHeld = false, askedGuard = 0, askedSwing = 0, toldLag = 0, cueT = 0;
   const bodies = new Map();       // id → { guardAt, swing: { kind, at, until }, staggerUntil, look: { body, view } } (performance.now() ms)
   const of = (id) => { let b = bodies.get(id); if (!b) bodies.set(id, b = { guardAt: null, swing: null, staggerUntil: 0, look: {} }); return b; };
   const mine = () => `p${game.myId}`;
@@ -227,6 +227,8 @@ export default function guard(game) {
     frame(dt) {
       if (!on) return;
       const now = performance.now(), me = of(mine());
+      // what the match needs to judge my swings and guard as my screen shows them (shared/game/systems/guard.js)
+      if (game.ping != null && now - toldLag > U.lagEvery) { toldLag = now; game.net.send({ t: 'lag', rtt: game.ping / 1000, view: game.viewDelay() / 1000 }); }
       if (!inFight()) held = keyHeld = false;
       if (held && me.guardAt === null && now - askedGuard > U.resend) { askedGuard = now; game.net.send({ t: 'guard', on: 1 }); }
       document.body.classList.toggle('staggered', now < me.staggerUntil);

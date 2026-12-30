@@ -2,6 +2,10 @@
 // Logic: systems/guard.js. A match can turn it off with `settings.guard: false`. Times in seconds.
 
 export const GUARD = {
+  // Lag compensation (guard.js): the most a client's report is believed. rtt: how far a guard press is dated back and a blow held
+  // for it; view: how far back the people under a swing are looked up; an rtt under `floor` counts as none.
+  lag: { rtt: 0.25, view: 0.22, floor: 0.03 },
+
   buffer: 0.2,              // s: a swing asked for this shortly before it is possible starts the moment it is (a held button keeps the exact pace)
   ranged: 0.5,              // x frontal ranged damage behind a guard
   creature: 0.35,           // x a creature's frontal melee damage behind a guard
