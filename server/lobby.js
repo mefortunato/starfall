@@ -14,7 +14,7 @@ import { TokenBucket, RateTable } from './limiter.js';
 import { createSpectators } from './spectate.js';
 import { createModeration } from './moderation.js';
 import { MODERATION_TEXT } from '../shared/moderation-data.js';
-import { SETTING_OPTIONS, CREATOR_FIELDS, SIZE, SETTING_DEFAULTS, RETIRED_SETTINGS, NAME, LOBBY, SPECTATE, LOBBY_TEXT } from './lobby-data.js';
+import { SETTING_OPTIONS, CREATOR_FIELDS, SIZE, SETTING_DEFAULTS, RETIRED_SETTINGS, NAME, LOBBY, SPECTATE, LOBBY_TEXT, DRAIN_TEXT } from './lobby-data.js';
 
 const DT = 1 / TICK_RATE;
 const ID = /^[a-z0-9]{1,12}$/;
@@ -95,6 +95,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
   let outcomes = outcomes0; // P5.3 (server/outcome.js): with it matches run the end-of-match draft and persist results; without it they never do
   let career = null; // server/career.js (with a database): match history
   let stopping = false; // the server is going down: nobody who drops now has walked out of a match
+  let draining = false; // an update is waiting (drain): matches being played finish, nothing new starts
   const entries = new Map();
   const moderation = createModeration({ store: reports, log });
   const createRate = new RateTable(cfg.createBurst ?? LOBBY.createBurst, (cfg.createPerMin ?? LOBBY.createPerMin) / 60);
@@ -180,8 +181,42 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     };
   }
 
+  /** A battle people are still in: not over, and somebody is seated (or they all dropped within the rejoin grace). */
+  function playing(e, t = wall()) {
+    if (e.closed || e.match.over || !e.seats.size) return false;
+    if ([...e.conns].some((c) => c.client?.player)) return true;
+    return e.emptySince !== null && t - e.emptySince < (cfg.emptyCloseSeconds ?? LOBBY.emptyCloseSeconds) * 1000;
+  }
+
+  const tell = (e, m) => { for (const c of [...e.conns, ...e.spectators.list()]) c.send({ t: 'sys', m }); };
+
+  /**
+   * How many matches a restart would still cut short: battles being played, and finished ones whose people have not had their
+   * end screen (the draft, its saving, and then as long as a finished match stays open).
+   */
+  function busy(t = wall()) {
+    let n = 0;
+    for (const e of entries.values()) {
+      if (e.closed || !e.seats.size) continue;
+      if (!e.match.over) { if (playing(e, t)) n++; continue; }
+      const seated = [...e.conns].some((c) => c.client?.player);
+      if (!seated && e.match.draft?.on && !e.settle) settleOnClose(e); // nobody left to draft: save it now
+      if (e.settle ? e.endedAt === null : seated && e.match.draft?.on && e.endedAt === null) n++;
+      else if (seated && e.endedAt !== null && t - e.endedAt < (cfg.endedCloseSeconds ?? LOBBY.endedCloseSeconds) * 1000) n++;
+    }
+    return n;
+  }
+
+  /** An update is waiting: from now on no match is created or restarted, and only a battle being played can be joined. */
+  function drain() {
+    if (draining) return;
+    draining = true;
+    for (const e of entries.values()) if (playing(e)) tell(e, DRAIN_TEXT.waiting);
+  }
+
   function attach(conn, e, announce = true) {
     conn.entry = e;
+    conn.admitted = draining ? e.matchId : null; // let in during a drain: the join that follows is good
     conn.client = e.match.addClient(conn.send);
     e.conns.add(conn);
     e.emptySince = null;
@@ -242,6 +277,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
 
   function canJoin(e, conn) {
     if (e.closed) return 'closed';
+    if (draining && !playing(e)) return 'updating';
     if (e.mod.banned(conn)) return 'kicked';
     if (e.spectators.locked(conn)) return 'watched';
     if (e.conns.size >= seatsOf(e) + 2) return 'full'; // every soldier seat and both commander seats
@@ -252,6 +288,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
 
   function create(conn, msg) {
     if (conn.entry) return err(conn, 'busyself');
+    if (draining) return err(conn, 'updating');
     if (!conn.account && !(cfg.guestCreate ?? LOBBY.guestCreate)) return err(conn, 'guest');
     const v = validateSettings(msg.settings);
     if (!v.ok) return err(conn, 'invalid', { field: v.field });
@@ -383,6 +420,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
       if (e.mod.banned(conn)) { outcomes?.release(ids, e.matchId); err(conn, 'kicked'); detach(conn); return false; } // (the account is only known by now)
       if (e.spectators.locked(conn)) { outcomes?.release(ids, e.matchId); err(conn, 'watched'); detach(conn); return false; } // checked here too: they may have signed in, or watched in another window, since they came in
       if (e.match.over || e.settle || e.closed) { outcomes?.release(ids, e.matchId); err(conn, 'closed'); detach(conn); return false; }
+      if (draining && conn.admitted !== e.matchId && !playing(e)) { outcomes?.release(ids, e.matchId); err(conn, 'updating'); detach(conn); return false; }
       if (conn.account?.id && [...e.seats.values()].some((s) => s.account === conn.account.id)) { outcomes?.release(ids, e.matchId); err(conn, 'busyself'); detach(conn); return false; }
       const place = seatFor(e, msg);
       if (!place) { outcomes?.release(ids, e.matchId); err(conn, 'full'); detach(conn); return false; }
@@ -395,7 +433,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
         throw x;
       }
       const pid = conn.client?.player?.id;
-      if (pid !== undefined) { e.mod.enter(conn); e.spectators.guard(); e.seats.set(pid, { account: conn.account?.id ?? null, bring: ids, joined: e.match.time }); outcomes?.remember(conn.account?.id ?? null, ids); } // P5.5: the newest loadout preset
+      if (pid !== undefined) { e.mod.enter(conn); e.spectators.guard(); e.seats.set(pid, { account: conn.account?.id ?? null, bring: ids, joined: e.match.time }); outcomes?.remember(conn.account?.id ?? null, ids); if (draining) conn.send({ t: 'sys', m: DRAIN_TEXT.waiting }); } // P5.5: the newest loadout preset
       else outcomes?.release(ids, e.matchId);
       return true;
     }
@@ -488,6 +526,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
           if (e.match.draft?.on) e.overAt = wall(); else e.endedAt = wall(); // with a draft the end screen starts when it is saved
           logAimFlags(e);
           recordEnd(e);
+          if (draining) tell(e, DRAIN_TEXT.over);
           log.matchEnd?.({ seed: e.seed, winner: e.match.over.winner, seconds: e.match.over.time, humans: humans(e) });
         }
         if (e.match.draft?.on && e.match.draft.done && !e.settle) settle(e);
@@ -539,7 +578,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     for (const e of [...entries.values()]) {
       if (e.match.over && e.overAt !== null && !e.settle && t - e.overAt >= (cfg.draftMaxSeconds ?? LOBBY.draftMaxSeconds) * 1000) { e.match.draft.finishNow(); settle(e); }
       if (e.isMain) {
-        if (e.match.over && e.endedAt !== null && t - e.endedAt >= cfg.restartDelay * 1000) restartMain(e);
+        if (e.match.over && e.endedAt !== null && !draining && t - e.endedAt >= cfg.restartDelay * 1000) restartMain(e);
         else if (!e.conns.size && e.emptySince !== null && e.seats?.size && t - e.emptySince >= (cfg.emptyCloseSeconds ?? LOBBY.emptyCloseSeconds) * 1000) {
           settleOnClose(e);
           restartMain(e);
@@ -552,7 +591,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
   }
 
   return {
-    handle, route, prepareBring, quickJoin, create, join, leave, drop, list, step, sweep, close, ensureMain, restartMain, stats,
+    handle, route, prepareBring, busy, drain, quickJoin, create, join, leave, drop, list, step, sweep, close, ensureMain, restartMain, stats,
     setOutcomes(o) { outcomes = o; },
     setCareer(c) { career = c; },
     /** Call before the sockets are closed on shutdown. */
@@ -561,6 +600,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     unbring(conn, items) { if (items?.length) outcomes?.release(items.map((i) => i.suid), conn.entry?.matchId); },
     /** Resolves when every result being written has been (before the database is closed). */
     async idle() { await Promise.allSettled([...entries.values()].map((x) => x.settle).filter(Boolean)); await outcomes?.idle(); await career?.idle(); },
+    get draining() { return draining; },
     get(id) { return entries.get(id) ?? null; },
     get size() { return entries.size; },
     get main() { return main; },

@@ -165,7 +165,7 @@ VM or run `sudo google_metadata_script_runner startup`.
 - **Update:** with continuous deployment (below) every merge to `main` deploys itself. By hand:
   `sudo /opt/starfall/deploy/update.sh <commit sha>` runs CI's image for that commit (also the way to roll back), and
   `sudo /opt/starfall/deploy/update.sh` with no argument builds the latest `main` on the VM. Either restarts and checks
-  `/healthz`; an online match in progress is cut off for the ~10 s restart.
+  `/healthz`; it waits for online matches in progress first (below).
 - **Logs:** `cd /opt/starfall/deploy && sudo docker compose logs -f starfall` (the JSON lines described below).
 - **Feedback reports:** in the `starfall-data` volume (`sudo docker compose exec starfall cat /data/feedback.jsonl`).
 - **Player reports:** next to them (`sudo docker compose exec starfall cat /data/reports.jsonl`): one line each, with the reason, both names (and accounts when signed in), the note and the reported player's recent chat. No addresses.
@@ -249,8 +249,14 @@ overhaul, a change that wipes or breaks what they had, or a milestone with relea
 - **The VM is reachable on port 22 from anywhere** (GitHub's runners have no fixed addresses). Key-only login is the
   norm; to close the port, put the runner and the VM on a private network (for example Tailscale's GitHub Action) and
   set `DEPLOY_HOST` to the VM's private name.
-- A deploy restarts the game container, which ends online matches in progress (solo play is not affected). Draining
-  (wait for matches to end before restarting) is not built yet.
+- A deploy waits for online matches in progress to end before it restarts the game container (solo play is not
+  affected). Players in a match are told an update is waiting. Until the restart no new match starts, but a match being
+  played can still be joined or rejoined. The wait ends 30 seconds after the last match (and its end-of-match draft), or
+  after 45 minutes. To change the limit, add `DRAIN_MINUTES=<n>` to `deploy/.env` (0 to 110; 0 restarts at once); it
+  takes effect from the deploy after the next one, since the running server keeps its own setting. While a deploy waits,
+  later ones queue behind it, and only the newest runs.
+- To restart without waiting (an urgent fix), on the server: `cd /opt/starfall/deploy && sudo docker compose kill -s
+  SIGINT starfall`.
 
 ## Health, logs, shutdown
 
@@ -260,6 +266,9 @@ overhaul, a change that wipes or breaks what they had, or a milestone with relea
   (result only), `error`. They never hold addresses, names, chat or report text. Let the host (systemd, Docker) keep them.
 - `SIGTERM` or `SIGINT` shuts down cleanly: new joins are refused, players are told and disconnected, then the process
   exits (forced after a few seconds).
+- With `DRAIN_MINUTES` above 0 (`deploy/compose.yaml` sets 45; elsewhere it is 0), `SIGTERM` first waits for matches to
+  end, and `/healthz` says `draining: true`. A second `SIGTERM`, or `SIGINT`, stops at once. Whatever runs the server
+  must allow that long before it kills it (Compose `stop_grace_period`, systemd `TimeoutStopSec`).
 
 ## Docker
 
