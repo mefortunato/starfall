@@ -418,6 +418,7 @@ const workersLine = () => {
 };
 console.log(staminaLine());
 console.log(gatherLine());
+if (m.soldierDepot) console.log(`  quartermaster: soldier depots ${m.soldierDepot.stats.placed} (bots ${m.soldierDepot.stats.bots}), ore packs bought ${m.gathering.stats.packs} (bots ${m.gathering.stats.bot.packs}), AI gather orders ${m.teams.map((t) => t.ai?.stats.gatherOrders ?? 0).join(' / ')}`);
 console.log(workersLine());
 // §17.21: production, the Warband, starfalls and assaults, per team.
 const warLine = () => {

@@ -40,6 +40,7 @@
 .cu-perms span { width: 100%; font-size: 11px; opacity: 0.7; }
 .cu-list { display: flex; flex-direction: column; gap: 2px; }
 .cu-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.cu-row b { margin-right: auto; }
 #hud .cu-panel button { font: inherit; font-size: 11px; min-height: 22px; padding: 1px 8px; background: #0a1118; color: #e9eff3; border: 1px solid #ffffff55; cursor: pointer; }
 #hud .cu-panel button.on { border-color: #f4c871; color: #f4c871; }
 #hud .cu-panel .cu-close { position: absolute; right: 4px; top: 4px; min-width: 22px; padding: 0; }

@@ -51,7 +51,7 @@ export default function comms(game) {
     b.onclick = () => { choose(m.k); close(); };
     menu.append(b);
   });
-  menu.append(el('small', 'cu-foot', 'Digit or click · acts at your position · release to close'));
+  menu.append(el('small', 'cu-foot', 'Digit, G or click · acts at your position · release to close'));
   hud.append(menu);
 
   const bar = el('div', 'cu-bar');
@@ -114,7 +114,12 @@ export default function comms(game) {
       b.type = 'button';
       b.dataset.id = r.id;
       b.onclick = () => game.net.send({ t: 'fcmd', op: isField(r.id) ? 'revoke' : 'appoint', id: r.id });
-      line.append(n, b);
+      const ore = el('button', 'cu-gather', 'Gather');
+      ore.type = 'button';
+      ore.dataset.id = r.id;
+      ore.title = 'Order this soldier to gather ore';
+      ore.onclick = () => game.net.send({ t: 'cmd', k: 'gather', to: r.id });
+      line.append(n, b, ore);
       list.append(line);
     }
     panel.append(list, el('small', 'muted', `Up to 2. Field commanders can command even when only they may.`));
@@ -176,7 +181,7 @@ export default function comms(game) {
   /** While the menu is open the digit keys pick and Escape closes. Returns true when the key was consumed. */
   function menuKey(e) {
     if (!menuOpen) return false;
-    const m = MENU.find((x) => e.code === `Digit${x.key}` || e.code === `Numpad${x.key}`);
+    const m = MENU.find((x) => e.code === `Digit${x.key}` || e.code === `Numpad${x.key}` || e.code === `Key${x.key}`);
     if (m) { choose(m.k); close(); return true; }
     if (e.code === 'Escape') { close(); return true; }
     return false;

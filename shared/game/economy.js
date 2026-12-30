@@ -98,8 +98,8 @@ export function generateSeams(map, terrain) {
 export const stockOf = (kind) => E.kinds[kind].stock;
 
 /** What one gather takes at a seam holding `stock` for a soldier carrying `carried`: the ore (flux-worth), 0 if none can be. */
-export function gatherAmount(kind, stock, carried) {
-  const room = Math.max(0, E.carry.capacity - carried);
+export function gatherAmount(kind, stock, carried, capacity = E.carry.capacity) {
+  const room = Math.max(0, capacity - carried);
   return Math.max(0, Math.min(E.kinds[kind].chunk, stock, room));
 }
 
@@ -110,8 +110,8 @@ export function regrown(kind, stock, dt) {
 }
 
 /** The speed multiplier a carry of `ore` gives (the slow applies only while full). */
-export const carrySpeed = (ore) => (ore >= E.carry.capacity ? E.carry.fullSpeed : 1);
-export const isFull = (ore) => ore >= E.carry.capacity;
+export const carrySpeed = (ore, capacity = E.carry.capacity) => (ore >= capacity ? E.carry.fullSpeed : 1);
+export const isFull = (ore, capacity = E.carry.capacity) => ore >= capacity;
 
 /** The seam within `range` m of (x, z) (nearest), or null. seams = [{ x, z, ... }]. */
 export function seamNear(seams, x, z, range = E.gather.range) {

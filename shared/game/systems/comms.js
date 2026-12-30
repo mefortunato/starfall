@@ -24,6 +24,7 @@
 import { COMMS, AI_COMMS } from '../comms-data.js';
 import { checkCommand, resolveConflict, makeActive, permissionError, rateAllow, roleOf as roleFor, priorityOf, isActive } from '../commands.js';
 import { MATCH } from '../data.js';
+import { knows } from '../ai-vision.js';
 
 const R = COMMS.refusals;
 
@@ -68,6 +69,18 @@ export default function comms(match) {
   const teamState = (team) => ({ perm: teams[team].perm, fields: [...teams[team].fields] });
   const sendState = (team) => match.toTeam(team, { t: 'fcmd', ...teamState(team) });
 
+  /** The nearest own-side seam with stock to `from` (else to the stronghold) that the team knows of, as { x, z }. */
+  function seamMark(team, from) {
+    const at0 = from ?? match.teams[team].stronghold;
+    let best = null, bd = Infinity;
+    for (const s of match.gathering?.seams ?? []) {
+      if (s.side !== team || s.stock < 1 || !knows(match, team, 'seam', s.id)) continue;
+      const d = Math.hypot(s.x - at0.x, s.z - at0.z);
+      if (d < bd) { bd = d; best = s; }
+    }
+    return best ? { x: Math.round(best.x * 10) / 10, z: Math.round(best.z * 10) / 10 } : {};
+  }
+
   /** The whole path of one command: sender, permission, rate, shape, conflict. Returns { ok, action, why? }. */
   function issue(p, msg) {
     if (!p || !(isCommander(p) || isSoldier(p))) return refuse(p ?? { client: null }, R.sender);
@@ -105,7 +118,11 @@ export default function comms(match) {
     const slot = scope === 'direct' ? direct.get(to.id) : scope === 'call' ? null : T.active;
     const res = resolveConflict(slot, { priority: priorityOf(role) }, now);
     if (!res.ok) { stats.ignored++; if (!marked) err(p, res.why); return { ...res, marked }; }
+    // A gather order marks a seam: the one at the place given, else the nearest own seam with stock to whoever is ordered.
+    const spot = shape.cmd.k === 'gather' && Number.isFinite(shape.cmd.x);
+    if (shape.cmd.k === 'gather' && !spot) Object.assign(shape.cmd, seamMark(p.team, (to ?? p).pos));
     const rec = makeActive(shape.cmd, p, role, now);
+    if (spot) rec.spot = true;
     if (scope === 'direct') { rec.to = to.id; direct.set(to.id, rec); stats.direct++; }
     else if (scope === 'call') { rec.call = true; calls.set(p.id, rec); stats.calls++; }
     else T.active = rec;
