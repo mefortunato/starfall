@@ -59,6 +59,7 @@ shared/                 Runs on both server and client
     bot-build.js        Bots help build a stalled own site (N.6c) or repair a badly damaged structure: volunteer roll, job to it, the Build / Repair action; weights in construction-data.js BOT_BUILD
     commander.js        CommanderAI: build order, placement, waves, powers
     commander-fields.js The AI commander and Control Fields (P3.6): field scores, the next window predicted from public data, staged waves and powers at windows, the field guard, pad spending rules; numbers in fields-data.js FIELD_PLAN and OUTPOSTS.ai
+client/src/friends.js    The Friends menu page: requests, who is online or in a battle, Join (words in friends-data.js); server/friends.js, GET/POST /api/friends, migration 008
 client/src/profile.js    The Career menu page: totals, professions, match history (words in profile-data.js)
 shared/game/cosmetics-data.js, cosmetics.js  Cosmetics earned by feats (§11.4): catalogue and unlock rules; store server/cosmetics.js (GET/POST /api/cosmetics, migration 007); look client/src/cosmetic-paint.js, cosmetics-look-data.js; menu client/src/cosmetics-page.js
 client/src/account.js   P5.4 account panel: session token in localStorage, /api/register|login|logout|me|status|stash (DOM-free controller + panel); texts and allowed values in lobby-data.js
@@ -297,8 +298,8 @@ database configured) play as before.
 
 | t | Direction | Meaning |
 |---|---|---|
-| social | client → server | op `'people'`, `'report'` (`sid`, `reason`, `note?`) or `'kick'` (`sid`; the match's creator removes at once, others vote). Only from somebody seated in or watching a match; its own rate limit. Muting is client-side only |
-| social | server → client | k `'people'` (`you`, `host`, `match: {id, name}`, `people: [{ sid, name, team, spec, host, votes, need, voted }]`), `'result'` (`ok`, `m`) |
+| social | client → server | op `'people'`, `'friend'` (`sid`: ask a signed-in player to be your friend; both signed in), `'report'` (`sid`, `reason`, `note?`) or `'kick'` (`sid`; the match's creator removes at once, others vote). Only from somebody seated in or watching a match; its own rate limit. Muting is client-side only |
+| social | server → client | k `'people'` (`you`, `host`, `match: {id, name}`, `people: [{ sid, name, team, spec, host, votes, need, voted, befriend? }]`), `'result'` (`ok`, `m`) |
 
 A removed person gets `lobby { k: 'left', why: 'kicked', m }` and `err` `kicked` on trying to join or watch that match again (by account and address, `MODERATION.banSeconds`). Reports go to `reports.jsonl` in `FEEDBACK_DIR`. Invite links are `/?join=<match id>&team=<0|1>` (`client/src/social-logic.js`): an ordinary lobby `join` followed by a `join` naming the team.
 
@@ -373,6 +374,8 @@ JSON in and out; every response is `Cache-Control: no-store` with security heade
 | GET /api/matches | — | `{ matches: [row...], max, online }`, the lobby listing (same rows as `lobby { k: 'list' }`); public, read-only, no accounts needed, 405 for other methods |
 | GET /api/replays | — | `{ replays: [{ id, name, size, time, winner, people, ended, bytes }], on }`: finished battles the server kept, newest first; public |
 | GET /api/replays/&lt;id&gt; | — | The replay, `application/gzip`; 404 when it is gone, 429 after too many downloads from one address |
+| GET /api/friends | — | `{ friends: [{ username, status: 'match' \| 'online' \| 'offline', match?: { id, name, team } }], incoming: [username], outgoing: [username] }` (401 for guests). Asking also marks you online for 90 s |
+| POST /api/friends | `{ op: 'add' \| 'remove', username }` | `add` asks, or accepts their request; `remove` unfriends, declines or cancels. Answers `{ message }` plus the lists; 404 unknown name, 409 full, 429 too many |
 | GET /api/profile[?before=cursor] | — | Your own career (401 for guests): `{ account: { id, username, createdAt }, totals, professions: [{ prof, matches, wins }], matches: [20, newest first], next }`; `next` pages back |
 | GET /api/stash | — | `{ cap: 60, catalystCap: 99, items: [{ uid, base, tier, traits }], catalysts: { family: n } }` |
 

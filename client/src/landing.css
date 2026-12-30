@@ -161,3 +161,8 @@
   .mode.first::after { display: none; }
   .gd-intro { flex-direction: column; align-items: flex-start; gap: 12px; }
 }
+/* style.css stacks the header into a column on a phone: wrapping there would put the tabs in a second column, off screen. */
+@media (max-width: 720px) {
+  #menu .menu-head { flex-wrap: nowrap; }
+  #menu .menu-head #account { margin-left: 0; }
+}

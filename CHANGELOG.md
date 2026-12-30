@@ -3,6 +3,12 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## Friends list · v0.2 · 30 December 2026
+
+### New
+- A **Friends** page on the menu (needs an account). Ask by account name, or use **Add friend** in a match's **Players and invite** panel.
+- See which friends are online or in a battle, and **Join** them on their side.
+
 ## Drawing a weapon · v0.2 · 30 December 2026
 
 ### Changed

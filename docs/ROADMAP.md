@@ -31,8 +31,8 @@ Built, but not yet judged by people:
 - Bots: resurrection is rare (most allies die far from their healer, and damage breaks most casts). Ram carriers use the
   Breaching Blow when in reach but seldom get there. A lone bot clears nests better without the Lure than with it, and the
   flank nest targets (DESIGN §17.11) are not met (`tools/solo-clear.mjs`).
-- Online: no account-wide ban or report review screen, no friends
-  list, no viewing other players or leaderboards.
+- Online: no account-wide ban or report review screen, no viewing other players or leaderboards. No parties (a group that
+  queues together) or private messages between friends.
 - Gate: `npm run gate` should pass without flakes before a release.
 - Cleanup: drop the unused Dino from `creatures.glb` at its next rebuild (needs the raw pack).
 

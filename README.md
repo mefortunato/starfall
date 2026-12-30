@@ -30,6 +30,8 @@ open more tabs or machines to fill seats). `/?solo`, `/?online` and `/?watch` sk
 
 **Friends and moderation (online):** **Esc → Players and invite** copies a link that brings a friend into your match, on your side or the other one (a full side sends them across). The same panel lists everybody in the match: **Mute** hides their chat and call-outs for you (your browser remembers it), **Report** sends the server's owner the reason, your note and their recent chat, and **Remove** (the match's creator) or **Vote to remove** (everyone else: more than half of the other players, at least two) takes them out for 30 minutes. A removed player keeps the gear they brought.
 
+**Friends list (with an account):** the menu's **Friends** page adds people by account name, and **Add friend** in the players panel adds somebody you meet in a match. Once they accept, you see whether they are online or in a battle, and **Join** drops you into it on their side.
+
 **Watching:** **Watch a battle** on the Play page shows bots against bots in your browser; **Watch** in the match browser shows a match on the
 server. Once people play in a match, spectators see it 60 seconds late, and whoever has watched a battle cannot join it (they can play in the next one).
 Spectators may write in the open chat; their lines are tagged. **Replays** (menu) has the finished battles saved on the server and your last solo one: P pauses,

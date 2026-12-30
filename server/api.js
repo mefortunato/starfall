@@ -6,6 +6,8 @@
 //   POST /api/logout                             → { ok: true }                    clears the cookie
 //   GET  /api/me                                 → { account }
 //   GET  /api/profile[?before=cursor]            → { account, totals, professions, matches, next }   (your own; server/career.js)
+//   GET  /api/friends                            → { friends, incoming, outgoing }   (server/friends.js)
+//   POST /api/friends  { op: 'add' | 'remove', username } → { message, friends, incoming, outgoing }; 404 unknown name, 409/429 refused
 //   GET  /api/stash                              → { cap, catalystCap, items, catalysts, presets }   (read-only; items brought into a running match carry locked: true;
 //                                                   presets: the last 3 brought loadouts, newest first, [{ uids, at }])
 //   GET  /api/cosmetics → { totals: { featId: n }, equipped }     (server/cosmetics.js, DESIGN §11.4)
@@ -103,7 +105,7 @@ async function readJson(req, limit) {
  * Build the API handler. `db` and `auth` are null when no database is configured.
  * Returns handle(req, res) → true if the request was for /api/ (and has been answered), false otherwise.
  */
-export function createApi({ db, auth, config, log = null, locked = () => false, now = Date.now }) {
+export function createApi({ db, auth, config, log = null, friends = null, locked = () => false, now = Date.now }) {
   const workshop = db ? createWorkshop({ db, locked }) : null;
   const workshopLimit = new RateLimiter(WORKSHOP_LIMIT, { now });
   const secureCookie = (req) => (config.cookieSecure === 'auto' ? isHttps(req, config.trustProxy) : config.cookieSecure);
@@ -141,6 +143,15 @@ export function createApi({ db, auth, config, log = null, locked = () => false, 
       return { body: { ok: true }, clearCookie: true };
     },
     'GET /api/me': async (req) => ({ body: { account: pub(await need(req)) } }),
+    'GET /api/friends': async (req) => ({ body: await friends.list((await need(req)).id) }),
+    'POST /api/friends': async (req) => {
+      const acct = await need(req);
+      const { op, username } = await readJson(req, config.maxBodyBytes);
+      if (op !== 'add' && op !== 'remove') throw new HttpError(422, 'bad_op', 'Unknown action');
+      const out = await friends[op](acct.id, username);
+      if (!out.ok) throw new HttpError({ unknown: 404, rate: 429, self: 422 }[out.code] ?? 409, out.code, out.m);
+      return { body: { message: out.m, ...(await friends.list(acct.id)) } };
+    },
     'GET /api/stash': async (req) => {
       const id = (await need(req)).id;
       return { body: { ...(await readStash(db, id, { locked })), presets: await listPresets(db, id) } };

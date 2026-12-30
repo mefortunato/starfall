@@ -23,6 +23,7 @@ import { createLobby } from './lobby.js';
 import { createOutcomes } from './outcome.js';
 import { createReplays } from './replays.js';
 import { createCareer } from './career.js';
+import { createFriends } from './friends.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = process.env.APP_VERSION || JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -103,7 +104,9 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
   const outcomes = db ? createOutcomes({ db, log }) : null;
   if (outcomes) lobby.setOutcomes(outcomes); // P5.3: brought gear, the end-of-match draft and result persistence
   if (db) lobby.setCareer(createCareer({ db, log })); // match history and career stats
-  const accountApi = createApi({ db, auth, config: cfg, log, locked: outcomes ? outcomes.locked : undefined }); // the workshop refuses items brought to a running match
+  const friends = db ? createFriends({ db, where: (ids) => lobby.whereabouts(ids) }) : null;
+  if (friends) lobby.setFriends(friends);
+  const accountApi = createApi({ db, auth, config: cfg, log, friends, locked: outcomes ? outcomes.locked : undefined }); // the workshop refuses items brought to a running match
   if (auth) timers.push(setInterval(() => auth.sweep().catch(() => {}), 3600e3));
   const feedback = createFeedbackHandler({
     store: createStore({ dir: path.resolve(cfg.feedbackDir) }), log, addressOf, enabled: cfg.feedbackEnabled,
