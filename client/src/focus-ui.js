@@ -15,7 +15,7 @@ export function applyMarkEvent(marks, msg) {
     marks.delete(msg.by);
     return 'removed';
   }
-  marks.set(msg.by, { id: msg.id, idk: msg.idk, by: msg.by, name: msg.name, role: msg.role, since: msg.since, until: msg.until });
+  marks.set(msg.by, { id: msg.id, idk: msg.idk, by: msg.by, name: msg.name, role: msg.role, since: msg.since, until: msg.until, sq: msg.sq ?? null });
   return had ? (had.id === msg.id ? 'moved' : 'added') : 'added';
 }
 
@@ -36,17 +36,18 @@ export function markAlpha(mk, now) {
  * The mark key: { msg } to send or { error }. aim: the aim id, engaged: the fighting target id (used when there is no aim),
  * hostile(id) → bool, mine: my current mark (pressing the key on it again clears it).
  */
-export function markIntent({ aim = null, engaged = null, hostile = () => false, mine = null, hint = 'Target an enemy to mark it.' } = {}) {
+export function markIntent({ aim = null, engaged = null, hostile = () => false, mine = null, squad = false, hint = 'Target an enemy to mark it.' } = {}) {
   const id = aim && hostile(aim) ? aim : engaged && hostile(engaged) ? engaged : null;
   if (!id) return { error: hint };
-  if (mine && mine.id === id) return { msg: { t: 'mark', id: null } };
-  return { msg: { t: 'mark', id } };
+  // The same key on my own mark clears it; the other key moves it between the squad and the team.
+  if (mine && mine.id === id && (mine.sq ?? null) !== null === squad) return { msg: { t: 'mark', id: null } };
+  return { msg: { t: 'mark', id, ...(squad ? { squad: true } : {}) } };
 }
 
 /** The line shown when a mark arrives. */
 export function markLine(mk, targetName, myId) {
   const who = mk.by === myId ? 'You' : mk.name || 'A teammate';
-  return `${who} marked ${targetName || 'a target'} for focus.`;
+  return `${who} marked ${targetName || 'a target'} for ${(mk.sq ?? null) === null ? 'focus' : 'your squad'}.`;
 }
 
 /**
