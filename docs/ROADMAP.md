@@ -12,6 +12,7 @@ Work runs as threads in one Claude project, one branch and pull request per thre
 
 Built, but not yet judged by people:
 
+- Controller: stick speed and button layout on a real gamepad (no aim assist for sticks).
 - Feel: movement, swing assist, melee units, profession extras, the perk picker and card numbers.
 - Balance: races one on one, war room (assault bonus, supply, early attention), feint and lodestone tuning, how easily wiretaps
   are found, repairing with E (speed, price), the contribution score, Window Intel and Deep Scan modules,

@@ -1,0 +1,5 @@
+/* The controller's pointer (gamepad.js): above every window, never in the way of what it points at. */
+#pad-cursor { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 10000; pointer-events: none; }
+#pad-cursor[hidden] { display: none; }
+#pad-cursor::before { content: ''; position: absolute; left: -9px; top: -9px; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px rgb(0 0 0 / 60%); }
+body.pad-active { cursor: none; }
