@@ -54,6 +54,12 @@ export function partySize(m) {
   return (m.threat ?? 1) <= BC.party.soloThreat ? [1, 1] : BC.party.size;
 }
 
+/** A party may be one soldier only when that soldier can shoot: a blade alone does not take a camp. */
+const sizeFor = (m, lead) => {
+  const [lo, hi] = partySize(m);
+  return lead && !hasReach(lead) ? [BC.party.size[0], Math.max(hi, BC.party.size[0])] : [lo, hi];
+};
+
 /** Is party P still the live one of its kind (the team's camp party, or the team's party on that nest)? */
 function partyLive(m, P) {
   const st = state(m);
@@ -99,11 +105,16 @@ export const levelFor = (start) => BC.fit.level.base + BC.fit.level.perMob * Mat
 /** May soldier p hunt this camp (armed, healthy, levelled)? */
 export function fitFor(m, p, camp) {
   if (!p?.alive || p.role !== 'soldier' || !p.bot?.armed?.() || p.bot.role === 'support' || p.bot.cmd || hpShare(p) < BC.fit.hp) return false; // N.10b: not while following a command
-  // A weapon that reaches the ring from past the boss's leash (no splash weapon: the boss stands in the ring).
-  const a = p.arsenal;
-  if (!a?.items.some((w) => !SPLASH.has(w) && w !== 'mender' && (WEAPON_COMBAT[w]?.range ?? 0) >= BC.fit.reach && a.ammo[w] > 0)) return false;
+  // A weapon that reaches the ring from past the boss's leash (no splash weapon: the boss stands in the ring), or, for a
+  // melee fighter (most professions carry no gun), the Lure to bring the mobs out to its blade.
+  if (!hasReach(p) && !(lureOn(p.bot) && meleeFighter(p))) return false;
   return (m.pperks?.level?.(p) ?? 1) >= levelFor(camp?.start);
 }
+
+/** A gun with ammunition that reaches a camp from past its boss's leash? */
+const hasReach = (p) => !!p.arsenal?.items.some((w) => !SPLASH.has(w) && w !== 'mender' && (WEAPON_COMBAT[w]?.range ?? 0) >= BC.fit.reach && p.arsenal.ammo[w] > 0);
+/** Does p fight with its unit's own melee weapon? */
+const meleeFighter = (p) => !!p.bot.wantsMelee?.() && !!p.arsenal?.items.some((w) => isMelee(w));
 
 /** Average equipped gear rating of a team's soldiers, or 0 without an inventory. */
 export function teamGearRating(m, team) {
@@ -238,10 +249,9 @@ export function commanderCamps(ai) {
   const behind = isBehindOnGear(m, team);
   if (ai.party || !partyTime(m, team, behind) || !ai.base) return;
   const bots = [...m.players.values()].filter((p) => p.team === team && p.role === 'soldier' && p.bot && p.alive && !ai.defence?.members.has(p.id));
-  const [lo, hi] = partySize(m);
-  const keepBack = behind ? BC.behind.keepBack : BC.party.keepBack;
-  const size = Math.min(hi, bots.length - keepBack);
-  if (size < lo) return;
+  const [lo] = partySize(m);
+  const spare = bots.length - (behind ? BC.behind.keepBack : BC.party.keepBack);
+  if (spare < lo) return;
   // The camp with the best score for the fit soldiers nearest it (the party's mean distance stands for `dist`).
   const K = BC.pick;
   let best = null;
@@ -249,9 +259,11 @@ export function commanderCamps(ai) {
     if (!knows(m, team, 'camp', camp.id)) continue;
     const v = seenCamp(m, team, camp);
     if (v.state !== 'alive' || !v.boss || contested(m, team, camp) || flat(camp, ai.base) > K.maxDist) continue;
-    const near = bots.filter((p) => fitFor(m, p, camp) && flat(p.pos, camp) < BC.memberRange)
-      .map((p) => ({ p, id: p.id, d: flat(p.pos, camp) })).sort((a, b) => a.d - b.d || a.id - b.id).slice(0, size);
-    if (near.length < lo) continue;
+    const fit = bots.filter((p) => fitFor(m, p, camp) && flat(p.pos, camp) < BC.memberRange)
+      .map((p) => ({ p, id: p.id, d: flat(p.pos, camp) })).sort((a, b) => a.d - b.d || a.id - b.id);
+    const [min, max] = sizeFor(m, fit[0]?.p);
+    const near = fit.slice(0, Math.min(max, spare));
+    if (near.length < min) continue;
     const mean = near.reduce((t, e) => t + e.d, 0) / near.length;
     const score = campScore(m, team, camp, mean, v.mobs, near.map((e) => e.p));
     if (!best || score > best.score) best = { camp, score, ids: near.map((e) => e.id) };
@@ -279,7 +291,7 @@ export function thinkCampHunt(bot) {
     if (camp && fitFor(m, p, camp)) {
       const mates = [...m.players.values()].filter((q) => q !== p && q.team === p.team && q.bot && fitFor(m, q, camp) && idle(q.bot)
         && flat(q.pos, p.pos) < BC.party.joinRange).sort((a, b) => flat(a.pos, p.pos) - flat(b.pos, p.pos) || a.id - b.id);
-      const [lo, hi] = partySize(m);
+      const [lo, hi] = sizeFor(m, p);
       const ids = [p.id, ...mates.slice(0, hi - 1).map((q) => q.id)];
       if (ids.length >= lo) P = startParty(m, p.team, camp, ids, 'self');
     }

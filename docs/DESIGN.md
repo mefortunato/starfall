@@ -942,8 +942,8 @@ ring" step but not the fight.** The camp stays hard through its reflect boss, th
   camp in at least 70% of seeded runs with Lure and in under 30% without; if Lure makes it above ~90%, lower the range or raise
   the cooldown (all numbers in `camps-data.js`).
 - **Bots:** the camp party logic (`bot-camps.js`) uses Lure from the stand point, pulls one mob, retreats toward its
-  fighting spot, and the AI commander sends a single bot to a threat 1-2 camp (parties of 2-3 only for higher threat), so a
-  camp is a one-soldier role for bots too. The sim reports lures, pulled-and-killed mobs, add-pulls and bot deaths per camp.
+  fighting spot, and the AI commander sends a single bot with a gun to a threat 1-2 camp (parties of 2-3 for higher threat,
+  and whenever the hunter fights with a blade: most professions carry no gun, so the Lure is how they take a camp). The sim reports lures, pulled-and-killed mobs, add-pulls and bot deaths per camp.
 - **Presentation:** a short tether or pulse from the caster to the mob, a snarl ping on the mob, a cooldown on the bar and a
   refusal message ("only camp creatures can be lured"); look-only, in the VFX system.
 - **Nests (owner decision 2026-12-06):** Lure also works on nest pack members (Skitters, Spitters, Carapaces; not the

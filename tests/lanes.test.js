@@ -216,3 +216,16 @@ test('AI only: the commander walls its access gates, nobody climbs the cliffs, a
     assert.ok(atGate.length > 0, `team ${team} walled a gate (${walls.length} walls)`);
   }
 });
+
+test('a wedged bot never hops up a cliff', () => {
+  const m = new Match({ seed: 7, soldiers: 4 });
+  for (let i = 0; i < 20 * 15; i++) m.tick(0.05);
+  const p = [...m.players.values()].find((q) => q.bot && q.alive && q.role === 'soldier');
+  const spot = { x: 102.5, z: 308 }; // at the foot of a cliff, where a bot climbed in an AI match
+  assert.ok(m.terrain.wallDepth(spot.x, spot.z) > 0);
+  for (let k = 0; k < 32; k++) {
+    Object.assign(p.pos, spot);
+    p.bot.hopFree(k * Math.PI / 16);
+    assert.ok(m.terrain.wallDepth(p.pos.x, p.pos.z) <= LANES.block, `angle ${k}`);
+  }
+});
