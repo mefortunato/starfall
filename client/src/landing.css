@@ -151,7 +151,6 @@
 }
 /* Small screens only have to work (the game is for a desktop). */
 @media (max-width: 760px) {
-  #menu .menu-head { flex-wrap: nowrap; } /* stacked here: left to wrap, a long page pushed the tabs into a second column off to the side */
   #menu .view[data-view=play] { display: block; }
   .play-side { padding: 18px 0 0; border: 0; }
   #menu-nav .ui-tabs { flex-wrap: wrap; gap: 0 14px; }
@@ -161,4 +160,9 @@
   #menu #login-form { grid-template-columns: minmax(0, 1fr); }
   .mode.first::after { display: none; }
   .gd-intro { flex-direction: column; align-items: flex-start; gap: 12px; }
+}
+/* style.css stacks the header into a column on a phone: wrapping there would put the tabs in a second column, off screen. */
+@media (max-width: 720px) {
+  #menu .menu-head { flex-wrap: nowrap; }
+  #menu .menu-head #account { margin-left: 0; }
 }
