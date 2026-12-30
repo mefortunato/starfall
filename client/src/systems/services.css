@@ -37,3 +37,5 @@
   .svc-head { padding-bottom: 6px; }
   .svc-actions { gap: 6px; }
 }
+
+.svc-pack { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12px; margin: 2px 0 4px; }

@@ -124,7 +124,20 @@ export function mountGamepad(getGame) {
     else tap('Escape');
   }
 
+  /** The held team-command menu has no digits on a pad: A and B move its highlight, letting go of the d-pad sends it. */
+  let picked = -1;
+  function pickCommand(step) {
+    const items = [...document.querySelectorAll('.cu-menu:not([hidden]) .cu-item')];
+    if (!items.length) { picked = -1; return false; }
+    items[picked]?.dispatchEvent(new MouseEvent('mouseleave'));
+    picked = picked < 0 ? (step > 0 ? 0 : items.length - 1) : (picked + step + items.length) % items.length;
+    items[picked].dispatchEvent(new MouseEvent('mouseenter'));
+    return true;
+  }
+
   function soldierButton(button, down) {
+    if ((button === 'A' || button === 'B') && pickCommand(button === 'A' ? 1 : -1)) return null;
+    if (button === 'Left') picked = -1;
     const action = soldierAction(button, down);
     switch (action) {
       case null: return null;

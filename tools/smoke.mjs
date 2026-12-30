@@ -1100,6 +1100,34 @@ try {
     });
     console.log('    delivered:', JSON.stringify({ before, ...after }));
     if (after.carry !== 0 || after.delivered < 100) throw new Error(`the load was not delivered: ${JSON.stringify({ before, after })}`);
+    // A bigger ore pack, bought at the stronghold services with credits.
+    await page.evaluate(() => { const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId); me.credits = 600; me.lastHurt = -99; g.soldier.pos.set(me.pos.x, me.pos.y, me.pos.z); });
+    await page.waitForTimeout(1200);
+    await page.keyboard.press('KeyE');
+    await page.waitForSelector('.svc-buy-pack:not([disabled])', { timeout: 15000 });
+    await page.screenshot({ path: path.join(out, 'gathering-pack.png') });
+    await page.evaluate(() => document.querySelector('.svc-buy-pack').click());
+    await page.waitForFunction(() => window.starfall.game.systems.find((x) => x.id === 'gathering').state.cap === 150, null, { timeout: 10000 });
+    await page.keyboard.press('Escape');
+    // A depot set up by the soldier beside a far seam.
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      const home = m.teams[me.team].stronghold, far = (s) => Math.hypot(s.x - home.x, s.z - home.z);
+      const seam = m.gathering.seams.filter((s) => s.side === me.team && s.kind === 'flank').sort((a, b) => far(b) - far(a))[0];
+      me.pos.x = seam.x + 3; me.pos.z = seam.z; me.pos.y = m.terrain.heightAt(me.pos.x, me.pos.z) + 0.2; me.credits = 600;
+      g.soldier.pos.set(me.pos.x, me.pos.y, me.pos.z);
+    });
+    await fastForward(page, 1);
+    await page.waitForSelector('.gth-depot', { timeout: 15000 });
+    await page.screenshot({ path: path.join(out, 'gathering-depot.png') });
+    await page.keyboard.press('Alt+KeyB');
+    await page.waitForTimeout(500);
+    await fastForward(page, 4);
+    await page.waitForTimeout(500);
+    const depot = await page.evaluate(() => { const g = window.starfall.game, m = g.net.match; return { placed: m.soldierDepot.stats.placed, credits: Math.floor(m.players.get(g.myId).credits), seen: [...g.structures.values()].some((s) => s.data.type === 'depot' && s.data.team === g.team) }; });
+    console.log('    depot:', JSON.stringify(depot));
+    if (depot.placed < 1 || !depot.seen) throw new Error(`the depot site was not set up: ${JSON.stringify(depot)}`);
+    await page.screenshot({ path: path.join(out, 'gathering-depot-site.png') });
   });
 
   // §17.21 war room: the commander opens production at the Machine Works, trains and orders units with the mouse, sees a starfall and calls an
@@ -3528,6 +3556,9 @@ try {
     await page.waitForTimeout(600);
     const s = await page.evaluate(() => ({ s: window.starfall.game.commsUi.state(), chip: document.querySelector('.cu-chip').textContent, row: document.querySelector('.cu-panel .cu-row b').textContent }));
     if (s.s.fields.length !== 1 || s.s.perm !== 'field' || s.chip !== 'Commands: field commanders' || !s.row.startsWith('◆')) throw new Error(`appoint or permission did not stick: ${JSON.stringify(s)}`);
+    // The Gather button beside a soldier sends them a direct order.
+    await page.click('.cu-panel .cu-row button.cu-gather');
+    await page.waitForFunction(() => window.starfall.game.net.match.comms.stats.direct > 0, null, { timeout: 5000 });
     await page.screenshot({ path: path.join(out, 'commands-commander.png') });
   });
 
@@ -3900,6 +3931,15 @@ try {
     await page.waitForSelector('.inv-backdrop:not([hidden])', { timeout: 5000 });
     await tap('B');
     await page.waitForSelector('.inv-backdrop', { state: 'hidden', timeout: 5000 });
+
+    // Holding d-pad left opens the team commands: A moves the highlight, letting go sends it.
+    await page.evaluate(() => { window.__cmds = []; const g = window.starfall.game, send = g.net.send.bind(g.net); g.net.send = (m) => { if (m.t === 'cmd') window.__cmds.push(m.k); send(m); }; });
+    await set('Left', true);
+    await page.waitForSelector('.cu-menu:not([hidden])', { timeout: 8000 });
+    await tap('A'); await tap('A'); // second entry: defend
+    await set('Left', false);
+    await page.waitForFunction(() => window.__cmds.includes('defend'), null, { timeout: 8000 })
+      .catch(async () => { throw new Error(`the held command menu sent ${await page.evaluate(() => window.__cmds.join())}`); });
 
     // Holding X repairs a damaged building, as holding E does.
     const by = await page.evaluate(() => {

@@ -41,6 +41,7 @@ export const HELP = {
     ['Left stick', 'Move (click: sprint until you stop)'], ['Right stick', 'Look (click: first / third person)'],
     ['RT / LT', 'Attack / guard'], ['A / B', 'Jump / clear the mark'], ['X / Y', 'Interact / mark the next enemy'],
     ['D-pad', 'Up: weakest teammate. Down: gear. Left: team command. Right: team focus'],
+    ['Hold d-pad left, then A / B', 'Pick a team command; let go to send it'],
     ['LB + A B X Y, d-pad', 'Action slots 1 to 8'], ['RB + A B X Y, d-pad', 'Slots 9 R F V B G, squad mark, scoreboard (hold)'],
     ['Back / Start', 'Pointer for the HUD / game menu'],
   ],

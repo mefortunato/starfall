@@ -53,6 +53,7 @@ export const COMMANDS = [
   // P4.2: the Vault sheet within reach of the own Vault. Plain interact (E) also opens it, unless a crate, the services screen or a seam owns E there.
   { id: 'vault', label: 'Use the Vault (when near it; also E where nothing else uses E)', group: 'Combat', def: pair('Alt+KeyV') },
   { id: 'redeploy', label: 'Redeploy to another spawn point (at the stronghold or a Field Relay)', group: 'Combat', def: pair('Alt+KeyE') },
+  { id: 'depot', label: 'Set up an Ore Depot (near a seam with no drop-off)', group: 'Combat', def: pair('Alt+KeyB') },
   { id: 'cycleLoot', label: 'Next item in a crate', group: 'Combat', def: pair('KeyX') },
   { id: 'gear', label: 'Gear window', group: 'Windows', def: pair('KeyI') },
   { id: 'actionBook', label: 'Action book', group: 'Windows', def: pair('KeyN') },

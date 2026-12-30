@@ -286,7 +286,7 @@ export default function aim(match) {
     return { players, totals };
   }
 
-  match.aim = { fire, stats, flagged, report };
+  match.aim = { fire, stats, flagged, report, rewound };
 
   return {
     id: 'aim',

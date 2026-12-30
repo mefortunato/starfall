@@ -30,7 +30,7 @@ test('captures, defence, alien kills, healing and repair all count', () => {
   heal('s1', 100);
   heal(`p${p.id}`, 500); // healing yourself is not a contribution
   assert.equal(score(), Math.round(before + 200 * S.heal + 100 * S.repair));
-  assert.deepEqual(m.draft.deeds(p.id), { captures: 1, defences: 1, alienKills: 1, alienXp: ALIENS.broodmother.xp, healed: 200, repaired: 100 });
+  assert.deepEqual(m.draft.deeds(p.id), { captures: 1, defences: 1, alienKills: 1, alienXp: ALIENS.broodmother.xp, healed: 200, repaired: 100, dominance: 0, perkPicks: 0 });
 });
 
 test('a field held to the end of a window against an attacker counts as defended', () => {
@@ -50,4 +50,33 @@ test('a field held to the end of a window against an attacker counts as defended
   for (let i = 0; i < 20; i++) { stand(); m.tick(0.05); }
   while (m.time < 275) { stand(); foe.alive = false; m.tick(0.05); }
   assert.deepEqual(held, [{ team: 0, ids: [p.id] }]);
+});
+
+test('a held field pays its dominance to those who captured or defended it, until it changes hands', () => {
+  const { m, p, score } = setup();
+  m.fields.capture(0, 0, [p]);
+  assert.equal(score(), S.capture);
+  while (m.time < 100) m.tick(0.05);
+  const d = m.draft.deeds(p.id).dominance;
+  assert.ok(d > 9.5 && d < 10.5, `100 s of one field is about 10 dominance, got ${d}`);
+  assert.equal(score(), Math.round(S.capture + d * S.dominance));
+  m.fields.capture(0, 1);
+  while (m.time < 130) m.tick(0.05);
+  assert.equal(m.draft.deeds(p.id).dominance, d);
+});
+
+test('a perk the commander picks counts; an auto-pick does not', () => {
+  const m = new Match({ seed: 5, soldiers: 2, systems: SYSTEMS });
+  const c = m.addClient(() => {});
+  m.message(c, { t: 'join', deploy: true, name: 'Cam', team: 0, role: 'commander' });
+  const p = c.player, score = () => m.draft.contribution().get(p.id);
+  m.tick(0.05);
+  const before = score();
+  m.perks.addXp(0, 150);
+  m.message(c, { t: 'perk', id: m.perks.offer(0)[0].id });
+  assert.equal(score(), before + S.perkPick);
+  m.perks.addXp(0, 180);
+  assert.ok(m.perks.offer(0));
+  while (m.perks.offer(0)) m.tick(0.05);
+  assert.equal(m.draft.deeds(p.id).perkPicks, 1);
 });

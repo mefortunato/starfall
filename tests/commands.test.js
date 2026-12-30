@@ -12,7 +12,7 @@ const who = (id) => ({ id, name: `P${id}` });
 const cmd = { k: 'rally', x: 10, z: 20, id: null };
 
 test('the command set is fixed and priorities are ordered', () => {
-  assert.deepEqual(COMMAND_KINDS.sort(), ['attack', 'clearcamp', 'clearnest', 'defend', 'focus', 'follow', 'hold', 'need', 'rally', 'retreat']);
+  assert.deepEqual(COMMAND_KINDS.sort(), ['attack', 'clearcamp', 'clearnest', 'defend', 'focus', 'follow', 'gather', 'hold', 'need', 'rally', 'retreat']);
   assert.ok(PRIORITY.commander > PRIORITY.field && PRIORITY.field > PRIORITY.player && PRIORITY.player > PRIORITY.bot);
   assert.equal(COMMS.defaultPermission, 'everyone');
   assert.equal(roleOf({ isCommander: false, isField: true, isBot: true }), 'field');

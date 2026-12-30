@@ -75,7 +75,8 @@ export default function services(game) {
     const costText = `${line} · you have ¤ ${Math.floor(game.credits)}${afford ? '' : ' — you can\'t afford this'}`;
     // Credits tick up every second: rebuild only when what you can afford changes, and just retext the cost line otherwise, so the
     // tabs and buttons are not swapped out under the pointer.
-    const key = `${JSON.stringify(draft)}|${a.items.join()}|${afford}|${[...game.tech].join()}`;
+    const offer = game.gatherUi?.packOffer();
+    const key = `${JSON.stringify(draft)}|${a.items.join()}|${afford}|${[...game.tech].join()}|${offer?.key}`;
     if (key === panelKey) {
       const cost = panel.querySelector('.svc-head .cost');
       if (cost && cost.textContent !== costText) cost.textContent = costText;
@@ -101,6 +102,17 @@ export default function services(game) {
     top.append(h('h2', null, 'Stronghold services'), row);
     head.append(top, h('p', `cost ${afford ? '' : 'short'}`, costText));
     head.append(h('p', 'svc-note', 'You are safe while this is open: you cannot be hurt, and cannot attack. Stay near the stronghold.'));
+    if (offer) {
+      const pack = h('div', 'svc-pack');
+      pack.append(h('span', null, offer.text));
+      if (offer.button) {
+        const b = h('button', 'svc-buy-pack', offer.button);
+        b.disabled = offer.disabled;
+        b.onclick = offer.buy;
+        pack.append(b);
+      }
+      head.append(pack);
+    }
     game.hud.loadoutShop(body, draft, (patch) => { Object.assign(draft, patch); panelKey = ''; sfx.buy(); });
     body.scrollTop = scrollTop; // a pick rebuilds the screen: keep the place in the list
   }

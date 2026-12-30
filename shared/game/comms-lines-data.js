@@ -61,7 +61,7 @@ export const BOT_COMMS = {
   hear: { range: 60, joinBonus: 0.1, maxJoin: 2 }, // a bot's rally or need: who hears it, the extra chance, how many join
   needRange: 70,                  // a need call is heard this far (a medic within it is preferred)
   // How long an accepted command steers a bot (seconds, capped by the command's own expiry).
-  hold: { attack: 60, defend: 60, rally: 30, retreat: 25, hold: 40, follow: 45, need: 20, focus: 20, clearcamp: 0, clearnest: 0 },
+  hold: { attack: 60, defend: 60, rally: 30, retreat: 25, hold: 40, follow: 45, need: 20, focus: 20, clearcamp: 0, clearnest: 0, gather: 150 },
   arrive: 12,                     // metres: at a rally or hold point
   doneAfterArrive: 15,            // seconds a rally ends after arriving (hold stays until its time)
   // Own calls (a bot issues a command at bot priority: heard by nearby teammates, never replaces a team command).

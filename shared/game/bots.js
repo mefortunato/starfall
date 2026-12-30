@@ -188,6 +188,7 @@ export class Bot {
     this.rm = null;           // role movement advice (bot-roles.js thinkRole)
     this.errand = null;       // a lodestone or wiretap job { k, since, ... } (bot-errands.js)
     this.gather = null;       // a gather job { phase, seam, since, x, z } (bot-gather.js, N.6a)
+    this.gatherOrder = null;  // a gather order { until, from, spot } (bot-comms.js)
     this.build = null;        // a build job { site, since, x, z } (bot-build.js, N.6c)
     this.vault = null;        // a vault job { op, ref, x, z, since, started } (bot-vault.js, P4.3)
     this.trip = null;         // a trip home to the stronghold services (bot-roles.js thinkTrip)

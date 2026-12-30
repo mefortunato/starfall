@@ -9,6 +9,13 @@ out there), so write it for players. Each heading is `## Title · version · dat
 - Play with a **gamepad**: menus, on foot and in the commander's chair. Press a button to start using it. The button list, look speed and inverted look are under **Settings**, or **Controls** in a match.
 - Typing a callsign or chat still needs a keyboard.
 
+## Depots, ore packs and gather orders · v0.2 · 30 December 2026
+
+### New
+- Near an ore seam with no drop-off, **Alt+B** spends 100 of your credits on an Ore Depot site. Build it, or let Haulers do it.
+- Your stronghold sells bigger **ore packs**: carry 150 ore, then 200.
+- **Gather ore** is a team command (**/gather**, or **G** in the command menu), and the commander has a **Gather** button for each soldier.
+
 ## Squads · v0.2 · 30 December 2026
 
 ### New
