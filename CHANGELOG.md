@@ -9,6 +9,12 @@ out there), so write it for players. Each heading is `## Title · version · dat
 - Changing weapons now takes half a second. A swing you ask for while the blade is coming out winds up that much longer.
 - The **Reflex Booster** now really does make swaps faster, and a Deadeye's ranks do too.
 
+## Squads · v0.2 · 30 December 2026
+
+### New
+- Each team's soldiers are split into two **squads**, Alpha and Bravo. The team window shows who is in which and has a button to switch.
+- **Alt+F** marks a target for your squad only. **Alt+Q** still marks it for the whole team.
+
 ## Practice yard and hotbars · v0.2 · 29 December 2026
 
 ### New
