@@ -15,8 +15,7 @@
 // buildTime, turretRange, teamIncome, modifyStructureDamage, powerCost, powerCast) and the
 // stronghold regeneration in tick. Numbers and cards: ../perks-data.js.
 //
-// Tamer and Requisition have their own systems (tamer.js, requisition.js). Not built (see the TODO notes in
-// perks-data.js): Blitz's field-window instant relay. The Vault slot card is only offered when match.vault exists. Their ownership is tracked: match.perks.has(team, id).
+// Tamer, Requisition and Blitz's field-window instant relay have their own systems (tamer.js, requisition.js, blitz.js). The Vault slot card is only offered when match.vault exists. Their ownership is tracked: match.perks.has(team, id).
 //
 // API: match.perks = { level(t), xp(t), next(t), owned(t) → [ids], has(t, id), pick(t, id) → null|error,
 //   offer(t) → cards|null, score(t, id), value(t, fxKey), grant(t, id) }.

@@ -4,7 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Match } from '../shared/game/match.js';
 import { POWERS } from '../shared/game/data.js';
-import { TAMER, REQUISITION } from '../shared/game/perks-data.js';
+import { TAMER, REQUISITION, BLITZ } from '../shared/game/perks-data.js';
+import { WINDOWS } from '../shared/game/fields-data.js';
 import { NEST_REGROW } from '../shared/game/aliens-data.js';
 
 const run = (m, seconds) => { for (let i = 0; i < Math.round(seconds * 20) && !m.over; i++) m.tick(0.05); };
@@ -105,4 +106,47 @@ test('the AI commander calls a Supply Drop for its soldiers', () => {
     m.tick(0.05);
   }
   assert.ok(m.requisition.stats.drops[0] > 0);
+});
+
+const relay = (m, team, progress = 0) => {
+  const s = m.teams[team].stronghold;
+  const b = m.addStructure(team, 'beacon', s.x + 20 * (team ? -1 : 1), s.z + 20, 0, progress);
+  m.hook('onPlaced', b, 0);
+  return b;
+};
+const until = (m, t) => run(m, t - m.time);
+
+test('blitz: an unfinished relay is finished while a field window is open, not before, and only with the card', () => {
+  const { m } = setup();
+  m.perks.grant(0, BLITZ.card);
+  const early = relay(m, 0), theirs = relay(m, 1);
+  until(m, WINDOWS.openingAt - 5); // announced, not open
+  assert.ok(early.progress < 1, 'an announced window is not enough');
+  until(m, WINDOWS.openingAt + 1);
+  assert.equal(early.progress, 1);
+  assert.ok(early.hp >= early.maxHp * 0.99, 'at full health');
+  assert.ok(theirs.progress < 1, 'no card, no instant relay');
+  const during = relay(m, 0);
+  run(m, 0.2);
+  assert.equal(during.progress, 1, 'placed during the window');
+  assert.equal(m.construction.site(during.id), null, 'no longer a site');
+  assert.equal(m.blitz.stats.instant[0], 2);
+  until(m, WINDOWS.openingAt + WINDOWS.openingSeconds + WINDOWS.extendMax + 1);
+  const after = relay(m, 0);
+  run(m, 1);
+  assert.ok(after.progress < 1, 'the window has closed');
+});
+
+test('blitz: the AI commander puts up one relay a window, on a field it holds', () => {
+  const m = new Match({ seed: 11, soldiers: 0 });
+  m.perks.grant(0, BLITZ.card);
+  until(m, WINDOWS.openingAt - 1);
+  m.teams[0].flux = 2000;
+  m.fields.capture(0, 0);
+  until(m, WINDOWS.openingAt + 5);
+  assert.equal(m.blitz.stats.aiBuilt[0], 1);
+  assert.equal(m.blitz.stats.aiBuilt[1], 0);
+  const onField = m.fieldOutposts.onPads(0).filter((o) => o.field.n === 0 && o.s.type === 'beacon');
+  assert.equal(onField.length, 1);
+  assert.equal(onField[0].s.progress, 1);
 });
