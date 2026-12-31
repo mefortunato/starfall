@@ -287,3 +287,56 @@ test('a turret shell\'s blast credits the turret\'s team in onAlienKilled', asyn
   assert.equal(target.alive, false);
   assert.deepEqual(seen, [1]);
 });
+
+test('a decoy passes for a soldier: aliens go for it over a farther soldier and bite it until it breaks', () => {
+  const { m, p, al } = setup();
+  const [x, z] = near(p, 14);
+  let e;
+  e = m.addEntity({ id: 'h1', team: 0, kind: 'decoy', targetable: true, pos: { x: x + 4, y: m.terrain.heightAt(x + 4, z), z }, vel: { x: 0, y: 0, z: 0 },
+    radius: 0.55, height: 1.8, hp: 6, damage(d) { e.hp -= d; if (e.hp <= 0) m.removeEntity(e); } });
+  const a = al.spawn('skitter', x, z), hp = p.hp;
+  run(m, 1);
+  assert.equal(a.ai.te, e);
+  assert.equal(p.hp, hp);
+  run(m, 5);
+  assert.ok(!e.alive, 'bitten to pieces');
+  assert.ok(al.deployedStats.decoy > 0);
+  run(m, 2);
+  assert.equal(a.ai.te, null);
+  assert.equal(a.ai.tp, p, 'then the soldier');
+});
+
+/** A Bastion Wall as the abilities system builds one, 3 m from p towards +x, facing it. */
+function wallNear(m, p, x, { hp = 300, half = 2 } = {}) {
+  const z = p.pos.z, y = m.terrain.heightAt(x, z);
+  let e;
+  e = m.addEntity({ id: 'w1', team: p.team, kind: 'wall', structure: true, pos: { x, y: y + 1.3, z }, vel: { x: 0, y: 0, z: 0 }, radius: half, hp,
+    span: { half, thick: 0.6, x: 0, z: 1 }, damage(d) { e.hp -= d; if (e.hp <= 0) { m.colliders.remove(col); m.removeEntity(e); } } });
+  const col = m.colliders.add({ kind: 'box', x, z, yaw: 0, hx: 0.3, hz: half, y0: y - 0.6, top: y + 2.6, owner: 'w1' });
+  return e;
+}
+
+test('a wall in the way is bitten through, at its face, for structure damage', () => {
+  const { m, p, al } = setup();
+  const w = wallNear(m, p, p.pos.x + 3);
+  const a = al.spawn('carapace', p.pos.x + 12, p.pos.z);
+  let gap = null;
+  const hp = w.hp;
+  for (let i = 0; i < 200 && w.hp === hp; i++) m.tick(0.05);
+  gap = a.pos.x - a.radius - (w.pos.x + 0.3);
+  assert.ok(w.hp < hp, 'it strikes the wall');
+  assert.ok(gap <= ALIENS.carapace.melee.range + 1, `up against it, not ${gap} m away`);
+  assert.ok(hp - w.hp >= ALIENS.carapace.melee.dmg * ALIENS.carapace.melee.structMul, 'structMul applies');
+  run(m, 20);
+  assert.ok(!w.alive);
+});
+
+test('a spitter\'s acid hurts walls, and a lone wall is a target', () => {
+  const { m, p, al } = setup();
+  const w = wallNear(m, p, p.pos.x + 3);
+  p.alive = false;
+  al.spawn('spitter', p.pos.x + 23, p.pos.z);
+  run(m, 8);
+  assert.ok(w.hp < 300);
+  assert.ok(al.deployedStats.wall > 0);
+});

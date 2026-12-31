@@ -7,8 +7,9 @@
 // close in, or for a ranged alien hold its distance), 'return' (dragged too far from home: walk
 // back and heal, ignoring everything until there).
 //
-// Targets are soldiers (alive, not cloaked) and structures of either team, nearest first (a
-// structure counts as B.structPenalty × farther). Far away the alien follows a nav flow field
+// Targets are soldiers (alive, not cloaked), structures of either team, and the deployed things that stand in for them:
+// decoys (ai.te, counted as a soldier) and Bastion Walls (ai.te, counted as a structure). Nearest first (a structure or
+// wall counts as B.structPenalty × farther). A chase that is held up by a wall turns on the wall. Far away the alien follows a nav flow field
 // (match.nav, as team ALIEN_TEAM: every structure is an enemy one); closer than B.directRange, or
 // when the field has no route, it steers straight at the target and the colliders slide it around.
 //
@@ -47,7 +48,7 @@ export function newBrain(c, hx, hz, march = null) {
   return {
     state: 'idle', thinkAt: c.match.time + c.rnd() * B.thinkMax, lastThink: c.match.time, rescanAt: 0,
     hx, hz, march,
-    tp: null, ts: null,            // current target: a soldier or a structure
+    tp: null, ts: null, te: null,  // current target: a soldier, a structure or a deployed wall / decoy (entity)
     wx: hx, wz: hz, moving: false, speedMul: 1, face: null,
     roamAt: 0, want: false, atkAt: c.match.time + 0.5 + c.rnd(), blocked: false, lpx: hx, lpz: hz,
     strafe: 1, strafeAt: 0, alert: false,
@@ -59,14 +60,47 @@ export function targetValid(c, ai) {
   if (ai.tp) {
     const q = ai.tp;
     if (!q.alive || c.cloaked(q)) { ai.tp = null; return false; }
+    ai.te = null; // someone else (an alarm, a lure) handed it a soldier
     return true;
   }
   if (ai.ts) {
     const s = ai.ts;
     if (s.hp <= 0 || c.match.structures.get(s.id) !== s) { ai.ts = null; return false; }
+    ai.te = null;
+    return true;
+  }
+  if (ai.te) {
+    if (!deployedAlive(c.match, ai.te)) { ai.te = null; return false; }
     return true;
   }
   return false;
+}
+
+/** A deployed thing aliens take for a target: a Bastion Wall or a decoy (the Decoy utility's and the Feint's Echoes). */
+export const isDeployed = (e) => e.kind === 'wall' || e.kind === 'decoy';
+export const deployedAlive = (match, e) => e.alive && e.hp > 0 && match.entities.get(e.id) === e;
+
+/**
+ * The part of deployed entity e nearest (x, z): out = [px, pz, r], r the body's radius around that point. A wall is a thin
+ * segment (e.span: half width and the direction of it), a decoy a soldier-sized cylinder.
+ */
+export function deployedBody(e, x, z, out) {
+  const w = e.span;
+  if (!w) { out[0] = e.pos.x; out[1] = e.pos.z; out[2] = e.radius; return out; }
+  const k = Math.max(-w.half, Math.min(w.half, (x - e.pos.x) * w.x + (z - e.pos.z) * w.z));
+  out[0] = e.pos.x + w.x * k; out[1] = e.pos.z + w.z * k; out[2] = w.thick / 2;
+  return out;
+}
+const db = [0, 0, 0];
+
+/** The wall alien a is pressed against and could strike, or null. */
+function wallInTheWay(c, a) {
+  for (const e of c.match.entities.values()) {
+    if (e.kind !== 'wall' || e.team === a.spare || !deployedAlive(c.match, e)) continue;
+    deployedBody(e, a.pos.x, a.pos.z, db);
+    if (Math.hypot(db[0] - a.pos.x, db[1] - a.pos.z) - a.radius - db[2] <= a.def.melee.range + 1) return e;
+  }
+  return null;
 }
 
 /** The pack's live retaliation record, or null (clears one that ran out: window over, shooter dead, cloaked or too far). */
@@ -122,16 +156,18 @@ export function retaliate(c, a, by, killed = false, stats = null) {
 }
 
 /** Edge distance and position of the current target: fills out = [tx, tz, tr] and returns nothing. */
-function targetBody(ai, out) {
-  if (ai.tp) { out[0] = ai.tp.pos.x; out[1] = ai.tp.pos.z; out[2] = SOLDIER_RADIUS; } else { out[0] = ai.ts.x; out[1] = ai.ts.z; out[2] = structReach(ai.ts.type); }
+function targetBody(a, out) {
+  const ai = a.ai;
+  if (ai.te) deployedBody(ai.te, a.pos.x, a.pos.z, out);
+  else if (ai.tp) { out[0] = ai.tp.pos.x; out[1] = ai.tp.pos.z; out[2] = SOLDIER_RADIUS; } else { out[0] = ai.ts.x; out[1] = ai.ts.z; out[2] = structReach(ai.ts.type); }
 }
 const tb = [0, 0, 0];
 
-/** Looks for the nearest target within aggro of the alien and within the leash of home. Sets ai.tp / ai.ts. */
+/** Looks for the nearest target within aggro of the alien and within the leash of home. Sets ai.tp / ai.ts / ai.te. */
 function scan(c, a) {
   const m = c.match, ai = a.ai, def = a.def;
   const ax = a.pos.x, az = a.pos.z;
-  let best = Infinity, bp = null, bs = null, nearSoldier2 = Infinity;
+  let best = Infinity, bp = null, bs = null, be = null, nearSoldier2 = Infinity;
   const aggro = a.aggro ?? def.aggro; // a.aggro: set by a system that tunes it per alien (camps, N.5)
   const leash2 = def.leash > 0 ? (def.leash - 5) * (def.leash - 5) : Infinity;
   for (const q of m.players.values()) {
@@ -157,8 +193,19 @@ function scan(c, a) {
     if (def.leash > 0 && (s.x - ai.hx) ** 2 + (s.z - ai.hz) ** 2 > leash2) continue;
     best = score; bs = s; bp = null;
   }
+  for (const e of m.entities.values()) {
+    if (!isDeployed(e) || e.team === a.spare || e.hp <= 0) continue;
+    deployedBody(e, ax, az, db);
+    const d = Math.hypot(db[0] - ax, db[1] - az);
+    if (d >= aggro + db[2]) continue;
+    const g = Math.max(0, d - db[2]);
+    const score = e.kind === 'wall' ? g * g * pen : d * d; // a decoy passes for a soldier
+    if (score >= best) continue;
+    if (def.leash > 0 && (e.pos.x - ai.hx) ** 2 + (e.pos.z - ai.hz) ** 2 > leash2) continue;
+    best = score; be = e; bs = null; bp = null;
+  }
   ai.nearSoldier2 = nearSoldier2;
-  if (bp || bs) { ai.tp = bp; ai.ts = bs; } else { ai.tp = null; ai.ts = null; }
+  ai.tp = bp; ai.ts = bs; ai.te = be;
 }
 
 /** Sets the waypoint (ai.wx, ai.wz) towards (tx, tz): a flow field when far, straight when near. */
@@ -200,7 +247,7 @@ export function think(c, a) {
 
   if (def.speed <= 0) { // a nest core: only watches
     scan(c, a);
-    ai.alert = !!(ai.tp || ai.ts);
+    ai.alert = !!(ai.tp || ai.ts || ai.te);
     ai.thinkAt = t + (ai.nearSoldier2 > B.farRange * B.farRange && !ai.alert ? B.thinkFar : interval);
     return;
   }
@@ -210,7 +257,7 @@ export function think(c, a) {
   // Retaliation (A.5): a pack mate that has the shooter as its target joins; one that takes part turns back from home.
   if (!a.retalBy && ai.tp && a.pack?.retal?.by === ai.tp && !a.lure) { a.retalBy = ai.tp; if (c.retalStats) c.retalStats.joined++; }
   const retal = retaliating(c, a);
-  if (retal) { ai.tp = retal.by; ai.ts = null; ai.rescanAt = Math.max(ai.rescanAt, t + 0.5); if (ai.state === 'return') ai.state = 'chase'; }
+  if (retal) { ai.tp = retal.by; ai.ts = null; ai.te = null; ai.rescanAt = Math.max(ai.rescanAt, t + 0.5); if (ai.state === 'return') ai.state = 'chase'; }
 
   if (ai.state === 'return') {
     heal(c, a, dt);
@@ -220,12 +267,17 @@ export function think(c, a) {
 
   // Lured (systems/lure.js, N.5c): for the hold the caster is the target, whoever else is nearer.
   const lure = a.lure;
-  if (lure && t < lure.until && lure.by?.alive && !c.cloaked(lure.by)) { ai.tp = lure.by; ai.ts = null; ai.rescanAt = Math.max(ai.rescanAt, t + 0.5); }
+  if (lure && t < lure.until && lure.by?.alive && !c.cloaked(lure.by)) { ai.tp = lure.by; ai.ts = null; ai.te = null; ai.rescanAt = Math.max(ai.rescanAt, t + 0.5); }
 
   // Keep or find a target. A held target is re-checked for something nearer once a second.
   const had = targetValid(c, ai);
   if (!had || t >= ai.rescanAt) { scan(c, a); ai.rescanAt = t + 1; }
-  if (!ai.tp && !ai.ts) {
+  // Held up by a wall on the way to its target: it goes through the wall.
+  if (ai.blocked && def.melee && (ai.tp || ai.ts)) {
+    const w = wallInTheWay(c, a);
+    if (w) { ai.tp = null; ai.ts = null; ai.te = w; ai.rescanAt = t + B.wallHold; }
+  }
+  if (!ai.tp && !ai.ts && !ai.te) {
     // No target: guard, or head for the march point.
     ai.state = 'idle';
     ai.face = null;
@@ -252,14 +304,14 @@ export function think(c, a) {
 
   // Leash: dragged too far from home (raiders without a nest guard where they arrived: leash is from there).
   if (def.leash > 0 && !ai.march && !retal && hd2 > def.leash * def.leash) {
-    ai.tp = null; ai.ts = null; ai.state = 'return';
+    ai.tp = null; ai.ts = null; ai.te = null; ai.state = 'return';
     steer(c, a, ai.hx, ai.hz, null); ai.moving = true; ai.speedMul = 1; ai.face = null;
     ai.thinkAt = t + interval;
     return;
   }
 
   ai.state = 'chase';
-  targetBody(ai, tb);
+  targetBody(a, tb);
   const dx = tb[0] - a.pos.x, dz = tb[1] - a.pos.z;
   const d = Math.sqrt(dx * dx + dz * dz);
   const edge = d - a.radius - tb[2];
@@ -271,9 +323,9 @@ export function think(c, a) {
     if (edge <= reach) { ai.moving = false; ai.want = true; }
     else { steer(c, a, tb[0], tb[1], ai.ts); ai.moving = true; ai.speedMul = 1; }
   } else {
-    const from = c.eye(a), to = ai.tp ? [ai.tp.pos.x, ai.tp.pos.y + 1, ai.tp.pos.z] : [ai.ts.x, ai.ts.y + 2, ai.ts.z];
-    const los = edge <= sp.range && m.los(from, to, ai.ts ? ai.ts.id : null);
-    if (edge < sp.keepMin && ai.tp) {
+    const from = c.eye(a), q = ai.tp ?? ai.te, to = q ? [tb[0], q.pos.y + (q.span ? 0 : 1), tb[1]] : [ai.ts.x, ai.ts.y + 2, ai.ts.z];
+    const los = edge <= sp.range && m.los(from, to, ai.ts?.id ?? ai.te?.id ?? null);
+    if (edge < sp.keepMin && (ai.tp || ai.te?.kind === 'decoy')) {
       // Too close: back off straight away from it.
       const l = d || 1;
       ai.wx = a.pos.x - dx / l * 12; ai.wz = a.pos.z - dz / l * 12; ai.moving = true; ai.speedMul = 1;

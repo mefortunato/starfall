@@ -423,7 +423,7 @@ export default function pets(match) {
         const edge = Math.hypot(dx, dz) - a.radius - pet.radius, def = a.def;
         let dmg = 0, cd = 0;
         if (def.melee && !pet.def.flying && edge <= def.melee.range + 0.5) { dmg = def.melee.dmg; cd = def.melee.cooldown; }
-        else if (def.spit && !a.ai.tp && !a.ai.ts && edge <= Math.min(def.spit.range, A.spitRange)
+        else if (def.spit && !a.ai.tp && !a.ai.ts && !a.ai.te && edge <= Math.min(def.spit.range, A.spitRange)
           && match.los([a.pos.x, a.pos.y + a.height * 0.8, a.pos.z], [pet.pos.x, pet.pos.y + pet.height * 0.6, pet.pos.z])) { dmg = def.spit.dmg; cd = def.spit.cooldown; }
         if (!dmg) continue;
         alienBite.set(a, t + cd * (0.9 + rnd() * 0.2));

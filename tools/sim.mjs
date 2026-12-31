@@ -205,7 +205,8 @@ const rangeLine = () => {
   const f = (b) => `<${BANDS[0]} m ${b[0]}, ${BANDS[0]}-${BANDS[1]} m ${b[1]}, >${BANDS[1]} m ${b[2]}`;
   const R = m.aliens?.retalStats ?? {};
   return `  kill range (A.5): nest kills ${f(rangeKills.nest)} | camp kills ${f(rangeKills.camp)} | killer beyond the leash ${rangeKills.beyondLeash} `
-    + `| retaliations ${R.started ?? 0} (nest ${R.nest ?? 0}, camp ${R.camp ?? 0}), refreshed ${R.refreshed ?? 0}, creatures joined ${R.joined ?? 0}, kills by a creature's retaliation target ${rangeKills.retalKills}`;
+    + `| retaliations ${R.started ?? 0} (nest ${R.nest ?? 0}, camp ${R.camp ?? 0}), refreshed ${R.refreshed ?? 0}, creatures joined ${R.joined ?? 0}, kills by a creature's retaliation target ${rangeKills.retalKills}`
+    + `\n  alien hits on deployed: walls ${m.aliens?.deployedStats?.wall ?? 0}, decoys ${m.aliens?.deployedStats?.decoy ?? 0}`;
 };
 const lureLine = () => {
   const L = m.lure?.stats;
