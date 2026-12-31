@@ -24,7 +24,6 @@ Built, but not yet judged by people:
 
 ## Open work
 
-- Blitz perk: the instant relay during field windows is not built (DESIGN §7.3).
 - Braid: back road attacks often break up before the rear gate; `tools/balance.mjs` has no `--map`.
 - Movement: hard strafe changes still slide a little; there are no strafe clips.
 - Turrets miss a Skitter hugging them.

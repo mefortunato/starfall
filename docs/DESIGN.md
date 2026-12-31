@@ -376,7 +376,10 @@ two teams end up with different perk sets.
 | Hunter | +20% alien damage; aliens drop loot +25% more often; +1 Vault slot | **Tamer:** cleared nests near your territory fight for you until they regrow |
 | Logistics | +10% flux income; loadouts −15% credits; structure repair +25% | **Requisition:** an extra commander power: Supply Drop (a guaranteed Tier 3 cache) |
 
-**As built (the Tamer and Requisition capstones).** Numbers in `shared/game/perks-data.js` (`TAMER`, `REQUISITION`) and `data.js` `POWERS.supply`.
+**As built (the Blitz, Tamer and Requisition capstones).** Numbers in `shared/game/perks-data.js` (`BLITZ`, `TAMER`, `REQUISITION`) and `data.js` `POWERS.supply`.
+- *Blitz* (`systems/blitz.js`): Field Relays always build in half the time, and while any field window is open (or extended) every unfinished
+  relay of the team, wherever it stands, is finished at once with no builder. A window that is only announced does not count. The AI commander puts up one
+  relay a window: on a free pad of a field it holds, nearest the open one, else forward from its base (numbers: `BLITZ`).
 - *Tamer* (`systems/tamer.js`): a cleared home or flank nest within 260 m of the team's stronghold, or 110 m of a finished Field Relay or a held Control Field,
   sends out a brood 4 s later (home: 3 skitters and a spitter; flank: 4 and 2) that replaces what is left of the wild pack. It fights on the team's side until the
   nest regrows: it goes for enemy soldiers, pets, units and structures (never the stronghold) within 60 m of the nest and walks back when there are none. It takes
