@@ -16,9 +16,10 @@
 import { mulberry32 } from '../terrain.js';
 import { ALIEN_TEAM, TYRANT as T } from './aliens-data.js';
 import { rollItem } from './items.js';
-import { structReach } from './alien-brain.js';
+import { deployedBody, structReach } from './alien-brain.js';
 
 const SOLDIER_RADIUS = 0.45;
+const db = [0, 0, 0];
 
 /** Per-match boss state, kept on the match (so a second Tyrant knows the first one died). */
 const stateOf = (match) => (match.tyrantState ??= { slain: false });
@@ -61,6 +62,7 @@ function targetEdge(a) {
   const ai = a.ai;
   if (ai.tp?.alive) return Math.hypot(ai.tp.pos.x - a.pos.x, ai.tp.pos.z - a.pos.z) - a.radius - SOLDIER_RADIUS;
   if (ai.ts && ai.ts.hp > 0) return Math.hypot(ai.ts.x - a.pos.x, ai.ts.z - a.pos.z) - a.radius - structReach(ai.ts.type);
+  if (ai.te?.alive) { deployedBody(ai.te, a.pos.x, a.pos.z, db); return Math.hypot(db[0] - a.pos.x, db[1] - a.pos.z) - a.radius - db[2]; }
   return null;
 }
 

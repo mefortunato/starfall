@@ -99,9 +99,10 @@ export const BRAID = {
   // middles, the Crown and between the Crown and a near knot.
   supply: [{ u: 72, v: 248 }, { u: 60, v: 4 }, { u: -122, v: 0 }],
   names: { lanes: [['Warp Run', 'Weft Run', 'Kite Road', 'Adder Road'], ['Shuttle Run', 'Selvage Run', 'Heron Road', 'Otter Road']], hub: 'The Crown' },
-  // The AI commander's back road assaults (commander.js): every `every`-th wave that knows the enemy stronghold gathers on a
-  // back road `short` share of the way from its middle to the enemy's postern, and goes in from behind.
-  backAttack: { every: 3, after: 420, t: 0.45, wait: 160 },
+  // The AI commander's back road assaults (commander.js): every `every`-th assault on the stronghold forms up on a back road, `start` share of the way from its middle to its own postern (at most
+  // `wait` s), marches to `t` share of the way to the enemy's postern (at most `march` s) and goes in from behind. A leg ends
+  // once `share` of the group is there.
+  backAttack: { every: 1, after: 420, start: 0.45, wait: 90, t: 0.45, march: 150, share: 0.6 },
 };
 
 /** The maps a match can be played on (match setting `map`). */

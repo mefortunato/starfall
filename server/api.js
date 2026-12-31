@@ -6,12 +6,21 @@
 //   POST /api/logout                             → { ok: true }                    clears the cookie
 //   GET  /api/me                                 → { account }
 //   GET  /api/profile[?before=cursor]            → { account, totals, professions, matches, next }   (your own; server/career.js)
+//   GET  /api/friends                            → { friends, incoming, outgoing }   (server/friends.js)
+//   POST /api/friends  { op: 'add' | 'remove', username } → { message, friends, incoming, outgoing }; 404 unknown name, 409/429 refused
+//   GET  /api/player?name=username[&before=cursor] → { account: { username, createdAt }, totals, professions, matches, next }   (anyone's; signed in)
+//   GET  /api/leaderboard?by=wins|winRate|score|kills|captures|healed[&people=others] → { by, rows: [{ rank, username, value, matches }], you, minDecided }
 //   GET  /api/stash                              → { cap, catalystCap, items, catalysts, presets }   (read-only; items brought into a running match carry locked: true;
 //                                                   presets: the last 3 brought loadouts, newest first, [{ uids, at }])
 //   GET  /api/cosmetics → { totals: { featId: n }, equipped }     (server/cosmetics.js, DESIGN §11.4)
 //   POST /api/cosmetics  { emblem?, marking?, finish? } (id or null) → { equipped }; 409 for one not earned
 //   POST /api/workshop/merge|fuse|reroll|salvage  one transaction each (server/workshop.js, DESIGN §11.2) → { ok, action, result?, consumed, cost, spent, gain?, stash }
 //   POST /api/workshop/preview  { action, ...same fields }  → what the action would do, nothing changes
+//
+// Admins only (STARFALL_ADMINS; anyone else gets 404). `account` carries admin: true for them. server/bans.js.
+//   GET  /api/admin/reports[?all=1]  → { reports, open }        POST /api/admin/reports/dismiss { id, dismissed }
+//   GET  /api/admin/bans             → { bans }
+//   POST /api/admin/ban   { username, days (0 = no end), reason, reportId? }      POST /api/admin/unban { username }
 //
 // Authentication is the `sf_session` cookie (HttpOnly, SameSite=Strict, same-origin) or `Authorization: Bearer <token>`.
 // Cross-origin callers need the origin in STARFALL_CORS_ORIGINS and must use the bearer token; cookies are never sent
@@ -24,8 +33,10 @@ import { readStash, StashError } from './stash.js';
 import { listPresets } from './presets.js';
 import { readCosmetics, equipCosmetics } from './cosmetics.js';
 import { createWorkshop, WorkshopError } from './workshop.js';
-import { readProfile } from './career.js';
+import { readProfile, findPlayer, readStandings, rankBoard, BOARDS } from './career.js';
+import { CAREER } from './career-data.js';
 import { RateLimiter } from './ratelimit.js';
+import { BanError } from './bans.js';
 import { WORKSHOP_LIMIT } from './limits-data.js';
 
 const SECURITY_HEADERS = {
@@ -103,9 +114,10 @@ async function readJson(req, limit) {
  * Build the API handler. `db` and `auth` are null when no database is configured.
  * Returns handle(req, res) → true if the request was for /api/ (and has been answered), false otherwise.
  */
-export function createApi({ db, auth, config, log = null, locked = () => false, now = Date.now }) {
+export function createApi({ db, auth, config, bans = null, friends = null, log = null, locked = () => false, now = Date.now }) {
   const workshop = db ? createWorkshop({ db, locked }) : null;
   const workshopLimit = new RateLimiter(WORKSHOP_LIMIT, { now });
+  const standings = new Map(); // others (bool) -> { at, rows }: the leaderboard sums, shared by every board and caller
   const secureCookie = (req) => (config.cookieSecure === 'auto' ? isHttps(req, config.trustProxy) : config.cookieSecure);
   const cookie = (req, value, maxAgeS) =>
     `${SESSION.cookie}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeS}${secureCookie(req) ? '; Secure' : ''}`;
@@ -141,6 +153,23 @@ export function createApi({ db, auth, config, log = null, locked = () => false, 
       return { body: { ok: true }, clearCookie: true };
     },
     'GET /api/me': async (req) => ({ body: { account: pub(await need(req)) } }),
+    'GET /api/admin/reports': async (req, url) => {
+      await needAdmin(req);
+      return { body: await bans.reports({ all: url.searchParams.get('all') === '1' }) };
+    },
+    'GET /api/admin/bans': async (req) => { await needAdmin(req); return { body: { bans: await bans.list() } }; },
+    'POST /api/admin/reports/dismiss': (req) => adminAct(req, (body, by) => bans.dismiss(body.id, body.dismissed !== false, by)),
+    'POST /api/admin/ban': (req) => adminAct(req, (body, by) => bans.ban(body, by)),
+    'POST /api/admin/unban': (req) => adminAct(req, (body, by) => bans.unban(body.username, by)),
+    'GET /api/friends': async (req) => ({ body: await friends.list((await need(req)).id) }),
+    'POST /api/friends': async (req) => {
+      const acct = await need(req);
+      const { op, username } = await readJson(req, config.maxBodyBytes);
+      if (op !== 'add' && op !== 'remove') throw new HttpError(422, 'bad_op', 'Unknown action');
+      const out = await friends[op](acct.id, username);
+      if (!out.ok) throw new HttpError({ unknown: 404, rate: 429, self: 422 }[out.code] ?? 409, out.code, out.m);
+      return { body: { message: out.m, ...(await friends.list(acct.id)) } };
+    },
     'GET /api/stash': async (req) => {
       const id = (await need(req)).id;
       return { body: { ...(await readStash(db, id, { locked })), presets: await listPresets(db, id) } };
@@ -157,6 +186,22 @@ export function createApi({ db, auth, config, log = null, locked = () => false, 
       const acct = await need(req);
       const account = { ...pub(acct), createdAt: acct.createdAt };
       return { body: { account, ...(await readProfile(db, acct.id, { before: url.searchParams.get('before') ?? undefined })) } };
+    },
+    'GET /api/player': async (req, url) => {
+      await need(req);
+      const who = await findPlayer(db, url.searchParams.get('name'));
+      if (!who) throw new HttpError(404, 'not_found', 'No player by that name');
+      const account = { username: who.username, createdAt: who.createdAt };
+      return { body: { account, ...(await readProfile(db, who.id, { before: url.searchParams.get('before') ?? undefined })) } };
+    },
+    'GET /api/leaderboard': async (req, url) => {
+      const acct = await need(req);
+      const by = url.searchParams.get('by') ?? 'wins';
+      if (!Object.hasOwn(BOARDS, by)) throw new HttpError(422, 'unknown_board', 'No such leaderboard');
+      const others = url.searchParams.get('people') === 'others';
+      let hit = standings.get(others);
+      if (!hit || now() - hit.at >= CAREER.boardCacheMs) standings.set(others, (hit = { at: now(), rows: await readStandings(db, { others, now: now() }) }));
+      return { body: rankBoard(hit.rows, by, acct.username) };
     },
     'POST /api/workshop/preview': async (req) => {
       const acct = await need(req);
@@ -188,7 +233,25 @@ export function createApi({ db, auth, config, log = null, locked = () => false, 
     }
   }
   const session = (out) => ({ account: pub(out.account), token: out.token, expiresAt: out.expiresAt });
-  const pub = (a) => ({ id: a.id, username: a.username });
+  const isAdmin = (a) => config.admins.includes(a.username.toLowerCase());
+  const pub = (a) => ({ id: a.id, username: a.username, ...(isAdmin(a) ? { admin: true } : {}) });
+  async function needAdmin(req) {
+    const acct = await auth.verify(tokenFrom(req));
+    if (!acct || !bans || !isAdmin(acct)) throw new HttpError(404, 'not_found', 'Not found');
+    return acct;
+  }
+  async function adminAct(req, fn) {
+    const acct = await needAdmin(req);
+    const body = await readJson(req, config.maxBodyBytes);
+    try {
+      const out = await fn(body, acct.username);
+      log?.event?.('admin', { action: req.url.split('/').pop() }); // never names
+      return { body: { ok: true, ...(out ?? {}) } };
+    } catch (e) {
+      if (e instanceof BanError) throw new HttpError(e.status, e.code, e.message);
+      throw e;
+    }
+  }
   async function need(req) {
     const acct = await auth.verify(tokenFrom(req));
     if (!acct) throw new HttpError(401, 'unauthorized', 'Sign in first');

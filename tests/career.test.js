@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openStorage } from '../server/storage/index.js';
-import { createCareer, readProfile } from '../server/career.js';
+import { createCareer, readProfile, readStandings, rankBoard, findPlayer } from '../server/career.js';
 import { createLobby } from '../server/lobby.js';
 import { createApi } from '../server/api.js';
 import { createAuth } from '../server/auth.js';
@@ -129,5 +129,62 @@ test('GET /api/profile needs a session and answers for that account only', async
   assert.equal(ok.body.account.username, 'Nova');
   assert.equal(typeof ok.body.account.createdAt, 'number');
   assert.deepEqual(ok.body.matches, []);
+  await db.close();
+});
+
+test('leaderboards: sums per account, shared places, the win-rate minimum, and the with-people filter', async () => {
+  const db = await world();
+  const career = createCareer({ db, minSeconds: 0 });
+  let id = 0;
+  const play = (account, won, { people = 1, kills = 0 } = {}) => {
+    const players = new Map(Array.from({ length: people }, (_, i) => [i, { bot: false }]));
+    career.record({ matchId: `m${id++}`, name: 'x', settings: { size: 5 }, match: { time: 600, over: { time: 600, winner: won ? 0 : 1 }, players } },
+      { account, joined: 0 }, { team: 0, race: 'terran', prof: 'aegis', role: 'soldier', kills, deaths: 0, assists: 0, damage: 0 });
+  };
+  for (let i = 0; i < CAREER.boardMinDecided; i++) play('acc1', i < 4);
+  play('acc2', true, { people: 2, kills: 5 });
+  for (let i = 0; i < 4; i++) play('acc3', true);
+  await career.idle();
+  const all = await readStandings(db);
+  const wins = rankBoard(all, 'wins', 'acc2');
+  assert.deepEqual(wins.rows.map((r) => [r.username, r.value, r.rank]), [['acc1', 4, 1], ['acc3', 4, 1], ['acc2', 1, 3]]);
+  assert.deepEqual([wins.you.rank, wins.you.matches], [3, 1]);
+  assert.deepEqual(rankBoard(all, 'winRate', 'acc2').rows.map((r) => [r.username, r.value]), [['acc1', 40]], 'too few matches is not ranked');
+  assert.equal(rankBoard(all, 'winRate', 'acc2').you, null);
+  assert.deepEqual(rankBoard(all, 'kills').rows.map((r) => r.username), ['acc2'], 'zero is not ranked');
+  assert.deepEqual(rankBoard(await readStandings(db, { others: true }), 'wins').rows.map((r) => r.username), ['acc2']);
+  const ban = (id, until, lifted = null) => db.run('INSERT INTO account_bans (id, account, reason, created_at, until, banned_by, lifted_at) VALUES (?, ?, ?, 0, ?, ?, ?)', [`b-${id}`, id, '', until, 'admin', lifted]);
+  await ban('acc1', null);
+  await ban('acc2', 500, null);
+  await ban('acc3', null, 1);
+  const names = async (opts) => rankBoard(await readStandings(db, opts), 'wins').rows.map((r) => r.username);
+  assert.deepEqual(await names({ now: 100 }), ['acc3'], 'banned accounts are off the boards; a lifted ban is not');
+  assert.deepEqual(await names({ now: 1000 }), ['acc3', 'acc2'], 'an ended ban is over');
+  assert.equal((await findPlayer(db, 'ACC2')).username, 'acc2');
+  assert.equal(await findPlayer(db, 'nobody'), null);
+  await db.close();
+});
+
+test('GET /api/player and /api/leaderboard need a session and give out no account ids', async () => {
+  const db = await world([]);
+  const auth = createAuth(db);
+  const api = createApi({ db, auth, config: loadConfig({}) });
+  const { token } = await auth.register({ username: 'Nova', password: 'correct horse battery' }, '1');
+  await auth.register({ username: 'Vega', password: 'correct horse battery' }, '2');
+  const call = async (url, headers = { authorization: `Bearer ${token}` }) => {
+    const res = { headers: {}, writeHead(s) { this.status = s; }, end(b) { this.body = JSON.parse(b); } };
+    await api({ method: 'GET', url, headers, socket: {} }, res);
+    return res;
+  };
+  assert.equal((await call('/api/player?name=vega', {})).status, 401);
+  assert.equal((await call('/api/leaderboard', {})).status, 401);
+  const other = await call('/api/player?name=vega');
+  assert.equal(other.status, 200);
+  assert.deepEqual(Object.keys(other.body.account).sort(), ['createdAt', 'username']);
+  assert.equal((await call('/api/player?name=nobody')).status, 404);
+  assert.equal((await call('/api/player')).status, 404);
+  const board = await call('/api/leaderboard?by=kills&people=others');
+  assert.deepEqual([board.status, board.body.rows, board.body.you], [200, [], null]);
+  assert.equal((await call('/api/leaderboard?by=constructor')).status, 422);
   await db.close();
 });

@@ -55,6 +55,8 @@ export function loadConfig(env = process.env, over = {}) {
     // URL = local SQLite (node:sqlite); libsql:// or https:// = Turso (libSQL) through @libsql/client. Secrets come
     // from the environment only and are never logged.
     db: { url: env.STARFALL_DB_URL || '', token: env.STARFALL_DB_TOKEN || '', driver: env.STARFALL_DB_DRIVER || '' },
+    // Accounts (usernames, comma-separated) that see the report screen and may ban. Register the name before listing it here.
+    admins: String(env.STARFALL_ADMINS ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean),
     // Origins allowed to call /api/ from another site (bearer token only, no cookies). Same-origin needs none.
     corsOrigins: String(env.STARFALL_CORS_ORIGINS ?? '').split(',').map((x) => x.trim()).filter(Boolean),
     cookieSecure: env.STARFALL_COOKIE_SECURE === undefined ? 'auto' : flag(env.STARFALL_COOKIE_SECURE),

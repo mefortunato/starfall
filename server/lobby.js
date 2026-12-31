@@ -94,6 +94,7 @@ export function defaultMatchSettings(cfg, map = SETTING_DEFAULTS.map) {
 export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error() {}, event() {} }, now = () => performance.now(), outcomes: outcomes0 = null, replays = null, reports = null }) {
   let outcomes = outcomes0; // P5.3 (server/outcome.js): with it matches run the end-of-match draft and persist results; without it they never do
   let career = null; // server/career.js (with a database): match history
+  let friends = null; // server/friends.js (with a database): "Add friend" on the in-match players panel
   let stopping = false; // the server is going down: nobody who drops now has walked out of a match
   let draining = false; // an update is waiting (drain): matches being played finish, nothing new starts
   const entries = new Map();
@@ -353,7 +354,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
   const list = () => [...entries.values()].filter((e) => !e.closed).sort((a, b) => Number(b.isMain) - Number(a.isMain) || a.createdAt - b.createdAt).slice(0, LOBBY.listMax).map(publicRow);
 
   /** Takes a person out of a match for good (a host's kick or a passed vote). Brought gear stays theirs. */
-  function remove(e, q) {
+  function remove(e, q, why = MODERATION_TEXT.kicked) {
     const c = q.conn;
     if (c?.entry === e) {
       const p = c.client?.player;
@@ -361,10 +362,21 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
       if (seat) seat.removed = true; // nor does a vote put a "left" on their career page: they did not walk out
       if (p) e.match.draft?.spare?.(p);
       detach(c);
-      c.send({ t: 'lobby', k: 'left', id: e.id, why: 'kicked', m: MODERATION_TEXT.kicked });
+      c.send({ t: 'lobby', k: 'left', id: e.id, why: 'kicked', m: why });
     }
     const note = { t: 'sys', m: MODERATION_TEXT.removed(q.name) };
     for (const o of [...e.conns, ...e.spectators.list()]) o.send(note);
+  }
+
+  /** Their account was just banned: out of the match they are in (and, as with a kick, not back to it), signed out here. */
+  function ban(conn) {
+    const e = conn.entry;
+    if (e) {
+      e.mod.ban(conn);
+      const q = e.mod.enter(conn);
+      remove(e, q, MODERATION_TEXT.banned);
+    }
+    conn.account = null;
   }
 
   /** `social { op: 'people' | 'report' | 'kick' }` from somebody who is in a match (seated or watching). */
@@ -381,6 +393,11 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
       if (!r.ok) say(false, r.m);
       else if (r.remove) remove(e, r.remove);
       else if (r.notice) for (const o of e.conns) o.send({ t: 'sys', m: r.notice });
+    } else if (msg.op === 'friend') {
+      const other = e.mod.accountOf(msg.sid);
+      if (!friends || !conn.account || !other) return false;
+      friends.addId(conn.account.id, other).then((r) => say(r.ok, r.m), (x) => { log.error?.('friend', x); say(false, LOBBY_TEXT.bad); });
+      return true;
     } else if (msg.op !== 'people') return false;
     if (conn.entry === e) conn.send(e.mod.view(conn));
     return true;
@@ -591,9 +608,27 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
   }
 
   return {
-    handle, route, prepareBring, busy, drain, quickJoin, create, join, leave, drop, list, step, sweep, close, ensureMain, restartMain, stats,
+    handle, route, prepareBring, ban, busy, drain, quickJoin, create, join, leave, drop, list, step, sweep, close, ensureMain, restartMain, stats,
     setOutcomes(o) { outcomes = o; },
     setCareer(c) { career = c; },
+    setFriends(f) { friends = f; },
+    /**
+     * Where the accounts in `ids` are connected: id -> { match: { id, name, team } } in a seat of a battle still going, or
+     * { match: null } (watching, or not seated yet). For their friends only (server/friends.js).
+     */
+    whereabouts(ids) {
+      const out = new Map();
+      for (const e of entries.values()) {
+        for (const c of [...e.conns, ...e.spectators.list()]) {
+          const id = c.account?.id;
+          if (id == null || !ids.has(id)) continue;
+          const p = c.client?.player;
+          if (p && !e.match.over) out.set(id, { match: { id: e.id, name: e.name, team: p.team } });
+          else if (!out.has(id)) out.set(id, { match: null });
+        }
+      }
+      return out;
+    },
     /** Call before the sockets are closed on shutdown. */
     stopping() { stopping = true; },
     /** Give back the commitment of items prepareBring validated for a join that did not happen. */

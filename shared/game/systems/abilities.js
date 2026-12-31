@@ -126,6 +126,7 @@ export default function abilities(match) {
         id, team: p.team, owner: p.id, kind: 'wall', structure: true,
         pos: { x: at.x, y: at.y + w.height / 2, z: at.z }, vel: { x: 0, y: 0, z: 0 },
         radius: k.width / 2, hp: k.hp, maxHp: k.hp,
+        span: { half: k.width / 2, thick: w.thickness, x: -at.fz, z: at.fx }, // its real footprint (aliens strike the face)
         damage(dmg) { e.hp -= dmg; if (e.hp <= 0) removeWall(id); },
       });
       // A box across the aim: its local x axis (cos yaw, -sin yaw) is forward (thickness), local z the width.

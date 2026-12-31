@@ -3,6 +3,31 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## Account bans · v0.2 · 30 December 2026
+
+### New
+- The server's admins can now ban an account for abuse or cheating, for a set time or for good. A banned account is told why when it tries to sign in.
+
+### For hosts
+- List admin accounts in `STARFALL_ADMINS`. They get a **Reports** page on the menu for reading player reports and banning.
+
+## Friends list · v0.2 · 30 December 2026
+
+### New
+- A **Friends** page on the menu (needs an account). Ask by account name, or use **Add friend** in a match's **Players and invite** panel.
+- See which friends are online or in a battle, and **Join** them on their side.
+
+## Bots on The Braid's back roads · v0.2 · 30 December 2026
+
+### Changed
+- On **The Braid**, a bot team's big assault now goes round a back road together and in through your rear gate. Watch it, or wall it.
+
+## Leaderboards · v0.2 · 30 December 2026
+
+### New
+- **Career** has **Leaderboards**: wins, win rate, score, kills, captures and healing, with a switch for matches played with other people.
+- Click a name to see that player's career and match history. Signed-in players can see yours.
+
 ## Drawing a weapon · v0.2 · 30 December 2026
 
 ### Changed

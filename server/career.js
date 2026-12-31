@@ -6,6 +6,7 @@
 // for the people still in a match. A failed write is logged and costs the row, never the match.
 
 import { CAREER } from './career-data.js';
+import { ACTIVE } from './bans.js';
 
 const whole = (n) => Math.max(0, Math.round(Number(n) || 0));
 
@@ -50,6 +51,45 @@ export function createCareer({ db, log = {}, now = Date.now, minSeconds = CAREER
   }
 
   return { record, idle: () => Promise.allSettled([...flights]) };
+}
+
+/** The leaderboards: what each ranks by. A null or zero value is not ranked. */
+export const BOARDS = {
+  wins: (r) => r.wins,
+  winRate: (r) => (r.wins + r.losses >= CAREER.boardMinDecided ? Math.round((1000 * r.wins) / (r.wins + r.losses)) / 10 : null),
+  score: (r) => r.score,
+  kills: (r) => r.kills,
+  captures: (r) => r.captures,
+  healed: (r) => r.healed,
+};
+
+/** One row of sums per account. `others` counts only matches that had a second person in them. Banned accounts are left out. */
+export async function readStandings(db, { others = false, now = Date.now() } = {}) {
+  const rows = await db.query(
+    `SELECT a.username, COUNT(*) AS matches, SUM(outcome = 'win') AS wins, SUM(outcome = 'loss') AS losses, SUM(kills) AS kills,
+            ${['score', 'captures', 'healed'].map(extraSum).join(', ')}
+       FROM match_history JOIN accounts a ON a.id = match_history.account
+      WHERE NOT EXISTS (SELECT 1 FROM account_bans b WHERE b.account = a.id AND ${ACTIVE}) ${others ? 'AND people >= 2' : ''}
+      GROUP BY match_history.account`,
+    [now],
+  );
+  return rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, k === 'username' ? v : Number(v ?? 0)])));
+}
+
+/** One leaderboard from the standings: the top places, and `username`'s own place wherever it is. Equal values share a place. */
+export function rankBoard(standings, by, username) {
+  const sorted = standings
+    .map((r) => ({ username: r.username, value: BOARDS[by](r), matches: r.matches }))
+    .filter((r) => r.value > 0)
+    .sort((a, b) => b.value - a.value || a.username.localeCompare(b.username));
+  sorted.forEach((r, i) => { r.rank = i && sorted[i - 1].value === r.value ? sorted[i - 1].rank : i + 1; });
+  return { by, rows: sorted.slice(0, CAREER.boardSize), you: sorted.find((r) => r.username === username) ?? null, minDecided: CAREER.boardMinDecided };
+}
+
+/** The account behind a username (any letter case), or null. */
+export async function findPlayer(db, username) {
+  const r = await db.get('SELECT id, username, created_at FROM accounts WHERE username_lower = ?', [String(username ?? '').toLowerCase()]);
+  return r ? { id: r.id, username: r.username, createdAt: Number(r.created_at) } : null;
 }
 
 /**

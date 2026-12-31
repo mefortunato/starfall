@@ -22,13 +22,15 @@ The first time you open the game it offers **Training**: a guided match of about
 seats (walk, fight, guard, loot, build, order, siege). You can skip any step (**F8**) or leave, and play it again from the menu; `/?training` goes straight there.
 
 The menu has eight pages: **Play** (ways to play, side, seat, bots, team size), **Soldier** (race, look, profession; commanders pick one too, for when they leave the chair), **Gear**
-(your stash and the workshop with an account, the solo armory without one), **Career** (with an account: your wins, losses, kills and other totals, and every online match you played), **Replays**, **How to play**, **What's new** (`CHANGELOG.md`) and **Settings**
+(your stash and the workshop with an account, the solo armory without one), **Career** (with an account: your wins, losses, kills and other totals, and every online match you played; also the leaderboards, and any player's career from them), **Replays**, **How to play**, **What's new** (`CHANGELOG.md`) and **Settings**
 (graphics, sound, combat options, every key). Sign in or create an account at the top right.
 
 Pick **Play solo against the AI** (the whole match runs in your browser) or **Join online battle** (the match runs on the server;
 open more tabs or machines to fill seats). `/?solo`, `/?online` and `/?watch` skip the menu. **Match browser** (online) lists the running matches, joins one or creates your own (gear budget, team size 2-10, bot skill, 3 or 5 Control Fields, alien pressure); a pre-deploy screen shows the match, its gear budget and, when signed in, your stash: pick the gear you bring (up to three one-click buttons reselect the last loadouts you brought; soldier gear and commander modules each up to the budget; win and you keep it, lose and it is gone unless banked in the Vault, leaving early counts as a loss). When an online match with accounts ends, the winners draft the loot (everything found and not banked, plus the losers' brought gear) one item each in contribution order (damage, kills, assists, items banked, fields captured and defended, field dominance, alien kills, healing and repair; a commander also scores for buildings and perk picks), 20 s per pick; your result (kept, lost, banked, picked) is saved to your stash. Signed-in players also earn **catalysts** for feats in online matches (kills, structure damage, healing, field holds, banking and more; up to 3 per match plus 1 for a win), stored per family. The same feats earn **cosmetics** (emblems, markings and hardware finishes, painted on whatever armour you wear; no effect on play), chosen under **Gear → Cosmetics**. **Menu → Workshop** (signed-in players) spends them: merge two copies of an item into a higher tier, fuse a trait onto another item, reroll a trait's roll, or salvage a tier 3+ item into a catalyst, each with a preview of the cost and result. Guests and solo play keep nothing. When the server has accounts, the menu offers **Sign in / Create account** (username and password); otherwise it says guests only.
 
 **Friends and moderation (online):** **Esc → Players and invite** copies a link that brings a friend into your match, on your side or the other one (a full side sends them across). The same panel lists everybody in the match: **Mute** hides their chat and call-outs for you (your browser remembers it), **Report** sends the server's owner the reason, your note and their recent chat, and **Remove** (the match's creator) or **Vote to remove** (everyone else: more than half of the other players, at least two) takes them out for 30 minutes. A removed player keeps the gear they brought.
+
+**Friends list (with an account):** the menu's **Friends** page adds people by account name, and **Add friend** in the players panel adds somebody you meet in a match. Once they accept, you see whether they are online or in a battle, and **Join** drops you into it on their side.
 
 **Watching:** **Watch a battle** on the Play page shows bots against bots in your browser; **Watch** in the match browser shows a match on the
 server. Once people play in a match, spectators see it 60 seconds late, and whoever has watched a battle cannot join it (they can play in the next one).
@@ -84,6 +86,8 @@ reports its state. If a server is full or online is off, the menu says so and so
   names), the reason, your note and the reported player's recent chat in that match, never an address.
 - **Licence:** the code is MIT (`LICENSE`). Where every asset comes from is in `docs/ASSETS.md`. Starfall uses only its
   own names, factions and designs (`npm test` runs an original-IP check). Changes per release: `CHANGELOG.md`.
+- **Bans:** a server's admins (`STARFALL_ADMINS`, see `docs/DEPLOY.md`) get a **Reports** page on the menu: read player
+  reports, dismiss them, and ban or unban accounts. A banned account cannot sign in; guest play is not blocked.
 
 ## The match
 

@@ -19,7 +19,7 @@
 
 /* The picture is for the front page; behind pages you read or work on it steps back. */
 #menu.overlay::before { transition: filter 0.25s; }
-#menu.overlay:is([data-view=gear], [data-view=career], [data-view=replays], [data-view=guide], [data-view=news], [data-view=settings])::before { filter: brightness(0.42) saturate(0.7) blur(3px); }
+#menu.overlay:is([data-view=gear], [data-view=career], [data-view=reports], [data-view=replays], [data-view=guide], [data-view=news], [data-view=settings])::before { filter: brightness(0.42) saturate(0.7) blur(3px); }
 
 /* Account chip and its form, which hangs under it. */
 #menu .menu-head #account { position: relative; flex: none; align-self: center; max-width: none; margin: 0; padding-bottom: 6px; }
@@ -160,4 +160,9 @@
   #menu #login-form { grid-template-columns: minmax(0, 1fr); }
   .mode.first::after { display: none; }
   .gd-intro { flex-direction: column; align-items: flex-start; gap: 12px; }
+}
+/* style.css stacks the header into a column on a phone: wrapping there would put the tabs in a second column, off screen. */
+@media (max-width: 720px) {
+  #menu .menu-head { flex-wrap: nowrap; }
+  #menu .menu-head #account { margin-left: 0; }
 }

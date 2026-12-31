@@ -24,6 +24,7 @@ export const MODERATION = {
 
 export const MODERATION_TEXT = {
   kicked: 'You were removed from the match.',
+  banned: 'Your account has been banned.',
   reported: 'Report sent. Thank you.',
   reportedAlready: 'You have already reported them in this match.',
   reportRate: 'Too many reports. Try again in a few minutes.',

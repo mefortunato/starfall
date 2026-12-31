@@ -172,7 +172,7 @@ const alienLines = () => m.teams.map((t) => {
   const ps = m.pperks ? pperkSummary(m, soldiersOf) : null;
   return `  aliens team ${id}: killed ${alien.kills[id]} (raiders ${alien.raiders[id]}) | nests cleared ${fmt(alien.nests[id])} `
     + `| alien level ${m.perks?.level(id) ?? '-'} | cards ${cards}`
-    + (m.tamer ? ` | tamed broods ${m.tamer.stats.broods[id]} | supply drops ${m.requisition.stats.drops[id]}\n` : '\n')
+    + (m.tamer ? ` | tamed broods ${m.tamer.stats.broods[id]} | supply drops ${m.requisition.stats.drops[id]} | blitz instant relays ${m.blitz.stats.instant[id]} (AI placed ${m.blitz.stats.aiBuilt[id]})\n` : '\n')
     + `  AI team ${id}: hunting parties ${fmt(ai.parties || {})} | raid defences ${ai.raids || 0}\n`
     + `  pperks team ${id}: levels ${lv.join(' ') || '-'} (avg ${lv.length ? (lv.reduce((a, b) => a + b, 0) / lv.length).toFixed(1) : 0})`
     + (ps ? ` | builds ${ps.builds.join(' ')} | keystones ${fmt(ps.keystones)} | diversity ${ps.diversity}/${soldiersOf.length} | rerolls ${ps.rerolls}` : '')
@@ -205,7 +205,8 @@ const rangeLine = () => {
   const f = (b) => `<${BANDS[0]} m ${b[0]}, ${BANDS[0]}-${BANDS[1]} m ${b[1]}, >${BANDS[1]} m ${b[2]}`;
   const R = m.aliens?.retalStats ?? {};
   return `  kill range (A.5): nest kills ${f(rangeKills.nest)} | camp kills ${f(rangeKills.camp)} | killer beyond the leash ${rangeKills.beyondLeash} `
-    + `| retaliations ${R.started ?? 0} (nest ${R.nest ?? 0}, camp ${R.camp ?? 0}), refreshed ${R.refreshed ?? 0}, creatures joined ${R.joined ?? 0}, kills by a creature's retaliation target ${rangeKills.retalKills}`;
+    + `| retaliations ${R.started ?? 0} (nest ${R.nest ?? 0}, camp ${R.camp ?? 0}), refreshed ${R.refreshed ?? 0}, creatures joined ${R.joined ?? 0}, kills by a creature's retaliation target ${rangeKills.retalKills}`
+    + `\n  alien hits on deployed: walls ${m.aliens?.deployedStats?.wall ?? 0}, decoys ${m.aliens?.deployedStats?.decoy ?? 0}`;
 };
 const lureLine = () => {
   const L = m.lure?.stats;

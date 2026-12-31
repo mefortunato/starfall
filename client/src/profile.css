@@ -15,4 +15,22 @@
 .pf-match.win .pf-result { color: var(--sf-accent-hi); }
 .pf-match.left .pf-result, .pf-match.unfinished .pf-result { opacity: 0.6; }
 .pf-num { text-align: right; font-variant-numeric: tabular-nums; }
-.pf-history + button { margin-top: 10px; }
+.pf-scroll { overflow-x: auto; }
+.pf-scroll + button { margin-top: 10px; }
+@media (max-width: 700px) {
+  .profile, .profile > * { min-width: 0; max-width: 100%; }
+  .pf-head { flex-wrap: wrap; overflow-wrap: anywhere; }
+  .pf-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Your career / leaderboards, and the boards. */
+.pf-tabs, .pf-picks { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+.pf-tabs button[aria-pressed=true], .pf-picks button[aria-pressed=true] { border-color: var(--sf-accent-hi); color: var(--sf-accent-hi); }
+.pf-others { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13px; }
+.pf-back { margin-bottom: 8px; }
+.pf-board { width: 100%; border-collapse: collapse; font-size: 14px; }
+.pf-board th { padding: 4px 10px; font-size: 12px; font-weight: 500; text-align: right; color: var(--sf-gold); }
+.pf-board th:nth-child(-n+2) { text-align: left; }
+.pf-board td { padding: 5px 10px; border-top: 1px solid var(--sf-line-soft); }
+.pf-board tr.you td { background: #ffffff14; }
+.pf-rank { width: 40px; }
+#menu .profile button.pf-name { padding: 0; min-height: 0; border: 0; background: none; color: #fff; font: inherit; text-decoration: underline; cursor: pointer; }

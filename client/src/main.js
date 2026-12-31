@@ -17,6 +17,7 @@ import { pairingModel, renderPairing } from './pairing-view.js';
 import { connectOnline, startSolo, startReplay } from './net.js';
 import { openReplay } from './replay-files.js';
 import { mountReplays, REPLAY_TEXT } from './replays-page.js';
+import { mountReports } from './reports-page.js';
 import { YARD, DUEL_LEVELS } from '../../shared/game/duel-data.js';
 import { Game } from './game.js';
 import { TEAMS, MATCH } from '../../shared/game/data.js';
@@ -38,6 +39,7 @@ import { RECONNECT } from './reconnect-data.js';
 import { createAccount, mountAccount } from './account.js';
 import { mountLobby, errorText } from './lobby.js';
 import { mountProfile } from './profile.js';
+import { mountFriends } from './friends.js';
 import { mountPredeploy } from './predeploy.js';
 import { mountWorkshop } from './workshop.js';
 import { hudWindows } from './hud-windows.js';
@@ -205,6 +207,13 @@ gearTabs.pane('stash').append($('workshop')); gearTabs.pane('armory').append($('
 $('gear-tabs').append(gearTabs.bar, gearTabs.body);
 const replaysUi = mountReplays(document.querySelector('.view[data-view=replays]'), { play: (getBlob, title) => playReplay(getBlob, title) });
 const profileUi = mountProfile(document.querySelector('.view[data-view=career]'), account, { onSignIn: () => accountUi.ask() });
+const reportsUi = mountReports(document.querySelector('.view[data-view=reports]'), account);
+let landing = null; // (made below; the friends page reports waiting requests to it)
+const friendsUi = mountFriends(document.querySelector('.view[data-view=friends]'), account, {
+  onSignIn: () => accountUi.ask(),
+  onJoin: ({ id, team }) => { landing.go('play'); playOnline(false, { msg: { op: 'join', id }, team }); },
+  onPending: (count, text) => landing?.pending(count, text),
+});
 const settingsRoot = document.querySelector('.view[data-view=settings]');
 mountQualitySelector(settingsRoot);
 const hotbars = mountHotbarSettings(settingsRoot, {
@@ -215,11 +224,13 @@ const hotbars = mountHotbarSettings(settingsRoot, {
 let keysPage = null;
 const settingsPage = { open() { hotbars.open(); keysPage.open(); }, close() { hotbars.close(); keysPage.close(); } };
 keysPage = mountSettings(settingsRoot, () => $('name').value.trim());
-const landing = mountLanding({
+landing = mountLanding({
   player: () => $('name').value.trim(),
   onTraining: () => playTraining(),
-  pages: { gear: { open: () => { if (!gearSeen && account.state().username) gearTabs.select('stash'); gearSeen = true; gearPages[gearTab].open(); }, close: () => gearPages[gearTab].close() }, career: profileUi, replays: replaysUi, settings: settingsPage },
+  pages: { gear: { open: () => { if (!gearSeen && account.state().username) gearTabs.select('stash'); gearSeen = true; gearPages[gearTab].open(); }, close: () => gearPages[gearTab].close() }, career: profileUi, friends: friendsUi, replays: replaysUi, settings: settingsPage, reports: reportsUi },
 });
+const reportsTab = () => landing.showTab('reports', Boolean(account.state().admin));
+account.onChange(reportsTab); reportsTab();
 const goArmory = () => { gearSeen = true; landing.go('gear'); gearTabs.select('armory'); };
 $('gear-line').onclick = goArmory;
 $('play-training').onclick = () => playTraining();

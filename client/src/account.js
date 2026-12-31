@@ -40,6 +40,7 @@ export function checkCredentials(username, password, { register = false } = {}) 
  */
 export function createAccount({ fetchFn = (...a) => globalThis.fetch(...a), storage = globalThis.localStorage, now = Date.now } = {}) {
   let available = null, session = readSession(storage, now());
+  let admin = false; // from the server each time, never stored: the report screen is its to give
   const listeners = new Set();
   const changed = () => { for (const f of listeners) f(); };
 
@@ -63,7 +64,7 @@ export function createAccount({ fetchFn = (...a) => globalThis.fetch(...a), stor
     if (session) { // is the saved token still good?
       try {
         const r = await call('/api/me', { token: session.token });
-        if (r.ok && r.json?.account) session = { ...session, username: r.json.account.username };
+        if (r.ok && r.json?.account) { session = { ...session, username: r.json.account.username }; admin = Boolean(r.json.account.admin); }
         else if (r.status === 401) { clearSession(storage); session = null; }
       } catch { /* offline right now: keep the token, the server decides on join */ }
     }
@@ -78,8 +79,21 @@ export function createAccount({ fetchFn = (...a) => globalThis.fetch(...a), stor
       if (!r.ok || !r.json?.token) return { ok: false, error: problem(r) };
       session = { token: r.json.token, username: r.json.account?.username ?? username, expiresAt: r.json.expiresAt ?? null };
       saveSession(storage, session);
+      admin = Boolean(r.json.account?.admin);
       changed();
       return { ok: true };
+    } catch { return { ok: false, error: ACCOUNT_TEXT.network }; }
+  }
+
+  /** An authenticated GET: { ok: true, [as]: body } when the body has `field`, else { ok: false, error }. */
+  async function read(path, params, field, as) {
+    if (!session) return { ok: false, error: null };
+    const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+    try {
+      const r = await call(q ? `${path}?${q}` : path, { token: session.token });
+      if (r.ok && r.json?.[field]) return { ok: true, [as]: r.json };
+      if (r.status === 401) { session = null; clearSession(storage); changed(); }
+      return { ok: false, error: problem(r) };
     } catch { return { ok: false, error: ACCOUNT_TEXT.network }; }
   }
 
@@ -95,7 +109,7 @@ export function createAccount({ fetchFn = (...a) => globalThis.fetch(...a), stor
     },
     /** The server said our token is no good (acct ok: false): drop it. */
     expire() { if (!session) return; session = null; clearSession(storage); changed(); },
-    state: () => ({ available, username: session?.username ?? null }),
+    state: () => ({ available, username: session?.username ?? null, ...(session && admin ? { admin: true } : {}) }),
     token: () => session?.token ?? null,
     /** An authenticated POST (the workshop): { ok, status, json, retryAfter } or { ok: false, status: 0, json: null } when the server cannot be reached. */
     async post(path, body) {
@@ -103,6 +117,15 @@ export function createAccount({ fetchFn = (...a) => globalThis.fetch(...a), stor
       try {
         const r = await call(path, { method: 'POST', body: body ?? {}, token: session.token });
         if (r.status === 401) { session = null; clearSession(storage); changed(); }
+        return r;
+      } catch { return { ok: false, status: 0, json: null, retryAfter: 0 }; }
+    },
+    /** An authenticated GET, answered like post(). */
+    async get(path) {
+      if (!session) return { ok: false, status: 401, json: null, retryAfter: 0 };
+      try {
+        const r = await call(path, { token: session.token });
+        if (r.status === 401) this.expire();
         return r;
       } catch { return { ok: false, status: 0, json: null, retryAfter: 0 }; }
     },
@@ -116,16 +139,22 @@ export function createAccount({ fetchFn = (...a) => globalThis.fetch(...a), stor
         return { ok: false, error: problem(r) };
       } catch { return { ok: false, error: ACCOUNT_TEXT.network }; }
     },
-    /** GET /api/profile (your career and match history): { ok, profile } or { ok: false, error }. `before` pages back. */
-    async profile(before) {
+    /** GET /api/friends: { ok, list } or { ok: false, error }. Changes go through post('/api/friends'). */
+    async friends() {
       if (!session) return { ok: false, error: null };
       try {
-        const r = await call(`/api/profile${before ? `?before=${encodeURIComponent(before)}` : ''}`, { token: session.token });
-        if (r.ok && r.json?.totals) return { ok: true, profile: r.json };
+        const r = await call('/api/friends', { token: session.token });
+        if (r.ok && r.json?.friends) return { ok: true, list: r.json };
         if (r.status === 401) this.expire();
         return { ok: false, error: problem(r) };
       } catch { return { ok: false, error: ACCOUNT_TEXT.network }; }
     },
+    /** GET /api/profile (your career and match history): { ok, profile } or { ok: false, error }. `before` pages back. */
+    async profile(before) { return read('/api/profile', { before }, 'totals', 'profile'); },
+    /** Another player's career, by username. */
+    async player(name, before) { return read('/api/player', { name, before }, 'totals', 'profile'); },
+    /** A leaderboard: { ok, board }. `others` counts only matches with a second person in them. */
+    async leaderboard(by, others) { return read('/api/leaderboard', { by, people: others ? 'others' : undefined }, 'rows', 'board'); },
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
   };
 }

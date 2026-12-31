@@ -113,7 +113,8 @@ export const BRAIN = {
   thinkMin: 0.25, thinkMax: 0.45,   // seconds between decisions (staggered per alien)
   thinkFar: 1.2,                    // decision interval when no soldier is within farRange
   farRange: 160,                    // m: aliens farther than this from every soldier doze
-  structPenalty: 1.5,               // a structure counts as this much farther than a soldier
+  structPenalty: 1.5,               // a structure or deployed wall counts as this much farther than a soldier
+  wallHold: 3,                      // s an alien held up by a wall stays on it before looking again
   guardRadius: 9,                   // m: idle roaming around the home point
   roamEvery: [3, 7],                // s between roam moves
   roamSpeed: 0.4,                   // fraction of full speed while roaming

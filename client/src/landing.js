@@ -14,8 +14,9 @@ const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) 
 const storage = () => { try { return globalThis.localStorage; } catch { return null; } };
 
 export const VIEWS = [
-  { id: 'play', label: 'Play' }, { id: 'soldier', label: 'Soldier' }, { id: 'gear', label: 'Gear' }, { id: 'career', label: 'Career' },
+  { id: 'play', label: 'Play' }, { id: 'soldier', label: 'Soldier' }, { id: 'gear', label: 'Gear' }, { id: 'career', label: 'Career' }, { id: 'friends', label: 'Friends' },
   { id: 'replays', label: 'Replays' },   { id: 'guide', label: 'How to play' }, { id: 'news', label: 'What\'s new' }, { id: 'settings', label: 'Settings' },
+  { id: 'reports', label: 'Reports', hidden: true }, // shown to a server's admins (reports-page.js)
 ];
 export const releases = parseChangelog(changelog);
 
@@ -32,11 +33,17 @@ export function mountLanding({ pages, player, onTraining }) {
   let last = nav.active;
   for (const v of document.querySelectorAll('#menu .view')) nav.pane(v.dataset.view).append(v);
   $('menu-nav').append(nav.bar);
+  for (const v of VIEWS) if (v.hidden) nav.show(v.id, false);
   $('menu-views').append(nav.body);
   const dot = h('i', 'nav-dot');
   dot.title = 'New since your last visit';
   nav.bar.querySelector('[data-tab=news]').append(dot);
   document.addEventListener('click', (e) => { const to = e.target.closest?.('#menu [data-go]'); if (to) nav.select(to.dataset.go); });
+
+  // ---- friend requests waiting: a dot on the Friends tab
+  const asks = h('i', 'nav-dot');
+  asks.hidden = true;
+  nav.bar.querySelector('[data-tab=friends]').append(asks);
 
   // ---- what's new
   const news = document.querySelector('.view[data-view=news]');
@@ -72,6 +79,9 @@ export function mountLanding({ pages, player, onTraining }) {
   const box = $('welcome');
   const api = {
     go: (id) => nav.select(id),
+    showTab: (id, on) => nav.show(id, on),
+    /** `count` friend requests wait (friends.js). */
+    pending(count, text) { asks.hidden = !count; asks.title = text; },
     get view() { return nav.active; },
     /** The menu is on screen (again) / a match took its place. */
     enter() { if (shown) return; shown = true; api.sync(); pages[last]?.open?.(); },

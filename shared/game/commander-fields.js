@@ -139,7 +139,7 @@ export function fieldThink(ai) {
     const budget = P.maxCommitShare * Math.max(0, now - W.openingAt);
     const was = op.commit;
     op.commit = op.score >= P.commit - (was ? P.commitHold : 0) && op.sure && (!m.lateGame || P.lateGame) && (was || st.commitSeconds <= budget);
-    if (op.commit && !was) { st.commits++; ai.wave = null; }
+    if (op.commit && !was) { st.commits++; if (!ai.wave?.back) ai.wave = null; }
     const v = fs.get(op.n);
     const open = !!v.win && v.win.state !== 'announced';
     op.due = op.commit && (open || op.openAt - now <= travelTo(ai, stagePoint(v, ai.base)) + P.lead);
@@ -154,7 +154,7 @@ export function fieldThink(ai) {
 }
 
 function endOp(ai) {
-  if (ai.fieldOp?.commit) ai.wave = null; // the wave regroups for its next target
+  if (ai.fieldOp?.commit && !ai.wave?.back) ai.wave = null; // the wave regroups for its next target
   ai.fieldOp = null;
 }
 

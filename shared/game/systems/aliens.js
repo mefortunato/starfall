@@ -18,8 +18,7 @@ import { mulberry32 } from '../../terrain.js';
 import { onLanes } from '../lanes.js';
 import { ALIENS, ALIEN_TYPES, ALIEN_TEAM, ALIEN_SYSTEM as S, BRAIN as B, RETALIATE, nestPack, NEST_REGROW } from '../aliens-data.js';
 import { NESTS } from '../nests.js';
-import { newBrain, think, move, retaliate, retaliating } from '../alien-brain.js';
-import { structReach } from '../alien-brain.js';
+import { newBrain, think, move, retaliate, retaliating, structReach, isDeployed, deployedAlive, deployedBody } from '../alien-brain.js';
 import tyrant from '../tyrant.js';
 import { COMBAT } from '../combat-data.js';
 
@@ -41,6 +40,7 @@ export default function aliens(match) {
   const callStats = { calls: 0, joined: 0, entered: 0 };
   const retalStats = { started: 0, refreshed: 0, joined: 0, nest: 0, camp: 0 }; // A.5 retaliation leash (tools/sim.mjs)
 
+  const deployedStats = { wall: 0, decoy: 0 }; // attacks that landed on deployed walls and decoys (tools/sim.mjs)
   const list = () => {
     if (dirty) { cache = [...byId.values()]; wild = cache.filter((a) => !a.thrall); dirty = false; }
     return cache;
@@ -237,41 +237,50 @@ export default function aliens(match) {
     match.broadcast({ t: 'alienatk', id: a.id, kind, x: r1(a.pos.x), y: r1(a.pos.y + a.height * 0.6), z: r1(a.pos.z), tx: r1(tx), ty: r1(ty), tz: r1(tz) });
   }
 
+  const eb = [0, 0, 0];
+  /** An alien's blow or acid on a deployed wall (structMul applies, as to any structure) or decoy. */
+  function hurtDeployed(e, dmg, structMul) {
+    deployedStats[e.kind]++;
+    match.damageEntity(e, e.kind === 'wall' ? dmg * structMul : dmg, null, null);
+  }
+
   /** Performs the attack an alien's brain asked for (ai.want), when its cooldown is up. */
   function strike(a) {
     const ai = a.ai, def = a.def, t = match.time;
-    if (!ai.tp && !ai.ts) return;
-    const tp = ai.tp, ts = ai.ts;
-    if (tp ? !tp.alive : (ts.hp <= 0 || match.structures.get(ts.id) !== ts)) return;
-    const tx = tp ? tp.pos.x : ts.x, tz = tp ? tp.pos.z : ts.z;
+    const tp = ai.tp, ts = tp ? null : ai.ts, te = tp || ts ? null : ai.te;
+    if (tp ? !tp.alive : ts ? (ts.hp <= 0 || match.structures.get(ts.id) !== ts) : !(te && deployedAlive(match, te))) return;
+    if (te) deployedBody(te, a.pos.x, a.pos.z, eb);
+    const tx = tp ? tp.pos.x : ts ? ts.x : eb[0], tz = tp ? tp.pos.z : ts ? ts.z : eb[1];
     const dx = tx - a.pos.x, dz = tz - a.pos.z;
     const d = Math.sqrt(dx * dx + dz * dz);
     const jitter = 0.9 + rnd() * 0.2;
     if (def.melee) {
       const m = def.melee;
-      const edge = d - a.radius - (tp ? 0.45 : structReach(ts.type));
-      if (edge > m.range + (tp ? 0.8 : ai.blocked ? 6.5 : 1.5)) return;
+      const edge = d - a.radius - (tp ? 0.45 : ts ? structReach(ts.type) : eb[2]);
+      if (edge > m.range + (tp || te ? 0.8 : ai.blocked ? 6.5 : 1.5)) return;
       ai.atkAt = t + m.cooldown * jitter;
-      atkEvent(a, 'melee', tx, tp ? tp.pos.y + 1 : ts.y + 2, tz);
+      atkEvent(a, 'melee', tx, tp ? tp.pos.y + 1 : ts ? ts.y + 2 : te.pos.y, tz);
       if (tp) damagePlayers(tp, m.dmg * a.scale * (match.guard?.bite(tp, a.pos) ?? 1));
-      else match.damageStructure(ts, m.dmg * m.structMul * a.scale, null, 'vey');
+      else if (ts) match.damageStructure(ts, m.dmg * m.structMul * a.scale, null, 'vey');
+      else hurtDeployed(te, m.dmg * a.scale, m.structMul);
     } else if (def.spit) {
       const sp = def.spit;
       if (d - a.radius > sp.range + 2) return;
       if (sp.settle && t - (a.moveAt ?? -1e9) < sp.settle) return; // ranged rule: it spits only after standing still (alien-brain stops it to spit)
       ai.atkAt = t + sp.cooldown * jitter;
-      spit(a, sp, tp, ts, d);
+      spit(a, sp, tp, ts, d, te);
     }
   }
 
   /** Launches an acid arc: flat speed sp.speed, flight time D / speed, vertical speed solved for gravity. */
-  function spit(a, sp, tp, ts, d) {
+  function spit(a, sp, tp, ts, d, te) {
     let tx, ty, tz;
     const T = Math.max(0.25, d / sp.speed);
     if (tp) {
       const lead = S.spitLead * T;
       tx = tp.pos.x + (tp.vel?.x ?? 0) * lead; tz = tp.pos.z + (tp.vel?.z ?? 0) * lead; ty = tp.pos.y + 0.9;
-    } else { tx = ts.x; tz = ts.z; ty = ts.y + 1.5; }
+    } else if (ts) { tx = ts.x; tz = ts.z; ty = ts.y + 1.5; }
+    else { tx = eb[0]; tz = eb[1]; ty = te.pos.y + (te.span ? 0 : 0.9); } // eb: strike() just worked it out
     const ox = a.pos.x, oy = a.pos.y + a.height * 0.8, oz = a.pos.z;
     // Aim error grows with distance.
     const err = (rnd() - 0.5) * 2 * S.spitSpread * d;
@@ -304,6 +313,12 @@ export default function aliens(match) {
       const dist = Math.max(0, Math.hypot(s.x - x, s.z - z) - structReach(s.type));
       if (dist >= R) continue;
       match.damageStructure(s, sp.dmg * sp.structMul * p.scale * (1 - 0.5 * dist / R), null, 'vey');
+    }
+    for (const e of [...match.entities.values()]) {
+      if (!isDeployed(e)) continue;
+      deployedBody(e, x, z, eb);
+      const dist = Math.max(0, Math.hypot(eb[0] - x, eb[1] - z) - eb[2]);
+      if (dist < R) hurtDeployed(e, sp.dmg * p.scale * (1 - 0.5 * dist / R), sp.structMul);
     }
   }
 
@@ -436,7 +451,7 @@ export default function aliens(match) {
     /** The nest an alien belongs to: { id, kind, x, z, radius, side, core (the Broodmother or null), members (live Set, read-only) } or null. */
     nestOf: (a) => (a?.nest ? nestState.get(a.nest) ?? null : null),
     nestById: (id) => nestState.get(id) ?? null,
-    callHelp, callStats, retalStats,
+    callHelp, callStats, retalStats, deployedStats,
     /** Is alien a chasing a shooter past its leash right now (A.5 retaliation)? The camps system skips its leash and evade then. */
     retaliating: (a) => !!retaliating(ctx, a),
     get count() { return byId.size; },

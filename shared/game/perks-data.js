@@ -54,9 +54,8 @@ export const CARDS = [
   { id: 'assault.speed', branch: 'assault', name: 'Light Boots', desc: '+5% movement speed.', weight: 4, fx: { stats: { speed: 1.05 } } },
   {
     id: 'assault.blitz', branch: 'assault', capstone: true, name: 'Blitz',
-    desc: 'Field Relays build in half the time (instantly during field windows once they exist).', weight: 6,
-    // TODO(Phase 3, Control Fields): relays build instantly while a field window is open.
-    fx: { relayBuildTime: 0.5 },
+    desc: 'Field Relays build in half the time, and instantly while a field window is open.', weight: 6,
+    fx: { relayBuildTime: 0.5 }, // the field-window half is systems/blitz.js (numbers in BLITZ)
   },
 
   // ---------------------------------------------------------------- Bastion
@@ -95,6 +94,13 @@ export const CARDS = [
     fx: {}, // systems/requisition.js; the power's cost and cooldown are data.js POWERS.supply, the rest is REQUISITION
   },
 ];
+
+/** The Blitz capstone's field-window half (systems/blitz.js). */
+export const BLITZ = {
+  card: 'assault.blitz',
+  // The AI commander: one relay a window, when the flux covers it with this much to spare; it looks every `think` s.
+  ai: { reserve: 80, think: 1 },
+};
 
 /** The Tamer capstone (systems/tamer.js). Distances in m, times in s. */
 export const TAMER = {

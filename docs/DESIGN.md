@@ -338,7 +338,8 @@ games.
 | Broodmother | Nest core; spawns Skitters | 1 (nests only) |
 | Hive Tyrant | Boss in the centre lair; ground slam, summons | Wakes at threat 4 |
 
-Aliens attack whichever team is nearest. They use the existing flow-field navigation and a simplified bot brain
+Aliens attack whichever team is nearest. Deployed things count too: a decoy (the utility's or a Feint's Echo) passes for
+a soldier, a Bastion Wall counts like a structure, and an alien held up by a wall turns on it. They use the existing flow-field navigation and a simplified bot brain
 (no loadouts, no tactics beyond swarm, kite and charge).
 
 ### 7.2 Nests
@@ -375,7 +376,10 @@ two teams end up with different perk sets.
 | Hunter | +20% alien damage; aliens drop loot +25% more often; +1 Vault slot | **Tamer:** cleared nests near your territory fight for you until they regrow |
 | Logistics | +10% flux income; loadouts −15% credits; structure repair +25% | **Requisition:** an extra commander power: Supply Drop (a guaranteed Tier 3 cache) |
 
-**As built (the Tamer and Requisition capstones).** Numbers in `shared/game/perks-data.js` (`TAMER`, `REQUISITION`) and `data.js` `POWERS.supply`.
+**As built (the Blitz, Tamer and Requisition capstones).** Numbers in `shared/game/perks-data.js` (`BLITZ`, `TAMER`, `REQUISITION`) and `data.js` `POWERS.supply`.
+- *Blitz* (`systems/blitz.js`): Field Relays always build in half the time, and while any field window is open (or extended) every unfinished
+  relay of the team, wherever it stands, is finished at once with no builder. A window that is only announced does not count. The AI commander puts up one
+  relay a window: on a free pad of a field it holds, nearest the open one, else forward from its base (numbers: `BLITZ`).
 - *Tamer* (`systems/tamer.js`): a cleared home or flank nest within 260 m of the team's stronghold, or 110 m of a finished Field Relay or a held Control Field,
   sends out a brood 4 s later (home: 3 skitters and a spitter; flank: 4 and 2) that replaces what is left of the wild pack. It fights on the team's side until the
   nest regrows: it goes for enemy soldiers, pets, units and structures (never the stronghold) within 60 m of the nest and walks back when there are none. It takes
@@ -547,13 +551,16 @@ map of §8.7, now called **The Passes**; the public online match takes the two i
 but a back road goes round it. There are four keep gates to wall instead of two. A relay on a back road's field is a forward
 spawn (and assault point) on the way to the enemy's rear.
 
-**AI.** Walls go across all four gates (a narrow gate's walls close in). Every third wave or assault against the enemy
-stronghold, after 7:00, gathers on a back road past its middle and goes in through the postern, the two roads taking turns
-(`BRAID.backAttack`). Fields, outposts and relays are planned as on any lane map.
+**AI.** Walls go across all four gates (a narrow gate's walls close in). After 7:00 each assault on the enemy stronghold (until
+the Hive Surge) goes the long way, the two roads taking turns (`BRAID.backAttack`): it forms up on its own end of a back road,
+marches along it past the middle and goes in through the postern. Only assaults do this, because their soldiers are
+committed: an ordinary wave is mostly whoever is not hunting or defending, and it rarely had a group to send. Ordinary waves
+take the front. Fields, outposts and relays are planned as on any lane map.
 
 **As built.** Data: `BRAID` in `lanes-data.js`; generator `generateBraid` in `lanes.js` (same output as the Passes' generator, plus
-its own nest, outpost and supply sites). Tests: `tests/braid.test.js`. **Not measured:** people playing it. In AI matches the back
-road attacks often break up before they reach the postern.
+its own nest, outpost and supply sites). Tests: `tests/braid.test.js`. **Not measured:** people playing it. In 16 AI matches
+(5 a side) about 1.7 back road assaults a match brought two or more soldiers to the postern, against 0.9 before; most of the
+rest were called home or died on the way.
 
 ## 9. End of match
 
@@ -642,6 +649,14 @@ plate and glow, gear tier trim and the profession item on the back are left alon
 bots wear none, so a cosmetic always means a person earned it. They fit every family and body because markings are laid out
 along the skeleton's limbs and the emblem is projected onto whatever chest and shoulder plate is worn
 (`client/src/cosmetic-paint.js`). Decoys (§17.27) copy them.
+
+### 11.6 Friends (built)
+
+Signed-in players keep a friends list (menu, **Friends**). You ask by account name, or with **Add friend** beside a signed-in
+player in a match's Players and invite panel, and nothing is shared until they accept. Friends see each other as offline,
+online or in a battle, and **Join** enters that battle on the friend's side (a full side sends you across, as an invite link
+does). Watching a battle shows only as online. Declining, cancelling and removing are all the same act and tell the other
+person nothing. Limits are in `server/account-data.js` (`FRIENDS`).
 
 ## 12. Implementation plan
 

@@ -3034,7 +3034,7 @@ try {
     await page.fill('#wl-name', 'Ember');
     await page.click('#welcome .ghost');
     if ((await page.inputValue('#name')) !== 'Ember') throw new Error('the callsign from the welcome was lost');
-    const views = { play: /Training[\s\S]*Join online battle[\s\S]*You fight as[\s\S]*What's new/, soldier: /Terran[\s\S]*Pairing/, gear: /Solo armory/, career: /Accounts are off|Sign in to keep your career/, replays: /Your last solo battle[\s\S]*Battles on this server[\s\S]*From a file/, guide: /How a battle goes[\s\S]*Two seats[\s\S]*Lifewright/, news: /December 2026[\s\S]*Known problems/, settings: /(?=[\s\S]*Graphics)(?=[\s\S]*Sound)[\s\S]*Move forward/ };
+    const views = { play: /Training[\s\S]*Join online battle[\s\S]*You fight as[\s\S]*What's new/, soldier: /Terran[\s\S]*Pairing/, gear: /Solo armory/, career: /Accounts are off|Sign in to keep your career/, friends: /This server has no accounts|Sign in to keep a friends list/, replays: /Your last solo battle[\s\S]*Battles on this server[\s\S]*From a file/, guide: /How a battle goes[\s\S]*Two seats[\s\S]*Lifewright/, news: /December 2026[\s\S]*Known problems/, settings: /(?=[\s\S]*Graphics)(?=[\s\S]*Sound)[\s\S]*Move forward/ };
     for (const [id, want] of Object.entries(views)) {
       await menuView(page, id);
       await page.waitForTimeout(250);
@@ -4319,6 +4319,56 @@ try {
     if (!only || /account/.test(only)) await spareUp(dbPort);
     const rejected = /401 \(Unauthorized\)/; // the wrong-password sign-in is refused on purpose
     await scenario(browser, 'account', (page) => accountCheck(page, 'desktop', `http://localhost:${dbPort}/`), undefined, rejected);
+    // Friends: ask on the page, the other accepts on theirs, and Join takes them into the asker's battle.
+    await scenario(browser, 'account-friends', async (page) => {
+      await onlyMain(dbPort);
+      const url = `http://localhost:${dbPort}/`;
+      const make = async (p, name) => {
+        const reg = await (await fetch(`${url}api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: name, password: 'a long smoke pass 42' }) })).json();
+        if (!reg.token) throw new Error(`register failed: ${JSON.stringify(reg)}`);
+        await p.addInitScript(([key, session]) => { localStorage.setItem(key, JSON.stringify(session)); }, ['starfall.session', { token: reg.token, username: name, expiresAt: reg.expiresAt }]);
+        await p.goto(url, { timeout: 120000 });
+        await setPrefs(p, { role: 'soldier', team: 'auto', name });
+        await p.goto(url, { timeout: 120000 });
+        await p.waitForSelector('#account[data-state=in]', { timeout: 30000 });
+      };
+      const tag = Date.now() % 100000, ann = `ann${tag}`, bo = `bo${tag}`;
+      const ctx = await page.context().browser().newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+      try {
+        const other = await ctx.newPage();
+        await make(page, ann);
+        await make(other, bo);
+        await menuView(page, 'friends');
+        await page.fill('.friends .fr-add input', bo);
+        await page.click('.friends .fr-add button');
+        await page.waitForFunction(() => /request sent/.test(document.querySelector('.fr-status').textContent), null, { timeout: 15000 });
+        await menuView(other, 'friends'); // (a phone may show the desktop-only notice first; setPrefs has passed it)
+        await other.click('.friends .fr-accept', { timeout: 15000 });
+        await other.waitForSelector('.friends .fr-row.online, .friends .fr-row.offline', { timeout: 15000 });
+        await noOverflow(other, 'friends phone');
+        await other.screenshot({ path: path.join(out, 'friends-list-phone.png') });
+        await page.waitForSelector('.friends .fr-row.online', { timeout: 30000 }); // the asker's page sees the answer
+        await page.screenshot({ path: path.join(out, 'friends.png') });
+        // The asker's seat is a bare socket (a second rendering battle on one machine drops its connection), on the far side.
+        const { default: WebSocket } = await import('ws');
+        const token = await page.evaluate(() => JSON.parse(localStorage.getItem('starfall.session')).token);
+        const seat = new WebSocket(`ws://localhost:${dbPort}/ws`);
+        try {
+          await new Promise((resolve, reject) => {
+            seat.on('open', () => seat.send(JSON.stringify({ t: 'join', name: ann, race: 'terran', role: 'soldier', team: 1, token })));
+            seat.on('message', (d) => { if (JSON.parse(d).t === 'welcome') resolve(); });
+            seat.on('error', reject);
+          });
+          await other.click('.friends .fr-join', { timeout: 30000 });
+          await other.waitForSelector('#predeploy-deploy', { timeout: 60000 });
+          await other.screenshot({ path: path.join(out, 'friends-phone.png') });
+          await other.click('#predeploy-deploy', { timeout: 120000 });
+          // (the side is read in the same breath as the game appearing: a phone page this heavy can drop its socket soon after)
+          const side = await (await other.waitForFunction(() => { const g = window.starfall?.game; return g ? { team: g.team } : null; }, null, { timeout: 120000 })).jsonValue();
+          if (side.team !== 1) throw new Error(`Join put the friend on team ${side.team}, not the asker's`);
+        } finally { seat.close(); }
+      } finally { await ctx.close(); }
+    }, undefined, rejected);
     await scenario(browser, 'account-phone', (page) => accountCheck(page, 'phone', `http://localhost:${dbPort}/`), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, rejected);
   } finally { dbServer.kill('SIGKILL'); }
 
@@ -4402,6 +4452,21 @@ try {
     if (!(win ? /Won/ : /Lost/).test(career) || !/Match history/.test(career)) throw new Error(`the career page lacks the match: ${career.slice(0, 300)}`);
     await noOverflow(page, `${tag} career`);
     await page.screenshot({ path: path.join(out, `career-${tag}.png`) });
+    // ...and on the leaderboards, from where a player's career opens (a win puts you on the wins board).
+    await page.click('.view[data-view=career] .pf-tabs button:has-text("Leaderboards")');
+    await page.click('.view[data-view=career] .pf-picks button[data-board=wins]');
+    await page.waitForSelector(win ? '.view[data-view=career] .pf-board tr.you' : '.view[data-view=career] .pf-others', { timeout: 15000 });
+    await noOverflow(page, `${tag} leaderboard`);
+    await page.screenshot({ path: path.join(out, `leaderboard-${tag}.png`) });
+    if (win) {
+      await page.click('.view[data-view=career] .pf-board tr.you .pf-name');
+      await page.waitForSelector('.view[data-view=career] .pf-back', { timeout: 15000 });
+      await page.waitForSelector('.view[data-view=career] .pf-match', { timeout: 15000 });
+      await noOverflow(page, `${tag} player`);
+      await page.screenshot({ path: path.join(out, `player-${tag}.png`) });
+      await page.click('.view[data-view=career] .pf-back');
+      await page.waitForSelector('.view[data-view=career] .pf-board', { timeout: 15000 });
+    }
   }
   const draftDir = path.join(stateDir, 'draft-db');
   rmSync(draftDir, { recursive: true, force: true });
@@ -4546,6 +4611,48 @@ try {
       await scenario(browser, 'workshop-phone', (page) => workshopCheck(page, 'phone', wsUrl, wsApp, { rich: false }), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     }
   } finally { await wsApp?.stop().catch(() => {}); }
+
+  // The admin's Reports page: an admin signs in, reads a player report, bans the account and lifts the ban.
+  const admDir = path.join(stateDir, 'admin-db');
+  rmSync(admDir, { recursive: true, force: true });
+  mkdirSync(admDir, { recursive: true });
+  let admApp = null;
+  try {
+    if (!only || only.split(',').includes('reports')) {
+      const { createApp } = await import('../server/app.js');
+      const { loadConfig } = await import('../server/config.js');
+      const cfg = loadConfig({ STARFALL_DB_URL: path.join(admDir, 'admin.db'), STARFALL_ADMINS: 'warden' }, { port: 0, soldiers: 2, feedbackDir: admDir });
+      admApp = await createApp(cfg, { prod: false, quiet: true });
+      const url = `http://localhost:${await admApp.start()}/`;
+      await scenario(browser, 'reports', async (page) => {
+        const pass = 'a long smoke pass 42';
+        const register = (username) => fetch(`${url}api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, password: pass }) });
+        await register('Warden'); await register('Rudeguy');
+        fs.appendFileSync(path.join(admDir, 'reports.jsonl'), `${JSON.stringify({ id: 'abc123', ts: new Date().toISOString(), reason: 'chat', note: 'Kept insulting the whole team.', match: { id: 'main', name: 'Public match' }, reporter: { name: 'Victim' }, reported: { name: 'Rudeguy', account: 'Rudeguy' }, chat: [{ at: new Date().toISOString(), m: 'something <b>foul</b>' }] })}\n`);
+        await page.goto(url);
+        await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+        await page.goto(url);
+        await page.waitForSelector('#account[data-state=out]', { timeout: 30000 });
+        if (await page.locator('#menu-nav .ui-tab[data-tab="reports"]').isVisible()) throw new Error('a guest must not see the Reports tab');
+        await page.click('#account button:has-text("Sign in")');
+        await page.fill('#account input[name=username]', 'Warden');
+        await page.fill('#account input[name=password]', pass);
+        await page.click('#account .acct-go');
+        await menuView(page, 'reports');
+        await page.waitForSelector('.ad-card', { timeout: 10000 });
+        await page.click('.ad-card summary');
+        await page.screenshot({ path: path.join(out, 'reports-open.png') });
+        await page.fill('.ad-card .ad-form input', 'Abusive chat');
+        await page.click('.ad-card .ad-ban');
+        await page.waitForSelector('.ad-row:has-text("Rudeguy")', { timeout: 10000 });
+        await page.waitForSelector('.view[data-view=reports] .ad-list:has-text("No open reports.")', { timeout: 10000 });
+        await noOverflow(page, 'reports');
+        await page.screenshot({ path: path.join(out, 'reports-banned.png') });
+        await page.click('.ad-row button:has-text("Lift ban")');
+        await page.waitForSelector('.view[data-view=reports] .ad-list:has-text("Nobody is banned.")', { timeout: 10000 });
+      });
+    }
+  } finally { await admApp?.stop().catch(() => {}); }
 
   // Cosmetics earned by feats (DESIGN §11.4). A guest tries one on in Gear; an account that earned some wears them and takes them
   // into a solo battle, on its own body and first-person arms.
