@@ -4452,6 +4452,21 @@ try {
     if (!(win ? /Won/ : /Lost/).test(career) || !/Match history/.test(career)) throw new Error(`the career page lacks the match: ${career.slice(0, 300)}`);
     await noOverflow(page, `${tag} career`);
     await page.screenshot({ path: path.join(out, `career-${tag}.png`) });
+    // ...and on the leaderboards, from where a player's career opens (a win puts you on the wins board).
+    await page.click('.view[data-view=career] .pf-tabs button:has-text("Leaderboards")');
+    await page.click('.view[data-view=career] .pf-picks button[data-board=wins]');
+    await page.waitForSelector(win ? '.view[data-view=career] .pf-board tr.you' : '.view[data-view=career] .pf-others', { timeout: 15000 });
+    await noOverflow(page, `${tag} leaderboard`);
+    await page.screenshot({ path: path.join(out, `leaderboard-${tag}.png`) });
+    if (win) {
+      await page.click('.view[data-view=career] .pf-board tr.you .pf-name');
+      await page.waitForSelector('.view[data-view=career] .pf-back', { timeout: 15000 });
+      await page.waitForSelector('.view[data-view=career] .pf-match', { timeout: 15000 });
+      await noOverflow(page, `${tag} player`);
+      await page.screenshot({ path: path.join(out, `player-${tag}.png`) });
+      await page.click('.view[data-view=career] .pf-back');
+      await page.waitForSelector('.view[data-view=career] .pf-board', { timeout: 15000 });
+    }
   }
   const draftDir = path.join(stateDir, 'draft-db');
   rmSync(draftDir, { recursive: true, force: true });

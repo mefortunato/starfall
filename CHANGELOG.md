@@ -22,6 +22,12 @@ out there), so write it for players. Each heading is `## Title · version · dat
 ### Changed
 - On **The Braid**, a bot team's big assault now goes round a back road together and in through your rear gate. Watch it, or wall it.
 
+## Leaderboards · v0.2 · 30 December 2026
+
+### New
+- **Career** has **Leaderboards**: wins, win rate, score, kills, captures and healing, with a switch for matches played with other people.
+- Click a name to see that player's career and match history. Signed-in players can see yours.
+
 ## Drawing a weapon · v0.2 · 30 December 2026
 
 ### Changed

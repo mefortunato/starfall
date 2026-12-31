@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { BANS } from './account-data.js';
 
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
-const ACTIVE = 'b.lifted_at IS NULL AND (b.until IS NULL OR b.until > ?)';
+export const ACTIVE = 'b.lifted_at IS NULL AND (b.until IS NULL OR b.until > ?)';
 
 /** The ban in force on an account that ends last ({ reason, until }, until null = no end), or null. */
 export async function activeBan(db, accountId, now = Date.now()) {
