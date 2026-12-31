@@ -551,13 +551,16 @@ map of §8.7, now called **The Passes**; the public online match takes the two i
 but a back road goes round it. There are four keep gates to wall instead of two. A relay on a back road's field is a forward
 spawn (and assault point) on the way to the enemy's rear.
 
-**AI.** Walls go across all four gates (a narrow gate's walls close in). Every third wave or assault against the enemy
-stronghold, after 7:00, gathers on a back road past its middle and goes in through the postern, the two roads taking turns
-(`BRAID.backAttack`). Fields, outposts and relays are planned as on any lane map.
+**AI.** Walls go across all four gates (a narrow gate's walls close in). After 7:00 each assault on the enemy stronghold (until
+the Hive Surge) goes the long way, the two roads taking turns (`BRAID.backAttack`): it forms up on its own end of a back road,
+marches along it past the middle and goes in through the postern. Only assaults do this, because their soldiers are
+committed: an ordinary wave is mostly whoever is not hunting or defending, and it rarely had a group to send. Ordinary waves
+take the front. Fields, outposts and relays are planned as on any lane map.
 
 **As built.** Data: `BRAID` in `lanes-data.js`; generator `generateBraid` in `lanes.js` (same output as the Passes' generator, plus
-its own nest, outpost and supply sites). Tests: `tests/braid.test.js`. **Not measured:** people playing it. In AI matches the back
-road attacks often break up before they reach the postern.
+its own nest, outpost and supply sites). Tests: `tests/braid.test.js`. **Not measured:** people playing it. In 16 AI matches
+(5 a side) about 1.7 back road assaults a match brought two or more soldiers to the postern, against 0.9 before; most of the
+rest were called home or died on the way.
 
 ## 9. End of match
 

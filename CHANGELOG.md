@@ -17,6 +17,11 @@ out there), so write it for players. Each heading is `## Title · version · dat
 - A **Friends** page on the menu (needs an account). Ask by account name, or use **Add friend** in a match's **Players and invite** panel.
 - See which friends are online or in a battle, and **Join** them on their side.
 
+## Bots on The Braid's back roads · v0.2 · 30 December 2026
+
+### Changed
+- On **The Braid**, a bot team's big assault now goes round a back road together and in through your rear gate. Watch it, or wall it.
+
 ## Drawing a weapon · v0.2 · 30 December 2026
 
 ### Changed

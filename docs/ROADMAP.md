@@ -24,7 +24,6 @@ Built, but not yet judged by people:
 
 ## Open work
 
-- Braid: back road attacks often break up before the rear gate; `tools/balance.mjs` has no `--map`.
 - Movement: hard strafe changes still slide a little; there are no strafe clips.
 - Turrets miss a Skitter hugging them.
 - Bots: resurrection is rare (most allies die far from their healer, and damage breaks most casts). Ram carriers use the
