@@ -1,0 +1,21 @@
+/* The admin's Reports page of the menu (client/src/reports-page.js). */
+.view[data-view=reports] > * { max-width: 860px; }
+.ad-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 14px; }
+#menu .view[data-view=reports] h3 { margin: 22px 0 10px; font-size: 18px; }
+.ad-status { min-height: 20px; margin: 4px 0; font-size: 14px; color: #fff; }
+.ad-list { display: flex; flex-direction: column; gap: 8px; }
+.ad-card, .ad-row, .ad-byname { padding: 10px 12px; background: #0f1720b8; border: 1px solid var(--sf-line-soft); border-radius: 2px; }
+.ad-card header { display: flex; justify-content: space-between; gap: 10px; color: #fff; }
+.ad-card p { margin: 6px 0; font-size: 14px; overflow-wrap: anywhere; }
+.ad-card small, .ad-row small, .ad-done, .ad-card summary { color: var(--sf-text-dim); font-size: 14px; }
+.ad-note { white-space: pre-wrap; }
+.ad-card ul { margin: 4px 0 8px; padding-left: 18px; font-size: 14px; overflow-wrap: anywhere; }
+.ad-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ad-row div { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.ad-row b { color: #fff; }
+.ad-form { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+#menu .view[data-view=reports] :is(input, select) { width: auto; min-height: 34px; margin: 0; padding: 4px 8px; font: 500 14px var(--sf-font); color: #fff; background: #0b1118; border: 1px solid var(--sf-line-soft); border-radius: 2px; }
+#menu .view[data-view=reports] .ad-form input { flex: 1 1 220px; }
+#menu .view[data-view=reports] button { width: auto; min-height: 34px; margin: 0; padding: 4px 14px; font: 500 14px var(--sf-font); }
+.ad-byname { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ad-byname .ad-form { flex: 1; margin: 0; }

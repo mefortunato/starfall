@@ -134,6 +134,12 @@ export function createModeration({ store = null, now = Date.now, log = null } = 
       return { ok: true, m: T.reported };
     }
 
+    /** Keeps whoever is on this connection out of the match for banSeconds. */
+    function ban(conn) {
+      const until = now() + M.banSeconds * 1000;
+      for (const k of banKeys(conn)) banned.set(k, until);
+    }
+
     /** A kick request. { ok: false, m } refused; { ok: true, remove: q } pass; { ok: true, notice } a vote was counted. */
     function kick(conn, msg) {
       const me = enter(conn), q = people.get(msg.sid);
@@ -155,8 +161,7 @@ export function createModeration({ store = null, now = Date.now, log = null } = 
         if (n < need) return { ok: true, notice: T.voted(me.name, q.name, n, need) };
       }
       votes.delete(q.sid);
-      const until = now() + M.banSeconds * 1000;
-      for (const k of banKeys(q.conn ?? { account: q.account, addr: q.addr })) banned.set(k, until);
+      ban(q.conn ?? { account: q.account, addr: q.addr });
       return { ok: true, remove: q };
     }
 
@@ -167,7 +172,7 @@ export function createModeration({ store = null, now = Date.now, log = null } = 
       return conn.social.bucket.take();
     }
 
-    const api = { enter, leave, said, banned: isBanned, isHost, view, report, kick, allow };
+    const api = { enter, leave, said, banned: isBanned, ban, isHost, view, report, kick, allow };
     return api;
   }
 

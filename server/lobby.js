@@ -353,7 +353,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
   const list = () => [...entries.values()].filter((e) => !e.closed).sort((a, b) => Number(b.isMain) - Number(a.isMain) || a.createdAt - b.createdAt).slice(0, LOBBY.listMax).map(publicRow);
 
   /** Takes a person out of a match for good (a host's kick or a passed vote). Brought gear stays theirs. */
-  function remove(e, q) {
+  function remove(e, q, why = MODERATION_TEXT.kicked) {
     const c = q.conn;
     if (c?.entry === e) {
       const p = c.client?.player;
@@ -361,10 +361,21 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
       if (seat) seat.removed = true; // nor does a vote put a "left" on their career page: they did not walk out
       if (p) e.match.draft?.spare?.(p);
       detach(c);
-      c.send({ t: 'lobby', k: 'left', id: e.id, why: 'kicked', m: MODERATION_TEXT.kicked });
+      c.send({ t: 'lobby', k: 'left', id: e.id, why: 'kicked', m: why });
     }
     const note = { t: 'sys', m: MODERATION_TEXT.removed(q.name) };
     for (const o of [...e.conns, ...e.spectators.list()]) o.send(note);
+  }
+
+  /** Their account was just banned: out of the match they are in (and, as with a kick, not back to it), signed out here. */
+  function ban(conn) {
+    const e = conn.entry;
+    if (e) {
+      e.mod.ban(conn);
+      const q = e.mod.enter(conn);
+      remove(e, q, MODERATION_TEXT.banned);
+    }
+    conn.account = null;
   }
 
   /** `social { op: 'people' | 'report' | 'kick' }` from somebody who is in a match (seated or watching). */
@@ -591,7 +602,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
   }
 
   return {
-    handle, route, prepareBring, busy, drain, quickJoin, create, join, leave, drop, list, step, sweep, close, ensureMain, restartMain, stats,
+    handle, route, prepareBring, ban, busy, drain, quickJoin, create, join, leave, drop, list, step, sweep, close, ensureMain, restartMain, stats,
     setOutcomes(o) { outcomes = o; },
     setCareer(c) { career = c; },
     /** Call before the sockets are closed on shutdown. */

@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import { USERNAME, PASSWORD, SCRYPT, SESSION, LIMITS } from './account-data.js';
 import { RateLimiter } from './ratelimit.js';
+import { activeBan, banText } from './bans.js';
 
 const scrypt = promisify(crypto.scrypt);
 const b64 = (buf) => buf.toString('base64url');
@@ -133,6 +134,8 @@ export function createAuth(db, { now = Date.now, scryptParams = SCRYPT, limits =
       const ok = await verifyPassword(password, row ? row.pass_hash : await dummy);
       if (!row || !ok) throw fail();
       loginUser.reset(key);
+      const ban = await activeBan(db, row.id, now()); // only somebody with the password learns of it
+      if (ban) throw new AuthError('banned', banText(ban), 403);
       return db.transaction(async (tx) => {
         await tx.run('UPDATE accounts SET last_login_at = ? WHERE id = ?', [now(), row.id]);
         return { account: { id: row.id, username: row.username }, ...(await newSession(tx, row.id)) };
@@ -157,6 +160,7 @@ export function createAuth(db, { now = Date.now, scryptParams = SCRYPT, limits =
         await db.run('DELETE FROM sessions WHERE token_hash = ?', [sha256(token)]);
         return null;
       }
+      if (await activeBan(db, row.id, now())) return null; // a ban ends sessions; this covers one opened as it landed
       return { id: row.id, username: row.username, createdAt: row.created_at, expiresAt: row.expires_at };
     },
 

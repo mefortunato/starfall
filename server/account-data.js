@@ -28,3 +28,6 @@ export const LIMITS = {
   registerIp: { max: 5, windowMs: 3600e3, lockMs: 10 * 60e3, maxLockMs: 3600e3 },
   maxTrackedKeys: 20000,
 };
+
+// Account bans and the admin's report screen (server/bans.js).
+export const BANS = { maxDays: 3650, maxReason: 200, reportsShown: 100 };

@@ -3,6 +3,14 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## Account bans · v0.2 · 30 December 2026
+
+### New
+- The server's admins can now ban an account for abuse or cheating, for a set time or for good. A banned account is told why when it tries to sign in.
+
+### For hosts
+- List admin accounts in `STARFALL_ADMINS`. They get a **Reports** page on the menu for reading player reports and banning.
+
 ## Drawing a weapon · v0.2 · 30 December 2026
 
 ### Changed

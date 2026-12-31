@@ -4547,6 +4547,48 @@ try {
     }
   } finally { await wsApp?.stop().catch(() => {}); }
 
+  // The admin's Reports page: an admin signs in, reads a player report, bans the account and lifts the ban.
+  const admDir = path.join(stateDir, 'admin-db');
+  rmSync(admDir, { recursive: true, force: true });
+  mkdirSync(admDir, { recursive: true });
+  let admApp = null;
+  try {
+    if (!only || only.split(',').includes('reports')) {
+      const { createApp } = await import('../server/app.js');
+      const { loadConfig } = await import('../server/config.js');
+      const cfg = loadConfig({ STARFALL_DB_URL: path.join(admDir, 'admin.db'), STARFALL_ADMINS: 'warden' }, { port: 0, soldiers: 2, feedbackDir: admDir });
+      admApp = await createApp(cfg, { prod: false, quiet: true });
+      const url = `http://localhost:${await admApp.start()}/`;
+      await scenario(browser, 'reports', async (page) => {
+        const pass = 'a long smoke pass 42';
+        const register = (username) => fetch(`${url}api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, password: pass }) });
+        await register('Warden'); await register('Rudeguy');
+        fs.appendFileSync(path.join(admDir, 'reports.jsonl'), `${JSON.stringify({ id: 'abc123', ts: new Date().toISOString(), reason: 'chat', note: 'Kept insulting the whole team.', match: { id: 'main', name: 'Public match' }, reporter: { name: 'Victim' }, reported: { name: 'Rudeguy', account: 'Rudeguy' }, chat: [{ at: new Date().toISOString(), m: 'something <b>foul</b>' }] })}\n`);
+        await page.goto(url);
+        await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
+        await page.goto(url);
+        await page.waitForSelector('#account[data-state=out]', { timeout: 30000 });
+        if (await page.locator('#menu-nav .ui-tab[data-tab="reports"]').isVisible()) throw new Error('a guest must not see the Reports tab');
+        await page.click('#account button:has-text("Sign in")');
+        await page.fill('#account input[name=username]', 'Warden');
+        await page.fill('#account input[name=password]', pass);
+        await page.click('#account .acct-go');
+        await menuView(page, 'reports');
+        await page.waitForSelector('.ad-card', { timeout: 10000 });
+        await page.click('.ad-card summary');
+        await page.screenshot({ path: path.join(out, 'reports-open.png') });
+        await page.fill('.ad-card .ad-form input', 'Abusive chat');
+        await page.click('.ad-card .ad-ban');
+        await page.waitForSelector('.ad-row:has-text("Rudeguy")', { timeout: 10000 });
+        await page.waitForSelector('.view[data-view=reports] .ad-list:has-text("No open reports.")', { timeout: 10000 });
+        await noOverflow(page, 'reports');
+        await page.screenshot({ path: path.join(out, 'reports-banned.png') });
+        await page.click('.ad-row button:has-text("Lift ban")');
+        await page.waitForSelector('.view[data-view=reports] .ad-list:has-text("Nobody is banned.")', { timeout: 10000 });
+      });
+    }
+  } finally { await admApp?.stop().catch(() => {}); }
+
   // Cosmetics earned by feats (DESIGN §11.4). A guest tries one on in Gear; an account that earned some wears them and takes them
   // into a solo battle, on its own body and first-person arms.
   const cosDir = path.join(stateDir, 'cosmetics-db');

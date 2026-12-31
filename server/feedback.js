@@ -50,6 +50,18 @@ export function createStore({ dir = FEEDBACK.dir, file = FEEDBACK.file, maxFileB
   };
   return {
     main,
+    /** Every record kept, newest first. A line that does not parse is skipped. */
+    read() {
+      const out = [];
+      for (let i = 0; i < keepFiles; i++) {
+        let text;
+        try { text = fs.readFileSync(i ? `${main}.${i}` : main, 'utf8'); } catch { continue; }
+        for (const line of text.split('\n').reverse()) {
+          if (line) try { out.push(JSON.parse(line)); } catch { /* a torn line */ }
+        }
+      }
+      return out;
+    },
     append(record) {
       fs.mkdirSync(dir, { recursive: true });
       const line = `${JSON.stringify(record)}\n`;

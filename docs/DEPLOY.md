@@ -51,6 +51,7 @@ Needs Node 20 or newer (22.13 or newer if you use a local SQLite file for accoun
 | `REPLAYS_DIR` | `replays` in `FEEDBACK_DIR` | Where they are written |
 | `FEEDBACK_DIR` | `./data` | Where `feedback.jsonl` is written (see `docs/FEEDBACK.md`) |
 | `DISABLE_FEEDBACK` | off | `1` switches `POST /feedback` off |
+| `STARFALL_ADMINS` | none | Comma-separated account names that get the menu's **Reports** page: player reports and account bans. Needs a database. **Register each name in the game before listing it**, or somebody else can take it |
 
 Other limits (per-address connections, connection rate, rotation sizes, shutdown wait) are in `server/limits-data.js`.
 One process holds several matches (P5.2, `server/lobby.js`): the default public match that `?online` joins, plus matches
@@ -169,6 +170,8 @@ VM or run `sudo google_metadata_script_runner startup`.
 - **Logs:** `cd /opt/starfall/deploy && sudo docker compose logs -f starfall` (the JSON lines described below).
 - **Feedback reports:** in the `starfall-data` volume (`sudo docker compose exec starfall cat /data/feedback.jsonl`).
 - **Player reports:** next to them (`sudo docker compose exec starfall cat /data/reports.jsonl`): one line each, with the reason, both names (and accounts when signed in), the note and the reported player's recent chat. No addresses.
+  To read them in the game instead, register your account, add `STARFALL_ADMINS=<your account name>` to
+  `/opt/starfall/deploy/.env`, run `sudo docker compose up -d` there, and sign in: the menu gains a **Reports** page.
 - **Cloudflare in front later:** set its SSL mode to **Full (strict)**. Caddy then sees Cloudflare's address, not the
   player's, so before turning the proxy on add Cloudflare's ranges to Caddy's `trusted_proxies` (see Caddy's docs) or
   rate limits will count all players as a few addresses.
