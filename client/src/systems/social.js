@@ -92,7 +92,8 @@ export default function social(game) {
       reason.focus();
     });
     r.kick = button('ghost so-kick', 'Remove', () => game.net.send({ t: 'social', op: 'kick', sid: r.p.sid }));
-    el.append(name, tag, r.mute, r.report, r.kick);
+    r.friend = button('ghost so-friend', 'Add friend', () => game.net.send({ t: 'social', op: 'friend', sid: r.p.sid }));
+    el.append(name, tag, r.friend, r.mute, r.report, r.kick);
     return r;
   }
   function paint() {
@@ -110,6 +111,7 @@ export default function social(game) {
       r.tag.textContent = [me ? 'you' : '', p.host ? 'host' : '', p.spec ? 'spectator' : TEAMS[p.team]?.short ?? '', p.votes ? `${p.votes} of ${p.need} votes to remove` : ''].filter(Boolean).join(' · ');
       r.mute.textContent = mutes.has(p.name) ? 'Unmute' : 'Mute';
       r.mute.hidden = r.report.hidden = me;
+      r.friend.hidden = !p.befriend;
       r.kick.hidden = me || (!data.host && (p.host || !!game.spectating));
       r.kick.textContent = data.host ? 'Remove' : p.voted ? 'Voted' : 'Vote to remove';
       r.kick.disabled = !data.host && p.voted;

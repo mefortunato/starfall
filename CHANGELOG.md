@@ -11,6 +11,12 @@ out there), so write it for players. Each heading is `## Title · version · dat
 ### For hosts
 - List admin accounts in `STARFALL_ADMINS`. They get a **Reports** page on the menu for reading player reports and banning.
 
+## Friends list · v0.2 · 30 December 2026
+
+### New
+- A **Friends** page on the menu (needs an account). Ask by account name, or use **Add friend** in a match's **Players and invite** panel.
+- See which friends are online or in a battle, and **Join** them on their side.
+
 ## Drawing a weapon · v0.2 · 30 December 2026
 
 ### Changed

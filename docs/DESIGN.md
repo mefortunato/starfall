@@ -647,6 +647,14 @@ bots wear none, so a cosmetic always means a person earned it. They fit every fa
 along the skeleton's limbs and the emblem is projected onto whatever chest and shoulder plate is worn
 (`client/src/cosmetic-paint.js`). Decoys (§17.27) copy them.
 
+### 11.6 Friends (built)
+
+Signed-in players keep a friends list (menu, **Friends**). You ask by account name, or with **Add friend** beside a signed-in
+player in a match's Players and invite panel, and nothing is shared until they accept. Friends see each other as offline,
+online or in a battle, and **Join** enters that battle on the friend's side (a full side sends you across, as an invite link
+does). Watching a battle shows only as online. Declining, cancelling and removing are all the same act and tell the other
+person nothing. Limits are in `server/account-data.js` (`FRIENDS`).
+
 ## 12. Implementation plan
 
 Done. All six phases are built (items, aliens and perks, Control Fields, Vault, accounts, Workshop); the history is in git.

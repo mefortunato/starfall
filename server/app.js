@@ -24,6 +24,7 @@ import { createOutcomes } from './outcome.js';
 import { createReplays } from './replays.js';
 import { createCareer } from './career.js';
 import { createBans } from './bans.js';
+import { createFriends } from './friends.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = process.env.APP_VERSION || JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -108,7 +109,9 @@ export async function createApp(cfg, { prod = true, staticDir = path.join(ROOT, 
     db, reports, isAdmin: (name) => cfg.admins.includes(name.toLowerCase()),
     onBan: (id) => { for (const c of conns) if (c.account?.id === id) lobby.ban(c); },
   }) : null;
-  const accountApi = createApi({ db, auth, bans, config: cfg, log, locked: outcomes ? outcomes.locked : undefined }); // the workshop refuses items brought to a running match
+  const friends = db ? createFriends({ db, where: (ids) => lobby.whereabouts(ids) }) : null;
+  if (friends) lobby.setFriends(friends);
+  const accountApi = createApi({ db, auth, bans, friends, config: cfg, log, locked: outcomes ? outcomes.locked : undefined }); // the workshop refuses items brought to a running match
   if (auth) timers.push(setInterval(() => auth.sweep().catch(() => {}), 3600e3));
   const feedback = createFeedbackHandler({
     store: createStore({ dir: path.resolve(cfg.feedbackDir) }), log, addressOf, enabled: cfg.feedbackEnabled,

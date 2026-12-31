@@ -3034,7 +3034,7 @@ try {
     await page.fill('#wl-name', 'Ember');
     await page.click('#welcome .ghost');
     if ((await page.inputValue('#name')) !== 'Ember') throw new Error('the callsign from the welcome was lost');
-    const views = { play: /Training[\s\S]*Join online battle[\s\S]*You fight as[\s\S]*What's new/, soldier: /Terran[\s\S]*Pairing/, gear: /Solo armory/, career: /Accounts are off|Sign in to keep your career/, replays: /Your last solo battle[\s\S]*Battles on this server[\s\S]*From a file/, guide: /How a battle goes[\s\S]*Two seats[\s\S]*Lifewright/, news: /December 2026[\s\S]*Known problems/, settings: /(?=[\s\S]*Graphics)(?=[\s\S]*Sound)[\s\S]*Move forward/ };
+    const views = { play: /Training[\s\S]*Join online battle[\s\S]*You fight as[\s\S]*What's new/, soldier: /Terran[\s\S]*Pairing/, gear: /Solo armory/, career: /Accounts are off|Sign in to keep your career/, friends: /This server has no accounts|Sign in to keep a friends list/, replays: /Your last solo battle[\s\S]*Battles on this server[\s\S]*From a file/, guide: /How a battle goes[\s\S]*Two seats[\s\S]*Lifewright/, news: /December 2026[\s\S]*Known problems/, settings: /(?=[\s\S]*Graphics)(?=[\s\S]*Sound)[\s\S]*Move forward/ };
     for (const [id, want] of Object.entries(views)) {
       await menuView(page, id);
       await page.waitForTimeout(250);
@@ -4319,6 +4319,56 @@ try {
     if (!only || /account/.test(only)) await spareUp(dbPort);
     const rejected = /401 \(Unauthorized\)/; // the wrong-password sign-in is refused on purpose
     await scenario(browser, 'account', (page) => accountCheck(page, 'desktop', `http://localhost:${dbPort}/`), undefined, rejected);
+    // Friends: ask on the page, the other accepts on theirs, and Join takes them into the asker's battle.
+    await scenario(browser, 'account-friends', async (page) => {
+      await onlyMain(dbPort);
+      const url = `http://localhost:${dbPort}/`;
+      const make = async (p, name) => {
+        const reg = await (await fetch(`${url}api/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: name, password: 'a long smoke pass 42' }) })).json();
+        if (!reg.token) throw new Error(`register failed: ${JSON.stringify(reg)}`);
+        await p.addInitScript(([key, session]) => { localStorage.setItem(key, JSON.stringify(session)); }, ['starfall.session', { token: reg.token, username: name, expiresAt: reg.expiresAt }]);
+        await p.goto(url, { timeout: 120000 });
+        await setPrefs(p, { role: 'soldier', team: 'auto', name });
+        await p.goto(url, { timeout: 120000 });
+        await p.waitForSelector('#account[data-state=in]', { timeout: 30000 });
+      };
+      const tag = Date.now() % 100000, ann = `ann${tag}`, bo = `bo${tag}`;
+      const ctx = await page.context().browser().newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+      try {
+        const other = await ctx.newPage();
+        await make(page, ann);
+        await make(other, bo);
+        await menuView(page, 'friends');
+        await page.fill('.friends .fr-add input', bo);
+        await page.click('.friends .fr-add button');
+        await page.waitForFunction(() => /request sent/.test(document.querySelector('.fr-status').textContent), null, { timeout: 15000 });
+        await menuView(other, 'friends'); // (a phone may show the desktop-only notice first; setPrefs has passed it)
+        await other.click('.friends .fr-accept', { timeout: 15000 });
+        await other.waitForSelector('.friends .fr-row.online, .friends .fr-row.offline', { timeout: 15000 });
+        await noOverflow(other, 'friends phone');
+        await other.screenshot({ path: path.join(out, 'friends-list-phone.png') });
+        await page.waitForSelector('.friends .fr-row.online', { timeout: 30000 }); // the asker's page sees the answer
+        await page.screenshot({ path: path.join(out, 'friends.png') });
+        // The asker's seat is a bare socket (a second rendering battle on one machine drops its connection), on the far side.
+        const { default: WebSocket } = await import('ws');
+        const token = await page.evaluate(() => JSON.parse(localStorage.getItem('starfall.session')).token);
+        const seat = new WebSocket(`ws://localhost:${dbPort}/ws`);
+        try {
+          await new Promise((resolve, reject) => {
+            seat.on('open', () => seat.send(JSON.stringify({ t: 'join', name: ann, race: 'terran', role: 'soldier', team: 1, token })));
+            seat.on('message', (d) => { if (JSON.parse(d).t === 'welcome') resolve(); });
+            seat.on('error', reject);
+          });
+          await other.click('.friends .fr-join', { timeout: 30000 });
+          await other.waitForSelector('#predeploy-deploy', { timeout: 60000 });
+          await other.screenshot({ path: path.join(out, 'friends-phone.png') });
+          await other.click('#predeploy-deploy', { timeout: 120000 });
+          // (the side is read in the same breath as the game appearing: a phone page this heavy can drop its socket soon after)
+          const side = await (await other.waitForFunction(() => { const g = window.starfall?.game; return g ? { team: g.team } : null; }, null, { timeout: 120000 })).jsonValue();
+          if (side.team !== 1) throw new Error(`Join put the friend on team ${side.team}, not the asker's`);
+        } finally { seat.close(); }
+      } finally { await ctx.close(); }
+    }, undefined, rejected);
     await scenario(browser, 'account-phone', (page) => accountCheck(page, 'phone', `http://localhost:${dbPort}/`), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, rejected);
   } finally { dbServer.kill('SIGKILL'); }
 

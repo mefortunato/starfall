@@ -109,7 +109,8 @@ export function createModeration({ store = null, now = Date.now, log = null } = 
         t: 'social', k: 'people', you: me.sid, host: isHost(conn), match: { id: entry.id, name: entry.name },
         people: present().map((q) => {
           const voters = electors(q), mine = tally(q.sid, voters);
-          return { sid: q.sid, name: q.name, team: q.team, spec: q.spec, host: isHost(q.conn), votes: mine.length, need: needed(voters.size), voted: mine.includes(voterKey(conn)) };
+          const befriend = !!conn.account && !!q.account && q.account.id !== conn.account.id; // signed in on both ends
+          return { sid: q.sid, name: q.name, team: q.team, spec: q.spec, host: isHost(q.conn), votes: mine.length, need: needed(voters.size), voted: mine.includes(voterKey(conn)), ...(befriend ? { befriend } : {}) };
         }),
       };
     }
@@ -172,7 +173,10 @@ export function createModeration({ store = null, now = Date.now, log = null } = 
       return conn.social.bucket.take();
     }
 
-    const api = { enter, leave, said, banned: isBanned, ban, isHost, view, report, kick, allow };
+    /** The account id behind a person on the panel, or null (a guest, or gone). */
+    const accountOf = (sid) => people.get(sid)?.account?.id ?? null;
+
+    const api = { accountOf, enter, leave, said, banned: isBanned, ban, isHost, view, report, kick, allow };
     return api;
   }
 

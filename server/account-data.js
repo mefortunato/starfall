@@ -6,6 +6,14 @@ export const PRESETS = { max: 3 }; // loadout presets kept per account (P5.5, DE
 export const CATALYST_CAP = 99;    // of each family
 export const CATALYST_FAMILIES = ['assault', 'breach', 'precision', 'bulwark', 'support', 'hunter', 'field', 'mobility', 'command'];
 
+export const FRIENDS = {
+  max: 100,            // friends and requests you have sent, together
+  maxIncoming: 50,     // requests waiting on one account; more are refused
+  onlineMs: 90e3,      // seen this recently (the menu asks every FRIENDS_UI.pollMs) counts as online
+  maxTracked: 20000,   // accounts whose last visit is remembered (in memory)
+  limit: { max: 20, windowMs: 10 * 60e3, lockMs: 60e3, maxLockMs: 15 * 60e3 }, // requests sent and removals, per account
+};
+
 export const USERNAME = { min: 3, max: 20, pattern: /^[A-Za-z0-9][A-Za-z0-9_-]*$/, reserved: ['admin', 'administrator', 'root', 'system', 'server', 'moderator', 'mod', 'staff', 'bot', 'guest', 'starfall', 'commander'] };
 export const PASSWORD = { min: 10, max: 128, common: ['password12', 'password123', '1234567890', '0123456789', 'qwertyuiop', 'iloveyou12', 'letmein1234', 'starfall123', 'passw0rd123'] };
 
