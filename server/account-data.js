@@ -14,6 +14,20 @@ export const FRIENDS = {
   limit: { max: 20, windowMs: 10 * 60e3, lockMs: 60e3, maxLockMs: 15 * 60e3 }, // requests sent and removals, per account
 };
 
+export const PARTY = {
+  max: 5,              // members and open invites, together
+  maxWaiting: 5,       // invites waiting on one account from different parties
+  inviteMs: 5 * 60e3,  // an invite nobody answers runs out
+  onlineMs: 90e3,      // asked this recently counts as around (a seat is kept for them)
+  dropMs: 5 * 60e3,    // not heard from this long, and in no battle: out of the party
+  sweepMs: 5e3,
+  seatHoldMs: 90e3,    // after the first member takes a seat, how long seats beside them are kept for the rest
+  splitText: "Your party's side is full, so you are on the other one.",
+  maxChat: 200, chatKept: 30,
+  inviteLimit: { max: 15, windowMs: 5 * 60e3, lockMs: 60e3, maxLockMs: 10 * 60e3 },
+  chatLimit: { max: 8, windowMs: 10e3, lockMs: 5e3, maxLockMs: 60e3 },
+};
+
 export const USERNAME = { min: 3, max: 20, pattern: /^[A-Za-z0-9][A-Za-z0-9_-]*$/, reserved: ['admin', 'administrator', 'root', 'system', 'server', 'moderator', 'mod', 'staff', 'bot', 'guest', 'starfall', 'commander'] };
 export const PASSWORD = { min: 10, max: 128, common: ['password12', 'password123', '1234567890', '0123456789', 'qwertyuiop', 'iloveyou12', 'letmein1234', 'starfall123', 'passw0rd123'] };
 

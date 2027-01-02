@@ -3,6 +3,8 @@
 // The top half is DOM-free for node tests.
 
 import { FRIENDS_TEXT as T, FRIENDS_UI } from './friends-data.js';
+import { canInvite, mountPartyBlock } from './party.js';
+import { PARTY_TEXT } from './party-data.js';
 import { TEAMS } from '../../shared/game/data.js';
 
 if (globalThis.document) import('./friends.css');
@@ -27,9 +29,11 @@ export function friendRows(friends) {
 
 /**
  * Mounts the page into `host`. `account` is the account.js controller. onJoin({ id, team }) enters a friend's match;
- * onPending(count, text) says how many requests wait. Returns { open(), close() } for the landing pages.
+ * onPending(count, text) says how many requests wait; `party`
+ * (party.js) puts the Party block above the list and "Invite" beside friends who are around. Returns { open(), close() } for the landing pages.
  */
-export function mountFriends(host, account, { onSignIn, onJoin, onPending } = {}) {
+export function mountFriends(host, account, { onSignIn, onJoin, onPending, party } = {}) {
+  const partyBlock = party ? mountPartyBlock(party) : null;
   host.classList.add('friends');
   let open = false, timer = null, asked = 0, who = null, list = null, sure = null;
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -80,6 +84,7 @@ export function mountFriends(host, account, { onSignIn, onJoin, onPending } = {}
     onPending?.(list?.incoming.length ?? 0, T.waiting(list?.incoming.length ?? 0));
     if (!list) return;
     const friends = friendRows(list.friends).map((f) => row(f.name, f.line, f.status,
+      ...(party && f.status !== 'offline' && canInvite(party.state(), f.name) ? [button(PARTY_TEXT.invite, () => party.act('invite', { username: f.name }).then((r) => { status.textContent = r.message; }), 'ghost small fr-invite')] : []),
       ...(f.join ? [button(T.join, () => onJoin?.(f.join), 'small fr-join')] : []),
       button(sure === f.name ? T.sure : T.remove, () => { if (sure === f.name) change('remove', f.name); else { sure = f.name; draw(); } }, 'ghost small fr-remove')));
     lists.replaceChildren(
@@ -98,7 +103,7 @@ export function mountFriends(host, account, { onSignIn, onJoin, onPending } = {}
       host.replaceChildren(el('p', 'fr-note', T.guest), ...(available ? [button(T.signIn, () => onSignIn?.())] : []));
       return;
     }
-    if (form.parentElement !== host) host.replaceChildren(el('h2', null, T.friends), form, status, lists);
+    if (form.parentElement !== host) host.replaceChildren(...(partyBlock ? [partyBlock] : []), el('h2', null, T.friends), form, status, lists);
     if (!list) lists.replaceChildren(el('p', 'fr-note', T.loading));
     else draw();
   }
@@ -117,6 +122,12 @@ export function mountFriends(host, account, { onSignIn, onJoin, onPending } = {}
     timer = account.state().username ? setInterval(poll, open ? FRIENDS_UI.openMs : FRIENDS_UI.pollMs) : null;
   }
 
+  // Who can be invited changes with the party; redraw the rows only then.
+  let invitable = '';
+  party?.subscribe(({ party: p }) => {
+    const key = JSON.stringify(p && [p.leader, p.members.map((m) => m.username), p.invited]);
+    if (key !== invitable) { invitable = key; if (list) draw(); }
+  });
   account.onChange(() => { render(); schedule(); poll(); });
   render();
   return {

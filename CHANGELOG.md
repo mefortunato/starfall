@@ -3,6 +3,12 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## Parties · v0.2 · 1 January 2027
+
+### New
+- **Play together.** Invite friends to a party from the **Friends** page. When one of you joins an online battle, the others get **Join your party** and land on the same side and in the same squad.
+- **Party chat** on the Friends page, or `/p` in any battle.
+
 ## Account bans · v0.2 · 30 December 2026
 
 ### New
