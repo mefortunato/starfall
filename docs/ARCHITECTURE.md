@@ -60,6 +60,7 @@ shared/                 Runs on both server and client
     commander.js        CommanderAI: build order, placement, waves, powers
     commander-fields.js The AI commander and Control Fields (P3.6): field scores, the next window predicted from public data, staged waves and powers at windows, the field guard, pad spending rules; numbers in fields-data.js FIELD_PLAN and OUTPOSTS.ai
 client/src/friends.js    The Friends menu page: requests, who is online or in a battle, Join (words in friends-data.js); server/friends.js, GET/POST /api/friends, migration 009
+client/src/party.js      Parties on the page (words in party-data.js): the controller that polls /api/party, the Party block of the Friends page, the Play page card; in battle: systems/party.js (`/p`); server/party.js
 client/src/profile.js    The Career menu page: your totals, professions and match history, the leaderboards, other players' careers (words in profile-data.js)
 shared/game/cosmetics-data.js, cosmetics.js  Cosmetics earned by feats (§11.4): catalogue and unlock rules; store server/cosmetics.js (GET/POST /api/cosmetics, migration 007); look client/src/cosmetic-paint.js, cosmetics-look-data.js; menu client/src/cosmetics-page.js
 client/src/account.js   P5.4 account panel: session token in localStorage, /api/register|login|logout|me|status|stash (DOM-free controller + panel); texts and allowed values in lobby-data.js
@@ -377,6 +378,8 @@ JSON in and out; every response is `Cache-Control: no-store` with security heade
 | GET /api/replays/&lt;id&gt; | — | The replay, `application/gzip`; 404 when it is gone, 429 after too many downloads from one address |
 | GET /api/friends | — | `{ friends: [{ username, status: 'match' \| 'online' \| 'offline', match?: { id, name, team } }], incoming: [username], outgoing: [username] }` (401 for guests). Asking also marks you online for 90 s |
 | POST /api/friends | `{ op: 'add' \| 'remove', username }` | `add` asks, or accepts their request; `remove` unfriends, declines or cancels. Answers `{ message }` plus the lists; 404 unknown name, 409 full, 429 too many |
+| GET /api/party | — | `{ party: { leader, you, members: [{ username, leader, status: 'match' \| 'online' \| 'away', match? }], invited, chat: [{ n, from, m }] } \| null, invites: [leader], battle: { id, name, team, who } \| null }` (401 for guests). The page asks every 2.5 s in a party, else every 10 s |
+| POST /api/party | `{ op: 'invite' \| 'accept' \| 'decline' \| 'kick' (`username`) \| 'leave' \| 'say' (`m`) }` | `{ message }` plus the above; 409 refused, 429 too many, 422 unknown op. Friends only; the lobby seats a party's members on one side |
 | GET /api/profile[?before=cursor] | — | Your own career (401 for guests): `{ account: { id, username, createdAt }, totals, professions: [{ prof, matches, wins }], matches: [20, newest first], next }`; `next` pages back |
 | GET /api/player?name=username[&before=cursor] | — | Another player's career (signed in only; any letter case; 404 for no such name): as /api/profile but `account` has no id |
 | GET /api/leaderboard?by=board[&people=others] | — | Signed in only. `by`: wins, winRate, score, kills, captures, healed. `{ by, rows: [{ rank, username, value, matches }], you, minDecided }`; sums are cached for 30 s |

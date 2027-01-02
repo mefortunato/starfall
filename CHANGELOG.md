@@ -9,6 +9,12 @@ out there), so write it for players. Each heading is `## Title · version · dat
 - The end screen has a battle report: graphs of stronghold health and flux, standout soldiers, every player's figures with team totals, and what killed you through the battle.
 - When you go down, the deploy screen says what hurt you and by how much.
 
+## Parties · v0.2 · 1 January 2027
+
+### New
+- **Play together.** Invite friends to a party from the **Friends** page. When one of you joins an online battle, the others get **Join your party** and land on the same side and in the same squad.
+- **Party chat** on the Friends page, or `/p` in any battle.
+
 ## Account bans · v0.2 · 30 December 2026
 
 ### New

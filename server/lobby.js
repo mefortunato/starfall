@@ -14,6 +14,7 @@ import { TokenBucket, RateTable } from './limiter.js';
 import { createSpectators } from './spectate.js';
 import { createModeration } from './moderation.js';
 import { MODERATION_TEXT } from '../shared/moderation-data.js';
+import { PARTY } from './account-data.js';
 import { SETTING_OPTIONS, CREATOR_FIELDS, SIZE, SETTING_DEFAULTS, RETIRED_SETTINGS, NAME, LOBBY, SPECTATE, LOBBY_TEXT, DRAIN_TEXT } from './lobby-data.js';
 
 const DT = 1 / TICK_RATE;
@@ -95,6 +96,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
   let outcomes = outcomes0; // P5.3 (server/outcome.js): with it matches run the end-of-match draft and persist results; without it they never do
   let career = null; // server/career.js (with a database): match history
   let friends = null; // server/friends.js (with a database): "Add friend" on the in-match players panel
+  let parties = null; // server/party.js (with a database): party members are seated together
   let stopping = false; // the server is going down: nobody who drops now has walked out of a match
   let draining = false; // an update is waiting (drain): matches being played finish, nothing new starts
   const entries = new Map();
@@ -439,7 +441,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
       if (e.match.over || e.settle || e.closed) { outcomes?.release(ids, e.matchId); err(conn, 'closed'); detach(conn); return false; }
       if (draining && conn.admitted !== e.matchId && !playing(e)) { outcomes?.release(ids, e.matchId); err(conn, 'updating'); detach(conn); return false; }
       if (conn.account?.id && [...e.seats.values()].some((s) => s.account === conn.account.id)) { outcomes?.release(ids, e.matchId); err(conn, 'busyself'); detach(conn); return false; }
-      const place = seatFor(e, msg);
+      const place = seatFor(e, msg, conn);
       if (!place) { outcomes?.release(ids, e.matchId); err(conn, 'full'); detach(conn); return false; }
       conn.join = { t: 'join', name: msg.name, race: msg.race, team: place.team, role: place.role, loadout: msg.loadout, profession: msg.profession, deploy: msg.deploy, look: msg.look, cosmetics: conn.cosmetics ?? undefined };
       const { bring: _ignored, ...clean } = msg; // a client's own `bring` never reaches the match: only what prepareBring validated does
@@ -450,6 +452,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
         throw x;
       }
       const pid = conn.client?.player?.id;
+      if (pid !== undefined) seatWithParty(e, conn);
       if (pid !== undefined) { e.mod.enter(conn); e.spectators.guard(); e.seats.set(pid, { account: conn.account?.id ?? null, bring: ids, joined: e.match.time }); outcomes?.remember(conn.account?.id ?? null, ids); if (draining) conn.send({ t: 'sys', m: DRAIN_TEXT.waiting }); } // P5.5: the newest loadout preset
       else outcomes?.release(ids, e.matchId);
       return true;
@@ -484,19 +487,62 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     return { ok: true, items: r.items };
   }
 
-  /** Team and role for a joining person: the asked team when it has a free human soldier seat, else the other, else null (full). */
-  function seatFor(e, msg) {
+  /** A seated person of this party in the entry, other than `conn`: their player, or null. */
+  const mateIn = (e, party, conn) => {
+    for (const c of e.conns) if (c !== conn && c.client?.player && c.account && party.members.includes(c.account.id)) return c.client.player;
+    return null;
+  };
+
+  /** Soldier seats per team kept for members of parties (other than `mine`) who have not sat down beside their own yet. */
+  function heldSeats(e, mine) {
+    const held = [0, 0], counted = new Set(mine ? [mine.id] : []);
+    for (const c of e.conns) {
+      const party = c.client?.player && c.account ? parties?.of(c.account.id) : null;
+      if (!party || counted.has(party.id)) continue;
+      counted.add(party.id);
+      if (!(e.holds?.get(party.id) > wall())) continue;
+      const here = new Set();
+      for (const o of e.conns) if (o.client?.player && o.account && party.members.includes(o.account.id)) here.add(o.account.id);
+      held[c.client.player.team] += party.members.length - here.size;
+    }
+    return held;
+  }
+
+  /**
+   * Team and role for a joining person: the asked team when it has a free human soldier seat, else the other, else null (full).
+   * A party member goes to their party's side whatever they asked for, and seats beside a party are kept for a while.
+   */
+  function seatFor(e, msg, conn) {
     const size = e.settings.size;
     const soldiers = [0, 0];
     for (const p of e.match.players.values()) if (!p.bot && p.role === 'soldier') soldiers[p.team]++;
     const commanderFree = (t) => e.match.teams[t].commander === null;
-    const wantsTeam = msg.team === 0 || msg.team === 1 ? msg.team : null;
-    const order = wantsTeam === null ? (soldiers[0] <= soldiers[1] ? [0, 1] : [1, 0]) : [wantsTeam, 1 - wantsTeam];
-    for (const t of order) {
-      if (msg.role === 'commander' && commanderFree(t)) return { team: t, role: 'commander' };
-      if (soldiers[t] < size) return { team: wantsTeam === null && soldiers[0] === soldiers[1] ? null : t, role: 'soldier' }; // a tie: the Match picks (seeded)
+    const party = conn.account ? parties?.of(conn.account.id) : null;
+    const mate = party ? mateIn(e, party, conn) : null;
+    const wantsTeam = mate ? mate.team : msg.team === 0 || msg.team === 1 ? msg.team : null;
+    const held = heldSeats(e, party);
+    const taken = (t) => soldiers[t] + held[t];
+    const order = wantsTeam === null ? (taken(0) <= taken(1) ? [0, 1] : [1, 0]) : [wantsTeam, 1 - wantsTeam];
+    for (const spare of [held, [0, 0]]) { // kept seats give way rather than turn somebody away
+      for (const t of order) {
+        if (msg.role === 'commander' && commanderFree(t)) return { team: t, role: 'commander' };
+        if (soldiers[t] + spare[t] < size) return { team: wantsTeam === null && taken(0) === taken(1) ? null : t, role: 'soldier' }; // a tie: the Match picks (seeded)
+      }
     }
     return null;
+  }
+
+  /** A party member has just sat down: keep seats for the rest, join a mate's squad, and remember the side for a restart. */
+  function seatWithParty(e, conn) {
+    const party = conn.account ? parties?.of(conn.account.id) : null;
+    if (!party) return;
+    const p = conn.client.player, mate = mateIn(e, party, conn);
+    conn.join.team = p.team; // the next public battle seats them on the same side again
+    e.holds ??= new Map();
+    if (!mate) { e.holds.set(party.id, wall() + PARTY.seatHoldMs); return; }
+    if (mate.team !== p.team) { conn.send({ t: 'sys', m: PARTY.splitText }); return; }
+    const squad = e.match.squads?.of(mate);
+    if (squad !== null && squad !== undefined) e.match.squads.join(p, squad);
   }
 
   /** The connection went away. */
@@ -511,6 +557,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     ({ settings: e.settings, args: e.args } = defaultMatchSettings(cfg, mainMap));
     e.endedAt = null;
     e.aimFlagged = new Set();
+    e.holds = null;
     e.match = makeMatch(e); // a new matchId and seats: the next game's gear is a fresh request
     for (const c of e.conns) {
       c.client = e.match.addClient(c.send);
@@ -612,6 +659,7 @@ export function createLobby({ cfg, log = { matchStart() {}, matchEnd() {}, error
     setOutcomes(o) { outcomes = o; },
     setCareer(c) { career = c; },
     setFriends(f) { friends = f; },
+    setParties(p) { parties = p; },
     /**
      * Where the accounts in `ids` are connected: id -> { match: { id, name, team } } in a seat of a battle still going, or
      * { match: null } (watching, or not seated yet). For their friends only (server/friends.js).

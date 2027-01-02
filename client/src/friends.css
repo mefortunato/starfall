@@ -1,11 +1,18 @@
-/* The Friends page (friends.js). */
+/* The Friends page (friends.js) and its Party block (party.js). */
+.friends .fr-party { margin-bottom: 26px; }
+.friends .pt-log { max-height: 180px; overflow-y: auto; margin: 10px 0; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; }
+.friends .pt-log[hidden], .friends .pt-say[hidden] { display: none; }
+.friends .pt-say { display: flex; gap: 8px; margin-top: 10px; }
+.friends .pt-say input { flex: 1; min-width: 0; }
+.friends .pt-say button { width: auto; flex: none; }
+.friends .pt-leave { width: auto; margin: 0; }
 .friends { max-width: 640px; margin: 0 auto; width: 100%; }
 .friends h2, .friends h3 { margin: 0 0 8px; }
 .friends h3 { margin-top: 18px; }
 .friends .fr-add { display: flex; gap: 8px; }
 .friends .fr-add input { flex: 1; min-width: 0; }
 .friends .fr-add button { width: auto; flex: none; }
-.friends .fr-status { min-height: 1.4em; margin: 6px 0 0; opacity: 0.8; }
+.friends .fr-status, .friends .pt-status { min-height: 1.4em; margin: 6px 0 0; opacity: 0.8; }
 .friends .fr-note { opacity: 0.75; }
 .friends .fr-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; margin-bottom: 6px; }
 .friends .fr-row > div { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }

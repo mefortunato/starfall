@@ -4349,7 +4349,8 @@ try {
     if (!only || /account/.test(only)) await spareUp(dbPort);
     const rejected = /401 \(Unauthorized\)/; // the wrong-password sign-in is refused on purpose
     await scenario(browser, 'account', (page) => accountCheck(page, 'desktop', `http://localhost:${dbPort}/`), undefined, rejected);
-    // Friends: ask on the page, the other accepts on theirs, and Join takes them into the asker's battle.
+    // Friends and parties: ask on the page, the other accepts on theirs; invite them to a party, chat, and Join takes them into the
+    // asker's battle on the asker's side; in a battle `/p` reaches the party.
     await scenario(browser, 'account-friends', async (page) => {
       await onlyMain(dbPort);
       const url = `http://localhost:${dbPort}/`;
@@ -4379,6 +4380,17 @@ try {
         await other.screenshot({ path: path.join(out, 'friends-list-phone.png') });
         await page.waitForSelector('.friends .fr-row.online', { timeout: 30000 }); // the asker's page sees the answer
         await page.screenshot({ path: path.join(out, 'friends.png') });
+        await page.click('.friends .fr-invite', { timeout: 30000 });
+        await menuView(other, 'play');
+        await other.click('#party-card .pt-accept', { timeout: 30000 });
+        await page.waitForSelector('.friends .pt-say:not([hidden])', { timeout: 30000 });
+        await page.fill('.friends .pt-say input', 'ready when you are');
+        await page.click('.friends .pt-say button');
+        await menuView(other, 'friends');
+        await other.waitForFunction(() => /ready when you are/.test(document.querySelector('.friends .pt-log').textContent), null, { timeout: 30000 });
+        await noOverflow(other, 'party phone');
+        await other.screenshot({ path: path.join(out, 'party-phone.png') });
+        await page.screenshot({ path: path.join(out, 'party.png') });
         // The asker's seat is a bare socket (a second rendering battle on one machine drops its connection), on the far side.
         const { default: WebSocket } = await import('ws');
         const token = await page.evaluate(() => JSON.parse(localStorage.getItem('starfall.session')).token);
@@ -4389,7 +4401,11 @@ try {
             seat.on('message', (d) => { if (JSON.parse(d).t === 'welcome') resolve(); });
             seat.on('error', reject);
           });
-          await other.click('.friends .fr-join', { timeout: 30000 });
+          await menuView(other, 'play');
+          await other.waitForSelector('#party-card .pt-join', { timeout: 30000 });
+          await noOverflow(other, 'party card phone');
+          await other.screenshot({ path: path.join(out, 'party-card-phone.png') });
+          await other.click('#party-card .pt-join');
           await other.waitForSelector('#predeploy-deploy', { timeout: 60000 });
           await other.screenshot({ path: path.join(out, 'friends-phone.png') });
           await other.click('#predeploy-deploy', { timeout: 120000 });
@@ -4398,6 +4414,23 @@ try {
           if (side.team !== 1) throw new Error(`Join put the friend on team ${side.team}, not the asker's`);
         } finally { seat.close(); }
       } finally { await ctx.close(); }
+      // Party chat in a battle, both ways. (On the desktop page in a solo battle, with the phone's page gone: one rendering battle at a time.)
+      const party = async (name, body) => {
+        const token = await page.evaluate(([n]) => (JSON.parse(localStorage.getItem('starfall.session')).username === n ? JSON.parse(localStorage.getItem('starfall.session')).token : null), [name]);
+        const login = token ?? (await (await fetch(`${url}api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: name, password: 'a long smoke pass 42' }) })).json()).token;
+        return (await fetch(`${url}api/party`, { method: body ? 'POST' : 'GET', headers: { 'content-type': 'application/json', authorization: `Bearer ${login}` }, body: body && JSON.stringify(body) })).json();
+      };
+      await menuView(page, 'play');
+      await page.click('#play-solo');
+      await page.waitForFunction(() => window.starfall?.game?.partyUi, null, { timeout: 120000 });
+      await party(bo, { op: 'say', m: 'push the gate' });
+      await page.waitForFunction(() => /\[party\] .*push the gate/.test(document.getElementById('chat-log').textContent), null, { timeout: 60000 });
+      await page.keyboard.press('Enter');
+      await page.fill('#chat-input', '/p on my way');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => /\[party\] .*on my way/.test(document.getElementById('chat-log').textContent), null, { timeout: 60000 });
+      if (!(await party(bo)).party.chat.some((l) => l.m === 'on my way')) throw new Error('/p did not reach the party');
+      await page.screenshot({ path: path.join(out, 'party-battle.png') });
     }, undefined, rejected);
     await scenario(browser, 'account-phone', (page) => accountCheck(page, 'phone', `http://localhost:${dbPort}/`), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, rejected);
   } finally { dbServer.kill('SIGKILL'); }
