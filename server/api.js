@@ -8,6 +8,8 @@
 //   GET  /api/profile[?before=cursor]            → { account, totals, professions, matches, next }   (your own; server/career.js)
 //   GET  /api/friends                            → { friends, incoming, outgoing }   (server/friends.js)
 //   POST /api/friends  { op: 'add' | 'remove', username } → { message, friends, incoming, outgoing }; 404 unknown name, 409/429 refused
+//   GET  /api/party                              → { party: { leader, you, members, invited, chat } | null, invites: [leader], battle | null }   (server/party.js)
+//   POST /api/party    { op: 'invite' | 'accept' | 'decline' | 'kick' (username) | 'leave' | 'say' (m) } → { message, ...the GET }; 409/429 refused
 //   GET  /api/player?name=username[&before=cursor] → { account: { username, createdAt }, totals, professions, matches, next }   (anyone's; signed in)
 //   GET  /api/leaderboard?by=wins|winRate|score|kills|captures|healed[&people=others] → { by, rows: [{ rank, username, value, matches }], you, minDecided }
 //   GET  /api/stash                              → { cap, catalystCap, items, catalysts, presets }   (read-only; items brought into a running match carry locked: true;
@@ -114,7 +116,7 @@ async function readJson(req, limit) {
  * Build the API handler. `db` and `auth` are null when no database is configured.
  * Returns handle(req, res) → true if the request was for /api/ (and has been answered), false otherwise.
  */
-export function createApi({ db, auth, config, bans = null, friends = null, log = null, locked = () => false, now = Date.now }) {
+export function createApi({ db, auth, config, bans = null, friends = null, parties = null, log = null, locked = () => false, now = Date.now }) {
   const workshop = db ? createWorkshop({ db, locked }) : null;
   const workshopLimit = new RateLimiter(WORKSHOP_LIMIT, { now });
   const standings = new Map(); // others (bool) -> { at, rows }: the leaderboard sums, shared by every board and caller
@@ -169,6 +171,15 @@ export function createApi({ db, auth, config, bans = null, friends = null, log =
       const out = await friends[op](acct.id, username);
       if (!out.ok) throw new HttpError({ unknown: 404, rate: 429, self: 422 }[out.code] ?? 409, out.code, out.m);
       return { body: { message: out.m, ...(await friends.list(acct.id)) } };
+    },
+    'GET /api/party': async (req) => { const a = await need(req); return { body: parties.view({ id: a.id, username: a.username }) }; },
+    'POST /api/party': async (req) => {
+      const a = await need(req), me = { id: a.id, username: a.username };
+      const body = await readJson(req, config.maxBodyBytes);
+      const out = await parties.act(me, body.op, body);
+      if (!out) throw new HttpError(422, 'bad_op', 'Unknown action');
+      if (!out.ok) throw new HttpError(out.code === 'rate' ? 429 : 409, out.code, out.m);
+      return { body: { message: out.m, ...parties.view(me) } };
     },
     'GET /api/stash': async (req) => {
       const id = (await need(req)).id;
