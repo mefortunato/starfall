@@ -32,7 +32,13 @@ open more tabs or machines to fill seats). `/?solo`, `/?online` and `/?watch` sk
 
 **Friends list (with an account):** the menu's **Friends** page adds people by account name, and **Add friend** in the players panel adds somebody you meet in a match. Once they accept, you see whether they are online or in a battle, and **Join** drops you into it on their side.
 
+<<<<<<< HEAD
 **Watching:** **Watch a battle** on the Deploy page shows bots against bots in your browser; **Watch** in the match browser shows a match on the
+=======
+**Parties (with an account):** **Invite** an online friend on the Friends page (up to five people). Join any online battle and your party is offered **Join your party**; you always land on the same side and in the same squad. Talk on the Friends page, or type `/p words` in any battle; only your party sees it.
+
+**Watching:** **Watch a battle** on the Play page shows bots against bots in your browser; **Watch** in the match browser shows a match on the
+>>>>>>> origin/main
 server. Once people play in a match, spectators see it 60 seconds late, and whoever has watched a battle cannot join it (they can play in the next one).
 Spectators may write in the open chat; their lines are tagged. **Replays** (menu) has the finished battles saved on the server and your last solo one: P pauses,
 J and L jump 10 s, [ and ] change the speed. While you wait to respawn, V lets you watch a teammate.

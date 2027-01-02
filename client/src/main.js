@@ -41,6 +41,9 @@ import { createAccount, mountAccount } from './account.js';
 import { mountLobby, errorText } from './lobby.js';
 import { mountProfile } from './profile.js';
 import { mountFriends } from './friends.js';
+import { createParty, mountPartyCard } from './party.js';
+import { setParty } from './party-context.js';
+import { PARTY_TEXT } from './party-data.js';
 import { mountPredeploy } from './predeploy.js';
 import { mountWorkshop } from './workshop.js';
 import { hudWindows } from './hud-windows.js';
@@ -222,11 +225,19 @@ const replaysUi = mountReplays(document.querySelector('.view[data-view=replays]'
 const profileUi = mountProfile(document.querySelector('.view[data-view=career]'), account, { onSignIn: () => accountUi.ask() });
 const reportsUi = mountReports(document.querySelector('.view[data-view=reports]'), account);
 let landing = null; // (made below; the friends page reports waiting requests to it)
+const party = createParty(account);
+setParty(party);
+const joinFriend = ({ id, team }) => { landing.go('play'); playOnline(false, { msg: { op: 'join', id }, team }); };
+// The dot on the Friends tab: friend requests and party invites waiting.
+const waiting = { friends: [0, ''], party: [0, ''] };
+const showWaiting = () => landing?.pending(waiting.friends[0] + waiting.party[0], [waiting.friends, waiting.party].filter(([n]) => n).map(([, text]) => text).join(', '));
 const friendsUi = mountFriends(document.querySelector('.view[data-view=friends]'), account, {
+  party,
   onSignIn: () => accountUi.ask(),
-  onJoin: ({ id, team }) => { landing.go('play'); playOnline(false, { msg: { op: 'join', id }, team }); },
-  onPending: (count, text) => landing?.pending(count, text),
+  onJoin: joinFriend,
+  onPending: (count, text) => { waiting.friends = [count, text]; showWaiting(); },
 });
+mountPartyCard($('party-card'), party, { onJoin: joinFriend });
 const settingsRoot = document.querySelector('.view[data-view=settings]');
 mountQualitySelector(settingsRoot);
 const hotbars = mountHotbarSettings(settingsRoot, {
@@ -244,6 +255,7 @@ landing = mountLanding({
 });
 const reportsTab = () => landing.showTab('reports', Boolean(account.state().admin));
 account.onChange(reportsTab); reportsTab();
+party.subscribe((s) => { waiting.party = [s.invites.length, PARTY_TEXT.badge(s.invites.length)]; showWaiting(); });
 const goArmory = () => { gearSeen = true; landing.go('gear'); gearTabs.select('armory'); };
 $('gear-line').onclick = goArmory;
 $('play-training').onclick = () => playTraining();
@@ -376,7 +388,7 @@ function router() {
       }
       startGame(msg, []);
       const wanted = lobbyVia?.team, got = msg.players?.find((p) => p.id === msg.you)?.team;
-      if (wanted != null && got != null && got !== wanted) game.hud.toast(`${TEAMS[wanted].name} is full, so you fight for ${TEAMS[got].name}.`, 'info', 7000);
+      if (wanted != null && got != null && got !== wanted && !party.state().party) game.hud.toast(`${TEAMS[wanted].name} is full, so you fight for ${TEAMS[got].name}.`, 'info', 7000);
       if (view) game.spectateCtl.restore(view);
       return;
     }

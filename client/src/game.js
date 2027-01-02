@@ -634,7 +634,7 @@ export class Game {
       if (this.chatting) {
         if (e.key === 'Enter') {
           const m = chatInput.value.trim();
-          if (m && !this.commsUi?.phrase(m)) this.net.send({ t: 'chat', m, team: this.chatTeam }); // /rally and friends are commands
+          if (m && !this.partyUi?.phrase(m) && !this.commsUi?.phrase(m)) this.net.send({ t: 'chat', m, team: this.chatTeam }); // /rally and friends are commands
           this.closeChat();
         } else if (e.key === 'Escape') this.closeChat();
         return;

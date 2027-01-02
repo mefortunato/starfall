@@ -658,6 +658,18 @@ online or in a battle, and **Join** enters that battle on the friend's side (a f
 does). Watching a battle shows only as online. Declining, cancelling and removing are all the same act and tell the other
 person nothing. Limits are in `server/account-data.js` (`FRIENDS`).
 
+### 11.7 Parties (built)
+
+A party is up to five friends who play on one side. The leader invites friends from the Friends page; the invite shows there
+and on the Play page. When a member is in an online battle, the others see **Join your party** on the Play page, and whatever
+side they had picked, the lobby seats them beside their party, in the same squad (§17.10), so squad-only marks are shared.
+For 90 s after the first member sits down, seats beside them are kept for the rest; a kept seat goes to a stranger rather than
+turn that stranger away, and when the party's side really is full a member is told and plays on the other. Party chat works on
+the menu and in any battle (`/p words`), solo included, and only the party sees it. Nobody is pulled into a battle without
+pressing Join. A party lives in the server's memory: a restart ends it, and a member not heard from for five minutes (and in no
+battle) is let go. Bots have no part in it: a party is about which people sit together. Limits are in `server/account-data.js`
+(`PARTY`); rules in `server/party.js`.
+
 ## 12. Implementation plan
 
 Done. All six phases are built (items, aliens and perks, Control Fields, Vault, accounts, Workshop); the history is in git.
