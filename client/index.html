@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Starfall</title>
+  <meta name="theme-color" content="#05080c" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icons/app-192.png" />
+  <link rel="apple-touch-icon" href="/icons/app-192.png" />
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -14,26 +18,29 @@
          into the pages and switches between them; only the longer pages (gear, guide, news, settings) scroll, inside. -->
     <div class="panel">
       <header class="menu-head">
-        <h1>STARFALL</h1>
+        <div class="brand"><h1>STARFALL</h1><p class="brand-tag">The war for K-7</p></div>
         <div id="menu-nav"></div>
+        <button type="button" id="plate" data-go="soldier"><i></i><span><b id="plate-name"></b><small id="plate-sub"></small></span></button>
         <div id="account" hidden></div>
       </header>
       <div id="menu-views">
+        <section class="view" data-view="home">
+          <aside class="side-card" id="news-teaser"></aside>
+        </section>
         <section class="view" data-view="play">
           <div class="play-main">
             <div id="invite" class="invite" hidden></div>
-            <form id="login-form">
-              <label for="name">Callsign</label>
-              <input id="name" maxlength="16" placeholder="What others call you" autocomplete="off" autofocus />
-              <button type="button" id="play-solo">Play solo against the AI</button>
-            </form>
+            <h2 class="screen-title">Choose your battle</h2>
             <div class="modes">
-              <button type="button" id="play-training" class="mode"><b>Training</b><span>Learn both seats in about five minutes, step by step.</span></button>
-              <button type="button" id="play-online" class="mode"><b>Join online battle</b><span>One shared battle on this server. AI fills the empty seats.</span></button>
-              <button type="button" id="open-lobby" class="mode"><b>Match browser</b><span>See every match, or start one with your own rules.</span></button>
-              <button type="button" id="play-watch" class="mode"><b>Watch a battle</b><span>Bots against bots on your computer. People's battles: Match browser.</span></button>
-              <button type="button" id="play-duel" class="mode"><b>Practice yard</b><span>Try your hotbar and gear on a dummy, or duel a rival.</span></button>
+              <button type="button" id="play-online" class="mode big"><b>Online battle</b><span>One shared war on this server. AI fills the empty seats.</span></button>
+              <button type="button" id="open-lobby" class="mode big"><b>Custom match</b><span>See every match, or start one with your own rules.</span></button>
+              <button type="button" id="play-training" class="mode"><b>Training</b><span>Learn both seats in about five minutes.</span></button>
+              <button type="button" id="play-duel" class="mode"><b>Practice yard</b><span>Try your hotbar and gear, or duel a rival.</span></button>
+              <button type="button" id="play-watch" class="mode"><b>Watch a battle</b><span>Bots against bots on your computer.</span></button>
             </div>
+          </div>
+          <aside class="play-side">
+            <h3 class="side-title">Battle setup</h3>
             <div class="setup">
               <div><h4>Side</h4><div id="team-pick" class="opts"></div></div>
               <div><h4>Seat</h4><div id="role-pick" class="opts"></div></div>
@@ -41,22 +48,24 @@
               <div><h4>Bots (solo)</h4><div id="skill-pick" class="opts"></div></div>
               <div><h4>Team size (solo) <span id="size-label"></span></h4><input id="size" type="range" min="2" max="10" step="1" aria-label="Team size" /></div>
             </div>
-          </div>
-          <aside class="play-side">
-            <section class="side-card">
-              <h3>You fight as</h3>
+            <div class="you">
+              <h4>You fight as</h4>
               <p id="you-line"></p>
               <button type="button" id="gear-line" class="link"></button>
-              <button type="button" class="ghost small" data-go="soldier">Change soldier</button>
-            </section>
-            <section class="side-card" id="news-teaser"></section>
+              <button type="button" class="link" data-go="soldier">Change soldier</button>
+            </div>
+            <form id="login-form">
+              <label for="name">Callsign</label>
+              <input id="name" maxlength="16" placeholder="What others call you" autocomplete="off" />
+              <button type="button" id="play-solo">Deploy solo</button>
+            </form>
           </aside>
         </section>
         <section class="view" data-view="soldier">
           <div id="menu-tabs">
             <section class="menu-sec" data-tab="character">
               <div id="race-select">
-                <canvas id="race-preview" width="400" height="300"></canvas>
+                <canvas id="race-preview" width="900" height="900"></canvas>
                 <div id="race-picker"></div>
               </div>
             </section>
@@ -82,8 +91,9 @@
         <section class="view" data-view="reports"></section>
       </div>
       <div class="menu-foot">
-        <button type="button" id="open-feedback" class="ob-btn ghost">Report a bug or idea</button>
+        <button type="button" id="open-feedback" class="link">Report a bug or idea</button>
         <p id="login-status" class="status" role="status"></p>
+        <span class="keyhints"><span><kbd>↑↓</kbd>Navigate</span><span><kbd>Enter</kbd>Select</span><span><kbd>Esc</kbd>Back</span><button type="button" id="toggle-fullscreen" class="link"><kbd>F</kbd>Full screen</button></span>
         <button type="button" id="version" class="link" data-go="news"></button>
       </div>
     </div>

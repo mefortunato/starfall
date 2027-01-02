@@ -2,6 +2,9 @@
 // the minimap, the respawn / loadout shop, the commander's build bar, the scoreboard and
 // the end-of-match screen. Plain DOM; the game calls in with its state.
 
+import { createFigure } from './shell/loadout-figure.js';
+import { actionIconKey, actionIconSvg } from './action-icons-data.js';
+import './shell/loadout.css';
 import {
   TEAMS, STRUCTURES, BUILD_MENU, WEAPONS, PRIMARIES, POWERS, POWER_IDS, MATCH,
   structureName, powerName, loadoutCost, weaponUnlocked,
@@ -30,6 +33,14 @@ import { SPECIAL_TEXT } from './special-info-data.js';
 import { AttackBar } from './attack-bar.js';
 import { makeTabs } from './ui-tabs.js';
 import { SPECTATE_TEXT } from './spectate-data.js';
+
+/** The line drawing of a weapon, for the loadout screen (systems add items without one: they get the generic mark). */
+function weaponIcon(id) {
+  const box = document.createElement('i');
+  box.className = 'lo-icon';
+  box.innerHTML = actionIconSvg(actionIconKey(`weapon.${id}`) || 'generic');
+  return box;
+}
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -88,6 +99,7 @@ export class Hud {
     };
     addEventListener('keydown', this.onDeployKey);
     this.attackBar = new AttackBar(game, this.root);
+    this.figure = createFigure(); // the soldier in the middle of the loadout screen
   }
 
   /** Queue (or cancel) deploying: the match spawns us once the respawn wait is over. */
@@ -101,6 +113,7 @@ export class Hud {
   dispose() {
     removeEventListener('keydown', this.onDeployKey);
     this.attackBar.dispose();
+    this.figure.dispose();
     this.root.hidden = true;
     $('respawn').hidden = true;
     $('endscreen').hidden = true;
@@ -308,13 +321,17 @@ export class Hud {
     const l = this.loadout;
     const set = (patch) => { this.pick(patch); this.respawnKey = ''; sfx.buy(); };
 
-    // Two columns, no scroll bar: the loadout (tabs: unit, primary weapon, extras; the specials explanation under them) beside the
-    // spawn map and its options; the cost, warnings and Take command in a row underneath.
+    // Three columns: what you can buy, your soldier and what they carry, where you deploy; the cost and warnings underneath.
     const cols = el('div', 'rs-cols');
-    const shop = el('div', 'rs-shop');
-    this.loadoutShop(shop, l, set);
+    const panel2 = (title) => { const p = el('div', 'lo-panel'); if (title) p.append(el('h3', 'lo-head', title)); return p; };
+    const armory = panel2('Weapons'), soldier = panel2('Units');
+    const parts = { unit: el('div'), primary: el('div'), extras: el('div') };
+    armory.append(parts.primary, el('h3', 'lo-head', 'Items'), parts.extras);
+    soldier.append(parts.unit);
+    this.loadoutShop(armory, l, set, parts);
+    this.loadoutFigure(soldier, l, who);
     const where = el('div', 'rs-where');
-    cols.append(shop, where);
+    cols.append(armory, soldier, where);
     body.append(cols);
     const cost = loadoutCost({
       unit: unitUnlocked(l.unit, tech) ? l.unit : 1,
@@ -363,9 +380,10 @@ export class Hud {
 
   /**
    * Draws the unit, primary-weapon and extras pickers for loadout `l` into `body`; set(patch) is called
-   * with the change a click makes. Shared by the respawn screen and the stronghold services screen.
+   * with the change a click makes. Shared by the respawn screen and the stronghold services screen. With `parts`
+   * ({ unit, primary, extras } elements) all three show at once in those; without it they are tabs in `body`.
    */
-  loadoutShop(body, l, set) {
+  loadoutShop(body, l, set, parts = null) {
     const g = this.g;
     const tech = g.tech, who = g.myArms?.() ?? null;
     // Special attacks (special-info.js): a short line on each card, the full explanation in a panel under the extras that
@@ -381,7 +399,11 @@ export class Hud {
       // On the extras tab with nothing pointed at or pinned, explain the first extra you carry (else the first one listed).
       const extra = this.shopTab === 'extras' ? (['mender', 'grenade'].find((w) => l[w === 'grenade' ? 'grenades' : w]) || 'mender') : null;
       const id = hovered ?? this.specPin ?? (this.shopTab === 'unit' ? unitTier(l.unit).weapon : null) ?? extra ?? l.primary ?? 'pistol';
-      if (detail.dataset.weapon !== id || detail.dataset.race !== `${me?.race}.${me?.prof}`) { renderSpecials(detail, weaponSpecials(id, me)); detail.dataset.race = `${me?.race}.${me?.prof}`; }
+      if (detail.dataset.weapon !== id || detail.dataset.race !== `${me?.race}.${me?.prof}`) {
+        renderSpecials(detail, weaponSpecials(id, me));
+        detail.dataset.race = `${me?.race}.${me?.prof}`;
+        if (parts && weaponBlurb(id)) detail.prepend(el('p', 'spec-blurb', `${WEAPONS[id].name}: ${weaponBlurb(id)}`));
+      }
     };
     /** The card for weapon `wid` (null = the sidearm): the pick button, its special-attack line and an info button for touch. */
     const cell = (b, wid) => {
@@ -410,7 +432,7 @@ export class Hud {
     };
     // Unit, primary weapon and extras are three tabs (ui-tabs.js), so the screen needs no scroll bar; the open tab survives the
     // rebuild a pick causes. The explanation panel sits under both.
-    const tabs = makeTabs({
+    const tabs = parts ? { pane: (id) => parts[id], setNote() {} } : makeTabs({
       cls: 'shop-tabs',
       tabs: [{ id: 'unit', label: 'Unit' }, { id: 'primary', label: 'Primary weapon' }, { id: 'extras', label: 'Extras' }],
       active: this.shopTab,
@@ -428,6 +450,7 @@ export class Hud {
       b.append(el('b', null, info.name), el('span', null, U.cost ? `¤ ${U.cost}` : 'free'), el('small', 'unit-weapon', `${info.weapon} · ${U.style}`));
       if (!unlocked) b.append(el('small', null, need ? `Needs ${need}` : 'Given up for the Last Stand'));
       for (const t of unitLines(U, getRace(race))) b.append(el('small', null, t));
+      if (parts) b.prepend(weaponIcon(U.weapon));
       const w = cell(b, U.weapon);
       b.title = `${info.text}\n${UNIT_TEXT[U.style]}`;
       b.onclick = () => {
@@ -448,6 +471,7 @@ export class Hud {
       const picked = l.primary === id || (!id && l.primary && !weaponUnlocked(l.primary, tech, who));
       if (picked) tabs.setNote('primary', w && unlocked ? w.name : 'No gun');
       const b = el('button', `item ${picked && unlocked ? 'on' : ''} ${unlocked ? '' : 'locked'}`);
+      b.dataset.weapon = id || 'pistol';
       b.append(el('b', null, w ? w.name : 'No gun'), el('span', null, w ? `¤ ${w.cost}` : 'free'));
       if (!unlocked) b.append(el('small', null, `Needs ${needs(id)}`));
       else { const t = w ? weaponBlurb(id) : who && !mayCarry('pistol', who) ? 'Your unit\'s weapon alone' : 'Your unit\'s weapon and the Pulse Pistol'; const sm = el('small', 'blurb', t); sm.title = t; b.append(sm); }
@@ -465,6 +489,7 @@ export class Hud {
       const w = WEAPONS[wid];
       const unlocked = weaponUnlocked(wid, tech, who);
       const b = el('button', `item ${l[key2] && unlocked ? 'on' : ''} ${unlocked ? '' : 'locked'}`);
+      b.dataset.weapon = wid;
       b.append(el('b', null, w.name), el('span', null, `¤ ${w.cost}`));
       b.append(el('small', unlocked ? 'blurb' : null, unlocked ? weaponBlurb(wid) : `Needs ${needs(wid)}`));
       b.onclick = () => {
@@ -477,7 +502,8 @@ export class Hud {
     tabs.pane('extras').append(extras);
     const on = [...extras.querySelectorAll('.item.on')].map((b) => b.querySelector('b')?.textContent).filter(Boolean);
     tabs.setNote('extras', on.length ? (on.length > 2 ? `${on.length} picked` : on.join(', ')) : 'None picked');
-    body.append(tabs.bar, tabs.body);
+    if (parts) for (const b of [...parts.primary.querySelectorAll('.item'), ...parts.extras.querySelectorAll('.item')]) b.prepend(weaponIcon(b.dataset.weapon));
+    else body.append(tabs.bar, tabs.body);
     showSpecials();
     detailWrap.append(detail);
     for (const sid of sids) {
@@ -487,6 +513,19 @@ export class Hud {
       detailWrap.append(ghost);
     }
     body.append(detailWrap);
+  }
+
+  /** The middle of the loadout screen: the soldier you will deploy as, and the hands' worth of things they carry. */
+  loadoutFigure(box, l, who) {
+    const g = this.g, me = g.roster.get(g.myId), race = me?.race ?? g.race.id;
+    const tier = unitUnlocked(l.unit, g.tech) ? l.unit : 1;
+    const melee = unitTier(tier).weapon, gun = l.primary && weaponUnlocked(l.primary, g.tech, who) ? l.primary : null;
+    box.append(this.figure.canvas, el('p', 'lo-name', unitInfo(race, unitTier(tier).tier).name));
+    const carry = el('div', 'lo-carry');
+    const items = [melee, gun, l.mender && weaponUnlocked('mender', g.tech, who) && 'mender', l.grenades && weaponUnlocked('grenade', g.tech) && 'grenade'].filter(Boolean);
+    for (const id of items) { const slot = el('span'); slot.append(weaponIcon(id), document.createTextNode(WEAPONS[id].name)); carry.append(slot); }
+    box.append(carry);
+    this.figure.show({ race, faction: g.teamDef.faction, color: g.teamDef.color, team: g.team, prof: me?.prof, weapon: gun || melee });
   }
 
   /** My profession (the roster says; the key of the remembered loadout and of the action bar layout). */
@@ -945,7 +984,7 @@ function weaponBlurb(id) {
   const per = (n) => Math.round(n / c.interval);
   if (id === 'mender') return `Heals allies ~${per((c.heal[0] + c.heal[1]) / 2)}/s, repairs & builds ~${per((c.repair[0] + c.repair[1]) / 2)}/s`;
   if (id === 'grenade') return `${w.count} frags, big splash`;
-  if (w.melee) return `${w.blurb} ${c.dmg[0]}-${c.dmg[1]} dmg · ${(1 / c.interval).toFixed(1)}/s · ${c.range} m`;
+  if (w.melee) return `${w.blurb ? `${w.blurb} ` : ''}${c.dmg[0]}-${c.dmg[1]} dmg · ${(1 / c.interval).toFixed(1)}/s · ${c.range} m`;
   if (w.projectile) return 'Rockets: devastating vs structures';
   return `${c.dmg[0]}-${c.dmg[1]} dmg · ${(1 / c.interval).toFixed(1)}/s · ${c.range} m`;
 }

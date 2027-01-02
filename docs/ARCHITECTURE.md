@@ -63,6 +63,7 @@ client/src/friends.js    The Friends menu page: requests, who is online or in a 
 client/src/profile.js    The Career menu page: your totals, professions and match history, the leaderboards, other players' careers (words in profile-data.js)
 shared/game/cosmetics-data.js, cosmetics.js  Cosmetics earned by feats (§11.4): catalogue and unlock rules; store server/cosmetics.js (GET/POST /api/cosmetics, migration 007); look client/src/cosmetic-paint.js, cosmetics-look-data.js; menu client/src/cosmetics-page.js
 client/src/account.js   P5.4 account panel: session token in localStorage, /api/register|login|logout|me|status|stash (DOM-free controller + panel); texts and allowed values in lobby-data.js
+client/src/shell/       the game-like front end: native.js (title screen, full screen, keyboard), loading.js, menu-audio.js, loadout-figure.js (the soldier on the deploy screen), shell.css and loadout.css
 client/src/lobby.js     P5.4 match browser: GET /api/matches polling, join, create form (validateCreate), lobby `err` texts; lobby.css styles it, the account panel and the pre-deploy screen
 client/src/predeploy.js P5.4 pre-deploy screen: match, gear budget and the stash with the choice of gear to bring (P5.3: `bring` on the `join`); client/src/systems/draft.js (+ draft-view-logic.js, item-label.js) the draft screen
 server/index.js         entry: env, signals; server/app.js is the server (HTTP, /healthz, POST /feedback, GET /api/matches, WebSocket, limits)

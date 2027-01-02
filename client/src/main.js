@@ -22,6 +22,7 @@ import { YARD, DUEL_LEVELS } from '../../shared/game/duel-data.js';
 import { Game } from './game.js';
 import { TEAMS, MATCH } from '../../shared/game/data.js';
 import { mountArmory } from './armory.js';
+import { itemIcon } from './item-icons.js';
 import { mountHowTo, mountTips, TIPS_AGAIN_EVENT } from './onboarding.js';
 import { resetTips } from './onboarding-data.js';
 import { mountLanding } from './landing.js';
@@ -51,6 +52,10 @@ import { startArsenal } from './arsenal.js';
 import { startCreatureKit } from './creatures.js';
 import { startHiveKit } from './hive-kit.js';
 import { mountDesktopOnly } from './desktop-only.js';
+import { mountNative } from './shell/native.js';
+import { mountLoading } from './shell/loading.js';
+import { mountMenuAudio } from './shell/menu-audio.js';
+import './shell/shell.css'; // after theme.css: the full-screen menu layout
 import { mountGamepad } from './gamepad.js';
 import { parseInvite } from './social-logic.js';
 import { mountInvite } from './invite.js';
@@ -78,10 +83,14 @@ const rendererReady = renderer.init().then(() => {
 // Every model a match needs. It loads on the menu (the race preview's own files first), and a match starts only when it is there, so
 // nobody sees plain stand-in models change into the real ones.
 let modelsReady = null;
-const loadModels = () => (modelsReady ||= Promise.race([
-  Promise.allSettled([preloadSoldiers(), loadVillageKit, loadPropKit, loadArsenal, loadCreatureKit, loadHiveKit, loadForestKit]),
-  new Promise((r) => setTimeout(r, MODEL_WAIT * 1000)),
-]));
+const loading = mountLoading();
+const loadModels = () => {
+  if (modelsReady) return modelsReady;
+  const parts = [preloadSoldiers(), loadVillageKit, loadPropKit, loadArsenal, loadCreatureKit, loadHiveKit, loadForestKit];
+  let done = 0;
+  for (const p of parts) Promise.resolve(p).finally(() => loading.progress(++done / parts.length)).catch(() => {});
+  return (modelsReady = Promise.race([Promise.allSettled(parts), new Promise((r) => setTimeout(r, MODEL_WAIT * 1000))]));
+};
 const store = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(`starfall.${k}`)) ?? d; } catch { return d; } },
   set: (k, v) => localStorage.setItem(`starfall.${k}`, JSON.stringify(v)),
@@ -112,6 +121,8 @@ function syncMenuNotes() {
   menuTabs.setNote('character', race);
   const prof = PROFESSIONS[profPicker.profession]?.name;
   menuTabs.setNote('profession', prof);
+  $('plate-name').textContent = $('name').value.trim() || 'Recruit';
+  $('plate-sub').textContent = `${getRace(picker.race).name} ${prof ?? ''}`;
   $('you-line').textContent = prefs.role === 'soldier' ? `${getRace(picker.race).name} ${prof}` : `Commander, ${getRace(picker.race).name} ${prof} on foot`;
 }
 // The race x profession pairing panel (DESIGN §17.8): follows both pickers. A commander picks too: it is who they are on foot.
@@ -150,9 +161,10 @@ toggles('map-pick', 'map', OPTIONS.map);
 toggles('skill-pick', 'skill', [[0.25, 'Recruit', 'Forgiving bots'], [0.5, 'Veteran', 'Fair fight'], [0.85, 'Elite', 'Sharp shooters']]);
 $('size').value = prefs.size;
 $('size-label').textContent = `${prefs.size} v ${prefs.size}`;
-const armory = mountArmory($('armory'), $('gear-line'), { embedded: true });
+const armory = mountArmory($('armory'), $('gear-line'), { embedded: true, itemIcon });
 $('size').oninput = () => { prefs.size = Number($('size').value); store.set('size', prefs.size); $('size-label').textContent = `${prefs.size} v ${prefs.size}`; syncMenuNotes(); };
 
+$('name').addEventListener('input', () => syncMenuNotes());
 const howTo = mountHowTo(() => $('name').value.trim());
 window.addEventListener(TIPS_AGAIN_EVENT, () => resetTips(localStorage));
 $('version').textContent = versionLabel();
@@ -190,6 +202,7 @@ const predeploy = mountPredeploy($('predeploy'), {
   onLeave: () => { net?.send({ t: 'lobby', op: 'leave' }); net?.close(); net = null; lobbyReset(''); lobbyUi.open(); },
 });
 $('open-lobby').onclick = () => lobbyUi.open();
+const native = mountNative({ menu: $('menu'), fullscreenButton: $('toggle-fullscreen'), go: (id) => landing?.go(id) });
 const workshopUi = mountWorkshop($('workshop'), account, { embedded: true, onSignIn: () => accountUi.ask() }); // P6.3: needs an account; guests are told to sign in
 
 // The landing page (landing.js). Gear is two tabs: what your account owns, and the free armory of solo battles.
@@ -236,7 +249,7 @@ $('gear-line').onclick = goArmory;
 $('play-training').onclick = () => playTraining();
 
 /** While a match loads nothing else can be pressed; `data-off` buttons stay off. */
-const enableButtons = () => document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; });
+const enableButtons = () => { loading.hide(); document.querySelectorAll('#menu button').forEach((b) => { b.disabled = b.dataset.off === '1'; }); };
 const disableButtons = () => document.querySelectorAll('#menu button').forEach((b) => { b.disabled = true; });
 /** Back to the browser after a lobby attempt ended without a game. */
 function lobbyReset(text) {
@@ -262,7 +275,7 @@ function serverNotice(msg) {
   if (msg.k === 'joined') {
     if (lobbyVia) lobbyVia.id = msg.id;
     if (reconnect) net.send(onlineJoin()); // a reconnect into the same match: no pre-deploy screen
-    else { lobbyUi.close(); predeploy.show(msg, { account }); }
+    else { loading.hide(); lobbyUi.close(); predeploy.show(msg, { account }); }
   } else if (msg.k === 'wait') showWait(msg.s);
   else if (msg.k === 'hold') game?.spectateCtl?.hold(msg.s);
   else if (msg.k === 'err') {
@@ -289,6 +302,7 @@ let waitTimer = null;
 function showWait(seconds) {
   const until = performance.now() + seconds * 1000;
   const say = () => { const text = LOBBY_UI.waiting(Math.max(0, Math.ceil((until - performance.now()) / 1000))); lobbyUi.setStatus(text); status(text); };
+  loading.hide();
   clearInterval(waitTimer);
   waitTimer = setInterval(say, 500);
   say();
@@ -297,7 +311,7 @@ function showWait(seconds) {
 function status(text) { $('login-status').textContent = text; }
 
 function startGame(welcome, msgQueue) {
-  clearInterval(waitTimer); lobbyUi.close(); lobbyUi.setBusy(false);
+  clearInterval(waitTimer); loading.hide(); lobbyUi.close(); lobbyUi.setBusy(false);
   predeploy.hide();
   if (previewOn) { picker.dispose(); previewOn = false; }
   $('menu').hidden = true;
@@ -371,11 +385,14 @@ function router() {
 }
 
 let inYard = false;
+const mapName = () => OPTIONS.map.find(([id]) => id === prefs.map)?.[1] ?? 'K-7';
+
 /** The Duel Yard (DESIGN 17.19): one bot, one ring, round after round. */
 async function playDuel(level = store.get('duelLevel', YARD.defaultLevel)) {
   reconnect?.cancel(); reconnect = null; lobbyVia = null;
   status('Raking the yard…');
   disableButtons();
+  loading.show('Practice yard', 'Duel');
   await rendererReady;
   inYard = true;
   const seed = (store.get('soloSeed', 1000) + 1) >>> 0;
@@ -389,6 +406,7 @@ async function playDummy(profession = store.get('practiceProf', profPicker.profe
   reconnect?.cancel(); reconnect = null; lobbyVia = null;
   status('Raking the yard…');
   disableButtons();
+  loading.show('Practice yard', 'Training dummy');
   await Promise.all([rendererReady, loadModels()]);
   inYard = true;
   const seed = (store.get('soloSeed', 1000) + 1) >>> 0;
@@ -418,6 +436,7 @@ async function playTraining() {
   reconnect?.cancel(); reconnect = null; lobbyVia = null;
   status('Preparing the training ground…');
   disableButtons();
+  loading.show('Training', 'Both seats, step by step');
   await Promise.all([rendererReady, loadModels()]);
   net = await startSolo({ seed: TRAINING.seed, training: true }, router());
   const join = joinMessage();
@@ -430,6 +449,7 @@ async function playWatch() {
   reconnect?.cancel(); reconnect = null; lobbyVia = null;
   status('Preparing the battlefield…');
   disableButtons();
+  loading.show(mapName(), `Watching · ${prefs.size} v ${prefs.size}`);
   await Promise.all([rendererReady, loadModels()]);
   const seed = (store.get('soloSeed', 1000) + 1) >>> 0;
   store.set('soloSeed', seed);
@@ -444,6 +464,7 @@ async function playReplay(getBlob, title = '') {
   $('menu').hidden = false; $('hud').hidden = true;
   status(REPLAY_TEXT.busy);
   disableButtons();
+  loading.show('Replay', title);
   try {
     const [replay] = await Promise.all([getBlob().then(openReplay), rendererReady, loadModels()]);
     net = startReplay(replay, title, router());
@@ -458,6 +479,7 @@ async function playSolo() {
   if (problem) { goArmory(); status(problem); return; }
   status('Preparing the battlefield…');
   disableButtons();
+  loading.show(mapName(), `Solo battle · ${prefs.size} v ${prefs.size}`);
   await Promise.all([rendererReady, loadModels()]);
   const seed = (store.get('soloSeed', 1000) + 1) >>> 0;
   store.set('soloSeed', seed);
@@ -476,6 +498,7 @@ async function playOnline(retry = false, via = null) {
     status('Establishing uplink…');
     refusedText = '';
     disableButtons();
+    loading.show('Online battle', 'Establishing uplink');
   }
   await Promise.all([rendererReady, loadModels()]);
   let closed = false;
@@ -544,4 +567,8 @@ else if (q.has('practice')) playDummy();
 else if (q.has('duel')) playDuel(Math.max(1, Math.min(DUEL_LEVELS.length, Math.round(+q.get('duel')) || store.get('duelLevel', YARD.defaultLevel))));
 else if (q.has('online')) playOnline();
 else if (q.has('training')) playTraining();
-else { landing.enter(); if (!invite.open()) landing.welcome(); }
+else {
+  landing.enter();
+  mountMenuAudio($('menu'));
+  native.title(() => { if (invite.open()) landing.go('play'); else landing.welcome(); });
+}

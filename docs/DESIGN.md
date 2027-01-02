@@ -2087,8 +2087,14 @@ whether the commander's attention is stretched too thin early.
 
 ### 17.22 The front door and the training match (owner request 2026-12-25; built 2026-12-25)
 
-**The menu** is a landing page: Play, Soldier, Gear, How to play, What's new, Settings, and the account at the top right. Play and Soldier fit
-one screen; the others scroll. What's new is `CHANGELOG.md` itself, with a dot on the tab when this browser has seen an older release.
+**The menu is a game's front end, not a web page** (owner request 2027-01-01: it must feel like a native AAA game). In order: a title screen
+(any key; it starts sound and full screen), a home screen where the key art is the whole picture and a vertical list leads on, and full-window
+pages under a top bar: Deploy (mode cards and the setup of a solo battle), Soldier (a large character), Gear (slots as picture tiles), Career,
+Friends, Replays, How to play, What's new, Settings, and the account at the top right. A loading screen stands between the menu and a battle.
+What's new is `CHANGELOG.md` itself, with a dot on the entry when this browser has seen an older release. Code: `client/src/shell/`.
+**The loadout (deploy) screen** follows a buy screen's layout (the owner's reference): weapons and items on the left, your unit, your soldier and
+what they carry in the middle, where you deploy on the right. While the mouse looks around, the HUD hides its window controls and shortcut buttons.
+A test driver skips the title screen (`?title` shows it) and the tips do not advance by themselves.
 
 **The training match** is a solo match with its own system (`systems/training.js`, numbers in `training-data.js`) and 14 steps: walk, sprint,
 strike, guard, break a guard, win a fight, take loot, take the chair, hire a Hauler, build an Armory, give an order, leave the chair, deploy
@@ -2102,8 +2108,8 @@ at the front, destroy the stronghold.
 - **It ends in a win.** The enemy stronghold is weak and your team has a Field Relay in front of it.
 - **Always the same map** (`TRAINING.seed`), without lanes, camps in the way, or an AI commander on either side.
 
-**First visit.** A browser with no trace of the game gets one question: training or the menu. Whoever played before is not asked. The Play page
-recommends training until it was finished once. The older tips card (R0.4) shows in the first real battle only if training was not finished.
+**First visit.** A browser with no trace of the game gets one question: training or the menu. Whoever played before is not asked. The home and Deploy screens
+recommend training until it was finished once. The older tips card (R0.4) shows in the first real battle only if training was not finished.
 
 **Not measured:** a real beginner. Watch where they press F8, whether guarding is learnt from two blows, and whether the commander half is too short.
 

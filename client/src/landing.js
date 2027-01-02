@@ -14,7 +14,7 @@ const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) 
 const storage = () => { try { return globalThis.localStorage; } catch { return null; } };
 
 export const VIEWS = [
-  { id: 'play', label: 'Play' }, { id: 'soldier', label: 'Soldier' }, { id: 'gear', label: 'Gear' }, { id: 'career', label: 'Career' }, { id: 'friends', label: 'Friends' },
+  { id: 'home', label: 'Home' }, { id: 'play', label: 'Deploy' }, { id: 'soldier', label: 'Soldier' }, { id: 'gear', label: 'Gear' }, { id: 'career', label: 'Career' }, { id: 'friends', label: 'Friends' },
   { id: 'replays', label: 'Replays' },   { id: 'guide', label: 'How to play' }, { id: 'news', label: 'What\'s new' }, { id: 'settings', label: 'Settings' },
   { id: 'reports', label: 'Reports', hidden: true }, // shown to a server's admins (reports-page.js)
 ];
@@ -27,7 +27,7 @@ export const releases = parseChangelog(changelog);
 export function mountLanding({ pages, player, onTraining }) {
   let shown = false;
   const nav = makeTabs({
-    cls: 'menu-nav', tabs: VIEWS, active: 'play', stack: false,
+    cls: 'menu-nav', tabs: VIEWS, active: 'home', stack: false,
     onChange(id) { $('menu').dataset.view = id; if (shown) { pages[last]?.close?.(); last = id; pages[id]?.open?.(); } else last = id; },
   });
   let last = nav.active;
@@ -35,6 +35,13 @@ export function mountLanding({ pages, player, onTraining }) {
   $('menu-nav').append(nav.bar);
   for (const v of VIEWS) if (v.hidden) nav.show(v.id, false);
   $('menu-views').append(nav.body);
+  // The home screen's list has one entry that is no page: the training match.
+  const train = h('button', 'ui-tab nav-train');
+  train.type = 'button';
+  train.append(h('b', null, 'Training'));
+  train.onclick = () => onTraining();
+  nav.bar.querySelector('[data-tab=play]').after(train);
+  $('menu').dataset.view = 'home';
   const dot = h('i', 'nav-dot');
   dot.title = 'New since your last visit';
   nav.bar.querySelector('[data-tab=news]').append(dot);
@@ -87,7 +94,7 @@ export function mountLanding({ pages, player, onTraining }) {
     enter() { if (shown) return; shown = true; api.sync(); pages[last]?.open?.(); },
     leave() { if (!shown) return; shown = false; box.hidden = true; pages[last]?.close?.(); },
     /** The training card asks for attention until the training was finished once. */
-    sync() { $('play-training').classList.toggle('first', trainingState(storage()) !== 'done'); },
+    sync() { for (const el of [$('play-training'), train]) el.classList.toggle('first', trainingState(storage()) !== 'done'); },
     /** Shows the welcome if this browser has never seen the game. */
     welcome() {
       if (!firstVisit(storage())) return false;

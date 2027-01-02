@@ -125,7 +125,8 @@ const menuView = (page, id) => page.click(`#menu-nav .ui-tab[data-tab="${id}"]`)
 const menuTab = async (page, id) => { await menuView(page, 'soldier'); await page.click(`#menu-tabs .ui-tab[data-tab="${id}"]`); };
 const openWorkshop = async (page) => { await menuView(page, 'gear'); await page.click('#gear-tabs .ui-tab[data-tab="stash"]'); };
 // The loadout pickers (deploy sheet, services screen) are two tabs: primary weapon and extras.
-const shopTab = (page, id, root = '') => page.click(`${root} .shop-tabs .ui-tab[data-tab="${id}"]`.trim());
+// The deploy sheet shows all three pickers at once: only the services screen has tabs to open.
+const shopTab = async (page, id, root = '') => { const tab = page.locator(`${root} .shop-tabs .ui-tab[data-tab="${id}"]`.trim()); if (await tab.count()) await tab.click(); };
 /** A soldier without a bought gun starts with the unit's blade in hand: draw the pistol (its key, V). */
 // Only a Deadeye has guns, from rank I of its extra (DESIGN §17.20): scenarios that shoot join with DEADEYE in their prefs and open the ranks
 // through the match's own rule (level and buildings), as `n` promotions at once.
@@ -208,6 +209,7 @@ try {
     if (r.prof !== 'deadeye') throw new Error(`chosen profession did not reach the roster: ${JSON.stringify(r)}`);
     await page.waitForTimeout(1500);
     if (!/Deadeye/.test(await page.evaluate(() => document.querySelector('.prof-badge')?.innerText || ''))) throw new Error('the HUD shows no profession badge');
+    await deployKey(page); // the loadout screen covers the battle HUD until you deploy
     await page.click('.prof-badge');
     const inMatch = await page.evaluate(() => document.querySelector('.prof-pair-panel')?.innerText || '');
     if (!/Skirmisher/.test(inMatch) || !/Natural fit/i.test(inMatch)) throw new Error(`the profession panel does not show the pairing: ${inMatch}`);
@@ -1587,6 +1589,7 @@ try {
     await page.goto(base);
     await setPrefs(page, { role: 'commander', team: 1, size: 3 });
     await page.goto(base);
+    await menuView(page, 'play');
     await page.click('#play-solo');
     await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
     await page.waitForTimeout(3000);
@@ -2663,6 +2666,7 @@ try {
     await page.goto(base);
     await setPrefs(page, { size: 5, nolock: true });
     await page.goto(base);
+    await menuView(page, 'play');
     await page.click('#play-watch');
     await page.waitForFunction(() => window.starfall?.game?.spectateCtl?.who != null, null, { timeout: 60000 });
     const S = () => page.evaluate(() => {
@@ -2757,6 +2761,7 @@ try {
       await page.goto(at);
       await setPrefs(page, { nolock: true });
       await page.goto(at);
+      await menuView(page, 'play');
       await page.click('#open-lobby');
       await page.waitForSelector('.lob-watch', { timeout: 10000 });
       await page.screenshot({ path: path.join(out, 'spectate-lobby.png') });
@@ -2805,6 +2810,7 @@ try {
       await page.goto(at);
       await setPrefs(page, { role: 'soldier', team: 0, size: 3, nolock: true });
       await page.goto(at);
+      await menuView(page, 'play');
       await page.click('#play-solo');
       await deployKey(page);
       await fastForward(page, 95);
@@ -2874,6 +2880,7 @@ try {
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 0, size: 5, nolock: true });
     await page.goto(base);
+    await menuView(page, 'play');
     await page.click('#play-solo');
     await deployKey(page);
     await fastForward(page, 60);
@@ -2920,6 +2927,7 @@ try {
     await page.goto(base);
     await setPrefs(page, { role: 'commander', team: 'auto', nolock: true, duelLevel: 2, yardMode: 'duel' });   // the menu's seat does not matter here
     await page.goto(base);
+    await menuView(page, 'play');
     await page.click('#play-duel');
     const D = (fn, arg) => page.evaluate(fn, arg);
     const state = (s) => page.waitForFunction((w) => window.starfall?.game?.net.match.duel.state === w, s, { timeout: 60000 });
@@ -3034,7 +3042,9 @@ try {
     await page.fill('#wl-name', 'Ember');
     await page.click('#welcome .ghost');
     if ((await page.inputValue('#name')) !== 'Ember') throw new Error('the callsign from the welcome was lost');
-    const views = { play: /Training[\s\S]*Join online battle[\s\S]*You fight as[\s\S]*What's new/, soldier: /Terran[\s\S]*Pairing/, gear: /Solo armory/, career: /Accounts are off|Sign in to keep your career/, friends: /This server has no accounts|Sign in to keep a friends list/, replays: /Your last solo battle[\s\S]*Battles on this server[\s\S]*From a file/, guide: /How a battle goes[\s\S]*Two seats[\s\S]*Lifewright/, news: /December 2026[\s\S]*Known problems/, settings: /(?=[\s\S]*Graphics)(?=[\s\S]*Sound)[\s\S]*Move forward/ };
+    const views = { play: /(?=[\s\S]*Online battle)(?=[\s\S]*Training)(?=[\s\S]*Deploy solo)/i, soldier: /Terran[\s\S]*Pairing/, gear: /Solo armory/, career: /Accounts are off|Sign in to keep your career/, friends: /This server has no accounts|Sign in to keep a friends list/, replays: /Your last solo battle[\s\S]*Battles on this server[\s\S]*From a file/, guide: /How a battle goes[\s\S]*Two seats[\s\S]*Lifewright/, news: /December 2026[\s\S]*Known problems/, settings: /(?=[\s\S]*Graphics)(?=[\s\S]*Sound)[\s\S]*Move forward/ };
+    if (!/new/i.test(await page.innerText('.view[data-view=home]'))) throw new Error('the home screen lacks the latest news');
+    await page.screenshot({ path: path.join(out, 'landing-home.png') });
     for (const [id, want] of Object.entries(views)) {
       await menuView(page, id);
       await page.waitForTimeout(250);
@@ -3057,7 +3067,7 @@ try {
     const got = await page.evaluate(() => { const c = window.starfall.game.controls; return { key: c.bindings.autorun, assist: c.swingAssist }; });
     if (!JSON.stringify(got.key).includes('KeyU') || got.assist !== false) throw new Error(`settings from the menu did not reach the battle: ${JSON.stringify(got)}`);
     await page.goto(base);
-    await page.waitForSelector('#menu-nav .ui-tab', { timeout: 30000 });
+    await page.waitForSelector('#menu-nav .ui-tab[data-tab=play]', { timeout: 30000 });
     await page.waitForTimeout(500);
     if (await page.isVisible('#welcome')) throw new Error('the welcome came a second time');
   });
@@ -3892,6 +3902,7 @@ try {
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 'auto', size: 3, nolock: true });
     await page.goto(base);
+    await menuView(page, 'play');
     await page.waitForSelector('#play-solo', { timeout: 30000 });
     await tap('Down'); // wakes the pad: the pointer shows
     if (await page.evaluate(() => document.getElementById('pad-cursor').hidden)) throw new Error('no controller pointer on the menu');
@@ -3983,6 +3994,7 @@ try {
     await page.goto(`${base}/`);
     await setPrefs(page, { role: 'soldier', yardMode: 'dummy', nolock: true });
     await page.goto(`${base}/`);
+    await menuView(page, 'play');
     await page.waitForSelector('#play-duel', { timeout: 30000 });
     await tap('Down');
     for (let i = 0; i < 4 && await page.locator('.ob-back:not([hidden])').count(); i++) await tap('B');
@@ -4143,6 +4155,7 @@ try {
       // (the dev server's own page-reload on reconnect can pre-empt the client's retries, so either text is the menu fallback)
       await page.waitForFunction(() => /Back at the menu|Could not reach/.test(document.getElementById('login-status').textContent), null, { timeout: 90000 });
       if (await page.evaluate(() => document.getElementById('play-online').disabled)) throw new Error('the menu buttons stay disabled after the attempts ran out');
+      await menuView(page, 'play'); // while the menu is idle: a page that reloads itself on reconnect disables it
       srv = boot();
       await up();
       await page.click('#play-online');
@@ -4160,7 +4173,8 @@ try {
       const e = document.querySelector(sel);
       if (e && e.offsetParent !== null && e.scrollWidth > e.clientWidth + 1) bad.push(sel);
     }
-    return bad.length ? `${w}: sideways overflow in ${bad.join(', ')}` : '';
+    if (bad.length) { const p = document.querySelector('#menu .panel').getBoundingClientRect(); for (const e of document.querySelectorAll('#menu .panel *')) { const r = e.getBoundingClientRect(); if (r.width && r.right > p.right + 1) bad.push(`${e.tagName}.${e.className}#${e.id} ${Math.round(r.right - p.right)}`); } }
+    return bad.length ? `${w}: sideways overflow in ${bad.slice(0, 12).join(', ')}` : '';
   }, what).then((m) => { if (m) throw new Error(m); });
 
   // Lobby scenarios share one address, and a server allows one created match per address; a short empty-match grace lets the next scenario start clean.
@@ -4180,6 +4194,7 @@ try {
     if (!/guests only/i.test(acct)) throw new Error(`no guests-only note without a database: "${acct}"`);
     if (await page.$('#account input')) throw new Error('sign-in fields shown without a database');
     await noOverflow(page, `${tag} menu`);
+    await menuView(page, 'play');
     await page.click('#open-lobby');
     await page.waitForSelector('#lobby-list .lob-row', { timeout: 10000 }); // the default public match
     await noOverflow(page, `${tag} lobby`);
@@ -4229,6 +4244,7 @@ try {
         await host.goto(base);
         await setPrefs(host, { role: 'soldier', team: 'auto', name: 'Host' });
         await host.goto(base);
+        await menuView(host, 'play');
         await host.click('#open-lobby');
         await host.click('#lobby-create-go');
         await host.click('#predeploy-deploy', { timeout: 60000 });
@@ -4240,6 +4256,7 @@ try {
         try {
           const friend = await ctx.newPage();
           await friend.goto(url);
+          await menuView(friend, 'play');
           await friend.fill('#name', 'Buddy');
           await friend.click('#invite .invite-join', { timeout: 30000 });
           await friend.click('#predeploy-deploy', { timeout: 60000 });
@@ -4286,6 +4303,7 @@ try {
     if (await page.$('#account .acct-note')) throw new Error('the refused attempt\'s error stayed after creating the account');
     await page.reload(); // the session survives a reload
     await page.waitForSelector('#account[data-state=in]', { timeout: 30000 });
+    await menuView(page, 'play');
     await page.click('#open-lobby');
     await page.click('#lobby-create-go');
     await page.waitForSelector('#predeploy:not([hidden]) #predeploy-deploy', { timeout: 10000 });
@@ -4391,6 +4409,7 @@ try {
     await setPrefs(page, { role: 'soldier', team: 'auto' });
     await page.goto(url);
     await page.waitForSelector('#account[data-state=in]', { timeout: 30000 });
+    await menuView(page, 'play');
     await page.click('#open-lobby');
     await page.click('#lobby-create-go');
     await page.waitForSelector('#predeploy:not([hidden]) #predeploy-bring .pd-item', { timeout: 10000 });

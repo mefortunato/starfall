@@ -32,7 +32,7 @@ const VERSION = process.env.APP_VERSION || JSON.parse(fs.readFileSync(path.join(
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon',
-  '.glb': 'model/gltf-binary', '.mp3': 'audio/mpeg', '.txt': 'text/plain; charset=utf-8',
+  '.glb': 'model/gltf-binary', '.webmanifest': 'application/manifest+json', '.webp': 'image/webp', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.txt': 'text/plain; charset=utf-8',
 };
 function staticHandler(dir) {
   return (req, res, next) => {
