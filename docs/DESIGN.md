@@ -2247,3 +2247,14 @@ Status: **built 2026-12-27** (owner request: the Vey should end stalemates only,
 - **On screen.** Everyone sees 30 s ahead whom the raid will hit; a haze over the smeared building and a ring on the minimap for those who know of it.
 - **Bots** fetch glands, smear the nearest building they know of (rather one without turrets about it) and scrub their own. The AI commander starts
   an assault up to 45 s before its raid, to go in with it.
+
+### 17.31 After-battle report
+
+Status: **built 2027-01-01** (owner request). Code: `shared/game/systems/report.js`, `report-data.js`, `client/src/systems/report.js`.
+
+- **End screen tabs.** Battle (stronghold health and banked flux over time), Awards (a named soldier per feat, bots included), Players (kills,
+  deaths, assists, damage to soldiers and to buildings, healing, team totals, buildings destroyed) and What killed you (your deaths by biggest cause).
+- **Death recap.** The deploy screen lists what hurt you in the 12 s before you went down.
+- It only watches the battle: no rule or number of play reads it. Sent once, before `end`, so spectators and replays have it.
+- The owner asked for it to take after Savage's end screen; no description or picture of that screen was found, so the layout is our own for now.
+

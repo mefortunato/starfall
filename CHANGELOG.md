@@ -3,6 +3,12 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## After the battle · v0.2 · 1 January 2027
+
+### New
+- The end screen has a battle report: graphs of stronghold health and flux, standout soldiers, every player's figures with team totals, and what killed you through the battle.
+- When you go down, the deploy screen says what hurt you and by how much.
+
 ## Parties · v0.2 · 1 January 2027
 
 ### New

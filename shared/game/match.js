@@ -1063,6 +1063,7 @@ export class Match {
       id: p.id, name: p.name, team: p.team, bot: !!p.bot, role: p.role, kills: p.kills, deaths: p.deaths,
       assists: p.assists, damage: Math.round(p.damage),
     }));
+    this.hook('onEnding', winner); // before `end`: what a system sends here is there when the end screen opens, and is recorded in replays
     this.over = { winner, time: this.time, stats };
     this.broadcast({ t: 'end', winner, time: r2(this.time), stats });
     this.log(`Match over: ${TEAMS[winner].name} wins after ${Math.round(this.time)} s`);

@@ -32,6 +32,7 @@
 //       moveCheck(ok, p, msg, dist, dt) { return ok; }, // a person's `s` movement report passed the teleport check (N.7):
 //                                             // msg = the raw report, dist = horizontal metres since the last accepted one, dt =
 //                                             // seconds between them. Return false to reject it (the client gets `correct`).
+//       onEnding(winner) {},                  // the match is about to end: last messages to send before `end`
 //       onFinish(over) {},                    // the match ended; over = { winner, time, stats }
 //       tickOver(dt) {},                      // every tick AFTER the match ended (tick() no longer runs): the end-of-match draft's clock (P5.3)
 //       onFieldFlip(field, from, to) {},      // system-to-system (called by the fields system): a Control Field changed hands
@@ -169,5 +170,6 @@ import wiretap from './wiretap.js';
 import laststand from './laststand.js';
 import scent from './scent.js';
 import work from './work.js';
+import report from './report.js';
 
-export const SYSTEMS = [lanes, inventory, abilities, weaponMods, aim, actions, loot, modules, aliens, perks, tamer, requisition, blitz, personalPerks, professions, melee, pets, escalation, scent, outposts, services, locker, vault, camps, gathering, starfall, lodestone, workers, production, tiers, warband, assault, feint, wiretap, laststand, construction, soldierDepot, stamina, recall, nestRewards, lure, comms, botComms, squads, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, feats, draft, units, extras, guard, work];
+export const SYSTEMS = [lanes, inventory, abilities, weaponMods, aim, actions, loot, modules, aliens, perks, tamer, requisition, blitz, personalPerks, professions, melee, pets, escalation, scent, outposts, services, locker, vault, camps, gathering, starfall, lodestone, workers, production, tiers, warband, assault, feint, wiretap, laststand, construction, soldierDepot, stamina, recall, nestRewards, lure, comms, botComms, squads, focusMark, vision, aiVision, redeploy, fields, fieldOutposts, dominance, feats, draft, units, extras, guard, work, report];

@@ -499,6 +499,7 @@ const visionLine = () => {
     + `spectator filter: structures revealed ${s.revealedStructures}, aliens revealed ${s.revealedAliens}, events dropped ${s.dropped}, deferred ${s.deferred} (told later ${s.flushed}), snapshots trimmed ${s.trimmed} (${s.rowsCut} rows cut)`;
 };
 console.log(visionLine());
+if (m.report) console.log(`  report (§17.31): ${m.report.samples().length} graph points | awards ${m.report.awards().map((a) => `${a.id} ${a.name} ${a.v}`).join(', ') || 'none'} | deaths recapped ${m.report.stats.recaps}`);
 if (m.vision?.discoverOn) {
   const all = m.vision.locations().length, st = m.vision.stats.disc;
   const at = (min) => (discAt[min - 1] ? `${min}m ${discAt[min - 1].map((v, t) => `t${t} ${v}`).join(' ')}` : null);
