@@ -73,6 +73,7 @@ export const RECIPES = {
   'death': { vol: 0.5, cool: 800, prio: 3, vary: 0.02, layers: [o('sawtooth', 300, 0.9, 0.3, { f2: 40 }), n('lowpass', 700, 0.6, 0.7, 0.8, { f2: 120 })] },
   'respawn': { vol: 0.25, cool: 800, prio: 3, vary: 0.01, layers: [o('triangle', 330, 0.5, 0.8, { f2: 880 }), o('sine', 660, 0.5, 0.4, { f2: 1320, delay: 0.1 })] },
   // ---- interface
+  'ui.hover': { vol: 0.05, cool: 40, prio: 1, vary: 0.02, layers: [o('sine', 1700, 0.045, 1, { f2: 2100 })] },
   'ui.click': { vol: 0.15, cool: 30, prio: 2, vary: 0.02, layers: [o('triangle', 880, 0.08, 1, { f2: 1320 })] },
   'ui.confirm': { vol: 0.18, cool: 60, prio: 3, vary: 0.01, layers: [o('triangle', 660, 0.1, 1, { f2: 880 }), o('triangle', 990, 0.14, 0.8, { f2: 1320, delay: 0.09 })] },
   'ui.error': { vol: 0.15, cool: 100, prio: 3, vary: 0.01, layers: [o('square', 300, 0.15, 1, { f2: 200 })] },

@@ -14,6 +14,7 @@ const h = (tag, cls, text) => {
   if (text !== undefined) e.textContent = text;
   return e;
 };
+const TIP_MS = 15000;
 const isTouch = () => !!globalThis.matchMedia?.('(pointer: coarse)').matches;
 const storage = () => { try { return globalThis.localStorage; } catch { return null; } };
 
@@ -113,7 +114,7 @@ export function renderGuide(host, player, onTraining) {
  */
 export function mountTips(game) {
   const store = storage();
-  let card = null, shownSeat = null;
+  let card = null, shownSeat = null, timer2 = 0;
 
   const close = (seat) => { markTipsSeen(store, seat); card?.remove(); card = null; };
   const show = (seat) => {
@@ -134,6 +135,9 @@ export function mountTips(game) {
       next.onclick = () => { cur.next(); if (cur.done) close(seat); else draw(); };
       row.append(next);
       card.append(row);
+      // A tip moves on by itself: a player with the mouse locked on the battle cannot click it (a test driver clicks).
+      clearTimeout(timer2);
+      if (!navigator.webdriver) timer2 = setTimeout(() => { if (card?.matches(':hover')) draw(); else next.click(); }, TIP_MS);
     };
     draw();
     document.body.append(card);
@@ -150,6 +154,6 @@ export function mountTips(game) {
 
   return {
     get card() { return card; },
-    dispose() { clearInterval(timer); window.removeEventListener(TIPS_AGAIN_EVENT, onAgain); card?.remove(); card = null; },
+    dispose() { clearInterval(timer); clearTimeout(timer2); window.removeEventListener(TIPS_AGAIN_EVENT, onAgain); card?.remove(); card = null; },
   };
 }

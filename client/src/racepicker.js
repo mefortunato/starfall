@@ -14,6 +14,7 @@ import { onArsenal } from './arsenal.js';
 import { actorLooks } from './actor-look.js';
 
 const PREVIEW_COLORS = { aurex: '#ffcf5a', unbound: '#ff6a2a' }; // Aurex gold trim, so the preview matches the grassland look; the Unbound ember
+const VIEW_ANGLE = 0.5; // rad from head on: a three-quarter view
 const FACTION_LABEL = { aurex: 'Aurex', unbound: 'The Unbound' };
 
 export function createRacePicker(container, canvas, initial) {
@@ -118,8 +119,7 @@ export function createRacePicker(container, canvas, initial) {
   }
 
   // ---------------------------------------------------------------- preview
-  // The chosen race on a treadmill, in the running look set under Controls (`starfall.gait`), driven by the real locomotion.
-  // The camera stays on the 3/4 side view.
+  // The chosen race standing at ease on a plinth, in the armour, body and helm that will be worn.
   preview.fixed = true;
   const renderer = new WebGPURenderer({ canvas, antialias: true, alpha: true, forceWebGL: new URLSearchParams(location.search).has('webgl') });   // the soldiers' materials are node materials, as in the game
   renderer.setClearColor(0x000000, 0);
@@ -135,36 +135,18 @@ export function createRacePicker(container, canvas, initial) {
     const rim = new THREE.DirectionalLight('#ffcf8a', 3.4);
     rim.position.set(-3, 2, -4);
     scene.add(key, rim);
-    // A treadmill belt: the runner stays put and the stripes scroll under it, so the run reads as motion.
-    const belt = new THREE.Mesh(
-      new THREE.BoxGeometry(PREVIEW.beltWidth, 0.12, PREVIEW.beltLength),
-      new THREE.MeshStandardMaterial({ color: '#232c35', roughness: 0.5, metalness: 0.6 }),
-    );
-    belt.position.y = -0.06;
-    scene.add(belt);
-    const stripeCount = Math.round(PREVIEW.beltLength / PREVIEW.stripeGap), stripeSpan = stripeCount * PREVIEW.stripeGap;
-    const stripeGeo = new THREE.BoxGeometry(PREVIEW.beltWidth * 0.92, 0.012, 0.06);
-    const stripes = [];
-    for (let i = 0; i < stripeCount; i++) {
-      const m = new THREE.Mesh(stripeGeo, new THREE.MeshBasicMaterial({ color: '#ffd68c', transparent: true, opacity: 0.4, depthWrite: false }));
-      scene.add(m);
-      stripes.push(m);
-    }
+    // A lit plinth under the soldier.
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.0, 0.12, 48), new THREE.MeshStandardMaterial({ color: '#0f151c', roughness: 0.9, metalness: 0.2 }));
+    plinth.position.y = -0.06;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.012, 8, 64), new THREE.MeshBasicMaterial({ color: '#f0b24a' }));
+    ring.rotation.x = Math.PI / 2;
+    scene.add(plinth, ring);
     const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
     return {
       scene, camera, character: null,
-      move() {
-        for (let i = 0; i < stripeCount; i++) {
-          const u = (((i * PREVIEW.stripeGap - preview.ground) % stripeSpan) + stripeSpan) % stripeSpan / stripeSpan; // 0..1 along the belt
-          const m = stripes[i];
-          m.position.set(0, 0.008, (u - 0.5) * stripeSpan);
-          m.material.opacity = 0.45 * Math.sin(Math.PI * u) ** 1.5; // fade at both ends so stripes do not pop
-        }
-      },
       dispose() {
         this.character?.dispose();
-        belt.geometry.dispose(); belt.material.dispose(); stripeGeo.dispose();
-        for (const m of stripes) m.material.dispose();
+        for (const m of [plinth, ring]) { m.geometry.dispose(); m.material.dispose(); }
       },
     };
   }
@@ -199,8 +181,8 @@ export function createRacePicker(container, canvas, initial) {
   // Frame the whole model, whatever its size (it changes when the full model finishes loading). The camera stays on the 3/4
   // side view; the runner itself never turns.
   function frameCamera(st) {
-    const h = st.character.height, d = h * PREVIEW.camDist + 1.0;
-    st.camera.position.set(Math.sin(preview.azimuth) * d, h * PREVIEW.camHeight, Math.cos(preview.azimuth) * d);
+    const h = st.character.height, d = h * PREVIEW.camDist + 0.4;
+    st.camera.position.set(Math.sin(VIEW_ANGLE) * d, h * PREVIEW.camHeight + 0.2, Math.cos(VIEW_ANGLE) * d);
     st.camera.lookAt(0, h * PREVIEW.lookHeight, 0);
   }
 
@@ -209,12 +191,11 @@ export function createRacePicker(container, canvas, initial) {
     if (!running) return;
     const raw = Math.min((now - last) / 1000, 0.1);
     last = now;
-    const dt = stepPreview(preview, raw, RACES[race].speed);
+    const dt = stepPreview(preview, raw, RACES[race].speed);   // (the console and tests read `preview`)
     const W = canvas.width, H = canvas.height;
     for (const st of stages) {
       // The existing character animation, at the race's real jog / sprint speed (it walks on the spot).
-      st.character.animate(dt, preview.speed, false);
-      st.move();
+      st.character.animate(dt, 0, false);   // at ease
       frameCamera(st);
       st.camera.aspect = W / H;
       st.camera.updateProjectionMatrix();

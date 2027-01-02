@@ -238,6 +238,7 @@ export const sfx = {
   jump() { play('jump'); },
   land(hard = false) { play('land', null, { scale: hard ? 1.6 : 1 }); },
   ui() { play('ui.click'); },
+  hover() { play('ui.hover'); },
   confirm() { play('ui.confirm'); },
   deny() { play('ui.error'); },
   buy() { play('buy'); },

@@ -3,6 +3,16 @@
 What changed, newest first. The game shows this file under **What's new** on the menu (sections named "For hosts" are left
 out there), so write it for players. Each heading is `## Title · version · date`. Release notes: `docs/RELEASE_NOTES_TEMPLATE.md`.
 
+## A new front end · v0.2 · 1 January 2027
+
+### New
+- A title screen, a full home screen with menu music, full screen (press **F**) and a loading screen before each battle. You can install Starfall as an app from your browser.
+- A new **Deploy** screen for choosing a battle, a large view of your soldier, and gear shown as pictures.
+- The in-battle loadout screen now shows your soldier, with weapons and items as tiles.
+
+### Changed
+- While you are looking around in a battle, window buttons hide until you free the mouse with **Esc**.
+
 ## After the battle · v0.2 · 1 January 2027
 
 ### New

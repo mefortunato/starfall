@@ -243,7 +243,8 @@ export function budgetText(rating, budget) {
  * settings, gear() the join message field (or null), problem() a reason the loadout can't be
  * used (over budget), or null. State is saved to localStorage on every change.
  */
-export function mountArmory(root, button, { embedded = false } = {}) {
+/** `itemIcon` (item-icons.js) draws the slot tiles; it is handed in so this module stays importable in Node. */
+export function mountArmory(root, button, { embedded = false, itemIcon } = {}) {
   const doc = globalThis.document;
   let state;
   try { state = parseSaved(localStorage.getItem(STORAGE_KEY)); } catch { state = parseSaved(null); }
@@ -358,17 +359,14 @@ export function mountArmory(root, button, { embedded = false } = {}) {
     top.append(label, rating);
     card.append(top);
 
-    const baseSel = el('select', 'arm-base');
-    baseSel.setAttribute('aria-label', `${key.label} item`);
-    baseSel.append(new Option('— empty —', ''));
-    for (const b of basesForSlot(key.slot)) {
-      const fac = b.faction === 'aurex' ? 'Aurex' : b.faction === 'unbound' ? 'Unbound' : 'Neutral';
-      const fits = b.fits ? ` · ${b.fits}` : '';
-      baseSel.append(new Option(`${b.name} (${fac}${fits})`, b.id));
-    }
-    baseSel.value = item?.base || '';
-    baseSel.onchange = () => { setItem(key, baseSel.value ? newItemFor(baseSel.value) : null); refresh(); };
-    card.append(baseSel);
+    // The slot as a tile: the item's picture and name, and a press opens the shelf of what fits there.
+    const tile = el('button', `arm-tile ${item ? 'full' : ''}`);
+    tile.type = 'button';
+    tile.setAttribute('aria-label', `${key.label} item`);
+    const art = item ? itemIcon(item, { size: 'lg' }) : el('i', 'arm-empty', '+');
+    tile.append(art, el('b', null, item ? getBase(item.base).name : 'Empty'));
+    tile.onclick = () => pickItem(key, item?.base || '', (id) => { setItem(key, id ? newItemFor(id) : null); refresh(); });
+    card.append(tile);
 
     const desc = el('ul', 'arm-desc');
     const updateDesc = () => {
@@ -446,6 +444,33 @@ export function mountArmory(root, button, { embedded = false } = {}) {
       changed();
     }
     return card;
+  }
+
+  /** The shelf for one slot: every item that fits, as pictures. onPick(baseId or '' to empty the slot). */
+  function pickItem(key, current, onPick) {
+    const back = el('div', 'arm-shelf'), box = el('div', 'arm-shelf-box');
+    const shut = () => { back.remove(); doc.removeEventListener('keydown', esc, true); };
+    const esc = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); shut(); } };
+    const choose = (id) => { shut(); onPick(id); };
+    const row = (id, art, name, note) => {
+      const b = el('button', `arm-choice ${id === current ? 'on' : ''}`);
+      b.type = 'button'; b.dataset.base = id;
+      b.append(art, el('b', null, name), el('small', null, note));
+      b.onclick = () => choose(id);
+      return b;
+    };
+    const grid = el('div', 'arm-shelf-grid');
+    grid.append(row('', el('i', 'arm-empty', '×'), 'Empty', 'Nothing in this slot'));
+    for (const b of basesForSlot(key.slot)) {
+      const fac = b.faction === 'aurex' ? 'Aurex' : b.faction === 'unbound' ? 'Unbound' : 'Neutral';
+      grid.append(row(b.id, itemIcon(b.id, { size: 'lg', pips: false }), b.name, b.fits ? `${fac} · ${b.fits}` : fac));
+    }
+    box.append(el('h3', null, key.label), grid);
+    back.append(box);
+    back.onclick = (e) => { if (e.target === back) shut(); };
+    doc.addEventListener('keydown', esc, true);
+    root.append(back);
+    (grid.querySelector('.on') || grid.firstChild).focus();
   }
 
   function renderGrids() {

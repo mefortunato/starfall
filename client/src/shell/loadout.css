@@ -1,0 +1,57 @@
+/* The loadout screen (hud.js respawnPanel), laid out as a game's buy screen: the weapons and items you can buy on the
+   left, your unit, soldier and what they carry in the middle, where you deploy on the right, the buttons underneath. */
+#hud #respawn { top: 50%; transform: translate(-50%, -50%); width: min(1380px, 98vw); max-height: calc(100vh - 12px); grid-template-columns: 1fr auto auto auto; grid-template-areas: 'title title title title' 'recap recap recap recap' 'body body body body' '. gear watch btn'; align-items: center; gap: 10px; padding: 14px 18px; background: linear-gradient(180deg, #0b131bf7, #05080cf7); border: 1px solid #f0b24a55; border-radius: 0; overflow-y: auto; }
+/* The title and the buttons always stay on screen; on a short window the middle scrolls. */
+#hud #respawn { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+#hud #respawn > #respawn-body { align-self: stretch; min-height: 0; overflow-y: auto; }
+#hud #respawn[hidden] { display: none; }
+#hud #respawn > h2 { font-size: 30px; text-transform: uppercase; letter-spacing: 0.1em; }
+#hud #respawn > #deploy-btn { width: auto; min-width: 360px; min-height: 58px; font: 700 24px var(--sf-font-title); text-transform: uppercase; letter-spacing: 0.1em; border-radius: 0; }
+#respawn > .inv-respawn-btn, #respawn > .tv-open { min-height: 44px; }
+#respawn-body .rs-cols { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 280px; gap: 14px; margin: 0; align-items: stretch; }
+.lo-panel { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 10px 12px; background: #00000055; border: 1px solid var(--sf-line-soft); }
+#respawn .lo-head { margin: 0; padding-bottom: 3px; font: 600 14px var(--sf-font-title); letter-spacing: 0.24em; text-align: center; text-transform: uppercase; color: var(--sf-accent-hi); border-bottom: 1px solid #f0b24a55; }
+#hud #respawn .lo-panel .shop { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+#hud #respawn .lo-panel .shop.units { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#hud #respawn .lo-panel .item { align-items: center; justify-content: center; gap: 1px; min-height: 84px; padding: 6px 4px; text-align: center; border-radius: 0; background: radial-gradient(circle at 50% 30%, #2b3b4a, #0a1118 75%); }
+#hud #respawn .lo-panel .item.on { background: radial-gradient(circle at 50% 30%, #6a5222, #1a1408 80%); box-shadow: inset 0 0 0 1px var(--sf-accent); }
+#hud #respawn .lo-panel .item b { padding: 0; font: 600 14px/1.1 var(--sf-font-title); text-transform: uppercase; }
+#hud #respawn .lo-panel .item :is(small.blurb, small.spec, small:not([class])) { display: none; }
+#hud #respawn .lo-panel .item small.unit-weapon { font-size: 11px; }
+.lo-icon { display: block; width: 36px; height: 36px; font-style: normal; color: #e9eff3; filter: drop-shadow(0 2px 4px #000); }
+.item.locked .lo-icon { color: #6f8191; }
+#hud #respawn .extra-card { grid-column: 1 / -1; font-size: 11px; }
+#respawn .spec-wrap { --spec-cap: 150px; flex: 1 1 130px; min-height: 120px; margin: 0; grid-template-rows: minmax(0, 1fr); }
+#respawn .spec-wrap > .spec-ghost { display: none; }
+#respawn .spec-detail { overflow-y: auto; max-height: 190px; border-radius: 0; }
+.spec-blurb { margin: 0 0 6px; color: var(--sf-text); }
+.lo-figure { display: block; align-self: center; width: auto; max-width: 100%; height: clamp(150px, 34vh, 340px); aspect-ratio: 440 / 560; margin: 0 auto; border: 1px solid #f0b24a44; border-radius: 160px 160px 0 0; background: radial-gradient(ellipse 60% 14% at 50% 92%, #f0b24a55, transparent 70%), linear-gradient(180deg, #16212c, #05080c); }
+.lo-name { margin: 0; font: 700 22px var(--sf-font-title); letter-spacing: 0.12em; text-align: center; text-transform: uppercase; }
+.lo-carry { display: flex; justify-content: center; gap: 6px; }
+.lo-carry span { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 74px; min-height: 60px; padding: 4px; font-size: 10px; text-align: center; color: var(--sf-text-dim); border: 1px solid var(--sf-line-soft); background: #05080c; }
+.lo-carry .lo-icon { width: 26px; height: 26px; }
+#respawn .rs-where { padding: 10px 12px; border: 1px solid var(--sf-line-soft); background: #00000055; }
+#respawn .rs-foot { margin: 0; border: 0; padding: 0; }
+@media (max-height: 760px) {
+  #hud #respawn { padding: 8px 12px; gap: 6px; }
+  #hud #respawn > h2 { font-size: 22px; }
+  #hud #respawn > #deploy-btn { min-height: 44px; font-size: 19px; }
+  #hud #respawn .lo-panel .item { min-height: 62px; }
+  .lo-icon { width: 26px; height: 26px; }
+  .lo-carry span { min-height: 46px; }
+}
+@media (max-width: 900px) {
+  #respawn-body .rs-cols { grid-template-columns: minmax(0, 1fr); }
+  #hud #respawn { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'title' 'btn' 'recap' 'body' 'gear' 'watch'; }
+  #hud #respawn > #deploy-btn { min-width: 0; }
+  .lo-figure { display: none; }
+}
+.lo-icon svg { width: 100%; height: 100%; }
+
+/* In-battle tidy-up: while the mouse looks around, window controls and shortcut buttons stay out of the picture. */
+body.mouse-locked #hud :is(.ab-tools, .mm-btn, .hw-fold, .hw-resize, #chat button) { visibility: hidden; }
+body.mouse-locked #hud :is(#chat, #killfeed)::before { visibility: hidden; }
+body.mouse-locked #hud :is(.ct-log header, .tw-head, .fld-list h3)::before { content: none; }
+/* The key hints help at the start of a battle and then leave. */
+#hud #help { animation: sf-hints 1s ease 75s forwards; }
+@keyframes sf-hints { to { opacity: 0; } }
