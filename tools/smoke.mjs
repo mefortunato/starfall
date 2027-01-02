@@ -4104,6 +4104,36 @@ try {
     await page.waitForSelector('#endscreen:not([hidden])', { timeout: 5000 });
   });
 
+  // The battle report (DESIGN §17.31): the recap on the deploy screen, then every tab of the end screen.
+  await scenario(browser, 'battle-report', async (page) => {
+    const need = (ok, what) => { if (!ok) throw new Error(what); };
+    await page.goto(base);
+    await setPrefs(page, { role: 'soldier', team: 0, size: 5, nolock: true });
+    await page.goto(`${base}/?solo&nofog`);
+    await page.waitForFunction(() => window.starfall?.game, null, { timeout: 30000 });
+    await page.keyboard.press('Space');
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => {
+      const g = window.starfall.game, m = g.net.match, me = m.players.get(g.myId);
+      for (let i = 0; i < 6000; i++) m.tick(0.05);
+      if (!me.alive) { me.respawnAt = 0; me.deployReady = true; m.tick(0.05); }
+      me.spawnedAt = -10;
+      m.damagePlayer(me, 10, null, 'alien');
+      m.damagePlayer(me, 1e4, [...m.players.values()].find((p) => p.team !== me.team && p.role === 'soldier'), 'blade');
+    });
+    await page.waitForSelector('#rep-recap:not([hidden])', { timeout: 10000 });
+    await page.screenshot({ path: path.join(out, 'report-recap.png') });
+    await page.evaluate(() => { const m = window.starfall.game.net.match; m.destroyStructure(m.teams[1].stronghold, null); });
+    await page.waitForSelector('#endscreen:not([hidden]) .rep-chart', { timeout: 10000 });
+    for (const tab of ['battle', 'awards', 'players', 'deaths']) {
+      await page.click(`.rep-tabs [data-tab="${tab}"]`);
+      await page.waitForTimeout(200);
+      need((await page.innerText('.rep-body')).trim().length > 0, `the ${tab} tab should not be empty`);
+      need(await page.isVisible('#endscreen button:has-text("Play again")'), 'the buttons stay on the screen');
+      await page.screenshot({ path: path.join(out, `report-${tab}.png`) });
+    }
+  });
+
   await scenario(browser, 'online', async (page) => {
     await page.goto(base);
     await setPrefs(page, { role: 'soldier', team: 'auto' });

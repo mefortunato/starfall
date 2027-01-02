@@ -610,6 +610,7 @@ export class Game {
     document.exitPointerLock?.();
     this.soldier.die();
     this.hud.end(msg.winner, msg.time, msg.stats, this.net.online, () => this.onAgain(), () => this.onMenu());
+    for (const s of this.systems) s.onEnd?.(msg);
     sfx.stinger(this.spectating || msg.winner === this.team);
   }
 

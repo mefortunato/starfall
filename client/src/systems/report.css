@@ -1,0 +1,49 @@
+/* The after-battle report on the end screen and the death recap on the deploy sheet (systems/report.js). */
+#endscreen { z-index: 30; max-height: calc(100vh - 16px); overflow-y: auto; box-sizing: border-box; }
+.rep { margin: 14px 0; text-align: left; width: min(860px, 90vw); margin-inline: auto; }
+.rep-tabs { display: flex; gap: 22px; justify-content: center; margin-bottom: 12px; }
+#hud .sheet .rep-tabs .ui-tab { color: var(--sf-text-dim); }
+#hud .sheet .rep-tabs .ui-tab.on { color: #fff; }
+.rep-body { height: min(380px, 52vh); overflow: auto; }
+
+.rep-chart { margin: 0 0 10px; }
+.rep-chart figcaption { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; margin-bottom: 4px; }
+.rep-read { display: flex; gap: 14px; color: var(--sf-text-dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+.rep-key::before { content: ''; display: inline-block; width: 10px; height: 2px; vertical-align: middle; margin-right: 5px; background: var(--team); }
+.rep-plot { position: relative; padding-left: 46px; }
+.rep-plot svg { display: block; width: 100%; height: 120px; overflow: visible; }
+.rep-top, .rep-zero { position: absolute; left: 0; width: 40px; text-align: right; font-size: 11px; color: var(--sf-text-dim); }
+.rep-top { top: -6px; }
+.rep-zero { bottom: -6px; }
+.rep-grid { stroke: #ffffff1a; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.rep-cross { stroke: #ffffff66; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.rep-line { fill: none; stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.rep-axis { display: flex; justify-content: space-between; padding-left: 46px; font-size: 11px; color: var(--sf-text-dim); }
+.rep-figures { font-size: 12px; margin-top: 6px; }
+.rep-figures summary { cursor: pointer; color: var(--sf-text-dim); }
+
+.rep table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.rep th { color: var(--sf-text-dim); font-weight: normal; text-align: right; padding: 2px 6px; }
+.rep td { text-align: right; padding: 3px 6px; border-top: 1px solid #ffffff14; }
+.rep th:first-child, .rep td:first-child { text-align: left; }
+.rep tr.me td { color: var(--sf-accent-hi); }
+.rep tr.rep-total td { font-weight: 600; border-top-color: #ffffff4d; }
+.rep-players h3 { margin: 4px 0 6px; font-size: 14px; }
+.rep-players p { margin: 4px 0 14px; font-size: 12px; }
+
+.rep-awards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.rep-award { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-left: 3px solid var(--team); background: var(--sf-panel-2); }
+.rep-award small { color: var(--sf-gold); font-size: 12px; }
+.rep-award b { font-size: 16px; }
+.rep-award span { color: var(--sf-text-dim); font-size: 12px; }
+.rep-award.me b { color: var(--sf-accent-hi); }
+
+.rep-death { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr) 40px; gap: 12px; align-items: center; padding: 5px 0; font-size: 13px; }
+.rep-death i { display: block; height: 10px; border-radius: 0 4px 4px 0; background: var(--sf-clay); }
+
+#respawn > .rep-recap { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; margin-top: 8px; font-size: 13px; }
+#respawn > .rep-recap[hidden] { display: none; }
+#respawn > .rep-recap b { color: var(--sf-clay); }
+.rep-recap em { font-style: normal; color: var(--sf-text-dim); }
+#respawn:has(> .rep-recap) { grid-template-areas: "title gear watch btn" "recap recap recap recap" "body body body body"; }
+#respawn > .rep-recap { grid-area: recap; }
