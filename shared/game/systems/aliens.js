@@ -230,7 +230,8 @@ export default function aliens(match) {
 
   // ---------------------------------------------------------------- attacks
 
-  const damagePlayers = (v, dmg) => match.damagePlayer(v, dmg, null, 'alien');
+  /** by: the creature's name, for the death recap (systems/report.js). */
+  const damagePlayers = (v, dmg, by) => { v.bittenBy = by; return match.damagePlayer(v, dmg, null, 'alien'); };
 
   function atkEvent(a, kind, tx, ty, tz) {
     a.attackUntil = match.time + S.attackAnim;
@@ -260,7 +261,7 @@ export default function aliens(match) {
       if (edge > m.range + (tp || te ? 0.8 : ai.blocked ? 6.5 : 1.5)) return;
       ai.atkAt = t + m.cooldown * jitter;
       atkEvent(a, 'melee', tx, tp ? tp.pos.y + 1 : ts ? ts.y + 2 : te.pos.y, tz);
-      if (tp) damagePlayers(tp, m.dmg * a.scale * (match.guard?.bite(tp, a.pos) ?? 1));
+      if (tp) damagePlayers(tp, m.dmg * a.scale * (match.guard?.bite(tp, a.pos) ?? 1), a.def.name);
       else if (ts) match.damageStructure(ts, m.dmg * m.structMul * a.scale, null, 'vey');
       else hurtDeployed(te, m.dmg * a.scale, m.structMul);
     } else if (def.spit) {
@@ -291,7 +292,7 @@ export default function aliens(match) {
     spits.push({
       x: ox, y: oy, z: oz,
       vx: hx / T2, vz: hz / T2, vy: (ty - oy + 0.5 * sp.gravity * T2 * T2) / T2,
-      sp, scale: a.scale, life: S.spitLife,
+      sp, scale: a.scale, life: S.spitLife, by: a.def.name,
     });
     atkEvent(a, 'spit', tx, ty, tz);
   }
@@ -306,7 +307,7 @@ export default function aliens(match) {
       const cy = Math.max(q.pos.y, Math.min(q.pos.y + 1.8, y));
       const dist = Math.max(0, Math.hypot(dx, cy - y, dz) - 0.45);
       if (dist >= R) continue;
-      damagePlayers(q, sp.dmg * p.scale * (1 - 0.5 * dist / R));
+      damagePlayers(q, sp.dmg * p.scale * (1 - 0.5 * dist / R), p.by);
     }
     for (const s of [...match.structures.values()]) {
       if (s.hp <= 0) continue;

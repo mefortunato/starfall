@@ -83,7 +83,7 @@ export default function tamer(match) {
     match.broadcast({ t: 'alienatk', id: a.id, kind: a.def.melee ? 'melee' : 'spit', x: r1(a.pos.x), y: r1(a.pos.y + a.height * 0.6), z: r1(a.pos.z), tx: r1(foe.x), ty: r1(ty), tz: r1(foe.z) });
     const n = atk.dmg * a.scale * TAMER.dmg;
     if (s) match.damageStructure(s, n * (atk.structMul ?? 1), null, 'vey');
-    else if (foe.kind === 'player') match.damagePlayer(foe.obj, n * (match.guard?.bite(foe.obj, a.pos) ?? 1), null, 'alien');
+    else if (foe.kind === 'player') foe.obj.bittenBy = a.def.name, match.damagePlayer(foe.obj, n * (match.guard?.bite(foe.obj, a.pos) ?? 1), null, 'alien');
     else match.damageEntity(foe.obj, n, null, a);
   }
 
